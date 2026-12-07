@@ -16,6 +16,7 @@
 
 use crate::builders::MidEdgeNode;
 use crate::element::{Element, ElementMatrix};
+use crate::error::invalid;
 use crate::error::{FemError, Result, SetKind};
 use crate::loads::NodalForceAt;
 use crate::mesh::{ElementKind, SolidMesh};
@@ -244,10 +245,7 @@ fn face_coords(coords: &[Vec3]) -> Result<()> {
         });
     }
     if coords.iter().flatten().any(|c| !c.is_finite()) {
-        return Err(FemError::InvalidValue {
-            key: "face coordinates",
-            reason: format!("{coords:?} is not finite"),
-        });
+        return Err(invalid("face coordinates", format!("{coords:?} is not finite")));
     }
     Ok(())
 }
@@ -275,10 +273,7 @@ where
         }
         let tq = t(xq, cross(xu, xv));
         if tq.iter().any(|c| !c.is_finite()) {
-            return Err(FemError::InvalidValue {
-                key: "face load",
-                reason: format!("{tq:?} at {xq:?} is not finite"),
-            });
+            return Err(invalid("face load", format!("{tq:?} at {xq:?} is not finite")));
         }
         for (fa, na) in fe.iter_mut().zip(&n) {
             for i in 0..3 {
@@ -343,10 +338,7 @@ fn finite(key: &'static str, v: &[f64]) -> Result<()> {
     if v.iter().all(|c| c.is_finite()) {
         Ok(())
     } else {
-        Err(FemError::InvalidValue {
-            key,
-            reason: format!("{v:?} is not finite"),
-        })
+        Err(invalid(key, format!("{v:?} is not finite")))
     }
 }
 
@@ -439,10 +431,10 @@ where
     }
     for (i, p) in nodes.iter().enumerate() {
         if p.iter().any(|c| !c.is_finite()) {
-            return Err(FemError::InvalidValue {
-                key: "mapped node",
-                reason: format!("node {i} maps to {p:?}, which is not finite"),
-            });
+            return Err(invalid(
+                "mapped node",
+                format!("node {i} maps to {p:?}, which is not finite"),
+            ));
         }
     }
     let mut out = SolidMesh::new(nodes)?;

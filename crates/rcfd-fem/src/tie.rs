@@ -22,6 +22,7 @@
 //! ([`JointCoupling::Consistent`]: the consistent nodal forces of a linear traction; a shell edge through its interpolation)
 //! or rigidly ([`JointCoupling::Rigid`]).
 
+use crate::error::invalid;
 use crate::error::{FemError, Result, SetKind};
 use crate::loads::face_shape_functions;
 use crate::mesh::{FaceRef, SolidMesh};
@@ -112,7 +113,7 @@ impl TieReport {
 }
 
 fn tie_error(reason: String) -> FemError {
-    FemError::InvalidValue { key: "tie", reason }
+    invalid("tie", reason)
 }
 
 // ------------------------------------------------------------------------------------------------------------ faces
@@ -386,10 +387,10 @@ pub(crate) fn weights(
     let tolerance = match options.tolerance {
         Some(t) if t > 0.0 && t.is_finite() => t,
         Some(t) => {
-            return Err(FemError::InvalidValue {
-                key: "tolerance",
-                reason: format!("tie tolerance {t} must be positive and finite"),
-            })
+            return Err(invalid(
+                "tolerance",
+                format!("tie tolerance {t} must be positive and finite"),
+            ))
         }
         None => GAP_FACTOR * face_size,
     };

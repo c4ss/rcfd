@@ -34,6 +34,7 @@
 use crate::buckling::{BucklingOptions, BucklingResult};
 use crate::constraint::{check_rigid_body_motions, prescribed_equations, reduce, Prescribed};
 use crate::element::ElementState;
+use crate::error::invalid;
 use crate::error::{FemError, Result, SetKind};
 use crate::geometric::Prestress;
 use crate::loads::{face_rule, face_shape_functions};
@@ -73,10 +74,7 @@ impl FollowerPressure {
     /// (Hex8, Hex20, Tet4, Tet10); a non-finite pressure is refused (key `"pressure"`).
     pub fn new(model: &SolidModel, set: &str, pressure: f64) -> Result<FollowerPressure> {
         if !pressure.is_finite() {
-            return Err(FemError::InvalidValue {
-                key: "pressure",
-                reason: format!("{pressure:e} is not finite"),
-            });
+            return Err(invalid("pressure", format!("{pressure:e} is not finite")));
         }
         let mesh = model.mesh();
         let dofs = model.dof_map();
@@ -88,15 +86,12 @@ impl FollowerPressure {
         for &face in refs {
             let kind = mesh.element_kind(face.element);
             if !kind.is_solid() {
-                return Err(FemError::InvalidValue {
-                    key: "follower pressure",
-                    reason: format!(
+                return Err(invalid("follower pressure", format!(
                         "surface set '{set}': element {} is a {} element; a follower pressure takes faces of solid elements \
                          (ADR 0480 D1)",
                         face.element,
                         kind.name()
-                    ),
-                });
+                    )));
             }
             let nodes = mesh.face_nodes(face);
             let mut eqs = Vec::with_capacity(3 * nodes.len());
@@ -136,10 +131,7 @@ impl FollowerPressure {
     /// [`FollowerPressure::load_stiffness`] and [`buckling_factors`] (the linear buckling path takes shells) serve now.
     pub fn on_shells(model: &SolidModel, set: &str, pressure: f64) -> Result<FollowerPressure> {
         if !pressure.is_finite() {
-            return Err(FemError::InvalidValue {
-                key: "pressure",
-                reason: format!("{pressure:e} is not finite"),
-            });
+            return Err(invalid("pressure", format!("{pressure:e} is not finite")));
         }
         let mesh = model.mesh();
         let dofs = model.dof_map();
@@ -151,13 +143,10 @@ impl FollowerPressure {
         for &e in elements {
             let kind = mesh.element_kind(e);
             if !matches!(kind, ElementKind::Shell4 | ElementKind::Shell3) {
-                return Err(FemError::InvalidValue {
-                    key: "follower pressure",
-                    reason: format!(
+                return Err(invalid("follower pressure", format!(
                         "element {e} of the set '{set}' is a {} element; a follower shell pressure takes Shell4 and Shell3                          elements (ADR 0487 D1)",
                         kind.name()
-                    ),
-                });
+                    )));
             }
             let nodes = mesh.element_nodes(e);
             let mut eqs = Vec::with_capacity(3 * nodes.len());
@@ -399,13 +388,13 @@ impl CentrifugalFollower {
             })
             .collect();
         if loads.len() != 1 {
-            return Err(FemError::InvalidValue {
-                key: "centrifugal",
-                reason: format!(
+            return Err(invalid(
+                "centrifugal",
+                format!(
                     "{} centrifugal loads in the model: the deformation-dependent part needs exactly one (ADR 0480 D2)",
                     loads.len()
                 ),
-            });
+            ));
         }
         let (axis, omega) = loads[0];
         Ok(CentrifugalFollower {
@@ -500,10 +489,7 @@ pub fn tangent_modes(
         let mut scratch = vec![0.0; u.len()];
         for c in contributions {
             c.add(u, load_factor, &mut scratch, &mut triplets)
-                .map_err(|e| FemError::InvalidValue {
-                    key: "contribution",
-                    reason: format!("contribution '{}': {e}", c.name()),
-                })?;
+                .map_err(|e| invalid("contribution", format!("contribution '{}': {e}", c.name())))?;
         }
         add_triplets(&mut k, &triplets);
     }
@@ -514,21 +500,21 @@ pub fn tangent_modes(
     let free = kr.free().to_vec();
     let nf = free.len();
     if options.modes == 0 || options.modes >= nf {
-        return Err(FemError::InvalidValue {
-            key: "modes",
-            reason: format!(
+        return Err(invalid(
+            "modes",
+            format!(
                 "{} modes requested of a model with {nf} free unknowns (at least 1 and fewer than the unknowns)",
                 options.modes
             ),
-        });
+        ));
     }
     for (i, d) in mr.matrix.diag().iter().enumerate() {
         if d.is_nan() || *d <= 0.0 {
             let (node, component) = dofs.node_component(free[i]).expect("free equation exists");
-            return Err(FemError::InvalidValue {
-                key: "density",
-                reason: format!("node {node} component {component} has no mass (diagonal {d:e})"),
-            });
+            return Err(invalid(
+                "density",
+                format!("node {node} component {component} has no mass (diagonal {d:e})"),
+            ));
         }
     }
     let shift = options
@@ -590,10 +576,7 @@ fn contribution_triplets(
     let mut scratch = vec![0.0; u.len()];
     for c in contributions {
         c.add(u, load_factor, &mut scratch, triplets)
-            .map_err(|e| FemError::InvalidValue {
-                key: "contribution",
-                reason: format!("contribution '{}': {e}", c.name()),
-            })?;
+            .map_err(|e| invalid("contribution", format!("contribution '{}': {e}", c.name())))?;
     }
     Ok(())
 }
@@ -646,13 +629,13 @@ pub fn tangent_buckling_factors_with(
     let free = kr.free().to_vec();
     let nf = free.len();
     if options.factors == 0 || options.factors >= nf {
-        return Err(FemError::InvalidValue {
-            key: "factors",
-            reason: format!(
+        return Err(invalid(
+            "factors",
+            format!(
                 "{} factors requested of a model with {nf} free unknowns (at least 1 and fewer than the unknowns)",
                 options.factors
             ),
-        });
+        ));
     }
     if let Ok(Some((row, ratio))) = crate::mpc::zero_shift_failing_pivot(&kr.matrix) {
         let (node, component) = dofs.node_component(free[row]).expect("free equation");
@@ -796,20 +779,20 @@ pub fn tangent_modes_full(
     let shift = match options.shift {
         None if !rigid_free => 0.0,
         None => {
-            return Err(FemError::InvalidValue {
-                key: "shift",
-                reason: "the constraints leave a rigid motion free: the full tangent modes need a given shift \
+            return Err(invalid(
+                "shift",
+                "the constraints leave a rigid motion free: the full tangent modes need a given shift \
                          (Shift::Value; ADR 0580 D3)"
                     .to_string(),
-            })
+            ))
         }
         Some(Shift::Value(s)) => s,
         Some(Shift::Auto) => {
-            return Err(FemError::InvalidValue {
-                key: "shift",
-                reason: "Shift::Auto tests a symmetric factor; the full tangent modes take Shift::Value (ADR 0580 D3)"
+            return Err(invalid(
+                "shift",
+                "Shift::Auto tests a symmetric factor; the full tangent modes take Shift::Value (ADR 0580 D3)"
                     .to_string(),
-            })
+            ))
         }
     };
     let mut k = crate::nonlinear::tangent(model, u, states, options.threads)?;
@@ -818,10 +801,7 @@ pub fn tangent_modes_full(
         let mut scratch = vec![0.0; u.len()];
         for c in contributions {
             c.add_full(u, load_factor, &mut scratch, &mut triplets)
-                .map_err(|e| FemError::InvalidValue {
-                    key: "contribution",
-                    reason: format!("contribution '{}': {e}", c.name()),
-                })?;
+                .map_err(|e| invalid("contribution", format!("contribution '{}': {e}", c.name())))?;
         }
         add_triplets(&mut k, &triplets);
     }
@@ -832,21 +812,21 @@ pub fn tangent_modes_full(
     let free = kr.free().to_vec();
     let nf = free.len();
     if options.modes == 0 || options.modes >= nf {
-        return Err(FemError::InvalidValue {
-            key: "modes",
-            reason: format!(
+        return Err(invalid(
+            "modes",
+            format!(
                 "{} modes requested of a model with {nf} free unknowns (at least 1 and fewer than the unknowns)",
                 options.modes
             ),
-        });
+        ));
     }
     for (i, d) in mr.matrix.diag().iter().enumerate() {
         if d.is_nan() || *d <= 0.0 {
             let (node, component) = dofs.node_component(free[i]).expect("free equation exists");
-            return Err(FemError::InvalidValue {
-                key: "density",
-                reason: format!("node {node} component {component} has no mass (diagonal {d:e})"),
-            });
+            return Err(invalid(
+                "density",
+                format!("node {node} component {component} has no mass (diagonal {d:e})"),
+            ));
         }
     }
     let opts = PencilOptions::new().shift(shift).tolerance(options.tolerance);
@@ -878,25 +858,21 @@ pub fn buckling_factors_full(
     model.check_supported_with_materials()?;
     crate::mat_ortho::refuse_with_cyclic(model)?;
     if crate::mpc::uses_transformation(model) {
-        return Err(FemError::InvalidValue {
-            key: "load stiffness",
-            reason:
-                "the full load stiffness is not offered on the transformation path (linear constraints, rigid sets, \
+        return Err(invalid(
+            "load stiffness",
+            "the full load stiffness is not offered on the transformation path (linear constraints, rigid sets, \
                      cyclic constraints, elastic supports; ADR 0580 D4)"
-                    .to_string(),
-        });
+                .to_string(),
+        ));
     }
     let dofs = model.dof_map();
     let n = dofs.n_equations();
     let fixed = prescribed_equations(model, &[])?;
     if let Some(&(eq, v)) = fixed.iter().find(|&&(_, v)| v != 0.0) {
         let (node, component) = dofs.node_component(eq).expect("existing equation");
-        return Err(FemError::InvalidValue {
-            key: "constraint",
-            reason: format!(
+        return Err(invalid("constraint", format!(
                 "prescribed value {v:e} at node {node} component {component}: a buckling analysis takes zero values only"
-            ),
-        });
+            )));
     }
     check_rigid_body_motions(model, &fixed)?;
     let mut kg = crate::geometric::assemble_geometric(model, prestress, options.threads)?;
@@ -916,13 +892,13 @@ pub fn buckling_factors_full(
     let free = kr.free().to_vec();
     let nf = free.len();
     if options.factors == 0 || options.factors >= nf {
-        return Err(FemError::InvalidValue {
-            key: "factors",
-            reason: format!(
+        return Err(invalid(
+            "factors",
+            format!(
                 "{} factors requested of a model with {nf} free unknowns (at least 1 and fewer than the unknowns)",
                 options.factors
             ),
-        });
+        ));
     }
     if let Ok(Some((row, ratio))) = crate::mpc::zero_shift_failing_pivot(&kr.matrix) {
         let (node, component) = dofs.node_component(free[row]).expect("free equation");
@@ -989,10 +965,7 @@ pub fn tangent_buckling_factors_full_with(
             let mut scratch = vec![0.0; u.len()];
             for c in contributions {
                 c.add_full(u, at, &mut scratch, out)
-                    .map_err(|e| FemError::InvalidValue {
-                        key: "contribution",
-                        reason: format!("contribution '{}': {e}", c.name()),
-                    })?;
+                    .map_err(|e| invalid("contribution", format!("contribution '{}': {e}", c.name())))?;
             }
             Ok(())
         };
@@ -1012,13 +985,13 @@ pub fn tangent_buckling_factors_full_with(
     let free = kr.free().to_vec();
     let nf = free.len();
     if options.factors == 0 || options.factors >= nf {
-        return Err(FemError::InvalidValue {
-            key: "factors",
-            reason: format!(
+        return Err(invalid(
+            "factors",
+            format!(
                 "{} factors requested of a model with {nf} free unknowns (at least 1 and fewer than the unknowns)",
                 options.factors
             ),
-        });
+        ));
     }
     let mut b = gr.matrix.clone();
     for v in b.val.iter_mut() {
@@ -1058,10 +1031,7 @@ impl FollowerTipForce {
     /// force"`), a node without six components (`MissingComponent`).
     pub fn new(model: &SolidModel, set: &str, force: Vec3) -> Result<FollowerTipForce> {
         if force.iter().any(|v| !v.is_finite()) {
-            return Err(FemError::InvalidValue {
-                key: "force",
-                reason: format!("{force:?} is not finite"),
-            });
+            return Err(invalid("force", format!("{force:?} is not finite")));
         }
         let mesh = model.mesh();
         let dofs = model.dof_map();
@@ -1080,13 +1050,10 @@ impl FollowerTipForce {
         let mut nodes = Vec::with_capacity(set_nodes.len());
         for &node in set_nodes {
             if !on_beam[node] {
-                return Err(FemError::InvalidValue {
-                    key: "follower force",
-                    reason: format!(
+                return Err(invalid("follower force", format!(
                         "node set '{set}': node {node} is not a node of a Beam2 element; a follower tip force turns with \
                          the section rotation of a beam node (ADR 0589 D1)"
-                    ),
-                });
+                    )));
             }
             let mut eqs = [0usize; 6];
             for (c, eq) in eqs.iter_mut().enumerate() {
@@ -1176,30 +1143,27 @@ pub fn prestressed_modes_full(
     model.validate()?;
     model.check_supported_with_materials()?;
     if !load_factor.is_finite() {
-        return Err(FemError::InvalidValue {
-            key: "load factor",
-            reason: format!("{load_factor:e} is not finite"),
-        });
+        return Err(invalid("load factor", format!("{load_factor:e} is not finite")));
     }
     if crate::mpc::uses_transformation(model) {
-        return Err(FemError::InvalidValue {
-            key: "load stiffness",
-            reason: "the follower load stiffness is not offered on the transformation path (linear constraints, rigid \
+        return Err(invalid(
+            "load stiffness",
+            "the follower load stiffness is not offered on the transformation path (linear constraints, rigid \
                      sets, cyclic constraints, elastic supports; ADR 0589 D2)"
                 .to_string(),
-        });
+        ));
     }
     let dofs = model.dof_map();
     let n = dofs.n_equations();
     let fixed = prescribed_equations(model, &[])?;
     if let Some(&(eq, v)) = fixed.iter().find(|&&(_, v)| v != 0.0) {
         let (node, component) = dofs.node_component(eq).expect("existing equation");
-        return Err(FemError::InvalidValue {
-            key: "constraint",
-            reason: format!(
+        return Err(invalid(
+            "constraint",
+            format!(
                 "prescribed value {v:e} at node {node} component {component}: a modal analysis takes zero values only"
             ),
-        });
+        ));
     }
     let rigid_free = match check_rigid_body_motions(model, &fixed) {
         Ok(()) => false,
@@ -1209,20 +1173,19 @@ pub fn prestressed_modes_full(
     let shift = match options.shift {
         None if !rigid_free => 0.0,
         None => {
-            return Err(FemError::InvalidValue {
-                key: "shift",
-                reason: "the constraints leave a rigid motion free: the full modes need a given shift (Shift::Value; \
+            return Err(invalid(
+                "shift",
+                "the constraints leave a rigid motion free: the full modes need a given shift (Shift::Value; \
                          ADR 0589 D2)"
                     .to_string(),
-            })
+            ))
         }
         Some(Shift::Value(s)) => s,
         Some(Shift::Auto) => {
-            return Err(FemError::InvalidValue {
-                key: "shift",
-                reason: "Shift::Auto tests a symmetric factor; the full modes take Shift::Value (ADR 0589 D2)"
-                    .to_string(),
-            })
+            return Err(invalid(
+                "shift",
+                "Shift::Auto tests a symmetric factor; the full modes take Shift::Value (ADR 0589 D2)".to_string(),
+            ))
         }
     };
     let mut kg = crate::geometric::assemble_geometric(model, prestress, options.threads)?;
@@ -1246,21 +1209,21 @@ pub fn prestressed_modes_full(
     let free = kr.free().to_vec();
     let nf = free.len();
     if options.modes == 0 || options.modes >= nf {
-        return Err(FemError::InvalidValue {
-            key: "modes",
-            reason: format!(
+        return Err(invalid(
+            "modes",
+            format!(
                 "{} modes requested of a model with {nf} free unknowns (at least 1 and fewer than the unknowns)",
                 options.modes
             ),
-        });
+        ));
     }
     for (i, d) in mr.matrix.diag().iter().enumerate() {
         if d.is_nan() || *d <= 0.0 {
             let (node, component) = dofs.node_component(free[i]).expect("free equation exists");
-            return Err(FemError::InvalidValue {
-                key: "density",
-                reason: format!("node {node} component {component} has no mass (diagonal {d:e})"),
-            });
+            return Err(invalid(
+                "density",
+                format!("node {node} component {component} has no mass (diagonal {d:e})"),
+            ));
         }
     }
     let opts = PencilOptions::new().shift(shift).tolerance(options.tolerance);

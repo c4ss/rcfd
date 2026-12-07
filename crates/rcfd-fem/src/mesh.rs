@@ -7,6 +7,7 @@
 //! `(2,3)`. Local faces list their nodes counter-clockwise seen from outside, so the right-hand normal points out of the
 //! element.
 
+use crate::error::invalid;
 use crate::error::{FemError, Result, SetKind};
 use rcfd_core::vec3::{cross, sub, Vec3};
 use std::collections::{BTreeMap, BTreeSet};
@@ -309,10 +310,7 @@ fn positive(key: &'static str, v: f64) -> Result<()> {
     if v > 0.0 && v.is_finite() {
         Ok(())
     } else {
-        Err(FemError::InvalidValue {
-            key,
-            reason: format!("{v} must be positive and finite"),
-        })
+        Err(invalid(key, format!("{v} must be positive and finite")))
     }
 }
 
@@ -418,10 +416,7 @@ impl Ply {
     pub fn new(material: crate::model::Material, thickness: f64, angle: f64) -> Result<Ply> {
         positive("thickness", thickness)?;
         if !angle.is_finite() {
-            return Err(FemError::InvalidValue {
-                key: "angle",
-                reason: format!("{angle} must be finite"),
-            });
+            return Err(invalid("angle", format!("{angle} must be finite")));
         }
         Ok(Ply {
             material,
@@ -439,10 +434,10 @@ impl BlockProperty {
     /// A beam block; refuses a non-finite or zero orientation.
     pub fn beam(section: BeamSection, orientation: Vec3) -> Result<BlockProperty> {
         if !orientation.iter().all(|c| c.is_finite()) || orientation.iter().all(|&c| c == 0.0) {
-            return Err(FemError::InvalidValue {
-                key: "orientation",
-                reason: format!("{orientation:?} must be finite and non-zero"),
-            });
+            return Err(invalid(
+                "orientation",
+                format!("{orientation:?} must be finite and non-zero"),
+            ));
         }
         Ok(BlockProperty::Beam { section, orientation })
     }
@@ -474,10 +469,7 @@ impl BlockProperty {
     /// A laminated shell block; refuses an empty list of plies.
     pub fn layup(plies: Vec<Ply>) -> Result<BlockProperty> {
         if plies.is_empty() {
-            return Err(FemError::InvalidValue {
-                key: "plies",
-                reason: "a layup needs at least one ply".to_string(),
-            });
+            return Err(invalid("plies", "a layup needs at least one ply".to_string()));
         }
         Ok(BlockProperty::Layup { plies })
     }
@@ -657,10 +649,10 @@ impl SolidMesh {
     pub fn set_block_property(&mut self, block: usize, property: BlockProperty) -> Result<()> {
         let n_blocks = self.blocks.len();
         let Some(b) = self.blocks.get_mut(block) else {
-            return Err(FemError::InvalidValue {
-                key: "block",
-                reason: format!("block {block} does not exist (the mesh has {n_blocks} blocks)"),
-            });
+            return Err(invalid(
+                "block",
+                format!("block {block} does not exist (the mesh has {n_blocks} blocks)"),
+            ));
         };
         let (fits, operation) = match &property {
             // ADR 0493 D2: a formulation other than Full is a Hex8 choice.
@@ -710,10 +702,10 @@ impl SolidMesh {
     pub fn set_shell_orientation(&mut self, block: usize, reference: Vec3) -> Result<()> {
         let n_blocks = self.blocks.len();
         let Some(b) = self.blocks.get_mut(block) else {
-            return Err(FemError::InvalidValue {
-                key: "block",
-                reason: format!("block {block} does not exist (the mesh has {n_blocks} blocks)"),
-            });
+            return Err(invalid(
+                "block",
+                format!("block {block} does not exist (the mesh has {n_blocks} blocks)"),
+            ));
         };
         if !matches!(b.kind, ElementKind::Shell4 | ElementKind::Shell3) {
             return Err(FemError::UnsupportedKind {
@@ -723,10 +715,10 @@ impl SolidMesh {
             });
         }
         if !reference.iter().all(|c| c.is_finite()) || reference.iter().all(|&c| c == 0.0) {
-            return Err(FemError::InvalidValue {
-                key: "orientation",
-                reason: format!("the reference {reference:?} must be finite and non-zero (ADR 0937 D1)"),
-            });
+            return Err(invalid(
+                "orientation",
+                format!("the reference {reference:?} must be finite and non-zero (ADR 0937 D1)"),
+            ));
         }
         b.shell_orientation = Some(reference);
         Ok(())

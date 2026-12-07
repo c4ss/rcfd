@@ -17,6 +17,7 @@
 
 use crate::builders::MidEdgeNode;
 use crate::element::{Element, ElementMatrix};
+use crate::error::invalid;
 use crate::error::{FemError, Result};
 use crate::mesh::{ElementKind, SolidMesh};
 use crate::quadrature::{self, QuadratureRule};
@@ -299,10 +300,10 @@ where
     }
     for (i, p) in nodes.iter().enumerate() {
         if p.iter().any(|c| !c.is_finite()) {
-            return Err(FemError::InvalidValue {
-                key: "mapped node",
-                reason: format!("node {i} maps to {p:?}, which is not finite"),
-            });
+            return Err(invalid(
+                "mapped node",
+                format!("node {i} maps to {p:?}, which is not finite"),
+            ));
         }
     }
     let mut out = SolidMesh::new(nodes)?;

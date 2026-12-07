@@ -50,6 +50,7 @@
 use crate::assemble::{assemble_with, stiffness_with};
 use crate::constraint::{prescribed_equations, Prescribed};
 use crate::element::ElementState;
+use crate::error::invalid;
 use crate::error::{FemError, Result};
 use crate::geometric::Prestress;
 use crate::harmonic::{HarmonicLoad, HarmonicResponse, HarmonicStress};
@@ -72,10 +73,6 @@ use std::f64::consts::PI;
 /// Without damping, a pivot with `|d| <= RESONANCE_PIVOT s` (`s` the scale of the pivot test of
 /// [`rcfd_linalg::cskyline`]) is refused as a resonance (ADR 0448 D2, estimate from the 1-D chain).
 pub const RESONANCE_PIVOT: f64 = 1e-8;
-
-fn invalid(key: &'static str, reason: String) -> FemError {
-    FemError::InvalidValue { key, reason }
-}
 
 // ------------------------------------------------------------------------------------------------------ damping data
 

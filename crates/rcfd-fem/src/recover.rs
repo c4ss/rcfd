@@ -15,6 +15,7 @@
 
 use crate::assemble::element_dofs;
 use crate::element::element_for;
+use crate::error::invalid;
 use crate::error::{FemError, Result, SetKind};
 use crate::material::PointContext;
 use crate::mesh::ElementKind;
@@ -461,15 +462,15 @@ pub fn nodal_average(
             match first[node] {
                 None => first[node] = Some(m),
                 Some(f) if model.materials()[f].1 != model.materials()[m].1 => {
-                    return Err(FemError::InvalidValue {
-                        key: "nodal average",
-                        reason: format!(
+                    return Err(invalid(
+                        "nodal average",
+                        format!(
                             "node {node} joins elements of the material sets '{}' and '{}' with different materials; \
                              average over one element set at a time",
                             model.materials()[f].0,
                             model.materials()[m].0
                         ),
-                    });
+                    ));
                 }
                 Some(_) => {}
             }

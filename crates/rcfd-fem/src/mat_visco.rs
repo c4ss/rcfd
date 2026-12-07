@@ -20,6 +20,7 @@
 //! frequency ([`crate::damped`], ADR 0495), or each root at its own frequency on the storage basis of that one (ADR 0520);
 //! every other path refuses it naming [`FOLLOW_UP`].
 
+use crate::error::invalid;
 use crate::error::{FemError, Result};
 use crate::harmonic_direct::ModulusTable;
 use crate::material::{apply, isotropic_elasticity, Matrix6, PointContext, PronyTerm, TimeTemperatureShift};
@@ -66,10 +67,7 @@ pub struct ComplexModuli {
 }
 
 fn temperature_error(reason: String) -> FemError {
-    FemError::InvalidValue {
-        key: "temperature",
-        reason,
-    }
+    invalid("temperature", reason)
 }
 
 /// The shift factor `a_T` (ADR 0485 arithmetic 4): WLF `log10 a_T = -c1 (T - T_ref)/(c2 + T - T_ref)` (refused for `c2 + T -
@@ -130,13 +128,13 @@ fn parts(material: &Material) -> Result<Parts<'_>> {
                 package: FOLLOW_UP,
             }),
         },
-        other => Err(FemError::InvalidValue {
-            key: "material",
-            reason: format!(
+        other => Err(invalid(
+            "material",
+            format!(
                 "a {} material: the Prony update of ADR 0485 takes a Viscoelastic material",
                 other.name()
             ),
-        }),
+        )),
     }
 }
 
@@ -197,10 +195,7 @@ pub fn update(material: &Material, strain: &[f64; 6], state: &[f64], point: &Poi
         });
     }
     if let Some(i) = state.iter().position(|v| !v.is_finite()) {
-        return Err(FemError::InvalidValue {
-            key: "state",
-            reason: format!("viscoelastic state value {i} is not finite"),
-        });
+        return Err(invalid("state", format!("viscoelastic state value {i} is not finite")));
     }
     let d0 = isotropic_elasticity(p.e, p.nu);
     if n == 0 {
@@ -273,10 +268,10 @@ pub fn update(material: &Material, strain: &[f64; 6], state: &[f64], point: &Poi
 pub fn complex_moduli(material: &Material, omega: f64, temperature: Option<f64>) -> Result<ComplexModuli> {
     let p = parts(material)?;
     if !(omega.is_finite() && omega >= 0.0) {
-        return Err(FemError::InvalidValue {
-            key: "frequency",
-            reason: format!("{omega:e} rad/s (must be finite and >= 0)"),
-        });
+        return Err(invalid(
+            "frequency",
+            format!("{omega:e} rad/s (must be finite and >= 0)"),
+        ));
     }
     let mut point = PointContext::new();
     if let Some(t) = temperature {
@@ -307,14 +302,11 @@ pub fn complex_moduli(material: &Material, omega: f64, temperature: Option<f64>)
 pub fn modulus_table(material: &Material, frequencies: &[f64], temperature: Option<f64>) -> Result<ModulusTable> {
     let p = parts(material)?;
     if let Some(i) = p.terms.iter().position(|t| t.shear != t.bulk) {
-        return Err(FemError::InvalidValue {
-            key: "terms",
-            reason: format!(
+        return Err(invalid("terms", format!(
                 "term {i} has the shear weight {:e} and the bulk weight {:e}: the modulus table scales the whole elasticity \
                  matrix and needs equal weights",
                 p.terms[i].shear, p.terms[i].bulk
-            ),
-        });
+            )));
     }
     let mut storage = Vec::with_capacity(frequencies.len());
     let mut loss = Vec::with_capacity(frequencies.len());

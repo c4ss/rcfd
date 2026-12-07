@@ -24,6 +24,7 @@
 
 use crate::assemble::stiffness_with;
 use crate::constraint::{prescribed_equations, reduce};
+use crate::error::invalid;
 use crate::error::{FemError, Result};
 use crate::free_motions::free_rigid_motions;
 use crate::geometric::{add_on_pattern, geometric_stiffness, Prestress};
@@ -52,10 +53,6 @@ pub const RIGID_SEPARATION: f64 = 1e-6;
 
 /// A record spans a whole number `P` of periods when `|N dt / T - P| <= WHOLE_PERIOD_TOLERANCE max(1, P)`.
 pub const WHOLE_PERIOD_TOLERANCE: f64 = 1e-9;
-
-fn invalid(key: &'static str, reason: String) -> FemError {
-    FemError::InvalidValue { key, reason }
-}
 
 fn dot(a: &[f64], b: &[f64]) -> f64 {
     a.iter().zip(b).map(|(x, y)| x * y).sum()

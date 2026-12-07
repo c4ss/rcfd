@@ -22,6 +22,7 @@
 //!
 use crate::assemble::{point_stiffness, stiffness_with};
 use crate::constraint::Prescribed;
+use crate::error::invalid;
 use crate::error::{FemError, Result, SetKind};
 use crate::loads::NodalForceAt;
 use crate::mass::consistent_with;
@@ -75,7 +76,7 @@ fn distance(a: Vec3, b: Vec3) -> f64 {
 }
 
 fn cyclic_error(reason: String) -> FemError {
-    FemError::InvalidValue { key: "cyclic", reason }
+    invalid("cyclic", reason)
 }
 
 /// The matched boundaries of a cyclic constraint.
@@ -162,10 +163,10 @@ pub fn boundary(model: &SolidModel, constraint: usize) -> Result<CyclicBoundary>
         )));
     };
     if *sectors < 2 {
-        return Err(FemError::InvalidValue {
-            key: "sectors",
-            reason: format!("{sectors} sectors: a cyclic rotor has at least 2"),
-        });
+        return Err(invalid(
+            "sectors",
+            format!("{sectors} sectors: a cyclic rotor has at least 2"),
+        ));
     }
     let mesh = model.mesh();
     let (lows, highs) = (mesh.surface_set_nodes(low)?, mesh.surface_set_nodes(high)?);
@@ -365,13 +366,13 @@ pub fn modal_analysis_harmonic(
     let ci = the_cyclic_constraint(model)?;
     let sectors = number_of_sectors(model, ci);
     if 2 * harmonic > sectors {
-        return Err(FemError::InvalidValue {
-            key: "harmonic",
-            reason: format!(
+        return Err(invalid(
+            "harmonic",
+            format!(
                 "harmonic index {harmonic} is above N/2 for a rotor of {sectors} sectors (the largest is {})",
                 sectors / 2
             ),
-        });
+        ));
     }
     let dofs = model.dof_map();
     let n = dofs.n_equations();
@@ -422,22 +423,22 @@ pub fn modal_analysis_harmonic(
     let nq = kr.n;
     let count = options.modes * multiplicity;
     if options.modes == 0 || count >= nq {
-        return Err(FemError::InvalidValue {
-            key: "modes",
-            reason: format!(
+        return Err(invalid(
+            "modes",
+            format!(
                 "{} modes ({count} eigenvalues of the real problem) requested of harmonic {harmonic} with {nq} free \
                  unknowns (at least 1 and fewer than the unknowns)",
                 options.modes
             ),
-        });
+        ));
     }
     for (a, d) in mr.diag().iter().enumerate() {
         if d.is_nan() || *d <= 0.0 {
             let i = tr.independent()[a];
-            return Err(FemError::InvalidValue {
-                key: "density",
-                reason: format!("{} has no mass (diagonal {d:e})", unknown_label(&tr, model, i)),
-            });
+            return Err(invalid(
+                "density",
+                format!("{} has no mass (diagonal {d:e})", unknown_label(&tr, model, i)),
+            ));
         }
     }
     let opts = SubspaceOptions {
@@ -860,10 +861,7 @@ pub struct HarmonicStatic {
 }
 
 fn harmonic_load_error(reason: String) -> FemError {
-    FemError::InvalidValue {
-        key: "harmonic load",
-        reason,
-    }
+    invalid("harmonic load", reason)
 }
 
 /// The name of unknown `i` of a (harmonic) transformation: "node 4 component 1", "node 4 component 1 (sine part)" or "the
@@ -916,19 +914,19 @@ pub fn solve_static_harmonic(
     let sectors = number_of_sectors(model, ci);
     let harmonic = load.harmonic;
     if 2 * harmonic > sectors {
-        return Err(FemError::InvalidValue {
-            key: "harmonic",
-            reason: format!(
+        return Err(invalid(
+            "harmonic",
+            format!(
                 "harmonic index {harmonic} is above N/2 for a rotor of {sectors} sectors (the largest is {})",
                 sectors / 2
             ),
-        });
+        ));
     }
     if !matches!(options.solver, StaticSolver::Direct) {
-        return Err(FemError::InvalidValue {
-            key: "solver",
-            reason: "a harmonic static solve takes the Direct solver only (ADR 0395)".into(),
-        });
+        return Err(invalid(
+            "solver",
+            "a harmonic static solve takes the Direct solver only (ADR 0395)".into(),
+        ));
     }
     // ADR 0462 D2: the temperature field of a model with a Tabulated material is the table's state, not a load.
     let table = points
@@ -942,13 +940,13 @@ pub fn solve_static_harmonic(
         .filter(|l| !(table && matches!(l, crate::model::Load::Temperature { .. })))
         .count();
     if own > 0 {
-        return Err(FemError::InvalidValue {
-            key: "loads",
-            reason: format!(
+        return Err(invalid(
+            "loads",
+            format!(
                 "the model has {own} loads of its own; a harmonic static solve takes its load as the cosine and sine \
                  vectors (loads::nodal_load_vector of a model with the loads builds them)"
             ),
-        });
+        ));
     }
     let dofs = model.dof_map();
     let n = dofs.n_equations();
@@ -1008,15 +1006,17 @@ pub fn solve_static_harmonic(
                 .filter(|&&(c, _)| c == l.constraint)
                 .nth(part)
                 .map(|&(_, o)| o)
-                .ok_or_else(|| FemError::InvalidValue {
-                    key: "reference load",
-                    reason: format!("constraint {} is not a rigid set", l.constraint),
+                .ok_or_else(|| {
+                    invalid(
+                        "reference load",
+                        format!("constraint {} is not a rigid set", l.constraint),
+                    )
                 })?;
             if l.force.iter().chain(&l.moment).any(|v| !v.is_finite()) {
-                return Err(FemError::InvalidValue {
-                    key: "reference load",
-                    reason: format!("force {:?} or moment {:?} is not finite", l.force, l.moment),
-                });
+                return Err(invalid(
+                    "reference load",
+                    format!("force {:?} or moment {:?} is not finite", l.force, l.moment),
+                ));
             }
             for i in 0..3 {
                 f[r0 + i] += l.force[i];

@@ -11,6 +11,7 @@
 //! connected part free: the six rigid motions `a + w x (x - c)` restricted to the prescribed components must have full
 //! rank (ADR 0275 arithmetic 1 to 3).
 
+use crate::error::invalid;
 use crate::error::{FemError, Result};
 use crate::model::{Constraint, DofMap, SolidModel};
 use rcfd_linalg::eigen::symmetric_eigen;
@@ -67,10 +68,10 @@ pub fn prescribed_equations(model: &SolidModel, extra: &[Prescribed]) -> Result<
             });
         }
         if !p.value.is_finite() {
-            return Err(FemError::InvalidValue {
-                key: "value",
-                reason: format!("prescribed value {} at node {} is not finite", p.value, p.node),
-            });
+            return Err(invalid(
+                "value",
+                format!("prescribed value {} at node {} is not finite", p.value, p.node),
+            ));
         }
         list.push((locate(&dofs, "constraint", p.node, p.component)?, p.value));
     }

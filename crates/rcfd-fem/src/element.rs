@@ -10,6 +10,7 @@
 //! the integration points (ADR 0277) come from [`Element::strain_at`] at the rule's points. The intermediate tier adds
 //! provided methods that refuse by default (ADR 0291).
 
+use crate::error::invalid;
 use crate::error::{FemError, Result};
 use crate::material::Matrix6;
 use crate::mesh::{ElementKind, TET_EDGES};
@@ -195,16 +196,16 @@ pub trait Element: Sync {
         }
         let det_j = det3(&jac);
         if det_j.is_nan() || det_j <= 0.0 || det_j.is_infinite() {
-            return Err(FemError::InvalidValue {
-                key: "jacobian",
-                reason: format!(
+            return Err(invalid(
+                "jacobian",
+                format!(
                     "det J = {det_j:e} at the point ({}, {}, {}) of a {} element",
                     xi[0],
                     xi[1],
                     xi[2],
                     self.kind().name()
                 ),
-            });
+            ));
         }
         let inv = inverse3(&jac, det_j);
         // dN/dx_k = sum_j (J^{-1})_{jk} dN/dxi_j, i.e. grad N = J^{-T} dN/dxi.

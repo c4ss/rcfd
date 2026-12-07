@@ -42,6 +42,7 @@
 //! interface nodes for the static solve, the modal analysis and the direct harmonic solve.
 
 use crate::assemble::stiffness_with_materials;
+use crate::error::invalid;
 use crate::error::{FemError, Result, SetKind};
 use crate::loads::nodal_load_vector;
 use crate::mass::consistent_with;
@@ -75,10 +76,6 @@ pub const FILE_HEADER_2: &str = "rcfd-cms-part 2";
 /// The first number of fixed-interface pairs asked of the subspace solver to find the modes below a cutoff (doubled until
 /// one at or above it is found, ADR 0474).
 pub const CUTOFF_FIRST_PAIRS: usize = 8;
-
-fn invalid(key: &'static str, reason: String) -> FemError {
-    FemError::InvalidValue { key, reason }
-}
 
 /// Options of [`reduce`].
 #[derive(Debug, Clone, PartialEq)]

@@ -19,6 +19,7 @@
 
 use crate::beam::{plane_mass, plane_stiffness};
 use crate::damped::REAL_TOLERANCE;
+use crate::error::invalid;
 use crate::error::{FemError, Result};
 use crate::gyro::{SplitCampbell, SplitSpeed};
 use crate::mesh::BeamSection;
@@ -37,10 +38,6 @@ const JACOBI_TOLERANCE: f64 = 1e-15;
 
 /// Sweeps of the Hermitian Jacobi method before the solve is refused.
 const JACOBI_SWEEPS: usize = 100;
-
-fn invalid(key: &'static str, reason: String) -> FemError {
-    FemError::InvalidValue { key, reason }
-}
 
 fn check_spin(omega: f64) -> Result<()> {
     if omega.is_finite() && omega >= 0.0 {

@@ -12,6 +12,7 @@
 
 use crate::constraint::{prescribed_equations, Prescribed};
 use crate::element::{b_matrix, element_for};
+use crate::error::invalid;
 use crate::error::{FemError, Result};
 use crate::loads::{add_force, add_moment};
 use crate::material::apply;
@@ -26,10 +27,10 @@ pub fn temperature_field(model: &SolidModel) -> Result<Option<(&[f64], f64)>> {
     for load in model.loads() {
         if let Load::Temperature { nodal, reference } = load {
             if found.is_some() {
-                return Err(FemError::InvalidValue {
-                    key: "temperature",
-                    reason: "a model has one temperature field; a second Load::Temperature was given".into(),
-                });
+                return Err(invalid(
+                    "temperature",
+                    "a model has one temperature field; a second Load::Temperature was given".into(),
+                ));
             }
             found = Some((nodal.as_slice(), *reference));
         }
@@ -49,12 +50,11 @@ pub fn temperature_gradient_field(model: &SolidModel) -> Result<Option<&[f64]>> 
     for load in model.loads() {
         if let Load::ShellTemperatureGradient { gradient } = load {
             if found.is_some() {
-                return Err(FemError::InvalidValue {
-                    key: "gradient",
-                    reason:
-                        "a model has one temperature gradient field; a second Load::ShellTemperatureGradient was given"
-                            .into(),
-                });
+                return Err(invalid(
+                    "gradient",
+                    "a model has one temperature gradient field; a second Load::ShellTemperatureGradient was given"
+                        .into(),
+                ));
             }
             found = Some(gradient.as_slice());
         }
@@ -229,9 +229,11 @@ pub(crate) fn add_thermal_load(
             _ if crate::hex8x::opted(mesh, e).is_some() => {
                 let f = crate::hex8x::opted(mesh, e).expect("checked");
                 crate::hex8x::element_data(material, points.as_ref(), e, &coords, Some(&dte)).and_then(|(ds, eth)| {
-                    let eth = eth.ok_or_else(|| FemError::InvalidValue {
-                        key: "temperature",
-                        reason: "a thermal strain at each point needs the model's temperature field".into(),
+                    let eth = eth.ok_or_else(|| {
+                        invalid(
+                            "temperature",
+                            "a thermal strain at each point needs the model's temperature field".into(),
+                        )
                     })?;
                     crate::hex8x::element_thermal_load(f, &coords, &ds, &eth)
                 })
@@ -268,10 +270,7 @@ pub struct TemperatureFieldHistory {
 }
 
 fn field_error(reason: String) -> FemError {
-    FemError::InvalidValue {
-        key: "temperature",
-        reason,
-    }
+    invalid("temperature", reason)
 }
 
 impl TemperatureFieldHistory {
@@ -451,13 +450,13 @@ pub(crate) fn check_field_model(model: &SolidModel, history: &TemperatureFieldHi
         let material = &model.materials()[materials[e]].1;
         let alpha = material.expansion();
         if !alpha.is_finite() {
-            return Err(FemError::InvalidValue {
-                key: "expansion",
-                reason: format!(
+            return Err(invalid(
+                "expansion",
+                format!(
                     "element {e}: the {} material has no single finite expansion coefficient (ADR 0534 D4)",
                     material.name()
                 ),
-            });
+            ));
         }
         for (t, field) in history.points() {
             for &node in mesh.element_nodes(e) {

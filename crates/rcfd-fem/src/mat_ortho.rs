@@ -7,6 +7,7 @@
 
 use crate::assemble::ElementContext;
 use crate::element::{b_matrix, element_for, ElementMatrix};
+use crate::error::invalid;
 use crate::error::{FemError, Result};
 use crate::material::{apply, Axes, MaterialAxes, Matrix6, PointContext};
 use crate::mesh::ElementKind;
@@ -173,10 +174,10 @@ pub fn cylindrical_axes(origin: Vec3, axis: Vec3, x: Vec3) -> Result<Axes> {
     let rn = (r[0] * r[0] + r[1] * r[1] + r[2] * r[2]).sqrt();
     let scale = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt().max(1.0);
     if rn.is_nan() || rn <= 1e-12 * scale {
-        return Err(FemError::InvalidValue {
-            key: "axes",
-            reason: format!("the point {x:?} is on the axis of the cylindrical material axes"),
-        });
+        return Err(invalid(
+            "axes",
+            format!("the point {x:?} is on the axis of the cylindrical material axes"),
+        ));
     }
     let e1 = [r[0] / rn, r[1] / rn, r[2] / rn];
     let e2 = [
@@ -224,10 +225,10 @@ fn resolve_axes(axes: &MaterialAxes, point: &PointContext) -> Result<Axes> {
     }
     match axes {
         MaterialAxes::Fixed(r) => Ok(*r),
-        _ => Err(FemError::InvalidValue {
-            key: "axes",
-            reason: "cylindrical or per-element material axes need the axes of the point".to_string(),
-        }),
+        _ => Err(invalid(
+            "axes",
+            "cylindrical or per-element material axes need the axes of the point".to_string(),
+        )),
     }
 }
 
@@ -263,10 +264,10 @@ pub fn thermal_strain(material: &Material, point: &PointContext, reference: f64,
 }
 
 pub(crate) fn needs_temperature() -> FemError {
-    FemError::InvalidValue {
-        key: "temperature",
-        reason: "a Tabulated material needs the temperature at the point".to_string(),
-    }
+    invalid(
+        "temperature",
+        "a Tabulated material needs the temperature at the point".to_string(),
+    )
 }
 
 /// What the per-point paths need of a model (ADR 0452 D4): its temperature field and each element's index in its
@@ -310,12 +311,14 @@ impl<'a> MaterialPoints<'a> {
             let r = match rule {
                 MaterialAxes::Fixed(r) => *r,
                 MaterialAxes::Cylindrical { origin, axis } => cylindrical_axes(*origin, *axis, x)?,
-                MaterialAxes::PerElement(list) => *list.get(self.local[e]).ok_or_else(|| FemError::InvalidValue {
-                    key: "axes",
-                    reason: format!(
-                        "no per-element axes for the element at index {} of its set",
-                        self.local[e]
-                    ),
+                MaterialAxes::PerElement(list) => *list.get(self.local[e]).ok_or_else(|| {
+                    invalid(
+                        "axes",
+                        format!(
+                            "no per-element axes for the element at index {} of its set",
+                            self.local[e]
+                        ),
+                    )
                 })?,
             };
             point.axes = Some(r);
@@ -374,9 +377,11 @@ pub fn element_thermal_load(
     coords: &[Vec3],
     material: &Material,
 ) -> Result<Vec<f64>> {
-    let reference = points.reference().ok_or_else(|| FemError::InvalidValue {
-        key: "temperature",
-        reason: "a thermal load needs the model's temperature field".to_string(),
+    let reference = points.reference().ok_or_else(|| {
+        invalid(
+            "temperature",
+            "a thermal load needs the model's temperature field".to_string(),
+        )
     })?;
     let element = element_for(kind);
     let size = 3 * element.n_nodes();
@@ -412,25 +417,25 @@ pub fn check_model(model: &SolidModel) -> Result<()> {
         let elements = model.mesh().element_set(set).unwrap_or(&[]);
         if let Some(MaterialAxes::PerElement(list)) = axes_rule(m) {
             if list.len() != elements.len() {
-                return Err(FemError::InvalidValue {
-                    key: "axes",
-                    reason: format!(
+                return Err(invalid(
+                    "axes",
+                    format!(
                         "material {i}, element set '{set}': {} per-element axes for {} elements",
                         list.len(),
                         elements.len()
                     ),
-                });
+                ));
             }
         }
         if let Material::Tabulated { .. } = m {
             crate::mat_table::check_columns(m)?;
             let Some((_, reference)) = temperature else {
-                return Err(FemError::InvalidValue {
-                    key: "temperature",
-                    reason: format!(
+                return Err(invalid(
+                    "temperature",
+                    format!(
                         "material {i}, element set '{set}': a Tabulated material needs the model's temperature field"
                     ),
-                });
+                ));
             };
             crate::mat_table::check_reference(m, reference)?;
         }

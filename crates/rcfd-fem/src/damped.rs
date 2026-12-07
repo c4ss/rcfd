@@ -43,6 +43,7 @@
 
 use crate::assemble::{assemble_with, stiffness_with};
 use crate::constraint::{check_rigid_body_motions, prescribed_equations, reduce};
+use crate::error::invalid;
 use crate::error::{FemError, Result};
 use crate::harmonic_direct::{Dashpot, LossFactor};
 use crate::mass::consistent_with;
@@ -63,10 +64,6 @@ pub const PSEUDO_SHARE: f64 = 0.1;
 
 /// A residual vector whose M-norm after the orthogonalisation is at most `RESIDUAL_DROP` times its own is dropped (ADR 0464).
 pub const RESIDUAL_DROP: f64 = 1e-8;
-
-fn invalid(key: &'static str, reason: String) -> FemError {
-    FemError::InvalidValue { key, reason }
-}
 
 /// The fixed point of each root of a viscoelastic material on its own frequency (ADR 0520 D1).
 #[derive(Debug, Clone, Copy, PartialEq)]

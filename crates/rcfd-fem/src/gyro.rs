@@ -14,6 +14,7 @@
 
 use crate::cyclic::{doubled_matrix, HarmonicModes};
 use crate::damped::REAL_TOLERANCE;
+use crate::error::invalid;
 use crate::error::{FemError, Result};
 use crate::model::{Constraint, SolidModel};
 use crate::rotating::{
@@ -25,10 +26,6 @@ use rcfd_linalg::eigen_general::{quadratic_eigen_with, GeneralEigenError, Genera
 use rcfd_linalg::CsrMatrix;
 use std::f64::consts::PI;
 use std::fmt::Write as _;
-
-fn invalid(key: &'static str, reason: String) -> FemError {
-    FemError::InvalidValue { key, reason }
-}
 
 fn check_speed(omega: f64) -> Result<()> {
     if omega.is_finite() && omega >= 0.0 {

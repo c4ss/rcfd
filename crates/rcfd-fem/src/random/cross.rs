@@ -14,6 +14,7 @@
 //!   [`spectral_response`] (ADR 0510 D3), so its result is the F-417 result bit for bit.
 
 use super::*;
+use crate::error::invalid;
 use std::sync::Arc;
 
 /// The tolerance of [`check_cross_matrix`] (ADR 0510 D1), relative to the largest diagonal entry (symmetry) and to the trace

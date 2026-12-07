@@ -19,6 +19,7 @@
 //! [`model_internal_force`]; [`element_force_and_tangent`] gives one element of a model (for checks).
 
 use crate::element::ElementMatrix;
+use crate::error::invalid;
 use crate::error::{FemError, Result};
 use crate::mesh::{ElementKind, SolidMesh};
 use crate::model::{Material, SolidModel};
@@ -190,10 +191,10 @@ fn v_scale(a: &V3, s: &Hd) -> V3 {
 fn v_unit(a: &V3, what: &str) -> Result<V3> {
     let l2 = v_dot(a, a);
     if !(l2.v > 0.0 && l2.v.is_finite()) {
-        return Err(FemError::InvalidValue {
-            key: "geometry",
-            reason: format!("the current {what} of the shell element has length^2 {:e}", l2.v),
-        });
+        return Err(invalid(
+            "geometry",
+            format!("the current {what} of the shell element has length^2 {:e}", l2.v),
+        ));
     }
     Ok(v_scale(a, &l2.sqrt().recip()))
 }
@@ -273,14 +274,14 @@ fn logarithm(r: &M3) -> Result<V3> {
     ];
     let c = r[0][0].add(&r[1][1]).add(&r[2][2]).add_f(-1.0).scale(0.5);
     if c.v.is_nan() || c.v <= 0.0 {
-        return Err(FemError::InvalidValue {
-            key: "rotation",
-            reason: format!(
+        return Err(invalid(
+            "rotation",
+            format!(
                 "a deformational rotation of the shell element reaches 90 degrees or more (cos = {:e}): the element is \
                  too coarse for the rotation (ADR 0490 D2)",
                 c.v
             ),
-        });
+        ));
     }
     let sigma = v_dot(&v, &v);
     let g = if sigma.v < LOG_SERIES_BELOW {
@@ -365,14 +366,14 @@ fn corotated(mesh: &SolidMesh, element: usize, coords: &[Vec3], material: &Mater
     let kind = mesh.element_kind(element);
     let section = crate::shell::model_section(mesh, element, material)?;
     if section.coupling.is_some() {
-        return Err(FemError::InvalidValue {
-            key: "nonlinear",
-            reason: format!(
+        return Err(invalid(
+            "nonlinear",
+            format!(
                 "the section of the {} element {element} couples membrane and bending (a layup): the corotated shell \
                  takes uncoupled sections only (ADR 0490 D2)",
                 kind.name()
             ),
-        });
+        ));
     }
     match kind {
         ElementKind::Shell4 => {
@@ -414,13 +415,13 @@ fn corotated(mesh: &SolidMesh, element: usize, coords: &[Vec3], material: &Mater
                 membrane: green.then(|| (section.membrane, triangle_point(&f.local, f.area))),
             })
         }
-        other => Err(FemError::InvalidValue {
-            key: "element kind",
-            reason: format!(
+        other => Err(invalid(
+            "element kind",
+            format!(
                 "the corotated shell takes Shell4 and Shell3 elements, not {}",
                 other.name()
             ),
-        }),
+        )),
     }
 }
 
@@ -458,10 +459,7 @@ fn evaluate_in(c: &Corotated, ue: &[f64], want: Want) -> Result<Evaluated> {
         });
     }
     if let Some(i) = ue.iter().position(|v| !v.is_finite()) {
-        return Err(FemError::InvalidValue {
-            key: "displacement",
-            reason: format!("element unknown {i} is not finite"),
-        });
+        return Err(invalid("displacement", format!("element unknown {i} is not finite")));
     }
     // ADR 0522 D4: the energy alone carries no derivatives (the value parts are the same arithmetic).
     let energy_only = want == Want::Energy;
@@ -714,10 +712,10 @@ pub fn model_strain_energy(
 pub fn element_force_and_tangent(model: &SolidModel, element: usize, ue: &[f64]) -> Result<(Vec<f64>, ElementMatrix)> {
     let mesh = model.mesh();
     if element >= mesh.n_elements() {
-        return Err(FemError::InvalidValue {
-            key: "element",
-            reason: format!("element {element} of {}", mesh.n_elements()),
-        });
+        return Err(invalid(
+            "element",
+            format!("element {element} of {}", mesh.n_elements()),
+        ));
     }
     let materials = model.material_indices()?;
     let coords: Vec<Vec3> = mesh.element_nodes(element).iter().map(|&n| mesh.nodes()[n]).collect();
@@ -749,15 +747,15 @@ pub(crate) fn check_model(model: &SolidModel) -> Result<()> {
         }
         let (set, m) = &model.materials()[materials[e]];
         if !matches!(m, Material::IsotropicElastic { .. }) {
-            return Err(FemError::InvalidValue {
-                key: "nonlinear",
-                reason: format!(
+            return Err(invalid(
+                "nonlinear",
+                format!(
                     "element {e} ({}) has the {} material of element set '{set}': the corotated shell (ADR 0490) takes \
                      the isotropic elastic material only",
                     kind.name(),
                     m.name()
                 ),
-            });
+            ));
         }
     }
     Ok(())

@@ -27,6 +27,7 @@
 //! is sequential in a fixed order (loads, then faces or elements, then nodes): the vector does not depend on threads.
 
 use crate::element::{element_for, Element, IntegrationPoint};
+use crate::error::invalid;
 use crate::error::{FemError, Result};
 use crate::mesh::{FaceRef, SolidMesh};
 use crate::model::{DofMap, Load, SolidModel};
@@ -58,10 +59,7 @@ pub(crate) fn add_force(f: &mut [f64], dofs: &DofMap, node: usize, force: &Vec3)
         });
     }
     if force.iter().any(|c| !c.is_finite()) {
-        return Err(FemError::InvalidValue {
-            key: "force",
-            reason: format!("{force:?} at node {node} is not finite"),
-        });
+        return Err(invalid("force", format!("{force:?} at node {node} is not finite")));
     }
     for (k, &fk) in force.iter().enumerate() {
         let eq = dofs.equation(node, k).ok_or(FemError::MissingComponent {
@@ -159,12 +157,14 @@ pub fn nodal_load_vector(model: &SolidModel, extra: &[NodalForceAt]) -> Result<V
                 let g = *acceleration;
                 // ADR 0422 D3: a Beam2 element takes the line load rho A g; every other element as before.
                 let beam = |e: usize| -> Result<BeamBody> {
-                    let (section, _) = crate::beam::beam_property(mesh, e).ok_or_else(|| FemError::InvalidValue {
-                        key: "property",
-                        reason: format!(
-                            "block {} (Beam2) has no Beam property: a beam needs its section and orientation",
-                            mesh.block_of(e)
-                        ),
+                    let (section, _) = crate::beam::beam_property(mesh, e).ok_or_else(|| {
+                        invalid(
+                            "property",
+                            format!(
+                                "block {} (Beam2) has no Beam property: a beam needs its section and orientation",
+                                mesh.block_of(e)
+                            ),
+                        )
                     })?;
                     let ra = rho[e] * section.area();
                     Ok(BeamBody::Uniform([ra * g[0], ra * g[1], ra * g[2]]))
@@ -188,12 +188,14 @@ pub fn nodal_load_vector(model: &SolidModel, extra: &[NodalForceAt]) -> Result<V
                 // moment.
                 let materials = model.material_indices()?;
                 let beam = |e: usize| -> Result<BeamBody> {
-                    let (section, v) = crate::beam::beam_property(mesh, e).ok_or_else(|| FemError::InvalidValue {
-                        key: "property",
-                        reason: format!(
-                            "block {} (Beam2) has no Beam property: a beam needs its section and orientation",
-                            mesh.block_of(e)
-                        ),
+                    let (section, v) = crate::beam::beam_property(mesh, e).ok_or_else(|| {
+                        invalid(
+                            "property",
+                            format!(
+                                "block {} (Beam2) has no Beam property: a beam needs its section and orientation",
+                                mesh.block_of(e)
+                            ),
+                        )
                     })?;
                     let coords: Vec<Vec3> = mesh.element_nodes(e).iter().map(|&n| mesh.nodes()[n]).collect();
                     let material = &model.materials()[materials[e]].1;
@@ -281,10 +283,7 @@ where
         if v.iter().all(|c| c.is_finite()) {
             Ok(v)
         } else {
-            Err(FemError::InvalidValue {
-                key: "body force",
-                reason: format!("{v:?} at {x:?} is not finite"),
-            })
+            Err(invalid("body force", format!("{v:?} at {x:?} is not finite")))
         }
     })?;
     Ok(f.chunks(3)
@@ -619,10 +618,10 @@ pub fn face_shape_functions(n_nodes: usize, uv: [f64; 2]) -> Result<(Vec<f64>, V
 }
 
 fn face_count_error(n: usize) -> FemError {
-    FemError::InvalidValue {
-        key: "face nodes",
-        reason: format!("a face of {n} nodes (faces of 3, 4, 6 or 8 nodes are supported)"),
-    }
+    invalid(
+        "face nodes",
+        format!("a face of {n} nodes (faces of 3, 4, 6 or 8 nodes are supported)"),
+    )
 }
 
 // Three-point Gauss-Legendre rule on [-1, 1]: the roots 0, +-sqrt(3/5) of P3, weights 8/9 and 5/9 (ADR 0276 arithmetic 2).

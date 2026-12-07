@@ -4,6 +4,7 @@
 //! so that a field or variant added by a later tier breaks no caller (the request of ADR 0290 section 2.4). Loads and
 //! constraints are plain data naming sets, readable from a file; there are no closures.
 
+use crate::error::invalid;
 use crate::error::{FemError, Result, SetKind};
 use crate::material::{
     finite_material, positive_material, HyperelasticEnergy, MaterialAxes, PronyTerm, TimeTemperatureShift,
@@ -190,9 +191,9 @@ fn elastic_base(base: &Material, isotropic_only: bool) -> Result<()> {
     if ok {
         Ok(())
     } else {
-        Err(FemError::InvalidValue {
-            key: "base",
-            reason: format!(
+        Err(invalid(
+            "base",
+            format!(
                 "a {} base: the base must be {}",
                 base.name(),
                 if isotropic_only {
@@ -201,7 +202,7 @@ fn elastic_base(base: &Material, isotropic_only: bool) -> Result<()> {
                     "IsotropicElastic or Orthotropic"
                 }
             ),
-        })
+        ))
     }
 }
 
@@ -297,7 +298,7 @@ impl Material {
     /// column name, a column of the wrong length or with a non-finite entry.
     pub fn tabulated(base: Material, temperatures: Vec<f64>, columns: Vec<(String, Vec<f64>)>) -> Result<Material> {
         elastic_base(&base, false)?;
-        let bad = |key: &'static str, reason: String| FemError::InvalidValue { key, reason };
+        let bad = |key: &'static str, reason: String| invalid(key, reason);
         if temperatures.len() < 2 {
             return Err(bad(
                 "temperatures",
@@ -825,10 +826,7 @@ fn finite_vec(key: &'static str, v: Vec3) -> Result<()> {
     if v.iter().all(|c| c.is_finite()) {
         Ok(())
     } else {
-        Err(FemError::InvalidValue {
-            key,
-            reason: format!("{v:?} is not finite"),
-        })
+        Err(invalid(key, format!("{v:?} is not finite")))
     }
 }
 
@@ -836,10 +834,7 @@ fn finite(key: &'static str, v: f64) -> Result<()> {
     if v.is_finite() {
         Ok(())
     } else {
-        Err(FemError::InvalidValue {
-            key,
-            reason: format!("{v} is not finite"),
-        })
+        Err(invalid(key, format!("{v} is not finite")))
     }
 }
 
@@ -847,10 +842,7 @@ fn positive_finite(key: &'static str, v: f64) -> Result<()> {
     if v > 0.0 && v.is_finite() {
         Ok(())
     } else {
-        Err(FemError::InvalidValue {
-            key,
-            reason: format!("{v} must be positive and finite"),
-        })
+        Err(invalid(key, format!("{v} must be positive and finite")))
     }
 }
 
@@ -1061,10 +1053,7 @@ impl SolidModel {
             }
             Constraint::Linear { terms, value } => {
                 if terms.is_empty() {
-                    return Err(FemError::InvalidValue {
-                        key: "terms",
-                        reason: "a linear constraint needs at least one term".into(),
-                    });
+                    return Err(invalid("terms", "a linear constraint needs at least one term".into()));
                 }
                 let dofs = self.dof_map();
                 for t in terms {
@@ -1086,10 +1075,10 @@ impl SolidModel {
                     finite("coefficient", t.coefficient)?;
                 }
                 if terms.iter().all(|t| t.coefficient == 0.0) {
-                    return Err(FemError::InvalidValue {
-                        key: "coefficient",
-                        reason: "every coefficient of the linear constraint is zero".into(),
-                    });
+                    return Err(invalid(
+                        "coefficient",
+                        "every coefficient of the linear constraint is zero".into(),
+                    ));
                 }
                 finite("value", *value)?;
             }
@@ -1108,17 +1097,14 @@ impl SolidModel {
                 self.need_set(SetKind::Surface, high)?;
                 finite_vec("axis", *axis)?;
                 if axis.iter().all(|&c| c == 0.0) {
-                    return Err(FemError::InvalidValue {
-                        key: "axis",
-                        reason: "the axis is the zero vector".into(),
-                    });
+                    return Err(invalid("axis", "the axis is the zero vector".into()));
                 }
                 finite_vec("origin", *origin)?;
                 if *sectors < 2 {
-                    return Err(FemError::InvalidValue {
-                        key: "sectors",
-                        reason: format!("{sectors} sectors: a cyclic rotor has at least 2"),
-                    });
+                    return Err(invalid(
+                        "sectors",
+                        format!("{sectors} sectors: a cyclic rotor has at least 2"),
+                    ));
                 }
             }
         }
@@ -1376,13 +1362,13 @@ impl SolidModel {
                 for &e in self.mesh.element_set(set).expect("checked") {
                     let kind = self.mesh.element_kind(e);
                     if kind != crate::mesh::ElementKind::Beam2 {
-                        return Err(FemError::InvalidValue {
-                            key: "line load",
-                            reason: format!(
+                        return Err(invalid(
+                            "line load",
+                            format!(
                                 "element {e} of the set '{set}' is a {} element: a line load acts on Beam2 elements",
                                 kind.name()
                             ),
-                        });
+                        ));
                     }
                 }
             }
@@ -1395,13 +1381,10 @@ impl SolidModel {
                         kind,
                         crate::mesh::ElementKind::Shell4 | crate::mesh::ElementKind::Shell3
                     ) {
-                        return Err(FemError::InvalidValue {
-                            key: "shell pressure",
-                            reason: format!(
+                        return Err(invalid("shell pressure", format!(
                                 "element {e} of the set '{set}' is a {} element: a shell pressure acts on Shell4 and Shell3 elements",
                                 kind.name()
-                            ),
-                        });
+                            )));
                     }
                 }
             }
@@ -1417,10 +1400,7 @@ impl SolidModel {
             Load::Centrifugal { axis, origin, omega } => {
                 finite_vec("axis", *axis)?;
                 if axis.iter().all(|&c| c == 0.0) {
-                    return Err(FemError::InvalidValue {
-                        key: "axis",
-                        reason: "the axis is the zero vector".into(),
-                    });
+                    return Err(invalid("axis", "the axis is the zero vector".into()));
                 }
                 finite_vec("origin", *origin)?;
                 finite("omega", *omega)?;
@@ -1604,10 +1584,7 @@ impl SolidResult {
     ) -> Result<SolidResult> {
         let ok = offsets.first() == Some(&0) && offsets.windows(2).all(|w| w[0] <= w[1]);
         if !ok {
-            return Err(FemError::InvalidValue {
-                key: "offsets",
-                reason: "must start at 0 and never decrease".into(),
-            });
+            return Err(invalid("offsets", "must start at 0 and never decrease".into()));
         }
         let np = *offsets.last().expect("non-empty");
         if strain.len() != np {

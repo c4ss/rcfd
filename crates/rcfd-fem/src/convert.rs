@@ -12,6 +12,7 @@
 //! together with their ids and count (ADR 1000 D6, F-1042).
 
 use crate::builders::MidEdgeNode;
+use crate::error::invalid;
 use crate::error::{FemError, Result};
 use crate::mesh::{ElementKind, FaceRef, SolidMesh};
 use rcfd_core::vec3::{add, dot, norm, scale, sub, Vec3};
@@ -204,13 +205,13 @@ fn add_all_sets(out: &mut SolidMesh) -> Result<()> {
 fn boundary_face(inc: &BTreeMap<Vec<usize>, Vec<FaceRef>>, key: &[usize], what: &str) -> Result<FaceRef> {
     match inc.get(key) {
         Some(m) if m.len() == 1 => Ok(m[0]),
-        other => Err(FemError::InvalidValue {
-            key: "patch",
-            reason: format!(
+        other => Err(invalid(
+            "patch",
+            format!(
                 "{what} (nodes {key:?}) is not the face of exactly one element ({} elements)",
                 other.map_or(0, |m| m.len())
             ),
-        }),
+        )),
     }
 }
 
@@ -254,21 +255,18 @@ pub fn from_mesh_with(mesh: &Mesh, options: &ConvertOptions) -> Result<SolidMesh
         let pyramids = pyramid_cells(mesh);
         if !pyramids.is_empty() {
             let ids: Vec<String> = pyramids.iter().map(|c| c.to_string()).collect();
-            return Err(FemError::InvalidValue {
-                key: "mesh",
-                reason: format!(
+            return Err(invalid(
+                "mesh",
+                format!(
                     "{} pyramid cells (cells {}): pyramids are refused (ADR 1000)",
                     pyramids.len(),
                     ids.join(", ")
                 ),
-            });
+            ));
         }
     }
     if nc == 0 {
-        return Err(FemError::InvalidValue {
-            key: "mesh",
-            reason: "the mesh has no cell".into(),
-        });
+        return Err(invalid("mesh", "the mesh has no cell".into()));
     }
     let mut conn = Vec::new();
     let mut first = None;
@@ -438,21 +436,21 @@ pub fn split_hexahedra(mesh: &SolidMesh) -> Result<SolidMesh> {
                 .is_some_and(|qs| qs.iter().any(|q| key.iter().all(|v| q.contains(v))))
         };
         if m.len() > 2 || (m.len() == 1 && !on_boundary()) {
-            return Err(FemError::InvalidValue {
-                key: "split_hexahedra",
-                reason: format!(
+            return Err(invalid(
+                "split_hexahedra",
+                format!(
                     "element {hex}: its split does not conform with its neighbour at the face through nodes {key:?} \
                      (the face's smallest node is off the diagonal the split chooses)"
                 ),
-            });
+            ));
         }
         n_free += usize::from(m.len() == 1);
     }
     if n_free != 2 * n_boundary {
-        return Err(FemError::InvalidValue {
-            key: "split_hexahedra",
-            reason: format!("{n_free} boundary triangles for {n_boundary} boundary quadrilaterals"),
-        });
+        return Err(invalid(
+            "split_hexahedra",
+            format!("{n_free} boundary triangles for {n_boundary} boundary quadrilaterals"),
+        ));
     }
     for name in mesh.node_set_names() {
         out.add_node_set(name, mesh.node_set(name).expect("listed").to_vec())?;
@@ -475,15 +473,15 @@ pub fn split_hexahedra(mesh: &SolidMesh) -> Result<SolidMesh> {
                 }
             }
             if faces.len() - before != 2 {
-                return Err(FemError::InvalidValue {
-                    key: "split_hexahedra",
-                    reason: format!(
+                return Err(invalid(
+                    "split_hexahedra",
+                    format!(
                         "surface set '{name}': face {} of element {} is covered by {} triangles",
                         f.face,
                         f.element,
                         faces.len() - before
                     ),
-                });
+                ));
             }
         }
         out.add_surface_set(name, faces)?;
@@ -504,10 +502,10 @@ where
     let mut nodes = mesh.nodes().to_vec();
     for m in mids {
         if m.node >= nodes.len() {
-            return Err(FemError::InvalidValue {
-                key: "mids",
-                reason: format!("node {} does not exist (the mesh has {} nodes)", m.node, nodes.len()),
-            });
+            return Err(invalid(
+                "mids",
+                format!("node {} does not exist (the mesh has {} nodes)", m.node, nodes.len()),
+            ));
         }
         if let Some(q) = project(m, nodes[m.node]) {
             nodes[m.node] = q;

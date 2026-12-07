@@ -479,3 +479,8 @@ impl From<FemError> for rcfd_core::Error {
         }
     }
 }
+
+/// The refusal of a value: [`FemError::InvalidValue`].
+pub(crate) fn invalid(key: &'static str, reason: String) -> FemError {
+    FemError::InvalidValue { key, reason }
+}

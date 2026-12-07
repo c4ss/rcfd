@@ -30,6 +30,7 @@
 
 use crate::assemble::element_dofs;
 use crate::element::{Element, ElementMatrix, Pending};
+use crate::error::invalid;
 use crate::error::{FemError, Result};
 use crate::mesh::{BlockProperty, ElementKind, SolidMesh};
 use crate::model::{Material, SolidModel};
@@ -64,12 +65,9 @@ pub fn reference_angle(axes: &[Vec3; 3], reference: Vec3) -> Result<f64> {
     let r = norm(reference);
     if s.is_nan() || s < MIN_REFERENCE_ANGLE_DEGREES.to_radians().sin() * r {
         let beta = (s / r).min(1.0).asin().to_degrees();
-        return Err(FemError::InvalidValue {
-            key: "orientation",
-            reason: format!(
+        return Err(invalid("orientation", format!(
                 "the reference {reference:?} is {beta:.4} degrees from the facet normal {e3:?}, within the limit of {MIN_REFERENCE_ANGLE_DEGREES} degrees: its projection does not fix the material axis 1 (ADR 0937 D3)"
-            ),
-        });
+            )));
     }
     Ok(dot(reference, e2).atan2(dot(reference, e1)))
 }
@@ -300,10 +298,10 @@ pub fn facet(coords: &[Vec3]) -> Result<Facet> {
     let n = cross(d1, d2);
     let nn = norm(n);
     if !(nn > 0.0 && nn.is_finite()) {
-        return Err(FemError::InvalidValue {
-            key: "geometry",
-            reason: format!("the facet {coords:?} is degenerate (|d_1 x d_2| = {nn:e})"),
-        });
+        return Err(invalid(
+            "geometry",
+            format!("the facet {coords:?} is degenerate (|d_1 x d_2| = {nn:e})"),
+        ));
     }
     let area = 0.5 * nn;
     let e3 = [n[0] / nn, n[1] / nn, n[2] / nn];
@@ -317,20 +315,20 @@ pub fn facet(coords: &[Vec3]) -> Result<Facet> {
     }
     let warp = offsets.iter().fold(0.0f64, |m, h| m.max(h.abs())) / area.sqrt();
     if warp.is_nan() || warp > WARP_LIMIT {
-        return Err(FemError::InvalidValue {
-            key: "warp",
-            reason: format!(
+        return Err(invalid(
+            "warp",
+            format!(
                 "the facet is warped: node offset / sqrt(area) = {warp:.4e} above the limit {WARP_LIMIT} (ADR 0432)"
             ),
-        });
+        ));
     }
     let a = sub(p[1], p[0]);
     let la = norm(a);
     if !(la > 0.0 && la.is_finite()) {
-        return Err(FemError::InvalidValue {
-            key: "geometry",
-            reason: format!("the first edge of the facet {coords:?} has length {la:e}"),
-        });
+        return Err(invalid(
+            "geometry",
+            format!("the first edge of the facet {coords:?} has length {la:e}"),
+        ));
     }
     let e1 = [a[0] / la, a[1] / la, a[2] / la];
     let e2 = cross(e3, e1);
@@ -539,10 +537,10 @@ pub fn section_of(property: &BlockProperty, material: &Material) -> Result<Secti
     match property {
         BlockProperty::Shell { thickness, .. } => Ok(homogeneous_section(material, *thickness)),
         BlockProperty::Layup { plies } => crate::laminate::section_stiffness(plies),
-        other => Err(FemError::InvalidValue {
-            key: "property",
-            reason: format!("a {} property has no shell section", other.name()),
-        }),
+        other => Err(invalid(
+            "property",
+            format!("a {} property has no shell section", other.name()),
+        )),
     }
 }
 
@@ -1217,13 +1215,13 @@ pub fn thermal_load_vector_with(
     }
     let alpha = material.expansion();
     if !alpha.is_finite() {
-        return Err(FemError::InvalidValue {
-            key: "expansion",
-            reason: format!(
+        return Err(invalid(
+            "expansion",
+            format!(
                 "a {} material has no single expansion coefficient for a shell thermal load",
                 material.name()
             ),
-        });
+        ));
     }
     let f = facet(coords)?;
     let a = homogeneous_section(material, thickness).membrane;
@@ -1296,13 +1294,13 @@ pub fn thermal_gradient_load_vector(
     }
     let alpha = material.expansion();
     if !alpha.is_finite() {
-        return Err(FemError::InvalidValue {
-            key: "expansion",
-            reason: format!(
+        return Err(invalid(
+            "expansion",
+            format!(
                 "a {} material has no single expansion coefficient for a shell thermal load",
                 material.name()
             ),
-        });
+        ));
     }
     let f = facet(coords)?;
     let d = homogeneous_section(material, thickness).bending;
@@ -1488,13 +1486,15 @@ pub(crate) fn thickness_or_error(mesh: &SolidMesh, element: usize) -> Result<f64
             });
         }
     }
-    shell_thickness(mesh, element).ok_or_else(|| FemError::InvalidValue {
-        key: "property",
-        reason: format!(
-            "block {} ({}) has no Shell property: a shell needs its thickness",
-            mesh.block_of(element),
-            mesh.element_kind(element).name()
-        ),
+    shell_thickness(mesh, element).ok_or_else(|| {
+        invalid(
+            "property",
+            format!(
+                "block {} ({}) has no Shell property: a shell needs its thickness",
+                mesh.block_of(element),
+                mesh.element_kind(element).name()
+            ),
+        )
     })
 }
 
@@ -1551,22 +1551,19 @@ pub fn check_shell_model(model: &SolidModel) -> Result<()> {
                     });
                 }
                 crate::laminate::check_plies(plies).map_err(|e| match e {
-                    FemError::InvalidValue { key, reason } => FemError::InvalidValue {
-                        key,
-                        reason: format!("block {b}, {reason}"),
-                    },
+                    FemError::InvalidValue { key, reason } => invalid(key, format!("block {b}, {reason}")),
                     other => other,
                 })?;
                 continue;
             }
             if !matches!(block.property(), Some(BlockProperty::Shell { .. })) {
-                return Err(FemError::InvalidValue {
-                    key: "property",
-                    reason: format!(
+                return Err(invalid(
+                    "property",
+                    format!(
                         "block {b} ({}) has no Shell property: a shell needs its thickness",
                         block.kind().name()
                     ),
-                });
+                ));
             }
         }
     }
@@ -1592,13 +1589,10 @@ pub fn check_shell_model(model: &SolidModel) -> Result<()> {
             if let Some(solid) = solid_of[n] {
                 return Err(FemError::Element {
                     element: e,
-                    source: Box::new(FemError::InvalidValue {
-                        key: "node",
-                        reason: format!(
+                    source: Box::new(invalid("node", format!(
                             "node {n} of the shell element {e} is also a node of the solid element {solid}: a solid has no \
                              rotational stiffness (a shell-solid joint is {FOLLOW_UP})"
-                        ),
-                    }),
+                        ))),
                 });
             }
         }

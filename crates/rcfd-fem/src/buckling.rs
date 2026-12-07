@@ -15,6 +15,7 @@
 
 use crate::assemble::point_stiffness;
 use crate::constraint::{check_rigid_body_motions, prescribed_equations, reduce};
+use crate::error::invalid;
 use crate::error::{FemError, Result};
 use crate::geometric::{assemble_geometric, Prestress};
 use crate::model::{DofMap, SolidModel};
@@ -157,12 +158,12 @@ pub(crate) fn factors_with(
     crate::mat_ortho::refuse_with_cyclic(model)?;
     if crate::mpc::uses_transformation(model) {
         if !extra.is_empty() {
-            return Err(FemError::InvalidValue {
-                key: "load stiffness",
-                reason: "a load stiffness is not offered on the transformation path (linear constraints, rigid sets, \
+            return Err(invalid(
+                "load stiffness",
+                "a load stiffness is not offered on the transformation path (linear constraints, rigid sets, \
                          cyclic constraints, elastic supports; ADR 0480 D3)"
                     .to_string(),
-            });
+            ));
         }
         return factors_on_transformation(model, prestress, options);
     }
@@ -170,12 +171,9 @@ pub(crate) fn factors_with(
     let fixed = prescribed_equations(model, &[])?;
     if let Some(&(eq, v)) = fixed.iter().find(|&&(_, v)| v != 0.0) {
         let (node, component) = dofs.node_component(eq).expect("existing equation");
-        return Err(FemError::InvalidValue {
-            key: "constraint",
-            reason: format!(
+        return Err(invalid("constraint", format!(
                 "prescribed value {v:e} at node {node} component {component}: a buckling analysis takes zero values only"
-            ),
-        });
+            )));
     }
     check_rigid_body_motions(model, &fixed)?;
     let mut kg = assemble_geometric(model, prestress, options.threads)?;
@@ -189,13 +187,13 @@ pub(crate) fn factors_with(
     let free = kr.free().to_vec();
     let nf = free.len();
     if options.factors == 0 || options.factors >= nf {
-        return Err(FemError::InvalidValue {
-            key: "factors",
-            reason: format!(
+        return Err(invalid(
+            "factors",
+            format!(
                 "{} factors requested of a model with {nf} free unknowns (at least 1 and fewer than the unknowns)",
                 options.factors
             ),
-        });
+        ));
     }
     if let Ok(Some((row, ratio))) = crate::mpc::zero_shift_failing_pivot(&kr.matrix) {
         let (node, component) = dofs.node_component(free[row]).expect("free equation");
@@ -273,13 +271,13 @@ fn factors_on_transformation(
     let (gr, _) = tr.reduce(&kg, &zero)?;
     let nq = kr.n;
     if options.factors == 0 || options.factors >= nq {
-        return Err(FemError::InvalidValue {
-            key: "factors",
-            reason: format!(
+        return Err(invalid(
+            "factors",
+            format!(
                 "{} factors requested of a model with {nq} free unknowns (at least 1 and fewer than the unknowns)",
                 options.factors
             ),
-        });
+        ));
     }
     if let Some((row, ratio)) = crate::mpc::zero_shift_failing_pivot(&kr)? {
         let name = crate::mpc::unknown_name(&tr, model, tr.independent()[row]);

@@ -15,6 +15,7 @@
 //! Piola-Kirchhoff stress (large rotation, small strain; ADR 0475 arithmetic 6). Only the nonlinear static solve takes the
 //! material; every other path refuses it naming [`FOLLOW_UP`] (ADR 0475 D2).
 
+use crate::error::invalid;
 use crate::error::{FemError, Result};
 use crate::material::{apply, isotropic_elasticity, Matrix6};
 use crate::model::Material;
@@ -67,10 +68,7 @@ pub fn return_map(
         });
     }
     if let Some(i) = state.iter().position(|v| !v.is_finite()) {
-        return Err(FemError::InvalidValue {
-            key: "state",
-            reason: format!("J2 state value {i} is not finite"),
-        });
+        return Err(invalid("state", format!("J2 state value {i} is not finite")));
     }
     let mut ee = [0.0; 6];
     for (k, v) in ee.iter_mut().enumerate() {
@@ -157,12 +155,12 @@ pub fn update(material: &Material, strain: &[f64; 6], state: &[f64]) -> Result<U
             strain,
             state,
         ),
-        other => Err(FemError::InvalidValue {
-            key: "material",
-            reason: format!(
+        other => Err(invalid(
+            "material",
+            format!(
                 "a {} material: the return map of ADR 0475 takes a J2 material",
                 other.name()
             ),
-        }),
+        )),
     }
 }

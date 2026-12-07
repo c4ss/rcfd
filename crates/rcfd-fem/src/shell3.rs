@@ -22,6 +22,7 @@
 //! model whose Shell3 blocks keep the default gives the former results bit for bit.
 
 use crate::element::{Element, ElementMatrix, Pending};
+use crate::error::invalid;
 use crate::error::{FemError, Result};
 use crate::mesh::{BlockProperty, ElementKind, SolidMesh};
 use crate::model::Material;
@@ -186,10 +187,10 @@ pub fn facet(coords: &[Vec3]) -> Result<Facet3> {
     let nn = norm(n);
     let l1 = norm(d1);
     if !(nn > 0.0 && nn.is_finite() && l1 > 0.0) {
-        return Err(FemError::InvalidValue {
-            key: "geometry",
-            reason: format!("the triangle {coords:?} is degenerate (|d_1 x d_2| = {nn:e})"),
-        });
+        return Err(invalid(
+            "geometry",
+            format!("the triangle {coords:?} is degenerate (|d_1 x d_2| = {nn:e})"),
+        ));
     }
     let e3 = [n[0] / nn, n[1] / nn, n[2] / nn];
     let e1 = [d1[0] / l1, d1[1] / l1, d1[2] / l1];
@@ -219,12 +220,9 @@ pub fn facet(coords: &[Vec3]) -> Result<Facet3> {
         longest_edge = longest_edge.max((a[0] * a[0] + a[1] * a[1]).sqrt());
     }
     if min_angle.is_nan() || min_angle < MIN_ANGLE_DEGREES {
-        return Err(FemError::InvalidValue {
-            key: "angle",
-            reason: format!(
+        return Err(invalid("angle", format!(
                 "the smallest angle of the triangle is {min_angle:.4} deg, below the limit {MIN_ANGLE_DEGREES} deg (ADR 0454)"
-            ),
-        });
+            )));
     }
     let area = 0.5
         * ((local[1][0] - local[0][0]) * (local[2][1] - local[0][1])
@@ -954,13 +952,13 @@ pub fn thermal_load_vector_with(
     }
     let alpha = material.expansion();
     if !alpha.is_finite() {
-        return Err(FemError::InvalidValue {
-            key: "expansion",
-            reason: format!(
+        return Err(invalid(
+            "expansion",
+            format!(
                 "a {} material has no single expansion coefficient for a shell thermal load",
                 material.name()
             ),
-        });
+        ));
     }
     let f = facet(coords)?;
     let a = homogeneous_section(material, thickness).membrane;
@@ -995,13 +993,13 @@ pub fn thermal_gradient_load_vector(
     }
     let alpha = material.expansion();
     if !alpha.is_finite() {
-        return Err(FemError::InvalidValue {
-            key: "expansion",
-            reason: format!(
+        return Err(invalid(
+            "expansion",
+            format!(
                 "a {} material has no single expansion coefficient for a shell thermal load",
                 material.name()
             ),
-        });
+        ));
     }
     let f = facet(coords)?;
     let d = homogeneous_section(material, thickness).bending;
@@ -1088,15 +1086,12 @@ pub(crate) fn check_membrane_edges(mesh: &SolidMesh) -> Result<()> {
                 Some(&(other, oc)) if oc != class && !(linear(oc) && linear(class)) => {
                     return Err(FemError::Element {
                         element: e,
-                        source: Box::new(FemError::InvalidValue {
-                            key: "membrane",
-                            reason: format!(
+                        source: Box::new(invalid("membrane", format!(
                                 "element {e} ({class}) shares the edge of nodes {} and {} with element {other} ({oc}): a \
                                  drilling membrane next to an element of another membrane fails the membrane patch test \
                                  (ADR 0466 arithmetic 8)",
                                 key.0, key.1
-                            ),
-                        }),
+                            ))),
                     });
                 }
                 Some(_) => {}

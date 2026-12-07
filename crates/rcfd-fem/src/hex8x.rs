@@ -23,6 +23,7 @@
 //! Newton iteration at every evaluation, the condensed stiffness of this module at `u = 0`).
 
 use crate::element::{b_matrix, element_for, Element, ElementMatrix, Hex8, PointGeometry};
+use crate::error::invalid;
 use crate::error::{FemError, Result};
 use crate::material::Matrix6;
 use crate::mesh::{ElementKind, SolidFormulation, SolidMesh};
@@ -136,10 +137,10 @@ pub(crate) fn element_data(
     }
     if let Some(v) = &eths {
         if v.len() != ds.len() {
-            return Err(FemError::InvalidValue {
-                key: "temperature",
-                reason: "a thermal strain at each point needs the model's temperature field".into(),
-            });
+            return Err(invalid(
+                "temperature",
+                "a thermal strain at each point needs the model's temperature field".into(),
+            ));
         }
     }
     Ok((ds, eths))
@@ -327,10 +328,10 @@ fn cholesky(a: &[f64]) -> Result<Vec<f64>> {
             s -= l[j * n + k] * l[j * n + k];
         }
         if s.is_nan() || s <= 0.0 || s.is_infinite() {
-            return Err(FemError::InvalidValue {
-                key: "internal modes",
-                reason: format!("the matrix of the incompatible modes has the pivot {s:e} at row {j}"),
-            });
+            return Err(invalid(
+                "internal modes",
+                format!("the matrix of the incompatible modes has the pivot {s:e} at row {j}"),
+            ));
         }
         let ljj = s.sqrt();
         l[j * n + j] = ljj;

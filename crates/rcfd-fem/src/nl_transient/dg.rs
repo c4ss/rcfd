@@ -109,10 +109,10 @@ fn kin(strain: &[f64; 6]) -> Result<Kin> {
     let d = 2.0 * t + 2.0 * (t * t - q) + 8.0 * i3;
     let det_c = 1.0 + d;
     if !(det_c > 0.0 && det_c.is_finite()) {
-        return Err(FemError::InvalidValue {
-            key: nonlinear::INVERSION_KEY,
-            reason: format!("det C = {det_c:e} at a point of the neo-Hookean material (inverted; {ADR})"),
-        });
+        return Err(invalid(
+            nonlinear::INVERSION_KEY,
+            format!("det C = {det_c:e} at a point of the neo-Hookean material (inverted; {ADR})"),
+        ));
     }
     let g = (d.ln_1p() / 3.0).exp_m1();
     let j = det_c.sqrt();
@@ -347,10 +347,9 @@ pub(super) fn surrogate(model: &SolidModel, mode: AlgorithmicStress) -> Result<O
             }
             Material::Hyperelastic { energy, density } => {
                 let nh = NeoHookean::of(energy).map_err(|e| match e {
-                    FemError::InvalidValue { key, reason } => FemError::InvalidValue {
-                        key,
-                        reason: format!("material of the set '{set}': {reason}"),
-                    },
+                    FemError::InvalidValue { key, reason } => {
+                        invalid(key, format!("material of the set '{set}': {reason}"))
+                    }
                     other => other,
                 })?;
                 let (mu, kappa) = (nh.mu, nh.kappa);

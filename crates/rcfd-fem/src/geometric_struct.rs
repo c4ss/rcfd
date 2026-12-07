@@ -31,6 +31,7 @@
 
 use crate::assemble::element_dofs;
 use crate::element::ElementMatrix;
+use crate::error::invalid;
 use crate::error::{FemError, Result};
 use crate::geometric::Prestress;
 use crate::mesh::{ElementKind, SolidMesh};
@@ -63,10 +64,10 @@ fn tensor(s: &[f64; 6]) -> [[f64; 3]; 3] {
 /// `"stress"`).
 pub fn membrane_resultant(axes: &[Vec3; 3], thickness: f64, stress: &[f64; 6]) -> Result<[[f64; 2]; 2]> {
     if stress.iter().any(|v| !v.is_finite()) {
-        return Err(FemError::InvalidValue {
-            key: "stress",
-            reason: format!("the stress {stress:?} of a shell element is not finite"),
-        });
+        return Err(invalid(
+            "stress",
+            format!("the stress {stress:?} of a shell element is not finite"),
+        ));
     }
     let t = tensor(stress);
     let mut n = [[0.0; 2]; 2];
@@ -104,12 +105,14 @@ fn shell_stress(axes: &[Vec3; 3], thickness: f64, membrane: [f64; 3]) -> [f64; 6
 }
 
 fn beam_property_or_error(mesh: &SolidMesh, element: usize) -> Result<(crate::mesh::BeamSection, Vec3)> {
-    crate::beam::beam_property(mesh, element).ok_or_else(|| FemError::InvalidValue {
-        key: "property",
-        reason: format!(
-            "block {} (Beam2) has no Beam property: a beam needs its section and orientation",
-            mesh.block_of(element)
-        ),
+    crate::beam::beam_property(mesh, element).ok_or_else(|| {
+        invalid(
+            "property",
+            format!(
+                "block {} (Beam2) has no Beam property: a beam needs its section and orientation",
+                mesh.block_of(element)
+            ),
+        )
     })
 }
 
@@ -238,10 +241,10 @@ pub fn element_geometric_stiffness(
             let t = crate::shell::thickness_or_error(mesh, element)?;
             crate::shell3::element_geometric_stiffness(coords, t, s)
         }
-        other => Err(FemError::InvalidValue {
-            key: "element kind",
-            reason: format!("{} is not a structural element (Beam2, Shell4, Shell3)", other.name()),
-        }),
+        other => Err(invalid(
+            "element kind",
+            format!("{} is not a structural element (Beam2, Shell4, Shell3)", other.name()),
+        )),
     }
 }
 
@@ -337,9 +340,9 @@ pub fn element_spin_softening_mass(
             let t = crate::shell::thickness_or_error(mesh, element)?;
             crate::shell3::element_spin_softening_mass(coords, t, material.density(), axis)
         }
-        other => Err(FemError::InvalidValue {
-            key: "element kind",
-            reason: format!("{} is not a structural element (Beam2, Shell4, Shell3)", other.name()),
-        }),
+        other => Err(invalid(
+            "element kind",
+            format!("{} is not a structural element (Beam2, Shell4, Shell3)", other.name()),
+        )),
     }
 }

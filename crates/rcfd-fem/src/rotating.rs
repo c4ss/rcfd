@@ -66,6 +66,7 @@
 use crate::assemble::{assemble_with, point_stiffness};
 use crate::constraint::{check_rigid_body_motions, prescribed_equations, reduce};
 use crate::element::{element_for, ElementMatrix};
+use crate::error::invalid;
 use crate::error::{FemError, Result};
 use crate::geometric::{assemble_geometric, Prestress};
 use crate::mass::{consistent_with, element_mass};
@@ -90,10 +91,7 @@ pub use whirl::{
 fn unit_axis(axis: Vec3) -> Result<Vec3> {
     let len = norm(axis);
     if !(len.is_finite() && len > 0.0) || axis.iter().any(|c| !c.is_finite()) {
-        return Err(FemError::InvalidValue {
-            key: "axis",
-            reason: format!("{axis:?} is not a finite non-zero direction"),
-        });
+        return Err(invalid("axis", format!("{axis:?} is not a finite non-zero direction")));
     }
     Ok([axis[0] / len, axis[1] / len, axis[2] / len])
 }
@@ -397,10 +395,7 @@ impl<'a> RotatingPart<'a> {
     /// [`crate::modal::modal_analysis`] with the modal options. A negative or non-finite speed is refused (`"speed"`).
     pub fn modes(&self, omega: f64) -> Result<SpeedModes> {
         if !(omega.is_finite() && omega >= 0.0) {
-            return Err(FemError::InvalidValue {
-                key: "speed",
-                reason: format!("{omega} rad/s is not a finite speed >= 0"),
-            });
+            return Err(invalid("speed", format!("{omega} rad/s is not a finite speed >= 0")));
         }
         if omega == 0.0 {
             return modal_analysis(self.model, &self.options.modal).map(SpeedModes::Modes);
@@ -426,13 +421,13 @@ impl<'a> RotatingPart<'a> {
         };
         let nf = kr.n;
         if opts.modes == 0 || opts.modes >= nf {
-            return Err(FemError::InvalidValue {
-                key: "modes",
-                reason: format!(
+            return Err(invalid(
+                "modes",
+                format!(
                     "{} modes requested of a model with {nf} free unknowns (at least 1 and fewer than the unknowns)",
                     opts.modes
                 ),
-            });
+            ));
         }
         for (i, d) in mr.diag().iter().enumerate() {
             if d.is_nan() || *d <= 0.0 {
@@ -444,10 +439,7 @@ impl<'a> RotatingPart<'a> {
                     (Path::Transformation(tr), _) => crate::mpc::unknown_name(tr, self.model, tr.independent()[i]),
                     _ => unreachable!("the elimination path has its free list"),
                 };
-                return Err(FemError::InvalidValue {
-                    key: "density",
-                    reason: format!("{what} has no mass (diagonal {d:e})"),
-                });
+                return Err(invalid("density", format!("{what} has no mass (diagonal {d:e})")));
             }
         }
         // D3: the inertia of the reduced K_eff.
@@ -518,10 +510,7 @@ impl<'a> RotatingPart<'a> {
 fn check_frame(axis: Vec3, origin: Vec3) -> Result<()> {
     unit_axis(axis)?;
     if origin.iter().any(|c| !c.is_finite()) {
-        return Err(FemError::InvalidValue {
-            key: "origin",
-            reason: format!("{origin:?} is not finite"),
-        });
+        return Err(invalid("origin", format!("{origin:?} is not finite")));
     }
     Ok(())
 }
@@ -539,12 +528,12 @@ fn check_model(model: &SolidModel) -> Result<()> {
     let fixed = prescribed_equations(model, &[])?;
     if let Some(&(eq, v)) = fixed.iter().find(|&&(_, v)| v != 0.0) {
         let (node, component) = dofs.node_component(eq).expect("existing equation");
-        return Err(FemError::InvalidValue {
-            key: "constraint",
-            reason: format!(
+        return Err(invalid(
+            "constraint",
+            format!(
                 "prescribed value {v:e} at node {node} component {component}: a modal analysis takes zero values only"
             ),
-        });
+        ));
     }
     // A free body is allowed: at a speed above zero it is reported as a loss of stiffness.
     match check_rigid_body_motions(model, &fixed) {
@@ -555,27 +544,24 @@ fn check_model(model: &SolidModel) -> Result<()> {
 
 pub(crate) fn check_speeds(speeds: &[f64]) -> Result<()> {
     if speeds.is_empty() {
-        return Err(FemError::InvalidValue {
-            key: "speeds",
-            reason: "the list of speeds is empty".to_string(),
-        });
+        return Err(invalid("speeds", "the list of speeds is empty".to_string()));
     }
     for (i, &w) in speeds.iter().enumerate() {
         if !(w.is_finite() && w >= 0.0) {
-            return Err(FemError::InvalidValue {
-                key: "speeds",
-                reason: format!("speed {i} ({w} rad/s) is not a finite speed >= 0"),
-            });
+            return Err(invalid(
+                "speeds",
+                format!("speed {i} ({w} rad/s) is not a finite speed >= 0"),
+            ));
         }
         if i > 0 && w <= speeds[i - 1] {
-            return Err(FemError::InvalidValue {
-                key: "speeds",
-                reason: format!(
+            return Err(invalid(
+                "speeds",
+                format!(
                     "speed {i} ({w} rad/s) does not exceed speed {} ({} rad/s): the list must increase",
                     i - 1,
                     speeds[i - 1]
                 ),
-            });
+            ));
         }
     }
     Ok(())
@@ -1001,27 +987,27 @@ pub fn subspace_mac(m: &CsrMatrix, v: &[Vec<f64>], w: &[Vec<f64>]) -> f64 {
 
 pub(crate) fn check_harmonics(harmonics: &[usize], sectors: usize) -> Result<()> {
     if harmonics.is_empty() {
-        return Err(FemError::InvalidValue {
-            key: "harmonics",
-            reason: "the list of harmonic indices is empty".to_string(),
-        });
+        return Err(invalid(
+            "harmonics",
+            "the list of harmonic indices is empty".to_string(),
+        ));
     }
     for (i, &k) in harmonics.iter().enumerate() {
         if 2 * k > sectors {
-            return Err(FemError::InvalidValue {
-                key: "harmonics",
-                reason: format!("index {i} (harmonic {k}) is above N/2 for a rotor of {sectors} sectors"),
-            });
+            return Err(invalid(
+                "harmonics",
+                format!("index {i} (harmonic {k}) is above N/2 for a rotor of {sectors} sectors"),
+            ));
         }
         if i > 0 && k <= harmonics[i - 1] {
-            return Err(FemError::InvalidValue {
-                key: "harmonics",
-                reason: format!(
+            return Err(invalid(
+                "harmonics",
+                format!(
                     "index {i} (harmonic {k}) does not exceed index {} (harmonic {}): the list must increase",
                     i - 1,
                     harmonics[i - 1]
                 ),
-            });
+            ));
         }
     }
     Ok(())
@@ -1091,20 +1077,17 @@ impl<'a> RotatingSector<'a> {
     pub fn modes(&self, harmonic: usize, omega: f64) -> Result<HarmonicSpeedModes> {
         use crate::cyclic::{doubled_matrix, unknown_label, HarmonicModes, SectorMode};
         if !(omega.is_finite() && omega >= 0.0) {
-            return Err(FemError::InvalidValue {
-                key: "speed",
-                reason: format!("{omega} rad/s is not a finite speed >= 0"),
-            });
+            return Err(invalid("speed", format!("{omega} rad/s is not a finite speed >= 0")));
         }
         let sectors = self.sectors;
         if 2 * harmonic > sectors {
-            return Err(FemError::InvalidValue {
-                key: "harmonic",
-                reason: format!(
+            return Err(invalid(
+                "harmonic",
+                format!(
                     "harmonic index {harmonic} is above N/2 for a rotor of {sectors} sectors (the largest is {})",
                     sectors / 2
                 ),
-            });
+            ));
         }
         let model = self.part.model;
         let options = &self.part.options.modal;
@@ -1131,22 +1114,19 @@ impl<'a> RotatingSector<'a> {
         let nq = kr.n;
         let count = options.modes * multiplicity;
         if options.modes == 0 || count >= nq {
-            return Err(FemError::InvalidValue {
-                key: "modes",
-                reason: format!(
+            return Err(invalid("modes", format!(
                     "{} modes ({count} eigenvalues of the real problem) requested of harmonic {harmonic} with {nq} free \
                      unknowns (at least 1 and fewer than the unknowns)",
                     options.modes
-                ),
-            });
+                )));
         }
         for (a, d) in mr.diag().iter().enumerate() {
             if d.is_nan() || *d <= 0.0 {
                 let i = tr.independent()[a];
-                return Err(FemError::InvalidValue {
-                    key: "density",
-                    reason: format!("{} has no mass (diagonal {d:e})", unknown_label(&tr, model, i)),
-                });
+                return Err(invalid(
+                    "density",
+                    format!("{} has no mass (diagonal {d:e})", unknown_label(&tr, model, i)),
+                ));
             }
         }
         // D2: the inertia of the reduced K_eff of the index.

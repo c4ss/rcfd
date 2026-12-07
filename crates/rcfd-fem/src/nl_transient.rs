@@ -44,6 +44,7 @@
 
 use crate::constraint::{prescribed_equations, reduce};
 use crate::element::{element_for, ElementState};
+use crate::error::invalid;
 use crate::error::{FemError, Result};
 use crate::mass::consistent_with;
 use crate::material::PointContext;
@@ -228,7 +229,7 @@ pub struct NlTransientState {
 }
 
 fn state_error(reason: String) -> FemError {
-    FemError::InvalidValue { key: "state", reason }
+    invalid("state", reason)
 }
 
 impl NlTransientState {
@@ -389,10 +390,6 @@ pub struct Integrator {
     /// The reference of the relative residual (ADR 0603 D2).
     residual_reference: ResidualReference,
     state: Option<NlTransientState>,
-}
-
-fn invalid(key: &'static str, reason: String) -> FemError {
-    FemError::InvalidValue { key, reason }
 }
 
 /// `a M + b K` on the union of the patterns.

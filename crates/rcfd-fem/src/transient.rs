@@ -27,6 +27,7 @@
 
 use crate::assemble::point_stiffness;
 use crate::constraint::{prescribed_equations, reduce, Prescribed};
+use crate::error::invalid;
 use crate::error::{FemError, Result};
 use crate::loads::nodal_load_vector;
 use crate::mass::consistent_with;
@@ -72,19 +73,19 @@ impl Method {
         match *self {
             Method::Newmark { beta, gamma } => {
                 if !(beta.is_finite() && beta >= 0.0 && gamma.is_finite() && gamma >= 0.0) {
-                    return Err(FemError::InvalidValue {
-                        key: "method",
-                        reason: format!("Newmark beta {beta:e} and gamma {gamma:e} must be finite and >= 0"),
-                    });
+                    return Err(invalid(
+                        "method",
+                        format!("Newmark beta {beta:e} and gamma {gamma:e} must be finite and >= 0"),
+                    ));
                 }
                 Ok([0.0, 0.0, beta, gamma])
             }
             Method::GeneralisedAlpha { rho_inf } => {
                 if !(rho_inf.is_finite() && (0.0..=1.0).contains(&rho_inf)) {
-                    return Err(FemError::InvalidValue {
-                        key: "method",
-                        reason: format!("generalised-alpha rho_inf {rho_inf:e} must lie in [0, 1]"),
-                    });
+                    return Err(invalid(
+                        "method",
+                        format!("generalised-alpha rho_inf {rho_inf:e} must lie in [0, 1]"),
+                    ));
                 }
                 let am = (2.0 * rho_inf - 1.0) / (rho_inf + 1.0);
                 let af = rho_inf / (rho_inf + 1.0);
@@ -110,12 +111,12 @@ impl Rayleigh {
     /// `alpha_R = 2 zeta w1 w2/(w1 + w2)`, `beta_R = 2 zeta/(w1 + w2)`; with `w1 = w2 = w`, `zeta w` and `zeta/w`.
     pub fn from_ratio(zeta: f64, omega_1: f64, omega_2: f64) -> Result<Rayleigh> {
         if !(zeta.is_finite() && zeta >= 0.0 && omega_1 > 0.0 && omega_2 > 0.0 && (omega_1 + omega_2).is_finite()) {
-            return Err(FemError::InvalidValue {
-                key: "damping",
-                reason: format!(
+            return Err(invalid(
+                "damping",
+                format!(
                     "ratio {zeta:e} must be finite and >= 0, frequencies {omega_1:e} and {omega_2:e} finite and > 0"
                 ),
-            });
+            ));
         }
         let s = omega_1 + omega_2;
         Ok(Rayleigh {
@@ -127,13 +128,13 @@ impl Rayleigh {
     fn check(&self) -> Result<()> {
         let ok = |x: f64| x.is_finite() && x >= 0.0;
         if !(ok(self.mass) && ok(self.stiffness)) {
-            return Err(FemError::InvalidValue {
-                key: "damping",
-                reason: format!(
+            return Err(invalid(
+                "damping",
+                format!(
                     "Rayleigh coefficients {:e} (mass) and {:e} (stiffness) must be finite and >= 0",
                     self.mass, self.stiffness
                 ),
-            });
+            ));
         }
         Ok(())
     }
@@ -149,23 +150,17 @@ impl LoadTable {
     /// A table from `(time, value)` points: at least two, all finite, times strictly increasing.
     pub fn new(points: Vec<(f64, f64)>) -> Result<LoadTable> {
         if points.len() < 2 {
-            return Err(FemError::InvalidValue {
-                key: "load table",
-                reason: format!("{} points (at least 2)", points.len()),
-            });
+            return Err(invalid("load table", format!("{} points (at least 2)", points.len())));
         }
         for (i, &(t, v)) in points.iter().enumerate() {
             if !(t.is_finite() && v.is_finite()) {
-                return Err(FemError::InvalidValue {
-                    key: "load table",
-                    reason: format!("point {i} ({t:e}, {v:e}) is not finite"),
-                });
+                return Err(invalid("load table", format!("point {i} ({t:e}, {v:e}) is not finite")));
             }
             if i > 0 && t <= points[i - 1].0 {
-                return Err(FemError::InvalidValue {
-                    key: "load table",
-                    reason: format!("time {t:e} of point {i} does not follow {:e}", points[i - 1].0),
-                });
+                return Err(invalid(
+                    "load table",
+                    format!("time {t:e} of point {i} does not follow {:e}", points[i - 1].0),
+                ));
             }
         }
         Ok(LoadTable { points })
@@ -274,10 +269,7 @@ struct MotionPath {
 const ADMISSIBLE_TOLERANCE: f64 = 1e-9;
 
 fn motion_error(reason: String) -> FemError {
-    FemError::InvalidValue {
-        key: "motion history",
-        reason,
-    }
+    invalid("motion history", reason)
 }
 
 /// `(s(t), s'(t), s''(t))` of a motion table by central differences with the step (the table covers `[t - dt, t + dt]`).
@@ -353,7 +345,7 @@ pub struct TransientState {
 const MAGIC: &[u8; 8] = b"RCFDTRS1";
 
 fn state_error(reason: String) -> FemError {
-    FemError::InvalidValue { key: "state", reason }
+    invalid("state", reason)
 }
 
 impl TransientState {
@@ -444,10 +436,7 @@ fn check_entry(model: &SolidModel) -> Result<()> {
 
 fn check_time_step(dt: f64) -> Result<()> {
     if !(dt.is_finite() && dt > 0.0) {
-        return Err(FemError::InvalidValue {
-            key: "time step",
-            reason: format!("{dt:e} (must be finite and > 0)"),
-        });
+        return Err(invalid("time step", format!("{dt:e} (must be finite and > 0)")));
     }
     Ok(())
 }
@@ -514,24 +503,24 @@ impl Integrator {
         let own = prescribed_equations(model, &[])?;
         if let Some(&(eq, v)) = own.iter().find(|&&(_, v)| v != 0.0) {
             let (node, component) = dofs.node_component(eq).expect("existing equation");
-            return Err(FemError::InvalidValue {
-                key: "constraint",
-                reason: format!(
+            return Err(invalid(
+                "constraint",
+                format!(
                     "prescribed value {v:e} at node {node} component {component}: the transient integrator takes zero \
                      constraint values only; give a MotionHistory"
                 ),
-            });
+            ));
         }
         for (i, c) in model.constraints().iter().enumerate() {
             if let Constraint::Linear { value, .. } = c {
                 if *value != 0.0 {
-                    return Err(FemError::InvalidValue {
-                        key: "constraint",
-                        reason: format!(
+                    return Err(invalid(
+                        "constraint",
+                        format!(
                             "constraint {i} (Linear) has the value {value:e}: the transient integrator takes zero \
                              constraint values only"
                         ),
-                    });
+                    ));
                 }
             }
         }
@@ -605,10 +594,10 @@ impl Integrator {
                 });
             }
             if let Some(i) = l.pattern.iter().position(|x| !x.is_finite()) {
-                return Err(FemError::InvalidValue {
-                    key: "load pattern",
-                    reason: format!("value {:e} at equation {i} is not finite", l.pattern[i]),
-                });
+                return Err(invalid(
+                    "load pattern",
+                    format!("value {:e} at equation {i} is not finite", l.pattern[i]),
+                ));
             }
             let mut full = l.pattern.clone();
             full.resize(nn, 0.0);
@@ -663,13 +652,13 @@ impl Integrator {
         let fixed = prescribed_equations(model, &[])?;
         if let Some(&(eq, v)) = fixed.iter().find(|&&(_, v)| v != 0.0) {
             let (node, component) = dofs.node_component(eq).expect("existing equation");
-            return Err(FemError::InvalidValue {
-                key: "constraint",
-                reason: format!(
+            return Err(invalid(
+                "constraint",
+                format!(
                     "prescribed value {v:e} at node {node} component {component}: the transient integrator takes zero \
                      values only"
                 ),
-            });
+            ));
         }
         let k = point_stiffness(model, options.threads)?;
         let m = consistent_with(model, options.threads)?;
@@ -724,10 +713,10 @@ impl Integrator {
                 });
             }
             if let Some(i) = l.pattern.iter().position(|x| !x.is_finite()) {
-                return Err(FemError::InvalidValue {
-                    key: "load pattern",
-                    reason: format!("value {:e} at equation {i} is not finite", l.pattern[i]),
-                });
+                return Err(invalid(
+                    "load pattern",
+                    format!("value {:e} at equation {i} is not finite", l.pattern[i]),
+                ));
             }
             reduced_loads.push((free.iter().map(|&e| l.pattern[e]).collect(), l.table.clone()));
         }
@@ -810,10 +799,10 @@ impl Integrator {
         for (j, (_, table)) in self.loads.iter().enumerate() {
             if !table.covers(t_a, t_b) {
                 let (lo, hi) = table.range();
-                return Err(FemError::InvalidValue {
-                    key: "load table",
-                    reason: format!("table {j} covers [{lo:e}, {hi:e}], the run needs [{t_a:e}, {t_b:e}]"),
-                });
+                return Err(invalid(
+                    "load table",
+                    format!("table {j} covers [{lo:e}, {hi:e}], the run needs [{t_a:e}, {t_b:e}]"),
+                ));
             }
         }
         self.check_motion_coverage(t_a, t_b)
@@ -825,13 +814,13 @@ impl Integrator {
             for (j, mo) in mp.motions.iter().enumerate() {
                 if !mo.table.covers(a, b) {
                     let (lo, hi) = mo.table.range();
-                    return Err(FemError::InvalidValue {
-                        key: "motion table",
-                        reason: format!(
+                    return Err(invalid(
+                        "motion table",
+                        format!(
                             "motion table {j} covers [{lo:e}, {hi:e}], the run needs [{a:e}, {b:e}] (one step beyond \
                              each end for the central differences)"
                         ),
-                    });
+                    ));
                 }
             }
         }
@@ -882,10 +871,10 @@ impl Integrator {
             });
         }
         if let Some(e) = x.iter().position(|v| !v.is_finite()) {
-            return Err(FemError::InvalidValue {
-                key: "initial state",
-                reason: format!("{key} {:e} at unknown {e} is not finite", x[e]),
-            });
+            return Err(invalid(
+                "initial state",
+                format!("{key} {:e} at unknown {e} is not finite", x[e]),
+            ));
         }
         let q: Vec<f64> = self.free.iter().map(|&e| x[e]).collect();
         let y = self.expand_motion(mp, &q, t0, which);
@@ -893,12 +882,12 @@ impl Integrator {
         let limit = ADMISSIBLE_TOLERANCE * norm(x).max(norm(&y));
         for (e, (xe, ye)) in x.iter().zip(&y).enumerate() {
             if (xe - ye).abs() > limit {
-                return Err(FemError::InvalidValue {
-                    key: "initial state",
-                    reason: format!(
+                return Err(invalid(
+                    "initial state",
+                    format!(
                         "{key} {xe:e} at unknown {e} is not admissible: the constraint rows and the motions give {ye:e}"
                     ),
-                });
+                ));
             }
         }
         Ok(q)
@@ -918,10 +907,10 @@ impl Integrator {
         }
         for (e, &x) in full.iter().enumerate() {
             if !x.is_finite() || (!is_free[e] && x != 0.0) {
-                return Err(FemError::InvalidValue {
-                    key: "initial state",
-                    reason: format!("{key} {x:e} at equation {e} (finite, and 0 at a prescribed equation)"),
-                });
+                return Err(invalid(
+                    "initial state",
+                    format!("{key} {x:e} at equation {e} (finite, and 0 at a prescribed equation)"),
+                ));
             }
         }
         Ok(self.free.iter().map(|&e| full[e]).collect())
@@ -944,10 +933,7 @@ impl Integrator {
     /// f(t0) - C v0 - K u0`.
     pub fn start(&mut self, t0: f64, u0: &[f64], v0: &[f64]) -> Result<()> {
         if !t0.is_finite() {
-            return Err(FemError::InvalidValue {
-                key: "initial state",
-                reason: format!("start time {t0:e} is not finite"),
-            });
+            return Err(invalid("initial state", format!("start time {t0:e} is not finite")));
         }
         let (u, v) = match &self.motion {
             None => (
@@ -969,10 +955,7 @@ impl Integrator {
     /// acceleration solves `M a0 = f(t0) - C v0 - K u0` (ADR 0393).
     pub fn start_reduced(&mut self, t0: f64, q0: &[f64], qdot0: &[f64]) -> Result<()> {
         if !t0.is_finite() {
-            return Err(FemError::InvalidValue {
-                key: "initial state",
-                reason: format!("start time {t0:e} is not finite"),
-            });
+            return Err(invalid("initial state", format!("start time {t0:e} is not finite")));
         }
         let n = self.free.len();
         for (key, x) in [("initial displacement", q0), ("initial velocity", qdot0)] {
@@ -984,10 +967,10 @@ impl Integrator {
                 });
             }
             if let Some(e) = x.iter().position(|v| !v.is_finite()) {
-                return Err(FemError::InvalidValue {
-                    key: "initial state",
-                    reason: format!("{key} {:e} at reduced unknown {e} is not finite", x[e]),
-                });
+                return Err(invalid(
+                    "initial state",
+                    format!("{key} {:e} at reduced unknown {e} is not finite", x[e]),
+                ));
             }
         }
         self.begin(t0, q0.to_vec(), qdot0.to_vec())
@@ -1121,10 +1104,10 @@ impl Integrator {
             });
         }
         if let Some(i) = force.iter().position(|x| !x.is_finite()) {
-            return Err(FemError::InvalidValue {
-                key: "held force",
-                reason: format!("value {:e} at equation {i} is not finite", force[i]),
-            });
+            return Err(invalid(
+                "held force",
+                format!("value {:e} at equation {i} is not finite", force[i]),
+            ));
         }
         Ok(match &self.motion {
             None => self.free.iter().map(|&e| force[e]).collect(),
@@ -1253,29 +1236,26 @@ fn factor(a: &CsrMatrix, key: &'static str, free: &[usize], dofs: Option<&DofMap
         None => format!("equation {row}"),
     };
     let ldlt = SkylineLdlt::factor(a).map_err(|e| match e {
-        SkylineError::Pivot { row, pivot, .. } => FemError::InvalidValue {
+        SkylineError::Pivot { row, pivot, .. } => invalid(
             key,
-            reason: format!(
+            format!(
                 "singular or not positive definite at {}: pivot {pivot:e}, diagonal {:e}",
                 at(row),
                 diag[row]
             ),
-        },
-        other => FemError::InvalidValue {
-            key,
-            reason: other.to_string(),
-        },
+        ),
+        other => invalid(key, other.to_string()),
     })?;
     for (&row, &d) in ldlt.order().iter().zip(ldlt.pivots()) {
         if d <= PIVOT_TOLERANCE * diag[row] {
-            return Err(FemError::InvalidValue {
+            return Err(invalid(
                 key,
-                reason: format!(
+                format!(
                     "singular at {}: pivot {d:e} at most {PIVOT_TOLERANCE:e} of the diagonal {:e}",
                     at(row),
                     diag[row]
                 ),
-            });
+            ));
         }
     }
     Ok(ldlt)

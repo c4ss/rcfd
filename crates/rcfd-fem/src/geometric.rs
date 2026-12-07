@@ -16,6 +16,7 @@
 use crate::assemble::{assemble_with, point_stiffness};
 use crate::constraint::{check_rigid_body_motions, prescribed_equations, reduce};
 use crate::element::{element_for, Element, ElementMatrix};
+use crate::error::invalid;
 use crate::error::{FemError, Result};
 use crate::mass::consistent_with;
 use crate::modal::{ModalOptions, ModalResult};
@@ -42,13 +43,13 @@ pub fn element_geometric_stiffness<E: Element + ?Sized>(
         });
     }
     if let Some(q) = stress.iter().position(|s| s.iter().any(|v| !v.is_finite())) {
-        return Err(FemError::InvalidValue {
-            key: "stress",
-            reason: format!(
+        return Err(invalid(
+            "stress",
+            format!(
                 "the stress at point {q} of a {} element is not finite",
                 element.kind().name()
             ),
-        });
+        ));
     }
     let nn = element.n_nodes();
     let size = 3 * nn;
@@ -348,12 +349,12 @@ pub fn prestressed_modes(model: &SolidModel, prestress: &Prestress, options: &Mo
     let fixed = prescribed_equations(model, &[])?;
     if let Some(&(eq, v)) = fixed.iter().find(|&&(_, v)| v != 0.0) {
         let (node, component) = dofs.node_component(eq).expect("existing equation");
-        return Err(FemError::InvalidValue {
-            key: "constraint",
-            reason: format!(
+        return Err(invalid(
+            "constraint",
+            format!(
                 "prescribed value {v:e} at node {node} component {component}: a modal analysis takes zero values only"
             ),
-        });
+        ));
     }
     let rigid_free = match check_rigid_body_motions(model, &fixed) {
         Ok(()) => false,
@@ -369,21 +370,21 @@ pub fn prestressed_modes(model: &SolidModel, prestress: &Prestress, options: &Mo
     let free = kr.free().to_vec();
     let nf = free.len();
     if options.modes == 0 || options.modes >= nf {
-        return Err(FemError::InvalidValue {
-            key: "modes",
-            reason: format!(
+        return Err(invalid(
+            "modes",
+            format!(
                 "{} modes requested of a model with {nf} free unknowns (at least 1 and fewer than the unknowns)",
                 options.modes
             ),
-        });
+        ));
     }
     for (i, d) in mr.matrix.diag().iter().enumerate() {
         if d.is_nan() || *d <= 0.0 {
             let (node, component) = dofs.node_component(free[i]).expect("free equation exists");
-            return Err(FemError::InvalidValue {
-                key: "density",
-                reason: format!("node {node} component {component} has no mass (diagonal {d:e})"),
-            });
+            return Err(invalid(
+                "density",
+                format!("node {node} component {component} has no mass (diagonal {d:e})"),
+            ));
         }
     }
     let shift = options
@@ -444,23 +445,23 @@ fn prestressed_modes_on_transformation(
     let (mr, _) = tr.reduce(&m, &zero)?;
     let nq = ar.n;
     if options.modes == 0 || options.modes >= nq {
-        return Err(FemError::InvalidValue {
-            key: "modes",
-            reason: format!(
+        return Err(invalid(
+            "modes",
+            format!(
                 "{} modes requested of a model with {nq} free unknowns (at least 1 and fewer than the unknowns)",
                 options.modes
             ),
-        });
+        ));
     }
     for (i, d) in mr.diag().iter().enumerate() {
         if d.is_nan() || *d <= 0.0 {
-            return Err(FemError::InvalidValue {
-                key: "density",
-                reason: format!(
+            return Err(invalid(
+                "density",
+                format!(
                     "{} has no mass (diagonal {d:e})",
                     crate::mpc::unknown_name(&tr, model, tr.independent()[i])
                 ),
-            });
+            ));
         }
     }
     let opts = SubspaceOptions {

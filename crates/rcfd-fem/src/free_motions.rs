@@ -16,6 +16,7 @@
 //! covers the six-unknown nodes of Shell4 elements as well (ADR 0435 D3).
 
 use crate::constraint::{prescribed_equations, Prescribed};
+use crate::error::invalid;
 use crate::error::{FemError, Result, SetKind};
 use crate::model::{Constraint, SolidModel};
 use crate::mpc::support_triplets;
@@ -201,10 +202,7 @@ pub fn free_rigid_motions(model: &SolidModel, extra: &[Prescribed]) -> Result<Fr
     let mesh = model.mesh();
     let nodes = mesh.nodes();
     if nodes.is_empty() {
-        return Err(FemError::InvalidValue {
-            key: "mesh",
-            reason: "no nodes: the rigid motions are not defined".into(),
-        });
+        return Err(invalid("mesh", "no nodes: the rigid motions are not defined".into()));
     }
     let mut centre = [0.0; 3];
     for x in nodes {
@@ -285,10 +283,10 @@ pub fn free_rigid_motions(model: &SolidModel, extra: &[Prescribed]) -> Result<Fr
                 }
             }
             Constraint::Cyclic { .. } => {
-                return Err(FemError::InvalidValue {
-                    key: "free rigid motions",
-                    reason: format!("constraint {i} (Cyclic): the count of ADR 0399 does not cover cyclic constraints"),
-                });
+                return Err(invalid(
+                    "free rigid motions",
+                    format!("constraint {i} (Cyclic): the count of ADR 0399 does not cover cyclic constraints"),
+                ));
             }
             _ => {}
         }

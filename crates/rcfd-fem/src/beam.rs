@@ -27,6 +27,7 @@
 
 use crate::assemble::element_dofs;
 use crate::element::{Element, ElementMatrix, Pending};
+use crate::error::invalid;
 use crate::error::{FemError, Result};
 use crate::mesh::{BeamSection, BlockProperty, ElementKind, SolidMesh};
 use crate::model::{Load, Material, SolidModel};
@@ -100,23 +101,23 @@ pub fn frame(x0: Vec3, x1: Vec3, v: Vec3) -> Result<BeamFrame> {
     let d = [x1[0] - x0[0], x1[1] - x0[1], x1[2] - x0[2]];
     let length = norm(d);
     if !(length > 0.0 && length.is_finite()) {
-        return Err(FemError::InvalidValue {
-            key: "length",
-            reason: format!("the beam from {x0:?} to {x1:?} has length {length:e}"),
-        });
+        return Err(invalid(
+            "length",
+            format!("the beam from {x0:?} to {x1:?} has length {length:e}"),
+        ));
     }
     let e1 = [d[0] / length, d[1] / length, d[2] / length];
     let c = cross(e1, v);
     let s = norm(c);
     let nv = norm(v);
     if s.is_nan() || s <= PARALLEL_TOLERANCE * nv {
-        return Err(FemError::InvalidValue {
-            key: "orientation",
-            reason: format!(
+        return Err(invalid(
+            "orientation",
+            format!(
                 "the orientation {v:?} is parallel to the beam axis {e1:?} (|e_1 x v| / |v| = {:e})",
                 s / nv
             ),
-        });
+        ));
     }
     let e3 = [c[0] / s, c[1] / s, c[2] / s];
     let e2 = cross(e3, e1);
@@ -643,10 +644,10 @@ pub fn element_resultant_geometric_stiffness(
     wagner: [f64; 2],
 ) -> Result<ElementMatrix> {
     if end_forces.iter().chain(&wagner).any(|v| !v.is_finite()) {
-        return Err(FemError::InvalidValue {
-            key: "stress",
-            reason: "the end forces or the Wagner coefficients of a Beam2 element are not finite".to_string(),
-        });
+        return Err(invalid(
+            "stress",
+            "the end forces or the Wagner coefficients of a Beam2 element are not finite".to_string(),
+        ));
     }
     let f = frame_of(coords, orientation)?;
     Ok(to_global(
@@ -688,10 +689,10 @@ pub fn local_end_forces(
 
 fn check_stress(stress: &[f64; 6]) -> Result<()> {
     if stress.iter().any(|v| !v.is_finite()) {
-        return Err(FemError::InvalidValue {
-            key: "stress",
-            reason: format!("the stress {stress:?} of a Beam2 element is not finite"),
-        });
+        return Err(invalid(
+            "stress",
+            format!("the stress {stress:?} of a Beam2 element is not finite"),
+        ));
     }
     Ok(())
 }
@@ -830,10 +831,7 @@ pub fn element_spin_softening_mass(
 fn unit_or_error(axis: Vec3) -> Result<Vec3> {
     let n = norm(axis);
     if !(n.is_finite() && n > 0.0) {
-        return Err(FemError::InvalidValue {
-            key: "axis",
-            reason: format!("{axis:?} is not a finite non-zero direction"),
-        });
+        return Err(invalid("axis", format!("{axis:?} is not a finite non-zero direction")));
     }
     Ok([axis[0] / n, axis[1] / n, axis[2] / n])
 }
@@ -926,10 +924,10 @@ pub fn line_load_vector(coords: &[Vec3], q: Vec3) -> Result<[f64; 12]> {
     ];
     let l = norm(d);
     if !(l > 0.0 && l.is_finite()) {
-        return Err(FemError::InvalidValue {
-            key: "length",
-            reason: format!("the beam from {:?} to {:?} has length {l:e}", coords[0], coords[1]),
-        });
+        return Err(invalid(
+            "length",
+            format!("the beam from {:?} to {:?} has length {l:e}", coords[0], coords[1]),
+        ));
     }
     let e1 = [d[0] / l, d[1] / l, d[2] / l];
     let m = cross(e1, q);
@@ -983,12 +981,14 @@ pub fn beam_property(mesh: &SolidMesh, element: usize) -> Option<(BeamSection, V
 }
 
 fn property_or_error(mesh: &SolidMesh, element: usize) -> Result<(BeamSection, Vec3)> {
-    beam_property(mesh, element).ok_or_else(|| FemError::InvalidValue {
-        key: "property",
-        reason: format!(
-            "block {} (Beam2) has no Beam property: a beam needs its section and orientation",
-            mesh.block_of(element)
-        ),
+    beam_property(mesh, element).ok_or_else(|| {
+        invalid(
+            "property",
+            format!(
+                "block {} (Beam2) has no Beam property: a beam needs its section and orientation",
+                mesh.block_of(element)
+            ),
+        )
     })
 }
 
@@ -1002,10 +1002,10 @@ pub fn check_beam_model(model: &SolidModel) -> Result<()> {
         if block.kind() == ElementKind::Beam2 {
             any = true;
             if !matches!(block.property(), Some(BlockProperty::Beam { .. })) {
-                return Err(FemError::InvalidValue {
-                    key: "property",
-                    reason: format!("block {b} (Beam2) has no Beam property: a beam needs its section and orientation"),
-                });
+                return Err(invalid(
+                    "property",
+                    format!("block {b} (Beam2) has no Beam property: a beam needs its section and orientation"),
+                ));
             }
         }
     }

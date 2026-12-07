@@ -10,6 +10,7 @@
 
 use crate::assemble::assemble_with;
 use crate::element::{element_for, Element, ElementMatrix};
+use crate::error::invalid;
 use crate::error::{FemError, Result};
 use crate::model::SolidModel;
 use crate::quadrature::QuadratureRule;
@@ -140,10 +141,7 @@ pub fn mass_properties(model: &SolidModel, m: &CsrMatrix) -> Result<MassProperti
     let r0 = rigid_motions(model, [0.0; 3]);
     let mass = m_dot(m, &r0[0], &r0[0]);
     if !(mass > 0.0 && mass.is_finite()) {
-        return Err(FemError::InvalidValue {
-            key: "density",
-            reason: format!("total mass {mass:e} is not positive"),
-        });
+        return Err(invalid("density", format!("total mass {mass:e} is not positive")));
     }
     // Translation against rotation about the origin: int rho e_i . (e_k x x) = m e_i . (e_k x x_c), and
     // e_y . (e_z x x) = x, e_z . (e_x x x) = y, e_x . (e_y x x) = z.
@@ -181,10 +179,7 @@ pub fn set_mass_properties(model: &SolidModel, set: &str) -> Result<MassProperti
         name: set.to_string(),
     })?;
     if elements.is_empty() {
-        return Err(FemError::InvalidValue {
-            key: "element set",
-            reason: format!("element set '{set}' is empty"),
-        });
+        return Err(invalid("element set", format!("element set '{set}' is empty")));
     }
     for &e in elements {
         let kind = mesh.element_kind(e);
@@ -192,14 +187,14 @@ pub fn set_mass_properties(model: &SolidModel, set: &str) -> Result<MassProperti
             kind,
             ElementKind::Tet4 | ElementKind::Tet10 | ElementKind::Hex8 | ElementKind::Hex20
         ) {
-            return Err(FemError::InvalidValue {
-                key: "element set",
-                reason: format!(
+            return Err(invalid(
+                "element set",
+                format!(
                     "element {e} of element set '{set}' is a {} element; the mass properties take Tet4, Tet10, Hex8 \
                      and Hex20 elements",
                     kind.name()
                 ),
-            });
+            ));
         }
     }
     let materials = model.material_indices()?;
@@ -207,13 +202,10 @@ pub fn set_mass_properties(model: &SolidModel, set: &str) -> Result<MassProperti
         let (on, material) = &model.materials()[materials[e]];
         let rho = material.density();
         if !(rho.is_finite() && rho > 0.0) {
-            return Err(FemError::InvalidValue {
-                key: "density",
-                reason: format!(
+            return Err(invalid("density", format!(
                     "the material on element set '{on}' has density {rho:e}; the mass properties of element set '{set}' \
                      need a positive density"
-                ),
-            });
+                )));
         }
     }
     // Pass 1: the points of every element with their weights `rho w det J`.
@@ -262,19 +254,16 @@ impl MassProperties {
     pub fn inertia_about(&self, axis: Vec3, origin: Vec3) -> Result<f64> {
         let len = (axis[0] * axis[0] + axis[1] * axis[1] + axis[2] * axis[2]).sqrt();
         if !(len.is_finite() && len > 0.0) {
-            return Err(FemError::InvalidValue {
-                key: "axis",
-                reason: format!(
+            return Err(invalid(
+                "axis",
+                format!(
                     "the axis ({}, {}, {}) must be finite and not zero",
                     axis[0], axis[1], axis[2]
                 ),
-            });
+            ));
         }
         if origin.iter().any(|v| !v.is_finite()) {
-            return Err(FemError::InvalidValue {
-                key: "origin",
-                reason: "the origin must be finite".into(),
-            });
+            return Err(invalid("origin", "the origin must be finite".into()));
         }
         let n = [axis[0] / len, axis[1] / len, axis[2] / len];
         let mut about_centre = 0.0;

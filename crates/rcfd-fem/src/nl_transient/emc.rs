@@ -86,13 +86,13 @@ fn b_nonlinear(grad: &[[f64; 3]], f: &[[f64; 3]; 3]) -> Vec<f64> {
 
 fn inverted(det: f64, q: usize, which: &str, element: &dyn Element) -> Option<FemError> {
     if det.is_nan() || det <= 0.0 || det.is_infinite() {
-        Some(FemError::InvalidValue {
-            key: nonlinear::INVERSION_KEY,
-            reason: format!(
+        Some(invalid(
+            nonlinear::INVERSION_KEY,
+            format!(
                 "det F = {det:e} ({which}) at point {q} of a {} element (inverted)",
                 element.kind().name()
             ),
-        })
+        ))
     } else {
         None
     }

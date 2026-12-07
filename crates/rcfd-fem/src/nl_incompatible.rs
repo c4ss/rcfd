@@ -32,6 +32,7 @@
 //! The nonlinear driver ([`crate::nonlinear`]) evaluates a Hex8 of a block of the `Incompatible` formulation by this module.
 
 use crate::element::{Element, ElementMatrix, ElementState, Hex8};
+use crate::error::invalid;
 use crate::error::{FemError, Result};
 use crate::hex8x::{mode_points, ModePoint};
 use crate::material::{Matrix6, PointContext};
@@ -224,12 +225,9 @@ fn rest_moduli(material: &Material, context: &PointContext) -> Result<(Matrix6, 
     let d0 = elastic.linear_elasticity_at(context)?;
     let g0 = (d0[3][3] + d0[4][4] + d0[5][5]) / 3.0;
     if g0.is_nan() || g0 <= 0.0 || g0.is_infinite() {
-        return Err(FemError::InvalidValue {
-            key: ITERATION_KEY,
-            reason: format!(
+        return Err(invalid(ITERATION_KEY, format!(
                 "the stabilisation of an Incompatible Hex8 needs a positive rest shear modulus, found {g0:e} (ADR 0614 D1)"
-            ),
-        });
+            )));
     }
     Ok((d0, g0))
 }
@@ -439,10 +437,10 @@ fn extended(
         }
         let det_f = det3(&f);
         if det_f.is_nan() || det_f <= 0.0 || det_f.is_infinite() {
-            return Err(FemError::InvalidValue {
-                key: INVERSION_KEY,
-                reason: format!("det F = {det_f:e} at point {q} of an Incompatible Hex8 element (inverted)"),
-            });
+            return Err(invalid(
+                INVERSION_KEY,
+                format!("det F = {det_f:e} at point {q} of an Incompatible Hex8 element (inverted)"),
+            ));
         }
         let e = green_lagrange(&h);
         let committed = &state.values()[q * ns..(q + 1) * ns];
@@ -553,12 +551,9 @@ impl ModeFactor {
                 .expect("a row");
             let pivot = lu[p][c];
             if pivot.is_nan() || pivot.abs() <= 1e-14 * amax || !pivot.is_finite() {
-                return Err(FemError::InvalidValue {
-                    key: ITERATION_KEY,
-                    reason: format!(
+                return Err(invalid(ITERATION_KEY, format!(
                         "the mode matrix of an Incompatible Hex8 is singular (pivot {pivot:e} at column {c}, largest entry {amax:e})"
-                    ),
-                });
+                    )));
             }
             lu.swap(c, p);
             perm.swap(c, p);
@@ -689,10 +684,10 @@ fn converged(
             });
         }
         if !rmax.is_finite() {
-            return Err(FemError::InvalidValue {
-                key: ITERATION_KEY,
-                reason: format!("the mode residual of an Incompatible Hex8 is not finite at local iteration {it}"),
-            });
+            return Err(invalid(
+                ITERATION_KEY,
+                format!("the mode residual of an Incompatible Hex8 is not finite at local iteration {it}"),
+            ));
         }
         if rmax <= LOCAL_TOLERANCE * ext.mode_scale {
             return Ok((alpha, ext));
@@ -709,12 +704,9 @@ fn converged(
             *a -= d;
         }
     }
-    Err(FemError::InvalidValue {
-        key: ITERATION_KEY,
-        reason: format!(
+    Err(invalid(ITERATION_KEY, format!(
             "the modes of an Incompatible Hex8 did not converge in {LOCAL_ITERATIONS} local iterations (relative mode residual {last:e}, ADR 0608 D2)"
-        ),
-    })
+        )))
 }
 
 /// One accepted iterate of the trust-region iteration of the modes (ADR 0660 D2, for checks): as [`ModeIterate`], with the
@@ -833,10 +825,10 @@ fn trust_region(
             });
         }
         if !rmax.is_finite() {
-            return Err(FemError::InvalidValue {
-                key: ITERATION_KEY,
-                reason: format!("the mode residual of an Incompatible Hex8 is not finite at local iteration {it}"),
-            });
+            return Err(invalid(
+                ITERATION_KEY,
+                format!("the mode residual of an Incompatible Hex8 is not finite at local iteration {it}"),
+            ));
         }
         if rmax <= LOCAL_TOLERANCE * ext.mode_scale {
             return Ok((alpha, ext));
@@ -894,13 +886,10 @@ fn trust_region(
                 }
                 None => {
                     if rejections >= MODE_HALVINGS {
-                        return Err(FemError::InvalidValue {
-                            key: ITERATION_KEY,
-                            reason: format!(
+                        return Err(invalid(ITERATION_KEY, format!(
                                 "the trust-region step of the modes of an Incompatible Hex8 was rejected {} times at local iteration {it} (|r|_2 {rn:e}, ADR 0660 D2)",
                                 MODE_HALVINGS + 1
-                            ),
-                        });
+                            )));
                     }
                     rejections += 1;
                     lambda *= 4.0;
@@ -908,12 +897,9 @@ fn trust_region(
             }
         }
     }
-    Err(FemError::InvalidValue {
-        key: ITERATION_KEY,
-        reason: format!(
+    Err(invalid(ITERATION_KEY, format!(
             "the modes of an Incompatible Hex8 did not converge in {LOCAL_ITERATIONS} local iterations (relative mode residual {last:e}, ADR 0608 D2)"
-        ),
-    })
+        )))
 }
 
 /// The most halvings of one local step of the modes with the backtracking (ADR 0655 D1, arithmetic 3).
@@ -950,12 +936,9 @@ fn backtracked(
                     return Ok((ext, m));
                 }
                 if m >= MODE_HALVINGS {
-                    return Err(FemError::InvalidValue {
-                        key: ITERATION_KEY,
-                        reason: format!(
+                    return Err(invalid(ITERATION_KEY, format!(
                             "the mode residual of an Incompatible Hex8 did not decrease sufficiently in {MODE_HALVINGS} halvings of a local step (|r|_2 {rn:e} against {r0:e}, ADR 0658 D1)"
-                        ),
-                    });
+                        )));
                 }
                 m += 1;
                 let t = 0.5f64.powi(m as i32);
@@ -1634,10 +1617,7 @@ pub fn enhanced_force_and_tangent_with(
     let stabilised = stabilised.into();
     check_hex8_fields(coords, displacement)?;
     if let Some(i) = modes.iter().position(|v| !v.is_finite()) {
-        return Err(FemError::InvalidValue {
-            key: ITERATION_KEY,
-            reason: format!("mode {i} is not finite"),
-        });
+        return Err(invalid(ITERATION_KEY, format!("mode {i} is not finite")));
     }
     let points = mode_points(coords)?;
     // ADR 0729 D2: of a warm state the material part; the committed modes are not read (the modes are given).

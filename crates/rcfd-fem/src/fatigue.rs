@@ -16,13 +16,10 @@
 //!
 //! Voigt order xx, yy, zz, xy, yz, zx with tensor shear (as [`crate::recover`]). Every loop is sequential in a fixed order.
 
+use crate::error::invalid;
 use crate::error::{FemError, Result};
 use crate::recover::{principal, von_mises};
 use rcfd_core::vec3::Vec3;
-
-fn invalid(key: &'static str, reason: String) -> FemError {
-    FemError::InvalidValue { key, reason }
-}
 
 // -------------------------------------------------------------------------------------------------------------- broadband
 
@@ -764,10 +761,7 @@ impl FatigueField {
         for p in 0..n {
             let m = mean.map_or(&zero, |m| &m[p]);
             let r = spec.evaluate_harmonic(m, &re[p], &im[p]).map_err(|e| match e {
-                FemError::InvalidValue { key, reason } => FemError::InvalidValue {
-                    key,
-                    reason: format!("point {p}: {reason}"),
-                },
+                FemError::InvalidValue { key, reason } => invalid(key, format!("point {p}: {reason}")),
                 other => other,
             })?;
             points.push(r);

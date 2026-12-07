@@ -18,7 +18,8 @@
 //!   [`small_strain_young_poisson`] (ADR 0584 D2, by default since ADR 0746); the element-constant
 //!   matrix ([`crate::model::Material::elasticity_matrix`]) stays refused naming [`FOLLOW_UP`].
 
-use crate::error::{FemError, Result};
+use crate::error::invalid;
+use crate::error::Result;
 use crate::material::{HyperelasticEnergy, Matrix6};
 
 /// The package named by the paths that do not take the hyperelastic material (ADR 0541 D2 to D4).
@@ -98,10 +99,7 @@ fn det3(a: &[[f64; 3]; 3]) -> f64 {
 
 fn kin(strain: &[f64; 6]) -> Result<Kin> {
     if let Some(i) = strain.iter().position(|v| !v.is_finite()) {
-        return Err(FemError::InvalidValue {
-            key: "strain",
-            reason: format!("component {i} is not finite"),
-        });
+        return Err(invalid("strain", format!("component {i} is not finite")));
     }
     let mut e = [[0.0; 3]; 3];
     for (m, &(a, b)) in PAIRS.iter().enumerate() {
@@ -120,10 +118,10 @@ fn kin(strain: &[f64; 6]) -> Result<Kin> {
     let dcm1 = 2.0 * t + 2.0 * (t * t - q) + 8.0 * det3(&e);
     let det_c = 1.0 + dcm1;
     if !(det_c > 0.0 && det_c.is_finite()) {
-        return Err(FemError::InvalidValue {
-            key: crate::nonlinear::INVERSION_KEY,
-            reason: format!("det C = {det_c:e} (inverted): the hyperelastic energy needs det C > 0"),
-        });
+        return Err(invalid(
+            crate::nonlinear::INVERSION_KEY,
+            format!("det C = {det_c:e} (inverted): the hyperelastic energy needs det C > 0"),
+        ));
     }
     let ln_j = 0.5 * dcm1.ln_1p();
     let mut c = e;

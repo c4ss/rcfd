@@ -6,6 +6,7 @@
 //! Voigt order xx, yy, zz, xy, yz, zx with engineering shear strains (ADR 0270 section 2.2), so the strain energy density
 //! is `eps^T D eps / 2`.
 
+use crate::error::invalid;
 use crate::error::{FemError, Result};
 use crate::model::Material;
 use rcfd_core::vec3::Vec3;
@@ -49,7 +50,7 @@ pub type Axes = [[f64; 3]; 3];
 
 /// Refuses axes that are not finite, orthonormal and right-handed within [`AXES_TOLERANCE`] (key `"axes"`).
 pub fn check_axes(axes: &Axes) -> Result<()> {
-    let bad = |reason: String| FemError::InvalidValue { key: "axes", reason };
+    let bad = |reason: String| invalid("axes", reason);
     if !axes.iter().flatten().all(|v| v.is_finite()) {
         return Err(bad(format!("{axes:?} must be finite")));
     }
@@ -96,10 +97,7 @@ impl PointContext {
     /// The same context with a temperature; refuses a non-finite value.
     pub fn with_temperature(mut self, temperature: f64) -> Result<PointContext> {
         if !temperature.is_finite() {
-            return Err(FemError::InvalidValue {
-                key: "temperature",
-                reason: format!("{temperature} must be finite"),
-            });
+            return Err(invalid("temperature", format!("{temperature} must be finite")));
         }
         self.temperature = Some(temperature);
         Ok(self)
@@ -108,16 +106,13 @@ impl PointContext {
     /// or not finite.
     pub fn with_time(mut self, time: f64, increment: f64) -> Result<PointContext> {
         if !time.is_finite() {
-            return Err(FemError::InvalidValue {
-                key: "time",
-                reason: format!("{time} must be finite"),
-            });
+            return Err(invalid("time", format!("{time} must be finite")));
         }
         if !(increment >= 0.0 && increment.is_finite()) {
-            return Err(FemError::InvalidValue {
-                key: "time_increment",
-                reason: format!("{increment} must be non-negative and finite"),
-            });
+            return Err(invalid(
+                "time_increment",
+                format!("{increment} must be non-negative and finite"),
+            ));
         }
         self.time = Some(time);
         self.time_increment = Some(increment);
@@ -162,20 +157,20 @@ impl MaterialAxes {
     /// Cylindrical axes; refuses a non-finite origin and a zero or non-finite axis.
     pub fn cylindrical(origin: Vec3, axis: Vec3) -> Result<MaterialAxes> {
         if !origin.iter().chain(&axis).all(|v| v.is_finite()) || axis.iter().all(|&v| v == 0.0) {
-            return Err(FemError::InvalidValue {
-                key: "axes",
-                reason: format!("origin {origin:?} and axis {axis:?} must be finite and the axis non-zero"),
-            });
+            return Err(invalid(
+                "axes",
+                format!("origin {origin:?} and axis {axis:?} must be finite and the axis non-zero"),
+            ));
         }
         Ok(MaterialAxes::Cylindrical { origin, axis })
     }
     /// One triad per element; refuses an empty list and any triad that fails [`check_axes`].
     pub fn per_element(axes: Vec<Axes>) -> Result<MaterialAxes> {
         if axes.is_empty() {
-            return Err(FemError::InvalidValue {
-                key: "axes",
-                reason: "a list of per-element axes needs at least one triad".to_string(),
-            });
+            return Err(invalid(
+                "axes",
+                "a list of per-element axes needs at least one triad".to_string(),
+            ));
         }
         for a in &axes {
             check_axes(a)?;

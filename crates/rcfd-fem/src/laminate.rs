@@ -20,6 +20,7 @@
 //! angles from the projection of the reference onto each facet; the element takes its plies with every angle increased by
 //! the angle `phi` of that projection from `e_1` ([`crate::shell::reference_angle`]). Without a reference nothing changes.
 
+use crate::error::invalid;
 use crate::error::{FemError, Result};
 use crate::mesh::{BlockProperty, ElementKind, Ply};
 use crate::model::{Material, SolidModel};
@@ -48,10 +49,7 @@ pub struct PlyConstants {
 }
 
 fn ply_error(k: usize, reason: String) -> FemError {
-    FemError::InvalidValue {
-        key: "ply",
-        reason: format!("ply {k}: {reason}"),
-    }
+    invalid("ply", format!("ply {k}: {reason}"))
 }
 
 /// The constants of ply `k` (its index for the refusal), or the refusal of a material that is not a ply material.
@@ -105,10 +103,7 @@ pub fn ply_constants(ply: &Ply, k: usize) -> Result<PlyConstants> {
 /// `InvalidValue { key: "ply" }` naming the ply.
 pub fn check_plies(plies: &[Ply]) -> Result<()> {
     if plies.is_empty() {
-        return Err(FemError::InvalidValue {
-            key: "plies",
-            reason: "a layup needs at least one ply".to_string(),
-        });
+        return Err(invalid("plies", "a layup needs at least one ply".to_string()));
     }
     for (k, ply) in plies.iter().enumerate() {
         if !(ply.thickness > 0.0 && ply.thickness.is_finite()) {
@@ -446,10 +441,7 @@ impl PlyStrengths {
     pub fn new(xt: f64, xc: f64, yt: f64, yc: f64, s: f64) -> Result<PlyStrengths> {
         for (name, v) in [("xt", xt), ("xc", xc), ("yt", yt), ("yc", yc), ("s", s)] {
             if !(v > 0.0 && v.is_finite()) {
-                return Err(FemError::InvalidValue {
-                    key: "strength",
-                    reason: format!("{name} = {v} must be positive and finite"),
-                });
+                return Err(invalid("strength", format!("{name} = {v} must be positive and finite")));
             }
         }
         Ok(PlyStrengths { xt, xc, yt, yc, s })
@@ -482,10 +474,10 @@ impl Criterion {
     /// Tsai-Wu with a given `f12_star`; refuses one outside `(-1, 1)` (key `"f12_star"`).
     pub fn tsai_wu_with(f12_star: f64) -> Result<Criterion> {
         if !(f12_star > -1.0 && f12_star < 1.0) {
-            return Err(FemError::InvalidValue {
-                key: "f12_star",
-                reason: format!("{f12_star} must lie in (-1, 1) for a closed failure surface"),
-            });
+            return Err(invalid(
+                "f12_star",
+                format!("{f12_star} must lie in (-1, 1) for a closed failure surface"),
+            ));
         }
         Ok(Criterion::TsaiWu { f12_star })
     }

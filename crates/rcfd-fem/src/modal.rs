@@ -13,6 +13,7 @@
 
 use crate::assemble::stiffness_with_materials;
 use crate::constraint::{check_rigid_body_motions, prescribed_equations, reduce, Prescribed};
+use crate::error::invalid;
 use crate::error::{FemError, Result};
 use crate::mass::consistent_with;
 use crate::model::{DofMap, SolidModel};
@@ -166,12 +167,12 @@ pub fn modal_analysis_with(model: &SolidModel, extra: &[Prescribed], options: &M
     let fixed = prescribed_equations(model, extra)?;
     if let Some(&(eq, v)) = fixed.iter().find(|&&(_, v)| v != 0.0) {
         let (node, component) = dofs.node_component(eq).expect("existing equation");
-        return Err(FemError::InvalidValue {
-            key: "constraint",
-            reason: format!(
+        return Err(invalid(
+            "constraint",
+            format!(
                 "prescribed value {v:e} at node {node} component {component}: a modal analysis takes zero values only"
             ),
-        });
+        ));
     }
     let rigid_free = match check_rigid_body_motions(model, &fixed) {
         Ok(()) => false,
@@ -186,21 +187,21 @@ pub fn modal_analysis_with(model: &SolidModel, extra: &[Prescribed], options: &M
     let free = kr.free().to_vec();
     let nf = free.len();
     if options.modes == 0 || options.modes >= nf {
-        return Err(FemError::InvalidValue {
-            key: "modes",
-            reason: format!(
+        return Err(invalid(
+            "modes",
+            format!(
                 "{} modes requested of a model with {nf} free unknowns (at least 1 and fewer than the unknowns)",
                 options.modes
             ),
-        });
+        ));
     }
     for (i, d) in mr.matrix.diag().iter().enumerate() {
         if d.is_nan() || *d <= 0.0 {
             let (node, component) = dofs.node_component(free[i]).expect("free equation exists");
-            return Err(FemError::InvalidValue {
-                key: "density",
-                reason: format!("node {node} component {component} has no mass (diagonal {d:e})"),
-            });
+            return Err(invalid(
+                "density",
+                format!("node {node} component {component} has no mass (diagonal {d:e})"),
+            ));
         }
     }
     let shift = options

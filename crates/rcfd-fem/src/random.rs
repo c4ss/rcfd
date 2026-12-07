@@ -20,6 +20,7 @@
 //! Every loop is sequential in a fixed order: the results do not depend on the machine.
 
 use crate::constraint::prescribed_equations;
+use crate::error::invalid;
 use crate::error::{FemError, Result};
 use crate::fatigue::spectral_rate;
 use crate::harmonic::{HarmonicOptions, HarmonicSolver, ModalBasis};
@@ -38,10 +39,6 @@ pub const MAX_NODES: usize = 4_000_000;
 
 /// A correlation matrix `rho` is accepted when `rho + CORRELATION_TOLERANCE I` has a Cholesky factor (ADR 0477 D4).
 pub const CORRELATION_TOLERANCE: f64 = 1e-12;
-
-fn invalid(key: &'static str, reason: String) -> FemError {
-    FemError::InvalidValue { key, reason }
-}
 
 const SPECTRUM: &str = "spectrum";
 const RANDOM: &str = "random";

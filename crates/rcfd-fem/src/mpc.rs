@@ -29,6 +29,7 @@
 //! refused).
 //!
 use crate::constraint::{prescribed_equations, Prescribed};
+use crate::error::invalid;
 use crate::error::{FemError, Result, SetKind};
 use crate::loads::{face_rule, face_shape_functions, nodal_load_vector, NodalForceAt};
 use crate::mass::consistent_with;
@@ -370,10 +371,7 @@ impl Transformation {
 }
 
 fn constraint_error(reason: String) -> FemError {
-    FemError::InvalidValue {
-        key: "constraint",
-        reason,
-    }
+    invalid("constraint", reason)
 }
 
 fn describe_list(model: &SolidModel, origins: &BTreeSet<RowOrigin>, except: RowOrigin) -> String {
@@ -777,14 +775,11 @@ pub fn harmonic_transformation(
     let bd = crate::cyclic::boundary(model, ci)?;
     let sectors = bd.sectors();
     if harmonic == 0 || 2 * harmonic > sectors {
-        return Err(FemError::InvalidValue {
-            key: "harmonic",
-            reason: format!(
+        return Err(invalid("harmonic", format!(
                 "harmonic index {harmonic} of a rotor of {sectors} sectors: the harmonic transformation takes 1 to {} (0 is \
                  the transformation of the static rows)",
                 sectors / 2
-            ),
-        });
+            )));
     }
     let doubled = 2 * harmonic < sectors;
     let (c, s) = if doubled {
@@ -1069,10 +1064,9 @@ pub fn support_triplets(model: &SolidModel) -> Result<Vec<(usize, usize, f64)>> 
 pub fn add_supports(k: &mut CsrMatrix, model: &SolidModel) -> Result<()> {
     for (i, j, v) in support_triplets(model)? {
         let row = &k.col[k.row_ptr[i]..k.row_ptr[i + 1]];
-        let pos = row.binary_search(&j).map_err(|_| FemError::InvalidValue {
-            key: "support",
-            reason: format!("entry ({i}, {j}) is outside the stiffness pattern"),
-        })?;
+        let pos = row
+            .binary_search(&j)
+            .map_err(|_| invalid("support", format!("entry ({i}, {j}) is outside the stiffness pattern")))?;
         k.val[k.row_ptr[i] + pos] += v;
     }
     Ok(())
@@ -1152,22 +1146,21 @@ pub fn solve_static_mpc(
     check_transformation_model(model)?;
     // ADR 0447 D5: the sparse L D L^T is not taken on the transformation path (it would otherwise fall to the envelope).
     if let StaticSolver::SparseDirect = options.solver {
-        return Err(FemError::InvalidValue {
-            key: "solver",
-            reason:
-                "the sparse L D L^T (ADR 0447) is not available on the transformation path (ADR 0296): use Direct or \
+        return Err(invalid(
+            "solver",
+            "the sparse L D L^T (ADR 0447) is not available on the transformation path (ADR 0296): use Direct or \
                      ConjugateGradient"
-                    .into(),
-        });
+                .into(),
+        ));
     }
     // ADR 0509 D5: the supernodal L D L^T is taken (ADR 0503 D5 refused it).
     if let StaticSolver::PreconditionedCg { .. } = options.solver {
-        return Err(FemError::InvalidValue {
-            key: "solver",
-            reason: "the preconditioned CG is not available on the transformation path (ADR 0296): use Direct or \
+        return Err(invalid(
+            "solver",
+            "the preconditioned CG is not available on the transformation path (ADR 0296): use Direct or \
                      ConjugateGradient"
                 .into(),
-        });
+        ));
     }
     let dofs = model.dof_map();
     let tr = transformation(model, prescribed)?;
@@ -1176,17 +1169,17 @@ pub fn solve_static_mpc(
     let mut f = nodal_load_vector(model, forces)?;
     f.resize(nn, 0.0);
     for l in reference_loads {
-        let r0 = tr
-            .reference_offset(l.constraint)
-            .ok_or_else(|| FemError::InvalidValue {
-                key: "reference load",
-                reason: format!("constraint {} is not a rigid set", l.constraint),
-            })?;
+        let r0 = tr.reference_offset(l.constraint).ok_or_else(|| {
+            invalid(
+                "reference load",
+                format!("constraint {} is not a rigid set", l.constraint),
+            )
+        })?;
         if l.force.iter().chain(&l.moment).any(|v| !v.is_finite()) {
-            return Err(FemError::InvalidValue {
-                key: "reference load",
-                reason: format!("force {:?} or moment {:?} is not finite", l.force, l.moment),
-            });
+            return Err(invalid(
+                "reference load",
+                format!("force {:?} or moment {:?} is not finite", l.force, l.moment),
+            ));
         }
         for i in 0..3 {
             f[r0 + i] += l.force[i];
@@ -1500,23 +1493,23 @@ pub fn modal_analysis_mpc(model: &SolidModel, extra: &[Prescribed], options: &Mo
     let (mr, _) = tr.reduce(&m, &zero)?;
     let nq = kr.n;
     if options.modes == 0 || options.modes >= nq {
-        return Err(FemError::InvalidValue {
-            key: "modes",
-            reason: format!(
+        return Err(invalid(
+            "modes",
+            format!(
                 "{} modes requested of a model with {nq} free unknowns (at least 1 and fewer than the unknowns)",
                 options.modes
             ),
-        });
+        ));
     }
     for (a, d) in mr.diag().iter().enumerate() {
         if d.is_nan() || *d <= 0.0 {
-            return Err(FemError::InvalidValue {
-                key: "density",
-                reason: format!(
+            return Err(invalid(
+                "density",
+                format!(
                     "{} has no mass (diagonal {d:e})",
                     unknown_name(&tr, model, tr.independent()[a])
                 ),
-            });
+            ));
         }
     }
     let opts = SubspaceOptions {

@@ -54,6 +54,7 @@
 use crate::assemble::{assemble_with, element_dofs};
 use crate::constraint::{check_rigid_body_motions, prescribed_equations, reduce, Prescribed};
 use crate::element::{Element, ElementMatrix, ElementState, Hex8};
+use crate::error::invalid;
 use crate::error::{FemError, Result};
 use crate::geometric::element_geometric_stiffness;
 use crate::loads::{nodal_load_vector, NodalForceAt};
@@ -192,10 +193,7 @@ fn evaluate_with<E: Element + ?Sized>(
         });
     }
     if let Some(i) = displacement.iter().position(|v| !v.is_finite()) {
-        return Err(FemError::InvalidValue {
-            key: "displacement",
-            reason: format!("element unknown {i} is not finite"),
-        });
+        return Err(invalid("displacement", format!("element unknown {i} is not finite")));
     }
     let rule = element.stiffness_rule();
     let ns = material.state_size();
@@ -221,13 +219,13 @@ fn evaluate_with<E: Element + ?Sized>(
         let f = deformation_gradient(&h);
         let det_f = det3(&f);
         if det_f.is_nan() || det_f <= 0.0 || det_f.is_infinite() {
-            return Err(FemError::InvalidValue {
-                key: INVERSION_KEY,
-                reason: format!(
+            return Err(invalid(
+                INVERSION_KEY,
+                format!(
                     "det F = {det_f:e} at point {q} of a {} element (inverted)",
                     element.kind().name()
                 ),
-            });
+            ));
         }
         let strain = green_lagrange(&h);
         let committed = &state.values()[q * ns..(q + 1) * ns];
@@ -347,10 +345,10 @@ fn thermal_point_update(
     }
     let theta = 1.0 + a;
     if theta.is_nan() || theta <= 0.0 {
-        return Err(FemError::InvalidValue {
-            key: "temperature",
-            reason: format!("the thermal stretch 1 + alpha dT = {theta:e} at a point is not positive (ADR 0534 D2)"),
-        });
+        return Err(invalid(
+            "temperature",
+            format!("the thermal stretch 1 + alpha dT = {theta:e} at a point is not positive (ADR 0534 D2)"),
+        ));
     }
     let e_th = a * (1.0 + 0.5 * a);
     let t2 = theta * theta;
@@ -414,10 +412,7 @@ pub(crate) fn check_hex8_fields(coords: &[Vec3], displacement: &[f64]) -> Result
         });
     }
     if let Some(i) = displacement.iter().position(|v| !v.is_finite()) {
-        return Err(FemError::InvalidValue {
-            key: "displacement",
-            reason: format!("element unknown {i} is not finite"),
-        });
+        return Err(invalid("displacement", format!("element unknown {i} is not finite")));
     }
     Ok(())
 }
@@ -433,10 +428,10 @@ fn fbar_kinematics(coords: &[Vec3], displacement: &[f64]) -> Result<FbarElement>
         let f = deformation_gradient(&h);
         let det_f = det3(&f);
         if det_f.is_nan() || det_f <= 0.0 || det_f.is_infinite() {
-            return Err(FemError::InvalidValue {
-                key: INVERSION_KEY,
-                reason: format!("det F = {det_f:e} at point {q} of a Hex8 element (inverted)"),
-            });
+            return Err(invalid(
+                INVERSION_KEY,
+                format!("det F = {det_f:e} at point {q} of a Hex8 element (inverted)"),
+            ));
         }
         // F^{-1} by the adjugate; d_a[i] = sum_j (F^{-1})_{ji} g_a[j].
         let mut inv = [[0.0; 3]; 3];
@@ -691,13 +686,12 @@ pub fn hex8_strains(formulation: SolidFormulation, coords: &[Vec3], displacement
             .iter()
             .map(|p| p.ebar)
             .collect()),
-        SolidFormulation::Incompatible => Err(FemError::InvalidValue {
-            key: "formulation",
-            reason:
-                "the strain of an Incompatible Hex8 at finite strain depends on the material through its condensed \
+        SolidFormulation::Incompatible => Err(invalid(
+            "formulation",
+            "the strain of an Incompatible Hex8 at finite strain depends on the material through its condensed \
                      modes: nl_incompatible::modes_and_strains gives it (ADR 0608)"
-                    .to_string(),
-        }),
+                .to_string(),
+        )),
     }
 }
 
@@ -849,14 +843,11 @@ fn check_model(model: &SolidModel) -> Result<()> {
                     _ => {}
                 }
             }
-            return Err(FemError::InvalidValue {
-                key: "nonlinear",
-                reason: format!(
+            return Err(invalid("nonlinear", format!(
                     "block {b} ({} {}): the nonlinear solve (ADR 0404) takes solid elements of the Full formulation only",
                     block.kind().name(),
                     block.formulation().name()
-                ),
-            });
+                )));
         }
     }
     if shells {
@@ -873,19 +864,18 @@ fn is_shell(kind: ElementKind) -> bool {
 pub(crate) fn check_driver_model(model: &SolidModel) -> Result<()> {
     check_model(model)?;
     if crate::mpc::uses_transformation(model) {
-        return Err(FemError::InvalidValue {
-            key: "nonlinear",
-            reason:
-                "linear constraints, rigid sets, cyclic constraints and elastic supports (the transformation path) are \
+        return Err(invalid(
+            "nonlinear",
+            "linear constraints, rigid sets, cyclic constraints and elastic supports (the transformation path) are \
                      not offered by the nonlinear static solve (ADR 0404)"
-                    .to_string(),
-        });
+                .to_string(),
+        ));
     }
     if let Some(i) = model.loads().iter().position(|l| matches!(l, Load::Temperature { .. })) {
-        return Err(FemError::InvalidValue {
-            key: "nonlinear",
-            reason: format!("load {i}: a temperature load is not offered by the nonlinear static solve (ADR 0404)"),
-        });
+        return Err(invalid(
+            "nonlinear",
+            format!("load {i}: a temperature load is not offered by the nonlinear static solve (ADR 0404)"),
+        ));
     }
     // ADR 0612 D4.
     if let Some(i) = model
@@ -893,12 +883,10 @@ pub(crate) fn check_driver_model(model: &SolidModel) -> Result<()> {
         .iter()
         .position(|l| matches!(l, Load::ShellTemperatureGradient { .. }))
     {
-        return Err(FemError::InvalidValue {
-            key: "nonlinear",
-            reason: format!(
-                "load {i}: a shell temperature gradient is not offered by the nonlinear static solve (ADR 0612)"
-            ),
-        });
+        return Err(invalid(
+            "nonlinear",
+            format!("load {i}: a shell temperature gradient is not offered by the nonlinear static solve (ADR 0612)"),
+        ));
     }
     Ok(())
 }
@@ -1275,58 +1263,46 @@ impl NewtonOptions {
     /// names it).
     pub(crate) fn refuse_indefinite_retry(&self, entry: &str) -> Result<()> {
         if self.indefinite_retry {
-            return Err(FemError::InvalidValue {
-                key: "indefinite_retry",
-                reason: format!(
+            return Err(invalid("indefinite_retry", format!(
                     "{entry}: the retry with the indefinite tangent is read only by the load-stepping driver (ADR 0719 D1)"
-                ),
-            });
+                )));
         }
         Ok(())
     }
 
     pub(crate) fn check(&self) -> Result<()> {
         if self.steps == 0 {
-            return Err(FemError::InvalidValue {
-                key: "steps",
-                reason: "0 load steps: at least 1".to_string(),
-            });
+            return Err(invalid("steps", "0 load steps: at least 1".to_string()));
         }
         if self.max_iterations == 0 {
-            return Err(FemError::InvalidValue {
-                key: "max_iterations",
-                reason: "0 iterations: at least 1".to_string(),
-            });
+            return Err(invalid("max_iterations", "0 iterations: at least 1".to_string()));
         }
         for (key, v) in [
             ("residual_tolerance", self.residual_tolerance),
             ("energy_tolerance", self.energy_tolerance),
         ] {
             if !(v > 0.0 && v.is_finite()) {
-                return Err(FemError::InvalidValue {
-                    key,
-                    reason: format!("{v:e}: must be positive and finite"),
-                });
+                return Err(invalid(key, format!("{v:e}: must be positive and finite")));
             }
         }
         if !matches!(
             self.factor,
             DirectFactor::Envelope | DirectFactor::SupernodalNestedDissection
         ) {
-            return Err(FemError::InvalidValue {
-                key: "solver",
-                reason: format!(
+            return Err(invalid(
+                "solver",
+                format!(
                     "{:?}: the Newton driver factors by Envelope or SupernodalNestedDissection (ADR 0542)",
                     self.factor
                 ),
-            });
+            ));
         }
         if self.indefinite_retry && self.indefinite_tangent {
-            return Err(FemError::InvalidValue {
-                key: "indefinite_retry",
-                reason: "with indefinite_tangent: every factor is indefinite already, nothing to retry (ADR 0719 D1)"
+            return Err(invalid(
+                "indefinite_retry",
+                "with indefinite_tangent: every factor is indefinite already, nothing to retry (ADR 0719 D1)"
                     .to_string(),
-            });
+            ));
         }
         Ok(())
     }
@@ -2081,10 +2057,7 @@ fn retried_failure(failure: Failure, first: &str) -> Failure {
         Failure::Inverted(FemError::Element { element, source }) => Failure::Inverted(FemError::Element {
             element,
             source: Box::new(match *source {
-                FemError::InvalidValue { key, reason } => FemError::InvalidValue {
-                    key,
-                    reason: format!("{reason}{note}"),
-                },
+                FemError::InvalidValue { key, reason } => invalid(key, format!("{reason}{note}")),
                 other => other,
             }),
         }),
@@ -2181,13 +2154,12 @@ pub fn solve_with(
     options.check()?;
     // ADR 0719 D1: the retry's inertia would need the contributions' tangents.
     if options.indefinite_retry && !contributions.is_empty() {
-        return Err(FemError::InvalidValue {
-            key: "indefinite_retry",
-            reason:
-                "with a contribution: the inertia of the accepted state would need the contributions' tangents (ADR \
+        return Err(invalid(
+            "indefinite_retry",
+            "with a contribution: the inertia of the accepted state would need the contributions' tangents (ADR \
                      0719 D1)"
-                    .to_string(),
-        });
+                .to_string(),
+        ));
     }
     let dofs = model.dof_map();
     let n = dofs.n_equations();
@@ -2250,14 +2222,11 @@ pub fn solve_with(
                 Some(hook) => {
                     let v = hook.load_factor(lambda, proposed, step, halvings)?;
                     if !(v > lambda && v <= target) {
-                        return Err(FemError::InvalidValue {
-                            key: "step control",
-                            reason: format!(
+                        return Err(invalid("step control", format!(
                                 "the hook '{}' gave the load factor {v:e} at load step {step}: it must lie in ({lambda:e}, \
                                  {target:e}]",
                                 hook.name()
-                            ),
-                        });
+                            )));
                     }
                     v
                 }
@@ -2303,10 +2272,7 @@ pub fn solve_with(
                             Failure::Inverted(FemError::Element { element, source }) => FemError::Element {
                                 element,
                                 source: Box::new(match *source {
-                                    FemError::InvalidValue { key, reason } => FemError::InvalidValue {
-                                        key,
-                                        reason: format!("{reason}; {at}"),
-                                    },
+                                    FemError::InvalidValue { key, reason } => invalid(key, format!("{reason}; {at}")),
                                     other => other,
                                 }),
                             },
@@ -2387,10 +2353,10 @@ pub fn solve_increment(
     options.refuse_indefinite_retry("solve_increment")?;
     check_fields(model, committed, states)?;
     if !(lc.is_finite() && lt.is_finite() && 0.0 <= lc && lc < lt) {
-        return Err(FemError::InvalidValue {
-            key: "load factor",
-            reason: format!("from {lc:e} to {lt:e}: 0 <= lc < lt, finite"),
-        });
+        return Err(invalid(
+            "load factor",
+            format!("from {lc:e} to {lt:e}: 0 <= lc < lt, finite"),
+        ));
     }
     let n = model.dof_map().n_equations();
     if load.len() != n {
@@ -2402,10 +2368,7 @@ pub fn solve_increment(
     }
     for (key, x) in [("load vector", load), ("displacement", committed)] {
         if let Some(i) = x.iter().position(|v| !v.is_finite()) {
-            return Err(FemError::InvalidValue {
-                key,
-                reason: format!("value {:e} at equation {i} is not finite", x[i]),
-            });
+            return Err(invalid(key, format!("value {:e} at equation {i} is not finite", x[i])));
         }
     }
     let fixed = prescribed_equations(model, prescribed)?;
@@ -2413,15 +2376,12 @@ pub fn solve_increment(
         .iter()
         .find(|&&(eq, v)| committed[eq].to_bits() != (lc * v).to_bits())
     {
-        return Err(FemError::InvalidValue {
-            key: "displacement",
-            reason: format!(
+        return Err(invalid("displacement", format!(
                 "the committed displacement has {:e} at the prescribed equation {eq} (lc times its value {:e}): it must carry \
                  the committed prescribed values",
                 committed[eq],
                 lc * v
-            ),
-        });
+            )));
     }
     let mut is_fixed = vec![false; n];
     for &(eq, _) in &fixed {
@@ -2599,21 +2559,15 @@ fn solve_from_field_reusing(
     }
     for (key, x) in [("load vector", load), ("displacement", start)] {
         if let Some(i) = x.iter().position(|v| !v.is_finite()) {
-            return Err(FemError::InvalidValue {
-                key,
-                reason: format!("value {:e} at equation {i} is not finite", x[i]),
-            });
+            return Err(invalid(key, format!("value {:e} at equation {i} is not finite", x[i])));
         }
     }
     let fixed = prescribed_equations(model, prescribed)?;
     if let Some(&(eq, v)) = fixed.iter().find(|&&(eq, v)| start[eq].to_bits() != v.to_bits()) {
-        return Err(FemError::InvalidValue {
-            key: "displacement",
-            reason: format!(
+        return Err(invalid("displacement", format!(
                 "the start has {:e} at the prescribed equation {eq} (prescribed {v:e}): it must carry the prescribed values",
                 start[eq]
-            ),
-        });
+            )));
     }
     let mut is_fixed = vec![false; n];
     for &(eq, _) in &fixed {
@@ -2711,24 +2665,23 @@ impl TimeSteppingOptions {
             PointContext::new().with_temperature(t)?;
         }
         if self.temperature.is_some() && self.temperature_history.is_some() {
-            return Err(FemError::InvalidValue {
-                key: "temperature",
-                reason: "a constant temperature and a temperature history together (ADR 0526 D1)".to_string(),
-            });
+            return Err(invalid(
+                "temperature",
+                "a constant temperature and a temperature history together (ADR 0526 D1)".to_string(),
+            ));
         }
         if self.temperature_field.is_some() && (self.temperature.is_some() || self.temperature_history.is_some()) {
-            return Err(FemError::InvalidValue {
-                key: "temperature",
-                reason:
-                    "a temperature field together with a constant temperature or a temperature history (ADR 0534 D3)"
-                        .to_string(),
-            });
+            return Err(invalid(
+                "temperature",
+                "a temperature field together with a constant temperature or a temperature history (ADR 0534 D3)"
+                    .to_string(),
+            ));
         }
         if self.max_creep_increment.is_nan() || self.max_creep_increment <= 0.0 {
-            return Err(FemError::InvalidValue {
-                key: "max_creep_increment",
-                reason: format!("{:e} must be positive", self.max_creep_increment),
-            });
+            return Err(invalid(
+                "max_creep_increment",
+                format!("{:e} must be positive", self.max_creep_increment),
+            ));
         }
         self.newton.refuse_indefinite_retry("solve_in_time")?;
         self.newton.check()
@@ -2872,12 +2825,9 @@ pub fn solve_in_time_with(
                 }
             )
         }) {
-            return Err(FemError::InvalidValue {
-                key: "temperature",
-                reason: format!(
+            return Err(invalid("temperature", format!(
                     "material {i}, element set '{set}': a creep material with an Arrhenius factor needs a temperature (TimeSteppingOptions::temperature, temperature_history or temperature_field)"
-                ),
-            });
+                )));
         }
     }
     // ADR 0578 D2: a non-positive constant temperature or history point of a factor material, refused before any attempt.
@@ -2890,12 +2840,12 @@ pub fn solve_in_time_with(
     for (k, &t) in times.iter().enumerate() {
         let previous = if k == 0 { 0.0 } else { times[k - 1] };
         if !(t.is_finite() && t > previous) {
-            return Err(FemError::InvalidValue {
-                key: "times",
-                reason: format!(
+            return Err(invalid(
+                "times",
+                format!(
                     "time {k} is {t:e} s: the step ends must be finite, strictly increasing and the first positive"
                 ),
-            });
+            ));
         }
     }
     let n = model.dof_map().n_equations();
@@ -2906,22 +2856,20 @@ pub fn solve_in_time_with(
     if let Some(table) = &options.temperature_history {
         if !table.covers(0.0, t_last) {
             let (lo, hi) = table.range();
-            return Err(FemError::InvalidValue {
-                key: "temperature",
-                reason: format!(
-                    "the temperature history covers [{lo:e}, {hi:e}] s, not [0, {t_last:e}] s (ADR 0526 D2)"
-                ),
-            });
+            return Err(invalid(
+                "temperature",
+                format!("the temperature history covers [{lo:e}, {hi:e}] s, not [0, {t_last:e}] s (ADR 0526 D2)"),
+            ));
         }
     }
     // ADR 0534 D3, D4: the field covers the run and the model takes it.
     if let Some(field) = &options.temperature_field {
         if !field.covers(0.0, t_last) {
             let (lo, hi) = field.range();
-            return Err(FemError::InvalidValue {
-                key: "temperature",
-                reason: format!("the temperature field covers [{lo:e}, {hi:e}] s, not [0, {t_last:e}] s (ADR 0534 D3)"),
-            });
+            return Err(invalid(
+                "temperature",
+                format!("the temperature field covers [{lo:e}, {hi:e}] s, not [0, {t_last:e}] s (ADR 0534 D3)"),
+            ));
         }
         crate::thermal::check_field_model(model, field)?;
     }
@@ -3087,20 +3035,20 @@ impl<'a> Histories<'a> {
                 });
             }
             if let Some(i) = l.pattern.iter().position(|x| !x.is_finite()) {
-                return Err(FemError::InvalidValue {
-                    key: "load pattern",
-                    reason: format!(
+                return Err(invalid(
+                    "load pattern",
+                    format!(
                         "load history {j}: value {:e} at equation {i} is not finite",
                         l.pattern[i]
                     ),
-                });
+                ));
             }
             if !l.table.covers(0.0, t_last) {
                 let (lo, hi) = l.table.range();
-                return Err(FemError::InvalidValue {
-                    key: "load history",
-                    reason: format!("load history {j}: the table covers [{lo:e}, {hi:e}] s, not [0, {t_last:e}] s"),
-                });
+                return Err(invalid(
+                    "load history",
+                    format!("load history {j}: the table covers [{lo:e}, {hi:e}] s, not [0, {t_last:e}] s"),
+                ));
             }
         }
         let mut taken = vec![false; n];
@@ -3109,10 +3057,7 @@ impl<'a> Histories<'a> {
         }
         let mut motions = Vec::with_capacity(loading.motions.len());
         for (j, m) in loading.motions.iter().enumerate() {
-            let motion_error = |reason: String| FemError::InvalidValue {
-                key: "motion history",
-                reason: format!("motion history {j}: {reason}"),
-            };
+            let motion_error = |reason: String| invalid("motion history", format!("motion history {j}: {reason}"));
             if !m.table.covers(0.0, t_last) {
                 let (lo, hi) = m.table.range();
                 return Err(motion_error(format!(

@@ -28,6 +28,7 @@
 //! without a temperature option, with a constant temperature that is not positive and finite, or with a temperature history
 //! with such a point ([`check_factor_temperature`]; key `"temperature"`).
 
+use crate::error::invalid;
 use crate::error::{FemError, Result};
 use crate::material::{apply, isotropic_elasticity, Matrix6, PointContext};
 use crate::model::{Material, SolidModel};
@@ -80,7 +81,7 @@ pub fn time_factor(m: f64, t1: f64, dt: f64) -> f64 {
 }
 
 fn time_error(reason: String) -> FemError {
-    FemError::InvalidValue { key: "time", reason }
+    invalid("time", reason)
 }
 
 /// The time factor of a step of the point context: 0 without an increment; with one, the end time is needed and the start
@@ -103,10 +104,7 @@ fn point_time_factor(m: f64, point: &PointContext) -> Result<f64> {
 }
 
 fn temperature_error(reason: String) -> FemError {
-    FemError::InvalidValue {
-        key: "temperature",
-        reason,
-    }
+    invalid("temperature", reason)
 }
 
 /// The Arrhenius factor `exp(-Q/(R T))` of the activation energy `activation` (J/mol) at the temperature `temperature` (K),
@@ -190,10 +188,7 @@ pub fn return_map(e: f64, nu: f64, a: f64, n: f64, tau: f64, strain: &[f64; 6], 
         });
     }
     if let Some(i) = state.iter().position(|v| !v.is_finite()) {
-        return Err(FemError::InvalidValue {
-            key: "state",
-            reason: format!("creep state value {i} is not finite"),
-        });
+        return Err(invalid("state", format!("creep state value {i} is not finite")));
     }
     if n < 1.0 {
         return Err(FemError::InvalidMaterial {
@@ -238,26 +233,26 @@ pub fn return_map(e: f64, nu: f64, a: f64, n: f64, tau: f64, strain: &[f64; 6], 
         q += dq;
         iterations += 1;
         if !q.is_finite() || q <= 0.0 {
-            return Err(FemError::InvalidValue {
-                key: ITERATION_KEY,
-                reason: format!(
+            return Err(invalid(
+                ITERATION_KEY,
+                format!(
                     "the local creep iteration left (0, q_tr] at iteration {iterations} (q = {q:e}, q_tr = {q_tr:e})"
                 ),
-            });
+            ));
         }
         if dq.abs() <= LOCAL_TOLERANCE * q_tr {
             break;
         }
         if iterations == MAX_LOCAL_ITERATIONS {
-            return Err(FemError::InvalidValue {
-                key: ITERATION_KEY,
-                reason: format!(
+            return Err(invalid(
+                ITERATION_KEY,
+                format!(
                     "the local creep iteration did not converge in {MAX_LOCAL_ITERATIONS} iterations (q/q_tr = {:e}, \
                      last correction {:e} q_tr)",
                     q / q_tr,
                     dq / q_tr
                 ),
-            });
+            ));
         }
     }
     let de = (q_tr - q) / (3.0 * g);
@@ -336,12 +331,12 @@ pub fn update(material: &Material, strain: &[f64; 6], state: &[f64], point: &Poi
                 package: FOLLOW_UP,
             }),
         },
-        other => Err(FemError::InvalidValue {
-            key: "material",
-            reason: format!(
+        other => Err(invalid(
+            "material",
+            format!(
                 "a {} material: the creep return of ADR 0489 takes a Creep material",
                 other.name()
             ),
-        }),
+        )),
     }
 }
