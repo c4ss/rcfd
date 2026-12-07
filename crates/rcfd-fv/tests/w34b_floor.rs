@@ -7,6 +7,7 @@ use rcfd_core::vec3::Vec3;
 use rcfd_fv::convection::ConvScheme;
 use rcfd_fv::ddt::TimeScheme;
 use rcfd_fv::pimple::fractional::FractionalSettings;
+use rcfd_fv::pimple::Algorithm;
 use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
 use rcfd_linalg::SolveControl;
@@ -53,8 +54,14 @@ fn settings(cfg: &Cfg) -> PimpleSettings {
     s.time_scheme = cfg.scheme;
     match cfg.path {
         Path::Piso => {}
-        Path::Pimple4 => s.n_outer = 4,
-        Path::Frac => s.fractional = Some(FractionalSettings::default()),
+        Path::Pimple4 => {
+            s.algorithm = Algorithm::Pimple {
+                n_outer: 4,
+                alpha_u: 1.0,
+                alpha_p: 1.0,
+            };
+        }
+        Path::Frac => s.algorithm = Algorithm::Fractional(FractionalSettings::default()),
     }
     s.momentum_solver = SolveControl {
         tol_abs: 1e-14,

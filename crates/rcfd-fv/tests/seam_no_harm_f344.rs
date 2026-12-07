@@ -7,6 +7,7 @@
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_fv::convection::ConvScheme;
 use rcfd_fv::ddt::TimeScheme;
+use rcfd_fv::pimple::Algorithm;
 use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
 use rcfd_fv::{FixedValue, FvGeometry, ScalarField, VectorField};
 use rcfd_linalg::SolveControl;
@@ -241,7 +242,11 @@ fn make(prob: Prob, n: usize, outer: usize, c: bool) -> PimpleSolver {
     let mut s = PimpleSettings::piso(NU);
     s.convection = ConvScheme::Central;
     s.time_scheme = TimeScheme::Bdf2;
-    s.n_outer = outer;
+    s.algorithm = Algorithm::Pimple {
+        n_outer: outer,
+        alpha_u: 1.0,
+        alpha_p: 1.0,
+    };
     let ctl = SolveControl {
         tol_abs: 1e-14,
         tol_rel: 1e-12,

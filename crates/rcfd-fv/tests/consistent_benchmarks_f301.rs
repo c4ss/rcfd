@@ -21,12 +21,15 @@ use std::f64::consts::PI;
 use std::sync::{Arc, Mutex, OnceLock};
 mod consistent_common;
 use consistent_common::*;
+use rcfd_fv::pimple::{Algorithm, ConsistentCorrectors, PressureCorrector};
 
 /// The option C of ADR 0223 on a settings value.
 fn option_c(s: &mut PimpleSettings) {
-    s.consistent.enabled = true;
-    s.consistent.periodic = true;
-    s.consistent.body_force = true;
+    s.corrector = PressureCorrector::Consistent(ConsistentCorrectors {
+        periodic: true,
+        body_force: true,
+        ..Default::default()
+    });
 }
 
 /// Run `jobs` on three worker threads, results in the order of `jobs`.
@@ -148,11 +151,19 @@ fn settings(cfg: &Cfg) -> PimpleSettings {
     match cfg.path {
         Path::Piso => {}
         Path::PimpleC => {
-            s.n_outer = 2;
-            s.alpha_u = 0.9;
-            s.alpha_p = 0.9;
+            s.algorithm = Algorithm::Pimple {
+                n_outer: 2,
+                alpha_u: 0.9,
+                alpha_p: 0.9,
+            };
         }
-        Path::Pimple4 => s.n_outer = 4,
+        Path::Pimple4 => {
+            s.algorithm = Algorithm::Pimple {
+                n_outer: 4,
+                alpha_u: 1.0,
+                alpha_p: 1.0,
+            };
+        }
     }
     s.momentum_solver = SolveControl {
         tol_abs: 1e-14,

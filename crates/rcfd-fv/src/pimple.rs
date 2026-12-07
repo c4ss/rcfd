@@ -52,16 +52,12 @@ pub struct PimpleSettings {
     pub time_scheme: TimeScheme,
     /// Convection scheme for momentum.
     pub convection: ConvScheme,
-    /// Outer iterations per step (1 = PISO).
-    pub n_outer: usize,
+    /// The step: PISO, PIMPLE with its outer iterations, or the fractional step.
+    pub algorithm: Algorithm,
     /// Pressure correctors per outer iteration (PISO uses 2).
     pub n_correctors: usize,
     /// Extra pressure solves with non-orthogonal correction per corrector.
     pub non_orth_correctors: usize,
-    /// Velocity under-relaxation on non-final outer iterations.
-    pub alpha_u: f64,
-    /// Pressure under-relaxation on non-final outer iterations.
-    pub alpha_p: f64,
     /// Apply the transient Rhie-Chow correction.
     pub ddt_correction: bool,
     /// Consistent split of the momentum matrix when its diagonal differs between the velocity components,
@@ -80,8 +76,6 @@ pub struct PimpleSettings {
     /// Add the transposed part `div(nu_eff (grad u)^T)` of the viscous stress divergence as an explicit
     /// (deferred-correction) source. Default `false`: Laplacian form only.
     pub full_viscous_stress: bool,
-    /// Non-iterative fractional-step (projection) advance instead of the PISO/PIMPLE loop; `None` = PISO.
-    pub fractional: Option<fractional::FractionalSettings>,
     /// Divergence guard: a step whose maximum Courant number exceeds this limit, or whose velocity, pressure or flux
     /// is not finite, stops the run with a located [`Divergence`]. Default [`DEFAULT_DIVERGENCE_COURANT_LIMIT`]; a non-finite
     /// state is always fatal.
@@ -110,13 +104,13 @@ pub struct PimpleSettings {
     /// `non_orth_correctors > 0`; the pressure-lag estimate keeps the plain pressure operator. Not used by the
     /// fractional step.
     pub gradient_pressure: Option<GradientOptions>,
-    /// Consistent (SIMPLEC-type) pressure correctors: with `enabled`, every corrector, with `p_prev`
+    /// The pressure correctors: standard, or consistent (SIMPLEC-type): every corrector, with `p_prev`
     /// the pressure that drove it, uses `rAtU = V/(a_P - H1)` (`H1` the component-averaged off-diagonal magnitudes) in the
     /// pressure equation, the flux correction and the cell velocity, the cell term `-(rAU - rAtU) grad(p_prev)` and the face
     /// compensation `(rAtU - rAU)_f snGrad(p_prev) |S|`, so that a converged state is that of the default. Also on the
     /// moving-mesh step and in the pressure-lag estimate. The combinations of [`ConsistentCorrectors::conflicts`] are refused
-    /// (the step stops through the divergence guard). Default: every flag `false` (bit-identical).
-    pub consistent: ConsistentCorrectors,
+    /// (the step stops through the divergence guard). Default `Standard` (bit-identical).
+    pub corrector: PressureCorrector,
     /// The face coefficient of the pressure term that the transient Rhie-Chow carry-over is consistent with: the
     /// harmonic face value of `rAU` and the commutator of the lagged pressure gradient on internal faces, so that the converged
     /// face flux depends on the step size only through the time scheme. Acts in `step` on a mesh at rest, with the consistent
@@ -127,17 +121,79 @@ pub struct PimpleSettings {
     pub rhie_chow_step_consistent: bool,
 }
 
-/// Every flag of the consistent (SIMPLEC-type) pressure correctors in one value. `enabled` asks for the correctors;
-/// every other flag accepts one combination the correctors are otherwise refused with. A flag without `enabled`
-/// does nothing. [`ConsistentCorrectors::conflicts`] names the combinations that are not supported.
+/// The time step of [`PimpleSolver`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Algorithm {
+    /// PISO: one outer iteration per step.
+    Piso,
+    /// PIMPLE: `n_outer` outer iterations per step with implicit under-relaxation on all but the last (`n_outer = 1` is PISO).
+    Pimple {
+        /// Outer iterations per step.
+        n_outer: usize,
+        /// Velocity under-relaxation on non-final outer iterations.
+        alpha_u: f64,
+        /// Pressure under-relaxation on non-final outer iterations.
+        alpha_p: f64,
+    },
+    /// Non-iterative fractional-step (projection) advance instead of the PISO/PIMPLE loop.
+    Fractional(fractional::FractionalSettings),
+}
+
+impl Algorithm {
+    /// Outer iterations per step (1 but for PIMPLE).
+    pub fn n_outer(&self) -> usize {
+        match self {
+            Algorithm::Pimple { n_outer, .. } => *n_outer,
+            Algorithm::Piso | Algorithm::Fractional(_) => 1,
+        }
+    }
+
+    /// Velocity and pressure under-relaxation of the non-final outer iterations (1 but for PIMPLE).
+    pub fn relaxation(&self) -> (f64, f64) {
+        match self {
+            Algorithm::Pimple { alpha_u, alpha_p, .. } => (*alpha_u, *alpha_p),
+            Algorithm::Piso | Algorithm::Fractional(_) => (1.0, 1.0),
+        }
+    }
+
+    /// The fractional-step options, `None` for PISO and PIMPLE.
+    pub fn fractional(&self) -> Option<fractional::FractionalSettings> {
+        match self {
+            Algorithm::Fractional(f) => Some(*f),
+            Algorithm::Piso | Algorithm::Pimple { .. } => None,
+        }
+    }
+}
+
+/// The pressure correctors of the PISO/PIMPLE loop.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum PressureCorrector {
+    /// `rAU = V/a_P` throughout.
+    #[default]
+    Standard,
+    /// Consistent (SIMPLEC-type) correctors with the extensions they accept.
+    Consistent(ConsistentCorrectors),
+}
+
+impl PressureCorrector {
+    /// The flags of the consistent correctors, `None` for the standard ones.
+    pub fn consistent(&self) -> Option<ConsistentCorrectors> {
+        match self {
+            PressureCorrector::Consistent(c) => Some(*c),
+            PressureCorrector::Standard => None,
+        }
+    }
+}
+
+/// The extensions the consistent (SIMPLEC-type) pressure correctors accept, one flag each; every flag accepts one
+/// combination the correctors are otherwise refused with. [`ConsistentCorrectors::conflicts`] names the combinations that
+/// are not supported.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[allow(
     clippy::struct_excessive_bools,
     reason = "independent on/off switches set by the case reader; the public shape is fixed"
 )]
 pub struct ConsistentCorrectors {
-    /// Use the consistent correctors.
-    pub enabled: bool,
     /// Accept periodic (coupled) pressure faces: each coupled face gets the compensation
     /// `coupled_gamma(interp(rAtU - rAU))_f |S| (p_prev,q - p_prev,o) / span` of the steady SIMPLEC, and the implicit
     /// periodic link coefficients of the momentum matrix count in `H1` of their row.
@@ -162,7 +218,6 @@ impl ConsistentCorrectors {
     /// The consistent correctors with every extension this library supports.
     pub fn all() -> Self {
         ConsistentCorrectors {
-            enabled: true,
             periodic: true,
             body_force: true,
             non_orthogonal: true,
@@ -172,13 +227,10 @@ impl ConsistentCorrectors {
     }
 
     /// Every combination of these flags with the settings of `ctx` that the consistent correctors are not defined with, in the
-    /// order (empty without `enabled`).
+    /// order.
     pub fn conflicts(&self, ctx: &ConsistentContext) -> Vec<ConsistentRefusal> {
         use ConsistentRefusal as R;
         let mut out = Vec::new();
-        if !self.enabled {
-            return out;
-        }
         if ctx.fractional {
             out.push(R::FractionalStep);
         }
@@ -891,11 +943,9 @@ impl PimpleSettings {
             nu,
             time_scheme: TimeScheme::ImplicitEuler,
             convection: ConvScheme::Upwind,
-            n_outer: 1,
+            algorithm: Algorithm::Piso,
             n_correctors: 2,
             non_orth_correctors: 0,
-            alpha_u: 1.0,
-            alpha_p: 1.0,
             ddt_correction: true,
             component_diagonal: false,
             p_ref: (0, 0.0),
@@ -912,7 +962,6 @@ impl PimpleSettings {
             },
             linear: LinearOptions::default(),
             full_viscous_stress: false,
-            fractional: None,
             divergence_courant_limit: DEFAULT_DIVERGENCE_COURANT_LIMIT,
             pressure_lag_check: None,
             coupled_body_pair_mean: false,
@@ -920,7 +969,7 @@ impl PimpleSettings {
             linear_upwind_limiter: None,
             gradient_momentum: None,
             gradient_pressure: None,
-            consistent: ConsistentCorrectors::default(),
+            corrector: PressureCorrector::Standard,
             rhie_chow_step_consistent: false,
         }
     }
@@ -928,10 +977,12 @@ impl PimpleSettings {
     /// PIMPLE defaults: several outer iterations with under-relaxation.
     pub fn pimple(nu: f64, n_outer: usize) -> Self {
         PimpleSettings {
-            n_outer,
+            algorithm: Algorithm::Pimple {
+                n_outer,
+                alpha_u: 0.8,
+                alpha_p: 0.5,
+            },
             n_correctors: 1,
-            alpha_u: 0.8,
-            alpha_p: 0.5,
             ..Self::piso(nu)
         }
     }
@@ -1243,7 +1294,7 @@ impl PimpleSolver {
     /// [`lag_preflight`](Self::lag_preflight) with the face viscosity `nu_face` for the trial step(s) (the one
     /// the caller would set before the next step); `None` keeps the solver's own, exactly as `lag_preflight`.
     pub fn lag_preflight_with(&self, dt: f64, iterations: usize, nu_face: Option<&[f64]>) -> Option<LagWarning> {
-        if self.ale.is_some() || self.settings.fractional.is_some() || self.diverged.is_some() {
+        if self.ale.is_some() || self.settings.algorithm.fractional().is_some() || self.diverged.is_some() {
             return None;
         }
         let mut s = self.scratch();
@@ -1285,7 +1336,7 @@ impl PimpleSolver {
     pub fn lag_trial_mode(&self, dt: f64, iterations: usize, n_correctors: usize) -> Option<(LagWarning, Vec<f64>)> {
         let mut t = self.scratch();
         t.settings.n_correctors = n_correctors.max(1);
-        if t.ale.is_some() || t.settings.fractional.is_some() || t.diverged.is_some() {
+        if t.ale.is_some() || t.settings.algorithm.fractional().is_some() || t.diverged.is_some() {
             return None;
         }
         let mut s = t.scratch();
@@ -1358,7 +1409,7 @@ impl PimpleSolver {
             || (s.component_diagonal && flags.component_diagonal)
             || (jump && flags.face_jump);
         ConsistentContext {
-            fractional: s.fractional.is_some(),
+            fractional: s.algorithm.fractional().is_some(),
             non_orth_correctors: s.non_orth_correctors,
             gradient_pressure: s.gradient_pressure.is_some(),
             component_diagonal: s.component_diagonal,
@@ -1376,7 +1427,7 @@ impl PimpleSolver {
     /// The first combination the consistent correctors are not defined with; the sources a hook
     /// supplies are checked again in every outer iteration.
     fn consistent_conflict(&self) -> Option<ConsistentRefusal> {
-        let flags = self.settings.consistent;
+        let flags = self.settings.corrector.consistent()?;
         flags.validate(&self.consistent_context(flags)).err()
     }
 
@@ -1410,22 +1461,20 @@ impl PimpleSolver {
             // the guard has stopped this run: do no work
             return d.info;
         }
-        if self.settings.consistent.enabled {
-            // refuse the combinations the consistent correctors are not defined with, before any work
-            if let Some(conflict) = self.consistent_conflict() {
-                self.step_no += 1;
-                return self.trip(
-                    dt,
-                    None,
-                    conflict.stage(),
-                    "consistent correctors",
-                    None,
-                    f64::NAN,
-                    (0.0, 0.0, 0),
-                );
-            }
+        // refuse the combinations the consistent correctors are not defined with, before any work
+        if let Some(conflict) = self.consistent_conflict() {
+            self.step_no += 1;
+            return self.trip(
+                dt,
+                None,
+                conflict.stage(),
+                "consistent correctors",
+                None,
+                f64::NAN,
+                (0.0, 0.0, 0),
+            );
         }
-        if self.immersed.is_some() && self.settings.fractional.is_some() {
+        if self.immersed.is_some() && self.settings.algorithm.fractional().is_some() {
             // the fractional step does not apply the immersed-solid forcing
             self.step_no += 1;
             return self.trip(
@@ -1438,14 +1487,14 @@ impl PimpleSolver {
                 (0.0, 0.0, 0),
             );
         }
-        if self.settings.fractional.is_some() && self.ale.is_none() {
+        if self.settings.algorithm.fractional().is_some() && self.ale.is_none() {
             return self.step_fractional(dt);
         }
         let g = self.geom.clone();
         let mesh = &g.mesh;
         let n = g.n_cells();
         let s = self.settings.clone();
-        let cf = s.consistent;
+        let cf = s.corrector.consistent();
         self.step_no += 1;
 
         let mut gamma_nu = match &self.nu_face {
@@ -1482,9 +1531,10 @@ impl PimpleSolver {
         // largest pressure change of the last corrector of the final outer iteration (the growth monitor; adaptive only)
         let mut cc_change = 0.0f64;
         let mut n_corr_final = s.n_correctors;
-        for outer in 0..s.n_outer {
-            let last = outer + 1 == s.n_outer;
-            let (alpha_u, alpha_p) = if last { (1.0, 1.0) } else { (s.alpha_u, s.alpha_p) };
+        let n_outer = s.algorithm.n_outer();
+        for outer in 0..n_outer {
+            let last = outer + 1 == n_outer;
+            let (alpha_u, alpha_p) = if last { (1.0, 1.0) } else { s.algorithm.relaxation() };
             if let Some(h) = hook.as_mut() {
                 let up = h(&self.u, &self.phi);
                 if let Some(nu) = self.apply_outer_update(&g, up) {
@@ -1493,8 +1543,8 @@ impl PimpleSolver {
             }
             // a source the hook supplied for this outer iteration that the flags do not accept (a
             // face-jump refusal first, as before)
-            let source_conflict = if cf.enabled
-                && (self.body_force.is_some() || self.source_force.is_some() || self.face_jump.is_some())
+            let source_conflict = if let Some(cf) =
+                cf.filter(|_| self.body_force.is_some() || self.source_force.is_some() || self.face_jump.is_some())
             {
                 use ConsistentRefusal as R;
                 let found = cf.conflicts(&self.consistent_context(cf));
@@ -1636,7 +1686,7 @@ impl PimpleSolver {
             }
             // a flux face that returns the fluid velocity reversed is refused with a single PISO corrector
             // (not for a start projected onto the fluid region)
-            if n_corr == 1 && s.n_outer == 1 && !self.start_projected {
+            if n_corr == 1 && n_outer == 1 && !self.start_projected {
                 if let Some((c, w)) = self
                     .immersed
                     .as_ref()
@@ -1901,7 +1951,7 @@ impl PimpleSolver {
         };
         let gamma_bf = (s.coupled_body_pair_mean && has_body).then(|| coupled_gamma(g, pbc, &gamma_p));
         // rAtU of the consistent correctors and its face values (`None` = the default correctors)
-        let r_t: Option<Vec<f64>> = s.consistent.enabled.then(|| consistent_rau(vol, a_p, h1));
+        let r_t: Option<Vec<f64>> = s.corrector.consistent().map(|_| consistent_rau(vol, a_p, h1));
         let gamma_t: Option<Vec<f64>> = r_t.as_ref().map(|r| face_interpolate(g, r));
         CorrectorCoeffs {
             pred,
@@ -2126,7 +2176,7 @@ impl PimpleSolver {
         res_u: &mut f64,
     ) -> (Vec<Vec3>, Predictor) {
         let s = &self.settings;
-        let cf = s.consistent;
+        let cf = s.corrector.consistent();
         let n = g.n_cells();
         let vol = g.mesh.cell_volumes();
         let mut u = self.u.clone();
@@ -2139,7 +2189,7 @@ impl PimpleSolver {
         ];
         let mut a_p = vec![0.0; n];
         // the off-diagonal magnitudes of the consistent correctors (empty when the option is off)
-        let mut h1 = if cf.enabled { vec![0.0; n] } else { Vec::new() };
+        let mut h1 = if cf.is_some() { vec![0.0; n] } else { Vec::new() };
         let mut diag_k: [Vec<f64>; 3] = [Vec::new(), Vec::new(), Vec::new()];
         let u_iter: Vec<Vec3> = u.values.clone();
         // second-order linearisation: on the first outer iteration of a BDF2 step the
@@ -2250,7 +2300,7 @@ impl PimpleSolver {
             for c in 0..n {
                 a_p[c] += m.a.diag[c];
             }
-            if cf.enabled {
+            if let Some(cf) = cf {
                 add_consistent_h1(&mut h1, &m, &lk, cf.periodic);
             }
             diag_k[k].clone_from(&m.a.diag);
@@ -2291,7 +2341,7 @@ impl PimpleSolver {
     ) -> Vec<f64> {
         let g = &self.geom;
         let s = &self.settings;
-        let cf = s.consistent;
+        let cf = s.corrector.consistent();
         let n = g.n_cells();
         let vol = g.mesh.cell_volumes();
         let n_active = g.active.iter().filter(|&&a| a).count() as f64;
@@ -2314,13 +2364,13 @@ impl PimpleSolver {
         // the outer passes of the step the context was captured in
         for outer in 0..ctx.outer {
             let last = outer + 1 == ctx.outer;
-            let (alpha_u, alpha_p) = if last { (1.0, 1.0) } else { (s.alpha_u, s.alpha_p) };
+            let (alpha_u, alpha_p) = if last { (1.0, 1.0) } else { s.algorithm.relaxation() };
             let bv = boundary_values_pbc(g, pbc_h, &p);
             let grad = green_gauss(g, &p, &bv, 0);
             let mut used: Vec<Option<FvMatrix>> = vec![None, None, None];
             let mut a_p = vec![0.0; n];
             // the off-diagonal magnitudes of the consistent correctors (empty when the option is off)
-            let mut h1 = if cf.enabled { vec![0.0; n] } else { Vec::new() };
+            let mut h1 = if cf.is_some() { vec![0.0; n] } else { Vec::new() };
             let mut diag_k: [Vec<f64>; 3] = [Vec::new(), Vec::new(), Vec::new()];
             for k in 0..3 {
                 let Some(m0) = &ctx.mats[k] else {
@@ -2342,7 +2392,7 @@ impl PimpleSolver {
                     u[c][k] = x[c];
                     a_p[c] += m.a.diag[c];
                 }
-                if cf.enabled {
+                if let Some(cf) = cf {
                     add_consistent_h1(&mut h1, &m, &ctx.links[k], cf.periodic);
                 }
                 diag_k[k].clone_from(&m.a.diag);
@@ -2356,7 +2406,7 @@ impl PimpleSolver {
             }
             let r_au: Vec<f64> = (0..n).map(|c| vol[c] / a_p[c]).collect();
             // the consistent correctors' rAtU (`None` = the default correctors)
-            let r_t: Option<Vec<f64>> = cf.enabled.then(|| consistent_rau(vol, &a_p, &h1));
+            let r_t: Option<Vec<f64>> = cf.map(|_| consistent_rau(vol, &a_p, &h1));
             let r_c: &[f64] = r_t.as_deref().unwrap_or(&r_au);
             let gamma = face_interpolate(g, r_c);
             for corr in 0..n_corr {
@@ -3089,9 +3139,11 @@ mod tests {
             let mut s = taylor_green(32, nu, |mut st| {
                 st.convection = ConvScheme::Central;
                 st.time_scheme = scheme;
-                st.n_outer = outer;
-                st.alpha_u = 1.0;
-                st.alpha_p = 1.0;
+                st.algorithm = Algorithm::Pimple {
+                    n_outer: outer,
+                    alpha_u: 1.0,
+                    alpha_p: 1.0,
+                };
                 st
             });
             s.run_fixed(1.0, dt);
@@ -3118,10 +3170,12 @@ mod tests {
         let nu = 0.1;
         let mut s = taylor_green(16, nu, |mut st| {
             st.convection = ConvScheme::Central;
-            st.n_outer = 4;
+            st.algorithm = Algorithm::Pimple {
+                n_outer: 4,
+                alpha_u: 0.9,
+                alpha_p: 0.9,
+            };
             st.n_correctors = 2;
-            st.alpha_u = 0.9;
-            st.alpha_p = 0.9;
             st
         });
         // dx = 0.39, |u| <= 1 -> Co ~ dt / dx; dt = 0.5 gives Co ~ 1.3

@@ -28,6 +28,7 @@ mod common;
 use common::{tg_conditions, tg_pose, tg_u, u_pose, uniform, NU_TG};
 mod overset_common;
 use overset_common::*;
+use rcfd_fv::pimple::Algorithm;
 
 /// ADR 0219 PS.
 fn settings(nu: f64) -> PimpleSettings {
@@ -227,7 +228,11 @@ fn q0b_bdf2_with_every_cell_calculated_at_rest_equals_the_library_bdf2_step() {
     let library = |n_outer: usize| {
         let mut set = settings(NU_TG);
         set.time_scheme = TimeScheme::Bdf2;
-        set.n_outer = n_outer;
+        set.algorithm = Algorithm::Pimple {
+            n_outer: n_outer,
+            alpha_u: 1.0,
+            alpha_p: 1.0,
+        };
         tgb_library(1, 40, 0.0025, set)
     };
     for (id, o) in [
@@ -838,7 +843,11 @@ fn sm_rest_library(steps: usize) -> Vec<Vec3> {
     let p = ScalarField::from_fn("p", &geom, |x| tg_p(x, 0.0));
     let mut set = settings(NU_TG);
     set.time_scheme = TimeScheme::Bdf2;
-    set.n_outer = 3;
+    set.algorithm = Algorithm::Pimple {
+        n_outer: 3,
+        alpha_u: 1.0,
+        alpha_p: 1.0,
+    };
     let mut s = PimpleSolver::new(geom.clone(), u, p, set);
     for k in 1..=steps {
         sm_conditions(&geom, &mut s.u, k as f64 * dt);

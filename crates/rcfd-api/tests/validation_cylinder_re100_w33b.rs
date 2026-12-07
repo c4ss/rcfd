@@ -12,6 +12,7 @@
 use rcfd_core::vec3;
 use rcfd_fv::convection::ConvScheme;
 use rcfd_fv::ddt::TimeScheme;
+use rcfd_fv::pimple::Algorithm;
 use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
 use rcfd_fv::pressure::{boundary_values, pressure_bc};
 use rcfd_fv::{FixedValue, Freestream, FvGeometry, ScalarField, VectorField};
@@ -61,10 +62,12 @@ fn setup(n_theta: usize, n_r: usize, r_out: f64) -> PimpleSolver {
     let mut st = PimpleSettings::piso(NU);
     st.time_scheme = TimeScheme::Bdf2;
     st.convection = ConvScheme::LinearUpwind;
-    st.n_outer = 2;
+    st.algorithm = Algorithm::Pimple {
+        n_outer: 2,
+        alpha_u: 0.9,
+        alpha_p: 0.9,
+    };
     st.amg_pressure = true;
-    st.alpha_u = 0.9;
-    st.alpha_p = 0.9;
     PimpleSolver::new(geom, u, p, st)
 }
 

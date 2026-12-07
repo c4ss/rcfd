@@ -25,6 +25,7 @@ mod common;
 use common::{tg_conditions, tg_pose, tg_u, u_pose, uniform, NU_TG};
 mod overset_common;
 use overset_common::*;
+use rcfd_fv::pimple::Algorithm;
 
 /// ADR 0219 PS.
 fn settings(nu: f64) -> PimpleSettings {
@@ -65,9 +66,11 @@ fn opt_in(s: &mut OversetSolver, o: Option<Outer>) {
 /// PS with the outer iterations `o` (for the library's solver).
 fn settings_with(nu: f64, o: Outer) -> PimpleSettings {
     let mut s = settings(nu);
-    s.n_outer = o.n;
-    s.alpha_u = o.alpha_u;
-    s.alpha_p = o.alpha_p;
+    s.algorithm = Algorithm::Pimple {
+        n_outer: o.n,
+        alpha_u: o.alpha_u,
+        alpha_p: o.alpha_p,
+    };
     s
 }
 
@@ -308,7 +311,7 @@ fn n2o_uniform_flow_negative_control_perturbed_weights() {
 fn e_refusals_of_the_outer_iterations() {
     let mut c = Checks::new();
     let mut s = u_new();
-    let before = (s.settings.n_outer, s.settings.alpha_u, s.settings.alpha_p);
+    let before = s.settings.algorithm;
     for (what, n, au, ap) in [
         ("n_outer 0", 0, 1.0, 1.0),
         ("alpha_u 0", 3, 0.0, 1.0),
@@ -319,7 +322,7 @@ fn e_refusals_of_the_outer_iterations() {
     ] {
         let r = s.set_outer_iterations(n, au, ap);
         let msg = r.as_ref().err().cloned().unwrap_or_default();
-        let same = (s.settings.n_outer, s.settings.alpha_u, s.settings.alpha_p) == before;
+        let same = s.settings.algorithm == before;
         c.holds(
             "E4",
             r.is_err() && same,
@@ -328,7 +331,11 @@ fn e_refusals_of_the_outer_iterations() {
     }
     // E5: no opt-in, the setting written directly
     let mut s = u_new();
-    s.settings.n_outer = 3;
+    s.settings.algorithm = Algorithm::Pimple {
+        n_outer: 3,
+        alpha_u: 1.0,
+        alpha_p: 1.0,
+    };
     let state = (s.u.values.clone(), s.p.values.clone(), s.phi.clone(), s.time);
     let st = s.prepare(DT_U, u_pose(DT_U), &[]).unwrap();
     let r = s.advance(DT_U, st);
@@ -341,7 +348,11 @@ fn e_refusals_of_the_outer_iterations() {
     // E6: opted in, a factor written directly
     let mut s = u_new();
     s.set_outer_iterations(3, 1.0, 1.0).unwrap();
-    s.settings.alpha_u = 0.0;
+    s.settings.algorithm = Algorithm::Pimple {
+        n_outer: 3,
+        alpha_u: 0.0,
+        alpha_p: 1.0,
+    };
     let state = (s.u.values.clone(), s.p.values.clone(), s.phi.clone(), s.time);
     let st = s.prepare(DT_U, u_pose(DT_U), &[]).unwrap();
     let r = s.advance(DT_U, st);
@@ -378,7 +389,11 @@ fn tg_reference(level: usize, steps: usize, n_outer: usize) -> f64 {
     tg_conditions(&geom, &mut u, 0.0);
     let p = ScalarField::from_fn("p", &geom, |x| tg_p(x, 0.0));
     let mut set = settings(NU_TG);
-    set.n_outer = n_outer;
+    set.algorithm = Algorithm::Pimple {
+        n_outer: n_outer,
+        alpha_u: 1.0,
+        alpha_p: 1.0,
+    };
     let mut s = PimpleSolver::new(geom.clone(), u, p, set);
     for k in 1..=steps {
         tg_conditions(&geom, &mut s.u, k as f64 * dt);

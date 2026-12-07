@@ -27,6 +27,7 @@ mod common;
 use common::uniform;
 mod overset_common;
 use overset_common::*;
+use rcfd_fv::pimple::Algorithm;
 
 impl Checks {
     fn new() -> Self {
@@ -545,7 +546,11 @@ fn qb_pair(n_outer: usize, rc: bool, overset_bdf2: bool) -> (PimpleSolver, Overs
     let mut set = settings(NU);
     set.rhie_chow_step_consistent = rc;
     let mut lib_set = set.clone();
-    lib_set.n_outer = n_outer;
+    lib_set.algorithm = Algorithm::Pimple {
+        n_outer: n_outer,
+        alpha_u: 1.0,
+        alpha_p: 1.0,
+    };
     let (mut a, mesh0) = bf_new(lib_set);
     a.set_moving_mesh_time_scheme(bdf2()).unwrap();
     let mut b = OversetSolver::new(
@@ -817,7 +822,11 @@ fn order_settings(rc: bool) -> PimpleSettings {
 /// BF to `T_A` with step `dt`: the velocity at `T_A`, the largest continuity, `F_x` of the cylinder at `T_A`.
 fn bf_order_run(bdf: bool, three_level: bool, rc: bool, dt: f64) -> (Vec<Vec3>, f64, f64) {
     let mut set = order_settings(rc);
-    set.n_outer = 3;
+    set.algorithm = Algorithm::Pimple {
+        n_outer: 3,
+        alpha_u: 1.0,
+        alpha_p: 1.0,
+    };
     let (mut s, mesh0) = bf_new(set);
     if bdf {
         s.set_moving_mesh_time_scheme(bdf2()).unwrap();

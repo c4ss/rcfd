@@ -24,6 +24,7 @@ mod common;
 use common::{tg_conditions, tg_pose, tg_u, uniform, NU_TG};
 mod overset_common;
 use overset_common::*;
+use rcfd_fv::pimple::Algorithm;
 
 fn settings() -> PimpleSettings {
     let mut s = PimpleSettings::piso(NU_TG);
@@ -898,7 +899,11 @@ fn sm_run(steps: usize, speed: f64, n_outer: usize, corrected: bool) -> (Vec<Vec
     tg_conditions(&geom, &mut u, 0.0);
     let p = ScalarField::from_fn("p", &geom, |x| tg_p(x, 0.0));
     let mut set = settings();
-    set.n_outer = n_outer;
+    set.algorithm = Algorithm::Pimple {
+        n_outer: n_outer,
+        alpha_u: 1.0,
+        alpha_p: 1.0,
+    };
     let mut s = PimpleSolver::new(geom, u, p, set);
     let (mut cont, mut corr) = (0.0f64, 0.0f64);
     for k in 1..=steps {

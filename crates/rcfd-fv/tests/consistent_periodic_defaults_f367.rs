@@ -17,6 +17,7 @@ mod common;
 use common::tight;
 mod consistent_common;
 use consistent_common::*;
+use rcfd_fv::pimple::PressureCorrector;
 
 /// ADR 0211's `fb_settings` (copied).
 fn fb_settings() -> PimpleSettings {
@@ -166,26 +167,26 @@ fn nf_fingerprints_of_the_runs_left_bit_for_bit() {
     };
     let e2 = || {
         let mut s = fb_settings();
-        s.consistent.enabled = true;
-        s.consistent.periodic = true;
+        s.corrector = PressureCorrector::Consistent(ConsistentCorrectors {
+            periodic: true,
+            ..Default::default()
+        });
         s
     };
     let x1 = || {
         let mut s = non_orth();
-        s.consistent = ConsistentCorrectors {
-            enabled: true,
+        s.corrector = PressureCorrector::Consistent(ConsistentCorrectors {
             non_orthogonal: true,
             ..Default::default()
-        };
+        });
         s
     };
     let x3 = || {
         let mut s = fb_settings();
-        s.consistent = ConsistentCorrectors {
-            enabled: true,
+        s.corrector = PressureCorrector::Consistent(ConsistentCorrectors {
             face_jump: true,
             ..Default::default()
-        };
+        });
         s
     };
     let got = [

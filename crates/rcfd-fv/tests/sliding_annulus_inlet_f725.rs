@@ -19,6 +19,7 @@ use std::f64::consts::{FRAC_PI_3, PI};
 use std::sync::Arc;
 use std::time::Instant;
 mod sliding_common;
+use rcfd_fv::pimple::Algorithm;
 use sliding_common::*;
 
 /// ADR 0641's LS: the rotor pitch over 8, 400 steps.
@@ -34,7 +35,11 @@ fn settings(k: usize, n: usize) -> PimpleSettings {
     let mut s = PimpleSettings::piso(0.1);
     s.convection = ConvScheme::Central;
     s.non_orth_correctors = n;
-    s.n_outer = k;
+    s.algorithm = Algorithm::Pimple {
+        n_outer: k,
+        alpha_u: 1.0,
+        alpha_p: 1.0,
+    };
     s.momentum_solver = TIGHT;
     s.pressure_solver = TIGHT;
     s

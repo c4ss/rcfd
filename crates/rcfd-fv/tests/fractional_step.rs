@@ -13,6 +13,7 @@ use std::path::Path;
 use std::sync::Arc;
 mod cavity_common;
 use cavity_common::*;
+use rcfd_fv::pimple::Algorithm;
 
 fn tg(n: usize, nu: f64, f: impl FnOnce(PimpleSettings) -> PimpleSettings) -> PimpleSolver {
     let l = 2.0 * PI;
@@ -23,15 +24,15 @@ fn tg(n: usize, nu: f64, f: impl FnOnce(PimpleSettings) -> PimpleSettings) -> Pi
     PimpleSolver::new(geom, u, p, f(PimpleSettings::piso(nu)))
 }
 
-fn fs(incremental: bool, kim_moin: bool) -> Option<FractionalSettings> {
-    Some(FractionalSettings { incremental, kim_moin })
+fn fs(incremental: bool, kim_moin: bool) -> Algorithm {
+    Algorithm::Fractional(FractionalSettings { incremental, kim_moin })
 }
 
 fn tg_fs(n: usize, nu: f64, scheme: TimeScheme, incremental: bool) -> PimpleSolver {
     tg(n, nu, |mut s| {
         s.convection = ConvScheme::Central;
         s.time_scheme = scheme;
-        s.fractional = fs(incremental, true);
+        s.algorithm = fs(incremental, true);
         s
     })
 }
@@ -125,7 +126,7 @@ fn f4_divergence_taylor_green() {
     let c = max_cont(&s);
     let mut t = tg(32, 0.05, |mut st| {
         st.convection = ConvScheme::Central;
-        st.fractional = fs(true, true);
+        st.algorithm = fs(true, true);
         st.pressure_solver.tol_rel = 1e-12;
         st.pressure_solver.tol_abs = 1e-16;
         st
@@ -212,7 +213,7 @@ fn cavity_fs(n: usize, dt: f64, f: FractionalSettings, tight: bool) -> Cavity {
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut st = PimpleSettings::piso(0.01);
     st.convection = ConvScheme::LinearUpwind;
-    st.fractional = Some(f);
+    st.algorithm = Algorithm::Fractional(f);
     if tight {
         st.pressure_solver.tol_rel = 1e-12;
         st.pressure_solver.tol_abs = 1e-16;
@@ -382,7 +383,7 @@ fn mode(n: usize, nu: f64, scheme: TimeScheme) -> PimpleSolver {
     let mut st = PimpleSettings::piso(nu);
     st.convection = ConvScheme::Central;
     st.time_scheme = scheme;
-    st.fractional = fs(true, true);
+    st.algorithm = fs(true, true);
     PimpleSolver::new(geom, u, p, st)
 }
 
@@ -521,7 +522,7 @@ fn a1_euler_and_non_periodic_bdf2_unchanged_bitwise() {
     let mut st = PimpleSettings::piso(0.01);
     st.convection = ConvScheme::LinearUpwind;
     st.time_scheme = TimeScheme::Bdf2;
-    st.fractional = fs(true, true);
+    st.algorithm = fs(true, true);
     let mut c = PimpleSolver::new(geom, u, p, st);
     c.run_fixed(1.0, 0.05);
     assert_eq!(format!("{:016x}", fingerprint(&c)), "e8bd7eaeefd7048b", "BDF2 cavity");

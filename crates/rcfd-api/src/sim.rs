@@ -35,7 +35,9 @@ use rcfd_fv::coupled::{CoupledSettings, CoupledSolver};
 use rcfd_fv::ddt::{CflController, TimeScheme};
 use rcfd_fv::energy::{boussinesq_force, EnergySolver};
 use rcfd_fv::gradient::green_gauss;
-use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
+use rcfd_fv::pimple::{
+    Algorithm as TransientAlgorithm, ConsistentCorrectors, PimpleSettings, PimpleSolver, PressureCorrector,
+};
 use rcfd_fv::pressure::{boundary_values, pressure_bc};
 use rcfd_fv::simple::{
     BodyForce, Coupling, MeanVelocityDriver, PseudoMode, PseudoTransient, SimpleSettings, SimpleSolver, SimpleState,
@@ -2186,16 +2188,24 @@ impl Simulation {
             }
             Engine::Steady(Box::new(solver))
         } else {
-            let mut s = if alg == Algorithm::Pimple {
-                PimpleSettings::pimple(nu, get_i(case, "solver.n_outer") as usize)
+            let mut s = PimpleSettings::piso(nu);
+            s.algorithm = if get_s(case, "solver.time_advance") == "fractional_step" {
+                TransientAlgorithm::Fractional(rcfd_fv::pimple::fractional::FractionalSettings {
+                    incremental: get_s(case, "solver.fractional_form") != "chorin",
+                    kim_moin: get_s(case, "solver.fractional_boundary") != "plain",
+                })
+            } else if alg == Algorithm::Pimple {
+                TransientAlgorithm::Pimple {
+                    n_outer: get_i(case, "solver.n_outer") as usize,
+                    alpha_u: get_f(case, "solver.alpha_u"),
+                    alpha_p: get_f(case, "solver.alpha_p"),
+                }
             } else {
-                PimpleSettings::piso(nu)
+                TransientAlgorithm::Piso
             };
             s.convection = conv;
             s.n_correctors = get_i(case, "solver.n_correctors") as usize;
             s.non_orth_correctors = get_i(case, "solver.non_orthogonal_correctors") as usize;
-            s.alpha_u = get_f(case, "solver.alpha_u");
-            s.alpha_p = get_f(case, "solver.alpha_p");
             s.p_ref = (p_ref_cell, get_f(case, "solver.p_ref_value"));
             s.ddt_correction = get_b(case, "solver.ddt_correction");
             // ADR 0074 W1: the key also selects the component-consistent split of the transient kernel (ADR 0069 F3)
@@ -2204,12 +2214,6 @@ impl Simulation {
             let dcl = get_f(case, "solver.divergence_courant_limit");
             if dcl > 0.0 {
                 s.divergence_courant_limit = dcl;
-            }
-            if get_s(case, "solver.time_advance") == "fractional_step" {
-                s.fractional = Some(rcfd_fv::pimple::fractional::FractionalSettings {
-                    incremental: get_s(case, "solver.fractional_form") != "chorin",
-                    kim_moin: get_s(case, "solver.fractional_boundary") != "plain",
-                });
             }
             linear_controls!(s);
             s.time_scheme = solver_time_scheme(case);
@@ -2224,9 +2228,11 @@ impl Simulation {
             }
             // ADR 0223 E5: the consistent correctors with their periodic and body-force extensions (validated below)
             if get_b(case, "solver.consistent_correctors.enabled") {
-                s.consistent.enabled = true;
-                s.consistent.periodic = true;
-                s.consistent.body_force = true;
+                s.corrector = PressureCorrector::Consistent(ConsistentCorrectors {
+                    periodic: true,
+                    body_force: true,
+                    ..ConsistentCorrectors::default()
+                });
             }
             // ADR 0352 T: the step-consistent face coefficient of ADR 0245 (validated below)
             s.rhie_chow_step_consistent = get_b(case, "solver.rhie_chow.step_consistent");
@@ -3442,7 +3448,7 @@ impl Simulation {
         let Engine::Transient(s) = &self.engine else {
             return None;
         };
-        if s.settings.fractional.is_some()
+        if s.settings.algorithm.fractional().is_some()
             || self.dynmesh.is_some()
             || s.settings.n_correctors < 2
             || s.settings.corrector_control.is_some()

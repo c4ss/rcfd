@@ -30,6 +30,7 @@ mod common;
 use common::tight;
 mod consistent_common;
 use consistent_common::*;
+use rcfd_fv::pimple::{Algorithm, ConsistentCorrectors, PressureCorrector};
 
 // =================================================================================================================
 // The FB set-up of ADR 0211 (copied from sixdof_flow_f244.rs, unchanged)
@@ -899,7 +900,7 @@ fn falling_block_terminal_velocity(spt: usize, settings: &PimpleSettings) {
 
 fn consistent() -> PimpleSettings {
     let mut s = fb_settings();
-    s.consistent.enabled = true;
+    s.corrector = PressureCorrector::Consistent(ConsistentCorrectors::default());
     s
 }
 
@@ -1050,7 +1051,7 @@ fn s0b_s1b_steady_state_of_the_consistent_correctors_is_the_default_one() {
     let (u_a, p_a) = (flow.u.values.clone(), flow.p.values.clone());
     // branch B: the consistent correctors from the same state
     flow.restore(&s0).unwrap();
-    flow.settings.consistent.enabled = true;
+    flow.settings.corrector = PressureCorrector::Consistent(ConsistentCorrectors::default());
     let (mut du_b, mut dp_b): (f64, f64) = (0.0, 0.0);
     for _ in 0..50 {
         flow.step(dt);
@@ -1131,7 +1132,7 @@ fn s0_s1_steady_state_of_the_consistent_correctors_is_the_default_one_defective_
     let hi = p_s0.iter().fold(f64::NEG_INFINITY, |m, x| m.max(*x));
     let lo = p_s0.iter().fold(f64::INFINITY, |m, x| m.min(*x));
     let range = hi - lo;
-    flow.settings.consistent.enabled = true;
+    flow.settings.corrector = PressureCorrector::Consistent(ConsistentCorrectors::default());
     let (mut du, mut dp): (f64, f64) = (0.0, 0.0);
     for _ in 0..50 {
         flow.step(dt);
@@ -1226,12 +1227,12 @@ fn box_solver(periodic: bool, settings: PimpleSettings) -> PimpleSolver {
 fn r1_refusals_of_the_consistent_correctors() {
     let on = || {
         let mut s = PimpleSettings::piso(0.01);
-        s.consistent.enabled = true;
+        s.corrector = PressureCorrector::Consistent(ConsistentCorrectors::default());
         s
     };
     let mut cases: Vec<(&str, PimpleSolver, bool)> = Vec::new();
     let mut s = on();
-    s.fractional = Some(FractionalSettings::default());
+    s.algorithm = Algorithm::Fractional(FractionalSettings::default());
     cases.push(("fractional step", box_solver(false, s), false));
     let mut s = on();
     s.non_orth_correctors = 1;
@@ -1281,6 +1282,6 @@ fn r1_refusals_of_the_consistent_correctors() {
 /// ADR 0214 N1: the consistent correctors are off by default.
 #[test]
 fn n1_the_consistent_correctors_are_off_by_default() {
-    assert!(!PimpleSettings::piso(0.01).consistent.enabled);
-    assert!(!PimpleSettings::pimple(0.01, 3).consistent.enabled);
+    assert_eq!(PimpleSettings::piso(0.01).corrector, PressureCorrector::Standard);
+    assert_eq!(PimpleSettings::pimple(0.01, 3).corrector, PressureCorrector::Standard);
 }

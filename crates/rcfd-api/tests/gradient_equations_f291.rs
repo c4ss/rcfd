@@ -16,6 +16,7 @@ use rcfd_fv::convection::ConvScheme;
 use rcfd_fv::ddt::TimeScheme;
 use rcfd_fv::diffusion::{BoundaryGradient, GradientOptions};
 use rcfd_fv::gradient::Limiter;
+use rcfd_fv::pimple::Algorithm;
 use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
 use rcfd_fv::simple::{Coupling, SimpleSettings, SimpleSolver};
 use rcfd_fv::turb::kepsilon::WallFunction;
@@ -426,8 +427,11 @@ fn pimple_solver(geom: &Arc<FvGeometry>, channel: bool) -> PimpleSolver {
     s.convection = ConvScheme::LinearUpwind;
     s.n_correctors = 2;
     s.non_orth_correctors = usize::from(channel);
-    s.alpha_u = 0.9;
-    s.alpha_p = 1.0;
+    s.algorithm = Algorithm::Pimple {
+        n_outer: 1,
+        alpha_u: 0.9,
+        alpha_p: 1.0,
+    };
     s.ddt_correction = true;
     s.component_diagonal = false;
     s.time_scheme = TimeScheme::ImplicitEuler;

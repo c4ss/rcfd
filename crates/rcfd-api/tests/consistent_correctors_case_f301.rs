@@ -15,6 +15,7 @@ use rcfd_api::sim::Simulation;
 use rcfd_core::vec3;
 use rcfd_fv::convection::ConvScheme;
 use rcfd_fv::ddt::TimeScheme;
+use rcfd_fv::pimple::{Algorithm, ConsistentCorrectors, PressureCorrector};
 use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
 use rcfd_fv::pressure::{boundary_values, pressure_bc};
 use rcfd_fv::{FixedValue, Freestream, FvGeometry, ScalarField, VectorField};
@@ -54,9 +55,11 @@ fn bits(v: &[f64]) -> Vec<u64> {
 }
 
 fn option_c(s: &mut PimpleSettings) {
-    s.consistent.enabled = true;
-    s.consistent.periodic = true;
-    s.consistent.body_force = true;
+    s.corrector = PressureCorrector::Consistent(ConsistentCorrectors {
+        periodic: true,
+        body_force: true,
+        ..Default::default()
+    });
 }
 
 /// ADR 0154's harness replica (`w48t_cylinder_spokes.rs` `harness`, PISO with two correctors, no lag check), with the option C when
@@ -99,7 +102,6 @@ fn harness(case: &Case, consistent: bool) -> (PimpleSolver, f64) {
     let mut s = PimpleSettings::piso(0.01);
     s.convection = ConvScheme::LinearUpwind;
     s.n_correctors = 2;
-    (s.alpha_u, s.alpha_p) = (0.9, 1.0);
     s.amg_pressure = n > 2000;
     if consistent {
         option_c(&mut s);
@@ -508,10 +510,12 @@ fn by_setup() -> PimpleSolver {
     let mut st = PimpleSettings::piso(NU);
     st.time_scheme = TimeScheme::Bdf2;
     st.convection = ConvScheme::LinearUpwind;
-    st.n_outer = 2;
+    st.algorithm = Algorithm::Pimple {
+        n_outer: 2,
+        alpha_u: 0.9,
+        alpha_p: 0.9,
+    };
     st.amg_pressure = true;
-    st.alpha_u = 0.9;
-    st.alpha_p = 0.9;
     option_c(&mut st);
     PimpleSolver::new(geom, u, p, st)
 }

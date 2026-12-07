@@ -33,6 +33,7 @@ mod common;
 use common::tight;
 mod consistent_common;
 use consistent_common::*;
+use rcfd_fv::pimple::{Algorithm, ConsistentCorrectors, PressureCorrector};
 
 // =================================================================================================================
 // The FB set-up of ADR 0211 (copied from piso_thin_gap_f299.rs, unchanged)
@@ -418,8 +419,10 @@ fn s0p_sps_s1p_steady_state_on_periodic_faces_defective_setup() {
     }
     let (u_a, p_a) = (flow.u.values.clone(), flow.p.values.clone());
     flow.restore(&s0).unwrap();
-    flow.settings.consistent.enabled = true;
-    flow.settings.consistent.periodic = true;
+    flow.settings.corrector = PressureCorrector::Consistent(ConsistentCorrectors {
+        periodic: true,
+        ..Default::default()
+    });
     let (mut du_b, mut dp_b) = (0.0f64, 0.0f64);
     for _ in 0..50 {
         flow.step(dt);
@@ -488,8 +491,10 @@ fn spx_arm(settings: &PimpleSettings) -> (f64, f64) {
 fn spx_seam_cells_behave_as_interior_cells() {
     let d = spx_arm(&fb_settings());
     let mut s = fb_settings();
-    s.consistent.enabled = true;
-    s.consistent.periodic = true;
+    s.corrector = PressureCorrector::Consistent(ConsistentCorrectors {
+        periodic: true,
+        ..Default::default()
+    });
     let c = spx_arm(&s);
     println!(
         "SPx: default max|du| {:.2e} U0, max|dp| {:.2e} of the range; consistent max|du| {:.2e} U0 (limit max(1e-10, 10 x the \
@@ -581,8 +586,10 @@ fn s0b_sbs_s1b_s1bh_steady_state_with_a_body_force_defective_setup() {
     let (u_a, p_a) = (flow.u.values.clone(), flow.p.values.clone());
     // B: the static body force with the consistent correctors
     flow.restore(&s0).unwrap();
-    flow.settings.consistent.enabled = true;
-    flow.settings.consistent.body_force = true;
+    flow.settings.corrector = PressureCorrector::Consistent(ConsistentCorrectors {
+        body_force: true,
+        ..Default::default()
+    });
     let (mut du_b, mut dp_b) = (0.0f64, 0.0f64);
     for _ in 0..50 {
         flow.step(dt);
@@ -695,8 +702,10 @@ fn s_p3_steady_state_on_periodic_faces_without_the_pressure_level_known_miss() {
         .fold(0.0f64, f64::max);
     let p_s0 = mean_removed(&a);
     let mut s = fb_settings();
-    s.consistent.enabled = true;
-    s.consistent.periodic = true;
+    s.corrector = PressureCorrector::Consistent(ConsistentCorrectors {
+        periodic: true,
+        ..Default::default()
+    });
     let mut b = spc_solver(1, s);
     b.restore(&s0).unwrap();
     let (mut du_a, mut dp_a) = (0.0f64, 0.0f64);
@@ -761,8 +770,10 @@ fn s_p2_steady_state_on_periodic_faces_against_the_default_branch_defective_setu
         .filter_map(|(i, q)| q.map(|q| (s0.p[own[q]] - s0.p[own[ni + i]]).abs()))
         .fold(0.0f64, f64::max);
     let mut s = fb_settings();
-    s.consistent.enabled = true;
-    s.consistent.periodic = true;
+    s.corrector = PressureCorrector::Consistent(ConsistentCorrectors {
+        periodic: true,
+        ..Default::default()
+    });
     let mut b = spc_solver(1, s);
     b.restore(&s0).unwrap();
     let mut others = vec![(b, None)];
@@ -801,8 +812,10 @@ fn s_b2_steady_state_with_a_body_force_against_the_default_branch() {
     let rg = range(&s0.p);
     let us = s0.u.iter().fold(0.0f64, |m, v| m.max(vec3::norm(*v)));
     let mut s = fb_settings();
-    s.consistent.enabled = true;
-    s.consistent.body_force = true;
+    s.corrector = PressureCorrector::Consistent(ConsistentCorrectors {
+        body_force: true,
+        ..Default::default()
+    });
     let mut b = sbc_solver_a(s.clone(), A_SB2);
     b.restore(&s0).unwrap();
     let mut bh = sbc_solver_a(s, A_SB2);
@@ -837,8 +850,10 @@ fn spx2_seam_cells_behave_as_interior_cells_without_the_carry_over() {
     let mut s = fb_settings();
     s.ddt_correction = false;
     let d = spx_arm(&s);
-    s.consistent.enabled = true;
-    s.consistent.periodic = true;
+    s.corrector = PressureCorrector::Consistent(ConsistentCorrectors {
+        periodic: true,
+        ..Default::default()
+    });
     let c = spx_arm(&s);
     println!(
         "SPx2: default max|du| {:.2e} U0, max|dp| {:.2e} of the range; consistent max|du| {:.2e} U0 (limit max(1e-10, 10 x the \
@@ -873,11 +888,13 @@ fn box_solver(periodic: bool, settings: PimpleSettings) -> PimpleSolver {
     PimpleSolver::new(geom, u, p, settings)
 }
 
-fn with_flags(consistent: bool, periodic: bool, body: bool) -> PimpleSettings {
+fn with_flags(periodic: bool, body: bool) -> PimpleSettings {
     let mut s = PimpleSettings::piso(0.01);
-    s.consistent.enabled = consistent;
-    s.consistent.periodic = periodic;
-    s.consistent.body_force = body;
+    s.corrector = PressureCorrector::Consistent(ConsistentCorrectors {
+        periodic,
+        body_force: body,
+        ..Default::default()
+    });
     s
 }
 
@@ -918,7 +935,7 @@ fn body(mut f: PimpleSolver) -> PimpleSolver {
 #[test]
 fn r2_refusals_with_the_extension_flags() {
     // (i) the consistent correctors alone: as ADR 0214 R1
-    let on = with_flags(true, false, false);
+    let on = with_flags(false, false);
     assert_eq!(
         refusal("(i) periodic", box_solver(true, on.clone()), false),
         Some("periodic faces")
@@ -933,20 +950,20 @@ fn r2_refusals_with_the_extension_flags() {
     );
     // (ii) with consistent_periodic: the periodic box is accepted
     assert_eq!(
-        refusal("(ii) periodic", box_solver(true, with_flags(true, true, false)), false),
+        refusal("(ii) periodic", box_solver(true, with_flags(true, false)), false),
         None
     );
     // (iii) with consistent_body_force: the static and the hook body force are accepted
-    let b = with_flags(true, false, true);
+    let b = with_flags(false, true);
     assert_eq!(
         refusal("(iii) body force", body(box_solver(false, b.clone())), false),
         None
     );
     assert_eq!(refusal("(iii) body force (hook)", box_solver(false, b), true), None);
     // (iv) with both flags the other refusals stay
-    let all = with_flags(true, true, true);
+    let all = with_flags(true, true);
     let mut s = all.clone();
-    s.fractional = Some(FractionalSettings::default());
+    s.algorithm = Algorithm::Fractional(FractionalSettings::default());
     assert_eq!(
         refusal("(iv) fractional", box_solver(false, s), false),
         Some("fractional step")
@@ -966,20 +983,6 @@ fn r2_refusals_with_the_extension_flags() {
     let mut f = box_solver(false, all);
     f.face_jump = Some(FaceJump::zeros(f.geom.mesh.n_faces()));
     assert_eq!(refusal("(iv) face jump", f, false), Some("face jump"));
-    // (v) the two flags without the consistent correctors are inert
-    let run = |s: PimpleSettings| {
-        let mut f = body(box_solver(true, s));
-        for _ in 0..3 {
-            f.step(0.01);
-            assert!(f.diverged.is_none(), "R2 (v) stopped");
-        }
-        (ubits(&f.u.values), bits(&f.p.values), bits(&f.phi))
-    };
-    assert_eq!(
-        run(with_flags(false, true, true)),
-        run(PimpleSettings::piso(0.01)),
-        "R2 (v): the flags without the consistent correctors changed the run"
-    );
 }
 
 // =================================================================================================================
@@ -1022,6 +1025,6 @@ fn msg1_the_raise_message_names_the_short_waves_and_the_consistent_correctors() 
 #[test]
 fn n1_the_new_options_are_off_by_default() {
     for s in [PimpleSettings::piso(0.01), PimpleSettings::pimple(0.01, 3)] {
-        assert!(!s.consistent.enabled && !s.consistent.periodic && !s.consistent.body_force);
+        assert_eq!(s.corrector, PressureCorrector::Standard);
     }
 }

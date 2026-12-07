@@ -25,6 +25,7 @@ mod common;
 use common::{tg_conditions, tg_pose, tg_u, uniform, NU_TG};
 mod overset_common;
 use overset_common::*;
+use rcfd_fv::pimple::Algorithm;
 
 /// Half the side of the square of SMc.
 const HALF: f64 = 0.6;
@@ -153,7 +154,11 @@ fn run(cfg: &Cfg) -> Out {
     let p = ScalarField::from_fn("p", &geom, |x| tg_p(x, 0.0));
     let mut set = settings(NU_TG);
     set.time_scheme = TimeScheme::Bdf2;
-    set.n_outer = cfg.n_outer;
+    set.algorithm = Algorithm::Pimple {
+        n_outer: cfg.n_outer,
+        alpha_u: 1.0,
+        alpha_p: 1.0,
+    };
     set.n_correctors = cfg.n_correctors;
     set.ddt_correction = cfg.ddt_correction;
     set.rhie_chow_step_consistent = cfg.consistent;
@@ -278,7 +283,11 @@ fn periodic_run(steps: usize) -> (Vec<Vec3>, f64) {
     let p = ScalarField::from_fn("p", &geom, |c| 0.25 * ((2.0 * c[0]).cos() + (2.0 * c[1]).cos()));
     let mut set = settings(NU_TG);
     set.time_scheme = TimeScheme::Bdf2;
-    set.n_outer = 3;
+    set.algorithm = Algorithm::Pimple {
+        n_outer: 3,
+        alpha_u: 1.0,
+        alpha_p: 1.0,
+    };
     let mut s = PimpleSolver::new(geom.clone(), u, p, set);
     let dt = T_END / steps as f64;
     for _ in 0..steps {
@@ -534,7 +543,11 @@ fn cavity_run(dt: f64, consistent: bool) -> (Vec<Vec3>, f64, f64) {
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut set = settings(0.1);
     set.time_scheme = TimeScheme::Bdf2;
-    set.n_outer = 3;
+    set.algorithm = Algorithm::Pimple {
+        n_outer: 3,
+        alpha_u: 1.0,
+        alpha_p: 1.0,
+    };
     set.rhie_chow_step_consistent = consistent;
     let mut s = PimpleSolver::new(geom, u, p, set);
     let steps = (20.0 / dt).round() as usize;
@@ -620,7 +633,11 @@ fn e1_overset_at_rest_equals_the_library_with_the_consistent_coefficient() {
         let p = ScalarField::from_fn("p", &geom, |x| tg_p(x, 0.0));
         let mut set = settings(NU_TG);
         set.time_scheme = TimeScheme::Bdf2;
-        set.n_outer = 3;
+        set.algorithm = Algorithm::Pimple {
+            n_outer: 3,
+            alpha_u: 1.0,
+            alpha_p: 1.0,
+        };
         set.rhie_chow_step_consistent = consistent;
         let mut s = PimpleSolver::new(geom.clone(), u, p, set);
         for k in 1..=40 {

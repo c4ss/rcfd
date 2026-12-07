@@ -27,6 +27,7 @@ mod common;
 use common::{tg_conditions, tg_pose, tg_u, u_pose, uniform, NU_TG};
 mod overset_common;
 use overset_common::*;
+use rcfd_fv::pimple::{Algorithm, ConsistentCorrectors, PressureCorrector};
 
 /// Kinematic viscosity of TR and BF: Re = U D / nu = 40 with U = 1, D = 1.
 const NU: f64 = 0.025;
@@ -689,7 +690,11 @@ fn e1_refused_settings() {
     s.time_scheme = TimeScheme::Bdf2;
     cases.push(("BDF2", s));
     let mut s = settings(0.01);
-    s.n_outer = 2;
+    s.algorithm = Algorithm::Pimple {
+        n_outer: 2,
+        alpha_u: 1.0,
+        alpha_p: 1.0,
+    };
     cases.push(("n_outer 2", s));
     let mut s = settings(0.01);
     s.non_orth_correctors = 1;
@@ -698,7 +703,7 @@ fn e1_refused_settings() {
     s.convection = ConvScheme::LinearUpwind;
     cases.push(("linear upwind", s));
     let mut s = settings(0.01);
-    s.consistent.enabled = true;
+    s.corrector = PressureCorrector::Consistent(ConsistentCorrectors::default());
     cases.push(("consistent correctors", s));
     let mut c = Checks::new();
     for (what, st) in cases {

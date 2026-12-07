@@ -16,6 +16,7 @@ use rcfd_mesh::gen::{box_2d_graded, cavity_2d, Grading};
 use std::sync::Arc;
 mod consistent_common;
 use consistent_common::*;
+use rcfd_fv::pimple::Algorithm;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Mesh {
@@ -291,7 +292,13 @@ fn s3_scan_above_required() {
 fn x8_pimple2_variants() {
     let variants: [(&str, Tweak); 2] = [
         ("a n_correctors=2", &|st: &mut PimpleSettings| st.n_correctors = 2),
-        ("b n_outer=3", &|st: &mut PimpleSettings| st.n_outer = 3),
+        ("b n_outer=3", &|st: &mut PimpleSettings| {
+            st.algorithm = Algorithm::Pimple {
+                n_outer: 3,
+                alpha_u: 0.8,
+                alpha_p: 0.5,
+            }
+        }),
     ];
     for (name, tweak) in variants {
         for mesh in [Mesh::Uniform, Mesh::Graded] {
