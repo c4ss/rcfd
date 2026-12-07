@@ -14,7 +14,6 @@ import {
   RUN_REQUESTS_KEPT,
   RUN_SLOW_MS,
   type RunActionResult,
-  type RunDetail,
   type CaseEntry,
   type ChangeEntry,
   type Listing,
@@ -43,7 +42,7 @@ import { isActive, readRunDetail, readRuns, stale } from './runs.js';
 import type { ProjectServerLike } from './server.js';
 import type { RunSite } from '../../shared/sites.js';
 import { decodeActor, decodeCanvas, type CanvasView } from '../../shared/canvas.js';
-import { num, obj, str } from '../../shared/json.js';
+import { arr, num, numOrNull, obj, str } from '../../shared/json.js';
 
 /** Pages the Studio reads of a paged list (100 entries each): the home shows at most 2000 runs and 2000 meshes. */
 const MAX_PAGES = 20;
@@ -59,9 +58,9 @@ const RUNS: ReadKind = 1;
 const FULL: ReadKind = 2;
 
 interface SessionDeps {
-  startServer(folder: string): Promise<ProjectServerLike>;
-  listFiles(root: string, top: string): Promise<Names>;
-  now(): string;
+  readonly startServer: (folder: string) => Promise<ProjectServerLike>;
+  readonly listFiles: (root: string, top: string) => Promise<Names>;
+  readonly now: () => string;
   pollMs?: number;
   /** The progress read of active runs (default RUN_POLL_MS). */
   runPollMs?: number;
@@ -88,7 +87,7 @@ const empty = <T,>(error: string | null = null): Listing<T> => ({ items: [], tot
 
 /** One feed entry of `read_feed` as the home keeps it. */
 export function changeEntry(e: unknown, seen: string): ChangeEntry {
-  const o = (e ?? {}) as Record<string, unknown>;
+  const o = obj(e);
   return {
     n: num(o['n']),
     source: str(o['source'], 'journal'),
@@ -109,7 +108,7 @@ export function changeEntry(e: unknown, seen: string): ChangeEntry {
 /** A feed entry's `changes` [{path, old, new}] as the journal wrote them (entries without a path dropped). */
 function settingChanges(v: readonly unknown[]): SettingChange[] {
   return v.flatMap((c) => {
-    const o = (c ?? {}) as Record<string, unknown>;
+    const o = obj(c);
     return typeof o['path'] === 'string' ? [{ path: o['path'], old: o['old'] ?? null, new: o['new'] ?? null }] : [];
   });
 }
@@ -139,107 +138,122 @@ interface Lists {
   readonly skippedRuns: readonly { readonly path: string; readonly message: string }[];
 }
 
-/** Reads every list of the home from the engine (and the case and note names, listing.ts). */
-export async function readLists(server: ProjectServerLike, root: string, listFiles: SessionDeps['listFiles']): Promise<Lists> {
-  let info: ProjectInfo | null = null;
-  let infoError: string | null = null;
-  try {
-    info = (await server.call('project_info')) as ProjectInfo;
-  } catch (e) {
-    infoError = message(e);
-  }
+/** `project_info` as the home keeps it. */
+function projectInfo(v: unknown): ProjectInfo {
+  const o = obj(v);
+  const c = obj(o['counts']);
+  return {
+    name: str(o['name']),
+    root: str(o['root']),
+    schema_version: num(o['schema_version']),
+    created: str(o['created']),
+    solver_version_created: str(o['solver_version_created']),
+    migrated_from: numOrNull(o['migrated_from']),
+    counts: { cases: num(c['cases']), meshes: num(c['meshes']), designs: num(c['designs']), notes: num(c['notes']), runs: num(c['runs']), skipped_runs: num(c['skipped_runs']) },
+    runs_by_state: Object.fromEntries(Object.entries(obj(o['runs_by_state'])).map(([k, n]) => [k, num(n)])),
+    issues: arr(o['issues']).map((i) => ({ path: str(obj(i)['path']), message: str(obj(i)['message']) })),
+    issues_total: num(o['issues_total']),
+  };
+}
 
-  let runs: Listing<RunEntry>;
-  let skippedRuns: readonly { readonly path: string; readonly message: string }[] = [];
-  try {
-    ({ runs, skippedRuns } = await readRuns(server));
-  } catch (e) {
-    runs = empty(message(e));
-  }
+/** One entry of `list_meshes` as the home keeps it. */
+function meshEntry(x: unknown): MeshEntry {
+  const o = obj(x);
+  return { path: str(o['path']), kind: str(o['kind'], 'file'), bytes: num(o['bytes']), files: num(o['files'], 1), used_by: arr(o['used_by']).map((c) => str(c)) };
+}
 
-  let meshes: Listing<MeshEntry>;
+/** What `read` gives, or an empty listing with the message of its failure. */
+async function listing<T>(read: () => Promise<Listing<T>>): Promise<Listing<T>> {
+  try {
+    return await read();
+  } catch (e) {
+    return empty(message(e));
+  }
+}
+
+/** The meshes (every page up to MAX_PAGES) and, from the first page, the mesh files the engine could not read. */
+async function readMeshes(server: ProjectServerLike): Promise<{ readonly meshes: Listing<MeshEntry>; readonly unread: ReadonlyMap<string, string> }> {
   const unread = new Map<string, string>();
-  try {
+  const meshes = await listing(async () => {
     const items: MeshEntry[] = [];
     let total = 0;
     let offset: number | null = 0;
     for (let page = 0; page < MAX_PAGES && offset !== null; page++) {
-      const r = (await server.call('list_meshes', { offset, limit: PAGE })) as Record<string, unknown>;
+      const r = obj(await server.call('list_meshes', { offset, limit: PAGE }));
       total = num(r['total']);
-      for (const x of (r['meshes'] as unknown[] | undefined) ?? []) {
-        const o = x as Record<string, unknown>;
-        items.push({
-          path: str(o['path']),
-          kind: str(o['kind'], 'file'),
-          bytes: num(o['bytes']),
-          files: num(o['files'], 1),
-          used_by: ((o['used_by'] as unknown[] | undefined) ?? []).map((c) => str(c)),
-        });
-      }
-      if (page === 0) for (const u of (r['unread'] as unknown[] | undefined) ?? []) unread.set(norm(str((u as Record<string, unknown>)['path'])), str((u as Record<string, unknown>)['message']));
+      items.push(...arr(r['meshes']).map(meshEntry));
+      if (page === 0) for (const u of arr(r['unread'])) unread.set(norm(str(obj(u)['path'])), str(obj(u)['message']));
       offset = typeof r['next_offset'] === 'number' ? r['next_offset'] : null;
     }
-    meshes = { items, total, error: null };
-  } catch (e) {
-    meshes = empty(message(e));
-  }
+    return { items, total, error: null };
+  });
+  return { meshes, unread };
+}
 
-  let cases: Listing<CaseEntry>;
-  try {
-    const names = await listFiles(root, 'cases');
-    const runsOf = new Map<string, number>();
-    for (const r of runs.items) runsOf.set(norm(r.case), (runsOf.get(norm(r.case)) ?? 0) + 1);
-    const meshesOf = new Map<string, string[]>();
-    for (const m of meshes.items) for (const c of m.used_by) meshesOf.set(norm(c), [...(meshesOf.get(norm(c)) ?? []), m.path]);
-    cases = {
-      items: names.names.map((p) => ({ path: p, runs: runsOf.get(p) ?? 0, meshes: meshesOf.get(p) ?? [], unread: unread.get(p) ?? null })),
-      total: names.total,
-      error: null,
-    };
-  } catch (e) {
-    cases = empty(message(e));
-  }
-
-  let notes: Listing<NoteEntry>;
-  try {
-    const names = await listFiles(root, 'notes');
-    notes = { items: names.names.map((p) => ({ path: p })), total: names.total, error: null };
-  } catch (e) {
-    notes = empty(message(e));
-  }
-
-  // Designs/, as the engine counts it (no query of the engine lists it; the names only, as listing.ts does)
-  let designs: Listing<DesignEntry>;
-  try {
-    const d = await entriesOf(root, 'designs');
-    designs = { items: d.entries, total: d.total, error: null };
-  } catch (e) {
-    designs = empty(message(e));
-  }
-
-  // The project trash, newest first (the home shows the first TRASH_SHOWN; the total says how many in all)
-  let trash: TrashListing;
-  try {
-    const r = (await server.call('list_trash', { limit: TRASH_SHOWN })) as Record<string, unknown>;
-    trash = { items: ((r['items'] as unknown[] | undefined) ?? []).map(trashItem), total: num(r['total']), bytes: num(r['bytes']), error: null };
-  } catch (e) {
-    trash = { ...empty<TrashItem>(message(e)), bytes: 0 };
-  }
-
-  return { info, infoError, cases, meshes, runs, notes, designs, trash, skippedRuns };
+/** The case files with their runs, meshes and the engine's reason when it could not read them. */
+function caseEntries(names: Names, runs: readonly RunEntry[], meshes: readonly MeshEntry[], unread: ReadonlyMap<string, string>): Listing<CaseEntry> {
+  const runsOf = new Map<string, number>();
+  for (const r of runs) runsOf.set(norm(r.case), (runsOf.get(norm(r.case)) ?? 0) + 1);
+  const meshesOf = new Map<string, string[]>();
+  for (const m of meshes) for (const c of m.used_by) meshesOf.set(norm(c), [...(meshesOf.get(norm(c)) ?? []), m.path]);
+  return {
+    items: names.names.map((p) => ({ path: p, runs: runsOf.get(p) ?? 0, meshes: meshesOf.get(p) ?? [], unread: unread.get(p) ?? null })),
+    total: names.total,
+    error: null,
+  };
 }
 
 /** Trash items the home reads (`list_trash` limit). */
 const TRASH_SHOWN = 50;
 
+/** The project trash, newest first (the home shows the first TRASH_SHOWN; the total says how many in all). */
+async function readTrash(server: ProjectServerLike): Promise<TrashListing> {
+  try {
+    const r = obj(await server.call('list_trash', { limit: TRASH_SHOWN }));
+    return { items: arr(r['items']).map(trashItem), total: num(r['total']), bytes: num(r['bytes']), error: null };
+  } catch (e) {
+    return { ...empty<TrashItem>(message(e)), bytes: 0 };
+  }
+}
+
+/** Reads every list of the home from the engine (and the case and note names, listing.ts). */
+export async function readLists(server: ProjectServerLike, root: string, listFiles: SessionDeps['listFiles']): Promise<Lists> {
+  let info: ProjectInfo | null = null;
+  let infoError: string | null = null;
+  try {
+    info = projectInfo(await server.call('project_info'));
+  } catch (e) {
+    infoError = message(e);
+  }
+  let runs: Listing<RunEntry>;
+  let skippedRuns: Lists['skippedRuns'] = [];
+  try {
+    ({ runs, skippedRuns } = await readRuns(server));
+  } catch (e) {
+    runs = empty(message(e));
+  }
+  const { meshes, unread } = await readMeshes(server);
+  const cases = await listing(async () => caseEntries(await listFiles(root, 'cases'), runs.items, meshes.items, unread));
+  const notes = await listing(async (): Promise<Listing<NoteEntry>> => {
+    const names = await listFiles(root, 'notes');
+    return { items: names.names.map((p) => ({ path: p })), total: names.total, error: null };
+  });
+  // Designs/, as the engine counts it (no query of the engine lists it; the names only, as listing.ts does)
+  const designs = await listing(async (): Promise<Listing<DesignEntry>> => {
+    const d = await entriesOf(root, 'designs');
+    return { items: d.entries, total: d.total, error: null };
+  });
+  return { info, infoError, cases, meshes, runs, notes, designs, trash: await readTrash(server), skippedRuns };
+}
+
 /** One item of `list_trash` as the home keeps it. */
 function trashItem(x: unknown): TrashItem {
-  const o = (x ?? {}) as Record<string, unknown>;
+  const o = obj(x);
   return {
     token: str(o['token']),
     kind: str(o['kind']),
     path: str(o['path']),
-    parts: ((o['parts'] as unknown[] | undefined) ?? []).map((p) => str(p)),
+    parts: arr(o['parts']).map((p) => str(p)),
     trashed: str(o['trashed']),
     who: str(o['who']),
     reason: typeof o['reason'] === 'string' ? o['reason'] : null,
@@ -255,6 +269,17 @@ const TRASH_KEYS: Readonly<Record<TrashWhat, readonly string[]>> = {
   restore: ['token', 'reason'],
   empty: ['tokens', 'older_than_days', 'reason'],
 };
+
+/**
+ * The results a run holds, for a `results` trash without parts (the engine refuses a part the run does not hold: the
+ * parts there are named; names read, nothing written), or the refusal.
+ */
+function resultParts(folder: string, run: unknown): string[] | TrashOutcome {
+  if (typeof run !== 'string' || !/^[A-Za-z0-9_.-]+$/.test(run) || run.startsWith('.')) return { ok: false, code: -32602, message: 'results: the run is a run id', data: null };
+  const parts = RESULT_PARTS.filter((p) => existsSync(join(folder, 'runs', run, p)));
+  if (parts.length > 0) return parts;
+  return { ok: false, code: 'nothing', message: `Run ${run} holds no stored fields and no output: there are no results to move.`, data: null };
+}
 
 export class ProjectSession {
   private server: ProjectServerLike;
@@ -317,9 +342,9 @@ export class ProjectSession {
     const server = await deps.startServer(folder);
     try {
       // the cursor first: whatever changes after it is in the feed, so no change between the two reads is missed
-      const feed = (await server.call('read_feed')) as { cursor?: unknown };
+      const cursor = num(obj(await server.call('read_feed'))['cursor']);
       const lists = await readLists(server, folder, deps.listFiles);
-      const s = new ProjectSession(folder, enginePath, deps, onChange, server, lists, num(feed.cursor));
+      const s = new ProjectSession(folder, enginePath, deps, onChange, server, lists, cursor);
       s.watch(server);
       s.schedule();
       // the runs' details after the first view is out, so a project with many runs opens at once
@@ -361,42 +386,52 @@ export class ProjectSession {
     this.timer = setTimeout(() => void this.poll(), Date.now() < this.boostUntil ? Math.min(RUN_FAST_POLL_MS, this.pollMs) : this.pollMs);
   }
 
+  /** The feed from the cursor on (at most 10 pages of 200): its fresh entries and how many it dropped. */
+  private async readFeed(server: ProjectServerLike): Promise<{ readonly fresh: ChangeEntry[]; readonly dropped: number }> {
+    const fresh: ChangeEntry[] = [];
+    let dropped = 0;
+    for (let i = 0; i < 10; i++) {
+      const r = obj(await server.call('read_feed', { since: this.cursor, limit: 200 }));
+      const seen = this.deps.now();
+      for (const e of arr(r['entries'])) fresh.push(changeEntry(e, seen));
+      dropped += num(r['dropped']);
+      // `next` is the number of the last entry returned (null when none); `cursor` the feed's latest
+      const next = r['next'];
+      const latest = num(r['cursor'], this.cursor);
+      if (typeof next !== 'number') {
+        this.cursor = Math.max(this.cursor, latest);
+        break;
+      }
+      this.cursor = next;
+      if (latest <= next) break;
+    }
+    return { fresh, dropped };
+  }
+
+  /** What the feed's fresh entries ask for: the canvas and the lists read again, or the progress of active runs. */
+  private async follow(fresh: ChangeEntry[], dropped: number): Promise<void> {
+    if (fresh.length > 0 || dropped > 0) {
+      // A view shown by a client is read first, so the canvas does not wait for the lists
+      // And again when a setting panel's case changed, so the value comes with its change
+      if (fresh.some((e) => e.kind === VIEW_SHOWN) || canvasReadsAgain(this.view.canvas, fresh)) await this.readCanvas(false);
+      this.set({ changes: [...fresh.reverse(), ...this.view.changes].slice(0, MAX_CHANGES) });
+      await this.refresh();
+    } else if (this.hasActiveRun() && Date.now() - this.runsReadAt >= this.runPollMs) {
+      // The feed reports state changes, not progress; an active run's step is read from its status.json
+      await this.read(RUNS);
+    }
+  }
+
   /** One read of the feed; a refresh of the lists when it holds anything. */
   private async poll(): Promise<void> {
     if (this.closed() || this.server.exited || this.polling) return;
     this.polling = true;
     const server = this.server;
     try {
-      const fresh: ChangeEntry[] = [];
-      let dropped = 0;
-      for (let i = 0; i < 10; i++) {
-        const r = (await server.call('read_feed', { since: this.cursor, limit: 200 })) as Record<string, unknown>;
-        const seen = this.deps.now();
-        for (const e of (r['entries'] as unknown[] | undefined) ?? []) fresh.push(changeEntry(e, seen));
-        dropped += num(r['dropped']);
-        // `next` is the number of the last entry returned (null when none); `cursor` the feed's latest
-        const next = r['next'];
-        const latest = num(r['cursor'], this.cursor);
-        if (typeof next === 'number') {
-          this.cursor = next;
-          if (latest > next) continue;
-        } else {
-          this.cursor = Math.max(this.cursor, latest);
-        }
-        break;
-      }
+      const { fresh, dropped } = await this.readFeed(server);
       if (server !== this.server || this.closed()) return;
       if (!this.view.liveness.live) this.set({ liveness: { live: true, since: this.deps.now() } });
-      if (fresh.length > 0 || dropped > 0) {
-        // A view shown by a client is read first, so the canvas does not wait for the lists
-        // And again when a setting panel's case changed, so the value comes with its change
-        if (fresh.some((e) => e.kind === VIEW_SHOWN) || canvasReadsAgain(this.view.canvas, fresh)) await this.readCanvas(false);
-        this.set({ changes: [...fresh.reverse(), ...this.view.changes].slice(0, MAX_CHANGES) });
-        await this.refresh();
-      } else if (this.hasActiveRun() && Date.now() - this.runsReadAt >= this.runPollMs) {
-        // The feed reports state changes, not progress; an active run's step is read from its status.json
-        await this.read(RUNS);
-      }
+      await this.follow(fresh, dropped);
     } catch (e) {
       if (server === this.server && !this.closed() && !server.exited) {
         this.set({ liveness: { live: false, since: this.deps.now(), reason: `The engine's change feed could not be read: ${message(e)}`, serverStopped: false } });
@@ -478,32 +513,14 @@ export class ProjectSession {
    * more pass after it, as wide as the widest request.
    */
   private read(kind: ReadKind): Promise<void> {
-    this.wanted = this.wanted === null ? kind : (Math.max(this.wanted, kind) as ReadKind);
+    this.wanted = this.wanted === null || kind > this.wanted ? kind : this.wanted;
     if (this.refreshing) return this.refreshing;
     this.refreshing = (async () => {
       try {
         while (this.wanted !== null) {
           const k = this.wanted;
           this.wanted = null;
-          if (this.closed() || this.server.exited) break;
-          if (k === FULL) {
-            const lists = await readLists(this.server, this.folder, this.deps.listFiles);
-            if (this.closed()) break;
-            this.runsReadAt = Date.now();
-            this.set({ ...lists, readAt: this.deps.now() });
-          } else if (k === RUNS) {
-            let read: Awaited<ReturnType<typeof readRuns>> | null = null;
-            try {
-              read = await readRuns(this.server);
-            } catch (e) {
-              if (!this.closed()) this.set({ runs: { items: [], total: 0, error: message(e) }, readAt: this.deps.now() });
-            }
-            if (this.closed()) break;
-            this.runsReadAt = Date.now();
-            if (read) this.set({ runs: read.runs, skippedRuns: read.skippedRuns, readAt: this.deps.now() });
-          }
-          await this.readDetails(k === FULL);
-          await this.readSites();
+          if (!(await this.pass(k))) break;
         }
       } finally {
         this.refreshing = null;
@@ -512,19 +529,48 @@ export class ProjectSession {
     return this.refreshing;
   }
 
+  /** One pass of `read`; false when the session closed or its server stopped. */
+  private async pass(k: ReadKind): Promise<boolean> {
+    if (this.closed() || this.server.exited) return false;
+    if (k === FULL) {
+      const lists = await readLists(this.server, this.folder, this.deps.listFiles);
+      if (this.closed()) return false;
+      this.runsReadAt = Date.now();
+      this.set({ ...lists, readAt: this.deps.now() });
+    } else if (k === RUNS && !(await this.readRunList())) {
+      return false;
+    }
+    await this.readDetails(k === FULL);
+    await this.readSites();
+    return true;
+  }
+
+  /** The run list alone; false when the session closed meanwhile. */
+  private async readRunList(): Promise<boolean> {
+    let read: Awaited<ReturnType<typeof readRuns>> | null = null;
+    try {
+      read = await readRuns(this.server);
+    } catch (e) {
+      if (!this.closed()) this.set({ runs: { items: [], total: 0, error: message(e) }, readAt: this.deps.now() });
+    }
+    if (this.closed()) return false;
+    this.runsReadAt = Date.now();
+    if (read) this.set({ runs: read.runs, skippedRuns: read.skippedRuns, readAt: this.deps.now() });
+    return true;
+  }
+
   /** `run_status` of each listed run whose state or step changed since its last answer; details of runs gone are dropped. */
   private async readDetails(retryErrors: boolean): Promise<void> {
-    const items = this.view.runs.items;
+    const { items } = this.view.runs;
     const listed = new Set(items.map((r) => r.id));
-    const details: Record<string, RunDetail> = {};
-    const errors: Record<string, string> = {};
-    for (const [id, d] of Object.entries(this.view.runDetails)) if (listed.has(id)) details[id] = d;
-    for (const [id, m] of Object.entries(this.view.runDetailErrors)) if (listed.has(id)) errors[id] = m;
+    const details = new Map(Object.entries(this.view.runDetails).filter(([id]) => listed.has(id)));
+    const errors = new Map(Object.entries(this.view.runDetailErrors).filter(([id]) => listed.has(id)));
     // a run the engine could not answer for is asked again when its state changes, when it is active, or on a full read
-    const todo = items.filter((r) => stale(r, details[r.id]) && (retryErrors || !(r.id in errors) || isActive(r.state)));
-    const pruned = Object.keys(details).length !== Object.keys(this.view.runDetails).length || Object.keys(errors).length !== Object.keys(this.view.runDetailErrors).length;
+    const todo = items.filter((r) => stale(r, details.get(r.id)) && (retryErrors || !errors.has(r.id) || isActive(r.state)));
+    const pruned = details.size !== Object.keys(this.view.runDetails).length || errors.size !== Object.keys(this.view.runDetailErrors).length;
+    const push = () => this.set({ runDetails: Object.fromEntries(details), runDetailErrors: Object.fromEntries(errors) });
     if (todo.length === 0) {
-      if (pruned) this.set({ runDetails: details, runDetailErrors: errors });
+      if (pruned) push();
       return;
     }
     const server = this.server;
@@ -532,15 +578,15 @@ export class ProjectSession {
     for (const r of todo) {
       if (this.closed() || server !== this.server || server.exited) return;
       try {
-        details[r.id] = await readRunDetail(server, r.id, this.deps.now);
-        delete errors[r.id];
+        details.set(r.id, await readRunDetail(server, r.id, this.deps.now));
+        errors.delete(r.id);
       } catch (e) {
-        errors[r.id] = message(e);
+        errors.set(r.id, message(e));
       }
-      if (++n % DETAIL_BATCH === 0) this.set({ runDetails: { ...details }, runDetailErrors: { ...errors } });
+      if (++n % DETAIL_BATCH === 0) push();
     }
     if (this.closed() || server !== this.server) return;
-    this.set({ runDetails: details, runDetailErrors: errors });
+    push();
   }
 
   /** The link state of the listed remote runs, when it changed (nothing at all while there is no sites file). */
@@ -590,11 +636,8 @@ export class ProjectSession {
     try {
       const args: Record<string, unknown> = { ...params };
       if (what === 'results' && params['parts'] === undefined) {
-        // the engine refuses a part the run does not hold: the parts there are named (names read, nothing written)
-        const run = params['run'];
-        if (typeof run !== 'string' || !/^[A-Za-z0-9_.-]+$/.test(run) || run.startsWith('.')) return refused(-32602, 'results: the run is a run id');
-        const parts = RESULT_PARTS.filter((p) => existsSync(join(this.folder, 'runs', run, p)));
-        if (parts.length === 0) return refused('nothing', `Run ${run} holds no stored fields and no output: there are no results to move.`);
+        const parts = resultParts(this.folder, params['run']);
+        if (!Array.isArray(parts)) return parts;
         args['parts'] = parts;
       }
       if (what === 'case') {
@@ -632,10 +675,10 @@ export class ProjectSession {
       return;
     }
     try {
-      const feed = (await server.call('read_feed')) as { cursor?: unknown };
+      const cursor = num(obj(await server.call('read_feed'))['cursor']);
       const lists = await readLists(server, this.folder, this.deps.listFiles);
       this.server = server;
-      this.cursor = num(feed.cursor);
+      this.cursor = cursor;
       this.watch(server);
       const now = this.deps.now();
       this.runsReadAt = Date.now();
