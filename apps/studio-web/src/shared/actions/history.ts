@@ -23,8 +23,10 @@
 // Shared by the renderer, the main process and the tests: no Node or DOM types.
 import type { JsonValue } from './params.js';
 import type { ActionReply, Dispatcher } from './dispatcher.js';
-import { getAction, SETTINGS_CONFLICT, type ActionCall } from './registry.js';
+import { SETTINGS_CONFLICT, type ActionCall } from './registry.js';
+import { findAction } from './all.js';
 import { lossOf, NO_INVERSE, statusFacts, type SessionFacts } from './loss.js';
+import { isObj } from '../json.js';
 
 /** What a surface may say about a step it records (dispatch's `undo` option in the renderer). */
 export interface RecordOptions {
@@ -135,7 +137,6 @@ interface Stacks {
 /** Steps kept per session (oldest dropped first). */
 const MAX_STEPS = 200;
 
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /**
  * A settings write of an undo or redo with its compare-and-set base: the value the step expects at its
@@ -144,7 +145,6 @@ const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 export function withBase(c: ActionCall, expect: readonly Expectation[], force: boolean): ActionCall {
   if (c.action !== 'settings.set' && c.action !== 'settings.remove') return c;
   const { base_value: _old, ...params } = c.params;
-  void _old;
   const x = force ? undefined : expect.find((e) => e.path === params['path']);
   return { action: c.action, params: x ? { ...params, base_value: x.value } : params };
 }
@@ -153,7 +153,7 @@ export function withBase(c: ActionCall, expect: readonly Expectation[], force: b
 export function canonical(v: unknown): string {
   if (v === undefined || v === null) return 'null';
   if (Array.isArray(v)) return `[${v.map(canonical).join(',')}]`;
-  if (isObject(v)) {
+  if (isObj(v)) {
     return `{${Object.keys(v)
       .sort()
       .map((k) => `${JSON.stringify(k)}:${canonical(v[k])}`)
@@ -173,7 +173,7 @@ function stepTitle(call: ActionCall, made?: string): string {
     case 'session.create':
       return `new session ${made ?? ''}${path ? ` from ${path}` : ''}`.trim();
     default:
-      return getAction(call.action)?.title.toLowerCase() ?? call.action;
+      return findAction(call.action, 'service')?.title.toLowerCase() ?? call.action;
   }
 }
 
@@ -182,15 +182,15 @@ function left(call: ActionCall, result: unknown): Expectation[] {
   // An applied Refine x2 left each count of its reply's edits at `after`; its undo (a settings.set of each
   // count back to `before`) is checked against them and sends them as `base_value`, as a settings.set step's undo does
   if (call.action === 'mesh.refine') {
-    if (call.params['apply'] !== true || !isObject(result) || !Array.isArray(result['edits'])) return [];
+    if (call.params['apply'] !== true || !isObj(result) || !Array.isArray(result['edits'])) return [];
     return (result['edits'] as unknown[])
-      .filter(isObject)
+      .filter(isObj)
       .filter((e) => typeof e['path'] === 'string')
       .map((e) => ({ path: e['path'] as string, value: (e['after'] ?? null) as JsonValue }));
   }
   const path = typeof call.params['path'] === 'string' ? call.params['path'] : null;
   if (path === null) return [];
-  if (call.action === 'settings.set') return [{ path, value: isObject(result) && 'value' in result ? ((result['value'] ?? null) as JsonValue) : null }];
+  if (call.action === 'settings.set') return [{ path, value: isObj(result) && 'value' in result ? ((result['value'] ?? null) as JsonValue) : null }];
   if (call.action === 'settings.remove') return [{ path, value: null }];
   return [];
 }
@@ -217,7 +217,7 @@ export class History {
       if (s) this.forget(s);
       return;
     }
-    const a = getAction(e.action);
+    const a = findAction(e.action, 'service');
     if (!a?.undo) return;
     const scope = e.action === 'session.create' ? (e.session ?? null) : sessionOfCall(e);
     if (!scope) return;
@@ -362,7 +362,7 @@ export class History {
         const r = await this.dispatcher.dispatchCall(withBase(c, expect, options.force === true), { origin: dir });
         if (!r.ok) {
           if (r.error.code === SETTINGS_CONFLICT && replies.length === 0) {
-            const data = isObject(r.error.data) ? r.error.data : {};
+            const data = isObj(r.error.data) ? r.error.data : {};
             const path = typeof data['path'] === 'string' ? data['path'] : String(c.params['path'] ?? '');
             const x = expect.find((e) => e.path === path);
             return { kind: 'conflict', direction: dir, title: step.title, scope, rows: [{ path, expected: x?.value ?? null, now: (data['current_value'] ?? null) as JsonValue }] };
@@ -406,7 +406,7 @@ export class History {
       const r = await this.dispatcher.dispatchCall({ action: 'settings.get', params: { session: scope, path: x.path } }, { origin: 'undo' });
       if (!r.ok && r.error.code === 1001) return 'gone';
       // a path the engine does not find is absent (it answers -32602), like a value of null
-      const now = r.ok && isObject(r.result) ? ((r.result['value'] ?? null) as JsonValue) : null;
+      const now = r.ok && isObj(r.result) ? ((r.result['value'] ?? null) as JsonValue) : null;
       if (canonical(now) !== canonical(x.value)) rows.push({ path: x.path, expected: x.value, now });
     }
     return rows;

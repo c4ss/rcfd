@@ -145,19 +145,19 @@ export default function CommandPalette({ request }: { request: PaletteRequest })
       setStep((s) => (s.kind === 'pick' && s.entry === e && s.param === p ? { ...s, choices } : s));
       return;
     }
-    if (!formDone && formParams(e).length > 0) return show({ kind: 'form', entry: e, values });
+    if (!formDone && formParams(e).length > 0) { show({ kind: 'form', entry: e, values }); return; }
     const why = valuesReason(e, values, envRef.current);
-    if (why) return show({ kind: 'detail', entry: e, reason: why });
+    if (why) { show({ kind: 'detail', entry: e, reason: why }); return; }
     const confirmation = confirmationFor(e, values, envRef.current);
-    if (confirmation) return show({ kind: 'confirm', entry: e, values, confirmation });
+    if (confirmation) { show({ kind: 'confirm', entry: e, values, confirmation }); return; }
     await run(e, values);
   };
 
   const start = (e: PaletteEntry) => {
-    if (e.id === 'palette.open') return toList();
-    if (e.id === 'help.shortcuts') return show({ kind: 'shortcuts' });
+    if (e.id === 'palette.open') { toList(); return; }
+    if (e.id === 'help.shortcuts') { show({ kind: 'shortcuts' }); return; }
     const reason = unavailableReason(e, envRef.current);
-    if (reason) return show({ kind: 'detail', entry: e, reason });
+    if (reason) { show({ kind: 'detail', entry: e, reason }); return; }
     void next(e, {});
   };
 

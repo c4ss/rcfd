@@ -25,6 +25,7 @@ import {
   type SitesState,
 } from '../../shared/sites.js';
 import { TERMINAL_STATES } from './runs.js';
+import { isObj, obj } from '../../shared/json.js';
 
 type Env = Readonly<Record<string, string | undefined>>;
 
@@ -68,8 +69,8 @@ function engineCommand(exe: string, args: readonly string[], cwd: string | undef
       done = true;
       clearTimeout(timer);
       if (afterExit) clearTimeout(afterExit);
-      child.stdout?.destroy();
-      child.stderr?.destroy();
+      child.stdout.destroy();
+      child.stderr.destroy();
       resolve({ code: exitCode, out, err, failure });
     };
     const child = spawn(exe, [...args], { ...(cwd ? { cwd } : {}), stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
@@ -122,10 +123,10 @@ export class SiteChoices {
 
   private async load(): Promise<Record<string, string>> {
     try {
-      const v = JSON.parse(await readFile(this.file, 'utf8')) as { format?: unknown; projects?: unknown };
-      if (v?.format !== CHOICES_FORMAT || typeof v.projects !== 'object' || v.projects === null) return {};
+      const v = obj(JSON.parse(await readFile(this.file, 'utf8')));
+      if (v['format'] !== CHOICES_FORMAT || !isObj(v['projects'])) return {};
       const out: Record<string, string> = {};
-      for (const [k, s] of Object.entries(v.projects as Record<string, unknown>)) if (isSiteName(s)) out[k] = s;
+      for (const [k, s] of Object.entries(v['projects'])) if (isSiteName(s)) out[k] = s;
       return out;
     } catch {
       return {};
@@ -323,7 +324,7 @@ export async function readRunSite(folder: string, run: string, site: string): Pr
  */
 export class RunSites {
   /** run.json's `site` by run id (null: a local run). */
-  private recorded = new Map<string, string | null>();
+  private readonly recorded = new Map<string, string | null>();
   private last: Readonly<Record<string, RunSite>> = {};
 
   constructor(

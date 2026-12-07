@@ -6,7 +6,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { ListBox, ListBoxItem } from 'react-aria-components';
 import type { JsonObject, JsonValue } from '../../shared/actions/params.js';
 import { availability, dispatch } from '../actions/index.js';
-import { equivalents, getAction, SETTINGS_CONFLICT } from '../../shared/actions/registry.js';
+import { equivalents, SETTINGS_CONFLICT } from '../../shared/actions/registry.js';
+import { findAction } from '../../shared/actions/all.js';
 import { Button, EmptyMark, Icon, Quiet, StatePictogram, Switch, TextField } from '../ui/index.js';
 import { Settings, useSettings, type SettingConflict, type SettingsContext } from './context.js';
 import { filledCollections, keyCount, search, sectionOf, sections, setCount, setKeys, type Section } from './disclosure.js';
@@ -426,7 +427,7 @@ export function SettingsSurface({ model, session, address, settingsEpoch, stateE
         </nav>
 
         <main className="st-col" ref={mainRef} aria-labelledby="st-view-title">
-          {!editable && setAvail.available === false && (
+          {!setAvail.available && (
             <div className="st-banner" role="status" data-words="exception">
               {setAvail.reason} Values are shown read-only.
             </div>
@@ -624,7 +625,7 @@ function CheckView({ check, onGo }: { check: CheckResult | 'running' | { failed:
 }
 
 function LastView({ last, address }: { last: LastChange; address: string | null }) {
-  const action = getAction(last.action)!;
+  const action = findAction(last.action, 'service')!;
   const eq = equivalents(action, last.params, address ?? undefined);
   const path = String(last.params['path'] ?? '');
   return (

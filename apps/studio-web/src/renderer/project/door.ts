@@ -7,19 +7,13 @@
 // `runAction(id, params)`, an action of src/shared/actions/runs.ts, and asks `runActionAvailability` and
 // `runActionConfirmation` for its state and words; the main process checks the action again and makes the engine call.
 import type { ProjectState, ProjectView, RunActionResult, TrashOutcome, TrashWhat } from '../../shared/project.js';
-import {
-  contextOf,
-  getRunAction,
-  runAvailability,
-  runConfirmation,
-  type Confirmation,
-  type RunActionId,
-  type RunActionParams,
-  type RunAvailability,
-} from '../../shared/actions/runs.js';
+import { contextOf, runAvailability, runConfirmation, type Confirmation, type RunActionId, type RunActionParams } from '../../shared/actions/runs.js';
+import { findAction } from '../../shared/actions/all.js';
+import type { Availability } from '../../shared/actions/params.js';
 
 import { NO_PLAN, type RunnerPlan } from '../../shared/runner-lifetime.js';
 import { NO_SITES, SITE_RUN_CASE, type SiteCheckResult, type SitesState } from '../../shared/sites.js';
+import { lifetime } from '../../shared/lifetime.js';
 
 const NOT_REACHED = 'The request did not reach the Studio’s main process';
 
@@ -42,15 +36,15 @@ async function dispatchRun(action: string, params: Readonly<Record<string, unkno
 
 /** Follows the main process's project state; returns the function that stops following. */
 export function watchProjectState(listener: (s: ProjectState) => void): () => void {
-  let live = true;
+  const life = lifetime();
   const id = window.studio.onPush((p) => {
-    if (live && p.kind === 'project.state') listener(p.state);
+    if (life.alive() && p.kind === 'project.state') listener(p.state);
   });
   void window.studio.request('project.state', {}).then((r) => {
-    if (live && r.ok) listener(r.result);
+    if (life.alive() && r.ok) listener(r.result);
   });
   return () => {
-    live = false;
+    life.end();
     window.studio.offPush(id);
   };
 }
@@ -101,8 +95,8 @@ export async function runAction<Id extends RunActionId>(id: Id, params: RunActio
 }
 
 /** Whether a run-control action is available on this view, and why not. */
-export function runActionAvailability<Id extends RunActionId>(id: Id, params: Partial<RunActionParams<Id>>, view: ProjectView | null): RunAvailability {
-  const a = getRunAction(id)!;
+export function runActionAvailability<Id extends RunActionId>(id: Id, params: Partial<RunActionParams<Id>>, view: ProjectView | null): Availability {
+  const a = findAction(id, 'run')!;
   const p = params as Record<string, unknown>;
   return runAvailability(a, view ? contextOf(view, p) : { project: false }, p);
 }
@@ -110,7 +104,7 @@ export function runActionAvailability<Id extends RunActionId>(id: Id, params: Pa
 /** The words of the confirmation the action asks for, or null. */
 export function runActionConfirmation<Id extends RunActionId>(id: Id, params: RunActionParams<Id>, view: ProjectView): Confirmation | null {
   const p = params as Record<string, unknown>;
-  return runConfirmation(getRunAction(id)!, contextOf(view, p), p);
+  return runConfirmation(findAction(id, 'run')!, contextOf(view, p), p);
 }
 
 /**

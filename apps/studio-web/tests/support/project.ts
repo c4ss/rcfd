@@ -4,30 +4,17 @@
 import type { ElectronApplication, Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync } from 'node:fs';
 import { cp, mkdir, mkdtemp, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { ProjectState } from '../../src/shared/project.js';
 import { ProjectServer } from '../../src/main/project/server.js';
-import { checkoutRelease } from '../../src/main/engine/locate.js';
-import { appRoot } from './rcfd.js';
+import { appRoot, findEngineBin } from './rcfd.js';
 import { Store } from '../../src/main/data/tsstore.js';
 
-const exe = process.platform === 'win32' ? 'rcfd-mcp.exe' : 'rcfd-mcp';
 export const repoRoot = path.resolve(appRoot, '..', '..');
 
-/** rcfd-mcp: RCFD_MCP_BIN, then the checkout's engine folder (checkoutRelease, as the Studio), then target/release above. */
-export function findMcp(): string | null {
-  const candidates: string[] = [];
-  if (process.env['RCFD_MCP_BIN']) candidates.push(process.env['RCFD_MCP_BIN']);
-  candidates.push(path.join(checkoutRelease(process.env, appRoot), exe));
-  for (let dir = appRoot; ; dir = path.dirname(dir)) {
-    candidates.push(path.join(dir, 'target', 'release', exe));
-    if (path.dirname(dir) === dir) break;
-  }
-  return candidates.find((c) => existsSync(c)) ?? null;
-}
+export const findMcp = (): string | null => findEngineBin('rcfd-mcp', 'RCFD_MCP_BIN');
 
 export const NO_MCP = 'rcfd-mcp was not found: build it with `cargo build --release -p rcfd-mcp`, or set RCFD_MCP_BIN to its path';
 

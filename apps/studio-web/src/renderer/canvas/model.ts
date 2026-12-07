@@ -88,7 +88,7 @@ export function runIdParts(text: string): TextPart[] {
   const re = / ?\(r-\d{8}T\d{6}-[0-9a-f]{4}\)|r-\d{8}T\d{6}-[0-9a-f]{4}/g;
   let at = 0;
   for (const m of text.matchAll(re)) {
-    const i = m.index ?? 0;
+    const i = m.index;
     if (i > at) out.push({ text: text.slice(at, i), hidden: false });
     out.push({ text: m[0], hidden: true });
     at = i + m[0].length;

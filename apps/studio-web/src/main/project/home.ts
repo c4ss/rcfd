@@ -6,7 +6,7 @@
 import { existsSync } from 'node:fs';
 import { readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
-import { FIRST_WATCH_MS, type CreateWhere, type EngineStatus, type OpenFailure, type PickResult, type ProjectState, type ProjectTool, type ProjectView, type RunActionResult, type TrashOutcome, type TrashWhat } from '../../shared/project.js';
+import { FIRST_WATCH_MS, type CreateWhere, type EngineStatus, type OpenFailure, type PickResult, type ProjectState, type ProjectTool, type RunActionResult, type TrashOutcome, type TrashWhat } from '../../shared/project.js';
 import { initProjectCli, rcfdBeside, type InitResult } from './create.js';
 import { ensureRunnerCli, type ControlDeps } from './control.js';
 import { filesUnder, type Names } from './listing.js';
@@ -101,7 +101,7 @@ export class ProjectHome {
   private opening: string | null = null;
   private failure: OpenFailure | null = null;
   private recentView: ProjectState['recent'] = [];
-  private listeners = new Set<(s: ProjectState) => void>();
+  private readonly listeners = new Set<(s: ProjectState) => void>();
   private openSeq = 0;
   private readonly now: () => string;
   /** The timer that checks a not-a-project folder for its project file, and that folder. */
@@ -279,9 +279,9 @@ export class ProjectHome {
     const timer = setInterval(() => {
       if (!existsSync(path.join(folder, PROJECT_FILE))) return;
       this.stopWatch();
-      if (this.opening === null && (this.failure)?.folder === folder) void this.open(folder);
+      if (this.opening === null && this.failure?.folder === folder) void this.open(folder);
     }, ms);
-    timer.unref?.();
+    timer.unref();
     this.watch = { folder, timer };
   }
 
@@ -334,7 +334,7 @@ export class ProjectHome {
           // there, so a run whose site was removed keeps its badge; a local run adds nothing to the view
           ...(this.siteCommands ? { runSites: (f: string) => new RunSites(f, () => true) } : {}),
         },
-        (view) => this.onView(session, view),
+        () => this.onView(session),
       );
     } catch (e) {
       if (seq === this.openSeq) {
@@ -447,7 +447,7 @@ export class ProjectHome {
     return r;
   }
 
-  private onView(session: ProjectSession | null, _view: ProjectView): void {
+  private onView(session: ProjectSession | null): void {
     if (session !== null && session === this.session) this.emit();
   }
 

@@ -10,13 +10,13 @@
 // confirmation. tests/unit/run-control.spec.ts checks every action against the engine's sources and its inventory
 // Tests/e2e/run-control.spec.ts runs each one against the real engine.
 //
-// They live beside the service registry rather than in ACTIONS: ACTIONS is the one action per service method of the
-// allow-list (tests/unit/actions-registry.spec.ts), and these call no service method. RUN_ACTIONS is the list a command
-// palette adds to ACTIONS.
+// The site start `site.run_case` is a run action too, kept out of the palette (`palette: false`): the run bar starts it.
 //
 // Shared by the renderer, the main process and the tests: no Node or DOM types.
-import { paramsProblem, toJsonSchema, type JsonObject, type JsonValue, type ParamsOf, type ParamsSpec } from './params.js';
+import { paramsProblem, type JsonObject, type JsonValue, type ParamsOf, type ParamsSpec } from './params.js';
 import type { ProjectView } from '../project.js';
+import { isSiteName, LOCAL } from '../sites.js';
+import type { Availability } from './params.js';
 
 /** The tools of the engine's project server that run control calls; all of them have the access class `execute`. */
 export const RUN_CONTROL_TOOLS = ['start_run', 'pause_run', 'resume_run', 'cancel_run'] as const;
@@ -88,9 +88,12 @@ export interface RunActionSpec<P extends ParamsSpec> {
   unavailable?(ctx: RunActionContext, p: Partial<ParamsOf<P>>): string | null;
   confirm?(ctx: RunActionContext, p: ParamsOf<P>): Confirmation;
   readonly expect: RunExpect;
+  /** False: not a palette command (the site start, run from the run bar's Where).*/
+  readonly palette?: false;
 }
 
 export interface RegisteredRunAction extends RunActionSpec<ParamsSpec> {
+  readonly kind: 'run';
   readonly id: RunActionId;
   readonly effect: 'change';
 }
@@ -132,6 +135,19 @@ const caseProblem = (ctx: RunActionContext, c: string | undefined): string | nul
 };
 
 const runner = (...args: string[]) => ['rcfd-runner', ...args];
+
+/** The queue options of `rcfd-runner start`. */
+const queueFlags = (p: { priority?: number; threads?: number; mem_mb?: number; set?: readonly string[] }): string[] => [
+  ...(p.priority !== undefined ? ['--priority', String(p.priority)] : []),
+  ...(p.threads !== undefined ? ['--threads', String(p.threads)] : []),
+  ...(p.mem_mb !== undefined ? ['--mem-mb', String(p.mem_mb)] : []),
+  ...(p.set ?? []).flatMap((s) => ['--set', s]),
+];
+
+const setProblem = (set: readonly string[] | undefined): string | null => {
+  const bad = (set ?? []).find((s) => !s.includes('='));
+  return bad !== undefined ? `“${bad}” is not a setting for the run: write each one as path=value (solver.max_iterations=500).` : null;
+};
 
 const SPECS = {
   'project.run_case': action({
@@ -179,25 +195,10 @@ const SPECS = {
       if (p.set !== undefined && p.set.length > 0) out['set'] = [...p.set];
       return out;
     },
-    cli: (p, project) =>
-      runner(
-        'start',
-        p.case,
-        ...(p.priority !== undefined ? ['--priority', String(p.priority)] : []),
-        ...(p.threads !== undefined ? ['--threads', String(p.threads)] : []),
-        ...(p.mem_mb !== undefined ? ['--mem-mb', String(p.mem_mb)] : []),
-        ...(p.set ?? []).flatMap((s) => ['--set', s]),
-        '--project',
-        project,
-      ),
+    cli: (p, project) => runner('start', p.case, ...queueFlags(p), '--project', project),
     cliNote:
       'rcfd-runner start writes no line in the project journal; start_run does (who: start_run). rcfd-runner start has no store plan: with store plan, the settings the plan added are in start_run’s answer (store.set) and in the run’s run.json, to pass as --set.',
-    unavailable: (ctx, p) => {
-      const c = caseProblem(ctx, p.case);
-      if (c) return c;
-      const bad = (p.set ?? []).find((s) => !s.includes('='));
-      return bad !== undefined ? `“${bad}” is not a setting for the run: write each one as path=value (solver.max_iterations=500).` : null;
-    },
+    unavailable: (ctx, p) => caseProblem(ctx, p.case) ?? setProblem(p.set),
     expect: 'new_run',
   }),
   // The run again as it ran, from its own case snapshot, through the engine
@@ -320,30 +321,51 @@ const SPECS = {
     unavailable: (ctx) => (ctx.project === false ? NO_PROJECT : null),
     expect: 'runner',
   }),
+  'site.run_case': action({
+    title: 'Run the case on a site',
+    description:
+      'Start a run of a project case on a remote site of the user’s sites file: the run is queued here, its inputs are sent to the site, the site runs it, and its folder here is kept up to date from the site; outputs and fields are copied back when it ends.',
+    group: 'run',
+    params: {
+      case: caseParam,
+      site: { type: 'string', description: 'A site of the user’s sites file (rcfd site list), confirmed once.' },
+      priority: { type: 'integer', optional: true, description: 'Higher runs first among the queued runs (default 0).' },
+      threads: { type: 'integer', optional: true, minimum: 1, maximum: 256, description: 'Solver threads of the run (default 1).' },
+      mem_mb: { type: 'integer', optional: true, minimum: 1, description: 'Memory the site’s runner books for the run, MB (default: its estimate).' },
+      set: { type: 'string-array', optional: true, description: 'Settings for this run only, each path=value (rcfd run --set), in order.' },
+    },
+    engine: { kind: 'runner', command: 'start' },
+    mcpNote:
+      'start_run takes site only for a site with assistant = true in the sites file; the Studio starts the run with rcfd-runner start --site, a direct action of the user, after the dry run of start_run gives the store plan’s settings.',
+    cli: (p, project) => runner('start', p.case, ...queueFlags(p), '--site', p.site, '--project', project),
+    cliNote:
+      'The Studio adds the store plan’s settings (from start_run’s dry run) as --set entries before the run’s own, so the line it shows after the run is the one it ran. rcfd-runner start writes no line in the project journal.',
+    unavailable: (ctx, p) => {
+      const c = caseProblem(ctx, p.case);
+      if (c) return c;
+      if (p.site !== undefined && (!isSiteName(p.site) || p.site === LOCAL)) return `“${p.site}” is not a site name of the sites file (letters, digits, _ and -).`;
+      return setProblem(p.set);
+    },
+    expect: 'new_run',
+    palette: false,
+  }),
 } satisfies Record<string, RunActionSpec<ParamsSpec>>;
 
 export type RunActionId = keyof typeof SPECS;
 export type RunActionParams<Id extends RunActionId> = ParamsOf<(typeof SPECS)[Id]['params']>;
 
-export const RUN_ACTIONS: readonly RegisteredRunAction[] = Object.entries(SPECS).map(([id, spec]) =>
-  Object.freeze({ ...(spec as RunActionSpec<ParamsSpec>), id: id as RunActionId, effect: 'change' as const }),
-);
-
-const BY_ID = new Map(RUN_ACTIONS.map((a) => [a.id as string, a]));
-
-export function getRunAction(id: string): RegisteredRunAction | undefined {
-  return BY_ID.get(id);
-}
+export const RUN_ACTIONS: readonly RegisteredRunAction[] = (Object.keys(SPECS) as RunActionId[]).map((id) => {
+  const spec: RunActionSpec<ParamsSpec> = SPECS[id];
+  return Object.freeze({ ...spec, kind: 'run', id, effect: 'change' });
+});
 
 /** Null when `params` fits the action's schema. */
 export function runParamsProblem(a: RegisteredRunAction, params: unknown): string | null {
   return paramsProblem(a.params, params);
 }
 
-export type RunAvailability = { readonly available: true } | { readonly available: false; readonly reason: string };
-
 /** Whether the action can be dispatched in this context, and why not (in words, with the way out). */
-export function runAvailability(a: RegisteredRunAction, ctx: RunActionContext = {}, params: Record<string, unknown> = {}): RunAvailability {
+export function runAvailability(a: RegisteredRunAction, ctx: RunActionContext = {}, params: Record<string, unknown> = {}): Availability {
   const reason = a.unavailable?.(ctx, params as never) ?? null;
   return reason ? { available: false, reason } : { available: true };
 }
@@ -370,23 +392,6 @@ export function runEquivalents(a: RegisteredRunAction, params: JsonObject, proje
 /** A command line for display: each word quoted when it needs it (POSIX shell rules). */
 export function commandLine(argv: readonly string[]): string {
   return argv.map((w) => (/^[A-Za-z0-9_./:=@+,-]+$/.test(w) ? w : `'${w.replaceAll("'", `'\\''`)}'`)).join(' ');
-}
-
-/** The palette and help view of a run action. */
-export function describeRunAction(a: RegisteredRunAction) {
-  return {
-    id: a.id,
-    title: a.title,
-    description: a.description,
-    group: a.group,
-    effect: a.effect,
-    params: toJsonSchema(a.params),
-    engine: a.engine.kind === 'mcp' ? `mcp:${a.engine.tool}` : `cli:rcfd-runner ${a.engine.command}`,
-    mcp: a.engine.kind === 'mcp' ? a.engine.tool : null,
-    mcpNote: a.mcpNote ?? null,
-    cli: `rcfd-runner ${a.cli({ case: '<case>', run: '<run>' }, '<project>').slice(1).join(' ')}`,
-    confirms: a.confirm !== undefined,
-  };
 }
 
 // ---- the context from the project view (main process and renderer alike)

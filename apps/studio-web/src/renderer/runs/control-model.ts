@@ -1,14 +1,10 @@
 // What the run list shows of the run-control requests, as pure functions of the view the main process pushes
 // (src/shared/project.ts, RunRequest), so the unit tests check them without a window. Every state shown is the
 // runner's, as the engine answered; a request only says what was asked and whether the runner has acted on it yet.
-import { getRunAction as getF807Action } from '../../shared/actions/runs.js';
-import { getFirstRunAction } from '../../shared/actions/first.js';
-import { getSiteRunAction } from '../../shared/sites.js';
+import { findAction } from '../../shared/actions/all.js';
 import type { RunEntry, RunRequest } from '../../shared/project.js';
 import { clock } from './model.js';
 
-/** Run control's actions and the first path's (src/shared/actions/first.ts): the site's (src/shared/sites.ts). */
-const getRunAction = (id: string) => getF807Action(id) ?? getFirstRunAction(id) ?? getSiteRunAction(id);
 
 /**
  * The run list with the runs this window started that the engine's list does not hold yet: start_run answered with the
@@ -20,7 +16,7 @@ export function withStartedRuns(items: readonly RunEntry[], requests: readonly R
   const listed = new Set(items.map((r) => r.id));
   const extra: RunEntry[] = [];
   for (const q of requests) {
-    if (q.outcome !== 'accepted' || q.run === null || listed.has(q.run) || getRunAction(q.action)?.expect !== 'new_run') continue;
+    if (q.outcome !== 'accepted' || q.run === null || listed.has(q.run) || findAction(q.action, 'run')?.expect !== 'new_run') continue;
     listed.add(q.run);
     extra.push({ id: q.run, case: q.case ?? '', created: q.at, state: q.state ?? 'queued', step: 0, time: null, metrics: {} });
   }
@@ -67,7 +63,7 @@ const ASKED: Record<string, string> = {
 
 /** The sentence of a request in the run list: what was asked, when, and what it waits for. */
 export function requestWords(q: RunRequest): string {
-  const asked = ASKED[q.action] ?? getRunAction(q.action)?.title ?? q.action;
+  const asked = ASKED[q.action] ?? findAction(q.action, 'run')?.title ?? q.action;
   if (q.outcome === 'refused') return `${asked.replace(/ requested$/, '')} refused: ${q.failure?.problem ?? 'the engine refused it.'}`;
   // What the engine's store plan applies to a run the Studio started (the case set no store)
   const s = q.store;

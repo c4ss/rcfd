@@ -12,6 +12,7 @@ import { caseDoor } from '../case/door.js';
 import { caseHash } from '../case/hash.js';
 import { StateMark } from '../ui/index.js';
 import { clock, inFolder } from './format.js';
+import { lifetime } from '../../shared/lifetime.js';
 
 /** A case file: what the engine reads as a case. */
 export const isCaseFile = (p: string): boolean => /\.(toml|json)$/i.test(p);
@@ -27,23 +28,23 @@ const UNSAVED_POLL_MS = 3000;
 export function useUnsavedCases(folder: string): ReadonlyMap<string, string> {
   const [paths, setPaths] = useState<ReadonlyMap<string, string>>(new Map());
   useEffect(() => {
-    let live = true;
+    const life = lifetime();
     const read = async () => {
       const s = await caseDoor.state();
-      if (!live || !s.ok) return;
+      if (!life.alive() || !s.ok) return;
       const mine = s.result.bindings.filter((b) => b.folder === folder);
       const out = new Map<string, string>();
       for (const b of [...mine].sort((x, y) => x.openedAt.localeCompare(y.openedAt))) {
         const st = await caseDoor.status(b.session);
         if (st.ok && st.result.pending.count > 0) out.set(b.path, b.session);
       }
-      if (!live) return;
+      if (!life.alive()) return;
       setPaths((was) => (was.size === out.size && [...out].every(([p, s]) => was.get(p) === s) ? was : out));
     };
     void read();
     const t = setInterval(() => void read(), UNSAVED_POLL_MS);
     return () => {
-      live = false;
+      life.end();
       clearInterval(t);
     };
   }, [folder]);

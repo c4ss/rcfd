@@ -12,6 +12,7 @@ import { caseHash } from '../case/hash.js';
 import { commandHandler } from '../commands/host.js';
 import { clock } from './format.js';
 import { activityOf, latestByClaude, registrationWords, whyOf, type ActivityTarget } from './activity.js';
+import { lifetime } from '../../shared/lifetime.js';
 
 export { registrationWords } from './activity.js';
 
@@ -119,15 +120,15 @@ export function ClaudeCodePanel({ folder, onClose }: { folder: string; onClose: 
   const [busy, setBusy] = useState<'status' | 'register' | 'copy' | null>('status');
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
-    let live = true;
+    const life = lifetime();
     setBusy('status');
     void claudeCodeActions.status().then((r) => {
-      if (!live) return;
+      if (!life.alive()) return;
       setS(r);
       setBusy(null);
     });
     return () => {
-      live = false;
+      life.end();
     };
   }, [folder]);
   useEffect(() => ref.current?.focus(), []);

@@ -23,6 +23,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { FNV_BASIS, fnv64, fnv64Update, type Fnv } from './fnv.js';
+import { isObj } from '../../shared/json.js';
 
 export const STORE_FILE = 'store.rts';
 const VERSION = 1;
@@ -120,7 +121,6 @@ interface ReaderHooks {
   wrongStride?: boolean;
 }
 
-const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isCount = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0;
 
 /** A snapshot directory as serde would accept it into `SnapDir` (types and enum names), else a StoreError. */
@@ -158,7 +158,7 @@ export class Store {
   private fd: number;
   private len: number;
   private readonly mesh: MeshPrefix;
-  private snaps: SnapInfo[];
+  private readonly snaps: SnapInfo[];
   private source: IndexSource;
   private readonly footerReason: string;
   private meshVerified = false;

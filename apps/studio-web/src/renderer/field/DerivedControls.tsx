@@ -26,6 +26,7 @@ import {
   type Layers,
   type Rake,
 } from './derived.js';
+import { lifetime } from '../../shared/lifetime.js';
 
 function DerivedIcon({ kind }: { kind: DerivedKind }) {
   return (
@@ -160,13 +161,13 @@ export function useDerived(store: StoreRef, snapshot: number | null, args: Deriv
       setState({ kind: 'off' });
       return;
     }
-    let live = true;
+    const life = lifetime();
     const key = pictureKey(storeKey, snapshot, args);
     const tag = `${tagBase}-${args.kind}-${snapshot}`.slice(0, 64);
     setState((s) => (s.kind === 'on' ? { ...s, loading: true } : s));
     void (async () => {
       const r = await loadDerived(store, snapshot, args, { tag });
-      if (!live) return;
+      if (!life.alive()) return;
       if (!r.ok) {
         if (r.error.code === 'cancelled') return;
         setState({ kind: 'error', key, message: `${what} could not be made by the engine: ${r.error.message}` });
@@ -182,7 +183,7 @@ export function useDerived(store: StoreRef, snapshot: number | null, args: Deriv
       setState({ kind: 'on', key, glb, loading: false });
     })();
     return () => {
-      live = false;
+      life.end();
       void cancelLoads(tag);
     };
     // `store` is named by storeKey, `args` by argsKey

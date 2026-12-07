@@ -55,7 +55,7 @@ export function initTheme(): void {
 export async function setTheme(next: ThemeSetting): Promise<void> {
   adopt({ setting: next, systemDark: systemDark() });
   const r = await window.studio.request('app.setTheme', { setting: next });
-  if (r.ok) return adopt(r.result);
+  if (r.ok) { adopt(r.result); return; }
   // the main process refused or is gone: the window shows what it holds
   const now = await window.studio.request('app.theme', {});
   if (now.ok) adopt(now.result);

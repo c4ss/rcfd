@@ -12,18 +12,19 @@ import { Select } from '../ui/index.js';
 import { DecisionPanel } from '../history/DecisionPanel.js';
 import { checkSite, listSites, runOnSite } from '../project/door.js';
 import './sites.css';
+import { lifetime } from '../../shared/lifetime.js';
 
 /** The user's sites as the engine lists them, read when `key` changes (a project opened or closed). */
 export function useSites(key: string | null): { state: SitesState; reload: () => void } {
   const [state, setState] = useState<SitesState>(NO_SITES);
   const [n, setN] = useState(0);
   useEffect(() => {
-    let live = true;
+    const life = lifetime();
     void listSites().then((s) => {
-      if (live) setState(s);
+      if (life.alive()) setState(s);
     });
     return () => {
-      live = false;
+      life.end();
     };
   }, [key, n]);
   return { state, reload: () => setN((x) => x + 1) };

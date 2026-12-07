@@ -1,6 +1,7 @@
-// The reason (why) of a change shown with who and what, read from the feed, in the header's activity
-// line and in the process view's rows on Claude's canvas. The packaged Studio has a copy of the quick-start project
-// open; the test is the MCP client Claude Code would be: it spawns `rcfd-mcp --project <folder>` and makes
+// The reason (why) of a change shown with who and what, read from the feed, in the header's activity line (Home tab)
+// and in the process view's rows on Claude's canvas. The packaged Studio has a copy of the quick-start project open; the
+// test is the MCP client Claude Code would be: it spawns `rcfd-mcp --project <folder>` and makes changes with reasons;
+// A4 and A5 append journal lines by hand (a reason of 600 code points, a reason that is a number).
 import { expect, test, type Page } from '@playwright/test';
 import { appendFileSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -162,20 +163,28 @@ test('A2, A3: every journaled step of the case shows who and why in the process 
 });
 
 test('A4, A5: a reason over 500 code points is cut, a reason that is not a string reads "not given"', async () => {
-  // The record of the first set-up, which looked for the activity line on the Canvas tab (it is
-  // drawn on the Home tab only); see reason-f273-a1.spec.ts
-  test.skip(true, 'ADR 0837 amendment 1: the defective set-up of A4 and A5; see reason-f273-a1.spec.ts');
   test.setTimeout(120_000);
+  const shown = await client!.ok('show_view', { view: VIEW, reason: 'F-273 e2e A4, A5' });
+  expect(shown['studios']).toBe(1);
+  await rowsShow(Date.now(), journal().filter((l) => l['path'] === CASE || l['case'] === CASE).length);
   const before = (await rowLines(page)).length;
-  let t0 = appendLine(LONG);
   const cut = `${[...LONG].slice(0, 500).join('')}…`;
-  times['S5-line'] = await activityShows(t0, `changed ${CASE}`, cut, true);
+  // (a)
+  let t0 = appendLine(LONG);
   times['S5-row'] = await rowsShow(t0, before + 1);
-  expect(await page.locator('.ph-activity-why').getAttribute('data-reason-cut')).toBe('true');
   expect((await rowLines(page)).at(-1)!.cut).toBe('true');
+  // (b)
+  t0 = Date.now();
+  await page.getByRole('tab', { name: 'Home' }).click();
+  times['S5-line'] = await activityShows(t0, `changed ${CASE}`, cut, true);
+  expect(await page.locator('.ph-activity-why').getAttribute('data-reason-cut')).toBe('true');
+  // (c)
   t0 = appendLine(42);
   times['S6-line'] = await activityShows(t0, `changed ${CASE}`, 'not given', false);
+  // (d)
+  t0 = Date.now();
+  await page.getByRole('tab', { name: 'Canvas' }).click();
   times['S6-row'] = await rowsShow(t0, before + 2);
   expect((await rowLines(page)).at(-1)!.why).toBe('none');
-  for (const k of ['S5-line', 'S5-row', 'S6-line', 'S6-row']) expect(times[k], k).toBeLessThanOrEqual(LIMIT_MS);
+  for (const k of ['S5-row', 'S5-line', 'S6-line', 'S6-row']) expect(times[k], k).toBeLessThanOrEqual(LIMIT_MS);
 });

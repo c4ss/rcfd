@@ -34,14 +34,11 @@ import {
   type SavedPng,
 } from '../../shared/run.js';
 import type { Query } from './series.js';
+import { obj, str, num, type Obj } from '../../shared/json.js';
 
-type Obj = Record<string, unknown>;
-const obj = (v: unknown): Obj => (typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Obj) : {});
-const str = (v: unknown, d = ''): string => (typeof v === 'string' ? v : d);
-const num = (v: unknown, d = 0): number => (typeof v === 'number' && Number.isFinite(v) ? v : d);
 const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 /** The engine's "no such file" (1202), or a path that is not there. */
-const notFound = (e: unknown): boolean => (e as { code?: unknown })?.code === 1202 || /not found|no such file|cannot find/i.test(message(e));
+const notFound = (e: unknown): boolean => obj(e)['code'] === 1202 || /not found|no such file|cannot find/i.test(message(e));
 
 // ---- events and log
 
@@ -154,7 +151,7 @@ const CONFLICT = 1200;
 /** The engine's error codes of a refusal: the runner's checks (1003), an argument it does not take (-32602). */
 const REFUSED = [1003, -32602];
 
-const codeOf = (e: unknown): unknown => (e as { code?: unknown })?.code;
+const codeOf = (e: unknown): unknown => obj(e)['code'];
 
 /** The engine's answer of `runner_config` (or `set_runner_config`) as the panel shows it. */
 export function budgetsOf(state: unknown, undo: boolean): RunnerBudgets {

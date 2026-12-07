@@ -6,6 +6,7 @@ import { LinePlot, PLOT_INSET, type Backend } from './linePlot.js';
 import { Extent, linearAxis, logAxis, type Axis } from './range.js';
 import type { SeriesData } from './series.js';
 import type { LineStyle } from './style.js';
+import { lifetime } from '../../shared/lifetime.js';
 
 interface PlotFrameProps {
   /** The series to draw, by name; the map's identity or `version` changes when they change. */
@@ -64,19 +65,19 @@ export function PlotFrame({ series, version, log, xCaption, height, children, xA
     size();
     const ro = new ResizeObserver(size);
     ro.observe(area);
-    let alive = true;
+    const life = lifetime();
     plot.init().then(
       (backend) => {
-        if (!alive) return;
+        if (!life.alive()) return;
         setRenderer({ kind: 'ready', backend });
         size();
       },
       (e: unknown) => {
-        if (alive) setRenderer({ kind: 'failed', reason: e instanceof Error ? e.message : String(e) });
+        if (life.alive()) setRenderer({ kind: 'failed', reason: e instanceof Error ? e.message : String(e) });
       },
     );
     return () => {
-      alive = false;
+      life.end();
       ro.disconnect();
       plot.dispose();
       plotRef.current = null;

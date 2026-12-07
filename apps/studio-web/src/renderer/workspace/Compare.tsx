@@ -21,6 +21,7 @@ import { Select, StatePictogram, Tooltip } from '../ui/index.js';
 import { runComparison } from './door.js';
 import { COMPARE_ICON, COMPARE_NAME, type CompareMode } from './compare-model.js';
 import './compare.css';
+import { lifetime } from '../../shared/lifetime.js';
 
 export type { CompareMode } from './compare-model.js';
 
@@ -305,12 +306,12 @@ export function useComparison(a: RunRow | null, b: RunRow | null): { comparison:
   const live = a && b ? `${a.state}/${a.step}/${b.state}/${b.step}` : '';
   useEffect(() => {
     if (!a || !b) return;
-    let alive = true;
+    const life = lifetime();
     void runComparison(a.id, b.id).then((r) => {
-      if (alive) setGot({ key, comparison: r.ok ? r.result : null, error: r.ok ? null : r.error.message });
+      if (life.alive()) setGot({ key, comparison: r.ok ? r.result : null, error: r.ok ? null : r.error.message });
     });
     return () => {
-      alive = false;
+      life.end();
     };
     // the runs are named by `key`; `live` changes with their state and step
   }, [key, live]);

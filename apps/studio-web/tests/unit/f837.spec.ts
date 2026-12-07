@@ -16,7 +16,8 @@ import { runDetail } from '../../src/main/project/runs.js';
 import { cellsOutside, domainText, fixedRange, lengthText, lengthUnitOf, pngName, scaleBar, STORE_LENGTH_UNIT } from '../../src/renderer/field/viewExtras.js';
 import { ICON_NAMES } from '../../src/renderer/ui/pictogramPaths.js';
 import { STUDIO_COMMANDS, GROUP_ORDER } from '../../src/shared/commands/studio.js';
-import { getRunAction, runEquivalents } from '../../src/shared/actions/runs.js';
+import { runEquivalents } from '../../src/shared/actions/runs.js';
+import { findAction } from '../../src/shared/actions/all.js';
 
 test.describe('a run’s log and events', () => {
   test('events in words: state changes, the runner’s and the solver’s warnings, stops, other events cut', () => {
@@ -302,7 +303,7 @@ test.describe('the palette and the run action', () => {
 
   // restated for: the Studio's own start is the store plan by default now; none stays an explicit choice
   test('Run again with fields stored is start_run’s store plan; the default is store plan (ADR 0737)', () => {
-    const q = getRunAction('project.queue_case')!;
+    const q = findAction('project.queue_case', 'run')!;
     expect(runEquivalents(q, { case: 'cases/a.toml', store: 'plan' }, '/p').mcp).toEqual({ tool: 'start_run', arguments: { case: 'cases/a.toml', store: 'plan' } });
     expect(runEquivalents(q, { case: 'cases/a.toml' }, '/p').mcp).toEqual({ tool: 'start_run', arguments: { case: 'cases/a.toml', store: 'plan' } });
     expect(runEquivalents(q, { case: 'cases/a.toml', store: 'none' }, '/p').mcp).toEqual({ tool: 'start_run', arguments: { case: 'cases/a.toml', store: 'none' } });

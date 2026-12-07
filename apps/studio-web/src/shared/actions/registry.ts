@@ -18,12 +18,14 @@
 // Shared by the renderer, the main process and the tests: no Node or DOM types.
 import {
   SERVICE_CONTROL_METHODS,
-  SERVICE_METHODS,
   type ServiceMethod,
   type ServiceReply,
   type ServiceState,
 } from '../service.js';
-import { paramsProblem, sessionParams, toJsonSchema, type JsonObject, type JsonValue, type ParamsOf, type ParamsSpec } from './params.js';
+import { isObj } from '../json.js';
+import { paramsProblem, sessionParams, type Availability, type JsonObject, type JsonValue, type ParamsOf, type ParamsSpec } from './params.js';
+
+export type { Availability } from './params.js';
 
 /** What the caller knows when it asks whether an action is available. Anything left out counts as unknown. */
 export interface ActionContext {
@@ -33,7 +35,6 @@ export interface ActionContext {
   readonly session?: { readonly id: string; readonly state?: string } | null;
 }
 
-export type Availability = { readonly available: true } | { readonly available: false; readonly reason: string };
 
 /** One action with its parameters: a log entry, a step of a script, an undo step. */
 export interface ActionCall {
@@ -91,6 +92,7 @@ interface ActionSpec<P extends ParamsSpec> {
 
 /** An entry of the registry: a spec with its id and what follows from its method. */
 export interface RegisteredAction extends ActionSpec<ParamsSpec> {
+  readonly kind: 'service';
   /** The service method the action calls, and its id. */
   readonly id: ServiceMethod;
   /** `read` for a method of SERVICE_READ_METHODS, `change` for one of SERVICE_CONTROL_METHODS. */
@@ -246,7 +248,7 @@ const SPECS = {
     undo: {
       before: (p) => ({ action: 'settings.get', params: { session: p.session, path: p.path } }),
       inverse: (p, _result, before) =>
-        before?.ok && isObject(before.result) && 'value' in before.result
+        before?.ok && isObj(before.result) && 'value' in before.result
           ? [{ action: 'settings.set', params: { session: p.session, path: p.path, value: before.result['value'] as JsonValue } }]
           : null,
       note: 'Restores the old value; a setting that did not exist before (a new named entry) has no inverse here.',
@@ -262,7 +264,7 @@ const SPECS = {
     undo: {
       before: (p) => ({ action: 'settings.get', params: { session: p.session, path: p.path } }),
       inverse: (p, _result, before) =>
-        before?.ok && isObject(before.result) && isObject(before.result['value'])
+        before?.ok && isObj(before.result) && isObj(before.result['value'])
           ? leaves(p.path, before.result['value'] as JsonObject).map(([path, value]) => ({ action: 'settings.set', params: { session: p.session, path, value } }))
           : null,
       note: 'Sets each value the entry had again, one setting at a time (the service makes a named entry from its first setting).',
@@ -311,9 +313,9 @@ const SPECS = {
     unavailable: (ctx) => (busy(ctx) ? IN_PROGRESS : null),
     undo: {
       inverse: (p, result) => {
-        if (p.apply !== true || !isObject(result) || !Array.isArray(result['edits'])) return null;
+        if (p.apply !== true || !isObj(result) || !Array.isArray(result['edits'])) return null;
         const edits = result['edits'] as unknown[];
-        const back = edits.filter(isObject).map((e) => ({ action: 'settings.set', params: { session: p.session, path: String(e['path']), value: e['before'] as JsonValue } }));
+        const back = edits.filter(isObj).map((e) => ({ action: 'settings.set', params: { session: p.session, path: String(e['path']), value: e['before'] as JsonValue } }));
         return back.length > 0 ? back : null;
       },
       note: 'Sets each count back to its value before the refine.',
@@ -471,14 +473,8 @@ const CONTROL = new Set<string>(SERVICE_CONTROL_METHODS);
 /** Every registered action, in registry order. */
 export const ACTIONS: readonly RegisteredAction[] = (Object.keys(SPECS) as ActionId[]).map((id) => {
   const s: ActionSpec<ParamsSpec> = SPECS[id];
-  return Object.freeze({ ...s, id, effect: CONTROL.has(id) ? 'change' : 'read' });
+  return Object.freeze({ ...s, kind: 'service', id, effect: CONTROL.has(id) ? 'change' : 'read' });
 });
-
-const BY_ID = new Map<string, RegisteredAction>(ACTIONS.map((a) => [a.id, a]));
-
-export function getAction(id: string): RegisteredAction | undefined {
-  return BY_ID.get(id);
-}
 
 // ---- what follows from a spec
 
@@ -536,34 +532,12 @@ export function equivalents(a: RegisteredAction, params: JsonObject, address: st
   };
 }
 
-/** The palette and help view of an action: everything but the functions. */
-export function describeAction(a: RegisteredAction) {
-  return {
-    id: a.id,
-    title: a.title,
-    description: a.description,
-    group: a.group,
-    effect: a.effect,
-    params: toJsonSchema(a.params),
-    service: a.id,
-    cli: `rcfd call ${a.id} <json-params>`,
-    mcp: a.mcp.tool,
-    mcpNote: a.mcp.note ?? null,
-    undoable: a.undo !== undefined,
-    undoNote: a.undo?.note ?? null,
-  };
-}
-
 // ---- helpers
-
-function isObject(v: unknown): v is Record<string, unknown> {
-  return typeof v === 'object' && v !== null && !Array.isArray(v);
-}
 
 /** The settings under `path` as [dotted path, value] pairs, objects opened down to their non-object values. */
 function leaves(path: string, v: JsonObject): [string, JsonValue][] {
   return Object.entries(v).flatMap(([k, x]): [string, JsonValue][] =>
-    isObject(x) && Object.keys(x).length ? leaves(`${path}.${k}`, x) : [[`${path}.${k}`, x]],
+    isObj(x) && Object.keys(x).length ? leaves(`${path}.${k}`, x) : [[`${path}.${k}`, x]],
   );
 }
 
@@ -575,11 +549,5 @@ function stripUndefined(o: Record<string, JsonValue | undefined>): JsonObject {
 
 /** The `session` of a result, when it has one. */
 export function sessionOf(result: unknown): string | null {
-  return isObject(result) && typeof result['session'] === 'string' ? result['session'] : null;
-}
-
-/** Every method of the allow-list that no action calls. */
-export function methodsWithoutAction(): ServiceMethod[] {
-  const used = new Set<string>(ACTIONS.map((a) => a.id));
-  return SERVICE_METHODS.filter((m) => !used.has(m));
+  return isObj(result) && typeof result['session'] === 'string' ? result['session'] : null;
 }

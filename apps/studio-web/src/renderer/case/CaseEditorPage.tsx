@@ -10,7 +10,7 @@ import { abortable, beginWork, cancelHook } from '../work/work.js';
 import { WorkProgress } from '../work/WorkProgress.js';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import type { CaseDoorState, CaseSources, CaseStatus, ConflictView, CreatedCase, FileCheck, SaveOutcome } from '../../shared/case.js';
-import { CASE_ACTIONS } from '../../shared/case.js';
+import { findAction } from '../../shared/actions/all.js';
 import { useCommandHandlers } from '../commands/host.js';
 import type { JsonValue } from '../../shared/actions/params.js';
 import type { ProjectState } from '../../shared/project.js';
@@ -31,6 +31,8 @@ import { confirmClose } from './closeGuard.js';
 import { MeshPreview } from './MeshPreview.js';
 import '../settings/settings.css';
 import './case.css';
+import { lifetime } from '../../shared/lifetime.js';
+import { numOrNull, obj, str } from '../../shared/json.js';
 
 /** Keys of a pending save listed by name; the rest are counted. */
 const LISTED_KEYS = 12;
@@ -40,7 +42,7 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 const fileName = (p: string) => p.split('/').pop() ?? p;
 const clock = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString() : 'not yet');
 
-const CLAUDE = (id: string) => CASE_ACTIONS.find((a) => a.id === id)!;
+const CLAUDE = (id: string) => findAction(id, 'case')!;
 
 function useRoute(): CaseRoute | null {
   const [route, setRoute] = useState(() => caseRoute(location.hash));
@@ -68,10 +70,10 @@ function useEngine(): { service: ServiceState | null; model: CaseModel | null; s
   const instance = service?.instance ?? 0;
   useEffect(() => {
     if (!connected) return;
-    let live = true;
+    const life = lifetime();
     void dispatch('settings.schema', { ui: true }).then((r) => {
-      if (!live) return;
-      if (!r.ok) return setSchemaError(r.error.message);
+      if (!life.alive()) return;
+      if (!r.ok) { setSchemaError(r.error.message); return; }
       try {
         setModel(caseModel(r.result));
         setSchemaError(null);
@@ -80,7 +82,7 @@ function useEngine(): { service: ServiceState | null; model: CaseModel | null; s
       }
     });
     return () => {
-      live = false;
+      life.end();
     };
   }, [connected, instance]);
   return { service, model, schemaError };
@@ -217,8 +219,8 @@ function FileOpenView() {
     if (started.current) return;
     started.current = true;
     void openCaseFile().then((r) => {
-      if (r === null) return replaceHash(caseHash.index);
-      if (!r.ok) return setFailure(r.failure);
+      if (r === null) { replaceHash(caseHash.index); return; }
+      if (!r.ok) { setFailure(r.failure); return; }
       replaceHash(caseHash.session(r.session));
     });
   }, []);
@@ -253,7 +255,7 @@ function OpenView({ path, replaces }: { path: string; replaces: string | null })
     if (started.current) return;
     started.current = true;
     void openCase(path).then(async (r) => {
-      if (!r.ok) return setFailure(r.failure);
+      if (!r.ok) { setFailure(r.failure); return; }
       if (replaces && replaces !== r.session) {
         await dispatch('session.close', { session: replaces });
         await caseDoor.forget(replaces);
@@ -336,7 +338,7 @@ function NewCaseView({ project }: { project: ProjectState | null }) {
   useEffect(() => {
     if (!open) return;
     void caseDoor.sources().then((r) => {
-      if (!r.ok) return setError(r.error.message);
+      if (!r.ok) { setError(r.error.message); return; }
       setSources(r.result);
       setFrom(r.result.templates[0] ?? r.result.examples[0] ?? null);
       if (r.result.templates.length === 0) setKind('example');
@@ -350,7 +352,7 @@ function NewCaseView({ project }: { project: ProjectState | null }) {
     setRefused(null);
     const r = await caseDoor.create(name.trim(), { kind, name: from });
     setBusy(false);
-    if (!r.ok) return setRefused(r.error.message);
+    if (!r.ok) { setRefused(r.error.message); return; }
     location.hash = caseHash.open(r.result.path);
   };
 
@@ -486,7 +488,7 @@ function EditorView({ session, engine, project, setTitle, setStateWord }: Editor
   useEffect(() => {
     if (!connected) return;
     let stop: (() => void) | null = null;
-    let live = true;
+    const life = lifetime();
     void watchEvents((batch) => {
       let settings = batch.missed > 0;
       let state = batch.missed > 0;
@@ -498,11 +500,11 @@ function EditorView({ session, engine, project, setTitle, setStateWord }: Editor
       if (settings || state) setEpochs((x) => ({ settings: x.settings + (settings ? 1 : 0), state: x.state + (state ? 1 : 0) }));
     }, session).then((r) => {
       if (!r.ok) return;
-      if (live) stop = r.result;
+      if (life.alive()) stop = r.result;
       else r.result();
     });
     return () => {
-      live = false;
+      life.end();
       stop?.();
     };
   }, [connected, service?.instance, session]);
@@ -563,7 +565,7 @@ function EditorView({ session, engine, project, setTitle, setStateWord }: Editor
     <SettingsSurface
       model={model}
       session={session}
-      address={service?.address ?? null}
+      address={service.address}
       settingsEpoch={epochs.settings}
       stateEpoch={epochs.state}
       aside={<CasePanel status={status} refresh={refresh} settingsEpoch={epochs.settings} />}
@@ -701,7 +703,7 @@ function CasePanel({ status, refresh, settingsEpoch }: { status: CaseStatus; ref
     }
     // A file outside a project is read again by the service, then this session is closed
     void openPickedFile(b.file).then(async (r) => {
-      if (!r.ok) return setNotice({ kind: 'failed', message: r.failure.message });
+      if (!r.ok) { setNotice({ kind: 'failed', message: r.failure.message }); return; }
       await dispatch('session.close', { session: b.session });
       await caseDoor.forget(b.session);
       replaceHash(caseHash.session(r.session));
@@ -754,15 +756,17 @@ function CasePanel({ status, refresh, settingsEpoch }: { status: CaseStatus; ref
       work.end();
     }
     setBusy(null);
-    if (!r.ok) return setMeshCheck({ failed: r.error.message });
-    const x = r.result as { ok?: unknown; patches?: { name?: unknown }[]; report?: { n_cells?: unknown; errors?: unknown; warnings?: unknown } };
+    if (!r.ok) { setMeshCheck({ failed: r.error.message }); return; }
+    const x = obj(r.result);
+    const report = obj(x['report']);
+    const patches = x['patches'];
     const strings = (v: unknown) => (Array.isArray(v) ? v.map((s) => (typeof s === 'string' ? s : JSON.stringify(s))) : []);
     setMeshCheck({
-      ok: x.ok === true,
-      cells: typeof x.report?.n_cells === 'number' ? x.report.n_cells : null,
-      patches: Array.isArray(x.patches) ? x.patches.map((p) => String(p?.name ?? '')) : [],
-      errors: strings(x.report?.errors),
-      warnings: strings(x.report?.warnings),
+      ok: x['ok'] === true,
+      cells: numOrNull(report['n_cells']),
+      patches: Array.isArray(patches) ? patches.map((p) => str(obj(p)['name'])) : [],
+      errors: strings(report['errors']),
+      warnings: strings(report['warnings']),
     });
   };
 
@@ -899,7 +903,7 @@ function CasePanel({ status, refresh, settingsEpoch }: { status: CaseStatus; ref
             {busy === 'mesh-check' ? 'Checking the mesh' : 'Check the mesh'}
           </Button>
           {/* The icon with its name as the tooltip */}
-          <IconButton icon="refine" label="Refine the mesh x2" onPress={() => void refine()} isDisabled={busy !== null || settings.editable === false} />
+          <IconButton icon="refine" label="Refine the mesh x2" onPress={() => void refine()} isDisabled={busy !== null || !settings.editable} />
           {!outsideFile && (
             <Button onPress={() => void checkFile()} isDisabled={busy !== null || file.state === 'missing'}>
               {busy === 'check' ? 'Checking the file' : 'Check the saved file'}

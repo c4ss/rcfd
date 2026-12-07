@@ -23,6 +23,7 @@ import { RunsView } from '../runs/RunsView.js';
 import { runRows, shownState, timeIsQuiet, timeNote, timeText, unknownWord, type RunRow } from '../runs/model.js';
 import { cancelOpening, projectActions, watchProjectState } from './door.js';
 import { useWorkWhile, WorkProgress } from '../work/WorkProgress.js';
+import { ListTable, type ListColumn } from '../ui/ListTable.js';
 import { caseHash } from '../case/hash.js';
 import { closeProject } from '../case/closeGuard.js';
 import { CaseRunButton, RunFailure } from '../runs/RunControls.js';
@@ -323,7 +324,7 @@ function focusLater(...selectors: string[]): void {
     requestAnimationFrame(() => {
       for (const sel of selectors) {
         const el = document.querySelector<HTMLElement>(sel);
-        if (el) return el.focus();
+        if (el) { el.focus(); return; }
       }
     }),
   );
@@ -360,7 +361,12 @@ function OpenProject({ view, state }: { view: ProjectView; state: ProjectState }
   // for the palette to offer first
   useCommandFact('selectedRun', run);
   useCommandHandlers({
-    'go.home': { run: () => (setTab('home'), focusLater('.ph-views [role="tab"][aria-selected="true"]')) },
+    'go.home': {
+      run: () => {
+        setTab('home');
+        focusLater('.ph-views [role="tab"][aria-selected="true"]');
+      },
+    },
     'go.runs': {
       run: (a) => {
         if (typeof a['run'] === 'string') setRun(a['run']);
@@ -764,66 +770,50 @@ export function CasesTable({
   onRunResult: (r: RunActionResult) => void;
   unsaved: ReadonlyMap<string, string>;
 }) {
-  return (
-    <table className="ph-table">
-      <thead>
-        <tr>
-          <th scope="col">Case file</th>
-          <th scope="col">Mesh file</th>
-          <th scope="col" className="ph-num">
-            Runs
-          </th>
-          <th scope="col">
-            <span className="sr-only">Last change</span>
-          </th>
-          <th scope="col">
-            <span className="sr-only">Edit</span>
-          </th>
-          <th scope="col">
-            <span className="sr-only">Run</span>
-          </th>
-          <th scope="col">
-            <span className="sr-only">Trash</span>
-          </th>
-        </tr>
-      </thead>
-      <tbody data-words="data">
-        {cases.map((c) => (
-          <tr key={c.path} data-path={c.path}>
-            <th scope="row" className="ph-name-cell">
-              {inFolder(c.path, 'cases')}
-              {unsaved.has(c.path) && <UnsavedMark path={c.path} session={unsaved.get(c.path)!} />}
-              {c.unread && (
-                <span className="ph-unread" data-words="exception">
-                  <StateMark state="failed" label="failed to read" />
-                  <span>{c.unread}</span>
-                </span>
-              )}
-            </th>
-            <td>{c.meshes.length > 0 ? c.meshes.map((m) => inFolder(m, 'meshes')).join(', ') : <Dash words="none in meshes/" />}</td>
-            <td className="ph-num">
-              {c.runs}
-            </td>
-            <td className="ph-change-cell">
-              <Changed at={changed.get(c.path)} />
-            </td>
-            <td className="ph-edit-cell" data-words="chrome">
-              {/* The case editor opens the file into a service session through the engine */}
-              <Button variant="chip" onPress={() => void (location.hash = caseHash.open(c.path))} aria-label={`Edit ${c.path}`}>
-                Edit
-              </Button>
-            </td>
-            <td className="rc-case-run" data-words="chrome">
-              <CaseRunButton view={view} casePath={c.path} onResult={onRunResult} />
-            </td>
-            <td className="ph-trash-cell" data-words="chrome">
-              <TrashButton folder={view.folder} target={caseTarget(c.path, unsaved.get(c.path))} />
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
+  const columns: ListColumn<CaseEntry>[] = [
+    {
+      head: 'Case file',
+      cell: (c) => {
+        const session = unsaved.get(c.path);
+        return (
+          <>
+            {inFolder(c.path, 'cases')}
+            {session !== undefined && <UnsavedMark path={c.path} session={session} />}
+            {c.unread && (
+              <span className="ph-unread" data-words="exception">
+                <StateMark state="failed" label="failed to read" />
+                <span>{c.unread}</span>
+              </span>
+            )}
+          </>
+        );
+      },
+    },
+    { head: 'Mesh file', cell: (c) => (c.meshes.length > 0 ? c.meshes.map((m) => inFolder(m, 'meshes')).join(', ') : <Dash words="none in meshes/" />) },
+    { head: 'Runs', num: true, cell: (c) => c.runs },
+    { head: 'Last change', hidden: true, className: 'ph-change-cell', cell: (c) => <Changed at={changed.get(c.path)} /> },
+    {
+      head: 'Edit',
+      hidden: true,
+      className: 'ph-edit-cell',
+      words: () => 'chrome',
+      // The case editor opens the file into a service session through the engine
+      cell: (c) => (
+        <Button variant="chip" onPress={() => void (location.hash = caseHash.open(c.path))} aria-label={`Edit ${c.path}`}>
+          Edit
+        </Button>
+      ),
+    },
+    { head: 'Run', hidden: true, className: 'rc-case-run', words: () => 'chrome', cell: (c) => <CaseRunButton view={view} casePath={c.path} onResult={onRunResult} /> },
+    {
+      head: 'Trash',
+      hidden: true,
+      className: 'ph-trash-cell',
+      words: () => 'chrome',
+      cell: (c) => <TrashButton folder={view.folder} target={caseTarget(c.path, unsaved.get(c.path))} />,
+    },
+  ];
+  return <ListTable rows={cases} columns={columns} rowKey={(c) => c.path} rowAttrs={(c) => ({ 'data-path': c.path })} />;
 }
 
 /** The files of a mesh of several files, as list_meshes counts them. */
@@ -838,131 +828,86 @@ function MeshFiles({ mesh }: { mesh: MeshEntry }) {
 
 /** Also a canvas panel's view of a mesh. */
 export function MeshesTable({ meshes, changed }: { meshes: readonly MeshEntry[]; changed: Map<string, string> }) {
-  return (
-    <table className="ph-table">
-      <thead>
-        <tr>
-          <th scope="col">Mesh</th>
-          <th scope="col">Kind</th>
-          <th scope="col" className="ph-num">
-            Size, kB
-          </th>
-          <th scope="col">Used by</th>
-          <th scope="col">
-            <span className="sr-only">Last change</span>
-          </th>
-        </tr>
-      </thead>
-      <tbody data-words="data">
-        {meshes.map((m) => (
-          <tr key={m.path} data-path={m.path}>
-            <th scope="row" className="ph-name-cell">
-              {inFolder(m.path, 'meshes')}
-            </th>
-            <td>
-              {m.kind === 'openfoam' ? 'OpenFOAM folder, ' : ''}
-              {m.kind === 'openfoam' || m.files > 1 ? <MeshFiles mesh={m} /> : 'file'}
-            </td>
-            <td className="ph-num">{kilobytes(m.bytes)}</td>
-            <td>
-              {m.used_by.length > 0 ? m.used_by.map((c) => inFolder(c, 'cases')).join(', ') : <Dash words="no case names it" />}
-            </td>
-            <td className="ph-change-cell">
-              <Changed at={changed.get(m.path)} />
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
+  const columns: ListColumn<MeshEntry>[] = [
+    { head: 'Mesh', cell: (m) => inFolder(m.path, 'meshes') },
+    {
+      head: 'Kind',
+      cell: (m) => (
+        <>
+          {m.kind === 'openfoam' ? 'OpenFOAM folder, ' : ''}
+          {m.kind === 'openfoam' || m.files > 1 ? <MeshFiles mesh={m} /> : 'file'}
+        </>
+      ),
+    },
+    { head: 'Size, kB', num: true, cell: (m) => kilobytes(m.bytes) },
+    { head: 'Used by', cell: (m) => (m.used_by.length > 0 ? m.used_by.map((c) => inFolder(c, 'cases')).join(', ') : <Dash words="no case names it" />) },
+    { head: 'Last change', hidden: true, className: 'ph-change-cell', cell: (m) => <Changed at={changed.get(m.path)} /> },
+  ];
+  return <ListTable rows={meshes} columns={columns} rowKey={(m) => m.path} rowAttrs={(m) => ({ 'data-path': m.path })} />;
 }
 
 /** Also a canvas table's view of runs. */
 export function RunsTable({ runs, changed, folder }: { runs: readonly RunRow[]; changed: Map<string, string>; folder: string }) {
+  const columns: ListColumn<RunRow>[] = [
+    {
+      head: 'Case and run',
+      cell: (r) => (
+        <>
+          <span className="ph-run-case">{inFolder(r.case.replace(/\\/g, '/'), 'cases') || 'case not recorded'}</span>
+          <span className="ph-run-id">{r.id}</span>
+        </>
+      ),
+    },
+    {
+      head: 'State',
+      words: (r) => (r.state === 'failed' ? 'exception' : 'chrome'),
+      cell: (r) => {
+        const picto = shownState(r);
+        return picto ? <StateMark state={picto} quiet /> : <span className="ui-state ph-state-word">{unknownWord(r.state)}</span>;
+      },
+    },
+    { head: 'Step', num: true, cell: (r) => r.step },
+    // A steady run's solver reports time 0, which is no simulated time; words where the engine has no number
+    {
+      head: 'Time, s',
+      num: true,
+      words: (r) => (timeNote(r) === null ? 'data' : timeIsQuiet(timeNote(r)) ? 'chrome' : 'exception'),
+      cell: (r) => (timeIsQuiet(timeNote(r)) ? <Dash words={timeText(r)} /> : timeText(r)),
+    },
+    { head: 'Created', cell: (r) => dateTime(r.created) },
+    { head: 'Last change', hidden: true, className: 'ph-change-cell', cell: (r) => <Changed at={changed.get(`run:${r.id}`)} /> },
+    // An ended run, or its results, moves to the project trash (the engine refuses one still going)
+    {
+      head: 'Trash',
+      hidden: true,
+      className: 'ph-trash-cell',
+      words: () => 'chrome',
+      cell: (r) =>
+        isTerminalState(r.state) && (
+          <>
+            <TrashButton folder={folder} target={resultsTarget(r.id)} />
+            <TrashButton folder={folder} target={runTarget(r.id)} />
+          </>
+        ),
+    },
+  ];
   return (
-    <table className="ph-table ph-table--runs">
-      <thead>
-        <tr>
-          <th scope="col">Case and run</th>
-          <th scope="col">State</th>
-          <th scope="col" className="ph-num">
-            Step
-          </th>
-          <th scope="col" className="ph-num">
-            Time, s
-          </th>
-          <th scope="col">Created</th>
-          <th scope="col">
-            <span className="sr-only">Last change</span>
-          </th>
-          <th scope="col">
-            <span className="sr-only">Trash</span>
-          </th>
-        </tr>
-      </thead>
-      <tbody data-words="data">
-        {runs.map((r) => {
-          const picto = shownState(r);
-          return (
-            <tr key={r.id} data-run={r.id} className={r.state === 'failed' ? 'ph-row--failed' : undefined}>
-              <th scope="row" className="ph-name-cell">
-                <span className="ph-run-case">{inFolder(r.case.replace(/\\/g, '/'), 'cases') || 'case not recorded'}</span>
-                <span className="ph-run-id">{r.id}</span>
-              </th>
-              <td data-words={r.state === 'failed' ? 'exception' : 'chrome'}>
-                {picto ? <StateMark state={picto} quiet /> : <span className="ui-state ph-state-word">{unknownWord(r.state)}</span>}
-              </td>
-              <td className="ph-num">{r.step}</td>
-              {/* A steady run's solver reports time 0, which is no simulated time; words where the engine has no number */}
-              <td className="ph-num" data-words={timeNote(r) === null ? 'data' : timeIsQuiet(timeNote(r)) ? 'chrome' : 'exception'}>
-                {timeIsQuiet(timeNote(r)) ? <Dash words={timeText(r)} /> : timeText(r)}
-              </td>
-              <td>{dateTime(r.created)}</td>
-              <td className="ph-change-cell">
-                <Changed at={changed.get(`run:${r.id}`)} />
-              </td>
-              {/* An ended run, or its results, moves to the project trash (the engine refuses one still going) */}
-              <td className="ph-trash-cell" data-words="chrome">
-                {isTerminalState(r.state) && (
-                  <>
-                    <TrashButton folder={folder} target={resultsTarget(r.id)} />
-                    <TrashButton folder={folder} target={runTarget(r.id)} />
-                  </>
-                )}
-              </td>
-            </tr>
-          );
-        })}
-      </tbody>
-    </table>
+    <ListTable
+      className="ph-table ph-table--runs"
+      rows={runs}
+      columns={columns}
+      rowKey={(r) => r.id}
+      rowAttrs={(r) => ({ 'data-run': r.id, className: r.state === 'failed' ? 'ph-row--failed' : undefined })}
+    />
   );
 }
 
 function NotesTable({ notes, changed }: { notes: readonly NoteEntry[]; changed: Map<string, string> }) {
-  return (
-    <table className="ph-table">
-      <thead>
-        <tr>
-          <th scope="col">Note</th>
-          <th scope="col">
-            <span className="sr-only">Last change</span>
-          </th>
-        </tr>
-      </thead>
-      <tbody data-words="data">
-        {notes.map((n) => (
-          <tr key={n.path} data-path={n.path}>
-            <th scope="row" className="ph-name-cell">
-              {inFolder(n.path, 'notes')}
-            </th>
-            <td className="ph-change-cell">
-              <Changed at={changed.get(n.path)} />
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
+  const columns: ListColumn<NoteEntry>[] = [
+    { head: 'Note', cell: (n) => inFolder(n.path, 'notes') },
+    { head: 'Last change', hidden: true, className: 'ph-change-cell', cell: (n) => <Changed at={changed.get(n.path)} /> },
+  ];
+  return <ListTable rows={notes} columns={columns} rowKey={(n) => n.path} rowAttrs={(n) => ({ 'data-path': n.path })} />;
 }
 
 function SkippedRuns({ skipped }: { skipped: ProjectView['skippedRuns'] }) {

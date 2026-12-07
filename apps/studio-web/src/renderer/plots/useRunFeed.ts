@@ -6,6 +6,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { dispatch, watchEvents } from '../actions/index.js';
 import type { ServiceEventBatch } from '../../shared/service.js';
 import { MonitorFeed, runKey, type FeedSnapshot, type RunRef } from './feed.js';
+import { lifetime } from '../../shared/lifetime.js';
 
 /** The members of a `run.status` reply the plots use (docs/service-protocol.md). */
 export interface RunStatus {
@@ -41,11 +42,11 @@ export function useRunFeed(run: RunRef | null): RunView {
     const k = runKey(run);
     const f = new MonitorFeed(run, (p) => dispatch('monitors.get', p));
     setFeed(f);
-    let alive = true;
+    const life = lifetime();
     let stop: (() => void) | null = null;
     const readStatus = async () => {
       const r = await dispatch('run.status', { session: run.session });
-      if (!alive) return;
+      if (!life.alive()) return;
       setStatus(r.ok ? { key: k, status: r.result as RunStatus, error: null } : { key: k, status: null, error: r.error.message });
     };
     const onEvents = (b: ServiceEventBatch) => {
@@ -55,7 +56,7 @@ export function useRunFeed(run: RunRef | null): RunView {
     };
     // subscribe before the first fetch, so no sample between the two is missed (increments are by abscissa anyway)
     void watchEvents(onEvents, run.session).then((r) => {
-      if (!alive) {
+      if (!life.alive()) {
         if (r.ok) r.result();
         return;
       }
@@ -64,7 +65,7 @@ export function useRunFeed(run: RunRef | null): RunView {
       void readStatus();
     });
     return () => {
-      alive = false;
+      life.end();
       stop?.();
       f.dispose();
     };

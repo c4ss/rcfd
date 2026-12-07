@@ -34,6 +34,7 @@ import { drawOnDemand } from '../ui/onDemand.js';
 import { FLY_KEYS, ORBIT_KEY_RAD, ViewCamera, ZOOM_KEY, cameraAttributes, flyMove, type Vec3 } from './camera.js';
 import type { PreparedSurface } from './prepare.js';
 import type { SharedCamera } from './sharedCamera.js';
+import { lifetime } from '../../shared/lifetime.js';
 
 export type Backend = { readonly kind: 'webgpu' } | { readonly kind: 'webgl2'; readonly reason: string };
 
@@ -634,16 +635,16 @@ function Scene({ surface, values, valuesPer = 'cell', range, grid, onMoved, onVi
     mat.inv.value = range.invF32;
     surfaceReady.current = true;
     mesh.visible = !surfaceHidden.current;
-    let live = true;
+    const life = lifetime();
     renderer.render(scene, cam);
     void finished(renderer)
       .then(nextFrame)
       .then(() => {
-        if (live) onDrawn?.(values);
+        if (life.alive()) onDrawn?.(values);
       });
     invalidate();
     return () => {
-      live = false;
+      life.end();
     };
     // onDrawn is read when the picture is done; a new callback alone does not redraw
   }, [surface, values, valuesPer, scalars, range, mesh, mat, renderer, scene, cam, invalidate]);
@@ -696,16 +697,16 @@ function Scene({ surface, values, valuesPer = 'cell', range, grid, onMoved, onVi
     // the surface goes while the engine's picture stands in for it (it is shown once its values are in)
     mesh.visible = surfaceReady.current && !surfaceHidden.current;
     const picture = engineCut ?? iso ?? engineArrows ?? streamlines;
-    let live = true;
+    const life = lifetime();
     renderer.render(scene, cam);
     void finished(renderer)
       .then(nextFrame)
       .then(() => {
-        if (live) onPictureDrawn?.(drawable ? picture : null);
+        if (life.alive()) onPictureDrawn?.(drawable ? picture : null);
       });
     invalidate();
     return () => {
-      live = false;
+      life.end();
     };
     // onPictureDrawn is read when the picture is done; `values` and `scalars` change the cut surface's colours
   }, [engineCut, engineArrows, iso, streamlines, surface, values, scalars, range, mesh, cutMesh, isoMesh, engineArrowLines, streamLines, engineMat, renderer, scene, cam, invalidate]);
@@ -724,10 +725,10 @@ function Scene({ surface, values, valuesPer = 'cell', range, grid, onMoved, onVi
       invalidate();
       return;
     }
-    let live = true;
+    const life = lifetime();
     onGridState?.('computing');
     const show = (segments: Float32Array) => {
-      if (!live) return;
+      if (!life.alive()) return;
       lines.geometry.dispose();
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(segments, 3));
@@ -745,19 +746,20 @@ function Scene({ surface, values, valuesPer = 'cell', range, grid, onMoved, onVi
     }
     const id = ++gridIds;
     if (worker) {
-      worker.onmessage = (e: MessageEvent<{ id: number; segments: Float32Array }>) => {
+      const w = worker;
+      w.onmessage = (e: MessageEvent<{ id: number; segments: Float32Array }>) => {
         if (e.data.id === id) show(e.data.segments);
-        worker?.terminate();
+        w.terminate();
       };
-      worker.onerror = () => {
-        worker?.terminate();
+      w.onerror = () => {
+        w.terminate();
         show(gridEdges(surface));
       };
       // copies: the surface stays with the page
       worker.postMessage({ id, points: surface.points.slice(), triangles: surface.triangles.slice(), cells: surface.cells.slice() });
     } else show(gridEdges(surface));
     return () => {
-      live = false;
+      life.end();
       worker?.terminate();
     };
     // onGridState is a reporter only, not a reason to compute again

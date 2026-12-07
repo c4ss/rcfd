@@ -19,6 +19,7 @@ import { STUDIO_SETTINGS_HASH } from '../studio-settings/hash.js';
 import { confirmClose } from '../case/closeGuard.js';
 import { caseDoor } from '../case/door.js';
 import './settings.css';
+import { lifetime } from '../../shared/lifetime.js';
 
 export const SETTINGS_HASH = '#/settings';
 
@@ -68,9 +69,9 @@ export default function SettingsPage() {
   // the schema and the sessions, once per service instance (a restarted service may be another engine version)
   useEffect(() => {
     if (!connected) return;
-    let live = true;
+    const life = lifetime();
     void dispatch('settings.schema', { ui: true }).then((r) => {
-      if (!live) return;
+      if (!life.alive()) return;
       if (!r.ok) {
         setSchemaError(r.error.message);
         return;
@@ -84,7 +85,7 @@ export default function SettingsPage() {
     });
     void listSessions();
     return () => {
-      live = false;
+      life.end();
     };
   }, [connected, instance, listSessions]);
 
@@ -98,7 +99,7 @@ export default function SettingsPage() {
   useEffect(() => {
     if (!connected) return;
     let stop: (() => void) | null = null;
-    let live = true;
+    const life = lifetime();
     void watchEvents((batch) => {
       let settings = false;
       let state = false;
@@ -114,11 +115,11 @@ export default function SettingsPage() {
       if (list) void listSessions();
     }).then((r) => {
       if (!r.ok) return;
-      if (live) stop = r.result;
+      if (life.alive()) stop = r.result;
       else r.result();
     });
     return () => {
-      live = false;
+      life.end();
       stop?.();
     };
   }, [connected, instance, listSessions]);
@@ -224,7 +225,7 @@ export default function SettingsPage() {
       </div>
     );
   } else {
-    body = <SettingsSurface model={model} session={session} address={service?.address ?? null} settingsEpoch={epochs.settings} stateEpoch={epochs.state} />;
+    body = <SettingsSurface model={model} session={session} address={service.address} settingsEpoch={epochs.settings} stateEpoch={epochs.state} />;
   }
 
   return (

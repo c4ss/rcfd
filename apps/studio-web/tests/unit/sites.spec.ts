@@ -5,6 +5,7 @@
 // Studio does nothing while the user has no sites file. The real engine (target/release) answers the check of an exec
 // site when it is built.
 import { expect, test } from '@playwright/test';
+import { findAction } from '../../src/shared/actions/all.js';
 import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -12,8 +13,6 @@ import path from 'node:path';
 import {
   LOCAL,
   NO_SITES,
-  SITE_RUN_ACTIONS,
-  getSiteRunAction,
   isSiteName,
   parseSiteCheck,
   parseSiteList,
@@ -208,8 +207,7 @@ test.describe('the link state of a remote run', () => {
 
 test.describe('the action that starts a run on a site (G16)', () => {
   test('a runner command and its options are the engine’s; no MCP equivalent from the Studio', () => {
-    expect(SITE_RUN_ACTIONS.map((a) => a.id)).toEqual(['site.run_case']);
-    const a = getSiteRunAction('site.run_case')!;
+    const a = findAction('site.run_case', 'run')!;
     expect(a.engine).toEqual({ kind: 'runner', command: 'start' });
     const eq = runEquivalents(a, { case: 'cases/a.toml', site: 'lab', threads: 4, set: ['x=1'] }, PROJECT);
     expect(eq.mcp).toBeNull();
@@ -218,7 +216,7 @@ test.describe('the action that starts a run on a site (G16)', () => {
   });
 
   test('availability: a case of the project, a site name, settings written path=value', () => {
-    const a = getSiteRunAction('site.run_case')!;
+    const a = findAction('site.run_case', 'run')!;
     const ctx = { project: true, cases: ['cases/a.toml'] };
     expect(runAvailability(a, ctx, { case: 'cases/a.toml', site: 'lab' })).toEqual({ available: true });
     expect(runAvailability(a, ctx, { case: 'cases/b.toml', site: 'lab' }).available).toBe(false);

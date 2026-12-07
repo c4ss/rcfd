@@ -21,7 +21,7 @@ import {
   type ConflictRow,
   type ConflictView,
   type CreatedCase,
-  type Diagnostic,
+  diagnosticsOf,
   type FileCheck,
   type FileNow,
   type NewCaseSource,
@@ -30,6 +30,7 @@ import {
 } from '../../shared/case.js';
 import type { EngineStatus } from '../../shared/project.js';
 import { RpcError } from '../service/rpc.js';
+import { num, obj, str, strOrNull, type Obj } from '../../shared/json.js';
 import { journalEntries, pendingChanges, realRemovals, type JournalEntry } from './plan.js';
 import { CaseServer, type ToolServerLike } from './server.js';
 import { testDelay } from '../work/delay.js';
@@ -95,16 +96,6 @@ export function caseRelPath(p: string): string | null {
   if (parts.some((x) => x === '' || x === '.' || x === '..' || x.includes(':'))) return null;
   if (!/\.(toml|json)$/i.test(parts[parts.length - 1]!)) return null;
   return parts.join('/');
-}
-
-function diagnostics(data: unknown): Diagnostic[] {
-  const d = (data as { diagnostics?: unknown } | null)?.diagnostics;
-  if (!Array.isArray(d)) return [];
-  return d.map((x: { path?: unknown; line?: unknown; message?: unknown }) => ({
-    path: typeof x?.path === 'string' ? x.path : '',
-    line: typeof x?.line === 'number' ? x.line : null,
-    message: typeof x?.message === 'string' ? x.message : String(x?.message ?? ''),
-  }));
 }
 
 /** An engine failure as the port's error: the engine's code and message unchanged. */
@@ -185,10 +176,15 @@ export class CaseEditor {
     try {
       return await started;
     } catch (e) {
-      if (this.server?.started === started) this.server = null;
+      this.forgetServer(started);
       throw new CaseRefusal('engine', `The engine's project server could not be started for ${folder}: ${message(e)}`);
     }
   }
+  /** Forgets a server start that failed, unless another start replaced it meanwhile. */
+  private forgetServer(started: Promise<CaseServer>): void {
+    if (this.server?.started === started) this.server = null;
+  }
+
 
   private serial<T>(key: string, fn: () => Promise<T>): Promise<T> {
     const before = this.queues.get(key) ?? Promise.resolve();
@@ -209,9 +205,10 @@ export class CaseEditor {
 
   /** The file's hash as the engine reads it now (`read_project_file`, one byte of text). */
   private async hashOf(server: CaseServer, rel: string): Promise<{ path: string; hash: string; size: number }> {
-    const r = (await server.call('read_project_file', { path: rel, limit: 1 })) as { path?: unknown; hash?: unknown; size?: unknown };
-    if (typeof r?.hash !== 'string') throw new CaseRefusal('engine', `read_project_file ${rel}: the reply has no hash`);
-    return { path: typeof r.path === 'string' ? r.path : rel, hash: r.hash, size: typeof r.size === 'number' ? r.size : 0 };
+    const r = obj(await server.call('read_project_file', { path: rel, limit: 1 }));
+    const hash = strOrNull(r['hash']);
+    if (hash === null) throw new CaseRefusal('engine', `read_project_file ${rel}: the reply has no hash`);
+    return { path: str(r['path'], rel), hash, size: num(r['size']) };
   }
 
   private async journal(session: string): Promise<JournalEntry[]> {
@@ -321,10 +318,9 @@ export class CaseEditor {
     let tmp: string | null = null;
     let error: string | null = null;
     try {
-      const r = (await this.deps.service.call('session.create', { path: file })) as { session?: unknown };
-      tmp = typeof r?.session === 'string' ? r.session : null;
+      tmp = strOrNull(obj(await this.deps.service.call('session.create', { path: file }))['session']);
     } catch (e) {
-      const d = e instanceof RpcError ? diagnostics(e.data) : [];
+      const d = e instanceof RpcError ? diagnosticsOf(e.data) : [];
       error = d.length ? d.map((x) => `${x.path}: ${x.message}`).join('; ') : message(e);
     }
     try {
@@ -336,8 +332,7 @@ export class CaseEditor {
 
   private async valueIn(session: string, p: string): Promise<{ found: true; value: unknown } | { found: false }> {
     try {
-      const r = (await this.deps.service.call('settings.get', { session, path: p })) as { value?: unknown };
-      return { found: true, value: r?.value ?? null };
+      return { found: true, value: obj(await this.deps.service.call('settings.get', { session, path: p }))['value'] ?? null };
     } catch (e) {
       if (codeOf(e) === CODE.INVALID || codeOf(e) === -32602) return { found: false };
       throw engineError(e);
@@ -444,7 +439,7 @@ export class CaseEditor {
           const cur = (x.data as { current_hash?: unknown } | undefined)?.current_hash;
           return { kind: 'conflict', currentHash: typeof cur === 'string' ? cur : null, message: x.message };
         }
-        if (x.code === CODE.INVALID) return { kind: 'refused', message: x.message, diagnostics: diagnostics(x.data) };
+        if (x.code === CODE.INVALID) return { kind: 'refused', message: x.message, diagnostics: diagnosticsOf(x.data) };
         throw x;
       }
       const newHash = typeof r.new_hash === 'string' ? r.new_hash : '';
@@ -534,7 +529,7 @@ export class CaseEditor {
         const cur = (x.data as { current_hash?: unknown } | undefined)?.current_hash;
         return { kind: 'conflict', currentHash: typeof cur === 'string' ? cur : null, message: x.message };
       }
-      if (x.code === CODE.INVALID) return { kind: 'refused', message: x.message, diagnostics: diagnostics(x.data) };
+      if (x.code === CODE.INVALID) return { kind: 'refused', message: x.message, diagnostics: diagnosticsOf(x.data) };
       throw x;
     }
     const newHash = typeof r.new_hash === 'string' ? r.new_hash : '';
@@ -563,10 +558,12 @@ export class CaseEditor {
     } catch (e) {
       throw engineError(e);
     }
-    const nc = tools.find((t) => (t as { name?: unknown })?.name === 'new_case') as { inputSchema?: { properties?: Record<string, { enum?: unknown; description?: unknown }> } } | undefined;
-    const props = nc?.inputSchema?.properties ?? {};
-    const list = (k: string) => (Array.isArray(props[k]?.enum) ? (props[k].enum as unknown[]).filter((x): x is string => typeof x === 'string') : []);
-    const help = (k: string) => (typeof props[k]?.description === 'string' ? (props[k].description) : '');
+    const props = obj(obj(obj(tools.find((t) => obj(t)['name'] === 'new_case'))['inputSchema'])['properties']);
+    const list = (k: string): string[] => {
+      const e = obj(props[k])['enum'];
+      return Array.isArray(e) ? e.filter((x): x is string => typeof x === 'string') : [];
+    };
+    const help = (k: string) => str(obj(props[k])['description']);
     const sources: CaseSources = {
       templates: list('template'),
       examples: list('example'),
@@ -595,9 +592,9 @@ export class CaseEditor {
   private async newCase(args: Record<string, unknown>): Promise<CreatedCase> {
     const server = await this.caseServer();
     try {
-      const r = (await server.call('new_case', args)) as { path?: unknown; hash?: unknown; from?: unknown; data_files?: unknown };
-      const files = Array.isArray(r?.data_files) ? (r.data_files as { path?: unknown }[]).map((f) => String(f?.path ?? '')).filter((x) => x !== '') : [];
-      return { path: String(r?.path ?? ''), hash: String(r?.hash ?? ''), from: String(r?.from ?? ''), dataFiles: files };
+      const r = obj(await server.call('new_case', args));
+      const files = Array.isArray(r['data_files']) ? r['data_files'].map((f) => str(obj(f)['path'])).filter((x) => x !== '') : [];
+      return { path: str(r['path']), hash: str(r['hash']), from: str(r['from']), dataFiles: files };
     } catch (e) {
       throw engineError(e);
     }
@@ -612,29 +609,30 @@ export class CaseEditor {
     const server = await this.caseServer();
     await testDelay('caseCheck', signal);
     if (signal?.aborted) throw cancelledBefore('check');
-    let r: { ok?: unknown; exit_code?: unknown; event?: { diagnostics?: unknown; cells?: unknown; mesh?: { errors?: unknown; warnings?: unknown } } };
+    let r: Obj;
     try {
       const call = server.call('check_case_headless', { path: rel });
-      r = (await (signal
+      r = obj(await (signal
         ? Promise.race([
             call,
             new Promise<never>((_, reject) => signal.addEventListener('abort', () => reject(new CaseRefusal('cancelled', 'The check was cancelled; its result is not shown.')), { once: true })),
           ])
-        : call)) as typeof r;
+        : call));
     } catch (e) {
       if (e instanceof CaseRefusal) throw e;
       throw engineError(e);
     }
-    const ev = r?.event ?? {};
+    const ev = obj(r['event']);
+    const mesh = obj(ev['mesh']);
     const strings = (v: unknown) => (Array.isArray(v) ? v.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))) : []);
     return {
       path: rel,
-      ok: r?.ok === true,
-      exitCode: typeof r?.exit_code === 'number' ? r.exit_code : null,
-      diagnostics: diagnostics(ev),
-      cells: typeof ev.cells === 'number' ? ev.cells : null,
-      meshErrors: strings(ev.mesh?.errors),
-      meshWarnings: strings(ev.mesh?.warnings),
+      ok: r['ok'] === true,
+      exitCode: typeof r['exit_code'] === 'number' ? r['exit_code'] : null,
+      diagnostics: diagnosticsOf(ev),
+      cells: typeof ev['cells'] === 'number' ? ev['cells'] : null,
+      meshErrors: strings(mesh['errors']),
+      meshWarnings: strings(mesh['warnings']),
     };
   }
 }

@@ -10,13 +10,11 @@
 // No Electron import: the unit tests drive it with a fake query.
 import { SERIES_POINTS, UNITS_MAX_BYTES, type RunComparison, type RunSeries, type RunSeriesEntry, type RunValuesAt, type SeriesKind } from '../../shared/run.js';
 import type { ProjectTool } from '../../shared/project.js';
+import { obj, num } from '../../shared/json.js';
 
 /** One query of the open project's read-only server (ProjectHome.query). */
 export type Query = (tool: ProjectTool, args: Record<string, unknown>) => Promise<unknown>;
 
-type Obj = Record<string, unknown>;
-const obj = (v: unknown): Obj => (typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Obj) : {});
-const num = (v: unknown, d = 0): number => (typeof v === 'number' && Number.isFinite(v) ? v : d);
 
 /**
  * The name a plot uses for an engine series name, and its kind: `residuals.continuity` -> `continuity`, `residuals.u`

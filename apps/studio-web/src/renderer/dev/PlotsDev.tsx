@@ -13,6 +13,7 @@ import { MonitorPlot, ResidualPlot, runKey, useRunFeed, type RunRef } from '../p
 import { pictogramOf } from '../plots/words.js';
 import { Button, Select, STATE_WORD, StateMark, StatePictogram, TextField } from '../ui/index.js';
 import './plots-dev.css';
+import { lifetime } from '../../shared/lifetime.js';
 
 interface SessionRow {
   readonly session: string;
@@ -57,15 +58,15 @@ export default function PlotsDev() {
     if (!connected) return;
     void listSessions();
     let stop: (() => void) | null = null;
-    let alive = true;
+    const life = lifetime();
     void watchEvents((b) => {
       if (b.events.some((e) => e.kind !== 'iteration')) void listSessions();
     }).then((r) => {
-      if (!alive && r.ok) r.result();
+      if (!life.alive() && r.ok) r.result();
       else if (r.ok) stop = r.result;
     });
     return () => {
-      alive = false;
+      life.end();
       stop?.();
     };
   }, [connected, instance, listSessions]);

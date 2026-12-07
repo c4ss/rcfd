@@ -76,11 +76,11 @@ export function runDerive(rcfd: string, dir: string, snapshot: number, args: Der
       const out = path.join(tmp, 'picture.glb');
       const stdout = await new Promise<string>((resolve, reject) => {
         stop = reject;
-        if (cancelled) return reject(new DataFailure('cancelled', 'cancelled'));
+        if (cancelled) { reject(new DataFailure('cancelled', 'cancelled')); return; }
         child = execFile(rcfd, ['post', 'derive', dir, ...deriveFlags(snapshot, args), '--out', out], { windowsHide: true, maxBuffer: 1 << 20 }, (err, so, se) => {
           child = null;
           if (cancelled) return;
-          if (err) return reject(engineFailure(String(se), typeof err.code === 'number' ? err.code : null));
+          if (err) { reject(engineFailure(String(se), typeof err.code === 'number' ? err.code : null)); return; }
           resolve(String(so));
         });
       });

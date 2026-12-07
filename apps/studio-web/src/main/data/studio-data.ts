@@ -28,7 +28,7 @@ function delayed(ms: number, make: () => Job<DataWireResult>): Job<DataWireResul
   return {
     promise,
     cancel: (reason = new Failure('cancelled', 'cancelled')) => {
-      if (inner) return inner.cancel(reason);
+      if (inner) { inner.cancel(reason); return; }
       clearTimeout(timer);
       stop?.(reason);
       stop = null;
@@ -56,19 +56,19 @@ export class StudioData implements DataBackend {
       return { promise, cancel: () => undefined };
     }
     let inner: Job<DataWireResult> | null = null;
-    let cancelled: DataFailure | null = null;
+    const cancelled: { reason: DataFailure | null } = { reason: null };
     const promise = (async () => {
       const dir = await this.local.roots.resolve(p);
       if (!dir.ok) throw new DataFailure('not_allowed', dir.message);
-      if (cancelled) throw cancelled;
+      if (cancelled.reason) throw cancelled.reason;
       inner = runDerive(engine.rcfd, dir.dir, snapshot, r.args);
       return inner.promise;
     })();
     return {
       promise,
       cancel: (reason = new DataFailure('cancelled', 'cancelled')) => {
-        cancelled = reason;
-        (inner)?.cancel(reason);
+        cancelled.reason = reason;
+        inner?.cancel(reason);
       },
     };
   }

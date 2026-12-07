@@ -174,7 +174,7 @@ export class RunnerWatch {
     void this.look();
     if (lookMs > 0) {
       this.timer = setInterval(() => void this.look(), lookMs);
-      this.timer.unref?.();
+      this.timer.unref();
     }
   }
 

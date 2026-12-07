@@ -1,3 +1,4 @@
+import { isObj } from './json.js';
 // The monitor histories of `monitors.get` (format `rcfd-monitors` version 1, crates/rcfd-post/src/monitors.rs) as they
 // cross the service port. Shared by the main process, which packs them, and the renderer, which plots them; no
 // Node or DOM types.
@@ -16,7 +17,6 @@ interface MonitorSeriesWire {
   readonly y: Float64Array | readonly (number | null)[];
 }
 
-const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /** The numbers of a JSON array as f64, `null` as NaN; null when an element is neither a number nor null. */
 function toFloat64(a: readonly unknown[]): Float64Array | null {
@@ -36,10 +36,10 @@ function toFloat64(a: readonly unknown[]): Float64Array | null {
  * nothing the service sent is changed or dropped when the format is not what this code knows.
  */
 export function packMonitors(doc: unknown): unknown {
-  if (!isRecord(doc) || doc['format'] !== 'rcfd-monitors' || !isRecord(doc['series'])) return doc;
+  if (!isObj(doc) || doc['format'] !== 'rcfd-monitors' || !isObj(doc['series'])) return doc;
   const series: Record<string, MonitorSeriesWire> = {};
   for (const [name, s] of Object.entries(doc['series'])) {
-    if (!isRecord(s) || typeof s['unit'] !== 'string' || !Array.isArray(s['x']) || !Array.isArray(s['y'])) return doc;
+    if (!isObj(s) || typeof s['unit'] !== 'string' || !Array.isArray(s['x']) || !Array.isArray(s['y'])) return doc;
     if (s['x'].length !== s['y'].length) return doc;
     const x = toFloat64(s['x']);
     const y = toFloat64(s['y']);

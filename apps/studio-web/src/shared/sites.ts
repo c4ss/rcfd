@@ -16,8 +16,7 @@
 // - The link state of a remote run comes from what the local runner wrote into the run folder (site.json, site.jsonl,
 //   and the events it copied), read in the main process; nothing in the Studio talks to a site (P4). run.json's site is
 //   read whether or not the sites file is there, so a run whose site was removed keeps its badge (P7).
-import type { ParamsSpec } from './actions/params.js';
-import type { RegisteredRunAction, RunActionContext, RunActionId, RunActionSpec } from './actions/runs.js';
+import { obj, str, strOrNull } from './json.js';
 
 /** The local machine, always there: today's runs. */
 export const LOCAL = 'local';
@@ -77,10 +76,6 @@ export type SiteCheckResult = { readonly ok: true; readonly check: SiteCheck } |
 export const SITE_OPS = ['list', 'check', 'confirm', 'open'] as const;
 export type SiteOp = (typeof SITE_OPS)[number];
 
-type Obj = Record<string, unknown>;
-const obj = (v: unknown): Obj => (typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Obj) : {});
-const str = (v: unknown, d = ''): string => (typeof v === 'string' ? v : d);
-const strOrNull = (v: unknown): string | null => (typeof v === 'string' ? v : null);
 
 /** The sites of `rcfd site list --json`; entries without a valid name are dropped. */
 export function parseSiteList(v: unknown): SiteListing[] {
@@ -191,64 +186,5 @@ export function runSiteOf(f: RunSiteFiles): RunSite {
 /** Whether the link of a remote run can still change (the main process stops reading a run's files once it is done). */
 export const linkSettled = (r: RunSite): boolean => r.link === 'done' || r.link === 'refused';
 
-// ---- the action that starts a run on a site
-
-const NO_PROJECT = 'No project is open: open a project folder first (Open project folder…).';
-const caseParam = { type: 'string', description: 'The case file, project-relative (cases/cavity.toml).' } as const;
-const siteParam = { type: 'string', description: 'A site of the user’s sites file (rcfd site list), confirmed once.' } as const;
-
-const SITE_PARAMS = {
-  case: caseParam,
-  site: siteParam,
-  priority: { type: 'integer', optional: true, description: 'Higher runs first among the queued runs (default 0).' },
-  threads: { type: 'integer', optional: true, minimum: 1, maximum: 256, description: 'Solver threads of the run (default 1).' },
-  mem_mb: { type: 'integer', optional: true, minimum: 1, description: 'Memory the site’s runner books for the run, MB (default: its estimate).' },
-  set: { type: 'string-array', optional: true, description: 'Settings for this run only, each path=value (rcfd run --set), in order.' },
-} as const;
-
-const RUN_ON_SITE: RunActionSpec<typeof SITE_PARAMS> = {
-  title: 'Run the case on a site',
-  description:
-    'Start a run of a project case on a remote site of the user’s sites file: the run is queued here, its inputs are sent to the site, the site runs it, and its folder here is kept up to date from the site; outputs and fields are copied back when it ends.',
-  group: 'run',
-  params: SITE_PARAMS,
-  engine: { kind: 'runner', command: 'start' },
-  mcpNote:
-    'start_run takes site only for a site with assistant = true in the sites file; the Studio starts the run with rcfd-runner start --site, a direct action of the user, after the dry run of start_run gives the store plan’s settings.',
-  cli: (p, project) => [
-    'rcfd-runner',
-    'start',
-    p.case,
-    ...(p.priority !== undefined ? ['--priority', String(p.priority)] : []),
-    ...(p.threads !== undefined ? ['--threads', String(p.threads)] : []),
-    ...(p.mem_mb !== undefined ? ['--mem-mb', String(p.mem_mb)] : []),
-    ...(p.set ?? []).flatMap((s) => ['--set', s]),
-    '--site',
-    p.site,
-    '--project',
-    project,
-  ],
-  cliNote:
-    'The Studio adds the store plan’s settings (from start_run’s dry run) as --set entries before the run’s own, so the line it shows after the run is the one it ran. rcfd-runner start writes no line in the project journal.',
-  unavailable: (ctx: RunActionContext, p) => {
-    if (ctx.project === false) return NO_PROJECT;
-    if (p.case !== undefined && ctx.cases !== undefined && !ctx.cases.includes(p.case)) {
-      return `${p.case} is not a case file of this project (cases/): it may have been moved or deleted. Choose one of the cases the project lists.`;
-    }
-    if (p.site !== undefined && (!isSiteName(p.site) || p.site === LOCAL)) return `“${String(p.site)}” is not a site name of the sites file (letters, digits, _ and -).`;
-    const bad = (p.set ?? []).find((s) => !s.includes('='));
-    return bad !== undefined ? `“${bad}” is not a setting for the run: write each one as path=value (solver.max_iterations=500).` : null;
-  },
-  expect: 'new_run',
-};
-
-/** The site actions. */
-export const SITE_RUN_ACTIONS: readonly RegisteredRunAction[] = [
-  Object.freeze({ ...(RUN_ON_SITE as unknown as RunActionSpec<ParamsSpec>), id: 'site.run_case' as unknown as RunActionId, effect: 'change' as const }),
-];
-
+/** The run-control action that starts a run on a site (its spec is in src/shared/actions/runs.ts). */
 export const SITE_RUN_CASE = 'site.run_case';
-
-export function getSiteRunAction(id: string): RegisteredRunAction | undefined {
-  return SITE_RUN_ACTIONS.find((a) => (a.id as string) === id);
-}

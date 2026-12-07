@@ -8,7 +8,7 @@ import { expect, test } from '@playwright/test';
 import path from 'node:path';
 import { CASE_ACTIONS, CASE_OPS } from '../../src/shared/case.js';
 import { SERVICE_CONTROL_METHODS, SERVICE_READ_METHODS } from '../../src/shared/service.js';
-import { getAction } from '../../src/shared/actions/registry.js';
+import { findAction } from '../../src/shared/actions/all.js';
 import { parseCaseRequest } from '../../src/main/case/bridge.js';
 import { CaseEditor } from '../../src/main/case/editor.js';
 import { RpcError } from '../../src/main/service/rpc.js';
@@ -178,7 +178,7 @@ test.describe('the estimate line and Refine x2 (ADR 0737)', () => {
     expect(SERVICE_READ_METHODS).toContain('case.facts');
     expect(SERVICE_CONTROL_METHODS).toContain('mesh.refine');
     expect([...SERVICE_READ_METHODS, ...SERVICE_CONTROL_METHODS]).not.toContain('case.save');
-    expect(getAction('case.facts')?.id).toBe('case.facts');
-    expect(getAction('mesh.refine')?.id).toBe('mesh.refine');
+    expect(findAction('case.facts', 'service')?.id).toBe('case.facts');
+    expect(findAction('mesh.refine', 'service')?.id).toBe('mesh.refine');
   });
 });

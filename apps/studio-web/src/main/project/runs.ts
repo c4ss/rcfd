@@ -5,18 +5,14 @@
 // No Electron import: the unit tests drive it with a fake server.
 import { RUN_EVENTS, type Listing, type RunDetail, type RunEntry, type RunFinish, type RunStateChange } from '../../shared/project.js';
 import type { ProjectServerLike } from './server.js';
+import { obj, str, num, strOrNull } from '../../shared/json.js';
 
 /** Pages the Studio reads of a paged list (100 entries each): at most 2000 runs. */
 const MAX_RUN_PAGES = 20;
 const PAGE = 100;
 
-type Obj = Record<string, unknown>;
-const obj = (v: unknown): Obj => (typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Obj) : {});
-const str = (v: unknown, d = ''): string => (typeof v === 'string' ? v : d);
-const num = (v: unknown, d = 0): number => (typeof v === 'number' && Number.isFinite(v) ? v : d);
 /** A number the engine gave, or null when it gave none (JSON null is how it writes a NaN). */
 const finite = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
-const strOrNull = (v: unknown): string | null => (typeof v === 'string' ? v : null);
 
 /** The runs states after which nothing changes (rcfd-project's RunState::is_terminal). */
 export const TERMINAL_STATES: ReadonlySet<string> = new Set(['finished', 'failed', 'cancelled']);

@@ -89,7 +89,7 @@ const isFile = (p: string): boolean => {
  * The engine, found without setup: --no-engine, then --engine-dir,
  * then the variables, then <resources>/bin when packaged or the checkout's target/release with `electron .`. Never PATH.
  */
-const switches = engineSwitches(process.argv, process.defaultApp === true, process.cwd());
+const switches = engineSwitches(process.argv, process.defaultApp, process.cwd());
 for (const p of switches.problems) console.error(`rcfd Studio: ${p}`);
 const engineChoice = chooseEngine(process.env, switches, defaultEngine(process.env, app.isPackaged, process.resourcesPath, app.getAppPath()), isFile);
 
@@ -476,7 +476,7 @@ function openWindow(): void {
     });
   });
   win.once('ready-to-show', () => {
-    if (!HEADLESS) return win.show();
+    if (!HEADLESS) { win.show(); return; }
     win.setIgnoreMouseEvents(true);
     win.showInactive();
     // a window that never has the system focus fires no focus events; the page is told it has the focus, as headless
@@ -502,7 +502,7 @@ void app.whenReady().then(() => {
   if (serviceSetup.mode === 'spawn' && serviceSetup.start === 'project') void service.findRunning();
   else service.start();
   // `rcfd-studio <PROJECT_DIR>` opens that folder (after the recent list is read, so it goes to its head)
-  const asked = projectArgument(process.argv, process.defaultApp === true, process.cwd());
+  const asked = projectArgument(process.argv, process.defaultApp, process.cwd());
   void projects.init().then(() => (asked ? projects.open(asked) : undefined));
   openWindow();
 });
@@ -566,7 +566,7 @@ function askToClose(win: BrowserWindow): Promise<boolean> {
 function closeAnswered(sender: WebContents, n: number, answer: CloseAnswer): void {
   const r = closeRequests.get(n);
   if (!r || r.contents !== sender) return;
-  if (answer === 'asking') return r.ack();
+  if (answer === 'asking') { r.ack(); return; }
   if (answer === 'stop-runs' || answer === 'keep-runs') runnerAnswer = answer === 'stop-runs' ? 'stop' : 'keep';
   r.done(answer !== 'cancel');
 }

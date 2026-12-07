@@ -4,6 +4,7 @@
 import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { RecentProject } from '../../shared/project.js';
+import { obj } from '../../shared/json.js';
 
 export const MAX_RECENT = 10;
 const FORMAT = 'rcfd-studio-recent';
@@ -36,12 +37,15 @@ export function parseRecent(text: string): StoredRecent[] {
   } catch {
     return [];
   }
-  const o = v as { format?: unknown; projects?: unknown };
-  if (o?.format !== FORMAT || !Array.isArray(o.projects)) return [];
+  const o = obj(v);
+  const projects = o['projects'];
+  if (o['format'] !== FORMAT || !Array.isArray(projects)) return [];
   const out: StoredRecent[] = [];
-  for (const p of o.projects as unknown[]) {
-    const r = p as { path?: unknown; opened?: unknown };
-    if (typeof r?.path === 'string' && path.isAbsolute(r.path) && typeof r.opened === 'string') out.push({ path: r.path, opened: r.opened });
+  for (const p of projects) {
+    const r = obj(p);
+    const at = r['path'];
+    const opened = r['opened'];
+    if (typeof at === 'string' && path.isAbsolute(at) && typeof opened === 'string') out.push({ path: at, opened });
     if (out.length === MAX_RECENT) break;
   }
   return out;

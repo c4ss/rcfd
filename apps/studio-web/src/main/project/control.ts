@@ -12,7 +12,6 @@
 import { spawn } from 'node:child_process';
 import {
   contextOf,
-  getRunAction,
   runFacts,
   isTerminalState,
   runAvailability,
@@ -20,13 +19,13 @@ import {
   runParamsProblem,
   type RegisteredRunAction,
 } from '../../shared/actions/runs.js';
-import { getFirstRunAction } from '../../shared/actions/first.js';
-import { getSiteRunAction } from '../../shared/sites.js';
+import { findAction } from '../../shared/actions/all.js';
 import type { JsonObject } from '../../shared/actions/params.js';
 import { BUDGETS_WRITE_TOOL, RUN_SLOW_MS, type ProjectView, type RunActionFailure, type RunActionResult, type RunRequest, type TrashWriteTool } from '../../shared/project.js';
 import { RpcError } from '../service/rpc.js';
 import { StartFailure, type ProjectServerLike } from './server.js';
 import { runnerStarterEnv } from './runner-lifetime.js';
+import { obj, strOrNull, type Obj } from '../../shared/json.js';
 
 export interface ControlDeps {
   /** Starts the folder's run-control server: rcfd-mcp --project <folder>, not read-only. */
@@ -44,14 +43,9 @@ export interface ControlDeps {
 }
 
 const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
-type Obj = Record<string, unknown>;
-const obj = (v: unknown): Obj => (typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Obj) : {});
-const strOrNull = (v: unknown): string | null => (typeof v === 'string' ? v : null);
 
 const preciseNow = (): number => performance.timeOrigin + performance.now();
 
-/** A run-control action, or of the first path. */
-const lookup = (id: string): RegisteredRunAction | undefined => getRunAction(id) ?? getFirstRunAction(id) ?? getSiteRunAction(id);
 
 /** What the action is about, for messages: "run r-...", "cases/cavity.toml", "the project". */
 const target = (p: Readonly<Record<string, unknown>>): string =>
@@ -155,34 +149,30 @@ export function engineFailure(a: RegisteredRunAction, params: Readonly<Record<st
  * the engine refused, and a started runner, are settled at once. Returns `requests` itself when nothing changed.
  */
 export function settle(requests: readonly RunRequest[], view: ProjectView, nowMs: number): readonly RunRequest[] {
-  let changed = false;
   const out = requests.map((r) => {
     if (r.settled) return r;
-    const a = lookup(r.action);
-    let done = r.outcome === 'refused' || !a || a.expect === 'runner';
-    if (!done && r.run) {
-      const f = runFacts(view, r.run);
-      switch (a!.expect) {
-        case 'new_run':
-          done = f !== null;
-          break;
-        case 'paused':
-          done = f !== null && (f.state === 'paused' || isTerminalState(f.state));
-          break;
-        case 'resumed':
-          done = f !== null && f.state !== 'paused';
-          break;
-        case 'ended':
-          done = f !== null && isTerminalState(f.state);
-          break;
-      }
-    }
+    const a = findAction(r.action, 'run');
+    const done = r.outcome === 'refused' || a === undefined || reached(a.expect, r.run ? runFacts(view, r.run) : null);
     const slow = !done && nowMs - r.answeredAt >= RUN_SLOW_MS;
-    if (done === r.settled && slow === r.slow) return r;
-    changed = true;
-    return { ...r, settled: done, slow: done ? false : slow };
+    return done === r.settled && slow === r.slow ? r : { ...r, settled: done, slow };
   });
-  return changed ? out : requests;
+  return out.every((r, i) => r === requests[i]) ? requests : out;
+}
+
+/** Whether the run list shows what the action asked for (`f`: the run as listed, null when it is not). */
+function reached(expect: RegisteredRunAction['expect'], f: ReturnType<typeof runFacts>): boolean {
+  switch (expect) {
+    case 'runner':
+      return true;
+    case 'new_run':
+      return f !== null;
+    case 'paused':
+      return f !== null && (f.state === 'paused' || isTerminalState(f.state));
+    case 'resumed':
+      return f !== null && f.state !== 'paused';
+    case 'ended':
+      return f !== null && isTerminalState(f.state);
+  }
 }
 
 /** The run-control half of an open project: the not-read-only server, and the actions made through it. */
@@ -254,7 +244,7 @@ export class RunControl {
    * has no request; every action that was checked against the run list has one, accepted or refused.
    */
   async dispatch(id: string, params: Readonly<Record<string, unknown>>, view: ProjectView): Promise<RunActionResult> {
-    const a = lookup(id);
+    const a = findAction(id, 'run');
     if (!a) {
       return { ok: false, request: null, failure: { code: 'unknown_action', problem: `'${id}' is not a run-control action.`, recovery: 'Use one of the actions the Runs view offers.', engine: null } };
     }
@@ -386,7 +376,7 @@ export function ensureRunnerCli(exe: string, folder: string, timeoutMs = 20_000)
       if (done) return;
       done = true;
       clearTimeout(timer);
-      child.stderr?.destroy();
+      child.stderr.destroy();
       resolve(r);
     };
     // The runner it starts records this Studio as its starter

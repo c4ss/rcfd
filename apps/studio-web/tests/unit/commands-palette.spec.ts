@@ -4,16 +4,14 @@
 import { expect, test } from '@playwright/test';
 import { ACTIONS } from '../../src/shared/actions/registry.js';
 import { RUN_ACTIONS } from '../../src/shared/actions/runs.js';
-import { CASE_ACTIONS } from '../../src/shared/case.js';
+import { ALL_ACTIONS } from '../../src/shared/actions/all.js';
 import {
   CHOICE_KINDS,
   GROUP_ORDER,
   matchScore,
   paletteModel,
-  registeredIds,
   searchPalette,
   SHORTCUTS,
-  STUDIO_COMMANDS,
 } from '../../src/shared/commands/index.js';
 
 const model = paletteModel();
@@ -21,22 +19,17 @@ const ids = model.map((e) => e.id);
 
 test.describe('every registered action is in the palette (G20)', () => {
   test('each action of every registry, and each Studio command, is one entry of the palette model', () => {
-    const registries = [
-      ...ACTIONS.map((a) => a.id),
-      ...RUN_ACTIONS.map((a) => a.id),
-      ...CASE_ACTIONS.map((a) => a.id),
-      ...STUDIO_COMMANDS.map((c) => c.id),
-    ];
+    const registries = ALL_ACTIONS.filter((a) => !(a.kind === 'run' && a.palette === false)).map((a) => a.id);
     expect(registries.length).toBeGreaterThan(40);
     for (const id of registries) expect(ids.filter((x) => x === id), id).toHaveLength(1);
     expect([...ids].sort()).toEqual([...registries].sort());
-    expect([...registeredIds()].sort()).toEqual([...registries].sort());
+    expect(new Set(ALL_ACTIONS.map((a) => a.id)).size).toBe(ALL_ACTIONS.length);
   });
 
   test('the service actions are the registry’s, one per allow-listed method, with its title and parameters', () => {
     for (const a of ACTIONS) {
       const e = model.find((x) => x.id === a.id)!;
-      expect(e.source).toBe('service');
+      expect(e.kind).toBe('service');
       expect(e.title).toBe(a.title);
       expect(e.description).toBe(a.description);
       expect(e.params.map((p) => p.name)).toEqual(Object.keys(a.params));
@@ -112,7 +105,7 @@ test.describe('each entry says how to do the same elsewhere (G16, G19)', () => {
   });
 
   test('the run actions name their rcfd-runner command and the project server tool', () => {
-    for (const a of RUN_ACTIONS) {
+    for (const a of RUN_ACTIONS.filter((x) => x.palette !== false)) {
       const e = model.find((x) => x.id === a.id)!;
       expect(e.cli).toMatch(/^rcfd-runner /);
       if (a.engine.kind === 'mcp') expect(e.mcp).toBe(a.engine.tool);
@@ -123,8 +116,8 @@ test.describe('each entry says how to do the same elsewhere (G16, G19)', () => {
   test('a session, a case, a run and a folder are chosen from a list, never typed', () => {
     for (const e of model) {
       for (const p of e.params) {
-        if (p.name === 'session' && e.source === 'service') expect(p.kind).toBe('session');
-        if ((p.name === 'case' || p.name === 'run') && e.source === 'run') expect(p.kind).toBe(p.name);
+        if (p.name === 'session' && e.kind === 'service') expect(p.kind).toBe('session');
+        if ((p.name === 'case' || p.name === 'run') && e.kind === 'run') expect(p.kind).toBe(p.name);
       }
     }
     expect(model.find((e) => e.id === 'case.open')!.params.map((p) => p.kind)).toEqual(['case']);

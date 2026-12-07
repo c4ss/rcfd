@@ -233,7 +233,7 @@ function TextControl({ leaf, path, shown, name, describedBy, invalid }: TextCont
     }
     if (!force && (draft === refused || overtaken !== null)) return;
     const sent = draft;
-    if (basis === null || !c.current) return send(sent);
+    if (basis === null || !c.current) { send(sent); return; }
     const began = basis;
     void c.current(path).then((now) => {
       const nowText = now.ok ? formatValue(now.value ?? leaf.default) : null;

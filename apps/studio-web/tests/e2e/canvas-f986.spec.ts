@@ -1,4 +1,5 @@
-// Plot and field panels that follow a case's newest run and a live run's snapshot, on Claude's
+// The plot count is read series by series (read_residuals of all of a live run's series is over the engine's size
+// budget), and the moment E9's wait answers is taken as a sample of E7. Plot and field panels that follow a case's newest run and a live run's snapshot, on Claude's
 // canvas, driven from the rcfd-mcp binary. The packaged Studio has a copy of the quick-start project open (its reading
 // server is the project's canvas); the test is the MCP client Claude Code would be: it spawns `rcfd-mcp --project
 // <folder>`, shows a view of a field and a plot panel of cases/cavity-re100.toml and the same two panels of its run,
@@ -11,7 +12,6 @@ import { closeWithClient, McpClient, openWithClient } from '../support/mcp-clien
 
 const mcp = findMcp();
 test.skip(!mcp, NO_MCP);
-test.skip(true, 'ADR 0859 amendment 1: the defective set-up of the plot count (read_residuals over the size budget); see canvas-f986-a1.spec.ts');
 test.describe.configure({ mode: 'serial' });
 
 /** 4 periods of the Studio's feed poll. */
@@ -43,12 +43,16 @@ let fixedField = { snapshot: '', range: '' };
 let fixedDrawn = '';
 
 
-/** The plot count of a run, the samples with a finite value above 0 of its residuals.* series. */
+/**
+ * (amendment 1): the plot count of a run, the samples with a finite value above 0 of its residuals.* series,
+ * each read on its own as the Studio's readRunSeries reads them (the names first, two samples each).
+ */
 async function plotCount(run: string): Promise<number> {
-  const r = await client!.ok('read_residuals', { run, max_points: 800 });
+  const names = Object.keys((await client!.ok('read_residuals', { run, max_points: 2 }))['series'] as Record<string, unknown>);
   let n = 0;
-  for (const [k, s] of Object.entries(r['series'] as Record<string, { y: (number | null)[] }>)) {
-    if (!k.startsWith('residuals.')) continue;
+  for (const k of names.filter((x) => x.startsWith('residuals.'))) {
+    const r = await client!.ok('read_residuals', { run, names: [k], max_points: 800 });
+    const s = (r['series'] as Record<string, { y: (number | null)[] }>)[k]!;
     for (const y of s.y) if (typeof y === 'number' && Number.isFinite(y) && y > 0) n++;
   }
   return n;
@@ -188,6 +192,8 @@ test('E6 to E9: a run started by an MCP client is followed within 1.6 s, each sn
       { polling: 10, timeout: 30_000 },
     );
     endMs = Date.now() - tEnd;
+    // What E9's wait saw, the last snapshot drawn, is a sample of E7 (no earlier than the drawing)
+    drawn.push({ at: Date.now(), snapshot: last.index, step: String(last.step), range: last.range });
   } finally {
     sampling = false;
     await storeLoop;

@@ -42,6 +42,7 @@ export type PaletteGroup = 'Go to' | 'Project' | 'Project runs' | 'Run workspace
 export const GROUP_ORDER: readonly PaletteGroup[] = ['Go to', 'Project', 'Project runs', 'Run workspace', 'Case file', 'Claude Code', 'Service session', 'View', 'Help'];
 
 export interface StudioCommand {
+  readonly kind: 'studio';
   readonly id: string;
   readonly title: string;
   readonly description: string;
@@ -58,25 +59,17 @@ export interface StudioCommand {
 }
 
 const NAV_NOTE = 'A view of the Studio: no engine call, nothing to script.';
+
+/** A command as written below: no parameters, engine, CLI or MCP unless given; a view change notes NAV_NOTE. */
+type StudioSpec = Omit<StudioCommand, 'kind' | 'params' | 'engine' | 'cli' | 'mcp' | 'note'> & Partial<Pick<StudioCommand, 'params' | 'engine' | 'cli' | 'mcp' | 'note'>>;
 const THEME_NOTE = 'A preference of the Studio (its user data, beside the recent list): no engine call, nothing to script.';
 
 /** One command per value of the theme setting (src/shared/theme.ts), so typing the theme's name finds it. */
-const theme = (id: string, title: string, description: string): StudioCommand => ({
-  id,
-  title,
-  description,
-  group: 'View',
-  effect: 'change',
-  params: [],
-  engine: null,
-  cli: null,
-  mcp: null,
-  note: THEME_NOTE,
-});
+const theme = (id: string, title: string, description: string): StudioSpec => ({ id, title, description, group: 'View', effect: 'change', note: THEME_NOTE });
 const CLAUDE_NOTE =
   'Claude Code itself, in its own terminal: the Studio runs the `claude` CLI (RCFD_STUDIO_CLAUDE, --claude, or its installer’s folder); the engine has no entry point for it.';
 
-export const STUDIO_COMMANDS: readonly StudioCommand[] = [
+const SPECS: readonly StudioSpec[] = [
   // ---- going places
   {
     id: 'go.home',
@@ -84,11 +77,6 @@ export const STUDIO_COMMANDS: readonly StudioCommand[] = [
     description: 'The index of the open project folder: its cases, meshes, runs and notes, and the lane of changes.',
     group: 'Go to',
     effect: 'navigate',
-    params: [],
-    engine: null,
-    cli: null,
-    mcp: null,
-    note: NAV_NOTE,
   },
   {
     id: 'go.runs',
@@ -96,11 +84,6 @@ export const STUDIO_COMMANDS: readonly StudioCommand[] = [
     description: 'The runs of the open project, with the run bar and the selected run’s panel.',
     group: 'Go to',
     effect: 'navigate',
-    params: [],
-    engine: null,
-    cli: null,
-    mcp: null,
-    note: NAV_NOTE,
   },
   {
     id: 'go.settings',
@@ -108,11 +91,6 @@ export const STUDIO_COMMANDS: readonly StudioCommand[] = [
     description: 'The settings of a service session, every key of the engine’s case schema (#/settings).',
     group: 'Go to',
     effect: 'navigate',
-    params: [],
-    engine: null,
-    cli: null,
-    mcp: null,
-    note: NAV_NOTE,
   },
   {
     id: 'go.studio_settings',
@@ -120,10 +98,6 @@ export const STUDIO_COMMANDS: readonly StudioCommand[] = [
     description: 'The settings of the Studio itself (#/studio-settings): its theme. Not a case: the case settings are Go to Case settings.',
     group: 'Go to',
     effect: 'navigate',
-    params: [],
-    engine: null,
-    cli: null,
-    mcp: null,
     note: 'A page of the Studio: its settings are the Studio’s own preferences (its user data), no engine call, nothing to script.',
   },
   {
@@ -132,11 +106,6 @@ export const STUDIO_COMMANDS: readonly StudioCommand[] = [
     description: 'The case files of the project open in the editor (#/case).',
     group: 'Go to',
     effect: 'navigate',
-    params: [],
-    engine: null,
-    cli: null,
-    mcp: null,
-    note: NAV_NOTE,
   },
 
   // ---- comparing two runs
@@ -149,7 +118,6 @@ export const STUDIO_COMMANDS: readonly StudioCommand[] = [
     effect: 'navigate',
     params: [{ name: 'run', kind: 'run', optional: false, description: 'The run to compare with the one selected in the workspace (the baseline).' }],
     engine: 'compare_runs of the project server (the metrics and their differences); the stored fields of both runs through the Studio’s reader of store.rts',
-    cli: null,
     mcp: 'compare_runs',
     note: 'The metrics are the engine’s compare_runs, as Claude Code gets them; the difference field has no engine entry point yet.',
   },
@@ -161,7 +129,6 @@ export const STUDIO_COMMANDS: readonly StudioCommand[] = [
     description: 'Choose a project folder in the system’s folder dialog; the engine’s project server reads it, read-only.',
     group: 'Project',
     effect: 'change',
-    params: [],
     engine: 'rcfd-mcp --project <folder> --read-only: project_info, list_runs, list_meshes, read_feed',
     cli: 'rcfd-mcp --project <folder> --read-only',
     mcp: 'project_info',
@@ -174,7 +141,6 @@ export const STUDIO_COMMANDS: readonly StudioCommand[] = [
       'Choose or make a folder in the system’s folder dialog; the engine makes it a project (rcfd-project.json and the folders cases, meshes, runs, designs and notes; what the folder holds already stays) and the Studio opens it.',
     group: 'Project',
     effect: 'change',
-    params: [],
     engine: 'rcfd project init <folder>, then rcfd-mcp --project <folder> --read-only',
     cli: 'rcfd project init <folder> [--name <name>]',
     mcp: 'create_project',
@@ -199,9 +165,6 @@ export const STUDIO_COMMANDS: readonly StudioCommand[] = [
     group: 'Project',
     effect: 'change',
     params: [{ name: 'path', kind: 'recent', optional: false, description: 'A folder of the recent list.' }],
-    engine: null,
-    cli: null,
-    mcp: null,
     note: 'The recent list is the Studio’s own; nothing in the engine or the folder changes.',
   },
   {
@@ -210,7 +173,6 @@ export const STUDIO_COMMANDS: readonly StudioCommand[] = [
     description: 'Read the folder through the engine again; when its project server has stopped, start a new one (Reconnect).',
     group: 'Project',
     effect: 'change',
-    params: [],
     engine: 'rcfd-mcp --project <folder> --read-only: project_info, list_runs, list_meshes, read_feed',
     cli: 'rcfd-mcp --project <folder> --read-only',
     mcp: 'project_info',
@@ -222,10 +184,7 @@ export const STUDIO_COMMANDS: readonly StudioCommand[] = [
     description: 'Stop reading the folder and go back to the empty window. Runs go on with the runner; nothing in the folder changes.',
     group: 'Project',
     effect: 'change',
-    params: [],
     engine: 'stops the Studio’s project server for the folder',
-    cli: null,
-    mcp: null,
     note: 'Nothing to script: the folder is unchanged and the runner keeps every run.',
   },
 
@@ -236,7 +195,6 @@ export const STUDIO_COMMANDS: readonly StudioCommand[] = [
     description: 'Show or hide the end of the selected run’s log.txt and its last events, with the runner’s and the solver’s warnings named as warnings.',
     group: 'Project runs',
     effect: 'navigate',
-    params: [],
     engine: 'read_project_file of runs/<id>/log.txt and run_status {events} (rcfd-mcp --project <folder> --read-only)',
     cli: 'rcfd-runner status <run> --project <folder>',
     mcp: 'run_status',
@@ -248,9 +206,7 @@ export const STUDIO_COMMANDS: readonly StudioCommand[] = [
     description: 'Open the selected run’s report (runs/<id>/output/report.html, written by the solver with its results) in the system’s program for HTML.',
     group: 'Project runs',
     effect: 'navigate',
-    params: [],
     engine: 'read_project_file of runs/<id>/output/report.html (whether it is there); the system’s program for HTML opens it',
-    cli: null,
     mcp: 'read_project_file',
     note: 'Opening a file in a browser is the system’s, not the engine’s; Claude Code reads the same report with read_project_file.',
   },
@@ -260,7 +216,6 @@ export const STUDIO_COMMANDS: readonly StudioCommand[] = [
     description: 'Show or hide the runner’s budgets (.rcfd/runner-config.json: runs at once, threads, memory, polling) to read and set them; a change applies at the next runner start.',
     group: 'Project runs',
     effect: 'change',
-    params: [],
     engine: 'runner_config (rcfd-mcp --project <folder> --read-only) reads the budgets; set_runner_config (the run-control server, rcfd-mcp --project <folder>) has the runner write them with its own checks',
     cli: 'rcfd-runner config set <key>=<number>... [--unset <key>]... [--base <hash>] --project <folder>',
     mcp: 'set_runner_config',
@@ -272,10 +227,7 @@ export const STUDIO_COMMANDS: readonly StudioCommand[] = [
     description: 'Save the field view as it is drawn, with its legend and caption, as a PNG file you name in a dialog.',
     group: 'Run workspace',
     effect: 'change',
-    params: [],
     engine: 'the main process captures the window’s picture and writes the file the save dialog names',
-    cli: null,
-    mcp: null,
     note: 'The picture the Studio shows; the engine’s own renderer (rcfd-post’s, behind the MCP render_field tool) draws a store’s field with its own camera and colours.',
   },
   {
@@ -286,8 +238,6 @@ export const STUDIO_COMMANDS: readonly StudioCommand[] = [
     effect: 'navigate',
     params: [{ name: 'mode', kind: 'string', optional: false, enum: ['snapshot', 'run', 'fixed'], description: 'snapshot (the shown values), run (all stored snapshots) or fixed (typed in the view).' }],
     engine: 'data.field of each stored snapshot (route local or the service), for the whole run',
-    cli: null,
-    mcp: null,
     note: 'A view setting: it changes how the stored values are coloured, not the values.',
   },
   {
@@ -296,11 +246,6 @@ export const STUDIO_COMMANDS: readonly StudioCommand[] = [
     description: 'Turn the field view to look straight along the nearest axis (a 2D case: its one-cell axis), keeping the zoom and the point at the centre; a 2D case shows a scale bar.',
     group: 'Run workspace',
     effect: 'navigate',
-    params: [],
-    engine: null,
-    cli: null,
-    mcp: null,
-    note: NAV_NOTE,
   },
   {
     id: 'field.reset_view',
@@ -308,11 +253,6 @@ export const STUDIO_COMMANDS: readonly StudioCommand[] = [
     description: 'Put the field view back as it opened: the starting orientation, the whole domain framed, the orbit pivot at its centre.',
     group: 'Run workspace',
     effect: 'navigate',
-    params: [],
-    engine: null,
-    cli: null,
-    mcp: null,
-    note: NAV_NOTE,
   },
   {
     id: 'plots.monitor_log',
@@ -320,11 +260,6 @@ export const STUDIO_COMMANDS: readonly StudioCommand[] = [
     description: 'Draw the run workspace’s monitor plot on a log scale, or back on a linear one; values not above zero are not drawn on a log scale, and how many is said.',
     group: 'Run workspace',
     effect: 'navigate',
-    params: [],
-    engine: null,
-    cli: null,
-    mcp: null,
-    note: NAV_NOTE,
   },
 
   // ---- Claude Code: registered with Claude Code itself, used from its own terminal
@@ -335,10 +270,8 @@ export const STUDIO_COMMANDS: readonly StudioCommand[] = [
       'Show whether this folder’s project server is registered with Claude Code, the command to run, and Register (local scope, full access; Claude Code asks before each tool).',
     group: 'Claude Code',
     effect: 'change',
-    params: [],
     engine: 'claude mcp add rcfd-project --scope local -- <rcfd-mcp> --project <folder>, run in the folder',
     cli: 'claude mcp add rcfd-project --scope local -- <rcfd-mcp> --project <folder>',
-    mcp: null,
     note: CLAUDE_NOTE,
   },
   {
@@ -347,10 +280,8 @@ export const STUDIO_COMMANDS: readonly StudioCommand[] = [
     description: 'Open a terminal window in the project folder running claude.',
     group: 'Claude Code',
     effect: 'change',
-    params: [],
     engine: 'wt.exe -d <folder> claude, or cmd /k claude (Windows); x-terminal-emulator -e claude (Linux)',
     cli: 'cd <folder> && claude',
-    mcp: null,
     note: CLAUDE_NOTE,
   },
 
@@ -367,11 +298,6 @@ export const STUDIO_COMMANDS: readonly StudioCommand[] = [
     description: 'Every command of the Studio, found by its name or its id, with its shortcut and its CLI or Claude Code equivalent.',
     group: 'Help',
     effect: 'navigate',
-    params: [],
-    engine: null,
-    cli: null,
-    mcp: null,
-    note: NAV_NOTE,
   },
   {
     id: 'help.shortcuts',
@@ -379,10 +305,15 @@ export const STUDIO_COMMANDS: readonly StudioCommand[] = [
     description: 'Every keyboard shortcut of the Studio by where it works, and the keys kept for the system and other items.',
     group: 'Help',
     effect: 'navigate',
-    params: [],
-    engine: null,
-    cli: null,
-    mcp: null,
-    note: NAV_NOTE,
   },
 ];
+
+export const STUDIO_COMMANDS: readonly StudioCommand[] = SPECS.map((c) => ({
+  kind: 'studio',
+  params: [],
+  engine: null,
+  cli: null,
+  mcp: null,
+  note: c.effect === 'navigate' ? NAV_NOTE : null,
+  ...c,
+}));

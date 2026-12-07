@@ -22,6 +22,7 @@
 // calls only the tools of CASE_TOOLS on it (src/main/case/server.ts). The project home keeps its own read-only server.
 import type { Reply } from './ipc.js';
 import type { CancelOptions } from './work.js';
+import { obj, str } from './json.js';
 
 
 /** The tools of the engine's project server the case editor calls; nothing else is sent to it. */
@@ -120,6 +121,17 @@ export interface Diagnostic {
   readonly path: string;
   readonly line: number | null;
   readonly message: string;
+}
+
+/** The engine's located problems in an error's data (`{diagnostics: [{path, line, message}]}`), else none. */
+export function diagnosticsOf(data: unknown): Diagnostic[] {
+  const d = obj(data)['diagnostics'];
+  if (!Array.isArray(d)) return [];
+  return d.map(obj).map((x) => ({
+    path: str(x['path']),
+    line: typeof x['line'] === 'number' ? x['line'] : null,
+    message: typeof x['message'] === 'string' ? x['message'] : String(x['message'] ?? ''),
+  }));
 }
 
 /** What a save did. */
@@ -261,6 +273,7 @@ export interface CaseBridge {
 // one service method each (src/shared/actions/registry.ts); these combine project-server tools and service methods.
 
 export interface CaseAction {
+  readonly kind: 'case';
   readonly id: string;
   readonly title: string;
   readonly description: string;
@@ -272,7 +285,8 @@ export interface CaseAction {
   readonly cli: string;
 }
 
-export const CASE_ACTIONS: readonly CaseAction[] = [
+export const CASE_ACTIONS: readonly CaseAction[] = (
+  [
   {
     id: 'case.open',
     title: 'Open a case file',
@@ -330,4 +344,5 @@ export const CASE_ACTIONS: readonly CaseAction[] = [
     mcp: 'none in project mode',
     cli: 'rcfd call session.close \'{"session": "<id>"}\'',
   },
-];
+  ] satisfies Omit<CaseAction, 'kind'>[]
+).map((a) => ({ kind: 'case', ...a }));

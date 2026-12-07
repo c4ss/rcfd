@@ -22,6 +22,7 @@ import { Tooltip } from '../ui/Tooltip.js';
 import { setTheme, useThemeSetting } from '../theme/theme.js';
 import { SitesSection } from './SitesSection.js';
 import './studio-settings.css';
+import { lifetime } from '../../shared/lifetime.js';
 
 const THEME_OPTIONS = THEME_SETTINGS.map((id) => ({ id, label: THEME_LABEL[id] }));
 
@@ -39,10 +40,10 @@ const KEEP_RUNNER_SHORT = 'Keep the runner going';
 function useKeepRunner(): [KeepRunnerState | null, (keep: boolean) => void] {
   const [state, setState] = useState<KeepRunnerState | null>(null);
   useEffect(() => {
-    let live = true;
-    void window.studio.request('app.keepRunner', {}).then((r) => live && r.ok && setState(r.result));
+    const life = lifetime();
+    void window.studio.request('app.keepRunner', {}).then((r) => life.alive() && r.ok && setState(r.result));
     return () => {
-      live = false;
+      life.end();
     };
   }, []);
   const set = (keep: boolean) => {

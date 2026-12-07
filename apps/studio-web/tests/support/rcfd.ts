@@ -1,26 +1,23 @@
 // Finding and starting the real `rcfd` binary for the tests that use the service itself. Built by
-// `cargo build --release -p rcfd-cli`; looked for in RCFD_BIN, then where the Studio itself finds the engine of its
-// checkout (checkoutRelease of src/main/engine/locate.ts: $CARGO_TARGET_DIR/release, else <repo>/target/release), then
-// target/release of any folder above the app (a git worktree inside the main checkout can share its target folder).
+// `cargo build --release -p rcfd-cli`; looked for in RCFD_BIN, else where the Studio itself finds the engine of its
+// checkout (checkoutRelease of src/main/engine/locate.ts: $CARGO_TARGET_DIR/release, else <repo>/target/release). Only
+// this checkout's target folder: a stale binary of an enclosing checkout must never be picked up.
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkoutRelease } from '../../src/main/engine/locate.js';
 
-const exe = process.platform === 'win32' ? 'rcfd.exe' : 'rcfd';
 export const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
-export function findRcfd(): string | null {
-  const candidates: string[] = [];
-  if (process.env['RCFD_BIN']) candidates.push(process.env['RCFD_BIN']);
-  candidates.push(path.join(checkoutRelease(process.env, appRoot), exe));
-  for (let dir = appRoot; ; dir = path.dirname(dir)) {
-    candidates.push(path.join(dir, 'target', 'release', exe));
-    if (path.dirname(dir) === dir) break;
-  }
-  return candidates.find((c) => existsSync(c)) ?? null;
+/** `name` (no extension) from the variable `envVar`, else this checkout's release folder (`sub`: e.g. `examples`). */
+export function findEngineBin(name: string, envVar: string, sub = ''): string | null {
+  const exe = process.platform === 'win32' ? `${name}.exe` : name;
+  const candidates = [process.env[envVar], path.join(checkoutRelease(process.env, appRoot), sub, exe)];
+  return candidates.find((c): c is string => c !== undefined && c !== '' && existsSync(c)) ?? null;
 }
+
+export const findRcfd = (): string | null => findEngineBin('rcfd', 'RCFD_BIN');
 
 export const NO_RCFD =
   'the rcfd binary was not found: build it with `cargo build --release -p rcfd-cli`, or set RCFD_BIN to its path';
