@@ -69,8 +69,8 @@ fn layering_matches_architecture_doc() {
     let g = graph();
     let layer = |n: &str| match n {
         "rcfd-core" => 0,
-        "rcfd-mesh" | "rcfd-linalg" | "rcfd-reactor" | "rcfd-project" => 1,
-        "rcfd-runner" | "rcfd-fem" => 2,
+        "rcfd-mesh" | "rcfd-linalg" | "rcfd-reactor" => 1,
+        "rcfd-fem" => 2,
         "rcfd-io" | "rcfd-fv" => 3,
         "rcfd-post" => 4,
         "rcfd-api" => 5,

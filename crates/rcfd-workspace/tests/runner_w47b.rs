@@ -3,7 +3,7 @@
 //! killed only by pids the test recorded.
 //!
 //! The solver binary is `rcfd` next to `rcfd-runner` in the same target directory: `cargo test --workspace`
-//! builds it; `cargo test -p rcfd-runner` alone needs `cargo build -p rcfd-cli` first (checked below).
+//! builds it; `cargo test -p rcfd-workspace` alone needs `cargo build -p rcfd-cli` first (checked below).
 
 use rcfd_workspace::runner::client::Client;
 use rcfd_workspace::runner::records::{RunSettings, RunState, RunStatus};

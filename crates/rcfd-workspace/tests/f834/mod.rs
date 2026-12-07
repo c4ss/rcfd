@@ -132,7 +132,7 @@ pub fn binaries() -> (PathBuf, PathBuf) {
     let (runner, rcfd) = (bin("rcfd-runner"), bin("rcfd"));
     assert!(
         runner.is_file(),
-        "{} missing: cargo build -p rcfd-runner -p rcfd-cli with this profile",
+        "{} missing: cargo build -p rcfd-workspace -p rcfd-cli with this profile",
         runner.display()
     );
     let help = std::process::Command::new(&rcfd)

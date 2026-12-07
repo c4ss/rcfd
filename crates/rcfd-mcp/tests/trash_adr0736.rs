@@ -1,5 +1,5 @@
 //! ADR 0736 P1 (F-829 E-829a): the project trash tools `trash_run`, `trash_results`, `trash_case`, `list_trash`,
-//! `restore_trash` and `empty_trash`, on run folders made with `rcfd-project` (no runner). T1 trash and restore give the
+//! `restore_trash` and `empty_trash`, on run folders made with `rcfd_workspace::project` (no runner). T1 trash and restore give the
 //! same files and the project validates before, between and after; T2 a run that has not ended is 1002, a run an
 //! unfinished run continues from is 1003 naming it, allowed once that run has ended (Q2 (a)); T3 a stale case base is
 //! 1200 and moves nothing, a run of the case keeps its snapshot; T4 a restore onto an occupied path is 1200 with

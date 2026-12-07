@@ -1,4 +1,4 @@
-# expect-fail: cargo test --release -p rcfd-project --test write_new_f998 --target-dir target/mutation w1_
+# expect-fail: cargo test --release -p rcfd-workspace --test write_new_f998 --target-dir target/mutation w1_
 diff --git a/crates/rcfd-workspace/src/project/atomic.rs b/crates/rcfd-workspace/src/project/atomic.rs
 --- a/crates/rcfd-workspace/src/project/atomic.rs
 +++ b/crates/rcfd-workspace/src/project/atomic.rs

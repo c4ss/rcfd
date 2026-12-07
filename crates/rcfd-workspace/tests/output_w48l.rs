@@ -57,7 +57,7 @@ fn healthy() -> String {
         .to_string()
 }
 
-/// `rcfd` next to `rcfd-runner` (the runs need it); `cargo test -p rcfd-runner` alone needs `cargo build -p rcfd-cli`.
+/// `rcfd` next to `rcfd-runner` (the runs need it); `cargo test -p rcfd-workspace` alone needs `cargo build -p rcfd-cli`.
 fn rcfd_bin() -> PathBuf {
     let p = Path::new(RUNNER).with_file_name(format!("rcfd{}", std::env::consts::EXE_SUFFIX));
     let help = Command::new(&p)

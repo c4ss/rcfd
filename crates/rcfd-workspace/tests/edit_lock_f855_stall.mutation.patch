@@ -1,4 +1,4 @@
-# expect-fail: cargo test --release -p rcfd-project --features test-hooks --test edit_lock_f855_stall
+# expect-fail: cargo test --release -p rcfd-workspace --features test-hooks --test edit_lock_f855_stall
 diff --git a/crates/rcfd-workspace/src/project/atomic.rs b/crates/rcfd-workspace/src/project/atomic.rs
 index 06c25272..7855df0a 100644
 --- a/crates/rcfd-workspace/src/project/atomic.rs

@@ -11,7 +11,7 @@
 //! * I3: the client starts the intermediate (null stdio) and waits for it; the intermediate starts the daemon and exits.
 //! * I4: the client starts nothing (the harness control).
 //!
-//! `cargo test --release -p rcfd-runner --test inherit_w48l -- --ignored --nocapture --test-threads 1`
+//! `cargo test --release -p rcfd-workspace --test inherit_w48l -- --ignored --nocapture --test-threads 1`
 
 mod capture;
 

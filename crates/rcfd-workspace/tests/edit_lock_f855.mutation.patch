@@ -1,4 +1,4 @@
-# expect-fail: cargo test --release -p rcfd-project --features test-hooks --test edit_lock_f855
+# expect-fail: cargo test --release -p rcfd-workspace --features test-hooks --test edit_lock_f855
 diff --git a/crates/rcfd-workspace/src/project/journal.rs b/crates/rcfd-workspace/src/project/journal.rs
 index 50110343..3217f9b8 100644
 --- a/crates/rcfd-workspace/src/project/journal.rs

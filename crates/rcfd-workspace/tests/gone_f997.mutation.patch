@@ -1,4 +1,4 @@
-# expect-fail: cargo test -p rcfd-runner --release --target-dir target/mutation --test gone_f997 b1_
+# expect-fail: cargo test -p rcfd-workspace --release --target-dir target/mutation --test gone_f997 b1_
 diff --git a/crates/rcfd-workspace/src/runner/runner.rs b/crates/rcfd-workspace/src/runner/runner.rs
 index 2a67e7fa..7a554ce6 100644
 --- a/crates/rcfd-workspace/src/runner/runner.rs

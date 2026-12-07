@@ -159,7 +159,7 @@ fn j3_changed_case_file_is_refused_unless_asked() {
     std::fs::write(&case, CASE).unwrap();
     let (_svc, _id, file) = recorded(&case, &d.join("journals"));
     let recorded_hash = hash_bytes(CASE.as_bytes());
-    // the spelling of the project records (rcfd-project), which rcfd-api does not depend on
+    // the spelling of the project records (rcfd_workspace::project), which rcfd-api does not depend on
     assert_eq!(
         recorded_hash,
         rcfd_workspace::project::records::hash_bytes(CASE.as_bytes())

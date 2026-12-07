@@ -3,7 +3,7 @@
 //! folder at the first terminal read. The test has its own project folder (`<temp>/rcfd_runner_f262_<pid>_e1`), its own
 //! runner and its own solver processes; processes are killed only by pids the test recorded.
 //!
-//! `cargo test -p rcfd-runner` alone needs `cargo build -p rcfd-cli` first (the solver binary, as `runner_w47b.rs`).
+//! `cargo test -p rcfd-workspace` alone needs `cargo build -p rcfd-cli` first (the solver binary, as `runner_w47b.rs`).
 
 use rcfd_workspace::runner::client::Client;
 use rcfd_workspace::runner::records::{RunSettings, RunState, RunStatus};

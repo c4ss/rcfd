@@ -1,4 +1,4 @@
-# expect-fail: cargo test -p rcfd-project --release --test listing_budget
+# expect-fail: cargo test -p rcfd-workspace --release --test listing_budget
 diff --git a/crates/rcfd-workspace/tests/listing_budget.rs b/crates/rcfd-workspace/tests/listing_budget.rs
 index 98a09e0f..c0bf69f4 100644
 --- a/crates/rcfd-workspace/tests/listing_budget.rs

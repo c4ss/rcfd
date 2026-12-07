@@ -1,4 +1,4 @@
-# expect-fail: cargo test -p rcfd-runner --release --lib f262
+# expect-fail: cargo test -p rcfd-workspace --release --lib f262
 diff --git a/crates/rcfd-workspace/src/runner/runner.rs b/crates/rcfd-workspace/src/runner/runner.rs
 index 574f4b3d..f651706d 100644
 --- a/crates/rcfd-workspace/src/runner/runner.rs
