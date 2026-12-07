@@ -72,7 +72,7 @@ export function MeshPreview({ session, folder, settingsEpoch }: { session: strin
           next = { failure: { code: 'internal', message: 'the engine’s reply is not a mesh preview', tooLarge: false } };
         } else {
           const reply = r.result;
-          const s = await abortable(loadPatchSurface({ route: 'local', path: reply.path }, { tag: `mesh-preview-${session}` }), work.signal);
+          const s = await abortable(loadPatchSurface({ path: reply.path }, { tag: `mesh-preview-${session}` }), work.signal);
           if (!s.ok) next = { failure: { code: s.error.code, message: s.error.message, tooLarge: false } };
           else if (s.result.meshHash !== reply.mesh_hash) next = { failure: { code: 'store', message: `the store holds mesh ${s.result.meshHash}, not ${reply.mesh_hash}`, tooLarge: false } };
           else next = { shown: { reply, surface: s.result } };

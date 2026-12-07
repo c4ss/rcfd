@@ -80,7 +80,7 @@ test.beforeAll(async () => {
     const values = new Float32Array(ref.buffer.slice(ref.byteOffset, ref.byteOffset + ref.byteLength));
     // the surface as the page gets it (data.surface's triangulation, read by R2)
     const s = await page.evaluate(async (p) => {
-      const r = await window.studioData.surface({ route: 'local', path: p });
+      const r = await window.studioData.surface({ path: p });
       if (!r.ok) throw new Error(r.error.message);
       return { cells: [...r.result.cells], triangles: [...r.result.triangles], points: [...r.result.points] };
     }, store);
@@ -105,7 +105,7 @@ async function show(size: string, extra = ''): Promise<void> {
   await page.evaluate(() => (location.hash = '#/dev/field'));
   await expect(page.locator('.fd-empty')).toBeVisible();
   await page.evaluate(
-    ([p, x, snap]) => (location.hash = `#/dev/field?route=local&path=${encodeURIComponent(p!)}&field=p&snapshot=${snap}${x}`),
+    ([p, x, snap]) => (location.hash = `#/dev/field?path=${encodeURIComponent(p!)}&field=p&snapshot=${snap}${x}`),
     [storeDir(root, size, 'raw'), extra, String(SNAPSHOT)],
   );
   await page.waitForFunction(() => performance.getEntriesByName('rcfd:field:first-picture').length > 0 && document.querySelector('.fv-frame[data-ready]') !== null, undefined, {

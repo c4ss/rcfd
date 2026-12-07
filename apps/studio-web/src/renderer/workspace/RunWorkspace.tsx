@@ -65,7 +65,7 @@ export const LIVE_STORE_MS = 250;
 function useStore(folder: string, row: RunRow | null): { ref: StoreRef | null; info: StoreInfo | null; error: string | null } {
   const [got, setGot] = useState<{ run: string; info: StoreInfo | null; error: string | null } | null>(null);
   const [tick, setTick] = useState(0);
-  const ref = useMemo<StoreRef | null>(() => (row ? { route: 'local', path: storePath(folder, row.id) } : null), [folder, row?.id]);
+  const ref = useMemo<StoreRef | null>(() => (row ? { path: storePath(folder, row.id) } : null), [folder, row?.id]);
   const live = row ? `${row.state}/${row.step}` : '';
   const running = row?.state === 'running';
   useEffect(() => {

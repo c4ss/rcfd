@@ -158,12 +158,6 @@ test('a cut plane and an iso-surface on a 2D case, vectors and streamlines witho
   const noUyS = availability('streamlines', { ...ctx2, fields: qs.fields.filter((f) => f.name !== 'uy') });
   if (noUyS.ok) throw new Error('streamlines without uy');
   expect(noUyS.reason).toMatch(/no cell field uy; streamlines of a 2D case need ux, uy/);
-  // a store read through the service: the engine makes derived pictures of local stores only
-  for (const k of ['vectors', 'streamlines'] as const) {
-    const a = availability(k, { ...ctx2, route: 'service' });
-    if (a.ok) throw new Error(`${k} on the service route`);
-    expect(a.reason, k).toMatch(/^The engine makes derived pictures of a store on this machine \(rcfd post derive\)/);
-  }
   // without uy (a store of p only) the arrows say which component is missing
   const noUy = availability('vectors', { ...ctx2, fields: qs.fields.filter((f) => f.name !== 'uy') });
   expect(noUy.ok).toBe(false);
@@ -188,7 +182,6 @@ test('on a 3D store the cut plane and the arrows apply; without uz the arrows do
   const diff = availability('iso', { ...ctx, storedField: null });
   if (diff.ok) throw new Error('an iso-surface of a difference');
   expect(diff.reason).toMatch(/not one stored cell field/);
-  for (const k of DERIVED_KINDS) expect(availability(k, { ...ctx, route: 'service' }).ok, k).toBe(false);
 });
 
 // ---- T2 ------------------------------------------------------------------------------------------------------------

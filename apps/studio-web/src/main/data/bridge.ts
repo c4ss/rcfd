@@ -1,13 +1,12 @@
 // The main-process end of the data port (src/shared/data.ts): every message the renderer's preload script sends is
 // checked here before any file is read or any request reaches the service. A request must have exactly the fields of
-// its operation; a store is `{route, path}` with a known route and a bounded string path; a snapshot is a non-negative
+// its operation; a store is `{path}` with a bounded string path; a snapshot is a non-negative
 // integer; a field name a bounded string. Local paths are checked again against the data roots (roots.ts) by the
 // local route.
 //
 // No Electron import: the port is any object with postMessage and message and close callbacks, so the unit tests use
 // Node's MessageChannel; src/main/data/port.ts adapts Electron's MessagePortMain.
 import {
-  DATA_ROUTES,
   DERIVE_KINDS,
   type DeriveArgs,
   type DeriveKind,
@@ -35,7 +34,7 @@ export interface DataPortLike {
 
 /** What serves the requests: src/main/data/service.ts (the two routes). */
 export interface DataBackend {
-  run(request: Exclude<DataRequest, { op: 'cancel' }>, timeoutMs: number): Job<DataWireResult>;
+  run(request: Exclude<DataRequest, { op: 'cancel' }>): Job<DataWireResult>;
 }
 
 const isPlainObject = (v: unknown): v is Record<string, unknown> => {
@@ -54,10 +53,9 @@ const exactKeys = (o: Record<string, unknown>, required: readonly string[], opti
 };
 
 function storeProblem(v: unknown): string | null {
-  if (!isPlainObject(v)) return 'store must be {route, path}';
-  const k = exactKeys(v, ['route', 'path'], []);
+  if (!isPlainObject(v)) return 'store must be {path}';
+  const k = exactKeys(v, ['path'], []);
   if (k) return `store: ${k}`;
-  if (!(DATA_ROUTES as readonly unknown[]).includes(v['route'])) return `store: route must be one of ${DATA_ROUTES.join(', ')}`;
   const p = v['path'];
   if (typeof p !== 'string' || p.length === 0 || p.length > MAX_DATA_PATH) return `store: path must be a string of 1 to ${MAX_DATA_PATH} characters`;
   if (p.includes('\0')) return 'store: path holds a NUL character';
@@ -146,14 +144,14 @@ export function parseDataRequest(raw: unknown): ParsedData {
     return bad(`${op}: timeoutMs must be an integer from ${MIN_DATA_TIMEOUT_MS} to ${MAX_DATA_TIMEOUT_MS}`);
   }
   const s = raw['store'] as Record<string, unknown>;
-  const store: StoreRef = { route: s['route'] as StoreRef['route'], path: s['path'] as string };
+  const store: StoreRef = { path: s['path'] as string };
   const common = { id, ...(tag !== undefined ? { tag } : {}), ...(t !== undefined ? { timeoutMs: t as number } : {}) };
   if (op === 'difference') {
     // F-815: two stores, two snapshots, one field (ADR 0801, addendum F-815)
     const op2 = storeProblem(raw['other']);
     if (op2) return bad(`difference: other ${op2}`);
     const o = raw['other'] as Record<string, unknown>;
-    const other: StoreRef = { route: o['route'] as StoreRef['route'], path: o['path'] as string };
+    const other: StoreRef = { path: o['path'] as string };
     const snapshot = raw['snapshot'];
     const otherSnapshot = raw['otherSnapshot'];
     const field = raw['field'];
@@ -255,7 +253,7 @@ export class DataPortBridge {
     const timeoutMs = r.timeoutMs ?? DEFAULT_DATA_TIMEOUT_MS;
     let job: Job<DataWireResult>;
     try {
-      job = this.backend.run(r, timeoutMs);
+      job = this.backend.run(r);
     } catch (e) {
       this.reply(r.id, { ok: false, error: failure(e) });
       return;

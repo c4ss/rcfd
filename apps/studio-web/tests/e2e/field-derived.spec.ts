@@ -57,7 +57,7 @@ interface Shown {
 
 async function surfaceOf(store: string, values: Float32Array, nCells: number): Promise<Shown> {
   const s = await page.evaluate(async (p) => {
-    const r = await window.studioData.surface({ route: 'local', path: p });
+    const r = await window.studioData.surface({ path: p });
     if (!r.ok) throw new Error(r.error.message);
     return { cells: [...r.result.cells], triangles: [...r.result.triangles], points: [...r.result.points] };
   }, store);
@@ -110,7 +110,7 @@ async function show(store: string, field: string, snapshot: number): Promise<voi
   await page.evaluate(() => (location.hash = '#/dev/field'));
   await expect(page.locator('.fd-empty')).toBeVisible();
   await page.evaluate(
-    ([p, f, snap]) => (location.hash = `#/dev/field?route=local&path=${encodeURIComponent(p!)}&field=${f}&snapshot=${snap}`),
+    ([p, f, snap]) => (location.hash = `#/dev/field?path=${encodeURIComponent(p!)}&field=${f}&snapshot=${snap}`),
     [store, field, String(snapshot)],
   );
   await page.waitForFunction(() => document.querySelector('.fv-frame[data-ready]') !== null, undefined, { timeout: 60_000 });
@@ -388,10 +388,10 @@ test('T3: the in-plane arrows of the 2D quick-start cavity, deep ink only', asyn
   const read = (f: string) =>
     page.evaluate(
       async ([p, name]) => {
-        const info = await window.studioData.open({ route: 'local', path: p! });
+        const info = await window.studioData.open({ path: p! });
         if (!info.ok) throw new Error(info.error.message);
         const last = info.result.snapshots.length - 1;
-        const r = await window.studioData.field({ route: 'local', path: p! }, last, name!);
+        const r = await window.studioData.field({ path: p! }, last, name!);
         if (!r.ok) throw new Error(r.error.message);
         return { last, values: [...r.result.values] };
       },
@@ -518,7 +518,7 @@ test('the engine’s streamlines of the 1e5-cell box (3D): deep ink over the sur
 test('the engine’s streamlines of the 2D quick-start cavity, in its mid-plane', async () => {
   test.setTimeout(240_000);
   const last = await page.evaluate(async (p) => {
-    const info = await window.studioData.open({ route: 'local', path: p });
+    const info = await window.studioData.open({ path: p });
     if (!info.ok) throw new Error(info.error.message);
     return info.result.snapshots.length - 1;
   }, quick);

@@ -81,8 +81,6 @@ export interface DerivedContext {
   readonly layers: Layers | null;
   readonly fields: readonly FieldInfo[];
   readonly nCells: number;
-  /** ADR 0738: the store's route (the engine makes derived pictures of a local store); absent: local. */
-  readonly route?: 'local' | 'service';
   /** ADR 0738: the shown values are the stored cell field of that name (an iso-surface is of it); absent: none. */
   readonly storedField?: string | null;
 }
@@ -98,9 +96,6 @@ function velocity(ctx: DerivedContext, layers: Layers, what: string): Availabili
   return { ok: true };
 }
 
-/** ADR 0738: why a derived picture of a store read through the service is not drawn (the engine reads local stores). */
-export const ENGINE_LOCAL_REASON =
-  'The engine makes derived pictures of a store on this machine (rcfd post derive); this store is read through the service, which has no derived pictures.';
 const ISO_NOT_STORED =
   'The shown values are not one stored cell field (a difference of two runs), so the engine has no field to make an iso-surface of.';
 
@@ -119,11 +114,9 @@ export function availability(kind: DerivedKind, ctx: DerivedContext): Availabili
   switch (kind) {
     case 'iso':
       if (layers.twoD) return { ok: false, reason: 'A 2D case (one cell layer) has no volume for an iso-surface.' };
-      if (ctx.route === 'service') return { ok: false, reason: ENGINE_LOCAL_REASON };
       if (!ctx.storedField) return { ok: false, reason: ISO_NOT_STORED };
       return { ok: true };
     case 'streamlines':
-      if (ctx.route === 'service') return { ok: false, reason: ENGINE_LOCAL_REASON };
       return velocity(ctx, layers, layers.twoD ? 'streamlines of a 2D case' : 'streamlines of a 3D case');
     case 'cut':
       if (layers.twoD)
@@ -131,10 +124,8 @@ export function availability(kind: DerivedKind, ctx: DerivedContext): Availabili
           ok: false,
           reason: `This is a 2D case (one cell layer, thinnest along ${AXIS_NAME[layers.thin]}): it is drawn whole, and a cut plane would only hide part of it.`,
         };
-      if (ctx.route === 'service') return { ok: false, reason: ENGINE_LOCAL_REASON };
       return { ok: true };
     case 'vectors':
-      if (ctx.route === 'service') return { ok: false, reason: ENGINE_LOCAL_REASON };
       return velocity(ctx, layers, layers.twoD ? 'in-plane arrows of a 2D case' : 'arrows of a 3D case');
   }
 }

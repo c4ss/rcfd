@@ -1,8 +1,6 @@
 // Bulk field data in the packaged Studio (F-804; guardrails G2, G3 (P12), G10, G21): the page asks `window.studioData`
 // for every field of every snapshot of the ADR 0350 data set of 1e5 cells (raw and deflated, made afresh by the Rust
-// example `f447_bench gen`) by route R2 (`local`: the main process's worker reads `store.rts`) and route R1 (`service`:
-// the `data.*` methods of `f447_bench serve`, the same Service and serve_tcp as `rcfd serve` with data.* on), and every
-// value it receives equals the Rust reader's, bit for bit: SHA-256 of every field computed in the page against the
+// example `f447_bench gen`; the main process's worker reads `store.rts`), and every value it receives equals the Rust reader's, bit for bit: SHA-256 of every field computed in the page against the
 // reference bytes, and the differing bits counted in the page (XOR and population count, as ADR 0350 did) for all
 // snapshots of `p`, with the negative control NC2. Also: the bridge's shape, the refusals, cancellation, a reload.
 //
@@ -11,7 +9,7 @@ import { expect, test, type ElectronApplication, type Page } from '@playwright/t
 import { mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { FIELDS, findBench, generate, NO_BENCH, refBytes, servicePath, sha256, SNAPSHOTS, startBenchServer, storeDir, type BenchServer } from '../support/f447.js';
+import { FIELDS, findBench, generate, NO_BENCH, refBytes, sha256, SNAPSHOTS, startBenchServer, storeDir, type BenchServer } from '../support/f447.js';
 import { launchStudio, untilState } from '../support/studio.js';
 import type { StoreRef } from '../../src/shared/data.js';
 
@@ -26,8 +24,7 @@ let page: Page;
 
 const stores = (size: string): { name: string; store: StoreRef }[] =>
   (['raw', 'deflate'] as const).flatMap((codec) => [
-    { name: `R2 ${codec}`, store: { route: 'local' as const, path: storeDir(root, size, codec) } },
-    { name: `R1 ${codec}`, store: { route: 'service' as const, path: servicePath(size, codec) } },
+    { name: codec, store: { path: storeDir(root, size, codec) } },
   ]);
 
 test.beforeAll(async () => {
@@ -70,14 +67,13 @@ test('the data bridge is window.studioData with exactly its four functions, froz
   expect(names).toEqual(['app.closeAnswer', 'app.info', 'app.ready', 'runner.keep.get', 'runner.keep.set', 'theme.get', 'theme.set']);
 });
 
-test('open: both routes describe the same store', async () => {
+test('open: the raw and the deflated store are described alike', async () => {
   const infos = await page.evaluate(async (list) => Promise.all(list.map((x) => window.studioData.open(x.store))), stores('1e5'));
   for (const r of infos) expect(r.ok).toBe(true);
-  const plain = infos.map((r) => (r.ok ? { ...r.result, route: '', path: '', index: null, lengthUnit: null } : null));
-  // ADR 0738 P5: data.open names the stored mesh's length unit; store.rts does not, so the local reader says none
-  expect(infos.map((r) => (r.ok ? [r.result.route, r.result.lengthUnit] : null))).toEqual(stores('1e5').map((x) => [x.store.route, x.store.route === 'service' ? 'm' : null]));
+  const plain = infos.map((r) => (r.ok ? { ...r.result, path: '', fields: r.result.fields.map((f) => ({ ...f, codec: '' })) } : null));
+  // store.rts does not write the mesh's length unit
+  expect(infos.map((r) => (r.ok ? r.result.lengthUnit : 'error'))).toEqual([null, null]);
   expect(plain[1]).toEqual(plain[0]);
-  expect(plain[3]).toEqual(plain[2]);
   const first = infos[0]!;
   expect(first.ok && [first.result.nCells, first.result.snapshots.length, first.result.fields.map((f) => f.name), first.result.index]).toEqual([
     100_000,
@@ -87,7 +83,7 @@ test('open: both routes describe the same store', async () => {
   ]);
 });
 
-test('P12 in the renderer: every value of every field of the 1e5 box, by R2 and R1, raw and deflated, equals the Rust reader bit for bit', async () => {
+test('P12 in the renderer: every value of every field of the 1e5 box, raw and deflated, equals the Rust reader bit for bit', async () => {
   test.setTimeout(180_000);
   const list = stores('1e5');
   const got = await page.evaluate(
@@ -124,7 +120,7 @@ test('P12 in the renderer: every value of every field of the 1e5 box, by R2 and 
   }
 });
 
-test('P12 counted in bits in the renderer for every snapshot of p (both routes, both codecs), with NC2 reporting a rotated block', async () => {
+test('P12 counted in bits in the renderer for every snapshot of p (both codecs), with NC2 reporting a rotated block', async () => {
   test.setTimeout(120_000);
   const refs = Array.from({ length: SNAPSHOTS }, (_, i) => refBytes(root, '1e5', i, 'p').toString('base64'));
   const r = await page.evaluate(
@@ -173,7 +169,7 @@ test('P12 counted in bits in the renderer for every snapshot of p (both routes, 
   expect((r as { nc2: number }).nc2).toBeGreaterThan(0);
 });
 
-test('the surface: R2 and R1 give the page the same bits (the Rust triangulation)', async () => {
+test('the surface: the raw and the deflated store give the page the same bits', async () => {
   const r = await page.evaluate(async (list) => {
     const all = await Promise.all(list.map((x) => window.studioData.surface(x.store)));
     const bad = all.find((x) => !x.ok);
@@ -190,7 +186,7 @@ test('the surface: R2 and R1 give the page the same bits (the Rust triangulation
       same: s.slice(1).map((x) => same(x.points, s[0]!.points) && same(x.triangles, s[0]!.triangles) && same(x.cells, s[0]!.cells)),
     };
   }, stores('1e5'));
-  expect(r).toMatchObject({ same: [true, true, true] });
+  expect(r).toMatchObject({ same: [true] });
   const ok = r as { types: string[][]; sizes: number[][] };
   for (const t of ok.types) expect(t).toEqual(['Float32Array', 'Uint32Array', 'Uint32Array']);
   // the box of 50 x 50 x 40 cells: 2 (50*50 + 50*40 + 50*40) boundary quadrilaterals, two triangles each
@@ -198,7 +194,7 @@ test('the surface: R2 and R1 give the page the same bits (the Rust triangulation
   expect(ok.sizes[0]).toEqual([3 * (51 * 51 * 2 + 51 * 39 * 2 + 49 * 39 * 2), 3 * 2 * quads, 2 * quads]);
 });
 
-test('refusals: a route or argument out of shape, a local path outside the data roots, a service path outside its sandbox', async () => {
+test('refusals: a store or argument out of shape, a path outside the data roots', async () => {
   const outside = path.join(os.tmpdir(), 'not-a-root', 'fields');
   const r = await page.evaluate(
     async ({ outside, rootStore }) => {
@@ -209,19 +205,16 @@ test('refusals: a route or argument out of shape, a local path outside the data 
       const code = (x: { ok: boolean; error?: { code: unknown } }) => (x.ok ? 'ok' : x.error!.code);
       return {
         badRoute: code(await d.open({ route: 'file', path: outside })),
-        extra: code(await d.open({ route: 'local', path: outside, also: 1 })),
-        badSnapshot: code(await d.field({ route: 'local', path: rootStore }, -1, 'p')),
-        badField: code(await d.field({ route: 'local', path: rootStore }, 0, { name: 'p' })),
-        badTimeout: code(await d.open({ route: 'local', path: rootStore }, { timeoutMs: 0 })),
-        notCloneable: code(await d.open({ route: 'local', path: rootStore }, { tag: () => 1 })),
-        outside: code(await d.open({ route: 'local', path: outside })),
-        relative: code(await d.open({ route: 'local', path: 'project/runs/box-1e5-raw/fields' })),
-        dotdot: code(await d.open({ route: 'local', path: `${rootStore}/../../box-1e5-raw/fields` })),
-        serviceOutside: code(await d.open({ route: 'service', path: outside })),
-        serviceDotdot: code(await d.open({ route: 'service', path: '../x' })),
-        serviceMissing: code(await d.open({ route: 'service', path: 'project/runs/none/fields' })),
-        noField: code(await d.field({ route: 'local', path: rootStore }, 0, 'T')),
-        noSnapshot: code(await d.field({ route: 'service', path: 'project/runs/box-tiny-raw/fields' }, 99, 'p')),
+        extra: code(await d.open({ path: outside, also: 1 })),
+        badSnapshot: code(await d.field({ path: rootStore }, -1, 'p')),
+        badField: code(await d.field({ path: rootStore }, 0, { name: 'p' })),
+        badTimeout: code(await d.open({ path: rootStore }, { timeoutMs: 0 })),
+        notCloneable: code(await d.open({ path: rootStore }, { tag: () => 1 })),
+        outside: code(await d.open({ path: outside })),
+        relative: code(await d.open({ path: 'project/runs/box-1e5-raw/fields' })),
+        dotdot: code(await d.open({ path: `${rootStore}/../../box-1e5-raw/fields` })),
+        noField: code(await d.field({ path: rootStore }, 0, 'T')),
+        noSnapshot: code(await d.field({ path: rootStore }, 99, 'p')),
       };
     },
     { outside, rootStore: storeDir(root, 'tiny', 'raw') },
@@ -236,11 +229,8 @@ test('refusals: a route or argument out of shape, a local path outside the data 
     outside: 'not_allowed',
     relative: 'not_allowed',
     dotdot: 'not_allowed',
-    serviceOutside: 1004,
-    serviceDotdot: 1004,
-    serviceMissing: -32602,
     noField: 'store',
-    noSnapshot: -32602,
+    noSnapshot: 'store',
   });
 });
 

@@ -28,10 +28,9 @@ import { appRoot, findRcfd, NO_RCFD } from '../support/rcfd.js';
 
 const WORKER = new URL(`file:///${path.join(appRoot, 'dist', 'main', 'data', 'worker.js').replace(/\\/g, '/')}`);
 const rcfd = findRcfd();
-const service = { state: { address: null, instance: 0 }, call: async () => ({}) } as never;
 
 test('parseDataRequest: derive in its exact shape; every other shape refused with the reason', () => {
-  const store = { route: 'local', path: 'C:\\x\\fields' };
+  const store = { path: 'C:\\x\\fields' };
   const good: DeriveArgs[] = [
     { kind: 'cut_surface' },
     { kind: 'cut_surface', axis: 2, at: 0.25, keep: 'above', vectors: true },
@@ -106,9 +105,8 @@ test('StudioData derive: the CLI’s file, the data roots, the refusals and the 
     const runs = path.join(repoRoot, 'example-projects', 'quick-start', 'runs');
     const store = path.join(root, 'qs', 'fields');
     cpSync(path.join(runs, readdirSync(runs).sort()[0]!, 'fields'), store, { recursive: true });
-    const data = new StudioData(service, DataRoots.fromEnv({ RCFD_STUDIO_DATA_ROOTS: root }), WORKER, { ok: true, rcfd: rcfd! });
-    const ask = (args: DeriveArgs, p = store, route: 'local' | 'service' = 'local') =>
-      data.run({ op: 'derive', id: 1, store: { route, path: p }, snapshot: 0, args }, 60_000);
+    const data = new StudioData(DataRoots.fromEnv({ RCFD_STUDIO_DATA_ROOTS: root }), WORKER, { ok: true, rcfd: rcfd! });
+    const ask = (args: DeriveArgs, p = store) => data.run({ op: 'derive', id: 1, store: { path: p }, snapshot: 0, args });
     const args: DeriveArgs = { kind: 'cut_surface', axis: 0, at: 0.5, keep: 'below', vectors: true };
     const r = (await ask(args).promise) as Extract<DataWireResult, { kind: 'derive' }>;
     expect(r.kind).toBe('derive');
@@ -124,11 +122,9 @@ test('StudioData derive: the CLI’s file, the data roots, the refusals and the 
     // outside the data roots
     const outside = path.join(repoRoot, 'example-projects', 'quick-start', 'runs');
     await expect(ask(args, outside).promise).rejects.toMatchObject({ code: 'not_allowed' });
-    // the service route
-    await expect(ask(args, 'fields', 'service').promise).rejects.toMatchObject({ code: 'bad_request', message: /service route has no derived pictures/ });
     // no engine
-    const none = new StudioData(service, DataRoots.fromEnv({ RCFD_STUDIO_DATA_ROOTS: root }), WORKER);
-    await expect(none.run({ op: 'derive', id: 1, store: { route: 'local', path: store }, snapshot: 0, args }, 1000).promise).rejects.toMatchObject({ code: 'not_configured' });
+    const none = new StudioData(DataRoots.fromEnv({ RCFD_STUDIO_DATA_ROOTS: root }), WORKER);
+    await expect(none.run({ op: 'derive', id: 1, store: { path: store }, snapshot: 0, args }).promise).rejects.toMatchObject({ code: 'not_configured' });
     // the engine's own codes: a level outside the field's range (1003, with the range), no such field (1202)
     const e1 = await ask({ kind: 'iso', field: 'p', level: 1e12 }).promise.catch((e: unknown) => e);
     expect(e1).toBeInstanceOf(DataFailure);

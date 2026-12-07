@@ -123,7 +123,6 @@ function info(s: Store, p: string): StoreInfo {
       ? []
       : s.fields(0).map((f) => ({ name: f.name, unit: f.unit, location: f.location, n: f.n, precision: f.precision, codec: f.codec }));
   return {
-    route: 'local',
     path: p,
     nCells: s.nCells,
     nPoints: s.nPoints,

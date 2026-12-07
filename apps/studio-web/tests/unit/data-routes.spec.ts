@@ -15,15 +15,14 @@ import path from 'node:path';
 import { isMainThread, threadId } from 'node:worker_threads';
 import { LocalData } from '../../src/main/data/local.js';
 import { DataFailure } from '../../src/main/data/queue.js';
-import { RemoteData } from '../../src/main/data/remote.js';
+import { RemoteData } from '../support/data-service.js';
 import { DataRoots } from '../../src/main/data/roots.js';
 import { fnv64, meshChecks, Store, unshuffle } from '../../src/main/data/tsstore.js';
 import { gatherSurface } from '../../src/shared/surface-values.js';
-import { StudioData } from '../../src/main/data/studio-data.js';
 import { cornerScalars, cornerScalarsOf, rangeOf, shownRange } from '../../src/renderer/field/surface.js';
 import type { DataWireResult, StoreInfo } from '../../src/shared/data.js';
 import { RpcConnection } from '../../src/main/service/rpc.js';
-import { appRoot, findRcfd, startRcfd } from '../support/rcfd.js';
+import { appRoot } from '../support/rcfd.js';
 import { differingBits, FIELDS, findBench, generate, NO_BENCH, refBytes, servicePath, SNAPSHOTS, startBenchServer, storeDir, type BenchServer } from '../support/f447.js';
 
 const bench = findBench();
@@ -299,24 +298,6 @@ test('errors carry their reason: a missing field or snapshot, a store that is no
   expect([r1.code, r1.message]).toEqual([-32602, expect.stringMatching(/has no field 'T'/)]);
 });
 
-test('R1 against a service without data.* answers no_data', async () => {
-  const rcfd = findRcfd();
-  test.skip(rcfd === null, 'the rcfd binary was not found (cargo build --release -p rcfd-cli)');
-  const s = await startRcfd(rcfd!);
-  const c = await RpcConnection.connectTcp('127.0.0.1', s.port);
-  const r = new RemoteData({ state: { address: `127.0.0.1:${s.port}`, instance: 1 }, call: (m, p, t) => c.request(m, p, t) });
-  try {
-    for (const job of [r.open('x', 5000), r.field('x', 0, 'p', 5000), r.surface('x', 5000)]) {
-      const e = await failureOf(job.promise);
-      expect(e.code).toBe('no_data');
-    }
-  } finally {
-    r.close();
-    c.close();
-    await s.stop();
-  }
-});
-
 // ---- F-819b: surface values gathered by the reader, and the mesh check remembered for a file that did not change
 
 for (const size of SIZES) {
@@ -361,14 +342,6 @@ test('F-819b: surfaceField before any surface is read (the reader makes the surf
   expect(differingBits(bytes(r.values), new Uint8Array(want.buffer))).toBe(0);
   expect((await failureOf(local.surfaceField(copy.dir, 0, 'T').promise)).message).toMatch(/has no field 'T'/);
   expect((await failureOf(local.surfaceField(copy.dir, 20, 'p').promise)).message).toMatch(/no snapshot 20/);
-  // the service route gathers nothing: refused with the reason, the page reads the whole field there
-  const data = new StudioData({ state: { address: '127.0.0.1:1', instance: 1 }, call: () => Promise.reject(new Error('not called')) }, DataRoots.fromEnv({ RCFD_STUDIO_DATA_ROOTS: root }), WORKER);
-  try {
-    const e = await failureOf(data.run({ op: 'surfaceField', id: 1, store: { route: 'service', path: 'x' }, snapshot: 0, field: 'p' }, 5000).promise);
-    expect([e.code, e.message]).toEqual(['bad_request', expect.stringMatching(/service route has no surface values/)]);
-  } finally {
-    await data.close();
-  }
 });
 
 test('F-819b: a mesh frame verified in this process is not hashed again while its file is unchanged; a changed or replaced file is', () => {

@@ -1,3 +1,5 @@
+// Test support only: a client of the bulk data methods (`data.*`, rcfd-data/1) of the f447 bench server, the Rust
+// reference the Studio's own store reader (src/main/data/) is checked against in data-routes.spec.ts.
 // Route R1 in the main process (F-804): the opt-in `data.*` methods of the connected service (`rcfd-data/1`, protocol
 // 1.2; docs/service-protocol.md, Bulk data methods). The call goes on the service client's call connection; the bytes
 // come over one more TCP connection to the service's data port: write the ticket as 8 bytes little-endian, read per
@@ -8,9 +10,9 @@
 // ServiceState.instance) or a closed data connection starts over. The bytes are checked against the sections the call
 // announced (name, dtype, count, byte length) before they are handed on.
 import net from 'node:net';
-import type { DataWireResult, FieldInfo, StoreInfo } from '../../shared/data.js';
-import type { ServiceState } from '../../shared/service.js';
-import { DataFailure, SerialQueue, type Job } from './queue.js';
+import type { DataWireResult, FieldInfo, StoreInfo } from '../../src/shared/data.js';
+import type { ServiceState } from '../../src/shared/service.js';
+import { DataFailure, SerialQueue, type Job } from '../../src/main/data/queue.js';
 
 /** The part of ServiceClient this route uses. */
 export interface RemoteService {
@@ -209,7 +211,7 @@ function storeInfo(r: unknown, path: string): StoreInfo {
   });
   // ADR 0738 P5: the engine names the unit of the stored mesh's coordinates; an engine before it says none
   const lengthUnit = typeof r['length_unit'] === 'string' ? r['length_unit'] : null;
-  return { route: 'service', path, nCells: r['n_cells'] as number, nPoints: r['n_points'] as number, meshHash: r['mesh_hash'] as string, snapshots, fields, index: null, lengthUnit };
+  return { path, nCells: r['n_cells'] as number, nPoints: r['n_points'] as number, meshHash: r['mesh_hash'] as string, snapshots, fields, index: null, lengthUnit };
 }
 
 export class RemoteData {

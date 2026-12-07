@@ -295,7 +295,7 @@ test('the difference field equals an independent f64 computation from the stored
   // what the Studio computed, through the real path (preload, data port, the reader's worker), every value
   const got = await page.evaluate(
     async ([a, b, jj]) => {
-      const r = await window.studioCompare.difference({ route: 'local', path: a }, 1, { route: 'local', path: b }, jj, 'p');
+      const r = await window.studioCompare.difference({ path: a }, 1, { path: b }, jj, 'p');
       if (!r.ok) return r.error.message;
       const dv = new DataView(r.result.values.buffer);
       const out: string[] = [];

@@ -133,7 +133,7 @@ test.describe('the pure part', () => {
   });
 
   test('the data port takes patchSurface in the shape of surface', () => {
-    const local = { route: 'local', path: process.platform === 'win32' ? 'C:\\p\\.rcfd\\previews\\x' : '/p/.rcfd/previews/x' };
+    const local = { path: process.platform === 'win32' ? 'C:\\p\\.rcfd\\previews\\x' : '/p/.rcfd/previews/x' };
     expect(parseDataRequest({ op: 'patchSurface', id: 3, store: local, tag: 'mesh-preview-s1' })).toEqual({
       ok: true,
       request: { op: 'patchSurface', id: 3, store: local, tag: 'mesh-preview-s1' },

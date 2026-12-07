@@ -2,11 +2,8 @@
 // data port and the bridge the preload script puts on `window.studioData`. Shared by all three processes, so it uses
 // neither Node nor DOM types.
 //
-// Two routes, one shape of reply:
-// - `local` (R2): the main process reads `store.rts` of a project on this machine itself, in a worker thread
-//   (src/main/data/tsstore.ts, a port of the Rust reader of crates/rcfd-tsstore). No service is needed to look at a run.
-// - `service` (R1): the opt-in `data.*` methods of the connected service (`rcfd-data/1`, protocol 1.2): the call goes on
-//   the service client's call connection, the bytes come over the service's data connection (docs/service-protocol.md).
+// The main process reads `store.rts` of a project on this machine itself, in a worker thread (src/main/data/tsstore.ts,
+// a port of the Rust reader of crates/rcfd-tsstore). No service is needed to look at a run.
 //
 // Every value the page receives is the Rust reader's value cast to `f32`, bit for bit (G3, ADR 0350 P12): the same
 // bytes, little-endian on both sides. The renderer never reads a file or opens a connection (G10); the main process
@@ -15,17 +12,11 @@
 /** The one IPC channel main uses to hand the preload script the data port (main -> renderer only). */
 export const DATA_PORT_CHANNEL = 'studio.data-port';
 
-/** The routes of ADR 0350: R2 (`local`) and R1 (`service`). */
-export const DATA_ROUTES = ['local', 'service'] as const;
-export type DataRoute = (typeof DATA_ROUTES)[number];
-
 /**
- * A field store: the folder that holds `store.rts` (a run's `fields` folder, `runs/<id>/fields`).
- * - `local`: an absolute path on this machine, inside one of the Studio's data roots (src/main/data/roots.ts).
- * - `service`: the path as the service takes it: relative to its root, or absolute inside it (its own sandbox applies).
+ * A field store: the folder that holds `store.rts` (a run's `fields` folder, `runs/<id>/fields`), an absolute path on
+ * this machine inside one of the Studio's data roots (src/main/data/roots.ts).
  */
 export interface StoreRef {
-  readonly route: DataRoute;
   readonly path: string;
 }
 
@@ -46,7 +37,6 @@ export interface SnapshotInfo {
 
 /** What `open` returns (the members of `data.open`, in camel case). */
 export interface StoreInfo {
-  readonly route: DataRoute;
   readonly path: string;
   readonly nCells: number;
   readonly nPoints: number;
