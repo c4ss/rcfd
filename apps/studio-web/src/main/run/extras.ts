@@ -34,7 +34,7 @@ import {
   type SavedPng,
 } from '../../shared/run.js';
 import type { Query } from './series.js';
-import { obj, str, num, type Obj } from '../../shared/json.js';
+import { arr, obj, str, num, type Obj } from '../../shared/json.js';
 
 const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 /** The engine's "no such file" (1202), or a path that is not there. */
@@ -126,7 +126,7 @@ export async function readRunLog(query: Query, run: string, now: () => string): 
   let eventsError: string | null = null;
   try {
     const st = obj(await query('run_status', { run, events: LOG_EVENTS }));
-    events = ((st['events'] as unknown[] | undefined) ?? []).map(eventLine);
+    events = arr(st['events']).map(eventLine);
   } catch (e) {
     eventsError = `run_status of ${run} failed: ${message(e)}`;
   }
@@ -211,7 +211,8 @@ export class RunnerBudgetsEngine {
       return { outcome: { kind: 'written', budgets: budgetsOf(state, true) }, state };
     } catch (e) {
       if (codeOf(e) === CONFLICT) return { outcome: { kind: 'conflict', budgets: await this.read(folder) }, state: null };
-      if (REFUSED.includes(codeOf(e) as number)) return { outcome: { kind: 'refused', message: message(e) }, state: null };
+      const code = codeOf(e);
+      if (typeof code === 'number' && REFUSED.includes(code)) return { outcome: { kind: 'refused', message: message(e) }, state: null };
       throw e;
     }
   }
@@ -229,7 +230,7 @@ export class RunnerBudgetsEngine {
       if (before.needsReplace) this.last = null;
       else {
         const restore: BudgetSet = {};
-        for (const k of Object.keys(set) as BudgetKey[]) restore[k] = before.values[k] ?? null;
+        for (const k of BUDGET_KEYS) if (Object.hasOwn(set, k)) restore[k] = before.values[k] ?? null;
         this.last = { folder, restore, after: str(obj(state)['hash']) };
       }
       return { kind: 'written', budgets: { ...outcome.budgets, undo: this.undoable(folder) } };

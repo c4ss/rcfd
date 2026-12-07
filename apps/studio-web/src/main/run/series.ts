@@ -10,7 +10,7 @@
 // No Electron import: the unit tests drive it with a fake query.
 import { SERIES_POINTS, UNITS_MAX_BYTES, type RunComparison, type RunSeries, type RunSeriesEntry, type RunValuesAt, type SeriesKind } from '../../shared/run.js';
 import type { ProjectTool } from '../../shared/project.js';
-import { obj, num } from '../../shared/json.js';
+import { obj, num, str } from '../../shared/json.js';
 
 /** One query of the open project's read-only server (ProjectHome.query). */
 export type Query = (tool: ProjectTool, args: Record<string, unknown>) => Promise<unknown>;
@@ -45,7 +45,7 @@ function values(a: unknown): number[] | null {
 function seriesOf(run: string, reply: unknown): { lines: number; skipped: number; decimated: boolean; series: Map<string, { x: number[]; y: number[] }> } {
   const r = obj(reply);
   if (typeof r['path'] === 'string' || !('series' in r)) {
-    throw new Error(`read_residuals of ${run} answered over the engine's size budget (${String(r['path'] ?? 'no series')}); the Studio asks for fewer samples`);
+    throw new Error(`read_residuals of ${run} answered over the engine's size budget (${str(r['path'], 'no series')}); the Studio asks for fewer samples`);
   }
   const out = new Map<string, { x: number[]; y: number[] }>();
   for (const [k, v] of Object.entries(obj(r['series']))) {
@@ -125,7 +125,10 @@ export async function readRunSeries(query: Query, run: string, now: () => string
 export async function readRunAt(query: Query, run: string, step: number): Promise<RunValuesAt> {
   const r = seriesOf(run, await query('read_residuals', { run, since_step: step, max_points: 2 }));
   const out: Record<string, number> = {};
-  for (const [source, s] of r.series) if (s.x.length > 0 && s.x[0] === step) out[plotName(source).name] = s.y[0]!;
+  for (const [source, s] of r.series) {
+    const y = s.y[0];
+    if (s.x[0] === step && y !== undefined) out[plotName(source).name] = y;
+  }
   return { run, step, values: out };
 }
 
