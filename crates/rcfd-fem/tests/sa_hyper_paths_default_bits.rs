@@ -6,6 +6,8 @@
 //! 89bdd903; the expected digests were printed by this file run on the unchanged base 89bdd903 (`f620-scratch/b0-base.log`)
 //! and written into `EXPECTED` before any library line of F-620.
 
+mod common;
+use common::digest_bytes;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::material::{HyperelasticEnergy, PronyTerm};
 use rcfd_fem::modal::{modal_analysis, ModalOptions};
@@ -22,16 +24,6 @@ const EXPECTED: Option<[(&str, u64); 2]> = Some([
     ),
     ("refusal messages", 0x2b33_2355_8519_b547),
 ]);
-
-/// FNV-1a 64 over bytes.
-fn digest_bytes<I: IntoIterator<Item = u8>>(bytes: I) -> u64 {
-    let mut h: u64 = 0xCBF2_9CE4_8422_2325;
-    for b in bytes {
-        h ^= u64::from(b);
-        h = h.wrapping_mul(0x0000_0100_0000_01B3);
-    }
-    h
-}
 
 fn push_f64(out: &mut Vec<u8>, xs: &[f64]) {
     for x in xs {

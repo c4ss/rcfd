@@ -2,6 +2,8 @@
 //! the negative controls N2, N3 of the registration (amendment 1 for N3 and H3). B1 to B8 and N1 are in
 //! `sa_scaffold_bits.rs`, Z1 to Z3 and N4 in `rcfd-linalg/tests/sa_complex.rs`.
 
+mod common;
+use common::bits;
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::assemble::stiffness;
 use rcfd_fem::buckling::{factors, BucklingOptions};
@@ -63,10 +65,6 @@ impl Checks {
 
 fn steel(nu: f64) -> Material {
     Material::isotropic_elastic(E_MOD, nu, RHO, 0.0).unwrap()
-}
-
-fn bits(v: &[f64]) -> Vec<u64> {
-    v.iter().map(|x| x.to_bits()).collect()
 }
 
 // ------------------------------------------------------------------------------------------------------- models

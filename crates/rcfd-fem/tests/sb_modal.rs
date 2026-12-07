@@ -2,6 +2,8 @@
 //! D1, X1 and the negative controls N1, N2 of the registration (seed 0xF383_0284). T1 is the heavy record (`#[ignore]`); T2
 //! covers the same code path on a coarser mesh.
 
+mod common;
+use common::{dot, mv, rebuild};
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::assemble::assemble_with;
 use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10, BOX_FACES};
@@ -100,26 +102,6 @@ fn kind_index(kind: ElementKind) -> u64 {
     }
 }
 
-/// The same blocks and sets on a new node list.
-fn rebuild(mesh: &SolidMesh, nodes: Vec<Vec3>) -> SolidMesh {
-    let mut out = SolidMesh::new(nodes).unwrap();
-    for b in mesh.blocks() {
-        out.add_block(b.kind(), b.connectivity().to_vec()).unwrap();
-    }
-    for name in mesh.node_set_names() {
-        out.add_node_set(name, mesh.node_set(name).unwrap().to_vec()).unwrap();
-    }
-    for name in mesh.element_set_names() {
-        out.add_element_set(name, mesh.element_set(name).unwrap().to_vec())
-            .unwrap();
-    }
-    for name in mesh.surface_set_names() {
-        out.add_surface_set(name, mesh.surface_set(name).unwrap().to_vec())
-            .unwrap();
-    }
-    out
-}
-
 /// A box of the kind (Tet10 from the Tet4 box, straight edges); with `perturb`, the interior grid nodes move by `0.1 h_k
 /// (2U - 1)` per coordinate before the upgrade.
 fn box_of(kind: ElementKind, origin: Vec3, lengths: Vec3, div: [usize; 3], perturb: Option<u64>) -> SolidMesh {
@@ -162,16 +144,6 @@ fn model_of(mesh: SolidMesh, nu: f64, density: f64) -> SolidModel {
     m.add_material("all", Material::isotropic_elastic(E_MOD, nu, density, 0.0).unwrap())
         .unwrap();
     m
-}
-
-fn mv(m: &CsrMatrix, x: &[f64]) -> Vec<f64> {
-    let mut y = vec![0.0; m.n];
-    m.matvec(x, &mut y);
-    y
-}
-
-fn dot(a: &[f64], b: &[f64]) -> f64 {
-    a.iter().zip(b).map(|(x, y)| x * y).sum()
 }
 
 /// `max_ij |phi_i^T M phi_j - delta_ij|` with the full mass matrix.

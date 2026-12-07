@@ -1,5 +1,7 @@
 //! F-532, ADR 0464: static residual vectors for the damped modes (checks B1, B1n, B2, B2n, B2b, D2, O1, S1, S2, H1, T1, N1).
 
+mod common;
+use common::dot;
 use rcfd_fem::assemble::stiffness;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::damped::{damped_modes, DampedModes, DampedOptions};
@@ -196,10 +198,6 @@ fn bits(d: &DampedModes) -> Vec<u64> {
     v.push(d.residual_vectors.len() as f64);
     v.extend(d.residual_vectors.iter().flatten().copied());
     v.into_iter().map(f64::to_bits).collect()
-}
-
-fn dot(a: &[f64], b: &[f64]) -> f64 {
-    a.iter().zip(b).map(|(x, y)| x * y).sum()
 }
 
 fn apply(a: &CsrMatrix, x: &[f64]) -> Vec<f64> {

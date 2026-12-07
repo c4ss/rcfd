@@ -6,11 +6,13 @@
 //! elements); the element matrices of an I-section element along a skew axis, the static displacement, the assembled geometric
 //! stiffness with the resultant terms, the buckling factors and modes of the F-558 path.
 
+mod common;
+use common::steel;
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::buckling::{factors, BucklingOptions};
 use rcfd_fem::geometric::{geometric_stiffness, Prestress};
 use rcfd_fem::solve::{solve_static, StaticOptions};
-use rcfd_fem::{beam, BeamSection, BlockProperty, Constraint, ElementKind, Load, Material, SolidMesh, SolidModel};
+use rcfd_fem::{beam, BeamSection, BlockProperty, Constraint, ElementKind, Load, SolidMesh, SolidModel};
 
 /// FNV-1a 64 over the count and the `to_bits()` of each value, little-endian bytes (the digest of ADR 0291).
 fn digest<I: IntoIterator<Item = f64>>(values: I) -> u64 {
@@ -32,10 +34,6 @@ fn digest<I: IntoIterator<Item = f64>>(values: I) -> u64 {
         eat(b);
     }
     h
-}
-
-fn steel() -> Material {
-    Material::isotropic_elastic(2.0e11, 0.3, 7850.0, 0.0).unwrap()
 }
 
 /// The I section of ADR 0508 I1.

@@ -3,6 +3,8 @@
 //! modulus, table), D1, D2 (dissipation), S1, S1m, S2 (shift), V1, V2 (free vibration), B1 (no branches), H1 (save and
 //! restore), RF1 (refusals), T1 (tangent), N2, N3 (negative controls) of the registration.
 
+mod common;
+use common::{bits, dot};
 use rcfd_fem::assemble::stiffness;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::constraint::Prescribed;
@@ -98,18 +100,10 @@ fn not_yet<T>(r: &rcfd_fem::Result<T>, location: &str) -> (bool, String) {
     }
 }
 
-fn bits(v: &[f64]) -> Vec<u64> {
-    v.iter().map(|x| x.to_bits()).collect()
-}
-
 fn mv(m: &CsrMatrix, x: &[f64]) -> Vec<f64> {
     let mut y = vec![0.0; x.len()];
     m.matvec(x, &mut y);
     y
-}
-
-fn dot(a: &[f64], b: &[f64]) -> f64 {
-    a.iter().zip(b).map(|(x, y)| x * y).sum()
 }
 
 // ------------------------------------------------------------------------------------------------- materials

@@ -4,6 +4,8 @@
 //! Maintainer decision 2026-11-13: when a package of the tier lands, the tests whose rows it retires stay as ignored
 //! records of ADR 0291 and a copy without those rows is added (the `_after_` tests at the end of this file).
 
+mod common;
+use common::steel;
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::assemble::{assemble_with, stiffness, stiffness_with};
 use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10};
@@ -13,14 +15,10 @@ use rcfd_fem::modal::{modal_analysis, ModalOptions};
 use rcfd_fem::quadrature;
 use rcfd_fem::solve::{solve_static, solve_static_report, solve_static_with, StaticOptions, StaticSolver};
 use rcfd_fem::{
-    BeamSection, BlockProperty, Constraint, ElasticSupport, ElementKind, FaceRef, FemError, LinearTerm, Load, Material,
+    BeamSection, BlockProperty, Constraint, ElasticSupport, ElementKind, FaceRef, FemError, LinearTerm, Load,
     SolidFormulation, SolidMesh, SolidModel,
 };
 use rcfd_linalg::CsrMatrix;
-
-fn steel() -> Material {
-    Material::isotropic_elastic(2.0e11, 0.3, 7850.0, 0.0).unwrap()
-}
 
 fn with_material(mesh: SolidMesh) -> SolidModel {
     let mut m = SolidModel::new(mesh);

@@ -3,6 +3,8 @@
 //! existed at c64046db; the expected digests were printed by this file run on the unchanged base c64046db
 //! (`f596-scratch/b0-base.log`) and written into `EXPECTED` before any library code of F-596.
 
+mod common;
+use common::{digest, digest_bytes, rebuild};
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::assemble::stiffness;
 use rcfd_fem::builders::hex_box;
@@ -36,20 +38,6 @@ const EXPECTED: Option<[(&str, u64); 11]> = Some([
     ),
 ]);
 
-/// FNV-1a 64 over the little-endian bytes of the bits of each value.
-fn digest(v: &[f64]) -> u64 {
-    digest_bytes(v.iter().flat_map(|x| x.to_bits().to_le_bytes()))
-}
-
-fn digest_bytes<I: IntoIterator<Item = u8>>(bytes: I) -> u64 {
-    let mut h: u64 = 0xCBF2_9CE4_8422_2325;
-    for b in bytes {
-        h ^= u64::from(b);
-        h = h.wrapping_mul(0x0000_0100_0000_01B3);
-    }
-    h
-}
-
 /// SplitMix64.
 struct Rng(u64);
 
@@ -81,25 +69,6 @@ fn j2() -> Material {
 fn creep() -> Material {
     let base = Material::isotropic_elastic(2.0e9, 0.3, 1200.0, 0.0).unwrap();
     Material::creep(base, 1.0 / (2.0e9 * 2.0e5f64.powi(3)), 4.0, 0.0).unwrap()
-}
-
-fn rebuild(mesh: &SolidMesh, nodes: Vec<Vec3>) -> SolidMesh {
-    let mut out = SolidMesh::new(nodes).unwrap();
-    for b in mesh.blocks() {
-        out.add_block(b.kind(), b.connectivity().to_vec()).unwrap();
-    }
-    for name in mesh.node_set_names() {
-        out.add_node_set(name, mesh.node_set(name).unwrap().to_vec()).unwrap();
-    }
-    for name in mesh.element_set_names() {
-        out.add_element_set(name, mesh.element_set(name).unwrap().to_vec())
-            .unwrap();
-    }
-    for name in mesh.surface_set_names() {
-        out.add_surface_set(name, mesh.surface_set(name).unwrap().to_vec())
-            .unwrap();
-    }
-    out
 }
 
 fn flat(r: &NonlinearResult) -> Vec<f64> {

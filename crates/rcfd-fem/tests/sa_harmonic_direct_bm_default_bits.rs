@@ -5,6 +5,8 @@
 //! merged cantilever. Uses only API that existed at cf32422b; the expected digests were printed by this file run on the
 //! unchanged base cf32422b (`f619-scratch/b0-base.log`) and written into `EXPECTED` before any library code of F-619.
 
+mod common;
+use common::{digest, digest_bytes};
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::geometric::Prestress;
 use rcfd_fem::harmonic::{HarmonicLoad, HarmonicResponse};
@@ -24,20 +26,6 @@ const EXPECTED: Option<[(&str, u64); 7]> = Some([
     ("plain base motion", 0x2378_99bf_1faf_af24),
     ("transformation", 0x8843_8525_e040_17d7),
 ]);
-
-/// FNV-1a 64 over the little-endian bytes of the bits of each value.
-fn digest(v: &[f64]) -> u64 {
-    digest_bytes(v.iter().flat_map(|x| x.to_bits().to_le_bytes()))
-}
-
-fn digest_bytes<I: IntoIterator<Item = u8>>(bytes: I) -> u64 {
-    let mut h: u64 = 0xCBF2_9CE4_8422_2325;
-    for b in bytes {
-        h ^= u64::from(b);
-        h = h.wrapping_mul(0x0000_0100_0000_01B3);
-    }
-    h
-}
 
 const E_MOD: f64 = 2e11;
 const RHO: f64 = 7850.0;

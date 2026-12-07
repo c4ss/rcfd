@@ -5,6 +5,8 @@
 //! restated here: `nc1_to_nc4_refusals_amended` of that file and `a_b_beam2_cyclic_refused_for_its_own_reason` of
 //! `sa_hyper_structures_f666.rs` (ADR 0593).
 
+mod common;
+use common::{cross, matvec, met, same_bits};
 use rcfd_fem::assemble::stiffness;
 use rcfd_fem::beam;
 use rcfd_fem::cyclic::{
@@ -39,14 +41,6 @@ const LOADED: [usize; 5] = [0, 1, 2, 3, 5];
 
 fn axis() -> Vec3 {
     [1.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0]
-}
-
-fn cross(a: Vec3, b: Vec3) -> Vec3 {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
 }
 
 fn ea() -> Vec3 {
@@ -288,14 +282,6 @@ fn field_error(sector: &SolidModel, a: &[f64], b: &[f64], k: usize, ring: &Solid
     (du / mu, dt / mt)
 }
 
-fn met(ok: bool) -> &'static str {
-    if ok {
-        "met"
-    } else {
-        "MISSED"
-    }
-}
-
 /// The S0 sector and ring (`rotated` as [`ring`]) with their loads.
 fn s0_models(rotated: bool) -> (SolidModel, SolidModel) {
     s0_models_of(default_options(), rotated)
@@ -430,12 +416,6 @@ fn inf_norm(a: &CsrMatrix) -> f64 {
         .fold(0.0, f64::max)
 }
 
-fn matvec(a: &CsrMatrix, x: &[f64]) -> Vec<f64> {
-    let mut y = vec![0.0; a.n];
-    a.matvec(x, &mut y);
-    y
-}
-
 #[test]
 fn m_p_q_modes_shells_option_alone_against_the_full_ring_of_beams() {
     let m = sector(default_options());
@@ -559,10 +539,6 @@ fn harmonic_load(m: &SolidModel, k: usize) -> HarmonicLoad {
         }
     }
     HarmonicLoad::new(k, fa, fb)
-}
-
-fn same_bits(a: &[f64], b: &[f64]) -> bool {
-    a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.to_bits() == y.to_bits())
 }
 
 /// The static values of E-S: the S0 displacements, then the cosine and sine parts of S1 to S3.

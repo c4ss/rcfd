@@ -3,6 +3,8 @@
 //! refusal); here NC1, NC2, NC4, NC5 and NC6 are its lines copied, and NC3 is the acceptance row A1 of ADR 0744. The helpers
 //! are those of `sa_cyclic_shells.rs`, copied.
 
+mod common;
+use common::{cross, met};
 use rcfd_fem::builders::{hex_box, BOX_FACES};
 use rcfd_fem::cyclic::{modal_analysis_harmonic, solve_static_harmonic, HarmonicLoad};
 use rcfd_fem::modal::ModalOptions;
@@ -34,14 +36,6 @@ fn axis() -> Vec3 {
 
 fn mat() -> Material {
     Material::isotropic_elastic(E, NU, RHO, 0.0).unwrap()
-}
-
-fn cross(a: Vec3, b: Vec3) -> Vec3 {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
 }
 
 /// The point of the D3 frustum at column `i` (of `N NC` around) and generator parameter `s`, radial offset `dr`.
@@ -122,14 +116,6 @@ fn clamp(m: &mut SolidModel) {
 
 fn shell_options() -> CyclicOptions {
     CyclicOptions::new().shells(true)
-}
-
-fn met(ok: bool) -> &'static str {
-    if ok {
-        "met"
-    } else {
-        "MISSED"
-    }
 }
 
 fn dist(a: Vec3, b: Vec3) -> f64 {

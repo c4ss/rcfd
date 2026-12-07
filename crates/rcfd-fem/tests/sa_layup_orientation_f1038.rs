@@ -4,6 +4,8 @@
 //! blocks keep their bits) of the registration; DB1 is `sa_layup_orientation_f1038_bits.rs`. Each registered run is made
 //! once; every value is printed. P1, P2 and P3 are known-miss records (ADR 0937 amendment 1).
 
+mod common;
+use common::bits;
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::constraint::Prescribed;
@@ -63,10 +65,6 @@ fn max_finite(v: impl IntoIterator<Item = f64>) -> f64 {
         m = m.max(x);
     }
     m
-}
-
-fn bits(v: &[f64]) -> Vec<u64> {
-    v.iter().map(|x| x.to_bits()).collect()
 }
 
 fn rad(deg: f64) -> f64 {

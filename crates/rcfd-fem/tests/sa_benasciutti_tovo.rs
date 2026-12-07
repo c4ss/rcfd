@@ -1,6 +1,8 @@
 //! F-590 (ADR 0524): Benasciutti-Tovo broadband damage rate from the spectral moments. Checks C1 to C7 of the registration; every
 //! value is printed.
 
+mod common;
+use common::rel;
 use rcfd_core::rng::Rng;
 use rcfd_fem::fatigue::{
     benasciutti_tovo_coefficients, benasciutti_tovo_damage_rate, benasciutti_tovo_damage_rate_curve,
@@ -38,10 +40,6 @@ impl Checks {
     fn finish(self) {
         assert!(self.0.is_empty(), "missed: {:?}", self.0);
     }
-}
-
-fn rel(a: f64, b: f64) -> f64 {
-    (a / b - 1.0).abs()
 }
 
 fn refused(r: rcfd_fem::Result<f64>, contains: &[&str]) -> (bool, String) {

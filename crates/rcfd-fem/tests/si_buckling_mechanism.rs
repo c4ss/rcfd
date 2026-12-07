@@ -3,6 +3,8 @@
 //! negative controls N1 (on H, amendment 1), N2 and the records O1 of the registration (A4 and O2 are runs of `si_prestress_mpc.rs`), on the
 //! knife-edge Hex20 beam of ADR 0398 D5 and a two-block Hex8 hinge.
 
+mod common;
+use common::bits;
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::assemble::stiffness;
 use rcfd_fem::buckling::{factors, BucklingOptions, BucklingResult};
@@ -319,10 +321,6 @@ fn refused_as_registered(
         z,
     );
     t
-}
-
-fn bits(v: &[f64]) -> Vec<u64> {
-    v.iter().map(|x| x.to_bits()).collect()
 }
 
 /// `|lambda |S_REF| A / p - 1|`.

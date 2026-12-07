@@ -3,6 +3,8 @@
 //! moduli. Checks CY, A-B, RO, CM, MP, the extras X, the controls C, N1, N2 of the registration; set-ups of ADR 0593 D3. Every
 //! value is printed; a non-finite value, an error or a loss of stiffness is a miss.
 
+mod common;
+use common::cross;
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::beam;
 use rcfd_fem::cms::{reduce, CmsOptions};
@@ -236,14 +238,6 @@ const ORIGIN: Vec3 = [0.3, -0.2, 0.5];
 
 fn axis() -> Vec3 {
     [1.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0]
-}
-
-fn cross(a: Vec3, b: Vec3) -> Vec3 {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
 }
 
 fn point(i: usize, s: f64) -> Vec3 {

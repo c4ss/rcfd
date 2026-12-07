@@ -1,6 +1,8 @@
 //! F-563 (ADR 0498): speed-dependent bearing coefficients in the flexible rotor of ADR 0476. Checks T1 to T4, L1 to L7, C3,
 //! N1, N2, X1 of the registration (B1 is in `sa_rotor_speed_default_bits.rs`).
 
+mod common;
+use common::rel;
 use rcfd_fem::beam;
 use rcfd_fem::rotating::Whirl;
 use rcfd_fem::rotor::{Bearing, Disc, RotorModel, SpeedBearing, Unbalance, C64};
@@ -51,10 +53,6 @@ const NU: f64 = 0.3;
 const KAPPA: f64 = 0.9;
 const R: f64 = 0.025;
 const M: f64 = 20.0;
-
-fn rel(a: f64, b: f64) -> f64 {
-    (a / b - 1.0).abs()
-}
 
 fn steel(rho: f64) -> Material {
     Material::isotropic_elastic(E, NU, rho, 0.0).unwrap()

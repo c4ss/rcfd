@@ -2,6 +2,8 @@
 //! T1, A1, A2, U1, U2, L1, G1, X0 and the negative controls N1, N3, N4 of the registration (K, S, N2 are in rcfd-post's
 //! `sa_solid_rotor.rs`; B1 in `sa_rotor_default_bits.rs`).
 
+mod common;
+use common::rel;
 use rcfd_fem::beam;
 use rcfd_fem::modal::{modal_analysis, ModalOptions};
 use rcfd_fem::rotating::{Stability, Whirl};
@@ -56,10 +58,6 @@ const KAPPA: f64 = 0.9;
 
 fn steel(rho: f64) -> Material {
     Material::isotropic_elastic(E, NU, rho, 0.0).unwrap()
-}
-
-fn rel(a: f64, b: f64) -> f64 {
-    (a / b - 1.0).abs()
 }
 
 fn shear_modulus() -> f64 {

@@ -2,6 +2,8 @@
 //! G8, P1, P2, R1 to R5, X1 to X8, B2 and the negative controls NC1 to NC4 of the registration. B1 is
 //! `sa_shells_linear_dynamics_bits_f630.rs`; B3, B4 and Q are existing tests and scripts.
 
+mod common;
+use common::{bits, dot, matvec, steel};
 use rcfd_fem::assemble::stiffness;
 use rcfd_fem::builders::{hex_box, BOX_FACES};
 use rcfd_fem::constraint::Prescribed;
@@ -127,16 +129,6 @@ fn real(v: &[f64]) -> Vec<C64> {
 
 fn complex(r: &rcfd_fem::harmonic::HarmonicResponse) -> Vec<C64> {
     r.re.iter().zip(&r.im).map(|(&a, &b)| C64::new(a, b)).collect()
-}
-
-fn matvec(a: &CsrMatrix, x: &[f64]) -> Vec<f64> {
-    let mut y = vec![0.0; a.n];
-    a.matvec(x, &mut y);
-    y
-}
-
-fn dot(a: &[f64], b: &[f64]) -> f64 {
-    a.iter().zip(b).map(|(x, y)| x * y).sum()
 }
 
 /// Gaussian elimination with partial pivoting of a dense complex system.
@@ -331,10 +323,6 @@ fn modal_run(lambdas: &[f64], modes: &[Vec<f64>], f: &[f64], ab: (f64, f64), h: 
         }
     }
     out
-}
-
-fn steel() -> Material {
-    Material::isotropic_elastic(2.0e11, 0.3, 7850.0, 0.0).unwrap()
 }
 
 fn young(e: f64) -> Material {
@@ -1799,10 +1787,6 @@ fn x4_refusals_and_paths_without_the_option() {
         c.holds(&format!("X4 {v:?} participation"), p.is_ok(), "taken");
     }
     c.finish();
-}
-
-fn bits(v: &[f64]) -> Vec<u64> {
-    v.iter().map(|x| x.to_bits()).collect()
 }
 
 #[test]

@@ -5,6 +5,8 @@
 //! SP, KA, DI, TR and the negative control NC1 of the registration (B1 and B2 are the existing tests, `baseline_hashes` and
 //! `docs_site`).
 
+mod common;
+use common::{cross, met};
 use rcfd_fem::model::CyclicOptions;
 use rcfd_fem::rotating::{RotatingOptions, RotatingSector, Whirl, WhirlMode};
 use rcfd_fem::{BlockProperty, Constraint, ElementKind, Material, SolidMesh, SolidModel};
@@ -32,24 +34,8 @@ fn axis() -> Vec3 {
     [1.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0]
 }
 
-fn cross(a: Vec3, b: Vec3) -> Vec3 {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
-}
-
 fn dot3(a: Vec3, b: Vec3) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-
-fn met(ok: bool) -> &'static str {
-    if ok {
-        "met"
-    } else {
-        "MISSED"
-    }
 }
 
 struct Record {

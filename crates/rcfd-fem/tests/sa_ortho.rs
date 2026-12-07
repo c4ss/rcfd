@@ -1,6 +1,8 @@
 //! F-409 (ADR 0452): orthotropic elasticity with material axes and orthotropic expansion. Checks O1 to O9, K1, P1, R1 to R3
 //! and the negative controls N1, N2, N4 of the registration.
 
+mod common;
+use common::rebuild;
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::assemble::stiffness;
 use rcfd_fem::buckling::{factors, BucklingOptions};
@@ -439,25 +441,6 @@ fn energy_model(mesh: SolidMesh, r: Axes, forces: &[Vec3]) -> (SolidModel, Vec<N
         m.add_constraint(Constraint::displacement("xmin", c, 0.0)).unwrap();
     }
     (m, loads)
-}
-
-fn rebuild(mesh: &SolidMesh, nodes: Vec<Vec3>) -> SolidMesh {
-    let mut out = SolidMesh::new(nodes).unwrap();
-    for b in mesh.blocks() {
-        out.add_block(b.kind(), b.connectivity().to_vec()).unwrap();
-    }
-    for name in mesh.node_set_names() {
-        out.add_node_set(name, mesh.node_set(name).unwrap().to_vec()).unwrap();
-    }
-    for name in mesh.element_set_names() {
-        out.add_element_set(name, mesh.element_set(name).unwrap().to_vec())
-            .unwrap();
-    }
-    for name in mesh.surface_set_names() {
-        out.add_surface_set(name, mesh.surface_set(name).unwrap().to_vec())
-            .unwrap();
-    }
-    out
 }
 
 #[test]

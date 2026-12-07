@@ -2,6 +2,8 @@
 //! H3, H3r, K1, K2, Z1 to Z7, C1, C1b, C2, S3, S3c and the negative controls N1 to N4 of the registration (R1 to R3 are the
 //! retired-row copy in `si_shell.rs`; B1 to B3 are the existing tests).
 
+mod common;
+use common::sub;
 use rcfd_core::vec3::{cross, dot, norm, Vec3};
 use rcfd_fem::assemble::stiffness;
 use rcfd_fem::builders::{hex_box, BOX_FACES};
@@ -63,10 +65,6 @@ fn mat(nu: f64) -> Material {
 
 fn add(a: Vec3, b: Vec3) -> Vec3 {
     [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
-}
-
-fn sub(a: Vec3, b: Vec3) -> Vec3 {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 }
 
 fn scale(s: f64, a: Vec3) -> Vec3 {

@@ -6,8 +6,10 @@
 //! `si_eas_hg3_rd.rs` and `si_eas_hg3_rl.rs`, the bit record B3 in `si_eas_hg3_bits.rs`. Every aggregated value is required
 //! finite before it is compared. The helpers are copies of those of `si_eas_hg2.rs` (existing tests are not edited).
 
+mod common;
+use common::{boundary_nodes, element_coords, rebuild, with_formulation};
 use rcfd_core::vec3::Vec3;
-use rcfd_fem::builders::{hex_box, BOX_FACES};
+use rcfd_fem::builders::hex_box;
 use rcfd_fem::element::{element_for, ElementState};
 use rcfd_fem::material::{HyperelasticEnergy, Matrix6, PointContext};
 use rcfd_fem::nl_incompatible::{
@@ -16,9 +18,8 @@ use rcfd_fem::nl_incompatible::{
 };
 use rcfd_fem::nl_transient::{Integrator, NlTransientOptions};
 use rcfd_fem::nonlinear::{initial_states, internal_force, tangent};
-use rcfd_fem::{BlockProperty, ElementKind, Material, SolidFormulation, SolidMesh, SolidModel};
+use rcfd_fem::{ElementKind, Material, SolidFormulation, SolidModel};
 use rcfd_linalg::eigen::{generalized_eigen_dense, symmetric_eigen};
-use std::collections::BTreeSet;
 
 const INC: SolidFormulation = SolidFormulation::Incompatible;
 const FULL: SolidFormulation = SolidFormulation::Full;
@@ -107,36 +108,6 @@ impl Rng {
     }
 }
 
-fn rebuild(mesh: &SolidMesh, nodes: Vec<Vec3>) -> SolidMesh {
-    let mut out = SolidMesh::new(nodes).unwrap();
-    for b in mesh.blocks() {
-        out.add_block(b.kind(), b.connectivity().to_vec()).unwrap();
-    }
-    for name in mesh.node_set_names() {
-        out.add_node_set(name, mesh.node_set(name).unwrap().to_vec()).unwrap();
-    }
-    for name in mesh.element_set_names() {
-        out.add_element_set(name, mesh.element_set(name).unwrap().to_vec())
-            .unwrap();
-    }
-    for name in mesh.surface_set_names() {
-        out.add_surface_set(name, mesh.surface_set(name).unwrap().to_vec())
-            .unwrap();
-    }
-    out
-}
-
-fn with_formulation(mut mesh: SolidMesh, f: SolidFormulation) -> SolidMesh {
-    if f != SolidFormulation::Full {
-        mesh.set_block_property(0, BlockProperty::solid(f)).unwrap();
-    }
-    mesh
-}
-
-fn element_coords(mesh: &SolidMesh, e: usize) -> Vec<Vec3> {
-    mesh.element_nodes(e).iter().map(|&n| mesh.nodes()[n]).collect()
-}
-
 /// The element unknowns of `u` (one per equation; every node of a solid has three).
 fn element_u(model: &SolidModel, u: &[f64], e: usize) -> Vec<f64> {
     let dofs = model.dof_map();
@@ -177,14 +148,6 @@ fn inverse3(j: &[[f64; 3]; 3]) -> [[f64; 3]; 3] {
 
 fn empty() -> ElementState {
     ElementState::new(Vec::new())
-}
-
-fn boundary_nodes(mesh: &SolidMesh) -> BTreeSet<usize> {
-    let mut s = BTreeSet::new();
-    for f in BOX_FACES {
-        s.extend(mesh.node_set(f).unwrap().iter().copied());
-    }
-    s
 }
 
 // ============================================================================ the material, the patch and the states

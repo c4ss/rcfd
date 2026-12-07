@@ -4,6 +4,8 @@
 //! ADR 0514 N1e: the opt-in does not change an attempt that converges by the relative test) and ST5 (off by default).
 //! Helpers copied from `sa_nl_rounding_floor.rs`, `sa_nl_inertia_reference_after_f571.rs` and `sa_emc.rs` (not edited).
 
+mod common;
+use common::{dot, near};
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::constraint::Prescribed;
@@ -49,20 +51,12 @@ fn inf_norm(x: &[f64]) -> f64 {
     x.iter().fold(0.0f64, |m, v| m.max(v.abs()))
 }
 
-fn dot(a: &[f64], b: &[f64]) -> f64 {
-    a.iter().zip(b).map(|(x, y)| x * y).sum()
-}
-
 fn norm3(a: [f64; 3]) -> f64 {
     (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt()
 }
 
 fn sub3(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-
-fn near(a: f64, b: f64) -> bool {
-    (a - b).abs() < 1e-9
 }
 
 fn bits(x: &[f64]) -> Vec<u64> {

@@ -5,6 +5,8 @@
 //! were printed by this file run on the unchanged base aa0e4d5b (`f582-scratch/b0-base.log`) and written into `EXPECTED`
 //! before any library code of F-582.
 
+mod common;
+use common::{digest, digest_bytes};
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::damped::{damped_modes, DampedModes, DampedOptions};
 use rcfd_fem::harmonic_direct::{Dashpot, LossFactor};
@@ -19,20 +21,6 @@ const EXPECTED: Option<[(&str, u64); 5]> = Some([
     ("bar", 0xa487_b7bb_9d5c_b769),
     ("refusal visco damped", 0x075f_6394_d355_e482),
 ]);
-
-/// FNV-1a 64 over the little-endian bytes of the bits of each value.
-fn digest(v: &[f64]) -> u64 {
-    digest_bytes(v.iter().flat_map(|x| x.to_bits().to_le_bytes()))
-}
-
-fn digest_bytes<I: IntoIterator<Item = u8>>(bytes: I) -> u64 {
-    let mut h: u64 = 0xCBF2_9CE4_8422_2325;
-    for b in bytes {
-        h ^= u64::from(b);
-        h = h.wrapping_mul(0x0000_0100_0000_01B3);
-    }
-    h
-}
 
 fn steel(nu: f64) -> Material {
     Material::isotropic_elastic(2e11, nu, 7850.0, 0.0).unwrap()

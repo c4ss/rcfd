@@ -1,6 +1,8 @@
 //! F-375 (ADR 0276): surface and body loads. Checks R1 to R6, D1 to D3, C1 to C4, B1 to B3, the extensions E1, E2, X1 to
 //! X3 and the negative controls N1 to N3 of the registration (seed 0xF375_0276).
 
+mod common;
+use common::rebuild;
 use rcfd_core::vec3::{cross, dot, norm, sub, Vec3};
 use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10, BOX_FACES};
 use rcfd_fem::loads::{body_force_loads, face_shape_functions, nodal_load_vector, NodalForceAt};
@@ -90,26 +92,6 @@ fn kind_index(kind: ElementKind) -> u64 {
         ElementKind::Hex8 => 1,
         _ => 2,
     }
-}
-
-/// The same blocks and sets on a new node list.
-fn rebuild(mesh: &SolidMesh, nodes: Vec<Vec3>) -> SolidMesh {
-    let mut out = SolidMesh::new(nodes).unwrap();
-    for b in mesh.blocks() {
-        out.add_block(b.kind(), b.connectivity().to_vec()).unwrap();
-    }
-    for name in mesh.node_set_names() {
-        out.add_node_set(name, mesh.node_set(name).unwrap().to_vec()).unwrap();
-    }
-    for name in mesh.element_set_names() {
-        out.add_element_set(name, mesh.element_set(name).unwrap().to_vec())
-            .unwrap();
-    }
-    for name in mesh.surface_set_names() {
-        out.add_surface_set(name, mesh.surface_set(name).unwrap().to_vec())
-            .unwrap();
-    }
-    out
 }
 
 /// A box of the kind (Tet10 from the Tet4 box, straight edges); with `perturb`, the interior grid nodes move by `0.1 h_k

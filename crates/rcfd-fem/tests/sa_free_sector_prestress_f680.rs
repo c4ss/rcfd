@@ -5,6 +5,8 @@
 //! of the registration (NC0 is ADR 0602's own test; B1 to B3 are `baseline_hashes`, the existing tests and the diff). The ring
 //! and the copy route are copied from `sa_ring_whirl_beams_f679.rs` (not edited).
 
+mod common;
+use common::{cross, met};
 use rcfd_fem::assemble::stiffness;
 use rcfd_fem::geometric::Prestress;
 use rcfd_fem::loads::nodal_load_vector;
@@ -86,28 +88,12 @@ fn i_z() -> f64 {
     HH * BW * BW * BW / 12.0
 }
 
-fn met(ok: bool) -> &'static str {
-    if ok {
-        "met"
-    } else {
-        "MISSED"
-    }
-}
-
 fn speeds() -> [f64; 3] {
     [1.0, 2.0, 3.0].map(|j| j * OMEGA_1_TABLE / 6.0)
 }
 
 fn axis() -> Vec3 {
     [1.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0]
-}
-
-fn cross(a: Vec3, b: Vec3) -> Vec3 {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
 }
 
 fn dot(a: Vec3, b: Vec3) -> f64 {

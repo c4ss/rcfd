@@ -2,6 +2,8 @@
 //! negative controls N1, N3, N4 of the registration (R1 is the retired-row copy in `si_beam.rs`; B1 to B3 are the existing
 //! tests).
 
+mod common;
+use common::sub;
 use rcfd_core::vec3::{cross, norm, Vec3};
 use rcfd_fem::assemble::stiffness;
 use rcfd_fem::beam::{self, rectangle_section};
@@ -56,10 +58,6 @@ impl Checks {
 
 fn add(a: Vec3, b: Vec3) -> Vec3 {
     [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
-}
-
-fn sub(a: Vec3, b: Vec3) -> Vec3 {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 }
 
 fn max_abs(v: impl IntoIterator<Item = f64>) -> f64 {

@@ -6,8 +6,10 @@
 //! the default, the indefinite tangent and the retry. The helpers are copies of those of `si_eas_hg14.rs` (existing tests
 //! are not edited). Every aggregated value is required finite before it is compared.
 
+mod common;
+use common::{boundary_nodes, nodes_where, symmetrise, with_formulation};
 use rcfd_core::vec3::Vec3;
-use rcfd_fem::builders::{hex_box, BOX_FACES};
+use rcfd_fem::builders::hex_box;
 use rcfd_fem::constraint::{prescribed_equations, reduce, Prescribed};
 use rcfd_fem::element::ElementState;
 use rcfd_fem::material::HyperelasticEnergy;
@@ -17,11 +19,10 @@ use rcfd_fem::nonlinear::{
     DriverExtensions, LoadStep, NewtonOptions, NonlinearResult, StepControl, TimeSteppingOptions,
 };
 use rcfd_fem::solve::DirectFactor;
-use rcfd_fem::{BlockProperty, Constraint, FemError, Material, SolidFormulation, SolidMesh, SolidModel};
+use rcfd_fem::{Constraint, FemError, Material, SolidFormulation, SolidMesh, SolidModel};
 use rcfd_linalg::skyline::PivotRule;
 use rcfd_linalg::sparse_chol::{SparseOptions, SparseOrdering, SupernodalLdlt};
 use rcfd_linalg::CsrMatrix;
-use std::collections::BTreeSet;
 use std::time::Instant;
 
 /// Measured values against their limits; every value is printed, the test fails at the end if any missed. A value that is
@@ -68,13 +69,6 @@ fn nh(mu: f64) -> Material {
     .unwrap()
 }
 
-fn with_formulation(mut mesh: SolidMesh, f: SolidFormulation) -> SolidMesh {
-    if f != SolidFormulation::Full {
-        mesh.set_block_property(0, BlockProperty::solid(f)).unwrap();
-    }
-    mesh
-}
-
 /// The options of si_eas_hg14: four threads, the record of the active set, the supernodal factor.
 fn options(steps: usize) -> NewtonOptions {
     NewtonOptions::new(steps).threads(4).factor(SUPERNODAL)
@@ -111,19 +105,6 @@ fn fmt_records(steps: &[LoadStep]) -> String {
 
 // ============================================================================ the free tangent and its inertia
 
-/// SY: the symmetric part `(K + K^T) / 2`.
-fn symmetrise(a: &CsrMatrix) -> CsrMatrix {
-    let mut t = Vec::with_capacity(2 * a.val.len());
-    for r in 0..a.n {
-        for p in a.row_ptr[r]..a.row_ptr[r + 1] {
-            let c = a.col[p];
-            t.push((r, c, 0.5 * a.val[p]));
-            t.push((c, r, 0.5 * a.val[p]));
-        }
-    }
-    CsrMatrix::from_triplets(a.n, t)
-}
-
 /// The inertia: the number of negative pivots of the supernodal `L D L^T` with the `NonZero` rule (Sylvester); `None` if
 /// the factor refuses a pivot.
 fn inertia(a: &CsrMatrix) -> Option<usize> {
@@ -152,15 +133,6 @@ fn inertia_at(m: &SolidModel, pres: &[Prescribed], u: &[f64], states: &[ElementS
 
 const DELTA: f64 = 0.1;
 const TOL: f64 = 1e-9;
-
-fn nodes_where(mesh: &SolidMesh, set: &str, keep: impl Fn(&Vec3) -> bool) -> Vec<usize> {
-    mesh.node_set(set)
-        .unwrap()
-        .iter()
-        .copied()
-        .filter(|&n| keep(&mesh.nodes()[n]))
-        .collect()
-}
 
 fn block_mesh(n: usize) -> SolidMesh {
     let mut mesh = hex_box([0.0; 3], [1.0, 1.0, 1.0], [n, n, n]).unwrap();
@@ -307,14 +279,6 @@ fn rebuild(mesh: &SolidMesh, nodes: Vec<Vec3>) -> SolidMesh {
             .unwrap();
     }
     out
-}
-
-fn boundary_nodes(mesh: &SolidMesh) -> BTreeSet<usize> {
-    let mut s = BTreeSet::new();
-    for f in BOX_FACES {
-        s.extend(mesh.node_set(f).unwrap().iter().copied());
-    }
-    s
 }
 
 const HG_SEED: u64 = 0xF685_0614;

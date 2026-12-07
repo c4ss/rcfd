@@ -2,6 +2,8 @@
 //! per-mode report of the difference between F-396's reported rest eigenvalues and those quotients. Checks Q1 to Q5, D1, X1 and
 //! the controls N1, N2 of the registration. The set-ups are those of `sa_gyro.rs` (ADR 0472), copied.
 
+mod common;
+use common::matvec;
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::cyclic::full_rotor;
@@ -63,12 +65,6 @@ fn key_of(e: FemError) -> &'static str {
         FemError::InvalidValue { key, .. } => key,
         other => panic!("unexpected error {other:?}"),
     }
-}
-
-fn matvec(a: &CsrMatrix, x: &[f64]) -> Vec<f64> {
-    let mut y = vec![0.0; a.n];
-    a.matvec(x, &mut y);
-    y
 }
 
 fn dot(x: &[f64], y: &[f64]) -> f64 {

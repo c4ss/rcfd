@@ -6,6 +6,8 @@
 //! printed by this file run on the unchanged base 498b5417 (`f528-scratch/b0-base.log`) and written into `EXPECTED` before
 //! any library code of F-528.
 
+mod common;
+use common::{digest, digest_bytes};
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::harmonic::{HarmonicLoad, HarmonicResponse};
 use rcfd_fem::harmonic_direct::{BaseMotion, Dashpot, DirectHarmonic, DirectHarmonicOptions, LossFactor, ModulusTable};
@@ -26,20 +28,6 @@ const EXPECTED: Option<[(&str, u64); 9]> = Some([
     ("cantilever supernodal", 0x272e_9c0d_e783_15d6),
     ("refusal prescribed value", 0x3e30_64ca_cc6b_fa9a),
 ]);
-
-/// FNV-1a 64 over the little-endian bytes of the bits of each value.
-fn digest(v: &[f64]) -> u64 {
-    digest_bytes(v.iter().flat_map(|x| x.to_bits().to_le_bytes()))
-}
-
-fn digest_bytes<I: IntoIterator<Item = u8>>(bytes: I) -> u64 {
-    let mut h: u64 = 0xCBF2_9CE4_8422_2325;
-    for b in bytes {
-        h ^= u64::from(b);
-        h = h.wrapping_mul(0x0000_0100_0000_01B3);
-    }
-    h
-}
 
 const E_MOD: f64 = 2e11;
 const RHO: f64 = 7850.0;

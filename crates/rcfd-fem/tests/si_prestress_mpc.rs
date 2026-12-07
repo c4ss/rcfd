@@ -2,6 +2,8 @@
 //! sets, elastic supports). Checks A1 to A3, C1 to C13 and the negative controls N1 to N3 of the registration (N2 as amendment 1), on the
 //! knife-edge Hex20 beam of ADR 0390 D7.
 
+mod common;
+use common::bits;
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::assemble::stiffness;
 use rcfd_fem::buckling::{factors, BucklingOptions, BucklingResult};
@@ -277,10 +279,6 @@ fn modes(name: &str, kind: Kind, s: f64) -> (SolidModel, Prestress, ModalResult)
         r.eigenvalues, r.shift, r.rigid_free, r.iterations, r.unknowns
     );
     (m, p, r)
-}
-
-fn bits(v: &[f64]) -> Vec<u64> {
-    v.iter().map(|x| x.to_bits()).collect()
 }
 
 fn max_rel(a: &[f64], b: &[f64]) -> f64 {

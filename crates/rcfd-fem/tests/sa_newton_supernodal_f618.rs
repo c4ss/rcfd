@@ -5,6 +5,8 @@
 //! pivot of ADR 0517's own interference, the refusals, and the heavy record at `n = 16` with the wall times. Every limit is the
 //! one registered in ADR 0542; the model and `read` are copies of `tests/sa_contact_hub_f604.rs` (ADR 0517 D3, D4).
 
+mod common;
+use common::bits;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::error::FemError;
 use rcfd_fem::nonlinear::NewtonOptions;
@@ -65,10 +67,6 @@ fn rel_vec(x: &[f64], y: &[f64]) -> f64 {
     let d = worst(x.iter().zip(y).map(|(a, b)| (a - b).abs()));
     let m = worst(y.iter().map(|a| a.abs()));
     d / m
-}
-
-fn bits(v: &[f64]) -> Vec<u64> {
-    v.iter().map(|x| x.to_bits()).collect()
 }
 
 // ------------------------------------------------------------------------------------------------------------ halvings

@@ -2,6 +2,8 @@
 //! Y1, W1, S1, Q1, Q2, R1 to R3, K1, F1, C1 to C4, T1, T2, E1 and the negative controls N1 to N6 of the registration (A2 is
 //! `si_scaffold_bits` and `baseline_hashes`).
 
+mod common;
+use common::inf;
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::assemble::stiffness;
 use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10, BOX_FACES};
@@ -66,10 +68,6 @@ fn remap<F: FnMut(usize, Vec3) -> Vec3>(mesh: &SolidMesh, mut f: F) -> SolidMesh
         out.add_surface_set(&n, mesh.surface_set(&n).unwrap().to_vec()).unwrap();
     }
     out
-}
-
-fn inf(v: &[f64]) -> f64 {
-    v.iter().fold(0.0f64, |m, x| m.max(x.abs()))
 }
 
 fn norm2(v: &[f64]) -> f64 {

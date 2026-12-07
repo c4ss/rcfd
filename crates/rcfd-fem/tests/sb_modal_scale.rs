@@ -2,6 +2,8 @@
 //! 1e-12 against the amendment-1 run), D0 (the default test reproduces that run bit for bit), H1 (Hex8 40 x 2 x 2) and the
 //! diagnostic record G1. Helpers copied from `sb_modal.rs` (not edited).
 
+mod common;
+use common::{dot, mv};
 use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10};
 use rcfd_fem::mass::{consistent, rigid_motions};
 use rcfd_fem::mesh::{ElementKind, SolidMesh};
@@ -79,16 +81,6 @@ fn cantilever(kind: ElementKind, nx: usize, ny: usize) -> SolidModel {
         m.add_constraint(Constraint::displacement("xmin", c, 0.0)).unwrap();
     }
     m
-}
-
-fn mv(m: &CsrMatrix, x: &[f64]) -> Vec<f64> {
-    let mut y = vec![0.0; m.n];
-    m.matvec(x, &mut y);
-    y
-}
-
-fn dot(a: &[f64], b: &[f64]) -> f64 {
-    a.iter().zip(b).map(|(x, y)| x * y).sum()
 }
 
 fn m_orthonormality(m: &CsrMatrix, modes: &[Vec<f64>]) -> f64 {

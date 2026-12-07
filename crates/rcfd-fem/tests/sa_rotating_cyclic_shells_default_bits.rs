@@ -1,6 +1,8 @@
 //! F-647 (ADR 0561) B4: the default-options results of the Hex8 twin sector on the rotating paths and the full rotor, hashed;
 //! the hash was recorded by running this file on the unchanged library (ADR 0561 commit ffef73e8 plus only this file).
 
+mod common;
+use common::cross;
 use rcfd_fem::cyclic::{full_rotor, modal_analysis_harmonic};
 use rcfd_fem::modal::ModalOptions;
 use rcfd_fem::rotating::{RotatingOptions, RotatingPart, RotatingSector};
@@ -21,14 +23,6 @@ const LOSS: f64 = -1.0;
 
 fn axis() -> Vec3 {
     [1.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0]
-}
-
-fn cross(a: Vec3, b: Vec3) -> Vec3 {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
 }
 
 fn point(i: usize, s: f64, dr: f64) -> Vec3 {

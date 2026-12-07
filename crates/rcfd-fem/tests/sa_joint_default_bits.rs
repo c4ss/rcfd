@@ -2,6 +2,8 @@
 //! `tie::shell_to_solid`, and the static solves of the J1 and J2 set-ups with them), recorded on main 2504fd62 before any
 //! library line of F-543 was written. Uses only the API of that commit.
 
+mod common;
+use common::fnv;
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::hex20::upgrade_to_hex20;
@@ -13,18 +15,6 @@ use rcfd_fem::{BeamSection, BlockProperty, Constraint, ElementKind, Load, Materi
 
 const E: f64 = 2.0e11;
 const P_TIP: f64 = 1000.0;
-
-/// The FNV-1a hash of a sequence of 64-bit words.
-fn fnv(words: impl IntoIterator<Item = u64>) -> u64 {
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for w in words {
-        for b in w.to_le_bytes() {
-            h ^= b as u64;
-            h = h.wrapping_mul(0x0000_0100_0000_01b3);
-        }
-    }
-    h
-}
 
 fn rows_words(rows: &[Constraint]) -> Vec<u64> {
     let mut out = Vec::new();

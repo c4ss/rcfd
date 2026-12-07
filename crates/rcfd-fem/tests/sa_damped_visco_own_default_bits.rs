@@ -5,6 +5,8 @@
 //! Uses only API that existed at 2f8c1d57; the expected digests were printed by this file run on the unchanged base 2f8c1d57
 //! (`f586-scratch/b1-base.log`) and written into `EXPECTED` before any library code of F-586.
 
+mod common;
+use common::{digest, digest_bytes};
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::damped::{damped_modes, DampedModes, DampedOptions};
 use rcfd_fem::harmonic_direct::{Dashpot, LossFactor};
@@ -20,20 +22,6 @@ const EXPECTED: Option<[(&str, u64); 5]> = Some([
     ("two-material cantilever", 0x268e_ef36_99e4_34ca),
     ("refusal reference without the material", 0xc2ce_c4ef_a356_5fb6),
 ]);
-
-/// FNV-1a 64 over the little-endian bytes of the bits of each value.
-fn digest(v: &[f64]) -> u64 {
-    digest_bytes(v.iter().flat_map(|x| x.to_bits().to_le_bytes()))
-}
-
-fn digest_bytes<I: IntoIterator<Item = u8>>(bytes: I) -> u64 {
-    let mut h: u64 = 0xCBF2_9CE4_8422_2325;
-    for b in bytes {
-        h ^= u64::from(b);
-        h = h.wrapping_mul(0x0000_0100_0000_01B3);
-    }
-    h
-}
 
 const L: f64 = 1.0;
 const B: f64 = 0.05;

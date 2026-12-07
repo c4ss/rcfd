@@ -1,6 +1,8 @@
 //! F-430 (ADR 0469): static condensation and the Craig-Bampton reduction (`rcfd_fem::cms`). The checks of ADR 0469 with
 //! their registered limits; every measured number is printed.
 
+mod common;
+use common::same_bits;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::cms::{self, condense, reduce, Assembly, CmsOptions, ReducedPart};
 use rcfd_fem::harmonic::{HarmonicLoad, ModalBasis};
@@ -448,10 +450,6 @@ fn h2_harmonic_band() {
 }
 
 // ------------------------------------------------------------------------------------------------------------------ file
-
-fn same_bits(a: &[f64], b: &[f64]) -> bool {
-    a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.to_bits() == y.to_bits())
-}
 
 /// F1, F2 (a12).
 #[test]

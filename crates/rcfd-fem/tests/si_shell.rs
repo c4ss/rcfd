@@ -3,6 +3,8 @@
 //! (`f392-scratch/estimate3.log`) and the negative controls N1, N4 (B1 to B3 are the existing tests; the rcfd-post row of N2
 //! is in `rcfd-post/tests/si_shell_output.rs`).
 
+mod common;
+use common::rel;
 use rcfd_core::vec3::{cross, dot, norm, Vec3};
 use rcfd_fem::assemble::{assemble_with, stiffness};
 use rcfd_fem::builders::hex_box;
@@ -72,10 +74,6 @@ const RHO: f64 = 7850.0;
 
 fn material(nu: f64, rho: f64) -> Material {
     Material::isotropic_elastic(E, nu, rho, 0.0).unwrap()
-}
-
-fn rel(a: f64, b: f64) -> f64 {
-    (a / b - 1.0).abs()
 }
 
 /// A mesh of one Shell4 block with the given nodes and elements, element set "all", node set "all".

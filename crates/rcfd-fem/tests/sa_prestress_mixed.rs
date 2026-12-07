@@ -3,6 +3,8 @@
 //! made once; every value is printed. Every joint is `JointCoupling::Consistent`; the solid comparison models are joined by a
 //! node-to-surface tie on coincident nodes.
 
+mod common;
+use common::near;
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::beam;
 use rcfd_fem::buckling::{factors, BucklingOptions};
@@ -73,10 +75,6 @@ fn opts(n: usize, tol: f64) -> ModalOptions {
     ModalOptions::new(n)
         .residual_test(ResidualTest::Backward)
         .tolerance(tol)
-}
-
-fn near(a: f64, b: f64) -> bool {
-    (a - b).abs() < 1e-9
 }
 
 /// The nodes `n` in `range` of `mesh` with `pred(position)`, as a node set `name`.

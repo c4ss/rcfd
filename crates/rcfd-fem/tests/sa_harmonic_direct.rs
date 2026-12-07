@@ -1,10 +1,12 @@
 //! F-412 (ADR 0448): the direct harmonic solve. Checks H1 to H9, S1 (as amendment 1), SW1 and the refusals R1 to R11 of
 //! the registration.
 
+mod common;
+use common::key_of;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::harmonic::{HarmonicLoad, HarmonicOptions, HarmonicResponse, HarmonicSolver, ModalBasis, ModalDamping};
 use rcfd_fem::harmonic_direct::{BaseMotion, Dashpot, DirectHarmonic, DirectHarmonicOptions, LossFactor, ModulusTable};
-use rcfd_fem::{Constraint, ElasticSupport, FemError, Material, SolidModel};
+use rcfd_fem::{Constraint, ElasticSupport, Material, SolidModel};
 use rcfd_linalg::complex::C64;
 use std::f64::consts::PI;
 
@@ -176,13 +178,6 @@ fn bits(r: &HarmonicResponse) -> Vec<(u64, u64)> {
         .zip(&r.im)
         .map(|(a, b)| (a.to_bits(), b.to_bits()))
         .collect()
-}
-
-fn key_of(e: &FemError) -> Option<&'static str> {
-    match e {
-        FemError::InvalidValue { key, .. } | FemError::FieldLength { key, .. } => Some(key),
-        _ => None,
-    }
 }
 
 fn refused<T>(c: &mut Checks, name: &str, r: rcfd_fem::Result<T>, key: &str, contains: &str) {

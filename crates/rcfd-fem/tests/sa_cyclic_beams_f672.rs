@@ -2,6 +2,8 @@
 //! B3 and the negative controls NC1 to NC4 and NC-O of the registration (B1 and B2 are the existing tests and
 //! `baseline_hashes`).
 
+mod common;
+use common::{cross, matvec, met};
 use rcfd_fem::assemble::stiffness;
 use rcfd_fem::cyclic::{
     full_rotor, modal_analysis_harmonic, rotation_matrix, solve_static_harmonic, HarmonicLoad, Mat3,
@@ -32,14 +34,6 @@ const LOADED: [usize; 5] = [0, 1, 2, 3, 5];
 
 fn axis() -> Vec3 {
     [1.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0]
-}
-
-fn cross(a: Vec3, b: Vec3) -> Vec3 {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
 }
 
 fn ea() -> Vec3 {
@@ -265,14 +259,6 @@ fn field_error(sector: &SolidModel, a: &[f64], b: &[f64], k: usize, ring: &Solid
     (du / mu, dt / mt)
 }
 
-fn met(ok: bool) -> &'static str {
-    if ok {
-        "met"
-    } else {
-        "MISSED"
-    }
-}
-
 /// The S0 sector and ring (`rotated` as [`ring`]) with their loads.
 fn s0_models(rotated: bool) -> (SolidModel, SolidModel) {
     let mut m = sector(beam_options());
@@ -401,12 +387,6 @@ fn inf_norm(a: &CsrMatrix) -> f64 {
                 .sum::<f64>()
         })
         .fold(0.0, f64::max)
-}
-
-fn matvec(a: &CsrMatrix, x: &[f64]) -> Vec<f64> {
-    let mut y = vec![0.0; a.n];
-    a.matvec(x, &mut y);
-    y
 }
 
 #[test]

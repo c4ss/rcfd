@@ -3,6 +3,8 @@
 //! 44b6c812; the expected digests were printed by this file run on that base with ADR 0483 committed and no other line changed
 //! (`f556-scratch/b1-base.log`) and written into `EXPECTED` before any other code of F-556.
 
+mod common;
+use common::steel;
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::assemble::stiffness;
 use rcfd_fem::builders::hex_box;
@@ -10,7 +12,7 @@ use rcfd_fem::hex20::upgrade_to_hex20_mapped;
 use rcfd_fem::mass::consistent;
 use rcfd_fem::modal::{modal_analysis, ModalOptions};
 use rcfd_fem::shell3::{self, Shell3Membrane, Shell3Options};
-use rcfd_fem::{BlockProperty, Constraint, ElementKind, Material, SolidMesh, SolidModel};
+use rcfd_fem::{BlockProperty, Constraint, ElementKind, SolidMesh, SolidModel};
 use rcfd_linalg::eigen::ResidualTest;
 use std::f64::consts::PI;
 
@@ -50,10 +52,6 @@ fn digest(values: &[f64]) -> u64 {
         eat(v.to_bits());
     }
     h
-}
-
-fn steel() -> Material {
-    Material::isotropic_elastic(2.0e11, 0.3, 7850.0, 0.0).unwrap()
 }
 
 fn surface(r: f64, s: f64) -> (Vec3, Vec3) {

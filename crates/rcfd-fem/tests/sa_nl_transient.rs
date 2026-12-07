@@ -3,6 +3,8 @@
 //! G1 (the large axial oscillation), R0 to R2, G2 (the J2 bar, save and restore), H1, H2 (halvings), T1 (threads) and F1
 //! (refusals) of the registration.
 
+mod common;
+use common::{dot, mv, refused_with};
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::constraint::Prescribed;
 use rcfd_fem::mass::consistent;
@@ -51,30 +53,6 @@ impl Checks {
     fn finish(self) {
         assert!(self.0.is_empty(), "missed: {:?}", self.0);
     }
-}
-
-fn key_of(e: &FemError) -> Option<&'static str> {
-    match e {
-        FemError::InvalidValue { key, .. } | FemError::FieldLength { key, .. } => Some(key),
-        _ => None,
-    }
-}
-
-fn refused_with<T>(r: rcfd_fem::Result<T>, key: &str) -> (bool, String) {
-    match r {
-        Ok(_) => (false, "accepted".to_string()),
-        Err(e) => (key_of(&e) == Some(key), format!("{e}")),
-    }
-}
-
-fn mv(m: &CsrMatrix, x: &[f64]) -> Vec<f64> {
-    let mut y = vec![0.0; m.n];
-    m.matvec(x, &mut y);
-    y
-}
-
-fn dot(a: &[f64], b: &[f64]) -> f64 {
-    a.iter().zip(b).map(|(x, y)| x * y).sum()
 }
 
 fn inf_norm(x: &[f64]) -> f64 {

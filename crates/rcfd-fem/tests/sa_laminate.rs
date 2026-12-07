@@ -2,6 +2,8 @@
 //! RF4, MS1, RX2 and the negative controls N1 to N6 of the registration (B0 is `sa_laminate_default_bits.rs`; RX1, X1 and N2b
 //! are the copies in `sa_scaffold.rs` and `si_shell_thermal.rs`, ADR 0496 D10).
 
+mod common;
+use common::bits;
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::assemble::stiffness;
 use rcfd_fem::buckling::{factors, BucklingOptions};
@@ -68,10 +70,6 @@ fn max_finite(v: impl IntoIterator<Item = f64>) -> f64 {
         m = m.max(x);
     }
     m
-}
-
-fn bits(v: &[f64]) -> Vec<u64> {
-    v.iter().map(|x| x.to_bits()).collect()
 }
 
 // ------------------------------------------------------------------------------------------------ data (arithmetic of D0)

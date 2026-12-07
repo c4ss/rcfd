@@ -2,6 +2,8 @@
 //! supports). Checks P1, L1, D1, Z1, B1 to B3, O1, H1, A1, A2, G1, T1 and the negative controls N1 to N4 of the
 //! registration (P2 is the existing `sb_modal`, `sb_modal_scale` and `si_scaffold_bits`).
 
+mod common;
+use common::{bits, dot, inf, mv};
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::assemble::stiffness;
 use rcfd_fem::builders::hex_box;
@@ -31,24 +33,6 @@ fn model_of(mesh: SolidMesh, nu: f64) -> SolidModel {
 
 fn bar_mesh() -> SolidMesh {
     hex_box([0.0; 3], [L, B, B], [N_EL, 1, 1]).unwrap()
-}
-
-fn inf(v: &[f64]) -> f64 {
-    v.iter().fold(0.0f64, |m, x| m.max(x.abs()))
-}
-
-fn dot(a: &[f64], b: &[f64]) -> f64 {
-    a.iter().zip(b).map(|(x, y)| x * y).sum()
-}
-
-fn mv(m: &CsrMatrix, x: &[f64]) -> Vec<f64> {
-    let mut y = vec![0.0; m.n];
-    m.matvec(x, &mut y);
-    y
-}
-
-fn bits(v: &[f64]) -> Vec<u64> {
-    v.iter().map(|x| x.to_bits()).collect()
 }
 
 fn mpc_modes(m: &SolidModel, modes: usize) -> MpcModes {

@@ -1,6 +1,8 @@
 //! F-394 (ADR 0386): cyclic symmetry, one sector of a rotor for statics and for modal analysis by harmonic index. Checks E1
 //! to E6, C1 to C3, S1, S2, X1 and the negative controls R1 to R6 of the registration.
 
+mod common;
+use common::{dot, inf, mv};
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::assemble::stiffness;
 use rcfd_fem::builders::hex_box;
@@ -13,7 +15,6 @@ use rcfd_fem::mpc;
 use rcfd_fem::solve::{solve_static, StaticOptions};
 use rcfd_fem::{Constraint, FaceRef, FemError, Load, Material, SolidMesh, SolidModel};
 use rcfd_linalg::eigen::ResidualTest;
-use rcfd_linalg::CsrMatrix;
 use std::f64::consts::PI;
 
 const E: f64 = 2.0e11;
@@ -112,20 +113,6 @@ fn clamp(m: &mut SolidModel, set: &str) {
 
 fn cyclic_of(sectors: usize) -> Constraint {
     Constraint::cyclic("ymin", "ymax", AXIS, [0.0; 3], sectors)
-}
-
-fn mv(m: &CsrMatrix, x: &[f64]) -> Vec<f64> {
-    let mut y = vec![0.0; m.n];
-    m.matvec(x, &mut y);
-    y
-}
-
-fn dot(a: &[f64], b: &[f64]) -> f64 {
-    a.iter().zip(b).map(|(x, y)| x * y).sum()
-}
-
-fn inf(v: &[f64]) -> f64 {
-    v.iter().fold(0.0f64, |m, x| m.max(x.abs()))
 }
 
 fn invalid(r: Result<impl std::fmt::Debug, FemError>, what: &str) -> (&'static str, String) {

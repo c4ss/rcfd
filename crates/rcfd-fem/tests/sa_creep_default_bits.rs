@@ -7,6 +7,8 @@
 //! 81960c8d; the expected digests were printed by this file run on the unchanged base 81960c8d
 //! (`f411-scratch/b0-base.log`) and written into `EXPECTED` before any library code of F-411.
 
+mod common;
+use common::{digest, digest_bytes, steel};
 use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10};
 use rcfd_fem::constraint::Prescribed;
 use rcfd_fem::element::{element_for, ElementState};
@@ -41,24 +43,6 @@ const EXPECTED: Option<[(&str, u64); 16]> = Some([
     ("nl_transient viscoelastic bar bytes", 0xb201_9859_e520_3464),
     ("Hex20 J2 element force and tangent", 0xc160_3d65_ed61_8c92),
 ]);
-
-/// FNV-1a 64 over the little-endian bytes of the bits of each value.
-fn digest(v: &[f64]) -> u64 {
-    digest_bytes(v.iter().flat_map(|x| x.to_bits().to_le_bytes()))
-}
-
-fn digest_bytes<I: IntoIterator<Item = u8>>(bytes: I) -> u64 {
-    let mut h: u64 = 0xCBF2_9CE4_8422_2325;
-    for b in bytes {
-        h ^= u64::from(b);
-        h = h.wrapping_mul(0x0000_0100_0000_01B3);
-    }
-    h
-}
-
-fn steel() -> Material {
-    Material::isotropic_elastic(2.0e11, 0.3, 7850.0, 0.0).unwrap()
-}
 
 fn j2() -> Material {
     Material::j2(steel(), 2.0e8, 2.0e9, 1.0e9).unwrap()

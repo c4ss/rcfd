@@ -6,6 +6,8 @@
 //! platform; a platform without a record prints and does not compare (ADR 0792 amendment 1). The builders are those of
 //! `sa_rotating_cyclic_beams_f675.rs` and `sa_cyclic_beams_full_rotor_f674.rs`, copied.
 
+mod common;
+use common::cross;
 use rcfd_fem::cyclic::{full_rotor, modal_analysis_harmonic};
 use rcfd_fem::modal::ModalOptions;
 use rcfd_fem::model::CyclicOptions;
@@ -38,14 +40,6 @@ const RECORD_LINUX: Option<[u64; 3]> = Some([0xd853128f3fd29fe5, 0xfb07b65e0eb4c
 
 fn axis() -> Vec3 {
     [1.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0]
-}
-
-fn cross(a: Vec3, b: Vec3) -> Vec3 {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
 }
 
 fn ea() -> Vec3 {

@@ -4,6 +4,8 @@
 //! E1 to E3 and the negative controls N1 to N3 of the registration. The models of ADR 0384 are rebuilt here by copies of the
 //! helpers of `si_modal_mpc.rs` (that file is not edited).
 
+mod common;
+use common::{dot, inf};
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::assemble::stiffness;
 use rcfd_fem::builders::hex_box;
@@ -36,14 +38,6 @@ fn model_of(mesh: SolidMesh, nu: f64) -> SolidModel {
 
 fn bar_mesh() -> SolidMesh {
     hex_box([0.0; 3], [L, B, B], [N_EL, 1, 1]).unwrap()
-}
-
-fn inf(v: &[f64]) -> f64 {
-    v.iter().fold(0.0f64, |m, x| m.max(x.abs()))
-}
-
-fn dot(a: &[f64], b: &[f64]) -> f64 {
-    a.iter().zip(b).map(|(x, y)| x * y).sum()
 }
 
 // ------------------------------------------------------------------------------------------------------------- models

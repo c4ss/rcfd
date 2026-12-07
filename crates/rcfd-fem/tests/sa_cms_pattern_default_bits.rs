@@ -2,21 +2,11 @@
 //! part files of version 2, the assembly's eigenvalues, statics and harmonic response, the recovery), recorded on main
 //! 6c4ba2d9 before any library line of F-559 was written. Uses only the API of that commit.
 
+mod common;
+use common::fnv;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::cms::{reduce, Assembly, CmsOptions};
 use rcfd_fem::{Constraint, Load, Material, SolidMesh, SolidModel};
-
-/// The FNV-1a hash of a sequence of 64-bit words.
-fn fnv(words: impl IntoIterator<Item = u64>) -> u64 {
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for w in words {
-        for b in w.to_le_bytes() {
-            h ^= b as u64;
-            h = h.wrapping_mul(0x0000_0100_0000_01b3);
-        }
-    }
-    h
-}
 
 fn bits(v: &[f64]) -> impl Iterator<Item = u64> + '_ {
     v.iter().map(|x| x.to_bits())

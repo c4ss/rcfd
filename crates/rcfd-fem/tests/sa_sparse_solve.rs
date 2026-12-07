@@ -5,6 +5,8 @@
 //! nu = 0.3, `xmin` clamped, traction (0, 0, -1e6) on `xmax`) with the density 7850 that a modal analysis needs; the heavy
 //! cube is `cube(46)` (304 842 unknowns).
 
+mod common;
+use common::bits;
 use rcfd_fem::assemble::stiffness_with;
 use rcfd_fem::buckling::{factors, BucklingOptions};
 use rcfd_fem::builders::hex_box;
@@ -38,10 +40,6 @@ fn model_s() -> SolidModel {
 
 fn sparse() -> StaticOptions {
     StaticOptions::with_solver(StaticSolver::SparseDirect)
-}
-
-fn bits(v: &[f64]) -> Vec<u64> {
-    v.iter().map(|x| x.to_bits()).collect()
 }
 
 fn max_abs(v: &[f64]) -> f64 {

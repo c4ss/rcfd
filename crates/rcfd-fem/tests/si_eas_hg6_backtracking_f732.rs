@@ -6,7 +6,8 @@
 //! public API only; the helpers that build the set-up are copies of those of `si_eas_hg6.rs` (existing tests are not
 //! edited). Every value is required finite before it is compared; a failed solve is a non-finite measure.
 
-use rcfd_core::vec3::Vec3;
+mod common;
+use common::{nodes_where, rebuild, rel};
 use rcfd_fem::builders::{hex_box, BOX_FACES};
 use rcfd_fem::material::HyperelasticEnergy;
 use rcfd_fem::nl_incompatible::IncompatibleStabilisation;
@@ -69,25 +70,6 @@ impl Rng {
     }
 }
 
-fn rebuild(mesh: &SolidMesh, nodes: Vec<Vec3>) -> SolidMesh {
-    let mut out = SolidMesh::new(nodes).unwrap();
-    for b in mesh.blocks() {
-        out.add_block(b.kind(), b.connectivity().to_vec()).unwrap();
-    }
-    for name in mesh.node_set_names() {
-        out.add_node_set(name, mesh.node_set(name).unwrap().to_vec()).unwrap();
-    }
-    for name in mesh.element_set_names() {
-        out.add_element_set(name, mesh.element_set(name).unwrap().to_vec())
-            .unwrap();
-    }
-    for name in mesh.surface_set_names() {
-        out.add_surface_set(name, mesh.surface_set(name).unwrap().to_vec())
-            .unwrap();
-    }
-    out
-}
-
 /// The interior nodes moved by `amp h (2U - 1)` per component, three draws per interior node in node order (ADR 0649 D2).
 fn distort(mesh: &SolidMesh, n: usize, amp: f64, seed: u64) -> SolidMesh {
     let mut boundary = BTreeSet::new();
@@ -105,15 +87,6 @@ fn distort(mesh: &SolidMesh, n: usize, amp: f64, seed: u64) -> SolidMesh {
         }
     }
     rebuild(mesh, nodes)
-}
-
-fn nodes_where(mesh: &SolidMesh, set: &str, keep: impl Fn(&Vec3) -> bool) -> Vec<usize> {
-    mesh.node_set(set)
-        .unwrap()
-        .iter()
-        .copied()
-        .filter(|&n| keep(&mesh.nodes()[n]))
-        .collect()
 }
 
 /// The block of ADR 0636 reading c1 on `n^3` with the punch and corner sets, moved at `a = 0.25` (seeds of ADR 0649).
@@ -246,10 +219,6 @@ fn stability(run: &Run) -> (f64, f64) {
         .map(|e| e.values[0] / dmax)
         .unwrap_or(f64::NAN);
     (neg, low)
-}
-
-fn rel(a: f64, b: f64) -> f64 {
-    (a / b - 1.0).abs()
 }
 
 /// The rows of a remedy against F-bar (ADR 0655 c5): converged, `e_R`, `e_w`, and SL.

@@ -2,6 +2,8 @@
 //! (BM1a, BM3r, RF1), BM1 to BM4, Z1, Z2, T1, F1, the controls N1, N2 and the refusals RB1 to RB6. A4 (B0) is
 //! `sa_harmonic_direct_bm_default_bits.rs`.
 
+mod common;
+use common::key_of;
 use rcfd_fem::assemble::stiffness_with;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::geometric::{geometric_stiffness, Prestress};
@@ -11,7 +13,7 @@ use rcfd_fem::harmonic_direct::{
 };
 use rcfd_fem::mass::consistent_with;
 use rcfd_fem::mpc::{add_supports, transformation};
-use rcfd_fem::{Constraint, ElasticSupport, FemError, LinearTerm, Material, SolidMesh, SolidModel};
+use rcfd_fem::{Constraint, ElasticSupport, LinearTerm, Material, SolidMesh, SolidModel};
 use rcfd_linalg::complex::C64;
 use rcfd_linalg::eigen::generalized_eigen_dense;
 use rcfd_linalg::CsrMatrix;
@@ -67,13 +69,6 @@ impl Checks {
     }
     fn finish(self) {
         assert!(self.0.is_empty(), "missed: {:?}", self.0);
-    }
-}
-
-fn key_of(e: &FemError) -> Option<&'static str> {
-    match e {
-        FemError::InvalidValue { key, .. } | FemError::FieldLength { key, .. } => Some(key),
-        _ => None,
     }
 }
 

@@ -1,22 +1,13 @@
 //! F-566 (ADR 0497) B1: the bits of the existing narrow-band and counting paths of `fatigue` and of `Moments::zero_crossing_rate`,
 //! recorded at the base 9386de34 (plus the ADR commit) before any library line of F-566 was written. Uses only the API of the base.
 
+mod common;
+use common::fnv;
 use rcfd_fem::fatigue::{
     miner, narrow_band_damage_rate, narrow_band_damage_rate_curve, rainflow, rainflow_periodic, spectral_rate,
     MeanStressCorrection, SnCurve,
 };
 use rcfd_fem::random::Moments;
-
-fn fnv(words: impl IntoIterator<Item = u64>) -> u64 {
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for w in words {
-        for b in w.to_le_bytes() {
-            h ^= b as u64;
-            h = h.wrapping_mul(0x0000_0100_0000_01b3);
-        }
-    }
-    h
-}
 
 fn history() -> Vec<f64> {
     (0..4000)

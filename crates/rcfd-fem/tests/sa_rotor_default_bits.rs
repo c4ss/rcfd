@@ -2,26 +2,12 @@
 //! Z-b of ADR 0476, the local stiffness and mass of one Beam2 element), recorded on main 57808e24 before any library line of
 //! F-416 was written. Uses only the API of that commit.
 
+mod common;
+use common::{fnv, steel};
 use rcfd_fem::beam;
 use rcfd_fem::modal::{modal_analysis, ModalOptions};
-use rcfd_fem::{BlockProperty, Constraint, ElasticSupport, ElementKind, Material, SolidMesh, SolidModel};
+use rcfd_fem::{BlockProperty, Constraint, ElasticSupport, ElementKind, SolidMesh, SolidModel};
 use rcfd_linalg::eigen::ResidualTest;
-
-/// The FNV-1a hash of a sequence of 64-bit words.
-fn fnv(words: impl IntoIterator<Item = u64>) -> u64 {
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for w in words {
-        for b in w.to_le_bytes() {
-            h ^= b as u64;
-            h = h.wrapping_mul(0x0000_0100_0000_01b3);
-        }
-    }
-    h
-}
-
-fn steel() -> Material {
-    Material::isotropic_elastic(2.0e11, 0.3, 7850.0, 0.0).unwrap()
-}
 
 /// Z-a (`springs = None`, pinned) and Z-b (bearings `k` at the ends) of ADR 0476.
 fn shaft(springs: Option<f64>) -> SolidModel {

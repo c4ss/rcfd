@@ -6,6 +6,8 @@
 //! place of the state (the test contribution `AtZero`). Every measured value is printed; a non-finite value or a refused call
 //! is a miss.
 
+mod common;
+use common::dot;
 use rcfd_fem::buckling::{BucklingOptions, BucklingResult};
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::constraint::prescribed_equations;
@@ -184,10 +186,6 @@ fn matvec(a: &[Vec<f64>], x: &[f64]) -> Vec<f64> {
     a.iter()
         .map(|row| row.iter().zip(x).map(|(v, xj)| v * xj).sum())
         .collect()
-}
-
-fn dot(a: &[f64], b: &[f64]) -> f64 {
-    a.iter().zip(b).map(|(x, y)| x * y).sum()
 }
 
 fn unit(v: &[f64]) -> (Vec<f64>, f64) {

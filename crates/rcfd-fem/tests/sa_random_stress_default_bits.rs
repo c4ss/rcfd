@@ -2,6 +2,8 @@
 //! `C_2` of `RandomStress` and of `ChannelResponse`, the moments, the densities, the grid), and of the F-566 and F-413 rates,
 //! recorded on main d41012db before any library line of F-589 was written. Uses only the API of that commit.
 
+mod common;
+use common::fnv;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::fatigue::{broadband_damage_rate, narrow_band_damage_rate};
 use rcfd_fem::harmonic::{HarmonicOptions, ModalBasis, ModalDamping};
@@ -13,17 +15,6 @@ use rcfd_fem::random::{
 use rcfd_fem::{Constraint, Material, SolidModel};
 use rcfd_linalg::eigen::ResidualTest;
 use std::f64::consts::PI;
-
-fn fnv(words: impl IntoIterator<Item = u64>) -> u64 {
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for w in words {
-        for b in w.to_le_bytes() {
-            h ^= b as u64;
-            h = h.wrapping_mul(0x0000_0100_0000_01b3);
-        }
-    }
-    h
-}
 
 fn bits(v: &[f64]) -> impl Iterator<Item = u64> + '_ {
     v.iter().map(|x| x.to_bits())

@@ -2,6 +2,8 @@
 //! transformation and of the harmonic transformation, the full rotor, the linear-constraint static solve), recorded on main
 //! b154dbe6 before any library line of F-426 was written. Uses only the API of that commit.
 
+mod common;
+use common::fnv;
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::cyclic::{boundary, full_rotor, modal_analysis_harmonic};
@@ -14,18 +16,6 @@ use rcfd_fem::{Constraint, FemError, Load, Material, SolidMesh, SolidModel};
 
 const AXIS: Vec3 = [0.0, 0.0, 1.0];
 const N: usize = 12;
-
-/// The FNV-1a hash of a sequence of 64-bit words.
-fn fnv(words: impl IntoIterator<Item = u64>) -> u64 {
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for w in words {
-        for b in w.to_le_bytes() {
-            h ^= b as u64;
-            h = h.wrapping_mul(0x0000_0100_0000_01b3);
-        }
-    }
-    h
-}
 
 fn bits(v: &[f64]) -> impl Iterator<Item = u64> + '_ {
     v.iter().map(|x| x.to_bits())

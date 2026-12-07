@@ -2,6 +2,8 @@
 //! A10, C1 to C10 and the negative controls N1, N2 of the registration (A4, A5a, L1 to L6 and N3 are in `rcfd-linalg`'s
 //! `si_buckling_eigen.rs`).
 
+mod common;
+use common::bits;
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::buckling::{factors, BucklingOptions, BucklingResult};
 use rcfd_fem::builders::hex_box;
@@ -395,10 +397,6 @@ fn a1_a2_a3_c7_c8_c9_element_matrices() {
 fn csr_entry(a: &CsrMatrix, r: usize, col: usize) -> f64 {
     let (s, e) = (a.row_ptr[r], a.row_ptr[r + 1]);
     a.col[s..e].binary_search(&col).map(|k| a.val[s + k]).unwrap_or(0.0)
-}
-
-fn bits(v: &[f64]) -> Vec<u64> {
-    v.iter().map(|x| x.to_bits()).collect()
 }
 
 fn modes_bit_equal(a: &ModalResult, b: &ModalResult) -> bool {

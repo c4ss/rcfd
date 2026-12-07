@@ -2,6 +2,8 @@
 //! and the transformation path. Checks C1 to C2tp, Q1, Q1t, Z1, Z1t, P1, P1t, T1, T3, R1 (the copy of ADR 0452's R1 and
 //! R2), R3 and the negative controls N1 to N3 of the registration.
 
+mod common;
+use common::bits;
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::assemble::stiffness;
 use rcfd_fem::buckling::{factors, BucklingOptions};
@@ -170,10 +172,6 @@ fn opts(n: usize) -> ModalOptions {
 fn max_rel(a: &[f64], b: &[f64]) -> f64 {
     assert_eq!(a.len(), b.len());
     a.iter().zip(b).map(|(x, y)| (x / y - 1.0).abs()).fold(0.0, f64::max)
-}
-
-fn bits(v: &[f64]) -> Vec<u64> {
-    v.iter().map(|x| x.to_bits()).collect()
 }
 
 /// The block of D7: Hex20 4 x 2 x 1 on `1 x 0.4 x 0.25`, every component of `xmin` held.

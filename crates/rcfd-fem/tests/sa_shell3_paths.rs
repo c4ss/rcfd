@@ -4,6 +4,8 @@
 //! the record of the known miss KM1 (D3). Each registered run is made once; every value is printed. Every aggregated error
 //! uses a NaN-propagating maximum, and a NaN misses its check.
 
+mod common;
+use common::sub;
 use rcfd_core::vec3::{cross, norm, Vec3};
 use rcfd_fem::assemble::stiffness;
 use rcfd_fem::builders::hex_box;
@@ -78,10 +80,6 @@ fn rel(meas: f64, exact: f64) -> f64 {
 
 fn add(a: Vec3, b: Vec3) -> Vec3 {
     [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
-}
-
-fn sub(a: Vec3, b: Vec3) -> Vec3 {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 }
 
 // ------------------------------------------------------------------------------------ TR1 to TR6 (ADR 0435, D2)

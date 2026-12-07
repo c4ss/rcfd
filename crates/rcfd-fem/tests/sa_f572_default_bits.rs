@@ -5,6 +5,8 @@
 //! 3378a508; the expected digests were printed by this file run on the unchanged base 3378a508 (`f572-scratch/n1-base.log`)
 //! and written into `EXPECTED` before any library code of F-572.
 
+mod common;
+use common::digest;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::follower::FollowerPressure;
 use rcfd_fem::hex20::{upgrade_to_hex20, upgrade_to_hex20_mapped};
@@ -21,20 +23,6 @@ const EXPECTED: Option<[(&str, u64); 4]> = Some([
     ("tangent with follower triplets", 0xedce_9bb3_16af_1cbc),
     ("count", 0x0000_0000_0000_0003),
 ]);
-
-/// FNV-1a 64 over the little-endian bytes of the bits of each value.
-fn digest(v: &[f64]) -> u64 {
-    digest_bytes(v.iter().flat_map(|x| x.to_bits().to_le_bytes()))
-}
-
-fn digest_bytes<I: IntoIterator<Item = u8>>(bytes: I) -> u64 {
-    let mut h: u64 = 0xCBF2_9CE4_8422_2325;
-    for b in bytes {
-        h ^= u64::from(b);
-        h = h.wrapping_mul(0x0000_0100_0000_01B3);
-    }
-    h
-}
 
 const E: f64 = 2.0e11;
 

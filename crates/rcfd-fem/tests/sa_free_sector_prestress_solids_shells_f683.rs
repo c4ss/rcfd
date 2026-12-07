@@ -4,6 +4,8 @@
 //! the oblique frame of ADR 0602; the shell sector is the frustum of `sa_rotating_cyclic_shells.rs` (ADR 0561 D3) without
 //! its clamp (helpers copied, not edited).
 
+mod common;
+use common::{cross, met};
 use rcfd_fem::assemble::stiffness;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::geometric::Prestress;
@@ -33,24 +35,8 @@ const NA: usize = 3;
 const T: f64 = 0.05;
 const K: usize = 2;
 
-fn met(ok: bool) -> &'static str {
-    if ok {
-        "met"
-    } else {
-        "MISSED"
-    }
-}
-
 fn axis() -> Vec3 {
     [1.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0]
-}
-
-fn cross(a: Vec3, b: Vec3) -> Vec3 {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
 }
 
 fn dot(a: Vec3, b: Vec3) -> f64 {

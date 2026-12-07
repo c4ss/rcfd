@@ -4,6 +4,8 @@
 //! cyclic constraint: the check does not refuse) and the negative controls NC0 (the record of the gap on the base), NC1,
 //! NC2 of the registration.
 
+mod common;
+use common::{inf, mv};
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::constraint::prescribed_equations;
@@ -188,18 +190,8 @@ fn opts(n: usize) -> ModalOptions {
         .tolerance(1e-12)
 }
 
-fn mv(m: &CsrMatrix, x: &[f64]) -> Vec<f64> {
-    let mut y = vec![0.0; m.n];
-    m.matvec(x, &mut y);
-    y
-}
-
 fn quad(a: &CsrMatrix, x: &[f64]) -> f64 {
     mv(a, x).iter().zip(x).map(|(p, q)| p * q).sum()
-}
-
-fn inf(v: &[f64]) -> f64 {
-    v.iter().fold(0.0f64, |m, x| m.max(x.abs()))
 }
 
 fn same(a: &[f64], b: &[f64]) -> bool {

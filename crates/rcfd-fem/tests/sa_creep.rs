@@ -3,6 +3,8 @@
 //! U2, U2e, R1 to R3, C1, C2, C2d (C2r reported), B1, H1, H2, NC1, Q1, N2 and N3 of the registration (seed 0xF411_0489). N1
 //! is `sa_creep_default_bits.rs`.
 
+mod common;
+use common::bits;
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::assemble::stiffness;
 use rcfd_fem::builders::hex_box;
@@ -79,10 +81,6 @@ impl Checks {
     fn finish(self) {
         assert!(self.0.is_empty(), "missed: {:?}", self.0);
     }
-}
-
-fn bits(v: &[f64]) -> Vec<u64> {
-    v.iter().map(|x| x.to_bits()).collect()
 }
 
 fn max_abs(v: impl Iterator<Item = f64>) -> f64 {

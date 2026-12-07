@@ -4,9 +4,11 @@
 //! DM2c, DH1, DH2, DH3a to DH3c and RF1 to RF3 of the registration (B1 is in `si_hex8x_linear_bits.rs`). Every aggregated error
 //! is required finite before it is compared. The helpers are copies of those of `si_hex8x.rs` (existing tests are not edited).
 
+mod common;
+use common::{boundary_nodes, element_coords, rebuild, with_formulation};
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::buckling::{factors, BucklingOptions};
-use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10, BOX_FACES};
+use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10};
 use rcfd_fem::constraint::Prescribed;
 use rcfd_fem::damped::{damped_modes, DampedModes, DampedOptions, OwnFrequency};
 use rcfd_fem::element::{b_matrix, element_for};
@@ -29,7 +31,6 @@ use rcfd_fem::{
     SolidResult,
 };
 use rcfd_linalg::eigen::ResidualTest;
-use std::collections::BTreeSet;
 
 const E_MOD: f64 = 2.0e11;
 const FORMS: [SolidFormulation; 2] = [SolidFormulation::BBar, SolidFormulation::Incompatible];
@@ -140,40 +141,10 @@ fn tabulated() -> Material {
     .unwrap()
 }
 
-fn rebuild(mesh: &SolidMesh, nodes: Vec<Vec3>) -> SolidMesh {
-    let mut out = SolidMesh::new(nodes).unwrap();
-    for b in mesh.blocks() {
-        out.add_block(b.kind(), b.connectivity().to_vec()).unwrap();
-    }
-    for name in mesh.node_set_names() {
-        out.add_node_set(name, mesh.node_set(name).unwrap().to_vec()).unwrap();
-    }
-    for name in mesh.element_set_names() {
-        out.add_element_set(name, mesh.element_set(name).unwrap().to_vec())
-            .unwrap();
-    }
-    for name in mesh.surface_set_names() {
-        out.add_surface_set(name, mesh.surface_set(name).unwrap().to_vec())
-            .unwrap();
-    }
-    out
-}
-
-fn with_formulation(mut mesh: SolidMesh, f: SolidFormulation) -> SolidMesh {
-    if f != SolidFormulation::Full {
-        mesh.set_block_property(0, BlockProperty::solid(f)).unwrap();
-    }
-    mesh
-}
-
 fn model_with(mesh: SolidMesh, material: Material) -> SolidModel {
     let mut m = SolidModel::new(mesh);
     m.add_material("all", material).unwrap();
     m
-}
-
-fn element_coords(mesh: &SolidMesh, e: usize) -> Vec<Vec3> {
-    mesh.element_nodes(e).iter().map(|&n| mesh.nodes()[n]).collect()
 }
 
 fn element_u(res: &SolidResult, mesh: &SolidMesh, e: usize) -> Vec<f64> {
@@ -237,14 +208,6 @@ fn field_strain() -> [f64; 6] {
         a[1][2] + a[2][1],
         a[2][0] + a[0][2],
     ]
-}
-
-fn boundary_nodes(mesh: &SolidMesh) -> BTreeSet<usize> {
-    let mut s = BTreeSet::new();
-    for f in BOX_FACES {
-        s.extend(mesh.node_set(f).unwrap().iter().copied());
-    }
-    s
 }
 
 /// The patch box of ADR 0493 reading (a2), interior nodes moved by `amp h_k (2U - 1)`.

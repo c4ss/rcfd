@@ -3,6 +3,8 @@
 //! registered limits (and Amendment 1); every measured number is printed. Every aggregated error is required finite before it
 //! is compared.
 
+mod common;
+use common::same_bits;
 use rcfd_fem::assemble::stiffness_with;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::cms::{self, reduce, Assembly, CmsOptions, ReducedPart};
@@ -210,10 +212,6 @@ fn omegas_of(values: &[f64]) -> Vec<f64> {
 
 fn max_abs(v: &[f64]) -> f64 {
     v.iter().fold(0.0f64, |s, x| s.max(x.abs()))
-}
-
-fn same_bits(a: &[f64], b: &[f64]) -> bool {
-    a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.to_bits() == y.to_bits())
 }
 
 /// Half the lowest omitted fixed-interface frequency of the parts of `asm`.
