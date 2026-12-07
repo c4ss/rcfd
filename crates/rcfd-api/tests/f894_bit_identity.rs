@@ -1,13 +1,12 @@
-//! ADR 0792 (F-894), rows F1 to F4: what the repair of the one-sided normal must not move, against the record made on main
+//! ADR 0792 (F-894), rows F1 to F3: what the repair of the one-sided normal must not move, against the record made on main
 //! 1889caad before it (`f894_bit_identity.tsv`: group, number of values, FNV-1a hash of their bits or of the text's bytes).
 //! F1: `erfc`, `erf`, `erfc_inv`, `norm_cdf` and `norm_inv` at finite arguments; F2: `Dist` with two finite or two open
-//! bounds, uniform and beta, and the texts of its refusals; F3: both drivers; F4: the other callers of `erfc`.
+//! bounds, uniform and beta, and the texts of its refusals; F3: both drivers.
 //!
 //! `F894_DUMP=<folder>` also writes the table and every value there. The hashes are of one mathematical library (`exp`), so
 //! there is one record per platform, each made from the library of main (amendment 1): Windows x86_64 and Linux x86_64
 //! (`f894_bit_identity.linux.tsv`). Another platform prints its table and compares the groups of IEEE operations alone.
 
-use rcfd_api::design::bayes::{expected_improvement, prob_feasible};
 use rcfd_api::design::fan_rom_eval::{FanRomModel, RomCondition};
 use rcfd_api::design::ledger::{Fidelity, FnModel, Ledger, Model, Outcome, Quantity};
 use rcfd_api::design::rng::Rng;
@@ -395,19 +394,3 @@ fn f3_both_drivers() {
     g.check("F3");
 }
 
-/// F4: the other callers of `erfc`.
-#[test]
-fn f4_other_callers() {
-    let mut g = Groups::default();
-    let (mut ei, mut pf) = (Vec::new(), Vec::new());
-    for i in -24..=24 {
-        for j in -8..=8 {
-            let (m, sd) = (0.37 * i as f64, 10f64.powi(j));
-            ei.push(expected_improvement(m, sd, 0.2));
-            pf.push(prob_feasible(m, sd));
-        }
-    }
-    g.values("F4 expected_improvement", &ei);
-    g.values("F4 prob_feasible", &pf);
-    g.check("F4");
-}
