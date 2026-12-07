@@ -323,7 +323,7 @@ function focusLater(...selectors: string[]): void {
     requestAnimationFrame(() => {
       for (const sel of selectors) {
         const el = document.querySelector<HTMLElement>(sel);
-        if (el) return el.focus();
+        if (el) { el.focus(); return; }
       }
     }),
   );

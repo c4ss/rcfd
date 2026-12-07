@@ -323,7 +323,7 @@ export async function readRunSite(folder: string, run: string, site: string): Pr
  */
 export class RunSites {
   /** run.json's `site` by run id (null: a local run). */
-  private recorded = new Map<string, string | null>();
+  private readonly recorded = new Map<string, string | null>();
   private last: Readonly<Record<string, RunSite>> = {};
 
   constructor(

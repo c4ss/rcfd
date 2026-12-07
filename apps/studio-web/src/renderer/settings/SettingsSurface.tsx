@@ -427,7 +427,7 @@ export function SettingsSurface({ model, session, address, settingsEpoch, stateE
         </nav>
 
         <main className="st-col" ref={mainRef} aria-labelledby="st-view-title">
-          {!editable && setAvail.available === false && (
+          {!editable && !setAvail.available && (
             <div className="st-banner" role="status" data-words="exception">
               {setAvail.reason} Values are shown read-only.
             </div>

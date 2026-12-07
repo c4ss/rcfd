@@ -28,7 +28,7 @@ function delayed(ms: number, make: () => Job<DataWireResult>): Job<DataWireResul
   return {
     promise,
     cancel: (reason = new Failure('cancelled', 'cancelled')) => {
-      if (inner) return inner.cancel(reason);
+      if (inner) { inner.cancel(reason); return; }
       clearTimeout(timer);
       stop?.(reason);
       stop = null;

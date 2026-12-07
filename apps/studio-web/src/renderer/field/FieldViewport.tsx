@@ -337,7 +337,7 @@ export function FieldViewport({ store, snapshot, field, reopen = 0, onDrawn: onD
     void (async () => {
       const info = await openStore(store, { tag: t });
       if (!live) return;
-      if (work.cancelled) return cancelled();
+      if (work.cancelled) { cancelled(); return; }
       if (!info.ok) {
         work.end();
         setPhase({ kind: 'error', message: `The store could not be opened: ${info.error.message}`, hint: 'Check the folder holds store.rts and is inside a data root, then try again.' });
@@ -346,7 +346,7 @@ export function FieldViewport({ store, snapshot, field, reopen = 0, onDrawn: onD
       setPhase({ kind: 'loading', what: `Reading the boundary surface of ${info.result.nCells} cells` });
       const surface = await loadSurface(store, { tag: t });
       if (!live) return;
-      if (work.cancelled) return cancelled();
+      if (work.cancelled) { cancelled(); return; }
       if (!surface.ok) {
         work.end();
         setPhase({ kind: 'error', message: `The surface could not be read: ${surface.error.message}`, hint: 'The stored mesh may be damaged; the store’s run can be checked with rcfd.' });
@@ -362,7 +362,7 @@ export function FieldViewport({ store, snapshot, field, reopen = 0, onDrawn: onD
         return;
       }
       if (!live) return;
-      if (work.cancelled) return cancelled();
+      if (work.cancelled) { cancelled(); return; }
       work.end();
       setOpened({ key: storeKey, info: info.result, surface: surface.result, prepared });
     })();
@@ -466,7 +466,7 @@ export function FieldViewport({ store, snapshot, field, reopen = 0, onDrawn: onD
           ? await loadSurfaceField(store, snapshot, field, { tag: t })
           : await (loadRef.current ? loadRef.current(snapshot, field, { tag: t }) : loadField(store, snapshot, field, { tag: t }));
       if (!live) return;
-      if (work.cancelled) return cancelled();
+      if (work.cancelled) { cancelled(); return; }
       if (!r.ok) {
         work.end();
         setPhase({
@@ -496,7 +496,7 @@ export function FieldViewport({ store, snapshot, field, reopen = 0, onDrawn: onD
         return;
       }
       if (!live) return;
-      if (work.cancelled) return cancelled();
+      if (work.cancelled) { cancelled(); return; }
       work.end();
       const span = made.range;
       if (!span) {

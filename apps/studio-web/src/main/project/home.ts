@@ -101,7 +101,7 @@ export class ProjectHome {
   private opening: string | null = null;
   private failure: OpenFailure | null = null;
   private recentView: ProjectState['recent'] = [];
-  private listeners = new Set<(s: ProjectState) => void>();
+  private readonly listeners = new Set<(s: ProjectState) => void>();
   private openSeq = 0;
   private readonly now: () => string;
   /** The timer that checks a not-a-project folder for its project file, and that folder. */

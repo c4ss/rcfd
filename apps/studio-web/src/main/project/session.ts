@@ -274,7 +274,7 @@ export class ProjectSession {
   /** Until when (Date.now) the feed is read at RUN_FAST_POLL_MS after a run-control action. */
   private boostUntil = 0;
   private polling = false;
-  private slowTimers = new Set<NodeJS.Timeout>();
+  private readonly slowTimers = new Set<NodeJS.Timeout>();
   /** The remote runs' link state (null: not followed). */
   private readonly sites: RunSitesLike | null;
   view: ProjectView;

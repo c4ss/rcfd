@@ -158,7 +158,7 @@ export class Store {
   private fd: number;
   private len: number;
   private readonly mesh: MeshPrefix;
-  private snaps: SnapInfo[];
+  private readonly snaps: SnapInfo[];
   private source: IndexSource;
   private readonly footerReason: string;
   private meshVerified = false;

@@ -134,7 +134,7 @@ export function result(row: RunRow): Result {
     case 'cancelled':
       return { head: `Stopped at ${row.detail?.steady === true ? 'iteration' : 'step'} ${row.step}`, note: d?.reason ?? 'Cancelled on request.' };
     default:
-      return { head: `${stepsWord(row, row.step)}`, note: d?.reason ?? `The runner reports the state “${row.state}”, which this Studio does not know.` };
+      return { head: stepsWord(row, row.step), note: d?.reason ?? `The runner reports the state “${row.state}”, which this Studio does not know.` };
   }
 }
 

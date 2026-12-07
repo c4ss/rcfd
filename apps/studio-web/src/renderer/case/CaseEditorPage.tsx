@@ -71,7 +71,7 @@ function useEngine(): { service: ServiceState | null; model: CaseModel | null; s
     let live = true;
     void dispatch('settings.schema', { ui: true }).then((r) => {
       if (!live) return;
-      if (!r.ok) return setSchemaError(r.error.message);
+      if (!r.ok) { setSchemaError(r.error.message); return; }
       try {
         setModel(caseModel(r.result));
         setSchemaError(null);
@@ -217,8 +217,8 @@ function FileOpenView() {
     if (started.current) return;
     started.current = true;
     void openCaseFile().then((r) => {
-      if (r === null) return replaceHash(caseHash.index);
-      if (!r.ok) return setFailure(r.failure);
+      if (r === null) { replaceHash(caseHash.index); return; }
+      if (!r.ok) { setFailure(r.failure); return; }
       replaceHash(caseHash.session(r.session));
     });
   }, []);
@@ -253,7 +253,7 @@ function OpenView({ path, replaces }: { path: string; replaces: string | null })
     if (started.current) return;
     started.current = true;
     void openCase(path).then(async (r) => {
-      if (!r.ok) return setFailure(r.failure);
+      if (!r.ok) { setFailure(r.failure); return; }
       if (replaces && replaces !== r.session) {
         await dispatch('session.close', { session: replaces });
         await caseDoor.forget(replaces);
@@ -336,7 +336,7 @@ function NewCaseView({ project }: { project: ProjectState | null }) {
   useEffect(() => {
     if (!open) return;
     void caseDoor.sources().then((r) => {
-      if (!r.ok) return setError(r.error.message);
+      if (!r.ok) { setError(r.error.message); return; }
       setSources(r.result);
       setFrom(r.result.templates[0] ?? r.result.examples[0] ?? null);
       if (r.result.templates.length === 0) setKind('example');
@@ -350,7 +350,7 @@ function NewCaseView({ project }: { project: ProjectState | null }) {
     setRefused(null);
     const r = await caseDoor.create(name.trim(), { kind, name: from });
     setBusy(false);
-    if (!r.ok) return setRefused(r.error.message);
+    if (!r.ok) { setRefused(r.error.message); return; }
     location.hash = caseHash.open(r.result.path);
   };
 
@@ -701,7 +701,7 @@ function CasePanel({ status, refresh, settingsEpoch }: { status: CaseStatus; ref
     }
     // A file outside a project is read again by the service, then this session is closed
     void openPickedFile(b.file).then(async (r) => {
-      if (!r.ok) return setNotice({ kind: 'failed', message: r.failure.message });
+      if (!r.ok) { setNotice({ kind: 'failed', message: r.failure.message }); return; }
       await dispatch('session.close', { session: b.session });
       await caseDoor.forget(b.session);
       replaceHash(caseHash.session(r.session));
@@ -754,7 +754,7 @@ function CasePanel({ status, refresh, settingsEpoch }: { status: CaseStatus; ref
       work.end();
     }
     setBusy(null);
-    if (!r.ok) return setMeshCheck({ failed: r.error.message });
+    if (!r.ok) { setMeshCheck({ failed: r.error.message }); return; }
     const x = r.result as { ok?: unknown; patches?: { name?: unknown }[]; report?: { n_cells?: unknown; errors?: unknown; warnings?: unknown } };
     const strings = (v: unknown) => (Array.isArray(v) ? v.map((s) => (typeof s === 'string' ? s : JSON.stringify(s))) : []);
     setMeshCheck({
@@ -899,7 +899,7 @@ function CasePanel({ status, refresh, settingsEpoch }: { status: CaseStatus; ref
             {busy === 'mesh-check' ? 'Checking the mesh' : 'Check the mesh'}
           </Button>
           {/* The icon with its name as the tooltip */}
-          <IconButton icon="refine" label="Refine the mesh x2" onPress={() => void refine()} isDisabled={busy !== null || settings.editable === false} />
+          <IconButton icon="refine" label="Refine the mesh x2" onPress={() => void refine()} isDisabled={busy !== null || !settings.editable} />
           {!outsideFile && (
             <Button onPress={() => void checkFile()} isDisabled={busy !== null || file.state === 'missing'}>
               {busy === 'check' ? 'Checking the file' : 'Check the saved file'}
