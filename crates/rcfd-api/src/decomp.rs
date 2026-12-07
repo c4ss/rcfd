@@ -358,9 +358,7 @@ pub fn with_overrides(case: &Case, overrides: &[(String, serde_json::Value)]) ->
     let mut c = case.clone();
     for (k, v) in overrides {
         let path = format!("decomposition.{k}");
-        c.tree
-            .set(&path, v.clone())
-            .map_err(|e| vec![d(&path, e.to_string())])?;
+        c.set(&path, v.clone()).map_err(|e| vec![d(&path, e.to_string())])?;
     }
     let diags = c.semantic_errors();
     if diags.is_empty() {

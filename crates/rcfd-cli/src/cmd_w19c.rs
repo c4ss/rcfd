@@ -93,7 +93,7 @@ pub fn apply_overrides(case: &mut Case, args: &[String], label: &str) -> Result<
 pub fn print_settings(case: &Case) -> u8 {
     println!(
         "{}",
-        serde_json::to_string_pretty(&case.tree.to_json()).unwrap_or_default()
+        serde_json::to_string_pretty(&case.tree().to_json()).unwrap_or_default()
     );
     OK
 }

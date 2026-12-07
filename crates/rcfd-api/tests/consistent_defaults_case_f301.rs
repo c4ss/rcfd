@@ -102,7 +102,7 @@ fn n2i_cylinder_example_hash_and_text() {
     let text = case.to_toml();
     println!(
         "N2 i {:016x} {:016x}",
-        case.tree.content_hash(),
+        case.tree().content_hash(),
         rcfd_core::hash::fnv64(text.as_bytes())
     );
 }

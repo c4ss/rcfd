@@ -22,7 +22,7 @@ pub struct CaseInput {
 }
 
 fn s(case: &Case, key: &str) -> String {
-    case.tree
+    case.tree()
         .get(key)
         .ok()
         .and_then(|v| v.as_str().map(String::from))
@@ -37,10 +37,10 @@ pub fn case_inputs(case: &Case) -> Vec<CaseInput> {
     }
     keys.push("chemistry.mechanism".into());
     keys.push("chemistry.thermo".into());
-    for n in case.tree.names("tables").unwrap_or_default() {
+    for n in case.tree().names("tables").unwrap_or_default() {
         keys.push(format!("tables.{n}.file"));
     }
-    for n in case.tree.names("udf").unwrap_or_default() {
+    for n in case.tree().names("udf").unwrap_or_default() {
         keys.push(format!("udf.{n}.file"));
     }
     if crate::restart::requested(case) {

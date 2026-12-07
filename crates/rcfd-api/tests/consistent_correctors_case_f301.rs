@@ -36,7 +36,7 @@ fn parse(text: &str) -> Case {
 
 fn with(mut case: Case, overrides: &[(&str, Value)]) -> Case {
     for (k, v) in overrides {
-        case.tree.set(k, v.clone()).unwrap_or_else(|e| panic!("{k}: {e:?}"));
+        case.set(k, v.clone()).unwrap_or_else(|e| panic!("{k}: {e:?}"));
     }
     case
 }
@@ -105,7 +105,7 @@ fn harness(case: &Case, consistent: bool) -> (PimpleSolver, f64) {
     if consistent {
         option_c(&mut s);
     }
-    let dt = case.tree.get("solver.dt").unwrap().as_f64().unwrap();
+    let dt = case.tree().get("solver.dt").unwrap().as_f64().unwrap();
     (PimpleSolver::new(geom, u, p, s), dt)
 }
 
@@ -308,9 +308,9 @@ fn c3_the_default_of_the_key() {
     let off = cylinder(&[(KEY, json!(false))]);
     let on = cylinder(&[(KEY, json!(true))]);
     let (h0, h_off, h_on) = (
-        plain.tree.content_hash(),
-        off.tree.content_hash(),
-        on.tree.content_hash(),
+        plain.tree().content_hash(),
+        off.tree().content_hash(),
+        on.tree().content_hash(),
     );
     let (toml, js) = (plain.to_toml(), plain.to_json_string());
     println!(

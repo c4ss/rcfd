@@ -11,6 +11,7 @@
 use crate::case::{Case, Diagnostic};
 use crate::service::Service;
 use crate::sim::{build_mesh, get_b, get_f, get_s, Simulation};
+use crate::spec::Algorithm;
 use rcfd_core::settings::Schema;
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_fv::cosim::{FlowWall, Fluid, MeshMotion};
@@ -57,7 +58,7 @@ pub fn schema() -> Schema {
 
 /// True when the case has the table `[cosim]`.
 pub fn present(case: &Case) -> bool {
-    case.tree.to_json().get("cosim").is_some()
+    case.tree().to_json().get("cosim").is_some()
 }
 
 fn d(path: &str, message: impl Into<String>) -> Diagnostic {
@@ -69,7 +70,7 @@ fn d(path: &str, message: impl Into<String>) -> Diagnostic {
 }
 
 fn strings(case: &Case, path: &str) -> Vec<String> {
-    case.tree
+    case.tree()
         .get(path)
         .ok()
         .and_then(|v| v.as_array().cloned())
@@ -80,7 +81,7 @@ fn strings(case: &Case, path: &str) -> Vec<String> {
 }
 
 fn floats(case: &Case, path: &str) -> Vec<f64> {
-    case.tree
+    case.tree()
         .get(path)
         .ok()
         .and_then(|v| v.as_array().cloned())
@@ -115,8 +116,8 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     {
         out.push(d("cosim.initial_displacement", "the displacements must be finite"));
     }
-    let alg = get_s(case, "solver.algorithm");
-    if alg != "piso" && alg != "pimple" {
+    let alg = case.spec().algorithm;
+    if alg != Algorithm::Piso && alg != Algorithm::Pimple {
         out.push(d(
             "solver.algorithm",
             format!("a co-simulation fluid participant needs \"piso\" or \"pimple\", not \"{alg}\""),
@@ -134,7 +135,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
             "the co-simulation fluid participant moves the mesh itself; switch the dynamic mesh off",
         ));
     }
-    if case.tree.get("mesh").ok().is_some_and(|m| m.get("adapt").is_some()) {
+    if case.tree().get("mesh").ok().is_some_and(|m| m.get("adapt").is_some()) {
         out.push(d(
             "mesh.adapt",
             "mesh adaptation is not available for a co-simulation fluid participant",

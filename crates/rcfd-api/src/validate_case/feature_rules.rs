@@ -103,7 +103,7 @@ pub fn diagnostics(input: &Input) -> Vec<Value> {
         }
     } else {
         match super::read_flow(input.text, input.is_json, input.base_dir, Some(input.root)) {
-            Ok(c) => ("flow", c.tree.to_json(), Some(c)),
+            Ok(c) => ("flow", c.tree().to_json(), Some(c)),
             Err(_) => return Vec::new(),
         }
     };

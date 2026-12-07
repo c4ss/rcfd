@@ -20,6 +20,7 @@
 //! diffusion term `div(nu grad u)` (the transposed-gradient term of a variable viscosity is not included).
 
 use crate::case::{Case, Diagnostic};
+use crate::spec::Algorithm;
 use rcfd_core::table::Table;
 use rcfd_fv::{FvGeometry, VectorField};
 use std::sync::Arc;
@@ -116,11 +117,11 @@ pub struct Rheology {
 }
 
 fn f(c: &Case, p: &str) -> f64 {
-    c.tree.get(p).ok().and_then(|v| v.as_f64()).unwrap_or(0.0)
+    c.tree().get(p).ok().and_then(|v| v.as_f64()).unwrap_or(0.0)
 }
 
 fn s(c: &Case, p: &str) -> String {
-    c.tree
+    c.tree()
         .get(p)
         .ok()
         .and_then(|v| v.as_str().map(String::from))
@@ -368,7 +369,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     let shift = s(case, "rheology.shift");
     if shift != "none" {
         if !case
-            .tree
+            .tree()
             .get("energy.enabled")
             .ok()
             .and_then(|v| v.as_bool())
@@ -412,14 +413,14 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
             }
         }
     }
-    let alg = s(case, "solver.algorithm");
-    if alg == "compressible" {
+    let alg = case.spec().algorithm;
+    if alg == Algorithm::Compressible {
         out.push(bad(
             "rheology.model",
             "viscosity laws are not available with the compressible solver".into(),
         ));
     }
-    if crate::turb::enabled(case) {
+    if case.spec().turbulence.enabled() {
         out.push(bad(
             "rheology.model",
             "viscosity laws cannot be combined with a turbulence model".into(),

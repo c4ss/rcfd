@@ -6,6 +6,7 @@
 //! diagnostics.
 
 use crate::schema::case_schema;
+use crate::spec::CaseSpec;
 use rcfd_core::settings::{coerce, Kind, Schema, SettingsTree};
 use rcfd_core::{Error, Result};
 use serde::Serialize;
@@ -142,8 +143,11 @@ pub fn locate_line(text: &str, path: &str) -> Option<usize> {
 /// A case: a validated settings tree plus where it came from.
 #[derive(Debug, Clone)]
 pub struct Case {
-    /// The settings.
-    pub tree: SettingsTree,
+    /// The settings; changed only through [`Case::set`], [`Case::add_named`] and [`Case::remove_named`], which keep
+    /// [`Case::spec`] current.
+    tree: SettingsTree,
+    /// The typed reading of `tree`.
+    spec: CaseSpec,
     /// Directory relative paths (mesh files, output) resolve against.
     pub base_dir: std::path::PathBuf,
     /// When set (service sandbox), data files referenced by the settings (lookup tables) must lie
@@ -160,11 +164,58 @@ impl Default for Case {
 impl Case {
     /// Case with all defaults.
     pub fn new() -> Self {
-        Case {
-            tree: SettingsTree::new(case_schema()),
+        Self::with_tree(SettingsTree::new(case_schema())).expect("the default case reads")
+    }
+
+    /// A case of a schema-valid tree, relative paths against `.`.
+    pub fn with_tree(tree: SettingsTree) -> std::result::Result<Self, Vec<Diagnostic>> {
+        Ok(Case {
+            spec: CaseSpec::from_tree(&tree)?,
+            tree,
             base_dir: std::path::PathBuf::from("."),
             sandbox: None,
+        })
+    }
+
+    /// The settings tree.
+    pub fn tree(&self) -> &SettingsTree {
+        &self.tree
+    }
+
+    /// The typed case.
+    pub fn spec(&self) -> &CaseSpec {
+        &self.spec
+    }
+
+    /// Re-read the typed case after a change of the tree; a tree it cannot read is restored to `old`.
+    fn respec(&mut self, old: SettingsTree) -> Result<()> {
+        match CaseSpec::from_tree(&self.tree) {
+            Ok(s) => {
+                self.spec = s;
+                Ok(())
+            }
+            Err(d) => {
+                self.tree = old;
+                Err(Error::InvalidValue {
+                    path: d[0].path.clone(),
+                    reason: d[0].message.clone(),
+                })
+            }
         }
+    }
+
+    /// Add the named entry `name` to the collection at `collection_path`.
+    pub fn add_named(&mut self, collection_path: &str, name: &str) -> Result<()> {
+        let old = self.tree.clone();
+        self.tree.add_named(collection_path, name)?;
+        self.respec(old)
+    }
+
+    /// Remove the named entry `name` from the collection at `collection_path`.
+    pub fn remove_named(&mut self, collection_path: &str, name: &str) -> Result<()> {
+        let old = self.tree.clone();
+        self.tree.remove_named(collection_path, name)?;
+        self.respec(old)
     }
 
     /// Set a setting by dotted path (named entries such as `boundaries.lid` are created on demand).
@@ -175,6 +226,7 @@ impl Case {
                 reason: m,
             });
         }
+        let old = self.tree.clone();
         let segs: Vec<&str> = path.split('.').collect();
         // create the named entry for `<collection>.<name>.<field>` when it does not exist yet
         if segs.len() >= 3 && self.tree.get(&segs[..2].join(".")).is_err() {
@@ -187,7 +239,8 @@ impl Case {
                 let _ = self.tree.add_named(&segs[..k].join("."), segs[k]);
             }
         }
-        self.tree.set(path, value)
+        self.tree.set(path, value)?;
+        self.respec(old)
     }
 
     /// Get a setting by dotted path.
@@ -233,6 +286,7 @@ impl Case {
             }]
         })?;
         let case = Case {
+            spec: CaseSpec::from_tree(&tree)?,
             tree,
             base_dir: base_dir.to_path_buf(),
             sandbox: sandbox.map(Path::to_path_buf),

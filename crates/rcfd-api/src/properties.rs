@@ -12,6 +12,7 @@
 //! model. `T_f` is the linear interpolation of the cell temperatures (boundary value on boundary faces).
 
 use crate::case::{Case, Diagnostic};
+use crate::spec::Algorithm;
 use rcfd_core::materials::PropertyLaw;
 use rcfd_core::tabular::{Extrapolation, PiecewiseLinear, PiecewisePoly, Vogel};
 use rcfd_fv::{FvGeometry, ScalarField};
@@ -19,11 +20,11 @@ use rcfd_fv::{FvGeometry, ScalarField};
 const NAMES: [&str; 3] = ["viscosity", "conductivity", "specific_heat"];
 
 fn gf(c: &Case, p: &str) -> f64 {
-    c.tree.get(p).ok().and_then(|v| v.as_f64()).unwrap_or(0.0)
+    c.tree().get(p).ok().and_then(|v| v.as_f64()).unwrap_or(0.0)
 }
 
 fn gs(c: &Case, p: &str) -> String {
-    c.tree
+    c.tree()
         .get(p)
         .ok()
         .and_then(|v| v.as_str().map(String::from))
@@ -31,7 +32,7 @@ fn gs(c: &Case, p: &str) -> String {
 }
 
 fn coefficients(c: &Case, p: &str) -> Vec<f64> {
-    c.tree
+    c.tree()
         .get(p)
         .ok()
         .and_then(|v| {
@@ -85,7 +86,7 @@ fn law(case: &Case, name: &str) -> Option<PropertyLaw> {
 fn piece_lists(case: &Case, name: &str) -> Result<(Vec<f64>, Vec<Vec<f64>>), String> {
     let p = |f: &str| format!("properties.{name}.{f}");
     let order = case
-        .tree
+        .tree()
         .get(&p("piece_order"))
         .ok()
         .and_then(|v| v.as_i64())
@@ -166,9 +167,9 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     if !enabled(case) {
         return out;
     }
-    let alg = gs(case, "solver.algorithm");
+    let alg = case.spec().algorithm;
     let energy = case
-        .tree
+        .tree()
         .get("energy.enabled")
         .ok()
         .and_then(|v| v.as_bool())
@@ -176,7 +177,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     for n in NAMES {
         let Some(l) = law(case, n) else { continue };
         let p = |f: &str| format!("properties.{n}.{f}");
-        if !matches!(alg.as_str(), "simple" | "simplec") {
+        if !matches!(alg, Algorithm::Simple | Algorithm::Simplec) {
             bad(
                 p("law"),
                 format!("temperature-dependent properties need the steady algorithms (simple, simplec) with the energy equation, not \"{alg}\""),
@@ -212,15 +213,15 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
                 "cannot be combined with rheology.model / rheology.shift: both set the face viscosity".into(),
             );
         }
-        if crate::turb::enabled(case) {
+        if case.spec().turbulence.enabled() {
             bad(
                 "properties.viscosity.law".into(),
                 "cannot be combined with a turbulence model in this version".into(),
             );
         }
-        for n in case.tree.names("udf").unwrap_or_default() {
+        for n in case.tree().names("udf").unwrap_or_default() {
             if case
-                .tree
+                .tree()
                 .get(&format!("udf.{n}.viscosity"))
                 .ok()
                 .and_then(|v| v.as_bool())
@@ -234,9 +235,9 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
         }
     }
     if law(case, "conductivity").is_some() || law(case, "specific_heat").is_some() {
-        for n in case.tree.names("udf").unwrap_or_default() {
+        for n in case.tree().names("udf").unwrap_or_default() {
             if case
-                .tree
+                .tree()
                 .get(&format!("udf.{n}.conductivity"))
                 .ok()
                 .and_then(|v| v.as_bool())

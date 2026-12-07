@@ -15,6 +15,7 @@
 
 use crate::case::{Case, Diagnostic};
 use crate::exprs;
+use crate::spec::Algorithm;
 use crate::zone_sources::{ZoneSources, ZoneTerms};
 use rcfd_core::expr::Compiled;
 use rcfd_core::{Dimension, Error, Result};
@@ -59,11 +60,11 @@ pub(crate) fn balance_of(case: &Case) -> String {
 const SECTIONS: [&str; 2] = ["scalars", "species"];
 
 fn gf(c: &Case, p: &str) -> f64 {
-    c.tree.get(p).ok().and_then(|v| v.as_f64()).unwrap_or(0.0)
+    c.tree().get(p).ok().and_then(|v| v.as_f64()).unwrap_or(0.0)
 }
 
 fn gs(c: &Case, p: &str) -> String {
-    c.tree
+    c.tree()
         .get(p)
         .ok()
         .and_then(|v| v.as_str().map(String::from))
@@ -71,11 +72,11 @@ fn gs(c: &Case, p: &str) -> String {
 }
 
 fn gb(c: &Case, p: &str) -> bool {
-    c.tree.get(p).ok().and_then(|v| v.as_bool()).unwrap_or(false)
+    c.tree().get(p).ok().and_then(|v| v.as_bool()).unwrap_or(false)
 }
 
 fn section_names(case: &Case, section: &str) -> Vec<String> {
-    case.tree.names(section).unwrap_or_default()
+    case.tree().names(section).unwrap_or_default()
 }
 
 /// Is any passive scalar or species configured?
@@ -96,9 +97,9 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     if !enabled(case) {
         return out;
     }
-    let alg = gs(case, "solver.algorithm");
-    let steady = matches!(alg.as_str(), "simple" | "simplec" | "coupled");
-    let transient = matches!(alg.as_str(), "piso" | "pimple");
+    let alg = case.spec().algorithm;
+    let steady = matches!(alg, Algorithm::Simple | Algorithm::Simplec | Algorithm::Coupled);
+    let transient = matches!(alg, Algorithm::Piso | Algorithm::Pimple);
     let mut extra: Vec<Diagnostic> = Vec::new();
     let nu = gf(case, "physics.nu");
     let mut seen: Vec<String> = Vec::new();
@@ -159,14 +160,14 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
                 bad(p("relax"), "the relaxation factor must be in (0, 1]".into());
             }
             if eq == "algebraic" {
-                for b in case.tree.names(&p("boundaries")).unwrap_or_default() {
+                for b in case.tree().names(&p("boundaries")).unwrap_or_default() {
                     bad(
                         p(&format!("boundaries.{b}")),
                         "an algebraic variable is evaluated from its expression and has no boundary conditions".into(),
                     );
                 }
             }
-            for b in case.tree.names(&p("boundaries")).unwrap_or_default() {
+            for b in case.tree().names(&p("boundaries")).unwrap_or_default() {
                 let t = gs(case, &p(&format!("boundaries.{b}.type")));
                 if !matches!(t.as_str(), "zero_gradient" | "fixed" | "gradient") {
                     bad(
@@ -202,7 +203,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
             .unwrap_or_else(|| names.last().cloned().unwrap_or_default());
         let transported: Vec<&String> = names.iter().filter(|n| **n != balance).collect();
         for b in case
-            .tree
+            .tree()
             .names(&format!("species.{balance}.boundaries"))
             .unwrap_or_default()
         {
@@ -221,7 +222,11 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
         // patches where every transported species is fixed: the balance species is 1 - sum
         let mut patches: Vec<String> = Vec::new();
         for t in &transported {
-            for b in case.tree.names(&format!("species.{t}.boundaries")).unwrap_or_default() {
+            for b in case
+                .tree()
+                .names(&format!("species.{t}.boundaries"))
+                .unwrap_or_default()
+            {
                 if !patches.contains(&b) {
                     patches.push(b);
                 }
@@ -286,7 +291,7 @@ fn algebraic_context(case: &Case, name: &str) -> (rcfd_core::expr::Context, Vec<
     let mut ctx = exprs::spatial_context(case);
     let mut syms = Vec::new();
     if case
-        .tree
+        .tree()
         .get("energy.enabled")
         .ok()
         .and_then(|v| v.as_bool())
@@ -475,7 +480,7 @@ fn make(
         }
     }
     if with_bcs && eq != "algebraic" {
-        for b in case.tree.names(&p("boundaries")).unwrap_or_default() {
+        for b in case.tree().names(&p("boundaries")).unwrap_or_default() {
             if geom.mesh.patch(&b).is_none() {
                 let known: Vec<&str> = geom.mesh.patches().iter().map(|q| q.name.as_str()).collect();
                 errs.push(Diagnostic {

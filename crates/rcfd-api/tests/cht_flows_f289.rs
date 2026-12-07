@@ -434,7 +434,7 @@ fn balance_of_the_reported_flows_for_every_option_set() {
 #[test]
 fn d2_keys_at_their_defaults_change_nothing() {
     let (a, b) = (text("linear_upwind", ""), text("linear_upwind", DEFAULT_KEYS));
-    let (ha, hb) = (case(&a).tree.content_hash(), case(&b).tree.content_hash());
+    let (ha, hb) = (case(&a).tree().content_hash(), case(&b).tree().content_hash());
     let (sa, na, ra) = tree(&a);
     let (sb, nb, rb) = tree(&b);
     let (ta, tb) = (sa.field("T").unwrap(), sb.field("T").unwrap());

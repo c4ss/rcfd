@@ -37,7 +37,7 @@ fn w48v_n3_print_case_hashes() {
         .map(|f| {
             let rel = f.strip_prefix(&root).unwrap_or(f).to_string_lossy().replace('\\', "/");
             match Case::load(f) {
-                Ok(c) => format!("{rel} {:016x}", c.tree.content_hash()),
+                Ok(c) => format!("{rel} {:016x}", c.tree().content_hash()),
                 Err(d) => format!(
                     "{rel} ERROR {}",
                     d.iter().map(ToString::to_string).collect::<Vec<_>>().join("; ")

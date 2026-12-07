@@ -55,6 +55,7 @@ pub mod session_journal;
 pub mod sim;
 pub mod solid_case;
 pub mod sources;
+pub mod spec;
 pub mod stats;
 pub mod study;
 pub mod timectl;

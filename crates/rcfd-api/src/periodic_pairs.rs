@@ -99,7 +99,7 @@ fn list(case: &Case, path: &str) -> Option<Vec<f64>> {
 
 /// The names of the entries, in name order.
 pub fn names(case: &Case) -> Vec<String> {
-    case.tree.names(TABLE).unwrap_or_default()
+    case.tree().names(TABLE).unwrap_or_default()
 }
 
 /// One entry, read.

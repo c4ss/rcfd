@@ -430,7 +430,7 @@ fn ca_catalogue_names_the_generators_the_run_accepts() {
         .filter_map(|n| n["need"].as_str().map(String::from))
         .collect();
     let need = needs.join(" ");
-    let generators: Vec<String> = match &Case::new().tree.schema_at("mesh.generator").unwrap().kind {
+    let generators: Vec<String> = match &Case::new().tree().schema_at("mesh.generator").unwrap().kind {
         Kind::Enum { allowed, .. } => allowed.clone(),
         k => panic!("mesh.generator is {k:?}"),
     };
@@ -551,7 +551,7 @@ fn cab_catalogue_names_the_generators_the_run_accepts() {
         .filter_map(|n| n["need"].as_str().map(String::from))
         .collect();
     let need = needs.join(" ");
-    let generators: Vec<String> = match &Case::new().tree.schema_at("mesh.generator").unwrap().kind {
+    let generators: Vec<String> = match &Case::new().tree().schema_at("mesh.generator").unwrap().kind {
         Kind::Enum { allowed, .. } => allowed.clone(),
         k => panic!("mesh.generator is {k:?}"),
     };

@@ -5,17 +5,18 @@
 
 use crate::case::{Case, Diagnostic};
 use crate::sources::{check_zone, gf, gs, gv, zone_cells};
+use crate::spec::Algorithm;
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_fv::hx::{self, Arrangement};
 use rcfd_fv::lumped::{self as lz, FaceJump, FanCurve, ZoneFlow};
 use rcfd_fv::{FvGeometry, ScalarField};
 
 fn getb(c: &Case, p: &str) -> bool {
-    c.tree.get(p).ok().and_then(|v| v.as_bool()).unwrap_or(false)
+    c.tree().get(p).ok().and_then(|v| v.as_bool()).unwrap_or(false)
 }
 
 fn list(c: &Case, p: &str) -> Vec<f64> {
-    c.tree
+    c.tree()
         .get(p)
         .ok()
         .and_then(|v| v.as_array().map(|a| a.iter().filter_map(|x| x.as_f64()).collect()))
@@ -24,7 +25,7 @@ fn list(c: &Case, p: &str) -> Vec<f64> {
 
 /// Names of the configured components.
 pub fn names(case: &Case) -> Vec<String> {
-    case.tree.names("components").unwrap_or_default()
+    case.tree().names("components").unwrap_or_default()
 }
 
 /// Is any component configured?
@@ -51,16 +52,19 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
             message,
         })
     };
-    let alg = gs(case, "solver.algorithm");
+    let alg = case.spec().algorithm;
     for n in names(case) {
         let p = |f: &str| format!("components.{n}.{f}");
         let kind = gs(case, &p("type"));
-        if !matches!(alg.as_str(), "simple" | "simplec" | "piso" | "pimple") {
+        if !matches!(
+            alg,
+            Algorithm::Simple | Algorithm::Simplec | Algorithm::Piso | Algorithm::Pimple
+        ) {
             bad(
                 p("type"),
                 format!("lumped components are available with the algorithms simple, simplec, piso and pimple, not with \"{alg}\" (it has no pressure-jump hook)"),
             );
-        } else if matches!(alg.as_str(), "piso" | "pimple") {
+        } else if matches!(alg, Algorithm::Piso | Algorithm::Pimple) {
             // transient hook (ADR 0045): not available with the fractional-step advance or a moving mesh
             if gs(case, "solver.time_advance") == "fractional_step" {
                 bad(
@@ -196,7 +200,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
                 let patch = gs(case, &p("patch"));
                 if patch.is_empty() {
                     bad(p("patch"), "a fan_boundary needs the name of a boundary patch".into());
-                } else if case.tree.get(&format!("boundaries.{patch}.pressure")).is_err() {
+                } else if case.tree().get(&format!("boundaries.{patch}.pressure")).is_err() {
                     bad(p("patch"), format!("no boundary '{patch}' is defined"));
                 } else if gs(case, &format!("boundaries.{patch}.pressure")) != "fixed" {
                     bad(
@@ -209,7 +213,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
                 let patch = gs(case, &p("patch"));
                 if patch.is_empty() {
                     bad(p("patch"), "a network_outlet needs the name of a boundary patch".into());
-                } else if case.tree.get(&format!("boundaries.{patch}.pressure")).is_err() {
+                } else if case.tree().get(&format!("boundaries.{patch}.pressure")).is_err() {
                     bad(p("patch"), format!("no boundary '{patch}' is defined"));
                 } else if gs(case, &format!("boundaries.{patch}.pressure")) != "fixed" {
                     bad(

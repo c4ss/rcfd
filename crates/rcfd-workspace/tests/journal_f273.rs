@@ -263,7 +263,7 @@ fn c3j_each_command_writes_one_numbered_line_with_its_actor_changes_and_reason()
 fn studio_bytes(edit: impl FnOnce(&mut Case)) -> Vec<u8> {
     let mut c = Case::parse_toml(CAVITY).unwrap();
     edit(&mut c);
-    Case::from_json(&c.tree.to_json()).unwrap().to_toml().into_bytes()
+    Case::from_json(&c.tree().to_json()).unwrap().to_toml().into_bytes()
 }
 
 #[test]

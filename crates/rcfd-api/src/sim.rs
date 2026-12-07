@@ -15,6 +15,7 @@ use crate::radiation::Radiation;
 use crate::rheology::Rheology;
 use crate::scalars::{ScalarState, StepCtx};
 use crate::sources::Sources;
+use crate::spec::{Algorithm, Turbulence};
 use crate::stats::{self, Statistics};
 use crate::turb::{self, TurbState};
 use crate::udf::Udf;
@@ -75,15 +76,15 @@ pub(crate) fn diag(path: &str, message: impl Into<String>) -> Vec<Diagnostic> {
 }
 
 pub(crate) fn get_f(c: &Case, path: &str) -> f64 {
-    c.tree.get(path).ok().and_then(|v| v.as_f64()).unwrap_or(0.0)
+    c.tree().get(path).ok().and_then(|v| v.as_f64()).unwrap_or(0.0)
 }
 
 pub(crate) fn get_i(c: &Case, path: &str) -> i64 {
-    c.tree.get(path).ok().and_then(|v| v.as_i64()).unwrap_or(0)
+    c.tree().get(path).ok().and_then(|v| v.as_i64()).unwrap_or(0)
 }
 
 pub(crate) fn get_s(c: &Case, path: &str) -> String {
-    c.tree
+    c.tree()
         .get(path)
         .ok()
         .and_then(|v| v.as_str().map(String::from))
@@ -91,12 +92,12 @@ pub(crate) fn get_s(c: &Case, path: &str) -> String {
 }
 
 pub(crate) fn get_b(c: &Case, path: &str) -> bool {
-    c.tree.get(path).ok().and_then(|v| v.as_bool()).unwrap_or(false)
+    c.tree().get(path).ok().and_then(|v| v.as_bool()).unwrap_or(false)
 }
 
 /// A 3-vector setting; an empty list yields `default`.
 pub(crate) fn get_v(c: &Case, path: &str, default: Vec3) -> Vec3 {
-    match c.tree.get(path).ok().as_ref().and_then(Value::as_array) {
+    match c.tree().get(path).ok().as_ref().and_then(Value::as_array) {
         Some(a) if a.len() == 3 => [
             a[0].as_f64().unwrap_or(0.0),
             a[1].as_f64().unwrap_or(0.0),
@@ -1109,7 +1110,7 @@ pub struct ReportDef {
 impl ReportDef {
     /// Read all report definitions of a case.
     pub fn from_case(case: &Case) -> Vec<ReportDef> {
-        let names = case.tree.names("reports").unwrap_or_default();
+        let names = case.tree().names("reports").unwrap_or_default();
         names
             .into_iter()
             .map(|n| {
@@ -1562,7 +1563,7 @@ impl Simulation {
         };
         let (udf_monitors, udf_at_end) = (all_flagged("monitor"), all_flagged("at_end"));
         let udf_scalar: Vec<(String, String)> = case
-            .tree
+            .tree()
             .names("scalars")
             .unwrap_or_default()
             .into_iter()
@@ -1620,7 +1621,7 @@ impl Simulation {
                 continue;
             }
             let b = format!("boundaries.{}", patch.name);
-            if case.tree.get(&b).is_err() {
+            if case.tree().get(&b).is_err() {
                 errs.push(Diagnostic {
                     path: b,
                     line: None,
@@ -1687,8 +1688,8 @@ impl Simulation {
                     k if wall_motion::KINDS.contains(&k) => {
                         if k == "marangoni" {
                             if !matches!(
-                                get_s(case, "solver.algorithm").as_str(),
-                                "simple" | "simplec" | "piso" | "pimple"
+                                case.spec().algorithm,
+                                Algorithm::Simple | Algorithm::Simplec | Algorithm::Piso | Algorithm::Pimple
                             ) {
                                 errs.push(Diagnostic {
                                     path: format!("{b}.velocity"),
@@ -1861,7 +1862,7 @@ impl Simulation {
         if let Some(c) = &mut catalogue {
             c.refresh(&geom, &mut u, &mut p, &vec![0.0; geom.mesh.n_faces()]);
         }
-        if let Ok(names) = case.tree.names("boundaries") {
+        if let Ok(names) = case.tree().names("boundaries") {
             for n in names {
                 if geom.mesh.patch(&n).is_none() {
                     let known: Vec<&str> = geom.mesh.patches().iter().map(|p| p.name.as_str()).collect();
@@ -1874,7 +1875,7 @@ impl Simulation {
             }
         }
         let mut conditions = Vec::new();
-        for n in case.tree.names("convergence").unwrap_or_default() {
+        for n in case.tree().names("convergence").unwrap_or_default() {
             let p = |f: &str| format!("convergence.{n}.{f}");
             let monitor = get_s(case, &p("monitor"));
             let known = [
@@ -1888,9 +1889,9 @@ impl Simulation {
                 "res_rho",
             ]
             .contains(&monitor.as_str())
-                || case.tree.names("reports").unwrap_or_default().contains(&monitor)
+                || case.tree().names("reports").unwrap_or_default().contains(&monitor)
                 || ["scalars", "species"].iter().any(|s| {
-                    case.tree
+                    case.tree()
                         .names(s)
                         .unwrap_or_default()
                         .iter()
@@ -1974,10 +1975,10 @@ impl Simulation {
             return Err(errs);
         }
         let nu = get_f(case, "physics.nu");
-        let alg = get_s(case, "solver.algorithm");
+        let alg = case.spec().algorithm;
         let conv = solver_conv_scheme(case);
-        let coupled_alg = alg == "coupled";
-        let steady_alg = matches!(alg.as_str(), "simple" | "simplec");
+        let coupled_alg = alg == Algorithm::Coupled;
+        let steady_alg = matches!(alg, Algorithm::Simple | Algorithm::Simplec);
         let n_cells = geom.n_cells();
         let p_ref_cell = get_i(case, "solver.p_ref_cell").max(0) as usize;
         if !compressible && p_ref_cell >= n_cells {
@@ -1986,9 +1987,9 @@ impl Simulation {
                 format!("cell {p_ref_cell} does not exist (the mesh has {n_cells} cells)"),
             ));
         }
-        let turb = if turb::enabled(case) {
+        let turb = if case.spec().turbulence.enabled() {
             let mut speeds: Vec<(String, Vec<f64>)> = Vec::new();
-            for n in case.tree.names("boundaries").unwrap_or_default() {
+            for n in case.tree().names("boundaries").unwrap_or_default() {
                 if turb::role(case, &n) == turb::Role::Inlet {
                     if let Some(patch) = geom.mesh.patch(&n) {
                         let nf = patch.faces().count();
@@ -2092,7 +2093,7 @@ impl Simulation {
             }
             Engine::Coupled(Box::new(solver))
         } else if steady_alg {
-            let coupling = if alg == "simple" {
+            let coupling = if alg == Algorithm::Simple {
                 Coupling::Simple
             } else {
                 Coupling::Simplec
@@ -2181,7 +2182,7 @@ impl Simulation {
             }
             Engine::Steady(Box::new(solver))
         } else {
-            let mut s = if alg == "pimple" {
+            let mut s = if alg == Algorithm::Pimple {
                 PimpleSettings::pimple(nu, get_i(case, "solver.n_outer") as usize)
             } else {
                 PimpleSettings::piso(nu)
@@ -2273,7 +2274,7 @@ impl Simulation {
             ));
         }
         let steady = steady_alg || coupled_alg || matches!(&engine, Engine::Compressible(c) if c.steady);
-        let transient_alg = matches!(alg.as_str(), "piso" | "pimple");
+        let transient_alg = matches!(alg, Algorithm::Piso | Algorithm::Pimple);
         let energy = if energy_on && !vdens && (steady_alg || transient_alg || coupled_alg) {
             let rho = get_f(case, "physics.rho");
             let (cp, kth) = (get_f(case, "physics.cp"), get_f(case, "physics.conductivity"));
@@ -2351,7 +2352,7 @@ impl Simulation {
         }
         if let Some(n) = &udf_conductivity {
             if let Some(b) = case
-                .tree
+                .tree()
                 .names("boundaries")
                 .unwrap_or_default()
                 .into_iter()
@@ -2523,7 +2524,7 @@ impl Simulation {
             }
         }
         if get_s(case, "solver.time_advance") == "fractional_step" {
-            let why = if !matches!(&engine, Engine::Transient(_)) || alg != "piso" {
+            let why = if !matches!(&engine, Engine::Transient(_)) || alg != Algorithm::Piso {
                 Some("needs solver.algorithm = \"piso\" (a non-iterative step has no outer iterations)")
             } else if energy.is_some() {
                 Some("is not available with energy.enabled (no body-force term in the projection)")
@@ -2548,7 +2549,8 @@ impl Simulation {
         }
         if get_s(case, "solver.corrector_control") == "adaptive" {
             // ADR 0156 D5: a property of the incompressible PISO/PIMPLE corrector loop
-            let why = if !matches!(&engine, Engine::Transient(_)) || !matches!(alg.as_str(), "piso" | "pimple") {
+            let why = if !matches!(&engine, Engine::Transient(_)) || !matches!(alg, Algorithm::Piso | Algorithm::Pimple)
+            {
                 Some("needs the incompressible transient solver: solver.algorithm = \"piso\" or \"pimple\" with constant density, not VOF")
             } else if get_s(case, "solver.time_advance") == "fractional_step" {
                 Some("is not available with solver.time_advance = \"fractional_step\" (a non-iterative step has no correctors)")
@@ -2565,7 +2567,8 @@ impl Simulation {
         }
         if get_b(case, "solver.consistent_correctors.enabled") {
             // ADR 0223 E5: the combinations the consistent correctors refuse (ADR 0214 F0), as located errors
-            let why = if !matches!(&engine, Engine::Transient(_)) || !matches!(alg.as_str(), "piso" | "pimple") {
+            let why = if !matches!(&engine, Engine::Transient(_)) || !matches!(alg, Algorithm::Piso | Algorithm::Pimple)
+            {
                 Some("needs the incompressible transient solver: solver.algorithm = \"piso\" or \"pimple\" with constant density, not VOF or compressible")
             } else if get_s(case, "solver.time_advance") == "fractional_step" {
                 Some("is not available with solver.time_advance = \"fractional_step\" (ADR 0214)")
@@ -2584,7 +2587,8 @@ impl Simulation {
         }
         if get_b(case, "solver.rhie_chow.step_consistent") {
             // ADR 0352 T: the combinations the step-consistent face coefficient is not checked or has no effect with
-            let why = if !matches!(&engine, Engine::Transient(_)) || !matches!(alg.as_str(), "piso" | "pimple") {
+            let why = if !matches!(&engine, Engine::Transient(_)) || !matches!(alg, Algorithm::Piso | Algorithm::Pimple)
+            {
                 Some("needs the incompressible transient solver: solver.algorithm = \"piso\" or \"pimple\" with constant density, not VOF or compressible")
             } else if get_s(case, "solver.time_advance") == "fractional_step" {
                 Some("is not available with solver.time_advance = \"fractional_step\" (its face coefficient is uniform, so it would change nothing; ADR 0352 D5)")
@@ -2794,14 +2798,14 @@ impl Simulation {
     /// (potential flow, coarse pre-solve); ADR 0019 D1.
     fn apply_initial_method(&mut self, case: &Case) -> std::result::Result<(), Vec<Diagnostic>> {
         let mut errs = Vec::new();
-        for n in case.tree.names("initial.patches").unwrap_or_default() {
+        for n in case.tree().names("initial.patches").unwrap_or_default() {
             let path = |f: &str| format!("initial.patches.{n}.{f}");
             let var = get_s(case, &path("variable"));
             if !crate::registers::TURBULENCE_VARIABLES.contains(&var.as_str()) {
                 continue;
             }
             let vals: Vec<f64> = case
-                .tree
+                .tree()
                 .get(&path("value"))
                 .ok()
                 .and_then(|v| v.as_array().cloned())
@@ -3585,7 +3589,7 @@ impl Simulation {
                 "this simulation was built without a RANS turbulence model: rebuild it to switch from laminar",
             ));
         };
-        if !turb::enabled(new_case) {
+        if !new_case.spec().turbulence.enabled() {
             return Err(diag(
                 "turbulence.model",
                 "a running RANS simulation cannot be switched to laminar: rebuild it",
@@ -3603,7 +3607,7 @@ impl Simulation {
             .filter(|(n, _)| turb::role(new_case, n) == turb::Role::Inlet)
             .cloned()
             .collect();
-        for n in new_case.tree.names("boundaries").unwrap_or_default() {
+        for n in new_case.tree().names("boundaries").unwrap_or_default() {
             if turb::freestream_role(new_case, &n) && !speeds.iter().any(|(m, _)| *m == n) {
                 if let Some(patch) = self.geom.mesh.patch(&n) {
                     let u = vec3::norm(get_v(new_case, &format!("boundaries.{n}.velocity_value"), [0.0; 3]));
@@ -5312,7 +5316,7 @@ impl Simulation {
     pub fn html_report(&self) -> String {
         let summary = vec![
             ("Case".to_string(), get_s(&self.case, "title")),
-            ("Algorithm".to_string(), get_s(&self.case, "solver.algorithm")),
+            ("Algorithm".to_string(), self.case.spec().algorithm.to_string()),
             (
                 "Turbulence".to_string(),
                 match &self.turb {
@@ -5337,7 +5341,7 @@ impl Simulation {
     pub fn status_json(&self) -> Value {
         let l = self.last;
         json!({
-            "algorithm": get_s(&self.case, "solver.algorithm"),
+            "algorithm": self.case.spec().algorithm.name(),
             "steady": self.is_steady(),
             "cells": self.geom.n_cells(),
             "iteration": self.iteration(),
@@ -5352,13 +5356,13 @@ impl Simulation {
             "turbulence": self.turb.as_ref().map(|t| {
                 let y = t.y_plus_faces();
                 json!({
-                    "model": get_s(&self.case, "turbulence.model"),
-                    "key": turb::model_key(&self.case),
-                    "variant": match get_s(&self.case, "turbulence.model").as_str() {
-                        "k_omega_sst" => "menter_2003".to_string(),
-                        "spalart_allmaras" => "sa_noft2".to_string(),
-                        m @ ("smagorinsky" | "wale" | "mixing_length") => m.to_string(),
-                        "plugin" => get_s(&self.case, "turbulence.plugin"),
+                    "model": self.case.spec().turbulence.name(),
+                    "key": self.case.spec().turbulence.key(),
+                    "variant": match &self.case.spec().turbulence {
+                        Turbulence::KOmegaSst => "menter_2003".to_string(),
+                        Turbulence::SpalartAllmaras { .. } => "sa_noft2".to_string(),
+                        m @ (Turbulence::Smagorinsky | Turbulence::Wale | Turbulence::MixingLength) => m.name().to_string(),
+                        Turbulence::Plugin(k) => k.clone(),
                         _ => get_s(&self.case, "turbulence.variant"),
                     },
                     "wall_patches": t.walls,
@@ -6024,8 +6028,8 @@ field = "T"
     #[test]
     fn missing_or_unknown_boundaries_are_reported_with_paths() {
         let mut case = Case::parse_toml(CAVITY).unwrap();
-        case.tree.remove_named("boundaries", "walls").unwrap();
-        case.tree.add_named("boundaries", "bogus").unwrap();
+        case.remove_named("boundaries", "walls").unwrap();
+        case.add_named("boundaries", "bogus").unwrap();
         let errs = Simulation::new(&case).err().unwrap();
         assert!(errs.iter().any(|e| e.path == "boundaries.walls"), "{errs:?}");
         assert!(errs.iter().any(|e| e.path == "boundaries.bogus"), "{errs:?}");
@@ -6034,7 +6038,7 @@ field = "T"
     #[test]
     fn report_on_missing_patch_is_rejected() {
         let mut case = Case::parse_toml(CAVITY).unwrap();
-        case.tree.set("reports.lid_drag.patch", json!("nowhere")).unwrap();
+        case.set("reports.lid_drag.patch", json!("nowhere")).unwrap();
         let errs = Simulation::new(&case).err().unwrap();
         assert_eq!(errs[0].path, "reports.lid_drag.patch");
     }
@@ -6050,7 +6054,7 @@ field = "T"
             ("solver.dt", json!(0.05)),
             ("solver.end_time", json!(30.0)),
         ] {
-            case.tree.set(k, v).unwrap();
+            case.set(k, v).unwrap();
         }
         let mut sim = Simulation::new(&case).unwrap();
         let n = sim.run(10_000);
@@ -6075,7 +6079,7 @@ field = "T"
             ("solver.end_time", json!(3.0)),
             ("solver.max_courant", json!(0.4)),
         ] {
-            case.tree.set(k, v).unwrap();
+            case.set(k, v).unwrap();
         }
         let mut sim = Simulation::new(&case).unwrap();
         sim.run(10_000);
@@ -6120,9 +6124,9 @@ velocity = "fixed"
             ("heat", json!({"type": "heat_flow", "patch": "walls"})),
         ];
         for (n, d) in defs {
-            case.tree.add_named("reports", n).unwrap();
+            case.add_named("reports", n).unwrap();
             for (k, v) in d.as_object().unwrap() {
-                case.tree.set(&format!("reports.{n}.{k}"), v.clone()).unwrap();
+                case.set(&format!("reports.{n}.{k}"), v.clone()).unwrap();
             }
         }
         let sim = Simulation::new(&case).unwrap();
@@ -6179,7 +6183,7 @@ expression = "u_in / u_peak"
         let case = Case::parse_toml(CHANNEL_EXPR).unwrap();
         // expressions serialise in the settings tree and survive a round trip
         let again = Case::parse_toml(&case.to_toml()).unwrap();
-        assert_eq!(again.tree.to_json(), case.tree.to_json());
+        assert_eq!(again.tree().to_json(), case.tree().to_json());
         assert_eq!(case.get("expressions.u_peak.definition").unwrap(), json!("1.5 [m/s]"));
         let sim = Simulation::new(&case).unwrap();
         let get = |n: &str| {
@@ -6309,10 +6313,10 @@ velocity_expression_x = \"1 [m/s]\"
     fn report_driven_convergence_condition_stops_the_run_and_records_why() {
         let mut case = Case::parse_toml(CAVITY).unwrap();
         // make the residual targets unreachable so only the drag condition can stop the run
-        case.tree.set("solver.tolerance_u", json!(1e-14)).unwrap();
-        case.tree.set("solver.tolerance_p", json!(1e-14)).unwrap();
-        case.tree.set("solver.max_iterations", json!(3000)).unwrap();
-        case.tree.add_named("convergence", "drag_flat").unwrap();
+        case.set("solver.tolerance_u", json!(1e-14)).unwrap();
+        case.set("solver.tolerance_p", json!(1e-14)).unwrap();
+        case.set("solver.max_iterations", json!(3000)).unwrap();
+        case.add_named("convergence", "drag_flat").unwrap();
         for (k, v) in [
             ("monitor", json!("lid_drag")),
             ("type", json!("window_range")),
@@ -6320,7 +6324,7 @@ velocity_expression_x = \"1 [m/s]\"
             ("window", json!(10)),
             ("relative", json!(true)),
         ] {
-            case.tree.set(&format!("convergence.drag_flat.{k}"), v).unwrap();
+            case.set(&format!("convergence.drag_flat.{k}"), v).unwrap();
         }
         let mut sim = Simulation::new(&case).unwrap();
         assert!(sim.stop_reason().is_none());
@@ -6347,17 +6351,17 @@ velocity_expression_x = \"1 [m/s]\"
     fn interrupt_condition_and_builtin_reasons_are_recorded() {
         // interrupt: stop when the momentum residual exceeds a threshold (immediately, here)
         let mut case = Case::parse_toml(CAVITY).unwrap();
-        case.tree.add_named("convergence", "guard").unwrap();
-        case.tree.set("convergence.guard.monitor", json!("res_u")).unwrap();
-        case.tree.set("convergence.guard.type", json!("above")).unwrap();
-        case.tree.set("convergence.guard.tolerance", json!(0.0)).unwrap();
+        case.add_named("convergence", "guard").unwrap();
+        case.set("convergence.guard.monitor", json!("res_u")).unwrap();
+        case.set("convergence.guard.type", json!("above")).unwrap();
+        case.set("convergence.guard.tolerance", json!(0.0)).unwrap();
         let mut sim = Simulation::new(&case).unwrap();
         sim.run(100);
         assert!(sim.is_done() && !sim.is_converged());
         assert_eq!(sim.iteration(), 1);
         assert!(sim.stop_reason().unwrap().starts_with("interrupt condition 'guard'"));
         // min_iterations delays the check
-        case.tree.set("solver.min_iterations", json!(7)).unwrap();
+        case.set("solver.min_iterations", json!(7)).unwrap();
         let mut sim = Simulation::new(&case).unwrap();
         sim.run(100);
         assert_eq!(sim.iteration(), 7);
@@ -6366,7 +6370,7 @@ velocity_expression_x = \"1 [m/s]\"
         sim.run(1000);
         assert!(sim.stop_reason().unwrap().starts_with("residual targets met"));
         let mut capped = Case::parse_toml(CAVITY).unwrap();
-        capped.tree.set("solver.max_iterations", json!(5)).unwrap();
+        capped.set("solver.max_iterations", json!(5)).unwrap();
         let mut sim = Simulation::new(&capped).unwrap();
         sim.run(100);
         assert!(sim.stop_reason().unwrap().starts_with("iteration limit 5"));
@@ -6383,22 +6387,20 @@ monitor = \"nope\"
     #[test]
     fn all_combination_waits_for_every_condition() {
         let mut case = Case::parse_toml(CAVITY).unwrap();
-        case.tree.set("solver.tolerance_u", json!(1e-14)).unwrap();
-        case.tree.set("solver.tolerance_p", json!(1e-14)).unwrap();
+        case.set("solver.tolerance_u", json!(1e-14)).unwrap();
+        case.set("solver.tolerance_p", json!(1e-14)).unwrap();
         for (n, mon, tol) in [("a", "res_u", 1e-3), ("b", "res_p", 1e-5)] {
-            case.tree.add_named("convergence", n).unwrap();
-            case.tree.set(&format!("convergence.{n}.monitor"), json!(mon)).unwrap();
-            case.tree.set(&format!("convergence.{n}.type"), json!("below")).unwrap();
-            case.tree
-                .set(&format!("convergence.{n}.tolerance"), json!(tol))
-                .unwrap();
+            case.add_named("convergence", n).unwrap();
+            case.set(&format!("convergence.{n}.monitor"), json!(mon)).unwrap();
+            case.set(&format!("convergence.{n}.type"), json!("below")).unwrap();
+            case.set(&format!("convergence.{n}.tolerance"), json!(tol)).unwrap();
         }
         let first_any = {
             let mut sim = Simulation::new(&case).unwrap();
             sim.run(2000);
             sim.iteration()
         };
-        case.tree.set("solver.stop_when", json!("all")).unwrap();
+        case.set("solver.stop_when", json!("all")).unwrap();
         let mut sim = Simulation::new(&case).unwrap();
         sim.run(2000);
         assert!(sim.iteration() >= first_any, "{} vs {first_any}", sim.iteration());

@@ -221,17 +221,21 @@ fn t0_a_case_without_the_table_keeps_its_text() {
     let (tw, jw) = (without.to_toml(), without.to_json_string());
     println!(
         "T0: settings hash without {:016x}, with {:016x}",
-        without.tree.content_hash(),
-        with.tree.content_hash()
+        without.tree().content_hash(),
+        with.tree().content_hash()
     );
     assert!(!tw.contains("force_reports") && !jw.contains("force_reports"));
-    assert!(without.tree.to_json().pointer("/dynamic_mesh/force_reports").is_none());
+    assert!(without
+        .tree()
+        .to_json()
+        .pointer("/dynamic_mesh/force_reports")
+        .is_none());
     // ADR 0346: the default is `prescribed_gradient` (`boundary_value` before)
     assert_eq!(without.get(KEY).unwrap(), "prescribed_gradient");
     assert_eq!(with.get(KEY).unwrap(), "prescribed_gradient");
     assert!(with.to_toml().contains("wall_pressure = \"prescribed_gradient\""));
     assert!(with.to_json_string().contains("\"force_reports\""));
-    assert_ne!(without.tree.content_hash(), with.tree.content_hash());
+    assert_ne!(without.tree().content_hash(), with.tree().content_hash());
 }
 
 /// ADR 0342 Z0, Z1, Z2: with `boundary_value` every report is the old formula bit for bit; a table with the default equals

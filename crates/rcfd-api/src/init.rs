@@ -5,6 +5,7 @@
 //! coarse-level pre-solve. `Simulation::new` applies them.
 
 use crate::case::{Case, Diagnostic};
+use crate::spec::Algorithm;
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_fv::potential::{self, PotentialBc};
 use rcfd_fv::{FvGeometry, VectorField};
@@ -12,7 +13,7 @@ use rcfd_mesh::PatchKind;
 use serde_json::json;
 
 fn gs(c: &Case, p: &str) -> String {
-    c.tree
+    c.tree()
         .get(p)
         .ok()
         .and_then(|v| v.as_str().map(String::from))
@@ -20,11 +21,11 @@ fn gs(c: &Case, p: &str) -> String {
 }
 
 fn gf(c: &Case, p: &str) -> f64 {
-    c.tree.get(p).ok().and_then(|v| v.as_f64()).unwrap_or(0.0)
+    c.tree().get(p).ok().and_then(|v| v.as_f64()).unwrap_or(0.0)
 }
 
 fn gi(c: &Case, p: &str) -> i64 {
-    c.tree.get(p).ok().and_then(|v| v.as_i64()).unwrap_or(0)
+    c.tree().get(p).ok().and_then(|v| v.as_i64()).unwrap_or(0)
 }
 
 fn d(path: &str, message: impl Into<String>) -> Diagnostic {
@@ -57,12 +58,12 @@ pub fn method(case: &Case) -> String {
 pub fn check(case: &Case) -> Vec<Diagnostic> {
     let mut out = Vec::new();
     let m = method(case);
-    if m != "uniform" && !matches!(gs(case, "solver.algorithm").as_str(), "simple" | "simplec") {
+    if m != "uniform" && !matches!(case.spec().algorithm, Algorithm::Simple | Algorithm::Simplec) {
         out.push(d(
             "initial.method",
             format!(
                 "initial.method = \"{m}\" is available with the steady algorithms simple and simplec, not with \"{}\"",
-                gs(case, "solver.algorithm")
+                case.spec().algorithm
             ),
         ));
     }
@@ -167,7 +168,7 @@ pub fn potential_fields(
             _ => {}
         }
         let b = format!("boundaries.{}", p.name);
-        if case.tree.get(&b).is_err() {
+        if case.tree().get(&b).is_err() {
             continue;
         }
         if gs(case, &format!("{b}.pressure")) == "fixed" {
@@ -192,7 +193,7 @@ pub fn potential_fields(
                 let n = geom.normal(f);
                 if kind == "freestream" {
                     let r = case
-                        .tree
+                        .tree()
                         .get(&format!("{b}.velocity_value"))
                         .ok()
                         .and_then(|v| v.as_array().cloned())

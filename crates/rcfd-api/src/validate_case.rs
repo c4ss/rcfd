@@ -671,11 +671,10 @@ pub fn read_flow(
             message: e.to_string(),
         }]
     })?;
-    Ok(Case {
-        tree,
-        base_dir: base_dir.to_path_buf(),
-        sandbox: sandbox.map(Path::to_path_buf),
-    })
+    let mut case = Case::with_tree(tree)?;
+    case.base_dir = base_dir.to_path_buf();
+    case.sandbox = sandbox.map(Path::to_path_buf);
+    Ok(case)
 }
 
 fn flow(input: &Input) -> Report {
@@ -696,10 +695,10 @@ fn flow(input: &Input) -> Report {
             };
         }
     };
-    let settings = case.tree.to_json();
+    let settings = case.tree().to_json();
     let atts = attachments("flow", &settings);
     let spec = spec_of(&settings, raw.as_ref(), &|p| {
-        case.tree.schema_at(p).ok().map(|s| s.default_value())
+        case.tree().schema_at(p).ok().map(|s| s.default_value())
     });
     let sem = case.semantic_errors();
     let sem_empty = sem.is_empty();

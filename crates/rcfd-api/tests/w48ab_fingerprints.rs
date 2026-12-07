@@ -14,7 +14,7 @@ fn case_with(overrides: &[(&str, Value)]) -> Case {
     let mut case = Case::parse_toml(&std::fs::read_to_string(path).expect("example case readable"))
         .unwrap_or_else(|e| panic!("{e:?}"));
     for (k, v) in overrides {
-        case.tree.set(k, v.clone()).unwrap_or_else(|e| panic!("{k}: {e:?}"));
+        case.set(k, v.clone()).unwrap_or_else(|e| panic!("{k}: {e:?}"));
     }
     case
 }

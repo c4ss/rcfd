@@ -215,7 +215,7 @@ struct Example {
 
 impl Example {
     fn label(&self) -> String {
-        format!("{}/{}", self.tree, self.name)
+        format!("{}/{}", self.tree(), self.name)
     }
 }
 
@@ -288,7 +288,7 @@ fn s1_projects_open_validate_and_list_every_committed_run() {
 fn s1_controls_tampered_copies_are_reported() {
     let ex = all_projects()
         .into_iter()
-        .find(|e| examples().ends_with(e.tree) && e.name == "quick-start")
+        .find(|e| examples().ends_with(e.tree()) && e.name == "quick-start")
         .expect("quick-start");
     let (dir, runs) = (ex.dir, ex.runs);
     let (id, case) = runs[0].clone();
@@ -595,13 +595,13 @@ fn s5_run_stores_residuals_and_metrics_match_their_case() {
             let run = dir.join("runs").join(id);
             let (case, mesh_hash, n_cells) = run_case_and_mesh(dir, id, case_rel);
             let mut r = Reader::open(&run.join("fields")).unwrap();
-            if native == Some(ex.tree) {
+            if native == Some(ex.tree()) {
                 assert_eq!(r.mesh_hash(), mesh_hash, "{name}/{id}: store mesh hash");
             } else {
                 println!(
                     "S5 {name}/{id}: store mesh hash {}, the mesh built here {mesh_hash} (not compared: the stores of {} were built on another platform, ADR 0150)",
                     r.mesh_hash(),
-                    ex.tree
+                    ex.tree()
                 );
             }
             assert_eq!(r.n_cells(), n_cells, "{name}/{id}: cells");

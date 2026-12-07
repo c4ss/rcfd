@@ -28,7 +28,7 @@ fn d(path: impl Into<String>, message: impl Into<String>) -> Diagnostic {
 }
 
 fn flag(case: &Case, path: &str) -> bool {
-    case.tree.get(path).ok().and_then(|v| v.as_bool()).unwrap_or(false)
+    case.tree().get(path).ok().and_then(|v| v.as_bool()).unwrap_or(false)
 }
 
 /// Is the electric potential solved?
@@ -79,7 +79,7 @@ pub fn boundary_fields(b: Schema) -> Schema {
 pub fn check(case: &Case) -> Vec<Diagnostic> {
     let mut out = Vec::new();
     let on = enabled(case);
-    let patches = case.tree.names("boundaries").unwrap_or_default();
+    let patches = case.tree().names("boundaries").unwrap_or_default();
     let solids = crate::cht::solid_names(case);
     for s in &solids {
         let p = format!("solids.{s}.electrical_conductivity");

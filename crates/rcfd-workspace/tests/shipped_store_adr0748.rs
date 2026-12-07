@@ -103,7 +103,7 @@ fn d1_restated_under_the_default() {
     let mut measured = Vec::new();
     for (i, (rel, path)) in f834::shipped("toml").iter().enumerate() {
         let (case, _) = planned(rel, path);
-        if case.tree.get("mesh").ok().is_some_and(|m| m.get("adapt").is_some()) {
+        if case.tree().get("mesh").ok().is_some_and(|m| m.get("adapt").is_some()) {
             continue;
         }
         let (hs, hi) = store_hashes(&case, &tmp.join(format!("run{i}")), false);

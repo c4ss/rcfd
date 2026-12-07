@@ -354,7 +354,7 @@ fn x0_record_of_the_old_default() {
     let old = x_digests(BODY_OLD, "wall_pressure = \"extrapolated\"\n", REPORT_OLD);
     let hashes: Vec<u64> = texts_without_tables()
         .iter()
-        .map(|t| parse(t).tree.content_hash())
+        .map(|t| parse(t).tree().content_hash())
         .collect();
     println!("X0 without the key: {:#018x?}", none);
     println!("X0 explicit old value: {:#018x?}", old);
@@ -412,7 +412,7 @@ fn d0_texts_and_defaults() {
             }
             assert_eq!(c.get(BODY_KEY).unwrap(), "prescribed_gradient");
             assert_eq!(c.get(REPORT_KEY).unwrap(), "prescribed_gradient");
-            c.tree.content_hash()
+            c.tree().content_hash()
         })
         .collect();
     println!("D0: settings hashes {:#018x?} against X0 {:#018x?}", hashes, OLD_HASHES);

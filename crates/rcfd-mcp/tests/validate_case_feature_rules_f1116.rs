@@ -197,7 +197,7 @@ fn settings_of(a: &Answer) -> Option<(Value, Option<Case>)> {
     }
     let json = a.file.extension().is_some_and(|x| x == "json");
     let c = rcfd_api::validate_case::read_flow(&text, json, a.file.parent()?, None).ok()?;
-    Some((c.tree.to_json(), Some(c)))
+    Some((c.tree().to_json(), Some(c)))
 }
 
 /// R1: a switched-on feature whose requirement fails is VC240 at its switch path.

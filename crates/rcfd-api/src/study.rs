@@ -279,7 +279,7 @@ pub fn apply_value(case: &mut Case, path: &str, v: &Value) -> Result<(), String>
 /// `rcfd study`); the static check of a plain case passes `false`.
 pub fn plan(case: &Case, require: bool) -> Result<Plan, Vec<Diagnostic>> {
     let mut errs = Vec::new();
-    let mut names = case.tree.names("study.parameters").unwrap_or_default();
+    let mut names = case.tree().names("study.parameters").unwrap_or_default();
     names.sort();
     if names.is_empty() {
         if require {
@@ -385,7 +385,7 @@ pub fn plan(case: &Case, require: bool) -> Result<Plan, Vec<Diagnostic>> {
             });
         }
     }
-    let all = case.tree.names("reports").map(|mut v| {
+    let all = case.tree().names("reports").map(|mut v| {
         v.sort();
         v
     });
@@ -487,7 +487,7 @@ impl Plan {
 
 /// 64-bit FNV-1a of the resolved settings of a point without the `study` section.
 pub fn fingerprint(case: &Case) -> String {
-    let mut j = case.tree.to_json();
+    let mut j = case.tree().to_json();
     if let Some(o) = j.as_object_mut() {
         o.remove("study");
     }

@@ -166,7 +166,7 @@ fn default_value(json: &str) -> serde_json::Value {
 /// (and only when) it holds its default. This is the one normalisation of the text columns; a non-default value is kept
 /// and so differs from R0.
 fn without_default_keys(c: &Case) -> serde_json::Value {
-    let mut v = c.tree.to_json();
+    let mut v = c.tree().to_json();
     for (parent, key, default) in DEFAULT_KEYS {
         if let Some(s) = v.pointer_mut(parent).and_then(|s| s.as_object_mut()) {
             if s.get(key) == Some(&default_value(default)) {
@@ -193,7 +193,7 @@ fn src_of(l: &str) -> &str {
 fn line(src: &str, parsed: Result<Case, Vec<rcfd_api::case::Diagnostic>>) -> Entry {
     match parsed {
         Ok(c) => {
-            let raw = c.tree.to_json();
+            let raw = c.tree().to_json();
             // ADR 0163 C1: the test's serialisers write what the library writes.
             assert_eq!(toml_text(&raw), c.to_toml(), "C1 toml {src}");
             assert_eq!(json_text(&raw), c.to_json_string(), "C1 json {src}");
@@ -212,7 +212,7 @@ fn line(src: &str, parsed: Result<Case, Vec<rcfd_api::case::Diagnostic>>) -> Ent
             let mk = |v: &serde_json::Value| {
                 format!(
                     "{src}\tvalid\tsettings {:016x}\ttoml {}\tjson {}\t{mesh}",
-                    c.tree.content_hash(),
+                    c.tree().content_hash(),
                     fnv(toml_text(v).as_bytes()),
                     fnv(json_text(v).as_bytes())
                 )
@@ -266,7 +266,7 @@ fn h1_case_files_are_unchanged_against_the_base_record() {
     if std::env::var("RCFD_W48U_RECORD").as_deref() == Ok("1") {
         let lines: Vec<String> = entries.iter().map(|e| e.raw.clone()).collect();
         let control = match Case::parse_toml(WITH_TABLE) {
-            Ok(c) => format!("accepted, settings {:016x}", c.tree.content_hash()),
+            Ok(c) => format!("accepted, settings {:016x}", c.tree().content_hash()),
             Err(d) => d
                 .iter()
                 .map(|x| format!("{}: {}", x.path, x.message))

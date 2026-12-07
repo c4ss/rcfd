@@ -9,6 +9,7 @@
 use crate::case::{Case, Diagnostic};
 use crate::exprs;
 use crate::sources::{check_zone, gf, gs, zone_cells};
+use crate::spec::Algorithm;
 use rcfd_core::settings::Schema;
 use rcfd_core::units::Dimension;
 use rcfd_core::vec3;
@@ -32,7 +33,7 @@ fn d(path: impl Into<String>, message: impl Into<String>) -> Diagnostic {
 }
 
 fn list_f(case: &Case, path: &str) -> Vec<f64> {
-    case.tree
+    case.tree()
         .get(path)
         .ok()
         .and_then(|v| v.as_array().cloned())
@@ -41,17 +42,17 @@ fn list_f(case: &Case, path: &str) -> Vec<f64> {
 }
 
 fn flag(case: &Case, path: &str) -> bool {
-    case.tree.get(path).ok().and_then(|v| v.as_bool()).unwrap_or(false)
+    case.tree().get(path).ok().and_then(|v| v.as_bool()).unwrap_or(false)
 }
 
 /// Names of the configured solids.
 pub fn solid_names(case: &Case) -> Vec<String> {
-    case.tree.names("solids").unwrap_or_default()
+    case.tree().names("solids").unwrap_or_default()
 }
 
 /// Names of the configured thermal interfaces.
 pub fn interface_names(case: &Case) -> Vec<String> {
-    case.tree.names("thermal_interfaces").unwrap_or_default()
+    case.tree().names("thermal_interfaces").unwrap_or_default()
 }
 
 /// Is the flow prescribed (`solver.frozen_flow`)?
@@ -60,7 +61,7 @@ pub fn frozen(case: &Case) -> bool {
 }
 
 fn convection_patches(case: &Case) -> Vec<String> {
-    case.tree
+    case.tree()
         .names("boundaries")
         .unwrap_or_default()
         .into_iter()
@@ -149,11 +150,11 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     let mut out = Vec::new();
     let solids = solid_names(case);
     let ifaces = interface_names(case);
-    let alg = gs(case, "solver.algorithm");
+    let alg = case.spec().algorithm;
     let frozen_flow = frozen(case);
     let energy_on = flag(case, "energy.enabled");
     // a solved flow with the block-coupled algorithm may share the domain with solid zones (ADR 0029)
-    let solved_coupled = alg == "coupled" && !frozen_flow;
+    let solved_coupled = alg == Algorithm::Coupled && !frozen_flow;
     if frozen_flow {
         if !energy_on {
             out.push(d(
@@ -161,7 +162,10 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
                 "a prescribed flow field is for the energy equation: set energy.enabled = true",
             ));
         }
-        if !matches!(alg.as_str(), "simple" | "simplec" | "piso" | "pimple") {
+        if !matches!(
+            alg,
+            Algorithm::Simple | Algorithm::Simplec | Algorithm::Piso | Algorithm::Pimple
+        ) {
             out.push(d(
                 "solver.frozen_flow",
                 format!("solver.frozen_flow is available with the simple, simplec, piso and pimple algorithms, not \"{alg}\""),
@@ -196,7 +200,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     if !solids.is_empty() || frozen_flow {
         let scalar_present = ["scalars", "species"]
             .iter()
-            .any(|c| !case.tree.names(c).unwrap_or_default().is_empty());
+            .any(|c| !case.tree().names(c).unwrap_or_default().is_empty());
         if scalar_present {
             out.push(d(
                 "scalars",
@@ -215,7 +219,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
                 "the radiation model",
             ),
             (
-                !matches!(gs(case, "turbulence.model").as_str(), "" | "laminar"),
+                case.spec().turbulence.enabled(),
                 "turbulence.model",
                 "a turbulence model",
             ),
@@ -228,7 +232,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
             // the coupled algorithm solves the flow with the solid cells excluded (ADR 0029 D3); with a prescribed flow it
             // has nothing to prescribe
             (
-                alg == "coupled" && frozen_flow,
+                alg == Algorithm::Coupled && frozen_flow,
                 "solver.algorithm",
                 "the coupled algorithm",
             ),
@@ -246,7 +250,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
                 "non-Newtonian rheology",
             ),
             (
-                !case.tree.names("udf").unwrap_or_default().is_empty(),
+                !case.tree().names("udf").unwrap_or_default().is_empty(),
                 "udf",
                 "user functions",
             ),
@@ -370,7 +374,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
         }
     }
     // thermal wall conditions
-    for b in case.tree.names("boundaries").unwrap_or_default() {
+    for b in case.tree().names("boundaries").unwrap_or_default() {
         let p = |f: &str| format!("boundaries.{b}.{f}");
         let kind = gs(case, &p("temperature"));
         let h = gf(case, &p("heat_transfer_coefficient"));
@@ -646,8 +650,8 @@ fn open_group_errors(case: &Case, geom: &FvGeometry, contacts: &[cht::Contact]) 
         .filter(|c| c.resistance.is_infinite())
         .map(|c| c.face)
         .collect();
-    let alg = gs(case, "solver.algorithm");
-    if open.is_empty() || !matches!(alg.as_str(), "simple" | "simplec") {
+    let alg = case.spec().algorithm;
+    if open.is_empty() || !matches!(alg, Algorithm::Simple | Algorithm::Simplec) {
         return Vec::new();
     }
     let n = geom.n_cells();
@@ -734,7 +738,7 @@ pub fn convective_bc(case: &Case, model: &ChtModel, geom: &FvGeometry, patch: &s
 fn frozen_face_flux(case: &Case, geom: &FvGeometry, label: &[usize]) -> Result<Vec<f64>, Vec<Diagnostic>> {
     let ctx = exprs::spatial_context(case);
     let base = match case
-        .tree
+        .tree()
         .get("initial.velocity")
         .ok()
         .as_ref()

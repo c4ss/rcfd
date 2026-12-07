@@ -729,7 +729,7 @@ fn k_the_sector_generator_and_the_optional_table() {
     );
     // K0s: the case without the table
     let c0 = case(&fz);
-    let (json0, toml0) = (c0.tree.to_json(), c0.to_toml());
+    let (json0, toml0) = (c0.tree().to_json(), c0.to_toml());
     check(
         &mut fails,
         "K0s",

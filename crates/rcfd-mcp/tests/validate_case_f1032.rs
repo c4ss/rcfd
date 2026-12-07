@@ -297,10 +297,10 @@ fn resolved(a: &Answer) -> Option<(BTreeMap<String, Value>, DefaultOf)> {
         ))
     } else {
         let c = Case::load(&a.file).ok()?;
-        flatten(&c.tree.to_json(), "", &mut leaves);
+        flatten(&c.tree().to_json(), "", &mut leaves);
         Some((
             leaves,
-            Box::new(move |p| c.tree.schema_at(p).ok().map(|s| s.default_value())),
+            Box::new(move |p| c.tree().schema_at(p).ok().map(|s| s.default_value())),
         ))
     }
 }
@@ -744,7 +744,7 @@ fn v8_the_mesh_context_gains_region_names_only() {
         if old.get("regions").is_some() || stripped != old || regions != Some(names) {
             diffs.push(format!("{}: context", a.name));
         }
-        let settings = case.tree.to_json();
+        let settings = case.tree().to_json();
         let set = rcfd_api::rules::RuleSet::builtin();
         let (d_old, d_new) = (
             rcfd_api::rules::to_json(&set.evaluate(&settings, Some(&old))),

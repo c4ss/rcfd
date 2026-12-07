@@ -48,11 +48,7 @@ fn merge(a: &Value, b: &Value) -> Value {
 fn case_of(seed: &Value) -> Case {
     let tree = SettingsTree::from_json(rcfd_api::schema::case_schema(), seed)
         .unwrap_or_else(|e| panic!("seed {seed} is not valid settings: {e}"));
-    Case {
-        tree,
-        base_dir: PathBuf::from("."),
-        sandbox: None,
-    }
+    Case::with_tree(tree).expect("the seed reads")
 }
 
 /// The enforcing function of a condition (`check_characteristic`, `check_mixture_cavitation` and `check_extensions`
@@ -524,7 +520,7 @@ fn compare(reg: &FeatureRegistry, s: &Seed) -> (usize, String) {
     let mut detail = Vec::new();
     for (name, seed) in [("violating", &s.fire), ("holding", &s.hold)] {
         let case = case_of(seed);
-        let settings = case.tree.to_json();
+        let settings = case.tree().to_json();
         let on = FeatureRegistry::is_on(f, &settings);
         let reg_fires = on && registry_fires(f, kind, c, &settings);
         let refuses = enforcing(c, &case)
@@ -679,7 +675,7 @@ fn y3_role_predicates_agree_with_turb_role() {
                     for m in ["k_epsilon", "spalart_allmaras", "smagorinsky"] {
                         let entry = merge(&merge(&json!({"turbulence": t, "velocity": vel}), val), bc);
                         let case = case_of(&json!({"turbulence": {"model": m}, "boundaries": {"b": entry}}));
-                        let settings = case.tree.to_json();
+                        let settings = case.tree().to_json();
                         let role = rcfd_api::turb::role(&case, "b");
                         let w = eval(&wall, &settings, None) == Some(true);
                         let i = eval(&inlet, &settings, None) == Some(true);

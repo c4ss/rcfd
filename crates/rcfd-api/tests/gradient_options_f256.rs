@@ -394,7 +394,7 @@ fn g4_i_keys_at_their_defaults_change_nothing() {
     ];
     for (label, text, field) in cases {
         let (a, b) = (text(""), text(DEFAULT_KEYS));
-        let (ha, hb) = (case(&a).tree.content_hash(), case(&b).tree.content_hash());
+        let (ha, hb) = (case(&a).tree().content_hash(), case(&b).tree().content_hash());
         assert_eq!(ha, hb, "G4 (i) {label}: settings hash");
         let (_, fa) = tree(&a, field);
         let (_, fb) = tree(&b, field);

@@ -18,6 +18,7 @@
 
 use crate::case::{Case, Diagnostic};
 use crate::scalars::ScalarState;
+use crate::spec::{Algorithm, Turbulence};
 use rcfd_core::settings::Schema;
 use rcfd_fv::energy::EnergySolver;
 use rcfd_reactor::cell::{edc_scales, relax_towards, CellModel, Closure, EdParams};
@@ -107,11 +108,11 @@ pub fn schema() -> Schema {
 }
 
 fn gf(c: &Case, p: &str) -> f64 {
-    c.tree.get(p).ok().and_then(|v| v.as_f64()).unwrap_or(0.0)
+    c.tree().get(p).ok().and_then(|v| v.as_f64()).unwrap_or(0.0)
 }
 
 fn gs(c: &Case, p: &str) -> String {
-    c.tree
+    c.tree()
         .get(p)
         .ok()
         .and_then(|v| v.as_str().map(String::from))
@@ -119,7 +120,7 @@ fn gs(c: &Case, p: &str) -> String {
 }
 
 fn gb(c: &Case, p: &str) -> bool {
-    c.tree.get(p).ok().and_then(|v| v.as_bool()).unwrap_or(false)
+    c.tree().get(p).ok().and_then(|v| v.as_bool()).unwrap_or(false)
 }
 
 /// Is a chemistry model selected?
@@ -197,7 +198,7 @@ fn load_mechanism(case: &Case) -> Result<(Mechanism, String), Diagnostic> {
 }
 
 fn species_names(case: &Case) -> Vec<String> {
-    case.tree.names("species").unwrap_or_default()
+    case.tree().names("species").unwrap_or_default()
 }
 
 /// Settings checks.
@@ -207,8 +208,11 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
         return out;
     }
     let model = gs(case, "chemistry.model");
-    let alg = gs(case, "solver.algorithm");
-    if !matches!(alg.as_str(), "simple" | "simplec" | "coupled" | "piso" | "pimple") {
+    let alg = case.spec().algorithm;
+    if !matches!(
+        alg,
+        Algorithm::Simple | Algorithm::Simplec | Algorithm::Coupled | Algorithm::Piso | Algorithm::Pimple
+    ) {
         out.push(diag(
             "chemistry.model",
             format!(
@@ -338,7 +342,10 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
                 format!("chemistry.acceleration = \"{accel}\" is implemented for the finite_rate closure only, not \"{model}\" (the turbulence closures depend on k and epsilon of the cell)"),
             ));
         }
-        if matches!(gs(case, "solver.algorithm").as_str(), "simple" | "simplec" | "coupled") {
+        if matches!(
+            case.spec().algorithm,
+            Algorithm::Simple | Algorithm::Simplec | Algorithm::Coupled
+        ) {
             out.push(diag(
                 "chemistry.acceleration",
                 "chemistry.acceleration applies to the transient operator-split step; the steady algorithms use the source-term path, which is not accelerated",
@@ -362,8 +369,8 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
         "eddy_dissipation" | "finite_rate_eddy_dissipation" | "edc"
     );
     if turbulent {
-        let tm = gs(case, "turbulence.model");
-        if !matches!(tm.as_str(), "k_epsilon" | "k_omega_sst") {
+        let tm = &case.spec().turbulence;
+        if !matches!(tm, Turbulence::KEpsilon(_) | Turbulence::KOmegaSst) {
             out.push(diag(
                 "chemistry.model",
                 format!("the model \"{model}\" needs the turbulence fields k and epsilon (turbulence.model = \"k_epsilon\" or \"k_omega_sst\"), not \"{tm}\""),

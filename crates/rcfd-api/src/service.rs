@@ -374,7 +374,7 @@ impl Service {
         json!({
             "format": "rcfd-journal", "version": 1,
             "entries": inner.journal,
-            "case_hash": format!("{:016x}", inner.case.tree.content_hash()),
+            "case_hash": format!("{:016x}", inner.case.tree().content_hash()),
             "source": s.source,
             "file": s.file.as_ref().map(|f| f.display().to_string()),
         })
@@ -546,7 +546,7 @@ impl Service {
                     Some(path) if !path.is_empty() => {
                         inner.case.get(path).map_err(|e| RpcError::params(e.to_string()))?
                     }
-                    _ => inner.case.tree.to_json(),
+                    _ => inner.case.tree().to_json(),
                 };
                 Ok(json!({"value": v}))
             }
@@ -618,7 +618,7 @@ impl Service {
                     .ok_or_else(|| RpcError::params("path must be '<collection>.<name>'"))?;
                 let mut inner = lock(&s.inner);
                 check_base(&inner.case, path, p)?;
-                inner.case.tree.remove_named(coll, name).map_err(|e| {
+                inner.case.remove_named(coll, name).map_err(|e| {
                     RpcError::validation(vec![Diagnostic {
                         path: path.into(),
                         line: None,
@@ -2045,7 +2045,7 @@ fn check_base(case: &Case, path: &str, p: &Value) -> Result<(), RpcError> {
         return Ok(());
     }
     let current_value = case.get(path).unwrap_or(Value::Null);
-    let current_hash = format!("{:016x}", case.tree.content_hash());
+    let current_hash = format!("{:016x}", case.tree().content_hash());
     let value_ok = base_value.is_none_or(|b| same_json(b, &current_value));
     let hash_ok = base_hash.is_none_or(|h| h == current_hash);
     if value_ok && hash_ok {

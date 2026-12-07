@@ -599,7 +599,7 @@ impl FeatureRegistry {
         out
     }
 
-    /// Whether the feature is on in the resolved settings (`case.tree.to_json()` for a flow case).
+    /// Whether the feature is on in the resolved settings (`case.tree().to_json()` for a flow case).
     pub fn is_on(feature: &Feature, settings: &Value) -> bool {
         let v = walk(settings, &feature.switch.path);
         match (&feature.switch.off, v) {
@@ -1047,7 +1047,7 @@ pub fn mesh_properties(case: &crate::case::Case, geom: &rcfd_fv::FvGeometry) -> 
             axis: rcfd_core::vec3::unit(gv(case, &p("rotation_axis")).flatten().unwrap_or([0.0, 0.0, 1.0])),
             omega: gf(case, &p("angular_velocity")),
             cyclic_seams: case
-                .tree
+                .tree()
                 .get(&p("cyclic_seams"))
                 .ok()
                 .and_then(|v| v.as_bool())

@@ -183,7 +183,7 @@ fn erosion_csv_preamble(c: &particles::ErosionConstants, er: &rcfd_particles::Er
 impl ParticleRun {
     /// Wrap a built tracker. `t0` is the simulation time at construction.
     pub fn new(case: &Case, tracker: Tracker, t0: f64) -> ParticleRun {
-        let get = |p: &str| case.tree.get(p).ok();
+        let get = |p: &str| case.tree().get(p).ok();
         let int = |p: &str, d: i64| get(p).and_then(|v| v.as_i64()).unwrap_or(d);
         let mut tracker = tracker;
         let droplets = particles::droplet_exchange(case);
@@ -657,14 +657,14 @@ pub fn steady_run(sim: &Simulation, dir: Option<&Path>) -> Result<ParticleRun, V
     let case = &sim.case;
     let tr = particles::build_tracker(case, sim)?;
     let mut dt = case
-        .tree
+        .tree()
         .get("particles.dt")
         .ok()
         .and_then(|v| v.as_f64())
         .unwrap_or(UNSET);
     if dt == UNSET {
         dt = case
-            .tree
+            .tree()
             .get("solver.dt")
             .ok()
             .and_then(|v| v.as_f64())

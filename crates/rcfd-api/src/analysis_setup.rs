@@ -370,7 +370,7 @@ fn read_case(
     } else {
         validate_case::read_flow(&ctext, false, &base, Some(input.root))
             .ok()
-            .map(|c| (c.tree.to_json(), Some(c)))
+            .map(|c| (c.tree().to_json(), Some(c)))
     };
     let Some((settings, flow)) = settings else {
         su120(out, format!("{rel} does not read"));

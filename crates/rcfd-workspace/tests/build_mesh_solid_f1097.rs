@@ -233,7 +233,7 @@ fn doc_blocks() -> Vec<(PathBuf, String)> {
 }
 
 fn on_generator(text: &str, base: &Path) -> bool {
-    SolidCase::parse_toml_in(text, base).is_ok_and(|c| c.tree.to_json()["mesh"]["source"] == "generator")
+    SolidCase::parse_toml_in(text, base).is_ok_and(|c| c.tree().to_json()["mesh"]["source"] == "generator")
 }
 
 fn inventory() -> Vec<K> {

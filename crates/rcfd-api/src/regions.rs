@@ -5,11 +5,12 @@
 //! Only this one assignment is implemented; per-region energy, radiation and species models are named gaps of the roadmap item.
 
 use crate::case::{Case, Diagnostic};
+use crate::spec::Turbulence;
 use rcfd_core::settings::Schema;
 use rcfd_fv::FvGeometry;
 
 fn gs(c: &Case, p: &str) -> String {
-    c.tree
+    c.tree()
         .get(p)
         .ok()
         .and_then(|v| v.as_str().map(String::from))
@@ -18,7 +19,7 @@ fn gs(c: &Case, p: &str) -> String {
 
 /// Names of the configured regions.
 pub fn names(case: &Case) -> Vec<String> {
-    case.tree.names("regions").unwrap_or_default()
+    case.tree().names("regions").unwrap_or_default()
 }
 
 /// Schema of the `regions` collection.
@@ -62,12 +63,12 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
                 message: message.into(),
             })
         };
-        if !crate::turb::enabled(case) {
+        if !case.spec().turbulence.enabled() {
             bad(
                 p("turbulence"),
                 "a laminar region needs a turbulence model to switch off (turbulence.model is laminar)",
             );
-        } else if crate::turb::is_rsm(case) || gs(case, "turbulence.model") == "plugin" {
+        } else if case.spec().turbulence.is_rsm() || matches!(case.spec().turbulence, Turbulence::Plugin(_)) {
             bad(
                 p("turbulence"),
                 "per-region laminar assignment is not available with the Reynolds stress model or plugin models (their momentum coupling is not a face viscosity)",
@@ -75,7 +76,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
         }
         if crate::rheology::enabled(case)
             || case
-                .tree
+                .tree()
                 .get("properties.viscosity.law")
                 .ok()
                 .and_then(|v| v.as_str().map(|s| s != "constant"))

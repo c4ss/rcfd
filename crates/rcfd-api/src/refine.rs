@@ -120,7 +120,7 @@ pub fn count_refinement(case: &Case, factor: u64, max_cells: Option<u64>) -> Res
             continue;
         }
         let after = before.saturating_mul(factor);
-        let max = case.tree.schema_at(&path).ok().and_then(|n| match n.kind {
+        let max = case.tree().schema_at(&path).ok().and_then(|n| match n.kind {
             Kind::Int { max, .. } => max,
             _ => None,
         });
@@ -138,7 +138,7 @@ pub fn count_refinement(case: &Case, factor: u64, max_cells: Option<u64>) -> Res
         let before = case.get(&path).ok().and_then(|v| v.as_u64()).unwrap_or(0);
         if before > 0 {
             let after = before.saturating_mul(factor);
-            let max = case.tree.schema_at(&path).ok().and_then(|n| match n.kind {
+            let max = case.tree().schema_at(&path).ok().and_then(|n| match n.kind {
                 Kind::Int { max, .. } => max,
                 _ => None,
             });

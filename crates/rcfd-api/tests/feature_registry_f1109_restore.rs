@@ -44,11 +44,7 @@ fn merge(a: &Value, b: &Value) -> Value {
 fn case_of(seed: &Value) -> Case {
     let tree = SettingsTree::from_json(rcfd_api::schema::case_schema(), seed)
         .unwrap_or_else(|e| panic!("seed {seed} is not valid settings: {e}"));
-    Case {
-        tree,
-        base_dir: PathBuf::from("."),
-        sandbox: None,
-    }
+    Case::with_tree(tree).expect("the seed reads")
 }
 
 /// The group's features.
@@ -263,7 +259,7 @@ fn compare_ra_energy(reg: &FeatureRegistry) -> (usize, String) {
     let mut detail = Vec::new();
     for (name, seed) in [("violating", &fire), ("holding", &hold)] {
         let case = case_of(seed);
-        let settings = case.tree.to_json();
+        let settings = case.tree().to_json();
         let on = FeatureRegistry::is_on(f, &settings);
         let mut one = f.clone();
         one.requires.clear();

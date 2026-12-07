@@ -121,9 +121,9 @@ impl Workspace {
             }
             v
         };
-        let want = expected.tree.to_json();
+        let want = expected.tree().to_json();
         let minimal = apply_sets(text, is_json, set.iter().map(|(k, v)| (k.as_str(), v)));
-        let (new_text, form) = match minimal.filter(|t| parse(t).is_ok_and(|c| c.tree.to_json() == want)) {
+        let (new_text, form) = match minimal.filter(|t| parse(t).is_ok_and(|c| c.tree().to_json() == want)) {
             Some(t) => (t, "minimal"),
             // ADR 0135 amendment 3 item 3: never rewrite the whole case with every default spelled out
             None => {

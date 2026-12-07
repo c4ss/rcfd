@@ -197,7 +197,7 @@ fn walk(case: &Case, v: &Value, path: &str, out: &mut BTreeMap<String, String>) 
         match x {
             Value::Object(_) => walk(case, x, &p, out),
             Value::Array(a) if POSITION_KEYS.contains(&k.as_str()) && !a.is_empty() => {
-                let default = case.tree.schema_at(&p).map(Schema::default_value).ok();
+                let default = case.tree().schema_at(&p).map(Schema::default_value).ok();
                 if default.as_ref() == Some(x) {
                     continue;
                 }
@@ -238,8 +238,8 @@ pub fn world_coordinate_warnings(case: &Case) -> Vec<RuleDiagnostic> {
         return Vec::new();
     };
     let mut out: BTreeMap<String, String> = BTreeMap::new();
-    walk(case, &case.tree.to_json(), "", &mut out);
-    let names = |c: &str| case.tree.names(c).unwrap_or_default();
+    walk(case, &case.tree().to_json(), "", &mut out);
+    let names = |c: &str| case.tree().names(c).unwrap_or_default();
     for n in names("reports") {
         match get_s(case, &format!("reports.{n}.type")).as_str() {
             "probe" => {

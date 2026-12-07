@@ -9,6 +9,7 @@
 use crate::case::{Case, Diagnostic};
 use crate::cht::ChtModel;
 use crate::sources::{gf, gs};
+use crate::spec::Algorithm;
 use rcfd_core::settings::Schema;
 use rcfd_fv::solidification::{PhaseChange, PhaseLaw, StepStats};
 use rcfd_fv::{FvGeometry, ScalarField};
@@ -25,7 +26,7 @@ fn d(path: impl Into<String>, message: impl Into<String>) -> Diagnostic {
 }
 
 fn flag(case: &Case, path: &str) -> bool {
-    case.tree.get(path).ok().and_then(|v| v.as_bool()).unwrap_or(false)
+    case.tree().get(path).ok().and_then(|v| v.as_bool()).unwrap_or(false)
 }
 
 /// Is the phase change active?
@@ -116,8 +117,8 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     if !flag(case, "energy.enabled") {
         out.push(d(here, "needs energy.enabled = true"));
     }
-    let alg = gs(case, "solver.algorithm");
-    if alg != "piso" && alg != "pimple" {
+    let alg = case.spec().algorithm;
+    if alg != Algorithm::Piso && alg != Algorithm::Pimple {
         out.push(d(
             "solver.algorithm",
             format!("the phase change needs a transient algorithm (piso or pimple), not \"{alg}\" (no steady solidification)"),
@@ -138,7 +139,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     if crate::electric::enabled(case) {
         out.push(d(here, "cannot be combined with electric.enabled"));
     }
-    for z in case.tree.names("zone_sources").unwrap_or_default() {
+    for z in case.tree().names("zone_sources").unwrap_or_default() {
         if gf(case, &format!("zone_sources.{z}.linear_coefficient")) != 0.0 {
             out.push(d(
                 format!("zone_sources.{z}.linear_coefficient"),
@@ -203,7 +204,7 @@ impl PhaseState {
             },
             alpha: k / (rho * cp),
             newton_max: case
-                .tree
+                .tree()
                 .get("phase_change.newton_max")
                 .ok()
                 .and_then(|v| v.as_i64())

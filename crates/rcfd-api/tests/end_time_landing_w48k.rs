@@ -341,8 +341,8 @@ fn c1_cylinder_dt_0_05_to_100_ends_on_a_whole_step() {
     let mut case = Case::parse_toml(&std::fs::read_to_string(path).expect("example case readable"))
         .unwrap_or_else(|e| panic!("{e:?}"));
     // ADR 0142 smoke row 2: the same cylinder with dt 0.05 and end time 100
-    case.tree.set("solver.dt", json!(0.05)).unwrap();
-    case.tree.set("solver.end_time", json!(100.0)).unwrap();
+    case.set("solver.dt", json!(0.05)).unwrap();
+    case.set("solver.end_time", json!(100.0)).unwrap();
     let out = tmp("c1");
     let m = Mutex::new(Simulation::new(&case).unwrap_or_else(|e| panic!("{e:?}")));
     let opts = RunOptions {

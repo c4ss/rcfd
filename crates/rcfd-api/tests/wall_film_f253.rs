@@ -352,19 +352,19 @@ fn c4(fixed: bool) {
 #[test]
 fn d4_absent_film_leaves_data_and_hash_unchanged() {
     let without = parse(R2_CASE);
-    let data = without.tree.to_json();
+    let data = without.tree().to_json();
     assert!(data["particles"].get("film").is_none(), "D4: film in the data");
     let with = parse(&format!("{R2_CASE}\n[particles.film]\nenabled = false\n"));
     println!(
         "D4: hash without {:016x}, with an inert [particles.film] {:016x}",
-        without.tree.content_hash(),
-        with.tree.content_hash()
+        without.tree().content_hash(),
+        with.tree().content_hash()
     );
     assert!(
-        with.tree.to_json()["particles"].get("film").is_some(),
+        with.tree().to_json()["particles"].get("film").is_some(),
         "D4 set-up: the table was not read"
     );
-    assert_eq!(without.tree.content_hash(), with.tree.content_hash(), "D4");
+    assert_eq!(without.tree().content_hash(), with.tree().content_hash(), "D4");
 }
 
 /// ADR 0192 R2: FNV-1a 64 of the names and bytes of the output files of the R2 run on main 201ea17 (Windows; the flow

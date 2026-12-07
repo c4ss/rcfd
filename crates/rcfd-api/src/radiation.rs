@@ -3,6 +3,7 @@
 
 use crate::case::{Case, Diagnostic};
 use crate::sources::{gf, gs};
+use crate::spec::Algorithm;
 use rcfd_fv::diffusion::uniform_gamma;
 use rcfd_fv::energy::EnergySolver;
 use rcfd_fv::radiation::{self as rad, P1Solver, WallRadiation};
@@ -47,17 +48,17 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     if n.is_nan() || n <= 0.0 {
         bad("radiation.refractive_index", "must be positive".into());
     }
-    if !matches!(gs(case, "solver.algorithm").as_str(), "simple" | "simplec") {
+    if !matches!(case.spec().algorithm, Algorithm::Simple | Algorithm::Simplec) {
         bad(
             "radiation.model",
             format!(
                 "radiation is available with the steady algorithms (simple, simplec) only, not with \"{}\"",
-                gs(case, "solver.algorithm")
+                case.spec().algorithm
             ),
         );
     }
     if !case
-        .tree
+        .tree()
         .get("energy.enabled")
         .ok()
         .and_then(|v| v.as_bool())
@@ -68,7 +69,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
             "radiation is coupled through the energy equation (energy.enabled = true)".into(),
         );
     }
-    for b in case.tree.names("boundaries").unwrap_or_default() {
+    for b in case.tree().names("boundaries").unwrap_or_default() {
         let e = gf(case, &format!("boundaries.{b}.emissivity"));
         if !(e > 0.0 && e <= 1.0) {
             bad(&format!("boundaries.{b}.emissivity"), "must be in (0, 1]".into());

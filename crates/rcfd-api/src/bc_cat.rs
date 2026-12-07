@@ -9,6 +9,7 @@
 use crate::case::{Case, Diagnostic};
 use crate::exprs;
 use crate::sim::{get_f, get_s, get_v};
+use crate::spec::Algorithm;
 use crate::turb::Role;
 use rcfd_core::units::Dimension;
 use rcfd_core::vec3::{self, Vec3};
@@ -94,7 +95,7 @@ pub fn kind(case: &Case, patch: &str) -> String {
 
 /// True when any boundary entry has a `bc_kind` other than `none`.
 pub fn any_active(case: &Case) -> bool {
-    case.tree
+    case.tree()
         .names("boundaries")
         .unwrap_or_default()
         .iter()
@@ -141,7 +142,7 @@ pub fn nominal_speed(case: &Case, geom: Option<&FvGeometry>, patch: &str) -> Opt
 }
 
 fn is_default(case: &Case, path: &str) -> bool {
-    match (case.tree.get(path), case.tree.schema_at(path)) {
+    match (case.tree().get(path), case.tree().schema_at(path)) {
         (Ok(v), Ok(s)) => v == s.default_value(),
         _ => true,
     }
@@ -150,8 +151,8 @@ fn is_default(case: &Case, path: &str) -> bool {
 /// Settings checks that need no mesh (ADR 0022 V1, V2, V4, V5, V8, V9, V10, V11, V14).
 pub fn check(case: &Case) -> Vec<Diagnostic> {
     let mut out = Vec::new();
-    let names = case.tree.names("boundaries").unwrap_or_default();
-    let alg = get_s(case, "solver.algorithm");
+    let names = case.tree().names("boundaries").unwrap_or_default();
+    let alg = case.spec().algorithm;
     let potential = get_s(case, "initial.method") == "potential";
     for n in &names {
         let k = kind(case, n);
@@ -160,7 +161,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
         }
         let b = format!("boundaries.{n}");
         let p = |key: &str| format!("{b}.{key}");
-        if alg == "compressible" || alg == "coupled" || crate::vd::enabled(case) {
+        if alg == Algorithm::Compressible || alg == Algorithm::Coupled || crate::vd::enabled(case) {
             out.push(d(
                 &p("bc_kind"),
                 format!(
@@ -269,7 +270,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
                             cur = next;
                         }
                     }
-                    if crate::turb::enabled(case)
+                    if case.spec().turbulence.enabled()
                         && role(case, n) == Some(Role::Inlet)
                         && get_s(case, &p("turbulence")) == "auto"
                         && get_s(case, &p("turbulence_spec")) != "values"
@@ -296,7 +297,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
                 }
             }
             "total_pressure_inlet" => {
-                if crate::turb::enabled(case)
+                if case.spec().turbulence.enabled()
                     && get_s(case, &p("turbulence")) == "auto"
                     && get_s(case, &p("turbulence_spec")) != "values"
                 {

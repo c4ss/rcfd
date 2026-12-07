@@ -405,7 +405,7 @@ fn c4_save_outside_a_project() {
         assert_eq!(r["new_hash"], json!(hash(&f)));
         assert_eq!(r["form"], "whole");
         let back = Case::load(&f).unwrap();
-        assert_eq!(json!(format!("{:016x}", back.tree.content_hash())), want, "{name}");
+        assert_eq!(json!(format!("{:016x}", back.tree().content_hash())), want, "{name}");
         assert!(!rcfd_api::case_save::lock_path(&f).exists());
         // the file is there now: null is a conflict, and so is a stale hash; the file is not touched
         let e = error(&svc, "case.save", json!({"session": s, "path": f, "base_hash": null}));

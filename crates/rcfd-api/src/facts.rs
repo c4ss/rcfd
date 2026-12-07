@@ -377,7 +377,11 @@ pub fn case_facts(case: &Case, in_text: InText<'_>, max_cells: Option<u64>) -> R
     let sets = |p: &str| match in_text {
         InText::Text(raw) => text_sets(raw, &p.split('.').collect::<Vec<_>>()),
         InText::NotDefault => {
-            let default = case.tree.schema_at(p).map(|s| s.default_value()).unwrap_or(Value::Null);
+            let default = case
+                .tree()
+                .schema_at(p)
+                .map(|s| s.default_value())
+                .unwrap_or(Value::Null);
             get(p) != default
         }
     };
@@ -406,7 +410,7 @@ pub fn case_facts(case: &Case, in_text: InText<'_>, max_cells: Option<u64>) -> R
     let bounds = bounds(&mesh);
     let two_d = mesh.patches().iter().any(|p| p.kind == PatchKind::Empty && p.size > 0);
     let mut f = CaseFacts {
-        case_hash: format!("{:016x}", case.tree.content_hash()),
+        case_hash: format!("{:016x}", case.tree().content_hash()),
         algorithm: get("solver.algorithm").as_str().unwrap_or_default().to_string(),
         dt: num("solver.dt"),
         dt_in_text: sets("solver.dt"),

@@ -133,15 +133,15 @@ pub const TURBULENCE_VARIABLES: [&str; 4] = ["k", "epsilon", "omega", "nutilde"]
 
 /// Names of the configured registers.
 pub fn names(case: &Case) -> Vec<String> {
-    case.tree.names("registers").unwrap_or_default()
+    case.tree().names("registers").unwrap_or_default()
 }
 
 fn gf(c: &Case, p: &str) -> f64 {
-    c.tree.get(p).ok().and_then(|v| v.as_f64()).unwrap_or(0.0)
+    c.tree().get(p).ok().and_then(|v| v.as_f64()).unwrap_or(0.0)
 }
 
 fn gs(c: &Case, p: &str) -> String {
-    c.tree
+    c.tree()
         .get(p)
         .ok()
         .and_then(|v| v.as_str().map(String::from))
@@ -150,7 +150,7 @@ fn gs(c: &Case, p: &str) -> String {
 
 /// A 3-vector setting; `None` unless the list has exactly three numbers.
 fn gv(c: &Case, p: &str) -> Option<Option<Vec3>> {
-    let a = c.tree.get(p).ok()?.as_array()?.clone();
+    let a = c.tree().get(p).ok()?.as_array()?.clone();
     if a.len() != 3 {
         return Some(None);
     }
@@ -170,7 +170,7 @@ fn d(path: String, message: String) -> Diagnostic {
 }
 
 fn strings(case: &Case, path: &str) -> Vec<String> {
-    case.tree
+    case.tree()
         .get(path)
         .ok()
         .and_then(|v| v.as_array().cloned())
@@ -179,7 +179,7 @@ fn strings(case: &Case, path: &str) -> Vec<String> {
 }
 
 fn int(case: &Case, path: &str) -> i64 {
-    case.tree.get(path).ok().and_then(|v| v.as_i64()).unwrap_or(0)
+    case.tree().get(path).ok().and_then(|v| v.as_i64()).unwrap_or(0)
 }
 
 fn vec3_setting(case: &Case, path: &str) -> Result<Vec3, String> {
@@ -288,7 +288,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
         }
     }
     // references from sources and initial patches
-    for s in case.tree.names("sources").unwrap_or_default() {
+    for s in case.tree().names("sources").unwrap_or_default() {
         if gs(case, &format!("sources.{s}.zone")) == "register" {
             let r = gs(case, &format!("sources.{s}.register"));
             if !known.contains(&r) {
@@ -299,7 +299,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
             }
         }
     }
-    for n in case.tree.names("initial.patches").unwrap_or_default() {
+    for n in case.tree().names("initial.patches").unwrap_or_default() {
         let p = |f: &str| format!("initial.patches.{n}.{f}");
         let r = gs(case, &p("register"));
         if !known.contains(&r) {
@@ -310,7 +310,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
         }
         let want = if gs(case, &p("variable")) == "velocity" { 3 } else { 1 };
         let have = case
-            .tree
+            .tree()
             .get(&p("value"))
             .ok()
             .and_then(|v| v.as_array().map(Vec::len))
@@ -567,7 +567,7 @@ pub fn apply_initial_patches(
 ) -> Vec<Diagnostic> {
     // every register is built once so that errors in unused ones are reported too
     let mut errs = build_all(case, mesh, fields).err().unwrap_or_default();
-    for n in case.tree.names("initial.patches").unwrap_or_default() {
+    for n in case.tree().names("initial.patches").unwrap_or_default() {
         let path = |f: &str| format!("initial.patches.{n}.{f}");
         let rname = gs(case, &path("register"));
         let reg = match zone_from_setting(case, &path("register"), mesh, fields) {
@@ -578,7 +578,7 @@ pub fn apply_initial_patches(
             }
         };
         let vals: Vec<f64> = case
-            .tree
+            .tree()
             .get(&path("value"))
             .ok()
             .and_then(|v| v.as_array().cloned())

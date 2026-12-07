@@ -419,7 +419,7 @@ impl Queue<'_> {
     /// Check that the base case file with `set` gives the settings tree of `want` (ADR 0189 S4).
     fn check_tree(&self, want: &Case, set: &[String], whose: &str) -> Result<(), String> {
         let got = self.case_of(set)?;
-        match first_difference(&want.tree.to_json(), &got.tree.to_json(), "") {
+        match first_difference(&want.tree().to_json(), &got.tree().to_json(), "") {
             Some(at) => Err(format!(
                 "the run's settings would differ from the {whose} case at {at}; no run was made"
             )),

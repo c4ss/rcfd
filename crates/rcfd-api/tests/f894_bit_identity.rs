@@ -393,4 +393,3 @@ fn f3_both_drivers() {
     }
     g.check("F3");
 }
-

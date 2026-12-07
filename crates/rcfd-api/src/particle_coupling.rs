@@ -23,7 +23,7 @@ use rcfd_fv::simple::BodyForce;
 use rcfd_particles::{State, Tracker};
 
 fn num(case: &Case, key: &str, default: f64) -> f64 {
-    case.tree.get(key).ok().and_then(|v| v.as_f64()).unwrap_or(default)
+    case.tree().get(key).ok().and_then(|v| v.as_f64()).unwrap_or(default)
 }
 
 /// State of the steady two-way coupling.

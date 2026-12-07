@@ -16,6 +16,7 @@
 
 use super::{diag, get_f, get_s, get_v, Engine, Simulation};
 use crate::case::{Case, Diagnostic};
+use crate::spec::Algorithm;
 use rcfd_core::settings::Schema;
 use rcfd_core::units::Dimension;
 use rcfd_fv::pimple::{PimpleSolver, StepInfo};
@@ -95,7 +96,7 @@ pub fn schema() -> Schema {
 
 /// Whether the case writes `[mesh.sliding.planar]` (an optional table, ADR 1035 G2p).
 fn planar_present(case: &Case) -> bool {
-    case.tree
+    case.tree()
         .get("mesh")
         .ok()
         .is_some_and(|m| m.get("sliding").and_then(|s| s.get("planar")).is_some())
@@ -106,7 +107,7 @@ const COINCIDENCES: &str = "mesh.sliding.coincidences";
 
 /// Whether the case writes `[mesh.sliding.coincidences]` (an optional table, ADR 0654 S1).
 fn coincidences_present(case: &Case) -> bool {
-    case.tree
+    case.tree()
         .get("mesh")
         .ok()
         .is_some_and(|m| m.get("sliding").and_then(|s| s.get("coincidences")).is_some())
@@ -114,7 +115,7 @@ fn coincidences_present(case: &Case) -> bool {
 
 /// Whether the case writes the table (an absent optional table reads its defaults, so the data is looked at).
 pub fn present(case: &Case) -> bool {
-    case.tree.get("mesh").ok().is_some_and(|m| m.get("sliding").is_some())
+    case.tree().get("mesh").ok().is_some_and(|m| m.get("sliding").is_some())
 }
 
 fn at(path: &str, message: impl Into<String>) -> Diagnostic {
@@ -147,8 +148,8 @@ pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
             &format!("mesh.generator = \"{generator}\" ({GENERATOR} and {SECTOR_GENERATOR} are)"),
         ));
     }
-    let alg = get_s(case, "solver.algorithm");
-    if alg != "piso" && alg != "pimple" {
+    let alg = case.spec().algorithm;
+    if alg != Algorithm::Piso && alg != Algorithm::Pimple {
         out.push(refused("solver.algorithm", &format!("solver.algorithm = \"{alg}\"")));
     }
     let ts = get_s(case, "solver.time_scheme");

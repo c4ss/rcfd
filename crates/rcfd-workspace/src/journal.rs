@@ -179,8 +179,8 @@ fn leaves(v: &Value, prefix: &str, out: &mut BTreeMap<String, Value>) {
 /// on the other. In path order.
 pub fn setting_changes(old: &Case, new: &Case) -> Vec<Value> {
     let (mut a, mut b) = (BTreeMap::new(), BTreeMap::new());
-    leaves(&old.tree.to_json(), "", &mut a);
-    leaves(&new.tree.to_json(), "", &mut b);
+    leaves(&old.tree().to_json(), "", &mut a);
+    leaves(&new.tree().to_json(), "", &mut b);
     let paths: std::collections::BTreeSet<&String> = a.keys().chain(b.keys()).collect();
     paths
         .into_iter()

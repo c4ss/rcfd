@@ -5,6 +5,7 @@
 
 use super::{diag, get_b, get_f, get_i, get_s, get_v, Engine, Simulation, StepSummary};
 use crate::case::{Case, Diagnostic};
+use crate::spec::Algorithm;
 use rcfd_core::settings::Schema;
 use rcfd_core::vec3;
 use rcfd_core::{Error, Result};
@@ -89,7 +90,7 @@ pub fn schema() -> Schema {
 /// Whether the case writes the table (an absent optional table reads its defaults, so the data is looked at).
 /// Public as `rcfd_api::sim::has_mesh_adapt` (F-475, ADR 0377).
 pub fn present(case: &Case) -> bool {
-    case.tree.get("mesh").ok().is_some_and(|m| m.get("adapt").is_some())
+    case.tree().get("mesh").ok().is_some_and(|m| m.get("adapt").is_some())
 }
 
 fn at(path: &str, message: impl Into<String>) -> Diagnostic {
@@ -142,8 +143,8 @@ pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
     if crate::mesh_transform::rotation(case).is_some() {
         out.push(refused("mesh.transform.rotate_z_deg", "a mesh rotation"));
     }
-    let alg = get_s(case, "solver.algorithm");
-    if !matches!(alg.as_str(), "simple" | "simplec") {
+    let alg = case.spec().algorithm;
+    if !matches!(alg, Algorithm::Simple | Algorithm::Simplec) {
         out.push(refused(
             "solver.algorithm",
             &format!("solver.algorithm = \"{alg}\" (simple and simplec are)"),
@@ -178,7 +179,11 @@ pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
         ));
     }
     let models: [(bool, &str, &str); 19] = [
-        (crate::turb::enabled(case), "turbulence.model", "a turbulence model"),
+        (
+            case.spec().turbulence.enabled(),
+            "turbulence.model",
+            "a turbulence model",
+        ),
         (get_b(case, "energy.enabled"), "energy.enabled", "the energy equation"),
         (crate::scalars::enabled(case), "scalars", "transported scalars"),
         (crate::chemistry::enabled(case), "chemistry.model", "chemistry"),
@@ -227,7 +232,7 @@ pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
             out.push(refused(path, what));
         }
     }
-    if !case.tree.names("udf").unwrap_or_default().is_empty() {
+    if !case.tree().names("udf").unwrap_or_default().is_empty() {
         out.push(refused("udf", "a user function"));
     }
     let options: [(bool, &str, &str); 11] = [
@@ -295,13 +300,13 @@ pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
     if crate::init::method(case) != "uniform" {
         out.push(refused("initial.method", "an initial method other than uniform"));
     }
-    for n in case.tree.names("convergence").unwrap_or_default() {
+    for n in case.tree().names("convergence").unwrap_or_default() {
         out.push(refused(
             &format!("convergence.{n}"),
             "a convergence condition (a solve of the loop stops by mesh.adapt.tolerance)",
         ));
     }
-    for n in case.tree.names("boundaries").unwrap_or_default() {
+    for n in case.tree().names("boundaries").unwrap_or_default() {
         let b = format!("boundaries.{n}");
         for c in ["x", "y", "z"] {
             let k = format!("{b}.velocity_expression_{c}");

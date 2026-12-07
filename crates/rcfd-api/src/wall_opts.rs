@@ -10,6 +10,7 @@
 
 use crate::case::{Case, Diagnostic};
 use crate::sim::{get_f, get_s};
+use crate::spec::Turbulence;
 use rcfd_turb::kepsilon::WallFunction;
 use rcfd_turb::sst::{SstVariant, SstWallMode};
 
@@ -58,8 +59,11 @@ fn diag(path: &str, message: impl Into<String>) -> Diagnostic {
 /// Validation of the wall options (located errors).
 pub fn check(case: &Case) -> Vec<Diagnostic> {
     let mut out = Vec::new();
-    let model = get_s(case, "turbulence.model");
-    let (ke, sst) = (model == "k_epsilon", model == "k_omega_sst");
+    let model = &case.spec().turbulence;
+    let (ke, sst) = (
+        matches!(model, Turbulence::KEpsilon(_)),
+        *model == Turbulence::KOmegaSst,
+    );
     let o = WallOptions::from_case(case);
     let non_default = |k: &str, label: &str, default: &str, out: &mut Vec<Diagnostic>, ok: bool, only: &str| {
         let v = get_s(case, &format!("turbulence.{k}"));

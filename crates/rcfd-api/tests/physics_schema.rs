@@ -558,8 +558,8 @@ fn new_settings_round_trip_through_the_tree_toml_and_json_schema() {
     // the combination is deliberately inconsistent (compressible + k-epsilon): the round trip must still
     // reproduce the tree through the unvalidated JSON path
     assert!(again.is_err());
-    let back = rcfd_core::settings::SettingsTree::from_json(case_schema(), &c.tree.to_json()).unwrap();
-    assert_eq!(back.to_json(), c.tree.to_json());
+    let back = rcfd_core::settings::SettingsTree::from_json(case_schema(), &c.tree().to_json()).unwrap();
+    assert_eq!(back.to_json(), c.tree().to_json());
     // a consistent case round trips through TOML and the exported JSON schema validates the tree
     let mut ok = Case::new();
     for (p, v) in sets.iter().filter(|(p, _)| {
@@ -573,9 +573,9 @@ fn new_settings_round_trip_through_the_tree_toml_and_json_schema() {
     ok.set("boundaries.in.compressible_bc", json!("fixed")).unwrap();
     ok.set("boundaries.in.pressure_value", json!(1.0)).unwrap();
     let parsed = Case::parse_toml(&ok.to_toml()).unwrap_or_else(|e| panic!("{e:?}"));
-    assert_eq!(parsed.tree.to_json(), ok.tree.to_json());
-    let js = parsed.tree.schema().to_json_schema();
-    validate_json_schema(&js, &parsed.tree.to_json()).unwrap();
+    assert_eq!(parsed.tree().to_json(), ok.tree().to_json());
+    let js = parsed.tree().schema().to_json_schema();
+    validate_json_schema(&js, &parsed.tree().to_json()).unwrap();
     for key in ["turbulence", "compressible"] {
         assert!(
             js["properties"][key]["properties"].is_object(),

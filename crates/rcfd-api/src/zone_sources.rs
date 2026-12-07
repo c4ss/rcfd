@@ -7,6 +7,7 @@
 
 use crate::case::{Case, Diagnostic};
 use crate::exprs;
+use crate::spec::Algorithm;
 use rcfd_core::expr::Compiled;
 use rcfd_core::settings::Schema;
 use rcfd_core::Dimension;
@@ -15,7 +16,7 @@ use rcfd_fv::FvGeometry;
 
 /// Names of the configured zone sources.
 pub fn names(case: &Case) -> Vec<String> {
-    case.tree.names("zone_sources").unwrap_or_default()
+    case.tree().names("zone_sources").unwrap_or_default()
 }
 
 /// Is any zone source configured?
@@ -69,7 +70,7 @@ pub fn schema() -> Schema {
 }
 
 fn gs(c: &Case, p: &str) -> String {
-    c.tree
+    c.tree()
         .get(p)
         .ok()
         .and_then(|v| v.as_str().map(String::from))
@@ -77,7 +78,7 @@ fn gs(c: &Case, p: &str) -> String {
 }
 
 fn gf(c: &Case, p: &str) -> f64 {
-    c.tree.get(p).ok().and_then(|v| v.as_f64()).unwrap_or(0.0)
+    c.tree().get(p).ok().and_then(|v| v.as_f64()).unwrap_or(0.0)
 }
 
 fn d(path: String, message: String) -> Diagnostic {
@@ -128,16 +129,16 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     if all.is_empty() {
         return out;
     }
-    let alg = gs(case, "solver.algorithm");
+    let alg = case.spec().algorithm;
     let scalar_names: Vec<String> = ["scalars", "species"]
         .iter()
-        .flat_map(|s| case.tree.names(s).unwrap_or_default())
+        .flat_map(|s| case.tree().names(s).unwrap_or_default())
         .collect();
     let balance = crate::scalars::balance_of(case);
     let ctx = exprs::spatial_context(case);
     for n in &all {
         let p = |f: &str| format!("zone_sources.{n}.{f}");
-        if crate::comp::enabled(case) || crate::vd::enabled(case) || alg == "coupled" {
+        if crate::comp::enabled(case) || crate::vd::enabled(case) || alg == Algorithm::Coupled {
             out.push(d(
                 format!("zone_sources.{n}"),
                 format!("zone sources act in the incompressible steady (simple, simplec) and transient (piso, pimple) algorithms, not with \"{alg}\" / the variable-density and compressible solvers"),
@@ -148,7 +149,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
         let temperature = target == "temperature";
         if temperature {
             if !case
-                .tree
+                .tree()
                 .get("energy.enabled")
                 .ok()
                 .and_then(|v| v.as_bool())

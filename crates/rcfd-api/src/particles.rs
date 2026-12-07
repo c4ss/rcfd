@@ -9,6 +9,7 @@
 
 use crate::case::{Case, Diagnostic};
 use crate::sim::Simulation;
+use crate::spec::{Algorithm, Turbulence};
 use rcfd_core::settings::Schema;
 use rcfd_core::vec3::Vec3;
 use rcfd_particles::vtp::write_vtp;
@@ -29,11 +30,11 @@ fn d(path: impl Into<String>, message: impl Into<String>) -> Diagnostic {
 }
 
 fn gf(c: &Case, p: &str) -> f64 {
-    c.tree.get(p).ok().and_then(|v| v.as_f64()).unwrap_or(0.0)
+    c.tree().get(p).ok().and_then(|v| v.as_f64()).unwrap_or(0.0)
 }
 
 fn gs(c: &Case, p: &str) -> String {
-    c.tree
+    c.tree()
         .get(p)
         .ok()
         .and_then(|v| v.as_str().map(String::from))
@@ -41,16 +42,16 @@ fn gs(c: &Case, p: &str) -> String {
 }
 
 fn gb(c: &Case, p: &str) -> bool {
-    c.tree.get(p).ok().and_then(|v| v.as_bool()).unwrap_or(false)
+    c.tree().get(p).ok().and_then(|v| v.as_bool()).unwrap_or(false)
 }
 
 fn gi(c: &Case, p: &str) -> i64 {
-    c.tree.get(p).ok().and_then(|v| v.as_i64()).unwrap_or(0)
+    c.tree().get(p).ok().and_then(|v| v.as_i64()).unwrap_or(0)
 }
 
 /// A list setting: `None` when the list is empty, `Err(len)` for a wrong length.
 fn vec3_of(c: &Case, p: &str) -> std::result::Result<Option<Vec3>, usize> {
-    let v = c.tree.get(p).ok();
+    let v = c.tree().get(p).ok();
     let a = v.as_ref().and_then(|v| v.as_array()).cloned().unwrap_or_default();
     match a.len() {
         0 => Ok(None),
@@ -70,7 +71,7 @@ pub fn enabled(case: &Case) -> bool {
 
 /// Names of the configured injections.
 pub fn injection_names(case: &Case) -> Vec<String> {
-    case.tree.names("particles.injection").unwrap_or_default()
+    case.tree().names("particles.injection").unwrap_or_default()
 }
 
 /// The value of `particles.erosion.material` that names no preset.
@@ -416,8 +417,8 @@ pub fn breakup_spec(case: &Case) -> rcfd_particles::BreakupSpec {
 fn check_droplets(case: &Case, out: &mut Vec<Diagnostic>) {
     let evap = gb(case, "particles.evaporation.enabled");
     let bu = gb(case, "particles.breakup.enabled");
-    let alg = gs(case, "solver.algorithm");
-    let transient = matches!(alg.as_str(), "piso" | "pimple");
+    let alg = case.spec().algorithm;
+    let transient = matches!(alg, Algorithm::Piso | Algorithm::Pimple);
     for (on, key) in [
         (evap, "particles.evaporation.enabled"),
         (bu, "particles.breakup.enabled"),
@@ -446,7 +447,7 @@ fn check_droplets(case: &Case, out: &mut Vec<Diagnostic>) {
             ));
         }
         let name = vapour_species(case);
-        let species = case.tree.names("species").unwrap_or_default();
+        let species = case.tree().names("species").unwrap_or_default();
         let balance = crate::scalars::balance_of(case);
         if name.is_empty() {
             out.push(d(
@@ -555,7 +556,7 @@ pub fn film(case: &Case) -> bool {
 
 /// A patch list as written (non-strings read as empty names).
 fn patch_list(case: &Case, key: &str) -> Vec<String> {
-    case.tree
+    case.tree()
         .get(key)
         .ok()
         .and_then(|v| v.as_array().cloned())
@@ -711,7 +712,7 @@ fn check_erosion(case: &Case, out: &mut Vec<Diagnostic>) {
 /// The action a wall patch gets from `particles.walls`, `wall_interaction` and `restitution` as [`build_tracker`] sets it:
 /// `Some(e)` for a reflection with restitution `e`, `None` for stick or escape.
 fn wall_reflection(case: &Case, n: &str) -> Option<f64> {
-    let walls = case.tree.names("particles.walls").unwrap_or_default();
+    let walls = case.tree().names("particles.walls").unwrap_or_default();
     let global = || match gs(case, "particles.wall_interaction").as_str() {
         "stick" | "escape" => None,
         _ => Some(gf(case, "particles.restitution")),
@@ -777,7 +778,7 @@ fn check_film(case: &Case, out: &mut Vec<Diagnostic>) {
         }
     }
     let names = film_patches(case);
-    let walls = case.tree.names("particles.walls").unwrap_or_default();
+    let walls = case.tree().names("particles.walls").unwrap_or_default();
     if names.is_empty() {
         out.push(d(
             "particles.film.patches",
@@ -832,8 +833,8 @@ fn check_film_gas(case: &Case, names: &[String], out: &mut Vec<Diagnostic>) {
         return;
     }
     let key = "particles.film.gas_shear";
-    let model = gs(case, "turbulence.model");
-    if !matches!(model.as_str(), "" | "laminar") {
+    let model = &case.spec().turbulence;
+    if model.enabled() {
         out.push(d(
             key,
             format!("the gas shear of the film is the laminar wall stress of the carrier; it is not available with turbulence.model = \"{model}\" (ADR 0206)"),
@@ -845,7 +846,7 @@ fn check_film_gas(case: &Case, names: &[String], out: &mut Vec<Diagnostic>) {
             "the gas shear of the film needs walls at rest; it is not available with dynamic_mesh.enabled (ADR 0206)",
         ));
     }
-    for n in case.tree.names("sources").unwrap_or_default() {
+    for n in case.tree().names("sources").unwrap_or_default() {
         let t = gs(case, &format!("sources.{n}.type"));
         if matches!(t.as_str(), "rotating_frame" | "mrf") {
             out.push(d(
@@ -893,9 +894,12 @@ fn check_coupling(case: &Case, out: &mut Vec<Diagnostic>) {
     let heat = gb(case, "particles.heat_transfer");
     let names = injection_names(case);
     if two {
-        let alg = gs(case, "solver.algorithm");
-        let steady = matches!(alg.as_str(), "simple" | "simplec");
-        if !matches!(alg.as_str(), "simple" | "simplec" | "piso" | "pimple") {
+        let alg = case.spec().algorithm;
+        let steady = matches!(alg, Algorithm::Simple | Algorithm::Simplec);
+        if !matches!(
+            alg,
+            Algorithm::Simple | Algorithm::Simplec | Algorithm::Piso | Algorithm::Pimple
+        ) {
             out.push(d(
                 "particles.two_way",
                 format!("two-way coupling is available with the simple, simplec, piso and pimple algorithms, not \"{alg}\" (ADR 0059)"),
@@ -1076,7 +1080,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
             "at least one injection is needed (particles.injection.<name>)",
         ));
     }
-    if let Ok(w) = case.tree.names("particles.walls") {
+    if let Ok(w) = case.tree().names("particles.walls") {
         for n in w {
             let r = gf(case, &format!("particles.walls.{n}.restitution"));
             if r != UNSET && !(0.0..=1.0).contains(&r) {
@@ -1232,8 +1236,8 @@ fn check_dispersion_from_model(case: &Case, out: &mut Vec<Diagnostic>) {
             "dispersion_from_model needs particles.dispersion = \"drw\" (ADR 0208)",
         ));
     }
-    let tm = gs(case, "turbulence.model");
-    if !matches!(tm.as_str(), "k_epsilon" | "k_omega_sst") {
+    let tm = &case.spec().turbulence;
+    if !matches!(tm, Turbulence::KEpsilon(_) | Turbulence::KOmegaSst) {
         out.push(d(
             "particles.dispersion_from_model.enabled",
             format!("dispersion_from_model needs the turbulence fields k and epsilon (turbulence.model = \"k_epsilon\" or \"k_omega_sst\"), not \"{tm}\" (ADR 0208)"),
@@ -1292,7 +1296,7 @@ pub fn build_tracker(case: &Case, sim: &Simulation) -> std::result::Result<Track
     let mesh = sim.geom.mesh.clone();
     let opts = options(case);
     let mut overrides = Vec::new();
-    for n in case.tree.names("particles.walls").unwrap_or_default() {
+    for n in case.tree().names("particles.walls").unwrap_or_default() {
         let p = |f: &str| format!("particles.walls.{n}.{f}");
         let e = match gf(case, &p("restitution")) {
             r if r == UNSET => gf(case, "particles.restitution"),

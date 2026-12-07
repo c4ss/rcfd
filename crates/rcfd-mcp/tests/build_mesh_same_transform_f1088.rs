@@ -165,7 +165,7 @@ fn fnv(b: &[u8]) -> u64 {
 
 /// The case's JSON with `edit` applied to its `mesh` table, read again against the case's folder.
 fn with_mesh(c: &Case, edit: impl FnOnce(&mut Map<String, Value>)) -> Case {
-    let mut v = c.tree.to_json();
+    let mut v = c.tree().to_json();
     if let Some(m) = v.get_mut("mesh").and_then(Value::as_object_mut) {
         edit(m);
     }
@@ -199,7 +199,7 @@ fn built_inventory(tag: &str) -> Vec<(String, Case, Mesh, PathBuf)> {
 /// K_file as a result: `Err` with the diagnostics when the case reader refuses it. Every key of K but the family's is
 /// kept, `[mesh.transform]` included.
 fn try_k_file(k: &Case, file: &Path) -> Result<Case, Vec<rcfd_api::case::Diagnostic>> {
-    let mut v = k.tree.to_json();
+    let mut v = k.tree().to_json();
     if let Some(m) = v.get_mut("mesh").and_then(Value::as_object_mut) {
         for key in ["generator", "nx", "ny", "lx", "ly"] {
             m.remove(key);

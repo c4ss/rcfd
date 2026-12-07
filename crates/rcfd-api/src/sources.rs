@@ -3,6 +3,7 @@
 //! named mesh cell zone). The physics is in `rcfd_fv::sources`.
 
 use crate::case::{Case, Diagnostic};
+use crate::spec::Algorithm;
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_fv::actuator::{ActuatorDisk, DiskProfile};
 use rcfd_fv::lorentz::{Lorentz, LorentzResult, PatchElectric, PotentialMode};
@@ -12,11 +13,11 @@ use rcfd_fv::{FvGeometry, ScalarField, VectorField};
 use std::sync::Mutex;
 
 pub(crate) fn gf(c: &Case, p: &str) -> f64 {
-    c.tree.get(p).ok().and_then(|v| v.as_f64()).unwrap_or(0.0)
+    c.tree().get(p).ok().and_then(|v| v.as_f64()).unwrap_or(0.0)
 }
 
 pub(crate) fn gs(c: &Case, p: &str) -> String {
-    c.tree
+    c.tree()
         .get(p)
         .ok()
         .and_then(|v| v.as_str().map(String::from))
@@ -25,7 +26,7 @@ pub(crate) fn gs(c: &Case, p: &str) -> String {
 
 /// A 3-vector setting; `None` when the list is empty, `Some(Err)` when it has the wrong length.
 pub(crate) fn gv(c: &Case, p: &str) -> Option<Option<Vec3>> {
-    let v = c.tree.get(p).ok()?;
+    let v = c.tree().get(p).ok()?;
     let a = v.as_array()?;
     match a.len() {
         0 => None,
@@ -40,7 +41,7 @@ pub(crate) fn gv(c: &Case, p: &str) -> Option<Option<Vec3>> {
 
 /// Names of the configured sources.
 pub fn names(case: &Case) -> Vec<String> {
-    case.tree.names("sources").unwrap_or_default()
+    case.tree().names("sources").unwrap_or_default()
 }
 
 /// Is any source configured?
@@ -58,16 +59,19 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
             message,
         })
     };
-    let alg = gs(case, "solver.algorithm");
+    let alg = case.spec().algorithm;
     for n in names(case) {
         let p = |f: &str| format!("sources.{n}.{f}");
         let kind = gs(case, &p("type"));
-        if !matches!(alg.as_str(), "simple" | "simplec" | "piso" | "pimple") {
+        if !matches!(
+            alg,
+            Algorithm::Simple | Algorithm::Simplec | Algorithm::Piso | Algorithm::Pimple
+        ) {
             bad(
                 p("type"),
                 format!("momentum sources are available with the algorithms simple, simplec, piso and pimple, not with \"{alg}\" (it has no momentum-source hook)"),
             );
-        } else if matches!(alg.as_str(), "piso" | "pimple") {
+        } else if matches!(alg, Algorithm::Piso | Algorithm::Pimple) {
             // transient hook (ADR 0045): the frame-flux offset and component-diagonal correction of MRF zones exist in the
             // steady kernel only; the fractional-step advance has no outer iteration to hook into. A relative-velocity
             // rotating frame runs with pimple, its Coriolis term re-evaluated every outer iteration (ADR 0183 P-C); piso would
@@ -77,7 +81,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
                     p("type"),
                     format!("\"{kind}\" sources are available with the steady algorithms (simple, simplec) only, not with \"{alg}\""),
                 );
-            } else if kind == "rotating_frame" && alg == "piso" {
+            } else if kind == "rotating_frame" && alg == Algorithm::Piso {
                 bad(
                     p("type"),
                     "\"rotating_frame\" sources are available with simple, simplec and pimple (ADR 0183 P-C: the Coriolis term is re-evaluated every outer iteration), not with \"piso\"; use pimple".into(),
@@ -154,7 +158,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
                     bad(p("angular_velocity"), "must be finite".into());
                 }
                 if kind == "rotating_frame"
-                    && case.tree.get(&p("cyclic_seams")).ok().and_then(|v| v.as_bool()) == Some(true)
+                    && case.tree().get(&p("cyclic_seams")).ok().and_then(|v| v.as_bool()) == Some(true)
                 {
                     bad(
                         p("cyclic_seams"),
@@ -248,7 +252,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
                     bad(p("type"), "a Lorentz source needs a positive physics.rho".into());
                 }
                 if case
-                    .tree
+                    .tree()
                     .get("electric.enabled")
                     .ok()
                     .and_then(|v| v.as_bool())
@@ -458,7 +462,7 @@ impl Sources {
                     axis: vec3::unit(gv(case, &p("rotation_axis")).flatten().unwrap_or([0.0, 0.0, 1.0])),
                     omega: gf(case, &p("angular_velocity")),
                     centrifugal: case
-                        .tree
+                        .tree()
                         .get(&p("centrifugal"))
                         .ok()
                         .and_then(|v| v.as_bool())
@@ -470,7 +474,7 @@ impl Sources {
                         axis: vec3::unit(gv(case, &p("rotation_axis")).flatten().unwrap_or([0.0, 0.0, 1.0])),
                         omega: gf(case, &p("angular_velocity")),
                         cyclic_seams: case
-                            .tree
+                            .tree()
                             .get(&p("cyclic_seams"))
                             .ok()
                             .and_then(|v| v.as_bool())

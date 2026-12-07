@@ -1057,7 +1057,7 @@ fn text_of(case: &Case, path: &str) -> String {
 }
 
 fn names(case: &Case, collection: &str) -> Vec<String> {
-    let mut n = case.tree.names(collection).unwrap_or_default();
+    let mut n = case.tree().names(collection).unwrap_or_default();
     n.sort();
     n
 }
