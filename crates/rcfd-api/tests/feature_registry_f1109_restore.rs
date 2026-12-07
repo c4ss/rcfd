@@ -4,8 +4,10 @@
 //! Each test prints its numbers and `met` or `MISSED` before its one assertion.
 
 use rcfd_api::case::{Case, Diagnostic};
-use rcfd_api::features::{switch_restore, switch_set, Feature, FeatureRegistry, Off, BUILTIN_REGISTRY};
+use rcfd_api::features::{Feature, FeatureRegistry, Off, BUILTIN_REGISTRY};
+mod registry_switch;
 use rcfd_core::settings::{Kind, SettingsTree};
+use registry_switch::{switch_restore, switch_set};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 

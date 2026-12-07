@@ -10,7 +10,7 @@
 //! written; the only files read are the case's own mesh and data files, each through the caller's `confine`.
 
 use crate::case::{locate_line, Case, Diagnostic};
-use crate::features::FeatureRegistry;
+use crate::features::{CaseKind, FeatureRegistry};
 use crate::rules;
 use crate::solid_case::SolidCase;
 use rcfd_core::settings::SettingsTree;
@@ -201,22 +201,23 @@ pub fn nearest(name: &str, names: &[String]) -> Vec<String> {
 
 /// The registry's attachment paths of a case kind, each once with the union of its kinds, and whether a feature that
 /// carries it is on (ADR 1007 D3).
-fn attachments(kind: &str, settings: &Value) -> Vec<(String, Vec<String>, bool)> {
+fn attachments(kind: CaseKind, settings: &Value) -> Vec<(String, Vec<String>, bool)> {
     let reg = FeatureRegistry::builtin();
     let mut out: Vec<(String, Vec<String>, bool)> = Vec::new();
     for f in reg.features.iter().filter(|f| f.case == kind) {
         let on = FeatureRegistry::is_on(f, settings);
         for a in &f.attachments {
+            let names: Vec<String> = a.kinds.iter().map(|k| k.name().to_string()).collect();
             match out.iter_mut().find(|(p, _, _)| *p == a.path) {
                 Some((_, kinds, o)) => {
-                    for k in &a.kinds {
-                        if !kinds.contains(k) {
-                            kinds.push(k.clone());
+                    for k in names {
+                        if !kinds.contains(&k) {
+                            kinds.push(k);
                         }
                     }
                     *o |= on;
                 }
-                None => out.push((a.path.clone(), a.kinds.clone(), on)),
+                None => out.push((a.path.clone(), names, on)),
             }
         }
     }
@@ -696,7 +697,7 @@ fn flow(input: &Input) -> Report {
         }
     };
     let settings = case.tree().to_json();
-    let atts = attachments("flow", &settings);
+    let atts = attachments(CaseKind::Flow, &settings);
     let spec = spec_of(&settings, raw.as_ref(), &|p| {
         case.tree().schema_at(p).ok().map(|s| s.default_value())
     });
@@ -751,7 +752,7 @@ fn flow(input: &Input) -> Report {
     let mut ctx = None;
     if let Some(m) = &mesh {
         match catch_unwind(AssertUnwindSafe(|| rcfd_mesh::quality::check_mesh(m))) {
-            Ok(q) => ctx = Some(rules::mesh_context_regions(&q, m)),
+            Ok(q) => ctx = Some(q),
             Err(e) => out.push(coded(
                 "VC120",
                 "simulation",
@@ -790,19 +791,19 @@ fn flow(input: &Input) -> Report {
     }
     for r in rules::check_case(&case, ctx.as_ref()) {
         let mut v = diag(
-            &r.id,
+            r.id,
             r.severity.name(),
             "rules",
             &r.path,
             region_of(&r.path, &atts, &settings),
             r.message.clone(),
             match &r.fix {
-                Some(f) => format!("set {} to {}", text_of(&f["path"]), f["value"]),
+                Some(f) => format!("set {} to {}", f.path, f.value),
                 None => "change the setting the rule names (the F-240 rule set, rules/setup_rules.json)".into(),
             },
         );
         if let Some(f) = &r.fix {
-            v["fix"] = f.clone();
+            v["fix"] = json!(f);
         }
         if !input.is_json {
             if let Some(l) = locate_line(input.text, &r.path) {
@@ -854,7 +855,7 @@ fn solid(input: &Input) -> Report {
         }
     };
     let settings = case.tree.to_json();
-    let atts = attachments("solid", &settings);
+    let atts = attachments(CaseKind::Solid, &settings);
     let spec = spec_of(&settings, raw.as_ref(), &|p| {
         case.tree.schema_at(p).ok().map(|s| s.default_value())
     });

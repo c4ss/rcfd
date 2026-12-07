@@ -6,11 +6,11 @@
 //! numbers and `met` or `MISSED` before its one assertion.
 
 use rcfd_api::case::{Case, Diagnostic};
-use rcfd_api::features::{
-    mesh_properties, switch_restore, switch_set, Condition, Feature, FeatureRegistry, BUILTIN_REGISTRY,
-};
+use rcfd_api::features::{mesh_properties, Condition, Feature, FeatureRegistry, BUILTIN_REGISTRY};
+mod registry_switch;
 use rcfd_core::settings::SettingsTree;
 use rcfd_fv::FvGeometry;
+use registry_switch::{switch_restore, switch_set};
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -821,7 +821,7 @@ fn walk_value<'a>(v: &'a Value, path: &str) -> Option<&'a Value> {
 /// The probe entry of ADR 0963 D6 for a feature's `empty` switch.
 fn probe(f: &Feature) -> Value {
     let keys = match (&f.switch.variant, f.name.as_str()) {
-        (Some((key, value)), _) => json!({ key.as_str(): value }),
+        (Some(v), _) => json!({ v.key.as_str(): v.value }),
         (None, "zone_sources") => json!({"target": "temperature"}),
         (None, "regions") => json!({"turbulence": "model"}),
         (None, "cht_solids") => json!({"conductivity": 1.0}),

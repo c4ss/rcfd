@@ -107,7 +107,7 @@ fn print_rules(label: &str, d: &[RuleDiagnostic]) {
 /// Evaluate the setup rules for `case` with the mesh quality `q`; print them to stderr. Returns the
 /// warning objects for the status stream, or the exit code 3 when a rule reports an error.
 pub fn rules_gate(case: &Case, q: &QualityReport, label: &str) -> Result<Value, u8> {
-    let d = rules::check_case(case, Some(&rules::mesh_context(q)));
+    let d = rules::check_case(case, Some(q));
     print_rules(label, &d);
     if rules::has_errors(&d) {
         return Err(INVALID);
@@ -118,9 +118,7 @@ pub fn rules_gate(case: &Case, q: &QualityReport, label: &str) -> Result<Value, 
 /// Rules without a built simulation, for `rcfd validate`: errors give exit 3.
 pub fn validate_rules(case: &Case, label: &str) -> u8 {
     let mesh = rcfd_api::sim::build_mesh(case).ok();
-    let ctx = mesh
-        .as_ref()
-        .map(|m| rules::mesh_context(&rcfd_mesh::quality::check_mesh(m)));
+    let ctx = mesh.as_ref().map(rcfd_mesh::quality::check_mesh);
     let d = rules::check_case(case, ctx.as_ref());
     print_rules(label, &d);
     if rules::has_errors(&d) {

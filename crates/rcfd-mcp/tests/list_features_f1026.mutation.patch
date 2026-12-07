@@ -1,10 +1,10 @@
 # expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test list_features_f1026 l2_the_catalogue_holds_the_region_features
 diff --git a/crates/rcfd-api/src/feature_catalogue.rs b/crates/rcfd-api/src/feature_catalogue.rs
-index b9227dd03..d26acdc06 100644
+index 640dc4dda..946485b8d 100644
 --- a/crates/rcfd-api/src/feature_catalogue.rs
 +++ b/crates/rcfd-api/src/feature_catalogue.rs
-@@ -189,7 +189,7 @@ pub fn catalogue() -> Vec<Value> {
-             _ => continue,
+@@ -151,7 +151,7 @@ pub fn catalogue() -> Vec<Value> {
+             CaseKind::Solid => &solid,
          };
          let needs: Vec<&MeshNeed> = MESH_NEEDS.iter().filter(|m| m.feature == f.name).collect();
 -        if f.attachments.is_empty() && needs.is_empty() {

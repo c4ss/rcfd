@@ -7,7 +7,7 @@
 //! variants (the enumerations of its switch and settings tables, ADR 0989 D5) and validation status with its roadmap items.
 //! Nothing is read from or written to a project or a case.
 
-use crate::features::{FeatureRegistry, Off, BUILTIN_REGISTRY};
+use crate::features::{resolve, roots, CaseKind, FeatureRegistry, Off, FORMAT, VERSION};
 use rcfd_core::settings::{Kind, Schema};
 use serde_json::{json, Value};
 
@@ -87,39 +87,9 @@ pub const MAX_LIMIT: usize = 100;
 /// A page's text stays under this many bytes (the budget of every project tool, `rcfd_workspace::TEXT_BUDGET`).
 pub const PAGE_BUDGET: usize = 36_000;
 
-/// The schemas of a case kind.
-fn roots(case: &str) -> Vec<Schema> {
-    match case {
-        "flow" => vec![crate::schema::case_schema()],
-        "solid" => vec![
-            crate::solid_case::schema(),
-            crate::solid_case::intermediate_schema(),
-            crate::solid_case::nonlinear_schema(),
-        ],
-        _ => Vec::new(),
-    }
-}
-
-fn field<'a>(s: &'a Schema, name: &str) -> Option<&'a Schema> {
-    match &s.kind {
-        Kind::Object(fields) => fields.iter().find(|f| f.name == name).map(|f| &f.schema),
-        _ => None,
-    }
-}
-
 /// The schema node at a dotted path; `{name}` (or any segment) steps into a named collection.
-fn node<'a>(roots: &'a [Schema], path: &str) -> Option<&'a Schema> {
-    let segs: Vec<&str> = path.split('.').collect();
-    let root = roots.iter().find(|r| field(r, segs[0]).is_some())?;
-    let mut s = root;
-    for seg in segs {
-        s = match &s.kind {
-            Kind::Named(item) => item,
-            Kind::Object(_) => field(s, seg)?,
-            _ => return None,
-        };
-    }
-    Some(s)
+fn node<'a>(roots: &'a [(Schema, bool)], path: &str) -> Option<&'a Schema> {
+    resolve(roots, path).map(|(s, _)| s)
 }
 
 fn allowed(s: &Schema) -> Option<&Vec<String>> {
@@ -130,7 +100,7 @@ fn allowed(s: &Schema) -> Option<&Vec<String>> {
 }
 
 /// The variants of a feature (ADR 0989 D5).
-fn variants(roots: &[Schema], f: &crate::features::Feature) -> Vec<Value> {
+fn variants(roots: &[(Schema, bool)], f: &crate::features::Feature) -> Vec<Value> {
     let mut out: Vec<(String, Vec<String>)> = Vec::new();
     let mut push = |p: String, v: &Vec<String>| {
         if !out.iter().any(|(q, _)| *q == p) {
@@ -143,8 +113,8 @@ fn variants(roots: &[Schema], f: &crate::features::Feature) -> Vec<Value> {
             push(sw.path.clone(), v);
         }
     }
-    if let Some((key, _)) = &sw.variant {
-        let p = format!("{}.{{name}}.{key}", sw.path);
+    if let Some(v) = &sw.variant {
+        let p = format!("{}.{{name}}.{}", sw.path, v.key);
         if let Some(v) = node(roots, &p).and_then(allowed) {
             push(p, v);
         }
@@ -169,25 +139,16 @@ fn variants(roots: &[Schema], f: &crate::features::Feature) -> Vec<Value> {
         .collect()
 }
 
-fn off_value(off: &Off) -> Value {
-    match off {
-        Off::Absent => json!("absent"),
-        Off::Empty => json!("empty"),
-        Off::Value(v) => v.clone(),
-    }
-}
-
 /// Every entry of the catalogue, in registry order (ADR 0989 D2, D4).
 pub fn catalogue() -> Vec<Value> {
     let reg = FeatureRegistry::builtin();
-    let flow = roots("flow");
-    let solid = roots("solid");
+    let flow = roots(CaseKind::Flow);
+    let solid = roots(CaseKind::Solid);
     let mut out = Vec::new();
     for f in &reg.features {
-        let roots = match f.case.as_str() {
-            "flow" => &flow,
-            "solid" => &solid,
-            _ => continue,
+        let roots = match f.case {
+            CaseKind::Flow => &flow,
+            CaseKind::Solid => &solid,
         };
         let needs: Vec<&MeshNeed> = MESH_NEEDS.iter().filter(|m| m.feature == f.name).collect();
         if f.attachments.is_empty() && needs.is_empty() {
@@ -205,9 +166,9 @@ pub fn catalogue() -> Vec<Value> {
             "case_path": case_path,
             "switch": {
                 "path": sw.path,
-                "off": off_value(&sw.off),
+                "off": sw.off.to_json(),
                 "on": sw.on.clone().unwrap_or(Value::Null),
-                "variant": sw.variant.as_ref().map_or(Value::Null, |(k, v)| json!({"key": k, "value": v})),
+                "variant": sw.variant.as_ref().map_or(Value::Null, |v| json!({"key": v.key, "value": v.value})),
             },
             "attachments": f.attachments.iter()
                 .map(|a| json!({"path": a.path, "region_kinds": a.kinds}))
@@ -216,7 +177,7 @@ pub fn catalogue() -> Vec<Value> {
                 .map(|m| json!({"need": m.need, "property": m.property, "limit": m.limit, "checked_by": m.checked_by}))
                 .collect::<Vec<_>>(),
             "variants": variants(roots, f),
-            "validation": {"status": f.status, "items": f.items},
+            "validation": {"status": f.validation.status, "items": f.validation.items},
         });
         if f.name == "boundary_conditions" {
             e["patch_kinds"] = json!({"needs_entry": PATCH_KINDS_NEED_ENTRY, "no_entry": PATCH_KINDS_NO_ENTRY});
@@ -243,9 +204,8 @@ pub fn list(args: &Value) -> Result<Value, String> {
         .into_iter()
         .filter(|e| case.is_none_or(|c| e["case"] == c))
         .collect();
-    let doc: Value = serde_json::from_str(BUILTIN_REGISTRY).map_err(|e| e.to_string())?;
     let mut page = json!({
-        "registry": {"format": doc["format"], "version": doc["version"]},
+        "registry": {"format": FORMAT, "version": VERSION},
         "features_total": all.len(),
         "offset": offset,
         "next_offset": Value::Null,

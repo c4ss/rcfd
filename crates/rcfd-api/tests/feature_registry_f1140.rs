@@ -5,7 +5,7 @@
 //! (ADR 0963), which stays as it is. Each test prints its numbers and `met` or `MISSED` before its one assertion.
 
 use rcfd_api::case::{Case, Diagnostic};
-use rcfd_api::features::{eval, Condition, Feature, FeatureRegistry, BUILTIN_REGISTRY};
+use rcfd_api::features::{Cond, Condition, Feature, FeatureRegistry, BUILTIN_REGISTRY};
 use rcfd_api::turb::Role;
 use rcfd_core::settings::SettingsTree;
 use serde_json::{json, Value};
@@ -649,10 +649,10 @@ fn boundaries_where(c: &Value) -> Option<Value> {
 #[test]
 fn y3_role_predicates_agree_with_turb_role() {
     let reg = FeatureRegistry::builtin();
-    let pred = |id: &str| -> Value {
+    let pred = |id: &str| -> Cond {
         let (_, _, c) = condition(&reg, id).unwrap_or_else(|| panic!("{id} not in the registry"));
-        let w = boundaries_where(&c.when).unwrap_or_else(|| panic!("{id} has no count over boundaries"));
-        json!({"count": "boundaries", "where": w, "op": "gt", "value": 0})
+        let w = boundaries_where(c.when.json()).unwrap_or_else(|| panic!("{id} has no count over boundaries"));
+        Cond::try_from(json!({"count": "boundaries", "where": w, "op": "gt", "value": 0})).expect("a condition")
     };
     let (wall, inlet) = (pred("bp_tu_rsm_wall"), pred("bp_tu_rsm_inlet"));
     let values = [
@@ -677,8 +677,8 @@ fn y3_role_predicates_agree_with_turb_role() {
                         let case = case_of(&json!({"turbulence": {"model": m}, "boundaries": {"b": entry}}));
                         let settings = case.tree().to_json();
                         let role = rcfd_api::turb::role(&case, "b");
-                        let w = eval(&wall, &settings, None) == Some(true);
-                        let i = eval(&inlet, &settings, None) == Some(true);
+                        let w = wall.eval(&settings, None) == Some(true);
+                        let i = inlet.eval(&settings, None) == Some(true);
                         let ok = w == (role == Role::Wall) && i == (role == Role::Inlet);
                         n += 1;
                         agree += usize::from(ok);

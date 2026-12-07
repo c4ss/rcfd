@@ -113,14 +113,14 @@ fn schema_problems(entries: &[Value]) -> Vec<String> {
 
 /// The variant paths of a registry feature by ADR 0989 D5, through the independent walk.
 fn expected_variant_paths(f: &rcfd_api::features::Feature) -> BTreeSet<String> {
-    let roots = json_roots(&f.case);
+    let roots = json_roots(f.case.name());
     let mut out = BTreeSet::new();
     let sw = &f.switch;
     if matches!(sw.off, Off::Value(_)) && jnode(&roots, &sw.path).is_some_and(|n| n.get("enum").is_some()) {
         out.insert(sw.path.clone());
     }
-    if let Some((key, _)) = &sw.variant {
-        let p = format!("{}.{{name}}.{key}", sw.path);
+    if let Some(v) = &sw.variant {
+        let p = format!("{}.{{name}}.{}", sw.path, v.key);
         if jnode(&roots, &p).is_some_and(|n| n.get("enum").is_some()) {
             out.insert(p);
         }
@@ -149,8 +149,7 @@ fn expected_names(case: Option<&str>) -> Vec<String> {
         .collect();
     reg.features
         .iter()
-        .filter(|f| f.case == "flow" || f.case == "solid")
-        .filter(|f| case.is_none_or(|c| f.case == c))
+        .filter(|f| case.is_none_or(|c| f.case.name() == c))
         .filter(|f| !f.attachments.is_empty() || needs.contains(f.name.as_str()))
         .map(|f| f.name.clone())
         .collect()
@@ -400,7 +399,7 @@ fn l3_each_entry_has_path_kinds_needs_variants_and_status() {
         };
         let want_sw = json!({
             "path": sw.path, "off": off, "on": sw.on.clone().unwrap_or(Value::Null),
-            "variant": sw.variant.as_ref().map_or(Value::Null, |(k, v)| json!({"key": k, "value": v}))
+            "variant": sw.variant.as_ref().map_or(Value::Null, |v| json!({"key": v.key, "value": v.value}))
         });
         if e["switch"] != want_sw {
             bad.push(format!("{name}: switch {} not {want_sw}", e["switch"]));
@@ -413,7 +412,7 @@ fn l3_each_entry_has_path_kinds_needs_variants_and_status() {
         if e["attachments"] != json!(want_att) {
             bad.push(format!("{name}: attachments differ from the registry's"));
         }
-        if e["validation"] != json!({"status": f.status, "items": f.items}) {
+        if e["validation"] != json!({"status": f.validation.status, "items": f.validation.items}) {
             bad.push(format!(
                 "{name}: validation {} differs from the registry's",
                 e["validation"]
@@ -436,8 +435,8 @@ fn l3_each_entry_has_path_kinds_needs_variants_and_status() {
                     .find(|c| c.id.as_deref() == Some("mr_revolution"))
                     .expect("mr_revolution");
                 let okk = needs.iter().any(|n| {
-                    json!(format!("$mesh.{}", n["property"].as_str().unwrap_or(""))) == cond.when["path"]
-                        && n["limit"].as_f64() == cond.when["value"].as_f64()
+                    json!(format!("$mesh.{}", n["property"].as_str().unwrap_or(""))) == cond.when.json()["path"]
+                        && n["limit"].as_f64() == cond.when.json()["value"].as_f64()
                         && n["limit"].as_f64() == Some(1e-6)
                 }) && need_text("surface of revolution");
                 if !okk {
