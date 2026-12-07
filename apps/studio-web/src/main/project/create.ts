@@ -1,6 +1,6 @@
-// F-835: a new project, made by the engine (ADR 0731): `rcfd project init <folder>`, which calls rcfd_project's
+// A new project, made by the engine: `rcfd project init <folder>`, which calls rcfd_project's
 // Project::create unchanged (the MCP equivalent is `create_project`). The Studio never writes rcfd-project.json itself
-// (G4, G12): it only runs the command and reads its answer.
+// It only runs the command and reads its answer.
 //
 // The `rcfd` is the one beside the engine's project server (as the runner is, home.ts), never one from PATH.
 import { existsSync } from 'node:fs';

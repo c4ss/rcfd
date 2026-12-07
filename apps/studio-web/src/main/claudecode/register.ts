@@ -1,4 +1,4 @@
-// Claude Code for the open project (ADR 0801 Addendum 23): the Studio embeds no Claude Code. It registers the engine's
+// Claude Code for the open project: the Studio embeds no Claude Code. It registers the engine's
 // project server with Claude Code itself and opens Claude Code in a terminal in the project folder; what Claude Code
 // then changes through the server comes back on the engine's change feed like any writer's (src/main/project/session.ts).
 //

@@ -1,4 +1,4 @@
-// Opens Claude Code in a terminal window in the project folder (ADR 0801 Addendum 23, "Open Claude Code here"), and runs
+// Opens Claude Code in a terminal window in the project folder, and runs
 // `claude` for the registration (./register.ts). Nothing is embedded: the terminal is the system's.
 //
 // - Windows: Windows Terminal when it is installed (`wt.exe -d <folder> <claude>`; wt.exe is the app alias in

@@ -1,4 +1,4 @@
-// The main-process end of the run port (F-810, src/shared/run.ts): every message the renderer's preload script sends is
+// The main-process end of the run port: every message the renderer's preload script sends is
 // checked here before the engine is asked. A request must have exactly the fields of its operation; a run is a run id
 // (RUN_ID), a step a non-negative safe integer. The open project's read-only project server answers (series.ts).
 //
@@ -14,7 +14,7 @@ import type { PartPort } from '../port.js';
 export interface RunSource {
   query(): Query | null;
   now(): string;
-  /** F-837: the open project's folder (null: none), its runner's budgets (through the engine), the system's opener and the picture of the page. */
+  /** The open project's folder (null: none), its runner's budgets (through the engine), the system's opener and the picture of the page. */
   readonly extras?: {
     folder(): string | null;
     budgets: RunnerBudgetsEngine;
@@ -57,14 +57,12 @@ export function parseRunRequest(raw: unknown): ParsedRun {
       return { ok: true, request: { op, id, run, step } };
     }
     case 'compare': {
-      // F-815
       if (keys !== 'id,op,other,run') return bad('compare: takes exactly a run and another run');
       const other = raw['other'];
       if (!runOk || typeof other !== 'string' || !RUN_ID.test(other)) return bad('compare: both runs must be run ids (letters, digits, ".", "_" and "-", at most 128)');
       if (other === run) return bad('compare: the two runs must differ');
       return { ok: true, request: { op, id, run, other } };
     }
-    // F-837
     case 'log':
     case 'openReport':
       if (keys !== 'id,op,run') return bad(`${op}: takes exactly a run`);
@@ -174,7 +172,7 @@ export class RunPortBridge {
     }
   }
 
-  /** F-837's operations that ask the engine about the runner's budgets, write a PNG the user names, or open a program, in the main process. */
+  /** 's operations that ask the engine about the runner's budgets, write a PNG the user names, or open a program, in the main process. */
   private async extra(r: Extract<RunRequest, { op: 'savePng' | 'budgets' | 'setBudgets' | 'undoBudgets' | 'openReport' }>): Promise<RunReply> {
     const x = this.source.extras;
     if (!x) return { ok: false, error: { code: 'io', message: 'this window cannot read or write files' } };

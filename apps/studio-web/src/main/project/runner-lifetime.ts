@@ -24,7 +24,7 @@ import {
 /**
  * The environment of a process the Studio starts that may start the project's runner (`rcfd-runner ensure`, its own
  * rcfd-mcp): the Studio's, with RCFD_RUNNER_STARTED_BY=studio:<this pid>, so the runner's record says this Studio started
- * it (Q-RL-2). Only those processes get it: Claude Code and the CLI the user runs do not.
+ * it. Only those processes get it: Claude Code and the CLI the user runs do not.
  */
 export function runnerStarterEnv(env: NodeJS.ProcessEnv = process.env, pid: number = process.pid): NodeJS.ProcessEnv {
   return { ...env, [STARTED_BY_ENV]: studioStartedBy(pid) };
@@ -60,7 +60,7 @@ export async function readRunnerSeen(folder: string, alive: (pid: number) => boo
     const j = JSON.parse(text) as { pid?: unknown; started?: unknown; started_by?: unknown; studio_pid?: unknown };
     if (!Number.isSafeInteger(j.pid) || (j.pid as number) <= 0 || typeof j.started !== 'string') return undefined;
     if (!alive(j.pid as number)) return null;
-    // Q-RL-2: who started it (additive; an older runner's record has neither field)
+    // Who started it (additive; an older runner's record has neither field)
     return {
       pid: j.pid as number,
       started: j.started,

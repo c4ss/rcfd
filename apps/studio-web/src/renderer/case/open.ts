@@ -1,4 +1,4 @@
-// Opening a case file into the editor (F-812): the engine's hash of the file, a service session made from it, and the
+// Opening a case file into the editor: the engine's hash of the file, a service session made from it, and the
 // binding of the two in the main process (src/shared/case.ts).
 import type { CaseBinding } from '../../shared/case.js';
 import { dispatch } from '../actions/index.js';
@@ -34,7 +34,7 @@ export async function openCase(path: string, attempts = 3): Promise<Opened> {
   for (let i = 0; i < attempts; i++) {
     const p = await caseDoor.prepare(path);
     if (!p.ok) return { ok: false, failure: { message: p.error.message, diagnostics: [], code: p.error.code } };
-    // opening a file is not an edit: it stays out of the undo history (F-829); Close the session is the way back
+    // opening a file is not an edit: it stays out of the undo history; Close the session is the way back
     const c = await dispatch('session.create', { path: p.result.file }, { undo: false });
     if (!c.ok) return { ok: false, failure: { message: c.error.message, diagnostics: diags(c.error.data), code: c.error.code } };
     const session = (c.result as { session?: unknown }).session;
@@ -49,7 +49,7 @@ export async function openCase(path: string, attempts = 3): Promise<Opened> {
 }
 
 /**
- * ADR 0737: opens one case file outside a project: the main process's open dialog, a service session made from the
+ * Opens one case file outside a project: the main process's open dialog, a service session made from the
  * file (`session.create {path}`), and the binding, whose hash is the one the service's journal recorded when it read the
  * file. Null when the dialog was cancelled.
  */

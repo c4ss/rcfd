@@ -1,4 +1,4 @@
-// The case schema as the settings surface reads it (F-825, G2, G15): a model built at run time from the engine's
+// The case schema as the settings surface reads it: a model built at run time from the engine's
 // `settings.schema` reply, never from a list of keys kept in the Studio. Pure functions only (no DOM, no React), so the
 // unit tests run them in Node against a test schema and against the real engine's schema.
 //
@@ -9,13 +9,13 @@
 // `description`, and for a number with a physical dimension `x-rcfd-si-dimension` (stored in SI), or a display unit
 // `x-rcfd-unit`. Anything else a later schema adds becomes a JSON control, so every key still gets one.
 //
-// With `settings.schema {ui: true}` (a service started with `rcfd serve --ui`, ADR 0730) the root carries `x-rcfd-ui`
+// With `settings.schema {ui: true}` the root carries `x-rcfd-ui`
 // and a node may carry the engine's UI metadata: `x-rcfd-label` (a short name), `x-rcfd-help` (one line, with
 // `x-rcfd-help-from` when it is the first sentence of the docs or of the description), `x-rcfd-advanced` (one step away),
 // `x-rcfd-recommended` ({minimum, maximum, source}: a usual range, always with its source) and `x-rcfd-see` (the docs
-// heading). The Studio shows them as the engine wrote them and keeps none of its own (G2, G19).
+// heading). The Studio shows them as the engine wrote them and keeps none of its own.
 //
-// The Studio checks nothing here (G2): `encode` turns typed text into the JSON value to send (a number when the text is a
+// The Studio checks nothing here: `encode` turns typed text into the JSON value to send (a number when the text is a
 // number, otherwise the text, which the engine may read as a value with a unit or refuse), and the engine's reply says
 // whether it was taken.
 import type { JsonValue } from '../../shared/actions/params.js';
@@ -31,7 +31,7 @@ interface Common {
   readonly name: string;
   /** The schema path, dotted, with `*` for each named entry (the id of the inventory without `case:`). */
   readonly pattern: string;
-  /** The engine's description of the key (G19), or ''. */
+  /** The engine's description of the key, or ''. */
   readonly description: string;
   /** `x-rcfd-label`: the engine's short name of the key, when it gives one. */
   readonly label?: string;
@@ -41,7 +41,7 @@ interface Common {
   readonly helpFrom?: string;
   /** `x-rcfd-see`: the docs page and heading that explain the key (`case-schema.md#turbulence`). */
   readonly see?: string;
-  /** `x-rcfd-advanced`: one step away in the learner-first layout (G15: never hidden for good). */
+  /** `x-rcfd-advanced`: one step away in the learner-first layout. */
   readonly advanced: boolean;
 }
 
@@ -144,7 +144,7 @@ export function fieldOrder(node: SchemaNode): string[] {
   return [...required, ...props.filter((k) => !required.includes(k))];
 }
 
-/** The UI metadata every node may carry (ADR 0730). */
+/** The UI metadata every node may carry. */
 function meta(node: SchemaNode): Pick<Common, 'label' | 'help' | 'helpFrom' | 'see' | 'advanced'> {
   const out: { -readonly [K in keyof Common]?: Common[K] } = { advanced: node['x-rcfd-advanced'] === true };
   if (typeof node['x-rcfd-label'] === 'string' && node['x-rcfd-label'] !== '') out.label = node['x-rcfd-label'];

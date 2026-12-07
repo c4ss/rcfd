@@ -1,6 +1,6 @@
 // Table (DESIGN.md Components, Runs table): sortable columns, 48px rows ruled by silver hairlines. The selected row
 // turns sky-wash, boxed with inset ink lines; a failed row keeps its fail-wash. Thin, styled wrappers of the React Aria
-// table parts, so surfaces (F-806 runs table and later) compose their own columns and cells.
+// table parts, so surfaces compose their own columns and cells.
 //
 // Keyboard: arrows move between rows and cells, Space or Enter selects a row, Enter on a sortable column head sorts.
 import type { ReactNode } from 'react';

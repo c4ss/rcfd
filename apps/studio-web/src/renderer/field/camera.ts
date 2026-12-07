@@ -1,4 +1,4 @@
-// The field viewport's camera (F-808; ADR 0801 Addendum 22, the maintainer's choice of 2026-11-17: Unity's scene-view
+// The field viewport's camera (: Unity's scene-view
 // scheme), as pure maths with no three.js, DOM or React, so tests/unit/field-camera.spec.ts checks it without a window.
 // FieldCanvas.tsx turns pointer and key events into these calls and copies the state onto its three.js camera.
 //
@@ -134,7 +134,7 @@ export function faceOnRotation(axis: Axis): Quat {
   }
 }
 
-/** The three-quarter view of a 3D domain (z up), as the view was fitted before Addendum 22. */
+/** The three-quarter view of a 3D domain (z up), as the view was fitted before. */
 export const THREE_QUARTER: Vec3 = normalize([-1, 1.6, -1.1]);
 
 // ---- the controller
@@ -150,7 +150,7 @@ export const FLY_FAST = 4;
 export const WHEEL_BASE = 1.0015;
 /** The + and - keys scale it by this (in by its inverse). */
 export const ZOOM_KEY = 1.1;
-/** The frame's margin around the domain (the fitted view of F-808). */
+/** The frame's margin around the domain. */
 export const FRAME_MARGIN = 1.08;
 
 export interface CameraState {

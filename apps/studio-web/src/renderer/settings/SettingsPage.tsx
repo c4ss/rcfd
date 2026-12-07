@@ -1,9 +1,9 @@
-// The case settings page at #/settings and #/settings/<session> (F-825): the header band with the session in use, the
+// The case settings page at #/settings and #/settings/<session>: the header band with the session in use, the
 // schema-driven surface for that session, and the disclaimer footer. It reads the engine's schema once per service
 // instance (settings.schema), lists the service's sessions (session.list), makes a session from the engine's defaults
 // (session.create), and passes the service's events on to the surface so a change made by another writer shows.
-// Loaded on demand from main.tsx. F-829: undo and redo of the session's edits in the header band, and Close session,
-// which cannot be undone, asks first in words that name what is lost. F-837 (the maintainer, 2026-11-17): when the
+// Loaded on demand from main.tsx.: undo and redo of the session's edits in the header band, and Close session,
+// which cannot be undone, asks first in words that name what is lost.: when the
 // session holds case-editor changes not saved, Close session asks with the shared save-or-discard prompt
 // (../case/closeGuard.tsx: Save and close, Close and lose them, Keep editing) instead of that question.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -43,7 +43,7 @@ export default function SettingsPage() {
   const [session, setSession] = useState<string | null>(() => sessionFromHash(location.hash));
   const [epochs, setEpochs] = useState({ settings: 0, state: 0 });
   const [createError, setCreateError] = useState<string | null>(null);
-  /** Close session asked: what closing loses, in words (F-829). */
+  /** Close session asked: what closing loses, in words. */
   const [closing, setClosing] = useState<{ session: string; loss: string } | null>(null);
   const [closeError, setCloseError] = useState<string | null>(null);
 
@@ -89,7 +89,7 @@ export default function SettingsPage() {
   }, [connected, instance, listSessions]);
 
   // the service's events: settings changes of the session in use (from anyone), run states, sessions made and closed.
-  // One subscription per connection and service instance, whatever session is shown (F-852, ADR 0781): the listener
+  // One subscription per connection and service instance, whatever session is shown: the listener
   // reads the session through a reference. Subscribing again at each change of session left an interval in which a
   // batch the main process had already posted to the old subscription found no listener here and was lost, and with it
   // the `created` of the session Redo had just made, so the page kept saying that session was not on the service.
@@ -143,7 +143,7 @@ export default function SettingsPage() {
 
   const askClose = async (id: string) => {
     setCloseError(null);
-    // F-837: unsaved case edits of this session are asked about by the shared prompt; a choice there is the answer
+    // Unsaved case edits of this session are asked about by the shared prompt; a choice there is the answer
     const guard = await confirmClose({ kind: 'session', session: id });
     if (guard === 'cancel') return;
     if (guard !== 'clean') {
@@ -235,7 +235,7 @@ export default function SettingsPage() {
         </div>
         <h1 className="st-title">Case settings</h1>
         <div className="st-top-right">
-          {/* G22: a connected service is the normal state and is said to readers; any other state is shown */}
+          {/* A connected service is the normal state and is said to readers; any other state is shown */}
           {service && service.status !== 'connected' ? (
             <span className="st-conn" data-words="exception">
               Service {service.status}
@@ -256,7 +256,7 @@ export default function SettingsPage() {
             <IconButton variant="ghost" icon="close" label="Close session" onPress={() => void askClose(session)} />
           )}
           {connected && <UndoControls scope={session} onRenamed={(_from, to) => choose(to)} />}
-          {/* F-818: the Studio's settings (the theme among them), an icon with no word at rest (G22) */}
+          {/* The Studio's settings (the theme among them), an icon with no word at rest */}
           <IconButton variant="ghost" icon="settings" label="Settings" onPress={() => void (location.hash = STUDIO_SETTINGS_HASH)} />
         </div>
       </header>

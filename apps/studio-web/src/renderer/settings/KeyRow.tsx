@@ -1,9 +1,9 @@
-// One case key as a row (F-825): its name with its unit, the engine's description, a control made from its schema node,
+// One case key as a row: its name with its unit, the engine's description, a control made from its schema node,
 // its default and range, whether the case set it, and the engine's message when a change was refused. The control kind
 // comes from the schema (schema.ts): a switch for a boolean, a select for an enumeration, a text field for the rest.
-// F-826, F-830 (ADR 0730): with the engine's UI metadata the row is named by the engine's label (the key's path stays
+// With the engine's UI metadata the row is named by the engine's label (the key's path stays
 // beside it), its tooltip is the engine's one line of help, and its focus detail adds the usual range with the source the
-// engine cites and the docs heading that explains it (G19). None of these words is the Studio's.
+// engine cites and the docs heading that explains it. None of these words is the Studio's.
 import { useId, useState, type KeyboardEvent } from 'react';
 import { Button, Select, StatePictogram, Switch, TextField } from '../ui/index.js';
 import { useSettings } from './context.js';
@@ -37,7 +37,7 @@ export function KeyRow({ leaf, path, label }: KeyRowProps) {
   const accessibleName = unit ? `${path}, ${unit}` : path;
   const name = label ?? leaf.label ?? (leaf.name === '*' ? (path.split('.').pop() ?? path) : leaf.name);
   const usual = recommendedText(leaf);
-  // the tooltip: the engine's one line of help, else its description (G19)
+  // the tooltip: the engine's one line of help, else its description
   const tip = leaf.help ?? leaf.description;
   const dimension = leaf.siDimension ?? leaf.item?.siDimension;
   const describedBy = [descId, error ? errId : null].filter(Boolean).join(' ');
@@ -98,7 +98,7 @@ export function KeyRow({ leaf, path, label }: KeyRowProps) {
             {path}
           </span>
         )}
-        {/* G22: the engine's description is the field's description, shown as focus detail (and in the name's tooltip) */}
+        {/* The engine's description is the field's description, shown as focus detail (and in the name's tooltip) */}
         <p className="st-key-desc st-key-detail" id={descId}>
           {leaf.help && leaf.help !== leaf.description && <span className="st-key-help">{leaf.help}</span>}
           {leaf.description || 'The schema gives no description of this key.'}
@@ -143,7 +143,7 @@ export function KeyRow({ leaf, path, label }: KeyRowProps) {
           </span>
         )}
       </div>
-      {/* G22: what is not at rest stays visible: a change on its way, and a set key's Reset (the word Set is for readers) */}
+      {/* What is not at rest stays visible: a change on its way, and a set key's Reset (the word Set is for readers) */}
       {(pending || set) && (
         <div className="st-key-meta">
           {pending && <span>Sending to the engine</span>}
@@ -164,8 +164,8 @@ export function KeyRow({ leaf, path, label }: KeyRowProps) {
 }
 
 /**
- * A change the engine refused because another writer changed the value since this page read it (ADR 0736 P2, 1007):
- * both values and two choices; nothing is sent until the user picks one (F-829, G18).
+ * A change the engine refused because another writer changed the value since this page read it:
+ * both values and two choices; nothing is sent until the user picks one.
  */
 export function ConflictNote({ path }: { path: string }) {
   const c = useSettings();
@@ -200,7 +200,7 @@ interface TextControlProps {
 /**
  * A text field that sends on Enter or when focus leaves, and goes back to the engine's value on Escape. Before it sends,
  * it reads the engine's value again: when another writer changed it after the typing began, nothing is sent and the
- * field asks which to keep (F-829, G18).
+ * field asks which to keep.
  */
 function TextControl({ leaf, path, shown, name, describedBy, invalid }: TextControlProps) {
   const c = useSettings();

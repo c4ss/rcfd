@@ -40,24 +40,24 @@ export interface BridgeHome {
   /** What a close means for the open project's runner (optional so that a home without it answers NO_PLAN). */
   runnerPlan?(): Promise<RunnerPlan>;
   dismiss(): void;
-  /** F-807: a run-control action (the home answers it; optional so that a home without run control refuses it). */
+  /** A run-control action (the home answers it; optional so that a home without run control refuses it). */
   action?(id: string, params: Readonly<Record<string, unknown>>): Promise<RunActionResult>;
-  /** F-832: cancels the opening that is going; true when there was one. */
+  /** Cancels the opening that is going; true when there was one. */
   cancelOpen?(): boolean;
-  /** F-835: makes a project with the engine and opens it (optional so that a home without it refuses it). */
+  /** Makes a project with the engine and opens it (optional so that a home without it refuses it). */
   create?(where: CreateWhere): Promise<unknown>;
-  /** ADR 0736: a trash operation of the engine on the open project (optional so that a home without it refuses it). */
+  /** A trash operation of the engine on the open project (optional so that a home without it refuses it). */
   trash?(what: TrashWhat, params: Readonly<Record<string, unknown>>): Promise<TrashOutcome>;
-  /** F-848: the user's run sites (optional so that a home without it answers that there are none). */
+  /** The user's run sites (optional so that a home without it answers that there are none). */
   sites?(what: SiteOp, name?: string): Promise<unknown>;
 }
 
-/** ADR 0801 Addendum 23: Claude Code's registration and launch (src/main/claudecode/register.ts). */
+/** Claude Code's registration and launch (src/main/claudecode/register.ts). */
 export interface BridgeClaudeCode {
   do(what: ClaudeCodeWhat): Promise<unknown>;
 }
 
-/** F-807: the longest action id the port accepts, and the most bytes of an action's parameters as JSON. */
+/** The longest action id the port accepts, and the most bytes of an action's parameters as JSON. */
 export const MAX_ACTION_CHARS = 64;
 export const MAX_ACTION_PARAMS_BYTES = 64 * 1024;
 
@@ -270,7 +270,7 @@ export class ProjectPortBridge {
             : ({
                 ok: false,
                 request: null,
-                failure: { code: 'engine', problem: 'This Studio has no run control.', recovery: 'Start a Studio built with F-807 or later.', engine: null },
+                failure: { code: 'engine', problem: 'This Studio has no run control.', recovery: 'Start a newer Studio.', engine: null },
               } satisfies RunActionResult);
           break;
         case 'sites':

@@ -1,12 +1,12 @@
-// Starting `rcfd serve` for the Studio, and finding it again after the Studio restarts (docs/studio-guardrails.md G7).
+// Starting `rcfd serve` for the Studio, and finding it again after the Studio restarts.
 //
-// The service is started detached, on loopback with an ephemeral port (`--addr 127.0.0.1:0`, G10), with its output
+// The service is started detached, on loopback with an ephemeral port, with its output
 // going to a log file rather than a pipe: a pipe would break when the Studio exits, and the service must be able to
 // outlive the Studio when it holds sessions. The address it prints ("rcfd service listening on <addr>") is read from
 // that file. `service.json` in the state directory records the address and process id, so that the next start of the
 // Studio attaches to the same service instead of starting a second one.
 //
-// Session journals (F-828 E-828c, ADR 0735 decision D1): the service is started with `--journal-dir <state dir>/journals`,
+// Session journals: the service is started with `--journal-dir <state dir>/journals`,
 // so the engine keeps each session's journal (`<session>-<created>.journal.json`) that `rcfd run --journal` runs. The
 // Studio writes no journal file itself (D-L1). With a sandbox root (`--root`) that does not hold the state directory the
 // flag is left out, since the service would refuse a journal folder outside its sandbox; journal.get then has no file.
@@ -92,7 +92,7 @@ export async function removeRecord(stateDir: string): Promise<void> {
 }
 
 /**
- * What the starter of a process is told while it starts (F-892, ADR 0789). The Studio's quit must never leave a service
+ * What the starter of a process is told while it starts. The Studio's quit must never leave a service
  * that is being started: between "the quit has begun" and "the child is known" there is no await.
  */
 export interface StartHooks {
@@ -111,7 +111,7 @@ export const START_CANCELLED = 'the start was cancelled before the service was s
  * prints no address within `timeoutMs`.
  */
 export function startService(rcfd: string, root: string | null, stateDir: string, timeoutMs = 20_000, hooks: StartHooks = {}): Promise<StartedService> {
-  // ADR 0730 P4: --ui switches on the engine's UI metadata and help (settings.schema {ui: true}, help.*)
+  // --ui switches on the engine's UI metadata and help (settings.schema {ui: true}, help.*)
   const journals = journalDirFor(stateDir, root);
   const args = ['serve', '--addr', '127.0.0.1:0', '--ui', ...(root ? ['--root', root] : []), ...(journals ? ['--journal-dir', journals] : [])];
   return startProcess(rcfd, args, stateDir, timeoutMs, hooks);

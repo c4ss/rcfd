@@ -1,12 +1,12 @@
-// Run sites in the main process (F-848, ADR 0739 phase 1; src/shared/sites.ts): the engine's `rcfd site list --json`
+// Run sites in the main process: the engine's `rcfd site list --json`
 // and `rcfd site check <name> [--confirm]`, the remote start (`rcfd-runner start ... --site <name> --no-runner`), the
 // Where choice the Studio remembers per project in its user data, and the link state of each remote run read from the
 // files the local runner writes into its folder.
 //
 // While the sites file is absent no engine program runs and no file is written: the Studio at rest with no sites file
-// looks and acts as before F-848 (P9, G22). The one read it adds is each listed run's run.json `site`, once per run and
+// looks and acts as before. The one read it adds is each listed run's run.json `site`, once per run and
 // session, so that a remote run keeps its badge when its site, or the whole file, is gone (P7); a local run adds nothing
-// to the view. The `rcfd` and `rcfd-runner` are the ones beside the engine's project server, never from PATH (F-805
+// to the view. The `rcfd` and `rcfd-runner` are the ones beside the engine's project server, never from PATH (
 // D3). No Electron import: the unit tests drive it with fakes.
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -54,7 +54,7 @@ export interface CliAnswer {
 
 /**
  * Runs `exe args` with the null device as its standard input and resolves with its answer (never rejects). A program
- * that leaves a child holding its streams (Windows handle inheritance, ADR 0146) is answered 2 s after its exit.
+ * that leaves a child holding its streams is answered 2 s after its exit.
  */
 export function engineCommand(exe: string, args: readonly string[], cwd: string | undefined, timeoutMs: number): Promise<CliAnswer> {
   return new Promise((resolve) => {

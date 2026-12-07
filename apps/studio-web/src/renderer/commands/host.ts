@@ -1,6 +1,6 @@
-// Where the command palette finds the commands a surface runs itself (F-831). A command that needs a surface's own state
+// Where the command palette finds the commands a surface runs itself. A command that needs a surface's own state
 // (going to Runs needs the open project's view, saving needs the case editor's session) is run by that surface: while
-// it is mounted it registers a handler for the command's id, with what makes it unavailable now and why (G19). The
+// it is mounted it registers a handler for the command's id, with what makes it unavailable now and why. The
 // palette asks `commandHandler(id)`; with none registered the command is unavailable, and the palette says what to
 // open first.
 //

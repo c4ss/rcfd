@@ -1,24 +1,24 @@
-// Undo and redo of the Studio's edits (F-829, guardrail G18), built on the action log and the registry's undo hooks
-// (F-827 D7). Every change action that succeeds from the UI and has an undo hook becomes a step of its session's
+// Undo and redo of the Studio's edits, built on the action log and the registry's undo hooks
+// Every change action that succeeds from the UI and has an undo hook becomes a step of its session's
 // history: settings.set, settings.remove, session.create (a session made from the page) and mesh.refine {apply: true}. Undo dispatches the step's
 // inverse through the dispatcher (origin `undo`), redo dispatches the step's own call again (origin `redo`), so both are
-// logged, replayable and the engine's (G2, G16).
+// logged, replayable and the engine's.
 //
 // Three rules keep undo safe:
 // - Scope: one history per session (the session the edit changed, or the session session.create made). A session that
 //   closes takes its history with it; a restarted service clears every history (its sessions are gone).
 // - Conflict: before undoing (or redoing) a step the settings it left are read again; a value another writer (Claude
 //   Code, the CLI, a second window) changed since is a conflict, shown with the values on both sides and a choice,
-//   never overwritten silently (G18). The write itself carries the value the step expects as its compare-and-set base
-//   (ADR 0736 P2: settings.set and settings.remove take `base_value`), so a value another writer set between the read
+// never overwritten silently. The write itself carries the value the step expects as its compare-and-set base
+// So a value another writer set between the read
 //   and the write is refused by the engine (1007) and shown as the same conflict; a forced undo sends no base.
 // - Loss: undoing session.create closes the session, which cannot be undone in turn, so it is confirmed in words that
 //   name what is lost (loss.ts); so is an undo or redo of a settings change on a session that holds results, which the
 //   change discards.
 //
-// ADR 0736 (F-829): a step need not be a service action. A surface records an outside step (`recordStep`) with its own
+// A step need not be a service action. A surface records an outside step (`recordStep`) with its own
 // undo and redo through the engine: moving a run, its results or a case file to the project trash is undone by
-// restore_trash, through the main process, never by the Studio touching a file (G12).
+// restore_trash, through the main process, never by the Studio touching a file.
 //
 // Shared by the renderer, the main process and the tests: no Node or DOM types.
 import type { JsonValue } from './params.js';
@@ -58,7 +58,7 @@ export type Direction = 'undo' | 'redo';
 /** What an outside step's undo or redo answered: done, or the engine's refusal in its words. */
 export type StepResult = { readonly ok: true } | { readonly ok: false; readonly message: string };
 
-/** An outside step (ADR 0736): its title and the two ways it goes, each through the engine. */
+/** An outside step: its title and the two ways it goes, each through the engine. */
 export interface OutsideStep {
   /** "move runs/r-1 to the trash": the button reads "Undo: move runs/r-1 to the trash". */
   readonly title: string;
@@ -123,7 +123,7 @@ interface Step {
   after: Expectation[];
   /** What undoing it left (checked before redo). */
   before: Expectation[];
-  /** An outside step's own undo and redo (ADR 0736); the calls above are then unused. */
+  /** An outside step's own undo and redo; the calls above are then unused. */
   readonly outside?: OutsideStep;
 }
 
@@ -138,7 +138,7 @@ export const MAX_STEPS = 200;
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /**
- * A settings write of an undo or redo with its compare-and-set base (ADR 0736 P2): the value the step expects at its
+ * A settings write of an undo or redo with its compare-and-set base: the value the step expects at its
  * path; none when the step expects nothing there, or when the user chose to replace the value now (`force`).
  */
 export function withBase(c: ActionCall, expect: readonly Expectation[], force: boolean): ActionCall {
@@ -179,7 +179,7 @@ export function stepTitle(call: ActionCall, made?: string): string {
 
 /** The settings a successful call left, as the engine reported them. */
 function left(call: ActionCall, result: unknown): Expectation[] {
-  // ADR 0737: an applied Refine x2 left each count of its reply's edits at `after`; its undo (a settings.set of each
+  // An applied Refine x2 left each count of its reply's edits at `after`; its undo (a settings.set of each
   // count back to `before`) is checked against them and sends them as `base_value`, as a settings.set step's undo does
   if (call.action === 'mesh.refine') {
     if (call.params['apply'] !== true || !isObject(result) || !Array.isArray(result['edits'])) return [];
@@ -242,7 +242,7 @@ export class History {
   }
 
   /**
-   * Records an outside step (ADR 0736): one that is no service action, with its own undo and redo through the engine
+   * Records an outside step: one that is no service action, with its own undo and redo through the engine
    * (the project trash: restore_trash, then the move again). Its scope is the surface's (`project:<folder>`).
    */
   recordStep(scope: string, step: OutsideStep): void {
@@ -355,7 +355,7 @@ export class History {
         const loss = await this.lossOf(scope, step, calls);
         if (loss) return { kind: 'confirm', direction: dir, title: step.title, scope, loss };
       }
-      // 3. the calls, through the dispatcher, each settings write with the value it expects as its base (ADR 0736 P2)
+      // 3. the calls, through the dispatcher, each settings write with the value it expects as its base
       const expect = dir === 'undo' ? step.after : step.before;
       const replies: ActionReply[] = [];
       for (const c of calls) {

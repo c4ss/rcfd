@@ -1,5 +1,5 @@
-// The monitor feed of one run (F-811): the run's residual and monitor histories fetched once with `monitors.get` and then
-// by increments (ADR 0353: `since` is applied before the reply is built, so an increment of 100 samples costs 0.3 ms
+// The monitor feed of one run: the run's residual and monitor histories fetched once with `monitors.get` and then
+// by increments (: `since` is applied before the reply is built, so an increment of 100 samples costs 0.3 ms
 // where the whole history of 1e5 samples costs 80 ms). Pure code: the engine call is handed in (in the Studio it is
 // `dispatch('monitors.get', ...)` from ../actions), so the unit tests run the same code against the fake service.
 //

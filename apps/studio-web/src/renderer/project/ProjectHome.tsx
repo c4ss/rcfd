@@ -1,8 +1,8 @@
-// The project home (F-805; surface brief .impeccable/surfaces/web-src-renderer-project-projecthome-tsx-41df8cd1.md):
+// The project home:
 // the window with no project open (open a folder, the recent list) and the home of an open project folder: one ruled
 // index of what the folder holds, as the engine answers it, and a lane of every change the engine's feed reports.
 //
-// The renderer keeps no project state (G12): everything shown comes in the state the main process pushes on the
+// The renderer keeps no project state: everything shown comes in the state the main process pushes on the
 // project part of the port (through ./door.ts, src/shared/project.ts), and the page only filters it for display.
 import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type {
@@ -28,7 +28,7 @@ import { closeProject } from '../case/closeGuard.js';
 import { CaseRunButton, RunFailure } from '../runs/RunControls.js';
 import { ClaudeActivity, ClaudeCodeIcons, ClaudeCodePanel } from './claudeCode.js';
 import { requestCommand, useCommandFact, useCommandHandlers } from '../commands/host.js';
-// F-835: a folder the engine refused as no project (the learner's first path that held it was retired by ADR 0808)
+// A folder the engine refused as no project
 import { NotAProjectYet } from './NotAProject.js';
 import { DataFiles, DesignsGroup, UnsavedMark, isCaseFile, useUnsavedCases } from './HomeExtras.js';
 import { STUDIO_SETTINGS_HASH } from '../studio-settings/hash.js';
@@ -37,9 +37,9 @@ import { isTerminalState } from '../../shared/actions/runs.js';
 import { TrashButton, TrashGroup, caseTarget, resultsTarget, runTarget, trashScope } from './Trash.js';
 import './project.css';
 
-// F-810: the run workspace, loaded on demand (it brings three.js), so the project home costs nothing more at start
+// The run workspace, loaded on demand (it brings three.js), so the project home costs nothing more at start
 const RunWorkspace = lazy(() => import('../workspace/RunWorkspace.js'));
-// F-976 (ADR 0805): Claude's canvas, loaded on demand (its field and run panels bring three.js)
+// Claude's canvas, loaded on demand (its field and run panels bring three.js)
 const Canvas = lazy(() => import('../canvas/Canvas.js'));
 
 let reported = false;
@@ -61,7 +61,7 @@ function useProjectState(): ProjectState | null {
 
 const actions = projectActions;
 
-/** F-832: the scope of the project home's works (opening a project) in the work tracker. */
+/** The scope of the project home's works (opening a project) in the work tracker. */
 const WORK_SCOPE = 'project-home';
 
 /** The Unavailable chips' reason when there is no engine; the notice below them says what was looked for and what is missing. */
@@ -71,14 +71,14 @@ export function ProjectHome() {
   useEffect(reportReady, []);
   const state = useProjectState();
   const project = state?.project ?? null;
-  // F-832 (G21): an opening shows its progress and Cancel after PROGRESS_AFTER_MS; Cancel keeps what was open before
+  // An opening shows its progress and Cancel after PROGRESS_AFTER_MS; Cancel keeps what was open before
   useWorkWhile(
     state?.opening != null,
     { kind: 'project.open', scope: WORK_SCOPE, label: `Opening project ${state?.opening ?? ''}`, word: 'Opening project', onCancel: cancelOpening },
     state?.opening ?? '',
   );
   const canOpen = state === null || state.engine.configured;
-  // ADR 0801 Addendum 23: the "Use with Claude Code" panel, opened from its icon in the band or from the palette
+  // The "Use with Claude Code" panel, opened from its icon in the band or from the palette
   const [claudeOpen, setClaudeOpen] = useState(false);
   useCommandHandlers({ 'claude_code.show': { run: () => setClaudeOpen(true) } });
   return (
@@ -117,11 +117,11 @@ export function ProjectHome() {
             <IconButton variant="ghost" icon="close" label="Close project" onPress={() => void closeProject()} />
           </div>
         )}
-        {/* F-831: the command palette, also from the pointer */}
+        {/* The command palette, also from the pointer */}
         <div className="ph-top-commands">
-          {/* F-818: the Studio's settings (the theme among them), an icon with no word at rest (G22) */}
+          {/* The Studio's settings (the theme among them), an icon with no word at rest */}
           <IconButton variant="ghost" icon="settings" label="Settings" onPress={() => void (location.hash = STUDIO_SETTINGS_HASH)} />
-          {/* G20, G22 (approved 2026-11-17): the shortcut is the button's description, not part of its name or text */}
+          {/* (approved 2026-11-17): the shortcut is the button's description, not part of its name or text */}
           <Button variant="ghost" onPress={() => requestCommand('palette.open')} aria-keyshortcuts="Control+K" aria-describedby="ph-commands-keys">
             Commands
           </Button>
@@ -136,7 +136,7 @@ export function ProjectHome() {
       </main>
       <footer className="ph-foot">
         <span data-words="disclaimer">Early-stage software. Not validated for engineering decisions or for safety-critical use. No warranty.</span>
-        {/* G22: the footer's normal facts are said to readers; the disclaimer is the only standing text */}
+        {/* The footer's normal facts are said to readers; the disclaimer is the only standing text */}
         <Quiet>{project ? 'Read through the engine, read-only; runs started through the runner' : 'rcfd Studio'}</Quiet>
       </footer>
     </div>
@@ -145,7 +145,7 @@ export function ProjectHome() {
 
 function LiveWord({ view }: { view: ProjectView }) {
   return view.liveness.live ? (
-    // G22: live is the normal state: the mark alone, the word its name and tooltip
+    // Live is the normal state: the mark alone, the word its name and tooltip
     <span className="ph-live" role="status" aria-label="Live" title="Live: what the folder holds is kept up to date as the engine reports changes">
       <span className="ph-live-mark" aria-hidden="true" />
     </span>
@@ -164,7 +164,7 @@ function NoProject({ state }: { state: ProjectState | null }) {
   return (
     <div className="ph-empty">
       <section className="ph-empty-main" aria-labelledby="ph-title">
-        {/* G22: no project open is the normal first state: the action carries it; what a project is, is said to readers */}
+        {/* No project open is the normal first state: the action carries it; what a project is, is said to readers */}
         <h1 id="ph-title" className="sr-only">
           No project open
         </h1>
@@ -179,7 +179,7 @@ function NoProject({ state }: { state: ProjectState | null }) {
               <Button variant="primary" icon="plus" onPress={actions.pick} isDisabled={state?.opening != null} aria-describedby="ph-what">
                 Open project folder…
               </Button>
-              {/* F-835: the engine makes the project (rcfd project init), then it opens. G22: an icon at rest, its name
+              {/* The engine makes the project (rcfd project init), then it opens.: an icon at rest, its name
                   and tooltip "New project…", so the empty home keeps its budget of six words */}
               <IconButton icon="new-project" label="New project…" onPress={actions.create} isDisabled={state?.opening != null} aria-describedby="ph-new-what" />
               <Quiet id="ph-new-what">Choose or make a folder; the engine makes it a project, and it opens.</Quiet>
@@ -298,7 +298,7 @@ function FailureNotice({ failure, recent }: { failure: OpenFailure; recent: read
           </Button>
         </div>
       </Notice>
-      {/* F-813: what the folder is missing and the next step, beside the failure */}
+      {/* What the folder is missing and the next step, beside the failure */}
       {failure.kind === 'not_a_project' && <NotAProjectYet failure={failure} />}
     </>
   );
@@ -317,7 +317,7 @@ const DESCRIBE: Record<Exclude<Kind, 'all'>, string> = {
 
 type View = 'home' | 'runs' | 'workspace' | 'canvas';
 
-/** F-831: puts the focus on the first element that matches, once the view has changed (G8: the focus follows a command). */
+/** Puts the focus on the first element that matches, once the view has changed. */
 function focusLater(...selectors: string[]): void {
   requestAnimationFrame(() =>
     requestAnimationFrame(() => {
@@ -330,24 +330,24 @@ function focusLater(...selectors: string[]): void {
 }
 
 /**
- * An open project: three views under the header band, Home (the index of the folder, F-805), Runs (F-806) and the run
- * workspace (F-810), which share the selected run. The header's Claude Code activity line (ADR 0801 Addendum 23) opens
+ * An open project: three views under the header band, Home, Runs and the run
+ * workspace, which share the selected run. The header's Claude Code activity line opens
  * a run in Runs or shows a file on Home through the handlers registered here (`go.runs`, `home.show_path`).
  */
 function OpenProject({ view, state }: { view: ProjectView; state: ProjectState }) {
   const [tab, setTab] = useState<View>('home');
   // the selected run belongs to the project view, so it survives a switch of view; it is display state, not project state
   const [run, setRun] = useState<string | null>(null);
-  // F-807: a case run from the home is followed in the Runs view
+  // A case run from the home is followed in the Runs view
   const onStarted = (id: string) => {
     setRun(id);
     setTab('runs');
   };
-  // ADR 0801 Addendum 23: a file the Claude Code activity line links, shown on Home (n changes on every request)
+  // A file the Claude Code activity line links, shown on Home (n changes on every request)
   const [focus, setFocus] = useState<{ path: string; n: number } | null>(null);
-  // F-815: the palette's Compare runs, handed to the run workspace (`n` changes on every request)
+  // The palette's Compare runs, handed to the run workspace (`n` changes on every request)
   const [compareReq, setCompareReq] = useState<{ run: string; n: number } | null>(null);
-  // F-976 (ADR 0805): a view a client shows (show_view) brings the canvas to the front, once per showing
+  // A view a client shows (show_view) brings the canvas to the front, once per showing
   const canvasId = view.canvas?.id ?? null;
   useEffect(() => {
     if (canvasId !== null) setTab('canvas');
@@ -356,7 +356,7 @@ function OpenProject({ view, state }: { view: ProjectView; state: ProjectState }
     setFocus((f) => ({ path: p, n: (f?.n ?? 0) + 1 }));
     setTab('home');
   };
-  // F-831: the command palette's commands of these views (src/shared/commands/studio.ts), and the run selected in Runs
+  // The command palette's commands of these views (src/shared/commands/studio.ts), and the run selected in Runs
   // for the palette to offer first
   useCommandFact('selectedRun', run);
   useCommandHandlers({
@@ -450,7 +450,7 @@ function HomeBody({
     else setRunFailure(r);
   };
   const [filter, setFilter] = useState('');
-  // ADR 0801 Addendum 23: a file the Claude Code activity line links is shown by filtering the index to it
+  // A file the Claude Code activity line links is shown by filtering the index to it
   useEffect(() => {
     if (!focus) return;
     setKind('all');
@@ -464,7 +464,7 @@ function HomeBody({
   const meshes = view.meshes.items.filter((m) => match(m.path, ...m.used_by));
   const runs = view.runs.items.filter((r) => match(r.id, r.case, r.state));
   const notes = view.notes.items.filter((n) => match(n.path));
-  // F-837: the files of cases/ that are not case files are listed apart; the case editor's unsaved files are marked
+  // The files of cases/ that are not case files are listed apart; the case editor's unsaved files are marked
   const caseFiles = cases.filter((c) => isCaseFile(c.path));
   const dataFiles = cases.filter((c) => !isCaseFile(c.path));
   const unsaved = useUnsavedCases(view.folder);
@@ -487,7 +487,7 @@ function HomeBody({
           <Fact caption="Folder" plain>
             {view.folder}
           </Fact>
-          {/* G22: the folder's normal facts are said to readers; issues and a migrated format speak */}
+          {/* The folder's normal facts are said to readers; issues and a migrated format speak */}
           {info && (
             <Fact caption="Created" quiet>
               {dateTime(info.created)}
@@ -513,7 +513,7 @@ function HomeBody({
             {view.engine.name} {view.engine.version}, read-only
           </Fact>
         </dl>
-        {/* ADR 0801 Addendum 23: what Claude Code changed last, one quiet line at the strip's end */}
+        {/* What Claude Code changed last, one quiet line at the strip's end */}
         <ClaudeActivity view={view} />
       </section>
       {view.infoError && (
@@ -556,7 +556,7 @@ function HomeBody({
             Read again
           </Button>
         )}
-        {/* ADR 0736: undo of a move to the project trash (an F-829 step that restores through the engine) */}
+        {/* Undo of a move to the project trash */}
         <UndoControls scope={trashScope(view.folder)} label="moves to the project trash" />
       </div>
       <div className="ph-work">
@@ -613,7 +613,7 @@ function HomeBody({
   );
 }
 
-/** A fact of the folder: `quiet` when it is normal (said to readers only, G22); `plain` when the value says what it is. */
+/** A fact of the folder: `quiet` when it is normal; `plain` when the value says what it is. */
 function Fact({ caption, children, quiet, plain }: { caption: string; children: ReactNode; quiet?: boolean; plain?: boolean }) {
   return (
     <div className={quiet ? 'ph-fact sr-only' : 'ph-fact'}>
@@ -692,7 +692,7 @@ function Group<T>({
         <span className="ph-group-count" data-words="data">
           {listing.total}
         </span>
-        {/* G22: what the folder is for is said to readers; a filter's count and a disagreement are shown */}
+        {/* What the folder is for is said to readers; a filter's count and a disagreement are shown */}
         <Quiet>
           {id}/ {DESCRIBE[id]}
         </Quiet>
@@ -735,7 +735,7 @@ function Group<T>({
   );
 }
 
-/** An empty group at rest (G22): the hatch, its sentence the name and tooltip. */
+/** An empty group at rest: the hatch, its sentence the name and tooltip. */
 function Empty({ text }: { text: string }) {
   return <EmptyMark text={text} className="ph-empty-line--group" />;
 }
@@ -750,7 +750,7 @@ function Changed({ at }: { at: string | undefined }) {
   );
 }
 
-/** F-976: also a canvas panel's view of a case (src/renderer/canvas/Canvas.tsx). */
+/** Also a canvas panel's view of a case (src/renderer/canvas/Canvas.tsx). */
 export function CasesTable({
   cases,
   changed,
@@ -808,7 +808,7 @@ export function CasesTable({
               <Changed at={changed.get(c.path)} />
             </td>
             <td className="ph-edit-cell" data-words="chrome">
-              {/* F-812: the case editor opens the file into a service session through the engine */}
+              {/* The case editor opens the file into a service session through the engine */}
               <Button variant="chip" onPress={() => void (location.hash = caseHash.open(c.path))} aria-label={`Edit ${c.path}`}>
                 Edit
               </Button>
@@ -836,7 +836,7 @@ function MeshFiles({ mesh }: { mesh: MeshEntry }) {
   );
 }
 
-/** F-976: also a canvas panel's view of a mesh. */
+/** Also a canvas panel's view of a mesh. */
 export function MeshesTable({ meshes, changed }: { meshes: readonly MeshEntry[]; changed: Map<string, string> }) {
   return (
     <table className="ph-table">
@@ -877,7 +877,7 @@ export function MeshesTable({ meshes, changed }: { meshes: readonly MeshEntry[];
   );
 }
 
-/** F-976: also a canvas table's view of runs. */
+/** Also a canvas table's view of runs. */
 export function RunsTable({ runs, changed, folder }: { runs: readonly RunRow[]; changed: Map<string, string>; folder: string }) {
   return (
     <table className="ph-table ph-table--runs">
@@ -913,7 +913,7 @@ export function RunsTable({ runs, changed, folder }: { runs: readonly RunRow[]; 
                 {picto ? <StateMark state={picto} quiet /> : <span className="ui-state ph-state-word">{unknownWord(r.state)}</span>}
               </td>
               <td className="ph-num">{r.step}</td>
-              {/* F-806: a steady run's solver reports time 0, which is no simulated time; words where the engine has no number (G3) */}
+              {/* A steady run's solver reports time 0, which is no simulated time; words where the engine has no number */}
               <td className="ph-num" data-words={timeNote(r) === null ? 'data' : timeIsQuiet(timeNote(r)) ? 'chrome' : 'exception'}>
                 {timeIsQuiet(timeNote(r)) ? <Dash words={timeText(r)} /> : timeText(r)}
               </td>
@@ -921,7 +921,7 @@ export function RunsTable({ runs, changed, folder }: { runs: readonly RunRow[]; 
               <td className="ph-change-cell">
                 <Changed at={changed.get(`run:${r.id}`)} />
               </td>
-              {/* ADR 0736: an ended run, or its results, moves to the project trash (the engine refuses one still going) */}
+              {/* An ended run, or its results, moves to the project trash (the engine refuses one still going) */}
               <td className="ph-trash-cell" data-words="chrome">
                 {isTerminalState(r.state) && (
                   <>
@@ -980,7 +980,7 @@ function SkippedRuns({ skipped }: { skipped: ProjectView['skippedRuns'] }) {
 }
 
 /** The latest change of each path (`cases/a.toml`) and run (`run:<id>`), from the feed entries (newest first). */
-/** When each path and run last changed, from the feed entries kept (F-976: the canvas's tables too). */
+/** When each path and run last changed, from the feed entries kept. */
 export function changedAt(changes: readonly ChangeEntry[]): Map<string, string> {
   const m = new Map<string, string>();
   for (const c of changes) {

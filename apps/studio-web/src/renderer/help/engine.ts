@@ -1,4 +1,4 @@
-// Help from the engine (F-830, ADR 0730; G19): the glossary and the error catalogue, asked of the solver service once per
+// Help from the engine: the glossary and the error catalogue, asked of the solver service once per
 // service instance (`help.glossary`, `help.errors`, on with `rcfd serve --ui`, which the Studio's spawn passes). The
 // Studio keeps no help text of its own for what the engine documents: a term's meaning is the glossary's row, an error's
 // way out is the catalogue's recovery line for its code. Without a service, or with one started without --ui, both are

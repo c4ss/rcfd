@@ -1,14 +1,14 @@
-// A learner's first path (F-813; docs/studio-guardrails.md G2, G6, G15, G16, G17): the example case it makes, the run
+// A learner's first path: the example case it makes, the run
 // action it starts, and the words of each step. Shared by the renderer, the main process and the tests: no Node or DOM
 // types.
 //
 // The path makes nothing itself. The example case is the engine's built-in template `lid_driven_cavity` (the case of
-// docs/tutorials/quick-start-cli.md), written by the engine's `new_case` through the case port (F-812). The run is the
-// engine's `start_run` through run control (F-807) with the engine's start plan (`store: plan`), so the run's fields are
+// docs/tutorials/quick-start-cli.md), written by the engine's `new_case` through the case port. The run is the
+// engine's `start_run` through run control with the engine's start plan (`store: plan`), so the run's fields are
 // stored and the first result can be a picture; the plan's rule and its numbers are the engine's (crates/rcfd-workspace
 // src/plan.rs), the Studio only asks for it.
 //
-// `first.run_example` is a run-control action like those of runs.ts, kept in its own list: RUN_ACTIONS is the F-807
+// `first.run_example` is a run-control action like those of runs.ts, kept in its own list: RUN_ACTIONS is the
 // list its test pins, and this one differs only in asking for the plan. src/main/project/control.ts looks actions up in
 // both lists.
 import type { ParamsSpec } from './params.js';
@@ -49,7 +49,7 @@ const RUN_EXAMPLE: RunActionSpec<{ readonly case: typeof caseParam }> = {
 
 /**
  * The first path's run-control actions. The id is not one of runs.ts's RunActionId (that union is RUN_ACTIONS's own); the
- * cast is the one place this list is joined to the F-807 machinery, which looks actions up by string.
+ * cast is the one place this list is joined to the machinery, which looks actions up by string.
  */
 export const FIRST_RUN_ACTIONS: readonly RegisteredRunAction[] = [
   Object.freeze({ ...(RUN_EXAMPLE as unknown as RunActionSpec<ParamsSpec>), id: 'first.run_example' as unknown as RunActionId, effect: 'change' as const }),
@@ -62,7 +62,7 @@ export function getFirstRunAction(id: string): RegisteredRunAction | undefined {
 }
 
 /**
- * Where the full control of each step lives (G15: the short path hides nothing for good). Only places that exist in this
+ * Where the full control of each step lives. Only places that exist in this
  * build are named; tests/unit/first-path.spec.ts checks the labels against the controls the Studio shows.
  */
 export const FULL_CONTROL = {

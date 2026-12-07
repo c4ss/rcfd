@@ -1,4 +1,4 @@
-// Main process of rcfd Studio: the hardened shell of docs/studio-guardrails.md G10 (F-801).
+// Main process of rcfd Studio: the hardened shell.
 //
 // - Every renderer is sandboxed (app.enableSandbox and the window's own settings), context-isolated, with Node
 //   integration off and web security on.
@@ -11,11 +11,11 @@
 //   (src/main/port.ts, src/shared/ipc.ts); every request on it is `{ id, op, args }` and is checked twice: its envelope
 //   by src/main/port.ts and its arguments by the part it is for. The renderer has no other way to this process.
 //
-// The parts of the port: `app` (this file: info, ready, close answers, the runner setting and the theme, F-818, F-837),
-// `service` (F-803, the solver service's allow-list, src/main/service/), `project` (F-805, the folder through the
-// engine's read-only project server, run control F-807, sites, and Claude Code, ADR 0801 Addendum 23), `data` (F-804,
-// stores read in a worker, src/main/data/), `case` (F-812, saving through a project server that may call only
-// CASE_TOOLS), `run` (F-810, a run's histories) and `provenance` (F-828; Copy writes the system clipboard here, the page
+// The parts of the port: `app`,
+// `service`, `project` (the folder through the
+// engine's read-only project server, run control, sites, and Claude Code), `data` (
+// stores read in a worker, src/main/data/), `case` (saving through a project server that may call only
+// CASE_TOOLS), `run` and `provenance` (Copy writes the system clipboard here, the page
 // has no clipboard permission). The theme setting is kept in the user data (src/main/theme.ts), and
 // nativeTheme.themeSource and each window's background colour follow it, so a dark start shows no white ground.
 //
@@ -86,7 +86,7 @@ const isFile = (p: string): boolean => {
   }
 };
 /**
- * The engine, found without setup (ADR 0801 Addendum 21, src/main/engine/locate.ts): --no-engine, then --engine-dir,
+ * The engine, found without setup: --no-engine, then --engine-dir,
  * then the variables, then <resources>/bin when packaged or the checkout's target/release with `electron .`. Never PATH.
  */
 const switches = engineSwitches(process.argv, process.defaultApp === true, process.cwd());
@@ -96,9 +96,9 @@ const engineChoice = chooseEngine(process.env, switches, defaultEngine(process.e
 /** The solver service (src/main/service/config.ts names the switches and variables that choose it). */
 const serviceSetup = serviceConfig(process.env, path.join(app.getPath('userData'), 'service'), engineChoice, switches.service, isFile);
 const service = new ServiceClient(serviceSetup);
-/** Bulk field data (F-804): local stores inside the data roots (src/main/data/). */
+/** Bulk field data: local stores inside the data roots (src/main/data/). */
 const roots = DataRoots.fromEnv(process.env);
-// ADR 0738: the engine's rcfd makes the derived pictures of a local store (src/main/data/derive.ts)
+// The engine's rcfd makes the derived pictures of a local store (src/main/data/derive.ts)
 const data = new StudioData(roots, undefined, deriveEngine(process.env, isFile, engineChoice));
 /** P1 and P2 measurement only (scripts/measure-service.mjs): the client, reachable from Playwright's main-process evaluate. */
 if (process.env['RCFD_STUDIO_BENCH'] === '1') (globalThis as { rcfdStudioBench?: unknown }).rcfdStudioBench = { service };
@@ -106,7 +106,7 @@ if (process.env['RCFD_STUDIO_BENCH'] === '1') (globalThis as { rcfdStudioBench?:
 const engine = engineConfig(process.env, isFile, engineChoice);
 
 /**
- * ADR 0801 Addendum 23: Claude Code for the open project, from its own terminal. `claude` from RCFD_STUDIO_CLAUDE, then
+ * Claude Code for the open project, from its own terminal. `claude` from RCFD_STUDIO_CLAUDE, then
  * --claude, then its installer's folder (src/main/engine/locate.ts); the registration names this engine's rcfd-mcp.
  */
 const claudeCode = new ClaudeCode({
@@ -125,7 +125,7 @@ const claudeCode = new ClaudeCode({
   now: () => new Date().toISOString(),
 });
 
-/** F-818: the theme setting, read before the first window opens. */
+/** The theme setting, read before the first window opens. */
 const theme = new ThemePreference(preferencesFile(process.env, app.getPath('userData')));
 const themeTargets: ThemeTargets = {
   setSource: (source) => {
@@ -138,17 +138,17 @@ const themeTargets: ThemeTargets = {
 };
 
 /**
- * G7 as amended 2026-11-17 (src/shared/runner-lifetime.ts): the runner the Studio started closes with it, unless the
+ * (src/shared/runner-lifetime.ts): the runner the Studio started closes with it, unless the
  * --keep-runner switch or the setting "Keep the runner going after the Studio closes" keeps it.
  */
 const keepRunner = (): KeepRunner => (switches.keepRunner ? 'switch' : theme.keepRunner ? 'setting' : null);
 
-/** The project home (F-805): the engine's project server (src/main/project/config.ts). */
+/** The project home: the engine's project server (src/main/project/config.ts). */
 const projects = new ProjectHome({
   engine,
   keepRunner,
   recent: new RecentStore(recentFile(process.env, app.getPath('userData'))),
-  // F-848 (ADR 0739 Q8): the Where choice of each project, beside the recent list; the sites file opens in the system's editor
+  // The Where choice of each project, beside the recent list; the sites file opens in the system's editor
   siteChoicesFile: path.join(path.dirname(recentFile(process.env, app.getPath('userData'))), 'site-choices.json'),
   openPath: (file) => shell.openPath(file),
   pickFolder: async () => {
@@ -157,7 +157,7 @@ const projects = new ProjectHome({
     const r = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
     return r.canceled ? null : (r.filePaths[0] ?? null);
   },
-  // F-835: the folder of a new project; the dialog can make a new folder (the engine then makes the project in it)
+  // The folder of a new project; the dialog can make a new folder (the engine then makes the project in it)
   pickNewFolder: async () => {
     const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
     const options = {
@@ -170,7 +170,7 @@ const projects = new ProjectHome({
   },
 });
 
-/** The case editor (F-812): sessions bound to case files of the open project, saved through the engine's edit_case. */
+/** The case editor: sessions bound to case files of the open project, saved through the engine's edit_case. */
 const caseEditor = new CaseEditor({
   project: () => {
     const p = projects.state.project;
@@ -179,7 +179,7 @@ const caseEditor = new CaseEditor({
   engine: projects.state.engine,
   service,
   startServer: (exe, folder) => ProjectServer.start(exe, folder, undefined, { readOnly: false }),
-  // ADR 0737: Open a case file outside a project
+  // Open a case file outside a project
   pickFile: async () => {
     const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
     const options = { title: 'Open a case file', properties: ['openFile' as const], filters: [{ name: 'Case files', extensions: ['toml', 'json'] }] };
@@ -188,11 +188,11 @@ const caseEditor = new CaseEditor({
   },
 });
 projects.onState(() => caseEditor.projectChanged());
-// F-820: an installed Studio's own service starts when a project is first opened (start() runs once)
+// An installed Studio's own service starts when a project is first opened (start runs once)
 projects.onState((s) => {
   if (s.project) service.start();
 });
-// F-810: the open project's folder is a data root (roots.ts), so its runs' stores are read by route local
+// The open project's folder is a data root (roots.ts), so its runs' stores are read by route local
 projects.onState((s) => {
   if (s.project) {
     try {
@@ -342,7 +342,7 @@ const appPart =
     return { dispose: () => undefined };
   };
 
-/** F-837: the runner's budgets of the open project through the engine (ADR 0733), with this process's last write (for undo). */
+/** The runner's budgets of the open project through the engine, with this process's last write (for undo). */
 const runnerBudgets = new RunnerBudgetsEngine({
   read: () => projects.query('runner_config', {}),
   write: (args) => projects.setRunnerConfig(args),
@@ -360,7 +360,7 @@ function parts(contents: WebContents): Record<Part, PartMaker> {
       new RunPortBridge(port, {
         query: () => (projects.state.project ? (tool, args) => projects.query(tool, args) : null),
         now: () => new Date().toISOString(),
-        // F-837: the runner's budgets of the open folder, its run's report in the system's program, Save PNG of the page
+        // The runner's budgets of the open folder, its run's report in the system's program, Save PNG of the page
         extras: {
           folder: () => projects.state.project?.folder ?? null,
           budgets: runnerBudgets,
@@ -431,7 +431,7 @@ function openWindow(): void {
     width: 1280,
     height: 800,
     show: false,
-    // F-818: the theme's ground, so the window is never white before a dark page paints
+    // The theme's ground, so the window is never white before a dark page paints
     backgroundColor: themeBackground(),
     // opacity 0 only off Linux: Chromium on X11 takes a fully transparent window for a hidden one and stops painting it
     // (screenshots time out, frames drop to one a second); Linux test runs use a virtual display (xvfb) instead
@@ -460,14 +460,14 @@ function openWindow(): void {
     ports.get(id)?.dispose();
     ports.delete(id);
   });
-  // F-837: a close of the window (its close button, Alt+F4, the system's Close) asks the page first, which asks the user
+  // A close of the window (its close button, Alt+F4, the system's Close) asks the page first, which asks the user
   // when a case has unsaved changes; the quit below asks the same way before anything is stopped
   win.on('close', (e) => {
     if (closeAllowed.has(win)) return;
     e.preventDefault();
     void askToClose(win).then(async (ok) => {
       if (!ok || win.isDestroyed()) return;
-      // G7 as amended 2026-11-17: the last window's close ends the open project's runner as the page's answer says,
+      // The last window's close ends the open project's runner as the page's answer says,
       // while the window is still there (Stop runs and close waits for the runs to end)
       if (BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed()).length === 1) await endRunner();
       if (win.isDestroyed()) return;
@@ -493,22 +493,22 @@ function openWindow(): void {
 
 void app.whenReady().then(() => {
   hardenSession();
-  // F-818: the native parts in the theme before the window opens; System follows the system's changes
+  // The native parts in the theme before the window opens; System follows the system's changes
   theme.apply(themeTargets);
   nativeTheme.on('updated', () => {
     if (theme.setting === 'system') themeTargets.setBackground(themeBackground());
   });
-  // F-820: the engine's own rcfd starts with the first project; at launch only a service left running is found again (G7)
+  // The engine's own rcfd starts with the first project; at launch only a service left running is found again
   if (serviceSetup.mode === 'spawn' && serviceSetup.start === 'project') void service.findRunning();
   else service.start();
-  // F-837: `rcfd-studio <PROJECT_DIR>` opens that folder (after the recent list is read, so it goes to its head)
+  // `rcfd-studio <PROJECT_DIR>` opens that folder (after the recent list is read, so it goes to its head)
   const asked = projectArgument(process.argv, process.defaultApp === true, process.cwd());
   void projects.init().then(() => (asked ? projects.open(asked) : undefined));
   openWindow();
 });
 app.on('window-all-closed', () => app.quit());
 
-// ---- F-837: save or discard before closing (the page asks: src/renderer/case/closeGuard.tsx)
+// ----: save or discard before closing (the page asks: src/renderer/case/closeGuard.tsx)
 //
 // A request goes to the page on CLOSE_REQUEST_CHANNEL; the page answers `asking` at once, then `close` or `cancel` once
 // the user has chosen (with no unsaved change, `close` straight after). A page that does not say `asking` within
@@ -571,7 +571,7 @@ function closeAnswered(sender: WebContents, n: number, answer: CloseAnswer): voi
   r.done(answer !== 'cancel');
 }
 
-// G7 as amended 2026-11-17 (src/shared/runner-lifetime.ts): the page's answer for the active runs of the runner the
+// (src/shared/runner-lifetime.ts): the page's answer for the active runs of the runner the
 // Studio owns. A close that did not ask (test mode's quit, a page that did not answer) is `unasked`: an idle owned
 // runner is shut down, one with active runs is kept. Done once, before the project server stops.
 let runnerAnswer: RunnerChoice = 'unasked';
@@ -587,7 +587,7 @@ function quitWithoutAsking(): void {
   app.quit();
 }
 
-// Quitting: every window is asked first (F-837), then the open project's runner gets the answer's step (G7 as amended
+// Quitting: every window is asked first, then the open project's runner gets the answer's step ( as amended
 // 2026-11-17), then the client stops; a service this start of the Studio started is stopped too (with --keep-runner or
 // the setting, only when it holds no session, as before; one found running only then, client.ts). A window that cancels
 // cancels the quit, and nothing is stopped.
@@ -605,7 +605,7 @@ app.on('before-quit', (e) => {
     if (!answers.every(Boolean)) return;
     for (const w of windows) closeAllowed.add(w);
     serviceStopped = true;
-    // the project server of an open project ends with the Studio: it only reads, and holds no run (G7)
+    // the project server of an open project ends with the Studio: it only reads, and holds no run
     void endRunner()
       .then(() => {
         const atMost = new Promise((done) => setTimeout(done, 3000));

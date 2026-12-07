@@ -1,4 +1,4 @@
-// F-817b (G9, power): three.js's WebGPURenderer drawn on demand.
+// Three.js's WebGPURenderer drawn on demand.
 //
 // three's renderer keeps a frame loop of its own (three/src/renderers/common/Animation.js): the first `render()` or
 // `compute()` starts it, and it then asks for an animation frame for ever, even when nothing is drawn again. Each tick

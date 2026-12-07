@@ -1,4 +1,4 @@
-/* The Studio's settings page (F-818): DESIGN.md's world as the case settings draw it: the sky header band ruled in ink,
+/* The Studio's settings page: DESIGN.md's world as the case settings draw it: the sky header band ruled in ink,
    one column of sections divided by silver hairlines, 26px controls from ui/primitives.css, the ink disclaimer footer.
    Tokens only: no colour literal, no radius, no shadow. */
 
@@ -76,7 +76,7 @@
   font-weight: var(--type-label-weight);
 }
 
-/* F-848: the Sites section (SitesSection.tsx), shown only while the user has a sites file */
+/* The Sites section (SitesSection.tsx), shown only while the user has a sites file */
 .ss-sites {
   align-items: flex-start;
 }
@@ -114,7 +114,7 @@
 .ss-sites-error {
   color: var(--role-text-fail);
 }
-/* the sites file's path is its Open button (G22: the line is data) */
+/* the sites file's path is its Open button */
 .ss-sites-open {
   max-width: 100%;
   height: auto;

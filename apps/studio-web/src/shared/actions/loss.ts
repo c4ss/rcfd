@@ -1,4 +1,4 @@
-// What an action that cannot be undone loses (F-829, guardrail G18): the words the Studio shows before it runs one, so
+// What an action that cannot be undone loses: the words the Studio shows before it runs one, so
 // the user confirms knowing what goes. Every change action of the registry either has an inverse (undo.ts can take it
 // back) or an entry here; tests/unit/history.spec.ts fails when one has neither.
 //

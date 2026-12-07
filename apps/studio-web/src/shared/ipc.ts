@@ -1,4 +1,4 @@
-// The one way between the page and the main process (docs/studio-guardrails.md G10): a MessagePort the main process
+// The one way between the page and the main process: a MessagePort the main process
 // hands the preload script after each load of an app page. Every request is `{ id, op, args }` with `op` one of the
 // names of `Ops`; the main process checks it (src/main/port.ts and the check of each part) and answers with a `Reply`.
 // The main process also pushes the service's state and events, the project's state and close requests. Shared by all
@@ -35,7 +35,7 @@ export interface KeepRunnerState {
 }
 
 /**
- * F-837: the answers to a close request. G7 as amended 2026-11-17: `stop-runs` and `keep-runs` close as `close` does,
+ * The answers to a close request.: `stop-runs` and `keep-runs` close as `close` does,
  * and say what to do with the active runs of a runner the Studio owns (src/shared/runner-lifetime.ts); `close` keeps
  * such a runner (the page did not ask about it) and shuts down one with no active run.
  */
@@ -150,7 +150,7 @@ export type Push =
   | { readonly kind: 'service.state'; readonly state: ServiceState }
   | ({ readonly kind: 'service.events' } & ServiceEventBatch)
   | { readonly kind: 'project.state'; readonly state: ProjectState }
-  /** F-837: the window is about to close; the page answers with app.closeAnswer and this number. */
+  /** The window is about to close; the page answers with app.closeAnswer and this number. */
   | { readonly kind: 'close'; readonly request: number };
 
 /** Main -> preload. */
@@ -158,7 +158,7 @@ export type PortMessage = { readonly type: 'reply'; readonly id: number; readonl
 
 export interface RequestOptions {
   /**
-   * F-832 (G21): called at once with the function that cancels this request (pick, open and create of a project, save
+   * Called at once with the function that cancels this request (pick, open and create of a project, save
    * and check of a case). An AbortSignal cannot cross contextBridge; functions cross as proxies.
    */
   readonly onCancel?: (cancel: () => void) => void;

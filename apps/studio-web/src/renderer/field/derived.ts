@@ -1,24 +1,24 @@
-// Derived pictures of the field viewport (F-809; guardrails G2, G3, G6): which apply to a store, and the rules the
+// Derived pictures of the field viewport: which apply to a store, and the rules the
 // engine draws them by. Pure: typed arrays in, typed arrays out, no three.js and no DOM, so the unit tests import it.
 //
-// ADR 0738 (accepted 2026-11-17): every derived picture is the engine's. Main runs `rcfd post derive` on the local store
+// (accepted 2026-11-17): every derived picture is the engine's. Main runs `rcfd post derive` on the local store
 // (src/main/data/derive.ts) and the viewport draws the GLB it writes (./glb.ts): the cut surface and the arrows
 // (`cut_surface`, the engine's T2 and T3), iso-surfaces (marching tetrahedra on the cell field) and streamlines (RK4 on
 // the stored velocity). The rules below stay as the Studio's independent statement of T2 and T3: the unit tests check
-// the engine's geometry against them (G2, tests/unit/field-derived.spec.ts).
+// the engine's geometry against them.
 // - the cut plane: rcfd-render's rule, `View::clip = (n, d)`: only points with `n . p <= d` are drawn (the removed
 //   rcfd-render's shader; now `rcfd_post::picture::clip_surface`, the mesh grid's mask on the GPU).
 // - vectors: rcfd-post's `overlay_vectors` (the arrows of the service's `render.png`), carried to the boundary surface
 //   (T3). The arrows carry the stored components unchanged.
 //
-// The tolerances T1 to T3 were written into ADR 0801's addendum F-809 before the first code.
+// The tolerances T1 to T3 were written into's before the first code.
 import type { FieldInfo } from '../../shared/data.js';
 import { bounds, type SurfaceArrays } from './surface.js';
 
 export const DERIVED_KINDS = ['cut', 'vectors', 'iso', 'streamlines'] as const;
 export type DerivedKind = (typeof DERIVED_KINDS)[number];
 
-/** The names (the accessible names and tooltips of the controls; G22: no standing words). */
+/** The names. */
 export const DERIVED_NAME: Record<DerivedKind, string> = {
   cut: 'Cut plane',
   vectors: 'Vectors',
@@ -81,7 +81,7 @@ export interface DerivedContext {
   readonly layers: Layers | null;
   readonly fields: readonly FieldInfo[];
   readonly nCells: number;
-  /** ADR 0738: the shown values are the stored cell field of that name (an iso-surface is of it); absent: none. */
+  /** The shown values are the stored cell field of that name (an iso-surface is of it); absent: none. */
   readonly storedField?: string | null;
 }
 
@@ -107,7 +107,7 @@ export function vectorComponents(layers: Layers): readonly Axis[] {
 /** The stored field that holds a velocity component (the run path's names). */
 export const COMPONENT_FIELD = ['ux', 'uy', 'uz'] as const;
 
-/** Whether a derived picture applies to this store, and if not, why in words (G6). */
+/** Whether a derived picture applies to this store, and if not, why in words. */
 export function availability(kind: DerivedKind, ctx: DerivedContext): Availability {
   const { layers } = ctx;
   if (!layers) return { ok: false, reason: 'The surface is not read yet.' };
@@ -130,7 +130,7 @@ export function availability(kind: DerivedKind, ctx: DerivedContext): Availabili
   }
 }
 
-/** ADR 0738: the rake streamlines start from: `n` seeds on the line through the box's middle along `axis`. */
+/** The rake streamlines start from: `n` seeds on the line through the box's middle along `axis`. */
 export interface Rake {
   readonly axis: Axis;
   readonly n: number;

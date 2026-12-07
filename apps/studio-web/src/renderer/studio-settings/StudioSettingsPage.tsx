@@ -1,17 +1,17 @@
-// The Studio's settings page at #/studio-settings (F-818; the maintainer's answer Q-818-5 of 2026-11-17): the settings
+// The Studio's settings page at #/studio-settings: the settings
 // of the Studio itself, not of a case (those are the case settings, #/settings). Opened by the palette's Settings
 // (Ctrl+,) and by the one Settings icon in the header bands. Theme is its first and, for now, only section: no other
-// setting is invented here (candidates are listed in ADR 0801 Addendum 17). The setting is the main process's
-// (src/main/theme.ts, through the IPC allow-list, G10); a change applies at once. G22: the page's words at rest are its
+// setting is invented here. The setting is the main process's
+// A change applies at once.: the page's words at rest are its
 // name, the section's name and the four choices (word budget `studio-settings`, src/shared/word-budget.ts).
 //
-// G7 as amended 2026-11-17: the runner section, "Keep the runner going after the Studio closes" (off by default; the
-// main process keeps it, through runner.keep.get and runner.keep.set). The maintainer's answer to Q-RL-1 (2026-11-17,
-// ADR 0801): the toggle shows a visible label of 5 words or fewer, KEEP_RUNNER_SHORT, and the page's budget is 14 (9
+// The runner section, "Keep the runner going after the Studio closes" (off by default; the
+// main process keeps it, through runner.keep.get and runner.keep.set). The maintainer's answer to (2026-11-17,
+// ): the toggle shows a visible label of 5 words or fewer, KEEP_RUNNER_SHORT, and the page's budget is 14 (9
 // before it, plus 5). The full sentence stays its accessible name and its tooltip, and holds the short label (WCAG
 // 2.5.3); the section's name is for readers only. With --keep-runner the toggle is on and cannot be turned off here.
 //
-// F-848 (ADR 0739): the Sites section (SitesSection.tsx), there only while the user has a sites file.
+// The Sites section (SitesSection.tsx), there only while the user has a sites file.
 import { useEffect, useState } from 'react';
 import type { KeepRunnerState } from '../../shared/ipc.js';
 import { THEME_LABEL, THEME_SETTINGS, isThemeSetting } from '../../shared/theme.js';
@@ -32,7 +32,7 @@ function leave(): void {
 }
 
 export const KEEP_RUNNER_LABEL = 'Keep the runner going after the Studio closes';
-/** The toggle's visible label (Q-RL-1: 5 words or fewer), the start of its accessible name. */
+/** The toggle's visible label, the start of its accessible name. */
 export const KEEP_RUNNER_SHORT = 'Keep the runner going';
 
 /** The runner setting, as the main process holds it (null until it answers). */
@@ -80,7 +80,7 @@ export default function StudioSettingsPage() {
               if (isThemeSetting(id)) void setTheme(id);
             }}
           />
-          {/* G22: what System does is said to readers, not standing on the page */}
+          {/* What System does is said to readers, not standing on the page */}
           <Quiet>System follows the operating system: dark when it is dark, light otherwise. The field colour maps are the same in every theme.</Quiet>
         </section>
         <section className="ss-section" aria-labelledby="ss-runner">

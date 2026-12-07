@@ -1,4 +1,4 @@
-// The words and pictograms the plots use for a run's state and for a run without series (F-811, G6, G8). The service
+// The words and pictograms the plots use for a run's state and for a run without series. The service
 // knows seven run states (crates/rcfd-api/src/service.rs RunState); DESIGN.md draws five pictograms. The pictogram
 // never stands alone: the sentence beside it names the service's own state word.
 import type { RunState } from '../ui/index.js';

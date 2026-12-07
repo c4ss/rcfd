@@ -1,11 +1,11 @@
-// The run list and run state (F-806; surface brief .impeccable/surfaces/web-src-renderer-runs-runsview-tsx.md): the
+// The run list and run state: the
 // runs table of DESIGN.md (case and run, state pictogram and word, result; sortable, filtered by text and state;
 // selection pulls one run forward and fades the others by colour, never a failure) and, beside it, the selected run's
 // numbers and the state changes the runner recorded.
 //
 // Everything shown is the engine's answer as the main process pushes it on the project port (list_runs and run_status
-// through the engine's project server; ../project/door.ts): the runner owns the runs (G7) and the page keeps nothing of
-// them but the selection, the sort and the filter (G12).
+// through the engine's project server;../project/door.ts): the runner owns the runs and the page keeps nothing of
+// them but the selection, the sort and the filter.
 import { useMemo, useState, type ReactNode } from 'react';
 import type { ProjectView } from '../../shared/project.js';
 import { Button, Cell, Column, Dash, EmptyMark, IconButton, Quiet, Row, Select, StateMark, StatePictogram, Table, TableBody, TableHeader, TextField, markWord } from '../ui/index.js';
@@ -46,7 +46,7 @@ export interface RunsViewProps {
   /** The selected run (kept by the project view, so it survives a switch of tab). */
   selected: string | null;
   onSelect: (id: string | null) => void;
-  /** F-810: opens the run workspace on the selected run (absent: no such button). */
+  /** Opens the run workspace on the selected run (absent: no such button). */
   onOpenWorkspace?: (() => void) | undefined;
 }
 
@@ -54,7 +54,7 @@ export function RunsView({ view, selected, onSelect, onOpenWorkspace }: RunsView
   const [filter, setFilter] = useState('');
   const [stateFilter, setStateFilter] = useState<StateFilter>('all');
   const [sort, setSort] = useState<Sort>({ column: 'case', direction: 'ascending' });
-  // F-807: a run this window started shows at once, from start_run's answer, until the list holds its record
+  // A run this window started shows at once, from start_run's answer, until the list holds its record
   const items = useMemo(() => withStartedRuns(view.runs.items, view.runRequests), [view.runs.items, view.runRequests]);
   const all = useMemo(() => runRows(items, view.runDetails, view.runDetailErrors), [items, view.runDetails, view.runDetailErrors]);
   const pending = useMemo(() => pendingByRun(view.runRequests), [view.runRequests]);
@@ -68,10 +68,10 @@ export function RunsView({ view, selected, onSelect, onOpenWorkspace }: RunsView
     ...(counts.has('other') ? [{ id: 'other', label: `Other, ${counts.get('other')}` }] : []),
   ];
   const filtered = filter.trim() !== '' || stateFilter !== 'all';
-  // F-837: the latest residuals of the engine's equations u and p, when some run has them
+  // The latest residuals of the engine's equations u and p, when some run has them
   const resCols = useMemo(() => residualColumns(all), [all]);
   const [budgetsOpen, setBudgetsOpen] = useState(false);
-  // ADR 0801 Addendum 23: the feed's latest change of the budgets file (by Claude Code, the CLI or another window)
+  // The feed's latest change of the budgets file (by Claude Code, the CLI or another window)
   const budgetsChange = view.changes.find((c) => c.path === BUDGETS_FILE)?.n ?? 0;
   return (
     <div className="rv">
@@ -84,7 +84,7 @@ export function RunsView({ view, selected, onSelect, onOpenWorkspace }: RunsView
           </h1>
           <TextField aria-label="Filter runs by case or run id" placeholder="Filter" value={filter} onChange={setFilter} className="rv-filter" />
           <Select aria-label="Run state" options={options} selected={stateFilter} onChange={(k) => setStateFilter(k as StateFilter)} className="rv-state" />
-          {/* G22: a filter's count is shown; the time of the reading is said to readers */}
+          {/* A filter's count is shown; the time of the reading is said to readers */}
           <span className="rv-read">
             {filtered ? <span data-words="data">{`${rows.length} of ${all.length} shown`}</span> : ''}
             <Quiet>{` · read ${clock(view.readAt)}`}</Quiet>
@@ -202,7 +202,7 @@ function RunTableRow({ row, faded, pending, resCols, site }: { row: RunRow; fade
         </span>
         <span className="rv-id" data-words="data">
           {row.id}
-          {/* F-848: a remote run's site and link state, on the id's line */}
+          {/* A remote run's site and link state, on the id's line */}
           <SiteBadge site={site} />
         </span>
       </Cell>
@@ -213,7 +213,7 @@ function RunTableRow({ row, faded, pending, resCols, site }: { row: RunRow; fade
         <span className="rv-head" data-step={row.step} data-words="data">
           {r.head}
         </span>
-        {/* G22: a failure's or a stop's note is shown; a normal state's note is said to readers and in the tooltip */}
+        {/* A failure's or a stop's note is shown; a normal state's note is said to readers and in the tooltip */}
         {failed || row.state === 'cancelled' ? (
           <span className={failed ? 'rv-note rv-note--failed' : 'rv-note'} data-words="exception">
             {r.note}
@@ -222,7 +222,7 @@ function RunTableRow({ row, faded, pending, resCols, site }: { row: RunRow; fade
           <Quiet>{` ${r.note}`}</Quiet>
         )}
         {pending && (
-          // F-807: what this window asked of the runner and has not seen it do yet (the state cell stays the runner's)
+          // What this window asked of the runner and has not seen it do yet (the state cell stays the runner's)
           <span className="rc-pending" data-request-seq={pending.seq} data-answered-at={pending.answeredAt} data-slow={pending.slow ? 'true' : 'false'}>
             {requestWords(pending)}
           </span>
@@ -277,7 +277,7 @@ function SelectedRun({
   if (row === null) {
     return (
       <aside className="rv-run rv-run--none" aria-labelledby="rv-run-title">
-        {/* G22: nothing selected is the normal state and says nothing; a selected run that is gone speaks */}
+        {/* Nothing selected is the normal state and says nothing; a selected run that is gone speaks */}
         <h2 id="rv-run-title" className={selected === null ? 'rv-run-title sr-only' : 'rv-run-title'} data-words={selected === null ? undefined : 'exception'}>
           {selected === null ? 'No run selected' : 'The selected run is gone'}
         </h2>
@@ -328,7 +328,7 @@ function SelectedRun({
         <Num caption={steady === true ? 'Iterations' : 'Steps'}>
           {row.step}
         </Num>
-        {/* ADR 0734 P2: the unit run_status names; the caption kept its s before the engine named one */}
+        {/* The unit run_status names; the caption kept its s before the engine named one */}
         <Num caption={`Time, ${d?.timeUnit ?? 's'}`} word={timeNote(row) !== null}>
           {timeIsQuiet(timeNote(row)) ? (
             <Dash words={timeText(row)} />
@@ -367,7 +367,7 @@ function SelectedRun({
         ))}
       </dl>
       {reports.length > 0 && (
-        // a known miss stays visible (G6, G22): the engine gives these no unit; where they come from is said to readers
+        // a known miss stays visible: the engine gives these no unit; where they come from is said to readers
         <p className="rv-caption" data-words="exception">
           <Quiet>{reports.length === 1 ? 'The report value' : 'The report values'} of the case, as the runner recorded them in metrics.json; </Quiet>
           No unit from the engine.
@@ -377,7 +377,7 @@ function SelectedRun({
         <h3 id="rv-why" className="rv-block-title sr-only">
           {ended ? 'Why it ended' : row.state === 'queued' ? 'Why it is waiting' : `Why it is ${s ? markWord(s).toLowerCase() : row.state}`}
         </h3>
-        {/* G22: the runner's reason is data and stays; the Studio's own words for a normal state are said to readers */}
+        {/* The runner's reason is data and stays; the Studio's own words for a normal state are said to readers */}
         {d?.reason || row.state === 'failed' ? (
           <p className={row.state === 'failed' ? 'rv-why rv-why--failed' : 'rv-why'} data-words={row.state === 'failed' ? 'exception' : 'data'}>
             {d?.reason ?? (d ? 'The runner recorded no reason.' : 'Reading the run’s status…')}
@@ -404,7 +404,7 @@ function SelectedRun({
           <Quiet>{d ? 'None among the run’s last events.' : 'Reading the run’s events…'}</Quiet>
         )}
       </section>
-      {/* G22: where the numbers come from is said to readers and one step away in the provenance (F-828) */}
+      {/* Where the numbers come from is said to readers and one step away in the provenance */}
       <p className="rv-source sr-only">
         Created <span data-words="data">{dateTime(row.created)}</span>
         {d ? (

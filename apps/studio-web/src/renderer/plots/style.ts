@@ -1,6 +1,6 @@
-// Which series a plot draws and how each line looks (F-811). Colours are roles of tokens.ts (never palette names), and
+// Which series a plot draws and how each line looks. Colours are roles of tokens.ts (never palette names), and
 // every series also has its own dash pattern and its name beside its swatch, so colour is never the only thing that
-// tells two lines apart (G8). Pure code.
+// tells two lines apart. Pure code.
 import { role, type RoleName } from '../design/tokens.js';
 import { themeHex } from '../theme/theme.js';
 
@@ -51,7 +51,7 @@ export function residualStyles(names: readonly string[]): Map<string, LineStyle>
 /** The monitor chart's one line: ink, 1.75 px, solid (the prototype's .cd-chart). */
 export const MONITOR_STYLE: LineStyle = { role: 'text', width: 1.75, dash: [] };
 
-/** The hex colour of a role in the theme drawn now, for three.js materials (CSS uses var(--role-*); F-818). */
+/** The hex colour of a role in the theme drawn now, for three.js materials (CSS uses var(--role-*)). */
 export function roleHex(r: RoleName): string {
   return themeHex(role[r]);
 }

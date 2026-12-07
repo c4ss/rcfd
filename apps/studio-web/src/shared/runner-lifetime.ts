@@ -1,9 +1,9 @@
-// The runner's lifetime with the Studio (guardrail G7 as amended 2026-11-17; ADR 0801 Addendum "Runner closes with the
+// The runner's lifetime with the Studio ("Runner closes with the
 // Studio"). The maintainer: "the runner should close with studio by default if no external (existing) runner env var is
 // specified". Pure, no Electron and no Node import: the main process (src/main/project/runner-lifetime.ts), the page's
 // close prompt (src/renderer/case/closeGuard.tsx) and the unit tests share it.
 //
-// Ownership (the maintainer's answer to Q-RL-2, 2026-11-17). The runner records who started it in .rcfd/runner.json:
+// Ownership. The runner records who started it in .rcfd/runner.json:
 // `started_by` "studio", "cli" or "mcp", and `studio_pid` for the Studio (the Studio sets RCFD_RUNNER_STARTED_BY to
 // studio:<its pid> on the rcfd-runner ensure and the rcfd-mcp it starts). The Studio owns a runner whose record says
 // "studio" with this Studio's pid, from any look; a record with another `started_by`, or another Studio's pid, is never
@@ -19,7 +19,7 @@
 // mode's quit, a page that does not answer) keeps a runner with active runs and shuts down an idle one.
 
 /**
- * The variable that tells the engine who starts a runner (Q-RL-2; crates/rcfd-runner/src/started_by.rs): `rcfd-runner
+ * The variable that tells the engine who starts a runner: `rcfd-runner
  * serve` writes it to runner.json as `started_by` (and `studio_pid`).
  */
 export const STARTED_BY_ENV = 'RCFD_RUNNER_STARTED_BY';

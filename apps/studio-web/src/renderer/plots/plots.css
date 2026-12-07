@@ -1,4 +1,4 @@
-/* The residual and monitor plots (F-811): DESIGN.md Time panel and Layout (hairline density, square corners, chart
+/* The residual and monitor plots: DESIGN.md Time panel and Layout (hairline density, square corners, chart
    micro type for ticks, label type for captions, the display size for the monitor readout). Tokens only, no colour
    literals (tests/unit/plots-css.spec.ts). The lines themselves are drawn by three.js (linePlot.ts) in the same roles. */
 
@@ -228,7 +228,7 @@
   padding: var(--space-sm) var(--space-md) 0;
 }
 
-/* F-810: the cursor of a plot in the time panel (the scrubber's step): a deep ink line across the drawing. */
+/* The cursor of a plot in the time panel (the scrubber's step): a deep ink line across the drawing. */
 .plot-cursor {
   position: absolute;
   top: 0;

@@ -1,18 +1,18 @@
-// The Studio's action registry (F-827; docs/studio-guardrails.md G16, G18, G20, G2): every UI action is one entry here,
-// with a stable id, a title and a description (for the command palette of F-831 and help on the spot, G19), a parameter
+// The Studio's action registry: every UI action is one entry here,
+// with a stable id, a title and a description, a parameter
 // schema, the engine call it makes, its equivalent from Claude Code (an MCP tool) and from the CLI (`rcfd call`), a
-// predicate that says when it is not available and why, and an optional undo hook (F-829 builds undo on it).
+// predicate that says when it is not available and why, and an optional undo hook.
 //
 // The engine call of every action today is a method of the service allow-list (SERVICE_METHODS, src/shared/service.ts):
-// the renderer reaches the engine only through the service port (ADR 0801 addendum 2). The parameters of an action are
+// the renderer reaches the engine only through the service port. The parameters of an action are
 // the parameters of its method, unchanged, so the CLI equivalent is exact: `rcfd call --addr <service> <method> <json>`
 // sends the same request the Studio sends. Where the MCP server (crates/rcfd-mcp) has a session tool that calls the same
 // method, it is named, with the arguments it takes; where it has none, `mcp.tool` is null and the note says so.
 //
 // Availability (`available`): a hint for the palette and the controls, never a rule of its own. A predicate says
 // "unavailable" only when the engine would certainly refuse the call or it would do nothing, and gives the engine's
-// reason in words with the way out (G19); when the Studio does not know (no session state given), the action is
-// available and the engine answers (G2). The run-state rules quoted below are those of crates/rcfd-api/src/service.rs
+// reason in words with the way out; when the Studio does not know (no session state given), the action is
+// available and the engine answers. The run-state rules quoted below are those of crates/rcfd-api/src/service.rs
 // (require_idle, run.pause, run.resume, Service::sim) and docs/service-protocol.md, "Sessions and run states".
 //
 // Shared by the renderer, the main process and the tests: no Node or DOM types.
@@ -55,7 +55,7 @@ export type McpSpec<P extends ParamsSpec> =
     }
   | { readonly tool: null; readonly note: string };
 
-/** The undo hook F-829 uses: the action that reverses a dispatched one. */
+/** The undo hook uses: the action that reverses a dispatched one. */
 export interface UndoSpec<P extends ParamsSpec> {
   /**
    * A read action dispatched just before this one, whose reply the inverse needs (the old value of a setting). It goes
@@ -63,8 +63,7 @@ export interface UndoSpec<P extends ParamsSpec> {
    */
   before?(p: ParamsOf<P>): ActionCall | null;
   /**
-   * The actions that undo this one, in order, or null when it cannot be undone this way (then F-829 confirms in words,
-   * G18).
+   * The actions that undo this one, in order, or null when it cannot be undone this way (then confirms in words,
    */
   inverse(p: ParamsOf<P>, result: unknown, before: ServiceReply | null): readonly ActionCall[] | null;
   /** What the inverse does not restore, in words. */
@@ -74,7 +73,7 @@ export interface UndoSpec<P extends ParamsSpec> {
 export interface ActionSpec<P extends ParamsSpec> {
   /** A short imperative label for the palette and the controls. */
   readonly title: string;
-  /** One or two sentences: what it does, in the engine's terms (G19). */
+  /** One or two sentences: what it does, in the engine's terms. */
   readonly description: string;
   readonly group: ActionGroup;
   readonly params: P;
@@ -104,7 +103,7 @@ function action<const P extends ParamsSpec>(spec: ActionSpec<P>): ActionSpec<P> 
 
 const session = { type: 'session', description: 'The session (run.status, session.list).' } as const;
 /**
- * The compare-and-set base of settings.set and settings.remove (ADR 0736 P2): the value the Studio last read at the path
+ * The compare-and-set base of settings.set and settings.remove: the value the Studio last read at the path
  * (null for absent). The engine changes nothing and answers 1007 with the current value when the session holds another
  * value now (another writer: Claude Code, the CLI, a second window).
  */
@@ -114,7 +113,7 @@ const BASE_VALUE = {
   description: 'The value last read at the path (null: absent); the engine refuses with 1007 when the session holds another value now.',
 } as const;
 
-/** The service's code of a settings conflict (ADR 0736 P2): `data: {path, current_value, current_hash}`. */
+/** The service's code of a settings conflict: `data: {path, current_value, current_hash}`. */
 export const SETTINGS_CONFLICT = 1007;
 const ON_SESSION = { session } as const;
 
@@ -143,7 +142,7 @@ const SPECS = {
         type: 'boolean',
         optional: true,
         description:
-          'Add the engine’s labels, help, advanced flags and recommended ranges (ADR 0730); a service started without --ui ignores it.',
+          'Add the engine’s labels, help, advanced flags and recommended ranges; a service started without --ui ignores it.',
       },
     },
     engine: { service: 'settings.schema' },
@@ -155,7 +154,7 @@ const SPECS = {
     group: 'service',
     params: {},
     engine: { service: 'help.glossary' },
-    mcp: { tool: null, note: 'No MCP tool (ADR 0730, open question 8); `rcfd help glossary` prints it.' },
+    mcp: { tool: null, note: 'No MCP tool; `rcfd help glossary` prints it.' },
   }),
   'help.errors': action({
     title: 'Show the error catalogue',
@@ -163,7 +162,7 @@ const SPECS = {
     group: 'service',
     params: {},
     engine: { service: 'help.errors' },
-    mcp: { tool: null, note: 'No MCP tool (ADR 0730, open question 8); `rcfd help errors` prints it.' },
+    mcp: { tool: null, note: 'No MCP tool; `rcfd help errors` prints it.' },
   }),
   'data.info': action({
     title: 'Show the data route',
@@ -250,7 +249,7 @@ const SPECS = {
       base_value: BASE_VALUE,
     },
     engine: { service: 'settings.set' },
-    // set_setting has no base (ADR 0736 P2 is a service parameter): a call with one has no MCP equivalent
+    // set_setting has no base: a call with one has no MCP equivalent
     mcp: { tool: 'set_setting', args: (p) => (p.base_value === undefined ? p : null) },
     unavailable: (ctx) => (ctx.session?.state === 'running' ? 'The run is going; stop it before changing settings.' : null),
     undo: {
@@ -259,7 +258,7 @@ const SPECS = {
         before?.ok && isObject(before.result) && 'value' in before.result
           ? [{ action: 'settings.set', params: { session: p.session, path: p.path, value: before.result['value'] as JsonValue } }]
           : null,
-      note: 'Restores the old value; a setting that did not exist before (a new named entry) has no inverse here (F-829).',
+      note: 'Restores the old value; a setting that did not exist before (a new named entry) has no inverse here.',
     },
   }),
   'settings.remove': action({
@@ -289,7 +288,7 @@ const SPECS = {
   }),
   'case.facts': action({
     title: 'Estimate the run',
-    description: "What a run of the session's case would take, from the engine without running it (rcfd serve --ui, ADR 0737): cells, the thinnest cell, the speed at the start, the time step and step count the engine would set, its Courant estimate and warning, and the runner's memory estimate.",
+    description: "What a run of the session's case would take, from the engine without running it: cells, the thinnest cell, the speed at the start, the time step and step count the engine would set, its Courant estimate and warning, and the runner's memory estimate.",
     group: 'settings',
     params: {
       session,
@@ -310,7 +309,7 @@ const SPECS = {
   }),
   'mesh.refine': action({
     title: 'Refine the mesh x2',
-    description: "Double every cell count of the session's generator mesh (rcfd serve --ui, ADR 0737): the counts become unsaved changes; a mesh file is not refined, and the engine says why.",
+    description: "Double every cell count of the session's generator mesh: the counts become unsaved changes; a mesh file is not refined, and the engine says why.",
     group: 'mesh',
     params: {
       session,
@@ -347,7 +346,7 @@ const SPECS = {
       force: { type: 'boolean', optional: true, description: 'Build even when the mesh.n* counts give more than 2 000 000 cells.' },
     },
     engine: { service: 'mesh.preview', timeoutMs: 600_000 },
-    mcp: { tool: null, note: 'No MCP tool (ADR 0732, open question 6); `rcfd call mesh.preview` reaches it, and the project tool preview_mesh draws a plane of the same mesh.' },
+    mcp: { tool: null, note: 'No MCP tool; `rcfd call mesh.preview` reaches it, and the project tool preview_mesh draws a plane of the same mesh.' },
   }),
 
   // ---- run control
@@ -535,7 +534,7 @@ export function availability(a: RegisteredAction, ctx: ActionContext = {}, param
 /** The address `rcfd call` uses when it is given none. */
 export const DEFAULT_CLI_ADDRESS = '127.0.0.1:7878';
 
-/** The equivalents of one call (G16, G17): the service request, the CLI command and the MCP tool. */
+/** The equivalents of one call: the service request, the CLI command and the MCP tool. */
 export interface Equivalents {
   readonly service: { readonly method: ServiceMethod; readonly params: JsonObject };
   /** argv of the CLI command, `rcfd` first. */
@@ -600,7 +599,7 @@ export function sessionOf(result: unknown): string | null {
   return isObject(result) && typeof result['session'] === 'string' ? result['session'] : null;
 }
 
-/** Every method of the allow-list that no action calls (a test keeps it empty; F-824 reports it). */
+/** Every method of the allow-list that no action calls. */
 export function methodsWithoutAction(): ServiceMethod[] {
   const used = new Set(ACTIONS.map((a) => a.engine.service));
   return SERVICE_METHODS.filter((m) => !used.has(m));

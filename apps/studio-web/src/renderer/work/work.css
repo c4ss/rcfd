@@ -1,4 +1,4 @@
-/* Progress of a long operation (F-832, G21): one 26 px row per work. The bar is DESIGN.md's "not yet" hatch (silver and
+/* Progress of a long operation: one 26 px row per work. The bar is DESIGN.md's "not yet" hatch (silver and
    white at 135 degrees) in a 1px ink rule, moving one stripe period per band-grow time; still under reduced motion.
    Overlay: over the top edge of its surface (the field frame keeps its picture under it). Inline: in the flow. */
 .wk {

@@ -1,4 +1,4 @@
-// The time panel of the run workspace (F-810; DESIGN.md Run bands, the signature, and Layout: 200px row labels, the
+// The time panel of the run workspace (DESIGN.md Run bands, the signature, and Layout: 200px row labels, the
 // shared axis, a 380px monitor): every run of the project as one 20px band on one axis of iterations, the selected
 // run's residual plot under the bands on the same axis, and one deep ink scrubber line with its own 18px flag lane
 // that crosses bands, plot and axis. Moving the line (pointer, arrow keys, Page Up and Down, Home and End, the transport
@@ -45,21 +45,21 @@ export interface TimePanelProps {
   readonly onFollow: (on: boolean) => void;
   readonly playing: boolean;
   readonly onPlay: (on: boolean) => void;
-  /** ADR 0801 Addendum 22: Play's speed (1 is one snapshot a second), remembered per run by the workspace. */
+  /** Play's speed (1 is one snapshot a second), remembered per run by the workspace. */
   readonly speed?: PlaySpeed;
   readonly onSpeed?: (speed: PlaySpeed) => void;
-  /** F-815: the compared run, whose residual and monitor lines are drawn over the selected run's. */
+  /** The compared run, whose residual and monitor lines are drawn over the selected run's. */
   readonly compare?: { readonly row: RunRow; readonly series: RunSeries | null; readonly version: number; readonly cursor: ReadonlyMap<string, CursorValue> } | null;
 }
 
-/** F-815: a compared run's line: the same dashes as the selected run's (one per equation), thinner and in ink-2. */
+/** A compared run's line: the same dashes as the selected run's (one per equation), thinner and in ink-2. */
 const comparedStyle = (s: LineStyle): LineStyle => ({ role: 'text-2', width: 1, dash: s.dash });
-/** F-815: the key of a compared run's series in a plot's map. */
+/** The key of a compared run's series in a plot's map. */
 const comparedKey = (run: string, name: string): string => `${run} · ${name}`;
 
 const pct = (f: number): string => `${(Math.max(0, Math.min(1, f)) * 100).toFixed(4)}%`;
 
-/** The series of one kind as the plots hold them, rebuilt when the run's histories are read again (F-976: the canvas's plot and monitor panels too). */
+/** The series of one kind as the plots hold them, rebuilt when the run's histories are read again. */
 export function useSeriesMap(series: RunSeries | null, version: number, pick: (names: string[]) => Map<string, LineStyle>, kind: 'residual' | 'monitor', only?: string | null) {
   return useMemo(() => {
     const out = new Map<string, { data: SeriesData; style: LineStyle }>();
@@ -103,8 +103,8 @@ export function TimePanel(props: TimePanelProps) {
   const monitor = monitorChoice && monitorChoice.run === row.id && monitorNames.includes(monitorChoice.name) ? monitorChoice.name : (monitorNames[0] ?? null);
   const monitorSeries = useSeriesMap(series, version, (n) => new Map(n.map((k) => [k, MONITOR_STYLE])), 'monitor', monitor);
   const monitorEntry = series?.series.find((s) => s.name === monitor) ?? null;
-  // F-837: the monitor plot on a log scale (the egui Studio's linear/log switch); values not above zero are not drawn
-  // there, and how many is said (G6)
+  // The monitor plot on a log scale (the egui Studio's linear/log switch); values not above zero are not drawn
+  // there, and how many is said
   const [monitorLog, setMonitorLog] = useState(false);
   const notPositive = useMemo(() => (monitorEntry ? monitorEntry.y.filter((v) => !(v > 0)).length : 0), [monitorEntry]);
   useCommandHandlers({
@@ -113,7 +113,7 @@ export function TimePanel(props: TimePanelProps) {
       run: () => setMonitorLog((v) => !v),
     },
   });
-  // F-815: the compared run's residuals, and its line of the same monitor, over the selected run's
+  // The compared run's residuals, and its line of the same monitor, over the selected run's
   const comparedResiduals = useSeriesMap(compare?.series ?? null, compare?.version ?? 0, residualStyles, 'residual');
   const comparedMonitor = useSeriesMap(compare?.series ?? null, compare?.version ?? 0, (n) => new Map(n.map((k) => [k, MONITOR_STYLE])), 'monitor', monitor ?? '');
   const residualLines = useMemo(() => {
@@ -129,7 +129,7 @@ export function TimePanel(props: TimePanelProps) {
     return out;
   }, [monitorSeries, comparedMonitor, compare?.row.id]);
   const plotVersion = version * 1000 + (compare?.version ?? 0);
-  // F-816: the band names' one Tab stop (the last one focused, else the selected run's) and their arrow keys
+  // The band names' one Tab stop (the last one focused, else the selected run's) and their arrow keys
   const [bandFocus, setBandFocus] = useState<string | null>(null);
   const bandStop = bandFocus !== null && bands.some((b) => b.id === bandFocus) ? bandFocus : row.id;
   const onBandKey = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -148,19 +148,19 @@ export function TimePanel(props: TimePanelProps) {
     <section className="tp" aria-label={`Time of ${name}`}>
       <div className="tp-main">
         <div className="tp-head">
-          {/* G22: the bands say what they are by their place; the words are for readers */}
+          {/* The bands say what they are by their place; the words are for readers */}
           <h2 className="tp-title sr-only">Run bands</h2>
           <Quiet>one band per run on a shared axis of iterations · move the line to move field, residuals and monitor together</Quiet>
         </div>
         <div className="tp-body">
           <div className="tp-lane" aria-hidden="true" />
-          {/* F-816 (G8): the band names select a run from the keyboard too: one Tab stop (the selected run's name), the
+          {/* The band names select a run from the keyboard too: one Tab stop (the selected run's name), the
               Up and Down arrows, Home and End move between them, Enter or Space selects (ARIA's toolbar pattern) */}
           <div className="tp-bands" ref={bandsRef} role="toolbar" aria-orientation="vertical" aria-label={`Run bands of ${rows.length} runs`} onKeyDown={onBandKey}>
             {bands.map((b, i) => {
               const r = rows.find((x) => x.id === b.id)!;
               const selected = b.id === row.id;
-              // F-816 (G8): the live segment is orange and ends in an ink edge; "live" is the end's description and in its
+              // The live segment is orange and ends in an ink edge; "live" is the end's description and in its
               // tooltip (its name stays the state and where the band ends)
               const live = b.segments.some((s) => s.kind === 'live');
               return (
@@ -209,7 +209,7 @@ export function TimePanel(props: TimePanelProps) {
                         style={labelAfter(b.end, axis) ? { left: `calc(${pct(fraction(b.end, axis))} + var(--space-sm))` } : { right: `calc(${pct(1 - fraction(b.end, axis))} + var(--space-md))` }}
                       >
                         {b.state && <StatePictogram state={b.state} size={12} />}
-                        {/* G22: a normal end shows its pictogram and where it ended; the state word is its name and tooltip */}
+                        {/* A normal end shows its pictogram and where it ended; the state word is its name and tooltip */}
                         {b.state === 'failed' || b.state === 'cancelled' || !b.label.includes(' · ') ? b.label : b.label.slice(b.label.indexOf(' · ') + 3)}
                       </span>
                     </div>
@@ -343,7 +343,7 @@ export function TimePanel(props: TimePanelProps) {
           <IconButton variant="primary" icon={playing ? 'pause' : 'play'} label={playing ? 'Pause' : 'Play'} isDisabled={last < 1 || (!playing && index >= last)} onPress={() => onPlay(!playing)} />
           <IconButton label="Next snapshot" icon="forward" isDisabled={last < 0 || index >= last} onPress={() => onMove(index + 1)} />
           {onSpeed && (
-            // ADR 0801 Addendum 22: Play's speed, a pictogram whose name and tooltip say the speed (no word at rest, G22)
+            // Play's speed, a pictogram whose name and tooltip say the speed
             <MenuTrigger>
               <IconButton label={speedWords(speed)} icon="speed" className="tp-speed" data-speed={speed} />
               <Popover className="ui-popover" offset={2} placement="top start">

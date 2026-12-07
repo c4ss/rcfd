@@ -1,7 +1,7 @@
-// The theme of the page (F-818): <html data-theme> names the theme drawn (light, dark or contrast), and
+// The theme of the page: <html data-theme> names the theme drawn (light, dark or contrast), and
 // design/tokens.css sets that theme's values of the DESIGN.md tokens under it, so a change applies at once, with no
 // reload. The setting (Light, Dark, High contrast, System) is the main process's (src/main/theme.ts, through the theme
-// channels of the IPC allow-list, G10); System follows the page's prefers-color-scheme, which the main process's
+// channels of the IPC allow-list); System follows the page's prefers-color-scheme, which the main process's
 // nativeTheme drives. Until the main process answers, data-theme is not set and tokens.css follows prefers-color-scheme,
 // so a dark start is dark from its first frame.
 //

@@ -1,17 +1,17 @@
-// The field viewport (F-808; DESIGN.md Field view; guardrails G3, G8, G9, G21): one field of one snapshot of a store,
+// The field viewport: one field of one snapshot of a store,
 // drawn on the boundary surface of the stored mesh, with its legend, caption and the value under the cursor.
 //
-// Data comes only through the data door (../data/door.ts, F-804's data part of window.studio): open the store, its surface once
+// Data comes only through the data door: open the store, its surface once
 // per store, then the field. Every request carries this view's tag, and a superseded or cancelled load is cancelled
-// by it (G21). What is shown traces to the store: the colours come from the stored values through the table of
+// by it. What is shown traces to the store: the colours come from the stored values through the table of
 // ./colormap.ts, the range is the min and max of the shown values (rcfd-studio's snapshot range), the readout is the
 // stored value of the cell under the cursor, and the caption names the store, quantity, unit, snapshot, step and time.
 //
-// F-819b: a stored field of a local store comes as surface values, one per triangle (the store reader gathers them
+// A stored field of a local store comes as surface values, one per triangle (the store reader gathers them
 // where it read the whole field, src/main/data/worker.ts), since everything drawn, ranged and read out here is a value
-// of a cell that owns a surface triangle; the colour range is the min and max over those same values (F-808's), and
+// of a cell that owns a surface triangle; the colour range is the min and max over those same values, and
 // the readout at a triangle is its owner cell's stored value, bit for bit. The whole field is read for the service
-// route and for a comparison's values (`load`), as before. F-809's derived pictures are the engine's (ADR 0738): the
+// route and for a comparison's values (`load`), as before.'s derived pictures are the engine's: the
 // cut surface and arrows, the iso-surface and the streamlines come as GLB from `rcfd post derive` (useDerived), so
 // none needs the shown field's other cells here. No pick runs while a button is
 // held (an orbit or a pan): the readout is cleared at the drag's first move and taken again where the button is let go.
@@ -44,7 +44,7 @@ import { WorkProgress } from '../work/WorkProgress.js';
 import './field.css';
 
 /**
- * F-984 (ADR 0854 D2): a derived picture the view starts with, as Claude's canvas names it (the view's own controls can
+ * A derived picture the view starts with, as Claude's canvas names it (the view's own controls can
  * change it afterwards). A slice is drawn in the iso-surface's layer, in place of the surface, where no iso-surface is
  * asked for.
  */
@@ -62,52 +62,52 @@ export interface FieldViewportProps {
   /** Use three's WebGL 2 back end even where WebGPU works (tests of the fallback). */
   readonly forceWebGL?: boolean;
   /**
-   * F-810: a number that changes when the store may hold more snapshots (a live run): the store's snapshots are read
+   * A number that changes when the store may hold more snapshots (a live run): the store's snapshots are read
    * again (the surface is kept while the stored mesh is the same). A snapshot past the known ones waits for that read.
    */
   readonly reopen?: number;
-  /** F-810: called when the field of a snapshot is drawn, finished on the GPU and one animation frame has passed. */
+  /** Called when the field of a snapshot is drawn, finished on the GPU and one animation frame has passed. */
   readonly onDrawn?: (snapshot: number) => void;
-  /** F-815: the colour range to draw with (a comparison's one range); absent, the range of the shown values (F-808). */
+  /** The colour range to draw with (a comparison's one range); absent, the range of the shown values. */
   readonly range?: ColourRange | undefined;
-  /** F-815: called in the render that shows new values, with their own F-808 range (a comparison unites two). */
+  /** Called in the render that shows new values, with their own range (a comparison unites two). */
   readonly onShown?: (shown: { readonly snapshot: number; readonly lo: number; readonly hi: number }) => void;
-  /** F-815: the legend under the view (default on; a comparison draws one legend for both views). */
+  /** The legend under the view (default on; a comparison draws one legend for both views). */
   readonly legend?: boolean;
-  /** F-815: where the values come from instead of the snapshot's stored field (a difference), and its key. */
+  /** Where the values come from instead of the snapshot's stored field (a difference), and its key. */
   readonly load?: FieldLoad;
   readonly loadKey?: string;
-  /** F-815: the quantity's name and the caption's name when the values are not one run's stored field. */
+  /** The quantity's name and the caption's name when the values are not one run's stored field. */
   readonly quantity?: string;
   readonly title?: string;
-  /** F-815: the derived-picture controls (default on). */
+  /** The derived-picture controls (default on). */
   readonly derived?: boolean;
   /**
-   * F-813: the learner's caption. `quantity` is the plain word for the stored field (`Velocity to the right`); the
+   * The learner's caption. `quantity` is the plain word for the stored field (`Velocity to the right`); the
    * precise terms (the field's stored name, snapshot, step, time, the colour range, the cells) are said to readers, in
-   * the numbers' provenance and behind the first path's Explain (G22, G19, PRODUCT Principle 5). The values are the same.
+   * the numbers' provenance and behind the first path's Explain. The values are the same.
    */
   readonly learner?: { readonly quantity: string };
-  /** F-984 (ADR 0854 D2): the derived picture to start with; absent, none (as before). */
+  /** The derived picture to start with; absent, none (as before). */
   readonly picture?: ViewPicture;
   /**
-   * F-832 (G21): the user cancelled the load of `snapshot`; the picture shown before stays, untouched, and this names
+   * The user cancelled the load of `snapshot`; the picture shown before stays, untouched, and this names
    * its snapshot (null when nothing was shown), so a host can put its line back there (no stale selection).
    */
   readonly onCancelled?: (shownSnapshot: number | null) => void;
   /**
-   * F-1148 (ADR 1049): called with a snapshot once the view has finished with it: its field drawn and the engine's
+   * Called with a snapshot once the view has finished with it: its field drawn and the engine's
    * picture the view was given (`picture`) drawn for it, as the frame's hooks say (data-ready and the picture's
    * attribute), or the engine refused that picture or the field could not be shown.
    */
   readonly onSettled?: (snapshot: number) => void;
   /**
-   * F-1150 (ADR 1052): a camera shared with other field views (./sharedCamera.ts): a move or reset of this view's camera
+   * A camera shared with other field views (./sharedCamera.ts): a move or reset of this view's camera
    * by the user is taken by the others and theirs by this one; absent, the view keeps its own camera, as before.
    */
   readonly camera?: SharedCamera | undefined;
   /**
-   * F-1151 (ADR 1053): the mesh-grid, derived-picture and colour-range choices shared with other field views
+   * The mesh-grid, derived-picture and colour-range choices shared with other field views
    * (./sharedChoices.ts): a choice a user makes in this view is taken by the others and theirs by this one, and the
    * view finishes (onSettled) only once every engine picture it draws is drawn for its snapshot or refused; absent, the
    * choices are the view's own and it finishes as before.
@@ -115,7 +115,7 @@ export interface FieldViewportProps {
   readonly choices?: SharedChoices | undefined;
 }
 
-/** F-815: values for the viewport instead of a stored field (the difference of two runs, as f32 to draw). */
+/** Values for the viewport instead of a stored field (the difference of two runs, as f32 to draw). */
 export type FieldLoad = (snapshot: number, field: string, options: DataOptions) => Promise<DataReply<{ readonly values: Float32Array<ArrayBuffer> }>>;
 
 type Phase =
@@ -128,20 +128,20 @@ interface Shown {
   readonly fieldInfo: FieldInfo;
   readonly surface: SurfaceData;
   readonly values: Float32Array;
-  /** F-819b: `values` holds one value per cell, or one per triangle of `surface` (surface values). */
+  /** `values` holds one value per cell, or one per triangle of `surface` (surface values). */
   readonly per: 'cell' | 'triangle';
-  /** F-832: the corner scalars, made off the main thread. */
+  /** The corner scalars, made off the main thread. */
   readonly scalars: Float32Array;
   readonly range: ColourRange;
   readonly snapshot: number;
-  /** F-832: what it was loaded for (a repeated request for the same picture loads nothing). */
+  /** What it was loaded for (a repeated request for the same picture loads nothing). */
   readonly key: string;
 }
 
 let views = 0;
 
 /**
- * F-1151 (ADR 1053): one of the view's choices, its own state as before when `shared` is absent. Given `shared`, it
+ * One of the view's choices, its own state as before when `shared` is absent. Given `shared`, it
  * starts from the choice made there (else `start`), takes every later choice made there, and `choose` makes it there
  * too; `seed` sets it in this view alone, only while no choice was made (a default the view finds later).
  */
@@ -202,7 +202,7 @@ export function FieldViewport({
 }: FieldViewportProps) {
   const tagBase = useMemo(() => `field-view-${++views}`, []);
   const lut = useMemo(lutBytes, []);
-  // F-832 (G21): the arrays the GPU draws are made in a worker, one per view
+  // The arrays the GPU draws are made in a worker, one per view
   const prep = useMemo(() => new FieldPrep(), []);
   useEffect(() => () => prep.dispose(), [prep]);
   const cancelledCb = useRef(onCancelled);
@@ -219,10 +219,10 @@ export function FieldViewport({
   const [moved, setMoved] = useState(false);
   const [grid, setGrid] = useChoice(choices, 'grid', false);
   const [gridState, setGridState] = useState<'off' | 'computing' | 'on'>('off');
-  // F-809: the derived pictures (./derived.ts): rcfd-render's cut plane and the vector arrows
+  // The derived pictures (./derived.ts): rcfd-render's cut plane and the vector arrows
   const [cutAsked, setCut] = useChoice(choices, 'cut', picture?.kind === 'cut_surface' ? picture.cut : null);
   const [vectorsAsked, setVectors] = useChoice(choices, 'vectors', picture?.kind === 'cut_surface' && picture.vectors);
-  // ADR 0738: the engine's iso-surface (its level, null for off) and streamlines (their rake, null for off)
+  // The engine's iso-surface (its level, null for off) and streamlines (their rake, null for off)
   const [isoLevel, setIsoLevel] = useChoice(choices, 'iso', picture?.kind === 'iso' ? picture.level : null);
   const [rakeAsked, setRake, seedRake] = useChoice(choices, 'rake', null);
   // the engine picture the canvas last drew, finished on the GPU (data-cut, data-arrows, data-iso, data-streamlines)
@@ -230,7 +230,7 @@ export function FieldViewport({
   const [pointerAt, setPointerAt] = useState('');
   const [hover, setHover] = useState<{ pick: Pick; by: 'pointer' | 'keyboard' } | null>(null);
   const [attempt, setAttempt] = useState(0);
-  // F-837: the colour range mode, the whole run's range when found, the fixed range typed, the face-on scale, Save PNG
+  // The colour range mode, the whole run's range when found, the fixed range typed, the face-on scale, Save PNG
   const [rangeMode, setRangeMode] = useChoice(choices, 'rangeMode', 'snapshot');
   const [runRange, setRunRange] = useState<{ key: string; lo: number; hi: number; snapshots: number } | null>(null);
   const [runRangeError, setRunRangeError] = useState<string | null>(null);
@@ -250,13 +250,13 @@ export function FieldViewport({
   const [drawnValues, setDrawnValues] = useState<Float32Array | null>(null);
   const drawnCb = useRef(onDrawnSnapshot);
   drawnCb.current = onDrawnSnapshot;
-  // F-815: the comparison's hooks, read when used
+  // The comparison's hooks, read when used
   const shownCb = useRef(onShown);
   shownCb.current = onShown;
   const loadRef = useRef(load);
   loadRef.current = load;
   const storeKey = store.path;
-  // F-832: the layers are made in the worker with the surface's arrays (F-809's meshLayers, unchanged)
+  // The layers are made in the worker with the surface's arrays
   const layers = opened?.prepared.layers ?? null;
   const derivedCtx = useMemo(
     () =>
@@ -270,22 +270,22 @@ export function FieldViewport({
   const vectorsOn = !!derivedCtx && vectorsAsked && availability('vectors', derivedCtx).ok;
   const isoOn = !!derivedCtx && isoLevel !== null && availability('iso', derivedCtx).ok;
   const rake = derivedCtx && rakeAsked && availability('streamlines', derivedCtx).ok ? rakeAsked : null;
-  // ADR 0738: what the engine is asked for, of the shown snapshot
+  // What the engine is asked for, of the shown snapshot
   const cutArgs: DeriveArgs | null =
     cut || vectorsOn ? { kind: 'cut_surface', ...(cut ? { axis: cut.axis, at: cut.at, keep: cut.keep } : {}), ...(vectorsOn ? { vectors: true } : {}) } : null;
   const isoArgs: DeriveArgs | null = isoOn ? { kind: 'iso', field, level: isoLevel } : null;
   const streamArgs: DeriveArgs | null =
     rake && layers ? { kind: 'streamlines', rake: { ...rakeEnds(layers, rake), n: rake.n }, direction: 'both', maxSteps: 2000 } : null;
   const shownSnapshot = shown?.snapshot ?? null;
-  // F-984 (ADR 0854 D2): the streamlines a picture names start once the surface's layers are read (startRake's default)
+  // The streamlines a picture names start once the surface's layers are read (startRake's default)
   const rakeSeeded = useRef(false);
   useEffect(() => {
     if (picture?.kind !== 'streamlines' || rakeSeeded.current || !layers) return;
     rakeSeeded.current = true;
-    // F-1151 (ADR 1053): the panel's own start, in this view alone (a rake a user chose in a view of the panel stays)
+    // The panel's own start, in this view alone (a rake a user chose in a view of the panel stays)
     seedRake({ axis: picture.axis ?? startRake(layers).axis, n: picture.n });
   }, [picture, layers]);
-  // F-984: the engine's slice a picture names, of the shown snapshot
+  // The engine's slice a picture names, of the shown snapshot
   const sliceArgs: DeriveArgs | null =
     picture?.kind === 'slice' && derivedCtx && !load ? { kind: 'slice', field, axis: picture.axis, at: picture.at } : null;
   const cutPic = useDerived(store, shownSnapshot, cutArgs, `${tagBase}-cut`, cut ? 'The cut plane' : 'The arrows');
@@ -310,7 +310,7 @@ export function FieldViewport({
     pic.kind === 'on' && !pic.loading && args !== null && shownSnapshot !== null && pic.key === pictureKey(storeKey, shownSnapshot, args);
   const drawnNow = pictureDrawn !== null && pictureDrawn === (engineCut ?? iso ?? slice ?? engineArrows ?? streamlines);
   const derivedErrors = [cutPic, isoPic, streamPic, slicePic].flatMap((p) => (p.kind === 'error' ? [p.message] : []));
-  // F-1148 (ADR 1049): the snapshot the view has finished with (onSettled): its field drawn (data-ready) and the picture
+  // The snapshot the view has finished with (onSettled): its field drawn (data-ready) and the picture
   // it was given drawn for it (the frame's attribute of that picture), or refused by the engine; or the field refused
   const settledCb = useRef(onSettled);
   settledCb.current = onSettled;
@@ -329,7 +329,7 @@ export function FieldViewport({
         return (!!streamlines && current(streamPic, streamArgs) && drawnNow) || refused(streamPic, streamArgs) || streamArgs === null;
     }
   })();
-  // F-1151 (ADR 1053): with shared choices, every engine picture the view draws (the panel's and the user's) is drawn for
+  // With shared choices, every engine picture the view draws (the panel's and the user's) is drawn for
   // the shown snapshot or refused; the slice counts only while no iso-surface of the snapshot stands in its place
   const choicesSettled = (() => {
     const asked: [typeof cutPic, DeriveArgs | null][] = [
@@ -347,7 +347,7 @@ export function FieldViewport({
   useEffect(() => {
     if (settledAt !== null) settledCb.current?.(settledAt);
   }, [settledAt]);
-  // ADR 0738 P5 (F-837): the unit of the stored mesh's lengths as the engine names it: data.open's on the service route,
+  // The unit of the stored mesh's lengths as the engine names it: data.open's on the service route,
   // else the `length_unit` of a derived picture of this store (remembered for the store once named)
   const [namedUnit, setNamedUnit] = useState<{ store: string; unit: string } | null>(null);
   const pictureUnit = [cutPic, isoPic, streamPic]
@@ -371,7 +371,7 @@ export function FieldViewport({
     setShown(null);
     setHover(null);
     setPhase({ kind: 'loading', what: 'Opening the store' });
-    // F-832: one work from the open to the surface's arrays; Cancel cancels the door's requests by their tag
+    // One work from the open to the surface's arrays; Cancel cancels the door's requests by their tag
     const work = beginWork({
       kind: 'field.load',
       scope: tagBase,
@@ -422,7 +422,7 @@ export function FieldViewport({
     // the store is named by its key; a new object with the same path is the same store
   }, [storeKey, tagBase, attempt]);
 
-  // F-810: the store's snapshots again (a live run writes more); the surface stays while the stored mesh is the same
+  // The store's snapshots again (a live run writes more); the surface stays while the stored mesh is the same
   useEffect(() => {
     if (reopen === reopened.current) return;
     if (!opened || opened.key !== storeKey) {
@@ -481,7 +481,7 @@ export function FieldViewport({
       setPhase({ kind: 'error', message: `The store has no snapshot ${snapshot + 1}.`, hint: `It holds ${info.snapshots.length} snapshots.` });
       return;
     }
-    // F-832: the same picture asked for again (a host putting its line back after a cancel) loads nothing
+    // The same picture asked for again (a host putting its line back after a cancel) loads nothing
     const key = `${storeKey}\u0000${snapshot}\u0000${field}\u0000${attempt}\u0000${info.snapshots.length}`;
     const was = shownRef.current;
     if (was && was.key === key && was.surface === surface) {
@@ -489,8 +489,8 @@ export function FieldViewport({
       return;
     }
     setPhase({ kind: 'loading', what: `Reading ${field} of snapshot ${snapshot + 1} of ${info.snapshots.length}` });
-    // F-810's quiet scrubbing (no notice for a load shorter than 300 ms) is now the work tracker's PROGRESS_AFTER_MS
-    // F-832: the load is a work, shown after PROGRESS_AFTER_MS with Cancel, which cancels the door's request by its tag
+    // 's quiet scrubbing (no notice for a load shorter than 300 ms) is now the work tracker's PROGRESS_AFTER_MS
+    // The load is a work, shown after PROGRESS_AFTER_MS with Cancel, which cancels the door's request by its tag
     const work = beginWork({
       kind: 'field.load',
       scope: tagBase,
@@ -506,7 +506,7 @@ export function FieldViewport({
       else setPhase({ kind: 'error', message: 'Loading was cancelled.', hint: 'Nothing was drawn; try again to load it.' });
       cancelledCb.current?.(kept ? before.snapshot : null);
     };
-    // F-819b: a local store's stored field comes as surface values (one per triangle); others whole, as before
+    // A local store's stored field comes as surface values (one per triangle); others whole, as before
     const per: Shown['per'] = !loadRef.current ? 'triangle' : 'cell';
     void (async () => {
       const r =
@@ -562,11 +562,11 @@ export function FieldViewport({
       void cancelLoads(t);
     };
     // `store` is named by storeKey; `reopen` is read to tell a snapshot not read yet from one that does not exist;
-    // F-815: `loadKey` names the values when they are not the stored field
+    // `loadKey` names the values when they are not the stored field
   }, [opened, storeKey, snapshot, field, tagBase, attempt, loadKey]);
 
-  // F-837: the whole run's range, the min and max of the shown values over every stored snapshot (rcfd-studio's run
-  // range); a work with Cancel (G21), found again when the store holds more snapshots
+  // The whole run's range, the min and max of the shown values over every stored snapshot (rcfd-studio's run
+  // range); a work with Cancel, found again when the store holds more snapshots
   const ranged = rangeProp === undefined && !load;
   const runKey = opened ? `${opened.key}\u0000${field}\u0000${opened.info.snapshots.length}` : '';
   useEffect(() => {
@@ -581,7 +581,7 @@ export function FieldViewport({
     void (async () => {
       let lo = Number.POSITIVE_INFINITY;
       let hi = Number.NEGATIVE_INFINITY;
-      // F-819b: the store's snapshots as surface values (the same values shownRange takes from the whole field)
+      // The store's snapshots as surface values (the same values shownRange takes from the whole field)
       for (let i = 0; i < n; i++) {
         const r = await loadSurfaceField(store, i, field, { tag: t });
         if (!live) return;
@@ -634,7 +634,7 @@ export function FieldViewport({
       setFixedHi(r.hi);
     }
   };
-  // F-837: the scale bar follows the camera (read once per frame at most)
+  // The scale bar follows the camera (read once per frame at most)
   const scaleFrame = useRef(0);
   const onView = useCallback(() => {
     if (scaleFrame.current) return;
@@ -660,11 +660,11 @@ export function FieldViewport({
   const readAt = (x: number, y: number) => {
     const pick = api.current?.pickAt(x, y) ?? null;
     setHover(pick ? { pick, by: 'pointer' } : null);
-    // F-809: where the readout was taken (the e2e tests wait for the readout of the point they moved to)
+    // Where the readout was taken (the e2e tests wait for the readout of the point they moved to)
     setPointerAt(`${x},${y}`);
   };
   const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
-    // F-819b: no pick while a button is held (the view orbits or pans under the cursor): the readout goes at the first
+    // No pick while a button is held (the view orbits or pans under the cursor): the readout goes at the first
     // move, as it would name a cell that is no longer under the cursor, and comes back where the button is let go
     if (e.buttons !== 0) {
       setHover(null);
@@ -690,20 +690,20 @@ export function FieldViewport({
   };
   const fi = shown?.fieldInfo;
   const quantity = quantityProp ?? fi?.name ?? field;
-  // F-815: the range drawn and shown in the legend: a comparison's one range, else the shown values' own
-  // F-837: or the whole run's, or the fixed one
+  // The range drawn and shown in the legend: a comparison's one range, else the shown values' own
+  // Or the whole run's, or the fixed one
   const drawnRange = shown ? (rangeProp ?? modeRange ?? shown.range) : null;
   const unit = fi?.unit ?? '';
-  // F-813: the word a learner reads for the quantity (the stored name stays in the provenance and for readers)
+  // The word a learner reads for the quantity (the stored name stays in the provenance and for readers)
   const word = learner?.quantity ?? quantity;
   const snap = shown ? shown.info.snapshots[shown.snapshot] : undefined;
-  // F-1153 (ADR 1058 D3): a step or a time of the caption as it is shown (nothing for none)
+  // A step or a time of the caption as it is shown (nothing for none)
   const glanceOf = (v: number | null | undefined): string => (typeof v === 'number' ? fmtGlance(v) : '');
   const reset = () => {
     api.current?.reset();
     setHover(null);
   };
-  // F-837: Save PNG of the frame with its legend and caption (DESIGN.md: a field is never shown without them)
+  // Save PNG of the frame with its legend and caption (DESIGN.md: a field is never shown without them)
   const sectionRef = useRef<HTMLElement>(null);
   const savePng = async (): Promise<string[]> => {
     const el = sectionRef.current;
@@ -727,7 +727,7 @@ export function FieldViewport({
     return [`Saved ${r.result.path} (${r.result.width} by ${r.result.height} pixels).`];
   };
   const twoD = layers?.twoD === true;
-  // Addendum 22: Face on only turns the view (the centre and the zoom stay); Reset view is the full reset
+  // Face on only turns the view (the centre and the zoom stay); Reset view is the full reset
   const faceOn = () => api.current?.faceOn();
   const NOTHING = 'No field is drawn yet: open a run in the workspace and wait for its picture.';
   useCommandHandlers({
@@ -783,7 +783,7 @@ export function FieldViewport({
           </span>
         ))}
         {ranged && (
-          // F-837: the colour range of the shown snapshot (F-808's), of the whole run, or fixed; icons only (G22)
+          // The colour range of the shown snapshot, of the whole run, or fixed; icons only
           <div className="fv-range" role="group" aria-label="Colour range">
             <IconToggle icon="range-snapshot" label="Colour range of the shown snapshot" isSelected={rangeMode === 'snapshot'} onChange={() => chooseRange('snapshot')} isDisabled={!shown} />
             <IconToggle icon="range-run" label="Colour range of the whole run" isSelected={rangeMode === 'run'} onChange={() => chooseRange('run')} isDisabled={!shown} />
@@ -811,7 +811,7 @@ export function FieldViewport({
         )}
         <span className="fv-tools-gap" />
         {backend && (
-          // G22: the normal renderer is said to readers; the fallback, a loss, is shown
+          // The normal renderer is said to readers; the fallback, a loss, is shown
           <span className={backend.kind === 'webgpu' ? 'fv-backend sr-only' : 'fv-backend'} data-backend={backend.kind} data-words={backend.kind === 'webgpu' ? undefined : 'exception'}>
             {backend.kind === 'webgpu' ? 'Drawn by WebGPU' : `Drawn by WebGL 2 (fallback: ${backend.reason})`}
           </span>
@@ -874,7 +874,7 @@ export function FieldViewport({
           </div>
         )}
         {ranged && rangeMode === 'fixed' && shown && (
-          // F-837: the fixed range's two ends; keys and pointer stay in the panel (not the orbit)
+          // The fixed range's two ends; keys and pointer stay in the panel (not the orbit)
           <div className="fv-fixed" role="group" aria-label="Fixed colour range" onKeyDown={(e) => e.stopPropagation()} onPointerMove={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
             <NumberField aria-label={`Bottom of the fixed range${unit ? `, ${unit}` : ''}`} value={fixedLo} onChange={setFixedLo} formatOptions={{ useGrouping: false, maximumSignificantDigits: 9 }} className="fv-fixed-field" />
             <NumberField aria-label={`Top of the fixed range${unit ? `, ${unit}` : ''}`} value={fixedHi} onChange={setFixedHi} formatOptions={{ useGrouping: false, maximumSignificantDigits: 9 }} className="fv-fixed-field" />
@@ -886,7 +886,7 @@ export function FieldViewport({
           </div>
         )}
         {bar && (
-          // F-837: the scale bar of a face-on 2D view (the egui Studio's rule), in the picture Save PNG writes
+          // The scale bar of a face-on 2D view (the egui Studio's rule), in the picture Save PNG writes
           <div className="fv-scalebar" data-length={bar.length} data-length-unit={length.from} title={length.why}>
             <span className="fv-scalebar-bar" style={{ width: `${bar.px}px` }} aria-hidden="true" />
             <span data-words="data">
@@ -897,7 +897,7 @@ export function FieldViewport({
         <WorkProgress scope={tagBase} />
         {moved && shown && <IconButton icon="reset-view" label="Reset view" onPress={reset} className="fv-reset" />}
         {hover?.by === 'keyboard' && <span className="fv-crosshair" aria-hidden="true" />}
-        {/* F-832: a load's progress is WorkProgress's (above), shown after PROGRESS_AFTER_MS; this box is for errors */}
+        {/* A load's progress is WorkProgress's (above), shown after PROGRESS_AFTER_MS; this box is for errors */}
         {phase.kind === 'error' && (
           <div className="fv-status" role="alert" data-words="exception">
             <span className="fv-status-line">{phase.message}</span>
@@ -912,8 +912,8 @@ export function FieldViewport({
           <>
             {legend && drawnRange && <Legend lut={lut} quantity={word} unit={unit} lo={drawnRange.lo} hi={drawnRange.hi} />}
             {learner ? (
-              // F-813: the learner's caption, plain at rest; the precise terms are said to readers and behind Explain
-              // F-1153 (ADR 1058 D3): not a paragraph; the run's name is said to readers (the panel and the run list name it)
+              // The learner's caption, plain at rest; the precise terms are said to readers and behind Explain
+              // Not a paragraph; the run's name is said to readers (the panel and the run list name it)
               <div className="fv-caption" data-caption="learner">
                 <b className="sr-only" data-words="data">{title ?? runName(shown.info.path)}</b> ·{' '}
                 <span data-words="data">
@@ -936,7 +936,7 @@ export function FieldViewport({
                 )}
               </div>
             ) : (
-            // F-1153 (ADR 1058 D3): not a paragraph; the run's name is said to readers (the panel and the run list name it)
+            // Not a paragraph; the run's name is said to readers (the panel and the run list name it)
             <div className="fv-caption">
               <b className="sr-only" data-words="data">{title ?? runName(shown.info.path)}</b> ·{' '}
               <span data-words="data">
@@ -954,15 +954,15 @@ export function FieldViewport({
               <span data-words="data">
                 {glanceOf(snap?.time)}
               </span>
-              {/* G22: the colour map and the mesh size are said to readers (the legend shows the range) */}
+              {/* The colour map and the mesh size are said to readers (the legend shows the range) */}
               <Quiet>
                 {' '}
                 · {rangeWords} · {shown.surface.cells.length} triangles of {shown.info.nCells}{' '}
                 cells
               </Quiet>
               {layers && (
-                // F-837: the domain's size (the egui Studio's "domain 2 x 1 m"): the stored mesh's extents in the unit
-                // the engine names for them (ADR 0738 P5), where it comes from said in the tooltip
+                // The domain's size (the egui Studio's "domain 2 x 1 m"): the stored mesh's extents in the unit
+                // the engine names for them, where it comes from said in the tooltip
                 <span className="fv-domain" data-words="data" data-domain={domainText(layers)} data-length-unit={length.from} title={`Domain${layers.twoD ? ' (2D: the two in-plane extents)' : ''}. ${length.why}`}>
                   {' · '}
                   {`${domainGlance(domainExtents(layers).extents)} ${length.unit}`}
@@ -985,7 +985,7 @@ export function FieldViewport({
                 <>
                   <output
                     className="fv-readout-value"
-                    // F-1153 (ADR 1058 D5; G3): the stored f32, in the text that reads back as the same f32; shown: its glance
+                    // The stored f32, in the text that reads back as the same f32; shown: its glance
                     data-value={f32Text(hover.pick.value)}
                     data-cell={hover.pick.cell}
                     data-triangle={hover.pick.triangle}

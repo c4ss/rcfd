@@ -1,4 +1,4 @@
-// The Quiet Rule (G22, DESIGN.md; F-833): the words a normal state needs are said to readers and in a tooltip, not as
+// The Quiet Rule: the words a normal state needs are said to readers and in a tooltip, not as
 // standing text. Three pieces, used by every surface:
 // - Quiet: words for assistive technology only (the .sr-only class); a heading, a caption or a source line whose place
 //   on the screen already says it.
@@ -17,7 +17,7 @@ export function Quiet({ children, id }: { children: ReactNode; id?: string }) {
   );
 }
 
-/** An empty state with no visible words: the hatch, the sentence as its name and tooltip (G19 help on the spot). */
+/** An empty state with no visible words: the hatch, the sentence as its name and tooltip. */
 export function EmptyMark({ text, className }: { text: string; className?: string }) {
   return (
     <p className={cx('ui-empty', className)} role="note" aria-label={text} title={text} data-empty="">

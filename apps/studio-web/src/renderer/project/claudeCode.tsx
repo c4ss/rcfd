@@ -1,4 +1,4 @@
-// Claude Code for the open project (ADR 0801 Addendum 23): the Studio embeds no Claude Code. This module is the page's
+// Claude Code for the open project: the Studio embeds no Claude Code. This module is the page's
 // door to it (the project part of window.studio): "Use with Claude Code" registers the engine's project
 // server for this folder with Claude Code itself (or shows the command to run), "Open Claude Code here" opens a terminal
 // in the folder running `claude`, and one quiet line in the header names the latest change an MCP client (Claude Code)
@@ -64,10 +64,10 @@ export function ClaudeActivity({ view }: { view: ProjectView }) {
   const c = latestByClaude(view.changes);
   if (!c) return null;
   const a = activityOf(c);
-  // F-273 (ADR 0837 D5): who (the actor), what (verb and thing) and why, the reason only as text (D3)
+  // Who (the actor), what (verb and thing) and why, the reason only as text (D3)
   const why = whyOf(c.reason);
   return (
-    // G22: the line reports the change feed's latest entry, as the Changes list does: data, not chrome
+    // The line reports the change feed's latest entry, as the Changes list does: data, not chrome
     <span className="ph-activity" role="status" title={c.text} data-words="data" data-actor={c.actor?.client} data-pid={c.actor?.pid ?? undefined}>
       <span className="ph-activity-text">
         Claude Code {a.verb}{' '}
@@ -95,7 +95,7 @@ export function ClaudeActivity({ view }: { view: ProjectView }) {
 
 // ---- the header's two icons and the registration panel
 
-/** "Use with Claude Code" (opens the registration panel) and "Open Claude Code here", icons with no word at rest (G22). */
+/** "Use with Claude Code" (opens the registration panel) and "Open Claude Code here", icons with no word at rest. */
 export function ClaudeCodeIcons({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const [said, setSaid] = useState<ClaudeCodeOutcome | null>(null);
   return (

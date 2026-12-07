@@ -1,4 +1,4 @@
-/* The plots' development view (#/dev/plots, F-811). Tokens only, no colour literals (tests/unit/plots-css.spec.ts). */
+/* The plots' development view. Tokens only, no colour literals (tests/unit/plots-css.spec.ts). */
 
 .plots-dev {
   min-width: var(--size-min-width);

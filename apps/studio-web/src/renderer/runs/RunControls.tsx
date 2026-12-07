@@ -1,10 +1,10 @@
-// Run control in the window (F-807): the run bar of the Runs view (run or queue a case, start the runner), the controls
+// Run control in the window: the run bar of the Runs view (run or queue a case, start the runner), the controls
 // of the selected run (pause, resume, stop, cancel, run again), the confirmation in words for what loses something
-// (G18), and the Run button of a case on the project home.
+// And the Run button of a case on the project home.
 //
 // Every control is a named action of src/shared/actions/runs.ts dispatched through ../project/door.ts (runAction); its
 // availability and its reason come from the same registry and the run list's answer, and every reply or refusal is the
-// main process's, with the engine's words (G2, G19). Nothing here keeps run state (G7, G12): what a run is, is what the
+// main process's, with the engine's words. Nothing here keeps run state: what a run is, is what the
 // runner wrote, pushed with the project view.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { TextArea, TextField as AriaTextField, Label, Text } from 'react-aria-components';
@@ -35,7 +35,7 @@ function useAction(onStarted?: (run: string) => void) {
       setBusy(null);
     }
   };
-  /** F-848: an answer that came another way (a run on a site, src/renderer/runs/Sites.tsx), shown as the last one. */
+  /** An answer that came another way (a run on a site, src/renderer/runs/Sites.tsx), shown as the last one. */
   const took = (r: RunActionResult) => {
     setLast(r);
     if (r.ok && r.request.run) onStarted?.(r.request.run);
@@ -66,7 +66,7 @@ function Control<Id extends RunActionId>({
   icon?: IconName;
   /** The accessible name when it differs from the label (a case's Run button names its case). */
   name?: string | undefined;
-  /** G22: the icon alone, the name its tooltip (a row's Run). An unavailable action still says its label and why. */
+  /** The icon alone, the name its tooltip (a row's Run). An unavailable action still says its label and why. */
   iconOnly?: boolean;
 }) {
   const av = runActionAvailability(id, params, view);
@@ -79,7 +79,7 @@ function Control<Id extends RunActionId>({
   );
 }
 
-/** A refusal or failure: the problem, the way out, and the engine's own words when it gave them (G19). */
+/** A refusal or failure: the problem, the way out, and the engine's own words when it gave them. */
 export function RunFailure({ failure, onDismiss, onStartRunner }: { failure: RunActionFailure; onDismiss?: () => void; onStartRunner?: () => void }) {
   return (
     <div className="rc-failure" role="alert" data-code={failure.code} data-words="exception">
@@ -87,7 +87,7 @@ export function RunFailure({ failure, onDismiss, onStartRunner }: { failure: Run
       <div className="rc-failure-text">
         <p className="rc-problem">{failure.problem}</p>
         <p className="rc-recovery">{failure.recovery}</p>
-        {/* F-830: the engine's own way out of its code, from its error catalogue (help.errors) */}
+        {/* The engine's own way out of its code, from its error catalogue (help.errors) */}
         {failure.engine && <EngineRecovery code={failure.engine.code} className="rc-recovery" />}
       </div>
       <div className="rc-failure-actions">
@@ -102,7 +102,7 @@ export function RunFailure({ failure, onDismiss, onStartRunner }: { failure: Run
   );
 }
 
-/** The CLI and Claude Code equivalents of a request (G16, G17). */
+/** The CLI and Claude Code equivalents of a request. */
 function Equivalents({ request }: { request: RunRequest }) {
   return (
     <p className="rc-equiv">
@@ -172,7 +172,7 @@ const current = (view: ProjectView, r: RunActionResult | null): RunRequest | nul
 
 // ---- the run bar of the Runs view
 
-/** Run or queue a case of the project, and start the runner (F-807). Above the runs table. */
+/** Run or queue a case of the project, and start the runner. Above the runs table. */
 export function RunBar({ view, onStarted, lead }: { view: ProjectView; onStarted: (run: string) => void; lead?: ReactNode }) {
   const cases = view.cases.items.map((c) => c.path);
   const [picked, setPicked] = useState<string | null>(null);
@@ -181,7 +181,7 @@ export function RunBar({ view, onStarted, lead }: { view: ProjectView; onStarted
   const act = useAction(onStarted);
   const startRunner = () => void act.run('project.start_runner', {});
   const request = current(view, act.last);
-  // F-848: Where, shown only when the sites file lists a site; a run on a site asks first when the site needs a yes
+  // Where, shown only when the sites file lists a site; a run on a site asks first when the site needs a yes
   const sites = useSites(view.folder);
   const [where, setWhere] = useWhere(sites.state);
   const onSite = useSiteStart(act.took);
@@ -191,7 +191,7 @@ export function RunBar({ view, onStarted, lead }: { view: ProjectView; onStarted
       {onSite.panel}
       <div className="rc-bar-row">
         <span className="rc-bar-title sr-only">Start a run</span>
-        {/* F-837: the runner's budgets first (the keys of F-807's bar keep their order: case, Run, Queue, Start the runner) */}
+        {/* The runner's budgets first */}
         {lead}
         {cases.length > 0 ? (
           <Select
@@ -331,7 +331,7 @@ function QueueForm({
 
 // ---- the selected run
 
-/** The confirmation strip (G18): what is lost, in words; Escape or the keep button leaves everything as it is. */
+/** The confirmation strip: what is lost, in words; Escape or the keep button leaves everything as it is. */
 function Confirm({ words, onConfirm, onKeep }: { words: Confirmation; onConfirm: () => void; onKeep: () => void }) {
   const keep = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -347,7 +347,7 @@ function Confirm({ words, onConfirm, onKeep }: { words: Confirmation; onConfirm:
       aria-describedby="rc-confirm-body"
       ref={keep}
       onKeyDown={(e) => {
-        // F-816 (G8): Tab stays in the strip while it asks
+        // Tab stays in the strip while it asks
         containTab(e);
         if (e.key === 'Escape') {
           e.stopPropagation();
@@ -421,12 +421,12 @@ export function SelectedRunControls({ view, row, onStarted }: { view: ProjectVie
             variant="ghost"
             busy={act.busy === 'project.run_case'}
             onPress={() => void act.run('project.run_case', { case: row.case.replace(/\\/g, '/') })}
-            // F-816 (axe label-content-name-mismatch): the name starts with the words shown
+            // (axe label-content-name-mismatch): the name starts with the words shown
             name={`Run again: ${caseName(row.case)}`}
           />
         )}
         {row.case && (
-          // F-837: the egui Studio's Re-run with fields stored: start_run's store plan (ADR 0140), the icon alone (G22)
+          // The egui Studio's Re-run with fields stored: start_run's store plan, the icon alone
           <Control
             id="project.queue_case"
             params={{ case: row.case.replace(/\\/g, '/'), store: 'plan' }}
@@ -440,7 +440,7 @@ export function SelectedRunControls({ view, row, onStarted }: { view: ProjectVie
             name={`Run ${caseName(row.case)} again with fields stored`}
           />
         )}
-        {/* F-828 (ADR 0734): the run again from its own case snapshot and settings, the icon alone (G22) */}
+        {/* The run again from its own case snapshot and settings, the icon alone */}
         <Control
           id="project.rerun_run"
           params={p}

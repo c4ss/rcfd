@@ -1,15 +1,15 @@
-// F-837: what the removed egui Studio showed of runs beside its run list, rebuilt for this one (src/main/run/extras.ts
+// What the removed egui Studio showed of runs beside its run list, rebuilt for this one (src/main/run/extras.ts
 // says where each comes from):
 //
 // - the latest residuals of each run, in two columns headed by the engine's own equation names (u, p), from
 //   run_status's `last_residual` (the last line of residuals.jsonl);
 // - the selected run's report (runs/<id>/output/report.html, opened in the system's program for HTML) and its log
 //   (the end of log.txt) with its events, the runner's and the solver's warnings named as warnings and shown at rest;
-// - the runner's budgets (.rcfd/runner-config.json, owned by rcfd-runner): read and written by the runner itself (ADR 0733,
-//   its checks and its messages), never over another writer's change (G18), and the last write undone by sending the
+// - the runner's budgets (.rcfd/runner-config.json, owned by rcfd-runner): read and written by the runner itself (
+// its checks and its messages), never over another writer's change, and the last write undone by sending the
 //   keys it set back with their values before it.
 //
-// G22: every control is an icon with its name as tooltip and accessible name; at rest the surfaces gain no chrome word
+// Every control is an icon with its name as tooltip and accessible name; at rest the surfaces gain no chrome word
 // (a column head is the engine's equation name, a warning speaks as an exception).
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BUDGET_KEYS, BUDGET_KIND, type BudgetKey, type BudgetsOutcome, type RunLog, type RunnerBudgets } from '../../shared/run.js';
@@ -39,7 +39,7 @@ export function ResidualValue({ row, equation }: { row: RunRow; equation: string
   if (v === undefined) return <span className="rv-res rv-res--none" aria-label={`No residual of ${equation} yet`} />;
   return (
     <span className="rv-res" data-words="data" data-residual={equation} data-value={v} title={`${equation}: ${v} (the last line of runs/${row.id}/residuals.jsonl)`}>
-      {/* ADR 0795: no tab stop; the cell (or the row) opens it by Ctrl+I, a click selects the row */}
+      {/* No tab stop; the cell (or the row) opens it by Ctrl+I, a click selects the row */}
       {residualText(v)}
     </span>
   );
@@ -124,7 +124,7 @@ export function RunLogTools({ row }: { row: RunRow }) {
           {reportError}
         </p>
       )}
-      {/* G22: a warning speaks at rest (the egui Studio's "warning: ..." lines) */}
+      {/* A warning speaks at rest (the egui Studio's "warning:..." lines) */}
       {!open && warnings.length > 0 && (
         <ul className="rv-warnings" data-words="exception" aria-label={`Warnings of ${row.id}`}>
           {warnings.slice(-WARNINGS_AT_REST).map((w, i) => (
@@ -209,9 +209,9 @@ export function BudgetsButton({ open, onChange }: { open: boolean; onChange: (v:
 export const BUDGETS_FILE = '.rcfd/runner-config.json';
 
 /**
- * The runner's budgets. `fileChange` (ADR 0801 Addendum 23): the number of the change feed's latest entry about the
+ * The runner's budgets. `fileChange`: the number of the change feed's latest entry about the
  * budgets file. When it moves on while the panel is open, the file is read again and compared with the file the panel
- * holds (F-891, ADR 0788; ./budgetsFeed.ts): the same file, nothing (the entry was this window's own write, or a change
+ * holds: the same file, nothing (the entry was this window's own write, or a change
  * already read); another file, its values are shown (with nothing typed), or the panel says another writer changed it
  * (with values typed, which are kept). `data-file-change` is the number of the entry the panel has finished with.
  */
@@ -250,7 +250,7 @@ export function BudgetsPanel({ onClose, fileChange = 0 }: { onClose: () => void;
   useEffect(() => {
     void load();
   }, [load]);
-  // a feed entry about the file: look at the file, and act only if it is not the file held (F-891). Not while a write of
+  // a feed entry about the file: look at the file, and act only if it is not the file held. Not while a write of
   // this window is on its way: its answer brings the file, and the entry is looked at after it.
   const [handled, setHandled] = useState(fileChange);
   useEffect(() => {

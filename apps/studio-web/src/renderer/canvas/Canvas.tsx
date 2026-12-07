@@ -1,4 +1,4 @@
-// Claude's canvas (F-976, ADR 0805; G23): the view an MCP client asked this project's Studio to show with show_view,
+// Claude's canvas: the view an MCP client asked this project's Studio to show with show_view,
 // laid out as its specification says, each panel drawn by the Studio's existing view of its kind:
 //
 //   case     the project home's case row (CasesTable)          run      the run workspace with the run selected
@@ -6,7 +6,7 @@
 //   plot     the run's residual lines (PlotFrame, as the time panel draws them)
 //   monitor  one monitor line of the run (PlotFrame)           table    the project home's rows of the runs (RunsTable)
 //
-// F-979 (ADR 0807 D3) makes it live, as MCP clients and the runner change what it shows:
+// makes it live, as MCP clients and the runner change what it shows:
 //
 //   mesh {case}       the case's mesh drawn by the case editor's MeshPreview (the engine's mesh.preview store), on a
 //                     session made from the case file, made again whenever the feed reports a change of the case's mesh
@@ -19,19 +19,19 @@
 // process, or the runner) and the reason when one was given.
 //
 // The engine validated the specification (crates/rcfd-workspace/src/view.rs); the canvas computes nothing of its own
-// (G16, G23): every value is what those views read from the engine. Test hooks: the root's data-canvas-view (the
-// showing's id) and data-panels, each panel's data-canvas-panel and data-canvas-kind; F-979's data-mesh-build,
+// Every value is what those views read from the engine. Test hooks: the root's data-canvas-view (the
+// showing's id) and data-panels, each panel's data-canvas-panel and data-canvas-kind's data-mesh-build,
 // data-setting, data-value, data-run, data-state, data-last-step, data-last-value and the change line's data-n,
-// data-who, data-actor, data-pid, data-reason, data-old and data-new. F-977 (ADR 0817 D3): each panel's data-canvas-field
+// data-who, data-actor, data-pid, data-reason, data-old and data-new.: each panel's data-canvas-field
 // and data-canvas-monitor (its field or monitor, where it names one), so a test reads which views a layout chose.
 //
-// F-978 (ADR 0826 D5): the kind `process`, the ordered steps of a case from its creation to its last result as the
+// The kind `process`, the ordered steps of a case from its creation to its last result as the
 // engine gave them (read_view `process`); a step picked draws the view of its state (the engine's `opens`) under it
 // with the panels above, and picked again closes it. Hooks: ol.cv-process data-steps and data-steps-total, each li's
 // data-step, data-step-kind, data-phase, data-source, data-seq, data-run and data-t, the opened view's
 // data-opened-step and data-panels, and each opened panel's data-opened-panel and data-canvas-kind.
 //
-// F-984 (ADR 0854 D2) adds two kinds, each drawn by an existing view:
+// adds two kinds, each drawn by an existing view:
 //
 //   picture       a derived picture of derive_picture (iso, streamlines, slice, cut_surface) of a run's stored field,
 //                 drawn by the field view, which asks the engine for it as its own controls do (the slice in its
@@ -39,7 +39,7 @@
 //   mesh_picture  a mesh of meshes/ drawn by the case editor's MeshPreview, on a session of the case
 //                 {mesh: {source: "file", file}} made in the project folder, closed when the panel goes
 //
-// F-986 (ADR 0859 D2) adds two forms that follow the newest run of a case:
+// adds two forms that follow the newest run of a case:
 //
 //   plot {case}    the residual lines of the newest run of the case (the SeriesPanel of monitor {case})
 //   field {case}   the field view of the newest run of the case at its latest snapshot: the run's store opened again
@@ -47,32 +47,32 @@
 //                  open answered, as the run workspace follows a live store; hooks data-follow-run, data-state and
 //                  data-snapshots on its wrapper
 //
-// F-1008 (ADR 1031 D1): a field panel naming a run and no snapshot follows that run's latest snapshot while it is live,
+// A field panel naming a run and no snapshot follows that run's latest snapshot while it is live,
 // by the same reading of the store as field {case} (useFollowedStore); drawn without a wrapper, so its elements are
-// those F-976 drew. A field panel naming a snapshot keeps it (FieldPanel, unchanged).
+// those drew. A field panel naming a snapshot keeps it (FieldPanel, unchanged).
 //
-// F-1146 (ADR 1043 D1): a picture panel naming a run and no snapshot follows that run's latest snapshot in the same way
+// A picture panel naming a run and no snapshot follows that run's latest snapshot in the same way
 // (RunFieldPanel with its picture), the field view asking the engine for the picture again for each snapshot it shows;
 // a picture panel naming a snapshot keeps it (FieldPanel, unchanged).
 //
-// F-1148 (ADR 1049): such a following field or picture panel finishes the picture it is drawing before it moves to a
+// Such a following field or picture panel finishes the picture it is drawing before it moves to a
 // newer snapshot. While its run is live it holds two field views: the one shown is never moved; the other makes the
 // picture of the newest snapshot out of sight (canvas.css), is not moved before it has finished with it (FieldViewport's
 // onSettled), and then takes the shown one's place if its snapshot is newer. A finished run's panel holds one view, as
 // before.
 //
-// F-1153 (ADR 1058 D1, D2; G22 Layers 1 and 3): the canvas's chrome goes through the typed slots (ui/slots.tsx): the
+// The canvas's chrome goes through the typed slots (ui/slots.tsx): the
 // titles are SlotLabels, a setting's value a SlotKpi (a number, through the one glance formatter, the exact value in
 // data-value) or its text, a failure a SlotException. The change lines and a step's facts are the audit layer: each
 // keeps its element, class, place and text, hidden at rest and shown by the panel's or the step's ⓘ button.
 //
-// F-1153 (ADR 1063 R1): a run id in the canvas title or a process step's text (texts the engine wrote, unchanged) is
+// A run id in the canvas title or a process step's text (texts the engine wrote, unchanged) is
 // said to readers only (Quiet); the exact text of such a title or step is in a SlotProvenance beside it.
 //
-// F-1150 (ADR 1052): the views of such a panel share one camera (FieldViewport's `camera`): a user's orbit, pan or zoom
+// The views of such a panel share one camera (FieldViewport's `camera`): a user's orbit, pan or zoom
 // of the shown view is taken by the other, so it is kept when the other is shown in its place.
 //
-// F-1151 (ADR 1053): they share the user's mesh-grid, derived-picture and colour-range choices too (FieldViewport's
+// They share the user's mesh-grid, derived-picture and colour-range choices too (FieldViewport's
 // `choices`), so a choice made in the shown view is kept when the other is shown in its place; each view is shown only
 // once every engine picture it draws, the panel's or the user's, is drawn for its snapshot.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -168,7 +168,7 @@ function Panel({ view, panel, index, canvas }: { view: ProjectView; panel: Canva
 
 const AXES = { x: 0, y: 1, z: 2 } as const;
 
-/** F-984 (ADR 0854 D2): the field view's starting picture of a picture panel, its keys as the engine checked them. */
+/** The field view's starting picture of a picture panel, its keys as the engine checked them. */
 function viewPicture(p: CanvasPanel): ViewPicture | undefined {
   const axis = p.axis === undefined ? null : AXES[p.axis];
   switch (p.picture) {
@@ -186,7 +186,7 @@ function viewPicture(p: CanvasPanel): ViewPicture | undefined {
 }
 
 /**
- * F-984 (ADR 0854 D2 and amendment 1): a mesh of meshes/ drawn by MeshPreview, on a session of the case that names the
+ * A mesh of meshes/ drawn by MeshPreview, on a session of the case that names the
  * file as its mesh; the session is closed when the panel goes.
  */
 function MeshFilePanel({ folder, mesh }: { folder: string; mesh: string }) {
@@ -221,7 +221,7 @@ function MeshFilePanel({ folder, mesh }: { folder: string; mesh: string }) {
   );
 }
 
-/** F-978: what a step holds beyond its text, as the engine wrote it. */
+/** What a step holds beyond its text, as the engine wrote it. */
 function stepFacts(s: ProcessStep): string[] {
   const out: string[] = [];
   for (const c of s.changes ?? []) out.push(`${c.path}: ${JSON.stringify(c.old ?? null)} to ${JSON.stringify(c.new ?? null)}`);
@@ -231,20 +231,20 @@ function stepFacts(s: ProcessStep): string[] {
   return out;
 }
 
-/** F-273: the process id of a step's actor ({client, instance {pid}}), or null. */
+/** The process id of a step's actor ({client, instance {pid}}), or null. */
 function stepPid(actor: unknown): number | null {
   const pid = actor && typeof actor === 'object' ? (actor as { instance?: { pid?: unknown } }).instance?.pid : undefined;
   return typeof pid === 'number' ? pid : null;
 }
 
 /**
- * F-978 (ADR 0826 D5): the process of a case, its steps in the engine's order; a picked step draws the view of its
+ * The process of a case, its steps in the engine's order; a picked step draws the view of its
  * state (`opens`) with the canvas's own panels. Picking writes nothing.
  */
 function ProcessPanel({ view, index, canvas }: { view: ProjectView; index: number; canvas: CanvasView }) {
   const got = canvas.process?.find((p) => p.panel === index) ?? null;
   const [open, setOpen] = useState<number | null>(null);
-  // F-1153 (ADR 1058 D2): the steps whose audit layer (who and why, facts) is shown
+  // The steps whose audit layer (who and why, facts) is shown
   const [audit, setAudit] = useState<ReadonlySet<number>>(() => new Set());
   const steps = got?.steps ?? [];
   return (
@@ -264,7 +264,7 @@ function ProcessPanel({ view, index, canvas }: { view: ProjectView; index: numbe
             </button>
             {holdsRunId(s.text) && <SlotProvenance facts={{ text: s.text }} />}
             {(line || facts.length > 0) && (
-              // ADR 1058 amendment 2: in a span, so that the pick button stays the step's one direct-child button
+              // In a span, so that the pick button stays the step's one direct-child button
               <span className="cv-step-audit">
               <AuditToggle
                 of={`step ${s.i + 1}`}
@@ -281,7 +281,7 @@ function ProcessPanel({ view, index, canvas }: { view: ProjectView; index: numbe
               </span>
             )}
             {s.source === 'journal' ? (
-              // F-273 (ADR 0837 D4): who and why of every journaled step; the reason only as text (D3)
+              // Who and why of every journaled step; the reason only as text (D3)
               <p hidden={!shownAudit} className="cv-change" data-words="data" data-actor={typeof actor === 'string' ? actor : undefined} data-pid={pid ?? undefined} data-why={why.given ? 'given' : 'none'} data-reason-cut={why.cut ? 'true' : undefined}>
                 {typeof actor === 'string' && `by ${actor}${pid !== null ? ` (pid ${pid})` : ''}; `}
                 <span className="cv-change-reason">why: {why.text}</span>
@@ -334,7 +334,7 @@ function FieldPanel({ folder, run, field, snapshot, picture }: { folder: string;
 }
 
 /**
- * F-986 (ADR 0859 D2), F-1008 (ADR 1031 D1): a run's store followed while the run is live. The store is opened again
+ * A run's store followed while the run is live. The store is opened again
  * when the run changes, on each change of its state or step and, while the run is active, LIVE_STORE_MS after the last
  * open answered; a failed open keeps what was read before. Gives the run's row, its store and the store as last read.
  */
@@ -372,11 +372,10 @@ function useFollowedStore(view: ProjectView, run: string | null): { row: ReturnT
 }
 
 /**
- * F-986 (ADR 0859 D2): the field view of the newest run of a case at its latest snapshot (useFollowedStore). The field
+ * The field view of the newest run of a case at its latest snapshot (useFollowedStore). The field
  * view is keyed by the run, so a new run is drawn anew, and reads the store's snapshots again when their number grows
- * (`reopen`, F-810).
- * F-1149 (ADR 1051): the run is drawn by RunFieldPanel with the store read here, so while it is live the panel finishes
- * each picture before it moves (F-1148, ADR 1049); the wrapper and its hooks are as before.
+ * The run is drawn by RunFieldPanel with the store read here, so while it is live the panel finishes
+ * each picture before it moves; the wrapper and its hooks are as before.
  */
 function CaseFieldPanel({ view, panel }: { view: ProjectView; panel: CanvasPanel }) {
   const run = panelRun(panel, view.runs.items);
@@ -390,14 +389,14 @@ function CaseFieldPanel({ view, panel }: { view: ProjectView; panel: CanvasPanel
 }
 
 /**
- * F-1008 (ADR 1031 D1): the field view of a run named with no snapshot, at the latest snapshot of its store, followed
+ * The field view of a run named with no snapshot, at the latest snapshot of its store, followed
  * while the run is live (useFollowedStore); for a run that is not live the store is read once and its last snapshot
  * drawn, as FieldPanel draws it. No wrapper: the panel holds the field view alone, as before.
- * F-1146 (ADR 1043 D1): a picture panel naming a run and no snapshot is drawn here too, with its picture; the field view
+ * A picture panel naming a run and no snapshot is drawn here too, with its picture; the field view
  * asks the engine for the picture of each snapshot it shows (useDerived), so a new snapshot is derived again.
  */
 function RunFieldPanel({ view, run, field, picture, followed }: { view: ProjectView; run: string; field: string; picture?: ViewPicture | undefined; followed?: ReturnType<typeof useFollowedStore> }) {
-  // F-1149 (ADR 1051): a field {case} panel gives the store it follows (CaseFieldPanel); otherwise the run's own
+  // A field {case} panel gives the store it follows (CaseFieldPanel); otherwise the run's own
   const own = useFollowedStore(view, followed ? null : run);
   const { row, store, info } = followed ?? own;
   const n = info?.snapshots.length ?? 0;
@@ -406,11 +405,11 @@ function RunFieldPanel({ view, run, field, picture, followed }: { view: ProjectV
   const [settled, setSettled] = useState<Settled>({ run, a: null, b: null });
   const onA = useCallback((s: number) => setSettled((d) => (d.run === run && d.a === s ? d : { run, a: s, b: d.run === run ? d.b : null })), [run]);
   const onB = useCallback((s: number) => setSettled((d) => (d.run === run && d.b === s ? d : { run, a: d.run === run ? d.a : null, b: s })), [run]);
-  // F-1150 (ADR 1052): one camera for the panel's views
+  // One camera for the panel's views
   const camera = useMemo(() => new SharedCamera(), [run]);
-  // F-1151 (ADR 1053): and one set of the user's choices
+  // And one set of the user's choices
   const choices = useMemo(() => new SharedChoices(), [run]);
-  // the first field view at the last snapshot, as before F-1148, in the render that first knows the store's snapshots
+  // the first field view at the last snapshot, as before, in the render that first knows the store's snapshots
   const fresh = pair.run !== run || (pair.a === null && pair.b === null && n > 0);
   const now: Pair = !fresh ? pair : n > 0 ? { run, front: 'a', a: { snapshot: n - 1, reopen: n }, b: null } : { run, front: 'a', a: null, b: null };
   if (now !== pair) setPair(now);
@@ -436,14 +435,14 @@ function RunFieldPanel({ view, run, field, picture, followed }: { view: ProjectV
   );
 }
 
-/** F-1148 (ADR 1049): the two field views of a followed panel, `front` the one shown; each at a snapshot, read with `reopen`. */
+/** The two field views of a followed panel, `front` the one shown; each at a snapshot, read with `reopen`. */
 type Slot = 'a' | 'b';
 type Pair = { readonly run: string; readonly front: Slot; readonly a: { readonly snapshot: number; readonly reopen: number } | null; readonly b: { readonly snapshot: number; readonly reopen: number } | null };
 /** The snapshot each field view last finished with (FieldViewport's onSettled). */
 type Settled = { readonly run: string; readonly a: number | null; readonly b: number | null };
 
 /**
- * F-1148 (ADR 1049): the next state of a followed panel's two field views; `p` itself when nothing changes. The view
+ * The next state of a followed panel's two field views; `p` itself when nothing changes. The view
  * shown (front) is never moved: the other (back) makes the picture of a newer snapshot out of sight and is not moved
  * before it has finished with it; then, if its snapshot is newer than the front's, it is shown in the front's place.
  * While the run is live (or the store holds a snapshot newer than the one shown) the back view exists, made at the
@@ -465,8 +464,8 @@ function nextPair(p: Pair, settled: Settled, n: number, active: boolean): Pair {
 }
 
 /**
- * F-1153 (ADR 1058 D2): the button that shows and hides a panel's or a step's audit layer (its change line, its facts),
- * hidden at rest (G17: one click away).
+ * The button that shows and hides a panel's or a step's audit layer (its change line, its facts),
+ * hidden at rest.
  */
 function AuditToggle({ of, open, onToggle }: { of: string; open: boolean; onToggle: () => void }) {
   return (
@@ -477,7 +476,7 @@ function AuditToggle({ of, open, onToggle }: { of: string; open: boolean; onTogg
 }
 
 /**
- * F-979: the latest change of what a panel shows: the command, who made it, and why when the entry says. F-1153 (ADR
+ * The latest change of what a panel shows: the command, who made it, and why when the entry says. (ADR
  * 1058 D2): hidden at rest, shown by its panel's ⓘ button (`of`, the panel's title or kind, names it).
  */
 function ChangeLine({ entry, setting, of }: { entry: ChangeEntry | null; setting?: string | undefined; of: string }) {
@@ -517,7 +516,7 @@ function caseFile(folder: string, kase: string): string {
 }
 
 /**
- * F-979: the picture of a case's mesh, drawn by the case editor's MeshPreview on a service session made from the case
+ * The picture of a case's mesh, drawn by the case editor's MeshPreview on a service session made from the case
  * file. A new session (and so a new picture, MeshPreview keyed by it) whenever the feed reports a change of the case's
  * mesh; the session before it is closed once the new one is made, the last when the panel goes.
  */
@@ -567,13 +566,13 @@ function CaseMeshPanel({ view, panel }: { view: ProjectView; panel: CanvasPanel 
   );
 }
 
-/** F-979: one setting's value as the engine read it (read_view `settings`), with its latest change. */
+/** One setting's value as the engine read it (read_view `settings`), with its latest change. */
 function SettingPanel({ view, panel, index, canvas }: { view: ProjectView; panel: CanvasPanel; index: number; canvas: CanvasView }) {
   const got = canvas.settings?.find((s) => s.panel === index) ?? null;
   const entry = useMemo(() => changeOf(panel, view.changes), [panel, view.changes]);
   const value = got && got.error === undefined ? JSON.stringify(got.value) : null;
   const path = panel.setting ?? '';
-  // F-1153 (ADR 1058 D1): a number through SlotKpi, a string or a boolean as its text, anything else in the provenance
+  // A number through SlotKpi, a string or a boolean as its text, anything else in the provenance
   const shown = got && got.error === undefined ? settingGlance(got.value) : null;
   return (
     <div className="cv-setting" data-setting={panel.setting} data-value={value ?? undefined}>
@@ -600,7 +599,7 @@ function SettingPanel({ view, panel, index, canvas }: { view: ProjectView; panel
 }
 
 /**
- * The run's residual lines, or one monitor's line, as the run workspace's time panel draws them. F-979: read again
+ * The run's residual lines, or one monitor's line, as the run workspace's time panel draws them.: read again
  * whenever the run's state or step changes (the key of the run workspace's useSeries), and a panel of a case follows
  * the newest run of the case.
  */

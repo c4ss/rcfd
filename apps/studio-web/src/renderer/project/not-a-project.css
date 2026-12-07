@@ -1,5 +1,5 @@
-/* A folder that is not a project yet (project/NotAProject.tsx, F-835): the rules it used in first/first.css, moved
-   unchanged when ADR 0808 (F-981) retired the learner's first path. Tokens only, no colour literals. */
+/* A folder that is not a project yet: the rules it used in first/first.css, moved
+   unchanged when retired the learner's first path. Tokens only, no colour literals. */
 
 .fp {
   border-bottom: var(--line-rule);

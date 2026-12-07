@@ -1,4 +1,4 @@
-// The monitor chart (F-811; DESIGN.md Time panel, the monitor column; the prototype's MonitorChart for the look): one
+// The monitor chart: one
 // monitor series of one run (a report value such as a force, or a solver quantity such as dt), its latest value in the
 // display size, and the chart on a linear scale whose range holds every value drawn. A run with more than one monitor
 // series offers them in a select; a run with none says so with its pictogram, and a series of one run is never shown

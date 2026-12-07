@@ -1,5 +1,5 @@
 // The recent list: the folders the Studio opened, most recent first, with the time each was last opened. It is a
-// preference of this Studio, not project state (G12): it holds no name, count or content of a project, only where the
+// preference of this Studio, not project state: it holds no name, count or content of a project, only where the
 // folder is, so nothing in it can disagree with the folder.
 import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';

@@ -1,4 +1,4 @@
-// Plot ranges and ticks (F-811). The rule: every range holds every value the plot draws (G3). A value the plot cannot
+// Plot ranges and ticks. The rule: every range holds every value the plot draws. A value the plot cannot
 // draw (not finite, or not above zero on a log scale) is not drawn, is counted, and the plot says so in words; it never
 // widens or narrows the range and is never clamped onto the edge. Pure code.
 

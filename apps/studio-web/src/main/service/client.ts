@@ -1,4 +1,4 @@
-// The Studio's client of the solver service (F-803): it attaches to a running `rcfd serve` on loopback or starts its
+// The Studio's client of the solver service: it attaches to a running `rcfd serve` on loopback or starts its
 // own, keeps two connections to it, long-polls the event log on one of them, and reconnects with back-off when the
 // connection drops or the service restarts.
 //
@@ -9,13 +9,13 @@
 // - After a reconnection the client tells a restarted service from the same one by the event it saw last: the same
 //   instance still has that event under its sequence number, a new one has a shorter log or a different event there.
 //   A new instance starts the cursor at 0 (all of its events are new to the Studio) and raises `instance`.
-// - Runs outlive the window (G7): a reload of the renderer does not touch this client. G7 as amended 2026-11-17: a
+// - Runs outlive the window: a reload of the renderer does not touch this client.: a
 //   service this start of the Studio started is stopped when the Studio quits (runs are the runner's, not the
 //   service's); with --keep-runner or the Studio setting, and for a service found running (adopted), only if it holds no
 //   session, as before; otherwise it keeps running and the next start finds it again through `service.json` (spawn.ts).
-// - The shipped rcfd of an installed Studio (config `start: 'project'`, F-820) is started by `start()` when the first
+// - The shipped rcfd of an installed Studio is started by `start` when the first
 //   project opens; until then the state is `waiting`. `findRunning()` at launch connects only to a service an earlier
-//   start left running (G7: its sessions are found again without a project), and starts nothing.
+// start left running, and starts nothing.
 //
 // Everything is asynchronous; no call waits on the main process's thread. No Electron import (unit-tested in Node).
 import type { ChildProcess } from 'node:child_process';
@@ -75,7 +75,7 @@ export class ServiceClient {
   private started = false;
   private retryTimer: NodeJS.Timeout | null = null;
   private child: ChildProcess | null = null;
-  /** F-892: the child that was spawned and has not yet reported its address (spawn.ts startProcess, onSpawned). */
+  /** The child that was spawned and has not yet reported its address (spawn.ts startProcess, onSpawned). */
   private starting: ChildProcess | null = null;
   private target: { host: string; port: number } | null = null;
   private everConnected = false;
@@ -134,7 +134,7 @@ export class ServiceClient {
 
   /**
    * Spawn mode: connects (as `start()`) only when a service an earlier start of the Studio left running is there and
-   * answers; starts no process. True when it was found. Used at launch when the service waits for a project (F-820).
+   * answers; starts no process. True when it was found. Used at launch when the service waits for a project.
    */
   async findRunning(): Promise<boolean> {
     if (this.config.mode !== 'spawn' || this.stopped || this.started) return false;
@@ -160,15 +160,15 @@ export class ServiceClient {
 
   /**
    * Stops the client for good (the Studio is quitting). A service the Studio started is stopped too when it holds no
-   * session; with sessions it is left running for the next start (G7). Resolves with whether it was left running.
+   * session; with sessions it is left running for the next start. Resolves with whether it was left running.
    *
-   * G7 as amended 2026-11-17: `keepWithSessions: false` (the Studio's quit unless --keep-runner or the setting keeps the
+   * `keepWithSessions: false` (the Studio's quit unless --keep-runner or the setting keeps the
    * runner) stops a service this start of the Studio started when none of its sessions has a solve going in the service
    * itself (`running` or `paused`, `run.start` on a session): the project's runs are the runner's, and the case
    * editor's sessions end with the Studio. A service found running (adopted) keeps the rule above: the Studio never
    * stops a service it did not start while it holds someone's session.
    *
-   * F-892 (ADR 0789): a service this start is still starting is never left. A child that has not reported its address
+   * A service this start is still starting is never left. A child that has not reported its address
    * yet is ended here, and nothing is spawned once the shutdown has begun (`cancelled`, spawn.ts); a child of this start
    * the client was never connected to is ended in both modes: no session was made through it. Before, a Studio that
    * quit in those two windows left its service running, detached, and on Windows whoever waited for the Studio's pipes
@@ -201,7 +201,7 @@ export class ServiceClient {
           const r = (await link.control.request('session.list', {}, 1500)) as { sessions?: unknown };
           keep = owned ? keptForSolves(r.sessions) : !Array.isArray(r.sessions) || r.sessions.length > 0;
         } catch {
-          keep = true; // cannot tell: never stop what may hold someone's run (G7, G18)
+          keep = true; // cannot tell: never stop what may hold someone's run
         }
       }
       if (keep) leftRunning = true;
@@ -466,7 +466,7 @@ async function answers(host: string, port: number, timeoutMs: number): Promise<b
 }
 
 /**
- * G7 as amended 2026-11-17: whether a service the Studio started is kept at its quit for a solve going in it: a session
+ * Whether a service the Studio started is kept at its quit for a solve going in it: a session
  * whose state is `running` or `paused` (session.list), or a list that cannot be read.
  */
 export function keptForSolves(sessions: unknown): boolean {

@@ -1,4 +1,4 @@
-// Undo and redo in the header band (F-829, G18, G8, G20): two ghost buttons that name the step ("Undo: set
+// Undo and redo in the header band: two ghost buttons that name the step ("Undo: set
 // solver.alpha_u", "Redo: remove boundaries.lid"), Ctrl+Z and Ctrl+Shift+Z (Ctrl+Y too) from anywhere on the page, and
 // the decisions undo will not take alone: a loss confirmed in words (undoing a new session closes it), a conflict with
 // another writer shown with both values and three choices, a refusal in the engine's words.
@@ -17,7 +17,7 @@ import './history.css';
 export interface UndoControlsProps {
   /** The session whose edits the controls undo; null: none (the controls say so). */
   readonly scope: string | null;
-  /** What the scope is, for the group's name (default `session <scope>`; ADR 0736: the project home's trash steps). */
+  /** What the scope is, for the group's name. */
   readonly label?: string;
   /** Redo made a session again under a new id (redo of "new session"): the page follows it. */
   readonly onRenamed?: (from: string, to: string) => void;
@@ -130,7 +130,7 @@ export function UndoControls({ scope, onRenamed, label }: UndoControlsProps) {
       {view.undo && !view.undo.available ? (
         <Unavailable label={`Cannot undo: ${view.undo.title}`} reason={view.undo.reason ?? 'This step cannot be undone.'} />
       ) : (
-        // G22: nothing to undo is the normal state: the arrow alone, the words its name and tooltip
+        // Nothing to undo is the normal state: the arrow alone, the words its name and tooltip
         <Button
           variant="ghost"
           className="hi-button"

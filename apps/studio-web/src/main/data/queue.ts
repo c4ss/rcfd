@@ -1,4 +1,4 @@
-// A queue that runs one task at a time, in order, with cancellation (G21: a load can be cancelled). A task that has not
+// A queue that runs one task at a time, in order, with cancellation. A task that has not
 // started is taken out of the queue; one that has started is let finish (the reader's worker cannot be interrupted
 // mid-read, and a data ticket of the service must be read to its end to keep the connection in step) and its result is
 // dropped. Either way the caller's promise rejects with DataFailure('cancelled') at once.

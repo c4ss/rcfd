@@ -1,4 +1,4 @@
-// Reduced motion for the motion JavaScript makes (F-816, G8; DESIGN.md Motion: off under prefers-reduced-motion).
+// Reduced motion for the motion JavaScript makes.
 // CSS motion is switched off for the whole window by base.css; what moves from a timer or a frame loop asks here.
 import { useEffect, useState } from 'react';
 
@@ -24,8 +24,8 @@ export function usePrefersReducedMotion(): boolean {
 }
 
 /**
- * Play under reduced motion (F-816 decision D3): one stop at most every this many ms, below three changes a second, so
+ * Play under reduced motion: one stop at most every this many ms, below three changes a second, so
  * the field does not flash as it steps. Play's own pace is one snapshot a second (workspace/model.ts PLAY_SNAPSHOT_MS,
- * ADR 0801 Addendum 22), slower than this, so this floor holds for a run without fields (its residual samples).
+ * ), slower than this, so this floor holds for a run without fields (its residual samples).
  */
 export const REDUCED_PLAY_MS = 500;

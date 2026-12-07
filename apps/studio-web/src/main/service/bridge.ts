@@ -199,7 +199,7 @@ export class PortBridge {
       case 'call':
         try {
           const result = await this.client.call(r.method, r.params ?? {}, r.timeoutMs ?? DEFAULT_CALL_TIMEOUT_MS);
-          // monitors.get: series as Float64Array, the same numbers in one block (F-811, src/shared/monitors.ts)
+          // monitors.get: series as Float64Array, the same numbers in one block
           this.reply(r.id, { ok: true, result: packResult(r.method, result) });
         } catch (e) {
           const error: ServiceError =

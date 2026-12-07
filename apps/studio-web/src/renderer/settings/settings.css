@@ -1,4 +1,4 @@
-/* The case settings surface (F-825; .impeccable/surfaces/apps-studio-web-src-renderer-settings.md). DESIGN.md's world:
+/* The case settings surface. DESIGN.md's world:
    the sky header band ruled in ink, three columns edge to edge divided by 1px ink rules, key rows as hairline stripes,
    26px controls from ui/primitives.css, the ink disclaimer footer. Tokens only: no colour literal, no radius, no shadow
    (tests/unit/settings-static.spec.ts). */
@@ -236,7 +236,7 @@
 .st-key-usual {
   display: block;
 }
-/* F-826: the engine's one line of help leads the focus detail */
+/* The engine's one line of help leads the focus detail */
 .st-key-help {
   display: block;
   color: var(--role-text);
@@ -513,7 +513,7 @@
   overflow-y: auto;
 }
 
-/* The Quiet Rule (G22, F-833): a key's description, hint, default, range and reset are its focus detail. At rest they are
+/* The Quiet Rule: a key's description, hint, default, range and reset are its focus detail. At rest they are
    kept for readers (and stay in the tab order) but take no room; the row that holds the focus shows them. */
 .st-key-detail {
   position: absolute;

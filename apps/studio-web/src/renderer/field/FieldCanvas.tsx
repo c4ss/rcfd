@@ -1,21 +1,21 @@
-// The field canvas (F-808; DESIGN.md Field view; guardrails G3, G9, G21): three.js WebGPURenderer, made and initialised
+// The field canvas: three.js WebGPURenderer, made and initialised
 // asynchronously inside react-three-fiber's Canvas, with three's own WebGL 2 back end as the fallback (named on screen by
 // FieldViewport). The surface is coloured on the GPU from the raw scalar: a TSL material maps each corner's stored value
 // to its entry of the 256-entry viridis table (./colormap.ts, rcfd-render's map) in the vertex stage and reads the entry
 // from a 256 x 1 texture with nearest sampling, unlit, so a pixel is exactly a table colour (no tone mapping, no colour
-// space conversion, no MSAA). Everything per frame mutates three.js objects outside React (PRODUCT.md, Stack).
+// space conversion, no MSAA). Everything per frame mutates three.js objects outside React.
 //
 // The hover readout picks on the CPU against the same triangles (three's Raycaster on the drawn geometry): the triangle's
 // owner cell and its stored value. The mesh grid is computed in a worker (./grid.worker.ts) the first time it is shown.
 //
-// F-809: the cut plane is rcfd-render's (`View::clip`): the mesh grid (and the `arrows` prop's segments) keep a fragment
+// The cut plane is rcfd-render's (`View::clip`): the mesh grid (and the `arrows` prop's segments) keep a fragment
 // only where `n . p <= d` (`maskNode`, the same test as the shader of the removed rcfd-render).
-// ADR 0738: the engine's pictures (`rcfd post derive`, ./glb.ts) are drawn as they come, unmasked: its cut surface in
+// The engine's pictures (`rcfd post derive`, ./glb.ts) are drawn as they come, unmasked: its cut surface in
 // place of the surface (coloured by the source triangle's value; the pick names that source triangle), its arrows, an
 // iso-surface in place of the surface (coloured by its level through the same table), and streamlines in ink over
 // everything. The mesh grid keeps the mask. Nothing here moves the camera.
 //
-// ADR 0801 Addendum 22: the camera is ./camera.ts's controller (Unity's scene view: right button to look and fly, middle
+// The camera is ./camera.ts's controller (Unity's scene view: right button to look and fly, middle
 // to pan, Alt and left to orbit about the point under the cursor, the wheel toward the cursor), in place of three's
 // OrbitControls; a 2D case (`thin`) is drawn by an orthographic camera straight along its thin axis, pan and zoom only.
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
@@ -43,7 +43,7 @@ export interface Pick {
   readonly cell: number;
   /** The stored value of that cell (the f32 the page received). */
   readonly value: number;
-  /** F-809: where the pick ray meets the triangle (mesh coordinates). */
+  /** Where the pick ray meets the triangle (mesh coordinates). */
   readonly point?: readonly [number, number, number];
 }
 
@@ -57,7 +57,7 @@ export interface BenchResult {
 }
 
 export interface FieldCanvasApi {
-  /** Reset view (Addendum 22): the starting orientation, the whole domain framed, the pivot at its centre. */
+  /** Reset view: the starting orientation, the whole domain framed, the pivot at its centre. */
   reset(): void;
   /** F: the whole domain framed, the orientation kept. */
   frame(): void;
@@ -68,16 +68,16 @@ export interface FieldCanvasApi {
   /** Orbit (pan in 2D), zoom, frame, face on and reset from the keyboard; true when the key was used. */
   key(key: string): boolean;
   /**
-   * Face on (Addendum 22): looks along the nearest principal axis of the view direction (a 2D case: its thin axis),
+   * Face on: looks along the nearest principal axis of the view direction (a 2D case: its thin axis),
    * keeping the point at the centre of the view and the zoom; only the orientation changes.
    */
   faceOn(): void;
   /**
-   * F-837: the axis the camera looks straight along (within 0.1 degree), and the length of one CSS pixel on the surface's
+   * The axis the camera looks straight along (within 0.1 degree), and the length of one CSS pixel on the surface's
    * face toward the camera there (in the stored mesh's length unit); null when the view looks along no axis.
    */
   faceScale(): { readonly axis: 0 | 1 | 2; readonly perPixel: number; readonly widthPx: number } | null;
-  /** P8 of ADR 0350: orbit one turn per 600 frames, `warm` frames, then `frames` timed frame intervals. */
+  /** P8: orbit one turn per 600 frames, `warm` frames, then `frames` timed frame intervals. */
   bench(options: { warm: number; frames: number; uncapped: boolean }): Promise<BenchResult>;
 }
 
@@ -86,7 +86,7 @@ export interface FieldCanvasProps {
   readonly surface: SurfaceData | null;
   /** One value per cell (a cell field), or with `valuesPer` 'triangle' one per triangle of `surface` (its owner cell's). */
   readonly values: Float32Array | null;
-  /** F-819b: what `values` is indexed by (default 'cell'); 'triangle' is src/shared/surface-values.ts's gather. */
+  /** What `values` is indexed by (default 'cell'); 'triangle' is src/shared/surface-values.ts's gather. */
   readonly valuesPer?: 'cell' | 'triangle';
   readonly range: ColourRange | null;
   readonly grid: boolean;
@@ -94,7 +94,7 @@ export interface FieldCanvasProps {
   readonly onBackend: (b: Backend) => void;
   /** The view was moved by the user (true) or reset (false). */
   readonly onMoved: (moved: boolean) => void;
-  /** F-837: the camera changed (any move, fit or resize), for what is drawn over the view (the scale bar). */
+  /** The camera changed (any move, fit or resize), for what is drawn over the view (the scale bar). */
   readonly onView?: () => void;
   /**
    * The first picture of this surface, values and range: drawn, finished on the GPU, and one animation frame later. It
@@ -102,34 +102,34 @@ export interface FieldCanvasProps {
    */
   readonly onDrawn?: (values: Float32Array) => void;
   readonly onGridState?: (state: 'off' | 'computing' | 'on') => void;
-  /** F-809: rcfd-render's cut plane, or null for none. */
+  /** Rcfd-render's cut plane, or null for none. */
   readonly cut?: Cut | null;
-  /** F-809: the vector arrows as line segments (./derived.ts `vectorGlyphs`), or null for none. */
+  /** The vector arrows as line segments (./derived.ts `vectorGlyphs`), or null for none. */
   readonly arrows?: Float32Array<ArrayBuffer> | null;
   /**
-   * F-832 (G21): the surface's arrays made off the main thread (./prepare.ts); used when made from `surface`, else the
+   * The surface's arrays made off the main thread (./prepare.ts); used when made from `surface`, else the
    * canvas makes them itself (the P8 bench page).
    */
   readonly prepared?: PreparedSurface | null;
-  /** F-832: the corner scalars of `values` made off the main thread (3 per triangle); else the canvas makes them. */
+  /** The corner scalars of `values` made off the main thread (3 per triangle); else the canvas makes them. */
   readonly scalars?: Float32Array | null;
-  /** ADR 0738: the engine's cut surface, drawn in place of the surface (null: the surface as stored). */
+  /** The engine's cut surface, drawn in place of the surface (null: the surface as stored). */
   readonly engineCut?: EngineCut | null;
-  /** ADR 0738: the engine's arrows (line segments), drawn unmasked (null: none). */
+  /** The engine's arrows (line segments), drawn unmasked (null: none). */
   readonly engineArrows?: Float32Array<ArrayBuffer> | null;
-  /** ADR 0738: the engine's iso-surface, drawn in place of the surface (null: none). */
+  /** The engine's iso-surface, drawn in place of the surface (null: none). */
   readonly iso?: EngineIso | null;
-  /** ADR 0738: the engine's streamlines (line segments), in ink over everything (null: none). */
+  /** The engine's streamlines (line segments), in ink over everything (null: none). */
   readonly streamlines?: Float32Array<ArrayBuffer> | null;
-  /** ADR 0738: the engine's pictures above are drawn, finished on the GPU, and one animation frame has passed. */
+  /** The engine's pictures above are drawn, finished on the GPU, and one animation frame has passed. */
   readonly onPictureDrawn?: (picture: object | null) => void;
   /**
-   * Addendum 22: the thin axis of a 2D case (one cell thick), or null for 3D. A 2D case is drawn orthographic, straight
+   * The thin axis of a 2D case (one cell thick), or null for 3D. A 2D case is drawn orthographic, straight
    * along that axis, and only pans and zooms.
    */
   readonly thin?: Axis | null;
   /**
-   * F-1150 (ADR 1052): a camera shared with other views (./sharedCamera.ts): this view publishes the user's moves and
+   * A camera shared with other views (./sharedCamera.ts): this view publishes the user's moves and
    * resets to it, and follows the others' (absent: the view keeps its own camera, as before).
    */
   readonly shared?: SharedCamera | null | undefined;
@@ -187,7 +187,7 @@ interface Material {
   readonly inv: { value: number };
 }
 
-/** F-809: rcfd-render's cut plane as uniforms shared by every material: `on`, the normal `n` and `d`. */
+/** Rcfd-render's cut plane as uniforms shared by every material: `on`, the normal `n` and `d`. */
 interface Clip {
   readonly on: { value: number };
   readonly n: { value: THREE.Vector3 };
@@ -236,14 +236,14 @@ interface SceneProps extends Omit<FieldCanvasProps, 'forceWebGL' | 'onBackend'> 
 let gridIds = 0;
 
 function Scene({ surface, values, valuesPer = 'cell', range, grid, onMoved, onView, onDrawn, onGridState, cut = null, arrows = null, apiRef, prepared, scalars, engineCut = null, engineArrows = null, iso = null, streamlines = null, onPictureDrawn, thin = null, shared = null }: SceneProps) {
-  // F-832: the arrays made off the main thread, when they belong to this surface
+  // The arrays made off the main thread, when they belong to this surface
   const prep = prepared && prepared.surface === surface ? prepared : null;
   const box = prep ? { min: prep.min, max: prep.max } : undefined;
   const boxRef = useRef(box);
   boxRef.current = box;
   const { gl, camera, scene, invalidate, size, set } = useThree();
   const renderer = gl as unknown as THREE.WebGPURenderer;
-  // Addendum 22: the canvas's own perspective camera (3D), and an orthographic one for a 2D case; both follow the
+  // The canvas's own perspective camera (3D), and an orthographic one for a 2D case; both follow the
   // controller of ./camera.ts (`view`), which owns the eye, orientation, pivot and projection
   const [persp] = useState(() => camera as THREE.PerspectiveCamera);
   const ortho = useMemo(() => {
@@ -259,10 +259,10 @@ function Scene({ surface, values, valuesPer = 'cell', range, grid, onMoved, onVi
   }, [cam, set]);
   const lut = useMemo(lutTexture, []);
   const clip = useMemo(clipUniforms, []);
-  // ADR 0738: the surface is not masked: a cut surface is the engine's (engineCut), drawn in its place
+  // The surface is not masked: a cut surface is the engine's (engineCut), drawn in its place
   const mat = useMemo(() => fieldMaterial(lut), [lut]);
   const mesh = useMemo(() => new THREE.Mesh(new THREE.BufferGeometry(), mat.material), [mat]);
-  // F-818: the overlays drawn on the field (mesh grid, arrows) keep DESIGN.md's light values in every theme: they sit
+  // The overlays drawn on the field (mesh grid, arrows) keep DESIGN.md's light values in every theme: they sit
   // on the colour map, which is the same in every theme, not on the theme's ground
   const lines = useMemo(() => {
     const m = new THREE.LineBasicNodeMaterial({ color: raw(palette.white), transparent: true, opacity: 0.38, depthWrite: false });
@@ -271,7 +271,7 @@ function Scene({ surface, values, valuesPer = 'cell', range, grid, onMoved, onVi
     l.visible = false;
     return l;
   }, [clip]);
-  // F-809: the vector arrows, deep ink like the other annotations of the field (DESIGN.md Field view), opaque
+  // The vector arrows, deep ink like the other annotations of the field (DESIGN.md Field view), opaque
   const arrowLines = useMemo(() => {
     const m = new THREE.LineBasicNodeMaterial({ color: raw(palette.ink) });
     m.maskNode = clip.mask;
@@ -279,7 +279,7 @@ function Scene({ surface, values, valuesPer = 'cell', range, grid, onMoved, onVi
     l.visible = false;
     return l;
   }, [clip]);
-  // ADR 0738: the engine's pictures, unmasked (the engine cut them): its cut surface and iso-surface in the field's
+  // The engine's pictures, unmasked (the engine cut them): its cut surface and iso-surface in the field's
   // table, its arrows in deep ink, its streamlines in deep ink drawn over the surface (they run inside it)
   const engineMat = useMemo(() => fieldMaterial(lut), [lut]);
   const cutMesh = useMemo(() => {
@@ -310,7 +310,7 @@ function Scene({ surface, values, valuesPer = 'cell', range, grid, onMoved, onVi
   const surfaceReady = useRef(false);
   const engineCutRef = useRef(engineCut);
   engineCutRef.current = engineCut;
-  // F-818: the viewport's ground follows the theme, drawn again at once
+  // The viewport's ground follows the theme, drawn again at once
   useEffect(
     () =>
       onThemeChange(() => {
@@ -360,7 +360,7 @@ function Scene({ surface, values, valuesPer = 'cell', range, grid, onMoved, onVi
     invalidate();
     viewed();
   };
-  // F-1150 (ADR 1052): the user's move or reset of this view, to the views sharing its camera (once it has a domain)
+  // The user's move or reset of this view, to the views sharing its camera (once it has a domain)
   const framed = useRef(false);
   const sharedRef = useRef(shared);
   sharedRef.current = shared;
@@ -395,7 +395,7 @@ function Scene({ surface, values, valuesPer = 'cell', range, grid, onMoved, onVi
     };
   }, [scene, mesh, lines, arrowLines, mat, lut]);
 
-  // F-809: the cut plane's uniforms (rcfd-render's (n, d))
+  // The cut plane's uniforms (rcfd-render's (n, d))
   useEffect(() => {
     if (cut) {
       const { n, d } = clipPlane(cut);
@@ -406,7 +406,7 @@ function Scene({ surface, values, valuesPer = 'cell', range, grid, onMoved, onVi
     invalidate();
   }, [cut, clip, invalidate]);
 
-  // F-809: the vector arrows
+  // The vector arrows
   useEffect(() => {
     arrowLines.geometry.dispose();
     const g = new THREE.BufferGeometry();
@@ -416,7 +416,7 @@ function Scene({ surface, values, valuesPer = 'cell', range, grid, onMoved, onVi
     invalidate();
   }, [arrows, arrowLines, invalidate]);
 
-  // Addendum 22: the point of the drawn picture under a point of the view (normalised device coordinates), or null: the
+  // The point of the drawn picture under a point of the view (normalised device coordinates), or null: the
   // engine's cut surface or iso-surface where one stands in for the surface, else the surface
   const hitAt = useRef<(x: number, y: number) => Vec3 | null>(() => null);
   hitAt.current = (x, y) => {
@@ -427,7 +427,7 @@ function Scene({ surface, values, valuesPer = 'cell', range, grid, onMoved, onVi
     return hit ? [hit.point.x, hit.point.y, hit.point.z] : null;
   };
 
-  // Addendum 22: the pointer and the fly keys (Unity's scene view). Hold the right button: look, and W A S D, Q and E fly
+  // The pointer and the fly keys (Unity's scene view). Hold the right button: look, and W A S D, Q and E fly
   // (Shift faster); the middle button pans; Alt and the left button orbit about the point under the cursor (else the
   // pivot); the wheel dollies toward the point under the cursor; a double-click puts the pivot there. A 2D case pans with
   // the middle or right button and zooms with the wheel. The plain left button is the readout's (FieldViewport).
@@ -475,7 +475,7 @@ function Scene({ surface, values, valuesPer = 'cell', range, grid, onMoved, onVi
       e.stopPropagation();
       held.delete(e.code);
     };
-    // Q-A22-2 (the maintainer, 2026-11-17): Alt used for an orbit drag does not also move the focus to the window's menu
+    // Alt used for an orbit drag does not also move the focus to the window's menu
     // bar when it is let go. Electron toggles the menu bar on an Alt key-up the page did not handle, so the page handles
     // (prevents) that one key-up; a plain Alt press and release still reaches the menu.
     let altDragged = false;
@@ -614,7 +614,7 @@ function Scene({ surface, values, valuesPer = 'cell', range, grid, onMoved, onVi
     view.aspect = aspectRef.current;
     view.setDomain(boxRef.current ?? bounds(surface.points), thin);
     framed.current = true;
-    // F-1150 (ADR 1052): the pose the user left the views sharing this camera in, if any (else framed, as before)
+    // The pose the user left the views sharing this camera in, if any (else framed, as before)
     moved.current(sharedRef.current?.adopt(view) === true);
     apply.current();
     // `prep` is made from `surface` (a new surface comes with its own); it is read when the surface is set; a 2D
@@ -647,7 +647,7 @@ function Scene({ surface, values, valuesPer = 'cell', range, grid, onMoved, onVi
     // onDrawn is read when the picture is done; a new callback alone does not redraw
   }, [surface, values, valuesPer, scalars, range, mesh, mat, renderer, scene, cam, invalidate]);
 
-  // ADR 0738: the engine's pictures. The cut surface's corners take the scalar of their source triangle (the values
+  // The engine's pictures. The cut surface's corners take the scalar of their source triangle (the values
   // effect above wrote the surface's), so it is coloured as the surface it was cut from; the iso-surface's corners take
   // the engine's value (its level) through the same range.
   useEffect(() => {
@@ -762,7 +762,7 @@ function Scene({ surface, values, valuesPer = 'cell', range, grid, onMoved, onVi
     // onGridState is a reporter only, not a reason to compute again
   }, [grid, surface, lines, invalidate]);
 
-  // F-1150 (ADR 1052): another view's move or reset of the shared camera, onto this one
+  // Another view's move or reset of the shared camera, onto this one
   useEffect(() => {
     if (!shared) return;
     return shared.follow((from) => {
@@ -795,7 +795,7 @@ function Scene({ surface, values, valuesPer = 'cell', range, grid, onMoved, onVi
         let hit: THREE.Intersection | undefined;
         const ec = engineCutRef.current;
         if (ec && cutMesh.visible) {
-          // ADR 0738: the engine's cut surface; the readout names the surface triangle the hit piece was cut from
+          // The engine's cut surface; the readout names the surface triangle the hit piece was cut from
           hit = raycaster.intersectObject(cutMesh, false)[0];
           if (!hit || hit.faceIndex == null) return null;
           const t = ec.source[hit.faceIndex];
@@ -809,7 +809,7 @@ function Scene({ surface, values, valuesPer = 'cell', range, grid, onMoved, onVi
         }
         const cell = surface.cells[triangle];
         if (cell === undefined) return null;
-        // F-819b: surface values are the owner cell's value at the triangle's index
+        // Surface values are the owner cell's value at the triangle's index
         return { triangle, cell, value: (valuesPer === 'triangle' ? values[triangle] : values[cell])!, point: [hit.point.x, hit.point.y, hit.point.z] };
       };
       const changed = () => {
@@ -951,7 +951,7 @@ export const FieldCanvas = forwardRef(function FieldCanvas({ forceWebGL, onBacke
       gl={async (defaults) => {
         const renderer = new THREE.WebGPURenderer({ canvas: defaults.canvas as HTMLCanvasElement, antialias: false, alpha: false, forceWebGL });
         await renderer.init();
-        drawOnDemand(renderer); // F-817b: no frames asked for at rest (frameloop="demand" draws; three's own loop stops)
+        drawOnDemand(renderer); // No frames asked for at rest (frameloop="demand" draws; three's own loop stops)
         renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
         renderer.toneMapping = THREE.NoToneMapping;
         renderer.setClearColor(raw(themeHex('silver-wash')), 1);

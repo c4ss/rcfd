@@ -1,4 +1,4 @@
-// The security policy of the Studio shell (docs/studio-guardrails.md G10), as plain values and pure functions so that
+// The security policy of the Studio shell, as plain values and pure functions so that
 // the unit tests can check them without starting Electron. src/main/index.ts applies them.
 //
 // The renderer is served from a custom, privileged scheme (app://studio/...) instead of file://: the protocol handler

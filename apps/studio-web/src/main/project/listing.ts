@@ -1,6 +1,6 @@
 // The file names under `cases/` and `notes/` of a project folder.
 //
-// A stopgap, recorded as decision D2 of F-805 (README, "The project home"): the engine's project server has no query
+// A stopgap, recorded as decision D2 (README, "The project home"): the engine's project server has no query
 // that lists the case files or the note files of a project (`project_info` counts them, `list_meshes` names only the
 // cases that use a mesh file or that it cannot read). Until it has one, the main process lists the names in those two
 // folders of the folder contract (docs/ui-restart-plan.md section 8) the way the engine counts them
@@ -50,7 +50,7 @@ export async function filesUnder(root: string, top: string, max = MAX_NAMES): Pr
 }
 
 /**
- * F-837: the top-level entries of `<root>/<top>` (files and folders), as the engine lists `designs/`
+ * The top-level entries of `<root>/<top>` (files and folders), as the engine lists `designs/`
  * (`rcfd_project::Project::designs`, which `project_info` counts): names only, no temporary file, sorted. Missing: empty.
  */
 export async function entriesOf(root: string, top: string, max = MAX_NAMES): Promise<{ entries: readonly { path: string; folder: boolean }[]; total: number }> {

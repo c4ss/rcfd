@@ -1,9 +1,9 @@
-// The case editor of the main process (F-812; src/shared/case.ts says how a case is opened, saved and created). It
+// The case editor of the main process. It
 // binds service sessions to case files of the open project and writes them back through the engine's project server;
-// it never reads or writes the case text itself (G2), and it never writes over a file another writer changed since it
-// was read (G18): the engine's `edit_case` compares the hash under the project's edit lock.
+// it never reads or writes the case text itself, and it never writes over a file another writer changed since it
+// was read: the engine's `edit_case` compares the hash under the project's edit lock.
 //
-// ADR 0737: a case file outside any project (Open a case file) is bound the same way, with the hash the service's journal
+// A case file outside any project (Open a case file) is bound the same way, with the hash the service's journal
 // recorded when it read the file, and saved by the service's `case.save` (the changed lines, compared with that hash
 // under a `<file>.rcfd-lock` beside the file; a file inside a project is refused there and goes through edit_case).
 //
@@ -34,7 +34,7 @@ import { journalEntries, pendingChanges, realRemovals, type JournalEntry } from 
 import { CaseServer, type ToolServerLike } from './server.js';
 import { testDelay } from '../work/delay.js';
 
-/** F-832: the refusal of a save or check cancelled before it reached the engine (or, for a check, while it ran). */
+/** The refusal of a save or check cancelled before it reached the engine (or, for a check, while it ran). */
 const cancelledBefore = (what: string): CaseRefusal => new CaseRefusal('cancelled', `The ${what} was cancelled before the engine was asked; nothing was written.`);
 
 /** Engine error codes the editor tells apart (docs/mcp-tools.md, docs/service-protocol.md). */
@@ -63,7 +63,7 @@ export interface EditorDeps {
   readonly service: ServiceLike;
   /** Starts the project server for `folder` without `--read-only` (the default: ProjectServer.start). */
   startServer(exe: string, folder: string): Promise<ToolServerLike>;
-  /** ADR 0737: the open dialog for one case file outside a project (absolute path), or null when cancelled. */
+  /** The open dialog for one case file outside a project (absolute path), or null when cancelled. */
   pickFile?(): Promise<string | null>;
   now?(): string;
 }
@@ -121,7 +121,7 @@ export class CaseEditor {
   /** One operation at a time per session (a save and a status must not interleave). */
   private readonly queues = new Map<string, Promise<unknown>>();
   private readonly now: () => string;
-  /** ADR 0737: the files the open dialog gave; attachFile binds only these. */
+  /** The files the open dialog gave; attachFile binds only these. */
   private readonly picked = new Set<string>();
 
   constructor(private readonly deps: EditorDeps) {
@@ -388,7 +388,7 @@ export class CaseEditor {
   }
 
   /**
-   * F-832: `signal` cancels the save while nothing has been sent to the engine's `edit_case` (the refusal `cancelled`);
+   * `signal` cancels the save while nothing has been sent to the engine's `edit_case` (the refusal `cancelled`);
    * once it has, the save completes: the engine writes the file whole or not at all.
    */
   save(session: string, onto: 'opened' | 'current', signal?: AbortSignal): Promise<SaveOutcome> {
@@ -432,7 +432,7 @@ export class CaseEditor {
         if (!v.found) throw new CaseRefusal('engine', `The session holds no setting ${p} any more; open the case again.`);
         set[p] = v.value;
       }
-      // F-832: the tests' delay (none outside them), then the last moment a cancel stops the save: after it, the engine writes
+      // The tests' delay (none outside them), then the last moment a cancel stops the save: after it, the engine writes
       await testDelay('caseSave', signal);
       if (signal?.aborted) throw cancelledBefore('save');
       let r: { path?: unknown; old_hash?: unknown; new_hash?: unknown; form?: unknown; values?: unknown; mesh?: { ok?: unknown } };
@@ -462,7 +462,7 @@ export class CaseEditor {
     });
   }
 
-  // ---- ADR 0737: one case file outside a project
+  // ----: one case file outside a project
 
   /** The open dialog (the main process's); the file it gives may be bound by attachFile. */
   async pickFile(): Promise<{ file: string } | null> {
@@ -498,7 +498,7 @@ export class CaseEditor {
     });
   }
 
-  /** The service's `case.save` of the session, the changed lines only, compared with the hash read (ADR 0737). */
+  /** The service's `case.save` of the session, the changed lines only, compared with the hash read. */
   private async saveOutside(b: Bound, entries: readonly JournalEntry[], onto: 'opened' | 'current', signal?: AbortSignal): Promise<SaveOutcome> {
     const pending = pendingChanges(entries, b.savedIndex);
     if (pending.count === 0) return { kind: 'nothing' };
@@ -508,7 +508,7 @@ export class CaseEditor {
       if (v.found) values[p] = v.value;
     }
     // case.save writes a session's whole case: onto the file as it is now, that is a session made from the file now
-    // with this session's changes set in it, so the other writer's other changes stay (G18), as edit_case keeps them
+    // with this session's changes set in it, so the other writer's other changes stay, as edit_case keeps them
     const write = async (session: string, base: string) => {
       await testDelay('caseSave', signal);
       if (signal?.aborted) throw cancelledBefore('save');
@@ -604,7 +604,7 @@ export class CaseEditor {
   }
 
   /**
-   * F-832: `signal` cancels the check: before the engine is asked nothing is sent; while it runs, the result is dropped
+   * `signal` cancels the check: before the engine is asked nothing is sent; while it runs, the result is dropped
    * (the project server has no way to stop a tool call; it finishes the check, which writes nothing).
    */
   async check(p: string, signal?: AbortSignal): Promise<FileCheck> {

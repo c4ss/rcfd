@@ -1,10 +1,10 @@
-// The command palette's model (F-831; G20, G16, G19): one entry per registered action and Studio command, generated from
+// The command palette's model: one entry per registered action and Studio command, generated from
 // the registries themselves, so nothing is left out (tests/unit/commands-palette.spec.ts fails when one is):
 //
-//   ACTIONS          src/shared/actions/registry.ts  one per service method (F-827)
-//   RUN_ACTIONS      src/shared/actions/runs.ts      run control of a project (F-807)
-//   CASE_ACTIONS     src/shared/case.ts              the case files of a project (F-812)
-//   STUDIO_COMMANDS  ./studio.ts                     views, the project folder, Claude Code (F-805, F-814)
+// ACTIONS src/shared/actions/registry.ts one per service method
+// RUN_ACTIONS src/shared/actions/runs.ts run control of a project
+// CASE_ACTIONS src/shared/case.ts the case files of a project
+// STUDIO_COMMANDS ./studio.ts views, the project folder, Claude Code
 //
 // Each entry carries what the palette shows (title, id, description, group, the shortcut from ./shortcuts.ts, the CLI
 // and Claude Code equivalents the registry gives) and the parameters it asks for. `searchPalette` ranks the entries for
@@ -43,7 +43,7 @@ export interface PaletteEntry {
   readonly mcp: string | null;
   /** Why an equivalent is missing, or what differs. */
   readonly note: string | null;
-  /** Asks for a confirmation in words before it is dispatched (G18). */
+  /** Asks for a confirmation in words before it is dispatched. */
   readonly confirms: boolean;
 }
 
@@ -170,7 +170,7 @@ export function paletteModel(): PaletteEntry[] {
   return GROUP_ORDER.flatMap((g) => all.filter((e) => e.group === g));
 }
 
-/** The ids of every registered action and command the palette must hold (the coverage test's list, G20). */
+/** The ids of every registered action and command the palette must hold. */
 export function registeredIds(): string[] {
   return [...ACTIONS.map((a) => a.id), ...RUN_ACTIONS.map((a) => a.id), ...CASE_ACTIONS.map((a) => a.id), ...STUDIO_COMMANDS.map((c) => c.id)];
 }

@@ -1,6 +1,6 @@
-// What the runs table shows of each run (F-806), as pure functions of the engine's answers (`list_runs` and
+// What the runs table shows of each run, as pure functions of the engine's answers (`list_runs` and
 // `run_status`, src/shared/project.ts), so the unit tests check them without a window. Display only: every number is
-// the engine's, and where the engine has no value the text says so in words (G3, G6).
+// the engine's, and where the engine has no value the text says so in words.
 import type { RunDetail, RunEntry } from '../../shared/project.js';
 import type { MarkState } from '../ui/pictogramPaths.js';
 
@@ -86,7 +86,7 @@ export function timeNote(row: Pick<RunRow, 'state' | 'step' | 'time' | 'detail'>
 
 /** The time column's text: the engine's number, or the words of timeNote. */
 /**
- * The Quiet Rule (G22, F-833): a time that is normally absent (a steady run, a run not started) is an en dash named by
+ * The Quiet Rule: a time that is normally absent (a steady run, a run not started) is an en dash named by
  * its words; a time the engine did not report, or one that cannot be read, is a known miss and keeps its words.
  */
 export const timeIsQuiet = (note: string | null): boolean => note === 'none, steady' || note === 'none yet' || note === 'none';

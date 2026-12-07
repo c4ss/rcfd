@@ -1,10 +1,10 @@
-// Comparing two runs in the run workspace (F-815; ADR 0801, addendum F-815; guardrails G2, G3, G6, G8, G16, G21, G22):
+// Comparing two runs in the run workspace:
 // the selected run (the baseline, A) and a compared run (B) at the same time (C1), side by side in one colour range
 // with one legend (C4), or the difference B - A where the meshes match (C2, C3) and a short refusal in words where they
 // do not. The scrubber of the time panel drives both: B's snapshot is found from A's stop, never interpolated.
 //
-// The Quiet Rule (G22): at rest the controls are pictograms whose names are their accessible names and tooltips; the
-// two views carry no words of their own beyond F-808's caption and readout. Visible words appear only for an exception:
+// The Quiet Rule: at rest the controls are pictograms whose names are their accessible names and tooltips; the
+// two views carry no words of their own beyond's caption and readout. Visible words appear only for an exception:
 // no snapshot at that time, no common time, no difference (the meshes differ), a field that cannot be read.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Focusable, ToggleButton, ToggleButtonGroup, TooltipTrigger } from 'react-aria-components';
@@ -126,7 +126,7 @@ export function useCounterpart(a: StoreInfo | null, aSteady: boolean | null, aSn
   }, [a, aSteady, aSnapshot, b, bSteady]);
 }
 
-/** A short exception in a view's place: a pictogram and its words (G22: shown because it is an exception). */
+/** A short exception in a view's place: a pictogram and its words. */
 function Refusal({ words, view }: { words: string; view: string }) {
   return (
     <div className="cmp-refusal" role="status" data-view={view} data-refusal="" data-words="exception">

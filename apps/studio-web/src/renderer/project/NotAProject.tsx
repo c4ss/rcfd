@@ -1,10 +1,10 @@
-// A folder the engine refused as no project (F-835): what is missing (the project file) and the next step, Make a
-// project here (the engine's `rcfd project init`, ADR 0731; the Studio writes nothing itself); the home also opens the
+// A folder the engine refused as no project: what is missing (the project file) and the next step, Make a
+// project here; the home also opens the
 // folder by itself once the file is there, made by anyone (src/main/project/home.ts). An exception, so said in words
-// (G6, G22); what the button does is behind Explain and in its accessible description.
+// What the button does is behind Explain and in its accessible description.
 //
-// Moved unchanged in behaviour from first/FirstPath.tsx (F-813) when ADR 0808 (F-981) retired the learner's first path
-// that held it (the maintainer's answer of 2026-11-26, ADR 0803); its classes keep the fp- names they had.
+// Moved unchanged in behaviour from first/FirstPath.tsx when retired the learner's first path
+// that held it; its classes keep the fp- names they had.
 import { useId, useState, type ReactNode } from 'react';
 import type { OpenFailure } from '../../shared/project.js';
 import { Button } from '../ui/index.js';
@@ -28,7 +28,7 @@ function Explain({ name, children }: { name: string; children: ReactNode }) {
   );
 }
 
-/** F-835: what Make a project here does (its description for readers and in Explain). */
+/** What Make a project here does (its description for readers and in Explain). */
 const MAKE_PROJECT =
   'The engine makes the project file and the folders cases, meshes, runs, designs and notes here (rcfd project init); what the folder holds already stays. Then it opens.';
 

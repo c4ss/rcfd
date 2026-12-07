@@ -1,11 +1,11 @@
-// The case editor (F-812; .impeccable/surfaces/apps-studio-web-src-renderer-case.md): a case file of the open project
-// opened into a service session, edited with the F-825 settings surface, checked and saved back through the engine.
+// The case editor: a case file of the open project
+// opened into a service session, edited with the settings surface, checked and saved back through the engine.
 // Loaded on demand from main.tsx for the routes of hash.ts.
 //
 // Every value, message, template and example name is the engine's. The session actions (session.create,
-// session.close, settings.*, mesh.check) go through the F-827 dispatcher; the case-file actions (bind, save, new,
+// session.close, settings.*, mesh.check) go through the dispatcher; the case-file actions (bind, save, new,
 // duplicate, check the saved file) through the case port (door.ts), whose main-process side calls the engine's project
-// server (src/main/case/editor.ts). The mesh preview (F-836, MeshPreview.tsx) draws the session's mesh before any run.
+// server (src/main/case/editor.ts). The mesh preview draws the session's mesh before any run.
 import { abortable, beginWork, cancelHook } from '../work/work.js';
 import { WorkProgress } from '../work/WorkProgress.js';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
@@ -114,7 +114,7 @@ export default function CaseEditorPage() {
         <div className="st-brand">
           rcfd <span>Studio</span>
         </div>
-        {/* F-816: the page's heading, for readers only (axe page-has-heading-one); the tab beside it shows the title */}
+        {/* The page's heading, for readers only (axe page-has-heading-one); the tab beside it shows the title */}
         <h1 className="sr-only">{title === 'Case editor' ? title : `Case editor: ${title}`}</h1>
         <div className="ce-tab" title={title} data-words={editing ? 'data' : undefined}>
           {title}
@@ -128,14 +128,14 @@ export default function CaseEditorPage() {
               New case
             </Button>
           )}
-          {/* ADR 0737: one case file outside a project; G22: the icon, its name the tooltip */}
+          {/* One case file outside a project: the icon, its name the tooltip */}
           <IconButton variant="ghost" icon="open-file" label="Open a case file outside a project…" onPress={() => void (location.hash = caseHash.file)} />
         </div>
         <div className="st-top-right">
-          {/* F-829: undo and redo of this file's session edits; saving is the file's own step (hash guarded) */}
+          {/* Undo and redo of this file's session edits; saving is the file's own step (hash guarded) */}
           {editing && <UndoControls scope={route.session} />}
           {stateWord}
-          {/* G22: a connected service is the normal state and is said to readers; any other state is shown */}
+          {/* A connected service is the normal state and is said to readers; any other state is shown */}
           {engine.service && engine.service.status !== 'connected' ? (
             <span className="st-conn" data-words="exception">
               Service {engine.service.status}
@@ -208,7 +208,7 @@ function IndexView({ project }: { project: ProjectState | null }) {
   );
 }
 
-// ---- #/case/file: ADR 0737, one case file outside a project
+// ---- #/case/file:, one case file outside a project
 
 function FileOpenView() {
   const [failure, setFailure] = useState<OpenFailure | null>(null);
@@ -586,7 +586,7 @@ function FileStateWord({ status }: { status: CaseStatus }) {
         File missing
       </span>
     );
-  // G22: saved is the normal state: the check alone, the word its name and tooltip; changes not saved are shown
+  // Saved is the normal state: the check alone, the word its name and tooltip; changes not saved are shown
   if (n === 0)
     return (
       <span className="ce-word ce-word--quiet" role="img" aria-label="Saved" title="Saved">
@@ -601,7 +601,7 @@ function FileStateWord({ status }: { status: CaseStatus }) {
   );
 }
 
-/** F-832: the scope of the case editor's works (save, checks) in the work tracker. */
+/** The scope of the case editor's works (save, checks) in the work tracker. */
 const WORK_SCOPE = 'case-editor';
 
 // ---- the case file panel at the head of the right column (inside the settings surface's context)
@@ -640,7 +640,7 @@ function CasePanel({ status, refresh, settingsEpoch }: { status: CaseStatus; ref
         active.blur();
         await new Promise((r) => setTimeout(r, 150));
       }
-      // F-832 (G21): a save is a work (progress and Cancel after PROGRESS_AFTER_MS); a cancel reaches the main process,
+      // A save is a work (progress and Cancel after PROGRESS_AFTER_MS); a cancel reaches the main process,
       // which stops the save only while nothing has gone to the engine: either nothing is written, or all of it
       const work = beginWork({ kind: 'case.save', scope: WORK_SCOPE, label: `Saving ${b.path}`, word: 'Saving' });
       const r = await caseDoor.save(b.session, onto, cancelHook(work.signal)).finally(() => work.end());
@@ -651,7 +651,7 @@ function CasePanel({ status, refresh, settingsEpoch }: { status: CaseStatus; ref
         return;
       }
       if (!r.ok) {
-        // F-830: the engine's code too, for its catalogue line (a busy edit lock, 1201; a file gone, 1202)
+        // The engine's code too, for its catalogue line (a busy edit lock, 1201; a file gone, 1202)
         setNotice({ kind: 'failed', message: r.error.message, code: r.error.code });
         return;
       }
@@ -677,7 +677,7 @@ function CasePanel({ status, refresh, settingsEpoch }: { status: CaseStatus; ref
 
   const reloadRef = useRef<() => void>(() => undefined);
 
-  // Ctrl+S (Cmd+S) saves from anywhere on the page (G20: a frequent action has a shortcut)
+  // Ctrl+S (Cmd+S) saves from anywhere on the page
   const saveRef = useRef(save);
   saveRef.current = save;
   const canSaveRef = useRef(canSave);
@@ -699,7 +699,7 @@ function CasePanel({ status, refresh, settingsEpoch }: { status: CaseStatus; ref
       location.hash = caseHash.open(b.path, b.session);
       return;
     }
-    // ADR 0737: a file outside a project is read again by the service, then this session is closed
+    // A file outside a project is read again by the service, then this session is closed
     void openPickedFile(b.file).then(async (r) => {
       if (!r.ok) return setNotice({ kind: 'failed', message: r.failure.message });
       await dispatch('session.close', { session: b.session });
@@ -710,7 +710,7 @@ function CasePanel({ status, refresh, settingsEpoch }: { status: CaseStatus; ref
   reloadRef.current = reload;
 
   const close = async () => {
-    // F-837: changes not saved: save, lose them or keep editing (closeGuard.tsx)
+    // Changes not saved: save, lose them or keep editing (closeGuard.tsx)
     if (pending.count > 0 && (await confirmClose({ kind: 'session', session: b.session })) === 'cancel') return;
     setBusy('close');
     const r = await dispatch('session.close', { session: b.session });
@@ -732,7 +732,7 @@ function CasePanel({ status, refresh, settingsEpoch }: { status: CaseStatus; ref
 
   const checkFile = async () => {
     setBusy('check');
-    // F-832 (G21): a check is a work; cancelled, it shows no result (the one shown before, if any, stays as it was)
+    // A check is a work; cancelled, it shows no result (the one shown before, if any, stays as it was)
     const work = beginWork({ kind: 'case.check', scope: WORK_SCOPE, label: `Checking the saved file ${b.path}`, word: 'Checking' });
     const r = await caseDoor.check(b.path, cancelHook(work.signal)).finally(() => work.end());
     setBusy(null);
@@ -742,7 +742,7 @@ function CasePanel({ status, refresh, settingsEpoch }: { status: CaseStatus; ref
 
   const checkMesh = async () => {
     setBusy('mesh-check');
-    // F-832 (G21): the service has no way to stop a mesh check; a cancelled one's reply is dropped (and the gap recorded)
+    // The service has no way to stop a mesh check; a cancelled one's reply is dropped (and the gap recorded)
     const work = beginWork({ kind: 'mesh.check', scope: WORK_SCOPE, label: `Checking the mesh of session ${b.session}`, word: 'Checking the mesh' });
     let r: Awaited<ReturnType<typeof dispatch>>;
     try {
@@ -766,7 +766,7 @@ function CasePanel({ status, refresh, settingsEpoch }: { status: CaseStatus; ref
     });
   };
 
-  // ADR 0737: Refine x2 sets the doubled counts in the session (unsaved changes, undoable); a mesh file is refused
+  // Refine x2 sets the doubled counts in the session (unsaved changes, undoable); a mesh file is refused
   const refine = async () => {
     setBusy('refine');
     const r = await refineMesh(b.session);
@@ -778,7 +778,7 @@ function CasePanel({ status, refresh, settingsEpoch }: { status: CaseStatus; ref
   const file = status.file;
   const outside = file.state === 'changed' && notice?.kind !== 'conflict';
 
-  // F-831: the case actions of this file as commands of the palette (Ctrl+S stays the editor's own key, above)
+  // The case actions of this file as commands of the palette (Ctrl+S stays the editor's own key, above)
   useCommandHandlers({
     'case.save': {
       unavailable: () => saveReason ?? (busy !== null ? 'The editor is busy with another case action; wait for it.' : pending.count === 0 ? `Nothing to save: ${b.path} has no change since ${b.savedAt ? 'the last save' : 'it was opened'}.` : null),
@@ -806,7 +806,7 @@ function CasePanel({ status, refresh, settingsEpoch }: { status: CaseStatus; ref
         <h2 id="ce-file-title" className="ce-file-title" data-words="data">
           {b.path}
         </h2>
-        {/* G22: the file's facts are said to readers; its state is in the header band */}
+        {/* The file's facts are said to readers; its state is in the header band */}
         <dl className="st-facts sr-only">
           <dt>State</dt>
           <dd>
@@ -847,7 +847,7 @@ function CasePanel({ status, refresh, settingsEpoch }: { status: CaseStatus; ref
           >
             {busy === 'save' ? 'Saving' : 'Save'}
           </Button>
-          {/* G22: why a save cannot be made is shown; the shortcut is the button's description (and in the shortcut list) */}
+          {/* Why a save cannot be made is shown; the shortcut is the button's description (and in the shortcut list) */}
           <span className={saveReason ? 'st-small' : 'st-small sr-only'} id="ce-save-keys" data-words={saveReason ? 'exception' : undefined}>
             {saveReason ?? (pending.count === 0 ? 'Nothing to save. Ctrl+S saves.' : 'Ctrl+S saves.')}
           </span>
@@ -882,7 +882,7 @@ function CasePanel({ status, refresh, settingsEpoch }: { status: CaseStatus; ref
         {notice && <NoticeView notice={notice} titleRef={noticeRef} path={b.path} pendingCount={pending.count} onGo={settings.goTo} onMine={() => void save('current')} onReload={reload} onDismiss={() => setNotice(null)} />}
       </section>
 
-      {/* F-836 (ADR 0732): the mesh the session's case runs on, drawn before any run; G22: its heading is for readers */}
+      {/* The mesh the session's case runs on, drawn before any run: its heading is for readers */}
       <section className="ce-panel" aria-labelledby="ce-mesh-title">
         <h2 id="ce-mesh-title" className="sr-only">
           Mesh preview
@@ -898,7 +898,7 @@ function CasePanel({ status, refresh, settingsEpoch }: { status: CaseStatus; ref
           <Button onPress={() => void checkMesh()} isDisabled={busy !== null}>
             {busy === 'mesh-check' ? 'Checking the mesh' : 'Check the mesh'}
           </Button>
-          {/* ADR 0737: G22, the icon with its name as the tooltip */}
+          {/* The icon with its name as the tooltip */}
           <IconButton icon="refine" label="Refine the mesh x2" onPress={() => void refine()} isDisabled={busy !== null || settings.editable === false} />
           {!outsideFile && (
             <Button onPress={() => void checkFile()} isDisabled={busy !== null || file.state === 'missing'}>

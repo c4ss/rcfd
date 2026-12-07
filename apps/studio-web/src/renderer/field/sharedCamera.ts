@@ -1,5 +1,5 @@
-// F-1150 (ADR 1052): one camera shared by the field views of a following panel (Canvas.tsx's RunFieldPanel, whose two
-// views of ADR 1049 take turns being shown). Pure, with no three.js, DOM or React, so tests/unit/canvas-f1150.spec.ts
+// One camera shared by the field views of a following panel (Canvas.tsx's RunFieldPanel, whose two
+// views take turns being shown). Pure, with no three.js, DOM or React, so tests/unit/canvas-f1150.spec.ts
 // checks it without a window.
 //
 // The shared state is the pose of ./camera.ts's controller that the user's moves change: the eye, the orientation, the

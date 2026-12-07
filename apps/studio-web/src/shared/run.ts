@@ -1,4 +1,4 @@
-// The run workspace's way to a runner run's histories (F-810): the residual and monitor series of `runs/<id>/` and the
+// The run workspace's way to a runner run's histories: the residual and monitor series of `runs/<id>/` and the
 // values of one step, as the engine's project server reads them from the run's residuals.jsonl (`read_residuals`, ADR
 // 0173), with the monitors' units from the run's output/monitors.json (`read_project_file`). Shared by all three
 // processes, so it uses neither Node nor DOM types.
@@ -12,7 +12,7 @@ import type { Reply } from './ipc.js';
 /**
  * Samples per series the Studio asks `read_residuals` for. Every reply stays under the engine's text budget (36 000
  * bytes, crates/rcfd-workspace TEXT_BUDGET): one series per call, 800 samples of at most 34 characters each. Over the
- * budget the engine would write the series to a file in the run folder, which a read-only Studio must not cause (G12).
+ * budget the engine would write the series to a file in the run folder, which a read-only Studio must not cause.
  * A series with more samples comes back decimated by the engine (first, last and each bucket's minimum and maximum).
  */
 export const SERIES_POINTS = 800;
@@ -65,7 +65,7 @@ export interface RunValuesAt {
 }
 
 /**
- * F-815: two runs' metrics side by side as the engine's `compare_runs` gives them (the metrics of each run's
+ * Two runs' metrics side by side as the engine's `compare_runs` gives them (the metrics of each run's
  * metrics.json, the differences to the first run), for the baseline A and the compared run B.
  */
 export interface RunComparison {
@@ -79,7 +79,7 @@ export interface RunComparison {
 
 export interface RunError {
   /**
-   * `bad_request` (wrong shape), `no_project` (no project open), `engine` (the project server refused or failed); F-837:
+   * `bad_request` (wrong shape), `no_project` (no project open), `engine` (the project server refused or failed):
    * `not_found` (no report.html), `io` (a file the main process reads or writes, or the system's program for it, failed).
    */
   readonly code: 'bad_request' | 'no_project' | 'engine' | 'no_port' | 'timeout' | 'not_found' | 'io';
@@ -93,7 +93,6 @@ export type RunRequest =
   | { readonly op: 'series'; readonly id: number; readonly run: string }
   | { readonly op: 'at'; readonly id: number; readonly run: string; readonly step: number }
   | { readonly op: 'compare'; readonly id: number; readonly run: string; readonly other: string }
-  // F-837
   | { readonly op: 'log'; readonly id: number; readonly run: string }
   | { readonly op: 'openReport'; readonly id: number; readonly run: string }
   | { readonly op: 'budgets'; readonly id: number }
@@ -102,16 +101,16 @@ export type RunRequest =
   | { readonly op: 'savePng'; readonly id: number; readonly rect: PageRect; readonly name: string };
 
 export type RunOp = RunRequest['op'];
-/** The operations of F-810. */
+/** The operations. */
 export const RUN_OPS = ['series', 'at'] as const satisfies readonly RunOp[];
-/** The operation F-815 added (kept apart so that F-810's list stays as its tests read it). */
+/** The operation added. */
 export const RUN_COMPARE_OPS = ['compare'] as const satisfies readonly RunOp[];
-/** The operations F-837 added (kept apart, as F-815's). */
+/** The operations added. */
 export const RUN_EXTRA_OPS = ['log', 'openReport', 'budgets', 'setBudgets', 'undoBudgets', 'savePng'] as const satisfies readonly RunOp[];
 /** The file name Save PNG proposes: letters, digits, `.`, `_` and `-`, ending in .png. */
 export const PNG_NAME = /^[A-Za-z0-9._-]{1,120}\.png$/;
 
-// ---- F-837: a run's log tail, its events with the solver's warnings, its report, the runner's budgets and the field view's PNG
+// ----: a run's log tail, its events with the solver's warnings, its report, the runner's budgets and the field view's PNG
 
 /** Bytes of the end of runs/<id>/log.txt the Studio reads (in one page of the engine's read_project_file). */
 export const LOG_TAIL_BYTES = 16_000;
@@ -147,9 +146,9 @@ export interface RunLog {
 }
 
 /**
- * The runner's budgets, `.rcfd/runner-config.json` (rcfd-runner's `Config`, ADR 0123 section 6): every key optional,
+ * The runner's budgets, `.rcfd/runner-config.json`: every key optional,
  * no other key allowed (the runner refuses the file then). The runner reads the file when it starts. The runner itself
- * reads and writes it, with its own checks (ADR 0733: the project tools `runner_config` and `set_runner_config`).
+ * reads and writes it, with its own checks.
  */
 export const BUDGET_KEYS = ['max_runs', 'cpu_threads', 'mem_budget_mb', 'mem_base_mb', 'mem_kb_per_cell', 'poll_ms', 'adopt_probe_ms', 'cancel_grace_ms'] as const;
 export type BudgetKey = (typeof BUDGET_KEYS)[number];

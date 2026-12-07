@@ -1,6 +1,6 @@
-// The runs of an open project as the engine answers them (F-806): the run list (`list_runs`, paged) and each run's
-// `run_status` (its status.json, its record and its last events). The runner owns every run (G7); the Studio only reads
-// what it wrote, through the engine's project server, and keeps no run state of its own (G12).
+// The runs of an open project as the engine answers them: the run list (`list_runs`, paged) and each run's
+// `run_status` (its status.json, its record and its last events). The runner owns every run; the Studio only reads
+// what it wrote, through the engine's project server, and keeps no run state of its own.
 //
 // No Electron import: the unit tests drive it with a fake server.
 import { RUN_EVENTS, type Listing, type RunDetail, type RunEntry, type RunFinish, type RunStateChange } from '../../shared/project.js';
@@ -92,7 +92,7 @@ export function runDetail(id: string, answer: unknown, readAt: string): RunDetai
   };
 }
 
-/** F-837: the finite residuals of run_status's `last_residual` (the last line of residuals.jsonl), when it has some. */
+/** The finite residuals of run_status's `last_residual` (the last line of residuals.jsonl), when it has some. */
 function lastResidualOf(v: unknown): { lastResidual?: Readonly<Record<string, number>> } {
   const r = obj(obj(v)['residuals']);
   const out: Record<string, number> = {};

@@ -1,5 +1,5 @@
-// F-837: save or discard before a close (the egui Studio asked on exit; ADR 0801 Addendum 13). A close that would end
-// a case-editor session holding changes not saved asks first, with the F-829 decision panel: the panel names each
+// Save or discard before a close. A close that would end
+// a case-editor session holding changes not saved asks first, with the decision panel: the panel names each
 // file and its changes (what a close without saving loses) and offers Save and close, Close and lose them, and Keep
 // editing (the safe choice, and Escape). The closes that ask:
 //
@@ -14,7 +14,7 @@
 // changes with them; on the window's close the editor's bindings end with the Studio. The panel takes the focus and
 // holds Tab (DecisionPanel), and Keep editing gives the focus back where it was, a text field included.
 //
-// G7 as amended 2026-11-17 (src/shared/runner-lifetime.ts): Close project and the window's close also ask when the
+// (src/shared/runner-lifetime.ts): Close project and the window's close also ask when the
 // project's runner is the Studio's own and holds runs queued, running or paused. The panel names each run (case, state,
 // step or time) and offers Stop runs and close (each run is cancelled through the engine, its records stay; then the
 // runner is shut down), Keep them running and close (the runner stays; the next start adopts it), and Cancel (the safe

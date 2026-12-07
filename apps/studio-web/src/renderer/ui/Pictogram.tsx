@@ -1,5 +1,5 @@
 // State pictograms and interface icons (DESIGN.md Shapes). A pictogram is decorative to assistive technology: it always
-// stands beside its word (StateMark), which carries the state; colour only reinforces it (G8).
+// stands beside its word (StateMark), which carries the state; colour only reinforces it.
 import { ICON_PATHS, markShape, markWord, type IconName, type MarkState, type Shape } from './pictogramPaths.js';
 import { cx } from './cx.js';
 
@@ -8,7 +8,7 @@ function ShapeEl({ shape }: { shape: Shape }) {
 }
 
 export interface StatePictogramProps {
-  /** One of DESIGN.md's five run states, or paused or cancelled (F-806, proposed for DESIGN.md). */
+  /** One of DESIGN.md's five run states, or paused or cancelled. */
   state: MarkState;
   /** Rows that are not selected fade: the pictogram is half-filled (Fade by Colour). A failure never fades. */
   faded?: boolean | undefined;
@@ -37,7 +37,7 @@ export interface StateMarkProps extends StatePictogramProps {
   /** Replaces the state word, e.g. "converged · 13.2 s" (it must still start with the state word). */
   label?: string;
   /**
-   * The Quiet Rule (G22, F-833): a normal state shows its pictogram alone, with the word as its accessible name (role
+   * The Quiet Rule: a normal state shows its pictogram alone, with the word as its accessible name (role
    * img) and tooltip. A failure and a cancelled run keep the visible word: the exception speaks.
    */
   quiet?: boolean;

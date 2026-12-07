@@ -1,4 +1,4 @@
-// The command palette (F-831; G20, G8, G16, G18, G19): every action of the registries and every Studio command, found by
+// The command palette: every action of the registries and every Studio command, found by
 // its name or its id, with its shortcut and its CLI and Claude Code equivalents. Loaded on first use by ./PaletteHost.
 //
 // Steps, all inside one modal dialog (React Aria: the focus stays inside while it is open and goes back where it was
@@ -7,7 +7,7 @@
 //   pick       a value a command needs, chosen from what the engine or the main process lists (a session, a case, a
 //              run, a folder): never made up
 //   form       the other parameters, as the registry describes them (left empty: the engine's default)
-//   confirm    the words of an action that loses something, with the safe choice focused (G18)
+// confirm the words of an action that loses something, with the safe choice focused
 //   result     the engine's answer or its refusal in words, and the same request from the CLI and Claude Code
 //   detail     why a command cannot run now, and what to do
 //   shortcuts  the one shortcut table (src/shared/commands/shortcuts.ts), by where the keys work
@@ -294,7 +294,7 @@ export default function CommandPalette({ request }: { request: PaletteRequest })
 
 // ---- parts
 
-/** A step's title, and its sub-line (`quietSub`: said to readers only, G22). */
+/** A step's title, and its sub-line. */
 function StepHead({ title, sub, failed, quietSub }: { title: string; sub?: string; failed?: boolean; quietSub?: boolean }) {
   return (
     <div className="cp-head">
@@ -312,7 +312,7 @@ export function Keys({ keys }: { keys: string }) {
   const parts = keys === '+' ? ['+'] : keys.endsWith('++') ? [...keys.slice(0, -2).split('+'), '+'] : keys.split('+');
   return (
     <span className="cp-keys" aria-label={keys}>
-      {/* the spaces between the keys are not drawn (flex items); they keep the keys apart as text (F-816) */}
+      {/* the spaces between the keys are not drawn (flex items); they keep the keys apart as text */}
       {parts.map((k, i) => (
         <Fragment key={i}>
           {i > 0 && ' '}
@@ -393,7 +393,7 @@ function CommandList({
         {({ isFocused }) => (
           <>
             <FocusReport focused={isFocused} id={e.id} report={setFocused} />
-            {/* F-816 (axe label-content-name-mismatch): the option is named by all it shows, in the order shown (title,
+            {/* (axe label-content-name-mismatch): the option is named by all it shows, in the order shown (title,
                 id, group, keys, the reason it is unavailable), so no slot names it by its title alone; the spaces
                 between the parts are not drawn (flex items) but keep the words apart in the name */}
             <span className="cp-item-line">
@@ -419,11 +419,11 @@ function CommandList({
   };
   return (
     <>
-      {/* G22: how to move and run is said to readers, and in the shortcut list (Ctrl+/) */}
+      {/* How to move and run is said to readers, and in the shortcut list (Ctrl+/) */}
       <StepHead title="Commands" sub={`${model.length} commands; ↑ ↓ to move, Enter to run, Esc to close`} quietSub />
       <Autocomplete inputValue={query} onInputChange={setQuery}>
         <AriaTextField aria-label="Find a command by its name or its id" className="cp-search" autoFocus>
-          {/* F-816 (axe scrollable-region-focusable): a field over a list it moves in is a combobox whose list is always
+          {/* (axe scrollable-region-focusable): a field over a list it moves in is a combobox whose list is always
               open; the list then needs no Tab stop of its own */}
           <Input className="ui-input cp-input" placeholder="Command or id" role="combobox" aria-expanded={true} />
         </AriaTextField>
@@ -638,7 +638,7 @@ function ShortcutList({ onBack }: { onBack: () => void }) {
                         <Keys keys={s.keys} />
                       </th>
                       <td>{s.does}</td>
-                      <td className="cp-owner">{s.reserved ? `kept: ${s.owner}` : s.owner}</td>
+                      <td className="cp-owner">{s.reserved ? `kept: ${s.owner ?? 'Studio'}` : 'Studio'}</td>
                     </tr>
                   ))}
                 </tbody>

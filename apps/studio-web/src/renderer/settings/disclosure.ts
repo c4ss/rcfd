@@ -1,7 +1,7 @@
-// Learner-first disclosure of the case keys (F-825; PRODUCT.md Principle 5; G15: disclosure decides where a key sits,
+// Learner-first disclosure of the case keys (: disclosure decides where a key sits,
 // never whether it exists). Pure functions over the model of schema.ts and the session's settings tree.
 //
-// With the engine's UI metadata (F-826, ADR 0730: `settings.schema {ui: true}`, CaseModel.ui) rule 2 reads its
+// With the engine's UI metadata rule 2 reads its
 // `x-rcfd-advanced` flag: a group's common keys are shown, its advanced keys sit one step away behind "Show all". Without
 // it (a service started without --ui) the tiers come from the schema's structure alone, with no Studio-side list of keys:
 //

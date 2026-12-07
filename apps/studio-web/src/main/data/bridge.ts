@@ -55,14 +55,14 @@ function storeProblem(v: unknown): string | null {
   return null;
 }
 
-/** Most seeds of a rake and steps of a streamline the Studio asks for (the engine's limits, ADR 0738 Q7). */
+/** Most seeds of a rake and steps of a streamline the Studio asks for. */
 export const MAX_RAKE_SEEDS = 1000;
 export const MAX_STREAM_STEPS = 10_000;
 
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const isPoint = (v: unknown): v is [number, number, number] => Array.isArray(v) && v.length === 3 && v.every(isNum);
 
-/** ADR 0738: checks the arguments of a derived picture; the reason as a string when they are not exactly DeriveArgs. */
+/** Checks the arguments of a derived picture; the reason as a string when they are not exactly DeriveArgs. */
 export function parseDeriveArgs(v: unknown): DeriveArgs | string {
   if (!isPlainObject(v)) return 'args must be a plain object';
   const kind = v['kind'];
@@ -71,7 +71,7 @@ export function parseDeriveArgs(v: unknown): DeriveArgs | string {
     cut_surface: ['axis', 'at', 'keep', 'vectors'],
     iso: ['field', 'level'],
     streamlines: ['rake', 'direction', 'maxSteps'],
-    // ADR 0854 D2 (F-984): a slice names its field and its plane, all three required
+    // A slice names its field and its plane, all three required
     slice: ['field', 'axis', 'at'],
   };
   const k = exactKeys(v, ['kind'], allowed[kind as DeriveKind]);
@@ -140,7 +140,7 @@ export function parseDataRequest(raw: unknown): ParsedData {
   const store: StoreRef = { path: s['path'] as string };
   const common = { id, ...(tag !== undefined ? { tag } : {}), ...(t !== undefined ? { timeoutMs: t as number } : {}) };
   if (op === 'difference') {
-    // F-815: two stores, two snapshots, one field (ADR 0801, addendum F-815)
+    // Two stores, two snapshots, one field
     const op2 = storeProblem(raw['other']);
     if (op2) return bad(`difference: other ${op2}`);
     const o = raw['other'] as Record<string, unknown>;
@@ -153,7 +153,7 @@ export function parseDataRequest(raw: unknown): ParsedData {
     return { ok: true, request: { op, store, snapshot, other, otherSnapshot, field, ...common } };
   }
   if (op === 'derive') {
-    // ADR 0738: the arguments of one `rcfd post derive`, member by member (parseDeriveArgs)
+    // The arguments of one `rcfd post derive`, member by member (parseDeriveArgs)
     const snapshot = raw['snapshot'];
     if (!isId(snapshot)) return bad('derive: snapshot must be a non-negative integer');
     const a = parseDeriveArgs(raw['args']);
@@ -161,7 +161,7 @@ export function parseDataRequest(raw: unknown): ParsedData {
     return { ok: true, request: { op, store, snapshot, args: a, ...common } };
   }
   if (op === 'field' || op === 'surfaceField') {
-    // F-819b: surfaceField has the arguments of field (the values come gathered on the store's surface)
+    // SurfaceField has the arguments of field (the values come gathered on the store's surface)
     const snapshot = raw['snapshot'];
     const field = raw['field'];
     if (!isId(snapshot)) return bad(`${op}: snapshot must be a non-negative integer`);

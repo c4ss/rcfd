@@ -1,7 +1,7 @@
-// What the run workspace shows (F-810), as pure functions of the engine's answers, so the unit tests check them without
+// What the run workspace shows, as pure functions of the engine's answers, so the unit tests check them without
 // a window: the positions the scrubber stops at (the store's snapshots, or the residual samples of a run without
 // fields), the shared axis, the run bands of DESIGN.md (segments by phase, the end's pictogram and word) and the value of
-// a series at a step. Every number is the engine's; nothing is interpolated or smoothed (G3).
+// a series at a step. Every number is the engine's; nothing is interpolated or smoothed.
 import type { StoreInfo } from '../../shared/data.js';
 import type { RunSeries, RunSeriesEntry } from '../../shared/run.js';
 import { linearAxis, type Axis } from '../plots/range.js';
@@ -68,14 +68,14 @@ export function sampleAt(x: readonly number[], y: readonly number[], step: numbe
 }
 
 /**
- * Play's pace (ADR 0801 Addendum 22, the maintainer's choice of 2026-11-17): at 1x one stored snapshot per wall-clock
+ * Play's pace: at 1x one stored snapshot per wall-clock
  * second. The alternative offered was one second of simulated time per second. A run without fields steps through its
  * residual samples every PLAY_SAMPLE_MS at 1x, as before.
  */
 export const PLAY_SNAPSHOT_MS = 1000;
 export const PLAY_SAMPLE_MS = 150;
 
-/** The Play speeds of the menu beside Play (the maintainer, 2026-11-17); 1 is the default. */
+/** The Play speeds of the menu beside Play; 1 is the default. */
 export const PLAY_SPEEDS = [0.25, 0.5, 1, 2, 4] as const;
 export type PlaySpeed = (typeof PLAY_SPEEDS)[number];
 

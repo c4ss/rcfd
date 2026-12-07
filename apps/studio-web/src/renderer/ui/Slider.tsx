@@ -1,4 +1,4 @@
-// Slider. DESIGN.md draws one slider, the scrubber (a deep ink line that turns orange while dragged, F-810); this is the
+// Slider. DESIGN.md draws one slider, the scrubber; this is the
 // general control on the same terms: a 1px ink track, a 3px ink fill, a square ink thumb that turns orange while
 // dragged, the value beside the label in tabular figures. Arrows step; Home and End go to the limits.
 import {

@@ -1,4 +1,4 @@
-// The action dispatcher (F-827, G16): the one path from the Studio's UI to the engine. A surface names an action of the
+// The action dispatcher: the one path from the Studio's UI to the engine. A surface names an action of the
 // registry with its parameters; the dispatcher checks the parameters against the action's schema and its availability,
 // makes the engine call through a transport (in the renderer: the service part of window.studio, src/renderer/actions/), and gives
 // back the engine's reply as a value, with the entry the undo history records (history.ts).
@@ -33,7 +33,7 @@ export interface ActionError {
   readonly data?: unknown;
 }
 
-/** Who dispatched an action: the UI, or undo and redo (F-829). */
+/** Who dispatched an action: the UI, or undo and redo. */
 export type ActionOrigin = 'ui' | 'undo' | 'redo';
 
 /** One dispatched action, as the undo history records it. */
@@ -92,7 +92,7 @@ export class Dispatcher {
     this.now = options.now ?? (() => new Date());
   }
 
-  /** Every registered action (the palette's source, F-831). */
+  /** Every registered action. */
   get actions(): readonly RegisteredAction[] {
     return ACTIONS;
   }

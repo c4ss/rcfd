@@ -1,5 +1,5 @@
 // Preload script of the Studio window: `window.studio` (src/shared/ipc.ts), the page's one way to the main process
-// (docs/studio-guardrails.md G10). The main process hands this script a MessagePort on PORT_CHANNEL after each load of
+// The main process hands this script a MessagePort on PORT_CHANNEL after each load of
 // the page; the port stays here. `request` sends `{ id, op, args }` on it and resolves with the reply; the checks are the
 // main process's (src/main/port.ts and each part's), so a page cannot get round them by calling differently. Pushes
 // (the service's state and events, the project's state, close requests) go to the listeners of `onPush`.

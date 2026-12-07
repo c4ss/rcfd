@@ -1,4 +1,4 @@
-// The residual plot (F-811; DESIGN.md Time panel; the prototype's ResidualPlot for the look): every residual series of
+// The residual plot: every residual series of
 // one run on a log scale, drawn by three.js, with its decades, its legend (each line's own dash and name, and its last
 // value) and its range in words. A run without residuals says so with its pictogram; it never shows another run's lines.
 import { useMemo } from 'react';

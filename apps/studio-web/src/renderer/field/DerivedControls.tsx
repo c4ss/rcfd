@@ -1,11 +1,11 @@
-// The derived-picture controls of the field viewport (F-809; guardrails G3, G6, G8, G22): one control per derived
+// The derived-picture controls of the field viewport: one control per derived
 // picture (cut plane, vectors, iso-surface, streamlines), each a pictogram whose name is its accessible name and
 // tooltip. One that does not apply to this store is a dashed, focusable chip that says why in its accessible name and
-// in the tooltip shown on hover and keyboard focus, not as standing text (G22). When the cut plane is on, a small panel
+// in the tooltip shown on hover and keyboard focus, not as standing text. When the cut plane is on, a small panel
 // in the frame's top left corner sets its axis, its position (a value to act on) and the side that is kept.
 //
-// ADR 0738: the pictures are the engine's (useDerived): `rcfd post derive` of the shown snapshot through the data door
-// (data.derive), the GLB read by ./glb.ts, with the view's tag so that a superseded request is cancelled (G21).
+// The pictures are the engine's (useDerived): `rcfd post derive` of the shown snapshot through the data door
+// (data.derive), the GLB read by ./glb.ts, with the view's tag so that a superseded request is cancelled.
 // The iso-surface's panel sets its level within the shown field's range; the streamlines' panel the axis their seed
 // line runs along and the number of seeds. useArrows (the Studio's own arrows, T3) is kept for the tests' reference.
 import { useEffect, useMemo, useState, type KeyboardEvent, type PointerEvent } from 'react';
@@ -50,7 +50,7 @@ export interface DerivedControlsProps {
   readonly onVectors: (on: boolean) => void;
   /** The cut a new cut plane starts from. */
   readonly startCut: (() => Cut) | null;
-  /** ADR 0738: the engine's iso-surface and streamlines are on. */
+  /** The engine's iso-surface and streamlines are on. */
   readonly iso?: boolean;
   readonly onIso?: (on: boolean) => void;
   readonly streamlines?: boolean;
@@ -101,7 +101,7 @@ export function DerivedControls({ ctx, cut, onCut, vectors, onVectors, startCut,
 const AXES = AXIS_NAME.map((n, i) => ({ id: String(i), label: n }));
 
 /**
- * The cut plane's panel in the frame: axis, position (in the stored mesh's length unit, ADR 0738 P5), side kept. Keys
+ * The cut plane's panel in the frame: axis, position, side kept. Keys
  * and pointer stay in the panel (not the orbit).
  */
 export function CutPanel({ cut, layers, unit, onCut }: { cut: Cut; layers: Layers; unit: string; onCut: (cut: Cut) => void }) {
@@ -129,7 +129,7 @@ export function CutPanel({ cut, layers, unit, onCut }: { cut: Cut; layers: Layer
         formatOptions={{ maximumSignificantDigits: 6 }}
         onChange={(v) => onCut({ ...cut, at: Math.fround(v) })}
       />
-      {/* F-1153 (ADR 1058 D6): the value through the glance formatter (the slider's own output is not shown) */}
+      {/* The value through the glance formatter (the slider's own output is not shown) */}
       <span className="fv-cut-value">{fmtGlance(cut.at)}</span>
       <IconButton
         icon="sort"
@@ -158,7 +158,7 @@ export function useArrows(
   nCells: number,
   on: boolean,
   tagBase: string,
-  /** F-832: where the arrows are made (the field worker); without it, here. */
+  /** Where the arrows are made (the field worker); without it, here. */
   glyphsOf?: (surface: SurfaceData, components: readonly (Float32Array | null)[], layers: Layers, nCells: number) => Promise<Glyphs>,
 ): ArrowsState {
   const [state, setState] = useState<ArrowsState>({ kind: 'off' });
@@ -207,7 +207,7 @@ export function useArrows(
   return state;
 }
 
-// ---- ADR 0738: the engine's derived pictures --------------------------------------------------------------------------
+// ----: the engine's derived pictures --------------------------------------------------------------------------
 
 export type DerivedPicture =
   | { readonly kind: 'off' }
@@ -222,7 +222,7 @@ export function pictureKey(storeKey: string, snapshot: number, args: DeriveArgs)
 
 /**
  * One picture the engine makes of a snapshot (`rcfd post derive` through the data door), again whenever the store,
- * snapshot or arguments change; a superseded request is cancelled by its tag (G21). Null arguments give `off`.
+ * snapshot or arguments change; a superseded request is cancelled by its tag. Null arguments give `off`.
  */
 export function useDerived(store: StoreRef, snapshot: number | null, args: DeriveArgs | null, tagBase: string, what: string): DerivedPicture {
   const [state, setState] = useState<DerivedPicture>({ kind: 'off' });

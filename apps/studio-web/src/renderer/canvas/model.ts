@@ -1,6 +1,6 @@
-// The pure part of Claude's live canvas (F-979, ADR 0807 D3; Canvas.tsx draws it): which run a panel of a case follows,
+// The pure part of Claude's live canvas: which run a panel of a case follows,
 // which change of the feed a panel shows, and who made it. No React, no DOM: tests/unit/canvas-f979.spec.ts imports it.
-// The canvas chooses among what the engine gave (the run list, the feed's entries); it computes no value (G16, G23).
+// The canvas chooses among what the engine gave (the run list, the feed's entries); it computes no value.
 import type { CanvasPanel, ChangeEntry, RunEntry } from '../../shared/project.js';
 import { fmtGlance } from '../../shared/glance.js';
 
@@ -61,7 +61,7 @@ export function settingChange(e: ChangeEntry, setting: string): { readonly old: 
 }
 
 /**
- * F-1153 (ADR 1058 D1): the text a setting panel shows of a setting's value: a number through the one glance formatter
+ * The text a setting panel shows of a setting's value: a number through the one glance formatter
  * (3 or 4 significant digits; the exact value stays in the panel's data-value), a string or a boolean as it is, and
  * anything else (an array, a table) not shown (null: it is in the panel's provenance).
  */
@@ -79,7 +79,7 @@ export interface TextPart {
 }
 
 /**
- * F-1153 (ADR 1063 R1): a text the engine wrote, split so that its run ids are said to readers only (G22 Layer 1): a run
+ * A text the engine wrote, split so that its run ids are said to readers only: a run
  * id (`r-` eight digits `T` six digits `-` four hex digits), with the parentheses round it when it stands in them and the
  * one space before those, is a hidden part; the rest are shown. The parts joined are the text unchanged.
  */

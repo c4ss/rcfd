@@ -1,5 +1,5 @@
-// F-1151 (ADR 1053): the choices a user makes in the field views of a following panel (Canvas.tsx's RunFieldPanel,
-// whose two views of ADR 1049 take turns being shown), shared as ./sharedCamera.ts shares their camera (F-1150). Pure,
+// The choices a user makes in the field views of a following panel (Canvas.tsx's RunFieldPanel,
+// whose two views take turns being shown), shared as ./sharedCamera.ts shares their camera. Pure,
 // with no three.js, DOM or React, so tests/unit/canvas-f1151.spec.ts checks it without a window.
 //
 // The choices are the view's own controls that are not the camera's: the mesh grid, the derived pictures (the cut plane,

@@ -1,11 +1,11 @@
-// The project trash on the project home (ADR 0736, F-829; G12, G18, G22): Move to the trash for an ended run, a run's
-// results and a case file, each confirmed in words that name what moves; Undo of a move as a step of the F-829 history
+// The project trash on the project home: Move to the trash for an ended run, a run's
+// results and a case file, each confirmed in words that name what moves; Undo of a move as a step of the history
 // (scope `project:<folder>`), which restores through the engine; and the trash itself, listed only when it holds
 // anything, with Restore and Empty trash behind the decision panel.
 //
 // The engine moves and removes (trash_run, trash_results, trash_case, restore_trash, empty_trash, through the main
-// process: ./door.ts); the Studio never moves or removes a file of the project itself (G12). At rest this adds no word to
-// the home: the move controls are icon buttons, their words their accessible names and tooltips (G22).
+// process: ./door.ts); the Studio never moves or removes a file of the project itself. At rest this adds no word to
+// the home: the move controls are icon buttons, their words their accessible names and tooltips.
 import { useState } from 'react';
 import type { ProjectView, TrashItem, TrashOutcome } from '../../shared/project.js';
 import { history } from '../actions/index.js';
@@ -59,7 +59,7 @@ export function caseTarget(path: string, unsavedSession?: string): TrashTarget {
   };
 }
 
-/** The engine's refusal in words, with the way out (G19). */
+/** The engine's refusal in words, with the way out. */
 export function trashWords(r: Extract<TrashOutcome, { ok: false }>): string {
   const data = (r.data ?? {}) as Record<string, unknown>;
   switch (r.code) {

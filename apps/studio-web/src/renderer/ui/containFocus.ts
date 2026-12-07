@@ -1,4 +1,4 @@
-// Tab kept inside an alert dialog (F-816, G8). The Studio's decision panel and a run's confirmation strip are alert
+// Tab kept inside an alert dialog. The Studio's decision panel and a run's confirmation strip are alert
 // dialogs that take the focus when they open and give it back when they close; while open, Tab and Shift+Tab go round
 // their own controls (WAI-ARIA's dialog pattern), so Escape, which only they answer, is always in reach.
 import type { KeyboardEvent } from 'react';

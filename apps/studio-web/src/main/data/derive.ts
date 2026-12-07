@@ -1,10 +1,10 @@
-// ADR 0738 (F-809, E-809d): the derived pictures the engine makes of a stored snapshot. The Studio does not compute a
+// The derived pictures the engine makes of a stored snapshot. The Studio does not compute a
 // cut, arrows, an iso-surface or streamlines itself: main runs the engine's `rcfd post derive <store dir> ... --out
-// <file.glb>` (the library of the project tool `derive_picture`, G16) on a store inside a data root, reads the GLB it
+// <file.glb>` on a store inside a data root, reads the GLB it
 // wrote and hands its bytes and the command's JSON reply to the page. The command runs off main's thread (a child
 // process); a cancel stops it.
 //
-// Where rcfd is: the engine the Studio chose (src/main/engine/locate.ts, ADR 0801 Addendum 21): --no-engine, then
+// Where rcfd is: the engine the Studio chose: --no-engine, then
 // --engine-dir, then the variables (RCFD_STUDIO_RCFD, else the rcfd beside RCFD_STUDIO_MCP), then <resources>/bin or
 // the checkout's target/release. Nothing is looked for on PATH (README "Where the engine comes from").
 import { execFile, type ChildProcess } from 'node:child_process';

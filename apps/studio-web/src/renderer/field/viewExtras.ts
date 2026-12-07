@@ -1,15 +1,15 @@
-// F-837: the field view's extras from the removed egui Studio, as plain functions (tests/unit/f837.spec.ts):
+// The field view's extras from the removed egui Studio, as plain functions (tests/unit/f837.spec.ts):
 //
-// - the colour range modes: the shown snapshot's values (F-808's range, the default), the whole run's (the min and max
+// - the colour range modes: the shown snapshot's values, the whole run's (the min and max
 //   of the shown values over every stored snapshot, rcfd-studio's run range), or a fixed range the user types;
 // - the domain's size, from the stored surface's bounding box (for a 2D case its two in-plane extents);
 // - the scale bar of a face-on 2D view: the longest 1, 2 or 5 times a power of ten that is at most a quarter of the
 //   view's width (the egui Studio's rule).
 //
-// ADR 0738 P5 (E-809e, F-837): the lengths are the stored mesh's coordinates, whose unit the engine names
+// The lengths are the stored mesh's coordinates, whose unit the engine names
 // (`length_unit`: data.open on the service route, the reply of every derived picture). store.rts does not write it
 // (Q5), so a local store before its first derived picture shows the engine's documented store unit, held to the
-// engine's replies by tests/unit/derive-bridge.spec.ts. Each length says where its unit comes from (G6).
+// engine's replies by tests/unit/derive-bridge.spec.ts. Each length says where its unit comes from.
 import type { Layers } from './derived.js';
 import { fmtGlance } from '../../shared/glance.js';
 
@@ -25,7 +25,7 @@ export const STORE_LENGTH_UNIT = 'm';
 export interface LengthUnit {
   readonly unit: string;
   readonly from: 'data.open' | 'derive' | 'documented';
-  /** Said in the tooltips of the lengths (G6). */
+  /** Said in the tooltips of the lengths. */
   readonly why: string;
 }
 
@@ -39,7 +39,7 @@ export function lengthUnitOf(opened: string | null, derived: string | null): Len
   return {
     unit: STORE_LENGTH_UNIT,
     from: 'documented',
-    why: `Lengths in ${STORE_LENGTH_UNIT}: the engine stores the mesh in metres, after mesh.scale and [mesh.transform] (ADR 0738); store.rts does not write the unit.`,
+    why: `Lengths in ${STORE_LENGTH_UNIT}: the engine stores the mesh in metres, after mesh.scale and [mesh.transform]; store.rts does not write the unit.`,
   };
 }
 
@@ -62,7 +62,7 @@ export function domainText(l: Layers): string {
   return domainExtents(l).extents.map(lengthText).join(' × ');
 }
 
-/** F-1153 (ADR 1058 D3): the domain's extents as the caption shows them, each through the one glance formatter. */
+/** The domain's extents as the caption shows them, each through the one glance formatter. */
 export function domainGlance(extents: readonly number[]): string {
   return extents.map(fmtGlance).join(' × ');
 }
@@ -109,7 +109,7 @@ export function cellsOutside(cells: Uint32Array, values: Float32Array, lo: numbe
   return { outside, of: seen.size };
 }
 
-/** F-819b: `cellsOutside` of surface values (one per triangle, `values[t]` the value of `cells[t]`). */
+/** `cellsOutside` of surface values (one per triangle, `values[t]` the value of `cells[t]`). */
 export function cellsOutsideOf(cells: Uint32Array, values: Float32Array, lo: number, hi: number): { outside: number; of: number } {
   const seen = new Set<number>();
   let outside = 0;

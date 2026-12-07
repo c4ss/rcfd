@@ -1,4 +1,4 @@
-// The design tokens of rcfd Studio: the one source of the values in DESIGN.md (and its sidecar .impeccable/design.json)
+// The design tokens of rcfd Studio: the one source of the values in DESIGN.md
 // that the renderer uses. tokens.css is generated from this file (npm run tokens:css) and tests/unit/tokens.spec.ts
 // fails when the two disagree, or when a value here drifts from DESIGN.md.
 //
@@ -82,7 +82,7 @@ export const role = {
   'state-converged': 'meadow-deep',
   'state-finished': 'ink',
   'state-failed': 'fail',
-  // Run band fills (F-810 draws the bands; the fills are named here so the job stays in one place)
+  // Run band fills
   'band-iterating': 'sky',
   'band-converged': 'meadow',
   'band-live': 'orange',
@@ -109,7 +109,7 @@ export const tint = {
   'popover-shadow': { color: 'ink', alpha: 0.18 },
 } as const satisfies Record<string, { color: PaletteName; alpha: number }>;
 
-// ---- themes (F-818) ------------------------------------------------------------------------------------------------
+// ---- themes ------------------------------------------------------------------------------------------------
 //
 // A theme is a value for every colour of the palette (and, where a translucent tint would turn into its opposite, for
 // that tint). The roles above stay the same in every theme, so each job keeps its one colour (the Colour Has a Job
@@ -183,7 +183,7 @@ export const themeTint: Readonly<Record<ThemeName, Partial<Record<keyof typeof t
   contrast: {},
 };
 
-/** The CSS color-scheme of each theme (native scrollbars and form parts); light sets none, as before F-818. */
+/** The CSS color-scheme of each theme (native scrollbars and form parts); light sets none, as before. */
 export const themeColorScheme: Readonly<Record<ThemeName, 'light' | 'dark' | null>> = { light: null, dark: 'dark', contrast: 'light' };
 
 export const font = {
@@ -359,7 +359,7 @@ export function tokensCssText(): string {
   ];
   const body = cssCustomProperties().map(([k, v]) => `  ${k}: ${v};`);
   const out = [...head, ':root {', ...body, '}', ''];
-  // F-818: the other themes, chosen by <html data-theme> (src/renderer/theme/theme.ts). Light is the :root block
+  // The other themes, chosen by <html data-theme> (src/renderer/theme/theme.ts). Light is the:root block
   // above and adds nothing. Before the page's script sets data-theme, a dark system (the main process sets
   // nativeTheme.themeSource from the setting) already gets the dark values, so a dark start never shows the light ground.
   const block = (name: ThemeName, indent: string): string[] => {
@@ -371,10 +371,10 @@ export function tokensCssText(): string {
   };
   for (const name of THEME_NAMES) {
     if (name === 'light') continue;
-    out.push(`/* F-818: the ${name} theme (proposed, docs/design-themes-proposal.md). */`);
+    out.push(`/* The ${name} theme (proposed, docs/design-themes-proposal.md). */`);
     out.push(`:root[data-theme='${name}'] {`, ...block(name, '  '), '}', '');
   }
-  out.push('/* F-818: a dark system before data-theme is set. */');
+  out.push('/*: a dark system before data-theme is set. */');
   out.push('@media (prefers-color-scheme: dark) {', "  :root:not([data-theme]) {", ...block('dark', '    '), '  }', '}', '');
   return out.join('\n');
 }

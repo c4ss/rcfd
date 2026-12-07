@@ -1,4 +1,4 @@
-// The residual and monitor plots (F-811). A surface shows a run's plots with:
+// The residual and monitor plots. A surface shows a run's plots with:
 //
 //   const view = useRunFeed({ instance, session });          // monitors.get once, then by increments; run.status
 //   <ResidualPlot session={session} feed={view.feed} status={view.status} />

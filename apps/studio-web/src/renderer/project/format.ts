@@ -33,7 +33,7 @@ export function baseName(p: string): string {
 /** A project-relative path without its top folder (`cases/a/b.toml` -> `a/b.toml`). */
 export const inFolder = (p: string, top: string): string => (p.startsWith(`${top}/`) ? p.slice(top.length + 1) : p);
 
-/** The runner's states and their pictograms (paused and cancelled since F-806, proposed for DESIGN.md). */
+/** The runner's states and their pictograms. */
 const PICTOGRAM: Readonly<Record<string, MarkState>> = {
   queued: 'queued',
   running: 'running',
