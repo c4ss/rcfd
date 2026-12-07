@@ -563,7 +563,12 @@ pub struct SimpleSolver {
 
 /// The H operator consistent with the component-averaged diagonal `a_p`: in cells where the component diagonals `comp_diag` differ,
 /// component `k` of `h` gets `(a_p - a_k) u_k` with `u_k` from `comp_x` (`SimpleSolver::component_diag_correction`).
-fn component_diagonal_h(g: &FvGeometry, a_p: &[f64], (comp_diag, comp_x): (&[Vec<f64>], &[Vec<f64>]), h: &mut [Vec3]) {
+pub(crate) fn component_diagonal_h(
+    g: &FvGeometry,
+    a_p: &[f64],
+    (comp_diag, comp_x): (&[Vec<f64>], &[Vec<f64>]),
+    h: &mut [Vec3],
+) {
     for c in 0..g.n_cells() {
         let ks: Vec<usize> = (0..3).filter(|&k| g.active[k]).collect();
         if ks
