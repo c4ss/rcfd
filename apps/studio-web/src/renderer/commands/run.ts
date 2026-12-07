@@ -7,8 +7,9 @@
 import type { ProjectState, ProjectView } from '../../shared/project.js';
 import type { ServiceState } from '../../shared/service.js';
 import type { JsonObject } from '../../shared/actions/params.js';
-import { DEFAULT_CLI_ADDRESS, equivalents, getAction, type ActionId } from '../../shared/actions/registry.js';
-import { commandLine, getRunAction, runEquivalents, type Confirmation, type RunActionId } from '../../shared/actions/runs.js';
+import { DEFAULT_CLI_ADDRESS, equivalents, type ActionId } from '../../shared/actions/registry.js';
+import { commandLine, runEquivalents, type Confirmation, type RunActionId } from '../../shared/actions/runs.js';
+import { findAction } from '../../shared/actions/all.js';
 import { CHOICE_KINDS, type PaletteEntry, type PaletteParam } from '../../shared/commands/index.js';
 import { availability, dispatch } from '../actions/index.js';
 import { projectActions, runAction, runActionAvailability, runActionConfirmation } from '../project/door.js';
@@ -34,7 +35,7 @@ const view = (env: PaletteEnv): ProjectView | null => env.project?.project ?? nu
 
 /** Why a command cannot run now (before any value is chosen), with the way out; null when it can. */
 export function unavailableReason(e: PaletteEntry, env: PaletteEnv): string | null {
-  switch (e.source) {
+  switch (e.kind) {
     case 'service': {
       const svc = env.service;
       if (svc && svc.status !== 'connected') {
@@ -154,7 +155,7 @@ export async function choicesFor(e: PaletteEntry, p: PaletteParam, values: Value
       if (!v) return { choices: [], empty: NO_PROJECT };
       return {
         choices: v.cases.items.map((c) => {
-          const reason = e.source === 'run' ? runReason(e.id, { ...values, [p.name]: c.path }, v) : null;
+          const reason = e.kind === 'run' ? runReason(e.id, { ...values, [p.name]: c.path }, v) : null;
           return { value: c.path, label: c.path, detail: c.unread ? `the engine could not read it: ${c.unread}` : `${c.runs} ${c.runs === 1 ? 'run' : 'runs'}`, reason, mark: null };
         }),
         empty: 'The project has no case file in cases/: make one first (New case).',
@@ -171,7 +172,7 @@ export async function choicesFor(e: PaletteEntry, p: PaletteParam, values: Value
           detail: `${r.case} · ${r.state}${r.step > 0 ? ` · step ${r.step}` : ''}`,
           // a Studio command on a run applies to every run, except that Compare runs
           // refuses the selected run
-          reason: e.source === 'run' ? runReason(e.id, { ...values, [p.name]: r.id }, v) : compareReason(e.id, r.id, selected),
+          reason: e.kind === 'run' ? runReason(e.id, { ...values, [p.name]: r.id }, v) : compareReason(e.id, r.id, selected),
           mark: r.id === selected ? 'selected in Runs' : null,
         })),
         empty: 'The project has no run yet: run a case first (Run the case, F5).',
@@ -208,11 +209,11 @@ function runReason(id: string, values: Values, v: ProjectView): string | null {
 
 /** Why the command cannot run with these values; null when it can. */
 export function valuesReason(e: PaletteEntry, values: Values, env: PaletteEnv): string | null {
-  if (e.source === 'service') {
+  if (e.kind === 'service') {
     const a = availability(e.id as ActionId, values as never, {});
     return a.available ? null : a.reason;
   }
-  if (e.source === 'run') {
+  if (e.kind === 'run') {
     const a = runActionAvailability(e.id as RunActionId, values as never, view(env));
     return a.available ? null : a.reason;
   }
@@ -222,7 +223,7 @@ export function valuesReason(e: PaletteEntry, values: Values, env: PaletteEnv): 
 /** The confirmation the command asks for before it is dispatched, or null. */
 export function confirmationFor(e: PaletteEntry, values: Values, env: PaletteEnv): Confirmation | null {
   const v = view(env);
-  if (e.source !== 'run' || !v) return null;
+  if (e.kind !== 'run' || !v) return null;
   return runActionConfirmation(e.id as RunActionId, values as never, v);
 }
 
@@ -275,10 +276,10 @@ export async function execute(e: PaletteEntry, values: Values, env: PaletteEnv):
 }
 
 async function executeInner(e: PaletteEntry, values: Values, env: PaletteEnv): Promise<Outcome> {
-  switch (e.source) {
+  switch (e.kind) {
     case 'service': {
       const r = await dispatch(e.id as ActionId, values as never);
-      const eq = equivalents(getAction(e.id)!, r.entry.params, env.service?.address ?? DEFAULT_CLI_ADDRESS);
+      const eq = equivalents(findAction(e.id, 'service')!, r.entry.params, env.service?.address ?? DEFAULT_CLI_ADDRESS);
       const equivalent = [
         `Command line: ${commandLine(eq.cli)}`,
         eq.mcp ? `Claude Code: ${eq.mcp.tool} ${JSON.stringify(eq.mcp.arguments)}` : `Claude Code: ${eq.mcpNote ?? 'no MCP tool'}`,
@@ -291,7 +292,7 @@ async function executeInner(e: PaletteEntry, values: Values, env: PaletteEnv): P
     case 'run': {
       const v = view(env);
       const r = await runAction(e.id as RunActionId, values as never);
-      const a = getRunAction(e.id)!;
+      const a = findAction(e.id, 'run')!;
       const eq = v ? runEquivalents(a, values as JsonObject, v.folder) : null;
       const equivalent = eq
         ? [

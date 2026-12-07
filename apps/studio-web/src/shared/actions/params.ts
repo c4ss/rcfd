@@ -174,3 +174,5 @@ export function toJsonSchema(spec: ParamsSpec): JsonObject {
     .map(([k]) => k);
   return { type: 'object', properties, required, additionalProperties: false };
 }
+
+export type Availability = { readonly available: true } | { readonly available: false; readonly reason: string };

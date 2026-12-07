@@ -8,10 +8,8 @@
 import type { CallOptions, ServiceError, ServiceMethod, ServiceReply } from '../service.js';
 import type { JsonObject } from './params.js';
 import {
-  ACTIONS,
   actionParamsProblem,
   availability,
-  getAction,
   sessionOf,
   type ActionCall,
   type ActionContext,
@@ -19,6 +17,7 @@ import {
   type ActionParams,
   type RegisteredAction,
 } from './registry.js';
+import { findAction } from './all.js';
 
 /** What the dispatcher needs from the service (in the renderer: `service.call` of window.studio). */
 export interface ActionTransport {
@@ -92,14 +91,9 @@ export class Dispatcher {
     this.now = options.now ?? (() => new Date());
   }
 
-  /** Every registered action. */
-  get actions(): readonly RegisteredAction[] {
-    return ACTIONS;
-  }
-
   /** Whether `id` can be dispatched now, and why not. */
   availability(id: ActionId, params: Record<string, unknown> = {}, context: ActionContext = {}) {
-    const a = getAction(id)!;
+    const a = findAction(id, 'service')!;
     return availability(a, { ...this.context(), ...context }, params);
   }
 
@@ -114,7 +108,7 @@ export class Dispatcher {
     const started = this.now();
     const t0 = Date.now();
     const origin = options.origin ?? 'ui';
-    const a = getAction(call.action);
+    const a = findAction(call.action, 'service');
     const params = clean(call.params ?? {});
     const refuse = (error: ActionError, effect: 'read' | 'change'): ActionReply => {
       const entry: LogEntry = { seq, action: call.action, params, effect, origin, at: started.toISOString(), ms: 0, sent: false, ok: false, error };
@@ -129,7 +123,7 @@ export class Dispatcher {
     let before: ServiceReply | null = null;
     const pre = a.undo?.before?.(params) ?? null;
     if (pre) {
-      const b = getAction(pre.action);
+      const b = findAction(pre.action, 'service');
       before = b ? await this.send(b, pre.params, undefined) : null;
     }
     const reply = await this.send(a, params, options.timeoutMs);

@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { TRASH_OPS, TRASH_WRITE_TOOLS, PROJECT_TOOLS, type ProjectTool } from '../../src/shared/project.js';
 import { Dispatcher, History, withBase, type ActionCall } from '../../src/shared/actions/index.js';
-import { SETTINGS_CONFLICT, equivalents, getAction } from '../../src/shared/actions/registry.js';
+import { SETTINGS_CONFLICT, equivalents } from '../../src/shared/actions/registry.js';
+import { findAction } from '../../src/shared/actions/all.js';
 import { ProjectSession } from '../../src/main/project/session.js';
 import { parseProjectRequest } from '../../src/main/project/bridge.js';
 import type { ProjectServerLike } from '../../src/main/project/server.js';
@@ -209,7 +210,7 @@ test.describe('compare-and-set of the settings writes (ADR 0736 P2)', () => {
       expect(fresh.ok && fresh.result).toEqual({ path: 'solver.alpha_u', value: 0.5 });
       expect(plain.ok && plain.result).toEqual({ path: 'solver.alpha_u', value: 0.6 });
       // a call with a base has no MCP equivalent (set_setting takes none); one without keeps set_setting
-      const set = getAction('settings.set')!;
+      const set = findAction('settings.set', 'service')!;
       expect(equivalents(set, { session, path: 'solver.alpha_u', value: 0.5, base_value: 0.9 }).mcp).toBeNull();
       expect(equivalents(set, { session, path: 'solver.alpha_u', value: 0.6 }).mcp).toEqual({ tool: 'set_setting', arguments: { session, path: 'solver.alpha_u', value: 0.6 } });
     } finally {

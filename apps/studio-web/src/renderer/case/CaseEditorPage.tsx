@@ -10,7 +10,7 @@ import { abortable, beginWork, cancelHook } from '../work/work.js';
 import { WorkProgress } from '../work/WorkProgress.js';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import type { CaseDoorState, CaseSources, CaseStatus, ConflictView, CreatedCase, FileCheck, SaveOutcome } from '../../shared/case.js';
-import { CASE_ACTIONS } from '../../shared/case.js';
+import { findAction } from '../../shared/actions/all.js';
 import { useCommandHandlers } from '../commands/host.js';
 import type { JsonValue } from '../../shared/actions/params.js';
 import type { ProjectState } from '../../shared/project.js';
@@ -40,7 +40,7 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 const fileName = (p: string) => p.split('/').pop() ?? p;
 const clock = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString() : 'not yet');
 
-const CLAUDE = (id: string) => CASE_ACTIONS.find((a) => a.id === id)!;
+const CLAUDE = (id: string) => findAction(id, 'case')!;
 
 function useRoute(): CaseRoute | null {
   const [route, setRoute] = useState(() => caseRoute(location.hash));

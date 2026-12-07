@@ -10,11 +10,10 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
   FIRST_CASE,
-  FIRST_RUN_ACTIONS,
   FIRST_RUN_EXAMPLE,
-  getFirstRunAction,
 } from '../../src/shared/actions/first.js';
-import { RUN_ACTIONS, getRunAction, runEquivalents, runParamsProblem } from '../../src/shared/actions/runs.js';
+import { runEquivalents, runParamsProblem } from '../../src/shared/actions/runs.js';
+import { findAction } from '../../src/shared/actions/all.js';
 import type { ProjectTool, ProjectView, RunEntry } from '../../src/shared/project.js';
 import { RunControl, settle } from '../../src/main/project/control.js';
 import { countEntries, PROJECT_FILE, ProjectHome, type RecentLike } from '../../src/main/project/home.js';
@@ -49,12 +48,10 @@ function view(cases: string[], runs: Partial<RunEntry>[] = [], extra: Partial<Pr
 }
 
 test.describe('first.run_example (G16)', () => {
-  const a = getFirstRunAction(FIRST_RUN_EXAMPLE)!;
+  const a = findAction(FIRST_RUN_EXAMPLE, 'run')!;
 
   test('it is start_run with the engine’s start plan, an execute tool the workspace dispatches; its CLI equivalent is rcfd-runner start', () => {
-    expect(FIRST_RUN_ACTIONS.map((x) => x.id)).toEqual([FIRST_RUN_EXAMPLE]);
-    expect(getRunAction(FIRST_RUN_EXAMPLE)).toBeUndefined();
-    expect(RUN_ACTIONS.some((x) => (x.id as string) === FIRST_RUN_EXAMPLE)).toBe(false);
+    expect(a.palette).toBe(false);
     expect(runParamsProblem(a, { case: FIRST_CASE })).toBeNull();
     expect(runParamsProblem(a, {})).not.toBeNull();
     const eq = runEquivalents(a, { case: FIRST_CASE }, '/p');

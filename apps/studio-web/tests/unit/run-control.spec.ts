@@ -5,6 +5,7 @@
 // check of the `action` operation; what the run list shows of a request; and that the renderer reaches run control only
 // through the project door.
 import { expect, test } from '@playwright/test';
+import { findAction } from '../../src/shared/actions/all.js';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import {
@@ -12,8 +13,6 @@ import {
   RUN_ACTIONS,
   RUN_CONTROL_TOOLS,
   commandLine,
-  describeRunAction,
-  getRunAction,
   launched,
   runAvailability,
   runConfirmation,
@@ -72,7 +71,7 @@ function engine(): Engine {
 /** Why a run action has no engine equivalent, or an empty list. */
 function engineProblems(a: RegisteredRunAction, e: Engine): string[] {
   const out: string[] = [];
-  const sample: Record<string, unknown> = { case: 'cases/a.toml', run: 'r-20261116T120000-abcd', priority: 2, threads: 4, mem_mb: 512, set: ['solver.max_iterations=5'] };
+  const sample: Record<string, unknown> = { case: 'cases/a.toml', site: 'lab', run: 'r-20261116T120000-abcd', priority: 2, threads: 4, mem_mb: 512, set: ['solver.max_iterations=5'] };
   const params = Object.fromEntries(Object.keys(a.params).map((k) => [k, sample[k]]));
   expect(runParamsProblem(a, params), a.id).toBeNull();
   const eq = runEquivalents(a, params as never, PROJECT);
@@ -106,6 +105,8 @@ test.describe('the run-control actions (G16)', () => {
       'project.stop_run',
       'project.cancel_run',
       'project.start_runner',
+      'first.run_example',
+      'site.run_case',
     ]);
     expect(RUN_ACTIONS.flatMap((a) => engineProblems(a, e))).toEqual([]);
     // every run-control tool is used, and only those
@@ -114,7 +115,7 @@ test.describe('the run-control actions (G16)', () => {
 
   test('the G16 check fails on an action without an engine equivalent', () => {
     const e = engine();
-    const base = getRunAction('project.pause_run')!;
+    const base = findAction('project.pause_run', 'run')!;
     const noTool = { ...base, id: 'project.x', engine: { kind: 'mcp', tool: 'freeze_run' } } as unknown as RegisteredRunAction;
     const readTool = { ...base, id: 'project.y', engine: { kind: 'mcp', tool: 'wait_run' } } as unknown as RegisteredRunAction;
     const badCli = { ...base, id: 'project.z', cli: (p: { run: string }, project: string) => ['rcfd-runner', 'freeze', p.run, '--fast', '--project', project] } as unknown as RegisteredRunAction;
@@ -128,20 +129,18 @@ test.describe('the run-control actions (G16)', () => {
   test('ids, titles and descriptions for the palette and help; no title repeats a service action', () => {
     const titles = new Set(ACTIONS.map((a) => a.title));
     for (const a of RUN_ACTIONS) {
-      expect(a.id).toMatch(/^project\.[a-z_]+$/);
+      expect(a.id).toMatch(a.palette === false ? /^(first|site)\.[a-z_]+$/ : /^project\.[a-z_]+$/);
       expect(a.title).toMatch(/^[A-Z][^.]+$/);
       expect(titles.has(a.title), a.title).toBe(false);
       expect(a.description.endsWith('.')).toBe(true);
       expect(a.effect).toBe('change');
-      const d = describeRunAction(a);
-      expect(JSON.parse(JSON.stringify(d))).toEqual(d);
     }
     expect(new Set(RUN_ACTIONS.map((a) => a.title)).size).toBe(RUN_ACTIONS.length);
     expect(ACTIONS.some((a) => a.id.startsWith('project.'))).toBe(false);
   });
 
   test('the MCP and CLI equivalents of each action', () => {
-    const eq = (id: string, p: Record<string, unknown>) => runEquivalents(getRunAction(id)!, p as never, PROJECT);
+    const eq = (id: string, p: Record<string, unknown>) => runEquivalents(findAction(id, 'run')!, p as never, PROJECT);
     expect(eq('project.run_case', { case: 'cases/a.toml' })).toEqual({
       // restated for: the Studio's Run is start_run's store plan
       mcp: { tool: 'start_run', arguments: { case: 'cases/a.toml', store: 'plan' } },
@@ -176,18 +175,18 @@ test.describe('the run-control actions (G16)', () => {
   });
 
   test('parameters: shapes only', () => {
-    const q = getRunAction('project.queue_case')!;
+    const q = findAction('project.queue_case', 'run')!;
     expect(runParamsProblem(q, { case: 'cases/a.toml', threads: 0 })).toBe('threads must be at least 1');
     expect(runParamsProblem(q, { case: 'cases/a.toml', threads: 300 })).toBe('threads must be at most 256');
     expect(runParamsProblem(q, { case: 'cases/a.toml', set: 'x=1' })).toBe('set must be a list of strings');
-    expect(runParamsProblem(getRunAction('project.pause_run')!, {})).toBe("missing parameter 'run': The run id (r-<yyyymmddThhmmss>-<4 hex>), as the run list shows it.");
-    expect(runParamsProblem(getRunAction('project.start_runner')!, { run: 'x' })).toBe("unknown parameter 'run' (this action takes none)");
+    expect(runParamsProblem(findAction('project.pause_run', 'run')!, {})).toBe("missing parameter 'run': The run id (r-<yyyymmddThhmmss>-<4 hex>), as the run list shows it.");
+    expect(runParamsProblem(findAction('project.start_runner', 'run')!, { run: 'x' })).toBe("unknown parameter 'run' (this action takes none)");
   });
 });
 
 test.describe('availability and confirmation (G18, G19)', () => {
   const at = (state: string, extra: Partial<{ step: number; pid: number | null }> = {}): RunActionContext => ({ project: true, run: { id: 'r-1', state, step: 0, pid: null, ...extra } });
-  const ok = (id: string, ctx: RunActionContext, p: Record<string, unknown> = { run: 'r-1' }) => runAvailability(getRunAction(id)!, ctx, p).available;
+  const ok = (id: string, ctx: RunActionContext, p: Record<string, unknown> = { run: 'r-1' }) => runAvailability(findAction(id, 'run')!, ctx, p).available;
 
   test('which control applies in which runner state; an unknown run is the engine’s to answer', () => {
     const running = at('running', { step: 40, pid: 123 });
@@ -212,7 +211,7 @@ test.describe('availability and confirmation (G18, G19)', () => {
 
   test('every reason names the problem and the way out', () => {
     const reason = (id: string, ctx: RunActionContext, p: Record<string, unknown> = { run: 'r-1' }) => {
-      const a = runAvailability(getRunAction(id)!, ctx, p);
+      const a = runAvailability(findAction(id, 'run')!, ctx, p);
       return a.available ? null : a.reason;
     };
     expect(reason('project.stop_run', at('finished'))).toBe('The run has already finished: there is nothing to stop. Run its case again for a new run.');
@@ -232,7 +231,7 @@ test.describe('availability and confirmation (G18, G19)', () => {
   });
 
   test('Stop and Cancel ask first, in words that name what is lost; the others do not', () => {
-    const stop = runConfirmation(getRunAction('project.stop_run')!, at('running', { step: 812, pid: 4 }), { run: 'r-1' })!;
+    const stop = runConfirmation(findAction('project.stop_run', 'run')!, at('running', { step: 812, pid: 4 }), { run: 'r-1' })!;
     expect(stop.title).toBe('Stop run r-1?');
     expect(stop.body).toContain('(step 812 now)');
     expect(stop.body).toContain('its results so far stay in runs/r-1/');
@@ -240,7 +239,7 @@ test.describe('availability and confirmation (G18, G19)', () => {
     expect(stop.body).toContain('cannot be resumed');
     expect(stop.body).toContain('killed');
     expect([stop.confirm, stop.keep]).toEqual(['Stop the run', 'Keep it running']);
-    const cancel = runConfirmation(getRunAction('project.cancel_run')!, at('queued'), { run: 'r-2' })!;
+    const cancel = runConfirmation(findAction('project.cancel_run', 'run')!, at('queued'), { run: 'r-2' })!;
     expect(cancel.body).toContain('It has not started, so no result is lost. What is lost: its place in the queue.');
     expect(cancel.body).toContain('runs/r-2/ stays');
     expect([cancel.confirm, cancel.keep]).toEqual(['Cancel the run', 'Keep it queued']);
@@ -248,7 +247,7 @@ test.describe('availability and confirmation (G18, G19)', () => {
   });
 
   test('engine refusals in words: each names the problem with the engine’s message, and the way out', () => {
-    const a = (id: string) => getRunAction(id)!;
+    const a = (id: string) => findAction(id, 'run')!;
     const ended = engineFailure(a('project.stop_run'), { run: 'r-1' }, new RpcError(1002, 'run r-1 is already finished'));
     expect(ended).toEqual({
       code: 'bad_state',

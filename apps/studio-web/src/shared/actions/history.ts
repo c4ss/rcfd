@@ -23,7 +23,8 @@
 // Shared by the renderer, the main process and the tests: no Node or DOM types.
 import type { JsonValue } from './params.js';
 import type { ActionReply, Dispatcher } from './dispatcher.js';
-import { getAction, SETTINGS_CONFLICT, type ActionCall } from './registry.js';
+import { SETTINGS_CONFLICT, type ActionCall } from './registry.js';
+import { findAction } from './all.js';
 import { lossOf, NO_INVERSE, statusFacts, type SessionFacts } from './loss.js';
 
 /** What a surface may say about a step it records (dispatch's `undo` option in the renderer). */
@@ -173,7 +174,7 @@ function stepTitle(call: ActionCall, made?: string): string {
     case 'session.create':
       return `new session ${made ?? ''}${path ? ` from ${path}` : ''}`.trim();
     default:
-      return getAction(call.action)?.title.toLowerCase() ?? call.action;
+      return findAction(call.action, 'service')?.title.toLowerCase() ?? call.action;
   }
 }
 
@@ -217,7 +218,7 @@ export class History {
       if (s) this.forget(s);
       return;
     }
-    const a = getAction(e.action);
+    const a = findAction(e.action, 'service');
     if (!a?.undo) return;
     const scope = e.action === 'session.create' ? (e.session ?? null) : sessionOfCall(e);
     if (!scope) return;

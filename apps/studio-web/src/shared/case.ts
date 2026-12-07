@@ -261,6 +261,7 @@ export interface CaseBridge {
 // one service method each (src/shared/actions/registry.ts); these combine project-server tools and service methods.
 
 export interface CaseAction {
+  readonly kind: 'case';
   readonly id: string;
   readonly title: string;
   readonly description: string;
@@ -272,7 +273,8 @@ export interface CaseAction {
   readonly cli: string;
 }
 
-export const CASE_ACTIONS: readonly CaseAction[] = [
+export const CASE_ACTIONS: readonly CaseAction[] = (
+  [
   {
     id: 'case.open',
     title: 'Open a case file',
@@ -330,4 +332,5 @@ export const CASE_ACTIONS: readonly CaseAction[] = [
     mcp: 'none in project mode',
     cli: 'rcfd call session.close \'{"session": "<id>"}\'',
   },
-];
+  ] satisfies Omit<CaseAction, 'kind'>[]
+).map((a) => ({ kind: 'case', ...a }));
