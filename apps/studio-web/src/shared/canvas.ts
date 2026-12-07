@@ -134,53 +134,58 @@ function picture(o: Obj): ViewPicture | null {
   }
 }
 
-/** One panel, or null when it does not have the keys of its kind. */
-function decodePanel(v: unknown): CanvasPanel | null {
-  const o = obj(v);
-  if (!o) return null;
-  const head = { title: str(o['title']) };
-  const kase = str(o['case']);
-  const run = str(o['run']);
-  const mesh = str(o['mesh']);
-  const field = str(o['field']);
-  const snapshot = num(o['snapshot']);
-  switch (o['kind']) {
-    case 'case':
-      return kase === undefined ? null : { ...head, kind: 'case', case: kase };
-    case 'mesh':
-      return mesh !== undefined ? { ...head, kind: 'mesh', mesh } : kase !== undefined ? { ...head, kind: 'mesh', case: kase } : null;
-    case 'run':
-      return run === undefined ? null : { ...head, kind: 'run', run };
-    case 'plot': {
-      const f = follows(o);
-      return f && { ...head, kind: 'plot', ...f };
-    }
-    case 'monitor': {
+type Head = { readonly title: string | undefined };
+
+/** The decoder of each panel kind: the panel, or null when `o` does not have the keys of its kind. */
+const PANELS = new Map<unknown, (o: Obj, head: Head) => CanvasPanel | null>([
+  ['case', (o, head) => ifDefined(str(o['case']), (kase) => ({ ...head, kind: 'case', case: kase }))],
+  ['mesh', (o, head) => ifDefined(str(o['mesh']), (mesh) => ({ ...head, kind: 'mesh', mesh })) ?? ifDefined(str(o['case']), (kase) => ({ ...head, kind: 'mesh', case: kase }))],
+  ['run', (o, head) => ifDefined(str(o['run']), (run) => ({ ...head, kind: 'run', run }))],
+  ['plot', (o, head) => ifDefined(follows(o) ?? undefined, (f) => ({ ...head, kind: 'plot', ...f }))],
+  [
+    'monitor',
+    (o, head) => {
       const f = follows(o);
       const monitor = str(o['monitor']);
       return f && monitor !== undefined ? { ...head, kind: 'monitor', monitor, ...f } : null;
-    }
-    case 'field': {
+    },
+  ],
+  [
+    'field',
+    (o, head) => {
       const f = follows(o);
-      return f && field !== undefined ? { ...head, kind: 'field', field, snapshot, ...f } : null;
-    }
-    case 'setting': {
+      const field = str(o['field']);
+      return f && field !== undefined ? { ...head, kind: 'field', field, snapshot: num(o['snapshot']), ...f } : null;
+    },
+  ],
+  [
+    'setting',
+    (o, head) => {
+      const kase = str(o['case']);
       const setting = str(o['setting']);
       return kase !== undefined && setting !== undefined ? { ...head, kind: 'setting', case: kase, setting } : null;
-    }
-    case 'process':
-      return kase === undefined ? null : { ...head, kind: 'process', case: kase };
-    case 'picture': {
+    },
+  ],
+  ['process', (o, head) => ifDefined(str(o['case']), (kase) => ({ ...head, kind: 'process', case: kase }))],
+  [
+    'picture',
+    (o, head) => {
+      const run = str(o['run']);
+      const field = str(o['field']);
       const p = picture(o);
-      return run !== undefined && field !== undefined && p ? { ...head, kind: 'picture', run, field, snapshot, picture: p } : null;
-    }
-    case 'mesh_picture':
-      return mesh === undefined ? null : { ...head, kind: 'mesh_picture', mesh };
-    case 'table':
-      return { ...head, kind: 'table', runs: strings(o['runs']) };
-    default:
-      return null;
-  }
+      return run !== undefined && field !== undefined && p ? { ...head, kind: 'picture', run, field, snapshot: num(o['snapshot']), picture: p } : null;
+    },
+  ],
+  ['mesh_picture', (o, head) => ifDefined(str(o['mesh']), (mesh) => ({ ...head, kind: 'mesh_picture', mesh }))],
+  ['table', (o, head) => ({ ...head, kind: 'table', runs: strings(o['runs']) })],
+]);
+
+const ifDefined = <T, R>(v: T | undefined, f: (v: T) => R): R | null => (v === undefined ? null : f(v));
+
+/** One panel, or null when it does not have the keys of its kind. */
+function decodePanel(v: unknown): CanvasPanel | null {
+  const o = obj(v);
+  return o ? (PANELS.get(o['kind'])?.(o, { title: str(o['title']) }) ?? null) : null;
 }
 
 /** A view specification, or null when it has no list of panels. */
@@ -223,26 +228,27 @@ function decodeStep(v: unknown): ProcessStep | null {
     });
     return { ...base, source: 'journal', step, seq: num(o['seq']), changes };
   }
-  switch (step) {
-    case 'state':
-      return { ...base, source: 'run', step, from: str(o['from']) ?? null, to: str(o['to']) ?? '' };
-    case 'warning':
-      return { ...base, source: 'run', step, message: str(o['message']) ?? '' };
-    case 'stop':
-      return { ...base, source: 'run', step };
-    case 'residuals': {
-      const last: Record<string, readonly [number, number | null]> = {};
-      for (const [k, p] of Object.entries(obj(o['last']) ?? {})) {
-        const x = num(list(p)[0]);
-        if (x !== undefined) last[k] = [x, num(list(p)[1]) ?? null];
-      }
-      return { ...base, source: 'run', step, samples: num(o['samples']) ?? 0, last };
-    }
-    case 'results':
-      return { ...base, source: 'run', step, snapshots: num(o['snapshots']) ?? 0, fields: strings(o['fields']) };
-    default:
-      return null;
+  return RUN_STEPS.get(step)?.(o, base) ?? null;
+}
+
+type StepBase = Omit<ProcessStep, 'source' | 'step'>;
+
+/** The decoder of each step of a run's process. */
+const RUN_STEPS = new Map<string, (o: Obj, base: StepBase) => ProcessStep>([
+  ['state', (o, base) => ({ ...base, source: 'run', step: 'state', from: str(o['from']) ?? null, to: str(o['to']) ?? '' })],
+  ['warning', (o, base) => ({ ...base, source: 'run', step: 'warning', message: str(o['message']) ?? '' })],
+  ['stop', (_o, base) => ({ ...base, source: 'run', step: 'stop' })],
+  ['residuals', (o, base) => ({ ...base, source: 'run', step: 'residuals', samples: num(o['samples']) ?? 0, last: lastResiduals(obj(o['last']) ?? {}) })],
+  ['results', (o, base) => ({ ...base, source: 'run', step: 'results', snapshots: num(o['snapshots']) ?? 0, fields: strings(o['fields']) })],
+]);
+
+function lastResiduals(o: Obj): Record<string, readonly [number, number | null]> {
+  const last: Record<string, readonly [number, number | null]> = {};
+  for (const [k, p] of Object.entries(o)) {
+    const x = num(list(p)[0]);
+    if (x !== undefined) last[k] = [x, num(list(p)[1]) ?? null];
   }
+  return last;
 }
 
 function decodeSetting(v: unknown): CanvasSetting | null {
