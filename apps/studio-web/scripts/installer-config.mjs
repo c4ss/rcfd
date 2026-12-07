@@ -58,7 +58,7 @@ export const INSTALLER_METADATA = {
 export const ENGINE_BINARIES = [
   { name: 'rcfd-mcp', pkg: 'rcfd-mcp' },
   { name: 'rcfd', pkg: 'rcfd-cli' },
-  { name: 'rcfd-runner', pkg: 'rcfd-runner' },
+  { name: 'rcfd-runner', pkg: 'rcfd-workspace' },
   { name: 'rcfd-solid-run', pkg: 'rcfd-workspace' },
 ];
 
@@ -70,9 +70,9 @@ export function missingEngineBinaries(dir, isFile, platform = process.platform) 
   return ENGINE_BINARIES.filter((p) => !isFile(path.join(dir, engineFile(p.name, platform))));
 }
 
-/** The one cargo command that builds these programs (all of ENGINE_BINARIES when none are given). */
+/** The one cargo command that builds these programs (all of ENGINE_BINARIES when none are given); each package once. */
 export function engineBuildCommand(parts = ENGINE_BINARIES) {
-  return `cargo build --release ${(parts.length ? parts : ENGINE_BINARIES).map((p) => `-p ${p.pkg}`).join(' ')}`;
+  return `cargo build --release ${[...new Set((parts.length ? parts : ENGINE_BINARIES).map((p) => p.pkg))].map((p) => `-p ${p}`).join(' ')}`;
 }
 
 /** The package.json of the packaged app (resources/app), from the repository's package.json. */

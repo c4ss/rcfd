@@ -42,14 +42,14 @@ interface Engine {
   tool(name: string): string | null;
   /** Tools the workspace dispatches (crates/rcfd-workspace/src/lib.rs). */
   dispatched: Set<string>;
-  /** rcfd-runner's commands and every option its main names (crates/rcfd-runner/src/main.rs). */
+  /** rcfd-runner's commands and every option its main names (crates/rcfd-workspace/src/bin/rcfd-runner.rs). */
   runner: { commands: Set<string>; options: Set<string> };
 }
 
 function engine(): Engine {
   const src = rust('crates/rcfd-mcp/src/project.rs');
   const ws = rust('crates/rcfd-workspace/src/lib.rs');
-  const main = rust('crates/rcfd-runner/src/main.rs');
+  const main = rust('crates/rcfd-workspace/src/bin/rcfd-runner.rs');
   return {
     tool: (name) => {
       const at = src.indexOf(`name: "${name}",`);

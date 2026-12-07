@@ -15,7 +15,7 @@ import { ENGINE_PARTS } from '../../src/main/engine/locate.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const repo = path.resolve(root, '..', '..');
-const ALL = 'cargo build --release -p rcfd-mcp -p rcfd-cli -p rcfd-runner -p rcfd-workspace';
+const ALL = 'cargo build --release -p rcfd-mcp -p rcfd-cli -p rcfd-workspace';
 
 /** Runs a packaging script with `--engine=<an empty folder>`; its exit code and standard error. */
 function refuse(script: string): { status: number | null; stderr: string; empty: string } {
@@ -50,7 +50,7 @@ const files = (platform: NodeJS.Platform) => ENGINE_BINARIES.map((p) => engineFi
 
 test('U1: the shipped programs are the Studio\'s three and rcfd-solid-run, and the Studio\'s own lookup is unchanged', () => {
   expect(ENGINE_BINARIES.map((p) => p.name)).toEqual(['rcfd-mcp', 'rcfd', 'rcfd-runner', 'rcfd-solid-run']);
-  expect(ENGINE_BINARIES.map((p) => p.pkg)).toEqual(['rcfd-mcp', 'rcfd-cli', 'rcfd-runner', 'rcfd-workspace']);
+  expect(ENGINE_BINARIES.map((p) => p.pkg)).toEqual(['rcfd-mcp', 'rcfd-cli', 'rcfd-workspace', 'rcfd-workspace']);
   expect(ENGINE_BINARIES.slice(0, 3).map((p) => ({ name: p.name, pkg: p.pkg }))).toEqual(ENGINE_PARTS.map((p) => ({ name: p.name, pkg: p.pkg })));
   expect(ENGINE_PARTS.map((p) => p.name)).toEqual(['rcfd-mcp', 'rcfd', 'rcfd-runner']);
   expect(files('win32')).toEqual(['rcfd-mcp.exe', 'rcfd.exe', 'rcfd-runner.exe', 'rcfd-solid-run.exe']);

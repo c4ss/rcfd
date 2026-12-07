@@ -71,7 +71,7 @@ With `--project` the 16 tools above that need a session of the server's memory, 
 [Project mode](#project-mode-the-session-tools-that-are-not-offered)), nor is `create_project` (the server already has a
 project); the other 21 are.
 
-`create_project {path, name?}` (ADR 0731) makes a project folder with `rcfd_project::Project::create`, as
+`create_project {path, name?}` (ADR 0731) makes a project folder with `rcfd_workspace::project::Project::create`, as
 `rcfd project init <dir> [--name <name>]` does: `rcfd-project.json` and the folders `cases`, `meshes`, `runs`, `designs`,
 `notes` and `.rcfd`. The folder may exist and hold other files; nothing in it is replaced, and the result
 `{root, name, schema_version, created, solver_version_created, existing}` lists the top-level entries that were already
@@ -336,7 +336,7 @@ server has exited, its standard output reaches EOF only when that runner exits (
 C2). What this does to Claude Code when it closes or restarts the server has not been checked. On Linux the pipe closes with the
 server.
 
-Edits (`edit_case`, `write_note`) are compare-and-replace under a cooperative lock (`rcfd_project::atomic::replace_if_hash`). The
+Edits (`edit_case`, `write_note`) are compare-and-replace under a cooperative lock (`rcfd_workspace::project::atomic::replace_if_hash`). The
 file is replaced only if it still has `base_hash`, while `.rcfd/locks/<hash of the path>.lock` is held. Writers that do not take the
 lock (an editor, a shell command, Claude Code's own Edit and Write tools outside the folders the plugin's hook guards) are not
 stopped; the feed reports their edits afterwards as `external`.

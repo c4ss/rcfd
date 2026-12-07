@@ -14,7 +14,7 @@ const PAGE = 100;
 /** A number the engine gave, or null when it gave none (JSON null is how it writes a NaN). */
 const finite = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
-/** The runs states after which nothing changes (rcfd-project's RunState::is_terminal). */
+/** The runs states after which nothing changes (rcfd_workspace::project's RunState::is_terminal). */
 export const TERMINAL_STATES: ReadonlySet<string> = new Set(['finished', 'failed', 'cancelled']);
 
 export const isActive = (state: string): boolean => !TERMINAL_STATES.has(state);

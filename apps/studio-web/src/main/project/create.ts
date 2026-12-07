@@ -1,4 +1,4 @@
-// A new project, made by the engine: `rcfd project init <folder>`, which calls rcfd_project's
+// A new project, made by the engine: `rcfd project init <folder>`, which calls rcfd_workspace::project's
 // Project::create unchanged (the MCP equivalent is `create_project`). The Studio never writes rcfd-project.json itself
 // It only runs the command and reads its answer.
 //

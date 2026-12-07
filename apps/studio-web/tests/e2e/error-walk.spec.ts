@@ -97,7 +97,7 @@ async function openCase(rel: string): Promise<string> {
   return sessionOfHash();
 }
 
-/** FNV-1a 64 of a string, as `rcfd_core::hash::fnv64` (the name of a file's edit lock, rcfd-project atomic.rs). */
+/** FNV-1a 64 of a string, as `rcfd_core::hash::fnv64` (the name of a file's edit lock, rcfd-workspace src/project/atomic.rs). */
 function fnv64(s: string): string {
   let h = 0xcbf29ce484222325n;
   for (const b of new TextEncoder().encode(s)) h = BigInt.asUintN(64, (h ^ BigInt(b)) * 0x100000001b3n);

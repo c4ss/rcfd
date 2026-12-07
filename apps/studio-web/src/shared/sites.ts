@@ -2,8 +2,8 @@
 // ): the user's sites file as the engine lists it, the Where choice at Start, the confirmation of a site, and
 // the link state of a remote run. Shared by the renderer, the main process and the tests: no Node or DOM types.
 //
-// - The sites are the engine's: `rcfd site list --json` and `rcfd site check <name> [--confirm]` (crates/rcfd-runner
-//   src/site/cmd.rs). The Studio reads the answers and never parses or writes sites.toml itself; Open the sites file
+// - The sites are the engine's: `rcfd site list --json` and `rcfd site check <name> [--confirm]` (crates/rcfd-workspace
+//   src/runner/site/cmd.rs). The Studio reads the answers and never parses or writes sites.toml itself; Open the sites file
 //   opens it in the system's editor (no editor here).
 // - A remote run starts as `rcfd-runner start <case> --set ... --site <name> --no-runner --project <folder>` (the
 //   action below), not MCP start_run {site}: the engine opens start_run's site only to sites with assistant = true,

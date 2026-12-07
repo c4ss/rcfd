@@ -31,7 +31,7 @@ export function findRunner(): string | null {
   return next && existsSync(next) ? next : null;
 }
 
-export const NO_RUNNER = 'rcfd-runner was not found next to rcfd-mcp: build it with `cargo build --release -p rcfd-runner`, or set RCFD_RUNNER_BIN';
+export const NO_RUNNER = 'rcfd-runner was not found next to rcfd-mcp: build it with `cargo build --release -p rcfd-workspace`, or set RCFD_RUNNER_BIN';
 
 export interface Status {
   state: string;

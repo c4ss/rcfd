@@ -107,7 +107,7 @@ For a full walkthrough, follow the [CLI quick-start tutorial](docs/tutorials/qui
 Build the three engine binaries first:
 
 ```sh
-cargo build --release -p rcfd-cli -p rcfd-mcp -p rcfd-runner
+cargo build --release -p rcfd-cli -p rcfd-mcp -p rcfd-workspace
 ```
 
 `rcfd-mcp` runs in two modes:
@@ -159,7 +159,7 @@ See the [MCP design-loop tutorial](docs/tutorials/mcp-design-loop.md) and the fu
 The Electron desktop app in `apps/studio-web/` renders real solver fields (three.js WebGPU with WebGL 2 fallback), residual/monitor plots and project runs, and acts as a live visual canvas for MCP clients (`show_view`). It runs from a checkout (no installer yet):
 
 ```sh
-cargo build --release -p rcfd-cli -p rcfd-runner -p rcfd-mcp
+cargo build --release -p rcfd-cli -p rcfd-workspace -p rcfd-mcp
 cd apps/studio-web && npm ci && npm run build
 npm start
 ```

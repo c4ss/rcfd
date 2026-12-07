@@ -102,7 +102,7 @@ function action<const P extends ParamsSpec>(spec: RunActionSpec<P>): RunActionSp
   return spec;
 }
 
-/** The runner's states after which nothing changes (rcfd-project's RunState::is_terminal). */
+/** The runner's states after which nothing changes (rcfd_workspace::project's RunState::is_terminal). */
 const TERMINAL: ReadonlySet<string> = new Set(['finished', 'failed', 'cancelled']);
 export const isTerminalState = (s: string): boolean => TERMINAL.has(s);
 

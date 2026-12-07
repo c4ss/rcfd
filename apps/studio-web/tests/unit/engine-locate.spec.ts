@@ -75,8 +75,8 @@ test.describe('which engine', () => {
     // nothing built: all three, one command
     const none = chooseEngine({}, NO_SWITCH, checkout, files([]));
     expect(missingReason(none)).toContain(`${exe('rcfd-mcp')}, ${exe('rcfd')} and ${exe('rcfd-runner')} are not there`);
-    expect(missingReason(none)).toContain('cargo build --release -p rcfd-mcp -p rcfd-cli -p rcfd-runner');
-    expect(buildCommand()).toBe('cargo build --release -p rcfd-mcp -p rcfd-cli -p rcfd-runner');
+    expect(missingReason(none)).toContain('cargo build --release -p rcfd-mcp -p rcfd-cli -p rcfd-workspace');
+    expect(buildCommand()).toBe('cargo build --release -p rcfd-mcp -p rcfd-cli -p rcfd-workspace');
   });
 
   test('a packaged Studio whose bin folder is incomplete says so, and how to get past it', () => {

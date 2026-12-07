@@ -52,15 +52,15 @@ interface EnginePart {
 export const ENGINE_PARTS: readonly EnginePart[] = [
   { name: 'rcfd-mcp', pkg: 'rcfd-mcp' },
   { name: 'rcfd', pkg: 'rcfd-cli' },
-  { name: 'rcfd-runner', pkg: 'rcfd-runner' },
+  { name: 'rcfd-runner', pkg: 'rcfd-workspace' },
 ];
 
 /** The file name of a program on this platform. */
 export const exe = (name: string, platform: NodeJS.Platform = process.platform): string => (platform === 'win32' ? `${name}.exe` : name);
 
-/** The one cargo command that builds these parts (all three when none are given). */
+/** The one cargo command that builds these parts (all three when none are given); each package once. */
 export function buildCommand(parts: readonly EnginePart[] = ENGINE_PARTS): string {
-  return `cargo build --release ${(parts.length ? parts : ENGINE_PARTS).map((p) => `-p ${p.pkg}`).join(' ')}`;
+  return `cargo build --release ${[...new Set((parts.length ? parts : ENGINE_PARTS).map((p) => p.pkg))].map((p) => `-p ${p}`).join(' ')}`;
 }
 
 /** The engine built in this checkout: $CARGO_TARGET_DIR/release, else <app folder>/../../target/release. */

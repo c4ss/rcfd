@@ -61,7 +61,7 @@ interface HomeDeps {
   sitesEnv?: Readonly<Record<string, string | undefined>>;
 }
 
-/** The project file whose appearance turns a folder into a project (rcfd_project's MANIFEST). */
+/** The project file whose appearance turns a folder into a project (rcfd_workspace::project's MANIFEST). */
 export const PROJECT_FILE = 'rcfd-project.json';
 
 /** Entries at the top of `folder` (names only, nothing read), or null when it cannot be listed. */
@@ -413,7 +413,7 @@ export class ProjectHome {
       ((folder: string) =>
         existsSync(runner)
           ? ensureRunnerCli(runner, folder)
-          : Promise.resolve({ ok: false as const, message: `there is no ${RUNNER_EXE} beside ${exe}; build it with cargo build --release -p rcfd-runner` }));
+          : Promise.resolve({ ok: false as const, message: `there is no ${RUNNER_EXE} beside ${exe}; build it with cargo build --release -p rcfd-workspace` }));
     const sites = this.siteCommands;
     return {
       startControlServer: (f) => startControl(exe, f),

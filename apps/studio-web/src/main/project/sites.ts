@@ -30,7 +30,7 @@ import { isObj, obj, str, type Obj } from '../../shared/json.js';
 type Env = Readonly<Record<string, string | undefined>>;
 
 /**
- * The sites file the engine reads (crates/rcfd-runner/src/site/sites.rs sites_path): RCFD_SITES_FILE, else
+ * The sites file the engine reads (crates/rcfd-workspace/src/runner/site/sites.rs sites_path): RCFD_SITES_FILE, else
  * %APPDATA%\rcfd\sites.toml on Windows, $XDG_CONFIG_HOME/rcfd/sites.toml or ~/.config/rcfd/sites.toml elsewhere; null
  * without a home.
  */

@@ -19,7 +19,7 @@ workspace. For users, `docs/tutorials/desktop-assistant.md` walks through starti
 
 `npm test` packages the engine, so build it first:
 
-    cargo build --release -p rcfd-cli -p rcfd-mcp -p rcfd-runner -p rcfd-workspace
+    cargo build --release -p rcfd-cli -p rcfd-mcp -p rcfd-workspace
 
 `npm run package:dir -- --no-engine` packages without one. On Windows the tests open the Studio window for a few
 seconds (Electron has no headless mode there); on Linux they need a display. Tests that need a binary they cannot find

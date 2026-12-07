@@ -40,7 +40,7 @@ async function launch(): Promise<Studio> {
 function rcfdExe(): string {
   return path.join(path.dirname(mcp!), process.platform === 'win32' ? 'rcfd.exe' : 'rcfd');
 }
-/** What rcfd_project's Project::create makes: the manifest and the six standard folders. */
+/** What rcfd_workspace::project's Project::create makes: the manifest and the six standard folders. */
 const MADE = ['.rcfd/', 'cases/', 'designs/', 'meshes/', 'notes/', 'rcfd-project.json', 'runs/'];
 
 /** The project file the engine wrote: named after the folder, with the version `rcfd --version` reports. */

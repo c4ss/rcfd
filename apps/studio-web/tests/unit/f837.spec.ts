@@ -74,7 +74,7 @@ test.describe('a run’s log and events', () => {
 });
 
 test.describe('the runner’s budgets (.rcfd/runner-config.json)', () => {
-  /** An engine answer of runner_config / set_runner_config (crates/rcfd-runner/src/config.rs). */
+  /** An engine answer of runner_config / set_runner_config (crates/rcfd-workspace/src/runner/config.rs). */
   const state = (values: Record<string, unknown> | null, hash: string | null, more: Record<string, unknown> = {}) => ({
     path: '.rcfd/runner-config.json',
     exists: values !== null,

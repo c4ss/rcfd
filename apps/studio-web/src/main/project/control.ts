@@ -72,7 +72,7 @@ export function engineFailure(a: RegisteredRunAction, params: Readonly<Record<st
       code: 'engine',
       problem: `The engine's project server for run control could not be started, so the Studio could not ${verb} ${what}: ${e.message}${e.detail ? ` (${e.detail})` : ''}`,
       recovery:
-        'Nothing was sent to the runner. Check that rcfd-mcp, rcfd-runner and rcfd are built side by side (cargo build --release -p rcfd-mcp -p rcfd-runner -p rcfd-cli), then try again.',
+        'Nothing was sent to the runner. Check that rcfd-mcp, rcfd-runner and rcfd are built side by side (cargo build --release -p rcfd-mcp -p rcfd-workspace -p rcfd-cli), then try again.',
       engine: null,
     };
   }
@@ -405,7 +405,7 @@ export function ensureRunnerCli(exe: string, folder: string, timeoutMs = 20_000)
     child.stderr.on('data', (d: Buffer) => {
       err = (err + d.toString('utf8')).slice(-4096);
     });
-    child.once('error', (e) => finish({ ok: false, message: `${exe} could not be started (${e.message}); build it with cargo build --release -p rcfd-runner.` }));
+    child.once('error', (e) => finish({ ok: false, message: `${exe} could not be started (${e.message}); build it with cargo build --release -p rcfd-workspace.` }));
     child.once('exit', (code) =>
       finish(code === 0 ? { ok: true } : { ok: false, message: err.trim().split(/\r?\n/).slice(-4).join(' ') || `rcfd-runner ensure ended with exit code ${code}` }),
     );
