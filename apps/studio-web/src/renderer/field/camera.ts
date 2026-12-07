@@ -36,6 +36,9 @@ interface Bounds {
 
 const AXES = [0, 1, 2] as const;
 
+/** The first three numbers of `a` (0 for a missing one). */
+const vec3 = (a: readonly number[]): Vec3 => [a[0] ?? 0, a[1] ?? 0, a[2] ?? 0];
+
 // ---- vector and quaternion maths
 
 export const add = (a: Vec3, b: Vec3): Vec3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
@@ -230,8 +233,8 @@ export class ViewCamera {
   }
 
   /** A new domain, and whether it is a 2D case (its thin axis): the view is reset to it. */
-  setDomain(box: Bounds, thin: Axis | null): void {
-    this.box = box;
+  setDomain(box: { readonly min: readonly number[]; readonly max: readonly number[] }, thin: Axis | null): void {
+    this.box = { min: vec3(box.min), max: vec3(box.max) };
     this.thinAxis = thin;
     this.reset();
   }
