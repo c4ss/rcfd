@@ -18,12 +18,13 @@
 // Shared by the renderer, the main process and the tests: no Node or DOM types.
 import {
   SERVICE_CONTROL_METHODS,
+  SERVICE_METHODS,
   type ServiceMethod,
   type ServiceReply,
   type ServiceState,
 } from '../service.js';
-import { isObj } from '../json.js';
-import { paramsProblem, sessionParams, type Availability, type JsonObject, type JsonValue, type ParamsOf, type ParamsSpec } from './params.js';
+import { arr, isObj, isOneOf, obj, str } from '../json.js';
+import { fitsParams, isJsonObject, jsonMembers, jsonOrNull, paramsProblem, sessionParams, type Availability, type JsonObject, type JsonValue, type ParamsOf, type ParamsSpec } from './params.js';
 
 export type { Availability } from './params.js';
 
@@ -249,7 +250,7 @@ const SPECS = {
       before: (p) => ({ action: 'settings.get', params: { session: p.session, path: p.path } }),
       inverse: (p, _result, before) =>
         before?.ok && isObj(before.result) && 'value' in before.result
-          ? [{ action: 'settings.set', params: { session: p.session, path: p.path, value: before.result['value'] as JsonValue } }]
+          ? [{ action: 'settings.set', params: { session: p.session, path: p.path, value: jsonOrNull(before.result['value']) } }]
           : null,
       note: 'Restores the old value; a setting that did not exist before (a new named entry) has no inverse here.',
     },
@@ -263,10 +264,10 @@ const SPECS = {
     unavailable: (ctx) => (busy(ctx) ? IN_PROGRESS : null),
     undo: {
       before: (p) => ({ action: 'settings.get', params: { session: p.session, path: p.path } }),
-      inverse: (p, _result, before) =>
-        before?.ok && isObj(before.result) && isObj(before.result['value'])
-          ? leaves(p.path, before.result['value'] as JsonObject).map(([path, value]) => ({ action: 'settings.set', params: { session: p.session, path, value } }))
-          : null,
+      inverse: (p, _result, before) => {
+        const v = before?.ok ? obj(before.result)['value'] : null;
+        return isJsonObject(v) ? leaves(p.path, v).map(([path, value]) => ({ action: 'settings.set', params: { session: p.session, path, value } })) : null;
+      },
       note: 'Sets each value the entry had again, one setting at a time (the service makes a named entry from its first setting).',
     },
   }),
@@ -313,9 +314,10 @@ const SPECS = {
     unavailable: (ctx) => (busy(ctx) ? IN_PROGRESS : null),
     undo: {
       inverse: (p, result) => {
-        if (p.apply !== true || !isObj(result) || !Array.isArray(result['edits'])) return null;
-        const edits = result['edits'] as unknown[];
-        const back = edits.filter(isObj).map((e) => ({ action: 'settings.set', params: { session: p.session, path: String(e['path']), value: e['before'] as JsonValue } }));
+        if (p.apply !== true) return null;
+        const back = arr(obj(result)['edits'])
+          .filter(isObj)
+          .map((e) => ({ action: 'settings.set', params: { session: p.session, path: str(e['path']), value: jsonOrNull(e['before']) } }));
         return back.length > 0 ? back : null;
       },
       note: 'Sets each count back to its value before the refine.',
@@ -471,39 +473,42 @@ export type ActionParams<Id extends ActionId> = ParamsOf<(typeof SPECS)[Id]['par
 const CONTROL = new Set<string>(SERVICE_CONTROL_METHODS);
 
 /** Every registered action, in registry order. */
-export const ACTIONS: readonly RegisteredAction[] = (Object.keys(SPECS) as ActionId[]).map((id) => {
-  const s: ActionSpec<ParamsSpec> = SPECS[id];
-  return Object.freeze({ ...s, kind: 'service', id, effect: CONTROL.has(id) ? 'change' : 'read' });
-});
+export const ACTIONS: readonly RegisteredAction[] = Object.entries(SPECS).flatMap(([id, s]: [string, ActionSpec<ParamsSpec>]) =>
+  isOneOf(SERVICE_METHODS, id) ? [Object.freeze({ ...s, kind: 'service' as const, id, effect: CONTROL.has(id) ? ('change' as const) : ('read' as const) })] : [],
+);
 
 // ---- what follows from a spec
 
 /** Null when `params` fits the action: its schema, then its own check. */
 export function actionParamsProblem(a: RegisteredAction, params: unknown): string | null {
-  return paramsProblem(a.params, params) ?? (a.check ? a.check(params as never) : null);
+  if (!fitsParams(a.params, params)) return paramsProblem(a.params, params);
+  return a.check?.(params) ?? null;
 }
 
 /** Whether the action can be dispatched in this context, and why not (see the header). */
 export function availability(a: RegisteredAction, ctx: ActionContext = {}, params: Record<string, unknown> = {}): Availability {
-  const service = ctx.service;
-  if (service && service.status !== 'connected') {
-    const reason =
-      service.status === 'off'
-        ? `No rcfd service${service.lastError ? `: ${service.lastError}` : '.'}`
-        : service.status === 'waiting'
-          ? 'The rcfd service starts when a project is opened; open a project folder first.'
-        : `The rcfd service is not connected (${service.status}${service.lastError ? `: ${service.lastError}` : ''}).`;
-    return { available: false, reason };
-  }
-  const needsSession = sessionParams(a.params).filter((k) => !a.params[k]!.optional);
-  if (needsSession.length && needsSession.some((k) => params[k] === undefined) && !ctx.session) {
-    return { available: false, reason: 'No session is open; create or choose a session first.' };
-  }
-  // the context's run state is about its own session: for another session the state is unknown
-  const other = typeof params['session'] === 'string' && ctx.session && ctx.session.id !== params['session'];
-  const own = other ? { ...ctx, session: { id: params['session'] as string } } : ctx;
-  const reason = a.unavailable?.(own, params as never) ?? null;
+  const reason = serviceReason(ctx.service) ?? sessionReason(a, ctx, params) ?? ownReason(a, ctx, params);
   return reason ? { available: false, reason } : { available: true };
+}
+
+function serviceReason(service: ActionContext['service']): string | null {
+  if (!service || service.status === 'connected') return null;
+  const why = service.lastError ? `: ${service.lastError}` : '';
+  if (service.status === 'off') return `No rcfd service${why || '.'}`;
+  if (service.status === 'waiting') return 'The rcfd service starts when a project is opened; open a project folder first.';
+  return `The rcfd service is not connected (${service.status}${why}).`;
+}
+
+function sessionReason(a: RegisteredAction, ctx: ActionContext, params: Record<string, unknown>): string | null {
+  const needsSession = sessionParams(a.params).filter((k) => a.params[k]?.optional !== true);
+  return needsSession.some((k) => params[k] === undefined) && !ctx.session ? 'No session is open; create or choose a session first.' : null;
+}
+
+/** The action's own reason. The context's run state is about its own session: for another session the state is unknown. */
+function ownReason(a: RegisteredAction, ctx: ActionContext, params: Record<string, unknown>): string | null {
+  const sid = params['session'];
+  const own = typeof sid === 'string' && ctx.session && ctx.session.id !== sid ? { ...ctx, session: { id: sid } } : ctx;
+  return a.unavailable?.(own, jsonMembers(params)) ?? null;
 }
 
 /** The address `rcfd call` uses when it is given none. */

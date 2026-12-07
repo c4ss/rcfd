@@ -13,7 +13,7 @@
 // The site start `site.run_case` is a run action too, kept out of the palette (`palette: false`): the run bar starts it.
 //
 // Shared by the renderer, the main process and the tests: no Node or DOM types.
-import { paramsProblem, type JsonObject, type JsonValue, type ParamsOf, type ParamsSpec } from './params.js';
+import { jsonMembers, paramsProblem, type JsonObject, type JsonValue, type ParamsOf, type ParamsSpec } from './params.js';
 import type { ProjectView } from '../project.js';
 import { isSiteName, LOCAL } from '../sites.js';
 import type { Availability } from './params.js';
@@ -354,10 +354,11 @@ const SPECS = {
 export type RunActionId = keyof typeof SPECS;
 export type RunActionParams<Id extends RunActionId> = ParamsOf<(typeof SPECS)[Id]['params']>;
 
-export const RUN_ACTIONS: readonly RegisteredRunAction[] = (Object.keys(SPECS) as RunActionId[]).map((id) => {
-  const spec: RunActionSpec<ParamsSpec> = SPECS[id];
-  return Object.freeze({ ...spec, kind: 'run', id, effect: 'change' });
-});
+const isRunActionId = (id: string): id is RunActionId => Object.hasOwn(SPECS, id);
+
+export const RUN_ACTIONS: readonly RegisteredRunAction[] = Object.entries(SPECS).flatMap(([id, spec]: [string, RunActionSpec<ParamsSpec>]) =>
+  isRunActionId(id) ? [Object.freeze({ ...spec, kind: 'run' as const, id, effect: 'change' as const })] : [],
+);
 
 /** Null when `params` fits the action's schema. */
 export function runParamsProblem(a: RegisteredRunAction, params: unknown): string | null {
@@ -366,13 +367,13 @@ export function runParamsProblem(a: RegisteredRunAction, params: unknown): strin
 
 /** Whether the action can be dispatched in this context, and why not (in words, with the way out). */
 export function runAvailability(a: RegisteredRunAction, ctx: RunActionContext = {}, params: Record<string, unknown> = {}): Availability {
-  const reason = a.unavailable?.(ctx, params as never) ?? null;
+  const reason = a.unavailable?.(ctx, jsonMembers(params)) ?? null;
   return reason ? { available: false, reason } : { available: true };
 }
 
 /** The confirmation an action asks for before it is dispatched, or null when it needs none. */
 export function runConfirmation(a: RegisteredRunAction, ctx: RunActionContext, params: Record<string, unknown>): Confirmation | null {
-  return a.confirm ? a.confirm(ctx, params as never) : null;
+  return a.confirm?.(ctx, jsonMembers(params)) ?? null;
 }
 
 /** The equivalents of one call: the MCP tool call and the CLI command. */
@@ -400,11 +401,12 @@ export function commandLine(argv: readonly string[]): string {
 export function runFacts(view: ProjectView, id: string): RunFacts | null {
   const entry = view.runs.items.find((r) => r.id === id);
   const detail = view.runDetails[id];
-  if (!entry && !detail) return null;
+  const last = entry ?? detail;
+  if (!last) return null;
   return {
     id,
-    state: entry?.state ?? detail!.state,
-    step: entry?.step ?? detail!.step,
+    state: last.state,
+    step: last.step,
     pid: detail && detail.state === (entry?.state ?? detail.state) ? detail.pid : null,
   };
 }

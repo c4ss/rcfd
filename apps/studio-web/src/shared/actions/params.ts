@@ -61,6 +61,9 @@ export const isJsonObject = (v: unknown): v is JsonObject => isPlainObject(v) &&
 
 /** `v` when it is a JSON value, else null. */
 const isJsonValue = (v: unknown): v is JsonValue => jsonValueProblem(v, '') === null;
+/** The members of `o` that are JSON values (an undefined member is left out). */
+export const jsonMembers = (o: Readonly<Record<string, unknown>>): JsonObject =>
+  Object.fromEntries(Object.entries(o).flatMap(([k, v]): [string, JsonValue][] => (isJsonValue(v) ? [[k, v]] : [])));
 export const jsonOrNull = (v: unknown): JsonValue => (isJsonValue(v) ? v : null);
 
 /** Null when `v` is made of JSON values only. */
@@ -118,6 +121,9 @@ function valueProblem(name: string, spec: ParamSpec, v: unknown): string | null 
       return jsonValueProblem(v, name);
   }
 }
+
+/** Whether `params` has the shape `spec` describes. */
+export const fitsParams = <P extends ParamsSpec>(spec: P, params: unknown): params is ParamsOf<P> => paramsProblem(spec, params) === null;
 
 /** Null when `params` has the shape `spec` describes: no unknown name, every required one, each of its kind. */
 export function paramsProblem(spec: ParamsSpec, params: unknown): string | null {

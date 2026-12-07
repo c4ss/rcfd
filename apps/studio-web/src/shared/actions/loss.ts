@@ -9,7 +9,7 @@
 //
 // Shared by the renderer, the main process and the tests: no Node or DOM types.
 import type { JsonObject } from './params.js';
-import { isObj } from '../json.js';
+import { isObj, str } from '../json.js';
 
 /** What the Studio knows of a session when it asks what an action would lose. Anything left out counts as unknown. */
 export interface SessionFacts {
@@ -60,7 +60,7 @@ type NoInverseAction = 'session.close' | 'run.initialize' | 'run.start' | 'run.s
  */
 export const NO_INVERSE: Readonly<Record<NoInverseAction, (p: JsonObject, f: SessionFacts) => string | null>> = {
   'session.close': (p, f) => {
-    const s = String(p['session'] ?? '');
+    const s = str(p['session']);
     const lost = [`its settings, which exist only in the service${editsWords(f.edits ?? [])}`];
     if (f.state !== 'defined') lost.push('its built mesh and fields');
     if (hasResults(f) || f.state === undefined || f.state === null) lost.push(hasResults(f) ? resultsWords(f) : 'any results it holds');
@@ -70,14 +70,14 @@ export const NO_INVERSE: Readonly<Record<NoInverseAction, (p: JsonObject, f: Ses
     );
   },
   'run.initialize': (p, f) =>
-    hasResults(f) ? `Initializing builds session ${String(p['session'] ?? '')} again from its settings: ${resultsWords(f)} are discarded.` : null,
+    hasResults(f) ? `Initializing builds session ${str(p['session'])} again from its settings: ${resultsWords(f)} are discarded.` : null,
   'run.start': (p, f) =>
     typeof f.state === 'string' && ENDED.has(f.state)
-      ? `Session ${String(p['session'] ?? '')} starts again from its initial state: ${resultsWords(f)} are replaced by the new run's.`
+      ? `Session ${str(p['session'])} starts again from its initial state: ${resultsWords(f)} are replaced by the new run's.`
       : null,
   'run.step': (p, f) =>
     typeof f.state === 'string' && ENDED.has(f.state)
-      ? `Session ${String(p['session'] ?? '')} is built again before the steps: ${resultsWords(f)} are discarded.`
+      ? `Session ${str(p['session'])} is built again before the steps: ${resultsWords(f)} are discarded.`
       : null,
   // pausing, resuming and stopping keep everything computed (a stopped run's results stay in the session)
   'run.pause': () => null,
@@ -92,7 +92,7 @@ export function isNoInverseAction(id: string): id is NoInverseAction {
 /** What an action loses (null: nothing, or it can be undone and loses nothing on the way). */
 export function lossOf(action: string, params: JsonObject, facts: SessionFacts): string | null {
   if (isNoInverseAction(action)) return NO_INVERSE[action](params, facts);
-  if (action === 'settings.set' || action === 'settings.remove') return settingsLoss(String(params['session'] ?? ''), facts, String(params['path'] ?? ''));
+  if (action === 'settings.set' || action === 'settings.remove') return settingsLoss(str(params['session']), facts, str(params['path']));
   return null;
 }
 
