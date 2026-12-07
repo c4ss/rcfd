@@ -14,7 +14,7 @@ use rcfd_fv::ddt::TimeScheme;
 use rcfd_fv::overset::{MassMode, OversetCoupling, OversetSolver};
 use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
 use rcfd_fv::sixdof::patch_force_moment;
-use rcfd_fv::{FvGeometry, Profile, ScalarField, VectorField};
+use rcfd_fv::{FvGeometry, ScalarField, VectorField};
 use rcfd_linalg::SolveControl;
 use rcfd_mesh::gen::{axis_coords, cylinder_ogrid, expansion_for_end_cell, rectilinear_2d, Grading};
 use rcfd_mesh::motion::{moved_mesh, Pose};
@@ -23,6 +23,9 @@ use rcfd_mesh::Mesh;
 use std::f64::consts::PI;
 use std::sync::Arc;
 use std::time::Instant;
+
+mod common;
+use common::{tg_conditions, tg_pose, tg_u, u_pose, uniform, NU_TG};
 
 /// Kinematic viscosity of TR and BF: Re = U D / nu = 40 with U = 1, D = 1.
 const NU: f64 = 0.025;
@@ -127,10 +130,6 @@ fn join(parts: &[Vec<f64>]) -> Vec<f64> {
         out.extend_from_slice(&p[skip..]);
     }
     out
-}
-
-fn uniform(x0: f64, len: f64, n: usize) -> Vec<f64> {
-    (0..=n).map(|i| x0 + len * i as f64 / n as f64).collect()
 }
 
 /// TR's background (20,350 cells) and component (the inner 30 layers of BF, 2880 cells) as an overset.
@@ -305,15 +304,6 @@ fn box_overset(bg: Mesh, half: f64, n: usize, hole: f64) -> Overset {
     Overset::new(composite, spec).unwrap()
 }
 
-fn u_pose(t: f64) -> Pose {
-    Pose {
-        origin: [0.0; 3],
-        axis: [0.0, 0.0, 1.0],
-        angle: t,
-        translation: [t, 0.5 * t, 0.0],
-    }
-}
-
 fn u_new() -> OversetSolver {
     let bs = uniform(-2.5, 5.0, 50);
     let bg = rectilinear_2d(&bs, &bs, DEPTH).unwrap();
@@ -408,7 +398,6 @@ fn n2_uniform_flow_negative_control_perturbed_weights() {
 
 // ---- T ---------------------------------------------------------------------------------------------------------------
 
-const NU_TG: f64 = 0.1;
 /// End time of every Taylor-Green run.
 const T_END_TG: f64 = 0.5;
 /// Steps of the registered runs (`dt = 0.0025` at both levels).
@@ -416,41 +405,13 @@ const STEPS_TG: usize = 200;
 /// Steps of the corrected runs of amendment 2 (`dt` proportional to `h^2`: 200 steps at level 1, 800 at level 2).
 const STEPS_TG_C: [usize; 2] = [200, 800];
 
-fn tg_u(x: Vec3, t: f64) -> Vec3 {
-    let e = (-2.0 * NU_TG * t).exp();
-    [-x[0].cos() * x[1].sin() * e, x[0].sin() * x[1].cos() * e, 0.0]
-}
-
 fn tg_p(x: Vec3, t: f64) -> f64 {
     -((2.0 * x[0]).cos() + (2.0 * x[1]).cos()) * (-4.0 * NU_TG * t).exp() / 4.0
-}
-
-fn tg_pose(t: f64) -> Pose {
-    Pose {
-        origin: [0.0; 3],
-        axis: [0.0, 0.0, 1.0],
-        angle: t,
-        translation: [PI / 2.0 - 0.3 + 0.5 * t, PI / 2.0 - 0.2 + 0.3 * t, 0.0],
-    }
 }
 
 fn tg_background(level: usize) -> Mesh {
     let bs = uniform(0.0, PI, 40 * level);
     rectilinear_2d(&bs, &bs, DEPTH).unwrap()
-}
-
-/// Set the exact velocity at time `t` on the four background sides.
-fn tg_conditions(geom: &FvGeometry, u: &mut VectorField, t: f64) {
-    for name in ["xmin", "xmax", "ymin", "ymax"] {
-        let v: Vec<Vec3> = geom
-            .mesh
-            .patch(name)
-            .unwrap()
-            .faces()
-            .map(|f| tg_u(geom.mesh.face_centres()[f], t))
-            .collect();
-        u.set_bc(geom, name, Box::new(FixedValue(Profile::PerFace(v)))).unwrap();
-    }
 }
 
 /// The error of a velocity field against the exact one at `t` over the cells where `use_cell` holds.
@@ -796,7 +757,7 @@ fn e1_refused_settings() {
     s.convection = ConvScheme::LinearUpwind;
     cases.push(("linear upwind", s));
     let mut s = settings(0.01);
-    s.consistent_correctors = true;
+    s.consistent.enabled = true;
     cases.push(("consistent correctors", s));
     let mut c = Checks::new();
     for (what, st) in cases {

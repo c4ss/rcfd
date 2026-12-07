@@ -14,7 +14,6 @@ use rcfd_api::design::rng::Rng;
 use rcfd_api::design::sensitivity::{self, SobolSpec};
 use rcfd_api::design::uq::{self, norm_cdf, norm_inv, Dist, Sampler, StopRule, UncertainParam, UqSpec};
 use rcfd_post::fan_rom::{free_vortex_design, FanRom, Operating, RomFan, RomModel, RomSection, SystemCurve};
-use rcfd_reactor::flamelet::chi_profile;
 use rcfd_reactor::mixfrac::{erf, erfc, erfc_inv};
 use std::fmt::Write;
 use std::path::PathBuf;
@@ -400,8 +399,6 @@ fn f3_both_drivers() {
 #[test]
 fn f4_other_callers() {
     let mut g = Groups::default();
-    let chi: Vec<f64> = (0..=128).map(|k| chi_profile(k as f64 / 128.0, 10.0, 0.055)).collect();
-    g.values("F4 chi_profile", &chi);
     let (mut ei, mut pf) = (Vec::new(), Vec::new());
     for i in -24..=24 {
         for j in -8..=8 {

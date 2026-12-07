@@ -1,12 +1,11 @@
-//! ADR 0026 ML3 to ML6: the mixing-length closure through the settings tree on the periodic channel at Re_tau = 395
+//! ADR 0026 ML3 to ML5: the mixing-length closure through the settings tree on the periodic channel at Re_tau = 395
 //! (half height 1, nu = 1/395, body acceleration 1, so u_tau = 1 exactly by the momentum balance).
 
 use rcfd_api::case::Case;
 use rcfd_api::sim::Simulation;
 use rcfd_mesh::gen::{axis_coords, Grading};
-use rcfd_turb::{MixingLengthModel, MixingProfile, ModelContext, TurbulenceModel};
 use serde_json::{json, Value};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Mutex, OnceLock};
 
 const NU: f64 = 1.0 / 395.0;
 const NY: usize = 80;
@@ -261,92 +260,4 @@ fn ml5_nikuradse_profile_against_dns() {
     let w = report("ML5", &p);
     println!("ML5 worst relative deviation {w:.4} (limit 0.10)");
     assert!(w <= 0.10);
-}
-
-// ------------------------------------------------------------------ ML6: the tree run equals the library run
-
-fn register_library_twin(key: &'static str, kappa: f64, l_max: f64, profile: MixingProfile, damping: bool) {
-    rcfd_turb::register_model(
-        key,
-        "mixing length built from the library (test twin)",
-        Arc::new(move |ctx: &ModelContext| {
-            let mut c = ctx.clone();
-            c.length_scale = 1.0;
-            c.mixing_profile = profile;
-            c.wall_damping = damping;
-            c.time_accurate = false;
-            let mut m = MixingLengthModel::new(&c)?;
-            m.set_coefficient("kappa", kappa).unwrap();
-            m.set_coefficient("l_max_ratio", l_max).unwrap();
-            Ok(Box::new(m) as Box<dyn TurbulenceModel>)
-        }),
-    );
-}
-
-/// Name, tree edits, kappa, l_max_ratio, profile, damping of one ML6 variant.
-type Variant<'a> = (&'a str, Vec<(&'a str, Value)>, f64, f64, MixingProfile, bool);
-
-#[test]
-fn ml6_tree_equals_library_and_options_have_teeth() {
-    let variants: [Variant; 5] = [
-        ("default", vec![], 0.41, 0.09, MixingProfile::Linear, true),
-        (
-            "nikuradse",
-            vec![("turbulence.mixing_profile", json!("nikuradse"))],
-            0.41,
-            0.09,
-            MixingProfile::Nikuradse,
-            true,
-        ),
-        (
-            "kappa",
-            vec![("turbulence.coefficients.mixing_length.kappa", json!(0.38))],
-            0.38,
-            0.09,
-            MixingProfile::Linear,
-            true,
-        ),
-        (
-            "lmax",
-            vec![("turbulence.coefficients.mixing_length.l_max_ratio", json!(0.07))],
-            0.41,
-            0.07,
-            MixingProfile::Linear,
-            true,
-        ),
-        (
-            "undamped",
-            vec![("turbulence.wall_damping", json!("none"))],
-            0.41,
-            0.09,
-            MixingProfile::Linear,
-            false,
-        ),
-    ];
-    let run = |c: &Case| -> Vec<f64> {
-        let mut s = Simulation::new(c).unwrap_or_else(|e| panic!("{e:?}"));
-        for _ in 0..60 {
-            s.step();
-        }
-        s.field("ux").unwrap()
-    };
-    let base = run(&case(&[]));
-    for (name, edits, kappa, l_max, profile, damping) in variants {
-        let tree = run(&case(&edits));
-        let key: &'static str = Box::leak(format!("ml_twin_{name}").into_boxed_str());
-        register_library_twin(key, kappa, l_max, profile, damping);
-        let mut c = case(&[]);
-        c.set("turbulence.model", json!("plugin")).unwrap();
-        c.set("turbulence.length_scale", json!(0.0)).unwrap();
-        c.set("turbulence.wall_damping", json!("none")).unwrap();
-        c.set("turbulence.plugin", json!(key)).unwrap();
-        let lib = run(&c);
-        let d = tree.iter().zip(&lib).fold(0.0_f64, |m, (a, b)| m.max((a - b).abs()));
-        let teeth = tree.iter().zip(&base).fold(0.0_f64, |m, (a, b)| m.max((a - b).abs()));
-        println!("ML6 {name}: tree against library {d:.3e} (limit 1e-12), change against the default {teeth:.3e} (must exceed 1e-6)");
-        assert!(d <= 1e-12, "{name}");
-        if name != "default" {
-            assert!(teeth > 1e-6, "{name}");
-        }
-    }
 }

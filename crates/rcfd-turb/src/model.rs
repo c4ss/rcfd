@@ -3,9 +3,8 @@
 //! [`TurbulenceModel`] is what the solver layer needs from a RANS closure: one sweep per iteration on the current
 //! velocity and flux, the effective face viscosity, the eddy viscosity, the transported scalars, the wall `y+`, and the
 //! list of coefficients with their ranges so that they can be shown and edited in the settings tree. The built-in models
-//! (k-epsilon family, k-omega SST, Spalart-Allmaras) are registered under `k_epsilon`, `k_omega_sst` and
-//! `spalart_allmaras`; an external crate adds its own with [`register_model`] and selects it with
-//! `turbulence.model = "plugin"`, `turbulence.plugin = "<key>"`.
+//! (k-epsilon family, k-omega SST, Spalart-Allmaras, the LES and zero-equation closures, the Reynolds stress model) are
+//! registered under their keys; `turbulence.model = "plugin"`, `turbulence.plugin = "<key>"` selects one by key.
 
 use crate::eddy::{patch_faces, SeamDiffusivity};
 use crate::kepsilon::{KEpsilon, KEpsilonVariant, WallFunction, WallTreatment};
@@ -19,7 +18,7 @@ use rcfd_fv::convection::ConvScheme;
 use rcfd_fv::ddt::TimeScheme;
 use rcfd_fv::diffusion::GradientOptions;
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::Arc;
 
 /// A model coefficient as shown in the settings tree.
 #[derive(Debug, Clone, PartialEq)]
@@ -839,98 +838,60 @@ pub fn is_sgs_key(key: &str) -> bool {
 // ---------------------------------------------------------------- registry
 
 /// A model factory.
-pub type ModelFactory = Arc<dyn Fn(&ModelContext) -> Result<Box<dyn TurbulenceModel>> + Send + Sync>;
+type ModelFactory = fn(&ModelContext) -> Result<Box<dyn TurbulenceModel>>;
 
-struct Entry {
-    key: String,
-    doc: String,
-    factory: ModelFactory,
-}
-
-fn registry() -> &'static Mutex<Vec<Entry>> {
-    static REG: OnceLock<Mutex<Vec<Entry>>> = OnceLock::new();
-    REG.get_or_init(|| {
-        let b = |key: &str, doc: &str, f: ModelFactory| Entry {
-            key: key.into(),
-            doc: doc.into(),
-            factory: f,
-        };
-        Mutex::new(vec![
-            b(
-                "k_epsilon",
-                "k-epsilon family (standard, RNG, realizable) with wall functions",
-                Arc::new(|c| Ok(Box::new(KEpsilonModel::new(c)?) as Box<dyn TurbulenceModel>)),
-            ),
-            b(
-                "k_omega_sst",
-                "k-omega SST (Menter 2003) with automatic wall treatment",
-                Arc::new(|c| Ok(Box::new(SstModel::new(c)?) as Box<dyn TurbulenceModel>)),
-            ),
-            b(
-                "spalart_allmaras",
-                "Spalart-Allmaras one-equation model (SA-noft2, SA-neg)",
-                Arc::new(|c| Ok(Box::new(new_spalart_allmaras(c)?) as Box<dyn TurbulenceModel>)),
-            ),
-            b(
-                "smagorinsky",
-                "Smagorinsky subgrid-scale model for large-eddy simulation (transient algorithms)",
-                Arc::new(|c| Ok(Box::new(AlgebraicSgs::new(SgsKind::Smagorinsky, c)?) as Box<dyn TurbulenceModel>)),
-            ),
-            b(
-                "wale",
-                "WALE subgrid-scale model for large-eddy simulation (transient algorithms)",
-                Arc::new(|c| Ok(Box::new(AlgebraicSgs::new(SgsKind::Wale, c)?) as Box<dyn TurbulenceModel>)),
-            ),
-            b(
-                "rsm",
-                "Reynolds stress transport model (SSG or LRR-IP pressure-strain, epsilon equation; transient algorithms, no walls)",
-                Arc::new(|c| Ok(Box::new(crate::rsm::new_rsm(c)?) as Box<dyn TurbulenceModel>)),
-            ),
-            b(
-                "mixing_length",
-                "Prandtl mixing-length zero-equation closure (linear or Nikuradse profile, optional van Driest damping)",
-                Arc::new(|c| Ok(Box::new(MixingLengthModel::new(c)?) as Box<dyn TurbulenceModel>)),
-            ),
-        ])
-    })
-}
-
-/// Register (or replace) a model under `key`.
-pub fn register_model(key: &str, doc: &str, factory: ModelFactory) {
-    let mut r = registry().lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(e) = r.iter_mut().find(|e| e.key == key) {
-        e.doc = doc.into();
-        e.factory = factory;
-    } else {
-        r.push(Entry {
-            key: key.into(),
-            doc: doc.into(),
-            factory,
-        });
-    }
-}
+/// The built-in models: registry key, description and factory.
+const REGISTRY: [(&str, &str, ModelFactory); 7] = [
+    (
+        "k_epsilon",
+        "k-epsilon family (standard, RNG, realizable) with wall functions",
+        |c| Ok(Box::new(KEpsilonModel::new(c)?) as Box<dyn TurbulenceModel>),
+    ),
+    (
+        "k_omega_sst",
+        "k-omega SST (Menter 2003) with automatic wall treatment",
+        |c| Ok(Box::new(SstModel::new(c)?) as Box<dyn TurbulenceModel>),
+    ),
+    (
+        "spalart_allmaras",
+        "Spalart-Allmaras one-equation model (SA-noft2, SA-neg)",
+        |c| Ok(Box::new(new_spalart_allmaras(c)?) as Box<dyn TurbulenceModel>),
+    ),
+    (
+        "smagorinsky",
+        "Smagorinsky subgrid-scale model for large-eddy simulation (transient algorithms)",
+        |c| Ok(Box::new(AlgebraicSgs::new(SgsKind::Smagorinsky, c)?) as Box<dyn TurbulenceModel>),
+    ),
+    (
+        "wale",
+        "WALE subgrid-scale model for large-eddy simulation (transient algorithms)",
+        |c| Ok(Box::new(AlgebraicSgs::new(SgsKind::Wale, c)?) as Box<dyn TurbulenceModel>),
+    ),
+    (
+        "rsm",
+        "Reynolds stress transport model (SSG or LRR-IP pressure-strain, epsilon equation; transient algorithms, no walls)",
+        |c| Ok(Box::new(crate::rsm::new_rsm(c)?) as Box<dyn TurbulenceModel>),
+    ),
+    (
+        "mixing_length",
+        "Prandtl mixing-length zero-equation closure (linear or Nikuradse profile, optional van Driest damping)",
+        |c| Ok(Box::new(MixingLengthModel::new(c)?) as Box<dyn TurbulenceModel>),
+    ),
+];
 
 /// Keys and descriptions of the registered models.
 pub fn model_keys() -> Vec<(String, String)> {
-    let r = registry().lock().unwrap_or_else(|e| e.into_inner());
-    r.iter().map(|e| (e.key.clone(), e.doc.clone())).collect()
+    REGISTRY.iter().map(|e| (e.0.to_string(), e.1.to_string())).collect()
 }
 
 /// Is a model registered under `key`?
 pub fn is_registered(key: &str) -> bool {
-    registry()
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .iter()
-        .any(|e| e.key == key)
+    REGISTRY.iter().any(|e| e.0 == key)
 }
 
 /// Build the model registered under `key`.
 pub fn create_model(key: &str, ctx: &ModelContext) -> Result<Box<dyn TurbulenceModel>> {
-    let f = {
-        let r = registry().lock().unwrap_or_else(|e| e.into_inner());
-        r.iter().find(|e| e.key == key).map(|e| e.factory.clone())
-    };
+    let f = REGISTRY.iter().find(|e| e.0 == key).map(|e| e.2);
     match f {
         Some(f) => f(ctx),
         None => Err(Error::InvalidValue {

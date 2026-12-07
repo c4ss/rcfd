@@ -23,20 +23,14 @@ use rcfd_fv::simple::BodyForce;
 use rcfd_fv::sixdof::{patch_force_moment, Body, BodySpec, BodyState, Integrator};
 use rcfd_fv::smoothing::{smooth_displacement, PatchClass, SmoothingMethod};
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
-use rcfd_linalg::SolveControl;
 use rcfd_mesh::gen::{box_2d, box_2d_graded, Grading};
 use rcfd_mesh::motion::patch_points;
 use rcfd_mesh::{BoundarySpec, Mesh, PatchKind};
 use std::f64::consts::PI;
 use std::sync::Arc;
 
-fn tight(max_iter: usize) -> SolveControl {
-    SolveControl {
-        tol_abs: 1e-16,
-        tol_rel: 1e-13,
-        max_iter,
-    }
-}
+mod common;
+use common::tight;
 
 fn ubits(v: &[Vec3]) -> Vec<u64> {
     v.iter().flat_map(|x| x.iter().map(|y| y.to_bits())).collect()
@@ -393,255 +387,9 @@ fn coupled_step(fb: &Fb, c: &mut Coupled, dt: f64) -> Result<StepInfo, String> {
     Ok(info)
 }
 
-fn umax(flow: &PimpleSolver) -> f64 {
-    flow.u.values.iter().fold(0.0f64, |m, v| m.max(vec3::norm(*v)))
-}
-
-fn warn_at(step: usize) -> Option<LagCheck> {
-    Some(LagCheck {
-        every: 0,
-        start: step,
-        iterations: 20,
-        action: LagAction::Warn,
-    })
-}
-
-fn consistent() -> PimpleSettings {
-    let mut s = fb_settings();
-    s.consistent_correctors = true;
-    s
-}
-
 // =================================================================================================================
 // MA: the estimate on a moving mesh
 // =================================================================================================================
-
-/// ADR 0223 MA1 and MA1n: FX's step 1 taken as a moving-mesh step that does not move against the same step taken by `step`.
-#[test]
-#[cfg_attr(debug_assertions, ignore = "heavy: run in release")]
-fn ma1_ma1n_the_estimate_of_a_moving_step_that_does_not_move() {
-    let fb = Fb::new();
-    let dt = fb.forms.tau / 10.0;
-    let mut s = fb_settings();
-    s.pressure_lag_check = warn_at(1);
-    s.moving_mesh_lag = true;
-    let nf = fb.g0.mesh.n_faces();
-    // B: the fixed-mesh step
-    let mut b = fb.solver(s.clone());
-    fb.set_block(&mut b, dt);
-    b.step(dt);
-    // A: the same step as a moving-mesh step with the same geometry, no mesh flux and no wall gradients
-    let mut a = fb.solver(s.clone());
-    fb.set_block(&mut a, dt);
-    a.step_ale_with_walls(dt, fb.g0.clone(), vec![0.0; nf], Vec::new())
-        .unwrap();
-    // A': A without moving_mesh_lag
-    let mut an = s.clone();
-    an.moving_mesh_lag = false;
-    let mut a0 = fb.solver(an);
-    fb.set_block(&mut a0, dt);
-    a0.step_ale_with_walls(dt, fb.g0.clone(), vec![0.0; nf], Vec::new())
-        .unwrap();
-    let (wa, wb) = (a.lag_estimates.first().copied(), b.lag_estimates.first().copied());
-    let pmax = b.p.values.iter().fold(0.0f64, |m, x| m.max(x.abs()));
-    let du = max_du(&a.u.values, &b.u.values);
-    let dp = max_dp(&a.p.values, &b.p.values);
-    println!(
-        "MA1: moving step {wa:?}, fixed step {wb:?}; fields: max|du| {:.2e} U_t, max|dp| {:.2e} max|p|; MA1n: estimates {}, fields \
-         bit-identical to the moving step's {}",
-        du / fb.forms.u_t,
-        dp / pmax,
-        a0.lag_estimates.len(),
-        ubits(&a0.u.values) == ubits(&a.u.values) && bits(&a0.p.values) == bits(&a.p.values) && bits(&a0.phi) == bits(&a.phi)
-    );
-    let (wa, wb) = (
-        wa.expect("MA1: no estimate on the moving step"),
-        wb.expect("MA1: no estimate on the fixed step"),
-    );
-    assert!(wa.step == 1 && wb.step == 1, "MA1 steps");
-    assert!(
-        (wa.rho - wb.rho).abs() <= 1e-9 * wb.rho,
-        "MA1 rho {} {}",
-        wa.rho,
-        wb.rho
-    );
-    assert_eq!(wa.cell, wb.cell, "MA1 cell");
-    assert!(du <= 1e-12 * fb.forms.u_t && dp <= 1e-12 * pmax, "MA1 fields {du} {dp}");
-    assert!(a0.lag_estimates.is_empty(), "MA1n: an estimate without moving_mesh_lag");
-    assert_eq!(ubits(&a0.u.values), ubits(&a.u.values), "MA1n velocity");
-    assert_eq!(bits(&a0.p.values), bits(&a.p.values), "MA1n pressure");
-    assert_eq!(bits(&a0.phi), bits(&a.phi), "MA1n flux");
-}
-
-/// Result of TW-ALE (ADR 0223).
-struct TwAle {
-    rho: f64,
-    sign: f64,
-    estimate: f64,
-    cell: usize,
-}
-
-/// TW-ALE: the twin-run power iteration of ADR 0214 on the moving step 6 of the FB coupled run with `settings`, with the motion
-/// data of step 6 computed once from the base state `S` after 5 steps; E-ALE on the base step.
-fn twin_ale(fb: &Fb, settings: PimpleSettings) -> TwAle {
-    const K: usize = 60;
-    const NB: usize = 5;
-    let dt = fb.forms.tau / 10.0;
-    let mut c = coupled_start(fb, settings);
-    for n in 1..=NB {
-        let r = coupled_step(fb, &mut c, dt);
-        let um = umax(&c.flow);
-        println!(
-            "MA2s: base step {n}: {:?}, max|u|/U_t {:.4}",
-            r.as_ref().err(),
-            um / fb.forms.u_t
-        );
-        assert!(
-            r.is_ok() && um <= 10.0 * fb.forms.u_t,
-            "MA2s: base step {n} not bounded"
-        );
-    }
-    let s: PimpleState = c.flow.snapshot();
-    let g_s = c.flow.geom.clone();
-    let (st, walls) = coupled_motion(fb, &mut c, dt).expect("TW-ALE: motion of step 6");
-    // the base step from S with E-ALE
-    c.flow.settings.moving_mesh_lag = true;
-    c.flow.settings.pressure_lag_check = warn_at(NB + 1);
-    c.flow
-        .step_ale_with_walls(dt, st.geom.clone(), st.mesh_flux.clone(), walls.clone())
-        .unwrap();
-    assert!(c.flow.diverged.is_none(), "TW-ALE base step");
-    let w = c
-        .flow
-        .lag_estimates
-        .iter()
-        .find(|w| w.step == NB + 1)
-        .copied()
-        .expect("E-ALE: no estimate on the base step");
-    c.flow.settings.pressure_lag_check = None;
-    let (bu, bp, bphi) = (c.flow.u.values.clone(), c.flow.p.values.clone(), c.flow.phi.clone());
-    let vol = g_s.mesh.cell_volumes().to_vec();
-    let n = vol.len();
-    let u_t = fb.forms.u_t;
-    let ut2 = u_t * u_t;
-    let pmax = s.p.iter().fold(0.0f64, |m, x| m.max(x.abs()));
-    assert!(pmax > 0.0, "TW-ALE base pressure is zero");
-    let p2 = pmax * pmax;
-    let norm = |du: &[Vec3], dp: &[f64]| -> f64 {
-        (0..n)
-            .map(|c| vol[c] * ((du[c][0].powi(2) + du[c][1].powi(2)) / ut2 + dp[c] * dp[c] / p2))
-            .sum::<f64>()
-            .sqrt()
-    };
-    let mut seed: u64 = 0x2545F4914F6CDD1D;
-    let mut rnd = || {
-        seed ^= seed << 13;
-        seed ^= seed >> 7;
-        seed ^= seed << 17;
-        (seed >> 11) as f64 / (1u64 << 53) as f64 - 0.5
-    };
-    let mut du: Vec<Vec3> = Vec::with_capacity(n);
-    let mut dp: Vec<f64> = Vec::with_capacity(n);
-    for _ in 0..n {
-        dp.push(rnd() * pmax);
-        du.push([rnd() * u_t, rnd() * u_t, 0.0]);
-    }
-    let mut dphi = vec![0.0; c.flow.phi.len()];
-    let d0 = norm(&du, &dp);
-    du.iter_mut().for_each(|v| *v = vec3::scale(*v, 1.0 / d0));
-    dp.iter_mut().for_each(|x| *x /= d0);
-    let eps = 1e-7 * norm(&s.u, &s.p);
-    let (mut logs, mut signs) = (Vec::new(), Vec::new());
-    for _ in 0..K {
-        let mut stk = s.clone();
-        for c in 0..n {
-            for k in 0..2 {
-                stk.u[c][k] += eps * du[c][k];
-                stk.hist_u[k].old[c] = stk.u[c][k];
-            }
-            stk.p[c] += eps * dp[c];
-        }
-        for (f, d) in dphi.iter().enumerate() {
-            stk.phi[f] += eps * d;
-        }
-        stk.phi_hist.old = stk.phi.clone();
-        c.flow.geom = g_s.clone();
-        c.flow.restore(&stk).unwrap();
-        c.flow
-            .step_ale_with_walls(dt, st.geom.clone(), st.mesh_flux.clone(), walls.clone())
-            .unwrap();
-        assert!(c.flow.diverged.is_none(), "TW-ALE perturbed step");
-        let tu: Vec<Vec3> = (0..n)
-            .map(|i| vec3::scale(vec3::sub(c.flow.u.values[i], bu[i]), 1.0 / eps))
-            .collect();
-        let tp: Vec<f64> = (0..n).map(|i| (c.flow.p.values[i] - bp[i]) / eps).collect();
-        let tphi: Vec<f64> = c.flow.phi.iter().zip(&bphi).map(|(a, b)| (a - b) / eps).collect();
-        let nt = norm(&tu, &tp);
-        let ip: f64 = (0..n)
-            .map(|i| vol[i] * ((tu[i][0] * du[i][0] + tu[i][1] * du[i][1]) / ut2 + tp[i] * dp[i] / p2))
-            .sum();
-        let nd = norm(&du, &dp);
-        logs.push((nt / nd).ln());
-        signs.push(ip.signum());
-        du = tu.iter().map(|v| vec3::scale(*v, 1.0 / nt)).collect();
-        dp = tp.iter().map(|x| x / nt).collect();
-        dphi = tphi.iter().map(|x| x / nt).collect();
-    }
-    let tail = &logs[K / 2..];
-    TwAle {
-        rho: (tail.iter().sum::<f64>() / tail.len() as f64).exp(),
-        sign: signs[K / 2..].iter().sum::<f64>() / (K - K / 2) as f64,
-        estimate: w.rho,
-        cell: w.cell,
-    }
-}
-
-fn report_tw(fb: &Fb, id: &str, t: &TwAle) {
-    let x = fb.g0.mesh.cell_centres()[t.cell];
-    println!(
-        "{id}: TW-ALE |rho| {:.5} sign {:+.3}; E-ALE {:.5} at cell {} ({:.5}, {:.5}); E-ALE against |rho| {:+.4} (ADR 0214 D1 3.15959, \
-         L1 3.30207, F1 tau/10 0.91984, F3 0.91697)",
-        t.rho,
-        t.sign,
-        t.estimate,
-        t.cell,
-        x[0],
-        x[1],
-        (t.estimate - t.rho) / t.rho
-    );
-}
-
-/// ADR 0223 MA2s and MA2: the estimate of the moving step 6 of the FB coupled run against the step's own twin-run radius.
-#[test]
-#[cfg_attr(debug_assertions, ignore = "heavy: run in release")]
-fn ma2_the_estimate_of_a_moving_step_predicts_its_growth() {
-    let fb = Fb::new();
-    let t = twin_ale(&fb, fb_settings());
-    report_tw(&fb, "MA2", &t);
-    assert!(
-        (t.rho - 3.15959).abs() <= 0.10 * 3.15959 && t.sign <= -0.5,
-        "MA2 |rho| {} sign {}",
-        t.rho,
-        t.sign
-    );
-    assert!(
-        (t.estimate - t.rho).abs() <= 0.10 * t.rho,
-        "MA2 E-ALE {} |rho| {}",
-        t.estimate,
-        t.rho
-    );
-}
-
-/// ADR 0223 MA2c: MA2 with the consistent correctors.
-#[test]
-#[cfg_attr(debug_assertions, ignore = "heavy: run in release")]
-fn ma2c_the_moving_step_with_the_consistent_correctors() {
-    let fb = Fb::new();
-    let t = twin_ale(&fb, consistent());
-    report_tw(&fb, "MA2c", &t);
-    assert!(t.rho < 1.0, "MA2c |rho| {}", t.rho);
-    assert!(t.estimate < 1.0, "MA2c E-ALE {}", t.estimate);
-}
 
 /// The FB coupled run of MA3: 100 steps at `tau/10`, stopped at the first failure. Returns `(failure, history of (t, U), continuity)`.
 #[allow(clippy::type_complexity)]
@@ -659,55 +407,6 @@ fn coupled_run(fb: &Fb, c: &mut Coupled) -> (Option<(usize, String)>, Vec<(f64, 
         }
     }
     (None, hist, cont, p_iters)
-}
-
-/// ADR 0223 MA3: the adaptive count on the moving mesh of the FB coupled run.
-#[test]
-#[cfg_attr(debug_assertions, ignore = "heavy: run in release")]
-fn ma3_the_adaptive_count_on_a_moving_mesh() {
-    let fb = Fb::new();
-    let mut s = fb_settings();
-    s.corrector_control = Some(CorrectorControl::registered());
-    s.moving_mesh_lag = true;
-    let mut c = coupled_start(&fb, s);
-    let (fail, hist, cont, p_iters) = coupled_run(&fb, &mut c);
-    let r = &c.flow.correctors;
-    for e in &r.estimates {
-        println!(
-            "MA3 estimate: step {}, count {}, rho {:.4}, cap-bound {}, monitor {}, dt-triggered {}, evaluations {}",
-            e.step, e.correctors, e.rho, e.cap_bound, e.triggered, e.dt_triggered, e.evaluations
-        );
-    }
-    let a1 = hist.last().map_or(f64::NAN, |h| h.1 / fb.forms.u_t);
-    for t in [1usize, 2, 5] {
-        if let Some((time, uu)) = hist.get(10 * t - 1) {
-            println!(
-                "MA3 approach: t = {:.0} tau: U/U_t {:.5}",
-                time / fb.forms.tau,
-                uu / fb.forms.u_t
-            );
-        }
-    }
-    println!(
-        "MA3: failure {fail:?}; steps {}; record: steps {}, mean count {:.3}, max {}, last {}, estimates {}, cap-bound {}; \
-         U(10 tau)/U_t {a1:.5} (limit |. - 1| <= 0.02); continuity {cont:.2e} (limit 1e-10); pressure iterations {p_iters} (ADR 0214 \
-         A1c: 2434)",
-        hist.len(),
-        r.steps,
-        r.mean(),
-        r.max,
-        r.last,
-        r.estimates.len(),
-        r.cap_bound
-    );
-    let first = r.estimates.first().copied().expect("MA3: no estimate");
-    assert!(
-        first.step == 1 && !first.cap_bound && first.correctors >= 3 && first.rho <= 0.5,
-        "MA3 (i) {first:?}"
-    );
-    assert!(fail.is_none(), "MA3 (ii) {fail:?}");
-    assert!((a1 - 1.0).abs() <= 0.02, "MA3 (iii) A1 {a1}");
-    assert!(cont <= 1e-10, "MA3 (iii) A3 {cont}");
 }
 
 /// ADR 0223 MA3n: MA3 without `moving_mesh_lag`: no estimate on the moving mesh, and the known miss of F-244.
@@ -728,41 +427,6 @@ fn ma3n_without_the_flag_the_adaptive_count_is_not_used_on_a_moving_mesh() {
     );
     assert!(r.steps == 0 && r.estimates.is_empty(), "MA3n record");
     assert!(fail.is_some(), "MA3n: the run did not fail within 100 steps");
-}
-
-/// ADR 0223 MA4: the pre-run estimate of the first moving step against the step's own estimate.
-#[test]
-#[cfg_attr(debug_assertions, ignore = "heavy: run in release")]
-fn ma4_the_pre_run_estimate_of_a_moving_step() {
-    let fb = Fb::new();
-    let dt = fb.forms.tau / 10.0;
-    let mut c = coupled_start(&fb, fb_settings());
-    let (st, walls) = coupled_motion(&fb, &mut c, dt).unwrap();
-    let before = c.flow.snapshot();
-    let pre = c
-        .flow
-        .lag_preflight_moving(dt, 20, st.geom.clone(), st.mesh_flux.clone(), walls.clone());
-    let after = c.flow.snapshot();
-    let unchanged = ubits(&before.u) == ubits(&after.u)
-        && bits(&before.p) == bits(&after.p)
-        && bits(&before.phi) == bits(&after.phi)
-        && before.time.to_bits() == after.time.to_bits()
-        && before.step_no == after.step_no
-        && c.flow.lag_estimates.is_empty();
-    c.flow.settings.moving_mesh_lag = true;
-    c.flow.settings.pressure_lag_check = warn_at(1);
-    c.flow.step_ale_with_walls(dt, st.geom, st.mesh_flux, walls).unwrap();
-    let real = c.flow.lag_estimates.first().copied();
-    println!(
-        "MA4: preflight {pre:?}; the real step's estimate {real:?}; the solver unchanged by the preflight {unchanged}"
-    );
-    let pre = pre.expect("MA4: no preflight estimate");
-    let real = real.expect("MA4: no estimate on the real step");
-    assert_eq!(pre.step, 1, "MA4 step");
-    assert_eq!(pre.rho.to_bits(), real.rho.to_bits(), "MA4 rho");
-    assert_eq!(pre.cell, real.cell, "MA4 cell");
-    assert!(unchanged, "MA4: the preflight changed the solver");
-    assert!((pre.rho - 3.30207).abs() <= 0.10 * 3.30207, "MA4 rho {}", pre.rho);
 }
 
 // =================================================================================================================
@@ -841,8 +505,8 @@ fn s0p_sps_s1p_steady_state_on_periodic_faces_defective_setup() {
     }
     let (u_a, p_a) = (flow.u.values.clone(), flow.p.values.clone());
     flow.restore(&s0).unwrap();
-    flow.settings.consistent_correctors = true;
-    flow.settings.consistent_periodic = true;
+    flow.settings.consistent.enabled = true;
+    flow.settings.consistent.periodic = true;
     let (mut du_b, mut dp_b) = (0.0f64, 0.0f64);
     for _ in 0..50 {
         flow.step(dt);
@@ -911,8 +575,8 @@ fn spx_arm(settings: &PimpleSettings) -> (f64, f64) {
 fn spx_seam_cells_behave_as_interior_cells() {
     let d = spx_arm(&fb_settings());
     let mut s = fb_settings();
-    s.consistent_correctors = true;
-    s.consistent_periodic = true;
+    s.consistent.enabled = true;
+    s.consistent.periodic = true;
     let c = spx_arm(&s);
     println!(
         "SPx: default max|du| {:.2e} U0, max|dp| {:.2e} of the range; consistent max|du| {:.2e} U0 (limit max(1e-10, 10 x the \
@@ -1004,8 +668,8 @@ fn s0b_sbs_s1b_s1bh_steady_state_with_a_body_force_defective_setup() {
     let (u_a, p_a) = (flow.u.values.clone(), flow.p.values.clone());
     // B: the static body force with the consistent correctors
     flow.restore(&s0).unwrap();
-    flow.settings.consistent_correctors = true;
-    flow.settings.consistent_body_force = true;
+    flow.settings.consistent.enabled = true;
+    flow.settings.consistent.body_force = true;
     let (mut du_b, mut dp_b) = (0.0f64, 0.0f64);
     for _ in 0..50 {
         flow.step(dt);
@@ -1118,8 +782,8 @@ fn s_p3_steady_state_on_periodic_faces_without_the_pressure_level_known_miss() {
         .fold(0.0f64, f64::max);
     let p_s0 = mean_removed(&a);
     let mut s = fb_settings();
-    s.consistent_correctors = true;
-    s.consistent_periodic = true;
+    s.consistent.enabled = true;
+    s.consistent.periodic = true;
     let mut b = spc_solver(1, s);
     b.restore(&s0).unwrap();
     let (mut du_a, mut dp_a) = (0.0f64, 0.0f64);
@@ -1184,8 +848,8 @@ fn s_p2_steady_state_on_periodic_faces_against_the_default_branch_defective_setu
         .filter_map(|(i, q)| q.map(|q| (s0.p[own[q]] - s0.p[own[ni + i]]).abs()))
         .fold(0.0f64, f64::max);
     let mut s = fb_settings();
-    s.consistent_correctors = true;
-    s.consistent_periodic = true;
+    s.consistent.enabled = true;
+    s.consistent.periodic = true;
     let mut b = spc_solver(1, s);
     b.restore(&s0).unwrap();
     let mut others = vec![(b, None)];
@@ -1224,8 +888,8 @@ fn s_b2_steady_state_with_a_body_force_against_the_default_branch() {
     let rg = range(&s0.p);
     let us = s0.u.iter().fold(0.0f64, |m, v| m.max(vec3::norm(*v)));
     let mut s = fb_settings();
-    s.consistent_correctors = true;
-    s.consistent_body_force = true;
+    s.consistent.enabled = true;
+    s.consistent.body_force = true;
     let mut b = sbc_solver_a(s.clone(), A_SB2);
     b.restore(&s0).unwrap();
     let mut bh = sbc_solver_a(s, A_SB2);
@@ -1260,8 +924,8 @@ fn spx2_seam_cells_behave_as_interior_cells_without_the_carry_over() {
     let mut s = fb_settings();
     s.ddt_correction = false;
     let d = spx_arm(&s);
-    s.consistent_correctors = true;
-    s.consistent_periodic = true;
+    s.consistent.enabled = true;
+    s.consistent.periodic = true;
     let c = spx_arm(&s);
     println!(
         "SPx2: default max|du| {:.2e} U0, max|dp| {:.2e} of the range; consistent max|du| {:.2e} U0 (limit max(1e-10, 10 x the \
@@ -1298,9 +962,9 @@ fn box_solver(periodic: bool, settings: PimpleSettings) -> PimpleSolver {
 
 fn with_flags(consistent: bool, periodic: bool, body: bool) -> PimpleSettings {
     let mut s = PimpleSettings::piso(0.01);
-    s.consistent_correctors = consistent;
-    s.consistent_periodic = periodic;
-    s.consistent_body_force = body;
+    s.consistent.enabled = consistent;
+    s.consistent.periodic = periodic;
+    s.consistent.body_force = body;
     s
 }
 
@@ -1445,6 +1109,6 @@ fn msg1_the_raise_message_names_the_short_waves_and_the_consistent_correctors() 
 #[test]
 fn n1_the_new_options_are_off_by_default() {
     for s in [PimpleSettings::piso(0.01), PimpleSettings::pimple(0.01, 3)] {
-        assert!(!s.consistent_correctors && !s.consistent_periodic && !s.consistent_body_force && !s.moving_mesh_lag);
+        assert!(!s.consistent.enabled && !s.consistent.periodic && !s.consistent.body_force);
     }
 }

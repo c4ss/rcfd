@@ -482,16 +482,10 @@ pub struct SimpleSolver {
     pub pseudo_scale_history: Vec<f64>,
     /// Normalisation of the momentum residual (default [`ResidualNorm::Reference`], the historical definition).
     pub residual_norm: ResidualNorm,
-    /// Record the residual parts of every momentum component in every iteration (diagnostic, off by default).
-    pub record_parts: bool,
     /// ADR 0943 O1 (opt-in): precondition the pressure CG with the aggregation AMG of `rcfd_linalg::amg` instead of DIC.
     /// It changes the iterates (a different linear solve to the same tolerance), so it is off by default; `false` leaves
     /// every result unchanged. Not set by the case file.
     pub amg_pressure: bool,
-    /// Residual parts per iteration and active component (filled when `record_parts` is on).
-    pub parts_history: Vec<Vec<ResidualParts>>,
-    /// Parts of the initial pressure-equation residual per iteration (filled when `record_parts` is on).
-    pub pressure_parts_history: Vec<Option<ResidualParts>>,
     /// Bulk-velocity driver for periodic flows.
     pub driver: Option<MeanVelocityDriver>,
     /// Wall pressure used by the cell gradients next to fixed-velocity walls with a body force: chosen so that the
@@ -514,10 +508,6 @@ pub struct SimpleSolver {
     /// a body force acts. Off by default (every earlier case bit-identical); the API switches it on for MRF zones with
     /// `cyclic_seams`.
     pub coupled_offdiag_in_h1: bool,
-    /// Test-only route of ADR 0117 (its case key was removed under rule b): the API ORs this into `coupled_offdiag_in_h1` in every
-    /// step, so a test can keep F1 on through `Simulation::step()`. Not read by this crate; default false.
-    #[doc(hidden)]
-    pub cyclic_partner_in_h1_test_only: bool,
     /// Make the H operator consistent with the component-averaged diagonal `a_p`: in cells where the component
     /// matrices have different diagonals (a symmetry plane puts a Dirichlet term on the normal component only) the
     /// H of component `k` gets `(a_p - a_k) u_k`, as OpenFOAM's `fvMatrix::H` does. Without it the converged
@@ -549,24 +539,6 @@ pub struct SimpleSolver {
     /// where internal faces carry `rAU`, and the first iteration after a boundary pressure change puts `(rAtU - rAU) grad(p_old)`
     /// into the cell velocity next to the boundary uncompensated. `false` (default) leaves the solver unchanged.
     pub simplec_boundary_compensation: bool,
-    /// Frozen slope-limiter factors of the `linear_upwind` momentum convection, one vector per Cartesian component (ADR 0110): with `Some`
-    /// the kernel uses these factors instead of recomputing `linear_upwind_limiter` from the iterate, which removes the limiter's switching
-    /// between branches from the outer iteration. `None` (default) leaves the solver unchanged.
-    pub frozen_limiter: Option<[Vec<f64>; 3]>,
-    /// Diagnostic hook on the momentum convection gradient (ADR 0111): called per component with the cell values, the boundary values
-    /// and the (limited) gradient the high-order correction uses, which it may change. `None` (default) leaves the solver unchanged.
-    pub conv_gradient_hook: Option<ConvGradientHook>,
-    /// Test-only localisation hook of ADR 0175: per-cell regions in which the momentum convection deferred correction
-    /// (`conv`) or the explicit non-orthogonal Laplacian correction (`lap`) is removed. `None` (default) leaves the solver
-    /// unchanged. Not set by the API.
-    #[doc(hidden)]
-    pub high_order_mask_test_only: Option<HighOrderMask>,
-    /// Test-only under-relaxed deferred correction of ADR 0177 (ADR 0111 F-R): with `Some(beta)` the momentum convection
-    /// correction source `c(u)` (the right-hand side beyond the upwind one) of every cell is relaxed,
-    /// `c = c_prev + beta (c(u) - c_prev)`, the first relaxed iteration taking `c(u)`. `None` (default) leaves the solver
-    /// unchanged and clears the state. Not set by the API.
-    #[doc(hidden)]
-    pub deferred_correction_relaxation_test_only: Option<f64>,
     /// Pressure-interpolation variant (ADR 0193, case value `solver.pressure_interpolation`): the face pressures of the Green-Gauss
     /// cell gradients and, for `BodyForceWeighted`, the non-orthogonal correction gradients and the body-force part of the face flux.
     /// `Linear` (default) leaves the solver unchanged.
@@ -576,19 +548,8 @@ pub struct SimpleSolver {
     pub gradient_momentum: Option<GradientOptions>,
     /// Gradient options of the explicit non-orthogonal flux of the pressure equation, of the flux correction's internal faces and of
     /// the SIMPLEC non-orthogonal compensation (ADR 0204, `solver.gradient_equations.pressure`); `None` (default) leaves them
-    /// unchanged. They act only with `non_orth_correctors > 0`, and not on the implicit solve of `implicit_non_orth_pressure`
-    /// (ADR 0198, not set by the API), which keeps its own operator.
+    /// unchanged. They act only with `non_orth_correctors > 0`.
     pub gradient_pressure: Option<GradientOptions>,
-    /// Solve the pressure equation with its non-orthogonal part implicit (ADR 0198, F-285): with `true` and
-    /// `settings.non_orth_correctors > 0` the equation `A p = b_N(p) - D(HbyA)` that the corrector passes iterate on is solved by
-    /// [`crate::pressure::solve_pressure_implicit_non_orth`] in place of those passes (with `BodyForceWeighted` its V2-c gradient),
-    /// so its fixed points are those of the corrector passes. The deferred correction diverges where its step has an eigenvalue
-    /// below -1 (F-208's warped mesh W from n = 32); the implicit solve does not. Ignored without correctors; periodic faces are
-    /// not supported (panics); the linear-solver device is not used by it. F-285's fix is this field together with
-    /// `reconstructed_correction`. `false` (default) leaves the solver unchanged. Not set by the API.
-    pub implicit_non_orth_pressure: bool,
-    /// State of `deferred_correction_relaxation_test_only`: the relaxed correction of each component.
-    dc_state: [Vec<f64>; 3],
     /// Relaxed jump per face consistent with the relaxed pressure (face-jump hook state).
     jump_state: Vec<f64>,
     iteration: usize,
@@ -598,43 +559,6 @@ pub struct SimpleSolver {
     /// `rAU / rAtU` of the previous iteration (wall pressure extrapolation with body forces).
     body_ratio: Vec<f64>,
 }
-
-/// Regions of [`SimpleSolver::high_order_mask_test_only`] (ADR 0175), one entry per cell. A face is masked for a term iff its
-/// owner or neighbour is in that term's region; a periodic face also iff the owner of its partner face is.
-#[doc(hidden)]
-#[derive(Debug, Clone, PartialEq)]
-pub struct HighOrderMask {
-    /// Cells whose faces carry no convection deferred correction (internal high-order and periodic central corrections).
-    pub conv: Vec<bool>,
-    /// Cells whose faces carry no explicit non-orthogonal correction in the momentum Laplacian.
-    pub lap: Vec<bool>,
-}
-
-impl HighOrderMask {
-    /// Per-face mask of a per-cell region (the face rule above).
-    pub fn face_mask(geom: &FvGeometry, region: &[bool]) -> Vec<bool> {
-        let mesh = &geom.mesh;
-        let (own, nei) = (mesh.owner(), mesh.neighbour());
-        let n_int = geom.n_internal;
-        let mut m: Vec<bool> = (0..mesh.n_faces())
-            .map(|f| region[own[f]] || (f < n_int && region[nei[f]]))
-            .collect();
-        for (pi, patch) in mesh.patches().iter().enumerate() {
-            let Some(map) = &geom.periodic_partner[pi] else {
-                continue;
-            };
-            for (j, f) in patch.faces().enumerate() {
-                if region[own[map[j]]] {
-                    m[f] = true;
-                }
-            }
-        }
-        m
-    }
-}
-
-/// Diagnostic hook of [`SimpleSolver::conv_gradient_hook`]: (component, cell values, boundary values, convection gradient).
-pub type ConvGradientHook = Box<dyn Fn(usize, &[f64], &[f64], &mut [Vec3]) + Send + Sync>;
 
 /// Restartable solver state (everything that influences later iterations).
 #[derive(Debug, Clone, PartialEq)]
@@ -745,30 +669,20 @@ impl SimpleSolver {
             linear_upwind_limiter: None,
             reconstructed_correction: false,
             simplec_boundary_compensation: false,
-            frozen_limiter: None,
-            conv_gradient_hook: None,
-            high_order_mask_test_only: None,
-            deferred_correction_relaxation_test_only: None,
             pressure_interpolation: PressureInterpolation::Linear,
             gradient_momentum: None,
             gradient_pressure: None,
-            implicit_non_orth_pressure: false,
-            dc_state: [Vec::new(), Vec::new(), Vec::new()],
             jump_state: Vec::new(),
             pseudo: None,
             pseudo_control: None,
             pseudo_scale_history: Vec::new(),
             residual_norm: ResidualNorm::Reference,
-            record_parts: false,
             amg_pressure: false,
-            parts_history: Vec::new(),
-            pressure_parts_history: Vec::new(),
             driver: None,
             wall_pressure_trapezoid: false,
             coupled_body_pair_mean: false,
             conv_flux_offset: None,
             coupled_offdiag_in_h1: false,
-            cyclic_partner_in_h1_test_only: false,
             component_diag_correction: false,
             iteration: 0,
             wall_grad: Vec::new(),
@@ -901,7 +815,6 @@ impl SimpleSolver {
         let mut h1 = vec![0.0; n];
         let mut n_active = 0.0;
         let mut res_u: f64 = 0.0;
-        let mut parts_now: Vec<ResidualParts> = Vec::new();
         let mut scaled_parts: Vec<ResidualParts> = Vec::new();
         let mut comp_diag: Vec<Vec<f64>> = vec![Vec::new(); 3];
         let mut comp_x: Vec<Vec<f64>> = vec![Vec::new(); 3];
@@ -915,12 +828,6 @@ impl SimpleSolver {
         } else {
             Vec::new()
         };
-        let ho_masks: Option<(Vec<bool>, Vec<bool>)> = self.high_order_mask_test_only.as_ref().map(|m| {
-            (
-                HighOrderMask::face_mask(&g, &m.conv),
-                HighOrderMask::face_mask(&g, &m.lap),
-            )
-        });
         for k in 0..3 {
             if !g.active[k] {
                 continue;
@@ -935,12 +842,9 @@ impl SimpleSolver {
             } else {
                 None
             };
-            let mut limited = match (self.linear_upwind_limiter, &grad) {
+            let limited = match (self.linear_upwind_limiter, &grad) {
                 (Some(kind), Some(gr)) if s.convection == ConvScheme::LinearUpwind => {
-                    let psi = match &self.frozen_limiter {
-                        Some(f) => f[k].clone(),
-                        None => crate::gradient::limiter(&g, &cells, &bvals, gr, kind),
-                    };
+                    let psi = crate::gradient::limiter(&g, &cells, &bvals, gr, kind);
                     Some(
                         gr.iter()
                             .zip(&psi)
@@ -950,68 +854,25 @@ impl SimpleSolver {
                 }
                 _ => None,
             };
-            if let (Some(hook), Some(gr)) = (&self.conv_gradient_hook, &grad) {
-                let mut v = limited.take().unwrap_or_else(|| gr.clone());
-                hook(k, &cells, &bvals, &mut v);
-                limited = Some(v);
-            }
-            let mut m = match &ho_masks {
-                None => convection(
-                    &g,
-                    &phi_conv,
-                    &cells,
-                    &bc,
-                    s.convection,
-                    limited.as_deref().or(grad.as_deref()),
-                ),
-                Some((fc, _)) => crate::convection::convection_masked(
-                    &g,
-                    &phi_conv,
-                    &cells,
-                    &bc,
-                    s.convection,
-                    limited.as_deref().or(grad.as_deref()),
-                    fc,
-                ),
-            };
-            match self.deferred_correction_relaxation_test_only {
-                None => self.dc_state[k].clear(),
-                Some(beta) => {
-                    let m_up = convection(&g, &phi_conv, &cells, &bc, ConvScheme::Upwind, None);
-                    let first = self.dc_state[k].len() != n;
-                    let mut c_new = vec![0.0; n];
-                    for c in 0..n {
-                        let cu = m.b[c] - m_up.b[c];
-                        c_new[c] = if first {
-                            cu
-                        } else {
-                            self.dc_state[k][c] + beta * (cu - self.dc_state[k][c])
-                        };
-                        m.b[c] = m_up.b[c] + c_new[c];
-                    }
-                    self.dc_state[k] = c_new;
-                }
-            }
+            let mut m = convection(
+                &g,
+                &phi_conv,
+                &cells,
+                &bc,
+                s.convection,
+                limited.as_deref().or(grad.as_deref()),
+            );
             lag_boundary_inflow(&g, &phi_conv, &cells, &bc, &mut m);
-            match &ho_masks {
-                // ADR 0204 K3: the gradient options of the momentum Laplacian (`None`: the plain Laplacian)
-                None => m.add(&laplacian_opt(
-                    &g,
-                    &gamma_nu,
-                    &bc,
-                    grad.as_deref(),
-                    &cells,
-                    &bvals,
-                    self.gradient_momentum,
-                )),
-                Some((_, fl)) => m.add(&crate::diffusion::laplacian_masked(
-                    &g,
-                    &gamma_nu,
-                    &bc,
-                    grad.as_deref(),
-                    fl,
-                )),
-            }
+            // ADR 0204 K3: the gradient options of the momentum Laplacian (`None`: the plain Laplacian)
+            m.add(&laplacian_opt(
+                &g,
+                &gamma_nu,
+                &bc,
+                grad.as_deref(),
+                &cells,
+                &bvals,
+                self.gradient_momentum,
+            ));
             if let Some(sink) = &self.sink {
                 for c in 0..n {
                     m.a.diag[c] += sink[c] * vol[c];
@@ -1060,11 +921,8 @@ impl SimpleSolver {
                     sys.b[c] += vol[c] * bf.cell[c][k];
                 }
             }
-            let r_k = if self.record_parts || self.residual_norm != ResidualNorm::Reference {
+            let r_k = if self.residual_norm != ResidualNorm::Reference {
                 let parts = residual_parts(&sys, &cells);
-                if self.record_parts {
-                    parts_now.push(parts);
-                }
                 scaled_parts.push(parts);
                 match self.residual_norm {
                     ResidualNorm::Reference => normalised_residual(&sys, &cells),
@@ -1178,9 +1036,7 @@ impl SimpleSolver {
         let mut phi_hby_a = face_flux(&g, &hby_a0, &hb);
         // ADR 0234 D1 to D3: the flux of the fluid-solid faces at the surface crossing, the volume source of the solid cells
         let ib_src = self.immersed.as_ref().and_then(|ib| {
-            let plain = bfw.is_none()
-                && self.gradient_pressure.is_none()
-                && !(self.implicit_non_orth_pressure && s.non_orth_correctors > 0);
+            let plain = bfw.is_none() && self.gradient_pressure.is_none();
             ib.reconstruct_face_flux(&hby_a0, &mut phi_hby_a, plain)
         });
         if let Some(bf) = &body {
@@ -1255,31 +1111,10 @@ impl SimpleSolver {
             amg: self.amg_pressure,
             linear: s.linear,
         };
-        let want_parts = self.record_parts || self.residual_norm == ResidualNorm::Scaled;
-        let implicit = self.implicit_non_orth_pressure && s.non_orth_correctors > 0;
+        let want_parts = self.residual_norm == ResidualNorm::Scaled;
         // ADR 0204 K3: the gradient options of the pressure equation (`None`: the equation as before)
         let gp = self.gradient_pressure;
         let (res_p, p_iters, p_parts) = match (&bfw, gp) {
-            // ADR 0198: the non-orthogonal part implicit (its own operator, without the gradient options)
-            (None, _) if implicit => {
-                let (r, it) = crate::pressure::solve_pressure_implicit_non_orth(
-                    &g, &gamma_p, &pbc, &phi_hby_a, &mut p_new, &controls, None,
-                );
-                (r, it, None)
-            }
-            (Some(w), _) if implicit => {
-                let grad = |p: &[f64]| Self::bfw_least_squares(&g, &pbc, w, p);
-                let (r, it) = crate::pressure::solve_pressure_implicit_non_orth(
-                    &g,
-                    &gamma_p,
-                    &pbc,
-                    &phi_hby_a,
-                    &mut p_new,
-                    &controls,
-                    Some(&grad),
-                );
-                (r, it, None)
-            }
             (None, None) => solve_pressure_parts_src(
                 &g,
                 &gamma_p,
@@ -1341,9 +1176,6 @@ impl SimpleSolver {
             }
             _ => res_p,
         };
-        if self.record_parts {
-            self.pressure_parts_history.push(p_parts);
-        }
         // flux correction: phi = phiHbyA - rAtU_f snGrad(p) |S|
         // ADR 0193 V2-c: with the body-force-weighted variant the non-orthogonal part takes its gradient
         // ADR 0204 K3: with the pressure equation's gradient options the internal faces follow them too
@@ -1458,9 +1290,6 @@ impl SimpleSolver {
             res_u,
             res_p,
         };
-        if self.record_parts {
-            self.parts_history.push(parts_now);
-        }
         if let Some(c) = self.pseudo_control.as_mut() {
             self.pseudo_scale_history.push(c.scale);
             c.update(res_u.max(res_p));

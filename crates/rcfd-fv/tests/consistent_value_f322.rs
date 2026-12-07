@@ -54,78 +54,6 @@ fn only_enabled() -> ConsistentCorrectors {
     }
 }
 
-/// ADR 0258 V1: the value, its default, the older fields read together with it, and the setter.
-#[test]
-fn v1_one_value_carries_the_flags() {
-    for s in [PimpleSettings::piso(0.01), PimpleSettings::pimple(0.01, 3)] {
-        assert_eq!(s.consistent, ConsistentCorrectors::default());
-        let c = s.consistent;
-        assert!(
-            !c.enabled && !c.periodic && !c.body_force && !c.non_orthogonal && !c.component_diagonal && !c.face_jump
-        );
-        assert!(!s.consistent_correctors && !s.consistent_periodic && !s.consistent_body_force);
-        assert_eq!(s.consistent_flags(), ConsistentCorrectors::default());
-    }
-    // the older fields alone
-    for (a, b, c) in [
-        (true, false, false),
-        (true, true, false),
-        (true, false, true),
-        (true, true, true),
-        (false, true, true),
-    ] {
-        let mut s = PimpleSettings::piso(0.01);
-        s.consistent_correctors = a;
-        s.consistent_periodic = b;
-        s.consistent_body_force = c;
-        assert_eq!(
-            s.consistent_flags(),
-            ConsistentCorrectors {
-                enabled: a,
-                periodic: b,
-                body_force: c,
-                ..Default::default()
-            }
-        );
-        assert_eq!(
-            s.consistent,
-            ConsistentCorrectors::default(),
-            "the older fields do not write the value"
-        );
-    }
-    // the value alone
-    let c = ConsistentCorrectors {
-        enabled: true,
-        periodic: false,
-        body_force: true,
-        non_orthogonal: true,
-        component_diagonal: false,
-        face_jump: true,
-    };
-    assert_eq!(with_value(c).consistent_flags(), c);
-    // the setter: the value and the older fields
-    for c in [
-        c,
-        ConsistentCorrectors::all(),
-        ConsistentCorrectors::default(),
-        only_enabled(),
-    ] {
-        let mut s = PimpleSettings::piso(0.01);
-        s.consistent_correctors = true;
-        s.consistent_periodic = true;
-        s.consistent_body_force = true;
-        s.set_consistent(c);
-        assert_eq!(s.consistent_flags(), c);
-        assert_eq!(s.consistent, c);
-        assert_eq!(
-            (s.consistent_correctors, s.consistent_periodic, s.consistent_body_force),
-            (c.enabled, c.periodic, c.body_force)
-        );
-    }
-    let a = ConsistentCorrectors::all();
-    assert!(a.enabled && a.periodic && a.body_force && a.non_orthogonal && a.component_diagonal && a.face_jump);
-}
-
 /// The 13 rows of ADR 0258 V2: the refusal, the flags and the context that produce it first, its stage, flag and setting.
 #[allow(clippy::type_complexity)]
 fn rows() -> Vec<(
@@ -560,12 +488,10 @@ fn r4_the_flags_accept_their_combinations() {
     let s = with_value(flag(&|c| c.face_jump = true));
     assert!(one_step("R4 face jump", jump(box_solver(false, s.clone())), Via::Step).is_none());
     assert!(one_step("R4 face jump (hook)", box_solver(false, s), Via::HookJump).is_none());
-    // the flags of ADR 0223 through the value alone (the older fields stay false)
+    // the flags of ADR 0223 through the value
     let s = with_value(flag(&|c| c.periodic = true));
-    assert!(!s.consistent_correctors && !s.consistent_periodic);
     assert!(one_step("R4 periodic", box_solver(true, s), Via::Step).is_none());
     let s = with_value(flag(&|c| c.body_force = true));
-    assert!(!s.consistent_correctors && !s.consistent_body_force);
     assert!(one_step("R4 body force", body(box_solver(false, s.clone())), Via::Step).is_none());
     assert!(one_step("R4 body force (hook)", box_solver(false, s), Via::HookForce).is_none());
     // every flag, every accepted setting at once

@@ -5,7 +5,7 @@
 //! bit-identical with the flags given through the value and with the new flags added; LN: the pressure-lag estimate with X1.
 
 use rcfd_core::vec3::{self, Vec3};
-use rcfd_fv::bc::{FixedValue, Profile};
+use rcfd_fv::bc::FixedValue;
 use rcfd_fv::convection::ConvScheme;
 use rcfd_fv::lumped::FaceJump;
 use rcfd_fv::pimple::{
@@ -13,24 +13,17 @@ use rcfd_fv::pimple::{
 };
 use rcfd_fv::simple::BodyForce;
 use rcfd_fv::{FvGeometry, ScalarField, Symmetry, VectorField};
-use rcfd_linalg::SolveControl;
 use rcfd_mesh::gen::{box_2d_graded, warp, Grading};
-use std::f64::consts::PI;
 use std::sync::Arc;
+
+mod common;
+use common::tight;
 
 const NU: f64 = 0.01;
 const U0: f64 = 0.1;
 const DT: f64 = 0.002;
 const SHEAR: f64 = 0.5;
 const R0: f64 = 0.2;
-
-fn tight(max_iter: usize) -> SolveControl {
-    SolveControl {
-        tol_abs: 1e-16,
-        tol_rel: 1e-13,
-        max_iter,
-    }
-}
 
 /// ADR 0211's `fb_settings` (copied).
 fn fb_settings() -> PimpleSettings {
@@ -460,125 +453,3 @@ fn s1x_steady_state_with_every_extension_and_a_body_force() {
 // =================================================================================================================
 // TI: the existing set-ups of ADR 0223 (copied), bit for bit
 // =================================================================================================================
-
-/// ADR 0223's SBC with amplitude `a` (copied from `consistent_correctors_f301.rs`).
-fn sbc_solver_a(settings: PimpleSettings, a: f64) -> PimpleSolver {
-    let mesh = box_2d_graded(
-        20,
-        12,
-        0.3,
-        0.1,
-        [Grading::Symmetric(3.0), Grading::Symmetric(3.0)],
-        false,
-        false,
-    )
-    .unwrap();
-    let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap());
-    let mut u = VectorField::uniform("U", &geom, vec3::ZERO);
-    for name in ["xmin", "xmax", "ymin", "ymax"] {
-        u.set_bc(&geom, name, Box::new(FixedValue::vector(vec3::ZERO))).unwrap();
-    }
-    let p = ScalarField::uniform("p", &geom, 0.0);
-    let mut flow = PimpleSolver::new(geom.clone(), u, p, settings);
-    let accel = |x: Vec3| [a * (PI * x[1] / 0.1).sin(), -a, 0.0];
-    let mesh = &geom.mesh;
-    let (cc, fc, sf) = (mesh.cell_centres(), mesh.face_centres(), mesh.face_area_vectors());
-    flow.body_force = Some(BodyForce {
-        cell: cc.iter().map(|&c| accel(c)).collect(),
-        face: (0..mesh.n_faces())
-            .map(|f| {
-                if geom.empty[f] {
-                    0.0
-                } else {
-                    vec3::dot(accel(fc[f]), sf[f])
-                }
-            })
-            .collect(),
-    });
-    flow
-}
-
-/// ADR 0223's SPC, one period (copied from `consistent_correctors_f301.rs`).
-fn spc_solver(settings: PimpleSettings) -> PimpleSolver {
-    let mesh = box_2d_graded(
-        20,
-        12,
-        0.3,
-        0.1,
-        [Grading::Uniform, Grading::Symmetric(3.0)],
-        true,
-        false,
-    )
-    .unwrap();
-    let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap());
-    let mut u = VectorField::uniform("U", &geom, vec3::ZERO);
-    u.set_bc(&geom, "ymin", Box::new(FixedValue::vector(vec3::ZERO)))
-        .unwrap();
-    let fc = geom.mesh.face_centres();
-    let top = geom
-        .mesh
-        .patches()
-        .iter()
-        .find(|p| p.name == "ymax")
-        .expect("ymax patch");
-    let profile: Vec<Vec3> = top
-        .faces()
-        .map(|f| [0.1, 0.02 * (2.0 * PI * fc[f][0] / 0.3).sin(), 0.0])
-        .collect();
-    u.set_bc(&geom, "ymax", Box::new(FixedValue(Profile::PerFace(profile))))
-        .unwrap();
-    let p = ScalarField::uniform("p", &geom, 0.0);
-    PimpleSolver::new(geom, u, p, settings)
-}
-
-/// ADR 0258 TI: the flags through the older fields, through the value alone, and with the new flags added.
-#[test]
-fn ti_existing_set_ups_are_bit_identical_through_the_value() {
-    let run = |mut f: PimpleSolver| {
-        for _ in 0..20 {
-            f.step(DT);
-            assert!(f.diverged.is_none(), "TI stopped: {:?}", f.diverged);
-        }
-        (ubits(&f.u.values), bits(&f.p.values), bits(&f.phi))
-    };
-    for periodic in [false, true] {
-        let make = |s: PimpleSettings| {
-            if periodic {
-                spc_solver(s)
-            } else {
-                sbc_solver_a(s, 10.0)
-            }
-        };
-        // (i) the older fields
-        let mut old = fb_settings();
-        old.consistent_correctors = true;
-        old.consistent_periodic = periodic;
-        old.consistent_body_force = !periodic;
-        // (ii) the value alone
-        let value = ConsistentCorrectors {
-            enabled: true,
-            periodic,
-            body_force: !periodic,
-            ..Default::default()
-        };
-        let mut by_value = fb_settings();
-        by_value.consistent = value;
-        assert!(!by_value.consistent_correctors);
-        // (iii) the value with the new flags
-        let mut with_new = fb_settings();
-        with_new.consistent = ConsistentCorrectors {
-            non_orthogonal: true,
-            component_diagonal: true,
-            face_jump: true,
-            ..value
-        };
-        let reference = run(make(old));
-        assert_ne!(
-            reference,
-            run(make(fb_settings())),
-            "TI: the option does nothing on this set-up"
-        );
-        assert_eq!(run(make(by_value)), reference, "TI (ii), periodic {periodic}");
-        assert_eq!(run(make(with_new)), reference, "TI (iii), periodic {periodic}");
-    }
-}

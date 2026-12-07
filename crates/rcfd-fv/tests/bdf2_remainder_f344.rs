@@ -16,14 +16,16 @@ use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
 use rcfd_fv::{FvGeometry, Profile, ScalarField, VectorField};
 use rcfd_linalg::SolveControl;
 use rcfd_mesh::gen::{box_2d, cavity_2d, rectilinear_2d};
-use rcfd_mesh::motion::{moved_mesh, Pose};
+use rcfd_mesh::motion::moved_mesh;
 use rcfd_mesh::overset::{compose, CellKind, Overset, OversetSpec};
 use rcfd_mesh::Mesh;
 use std::f64::consts::PI;
 use std::sync::Arc;
 
+mod common;
+use common::{tg_conditions, tg_pose, tg_u, uniform, NU_TG};
+
 const DEPTH: f64 = 0.1;
-const NU_TG: f64 = 0.1;
 const T_END: f64 = 0.5;
 /// Half the side of the square of SMc.
 const HALF: f64 = 0.6;
@@ -80,31 +82,8 @@ impl Checks {
     }
 }
 
-fn uniform(x0: f64, len: f64, n: usize) -> Vec<f64> {
-    (0..=n).map(|i| x0 + len * i as f64 / n as f64).collect()
-}
-
-fn tg_u(x: Vec3, t: f64) -> Vec3 {
-    let e = (-2.0 * NU_TG * t).exp();
-    [-x[0].cos() * x[1].sin() * e, x[0].sin() * x[1].cos() * e, 0.0]
-}
-
 fn tg_p(x: Vec3, t: f64) -> f64 {
     -((2.0 * x[0]).cos() + (2.0 * x[1]).cos()) * (-4.0 * NU_TG * t).exp() / 4.0
-}
-
-/// The exact velocity at `t` on the four sides (the initial conditions of SMc).
-fn tg_conditions(geom: &FvGeometry, u: &mut VectorField, t: f64) {
-    for name in ["xmin", "xmax", "ymin", "ymax"] {
-        let v: Vec<Vec3> = geom
-            .mesh
-            .patch(name)
-            .unwrap()
-            .faces()
-            .map(|f| tg_u(geom.mesh.face_centres()[f], t))
-            .collect();
-        u.set_bc(geom, name, Box::new(FixedValue(Profile::PerFace(v)))).unwrap();
-    }
 }
 
 /// The exact velocity at `t` on the four sides, less its net flux (SMc of ADR 0232 amendment 2).
@@ -618,15 +597,6 @@ fn c3_steady_cavity_does_not_depend_on_the_step() {
 }
 
 // ---- the overset step (helpers copied from overset_f338.rs) -------------------------------------------------------------
-
-fn tg_pose(t: f64) -> Pose {
-    Pose {
-        origin: [0.0; 3],
-        axis: [0.0, 0.0, 1.0],
-        angle: t,
-        translation: [PI / 2.0 - 0.3 + 0.5 * t, PI / 2.0 - 0.2 + 0.3 * t, 0.0],
-    }
-}
 
 fn tg_background(level: usize) -> Mesh {
     let bs = uniform(0.0, PI, 40 * level);

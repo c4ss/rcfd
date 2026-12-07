@@ -19,26 +19,20 @@ use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
 use rcfd_fv::sixdof::{patch_force_moment, patch_force_moment_wall_gradient, Body, BodySpec, BodyState, Integrator};
 use rcfd_fv::smoothing::{smooth_displacement, PatchClass, SmoothingMethod};
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
-use rcfd_linalg::SolveControl;
 use rcfd_mesh::gen::{box_mesh, Grading};
 use rcfd_mesh::motion::{moved_mesh, patch_points};
 use rcfd_mesh::Mesh;
 use std::f64::consts::TAU;
 use std::sync::Arc;
 
+mod common;
+use common::tight;
+
 const RHO: f64 = 1.0;
 const SP_A: f64 = 0.04;
 const SP_L0: f64 = 1.0;
 const SP_X: f64 = 0.01;
 const SP_NU: f64 = 0.01;
-
-fn tight(max_iter: usize) -> SolveControl {
-    SolveControl {
-        tol_abs: 1e-16,
-        tol_rel: 1e-13,
-        max_iter,
-    }
-}
 
 fn sp_settings() -> PimpleSettings {
     let mut s = PimpleSettings::piso(SP_NU);

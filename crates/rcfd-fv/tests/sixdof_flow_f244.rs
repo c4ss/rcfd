@@ -15,20 +15,14 @@ use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
 use rcfd_fv::sixdof::{patch_force_moment, Body, BodySpec, BodyState, Integrator};
 use rcfd_fv::smoothing::{smooth_displacement, PatchClass, SmoothingMethod};
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
-use rcfd_linalg::SolveControl;
 use rcfd_mesh::gen::{box_mesh, Grading};
 use rcfd_mesh::motion::{cell_swept_sum, moved_mesh, patch_points};
 use rcfd_mesh::{BoundarySpec, Mesh, PatchKind};
 use std::f64::consts::{PI, TAU};
 use std::sync::Arc;
 
-fn tight(max_iter: usize) -> SolveControl {
-    SolveControl {
-        tol_abs: 1e-16,
-        tol_rel: 1e-13,
-        max_iter,
-    }
-}
+mod common;
+use common::tight;
 
 /// Discrete GCL residual of one mesh step: `max_c |sum_f sigma_f W_f - (V^{n+1} - V^n)|` (ADR 0033 G1).
 fn gcl_residual(old: &Mesh, st: &MeshStep, dt: f64) -> f64 {

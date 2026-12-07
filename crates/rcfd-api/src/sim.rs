@@ -2219,9 +2219,9 @@ impl Simulation {
             }
             // ADR 0223 E5: the consistent correctors with their periodic and body-force extensions (validated below)
             if get_b(case, "solver.consistent_correctors.enabled") {
-                s.consistent_correctors = true;
-                s.consistent_periodic = true;
-                s.consistent_body_force = true;
+                s.consistent.enabled = true;
+                s.consistent.periodic = true;
+                s.consistent.body_force = true;
             }
             // ADR 0352 T: the step-consistent face coefficient of ADR 0245 (validated below)
             s.rhie_chow_step_consistent = get_b(case, "solver.rhie_chow.step_consistent");
@@ -3858,8 +3858,7 @@ impl Simulation {
                 s.wall_pressure_trapezoid =
                     src_force.is_some() && self.sources.as_ref().is_some_and(|x| x.wall_pressure_trapezoid);
                 s.coupled_body_pair_mean = s.wall_pressure_trapezoid;
-                s.coupled_offdiag_in_h1 =
-                    self.sources.as_ref().is_some_and(|x| x.cyclic_seams) || s.cyclic_partner_in_h1_test_only;
+                s.coupled_offdiag_in_h1 = self.sources.as_ref().is_some_and(|x| x.cyclic_seams);
                 let tw_force = self.two_way.as_ref().and_then(|t| t.force().cloned());
                 if self.energy.is_some() || self.udf_momentum.is_some() || src_force.is_some() || tw_force.is_some() {
                     let bous = self.energy.as_ref().and_then(|en| {

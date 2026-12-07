@@ -21,6 +21,9 @@ use std::f64::consts::PI;
 use std::sync::Arc;
 use std::time::Instant;
 
+mod common;
+use common::uniform;
+
 const DEPTH: f64 = 0.1;
 const NU_TG: f64 = 0.1;
 const T_END: f64 = 0.5;
@@ -82,10 +85,6 @@ impl Checks {
 }
 
 // ---- set-ups ---------------------------------------------------------------------------------------------------------------
-
-fn uniform(x0: f64, len: f64, n: usize) -> Vec<f64> {
-    (0..=n).map(|i| x0 + len * i as f64 / n as f64).collect()
-}
 
 fn background(level: usize) -> Mesh {
     let bs = uniform(0.0, PI, 40 * level);

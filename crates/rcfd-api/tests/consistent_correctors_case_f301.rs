@@ -54,9 +54,9 @@ fn bits(v: &[f64]) -> Vec<u64> {
 }
 
 fn option_c(s: &mut PimpleSettings) {
-    s.consistent_correctors = true;
-    s.consistent_periodic = true;
-    s.consistent_body_force = true;
+    s.consistent.enabled = true;
+    s.consistent.periodic = true;
+    s.consistent.body_force = true;
 }
 
 /// ADR 0154's harness replica (`w48t_cylinder_spokes.rs` `harness`, PISO with two correctors, no lag check), with the option C when

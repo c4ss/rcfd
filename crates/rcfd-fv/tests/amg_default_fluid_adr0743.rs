@@ -19,11 +19,14 @@ use rcfd_fv::pressure::pressure_system_src;
 use rcfd_fv::{FixedValue, FvGeometry, Profile, ScalarField, VectorField, ZeroGradient};
 use rcfd_linalg::vecops::{axpy, dot, norm2, xpby};
 use rcfd_linalg::{Amg, AmgSettings, LduAddressing, LduMatrix, LinearOperator, Preconditioner, SolveControl};
-use rcfd_mesh::gen::{axis_coords, box_2d_coords, expansion_for_end_cell, Grading};
+use rcfd_mesh::gen::box_2d_coords;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
+
+mod dfg_mesh;
+use dfg_mesh::{dfg_family, geo_start, join, uniform};
 
 // ---------------------------------------------------------------------------------------------------------------------------
 // DFG channel (ADR 0218), copied from immersed_dfg_convergence_f354.rs
@@ -72,66 +75,6 @@ fn forcing_of(geom: &FvGeometry, forcing: Forcing) -> ImmersedForcing {
     match forcing {
         Forcing::Bounded => ImmersedForcing::build_second_order_bounded(geom, &[body], st, &gamma).unwrap(),
     }
-}
-
-fn geo_end(n: usize, len: f64, h: f64) -> Vec<f64> {
-    let r = expansion_for_end_cell(n, len, h).unwrap();
-    axis_coords(n, len, Grading::Expansion(r)).unwrap()
-}
-
-fn geo_start(n: usize, len: f64, h: f64) -> Vec<f64> {
-    let r = expansion_for_end_cell(n, len, h).unwrap();
-    axis_coords(n, len, Grading::Expansion(1.0 / r)).unwrap()
-}
-
-fn uniform(a: f64, b: f64, n: usize, centre: f64) -> Vec<f64> {
-    let h = (b - a) / n as f64;
-    let i0 = ((centre - a) / h).round() as i64;
-    (0..=n).map(|i| centre + (i as i64 - i0) as f64 * h).collect()
-}
-
-fn join(parts: &[Vec<f64>], offsets: &[f64]) -> Vec<f64> {
-    let mut out: Vec<f64> = Vec::new();
-    for (p, &o) in parts.iter().zip(offsets) {
-        let start = usize::from(!out.is_empty());
-        out.extend(p[start..].iter().map(|x| x + o));
-    }
-    out
-}
-
-fn bisect(xs: &[f64]) -> Vec<f64> {
-    let mut out = vec![xs[0]];
-    for w in xs.windows(2) {
-        out.push(0.5 * (w[0] + w[1]));
-        out.push(w[1]);
-    }
-    out
-}
-
-/// ADR 0218 set-up: M1 coordinates, bisected `level - 1` times.
-fn dfg_family(level: usize) -> (Vec<f64>, Vec<f64>) {
-    let h = 0.005;
-    let mut xs = join(
-        &[
-            geo_end(10, 0.12, h),
-            uniform(0.12, 0.32, 40, 0.2),
-            geo_start(38, 1.88, h),
-        ],
-        &[0.0, 0.0, 0.32],
-    );
-    let mut ys = join(
-        &[
-            geo_end(10, 0.12, h),
-            uniform(0.12, 0.28, 32, 0.2),
-            geo_start(10, 0.13, h),
-        ],
-        &[0.0, 0.0, 0.28],
-    );
-    for _ in 1..level {
-        xs = bisect(&xs);
-        ys = bisect(&ys);
-    }
-    (xs, ys)
 }
 
 /// ADR 0218 T mesh of 2D-2.
@@ -641,45 +584,6 @@ fn n4_default_does_not_stop_from_the_state_of_step_2900() {
     assert!(r.stop.is_none(), "N4: stopped: {:?}", r.stop);
     assert_eq!(r.nonfinite_p, 0, "N4: non-finite pressure values");
     assert!(r.courant_diff >= 1, "N4a: every Courant number equals H1's");
-}
-
-/// T with the bounded forcing restored from H1's state of step 2950, with the IC repeat of ADR 0363 amendment 1 on.
-fn step_2951_with_fallback(old: bool) -> (Option<String>, Vec<(usize, usize, usize)>, usize) {
-    let dir = f466_dir();
-    let (geom, _, mut s) = solver(MeshId::T, Forcing::Bounded);
-    s.settings.pressure_ic_fallback = true;
-    if old {
-        old_order(&mut s);
-    }
-    s.restore(&read_state(&dir.join("state_2950.bin"))).unwrap();
-    s.step(1e-3);
-    let stop = s.diverged.as_ref().map(|d| d.message(Some(geom.mesh.cell_centres())));
-    println!(
-        "step 2951 with the IC repeat ({}): stop {stop:?}; repeats {:?}",
-        if old { "old order" } else { "default" },
-        s.pressure_fallbacks
-    );
-    (stop, s.pressure_fallbacks.clone(), nonfinite(&s.p.values))
-}
-
-/// ADR 0743 O2 (ADR 0363 H3a under the old order): one IC repeat, at corrector 1 of step 2951.
-#[test]
-#[ignore = "needs the files of ADR 0363 H1 (ADR 0743 O2, seconds); run in release with --ignored and F466_DIR set"]
-fn o2_old_order_repeats_once_at_step_2951() {
-    let (stop, repeats, bad) = step_2951_with_fallback(true);
-    assert!(stop.is_none(), "O2: stopped: {stop:?}");
-    assert_eq!(repeats, vec![(2951, 0, 1)], "O2: repeats");
-    assert_eq!(bad, 0, "O2: pressure");
-}
-
-/// ADR 0743 N5 (ADR 0363 H3a under the new default): no IC repeat.
-#[test]
-#[ignore = "needs the files of ADR 0363 H1 (ADR 0743 N5, seconds); run in release with --ignored and F466_DIR set"]
-fn n5_default_needs_no_repeat_at_step_2951() {
-    let (stop, repeats, bad) = step_2951_with_fallback(false);
-    assert!(stop.is_none(), "N5: stopped: {stop:?}");
-    assert!(repeats.is_empty(), "N5: repeats {repeats:?}");
-    assert_eq!(bad, 0, "N5: pressure");
 }
 
 /// ADR 0743 O3 (ADR 0369 H0, H1 and H5): the stopping system rebuilt from the state of step 2940 under the old order has

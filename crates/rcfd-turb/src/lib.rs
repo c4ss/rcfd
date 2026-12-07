@@ -21,8 +21,8 @@ pub use kepsilon::{
 pub use les::{AlgebraicSgs, SgsKind};
 pub use model::{
     create_model, is_registered, is_sgs_key, ke_coefficient_table, mixing_length_coefficient_table, model_keys,
-    register_model, sa_infos, smagorinsky_coefficient_table, sst_coefficient_table, supports_transient,
-    wale_coefficient_table, CoefficientInfo, ModelContext, TurbulenceModel,
+    sa_infos, smagorinsky_coefficient_table, sst_coefficient_table, supports_transient, wale_coefficient_table,
+    CoefficientInfo, ModelContext, TurbulenceModel,
 };
 pub use rsm::{rsm_coefficient_table, PressureStrain, ReynoldsStress, RsmCoefficients};
 pub use sa::{

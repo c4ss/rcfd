@@ -20,8 +20,10 @@ use std::f64::consts::PI;
 use std::sync::Arc;
 use std::time::Instant;
 
+mod common;
+use common::{tg_u, u_pose, uniform, NU_TG};
+
 const DEPTH: f64 = 0.1;
-const NU_TG: f64 = 0.1;
 /// Background cell size of level 1.
 const H1: f64 = PI / 40.0;
 /// Half width of the component and of the hole (ADR 0232 RL).
@@ -103,10 +105,6 @@ impl Checks {
 
 // ---- set-ups ---------------------------------------------------------------------------------------------------------------
 
-fn uniform(x0: f64, len: f64, n: usize) -> Vec<f64> {
-    (0..=n).map(|i| x0 + len * i as f64 / n as f64).collect()
-}
-
 fn box_overset(bg: Mesh, half: f64, n: usize, hole: f64, mode: DonorInterpolation) -> Overset {
     let cs = uniform(-half, 2.0 * half, n);
     let comp = rectilinear_2d(&cs, &cs, DEPTH).unwrap();
@@ -170,11 +168,6 @@ impl Case {
             translation: [d, d, 0.0],
         }
     }
-}
-
-fn tg_u(x: Vec3, t: f64) -> Vec3 {
-    let e = (-2.0 * NU_TG * t).exp();
-    [-x[0].cos() * x[1].sin() * e, x[0].sin() * x[1].cos() * e, 0.0]
 }
 
 fn tg_p(x: Vec3, t: f64) -> f64 {
@@ -641,15 +634,6 @@ fn hx(set: &str, q: &[f64; 3], d: &[f64; 3]) {
 
 const U_FLOW: Vec3 = [1.0, 0.5, 0.0];
 const DT_U: f64 = 0.01;
-
-fn u_pose(t: f64) -> Pose {
-    Pose {
-        origin: [0.0; 3],
-        axis: [0.0, 0.0, 1.0],
-        angle: t,
-        translation: [t, 0.5 * t, 0.0],
-    }
-}
 
 /// The set-up U of ADR 0219 at `t = 0`.
 fn u_new() -> OversetSolver {

@@ -52,8 +52,8 @@ const DEFAULT: Opt = Opt { c: false, cc: false };
 fn apply(s: &mut PimpleSettings, o: Opt) {
     s.rhie_chow_step_consistent = o.c;
     if o.cc {
-        s.consistent_correctors = true;
-        s.consistent_body_force = true;
+        s.consistent.enabled = true;
+        s.consistent.body_force = true;
     }
 }
 

@@ -884,7 +884,7 @@ fn refusal(s: &PimpleSettings, geom: &FvGeometry, outer_opt_in: bool, bdf2_opt_i
         || s.linear_upwind_limiter.is_some()
         || s.gradient_momentum.is_some()
         || s.gradient_pressure.is_some()
-        || s.consistent_correctors
+        || s.consistent.enabled
         || s.coupled_body_pair_mean
     {
         return Some("overset: a setting outside the overset path (ADR 0219 S2)");

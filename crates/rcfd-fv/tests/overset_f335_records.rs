@@ -9,7 +9,7 @@ use rcfd_fv::bc::FixedValue;
 use rcfd_fv::convection::ConvScheme;
 use rcfd_fv::overset::{MassMode, OversetCoupling, OversetSolver};
 use rcfd_fv::pimple::PimpleSettings;
-use rcfd_fv::{FvGeometry, Profile, ScalarField, VectorField};
+use rcfd_fv::{FvGeometry, ScalarField, VectorField};
 use rcfd_linalg::SolveControl;
 use rcfd_mesh::gen::{axis_coords, cylinder_ogrid, expansion_for_end_cell, rectilinear_2d, Grading};
 use rcfd_mesh::motion::{moved_mesh, Pose};
@@ -17,6 +17,9 @@ use rcfd_mesh::overset::{compose, Overset, OversetSpec};
 use rcfd_mesh::Mesh;
 use std::f64::consts::PI;
 use std::sync::Arc;
+
+mod common;
+use common::{tg_conditions, tg_pose, tg_u, u_pose, uniform, NU_TG};
 
 const DEPTH: f64 = 0.1;
 /// Solver controls of every set-up (ADR 0219 PS).
@@ -65,10 +68,6 @@ fn check(name: &str, got: &str, want: &str) {
     }
 }
 
-fn uniform(x0: f64, len: f64, n: usize) -> Vec<f64> {
-    (0..=n).map(|i| x0 + len * i as f64 / n as f64).collect()
-}
-
 fn geometry_at(ov: &Overset, pose: &Pose) -> Arc<FvGeometry> {
     let mesh = moved_mesh(&ov.composite.mesh, ov.composite.points_at(pose)).unwrap();
     Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap())
@@ -88,15 +87,6 @@ fn box_overset(bg: Mesh, half: f64, n: usize, hole: f64) -> Overset {
 // ---- U of ADR 0219 ---------------------------------------------------------------------------------------------------
 
 const U_FLOW: Vec3 = [1.0, 0.5, 0.0];
-
-fn u_pose(t: f64) -> Pose {
-    Pose {
-        origin: [0.0; 3],
-        axis: [0.0, 0.0, 1.0],
-        angle: t,
-        translation: [t, 0.5 * t, 0.0],
-    }
-}
 
 /// U for 80 steps; `opt` is applied to the solver before the first step.
 fn u_hash(opt: impl Fn(&mut OversetSolver)) -> String {
@@ -129,37 +119,8 @@ fn u_hash(opt: impl Fn(&mut OversetSolver)) -> String {
 
 // ---- TG_1 of ADR 0219 ------------------------------------------------------------------------------------------------
 
-const NU_TG: f64 = 0.1;
-
-fn tg_u(x: Vec3, t: f64) -> Vec3 {
-    let e = (-2.0 * NU_TG * t).exp();
-    [-x[0].cos() * x[1].sin() * e, x[0].sin() * x[1].cos() * e, 0.0]
-}
-
 fn tg_p(x: Vec3, t: f64) -> f64 {
     -((2.0 * x[0]).cos() + (2.0 * x[1]).cos()) * (-4.0 * NU_TG * t).exp() / 4.0
-}
-
-fn tg_pose(t: f64) -> Pose {
-    Pose {
-        origin: [0.0; 3],
-        axis: [0.0, 0.0, 1.0],
-        angle: t,
-        translation: [PI / 2.0 - 0.3 + 0.5 * t, PI / 2.0 - 0.2 + 0.3 * t, 0.0],
-    }
-}
-
-fn tg_conditions(geom: &FvGeometry, u: &mut VectorField, t: f64) {
-    for name in ["xmin", "xmax", "ymin", "ymax"] {
-        let v: Vec<Vec3> = geom
-            .mesh
-            .patch(name)
-            .unwrap()
-            .faces()
-            .map(|f| tg_u(geom.mesh.face_centres()[f], t))
-            .collect();
-        u.set_bc(geom, name, Box::new(FixedValue(Profile::PerFace(v)))).unwrap();
-    }
 }
 
 /// TG_1 for 200 steps (`dt = 0.0025`); `opt` is applied to the solver before the first step.
