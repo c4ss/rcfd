@@ -35,9 +35,7 @@ use rcfd_fv::coupled::{CoupledSettings, CoupledSolver};
 use rcfd_fv::ddt::{CflController, TimeScheme};
 use rcfd_fv::energy::{boussinesq_force, EnergySolver};
 use rcfd_fv::gradient::green_gauss;
-use rcfd_fv::pimple::{
-    Algorithm as TransientAlgorithm, ConsistentCorrectors, PimpleSettings, PimpleSolver, PressureCorrector,
-};
+use rcfd_fv::pimple::{ConsistentCorrectors, PimpleSettings, PimpleSolver, PressureCorrector};
 use rcfd_fv::pressure::{boundary_values, pressure_bc};
 use rcfd_fv::simple::{
     BodyForce, Coupling, MeanVelocityDriver, PseudoMode, PseudoTransient, SimpleSettings, SimpleSolver, SimpleState,
@@ -2189,20 +2187,9 @@ impl Simulation {
             Engine::Steady(Box::new(solver))
         } else {
             let mut s = PimpleSettings::piso(nu);
-            s.algorithm = if get_s(case, "solver.time_advance") == "fractional_step" {
-                TransientAlgorithm::Fractional(rcfd_fv::pimple::fractional::FractionalSettings {
-                    incremental: get_s(case, "solver.fractional_form") != "chorin",
-                    kim_moin: get_s(case, "solver.fractional_boundary") != "plain",
-                })
-            } else if alg == Algorithm::Pimple {
-                TransientAlgorithm::Pimple {
-                    n_outer: get_i(case, "solver.n_outer") as usize,
-                    alpha_u: get_f(case, "solver.alpha_u"),
-                    alpha_p: get_f(case, "solver.alpha_p"),
-                }
-            } else {
-                TransientAlgorithm::Piso
-            };
+            if let Some(a) = case.spec().transient {
+                s.algorithm = a;
+            }
             s.convection = conv;
             s.n_correctors = get_i(case, "solver.n_correctors") as usize;
             s.non_orth_correctors = get_i(case, "solver.non_orthogonal_correctors") as usize;

@@ -357,11 +357,34 @@ impl Boundary {
     }
 }
 
+/// The step of the transient kernel of a piso or pimple case: the fractional step with `solver.time_advance = "fractional_step"`
+/// (refused with pimple by the case check), else PISO, or PIMPLE with its outer iterations and relaxation.
+fn transient_algorithm(r: Reader, algorithm: Algorithm) -> rcfd_fv::pimple::Algorithm {
+    use rcfd_fv::pimple::{fractional::FractionalSettings, Algorithm as Step};
+    if r.s("solver.time_advance") == "fractional_step" {
+        Step::Fractional(FractionalSettings {
+            incremental: r.s("solver.fractional_form") != "chorin",
+            kim_moin: r.s("solver.fractional_boundary") != "plain",
+        })
+    } else if algorithm == Algorithm::Pimple {
+        Step::Pimple {
+            n_outer: r.i("solver.n_outer") as usize,
+            alpha_u: r.f("solver.alpha_u"),
+            alpha_p: r.f("solver.alpha_p"),
+        }
+    } else {
+        Step::Piso
+    }
+}
+
 /// The typed case.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CaseSpec {
     /// `solver.algorithm`.
     pub algorithm: Algorithm,
+    /// The step of the transient kernel for piso and pimple (`solver.time_advance`, `solver.n_outer`, `solver.alpha_u`,
+    /// `solver.alpha_p`, `solver.fractional_form`, `solver.fractional_boundary`); `None` for the other algorithms.
+    pub transient: Option<rcfd_fv::pimple::Algorithm>,
     /// `turbulence`.
     pub turbulence: Turbulence,
     /// `mesh.source` with its generator or file.
@@ -391,6 +414,7 @@ impl CaseSpec {
         };
         let algorithm =
             Algorithm::parse(&r.s("solver.algorithm")).ok_or_else(|| bad("solver.algorithm", "algorithm"))?;
+        let transient = algorithm.is_transient().then(|| transient_algorithm(r, algorithm));
         let turbulence = Turbulence::read(r).ok_or_else(|| bad("turbulence.model", "turbulence model"))?;
         let mesh = if r.s("mesh.source") == "file" {
             Mesh::File {
@@ -408,6 +432,7 @@ impl CaseSpec {
         }
         Ok(CaseSpec {
             algorithm,
+            transient,
             turbulence,
             mesh,
             boundaries,
