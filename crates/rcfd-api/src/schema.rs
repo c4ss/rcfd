@@ -1714,7 +1714,7 @@ pub fn case_schema() -> Schema {
         )
         .field(
             "plugin",
-            Schema::string("").doc("Key of the registered turbulence model used when model = plugin (see rcfd_turb::register_model); an unregistered key is a validation error"),
+            Schema::string("").doc("Key of the registered turbulence model used when model = plugin (see rcfd_turb::model_keys); an unregistered key is a validation error"),
         )
         .field(
             "wall_damping",

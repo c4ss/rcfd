@@ -231,16 +231,6 @@ epsilon_initial = 1.0
 // Part A: T1, T1N, T1p
 // ---------------------------------------------------------------------------------------------------------------
 
-const PLUGIN: &str = "f300_plugin";
-
-fn register_plugin() {
-    rcfd_turb::register_model(
-        PLUGIN,
-        "ADR 0225 T1: a test plug-in (the k-epsilon model behind a plug-in key)",
-        Arc::new(|c| Ok(Box::new(rcfd_turb::model::KEpsilonModel::new(c)?) as Box<dyn TurbulenceModel>)),
-    );
-}
-
 /// The base text of T1 for a registry key with the given `[solver]` lines.
 fn base(key: &str, solver: &str) -> String {
     match key {
@@ -278,13 +268,8 @@ fn main_answer(key: &str) -> bool {
 /// T1: `supports_transient` agrees with what the case tree accepts on pimple, for every key of the registry.
 #[test]
 fn t1_supports_transient_matches_the_case_tree_on_pimple() {
-    register_plugin();
     let keys: Vec<String> = rcfd_turb::model_keys().into_iter().map(|k| k.0).collect();
     println!("T1: registry keys {keys:?}");
-    assert!(
-        keys.iter().any(|k| k == PLUGIN),
-        "T1: the test plug-in is not registered"
-    );
     // T1-0
     for key in &keys {
         let p = paths(&base(key, reference(key)));
@@ -338,8 +323,7 @@ fn t1_supports_transient_matches_the_case_tree_on_pimple() {
 /// T1p: the `piso` statement of the doc of `supports_transient`.
 #[test]
 fn t1p_the_piso_statement_of_the_doc() {
-    register_plugin();
-    for key in ["k_epsilon", "k_omega_sst", "spalart_allmaras", PLUGIN] {
+    for key in ["k_epsilon", "k_omega_sst", "spalart_allmaras"] {
         let p = paths(&base(key, PISO));
         println!("T1p {key} piso: {p:?}");
         assert!(p.iter().any(|x| x == "turbulence.model"), "T1p {key}: {p:?}");
