@@ -65,7 +65,6 @@ use crate::thermal::{FieldAt, TemperatureFieldHistory};
 use crate::transient::{LoadHistory, LoadTable, MotionHistory};
 use rcfd_core::vec3::Vec3;
 use rcfd_linalg::skyline::{PivotRule, SkylineError, SkylineLdlt, SkylineOptions};
-use rcfd_linalg::skyline_lu::EnvelopeLu;
 use rcfd_linalg::sparse_chol::{SparseOptions, SparseOrdering, SupernodalAnalysis, SupernodalLdlt};
 use rcfd_linalg::CsrMatrix;
 use std::borrow::Cow;
@@ -1204,10 +1203,6 @@ pub struct NewtonOptions {
     /// [`DirectFactor::SupernodalNestedDissection`] (the supernodal multifrontal `L D L^T` after nested dissection by level
     /// structures of the tangent's pattern), each with the same pivot tests; any other value is refused (key `"solver"`).
     pub factor: DirectFactor,
-    /// The full tangent (ADR 0560 D4): the contributions by [`Contribution::add_full`] and the reduced tangent factored by
-    /// the unsymmetric envelope `L D U` ([`rcfd_linalg::skyline_lu::EnvelopeLu`], reverse Cuthill-McKee) with the same pivot
-    /// tests; off by default. Refused with [`DirectFactor::SupernodalNestedDissection`] (key `"solver"`).
-    pub unsymmetric: bool,
     /// The stagnation acceptance (ADR 0619 D1): with a contribution in the residual reference, an attempt is also accepted
     /// at an iterate `k` with `3 <= k < max_iterations` whose residual and those of the two iterates before it are within
     /// the rounding bound `eps |(|K| |u|)|_free` of ADR 0604 D1, whose residual is above half of the one two iterates
@@ -1217,14 +1212,14 @@ pub struct NewtonOptions {
     /// The indefinite tangent (ADR 0694 D2): every factor of an attempt without a load-factor control takes the `L D L^T`
     /// with non-zero pivots (`PivotRule::NonZero`), a pivot refused only when `|d| <= 1e-10 |a_ii|` or not finite (the test
     /// of the arc-length correction, ADR 0480), so that Newton's method also iterates on a regular tangent that is not
-    /// positive definite. Off by default; refused with `unsymmetric` (key `"indefinite_tangent"`).
+    /// positive definite. Off by default.
     pub indefinite_tangent: bool,
     /// The retry with the indefinite tangent (ADR 0719 D1): read only by [`solve`] and [`solve_with`]. An attempt that fails
     /// with a refused factor (its cause starts with `"singular tangent"`) is made once more from the same committed state to
     /// the same load factor with [`NewtonOptions::indefinite_tangent`]; a retry that also fails is the attempt's failure, its
     /// cause followed by `"; retried with the indefinite tangent (ADR 0719 D1) after: "` and the first cause, and the driver
     /// halves as without it. Every accepted state's inertia is recorded in [`LoadStep::inertia`] (ADR 0719 D2). Off by
-    /// default; refused (key `"indefinite_retry"`) with `indefinite_tangent`, with `unsymmetric`, with a contribution, and by
+    /// default; refused (key `"indefinite_retry"`) with `indefinite_tangent`, with a contribution, and by
     /// every other entry point that takes the options.
     pub indefinite_retry: bool,
 }
@@ -1240,7 +1235,6 @@ impl NewtonOptions {
             max_halvings: 5,
             threads: None,
             factor: DirectFactor::Envelope,
-            unsymmetric: false,
             stagnation: false,
             indefinite_tangent: false,
             indefinite_retry: false,
@@ -1259,11 +1253,6 @@ impl NewtonOptions {
     /// The same options with another factor of the reduced tangent (ADR 0542 D1).
     pub fn factor(mut self, factor: DirectFactor) -> NewtonOptions {
         self.factor = factor;
-        self
-    }
-    /// The same options with the full tangent and the unsymmetric factor switched on or off (ADR 0560 D4).
-    pub fn unsymmetric(mut self, on: bool) -> NewtonOptions {
-        self.unsymmetric = on;
         self
     }
     /// The same options with the stagnation acceptance at the rounding bound switched on or off (ADR 0619 D1).
@@ -1332,34 +1321,10 @@ impl NewtonOptions {
                 ),
             });
         }
-        if self.unsymmetric && self.factor != DirectFactor::Envelope {
-            return Err(FemError::InvalidValue {
-                key: "solver",
-                reason: format!(
-                    "{:?} with the unsymmetric tangent: the unsymmetric factor is the envelope L D U (ADR 0560 D4)",
-                    self.factor
-                ),
-            });
-        }
-        if self.indefinite_tangent && self.unsymmetric {
-            return Err(FemError::InvalidValue {
-                key: "indefinite_tangent",
-                reason: "with the unsymmetric tangent: the indefinite tangent is the symmetric L D L^T with non-zero pivots (ADR \
-                         0694 D2)"
-                    .to_string(),
-            });
-        }
         if self.indefinite_retry && self.indefinite_tangent {
             return Err(FemError::InvalidValue {
                 key: "indefinite_retry",
                 reason: "with indefinite_tangent: every factor is indefinite already, nothing to retry (ADR 0719 D1)"
-                    .to_string(),
-            });
-        }
-        if self.indefinite_retry && self.unsymmetric {
-            return Err(FemError::InvalidValue {
-                key: "indefinite_retry",
-                reason: "with the unsymmetric tangent: the retry takes the symmetric indefinite tangent (ADR 0719 D1)"
                     .to_string(),
             });
         }
@@ -1548,18 +1513,17 @@ fn contribute(
     fint: &mut [f64],
     k: Option<&mut CsrMatrix>,
 ) -> std::result::Result<f64, String> {
-    contribute_with(contributions, u, load_factor, fint, k, false).map(|(r, _)| r)
+    contribute_with(contributions, u, load_factor, fint, k).map(|(r, _)| r)
 }
 
-/// [`contribute`], with `full` the contributions by [`Contribution::add_full`] (ADR 0560 D4); also whether a contribution
-/// entered the reference (ADR 0604 D2: the rounding bound of the last iterate applies).
+/// [`contribute`], also whether a contribution entered the reference (ADR 0604 D2: the rounding bound of the last iterate
+/// applies).
 fn contribute_with(
     contributions: &[&dyn Contribution],
     u: &[f64],
     load_factor: f64,
     fint: &mut [f64],
     k: Option<&mut CsrMatrix>,
-    full: bool,
 ) -> std::result::Result<(f64, bool), String> {
     let mut triplets = Vec::new();
     let mut reference = 0.0f64;
@@ -1569,12 +1533,8 @@ fn contribute_with(
     }
     for c in contributions {
         let mut force = vec![0.0; u.len()];
-        if full {
-            c.add_full(u, load_factor, &mut force, &mut triplets)
-        } else {
-            c.add(u, load_factor, &mut force, &mut triplets)
-        }
-        .map_err(|e| format!("contribution '{}': {e}", c.name()))?;
+        c.add(u, load_factor, &mut force, &mut triplets)
+            .map_err(|e| format!("contribution '{}': {e}", c.name()))?;
         if c.in_residual_reference() {
             bounded = true;
             reference = reference.max(norm(force.iter().copied()));
@@ -1743,7 +1703,7 @@ impl Problem<'_> {
         // ADR 0534 amendment 1: with a field whose expansion acts, the thermal force f_int(0) at the empty states enters the
         // reference of the residual.
         // ADR 0570 D2: a contribution with a tangent without its curvature part makes the attempt keep the element tangent.
-        let fallback = !o.unsymmetric && self.contributions.iter().any(|c| c.has_fallback_tangent());
+        let fallback = self.contributions.iter().any(|c| c.has_fallback_tangent());
         let thermal_reference = match self.field {
             Some(field) if field.expansion => {
                 let empty = initial_states(self.model).map_err(classify)?;
@@ -1774,8 +1734,7 @@ impl Problem<'_> {
                     split = Some((ke, per));
                     (r, b)
                 } else {
-                    contribute_with(self.contributions, &u, lt, &mut fint, Some(&mut kt), o.unsymmetric)
-                        .map_err(Failure::Other)?
+                    contribute_with(self.contributions, &u, lt, &mut fint, Some(&mut kt)).map_err(Failure::Other)?
                 };
             }
             let rfull: Vec<f64> = self.f.iter().zip(&fint).map(|(fi, gi)| lt * fi - gi).collect();
@@ -1854,8 +1813,6 @@ impl Problem<'_> {
             let mut sys = reduce(&kt, &rfull, &increment).map_err(|e| Failure::Other(e.to_string()))?;
             let du = if sys.free().is_empty() {
                 Vec::new()
-            } else if o.unsymmetric {
-                factor_solve_unsymmetric(&sys.matrix, &sys.rhs, sys.free(), &dofs)?
             } else if let Some((ke, per)) = &split {
                 let exact = factor_solve(
                     &sys.matrix,
@@ -2160,39 +2117,6 @@ fn negative_pivots(a: &CsrMatrix, factor: DirectFactor) -> Option<usize> {
     };
     let ldlt = SkylineLdlt::factor_with(a, &options).ok()?;
     passes(ldlt.order(), ldlt.pivots()).then(|| ldlt.inertia().0)
-}
-
-/// The unsymmetric envelope `L D U` solve of the reduced tangent (ADR 0560 D4) with the pivot test and the texts of
-/// [`factor_solve`].
-fn factor_solve_unsymmetric(
-    a: &CsrMatrix,
-    b: &[f64],
-    free: &[usize],
-    dofs: &crate::model::DofMap,
-) -> std::result::Result<Vec<f64>, Failure> {
-    let diag = a.diag();
-    let at = |row: usize| {
-        let (n, c) = dofs.node_component(free[row]).expect("free equation exists");
-        format!("node {n} component {c}")
-    };
-    let lu = EnvelopeLu::factor(a).map_err(|e| match e {
-        SkylineError::Pivot { row, pivot, .. } => Failure::SingularTangent(format!(
-            "singular tangent: pivot {pivot:e} at {} (diagonal {:e})",
-            at(row),
-            diag[row]
-        )),
-        other => Failure::Other(format!("tangent factorisation: {other}")),
-    })?;
-    for (&row, &d) in lu.order().iter().zip(lu.pivots()) {
-        if d.is_nan() || d <= PIVOT_TOLERANCE * diag[row] {
-            return Err(Failure::SingularTangent(format!(
-                "singular tangent: pivot {d:e} at {} (diagonal {:e})",
-                at(row),
-                diag[row]
-            )));
-        }
-    }
-    Ok(lu.solve(b))
 }
 
 /// The nonlinear static solve (ADR 0404 D5): total Lagrangian solids, the model's dead loads and `forces` times the load
