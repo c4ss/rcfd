@@ -8,7 +8,7 @@
 
 use rcfd_api::case::Case;
 use rcfd_api::sim::Simulation;
-use rcfd_particles::State;
+use rcfd_fv::particles::State;
 
 const RHO: f64 = 1.0;
 const AREA: f64 = 0.5 * 0.1;

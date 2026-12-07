@@ -207,7 +207,7 @@ impl Workspace {
         let kind = p["picture"].as_str().unwrap_or_default().to_string();
         let rel = format!("runs/{run}/fields");
         let tserr = |x: &dyn std::fmt::Display| err(INTERNAL, format!("{rel}: {x}"));
-        let mut r = rcfd_tsstore::Reader::open(&self.project.root().join(&rel)).map_err(|x| tserr(&x))?;
+        let mut r = rcfd_io::tsstore::Reader::open(&self.project.root().join(&rel)).map_err(|x| tserr(&x))?;
         let n = r.snapshots().len();
         let snap = p["snapshot"]
             .as_u64()
@@ -495,7 +495,7 @@ mod tests {
     }
 
     fn layers_of(ws: &Workspace, run: &str) -> Layers {
-        let mut r = rcfd_tsstore::Reader::open(&ws.project.root().join(format!("runs/{run}/fields"))).unwrap();
+        let mut r = rcfd_io::tsstore::Reader::open(&ws.project.root().join(format!("runs/{run}/fields"))).unwrap();
         let mesh = r.mesh().unwrap();
         mesh_layers(&store_surface(&mesh).unwrap(), mesh.n_cells())
     }
@@ -512,7 +512,7 @@ mod tests {
             let out = ws.picture_html(p).unwrap();
             let mut a = derive_args(p, &layers_of(&ws, run)).unwrap();
             a["snapshot"] = json!(
-                rcfd_tsstore::Reader::open(&dir.join(format!("runs/{run}/fields")))
+                rcfd_io::tsstore::Reader::open(&dir.join(format!("runs/{run}/fields")))
                     .unwrap()
                     .snapshots()
                     .len()

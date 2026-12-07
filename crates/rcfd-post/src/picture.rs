@@ -15,7 +15,7 @@
 //!   case only the triangles on the face the fitted view looks at (the high side of x, the low side of y, the high side
 //!   of z) carry arrows, of the two in-plane components. [`clip_segments`] cuts the arrows by the T2 plane.
 //!
-//! A GLB written here ([`GlbBuilder`]) has `POSITION` (`f32`, metres, `rcfd_tsstore::LENGTH_UNIT`), `_CELL` (`u32`, the
+//! A GLB written here ([`GlbBuilder`]) has `POSITION` (`f32`, metres, `rcfd_io::tsstore::LENGTH_UNIT`), `_CELL` (`u32`, the
 //! cell of each vertex) and, as the picture has them, `_VALUE` (`f32`), `_TRIANGLE` (`u32`, the triangle of the data
 //! channel's surface a vertex came from) and `_VECTOR` (`f32` VEC3). Every file passes
 //! [`crate::glb_check::validate_glb`]; [`read_primitives`] reads one back.

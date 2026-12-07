@@ -4,19 +4,15 @@ members = [
     "crates/rcfd-core",
     "crates/rcfd-mesh",
     "crates/rcfd-linalg",
-    "crates/rcfd-gpu",
     "crates/rcfd-fv",
-    "crates/rcfd-turb",
     "crates/rcfd-io",
     "crates/rcfd-post",
     "crates/rcfd-reactor",
-    "crates/rcfd-particles",
     "crates/rcfd-cli",
     "crates/rcfd-api",
     "crates/rcfd-mcp",
     "crates/rcfd-project",
     "crates/rcfd-runner",
-    "crates/rcfd-tsstore",
     "crates/rcfd-workspace",
     "crates/rcfd-fem",
 ]
@@ -40,16 +36,12 @@ wasmi = { version = "1.1", default-features = false, features = ["std"] }
 rcfd-core = { path = "crates/rcfd-core" }
 rcfd-mesh = { path = "crates/rcfd-mesh" }
 rcfd-linalg = { path = "crates/rcfd-linalg" }
-rcfd-gpu = { path = "crates/rcfd-gpu" }
 rcfd-fv = { path = "crates/rcfd-fv" }
-rcfd-turb = { path = "crates/rcfd-turb" }
 rcfd-io = { path = "crates/rcfd-io" }
 rcfd-post = { path = "crates/rcfd-post" }
 rcfd-reactor = { path = "crates/rcfd-reactor" }
-rcfd-particles = { path = "crates/rcfd-particles" }
 rcfd-api = { path = "crates/rcfd-api" }
 rcfd-mcp = { path = "crates/rcfd-mcp" }
-rcfd-tsstore = { path = "crates/rcfd-tsstore" }
 rcfd-project = { path = "crates/rcfd-project" }
 rcfd-workspace = { path = "crates/rcfd-workspace" }
 rcfd-fem = { path = "crates/rcfd-fem" }

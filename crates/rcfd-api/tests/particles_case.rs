@@ -4,7 +4,7 @@
 use rcfd_api::case::{Case, Diagnostic};
 use rcfd_api::particles;
 use rcfd_api::sim::Simulation;
-use rcfd_particles::State;
+use rcfd_fv::particles::State;
 
 fn case(text: &str) -> Case {
     Case::parse_toml(text).unwrap_or_else(|e| panic!("{e:?}"))

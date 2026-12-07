@@ -16,9 +16,9 @@ use crate::sim::{get_b, get_f, get_s, get_v};
 use crate::wall_opts::WallOptionsFromCase as _;
 use rcfd_core::vec3;
 use rcfd_fv::bc::{FixedValue, Profile};
+use rcfd_fv::turb::model::ModelContext;
+use rcfd_fv::turb::{KEpsilonVariant, SLimiter, SaWallMode, TurbulenceModel, WallTreatment};
 use rcfd_fv::FvGeometry;
-use rcfd_turb::model::ModelContext;
-use rcfd_turb::{KEpsilonVariant, SLimiter, SaWallMode, TurbulenceModel, WallTreatment};
 use std::sync::Arc;
 
 /// What a boundary patch does in the turbulence model.
@@ -199,7 +199,7 @@ pub fn freestream_values(case: &Case, cmu: f64, nu: f64, u: f64) -> (f64, f64) {
 /// `(k, omega)` of a k-omega SST free-stream face without an inlet specification: [`freestream_values`] with
 /// `Cmu = beta*`, `omega = epsilon / (beta* k)`.
 pub fn freestream_values_sst(case: &Case, nu: f64, u: f64) -> (f64, f64) {
-    let beta_star = rcfd_turb::sst::BETA_STAR;
+    let beta_star = rcfd_fv::turb::sst::BETA_STAR;
     let (k, e) = freestream_values(case, beta_star, nu, u);
     (k, (e / (beta_star * k)).max(1e-10))
 }
@@ -303,13 +303,13 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     };
     let mname = mname.as_str();
     let ke = !sst && !sa && !plugin && !alg && !rsm;
-    if plugin && !rcfd_turb::is_registered(&get_s(case, "turbulence.plugin")) {
+    if plugin && !rcfd_fv::turb::is_registered(&get_s(case, "turbulence.plugin")) {
         out.push(diag(
             "turbulence.plugin",
             format!(
                 "no turbulence model is registered as '{}' (registered: {})",
                 get_s(case, "turbulence.plugin"),
-                rcfd_turb::model_keys()
+                rcfd_fv::turb::model_keys()
                     .iter()
                     .map(|k| k.0.clone())
                     .collect::<Vec<_>>()
@@ -729,29 +729,34 @@ fn check_algebraic_options(case: &Case, out: &mut Vec<Diagnostic>) {
 /// from the defaults (k-epsilon: 0 = variant default).
 fn check_coefficients(case: &Case, out: &mut Vec<Diagnostic>) {
     let active = get_s(case, "turbulence.model");
-    let groups: [(&str, &str, Vec<rcfd_turb::CoefficientInfo>, bool); 7] = [
-        ("k_epsilon", "k_epsilon", rcfd_turb::ke_coefficient_table(), true),
-        ("k_omega_sst", "k_omega_sst", rcfd_turb::sst_coefficient_table(), false),
+    let groups: [(&str, &str, Vec<rcfd_fv::turb::CoefficientInfo>, bool); 7] = [
+        ("k_epsilon", "k_epsilon", rcfd_fv::turb::ke_coefficient_table(), true),
+        (
+            "k_omega_sst",
+            "k_omega_sst",
+            rcfd_fv::turb::sst_coefficient_table(),
+            false,
+        ),
         (
             "sa",
             "spalart_allmaras",
-            rcfd_turb::sa_infos(rcfd_turb::SaCoefficients::default()),
+            rcfd_fv::turb::sa_infos(rcfd_fv::turb::SaCoefficients::default()),
             false,
         ),
         (
             "smagorinsky",
             "smagorinsky",
-            rcfd_turb::smagorinsky_coefficient_table(),
+            rcfd_fv::turb::smagorinsky_coefficient_table(),
             false,
         ),
-        ("wale", "wale", rcfd_turb::wale_coefficient_table(), false),
+        ("wale", "wale", rcfd_fv::turb::wale_coefficient_table(), false),
         (
             "mixing_length",
             "mixing_length",
-            rcfd_turb::mixing_length_coefficient_table(),
+            rcfd_fv::turb::mixing_length_coefficient_table(),
             false,
         ),
-        ("rsm", "rsm", rcfd_turb::rsm_coefficient_table(), false),
+        ("rsm", "rsm", rcfd_fv::turb::rsm_coefficient_table(), false),
     ];
     for (group, model, table, zero_default) in groups {
         for c in table {
@@ -827,7 +832,7 @@ impl TurbState {
         let sa = is_sa(case);
         let variant = variant_of(case);
         let cmu = if sst {
-            rcfd_turb::sst::BETA_STAR
+            rcfd_fv::turb::sst::BETA_STAR
         } else {
             variant_cmu(variant)
         };
@@ -899,13 +904,13 @@ impl TurbState {
             wall_damping: get_s(case, "turbulence.wall_damping") == "van_driest",
             length_scale: get_f(case, "turbulence.length_scale"),
             mixing_profile: match get_s(case, "turbulence.mixing_profile").as_str() {
-                "nikuradse" => rcfd_turb::MixingProfile::Nikuradse,
-                _ => rcfd_turb::MixingProfile::Linear,
+                "nikuradse" => rcfd_fv::turb::MixingProfile::Nikuradse,
+                _ => rcfd_fv::turb::MixingProfile::Linear,
             },
             time_accurate: is_transient(case),
         };
         let key = model_key(case);
-        let mut model = rcfd_turb::create_model(&key, &ctx).map_err(|e| {
+        let mut model = rcfd_fv::turb::create_model(&key, &ctx).map_err(|e| {
             vec![diag(
                 if get_s(case, "turbulence.model") == "plugin" {
                     "turbulence.plugin"
@@ -1183,7 +1188,7 @@ pub fn inlet_values_sst(case: &Case, b: &str, nu: f64, u: f64) -> (f64, f64) {
             get_f(case, &format!("{b}.omega_value")),
         );
     }
-    let beta_star = rcfd_turb::sst::BETA_STAR;
+    let beta_star = rcfd_fv::turb::sst::BETA_STAR;
     let (k, e) = inlet_values(case, b, beta_star, nu, u);
     (k, (e / (beta_star * k)).max(1e-10))
 }

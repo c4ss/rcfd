@@ -16,3 +16,6 @@ rcfd-mesh.workspace = true
 rcfd-fem.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+# Deflate for the optional lossless codec of the time-series store. Already compiled in this workspace through png
+# (rcfd-post), so it adds no crate to the build graph. MIT OR Zlib OR Apache-2.0.
+miniz_oxide = "=0.9.1"

@@ -4,7 +4,7 @@
 //! was written.
 //!
 //! P: the skewed `wedge_2d` mesh W reaches 20 degrees of non-orthogonality. F: the default runs are finite and run to their end.
-//! G1: located errors (R1, R4 to R8) with a control per refusal. G2: the tree run equals the library run (`rcfd_fv`, `rcfd_turb`)
+//! G1: located errors (R1, R4 to R8) with a control per refusal. G2: the tree run equals the library run (`rcfd_fv`, `rcfd_fv::turb`)
 //! with the same options to 1e-12 of each field's scale. G3: every option set moves the tree result by more than 1e-9 of the
 //! scale, so G2 cannot pass unwired; G3-K: the K value reaches the limiter. G4 (i): the keys and the table written at their
 //! defaults change neither the settings hash nor a bit; G4 (iii): a new case writes no table; G4 (iv): the library runs with
@@ -18,12 +18,14 @@ use rcfd_fv::diffusion::{BoundaryGradient, GradientOptions};
 use rcfd_fv::gradient::Limiter;
 use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
 use rcfd_fv::simple::{Coupling, SimpleSettings, SimpleSolver};
+use rcfd_fv::turb::kepsilon::WallFunction;
+use rcfd_fv::turb::model::WallOptions;
+use rcfd_fv::turb::sst::{SstVariant, SstWallMode};
+use rcfd_fv::turb::{
+    KEpsilonVariant, MixingProfile, ModelContext, SLimiter, SaWallMode, TurbulenceModel, WallTreatment,
+};
 use rcfd_fv::{FixedValue, FvGeometry, ScalarField, VectorField, ZeroGradient};
 use rcfd_linalg::SolveControl;
-use rcfd_turb::kepsilon::WallFunction;
-use rcfd_turb::model::WallOptions;
-use rcfd_turb::sst::{SstVariant, SstWallMode};
-use rcfd_turb::{KEpsilonVariant, MixingProfile, ModelContext, SLimiter, SaWallMode, TurbulenceModel, WallTreatment};
 use std::sync::Arc;
 
 /// G2 limit (relative to each compared field's scale).
@@ -468,7 +470,7 @@ fn turbulence_model(geom: &Arc<FvGeometry>, k: K, opts: Option<GradientOptions>)
         mixing_profile: MixingProfile::Linear,
         time_accurate: false,
     };
-    let mut m = rcfd_turb::create_model(key, &ctx).unwrap();
+    let mut m = rcfd_fv::turb::create_model(key, &ctx).unwrap();
     m.apply_wall_options(&WallOptions {
         wall_function: WallFunction::Standard,
         roughness_height: 0.0,

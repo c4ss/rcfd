@@ -59,8 +59,8 @@ fn settings_set(dir: &Path, run: &str) -> Vec<String> {
 /// The steps of the snapshots in the run's field store; `None` when the run has no store.
 fn snapshot_steps(dir: &Path, run: &str) -> Option<Vec<u64>> {
     let store = dir.join("runs").join(run).join("fields");
-    store.join(rcfd_tsstore::STORE_FILE).is_file().then(|| {
-        rcfd_tsstore::Reader::open(&store)
+    store.join(rcfd_io::tsstore::STORE_FILE).is_file().then(|| {
+        rcfd_io::tsstore::Reader::open(&store)
             .unwrap()
             .snapshots()
             .iter()

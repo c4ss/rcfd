@@ -32,9 +32,7 @@ fn graph() -> BTreeMap<String, BTreeSet<String>> {
 #[test]
 fn all_required_crates_exist() {
     let g = graph();
-    for c in [
-        "core", "mesh", "linalg", "fv", "turb", "io", "post", "cli", "api", "mcp",
-    ] {
+    for c in ["core", "mesh", "linalg", "fv", "io", "post", "cli", "api", "mcp"] {
         assert!(g.contains_key(&format!("rcfd-{c}")), "missing crate rcfd-{c}");
     }
 }
@@ -72,10 +70,9 @@ fn layering_matches_architecture_doc() {
     let layer = |n: &str| match n {
         "rcfd-core" => 0,
         "rcfd-mesh" | "rcfd-linalg" | "rcfd-reactor" | "rcfd-project" => 1,
-        "rcfd-gpu" | "rcfd-dist" | "rcfd-runner" => 2,
-        "rcfd-fem" => 2,
-        "rcfd-io" | "rcfd-fv" | "rcfd-particles" => 3,
-        "rcfd-turb" | "rcfd-post" | "rcfd-tsstore" => 4,
+        "rcfd-runner" | "rcfd-fem" => 2,
+        "rcfd-io" | "rcfd-fv" => 3,
+        "rcfd-post" => 4,
         "rcfd-api" => 5,
         // ADR 0173 D1 (a), ADR 0185 E8: the project workspace, above api and below mcp
         "rcfd-workspace" => 6,

@@ -299,7 +299,7 @@ impl Workspace {
 
     /// The stored field a snapshot query asks for: (reader, values, field info, snapshot json).
     fn sample(&self, args: &Value) -> Result<Sampled, RpcError> {
-        use rcfd_tsstore::{Mode, Pick, Reader, STORE_FILE};
+        use rcfd_io::tsstore::{Mode, Pick, Reader, STORE_FILE};
         let (id, rundir) = self.run_arg(args, "run")?;
         let store = rundir.join("fields");
         if !store.join(STORE_FILE).is_file() {
@@ -371,11 +371,11 @@ impl Workspace {
 
     fn check_field(
         &self,
-        r: &mut rcfd_tsstore::Reader,
+        r: &mut rcfd_io::tsstore::Reader,
         i: usize,
         id: &str,
         field: &str,
-    ) -> Result<rcfd_tsstore::FieldInfo, RpcError> {
+    ) -> Result<rcfd_io::tsstore::FieldInfo, RpcError> {
         let fields = r
             .fields(i)
             .map_err(|e| err(INTERNAL, format!("runs/{id}/fields: {e}")))?;
@@ -395,7 +395,7 @@ impl Workspace {
             min = min.min(s.values[i]);
             max = max.max(s.values[i]);
         }
-        let cell = s.info.location == rcfd_tsstore::Location::Cell;
+        let cell = s.info.location == rcfd_io::tsstore::Location::Cell;
         let vols = if cell {
             let m = s
                 .reader
@@ -428,7 +428,7 @@ impl Workspace {
     pub(crate) fn render_field(&self, args: &Value) -> Result<Answer, RpcError> {
         use rcfd_post::render::{render_scalar, RenderOptions};
         let mut s = self.sample(args)?;
-        if s.info.location != rcfd_tsstore::Location::Cell {
+        if s.info.location != rcfd_io::tsstore::Location::Cell {
             return Err(err(
                 VALIDATION,
                 format!("render_field draws cell fields; '{}' is a point field", s.info.name),
@@ -669,9 +669,9 @@ impl Workspace {
 
 struct Sampled {
     id: String,
-    reader: rcfd_tsstore::Reader,
+    reader: rcfd_io::tsstore::Reader,
     values: Vec<f64>,
-    info: rcfd_tsstore::FieldInfo,
+    info: rcfd_io::tsstore::FieldInfo,
     snapshot: Value,
     interpolated: bool,
     step: u64,

@@ -98,10 +98,10 @@ pub fn fnv(bytes: &[u8]) -> u64 {
 
 /// Committed snapshots of a store folder (0 when it does not exist or cannot be read yet).
 pub fn store_snapshots(dir: &Path) -> usize {
-    if !dir.join(rcfd_tsstore::STORE_FILE).is_file() {
+    if !dir.join(rcfd_io::tsstore::STORE_FILE).is_file() {
         return 0;
     }
-    rcfd_tsstore::Reader::open(dir).map_or(0, |r| r.snapshots().len())
+    rcfd_io::tsstore::Reader::open(dir).map_or(0, |r| r.snapshots().len())
 }
 
 /// Poll `f` every 10 ms until it holds or `timeout` passes; whether it held.

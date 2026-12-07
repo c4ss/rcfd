@@ -1,11 +1,11 @@
 //! Opt-in time-series field store of the run path (ADR 0124): with `output.store_interval` (steps) or
 //! `output.store_time_interval` (simulated seconds) above 0 and an output directory, [`crate::runctl::drive`] writes
-//! the cell fields `output.store_fields` (default ux, uy, uz, p) to `<out_dir>/fields/` (`rcfd_tsstore`), plus the
+//! the cell fields `output.store_fields` (default ux, uy, uz, p) to `<out_dir>/fields/` (`rcfd_io::tsstore`), plus the
 //! final state when the run ends, in `output.store_precision` (f64 bit-exact by default, f32 opt-in, ADR 0133). Off by default; when off nothing here runs. The hook only reads the solver, so a
 //! run with the store on takes the same steps as one with it off.
 
 use crate::sim::Simulation;
-use rcfd_tsstore::{Location, Precision, WriteOptions, Writer, STORE_FILE};
+use rcfd_io::tsstore::{Location, Precision, WriteOptions, Writer, STORE_FILE};
 use std::path::Path;
 
 /// Default stored fields.
@@ -115,7 +115,7 @@ impl Hook {
             if exists {
                 // a fresh run replaces the store of an earlier run in the same output directory, as solution.vtu is replaced
                 std::fs::remove_file(dir.join(STORE_FILE)).map_err(|e| e.to_string())?;
-                let _ = std::fs::remove_file(dir.join(rcfd_tsstore::INDEX_FILE));
+                let _ = std::fs::remove_file(dir.join(rcfd_io::tsstore::INDEX_FILE));
             }
             Writer::create(dir, mesh, WriteOptions::default()).map_err(|e| e.to_string())?
         };

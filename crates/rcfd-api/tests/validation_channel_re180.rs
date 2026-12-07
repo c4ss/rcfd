@@ -9,9 +9,9 @@ mod validation_common;
 
 use rcfd_fv::bc::FixedValue;
 use rcfd_fv::simple::{BodyForce, Coupling, SimpleSettings, SimpleSolver};
+use rcfd_fv::turb::{KEpsilon, KEpsilonVariant, KOmegaSst};
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
 use rcfd_mesh::gen::{box_2d_graded, Grading};
-use rcfd_turb::{KEpsilon, KEpsilonVariant, KOmegaSst};
 use std::sync::{Arc, OnceLock};
 use validation_common::*;
 

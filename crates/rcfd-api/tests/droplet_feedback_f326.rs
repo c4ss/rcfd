@@ -8,7 +8,7 @@
 
 use rcfd_api::case::{Case, Diagnostic};
 use rcfd_api::sim::Simulation;
-use rcfd_particles::State;
+use rcfd_fv::particles::State;
 use std::f64::consts::PI;
 
 const RHO: f64 = 0.5;

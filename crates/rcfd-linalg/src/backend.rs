@@ -1,5 +1,5 @@
 //! Backend-neutral boundary for sparse linear solves. The CPU path elsewhere in this crate is the default and
-//! is not routed through this module; it exists so that an accelerator crate (`rcfd-gpu`) can implement the same
+//! is not routed through this module; it exists so that an accelerator module (`gpu`) can implement the same
 //! interface and so that the CPU twin of a device preconditioner can be used as the reference.
 
 use crate::matrix::CsrMatrix;

@@ -3,9 +3,9 @@
 
 use rcfd_api::case::Case;
 use rcfd_api::wall_opts::{apply_kepsilon, apply_sst, WallOptions, WallOptionsFromCase};
-use rcfd_turb::kepsilon::WallFunction;
-use rcfd_turb::sst::{SstVariant, SstWallMode};
-use rcfd_turb::{KEpsilon, KEpsilonVariant, KOmegaSst};
+use rcfd_fv::turb::kepsilon::WallFunction;
+use rcfd_fv::turb::sst::{SstVariant, SstWallMode};
+use rcfd_fv::turb::{KEpsilon, KEpsilonVariant, KOmegaSst};
 
 const SST_RAW: &str = include_str!("../../../cases/channel/sst_channel.toml");
 const KE_RAW: &str = include_str!("../../../cases/channel/kepsilon_channel.toml");

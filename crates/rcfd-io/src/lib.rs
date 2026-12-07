@@ -40,6 +40,7 @@ pub mod region_roles;
 pub mod registry;
 pub mod stl;
 pub mod tecplot;
+pub mod tsstore;
 pub mod vtk;
 pub mod xdmf;
 

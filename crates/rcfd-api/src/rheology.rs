@@ -250,7 +250,7 @@ impl Rheology {
         temp: Option<&[f64]>,
         t_default: f64,
     ) -> Result<Vec<f64>, String> {
-        let shear = rcfd_turb::eddy::strain_rate(geom, u);
+        let shear = rcfd_fv::turb::eddy::strain_rate(geom, u);
         let t_ref = match &self.shift {
             Shift::Arrhenius { t_ref, .. } | Shift::Wlf { t_ref, .. } => *t_ref,
             Shift::Table { .. } | Shift::None => t_default,

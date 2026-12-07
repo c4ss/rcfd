@@ -9,9 +9,9 @@ use rcfd_fv::bc::FixedValue;
 use rcfd_fv::compressible::{CompBc, CompSettings, CompressibleSolver, Gas, Prim};
 use rcfd_fv::riemann::ExactRiemann;
 use rcfd_fv::simple::{BodyForce, Coupling, SimpleSettings, SimpleSolver};
+use rcfd_fv::turb::{KEpsilon, KEpsilonVariant};
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
 use rcfd_mesh::gen::{box_2d, box_2d_graded, Grading};
-use rcfd_turb::{KEpsilon, KEpsilonVariant};
 use serde_json::json;
 use std::sync::Arc;
 

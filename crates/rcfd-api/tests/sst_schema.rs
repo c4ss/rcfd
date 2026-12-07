@@ -5,9 +5,9 @@ use rcfd_api::case::Case;
 use rcfd_api::sim::Simulation;
 use rcfd_fv::bc::FixedValue;
 use rcfd_fv::simple::{BodyForce, Coupling, SimpleSettings, SimpleSolver};
+use rcfd_fv::turb::KOmegaSst;
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
 use rcfd_mesh::gen::{box_2d_graded, Grading};
-use rcfd_turb::KOmegaSst;
 use std::sync::Arc;
 
 const EXAMPLE: &str = include_str!("../../../cases/channel/sst_channel.toml");

@@ -202,7 +202,7 @@ fn preview_differs(reply: &Value, mesh: &Mesh) -> Vec<String> {
     if reply["patches"] != json!(want) {
         out.push(format!("patches {} against {}", reply["patches"], json!(want)));
     }
-    match rcfd_tsstore::Reader::open(&PathBuf::from(reply["path"].as_str().unwrap_or(""))) {
+    match rcfd_io::tsstore::Reader::open(&PathBuf::from(reply["path"].as_str().unwrap_or(""))) {
         Ok(mut r) => match r.mesh() {
             Ok(m) if m.content_hash() == mesh.content_hash() => {}
             Ok(m) => out.push(format!("stored hash {:016x}", m.content_hash())),

@@ -20,7 +20,7 @@ fn p4_derive_picture_writes_the_engines_glb() {
     let (_svc, _sess, store) = service_store(&dir.parent().unwrap().join("svc"), 12, 30);
     let id = run_with_store(&dir, &store);
     let s = server(&dir, Policy::read_only());
-    let mesh = rcfd_tsstore::Reader::open(&store).unwrap().mesh().unwrap();
+    let mesh = rcfd_io::tsstore::Reader::open(&store).unwrap().mesh().unwrap();
     let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
     for p in mesh.points() {
         for k in 0..3 {

@@ -3,7 +3,7 @@
 //! `Simulation::new` sets the run up on, bit for bit. M2 (replaces `adaptive_preview_f475`): a `[mesh.adapt]` case
 //! previews its base mesh with `pending: true`, and with `adapt: "final"` the mesh the run solves on after its first
 //! step. M3: without `--ui` the method is -32601 and `service.info` is the plain reply of the same build. M4: every
-//! error, with nothing left behind. M5: the store opens with `rcfd_tsstore::Reader` and its mesh decodes to the same
+//! error, with nothing left behind. M5: the store opens with `rcfd_io::tsstore::Reader` and its mesh decodes to the same
 //! mesh. Also: the cell estimate against the built mesh, reuse of a store of the same mesh, unsaved settings preview.
 //!
 //! No frozen recording: every comparison is with what the same build computes (ADR 0730's rule).
@@ -114,7 +114,7 @@ fn assert_same(reply: &Value, mesh: &Mesh, what: &str) {
         hash,
         "{what}: folder named by the hash"
     );
-    let mut r = rcfd_tsstore::Reader::open(&path).unwrap_or_else(|e| panic!("{what}: open: {e}"));
+    let mut r = rcfd_io::tsstore::Reader::open(&path).unwrap_or_else(|e| panic!("{what}: open: {e}"));
     assert_eq!(r.mesh_hash(), mesh.content_hash(), "{what}: recorded hash");
     assert!(r.snapshots().is_empty(), "{what}: a mesh-only store");
     let stored = r.mesh().unwrap_or_else(|e| panic!("{what}: mesh: {e}"));
@@ -390,7 +390,7 @@ fn unsaved_settings_preview_and_reuse() {
     std::fs::write(p.join("store.rts"), b"not a store").unwrap();
     let c = call(&s, "mesh.preview", json!({"session": id, "dir": d})).unwrap();
     assert_eq!(c["reused"], false);
-    assert!(rcfd_tsstore::Reader::open(&p).is_ok());
+    assert!(rcfd_io::tsstore::Reader::open(&p).is_ok());
     let bounds = &c["bounds"];
     assert_eq!(bounds["min"], json!([0.0, 0.0, 0.0]));
     assert!(bounds["max"][0].as_f64().unwrap() > 0.0);

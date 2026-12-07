@@ -1,6 +1,6 @@
 //! ADR 0225 (F-300), case-tree checks of the transient RANS follow-ups of F-294.
 //!
-//! Part A: T1 `rcfd_turb::supports_transient` against what the case tree accepts on `pimple` (with the precondition T1-0 and the
+//! Part A: T1 `rcfd_fv::turb::supports_transient` against what the case tree accepts on `pimple` (with the precondition T1-0 and the
 //! negative control T1N, main's answer), T1p the `piso` statement of its doc, S1c the corrected scope of ADR 0210 S1 (its cases
 //! with `periodic_seam.diffusivity = "pair"` accepted, ADR 0212 R1'). Part B (ADR 0199 amendment 4): S3' the time order of
 //! transient SST from the start that meets the walls, and its negative control S3'N. Part C: T3 the smooth wall eddy viscosity
@@ -10,12 +10,12 @@
 
 use rcfd_api::case::Case;
 use rcfd_api::sim::Simulation;
-use rcfd_fv::FvGeometry;
-use rcfd_mesh::gen::box_2d;
-use rcfd_turb::{
+use rcfd_fv::turb::{
     create_model, KEpsilonVariant, MixingProfile, ModelContext, SLimiter, SaWallMode, TurbulenceModel, WallConstants,
     WallTreatment,
 };
+use rcfd_fv::FvGeometry;
+use rcfd_mesh::gen::box_2d;
 use std::sync::Arc;
 
 /// Paths of the diagnostics of a case: parse errors, then static errors, then the errors of `Simulation::new`.
@@ -268,7 +268,7 @@ fn main_answer(key: &str) -> bool {
 /// T1: `supports_transient` agrees with what the case tree accepts on pimple, for every key of the registry.
 #[test]
 fn t1_supports_transient_matches_the_case_tree_on_pimple() {
-    let keys: Vec<String> = rcfd_turb::model_keys().into_iter().map(|k| k.0).collect();
+    let keys: Vec<String> = rcfd_fv::turb::model_keys().into_iter().map(|k| k.0).collect();
     println!("T1: registry keys {keys:?}");
     // T1-0
     for key in &keys {
@@ -284,7 +284,7 @@ fn t1_supports_transient_matches_the_case_tree_on_pimple() {
     for key in &keys {
         let p = paths(&base(key, &pimple_euler));
         let accepted = p.is_empty();
-        let answer = rcfd_turb::supports_transient(key);
+        let answer = rcfd_fv::turb::supports_transient(key);
         println!("T1 {key}: supports_transient {answer}; pimple diagnostics {p:?}");
         if answer {
             assert!(accepted, "T1 {key}: supports_transient is true but pimple gives {p:?}");
@@ -302,7 +302,7 @@ fn t1_supports_transient_matches_the_case_tree_on_pimple() {
         let t = ch_with(SA_LINES, UNIFORM, des, &pimple_euler);
         ok(&t);
     }
-    assert!(rcfd_turb::supports_transient("spalart_allmaras"));
+    assert!(rcfd_fv::turb::supports_transient("spalart_allmaras"));
     println!(
         "T1: SA-DES and SA-DDES accepted on pimple (supports_transient(spalart_allmaras) true for every DES mode)"
     );

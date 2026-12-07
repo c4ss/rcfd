@@ -201,7 +201,7 @@ fn device_solve(
     if linear.device == LinearDevice::Cpu {
         return None;
     }
-    let backend: &dyn LinearBackend = match rcfd_gpu::resolve(linear.device, a.n) {
+    let backend: &dyn LinearBackend = match rcfd_linalg::gpu::resolve(linear.device, a.n) {
         Ok(r) => r.backend?,
         Err(e) => panic!("{e}"),
     };
@@ -214,7 +214,7 @@ fn device_solve(
     match res {
         Ok(s) => Some(s),
         Err(e) if linear.device == LinearDevice::Auto => {
-            rcfd_gpu::note_fallback(&e.message);
+            rcfd_linalg::gpu::note_fallback(&e.message);
             x.copy_from_slice(&x0);
             None
         }

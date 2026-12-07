@@ -469,7 +469,7 @@ def build_mesh_recipes(project_dir, bins, dest_root=None):
 
 def store_snapshots(store_path):
     """(mesh n_cells, [(step, time, {field: (precision, codec, n, block_values, [offsets])})]) of a finished store, read
-    from its footer (rcfd-tsstore format, crates/rcfd-tsstore/src/lib.rs). Checksums are left to the Rust reader."""
+    from its footer (rcfd-tsstore format, crates/rcfd-io/src/tsstore.rs). Checksums are left to the Rust reader."""
     b = read(store_path)
     if b[:8] != b"RCFDTSS\0":
         raise RuntimeError("%s: not a field store" % store_path)

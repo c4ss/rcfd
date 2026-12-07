@@ -3066,7 +3066,7 @@ impl Simulation {
     /// library option of the model that the case schema does not carry (`TurbulenceModel::set_option`). A change made here is
     /// not part of the case: [`Simulation::reconfigure_turbulence`] or a new simulation drops it. `None` without a turbulence
     /// model.
-    pub fn turbulence_model_mut(&mut self) -> Option<&mut dyn rcfd_turb::TurbulenceModel> {
+    pub fn turbulence_model_mut(&mut self) -> Option<&mut dyn rcfd_fv::turb::TurbulenceModel> {
         match &mut self.turb {
             Some(t) => Some(t.model.as_mut()),
             None => None,
@@ -4344,7 +4344,7 @@ impl Simulation {
                     s.nu_face = Some(t.nu_face());
                     if let Some(src) = t.model.momentum_source(&s.u) {
                         // stress-transport closure (ADR 0032): the Reynolds stress divergence enters as a body acceleration
-                        let b = rcfd_turb::rsm::body_force_from_cells(&self.geom, &src);
+                        let b = rcfd_fv::turb::rsm::body_force_from_cells(&self.geom, &src);
                         let mut total = self.base_body.clone();
                         match &mut total {
                             Some(x) => x.add(&b),

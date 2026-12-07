@@ -1865,14 +1865,14 @@ impl PimpleSolver {
         // correctors and on a moving mesh)
         let rc = s.rhie_chow_step_consistent;
         let gamma_p = if rc {
-            face_consistent::harmonic_face(&g, &r_au)
+            face_consistent::harmonic_face(g, &r_au)
         } else {
-            face_interpolate(&g, &r_au)
+            face_interpolate(g, &r_au)
         };
-        let gamma_bf = (s.coupled_body_pair_mean && has_body).then(|| coupled_gamma(&g, &pbc, &gamma_p));
+        let gamma_bf = (s.coupled_body_pair_mean && has_body).then(|| coupled_gamma(g, pbc, &gamma_p));
         // rAtU of the consistent correctors and its face values (`None` = the default correctors)
         let r_t: Option<Vec<f64>> = s.consistent.enabled.then(|| consistent_rau(vol, a_p, h1));
-        let gamma_t: Option<Vec<f64>> = r_t.as_ref().map(|r| face_interpolate(&g, r));
+        let gamma_t: Option<Vec<f64>> = r_t.as_ref().map(|r| face_interpolate(g, r));
         CorrectorCoeffs {
             pred,
             r_au,
@@ -1922,8 +1922,8 @@ impl PimpleSolver {
                 }
             }
         }
-        let hb = boundary_hby_a(&g, &pbc, &ub, &hby_a);
-        let mut phi_hby_a = face_flux(&g, &hby_a, &hb);
+        let hb = boundary_hby_a(g, pbc, ub, &hby_a);
+        let mut phi_hby_a = face_flux(g, &hby_a, &hb);
         if s.ddt_correction {
             for f in 0..n_int {
                 phi_hby_a[f] += gamma_p[f] / dt * ddt_defect[f];
@@ -1931,7 +1931,7 @@ impl PimpleSolver {
         }
         if rc {
             let b = body.map(|bf| bf.cell.as_slice());
-            face_consistent::add_lagged_gradient(&g, &pbc, &gamma_p, &r_au, &self.p.values, b, &mut phi_hby_a);
+            face_consistent::add_lagged_gradient(g, pbc, gamma_p, r_au, &self.p.values, b, &mut phi_hby_a);
         }
         // ADR 0234 D1 to D3: the flux of the fluid-solid faces at the surface crossing, the source of the solid cells
         let ib_src = self
@@ -1940,7 +1940,7 @@ impl PimpleSolver {
             .and_then(|ib| ib.reconstruct_face_flux(&hby_a, &mut phi_hby_a, s.gradient_pressure.is_none()));
         if let Some(bf) = body {
             // balanced-force face value of the body acceleration, like the pressure gradient
-            let gbf = gamma_bf.as_deref().unwrap_or(&gamma_p);
+            let gbf = gamma_bf.as_deref().unwrap_or(gamma_p);
             // with the consistent correctors the fixed-velocity
             // faces take the coefficient of the pressure equation's Neumann term there, interp(rAtU)
             let wall_t = gamma_t.as_deref();
@@ -1956,27 +1956,27 @@ impl PimpleSolver {
         }
         if let Some(a) = &self.ale {
             // the face coefficient of the pressure equation (interp(rAtU) with the consistent correctors)
-            a.add_wall_flux(&g, &pbc, gamma_t.as_deref().unwrap_or(&gamma_p), &mut phi_hby_a);
+            a.add_wall_flux(g, pbc, gamma_t.as_deref().unwrap_or(gamma_p), &mut phi_hby_a);
         }
         // the fixed-pressure boundary part of the non-orthogonal compensation, for the pressure equation only
         let mut eq_only: Vec<(usize, f64)> = Vec::new();
         if let Some(rt) = &r_t {
             // the compensation takes interp(rAtU) - Gamma face by face
             let dr_c: Option<Vec<f64>> = match (&gamma_t, rc) {
-                (Some(gt), true) => Some(face_consistent::consistent_face_difference(gt, &gamma_p)),
+                (Some(gt), true) => Some(face_consistent::consistent_face_difference(gt, gamma_p)),
                 _ => None,
             };
             // the SIMPLEC split of this corrector with the pressure that drove it
             let p_prev = &self.p.values;
-            consistent_split(&g, &pbc, &r_au, rt, p_prev, dr_c.as_deref(), &mut phi_hby_a, &mut hby_a);
+            consistent_split(g, pbc, r_au, rt, p_prev, dr_c.as_deref(), &mut phi_hby_a, &mut hby_a);
             if s.non_orth_correctors > 0 {
                 // the non-orthogonal part of the compensation
-                eq_only = consistent_non_orth(&g, &pbc, &r_au, rt, p_prev, dr_c.as_deref(), &mut phi_hby_a);
+                eq_only = consistent_non_orth(g, pbc, r_au, rt, p_prev, dr_c.as_deref(), &mut phi_hby_a);
             }
             if let Some(j) = &self.face_jump {
                 // the cell term with the gradient the predictor used, the
                 // jump removed from the face interpolation
-                let fix = j.gradient_fix(&g, &j.totals(&self.phi));
+                let fix = j.gradient_fix(g, &j.totals(&self.phi));
                 for (c, h) in hby_a.iter_mut().enumerate() {
                     for k in 0..3 {
                         if g.active[k] {
@@ -2044,13 +2044,13 @@ impl PimpleSolver {
         } else if self.settings.ddt_correction {
             let zero_b = vec![[0.0; 3]; g.mesh.n_boundary_faces()];
             let uold: Vec<Vec3> = (0..n).map(|c| [0, 1, 2].map(|k| self.hist_u[k].old[c])).collect();
-            let fo = face_flux(&g, &uold, &zero_b);
+            let fo = face_flux(g, &uold, &zero_b);
             let mut d: Vec<f64> = (0..n_int).map(|f| c1 * (self.phi_hist.old[f] - fo[f])).collect();
             if c2 != 0.0 {
                 let older: Vec<Vec3> = (0..n)
                     .map(|c| [0, 1, 2].map(|k| self.hist_u[k].older.as_ref().map_or(self.hist_u[k].old[c], |o| o[c])))
                     .collect();
-                let fol = face_flux(&g, &older, &zero_b);
+                let fol = face_flux(g, &older, &zero_b);
                 let phi_older = self.phi_hist.older.as_ref().unwrap_or(&self.phi_hist.old);
                 for f in 0..n_int {
                     d[f] -= c2 * (phi_older[f] - fol[f]);
@@ -2084,9 +2084,7 @@ impl PimpleSolver {
         let n = g.n_cells();
         let vol = g.mesh.cell_volumes();
         let mut u = self.u.clone();
-        let transposed = s
-            .full_viscous_stress
-            .then(|| transposed_stress_source(&g, &u, &gamma_nu));
+        let transposed = s.full_viscous_stress.then(|| transposed_stress_source(g, &u, gamma_nu));
         let mut mats: Vec<Option<FvMatrix>> = vec![None, None, None];
         let mut links: Vec<PeriodicLinks> = vec![
             PeriodicLinks::default(),
@@ -2116,7 +2114,7 @@ impl PimpleSolver {
                 continue;
             }
             let cells: Vec<f64> = u_iter.iter().map(|v| v[k]).collect();
-            let bc = u.boundary_coeffs(&g, k);
+            let bc = u.boundary_coeffs(g, k);
             let bv: Vec<f64> = ub.iter().map(|v| v[k]).collect();
             let conv_cells: Vec<f64> = match (extrap, &self.hist_u[k].older) {
                 (Some(r), Some(older)) => (0..n)
@@ -2125,20 +2123,20 @@ impl PimpleSolver {
                 _ => cells.clone(),
             };
             let grad = if s.convection.needs_gradient() || s.non_orth_correctors > 0 {
-                Some(least_squares(&g, &conv_cells, &bv))
+                Some(least_squares(g, &conv_cells, &bv))
             } else {
                 None
             };
             // the limited gradient in the convection term only
             let limited: Option<Vec<Vec3>> = match (s.linear_upwind_limiter, grad.as_deref()) {
                 (Some(kind), Some(gr)) if s.convection == ConvScheme::LinearUpwind => {
-                    let psi = crate::gradient::limiter(&g, &conv_cells, &bv, gr, kind);
+                    let psi = crate::gradient::limiter(g, &conv_cells, &bv, gr, kind);
                     Some(gr.iter().zip(&psi).map(|(v, k)| vec3::scale(*v, *k)).collect())
                 }
                 _ => None,
             };
             let mut m = convection(
-                &g,
+                g,
                 &phi_conv,
                 &conv_cells,
                 &bc,
@@ -2147,8 +2145,8 @@ impl PimpleSolver {
             );
             // the gradient options of the momentum Laplacian, with the values the gradient was computed from
             m.add(&laplacian_opt(
-                &g,
-                &gamma_nu,
+                g,
+                gamma_nu,
                 &bc,
                 grad.as_deref(),
                 &conv_cells,
@@ -2156,7 +2154,7 @@ impl PimpleSolver {
                 s.gradient_momentum,
             ));
             // periodic partner values implicit: move the lagged partner term back into the matrix
-            let lk = PeriodicLinks::build(&g, &u, &phi_conv, &gamma_nu, &bc);
+            let lk = PeriodicLinks::build(g, &u, &phi_conv, gamma_nu, &bc);
             lk.fix_rhs(&mut m, &cells);
             if let Some(sink) = &self.sink {
                 for c in 0..n {
@@ -2170,14 +2168,14 @@ impl PimpleSolver {
                     m.b[c] += ib.source[c][k] * vol[c];
                 }
             }
-            let mut m = add_ddt(s.time_scheme, m, &vol, dt, &self.hist_u[k]);
+            let mut m = add_ddt(s.time_scheme, m, vol, dt, &self.hist_u[k]);
             if let Some(a) = &self.ale {
                 match (&a.vol_older, &self.hist_u[k].older) {
                     // the three-level step (only with the BDF2 opt-in of the moving step)
                     (Some(_), Some(older)) if c2 != 0.0 => {
-                        a.fix_ddt_bdf2(&mut m, &vol, &self.hist_u[k].old, older, c1, c2, dt)
+                        a.fix_ddt_bdf2(&mut m, vol, &self.hist_u[k].old, older, c1, c2, dt)
                     }
-                    _ => a.fix_ddt(&mut m, &vol, &self.hist_u[k].old, dt),
+                    _ => a.fix_ddt(&mut m, vol, &self.hist_u[k].old, dt),
                 }
             }
             if let Some(ts) = &transposed {

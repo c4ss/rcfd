@@ -5,10 +5,10 @@ use rcfd_api::schema::case_schema;
 use rcfd_api::service::{Service, ServiceConfig};
 use rcfd_api::sim::Simulation;
 use rcfd_fv::convection::ConvScheme;
+use rcfd_fv::turb::kepsilon::WallTreatment;
+use rcfd_fv::turb::{create_model, KEpsilonVariant, MixingProfile, ModelContext, SLimiter, SaWallMode};
 use rcfd_fv::{FvGeometry, VectorField};
 use rcfd_mesh::gen::box_2d;
-use rcfd_turb::kepsilon::WallTreatment;
-use rcfd_turb::{create_model, KEpsilonVariant, MixingProfile, ModelContext, SLimiter, SaWallMode};
 use serde_json::{json, Value};
 use std::f64::consts::PI;
 use std::sync::Arc;
@@ -280,7 +280,7 @@ fn t5_schema_lists_the_models_and_coefficients() {
             );
         }
     }
-    let keys: Vec<String> = rcfd_turb::model_keys().into_iter().map(|k| k.0).collect();
+    let keys: Vec<String> = rcfd_fv::turb::model_keys().into_iter().map(|k| k.0).collect();
     for m in ["smagorinsky", "wale", "mixing_length"] {
         assert!(keys.iter().any(|k| k == m), "{m} not registered");
     }

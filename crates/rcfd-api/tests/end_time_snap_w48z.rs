@@ -8,7 +8,7 @@ use rcfd_api::case::Case;
 use rcfd_api::particles;
 use rcfd_api::runctl::{self, RunOptions};
 use rcfd_api::sim::Simulation;
-use rcfd_tsstore::Reader;
+use rcfd_io::tsstore::Reader;
 use serde_json::Value;
 use std::path::PathBuf;
 use std::sync::Mutex;

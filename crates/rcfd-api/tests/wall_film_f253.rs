@@ -6,7 +6,7 @@ use rcfd_api::case::{Case, Diagnostic};
 use rcfd_api::runctl::{self, RunOptions};
 use rcfd_api::sim::Simulation;
 use rcfd_api::{particle_run, particles};
-use rcfd_particles::{
+use rcfd_fv::particles::{
     DragLaw, FilmSpec, Flow, InjKind, InjectorExt, InjectorSpec, Interp, Options, Scheme, SizeDist, State, Tracker,
     VelMode, WallAction,
 };
