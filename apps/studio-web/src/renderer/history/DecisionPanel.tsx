@@ -35,7 +35,7 @@ export function DecisionPanel({ title, children, choices, onCancel, failed }: De
   cancel.current = onCancel;
 
   useEffect(() => {
-    const before = document.activeElement as HTMLElement | null;
+    const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const safe = root.current?.querySelector<HTMLElement>('[data-safe="true"]');
     (safe ?? heading.current)?.focus();
     return () => {
