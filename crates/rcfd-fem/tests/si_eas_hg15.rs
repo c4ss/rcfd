@@ -7,8 +7,10 @@
 //! finite-element bifurcation with a reference load) and on the stable `8^3` block (D4). The helpers are copies of those of
 //! `si_eas_hg14.rs` (existing tests are not edited). Every aggregated value is required finite before it is compared.
 
+mod common;
+use common::{boundary_nodes, dot, nodes_where, rebuild, symmetrise, with_formulation};
 use rcfd_core::vec3::Vec3;
-use rcfd_fem::builders::{hex_box, BOX_FACES};
+use rcfd_fem::builders::hex_box;
 use rcfd_fem::constraint::{prescribed_equations, reduce, Prescribed};
 use rcfd_fem::element::ElementState;
 use rcfd_fem::material::HyperelasticEnergy;
@@ -18,7 +20,7 @@ use rcfd_fem::nonlinear::{
     NewtonOptions, StepControl,
 };
 use rcfd_fem::solve::DirectFactor;
-use rcfd_fem::{BlockProperty, Constraint, Material, SolidFormulation, SolidMesh, SolidModel};
+use rcfd_fem::{Constraint, Material, SolidFormulation, SolidMesh, SolidModel};
 use rcfd_linalg::eigen::{
     lowest_eigenpairs, symmetric_eigen, Factorisation, GeneralizedEigen, ResidualTest, Shift, SubspaceOptions,
 };
@@ -26,7 +28,7 @@ use rcfd_linalg::skyline::PivotRule;
 use rcfd_linalg::sparse_chol::{SparseOptions, SparseOrdering, SupernodalLdlt};
 use rcfd_linalg::CsrMatrix;
 use std::cell::RefCell;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::HashMap;
 use std::time::Instant;
 
 /// Measured values against their limits; every value is printed, the test fails at the end if any missed. A value that is
@@ -102,10 +104,6 @@ fn norm(v: impl Iterator<Item = f64>) -> f64 {
     v.map(|x| x * x).sum::<f64>().sqrt()
 }
 
-fn dot(a: &[f64], b: &[f64]) -> f64 {
-    a.iter().zip(b).map(|(x, y)| x * y).sum()
-}
-
 fn max_abs(v: impl Iterator<Item = f64>) -> f64 {
     v.fold(0.0f64, |w, x| if x.is_finite() { w.max(x.abs()) } else { f64::NAN })
 }
@@ -147,13 +145,6 @@ const K_FBAR: Kind = Kind {
 };
 const SUPERNODAL: DirectFactor = DirectFactor::SupernodalNestedDissection;
 
-fn with_formulation(mut mesh: SolidMesh, f: SolidFormulation) -> SolidMesh {
-    if f != SolidFormulation::Full {
-        mesh.set_block_property(0, BlockProperty::solid(f)).unwrap();
-    }
-    mesh
-}
-
 fn model_of(mesh: SolidMesh, kind: Kind) -> SolidModel {
     let mut m = SolidModel::new(with_formulation(mesh, kind.formulation));
     m.set_incompatible_stabilisation(kind.rule);
@@ -163,15 +154,6 @@ fn model_of(mesh: SolidMesh, kind: Kind) -> SolidModel {
 
 const DELTA: f64 = 0.1;
 const TOL: f64 = 1e-9;
-
-fn nodes_where(mesh: &SolidMesh, set: &str, keep: impl Fn(&Vec3) -> bool) -> Vec<usize> {
-    mesh.node_set(set)
-        .unwrap()
-        .iter()
-        .copied()
-        .filter(|&n| keep(&mesh.nodes()[n]))
-        .collect()
-}
 
 /// The punch and corner sets (by coordinates).
 fn add_sets(mesh: &mut SolidMesh) {
@@ -204,10 +186,7 @@ fn block_model(mesh: &SolidMesh, kind: Kind) -> SolidModel {
 }
 
 fn options(steps: usize) -> NewtonOptions {
-    NewtonOptions::new(steps)
-        .threads(4)
-        .record_active_set(true)
-        .factor(SUPERNODAL)
+    NewtonOptions::new(steps).threads(4).factor(SUPERNODAL)
 }
 
 /// `R = -sum_punch f_z / mu` and `w_c` of a state of the block.
@@ -289,9 +268,6 @@ impl Contribution for Observer<'_> {
         }
         Ok(())
     }
-    fn add_trial_force(&self, _u: &[f64], _load_factor: f64, _force: &mut [f64]) -> rcfd_fem::Result<()> {
-        Ok(())
-    }
 }
 
 /// The solve of the block with the observer: the error text (empty if it passes) and the log.
@@ -340,19 +316,6 @@ fn solve_observed(mesh: &SolidMesh, tag: &str, kind: Kind, o: &NewtonOptions) ->
 }
 
 // ============================================================================ the tangent, its inertia and its lowest pairs
-
-/// SY: the symmetric part `(K + K^T) / 2` (ADR 0694 `symmetrise`).
-fn symmetrise(a: &CsrMatrix) -> CsrMatrix {
-    let mut t = Vec::with_capacity(2 * a.val.len());
-    for r in 0..a.n {
-        for p in a.row_ptr[r]..a.row_ptr[r + 1] {
-            let c = a.col[p];
-            t.push((r, c, 0.5 * a.val[p]));
-            t.push((c, r, 0.5 * a.val[p]));
-        }
-    }
-    CsrMatrix::from_triplets(a.n, t)
-}
 
 /// The supernodal `L D L^T` with the `NonZero` rule (ADR 0694 `inertia`).
 fn factor_nonzero(a: &CsrMatrix) -> Option<SupernodalLdlt> {
@@ -920,33 +883,6 @@ impl Rng {
         z ^= z >> 31;
         (z >> 11) as f64 * (1.0 / (1u64 << 53) as f64)
     }
-}
-
-fn rebuild(mesh: &SolidMesh, nodes: Vec<Vec3>) -> SolidMesh {
-    let mut out = SolidMesh::new(nodes).unwrap();
-    for b in mesh.blocks() {
-        out.add_block(b.kind(), b.connectivity().to_vec()).unwrap();
-    }
-    for name in mesh.node_set_names() {
-        out.add_node_set(name, mesh.node_set(name).unwrap().to_vec()).unwrap();
-    }
-    for name in mesh.element_set_names() {
-        out.add_element_set(name, mesh.element_set(name).unwrap().to_vec())
-            .unwrap();
-    }
-    for name in mesh.surface_set_names() {
-        out.add_surface_set(name, mesh.surface_set(name).unwrap().to_vec())
-            .unwrap();
-    }
-    out
-}
-
-fn boundary_nodes(mesh: &SolidMesh) -> BTreeSet<usize> {
-    let mut s = BTreeSet::new();
-    for f in BOX_FACES {
-        s.extend(mesh.node_set(f).unwrap().iter().copied());
-    }
-    s
 }
 
 const HG_SEED: u64 = 0xF685_0614;

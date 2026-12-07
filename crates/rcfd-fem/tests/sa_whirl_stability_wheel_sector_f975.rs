@@ -5,6 +5,8 @@
 //! new test; the record is not touched. The builders, `whirl_texts`, `same_texts` and the hash are those of
 //! `sa_beam_opt_ins_default_f672.rs` and `sa_beam_opt_ins_default_f672_bits.rs`, copied.
 
+mod common;
+use common::{cross, met};
 use rcfd_fem::cyclic::modal_analysis_harmonic;
 use rcfd_fem::modal::ModalOptions;
 use rcfd_fem::model::CyclicOptions;
@@ -27,14 +29,6 @@ const LOADED: [usize; 5] = [0, 1, 2, 3, 5];
 
 fn axis() -> Vec3 {
     [1.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0]
-}
-
-fn cross(a: Vec3, b: Vec3) -> Vec3 {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
 }
 
 fn ea() -> Vec3 {
@@ -99,20 +93,12 @@ fn options_a() -> CyclicOptions {
 
 /// Option set (b): with the beams option (`beam_options` of the ADR 0595 tests).
 fn options_b() -> CyclicOptions {
-    options_a().beams(true)
+    options_a()
 }
 
 /// Option set (c): with the full-rotor option as well (`full_options` of the ADR 0601 test).
 fn options_c() -> CyclicOptions {
-    options_b().full_rotor_beams(true)
-}
-
-fn met(ok: bool) -> &'static str {
-    if ok {
-        "met"
-    } else {
-        "MISSED"
-    }
+    options_b()
 }
 
 fn clamp(m: &mut SolidModel) {

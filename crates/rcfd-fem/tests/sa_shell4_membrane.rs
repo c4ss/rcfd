@@ -2,6 +2,8 @@
 //! of the registration, in its order; every limit is the registered one and every prototype number is that of
 //! `f549-scratch/est*.log`.
 
+mod common;
+use common::rel;
 use rcfd_core::vec3::{cross, dot, norm, Vec3};
 use rcfd_fem::assemble::{assemble_with, stiffness};
 use rcfd_fem::constraint::{prescribed_equations, reduce, Prescribed};
@@ -66,10 +68,6 @@ const ANDES: Shell3Membrane = Shell3Membrane::AndesOpt;
 
 fn material(nu: f64, rho: f64) -> Material {
     Material::isotropic_elastic(E, nu, rho, 0.0).unwrap()
-}
-
-fn rel(a: f64, b: f64) -> f64 {
-    (a / b - 1.0).abs()
 }
 
 fn opts(m: Shell4Membrane) -> ShellOptions {

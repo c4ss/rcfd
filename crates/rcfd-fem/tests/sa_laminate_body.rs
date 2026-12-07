@@ -3,6 +3,8 @@
 //! `sa_laminate_body_default_bits.rs`; RX4 is the copy in `sa_laminate.rs`, ADR 0502 D9). Each registered run is made once;
 //! every value is printed.
 
+mod common;
+use common::bits;
 use rcfd_core::vec3::{cross, dot, Vec3};
 use rcfd_fem::buckling::{factors, BucklingOptions};
 use rcfd_fem::geometric_struct::prestress_from_static;
@@ -69,10 +71,6 @@ fn max_finite(v: impl IntoIterator<Item = f64>) -> f64 {
         m = m.max(x);
     }
     m
-}
-
-fn bits(v: &[f64]) -> Vec<u64> {
-    v.iter().map(|x| x.to_bits()).collect()
 }
 
 fn norm(v: Vec3) -> f64 {

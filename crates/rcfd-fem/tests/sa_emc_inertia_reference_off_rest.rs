@@ -4,6 +4,8 @@
 //! diagnostic step from rest at `h_c`). Each registered run is made once; every value is printed. Every aggregated value is
 //! required finite before it enters a maximum (an `f64::max` would hide a `NaN`).
 
+mod common;
+use common::near;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::modal::{modal_analysis, ModalOptions};
 use rcfd_fem::nl_transient::{Integrator as NlIntegrator, NlTransientOptions, ResidualReference};
@@ -64,10 +66,6 @@ fn max_abs(v: impl IntoIterator<Item = f64>) -> f64 {
         worst(&mut m, x.abs());
     }
     m
-}
-
-fn near(a: f64, b: f64) -> bool {
-    (a - b).abs() < 1e-9
 }
 
 fn soft() -> Material {

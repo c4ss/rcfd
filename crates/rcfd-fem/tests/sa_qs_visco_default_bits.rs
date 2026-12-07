@@ -6,6 +6,8 @@
 //! before F-576. Uses only API that existed at 39e7ef84; the expected digests were printed by this file run on the unchanged
 //! base 39e7ef84 (`f576-scratch/b0-base.log`) and written into `EXPECTED` before any library code of F-576.
 
+mod common;
+use common::{digest, digest_bytes, steel};
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::material::{PronyTerm, TimeTemperatureShift};
 use rcfd_fem::nl_transient::{Integrator as NlIntegrator, NlTransientOptions};
@@ -30,28 +32,10 @@ const EXPECTED: Option<[(&str, u64); 13]> = Some([
     ("nl_transient shifted refusal", 0x3708_f951_d284_c388),
 ]);
 
-/// FNV-1a 64 over the little-endian bytes of the bits of each value.
-fn digest(v: &[f64]) -> u64 {
-    digest_bytes(v.iter().flat_map(|x| x.to_bits().to_le_bytes()))
-}
-
-fn digest_bytes<I: IntoIterator<Item = u8>>(bytes: I) -> u64 {
-    let mut h: u64 = 0xCBF2_9CE4_8422_2325;
-    for b in bytes {
-        h ^= u64::from(b);
-        h = h.wrapping_mul(0x0000_0100_0000_01B3);
-    }
-    h
-}
-
 const E: f64 = 2.0e9;
 
 fn base(nu: f64) -> Material {
     Material::isotropic_elastic(E, nu, 1200.0, 0.0).unwrap()
-}
-
-fn steel() -> Material {
-    Material::isotropic_elastic(2.0e11, 0.3, 7850.0, 0.0).unwrap()
 }
 
 fn j2() -> Material {

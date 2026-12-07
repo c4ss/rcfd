@@ -2,6 +2,8 @@
 //! modal analysis, the dense modal basis, the direct harmonic solve) on the set-ups of ADR 0469, recorded on main 13b387a2
 //! before any library line of F-430 was written. Uses only the API of that commit.
 
+mod common;
+use common::fnv;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::harmonic::{HarmonicLoad, ModalBasis};
 use rcfd_fem::harmonic_direct::{DirectHarmonic, DirectHarmonicOptions, LossFactor};
@@ -10,18 +12,6 @@ use rcfd_fem::recover::IntegrationPointField;
 use rcfd_fem::solve::{solve_static, StaticOptions};
 use rcfd_fem::{Constraint, Load, Material, SolidModel};
 use rcfd_linalg::eigen::ResidualTest;
-
-/// The FNV-1a hash of a sequence of 64-bit words.
-fn fnv(words: impl IntoIterator<Item = u64>) -> u64 {
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for w in words {
-        for b in w.to_le_bytes() {
-            h ^= b as u64;
-            h = h.wrapping_mul(0x0000_0100_0000_01b3);
-        }
-    }
-    h
-}
 
 fn bits(v: &[f64]) -> impl Iterator<Item = u64> + '_ {
     v.iter().map(|x| x.to_bits())

@@ -2,6 +2,8 @@
 //! the transient integrator. Checks RB1 to RB4, RC2, RC2t, RQ1, RP1, RP1t, W1, BK1 to BK4, TR1 to TR3, R1 (the copy of ADR
 //! 0457's R1), R3 (the copy of ADR 0457's R3 with its rows) and the negative controls NB1 to NB5 and NR1 of the registration.
 
+mod common;
+use common::{dot, matvec};
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::assemble::stiffness;
 use rcfd_fem::buckling::{factors, BucklingOptions};
@@ -193,16 +195,6 @@ fn max_rel(a: &[f64], b: &[f64]) -> f64 {
 fn dev(a: &[f64], b: &[f64]) -> f64 {
     assert_eq!(a.len(), b.len());
     a.iter().zip(b).map(|(x, y)| (x - y).abs()).fold(0.0, f64::max) / b.iter().map(|y| y.abs()).fold(0.0, f64::max)
-}
-
-fn matvec(a: &CsrMatrix, x: &[f64]) -> Vec<f64> {
-    let mut y = vec![0.0; a.n];
-    a.matvec(x, &mut y);
-    y
-}
-
-fn dot(a: &[f64], b: &[f64]) -> f64 {
-    a.iter().zip(b).map(|(x, y)| x * y).sum()
 }
 
 fn modes_of(s: SpeedModes) -> ModalResult {

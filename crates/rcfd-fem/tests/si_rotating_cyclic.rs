@@ -1,6 +1,8 @@
 //! F-500 (ADR 0407): rotating modes of a cyclic sector at a harmonic index. Checks C1 to C3d, L1 to L3, P1 to P5, R1 and the
 //! negative controls N1 to N3 of the registration.
 
+mod common;
+use common::same_bits;
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::cyclic::{full_rotor, modal_analysis_harmonic, FullRotor, HarmonicModes};
@@ -309,10 +311,6 @@ fn c1_c2_sector_equals_full_rotor_by_family() {
 }
 
 // ------------------------------------------------------------------------------------------------------------ C3
-
-fn same_bits(a: &[f64], b: &[f64]) -> bool {
-    a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.to_bits() == y.to_bits())
-}
 
 #[test]
 fn c3_zero_speed_bits_and_continuity() {

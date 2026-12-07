@@ -2,6 +2,8 @@
 //! sector Campbell table, the F-499 sector whirl modes, the F-396 sector modes at speed) on the set-ups of ADR 0481, recorded on
 //! main 4c422025 before any library line of F-555 was written. Uses only the API of that commit.
 
+mod common;
+use common::fnv;
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::hex20::upgrade_to_hex20_mapped;
@@ -9,18 +11,6 @@ use rcfd_fem::modal::ModalOptions;
 use rcfd_fem::rotating::{HarmonicSpeedModes, HarmonicWhirlSpeedModes, RotatingOptions, RotatingPart, RotatingSector};
 use rcfd_fem::{Constraint, ElasticSupport, Material, SolidModel};
 use std::f64::consts::PI;
-
-/// The FNV-1a hash of a sequence of 64-bit words.
-fn fnv(words: impl IntoIterator<Item = u64>) -> u64 {
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for w in words {
-        for b in w.to_le_bytes() {
-            h ^= b as u64;
-            h = h.wrapping_mul(0x0000_0100_0000_01b3);
-        }
-    }
-    h
-}
 
 fn opt_bits(v: &[Option<f64>]) -> impl Iterator<Item = u64> + '_ {
     v.iter().map(|x| x.map_or(u64::MAX, f64::to_bits))

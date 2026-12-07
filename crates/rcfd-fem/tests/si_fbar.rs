@@ -2,16 +2,17 @@
 //! checks SS1 to SS3, T1, T2, PT1 to PT6, PS1, J1 to J3, C1 to C4, NT1, RF1, RF2 and the negative controls JL, CL, N3 of the
 //! registration (B0 is in `si_fbar_default_bits.rs`). Every aggregated error is required finite before it is compared.
 
+mod common;
+use common::{boundary_nodes, element_coords, rebuild, with_formulation};
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::assemble::stiffness;
-use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10, BOX_FACES};
+use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10};
 use rcfd_fem::constraint::Prescribed;
 use rcfd_fem::damped::{damped_modes, DampedOptions};
 use rcfd_fem::element::{b_matrix, element_for, ElementState};
-use rcfd_fem::estimate::{recover as patch_recover, PatchOptions};
 use rcfd_fem::geometric::{geometric_stiffness, Prestress};
 use rcfd_fem::harmonic_direct::{DirectHarmonic, DirectHarmonicOptions};
-use rcfd_fem::hex8x::{point_strains, NONLINEAR_FOLLOW_UP};
+use rcfd_fem::hex8x::point_strains;
 use rcfd_fem::loads::nodal_load_vector;
 use rcfd_fem::material::{MaterialAxes, Matrix6, PointContext, PronyTerm};
 use rcfd_fem::nl_transient::{Integrator, NlTransientOptions};
@@ -25,7 +26,6 @@ use rcfd_fem::transient::{LoadHistory, LoadTable, MotionHistory};
 use rcfd_fem::{
     BlockProperty, Constraint, ElementKind, FemError, Load, Material, SolidFormulation, SolidMesh, SolidModel,
 };
-use std::collections::BTreeSet;
 use std::f64::consts::PI;
 
 const BBAR: SolidFormulation = SolidFormulation::BBar;
@@ -112,36 +112,6 @@ fn steel(nu: f64) -> Material {
     Material::isotropic_elastic(E_MOD, nu, 7850.0, 1.2e-5).unwrap()
 }
 
-fn rebuild(mesh: &SolidMesh, nodes: Vec<Vec3>) -> SolidMesh {
-    let mut out = SolidMesh::new(nodes).unwrap();
-    for b in mesh.blocks() {
-        out.add_block(b.kind(), b.connectivity().to_vec()).unwrap();
-    }
-    for name in mesh.node_set_names() {
-        out.add_node_set(name, mesh.node_set(name).unwrap().to_vec()).unwrap();
-    }
-    for name in mesh.element_set_names() {
-        out.add_element_set(name, mesh.element_set(name).unwrap().to_vec())
-            .unwrap();
-    }
-    for name in mesh.surface_set_names() {
-        out.add_surface_set(name, mesh.surface_set(name).unwrap().to_vec())
-            .unwrap();
-    }
-    out
-}
-
-fn with_formulation(mut mesh: SolidMesh, f: SolidFormulation) -> SolidMesh {
-    if f != SolidFormulation::Full {
-        mesh.set_block_property(0, BlockProperty::solid(f)).unwrap();
-    }
-    mesh
-}
-
-fn element_coords(mesh: &SolidMesh, e: usize) -> Vec<Vec3> {
-    mesh.element_nodes(e).iter().map(|&n| mesh.nodes()[n]).collect()
-}
-
 /// The element unknowns of `u` (one per equation; every node of a solid has three).
 fn element_u(model: &SolidModel, u: &[f64], e: usize) -> Vec<f64> {
     let dofs = model.dof_map();
@@ -189,14 +159,6 @@ fn linear_field(x: Vec3, scale: f64) -> Vec3 {
         }
     }
     u
-}
-
-fn boundary_nodes(mesh: &SolidMesh) -> BTreeSet<usize> {
-    let mut s = BTreeSet::new();
-    for f in BOX_FACES {
-        s.extend(mesh.node_set(f).unwrap().iter().copied());
-    }
-    s
 }
 
 /// The patch box of ADR 0493 reading (a2), interior nodes moved by `amp h_k (2U - 1)` (the RNG of `sb_static.rs`).
@@ -1164,85 +1126,6 @@ fn nt1_strain_energy_of_a_bbar_bar() {
     ch.finish();
 }
 
-// ------------------------------------------------------------------------------------------------ refusals (b2)
-
-fn is_incompatible_refusal<T: std::fmt::Debug>(r: &rcfd_fem::Result<T>) -> (bool, String) {
-    match r {
-        Ok(_) => (false, "taken".to_string()),
-        Err(e) => {
-            let mut inner = e;
-            while let FemError::Element { source, .. } = inner {
-                inner = source;
-            }
-            let ok = matches!(inner, FemError::InvalidValue { key: "nonlinear", reason }
-                if reason.contains("ADR 0506") && reason.contains(NONLINEAR_FOLLOW_UP));
-            (ok, format!("{e}"))
-        }
-    }
-}
-
-#[test]
-#[ignore = "record of ADR 0506 RF1: the refusal of the Incompatible formulation by the nonlinear driver, retired by ADR 0608 (F-596); copy in si_eas.rs (rf1_incompatible_taken_after_f596)"]
-fn rf1_incompatible_refused_by_the_nonlinear_driver() {
-    let mut ch = Checks::new();
-    let inc = SolidFormulation::Incompatible;
-    let mut m = SolidModel::new(with_formulation(
-        hex_box([0.0; 3], [2.0, 1.0, 1.0], [2, 1, 1]).unwrap(),
-        inc,
-    ));
-    m.add_material("all", steel(0.3)).unwrap();
-    for c in 0..3 {
-        m.add_constraint(Constraint::displacement("xmin", c, 0.0)).unwrap();
-    }
-    m.add_load(Load::traction("xmax", [0.0, 1e6, 0.0])).unwrap();
-    let n = m.dof_map().n_equations();
-    let u = vec![0.0; n];
-    let states = initial_states(&m).unwrap();
-    let x = distorted();
-    let rows: Vec<(&str, (bool, String))> = vec![
-        (
-            "solve",
-            is_incompatible_refusal(&solve(&m, &[], &[], &newton(1)).map(|_| ())),
-        ),
-        (
-            "solve_in_time",
-            is_incompatible_refusal(
-                &solve_in_time(&m, &[], &[1.0], &TimeSteppingOptions::new(f64::INFINITY)).map(|_| ()),
-            ),
-        ),
-        (
-            "internal_force",
-            is_incompatible_refusal(&internal_force(&m, &u, &states).map(|_| ())),
-        ),
-        (
-            "tangent",
-            is_incompatible_refusal(&tangent(&m, &u, &states, None).map(|_| ())),
-        ),
-        (
-            "nl_transient::Integrator::new",
-            is_incompatible_refusal(&Integrator::new(&m, &[], &NlTransientOptions::new(1e-3)).map(|_| ())),
-        ),
-        (
-            "hex8_force_and_tangent_at",
-            is_incompatible_refusal(
-                &hex8_force_and_tangent_at(
-                    inc,
-                    &x,
-                    &steel(0.3),
-                    &[0.0; 24],
-                    &ElementState::new(Vec::new()),
-                    &PointContext::default(),
-                )
-                .map(|_| ()),
-            ),
-        ),
-    ];
-    for (path, (ok, msg)) in rows {
-        ch.holds(&format!("RF1 Incompatible {path} refused"), ok, &msg);
-    }
-    ch.finish();
-}
-
 // ----------------------------------- RF2: the copy of `si_hex8x.rs::rf1_rf2_rf3_refusals` after F-587 (ADR 0506 D7)
 
 const C_H: f64 = 0.1;
@@ -1390,10 +1273,6 @@ fn rf1_rf2_rf3_refusals_after_f587() {
             (
                 "DirectHarmonic::new",
                 is_formulation_refusal(DirectHarmonic::new(&c, &DirectHarmonicOptions::new()), f),
-            ),
-            (
-                "estimate::recover",
-                is_formulation_refusal(patch_recover(&c, &u, &PatchOptions::new()), f),
             ),
         ] {
             ch.holds(&format!("RF3 {name} {path} refused"), ok, &msg);

@@ -4,6 +4,8 @@
 //! records X1r and X2r, R1m (save and restore), T1m (threads) and F1m (refusals) of the registration. The set-ups are those of
 //! `sa_dg.rs` (ADR 0523 D7), copied. Every aggregated value is required finite before it enters a maximum.
 
+mod common;
+use common::{key_of, mv, near};
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::constraint::Prescribed;
 use rcfd_fem::mass::consistent;
@@ -49,13 +51,6 @@ fn worst(acc: &mut f64, value: f64, what: &str) {
     *acc = acc.max(value);
 }
 
-fn key_of(e: &FemError) -> Option<&'static str> {
-    match e {
-        FemError::InvalidValue { key, .. } | FemError::FieldLength { key, .. } => Some(key),
-        _ => None,
-    }
-}
-
 fn refused_with<T>(r: rcfd_fem::Result<T>, key: &str, text: &str) -> (bool, String) {
     match r {
         Ok(_) => (false, "accepted".to_string()),
@@ -66,22 +61,12 @@ fn refused_with<T>(r: rcfd_fem::Result<T>, key: &str, text: &str) -> (bool, Stri
     }
 }
 
-fn mv(m: &CsrMatrix, x: &[f64]) -> Vec<f64> {
-    let mut y = vec![0.0; m.n];
-    m.matvec(x, &mut y);
-    y
-}
-
 fn norm3(a: [f64; 3]) -> f64 {
     (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt()
 }
 
 fn sub3(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-
-fn near(a: f64, b: f64) -> bool {
-    (a - b).abs() < 1e-9
 }
 
 fn inf_norm(x: &[f64]) -> f64 {

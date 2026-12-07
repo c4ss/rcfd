@@ -5,6 +5,8 @@
 //! restated here: `nc1_to_nc4_refusals_amended` of that file and `a_b_beam2_cyclic_refused_for_its_own_reason` of
 //! `sa_hyper_structures_f666.rs` (ADR 0593).
 
+mod common;
+use common::{cross, matvec, met, same_bits};
 use rcfd_fem::assemble::stiffness;
 use rcfd_fem::beam;
 use rcfd_fem::cyclic::{
@@ -39,14 +41,6 @@ const LOADED: [usize; 5] = [0, 1, 2, 3, 5];
 
 fn axis() -> Vec3 {
     [1.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0]
-}
-
-fn cross(a: Vec3, b: Vec3) -> Vec3 {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
 }
 
 fn ea() -> Vec3 {
@@ -110,7 +104,7 @@ fn modal_options(modes: usize) -> ModalOptions {
 
 /// The options of ADR 0595: shells and beams.
 fn beam_options() -> CyclicOptions {
-    CyclicOptions::new().shells(true).beams(true)
+    CyclicOptions::new().shells(true)
 }
 
 /// The options under test (ADR 0744 D1): the shells option alone.
@@ -142,14 +136,13 @@ fn clamp(m: &mut SolidModel) {
 
 /// The wheel sector W of ADR 0595 with the cyclic constraint of `options`.
 fn sector(options: CyclicOptions) -> SolidModel {
-    sector_of(options, mat(), false)
+    sector_of(options, mat())
 }
 
 /// W with the material `material` and the setting `SolidModel::set_hyperelastic_structures(setting)` (H-D, H-T).
-fn sector_of(options: CyclicOptions, material: Material, setting: bool) -> SolidModel {
+fn sector_of(options: CyclicOptions, material: Material) -> SolidModel {
     let mut m = SolidModel::new(sector_mesh());
     m.add_material("all", material).unwrap();
-    m.set_hyperelastic_structures(setting);
     clamp(&mut m);
     m.add_constraint(Constraint::cyclic_with("low", "high", axis(), ORIGIN, N, options))
         .unwrap();
@@ -289,14 +282,6 @@ fn field_error(sector: &SolidModel, a: &[f64], b: &[f64], k: usize, ring: &Solid
     (du / mu, dt / mt)
 }
 
-fn met(ok: bool) -> &'static str {
-    if ok {
-        "met"
-    } else {
-        "MISSED"
-    }
-}
-
 /// The S0 sector and ring (`rotated` as [`ring`]) with their loads.
 fn s0_models(rotated: bool) -> (SolidModel, SolidModel) {
     s0_models_of(default_options(), rotated)
@@ -431,12 +416,6 @@ fn inf_norm(a: &CsrMatrix) -> f64 {
         .fold(0.0, f64::max)
 }
 
-fn matvec(a: &CsrMatrix, x: &[f64]) -> Vec<f64> {
-    let mut y = vec![0.0; a.n];
-    a.matvec(x, &mut y);
-    y
-}
-
 #[test]
 fn m_p_q_modes_shells_option_alone_against_the_full_ring_of_beams() {
     let m = sector(default_options());
@@ -562,10 +541,6 @@ fn harmonic_load(m: &SolidModel, k: usize) -> HarmonicLoad {
     HarmonicLoad::new(k, fa, fb)
 }
 
-fn same_bits(a: &[f64], b: &[f64]) -> bool {
-    a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.to_bits() == y.to_bits())
-}
-
 /// The static values of E-S: the S0 displacements, then the cosine and sine parts of S1 to S3.
 fn static_values(options: CyclicOptions) -> Vec<f64> {
     let (m, _) = s0_models_of(options, true);
@@ -649,18 +624,6 @@ fn a3_nc1_nc2_nc4_restated_and_n_x_n_w() {
             fails.push(name.to_string());
         }
     };
-    // NC1 (amended): beams without shells, refused by add_constraint.
-    let mut m = SolidModel::new(sector(beam_options()).mesh().clone());
-    m.add_material("all", mat()).unwrap();
-    let r = m.add_constraint(Constraint::cyclic_with(
-        "low",
-        "high",
-        axis(),
-        ORIGIN,
-        N,
-        CyclicOptions::new().beams(true),
-    ));
-    hold("NC1 add_constraint", names(&r, "ADR 0595"), format!("{r:?}"));
     // NC2: beams with axis nodes or interpolation.
     let m = sector(beam_options().shell_extensions(true).axis_nodes(true));
     let r = solve_static_mpc(&m, &[], &[], &[], &StaticOptions::default()).map(|_| ());
@@ -779,7 +742,6 @@ fn ab_a_h_d_h_t_hyperelastic_beams_on_the_cyclic_path() {
     mesh.add_node_set("xl", vec![n]).unwrap();
     let mut m = SolidModel::new(mesh);
     m.add_material("all", hyper()).unwrap();
-    m.set_hyperelastic_structures(true);
     for c in 0..6 {
         m.add_constraint(Constraint::displacement("x0", c, 0.0)).unwrap();
     }
@@ -803,14 +765,14 @@ fn ab_a_h_d_h_t_hyperelastic_beams_on_the_cyclic_path() {
         format!("{r:?}"),
     );
     // H-D: W, hyperelastic, without the setting: the material's own refusal.
-    let m = sector_of(default_options(), hyper(), false);
+    let m = sector_of(default_options(), hyper());
     let r = modal_analysis_harmonic(&m, &[], 0, &modal_options(4)).map(|_| ());
     let ok = matches!(&r, Err(FemError::NotYetSupported { variant, package, .. })
         if *variant == "Hyperelastic" && *package == mat_hyper::LINEAR_FOLLOW_UP);
     hold("H-D without the setting", ok, format!("{r:?}"));
     // H-T: W, hyperelastic with the setting, against the twin.
-    let h = sector_of(default_options(), hyper(), true);
-    let t = sector_of(default_options(), twin(), false);
+    let h = sector_of(default_options(), hyper());
+    let t = sector_of(default_options(), twin());
     let mut worst = 0.0f64;
     for k in 0..=1 {
         let a = modal_analysis_harmonic(&h, &[], k, &modal_options(4)).unwrap();

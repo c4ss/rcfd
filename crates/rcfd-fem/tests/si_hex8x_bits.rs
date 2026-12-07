@@ -6,11 +6,12 @@
 //! file run on the unchanged base aa0e4d5b (`f390-scratch/b1-base.log`) and written into `EXPECTED` before any library code of
 //! F-390.
 
+mod common;
+use common::rebuild;
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::assemble::stiffness;
 use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10, BOX_FACES};
 use rcfd_fem::constraint::Prescribed;
-use rcfd_fem::estimate::{energy_error, PatchOptions};
 use rcfd_fem::geometric::{geometric_stiffness, Prestress};
 use rcfd_fem::loads::nodal_load_vector;
 use rcfd_fem::material::MaterialAxes;
@@ -23,7 +24,7 @@ use std::collections::BTreeSet;
 use std::f64::consts::PI;
 
 /// Digests of aa0e4d5b in the order of the run, from the base run (`f390-scratch/b1-base.log`).
-const EXPECTED: Option<[(&str, u64); 26]> = Some([
+const EXPECTED: Option<[(&str, u64); 24]> = Some([
     ("patch stiffness", 0xbf88_b64e_cf56_23f8),
     ("patch solution", 0xbcd8_ab86_5996_a0aa),
     ("patch stress", 0xd26c_9634_c918_3c00),
@@ -38,8 +39,6 @@ const EXPECTED: Option<[(&str, u64); 26]> = Some([
     ("cantilever explicit Full stress", 0x7dfa_0976_dd25_fb56),
     ("cantilever explicit Full nodal stress", 0xc06f_0455_2647_40b0),
     ("cantilever geometric stiffness", 0x452b_9097_897f_c368),
-    ("box patch recovery", 0x8b65_90ac_c545_e178),
-    ("box energy error", 0xb9f2_e9ee_b375_6955),
     ("cylinder solution", 0x0bc0_2205_4377_8910),
     ("thermal stiffness", 0x0c8b_c922_3645_ab6d),
     ("thermal loads", 0x7a29_c6a5_b505_2319),
@@ -76,25 +75,6 @@ const E_MOD: f64 = 2.0e11;
 
 fn steel(nu: f64) -> Material {
     Material::isotropic_elastic(E_MOD, nu, 7850.0, 1.2e-5).unwrap()
-}
-
-fn rebuild(mesh: &SolidMesh, nodes: Vec<Vec3>) -> SolidMesh {
-    let mut out = SolidMesh::new(nodes).unwrap();
-    for b in mesh.blocks() {
-        out.add_block(b.kind(), b.connectivity().to_vec()).unwrap();
-    }
-    for name in mesh.node_set_names() {
-        out.add_node_set(name, mesh.node_set(name).unwrap().to_vec()).unwrap();
-    }
-    for name in mesh.element_set_names() {
-        out.add_element_set(name, mesh.element_set(name).unwrap().to_vec())
-            .unwrap();
-    }
-    for name in mesh.surface_set_names() {
-        out.add_surface_set(name, mesh.surface_set(name).unwrap().to_vec())
-            .unwrap();
-    }
-    out
 }
 
 /// SplitMix64 from a seed (as `sb_static.rs`).
@@ -252,12 +232,6 @@ fn b1_default_hex8_paths_give_their_former_bits() {
         "cantilever geometric stiffness".into(),
         digest(&geometric_stiffness(&c, &pre, None).unwrap().val),
     ));
-    let mut bx = clamped_box(steel(0.3));
-    bx.add_load(Load::traction("xmax", [1.0e5, 2.0e5, -3.0e5])).unwrap();
-    let rb = solve_static(&bx, &StaticOptions::default()).unwrap();
-    let (rec, ee) = energy_error(&bx, rb.displacement_values(), &PatchOptions::new()).unwrap();
-    got.push(("box patch recovery".into(), digest(&flat_opt6(rec.nodal()))));
-    got.push(("box energy error".into(), digest(ee.element_errors())));
 
     // The nearly incompressible cylinder.
     let cy = cylinder();

@@ -1,6 +1,8 @@
 //! F-628 (ADR 0556): shells in the cyclic constraint. Checks S1a, S1b, S2a, S2b, E1, E2, E3, R1, B3, B4 and the negative
 //! controls NC1 to NC6 of the registration (B1 and B2 are the existing tests and `baseline_hashes`).
 
+mod common;
+use common::{cross, met};
 use rcfd_fem::builders::{hex_box, BOX_FACES};
 use rcfd_fem::cyclic::{modal_analysis_harmonic, rotation_matrix, solve_static_harmonic, HarmonicLoad, Mat3};
 use rcfd_fem::modal::{modal_analysis, ModalOptions};
@@ -34,14 +36,6 @@ fn axis() -> Vec3 {
 
 fn mat() -> Material {
     Material::isotropic_elastic(E, NU, RHO, 0.0).unwrap()
-}
-
-fn cross(a: Vec3, b: Vec3) -> Vec3 {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
 }
 
 /// The point of the D3 frustum at column `i` (of `N NC` around) and generator parameter `s`, radial offset `dr`.
@@ -358,14 +352,6 @@ fn field_error(sector: &SolidModel, a: &[f64], b: &[f64], k: usize, ring: &Solid
         }
     }
     (du / mu, dt / mt)
-}
-
-fn met(ok: bool) -> &'static str {
-    if ok {
-        "met"
-    } else {
-        "MISSED"
-    }
 }
 
 // ---------------------------------------------------------------------------------------------- S1, R1

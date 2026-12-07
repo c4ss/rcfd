@@ -6,6 +6,8 @@
 //! the expected digests were printed by this file run on the unchanged base f69eb128 (`f611-scratch/b0-base.log`) and written
 //! into `EXPECTED` before any library line of F-611.
 
+mod common;
+use common::{digest_bytes, near};
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::constraint::Prescribed;
 use rcfd_fem::mass::consistent;
@@ -26,16 +28,6 @@ const EXPECTED: Option<[(&str, u64); 6]> = Some([
     ("NH cube split run", 0x7b19_05d1_3ced_dbf3),
 ]);
 
-/// FNV-1a 64 over bytes.
-fn digest_bytes<I: IntoIterator<Item = u8>>(bytes: I) -> u64 {
-    let mut h: u64 = 0xCBF2_9CE4_8422_2325;
-    for b in bytes {
-        h ^= u64::from(b);
-        h = h.wrapping_mul(0x0000_0100_0000_01B3);
-    }
-    h
-}
-
 fn push_f64(out: &mut Vec<u8>, xs: &[f64]) {
     for x in xs {
         out.extend_from_slice(&x.to_bits().to_le_bytes());
@@ -45,10 +37,6 @@ fn push_f64(out: &mut Vec<u8>, xs: &[f64]) {
 const L_BAR: f64 = 1.0;
 const B_BAR: f64 = 0.02;
 const RHO: f64 = 7850.0;
-
-fn near(a: f64, b: f64) -> bool {
-    (a - b).abs() < 1e-9
-}
 
 fn slender_mesh() -> rcfd_fem::mesh::SolidMesh {
     hex_box([0.0, -B_BAR / 2.0, -B_BAR / 2.0], [L_BAR, B_BAR, B_BAR], [10, 2, 2]).unwrap()

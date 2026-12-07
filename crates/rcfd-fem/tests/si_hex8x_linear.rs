@@ -4,13 +4,14 @@
 //! DM2c, DH1, DH2, DH3a to DH3c and RF1 to RF3 of the registration (B1 is in `si_hex8x_linear_bits.rs`). Every aggregated error
 //! is required finite before it is compared. The helpers are copies of those of `si_hex8x.rs` (existing tests are not edited).
 
+mod common;
+use common::{boundary_nodes, element_coords, rebuild, with_formulation};
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::buckling::{factors, BucklingOptions};
-use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10, BOX_FACES};
+use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10};
 use rcfd_fem::constraint::Prescribed;
 use rcfd_fem::damped::{damped_modes, DampedModes, DampedOptions, OwnFrequency};
 use rcfd_fem::element::{b_matrix, element_for};
-use rcfd_fem::estimate::{energy_error, recover as patch_recover, PatchOptions};
 use rcfd_fem::geometric::{geometric_stiffness, Prestress};
 use rcfd_fem::harmonic::HarmonicLoad;
 use rcfd_fem::harmonic_direct::{DirectHarmonic, DirectHarmonicOptions, LossFactor};
@@ -30,7 +31,6 @@ use rcfd_fem::{
     SolidResult,
 };
 use rcfd_linalg::eigen::ResidualTest;
-use std::collections::BTreeSet;
 
 const E_MOD: f64 = 2.0e11;
 const FORMS: [SolidFormulation; 2] = [SolidFormulation::BBar, SolidFormulation::Incompatible];
@@ -141,40 +141,10 @@ fn tabulated() -> Material {
     .unwrap()
 }
 
-fn rebuild(mesh: &SolidMesh, nodes: Vec<Vec3>) -> SolidMesh {
-    let mut out = SolidMesh::new(nodes).unwrap();
-    for b in mesh.blocks() {
-        out.add_block(b.kind(), b.connectivity().to_vec()).unwrap();
-    }
-    for name in mesh.node_set_names() {
-        out.add_node_set(name, mesh.node_set(name).unwrap().to_vec()).unwrap();
-    }
-    for name in mesh.element_set_names() {
-        out.add_element_set(name, mesh.element_set(name).unwrap().to_vec())
-            .unwrap();
-    }
-    for name in mesh.surface_set_names() {
-        out.add_surface_set(name, mesh.surface_set(name).unwrap().to_vec())
-            .unwrap();
-    }
-    out
-}
-
-fn with_formulation(mut mesh: SolidMesh, f: SolidFormulation) -> SolidMesh {
-    if f != SolidFormulation::Full {
-        mesh.set_block_property(0, BlockProperty::solid(f)).unwrap();
-    }
-    mesh
-}
-
 fn model_with(mesh: SolidMesh, material: Material) -> SolidModel {
     let mut m = SolidModel::new(mesh);
     m.add_material("all", material).unwrap();
     m
-}
-
-fn element_coords(mesh: &SolidMesh, e: usize) -> Vec<Vec3> {
-    mesh.element_nodes(e).iter().map(|&n| mesh.nodes()[n]).collect()
 }
 
 fn element_u(res: &SolidResult, mesh: &SolidMesh, e: usize) -> Vec<f64> {
@@ -238,14 +208,6 @@ fn field_strain() -> [f64; 6] {
         a[1][2] + a[2][1],
         a[2][0] + a[0][2],
     ]
-}
-
-fn boundary_nodes(mesh: &SolidMesh) -> BTreeSet<usize> {
-    let mut s = BTreeSet::new();
-    for f in BOX_FACES {
-        s.extend(mesh.node_set(f).unwrap().iter().copied());
-    }
-    s
 }
 
 /// The patch box of ADR 0493 reading (a2), interior nodes moved by `amp h_k (2U - 1)`.
@@ -907,186 +869,6 @@ fn sa1_strain_at_against_point_strains() {
     ch.finish();
 }
 
-#[test]
-fn es1_patch_recovery_of_the_linear_field() {
-    let mut ch = Checks::new();
-    for f in FORMS {
-        let mesh = with_formulation(patch_mesh(0.25, 1001), f);
-        let m = model_with(mesh, steel(0.3));
-        let pres = patch_prescribed(m.mesh());
-        let res = solve_static_with(&m, &pres, &[], &StaticOptions::default()).unwrap();
-        let sig = apply(&dmat(0.3), &field_strain());
-        let smax = max_abs(&sig);
-        let (rec, ee) = energy_error(&m, res.displacement_values(), &PatchOptions::new()).unwrap();
-        let boundary = boundary_nodes(m.mesh());
-        let mut errs = Vec::new();
-        let mut present = true;
-        for (n, s) in rec.nodal().iter().enumerate() {
-            if boundary.contains(&n) {
-                continue;
-            }
-            match s {
-                Some(s) => errs.extend((0..6).map(|k| (s[k] - sig[k]).abs() / smax)),
-                None => present = false,
-            }
-        }
-        ch.holds(&format!("ES1 {} every interior node recovered", f.name()), present, "");
-        ch.at_most(
-            &format!("ES1 {} recovered nodal stress against D eps", f.name()),
-            worst(errs),
-            1e-10,
-        );
-        ch.at_most(
-            &format!("ES1 {} energy_error estimate / solution norm", f.name()),
-            ee.estimate() / ee.solution_norm(),
-            1e-9,
-        );
-    }
-    ch.finish();
-}
-
-/// `integral N_k(z) sigma(z) dz` of the hat function of node `k` of the grid `zs`, by two-point Gauss on each element.
-fn hat_integral(zs: &[f64], k: usize, sigma: &dyn Fn(f64) -> f64) -> f64 {
-    let mut total = 0.0;
-    for e in 0..zs.len() - 1 {
-        if e != k && e + 1 != k {
-            continue;
-        }
-        let (a, b) = (zs[e], zs[e + 1]);
-        let (mid, half) = (0.5 * (a + b), 0.5 * (b - a));
-        for g in [-1.0 / 3f64.sqrt(), 1.0 / 3f64.sqrt()] {
-            let z = mid + half * g;
-            let n = if k == e { (b - z) / (b - a) } else { (z - a) / (b - a) };
-            total += half * n * sigma(z);
-        }
-    }
-    total
-}
-
-/// Pure bending of the `8 x 2 x 2` box: the end couple as the consistent nodal forces of the linear stress, supports
-/// compatible with the exact field (ADR 0525 amendment 1): `u_x` on the root face, `u_y`, `u_z` at the root centre, `u_y` at the
-/// root node `(y, z) = (h/2, h)`.
-fn bending_run(f: SolidFormulation) -> (f64, f64, f64) {
-    bending_run_graded(f, 1.0)
-}
-
-/// [`bending_run`] on the box whose nodes are mapped `x -> L (x / L)^p` (axis-aligned elements of unequal length; `p = 1` is
-/// the uniform box of ES2).
-fn bending_run_graded(f: SolidFormulation, p: f64) -> (f64, f64, f64) {
-    let (l, h, mom): (f64, f64, f64) = (2.0, 0.1, 10.0);
-    let i = h.powi(4) / 12.0;
-    let base = hex_box([0.0; 3], [l, h, h], [8, 2, 2]).unwrap();
-    let nodes: Vec<Vec3> = base
-        .nodes()
-        .iter()
-        .map(|x| [l * (x[0] / l).powf(p), x[1], x[2]])
-        .collect();
-    let mut mesh = with_formulation(rebuild(&base, nodes), f);
-    let centre = node_at(&mesh, [0.0, 0.5 * h, 0.5 * h]);
-    let top = node_at(&mesh, [0.0, 0.5 * h, h]);
-    mesh.add_node_set("root_centre", vec![centre]).unwrap();
-    mesh.add_node_set("root_top", vec![top]).unwrap();
-    let mut m = model_with(mesh, steel(0.3));
-    m.add_constraint(Constraint::displacement("xmin", 0, 0.0)).unwrap();
-    m.add_constraint(Constraint::displacement("root_centre", 1, 0.0))
-        .unwrap();
-    m.add_constraint(Constraint::displacement("root_centre", 2, 0.0))
-        .unwrap();
-    m.add_constraint(Constraint::displacement("root_top", 1, 0.0)).unwrap();
-    let grid = [0.0, 0.5 * h, h];
-    let sigma = |z: f64| mom * (z - 0.5 * h) / i;
-    let one = |_: f64| 1.0;
-    let mesh = m.mesh();
-    let forces: Vec<NodalForceAt> = mesh
-        .node_set("xmax")
-        .unwrap()
-        .iter()
-        .map(|&n| {
-            let x = mesh.nodes()[n];
-            let ky = grid.iter().position(|g| (g - x[1]).abs() < 1e-12).unwrap();
-            let kz = grid.iter().position(|g| (g - x[2]).abs() < 1e-12).unwrap();
-            NodalForceAt::new(
-                n,
-                [
-                    hat_integral(&grid, ky, &one) * hat_integral(&grid, kz, &sigma),
-                    0.0,
-                    0.0,
-                ],
-            )
-        })
-        .collect();
-    let res = solve_static_with(&m, &[], &forces, &StaticOptions::default()).unwrap();
-    let smax = mom * 0.5 * h / i;
-    let (rec, ee) = energy_error(&m, res.displacement_values(), &PatchOptions::new()).unwrap();
-    let boundary = boundary_nodes(mesh);
-    let mut errs = Vec::new();
-    for (n, s) in rec.nodal().iter().enumerate() {
-        if boundary.contains(&n) {
-            continue;
-        }
-        let x = mesh.nodes()[n];
-        let exact = [mom * (x[2] - 0.5 * h) / i, 0.0, 0.0, 0.0, 0.0, 0.0];
-        match s {
-            Some(s) => errs.extend((0..6).map(|k| (s[k] - exact[k]).abs() / smax)),
-            None => errs.push(f64::NAN),
-        }
-    }
-    (worst(errs), ee.estimate() / ee.solution_norm(), ee.solution_norm())
-}
-
-#[test]
-fn es2_patch_recovery_of_pure_bending() {
-    let mut ch = Checks::new();
-    let (serr, rel, _) = bending_run(SolidFormulation::Incompatible);
-    ch.at_most("ES2 Incompatible recovered nodal stress against M z' / I", serr, 1e-8);
-    ch.at_most("ES2 Incompatible energy_error estimate / solution norm", rel, 1e-8);
-    let (serr, rel, _) = bending_run(SolidFormulation::Full);
-    println!("N-ES Full (observation): recovered stress error {serr:.4e}, estimate / norm {rel:.4e}");
-    ch.finish();
-}
-
-#[test]
-fn es3a_patch_recovery_of_pure_bending_on_a_graded_box_met_rows() {
-    let mut ch = Checks::new();
-    let (serr, rel, _) = bending_run_graded(SolidFormulation::Incompatible, 1.5);
-    ch.at_most(
-        "ES3a Incompatible graded recovered nodal stress against M z' / I",
-        serr,
-        1e-8,
-    );
-    ch.at_most(
-        "ES3a Incompatible graded energy_error estimate / solution norm",
-        rel,
-        1e-8,
-    );
-    ch.finish();
-}
-
-#[test]
-#[ignore = "known miss of ADR 0525 ES3b (run 1): the control, Full on the graded box, recovered nodal stress error 3.45e-13 <= 1e-4 (the compatible strain recovers the bending stress there too); ES3a rows met in es3a_patch_recovery_of_pure_bending_on_a_graded_box_met_rows (8.2e-13, 4.5e-12); MU12 stays uncaught, see addendum 1"]
-fn es3_patch_recovery_of_pure_bending_on_a_graded_box_known_miss() {
-    let mut ch = Checks::new();
-    let (serr, rel, _) = bending_run_graded(SolidFormulation::Incompatible, 1.5);
-    ch.at_most(
-        "ES3 Incompatible graded recovered nodal stress against M z' / I",
-        serr,
-        1e-8,
-    );
-    ch.at_most(
-        "ES3 Incompatible graded energy_error estimate / solution norm",
-        rel,
-        1e-8,
-    );
-    let (serr, rel, _) = bending_run_graded(SolidFormulation::Full, 1.5);
-    println!("ES3 control Full graded: recovered stress error {serr:.4e}, estimate / norm {rel:.4e}");
-    ch.above(
-        "ES3 control Full graded recovered stress error (compatible strain)",
-        serr,
-        1e-4,
-    );
-    ch.finish();
-}
-
 // ------------------------------------------------------------------------------- damped modes and direct harmonic (a4, a5)
 
 fn strip_model(f: SolidFormulation, two: bool, material: Material) -> SolidModel {
@@ -1367,18 +1149,12 @@ fn cantilever(f: SolidFormulation) -> SolidModel {
 }
 
 #[test]
-#[ignore = "record of the registered run 1 of ADR 0525 RF3: the estimate::recover row ran on the strip, which has no interior node (set-up defective, ADR 0525 amendment 2); the other 28 rows met; corrected as rf1_rf2_rf3_refusals_after_f588_amended"]
-fn rf1_rf2_rf3_refusals_after_f588() {
-    rf_rows(false);
-}
-
-#[test]
 #[ignore = "record of ADR 0525 RF1 to RF3 (amended): the Incompatible nonlinear rows retired by ADR 0608 (F-596); copy in si_eas.rs (rf1_rf2_rf3_refusals_after_f596)"]
 fn rf1_rf2_rf3_refusals_after_f588_amended() {
-    rf_rows(true);
+    rf_rows();
 }
 
-fn rf_rows(estimate_on_box: bool) {
+fn rf_rows() {
     let mut ch = Checks::new();
     // RF1: the formulations are a Hex8 choice.
     let tet4 = tet_box([0.0; 3], [1.0, 1.0, 1.0], [1, 1, 1]).unwrap();
@@ -1495,20 +1271,6 @@ fn rf_rows(estimate_on_box: bool) {
             {
                 let r = DirectHarmonic::new(&c, &DirectHarmonicOptions::new());
                 ("DirectHarmonic::new", r.is_ok(), format!("{:?}", r.err()))
-            },
-            {
-                let r = if estimate_on_box {
-                    // ADR 0525 amendment 2: a box with interior nodes (the strip has none).
-                    let b = model_with(
-                        with_formulation(hex_box([0.0; 3], [1.0, 0.5, 0.5], [4, 2, 2]).unwrap(), f),
-                        steel(0.3),
-                    );
-                    let nb = b.dof_map().n_equations();
-                    patch_recover(&b, &vec![0.0; nb], &PatchOptions::new())
-                } else {
-                    patch_recover(&c, &u, &PatchOptions::new())
-                };
-                ("estimate::recover", r.is_ok(), format!("{:?}", r.err()))
             },
         ];
         for (path, ok, msg) in rows {

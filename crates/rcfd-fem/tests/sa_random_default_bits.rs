@@ -3,24 +3,14 @@
 //! and the narrow-band helpers of F-413), recorded on main 57808e24 before any library line of F-417 was written. Uses only
 //! the API of that commit.
 
+mod common;
+use common::fnv;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::fatigue::{narrow_band_damage_rate, spectral_rate};
 use rcfd_fem::harmonic::{participation, HarmonicLoad, HarmonicOptions, HarmonicSolver, ModalBasis, ModalDamping};
 use rcfd_fem::modal::{modal_analysis, ModalOptions};
 use rcfd_fem::{Constraint, Material, SolidModel};
 use rcfd_linalg::eigen::ResidualTest;
-
-/// The FNV-1a hash of a sequence of 64-bit words.
-fn fnv(words: impl IntoIterator<Item = u64>) -> u64 {
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for w in words {
-        for b in w.to_le_bytes() {
-            h ^= b as u64;
-            h = h.wrapping_mul(0x0000_0100_0000_01b3);
-        }
-    }
-    h
-}
 
 fn bits(v: &[f64]) -> impl Iterator<Item = u64> + '_ {
     v.iter().map(|x| x.to_bits())

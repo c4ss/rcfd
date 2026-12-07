@@ -1,6 +1,8 @@
 //! F-420 (ADR 0473): stress stiffening of beams and shells. Checks B1 to B3, R1 to R5, P1 to P4, S1, S2, E1 to E3, U1 to U6,
 //! RF1 and the negative controls N1 to N6 of the registration. Each registered run is made once; every value is printed.
 
+mod common;
+use common::sub;
 use rcfd_core::vec3::{cross, Vec3};
 use rcfd_fem::beam;
 use rcfd_fem::buckling::{factors, BucklingOptions};
@@ -882,9 +884,6 @@ fn unit(v: Vec3) -> Vec3 {
 }
 fn dot(a: Vec3, b: Vec3) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-fn sub(a: Vec3, b: Vec3) -> Vec3 {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 }
 fn add(a: Vec3, b: Vec3) -> Vec3 {
     [a[0] + b[0], a[1] + b[1], a[2] + b[2]]

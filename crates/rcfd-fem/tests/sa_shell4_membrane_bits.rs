@@ -5,6 +5,8 @@
 //! fc026814; the expected digests were printed by this file run on the unchanged base fc026814 (`f549-scratch/b1-base.log`)
 //! and written into `EXPECTED` before any library code of F-549.
 
+mod common;
+use common::{digest, digest_bytes};
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::assemble::stiffness;
 use rcfd_fem::loads::nodal_load_vector;
@@ -36,20 +38,6 @@ const EXPECTED: Option<[(&str, u64); 17]> = Some([
     ("element pressure and body loads", 0xd708_1c86_c4fb_02db),
     ("element thermal load", 0x425e_9c41_bb42_faf3),
 ]);
-
-/// FNV-1a 64 over the little-endian bytes of the bits of each value.
-fn digest(v: &[f64]) -> u64 {
-    digest_bytes(v.iter().flat_map(|x| x.to_bits().to_le_bytes()))
-}
-
-fn digest_bytes<I: IntoIterator<Item = u8>>(bytes: I) -> u64 {
-    let mut h: u64 = 0xCBF2_9CE4_8422_2325;
-    for b in bytes {
-        h ^= u64::from(b);
-        h = h.wrapping_mul(0x0000_0100_0000_01B3);
-    }
-    h
-}
 
 fn steel() -> Material {
     Material::isotropic_elastic(2.0e11, 0.3, 7850.0, 1.2e-5).unwrap()

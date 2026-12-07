@@ -2,6 +2,8 @@
 //! forward and backward whirl in the Campbell table, on the whole part and on a cyclic sector. Checks G1 to R2 and the
 //! negative controls N1 to N3 of the registration.
 
+mod common;
+use common::{matvec, same_bits};
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::constraint::prescribed_equations;
@@ -69,10 +71,6 @@ fn material() -> Material {
     Material::isotropic_elastic(E, NU, RHO, 0.0).unwrap()
 }
 
-fn same_bits(a: &[f64], b: &[f64]) -> bool {
-    a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.to_bits() == y.to_bits())
-}
-
 // ------------------------------------------------------------------------------------------------------ CB: the cube
 
 fn cube() -> SolidModel {
@@ -97,12 +95,6 @@ fn uniform(model: &SolidModel, c: usize) -> Vec<f64> {
         v[dofs.equation(node, c).unwrap()] = 1.0;
     }
     v
-}
-
-fn matvec(a: &CsrMatrix, x: &[f64]) -> Vec<f64> {
-    let mut y = vec![0.0; a.n];
-    a.matvec(x, &mut y);
-    y
 }
 
 fn dot(x: &[f64], y: &[f64]) -> f64 {

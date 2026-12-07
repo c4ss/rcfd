@@ -4,6 +4,8 @@
 //! Model S: the clamped Hex8 cube `cube(11, 7850)` of `sa_sparse_solve.rs` (4 752 unknowns); the heavy cube `cube(46, 0)`
 //! (304 842 unknowns).
 
+mod common;
+use common::bits;
 use rcfd_fem::assemble::stiffness_with;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::constraint::{prescribed_equations, reduce};
@@ -32,10 +34,6 @@ fn model_s() -> SolidModel {
 
 fn supernodal() -> StaticOptions {
     StaticOptions::with_solver(StaticSolver::SupernodalDirect)
-}
-
-fn bits(v: &[f64]) -> Vec<u64> {
-    v.iter().map(|x| x.to_bits()).collect()
 }
 
 #[test]

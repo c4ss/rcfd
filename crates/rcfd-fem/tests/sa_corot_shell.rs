@@ -3,7 +3,6 @@
 //! CY4, CY3 and the record CY4a (the cylinder under the follower internal pressure), R1 (the refusals kept) and the record
 //! P2. Each registered run is made once; every value is printed. Every aggregated error uses a NaN-propagating maximum.
 
-use rcfd_fem::arclength::{trace, ArcLengthOptions, PathPoint};
 use rcfd_fem::assemble::stiffness;
 use rcfd_fem::follower::FollowerPressure;
 use rcfd_fem::nl_transient::{Integrator, NlTransientOptions};
@@ -751,78 +750,18 @@ fn cy4a_andes_cylinder_record() {
     ck.finish();
 }
 
-// ------------------------------------------------------------------------------------------------------------------- R1
-
-fn is_shell4_refusal(r: &rcfd_fem::Result<impl Sized>) -> (bool, String) {
-    match r {
-        Ok(_) => (false, "Ok".to_string()),
-        Err(e) => (
-            matches!(
-                e,
-                FemError::NotYetSupported {
-                    item: "element kind",
-                    variant: "Shell4",
-                    ..
-                }
-            ),
-            format!("{e:?}"),
-        ),
-    }
-}
-
-#[test]
-#[ignore = "superseded by ADR 0522 (F-585): arclength::trace, nl_transient::Integrator::new and solve_from take shells; ADR 0490 R1 record"]
-fn r1_refusals_kept() {
-    let mut ck = Checks::new();
-    let m = roll_strip(false, Membrane::Default, true, 1.0);
-    let mut stop = |_: &PathPoint| true;
-    let (ok, d) = is_shell4_refusal(&trace(&m, &[], &[], &ArcLengthOptions::new(0.1), &[], &mut stop));
-    ck.holds("R1 arclength::trace refuses Shell4", ok, &d);
-    let (ok, d) = is_shell4_refusal(&Integrator::new(&m, &[], &NlTransientOptions::new(1e-3)));
-    ck.holds("R1 nl_transient::Integrator::new refuses Shell4", ok, &d);
-    let n = m.dof_map().n_equations();
-    let states = initial_states(&m).unwrap();
-    let (ok, d) = is_shell4_refusal(&solve_from(
-        &m,
-        &[],
-        &vec![0.0; n],
-        &vec![0.0; n],
-        &states,
-        &NewtonOptions::new(1),
-        &[],
-    ));
-    ck.holds("R1 solve_from refuses Shell4", ok, &d);
-    let mut j2 = SolidModel::new(m.mesh().clone());
-    j2.add_material("all", Material::j2(steel(0.3), 2.5e8, 1.0e9, 0.0).unwrap())
-        .unwrap();
-    for c in 0..6 {
-        j2.add_constraint(Constraint::displacement("root", c, 0.0)).unwrap();
-    }
-    let r = solve(&j2, &[], &[], &NewtonOptions::new(1));
-    let d = match &r {
-        Ok(_) => "Ok".to_string(),
-        Err(e) => format!("{e:?}"),
-    };
-    let ok = matches!(&r, Err(FemError::InvalidValue { key: "nonlinear", .. }));
-    ck.holds("R1 solve refuses a Shell4 block with the J2 material", ok, &d);
-    ck.finish();
-}
-
-/// ADR 0522 X1: `r1_refusals_kept` after F-585: the arc length, the nonlinear transient integrator and `solve_from` take the
+/// ADR 0522 X1: after F-585 the nonlinear transient integrator and `solve_from` take the
 /// Shell4 strip (no `NotYetSupported`); `solve` still refuses a Shell4 block with the J2 material (key `"nonlinear"`).
 #[test]
 fn r1_refusals_kept_after_f585() {
     let mut ck = Checks::new();
     let m = roll_strip(false, Membrane::Default, true, 1.0);
-    let mut stop = |_: &PathPoint| true;
     let not_refused = |r: &rcfd_fem::Result<()>| -> (bool, String) {
         match r {
             Ok(()) => (true, "Ok".to_string()),
             Err(e) => (!matches!(e, FemError::NotYetSupported { .. }), format!("{e:?}")),
         }
     };
-    let (ok, d) = not_refused(&trace(&m, &[], &[], &ArcLengthOptions::new(0.1), &[], &mut stop).map(|_| ()));
-    ck.holds("X1 arclength::trace takes Shell4", ok, &d);
     let (ok, d) = not_refused(&Integrator::new(&m, &[], &NlTransientOptions::new(1e-3)).map(|_| ()));
     ck.holds("X1 nl_transient::Integrator::new takes Shell4", ok, &d);
     let n = m.dof_map().n_equations();

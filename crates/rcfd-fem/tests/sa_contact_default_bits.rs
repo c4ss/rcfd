@@ -5,12 +5,14 @@
 //! this file run on the unchanged base 031b09c6 (`f427-scratch/b0-base.log`) and written into `EXPECTED` before any library
 //! code of F-427.
 
+mod common;
+use common::steel;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::nonlinear::{initial_states, solve, solve_from, Contribution, NewtonOptions, NonlinearResult};
 use rcfd_fem::recover::IntegrationPointField;
 use rcfd_fem::solve::{solve_static, StaticOptions};
 use rcfd_fem::tie::assemble_parts;
-use rcfd_fem::{Constraint, Load, Material, SolidModel, SolidResult};
+use rcfd_fem::{Constraint, Load, SolidModel, SolidResult};
 
 /// Digests of 031b09c6 in the order of the run, from the base run (`f427-scratch/b0-base.log`).
 const EXPECTED: Option<[(&str, u64); 6]> = Some([
@@ -30,10 +32,6 @@ fn digest(v: &[f64]) -> u64 {
         h = h.wrapping_mul(0x0000_0100_0000_01B3);
     }
     h
-}
-
-fn steel() -> Material {
-    Material::isotropic_elastic(2.0e11, 0.3, 7850.0, 0.0).unwrap()
 }
 
 fn flat_static(r: &SolidResult) -> Vec<f64> {

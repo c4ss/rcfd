@@ -2,6 +2,8 @@
 //! return and consistent tangent on the Newton driver. The checks T1, T2, U1 to U4, S1 to S4, C1, C2, P1, O1, H1, R1, N2
 //! and N3 of the registration (seed 0xF422_0475). N1 is `sa_j2_default_bits.rs`.
 
+mod common;
+use common::bits;
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::assemble::{element_dofs, stiffness};
 use rcfd_fem::builders::hex_box;
@@ -94,10 +96,6 @@ fn base() -> Material {
 
 fn j2(h_iso: f64, h_kin: f64) -> Material {
     Material::j2(base(), SY, h_iso, h_kin).unwrap()
-}
-
-fn bits(v: &[f64]) -> Vec<u64> {
-    v.iter().map(|x| x.to_bits()).collect()
 }
 
 fn max_abs(v: impl Iterator<Item = f64>) -> f64 {

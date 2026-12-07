@@ -1,6 +1,8 @@
 //! F-648 (ADR 0575): shells with interpolated cyclic boundaries and nodes on the axis. Checks I1, I2a, I2b, I3, R1, A1, A2,
 //! A3, B3 and the negative controls NC1 to NC7 of the registration (B1 and B2 are the existing tests and `baseline_hashes`).
 
+mod common;
+use common::{cross, met};
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::cyclic::{boundary, modal_analysis_harmonic, the_cyclic_constraint, HarmonicModes, Mat3};
 use rcfd_fem::modal::{modal_analysis, ModalOptions};
@@ -27,14 +29,6 @@ fn axis() -> Vec3 {
 
 fn mat() -> Material {
     Material::isotropic_elastic(E, NU, RHO, 0.0).unwrap()
-}
-
-fn cross(a: Vec3, b: Vec3) -> Vec3 {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
 }
 
 fn frame() -> (Vec3, Vec3, Vec3) {
@@ -67,14 +61,6 @@ fn modal_options(modes: usize) -> ModalOptions {
     o.tolerance = 1e-12;
     o.residual_test = ResidualTest::Backward;
     o
-}
-
-fn met(ok: bool) -> &'static str {
-    if ok {
-        "met"
-    } else {
-        "MISSED"
-    }
 }
 
 fn shells() -> CyclicOptions {

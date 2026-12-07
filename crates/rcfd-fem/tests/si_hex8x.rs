@@ -3,13 +3,14 @@
 //! N1 to N4 with the observations O1 to O4 of the registration (B1 is in `si_hex8x_bits.rs`). Every aggregated error is
 //! required finite before it is compared.
 
+mod common;
+use common::{boundary_nodes, element_coords, rebuild, with_formulation};
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::assemble::{assemble_with, stiffness, stiffness_with};
-use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10, BOX_FACES};
+use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10};
 use rcfd_fem::constraint::Prescribed;
 use rcfd_fem::damped::{damped_modes, DampedOptions};
 use rcfd_fem::element::{b_matrix, element_for, ElementMatrix};
-use rcfd_fem::estimate::{recover as patch_recover, PatchOptions};
 use rcfd_fem::geometric::{geometric_stiffness, Prestress};
 use rcfd_fem::harmonic_direct::{DirectHarmonic, DirectHarmonicOptions};
 use rcfd_fem::hex8x::{element_stiffness, internal_modes, point_strains};
@@ -24,7 +25,6 @@ use rcfd_fem::{
     SolidResult,
 };
 use rcfd_linalg::eigen::symmetric_eigen;
-use std::collections::BTreeSet;
 use std::f64::consts::PI;
 
 const E_MOD: f64 = 2.0e11;
@@ -103,40 +103,10 @@ fn apply(d: &Matrix6, v: &[f64; 6]) -> [f64; 6] {
     std::array::from_fn(|i| (0..6).map(|j| d[i][j] * v[j]).sum())
 }
 
-fn rebuild(mesh: &SolidMesh, nodes: Vec<Vec3>) -> SolidMesh {
-    let mut out = SolidMesh::new(nodes).unwrap();
-    for b in mesh.blocks() {
-        out.add_block(b.kind(), b.connectivity().to_vec()).unwrap();
-    }
-    for name in mesh.node_set_names() {
-        out.add_node_set(name, mesh.node_set(name).unwrap().to_vec()).unwrap();
-    }
-    for name in mesh.element_set_names() {
-        out.add_element_set(name, mesh.element_set(name).unwrap().to_vec())
-            .unwrap();
-    }
-    for name in mesh.surface_set_names() {
-        out.add_surface_set(name, mesh.surface_set(name).unwrap().to_vec())
-            .unwrap();
-    }
-    out
-}
-
-fn with_formulation(mut mesh: SolidMesh, f: SolidFormulation) -> SolidMesh {
-    if f != SolidFormulation::Full {
-        mesh.set_block_property(0, BlockProperty::solid(f)).unwrap();
-    }
-    mesh
-}
-
 fn model_of(mesh: SolidMesh, nu: f64) -> SolidModel {
     let mut m = SolidModel::new(mesh);
     m.add_material("all", steel(nu)).unwrap();
     m
-}
-
-fn element_coords(mesh: &SolidMesh, e: usize) -> Vec<Vec3> {
-    mesh.element_nodes(e).iter().map(|&n| mesh.nodes()[n]).collect()
 }
 
 fn element_u(res: &SolidResult, mesh: &SolidMesh, e: usize) -> Vec<f64> {
@@ -196,14 +166,6 @@ fn field_strain() -> [f64; 6] {
         a[1][2] + a[2][1],
         a[2][0] + a[0][2],
     ]
-}
-
-fn boundary_nodes(mesh: &SolidMesh) -> BTreeSet<usize> {
-    let mut s = BTreeSet::new();
-    for f in BOX_FACES {
-        s.extend(mesh.node_set(f).unwrap().iter().copied());
-    }
-    s
 }
 
 /// The patch box of reading (a2), interior nodes moved by `amp h_k (2U - 1)`.
@@ -1049,10 +1011,6 @@ fn rf1_rf2_rf3_refusals() {
             (
                 "DirectHarmonic::new",
                 is_formulation_refusal(DirectHarmonic::new(&c, &DirectHarmonicOptions::new()), f),
-            ),
-            (
-                "estimate::recover",
-                is_formulation_refusal(patch_recover(&c, &u, &PatchOptions::new()), f),
             ),
         ] {
             ch.holds(&format!("RF3 {name} {path} refused"), ok, &msg);

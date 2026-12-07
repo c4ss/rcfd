@@ -13,9 +13,6 @@ use crate::mesh::ElementKind;
 use crate::model::{Material, SolidModel};
 use rcfd_core::vec3::Vec3;
 
-/// The work package that fills this module; `None` once it has landed.
-pub const PENDING: Option<&'static str> = None;
-
 /// The package named when a path that does not take the orthotropic or tabulated material is given one (ADR 0452 D6).
 pub const FOLLOW_UP: &str = "a follow-up of ADR 0452";
 

@@ -9,9 +9,6 @@
 
 use crate::mesh::{BlockProperty, SolidFormulation};
 
-/// The work package that fills this module; `None` once it has landed.
-pub const PENDING: Option<&'static str> = None;
-
 /// The block property of a solid block that takes the mean-dilatation element (`BlockProperty::solid(SolidFormulation::BBar)`).
 pub fn block_property() -> BlockProperty {
     BlockProperty::solid(SolidFormulation::BBar)

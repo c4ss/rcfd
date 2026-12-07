@@ -57,9 +57,6 @@ use rcfd_linalg::eigen_general::{quadratic_eigen_with, Defect, GeneralEigenOptio
 use rcfd_linalg::sparse_chol::SparseLdlt;
 use rcfd_linalg::CsrMatrix;
 
-/// The work package that fills this module; `None` once it has landed.
-pub const PENDING: Option<&'static str> = None;
-
 /// `|Im lambda| <= REAL_TOLERANCE |lambda|` is a real (non-oscillating) root (ADR 0450 D3.4).
 pub const REAL_TOLERANCE: f64 = 1e-6;
 

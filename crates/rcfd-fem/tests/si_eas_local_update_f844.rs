@@ -96,11 +96,11 @@ impl Var {
 
 mod setups {
     use super::{element_named, Checks, Var, VARS};
-    use crate::trace;
+
     use rcfd_core::vec3::Vec3;
     use rcfd_fem::builders::{hex_box, BOX_FACES};
     use rcfd_fem::material::HyperelasticEnergy;
-    use rcfd_fem::nl_incompatible::{IncompatibleModeUpdate, IncompatibleStabilisation};
+    use rcfd_fem::nl_incompatible::IncompatibleStabilisation;
     use rcfd_fem::nonlinear::{solve, tangent, NewtonOptions, NonlinearResult};
     use rcfd_fem::{BlockProperty, Constraint, Material, SolidFormulation, SolidMesh, SolidModel};
     use rcfd_linalg::eigen::{count_below, lowest_eigenpairs, SubspaceOptions};
@@ -370,21 +370,7 @@ mod setups {
     /// The step record of a solve, printed.
     fn steps_text(r: &NonlinearResult) -> String {
         let halved = r.steps.iter().filter(|s| s.halvings > 0).count();
-        let searched = r
-            .steps
-            .iter()
-            .flat_map(|s| s.step_lengths.iter())
-            .filter(|&&l| l < 1.0)
-            .count();
-        let shortest = r
-            .steps
-            .iter()
-            .flat_map(|s| s.step_lengths.iter().copied())
-            .fold(f64::INFINITY, f64::min);
-        format!(
-            "increments {}, halved {halved}, step lengths < 1: {searched} (shortest {shortest:.4e})",
-            r.steps.len()
-        )
+        format!("increments {}, halved {halved}", r.steps.len())
     }
     /// [`rebuild`] with the constructor's refusal returned instead of a panic (A1.1).
     fn rebuild_checked(mesh: &SolidMesh, nodes: Vec<Vec3>) -> Result<SolidMesh, String> {
@@ -443,8 +429,8 @@ mod setups {
     }
 
     /// The driver's defaults with 10 increments and 4 threads (reading c1), the line search only for ADR 0658's R (D3).
-    fn newton(line_search: bool) -> NewtonOptions {
-        NewtonOptions::new(10).threads(4).line_search(line_search)
+    fn newton() -> NewtonOptions {
+        NewtonOptions::new(10).threads(4)
     }
 
     /// The iterations of a converged solve (reading c5): increments, halved increments, halvings, global Newton iterations.
@@ -458,7 +444,7 @@ mod setups {
     }
 
     /// The block of ADR 0636 reading c1 on a mesh, the punch at `delta`, 10 increments; `(R, w_c)` or NaN with the error.
-    fn run_block(mesh: &SolidMesh, tag: &str, delta: f64, var: Var, line_search: bool) -> Run {
+    fn run_block(mesh: &SolidMesh, tag: &str, delta: f64, var: Var) -> Run {
         let mut m = model_of(mesh.clone(), var);
         let prescribed = constrain(
             &mut m,
@@ -472,7 +458,7 @@ mod setups {
             ],
         );
         let t0 = Instant::now();
-        let (result, a, b, error) = match solve(&m, &[], &[], &newton(line_search)) {
+        let (result, a, b, error) = match solve(&m, &[], &[], &newton()) {
             Ok(r) => {
                 let punch = m.mesh().node_set("punch").unwrap().to_vec();
                 let corner = m.mesh().node_set("corner").unwrap()[0];
@@ -512,7 +498,7 @@ mod setups {
         bcs.push(("xmax", 1, TIP_V));
         let prescribed = constrain(&mut m, &bcs);
         let t0 = Instant::now();
-        let (result, a, b, error) = match solve(&m, &[], &[], &newton(false)) {
+        let (result, a, b, error) = match solve(&m, &[], &[], &newton()) {
             Ok(r) => {
                 let tip = m.mesh().node_set("xmax").unwrap().to_vec();
                 let p = reaction_sum(&r, &tip, 1) / MU;
@@ -590,7 +576,7 @@ mod setups {
         VARS.iter()
             .map(|&v| {
                 let run = if s.block {
-                    run_block(&s.mesh, &s.tag, DELTA, v, false)
+                    run_block(&s.mesh, &s.tag, DELTA, v)
                 } else {
                     run_cantilever(&s.mesh, &s.tag, v)
                 };
@@ -878,104 +864,6 @@ mod setups {
         println!("f844_setups_seeds: {:.1} s", t_all.elapsed().as_secs_f64());
         ch.finish();
     }
-
-    // ======================================================================== ADR 0725 D3: the fast local tally
-
-    #[test]
-    /// LT1 to LT5: the tally of reading c6 at ADR 0660's trial state `u_T` of seed `0xF739_0003` (all 512 elements), the
-    /// previous roots those of the cold `Backtracking` record at `u_b`.
-    fn f844_local_tally_at_the_stall_of_seed_3() {
-        let mut ch = Checks::new();
-        let t_all = Instant::now();
-        let (seed, e, pa, pb, pt) = (0xF739_0003u64, 476usize, 0.0850, 0.0855, 0.0858);
-        let tag = format!("seed {seed:#X}");
-        let (mesh, _) = block_mesh_checked(8, 0.25, seed).unwrap();
-        let ra = run_block(&mesh, &format!("D3 {tag} R"), pa, Var::Bt, true);
-        let rb = run_block(&mesh, &format!("D3 {tag} R"), pb, Var::Bt, true);
-        let (Some(a), Some(b)) = (ra.result.as_ref(), rb.result.as_ref()) else {
-            ch.holds("D3: the two solves of R converge", false);
-            ch.finish();
-            return;
-        };
-        let (ua, ub) = (a.result.displacement_values(), b.result.displacement_values());
-        let ut: Vec<f64> = ub
-            .iter()
-            .zip(ua)
-            .map(|(q, p)| q + (pt - pb) / (pb - pa) * (q - p))
-            .collect();
-        let m = &rb.model;
-        let mat = material(NU);
-        let states = b.states.clone();
-        let prev = trace::roots(m, &mat, ub, &states, IncompatibleModeUpdate::Backtracking);
-        println!(
-            "D3: previous roots at u_b: {} of {} elements converged",
-            prev.iter().filter(|r| r.is_some()).count(),
-            prev.len()
-        );
-        let t = trace::tally(
-            m,
-            &mat,
-            &ut,
-            &states,
-            Some(&prev),
-            trace::Opt::Update(IncompatibleModeUpdate::Backtracking),
-            true,
-        );
-        trace::print_tally(&format!("LT5 {tag} u_T"), &t);
-        // LT1 to LT3: element 476 read directly.
-        let el = trace::element_of(m, e, &ut, &states);
-        let bt = trace::rec(&mat, &el, IncompatibleModeUpdate::Backtracking, None);
-        let tr = trace::rec(&mat, &el, IncompatibleModeUpdate::TrustRegion, None);
-        let pl = trace::rec(&mat, &el, IncompatibleModeUpdate::Plain, None);
-        let cont = prev[e].map(|p| trace::rec(&mat, &el, IncompatibleModeUpdate::Plain, Some(&p)));
-        println!(
-            "D3 element {e} at u_T: plain from 0 {} iterates, {}; BT from 0 {} iterates, {}; TR from 0 {} iterates, {}",
-            pl.0,
-            trace::text(&pl.1),
-            bt.0,
-            trace::text(&bt.1),
-            tr.0,
-            trace::text(&tr.1)
-        );
-        ch.equals(
-            &format!("LT1 element {e}: BT from alpha = 0 at u_T fails (1 = yes)"),
-            bt.1.is_err() as usize,
-            1,
-        );
-        ch.equals(
-            &format!("LT2 element {e}: TR from alpha = 0 at u_T fails (1 = yes)"),
-            tr.1.is_err() as usize,
-            1,
-        );
-        match &cont {
-            Some((n, out)) => {
-                println!(
-                    "D3 element {e}: the continuation from the root at u_b: {n} iterates, {}",
-                    trace::text(out)
-                );
-                ch.equals(
-                    &format!("LT3 element {e}: the continuation from the root at u_b converges (1 = yes)"),
-                    out.is_ok() as usize,
-                    1,
-                );
-            }
-            None => ch.holds(&format!("LT3 element {e}: a root at u_b to continue from"), false),
-        }
-        match t.entries.iter().find(|x| x.e == e) {
-            Some(x) => ch.holds(
-                &format!("LT4 element {e}: the tally's entry agrees with LT1 to LT3"),
-                x.opt.is_err() == bt.1.is_err()
-                    && x.beside.map(|b| b.1 .0) == Some(tr.1.is_ok())
-                    && x.cont.as_ref().map(|c| c.is_ok()) == cont.as_ref().map(|c| c.1.is_ok()),
-            ),
-            None => println!("LT4 element {e}: not applicable (the plain iteration from 0 converges there)"),
-        }
-        println!(
-            "f844_local_tally_at_the_stall_of_seed_3: {:.1} s",
-            t_all.elapsed().as_secs_f64()
-        );
-        ch.finish();
-    }
 }
 
 // ============================================================================ the trace (ADR 0723 D1, D2; ADR 0725 D2, D3)
@@ -1106,10 +994,7 @@ mod trace {
     }
 
     fn options(steps: usize) -> NewtonOptions {
-        NewtonOptions::new(steps)
-            .threads(4)
-            .record_active_set(true)
-            .factor(SUPERNODAL)
+        NewtonOptions::new(steps).threads(4).factor(SUPERNODAL)
     }
 
     /// `R = -sum_punch f_z / mu` and `w_c` of a state of the block.
@@ -1196,9 +1081,6 @@ mod trace {
                     a.iterates.push(u.to_vec());
                 }
             }
-            Ok(())
-        }
-        fn add_trial_force(&self, _u: &[f64], _load_factor: f64, _force: &mut [f64]) -> rcfd_fem::Result<()> {
             Ok(())
         }
     }
@@ -2537,19 +2419,6 @@ mod trace {
                 .map(|c| sc.spawn(move || (c * per..((c + 1) * per).min(ne)).map(f).collect::<Vec<_>>()))
                 .collect();
             hs.into_iter().flat_map(|h| h.join().unwrap()).collect()
-        })
-    }
-
-    /// Every element's root of `update` from `alpha = 0` at a state (`None` where it fails).
-    pub(crate) fn roots(
-        m: &SolidModel,
-        mat: &Material,
-        u: &[f64],
-        states: &[ElementState],
-        update: IncompatibleModeUpdate,
-    ) -> Vec<Option<[f64; MODES]>> {
-        per_element(m.mesh().n_elements(), &|e| {
-            rec(mat, &element_of(m, e, u, states), update, None).1.ok()
         })
     }
 

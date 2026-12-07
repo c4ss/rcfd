@@ -3,6 +3,8 @@
 //! and of the cube on springs, the unstable band of an anisotropic spring pair. Checks A1 to R1 and the controls N1, N2 of
 //! the registration (A2 is the unit test of `rotating::whirl::state`).
 
+mod common;
+use common::matvec;
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::rotating::{
@@ -324,12 +326,6 @@ fn uniform(model: &SolidModel, c: usize) -> Vec<f64> {
         v[dofs.equation(node, c).unwrap()] = 1.0;
     }
     v
-}
-
-fn matvec(a: &CsrMatrix, x: &[f64]) -> Vec<f64> {
-    let mut y = vec![0.0; a.n];
-    a.matvec(x, &mut y);
-    y
 }
 
 fn dot(x: &[f64], y: &[f64]) -> f64 {

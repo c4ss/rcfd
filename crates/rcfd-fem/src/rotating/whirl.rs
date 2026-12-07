@@ -710,8 +710,7 @@ impl<'a> RotatingPart<'a> {
     /// With [`crate::rotating::RotatingOptions::shells`] or a cyclic constraint with [`crate::model::CyclicOptions::shells`]
     /// the shells take the matrix of their director ([`coriolis_matrix_with_shells`], ADR 0561 D1). With
     /// [`crate::rotating::RotatingOptions::beams`] or a cyclic constraint with [`crate::model::CyclicOptions::shells`] the
-    /// Beam2 elements take the matrix of their section ([`crate::beam::element_coriolis`], ADR 0598 D1; a cyclic constraint
-    /// takes them without [`crate::model::CyclicOptions::beams`] since ADR 0799 D1).
+    /// Beam2 elements take the matrix of their section ([`crate::beam::element_coriolis`], ADR 0598 D1, ADR 0799 D1).
     pub fn coriolis(&self) -> Result<CsrMatrix> {
         if self.options.beams || crate::cyclic::shells_opted_in(self.model) {
             let shells = self.options.shells || crate::cyclic::shells_opted_in(self.model);
@@ -1414,32 +1413,7 @@ pub struct CyclicWhirlCampbell {
     pub stationary: Vec<Vec<Vec<Option<f64>>>>,
 }
 
-impl CyclicWhirlCampbell {
-    /// The stationary-frame frequencies as CSV (ADR 0419 D4): `harmonic,speed_rad_s,speed_rpm` then `track_t_stationary_hz`
-    /// up to the widest family; one row per family and speed; empty where a track has no mode and in the padding of a
-    /// narrower family.
-    pub fn stationary_csv(&self) -> String {
-        let width = self.stationary.iter().map(Vec::len).max().unwrap_or(0);
-        let mut s = String::from("harmonic,speed_rad_s,speed_rpm");
-        for t in 0..width {
-            let _ = write!(s, ",track_{t}_stationary_hz");
-        }
-        s.push('\n');
-        for ((&k, fam), col) in self.harmonics.iter().zip(&self.families).zip(&self.stationary) {
-            for (j, &w) in fam.table.speeds.iter().enumerate() {
-                let _ = write!(s, "{k},{w},{}", w * 60.0 / (2.0 * PI));
-                for t in 0..width {
-                    s.push(',');
-                    if let Some(Some(f)) = col.get(t).map(|c| c[j]) {
-                        let _ = write!(s, "{f}");
-                    }
-                }
-                s.push('\n');
-            }
-        }
-        s
-    }
-}
+impl CyclicWhirlCampbell {}
 
 #[cfg(test)]
 mod tests {

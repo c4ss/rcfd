@@ -4,6 +4,8 @@
 //! F-581. Uses only API that existed at 15f1fee9; the expected digests were printed by this file run on the unchanged base
 //! 15f1fee9 (`f581-scratch/b0-base.log`) and written into `EXPECTED` before any library code of F-581.
 
+mod common;
+use common::{digest, digest_bytes};
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::loads::nodal_load_vector;
 use rcfd_fem::mat_creep::update;
@@ -30,20 +32,6 @@ const EXPECTED: Option<[(&str, u64); 10]> = Some([
     ("static refusal", 0x5207_24a8_8cbc_4d6a),
     ("orthotropic refusal", 0x120f_9bb7_2f47_e37e),
 ]);
-
-/// FNV-1a 64 over the little-endian bytes of the bits of each value.
-fn digest(v: &[f64]) -> u64 {
-    digest_bytes(v.iter().flat_map(|x| x.to_bits().to_le_bytes()))
-}
-
-fn digest_bytes<I: IntoIterator<Item = u8>>(bytes: I) -> u64 {
-    let mut h: u64 = 0xCBF2_9CE4_8422_2325;
-    for b in bytes {
-        h ^= u64::from(b);
-        h = h.wrapping_mul(0x0000_0100_0000_01B3);
-    }
-    h
-}
 
 const E: f64 = 2.0e9;
 const EPS0: f64 = 1e-3;

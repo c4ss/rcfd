@@ -3,7 +3,6 @@
 
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::builders::hex_box;
-use rcfd_fem::mat_table::PENDING as TABLE_PENDING;
 use rcfd_fem::material::MaterialAxes;
 use rcfd_fem::recover::IntegrationPointField;
 use rcfd_fem::solve::{solve_static, StaticOptions};
@@ -167,7 +166,6 @@ fn bar(hot_end: Option<f64>) -> SolidModel {
 #[test]
 fn o10_o13_bar_with_a_varying_modulus() {
     let mut c = Checks::new();
-    c.holds("X mat_table landed", TABLE_PENDING.is_none(), "");
     // O10.
     let m = bar(None);
     let res = solve_static(&m, &StaticOptions::default()).unwrap();

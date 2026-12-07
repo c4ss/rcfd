@@ -4,6 +4,8 @@
 //! integrator under a temperature step), RT1 (the damping tangent at the temperature), NT4 and RF3 (refusals) of the
 //! registration. Every aggregated error is required finite.
 
+mod common;
+use common::{bits, dot};
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::constraint::Prescribed;
 use rcfd_fem::element::ElementState;
@@ -91,18 +93,10 @@ fn refused_with<T>(r: rcfd_fem::Result<T>, key: &str) -> (bool, String) {
     }
 }
 
-fn bits(v: &[f64]) -> Vec<u64> {
-    v.iter().map(|x| x.to_bits()).collect()
-}
-
 fn mv(m: &CsrMatrix, x: &[f64]) -> Vec<f64> {
     let mut y = vec![0.0; x.len()];
     m.matvec(x, &mut y);
     y
-}
-
-fn dot(a: &[f64], b: &[f64]) -> f64 {
-    a.iter().zip(b).map(|(x, y)| x * y).sum()
 }
 
 // ------------------------------------------------------------------------------------------------- materials

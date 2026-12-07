@@ -459,20 +459,8 @@ fn b1_to_b4_real_coherence_reproduces_f417_bit_for_bit() {
             same_bits(&base, &by_table),
             "bits equal",
         );
-        let off = o.real_route(false);
-        let general_const = spectral_response_cross(
-            &ch,
-            &CrossSpectrum::coherent(sp.clone(), Coherence::constant(rho.clone()).unwrap()).unwrap(),
-            &off,
-        )
-        .unwrap();
         let outside = CrossSpectrum::coherent(sp.clone(), const_table(vec![1.0, 2.0, 5000.0])).unwrap();
-        let general_table = spectral_response_cross(&ch, &outside, &off).unwrap();
-        c.holds(
-            &format!("B3 general loop, constant coherence, group {group}"),
-            same_bits(&base, &general_const),
-            "bits equal",
-        );
+        let general_table = spectral_response_cross(&ch, &outside, &o).unwrap();
         c.holds(
             &format!("B3 general loop, coherence table outside the band, group {group}"),
             same_bits(&base, &general_table),

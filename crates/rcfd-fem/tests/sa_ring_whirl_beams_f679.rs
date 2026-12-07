@@ -5,6 +5,8 @@
 //! determinant). Checks RF1 to RF3, PR, WF, OD, SP, KA, DI, TR, AG and the negative controls NC0, NC1 of the registration (B1 and
 //! B2 are the diff and `baseline_hashes`).
 
+mod common;
+use common::{cross, met};
 use rcfd_fem::geometric::Prestress;
 use rcfd_fem::model::CyclicOptions;
 use rcfd_fem::rotating::{RotatingOptions, RotatingSector, Whirl, WhirlMode};
@@ -43,14 +45,6 @@ fn i_z() -> f64 {
 }
 fn g_mod() -> f64 {
     E / (2.0 * (1.0 + NU))
-}
-
-fn met(ok: bool) -> &'static str {
-    if ok {
-        "met"
-    } else {
-        "MISSED"
-    }
 }
 
 // ------------------------------------------------------------------------------------------- the reference (D3)
@@ -585,14 +579,6 @@ fn axis() -> Vec3 {
     [1.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0]
 }
 
-fn cross(a: Vec3, b: Vec3) -> Vec3 {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
-}
-
 fn dot(a: Vec3, b: Vec3) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
@@ -640,7 +626,7 @@ fn sector(nc: usize) -> SolidModel {
         axis(),
         ORIGIN,
         N,
-        CyclicOptions::new().shells(true).beams(true),
+        CyclicOptions::new().shells(true),
     ))
     .unwrap();
     m

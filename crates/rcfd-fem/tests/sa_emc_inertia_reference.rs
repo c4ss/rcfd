@@ -2,6 +2,8 @@
 //! V1, DB1, DB2 (fast) and V (heavy, ignored, run once). Each registered run is made once; every value is printed. Every
 //! aggregated value is required finite before it enters a maximum (an `f64::max` would hide a `NaN`).
 
+mod common;
+use common::{mv, near};
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::constraint::Prescribed;
 use rcfd_fem::mass::consistent;
@@ -59,22 +61,12 @@ fn max_abs(v: impl IntoIterator<Item = f64>) -> f64 {
     m
 }
 
-fn mv(m: &CsrMatrix, x: &[f64]) -> Vec<f64> {
-    let mut y = vec![0.0; m.n];
-    m.matvec(x, &mut y);
-    y
-}
-
 fn norm3(a: [f64; 3]) -> f64 {
     (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt()
 }
 
 fn sub3(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-
-fn near(a: f64, b: f64) -> bool {
-    (a - b).abs() < 1e-9
 }
 
 fn soft() -> Material {

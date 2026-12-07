@@ -2,6 +2,8 @@
 //! reduction of ADR 0469 (`rcfd_fem::cms`). The checks of ADR 0474 with their registered limits; every measured number is
 //! printed.
 
+mod common;
+use common::same_bits;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::cms::{self, condense, reduce, Assembly, CmsOptions, ReducedPart};
 use rcfd_fem::harmonic::HarmonicLoad;
@@ -161,10 +163,6 @@ fn omegas_of(values: &[f64]) -> Vec<f64> {
 
 fn max_abs(v: &[f64]) -> f64 {
     v.iter().fold(0.0f64, |s, x| s.max(x.abs()))
-}
-
-fn same_bits(a: &[f64], b: &[f64]) -> bool {
-    a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.to_bits() == y.to_bits())
 }
 
 /// The bar: F, the part models and, for every equation of F, the part and its equation there.

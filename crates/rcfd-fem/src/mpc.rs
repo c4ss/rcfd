@@ -47,9 +47,6 @@ use rcfd_linalg::sparse_chol::SupernodalLdlt;
 use rcfd_linalg::{cg, CsrMatrix, Jacobi, SolveControl};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// The work package that adds linear constraints, rigid sets and elastic supports; `None` once it has landed.
-pub const PENDING: Option<&'static str> = None;
-
 /// Relative threshold of the dependence decision (ADR 0296): a substituted coefficient `|c| <= tau s` is a rounding residue,
 /// and a row implied by earlier ones is redundant if `|b'| <= tau s_b`, contradictory otherwise.
 pub const DEPENDENCE_TOLERANCE: f64 = 1e-10;
@@ -1365,8 +1362,7 @@ pub(crate) fn check_transformation_model(model: &SolidModel) -> Result<()> {
     crate::mat_ortho::check_cyclic_axes(model)?;
     let has = |kind: crate::mesh::ElementKind| model.mesh().blocks().iter().any(|b| b.kind() == kind);
     // ADR 0556 D1: with the shells option of the cyclic constraint, Shell4 and Shell3 are taken, and Beam2 (ADR 0595 D1;
-    // without the beams option since ADR 0744 D1). Without the shells option Beam2 stays refused.
-    crate::cyclic::check_beams_option(model)?;
+    // ADR 0744 D1). Without the shells option Beam2 stays refused.
     crate::cyclic::check_cyclic_beam_boundaries(model)?;
     let shells = crate::cyclic::shells_opted_in(model);
     let refusal = if has(crate::mesh::ElementKind::Beam2) && !shells {
@@ -1750,8 +1746,6 @@ fn zero_values_only(what: String, v: f64) -> FemError {
 /// whose constraints and supports hold every motion is solved at zero shift, a free motion moves it.
 pub fn modal_analysis_mpc(model: &SolidModel, extra: &[Prescribed], options: &ModalOptions) -> Result<MpcModes> {
     model.validate()?;
-    // ADR 0531 amendment 2: the coordinate order is refused on the transformation path.
-    crate::modal::check_coordinate_order(options.coordinate_order, options.factorisation, true)?;
     check_transformation_model(model)?;
     let dofs = model.dof_map();
     for &(eq, v) in &prescribed_equations(model, extra)? {
@@ -1854,42 +1848,6 @@ pub(crate) fn refuse_nonzero_values(model: &SolidModel, analysis: &str) -> Resul
                 )));
             }
         }
-    }
-    Ok(())
-}
-
-/// Refuses, for the modal analysis, a linear constraint, a rigid set or an elastic support (ADR 0296 D7). Since ADR 0384
-/// the modal analysis solves these models on the transformation ([`modal_analysis_mpc`]) and no longer calls this function;
-/// it is kept for callers that must refuse them.
-pub fn refuse_in_modal(model: &SolidModel) -> Result<()> {
-    const PACKAGE: &str = "a follow-up of ADR 0296 (modal analysis on the transformation)";
-    for (index, c) in model.constraints().iter().enumerate() {
-        let location = match c {
-            Constraint::Linear { terms, .. } => {
-                let first = terms.first().map_or(0, |t| t.node);
-                format!("constraint {index}, first node {first}")
-            }
-            Constraint::RigidSet { set, .. } => format!("constraint {index}, node set '{set}'"),
-            _ => continue,
-        };
-        return Err(FemError::NotYetSupported {
-            item: "constraint",
-            variant: c.name(),
-            location,
-            package: PACKAGE,
-        });
-    }
-    if let Some((i, s)) = model.supports().iter().enumerate().next() {
-        let location = match s {
-            ElasticSupport::NodalSpring { set, .. } => format!("support {i}, node set '{set}'"),
-            ElasticSupport::Foundation { set, .. } => format!("support {i}, surface set '{set}'"),
-        };
-        return Err(FemError::NotYetSupported {
-            item: "support",
-            variant: s.name(),
-            location,
-            package: PACKAGE,
-        });
     }
     Ok(())
 }

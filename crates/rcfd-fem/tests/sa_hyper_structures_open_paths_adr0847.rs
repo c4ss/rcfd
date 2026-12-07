@@ -6,14 +6,13 @@
 //! ADR 0593 D3) and of the wheel sector W of ADR 0744; "by default" means the setter is never called on the model. Every
 //! value is printed; a non-finite value, an error where a result is expected or a loss of stiffness is a miss.
 
+mod common;
+use common::cross;
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::beam;
-use rcfd_fem::beam_warping::{self, Warping, WarpingSection};
-use rcfd_fem::buckling::BucklingOptions;
 use rcfd_fem::cms::superelement::SuperelementModel;
 use rcfd_fem::cms::{reduce, Assembly, CmsOptions};
 use rcfd_fem::cyclic::{full_rotor, modal_analysis_harmonic, FullRotor};
-use rcfd_fem::geometric::Prestress;
 use rcfd_fem::mat_hyper;
 use rcfd_fem::material::HyperelasticEnergy;
 use rcfd_fem::modal::{modal_analysis, ModalOptions};
@@ -22,7 +21,6 @@ use rcfd_fem::rotating::{
     CampbellTable, HarmonicSpeedModes, RotatingOptions, RotatingPart, RotatingSector, SpeedModes, WhirlCampbell,
     WhirlModes, WhirlSpeedModes,
 };
-use rcfd_fem::solve::{solve_static, StaticOptions};
 use rcfd_fem::{BeamSection, BlockProperty, Constraint, ElementKind, Load, Material, SolidMesh, SolidModel};
 use rcfd_linalg::eigen::ResidualTest;
 use std::f64::consts::PI;
@@ -100,10 +98,8 @@ fn twin_of(e: &HyperelasticEnergy) -> Material {
 /// The material of a model.
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Which {
-    /// The hyperelastic material by default: the setter is never called.
+    /// The hyperelastic material.
     Hyper,
-    /// The hyperelastic material with `set_hyperelastic_structures(true)` (D).
-    HyperSet,
     /// The isotropic twin.
     Twin,
     /// The twin of the perturbed energy (C).
@@ -112,19 +108,16 @@ enum Which {
 
 fn material(w: Which) -> Material {
     match w {
-        Which::Hyper | Which::HyperSet => Material::hyperelastic(nhc(), RHO).unwrap(),
+        Which::Hyper => Material::hyperelastic(nhc(), RHO).unwrap(),
         Which::Twin => twin_of(&nhc()),
         Which::Perturbed => twin_of(&nhc_perturbed()),
     }
 }
 
-/// A new model on `mesh` with the material on the element set `all`; the setter only for `HyperSet`.
+/// A new model on `mesh` with the material on the element set `all`.
 fn model_on(mesh: SolidMesh, w: Which) -> SolidModel {
     let mut m = SolidModel::new(mesh);
     m.add_material("all", material(w)).unwrap();
-    if w == Which::HyperSet {
-        m.set_hyperelastic_structures(true);
-    }
     m
 }
 
@@ -323,14 +316,6 @@ fn axis() -> Vec3 {
     [1.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0]
 }
 
-fn cross(a: Vec3, b: Vec3) -> Vec3 {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
-}
-
 fn ea() -> Vec3 {
     let l = 5.0f64.sqrt();
     [2.0 / l, -1.0 / l, 0.0]
@@ -474,55 +459,6 @@ impl Sector {
 
 const SECTORS: [Sector; 3] = [Sector::Q4, Sector::Q3, Sector::W];
 
-/// Beam Bw of D3 (the warping cantilever, or the fork with `fork`), with the plate P4 or P3 at `z = 1` in the same mesh
-/// when `plate` is given (block 1, its column `x = 0` clamped); `loads` adds the static loads of Bw and gravity. Returns
-/// the model and the warping section.
-fn bw(w: Which, plate: Option<bool>, fork: bool, loads: bool) -> (SolidModel, WarpingSection) {
-    let (section, ws) = WarpingSection::doubly_symmetric_i(0.1, 0.01, 0.18, 0.006, 5.0 / 6.0).unwrap();
-    let n = 10;
-    let mut nodes: Vec<Vec3> = (0..=n).map(|i| [i as f64 / n as f64, 0.0, 0.0]).collect();
-    let pp = plate.map(|tri| plate_parts(tri, 0, NX, 1.0, n + 1));
-    if let Some((pn, _, _)) = &pp {
-        nodes.extend(pn.iter().copied());
-    }
-    let mut mesh = SolidMesh::new(nodes).unwrap();
-    let conn: Vec<usize> = (0..n).flat_map(|i| [i, i + 1]).collect();
-    mesh.add_block(ElementKind::Beam2, conn).unwrap();
-    mesh.set_block_property(0, BlockProperty::beam(section, [0.0, 1.0, 0.0]).unwrap())
-        .unwrap();
-    let mut ne = n;
-    if let (Some(tri), Some((_, pc, pne))) = (plate, pp) {
-        mesh.add_block(if tri { ElementKind::Shell3 } else { ElementKind::Shell4 }, pc)
-            .unwrap();
-        mesh.set_block_property(1, BlockProperty::shell(0.01).unwrap()).unwrap();
-        ne += pne;
-        mesh.add_node_set("px0", (0..=NY).map(|j| n + 1 + j * (NX + 1)).collect())
-            .unwrap();
-    }
-    mesh.add_element_set("all", (0..ne).collect()).unwrap();
-    mesh.add_node_set("x0", vec![0]).unwrap();
-    mesh.add_node_set("xl", vec![n]).unwrap();
-    let mut m = model_on(mesh, w);
-    if fork {
-        for c in [0, 1, 2, 3] {
-            m.add_constraint(Constraint::displacement("x0", c, 0.0)).unwrap();
-        }
-        for c in [1, 2, 3] {
-            m.add_constraint(Constraint::displacement("xl", c, 0.0)).unwrap();
-        }
-    } else {
-        clamp(&mut m, "x0");
-    }
-    if plate.is_some() {
-        clamp(&mut m, "px0");
-    }
-    if loads {
-        beam_tip_loads(&mut m, "xl");
-        gravity(&mut m);
-    }
-    (m, ws)
-}
-
 // ----------------------------------------------------------------------------------------------- measures (D4)
 
 /// `max_i |a_i - b_i| / max_i |b_i|`, NaN if any value is not finite or the lengths differ.
@@ -579,10 +515,6 @@ fn per_vector(a: &[Vec<f64>], b: &[Vec<f64>]) -> f64 {
         .zip(b)
         .map(|(x, y)| rel(x, y))
         .fold(0.0, |m, e| if e.is_nan() || m.is_nan() { f64::NAN } else { m.max(e) })
-}
-
-fn bits_equal(a: &[f64], b: &[f64]) -> bool {
-    a.len() == b.len() && !a.is_empty() && a.iter().zip(b).all(|(x, y)| x.to_bits() == y.to_bits())
 }
 
 // ----------------------------------------------------------------------------------------------- the rows
@@ -1078,73 +1010,6 @@ fn se_superelement_by_default() {
     c.finish();
 }
 
-// ----------------------------------------------------------------------------------------------- BW
-
-fn bw_static(c: &mut Checks, name: &str, plate: Option<bool>, other: Which) {
-    let control = other == Which::Perturbed;
-    let run = |w: Which| {
-        let (m, ws) = bw(w, plate, false, true);
-        beam_warping::solve_static(&m, &Warping::new().block(0, ws).restrain("x0"), None)
-    };
-    match (run(Which::Hyper), run(other)) {
-        (Ok(a), Ok(b)) => {
-            println!("{name} static: {} equations", a.displacement.len());
-            c.row(
-                &format!("{name} static e_u"),
-                rel(&a.displacement, &b.displacement),
-                control,
-            );
-        }
-        (a, b) => c.miss(name, &format!("solve_static: {:?} / {:?}", a.err(), b.err())),
-    }
-}
-
-fn bw_modes(c: &mut Checks, name: &str, plate: Option<bool>) {
-    let run = |w: Which| {
-        let (m, ws) = bw(w, plate, false, false);
-        beam_warping::modal_analysis(&m, &Warping::new().block(0, ws).restrain("x0"), &modal_opts(6))
-    };
-    match (run(Which::Hyper), run(Which::Twin)) {
-        (Ok(a), Ok(b)) => {
-            println!("{name} modes: lambda {:?}", a.eigenvalues);
-            c.at_most(
-                &format!("{name} modes e_lambda"),
-                ratio(&a.eigenvalues, &b.eigenvalues),
-                LIMIT,
-            );
-            c.at_most(&format!("{name} modes e_phi"), shapes(&a.modes, &b.modes), LIMIT);
-        }
-        (a, b) => c.miss(name, &format!("modal_analysis: {:?} / {:?}", a.err(), b.err())),
-    }
-}
-
-#[test]
-fn bw_beam_warping_by_default() {
-    let mut c = Checks::new();
-    bw_static(&mut c, "BW-Bw", None, Which::Twin);
-    bw_modes(&mut c, "BW-Bw", None);
-    let run = |w: Which| -> rcfd_fem::Result<Vec<f64>> {
-        let (m, ws) = bw(w, None, true, false);
-        let mut loaded = m.clone();
-        loaded.add_load(Load::nodal_force("xl", [-1.0, 0.0, 0.0]))?;
-        let r = solve_static(&loaded, &StaticOptions::default())?;
-        let pre = Prestress::from_static(&loaded, &r)?;
-        Ok(beam_warping::buckling_factors(&m, &pre, &Warping::new().block(0, ws), &BucklingOptions::new(2))?.factors)
-    };
-    match (run(Which::Hyper), run(Which::Twin)) {
-        (Ok(a), Ok(b)) => {
-            println!("BW-Bw buckling factors {a:?} / {b:?}");
-            c.at_most("BW-Bw buckling e_lambda", ratio(&a, &b), LIMIT);
-        }
-        (a, b) => c.miss("BW-Bw buckling", &format!("{:?} / {:?}", a.err(), b.err())),
-    }
-    for (name, tri) in [("BW-Bw-P4", false), ("BW-Bw-P3", true)] {
-        bw_static(&mut c, name, Some(tri), Which::Twin);
-        bw_modes(&mut c, name, Some(tri));
-    }
-    c.finish();
-}
-
 // ----------------------------------------------------------------------------------------------- N
 
 /// Both refused, the same error text, which does not name the hyperelastic material.
@@ -1176,16 +1041,6 @@ fn n_refusals_for_every_material() {
             (a, b) => c.miss(name, &format!("RotatingPart::new: {:?} / {:?}", a.err(), b.err())),
         }
     }
-    let run = |w: Which| {
-        let (m, ws) = bw(w, Some(false), false, true);
-        beam_warping::solve_static(&m, &Warping::new().block(1, ws), None)
-    };
-    same_refusal(
-        &mut c,
-        "N-BW-P4 block 1 as the warping block",
-        run(Which::Hyper),
-        run(Which::Twin),
-    );
     c.finish();
 }
 
@@ -1230,67 +1085,8 @@ fn c_perturbed_twin_is_seen_on_the_open_paths() {
         }
         (a, b) => c.miss("C-CA-P4", &format!("{:?} / {:?}", a.err(), b.err())),
     }
-    // FR Q4, AS Beam B, BW Bw.
+    // FR Q4, AS Beam B.
     fr_row(&mut c, Sector::Q4, Which::Perturbed);
     as_row(&mut c, Part::B, Which::Perturbed);
-    bw_static(&mut c, "C-BW-Bw", None, Which::Perturbed);
-    c.finish();
-}
-
-// ----------------------------------------------------------------------------------------------- D
-
-#[test]
-fn d_rotating_rs_no_longer_copies_the_setting() {
-    let mut c = Checks::new();
-    let source = include_str!("../src/rotating.rs");
-    c.holds(
-        "D rotating.rs names no hyperelastic_structures",
-        !source.contains("hyperelastic_structures"),
-        "",
-    );
-    let (h, s) = (beam_b(Which::Hyper), beam_b(Which::HyperSet));
-    let o = Part::B.options();
-    match (
-        RotatingPart::new(&h, [0.0, 0.0, 1.0], [0.0; 3], &o),
-        RotatingPart::new(&s, [0.0, 0.0, 1.0], [0.0; 3], &o),
-    ) {
-        (Ok(ph), Ok(ps)) => {
-            let Some(w) = part_speed(&mut c, "D", &ph) else {
-                return c.finish();
-            };
-            match (ph.whirl_modes(w), ps.whirl_modes(w)) {
-                (Ok(WhirlSpeedModes::Modes(a)), Ok(WhirlSpeedModes::Modes(b))) => {
-                    let flat = |m: &WhirlModes| -> Vec<f64> {
-                        m.modes
-                            .iter()
-                            .flat_map(|x| {
-                                [x.omega, x.whirl]
-                                    .into_iter()
-                                    .chain(x.re.iter().copied())
-                                    .chain(x.im.iter().copied())
-                            })
-                            .collect()
-                    };
-                    let (fa, fb) = (flat(&a), flat(&b));
-                    c.holds(
-                        "D whirl_modes bits",
-                        bits_equal(&fa, &fb),
-                        &format!("{} values", fa.len()),
-                    );
-                }
-                (a, b) => c.miss("D whirl_modes", &format!("{a:?} / {b:?}")),
-            }
-            match (ph.campbell(&speeds(w)), ps.campbell(&speeds(w))) {
-                (Ok(a), Ok(b)) => match table_places(&a, &b) {
-                    Some((la, lb, _, _)) => {
-                        c.holds("D campbell bits", bits_equal(&la, &lb), &format!("{} values", la.len()))
-                    }
-                    None => c.miss("D campbell", "the tables differ in their tracks"),
-                },
-                (a, b) => c.miss("D campbell", &format!("{:?} / {:?}", a.err(), b.err())),
-            }
-        }
-        (a, b) => c.miss("D", &format!("{:?} / {:?}", a.err(), b.err())),
-    }
     c.finish();
 }

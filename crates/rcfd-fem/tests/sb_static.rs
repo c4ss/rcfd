@@ -2,9 +2,11 @@
 //! U1, U2, R1, R2, F1 to F5, the extensions E1 to E8 and the negative controls N1, N2 of the registration (seed
 //! 0xF374_0275).
 
+mod common;
+use common::{boundary_nodes, rebuild};
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::assemble::{assemble_with, stiffness_with};
-use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10, BOX_FACES};
+use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10};
 use rcfd_fem::constraint::{prescribed_equations, rigid_gram_ratios, Prescribed};
 use rcfd_fem::element::element_for;
 use rcfd_fem::loads::{nodal_load_vector, NodalForceAt};
@@ -51,34 +53,6 @@ fn kind_index(kind: ElementKind) -> u64 {
 
 fn material() -> Material {
     Material::isotropic_elastic(E_MOD, NU, 7850.0, 0.0).unwrap()
-}
-
-/// The same blocks and sets on a new node list (which may be longer than the old one).
-fn rebuild(mesh: &SolidMesh, nodes: Vec<Vec3>) -> SolidMesh {
-    let mut out = SolidMesh::new(nodes).unwrap();
-    for b in mesh.blocks() {
-        out.add_block(b.kind(), b.connectivity().to_vec()).unwrap();
-    }
-    for name in mesh.node_set_names() {
-        out.add_node_set(name, mesh.node_set(name).unwrap().to_vec()).unwrap();
-    }
-    for name in mesh.element_set_names() {
-        out.add_element_set(name, mesh.element_set(name).unwrap().to_vec())
-            .unwrap();
-    }
-    for name in mesh.surface_set_names() {
-        out.add_surface_set(name, mesh.surface_set(name).unwrap().to_vec())
-            .unwrap();
-    }
-    out
-}
-
-fn boundary_nodes(mesh: &SolidMesh) -> BTreeSet<usize> {
-    let mut s = BTreeSet::new();
-    for f in BOX_FACES {
-        s.extend(mesh.node_set(f).unwrap().iter().copied());
-    }
-    s
 }
 
 /// A box of the kind; for Tet10 the Tet4 box upgraded (straight edges). With `perturb`, the interior grid nodes move by

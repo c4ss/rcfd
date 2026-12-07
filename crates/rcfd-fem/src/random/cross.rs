@@ -523,7 +523,7 @@ pub fn exponential_coherence(positions: &[Vec3], length: f64) -> Result<Vec<Vec<
 }
 
 /// The response of modal channels to a cross-spectrum, on the grid of [`frequency_grid`] (ADR 0510). A real constant coherence
-/// is handed to [`spectral_response`] unless `options.real_route` is off.
+/// is handed to [`spectral_response`] (ADR 0510 D3).
 pub fn spectral_response_cross(
     channels: &ModalChannels,
     cross: &CrossSpectrum,
@@ -536,11 +536,9 @@ pub fn spectral_response_cross(
             format!("a cross-spectrum of {} patterns for {np} patterns", cross.n),
         ));
     }
-    if options.real_route {
-        if let CrossKind::Coherent { spectra, coherence } = &cross.kind {
-            if let Some(rho) = coherence.real_constant() {
-                return spectral_response(channels, spectra, Some(&rho), options);
-            }
+    if let CrossKind::Coherent { spectra, coherence } = &cross.kind {
+        if let Some(rho) = coherence.real_constant() {
+            return spectral_response(channels, spectra, Some(&rho), options);
         }
     }
     if options.refinement == 0 {

@@ -5,7 +5,6 @@
 //! existed at b6d3fb1c; the expected digests were printed by this file run on the unchanged base b6d3fb1c
 //! (`f585-scratch/n1-base.log`) and written into `EXPECTED` before any library code of F-585.
 
-use rcfd_fem::arclength::{trace, ArcLengthOptions, PathPoint};
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::loads::nodal_load_vector;
 use rcfd_fem::nl_transient::{Integrator, NlTransientOptions};
@@ -15,14 +14,13 @@ use rcfd_fem::transient::{LoadHistory, LoadTable, Method};
 use rcfd_fem::{BlockProperty, Constraint, ElementKind, Load, Material, SolidMesh, SolidModel};
 
 /// Digests of b6d3fb1c in the order of the run, from the base run (`f585-scratch/n1-base.log`).
-const EXPECTED: Option<[(&str, u64); 7]> = Some([
-    ("Hex8 column arc length", 0x6ac6_c567_7136_db09),
+const EXPECTED: Option<[(&str, u64); 6]> = Some([
     ("Hex8 cantilever solve_from", 0x1ecf_eacb_7d0d_0969),
     ("Hex8 transient average acceleration", 0x03b0_7ec0_b509_054d),
     ("Hex8 transient generalised alpha", 0x5798_d059_2dbf_e757),
     ("Shell4 corotated element", 0x3f2c_62b5_fd1e_9ac4),
     ("Shell3 corotated element", 0xa6d3_5cc8_077a_ea80),
-    ("count", 0x0000_0000_0000_0006),
+    ("count", 0x0000_0000_0000_0005),
 ]);
 
 /// FNV-1a 64 over the little-endian bytes of the bits of each value.
@@ -46,18 +44,6 @@ fn digest_bytes(b: &[u8]) -> u64 {
 
 fn steel(nu: f64) -> Material {
     Material::isotropic_elastic(2.0e11, nu, 7850.0, 0.0).unwrap()
-}
-
-fn column() -> SolidModel {
-    let mut mesh = hex_box([0.0; 3], [0.1, 0.1, 1.0], [1, 1, 4]).unwrap();
-    mesh.add_surface_set("top", mesh.surface_set("zmax").unwrap().to_vec())
-        .unwrap();
-    let mut col = SolidModel::new(mesh);
-    col.add_material("all", steel(0.0)).unwrap();
-    for c in 0..3 {
-        col.add_constraint(Constraint::displacement("zmin", c, 0.0)).unwrap();
-    }
-    col
 }
 
 fn cantilever() -> SolidModel {
@@ -84,25 +70,6 @@ fn shell_one(kind: ElementKind, nodes: Vec<[f64; 3]>) -> SolidModel {
 #[test]
 fn n1_default_bits_f585() {
     let mut got: Vec<(&str, u64)> = Vec::new();
-    // The arc-length trace of the Hex8 column under an end force, three points.
-    let mut col = column();
-    col.add_load(Load::traction("top", [1.0e6, 0.0, -1.0e7])).unwrap();
-    let mut count = 0;
-    let mut stop = |_: &PathPoint| {
-        count += 1;
-        count >= 3
-    };
-    let path = trace(&col, &[], &[], &ArcLengthOptions::new(1e-3), &[], &mut stop).unwrap();
-    let mut v = vec![path.load_scale];
-    for p in &path.points {
-        v.push(p.load_factor);
-        v.push(p.length);
-        v.push(p.negative_pivots as f64);
-        v.extend_from_slice(&p.displacement);
-        v.extend_from_slice(&p.residuals);
-        v.extend_from_slice(&p.energies);
-    }
-    got.push(("Hex8 column arc length", digest(&v)));
     // solve_from of the Hex8 cantilever from zero to its load.
     let cant = cantilever();
     let n = cant.dof_map().n_equations();

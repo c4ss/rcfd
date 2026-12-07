@@ -29,9 +29,6 @@ use crate::model::{Constraint, LinearTerm, SolidModel};
 use rcfd_core::vec3::{cross, dot, norm, Vec3};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// The work package that fills this module; `None` once it has landed.
-pub const PENDING: Option<&'static str> = None;
-
 /// The default gap tolerance, a fraction of the mean master face size `mean sqrt(area)` (ADR 0456 arithmetic 8).
 pub const GAP_FACTOR: f64 = 0.05;
 

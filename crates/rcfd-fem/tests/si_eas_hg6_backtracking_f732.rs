@@ -6,7 +6,8 @@
 //! public API only; the helpers that build the set-up are copies of those of `si_eas_hg6.rs` (existing tests are not
 //! edited). Every value is required finite before it is compared; a failed solve is a non-finite measure.
 
-use rcfd_core::vec3::Vec3;
+mod common;
+use common::{nodes_where, rebuild, rel};
 use rcfd_fem::builders::{hex_box, BOX_FACES};
 use rcfd_fem::material::HyperelasticEnergy;
 use rcfd_fem::nl_incompatible::IncompatibleStabilisation;
@@ -69,25 +70,6 @@ impl Rng {
     }
 }
 
-fn rebuild(mesh: &SolidMesh, nodes: Vec<Vec3>) -> SolidMesh {
-    let mut out = SolidMesh::new(nodes).unwrap();
-    for b in mesh.blocks() {
-        out.add_block(b.kind(), b.connectivity().to_vec()).unwrap();
-    }
-    for name in mesh.node_set_names() {
-        out.add_node_set(name, mesh.node_set(name).unwrap().to_vec()).unwrap();
-    }
-    for name in mesh.element_set_names() {
-        out.add_element_set(name, mesh.element_set(name).unwrap().to_vec())
-            .unwrap();
-    }
-    for name in mesh.surface_set_names() {
-        out.add_surface_set(name, mesh.surface_set(name).unwrap().to_vec())
-            .unwrap();
-    }
-    out
-}
-
 /// The interior nodes moved by `amp h (2U - 1)` per component, three draws per interior node in node order (ADR 0649 D2).
 fn distort(mesh: &SolidMesh, n: usize, amp: f64, seed: u64) -> SolidMesh {
     let mut boundary = BTreeSet::new();
@@ -105,15 +87,6 @@ fn distort(mesh: &SolidMesh, n: usize, amp: f64, seed: u64) -> SolidMesh {
         }
     }
     rebuild(mesh, nodes)
-}
-
-fn nodes_where(mesh: &SolidMesh, set: &str, keep: impl Fn(&Vec3) -> bool) -> Vec<usize> {
-    mesh.node_set(set)
-        .unwrap()
-        .iter()
-        .copied()
-        .filter(|&n| keep(&mesh.nodes()[n]))
-        .collect()
 }
 
 /// The block of ADR 0636 reading c1 on `n^3` with the punch and corner sets, moved at `a = 0.25` (seeds of ADR 0649).
@@ -146,7 +119,6 @@ fn material() -> Material {
 struct Setup {
     formulation: SolidFormulation,
     rule: IncompatibleStabilisation,
-    line_search: bool,
     backtracking: bool,
 }
 
@@ -183,7 +155,7 @@ fn run_block(mesh: &SolidMesh, tag: &str, s: Setup) -> Run {
             prescribed.insert(m.dof_map().equation(nd, comp).unwrap());
         }
     }
-    let options = NewtonOptions::new(10).threads(4).line_search(s.line_search);
+    let options = NewtonOptions::new(10).threads(4);
     let (result, r, w, error) = match solve(&m, &[], &[], &options) {
         Ok(res) => {
             let punch = m.mesh().node_set("punch").unwrap().to_vec();
@@ -249,10 +221,6 @@ fn stability(run: &Run) -> (f64, f64) {
     (neg, low)
 }
 
-fn rel(a: f64, b: f64) -> f64 {
-    (a / b - 1.0).abs()
-}
-
 /// The rows of a remedy against F-bar (ADR 0655 c5): converged, `e_R`, `e_w`, and SL.
 fn remedy_rows(ch: &mut Checks, id: &str, run: &Run, f: &Run) {
     ch.holds(&format!("{id}c converges"), run.result.is_some());
@@ -266,38 +234,8 @@ fn remedy_rows(ch: &mut Checks, id: &str, run: &Run, f: &Run) {
 const FBAR: Setup = Setup {
     formulation: SolidFormulation::BBar,
     rule: IncompatibleStabilisation::Off,
-    line_search: false,
     backtracking: false,
 };
-
-#[test]
-/// K1 (ADR 0984): the line search with the backtracking on c1 (rule L, `8^3`), its control K1n and the reference K1f.
-fn k1_line_search_with_backtracking_8_cubed_rule_l() {
-    let mut ch = Checks::new();
-    let mesh = block_mesh(8);
-    let rule_l = Setup {
-        formulation: SolidFormulation::Incompatible,
-        rule: IncompatibleStabilisation::LinearStress,
-        line_search: true,
-        backtracking: false,
-    };
-    let f = run_block(&mesh, "K1 F-bar 8^3", FBAR);
-    ch.at_most("K1f F-bar |R / 0.34220247 - 1|", rel(f.r, 0.34220247), 1e-6);
-    ch.at_most("K1f F-bar |w_c / 0.06389947 - 1|", rel(f.w, 0.06389947), 1e-6);
-    let ls = run_block(&mesh, "K1n line search alone 8^3 rule L", rule_l);
-    ch.holds("K1n the line search alone fails", ls.result.is_none());
-    ch.holds("K1n its error names element 476", ls.error.starts_with("element 476:"));
-    let both = run_block(
-        &mesh,
-        "K1 line search + backtracking 8^3 rule L",
-        Setup {
-            backtracking: true,
-            ..rule_l
-        },
-    );
-    remedy_rows(&mut ch, "K1", &both, &f);
-    ch.finish();
-}
 
 #[test]
 /// K2 (ADR 0984): the backtracking alone on the plain element (`Off`, `4^3`), its control K2n and the reference K2f.
@@ -307,7 +245,6 @@ fn k2_backtracking_alone_plain_element_4_cubed() {
     let plain = Setup {
         formulation: SolidFormulation::Incompatible,
         rule: IncompatibleStabilisation::Off,
-        line_search: false,
         backtracking: false,
     };
     let f = run_block(&mesh, "K2 F-bar 4^3", FBAR);

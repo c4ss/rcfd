@@ -3,6 +3,8 @@
 //! existing tests and `baseline_hashes`). The wheel sector W and the independently built ring are those of ADR 0595
 //! (`sa_cyclic_beams_f672.rs`), rebuilt here by the same code.
 
+mod common;
+use common::{cross, dot, matvec, met};
 use rcfd_fem::assemble::stiffness;
 use rcfd_fem::cyclic::{
     full_rotor, modal_analysis_harmonic, rotation_matrix, solve_static_harmonic, FullRotor, HarmonicLoad, Mat3,
@@ -12,7 +14,7 @@ use rcfd_fem::modal::{modal_analysis, ModalOptions};
 use rcfd_fem::model::CyclicOptions;
 use rcfd_fem::mpc::solve_static_mpc;
 use rcfd_fem::solve::{solve_static, StaticOptions};
-use rcfd_fem::{BeamSection, BlockProperty, Constraint, ElementKind, FemError, Load, Material, SolidMesh, SolidModel};
+use rcfd_fem::{BeamSection, BlockProperty, Constraint, ElementKind, Load, Material, SolidMesh, SolidModel};
 use rcfd_linalg::eigen::ResidualTest;
 use rcfd_linalg::CsrMatrix;
 use std::f64::consts::PI;
@@ -36,14 +38,6 @@ const LOADED_L: [usize; 6] = [0, 1, 2, 3, 4, 5];
 
 fn axis() -> Vec3 {
     [1.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0]
-}
-
-fn cross(a: Vec3, b: Vec3) -> Vec3 {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
 }
 
 fn ea() -> Vec3 {
@@ -106,11 +100,11 @@ fn modal_options(modes: usize) -> ModalOptions {
 }
 
 fn beam_options() -> CyclicOptions {
-    CyclicOptions::new().shells(true).beams(true)
+    CyclicOptions::new().shells(true)
 }
 
 fn full_options() -> CyclicOptions {
-    beam_options().full_rotor_beams(true)
+    beam_options()
 }
 
 /// The force and moment of sector node `q` (as `sa_cyclic_shells.rs`).
@@ -269,14 +263,6 @@ fn field_error(ring: &SolidModel, x: &[f64], reference: &[f64]) -> (f64, f64) {
     (du / mu, dt / mt)
 }
 
-fn met(ok: bool) -> &'static str {
-    if ok {
-        "met"
-    } else {
-        "MISSED"
-    }
-}
-
 fn inf(v: &[f64]) -> f64 {
     v.iter().fold(0.0f64, |a, x| a.max(x.abs()))
 }
@@ -290,16 +276,6 @@ fn inf_norm(a: &CsrMatrix) -> f64 {
                 .sum::<f64>()
         })
         .fold(0.0, f64::max)
-}
-
-fn matvec(a: &CsrMatrix, x: &[f64]) -> Vec<f64> {
-    let mut y = vec![0.0; a.n];
-    a.matvec(x, &mut y);
-    y
-}
-
-fn dot(a: &[f64], b: &[f64]) -> f64 {
-    a.iter().zip(b).map(|(x, y)| x * y).sum()
 }
 
 /// The S0 loads of ADR 0595 on the ring (nodal forces and moments `R^j f`, `R^j m`, the centrifugal load).
@@ -804,42 +780,4 @@ fn b3_shell_full_rotor_bits_with_and_without_the_option() {
     let same = ra == rb && a.len() == b.len() && a.iter().zip(&b).all(|(x, y)| x.to_bits() == y.to_bits());
     println!("B3: rotor equal and {} values bit-equal: {same} {}", a.len(), met(same));
     assert!(same, "B3");
-}
-
-// ---------------------------------------------------------------------------------------------- NC1, NC2
-
-#[test]
-#[ignore = "ADR 0799: retired record, NC1 asserts the full_rotor refusal without full_rotor_beams that is lifted by default; restated in sa_beam_opt_ins_default_f672.rs"]
-fn nc1_nc2_refusals() {
-    let mut fails = Vec::new();
-    let mut hold = |name: &str, ok: bool, what: String| {
-        println!("{name}: {} ({what})", met(ok));
-        if !ok {
-            fails.push(name.to_string());
-        }
-    };
-    // NC1: beams without full_rotor_beams: full_rotor refuses Beam2 as before.
-    let r = full_rotor(&sector(beam_options())).map(|_| ());
-    hold(
-        "NC1 full_rotor without full_rotor_beams",
-        matches!(&r, Err(FemError::UnsupportedKind { kind: "Beam2", .. })),
-        format!("{r:?}"),
-    );
-    // NC2: full_rotor_beams without beams, refused by add_constraint.
-    let mut m = SolidModel::new(wheel_mesh());
-    m.add_material("all", mat()).unwrap();
-    let r = m.add_constraint(Constraint::cyclic_with(
-        "low",
-        "high",
-        axis(),
-        ORIGIN,
-        N,
-        CyclicOptions::new().shells(true).full_rotor_beams(true),
-    ));
-    hold(
-        "NC2 add_constraint",
-        matches!(&r, Err(e @ FemError::InvalidValue { key: "cyclic", .. }) if e.to_string().contains("ADR 0601")),
-        format!("{r:?}"),
-    );
-    assert!(fails.is_empty(), "{fails:?}");
 }

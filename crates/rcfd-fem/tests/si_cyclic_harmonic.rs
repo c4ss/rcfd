@@ -1,6 +1,8 @@
 //! F-489 (ADR 0395): cyclic symmetry, harmonic static loads and rigid sets at a non-zero harmonic index. Checks H1 to H8
 //! and the negative controls N1 to N8 of the registration.
 
+mod common;
+use common::inf;
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::constraint::Prescribed;
@@ -170,10 +172,6 @@ fn full_of(sector: &SolidModel, rigid: Option<&str>) -> (FullRotor, SolidModel) 
         }
     }
     (rotor, full)
-}
-
-fn inf(v: &[f64]) -> f64 {
-    v.iter().fold(0.0f64, |m, x| m.max(x.abs()))
 }
 
 /// The loads of D4: (cosine part, sine part, the two nodal forces of the cosine part).

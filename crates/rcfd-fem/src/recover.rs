@@ -356,10 +356,7 @@ pub fn extrapolation_matrix(kind: ElementKind) -> &'static [Vec<f64>] {
     static HEX8: OnceLock<Vec<Vec<f64>>> = OnceLock::new();
     static TET10: OnceLock<Vec<Vec<f64>>> = OnceLock::new();
     static HEX20: OnceLock<Vec<Vec<f64>>> = OnceLock::new();
-    // A kind whose package has not landed has no rule to extrapolate from; a structural kind has no solid stress (ADR 0291).
-    if kind.pending().is_some() {
-        return &[];
-    }
+    // A structural kind has no solid stress (ADR 0291).
     let cell = match kind {
         ElementKind::Tet4 => &TET4,
         ElementKind::Hex8 => &HEX8,

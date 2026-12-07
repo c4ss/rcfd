@@ -1,13 +1,16 @@
-//! Shared set-ups of the viscoelastic harmonic tests (ADR 0494 D2): the rods A, B and C of ADR 0491, their models, the
-//! closed forms and the discrete chain with every nodal value, and the list of checks. Factored from `sa_harmonic_visco.rs`
-//! (which keeps its own copies).
+//! Shared test helpers: the set-ups of the viscoelastic harmonic tests (ADR 0494 D2: the rods A, B and C of ADR 0491, their
+//! models, the closed forms and the discrete chain with every nodal value, and the list of checks), and the small helpers
+//! repeated byte for byte across the test files (materials, mesh rebuilds, vector arithmetic, FNV digests, refusal keys).
 #![allow(dead_code)]
 
-use rcfd_fem::builders::hex_box;
+use rcfd_core::vec3::Vec3;
+use rcfd_fem::builders::{hex_box, BOX_FACES};
 use rcfd_fem::harmonic::HarmonicLoad;
 use rcfd_fem::material::{PronyTerm, TimeTemperatureShift};
-use rcfd_fem::{Constraint, Material, SolidModel};
+use rcfd_fem::{BlockProperty, Constraint, FemError, Material, SolidFormulation, SolidMesh, SolidModel};
 use rcfd_linalg::complex::C64;
+use rcfd_linalg::CsrMatrix;
+use std::collections::BTreeSet;
 use std::f64::consts::PI;
 
 /// A list of measured values against their limits; every value is printed, the test fails at the end if any missed. A
@@ -289,4 +292,161 @@ pub fn chain_nodes(moduli: &[C64], w: f64) -> Vec<C64> {
 pub fn element_strains(u: &[C64]) -> Vec<C64> {
     let h = L / (u.len() - 1) as f64;
     (0..u.len() - 1).map(|e| (u[e + 1] - u[e]).scale(1.0 / h)).collect()
+}
+
+pub fn rebuild(mesh: &SolidMesh, nodes: Vec<Vec3>) -> SolidMesh {
+    let mut out = SolidMesh::new(nodes).unwrap();
+    for b in mesh.blocks() {
+        out.add_block(b.kind(), b.connectivity().to_vec()).unwrap();
+    }
+    for name in mesh.node_set_names() {
+        out.add_node_set(name, mesh.node_set(name).unwrap().to_vec()).unwrap();
+    }
+    for name in mesh.element_set_names() {
+        out.add_element_set(name, mesh.element_set(name).unwrap().to_vec())
+            .unwrap();
+    }
+    for name in mesh.surface_set_names() {
+        out.add_surface_set(name, mesh.surface_set(name).unwrap().to_vec())
+            .unwrap();
+    }
+    out
+}
+
+pub fn dot(a: &[f64], b: &[f64]) -> f64 {
+    a.iter().zip(b).map(|(x, y)| x * y).sum()
+}
+
+pub fn with_formulation(mut mesh: SolidMesh, f: SolidFormulation) -> SolidMesh {
+    if f != SolidFormulation::Full {
+        mesh.set_block_property(0, BlockProperty::solid(f)).unwrap();
+    }
+    mesh
+}
+
+pub fn digest_bytes<I: IntoIterator<Item = u8>>(bytes: I) -> u64 {
+    let mut h: u64 = 0xCBF2_9CE4_8422_2325;
+    for b in bytes {
+        h ^= u64::from(b);
+        h = h.wrapping_mul(0x0000_0100_0000_01B3);
+    }
+    h
+}
+
+pub fn boundary_nodes(mesh: &SolidMesh) -> BTreeSet<usize> {
+    let mut s = BTreeSet::new();
+    for f in BOX_FACES {
+        s.extend(mesh.node_set(f).unwrap().iter().copied());
+    }
+    s
+}
+
+pub fn cross(a: Vec3, b: Vec3) -> Vec3 {
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
+}
+
+pub fn rel(a: f64, b: f64) -> f64 {
+    (a / b - 1.0).abs()
+}
+
+pub fn digest(v: &[f64]) -> u64 {
+    digest_bytes(v.iter().flat_map(|x| x.to_bits().to_le_bytes()))
+}
+
+pub fn bits(v: &[f64]) -> Vec<u64> {
+    v.iter().map(|x| x.to_bits()).collect()
+}
+
+pub fn fnv(words: impl IntoIterator<Item = u64>) -> u64 {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for w in words {
+        for b in w.to_le_bytes() {
+            h ^= b as u64;
+            h = h.wrapping_mul(0x0000_0100_0000_01b3);
+        }
+    }
+    h
+}
+
+pub fn steel() -> Material {
+    Material::isotropic_elastic(2.0e11, 0.3, 7850.0, 0.0).unwrap()
+}
+
+pub fn element_coords(mesh: &SolidMesh, e: usize) -> Vec<Vec3> {
+    mesh.element_nodes(e).iter().map(|&n| mesh.nodes()[n]).collect()
+}
+
+pub fn met(ok: bool) -> &'static str {
+    if ok {
+        "met"
+    } else {
+        "MISSED"
+    }
+}
+
+pub fn nodes_where(mesh: &SolidMesh, set: &str, keep: impl Fn(&Vec3) -> bool) -> Vec<usize> {
+    mesh.node_set(set)
+        .unwrap()
+        .iter()
+        .copied()
+        .filter(|&n| keep(&mesh.nodes()[n]))
+        .collect()
+}
+
+pub fn mv(m: &CsrMatrix, x: &[f64]) -> Vec<f64> {
+    let mut y = vec![0.0; m.n];
+    m.matvec(x, &mut y);
+    y
+}
+
+pub fn key_of(e: &FemError) -> Option<&'static str> {
+    match e {
+        FemError::InvalidValue { key, .. } | FemError::FieldLength { key, .. } => Some(key),
+        _ => None,
+    }
+}
+
+pub fn refused_with<T>(r: rcfd_fem::Result<T>, key: &str) -> (bool, String) {
+    match r {
+        Ok(_) => (false, "accepted".to_string()),
+        Err(e) => (key_of(&e) == Some(key), format!("{e}")),
+    }
+}
+
+pub fn matvec(a: &CsrMatrix, x: &[f64]) -> Vec<f64> {
+    let mut y = vec![0.0; a.n];
+    a.matvec(x, &mut y);
+    y
+}
+
+pub fn same_bits(a: &[f64], b: &[f64]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.to_bits() == y.to_bits())
+}
+
+pub fn near(a: f64, b: f64) -> bool {
+    (a - b).abs() < 1e-9
+}
+
+pub fn sub(a: Vec3, b: Vec3) -> Vec3 {
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+
+pub fn inf(v: &[f64]) -> f64 {
+    v.iter().fold(0.0f64, |m, x| m.max(x.abs()))
+}
+
+pub fn symmetrise(a: &CsrMatrix) -> CsrMatrix {
+    let mut t = Vec::with_capacity(2 * a.val.len());
+    for r in 0..a.n {
+        for p in a.row_ptr[r]..a.row_ptr[r + 1] {
+            let c = a.col[p];
+            t.push((r, c, 0.5 * a.val[p]));
+            t.push((c, r, 0.5 * a.val[p]));
+        }
+    }
+    CsrMatrix::from_triplets(a.n, t)
 }

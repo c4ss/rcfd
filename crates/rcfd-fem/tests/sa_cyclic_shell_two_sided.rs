@@ -1,6 +1,8 @@
 //! F-662 (ADR 0583): two-sided shell edge ties for non-matching cyclic boundaries. Checks J0 to J3, R2, RA, RW, RW0, B4 and the
 //! negative controls NC8 and NC9 of the registration (B1 and B2 are the existing tests and `baseline_hashes`).
 
+mod common;
+use common::{cross, met};
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::cyclic::{boundary, modal_analysis_harmonic, the_cyclic_constraint, HarmonicModes, Mat3};
 use rcfd_fem::modal::ModalOptions;
@@ -30,14 +32,6 @@ fn mat() -> Material {
     Material::isotropic_elastic(E, NU, RHO, 0.0).unwrap()
 }
 
-fn cross(a: Vec3, b: Vec3) -> Vec3 {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
-}
-
 fn frame() -> (Vec3, Vec3, Vec3) {
     let n = axis();
     let l = 5.0f64.sqrt();
@@ -60,14 +54,6 @@ fn modal_options(modes: usize) -> ModalOptions {
     o.tolerance = 1e-12;
     o.residual_test = ResidualTest::Backward;
     o
-}
-
-fn met(ok: bool) -> &'static str {
-    if ok {
-        "met"
-    } else {
-        "MISSED"
-    }
 }
 
 fn shells() -> CyclicOptions {

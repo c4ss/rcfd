@@ -1,6 +1,8 @@
 //! F-417 (ADR 0477): random vibration by modal superposition. Checks S1 to S9, R1 to R3, M1 to M3, Q1 to Q5 and the negative
 //! controls N1 to N4 of the registration; every value is printed.
 
+mod common;
+use common::{key_of, rel};
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::constraint::prescribed_equations;
 use rcfd_fem::fatigue::spectral_rate;
@@ -12,7 +14,7 @@ use rcfd_fem::random::{
     RandomSolver, RandomStress, SpectralOptions, Spectrum,
 };
 use rcfd_fem::recover::{von_mises, IntegrationPointField};
-use rcfd_fem::{Constraint, ElasticSupport, FemError, Material, SolidModel};
+use rcfd_fem::{Constraint, ElasticSupport, Material, SolidModel};
 use rcfd_linalg::eigen::ResidualTest;
 use std::f64::consts::PI;
 
@@ -63,13 +65,6 @@ impl Checks {
     }
 }
 
-fn key_of(e: &FemError) -> Option<&'static str> {
-    match e {
-        FemError::InvalidValue { key, .. } | FemError::FieldLength { key, .. } => Some(key),
-        _ => None,
-    }
-}
-
 fn refused_with<T>(r: rcfd_fem::Result<T>, key: &str, contains: &[&str]) -> (bool, String) {
     match r {
         Ok(_) => (false, "accepted".to_string()),
@@ -78,10 +73,6 @@ fn refused_with<T>(r: rcfd_fem::Result<T>, key: &str, contains: &[&str]) -> (boo
             (key_of(&e) == Some(key) && contains.iter().all(|c| s.contains(c)), s)
         }
     }
-}
-
-fn rel(a: f64, b: f64) -> f64 {
-    (a / b - 1.0).abs()
 }
 
 // --------------------------------------------------------------------------------------------------- one-mode system

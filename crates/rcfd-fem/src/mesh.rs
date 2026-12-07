@@ -127,18 +127,6 @@ impl ElementKind {
         }
     }
 
-    /// The work package that adds the kind, while it has not landed (`None` for an available kind; ADR 0291 D2).
-    pub fn pending(self) -> Option<&'static str> {
-        match self {
-            ElementKind::Tet4 | ElementKind::Hex8 | ElementKind::Tet10 => None,
-            ElementKind::Wedge6 | ElementKind::Wedge15 => None,
-            ElementKind::Hex20 => crate::hex20::PENDING,
-            ElementKind::Beam2 => crate::beam::PENDING,
-            ElementKind::Shell4 => crate::shell::PENDING,
-            ElementKind::Shell3 => crate::shell3::PENDING,
-        }
-    }
-
     /// Number of nodes of one element.
     pub fn nodes_per_element(self) -> usize {
         match self {
@@ -301,14 +289,6 @@ impl SolidFormulation {
             SolidFormulation::Full => "Full",
             SolidFormulation::BBar => "BBar",
             SolidFormulation::Incompatible => "Incompatible",
-        }
-    }
-
-    /// The work package that adds the formulation, while it has not landed (`None` for `Full`).
-    pub fn pending(self) -> Option<&'static str> {
-        match self {
-            SolidFormulation::Full => None,
-            SolidFormulation::BBar | SolidFormulation::Incompatible => crate::hex8x::PENDING,
         }
     }
 }

@@ -2,6 +2,8 @@
 //! path and with a pre-stressed basis. Checks A1 to A5, C1 to C9 and the negative controls N1 to N5 of the registration
 //! (A6, the bits of ADR 0391, is the scratch probe B1).
 
+mod common;
+use common::{dot, mv, refused_with};
 use rcfd_fem::assemble::stiffness;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::constraint::prescribed_equations;
@@ -12,7 +14,7 @@ use rcfd_fem::mass::consistent;
 use rcfd_fem::modal::{modal_analysis, ModalOptions};
 use rcfd_fem::mpc::{add_supports, solve_static_mpc, transformation};
 use rcfd_fem::solve::StaticOptions;
-use rcfd_fem::{Constraint, ElasticSupport, FemError, LinearTerm, Material, SolidModel};
+use rcfd_fem::{Constraint, ElasticSupport, LinearTerm, Material, SolidModel};
 use rcfd_linalg::eigen::ResidualTest;
 use rcfd_linalg::CsrMatrix;
 
@@ -57,30 +59,6 @@ impl Checks {
     fn finish(self) {
         assert!(self.0.is_empty(), "missed: {:?}", self.0);
     }
-}
-
-fn key_of(e: &FemError) -> Option<&'static str> {
-    match e {
-        FemError::InvalidValue { key, .. } | FemError::FieldLength { key, .. } => Some(key),
-        _ => None,
-    }
-}
-
-fn refused_with<T>(r: rcfd_fem::Result<T>, key: &str) -> (bool, String) {
-    match r {
-        Ok(_) => (false, "accepted".to_string()),
-        Err(e) => (key_of(&e) == Some(key), format!("{e}")),
-    }
-}
-
-fn dot(a: &[f64], b: &[f64]) -> f64 {
-    a.iter().zip(b).map(|(x, y)| x * y).sum()
-}
-
-fn mv(m: &CsrMatrix, x: &[f64]) -> Vec<f64> {
-    let mut y = vec![0.0; m.n];
-    m.matvec(x, &mut y);
-    y
 }
 
 fn steel() -> Material {

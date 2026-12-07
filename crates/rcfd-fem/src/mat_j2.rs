@@ -19,9 +19,6 @@ use crate::error::{FemError, Result};
 use crate::material::{apply, isotropic_elasticity, Matrix6};
 use crate::model::Material;
 
-/// The work package that fills this module; `None` once it has landed.
-pub const PENDING: Option<&'static str> = None;
-
 /// The package named where a path that does not take the J2 material is given one (ADR 0475 D2).
 pub const FOLLOW_UP: &str = "a follow-up of ADR 0475";
 
@@ -40,16 +37,6 @@ pub struct Update {
     pub state: [f64; STATE_SIZE],
     /// Whether the step was plastic.
     pub plastic: bool,
-}
-
-/// The plastic strain of a state (Voigt, engineering shear).
-pub fn plastic_strain(state: &[f64]) -> [f64; 6] {
-    [state[0], state[1], state[2], state[3], state[4], state[5]]
-}
-
-/// The back stress of a state (Voigt, tensor shear).
-pub fn back_stress(state: &[f64]) -> [f64; 6] {
-    [state[6], state[7], state[8], state[9], state[10], state[11]]
 }
 
 /// The equivalent plastic strain `alpha` of a state.

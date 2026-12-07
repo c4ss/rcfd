@@ -6,6 +6,8 @@
 //! the registration. The material is nominal (PBT-like round numbers), not data; nothing here is validated against a measured
 //! blade.
 
+mod common;
+use common::mv;
 use rcfd_core::vec3::{cross, dot, norm, sub, Vec3};
 use rcfd_fem::builders::{tet_box, upgrade_to_tet10};
 use rcfd_fem::convert::from_tet_mesh;
@@ -16,7 +18,6 @@ use rcfd_fem::recover::IntegrationPointField;
 use rcfd_fem::solve::{solve_static, StaticOptions, StaticSolver};
 use rcfd_fem::{Constraint, ElementKind, FaceRef, Load, Material, SolidMesh, SolidModel, SolidResult};
 use rcfd_linalg::eigen::ResidualTest;
-use rcfd_linalg::CsrMatrix;
 use rcfd_mesh::fan::{gauss_legendre, AxialFan, Side};
 use rcfd_mesh::fan_design::ComputerFan;
 use rcfd_mesh::surface::TriSurface;
@@ -395,12 +396,6 @@ fn tip_displacement(model: &SolidModel, r: &SolidResult) -> f64 {
         }
     }
     norm(ui) / a
-}
-
-fn mv(m: &CsrMatrix, x: &[f64]) -> Vec<f64> {
-    let mut y = vec![0.0; m.n];
-    m.matvec(x, &mut y);
-    y
 }
 
 /// Effective mass fractions of each mode for the six rigid motions about the origin.

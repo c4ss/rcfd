@@ -6,6 +6,8 @@
 //! of ADR 0150). `F630_BITS_OUT=<file>` writes the lines. The record of main is asserted on its platform; on another one the
 //! refusals only (they do not call the mathematical library).
 
+mod common;
+use common::steel;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::constraint::Prescribed;
 use rcfd_fem::damped::{damped_modes, DampedModes, DampedOptions};
@@ -70,10 +72,6 @@ impl Lines {
         self.0
             .push((format!("refusal {name}"), text.replace(['\t', '\n'], " ")));
     }
-}
-
-fn steel() -> Material {
-    Material::isotropic_elastic(2.0e11, 0.3, 7850.0, 0.0).unwrap()
 }
 
 fn aluminium() -> Material {

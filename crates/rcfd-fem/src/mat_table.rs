@@ -7,9 +7,6 @@
 use crate::error::{FemError, Result};
 use crate::model::Material;
 
-/// The work package that fills this module; `None` once it has landed.
-pub const PENDING: Option<&'static str> = None;
-
 /// The column names of a table on an isotropic base.
 pub const ISOTROPIC_COLUMNS: [&str; 3] = ["e", "nu", "expansion"];
 

@@ -2,6 +2,8 @@
 //! and the zero-speed route at a non-zero shift (Z0, Z1, control NZ), on the disc sector D of ADR 0407
 //! (`si_rotating_cyclic.rs`), whose helpers are copied here.
 
+mod common;
+use common::same_bits;
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::cyclic::{full_rotor, modal_analysis_harmonic, HarmonicModes};
@@ -98,10 +100,6 @@ fn quad(a: &CsrMatrix, x: &[f64]) -> f64 {
     let mut y = vec![0.0; a.n];
     a.matvec(x, &mut y);
     x.iter().zip(&y).map(|(p, q)| p * q).sum()
-}
-
-fn same_bits(a: &[f64], b: &[f64]) -> bool {
-    a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.to_bits() == y.to_bits())
 }
 
 fn identical(h: &HarmonicModes, r: &HarmonicModes) -> bool {

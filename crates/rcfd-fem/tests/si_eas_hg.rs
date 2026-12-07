@@ -3,9 +3,11 @@
 //! stabilisation on (B1 is in `si_eas_hg_default_bits.rs`). Every aggregated error is required finite before it is
 //! compared. The helpers are copies of those of `si_eas.rs` (existing tests are not edited).
 
+mod common;
+use common::{boundary_nodes, element_coords, rebuild, with_formulation};
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::assemble::stiffness;
-use rcfd_fem::builders::{hex_box, BOX_FACES};
+use rcfd_fem::builders::hex_box;
 use rcfd_fem::constraint::Prescribed;
 use rcfd_fem::element::{element_for, ElementState};
 use rcfd_fem::hex20::upgrade_to_hex20;
@@ -18,9 +20,8 @@ use rcfd_fem::nl_transient::{Integrator, NlTransientOptions};
 use rcfd_fem::nonlinear::{initial_states, internal_force, solve, tangent, NewtonOptions, NonlinearResult};
 use rcfd_fem::solve::{solve_static, StaticOptions};
 use rcfd_fem::transient::{LoadHistory, LoadTable};
-use rcfd_fem::{BlockProperty, Constraint, ElementKind, Load, Material, SolidFormulation, SolidMesh, SolidModel};
+use rcfd_fem::{Constraint, ElementKind, Load, Material, SolidFormulation, SolidMesh, SolidModel};
 use rcfd_linalg::eigen::{generalized_eigen_dense, symmetric_eigen};
-use std::collections::BTreeSet;
 
 const INC: SolidFormulation = SolidFormulation::Incompatible;
 const FULL: SolidFormulation = SolidFormulation::Full;
@@ -119,41 +120,11 @@ fn steel(nu: f64) -> Material {
     Material::isotropic_elastic(E_MOD, nu, 7850.0, 1.2e-5).unwrap()
 }
 
-fn rebuild(mesh: &SolidMesh, nodes: Vec<Vec3>) -> SolidMesh {
-    let mut out = SolidMesh::new(nodes).unwrap();
-    for b in mesh.blocks() {
-        out.add_block(b.kind(), b.connectivity().to_vec()).unwrap();
-    }
-    for name in mesh.node_set_names() {
-        out.add_node_set(name, mesh.node_set(name).unwrap().to_vec()).unwrap();
-    }
-    for name in mesh.element_set_names() {
-        out.add_element_set(name, mesh.element_set(name).unwrap().to_vec())
-            .unwrap();
-    }
-    for name in mesh.surface_set_names() {
-        out.add_surface_set(name, mesh.surface_set(name).unwrap().to_vec())
-            .unwrap();
-    }
-    out
-}
-
-fn with_formulation(mut mesh: SolidMesh, f: SolidFormulation) -> SolidMesh {
-    if f != SolidFormulation::Full {
-        mesh.set_block_property(0, BlockProperty::solid(f)).unwrap();
-    }
-    mesh
-}
-
 /// A model on `mesh` with the stabilisation of ADR 0614 opted in.
 fn opted(mesh: SolidMesh) -> SolidModel {
     let mut m = SolidModel::new(mesh);
     m.set_incompatible_stabilisation(true);
     m
-}
-
-fn element_coords(mesh: &SolidMesh, e: usize) -> Vec<Vec3> {
-    mesh.element_nodes(e).iter().map(|&n| mesh.nodes()[n]).collect()
 }
 
 /// The element unknowns of `u` (one per equation; every node of a solid has three).
@@ -201,14 +172,6 @@ fn empty() -> ElementState {
 
 fn newton(steps: usize) -> NewtonOptions {
     NewtonOptions::new(steps).threads(4)
-}
-
-fn boundary_nodes(mesh: &SolidMesh) -> BTreeSet<usize> {
-    let mut s = BTreeSet::new();
-    for f in BOX_FACES {
-        s.extend(mesh.node_set(f).unwrap().iter().copied());
-    }
-    s
 }
 
 /// The distorted unit Hex8 of `si_fbar.rs` (seed `0xF587_0506`).

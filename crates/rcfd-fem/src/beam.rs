@@ -23,7 +23,7 @@
 //!
 //! ADR 0598 (F-675): the Coriolis matrix per unit speed of the same kinematics ([`local_coriolis`], [`element_coriolis`]),
 //! skew bit for bit, taken by the whirl paths with [`crate::rotating::RotatingOptions::beams`] or
-//! [`crate::model::CyclicOptions::beams`].
+//! [`crate::model::CyclicOptions::shells`].
 
 use crate::assemble::element_dofs;
 use crate::element::{Element, ElementMatrix, Pending};
@@ -31,9 +31,6 @@ use crate::error::{FemError, Result};
 use crate::mesh::{BeamSection, BlockProperty, ElementKind, SolidMesh};
 use crate::model::{Load, Material, SolidModel};
 use rcfd_core::vec3::{cross, norm, Vec3};
-
-/// The work package that adds Beam2; `None` once it has landed (ADR 0417).
-pub const PENDING: Option<&'static str> = None;
 
 /// The package named when a path that does not take beams is given a beam model (ADR 0417 D4).
 pub const FOLLOW_UP: &str = "a follow-up of ADR 0417";

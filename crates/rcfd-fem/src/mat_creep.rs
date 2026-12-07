@@ -33,9 +33,6 @@ use crate::material::{apply, isotropic_elasticity, Matrix6, PointContext};
 use crate::model::{Material, SolidModel};
 use crate::transient::LoadTable;
 
-/// The work package that fills this module; `None` once it has landed.
-pub const PENDING: Option<&'static str> = None;
-
 /// The package named where a path that does not take the creep material is given one (ADR 0489 D2).
 pub const FOLLOW_UP: &str = "a follow-up of ADR 0489";
 
@@ -65,16 +62,6 @@ pub struct Update {
     pub creeping: bool,
     /// The local Newton iterations.
     pub iterations: usize,
-}
-
-/// The creep strain of a state (Voigt, engineering shear).
-pub fn creep_strain(state: &[f64]) -> [f64; 6] {
-    [state[0], state[1], state[2], state[3], state[4], state[5]]
-}
-
-/// The equivalent creep strain of a state.
-pub fn equivalent_creep_strain(state: &[f64]) -> f64 {
-    state[6]
 }
 
 /// The weights of the tensor inner product in Voigt form (the shear components count twice).

@@ -7,15 +7,17 @@
 //! (whether F-bar's edge excess of ADR 0678 disappears). Every aggregated value is required finite before it is compared; a
 //! failed solve is a non-finite measure. The helpers are copies of those of `si_eas_hg11.rs` (existing tests are not edited).
 
+mod common;
+use common::{boundary_nodes, element_coords, rebuild, rel, with_formulation};
 use rcfd_core::vec3::{cross, norm, Vec3};
-use rcfd_fem::builders::{hex_box, BOX_FACES};
+use rcfd_fem::builders::hex_box;
 use rcfd_fem::hex20::upgrade_to_hex20;
 use rcfd_fem::loads::{face_shape_functions, nodal_load_vector, NodalForceAt};
 use rcfd_fem::nl_incompatible::IncompatibleStabilisation;
 use rcfd_fem::nonlinear::{solve, NewtonOptions, NonlinearResult};
 use rcfd_fem::solve::DirectFactor;
-use rcfd_fem::{BlockProperty, Constraint, Load, Material, SolidFormulation, SolidMesh, SolidModel};
-use std::collections::{BTreeMap, BTreeSet};
+use rcfd_fem::{Constraint, Load, Material, SolidFormulation, SolidMesh, SolidModel};
+use std::collections::BTreeMap;
 use std::time::Instant;
 
 /// Measured values against their limits; every value is printed, the test fails at the end if any missed. A value that is
@@ -98,44 +100,6 @@ impl Rng {
         z ^= z >> 31;
         (z >> 11) as f64 * (1.0 / (1u64 << 53) as f64)
     }
-}
-
-fn rebuild(mesh: &SolidMesh, nodes: Vec<Vec3>) -> SolidMesh {
-    let mut out = SolidMesh::new(nodes).unwrap();
-    for b in mesh.blocks() {
-        out.add_block(b.kind(), b.connectivity().to_vec()).unwrap();
-    }
-    for name in mesh.node_set_names() {
-        out.add_node_set(name, mesh.node_set(name).unwrap().to_vec()).unwrap();
-    }
-    for name in mesh.element_set_names() {
-        out.add_element_set(name, mesh.element_set(name).unwrap().to_vec())
-            .unwrap();
-    }
-    for name in mesh.surface_set_names() {
-        out.add_surface_set(name, mesh.surface_set(name).unwrap().to_vec())
-            .unwrap();
-    }
-    out
-}
-
-fn with_formulation(mut mesh: SolidMesh, f: SolidFormulation) -> SolidMesh {
-    if f != SolidFormulation::Full {
-        mesh.set_block_property(0, BlockProperty::solid(f)).unwrap();
-    }
-    mesh
-}
-
-fn element_coords(mesh: &SolidMesh, e: usize) -> Vec<Vec3> {
-    mesh.element_nodes(e).iter().map(|&n| mesh.nodes()[n]).collect()
-}
-
-fn boundary_nodes(mesh: &SolidMesh) -> BTreeSet<usize> {
-    let mut s = BTreeSet::new();
-    for f in BOX_FACES {
-        s.extend(mesh.node_set(f).unwrap().iter().copied());
-    }
-    s
 }
 
 // ============================================================================ the distorted mesh (ADR 0649 D2)
@@ -300,10 +264,6 @@ fn model_of(mesh: SolidMesh, kind: Kind, opts: Opts) -> SolidModel {
     m
 }
 
-fn rel(a: f64, b: f64) -> f64 {
-    (a / b - 1.0).abs()
-}
-
 // ============================================================================ the smoothed pressure (reading c1)
 
 /// The peak pressure `p0` (arithmetic 3).
@@ -455,7 +415,7 @@ fn solve_smooth(mesh: &SolidMesh, tag: &str, kind: Kind, opts: Opts, factor: Dir
         .iter()
         .map(|(&n, &f)| NodalForceAt::new(n, [0.0, 0.0, -f]))
         .collect();
-    let options = NewtonOptions::new(10).threads(4).record_active_set(true).factor(factor);
+    let options = NewtonOptions::new(10).threads(4).factor(factor);
     let corner = node_at(mesh, [1.0, 1.0, 1.0]);
     let origin = node_at(mesh, [0.0, 0.0, 1.0]);
     let t0 = Instant::now();

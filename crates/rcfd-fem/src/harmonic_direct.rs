@@ -69,9 +69,6 @@ use rcfd_linalg::CsrMatrix;
 use std::collections::BTreeMap;
 use std::f64::consts::PI;
 
-/// The work package that fills this module; `None` once it has landed.
-pub const PENDING: Option<&'static str> = None;
-
 /// Without damping, a pivot with `|d| <= RESONANCE_PIVOT s` (`s` the scale of the pivot test of
 /// [`rcfd_linalg::cskyline`]) is refused as a resonance (ADR 0448 D2, estimate from the 1-D chain).
 pub const RESONANCE_PIVOT: f64 = 1e-8;

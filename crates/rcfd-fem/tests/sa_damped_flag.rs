@@ -1,6 +1,8 @@
 //! F-548, ADR 0467: the share of each damped mode carried by the residual-vector coordinates and the pseudo-mode flag
 //! (checks P1, P2, T0, T1, R1, R2, M1, M2, D1, D2, H1).
 
+mod common;
+use common::dot;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::damped::{damped_modes, DampedMode, DampedModes, DampedOptions, PSEUDO_SHARE};
 use rcfd_fem::harmonic_direct::{Dashpot, LossFactor};
@@ -118,10 +120,6 @@ fn smallest_real(d: &DampedModes) -> &DampedMode {
         .filter(|m| !m.oscillating)
         .min_by(|p, q| p.eigenvalue.abs().total_cmp(&q.eigenvalue.abs()))
         .unwrap()
-}
-
-fn dot(a: &[f64], b: &[f64]) -> f64 {
-    a.iter().zip(b).map(|(x, y)| x * y).sum()
 }
 
 fn apply(a: &CsrMatrix, x: &[f64]) -> Vec<f64> {

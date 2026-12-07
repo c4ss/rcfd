@@ -49,9 +49,6 @@ use rcfd_linalg::eigen::{lowest_buckling_factors, lowest_eigenpairs, BucklingEig
 use rcfd_linalg::eigen_pencil::{nearest_pencil_eigenpairs, PencilError, PencilOptions};
 use rcfd_linalg::CsrMatrix;
 
-/// The work package that fills this module; `None` once it has landed.
-pub const PENDING: Option<&'static str> = None;
-
 /// One loaded face: its nodes' equations (three per node, node-major) and reference coordinates.
 #[derive(Debug, Clone)]
 struct Face {
@@ -361,14 +358,6 @@ impl Contribution for FollowerPressure {
         }
         self.symmetric_negative(u, load_factor, tangent)
     }
-    /// ADR 0560 D2: the force `-f(u, lambda)` is linear in the load factor; its derivative is `-f(u, 1)`.
-    fn add_load_factor_derivative(&self, u: &[f64], _load_factor: f64, out: &mut [f64]) -> Result<()> {
-        let f = self.force(u, 1.0)?;
-        for (a, b) in out.iter_mut().zip(&f) {
-            *a -= b;
-        }
-        Ok(())
-    }
     /// ADR 0560 D2: the force as [`Contribution::add`] and the full load stiffness `-K_p` (unsymmetric).
     fn add_full(
         &self,
@@ -453,25 +442,6 @@ impl Contribution for CentrifugalFollower {
                 tangent.push((r, m.col[k], -s * m.val[k]));
             }
             force[r] -= s * v;
-        }
-        Ok(())
-    }
-    /// ADR 0560 D2: the force `-lambda Omega^2 M_perp u` has the derivative `-Omega^2 M_perp u`.
-    fn add_load_factor_derivative(&self, u: &[f64], _load_factor: f64, out: &mut [f64]) -> Result<()> {
-        let m = &self.m_perp;
-        if u.len() != m.n {
-            return Err(FemError::FieldLength {
-                key: "displacement",
-                expected: m.n,
-                found: u.len(),
-            });
-        }
-        for (r, o) in out.iter_mut().enumerate().take(m.n) {
-            let mut v = 0.0;
-            for k in m.row_ptr[r]..m.row_ptr[r + 1] {
-                v += m.val[k] * u[m.col[k]];
-            }
-            *o -= self.omega2 * v;
         }
         Ok(())
     }
@@ -650,7 +620,6 @@ pub fn tangent_buckling_factors_with(
     model.validate()?;
     model.check_supported_nonlinear()?;
     crate::nonlinear::check_driver_model(model)?;
-    crate::modal::check_coordinate_order(options.coordinate_order, options.factorisation, false)?;
     let dofs = model.dof_map();
     let fixed: Vec<(usize, f64)> = prescribed_equations(model, prescribed)?
         .into_iter()
@@ -702,9 +671,6 @@ pub fn tangent_buckling_factors_with(
         max_iterations: options.max_iterations,
         subspace_size: options.subspace_size,
         factorisation: options.factorisation,
-        points: options
-            .coordinate_order
-            .then(|| crate::modal::free_points(model, &dofs, &free)),
         ..BucklingEigenOptions::default()
     };
     let eig =
@@ -1139,11 +1105,6 @@ impl FollowerTipForce {
             nodes,
             n: dofs.n_equations(),
         })
-    }
-
-    /// The force of the reference load (load factor 1) on each node.
-    pub fn force_vector(&self) -> Vec3 {
-        self.force
     }
 
     /// A name for messages.

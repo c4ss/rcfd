@@ -1,12 +1,14 @@
 //! F-389 (ADR 0292): the quadratic hexahedron Hex20. Checks E0 to E8, P1, P2, L1 to L3, C1, T1, M1, M2, B1, B2, U1 and the
 //! negative controls N1 to N4 of the registration (seed 0xF389_0292).
 
+mod common;
+use common::{boundary_nodes, rebuild, sub};
 use rcfd_core::vec3::{cross, Vec3};
 use rcfd_fem::builders::{hex_box, tet_box, BOX_FACES};
 use rcfd_fem::constraint::Prescribed;
 use rcfd_fem::element::element_for;
 use rcfd_fem::hex20::{
-    self, pressure_loads, traction_field_loads, traction_loads, upgrade_to_hex20, upgrade_to_hex20_mapped,
+    pressure_loads, traction_field_loads, traction_loads, upgrade_to_hex20, upgrade_to_hex20_mapped,
 };
 use rcfd_fem::loads::{body_force_loads, nodal_load_vector, NodalForceAt};
 use rcfd_fem::mass::{consistent, element_mass, mass_properties};
@@ -99,34 +101,6 @@ fn model_of(mesh: SolidMesh, nu: f64) -> SolidModel {
     let mut m = SolidModel::new(mesh);
     m.add_material("all", material(nu)).unwrap();
     m
-}
-
-/// The same blocks and sets on a new node list.
-fn rebuild(mesh: &SolidMesh, nodes: Vec<Vec3>) -> SolidMesh {
-    let mut out = SolidMesh::new(nodes).unwrap();
-    for b in mesh.blocks() {
-        out.add_block(b.kind(), b.connectivity().to_vec()).unwrap();
-    }
-    for name in mesh.node_set_names() {
-        out.add_node_set(name, mesh.node_set(name).unwrap().to_vec()).unwrap();
-    }
-    for name in mesh.element_set_names() {
-        out.add_element_set(name, mesh.element_set(name).unwrap().to_vec())
-            .unwrap();
-    }
-    for name in mesh.surface_set_names() {
-        out.add_surface_set(name, mesh.surface_set(name).unwrap().to_vec())
-            .unwrap();
-    }
-    out
-}
-
-fn boundary_nodes(mesh: &SolidMesh) -> BTreeSet<usize> {
-    let mut s = BTreeSet::new();
-    for f in BOX_FACES {
-        s.extend(mesh.node_set(f).unwrap().iter().copied());
-    }
-    s
 }
 
 fn hex20_box(origin: Vec3, lengths: Vec3, div: [usize; 3]) -> SolidMesh {
@@ -318,8 +292,6 @@ fn stiffness_checks(ch: &mut Checks, tag: &str, coords: &[Vec3], d: &Matrix6) {
 #[test]
 fn e0_node_order_and_faces() {
     let mut ch = Checks::new();
-    ch.holds("E0 PENDING", hex20::PENDING.is_none(), &format!("{:?}", hex20::PENDING));
-    ch.holds("E0 kind pending", ElementKind::Hex20.pending().is_none(), "None");
     ch.holds(
         "E0 element kind",
         element_for(ElementKind::Hex20).kind() == ElementKind::Hex20,
@@ -690,10 +662,6 @@ fn p1_p2_n1_patch_test() {
 
 // ---------------------------------------------------------------------------------------------------------------------
 // L1 to L3: face loads
-
-fn sub(a: Vec3, b: Vec3) -> Vec3 {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
 
 fn l1_element(ch: &mut Checks, tag: &str, mesh: &SolidMesh) {
     let p = 2.5e6;

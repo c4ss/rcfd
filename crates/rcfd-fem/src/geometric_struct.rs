@@ -37,9 +37,6 @@ use crate::mesh::{ElementKind, SolidMesh};
 use crate::model::{Material, SolidModel, SolidResult};
 use rcfd_core::vec3::Vec3;
 
-/// The work package that fills this module; `None` once it has landed (ADR 0473).
-pub const PENDING: Option<&'static str> = None;
-
 /// The package named by the refusals of this module (ADR 0473 D4; the refusal of a mixed model is lifted by ADR 0486).
 pub const FOLLOW_UP: &str = "a follow-up of ADR 0473";
 

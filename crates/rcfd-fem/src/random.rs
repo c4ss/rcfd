@@ -30,9 +30,6 @@ use crate::recover::IntegrationPointField;
 use rcfd_core::vec3::Vec3;
 use std::f64::consts::PI;
 
-/// The work package that fills this module; `None` once it has landed.
-pub const PENDING: Option<&'static str> = None;
-
 /// The steps per local scale of the registered grid ([`frequency_grid`] at refinement 1; ADR 0477 D3).
 pub const STEPS_PER_SCALE: usize = 4;
 
@@ -237,11 +234,6 @@ impl Moments {
     /// The zero up-crossing rate `sqrt(m_2/m_0)`, Hz (Rice), by [`crate::fatigue::spectral_rate`] (refuses `m_0 <= 0`).
     pub fn zero_crossing_rate(&self) -> Result<f64> {
         Ok(spectral_rate(self.m0, self.m2)?.1)
-    }
-
-    /// The rate of peaks `sqrt(m_4/m_2)`, Hz (`None` for `m_2 <= 0`).
-    pub fn peak_rate(&self) -> Option<f64> {
-        (self.m2 > 0.0).then(|| (self.m4 / self.m2).sqrt())
     }
 
     /// The broadband (Dirlik) damage rate on the curve `N = c S^-m` from `m0, m1, m2, m4` as they are (ADR 0497), by
@@ -571,9 +563,6 @@ pub struct SpectralOptions {
     pub refinement: usize,
     /// Whether the output densities at the nodes are kept (default true).
     pub keep_psd: bool,
-    /// Whether [`spectral_response_cross`] hands a real, constant coherence to [`spectral_response`] (default true, ADR 0510
-    /// D3); `false` runs the general loop, which has the same arithmetic order for a real coherence.
-    pub real_route: bool,
 }
 
 impl Default for SpectralOptions {
@@ -583,7 +572,6 @@ impl Default for SpectralOptions {
             group: 1,
             refinement: 1,
             keep_psd: true,
-            real_route: true,
         }
     }
 }
@@ -607,11 +595,6 @@ impl SpectralOptions {
     /// The same options keeping the densities or not.
     pub fn keep_psd(mut self, on: bool) -> SpectralOptions {
         self.keep_psd = on;
-        self
-    }
-    /// The same options with the routing of a real constant coherence to [`spectral_response`] on or off (ADR 0510 D3).
-    pub fn real_route(mut self, on: bool) -> SpectralOptions {
-        self.real_route = on;
         self
     }
 }

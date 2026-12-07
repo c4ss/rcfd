@@ -2,6 +2,8 @@
 //! negative controls NC1, NC2 of the registration (B1 and B2 are the existing tests and `baseline_hashes`). The wheel sector
 //! and the ring are the builders of `sa_cyclic_beams_f672.rs` (ADR 0595), copied.
 
+mod common;
+use common::{cross, met, sub};
 use rcfd_fem::beam::{element_coriolis, SOLID_ROUTINES};
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::cyclic::{modal_analysis_harmonic, rotation_matrix, Mat3};
@@ -31,14 +33,6 @@ const LOADED: [usize; 5] = [0, 1, 2, 3, 5];
 
 fn axis() -> Vec3 {
     [1.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0]
-}
-
-fn cross(a: Vec3, b: Vec3) -> Vec3 {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
 }
 
 fn ea() -> Vec3 {
@@ -101,7 +95,7 @@ fn modal_options(modes: usize) -> ModalOptions {
 }
 
 fn beam_options() -> CyclicOptions {
-    CyclicOptions::new().shells(true).beams(true)
+    CyclicOptions::new().shells(true)
 }
 
 fn clamp(m: &mut SolidModel) {
@@ -190,20 +184,8 @@ fn opts(m: usize) -> RotatingOptions {
     RotatingOptions::new(m).modal(modal_options(m))
 }
 
-fn met(ok: bool) -> &'static str {
-    if ok {
-        "met"
-    } else {
-        "MISSED"
-    }
-}
-
 fn dot(a: Vec3, b: Vec3) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-
-fn sub(a: Vec3, b: Vec3) -> Vec3 {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 }
 
 fn norm(a: Vec3) -> f64 {

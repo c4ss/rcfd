@@ -2,6 +2,8 @@
 //! R1, J1, J1R, J2, J2R and the negative controls N1 to N3 of the registration. The set-ups are copies of the J1 and J2
 //! set-ups of ADR 0456 (`sa_tie.rs`, not edited) with the new joint calls.
 
+mod common;
+use common::rel;
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::hex20::{traction_field_loads, upgrade_to_hex20};
@@ -48,10 +50,6 @@ impl Checks {
 
 fn material(e: f64, nu: f64) -> Material {
     Material::isotropic_elastic(e, nu, RHO, 0.0).unwrap()
-}
-
-fn rel(a: f64, b: f64) -> f64 {
-    (a / b - 1.0).abs()
 }
 
 fn clamp(m: &mut SolidModel, set: &str, comps: usize) {

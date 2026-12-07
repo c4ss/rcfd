@@ -5,8 +5,10 @@
 //! (TS1, NCR); on the rotating path (RO1). Every aggregated value is required finite before it is compared; a failed solve is
 //! a non-finite measure. The helpers are copies of those of `si_eas_hg8.rs` (existing tests are not edited).
 
+mod common;
+use common::{boundary_nodes, element_coords, nodes_where, rebuild, rel, with_formulation};
 use rcfd_core::vec3::Vec3;
-use rcfd_fem::builders::{hex_box, BOX_FACES};
+use rcfd_fem::builders::hex_box;
 use rcfd_fem::element::{element_for, ElementState};
 use rcfd_fem::material::{HyperelasticEnergy, PointContext};
 use rcfd_fem::nl_incompatible::{
@@ -17,7 +19,7 @@ use rcfd_fem::nl_transient::{Integrator, NlTransientOptions, NlTransientState};
 use rcfd_fem::nonlinear::{solve, tangent, NewtonOptions, NonlinearResult};
 use rcfd_fem::rotating::{RotatingOptions, RotatingPart, SpeedModes};
 use rcfd_fem::transient::{LoadHistory, LoadTable, Rayleigh};
-use rcfd_fem::{BlockProperty, Constraint, ElementKind, Material, SolidFormulation, SolidMesh, SolidModel};
+use rcfd_fem::{Constraint, ElementKind, Material, SolidFormulation, SolidMesh, SolidModel};
 use rcfd_linalg::eigen::{count_below, lowest_eigenpairs, SubspaceOptions};
 use rcfd_linalg::skyline::SkylineOrdering;
 use rcfd_linalg::CsrMatrix;
@@ -103,44 +105,6 @@ impl Rng {
         z ^= z >> 31;
         (z >> 11) as f64 * (1.0 / (1u64 << 53) as f64)
     }
-}
-
-fn rebuild(mesh: &SolidMesh, nodes: Vec<Vec3>) -> SolidMesh {
-    let mut out = SolidMesh::new(nodes).unwrap();
-    for b in mesh.blocks() {
-        out.add_block(b.kind(), b.connectivity().to_vec()).unwrap();
-    }
-    for name in mesh.node_set_names() {
-        out.add_node_set(name, mesh.node_set(name).unwrap().to_vec()).unwrap();
-    }
-    for name in mesh.element_set_names() {
-        out.add_element_set(name, mesh.element_set(name).unwrap().to_vec())
-            .unwrap();
-    }
-    for name in mesh.surface_set_names() {
-        out.add_surface_set(name, mesh.surface_set(name).unwrap().to_vec())
-            .unwrap();
-    }
-    out
-}
-
-fn with_formulation(mut mesh: SolidMesh, f: SolidFormulation) -> SolidMesh {
-    if f != SolidFormulation::Full {
-        mesh.set_block_property(0, BlockProperty::solid(f)).unwrap();
-    }
-    mesh
-}
-
-fn element_coords(mesh: &SolidMesh, e: usize) -> Vec<Vec3> {
-    mesh.element_nodes(e).iter().map(|&n| mesh.nodes()[n]).collect()
-}
-
-fn boundary_nodes(mesh: &SolidMesh) -> BTreeSet<usize> {
-    let mut s = BTreeSet::new();
-    for f in BOX_FACES {
-        s.extend(mesh.node_set(f).unwrap().iter().copied());
-    }
-    s
 }
 
 // ============================================================================ the distorted meshes (ADR 0649 D2)
@@ -303,16 +267,6 @@ fn model_of(mesh: SolidMesh, kind: Kind, opts: Opts, material: Material) -> Soli
     m
 }
 
-/// The nodes of a set whose coordinates pass a filter.
-fn nodes_where(mesh: &SolidMesh, set: &str, keep: impl Fn(&Vec3) -> bool) -> Vec<usize> {
-    mesh.node_set(set)
-        .unwrap()
-        .iter()
-        .copied()
-        .filter(|&n| keep(&mesh.nodes()[n]))
-        .collect()
-}
-
 /// The sum of the driver's reactions over a node set's component.
 fn reaction_sum(r: &NonlinearResult, nodes: &[usize], comp: usize) -> f64 {
     let re = r.result.reactions().unwrap();
@@ -327,7 +281,6 @@ struct Run {
     result: Option<NonlinearResult>,
     a: f64,
     b: f64,
-    error: Option<String>,
 }
 
 fn constrain(m: &mut SolidModel, bcs: &[(&str, usize, f64)]) -> BTreeSet<usize> {
@@ -393,10 +346,6 @@ fn element_u(m: &SolidModel, u: &[f64], e: usize) -> Vec<f64> {
     out
 }
 
-fn rel(a: f64, b: f64) -> f64 {
-    (a / b - 1.0).abs()
-}
-
 // ============================================================================ the J2 blocks (readings c1, c2)
 
 const DELTA: f64 = 0.1;
@@ -439,8 +388,8 @@ fn run_block(mesh: &SolidMesh, tag: &str, kind: Kind, opts: Opts) -> Run {
             ("punch", 2, -DELTA),
         ],
     );
-    let options = NewtonOptions::new(10).threads(4).record_active_set(true);
-    let (result, a, b, error) = match solve(&m, &[], &[], &options) {
+    let options = NewtonOptions::new(10).threads(4);
+    let (result, a, b) = match solve(&m, &[], &[], &options) {
         Ok(r) => {
             let punch = m.mesh().node_set("punch").unwrap().to_vec();
             let corner = m.mesh().node_set("corner").unwrap()[0];
@@ -452,11 +401,11 @@ fn run_block(mesh: &SolidMesh, tag: &str, kind: Kind, opts: Opts) -> Run {
                 opts.name,
                 steps_text(&r)
             );
-            (Some(r), rz, wc, None)
+            (Some(r), rz, wc)
         }
         Err(e) => {
             println!("{tag} J2 {} {}: solve failed: {e}", kind.name, opts.name);
-            (None, f64::NAN, f64::NAN, Some(e.to_string()))
+            (None, f64::NAN, f64::NAN)
         }
     };
     Run {
@@ -465,7 +414,6 @@ fn run_block(mesh: &SolidMesh, tag: &str, kind: Kind, opts: Opts) -> Run {
         result,
         a,
         b,
-        error,
     }
 }
 
@@ -484,50 +432,6 @@ fn plastic_points(run: &Run) -> f64 {
                 .count()
         })
         .sum::<usize>() as f64
-}
-
-/// AS1: the entries of two active-set records that differ (the increments, the iterations per increment, `yielded` and
-/// `set_changed`); NaN if a solve is missing.
-fn record_differences(a: &Run, b: &Run) -> f64 {
-    let (Some(a), Some(b)) = (a.result.as_ref(), b.result.as_ref()) else {
-        return f64::NAN;
-    };
-    let mut d = a.steps.len().abs_diff(b.steps.len());
-    for (x, y) in a.steps.iter().zip(&b.steps) {
-        d += x.yielded.len().abs_diff(y.yielded.len());
-        d += x.set_changed.len().abs_diff(y.set_changed.len());
-        d += x.yielded.iter().zip(&y.yielded).filter(|(p, q)| p != q).count();
-        d += x.set_changed.iter().zip(&y.set_changed).filter(|(p, q)| p != q).count();
-    }
-    d as f64
-}
-
-/// AS1c (ADR 0666 A1.1): the entries at the converged iterate of every increment (the last `yielded` entry) that differ,
-/// and the difference of the numbers of increments; NaN if a solve is missing or an increment has no record.
-fn converged_record_differences(a: &Run, b: &Run) -> f64 {
-    let (Some(a), Some(b)) = (a.result.as_ref(), b.result.as_ref()) else {
-        return f64::NAN;
-    };
-    let mut d = a.steps.len().abs_diff(b.steps.len());
-    for (x, y) in a.steps.iter().zip(&b.steps) {
-        match (x.yielded.last(), y.yielded.last()) {
-            (Some(p), Some(q)) => d += usize::from(p != q),
-            _ => return f64::NAN,
-        }
-    }
-    d as f64
-}
-
-/// AS2: the largest `yielded` entry over the number of material points; NaN without a result or a record.
-fn largest_yielded_fraction(run: &Run) -> f64 {
-    let Some(r) = run.result.as_ref() else {
-        return f64::NAN;
-    };
-    let most = r.steps.iter().flat_map(|s| s.yielded.iter().copied()).max();
-    match most {
-        Some(m) => m as f64 / (POINTS * run.model.mesh().n_elements()) as f64,
-        None => f64::NAN,
-    }
 }
 
 /// JL0, JL2, NCA at W's result: (elements whose state is not `104 + 9` values, elements whose warm record from the committed
@@ -604,38 +508,6 @@ fn j2_rows(ch: &mut Checks, id: &str, tag: &str, tol: f64, mesh: &SolidMesh, bin
         plastic_points(&s),
         plastic_points(&f),
         POINTS * mesh.n_elements()
-    );
-    let differences = record_differences(&w, &s);
-    if binding_record && !met_rows {
-        ch.at_most(
-            &format!("AS1 {tag}: entries of W's active-set record that differ from S's"),
-            differences,
-            0.0,
-        );
-    } else {
-        println!(
-            "report AS1 {tag}: entries of W's active-set record that differ from S's: {differences} (S converged: {}{})",
-            s.result.is_some(),
-            s.error.as_ref().map(|e| format!(", {e}")).unwrap_or_default()
-        );
-    }
-    if met_rows {
-        ch.at_most(
-            &format!("AS1c {tag}: converged-iterate entries of W's record that differ from S's"),
-            converged_record_differences(&w, &s),
-            0.0,
-        );
-    }
-    for (name, run) in [("W", &w), ("S", &s)] {
-        if let Some(r) = run.result.as_ref() {
-            let yielded: Vec<&Vec<usize>> = r.steps.iter().map(|x| &x.yielded).collect();
-            println!("report record {tag} {name}: yielded per increment {yielded:?}");
-        }
-    }
-    ch.at_most(
-        &format!("AS2 {tag}: largest yielded entry of W / material points"),
-        largest_yielded_fraction(&w),
-        1.0,
     );
     let (wrong_length, not_one, naive) = committed_j2_modes(&w);
     ch.at_most(

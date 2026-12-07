@@ -1,6 +1,8 @@
 //! F-399 (ADR 0391): harmonic response by mode superposition, modal damping, static correction, effective mass, force
 //! harmonics. Checks A1 to A10, C1 to C8 and the negative controls N1 to N4 of the registration.
 
+mod common;
+use common::{dot, mv, refused_with};
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::constraint::prescribed_equations;
 use rcfd_fem::harmonic::{
@@ -13,7 +15,7 @@ use rcfd_fem::modal::{modal_analysis, ModalOptions};
 use rcfd_fem::recover::IntegrationPointField;
 use rcfd_fem::solve::{solve_static_with, StaticOptions};
 use rcfd_fem::transient::{Integrator, LoadHistory, LoadTable, Rayleigh, TransientOptions};
-use rcfd_fem::{Constraint, ElasticSupport, FemError, Material, SolidMesh, SolidModel};
+use rcfd_fem::{Constraint, ElasticSupport, Material, SolidMesh, SolidModel};
 use rcfd_linalg::eigen::ResidualTest;
 use rcfd_linalg::CsrMatrix;
 use std::f64::consts::PI;
@@ -58,30 +60,6 @@ impl Checks {
     fn finish(self) {
         assert!(self.0.is_empty(), "missed: {:?}", self.0);
     }
-}
-
-fn key_of(e: &FemError) -> Option<&'static str> {
-    match e {
-        FemError::InvalidValue { key, .. } | FemError::FieldLength { key, .. } => Some(key),
-        _ => None,
-    }
-}
-
-fn refused_with<T>(r: rcfd_fem::Result<T>, key: &str) -> (bool, String) {
-    match r {
-        Ok(_) => (false, "accepted".to_string()),
-        Err(e) => (key_of(&e) == Some(key), format!("{e}")),
-    }
-}
-
-fn mv(m: &CsrMatrix, x: &[f64]) -> Vec<f64> {
-    let mut y = vec![0.0; m.n];
-    m.matvec(x, &mut y);
-    y
-}
-
-fn dot(a: &[f64], b: &[f64]) -> f64 {
-    a.iter().zip(b).map(|(x, y)| x * y).sum()
 }
 
 fn inf_norm(x: &[f64]) -> f64 {

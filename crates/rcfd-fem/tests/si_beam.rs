@@ -1,6 +1,8 @@
 //! F-391 (ADR 0417): six unknowns per node and the two-node Timoshenko beam Beam2. Checks D1, C1 to C9, R1, A1, A2, F1 to
 //! F4, S1, K1, K2, M1 and the negative controls N1 to N4 of the registration (B1 to B3 are the existing tests).
 
+mod common;
+use common::{steel, sub};
 use rcfd_core::vec3::{cross, dot, norm, Vec3};
 use rcfd_fem::assemble::stiffness;
 use rcfd_fem::beam::{self, SectionForces};
@@ -82,10 +84,6 @@ fn scale(a: f64, v: Vec3) -> Vec3 {
 
 fn add(a: Vec3, b: Vec3) -> Vec3 {
     [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
-}
-
-fn sub(a: Vec3, b: Vec3) -> Vec3 {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 }
 
 fn max_abs(v: impl IntoIterator<Item = f64>) -> f64 {
@@ -691,10 +689,6 @@ fn f2_f3_f4_n1_pinned_pinned_frequencies() {
 }
 
 // ------------------------------------------------------------------------------------------------- S1, N2, N3
-
-fn steel() -> Material {
-    Material::isotropic_elastic(2.0e11, 0.3, 7850.0, 0.0).unwrap()
-}
 
 /// A Hex8 box `[2, 1, 1]` with a beam block from `p` to `q` (positions; a position not on the box adds a node).
 fn box_with_beam(p: Vec3, q: Vec3) -> (SolidModel, Vec<usize>) {

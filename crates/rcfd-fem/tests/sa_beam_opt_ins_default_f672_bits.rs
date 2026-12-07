@@ -1,11 +1,13 @@
 //! F-672 (ADR 0799) B-M and B-D: the record of main. Three texts, each hashed by 64-bit FNV-1a over its UTF-8 bytes: `H_S`
 //! the ADR 0556 Shell4 frustum sector (no beams) under `shells(true)`, the whirl paths P1 to P8 then the full rotor and its
-//! expansions; `H_W` the wheel sector W of ADR 0595 under `shells(true).beams(true)`, P1 to P8; `H_F` W under
-//! `shells(true).beams(true).full_rotor_beams(true)`, the full rotor and its expansions. The records were made by running
+//! expansions; `H_W` the wheel sector W of ADR 0595 under `shells(true)`, P1 to P8; `H_F` W under
+//! `shells(true)`, the full rotor and its expansions. The records were made by running
 //! this file on the library of main (ADR 0799 commit 2: this file alone on top of the registration), twice on each
 //! platform; a platform without a record prints and does not compare (ADR 0792 amendment 1). The builders are those of
 //! `sa_rotating_cyclic_beams_f675.rs` and `sa_cyclic_beams_full_rotor_f674.rs`, copied.
 
+mod common;
+use common::cross;
 use rcfd_fem::cyclic::{full_rotor, modal_analysis_harmonic};
 use rcfd_fem::modal::ModalOptions;
 use rcfd_fem::model::CyclicOptions;
@@ -38,14 +40,6 @@ const RECORD_LINUX: Option<[u64; 3]> = Some([0xd853128f3fd29fe5, 0xfb07b65e0eb4c
 
 fn axis() -> Vec3 {
     [1.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0]
-}
-
-fn cross(a: Vec3, b: Vec3) -> Vec3 {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
 }
 
 fn ea() -> Vec3 {
@@ -106,12 +100,12 @@ fn options_a() -> CyclicOptions {
 
 /// Option set (b): with the beams option.
 fn options_b() -> CyclicOptions {
-    options_a().beams(true)
+    options_a()
 }
 
 /// Option set (c): with the full-rotor option as well.
 fn options_c() -> CyclicOptions {
-    options_b().full_rotor_beams(true)
+    options_b()
 }
 
 fn clamp(m: &mut SolidModel) {

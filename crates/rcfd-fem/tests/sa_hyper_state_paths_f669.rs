@@ -6,6 +6,8 @@
 //! B): S0, TB0, KMb, FB1, CB0, NBb and the records FB2, RB. Every measured value is printed; a non-finite value or a refused
 //! call is a miss.
 
+mod common;
+use common::dot;
 use rcfd_fem::buckling::{factors, BucklingOptions, BucklingResult};
 use rcfd_fem::constraint::prescribed_equations;
 use rcfd_fem::element::ElementState;
@@ -166,10 +168,6 @@ fn matvec(a: &[Vec<f64>], x: &[f64]) -> Vec<f64> {
     a.iter()
         .map(|row| row.iter().zip(x).map(|(v, xj)| v * xj).sum())
         .collect()
-}
-
-fn dot(a: &[f64], b: &[f64]) -> f64 {
-    a.iter().zip(b).map(|(x, y)| x * y).sum()
 }
 
 fn quad(a: &[Vec<f64>], x: &[f64]) -> f64 {

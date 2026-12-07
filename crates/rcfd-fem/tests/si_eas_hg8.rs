@@ -6,16 +6,15 @@
 //! NCW1. Every aggregated value is required finite before it is compared; a failed solve is a non-finite measure. The helpers
 //! are copies of those of `si_eas_hg7.rs` (existing tests are not edited).
 
+mod common;
+use common::{boundary_nodes, element_coords, nodes_where, rebuild, rel, with_formulation};
 use rcfd_core::vec3::Vec3;
-use rcfd_fem::builders::{hex_box, BOX_FACES};
+use rcfd_fem::builders::hex_box;
 use rcfd_fem::element::ElementState;
 use rcfd_fem::material::{HyperelasticEnergy, PointContext};
-use rcfd_fem::nl_incompatible::{
-    condensed_force_and_tangent_warm, mode_iteration_record, mode_iteration_record_from, trust_region_record,
-    IncompatibleModeUpdate, IncompatibleStabilisation, TrustRegionIterate, TRUST_REGION_ACCEPT,
-};
+use rcfd_fem::nl_incompatible::{mode_iteration_record_from, IncompatibleModeUpdate, IncompatibleStabilisation};
 use rcfd_fem::nonlinear::{solve, tangent, NewtonOptions, NonlinearResult};
-use rcfd_fem::{BlockProperty, Constraint, Material, SolidFormulation, SolidMesh, SolidModel};
+use rcfd_fem::{Constraint, Material, SolidFormulation, SolidMesh, SolidModel};
 use rcfd_linalg::eigen::{count_below, lowest_eigenpairs, SubspaceOptions};
 use rcfd_linalg::skyline::SkylineOrdering;
 use rcfd_linalg::CsrMatrix;
@@ -64,22 +63,6 @@ impl Checks {
     }
 }
 
-/// The largest of finite values; NaN if any is not finite or there is none.
-fn worst<I: IntoIterator<Item = f64>>(values: I) -> f64 {
-    let mut w = f64::NEG_INFINITY;
-    for v in values {
-        if !v.is_finite() {
-            return f64::NAN;
-        }
-        w = w.max(v);
-    }
-    if w == f64::NEG_INFINITY {
-        f64::NAN
-    } else {
-        w
-    }
-}
-
 /// The smallest of finite values; NaN if any is not finite or there is none.
 fn least<I: IntoIterator<Item = f64>>(values: I) -> f64 {
     let mut w = f64::INFINITY;
@@ -111,44 +94,6 @@ impl Rng {
         z ^= z >> 31;
         (z >> 11) as f64 * (1.0 / (1u64 << 53) as f64)
     }
-}
-
-fn rebuild(mesh: &SolidMesh, nodes: Vec<Vec3>) -> SolidMesh {
-    let mut out = SolidMesh::new(nodes).unwrap();
-    for b in mesh.blocks() {
-        out.add_block(b.kind(), b.connectivity().to_vec()).unwrap();
-    }
-    for name in mesh.node_set_names() {
-        out.add_node_set(name, mesh.node_set(name).unwrap().to_vec()).unwrap();
-    }
-    for name in mesh.element_set_names() {
-        out.add_element_set(name, mesh.element_set(name).unwrap().to_vec())
-            .unwrap();
-    }
-    for name in mesh.surface_set_names() {
-        out.add_surface_set(name, mesh.surface_set(name).unwrap().to_vec())
-            .unwrap();
-    }
-    out
-}
-
-fn with_formulation(mut mesh: SolidMesh, f: SolidFormulation) -> SolidMesh {
-    if f != SolidFormulation::Full {
-        mesh.set_block_property(0, BlockProperty::solid(f)).unwrap();
-    }
-    mesh
-}
-
-fn element_coords(mesh: &SolidMesh, e: usize) -> Vec<Vec3> {
-    mesh.element_nodes(e).iter().map(|&n| mesh.nodes()[n]).collect()
-}
-
-fn boundary_nodes(mesh: &SolidMesh) -> BTreeSet<usize> {
-    let mut s = BTreeSet::new();
-    for f in BOX_FACES {
-        s.extend(mesh.node_set(f).unwrap().iter().copied());
-    }
-    s
 }
 
 // ============================================================================ the distorted meshes (ADR 0649 D2)
@@ -254,7 +199,6 @@ const K_L: Kind = Kind {
 #[derive(Clone, Copy)]
 struct Opts {
     name: &'static str,
-    line_search: bool,
     backtracking: bool,
     decrease: bool,
     warm: bool,
@@ -263,17 +207,7 @@ struct Opts {
 
 const DEFAULT: Opts = Opts {
     name: "default",
-    line_search: false,
     backtracking: false,
-    decrease: false,
-    warm: false,
-    trust: false,
-};
-/// The remedy R of ADR 0658 (the states of the local records, as ADR 0658 E1).
-const R: Opts = Opts {
-    name: "R (line search + backtracking)",
-    line_search: true,
-    backtracking: true,
     decrease: false,
     warm: false,
     trust: false,
@@ -281,7 +215,6 @@ const R: Opts = Opts {
 /// The variant S of ADR 0658 (cold; NCS2, NCW1).
 const S: Opts = Opts {
     name: "S (backtracking + decrease)",
-    line_search: false,
     backtracking: true,
     decrease: true,
     warm: false,
@@ -290,7 +223,6 @@ const S: Opts = Opts {
 /// The registered remedy W (reading c3).
 const W: Opts = Opts {
     name: "W (warm start + backtracking + decrease)",
-    line_search: false,
     backtracking: true,
     decrease: true,
     warm: true,
@@ -299,7 +231,6 @@ const W: Opts = Opts {
 /// The variant T (reading c4): the trust-region step from alpha = 0.
 const T: Opts = Opts {
     name: "T (trust region)",
-    line_search: false,
     backtracking: false,
     decrease: false,
     warm: false,
@@ -317,18 +248,8 @@ fn model_of(mesh: SolidMesh, kind: Kind, opts: Opts) -> SolidModel {
     m
 }
 
-fn newton(opts: Opts) -> NewtonOptions {
-    NewtonOptions::new(10).threads(4).line_search(opts.line_search)
-}
-
-/// The nodes of a set whose coordinates pass a filter.
-fn nodes_where(mesh: &SolidMesh, set: &str, keep: impl Fn(&Vec3) -> bool) -> Vec<usize> {
-    mesh.node_set(set)
-        .unwrap()
-        .iter()
-        .copied()
-        .filter(|&n| keep(&mesh.nodes()[n]))
-        .collect()
+fn newton() -> NewtonOptions {
+    NewtonOptions::new(10).threads(4)
 }
 
 /// The sum of the driver's reactions over a node set's component.
@@ -411,10 +332,6 @@ fn element_u(m: &SolidModel, u: &[f64], e: usize) -> Vec<f64> {
     out
 }
 
-fn rel(a: f64, b: f64) -> f64 {
-    (a / b - 1.0).abs()
-}
-
 /// The bitwise difference count of two results' displacements and reactions; `usize::MAX` if one is missing.
 fn bit_differences(a: Option<&NonlinearResult>, b: Option<&NonlinearResult>) -> usize {
     let (Some(a), Some(b)) = (a, b) else {
@@ -458,21 +375,7 @@ fn cant_mesh(nx: usize, ny: usize, amp: f64, seed: u64) -> (SolidMesh, usize) {
 /// The step record of a solve, printed.
 fn steps_text(r: &NonlinearResult) -> String {
     let halved = r.steps.iter().filter(|s| s.halvings > 0).count();
-    let searched = r
-        .steps
-        .iter()
-        .flat_map(|s| s.step_lengths.iter())
-        .filter(|&&l| l < 1.0)
-        .count();
-    let shortest = r
-        .steps
-        .iter()
-        .flat_map(|s| s.step_lengths.iter().copied())
-        .fold(f64::INFINITY, f64::min);
-    format!(
-        "increments {}, halved {halved}, step lengths < 1: {searched} (shortest {shortest:.4e})",
-        r.steps.len()
-    )
+    format!("increments {}, halved {halved}", r.steps.len())
 }
 
 /// The block of ADR 0636 reading c1 on a mesh, the punch at `delta`, 10 increments; `(R, w_c)` or NaN with the error.
@@ -489,7 +392,7 @@ fn run_block(mesh: &SolidMesh, tag: &str, delta: f64, kind: Kind, opts: Opts) ->
             ("punch", 2, -delta),
         ],
     );
-    let (result, a, b, error) = match solve(&m, &[], &[], &newton(opts)) {
+    let (result, a, b, error) = match solve(&m, &[], &[], &newton()) {
         Ok(r) => {
             let punch = m.mesh().node_set("punch").unwrap().to_vec();
             let corner = m.mesh().node_set("corner").unwrap()[0];
@@ -524,7 +427,7 @@ fn run_cantilever(mesh: &SolidMesh, tag: &str, kind: Kind, opts: Opts) -> Run {
     let mut bcs: Vec<(&str, usize, f64)> = (0..3).map(|c| ("xmin", c, 0.0)).collect();
     bcs.push(("xmax", 1, TIP_V));
     let prescribed = constrain(&mut m, &bcs);
-    let (result, a, b, error) = match solve(&m, &[], &[], &newton(opts)) {
+    let (result, a, b, error) = match solve(&m, &[], &[], &newton()) {
         Ok(r) => {
             let tip = m.mesh().node_set("xmax").unwrap().to_vec();
             let p = reaction_sum(&r, &tip, 1) / MU;
@@ -552,18 +455,7 @@ fn run_cantilever(mesh: &SolidMesh, tag: &str, kind: Kind, opts: Opts) -> Run {
     }
 }
 
-impl Checks {
-    fn below(&mut self, name: &str, value: f64, limit: f64) {
-        let ok = value.is_finite() && value < limit;
-        println!(
-            "{name}: {value:.4e} (limit < {limit:e}) {}",
-            if ok { "met" } else { "MISSED" }
-        );
-        if !ok {
-            self.0.push(format!("{name} = {value:e} >= {limit:e}"));
-        }
-    }
-}
+impl Checks {}
 
 /// The rows of W on one set-up (WB, WC, WR and SLW) against F-bar. `names` are the two measures.
 fn w_rows(ch: &mut Checks, id: &str, tag: &str, tol: f64, names: [&str; 2], f: &Run, w: &Run) {
@@ -895,207 +787,6 @@ fn w_and_t_on_three_more_seeds_defective() {
     }
     println!("T on the three more seeds: {t_passes:?}");
     println!("S on the three more seeds: {s_passes:?}");
-    ch.finish();
-}
-
-fn print_trust(tag: &str, rec: &[TrustRegionIterate]) {
-    let norms: Vec<String> = rec.iter().map(|i| format!("{:.3e}", i.residual_norm)).collect();
-    let rej: Vec<usize> = rec.iter().map(|i| i.rejections).collect();
-    let lam: Vec<String> = rec.iter().map(|i| format!("{:.1e}", i.damping)).collect();
-    let rho: Vec<String> = rec.iter().map(|i| format!("{:.3}", i.gain)).collect();
-    println!(
-        "{tag}: {} iterates, |r|_2 {norms:?}, rejections {rej:?}, lambda {lam:?}, rho {rho:?}",
-        rec.len()
-    );
-}
-
-/// TR1's measures over the accepted steps of a record: the largest `|r_{j+1}|_2 / |r_j|_2` and the smallest `rho`.
-fn trust_measures(rec: &[TrustRegionIterate]) -> (f64, f64) {
-    (
-        worst(rec.windows(2).map(|w| w[1].residual_norm / w[0].residual_norm)),
-        least(rec.iter().skip(1).map(|i| i.gain)),
-    )
-}
-
-fn outcome<T>(o: &rcfd_fem::Result<T>) -> String {
-    o.as_ref()
-        .map(|_| "converged".to_string())
-        .unwrap_or_else(|e| e.to_string())
-}
-
-fn inf_rel(a: &[f64], b: &[f64]) -> f64 {
-    let amax = b.iter().fold(0.0f64, |w, v| w.max(v.abs()));
-    a.iter().zip(b).fold(0.0f64, |w, (p, q)| w.max((p - q).abs())) / amax
-}
-
-#[test]
-#[ignore = "known miss of ADR 0660 (registered run, test commit 96496cff): TR2 missed (NaN): the trust-region record from alpha = 0 at u_b did not converge (18 iterates, |r|_2 from 1.056e5 to 99.03, rejected 21 times at local iteration 17); NCL, LW1 (4 iterates), LW3 (0.0), TR1 (rho >= 0.135 at u_b, 0.573 at u_T) met; the met rows run in local_records_at_the_stall_of_seed_3_met_rows (amendment 1)"]
-/// NCL, LW1, LW3, TR1, TR2 at the trial state `u_T` and the state `u_b` of element 476 of seed `0xF739_0003` (ADR 0658
-/// A1.2 E1, E3).
-fn local_records_at_the_stall_of_seed_3_known_miss() {
-    local_records(true);
-}
-
-#[test]
-/// ADR 0660 A1.2: the rows of the local records that were met (NCL, LW1, LW3, TR1), the same code and limits; TR2 printed,
-/// not checked.
-fn local_records_at_the_stall_of_seed_3_met_rows() {
-    local_records(false);
-}
-
-/// The local records of `local_records_at_the_stall_of_seed_3_known_miss`; with `tr2` its TR2 is checked, else printed.
-fn local_records(tr2_checked: bool) {
-    let mut ch = Checks::new();
-    let mat = material(NU);
-    let ctx = PointContext::default();
-    let st = ElementState::new(Vec::new());
-    let (seed, e, pa, pb, pt) = (0xF739_0003u64, 476usize, 0.0850, 0.0855, 0.0858);
-    let tag = format!("seed {seed:#X} element {e}");
-    let (mesh, _) = block_mesh(8, 0.25, seed);
-    let x = element_coords(&mesh, e);
-    let ra = run_block(&mesh, &format!("E1 {tag}"), pa, K_L, R);
-    let rb = run_block(&mesh, &format!("E1 {tag}"), pb, K_L, R);
-    let ua = ra
-        .result
-        .as_ref()
-        .map(|r| element_u(&ra.model, r.result.displacement_values(), e));
-    let ub = rb
-        .result
-        .as_ref()
-        .map(|r| element_u(&rb.model, r.result.displacement_values(), e));
-    let ut: Option<Vec<f64>> = match (&ua, &ub) {
-        (Some(a), Some(b)) => Some(
-            b.iter()
-                .zip(a)
-                .map(|(q, p)| q + (pt - pb) / (pb - pa) * (q - p))
-                .collect(),
-        ),
-        _ => {
-            println!("{tag}: a solve of R failed; no trial state");
-            None
-        }
-    };
-    let dec = IncompatibleModeUpdate::BacktrackingWithDecrease;
-    // alpha_b: the converged modes of the cold backtracked record at u_b (ADR 0658 E3).
-    let alpha_b = ub.as_ref().and_then(|b| {
-        match mode_iteration_record(&x, &mat, b, &st, &ctx, LIN, IncompatibleModeUpdate::Backtracking) {
-            Ok((_, Ok(a))) => Some(a),
-            _ => None,
-        }
-    });
-    println!("{tag}: alpha_b {alpha_b:?}");
-    // NCL: the cold record with update S at u_T fails.
-    let cold = ut
-        .as_ref()
-        .and_then(|u| mode_iteration_record_from(&x, &mat, u, &st, &ctx, LIN, dec, None).ok());
-    if let Some((rec, o)) = cold.as_ref() {
-        let norms: Vec<String> = rec.iter().map(|i| format!("{:.3e}", i.residual_norm)).collect();
-        println!(
-            "NCL cold record S at u_T: {} iterates, |r|_2 {norms:?}: {}",
-            rec.len(),
-            outcome(o)
-        );
-    }
-    ch.equals(
-        "NCL cold record S at u_T fails (1 = yes)",
-        cold.as_ref().map(|(_, o)| o.is_err() as usize).unwrap_or(0),
-        1,
-    );
-    // LW1: the warm record with update S from alpha_b at u_T converges within 25 iterates.
-    let warm = match (ut.as_ref(), alpha_b.as_ref()) {
-        (Some(u), Some(a)) => mode_iteration_record_from(&x, &mat, u, &st, &ctx, LIN, dec, Some(a)).ok(),
-        _ => None,
-    };
-    if let Some((rec, o)) = warm.as_ref() {
-        let norms: Vec<String> = rec.iter().map(|i| format!("{:.3e}", i.residual_norm)).collect();
-        let halvings: Vec<usize> = rec.iter().map(|i| i.halvings).collect();
-        println!(
-            "LW1 warm record S at u_T from alpha_b: {} iterates, |r|_2 {norms:?}, halvings {halvings:?}: {}",
-            rec.len(),
-            outcome(o)
-        );
-        if let (Ok(m), Some(a)) = (o, alpha_b.as_ref()) {
-            println!(
-                "report LW1: |alpha_T - alpha_b|_inf / |alpha_b|_inf {:.4e}",
-                inf_rel(m, a)
-            );
-        }
-    }
-    let warm_modes = warm.as_ref().and_then(|(_, o)| o.as_ref().ok().copied());
-    ch.equals(
-        "LW1 warm record S at u_T from alpha_b converged (1 = yes)",
-        warm_modes.is_some() as usize,
-        1,
-    );
-    // LW3: the driver's warm evaluation from the state alpha_b at u_T.
-    let lw3 = match (ut.as_ref(), alpha_b.as_ref()) {
-        (Some(u), Some(a)) => {
-            condensed_force_and_tangent_warm(&x, &mat, u, &ElementState::new(a.to_vec()), &ctx, LIN, dec)
-        }
-        _ => Err(rcfd_fem::FemError::InvalidValue {
-            key: "test",
-            reason: "no trial state".into(),
-        }),
-    };
-    if let Err(er) = lw3.as_ref() {
-        println!("LW3 warm evaluation at u_T: {er}");
-    }
-    ch.equals(
-        "LW3 warm evaluation at u_T from the state alpha_b succeeds (1 = yes)",
-        lw3.is_ok() as usize,
-        1,
-    );
-    let stored = match (lw3.as_ref(), warm_modes.as_ref()) {
-        (Ok((_, _, _, s)), Some(m)) if s.len() == 9 => inf_rel(s, m),
-        _ => f64::NAN,
-    };
-    ch.at_most(
-        "LW3 the trial state's nine values against the LW1 modes, |.|_inf relative",
-        stored,
-        1e-12,
-    );
-    // TR1, TR2: the trust-region records from alpha = 0 at u_T and at u_b.
-    let tr_t = ut
-        .as_ref()
-        .and_then(|u| trust_region_record(&x, &mat, u, &st, &ctx, LIN, None).ok());
-    let tr_b = ub
-        .as_ref()
-        .and_then(|b| trust_region_record(&x, &mat, b, &st, &ctx, LIN, None).ok());
-    for (label, rec) in [("u_T", &tr_t), ("u_b", &tr_b)] {
-        match rec.as_ref() {
-            Some((r, o)) => {
-                print_trust(&format!("T record at {label}"), r);
-                println!("T record at {label}: {}", outcome(o));
-                let (rise, rho) = trust_measures(r);
-                ch.below(
-                    &format!("TR1 T record at {label}: largest |r_(j+1)|_2 / |r_j|_2 over the accepted steps"),
-                    rise,
-                    1.0,
-                );
-                ch.above(
-                    &format!("TR1 T record at {label}: smallest rho of an accepted step"),
-                    rho,
-                    TRUST_REGION_ACCEPT,
-                );
-            }
-            None => {
-                ch.below(&format!("TR1 T record at {label}: no record"), f64::NAN, 1.0);
-            }
-        }
-    }
-    let tr2 = match (tr_b.as_ref(), alpha_b.as_ref()) {
-        (Some((_, Ok(m))), Some(a)) => inf_rel(m, a),
-        _ => f64::NAN,
-    };
-    if tr2_checked {
-        ch.at_most(
-            "TR2 T record at u_b converged, its modes against alpha_b, |.|_inf relative",
-            tr2,
-            1e-7,
-        );
-    } else {
-        println!("TR2 (known miss, printed): {tr2:.4e}");
-    }
     ch.finish();
 }
 

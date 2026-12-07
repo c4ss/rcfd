@@ -54,7 +54,7 @@
 //! part with [`RotatingOptions::shells`]; without either a shell is refused there as before.
 //!
 //! ADR 0598 (F-675): Beam2 on the whirl paths, through the Coriolis matrix of the beam section
-//! ([`crate::beam::element_coriolis`]): on a sector whose cyclic constraint has [`crate::model::CyclicOptions::beams`], and on a
+//! ([`crate::beam::element_coriolis`]): on a sector whose cyclic constraint has [`crate::model::CyclicOptions::shells`], and on a
 //! part with [`RotatingOptions::beams`]; without either a beam is refused there as before. The modes paths took the beams of
 //! such a sector without a change.
 //!
@@ -351,8 +351,6 @@ fn unit_centrifugal_model(model: &SolidModel, axis: Vec3, origin: Vec3) -> Resul
     // ADR 0660 D1, D2: and its warm start and trust-region step (default false, the copy of before).
     copy.set_incompatible_mode_warm_start(model.incompatible_mode_warm_start());
     copy.set_incompatible_mode_trust_region(model.incompatible_mode_trust_region());
-    // ADR 0635 D2: and the force of a layup's first mass moment (default false, the copy of before).
-    copy.set_layup_first_moment_force(model.layup_first_moment_force());
     let points = crate::mat_ortho::uses_point_materials(model);
     for (set, material) in model.materials() {
         if points {

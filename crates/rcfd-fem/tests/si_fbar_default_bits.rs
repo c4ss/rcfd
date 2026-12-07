@@ -4,6 +4,8 @@
 //! F-587. Uses only API that existed at 3aec9cdb; the expected digests were printed by this file run on the unchanged base
 //! 3aec9cdb (`f587-scratch/b0-base.log`) and written into `EXPECTED` before any library code of F-587.
 
+mod common;
+use common::{digest, digest_bytes, rebuild};
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::constraint::Prescribed;
@@ -15,7 +17,7 @@ use rcfd_fem::nonlinear::{
     solve, solve_from_at, solve_in_time, tangent, NewtonOptions, NonlinearResult, TimeHistory, TimeSteppingOptions,
 };
 use rcfd_fem::transient::{LoadHistory, LoadTable};
-use rcfd_fem::{Constraint, ElementKind, Load, Material, SolidMesh, SolidModel};
+use rcfd_fem::{Constraint, ElementKind, Load, Material, SolidModel};
 
 /// Digests of 3aec9cdb in the order of the run, from the base run (`f587-scratch/b0-base.log`).
 const EXPECTED: Option<[(&str, u64); 11]> = Some([
@@ -31,20 +33,6 @@ const EXPECTED: Option<[(&str, u64); 11]> = Some([
     ("J2 Hex8 element entry points", 0x394b_2ca0_3537_26b8),
     ("creep Hex8 element force and tangent", 0xdae9_00c3_6bb4_4526),
 ]);
-
-/// FNV-1a 64 over the little-endian bytes of the bits of each value.
-fn digest(v: &[f64]) -> u64 {
-    digest_bytes(v.iter().flat_map(|x| x.to_bits().to_le_bytes()))
-}
-
-fn digest_bytes<I: IntoIterator<Item = u8>>(bytes: I) -> u64 {
-    let mut h: u64 = 0xCBF2_9CE4_8422_2325;
-    for b in bytes {
-        h ^= u64::from(b);
-        h = h.wrapping_mul(0x0000_0100_0000_01B3);
-    }
-    h
-}
 
 /// SplitMix64.
 struct Rng(u64);
@@ -90,25 +78,6 @@ fn visco() -> Material {
         None,
     )
     .unwrap()
-}
-
-fn rebuild(mesh: &SolidMesh, nodes: Vec<Vec3>) -> SolidMesh {
-    let mut out = SolidMesh::new(nodes).unwrap();
-    for b in mesh.blocks() {
-        out.add_block(b.kind(), b.connectivity().to_vec()).unwrap();
-    }
-    for name in mesh.node_set_names() {
-        out.add_node_set(name, mesh.node_set(name).unwrap().to_vec()).unwrap();
-    }
-    for name in mesh.element_set_names() {
-        out.add_element_set(name, mesh.element_set(name).unwrap().to_vec())
-            .unwrap();
-    }
-    for name in mesh.surface_set_names() {
-        out.add_surface_set(name, mesh.surface_set(name).unwrap().to_vec())
-            .unwrap();
-    }
-    out
 }
 
 fn flat(r: &NonlinearResult) -> Vec<f64> {

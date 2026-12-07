@@ -30,15 +30,8 @@ use crate::model::{Material, SolidModel};
 use crate::quadrature;
 use rcfd_core::vec3::Vec3;
 
-/// The work package that adds the formulations `BBar` and `Incompatible`; `None` once it has landed.
-pub const PENDING: Option<&'static str> = None;
-
 /// The package named by the refusals of the paths that do not take the formulations (ADR 0493 D5).
 pub const FOLLOW_UP: &str = "a follow-up of ADR 0493";
-
-/// The package named by the nonlinear driver's refusal of the `Incompatible` formulation (ADR 0506 D2). The refusal was
-/// retired by ADR 0608 (F-596); the constant is kept for the records that name it.
-pub const NONLINEAR_FOLLOW_UP: &str = "a follow-up of ADR 0506";
 
 const SIZE: usize = 24;
 const MODES: usize = 9;
