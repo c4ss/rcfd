@@ -147,7 +147,7 @@ jobs:
       - name: build the engine (rcfd, rcfd-runner, rcfd-mcp, rcfd-solid-run) and the f447_bench example, release
         working-directory: .
         run: |
-          cargo build --release --locked -p rcfd-cli -p rcfd-runner -p rcfd-mcp -p rcfd-workspace
+          cargo build --release --locked -p rcfd-cli -p rcfd-mcp -p rcfd-workspace
           cargo build --release --locked -p rcfd-api --example f447_bench
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:

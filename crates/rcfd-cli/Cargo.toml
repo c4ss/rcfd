@@ -24,13 +24,8 @@ rcfd-post.workspace = true
 rcfd-reactor.workspace = true
 rcfd-fv.workspace = true
 rcfd-api.workspace = true
-# ADR 0731 Q1 (a): `rcfd project init` makes a project folder through the workspace layer (a workspace crate; no
-# third-party crate added). rcfd-project is a dev-dependency only: the tests open what the command made.
+# The project folder, its run service and sites, and the workspace commands.
 rcfd-workspace.workspace = true
-# ADR 0739: `rcfd check --inputs` hashes with rcfd-project's filehash; `rcfd site` reads the sites file and talks to a
-# site through rcfd-runner's site layer (both workspace crates, already below rcfd-api).
-rcfd-project.workspace = true
-rcfd-runner = { path = "../rcfd-runner" }
 serde_json.workspace = true
 
 [[bin]]

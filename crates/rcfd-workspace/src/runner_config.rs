@@ -1,12 +1,12 @@
 //! The run service's budgets (ADR 0733 P3, F-837): `runner_config` reads `.rcfd/runner-config.json` with the defaults and
 //! what the runner running now started with; `set_runner_config` changes keys of it through the runner's own
-//! `rcfd_runner::runner::Config::set` (the runner's checks, `replace_if_hash` under the edit lock, one journal line with the
+//! `crate::runner::runner::Config::set` (the runner's checks, `replace_if_hash` under the edit lock, one journal line with the
 //! actor, the reason and each changed key's old and new value). A change applies at the next runner start.
 
 use crate::journal::reason_arg;
 use crate::{err, RpcError, Workspace, CONFLICT, INTERNAL, LOCK_BUSY, PARAMS, VALIDATION};
-use rcfd_runner::config::{Base, ConfigError, SetOptions};
-use rcfd_runner::runner::Config;
+use crate::runner::config::{Base, ConfigError, SetOptions};
+use crate::runner::runner::Config;
 use serde_json::{json, Value};
 
 /// The command name of the write, in its journal line.

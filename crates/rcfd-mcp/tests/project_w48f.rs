@@ -10,8 +10,8 @@ mod project_golden;
 
 use common::*;
 use rcfd_mcp::policy::Policy;
-use rcfd_project::records::{hash_bytes, RunState, RunStatus};
-use rcfd_project::Project;
+use rcfd_workspace::project::records::{hash_bytes, RunState, RunStatus};
+use rcfd_workspace::project::Project;
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -199,7 +199,7 @@ fn f4_path_arguments_refuse_escapes() {
         "set-up: no directory link"
     );
     let out_abs = outside.canonicalize().unwrap().join("secret.txt");
-    // the inputs of crates/rcfd-project/tests/paths.rs (ADR 0122 P1)
+    // the inputs of crates/rcfd-workspace/tests/paths.rs (ADR 0122 P1)
     let mut inputs: Vec<String> = vec![
         "../outside/secret.txt".into(),
         "cases/../../outside/secret.txt".into(),
@@ -406,10 +406,10 @@ fn m1_list_runs_metrics_fall_back_without_reports() {
     let old = p.create_run("cases/cavity.toml", None, "test", json!({})).unwrap().id;
     let new = p.create_run("cases/cavity.toml", None, "test", json!({})).unwrap().id;
     let summary = json!({"state": "finished", "reason": "r", "exit_code": 0, "steps": 30, "time": 1.5});
-    rcfd_project::atomic::write_json(&dir.join("runs").join(&old).join("metrics.json"), &summary).unwrap();
+    rcfd_workspace::project::atomic::write_json(&dir.join("runs").join(&old).join("metrics.json"), &summary).unwrap();
     let mut with = summary.clone();
     with["reports"] = json!({"lid_drag": -8.5e-3});
-    rcfd_project::atomic::write_json(&dir.join("runs").join(&new).join("metrics.json"), &with).unwrap();
+    rcfd_workspace::project::atomic::write_json(&dir.join("runs").join(&new).join("metrics.json"), &with).unwrap();
     let s = server(&dir, Policy::default());
     let runs = ok(&call(&s, "list_runs", json!({})))["runs"].clone();
     let by = |id: &str| runs.as_array().unwrap().iter().find(|r| r["id"] == id).unwrap()["metrics"].clone();
@@ -439,7 +439,7 @@ fn f8_fixture() -> (PathBuf, Vec<String>, String, String) {
         let m: serde_json::Map<String, Value> = (0..20)
             .map(|k| (format!("metric_{k:02}"), json!(k as f64 * 0.1 + 1e-3)))
             .collect();
-        rcfd_project::atomic::write_json(&dir.join("runs").join(&rec.id).join("metrics.json"), &m).unwrap();
+        rcfd_workspace::project::atomic::write_json(&dir.join("runs").join(&rec.id).join("metrics.json"), &m).unwrap();
         ids.push(rec.id);
     }
     let big = ids[0].clone();

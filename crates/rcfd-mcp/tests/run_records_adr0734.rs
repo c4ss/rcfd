@@ -21,7 +21,7 @@ fn l5_hash_project_file_and_l7_launch_null_and_time_unit() {
     let msh = b"$MeshFormat\n2.2 0 8\n$EndMeshFormat\n".to_vec();
     std::fs::write(dir.join("meshes/a.msh"), &msh).unwrap();
     let r = ok(&call(&s, "hash_project_file", json!({"path": "meshes/a.msh"})));
-    assert_eq!(r["hash"], json!(rcfd_project::records::hash_bytes(&msh)));
+    assert_eq!(r["hash"], json!(rcfd_workspace::project::records::hash_bytes(&msh)));
     assert_eq!(
         (r["kind"].clone(), r["bytes"].clone(), r["files"].clone()),
         (json!("file"), json!(msh.len()), json!(1))
@@ -73,7 +73,7 @@ fn l5_hash_project_file_and_l7_launch_null_and_time_unit() {
     );
 
     // L7: a run made without the runner has no launch record
-    let p = rcfd_project::Project::open(&dir).unwrap();
+    let p = rcfd_workspace::project::Project::open(&dir).unwrap();
     let rec = p.create_run("cases/cavity.toml", None, "rcfd test", json!({})).unwrap();
     let st = ok(&call(&s, "run_status", json!({"run": rec.id})));
     assert_eq!(st["launch"], Value::Null);
@@ -106,7 +106,7 @@ struct Runner(std::path::PathBuf);
 impl Drop for Runner {
     fn drop(&mut self) {
         let exe = binaries().with_file_name(format!("rcfd-runner{}", std::env::consts::EXE_SUFFIX));
-        let _ = rcfd_runner::client::Client::new(&self.0, exe).shutdown(Duration::from_secs(10));
+        let _ = rcfd_workspace::runner::client::Client::new(&self.0, exe).shutdown(Duration::from_secs(10));
     }
 }
 

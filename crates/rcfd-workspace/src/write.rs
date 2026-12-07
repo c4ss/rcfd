@@ -1,5 +1,5 @@
 //! The write rule of a project folder (ADR 0173 D6, ADR 0185 E2): every write of an existing project file is a
-//! base-hash compare-and-replace under the file's edit lock (`rcfd_project::atomic::replace_if_hash`), with one
+//! base-hash compare-and-replace under the file's edit lock (`crate::project::atomic::replace_if_hash`), with one
 //! `.rcfd/edits.jsonl` line per accepted write naming the command (`who`). A case changed by setting values keeps its
 //! comments and layout ([`crate::case_text`]).
 //!
@@ -18,8 +18,8 @@ use crate::{
 };
 use rcfd_api::case::{Case, Diagnostic};
 use rcfd_mesh::quality::check_mesh;
-use rcfd_project::atomic;
-use rcfd_project::records::{hash_bytes, hash_matches};
+use crate::project::atomic;
+use crate::project::records::{hash_bytes, hash_matches};
 use serde_json::{json, Map, Value};
 
 impl Workspace {

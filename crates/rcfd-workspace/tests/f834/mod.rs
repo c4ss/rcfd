@@ -3,7 +3,7 @@
 //! `crates/rcfd-studio/tests/common/mod.rs` and `dv/mod.rs`, without the Studio. Test files declare `mod f834;`.
 #![allow(dead_code)]
 
-use rcfd_project::{Project, RunStatus};
+use rcfd_workspace::project::{Project, RunStatus};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -43,7 +43,7 @@ pub fn cavity(steps: u64) -> String {
 
 /// The repository root.
 pub fn repo() -> PathBuf {
-    rcfd_project::paths::canonicalize(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")).unwrap()
+    rcfd_workspace::project::paths::canonicalize(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")).unwrap()
 }
 
 /// A fresh, empty temporary folder unique to this process and call.
@@ -153,7 +153,7 @@ pub fn binaries() -> (PathBuf, PathBuf) {
 pub struct RunnerProject {
     pub dir: PathBuf,
     pub runner: PathBuf,
-    pub client: rcfd_runner::client::Client,
+    pub client: rcfd_workspace::runner::client::Client,
     serve: Option<std::process::Child>,
 }
 
@@ -165,9 +165,9 @@ impl RunnerProject {
         std::fs::write(dir.join("cases/cavity.toml"), RUN_CASE).unwrap();
         let cfg = serde_json::json!({"max_runs": max_runs, "cpu_threads": 8, "poll_ms": 100});
         std::fs::write(dir.join(".rcfd/runner-config.json"), cfg.to_string()).unwrap();
-        let dir = rcfd_project::paths::canonicalize(&dir).unwrap();
+        let dir = rcfd_workspace::project::paths::canonicalize(&dir).unwrap();
         RunnerProject {
-            client: rcfd_runner::client::Client::new(&dir, &runner),
+            client: rcfd_workspace::runner::client::Client::new(&dir, &runner),
             runner,
             dir,
             serve: None,
@@ -207,7 +207,7 @@ impl RunnerProject {
             .map(|rd| {
                 rd.filter_map(|e| e.ok())
                     .filter_map(|e| e.file_name().into_string().ok())
-                    .filter(|n| rcfd_project::runid::is_run_id(n))
+                    .filter(|n| rcfd_workspace::project::runid::is_run_id(n))
                     .collect()
             })
             .unwrap_or_default();

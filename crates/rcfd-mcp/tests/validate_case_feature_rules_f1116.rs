@@ -128,7 +128,7 @@ fn run() -> &'static Run {
     static RUN: OnceLock<Run> = OnceLock::new();
     RUN.get_or_init(|| {
         let dir = scratch("f1116").join("proj");
-        rcfd_project::Project::create(&dir, "f1116", "test").unwrap();
+        rcfd_workspace::project::Project::create(&dir, "f1116", "test").unwrap();
         let roles = here().join("../rcfd-io/tests/data/region_roles");
         let meshes = dir.join("meshes");
         std::fs::create_dir_all(&meshes).unwrap();

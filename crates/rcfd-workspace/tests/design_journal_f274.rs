@@ -3,10 +3,10 @@
 //! a study and a map evaluated in process (J12), and the temporary file of a design tool's write in the feed (F3).
 
 use rcfd_api::service::{Service, ServiceConfig};
-use rcfd_project::records::hash_bytes;
-use rcfd_project::Project;
-use rcfd_runner::records::{LaunchSettings, RunSettings};
-use rcfd_runner::store::RunTags;
+use rcfd_workspace::project::records::hash_bytes;
+use rcfd_workspace::project::Project;
+use rcfd_workspace::runner::records::{LaunchSettings, RunSettings};
+use rcfd_workspace::runner::store::RunTags;
 use rcfd_workspace::feed::{Change, Feed};
 use rcfd_workspace::journal::{append, Actor, Origin};
 use rcfd_workspace::runs::RunService;
@@ -250,7 +250,7 @@ fn j10_a_journal_that_cannot_be_appended_changes_no_call() {
     check_records(&p, "designs/s", 4);
     assert_eq!(std::fs::read_dir(q.join(".rcfd/edits.jsonl")).unwrap().count(), 0);
     // (b) the journal's lock is held (its time ahead, so that it is never taken to be stale)
-    let lock = r.join(rcfd_project::journal::LOCK);
+    let lock = r.join(rcfd_workspace::project::journal::LOCK);
     std::fs::create_dir_all(lock.parent().unwrap()).unwrap();
     let f = std::fs::File::create(&lock).unwrap();
     f.set_modified(SystemTime::now() + Duration::from_secs(3600)).unwrap();

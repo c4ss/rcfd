@@ -7,15 +7,15 @@ use crate::{
     NOT_FOUND, PARAMS, TEXT_BUDGET, VALIDATION,
 };
 use rcfd_api::service::base64;
-use rcfd_project::records::{hash_bytes, RunState};
-use rcfd_project::{atomic, RunSummary, Watcher};
+use crate::project::records::{hash_bytes, RunState};
+use crate::project::{atomic, RunSummary, Watcher};
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
 pub(crate) fn state_name(s: RunState) -> String {
-    rcfd_runner::client::state_name(s)
+    crate::runner::client::state_name(s)
 }
 
 /// One page of feed entries for the result `v` (its `entries` still empty): at most `limit`, within `TEXT_BUDGET`; an entry
@@ -51,7 +51,7 @@ fn with_reports(root: &Path, mut s: RunSummary) -> RunSummary {
     let p = root.join("runs").join(&s.id).join("metrics.json");
     if let Ok(v) = atomic::read_json::<Value>(&p) {
         if let Some(r) = v.get("reports").filter(|r| r.is_object()) {
-            s.metrics = rcfd_project::records::metrics_from_json(r);
+            s.metrics = crate::project::records::metrics_from_json(r);
         }
     }
     s
@@ -173,7 +173,7 @@ impl Workspace {
         let mut v = json!({"runs": [], "total": rows.len(), "offset": offset, "next_offset": null,
             "skipped": skipped, "skipped_total": all.skipped.len(),
             // ADR 0734 P2: the unit of each row's time
-            "time_unit": rcfd_project::records::TIME_UNIT});
+            "time_unit": crate::project::records::TIME_UNIT});
         let mut size = text_len(&v);
         let mut out = Vec::new();
         for r in rows.iter().skip(offset).take(limit) {
@@ -207,11 +207,11 @@ impl Workspace {
             .collect();
         // ADR 0734 P1, P2: the latest launch record (null before the launch, or for a run launched before ADR 0734) and
         // the unit of status.time
-        let launch = rcfd_runner::store::latest_launch(&dir).map_err(|e| err(INTERNAL, format!("run {id}: {e}")))?;
+        let launch = crate::runner::store::latest_launch(&dir).map_err(|e| err(INTERNAL, format!("run {id}: {e}")))?;
         let mut v = json!({"run": id, "case": rec.case, "created": rec.created, "solver_version": rec.solver_version,
             "settings": rec.settings, "status": serde_json::to_value(&st).unwrap_or(Value::Null),
             "last_residual": last, "events": events, "launch": launch,
-            "time_unit": rcfd_project::records::TIME_UNIT});
+            "time_unit": crate::project::records::TIME_UNIT});
         while text_len(&v) > TEXT_BUDGET && !events.is_empty() {
             events.remove(0);
             v["events"] = json!(events);
@@ -652,10 +652,10 @@ impl Workspace {
 
 impl Workspace {
     /// `hash_project_file` (ADR 0734 P4): the hash of a project file or folder (an OpenFOAM mesh) by
-    /// `rcfd_project::filehash`, the rule of `run.json` `mesh_hash`. 1004 outside the project, 1202 missing, 1003 a
+    /// `crate::project::filehash`, the rule of `run.json` `mesh_hash`. 1004 outside the project, 1202 missing, 1003 a
     /// symbolic link or over the limit (named in the message).
     pub(crate) fn hash_project_file(&self, args: &Value) -> Result<Value, RpcError> {
-        use rcfd_project::filehash::{hash_path, PathHashError};
+        use crate::project::filehash::{hash_path, PathHashError};
         let rel = str_arg(args, "path");
         let path = self.project.resolve(rel).map_err(perr)?;
         let h = hash_path(&path).map_err(|e| match e {

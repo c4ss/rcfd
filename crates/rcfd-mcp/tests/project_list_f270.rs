@@ -142,7 +142,7 @@ const ADDED_0989: [&str; 23] = [
 fn a2_tools_list_with_project_is_the_golden_with_the_f271_changes() {
     let dir = std::env::temp_dir().join(format!("rcfd-mcp-f270-a2-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
-    rcfd_project::Project::create(&dir, "f270 a2", "test").unwrap();
+    rcfd_workspace::project::Project::create(&dir, "f270 a2", "test").unwrap();
     let mut child = Command::new(env!("CARGO_BIN_EXE_rcfd-mcp"))
         .arg("--project")
         .arg(&dir)

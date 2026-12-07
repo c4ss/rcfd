@@ -270,9 +270,7 @@ dependencies = [
  "rcfd-io",
  "rcfd-mesh",
  "rcfd-post",
- "rcfd-project",
  "rcfd-reactor",
- "rcfd-runner",
  "rcfd-workspace",
  "serde_json",
  "wat",
@@ -344,8 +342,6 @@ dependencies = [
  "rcfd-io",
  "rcfd-mesh",
  "rcfd-post",
- "rcfd-project",
- "rcfd-runner",
  "rcfd-tsstore",
  "rcfd-workspace",
  "serde",
@@ -383,30 +379,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "rcfd-project"
-version = "0.1.0"
-dependencies = [
- "rcfd-core",
- "serde",
- "serde_json",
- "thiserror",
-]
-
-[[package]]
 name = "rcfd-reactor"
 version = "0.1.0"
 dependencies = [
  "serde_json",
-]
-
-[[package]]
-name = "rcfd-runner"
-version = "0.1.0"
-dependencies = [
- "rcfd-project",
- "serde",
- "serde_json",
- "toml",
 ]
 
 [[package]]
@@ -436,14 +412,15 @@ name = "rcfd-workspace"
 version = "0.1.0"
 dependencies = [
  "rcfd-api",
+ "rcfd-core",
  "rcfd-fem",
  "rcfd-io",
  "rcfd-mesh",
  "rcfd-post",
- "rcfd-project",
- "rcfd-runner",
  "rcfd-tsstore",
+ "serde",
  "serde_json",
+ "thiserror",
  "toml",
 ]
 

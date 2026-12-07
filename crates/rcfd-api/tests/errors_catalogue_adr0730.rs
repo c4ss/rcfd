@@ -83,8 +83,6 @@ fn every_rpc_code_of_any_crate_is_in_the_catalogue() {
         "rcfd-api/src",
         "rcfd-workspace/src",
         "rcfd-mcp/src",
-        "rcfd-runner/src",
-        "rcfd-project/src",
     ] {
         for (name, text) in sources(dir) {
             for pat in [": i64 = ", "RpcError::new(", "code: ", "fail(", "\"code\": "] {
@@ -136,7 +134,8 @@ fn every_exit_code_is_in_the_catalogue() {
     }
     // rcfd-runner: its named exit code, ExitCode::from, and the 0/1 of wait
     let mut runner = BTreeSet::from([1]);
-    for (_, text) in sources("rcfd-runner/src") {
+    let main = read("rcfd-workspace/src/bin/rcfd-runner.rs");
+    for text in sources("rcfd-workspace/src/runner").into_iter().map(|(_, t)| t).chain([main]) {
         runner.extend(numbers_after(&text, ": i32 = "));
         runner.extend(numbers_after(&text, "ExitCode::from("));
     }

@@ -3,15 +3,15 @@
 //!
 //! A line keeps `who` (the command) and adds, when known, the [`Actor`] (the client and its process), the `reason` the
 //! caller gave and what changed (`changes`: each setting with its old and new value). A write of an existing file
-//! extends the one line `rcfd_project::atomic::replace_if_hash_with` writes; a creation, a mesh import, a run submission
+//! extends the one line `crate::project::atomic::replace_if_hash_with` writes; a creation, a mesh import, a run submission
 //! and a run control request append a line of their own ([`append`]). Every line is numbered (`seq`) by
-//! `rcfd_project::journal::append`. Lines written before ADR 0188 carry none of these fields and are read as they are
+//! `crate::project::journal::append`. Lines written before ADR 0188 carry none of these fields and are read as they are
 //! ([`Reader`]).
 
 use crate::{err, RpcError, PARAMS};
 use rcfd_api::case::Case;
-use rcfd_project::atomic::EDIT_LOG;
-use rcfd_project::records::hash_bytes;
+use crate::project::atomic::EDIT_LOG;
+use crate::project::records::hash_bytes;
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 use std::io::{Read, Seek, SeekFrom};
@@ -50,7 +50,7 @@ impl Actor {
         Actor {
             client: client.to_string(),
             pid: std::process::id(),
-            started: STARTED.get_or_init(rcfd_project::time::now).clone(),
+            started: STARTED.get_or_init(crate::project::time::now).clone(),
         }
     }
 
@@ -197,10 +197,10 @@ pub fn setting_changes(old: &Case, new: &Case) -> Vec<Value> {
 pub fn append(root: &Path, kind: &str, origin: &Origin, fields: Map<String, Value>) -> Option<u64> {
     let mut line = fields;
     line.extend(origin.fields());
-    line.insert("t".into(), json!(rcfd_project::time::now()));
+    line.insert("t".into(), json!(crate::project::time::now()));
     line.insert("kind".into(), json!(kind));
     line.insert("who".into(), json!(origin.who));
-    rcfd_project::journal::append(root, Value::Object(line))
+    crate::project::journal::append(root, Value::Object(line))
 }
 
 /// The new complete lines of an append-only JSON Lines file from byte `pos` on, as JSON objects. A torn last line is

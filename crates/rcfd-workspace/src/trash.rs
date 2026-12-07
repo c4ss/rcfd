@@ -1,5 +1,5 @@
 //! The project trash commands (ADR 0736 P1, F-829 E-829a): `trash_run`, `trash_results`, `trash_case`, `list_trash`,
-//! `restore_trash` and `empty_trash`, on `rcfd_project::trash`.
+//! `restore_trash` and `empty_trash`, on `crate::project::trash`.
 //!
 //! The rules are the maintainer's answers of 2026-11-17: a run, or its results, is trashed only once it is finished,
 //! failed or cancelled (1002 otherwise), and not while a run that is not yet finished, failed or cancelled has
@@ -19,8 +19,8 @@ use crate::{
     err, project_error as perr, str_arg, text_len, u64_arg, RpcError, Workspace, BAD_STATE, CONFLICT, NOT_FOUND,
     PARAMS, REFUSED, TEXT_BUDGET, VALIDATION,
 };
-use rcfd_project::trash::{self, Item, Spec};
-use rcfd_project::{ProjectError, RunRecord};
+use crate::project::trash::{self, Item, Spec};
+use crate::project::{ProjectError, RunRecord};
 use serde_json::{json, Map, Value};
 use std::time::Duration;
 

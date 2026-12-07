@@ -5,7 +5,7 @@
 mod f834;
 
 use f834::{call, RunnerProject};
-use rcfd_project::RunState;
+use rcfd_workspace::project::RunState;
 use serde_json::json;
 use std::time::{Duration, Instant};
 
@@ -97,7 +97,7 @@ fn aa1_a_clean_stop_writes_the_final_snapshot_status_cancelled_and_exit_7() {
     let residual_last = std::fs::read_to_string(dir.join("residuals.jsonl"))
         .ok()
         .and_then(|t| t.lines().rev().find(|l| !l.trim().is_empty()).map(String::from))
-        .and_then(|l| serde_json::from_str::<rcfd_project::records::ResidualLine>(&l).ok())
+        .and_then(|l| serde_json::from_str::<rcfd_workspace::project::records::ResidualLine>(&l).ok())
         .map(|r| r.step);
     let (cancel_requested, killed) = (count(&p, &id, "cancel_requested"), count(&p, &id, "killed"));
     eprintln!(

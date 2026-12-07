@@ -9,7 +9,7 @@ use rcfd_api::service::base64;
 use rcfd_mesh::quality::{check_mesh, compute_metrics};
 use rcfd_mesh::Mesh;
 use rcfd_post::render::{render_scalar, RenderOptions};
-use rcfd_project::Project;
+use rcfd_workspace::project::Project;
 use rcfd_workspace::{Answer, RpcError, Workspace, TEXT_BUDGET};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -258,7 +258,7 @@ fn c8i_gmsh_samples() {
                 assert_eq!(r["copied"], true);
                 assert_eq!(r["mesh_file"], format!("../meshes/{file}"));
                 assert_eq!(std::fs::read(root.join("meshes").join(&file)).unwrap(), bytes, "{file}");
-                assert_eq!(r["files"][0]["hash"], rcfd_project::records::hash_bytes(&bytes));
+                assert_eq!(r["files"][0]["hash"], rcfd_workspace::project::records::hash_bytes(&bytes));
                 let (lo, hi) = (&r["bounds"]["min"], &r["bounds"]["max"]);
                 for (k, want) in [2.0, 1.0, 1.0].into_iter().enumerate() {
                     assert!(lo[k].as_f64().unwrap().abs() < 1e-9, "{file} {lo}");
@@ -485,7 +485,7 @@ fn c8c_mesh_file_confinement() {
 fn c8e_edit_case_with_mesh_settings() {
     let (root, ws) = project("edit");
     write(&root, "cases/cavity.toml", CAVITY);
-    let hash = |root: &Path| rcfd_project::records::hash_bytes(&std::fs::read(root.join("cases/cavity.toml")).unwrap());
+    let hash = |root: &Path| rcfd_workspace::project::records::hash_bytes(&std::fs::read(root.join("cases/cavity.toml")).unwrap());
     let journal = |root: &Path| std::fs::read(root.join(".rcfd/edits.jsonl")).unwrap_or_default();
     // control: a non-mesh edit has exactly the keys of before F-272
     let h = hash(&root);

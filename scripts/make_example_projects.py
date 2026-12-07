@@ -27,7 +27,7 @@ A rebuild runs the real solver through the real run service: it starts `rcfd-run
 to a file, never a pipe), queues each case with `rcfd-runner start <case> --no-runner`, waits for each run, shuts the
 runner down and removes the runtime state (`.rcfd/` except its `.gitignore`) and the bulky solver files that the folder
 contract does not list (`solver-status.jsonl`, `output/solution.vtu`, checkpoints). It needs `rcfd` and `rcfd-runner`
-from `cargo build --release -p rcfd-cli -p rcfd-runner` (or `--bin-dir`). Case files, notes and the mesh recipe are
+from `cargo build --release -p rcfd-cli -p rcfd-workspace` (or `--bin-dir`). Case files, notes and the mesh recipe are
 inputs and are never rewritten; the manifest `rcfd-project.json` is written once and kept.
 
 Byte-reproducible on the same machine and binaries (checked by --rerun-check): case.snapshot, residuals.jsonl,
@@ -1097,7 +1097,7 @@ def docker_command(io_dir, image, inner, copy_out, cpus, memory):
     """The `docker run` that builds rcfd and rcfd-runner from /io/src.tar in the container's own file system and runs
     `inner` (this script) there; with `copy_out` the Linux tree is written back as /io/out.tar."""
     steps = ["set -e", "mkdir -p /src", "tar -m -xf /io/src.tar -C /src", "cd /src",
-             "cargo build --release --locked -p rcfd-cli -p rcfd-runner",
+             "cargo build --release --locked -p rcfd-cli -p rcfd-workspace",
              " ".join(shlex.quote(x) for x in inner)]
     if copy_out:
         steps.append("tar -cf /io/out.tar %s" % os.path.basename(LINUX_EXAMPLES))
@@ -1161,7 +1161,7 @@ def binaries(bin_dir):
     bins = {n: os.path.join(bin_dir, n + EXE) for n in ["rcfd", "rcfd-runner"]}
     for n, p in bins.items():
         if not os.path.exists(p):
-            sys.exit("%s not found (cargo build --release -p rcfd-cli -p rcfd-runner, or --bin-dir)" % p)
+            sys.exit("%s not found (cargo build --release -p rcfd-cli -p rcfd-workspace, or --bin-dir)" % p)
     return bins
 
 

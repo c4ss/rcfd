@@ -326,10 +326,11 @@ fn rebuilt_in_reverse(c: &Case) -> Case {
             x => x.clone(),
         }
     }
-    let mut out = c.clone();
-    out.tree() =
-        rcfd_core::settings::SettingsTree::from_json(rcfd_api::schema::case_schema(), &rev(&c.tree().to_json()))
-            .expect("tree from reversed json");
+    let tree = rcfd_core::settings::SettingsTree::from_json(rcfd_api::schema::case_schema(), &rev(&c.tree().to_json()))
+        .expect("tree from reversed json");
+    let mut out = Case::with_tree(tree).expect("reversed tree reads");
+    out.base_dir = c.base_dir.clone();
+    out.sandbox = c.sandbox.clone();
     out
 }
 

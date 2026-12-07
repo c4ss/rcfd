@@ -4,8 +4,8 @@
 //! Studio's form) writes the text it is given, and a removal in `Lines` is written whole (Q2 (a)).
 
 use rcfd_api::case::Case;
-use rcfd_project::records::hash_bytes;
-use rcfd_project::Project;
+use rcfd_workspace::project::records::hash_bytes;
+use rcfd_workspace::project::Project;
 use rcfd_workspace::{SaveError, SaveForm, Workspace, CONFLICT};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};

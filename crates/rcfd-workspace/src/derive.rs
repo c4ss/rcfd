@@ -588,7 +588,7 @@ pub fn file_name(kind: &str, args: &Value, snapshot: usize, mesh_hash: u64) -> S
         "{}|{snapshot}|{mesh_hash:016x}",
         serde_json::to_string(&a).unwrap_or_default()
     );
-    let h = rcfd_project::records::hash_bytes(key.as_bytes());
+    let h = crate::project::records::hash_bytes(key.as_bytes());
     format!("{kind}-{}.glb", h.trim_start_matches("fnv64:"))
 }
 
@@ -624,7 +624,7 @@ impl crate::Workspace {
             v
         };
         if path.is_file() {
-            if let Ok(v) = rcfd_project::atomic::read_json::<Value>(&side) {
+            if let Ok(v) = crate::project::atomic::read_json::<Value>(&side) {
                 return Ok(with_path(v, true));
             }
         }
@@ -635,10 +635,10 @@ impl crate::Workspace {
         let d = derive(&mut r, i, &a)?;
         std::fs::create_dir_all(path.parent().expect("has a parent"))
             .map_err(|e| err(crate::INTERNAL, format!("{rel}: {e}")))?;
-        rcfd_project::atomic::atomic_write(&path, &d.glb).map_err(crate::project_error)?;
+        crate::project::atomic::atomic_write(&path, &d.glb).map_err(crate::project_error)?;
         let mut v = d.summary;
         v["bytes"] = json!(d.glb.len());
-        rcfd_project::atomic::atomic_write(&side, v.to_string().as_bytes()).map_err(crate::project_error)?;
+        crate::project::atomic::atomic_write(&side, v.to_string().as_bytes()).map_err(crate::project_error)?;
         Ok(with_path(v, false))
     }
 }

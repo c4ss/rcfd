@@ -3,7 +3,7 @@
 //! ADR 0946 with a first step of kind `build`).
 //!
 //! The family's build code is today's generator code, reached unchanged through `rcfd_api::sim::build_mesh` of a case
-//! that names the generator (D2). Both files are written new (`rcfd_project::atomic::write_new`), never replacing one,
+//! that names the generator (D2). Both files are written new (`crate::project::atomic::write_new`), never replacing one,
 //! with one journal line of kind `mesh_built` (D6). A refusal is error 1003 with the place in the call's arguments as a
 //! JSON pointer in `data.diagnostics`, and nothing is written (D5). `verify = true` rebuilds the file from its recipe and
 //! compares the bytes, writing nothing (D8).
@@ -16,8 +16,8 @@ use crate::{
 use rcfd_api::case::Case;
 use rcfd_io::native_mesh::{self, NativeMesh, Provided};
 use rcfd_mesh::Mesh;
-use rcfd_project::atomic;
-use rcfd_project::records::hash_bytes;
+use crate::project::atomic;
+use crate::project::records::hash_bytes;
 use serde_json::{json, Map, Value};
 
 mod registry;
@@ -262,9 +262,9 @@ fn recorded(recipe: &Value) -> Result<(String, Map<String, Value>), Refusal> {
 }
 
 /// A failed new-file write: an existing file 1004, anything else -32000.
-fn write_error(rel: &str, e: rcfd_project::ProjectError) -> RpcError {
+fn write_error(rel: &str, e: crate::project::ProjectError) -> RpcError {
     match e {
-        rcfd_project::ProjectError::Exists { .. } => err(REFUSED, format!("build_mesh: {rel} exists")),
+        crate::project::ProjectError::Exists { .. } => err(REFUSED, format!("build_mesh: {rel} exists")),
         e => err(INTERNAL, format!("build_mesh: {rel}: {e}")),
     }
 }

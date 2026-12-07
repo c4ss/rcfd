@@ -13,8 +13,8 @@ use rcfd_api::solid_case::SolidCase;
 use rcfd_fem::SolidMesh;
 use rcfd_io::native_mesh::{self, NativeMesh};
 use rcfd_mesh::fan_design::ComputerFan;
-use rcfd_project::atomic;
-use rcfd_project::records::hash_bytes;
+use crate::project::atomic;
+use crate::project::records::hash_bytes;
 use serde_json::{json, Map, Value};
 use std::path::Path;
 

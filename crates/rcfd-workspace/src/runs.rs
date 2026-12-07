@@ -17,10 +17,10 @@ use crate::{
 };
 use rcfd_api::case::Case;
 use rcfd_api::facts::{InText, RunTime};
-use rcfd_runner::client::Client;
-use rcfd_runner::records::{LaunchSettings, RunSettings, RunState, RunStatus};
-use rcfd_runner::started_by::StartedBy;
-use rcfd_runner::store::RunTags;
+use crate::runner::client::Client;
+use crate::runner::records::{LaunchSettings, RunSettings, RunState, RunStatus};
+use crate::runner::started_by::StartedBy;
+use crate::runner::store::RunTags;
 use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -138,7 +138,7 @@ impl RunService {
 
     /// A new run of run `src`'s case snapshot with its settings ([`Client::rerun`], ADR 0734 P3); the journal line is a
     /// `run_submitted` with `rerun_of`.
-    pub fn rerun(&self, src: &str, over: &rcfd_runner::client::RerunOptions) -> Result<String, String> {
+    pub fn rerun(&self, src: &str, over: &crate::runner::client::RerunOptions) -> Result<String, String> {
         self.rerun_at(src, over, None)
     }
 
@@ -146,15 +146,15 @@ impl RunService {
     pub fn rerun_at(
         &self,
         src: &str,
-        over: &rcfd_runner::client::RerunOptions,
+        over: &crate::runner::client::RerunOptions,
         site: Option<&str>,
     ) -> Result<String, String> {
         let id = match site {
             Some(s) => self.client.rerun_on_site(src, over, s, true)?,
             None => self.client.rerun(src, over)?,
         };
-        let rec = rcfd_runner::store::FsStore::new(self.client.project());
-        let rec = rcfd_runner::store::RunStore::read_record(&rec, &id).map_err(|e| format!("run {id}: {e}"))?;
+        let rec = crate::runner::store::FsStore::new(self.client.project());
+        let rec = crate::runner::store::RunStore::read_record(&rec, &id).map_err(|e| format!("run {id}: {e}"))?;
         let settings = RunSettings::of(&rec)?;
         let launch = LaunchSettings::of(&rec)?;
         self.submitted(
@@ -188,10 +188,10 @@ impl RunService {
         let root = self.client.project();
         let mut m = Map::new();
         m.insert("run".into(), json!(id));
-        let case_rel = rcfd_project::paths::rel_string(root, case)
+        let case_rel = crate::project::paths::rel_string(root, case)
             .or_else(|| {
                 let (r, c) = (root.canonicalize().ok()?, case.canonicalize().ok()?);
-                rcfd_project::paths::rel_string(&r, &c)
+                crate::project::paths::rel_string(&r, &c)
             })
             .unwrap_or_else(|| case.display().to_string());
         m.insert("case".into(), json!(case_rel));
@@ -310,7 +310,7 @@ impl Workspace {
     /// The case file at `path` read as `rcfd run` reads it, for its start plan.
     fn read_case(&self, path: &Path) -> Result<Case, RpcError> {
         let rel = self.rel(path);
-        let bytes = rcfd_project::atomic::read(path).map_err(crate::project_error)?;
+        let bytes = crate::project::atomic::read(path).map_err(crate::project_error)?;
         let text =
             std::str::from_utf8(&bytes).map_err(|e| err(VALIDATION, format!("{rel} is not UTF-8 text ({e})")))?;
         let root = self.project.root();
@@ -324,7 +324,7 @@ impl Workspace {
         let site = site_arg(args)?;
         if let Some(s) = &site {
             // the file's checks first, before a new case is written or the site's agent is started
-            let (file, entry) = rcfd_runner::site::sites::site(s).map_err(|e| err(BAD_STATE, format!("site: {e}")))?;
+            let (file, entry) = crate::runner::site::sites::site(s).map_err(|e| err(BAD_STATE, format!("site: {e}")))?;
             if !entry.assistant {
                 return Err(err(
                     BAD_STATE,
@@ -507,7 +507,7 @@ impl Workspace {
     }
 
     /// ADR 0840 D4: `start_run {case}` of a solid case file (its text has a top-level `materials`,
-    /// `rcfd_runner::mesh::solid_case`): parsed as one (1003 with its diagnostics), refused (-32602) with `set`, `store`
+    /// `crate::runner::mesh::solid_case`): parsed as one (1003 with its diagnostics), refused (-32602) with `set`, `store`
     /// `plan`, `run_time`, `dry_run`, `continue_from`, `max_steps` or `site`, else submitted with no plan and no entries;
     /// the reply `{run, case, state}`. `None` for every other start, which goes on as before.
     fn start_solid(&self, args: &Value, reason: &Option<String>) -> Result<Option<Value>, RpcError> {
@@ -520,10 +520,10 @@ impl Workspace {
         let Ok(path) = self.project.resolve(rel) else {
             return Ok(None);
         };
-        let Ok(bytes) = rcfd_project::atomic::read(&path) else {
+        let Ok(bytes) = crate::project::atomic::read(&path) else {
             return Ok(None);
         };
-        if !path.is_file() || !rcfd_runner::mesh::solid_case(&bytes, &path) {
+        if !path.is_file() || !crate::runner::mesh::solid_case(&bytes, &path) {
             return Ok(None);
         }
         let given = |k: &str| args.get(k).is_some_and(|v| !v.is_null());
@@ -670,12 +670,12 @@ impl Workspace {
             ));
         }
         let (src, dir) = self.run_arg(args, "from_run")?;
-        let rec: rcfd_project::RunRecord =
-            rcfd_project::atomic::read_json(&dir.join("run.json")).map_err(crate::project_error)?;
+        let rec: crate::project::RunRecord =
+            crate::project::atomic::read_json(&dir.join("run.json")).map_err(crate::project_error)?;
         RunSettings::of(&rec)
             .and_then(|_| LaunchSettings::of(&rec))
             .map_err(|e| err(VALIDATION, format!("run {src}: {e}")))?;
-        let over = rcfd_runner::client::RerunOptions {
+        let over = crate::runner::client::RerunOptions {
             priority: args
                 .get("priority")
                 .and_then(Value::as_i64)
@@ -705,7 +705,7 @@ impl Workspace {
 
     /// `list_sites` (ADR 0739): the sites of the user's sites file; nothing is started.
     pub(crate) fn list_sites(&self) -> Result<Value, RpcError> {
-        let (file, sites) = rcfd_runner::site::sites::load().map_err(|e| err(VALIDATION, e))?;
+        let (file, sites) = crate::runner::site::sites::load().map_err(|e| err(VALIDATION, e))?;
         let list: Vec<Value> = sites.iter().map(|(n, e)| e.listing(n)).collect();
         Ok(json!({"file": file.display().to_string(), "sites": list}))
     }
@@ -771,10 +771,10 @@ mod started_by_tests {
     /// Q-RL-2 (ADR 0801): a runner the service starts records its actor's client (cli, mcp) as started_by.
     #[test]
     fn the_actor_names_who_starts_the_runner() {
-        if std::env::var_os(rcfd_runner::started_by::ENV).is_some() {
+        if std::env::var_os(crate::runner::started_by::ENV).is_some() {
             eprintln!(
                 "skipped: {} is set in the test's environment",
-                rcfd_runner::started_by::ENV
+                crate::runner::started_by::ENV
             );
             return;
         }

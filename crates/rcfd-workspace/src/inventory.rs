@@ -26,7 +26,7 @@ use rcfd_fem::SolidMesh;
 use rcfd_io::native_mesh::{self, LayerStackRecord, NativeMesh};
 use rcfd_io::region_roles::guess_kind_assignment;
 use rcfd_mesh::{Mesh, PatchKind};
-use rcfd_project::atomic;
+use crate::project::atomic;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 

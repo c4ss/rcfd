@@ -14,7 +14,7 @@ use rcfd_mcp::McpServer;
 use rcfd_mesh::gen::{self, Grading};
 use rcfd_mesh::layering::{ExtrudedStack, LayerStack, Section};
 use rcfd_mesh::{Mesh, PatchKind};
-use rcfd_project::Project;
+use rcfd_workspace::project::Project;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};

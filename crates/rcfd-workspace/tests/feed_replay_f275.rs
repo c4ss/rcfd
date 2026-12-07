@@ -1,8 +1,8 @@
 //! ADR 0195 C5-F (P7, ADR 0188 Q7 (b)): `read_feed {from_seq}` replays the project journal from its start, so a reader
 //! made later sees what happened before it; each entry is the one a live feed gave for the same line, without `n`.
 
-use rcfd_project::records::hash_bytes;
-use rcfd_project::Project;
+use rcfd_workspace::project::records::hash_bytes;
+use rcfd_workspace::project::Project;
 use rcfd_workspace::feed::{Feed, JOURNAL};
 use rcfd_workspace::journal::{Actor, MCP};
 use rcfd_workspace::{Answer, RpcError, Workspace};

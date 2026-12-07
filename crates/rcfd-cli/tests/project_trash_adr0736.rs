@@ -3,8 +3,8 @@
 //! base is refused (exit 1, code 1200) and with its hash moved; C3 empty-trash removes for good; C4 usage errors exit 2;
 //! the journal lines name the actor `cli`.
 
-use rcfd_project::records::{RunState, RunStatus};
-use rcfd_project::Project;
+use rcfd_workspace::project::records::{RunState, RunStatus};
+use rcfd_workspace::project::Project;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -116,7 +116,7 @@ fn c2_case_needs_its_base() {
     let e: Value = serde_json::from_slice(&o.stderr).unwrap();
     assert_eq!(e["code"], 1200);
     assert!(dir.join("cases/a.toml").is_file());
-    let h = rcfd_project::records::hash_bytes(&std::fs::read(dir.join("cases/a.toml")).unwrap());
+    let h = rcfd_workspace::project::records::hash_bytes(&std::fs::read(dir.join("cases/a.toml")).unwrap());
     let r = json_out(&rcfd(&[
         "project",
         "trash",

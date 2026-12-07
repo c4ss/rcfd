@@ -2,8 +2,8 @@
 //! `status.json` pairs: a full key matches, each of the six items changed alone does not; failed and cancelled runs are not
 //! adopted; a finished match before a newer queued one, of two queued ones the newer.
 
-use rcfd_runner::records::{LaunchSettings, RunRecord, RunState, RunStatus};
-use rcfd_runner::store::RunTags;
+use rcfd_workspace::runner::records::{LaunchSettings, RunRecord, RunState, RunStatus};
+use rcfd_workspace::runner::store::RunTags;
 use rcfd_workspace::design::{choose, RunKey};
 use serde_json::{json, Value};
 
