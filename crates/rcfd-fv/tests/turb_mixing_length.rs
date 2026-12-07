@@ -4,8 +4,8 @@
 mod common;
 
 use common::sgs::{ctx, set_exact_bc};
-use rcfd_fv::turb::create_model;
 use rcfd_fv::turb::zeroeq::{mixing_length, nikuradse_l_over_r, MixingProfile};
+use rcfd_fv::turb::{ModelKind, TurbulenceModel};
 use rcfd_fv::{FvGeometry, VectorField};
 use rcfd_mesh::gen::box_2d;
 use std::sync::Arc;
@@ -50,7 +50,7 @@ fn ml2_model_on_a_linear_shear_field() {
         c.length_scale = r;
         c.mixing_profile = profile;
         c.wall_damping = damping;
-        let mut m = create_model("mixing_length", &c).unwrap();
+        let mut m = TurbulenceModel::new(ModelKind::MixingLength, &c).unwrap();
         m.update(&u, &[]);
         let mut worst = 0.0_f64;
         for i in 0..cc.len() {

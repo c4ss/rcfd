@@ -9,7 +9,7 @@ use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
 use rcfd_fv::turb::rsm::{
     body_force_from_cells, homogeneous_rates, min_eigenvalue, pressure_strain, production, stabilisation, trace, Sym,
 };
-use rcfd_fv::turb::{create_model, PressureStrain, ReynoldsStress, RsmCoefficients};
+use rcfd_fv::turb::{ModelKind, PressureStrain, ReynoldsStress, RsmCoefficients, TurbulenceModel};
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
 use rcfd_mesh::gen::box_2d;
 use std::f64::consts::PI;
@@ -354,7 +354,7 @@ fn c8_two_way_coupling_smoke() {
     let mut c = ctx(&geom, 0.05, &[]);
     c.k0 = 0.05;
     c.eps0 = 0.1;
-    let mut m = create_model("rsm", &c).unwrap();
+    let mut m = TurbulenceModel::new(ModelKind::Rsm, &c).unwrap();
     let ke0 = s.kinetic_energy();
     let mut ups = 0;
     let mut prev = ke0;

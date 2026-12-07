@@ -14,7 +14,7 @@ use rcfd_fv::gradient::green_gauss;
 use rcfd_fv::turb::rsm::{homogeneous_rates, new_rsm, stabilisation, tensor_divergence, trace};
 use rcfd_fv::turb::sa::{fv2, fw, r_function, s_tilde};
 use rcfd_fv::turb::{
-    create_model, wall_cell_sources, KEpsilon, KEpsilonVariant, MixingProfile, ModelContext, ReynoldsStress, SLimiter,
+    wall_cell_sources, KEpsilon, KEpsilonVariant, MixingProfile, ModelContext, ModelKind, ReynoldsStress, SLimiter,
     SaWallMode, SeamDiffusivity, SpalartAllmaras, TurbulenceModel, WallTreatment,
 };
 use rcfd_fv::{FvGeometry, ScalarField, VectorField, ZeroGradient};
@@ -25,13 +25,13 @@ use turb_transient_common::*;
 
 const NU: f64 = 0.1;
 /// The models of F2, G2 and R3'.
-const MODELS: [&str; 6] = [
-    "k_epsilon",
-    "spalart_allmaras",
-    "smagorinsky",
-    "wale",
-    "mixing_length",
-    "rsm",
+const MODELS: [ModelKind; 6] = [
+    ModelKind::KEpsilon,
+    ModelKind::SpalartAllmaras,
+    ModelKind::Smagorinsky,
+    ModelKind::Wale,
+    ModelKind::MixingLength,
+    ModelKind::Rsm,
 ];
 
 const MESHES: [Mesh; 3] = [Mesh::Box, Mesh::Sec, Mesh::GBox];
@@ -86,18 +86,18 @@ fn g_velocity(geom: &FvGeometry) -> VectorField {
 // ---------------------------------------------------------------------------------------------------------------
 
 /// `nu_face` of the F state in `owner` and in `pair` mode (the same model state), and the model's `nut`.
-fn face_viscosities(key: &str, mesh: Mesh) -> (Arc<FvGeometry>, Vec<f64>, Vec<f64>, Vec<f64>) {
+fn face_viscosities(key: ModelKind, mesh: Mesh) -> (Arc<FvGeometry>, Vec<f64>, Vec<f64>, Vec<f64>) {
     let geom = geometry(mesh);
-    let mut m = create_model(key, &ctx(&geom, mesh)).unwrap();
+    let mut m = TurbulenceModel::new(key, &ctx(&geom, mesh)).unwrap();
     m.initialize_from_nut(&nut_field(&geom, mesh));
     let owner = m.nu_face();
-    m.set_option("periodic_diffusivity", "pair")
+    m.set_periodic_diffusivity(SeamDiffusivity::Pair)
         .unwrap_or_else(|e| panic!("F2 {key} {mesh:?}: pair refused: {e}"));
     let pair = m.nu_face();
     (geom, m.nut().to_vec(), owner, pair)
 }
 
-fn f2(key: &str, mesh: Mesh) {
+fn f2(key: ModelKind, mesh: Mesh) {
     let (geom, nut, owner, pair) = face_viscosities(key, mesh);
     let own = geom.mesh.owner();
     let seam = seam_faces(&geom);
@@ -213,17 +213,17 @@ fn r3_a_broken_seam_map_is_refused_by_every_model() {
     map[0] = map[1];
     let geom = Arc::new(g);
     for key in MODELS {
-        let mut m = create_model(key, &ctx(&geom, Mesh::Box)).unwrap();
+        let mut m = TurbulenceModel::new(key, &ctx(&geom, Mesh::Box)).unwrap();
         m.initialize_from_nut(&nut_field(&geom, Mesh::Box));
         let before = m.nu_face();
         let e = m
-            .set_option("periodic_diffusivity", "pair")
+            .set_periodic_diffusivity(SeamDiffusivity::Pair)
             .expect_err("R3': pair accepted a broken map");
         let after = m.nu_face();
         let same = before.iter().zip(&after).all(|(a, b)| a.to_bits() == b.to_bits());
         println!("R3' {key}: set_option(pair): {e}; nu_face unchanged: {same}");
         assert!(same, "R3' {key}: the refused option changed nu_face");
-        m.set_option("periodic_diffusivity", "owner")
+        m.set_periodic_diffusivity(SeamDiffusivity::Owner)
             .unwrap_or_else(|e| panic!("R3' {key}: owner refused: {e}"));
     }
 }
@@ -238,7 +238,7 @@ fn m1_run(mesh: Mesh, pair: bool) -> [f64; 2] {
     let mut m: ReynoldsStress = new_rsm(&ctx(&geom, mesh)).unwrap();
     m.initialize_from_nut(&nut_field(&geom, mesh));
     if pair {
-        TurbulenceModel::set_option(&mut m, "periodic_diffusivity", "pair").unwrap();
+        m.set_periodic_diffusivity(SeamDiffusivity::Pair).unwrap();
     }
     let u = g_velocity(&geom);
     let src = m.momentum_source(&u);

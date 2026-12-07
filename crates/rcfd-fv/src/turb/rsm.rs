@@ -22,7 +22,7 @@ use crate::pressure::face_interpolate;
 use crate::simple::BodyForce;
 use crate::turb::eddy::{effective_viscosity, SeamPairs};
 use crate::turb::kepsilon::velocity_gradient;
-use crate::turb::model::{CoefficientInfo, ModelContext, TurbulenceModel};
+use crate::turb::model::{errors_or_ok, out_of_range, CoefficientErrors, CoefficientInfo, ModelContext};
 use crate::{FvGeometry, ScalarField, VectorField};
 use rcfd_core::{Error, Result};
 use std::sync::Arc;
@@ -490,7 +490,7 @@ impl ReynoldsStress {
         self.old.push(self.eps.values.clone());
     }
 
-    /// One sweep (see [`TurbulenceModel::update`]).
+    /// One sweep (see [`crate::turb::TurbulenceModel::update`]).
     #[allow(
         clippy::too_many_lines,
         reason = "one sequential numerical procedure whose phases share many locals"
@@ -652,100 +652,49 @@ pub fn body_force_from_cells(geom: &FvGeometry, a: &[[f64; 3]]) -> BodyForce {
     BodyForce { cell: a.to_vec(), face }
 }
 
-impl TurbulenceModel for ReynoldsStress {
-    fn key(&self) -> &'static str {
-        "rsm"
-    }
-    fn update(&mut self, u: &VectorField, phi: &[f64]) -> f64 {
-        ReynoldsStress::update(self, u, phi)
-    }
-    fn nu_face(&self) -> Vec<f64> {
+impl ReynoldsStress {
+    /// Effective face viscosity `nu + nu_t` (one value per periodic pair when it is set).
+    pub fn nu_face(&self) -> Vec<f64> {
         let mut v = effective_viscosity(&self.geom, self.nu, &self.nut, &[]);
-        // one value per periodic pair when it is set
         self.seam.apply(&self.geom, self.nu, &self.nut, &mut v);
         v
     }
-    fn nut(&self) -> &[f64] {
+    /// The stabilising eddy viscosity of the cells.
+    pub fn nut(&self) -> &[f64] {
         &self.nut
     }
-    fn wall_distance(&self) -> &[f64] {
+    /// No wall distance (zeros): the model has no wall treatment.
+    pub fn wall_distance(&self) -> &[f64] {
         &self.zeros
     }
-    fn scalars(&self) -> Vec<(&'static str, &ScalarField)> {
+    /// The six stresses and epsilon with their field names.
+    pub fn scalars(&self) -> Vec<(&'static str, &ScalarField)> {
         let mut v: Vec<(&'static str, &ScalarField)> = NAMES[..6].iter().copied().zip(self.r.iter()).collect();
         v.push((NAMES[6], &self.eps));
         v
     }
-    fn scalar_mut(&mut self, name: &str) -> Option<&mut ScalarField> {
+    /// A stress or epsilon by field name.
+    pub fn scalar_mut(&mut self, name: &str) -> Option<&mut ScalarField> {
         if name == NAMES[6] {
             return Some(&mut self.eps);
         }
         NAMES[..6].iter().position(|n| *n == name).map(|i| &mut self.r[i])
     }
-    fn y_plus_faces(&self) -> Vec<f64> {
-        Vec::new()
-    }
-    fn wall_faces(&self) -> Vec<usize> {
-        Vec::new()
-    }
-    fn coefficients(&self) -> Vec<CoefficientInfo> {
-        rsm_infos(self.coef)
-    }
-    fn set_coefficient(&mut self, name: &str, value: f64) -> std::result::Result<(), String> {
-        let infos = self.coefficients();
-        let c = infos
-            .iter()
-            .find(|c| c.name == name)
-            .ok_or_else(|| format!("unknown coefficient '{name}'"))?;
-        if !value.is_finite() || value < c.min || value > c.max {
-            return Err(format!("{name} = {value} is outside [{}, {}]", c.min, c.max));
-        }
-        let cf = &mut self.coef;
-        match name {
-            "c1" => cf.c1 = value,
-            "c1s" => cf.c1s = value,
-            "c2" => cf.c2 = value,
-            "c3" => cf.c3 = value,
-            "c3s" => cf.c3s = value,
-            "c4" => cf.c4 = value,
-            "c5" => cf.c5 = value,
-            "c1_lrr" => cf.c1_lrr = value,
-            "c2_lrr" => cf.c2_lrr = value,
-            "ce1" => cf.ce1 = value,
-            "ce2_ssg" => cf.ce2_ssg = value,
-            "ce2_lrr" => cf.ce2_lrr = value,
-            "c_s" => cf.c_s = value,
-            "c_eps" => cf.c_eps = value,
-            _ => cf.c_mu = value,
-        }
+    /// Set the coefficients; every out-of-range one is reported as `(name, reason)` in list order, and with any refusal the
+    /// model is unchanged.
+    pub fn set_coefficients(&mut self, c: RsmCoefficients) -> std::result::Result<(), CoefficientErrors> {
+        errors_or_ok(out_of_range(&rsm_infos(c)))?;
+        self.coef = c;
         self.refresh_nut();
         Ok(())
     }
-    fn initialize_from_nut(&mut self, nut: &[f64]) {
+    /// Start from the eddy viscosity of another model (epsilon from `C_mu k^2 / nu_t`).
+    pub fn initialize_from_nut(&mut self, nut: &[f64]) {
         for (c, &v) in nut.iter().enumerate() {
             let k = self.k(c).max(1e-30);
             self.eps.values[c] = (self.coef.c_mu * k * k / v.max(1e-30)).max(1e-30);
         }
         self.refresh_nut();
-    }
-    fn begin_step(&mut self, dt: f64) {
-        ReynoldsStress::begin_step(self, dt);
-    }
-    fn set_option(&mut self, name: &str, value: &str) -> std::result::Result<(), String> {
-        match (name, value) {
-            // one diffusivity per periodic seam pair
-            ("periodic_diffusivity", v) => return self.seam.set_option(&self.geom, v),
-            ("pressure_strain", "ssg") => self.ps = PressureStrain::Ssg,
-            ("pressure_strain", "lrr_ip") => self.ps = PressureStrain::LrrIp,
-            ("pressure_strain", v) => {
-                return Err(format!("'{v}' is not a valid value of the option 'pressure_strain'"))
-            }
-            _ => return Err(format!("the model 'rsm' has no option '{name}'")),
-        }
-        Ok(())
-    }
-    fn momentum_source(&self, u: &VectorField) -> Option<Vec<[f64; 3]>> {
-        Some(ReynoldsStress::momentum_source(self, u))
     }
 }
 

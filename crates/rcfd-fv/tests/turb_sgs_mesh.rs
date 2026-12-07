@@ -5,7 +5,7 @@ mod common;
 
 use common::sgs::{ctx, set_exact_bc};
 use rcfd_fv::turb::les::{smagorinsky_nu, wale_nu};
-use rcfd_fv::turb::{create_model, TurbulenceModel};
+use rcfd_fv::turb::{ModelKind, TurbulenceModel};
 use rcfd_fv::{FvGeometry, VectorField};
 use rcfd_mesh::gen::{box_2d, box_mesh, Grading};
 use std::sync::Arc;
@@ -39,14 +39,14 @@ fn max_rel(a: &[f64], b: &[f64]) -> f64 {
 fn s2a_s2b_model_matches_closed_form_on_a_linear_field() {
     let (geom, u) = linear_case(G);
     let vol = geom.mesh.cell_volumes().to_vec();
-    for key in ["smagorinsky", "wale"] {
-        let mut m = create_model(key, &ctx(&geom, 0.01, &[])).unwrap();
+    for key in [ModelKind::Smagorinsky, ModelKind::Wale] {
+        let mut m = TurbulenceModel::new(key, &ctx(&geom, 0.01, &[])).unwrap();
         m.update(&u, &[]);
         let expect: Vec<f64> = vol
             .iter()
             .map(|&v| {
                 let d = v.cbrt();
-                if key == "wale" {
+                if key == ModelKind::Wale {
                     wale_nu(&G, d, 0.325)
                 } else {
                     smagorinsky_nu(&G, d, 0.17)
@@ -72,7 +72,7 @@ fn s2a_s2b_model_matches_closed_form_on_a_linear_field() {
         println!("S2b {key}: max face viscosity error {worst:.3e}");
         assert!(worst <= 1e-12);
         // with every patch a wall the boundary faces are exactly nu
-        let mut mw = create_model(key, &ctx(&geom, 0.01, &PATCHES)).unwrap();
+        let mut mw = TurbulenceModel::new(key, &ctx(&geom, 0.01, &PATCHES)).unwrap();
         mw.update(&u, &[]);
         let nufw = mw.nu_face();
         for (f, &nf) in nufw.iter().enumerate().skip(geom.n_internal) {
@@ -89,8 +89,8 @@ fn s2c_uniform_flow_and_rigid_rotation() {
         *v = [0.7, -0.2, 0.1];
     }
     set_exact_bc(&mut u, &geom, &PATCHES, &|_| [0.7, -0.2, 0.1]);
-    for key in ["smagorinsky", "wale"] {
-        let mut m = create_model(key, &ctx(&geom, 0.01, &[])).unwrap();
+    for key in [ModelKind::Smagorinsky, ModelKind::Wale] {
+        let mut m = TurbulenceModel::new(key, &ctx(&geom, 0.01, &[])).unwrap();
         m.update(&u, &[]);
         let mx = m.nut().iter().fold(0.0_f64, |a, &b| a.max(b.abs()));
         println!("S2c uniform {key}: max {mx:.3e}");
@@ -98,12 +98,12 @@ fn s2c_uniform_flow_and_rigid_rotation() {
     }
     let rot = [[0.0, -3.0, 0.0], [3.0, 0.0, 0.0], [0.0; 3]];
     let (geom, u) = linear_case(rot);
-    let mut ms = create_model("smagorinsky", &ctx(&geom, 0.01, &[])).unwrap();
+    let mut ms = TurbulenceModel::new(ModelKind::Smagorinsky, &ctx(&geom, 0.01, &[])).unwrap();
     ms.update(&u, &[]);
     let mx = ms.nut().iter().fold(0.0_f64, |a, &b| a.max(b.abs()));
     println!("S2c rotation smagorinsky max {mx:.3e}");
     assert!(mx <= 1e-12);
-    let mut mw = create_model("wale", &ctx(&geom, 0.01, &[])).unwrap();
+    let mut mw = TurbulenceModel::new(ModelKind::Wale, &ctx(&geom, 0.01, &[])).unwrap();
     mw.update(&u, &[]);
     let expect: Vec<f64> = geom
         .mesh
@@ -125,7 +125,7 @@ fn s3_van_driest_wiring() {
     set_exact_bc(&mut u, &geom, &["ymin", "ymax"], &|x| [gamma * x[1], 0.0, 0.0]);
     let mut c = ctx(&geom, nu, &["ymin", "ymax"]);
     c.wall_damping = true;
-    let mut m = create_model("smagorinsky", &c).unwrap();
+    let mut m = TurbulenceModel::new(ModelKind::Smagorinsky, &c).unwrap();
     m.update(&u, &[]);
     let (cc, vol) = (geom.mesh.cell_centres(), geom.mesh.cell_volumes());
     let utau = (nu * gamma).sqrt();
@@ -147,5 +147,4 @@ fn s3_van_driest_wiring() {
     let want = 0.5 * (1.0 / 16.0) * utau / nu;
     assert!(yp.iter().all(|&v| (v - want).abs() < 1e-12 * want), "{yp:?} vs {want}");
     let _ = peak;
-    let _: &dyn TurbulenceModel = m.as_ref();
 }
