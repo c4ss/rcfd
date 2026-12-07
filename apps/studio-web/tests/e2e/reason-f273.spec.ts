@@ -2,7 +2,7 @@
 // line and in the process view's rows on Claude's canvas. The packaged Studio has a copy of the quick-start project
 // open; the test is the MCP client Claude Code would be: it spawns `rcfd-mcp --project <folder>` and makes
 import { expect, test, type Page } from '@playwright/test';
-import { appendFileSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { type Studio } from '../support/studio.js';
 import { copyExample, findMcp, NO_MCP, scratch } from '../support/project.js';
@@ -18,7 +18,6 @@ const LIMIT_MS = 4 * FEED_POLL_MS;
 const CASE = 'cases/why-cavity.toml';
 const VIEW = { version: 1, title: 'Why of the cavity', panels: [{ kind: 'process', case: CASE }] };
 const MARKUP = '<b>bold</b> & "q" <i>';
-const LONG = 'why '.repeat(150);
 
 type Json = Record<string, unknown>;
 
@@ -105,16 +104,6 @@ async function rowsShow(t0: number, n: number): Promise<number> {
     { polling: 10, timeout: 30_000 },
   );
   return Date.now() - t0;
-}
-
-/** Appends a journal line by hand, as the server's actor would write it, with the given reason. */
-function appendLine(reason: unknown): number {
-  const lines = journal();
-  const last = [...lines].reverse().find((l) => (l['actor'] as Json | undefined)?.['client'] === 'mcp')!;
-  const seq = Math.max(...lines.map((l) => Number(l['seq'] ?? 0))) + 1;
-  const t = new Date().toISOString().replace(/\.(\d{3})Z$/, '.$1000000Z');
-  appendFileSync(path.join(quick, '.rcfd', 'edits.jsonl'), `${JSON.stringify({ kind: 'edit', t, seq, path: CASE, who: 'edit_case', actor: last['actor'], reason })}\n`);
-  return Date.now();
 }
 
 test.beforeAll(async () => {
