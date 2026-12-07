@@ -102,15 +102,11 @@ fn twin_perturbed() -> Material {
     twin_of(&nhc_perturbed())
 }
 
-/// The material of a model and what is done with the setting of ADR 0584.
+/// The material of a model.
 #[derive(Clone, Copy, PartialEq)]
 enum Which {
-    /// The hyperelastic material by default: the setter is never called (ADR 0746 D1).
+    /// The hyperelastic material (ADR 0746 D1).
     Hyper,
-    /// The hyperelastic material with `set_hyperelastic_structures(true)` (E).
-    HyperSet,
-    /// The hyperelastic material with `set_hyperelastic_structures(true)`, then `(false)` (E).
-    HyperSetUnset,
     /// The isotropic twin.
     Twin,
     /// The twin of the perturbed energy (C).
@@ -119,21 +115,9 @@ enum Which {
 
 fn material(w: Which) -> Material {
     match w {
-        Which::Hyper | Which::HyperSet | Which::HyperSetUnset => hyper(),
+        Which::Hyper => hyper(),
         Which::Twin => twin(),
         Which::Perturbed => twin_perturbed(),
-    }
-}
-
-/// Calls the setter only for the two variants of E; for every other model it is never called.
-fn setting(m: &mut SolidModel, w: Which) {
-    match w {
-        Which::HyperSet => m.set_hyperelastic_structures(true),
-        Which::HyperSetUnset => {
-            m.set_hyperelastic_structures(true);
-            m.set_hyperelastic_structures(false);
-        }
-        Which::Hyper | Which::Twin | Which::Perturbed => {}
     }
 }
 
@@ -160,7 +144,6 @@ fn beam_b(w: Which, loads: bool) -> SolidModel {
     mesh.add_node_set("mid", vec![5]).unwrap();
     let mut m = SolidModel::new(mesh);
     m.add_material("all", material(w)).unwrap();
-    setting(&mut m, w);
     for c in 0..6 {
         m.add_constraint(Constraint::displacement("x0", c, 0.0)).unwrap();
     }
@@ -211,7 +194,6 @@ fn plate(w: Which, tri: bool, loads: bool) -> SolidModel {
     mesh.add_node_set("c", vec![pidx(NX, NY)]).unwrap();
     let mut m = SolidModel::new(mesh);
     m.add_material("all", material(w)).unwrap();
-    setting(&mut m, w);
     for c in 0..6 {
         m.add_constraint(Constraint::displacement("x0", c, 0.0)).unwrap();
     }
@@ -332,7 +314,6 @@ fn sector(w: Which, kind: ElementKind, loads: bool) -> SolidModel {
     }
     let mut m = SolidModel::new(mesh);
     m.add_material("all", material(w)).unwrap();
-    setting(&mut m, w);
     for c in 0..6 {
         m.add_constraint(Constraint::displacement("clamp", c, 0.0)).unwrap();
     }
@@ -401,10 +382,6 @@ fn shapes(a: &[Vec<f64>], b: &[Vec<f64>]) -> f64 {
         worst = worst.max(e);
     }
     worst
-}
-
-fn bits_equal(a: &[f64], b: &[f64]) -> bool {
-    a.len() == b.len() && !a.is_empty() && a.iter().zip(b).all(|(x, y)| x.to_bits() == y.to_bits())
 }
 
 fn modal_print(name: &str, a: &ModalResult, b: &ModalResult) {
@@ -945,15 +922,6 @@ fn n1_to_n4_after_adr0746() {
         );
     }
     adr0584::n2_n3_n4(&mut c);
-    // K-0584, the last part (ADR 0746 D2): the setter stores the value and the getter returns it.
-    let mut m = beam_b(Which::Hyper, false);
-    let before = m.hyperelastic_structures();
-    m.set_hyperelastic_structures(true);
-    c.holds(
-        "K-0584 the getter returns false by default and true after set(true)",
-        !before && m.hyperelastic_structures(),
-        "",
-    );
     c.finish();
 }
 
@@ -1004,10 +972,9 @@ mod adr0584 {
     }
 
     /// Beam B clamped at `x0`, with the material; `loads` adds the static loads of D3.
-    fn beam_b(material: Material, opt_in: bool, loads: bool) -> SolidModel {
+    fn beam_b(material: Material, loads: bool) -> SolidModel {
         let mut m = SolidModel::new(beam_mesh(10));
         m.add_material("all", material).unwrap();
-        m.set_hyperelastic_structures(opt_in);
         for c in 0..6 {
             m.add_constraint(Constraint::displacement("x0", c, 0.0)).unwrap();
         }
@@ -1021,7 +988,7 @@ mod adr0584 {
 
     /// Plate P4 (`tri = false`) or P3: `[0, 1] x [0, 0.6]`, `10 x 6` cells, `shell(0.01)`, the column `x = 0` clamped, the
     /// corner `(1, 0.6)` set `c`; `loads` adds the static loads of D3.
-    fn plate(material: Material, tri: bool, opt_in: bool, loads: bool) -> SolidModel {
+    fn plate(material: Material, tri: bool, loads: bool) -> SolidModel {
         let (nx, ny, lx, ly) = (10usize, 6usize, 1.0, 0.6);
         let idx = |i: usize, j: usize| j * (nx + 1) + i;
         let mut nodes = Vec::new();
@@ -1051,7 +1018,6 @@ mod adr0584 {
         mesh.add_node_set("c", vec![idx(nx, ny)]).unwrap();
         let mut m = SolidModel::new(mesh);
         m.add_material("all", material).unwrap();
-        m.set_hyperelastic_structures(opt_in);
         for c in 0..6 {
             m.add_constraint(Constraint::displacement("x0", c, 0.0)).unwrap();
         }
@@ -1070,7 +1036,7 @@ mod adr0584 {
     /// The rows N2, N3 and N4 of `n1_to_n4_settings_and_refusals`, as they are there.
     pub fn n2_n3_n4(c: &mut Checks) {
         // N2: with the setting a temperature load stays refused.
-        let mut m = beam_b(hyper(nhc()), true, true);
+        let mut m = beam_b(hyper(nhc()), true);
         let nn = m.mesh().nodes().len();
         m.add_load(Load::temperature(vec![303.0; nn], 293.0)).unwrap();
         let r = solve_static(&m, &StaticOptions::default());
@@ -1082,15 +1048,11 @@ mod adr0584 {
         // N3: the setting does not change an isotropic model.
         let iso = twin(&nhc());
         for (name, on, off) in [
-            (
-                "Beam2",
-                beam_b(iso.clone(), true, true),
-                beam_b(iso.clone(), false, true),
-            ),
+            ("Beam2", beam_b(iso.clone(), true), beam_b(iso.clone(), true)),
             (
                 "Shell4",
-                plate(iso.clone(), false, true, true),
-                plate(iso.clone(), false, false, true),
+                plate(iso.clone(), false, true),
+                plate(iso.clone(), false, true),
             ),
         ] {
             let a = solve_static(&on, &StaticOptions::default()).unwrap();
@@ -1110,9 +1072,6 @@ mod adr0584 {
                 .all(|(x, y)| x.to_bits() == y.to_bits());
             c.holds(&format!("N3 {name} eigenvalue bits"), same, "");
         }
-        // N4: the default.
-        let m = SolidModel::new(beam_mesh(2));
-        c.holds("N4 hyperelastic_structures() default", !m.hyperelastic_structures(), "");
     }
 }
 
@@ -1280,93 +1239,6 @@ fn x_mp_p3_mpc_transformation_by_default() {
     c.finish();
 }
 
-// ----------------------------------------------------------------------------------------------- E: the setting is a no-op
-
-/// The values of E for the hyperelastic model `w`: name and values, in a fixed order. `omega` is the speed of RO-B.
-fn e_values(w: Which, omega: f64) -> Vec<(&'static str, Vec<f64>)> {
-    let st = |m: &SolidModel| {
-        solve_static(m, &StaticOptions::default())
-            .unwrap()
-            .displacement_values()
-            .to_vec()
-    };
-    let ev = |m: &SolidModel| modal_analysis(m, &modal_opts(6)).unwrap().eigenvalues;
-    let mut out = vec![
-        ("solve_static Beam B", st(&beam_b(w, true))),
-        ("solve_static P4", st(&plate(w, false, true))),
-        ("solve_static P3", st(&plate(w, true, true))),
-        ("modal_analysis Beam B", ev(&beam_b(w, false))),
-        ("modal_analysis P4", ev(&plate(w, false, false))),
-    ];
-    let cy = solve_static_mpc(
-        &sector(w, ElementKind::Shell4, true),
-        &[],
-        &[],
-        &[],
-        &StaticOptions::default(),
-    )
-    .unwrap();
-    out.push(("CY-S-Q4", cy.result.displacement_values().to_vec()));
-    let b = beam_b(w, false);
-    let o = RotatingOptions::new(6).modal(modal_opts(6));
-    let part = RotatingPart::new(&b, [0.0, 0.0, 1.0], [0.0; 3], &o).unwrap();
-    match part.modes(omega).unwrap() {
-        SpeedModes::Modes(r) => out.push(("RO-B", r.eigenvalues)),
-        other => panic!("RO-B: no modes at Omega: {other:?}"),
-    }
-    let part = reduce(&beam_b(w, true), "xl", &CmsOptions::new(4)).unwrap();
-    out.push(("CM-B stiffness", part.stiffness().to_vec()));
-    out.push(("CM-B mass", part.mass().to_vec()));
-    out.push(("CM-B load", part.load().to_vec()));
-    let mp = solve_static_mpc(
-        &plate_mpc(w, false),
-        &[],
-        &[],
-        &reference_load(),
-        &StaticOptions::default(),
-    )
-    .unwrap();
-    out.push(("MP-P4", mpc_flat(&mp)));
-    let wm = match w {
-        Which::HyperSet => wheel::sector_of(wheel::default_options(), wheel::hyper(), true),
-        Which::HyperSetUnset => {
-            let mut m = wheel::sector_of(wheel::default_options(), wheel::hyper(), true);
-            m.set_hyperelastic_structures(false);
-            m
-        }
-        _ => wheel::sector_by_default(wheel::hyper()),
-    };
-    let r = modal_analysis_harmonic(&wm, &[], 0, &wheel::modal_options(4)).unwrap();
-    out.push(("W k = 0", r.eigenvalues));
-    out
-}
-
-#[test]
-fn e_the_setting_is_a_no_op() {
-    let mut c = Checks::new();
-    // The speed of RO-B (ADR 0593 D3): 0.2 sqrt(lambda_1) of the twin at rest.
-    let t = beam_b(Which::Twin, false);
-    let o = RotatingOptions::new(6).modal(modal_opts(6));
-    let l1 = rest_lambda(&RotatingPart::new(&t, [0.0, 0.0, 1.0], [0.0; 3], &o).unwrap()).unwrap();
-    let omega = 0.2 * l1.sqrt();
-    let default = e_values(Which::Hyper, omega);
-    for (label, w) in [
-        ("set(true)", Which::HyperSet),
-        ("set(true), set(false)", Which::HyperSetUnset),
-    ] {
-        let other = e_values(w, omega);
-        assert_eq!(default.len(), other.len());
-        for ((name, a), (_, b)) in default.iter().zip(&other) {
-            c.holds(
-                &format!("E {name}: the default against {label}"),
-                bits_equal(a, b),
-                &format!("{} values, bits equal", a.len()),
-            );
-        }
-    }
-    c.finish();
-}
-
 // ----------------------------------------------------------------------------------------------- N-T, C
 
 #[test]
@@ -1423,10 +1295,6 @@ fn c_perturbed_twin_is_seen_by_default() {
     c.finish();
 }
 
-// ----------------------------------------------------------------------------------------------- T4 restated: A-W, K-0744
-
-/// The wheel sector W of ADR 0595 with the shells option alone and the rows AB-a, H-D, H-T of
-/// `sa_cyclic_beams_default_adr0744.rs` (ADR 0744), the builders copied.
 mod wheel {
     use rcfd_fem::beam;
     use rcfd_fem::cyclic::modal_analysis_harmonic;
@@ -1517,11 +1385,10 @@ mod wheel {
         }
     }
 
-    /// W with the material `material` and the setting `SolidModel::set_hyperelastic_structures(setting)` (H-T).
-    pub fn sector_of(options: CyclicOptions, material: Material, setting: bool) -> SolidModel {
+    /// W with the material `material` (H-T).
+    pub fn sector_of(options: CyclicOptions, material: Material) -> SolidModel {
         let mut m = SolidModel::new(sector_mesh());
         m.add_material("all", material).unwrap();
-        m.set_hyperelastic_structures(setting);
         clamp(&mut m);
         m.add_constraint(Constraint::cyclic_with("low", "high", axis(), ORIGIN, N, options))
             .unwrap();
@@ -1635,7 +1502,6 @@ mod wheel {
         mesh.add_node_set("xl", vec![n]).unwrap();
         let mut m = SolidModel::new(mesh);
         m.add_material("all", hyper()).unwrap();
-        m.set_hyperelastic_structures(true);
         for c in 0..6 {
             m.add_constraint(Constraint::displacement("x0", c, 0.0)).unwrap();
         }
@@ -1668,8 +1534,8 @@ mod wheel {
             format!("{worst:.4e}"),
         );
         // H-T: W, hyperelastic with the setting, against the twin.
-        let h = sector_of(default_options(), hyper(), true);
-        let t = sector_of(default_options(), twin(), false);
+        let h = sector_of(default_options(), hyper());
+        let t = sector_of(default_options(), twin());
         let worst = against_the_twin("H-T", &h, &t);
         hold(
             "H-T max |lambda_h / lambda_t - 1| (limit <= 1e-10)",

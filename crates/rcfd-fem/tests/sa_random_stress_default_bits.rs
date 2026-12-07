@@ -124,7 +124,7 @@ fn digests() -> Vec<u64> {
             out.push(fnv(channel_words(&r)));
         }
     }
-    // spectral_response_cross: the general loop on a constant real coherence and on a complex pure delay.
+    // spectral_response_cross on a constant real coherence and on a complex pure delay.
     let flat3 = vec![Spectrum::flat(10.0, 900.0, 2.0).unwrap(); 3];
     let real = CrossSpectrum::coherent(flat3.clone(), Coherence::constant(rho.to_vec()).unwrap()).unwrap();
     let delay = CrossSpectrum::coherent(
@@ -137,8 +137,7 @@ fn digests() -> Vec<u64> {
     .unwrap();
     for cs in [&real, &delay] {
         for group in [1, 3] {
-            let r =
-                spectral_response_cross(&ch, cs, &SpectralOptions::default().group(group).real_route(false)).unwrap();
+            let r = spectral_response_cross(&ch, cs, &SpectralOptions::default().group(group)).unwrap();
             out.push(fnv(channel_words(&r)));
         }
     }

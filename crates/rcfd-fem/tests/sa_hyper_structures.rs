@@ -103,10 +103,9 @@ fn beam_mesh(n: usize) -> SolidMesh {
 }
 
 /// Beam B clamped at `x0`, with the material; `loads` adds the static loads of D3.
-fn beam_b(material: Material, opt_in: bool, loads: bool) -> SolidModel {
+fn beam_b(material: Material, loads: bool) -> SolidModel {
     let mut m = SolidModel::new(beam_mesh(10));
     m.add_material("all", material).unwrap();
-    m.set_hyperelastic_structures(opt_in);
     for c in 0..6 {
         m.add_constraint(Constraint::displacement("x0", c, 0.0)).unwrap();
     }
@@ -120,7 +119,7 @@ fn beam_b(material: Material, opt_in: bool, loads: bool) -> SolidModel {
 
 /// Plate P4 (`tri = false`) or P3: `[0, 1] x [0, 0.6]`, `10 x 6` cells, `shell(0.01)`, the column `x = 0` clamped, the corner
 /// `(1, 0.6)` set `c`; `loads` adds the static loads of D3.
-fn plate(material: Material, tri: bool, opt_in: bool, loads: bool) -> SolidModel {
+fn plate(material: Material, tri: bool, loads: bool) -> SolidModel {
     let (nx, ny, lx, ly) = (10usize, 6usize, 1.0, 0.6);
     let idx = |i: usize, j: usize| j * (nx + 1) + i;
     let mut nodes = Vec::new();
@@ -150,7 +149,6 @@ fn plate(material: Material, tri: bool, opt_in: bool, loads: bool) -> SolidModel
     mesh.add_node_set("c", vec![idx(nx, ny)]).unwrap();
     let mut m = SolidModel::new(mesh);
     m.add_material("all", material).unwrap();
-    m.set_hyperelastic_structures(opt_in);
     for c in 0..6 {
         m.add_constraint(Constraint::displacement("x0", c, 0.0)).unwrap();
     }
@@ -258,11 +256,11 @@ fn linear_refusal<T>(r: &rcfd_fem::Result<T>, what: &str) -> bool {
 fn s_m_beam_b() {
     let mut c = Checks::new();
     for (name, en) in [("NH", nhc()), ("MR", mrs())] {
-        let h = beam_b(hyper(en), true, true);
-        let t = beam_b(twin(&en), false, true);
+        let h = beam_b(hyper(en), true);
+        let t = beam_b(twin(&en), true);
         static_row(&mut c, &format!("S-B-{name}"), &h, &t, 1e-10, false);
-        let h = beam_b(hyper(en), true, false);
-        let t = beam_b(twin(&en), false, false);
+        let h = beam_b(hyper(en), false);
+        let t = beam_b(twin(&en), false);
         modal_row(&mut c, &format!("M-B-{name}"), &h, &t, 1e-10, false);
     }
     c.finish();
@@ -272,11 +270,11 @@ fn s_m_beam_b() {
 fn s_m_plate_p4() {
     let mut c = Checks::new();
     for (name, en) in [("NH", nhc()), ("MR", mrs())] {
-        let h = plate(hyper(en), false, true, true);
-        let t = plate(twin(&en), false, false, true);
+        let h = plate(hyper(en), false, true);
+        let t = plate(twin(&en), false, true);
         static_row(&mut c, &format!("S-P4-{name}"), &h, &t, 1e-10, false);
-        let h = plate(hyper(en), false, true, false);
-        let t = plate(twin(&en), false, false, false);
+        let h = plate(hyper(en), false, false);
+        let t = plate(twin(&en), false, false);
         modal_row(&mut c, &format!("M-P4-{name}"), &h, &t, 1e-10, false);
     }
     c.finish();
@@ -288,21 +286,20 @@ fn s_m_plate_p4() {
 fn s_m_plate_p3() {
     let mut c = Checks::new();
     for (name, en) in [("NH", nhc()), ("MR", mrs())] {
-        let h = plate(hyper(en), true, true, true);
-        let t = plate(twin(&en), true, false, true);
+        let h = plate(hyper(en), true, true);
+        let t = plate(twin(&en), true, true);
         static_row(&mut c, &format!("S-P3-{name}"), &h, &t, 1e-10, false);
-        let h = plate(hyper(en), true, true, false);
-        let t = plate(twin(&en), true, false, false);
+        let h = plate(hyper(en), true, false);
+        let t = plate(twin(&en), true, false);
         modal_row(&mut c, &format!("M-P3-{name}"), &h, &t, 1e-10, false);
     }
     c.finish();
 }
 
 /// Beam Bb: 8 elements, planar and pinned (B1 of `sa_geometric_struct.rs`).
-fn beam_bb(material: Material, opt_in: bool) -> SolidModel {
+fn beam_bb(material: Material) -> SolidModel {
     let mut m = SolidModel::new(beam_mesh(8));
     m.add_material("all", material).unwrap();
-    m.set_hyperelastic_structures(opt_in);
     for comp in [2, 3, 4] {
         m.add_constraint(Constraint::displacement("all", comp, 0.0)).unwrap();
     }
@@ -323,8 +320,8 @@ fn buckling_factors(m: &SolidModel) -> rcfd_fem::Result<Vec<f64>> {
 #[test]
 fn bb_beam_buckling() {
     let mut c = Checks::new();
-    let h = beam_bb(hyper(nhc()), true);
-    let t = beam_bb(twin(&nhc()), false);
+    let h = beam_bb(hyper(nhc()));
+    let t = beam_bb(twin(&nhc()));
     match (buckling_factors(&h), buckling_factors(&t)) {
         (Ok(a), Ok(b)) => {
             println!("Bb factors {a:?} / {b:?}");
@@ -344,16 +341,16 @@ fn c_perturbed_twin() {
     static_row(
         &mut c,
         "C-B static",
-        &beam_b(hyper(nhc()), true, true),
-        &beam_b(twin(&p), false, true),
+        &beam_b(hyper(nhc()), true),
+        &beam_b(twin(&p), true),
         1e-8,
         true,
     );
     modal_row(
         &mut c,
         "C-B modes",
-        &beam_b(hyper(nhc()), true, false),
-        &beam_b(twin(&p), false, false),
+        &beam_b(hyper(nhc()), false),
+        &beam_b(twin(&p), false),
         1e-8,
         true,
     );
@@ -361,16 +358,16 @@ fn c_perturbed_twin() {
         static_row(
             &mut c,
             &format!("{name} static"),
-            &plate(hyper(nhc()), tri, true, true),
-            &plate(twin(&p), tri, false, true),
+            &plate(hyper(nhc()), tri, true),
+            &plate(twin(&p), tri, true),
             1e-8,
             true,
         );
         modal_row(
             &mut c,
             &format!("{name} modes"),
-            &plate(hyper(nhc()), tri, true, false),
-            &plate(twin(&p), tri, false, false),
+            &plate(hyper(nhc()), tri, false),
+            &plate(twin(&p), tri, false),
             1e-8,
             true,
         );
@@ -384,9 +381,9 @@ fn n1_to_n4_settings_and_refusals() {
     let mut c = Checks::new();
     // N1: without the setting the refusal of ADR 0555 D3 stands.
     let models = [
-        ("Beam2", beam_b(hyper(nhc()), false, true)),
-        ("Shell4", plate(hyper(nhc()), false, false, true)),
-        ("Shell3", plate(hyper(nhc()), true, false, true)),
+        ("Beam2", beam_b(hyper(nhc()), true)),
+        ("Shell4", plate(hyper(nhc()), false, true)),
+        ("Shell3", plate(hyper(nhc()), true, true)),
     ];
     for (name, m) in &models {
         let r = solve_static(m, &StaticOptions::default());
@@ -403,7 +400,7 @@ fn n1_to_n4_settings_and_refusals() {
         );
     }
     // N2: with the setting a temperature load stays refused.
-    let mut m = beam_b(hyper(nhc()), true, true);
+    let mut m = beam_b(hyper(nhc()), true);
     let nn = m.mesh().nodes().len();
     m.add_load(Load::temperature(vec![303.0; nn], 293.0)).unwrap();
     let r = solve_static(&m, &StaticOptions::default());
@@ -415,15 +412,11 @@ fn n1_to_n4_settings_and_refusals() {
     // N3: the setting does not change an isotropic model.
     let iso = twin(&nhc());
     for (name, on, off) in [
-        (
-            "Beam2",
-            beam_b(iso.clone(), true, true),
-            beam_b(iso.clone(), false, true),
-        ),
+        ("Beam2", beam_b(iso.clone(), true), beam_b(iso.clone(), true)),
         (
             "Shell4",
-            plate(iso.clone(), false, true, true),
-            plate(iso.clone(), false, false, true),
+            plate(iso.clone(), false, true),
+            plate(iso.clone(), false, true),
         ),
     ] {
         let a = solve_static(&on, &StaticOptions::default()).unwrap();
@@ -443,8 +436,5 @@ fn n1_to_n4_settings_and_refusals() {
             .all(|(x, y)| x.to_bits() == y.to_bits());
         c.holds(&format!("N3 {name} eigenvalue bits"), same, "");
     }
-    // N4: the default.
-    let m = SolidModel::new(beam_mesh(2));
-    c.holds("N4 hyperelastic_structures() default", !m.hyperelastic_structures(), "");
     c.finish();
 }

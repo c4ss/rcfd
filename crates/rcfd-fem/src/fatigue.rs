@@ -422,36 +422,24 @@ pub enum MeanStress {
     },
 }
 
-/// A mean-stress correction: the kind, and whether a compressive mean changes the amplitude (`compressive_credit`; default
-/// false: a compressive mean gives the amplitude unchanged).
+/// A mean-stress correction of a kind; a compressive mean gives the amplitude unchanged.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MeanStressCorrection {
     /// The kind.
     pub kind: MeanStress,
-    /// Apply the formula to a compressive mean too (Goodman and Soderberg credit it, Gerber penalises it).
-    pub compressive_credit: bool,
 }
 
 const MEAN: &str = "mean stress";
 
 impl MeanStressCorrection {
-    /// The correction of `kind` without compressive credit.
+    /// The correction of `kind`.
     pub fn new(kind: MeanStress) -> MeanStressCorrection {
-        MeanStressCorrection {
-            kind,
-            compressive_credit: false,
-        }
+        MeanStressCorrection { kind }
     }
 
     /// No correction.
     pub fn none() -> MeanStressCorrection {
         MeanStressCorrection::new(MeanStress::None)
-    }
-
-    /// The same correction with compressive credit on or off.
-    pub fn with_compressive_credit(mut self, on: bool) -> MeanStressCorrection {
-        self.compressive_credit = on;
-        self
     }
 
     fn strength(&self) -> Result<Option<(f64, &'static str)>> {
@@ -477,37 +465,18 @@ impl MeanStressCorrection {
         let Some((strength, name)) = self.strength()? else {
             return Ok(sa);
         };
-        let refuse = || {
-            if sm < 0.0 {
-                invalid(
-                    MEAN,
-                    format!(
-                        "mean stress {sm:e} at or above the strength {strength:e} in modulus ({name}, with compressive credit): no equivalent amplitude"
-                    ),
-                )
-            } else {
-                invalid(
-                    MEAN,
-                    format!(
-                        "mean stress {sm:e} at or above the strength {strength:e} ({name}): no equivalent amplitude"
-                    ),
-                )
-            }
-        };
         if sm >= strength {
-            return Err(refuse());
+            return Err(invalid(
+                MEAN,
+                format!("mean stress {sm:e} at or above the strength {strength:e} ({name}): no equivalent amplitude"),
+            ));
         }
-        if sm < 0.0 && !self.compressive_credit {
+        if sm < 0.0 {
             return Ok(sa);
         }
         let r = sm / strength;
         Ok(match self.kind {
-            MeanStress::Gerber { .. } => {
-                if r <= -1.0 {
-                    return Err(refuse());
-                }
-                sa / (1.0 - r * r)
-            }
+            MeanStress::Gerber { .. } => sa / (1.0 - r * r),
             _ => sa / (1.0 - r),
         })
     }
@@ -535,7 +504,7 @@ pub fn safety_factor(
     let Some((strength, _)) = correction.strength()? else {
         return Ok(plain);
     };
-    if sm < 0.0 && !correction.compressive_credit {
+    if sm < 0.0 {
         return Ok(plain);
     }
     Ok(match correction.kind {

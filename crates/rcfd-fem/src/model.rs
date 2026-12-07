@@ -750,19 +750,6 @@ pub enum Load {
         /// Pressure on each element.
         pressure: f64,
     },
-    /// The uniform pressure of [`Load::ShellPressure`] on a set of Shell3 elements as the curvature-scaled area-gradient load of
-    /// ADR 0567 ([`crate::shell3_curvature::pressure_load_curvature`]): exact for the uniform membrane state on irregular
-    /// triangulations of a sphere and on cylinders of rectangle cells. Opt-in, Shell3 only, for curved surfaces.
-    #[non_exhaustive]
-    ShellPressureCurvature {
-        /// Element set name.
-        set: String,
-        /// Pressure on each element.
-        pressure: f64,
-        /// The curvature estimator at the boundary (ADR 0579); [`crate::shell3_curvature::CurvatureBoundary::Quadric`] is
-        /// the ADR 0567 load.
-        boundary: crate::shell3_curvature::CurvatureBoundary,
-    },
     /// A uniform traction on a surface set, Pa.
     #[non_exhaustive]
     Traction {
@@ -859,26 +846,6 @@ impl Load {
             pressure,
         }
     }
-    /// The uniform shell pressure as the curvature-scaled area-gradient load of ADR 0567 (Shell3 only).
-    pub fn shell_pressure_curvature(set: &str, pressure: f64) -> Load {
-        Load::ShellPressureCurvature {
-            set: set.to_string(),
-            pressure,
-            boundary: crate::shell3_curvature::CurvatureBoundary::Quadric,
-        }
-    }
-    /// The curvature shell pressure of ADR 0567 with the boundary curvature estimator `boundary` (ADR 0579; Shell3 only).
-    pub fn shell_pressure_curvature_with(
-        set: &str,
-        pressure: f64,
-        boundary: crate::shell3_curvature::CurvatureBoundary,
-    ) -> Load {
-        Load::ShellPressureCurvature {
-            set: set.to_string(),
-            pressure,
-            boundary,
-        }
-    }
     /// A uniform traction on a surface set.
     pub fn traction(set: &str, traction: Vec3) -> Load {
         Load::Traction {
@@ -956,9 +923,6 @@ pub struct SolidModel {
     constraints: Vec<Constraint>,
     loads: Vec<Load>,
     supports: Vec<ElasticSupport>,
-    /// ADR 0584 D1: the opt-in to a hyperelastic material on Beam2, Shell4 and Shell3 elements on the linear paths (default
-    /// `false`). ADR 0746 D2: stored and returned, read by no path (the linear paths take the material by default).
-    hyperelastic_structures: bool,
     /// ADR 0614 D2: the nonlinear driver evaluates an Incompatible Hex8 with the stabilisation of its modes (default `Off`);
     /// ADR 0630 D3: by the rule of its coefficient.
     incompatible_stabilisation: crate::nl_incompatible::IncompatibleStabilisation,
@@ -973,8 +937,6 @@ pub struct SolidModel {
     incompatible_mode_warm_start: bool,
     /// ADR 0660 D2: the local iteration of the modes of an Incompatible Hex8 takes the trust-region step (default `false`).
     incompatible_mode_trust_region: bool,
-    /// ADR 0635 D2: the centrifugal load of a Shell4 layup takes the force of its first mass moment (default `false`).
-    layup_first_moment_force: bool,
 }
 
 impl SolidModel {
@@ -986,27 +948,12 @@ impl SolidModel {
             constraints: Vec::new(),
             loads: Vec::new(),
             supports: Vec::new(),
-            hyperelastic_structures: false,
             incompatible_stabilisation: crate::nl_incompatible::IncompatibleStabilisation::Off,
             incompatible_mode_backtracking: false,
             incompatible_mode_decrease: false,
             incompatible_mode_warm_start: false,
             incompatible_mode_trust_region: false,
-            layup_first_moment_force: false,
         }
-    }
-
-    /// Whether the centrifugal load of a Shell4 layup takes the force of its first mass moment (ADR 0635 D2).
-    pub fn layup_first_moment_force(&self) -> bool {
-        self.layup_first_moment_force
-    }
-    /// Opts in (`true`) to the force term `m1 Omega^2 P e_3` of the through-thickness integral of the centrifugal body force on
-    /// a Shell4 layup of more than one ply (ADR 0635 D1, D2: [`crate::shell::layup_body_load_vector_affine_at`]), so that the
-    /// load has no torque about the axis on any flat facet. Off (the default), the load of ADR 0502 D1 (`m0 b` and the moment
-    /// `m1 e_3 x b`), which has a torque about the axis on a facet without mirror symmetry about a meridian plane when `m1 != 0`
-    /// (ADR 0633 D1). Loads of `Shell` blocks, one-ply layups, Shell3 and solids are the same either way (their `m1` is zero).
-    pub fn set_layup_first_moment_force(&mut self, on: bool) {
-        self.layup_first_moment_force = on;
     }
 
     /// Whether the nonlinear driver stabilises the modes of an Incompatible Hex8 (ADR 0614 D2).
@@ -1087,19 +1034,6 @@ impl SolidModel {
     /// update of the backtracking and decrease flags. Off (the default), the update of those flags unchanged.
     pub fn set_incompatible_mode_trust_region(&mut self, on: bool) {
         self.incompatible_mode_trust_region = on;
-    }
-
-    /// The value given to [`SolidModel::set_hyperelastic_structures`] (default `false`). Since ADR 0746 no path reads it.
-    pub fn hyperelastic_structures(&self) -> bool {
-        self.hyperelastic_structures
-    }
-    /// Without effect since ADR 0746 (D1, D2): the linear paths take a hyperelastic material on Beam2, Shell4 and Shell3
-    /// elements by default, as its linearised material, the isotropic element of the small-strain `E`, `nu` (ADR 0584 D2),
-    /// whatever is set here. It was the opt-in of ADR 0584 D1 to that, the refusal of ADR 0555 D3 being the default then.
-    /// The value is stored and returned by [`SolidModel::hyperelastic_structures`]. A temperature load with the material
-    /// stays refused naming [`crate::mat_hyper::LINEAR_FOLLOW_UP`].
-    pub fn set_hyperelastic_structures(&mut self, on: bool) {
-        self.hyperelastic_structures = on;
     }
 
     /// The mesh.
@@ -1553,22 +1487,6 @@ impl SolidModel {
                             key: "shell pressure",
                             reason: format!(
                                 "element {e} of the set '{set}' is a {} element: a shell pressure acts on Shell4 and Shell3 elements",
-                                kind.name()
-                            ),
-                        });
-                    }
-                }
-            }
-            Load::ShellPressureCurvature { set, pressure, .. } => {
-                self.need_set(SetKind::Element, set)?;
-                finite("pressure", *pressure)?;
-                for &e in self.mesh.element_set(set).expect("checked") {
-                    let kind = self.mesh.element_kind(e);
-                    if kind != crate::mesh::ElementKind::Shell3 {
-                        return Err(FemError::InvalidValue {
-                            key: "shell pressure",
-                            reason: format!(
-                                "element {e} of the set '{set}' is a {} element: the curvature shell pressure acts on Shell3 elements (ADR 0567)",
                                 kind.name()
                             ),
                         });

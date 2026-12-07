@@ -620,7 +620,6 @@ pub fn tangent_buckling_factors_with(
     model.validate()?;
     model.check_supported_nonlinear()?;
     crate::nonlinear::check_driver_model(model)?;
-    crate::modal::check_coordinate_order(options.coordinate_order, options.factorisation, false)?;
     let dofs = model.dof_map();
     let fixed: Vec<(usize, f64)> = prescribed_equations(model, prescribed)?
         .into_iter()
@@ -672,9 +671,6 @@ pub fn tangent_buckling_factors_with(
         max_iterations: options.max_iterations,
         subspace_size: options.subspace_size,
         factorisation: options.factorisation,
-        points: options
-            .coordinate_order
-            .then(|| crate::modal::free_points(model, &dofs, &free)),
         ..BucklingEigenOptions::default()
     };
     let eig =
