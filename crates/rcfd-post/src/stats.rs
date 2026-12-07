@@ -194,4 +194,3 @@ pub fn project_force(force: Vec3, dir: Vec3) -> Result<(f64, Vec3)> {
     let a = vec3::dot(force, d);
     Ok((a, vec3::sub(force, vec3::scale(d, a))))
 }
-

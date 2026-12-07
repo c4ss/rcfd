@@ -305,6 +305,52 @@ pub fn third_octave_bands(spec: &Spectrum, f_min: f64, f_max: f64) -> Res<Vec<Ba
 // Report (narrowband spectrum + 1/3-octave bands + overall levels) and writers
 // ---------------------------------------------------------------------------------------------------------------
 
+/// Quadrature on the unit sphere: Gauss-Legendre in the polar cosine times `n_phi` equispaced azimuths. Returns
+/// `(unit direction, weight)` with weights summing to `4 pi`. Exact for spherical harmonics of degree up to
+/// `min(2 n_theta - 1, n_phi - 1)`.
+pub fn sphere_quadrature(n_theta: usize, n_phi: usize) -> Res<Vec<([f64; 3], f64)>> {
+    if n_theta < 1 || n_phi < 1 {
+        return err(format!("n_theta/n_phi: must be >= 1 (got {n_theta}, {n_phi})"));
+    }
+    let mut pts = Vec::with_capacity(n_theta * n_phi);
+    for (mu, w) in gauss_legendre(n_theta) {
+        let s = (1.0 - mu * mu).max(0.0).sqrt();
+        for j in 0..n_phi {
+            let phi = 2.0 * std::f64::consts::PI * (j as f64 + 0.5) / n_phi as f64;
+            pts.push((
+                [s * phi.cos(), s * phi.sin(), mu],
+                w * 2.0 * std::f64::consts::PI / n_phi as f64,
+            ));
+        }
+    }
+    Ok(pts)
+}
+
+/// Radiated sound power through a sphere of radius `radius`: `W = sum_i w_i R^2 <p_i'^2> / (rho0 c0)` with `w_i` the
+/// solid-angle weights of [`sphere_quadrature`] and `<p'^2>` the mean square of each observer series (mean removed;
+/// use whole periods or long records). Far-field intensity `I = <p'^2>/(rho0 c0)` is assumed on the sphere.
+pub fn sound_power_sphere(radius: f64, weights: &[f64], series: &[Vec<f64>], rho0: f64, c0: f64) -> Res<f64> {
+    if !(radius.is_finite() && radius > 0.0) {
+        return err(format!("radius: must be finite and positive (got {radius})"));
+    }
+    if !(rho0 > 0.0 && c0 > 0.0 && rho0.is_finite() && c0.is_finite()) {
+        return err(format!("rho0/c0: must be finite and positive (got {rho0}, {c0})"));
+    }
+    if weights.len() != series.len() || weights.is_empty() {
+        return err(format!(
+            "series: expected one series per weight (weights {}, series {})",
+            weights.len(),
+            series.len()
+        ));
+    }
+    let mut w = 0.0;
+    for (i, (wt, s)) in weights.iter().zip(series).enumerate() {
+        let ms = mean_square(s).map_err(|e| AcousticsError(format!("series[{i}]: {e}")))?;
+        w += wt * ms;
+    }
+    Ok(w * radius * radius / (rho0 * c0))
+}
+
 /// Spectral report of one signal.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Report {
@@ -333,6 +379,30 @@ pub fn spectrum_report(signal: &[f64], dt: f64, window: Window, f_min: f64, f_ma
         oaspl,
         oaspl_a,
     })
+}
+
+fn gauss_legendre(n: usize) -> Vec<(f64, f64)> {
+    let mut out = Vec::with_capacity(n);
+    for i in 0..n {
+        let mut x = (std::f64::consts::PI * (i as f64 + 0.75) / (n as f64 + 0.5)).cos();
+        let mut dp = 1.0;
+        for _ in 0..100 {
+            let (mut p0, mut p1) = (1.0, x);
+            for k in 2..=n {
+                let p2 = ((2 * k - 1) as f64 * x * p1 - (k - 1) as f64 * p0) / k as f64;
+                p0 = p1;
+                p1 = p2;
+            }
+            dp = n as f64 * (x * p1 - p0) / (x * x - 1.0);
+            let dx = p1 / dp;
+            x -= dx;
+            if dx.abs() < 1e-15 {
+                break;
+            }
+        }
+        out.push((x, 2.0 / ((1.0 - x * x) * dp * dp)));
+    }
+    out
 }
 
 fn opt(v: Option<f64>) -> Value {

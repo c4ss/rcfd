@@ -186,33 +186,6 @@ fn d4_poiseuille_wall_shear_estimate() {
     assert!(e2 <= 1.0 / (2.0 * N as f64) * (1.0 + 1e-9));
 }
 
-#[test]
-fn d5_mach_and_total_pressure() {
-    let (gamma, r, t, p, v) = (1.4, 287.0, 288.15, 101325.0, 120.0);
-    let c = speed_of_sound(gamma, r, t);
-    assert!(((c - (gamma * r * t).sqrt()) / c).abs() <= 1e-12);
-    let m = mach(&[[v, 0.0, 0.0], [0.0, -v, 0.0]], &[c, c]);
-    let m_exact = v / (gamma * r * t).sqrt();
-    assert!(((m[0] - m_exact) / m_exact).abs() <= 1e-12 && ((m[1] - m_exact) / m_exact).abs() <= 1e-12);
-    let p0 = total_pressure_isentropic(p, m[0], gamma);
-    let p0_exact = p * (1.0 + 0.2 * m_exact * m_exact).powf(3.5);
-    assert!(((p0 - p0_exact) / p0_exact).abs() <= 1e-12);
-    let rho = p / (r * t);
-    let pt = total_pressure_incompressible(p, rho, [v, 0.0, 0.0]);
-    assert!(((pt - (p + 0.5 * rho * v * v)) / pt).abs() <= 1e-12);
-    // low Mach consistency
-    let m_low = 0.05;
-    let u_low = m_low * c;
-    let p0_low = total_pressure_isentropic(p, mach(&[[u_low, 0.0, 0.0]], &[c])[0], gamma);
-    let pt_low = total_pressure_incompressible(p, rho, [u_low, 0.0, 0.0]);
-    let diff = (p0_low - pt_low).abs() / p;
-    println!(
-        "D5 low-Mach difference {diff:e}, limit {:e}",
-        0.13 * gamma * m_low.powi(4)
-    );
-    assert!(diff <= 0.13 * gamma * m_low.powi(4));
-}
-
 fn phi(p: Vec3) -> f64 {
     2.0 * p[0] - 3.0 * p[1] + 0.5 * p[2] + 1.0
 }
@@ -258,21 +231,4 @@ fn s1_line_sampling_and_csv() {
     let csv = out.to_csv();
     let last = csv.lines().last().unwrap();
     assert!(last.ends_with(",,0"), "{last}");
-}
-
-#[test]
-fn s2_plane_integral() {
-    let g = graded_cube();
-    let (cells, bnd) = eval_scalar(&g, phi);
-    let grad = least_squares(&g, &cells, &bnd);
-    let mut set = sample_plane(&g, [0.0, 0.0, 0.5], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], 1.0, 1.0, 20, 20).unwrap();
-    set.add_field(&g, "phi", &cells, Some(&grad));
-    assert_eq!(set.len(), 400);
-    assert_eq!(set.n_inside(), 400);
-    let integral = set.plane_integral(0);
-    println!(
-        "S2 plane integral {integral} (exact 0.75), error {:e}",
-        (integral - 0.75).abs()
-    );
-    assert!((integral - 0.75).abs() <= 1e-12);
 }

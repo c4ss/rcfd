@@ -108,6 +108,14 @@ impl Rotor {
         self.omega * self.r_tip / self.c0
     }
 
+    /// Peak pressure amplitude (Pa) of harmonic `m >= 1` (frequency `m B Omega`) at distance `r` and polar angle
+    /// `theta` (rad), far field and no flow:
+    /// `|p_m| = (m B Omega/(2 pi c r)) |J_{mB}(m B M_t sin theta)| |T cos theta + Q c/(Omega R_t^2)|`.
+    /// The rms value is this divided by `sqrt 2`.
+    pub fn harmonic_amplitude(&self, m: usize, r: f64, theta: f64) -> Result<f64, RotorError> {
+        Ok(self.harmonic_pressure(m, r, theta)?.abs())
+    }
+
     /// Signed form of [`Rotor::harmonic_amplitude`], `(m B Omega/(2 pi c r)) J_{mB}(...) (T cos theta + Q c/(Omega R_t^2))`:
     /// the contributions of rings at different radii that share one blade azimuth add with these signs (ADR 0119).
     pub fn harmonic_pressure(&self, m: usize, r: f64, theta: f64) -> Result<f64, RotorError> {

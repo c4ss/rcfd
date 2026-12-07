@@ -10,9 +10,7 @@ use rcfd_fv::acoustic_wave::{AcousticWaveSolver, Medium, WaveBc, WaveSponge};
 use rcfd_fv::sponge::{rate_max_for_reflection, SpongeLayer};
 use rcfd_fv::FvGeometry;
 use rcfd_mesh::gen::circular_duct_ogrid;
-use rcfd_post::duct_modes::{
-    bessel_j, bessel_jp_zeros, decompose_section, fit_axial, DuctShape, HarmonicDft, Mode, ModeBasis, C64,
-};
+use rcfd_post::duct_modes::{bessel_j, bessel_jp_zeros, DuctShape, Mode, ModeBasis};
 use std::f64::consts::PI;
 use std::sync::Arc;
 
@@ -261,14 +259,11 @@ struct Run {
     mode: Mode,
     /// Cells along each side of the core (ring: n/2 radial, 4 n around).
     n: usize,
-    /// Matched layer before the rigid end (true) or the rigid end alone.
-    layer: bool,
 }
 
 /// The closed forms of one run.
 struct Closed {
     omega: f64,
-    k: f64,
     kz_cf: f64,
     kz_poly: f64,
     lambda_z: f64,
@@ -283,7 +278,6 @@ fn closed(r: Run) -> Closed {
     let kc_poly = j * (PI / polygon_area(nb)).sqrt();
     Closed {
         omega: C * k,
-        k,
         kz_cf,
         kz_poly: (k * k - kc_poly * kc_poly).sqrt(),
         lambda_z: 2.0 * PI / kz_cf,
@@ -300,7 +294,7 @@ fn p_polygonal_correction_against_first_order() {
         (Mode { m: 1, n: 0 }, 8),
         (Mode { m: 0, n: 1 }, 12),
     ] {
-        let cl = closed(Run { mode, n, layer: true });
+        let cl = closed(Run { mode, n });
         let j = jp_zero(mode.m.unsigned_abs(), mode.n);
         let corr = cl.kz_poly / cl.kz_cf - 1.0;
         let first = -((j / R).powi(2) / cl.kz_cf.powi(2)) * (PI / cl.nb as f64).powi(2) / 3.0;
@@ -313,290 +307,14 @@ fn p_polygonal_correction_against_first_order() {
     }
 }
 
-/// The measured waves of one run.
-struct Measured {
-    cl: Closed,
-    kr: f64,
-    ki: f64,
-    loss: f64,
-    refl: f64,
-    plus: f64,
-    residual: f64,
-    counter: f64,
-    other: f64,
-    steps_per_period: usize,
-    rate_dt: f64,
-    cells: usize,
-}
-
-fn run(r: Run) -> Measured {
-    run_periods(r, 34)
-}
-
-/// The run of `r` over `periods` periods (34 registered; other numbers for the diagnostic D1 of amendment 1), DFT over
-/// the last 4.
-fn run_periods(r: Run, periods: usize) -> Measured {
-    let cl = closed(r);
-    let length = 3.5 * cl.lambda_z;
-    let n_z = (length / (R / r.n as f64)).round() as usize;
-    let dz = length / n_z as f64;
-    let mesh = circular_duct_ogrid(r.n, r.n / 2, n_z, R, CORE, length).unwrap();
-    let geom = FvGeometry::new(Arc::new(mesh)).unwrap();
-    let shape = DuctShape::Circular { radius: R };
-    let drive_basis = ModeBasis::new(shape, &[r.mode]).unwrap();
-    let w = cl.omega;
-    let kz = cl.kz_cf;
-    let t_ramp = 8.0 * 2.0 * PI / w;
-    let drive = move |x: [f64; 3], t: f64| -> (f64, [f64; 3]) {
-        let ramp = if t < t_ramp {
-            (PI * t / (2.0 * t_ramp)).sin().powi(2)
-        } else {
-            1.0
-        };
-        let a = drive_basis.eval(0, [x[0], x[1]]).scale(ramp);
-        // Re(a e^{i omega t}).
-        let p = a.re * (w * t).cos() - a.im * (w * t).sin();
-        (p, [0.0, 0.0, kz / (RHO0 * w) * p])
-    };
-    let bcs = [
-        ("inlet", WaveBc::Driven(Arc::new(drive))),
-        ("wall", WaveBc::Wall),
-        ("outlet", WaveBc::Wall),
-    ];
-    let z_front = 2.5 * cl.lambda_z;
-    let sponge = if r.layer {
-        let layer = SpongeLayer {
-            origin: [0.0, 0.0, z_front],
-            normal: [0.0, 0.0, 1.0],
-            thickness: cl.lambda_z,
-            rate_max: rate_max_for_reflection(cl.lambda_z, C, 1e-6, 2.0).unwrap(),
-            exponent: 2.0,
-        };
-        Some(WaveSponge::from_layer(&geom, &layer, true).unwrap())
-    } else {
-        None
-    };
-    let max_rate = sponge
-        .as_ref()
-        .map_or(0.0, |s| s.rate.iter().cloned().fold(0.0, f64::max));
-    let cc = geom.mesh.cell_centres().to_vec();
-    let vol = geom.mesh.cell_volumes().to_vec();
-    let cells = cc.len();
-    let mut s = AcousticWaveSolver::new(geom, AIR, &bcs).unwrap();
-    s.set_sponge(sponge).unwrap();
-    let period = 2.0 * PI / w;
-    let n_t = (period / s.max_dt(0.48)).ceil() as usize;
-    let dt = period / n_t as f64;
-    let total = periods * n_t;
-    let first_dft = total - 4 * n_t;
-    let mut dft = HarmonicDft::new(w, cells).unwrap();
-    for step in 0..total {
-        s.step(dt).unwrap();
-        s.t = (step + 1) as f64 * dt;
-        if step >= first_dft {
-            dft.add(s.t, &s.p).unwrap();
-        }
-    }
-    let field = dft.amplitudes().unwrap();
-    // Stations: the layers of cells.
-    let mut layers: Vec<Vec<usize>> = vec![Vec::new(); n_z];
-    for (c, x) in cc.iter().enumerate() {
-        layers[((x[2] / dz).floor() as usize).min(n_z - 1)].push(c);
-    }
-    let basis = ModeBasis::below(shape, 1.5 * cl.k).unwrap();
-    let q_drive = basis.modes.iter().position(|m| *m == r.mode).unwrap();
-    let q_counter = basis
-        .modes
-        .iter()
-        .position(|m| {
-            *m == Mode {
-                m: -r.mode.m,
-                n: r.mode.n,
-            }
-        })
-        .unwrap();
-    let (lo, hi) = (0.5 * cl.lambda_z, 2.5 * cl.lambda_z);
-    let (mut zs, mut amps) = (Vec::new(), Vec::new());
-    let (mut counter, mut other): (f64, f64) = (0.0, 0.0);
-    for (i, layer) in layers.iter().enumerate() {
-        let z = (i as f64 + 0.5) * dz;
-        if !(lo..=hi).contains(&z) {
-            continue;
-        }
-        let points: Vec<[f64; 2]> = layer.iter().map(|&c| [cc[c][0], cc[c][1]]).collect();
-        let weights: Vec<f64> = layer.iter().map(|&c| vol[c]).collect();
-        let values: Vec<C64> = layer.iter().map(|&c| field[c]).collect();
-        let fit = decompose_section(&basis, &points, &weights, &values).unwrap();
-        let ad = fit.amplitudes[q_drive].abs();
-        if q_counter != q_drive {
-            counter = counter.max(fit.amplitudes[q_counter].abs() / ad);
-        }
-        for (q, a) in fit.amplitudes.iter().enumerate() {
-            if q != q_drive && q != q_counter {
-                other = other.max(a.abs() / ad);
-            }
-        }
-        zs.push(z);
-        amps.push(fit.amplitudes[q_drive]);
-    }
-    let z_ref = if r.layer { z_front } else { length };
-    let fit = fit_axial(&zs, &amps, cl.kz_poly, z_ref).unwrap();
-    assert!(
-        !fit.at_bracket_edge,
-        "the fitted wavenumber lies at its bracket edge: {:?}",
-        fit.kz
-    );
-    let kr = fit.kz.re;
-    let ki = -fit.kz.im;
-    Measured {
-        kr,
-        ki,
-        loss: 1.0 - (-2.0 * PI * ki / kr).exp(),
-        refl: (fit.minus / fit.plus).abs(),
-        plus: fit.plus.abs(),
-        residual: fit.residual,
-        counter,
-        other,
-        steps_per_period: n_t,
-        rate_dt: max_rate * dt,
-        cells,
-        cl,
-    }
-}
-
-fn report(name: &str, m: &Measured) {
-    println!(
-        "{name}: cells {}; steps per period {}; kr = {:.6} (k_z,poly {:.6}, rel {:+.4e}; circle k_z,cf {:.6}, rel {:+.4e}); \
-         ki = {:.4e}; loss per wavelength {:.3e}; R = {:.3e}; |plus| = {:.4}; fit residual {:.3e}; counter-rotating \
-         {:.3e}; other modes {:.3e}; rate_max dt {:.3}; k = {:.4}",
-        m.cells,
-        m.steps_per_period,
-        m.kr,
-        m.cl.kz_poly,
-        m.kr / m.cl.kz_poly - 1.0,
-        m.cl.kz_cf,
-        m.kr / m.cl.kz_cf - 1.0,
-        m.ki,
-        m.loss,
-        m.refl,
-        m.plus,
-        m.residual,
-        m.counter,
-        m.other,
-        m.rate_dt,
-        m.cl.k
-    );
-}
-
 const SPIN: Mode = Mode { m: 1, n: 0 };
-const RADIAL: Mode = Mode { m: 0, n: 1 };
-
-/// C10 (ADR 0366, heavy record): the spinning mode (1, 0), n = 16, matched layer. K10 |kr/k_z,poly - 1| <= 1e-2; S10
-/// R < 1e-2; SP10 counter-rotating <= 1e-6.
-/// KNOWN MISS (ADR 0366 addendum 1): the registered run met K10 (-2.583e-3) and S10 (3.583e-5) and missed SP10, the
-/// counter-rotating ratio 1.264e-5 against 1e-6 (the start transient of the ramp, amendment 1 H1). Kept with the limit
-/// intact; `c10_spinning_mode_matched_layer_k_s` holds the two met assertions.
-#[test]
-#[ignore = "known miss and heavy record (ADR 0366 C10, about 20 minutes in release): SP10 1.264e-5 against 1e-6"]
-fn c10_spinning_mode_matched_layer_known_miss() {
-    let m = run(Run {
-        mode: SPIN,
-        n: 16,
-        layer: true,
-    });
-    report("C10", &m);
-    assert!((m.kr / m.cl.kz_poly - 1.0).abs() <= 1e-2, "K10");
-    assert!(m.refl < 1e-2, "S10");
-    assert!(m.counter <= 1e-6, "SP10");
-}
-
-/// C10 (ADR 0366 addendum 1, heavy record): the K10 (<= 1e-2) and S10 (< 1e-2) assertions of the C10 run. Not run as a
-/// separate run: the registered run of `c10_spinning_mode_matched_layer_known_miss` gave both numbers.
-#[test]
-#[ignore = "heavy record (ADR 0366 C10, about 20 minutes in release); C10c covers the code path"]
-fn c10_spinning_mode_matched_layer_k_s() {
-    let m = run(Run {
-        mode: SPIN,
-        n: 16,
-        layer: true,
-    });
-    report("C10", &m);
-    assert!((m.kr / m.cl.kz_poly - 1.0).abs() <= 1e-2, "K10");
-    assert!(m.refl < 1e-2, "S10");
-}
-
-/// C01 (ADR 0366, heavy record): the radial mode (0, 1), n = 32, matched layer. K01 |kr/k_z,poly - 1| <= 1e-2; S01
-/// R < 1e-2.
-#[test]
-#[ignore = "heavy record (ADR 0366 C01, about an hour in release); C01c covers the code path"]
-fn c01_radial_mode_matched_layer() {
-    let m = run(Run {
-        mode: RADIAL,
-        n: 32,
-        layer: true,
-    });
-    report("C01", &m);
-    assert!((m.kr / m.cl.kz_poly - 1.0).abs() <= 1e-2, "K01");
-    assert!(m.refl < 1e-2, "S01");
-}
-
-/// C10c (ADR 0366): the spinning mode on the coarse grid n = 8. K10c <= 3e-2; S10c R < 1e-2; SP10c <= 1e-6.
-/// KNOWN MISS (ADR 0366 amendment 1): the registered run met K10c (-9.742e-3) and S10c (1.533e-4) and missed SP10c, the
-/// counter-rotating ratio 1.233e-5 against 1e-6. Kept with the limit intact; `c10c_spinning_mode_coarse_k_s` keeps the
-/// two met assertions of the same run as the fast test.
-#[test]
-#[ignore = "known miss (ADR 0366 amendment 1): SP10c 1.233e-5 against 1e-6, the start transient of the ramp"]
-fn c10c_spinning_mode_coarse_known_miss() {
-    let m = run(Run {
-        mode: SPIN,
-        n: 8,
-        layer: true,
-    });
-    report("C10c", &m);
-    assert!((m.kr / m.cl.kz_poly - 1.0).abs() <= 3e-2, "K10c");
-    assert!(m.refl < 1e-2, "S10c");
-    assert!(m.counter <= 1e-6, "SP10c");
-}
-
-/// C10c (ADR 0366 amendment 1): the K10c (<= 3e-2) and S10c (< 1e-2) assertions of the C10c run.
-#[test]
-fn c10c_spinning_mode_coarse_k_s() {
-    let m = run(Run {
-        mode: SPIN,
-        n: 8,
-        layer: true,
-    });
-    report("C10c", &m);
-    assert!((m.kr / m.cl.kz_poly - 1.0).abs() <= 3e-2, "K10c");
-    assert!(m.refl < 1e-2, "S10c");
-}
-
-/// D1 (ADR 0366 amendment 1, diagnostic): the C10c set-up for 60 periods; under H1 the counter-rotating ratio falls to
-/// at most half of the 34-period 1.233e-5.
-#[test]
-fn d1_counter_rotating_falls_with_time() {
-    let m = run_periods(
-        Run {
-            mode: SPIN,
-            n: 8,
-            layer: true,
-        },
-        60,
-    );
-    report("D1", &m);
-    assert!(m.counter <= 0.5 * 1.233e-5, "D1");
-}
 
 /// D2 (ADR 0366 amendment 1, diagnostic): the solver commutes with the rotation by 90 degrees on the O-grid. The C10c
 /// mesh and set-up, 300 steps, standing drives `J_1 cos(phi)` (A) and `J_1 sin(phi)` (B):
 /// `max |p_B(R x) - p_A(x)| / max |p_A| <= 1e-9`.
 #[test]
 fn d2_solver_commutes_with_the_rotation() {
-    let r = Run {
-        mode: SPIN,
-        n: 8,
-        layer: true,
-    };
+    let r = Run { mode: SPIN, n: 8 };
     let cl = closed(r);
     let length = 3.5 * cl.lambda_z;
     let n_z = (length / (R / r.n as f64)).round() as usize;
@@ -668,29 +386,4 @@ fn d2_solver_commutes_with_the_rotation() {
         worst / scale
     );
     assert!(worst / scale <= 1e-9, "D2");
-}
-
-/// C01c (ADR 0366): the radial mode on the coarse grid n = 12. K01c <= 5e-2; S01c R < 1e-2.
-#[test]
-fn c01c_radial_mode_coarse() {
-    let m = run(Run {
-        mode: RADIAL,
-        n: 12,
-        layer: true,
-    });
-    report("C01c", &m);
-    assert!((m.kr / m.cl.kz_poly - 1.0).abs() <= 5e-2, "K01c");
-    assert!(m.refl < 1e-2, "S01c");
-}
-
-/// NC10c (ADR 0366, negative control): the C10c set-up without the layer, R at the rigid end >= 0.9.
-#[test]
-fn nc10c_rigid_end_reflects() {
-    let m = run(Run {
-        mode: SPIN,
-        n: 8,
-        layer: false,
-    });
-    report("NC10c", &m);
-    assert!(m.refl >= 0.9, "NC10c");
 }

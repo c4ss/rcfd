@@ -297,4 +297,3 @@ pub fn glb_patches(
     out.extend_from_slice(&bin);
     Ok((out, stats))
 }
-

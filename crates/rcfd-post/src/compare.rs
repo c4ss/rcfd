@@ -64,4 +64,3 @@ pub fn difference(
     let d: Vec<f64> = values.iter().zip(&m).map(|(a, b)| a - b).collect();
     Ok(norms(mesh, d))
 }
-

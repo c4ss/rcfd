@@ -573,4 +573,3 @@ pub fn solid_vtu_string(model: &SolidModel, result: &SolidResult) -> Result<Stri
     let cell = [arr("stress", 6, &f.element_stress[..])];
     fe_vtu_string(mesh.nodes(), &blocks, &point, &cell)
 }
-

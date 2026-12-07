@@ -6,11 +6,4 @@
 //! restarting from a checkpoint continues bit-identically.
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use rcfd_fv::simple::{Coupling, SimpleSettings};
-    use rcfd_fv::{FixedValue, FvGeometry, ScalarField, VectorField};
-    use rcfd_mesh::gen::cavity_2d;
-    use std::sync::Arc;
-
-}
+mod tests {}

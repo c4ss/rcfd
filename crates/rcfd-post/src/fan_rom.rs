@@ -26,7 +26,7 @@
 use crate::noise_proxies::trailing_edge_power;
 use crate::rotor::{Rotor, RotorError};
 use rcfd_fv::lumped::{bisect, network_pressure};
-use rcfd_mesh::fan::{camber_line, gauss_legendre, SectionFamily};
+use rcfd_mesh::fan::{camber_line, gauss_legendre, AxialFan, SectionFamily};
 use std::f64::consts::{PI, TAU};
 
 /// One radial section of the reduced-order blade (a subset of [`rcfd_mesh::fan::Station`]).
@@ -62,6 +62,31 @@ pub struct RomFan {
 }
 
 impl RomFan {
+    /// From the parametric fan of `rcfd_mesh::fan` (reads fields only; the fan's own validation applies).
+    pub fn from_axial_fan(f: &AxialFan) -> Result<RomFan, String> {
+        if let Some(e) = f.validate().first() {
+            return Err(e.to_string());
+        }
+        Ok(RomFan {
+            n_blades: f.n_blades,
+            r_hub: f.r_hub,
+            r_tip: f.r_tip,
+            tip_gap: f.tip_clearance,
+            family: f.family,
+            sections: f
+                .stations
+                .iter()
+                .map(|s| RomSection {
+                    radius: s.radius,
+                    chord: s.chord,
+                    stagger: s.stagger,
+                    camber: s.camber,
+                    camber_pos: s.camber_pos,
+                })
+                .collect(),
+        })
+    }
+
     /// Located validation.
     pub fn validate(&self) -> Result<(), String> {
         if self.n_blades == 0 {
@@ -173,6 +198,19 @@ impl Default for RomModel {
             annulus_drag: 0.020,
             secondary_drag: 0.018,
             tip_cd: PI / (PI + 2.0),
+        }
+    }
+}
+
+impl RomModel {
+    /// Every loss switched off (inviscid strips, no tip loss); lift and stall as the default.
+    pub fn lossless() -> RomModel {
+        RomModel {
+            friction: false,
+            annulus_drag: 0.0,
+            secondary_drag: 0.0,
+            tip_cd: 0.0,
+            ..RomModel::default()
         }
     }
 }

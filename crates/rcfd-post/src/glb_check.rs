@@ -582,7 +582,12 @@ fn primitive(pp: &str, pr: &Value, accessors: &[Value], accs: &[Acc], data: &Dat
         attribute(name, &ptr, a, pos.count, data)?;
     }
     let n_ind = match pr.get("indices") {
-        Some(ii) => indices(&format!("{pp}/indices"), acc_of(accs, ii, &format!("{pp}/indices"))?, pos.count, data)?,
+        Some(ii) => indices(
+            &format!("{pp}/indices"),
+            acc_of(accs, ii, &format!("{pp}/indices"))?,
+            pos.count,
+            data,
+        )?,
         None => pos.count,
     };
     let ok = match mode {
@@ -703,11 +708,7 @@ fn nodes_and_scenes(doc: &Value, n_meshes: usize) -> R<()> {
                 return err(cp, "must be an existing node index");
             };
             ensure(c != i, cp.as_str(), "a node cannot be its own child")?;
-            ensure(
-                parent[c].is_none(),
-                cp,
-                format!("node {c} has more than one parent"),
-            )?;
+            ensure(parent[c].is_none(), cp, format!("node {c} has more than one parent"))?;
             parent[c] = Some(i);
         }
     }

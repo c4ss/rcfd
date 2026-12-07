@@ -364,4 +364,3 @@ pub fn stats(mesh: &Mesh, reg: &Register, values: &[f64]) -> Result<Option<Regio
         integral,
     }))
 }
-

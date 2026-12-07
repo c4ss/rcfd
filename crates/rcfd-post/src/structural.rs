@@ -399,4 +399,3 @@ pub fn shell_heat_flux(surface: &ShellSurface, q: &[f64], sid: i64) -> Result<Ve
         })
         .collect())
 }
-

@@ -578,7 +578,14 @@ fn p4_the_candidate_meshes_as_s4_known_miss() {
         ),
         Err(e) => ch.holds("P4 h_slit builds", false, &format!("{e:?}")),
     }
-    match build_cgrid_mesh_with(&af, &cs, &CGridOptions::camber_seam_h_construction()) {
+    match build_cgrid_mesh(
+        &af,
+        &cs,
+        &CGridOptions {
+            construction: Construction::CamberSeamH,
+            ..CGridOptions::default()
+        },
+    ) {
         Ok(c) => ch.holds(
             "P4 c_grid camber_seam_h builds",
             c.mesh.n_cells() > 0,
@@ -586,7 +593,7 @@ fn p4_the_candidate_meshes_as_s4_known_miss() {
         ),
         Err(e) => ch.holds("P4 c_grid camber_seam_h builds", false, &format!("{e:?}")),
     }
-    match build_cgrid_mesh_with(&af, &cs, &CGridOptions::default()) {
+    match build_cgrid_mesh(&af, &cs, &CGridOptions::default()) {
         Ok(m) => println!("P4 c_grid pursuit (reported): {} cells", m.mesh.n_cells()),
         Err(e) => println!("P4 c_grid pursuit (reported): rejected {e:?}"),
     }

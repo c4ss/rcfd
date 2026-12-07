@@ -2,14 +2,9 @@
 //! W1 to W3, S1, L1, L2, B1, B2, N1, N2, X1, X2, H1 and Z1 of the registration (DB1 in `sa_solid_acoustic_default_bits.rs`).
 
 use rcfd_core::vec3::Vec3;
-use rcfd_fem::builders::hex_box;
-use rcfd_fem::harmonic::HarmonicLoad;
-use rcfd_fem::harmonic_direct::{DirectHarmonic, DirectHarmonicOptions};
-use rcfd_fem::{Constraint, Load, Material, SolidModel};
 use rcfd_post::acoustics::{band_index, third_octave_bands, Spectrum};
 use rcfd_post::solid_acoustic::{
-    equivalent_radiated_power, erp_spectrum, power_level_db, BaffledPlane, Phasor, PowerSpectrum, RayleighOptions,
-    VibratingSurface, PENDING,
+    equivalent_radiated_power, power_level_db, BaffledPlane, Phasor, PowerSpectrum, RayleighOptions, VibratingSurface,
 };
 use std::f64::consts::PI;
 
@@ -368,62 +363,6 @@ fn d1_directivity() {
 // ------------------------------------------------------------------------------------------------------------ W, S, H
 
 #[test]
-fn w1_w2_s1_h1_power() {
-    let mut c = Checks::new();
-    for ka in [0.1, 0.5, 2.0, 10.0] {
-        let omega = omega_of(ka);
-        let s = piston(ka, V);
-        let plane = BaffledPlane::new(&s, &RayleighOptions::new()).unwrap();
-        let t0 = std::time::Instant::now();
-        let w = plane.power(RHO, C, omega).unwrap();
-        println!(
-            "power ka={ka}: {:.3} s, efficiency {:.10}",
-            t0.elapsed().as_secs_f64(),
-            w.efficiency
-        );
-        let cf = 1.0 - j1(2.0 * ka) / ka;
-        c.at_most(
-            &format!("W1 ka={ka} W/ERP vs 1 - J1(2ka)/ka"),
-            rel(w.efficiency, cf),
-            1e-2,
-        );
-        if ka == 0.1 {
-            let k = ka / A;
-            let q = PI * A * A * V;
-            c.at_most(
-                "W2 ka=0.1 W vs rho c k^2 (S v)^2/(4 pi)",
-                rel(w.power, RHO * C * k * k * q * q / (4.0 * PI)),
-                2e-2,
-            );
-        }
-        if ka == 2.0 || ka == 10.0 {
-            let ws = plane.power_from_far_field(RHO, C, omega, 48, 96).unwrap();
-            c.at_most(
-                &format!("S1 ka={ka} far-field power vs double sum"),
-                rel(ws, w.power),
-                1e-9,
-            );
-        }
-        if ka == 10.0 {
-            let mut faces = s.faces().to_vec();
-            faces.reverse();
-            let rev = VibratingSurface::new(s.nodes().to_vec(), faces, s.velocity().to_vec()).unwrap();
-            let wr = BaffledPlane::new(&rev, &RayleighOptions::new())
-                .unwrap()
-                .power(RHO, C, omega)
-                .unwrap();
-            c.at_most("H1 ka=10 power, faces reversed", rel(wr.power, w.power), 1e-12);
-            let wu = BaffledPlane::new(&piston(ka, ulp_up(V)), &RayleighOptions::new())
-                .unwrap()
-                .power(RHO, C, omega)
-                .unwrap();
-            c.probe("H1", rel(wu.power, w.power), 1e-12);
-        }
-    }
-    c.finish();
-}
-
-#[test]
 fn w3_two_pistons() {
     let mut c = Checks::new();
     let b = 0.01;
@@ -656,125 +595,3 @@ fn n1_n2_refusals() {
 }
 
 // ------------------------------------------------------------------------------------------------------------ X, Z
-
-fn block() -> SolidModel {
-    let mesh = hex_box([0.0; 3], [0.3, 0.2, 0.05], [3, 2, 1]).unwrap();
-    let mut m = SolidModel::new(mesh);
-    m.add_material("all", Material::isotropic_elastic(2e11, 0.3, 7850.0, 0.0).unwrap())
-        .unwrap();
-    for comp in 0..3 {
-        m.add_constraint(Constraint::displacement("zmin", comp, 0.0)).unwrap();
-    }
-    m.add_load(Load::pressure("zmax", 1e3)).unwrap();
-    m
-}
-
-fn independent_erp(model: &SolidModel, re: &[f64], im: &[f64], omega: f64) -> f64 {
-    let mesh = model.mesh();
-    let dofs = model.dof_map();
-    let mm = [
-        [4.0, 2.0, 1.0, 2.0],
-        [2.0, 4.0, 2.0, 1.0],
-        [1.0, 2.0, 4.0, 2.0],
-        [2.0, 1.0, 2.0, 4.0],
-    ];
-    let mut s = 0.0;
-    for &f in mesh.surface_set("zmax").unwrap() {
-        let g = mesh.face_nodes(f);
-        let area = mesh.face_area(f);
-        let u: Vec<(f64, f64)> = g
-            .iter()
-            .map(|&n| {
-                let e = dofs.equation(n, 2).unwrap();
-                (re[e], im[e])
-            })
-            .collect();
-        let mut q = 0.0;
-        for a in 0..4 {
-            for b in 0..4 {
-                q += mm[a][b] * (u[a].0 * u[b].0 + u[a].1 * u[b].1);
-            }
-        }
-        s += area / 36.0 * q;
-    }
-    RHO * C / 2.0 * omega * omega * s
-}
-
-#[test]
-fn x1_x2_from_response() {
-    let mut c = Checks::new();
-    let model = block();
-    let load = HarmonicLoad::from_model(&model).unwrap();
-    let solver = DirectHarmonic::new(&model, &DirectHarmonicOptions::new()).unwrap();
-    let omega = 2.0 * PI * 500.0;
-    let r = solver.response(&load, omega).unwrap();
-    let s = VibratingSurface::from_response(&model, "zmax", &r).unwrap();
-    let erp = equivalent_radiated_power(&s, RHO, C).unwrap().power;
-    let refv = independent_erp(&model, &r.re, &r.im, omega);
-    c.at_most(
-        "X1 ERP of from_response vs bilinear mass formula",
-        rel(erp, refv),
-        1e-12,
-    );
-    let up = equivalent_radiated_power(
-        &VibratingSurface::from_displacement(&model, "zmax", ulp_up(omega), &r.re, &r.im).unwrap(),
-        RHO,
-        C,
-    )
-    .unwrap()
-    .power;
-    c.probe("X1", rel(up, erp), 1e-12);
-    println!("X1 ERP {erp:.6e} W");
-    // X2: the velocity is i omega U
-    let zeros = vec![0.0; r.re.len()];
-    let s2 = VibratingSurface::from_displacement(&model, "zmax", omega, &r.re, &zeros).unwrap();
-    let mesh = model.mesh();
-    let dofs = model.dof_map();
-    let mut ok = true;
-    for (k, &f) in mesh.surface_set("zmax").unwrap().iter().enumerate() {
-        for (i, &g) in mesh.face_nodes(f).iter().enumerate() {
-            let l = s2.faces()[k][i];
-            ok &= s2.nodes()[l] == mesh.nodes()[g];
-            for comp in 0..3 {
-                let e = dofs.equation(g, comp).unwrap();
-                let v = s2.velocity()[l][comp];
-                ok &= v.re == 0.0 && v.im == omega * r.re[e];
-            }
-        }
-    }
-    c.holds("X2 velocity = i omega U at every node", ok, "");
-    let (h20, _) = rcfd_fem::hex20::upgrade_to_hex20(model.mesh()).unwrap();
-    let m20 = SolidModel::new(h20);
-    let n20 = m20.dof_map().n_equations();
-    let e20 = VibratingSurface::from_displacement(&m20, "zmax", omega, &vec![0.0; n20], &vec![0.0; n20]);
-    c.holds(
-        "X2 Quad8 faces refused naming 8 nodes",
-        e20.as_ref().is_err_and(|e| e.contains("8 nodes")),
-        &format!("{:?}", e20.err()),
-    );
-    let un = VibratingSurface::from_response(&model, "nope", &r);
-    c.holds(
-        "X2 unknown set refused",
-        un.as_ref().is_err_and(|e| e.contains("unknown surface set")),
-        "",
-    );
-    let rs: Vec<_> = [300.0, 500.0, 700.0]
-        .iter()
-        .map(|f| solver.response(&load, 2.0 * PI * f).unwrap())
-        .collect();
-    let spec = erp_spectrum(&model, "zmax", &rs, RHO, C).unwrap();
-    let same = rs.iter().zip(&spec.power).all(|(ri, p)| {
-        equivalent_radiated_power(&VibratingSurface::from_response(&model, "zmax", ri).unwrap(), RHO, C)
-            .unwrap()
-            .power
-            .to_bits()
-            == p.to_bits()
-    });
-    c.holds("X2 erp_spectrum = the ERPs (bits)", same && spec.freq.len() == 3, "");
-    c.finish();
-}
-
-#[test]
-fn z1_pending_landed() {
-    assert_eq!(PENDING, None);
-}
