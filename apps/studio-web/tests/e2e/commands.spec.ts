@@ -238,8 +238,9 @@ test('the keyboard shortcuts listing holds the whole table, from the palette and
   const listing = dialog().getByRole('region', { name: 'Keyboard shortcuts by where they work' });
   await expect(listing).toBeVisible();
   await expect(listing.getByRole('row')).toHaveCount(SHORTCUTS.length);
-  await expect(listing.getByRole('row').filter({ hasText: 'kept: F-829' })).toHaveCount(3);
-  await expect(listing.getByRole('row').filter({ hasText: 'kept: F-810' })).toHaveCount(6);
+  // the Studio's own reserved keys: undo and redo, and the time panel's scrub keys
+  await expect(listing.getByRole('row').filter({ hasText: 'kept: Studio' })).toHaveCount(SHORTCUTS.filter((x) => x.reserved && x.owner === undefined).length);
+  expect(SHORTCUTS.filter((x) => x.reserved && x.owner === undefined)).toHaveLength(9);
   await shot('palette-shortcuts');
   await closePalette();
   await page.keyboard.press('Control+/');

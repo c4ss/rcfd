@@ -1,7 +1,7 @@
 /* Global styles of the renderer, from the design tokens (design/tokens.css, generated from design/tokens.ts). The
    browser surfaces nobody draws (selection, caret, scrollbars, focus) carry the design too. */
 
-*
+*,
 *::before,
 *::after {
   box-sizing: border-box;
@@ -64,7 +64,7 @@ textarea {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *
+  *,
   *::before,
   *::after {
     animation: none !important;
