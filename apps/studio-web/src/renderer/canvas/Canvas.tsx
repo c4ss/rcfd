@@ -76,13 +76,14 @@
 // `choices`), so a choice made in the shown view is kept when the other is shown in its place; each view is shown only
 // once every engine picture it draws, the panel's or the user's, is drawn for its snapshot.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { CanvasPanel, CanvasView, ChangeEntry, ProcessStep, ProjectView } from '../../shared/project.js';
+import type { CanvasPanel, CanvasView, ProcessStep, ViewPicture } from '../../shared/canvas.js';
+import type { ChangeEntry, ProjectView } from '../../shared/project.js';
 import type { StoreInfo, StoreRef } from '../../shared/data.js';
 import type { RunSeries } from '../../shared/run.js';
 import { isActiveRunState } from '../../shared/runner-lifetime.js';
 import { CasesTable, MeshesTable, RunsTable, changedAt } from '../project/ProjectHome.js';
 import RunWorkspace, { LIVE_STORE_MS } from '../workspace/RunWorkspace.js';
-import { FieldViewport, type ViewPicture } from '../field/FieldViewport.js';
+import { FieldViewport } from '../field/FieldViewport.js';
 import { SharedCamera } from '../field/sharedCamera.js';
 import { SharedChoices } from '../field/sharedChoices.js';
 import { PlotFrame } from '../plots/PlotFrame.js';
@@ -107,7 +108,7 @@ const noop = () => undefined;
 export default function Canvas({ view, canvas }: { view: ProjectView; canvas: CanvasView }) {
   const spec = canvas.view;
   const panels = spec.panels;
-  const columns = Math.max(1, Math.min(4, spec.layout?.columns ?? Math.min(2, panels.length)));
+  const columns = Math.max(1, Math.min(4, spec.columns ?? Math.min(2, panels.length)));
   return (
     <section className="cv" aria-label={spec.title ?? 'Canvas'} data-canvas-view={canvas.id} data-panels={panels.length}>
       {spec.title && (
@@ -118,7 +119,7 @@ export default function Canvas({ view, canvas }: { view: ProjectView; canvas: Ca
       {spec.title && holdsRunId(spec.title) && <SlotProvenance facts={{ title: spec.title }} />}
       <div className="cv-grid" data-columns={columns}>
         {panels.map((p, i) => (
-          <div key={`${canvas.id}-${i}`} className="cv-panel" data-canvas-panel={i} data-canvas-kind={p.kind} data-canvas-field={p.field} data-canvas-monitor={p.monitor}>
+          <div key={`${canvas.id}-${i}`} className="cv-panel" data-canvas-panel={i} data-canvas-kind={p.kind} data-canvas-field={'field' in p ? p.field : undefined} data-canvas-monitor={p.kind === 'monitor' ? p.monitor : undefined}>
             {p.title && (
               <h3 className="cv-panel-title">
                 <SlotLabel label={p.title} />
@@ -138,50 +139,31 @@ function Panel({ view, panel, index, canvas }: { view: ProjectView; panel: Canva
     case 'case':
       return <CasesTable cases={view.cases.items.filter((c) => c.path === panel.case)} changed={changed} view={view} onRunResult={noop} unsaved={new Map()} />;
     case 'mesh':
-      if (typeof panel.case === 'string') return <CaseMeshPanel view={view} panel={panel} />;
+      if (panel.case !== undefined) return <CaseMeshPanel view={view} panel={panel} kase={panel.case} />;
       return <MeshesTable meshes={view.meshes.items.filter((m) => m.path === panel.mesh)} changed={changed} />;
     case 'setting':
       return <SettingPanel view={view} panel={panel} index={index} canvas={canvas} />;
     case 'table': {
-      const want = new Set(panel.runs ?? []);
+      const want = new Set(panel.runs);
       const rows = runRows(view.runs.items, view.runDetails, view.runDetailErrors).filter((r) => want.has(r.id));
       return <RunsTable runs={rows} changed={changed} folder={view.folder} />;
     }
     case 'run':
-      return <RunWorkspace view={view} selected={panel.run ?? null} onSelect={noop} />;
+      return <RunWorkspace view={view} selected={panel.run} onSelect={noop} />;
     case 'field':
-      if (typeof panel.case === 'string') return <CaseFieldPanel view={view} panel={panel} />;
-      if (panel.snapshot === undefined) return <RunFieldPanel view={view} run={panel.run ?? ''} field={panel.field ?? ''} />;
-      return <FieldPanel folder={view.folder} run={panel.run ?? ''} field={panel.field ?? ''} snapshot={panel.snapshot} />;
+      if (panel.case !== undefined) return <CaseFieldPanel view={view} panel={panel} />;
+      if (panel.snapshot === undefined) return <RunFieldPanel view={view} run={panel.run} field={panel.field} />;
+      return <FieldPanel folder={view.folder} run={panel.run} field={panel.field} snapshot={panel.snapshot} />;
     case 'plot':
     case 'monitor':
       return <SeriesPanel view={view} panel={panel} />;
     case 'process':
       return <ProcessPanel view={view} index={index} canvas={canvas} />;
     case 'picture':
-      if (panel.snapshot === undefined) return <RunFieldPanel view={view} run={panel.run ?? ''} field={panel.field ?? ''} picture={viewPicture(panel)} />;
-      return <FieldPanel folder={view.folder} run={panel.run ?? ''} field={panel.field ?? ''} snapshot={panel.snapshot} picture={viewPicture(panel)} />;
+      if (panel.snapshot === undefined) return <RunFieldPanel view={view} run={panel.run} field={panel.field} picture={panel.picture} />;
+      return <FieldPanel folder={view.folder} run={panel.run} field={panel.field} snapshot={panel.snapshot} picture={panel.picture} />;
     case 'mesh_picture':
-      return <MeshFilePanel folder={view.folder} mesh={panel.mesh ?? ''} />;
-  }
-}
-
-const AXES = { x: 0, y: 1, z: 2 } as const;
-
-/** The field view's starting picture of a picture panel, its keys as the engine checked them. */
-function viewPicture(p: CanvasPanel): ViewPicture | undefined {
-  const axis = p.axis === undefined ? null : AXES[p.axis];
-  switch (p.picture) {
-    case 'iso':
-      return { kind: 'iso', level: p.level ?? 0 };
-    case 'slice':
-      return { kind: 'slice', axis: axis ?? 0, at: p.at ?? 0 };
-    case 'cut_surface':
-      return { kind: 'cut_surface', cut: axis === null ? null : { axis, at: Math.fround(p.at ?? 0), keep: p.keep ?? 'below' }, vectors: p.vectors === true };
-    case 'streamlines':
-      return { kind: 'streamlines', axis, n: p.seeds ?? 15 };
-    default:
-      return undefined;
+      return <MeshFilePanel folder={view.folder} mesh={panel.mesh} />;
   }
 }
 
@@ -223,18 +205,17 @@ function MeshFilePanel({ folder, mesh }: { folder: string; mesh: string }) {
 
 /** What a step holds beyond its text, as the engine wrote it. */
 function stepFacts(s: ProcessStep): string[] {
-  const out: string[] = [];
-  for (const c of s.changes ?? []) out.push(`${c.path}: ${JSON.stringify(c.old ?? null)} to ${JSON.stringify(c.new ?? null)}`);
-  if (s.step === 'state' && s.reason) out.push(s.reason);
-  if (s.last) for (const [k, v] of Object.entries(s.last)) out.push(`${k} ${String(v[1])} at step ${v[0]}`);
-  if (s.fields) out.push(`fields ${s.fields.join(', ')} at the last of ${s.snapshots ?? 0} snapshots`);
-  return out;
-}
-
-/** The process id of a step's actor ({client, instance {pid}}), or null. */
-function stepPid(actor: unknown): number | null {
-  const pid = actor && typeof actor === 'object' ? (actor as { instance?: { pid?: unknown } }).instance?.pid : undefined;
-  return typeof pid === 'number' ? pid : null;
+  if (s.source === 'journal') return s.changes.map((c) => `${c.path}: ${JSON.stringify(c.old ?? null)} to ${JSON.stringify(c.new ?? null)}`);
+  switch (s.step) {
+    case 'state':
+      return s.reason ? [s.reason] : [];
+    case 'residuals':
+      return Object.entries(s.last).map(([k, v]) => `${k} ${String(v[1])} at step ${v[0]}`);
+    case 'results':
+      return [`fields ${s.fields.join(', ')} at the last of ${s.snapshots} snapshots`];
+    default:
+      return [];
+  }
 }
 
 /**
@@ -242,7 +223,7 @@ function stepPid(actor: unknown): number | null {
  * state (`opens`) with the canvas's own panels. Picking writes nothing.
  */
 function ProcessPanel({ view, index, canvas }: { view: ProjectView; index: number; canvas: CanvasView }) {
-  const got = canvas.process?.find((p) => p.panel === index) ?? null;
+  const got = canvas.process.find((p) => p.panel === index) ?? null;
   const [open, setOpen] = useState<number | null>(null);
   // The steps whose audit layer (who and why, facts) is shown
   const [audit, setAudit] = useState<ReadonlySet<number>>(() => new Set());
@@ -250,15 +231,15 @@ function ProcessPanel({ view, index, canvas }: { view: ProjectView; index: numbe
   return (
     <ol className="cv-process" data-steps={steps.length} data-steps-total={got?.steps_total ?? 0}>
       {steps.map((s) => {
-        const actor = s.actor && typeof s.actor === 'object' ? (s.actor as { client?: unknown }).client : undefined;
-        const pid = stepPid(s.actor);
+        const actor = s.actor?.client;
+        const pid = s.actor?.pid ?? null;
         const why = whyOf(s.reason);
         const opened = open === s.i && s.opens !== null;
         const facts = stepFacts(s);
         const line = s.source === 'journal' || ((typeof actor === 'string' || !!s.reason) && s.step !== 'state');
         const shownAudit = audit.has(s.i);
         return (
-          <li key={s.i} className="cv-step" data-step={s.i} data-step-kind={s.step} data-phase={s.phase} data-source={s.source} data-seq={s.seq} data-run={s.run} data-t={s.t ?? undefined}>
+          <li key={s.i} className="cv-step" data-step={s.i} data-step-kind={s.step} data-phase={s.phase} data-source={s.source} data-seq={s.source === 'journal' ? s.seq : undefined} data-run={s.run} data-t={s.t ?? undefined}>
             <button type="button" className="cv-step-pick" aria-expanded={opened} disabled={s.opens === null} onClick={() => setOpen(open === s.i ? null : s.i)} data-words="data">
               <span className="cv-step-phase">{s.phase}</span> {runIdParts(s.text).map((part, k) => (part.hidden ? <Quiet key={k}>{part.text}</Quiet> : part.text))}
             </button>
@@ -377,13 +358,13 @@ function useFollowedStore(view: ProjectView, run: string | null): { row: ReturnT
  * The run is drawn by RunFieldPanel with the store read here, so while it is live the panel finishes
  * each picture before it moves; the wrapper and its hooks are as before.
  */
-function CaseFieldPanel({ view, panel }: { view: ProjectView; panel: CanvasPanel }) {
+function CaseFieldPanel({ view, panel }: { view: ProjectView; panel: Extract<CanvasPanel, { kind: 'field' }> }) {
   const run = panelRun(panel, view.runs.items);
   const { row, store, info } = useFollowedStore(view, run);
   const n = info?.snapshots.length ?? 0;
   return (
     <div className="cv-follow" data-follow-run={run ?? undefined} data-state={row?.state} data-snapshots={info ? n : undefined}>
-      {store && run !== null && n > 0 && <RunFieldPanel key={run} view={view} run={run} field={panel.field ?? ''} followed={{ row, store, info }} />}
+      {store && run !== null && n > 0 && <RunFieldPanel key={run} view={view} run={run} field={panel.field} followed={{ row, store, info }} />}
     </div>
   );
 }
@@ -520,11 +501,10 @@ function caseFile(folder: string, kase: string): string {
  * file. A new session (and so a new picture, MeshPreview keyed by it) whenever the feed reports a change of the case's
  * mesh; the session before it is closed once the new one is made, the last when the panel goes.
  */
-function CaseMeshPanel({ view, panel }: { view: ProjectView; panel: CanvasPanel }) {
+function CaseMeshPanel({ view, panel, kase }: { view: ProjectView; panel: CanvasPanel; kase: string }) {
   const title = panel.title;
   const entry = useMemo(() => changeOf(panel, view.changes), [panel, view.changes]);
   const build = entry?.n ?? 0;
-  const kase = panel.case ?? '';
   const [made, setMade] = useState<{ session: string; build: number } | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const current = useRef<string | null>(null);
@@ -567,11 +547,11 @@ function CaseMeshPanel({ view, panel }: { view: ProjectView; panel: CanvasPanel 
 }
 
 /** One setting's value as the engine read it (read_view `settings`), with its latest change. */
-function SettingPanel({ view, panel, index, canvas }: { view: ProjectView; panel: CanvasPanel; index: number; canvas: CanvasView }) {
-  const got = canvas.settings?.find((s) => s.panel === index) ?? null;
+function SettingPanel({ view, panel, index, canvas }: { view: ProjectView; panel: Extract<CanvasPanel, { kind: 'setting' }>; index: number; canvas: CanvasView }) {
+  const got = canvas.settings.find((s) => s.panel === index) ?? null;
   const entry = useMemo(() => changeOf(panel, view.changes), [panel, view.changes]);
   const value = got && got.error === undefined ? JSON.stringify(got.value) : null;
-  const path = panel.setting ?? '';
+  const path = panel.setting;
   // A number through SlotKpi, a string or a boolean as its text, anything else in the provenance
   const shown = got && got.error === undefined ? settingGlance(got.value) : null;
   return (
@@ -603,9 +583,9 @@ function SettingPanel({ view, panel, index, canvas }: { view: ProjectView; panel
  * whenever the run's state or step changes (the key of the run workspace's useSeries), and a panel of a case follows
  * the newest run of the case.
  */
-function SeriesPanel({ view, panel }: { view: ProjectView; panel: CanvasPanel }) {
+function SeriesPanel({ view, panel }: { view: ProjectView; panel: Extract<CanvasPanel, { kind: 'plot' | 'monitor' }> }) {
   const run = panelRun(panel, view.runs.items);
-  const monitor = panel.kind === 'monitor' ? (panel.monitor ?? '') : null;
+  const monitor = panel.kind === 'monitor' ? panel.monitor : null;
   const row = useMemo(() => (run === null ? null : (runRows(view.runs.items, view.runDetails, view.runDetailErrors).find((r) => r.id === run) ?? null)), [run, view.runs.items, view.runDetails, view.runDetailErrors]);
   const live = row ? `${row.state}/${row.step}` : '';
   const [got, setGot] = useState<{ run: string; series: RunSeries | null; version: number }>({ run: '', series: null, version: 0 });

@@ -202,13 +202,24 @@ export type DeriveKind = (typeof DERIVE_KINDS)[number];
  * - `iso`: where the cell field `field` (a stored cell field or `speed`) equals `level`;
  * - `streamlines`: from `rake` (`n` points from `p0` to `p1`), `direction`, at most `maxSteps` steps each.
  */
-export type DeriveAxis = 0 | 1 | 2;
+/** A coordinate axis by index; AXIS_NAMES[a] is its name. */
+export type Axis = 0 | 1 | 2;
+export const AXIS_NAMES = ['x', 'y', 'z'] as const;
+
+/** A cut plane: the axis, the plane's coordinate (an f32), and the side kept. */
+export interface Cut {
+  readonly axis: Axis;
+  readonly at: number;
+  /** `below` keeps n . p <= d with n = e_a; `above` the other side. */
+  readonly keep: 'below' | 'above';
+}
+
 export type DerivePoint = readonly [number, number, number];
 
 export type DeriveArgs =
   | ({ readonly kind: 'cut_surface'; readonly vectors?: boolean } & (
       | { readonly axis?: never; readonly at?: never; readonly keep?: never }
-      | { readonly axis: DeriveAxis; readonly at: number; readonly keep?: 'below' | 'above' }
+      | { readonly axis: Axis; readonly at: number; readonly keep?: 'below' | 'above' }
     ))
   | { readonly kind: 'iso'; readonly field: string; readonly level: number }
   | {
@@ -217,7 +228,7 @@ export type DeriveArgs =
       readonly direction?: 'forward' | 'backward' | 'both';
       readonly maxSteps?: number;
     }
-  | { readonly kind: 'slice'; readonly field: string; readonly axis: DeriveAxis; readonly at: number };
+  | { readonly kind: 'slice'; readonly field: string; readonly axis: Axis; readonly at: number };
 
 /** The engine's GLB and its reply (`kind`, `snapshot`, `bounds`, `length_unit`, the counts; JSON). */
 export interface DerivedData {

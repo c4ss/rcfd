@@ -1,7 +1,8 @@
 // The pure part of Claude's live canvas: which run a panel of a case follows,
 // which change of the feed a panel shows, and who made it. No React, no DOM: tests/unit/canvas-f979.spec.ts imports it.
 // The canvas chooses among what the engine gave (the run list, the feed's entries); it computes no value.
-import type { CanvasPanel, ChangeEntry, RunEntry } from '../../shared/project.js';
+import type { CanvasPanel, Follows } from '../../shared/canvas.js';
+import type { ChangeEntry, RunEntry } from '../../shared/project.js';
 import { fmtGlance } from '../../shared/glance.js';
 
 const norm = (p: string): string => p.replace(/\\/g, '/');
@@ -18,10 +19,9 @@ export function followedRun(runs: readonly RunEntry[], kase: string): RunEntry |
 }
 
 /** The run a monitor or plot panel shows: its own run, or the newest run of its case. */
-export function panelRun(panel: CanvasPanel, runs: readonly RunEntry[]): string | null {
-  if (typeof panel.run === 'string') return panel.run;
-  if (typeof panel.case === 'string') return followedRun(runs, panel.case)?.id ?? null;
-  return null;
+export function panelRun(panel: Follows, runs: readonly RunEntry[]): string | null {
+  if (panel.run !== undefined) return panel.run;
+  return followedRun(runs, panel.case)?.id ?? null;
 }
 
 /** Whether entry `e` is a change of what panel `p` shows (`run`: the run the panel shows now). */
@@ -29,9 +29,9 @@ export function concerns(p: CanvasPanel, e: ChangeEntry, run: string | null): bo
   const path = e.path === null ? null : norm(e.path);
   switch (p.kind) {
     case 'setting':
-      return path !== null && path === norm(p.case ?? '') && (!e.changes || e.changes.some((c) => c.path === p.setting));
+      return path !== null && path === norm(p.case) && (!e.changes || e.changes.some((c) => c.path === p.setting));
     case 'mesh':
-      if (typeof p.case !== 'string') return false;
+      if (p.case === undefined) return false;
       if (path !== null && path.startsWith('meshes/')) return true;
       return path === norm(p.case) && (!e.changes || e.changes.some((c) => c.path.startsWith('mesh.')));
     case 'monitor':

@@ -23,7 +23,8 @@ import { cpSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } fr
 import os from 'node:os';
 import path from 'node:path';
 import { colourOf, colourRange, lutBytes, lutIndex, lutPlace, type ColourRange } from '../../src/renderer/field/colormap.js';
-import { meshLayers, vectorGlyphs, type Cut } from '../../src/renderer/field/derived.js';
+import { meshLayers, vectorGlyphs } from '../../src/renderer/field/derived.js';
+import type { Cut } from '../../src/shared/data.js';
 import { findBench, generate, NO_BENCH, refBytes, storeDir } from '../support/f447.js';
 import { decodePng, pixel, uniformAround, type Rgba } from '../support/png.js';
 import { repoRoot } from '../support/project.js';

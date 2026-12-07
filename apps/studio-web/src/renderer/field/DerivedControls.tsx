@@ -13,19 +13,17 @@ import { Focusable, ToggleButton, TooltipTrigger } from 'react-aria-components';
 import type { DeriveArgs, StoreRef, SurfaceData } from '../../shared/data.js';
 import { cancelLoads, loadDerived, loadField } from '../data/door.js';
 import { readGlb, type Glb } from './glb.js';
+import { AXIS_NAMES, type Axis, type Cut } from '../../shared/data.js';
 import { fmtGlance } from '../../shared/glance.js';
 import { IconButton, SegmentedToggle, Slider, Tooltip } from '../ui/index.js';
 import {
   availability,
-  AXIS_NAME,
   COMPONENT_FIELD,
   DERIVED_ICON,
   DERIVED_KINDS,
   DERIVED_NAME,
   vectorComponents,
   vectorGlyphs,
-  type Axis,
-  type Cut,
   type DerivedContext,
   type DerivedKind,
   type Glyphs,
@@ -98,7 +96,7 @@ export function DerivedControls({ ctx, cut, onCut, vectors, onVectors, startCut,
   );
 }
 
-const AXES = AXIS_NAME.map((n, i) => ({ id: String(i), label: n }));
+const AXES = AXIS_NAMES.map((n, i) => ({ id: String(i), label: n }));
 
 /**
  * The cut plane's panel in the frame: axis, position, side kept. Keys
@@ -121,7 +119,7 @@ export function CutPanel({ cut, layers, unit, onCut }: { cut: Cut; layers: Layer
       />
       <Slider
         className="fv-cut-slider"
-        label={`Plane at ${AXIS_NAME[cut.axis]}, ${unit}`}
+        label={`Plane at ${AXIS_NAMES[cut.axis]}, ${unit}`}
         minValue={lo}
         maxValue={hi}
         step={(hi - lo) / 200 || 1}
@@ -133,7 +131,7 @@ export function CutPanel({ cut, layers, unit, onCut }: { cut: Cut; layers: Layer
       <span className="fv-cut-value">{fmtGlance(cut.at)}</span>
       <IconButton
         icon="sort"
-        label={cut.keep === 'below' ? `Keep the side above the plane (now below, ${AXIS_NAME[cut.axis]} up to the plane)` : `Keep the side below the plane (now above)`}
+        label={cut.keep === 'below' ? `Keep the side above the plane (now below, ${AXIS_NAMES[cut.axis]} up to the plane)` : `Keep the side below the plane (now above)`}
         onPress={() => onCut({ ...cut, keep: cut.keep === 'below' ? 'above' : 'below' })}
       />
     </div>

@@ -26,11 +26,12 @@ import type { SurfaceData } from '../../shared/data.js';
 import { palette } from '../design/tokens.js';
 import { onThemeChange, themeHex } from '../theme/theme.js';
 import { LUT_SIZE, lutBytes, type ColourRange } from './colormap.js';
-import { clipPlane, type Cut } from './derived.js';
+import { clipPlane } from './derived.js';
+import type { Axis, Cut } from '../../shared/data.js';
 import type { EngineCut, EngineIso } from './glb.js';
 import { bounds, cornerPositions, cornerScalars, cornerScalarsOf, gridEdges } from './surface.js';
 import { drawOnDemand } from '../ui/onDemand.js';
-import { FLY_KEYS, ORBIT_KEY_RAD, ViewCamera, ZOOM_KEY, cameraAttributes, flyMove, type Axis, type Vec3 } from './camera.js';
+import { FLY_KEYS, ORBIT_KEY_RAD, ViewCamera, ZOOM_KEY, cameraAttributes, flyMove, type Vec3 } from './camera.js';
 import type { PreparedSurface } from './prepare.js';
 import type { SharedCamera } from './sharedCamera.js';
 
@@ -76,7 +77,7 @@ export interface FieldCanvasApi {
    * The axis the camera looks straight along (within 0.1 degree), and the length of one CSS pixel on the surface's
    * face toward the camera there (in the stored mesh's length unit); null when the view looks along no axis.
    */
-  faceScale(): { readonly axis: 0 | 1 | 2; readonly perPixel: number; readonly widthPx: number } | null;
+  faceScale(): { readonly axis: Axis; readonly perPixel: number; readonly widthPx: number } | null;
   /** P8: orbit one turn per 600 frames, `warm` frames, then `frames` timed frame intervals. */
   bench(options: { warm: number; frames: number; uncapped: boolean }): Promise<BenchResult>;
 }

@@ -43,9 +43,6 @@ export function lengthUnitOf(opened: string | null, derived: string | null): Len
   };
 }
 
-/** Axis names. */
-export const AXIS = ['x', 'y', 'z'] as const;
-
 /** A length in at most four significant figures, without trailing zeros. */
 export function lengthText(v: number): string {
   if (!Number.isFinite(v)) return String(v);

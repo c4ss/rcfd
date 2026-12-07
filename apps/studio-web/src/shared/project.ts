@@ -11,6 +11,7 @@
 // A new project is made by the engine, never by the Studio: `create` runs the engine's
 // `rcfd project init <folder>` on a folder chosen in the main
 // process's folder dialog, or on the folder the engine has just refused as no project, and then opens it as `open` does.
+import type { CanvasView } from './canvas.js';
 import type { Reply } from './ipc.js';
 import type { RunSite, SiteOp } from './sites.js';
 
@@ -330,102 +331,6 @@ export interface ProjectView {
 
 /** The feed entry kind of a view shown by `show_view`. */
 export const VIEW_SHOWN = 'view_shown';
-
-/** The kinds of panel of the view specification `rcfd-view` 1 (crates/rcfd-workspace/src/view.rs). */
-export type CanvasKind = 'case' | 'run' | 'field' | 'mesh' | 'plot' | 'monitor' | 'table' | 'setting' | 'process' | 'picture' | 'mesh_picture';
-
-/** One panel of a view specification, as the engine validated it. */
-export interface CanvasPanel {
-  readonly kind: CanvasKind;
-  readonly title?: string;
-  readonly case?: string;
-  readonly run?: string;
-  readonly field?: string;
-  readonly snapshot?: number;
-  readonly mesh?: string;
-  readonly monitor?: string;
-  readonly runs?: readonly string[];
-  /** A setting panel's dotted setting path. */
-  readonly setting?: string;
-  /** A picture panel's derived picture and its keys, as the engine checked them. */
-  readonly picture?: 'iso' | 'streamlines' | 'slice' | 'cut_surface';
-  readonly level?: number;
-  readonly axis?: 'x' | 'y' | 'z';
-  readonly at?: number;
-  readonly keep?: 'below' | 'above';
-  readonly vectors?: boolean;
-  readonly seeds?: number;
-}
-
-/** One shown setting's value as `read_view` read it from its case file. */
-export interface CanvasSetting {
-  readonly panel: number;
-  readonly case: string;
-  readonly setting: string;
-  /** The engine's value (Case::get); absent when `error` says why it could not be read. */
-  readonly value?: unknown;
-  readonly error?: string;
-}
-
-/** A view specification `rcfd-view` version 1. */
-export interface CanvasSpec {
-  readonly version: number;
-  readonly title?: string;
-  readonly layout?: { readonly columns?: number };
-  readonly panels: readonly CanvasPanel[];
-}
-
-/** The shown view, `read_view`'s answer as the session keeps it. */
-export interface CanvasView {
-  /** The engine's id of this showing (the hash of .rcfd/views/current.json). */
-  readonly id: string;
-  readonly shown: string | null;
-  readonly actor: { readonly client: string; readonly pid: number | null } | null;
-  readonly reason: string | null;
-  readonly view: CanvasSpec;
-  /** When the session read it (the main process's clock). */
-  readonly readAt: string;
-  /** The value of each setting panel, read again when a change of its case is in the feed. */
-  readonly settings?: readonly CanvasSetting[];
-  /** The steps of each process panel, read again on each fresh entry of the feed. */
-  readonly process?: readonly CanvasProcess[];
-}
-
-/** One step of a case's process, as the engine gave it (read_view `process`). */
-export interface ProcessStep {
-  readonly i: number;
-  /** created, mesh, setup, run, other (journal); state, warning, stop, residuals, results (run records). */
-  readonly step: string;
-  readonly phase: string;
-  readonly source: 'journal' | 'run';
-  readonly kind: string;
-  readonly t: string | null;
-  readonly text: string;
-  readonly seq?: number;
-  readonly run?: string;
-  readonly who?: string;
-  readonly actor?: unknown;
-  readonly reason?: string;
-  readonly changes?: readonly { readonly path: string; readonly old?: unknown; readonly new?: unknown }[];
-  readonly from?: string | null;
-  readonly to?: string;
-  readonly message?: string;
-  readonly samples?: number;
-  /** residuals: the last point [step, value] of each residuals.* and monitors.* series. */
-  readonly last?: Readonly<Record<string, readonly [number, number | null]>>;
-  readonly snapshots?: number;
-  readonly fields?: readonly string[];
-  /** The view of the step's state (a view specification the engine checked), or null. */
-  readonly opens: CanvasSpec | null;
-}
-
-/** The steps of one process panel. */
-export interface CanvasProcess {
-  readonly panel: number;
-  readonly case: string;
-  readonly steps: readonly ProcessStep[];
-  readonly steps_total: number;
-}
 
 /** Feed entries the Studio keeps for the home (the engine keeps 1000). */
 export const MAX_CHANGES = 100;

@@ -1,7 +1,7 @@
 // The pure part of the case editor's mesh preview: the reply of
 // `mesh.preview`, the project's previews folder, the surface of the patches shown and the colour range of the patches.
 // No React, no DOM: tests/unit/mesh-preview.spec.ts imports it directly.
-import type { PatchSurfaceData, SurfaceData } from '../../shared/data.js';
+import type { Axis, PatchSurfaceData, SurfaceData } from '../../shared/data.js';
 import { colourRange, type ColourRange } from '../field/colormap.js';
 
 /** What `mesh.preview` replies (docs/service-protocol.md). */
@@ -53,7 +53,7 @@ export function shownSurface(s: PatchSurfaceData, hidden: ReadonlySet<number>): 
 export const patchRange = (n: number): ColourRange => colourRange(0, Math.max(1, n - 1));
 
 /** The axis along which the bounds are thinnest (a 2D mesh's one-cell slab). */
-export function thinAxis(b: PreviewReply['bounds']): 0 | 1 | 2 {
+export function thinAxis(b: PreviewReply['bounds']): Axis {
   const d = [0, 1, 2].map((k) => (b.max[k] ?? 0) - (b.min[k] ?? 0));
   return d[2]! <= d[0]! && d[2]! <= d[1]! ? 2 : d[1]! <= d[0]! ? 1 : 0;
 }

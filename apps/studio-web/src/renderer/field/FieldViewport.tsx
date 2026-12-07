@@ -20,20 +20,21 @@
 // opened, then the measure `rcfd:field:first-picture` when its first field is drawn, finished on the GPU and one
 // animation frame has passed.
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
-import type { DataOptions, DataReply, FieldInfo, StoreInfo, StoreRef, SurfaceData } from '../../shared/data.js';
+import type { ViewPicture } from '../../shared/canvas.js';
+import { AXIS_NAMES, type DataOptions, type DataReply, type FieldInfo, type StoreInfo, type StoreRef, type SurfaceData } from '../../shared/data.js';
 import { cancelLoads, loadField, loadSurface, loadSurfaceField, openStore } from '../data/door.js';
 import { Button, IconButton, NumberField, Quiet, Toggle } from '../ui/index.js';
 import { IconToggle } from '../ui/IconToggle.js';
 import { useCommandHandlers } from '../commands/host.js';
 import { savePagePng } from '../workspace/door.js';
 import { rangeOf } from './surface.js';
-import { AXIS, cellsOutside, cellsOutsideOf, domainExtents, domainGlance, domainText, fixedRange, lengthUnitOf, pngName, scaleBar, type RangeMode } from './viewExtras.js';
+import { cellsOutside, cellsOutsideOf, domainExtents, domainGlance, domainText, fixedRange, lengthUnitOf, pngName, scaleBar, type RangeMode } from './viewExtras.js';
 import { colourRange, f32Text, lutBytes, type ColourRange } from './colormap.js';
 import { FieldCanvas, type Backend, type FieldCanvasApi, type Pick } from './FieldCanvas.js';
 import type { SharedCamera } from './sharedCamera.js';
 import type { Choice, Choices, SharedChoices } from './sharedChoices.js';
 import { CutPanel, DerivedControls, IsoPanel, StreamPanel, pictureKey, useDerived } from './DerivedControls.js';
-import { availability, middleCut, rakeEnds, startRake, type Axis, type Cut } from './derived.js';
+import { availability, middleCut, rakeEnds, startRake } from './derived.js';
 import { cutOf, isoOf, linesOf } from './glb.js';
 import type { DeriveArgs } from '../../shared/data.js';
 import { Legend } from './Legend.js';
@@ -43,16 +44,6 @@ import { beginWork } from '../work/work.js';
 import { WorkProgress } from '../work/WorkProgress.js';
 import './field.css';
 
-/**
- * A derived picture the view starts with, as Claude's canvas names it (the view's own controls can
- * change it afterwards). A slice is drawn in the iso-surface's layer, in place of the surface, where no iso-surface is
- * asked for.
- */
-export type ViewPicture =
-  | { readonly kind: 'iso'; readonly level: number }
-  | { readonly kind: 'cut_surface'; readonly cut: Cut | null; readonly vectors: boolean }
-  | { readonly kind: 'streamlines'; readonly axis: Axis | null; readonly n: number }
-  | { readonly kind: 'slice'; readonly axis: Axis; readonly at: number };
 
 export interface FieldViewportProps {
   readonly store: StoreRef;
@@ -793,7 +784,7 @@ export function FieldViewport({
         <IconButton
           variant="ghost"
           icon="face-on"
-          label={twoD && layers ? `View face on (along ${AXIS[layers.thin]})` : 'View face on (the nearest axis)'}
+          label={twoD && layers ? `View face on (along ${AXIS_NAMES[layers.thin]})` : 'View face on (the nearest axis)'}
           onPress={faceOn}
           isDisabled={!shown}
           className="fv-face-on"

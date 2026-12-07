@@ -7,7 +7,8 @@
 // ends). A choice not made by a user in any view of the panel is absent: each view then starts from its own default
 // (FieldViewport's, or the picture the panel names), as a view without shared choices does. A view that a user changes
 // chooses here; every view of the panel is told and takes the choice; a view made later starts from the choices made.
-import type { Cut, Rake } from './derived.js';
+import type { Rake } from './derived.js';
+import type { Cut } from '../../shared/data.js';
 import type { RangeMode } from './viewExtras.js';
 
 /** What a user can choose in a field view, beside its camera. */

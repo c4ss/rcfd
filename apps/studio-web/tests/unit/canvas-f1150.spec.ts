@@ -9,7 +9,8 @@
 // - a view whose surface is set later (setDomain, then adopt) takes the pose; with no pose it is framed as before;
 // - a follower no longer following is not told.
 import { expect, test } from '@playwright/test';
-import { ViewCamera, cameraAttributes, type Axis } from '../../src/renderer/field/camera.js';
+import { ViewCamera, cameraAttributes } from '../../src/renderer/field/camera.js';
+import type { Axis } from '../../src/shared/data.js';
 import { SharedCamera } from '../../src/renderer/field/sharedCamera.js';
 
 /** The box of tests/unit/field-camera.spec.ts, and its 2D case (one cell, 0.01, thick in z). */

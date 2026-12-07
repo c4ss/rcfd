@@ -25,9 +25,6 @@ import {
   type ProjectView,
   type RunEntry,
   type ProjectTool,
-  type CanvasView,
-  type CanvasProcess,
-  type CanvasSetting,
   type SettingChange,
   VIEW_SHOWN,
   RESULT_PARTS,
@@ -45,6 +42,7 @@ import { entriesOf, type Names } from './listing.js';
 import { isActive, readRunDetail, readRuns, stale } from './runs.js';
 import type { ProjectServerLike } from './server.js';
 import type { RunSite } from '../../shared/sites.js';
+import { decodeActor, decodeCanvas, type CanvasView } from '../../shared/canvas.js';
 
 /** Pages the Studio reads of a paged list (100 entries each): the home shows at most 2000 runs and 2000 meshes. */
 export const MAX_PAGES = 20;
@@ -102,7 +100,7 @@ export function changeEntry(e: unknown, seen: string): ChangeEntry {
     t: typeof o['t'] === 'string' ? o['t'] : null,
     seen,
     who: typeof o['who'] === 'string' ? o['who'] : null,
-    actor: actorOf(o['actor']),
+    actor: decodeActor(o['actor']),
     // The reason and the settings changed, only where the entry has them
     ...(typeof o['reason'] === 'string' ? { reason: o['reason'] } : {}),
     ...(Array.isArray(o['changes']) ? { changes: settingChanges(o['changes']) } : {}),
@@ -124,18 +122,10 @@ function settingChanges(v: readonly unknown[]): SettingChange[] {
 export function canvasReadsAgain(canvas: CanvasView | undefined, entries: readonly ChangeEntry[]): boolean {
   // A process panel's steps follow every fresh entry but a view's own
   if ((canvas?.view.panels ?? []).some((p) => p.kind === 'process') && entries.some((e) => e.kind !== VIEW_SHOWN && e.kind !== 'view_exported')) return true;
-  const cases = new Set((canvas?.view.panels ?? []).filter((p) => p.kind === 'setting' && typeof p.case === 'string').map((p) => norm(p.case!)));
+  const cases = new Set((canvas?.view.panels ?? []).flatMap((p) => (p.kind === 'setting' ? [norm(p.case)] : [])));
   return cases.size > 0 && entries.some((e) => e.path !== null && cases.has(norm(e.path)));
 }
 
-/** A journal line's actor `{client, instance: {pid}}` as the home keeps it, or null. */
-function actorOf(v: unknown): Exclude<ChangeEntry['actor'], undefined> {
-  if (typeof v !== 'object' || v === null) return null;
-  const a = v as Record<string, unknown>;
-  if (typeof a['client'] !== 'string') return null;
-  const pid = (a['instance'] as Record<string, unknown> | undefined)?.['pid'];
-  return { client: a['client'], pid: typeof pid === 'number' ? pid : null };
-}
 
 export interface Lists {
   readonly info: ProjectInfo | null;
@@ -459,23 +449,8 @@ export class ProjectSession {
   async readCanvas(quiet: boolean): Promise<void> {
     const server = this.server;
     try {
-      const r = (await server.call('read_view')) as Record<string, unknown>;
-      if (this.closed || server !== this.server || r['exists'] !== true) return;
-      const view = r['view'] as CanvasView['view'] | null;
-      if (!view || typeof view !== 'object' || !Array.isArray(view.panels)) return;
-      const a = r['actor'];
-      const canvas: CanvasView = {
-        id: str(r['id']),
-        shown: typeof r['shown'] === 'string' ? r['shown'] : null,
-        actor: actorOf(a) ?? null,
-        reason: typeof r['reason'] === 'string' ? r['reason'] : null,
-        view,
-        readAt: this.deps.now(),
-        // The values of the setting panels, when the view has any
-        ...(Array.isArray(r['settings']) ? { settings: r['settings'] as CanvasSetting[] } : {}),
-        // The steps of the process panels, when the view has any
-        ...(Array.isArray(r['process']) ? { process: r['process'] as CanvasProcess[] } : {}),
-      };
+      const canvas = decodeCanvas(await server.call('read_view'), this.deps.now());
+      if (this.closed || server !== this.server || !canvas) return;
       const { canvasError: _dropped, ...rest } = this.view;
       this.view = rest;
       this.set({ canvas });

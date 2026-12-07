@@ -1,5 +1,6 @@
 // Derived pictures of the field viewport: which apply to a store, and the rules the
-// engine draws them by. Pure: typed arrays in, typed arrays out, no three.js and no DOM, so the unit tests import it.
+// engine draws them by. Pure: typed arrays in, typed arrays out, no three.js and no DOM, so the unit tests
+// import it.
 //
 // (accepted 2026-11-17): every derived picture is the engine's. Main runs `rcfd post derive` on the local store
 // (src/main/data/derive.ts) and the viewport draws the GLB it writes (./glb.ts): the cut surface and the arrows
@@ -12,6 +13,7 @@
 //   (T3). The arrows carry the stored components unchanged.
 //
 // The tolerances T1 to T3 were written into's before the first code.
+import { AXIS_NAMES, type Axis, type Cut } from '../../shared/data.js';
 import type { FieldInfo } from '../../shared/data.js';
 import { bounds, type SurfaceArrays } from './surface.js';
 
@@ -26,8 +28,6 @@ export const DERIVED_NAME: Record<DerivedKind, string> = {
   streamlines: 'Streamlines',
 };
 
-export type Axis = 0 | 1 | 2;
-export const AXIS_NAME = ['x', 'y', 'z'] as const;
 
 /**
  * The side of the thinnest direction the fitted view looks from (FieldCanvas's `fit`: the camera sits along
@@ -122,7 +122,7 @@ export function availability(kind: DerivedKind, ctx: DerivedContext): Availabili
       if (layers.twoD)
         return {
           ok: false,
-          reason: `This is a 2D case (one cell layer, thinnest along ${AXIS_NAME[layers.thin]}): it is drawn whole, and a cut plane would only hide part of it.`,
+          reason: `This is a 2D case (one cell layer, thinnest along ${AXIS_NAMES[layers.thin]}): it is drawn whole, and a cut plane would only hide part of it.`,
         };
       return { ok: true };
     case 'vectors':
@@ -160,13 +160,6 @@ export function startRake(layers: Layers): Rake {
 
 // ---- T2, the cut plane ------------------------------------------------------------------------------------------
 
-export interface Cut {
-  readonly axis: Axis;
-  /** The plane's coordinate, an `f32` (the shader's uniform holds it exactly). */
-  readonly at: number;
-  /** Which side is kept: `below` is rcfd-render's `n = e_a`, `above` is `n = -e_a`. */
-  readonly keep: 'below' | 'above';
-}
 
 /** rcfd-render's `(n, d)` for a cut: only points with `n . p <= d` are drawn. */
 export function clipPlane(cut: Cut): { n: [number, number, number]; d: number } {

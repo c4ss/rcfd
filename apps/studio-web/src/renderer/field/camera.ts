@@ -23,10 +23,11 @@
 // A 2D case (one cell thick along `thin`) is drawn orthographic, looking straight along the thin axis, and only pans and
 // zooms: look, orbit and fly do nothing there.
 
+import type { Axis } from '../../shared/data.js';
+
 export type Vec3 = readonly [number, number, number];
 /** A unit quaternion x, y, z, w. */
 export type Quat = readonly [number, number, number, number];
-export type Axis = 0 | 1 | 2;
 
 export interface Bounds {
   readonly min: readonly number[];

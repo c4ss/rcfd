@@ -6,7 +6,8 @@
 //   changes.
 // - U2: followedRun (the newest run of a case), changeOf (the change each panel shows) and actorOf (who made it).
 import { expect, test } from '@playwright/test';
-import type { CanvasPanel, ChangeEntry, ProjectTool, RunEntry } from '../../src/shared/project.js';
+import type { CanvasPanel } from '../../src/shared/canvas.js';
+import type { ChangeEntry, ProjectTool, RunEntry } from '../../src/shared/project.js';
 import { ProjectSession } from '../../src/main/project/session.js';
 import type { ProjectServerLike } from '../../src/main/project/server.js';
 import { actorOf, changeOf, followedRun, panelRun, settingChange } from '../../src/renderer/canvas/model.js';
@@ -116,9 +117,9 @@ test('U2: the run a case panel follows, the change each panel shows, and who mad
   expect(followedRun(runs, 'cases/a.toml')?.id).toBe('r-3');
   expect(followedRun(runs, 'cases\\b.toml')?.id).toBe('r-9');
   expect(followedRun(runs, 'cases/c.toml')).toBeNull();
-  const monitorOfCase: CanvasPanel = { kind: 'monitor', case: 'cases/a.toml', monitor: 'lid_drag' };
+  const monitorOfCase = { kind: 'monitor', case: 'cases/a.toml', monitor: 'lid_drag' } as const;
   expect(panelRun(monitorOfCase, runs)).toBe('r-3');
-  expect(panelRun({ kind: 'monitor', run: 'r-1', monitor: 'lid_drag' }, runs)).toBe('r-1');
+  expect(panelRun({ run: 'r-1' }, runs)).toBe('r-1');
 
   // newest first, as the view keeps them
   const changes = [

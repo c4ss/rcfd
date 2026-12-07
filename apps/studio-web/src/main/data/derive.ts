@@ -11,7 +11,7 @@ import { execFile, type ChildProcess } from 'node:child_process';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import type { DataWireResult, DeriveArgs, DeriveAxis } from '../../shared/data.js';
+import { AXIS_NAMES, type Axis, type DataWireResult, type DeriveArgs } from '../../shared/data.js';
 import { RCFD_EXE } from '../project/config.js';
 import { missingReason, partPath, type EngineChoice } from '../engine/locate.js';
 import { DataFailure, type Job } from './queue.js';
@@ -35,7 +35,7 @@ export function deriveEngine(env: Readonly<Record<string, string | undefined>>, 
 /** The flags of `rcfd post derive` for these (checked, src/main/data/bridge.ts) arguments. */
 export function deriveFlags(snapshot: number, a: DeriveArgs): string[] {
   const f = ['--kind', a.kind, '--snapshot', String(snapshot)];
-  const plane = (axis: DeriveAxis, at: number) => ['--axis', AXIS_NAMES[axis], '--at', String(at)];
+  const plane = (axis: Axis, at: number) => ['--axis', AXIS_NAMES[axis], '--at', String(at)];
   switch (a.kind) {
     case 'cut_surface':
       if (a.axis !== undefined) f.push(...plane(a.axis, a.at), '--keep', a.keep ?? 'below');
@@ -53,7 +53,6 @@ export function deriveFlags(snapshot: number, a: DeriveArgs): string[] {
   }
 }
 
-const AXIS_NAMES = ['x', 'y', 'z'] as const;
 
 /** The engine's error as the page gets it: its JSON-RPC code (1003, 1004, 1202, -32602), message and data. */
 function engineFailure(stderr: string, code: number | null): DataFailure {
