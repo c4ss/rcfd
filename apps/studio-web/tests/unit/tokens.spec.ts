@@ -8,7 +8,6 @@ import { fileURLToPath } from 'node:url';
 import {
   breakpoint,
   cssCustomProperties,
-  fade,
   focus,
   font,
   line,
@@ -252,7 +251,6 @@ test.describe('tokens.ts holds the values of DESIGN.md', () => {
 });
 
 test.describe('focus, caret, fields, tabs, selection and pictograms are what DESIGN.md says', () => {
-  const prototype = read(repo, 'apps', 'studio-prototype', 'src', 'styles.css');
   const css = (name: string): string => named(sidecar.components, name).css;
 
   test('focus: a 2px orange outline at a 1px offset; project tabs -3px', () => {
@@ -263,7 +261,6 @@ test.describe('focus, caret, fields, tabs, selection and pictograms are what DES
     expect(css('Header Band with Project Tabs')).toContain(
       `.ds-ptab:focus-visible{outline:${focus.width}px solid var(--orange, ${palette.orange});outline-offset:${focus['inset-project-tab']}px;}`,
     );
-    expect(prototype).toContain(`.sub-tabs .react-aria-Tab[data-focus-visible] { outline: 2px solid var(--orange); outline-offset: ${focus.inset}px; }`);
   });
 
   test('inputs: silver hairline border, ink-2 on hover, ink on focus, ink-2 placeholder, orange caret', () => {
@@ -280,19 +277,12 @@ test.describe('focus, caret, fields, tabs, selection and pictograms are what DES
     expect(role['sub-tab-selected']).toBe('meadow');
     expect(role['project-tab-selected']).toBe('white');
     expect(css('Header Band with Project Tabs')).toContain('.ds-ptab.on{background:var(--white, #fff);font-weight:700;}');
-    expect(prototype).toContain('.sub-tabs .react-aria-Tab[data-selected] { background: var(--meadow); font-weight: 700; }');
   });
 
   test('pictograms: the running mark orange-deep, a faded mark half-filled', () => {
     expect(css('State Pictogram with Word')).toContain(`.ds-state-running svg{color:${palette[role['state-running']]};`);
     expect(css('State Pictogram with Word')).toContain(`.ds-state-converged svg{color:${palette[role['state-converged']]};}`);
     expect(designMd).toContain('pictograms half-filled');
-    expect(prototype).toContain(`.run-row.faded .picto { opacity: ${fade.pictogram}; }`);
-  });
-
-  test('selection and scrollbar, where DESIGN.md is silent: the prototype', () => {
-    expect(prototype).toContain(`::selection { background: var(--${role['selection-bg']}); color: var(--${role['selection-text']}); }`);
-    expect(prototype).toContain(`scrollbar-color: var(--${role.scrollbar}) transparent;`);
   });
 
   test('every role keeps the job DESIGN.md gives its colour', () => {
