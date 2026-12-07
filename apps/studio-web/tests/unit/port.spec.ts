@@ -49,7 +49,7 @@ test('StudioPort routes each request to its part, answers a bad envelope, and di
       });
       return { dispose: () => disposed.push(part) };
     };
-  const parts = ['app', 'service', 'project', 'data', 'case', 'run', 'provenance'] as const;
+  const parts = ['app', 'service', 'project', 'data', 'case', 'run'] as const;
   const studio = new StudioPort(wrap(port1), Object.fromEntries(parts.map((p) => [p, maker(p)])) as Record<Part, PartMaker>);
   const got: PortMessage[] = [];
   port2.on('message', (m: PortMessage) => got.push(m));

@@ -19,7 +19,6 @@ import { IconToggle } from '../ui/IconToggle.js';
 import { useCommandHandlers } from '../commands/host.js';
 import '../plots/plots.css';
 import { PLAY_SPEEDS, counterText, flagText, fraction, labelAfter, nearestPosition, speedText, speedWords, valueText, type Band, type Position, type PlaySpeed } from './model.js';
-import { Provenance, Traced, counterValue, openMember, seriesValue, type StopFacts } from '../provenance/index.js';
 
 /** The value of one series at the line's step. */
 export type CursorValue =
@@ -144,26 +143,9 @@ export function TimePanel(props: TimePanelProps) {
     names[Math.max(0, Math.min(names.length - 1, k))]?.focus();
   };
   const ownEnd = bands.find((b) => b.id === row.id)?.end ?? 0;
-  // F-828: the stop every number of the panel belongs to, for its provenance
-  const stop: StopFacts | null = position ? { ...position, of: positions.length } : null;
-  const valueProvenance = (n: string, v: CursorValue | undefined, shown: string, entryKind: 'residual' | 'monitor' | 'other') => {
-    const e = series?.series.find((x) => x.name === n);
-    return v?.kind === 'value'
-      ? seriesValue({ run: row.id, name: n, kind: entryKind, shown, value: v.value, stop, step: v.step, unit: e?.unit ?? null, unitsNote: series?.unitsNote ?? null })
-      : null;
-  };
-
-  // ADR 0795: the compared run's residuals at the line, its own series, file and unit; its band's name opens them by Ctrl+I
-  const comparedProvenance = (n: string, v: CursorValue | undefined) => {
-    if (!compare || v?.kind !== 'value') return null;
-    const e = compare.series?.series.find((x) => x.name === n);
-    const s = seriesValue({ run: compare.row.id, name: n, kind: 'residual', shown: valueOf(v, fmtResidual), value: v.value, stop: null, step: v.step, unit: e?.unit ?? null, unitsNote: compare.series?.unitsNote ?? null });
-    return { ...s, snapshot: { none: 'none: a residual sample of the compared run at the line (the line’s snapshot is the selected run’s)' } };
-  };
-  const comparedKeys = compare ? [...comparedResiduals.keys()].map((n) => `tp-compared-${n}`).join(' ') : undefined;
 
   return (
-    <section className="tp" onClick={openMember} aria-label={`Time of ${name}`}>
+    <section className="tp" aria-label={`Time of ${name}`}>
       <div className="tp-main">
         <div className="tp-head">
           {/* G22: the bands say what they are by their place; the words are for readers */}
@@ -199,7 +181,6 @@ export function TimePanel(props: TimePanelProps) {
                     title={`${caseName(r.case)} · ${b.id}`}
                     data-words="data"
                     data-band={b.id}
-                    data-provenance={b.id === compare?.row.id ? comparedKeys : undefined}
                   >
                     {caseName(r.case) || b.id}
                   </button>
@@ -257,7 +238,7 @@ export function TimePanel(props: TimePanelProps) {
                       <Swatch style={style} />
                       <span className="tp-resid-name">{n}</span>
                       <span className="tp-resid-value">
-                        <ProvenanceOr source={valueProvenance(n, v, valueOf(v, fmtResidual), 'residual')}>{valueOf(v, fmtResidual)}</ProvenanceOr>
+                        {valueOf(v, fmtResidual)}
                       </span>
                     </li>
                   );
@@ -272,9 +253,7 @@ export function TimePanel(props: TimePanelProps) {
                         <Swatch style={comparedStyle(style)} />
                         <span className="tp-resid-name">{n}</span>
                         <span className="tp-resid-value">
-                          <TracedOr pkey={`tp-compared-${n}`} source={comparedProvenance(n, v)}>
-                            {valueOf(v, fmtResidual)}
-                          </TracedOr>
+                          {valueOf(v, fmtResidual)}
                         </span>
                       </li>
                     );
@@ -340,9 +319,7 @@ export function TimePanel(props: TimePanelProps) {
                 data-step={cursor.get(monitor)?.step}
                 data-value={cursor.get(monitor)?.kind === 'value' ? String((cursor.get(monitor) as { value: number }).value) : undefined}
               >
-                <ProvenanceOr source={valueProvenance(monitor, cursor.get(monitor), valueOf(cursor.get(monitor), fmt), monitorEntry.kind)}>
-                  {valueOf(cursor.get(monitor), fmt)}
-                </ProvenanceOr>
+                {valueOf(cursor.get(monitor), fmt)}
               </output>
             </div>
             <div className="tp-monitor-plot">
@@ -398,13 +375,7 @@ export function TimePanel(props: TimePanelProps) {
           )}
         </div>
         <output className="tp-counter" data-step={position?.step} data-snapshot={position?.snapshot ?? undefined} aria-live="off" data-words="data">
-          {stop ? (
-            <Provenance pkey="tp-counter" subject={{ kind: 'number', source: counterValue({ run: row.id, shown: counterText(index, positions, running), stop }) }}>
-              {counterText(index, positions, running)}
-            </Provenance>
-          ) : (
-            counterText(index, positions, running)
-          )}
+          {counterText(index, positions, running)}
         </output>
       </div>
     </section>
@@ -463,7 +434,6 @@ function Scrubber({
       aria-disabled={last < 0 ? true : undefined}
       data-step={p?.step}
       data-snapshot={p?.snapshot ?? undefined}
-      data-provenance="tp-counter"
       onKeyDown={onKeyDown}
       onPointerDown={(e) => {
         if (last < 0 || e.button !== 0) return;
@@ -489,20 +459,4 @@ function Scrubber({
       )}
     </div>
   );
-}
-
-/** ADR 0795: the same without a tab stop of its own (a compared run's residual). */
-function TracedOr({ pkey, source, children }: { pkey: string; source: ReturnType<typeof seriesValue> | null; children: React.ReactNode }) {
-  return source ? (
-    <Traced pkey={pkey} subject={{ kind: 'number', source }}>
-      {children}
-    </Traced>
-  ) : (
-    <>{children}</>
-  );
-}
-
-/** F-828: a value with its provenance when it is one; words (no sample, reading) stay plain. */
-function ProvenanceOr({ source, children }: { source: ReturnType<typeof seriesValue> | null; children: React.ReactNode }) {
-  return source ? <Provenance subject={{ kind: 'number', source }}>{children}</Provenance> : <>{children}</>;
 }

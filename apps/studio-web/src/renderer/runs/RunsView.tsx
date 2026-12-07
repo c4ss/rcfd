@@ -33,9 +33,7 @@ import {
 import { pendingByRun, requestWords, withStartedRuns } from './control-model.js';
 import { RunBar, SelectedRunControls } from './RunControls.js';
 import type { RunRequest } from '../../shared/project.js';
-import { Provenance, reportValue, statusValue } from '../provenance/index.js';
-import { BUDGETS_FILE, BudgetsButton, BudgetsPanel, ResidualValue, residualColumns } from './RunExtras.js';
-import { HowItRanTools } from './HowItRan.js';
+import { BUDGETS_FILE, BudgetsButton, BudgetsPanel, ResidualValue, RunLogTools, residualColumns } from './RunExtras.js';
 import { SiteBadge } from './Sites.js';
 import type { RunSite } from '../../shared/sites.js';
 import './runs.css';
@@ -79,7 +77,7 @@ export function RunsView({ view, selected, onSelect, onOpenWorkspace }: RunsView
     <div className="rv">
       <section className="rv-list" aria-labelledby="rv-title">
         <RunBar view={view} onStarted={onSelect} lead={<BudgetsButton open={budgetsOpen} onChange={setBudgetsOpen} />} />
-        {budgetsOpen && <BudgetsPanel onClose={() => setBudgetsOpen(false)} fileChange={budgetsChange} project={view} />}
+        {budgetsOpen && <BudgetsPanel onClose={() => setBudgetsOpen(false)} fileChange={budgetsChange} />}
         <div className="rv-tools">
           <h1 id="rv-title" className="rv-title sr-only">
             Runs <span className="rv-total" data-words="data">{view.runs.total}</span>
@@ -213,17 +211,7 @@ function RunTableRow({ row, faded, pending, resCols, site }: { row: RunRow; fade
       </Cell>
       <Cell className="rv-cell-result">
         <span className="rv-head" data-step={row.step} data-words="data">
-          {row.state === 'queued' || row.step === 0 ? (
-            r.head
-          ) : (
-            // F-828: not a tab stop (the rows take the arrow keys); a click, or Ctrl+I on the focused row, opens it
-            <Provenance
-              tabStop={false}
-              subject={{ kind: 'number', source: statusValue({ run: row.id, quantity: row.detail?.steady === true ? 'iterations' : 'steps', shown: r.head, value: row.step, unit: { why: 'a count of the solver’s steps, status.json step' } }) }}
-            >
-              {r.head}
-            </Provenance>
-          )}
+          {r.head}
         </span>
         {/* G22: a failure's or a stop's note is shown; a normal state's note is said to readers and in the tooltip */}
         {failed || row.state === 'cancelled' ? (
@@ -317,9 +305,7 @@ function SelectedRun({
         </h2>
         <span data-words={row.state === 'failed' ? 'exception' : 'chrome'}>{s ? <StateMark state={s} quiet /> : <span className="ui-state">{unknownWord(row.state)}</span>}</span>
         <span className="rv-id" data-words="data">
-          <Provenance runOpener subject={{ kind: 'run', run: row.id }}>
-            {row.id}
-          </Provenance>
+          {row.id}
         </span>
         <SiteBadge site={view.runSites?.[row.id]} />
         <IconButton variant="ghost" icon="close" label="Clear selection" onPress={onClear} className="rv-clear" />
@@ -337,13 +323,10 @@ function SelectedRun({
         </div>
       )}
       <SelectedRunControls view={view} row={row} onStarted={onSelect} />
-      {/* Log and events, the report and How this ran (F-828, ADR 0734): one row of icons */}
-      <HowItRanTools row={row} />
+      <RunLogTools row={row} />
       <dl className="rv-grid" aria-label={`Numbers of ${row.id}`}>
         <Num caption={steady === true ? 'Iterations' : 'Steps'}>
-          <Provenance subject={{ kind: 'number', source: statusValue({ run: row.id, quantity: steady === true ? 'iterations' : 'steps', shown: String(row.step), value: row.step, unit: { why: 'a count of the solver’s steps, status.json step' } }) }}>
-            {row.step}
-          </Provenance>
+          {row.step}
         </Num>
         {/* ADR 0734 P2: the unit run_status names; the caption kept its s before the engine named one */}
         <Num caption={`Time, ${d?.timeUnit ?? 's'}`} word={timeNote(row) !== null}>
@@ -351,58 +334,24 @@ function SelectedRun({
             <Dash words={timeText(row)} />
           ) : timeNote(row) !== null ? (
             <span data-words="exception">{timeText(row)}</span>
-          ) : (
-            <Provenance
-              subject={{
-                kind: 'number',
-                source: statusValue({ run: row.id, quantity: 'time', shown: timeText(row), value: row.time, unit: 'time' }),
-              }}
-            >
-              {timeText(row)}
-            </Provenance>
-          )}
+          ) : timeText(row)}
         </Num>
         <Num caption="Solver time, s" word={d?.finish?.elapsed == null}>
-          {d?.finish?.elapsed != null ? (
-            <Provenance
-              subject={{
-                kind: 'number',
-                source: statusValue({
-                  run: row.id,
-                  quantity: 'solver time',
-                  shown: plain(d.finish.elapsed, 2),
-                  value: d.finish.elapsed,
-                  unit: { unit: 's', from: 'the key elapsed_s of the solver’s finish event' },
-                  file: `runs/${row.id}/events.jsonl`,
-                  readBy: 'run_status (rcfd-mcp, read-only), the solver’s finish event',
-                }),
-              }}
-            >
-              {plain(d.finish.elapsed, 2)}
-            </Provenance>
-          ) : ended ? (
+          {d?.finish?.elapsed != null ? plain(d.finish.elapsed, 2) : ended ? (
             <span data-words="exception">not reported</span>
           ) : (
             <Dash words="not finished" />
           )}
         </Num>
         <Num caption="Solver process" word={d?.pid == null}>
-          {d?.pid != null ? (
-            <Provenance subject={{ kind: 'number', source: statusValue({ run: row.id, quantity: 'solver process', shown: String(d.pid), value: d.pid, unit: { why: 'a process id, status.json pid' } }) }}>
-              {d.pid}
-            </Provenance>
-          ) : d ? (
+          {d?.pid != null ? d.pid : d ? (
             <Dash words="none" />
           ) : (
             '…'
           )}
         </Num>
         <Num caption="Exit code" word={d?.exitCode == null}>
-          {d?.exitCode != null ? (
-            <Provenance subject={{ kind: 'number', source: statusValue({ run: row.id, quantity: 'exit code', shown: String(d.exitCode), value: d.exitCode, unit: { why: 'the solver’s exit code, status.json exit_code' } }) }}>
-              {d.exitCode}
-            </Provenance>
-          ) : (
+          {d?.exitCode != null ? d.exitCode : (
             <Dash words={ended ? 'none' : 'not ended'} />
           )}
         </Num>
@@ -412,7 +361,7 @@ function SelectedRun({
         {reports.map(([k, v]) => (
           <Num key={k} caption={k} named>
             <span title={String(v)}>
-              <Provenance subject={{ kind: 'number', source: reportValue({ run: row.id, name: k, shown: report(v), value: v }) }}>{report(v)}</Provenance>
+              {report(v)}
             </span>
           </Num>
         ))}

@@ -23,8 +23,6 @@ import { runSeries, runValuesAt } from './door.js';
 import { bandOf, defaultField, lastStep, liveRun, playWait, positionsOf, sampleAt, sharedAxis, storePath, type PlaySpeed, type Position } from './model.js';
 import { TimePanel, type CursorValue } from './TimePanel.js';
 import { CompareControls, CompareFields, CompareMetrics, useComparison, type CompareState } from './Compare.js';
-import { Provenance, countValue, counterValue, statusValue } from '../provenance/index.js';
-import { READ_RESIDUALS, STORE_READER } from '../provenance/sources.js';
 import { useWorkWhile, WorkProgress } from '../work/WorkProgress.js';
 import { REDUCED_PLAY_MS, usePrefersReducedMotion } from '../ui/motion.js';
 import './workspace.css';
@@ -368,7 +366,7 @@ export default function RunWorkspace({ view, selected, onSelect, compareRequest 
           >
             {(r) => <RunItem row={r} faded={selected !== null && r.id !== selected} site={view.runSites?.[r.id]} />}
           </ListBox>
-          {row && <RunNumbers row={row} store={store.info} storeError={store.error} series={series} seriesError={seriesError} position={position} positionsCount={positions.length} />}
+          {row && <RunNumbers row={row} store={store.info} storeError={store.error} series={series} seriesError={seriesError} position={position} />}
           {row && otherRow && <CompareMetrics a={row} b={otherRow} comparison={comparison.comparison} error={comparison.error} />}
         </section>
         <section className="ws-field" aria-label="Field view">
@@ -461,9 +459,7 @@ function RunItem({ row, faded, site }: { row: RunRow; faded: boolean; site?: Run
         {caseName(row.case) || 'case not recorded'}
       </span>
       <span className="ws-item-id" data-words="data">
-        <Provenance tabStop={false} runOpener subject={{ kind: 'run', run: row.id }}>
-          {row.id}
-        </Provenance>
+        {row.id}
       </span>
       <span className="ws-item-state" data-words={row.state === 'failed' ? 'exception' : 'chrome'}>{s ? <StateMark state={s} faded={faded} quiet /> : <span className="ui-state">{unknownWord(row.state)}</span>}</span>
       {/* F-848: a remote run's site and link state */}
@@ -479,7 +475,6 @@ function RunNumbers({
   series,
   seriesError,
   position,
-  positionsCount,
 }: {
   row: RunRow;
   store: StoreInfo | null;
@@ -487,7 +482,6 @@ function RunNumbers({
   series: RunSeries | null;
   seriesError: string | null;
   position: Position | null;
-  positionsCount: number;
 }) {
   const decimated = series?.series.some((s) => s.decimated) ?? false;
   return (
@@ -496,29 +490,13 @@ function RunNumbers({
         <div>
           <dt data-words="chrome">{row.detail?.steady === true ? 'Iterations' : 'Steps'}</dt>
           <dd>
-            <Provenance
-              subject={{
-                kind: 'number',
-                source: statusValue({ run: row.id, quantity: row.detail?.steady === true ? 'iterations' : 'steps', shown: String(row.step), value: row.step, unit: { why: 'a count of the solver’s steps, status.json step' } }),
-              }}
-            >
-              {row.step}
-            </Provenance>
+            {row.step}
           </dd>
         </div>
         <div>
           <dt data-words="chrome">Snapshots stored</dt>
           <dd>
-            {store ? (
-              <Provenance
-                subject={{
-                  kind: 'number',
-                  source: countValue({ run: row.id, quantity: 'snapshots stored', shown: String(store.snapshots.length), file: `runs/${row.id}/fields/store.rts`, readBy: STORE_READER, what: 'a count of the store’s snapshots' }),
-                }}
-              >
-                {store.snapshots.length}
-              </Provenance>
-            ) : storeError ? (
+            {store ? store.snapshots.length : storeError ? (
               'none'
             ) : (
               '…'
@@ -528,16 +506,7 @@ function RunNumbers({
         <div>
           <dt data-words="chrome">Residual lines</dt>
           <dd>
-            {series ? (
-              <Provenance
-                subject={{
-                  kind: 'number',
-                  source: countValue({ run: row.id, quantity: 'residual lines', shown: String(series.lines), file: `runs/${row.id}/residuals.jsonl`, readBy: READ_RESIDUALS, what: 'a count of residuals.jsonl’s lines' }),
-                }}
-              >
-                {series.lines}
-              </Provenance>
-            ) : seriesError ? (
+            {series ? series.lines : seriesError ? (
               'not read'
             ) : (
               '…'
@@ -547,11 +516,7 @@ function RunNumbers({
         <div>
           <dt data-words="chrome">At the line, step</dt>
           <dd>
-            {position ? (
-              <Provenance subject={{ kind: 'number', source: { ...counterValue({ run: row.id, shown: String(position.step), stop: { ...position, of: positionsCount } }), quantity: 'step' } }}>
-                {position.step}
-              </Provenance>
-            ) : (
+            {position ? position.step : (
               'none'
             )}
           </dd>

@@ -36,9 +36,8 @@ import { CutPanel, DerivedControls, IsoPanel, StreamPanel, pictureKey, useDerive
 import { availability, middleCut, rakeEnds, startRake, type Axis, type Cut } from './derived.js';
 import { cutOf, isoOf, linesOf } from './glb.js';
 import type { DeriveArgs } from '../../shared/data.js';
-import { Legend, glanceRounded, tickKeys, type Tick } from './Legend.js';
+import { Legend } from './Legend.js';
 import { fmtGlance } from '../../shared/glance.js';
-import { Provenance, Traced, cellValue, domainValue, legendTick, openMember, scaleBarValue, snapshotFactValue, type LegendRange, type ProvenanceSubject } from '../provenance/index.js';
 import { FieldPrep, type PreparedSurface } from './prepare.js';
 import { beginWork } from '../work/work.js';
 import { WorkProgress } from '../work/WorkProgress.js';
@@ -81,10 +80,6 @@ export interface FieldViewportProps {
   /** F-815: the quantity's name and the caption's name when the values are not one run's stored field. */
   readonly quantity?: string;
   readonly title?: string;
-  /** ADR 0795: the run the values are of and the baseline, when they are a difference (its legend's provenance). */
-  readonly difference?: { readonly run: string; readonly snapshot: number; readonly of: number; readonly baseline: string };
-  /** ADR 0795: keys of numbers outside the view that Ctrl+I opens from it after its own (a comparison's one legend). */
-  readonly names?: string;
   /** F-815: the derived-picture controls (default on). */
   readonly derived?: boolean;
   /**
@@ -197,8 +192,6 @@ export function FieldViewport({
   loadKey = '',
   quantity: quantityProp,
   title,
-  difference,
-  names,
   derived = true,
   onCancelled,
   learner,
@@ -246,8 +239,6 @@ export function FieldViewport({
   const [scale, setScale] = useState<ReturnType<FieldCanvasApi['faceScale']>>(null);
   const [saved, setSaved] = useState<{ ok: boolean; text: string } | null>(null);
   const api = useRef<FieldCanvasApi>(null);
-  // F-828: the readout stays while its provenance is open (the pointer leaves the surface for the popover)
-  const pinned = useRef(false);
   const tag = useRef('');
   const firstPicture = useRef(false);
   const reopened = useRef(reopen);
@@ -676,14 +667,14 @@ export function FieldViewport({
     // F-819b: no pick while a button is held (the view orbits or pans under the cursor): the readout goes at the first
     // move, as it would name a cell that is no longer under the cursor, and comes back where the button is let go
     if (e.buttons !== 0) {
-      setHover((h) => (h === null || pinned.current ? h : null));
+      setHover(null);
       return;
     }
     readAt(e.clientX, e.clientY);
   };
   const onPointerUp = (e: PointerEvent<HTMLDivElement>) => {
     // a release on the canvas only (a press on a control drawn over the view is the control's)
-    if (pinned.current || !(e.target instanceof HTMLCanvasElement)) return;
+    if (!(e.target instanceof HTMLCanvasElement)) return;
     const r = e.currentTarget.getBoundingClientRect();
     // released outside the frame (the orbit holds the pointer): nothing is under the cursor there
     if (e.clientX < r.left || e.clientX >= r.right || e.clientY < r.top || e.clientY >= r.bottom) setHover(null);
@@ -706,26 +697,8 @@ export function FieldViewport({
   // F-813: the word a learner reads for the quantity (the stored name stays in the provenance and for readers)
   const word = learner?.quantity ?? quantity;
   const snap = shown ? shown.info.snapshots[shown.snapshot] : undefined;
-  // F-828: the caption's step and time open their provenance (the store's snapshot record), as the time panel's do
   // F-1153 (ADR 1058 D3): a step or a time of the caption as it is shown (nothing for none)
   const glanceOf = (v: number | null | undefined): string => (typeof v === 'number' ? fmtGlance(v) : '');
-  const snapFact = (q: 'step' | 'time', v: number | null | undefined) =>
-    shown && snap
-      ? ({
-          kind: 'number',
-          source: snapshotFactValue({
-            run: runName(shown.info.path),
-            quantity: q,
-            // F-1153 (ADR 1058 D3): the caption shows it through the glance formatter; the exact value stays in `exact`
-            shown: glanceOf(v),
-            value: v ?? null,
-            snapshot: shown.snapshot,
-            of: shown.info.snapshots.length,
-            step: snap.step,
-            time: snap.time ?? null,
-          }),
-        } as const)
-      : null;
   const reset = () => {
     api.current?.reset();
     setHover(null);
@@ -770,37 +743,6 @@ export function FieldViewport({
     ranged && rangeMode === 'fixed' && shown && !('problem' in fixed)
       ? (shown.per === 'triangle' ? cellsOutsideOf : cellsOutside)(shown.surface.cells, shown.values, fixed.lo, fixed.hi)
       : null;
-  // ADR 0795: the provenance of the legend's ticks, the domain and the scale bar; the view names them, after its readout
-  const legendFact = (t: Tick): ProvenanceSubject | null => {
-    if (!shown) return null;
-    const range: LegendRange = difference
-      ? { kind: 'difference', baseline: difference.baseline, snapshot: shown.snapshot, of: shown.info.snapshots.length }
-      : modeRange && rangeMode === 'run' && runRange
-        ? { kind: 'run', snapshots: runRange.snapshots }
-        : modeRange && rangeMode === 'fixed'
-          ? { kind: 'fixed' }
-          : { kind: 'snapshot' };
-    return {
-      kind: 'number',
-      source: legendTick({
-        ...t,
-        run: difference?.run ?? runName(shown.info.path),
-        quantity,
-        unit,
-        range,
-        snapshot: difference?.snapshot ?? shown.snapshot,
-        of: difference?.of ?? shown.info.snapshots.length,
-        step: snap?.step ?? null,
-        time: snap?.time ?? null,
-      }),
-    };
-  };
-  const domainFact = (): ProvenanceSubject | null => {
-    if (!shown || !layers) return null;
-    const { axes, extents } = domainExtents(layers);
-    // F-1153 (ADR 1058 D3): shown through the glance formatter, its Rounded fact said so
-    return glanceRounded({ kind: 'number', source: domainValue({ run: runName(shown.info.path), shown: domainGlance(extents), unit: length, extents, axes: axes.map((k) => AXIS[k]!), twoD: layers.twoD }) });
-  };
   const bar = twoD && layers && scale && scale.axis === layers.thin ? scaleBar(scale.perPixel, scale.widthPx) : null;
   const rangeWords = rangeProp
     ? 'viridis, one range for both runs'
@@ -815,7 +757,7 @@ export function FieldViewport({
         : 'viridis, range of the shown values';
 
   return (
-    <section className="fv" onClick={openMember} aria-label={`Field view: ${quantity}`} ref={sectionRef} data-range-mode={ranged ? rangeMode : 'shared'}>
+    <section className="fv" aria-label={`Field view: ${quantity}`} ref={sectionRef} data-range-mode={ranged ? rangeMode : 'shared'}>
       <div className="fv-tools">
         <Toggle isSelected={grid} onChange={setGrid} isDisabled={!shown}>
           Mesh grid
@@ -885,7 +827,7 @@ export function FieldViewport({
         tabIndex={shown ? 0 : -1}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
-        onPointerLeave={() => setHover((h) => (h?.by === 'pointer' && !pinned.current ? null : h))}
+        onPointerLeave={() => setHover((h) => (h?.by === 'pointer' ? null : h))}
         onKeyDown={onKeyDown}
         data-ready={phase.kind === 'ready' && shown !== null && drawnValues === shown.values ? '' : undefined}
         data-snapshot={shown ? shown.snapshot : undefined}
@@ -897,7 +839,6 @@ export function FieldViewport({
         data-slice={slice && current(slicePic, sliceArgs) && drawnNow ? slice.triangles : undefined}
         data-range={drawnRange ? `${drawnRange.lo} ${drawnRange.hi}` : undefined}
         data-scale={bar ? bar.length : undefined}
-        data-provenance={`${tagBase}-readout ${tagBase}-domain ${tagBase}-scalebar ${legend ? tickKeys(tagBase) : ''}${names ? ` ${names}` : ''}`}
       >
         <FieldCanvas
           ref={api}
@@ -949,12 +890,7 @@ export function FieldViewport({
           <div className="fv-scalebar" data-length={bar.length} data-length-unit={length.from} title={length.why}>
             <span className="fv-scalebar-bar" style={{ width: `${bar.px}px` }} aria-hidden="true" />
             <span data-words="data">
-              <Traced
-                pkey={`${tagBase}-scalebar`}
-                subject={() => (opened ? { kind: 'number', source: scaleBarValue({ run: runName(opened.info.path), shown: fmtGlance(bar.length), value: bar.length, unit: length }) } : null)}
-              >
-                {`${fmtGlance(bar.length)} ${length.unit}`}
-              </Traced>
+              {`${fmtGlance(bar.length)} ${length.unit}`}
             </span>
           </div>
         )}
@@ -974,7 +910,7 @@ export function FieldViewport({
       <div className="fv-info">
         {shown && (
           <>
-            {legend && drawnRange && <Legend lut={lut} quantity={word} unit={unit} lo={drawnRange.lo} hi={drawnRange.hi} provenance={{ prefix: tagBase, of: legendFact }} />}
+            {legend && drawnRange && <Legend lut={lut} quantity={word} unit={unit} lo={drawnRange.lo} hi={drawnRange.hi} />}
             {learner ? (
               // F-813: the learner's caption, plain at rest; the precise terms are said to readers and behind Explain
               // F-1153 (ADR 1058 D3): not a paragraph; the run's name is said to readers (the panel and the run list name it)
@@ -986,7 +922,7 @@ export function FieldViewport({
                 </span>
                 <Quiet>{` (stored as ${quantity})`}</Quiet> · round{' '}
                 <span data-words="data">
-                  <Provenance subject={() => snapFact('step', snap?.step)}>{glanceOf(snap?.step)}</Provenance>
+                  {glanceOf(snap?.step)}
                 </span>
                 <Quiet>
                   {' '}
@@ -1012,11 +948,11 @@ export function FieldViewport({
               </Quiet>{' '}
               · step{' '}
               <span data-words="data">
-                <Provenance subject={() => snapFact('step', snap?.step)}>{glanceOf(snap?.step)}</Provenance>
+                {glanceOf(snap?.step)}
               </span>{' '}
               · t ={' '}
               <span data-words="data">
-                <Provenance subject={() => snapFact('time', snap?.time)}>{glanceOf(snap?.time)}</Provenance>
+                {glanceOf(snap?.time)}
               </span>
               {/* G22: the colour map and the mesh size are said to readers (the legend shows the range) */}
               <Quiet>
@@ -1029,9 +965,7 @@ export function FieldViewport({
                 // the engine names for them (ADR 0738 P5), where it comes from said in the tooltip
                 <span className="fv-domain" data-words="data" data-domain={domainText(layers)} data-length-unit={length.from} title={`Domain${layers.twoD ? ' (2D: the two in-plane extents)' : ''}. ${length.why}`}>
                   {' · '}
-                  <Traced pkey={`${tagBase}-domain`} subject={domainFact}>
-                    {`${domainGlance(domainExtents(layers).extents)} ${length.unit}`}
-                  </Traced>
+                  {`${domainGlance(domainExtents(layers).extents)} ${length.unit}`}
                 </span>
               )}
               {outside && outside.outside > 0 && (
@@ -1057,32 +991,7 @@ export function FieldViewport({
                     data-triangle={hover.pick.triangle}
                     data-point={hover.pick.point ? hover.pick.point.join(' ') : undefined}
                   >
-                    <Provenance
-                      // ADR 0795: a key of this view's own (two views of a comparison have a readout each)
-                      pkey={`${tagBase}-readout`}
-                      onOpenChange={(o) => (pinned.current = o)}
-                      subject={{
-                        kind: 'number',
-                        source: {
-                          ...cellValue({
-                          run: runName(shown.info.path),
-                          quantity,
-                          shown: fmtGlance(hover.pick.value),
-                          value: hover.pick.value,
-                          unit,
-                          cell: hover.pick.cell,
-                          triangle: hover.pick.triangle,
-                          snapshot: shown.snapshot,
-                          of: shown.info.snapshots.length,
-                          step: snap?.step ?? 0,
-                          time: snap?.time ?? null,
-                          }),
-                          exact: f32Text(hover.pick.value),
-                        },
-                      }}
-                    >
-                      {fmtGlance(hover.pick.value)}
-                    </Provenance>
+                    {fmtGlance(hover.pick.value)}
                   </output>
                   {learner ? (
                     <Quiet>{`cell ${hover.pick.cell} · triangle ${hover.pick.triangle}`}</Quiet>

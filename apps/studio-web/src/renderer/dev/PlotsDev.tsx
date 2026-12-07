@@ -12,7 +12,6 @@ import type { ServiceState } from '../../shared/service.js';
 import { MonitorPlot, ResidualPlot, runKey, useRunFeed, type RunRef } from '../plots/index.js';
 import { pictogramOf } from '../plots/words.js';
 import { Button, Select, STATE_WORD, StateMark, StatePictogram, TextField } from '../ui/index.js';
-import { Provenance, sessionIterationValue } from '../provenance/index.js';
 import './plots-dev.css';
 
 interface SessionRow {
@@ -139,9 +138,7 @@ export default function PlotsDev() {
             {view.status?.simulation?.iteration !== undefined && (
               <span>
                 iteration{' '}
-                <Provenance subject={{ kind: 'session', source: sessionIterationValue({ session: s, iteration: view.status.simulation.iteration }) }}>
-                  {view.status.simulation.iteration}
-                </Provenance>
+                {view.status.simulation.iteration}
               </span>
             )}
             {view.status?.state === 'failed' && view.status.error && <span className="plots-dev-fail">{view.status.error}</span>}

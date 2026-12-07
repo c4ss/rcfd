@@ -44,7 +44,6 @@ import { backgroundOf, preferencesFile, ThemePreference, type ThemeTargets } fro
 import { RunPortBridge } from './run/bridge.js';
 import { RunnerBudgetsEngine } from './run/extras.js';
 import { engineSwitches, projectArgument } from './project/argv.js';
-import { ProvenancePortBridge } from './provenance/bridge.js';
 import { CasePortBridge } from './case/bridge.js';
 import { CaseEditor } from './case/editor.js';
 import { ProjectServer } from './project/server.js';
@@ -385,15 +384,6 @@ function parts(contents: WebContents): Record<Part, PartMaker> {
             },
           },
         },
-      }),
-    provenance: (port) =>
-      new ProvenancePortBridge(port, {
-        project: () => {
-          const v = projects.state.project;
-          return v ? { query: (tool, args) => projects.query(tool, args), folder: v.folder, engine: { name: v.engine.name, version: v.engine.version } } : null;
-        },
-        copy: (text) => clipboard.writeText(text),
-        now: () => new Date().toISOString(),
       }),
   };
 }

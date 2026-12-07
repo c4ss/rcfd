@@ -83,15 +83,6 @@ function studioReason(id: string, env: PaletteEnv): string | null {
       if (!v) return NO_PROJECT;
       return v.runs.items.length < 2 ? 'The project has fewer than two runs: there is nothing to compare yet. Run a case again (Run the case, F5).' : null;
     }
-    case 'provenance.show':
-    case 'provenance.copy_command': {
-      // F-828: run by the provenance module's handlers (src/renderer/provenance/registry.ts); a number of a service
-      // session (the settings, the plots) needs no project, a run's command does
-      if (id === 'provenance.copy_command' && !view(env)) return NO_PROJECT;
-      const h = commandHandler(id);
-      if (!h && !view(env)) return NO_PROJECT;
-      return h ? (h.unavailable?.() ?? null) : 'Open Runs or the Workspace of the project first.';
-    }
     // F-837: run by the surface that shows them (runs/RunExtras.tsx, field/FieldViewport.tsx, workspace/TimePanel.tsx)
     case 'runs.log':
     case 'runs.report':
@@ -379,11 +370,6 @@ async function studio(e: PaletteEntry, values: Values): Promise<Outcome> {
       const r = await claudeCodeActions.open();
       return r.ok ? done([r.message]) : failed([r.message]);
     }
-    case 'provenance.show': {
-      // F-828: the palette closes first, so the focus is back on the number it was opened from
-      const h = commandHandler(e.id);
-      return h ? close(() => h.run(values)) : failed(['Open Runs or the Workspace of the project first.']);
-    }
     case 'runs.log':
     case 'runs.budgets':
     case 'field.range':
@@ -410,12 +396,6 @@ async function studio(e: PaletteEntry, values: Values): Promise<Outcome> {
       } catch (err) {
         return failed([err instanceof Error ? err.message : String(err)]);
       }
-    }
-    case 'provenance.copy_command': {
-      const h = commandHandler(e.id);
-      if (!h) return failed(['Open Runs or the Workspace of the project first.']);
-      const r = (await h.run(values)) as { ok: boolean; lines: string[] } | undefined;
-      return r?.ok ? done(r.lines) : failed(r?.lines ?? ['The command could not be copied.']);
     }
     default:
       return failed([`${e.id} is run by the palette itself.`]);

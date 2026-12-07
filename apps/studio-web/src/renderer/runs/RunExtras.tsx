@@ -11,12 +11,11 @@
 //
 // G22: every control is an icon with its name as tooltip and accessible name; at rest the surfaces gain no chrome word
 // (a column head is the engine's equation name, a warning speaks as an exception).
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { BUDGET_KEYS, BUDGET_KIND, type BudgetKey, type BudgetsOutcome, type RunLog, type RunnerBudgets } from '../../shared/run.js';
 import { Button, IconButton, NumberField, Quiet, StateMark } from '../ui/index.js';
 import { IconToggle } from '../ui/IconToggle.js';
 import { useCommandHandlers } from '../commands/host.js';
-import { Traced, budgetInUse, budgetValue, openMember, residualValue } from '../provenance/index.js';
 import { openRunReport, runLog, runnerBudgets, setRunnerBudgets, undoRunnerBudgets } from '../workspace/door.js';
 import { draftOf, feedStep, typedIn, type Draft } from './budgetsFeed.js';
 import { clock } from './model.js';
@@ -41,7 +40,7 @@ export function ResidualValue({ row, equation }: { row: RunRow; equation: string
   return (
     <span className="rv-res" data-words="data" data-residual={equation} data-value={v} title={`${equation}: ${v} (the last line of runs/${row.id}/residuals.jsonl)`}>
       {/* ADR 0795: no tab stop; the cell (or the row) opens it by Ctrl+I, a click selects the row */}
-      <Traced subject={() => ({ kind: 'number', source: residualValue({ run: row.id, equation, shown: residualText(v), value: v }) })}>{residualText(v)}</Traced>
+      {residualText(v)}
     </span>
   );
 }
@@ -54,7 +53,7 @@ const LOG_POLL_MS = 2000;
 /** Warnings shown at rest (the latest ones). */
 const WARNINGS_AT_REST = 3;
 
-export function RunLogTools({ row, extra }: { row: RunRow; extra?: ReactNode }) {
+export function RunLogTools({ row }: { row: RunRow }) {
   const [open, setOpen] = useState(false);
   const [log, setLog] = useState<RunLog | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -119,7 +118,6 @@ export function RunLogTools({ row, extra }: { row: RunRow; extra?: ReactNode }) 
             data-report={report.path}
           />
         )}
-        {extra}
       </div>
       {reportError && (
         <p className="rv-why rv-why--failed" role="alert" data-words="exception">
@@ -217,8 +215,7 @@ export const BUDGETS_FILE = '.rcfd/runner-config.json';
  * already read); another file, its values are shown (with nothing typed), or the panel says another writer changed it
  * (with values typed, which are kept). `data-file-change` is the number of the entry the panel has finished with.
  */
-export function BudgetsPanel({ onClose, fileChange = 0, project }: { onClose: () => void; fileChange?: number; project: { readonly folder: string; readonly engine: { readonly name: string; readonly version: string } } }) {
-  const { folder, engine } = project;
+export function BudgetsPanel({ onClose, fileChange = 0 }: { onClose: () => void; fileChange?: number }) {
   const [b, setBState] = useState<RunnerBudgets | null>(null);
   const [draft, setDraftState] = useState<Draft | null>(null);
   // what the panel holds, readable at once by an answer that comes back before the next render
@@ -332,7 +329,6 @@ export function BudgetsPanel({ onClose, fileChange = 0, project }: { onClose: ()
       data-file-change={handled}
       ref={panelRef}
       tabIndex={-1}
-      onClick={openMember}
       onKeyDown={(e) => {
         if (e.key === 'Escape') {
           e.stopPropagation();
@@ -360,13 +356,9 @@ export function BudgetsPanel({ onClose, fileChange = 0, project }: { onClose: ()
           {BUDGET_KEYS.map((k) => (
             <NumberField
               key={k}
-              // ADR 0795: the key's name opens its number's provenance, the field by Ctrl+I (the number in use after it)
-              data-provenance={`budget:${k} budget-in-use:${k}`}
               label={
                 <span data-words="data">
-                  <Traced pkey={`budget:${k}`} subject={() => ({ kind: 'project', source: budgetValue({ folder, engine, key: k, path: b.path, hash: b.hash, exists: b.exists, inFile: b.values[k], typed: draft[k] }) })}>
-                    {k}
-                  </Traced>
+                  {k}
                 </span>
               }
               aria-label={k}
@@ -382,12 +374,7 @@ export function BudgetsPanel({ onClose, fileChange = 0, project }: { onClose: ()
                     <>
                       {'; in use '}
                       <span data-words="data">
-                        <Traced
-                          pkey={`budget-in-use:${k}`}
-                          subject={() => ({ kind: 'project', source: budgetInUse({ folder, engine, key: k, value: b.inUse!.values[k]!, source: b.inUse!.source, started: b.inUse!.started }) })}
-                        >
-                          {b.inUse.values[k]}
-                        </Traced>
+                        {b.inUse.values[k]}
                       </span>
                     </>
                   )}

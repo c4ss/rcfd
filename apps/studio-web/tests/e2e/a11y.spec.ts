@@ -11,7 +11,7 @@
 //   reach every member of each composite;
 // - no element has a click or pointer handler that no key reaches;
 // - every node of Chromium's accessibility tree with an interactive role has a name, and every Tab stop has a role;
-// - a dialog (the command palette, the provenance popover, a select's list, the decision panel) keeps the focus inside
+// - a dialog (the command palette, a select's list, the decision panel) keeps the focus inside
 //   while open, closes on Escape and gives the focus back to what opened it.
 //
 // The reduced-motion and colour-alone checks are the last tests of the file. Screenshots of focus states go to
@@ -296,7 +296,7 @@ test('the project home of an open project, and Use with Claude Code opened from 
   await expect(panel).toHaveCount(0);
 });
 
-test('the Runs view, a run selected from the keyboard, and the provenance popover of its step count', async () => {
+test('the Runs view and a run selected from the keyboard', async () => {
   // ADR 0808 Addendum 7: the state this case starts from, made explicit. The run workspace selects the newest run when
   // nothing is selected; on the base tree the previous case's walk of the project tabs showed it for long enough only
   // when its code loaded in time. The case shows it from the keyboard and waits for that selection.
@@ -317,10 +317,7 @@ test('the Runs view, a run selected from the keyboard, and the provenance popove
   const aside = page.locator(`aside.rv-run[data-run="${RE100}"]`);
   await expect(aside).toBeVisible();
   await expect(aside.locator('.rv-history, .rv-empty-line').first()).toBeVisible({ timeout: 20_000 });
-  await surface('runs-selected', '.rv-run', { exclude: ['.pv-pop'] });
-  const trigger = aside.getByRole('button', { name: /^Provenance of (iterations|steps): / }).first();
-  await tabTo(trigger);
-  await dialog('provenance', trigger, () => page.keyboard.press('Enter'), '.pv-pop');
+  await surface('runs-selected', '.rv-run');
 });
 
 test('the run workspace on a converged run, the field view’s keys, its derived-picture controls and compare mode', async () => {
@@ -617,7 +614,6 @@ test('every surface was walked', () => {
       'claude-code',
       'runs',
       'runs-selected',
-      'provenance',
       'workspace',
       'derived-controls',
       'select-popover',
@@ -630,7 +626,7 @@ test('every surface was walked', () => {
       'studio-settings',
     ].sort(),
   );
-  // axe-core ran on every walked surface: home, case editor, runs, run workspace, compare, provenance, the palette and
+  // axe-core ran on every walked surface: home, case editor, runs, run workspace, compare, the palette and
   // the decision panel among them
   expect(Object.keys(axeReport).sort()).toEqual(walked.sort());
   // F-816 (the maintainer, 2026-11-17): a readers-only h1 on the run workspace, compare, the case editor and undo
