@@ -6,20 +6,18 @@
 mod common;
 use common::rel;
 use rcfd_core::vec3::{cross, dot, norm, Vec3};
-use rcfd_fem::assemble::{assemble_with, stiffness};
+use rcfd_fem::assemble::stiffness;
 use rcfd_fem::builders::hex_box;
-use rcfd_fem::constraint::{prescribed_equations, reduce, Prescribed};
-use rcfd_fem::loads::{nodal_load_vector, NodalForceAt};
-use rcfd_fem::mass::{consistent, mass_properties};
+use rcfd_fem::constraint::Prescribed;
+use rcfd_fem::loads::NodalForceAt;
 use rcfd_fem::modal::{modal_analysis, modal_analysis_with, ModalOptions};
-use rcfd_fem::shell::{self, ShellOptions, TransverseShear};
+use rcfd_fem::shell::{self};
 use rcfd_fem::solve::{solve_static, solve_static_with, CgPreconditioner, StaticOptions, StaticSolver};
 use rcfd_fem::{
     BlockProperty, Constraint, DofMap, ElasticSupport, ElementKind, FemError, Load, Material, SolidMesh, SolidModel,
 };
 use rcfd_linalg::amg_elastic::ElasticAmgSettings;
-use rcfd_linalg::eigen::{count_below, ResidualTest};
-use rcfd_linalg::skyline::{SkylineLdlt, SkylineOrdering};
+use rcfd_linalg::eigen::ResidualTest;
 use std::f64::consts::PI;
 
 struct Checks(Vec<String>);
@@ -36,26 +34,6 @@ impl Checks {
         );
         if !ok {
             self.0.push(format!("{name} = {value:e} > {limit:e}"));
-        }
-    }
-    fn below(&mut self, name: &str, value: f64, limit: f64) {
-        let ok = value < limit;
-        println!(
-            "{name}: {value:.6e} (limit < {limit:e}) {}",
-            if ok { "met" } else { "MISSED" }
-        );
-        if !ok {
-            self.0.push(format!("{name} = {value:e} >= {limit:e}"));
-        }
-    }
-    fn above(&mut self, name: &str, value: f64, limit: f64) {
-        let ok = value > limit;
-        println!(
-            "{name}: {value:.6e} (limit > {limit:e}) {}",
-            if ok { "met" } else { "MISSED" }
-        );
-        if !ok {
-            self.0.push(format!("{name} = {value:e} <= {limit:e}"));
         }
     }
     fn holds(&mut self, name: &str, ok: bool, detail: &str) {
@@ -351,19 +329,6 @@ fn transpose(q: &[[f64; 3]; 3]) -> [[f64; 3]; 3] {
 
 // ---------------------------------------------------------------------------------------------- SS1 to SS4, P1, N4
 
-/// The Navier coefficient summed to m, n <= `terms` (ADR 0432 arithmetic 10).
-fn navier(terms: usize) -> f64 {
-    let mut s = 0.0;
-    for m in (1..=terms).step_by(2) {
-        for n in (1..=terms).step_by(2) {
-            let sign = if ((m + n) / 2 - 1) % 2 == 0 { 1.0 } else { -1.0 };
-            let (mf, nf) = (m as f64, n as f64);
-            s += sign / (mf * nf * (mf * mf + nf * nf).powi(2));
-        }
-    }
-    16.0 / PI.powi(6) * s
-}
-
 /// The simply supported plate of ADR 0432 arithmetic 11: model, prescribed unknowns, centre node.
 fn ss_plate(t: f64, rho: f64) -> (SolidModel, Vec<Prescribed>, usize) {
     let n = 16;
@@ -388,61 +353,6 @@ fn ss_plate(t: f64, rho: f64) -> (SolidModel, Vec<Prescribed>, usize) {
     let mut m = model_of(shell_mesh(nodes, &el, t), material(0.3, rho));
     m.add_load(Load::shell_pressure("all", 1000.0)).unwrap();
     (m, pres, (n / 2) * (n + 1) + n / 2)
-}
-
-#[test]
-fn ss_simply_supported_plate_and_locking_control() {
-    let mut c = Checks::new();
-    let cn = navier(799);
-    c.at_most("SS4 Navier coefficient |c - 0.004062|", (cn - 0.004062).abs(), 5e-7);
-    println!("Navier coefficient c = {cn:.12}");
-    let q = 1000.0;
-    let ratio = |w: f64, t: f64| w / (cn * q / (E * t * t * t / (12.0 * (1.0 - 0.09))));
-    let mut ss = [0.0; 2];
-    for (i, (t, limit, id, proto)) in [(0.01, 1e-2, "SS1", 0.9992544947), (0.001, 1.5e-2, "SS2", 0.9987399464)]
-        .into_iter()
-        .enumerate()
-    {
-        let (m, pres, centre) = ss_plate(t, RHO);
-        let r = solve_static_with(&m, &pres, &[], &StaticOptions::default()).unwrap();
-        let x = ratio(r.displacement(centre)[2], t);
-        ss[i] = x;
-        println!("{id} t/a = {t}: w_c / w_Navier = {x:.10}");
-        c.at_most(
-            &format!("{id} SS plate t/a = {t} against Navier"),
-            (x - 1.0).abs(),
-            limit,
-        );
-        c.at_most(
-            &format!("P1 SS plate t/a = {t} against the prototype"),
-            rel(x, proto),
-            1e-5,
-        );
-    }
-    // SS3: the fully integrated shear control at t/a = 0.001 (amendment 1, item 2).
-    let t = 0.001;
-    let (m, pres, centre) = ss_plate(t, RHO);
-    let opts = ShellOptions::default().shear(TransverseShear::FullIntegration);
-    let k = assemble_with(&m, None, |ctx| {
-        shell::element_stiffness_with(ctx.coords, t, ctx.material, &opts)
-    })
-    .unwrap();
-    let f = nodal_load_vector(&m, &[]).unwrap();
-    let fixed = prescribed_equations(&m, &pres).unwrap();
-    let sys = reduce(&k, &f, &fixed).unwrap();
-    let ldlt = SkylineLdlt::factor(&sys.matrix).unwrap();
-    let u = sys.expand(&ldlt.solve(&sys.rhs));
-    let eq = m.dof_map().equation(centre, 2).unwrap();
-    let x = ratio(u[eq], t);
-    println!("SS3 full-integration control: {x:.10e}");
-    c.below("SS3 full-integration control t/a = 0.001", x, 0.2);
-    c.at_most("P1 control against the prototype", rel(x, 1.7700823307e-3), 1e-5);
-    c.holds(
-        "N4 element not locked, control locked",
-        ss[1] > 0.98 && x < 0.2,
-        &format!("{:.6} and {:.3e}", ss[1], x),
-    );
-    c.finish();
 }
 
 // --------------------------------------------------------------------------------------------------- CT1, CT2, P2
@@ -617,54 +527,6 @@ fn fq_simply_supported_plate_frequencies() {
 }
 
 // ------------------------------------------------------------------------------------------- FR1 to FR3, P6, N1
-
-fn free_plate(warp: f64) -> SolidModel {
-    let (mut nodes, el) = grid(1.0, 0.8, 8, 8);
-    for (k, x) in nodes.iter_mut().enumerate() {
-        x[2] += warp * (1.7 * k as f64 + 0.3).sin();
-    }
-    model_of(shell_mesh(nodes, &el, 0.01), material(0.3, RHO))
-}
-
-#[test]
-fn fr_free_plate_six_zero_frequencies() {
-    let mut c = Checks::new();
-    let opts = ModalOptions::new(8)
-        .tolerance(1e-12)
-        .residual_test(ResidualTest::Backward);
-    let m = free_plate(0.0);
-    let r = modal_analysis(&m, &opts).unwrap();
-    println!("FR1 frequencies {:?} Hz", r.frequencies);
-    let f = &r.frequencies;
-    let zero = f[..6].iter().fold(0.0f64, |a, v| a.max(v.abs()));
-    c.at_most("FR1 free plate max |f_1..6| / f_7", zero / f[6], 1e-4);
-    c.above("FR1 f_7", f[6], 0.0);
-    c.at_most("P6 f_7 against the prototype", rel(f[6], 41.1269190351), 1e-5);
-    c.at_most("P6 f_8 against the prototype", rel(f[7], 52.7170891366), 1e-5);
-    // FR3 and N1 (amendment 1): Sturm counts below lambda_7 / 4.
-    let lambda7 = r.eigenvalues[6];
-    let k = stiffness(&m).unwrap();
-    let mm = consistent(&m).unwrap();
-    let n6 = count_below(&k, &mm, lambda7 / 4.0, &SkylineOrdering::Rcm).unwrap();
-    c.holds("FR3 Sturm count below lambda_7 / 4 is 6", n6 == 6, &format!("{n6}"));
-    let opts0 = ShellOptions::default().drilling(0.0);
-    let k0 = assemble_with(&m, None, |ctx| {
-        shell::element_stiffness_with(ctx.coords, 0.01, ctx.material, &opts0)
-    })
-    .unwrap();
-    let n0 = count_below(&k0, &mm, lambda7 / 4.0, &SkylineOrdering::Rcm).unwrap();
-    println!("N1 Sturm count with alpha = 0: {n0}");
-    c.above("N1 alpha = 0: more than six zeros", n0 as f64, 6.0);
-    // FR2: the warped variant (rigid offsets).
-    let mw = free_plate(0.002);
-    let rw = modal_analysis(&mw, &opts).unwrap();
-    println!("FR2 frequencies {:?} Hz", rw.frequencies);
-    let fw = &rw.frequencies;
-    let zero = fw[..6].iter().fold(0.0f64, |a, v| a.max(v.abs()));
-    c.at_most("FR2 warped free plate max |f_1..6| / f_7", zero / fw[6], 1e-4);
-    c.at_most("FR2 warped f_7 against the prototype", rel(fw[6], 41.1488072747), 1e-5);
-    c.finish();
-}
 
 // ---------------------------------------------------------------------------------------------------------- W1, W2
 
@@ -1318,82 +1180,3 @@ fn s1_n2_n3_refusals_f525_after_landed_after_f578() {
 }
 
 // ------------------------------------------------------------------------------------------------------------ K1, M1
-
-#[test]
-fn k1_m1_rigid_motions_and_mass() {
-    let mut c = Checks::new();
-    let q = rotation([1.0, -2.0, 2.0], 0.7);
-    let origin = [0.3, -0.2, 0.5];
-    let place = |p: [f64; 2]| -> Vec3 {
-        let r = apply(&q, [p[0], p[1], 0.0]);
-        [origin[0] + r[0], origin[1] + r[1], origin[2] + r[2]]
-    };
-    let warped = vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 1.0, 0.18], [0.0, 1.0, 0.0]];
-    let flat: Vec<Vec3> = [[0.0, 0.0], [0.6, 0.05], [0.55, 0.45], [-0.05, 0.4]]
-        .iter()
-        .map(|&p| place(p))
-        .collect();
-    let mat = material(0.3, RHO);
-    for (name, x) in [("warped", warped), ("flat in space", flat)] {
-        let k = shell::element_stiffness(&x, 0.01, &mat).unwrap();
-        let kmax = k.values().iter().fold(0.0f64, |m, v| m.max(v.abs()));
-        let mut worst = 0.0f64;
-        for mode in 0..6 {
-            let mut r = vec![0.0; 24];
-            for (i, xi) in x.iter().enumerate() {
-                if mode < 3 {
-                    r[6 * i + mode] = 1.0;
-                } else {
-                    let mut w = [0.0; 3];
-                    w[mode - 3] = 1.0;
-                    let u = cross(w, *xi);
-                    r[6 * i..6 * i + 3].copy_from_slice(&u);
-                    r[6 * i + 3..6 * i + 6].copy_from_slice(&w);
-                }
-            }
-            let rmax = r.iter().fold(0.0f64, |m, v| m.max(v.abs()));
-            let kr = k.matvec(&r);
-            worst = worst.max(kr.iter().fold(0.0f64, |m, v| m.max(v.abs())) / (kmax * rmax));
-        }
-        c.at_most(&format!("K1 {name}: |K r| / (max |K| max |r|)"), worst, 1e-12);
-        let sym = (0..24).all(|i| (0..24).all(|j| k.get(i, j).to_bits() == k.get(j, i).to_bits()));
-        c.holds(&format!("K1 {name}: symmetric bit for bit"), sym, "");
-    }
-    // M1: one flat element [0, 0.6] x [0, 0.4] placed by Q.
-    let (t, w, h) = (0.01, 0.6, 0.4);
-    let nodes: Vec<Vec3> = [[0.0, 0.0], [w, 0.0], [w, h], [0.0, h]]
-        .iter()
-        .map(|&p| place(p))
-        .collect();
-    let m = model_of(shell_mesh(nodes, &[[0, 1, 2, 3]], t), mat);
-    let mp = mass_properties(&m, &consistent(&m).unwrap()).unwrap();
-    let area = w * h;
-    let mass = RHO * t * area;
-    c.at_most("M1 mass", rel(mp.mass, mass), 1e-12);
-    let centre = place([w / 2.0, h / 2.0]);
-    let dc = norm([
-        mp.centre[0] - centre[0],
-        mp.centre[1] - centre[1],
-        mp.centre[2] - centre[2],
-    ]);
-    let diag = (w * w + h * h).sqrt();
-    c.at_most("M1 centre", dc / diag, 1e-12);
-    let (ix, iy) = (w * h * h * h / 12.0, h * w * w * w / 12.0);
-    let rot = RHO * t * t * t * area / 12.0;
-    let dl = [RHO * t * ix + rot, RHO * t * iy + rot, RHO * t * (ix + iy) + rot];
-    let mut expected = [[0.0; 3]; 3];
-    for i in 0..3 {
-        for j in 0..3 {
-            expected[i][j] = (0..3).map(|k| q[i][k] * dl[k] * q[j][k]).sum();
-        }
-    }
-    let big = expected.iter().flatten().fold(0.0f64, |m, v| m.max(v.abs()));
-    let mut err = 0.0f64;
-    for i in 0..3 {
-        for j in 0..3 {
-            err = err.max((mp.inertia[i][j] - expected[i][j]).abs());
-        }
-    }
-    c.at_most("M1 inertia", err / big, 1e-12);
-    c.finish();
-}

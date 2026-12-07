@@ -157,7 +157,7 @@ fn vibrate(name: &str, tri: bool, periods: u64) -> Vibration {
     let mut cross = Vec::new();
     let (mut halvings, mut iterations) = (0, 0);
     for step in 1..=40 * periods {
-        let rep = it.step().unwrap();
+        let rep = it.run(1).map(|r| r[0]).unwrap();
         halvings += rep.halvings;
         iterations += rep.iterations;
         let t = step as f64 * h;
@@ -302,7 +302,7 @@ fn vibrate_corrected(name: &str, tri: bool, periods: u64) -> Vibration {
     let mut cross = vec![0.0];
     let (mut halvings, mut iterations) = (0, 0);
     for step in 1..=40 * periods {
-        let rep = it.step().unwrap();
+        let rep = it.run(1).map(|r| r[0]).unwrap();
         halvings += rep.halvings;
         iterations += rep.iterations;
         let t = step as f64 * h;
@@ -386,7 +386,7 @@ fn vibrate_corrected2(name: &str, tri: bool, periods: u64) -> Vibration {
     let mut cross = vec![0.0];
     let (mut halvings, mut iterations) = (0, 0);
     for step in 1..=40 * periods {
-        let rep = it.step().unwrap();
+        let rep = it.run(1).map(|r| r[0]).unwrap();
         halvings += rep.halvings;
         iterations += rep.iterations;
         let t = step as f64 * h;

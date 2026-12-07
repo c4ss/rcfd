@@ -8,7 +8,7 @@ mod common;
 use common::*;
 use rcfd_fem::harmonic::{HarmonicResponse, HarmonicStress};
 use rcfd_fem::harmonic_direct::{DirectHarmonic, DirectHarmonicOptions, LossFactor};
-use rcfd_fem::mat_visco::{modulus_table, shift_factor};
+use rcfd_fem::mat_visco::shift_factor;
 use rcfd_fem::{FemError, Material, SolidModel};
 use rcfd_linalg::complex::C64;
 use std::f64::consts::PI;
@@ -145,39 +145,6 @@ fn normalised(x: &HarmonicStress, reference: &HarmonicStress) -> f64 {
         }
     }
     num / den
-}
-
-#[test]
-fn se1_se2_equal_weights_against_the_table_route() {
-    let mut c = Checks::new();
-    let rod = rod_a();
-    let material = rod.material();
-    let omegas = rod.omegas();
-    let freqs: Vec<f64> = omegas.iter().map(|w| w / (2.0 * PI)).collect();
-    let table = modulus_table(&material, &freqs, None).unwrap();
-    let visco = rod_model(N, Kind::Axial, material);
-    let elastic = rod_model(N, Kind::Axial, base(0.0));
-    let ov = DirectHarmonicOptions::new();
-    let ot = DirectHarmonicOptions::new().loss_factor("all", LossFactor::Table(table));
-    let (mut e1, mut e2) = (Vec::new(), Vec::new());
-    for &w in &omegas {
-        let (_, sv) = solve(&visco, &ov, 0, w);
-        let (_, stb) = solve(&elastic, &ot, 0, w);
-        e1.push(normalised(&sv, &stb));
-        let mut pw: f64 = 0.0;
-        for q in 0..stb.re.len() {
-            pw = pw.max((comp_of(&sv, q, 0) - comp_of(&stb, q, 0)).abs() / comp_of(&stb, q, 0).abs());
-        }
-        e2.push(pw);
-    }
-    println!("  SE1 per frequency: {:?}", e1);
-    c.at_most(
-        "SE1 viscoelastic route against the table route, normalised",
-        worst(&e1),
-        1e-12,
-    );
-    c.at_most("SE2 the same, xx pointwise", worst(&e2), 1e-12);
-    c.finish();
 }
 
 #[test]

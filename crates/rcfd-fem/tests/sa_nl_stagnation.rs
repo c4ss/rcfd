@@ -133,7 +133,7 @@ fn s3_run(options: NlTransientOptions) -> S3Run {
         residuals: Vec::new(),
     };
     for k in 0..50 {
-        match it.step() {
+        match it.run(1).map(|r| r[0]) {
             Ok(r) => {
                 run.halvings += r.halvings;
                 run.iterations.push(r.iterations);
@@ -309,7 +309,7 @@ fn st2_strip_step_at_the_zero_crossing_with_the_stagnation_acceptance() {
     let hf = 1.0 / (40.0 * f1) / 1024.0;
     let mut it = NlIntegrator::new(&m, &[], &NlTransientOptions::new(hf).newton(stagnation())).unwrap();
     it.start(0.0, &vec![0.0; n], &v0).unwrap();
-    match it.step() {
+    match it.run(1).map(|r| r[0]) {
         Ok(rep) => {
             println!(
                 "ST2 step: {} halvings, {} iterations, residual {:e}",
@@ -395,7 +395,7 @@ fn st3_pendulum_with_the_stagnation_acceptance() {
     let mut c = Checks::new();
     let mut failed = None;
     for k in 1..=steps {
-        match it.step() {
+        match it.run(1).map(|r| r[0]) {
             Ok(r) => {
                 halvings += r.halvings;
                 iterations += r.iterations;
@@ -536,7 +536,7 @@ fn spin_run(model: &SolidModel, u0: &[f64], v0: &[f64], newton: NewtonOptions) -
     it.start(0.0, u0, v0).unwrap();
     let mut steps = 0;
     for _ in 0..600 {
-        if it.step().is_err() {
+        if it.run(1).map(|r| r[0]).is_err() {
             break;
         }
         steps += 1;

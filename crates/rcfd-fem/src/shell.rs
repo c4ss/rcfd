@@ -139,17 +139,6 @@ pub fn shape_gradients(_xi: [f64; 3]) -> Vec<[f64; 3]> {
     Vec::new()
 }
 
-/// The treatment of the transverse shear.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-#[non_exhaustive]
-pub enum TransverseShear {
-    /// The MITC4 assumed strain (the element).
-    #[default]
-    AssumedStrain,
-    /// The displacement-based shear by the full 2 x 2 rule (the locking control).
-    FullIntegration,
-}
-
 /// The membrane of a Shell4 element: the default bilinear membrane with the drilling penalty, or the ANDES membrane of
 /// four overlapping ANDES optimal triangles. Chosen per block by [`crate::BlockProperty::shell4_with_membrane`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -168,47 +157,6 @@ const ANDES_TRIANGLES: [[usize; 3]; 4] = [[0, 1, 2], [0, 2, 3], [0, 1, 3], [1, 2
 
 /// The local membrane unknowns `(u, v, theta_z)` of a node.
 const MEMBRANE_UNKNOWNS: [usize; 3] = [0, 1, 5];
-
-/// Options of the element matrices. The default is the element; the other values exist for the controls and are not
-/// reachable from a model, except the membrane.
-#[derive(Debug, Clone, Copy, PartialEq)]
-#[non_exhaustive]
-pub struct ShellOptions {
-    /// The transverse shear.
-    pub shear: TransverseShear,
-    /// The drilling factor `alpha`; the ANDES membrane does not use it.
-    pub drilling: f64,
-    /// The membrane.
-    pub membrane: Shell4Membrane,
-}
-
-impl Default for ShellOptions {
-    fn default() -> ShellOptions {
-        ShellOptions {
-            shear: TransverseShear::AssumedStrain,
-            drilling: DRILLING_FACTOR,
-            membrane: Shell4Membrane::Bilinear,
-        }
-    }
-}
-
-impl ShellOptions {
-    /// The same options with a transverse shear treatment.
-    pub fn shear(mut self, shear: TransverseShear) -> ShellOptions {
-        self.shear = shear;
-        self
-    }
-    /// The same options with a drilling factor.
-    pub fn drilling(mut self, drilling: f64) -> ShellOptions {
-        self.drilling = drilling;
-        self
-    }
-    /// The same options with a membrane.
-    pub fn membrane(mut self, membrane: Shell4Membrane) -> ShellOptions {
-        self.membrane = membrane;
-        self
-    }
-}
 
 /// The facet of a shell element.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -403,29 +351,17 @@ fn covariant_row(local: &[[f64; 2]; 4], xi: f64, eta: f64, which: usize) -> [f64
 }
 
 /// The transverse shear rows `(gamma_xz, gamma_yz)` at a Gauss point.
-fn shear_rows(p: &Point, xi: f64, eta: f64, shear: TransverseShear, tying: &[[f64; 24]; 4]) -> [[f64; 24]; 2] {
+fn shear_rows(p: &Point, xi: f64, eta: f64, tying: &[[f64; 24]; 4]) -> [[f64; 24]; 2] {
     let mut out = [[0.0; 24]; 2];
-    match shear {
-        TransverseShear::AssumedStrain => {
-            let [a, c, d, b] = tying;
-            let mut cov = [[0.0; 24]; 2];
-            for q in 0..24 {
-                cov[0][q] = 0.5 * (1.0 - eta) * a[q] + 0.5 * (1.0 + eta) * c[q];
-                cov[1][q] = 0.5 * (1.0 - xi) * d[q] + 0.5 * (1.0 + xi) * b[q];
-            }
-            for q in 0..24 {
-                out[0][q] = p.inv[0][0] * cov[0][q] + p.inv[0][1] * cov[1][q];
-                out[1][q] = p.inv[1][0] * cov[0][q] + p.inv[1][1] * cov[1][q];
-            }
-        }
-        TransverseShear::FullIntegration => {
-            for i in 0..4 {
-                out[0][6 * i + 2] = p.nx[i];
-                out[0][6 * i + 4] = p.n[i];
-                out[1][6 * i + 2] = p.ny[i];
-                out[1][6 * i + 3] = -p.n[i];
-            }
-        }
+    let [a, c, d, b] = tying;
+    let mut cov = [[0.0; 24]; 2];
+    for q in 0..24 {
+        cov[0][q] = 0.5 * (1.0 - eta) * a[q] + 0.5 * (1.0 + eta) * c[q];
+        cov[1][q] = 0.5 * (1.0 - xi) * d[q] + 0.5 * (1.0 + xi) * b[q];
+    }
+    for q in 0..24 {
+        out[0][q] = p.inv[0][0] * cov[0][q] + p.inv[0][1] * cov[1][q];
+        out[1][q] = p.inv[1][0] * cov[0][q] + p.inv[1][1] * cov[1][q];
     }
     out
 }
@@ -460,12 +396,6 @@ fn bending_rows(p: &Point) -> [[f64; 24]; 3] {
         b[2][6 * i + 3] = -p.nx[i];
     }
     b
-}
-
-/// The 24 x 24 stiffness in local axes at the projected nodes, unknowns `(u, v, w, theta_x, theta_y, theta_z)` node by
-/// node (ADR 0432 arithmetic 2 to 5).
-pub fn local_stiffness(f: &Facet, thickness: f64, material: &Material, options: &ShellOptions) -> ElementMatrix {
-    local_stiffness_section(f, &homogeneous_section(material, thickness), options)
 }
 
 /// The transverse shear stiffness of a section: `Q = H gamma`.
@@ -565,15 +495,15 @@ fn add_coupling(k: &mut [f64], b1: &[[f64; 24]; 3], c: &[[f64; 3]; 3], b2: &[[f6
 
 /// The 24 x 24 local stiffness for a given section. With no coupling and an isotropic shear it is the element with the
 /// operations of [`local_stiffness`].
-pub fn local_stiffness_section(f: &Facet, section: &SectionStiffness, options: &ShellOptions) -> ElementMatrix {
+pub fn local_stiffness_section(f: &Facet, section: &SectionStiffness, membrane: Shell4Membrane) -> ElementMatrix {
     let dm = section.membrane;
     let db = section.bending;
     // The ANDES membrane takes neither the bilinear membrane nor the drilling penalty.
-    let andes = options.membrane == Shell4Membrane::AndesOpt;
+    let andes = membrane == Shell4Membrane::AndesOpt;
     let dr = if andes {
         0.0
     } else {
-        options.drilling * section.drilling[0] * section.drilling[1]
+        DRILLING_FACTOR * section.drilling[0] * section.drilling[1]
     };
     let tying = tying_rows(&f.local);
     let mut k = ElementMatrix::zeros(24);
@@ -591,7 +521,7 @@ pub fn local_stiffness_section(f: &Facet, section: &SectionStiffness, options: &
             if let Some(c) = &section.coupling {
                 add_coupling(v, &bm, c, &bb, w);
             }
-            let s = shear_rows(&p, xi, eta, options.shear, &tying);
+            let s = shear_rows(&p, xi, eta, &tying);
             let mut d = [0.0; 24];
             for i in 0..4 {
                 d[6 * i + 5] = p.n[i];
@@ -992,35 +922,15 @@ fn to_global(a: &ElementMatrix, t: &[f64]) -> ElementMatrix {
     out
 }
 
-/// The global stiffness of a shell element from its node coordinates, thickness and material (the element: default
-/// options).
-pub fn element_stiffness(coords: &[Vec3], thickness: f64, material: &Material) -> Result<ElementMatrix> {
-    element_stiffness_with(coords, thickness, material, &ShellOptions::default())
-}
-
-/// The global stiffness with given options (the controls).
-pub fn element_stiffness_with(
-    coords: &[Vec3],
-    thickness: f64,
-    material: &Material,
-    options: &ShellOptions,
-) -> Result<ElementMatrix> {
-    let f = facet(coords)?;
-    Ok(to_global(
-        &local_stiffness(&f, thickness, material, options),
-        &transformation(&f),
-    ))
-}
-
 /// The global stiffness for a given section.
 pub fn element_stiffness_section(
     coords: &[Vec3],
     section: &SectionStiffness,
-    options: &ShellOptions,
+    membrane: Shell4Membrane,
 ) -> Result<ElementMatrix> {
     let f = facet(coords)?;
     Ok(to_global(
-        &local_stiffness_section(&f, section, options),
+        &local_stiffness_section(&f, section, membrane),
         &transformation(&f),
     ))
 }
@@ -1066,17 +976,6 @@ pub fn pressure_load_vector(coords: &[Vec3], p: f64) -> Result<[f64; 24]> {
         *o = (0..24).map(|i| t[i * 24 + j] * fl[i]).sum();
     }
     Ok(out)
-}
-
-/// The consistent nodal load (forces and moments, global axes, the element's unknown order) of a body force per unit
-/// volume `b(x)` (global components, N/m^3) over the thickness: `F_i = t int N_i b(x) dA` by the 2 x 2 rule at the
-/// points `x = sum N_j p_j` of the projected facet, carried to the nodes by `T^T` (forces `F_i` and, on a warped facet,
-/// the moments `r_i x F_i`).
-pub fn body_load_vector<B>(coords: &[Vec3], thickness: f64, b: B) -> Result<[f64; 24]>
-where
-    B: Fn(Vec3) -> Result<Vec3>,
-{
-    body_load_vector_at(coords, thickness, |_, x| b(x))
 }
 
 /// [`body_load_vector`] with a body force given by the values of the facet's four shape functions at the point and the
@@ -1177,20 +1076,6 @@ where
         *o = (0..24).map(|i| t[i * 24 + j] * fl[i]).sum();
     }
     Ok(out)
-}
-
-/// The consistent nodal load (forces and moments, global axes, the element's unknown order) of the membrane thermal
-/// strain `eps_th = alpha dT (1, 1, 0)` in local axes, uniform through the thickness, of the temperature changes
-/// `delta_t_nodal` (`T_i - T_ref` of the four nodes, interpolated by the facet's functions): `sum_gp det B_m^T A
-/// eps_th` at the 2 x 2 points of the stiffness, `A` the membrane stiffness of the homogeneous section, carried to the
-/// nodes by `T^T`. Refuses other than four temperatures and a material without a finite expansion coefficient.
-pub fn thermal_load_vector(
-    coords: &[Vec3],
-    thickness: f64,
-    material: &Material,
-    delta_t_nodal: &[f64],
-) -> Result<[f64; 24]> {
-    thermal_load_vector_with(coords, thickness, material, delta_t_nodal, Shell4Membrane::Bilinear)
 }
 
 /// The consistent membrane thermal load for a membrane: that of [`thermal_load_vector`] for the bilinear membrane; for
@@ -1612,8 +1497,7 @@ pub(crate) fn model_element_stiffness(
     material: &Material,
 ) -> Result<ElementMatrix> {
     let section = model_section(mesh, element, material)?;
-    let options = ShellOptions::default().membrane(model_membrane(mesh, element));
-    element_stiffness_section(coords, &section, &options)
+    element_stiffness_section(coords, &section, model_membrane(mesh, element))
 }
 
 /// The membrane of a Shell4 element of a model: its block's `Shell` property's Shell4 membrane, the bilinear membrane
@@ -1792,7 +1676,7 @@ pub fn stresses(model: &SolidModel, displacement: &[f64]) -> Result<Vec<(usize, 
             }
         }
         let tying = tying_rows(&f.local);
-        let s = shear_rows(&p, 0.0, 0.0, TransverseShear::AssumedStrain, &tying);
+        let s = shear_rows(&p, 0.0, 0.0, &tying);
         let g0 = s[0].iter().zip(&ul).map(|(a, x)| a * x).sum::<f64>();
         let g1 = s[1].iter().zip(&ul).map(|(a, x)| a * x).sum::<f64>();
         let shear = match section.shear {
@@ -1823,9 +1707,6 @@ pub fn stresses(model: &SolidModel, displacement: &[f64]) -> Result<Vec<(usize, 
 /// Facet, membrane strain, curvature, transverse shear strain, temperature change and (with a gradient load) the
 /// through-thickness gradient at an element centre.
 type LayupCentre = (Facet, [f64; 3], [f64; 3], [f64; 2], f64, Option<f64>);
-
-/// Element, membrane strain, curvature, temperature change and (with a gradient load) gradient at its centre.
-pub(crate) type CentreStrain = (usize, [f64; 3], [f64; 3], f64, Option<f64>);
 
 /// The centre values of Shell4 element `e` (bilinear membrane): its facet, the membrane strain, the curvature, the
 /// assumed transverse shear strain, the temperature change and the gradient at the centre.
@@ -1865,7 +1746,7 @@ fn layup_centre(
     let eps = strain(&membrane_rows(&p));
     let kappa = strain(&bending_rows(&p));
     let tying = tying_rows(&f.local);
-    let sr = shear_rows(&p, 0.0, 0.0, TransverseShear::AssumedStrain, &tying);
+    let sr = shear_rows(&p, 0.0, 0.0, &tying);
     let g0 = sr[0].iter().zip(&ul).map(|(a, x)| a * x).sum::<f64>();
     let g1 = sr[1].iter().zip(&ul).map(|(a, x)| a * x).sum::<f64>();
     let dt = match temperature {
@@ -1879,37 +1760,6 @@ fn layup_centre(
     };
     let gc = gradient.map(|g| mesh.element_nodes(e).iter().zip(&p.n).map(|(&n, &na)| na * g[n]).sum());
     Ok((f, eps, kappa, [g0, g1], dt, gc))
-}
-
-/// The membrane strain, curvature and centre temperature change of every Shell4 element of a Layup block, in element
-/// order.
-pub(crate) fn centre_strains(model: &SolidModel, displacement: &[f64]) -> Result<Vec<CentreStrain>> {
-    let dofs = model.dof_map();
-    if displacement.len() != dofs.n_equations() {
-        return Err(FemError::FieldLength {
-            key: "displacement",
-            expected: dofs.n_equations(),
-            found: displacement.len(),
-        });
-    }
-    let mesh = model.mesh();
-    let temperature = crate::thermal::temperature_field(model)?;
-    let gradient = crate::thermal::temperature_gradient_field(model)?;
-    let mut out = Vec::new();
-    for e in 0..mesh.n_elements() {
-        if mesh.element_kind(e) != ElementKind::Shell4 {
-            continue;
-        }
-        if !matches!(
-            mesh.blocks()[mesh.block_of(e)].property(),
-            Some(BlockProperty::Layup { .. })
-        ) {
-            continue;
-        }
-        let (_, eps, kappa, _, dt, gc) = layup_centre(model, displacement, e, temperature, gradient)?;
-        out.push((e, eps, kappa, dt, gc));
-    }
-    Ok(out)
 }
 
 /// The resultants of Shell4 element `e` of a layup (not one isotropic ply) at its centre: `N = A eps + B kappa - N_th

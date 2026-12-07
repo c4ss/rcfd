@@ -139,38 +139,6 @@ impl Prestress {
         }
     }
 
-    /// The pre-stress times `factor`.
-    pub fn scaled(&self, factor: f64) -> Prestress {
-        Prestress {
-            offsets: self.offsets.clone(),
-            stress: self.stress.iter().map(|s| s.map(|v| factor * v)).collect(),
-            beam_forces: self
-                .beam_forces
-                .as_ref()
-                .map(|f| f.iter().map(|r| r.map(|v| factor * v)).collect()),
-            beam_wagner: self.beam_wagner,
-            shell_rotation: self.shell_rotation,
-        }
-    }
-
-    /// The same pre-stress with the moment, shear-force and Wagner terms of the beam geometric stiffness: the local end
-    /// forces of every Beam2 element for the displacement `displacement` (one value per unknown of `model.dof_map`, the
-    /// static result the pre-stress comes from) and the Wagner coefficients `wagner = (beta_y, beta_z)` of the beam
-    /// sections (zero for sections with two axes of symmetry). Opt-in: a pre-stress without it has the geometric
-    /// stiffness.
-    pub fn with_beam_resultants(
-        &self,
-        model: &SolidModel,
-        displacement: &[f64],
-        wagner: [f64; 2],
-    ) -> Result<Prestress> {
-        let forces = crate::geometric_struct::beam_end_forces(model, displacement)?;
-        let mut out = self.clone();
-        out.beam_forces = Some(forces);
-        out.beam_wagner = wagner;
-        Ok(out)
-    }
-
     /// The same pre-stress with the `t^2/12` rotation terms of the Shell4 and Shell3 geometric stiffness. Opt-in.
     pub fn with_shell_rotation_terms(&self) -> Prestress {
         let mut out = self.clone();

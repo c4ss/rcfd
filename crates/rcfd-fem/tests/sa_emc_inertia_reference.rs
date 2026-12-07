@@ -139,7 +139,7 @@ fn fz_a_step_at_the_zero_crossing() {
     // FZ.
     let mut it = NlIntegrator::new(&m, &[], &emc(hf, ResidualReference::InertiaTerms)).unwrap();
     it.start(0.0, &vec![0.0; n], &v0).unwrap();
-    match it.step() {
+    match it.run(1).map(|r| r[0]) {
         Ok(rep) => {
             println!(
                 "FZ step: {} halvings, {} iterations, residual {:e}",
@@ -178,7 +178,7 @@ fn fz_nz_a_step_at_the_zero_crossing_known_miss() {
     // FZ.
     let mut it = NlIntegrator::new(&m, &[], &emc(hf, ResidualReference::InertiaTerms)).unwrap();
     it.start(0.0, &vec![0.0; n], &v0).unwrap();
-    match it.step() {
+    match it.run(1).map(|r| r[0]) {
         Ok(rep) => {
             println!(
                 "FZ step: {} halvings, {} iterations, residual {:e}",
@@ -201,7 +201,7 @@ fn fz_nz_a_step_at_the_zero_crossing_known_miss() {
     // NZ.
     let mut it = NlIntegrator::new(&m, &[], &emc(hf, ResidualReference::Driver)).unwrap();
     it.start(0.0, &vec![0.0; n], &v0).unwrap();
-    match it.step() {
+    match it.run(1).map(|r| r[0]) {
         Ok(rep) => c.holds(
             "NZ Driver refused",
             false,
@@ -237,7 +237,7 @@ fn run_cantilever(steps: u64) -> CantRun {
         energy: 0.0,
     };
     for _ in 0..steps {
-        match it.step() {
+        match it.run(1).map(|r| r[0]) {
             Ok(rep) => {
                 r.halvings += rep.halvings;
                 r.iterations += rep.iterations;
@@ -408,7 +408,7 @@ fn s_ns_spinning_bar_ten_turns_at_the_default_tolerance() {
     let (mut residual, mut dp, mut dj, mut de) = (0.0, 0.0, 0.0, 0.0);
     let mut error = None;
     for _ in 0..1000 {
-        match it.step() {
+        match it.run(1).map(|r| r[0]) {
             Ok(rep) => {
                 halvings += rep.halvings;
                 iterations += rep.iterations;
@@ -437,7 +437,7 @@ fn s_ns_spinning_bar_ten_turns_at_the_default_tolerance() {
     // NS.
     let mut it = NlIntegrator::new(&model, &[], &emc(0.01, ResidualReference::Driver)).unwrap();
     it.start(0.0, &u0, &v0).unwrap();
-    match it.step() {
+    match it.run(1).map(|r| r[0]) {
         Ok(rep) => c.holds(
             "NS Driver refused at step 1",
             false,

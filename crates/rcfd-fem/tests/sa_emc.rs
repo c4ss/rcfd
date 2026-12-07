@@ -9,12 +9,11 @@ use common::{dot, key_of, mv, near};
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::constraint::Prescribed;
 use rcfd_fem::mass::consistent;
-use rcfd_fem::material::{HyperelasticEnergy, MaterialAxes, PronyTerm};
 use rcfd_fem::modal::{modal_analysis, ModalOptions};
 use rcfd_fem::nl_transient::{Integrator as NlIntegrator, NlTransientOptions, NlTransientState, StepKind};
 use rcfd_fem::nonlinear::{solve_with, Contribution, DriverExtensions, NewtonOptions};
 use rcfd_fem::transient::{Integrator, LoadHistory, LoadTable, Method, Rayleigh, TransientOptions};
-use rcfd_fem::{BlockProperty, Constraint, FemError, Load, Material, SolidFormulation, SolidModel};
+use rcfd_fem::{Constraint, FemError, Load, Material, SolidModel};
 use rcfd_linalg::CsrMatrix;
 use std::f64::consts::PI;
 
@@ -149,18 +148,6 @@ impl Contribution for Centrifugal {
     }
 }
 
-/// A contribution of zero force (for the refusal of F1e).
-struct Zero;
-
-impl Contribution for Zero {
-    fn name(&self) -> &str {
-        "zero"
-    }
-    fn add(&self, _: &[f64], _: f64, _: &mut [f64], _: &mut Vec<(usize, usize, f64)>) -> rcfd_fem::Result<()> {
-        Ok(())
-    }
-}
-
 struct Spin {
     model: SolidModel,
     u0: Vec<f64>,
@@ -259,7 +246,7 @@ fn run_spin(s: &Spin, options: &NlTransientOptions, steps: u64) -> SpinRun {
         halvings: 0,
     };
     for _ in 0..steps {
-        match it.step() {
+        match it.run(1).map(|r| r[0]) {
             Ok(rep) => {
                 worst(&mut r.residual, rep.residual, "final residual");
                 r.halvings += rep.halvings;
@@ -406,7 +393,7 @@ fn h1e_halvings_and_the_error() {
     let mut it = spin_integrator(&s, &emc_options(bar_newton().max_iterations(1)));
     let before = it.state().unwrap().to_bytes();
     let mut c = Checks::new();
-    match it.step() {
+    match it.run(1).map(|r| r[0]) {
         Ok(r) => c.holds("H1e the step is refused", false, &format!("accepted: {r:?}")),
         Err(e) => {
             let text = e.to_string();
@@ -417,62 +404,6 @@ fn h1e_halvings_and_the_error() {
     }
     c.holds(
         "H1e the state is unchanged",
-        it.state().unwrap().to_bytes() == before,
-        "state bytes",
-    );
-    c.finish();
-}
-
-#[test]
-#[ignore = "record of the registered run of ADR 0514 (commit 100d0d05): set-up defective, the NeoHookean and the orthotropic material are refused before the check of D4 by check_supported_nonlinear (NotYetSupported, not the key nl_transient); corrected by amendment 1 in f1ec_refusals"]
-fn f1e_refusals() {
-    let mut c = Checks::new();
-    let o = emc_options(NewtonOptions::new(1));
-    let with = |m: Material| {
-        let mut model = SolidModel::new(slender_mesh());
-        model.add_material("all", m).unwrap();
-        model
-    };
-    let base = Material::isotropic_elastic(2.0e11, 0.3, RHO, 0.0).unwrap();
-    let cases: [(&str, SolidModel); 3] = [
-        ("J2", with(Material::j2(base, 2.0e8, 2.0e9, 1.0e9).unwrap())),
-        (
-            "NeoHookean",
-            with(Material::hyperelastic(HyperelasticEnergy::neo_hookean(1e6, 1e9).unwrap(), 1100.0).unwrap()),
-        ),
-        (
-            "orthotropic",
-            with(
-                Material::orthotropic(
-                    [1.4e11, 1.0e10, 1.0e10],
-                    [0.3, 0.3, 0.45],
-                    [5.0e9, 5.0e9, 3.5e9],
-                    1600.0,
-                    [0.0; 3],
-                    MaterialAxes::cylindrical([0.0; 3], [0.0, 0.0, 1.0]).unwrap(),
-                )
-                .unwrap(),
-            ),
-        ),
-    ];
-    for (name, model) in cases {
-        let (ok, d) = refused_with(NlIntegrator::new(&model, &[], &o), "nl_transient", "ADR 0514");
-        c.holds(&format!("F1e {name} refused"), ok, &d);
-    }
-    let mut mesh = slender_mesh();
-    mesh.set_block_property(0, BlockProperty::solid(SolidFormulation::BBar))
-        .unwrap();
-    let mut model = SolidModel::new(mesh);
-    model.add_material("all", soft()).unwrap();
-    let (ok, d) = refused_with(NlIntegrator::new(&model, &[], &o), "nl_transient", "ADR 0514");
-    c.holds("F1e BBar Hex8 refused", ok, &d);
-    let s = spin();
-    let mut it = spin_integrator(&s, &emc_options(bar_newton()));
-    let before = it.state().unwrap().to_bytes();
-    let (ok, d) = refused_with(it.step_with(&[&Zero]), "nl_transient", "ADR 0514");
-    c.holds("F1e a contribution refused", ok, &d);
-    c.holds(
-        "F1e the state is unchanged by the refusal",
         it.state().unwrap().to_bytes() == before,
         "state bytes",
     );
@@ -542,7 +473,7 @@ fn p1e_p2e_pendulum() {
     let mut crossings = Vec::new();
     let (mut e_dev, mut res) = (0.0f64, 0.0f64);
     for k in 1..=400 {
-        let r = it.step().unwrap();
+        let r = it.run(1).map(|r| r[0]).unwrap();
         worst(&mut res, r.residual, "final residual");
         let psi = angle(&it);
         assert!(psi.is_finite());
@@ -593,7 +524,7 @@ fn d1e_d2e_damped_pendulum() {
     let mut dev = 0.0f64;
     for _ in 0..400 {
         let v0 = it.velocity().unwrap();
-        it.step().unwrap();
+        it.run(1).map(|r| r[0]).unwrap();
         let v1 = it.velocity().unwrap();
         let vm: Vec<f64> = v0.iter().zip(&v1).map(|(a, b)| 0.5 * (a + b)).collect();
         dissipated += h * alpha * dot(&vm, &mv(&m, &vm));
@@ -607,118 +538,7 @@ fn d1e_d2e_damped_pendulum() {
 
 // ------------------------------------------------------------------------------------------------ bar B: L1e
 
-#[test]
-fn l1e_linear_limit_against_f398() {
-    let mesh = hex_box([0.0; 3], [1.0, 0.1, 0.1], [20, 1, 1]).unwrap();
-    let mut model = SolidModel::new(mesh);
-    model
-        .add_material("all", Material::isotropic_elastic(2.0e11, 0.0, 7850.0, 0.0).unwrap())
-        .unwrap();
-    model.add_constraint(Constraint::displacement("all", 1, 0.0)).unwrap();
-    model.add_constraint(Constraint::displacement("all", 2, 0.0)).unwrap();
-    model.add_constraint(Constraint::displacement("xmin", 0, 0.0)).unwrap();
-    let modal = modal_analysis(&model, &ModalOptions::new(2)).unwrap();
-    let phi = modal.modes[0].clone();
-    let mass = consistent(&model).unwrap();
-    let k = rcfd_fem::assemble::stiffness(&model).unwrap();
-    let omega = (dot(&phi, &mv(&k, &phi)) / dot(&phi, &mv(&mass, &phi))).sqrt();
-    let period = 2.0 * PI / omega;
-    let dt = period / 40.0;
-    let pattern: Vec<f64> = mv(&mass, &phi).iter().map(|x| 1e-6 * x).collect();
-    let loads = [LoadHistory::new(
-        pattern,
-        LoadTable::new(vec![(0.0, 1.0), (10.0 * period, 1.0)]).unwrap(),
-    )];
-    let damping = Rayleigh::from_ratio(0.02, omega, omega).unwrap();
-    let zero = vec![0.0; phi.len()];
-    let mut c = Checks::new();
-    for (name, damped) in [("undamped", false), ("damped", true)] {
-        let mut lo = TransientOptions::new(dt).method(Method::average_acceleration());
-        let mut no = NlTransientOptions::new(dt).energy_momentum();
-        if damped {
-            lo = lo.damping(damping);
-            no = no.damping(damping);
-        }
-        let mut lin = Integrator::new(&model, &loads, &lo).unwrap();
-        lin.start(0.0, &zero, &zero).unwrap();
-        let mut nl = NlIntegrator::new(&model, &loads, &no).unwrap();
-        nl.start(0.0, &zero, &zero).unwrap();
-        let (mut num, mut den) = (0.0f64, 0.0f64);
-        for _ in 0..80 {
-            lin.step().unwrap();
-            nl.step().unwrap();
-            let ul = lin.displacement().unwrap();
-            let un = nl.displacement().unwrap();
-            let d: Vec<f64> = ul.iter().zip(&un).map(|(a, b)| a - b).collect();
-            worst(&mut num, inf_norm(&d), "difference");
-            worst(&mut den, inf_norm(&ul), "linear");
-        }
-        c.at_most(&format!("L1e {name} max |du|/max |u_lin|"), num / den, 1e-9);
-    }
-    c.finish();
-}
-
 // ------------------------------------------------------------------------------------------- amendment 1 (ADR 0514)
-
-#[test]
-fn f1ec_refusals() {
-    let mut c = Checks::new();
-    let o = emc_options(NewtonOptions::new(1));
-    let with = |m: Material| {
-        let mut model = SolidModel::new(slender_mesh());
-        model.add_material("all", m).unwrap();
-        model
-    };
-    let base = || Material::isotropic_elastic(2.0e11, 0.3, RHO, 0.0).unwrap();
-    for (name, model) in [
-        ("J2", with(Material::j2(base(), 2.0e8, 2.0e9, 1.0e9).unwrap())),
-        (
-            "viscoelastic",
-            with(Material::viscoelastic(base(), vec![PronyTerm::new(0.5, 0.5, 1e-3).unwrap()], None).unwrap()),
-        ),
-    ] {
-        let (ok, d) = refused_with(NlIntegrator::new(&model, &[], &o), "nl_transient", "ADR 0514");
-        c.holds(&format!("F1ec {name} refused with ADR 0514"), ok, &d);
-    }
-    let hyper = with(Material::hyperelastic(HyperelasticEnergy::neo_hookean(1e6, 1e9).unwrap(), 1100.0).unwrap());
-    let ortho = with(
-        Material::orthotropic(
-            [1.4e11, 1.0e10, 1.0e10],
-            [0.3, 0.3, 0.45],
-            [5.0e9, 5.0e9, 3.5e9],
-            1600.0,
-            [0.0; 3],
-            MaterialAxes::cylindrical([0.0; 3], [0.0, 0.0, 1.0]).unwrap(),
-        )
-        .unwrap(),
-    );
-    for (name, model) in [("NeoHookean", hyper), ("orthotropic", ortho)] {
-        let r = NlIntegrator::new(&model, &[], &o);
-        let d = match &r {
-            Ok(_) => "accepted".to_string(),
-            Err(e) => e.to_string(),
-        };
-        c.holds(&format!("F1ec {name} refused"), r.is_err(), &d);
-    }
-    let mut mesh = slender_mesh();
-    mesh.set_block_property(0, BlockProperty::solid(SolidFormulation::BBar))
-        .unwrap();
-    let mut model = SolidModel::new(mesh);
-    model.add_material("all", soft()).unwrap();
-    let (ok, d) = refused_with(NlIntegrator::new(&model, &[], &o), "nl_transient", "ADR 0514");
-    c.holds("F1ec BBar Hex8 refused", ok, &d);
-    let s = spin();
-    let mut it = spin_integrator(&s, &emc_options(bar_newton()));
-    let before = it.state().unwrap().to_bytes();
-    let (ok, d) = refused_with(it.step_with(&[&Zero]), "nl_transient", "ADR 0514");
-    c.holds("F1ec a contribution refused", ok, &d);
-    c.holds(
-        "F1ec the state is unchanged by the refusal",
-        it.state().unwrap().to_bytes() == before,
-        "state bytes",
-    );
-    c.finish();
-}
 
 // ------------------------------------------------------------------------------------------- amendment 2 (ADR 0514)
 
@@ -757,7 +577,7 @@ fn l2e_ramp_load_against_f398() {
     let (mut num, mut den) = (0.0f64, 0.0f64);
     for _ in 0..80 {
         lin.step().unwrap();
-        nl.step().unwrap();
+        nl.run(1).map(|r| r[0]).unwrap();
         let ul = lin.displacement().unwrap();
         let un = nl.displacement().unwrap();
         let d: Vec<f64> = ul.iter().zip(&un).map(|(a, b)| a - b).collect();

@@ -162,19 +162,6 @@ impl MaterialAxes {
         }
         Ok(MaterialAxes::Cylindrical { origin, axis })
     }
-    /// One triad per element; refuses an empty list and any triad that fails [`check_axes`].
-    pub fn per_element(axes: Vec<Axes>) -> Result<MaterialAxes> {
-        if axes.is_empty() {
-            return Err(invalid(
-                "axes",
-                "a list of per-element axes needs at least one triad".to_string(),
-            ));
-        }
-        for a in &axes {
-            check_axes(a)?;
-        }
-        Ok(MaterialAxes::PerElement(axes))
-    }
 }
 
 /// One term of a Prony series: relative shear and bulk weights in [0, 1] and the relaxation time, s.
@@ -245,12 +232,6 @@ impl TimeTemperatureShift {
         finite_material("c1", c1)?;
         positive_material("c2", c2)?;
         Ok(TimeTemperatureShift::Wlf { reference, c1, c2 })
-    }
-    /// The Arrhenius shift; refuses a non-finite reference and an activation energy that is not positive and finite.
-    pub fn arrhenius(reference: f64, activation: f64) -> Result<TimeTemperatureShift> {
-        finite_material("reference", reference)?;
-        positive_material("activation", activation)?;
-        Ok(TimeTemperatureShift::Arrhenius { reference, activation })
     }
 }
 

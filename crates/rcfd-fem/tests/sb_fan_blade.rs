@@ -10,7 +10,6 @@ mod common;
 use common::mv;
 use rcfd_core::vec3::{cross, dot, norm, sub, Vec3};
 use rcfd_fem::builders::{tet_box, upgrade_to_tet10};
-use rcfd_fem::convert::from_tet_mesh;
 use rcfd_fem::loads::nodal_load_vector;
 use rcfd_fem::mass::{consistent, rigid_motions};
 use rcfd_fem::modal::{modal_analysis, ModalOptions, ModalResult};
@@ -20,9 +19,6 @@ use rcfd_fem::{Constraint, ElementKind, FaceRef, Load, Material, SolidMesh, Soli
 use rcfd_linalg::eigen::ResidualTest;
 use rcfd_mesh::fan::{gauss_legendre, AxialFan, Side};
 use rcfd_mesh::fan_design::ComputerFan;
-use rcfd_mesh::surface::TriSurface;
-use rcfd_mesh::tetmesh::{tet_quality, tetrahedralize, TetOptions};
-use std::collections::BTreeMap;
 use std::f64::consts::PI;
 
 // Nominal PBT-like material (ADR 0500 "Material"): not data.
@@ -236,50 +232,6 @@ fn blade_tet4(f: &AxialFan, div: [usize; 3]) -> (SolidMesh, BladeMeshInfo) {
     mesh.add_surface_set("tip", tip).unwrap();
     mesh.add_surface_set("pressure", press).unwrap();
     (mesh, info)
-}
-
-/// Route D (ADR 0500 D2): the tetrahedral mesher on `blade_surface(n_chord, n_span)` without refinement, in Tet4, and the
-/// mesher's quality record.
-fn blade_tet4_mesher(f: &AxialFan, n_chord: usize, n_span: usize) -> (SolidMesh, String) {
-    let bs = f.blade_surface(n_chord, n_span).unwrap();
-    let m = 2 * n_chord;
-    let n_row = m * (n_span + 1);
-    let radius = |p: Vec3| (p[0] * p[0] + p[1] * p[1]).sqrt();
-    let mut tags = vec![0u32; bs.triangles.len()];
-    for (t, tag) in bs.triangles.iter().zip(tags.iter_mut()) {
-        let at = |r0: f64| t.iter().all(|&v| (radius(bs.points[v]) - r0).abs() <= 1e-12 * r0);
-        if at(f.r_hub) {
-            *tag = 1;
-        } else if at(f.r_tip) {
-            *tag = 2;
-        } else if t.iter().all(|&v| v < n_row && (v % m == 0 || v % m >= n_chord)) {
-            *tag = 3;
-        }
-    }
-    let n_press = tags.iter().filter(|&&t| t == 3).count();
-    assert_eq!(n_press, 2 * n_chord * n_span, "route D: pressure triangles");
-    let mut s = TriSurface::new(bs.points.clone(), bs.triangles.clone());
-    s.tags = tags;
-    let opt = TetOptions {
-        refine: false,
-        ..TetOptions::default()
-    };
-    let tm = tetrahedralize(&s, &opt).unwrap();
-    let q = tet_quality(&tm, 2.0);
-    let rec = format!(
-        "{} Tet4, {} points, report {:?}, min dihedral {:.3} deg, max radius-edge {:.1}, fraction radius-edge <= 2 {:.3}",
-        tm.cells.len(),
-        tm.points.len(),
-        tm.report,
-        q.min_dihedral_deg,
-        q.max_radius_edge,
-        q.frac_radius_edge_ok
-    );
-    let names: BTreeMap<u32, String> = [(1, "hub"), (2, "tip"), (3, "pressure")]
-        .iter()
-        .map(|&(k, v)| (k, v.to_string()))
-        .collect();
-    (from_tet_mesh(&tm, &names).unwrap(), rec)
 }
 
 fn tet10(mesh: &SolidMesh) -> SolidMesh {
@@ -669,33 +621,6 @@ fn routes(amended: bool) {
         "NC4 |f_1(Tet4 M1)/f_1(M2) - 1|",
         (r4.frequencies[0] / b2.f1 - 1.0).abs(),
         0.10,
-    );
-    ch.finish();
-}
-
-#[test]
-fn d_mesher_route() {
-    let mut ch = Checks::new();
-    let f = fan();
-    let (d4, rec) = blade_tet4_mesher(&f, 16, 20);
-    println!("route D: {rec}");
-    let d = tet10(&d4);
-    let bd = run_blade("D", d);
-    check_identities(&mut ch, "D", "D", &bd);
-    let (m2_4, _) = blade_tet4(&f, M2);
-    let m2 = tet10(&m2_4);
-    // DREC: against M2 (no limit).
-    let base = clamped(m2, "hub");
-    let mp = with_load(&base, Load::pressure("pressure", PRESSURE));
-    let rp = solve_static(&mp, &static_options()).unwrap();
-    let d2 = tip_displacement(&mp, &rp);
-    let f2 = modal_analysis(&base, &modal_options(1)).unwrap().frequencies[0];
-    println!(
-        "DREC route D against M2: d_tip {:.6e} / {d2:.6e} - 1 = {:.4e}; f_1 {:.6} / {f2:.6} - 1 = {:.4e}",
-        bd.d_tip_pressure,
-        bd.d_tip_pressure / d2 - 1.0,
-        bd.f1,
-        bd.f1 / f2 - 1.0
     );
     ch.finish();
 }

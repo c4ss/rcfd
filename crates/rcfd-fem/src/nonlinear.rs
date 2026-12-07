@@ -700,27 +700,6 @@ fn is_incompatible(model: &SolidModel, e: usize) -> bool {
     crate::hex8x::opted(model.mesh(), e) == Some(SolidFormulation::Incompatible)
 }
 
-/// The second Piola-Kirchhoff stress (Voigt, tensor shear) at the points of the element's stiffness rule, in the rule's
-/// order, for the reference coordinates `coords` and the element displacement (node-major).
-pub fn element_second_piola_kirchhoff<E: Element + ?Sized>(
-    element: &E,
-    coords: &[Vec3],
-    material: &Material,
-    displacement: &[f64],
-    state: &ElementState,
-) -> Result<Vec<[f64; 6]>> {
-    Ok(evaluate(
-        element,
-        coords,
-        material,
-        displacement,
-        state,
-        false,
-        &PointContext::default(),
-    )?
-    .stress)
-}
-
 /// The total Lagrangian internal force `sum_q w_q det J_q B_NL^T S` of an element.
 pub fn element_internal_force<E: Element + ?Sized>(
     element: &E,
@@ -759,64 +738,6 @@ pub fn element_tangent<E: Element + ?Sized>(
         &PointContext::default(),
     )?;
     Ok(ev.tangent.expect("tangent requested"))
-}
-
-/// The internal force and the tangent of an element in one evaluation.
-pub fn element_force_and_tangent<E: Element + ?Sized>(
-    element: &E,
-    coords: &[Vec3],
-    material: &Material,
-    displacement: &[f64],
-    state: &ElementState,
-) -> Result<(Vec<f64>, ElementMatrix)> {
-    let ev = evaluate(
-        element,
-        coords,
-        material,
-        displacement,
-        state,
-        true,
-        &PointContext::default(),
-    )?;
-    Ok((ev.force, ev.tangent.expect("tangent requested")))
-}
-
-/// [`element_force_and_tangent`] at the point context `context`: the material evaluations of the element get its time,
-/// time increment and temperature.
-pub fn element_force_and_tangent_at<E: Element + ?Sized>(
-    element: &E,
-    coords: &[Vec3],
-    material: &Material,
-    displacement: &[f64],
-    state: &ElementState,
-    context: &PointContext,
-) -> Result<(Vec<f64>, ElementMatrix)> {
-    let ev = evaluate(element, coords, material, displacement, state, true, context)?;
-    Ok((ev.force, ev.tangent.expect("tangent requested")))
-}
-
-/// The trial state of an element at `displacement` from the committed `state`: for a material with history (J2; the
-/// viscoelastic material at the default point context, an increment of zero length) the state after the update at every
-/// point of the stiffness rule; for the others the empty state.
-pub fn element_trial_state<E: Element + ?Sized>(
-    element: &E,
-    coords: &[Vec3],
-    material: &Material,
-    displacement: &[f64],
-    state: &ElementState,
-) -> Result<ElementState> {
-    Ok(ElementState::new(
-        evaluate(
-            element,
-            coords,
-            material,
-            displacement,
-            state,
-            false,
-            &PointContext::default(),
-        )?
-        .state,
-    ))
 }
 
 /// The refusals step 1 that concern the model: a block that is not a solid of the `Full` formulation, the
@@ -950,20 +871,6 @@ pub fn internal_force_with_field(
 ) -> Result<Vec<f64>> {
     let field = checked_field(model, temperatures, reference)?;
     internal_force_field(model, u, states, context, Some(&field))
-}
-
-/// [`tangent_at`] with a nodal temperature field and its thermal strain, refused as [`internal_force_with_field`].
-pub fn tangent_with_field(
-    model: &SolidModel,
-    u: &[f64],
-    states: &[ElementState],
-    threads: Option<usize>,
-    context: &PointContext,
-    temperatures: &[f64],
-    reference: f64,
-) -> Result<CsrMatrix> {
-    let field = checked_field(model, temperatures, reference)?;
-    Ok(force_and_tangent(model, u, states, threads, context, Some(&field))?.1)
 }
 
 /// One nodal field checked against the model, with the expansion acting.
@@ -1619,22 +1526,6 @@ impl StateLayout {
     pub fn values_per_point(&self, e: usize) -> usize {
         self.per_point[e]
     }
-    /// The offset of element `e` in one array of all states (element-major, then point-major).
-    pub fn offset(&self, e: usize) -> usize {
-        self.offsets[e]
-    }
-    /// The number of state values of the model.
-    pub fn total(&self) -> usize {
-        *self.offsets.last().expect("one offset at least")
-    }
-    /// Zero states of every element.
-    pub fn empty_states(&self) -> Vec<ElementState> {
-        self.points
-            .iter()
-            .zip(&self.per_point)
-            .map(|(n, k)| ElementState::new(vec![0.0; n * k]))
-            .collect()
-    }
 }
 
 /// What the driver works with.
@@ -1887,16 +1778,6 @@ impl FactorReuse {
     /// An empty cache.
     pub fn new() -> FactorReuse {
         FactorReuse::default()
-    }
-
-    /// The analyses made (one per new pattern).
-    pub fn analyses(&self) -> usize {
-        self.analyses.get()
-    }
-
-    /// The supernodal factorisations made.
-    pub fn factorisations(&self) -> usize {
-        self.factorisations.get()
     }
 }
 
@@ -2464,34 +2345,6 @@ pub fn solve_from_at(
     )
 }
 
-/// [`solve_from`] with the analysis of the supernodal factor kept in `reuse`: a sequence of attempts given the same
-/// `reuse` analyses each pattern of the reduced tangent once while it is unchanged. The result is bit for bit that of
-/// [`solve_from`]; with the envelope factor `reuse` is not used.
-#[allow(clippy::too_many_arguments)]
-pub fn solve_from_reusing(
-    model: &SolidModel,
-    prescribed: &[Prescribed],
-    load: &[f64],
-    start: &[f64],
-    states: &[ElementState],
-    options: &NewtonOptions,
-    contributions: &[&dyn Contribution],
-    reuse: &FactorReuse,
-) -> Result<Equilibrium> {
-    solve_from_field_reusing(
-        model,
-        prescribed,
-        load,
-        start,
-        states,
-        options,
-        contributions,
-        &PointContext::default(),
-        None,
-        reuse,
-    )
-}
-
 /// [`solve_from_at`] with an optional nodal temperature field of the attempt and its thermal strain (the model is
 /// checked against the field by the caller).
 #[allow(clippy::too_many_arguments)]
@@ -2748,22 +2601,7 @@ pub struct TimeLoading {
     pub motions: Vec<MotionHistory>,
 }
 
-impl TimeLoading {
-    /// No history.
-    pub fn new() -> TimeLoading {
-        TimeLoading::default()
-    }
-    /// With one more load history.
-    pub fn load(mut self, history: LoadHistory) -> TimeLoading {
-        self.loads.push(history);
-        self
-    }
-    /// With one more displacement history.
-    pub fn motion(mut self, history: MotionHistory) -> TimeLoading {
-        self.motions.push(history);
-        self
-    }
-}
+impl TimeLoading {}
 
 /// The quasi-static time-stepping driver: the model's dead loads and its prescribed displacements and `prescribed`,
 /// constant in time, applied at `t = 0` by one attempt of [`solve_from_at`] (the instantaneous response, the first

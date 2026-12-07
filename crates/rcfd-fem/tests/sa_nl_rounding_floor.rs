@@ -114,7 +114,7 @@ fn s3_run(options: NlTransientOptions) -> S3Run {
         residual: 0.0,
     };
     for k in 0..50 {
-        match it.step() {
+        match it.run(1).map(|r| r[0]) {
             Ok(r) => {
                 run.halvings += r.halvings;
                 run.residual = run.residual.max(r.residual);
@@ -233,7 +233,7 @@ fn p1_pendulum_released_from_the_horizontal_with_the_driver_defaults() {
     let mut c = Checks::new();
     let mut failed = None;
     for k in 1..=steps {
-        match it.step() {
+        match it.run(1).map(|r| r[0]) {
             Ok(r) => {
                 halvings += r.halvings;
                 largest = largest.max(r.residual);

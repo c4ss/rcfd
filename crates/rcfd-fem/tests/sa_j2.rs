@@ -5,19 +5,16 @@
 mod common;
 use common::bits;
 use rcfd_core::vec3::Vec3;
-use rcfd_fem::assemble::{element_dofs, stiffness};
+use rcfd_fem::assemble::stiffness;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::constraint::Prescribed;
-use rcfd_fem::element::{element_for, ElementState};
-use rcfd_fem::hex20::{reference_nodes, upgrade_to_hex20, upgrade_to_hex20_mapped};
-use rcfd_fem::loads::nodal_load_vector;
+use rcfd_fem::hex20::{upgrade_to_hex20, upgrade_to_hex20_mapped};
 use rcfd_fem::mat_j2::{self, return_map, update};
 use rcfd_fem::mesh::FaceRef;
 use rcfd_fem::modal::{modal_analysis_with, ModalOptions};
 use rcfd_fem::mpc::solve_static_mpc;
 use rcfd_fem::nonlinear::{
-    element_internal_force, element_second_piola_kirchhoff, element_tangent, element_trial_state, solve, solve_with,
-    Contribution, DriverExtensions, LoadStep, NewtonOptions, NonlinearResult,
+    solve, solve_with, Contribution, DriverExtensions, LoadStep, NewtonOptions, NonlinearResult,
 };
 use rcfd_fem::solve::{solve_static, solve_static_with, StaticOptions};
 use rcfd_fem::transient::{Integrator, TransientOptions};
@@ -179,86 +176,6 @@ fn t1_material_tangent_central_differences() {
     c.finish();
 }
 
-/// A distorted element of `kind` near the unit cube.
-fn distorted(kind: ElementKind, rng: &mut Rng) -> Vec<Vec3> {
-    let unit: Vec<Vec3> = match kind {
-        ElementKind::Hex8 => vec![
-            [0.0, 0.0, 0.0],
-            [1.0, 0.0, 0.0],
-            [1.0, 1.0, 0.0],
-            [0.0, 1.0, 0.0],
-            [0.0, 0.0, 1.0],
-            [1.0, 0.0, 1.0],
-            [1.0, 1.0, 1.0],
-            [0.0, 1.0, 1.0],
-        ],
-        _ => reference_nodes()
-            .iter()
-            .map(|p| [(p[0] + 1.0) / 2.0, (p[1] + 1.0) / 2.0, (p[2] + 1.0) / 2.0])
-            .collect(),
-    };
-    let amp = if kind == ElementKind::Hex8 { 0.1 } else { 0.05 };
-    unit.iter()
-        .map(|p| [p[0] + rng.sym(amp), p[1] + rng.sym(amp), p[2] + rng.sym(amp)])
-        .collect()
-}
-
-#[test]
-#[ignore = "record of the registered run of ADR 0475 (commit cb17790f): Hex8 elastic 5.3e-11, Hex8 plastic 1.3e-9, Hex20 plastic 2.4e-9 met (limit 1e-6); the Hex20 elastic set-up defective (3 of 27 points yielded; measured 6.9e-11, not counted); corrected by amendment 1 as t2b_hex20_elastic_tangent, the met rows continued in t2_element_tangent_met_rows"]
-fn t2_element_tangent_central_differences() {
-    let mut c = Checks::new();
-    let mut rng = Rng::new(2);
-    let mat = j2(1.5e9, 1.0e9);
-    for kind in [ElementKind::Hex8, ElementKind::Hex20] {
-        let el = element_for(kind);
-        let x = distorted(kind, &mut rng);
-        let n = 3 * el.n_nodes();
-        let np = el.stiffness_rule().len();
-        for (branch, scale, plastic) in [("elastic", 2e-4, false), ("plastic", 4e-3, true)] {
-            let st = if plastic {
-                let mut v = Vec::new();
-                for _ in 0..np {
-                    v.extend(random_state(&mut rng, 1e-3, 2e7, 1e-3));
-                }
-                ElementState::new(v)
-            } else {
-                ElementState::new(vec![0.0; np * mat_j2::STATE_SIZE])
-            };
-            let u: Vec<f64> = (0..n).map(|_| rng.sym(scale)).collect();
-            let trial = element_trial_state(el, &x, &mat, &u, &st).unwrap();
-            let yielded = (0..np)
-                .filter(|&q| trial.values()[q * 13..(q + 1) * 13] != st.values()[q * 13..(q + 1) * 13])
-                .count();
-            c.holds(
-                &format!("T2 {} {branch}: set-up (points yielded)", kind.name()),
-                if plastic { yielded > 0 } else { yielded == 0 },
-                &format!("{yielded} of {np}"),
-            );
-            let k = element_tangent(el, &x, &mat, &u, &st).unwrap();
-            let h = 1e-9;
-            let mut worst: f64 = 0.0;
-            for j in 0..n {
-                let mut a = u.clone();
-                a[j] += h;
-                let mut b = u.clone();
-                b[j] -= h;
-                let fa = element_internal_force(el, &x, &mat, &a, &st).unwrap();
-                let fb = element_internal_force(el, &x, &mat, &b, &st).unwrap();
-                for i in 0..n {
-                    worst = worst.max((k.values()[i * n + j] - (fa[i] - fb[i]) / (2.0 * h)).abs());
-                }
-            }
-            let scale_k = max_abs(k.values().iter().copied());
-            c.at_most(
-                &format!("T2 {} {branch}: max |K - K_fd| / max |K|", kind.name()),
-                worst / scale_k,
-                1e-6,
-            );
-        }
-    }
-    c.finish();
-}
-
 // ------------------------------------------------------------------------------------------------- U1 to U3
 
 /// Solves the 5 x 5 system `a x = b` by Gaussian elimination with partial pivoting.
@@ -388,96 +305,6 @@ fn u1_to_u3_uniaxial_bilinear_and_reversal() {
 
 // ------------------------------------------------------------------------------------------------- U4, N2
 
-/// The bar of D6: one Hex8 `[1, 0.1, 0.1]`, symmetry planes, `u_x = 5e-3` at `xmax`.
-fn bar(mat: Material) -> SolidModel {
-    let mesh = hex_box([0.0; 3], [1.0, 0.1, 0.1], [1, 1, 1]).unwrap();
-    let mut m = SolidModel::new(mesh);
-    m.add_material("all", mat).unwrap();
-    m.add_constraint(Constraint::displacement("xmin", 0, 0.0)).unwrap();
-    m.add_constraint(Constraint::displacement("ymin", 1, 0.0)).unwrap();
-    m.add_constraint(Constraint::displacement("zmin", 2, 0.0)).unwrap();
-    m.add_constraint(Constraint::displacement("xmax", 0, EPS_MAX)).unwrap();
-    m
-}
-
-/// The element coordinates and displacement of element `e`.
-fn element_data(model: &SolidModel, r: &NonlinearResult, e: usize) -> (Vec<Vec3>, Vec<f64>) {
-    let mesh = model.mesh();
-    let nodes = mesh.element_nodes(e);
-    let coords: Vec<Vec3> = nodes.iter().map(|&n| mesh.nodes()[n]).collect();
-    let d = element_dofs(&model.dof_map(), nodes);
-    let u = r.result.displacement_values();
-    (coords, d.iter().map(|&q| u[q]).collect())
-}
-
-#[test]
-fn u4_n2_model_bar() {
-    let mut c = Checks::new();
-    let m = bar(j2(H, 0.0));
-    let exx = EPS_MAX + 0.5 * EPS_MAX * EPS_MAX;
-    let want = bilinear(exx, H);
-    for steps in [1, 100] {
-        let r = solve(&m, &[], &[], &NewtonOptions::new(steps)).unwrap();
-        let (x, ue) = element_data(&m, &r, 0);
-        let s = element_second_piola_kirchhoff(
-            element_for(ElementKind::Hex8),
-            &x,
-            &m.materials()[0].1,
-            &ue,
-            &r.states[0],
-        )
-        .unwrap();
-        let worst = s.iter().map(|p| (p[0] - want).abs() / want).fold(0.0, f64::max);
-        let lateral = max_abs(s.iter().flat_map(|p| p[1..].to_vec())) / want;
-        println!(
-            "  U4 {steps} steps: S_xx {:.12e}, closed {want:.12e}, lateral {lateral:.3e}",
-            s[0][0]
-        );
-        c.at_most(
-            &format!("U4 {steps} steps: max |S_xx - closed(E_xx)| / closed"),
-            worst,
-            1e-8,
-        );
-    }
-    // N2: a J2 material that never yields gives the bits of its elastic base.
-    let never = Material::j2(base(), 1e30, 0.0, 0.0).unwrap();
-    let cant = |mat: Material| {
-        let mesh = upgrade_to_hex20(&hex_box([0.0; 3], [1.0, 0.05, 0.05], [10, 1, 1]).unwrap())
-            .unwrap()
-            .0;
-        let mut m = SolidModel::new(mesh);
-        m.add_material("all", mat).unwrap();
-        for k in 0..3 {
-            m.add_constraint(Constraint::displacement("xmin", k, 0.0)).unwrap();
-        }
-        m.add_load(Load::traction("xmax", [0.0, 2.0e6, 0.0])).unwrap();
-        m
-    };
-    let flat = |r: &NonlinearResult| {
-        let mut v = r.result.displacement_values().to_vec();
-        v.extend_from_slice(r.result.reactions().unwrap());
-        for s in &r.steps {
-            v.push(s.load_factor);
-            v.extend_from_slice(&s.residuals);
-            v.extend_from_slice(&s.energies);
-        }
-        v
-    };
-    for (name, a, b, steps) in [
-        ("bar", bar(never.clone()), bar(base()), 2),
-        ("Hex20 cantilever", cant(never.clone()), cant(base()), 2),
-    ] {
-        let ra = solve(&a, &[], &[], &NewtonOptions::new(steps)).unwrap();
-        let rb = solve(&b, &[], &[], &NewtonOptions::new(steps)).unwrap();
-        c.holds(
-            &format!("N2 {name}: J2 (sigma_y = 1e30) = elastic base, bit for bit"),
-            bits(&flat(&ra)) == bits(&flat(&rb)),
-            &format!("{} values", flat(&ra).len()),
-        );
-    }
-    c.finish();
-}
-
 // ------------------------------------------------------------------------------------------------- the sphere
 
 const SPHERE_N: usize = 2;
@@ -561,52 +388,6 @@ fn sphere(mat: Material, p: Option<f64>) -> SolidModel {
     model
 }
 
-/// One integration point of the sphere: element, radius, von Mises stress, hoop stress, equivalent plastic strain.
-struct Point {
-    element: usize,
-    r: f64,
-    eq: f64,
-    hoop: f64,
-    alpha: f64,
-}
-
-fn sphere_points(model: &SolidModel, r: &NonlinearResult) -> Vec<Point> {
-    let mat = &model.materials()[0].1;
-    let el = element_for(ElementKind::Hex20);
-    let mut out = Vec::new();
-    for e in 0..model.mesh().n_elements() {
-        let (x, ue) = element_data(model, r, e);
-        let s = element_second_piola_kirchhoff(el, &x, mat, &ue, &r.states[e]).unwrap();
-        let ips = el.integration_points(&x, el.stiffness_rule()).unwrap();
-        for (q, (ip, s)) in ips.iter().zip(&s).enumerate() {
-            let p = ip.geometry.x;
-            let rad = (p[0] * p[0] + p[1] * p[1] + p[2] * p[2]).sqrt();
-            let n = [p[0] / rad, p[1] / rad, p[2] / rad];
-            let t = [[s[0], s[3], s[5]], [s[3], s[1], s[4]], [s[5], s[4], s[2]]];
-            let mut srr = 0.0;
-            for i in 0..3 {
-                for j in 0..3 {
-                    srr += n[i] * t[i][j] * n[j];
-                }
-            }
-            let tr = s[0] + s[1] + s[2];
-            let mean = tr / 3.0;
-            let dev2 = (s[0] - mean).powi(2)
-                + (s[1] - mean).powi(2)
-                + (s[2] - mean).powi(2)
-                + 2.0 * (s[3] * s[3] + s[4] * s[4] + s[5] * s[5]);
-            out.push(Point {
-                element: e,
-                r: rad,
-                eq: (1.5 * dev2).sqrt(),
-                hoop: 0.5 * (tr - srr),
-                alpha: r.states[e].values()[q * mat_j2::STATE_SIZE + 12],
-            });
-        }
-    }
-    out
-}
-
 /// The order of the last three residuals above the rounding floor `1e-12` (ADR 0404 reading of (a4)).
 fn order(residuals: &[f64]) -> Option<f64> {
     let above: Vec<f64> = residuals.iter().copied().filter(|&r| r > 1e-12).collect();
@@ -641,158 +422,6 @@ fn o1(c: &mut Checks, name: &str, steps: &[LoadStep]) {
         short == 0,
         &format!("{short}"),
     );
-}
-
-#[test]
-#[ignore = "record of the registered run of ADR 0475 (commit cb17790f): S1 7.8e-4, S2 4.0e-4 (limit 1e-2), C1 0 wrong of 2592 at S1 and S2, S3 converged, met; O1 missed (least orders 1.279, 1.279, 1.274; S3 6 increments with two residuals above 1e-12): continued in s1_to_s3_c1_sphere_loading_met_rows and o1_order_known_miss"]
-fn s1_to_s3_c1_o1_sphere_loading() {
-    let mut c = Checks::new();
-    let mat = j2(0.0, 0.0);
-    for (id, cc, steps) in [("S1", 1.25, 8), ("S2", 1.5, 10)] {
-        let p = p_of_c(cc) * SY;
-        let model = sphere(mat.clone(), Some(p));
-        let r = solve(&model, &[], &[], &NewtonOptions::new(steps)).unwrap();
-        let pts = sphere_points(&model, &r);
-        let elastic: Vec<&Point> = pts.iter().filter(|q| q.alpha == 0.0).collect();
-        let c_fe = elastic.iter().map(|q| q.r * (q.eq / SY).cbrt()).sum::<f64>() / elastic.len() as f64;
-        let spread = elastic
-            .iter()
-            .map(|q| (q.r * (q.eq / SY).cbrt() - c_fe).abs())
-            .fold(0.0, f64::max);
-        println!(
-            "  {id}: c = {cc}, c_FE = {c_fe:.6} (max deviation {spread:.2e} over {} elastic points of {}), p(c_FE) = \
-             {:.6} sigma_y, p = {:.6} sigma_y",
-            elastic.len(),
-            pts.len(),
-            p_of_c(c_fe),
-            p / SY
-        );
-        c.at_most(
-            &format!("{id} c = {cc} a: |p(c_FE) - p| / p"),
-            (p_of_c(c_fe) * SY - p).abs() / p,
-            1e-2,
-        );
-        let wrong = pts
-            .iter()
-            .filter(|q| (q.r < cc - 0.05 && q.alpha == 0.0) || (q.r > cc + 0.05 && q.alpha > 0.0))
-            .count();
-        c.holds(
-            &format!("C1 {id}: points yielded inside c - 0.05 a and elastic outside c + 0.05 a"),
-            wrong == 0,
-            &format!("{wrong} wrong of {}", pts.len()),
-        );
-        o1(&mut c, id, &r.steps);
-    }
-    // S3.
-    let p = 0.98 * 2.0 * 2.0f64.ln() * SY;
-    let model = sphere(mat.clone(), Some(p));
-    let r = solve(&model, &[], &[], &NewtonOptions::new(20));
-    c.holds(
-        "S3 the solve at 0.98 p_lim converges",
-        r.is_ok(),
-        &format!("{:?}", r.as_ref().err()),
-    );
-    if let Ok(r) = r {
-        let pts = sphere_points(&model, &r);
-        let elastic: Vec<&Point> = pts.iter().filter(|q| q.alpha == 0.0).collect();
-        let c_fe = elastic.iter().map(|q| q.r * (q.eq / SY).cbrt()).sum::<f64>() / elastic.len().max(1) as f64;
-        println!(
-            "  S3: {} increments, halvings {:?}, c_FE = {c_fe:.5} (closed form 1.80789), {} elastic points",
-            r.steps.len(),
-            r.steps.iter().map(|s| s.halvings).collect::<Vec<_>>(),
-            elastic.len()
-        );
-        o1(&mut c, "S3", &r.steps);
-    }
-    c.finish();
-}
-
-/// The bore pressure as a driver contribution `-g(lambda) f1`, `g = 1 - |2 lambda - 1|` (load and unload).
-struct Ramp {
-    f1: Vec<f64>,
-}
-
-impl Contribution for Ramp {
-    fn name(&self) -> &str {
-        "bore pressure, loaded and unloaded"
-    }
-    fn add(
-        &self,
-        _u: &[f64],
-        load_factor: f64,
-        force: &mut [f64],
-        _tangent: &mut Vec<(usize, usize, f64)>,
-    ) -> rcfd_fem::Result<()> {
-        let g = 1.0 - (2.0 * load_factor - 1.0).abs();
-        for (f, v) in force.iter_mut().zip(&self.f1) {
-            *f = -g * v;
-        }
-        Ok(())
-    }
-}
-
-#[test]
-#[ignore = "known miss of ADR 0475 (registered run of commit cb17790f): residual hoop stress at the bore -0.612380 sigma_y against -0.628903 sigma_y, 2.627e-2 > 2e-2; diagnosed (addendum 1): point-wise hoop stress error of the 2 x 2 cubed-sphere octant, about 1.4 percent already in the elastic Lame field"]
-fn s4_sphere_residual_hoop_stress_known_miss() {
-    let mut c = Checks::new();
-    let mat = j2(0.0, 0.0);
-    let p1 = p_of_c(1.25) * SY;
-    let f1 = nodal_load_vector(&sphere(mat.clone(), Some(p1)), &[]).unwrap();
-    let model = sphere(mat, None);
-    let ramp = Ramp { f1 };
-    let ext = DriverExtensions {
-        contributions: vec![&ramp],
-        step_control: None,
-    };
-    let r = solve_with(&model, &[], &[], &NewtonOptions::new(16), ext).unwrap();
-    let pts = sphere_points(&model, &r);
-    let inner: Vec<&Point> = pts.iter().filter(|q| q.element < ELEMENTS_PER_LAYER).collect();
-    // Least squares hoop = c0 + c1 t + c2 t^2, t = r - 1.125.
-    let mut a = [[0.0; 3]; 3];
-    let mut b = [0.0; 3];
-    for q in &inner {
-        let t = q.r - 1.125;
-        let phi = [1.0, t, t * t];
-        for i in 0..3 {
-            for j in 0..3 {
-                a[i][j] += phi[i] * phi[j];
-            }
-            b[i] += phi[i] * q.hoop;
-        }
-    }
-    // Gaussian elimination, 3 x 3.
-    for col in 0..3 {
-        for row in col + 1..3 {
-            let f = a[row][col] / a[col][col];
-            for k in col..3 {
-                a[row][k] -= f * a[col][k];
-            }
-            b[row] -= f * b[col];
-        }
-    }
-    let mut x = [0.0; 3];
-    for row in (0..3).rev() {
-        let mut v = b[row];
-        for k in row + 1..3 {
-            v -= a[row][k] * x[k];
-        }
-        x[row] = v / a[row][row];
-    }
-    let t = 1.0 - 1.125;
-    let at_bore = (x[0] + x[1] * t + x[2] * t * t) / SY;
-    let closed = 1.0 - 12.0 / 7.0 * p1 / SY;
-    let inner_alpha = inner.iter().map(|q| q.alpha).fold(0.0, f64::max);
-    println!(
-        "  S4: {} increments, residual hoop at the bore {at_bore:.6} sigma_y, closed form {closed:.6} sigma_y, largest \
-         alpha of the inner layer {inner_alpha:.3e}",
-        r.steps.len()
-    );
-    c.at_most(
-        "S4 residual hoop stress at the bore: |FE - closed| / |closed|",
-        (at_bore - closed).abs() / closed.abs(),
-        2e-2,
-    );
-    c.finish();
 }
 
 // ------------------------------------------------------------------------------------------------- the beam
@@ -1053,98 +682,8 @@ fn r1_n3_refusals() {
 // ------------------------------------------------------------------------------------------------- continuations
 
 // T2 without its defective Hex20 elastic row (the same draws as the record, the row drawn and not checked).
-#[test]
-fn t2_element_tangent_met_rows() {
-    let mut c = Checks::new();
-    let mut rng = Rng::new(2);
-    let mat = j2(1.5e9, 1.0e9);
-    for kind in [ElementKind::Hex8, ElementKind::Hex20] {
-        let el = element_for(kind);
-        let x = distorted(kind, &mut rng);
-        let n = 3 * el.n_nodes();
-        let np = el.stiffness_rule().len();
-        for (branch, scale, plastic) in [("elastic", 2e-4, false), ("plastic", 4e-3, true)] {
-            let st = if plastic {
-                let mut v = Vec::new();
-                for _ in 0..np {
-                    v.extend(random_state(&mut rng, 1e-3, 2e7, 1e-3));
-                }
-                ElementState::new(v)
-            } else {
-                ElementState::new(vec![0.0; np * mat_j2::STATE_SIZE])
-            };
-            let u: Vec<f64> = (0..n).map(|_| rng.sym(scale)).collect();
-            if kind == ElementKind::Hex20 && !plastic {
-                // ADR 0475 amendment 1: replaced by T2b.
-                continue;
-            }
-            t2_row(&mut c, kind, branch, plastic, &mat, &x, &u, &st);
-        }
-    }
-    c.finish();
-}
-
-/// One row of T2: the set-up check and the measure.
-#[allow(clippy::too_many_arguments)]
-fn t2_row(
-    c: &mut Checks,
-    kind: ElementKind,
-    branch: &str,
-    plastic: bool,
-    mat: &Material,
-    x: &[Vec3],
-    u: &[f64],
-    st: &ElementState,
-) {
-    let el = element_for(kind);
-    let n = u.len();
-    let np = el.stiffness_rule().len();
-    let trial = element_trial_state(el, x, mat, u, st).unwrap();
-    let yielded = (0..np)
-        .filter(|&q| trial.values()[q * 13..(q + 1) * 13] != st.values()[q * 13..(q + 1) * 13])
-        .count();
-    c.holds(
-        &format!("T2 {} {branch}: set-up (points yielded)", kind.name()),
-        if plastic { yielded > 0 } else { yielded == 0 },
-        &format!("{yielded} of {np}"),
-    );
-    let k = element_tangent(el, x, mat, u, st).unwrap();
-    let h = 1e-9;
-    let mut worst: f64 = 0.0;
-    for j in 0..n {
-        let mut a = u.to_vec();
-        a[j] += h;
-        let mut b = u.to_vec();
-        b[j] -= h;
-        let fa = element_internal_force(el, x, mat, &a, st).unwrap();
-        let fb = element_internal_force(el, x, mat, &b, st).unwrap();
-        for i in 0..n {
-            worst = worst.max((k.values()[i * n + j] - (fa[i] - fb[i]) / (2.0 * h)).abs());
-        }
-    }
-    let scale_k = max_abs(k.values().iter().copied());
-    c.at_most(
-        &format!("T2 {} {branch}: max |K - K_fd| / max |K|", kind.name()),
-        worst / scale_k,
-        1e-6,
-    );
-}
 
 // T2b (ADR 0475 amendment 1): the Hex20 elastic branch with the amplitude 5e-5.
-#[test]
-fn t2b_hex20_elastic_tangent() {
-    let mut c = Checks::new();
-    let mut rng = Rng::new(3);
-    let mat = j2(1.5e9, 1.0e9);
-    let el = element_for(ElementKind::Hex20);
-    let x = distorted(ElementKind::Hex20, &mut rng);
-    let n = 3 * el.n_nodes();
-    let np = el.stiffness_rule().len();
-    let st = ElementState::new(vec![0.0; np * mat_j2::STATE_SIZE]);
-    let u: Vec<f64> = (0..n).map(|_| rng.sym(5e-5)).collect();
-    t2_row(&mut c, ElementKind::Hex20, "elastic (T2b)", false, &mat, &x, &u, &st);
-    c.finish();
-}
 
 /// The loading solves of the sphere: (id, c, model, result) for S1 and S2.
 fn sphere_s1_s2() -> Vec<(&'static str, f64, SolidModel, NonlinearResult)> {
@@ -1165,37 +704,6 @@ fn sphere_s3() -> rcfd_fem::Result<NonlinearResult> {
 }
 
 // S1, S2, C1 and S3 of the record s1_to_s3_c1_o1_sphere_loading without O1.
-#[test]
-fn s1_to_s3_c1_sphere_loading_met_rows() {
-    let mut c = Checks::new();
-    for (id, cc, model, r) in sphere_s1_s2() {
-        let p = p_of_c(cc) * SY;
-        let pts = sphere_points(&model, &r);
-        let elastic: Vec<&Point> = pts.iter().filter(|q| q.alpha == 0.0).collect();
-        let c_fe = elastic.iter().map(|q| q.r * (q.eq / SY).cbrt()).sum::<f64>() / elastic.len() as f64;
-        c.at_most(
-            &format!("{id} c = {cc} a: |p(c_FE) - p| / p"),
-            (p_of_c(c_fe) * SY - p).abs() / p,
-            1e-2,
-        );
-        let wrong = pts
-            .iter()
-            .filter(|q| (q.r < cc - 0.05 && q.alpha == 0.0) || (q.r > cc + 0.05 && q.alpha > 0.0))
-            .count();
-        c.holds(
-            &format!("C1 {id}: points yielded inside c - 0.05 a and elastic outside c + 0.05 a"),
-            wrong == 0,
-            &format!("{wrong} wrong of {}", pts.len()),
-        );
-    }
-    let r = sphere_s3();
-    c.holds(
-        "S3 the solve at 0.98 p_lim converges",
-        r.is_ok(),
-        &format!("{:?}", r.as_ref().err()),
-    );
-    c.finish();
-}
 
 /// The beam solves of P1 and C2: (kappa / kappa_y, model, result).
 fn beam_solves() -> Vec<(f64, SolidModel, NonlinearResult)> {

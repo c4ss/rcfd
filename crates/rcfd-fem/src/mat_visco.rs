@@ -21,7 +21,6 @@
 
 use crate::error::invalid;
 use crate::error::{FemError, Result};
-use crate::harmonic_direct::ModulusTable;
 use crate::material::{apply, isotropic_elasticity, Matrix6, PointContext, PronyTerm, TimeTemperatureShift};
 use crate::model::Material;
 use rcfd_linalg::complex::C64;
@@ -291,29 +290,6 @@ pub fn complex_moduli(material: &Material, omega: f64, temperature: Option<f64>)
     let bulk = C64::new(k0 * ks, k0 * kl);
     let young = (shear * bulk).scale(9.0) / (bulk.scale(3.0) + shear);
     Ok(ComplexModuli { shear, bulk, young })
-}
-
-/// The table of the storage modulus `E'` and the loss factor `E''/E'` of a viscoelastic material at the frequencies
-/// `frequencies` in Hz, for the direct harmonic solve with the base material (`LossFactor::Table`). Only for equal
-/// shear and bulk weights in every term (the table scales the whole elasticity matrix; refused otherwise, key
-/// `"terms"`); the refusals of [`complex_moduli`] and of [`ModulusTable::new`].
-pub fn modulus_table(material: &Material, frequencies: &[f64], temperature: Option<f64>) -> Result<ModulusTable> {
-    let p = parts(material)?;
-    if let Some(i) = p.terms.iter().position(|t| t.shear != t.bulk) {
-        return Err(invalid("terms", format!(
-                "term {i} has the shear weight {:e} and the bulk weight {:e}: the modulus table scales the whole elasticity \
-                 matrix and needs equal weights",
-                p.terms[i].shear, p.terms[i].bulk
-            )));
-    }
-    let mut storage = Vec::with_capacity(frequencies.len());
-    let mut loss = Vec::with_capacity(frequencies.len());
-    for &f in frequencies {
-        let y = complex_moduli(material, 2.0 * std::f64::consts::PI * f, temperature)?.young;
-        storage.push(y.re);
-        loss.push(y.im / y.re);
-    }
-    ModulusTable::new(frequencies.to_vec(), storage, loss)
 }
 
 /// `2 G I_dev` in Voigt form with engineering shear strain (the shear part of an isotropic stiffness of shear modulus `g`).

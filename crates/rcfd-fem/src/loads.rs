@@ -266,31 +266,6 @@ pub fn nodal_load_vector(model: &SolidModel, extra: &[NodalForceAt]) -> Result<V
     Ok(f)
 }
 
-/// The consistent nodal load `f_a = int N_a b(x) dV` of a body force per unit volume given by a function of position,
-/// N/m^3, with each element's mass rule; one entry per node, in node order (to be passed to `solve_static_with`). A
-/// non-finite value of `b` is refused naming the element.
-pub fn body_force_loads<F>(model: &SolidModel, b: F) -> Result<Vec<NodalForceAt>>
-where
-    F: Fn(Vec3) -> Vec3,
-{
-    let mesh = model.mesh();
-    let dofs = DofMap::uniform(mesh.nodes().len(), 3);
-    let mut f = vec![0.0; dofs.n_equations()];
-    add_body_load(&mut f, &dofs, mesh, |_, ip, _| {
-        let x = ip.geometry.x;
-        let v = b(x);
-        if v.iter().all(|c| c.is_finite()) {
-            Ok(v)
-        } else {
-            Err(invalid("body force", format!("{v:?} at {x:?} is not finite")))
-        }
-    })?;
-    Ok(f.chunks(3)
-        .enumerate()
-        .map(|(node, c)| NodalForceAt::new(node, [c[0], c[1], c[2]]))
-        .collect())
-}
-
 fn surface<'a>(mesh: &'a SolidMesh, set: &str) -> Result<&'a [FaceRef]> {
     mesh.surface_set(set).ok_or_else(|| FemError::UnknownSet {
         kind: crate::error::SetKind::Surface,
@@ -358,13 +333,6 @@ fn add_face_load(f: &mut [f64], dofs: &DofMap, mesh: &SolidMesh, face: FaceRef, 
 /// The rule of the body loads: the element's mass rule.
 fn body_rule(element: &dyn Element) -> &'static QuadratureRule {
     element.mass_rule()
-}
-
-fn add_body_load<B>(f: &mut [f64], dofs: &DofMap, mesh: &SolidMesh, b: B) -> Result<()>
-where
-    B: Fn(usize, &IntegrationPoint, &[usize]) -> Result<Vec3>,
-{
-    add_body_load_with(f, dofs, mesh, b, None, None)
 }
 
 /// The uniform line load of a beam element as its consistent nodal forces and moments.

@@ -2,18 +2,16 @@
 //! to E6, C1 to C3, S1, S2, X1 and the negative controls R1 to R6 of the registration.
 
 mod common;
-use common::{dot, inf, mv};
+use common::{dot, mv};
 use rcfd_core::vec3::Vec3;
-use rcfd_fem::assemble::stiffness;
 use rcfd_fem::builders::hex_box;
-use rcfd_fem::constraint::{prescribed_equations, Prescribed};
-use rcfd_fem::cyclic::{boundary, full_rotor, modal_analysis_harmonic, HarmonicModes};
+use rcfd_fem::constraint::Prescribed;
+use rcfd_fem::cyclic::{boundary, modal_analysis_harmonic};
 use rcfd_fem::hex20::upgrade_to_hex20_mapped;
 use rcfd_fem::mass::consistent;
-use rcfd_fem::modal::{modal_analysis, ModalOptions};
+use rcfd_fem::modal::ModalOptions;
 use rcfd_fem::mpc;
-use rcfd_fem::solve::{solve_static, StaticOptions};
-use rcfd_fem::{Constraint, FaceRef, FemError, Load, Material, SolidMesh, SolidModel};
+use rcfd_fem::{Constraint, FemError, Material, SolidMesh, SolidModel};
 use rcfd_linalg::eigen::ResidualTest;
 use std::f64::consts::PI;
 
@@ -75,28 +73,6 @@ fn polar_sector(r0: f64, dr: f64, z0: f64, dz: f64, alpha: f64, div: [usize; 3])
 
 fn nodes_where<F: Fn(Vec3) -> bool>(mesh: &SolidMesh, f: F) -> Vec<usize> {
     (0..mesh.nodes().len()).filter(|&p| f(mesh.nodes()[p])).collect()
-}
-
-/// The same mesh with node `node` moved by `delta` (blocks and sets copied).
-fn with_node_moved(mesh: &SolidMesh, node: usize, delta: Vec3) -> SolidMesh {
-    let mut x = mesh.nodes().to_vec();
-    for i in 0..3 {
-        x[node][i] += delta[i];
-    }
-    let mut out = SolidMesh::new(x).unwrap();
-    for b in mesh.blocks() {
-        out.add_block(b.kind(), b.connectivity().to_vec()).unwrap();
-    }
-    for n in mesh.node_set_names() {
-        out.add_node_set(n, mesh.node_set(n).unwrap().to_vec()).unwrap();
-    }
-    for n in mesh.element_set_names() {
-        out.add_element_set(n, mesh.element_set(n).unwrap().to_vec()).unwrap();
-    }
-    for n in mesh.surface_set_names() {
-        out.add_surface_set(n, mesh.surface_set(n).unwrap().to_vec()).unwrap();
-    }
-    out
 }
 
 fn model_on(mesh: SolidMesh, nu: f64) -> SolidModel {
@@ -166,154 +142,6 @@ fn equivalence_options(modes: usize) -> ModalOptions {
 
 // ------------------------------------------------------------------------------------------------------- equivalence
 
-/// E1 (or E2) and E3 to E6 for one sector model and its full model (the clamp of `clamp_set` on the full rotor).
-fn equivalence(name: &str, e_id: &str, model: &SolidModel, nu: f64, clamp_set: &str, ch: &mut Checks) {
-    let harmonics: Vec<HarmonicModes> = (0..=N / 2)
-        .map(|k| modal_analysis_harmonic(model, &[], k, &equivalence_options(4)).unwrap())
-        .collect();
-    for h in &harmonics {
-        println!(
-            "{name} k = {}: multiplicity {}, f = {:?} Hz, pair splits {:?}, shift {:e}, iterations {}, unknowns {}",
-            h.harmonic, h.multiplicity, h.frequencies, h.pair_splits, h.shift, h.iterations, h.unknowns
-        );
-    }
-    // E6: single for k = 0 and 6, doubled otherwise.
-    let mult_ok = harmonics.iter().all(|h| {
-        let want = if h.harmonic == 0 || 2 * h.harmonic == N { 1 } else { 2 };
-        h.multiplicity == want && h.eigenvalues.len() == want * h.values.len() && h.values.len() == 4
-    });
-    ch.holds(&format!("E6 {name}"), mult_ok, "k = 0, 6 single, k = 1..5 doubled");
-    let lambda_c = 0.999
-        * harmonics
-            .iter()
-            .map(|h| h.values.iter().fold(0.0f64, |m, &v| m.max(v)))
-            .fold(f64::INFINITY, f64::min);
-    // The sector eigenvalues below the cut-off, with their harmonic and mode index.
-    let mut below: Vec<(f64, usize, usize)> = Vec::new();
-    for h in &harmonics {
-        for (i, &l) in h.eigenvalues.iter().enumerate() {
-            if l < lambda_c {
-                below.push((l, h.harmonic, i));
-            }
-        }
-    }
-    below.sort_by(|a, b| a.0.total_cmp(&b.0));
-    let n_c = below.len();
-    // The full model.
-    let rotor = full_rotor(model).unwrap();
-    let mut full = model_on(rotor.mesh().clone(), nu);
-    clamp(&mut full, clamp_set);
-    let fr = modal_analysis(&full, &equivalence_options(n_c + 8)).unwrap();
-    println!(
-        "{name} full: {} unknowns, {} modes, shift {:e}, iterations {}, largest {:e}, cut-off {lambda_c:e}, n_c {n_c}",
-        fr.unknowns,
-        fr.eigenvalues.len(),
-        fr.shift,
-        fr.iterations,
-        fr.eigenvalues.last().unwrap()
-    );
-    assert!(
-        *fr.eigenvalues.last().unwrap() > lambda_c,
-        "defective set-up: the full model's computed modes do not pass the cut-off"
-    );
-    // The ambiguity guard of the registration (a defective set-up, not a miss).
-    let near = below
-        .iter()
-        .map(|b| b.0)
-        .chain(fr.eigenvalues.iter().copied())
-        .map(|l| (l / lambda_c - 1.0).abs())
-        .fold(f64::INFINITY, f64::min);
-    println!("{name}: nearest eigenvalue to the cut-off at {near:.3e} relative");
-    assert!(
-        near >= 1e-7,
-        "defective set-up: an eigenvalue within 1e-7 of the cut-off"
-    );
-    let full_below: Vec<f64> = fr.eigenvalues.iter().copied().filter(|&l| l < lambda_c).collect();
-    ch.holds(
-        &format!("{e_id} count"),
-        full_below.len() == n_c,
-        &format!("full count {} = sector count {n_c}", full_below.len()),
-    );
-    let worst = below
-        .iter()
-        .zip(&full_below)
-        .map(|(s, &f)| ((s.0 / f).sqrt() - 1.0).abs())
-        .fold(0.0f64, f64::max);
-    ch.le(&format!("{e_id} frequencies"), worst, 1e-8);
-    // E3: per-harmonic counts of the pairing and the pair splits.
-    let mut counts_ok = full_below.len() == n_c;
-    for h in &harmonics {
-        let s_count = h.eigenvalues.iter().filter(|&&l| l < lambda_c).count();
-        let paired = below.iter().filter(|b| b.1 == h.harmonic).count();
-        counts_ok &= s_count == paired && s_count % h.multiplicity == 0;
-    }
-    ch.holds(&format!("E3 {name} counts"), counts_ok, "per-harmonic counts paired");
-    let split = harmonics
-        .iter()
-        .filter(|h| h.multiplicity == 2)
-        .flat_map(|h| h.pair_splits.iter().copied())
-        .fold(0.0f64, f64::max);
-    ch.le(&format!("E3 {name} pair split"), split, 1e-8);
-    // E4, E5: the expanded modes.
-    let sdofs = model.dof_map();
-    let fdofs = full.dof_map();
-    let k = stiffness(&full).unwrap();
-    let m = consistent(&full).unwrap();
-    let fixed = prescribed_equations(&full, &[]).unwrap();
-    let mut free = vec![true; fdofs.n_equations()];
-    for &(e, _) in &fixed {
-        free[e] = false;
-    }
-    let mut phis: Vec<Vec<f64>> = Vec::new();
-    let mut worst_res: f64 = 0.0;
-    let mut nonzero_at_clamp: f64 = 0.0;
-    for &(l, kh, i) in &below {
-        let phi = rotor.expand(&sdofs, &fdofs, kh, &harmonics[kh].modes[i]);
-        let kp = mv(&k, &phi);
-        let mp = mv(&m, &phi);
-        let (mut rn, mut kn) = (0.0, 0.0);
-        for e in 0..phi.len() {
-            if free[e] {
-                rn += (kp[e] - l * mp[e]).powi(2);
-                kn += kp[e].powi(2);
-            } else {
-                nonzero_at_clamp = nonzero_at_clamp.max(phi[e].abs());
-            }
-        }
-        worst_res = worst_res.max((rn / kn).sqrt());
-        phis.push(phi);
-    }
-    ch.le(&format!("E4 {name} residual"), worst_res, 1e-7);
-    ch.holds(
-        &format!("E4 {name} clamp"),
-        nonzero_at_clamp == 0.0,
-        "expanded modes zero at the clamp",
-    );
-    let mphis: Vec<Vec<f64>> = phis.iter().map(|p| mv(&m, p)).collect();
-    let mut orth: f64 = 0.0;
-    for i in 0..phis.len() {
-        for j in 0..phis.len() {
-            let d = dot(&phis[i], &mphis[j]) - if i == j { 1.0 } else { 0.0 };
-            orth = orth.max(d.abs());
-        }
-    }
-    ch.le(&format!("E5 {name} M-orthonormality"), orth, 1e-8);
-}
-
-#[test]
-fn e1_e3_to_e6_supported_ring() {
-    let mut ch = Checks::new();
-    equivalence("RS", "E1", &rs_sector(), 0.0, "spoke", &mut ch);
-    ch.finish();
-}
-
-#[test]
-fn e2_e3_to_e6_disc() {
-    let mut ch = Checks::new();
-    equivalence("DS", "E2", &ds_sector(N), 0.3, "xmin", &mut ch);
-    ch.finish();
-}
-
 // ------------------------------------------------------------------------------------------------------- closed forms
 
 #[test]
@@ -355,97 +183,6 @@ fn c1_to_c3_thin_ring_in_plane_bending() {
 
 // ------------------------------------------------------------------------------------------------------------ statics
 
-const A_IN: f64 = 0.25;
-const B_OUT: f64 = 1.0;
-const H_DISC: f64 = 0.02;
-const NU_DISC: f64 = 0.3;
-const OMEGA: f64 = 100.0;
-
-/// DP: the spinning disc sector with the node sets `mid` (z = 0) and `pin` (the node (a, 0, 0)).
-fn dp_mesh() -> SolidMesh {
-    let mut mesh = polar_sector(A_IN, B_OUT - A_IN, -H_DISC / 2.0, H_DISC, alpha_of(N), [8, 2, 1]);
-    let mid = nodes_where(&mesh, |x| x[2] == 0.0);
-    let pin = nodes_where(&mesh, |x| {
-        (x[0] - A_IN).abs() < 1e-12 && x[1].abs() < 1e-12 && x[2] == 0.0
-    });
-    assert_eq!(pin.len(), 1, "pin node");
-    mesh.add_node_set("mid", mid).unwrap();
-    mesh.add_node_set("pin", pin).unwrap();
-    mesh
-}
-
-fn dp_constraints(m: &mut SolidModel, pin_set: &str) {
-    m.add_constraint(Constraint::displacement("mid", 2, 0.0)).unwrap();
-    m.add_constraint(Constraint::displacement(pin_set, 1, 0.0)).unwrap();
-    m.add_load(Load::centrifugal(AXIS, [0.0; 3], OMEGA)).unwrap();
-}
-
-#[test]
-fn s1_s2_spinning_disc() {
-    let mut ch = Checks::new();
-    let mut dp = model_on(dp_mesh(), NU_DISC);
-    dp_constraints(&mut dp, "pin");
-    dp.add_constraint(cyclic_of(N)).unwrap();
-    let sol = mpc::solve_static_mpc(&dp, &[], &[], &[], &StaticOptions::default()).unwrap();
-    let u = sol.result.displacement_values().to_vec();
-    let dofs = dp.dof_map();
-    let x = dp.mesh().nodes();
-    let rim = dp.mesh().node_set("xmax").unwrap();
-    let mut sum = 0.0;
-    let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
-    for &p in rim {
-        let r = (x[p][0] * x[p][0] + x[p][1] * x[p][1]).sqrt();
-        let ur = (u[dofs.equation(p, 0).unwrap()] * x[p][0] + u[dofs.equation(p, 1).unwrap()] * x[p][1]) / r;
-        sum += ur;
-        lo = lo.min(ur);
-        hi = hi.max(ur);
-    }
-    let mean = sum / rim.len() as f64;
-    let ub =
-        RHO * OMEGA * OMEGA * B_OUT * ((3.0 + NU_DISC) * A_IN * A_IN + (1.0 - NU_DISC) * B_OUT * B_OUT) / (4.0 * E);
-    println!(
-        "DP: rim mean {mean:e}, min {lo:e}, max {hi:e}, closed form {ub:e}, dropped rows {}, residual {:e}",
-        sol.dropped.len(),
-        sol.report.relative_residual
-    );
-    ch.le("S1 rim displacement", (mean / ub - 1.0).abs(), 0.01);
-    println!("S1 signed: {:+.4e}", mean / ub - 1.0);
-    // The same through the dispatch of solve_static: identical bits.
-    let via = solve_static(&dp, &StaticOptions::default()).unwrap();
-    ch.holds(
-        "S1 dispatch",
-        via.displacement_values()
-            .iter()
-            .zip(&u)
-            .all(|(a, b)| a.to_bits() == b.to_bits()),
-        "solve_static gives the bits of solve_static_mpc",
-    );
-    // S2: the full disc.
-    let rotor = full_rotor(&dp).unwrap();
-    let mut mesh = rotor.mesh().clone();
-    let pin = dp.mesh().node_set("pin").unwrap()[0];
-    // Amendment 1: the full disc also needs its in-plane translations held, at points where the exact axisymmetric
-    // solution has the held component zero (u_y at phi = 0 and 180 degrees, u_x at 90 degrees).
-    mesh.add_node_set("pin0", vec![rotor.node(0, pin), rotor.node(6, pin)])
-        .unwrap();
-    mesh.add_node_set("pin3", vec![rotor.node(3, pin)]).unwrap();
-    let mut full = model_on(mesh, NU_DISC);
-    dp_constraints(&mut full, "pin0");
-    full.add_constraint(Constraint::displacement("pin3", 0, 0.0)).unwrap();
-    let uf = solve_static(&full, &StaticOptions::default()).unwrap();
-    let fdofs = full.dof_map();
-    let ufv = uf.displacement_values();
-    let mut diff: f64 = 0.0;
-    for p in 0..x.len() {
-        let q = rotor.node(0, p);
-        for c in 0..3 {
-            diff = diff.max((u[dofs.equation(p, c).unwrap()] - ufv[fdofs.equation(q, c).unwrap()]).abs());
-        }
-    }
-    ch.le("S2 sector against full", diff / inf(ufv), 1e-8);
-    ch.finish();
-}
-
 // ------------------------------------------------------------------------------------------------------------ X1
 
 #[test]
@@ -467,75 +204,6 @@ fn x1_landed_and_dispatched() {
 }
 
 // ------------------------------------------------------------------------------------------------- negative controls
-
-#[test]
-fn r1_unmatched_boundaries_refused() {
-    let base = rs_mesh();
-    let model = rs_sector_on(base.clone());
-    let ci = 3; // three clamps, then the cyclic constraint
-    let bd = boundary(&model, ci).unwrap();
-    let length = bd.length();
-    println!(
-        "R1: L = {length:e}, tolerance {:e}, {} pairs",
-        bd.tolerance(),
-        bd.pairs().len()
-    );
-    let highs = base.surface_set_nodes("ymax").unwrap();
-    let moved = highs[2];
-    let partner = bd.pairs().iter().find(|p| p.1 == moved).unwrap().0;
-    let x = base.nodes()[moved];
-    let r = (x[0] * x[0] + x[1] * x[1]).sqrt();
-    let radial = |s: f64| [s * x[0] / r, s * x[1] / r, 0.0];
-    // R1: 100 times the tolerance.
-    let m1 = rs_sector_on(with_node_moved(&base, moved, radial(1e-6 * length)));
-    let (key, reason) = invalid(boundary(&m1, ci), "R1");
-    assert_eq!(key, "cyclic");
-    assert!(
-        reason.contains(&format!("low node {partner} ")),
-        "R1 names low node {partner}: {reason}"
-    );
-    // The static solve meets the same refusal.
-    let (key, _) = invalid(
-        mpc::solve_static_mpc(&m1, &[], &[], &[], &StaticOptions::default()),
-        "R1 solve",
-    );
-    assert_eq!(key, "cyclic");
-    // R1b: below the tolerance.
-    let m2 = rs_sector_on(with_node_moved(&base, moved, radial(1e-10 * length)));
-    let bd2 = boundary(&m2, ci).unwrap();
-    assert_eq!(bd2.pairs(), bd.pairs(), "R1b pairs");
-    println!("R1b: accepted, same {} pairs", bd2.pairs().len());
-    // R1c: an extra face in the high set.
-    let mut mesh = base.clone();
-    let mut faces = mesh.surface_set("ymax").unwrap().to_vec();
-    faces.push(FaceRef { element: 3, face: 3 });
-    mesh.add_surface_set("high2", faces).unwrap();
-    let mut m3 = model_on(mesh, 0.0);
-    m3.add_constraint(Constraint::cyclic("ymin", "high2", AXIS, [0.0; 3], N))
-        .unwrap();
-    let (key, reason) = invalid(boundary(&m3, 0), "R1c");
-    assert_eq!(key, "cyclic");
-    assert!(
-        reason.contains("high node") && reason.contains("image of no node"),
-        "R1c: {reason}"
-    );
-    // R1d: R7's model of si_scaffold.rs.
-    let mut mesh = hex_box([0.0; 3], [1.0, 0.1, 0.1], [20, 2, 2]).unwrap();
-    let (lo, hi) = (
-        mesh.surface_set("ymin").unwrap().to_vec(),
-        mesh.surface_set("ymax").unwrap().to_vec(),
-    );
-    mesh.add_surface_set("low", lo).unwrap();
-    mesh.add_surface_set("high", hi).unwrap();
-    let mut m4 = model_on(mesh, 0.3);
-    clamp(&mut m4, "xmin");
-    m4.add_load(Load::nodal_force("xmax", [0.0, 0.0, -100.0])).unwrap();
-    m4.add_constraint(Constraint::cyclic("low", "high", [1.0, 0.0, 0.0], [0.0; 3], 12))
-        .unwrap();
-    let (key, reason) = invalid(solve_static(&m4, &StaticOptions::default()), "R1d");
-    assert_eq!(key, "cyclic");
-    assert!(reason.contains("low node 0 "), "R1d: {reason}");
-}
 
 #[test]
 fn r2_fewer_than_two_sectors_refused() {

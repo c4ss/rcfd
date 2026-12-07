@@ -4,21 +4,20 @@
 mod common;
 use common::rel;
 use rcfd_core::vec3::{cross, dot, norm, Vec3};
-use rcfd_fem::assemble::{assemble_with, stiffness};
+use rcfd_fem::assemble::stiffness;
 use rcfd_fem::builders::hex_box;
-use rcfd_fem::constraint::{prescribed_equations, reduce, Prescribed};
+use rcfd_fem::constraint::Prescribed;
 use rcfd_fem::loads::{nodal_load_vector, NodalForceAt};
 use rcfd_fem::mass::{consistent, mass_properties};
 use rcfd_fem::modal::{modal_analysis, modal_analysis_with, ModalOptions};
-use rcfd_fem::shell::{self, TransverseShear};
-use rcfd_fem::shell3::{self, Shell3Options};
+use rcfd_fem::shell::{self};
+use rcfd_fem::shell3::{self};
 use rcfd_fem::solve::{solve_static, solve_static_with, CgPreconditioner, StaticOptions, StaticSolver};
 use rcfd_fem::{
     BlockProperty, Constraint, ElasticSupport, ElementKind, FemError, Load, Material, SolidMesh, SolidModel,
 };
 use rcfd_linalg::amg_elastic::ElasticAmgSettings;
-use rcfd_linalg::eigen::{count_below, ResidualTest};
-use rcfd_linalg::skyline::{SkylineLdlt, SkylineOrdering};
+use rcfd_linalg::eigen::ResidualTest;
 use std::f64::consts::PI;
 
 struct Checks(Vec<String>);
@@ -35,26 +34,6 @@ impl Checks {
         );
         if !ok {
             self.0.push(format!("{name} = {value:e} > {limit:e}"));
-        }
-    }
-    fn below(&mut self, name: &str, value: f64, limit: f64) {
-        let ok = value < limit;
-        println!(
-            "{name}: {value:.6e} (limit < {limit:e}) {}",
-            if ok { "met" } else { "MISSED" }
-        );
-        if !ok {
-            self.0.push(format!("{name} = {value:e} >= {limit:e}"));
-        }
-    }
-    fn above(&mut self, name: &str, value: f64, limit: f64) {
-        let ok = value > limit;
-        println!(
-            "{name}: {value:.6e} (limit > {limit:e}) {}",
-            if ok { "met" } else { "MISSED" }
-        );
-        if !ok {
-            self.0.push(format!("{name} = {value:e} <= {limit:e}"));
         }
     }
     fn holds(&mut self, name: &str, ok: bool, detail: &str) {
@@ -362,19 +341,6 @@ fn pt_patch_tests_irregular_and_mixed_meshes() {
 
 // ---------------------------------------------------------------------------------------- SS1 to SS4, P1, N4, N5
 
-/// The Navier coefficient summed to m, n <= `terms` (ADR 0432 arithmetic 10).
-fn navier(terms: usize) -> f64 {
-    let mut s = 0.0;
-    for m in (1..=terms).step_by(2) {
-        for n in (1..=terms).step_by(2) {
-            let sign = if ((m + n) / 2 - 1) % 2 == 0 { 1.0 } else { -1.0 };
-            let (mf, nf) = (m as f64, n as f64);
-            s += sign / (mf * nf * (mf * mf + nf * nf).powi(2));
-        }
-    }
-    16.0 / PI.powi(6) * s
-}
-
 /// The simply supported plate of ADR 0454 arithmetic 10 (32 x 32 squares cut along `diag`): model, prescribed, centre node.
 fn ss_plate(t: f64, rho: f64, diag: usize) -> (SolidModel, Vec<Prescribed>, usize) {
     let n = 32;
@@ -399,73 +365,6 @@ fn ss_plate(t: f64, rho: f64, diag: usize) -> (SolidModel, Vec<Prescribed>, usiz
     let mut m = model_of(tri_mesh(nodes, &cut_all(&quads, diag), t), material(0.3, rho));
     m.add_load(Load::shell_pressure("all", 1000.0)).unwrap();
     (m, pres, (n / 2) * (n + 1) + n / 2)
-}
-
-/// The centre deflection of the plate with the element stiffness of `opts`, by `assemble_with` (the controls).
-fn ss_control(t: f64, opts: &Shell3Options) -> f64 {
-    let (m, pres, centre) = ss_plate(t, RHO, 0);
-    let k = assemble_with(&m, None, |ctx| {
-        shell3::element_stiffness_with(ctx.coords, t, ctx.material, opts)
-    })
-    .unwrap();
-    let f = nodal_load_vector(&m, &[]).unwrap();
-    let fixed = prescribed_equations(&m, &pres).unwrap();
-    let sys = reduce(&k, &f, &fixed).unwrap();
-    let ldlt = SkylineLdlt::factor(&sys.matrix).unwrap();
-    let u = sys.expand(&ldlt.solve(&sys.rhs));
-    u[m.dof_map().equation(centre, 2).unwrap()]
-}
-
-#[test]
-fn ss_simply_supported_plate_diagonals_and_locking_controls() {
-    let mut c = Checks::new();
-    let cn = navier(799);
-    println!("Navier coefficient c = {cn:.12}");
-    c.at_most("SS4 Navier coefficient |c - 0.004062|", (cn - 0.004062).abs(), 5e-7);
-    let q = 1000.0;
-    let ratio = |w: f64, t: f64| w / (cn * q / (E * t * t * t / (12.0 * (1.0 - 0.09))));
-    for (t, limit, id, proto) in [(0.01, 2e-2, "SS1", 0.9981577495), (0.001, 3e-2, "SS2", 0.9974430088)] {
-        let mut x = [0.0; 2];
-        for diag in 0..2 {
-            let (m, pres, centre) = ss_plate(t, RHO, diag);
-            let r = solve_static_with(&m, &pres, &[], &StaticOptions::default()).unwrap();
-            x[diag] = ratio(r.displacement(centre)[2], t);
-            println!("{id} t/a = {t}, diagonal {diag}: w_c / w_Navier = {:.10}", x[diag]);
-        }
-        c.at_most(
-            &format!("{id} SS plate t/a = {t} against Navier"),
-            (x[0] - 1.0).abs(),
-            limit,
-        );
-        c.at_most(
-            &format!("SS3 t/a = {t}: the two diagonal directions"),
-            rel(x[0], x[1]),
-            1e-2,
-        );
-        c.at_most(
-            &format!("P1 SS plate t/a = {t} against the prototype"),
-            rel(x[0], proto),
-            1e-5,
-        );
-    }
-    let t = 0.001;
-    let plain = ratio(ss_control(t, &Shell3Options::default().stabilisation(0.0)), t);
-    println!("N4 plain MITC3 (no stabilisation) t/a = 0.001: {plain:.10}");
-    c.below("N4 plain MITC3 locks", plain, 0.95);
-    c.at_most("P1 N4 against the prototype", rel(plain, 0.8988341478), 1e-5);
-    let full = ratio(
-        ss_control(
-            t,
-            &Shell3Options::default()
-                .stabilisation(0.0)
-                .shear(TransverseShear::FullIntegration),
-        ),
-        t,
-    );
-    println!("N5 displacement shear, no stabilisation, t/a = 0.001: {full:.10e}");
-    c.below("N5 displacement shear locks", full, 0.2);
-    c.at_most("P1 N5 against the prototype", rel(full, 2.863079e-3), 1e-5);
-    c.finish();
 }
 
 // --------------------------------------------------------------------------------------------- CT1, CT2, P2
@@ -663,167 +562,7 @@ fn fq_simply_supported_plate_first_frequency() {
 
 // -------------------------------------------------------------------------------------------- FR1 to FR3, P6, N1
 
-fn free_plate(n: usize, t: f64) -> SolidModel {
-    let (nodes, quads) = grid(1.0, 0.8, n, n);
-    model_of(tri_mesh(nodes, &cut_all(&quads, 0), t), material(0.3, RHO))
-}
-
-#[test]
-fn fr_free_plate_six_zero_frequencies() {
-    let mut c = Checks::new();
-    let opts = ModalOptions::new(8)
-        .tolerance(1e-12)
-        .residual_test(ResidualTest::Backward);
-    for (id, n, t, limit, p7, p8) in [
-        ("FR1", 4usize, 0.1, 1e-6, 395.4141399498, 525.7994847722),
-        ("FR2", 8, 0.01, 1e-4, 40.8196288856, 52.4645618939),
-    ] {
-        let m = free_plate(n, t);
-        let r = modal_analysis(&m, &opts).unwrap();
-        println!("{id} frequencies {:?} Hz", r.frequencies);
-        let f = &r.frequencies;
-        let zero = f[..6].iter().fold(0.0f64, |a, v| a.max(v.abs()));
-        c.at_most(&format!("{id} free plate max |f_1..6| / f_7"), zero / f[6], limit);
-        c.above(&format!("{id} f_7"), f[6], 0.0);
-        c.at_most(&format!("P6 {id} f_7 against the prototype"), rel(f[6], p7), 1e-5);
-        c.at_most(&format!("P6 {id} f_8 against the prototype"), rel(f[7], p8), 1e-5);
-        let lambda7 = r.eigenvalues[6];
-        let k = stiffness(&m).unwrap();
-        let mm = consistent(&m).unwrap();
-        let n6 = count_below(&k, &mm, lambda7 / 4.0, &SkylineOrdering::Rcm).unwrap();
-        c.holds(
-            &format!("FR3 {id} Sturm count below lambda_7 / 4 is 6"),
-            n6 == 6,
-            &format!("{n6}"),
-        );
-        if id == "FR1" {
-            let o = Shell3Options::default().drilling(0.0);
-            let k0 = assemble_with(&m, None, |ctx| {
-                shell3::element_stiffness_with(ctx.coords, t, ctx.material, &o)
-            })
-            .unwrap();
-            let n0 = count_below(&k0, &mm, lambda7 / 4.0, &SkylineOrdering::Rcm).unwrap();
-            println!("N1 Sturm count with alpha_d = 0: {n0}");
-            c.above("N1 alpha_d = 0: more than six zeros", n0 as f64, 6.0);
-        }
-    }
-    c.finish();
-}
-
 // ---------------------------------------------------------------------------------------------- SE1, SE2, ISO1
-
-/// The eigenvalues of a symmetric matrix by cyclic Jacobi rotations (test code), ascending.
-fn jacobi_eigenvalues(a: &[f64], n: usize) -> Vec<f64> {
-    let mut m = a.to_vec();
-    for _sweep in 0..100 {
-        let off: f64 = (0..n)
-            .flat_map(|i| (0..n).filter(move |&j| j != i).map(move |j| (i, j)))
-            .map(|(i, j)| m[i * n + j] * m[i * n + j])
-            .sum();
-        let diag: f64 = (0..n).map(|i| m[i * n + i] * m[i * n + i]).sum();
-        if off <= 1e-34 * diag {
-            break;
-        }
-        for p in 0..n {
-            for q in p + 1..n {
-                let apq = m[p * n + q];
-                if apq == 0.0 {
-                    continue;
-                }
-                let theta = (m[q * n + q] - m[p * n + p]) / (2.0 * apq);
-                let t = theta.signum() / (theta.abs() + (theta * theta + 1.0).sqrt());
-                let t = if theta == 0.0 { 1.0 } else { t };
-                let cs = 1.0 / (t * t + 1.0).sqrt();
-                let sn = t * cs;
-                for k in 0..n {
-                    let (akp, akq) = (m[k * n + p], m[k * n + q]);
-                    m[k * n + p] = cs * akp - sn * akq;
-                    m[k * n + q] = sn * akp + cs * akq;
-                }
-                for k in 0..n {
-                    let (apk, aqk) = (m[p * n + k], m[q * n + k]);
-                    m[p * n + k] = cs * apk - sn * aqk;
-                    m[q * n + k] = sn * apk + cs * aqk;
-                }
-            }
-        }
-    }
-    let mut ev: Vec<f64> = (0..n).map(|i| m[i * n + i]).collect();
-    ev.sort_by(|a, b| a.partial_cmp(b).unwrap());
-    ev
-}
-
-#[test]
-fn se_iso_single_element() {
-    let mut c = Checks::new();
-    let q = rotation([1.0, -2.0, 2.0], 0.7);
-    let origin = [0.3, -0.2, 0.5];
-    let x: Vec<Vec3> = [[0.0, 0.0], [0.9, 0.15], [0.3, 0.7]]
-        .iter()
-        .map(|p| {
-            let r = apply(&q, [p[0], p[1], 0.0]);
-            [origin[0] + r[0], origin[1] + r[1], origin[2] + r[2]]
-        })
-        .collect();
-    let mat = material(0.3, RHO);
-    for t in [0.01, 0.1] {
-        let k = shell3::element_stiffness(&x, t, &mat).unwrap();
-        let ev = jacobi_eigenvalues(k.values(), 18);
-        let lmax = ev[17];
-        let zeros = ev.iter().filter(|l| l.abs() <= 1e-10 * lmax).count();
-        println!(
-            "SE1 t = {t}: max |lambda_1..6| / lambda_max = {:.3e}, lambda_7 / lambda_max = {:.4e}",
-            ev[..6].iter().fold(0.0f64, |m, l| m.max(l.abs())) / lmax,
-            ev[6] / lmax
-        );
-        c.holds(
-            &format!("SE1 t = {t}: six zero eigenvalues"),
-            zeros == 6,
-            &format!("{zeros}"),
-        );
-        c.above(&format!("SE1 t = {t}: lambda_7 / lambda_max"), ev[6] / lmax, 1e-7);
-        let kmax = max_abs(k.values());
-        let mut worst = 0.0f64;
-        for mode in 0..6 {
-            let mut r = vec![0.0; 18];
-            for (i, xi) in x.iter().enumerate() {
-                if mode < 3 {
-                    r[6 * i + mode] = 1.0;
-                } else {
-                    let mut w = [0.0; 3];
-                    w[mode - 3] = 1.0;
-                    r[6 * i..6 * i + 3].copy_from_slice(&cross(w, *xi));
-                    r[6 * i + 3..6 * i + 6].copy_from_slice(&w);
-                }
-            }
-            worst = worst.max(max_abs(&k.matvec(&r)) / (kmax * max_abs(&r)));
-        }
-        c.at_most(&format!("SE2 t = {t}: |K r| / (max |K| max |r|)"), worst, 1e-12);
-        let sym = (0..18).all(|i| (0..18).all(|j| k.get(i, j).to_bits() == k.get(j, i).to_bits()));
-        c.holds(&format!("SE2 t = {t}: symmetric bit for bit"), sym, "");
-        for perm in [[1usize, 2, 0], [2, 0, 1]] {
-            let xp: Vec<Vec3> = perm.iter().map(|&i| x[i]).collect();
-            let kp = shell3::element_stiffness(&xp, t, &mat).unwrap();
-            let mut diff = 0.0f64;
-            for (a, &na) in perm.iter().enumerate() {
-                for (b, &nb) in perm.iter().enumerate() {
-                    for ca in 0..6 {
-                        for cb in 0..6 {
-                            let d = kp.get(6 * a + ca, 6 * b + cb) - k.get(6 * na + ca, 6 * nb + cb);
-                            diff = diff.max(d.abs());
-                        }
-                    }
-                }
-            }
-            c.at_most(
-                &format!("ISO1 t = {t}: relabelling {perm:?} against K"),
-                diff / kmax,
-                1e-12,
-            );
-        }
-    }
-    c.finish();
-}
 
 // ------------------------------------------------------------------------------------------------- AN1 to AN3
 

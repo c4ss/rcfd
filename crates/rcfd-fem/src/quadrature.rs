@@ -241,8 +241,3 @@ pub fn wedge_3() -> &'static QuadratureRule {
     static R: OnceLock<QuadratureRule> = OnceLock::new();
     R.get_or_init(|| wedge("wedge_3", 3))
 }
-
-/// Every rule of this module, in a fixed order (for the checks).
-pub fn all_rules() -> [&'static QuadratureRule; 6] {
-    [tet_1(), tet_4(), tet_14(), gauss_1(), gauss_2(), gauss_3()]
-}

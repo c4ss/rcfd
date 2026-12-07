@@ -141,7 +141,7 @@ fn c1_the_centred_step_converges_with_the_inertia_term_reference() {
     let mut it = NlIntegrator::new(&m, &[], &emc(h, ResidualReference::InertiaTerms)).unwrap();
     it.start(0.0, &u0, &v0).unwrap();
     let h0 = it.kinetic_energy().unwrap() + it.strain_energy().unwrap();
-    match it.step() {
+    match it.run(1).map(|r| r[0]) {
         Ok(rep) => {
             println!(
                 "C1 step: {} halvings, {} iterations, residual {:e}",
@@ -178,7 +178,7 @@ fn n1_the_centred_step_refused_with_the_driver_reference() {
     let u0 = centred_start(h, &v0);
     let mut it = NlIntegrator::new(&m, &[], &emc(h, ResidualReference::Driver)).unwrap();
     it.start(0.0, &u0, &v0).unwrap();
-    match it.step() {
+    match it.run(1).map(|r| r[0]) {
         Ok(rep) => {
             c.holds(
                 "N1 Driver refused",
@@ -221,7 +221,7 @@ fn dz_the_step_from_rest_at_h_c_with_the_driver_reference_diagnostic() {
     let n = v0.len();
     let mut it = NlIntegrator::new(&m, &[], &emc(h, ResidualReference::Driver)).unwrap();
     it.start(0.0, &vec![0.0; n], &v0).unwrap();
-    match it.step() {
+    match it.run(1).map(|r| r[0]) {
         Ok(rep) => println!(
             "DZ (predicted refused): converged, {} halvings, {} iterations, residual {:e}",
             rep.halvings, rep.iterations, rep.residual

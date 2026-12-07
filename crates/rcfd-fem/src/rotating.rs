@@ -37,10 +37,7 @@ use std::fmt::Write as _;
 
 mod whirl;
 pub(crate) use whirl::track_whirl;
-pub use whirl::{
-    coriolis_matrix, whirl_order_crossings, Stability, Whirl, WhirlCampbell, WhirlMode, WhirlModes,
-    STABILITY_TOLERANCE, WHIRL_TOLERANCE,
-};
+pub use whirl::{Stability, Whirl, WhirlCampbell, WhirlMode, WhirlModes, STABILITY_TOLERANCE};
 
 fn unit_axis(axis: Vec3) -> Result<Vec3> {
     let len = norm(axis);
@@ -331,18 +328,6 @@ impl<'a> RotatingPart<'a> {
             *v += w2 * (s * g - c * mp);
         }
         out
-    }
-
-    /// `phi^T K_sigma,1 phi / phi^T M phi`: the Rayleigh quotient of the centrifugal tension at 1 rad/s.
-    pub fn stiffening_quotient(&self, phi: &[f64]) -> f64 {
-        quad(&self.kg1, phi) / quad(&self.m, phi)
-    }
-
-    /// `phi^T (s K_sigma,1 - c M_perp) phi / phi^T M phi`: at a mode at rest, the first-order slope `d omega^2 / d Omega^2`.
-    pub fn slope(&self, phi: &[f64]) -> f64 {
-        let s = if self.options.stress_stiffening { 1.0 } else { 0.0 };
-        let c = if self.options.spin_softening { 1.0 } else { 0.0 };
-        (s * quad(&self.kg1, phi) - c * quad(&self.m_perp, phi)) / quad(&self.m, phi)
     }
 
     /// The modes at the speed `omega`, rad/s. At `omega = 0` the result of [`crate::modal::modal_analysis`] with the
@@ -792,22 +777,7 @@ pub enum HarmonicSpeedModes {
     LossOfStiffness(HarmonicLoss),
 }
 
-impl HarmonicSpeedModes {
-    /// The modes, if the index has them at this speed.
-    pub fn modes(&self) -> Option<&crate::cyclic::HarmonicModes> {
-        match self {
-            HarmonicSpeedModes::Modes(r) => Some(&**r),
-            HarmonicSpeedModes::LossOfStiffness(_) => None,
-        }
-    }
-    /// The loss of stiffness, if the index has one at this speed.
-    pub fn loss(&self) -> Option<&HarmonicLoss> {
-        match self {
-            HarmonicSpeedModes::Modes(_) => None,
-            HarmonicSpeedModes::LossOfStiffness(l) => Some(l),
-        }
-    }
-}
+impl HarmonicSpeedModes {}
 
 /// A sector with one cyclic constraint rotating about the constraint's axis, prepared for the modes of any harmonic
 /// index at any speed: the [`RotatingPart`] of the sector (the pre-stress of the index-0 static solve at 1 rad/s and
@@ -832,17 +802,6 @@ pub struct HarmonicCampbell {
     pub table: CampbellTable,
 }
 
-/// A crossing of a family's track with an engine order.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct FamilyCrossing {
-    /// The harmonic index of the family.
-    pub harmonic: usize,
-    /// The crossing (track of the family, order, speed, frequency).
-    pub crossing: Crossing,
-    /// Whether the engine order excites the index ([`engine_order_excites`]).
-    pub excited: bool,
-}
-
 /// The Campbell diagram of a cyclic sector: one family of tracks per harmonic index.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
@@ -851,17 +810,6 @@ pub struct CyclicCampbell {
     pub sectors: usize,
     /// The families, in increasing index.
     pub families: Vec<HarmonicCampbell>,
-}
-
-/// Whether engine order `order` excites harmonic index `harmonic` of a rotor of `sectors` sectors: `order mod N` is `k`
-/// or `N - k` (the projection of the sector phases `e^{i E j alpha}` on index `k`).
-pub fn engine_order_excites(order: u32, harmonic: usize, sectors: usize) -> bool {
-    if sectors == 0 {
-        return false;
-    }
-    let e = order as usize % sectors;
-    let k = harmonic % sectors;
-    e == k || (e + k) % sectors == 0
 }
 
 /// `x^T M_2 y` with `M_2 = blockdiag(m, m, ...)` over vectors of a multiple of `m.n` entries.
@@ -976,23 +924,6 @@ impl<'a> RotatingSector<'a> {
         crate::mat_ortho::check_cyclic_axes(model)?;
         let (sectors, axis, origin) = Self::frame(model)?;
         let part = RotatingPart::new(model, axis, origin, options)?;
-        Ok(RotatingSector {
-            part,
-            sectors,
-            axis,
-            origin,
-        })
-    }
-
-    /// As [`RotatingSector::new`] with a pre-stress at 1 rad/s the caller computed (of index 0).
-    pub fn with_unit_prestress(
-        model: &'a SolidModel,
-        prestress: Prestress,
-        options: &RotatingOptions,
-    ) -> Result<RotatingSector<'a>> {
-        crate::mat_ortho::check_cyclic_axes(model)?;
-        let (sectors, axis, origin) = Self::frame(model)?;
-        let part = RotatingPart::with_unit_prestress(model, axis, origin, prestress, options)?;
         Ok(RotatingSector {
             part,
             sectors,
@@ -1301,80 +1232,4 @@ fn track_families(speeds: &[f64], results: &[HarmonicSpeedModes], m: &CsrMatrix,
     }
 }
 
-impl CyclicCampbell {
-    /// The crossings of every family's tracks with the engine order `order`, family by family, each flagged by whether the
-    /// order excites the family.
-    pub fn crossings(&self, order: u32) -> Vec<FamilyCrossing> {
-        let mut out = Vec::new();
-        for f in &self.families {
-            let excited = engine_order_excites(order, f.harmonic, self.sectors);
-            for c in f.table.crossings(order) {
-                out.push(FamilyCrossing {
-                    harmonic: f.harmonic,
-                    crossing: c,
-                    excited,
-                });
-            }
-        }
-        out
-    }
-
-    /// The table as CSV: `harmonic,speed_rad_s,speed_rpm,track_0_hz,...,loss_negative`, one row per family and speed (the
-    /// rows of [`CampbellTable::to_csv`] with the index in front, padded to the largest number of tracks).
-    pub fn to_csv(&self) -> String {
-        let width = self.families.iter().map(|f| f.table.tracks.len()).max().unwrap_or(0);
-        let mut s = String::from("harmonic,speed_rad_s,speed_rpm");
-        for t in 0..width {
-            let _ = write!(s, ",track_{t}_hz");
-        }
-        s.push_str(",loss_negative\n");
-        for f in &self.families {
-            let pad = width - f.table.tracks.len();
-            for line in f.table.to_csv().lines().skip(1) {
-                // The last field is the loss; the padding goes before it.
-                let (head, loss) = line.rsplit_once(',').unwrap_or((line, ""));
-                let _ = write!(s, "{},{head}", f.harmonic);
-                for _ in 0..pad {
-                    s.push(',');
-                }
-                let _ = writeln!(s, ",{loss}");
-            }
-        }
-        s
-    }
-
-    /// The table as JSON: the number of sectors, each family with its index, multiplicity and table
-    /// ([`CampbellTable::to_json`] with the same orders), and the crossings with the orders, each flagged by
-    /// [`engine_order_excites`].
-    pub fn to_json(&self, orders: &[u32]) -> String {
-        let mut s = String::from("{\n");
-        let _ = writeln!(s, "  \"sectors\": {},", self.sectors);
-        s.push_str("  \"families\": [\n");
-        for (i, f) in self.families.iter().enumerate() {
-            let _ = write!(
-                s,
-                "    {{\"harmonic\": {}, \"multiplicity\": {}, \"table\": {}}}",
-                f.harmonic,
-                f.multiplicity,
-                f.table.to_json(orders).trim_end()
-            );
-            s.push_str(if i + 1 < self.families.len() { ",\n" } else { "\n" });
-        }
-        s.push_str("  ],\n");
-        let crossings: Vec<FamilyCrossing> = orders.iter().flat_map(|&k| self.crossings(k)).collect();
-        let items: Vec<String> = crossings
-            .iter()
-            .map(|c| {
-                format!(
-                    "{{\"harmonic\": {}, \"track\": {}, \"order\": {}, \"speed_rad_s\": {}, \"frequency_hz\": {}, \
-                     \"excited\": {}}}",
-                    c.harmonic, c.crossing.track, c.crossing.order, c.crossing.speed, c.crossing.frequency, c.excited
-                )
-            })
-            .collect();
-        let _ = writeln!(s, "  \"crossings\": [{}]", items.join(", "));
-        s.push('}');
-        s.push('\n');
-        s
-    }
-}
+impl CyclicCampbell {}

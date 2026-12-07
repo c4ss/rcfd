@@ -23,8 +23,8 @@ use crate::error::invalid;
 use crate::error::{FemError, Result};
 use crate::mesh::{ElementKind, SolidMesh};
 use crate::model::{Material, SolidModel};
-use crate::shell::{SectionStiffness, Shell4Membrane, ShellOptions};
-use crate::shell3::{Shell3Membrane, Shell3Options};
+use crate::shell::{SectionStiffness, Shell4Membrane};
+use crate::shell3::Shell3Membrane;
 use rcfd_core::vec3::Vec3;
 
 /// Below this value of `t^2` the Rodrigues coefficients take their Taylor series.
@@ -379,12 +379,11 @@ fn corotated(mesh: &SolidMesh, element: usize, coords: &[Vec3], material: &Mater
         ElementKind::Shell4 => {
             let f = crate::shell::facet(coords)?;
             let membrane = crate::shell::model_membrane(mesh, element);
-            let options = ShellOptions::default().membrane(membrane);
             let green = membrane == Shell4Membrane::Bilinear;
             let k = if green {
-                crate::shell::local_stiffness_section(&f, &without_membrane(&section), &options)
+                crate::shell::local_stiffness_section(&f, &without_membrane(&section), membrane)
             } else {
-                crate::shell::local_stiffness_section(&f, &section, &options)
+                crate::shell::local_stiffness_section(&f, &section, membrane)
             };
             let e3 = f.axes[2];
             Ok(Corotated {
@@ -399,12 +398,11 @@ fn corotated(mesh: &SolidMesh, element: usize, coords: &[Vec3], material: &Mater
         ElementKind::Shell3 => {
             let f = crate::shell3::facet(coords)?;
             let membrane = crate::shell3::model_membrane(mesh, element);
-            let options = Shell3Options::default().membrane(membrane);
             let green = membrane == Shell3Membrane::ConstantStrain;
             let k = if green {
-                crate::shell3::local_stiffness_section(&f, &without_membrane(&section), &options)
+                crate::shell3::local_stiffness_section(&f, &without_membrane(&section), membrane)
             } else {
-                crate::shell3::local_stiffness_section(&f, &section, &options)
+                crate::shell3::local_stiffness_section(&f, &section, membrane)
             };
             Ok(Corotated {
                 reference: coords.to_vec(),
@@ -652,16 +650,6 @@ fn evaluate_in(c: &Corotated, ue: &[f64], want: Want) -> Result<Evaluated> {
     Ok(Evaluated::Derivatives(force, Some(k)))
 }
 
-fn locate(element: usize) -> impl Fn(FemError) -> FemError {
-    move |source| match source {
-        e @ FemError::Element { .. } => e,
-        other => FemError::Element {
-            element,
-            source: Box::new(other),
-        },
-    }
-}
-
 /// The internal force and the tangent of the shell element `element` of a mesh with the node coordinates `coords` and
 /// its material, at the element unknowns `ue` (node-major, six per node).
 pub fn model_force_and_tangent(
@@ -705,22 +693,6 @@ pub fn model_strain_energy(
         Evaluated::Energy(e) => Ok(e),
         Evaluated::Derivatives(..) => unreachable!("energy asked"),
     }
-}
-
-/// The internal force and the tangent of the shell element `element` of `model` at the element unknowns `ue`; errors are
-/// located (`FemError::Element`).
-pub fn element_force_and_tangent(model: &SolidModel, element: usize, ue: &[f64]) -> Result<(Vec<f64>, ElementMatrix)> {
-    let mesh = model.mesh();
-    if element >= mesh.n_elements() {
-        return Err(invalid(
-            "element",
-            format!("element {element} of {}", mesh.n_elements()),
-        ));
-    }
-    let materials = model.material_indices()?;
-    let coords: Vec<Vec3> = mesh.element_nodes(element).iter().map(|&n| mesh.nodes()[n]).collect();
-    model_force_and_tangent(mesh, element, &coords, &model.materials()[materials[element]].1, ue)
-        .map_err(locate(element))
 }
 
 /// The refusals of the Newton driver for a model with shells: the shell checks of the linear path

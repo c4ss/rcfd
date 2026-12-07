@@ -36,17 +36,8 @@ pub const STEPS_PER_SCALE: usize = 4;
 /// The largest number of quadrature nodes of a grid.
 pub const MAX_NODES: usize = 4_000_000;
 
-/// A correlation matrix `rho` is accepted when `rho + CORRELATION_TOLERANCE I` has a Cholesky factor.
-pub const CORRELATION_TOLERANCE: f64 = 1e-12;
-
 const SPECTRUM: &str = "spectrum";
 const RANDOM: &str = "random";
-const STRESS: &str = "random stress";
-
-mod cross;
-pub use cross::{
-    check_cross_matrix, exponential_coherence, spectral_response_cross, Coherence, CrossSpectrum, CROSS_TOLERANCE,
-};
 
 // ------------------------------------------------------------------------------------------------------------ spectrum
 
@@ -78,11 +69,6 @@ impl Spectrum {
     /// A table with log-log interpolation: as [`Spectrum::new`] with positive frequencies and values.
     pub fn log_log(frequencies: Vec<f64>, values: Vec<f64>) -> Result<Spectrum> {
         Spectrum::build(frequencies, values, Interpolation::LogLog)
-    }
-
-    /// The flat spectrum `g` on `[f_lo, f_hi]`.
-    pub fn flat(f_lo: f64, f_hi: f64, g: f64) -> Result<Spectrum> {
-        Spectrum::new(vec![f_lo, f_hi], vec![g, g])
     }
 
     fn build(frequencies: Vec<f64>, values: Vec<f64>, interpolation: Interpolation) -> Result<Spectrum> {
@@ -153,15 +139,6 @@ impl Spectrum {
         self.interpolation
     }
 
-    /// The same table with every value times `factor` (finite, `>= 0`; positive for a log-log table).
-    pub fn scaled(&self, factor: f64) -> Result<Spectrum> {
-        Spectrum::build(
-            self.frequencies.clone(),
-            self.values.iter().map(|g| g * factor).collect(),
-            self.interpolation,
-        )
-    }
-
     /// The density at `f` (0 outside the table).
     pub fn value(&self, f: f64) -> f64 {
         let fs = &self.frequencies;
@@ -230,25 +207,6 @@ impl Moments {
     /// The zero up-crossing rate `sqrt(m_2/m_0)`, Hz (Rice), by [`crate::fatigue::spectral_rate`] (refuses `m_0 <= 0`).
     pub fn zero_crossing_rate(&self) -> Result<f64> {
         Ok(spectral_rate(self.m0, self.m2)?.1)
-    }
-
-    /// The broadband (Dirlik) damage rate on the curve `N = c S^-m` from `m0, m1, m2, m4` as they are, by
-    /// [`crate::fatigue::broadband_damage_rate`].
-    pub fn broadband_damage_rate(&self, m: f64, c: f64) -> Result<f64> {
-        crate::fatigue::broadband_damage_rate(self.m0, self.m1, self.m2, self.m4, m, c)
-    }
-
-    /// The Benasciutti-Tovo damage rate on the curve `N = c S^-m` from `m0, m1, m2, m4` as they are, by
-    /// [`crate::fatigue::benasciutti_tovo_damage_rate`].
-    pub fn benasciutti_tovo_damage_rate(&self, m: f64, c: f64) -> Result<f64> {
-        crate::fatigue::benasciutti_tovo_damage_rate(self.m0, self.m1, self.m2, self.m4, m, c)
-    }
-
-    /// The narrow-band damage rate on the curve `N = c S^-m` from `m0, m2` as they are, by
-    /// [`crate::fatigue::narrow_band_damage_rate`].
-    pub fn narrow_band_damage_rate(&self, m: f64, c: f64) -> Result<f64> {
-        let (rms, nu0) = spectral_rate(self.m0, self.m2)?;
-        crate::fatigue::narrow_band_damage_rate(nu0, rms, m, c)
     }
 }
 
@@ -382,61 +340,6 @@ fn grid_from_breaks(
     Ok((nodes, weights))
 }
 
-// --------------------------------------------------------------------------------------------------------- correlation
-
-/// Checks a correlation matrix of `n` patterns.
-fn check_correlation(rho: &[Vec<f64>], n: usize) -> Result<()> {
-    const KEY: &str = "correlation";
-    if rho.len() != n || rho.iter().any(|row| row.len() != n) {
-        return Err(invalid(
-            KEY,
-            format!("the correlation must be {n} x {n} (one row per pattern)"),
-        ));
-    }
-    for a in 0..n {
-        if rho[a][a] != 1.0 {
-            return Err(invalid(
-                KEY,
-                format!("diagonal entry {a} is {:e}, must be 1", rho[a][a]),
-            ));
-        }
-        for b in 0..n {
-            if !rho[a][b].is_finite() || rho[a][b] != rho[b][a] {
-                return Err(invalid(
-                    KEY,
-                    format!(
-                        "entries ({a}, {b}) {:e} and ({b}, {a}) {:e}: must be finite and symmetric",
-                        rho[a][b], rho[b][a]
-                    ),
-                ));
-            }
-        }
-    }
-    let mut l = vec![vec![0.0; n]; n];
-    for j in 0..n {
-        let mut d = rho[j][j] + CORRELATION_TOLERANCE;
-        for k in 0..j {
-            d -= l[j][k] * l[j][k];
-        }
-        if d.is_nan() || d <= 0.0 {
-            return Err(invalid(
-                KEY,
-                format!("not positive semi-definite: Cholesky pivot {j} of rho + {CORRELATION_TOLERANCE:e} I is {d:e}"),
-            ));
-        }
-        let d = d.sqrt();
-        l[j][j] = d;
-        for i in j + 1..n {
-            let mut s = rho[i][j];
-            for k in 0..j {
-                s -= l[i][k] * l[j][k];
-            }
-            l[i][j] = s / d;
-        }
-    }
-    Ok(())
-}
-
 // -------------------------------------------------------------------------------------------------------- the channels
 
 /// Outputs of a modal system: for pattern `a` and output `o`, `Y_oa = sum_r u_oar H_r + s_oa`.
@@ -536,11 +439,6 @@ impl ModalChannels {
         self.gains.len()
     }
 
-    /// The number of outputs.
-    pub fn n_outputs(&self) -> usize {
-        self.n_outputs
-    }
-
     /// The number of modes.
     pub fn n_modes(&self) -> usize {
         self.eigenvalues.len()
@@ -622,22 +520,15 @@ pub struct ChannelResponse {
 pub fn spectral_response(
     channels: &ModalChannels,
     spectra: &[Spectrum],
-    correlation: Option<&[Vec<f64>]>,
     options: &SpectralOptions,
 ) -> Result<ChannelResponse> {
     let np = channels.n_patterns();
     if spectra.len() != np {
         return Err(invalid(RANDOM, format!("{} spectra for {np} patterns", spectra.len())));
     }
-    let rho: Vec<Vec<f64>> = match correlation {
-        Some(c) => {
-            check_correlation(c, np)?;
-            c.to_vec()
-        }
-        None => (0..np)
-            .map(|a| (0..np).map(|b| if a == b { 1.0 } else { 0.0 }).collect())
-            .collect(),
-    };
+    let rho: Vec<Vec<f64>> = (0..np)
+        .map(|a| (0..np).map(|b| if a == b { 1.0 } else { 0.0 }).collect())
+        .collect();
     let no = channels.n_outputs;
     let g = options.group;
     if g == 0 || no % g != 0 {
@@ -800,97 +691,13 @@ pub struct RandomStress {
 }
 
 impl RandomStress {
-    /// The root-mean-square of component `c` at point `p`.
-    pub fn rms(&self, p: usize, c: usize) -> f64 {
-        self.covariance[p][c][c].sqrt()
-    }
-
     /// The root-mean-square von Mises stress `sqrt(tr(A C_0))` at point `p`.
     pub fn rms_von_mises(&self, p: usize) -> f64 {
         von_mises_mean_square(&self.covariance[p]).max(0.0).sqrt()
     }
-
-    /// The rate `sqrt(tr(A C_2)/tr(A C_0))` of the von Mises form at point `p`, Hz (`None` at zero).
-    pub fn von_mises_rate(&self, p: usize) -> Option<f64> {
-        let q0 = von_mises_mean_square(&self.covariance[p]);
-        (q0 > 0.0).then(|| (von_mises_mean_square(&self.rate_covariance[p]) / q0).max(0.0).sqrt())
-    }
 }
 
-impl RandomStress {
-    fn check_point(&self, p: usize) -> Result<()> {
-        if p >= self.covariance.len() {
-            return Err(invalid(
-                STRESS,
-                format!("point {p} (the stress has {} points)", self.covariance.len()),
-            ));
-        }
-        Ok(())
-    }
-
-    /// The spectral moments `m_0, m_1, m_2, m_4` of stress component `component` (Voigt xx, yy, zz, xy, yz, zx) at
-    /// point `p`: the diagonal entries of `C_0`, `C_1`, `C_2`, `C_4`. A point or component out of range is refused.
-    pub fn moments(&self, p: usize, component: usize) -> Result<Moments> {
-        self.check_point(p)?;
-        if component >= 6 {
-            return Err(invalid(STRESS, format!("component {component} (the stress has 6)")));
-        }
-        Ok(Moments {
-            m0: self.covariance[p][component][component],
-            m1: self.first_covariance[p][component][component],
-            m2: self.rate_covariance[p][component][component],
-            m4: self.fourth_covariance[p][component][component],
-        })
-    }
-
-    /// The moments of the linear combination `w. sigma` at point `p`, `m_k = w^T C_k w`: a Gaussian stress, as a
-    /// component is. Non-finite weights are refused.
-    pub fn combination_moments(&self, p: usize, weights: &[f64; 6]) -> Result<Moments> {
-        self.check_point(p)?;
-        if let Some(i) = weights.iter().position(|w| !w.is_finite()) {
-            return Err(invalid(
-                STRESS,
-                format!("combination weight {i} is {:e}, must be finite", weights[i]),
-            ));
-        }
-        let form = |c: &[[f64; 6]; 6]| -> f64 {
-            let mut s = 0.0;
-            for i in 0..6 {
-                for j in 0..6 {
-                    s += weights[i] * c[i][j] * weights[j];
-                }
-            }
-            s
-        };
-        Ok(Moments {
-            m0: form(&self.covariance[p]),
-            m1: form(&self.first_covariance[p]),
-            m2: form(&self.rate_covariance[p]),
-            m4: form(&self.fourth_covariance[p]),
-        })
-    }
-
-    /// The broadband damage rate of stress component `component` at point `p` on the power law `N = c S^-m`: the
-    /// moments of [`RandomStress::moments`] fed to [`Moments::broadband_damage_rate`] unchanged.
-    pub fn broadband_damage_rate(&self, p: usize, component: usize, m: f64, c: f64) -> Result<f64> {
-        self.moments(p, component)?.broadband_damage_rate(m, c)
-    }
-
-    /// The broadband damage rate of the von Mises equivalent stress: always refused. The equivalent `sqrt(s^T A s)` of
-    /// a Gaussian stress is a non-negative square root of a quadratic form, not a Gaussian process, so the spectral
-    /// moments of its square do not give those of its amplitude and the Dirlik density, fitted to Gaussian processes,
-    /// does not apply. Use a component or [`RandomStress::combination_moments`].
-    pub fn von_mises_broadband_damage_rate(&self, p: usize, m: f64, c: f64) -> Result<f64> {
-        self.check_point(p)?;
-        let _ = (m, c);
-        Err(invalid(
-            "broadband",
-            format!(
-                "the von Mises equivalent stress at point {p} is not Gaussian (a non-negative square root of a quadratic form of the Gaussian stress), so the Dirlik density of the broadband rate does not apply; use a stress component or a linear combination of components"
-            ),
-        ))
-    }
-}
+impl RandomStress {}
 
 fn to_6x6(v: &[f64]) -> [[f64; 6]; 6] {
     std::array::from_fn(|i| std::array::from_fn(|j| v[i * 6 + j]))
@@ -903,15 +710,10 @@ enum Kind {
     Forces {
         patterns: Vec<Vec<f64>>,
         spectra: Vec<Spectrum>,
-        correlation: Option<Vec<Vec<f64>>>,
     },
     Base {
         direction: Vec3,
         spectrum: Spectrum,
-    },
-    Cross {
-        patterns: Vec<Vec<f64>>,
-        cross: CrossSpectrum,
     },
 }
 
@@ -928,54 +730,8 @@ impl Excitation {
             kind: Kind::Forces {
                 patterns: vec![pattern],
                 spectra: vec![spectrum],
-                correlation: None,
             },
         }
-    }
-
-    /// Several patterns, one spectrum each, with a correlation matrix (`None`: uncorrelated).
-    pub fn forces(
-        patterns: Vec<Vec<f64>>,
-        spectra: Vec<Spectrum>,
-        correlation: Option<Vec<Vec<f64>>>,
-    ) -> Result<Excitation> {
-        if patterns.is_empty() || patterns.len() != spectra.len() {
-            return Err(invalid(
-                RANDOM,
-                format!(
-                    "{} patterns and {} spectra (at least one)",
-                    patterns.len(),
-                    spectra.len()
-                ),
-            ));
-        }
-        if let Some(c) = &correlation {
-            check_correlation(c, patterns.len())?;
-        }
-        Ok(Excitation {
-            kind: Kind::Forces {
-                patterns,
-                spectra,
-                correlation,
-            },
-        })
-    }
-
-    /// Several patterns with a complex cross-spectral matrix or a frequency-dependent coherence.
-    pub fn cross(patterns: Vec<Vec<f64>>, cross: CrossSpectrum) -> Result<Excitation> {
-        if patterns.is_empty() || patterns.len() != cross.n_patterns() {
-            return Err(invalid(
-                RANDOM,
-                format!(
-                    "{} patterns and a cross-spectrum of {} patterns (at least one)",
-                    patterns.len(),
-                    cross.n_patterns()
-                ),
-            ));
-        }
-        Ok(Excitation {
-            kind: Kind::Cross { patterns, cross },
-        })
     }
 
     /// A base acceleration along `direction` (normalised) with its spectrum: every prescribed equation moves with the base.
@@ -1055,21 +811,6 @@ pub struct RandomResponse {
     pub stress: Option<RandomStress>,
 }
 
-/// The spectral input of a response: the real spectra with their constant correlation or a cross-spectrum.
-enum Input {
-    Real(Vec<Spectrum>, Option<Vec<Vec<f64>>>),
-    Cross(CrossSpectrum),
-}
-
-impl Input {
-    fn integrate(&self, channels: &ModalChannels, options: &SpectralOptions) -> Result<ChannelResponse> {
-        match self {
-            Input::Real(spectra, correlation) => spectral_response(channels, spectra, correlation.as_deref(), options),
-            Input::Cross(cross) => spectral_response_cross(channels, cross, options),
-        }
-    }
-}
-
 /// Random response of a solid model by mode superposition on the F-399 solver.
 #[derive(Debug, Clone)]
 pub struct RandomSolver {
@@ -1121,26 +862,14 @@ impl RandomSolver {
                 None => Ok(()),
             }
         };
-        let (patterns, input, absolute) = match &excitation.kind {
-            Kind::Forces {
-                patterns,
-                spectra,
-                correlation,
-            } => {
+        let (patterns, spectra, absolute) = match &excitation.kind {
+            Kind::Forces { patterns, spectra } => {
                 check_len(patterns)?;
-                (
-                    patterns.clone(),
-                    Input::Real(spectra.clone(), correlation.clone()),
-                    None,
-                )
+                (patterns.clone(), spectra.clone(), None)
             }
             Kind::Base { direction, spectrum } => {
                 let (load, r) = self.base_load(model, *direction)?;
-                (vec![load], Input::Real(vec![spectrum.clone()], None), Some(r))
-            }
-            Kind::Cross { patterns, cross } => {
-                check_len(patterns)?;
-                (patterns.clone(), Input::Cross(cross.clone()), None)
+                (vec![load], vec![spectrum.clone()], Some(r))
             }
         };
         let mut modal = Vec::with_capacity(patterns.len());
@@ -1177,8 +906,9 @@ impl RandomSolver {
         if let Some(r) = &absolute {
             channels = channels.with_absolute(request.equations.iter().map(|&e| r[e]).collect())?;
         }
-        let out = input.integrate(
+        let out = spectral_response(
             &channels,
+            &spectra,
             &SpectralOptions::default()
                 .quantity(request.quantity)
                 .refinement(request.refinement),
@@ -1212,8 +942,9 @@ impl RandomSolver {
                 })
                 .collect::<Result<_>>()?;
             let ch = ModalChannels::new(eigenvalues, damping, gains, residuals)?;
-            let s = input.integrate(
+            let s = spectral_response(
                 &ch,
+                &spectra,
                 &SpectralOptions::default()
                     .group(6)
                     .refinement(request.refinement)

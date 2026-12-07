@@ -621,16 +621,6 @@ impl SectorSplitCampbell {
     }
 }
 
-fn harmonic_refused(harmonic: usize, sectors: usize) -> FemError {
-    invalid(
-        "harmonic",
-        format!(
-            "harmonic index {harmonic} is above N/2 for a rotor of {sectors} sectors (the largest is {})",
-            sectors / 2
-        ),
-    )
-}
-
 /// The wave sense `tau = 2 (a_r^T M b_i - a_i^T M b_r) / (|a|_M^2 + |b|_M^2)` of a pair mode.
 fn wave_sense(m: &CsrMatrix, re: &[f64], im: &[f64]) -> f64 {
     let n = m.n;
@@ -661,75 +651,6 @@ fn sector_basis(h: &HarmonicModes) -> Vec<Vec<f64>> {
 }
 
 impl<'a> RotatingSector<'a> {
-    /// The split modes of harmonic index `harmonic` at the speed `omega`, rad/s. With `options.coriolis` the gyroscopic
-    /// problem on the F-396 harmonic modes of the index (the speed basis [`RotatingSector::modes`], or the rest basis
-    /// at a loss of stiffness of the index), with `K_eff`, `M` and the Coriolis matrix doubled for a pair; without it
-    /// the F-396 modes of the index as real split modes. A sector exists only for materials whose axes pass the check.
-    /// Refuses a harmonic above `N / 2` (`"harmonic"`) and a negative or non-finite speed (`"speed"`).
-    pub fn split_modes(&self, harmonic: usize, omega: f64) -> Result<HarmonicSplitModes> {
-        check_speed(omega)?;
-        if 2 * harmonic > self.sectors() {
-            return Err(harmonic_refused(harmonic, self.sectors()));
-        }
-        if !self.part().options().coriolis {
-            return self.sector_split_without(harmonic, omega);
-        }
-        let c = self.part().coriolis()?;
-        self.sector_split_at(harmonic, omega, &c)
-    }
-
-    fn sector_split_without(&self, harmonic: usize, omega: f64) -> Result<HarmonicSplitModes> {
-        let multiplicity = if harmonic == 0 || 2 * harmonic == self.sectors() {
-            1
-        } else {
-            2
-        };
-        let (modes, loss) = match self.modes(harmonic, omega)? {
-            HarmonicSpeedModes::Modes(h) => {
-                let basis = sector_basis(&h);
-                let modes: Vec<SplitMode> = basis
-                    .into_iter()
-                    .enumerate()
-                    .map(|(i, re)| {
-                        let l = h.eigenvalues[i];
-                        SplitMode {
-                            omega: l.signum() * l.abs().sqrt(),
-                            eigenvalue: l,
-                            frequency: crate::modal::frequency(l),
-                            growth: 0.0,
-                            im: vec![0.0; re.len()],
-                            re,
-                            whirl: 0.0,
-                            direction: Whirl::Neutral,
-                            residual: h.residuals[i],
-                        }
-                    })
-                    .collect();
-                (modes, None)
-            }
-            HarmonicSpeedModes::LossOfStiffness(l) => (Vec::new(), Some(l.loss)),
-        };
-        let waves = vec![if multiplicity == 2 { Some(0.0) } else { None }; modes.len()];
-        let count = modes.len();
-        Ok(HarmonicSplitModes {
-            harmonic,
-            multiplicity,
-            modes: SplitModes {
-                speed: omega,
-                modes,
-                roots: Vec::new(),
-                real_roots: Vec::new(),
-                stability: None,
-                basis: None,
-                loss,
-                asymmetry: 0.0,
-                skew_defect: 0.0,
-                basis_size: count,
-            },
-            waves,
-        })
-    }
-
     fn sector_split_at(&self, harmonic: usize, omega: f64, c: &CsrMatrix) -> Result<HarmonicSplitModes> {
         let (basis, loss, h) = match self.modes(harmonic, omega)? {
             HarmonicSpeedModes::Modes(h) => (Basis::Speed, None, h),

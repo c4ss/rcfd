@@ -5,11 +5,10 @@
 //! `f641-scratch/explore1.log`, `deep2.log`, `tscan.log`, `s0.log`, `plain.log` and `digest-base.log`.
 
 use rcfd_core::vec3::Vec3;
-use rcfd_fem::assemble::{assemble_with, stiffness};
+use rcfd_fem::assemble::stiffness;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::constraint::{prescribed_equations, reduce, Prescribed, ReducedSystem};
 use rcfd_fem::loads::{nodal_load_vector, NodalForceAt};
-use rcfd_fem::shell3::{self, Shell3Options};
 use rcfd_fem::solve::{
     smoothed_aggregation_structural, solve_static_report, solve_static_with, CgPreconditioner, StaticOptions,
     StaticSolver,
@@ -672,33 +671,6 @@ fn cause_controls_on_p4b() {
 }
 
 // ------------------------------------------------------------------------------------------------------------------ M1
-
-#[test]
-fn m1_plain_mitc3_is_hard_for_the_node_smoother() {
-    let mut c = Checks::new();
-    let t = 0.001;
-    for (alpha, id) in [
-        (0.0, "alpha = 0 (plain MITC3)"),
-        (shell3::SHEAR_STABILISATION, "default alpha"),
-    ] {
-        let case = ss_plate("P3b", true, t);
-        let opts = Shell3Options::default().stabilisation(alpha);
-        let k = assemble_with(&case.model, None, |ctx| {
-            shell3::element_stiffness_with(ctx.coords, t, ctx.material, &opts)
-        })
-        .unwrap();
-        let sys = system_of(&case, k);
-        let amg = hierarchy(&case, &sys, &s1());
-        let (its, rs, rr) = control_cg(&sys.matrix, &sys.rhs, &amg);
-        println!("M1 P3b {id}: {its} iterations, {rs} restarts, residual {rr:.3e}");
-        if alpha == 0.0 {
-            c.at_least(&format!("M1 P3b {id}: count"), its as f64, 236.0);
-        } else {
-            c.at_most(&format!("M1 P3b {id}: count"), its as f64, 89.0);
-        }
-    }
-    c.finish();
-}
 
 // ------------------------------------------------------------------------------------------------------- FX1 to FX3
 

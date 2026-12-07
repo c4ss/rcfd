@@ -11,8 +11,7 @@ use crate::builders::MidEdgeNode;
 use crate::error::invalid;
 use crate::error::{FemError, Result};
 use crate::mesh::{ElementKind, FaceRef, SolidMesh};
-use rcfd_core::vec3::{add, dot, norm, scale, sub, Vec3};
-use rcfd_mesh::tetmesh::TetMesh;
+use rcfd_core::vec3::Vec3;
 use rcfd_mesh::Mesh;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -327,159 +326,7 @@ pub fn from_mesh_with(mesh: &Mesh, options: &ConvertOptions) -> Result<SolidMesh
     Ok(out)
 }
 
-/// A [`SolidMesh`] of Tet4 from the tetrahedral mesher's output: nodes `tm.points`, element `i` the cell `i`
-/// (positively oriented as `TetMesh` stores it, the Tet4 convention). The boundary triangles give a surface set and a
-/// node set per tag, named `names[tag]` or, as [`TetMesh::to_mesh`] names its patches, `wall` for tag 0 and `wall<k>`
-/// for tag `k`; plus the sets `all`.
-pub fn from_tet_mesh(tm: &TetMesh, names: &BTreeMap<u32, String>) -> Result<SolidMesh> {
-    let mut out = SolidMesh::new(tm.points.clone())?;
-    out.add_block(ElementKind::Tet4, tm.cells.iter().flatten().copied().collect())?;
-    add_all_sets(&mut out)?;
-    let inc = out.face_incidence();
-    let mut by_tag: BTreeMap<u32, (Vec<FaceRef>, BTreeSet<usize>)> = BTreeMap::new();
-    for (i, (t, &tag)) in tm.surface.tris.iter().zip(&tm.surface.tags).enumerate() {
-        let f = boundary_face(&inc, &sorted(t), &format!("surface triangle {i} (tag {tag})"))?;
-        let e = by_tag.entry(tag).or_default();
-        e.0.push(f);
-        e.1.extend(t.iter().copied());
-    }
-    for (tag, (faces, nodes)) in by_tag {
-        let name = names.get(&tag).cloned().unwrap_or_else(|| {
-            if tag == 0 {
-                "wall".to_string()
-            } else {
-                format!("wall{tag}")
-            }
-        });
-        out.add_surface_set(&name, faces)?;
-        out.add_node_set(&name, nodes.into_iter().collect())?;
-    }
-    Ok(out)
-}
-
-const PERMUTATIONS: [[usize; 3]; 6] = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
-
 // The six Kuhn tetrahedra of a Hex8 (local node indices) along the diagonal from local corner `m`.
-fn kuhn_local(m: usize) -> [[usize; 4]; 6] {
-    let r = ElementKind::Hex8.reference_nodes();
-    let index = |x: Vec3| r.iter().position(|y| *y == x).expect("a corner of the reference cube");
-    let s = r[m];
-    let mut out = [[0usize; 4]; 6];
-    for (t, p) in PERMUTATIONS.iter().enumerate() {
-        let mut v = [s; 4];
-        v[1][p[0]] = -v[1][p[0]];
-        v[2] = v[1];
-        v[2][p[1]] = -v[2][p[1]];
-        v[3] = [-s[0], -s[1], -s[2]];
-        if crate::element::det3(&[sub(v[1], v[0]), sub(v[2], v[0]), sub(v[3], v[0])]) < 0.0 {
-            v.swap(1, 2);
-        }
-        out[t] = [index(v[0]), index(v[1]), index(v[2]), index(v[3])];
-    }
-    out
-}
-
-/// Splits every Hex8 into six Tet4: element `e` becomes elements `6 e.. 6 e + 5`, the Kuhn split along the diagonal
-/// from the corner of smallest global node index to its opposite corner. Nodes and node sets are kept; element sets map
-/// `e` to its six tetrahedra; a surface face of `e` becomes the two faces of its tetrahedra lying on it. Block
-/// properties are not carried (a Hex8 formulation has no meaning for Tet4).
-///
-/// Two neighbours cut their common face along the same diagonal when its smallest node lies on the diagonal the split
-/// chooses (true for the lexicographic numbering of the structured generators); the result is checked and a non-conforming
-/// split is refused naming the hexahedron, as is a block of another kind than Hex8.
-pub fn split_hexahedra(mesh: &SolidMesh) -> Result<SolidMesh> {
-    for (block, b) in mesh.blocks().iter().enumerate() {
-        if b.kind() != ElementKind::Hex8 {
-            return Err(FemError::UnsupportedKind {
-                block,
-                kind: b.kind().name(),
-                operation: "split_hexahedra",
-            });
-        }
-    }
-    let tables: Vec<[[usize; 4]; 6]> = (0..8).map(kuhn_local).collect();
-    let mut out = SolidMesh::new(mesh.nodes().to_vec())?;
-    for b in mesh.blocks() {
-        let mut conn = Vec::with_capacity(b.len() * 24);
-        for h in b.connectivity().chunks(8) {
-            let m = (0..8).min_by_key(|&i| h[i]).expect("eight corners");
-            for t in &tables[m] {
-                conn.extend(t.iter().map(|&l| h[l]));
-            }
-        }
-        out.add_block(ElementKind::Tet4, conn)?;
-    }
-    // Conformity: no face of three elements, and every unmatched tetrahedron face on a boundary face of its own
-    // hexahedron.
-    let mut boundary: BTreeMap<usize, Vec<Vec<usize>>> = BTreeMap::new();
-    let mut n_boundary = 0;
-    for (key, m) in mesh.face_incidence() {
-        if m.len() == 1 {
-            boundary.entry(m[0].element).or_default().push(key);
-            n_boundary += 1;
-        }
-    }
-    let mut n_free = 0;
-    for (key, m) in out.face_incidence() {
-        let hex = m[0].element / 6;
-        let on_boundary = || {
-            boundary
-                .get(&hex)
-                .is_some_and(|qs| qs.iter().any(|q| key.iter().all(|v| q.contains(v))))
-        };
-        if m.len() > 2 || (m.len() == 1 && !on_boundary()) {
-            return Err(invalid(
-                "split_hexahedra",
-                format!(
-                    "element {hex}: its split does not conform with its neighbour at the face through nodes {key:?} \
-                     (the face's smallest node is off the diagonal the split chooses)"
-                ),
-            ));
-        }
-        n_free += usize::from(m.len() == 1);
-    }
-    if n_free != 2 * n_boundary {
-        return Err(invalid(
-            "split_hexahedra",
-            format!("{n_free} boundary triangles for {n_boundary} boundary quadrilaterals"),
-        ));
-    }
-    for name in mesh.node_set_names() {
-        out.add_node_set(name, mesh.node_set(name).expect("listed").to_vec())?;
-    }
-    for name in mesh.element_set_names() {
-        let set = mesh.element_set(name).expect("listed");
-        out.add_element_set(name, set.iter().flat_map(|&e| 6 * e..6 * e + 6).collect())?;
-    }
-    for name in mesh.surface_set_names() {
-        let mut faces = Vec::new();
-        for f in mesh.surface_set(name).expect("listed") {
-            let quad = mesh.face_nodes(*f);
-            let before = faces.len();
-            for element in 6 * f.element..6 * f.element + 6 {
-                for face in 0..ElementKind::Tet4.n_faces() {
-                    let fr = FaceRef { element, face };
-                    if out.face_nodes(fr).iter().all(|v| quad.contains(v)) {
-                        faces.push(fr);
-                    }
-                }
-            }
-            if faces.len() - before != 2 {
-                return Err(invalid(
-                    "split_hexahedra",
-                    format!(
-                        "surface set '{name}': face {} of element {} is covered by {} triangles",
-                        f.face,
-                        f.element,
-                        faces.len() - before
-                    ),
-                ));
-            }
-        }
-        out.add_surface_set(name, faces)?;
-    }
-    Ok(out)
-}
 
 /// Moves mid-edge nodes: for each `m` of `mids` (as [`crate::builders::upgrade_to_tet10`] or
 /// [`crate::hex20::upgrade_to_hex20`] return them), `project(&m, x)` with `x` the node's position gives its new
@@ -520,15 +367,4 @@ where
         out.add_surface_set(name, mesh.surface_set(name).expect("listed").to_vec())?;
     }
     Ok(out)
-}
-
-/// The radial projection of `p` onto the cylinder of `radius` about the axis through `origin` along `axis` (need not be a
-/// unit vector): the axial part of `p - origin` kept, the radial part scaled to length `radius`. A point on the axis gives a
-/// non-finite result (refused by [`project_mid_edge_nodes`]).
-pub fn onto_cylinder(p: Vec3, origin: Vec3, axis: Vec3, radius: f64) -> Vec3 {
-    let a = scale(axis, 1.0 / norm(axis));
-    let d = sub(p, origin);
-    let axial = scale(a, dot(d, a));
-    let radial = sub(d, axial);
-    add(origin, add(axial, scale(radial, radius / norm(radial))))
 }

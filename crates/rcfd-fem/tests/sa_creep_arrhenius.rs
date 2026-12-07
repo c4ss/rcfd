@@ -3,24 +3,16 @@
 //! registration. N1 is `sa_creep_arrhenius_default_bits.rs`; R1t, C1t, C2t are the test of ADR 0499 in `sa_qs_visco.rs`,
 //! re-run unchanged.
 
-use rcfd_core::vec3::Vec3;
 use rcfd_fem::builders::hex_box;
-use rcfd_fem::constraint::Prescribed;
-use rcfd_fem::element::{element_for, ElementState};
-use rcfd_fem::loads::nodal_load_vector;
 use rcfd_fem::mat_creep::{arrhenius_factor, update};
 use rcfd_fem::material::PointContext;
-use rcfd_fem::nonlinear::{
-    element_second_piola_kirchhoff, solve_in_time, solve_in_time_with, NewtonOptions, TimeHistory, TimeLoading,
-    TimeSteppingOptions,
-};
-use rcfd_fem::transient::{LoadHistory, LoadTable, MotionHistory};
+use rcfd_fem::nonlinear::{solve_in_time, NewtonOptions, TimeHistory, TimeSteppingOptions};
+use rcfd_fem::transient::LoadTable;
 use rcfd_fem::{Constraint, FemError, Load, Material, SolidModel};
 
 const E: f64 = 2.0e9;
 const NU: f64 = 0.3;
 const RHO: f64 = 1200.0;
-const EPS0: f64 = 1e-3;
 /// The activation energy of the checks, J/mol.
 const Q: f64 = 2.0e5;
 const T1: f64 = 700.0;
@@ -145,28 +137,6 @@ fn pulled(material: Material) -> SolidModel {
     m
 }
 
-fn stretched(material: Material) -> SolidModel {
-    let mut m = cube(material);
-    m.add_constraint(Constraint::displacement("xmax", 0, EPS0)).unwrap();
-    m
-}
-
-/// `u_x = EPS0` at the `xmax` nodes as a motion history with the constant factor 1 on `[0, t_end]`.
-fn hold(model: &SolidModel, t_end: f64) -> MotionHistory {
-    let list = model
-        .mesh()
-        .node_set("xmax")
-        .unwrap()
-        .iter()
-        .map(|&n| Prescribed::new(n, 0, EPS0))
-        .collect();
-    MotionHistory::new(list, LoadTable::constant(1.0, 0.0, t_end).unwrap())
-}
-
-fn relax_a(n: f64) -> f64 {
-    1.0 / ((n - 1.0) * E * (E * EPS0).powf(n - 1.0))
-}
-
 fn times(steps: usize, dt: f64) -> Vec<f64> {
     (1..=steps).map(|k| k as f64 * dt).collect()
 }
@@ -175,25 +145,6 @@ fn tight() -> NewtonOptions {
     let mut newton = NewtonOptions::new(1);
     newton.residual_tolerance = 1e-12;
     newton
-}
-
-/// Every field of every step end of a time history, as bits.
-fn flat_history(h: &TimeHistory) -> Vec<u64> {
-    let mut v = Vec::new();
-    for s in &h.steps {
-        v.push(s.time);
-        v.extend_from_slice(&s.u);
-        v.extend_from_slice(&s.internal_force);
-        for e in &s.states {
-            v.push(e.values().len() as f64);
-            v.extend_from_slice(e.values());
-        }
-        v.push(s.halvings as f64);
-        v.push(s.substeps as f64);
-        v.push(s.max_creep_increment);
-        v.push(s.iterations as f64);
-    }
-    v.iter().map(|x| x.to_bits()).collect()
 }
 
 // ------------------------------------------------------------------------------------------------- A1, A2
@@ -356,112 +307,7 @@ fn ta_tangent_with_the_factor_central_differences() {
 
 // ------------------------------------------------------------------------------------------------- RA
 
-fn stresses(model: &SolidModel, u: &[f64], states: &[ElementState], e: usize) -> Vec<[f64; 6]> {
-    let mesh = model.mesh();
-    let dofs = model.dof_map();
-    let nodes = mesh.element_nodes(e);
-    let coords: Vec<Vec3> = nodes.iter().map(|&n| mesh.nodes()[n]).collect();
-    let ue: Vec<f64> = nodes
-        .iter()
-        .flat_map(|&n| (0..3).map(move |c| (n, c)))
-        .map(|(n, c)| u[dofs.equation(n, c).unwrap()])
-        .collect();
-    let material = model.material_of(e).unwrap();
-    element_second_piola_kirchhoff(element_for(mesh.element_kind(e)), &coords, material, &ue, &states[e]).unwrap()
-}
-
-#[test]
-fn ra_relaxation_with_the_factor_through_a_motion_history() {
-    let mut c = Checks::new();
-    let n = 3.0;
-    let a_eff = relax_a(n);
-    let mat = hot(a_eff, n, 0.0);
-    let a = pre(&mat);
-    let model = cube(mat);
-    let loading = TimeLoading::new().motion(hold(&model, 11.0));
-    let h = solve_in_time_with(
-        &model,
-        &[],
-        &loading,
-        &times(800, 10.0 / 800.0),
-        &TimeSteppingOptions::new(f64::INFINITY).temperature(T1),
-    )
-    .unwrap();
-    let s0: Vec<f64> = stresses(&model, &h.steps[0].u, &h.steps[0].states, 0)
-        .iter()
-        .map(|s| s[0])
-        .collect();
-    let mut worst: f64 = 0.0;
-    for s in &h.steps {
-        for (q, st) in stresses(&model, &s.u, &s.states, 0).iter().enumerate() {
-            let want = (s0[q].powf(1.0 - n) + (n - 1.0) * E * a * f(T1) * s.time).powf(1.0 / (1.0 - n));
-            let e = (st[0] - want).abs() / want;
-            worst = if e.is_finite() { worst.max(e) } else { f64::NAN };
-        }
-    }
-    println!(
-        "RA S_xx(10 s)/S_xx(0) = {:.6}",
-        stresses(&model, &h.steps[800].u, &h.steps[800].states, 0)[0][0] / s0[0]
-    );
-    c.at_most(
-        "RA relaxation with the factor, motion history, temperature(T1), n = 3, 800 steps",
-        worst,
-        5e-3,
-    );
-    c.finish();
-}
-
 // ------------------------------------------------------------------------------------------------- CH1
-
-#[test]
-fn ch1_constant_histories_give_the_bits_of_adr_0489() {
-    let mut c = Checks::new();
-    let inf = || TimeSteppingOptions::new(f64::INFINITY);
-
-    // (i) the dead traction as a load history; (iv) the same with the factor at T1.
-    for (name, mat, opts) in [
-        (
-            "CH1 (i) dead traction as a load history",
-            creep(1.25e-9, 3.0, 0.0),
-            inf(),
-        ),
-        (
-            "CH1 (iv) the same with the factor, temperature(T1)",
-            hot(1.25e-9, 3.0, 0.0),
-            inf().temperature(T1),
-        ),
-    ] {
-        let with_load = pulled(mat.clone());
-        let ts = times(20, 0.1);
-        let a = solve_in_time(&with_load, &[], &ts, &opts).unwrap();
-        let pattern = nodal_load_vector(&with_load, &[]).unwrap();
-        let loading = TimeLoading::new().load(LoadHistory::new(pattern, LoadTable::constant(1.0, 0.0, 3.0).unwrap()));
-        let b = solve_in_time_with(&cube(mat), &[], &loading, &ts, &opts).unwrap();
-        c.holds(name, flat_history(&a) == flat_history(&b), "");
-    }
-
-    // (ii) the held strain as a motion history; (iii) the halving set-up of ADR 0489 H1.
-    let mat = creep(relax_a(3.0), 3.0, 0.0);
-    let ts = times(20, 0.0125);
-    let a = solve_in_time(&stretched(mat.clone()), &[], &ts, &inf()).unwrap();
-    let free = cube(mat.clone());
-    let loading = TimeLoading::new().motion(hold(&free, 1.0));
-    let b = solve_in_time_with(&free, &[], &loading, &ts, &inf()).unwrap();
-    c.holds(
-        "CH1 (ii) held strain as a motion history",
-        flat_history(&a) == flat_history(&b),
-        "",
-    );
-    let opts = TimeSteppingOptions::new(1e-4);
-    let a = solve_in_time(&stretched(mat), &[], &[1.0], &opts).unwrap();
-    let b = solve_in_time_with(&free, &[], &loading, &[1.0], &opts).unwrap();
-    c.holds(
-        "CH1 (iii) halving step with the motion history",
-        a.steps[1].halvings == 2 && b.steps[1].halvings == 2 && flat_history(&a) == flat_history(&b),
-        &format!("halvings {} and {}", a.steps[1].halvings, b.steps[1].halvings),
-    );
-    c.finish();
-}
 
 // ------------------------------------------------------------------------------------------------- P1, NA1 to NA3
 

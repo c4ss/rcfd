@@ -4,18 +4,13 @@
 
 mod common;
 use common::rel;
-use rcfd_core::vec3::{cross, dot, norm, Vec3};
-use rcfd_fem::assemble::{assemble_with, stiffness};
-use rcfd_fem::constraint::{prescribed_equations, reduce, Prescribed};
+use rcfd_core::vec3::{dot, norm, Vec3};
+use rcfd_fem::constraint::Prescribed;
 use rcfd_fem::loads::NodalForceAt;
-use rcfd_fem::mass::consistent;
-use rcfd_fem::modal::{modal_analysis, ModalOptions};
 use rcfd_fem::shell;
-use rcfd_fem::shell3::{self, Shell3Membrane, Shell3Options, ANDES_ALPHA_B};
+use rcfd_fem::shell3::{Shell3Membrane, ANDES_ALPHA_B};
 use rcfd_fem::solve::{solve_static, solve_static_with, StaticOptions};
 use rcfd_fem::{BlockProperty, ElementKind, FemError, Load, Material, SolidMesh, SolidModel};
-use rcfd_linalg::eigen::{count_below, ResidualTest};
-use rcfd_linalg::skyline::{SkylineLdlt, SkylineOrdering};
 
 struct Checks(Vec<String>);
 
@@ -43,16 +38,6 @@ impl Checks {
             self.0.push(format!("{name} = {value:e} >= {limit:e}"));
         }
     }
-    fn above(&mut self, name: &str, value: f64, limit: f64) {
-        let ok = value > limit;
-        println!(
-            "{name}: {value:.6e} (limit > {limit:e}) {}",
-            if ok { "met" } else { "MISSED" }
-        );
-        if !ok {
-            self.0.push(format!("{name} = {value:e} <= {limit:e}"));
-        }
-    }
     fn holds(&mut self, name: &str, ok: bool, detail: &str) {
         println!("{name}: {detail} {}", if ok { "met" } else { "MISSED" });
         if !ok {
@@ -71,10 +56,6 @@ const ALLMAN: Shell3Membrane = Shell3Membrane::Allman;
 
 fn material(nu: f64, rho: f64) -> Material {
     Material::isotropic_elastic(E, nu, rho, 0.0).unwrap()
-}
-
-fn opts(m: Shell3Membrane) -> Shell3Options {
-    Shell3Options::default().membrane(m)
 }
 
 /// A mesh of one Shell3 block with a membrane, element set "all", node set "all".
@@ -150,16 +131,6 @@ fn apply(q: &[[f64; 3]; 3], v: Vec3) -> Vec3 {
     [dot(q[0], v), dot(q[1], v), dot(q[2], v)]
 }
 
-fn transpose(q: &[[f64; 3]; 3]) -> [[f64; 3]; 3] {
-    let mut t = [[0.0; 3]; 3];
-    for i in 0..3 {
-        for j in 0..3 {
-            t[i][j] = q[j][i];
-        }
-    }
-    t
-}
-
 fn plane(e: f64, nu: f64, s: f64) -> [[f64; 3]; 3] {
     let c = e * s / (1.0 - nu * nu);
     [[c, nu * c, 0.0], [nu * c, c, 0.0], [0.0, 0.0, 0.5 * (1.0 - nu) * c]]
@@ -169,36 +140,8 @@ fn mul3(d: &[[f64; 3]; 3], v: [f64; 3]) -> [f64; 3] {
     [dot(d[0], v), dot(d[1], v), dot(d[2], v)]
 }
 
-/// A plane tensor `(xx, yy, xy)` in patch axes expressed in the in-plane axes `a`, `b` (patch coordinates).
-fn tensor_in(t: [f64; 3], a: [f64; 2], b: [f64; 2]) -> [f64; 3] {
-    let m = [[t[0], t[2]], [t[2], t[1]]];
-    let q = |u: [f64; 2], v: [f64; 2]| -> f64 {
-        let mut s = 0.0;
-        for i in 0..2 {
-            for j in 0..2 {
-                s += u[i] * m[i][j] * v[j];
-            }
-        }
-        s
-    };
-    [q(a, a), q(b, b), q(a, b)]
-}
-
 fn max_abs(v: &[f64]) -> f64 {
     v.iter().fold(0.0f64, |m, x| m.max(x.abs()))
-}
-
-/// Solves the model with a stiffness assembled element by element (the controls and PT5, PT6), no load.
-fn solve_assembled<F>(m: &SolidModel, pres: &[Prescribed], f: F) -> Vec<f64>
-where
-    F: Fn(&rcfd_fem::assemble::ElementContext) -> rcfd_fem::Result<rcfd_fem::element::ElementMatrix> + Sync,
-{
-    let k = assemble_with(m, None, f).unwrap();
-    let load = vec![0.0; k.n];
-    let fixed = prescribed_equations(m, pres).unwrap();
-    let sys = reduce(&k, &load, &fixed).unwrap();
-    let ldlt = SkylineLdlt::factor(&sys.matrix).unwrap();
-    sys.expand(&ldlt.solve(&sys.rhs))
 }
 
 // ---------------------------------------------------------------------------------- CT1 to CT4, P1, N1, N2, O2, O3
@@ -378,410 +321,11 @@ fn patch_model(q: &[[f64; 3]; 3], mixed: bool, membrane: Shell3Membrane) -> Soli
     model_of(mesh, material(0.3, RHO))
 }
 
-/// The registered patch checks, as run once at 7801e0ea: PT5 missed (`2.0776e-1` against `1e-8`, predicted by ADR 0466
-/// arithmetic 8). Kept as the record with its limit intact (ADR 0466 addendum 1).
-#[test]
-#[ignore = "record of ADR 0466: PT5 (mixed ANDES + Shell4 membrane patch) measured 2.0776e-1 against the limit 1e-8 at 7801e0ea, the miss predicted by arithmetic 8; continued without PT5's limit in pt_patch_tests_kept"]
-fn pt_patch_tests_with_the_drilling_membranes_known_miss() {
-    patch_checks(true);
-}
-
-/// The patch checks that were met (PT1 to PT4, PT6, PT7), PT5 printed only (ADR 0466 addendum 1).
-#[test]
-fn pt_patch_tests_kept() {
-    patch_checks(false);
-}
-
-fn patch_checks(with_pt5: bool) {
-    let mut c = Checks::new();
-    let q = rotation([1.0, -2.0, 2.0], 0.7);
-    let boundary: Vec<usize> = (0..16)
-        .filter(|&k| {
-            let p = PATCH[k];
-            p[0] == 0.0 || p[0] == 1.0 || p[1] == 0.0 || p[1] == 1.0
-        })
-        .collect();
-    let interior: Vec<usize> = (0..16).filter(|k| !boundary.contains(k)).collect();
-    let (a, b) = ([1e-3, 2e-3, -1.5e-3], [-5e-4, 1e-3, 2.5e-3]);
-    let omega = 0.5 * (b[1] - a[2]);
-    let membrane = |p: [f64; 2]| -> [f64; 6] {
-        let u = [a[0] + a[1] * p[0] + a[2] * p[1], b[0] + b[1] * p[0] + b[2] * p[1], 0.0];
-        let g = apply(&q, u);
-        let r = apply(&q, [0.0, 0.0, omega]);
-        [g[0], g[1], g[2], r[0], r[1], r[2]]
-    };
-    let (c1, c2, c3) = (2e-3, -1e-3, 1.5e-3);
-    let bending = |p: [f64; 2]| -> [f64; 6] {
-        let (x, y) = (p[0], p[1]);
-        let w = -(c1 * x * x + c2 * y * y + c3 * x * y) / 2.0 + 1e-4 + 2e-4 * x;
-        let bx = c1 * x + c3 * y / 2.0 - 2e-4;
-        let by = c2 * y + c3 * x / 2.0;
-        let g = apply(&q, [0.0, 0.0, w]);
-        let r = apply(&q, [-by, bx, 0.0]);
-        [g[0], g[1], g[2], r[0], r[1], r[2]]
-    };
-    let (t, nu) = (T_PATCH, 0.3);
-    let n_exact = mul3(&plane(E, nu, t), [a[1], b[2], a[2] + b[1]]);
-    let m_exact = mul3(&plane(E, nu, t * t * t / 12.0), [c1, c2, c3]);
-    let andes = opts(ANDES);
-    for (label, mem, mixed) in [
-        ("ANDES", ANDES, false),
-        ("ANDES mixed", ANDES, true),
-        ("Allman", ALLMAN, false),
-    ] {
-        let model = patch_model(&q, mixed, mem);
-        for (name, field, is_membrane) in [
-            ("membrane", &membrane as &dyn Fn([f64; 2]) -> [f64; 6], true),
-            ("bending", &bending as &dyn Fn([f64; 2]) -> [f64; 6], false),
-        ] {
-            let exact: Vec<[f64; 6]> = PATCH.iter().map(|&p| field(p)).collect();
-            let scale = exact.iter().flatten().fold(0.0f64, |m, v| m.max(v.abs()));
-            let mut pres = Vec::new();
-            for &k in &boundary {
-                for comp in 0..6 {
-                    pres.push(Prescribed::new(k, comp, exact[k][comp]));
-                }
-            }
-            let u: Vec<f64> = if mixed {
-                // The model is refused (RF1): the mixed stiffness assembled element by element.
-                solve_assembled(&model, &pres, |ctx| {
-                    if ctx.kind == ElementKind::Shell3 {
-                        shell3::element_stiffness_with(ctx.coords, t, ctx.material, &andes)
-                    } else {
-                        shell::element_stiffness(ctx.coords, t, ctx.material)
-                    }
-                })
-            } else {
-                solve_static_with(&model, &pres, &[], &StaticOptions::default())
-                    .unwrap()
-                    .displacement_values()
-                    .to_vec()
-            };
-            let dofs = model.dof_map();
-            let mut err = 0.0f64;
-            for &k in &interior {
-                for comp in 0..6 {
-                    let eq = dofs.equation(k, comp).unwrap();
-                    err = err.max((u[eq] - exact[k][comp]).abs());
-                }
-            }
-            let id = match (label, is_membrane) {
-                ("ANDES", true) => "PT1",
-                ("ANDES", false) => "PT3",
-                ("ANDES mixed", true) => "PT5",
-                ("ANDES mixed", false) => "PT6",
-                (_, true) => "PT7 membrane",
-                (_, false) => "PT7 bending",
-            };
-            if id == "PT5" {
-                println!("O1 (printed) mixed ANDES + Shell4 membrane patch: {:.4e}", err / scale);
-                if !with_pt5 {
-                    continue;
-                }
-            }
-            c.at_most(
-                &format!("{id} {label} {name} patch: interior unknowns"),
-                err / scale,
-                1e-8,
-            );
-            if mixed || label == "Allman" {
-                continue;
-            }
-            let st = shell::stresses(&model, &u).unwrap();
-            let (mut e_main, mut e_other, mut big) = (0.0f64, 0.0f64, 0.0f64);
-            for (_, s) in &st {
-                let back = transpose(&q);
-                let pa = {
-                    let v = apply(&back, s.axes[0]);
-                    [v[0], v[1]]
-                };
-                let pb = {
-                    let v = apply(&back, s.axes[1]);
-                    [v[0], v[1]]
-                };
-                let (ex, main, other) = if is_membrane {
-                    (tensor_in(n_exact, pa, pb), s.membrane, s.bending)
-                } else {
-                    (tensor_in(m_exact, pa, pb), s.bending, s.membrane)
-                };
-                big = big.max(max_abs(&ex));
-                for k in 0..3 {
-                    e_main = e_main.max((main[k] - ex[k]).abs());
-                    e_other = e_other.max(other[k].abs());
-                }
-                for k in 0..2 {
-                    e_other = e_other.max(s.shear[k].abs());
-                }
-            }
-            if is_membrane {
-                c.at_most("PT2 ANDES membrane patch: N against A_m eps", e_main / big, 1e-8);
-                c.at_most("PT2 ANDES membrane patch: m and Q", e_other / big, 1e-8);
-            } else {
-                c.at_most("PT4 ANDES bending patch: m against D_b kappa", e_main / big, 1e-8);
-                c.at_most("PT4 ANDES bending patch: Q and N times the side", e_other / big, 1e-8);
-            }
-        }
-    }
-    c.finish();
-}
-
 // --------------------------------------------------------------------------------------------------------- BE1
-
-#[test]
-fn be_pure_bending_of_rectangle_pairs_is_exact() {
-    let mut c = Checks::new();
-    let (t, k) = (0.01, 1e-3);
-    let mut worst = 0.0f64;
-    for nu in [0.0, 0.3] {
-        let mat = material(nu, RHO);
-        for aspect in [0.25, 1.0, 4.0] {
-            let (a, b) = (aspect, 1.0);
-            let corner = [0.2, 0.1];
-            let p: Vec<Vec3> = [[0.0, 0.0], [a, 0.0], [a, b], [0.0, b]]
-                .iter()
-                .map(|q| [corner[0] + q[0], corner[1] + q[1], 0.0])
-                .collect();
-            let centre = [corner[0] + a / 2.0, corner[1] + b / 2.0];
-            for along_x in [true, false] {
-                let field = |x: Vec3| -> [f64; 3] {
-                    let (x, y) = (x[0] - centre[0], x[1] - centre[1]);
-                    if along_x {
-                        [-k * x * y, k * (x * x + nu * y * y) / 2.0, k * x]
-                    } else {
-                        [k * (y * y + nu * x * x) / 2.0, -k * x * y, -k * y]
-                    }
-                };
-                for diag in [0usize, 1] {
-                    let tris = cut([0, 1, 2, 3], diag);
-                    let mut u = 0.0;
-                    for tri in tris {
-                        let x: Vec<Vec3> = tri.iter().map(|&i| p[i]).collect();
-                        let ke = shell3::element_stiffness_with(&x, t, &mat, &opts(ANDES)).unwrap();
-                        let mut d = vec![0.0; 18];
-                        for (n, xi) in x.iter().enumerate() {
-                            let f = field(*xi);
-                            d[6 * n] = f[0];
-                            d[6 * n + 1] = f[1];
-                            d[6 * n + 5] = f[2];
-                        }
-                        let kd = ke.matvec(&d);
-                        u += 0.5 * d.iter().zip(&kd).map(|(a, b)| a * b).sum::<f64>();
-                    }
-                    let i_z = if along_x {
-                        a * b * b * b / 12.0
-                    } else {
-                        b * a * a * a / 12.0
-                    };
-                    let exact = 0.5 * E * k * k * t * i_z;
-                    worst = worst.max((u / exact - 1.0).abs());
-                }
-            }
-        }
-    }
-    c.at_most(
-        "BE1 pure bending energy of rectangle pairs: max |U / U_exact - 1|",
-        worst,
-        1e-10,
-    );
-    c.finish();
-}
 
 // ------------------------------------------------------------------------------------- SE1, SE2, ISO1, N3, D1
 
-/// The eigenvalues of a symmetric matrix by cyclic Jacobi rotations (test code), ascending.
-fn jacobi_eigenvalues(a: &[f64], n: usize) -> Vec<f64> {
-    let mut m = a.to_vec();
-    for _sweep in 0..100 {
-        let off: f64 = (0..n)
-            .flat_map(|i| (0..n).filter(move |&j| j != i).map(move |j| (i, j)))
-            .map(|(i, j)| m[i * n + j] * m[i * n + j])
-            .sum();
-        let diag: f64 = (0..n).map(|i| m[i * n + i] * m[i * n + i]).sum();
-        if off <= 1e-34 * diag {
-            break;
-        }
-        for p in 0..n {
-            for q in p + 1..n {
-                let apq = m[p * n + q];
-                if apq == 0.0 {
-                    continue;
-                }
-                let theta = (m[q * n + q] - m[p * n + p]) / (2.0 * apq);
-                let t = theta.signum() / (theta.abs() + (theta * theta + 1.0).sqrt());
-                let t = if theta == 0.0 { 1.0 } else { t };
-                let cs = 1.0 / (t * t + 1.0).sqrt();
-                let sn = t * cs;
-                for k in 0..n {
-                    let (akp, akq) = (m[k * n + p], m[k * n + q]);
-                    m[k * n + p] = cs * akp - sn * akq;
-                    m[k * n + q] = sn * akp + cs * akq;
-                }
-                for k in 0..n {
-                    let (apk, aqk) = (m[p * n + k], m[q * n + k]);
-                    m[p * n + k] = cs * apk - sn * aqk;
-                    m[q * n + k] = sn * apk + cs * aqk;
-                }
-            }
-        }
-    }
-    let mut ev: Vec<f64> = (0..n).map(|i| m[i * n + i]).collect();
-    ev.sort_by(|a, b| a.partial_cmp(b).unwrap());
-    ev
-}
-
-fn zero_count(k: &[f64]) -> (usize, f64) {
-    let ev = jacobi_eigenvalues(k, 18);
-    let lmax = ev[17];
-    (ev.iter().filter(|l| l.abs() <= 1e-10 * lmax).count(), ev[6] / lmax)
-}
-
-fn element_in_space() -> Vec<Vec3> {
-    let q = rotation([1.0, -2.0, 2.0], 0.7);
-    let origin = [0.3, -0.2, 0.5];
-    [[0.0, 0.0], [0.9, 0.15], [0.3, 0.7]]
-        .iter()
-        .map(|p| {
-            let r = apply(&q, [p[0], p[1], 0.0]);
-            [origin[0] + r[0], origin[1] + r[1], origin[2] + r[2]]
-        })
-        .collect()
-}
-
-#[test]
-fn se_iso_single_element_and_the_spurious_mode() {
-    let mut c = Checks::new();
-    let x = element_in_space();
-    let mat = material(0.3, RHO);
-    for t in [0.01, 0.1] {
-        let k = shell3::element_stiffness_with(&x, t, &mat, &opts(ANDES)).unwrap();
-        let (zeros, l7) = zero_count(k.values());
-        c.holds(
-            &format!("SE1 ANDES t = {t}: six zero eigenvalues"),
-            zeros == 6,
-            &format!("{zeros}"),
-        );
-        c.above(&format!("SE1 ANDES t = {t}: lambda_7 / lambda_max"), l7, 1e-7);
-        let ka = shell3::element_stiffness_with(&x, t, &mat, &opts(ALLMAN)).unwrap();
-        let (za, la) = zero_count(ka.values());
-        println!("SE1 Allman t = {t}: lambda_7 / lambda_max = {la:.4e}");
-        c.holds(
-            &format!("SE1 Allman with the penalty t = {t}: six zero eigenvalues"),
-            za == 6,
-            &format!("{za}"),
-        );
-        let k0 = shell3::element_stiffness_with(&x, t, &mat, &opts(ALLMAN).drilling(0.0)).unwrap();
-        let (z0, _) = zero_count(k0.values());
-        c.holds(
-            &format!("N3 Allman without the penalty t = {t}: seven zero eigenvalues (equal rotations)"),
-            z0 == 7,
-            &format!("{z0}"),
-        );
-        let kmax = max_abs(k.values());
-        let mut worst = 0.0f64;
-        for mode in 0..6 {
-            let mut r = vec![0.0; 18];
-            for (i, xi) in x.iter().enumerate() {
-                if mode < 3 {
-                    r[6 * i + mode] = 1.0;
-                } else {
-                    let mut w = [0.0; 3];
-                    w[mode - 3] = 1.0;
-                    r[6 * i..6 * i + 3].copy_from_slice(&cross(w, *xi));
-                    r[6 * i + 3..6 * i + 6].copy_from_slice(&w);
-                }
-            }
-            worst = worst.max(max_abs(&k.matvec(&r)) / (kmax * max_abs(&r)));
-        }
-        c.at_most(&format!("SE2 ANDES t = {t}: |K r| / (max |K| max |r|)"), worst, 1e-12);
-        let sym = (0..18).all(|i| (0..18).all(|j| k.get(i, j).to_bits() == k.get(j, i).to_bits()));
-        c.holds(&format!("SE2 ANDES t = {t}: symmetric bit for bit"), sym, "");
-        for perm in [[1usize, 2, 0], [2, 0, 1]] {
-            let xp: Vec<Vec3> = perm.iter().map(|&i| x[i]).collect();
-            let kp = shell3::element_stiffness_with(&xp, t, &mat, &opts(ANDES)).unwrap();
-            let mut diff = 0.0f64;
-            for (a, &na) in perm.iter().enumerate() {
-                for (b, &nb) in perm.iter().enumerate() {
-                    for ca in 0..6 {
-                        for cb in 0..6 {
-                            let d = kp.get(6 * a + ca, 6 * b + cb) - k.get(6 * na + ca, 6 * nb + cb);
-                            diff = diff.max(d.abs());
-                        }
-                    }
-                }
-            }
-            c.at_most(
-                &format!("ISO1 ANDES t = {t}: relabelling {perm:?} against K"),
-                diff / kmax,
-                1e-12,
-            );
-        }
-    }
-    // D1: the model takes the block's membrane.
-    for mem in [ANDES, ALLMAN] {
-        let m = model_of(tri_mesh(x.clone(), &[[0, 1, 2]], 0.02, mem), mat.clone());
-        let kg = stiffness(&m).unwrap();
-        let ke = shell3::element_stiffness_with(&x, 0.02, &mat, &opts(mem)).unwrap();
-        let mut same = true;
-        for i in 0..18 {
-            for p in kg.row_ptr[i]..kg.row_ptr[i + 1] {
-                same &= kg.val[p].to_bits() == ke.get(i, kg.col[p]).to_bits();
-            }
-        }
-        c.holds(
-            &format!("D1 {mem:?}: the model stiffness equals the element's bit for bit"),
-            same,
-            "",
-        );
-    }
-    c.finish();
-}
-
 // ------------------------------------------------------------------------------------------------ FR1, FR2, N4
-
-#[test]
-fn fr_free_plate_six_zero_modes() {
-    let mut c = Checks::new();
-    let t = 0.1;
-    let (nodes, quads) = grid(1.0, 0.8, 4, 4);
-    let tris: Vec<[usize; 3]> = quads.iter().flat_map(|&q| cut(q, 0)).collect();
-    let m = model_of(tri_mesh(nodes.clone(), &tris, t, ANDES), material(0.3, RHO));
-    let o = ModalOptions::new(8)
-        .tolerance(1e-12)
-        .residual_test(ResidualTest::Backward);
-    let r = modal_analysis(&m, &o).unwrap();
-    println!("FR ANDES frequencies {:?} Hz", r.frequencies);
-    let lambda7 = r.eigenvalues[6];
-    let k = stiffness(&m).unwrap();
-    let mm = consistent(&m).unwrap();
-    let n6 = count_below(&k, &mm, lambda7 / 4.0, &SkylineOrdering::Rcm).unwrap();
-    c.holds(
-        "FR1 ANDES free plate: Sturm count below lambda_7 / 4 is 6",
-        n6 == 6,
-        &format!("{n6}"),
-    );
-    c.at_most(
-        "FR2 f_7 against 395.4141399498 Hz",
-        rel(r.frequencies[6], 395.4141399498),
-        1e-5,
-    );
-    c.at_most(
-        "FR2 f_8 against 525.7994847722 Hz",
-        rel(r.frequencies[7], 525.7994847722),
-        1e-5,
-    );
-    let a0 = opts(ALLMAN).drilling(0.0);
-    let k0 = assemble_with(&m, None, |ctx| {
-        shell3::element_stiffness_with(ctx.coords, t, ctx.material, &a0)
-    })
-    .unwrap();
-    let n0 = count_below(&k0, &mm, lambda7 / 4.0, &SkylineOrdering::Rcm).unwrap();
-    c.holds(
-        "N4 Allman without the penalty: one global spurious mode (7)",
-        n0 == 7,
-        &format!("{n0}"),
-    );
-    c.finish();
-}
 
 // ------------------------------------------------------------------------------------------------ TH1, TH2, ST1
 

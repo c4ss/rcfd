@@ -8,16 +8,13 @@ use common::{bits, dot};
 use rcfd_fem::assemble::stiffness;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::constraint::Prescribed;
-use rcfd_fem::element::{element_for, ElementState};
-use rcfd_fem::harmonic_direct::ModulusTable;
+use rcfd_fem::element::ElementState;
 use rcfd_fem::mass::consistent;
-use rcfd_fem::mat_visco::{self, complex_moduli, modulus_table, shift_factor, GAS_CONSTANT};
+use rcfd_fem::mat_visco::{self};
 use rcfd_fem::material::{MaterialAxes, PointContext, PronyTerm, TimeTemperatureShift};
 use rcfd_fem::modal::{modal_analysis, ModalOptions};
 use rcfd_fem::nl_transient::{Integrator as NlIntegrator, NlTransientOptions, NlTransientState};
-use rcfd_fem::nonlinear::{
-    element_second_piola_kirchhoff, initial_states, solve, solve_from, solve_from_at, Equilibrium, NewtonOptions,
-};
+use rcfd_fem::nonlinear::{initial_states, solve, solve_from_at, Equilibrium, NewtonOptions};
 use rcfd_fem::solve::{solve_static, StaticOptions};
 use rcfd_fem::transient::{Integrator, TransientOptions};
 use rcfd_fem::{Constraint, FemError, Material, SolidModel};
@@ -145,12 +142,6 @@ fn unequal() -> Material {
     Material::viscoelastic(base(NU), terms, None).unwrap()
 }
 
-/// `E(t) = E_inf + sum E_i exp(-t/tau_i)`, `E_i = w_i E_0`.
-fn relaxation(w: &[f64], tau: &[f64], t: f64) -> f64 {
-    let einf = E0 * (1.0 - w.iter().sum::<f64>());
-    einf + w.iter().zip(tau).map(|(wi, ti)| E0 * wi * (-t / ti).exp()).sum::<f64>()
-}
-
 fn uniaxial(eps: f64, nu: f64) -> [f64; 6] {
     [eps, -nu * eps, -nu * eps, 0.0, 0.0, 0.0]
 }
@@ -194,29 +185,6 @@ fn pull(model: &SolidModel, value: f64, u: &mut [f64]) -> Vec<Prescribed> {
         .collect()
 }
 
-/// The second Piola-Kirchhoff stresses at the points of element 0 for `u` and the committed `state` (default context: the
-/// committed stress).
-fn stresses(model: &SolidModel, u: &[f64], state: &ElementState) -> Vec<[f64; 6]> {
-    let mesh = model.mesh();
-    let dofs = model.dof_map();
-    let nodes = mesh.element_nodes(0);
-    let coords: Vec<[f64; 3]> = nodes.iter().map(|&n| mesh.nodes()[n]).collect();
-    let ue: Vec<f64> = nodes
-        .iter()
-        .flat_map(|&n| (0..3).map(move |c| (n, c)))
-        .map(|(n, c)| u[dofs.equation(n, c).unwrap()])
-        .collect();
-    let material = &model.materials()[0].1;
-    element_second_piola_kirchhoff(element_for(mesh.element_kind(0)), &coords, material, &ue, state).unwrap()
-}
-
-/// The Green-Lagrange `E_xx` of the homogeneous stretch of the unit cube.
-fn exx(model: &SolidModel, u: &[f64]) -> f64 {
-    let (_, q) = set_x_equations(model, "xmax")[0];
-    let a = u[q];
-    a + 0.5 * a * a
-}
-
 fn tight() -> NewtonOptions {
     let mut o = NewtonOptions::new(1);
     o.residual_tolerance = 1e-13;
@@ -252,223 +220,6 @@ fn cube_history(
 }
 
 // ------------------------------------------------------------------------------------------------- R1, R1m, R2, N3
-
-#[test]
-#[ignore = "record of the registered run of ADR 0485 (commit bf383d20): R1, R1m, R2 met; N3 set-up defective (the bits moved by one unit in the last place through the Newton correction of rounding size); corrected by amendment 1 as r1_r1m_r2_relaxation and n3b_no_time_no_relaxation"]
-fn r1_r1m_r2_n3_relaxation() {
-    let mut c = Checks::new();
-    let eps0 = 1e-3;
-    // R1: one Hex8, the strain step, 100 increments of 0.02 s.
-    let model = cube(three());
-    let mut worst: f64 = 0.0;
-    let mut count = 0;
-    cube_history(
-        &model,
-        |_| eps0,
-        100,
-        0.02,
-        &tight(),
-        ctx,
-        |t, u, states, _| {
-            let e = exx(&model, u);
-            let want = e * relaxation(&W3, &TAU3, t);
-            for s in stresses(&model, u, &states[0]) {
-                worst = worst.max((s[0] - want).abs() / (E0 * e));
-                count += 1;
-            }
-        },
-    );
-    c.holds("R1 set-up", count == 101 * 8, &format!("{count} point values"));
-    c.at_most("R1 relaxation of one element, three branches", worst, 1e-10);
-
-    // R1m: the material point.
-    let m = three();
-    let mut state = vec![0.0; m.state_size()];
-    let strain = uniaxial(eps0, NU);
-    let mut worst: f64 = 0.0;
-    for k in 0..=100 {
-        let (t, h) = if k == 0 { (0.0, 0.0) } else { (k as f64 * 0.02, 0.02) };
-        let up = mat_visco::update(&m, &strain, &state, &ctx(t, h)).unwrap();
-        state = up.state;
-        worst = worst.max((up.stress[0] - eps0 * relaxation(&W3, &TAU3, t)).abs() / (E0 * eps0));
-    }
-    c.at_most("R1m relaxation at the material point", worst, 1e-10);
-
-    // R2: unequal weights, an arbitrary strain step.
-    let m = unequal();
-    let terms = unequal_terms();
-    let g0 = E0 / (2.0 * (1.0 + NU));
-    let k0 = E0 / (3.0 * (1.0 - 2.0 * NU));
-    let eps = [1e-3, -2e-4, 3e-4, 5e-4, -1e-4, 2e-4];
-    let tr = eps[0] + eps[1] + eps[2];
-    let mut state = vec![0.0; m.state_size()];
-    let mut worst: f64 = 0.0;
-    let mut scale: f64 = 0.0;
-    for k in 0..=100 {
-        let (t, h) = if k == 0 { (0.0, 0.0) } else { (k as f64 * 0.05, 0.05) };
-        let up = mat_visco::update(&m, &eps, &state, &ctx(t, h)).unwrap();
-        state = up.state;
-        let gt = g0
-            * (1.0 - terms.iter().map(|x| x.0).sum::<f64>()
-                + terms.iter().map(|x| x.0 * (-t / x.2).exp()).sum::<f64>());
-        let kt = k0
-            * (1.0 - terms.iter().map(|x| x.1).sum::<f64>()
-                + terms.iter().map(|x| x.1 * (-t / x.2).exp()).sum::<f64>());
-        let mut want = [0.0; 6];
-        for i in 0..3 {
-            want[i] = 2.0 * gt * (eps[i] - tr / 3.0) + kt * tr;
-        }
-        for i in 3..6 {
-            want[i] = gt * eps[i];
-        }
-        if k == 0 {
-            scale = want.iter().fold(0.0, |a: f64, b| a.max(b.abs()));
-        }
-        for i in 0..6 {
-            worst = worst.max((up.stress[i] - want[i]).abs());
-        }
-    }
-    c.at_most("R2 unequal weights, strain step", worst / scale, 1e-10);
-
-    // N3: through solve_from (the default context, no time) the stress does not relax.
-    let n = model.dof_map().n_equations();
-    let mut u = vec![0.0; n];
-    let pres = pull(&model, eps0, &mut u);
-    let load = vec![0.0; n];
-    let mut states = initial_states(&model).unwrap();
-    let mut first = Vec::new();
-    let mut last = Vec::new();
-    for k in 0..6 {
-        let eq = solve_from(&model, &pres, &load, &u, &states, &tight(), &[]).unwrap();
-        u = eq.u;
-        states = eq.states;
-        let s: Vec<f64> = stresses(&model, &u, &states[0]).iter().map(|s| s[0]).collect();
-        if k == 0 {
-            first = s;
-        } else {
-            last = s;
-        }
-    }
-    c.holds(
-        "N3 no time, no relaxation",
-        bits(&first) == bits(&last),
-        &format!(
-            "S_xx {:e} after the step, {:e} after five increments",
-            first[0], last[0]
-        ),
-    );
-    c.finish();
-}
-
-#[test]
-fn r1_r1m_r2_relaxation() {
-    let mut c = Checks::new();
-    let eps0 = 1e-3;
-    // R1: one Hex8, the strain step, 100 increments of 0.02 s.
-    let model = cube(three());
-    let mut worst: f64 = 0.0;
-    let mut count = 0;
-    cube_history(
-        &model,
-        |_| eps0,
-        100,
-        0.02,
-        &tight(),
-        ctx,
-        |t, u, states, _| {
-            let e = exx(&model, u);
-            let want = e * relaxation(&W3, &TAU3, t);
-            for s in stresses(&model, u, &states[0]) {
-                worst = worst.max((s[0] - want).abs() / (E0 * e));
-                count += 1;
-            }
-        },
-    );
-    c.holds("R1 set-up", count == 101 * 8, &format!("{count} point values"));
-    c.at_most("R1 relaxation of one element, three branches", worst, 1e-10);
-
-    // R1m: the material point.
-    let m = three();
-    let mut state = vec![0.0; m.state_size()];
-    let strain = uniaxial(eps0, NU);
-    let mut worst: f64 = 0.0;
-    for k in 0..=100 {
-        let (t, h) = if k == 0 { (0.0, 0.0) } else { (k as f64 * 0.02, 0.02) };
-        let up = mat_visco::update(&m, &strain, &state, &ctx(t, h)).unwrap();
-        state = up.state;
-        worst = worst.max((up.stress[0] - eps0 * relaxation(&W3, &TAU3, t)).abs() / (E0 * eps0));
-    }
-    c.at_most("R1m relaxation at the material point", worst, 1e-10);
-
-    // R2: unequal weights, an arbitrary strain step.
-    let m = unequal();
-    let terms = unequal_terms();
-    let g0 = E0 / (2.0 * (1.0 + NU));
-    let k0 = E0 / (3.0 * (1.0 - 2.0 * NU));
-    let eps = [1e-3, -2e-4, 3e-4, 5e-4, -1e-4, 2e-4];
-    let tr = eps[0] + eps[1] + eps[2];
-    let mut state = vec![0.0; m.state_size()];
-    let mut worst: f64 = 0.0;
-    let mut scale: f64 = 0.0;
-    for k in 0..=100 {
-        let (t, h) = if k == 0 { (0.0, 0.0) } else { (k as f64 * 0.05, 0.05) };
-        let up = mat_visco::update(&m, &eps, &state, &ctx(t, h)).unwrap();
-        state = up.state;
-        let gt = g0
-            * (1.0 - terms.iter().map(|x| x.0).sum::<f64>()
-                + terms.iter().map(|x| x.0 * (-t / x.2).exp()).sum::<f64>());
-        let kt = k0
-            * (1.0 - terms.iter().map(|x| x.1).sum::<f64>()
-                + terms.iter().map(|x| x.1 * (-t / x.2).exp()).sum::<f64>());
-        let mut want = [0.0; 6];
-        for i in 0..3 {
-            want[i] = 2.0 * gt * (eps[i] - tr / 3.0) + kt * tr;
-        }
-        for i in 3..6 {
-            want[i] = gt * eps[i];
-        }
-        if k == 0 {
-            scale = want.iter().fold(0.0, |a: f64, b| a.max(b.abs()));
-        }
-        for i in 0..6 {
-            worst = worst.max((up.stress[i] - want[i]).abs());
-        }
-    }
-    c.at_most("R2 unequal weights, strain step", worst / scale, 1e-10);
-
-    c.finish();
-}
-
-#[test]
-fn n3b_no_time_no_relaxation() {
-    let mut c = Checks::new();
-    let eps0 = 1e-3;
-    let model = cube(three());
-    // N3: through solve_from (the default context, no time) the stress does not relax.
-    let n = model.dof_map().n_equations();
-    let mut u = vec![0.0; n];
-    let pres = pull(&model, eps0, &mut u);
-    let load = vec![0.0; n];
-    let mut states = initial_states(&model).unwrap();
-    let mut first = Vec::new();
-    let mut worst: f64 = 0.0;
-    for k in 0..6 {
-        let eq = solve_from(&model, &pres, &load, &u, &states, &tight(), &[]).unwrap();
-        u = eq.u;
-        states = eq.states;
-        let s: Vec<f64> = stresses(&model, &u, &states[0]).iter().map(|s| s[0]).collect();
-        if k == 0 {
-            first = s;
-        } else {
-            for (a, b) in s.iter().zip(&first) {
-                worst = worst.max((a - b).abs() / b);
-            }
-        }
-    }
-    // ADR 0485 amendment 1: the relative change, not the bits (the Newton correction of rounding size moves the strain).
-    c.at_most("N3b no time, no relaxation", worst, 1e-12);
-    c.finish();
-}
 
 // ------------------------------------------------------------------------------------------------- C1, C2, C1m, C2m
 
@@ -551,70 +302,6 @@ fn c1_c2_creep_of_the_standard_solid() {
 }
 
 // ------------------------------------------------------------------------------------------------- M1, M2, M3
-
-#[test]
-fn m1_m2_m3_complex_modulus() {
-    let mut c = Checks::new();
-    let m = three();
-    let einf = E0 * (1.0 - W3.iter().sum::<f64>());
-    let mut worst: f64 = 0.0;
-    for k in 0..=60 {
-        let om = 10f64.powf(-3.0 + k as f64 / 10.0) / TAU3[1];
-        let y = complex_moduli(&m, om, None).unwrap().young;
-        let mut ep = einf;
-        let mut epp = 0.0;
-        for (wi, ti) in W3.iter().zip(&TAU3) {
-            let ei = wi * E0;
-            ep += ei * om * om * ti * ti / (1.0 + om * om * ti * ti);
-            epp += ei * om * ti / (1.0 + om * om * ti * ti);
-        }
-        let mag = (ep * ep + epp * epp).sqrt();
-        worst = worst.max((y.re - ep).abs().max((y.im - epp).abs()) / mag);
-    }
-    c.at_most(
-        "M1 E' and E'' of the three-branch material, 61 frequencies",
-        worst,
-        1e-13,
-    );
-
-    let m = unequal();
-    let terms = unequal_terms();
-    let g0 = E0 / (2.0 * (1.0 + NU));
-    let k0 = E0 / (3.0 * (1.0 - 2.0 * NU));
-    let mut worst: f64 = 0.0;
-    for k in 0..=60 {
-        let om = 10f64.powf(-3.0 + k as f64 / 10.0) / 0.1;
-        let cm = complex_moduli(&m, om, None).unwrap();
-        for (modulus, m0, pick) in [(cm.shear, g0, 0), (cm.bulk, k0, 1)] {
-            let w = |t: &(f64, f64, f64)| if pick == 0 { t.0 } else { t.1 };
-            let mut s = m0 * (1.0 - terms.iter().map(w).sum::<f64>());
-            let mut l = 0.0;
-            for t in &terms {
-                let x = om * t.2;
-                s += m0 * w(t) * x * x / (1.0 + x * x);
-                l += m0 * w(t) * x / (1.0 + x * x);
-            }
-            let mag = (s * s + l * l).sqrt();
-            worst = worst.max((modulus.re - s).abs().max((modulus.im - l).abs()) / mag);
-        }
-    }
-    c.at_most("M2 shear and bulk moduli, unequal weights", worst, 1e-13);
-
-    // M3: the table for the direct harmonic solve.
-    let freqs: Vec<f64> = (0..8).map(|k| 0.05 * 2f64.powi(k)).collect();
-    let table = modulus_table(&three(), &freqs, None).unwrap();
-    let (mut st, mut lo) = (Vec::new(), Vec::new());
-    for &f in &freqs {
-        let y = complex_moduli(&three(), 2.0 * PI * f, None).unwrap().young;
-        st.push(y.re);
-        lo.push(y.im / y.re);
-    }
-    let want = ModulusTable::new(freqs.clone(), st, lo).unwrap();
-    let (refused, msg) = refused_with(modulus_table(&unequal(), &freqs, None), "terms");
-    c.holds("M3 table equals the complex modulus", table == want, "bit for bit");
-    c.holds("M3 table refused for unequal weights", refused, &msg);
-    c.finish();
-}
 
 // ------------------------------------------------------------------------------------------------- D1, D2
 
@@ -706,162 +393,6 @@ fn wlf() -> TimeTemperatureShift {
     TimeTemperatureShift::wlf(T_REF, 17.44, 51.6).unwrap()
 }
 
-fn arrhenius() -> TimeTemperatureShift {
-    TimeTemperatureShift::arrhenius(T_REF, 1e5).unwrap()
-}
-
-fn wlf_formula(t: f64) -> f64 {
-    10f64.powf(-17.44 * (t - T_REF) / (51.6 + t - T_REF))
-}
-
-fn arrhenius_formula(t: f64) -> f64 {
-    ((1e5 / GAS_CONSTANT) * (1.0 / t - 1.0 / T_REF)).exp()
-}
-
-#[test]
-#[ignore = "record of the registered run of ADR 0485 (commit bf383d20): S1 set-up defective (the stress helper evaluates at the default context, refused for the shifted material without a temperature); S1m and S2 not run; corrected by amendment 1 as s1b_s1m_s2_time_temperature_shift"]
-fn s1_s1m_s2_time_temperature_shift() {
-    let mut c = Checks::new();
-    let eps0 = 1e-3;
-    let temp = T_REF + 10.0;
-    let a = wlf_formula(temp);
-    println!("S1 a_T = {a:.9e}");
-    // S1: one Hex8 at T, WLF.
-    let model = cube(equal(&W3, &TAU3, NU, Some(wlf())));
-    let mut worst: f64 = 0.0;
-    cube_history(
-        &model,
-        |_| eps0,
-        100,
-        0.02 * a,
-        &tight(),
-        |t, h| ctx(t, h).with_temperature(temp).unwrap(),
-        |t, u, states, _| {
-            let e = exx(&model, u);
-            let want = e * relaxation(&W3, &TAU3, t / a);
-            for s in stresses(&model, u, &states[0]) {
-                worst = worst.max((s[0] - want).abs() / (E0 * e));
-            }
-        },
-    );
-    c.at_most("S1 shifted relaxation of one element, WLF", worst, 1e-10);
-
-    // S1m: the material point, WLF and Arrhenius, uneven steps.
-    for (name, shift, temp, a) in [
-        ("WLF", wlf(), T_REF + 10.0, wlf_formula(T_REF + 10.0)),
-        ("Arrhenius", arrhenius(), T_REF + 20.0, arrhenius_formula(T_REF + 20.0)),
-    ] {
-        let m = equal(&W3, &TAU3, NU, Some(shift));
-        let strain = uniaxial(eps0, NU);
-        let mut state = vec![0.0; m.state_size()];
-        let mut t = 0.0;
-        let mut worst: f64 = 0.0;
-        for k in 0..=200 {
-            let h = if k == 0 {
-                0.0
-            } else {
-                0.013 * a * (1.0 + 0.5 * (k as f64).sin())
-            };
-            t += h;
-            let p = ctx(t, h).with_temperature(temp).unwrap();
-            let up = mat_visco::update(&m, &strain, &state, &p).unwrap();
-            state = up.state;
-            worst = worst.max((up.stress[0] - eps0 * relaxation(&W3, &TAU3, t / a)).abs() / (E0 * eps0));
-        }
-        c.at_most(
-            &format!("S1m shifted relaxation at the material point, {name}"),
-            worst,
-            1e-10,
-        );
-    }
-
-    // S2: the shift factor against the formulas.
-    let mut worst: f64 = 0.0;
-    for d in [-20.0, -5.0, 0.0, 10.0, 40.0] {
-        let t = T_REF + d;
-        worst = worst.max((shift_factor(&wlf(), t).unwrap() / wlf_formula(t) - 1.0).abs());
-        worst = worst.max((shift_factor(&arrhenius(), t).unwrap() / arrhenius_formula(t) - 1.0).abs());
-    }
-    c.at_most("S2 shift factor, WLF and Arrhenius", worst, 1e-13);
-    c.finish();
-}
-
-#[test]
-fn s1b_s1m_s2_time_temperature_shift() {
-    let mut c = Checks::new();
-    let eps0 = 1e-3;
-    let temp = T_REF + 10.0;
-    let a = wlf_formula(temp);
-    println!("S1 a_T = {a:.9e}");
-    // S1: one Hex8 at T, WLF.
-    let model = cube(equal(&W3, &TAU3, NU, Some(wlf())));
-    let mut worst: f64 = 0.0;
-    cube_history(
-        &model,
-        |_| eps0,
-        100,
-        0.02 * a,
-        &tight(),
-        |t, h| ctx(t, h).with_temperature(temp).unwrap(),
-        |t, u, states, _| {
-            let e = exx(&model, u);
-            let want = e * relaxation(&W3, &TAU3, t / a);
-            // ADR 0485 amendment 1: the committed stress of each point by Material::stress at the committed strain with
-            // the temperature in the point context and no time increment.
-            let material = &model.materials()[0].1;
-            let at = PointContext::new().with_temperature(temp).unwrap();
-            let values = states[0].values();
-            let per = material.state_size();
-            for q in 0..values.len() / per {
-                let st = &values[q * per..(q + 1) * per];
-                let strain = [st[0], st[1], st[2], st[3], st[4], st[5]];
-                let (s, _) = material.stress(&strain, &at, st).unwrap();
-                worst = worst.max((s[0] - want).abs() / (E0 * e));
-            }
-        },
-    );
-    c.at_most("S1b shifted relaxation of one element, WLF", worst, 1e-10);
-
-    // S1m: the material point, WLF and Arrhenius, uneven steps.
-    for (name, shift, temp, a) in [
-        ("WLF", wlf(), T_REF + 10.0, wlf_formula(T_REF + 10.0)),
-        ("Arrhenius", arrhenius(), T_REF + 20.0, arrhenius_formula(T_REF + 20.0)),
-    ] {
-        let m = equal(&W3, &TAU3, NU, Some(shift));
-        let strain = uniaxial(eps0, NU);
-        let mut state = vec![0.0; m.state_size()];
-        let mut t = 0.0;
-        let mut worst: f64 = 0.0;
-        for k in 0..=200 {
-            let h = if k == 0 {
-                0.0
-            } else {
-                0.013 * a * (1.0 + 0.5 * (k as f64).sin())
-            };
-            t += h;
-            let p = ctx(t, h).with_temperature(temp).unwrap();
-            let up = mat_visco::update(&m, &strain, &state, &p).unwrap();
-            state = up.state;
-            worst = worst.max((up.stress[0] - eps0 * relaxation(&W3, &TAU3, t / a)).abs() / (E0 * eps0));
-        }
-        c.at_most(
-            &format!("S1m shifted relaxation at the material point, {name}"),
-            worst,
-            1e-10,
-        );
-    }
-
-    // S2: the shift factor against the formulas.
-    let mut worst: f64 = 0.0;
-    for d in [-20.0, -5.0, 0.0, 10.0, 40.0] {
-        let t = T_REF + d;
-        worst = worst.max((shift_factor(&wlf(), t).unwrap() / wlf_formula(t) - 1.0).abs());
-        worst = worst.max((shift_factor(&arrhenius(), t).unwrap() / arrhenius_formula(t) - 1.0).abs());
-    }
-    c.at_most("S2 shift factor, WLF and Arrhenius", worst, 1e-13);
-    c.finish();
-}
-
 // ------------------------------------------------------------------------------------------------- V1, V2, B1, H1
 
 /// The rod of V1: 20 Hex8 along x, nu = 0, the lateral motion held.
@@ -921,7 +452,7 @@ fn v1_v2_free_vibration_of_a_bar() {
     let mphi = mv(&r.mass, &r.phi);
     let mut q = vec![0.0];
     for _ in 0..1600 {
-        it.step().unwrap();
+        it.run(1).map(|r| r[0]).unwrap();
         q.push(dot(&mphi, &it.displacement().unwrap()));
     }
     let mut peaks = Vec::new();
@@ -1018,7 +549,7 @@ fn b1_no_branches_gives_the_elastic_bits() {
         it.start(0.0, &vec![0.0; r.phi.len()], &r.v0).unwrap();
         let mut v = Vec::new();
         for _ in 0..100 {
-            it.step().unwrap();
+            it.run(1).map(|r| r[0]).unwrap();
             let s = it.state().unwrap();
             v.extend_from_slice(&s.u);
             v.extend_from_slice(&s.v);

@@ -106,24 +106,6 @@ pub struct Rayleigh {
 }
 
 impl Rayleigh {
-    /// The coefficients giving the damping ratio `zeta` at the two circular frequencies `omega_1` and `omega_2`:
-    /// `alpha_R = 2 zeta w1 w2/(w1 + w2)`, `beta_R = 2 zeta/(w1 + w2)`; with `w1 = w2 = w`, `zeta w` and `zeta/w`.
-    pub fn from_ratio(zeta: f64, omega_1: f64, omega_2: f64) -> Result<Rayleigh> {
-        if !(zeta.is_finite() && zeta >= 0.0 && omega_1 > 0.0 && omega_2 > 0.0 && (omega_1 + omega_2).is_finite()) {
-            return Err(invalid(
-                "damping",
-                format!(
-                    "ratio {zeta:e} must be finite and >= 0, frequencies {omega_1:e} and {omega_2:e} finite and > 0"
-                ),
-            ));
-        }
-        let s = omega_1 + omega_2;
-        Ok(Rayleigh {
-            mass: 2.0 * zeta * omega_1 * omega_2 / s,
-            stiffness: 2.0 * zeta / s,
-        })
-    }
-
     fn check(&self) -> Result<()> {
         let ok = |x: f64| x.is_finite() && x >= 0.0;
         if !(ok(self.mass) && ok(self.stiffness)) {
@@ -239,12 +221,7 @@ pub struct MotionHistory {
     pub table: LoadTable,
 }
 
-impl MotionHistory {
-    /// Node components with amplitudes scaled by a table.
-    pub fn new(prescribed: Vec<Prescribed>, table: LoadTable) -> MotionHistory {
-        MotionHistory { prescribed, table }
-    }
-}
+impl MotionHistory {}
 
 /// One motion history on the transformation: `g_j` (all `N` unknowns) and the reduced patterns `T^T K g_j`, `T^T M g_j`,
 /// `T^T C g_j`.
@@ -371,41 +348,6 @@ impl TransientState {
             b.extend_from_slice(&x.to_bits().to_le_bytes());
         }
         b
-    }
-
-    /// The state from [`TransientState::to_bytes`]; refuses a wrong magic or a wrong length.
-    pub fn from_bytes(bytes: &[u8]) -> Result<TransientState> {
-        if bytes.len() < 24 || &bytes[..8] != MAGIC {
-            return Err(state_error(
-                "not a saved transient state (magic RCFDTRS1 missing)".to_string(),
-            ));
-        }
-        let word = |i: usize| -> u64 {
-            let mut w = [0u8; 8];
-            w.copy_from_slice(&bytes[8 * i..8 * i + 8]);
-            u64::from_le_bytes(w)
-        };
-        let n = word(1);
-        let expected = (n as u128) * 24 + 72;
-        if bytes.len() as u128 != expected {
-            return Err(state_error(format!(
-                "{} bytes for a state of {n} unknowns (expected {expected})",
-                bytes.len()
-            )));
-        }
-        let n = n as usize;
-        let step = word(2);
-        let f = |i: usize| f64::from_bits(word(i));
-        let vec_at = |start: usize| (0..n).map(|k| f(start + k)).collect::<Vec<f64>>();
-        Ok(TransientState {
-            t0: f(3),
-            dt: f(4),
-            parameters: [f(5), f(6), f(7), f(8)],
-            step,
-            u: vec_at(9),
-            v: vec_at(9 + n),
-            a: vec_at(9 + 2 * n),
-        })
     }
 }
 
@@ -665,25 +607,6 @@ impl Integrator {
         let mr = reduce(&m, &zero, &fixed)?;
         let free = kr.free().to_vec();
         Integrator::build(kr.matrix, mr.matrix, free, k.n, Some(dofs), loads, options)
-    }
-
-    /// The integrator of given symmetric matrices `K` and `M` without constraints (patterns of the matrix size).
-    pub fn from_matrices(
-        k: CsrMatrix,
-        m: CsrMatrix,
-        loads: &[LoadHistory],
-        options: &TransientOptions,
-    ) -> Result<Integrator> {
-        check_time_step(options.time_step)?;
-        if k.n != k.ncols || m.n != m.ncols || k.n != m.n {
-            return Err(FemError::FieldLength {
-                key: "mass matrix",
-                expected: k.n,
-                found: m.n,
-            });
-        }
-        let n = k.n;
-        Integrator::build(k, m, (0..n).collect(), n, None, loads, options)
     }
 
     fn build(
@@ -947,31 +870,6 @@ impl Integrator {
             }
         };
         self.begin(t0, u, v)
-    }
-
-    /// Starts at `t0` from the reduced displacement and velocity (one value per entry of [`Integrator::free`]); the
-    /// acceleration solves `M a0 = f(t0) - C v0 - K u0`.
-    pub fn start_reduced(&mut self, t0: f64, q0: &[f64], qdot0: &[f64]) -> Result<()> {
-        if !t0.is_finite() {
-            return Err(invalid("initial state", format!("start time {t0:e} is not finite")));
-        }
-        let n = self.free.len();
-        for (key, x) in [("initial displacement", q0), ("initial velocity", qdot0)] {
-            if x.len() != n {
-                return Err(FemError::FieldLength {
-                    key,
-                    expected: n,
-                    found: x.len(),
-                });
-            }
-            if let Some(e) = x.iter().position(|v| !v.is_finite()) {
-                return Err(invalid(
-                    "initial state",
-                    format!("{key} {:e} at reduced unknown {e} is not finite", x[e]),
-                ));
-            }
-        }
-        self.begin(t0, q0.to_vec(), qdot0.to_vec())
     }
 
     fn begin(&mut self, t0: f64, u: Vec<f64>, v: Vec<f64>) -> Result<()> {

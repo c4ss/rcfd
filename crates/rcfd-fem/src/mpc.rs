@@ -171,16 +171,7 @@ pub struct ReferenceLoad {
     pub moment: Vec3,
 }
 
-impl ReferenceLoad {
-    /// A force and a moment at the reference point of rigid set `constraint`.
-    pub fn new(constraint: usize, force: Vec3, moment: Vec3) -> ReferenceLoad {
-        ReferenceLoad {
-            constraint,
-            force,
-            moment,
-        }
-    }
-}
+impl ReferenceLoad {}
 
 /// The motion of the reference point of a rigid set.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -545,13 +536,6 @@ impl Elimination<'_> {
 /// the constraints; drops and lists a redundant row.
 pub fn transformation(model: &SolidModel, prescribed: &[Prescribed]) -> Result<Transformation> {
     transformation_body(model, prescribed, None)
-}
-
-/// The transformation of a model's constraints with the value of each prescribed row at an equation listed in `values`
-/// taken from there (the elimination reads the values only for the constants `g` and the redundant / contradictory
-/// decision, so `T` is that of [`transformation`] and `g` is linear in the values).
-pub(crate) fn transformation_with_values(model: &SolidModel, values: &BTreeMap<usize, f64>) -> Result<Transformation> {
-    transformation_body(model, &[], Some(values))
 }
 
 fn transformation_body(

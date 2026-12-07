@@ -279,11 +279,6 @@ fn energy_density(eps: &[f64; 6], sigma: &[f64; 6]) -> f64 {
     0.5 * (normal + shear)
 }
 
-/// The result with the field's strain and stress at the integration points (bit for bit).
-pub fn attach(result: SolidResult, field: &IntegrationPointField) -> Result<SolidResult> {
-    result.with_integration_points(field.offsets.clone(), field.strain.clone(), field.stress.clone())
-}
-
 // ------------------------------------------------------------------------------------------------------------ nodal values
 
 /// The fitted polynomial space of a kind, as many functions as its stiffness rule has points.
@@ -414,18 +409,6 @@ fn extrapolate(kind: ElementKind, values: &[[f64; 6]]) -> Vec<[f64; 6]> {
         .collect()
 }
 
-/// Per-point values extrapolated to the nodes of each element: `out[e][a]` is the value at local node `a` of element `e`.
-pub fn element_nodal_values(
-    model: &SolidModel,
-    field: &IntegrationPointField,
-    values: &[[f64; 6]],
-) -> Result<Vec<Vec<[f64; 6]>>> {
-    check_field(model, field, values)?;
-    Ok((0..field.n_elements())
-        .map(|e| extrapolate(model.mesh().element_kind(e), &values[field.points_of(e)]))
-        .collect())
-}
-
 /// Nodal averages of per-point values over the elements of `region` (an element set; `None`: every element), each
 /// element's extrapolated value weighted by its volume. A node of no element of the region has `None`. Refuses an unknown
 /// region and a node shared by elements of the region whose materials differ (a material interface: average over one
@@ -494,11 +477,6 @@ pub fn nodal_average(
 
 // -------------------------------------------------------------------------------------------------------------- invariants
 
-/// The Frobenius norm of the tensor of a Voigt stress, `sqrt(s_xx^2 + s_yy^2 + s_zz^2 + 2 (s_xy^2 + s_yz^2 + s_zx^2))`.
-pub fn tensor_norm(s: &[f64; 6]) -> f64 {
-    (s[0] * s[0] + s[1] * s[1] + s[2] * s[2] + 2.0 * (s[3] * s[3] + s[4] * s[4] + s[5] * s[5])).sqrt()
-}
-
 /// The von Mises stress `sqrt(((s_xx - s_yy)^2 + (s_yy - s_zz)^2 + (s_zz - s_xx)^2) / 2 + 3 (s_xy^2 + s_yz^2 + s_zx^2))`.
 pub fn von_mises(s: &[f64; 6]) -> f64 {
     let (a, b, c) = (s[0] - s[1], s[1] - s[2], s[2] - s[0]);
@@ -564,17 +542,6 @@ fn trigonometric_roots(c: &[[f64; 3]; 3]) -> [f64; 3] {
     let b1 = 2.0 * phi.cos();
     let b3 = 2.0 * (phi + 2.0 * std::f64::consts::FRAC_PI_3).cos();
     [b1, -b1 - b3, b3]
-}
-
-/// Principal values by the bare closed trigonometric form (Smith 1961), descending. Loses accuracy near a repeated
-/// root; [`principal`] is the accurate routine.
-pub fn principal_values_trigonometric(s: &[f64; 6]) -> [f64; 3] {
-    match shifted(s) {
-        Form::NonFinite => [f64::NAN; 3],
-        Form::Zero => [0.0; 3],
-        Form::Isotropic(v) => [v; 3],
-        Form::General(t) => trigonometric_roots(&t.c).map(|b| t.m * (t.q + t.p * b)),
-    }
 }
 
 fn matvec(c: &[[f64; 3]; 3], v: Vec3) -> Vec3 {

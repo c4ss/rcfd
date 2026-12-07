@@ -16,14 +16,11 @@
 use super::{check_model, invalid, ReducedPart, MATCH_TOLERANCE};
 use crate::assemble::stiffness_with_materials;
 use crate::error::{FemError, Result};
-use crate::harmonic::HarmonicLoad;
 use crate::loads::nodal_load_vector;
 use crate::mass::consistent_with;
 use crate::modal::ModalOptions;
 use crate::model::SolidModel;
 use crate::mpc::{add_supports, transformation, Transformation};
-use rcfd_linalg::complex::C64;
-use rcfd_linalg::cskyline::{ComplexCsr, ComplexSkylineLdlt};
 use rcfd_linalg::eigen::{lowest_eigenpairs, Shift, SubspaceOptions};
 use rcfd_linalg::skyline::SkylineLdlt;
 use rcfd_linalg::CsrMatrix;
@@ -71,93 +68,6 @@ pub struct SuperModes {
     pub eigenvalues: Vec<f64>,
     /// M-orthonormal mode vectors over the combined unknowns.
     pub vectors: Vec<Vec<f64>>,
-}
-
-/// Options of [`SuperelementModel::harmonic`].
-#[derive(Debug, Clone, PartialEq, Default)]
-#[non_exhaustive]
-pub struct SuperHarmonicOptions {
-    /// Loss factor of the host (every element and elastic support) and default of every part.
-    pub loss: f64,
-    /// Loss factors of given parts (part index, loss factor), replacing the default.
-    pub part_loss: Vec<(usize, f64)>,
-    /// Worker threads of the host assembly (`None`: the available parallelism); the result does not depend on it.
-    pub threads: Option<usize>,
-}
-
-impl SuperHarmonicOptions {
-    /// No damping, the default threads.
-    pub fn new() -> SuperHarmonicOptions {
-        SuperHarmonicOptions::default()
-    }
-    /// The same options with the loss factor of the host (and the default of the parts).
-    pub fn loss(mut self, eta: f64) -> SuperHarmonicOptions {
-        self.loss = eta;
-        self
-    }
-    /// The same options with the loss factor of part `p`.
-    pub fn part_loss(mut self, p: usize, eta: f64) -> SuperHarmonicOptions {
-        self.part_loss.push((p, eta));
-        self
-    }
-    /// The same options with a thread count.
-    pub fn threads(mut self, threads: usize) -> SuperHarmonicOptions {
-        self.threads = Some(threads);
-        self
-    }
-}
-
-/// A harmonic load of a combined model: a load over the host's mesh equations and loads over the reduced unknowns of parts.
-#[derive(Debug, Clone, PartialEq, Default)]
-pub struct SuperLoad {
-    host: Option<HarmonicLoad>,
-    parts: Vec<(usize, HarmonicLoad)>,
-}
-
-impl SuperLoad {
-    /// No load.
-    pub fn new() -> SuperLoad {
-        SuperLoad::default()
-    }
-    /// The same load with a load over the host's mesh equations.
-    pub fn host(mut self, load: HarmonicLoad) -> SuperLoad {
-        self.host = Some(load);
-        self
-    }
-    /// The same load with a load over the reduced unknowns of part `p` (for example [`ReducedPart::reduce_load`]).
-    pub fn part(mut self, p: usize, load: HarmonicLoad) -> SuperLoad {
-        self.parts.push((p, load));
-        self
-    }
-}
-
-/// The complex response over the combined unknowns.
-#[derive(Debug, Clone, PartialEq)]
-pub struct SuperResponse {
-    /// The circular frequency, rad/s.
-    pub omega: f64,
-    /// The real part.
-    pub re: Vec<f64>,
-    /// The imaginary part.
-    pub im: Vec<f64>,
-}
-
-/// The direct harmonic solver of a combined model: `K`, `D`, `M` assembled once, one complex factorisation per frequency.
-#[derive(Debug, Clone, PartialEq)]
-pub struct SuperHarmonic {
-    stiffness: CsrMatrix,
-    damping: CsrMatrix,
-    mass: CsrMatrix,
-    tr: Transformation,
-    maps: Vec<Vec<usize>>,
-    n: usize,
-}
-
-fn finite_nonneg(key: &'static str, v: f64) -> Result<()> {
-    if !(v.is_finite() && v >= 0.0) {
-        return Err(invalid(key, format!("{v:e} (must be finite and >= 0)")));
-    }
-    Ok(())
 }
 
 impl SuperelementModel {
@@ -271,10 +181,6 @@ impl SuperelementModel {
     /// The number of attached parts.
     pub fn n_parts(&self) -> usize {
         self.parts.len()
-    }
-    /// Part `p`.
-    pub fn part(&self, p: usize) -> &ReducedPart {
-        &self.parts[p].part
     }
     /// The host's independent unknowns `n_q` (the first combined unknowns).
     pub fn n_host_unknowns(&self) -> usize {
@@ -425,137 +331,9 @@ impl SuperelementModel {
         })
     }
 
-    /// The direct harmonic solver with hysteretic damping `D = eta_h K_q (+) sum eta_p S_p^T K_r S_p`.
-    pub fn harmonic(&self, options: &SuperHarmonicOptions) -> Result<SuperHarmonic> {
-        finite_nonneg("loss", options.loss)?;
-        let mut eta = vec![options.loss; self.parts.len()];
-        for &(p, e) in &options.part_loss {
-            if p >= self.parts.len() {
-                return Err(invalid("part_loss", format!("part {p} of {}", self.parts.len())));
-            }
-            finite_nonneg("part_loss", e)?;
-            eta[p] = e;
-        }
-        let (kq, mq, _) = self.host_matrices(options.threads)?;
-        Ok(SuperHarmonic {
-            stiffness: self.combine(&kq, 1.0, |_, p| (p.stiffness(), 1.0)),
-            damping: self.combine(&kq, options.loss, |i, p| (p.stiffness(), eta[i])),
-            mass: self.combine(&mq, 1.0, |_, p| (p.mass(), 1.0)),
-            tr: self.tr.clone(),
-            maps: self.parts.iter().map(|a| a.map.clone()).collect(),
-            n: self.n_unknowns(),
-        })
-    }
-
     /// The host's mesh displacements of combined unknowns `z`: `x = T q`, the mesh unknowns.
     pub fn host_displacement(&self, z: &[f64]) -> Vec<f64> {
         let x = self.tr.expand(&z[..self.n_host_unknowns()]);
         x[..self.tr.n_mesh()].to_vec()
-    }
-
-    /// The reduced coordinates `(u_b, eta, ..)` of part `p` in combined unknowns `z`.
-    pub fn part_coordinates(&self, p: usize, z: &[f64]) -> Vec<f64> {
-        self.parts[p].map.iter().map(|&i| z[i]).collect()
-    }
-
-    /// The static recovery of part `p` (its model `part_model`) from a static solution `z`: `u_i = Psi u_b + K_ii^{-1}
-    /// f_i`, the mesh displacements of the part.
-    pub fn recover_part_static(&self, p: usize, part_model: &SolidModel, z: &[f64]) -> Result<Vec<f64>> {
-        let c = self.part_coordinates(p, z);
-        let part = &self.parts[p].part;
-        part.recover_static(part_model, &c[..part.n_boundary()])
-    }
-
-    /// The mesh displacements of part `p` of combined unknowns `z` (a mode or a response part): `u_i = Psi u_b + Phi eta + ..`.
-    pub fn expand_part(&self, p: usize, part_model: &SolidModel, z: &[f64]) -> Result<Vec<f64>> {
-        self.parts[p].part.expand(part_model, &self.part_coordinates(p, z))
-    }
-}
-
-impl SuperHarmonic {
-    /// The combined stiffness `K`.
-    pub fn stiffness(&self) -> &CsrMatrix {
-        &self.stiffness
-    }
-    /// The damping `D`.
-    pub fn damping(&self) -> &CsrMatrix {
-        &self.damping
-    }
-    /// The combined mass `M`.
-    pub fn mass(&self) -> &CsrMatrix {
-        &self.mass
-    }
-
-    /// The complex load over the combined unknowns.
-    fn load(&self, load: &SuperLoad) -> Result<(Vec<f64>, Vec<f64>)> {
-        let mut re = vec![0.0; self.n];
-        let mut im = vec![0.0; self.n];
-        if let Some(h) = &load.host {
-            let n_mesh = self.tr.n_mesh();
-            if h.re().len() != n_mesh {
-                return Err(FemError::FieldLength {
-                    key: "host harmonic load",
-                    expected: n_mesh,
-                    found: h.re().len(),
-                });
-            }
-            for (part, out) in [(h.re(), &mut re), (h.im(), &mut im)] {
-                let mut v = part.to_vec();
-                v.resize(self.tr.n_unknowns(), 0.0);
-                let q = self.tr.transpose_times(&v);
-                for (o, x) in out.iter_mut().zip(&q) {
-                    *o += x;
-                }
-            }
-        }
-        for (p, l) in &load.parts {
-            let map = self
-                .maps
-                .get(*p)
-                .ok_or_else(|| invalid("part load", format!("part {p} of {}", self.maps.len())))?;
-            if l.re().len() != map.len() {
-                return Err(FemError::FieldLength {
-                    key: "part harmonic load",
-                    expected: map.len(),
-                    found: l.re().len(),
-                });
-            }
-            for (i, &z) in map.iter().enumerate() {
-                re[z] += l.re()[i];
-                im[z] += l.im()[i];
-            }
-        }
-        Ok((re, im))
-    }
-
-    /// The response `(K + i D - omega^2 M) X = F` at `omega` (rad/s).
-    pub fn response(&self, load: &SuperLoad, omega: f64) -> Result<SuperResponse> {
-        finite_nonneg("omega", omega)?;
-        let (fre, fim) = self.load(load)?;
-        let w2 = omega * omega;
-        let mut t = Vec::with_capacity(self.stiffness.nnz() + self.mass.nnz());
-        for (a, s) in [(&self.stiffness, 1.0), (&self.mass, -w2)] {
-            for r in 0..a.n {
-                for k in a.row_ptr[r]..a.row_ptr[r + 1] {
-                    t.push((r, a.col[k], s * a.val[k]));
-                }
-            }
-        }
-        let re = CsrMatrix::from_triplets(self.n, t);
-        let z = ComplexCsr::from_parts(&re, &self.damping).map_err(|e| FemError::Solver {
-            solver: "complex-skyline-ldlt",
-            reason: e.to_string(),
-        })?;
-        let f = ComplexSkylineLdlt::factor(&z).map_err(|e| FemError::Solver {
-            solver: "complex-skyline-ldlt",
-            reason: format!("omega {omega:e}: {e}"),
-        })?;
-        let b: Vec<C64> = fre.iter().zip(&fim).map(|(&r, &i)| C64::new(r, i)).collect();
-        let x = f.solve(&b);
-        Ok(SuperResponse {
-            omega,
-            re: x.iter().map(|c| c.re).collect(),
-            im: x.iter().map(|c| c.im).collect(),
-        })
     }
 }

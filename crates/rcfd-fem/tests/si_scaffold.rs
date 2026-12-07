@@ -10,7 +10,7 @@ use rcfd_core::vec3::Vec3;
 use rcfd_fem::assemble::{assemble_with, stiffness, stiffness_with};
 use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10};
 use rcfd_fem::constraint::Prescribed;
-use rcfd_fem::element::{element_for, ElementMatrix, ElementState};
+use rcfd_fem::element::{element_for, ElementMatrix};
 use rcfd_fem::modal::{modal_analysis, ModalOptions};
 use rcfd_fem::quadrature;
 use rcfd_fem::solve::{solve_static, solve_static_report, solve_static_with, StaticOptions, StaticSolver};
@@ -75,44 +75,6 @@ fn expect_refusal(
 }
 
 // ---------------------------------------------------------------------------------------------------------------- X2
-
-#[test]
-#[ignore = "record of ADR 0291 before ADR 0390 (F-395, geometric stiffness) retired the geometric_stiffness row; superseded by the _after_geometric_landed copy below (maintainer, 2026-11-13)"]
-fn x2_entry_points_refuse_by_default() {
-    let mat = steel();
-    let state = ElementState::empty();
-    for kind in [ElementKind::Tet4, ElementKind::Hex8, ElementKind::Tet10] {
-        let el = element_for(kind);
-        let coords: Vec<Vec3> = kind.reference_nodes().to_vec();
-        let n = el.stiffness_rule().len();
-        let u = vec![0.0; 3 * kind.nodes_per_element()];
-        let loc = format!("element kind {}", kind.name());
-        expect_refusal(
-            "geometric_stiffness",
-            el.geometric_stiffness(&coords, &vec![[1.0; 6]; n]),
-            "element entry point",
-            "geometric_stiffness",
-            &loc,
-            "ADR 0298",
-        );
-        expect_refusal(
-            "internal_force",
-            el.internal_force(&coords, &mat, &u, &state),
-            "element entry point",
-            "internal_force",
-            &loc,
-            "ADR 0300",
-        );
-        expect_refusal(
-            "tangent",
-            el.tangent(&coords, &mat, &u, &state),
-            "element entry point",
-            "tangent",
-            &loc,
-            "ADR 0300",
-        );
-    }
-}
 
 // ---------------------------------------------------------------------------------------------------------------- X3
 
@@ -812,37 +774,6 @@ fn r10_refused_on_every_static_path_after_cyclic_landed() {
             variant,
             &location,
             package,
-        );
-    }
-}
-
-/// X2 after ADR 0390 (F-395) landed: `geometric_stiffness` of the solid elements returns the matrix, the two entry points of
-/// ADR 0300 still refuse.
-#[test]
-#[ignore = "record of ADR 0390 before ADR 0404 (F-397, geometric nonlinearity) retired the internal_force and tangent rows; no row stays valid (maintainer, 2026-11-13)"]
-fn x2_entry_points_refuse_by_default_after_geometric_landed() {
-    let mat = steel();
-    let state = ElementState::empty();
-    for kind in [ElementKind::Tet4, ElementKind::Hex8, ElementKind::Tet10] {
-        let el = element_for(kind);
-        let coords: Vec<Vec3> = kind.reference_nodes().to_vec();
-        let u = vec![0.0; 3 * kind.nodes_per_element()];
-        let loc = format!("element kind {}", kind.name());
-        expect_refusal(
-            "internal_force",
-            el.internal_force(&coords, &mat, &u, &state),
-            "element entry point",
-            "internal_force",
-            &loc,
-            "ADR 0300",
-        );
-        expect_refusal(
-            "tangent",
-            el.tangent(&coords, &mat, &u, &state),
-            "element entry point",
-            "tangent",
-            &loc,
-            "ADR 0300",
         );
     }
 }
