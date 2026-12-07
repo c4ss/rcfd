@@ -28,35 +28,35 @@ interface HomeDeps {
   readonly engine: EngineStatus;
   readonly recent: RecentLike;
   /** Shows the folder dialog; null when cancelled. */
-  pickFolder(): Promise<string | null>;
+  readonly pickFolder: () => Promise<string | null>;
   /** The folder dialog for a new project (it can make a folder); default: pickFolder. */
-  pickNewFolder?(): Promise<string | null>;
+  readonly pickNewFolder?: () => Promise<string | null>;
   /** The engine makes the project (default: `rcfd project init <folder>` with the rcfd beside the engine). */
-  initProject?(folder: string): Promise<InitResult>;
-  startServer?(exe: string, folder: string): Promise<ProjectServerLike>;
-  listFiles?(root: string, top: string): Promise<Names>;
-  isDirectory?(p: string): Promise<boolean>;
-  now?(): string;
+  readonly initProject?: (folder: string) => Promise<InitResult>;
+  readonly startServer?: (exe: string, folder: string) => Promise<ProjectServerLike>;
+  readonly listFiles?: (root: string, top: string) => Promise<Names>;
+  readonly isDirectory?: (p: string) => Promise<boolean>;
+  readonly now?: () => string;
   pollMs?: number;
   /** The run-control server (default: rcfd-mcp --project <folder>, not read-only, the engine's path). */
-  startControlServer?(exe: string, folder: string): Promise<ProjectServerLike>;
+  readonly startControlServer?: (exe: string, folder: string) => Promise<ProjectServerLike>;
   /** `rcfd-runner ensure` (default: the rcfd-runner beside the engine's project server). */
-  ensureRunner?(folder: string): ReturnType<ControlDeps['ensureRunner']>;
+  readonly ensureRunner?: (folder: string) => ReturnType<ControlDeps['ensureRunner']>;
   /** How often a folder that is not a project is checked for its project file (default FIRST_WATCH_MS; 0: never). */
   firstWatchMs?: number;
   /**
    * (src/shared/runner-lifetime.ts): what keeps the runner going whatever its runs, the
    * --keep-runner switch or the Studio setting (default: nothing, the runner the Studio owns closes with it).
    */
-  keepRunner?(): KeepRunner;
+  readonly keepRunner?: () => KeepRunner;
   /** The engine's side of the runner's close (default: rcfd-runner beside the project server, and cancel_run). */
-  runnerEngine?(folder: string, cancelRun: (run: string) => Promise<boolean>): RunnerEngine;
+  readonly runnerEngine?: (folder: string, cancelRun: (run: string) => Promise<boolean>) => RunnerEngine;
   /** How often the open project's runner is looked at, ms (default RUNNER_LOOK_MS; 0: only at the open, around actions and at the close). */
   runnerLookMs?: number;
   /** Where the Studio keeps the Where choice of each project (its user data; none: not kept). */
   siteChoicesFile?: string;
   /** Opens a file in the system's program for it (Electron's shell.openPath); an error message, empty when it opened. */
-  openPath?(file: string): Promise<string>;
+  readonly openPath?: (file: string) => Promise<string>;
   /** The environment the sites file is found from (default process.env). */
   sitesEnv?: Readonly<Record<string, string | undefined>>;
 }
@@ -317,25 +317,9 @@ export class ProjectHome {
     // The tests' delay before the engine is asked (none outside them); a cancel during it starts nothing
     await testDelay('projectOpen');
     if (seq !== this.openSeq) return;
-    // The session's reading server is this Studio's canvas of the project, which show_view counts
-    const start = this.deps.startServer ?? ((exe: string, f: string) => ProjectServer.start(exe, f, undefined, { canvas: true }));
     let session: ProjectSession | null = null;
     try {
-      session = await ProjectSession.open(
-        folder,
-        engine.path,
-        {
-          startServer: (f) => start(engine.path, f),
-          listFiles: this.deps.listFiles ?? filesUnder,
-          now: this.now,
-          ...(this.deps.pollMs ? { pollMs: this.deps.pollMs } : {}),
-          control: this.controlDeps(engine.path),
-          // The remote runs' link state. run.json's site is read once per run whether or not the sites file is
-          // there, so a run whose site was removed keeps its badge; a local run adds nothing to the view
-          ...(this.siteCommands ? { runSites: (f: string) => new RunSites(f, () => true) } : {}),
-        },
-        () => this.onView(session),
-      );
+      session = await ProjectSession.open(folder, engine.path, this.sessionDeps(engine.path), () => this.onView(session));
     } catch (e) {
       if (seq === this.openSeq) {
         this.opening = null;
@@ -351,6 +335,27 @@ export class ProjectHome {
       await session.close();
       return;
     }
+    await this.adopt(folder, session);
+  }
+
+  /** What a project session of the engine at `exe` reads with. */
+  private sessionDeps(exe: string): Parameters<typeof ProjectSession.open>[2] {
+    // The session's reading server is this Studio's canvas of the project, which show_view counts
+    const start = this.deps.startServer ?? ((e: string, f: string) => ProjectServer.start(e, f, undefined, { canvas: true }));
+    return {
+      startServer: (f) => start(exe, f),
+      listFiles: this.deps.listFiles ?? filesUnder,
+      now: this.now,
+      ...(this.deps.pollMs ? { pollMs: this.deps.pollMs } : {}),
+      control: this.controlDeps(exe),
+      // The remote runs' link state. run.json's site is read once per run whether or not the sites file is
+      // there, so a run whose site was removed keeps its badge; a local run adds nothing to the view
+      ...(this.siteCommands ? { runSites: (f: string) => new RunSites(f, () => true) } : {}),
+    };
+  }
+
+  /** Makes a newly opened session the open project's; the one before (and its runner's watch) is closed. */
+  private async adopt(folder: string, session: ProjectSession): Promise<void> {
     const before = this.session;
     const beforeRunner = this.runner;
     const same = before !== null && sameFolder(before.folder, folder);
