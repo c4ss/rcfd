@@ -4,22 +4,17 @@
 //! value is printed; a non-finite value, an error or a loss of stiffness is a miss.
 
 mod common;
-use common::cross;
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::beam;
 use rcfd_fem::cms::{reduce, CmsOptions};
-use rcfd_fem::cyclic::{modal_analysis_harmonic, solve_static_harmonic, HarmonicLoad, HarmonicModes};
-use rcfd_fem::loads::nodal_load_vector;
-use rcfd_fem::mat_hyper::{self, LINEAR_FOLLOW_UP};
+use rcfd_fem::mat_hyper::{self};
 use rcfd_fem::material::HyperelasticEnergy;
 use rcfd_fem::modal::{ModalOptions, ModalResult};
-use rcfd_fem::model::CyclicOptions;
 use rcfd_fem::mpc::{modal_analysis_mpc, solve_static_mpc, ReferenceLoad};
-use rcfd_fem::rotating::{HarmonicSpeedModes, RotatingOptions, RotatingPart, RotatingSector, SpeedModes};
+use rcfd_fem::rotating::{RotatingOptions, RotatingPart, SpeedModes};
 use rcfd_fem::solve::StaticOptions;
-use rcfd_fem::{BlockProperty, Constraint, ElementKind, FemError, LinearTerm, Load, Material, SolidMesh, SolidModel};
+use rcfd_fem::{BlockProperty, Constraint, ElementKind, LinearTerm, Load, Material, SolidMesh, SolidModel};
 use rcfd_linalg::eigen::ResidualTest;
-use std::f64::consts::PI;
 
 /// Measured values against their limits; every value is printed; a non-finite value is a miss; the test fails at the end if
 /// any missed.
@@ -49,12 +44,6 @@ impl Checks {
             self.0.push(format!("{name} = {value:e} not > {limit:e}"));
         }
     }
-    fn holds(&mut self, name: &str, ok: bool, detail: &str) {
-        println!("{name}: {detail} {}", if ok { "met" } else { "MISSED" });
-        if !ok {
-            self.0.push(format!("{name}: {detail}"));
-        }
-    }
     fn miss(&mut self, name: &str, detail: &str) {
         println!("{name}: {detail} MISSED");
         self.0.push(format!("{name}: {detail}"));
@@ -81,9 +70,6 @@ const CONTROL: f64 = 1e-8;
 fn nhc() -> HyperelasticEnergy {
     HyperelasticEnergy::neo_hookean(1e6, 1e7).unwrap()
 }
-fn nhc_perturbed() -> HyperelasticEnergy {
-    HyperelasticEnergy::neo_hookean(1e6 * (1.0 + 1e-6), 1e7).unwrap()
-}
 fn hyper() -> Material {
     Material::hyperelastic(nhc(), RHO).unwrap()
 }
@@ -96,23 +82,18 @@ fn twin_of(e: &HyperelasticEnergy) -> Material {
 fn twin() -> Material {
     twin_of(&nhc())
 }
-fn twin_perturbed() -> Material {
-    twin_of(&nhc_perturbed())
-}
 
 /// The material of a row: the hyperelastic model, the twin, or the perturbed twin.
 #[derive(Clone, Copy, PartialEq)]
 enum Which {
     Hyper,
     Twin,
-    Perturbed,
 }
 
 fn material(w: Which) -> Material {
     match w {
         Which::Hyper => hyper(),
         Which::Twin => twin(),
-        Which::Perturbed => twin_perturbed(),
     }
 }
 
@@ -230,108 +211,6 @@ fn plate_mpc(w: Which, tri: bool) -> SolidModel {
 
 // The frustum sector of `sa_cyclic_shells.rs` (ADR 0556 D3).
 
-const N: usize = 6;
-const NC: usize = 2;
-const NA: usize = 3;
-const T: f64 = 0.05;
-const ORIGIN: Vec3 = [0.3, -0.2, 0.5];
-
-fn axis() -> Vec3 {
-    [1.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0]
-}
-
-fn point(i: usize, s: f64) -> Vec3 {
-    let n = axis();
-    let l = 5.0f64.sqrt();
-    let ea = [2.0 / l, -1.0 / l, 0.0];
-    let eb = cross(n, ea);
-    let phi = 2.0 * PI * i as f64 / (N * NC) as f64;
-    let r = 1.0 - 0.4 * s;
-    let z = 0.8 * s;
-    let (sp, cp) = phi.sin_cos();
-    [0, 1, 2].map(|k| ORIGIN[k] + r * (cp * ea[k] + sp * eb[k]) + z * n[k])
-}
-
-fn sector_node(i: usize, a: usize) -> usize {
-    a * (NC + 1) + i
-}
-
-fn loaded() -> Vec<(usize, usize)> {
-    (1..=NA).flat_map(|a| (0..NC).map(move |i| (i, a))).collect()
-}
-
-/// Sector Q4 (`kind` Shell4) or Q3 (Shell3) with the cyclic constraint and the shells option; `loads` adds the static loads
-/// of D3.
-fn sector(w: Which, kind: ElementKind, loads: bool) -> SolidModel {
-    let mut nodes = Vec::new();
-    for a in 0..=NA {
-        for i in 0..=NC {
-            nodes.push(point(i, a as f64 / NA as f64));
-        }
-    }
-    let mut conn = Vec::new();
-    for a in 0..NA {
-        for i in 0..NC {
-            let q = [
-                sector_node(i, a),
-                sector_node(i + 1, a),
-                sector_node(i + 1, a + 1),
-                sector_node(i, a + 1),
-            ];
-            match kind {
-                ElementKind::Shell4 => conn.extend(q),
-                _ => conn.extend([q[0], q[1], q[2], q[0], q[2], q[3]]),
-            }
-        }
-    }
-    let mut mesh = SolidMesh::new(nodes).unwrap();
-    mesh.add_block(kind, conn).unwrap();
-    mesh.set_block_property(0, BlockProperty::shell(T).unwrap()).unwrap();
-    let ne = mesh.blocks()[0].len();
-    mesh.add_element_set("all", (0..ne).collect()).unwrap();
-    mesh.add_node_set("clamp", (0..=NC).map(|i| sector_node(i, 0)).collect())
-        .unwrap();
-    mesh.add_node_set("low", (0..=NA).map(|a| sector_node(0, a)).collect())
-        .unwrap();
-    mesh.add_node_set("high", (0..=NA).map(|a| sector_node(NC, a)).collect())
-        .unwrap();
-    for (i, a) in loaded() {
-        mesh.add_node_set(&format!("p{}", sector_node(i, a)), vec![sector_node(i, a)])
-            .unwrap();
-    }
-    let mut m = SolidModel::new(mesh);
-    m.add_material("all", material(w)).unwrap();
-    for c in 0..6 {
-        m.add_constraint(Constraint::displacement("clamp", c, 0.0)).unwrap();
-    }
-    m.add_constraint(Constraint::cyclic_with(
-        "low",
-        "high",
-        axis(),
-        ORIGIN,
-        N,
-        CyclicOptions::new().shells(true),
-    ))
-    .unwrap();
-    if loads {
-        m.add_load(Load::centrifugal(axis(), ORIGIN, 10.0)).unwrap();
-        m.add_load(Load::shell_pressure("all", 2e2)).unwrap();
-        for (i, a) in loaded() {
-            let q = sector_node(i, a) as f64;
-            let f = [
-                10.0 * (1.3 * q + 0.2).sin(),
-                10.0 * (0.7 * q + 0.5).cos(),
-                10.0 * (2.1 * q + 1.1).sin(),
-            ];
-            let mo = [(1.9 * q + 0.3).cos(), (0.4 * q + 0.9).sin(), (1.1 * q + 1.7).cos()];
-            let set = format!("p{}", sector_node(i, a));
-            m.add_load(Load::nodal_force(&set, f)).unwrap();
-            m.add_load(Load::nodal_moment(&set, mo)).unwrap();
-        }
-    }
-    m
-}
-
 // ----------------------------------------------------------------------------------------------- measures (D4)
 
 /// `max_i |a_i - b_i| / max_i |b_i|`, NaN if any value is not finite or the lengths differ.
@@ -371,10 +250,6 @@ fn shapes(a: &[Vec<f64>], b: &[Vec<f64>]) -> f64 {
     worst
 }
 
-fn bits_equal(a: &[f64], b: &[f64]) -> bool {
-    a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.to_bits() == y.to_bits())
-}
-
 fn modal_print(name: &str, a: &ModalResult, b: &ModalResult) {
     println!(
         "{name} iterations {} / {}, residuals max {:.3e} / {:.3e}, lambda {:?}",
@@ -396,97 +271,7 @@ fn modal_cmp(c: &mut Checks, name: &str, a: &ModalResult, b: &ModalResult) {
     c.at_most(&format!("{name} e_phi"), shapes(&a.modes, &b.modes), LIMIT);
 }
 
-/// The sector modes: eigenvalues of every index, the shapes (cos then sin concatenated) of the single indices 0 and N/2.
-fn harmonic_cmp(c: &mut Checks, name: &str, k: usize, a: &HarmonicModes, b: &HarmonicModes) {
-    println!(
-        "{name} k = {k}: iterations {} / {}, residuals max {:.3e} / {:.3e}, lambda {:?}",
-        a.iterations,
-        b.iterations,
-        a.residuals.iter().copied().fold(0.0, f64::max),
-        b.residuals.iter().copied().fold(0.0, f64::max),
-        a.eigenvalues
-    );
-    c.at_most(
-        &format!("{name} k = {k} e_lambda"),
-        ratio(&a.eigenvalues, &b.eigenvalues),
-        LIMIT,
-    );
-    if k == 0 || 2 * k == N {
-        let flat = |h: &HarmonicModes| -> Vec<Vec<f64>> {
-            h.modes
-                .iter()
-                .map(|m| m.cos.iter().chain(&m.sin).copied().collect())
-                .collect()
-        };
-        c.at_most(&format!("{name} k = {k} e_phi"), shapes(&flat(a), &flat(b)), LIMIT);
-    }
-}
-
-fn linear_refusal<T>(r: &rcfd_fem::Result<T>, what: &str) -> bool {
-    matches!(r, Err(FemError::NotYetSupported { variant, package, location, .. })
-        if *variant == "Hyperelastic" && *package == LINEAR_FOLLOW_UP && location.contains(what))
-}
-
 // ----------------------------------------------------------------------------------------------- the path rows
-
-/// `solve_static_mpc` on the loaded sector: `e_u`.
-fn cyclic_static(c: &mut Checks, name: &str, kind: ElementKind, other: Which) {
-    let h = sector(Which::Hyper, kind, true);
-    let t = sector(other, kind, true);
-    match (
-        solve_static_mpc(&h, &[], &[], &[], &StaticOptions::default()),
-        solve_static_mpc(&t, &[], &[], &[], &StaticOptions::default()),
-    ) {
-        (Ok(a), Ok(b)) => c.row(
-            &format!("{name} e_u"),
-            rel(a.result.displacement_values(), b.result.displacement_values()),
-            if other == Which::Perturbed { CONTROL } else { LIMIT },
-            other == Which::Perturbed,
-        ),
-        (a, b) => c.miss(name, &format!("solve_static_mpc: {:?} / {:?}", a.err(), b.err())),
-    }
-}
-
-/// The harmonic load of D3 (`k = 1`).
-fn harmonic_load(m: &SolidModel) -> HarmonicLoad {
-    let n = nodal_load_vector(m, &[]).unwrap().len();
-    let cos = (0..n).map(|e| (1.3 * e as f64 + 0.2).sin()).collect();
-    let sin = (0..n).map(|e| (0.7 * e as f64 + 0.5).cos()).collect();
-    HarmonicLoad::new(1, cos, sin)
-}
-
-fn cyclic_harmonic(c: &mut Checks, name: &str, kind: ElementKind) {
-    let h = sector(Which::Hyper, kind, false);
-    let t = sector(Which::Twin, kind, false);
-    match (
-        solve_static_harmonic(&h, &[], &harmonic_load(&h), &StaticOptions::default()),
-        solve_static_harmonic(&t, &[], &harmonic_load(&t), &StaticOptions::default()),
-    ) {
-        (Ok(a), Ok(b)) => {
-            let x: Vec<f64> = a.cos.iter().chain(&a.sin).copied().collect();
-            let y: Vec<f64> = b.cos.iter().chain(&b.sin).copied().collect();
-            c.at_most(&format!("{name} e_u"), rel(&x, &y), LIMIT);
-        }
-        (a, b) => c.miss(name, &format!("solve_static_harmonic: {:?} / {:?}", a.err(), b.err())),
-    }
-}
-
-fn cyclic_modes(c: &mut Checks, name: &str, kind: ElementKind) {
-    let h = sector(Which::Hyper, kind, false);
-    let t = sector(Which::Twin, kind, false);
-    for k in 0..=N / 2 {
-        match (
-            modal_analysis_harmonic(&h, &[], k, &modal_opts(3)),
-            modal_analysis_harmonic(&t, &[], k, &modal_opts(3)),
-        ) {
-            (Ok(a), Ok(b)) => harmonic_cmp(c, name, k, &a, &b),
-            (a, b) => c.miss(
-                &format!("{name} k = {k}"),
-                &format!("modal_analysis_harmonic: {:?} / {:?}", a.err(), b.err()),
-            ),
-        }
-    }
-}
 
 fn rest_lambda(part: &RotatingPart) -> Option<f64> {
     match part.modes(0.0) {
@@ -623,35 +408,6 @@ fn mpc_row(c: &mut Checks, name: &str, h: &SolidModel, t: &SolidModel, control: 
 
 // ----------------------------------------------------------------------------------------------- a1: cyclic
 
-#[test]
-fn cy_q4_cyclic_paths() {
-    let mut c = Checks::new();
-    cyclic_static(&mut c, "CY-S-Q4", ElementKind::Shell4, Which::Twin);
-    cyclic_harmonic(&mut c, "CY-H-Q4", ElementKind::Shell4);
-    cyclic_modes(&mut c, "CY-M-Q4", ElementKind::Shell4);
-    c.finish();
-}
-
-#[test]
-#[ignore = "ADR 0744: retired record, A-B asserts the Beam2 refusal that is lifted by default; restated in sa_cyclic_beams_default_adr0744.rs"]
-fn a_b_beam2_cyclic_refused_for_its_own_reason() {
-    let mut c = Checks::new();
-    let mut m = beam_b(Which::Hyper, false);
-    m.add_constraint(Constraint::cyclic_with(
-        "x0",
-        "xl",
-        [0.0, 0.0, 1.0],
-        [0.0; 3],
-        N,
-        CyclicOptions::new().shells(true),
-    ))
-    .unwrap();
-    let r = modal_analysis_harmonic(&m, &[], 0, &modal_opts(3));
-    let ok = matches!(&r, Err(FemError::NotYetSupported { package, .. }) if *package == beam::FOLLOW_UP);
-    c.holds("A-B", ok, &format!("{:?}", r.err()));
-    c.finish();
-}
-
 // ----------------------------------------------------------------------------------------------- a2: rotating
 
 /// ADR 0593 amendment 1: the record of run 1 (missed: the rotating rows refused by the unit pre-stress copy, which lost the
@@ -718,57 +474,6 @@ fn mp_mpc_transformation() {
 // ----------------------------------------------------------------------------------------------- registered extras
 
 #[test]
-fn x_cy_q3_cyclic_paths() {
-    let mut c = Checks::new();
-    cyclic_static(&mut c, "X-CY-S-Q3", ElementKind::Shell3, Which::Twin);
-    cyclic_harmonic(&mut c, "X-CY-H-Q3", ElementKind::Shell3);
-    cyclic_modes(&mut c, "X-CY-M-Q3", ElementKind::Shell3);
-    c.finish();
-}
-
-/// ADR 0593 amendment 1: the record of run 1 (missed: the rotating rows refused by the unit pre-stress copy, which lost the
-/// setting); body unchanged. The corrected run is `x_rs_q4_rotating_sector_amended`.
-#[test]
-#[ignore = "ADR 0593 amendment 1: run-1 record, a known miss (the rotating pre-stress copy refused the material)"]
-fn x_rs_q4_rotating_sector_known_miss() {
-    let mut c = Checks::new();
-    let h = sector(Which::Hyper, ElementKind::Shell4, false);
-    let t = sector(Which::Twin, ElementKind::Shell4, false);
-    let o = RotatingOptions::new(3).modal(modal_opts(3));
-    match (RotatingSector::new(&h, &o), RotatingSector::new(&t, &o)) {
-        (Ok(sh), Ok(st)) => {
-            let rest: Option<Vec<f64>> = (0..=N / 2)
-                .map(|k| match st.modes(k, 0.0) {
-                    Ok(HarmonicSpeedModes::Modes(r)) => r.eigenvalues.first().copied(),
-                    _ => None,
-                })
-                .collect();
-            match rest {
-                Some(l) => {
-                    let l1 = l.iter().copied().fold(f64::INFINITY, f64::min);
-                    let w = 0.2 * l1.sqrt();
-                    println!("X-RS-Q4: lowest rest eigenvalues {l:?}, Omega = {w:.10e} rad/s");
-                    for k in 0..=N / 2 {
-                        match (sh.modes(k, w), st.modes(k, w)) {
-                            (Ok(HarmonicSpeedModes::Modes(a)), Ok(HarmonicSpeedModes::Modes(b))) => {
-                                harmonic_cmp(&mut c, "X-RS-Q4", k, &a, &b)
-                            }
-                            (a, b) => c.miss(&format!("X-RS-Q4 k = {k}"), &format!("{a:?} / {b:?}")),
-                        }
-                    }
-                }
-                None => c.miss("X-RS-Q4", "no modes at rest"),
-            }
-        }
-        (a, b) => c.miss(
-            "X-RS-Q4",
-            &format!("RotatingSector::new: {:?} / {:?}", a.err(), b.err()),
-        ),
-    }
-    c.finish();
-}
-
-#[test]
 fn x_mp_p3_mpc_transformation() {
     let mut c = Checks::new();
     mpc_row(
@@ -783,126 +488,10 @@ fn x_mp_p3_mpc_transformation() {
 
 // ----------------------------------------------------------------------------------------------- controls
 
-/// ADR 0593 amendment 1: the record of run 1 (missed: the rotating rows refused by the unit pre-stress copy, which lost the
-/// setting); body unchanged. The corrected run is `c_perturbed_twin_is_seen_amended`.
-#[test]
-#[ignore = "ADR 0593 amendment 1: run-1 record, a known miss (the rotating pre-stress copy refused the material)"]
-fn c_perturbed_twin_is_seen_known_miss() {
-    let mut c = Checks::new();
-    cyclic_static(&mut c, "C-CY", ElementKind::Shell4, Which::Perturbed);
-    rotating_row(
-        &mut c,
-        "C-RO",
-        &beam_b(Which::Hyper, false),
-        &beam_b(Which::Perturbed, false),
-        true,
-    );
-    cms_row(
-        &mut c,
-        "C-CM",
-        &beam_b(Which::Hyper, true),
-        &beam_b(Which::Perturbed, true),
-        true,
-    );
-    mpc_row(
-        &mut c,
-        "C-MP",
-        &plate_mpc(Which::Hyper, false),
-        &plate_mpc(Which::Perturbed, false),
-        true,
-    );
-    c.finish();
-}
-
-#[test]
-#[ignore = "ADR 0746: retired record, N1 asserts the refusal of a hyperelastic material on a structural element that is lifted by default; restated in sa_hyper_structures_default_adr0746.rs"]
-fn n1_refused_without_the_setting() {
-    let mut c = Checks::new();
-    let what = "a structural element";
-    let r = modal_analysis_harmonic(
-        &sector(Which::Hyper, ElementKind::Shell4, false),
-        &[],
-        0,
-        &modal_opts(3),
-    );
-    c.holds("N1 cyclic Q4", linear_refusal(&r, what), &format!("{:?}", r.err()));
-    let b = beam_b(Which::Hyper, false);
-    let r = RotatingPart::new(&b, [0.0, 0.0, 1.0], [0.0; 3], &RotatingOptions::new(6));
-    c.holds(
-        "N1 rotating B",
-        linear_refusal(&r, what),
-        &format!("{:?}", r.as_ref().err()),
-    );
-    let r = reduce(&beam_b(Which::Hyper, true), "xl", &CmsOptions::new(4));
-    c.holds("N1 cms B", linear_refusal(&r, what), &format!("{:?}", r.as_ref().err()));
-    let r = solve_static_mpc(
-        &plate_mpc(Which::Hyper, false),
-        &[],
-        &[],
-        &[],
-        &StaticOptions::default(),
-    );
-    c.holds(
-        "N1 mpc P4",
-        linear_refusal(&r, what),
-        &format!("{:?}", r.as_ref().err()),
-    );
-    c.finish();
-}
-
-#[test]
-fn n2_setting_on_an_isotropic_model_changes_no_bit() {
-    let mut c = Checks::new();
-    let on = solve_static_mpc(
-        &sector(Which::Twin, ElementKind::Shell4, true),
-        &[],
-        &[],
-        &[],
-        &StaticOptions::default(),
-    )
-    .unwrap();
-    let off = solve_static_mpc(
-        &sector(Which::Twin, ElementKind::Shell4, true),
-        &[],
-        &[],
-        &[],
-        &StaticOptions::default(),
-    )
-    .unwrap();
-    c.holds(
-        "N2 cyclic Q4 static",
-        bits_equal(on.result.displacement_values(), off.result.displacement_values()),
-        "displacement bits equal",
-    );
-    let mut dummy = Checks::new();
-    let r = rotating_row(
-        &mut dummy,
-        "N2 rotating B (setting on vs off)",
-        &beam_b(Which::Twin, false),
-        &beam_b(Which::Twin, false),
-        false,
-    );
-    let ok = r.is_some_and(|(a, b)| bits_equal(&a.eigenvalues, &b.eigenvalues));
-    c.holds("N2 rotating B", ok, "eigenvalue bits equal at Omega");
-    c.finish();
-}
-
 // ----------------------------------------------------------------------------------------------- amendment 1: corrected runs
 
 /// ADR 0593 amendment 1: RO-B, RO-P4 after D5, the body of the run-1 record.
 #[test]
 fn ro_rotating_part_amended() {
     ro_rotating_part_known_miss();
-}
-
-/// ADR 0593 amendment 1: X-RS-Q4 after D5, the body of the run-1 record.
-#[test]
-fn x_rs_q4_rotating_sector_amended() {
-    x_rs_q4_rotating_sector_known_miss();
-}
-
-/// ADR 0593 amendment 1: C-CY, C-RO, C-CM, C-MP after D5, the body of the run-1 record.
-#[test]
-fn c_perturbed_twin_is_seen_amended() {
-    c_perturbed_twin_is_seen_known_miss();
 }

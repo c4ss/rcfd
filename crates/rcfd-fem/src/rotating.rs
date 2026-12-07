@@ -83,8 +83,8 @@ use std::fmt::Write as _;
 mod whirl;
 pub(crate) use whirl::track_whirl;
 pub use whirl::{
-    coriolis_matrix, coriolis_matrix_with_shells, whirl_order_crossings, Stability, Whirl, WhirlCampbell, WhirlMode,
-    WhirlModes, STABILITY_TOLERANCE, WHIRL_TOLERANCE,
+    coriolis_matrix, whirl_order_crossings, Stability, Whirl, WhirlCampbell, WhirlMode, WhirlModes,
+    STABILITY_TOLERANCE, WHIRL_TOLERANCE,
 };
 
 fn unit_axis(axis: Vec3) -> Result<Vec3> {

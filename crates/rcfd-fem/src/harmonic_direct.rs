@@ -277,8 +277,6 @@ pub struct DirectHarmonicOptions {
     /// A pre-stress whose geometric stiffness `K_sigma` (ADR 0390) is added, real and undamped, to the stiffness and to the
     /// Rayleigh stiffness (ADR 0543 D5; default none).
     pub prestress: Option<Prestress>,
-    /// Take Shell4 and Shell3 blocks (ADR 0798 D1; default `false`: refused as before).
-    pub shells: bool,
 }
 
 impl Default for DirectHarmonicOptions {
@@ -292,7 +290,6 @@ impl Default for DirectHarmonicOptions {
             temperature: None,
             factor: DirectFactor::Envelope,
             prestress: None,
-            shells: false,
         }
     }
 }
@@ -306,12 +303,6 @@ impl DirectHarmonicOptions {
     /// The loss factor of the material on element set `set`.
     pub fn loss_factor(mut self, set: &str, loss: LossFactor) -> DirectHarmonicOptions {
         self.loss_factors.push((set.to_string(), loss));
-        self
-    }
-
-    /// The same options with Shell4 and Shell3 blocks taken (ADR 0798 D1).
-    pub fn shells(mut self, on: bool) -> DirectHarmonicOptions {
-        self.shells = on;
         self
     }
 
@@ -624,9 +615,6 @@ impl DirectHarmonic {
         if visco {
             // ADR 0798 D5: shells stay refused beside a viscoelastic material.
             check_viscoelastic_model(model)?;
-        } else if options.shells {
-            // ADR 0798 D1
-            model.check_supported_shells()?;
         } else {
             model.check_supported()?;
         }

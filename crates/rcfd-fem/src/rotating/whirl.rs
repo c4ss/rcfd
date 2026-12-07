@@ -11,7 +11,6 @@ use crate::assemble::assemble_with;
 use crate::element::{element_for, ElementMatrix};
 use crate::error::Result;
 use crate::mass::element_mass;
-use crate::mesh::ElementKind;
 use crate::model::SolidModel;
 use rcfd_core::vec3::Vec3;
 use rcfd_linalg::CsrMatrix;
@@ -47,46 +46,9 @@ impl Stability {
 /// D1), `m_ab` the scalar consistent mass of each element's mass rule, on the stiffness pattern; `G = 2 Omega C`. Skew bit
 /// for bit; bit-identical for any thread count. A zero or non-finite axis is refused (key `"axis"`).
 pub fn coriolis_matrix(model: &SolidModel, axis: Vec3, threads: Option<usize>) -> Result<CsrMatrix> {
-    coriolis_assembly(model, axis, threads, false, false)
-}
-
-/// [`coriolis_matrix`] with Shell4 and Shell3 elements taking the Coriolis matrix of the shell director (ADR 0561 D2,
-/// [`crate::shell::element_coriolis`], [`crate::shell3::element_coriolis`]); every other element as [`coriolis_matrix`]
-/// (Beam2 refused by its solid-routine placeholder). [`RotatingPart::coriolis`] calls it with
-/// [`crate::rotating::RotatingOptions::shells`] (ADR 0561 D1); with [`crate::model::CyclicOptions::shells`] it takes the
-/// beam route, which gives these bits on a model without Beam2 (ADR 0799 D1).
-pub fn coriolis_matrix_with_shells(model: &SolidModel, axis: Vec3, threads: Option<usize>) -> Result<CsrMatrix> {
-    coriolis_assembly(model, axis, threads, true, false)
-}
-
-/// `beams`: Beam2 takes the Coriolis matrix of its section kinematics (ADR 0598 D1, D2, [`crate::beam::element_coriolis`]).
-fn coriolis_assembly(
-    model: &SolidModel,
-    axis: Vec3,
-    threads: Option<usize>,
-    shells: bool,
-    beams: bool,
-) -> Result<CsrMatrix> {
     let a = unit_axis(axis)?;
     let x = [[0.0, -a[2], a[1]], [a[2], 0.0, -a[0]], [-a[1], a[0], 0.0]];
     assemble_with(model, threads, |ctx| {
-        // ADR 0598 D1: with the option a beam takes the Coriolis matrix of its section.
-        if beams && ctx.kind == ElementKind::Beam2 {
-            return crate::beam::model_coriolis(model.mesh(), ctx.element, ctx.coords, ctx.material, a);
-        }
-        // ADR 0561 D1, D2: with the option a shell takes the Coriolis matrix of its director.
-        if shells {
-            match ctx.kind {
-                ElementKind::Shell4 => {
-                    return crate::shell::model_coriolis(model.mesh(), ctx.element, ctx.coords, ctx.material, a)
-                }
-                ElementKind::Shell3 => {
-                    let t = crate::shell::thickness_or_error(model.mesh(), ctx.element)?;
-                    return crate::shell3::element_coriolis(ctx.coords, t, ctx.material.density(), a);
-                }
-                _ => {}
-            }
-        }
         let m = element_mass(element_for(ctx.kind), ctx.coords, ctx.material.density())?;
         let size = m.size();
         let n = size / 3;
@@ -189,9 +151,6 @@ impl<'a> RotatingPart<'a> {
     /// [`crate::rotating::RotatingOptions::beams`] or a cyclic constraint with [`crate::model::CyclicOptions::shells`] the
     /// Beam2 elements take the matrix of their section ([`crate::beam::element_coriolis`], ADR 0598 D1, ADR 0799 D1).
     pub fn coriolis(&self) -> Result<CsrMatrix> {
-        if crate::cyclic::shells_opted_in(self.model) {
-            return coriolis_assembly(self.model, self.axis, self.options.modal.threads, true, true);
-        }
         coriolis_matrix(self.model, self.axis, self.options.modal.threads)
     }
 }

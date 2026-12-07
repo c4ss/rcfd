@@ -28,10 +28,6 @@
 //! analysis take shell models (a shell node shared with a solid stays refused; a shell model with a cyclic constraint is
 //! refused).
 //!
-//! Shells in the cyclic constraint (ADR 0556): with [`crate::model::CyclicOptions::shells`] the boundaries are node sets,
-//! Shell4 and Shell3 models are taken, and the rotation unknowns of a pair of six-unknown nodes take the rows of the
-//! translations, `theta_H = R (c theta_L - s phi_L)` (the rotation vector turns with the sector as the translation).
-
 use crate::constraint::{prescribed_equations, Prescribed};
 use crate::error::{FemError, Result, SetKind};
 use crate::loads::{face_rule, face_shape_functions, nodal_load_vector, NodalForceAt};
@@ -708,35 +704,9 @@ fn cyclic_rows(
         })
     };
     let r = bd.rotation();
-    // ADR 0556 D1, D2: with the shells option the rotation unknowns of a pair of six-unknown nodes take the rows of the
-    // translations; a pair of nodes with different numbers of unknowns is refused.
-    let shells = matches!(
-        model.constraints().get(constraint),
-        Some(Constraint::Cyclic { options, .. }) if options.shells
-    );
     let mut rows = Vec::new();
     for &(low, high) in bd.pairs() {
-        let bases: &[usize] = if shells {
-            let (nl, nh) = (dofs.components(low), dofs.components(high));
-            if nl != nh {
-                return Err(FemError::InvalidValue {
-                    key: "cyclic",
-                    reason: format!(
-                        "constraint {constraint}: low node {low} has {nl} unknowns and its high partner {high} has {nh} \
-                         (ADR 0556: a pair of the cyclic constraint has the same unknowns on both sides)"
-                    ),
-                });
-            }
-            if nl == 6 {
-                &[0, 3]
-            } else {
-                &[0]
-            }
-        } else {
-            &[0]
-        };
-        for comp in bases.iter().flat_map(|&b| b..b + 3) {
-            let base = comp - comp % 3;
+        for comp in 0..3 {
             let origin = RowOrigin::Cyclic {
                 constraint,
                 node: high,
@@ -744,8 +714,8 @@ fn cyclic_rows(
             };
             let h = eq(high, comp)?;
             let mut terms = vec![(h, 1.0)];
-            for (j, &rj) in r[comp - base].iter().enumerate() {
-                let l = eq(low, base + j)?;
+            for (j, &rj) in r[comp].iter().enumerate() {
+                let l = eq(low, j)?;
                 if rj != 0.0 {
                     if c != 0.0 {
                         terms.push((l, -c * rj));
@@ -763,8 +733,8 @@ fn cyclic_rows(
             });
             if let Some(off) = sine {
                 let mut terms = vec![(off + h, 1.0)];
-                for (j, &rj) in r[comp - base].iter().enumerate() {
-                    let l = eq(low, base + j)?;
+                for (j, &rj) in r[comp].iter().enumerate() {
+                    let l = eq(low, j)?;
                     if rj != 0.0 {
                         if s != 0.0 {
                             terms.push((l, -s * rj));
@@ -779,246 +749,6 @@ fn cyclic_rows(
                     terms,
                     value: 0.0,
                     designated: off + h,
-                });
-            }
-        }
-    }
-    // ADR 0456 D4: the interpolated high nodes, `a_H - R (c sum w a_L - s sum w b_L) = 0` and the sine pair.
-    // ADR 0575 D1.4: with the shells option a six-unknown high node and its six-unknown low nodes also take the rows of the
-    // rotations; different unknown counts are refused.
-    for (high, weights) in bd.interpolated() {
-        let high = *high;
-        let bases: &[usize] = if shells {
-            let nh = dofs.components(high);
-            if let Some(&(low, _)) = weights.iter().find(|&&(low, _)| dofs.components(low) != nh) {
-                let nl = dofs.components(low);
-                return Err(FemError::InvalidValue {
-                    key: "cyclic",
-                    reason: format!(
-                        "constraint {constraint}: interpolated high node {high} has {nh} unknowns and its low node {low} \
-                         has {nl} (ADR 0575: an interpolated node has the unknowns of its low nodes)"
-                    ),
-                });
-            }
-            if nh == 6 {
-                &[0, 3]
-            } else {
-                &[0]
-            }
-        } else {
-            &[0]
-        };
-        for comp in bases.iter().flat_map(|&b| b..b + 3) {
-            let base = comp - comp % 3;
-            let origin = RowOrigin::Cyclic {
-                constraint,
-                node: high,
-                component: comp,
-            };
-            let h = eq(high, comp)?;
-            let mut terms = vec![(h, 1.0)];
-            let mut sine_terms = sine.map(|off| vec![(off + h, 1.0)]);
-            for &(low, w) in weights {
-                for (j, &rj) in r[comp - base].iter().enumerate() {
-                    if rj == 0.0 {
-                        continue;
-                    }
-                    let l = eq(low, base + j)?;
-                    if c != 0.0 {
-                        terms.push((l, -c * w * rj));
-                    }
-                    if let Some(off) = sine {
-                        if s != 0.0 {
-                            terms.push((off + l, s * w * rj));
-                        }
-                        let st = sine_terms.as_mut().expect("sine part");
-                        if s != 0.0 {
-                            st.push((l, -s * w * rj));
-                        }
-                        if c != 0.0 {
-                            st.push((off + l, -c * w * rj));
-                        }
-                    }
-                }
-            }
-            rows.push(Row {
-                origin,
-                terms,
-                value: 0.0,
-                designated: h,
-            });
-            if let (Some(off), Some(st)) = (sine, sine_terms) {
-                rows.push(Row {
-                    origin,
-                    terms: st,
-                    value: 0.0,
-                    designated: off + h,
-                });
-            }
-        }
-    }
-    // ADR 0583 D2.4: the low nodes of the two-sided shell tie, `a_f - sum G a_g - sum G R^T (c a_d + s b_d) = 0` and the sine
-    // pair `b_f - sum G b_g - sum G R^T (-s a_d + c b_d) = 0`, on the rotations as on the translations.
-    for (f, lows, highs) in bd.two_sided() {
-        let f = *f;
-        let nf = dofs.components(f);
-        if let Some(&(p, _)) = lows.iter().chain(highs).find(|&&(p, _)| dofs.components(p) != nf) {
-            let np = dofs.components(p);
-            return Err(FemError::InvalidValue {
-                key: "cyclic",
-                reason: format!(
-                    "constraint {constraint}: low node {f} of the two-sided tie has {nf} unknowns and node {p} of its row \
-                     has {np} (ADR 0583: a tied node has the unknowns of its partners)"
-                ),
-            });
-        }
-        let bases: &[usize] = if nf == 6 { &[0, 3] } else { &[0] };
-        for comp in bases.iter().flat_map(|&b| b..b + 3) {
-            let base = comp - comp % 3;
-            let i = comp - base;
-            let origin = RowOrigin::Cyclic {
-                constraint,
-                node: f,
-                component: comp,
-            };
-            let a = eq(f, comp)?;
-            let mut terms = vec![(a, 1.0)];
-            let mut sine_terms = sine.map(|off| vec![(off + a, 1.0)]);
-            for &(g, x) in lows {
-                let e = eq(g, comp)?;
-                terms.push((e, -x));
-                if let (Some(off), Some(st)) = (sine, sine_terms.as_mut()) {
-                    st.push((off + e, -x));
-                }
-            }
-            for &(d, x) in highs {
-                for (j, rj) in r.iter().enumerate() {
-                    let rji = rj[i];
-                    if rji == 0.0 {
-                        continue;
-                    }
-                    let e = eq(d, base + j)?;
-                    if c != 0.0 {
-                        terms.push((e, -x * c * rji));
-                    }
-                    if let Some(off) = sine {
-                        if s != 0.0 {
-                            terms.push((off + e, -x * s * rji));
-                        }
-                        let st = sine_terms.as_mut().expect("sine part");
-                        if s != 0.0 {
-                            st.push((e, x * s * rji));
-                        }
-                        if c != 0.0 {
-                            st.push((off + e, -x * c * rji));
-                        }
-                    }
-                }
-            }
-            rows.push(Row {
-                origin,
-                terms,
-                value: 0.0,
-                designated: a,
-            });
-            if let (Some(off), Some(st)) = (sine, sine_terms) {
-                rows.push(Row {
-                    origin,
-                    terms: st,
-                    value: 0.0,
-                    designated: off + a,
-                });
-            }
-        }
-    }
-    // ADR 0456 D4 and arithmetic 5: a node on the axis, the null space of its own rows in solved form.
-    for &p in bd.axis_nodes() {
-        let m = if sine.is_some() { 6 } else { 3 };
-        // C = I - P, P the phase rotation: [[c R, -s R], [s R, c R]] (doubled) or c R.
-        let mut cm = vec![0.0f64; m * m];
-        for i in 0..m {
-            cm[i * m + i] = 1.0;
-        }
-        for i in 0..3 {
-            for j in 0..3 {
-                cm[i * m + j] -= c * r[i][j];
-                if m == 6 {
-                    cm[i * m + 3 + j] += s * r[i][j];
-                    cm[(3 + i) * m + j] -= s * r[i][j];
-                    cm[(3 + i) * m + 3 + j] -= c * r[i][j];
-                }
-            }
-        }
-        let mut ctc = vec![0.0f64; m * m];
-        for i in 0..m {
-            for j in 0..m {
-                ctc[i * m + j] = (0..m).map(|k| cm[k * m + i] * cm[k * m + j]).sum();
-            }
-        }
-        let eig = rcfd_linalg::eigen::symmetric_eigen(&ctc, m).map_err(|e| FemError::Solver {
-            solver: "symmetric_eigen",
-            reason: e.to_string(),
-        })?;
-        let lmax = eig.values[m - 1].max(f64::MIN_POSITIVE);
-        let mut basis: Vec<Vec<f64>> = (0..m)
-            .filter(|&k| eig.values[k] <= DEPENDENCE_TOLERANCE * lmax)
-            .map(|k| eig.vectors[k].clone())
-            .collect();
-        // Gauss-Jordan on the basis rows: pivot columns are the free unknowns.
-        let mut free: Vec<usize> = Vec::new();
-        for i in 0..basis.len() {
-            let piv = (0..m)
-                .filter(|q| !free.contains(q))
-                .max_by(|&a, &b| basis[i][a].abs().total_cmp(&basis[i][b].abs()))
-                .expect("a column");
-            let pv = basis[i][piv];
-            for v in basis[i].iter_mut() {
-                *v /= pv;
-            }
-            for k in 0..basis.len() {
-                if k != i {
-                    let f = basis[k][piv];
-                    if f != 0.0 {
-                        for q in 0..m {
-                            basis[k][q] -= f * basis[i][q];
-                        }
-                    }
-                }
-            }
-            free.push(piv);
-        }
-        // ADR 0575 D1.5: with the shells option the rotations of a six-unknown axis node take the same rows (the same C).
-        let bases: &[usize] = if shells && dofs.components(p) == 6 {
-            &[0, 3]
-        } else {
-            &[0]
-        };
-        for &base in bases {
-            let unknown = |q: usize| -> Result<usize> {
-                let e = eq(p, base + q % 3)?;
-                Ok(if q < 3 { e } else { sine.expect("sine part") + e })
-            };
-            for d in 0..m {
-                if free.contains(&d) {
-                    continue;
-                }
-                let ud = unknown(d)?;
-                let mut terms = vec![(ud, 1.0)];
-                for (i, &f) in free.iter().enumerate() {
-                    let v = basis[i][d];
-                    if v.abs() > 1e-12 {
-                        terms.push((unknown(f)?, -v));
-                    }
-                }
-                rows.push(Row {
-                    origin: RowOrigin::Cyclic {
-                        constraint,
-                        node: p,
-                        component: base + d % 3,
-                    },
-                    terms,
-                    value: 0.0,
-                    designated: ud,
                 });
             }
         }
@@ -1352,8 +1082,7 @@ pub fn add_supports(k: &mut CsrMatrix, model: &SolidModel) -> Result<()> {
 /// of a path that takes beams and shells ([`SolidModel::check_supported_with_structures`]: a beam node shared with a solid
 /// is refused with [`FemError::BeamSolidNode`], a shell node shared with a solid naming the node), and a model with Beam2
 /// or Shell4 and a cyclic constraint refused naming [`crate::beam::FOLLOW_UP`] or [`crate::shell::FOLLOW_UP`] (the cyclic
-/// rows rotate translations only). ADR 0556 D1: with the shells option of the cyclic constraint Shell4 and Shell3 are taken;
-/// ADR 0595 D1, ADR 0744 D1: and Beam2, on matched boundaries (ADR 0744 D2).
+/// rows rotate translations only).
 pub(crate) fn check_transformation_model(model: &SolidModel) -> Result<()> {
     // ADR 0457 D2: also the orthotropic and the tabulated material on solid elements (ADR 0452 D6).
     model.check_supported_with_materials()?;
@@ -1361,14 +1090,8 @@ pub(crate) fn check_transformation_model(model: &SolidModel) -> Result<()> {
     // with cylindrical axes about the constraint's axis and origin.
     crate::mat_ortho::check_cyclic_axes(model)?;
     let has = |kind: crate::mesh::ElementKind| model.mesh().blocks().iter().any(|b| b.kind() == kind);
-    // ADR 0556 D1: with the shells option of the cyclic constraint, Shell4 and Shell3 are taken, and Beam2 (ADR 0595 D1;
-    // ADR 0744 D1). Without the shells option Beam2 stays refused.
-    crate::cyclic::check_cyclic_beam_boundaries(model)?;
-    let shells = crate::cyclic::shells_opted_in(model);
-    let refusal = if has(crate::mesh::ElementKind::Beam2) && !shells {
+    let refusal = if has(crate::mesh::ElementKind::Beam2) {
         Some(("Beam2", crate::beam::FOLLOW_UP))
-    } else if shells {
-        None
     } else if has(crate::mesh::ElementKind::Shell4) {
         Some(("Shell4", crate::shell::FOLLOW_UP))
     } else if has(crate::mesh::ElementKind::Shell3) {
