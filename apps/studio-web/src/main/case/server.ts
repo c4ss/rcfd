@@ -5,7 +5,8 @@
 // names a tool: it asks the case port for operations (src/main/case/bridge.ts).
 //
 // No Electron import.
-import { CASE_TOOLS, type CaseTool } from '../../shared/case.js';
+import { CASE_TOOLS } from '../../shared/case.js';
+import { isOneOf } from '../../shared/json.js';
 
 /** What the wrapper needs of src/main/project/server.ts's ProjectServer. */
 export interface ToolServerLike {
@@ -28,10 +29,10 @@ export class CaseServer {
     return this.server.exited;
   }
 
-  call(tool: CaseTool, args: Record<string, unknown>): Promise<unknown> {
-    if (!(CASE_TOOLS as readonly string[]).includes(tool)) {
+  call(tool: string, args: Record<string, unknown>): Promise<unknown> {
+    if (!isOneOf(CASE_TOOLS, tool)) {
       this.refused++;
-      return Promise.reject(new Error(`the case editor does not call ${String(tool)} (not on its allow-list)`));
+      return Promise.reject(new Error(`the case editor does not call ${tool} (not on its allow-list)`));
     }
     return this.server.callTool(tool, args, CASE_CALL_TIMEOUT_MS);
   }

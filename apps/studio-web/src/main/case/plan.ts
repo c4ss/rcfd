@@ -8,6 +8,8 @@
 // - a removal of an entry the file does not hold (added and removed in this session) writes nothing; one of an entry the
 //   file holds cannot be saved in place (`cannot`), and the editor says so.
 
+import { isObj, obj } from '../../shared/json.js';
+
 export interface JournalEntry {
   readonly op: string;
   readonly path?: string;
@@ -26,13 +28,12 @@ const under = (p: string, entry: string): boolean => p === entry || p.startsWith
 
 /** The journal's entries, checked for shape: a list of objects with a string `op`. */
 export function journalEntries(reply: unknown): JournalEntry[] {
-  const entries = (reply as { entries?: unknown } | null)?.entries;
+  const entries = obj(reply)['entries'];
   if (!Array.isArray(entries)) throw new Error('journal.get: the reply has no list of entries');
-  return entries.map((e, i) => {
-    if (typeof e !== 'object' || e === null || typeof (e as { op?: unknown }).op !== 'string') {
-      throw new Error(`journal.get: entry ${i} has no op`);
-    }
-    return e as JournalEntry;
+  return entries.map((e: unknown, i): JournalEntry => {
+    const { op, path, source } = obj(e);
+    if (typeof op !== 'string') throw new Error(`journal.get: entry ${i} has no op`);
+    return { op, ...(typeof path === 'string' ? { path } : {}), source: isObj(source) ? source : null };
   });
 }
 
@@ -49,7 +50,7 @@ export function pendingChanges(entries: readonly JournalEntry[], from: number): 
       if (!paths.includes(p)) paths.push(p);
     } else if (e.op === 'remove') {
       count++;
-      for (let i = paths.length - 1; i >= 0; i--) if (under(paths[i]!, p)) paths.splice(i, 1);
+      for (let i = paths.length - 1; i >= 0; i--) if (under(paths[i] ?? '', p)) paths.splice(i, 1);
       if (!removals.includes(p)) removals.push(p);
     }
   }
