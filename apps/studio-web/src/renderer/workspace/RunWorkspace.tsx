@@ -8,7 +8,7 @@
 // histories through the run door (read_residuals of the project server). The scrubber stops only at the run's
 // snapshots, and the residual and monitor values shown at a stop are the engine's samples at that snapshot's step,
 // never interpolated. The workspace keeps only display state: the selection, the stop, Follow live.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ListBox, ListBoxItem } from 'react-aria-components';
 import type { StoreInfo, StoreRef } from '../../shared/data.js';
 import type { ProjectView } from '../../shared/project.js';
@@ -282,6 +282,11 @@ function usePlay(folder: string, run: string | undefined, snap: number | null, s
     },
     [speedKey],
   );
+  // a stop's time counts from when it is on the page, not from the timer that asked for it: a slow render of one stop
+  // does not shorten the next (under reduced motion the gaps the user sees stay at least REDUCED_PLAY_MS)
+  useLayoutEffect(() => {
+    if (playing) steppedAt.current = performance.now();
+  }, [playing, index]);
   useEffect(() => {
     if (!playing) return;
     if (index >= last) {
