@@ -8,6 +8,7 @@
 // with `allow`.
 import { realpath } from 'node:fs/promises';
 import path from 'node:path';
+import { errorCode, errorText } from '../errors.js';
 
 const fold = (p: string): string => (process.platform === 'win32' ? p.toLowerCase() : p);
 
@@ -66,7 +67,7 @@ export class DataRoots {
     try {
       real = await realpath(p);
     } catch (e) {
-      return { ok: false, message: `cannot resolve the path: ${(e as NodeJS.ErrnoException).code ?? (e as Error).message}` };
+      return { ok: false, message: `cannot resolve the path: ${errorCode(e) ?? errorText(e)}` };
     }
     for (const r of this.roots) {
       let rr: string;

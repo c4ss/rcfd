@@ -26,8 +26,8 @@ export interface Job<T> {
 }
 
 interface Entry {
-  readonly task: () => Promise<unknown>;
-  readonly resolve: (v: unknown) => void;
+  /** Runs the task and settles the job with its outcome (unless it has settled already). */
+  readonly run: () => Promise<void>;
   readonly reject: (e: unknown) => void;
   settled: boolean;
   started: boolean;
@@ -43,10 +43,28 @@ export class SerialQueue {
   }
 
   push<T>(task: () => Promise<T>): Job<T> {
-    let entry!: Entry;
+    let settle!: { readonly resolve: (v: T) => void; readonly reject: (e: unknown) => void };
     const promise = new Promise<T>((resolve, reject) => {
-      entry = { task, resolve: resolve as (v: unknown) => void, reject, settled: false, started: false };
+      settle = { resolve, reject };
     });
+    const entry: Entry = {
+      // a task that throws at once rejects its job as one whose promise rejects
+      run: async () => {
+        let outcome: { readonly ok: true; readonly v: T } | { readonly ok: false; readonly err: unknown };
+        try {
+          outcome = { ok: true, v: await task() };
+        } catch (err) {
+          outcome = { ok: false, err };
+        }
+        if (entry.settled) return;
+        entry.settled = true;
+        if (outcome.ok) settle.resolve(outcome.v);
+        else settle.reject(outcome.err);
+      },
+      reject: (e) => settle.reject(e),
+      settled: false,
+      started: false,
+    };
     this.entries.push(entry);
     this.pump();
     return {
@@ -70,21 +88,7 @@ export class SerialQueue {
     this.running = true;
     e.started = true;
     void Promise.resolve()
-      .then(() => e.task())
-      .then(
-        (v) => {
-          if (!e.settled) {
-            e.settled = true;
-            e.resolve(v);
-          }
-        },
-        (err: unknown) => {
-          if (!e.settled) {
-            e.settled = true;
-            e.reject(err);
-          }
-        },
-      )
+      .then(() => e.run())
       .finally(() => {
         this.running = false;
         this.pump();

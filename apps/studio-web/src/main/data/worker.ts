@@ -16,6 +16,7 @@ import { Store, StoreError, STORE_FILE } from './tsstore.js';
 import { difference, fieldsMatch, meshMatch } from '../../shared/compare.js';
 import { gatherSurface } from '../../shared/surface-values.js';
 import path from 'node:path';
+import { errorCode, errorText } from '../errors.js';
 
 /** main -> worker */
 export type WorkerTask =
@@ -82,7 +83,7 @@ function openFor(dir: string): Open {
     st = fs.statSync(path.join(dir, STORE_FILE));
   } catch (e) {
     closeOne(dir);
-    throw new StoreError(`cannot open ${path.join(dir, STORE_FILE)}: ${(e as NodeJS.ErrnoException).code ?? (e as Error).message}`);
+    throw new StoreError(`cannot open ${path.join(dir, STORE_FILE)}: ${errorCode(e) ?? errorText(e)}`);
   }
   let o = open.get(dir);
   if (o && (o.ino !== st.ino || o.birth !== st.birthtimeMs || st.size < o.store.length)) {
@@ -105,7 +106,10 @@ function openFor(dir: string): Open {
   if (!o) {
     const store = new Store(dir);
     o = { store, ino: st.ino, birth: st.birthtimeMs, cells: null };
-    while (open.size >= MAX_OPEN) closeOne(open.keys().next().value as string);
+    for (const oldest of open.keys()) {
+      if (open.size < MAX_OPEN) break;
+      closeOne(oldest);
+    }
   } else open.delete(dir);
   open.set(dir, o); // most recently used last
   o.store.hooks = { wrongStride };
@@ -113,8 +117,9 @@ function openFor(dir: string): Open {
 }
 
 /** The surface's owner cells of an open store, kept (a copy: the surface's own arrays go to the renderer). */
-function keepCells(o: Open, cells: ArrayBuffer): void {
+function keepCells(o: Open, cells: ArrayBuffer): Uint32Array {
   o.cells = new Uint32Array(cells.slice(0));
+  return o.cells;
 }
 
 function info(s: Store, p: string): StoreInfo {
@@ -173,7 +178,7 @@ function run(t: WorkerTask): { result: WorkerResult; transfer: ArrayBuffer[] } {
       const o = openFor(t.dir);
       const s = o.store.surface(true);
       keepCells(o, s.cells);
-      const patch = s.patch!;
+      const patch = s.patch;
       return {
         result: { kind: 'patchSurface', points: s.points, triangles: s.triangles, cells: s.cells, patch, meshHash: o.store.meshHash },
         transfer: [s.points, s.triangles, s.cells, patch],
@@ -184,8 +189,8 @@ function run(t: WorkerTask): { result: WorkerResult; transfer: ArrayBuffer[] } {
       if (o.store.fieldInfo(t.snapshot, t.field).location !== 'cell') {
         throw new StoreError(`field '${t.field}' is a point field; the surface's values are the values of its triangles' cells`);
       }
-      if (!o.cells) keepCells(o, o.store.surface().cells);
-      const values = gatherSurface(o.cells!, new Float32Array(o.store.field(t.snapshot, t.field))).buffer;
+      const cells = o.cells ?? keepCells(o, o.store.surface().cells);
+      const values = gatherSurface(cells, new Float32Array(o.store.field(t.snapshot, t.field))).buffer;
       return { result: { kind: 'surfaceField', snapshot: t.snapshot, field: t.field, meshHash: o.store.meshHash, values }, transfer: [values] };
     }
     case 'difference': {

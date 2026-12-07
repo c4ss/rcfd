@@ -5,6 +5,7 @@ import { Worker } from 'node:worker_threads';
 import type { DataWireResult, StoreInfo } from '../../shared/data.js';
 import { DataFailure, SerialQueue, type Job } from './queue.js';
 import type { DataRoots } from './roots.js';
+import { errorText } from '../errors.js';
 import type { WorkerReply, WorkerTask } from './worker.js';
 
 type TaskBody = WorkerTask extends infer T ? (T extends { id: number } ? Omit<T, 'id'> : never) : never;
@@ -112,7 +113,7 @@ export class LocalData {
         p.reject(new DataFailure('internal', `the store reader's worker ${why}`));
       }
     };
-    w.on('error', (e) => fail(`failed: ${e.message}`));
+    w.on('error', (e: unknown) => fail(`failed: ${errorText(e)}`));
     w.on('exit', (code) => fail(`ended (code ${code})`));
     this.worker = w;
     return w;

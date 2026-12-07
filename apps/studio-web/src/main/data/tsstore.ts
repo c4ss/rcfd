@@ -538,6 +538,8 @@ export class Store {
    * With `withPatches`, also the patch of each triangle (`u32`, its index in the metadata's `patches`, which hold
    * contiguous face ranges `start`, `size`); a boundary face no patch holds is refused.
    */
+  surface(withPatches: true): Surface & { readonly patch: ArrayBuffer };
+  surface(withPatches?: false): Surface;
   surface(withPatches = false): Surface {
     this.verifyMesh();
     const m = this.boundary();

@@ -15,6 +15,7 @@ import { AXIS_NAMES, type Axis, type DataWireResult, type DeriveArgs } from '../
 import { RCFD_EXE } from '../project/config.js';
 import { missingReason, partPath, type EngineChoice } from '../engine/locate.js';
 import { DataFailure, type Job } from './queue.js';
+import { obj } from '../../shared/json.js';
 
 export type DeriveEngine = { readonly ok: true; readonly rcfd: string } | { readonly ok: false; readonly reason: string };
 
@@ -57,8 +58,8 @@ export function deriveFlags(snapshot: number, a: DeriveArgs): string[] {
 /** The engine's error as the page gets it: its JSON-RPC code (1003, 1004, 1202, -32602), message and data. */
 function engineFailure(stderr: string, code: number | null): DataFailure {
   try {
-    const e = (JSON.parse(stderr.trim()) as { error?: { code?: unknown; message?: unknown; data?: unknown } }).error;
-    if (e && typeof e.code === 'number' && typeof e.message === 'string') return new DataFailure(e.code, e.message, e.data);
+    const { code: c, message, data } = obj(obj(JSON.parse(stderr.trim()))['error']);
+    if (typeof c === 'number' && typeof message === 'string') return new DataFailure(c, message, data);
   } catch {
     // not the engine's JSON: a usage error or a crash
   }
@@ -80,8 +81,8 @@ export function runDerive(rcfd: string, dir: string, snapshot: number, args: Der
         child = execFile(rcfd, ['post', 'derive', dir, ...deriveFlags(snapshot, args), '--out', out], { windowsHide: true, maxBuffer: 1 << 20 }, (err, so, se) => {
           child = null;
           if (cancelled) return;
-          if (err) { reject(engineFailure(String(se), typeof err.code === 'number' ? err.code : null)); return; }
-          resolve(String(so));
+          if (err) { reject(engineFailure(se, typeof err.code === 'number' ? err.code : null)); return; }
+          resolve(so);
         });
       });
       const bytes = await readFile(out);
