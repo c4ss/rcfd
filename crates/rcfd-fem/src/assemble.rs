@@ -185,7 +185,7 @@ pub fn stiffness(model: &SolidModel) -> Result<CsrMatrix> {
 /// [`crate::shell::element_stiffness`] with its block's thickness, a Shell3 element
 /// [`crate::shell3::element_stiffness`], after the checks of [`SolidModel::check_elements_supported_with_structures`].
 pub fn stiffness_with(model: &SolidModel, threads: Option<usize>) -> Result<CsrMatrix> {
-    model.check_elements_supported_with_structures()?;
+    model.check_elements_supported(crate::model::ElementScope::Structures)?;
     assemble_stiffness(model, threads, None)
 }
 
@@ -193,7 +193,7 @@ pub fn stiffness_with(model: &SolidModel, threads: Option<usize>) -> Result<CsrM
 /// and an element of the orthotropic or tabulated material takes [`crate::mat_ortho::element_stiffness`] with the
 /// elasticity at each integration point.
 pub(crate) fn stiffness_with_materials(model: &SolidModel, threads: Option<usize>) -> Result<CsrMatrix> {
-    model.check_elements_supported_with_materials()?;
+    model.check_elements_supported(crate::model::ElementScope::Materials)?;
     point_stiffness(model, threads)
 }
 

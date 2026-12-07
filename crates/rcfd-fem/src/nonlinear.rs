@@ -823,7 +823,7 @@ pub fn element_trial_state<E: Element + ?Sized>(
 /// transformation path and a temperature load (key `"nonlinear"`).
 fn check_model(model: &SolidModel) -> Result<()> {
     // Shell4 and Shell3 blocks take the corotated shell element.
-    model.check_elements_supported_nonlinear_shells()?;
+    model.check_elements_supported(crate::model::ElementScope::NonlinearShells)?;
     let mut shells = false;
     for (b, block) in model.mesh().blocks().iter().enumerate() {
         if is_shell(block.kind()) {
@@ -888,7 +888,7 @@ pub(crate) fn check_driver_model(model: &SolidModel) -> Result<()> {
 
 /// The empty states of every element of `model` (`state_size()` values per point of the stiffness rule, zero).
 pub fn initial_states(model: &SolidModel) -> Result<Vec<ElementState>> {
-    model.check_elements_supported_nonlinear_shells()?;
+    model.check_elements_supported(crate::model::ElementScope::NonlinearShells)?;
     let materials = model.material_indices()?;
     let mesh = model.mesh();
     Ok((0..mesh.n_elements())
@@ -2113,7 +2113,7 @@ pub fn solve_with(
         mut step_control,
     } = extensions;
     model.validate()?;
-    model.check_supported_nonlinear_shells()?;
+    model.check_supported(crate::model::ElementScope::NonlinearShells)?;
     check_driver_model(model)?;
     // The static driver has no time; the viscoelastic material needs one.
     if let Some((i, (set, m))) = model
@@ -2339,7 +2339,7 @@ pub fn solve_increment(
     contributions: &[&dyn Contribution],
 ) -> Result<Equilibrium> {
     model.validate()?;
-    model.check_supported_nonlinear_shells()?;
+    model.check_supported(crate::model::ElementScope::NonlinearShells)?;
     check_driver_model(model)?;
     options.check()?;
     options.refuse_indefinite_retry("solve_increment")?;
@@ -2536,7 +2536,7 @@ fn solve_from_field_reusing(
 ) -> Result<Equilibrium> {
     model.validate()?;
     // Shell4 and Shell3 take the corotated element.
-    model.check_supported_nonlinear_shells()?;
+    model.check_supported(crate::model::ElementScope::NonlinearShells)?;
     check_driver_model(model)?;
     options.check()?;
     options.refuse_indefinite_retry("solve_from")?;
@@ -2802,7 +2802,7 @@ pub fn solve_in_time_with(
     options: &TimeSteppingOptions,
 ) -> Result<TimeHistory> {
     model.validate()?;
-    model.check_supported_nonlinear()?;
+    model.check_supported(crate::model::ElementScope::Nonlinear)?;
     check_driver_model(model)?;
     options.check()?;
     // A creep material with the Arrhenius factor needs a temperature, refused before any attempt.

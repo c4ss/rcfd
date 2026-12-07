@@ -428,7 +428,7 @@ pub struct Integrator {
 
 /// The model check of both paths: solid elements and, with the shells option, Shell4 and Shell3.
 fn check_entry(model: &SolidModel) -> Result<()> {
-    model.check_supported_solids_with_materials()?;
+    model.check_supported(crate::model::ElementScope::SolidsMaterials)?;
     crate::mat_ortho::refuse_with_cyclic(model)
 }
 

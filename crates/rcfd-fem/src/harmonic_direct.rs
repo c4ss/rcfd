@@ -471,7 +471,7 @@ fn is_viscoelastic(m: &Material) -> bool {
 /// The model check of the viscoelastic route: the element checks with the history flag (which lets the viscoelastic
 /// material through) and the supports, then J2 refused as [`SolidModel::check_supported`] refuses it.
 fn check_viscoelastic_model(model: &SolidModel) -> Result<()> {
-    model.check_supported_nonlinear()?;
+    model.check_supported(crate::model::ElementScope::Nonlinear)?;
     for (i, (set, m)) in model.materials().iter().enumerate() {
         if matches!(m, Material::J2 { .. }) {
             return Err(FemError::NotYetSupported {
@@ -585,7 +585,7 @@ impl DirectHarmonic {
             // Shells stay refused beside a viscoelastic material.
             check_viscoelastic_model(model)?;
         } else {
-            model.check_supported()?;
+            model.check_supported(crate::model::ElementScope::Solids)?;
         }
         // The transformation path takes linear constraints, rigid sets and elastic supports with zero values.
         let on_transformation = crate::mpc::uses_transformation(model);
@@ -807,7 +807,7 @@ impl DirectHarmonic {
         options: &DirectHarmonicOptions,
     ) -> Result<DirectHarmonic> {
         model.validate()?;
-        model.check_supported_nonlinear()?;
+        model.check_supported(crate::model::ElementScope::Nonlinear)?;
         crate::nonlinear::check_driver_model(model)?;
         if let Some((set, _)) = options.loss_factors.first() {
             return Err(invalid(

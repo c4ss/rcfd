@@ -962,7 +962,7 @@ fn s3_n2_to_n4_refusals() {
         .unwrap();
     clamp(&mut h1, "corner");
     let follow_up = |r: &Result<(), FemError>| matches!(r, Err(FemError::NotYetSupported { variant: "Shell4", package, .. }) if *package == shell::FOLLOW_UP);
-    let r = h1.check_supported();
+    let r = h1.check_supported(rcfd_fem::model::ElementScope::Solids);
     c.holds("N3 check_supported (the other paths)", follow_up(&r), &format!("{r:?}"));
     let r = rcfd_fem::nonlinear::initial_states(&h1).map(|_| ());
     c.holds("N3 nonlinear initial states", follow_up(&r), &format!("{r:?}"));
@@ -1126,7 +1126,7 @@ fn s3_n2_to_n4_refusals_after_f420() {
         .unwrap();
     clamp(&mut h1, "corner");
     let follow_up = |r: &Result<(), FemError>| matches!(r, Err(FemError::NotYetSupported { variant: "Shell4", package, .. }) if *package == shell::FOLLOW_UP);
-    let r = h1.check_supported();
+    let r = h1.check_supported(rcfd_fem::model::ElementScope::Solids);
     c.holds("N3 check_supported (the other paths)", follow_up(&r), &format!("{r:?}"));
     let r = rcfd_fem::nonlinear::initial_states(&h1).map(|_| ());
     c.holds("N3 nonlinear initial states", follow_up(&r), &format!("{r:?}"));
@@ -1295,7 +1295,7 @@ fn s3_n2_to_n4_refusals_after_f420_after_f578() {
         .unwrap();
     clamp(&mut h1, "corner");
     let follow_up = |r: &Result<(), FemError>| matches!(r, Err(FemError::NotYetSupported { variant: "Shell4", package, .. }) if *package == shell::FOLLOW_UP);
-    let r = h1.check_supported();
+    let r = h1.check_supported(rcfd_fem::model::ElementScope::Solids);
     c.holds("N3 check_supported (the other paths)", follow_up(&r), &format!("{r:?}"));
     let r = rcfd_fem::nonlinear::initial_states(&h1).map(|_| ());
     c.holds(

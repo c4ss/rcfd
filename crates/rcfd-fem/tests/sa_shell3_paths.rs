@@ -552,7 +552,11 @@ fn paths() -> Vec<EntryPath> {
             false,
             Box::new(|m| solve_static(m, &amg()).map(|_| ())),
         ),
-        ("check_supported", false, Box::new(|m| m.check_supported())),
+        (
+            "check_supported",
+            false,
+            Box::new(|m| m.check_supported(rcfd_fem::model::ElementScope::Solids)),
+        ),
         (
             "transient::Integrator::new",
             false,
@@ -695,7 +699,7 @@ fn km1_n2_rows_taken_known_miss() {
     let m = held_strip(true);
     let r = solve_static(&m, &amg()).map(|_| ());
     c.holds("KM1 smoothed-aggregation CG takes Shell3", r.is_ok(), &format!("{r:?}"));
-    let r = m.check_supported();
+    let r = m.check_supported(rcfd_fem::model::ElementScope::Solids);
     c.holds("KM1 check_supported takes Shell3", r.is_ok(), &format!("{r:?}"));
     let mc = cyclic_model(true);
     let r = solve_static_mpc(&mc, &[], &[], &[], &StaticOptions::default()).map(|_| ());

@@ -345,7 +345,7 @@ fn cholesky_solve(l: &[f64], n: usize, b: &[f64]) -> Vec<f64> {
 /// The entry checks of a reduction: the model, zero constraint values, no cyclic constraint.
 fn check_model(model: &SolidModel) -> Result<()> {
     model.validate()?;
-    model.check_supported_with_materials()?;
+    model.check_supported(crate::model::ElementScope::Materials)?;
     if let Some(i) = model
         .constraints()
         .iter()

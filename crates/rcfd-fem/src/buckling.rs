@@ -152,7 +152,7 @@ pub(crate) fn factors_with(
     model.validate()?;
     // Solid elements, also of the orthotropic and the tabulated material (the per-point stiffness); not with a cyclic
     // constraint. Also beams and shells.
-    model.check_supported_with_materials()?;
+    model.check_supported(crate::model::ElementScope::Materials)?;
     crate::mat_ortho::refuse_with_cyclic(model)?;
     if crate::mpc::uses_transformation(model) {
         if !extra.is_empty() {

@@ -473,7 +473,7 @@ fn check_model(model: &SolidModel) -> Result<()> {
     model.validate()?;
     // Solid elements, also of the orthotropic and the tabulated material; With a cyclic constraint only with
     // cylindrical axes about its axis and origin. Also beams and shells.
-    model.check_supported_with_materials()?;
+    model.check_supported(crate::model::ElementScope::Materials)?;
     crate::mat_ortho::check_cyclic_axes(model)?;
     if crate::mpc::uses_transformation(model) {
         return crate::mpc::refuse_nonzero_values(model, "a rotating modal analysis");

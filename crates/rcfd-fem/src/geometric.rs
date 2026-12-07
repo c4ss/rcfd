@@ -115,7 +115,7 @@ impl Prestress {
     /// The same stress at every point of every element of `model` (a Beam2, Shell4 or Shell3 element has one point).
     pub fn uniform(model: &SolidModel, stress: [f64; 6]) -> Result<Prestress> {
         // Also a model of the orthotropic or the tabulated material; Also beams and shells.
-        model.check_elements_supported_with_materials()?;
+        model.check_elements_supported(crate::model::ElementScope::Materials)?;
         let mesh = model.mesh();
         let mut offsets = Vec::with_capacity(mesh.n_elements() + 1);
         offsets.push(0);
@@ -277,7 +277,7 @@ impl Prestress {
 /// `threads` workers (`None`: the available parallelism); bit-identical for any value.
 pub fn geometric_stiffness(model: &SolidModel, prestress: &Prestress, threads: Option<usize>) -> Result<CsrMatrix> {
     // Also beams and shells.
-    model.check_elements_supported_with_structures()?;
+    model.check_elements_supported(crate::model::ElementScope::Structures)?;
     assemble_geometric(model, prestress, threads)
 }
 
@@ -338,7 +338,7 @@ pub fn prestressed_modes(model: &SolidModel, prestress: &Prestress, options: &Mo
     model.validate()?;
     // Solid elements, also of the orthotropic and the tabulated material (the per-point stiffness); Also beams and
     // shells.
-    model.check_supported_with_materials()?;
+    model.check_supported(crate::model::ElementScope::Materials)?;
     if crate::mpc::uses_transformation(model) {
         return prestressed_modes_on_transformation(model, prestress, options);
     }

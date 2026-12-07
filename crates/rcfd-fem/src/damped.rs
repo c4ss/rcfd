@@ -537,7 +537,7 @@ pub fn damped_modes(model: &SolidModel, options: &DampedOptions) -> Result<Dampe
         Some(v) => &v.storage,
         None => model,
     };
-    model.check_supported()?;
+    model.check_supported(crate::model::ElementScope::Solids)?;
     // The damped modes take the formulations; Incompatible with a viscoelastic material is refused.
     crate::hex8x::refuse_incompatible_viscoelastic(original, "the damped modes")?;
     if crate::mpc::uses_transformation(model) {

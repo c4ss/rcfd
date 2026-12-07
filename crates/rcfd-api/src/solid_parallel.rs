@@ -55,7 +55,7 @@ fn prepare(
 ) -> Result<Prepared> {
     let t0 = Instant::now();
     model.validate()?;
-    model.check_supported_with_beams()?;
+    model.check_supported(rcfd_fem::model::ElementScope::Beams)?;
     if rcfd_fem::mpc::uses_transformation(model) {
         return Err(FemError::Solver {
             solver,

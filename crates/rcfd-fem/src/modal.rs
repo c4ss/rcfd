@@ -158,7 +158,7 @@ pub fn modal_analysis_with(model: &SolidModel, extra: &[Prescribed], options: &M
     model.validate()?;
     // The elimination path and the transformation path take beams and shells (the transformation has its own check).
     // Also the orthotropic and the tabulated material.
-    model.check_supported_with_materials()?;
+    model.check_supported(crate::model::ElementScope::Materials)?;
     // Linear constraints, rigid sets and supports: the reduction by the transformation.
     if crate::mpc::uses_transformation(model) {
         return crate::mpc::modal_analysis_mpc(model, extra, options).map(|s| s.result);

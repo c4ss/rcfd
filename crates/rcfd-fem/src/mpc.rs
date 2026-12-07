@@ -1081,7 +1081,7 @@ pub fn add_supports(k: &mut CsrMatrix, model: &SolidModel) -> Result<()> {
 /// translations only).
 pub(crate) fn check_transformation_model(model: &SolidModel) -> Result<()> {
     // Also the orthotropic and the tabulated material on solid elements.
-    model.check_supported_with_materials()?;
+    model.check_supported(crate::model::ElementScope::Materials)?;
     // The cyclic rows rotate translations; a material with its own axes is taken with them only with cylindrical axes
     // about the constraint's axis and origin.
     crate::mat_ortho::check_cyclic_axes(model)?;

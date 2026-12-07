@@ -206,7 +206,7 @@ pub fn solve_static_report(
     model.validate()?;
     // The elimination path and the transformation path take beams and shells (the transformation has its own check).
     // The elimination path also takes the per-point materials.
-    model.check_supported_with_materials()?;
+    model.check_supported(crate::model::ElementScope::Materials)?;
     if options.refinement > 0 {
         check_refinement(model, options)?;
     }

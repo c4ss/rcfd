@@ -470,7 +470,7 @@ pub fn tangent_modes(
     options: &ModalOptions,
 ) -> Result<ModalResult> {
     model.validate()?;
-    model.check_supported_nonlinear()?;
+    model.check_supported(crate::model::ElementScope::Nonlinear)?;
     crate::nonlinear::check_driver_model(model)?;
     let dofs = model.dof_map();
     let fixed: Vec<(usize, f64)> = prescribed_equations(model, prescribed)?
@@ -601,7 +601,7 @@ pub fn tangent_buckling_factors_with(
     options: &BucklingOptions,
 ) -> Result<BucklingResult> {
     model.validate()?;
-    model.check_supported_nonlinear()?;
+    model.check_supported(crate::model::ElementScope::Nonlinear)?;
     crate::nonlinear::check_driver_model(model)?;
     let dofs = model.dof_map();
     let fixed: Vec<(usize, f64)> = prescribed_equations(model, prescribed)?
@@ -764,7 +764,7 @@ pub fn tangent_modes_full(
     options: &ModalOptions,
 ) -> Result<ComplexModes> {
     model.validate()?;
-    model.check_supported_nonlinear()?;
+    model.check_supported(crate::model::ElementScope::Nonlinear)?;
     crate::nonlinear::check_driver_model(model)?;
     let dofs = model.dof_map();
     let fixed: Vec<(usize, f64)> = prescribed_equations(model, prescribed)?
@@ -855,7 +855,7 @@ pub fn buckling_factors_full(
     options: &BucklingOptions,
 ) -> Result<ComplexBuckling> {
     model.validate()?;
-    model.check_supported_with_materials()?;
+    model.check_supported(crate::model::ElementScope::Materials)?;
     crate::mat_ortho::refuse_with_cyclic(model)?;
     if crate::mpc::uses_transformation(model) {
         return Err(invalid(
@@ -951,7 +951,7 @@ pub fn tangent_buckling_factors_full_with(
     options: &BucklingOptions,
 ) -> Result<ComplexBuckling> {
     model.validate()?;
-    model.check_supported_nonlinear()?;
+    model.check_supported(crate::model::ElementScope::Nonlinear)?;
     crate::nonlinear::check_driver_model(model)?;
     let dofs = model.dof_map();
     let fixed: Vec<(usize, f64)> = prescribed_equations(model, prescribed)?
@@ -1142,7 +1142,7 @@ pub fn prestressed_modes_full(
     options: &ModalOptions,
 ) -> Result<ComplexModes> {
     model.validate()?;
-    model.check_supported_with_materials()?;
+    model.check_supported(crate::model::ElementScope::Materials)?;
     if !load_factor.is_finite() {
         return Err(invalid("load factor", format!("{load_factor:e} is not finite")));
     }

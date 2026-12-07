@@ -331,11 +331,11 @@ fn number_of_sectors(model: &SolidModel, ci: usize) -> usize {
 /// [`SolidModel::check_supported`] as before. Returns whether the model has either material.
 fn check_cyclic_model(model: &SolidModel) -> Result<bool> {
     if crate::mat_ortho::uses_point_materials(model) {
-        model.check_supported_solids_with_materials()?;
+        model.check_supported(crate::model::ElementScope::SolidsMaterials)?;
         crate::mat_ortho::check_cyclic_axes(model)?;
         Ok(true)
     } else {
-        model.check_supported()?;
+        model.check_supported(crate::model::ElementScope::Solids)?;
         Ok(false)
     }
 }

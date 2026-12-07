@@ -57,7 +57,7 @@ pub const WHOLE_PERIOD_TOLERANCE: f64 = 1e-9;
 /// The zero prescribed equations of a model not on the transformation path; `key` names the refusal.
 fn zero_prescribed(model: &SolidModel, key: &'static str, what: &str) -> Result<Vec<(usize, f64)>> {
     model.validate()?;
-    model.check_supported()?;
+    model.check_supported(crate::model::ElementScope::Solids)?;
     if crate::mpc::uses_transformation(model) {
         return Err(invalid(
             key,
@@ -927,7 +927,7 @@ fn transformation_correction(
 ) -> Result<StaticCorrection> {
     let key = "static correction";
     model.validate()?;
-    model.check_supported()?;
+    model.check_supported(crate::model::ElementScope::Solids)?;
     if let Some(i) = model
         .constraints()
         .iter()

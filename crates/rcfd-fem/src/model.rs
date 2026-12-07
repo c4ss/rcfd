@@ -91,6 +91,25 @@ impl DofMap {
     }
 }
 
+/// What a solve path takes, for [`SolidModel::check_elements_supported`] and [`SolidModel::check_supported`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ElementScope {
+    /// The solid kinds with the default formulation.
+    Solids,
+    /// Also Beam2.
+    Beams,
+    /// Also Beam2, Shell4 and Shell3.
+    Structures,
+    /// Also the orthotropic and the tabulated material on solid elements (the static solve).
+    Materials,
+    /// The solid kinds with the orthotropic and the tabulated material (the pre-stressed modes).
+    SolidsMaterials,
+    /// The solid kinds and the J2, viscoelastic and creep materials (the nonlinear solves).
+    Nonlinear,
+    /// As `Nonlinear`, also Shell4 and Shell3 (the Newton driver).
+    NonlinearShells,
+}
+
 /// A material. Non-exhaustive.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
@@ -1141,59 +1160,42 @@ impl SolidModel {
         Ok(())
     }
 
-    /// Refuses an element kind or a solid formulation whose work package has not landed, naming it and its block, a
-    /// Beam2 block, which only the paths take, naming [`crate::beam::FOLLOW_UP`], and a Shell4 block, which only the
-    /// paths take, naming [`crate::shell::FOLLOW_UP`]. A model of the basic kinds with the default formulation passes.
-    pub fn check_elements_supported(&self) -> Result<()> {
-        self.check_elements(false, false, false, false)
+    /// Refuses an element kind, a solid formulation or a material that the paths of `scope` do not take, naming it and
+    /// its block; the beams, shells and point materials a scope takes are checked by [`crate::beam::check_beam_model`],
+    /// [`crate::shell::check_shell_model`] and [`crate::mat_ortho::check_model`].
+    pub fn check_elements_supported(&self, scope: ElementScope) -> Result<()> {
+        use ElementScope::*;
+        match scope {
+            Solids => self.check_elements(false, false, false, false),
+            Beams => {
+                self.check_elements(true, false, false, false)?;
+                crate::beam::check_beam_model(self)
+            }
+            Structures => {
+                self.check_elements(true, true, false, false)?;
+                crate::beam::check_beam_model(self)?;
+                crate::shell::check_shell_model(self)
+            }
+            Materials => {
+                self.check_elements(true, true, true, false)?;
+                crate::beam::check_beam_model(self)?;
+                crate::shell::check_shell_model(self)?;
+                crate::mat_ortho::check_model(self)
+            }
+            SolidsMaterials => {
+                self.check_elements(false, false, true, false)?;
+                crate::mat_ortho::check_model(self)
+            }
+            Nonlinear => self.check_elements(false, false, false, true),
+            NonlinearShells => self.check_elements(false, true, false, true),
+        }
     }
 
-    /// As [`SolidModel::check_elements_supported`] for a path that takes beams: a Beam2 block passes, and the model's
-    /// beams are checked by [`crate::beam::check_beam_model`] (a Beam property on every Beam2 block, no node shared
-    /// with a solid element, a frame for every beam element). A Shell4 block is refused.
-    pub fn check_elements_supported_with_beams(&self) -> Result<()> {
-        self.check_elements(true, false, false, false)?;
-        crate::beam::check_beam_model(self)
-    }
-
-    /// As [`SolidModel::check_elements_supported_with_beams`] for a path that also takes shells: a Shell4 block passes,
-    /// and the model's shells are checked by [`crate::shell::check_shell_model`].
-    pub fn check_elements_supported_with_structures(&self) -> Result<()> {
-        self.check_elements(true, true, false, false)?;
-        crate::beam::check_beam_model(self)?;
-        crate::shell::check_shell_model(self)
-    }
-
-    /// As [`SolidModel::check_elements_supported_with_structures`] for the static solve, which also takes the
-    /// orthotropic and the tabulated material on solid elements, then [`crate::mat_ortho::check_model`].
-    pub fn check_elements_supported_with_materials(&self) -> Result<()> {
-        self.check_elements(true, true, true, false)?;
-        crate::beam::check_beam_model(self)?;
-        crate::shell::check_shell_model(self)?;
-        crate::mat_ortho::check_model(self)
-    }
-
-    /// As [`SolidModel::check_elements_supported`] for the nonlinear static solve, which also takes the J2 material,
-    /// and for the nonlinear driver at a point context, which also takes the viscoelastic material and the creep
-    /// material.
-    pub(crate) fn check_elements_supported_nonlinear(&self) -> Result<()> {
-        self.check_elements(false, false, false, true)
-    }
-
-    /// [`SolidModel::check_elements_supported_nonlinear`], then the supports.
-    pub(crate) fn check_supported_nonlinear(&self) -> Result<()> {
-        self.check_elements_supported_nonlinear()?;
-        self.check_supports()
-    }
-
-    /// As [`SolidModel::check_elements_supported_nonlinear`] for the Newton driver, which also takes Shell4 and Shell3.
-    pub(crate) fn check_elements_supported_nonlinear_shells(&self) -> Result<()> {
-        self.check_elements(false, true, false, true)
-    }
-
-    /// [`SolidModel::check_elements_supported_nonlinear_shells`], then the supports.
-    pub(crate) fn check_supported_nonlinear_shells(&self) -> Result<()> {
-        self.check_elements_supported_nonlinear_shells()?;
+    /// [`SolidModel::check_elements_supported`], then refuses an elastic support whose work package has not landed,
+    /// naming it and its set. Constraints are refused where they are read
+    /// ([`crate::constraint::prescribed_equations`]).
+    pub fn check_supported(&self, scope: ElementScope) -> Result<()> {
+        self.check_elements_supported(scope)?;
         self.check_supports()
     }
 
@@ -1281,46 +1283,6 @@ impl SolidModel {
             }
         }
         Ok(())
-    }
-
-    /// [`SolidModel::check_elements_supported`], then refuses an elastic support whose work package has not landed,
-    /// naming it and its set. Constraints are refused where they are read
-    /// ([`crate::constraint::prescribed_equations`]).
-    pub fn check_supported(&self) -> Result<()> {
-        self.check_elements_supported()?;
-        self.check_supports()
-    }
-
-    /// As [`SolidModel::check_supported`] for a path that takes beams.
-    pub fn check_supported_with_beams(&self) -> Result<()> {
-        self.check_elements_supported_with_beams()?;
-        self.check_supports()
-    }
-
-    /// As [`SolidModel::check_supported`] for a path that takes beams and shells.
-    pub fn check_supported_with_structures(&self) -> Result<()> {
-        self.check_elements_supported_with_structures()?;
-        self.check_supports()
-    }
-
-    /// As [`SolidModel::check_supported_with_structures`] for the static solve, which also takes the orthotropic and
-    /// the tabulated material on solid elements.
-    pub fn check_supported_with_materials(&self) -> Result<()> {
-        self.check_elements_supported_with_materials()?;
-        self.check_supports()
-    }
-
-    /// As [`SolidModel::check_elements_supported`] (solid elements only) for a path that also takes the orthotropic and
-    /// the tabulated material (the pre-stressed modes, a uniform pre-stress), then [`crate::mat_ortho::check_model`].
-    pub(crate) fn check_elements_solids_with_materials(&self) -> Result<()> {
-        self.check_elements(false, false, true, false)?;
-        crate::mat_ortho::check_model(self)
-    }
-
-    /// [`SolidModel::check_elements_solids_with_materials`], then the supports.
-    pub(crate) fn check_supported_solids_with_materials(&self) -> Result<()> {
-        self.check_elements_solids_with_materials()?;
-        self.check_supports()
     }
 
     fn check_supports(&self) -> Result<()> {

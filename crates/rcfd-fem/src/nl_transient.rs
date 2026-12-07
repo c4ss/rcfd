@@ -592,7 +592,7 @@ impl Integrator {
         // The energy-momentum step takes the inertia-term reference too (the refusal lifted).
         model.validate()?;
         // Shell4 and Shell3 take the corotated element with the consistent shell mass.
-        model.check_supported_nonlinear_shells()?;
+        model.check_supported(crate::model::ElementScope::NonlinearShells)?;
         if crate::mpc::uses_transformation(model) {
             return Err(invalid(
                 "nl_transient",
