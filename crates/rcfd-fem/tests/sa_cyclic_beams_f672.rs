@@ -102,7 +102,7 @@ fn modal_options(modes: usize) -> ModalOptions {
 }
 
 fn beam_options() -> CyclicOptions {
-    CyclicOptions::new().shells(true).beams(true)
+    CyclicOptions::new().shells(true)
 }
 
 /// The force and moment of sector node `q` (as `sa_cyclic_shells.rs`).
@@ -593,12 +593,6 @@ fn nc1_to_nc4_refusals_run1_record() {
             fails.push(name.to_string());
         }
     };
-    // NC1: beams without shells.
-    let m = sector(CyclicOptions::new().beams(true));
-    let r = solve_static_mpc(&m, &[], &[], &[], &StaticOptions::default()).map(|_| ());
-    hold("NC1 solve_static_mpc", names_adr(&r), format!("{r:?}"));
-    let r = modal_analysis_harmonic(&m, &[], 1, &ModalOptions::new(2)).map(|_| ());
-    hold("NC1 modal_analysis_harmonic k = 1", names_adr(&r), format!("{r:?}"));
     // NC2: beams with axis nodes or interpolation.
     let m = sector(beam_options().shell_extensions(true).axis_nodes(true));
     let r = solve_static_mpc(&m, &[], &[], &[], &StaticOptions::default()).map(|_| ());
@@ -643,18 +637,6 @@ fn nc1_to_nc4_refusals_amended() {
             fails.push(name.to_string());
         }
     };
-    // NC1 (amended): beams without shells, refused by add_constraint.
-    let mut m = SolidModel::new(sector(beam_options()).mesh().clone());
-    m.add_material("all", mat()).unwrap();
-    let r = m.add_constraint(Constraint::cyclic_with(
-        "low",
-        "high",
-        axis(),
-        ORIGIN,
-        N,
-        CyclicOptions::new().beams(true),
-    ));
-    hold("NC1 add_constraint", names_adr(&r), format!("{r:?}"));
     // NC2: beams with axis nodes or interpolation.
     let m = sector(beam_options().shell_extensions(true).axis_nodes(true));
     let r = solve_static_mpc(&m, &[], &[], &[], &StaticOptions::default()).map(|_| ());

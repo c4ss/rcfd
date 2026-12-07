@@ -36,16 +36,13 @@
 //! the weight matrix) follow the high shell edges rotated back by `R^T`, and the high nodes whose weights lie wholly on them
 //! are released as masters ([`CyclicBoundary::two_sided`]): where the low side is the finer, it is the dependent side.
 //!
-//! ADR 0595 (F-672): with [`crate::model::CyclicOptions::beams`] as well, the static and the modal paths take Beam2 elements
-//! (the rows of ADR 0556 D2 on their six-unknown nodes; the sector stands for the ring of its beams rotated by `R^j`,
-//! orientation vectors included). ADR 0744: the shells option alone takes them (the maintainer's approval of 2026-11-18);
-//! a beam end on an interpolated boundary or on the axis stays refused.
+//! ADR 0595 (F-672), ADR 0744: with the shells option the static and the modal paths take Beam2 elements (the rows of ADR
+//! 0556 D2 on their six-unknown nodes; the sector stands for the ring of its beams rotated by `R^j`, orientation vectors
+//! included); a beam end on an interpolated boundary or on the axis stays refused.
 //!
 //! ADR 0601 (F-674): [`full_rotor`] takes Beam2 blocks: each becomes `N` consecutive blocks of the full mesh, copy `j` with
 //! the orientation `R^j v` ([`FullRotor::block`]). ADR 0799: the whirl paths (the beam Coriolis route of ADR 0598) and
-//! [`full_rotor`] take Beam2 with the shells option alone (the maintainer's answer of 2026-11-21);
-//! [`crate::model::CyclicOptions::beams`] and [`crate::model::CyclicOptions::full_rotor_beams`] are accepted and have no
-//! effect.
+//! [`full_rotor`] take Beam2 with the shells option.
 
 use crate::assemble::{point_stiffness, stiffness_with};
 use crate::constraint::Prescribed;
@@ -191,32 +188,7 @@ pub(crate) fn shells_opted_in(model: &SolidModel) -> bool {
     })
 }
 
-/// ADR 0595 D1: the beams option qualifies the shells option and is not taken with interpolated boundaries or nodes on the
-/// axis. A no-op for a constraint without it.
-pub(crate) fn check_beams_option(model: &SolidModel) -> Result<()> {
-    for (i, c) in model.constraints().iter().enumerate() {
-        if let Constraint::Cyclic { options, .. } = c {
-            if !options.beams {
-                continue;
-            }
-            if !options.shells {
-                return Err(cyclic_error(format!(
-                    "constraint {i}: the beams option qualifies the shells option of the cyclic constraint (ADR 0595)"
-                )));
-            }
-            if options.interpolation.is_some() || options.axis_nodes {
-                return Err(cyclic_error(format!(
-                    "constraint {i}: Beam2 in the cyclic constraint (ADR 0595) is not taken with interpolated \
-                     boundaries or nodes on the axis"
-                )));
-            }
-        }
-    }
-    Ok(())
-}
-
-/// ADR 0744 D2: Beam2 is taken by a cyclic constraint with the shells option alone, and, as with the beams option (ADR 0595
-/// D1), not with interpolated boundaries or nodes on the axis. A no-op for a model without a Beam2 block.
+/// ADR 0744 D2: Beam2 is taken by a cyclic constraint with the shells option, not with interpolated boundaries or nodes on the axis. A no-op for a model without a Beam2 block.
 pub(crate) fn check_cyclic_beam_boundaries(model: &SolidModel) -> Result<()> {
     if !model.mesh().blocks().iter().any(|b| b.kind() == ElementKind::Beam2) {
         return Ok(());
@@ -275,9 +247,6 @@ pub fn boundary(model: &SolidModel, constraint: usize) -> Result<CyclicBoundary>
             key: "sectors",
             reason: format!("{sectors} sectors: a cyclic rotor has at least 2"),
         });
-    }
-    if options.beams {
-        check_beams_option(model)?;
     }
     let mesh = model.mesh();
     // ADR 0556 D1: with shells the boundaries are node sets, and the extensions of ADR 0456 are not taken.
@@ -843,7 +812,6 @@ fn number_of_sectors(model: &SolidModel, ci: usize) -> usize {
 /// the checks of a path that takes them on solid elements and [`crate::mat_ortho::check_cyclic_axes`], else
 /// [`SolidModel::check_supported`] as before. Returns whether the model has either material.
 fn check_cyclic_model(model: &SolidModel) -> Result<bool> {
-    check_beams_option(model)?;
     if crate::mat_ortho::uses_point_materials(model) {
         model.check_supported_solids_with_materials()?;
         crate::mat_ortho::check_cyclic_axes(model)?;
@@ -1208,8 +1176,8 @@ fn triplets(dofs: &DofMap, p: usize) -> &'static [usize] {
 /// their copies. Refuses a block of a structural kind; with [`crate::model::CyclicOptions::shells`] Shell4 and Shell3 blocks
 /// are copied as the solid blocks are (ADR 0561 D1), and a Beam2 block becomes `N` consecutive blocks, copy `j` with the
 /// orientation `R^j v` (ADR 0601 D2: the element numbering is unchanged, the block indices after a split block shift;
-/// [`FullRotor::block`]). Since ADR 0799 the shells option alone takes Beam2 here; [`crate::model::CyclicOptions::beams`]
-/// and [`crate::model::CyclicOptions::full_rotor_beams`] have no effect. Without the shells option Beam2 stays refused.
+/// [`FullRotor::block`]). Since ADR 0799 the shells option takes Beam2 here; without it Beam2 stays
+/// refused.
 pub fn full_rotor(model: &SolidModel) -> Result<FullRotor> {
     let ci = the_cyclic_constraint(model)?;
     let bd = boundary(model, ci)?;
@@ -1220,7 +1188,7 @@ pub fn full_rotor(model: &SolidModel) -> Result<FullRotor> {
     }
     let mesh = model.mesh();
     let shells = shells_opted_in(model);
-    // ADR 0799 D2: with the shells option Beam2 blocks are taken and split (the full_rotor_beams option has no effect).
+    // ADR 0799 D2: with the shells option Beam2 blocks are taken and split.
     let split_beams = shells;
     for (b, block) in mesh.blocks().iter().enumerate() {
         let shell = matches!(block.kind(), ElementKind::Shell4 | ElementKind::Shell3);

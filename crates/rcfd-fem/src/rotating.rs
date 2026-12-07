@@ -54,7 +54,7 @@
 //! part with [`RotatingOptions::shells`]; without either a shell is refused there as before.
 //!
 //! ADR 0598 (F-675): Beam2 on the whirl paths, through the Coriolis matrix of the beam section
-//! ([`crate::beam::element_coriolis`]): on a sector whose cyclic constraint has [`crate::model::CyclicOptions::beams`], and on a
+//! ([`crate::beam::element_coriolis`]): on a sector whose cyclic constraint has [`crate::model::CyclicOptions::shells`], and on a
 //! part with [`RotatingOptions::beams`]; without either a beam is refused there as before. The modes paths took the beams of
 //! such a sector without a change.
 //!

@@ -710,8 +710,7 @@ impl<'a> RotatingPart<'a> {
     /// With [`crate::rotating::RotatingOptions::shells`] or a cyclic constraint with [`crate::model::CyclicOptions::shells`]
     /// the shells take the matrix of their director ([`coriolis_matrix_with_shells`], ADR 0561 D1). With
     /// [`crate::rotating::RotatingOptions::beams`] or a cyclic constraint with [`crate::model::CyclicOptions::shells`] the
-    /// Beam2 elements take the matrix of their section ([`crate::beam::element_coriolis`], ADR 0598 D1; a cyclic constraint
-    /// takes them without [`crate::model::CyclicOptions::beams`] since ADR 0799 D1).
+    /// Beam2 elements take the matrix of their section ([`crate::beam::element_coriolis`], ADR 0598 D1, ADR 0799 D1).
     pub fn coriolis(&self) -> Result<CsrMatrix> {
         if self.options.beams || crate::cyclic::shells_opted_in(self.model) {
             let shells = self.options.shells || crate::cyclic::shells_opted_in(self.model);

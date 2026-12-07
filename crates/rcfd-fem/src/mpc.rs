@@ -1362,8 +1362,7 @@ pub(crate) fn check_transformation_model(model: &SolidModel) -> Result<()> {
     crate::mat_ortho::check_cyclic_axes(model)?;
     let has = |kind: crate::mesh::ElementKind| model.mesh().blocks().iter().any(|b| b.kind() == kind);
     // ADR 0556 D1: with the shells option of the cyclic constraint, Shell4 and Shell3 are taken, and Beam2 (ADR 0595 D1;
-    // without the beams option since ADR 0744 D1). Without the shells option Beam2 stays refused.
-    crate::cyclic::check_beams_option(model)?;
+    // ADR 0744 D1). Without the shells option Beam2 stays refused.
     crate::cyclic::check_cyclic_beam_boundaries(model)?;
     let shells = crate::cyclic::shells_opted_in(model);
     let refusal = if has(crate::mesh::ElementKind::Beam2) && !shells {

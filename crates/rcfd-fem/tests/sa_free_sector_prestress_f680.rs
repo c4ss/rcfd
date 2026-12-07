@@ -158,7 +158,7 @@ fn sector(nc: usize) -> SolidModel {
         axis(),
         ORIGIN,
         N,
-        CyclicOptions::new().shells(true).beams(true),
+        CyclicOptions::new().shells(true),
     ))
     .unwrap();
     m

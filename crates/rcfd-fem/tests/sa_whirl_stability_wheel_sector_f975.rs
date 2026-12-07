@@ -99,12 +99,12 @@ fn options_a() -> CyclicOptions {
 
 /// Option set (b): with the beams option (`beam_options` of the ADR 0595 tests).
 fn options_b() -> CyclicOptions {
-    options_a().beams(true)
+    options_a()
 }
 
 /// Option set (c): with the full-rotor option as well (`full_options` of the ADR 0601 test).
 fn options_c() -> CyclicOptions {
-    options_b().full_rotor_beams(true)
+    options_b()
 }
 
 fn met(ok: bool) -> &'static str {

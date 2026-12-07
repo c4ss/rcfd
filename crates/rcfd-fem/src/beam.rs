@@ -23,7 +23,7 @@
 //!
 //! ADR 0598 (F-675): the Coriolis matrix per unit speed of the same kinematics ([`local_coriolis`], [`element_coriolis`]),
 //! skew bit for bit, taken by the whirl paths with [`crate::rotating::RotatingOptions::beams`] or
-//! [`crate::model::CyclicOptions::beams`].
+//! [`crate::model::CyclicOptions::shells`].
 
 use crate::assemble::element_dofs;
 use crate::element::{Element, ElementMatrix, Pending};

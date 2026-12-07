@@ -110,7 +110,7 @@ fn modal_options(modes: usize) -> ModalOptions {
 
 /// The options of ADR 0595: shells and beams.
 fn beam_options() -> CyclicOptions {
-    CyclicOptions::new().shells(true).beams(true)
+    CyclicOptions::new().shells(true)
 }
 
 /// The options under test (ADR 0744 D1): the shells option alone.
@@ -649,18 +649,6 @@ fn a3_nc1_nc2_nc4_restated_and_n_x_n_w() {
             fails.push(name.to_string());
         }
     };
-    // NC1 (amended): beams without shells, refused by add_constraint.
-    let mut m = SolidModel::new(sector(beam_options()).mesh().clone());
-    m.add_material("all", mat()).unwrap();
-    let r = m.add_constraint(Constraint::cyclic_with(
-        "low",
-        "high",
-        axis(),
-        ORIGIN,
-        N,
-        CyclicOptions::new().beams(true),
-    ));
-    hold("NC1 add_constraint", names(&r, "ADR 0595"), format!("{r:?}"));
     // NC2: beams with axis nodes or interpolation.
     let m = sector(beam_options().shell_extensions(true).axis_nodes(true));
     let r = solve_static_mpc(&m, &[], &[], &[], &StaticOptions::default()).map(|_| ());
