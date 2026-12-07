@@ -126,7 +126,7 @@ export function search(model: CaseModel, tree: unknown, query: string): SearchHi
   };
   const walk = (n: SettingNode, path: string | null, collection?: string) => {
     if (n.kind === 'leaf') {
-      if (matches(n)) hits.push(path === null ? { leaf: n, path, collection: collection! } : { leaf: n, path });
+      if (matches(n)) hits.push(path === null ? { leaf: n, path, collection: collection ?? '' } : { leaf: n, path });
     } else if (n.kind === 'group') {
       for (const c of n.children) walk(c, path === null ? null : concrete(c.pattern, path, n.pattern), collection);
     } else {
