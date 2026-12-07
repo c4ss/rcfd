@@ -5,7 +5,7 @@
 // No Electron import: the unit tests drive it with a fake server.
 import { RUN_EVENTS, type Listing, type RunDetail, type RunEntry, type RunFinish, type RunStateChange } from '../../shared/project.js';
 import type { ProjectServerLike } from './server.js';
-import { obj, str, num, strOrNull } from '../../shared/json.js';
+import { arr, obj, str, num, strOrNull } from '../../shared/json.js';
 
 /** Pages the Studio reads of a paged list (100 entries each): at most 2000 runs. */
 const MAX_RUN_PAGES = 20;
@@ -41,8 +41,8 @@ export async function readRuns(server: ProjectServerLike): Promise<RunsRead> {
   for (let page = 0; page < MAX_RUN_PAGES && offset !== null; page++) {
     const r = obj(await server.call('list_runs', { offset, limit: PAGE }));
     total = num(r['total']);
-    for (const x of (r['runs'] as unknown[] | undefined) ?? []) items.push(runEntry(x));
-    if (page === 0) for (const s of (r['skipped'] as unknown[] | undefined) ?? []) skippedRuns.push({ path: str(obj(s)['path']), message: str(obj(s)['message']) });
+    for (const x of arr(r['runs'])) items.push(runEntry(x));
+    if (page === 0) for (const s of arr(r['skipped'])) skippedRuns.push({ path: str(obj(s)['path']), message: str(obj(s)['message']) });
     offset = typeof r['next_offset'] === 'number' ? r['next_offset'] : null;
   }
   return { runs: { items, total, error: null }, skippedRuns };
@@ -56,7 +56,7 @@ export function runDetail(id: string, answer: unknown, readAt: string): RunDetai
   let steady: boolean | null = null;
   let finish: RunFinish | null = null;
   const history: RunStateChange[] = [];
-  for (const e of (a['events'] as unknown[] | undefined) ?? []) {
+  for (const e of arr(a['events'])) {
     const ev = obj(e);
     const kind = str(ev['kind'], str(ev['event']));
     if (kind === 'state') {

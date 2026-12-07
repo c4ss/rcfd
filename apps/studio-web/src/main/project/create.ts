@@ -3,6 +3,7 @@
 // It only runs the command and reads its answer.
 //
 // The `rcfd` is the one beside the engine's project server (as the runner is, home.ts), never one from PATH.
+import { isObj } from '../../shared/json.js';
 import { existsSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import path from 'node:path';
@@ -47,10 +48,10 @@ export function initProjectCli(rcfd: string, folder: string, timeoutMs = 20_000)
         return;
       }
       try {
-        const v = JSON.parse(out.trim()) as unknown;
+        const v: unknown = JSON.parse(out.trim());
         finish(
-          v !== null && typeof v === 'object' && !Array.isArray(v)
-            ? { ok: true, result: v as Record<string, unknown> }
+          isObj(v)
+            ? { ok: true, result: v }
             : { ok: false, message: 'rcfd project init printed no result object' },
         );
       } catch {

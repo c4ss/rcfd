@@ -20,6 +20,7 @@
 // (`electron .`), without Chromium's and Node's switches (`--inspect=0`, `--remote-debugging-port=0`, which Playwright
 // adds) and without the engine switches and their values: the first one left is the folder, resolved against the
 // working folder the Studio was started in.
+import { isOneOf } from '../../shared/json.js';
 import path from 'node:path';
 
 /** The engine switches that take a value (the next argument, or after `=`). */
@@ -51,7 +52,7 @@ export function engineSwitches(argv: readonly string[], defaultApp: boolean, cwd
   let keepRunner = false;
   const problems: string[] = [];
   for (let i = 0; i < args.length; i++) {
-    const a = args[i]!;
+    const a = args[i] ?? '';
     if (a === '--no-engine') {
       noEngine = true;
       continue;
@@ -90,8 +91,8 @@ export function projectArgument(argv: readonly string[], defaultApp: boolean, cw
   const args = ownArgs(argv, defaultApp);
   const left: string[] = [];
   for (let i = 0; i < args.length; i++) {
-    const a = args[i]!;
-    if ((VALUED as readonly string[]).includes(a)) {
+    const a = args[i] ?? '';
+    if (isOneOf(VALUED, a)) {
       // the switch's value is not the folder
       const next = args[i + 1];
       if (next !== undefined && next !== '' && !next.startsWith('-')) i++;
