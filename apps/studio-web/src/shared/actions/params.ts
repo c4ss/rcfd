@@ -134,45 +134,4 @@ export function sessionParams(spec: ParamsSpec): string[] {
     .map(([k]) => k);
 }
 
-/** A JSON Schema (draft 2020-12 subset) of a parameter spec, for the palette, help and the capability inventory. */
-export function toJsonSchema(spec: ParamsSpec): JsonObject {
-  const properties: Record<string, JsonValue> = {};
-  for (const [k, s] of Object.entries(spec)) {
-    const base: Record<string, JsonValue> = { description: s.description };
-    switch (s.type) {
-      case 'session':
-        properties[k] = { ...base, type: 'string', minLength: 1, 'x-rcfd-kind': 'session' };
-        break;
-      case 'string':
-        properties[k] = { ...base, type: 'string', ...(s.enum ? { enum: [...s.enum] } : {}) };
-        break;
-      case 'integer':
-      case 'number':
-        properties[k] = {
-          ...base,
-          type: s.type,
-          ...(s.minimum !== undefined ? { minimum: s.minimum } : {}),
-          ...(s.maximum !== undefined ? { maximum: s.maximum } : {}),
-        };
-        break;
-      case 'boolean':
-        properties[k] = { ...base, type: 'boolean' };
-        break;
-      case 'string-array':
-        properties[k] = { ...base, type: 'array', items: { type: 'string' } };
-        break;
-      case 'object':
-        properties[k] = { ...base, type: 'object' };
-        break;
-      case 'json':
-        properties[k] = base;
-        break;
-    }
-  }
-  const required = Object.entries(spec)
-    .filter(([, s]) => !s.optional)
-    .map(([k]) => k);
-  return { type: 'object', properties, required, additionalProperties: false };
-}
-
 export type Availability = { readonly available: true } | { readonly available: false; readonly reason: string };

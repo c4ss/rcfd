@@ -12,7 +12,6 @@ import {
   availability,
   equivalents,
   paramsProblem,
-  toJsonSchema,
   type ActionParams,
   type RegisteredAction,
 } from '../../src/shared/actions/index.js';
@@ -159,17 +158,7 @@ test.describe('parameters', () => {
     expect(actionParamsProblem(c, { settings: 'x' })).toBe('settings must be an object');
   });
 
-  test('the JSON Schema of the palette and the inventory', () => {
-    expect(toJsonSchema(findAction('run.step', 'service')!.params)).toEqual({
-      type: 'object',
-      properties: {
-        session: { description: 'The session (run.status, session.list).', type: 'string', minLength: 1, 'x-rcfd-kind': 'session' },
-        count: { description: 'How many steps (default 1; the service caps it).', type: 'integer', minimum: 1 },
-      },
-      required: ['session'],
-      additionalProperties: false,
-    });
-    expect(toJsonSchema({})).toEqual({ type: 'object', properties: {}, required: [], additionalProperties: false });
+  test('an enum parameter', () => {
     expect(paramsProblem({ k: { type: 'string', enum: ['a', 'b'], description: 'one of two' } }, { k: 'c' })).toBe('k must be one of a, b');
   });
 
