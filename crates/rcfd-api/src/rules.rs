@@ -428,7 +428,7 @@ pub const SV301_LEVEL: f64 = 1.3;
 
 /// The computed setup rule SV301 (ADR 0156 D7) for the pre-run pressure-lag estimate of a transient case
 /// ([`crate::sim::Simulation::pressure_lag_preflight`]): a warning at `solver.corrector_control` with the fix `adaptive` when the
-/// estimate is at least [`SV301_LEVEL`]. Not in `setup_rules.json` because it needs a built simulation.
+/// estimate is at least [`SV301_LEVEL`]. Not in [`check_case`] because it needs a built simulation.
 pub fn lag_preflight_rule(p: &crate::sim::LagPreflight) -> Option<RuleDiagnostic> {
     if p.rho.is_nan() || p.rho < SV301_LEVEL {
         return None;
