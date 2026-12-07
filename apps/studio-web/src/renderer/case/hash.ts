@@ -34,7 +34,7 @@ export function caseRoute(hash: string): CaseRoute | null {
   if (rest === 'new') return { kind: 'new' };
   if (rest === 'file') return { kind: 'file' };
   const open = /^open\/([^?]+)(?:\?replaces=(.+))?$/.exec(rest);
-  if (open) return { kind: 'open', path: decodeURIComponent(open[1]!), replaces: open[2] ? decodeURIComponent(open[2]) : null };
+  if (open?.[1]) return { kind: 'open', path: decodeURIComponent(open[1]), replaces: open[2] ? decodeURIComponent(open[2]) : null };
   if (/^[^/?]+$/.test(rest)) return { kind: 'session', session: decodeURIComponent(rest) };
   return null;
 }

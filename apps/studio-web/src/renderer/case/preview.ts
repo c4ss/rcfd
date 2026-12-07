@@ -2,6 +2,7 @@
 // `mesh.preview`, the project's previews folder, the surface of the patches shown and the colour range of the patches.
 // No React, no DOM: tests/unit/mesh-preview.spec.ts imports it directly.
 import type { Axis, PatchSurfaceData, SurfaceData } from '../../shared/data.js';
+import { isObj } from '../../shared/json.js';
 import { colourRange, type ColourRange } from '../field/colormap.js';
 
 /** What `mesh.preview` replies (docs/service-protocol.md). */
@@ -18,10 +19,8 @@ export interface PreviewReply {
   readonly reused: boolean;
 }
 
-export const isReply = (v: unknown): v is PreviewReply => {
-  const r = v as Partial<PreviewReply> | null;
-  return !!r && typeof r.path === 'string' && typeof r.mesh_hash === 'string' && typeof r.cells === 'number' && Array.isArray(r.patches);
-};
+export const isReply = (v: unknown): v is PreviewReply =>
+  isObj(v) && typeof v['path'] === 'string' && typeof v['mesh_hash'] === 'string' && typeof v['cells'] === 'number' && Array.isArray(v['patches']);
 
 /** The previews folder of a project ( (a)), in the folder's own separator: the engine adds `<mesh hash>/`. */
 export function previewsDir(folder: string): string {
@@ -33,16 +32,16 @@ export function previewsDir(folder: string): string {
 export function shownSurface(s: PatchSurfaceData, hidden: ReadonlySet<number>): { surface: SurfaceData; values: Float32Array<ArrayBuffer> } {
   const n = s.patch.length;
   let keep = 0;
-  for (let t = 0; t < n; t++) if (!hidden.has(s.patch[t]!)) keep++;
+  for (const p of s.patch) if (!hidden.has(p)) keep++;
   const triangles = new Uint32Array(3 * keep);
   const cells = new Uint32Array(keep);
   const values = new Float32Array(keep);
   let k = 0;
   for (let t = 0; t < n; t++) {
-    const p = s.patch[t]!;
+    const p = s.patch[t] ?? 0;
     if (hidden.has(p)) continue;
     triangles.set(s.triangles.subarray(3 * t, 3 * t + 3), 3 * k);
-    cells[k] = s.cells[t]!;
+    cells[k] = s.cells[t] ?? 0;
     values[k] = p;
     k++;
   }
@@ -54,6 +53,7 @@ export const patchRange = (n: number): ColourRange => colourRange(0, Math.max(1,
 
 /** The axis along which the bounds are thinnest (a 2D mesh's one-cell slab). */
 export function thinAxis(b: PreviewReply['bounds']): Axis {
-  const d = [0, 1, 2].map((k) => (b.max[k] ?? 0) - (b.min[k] ?? 0));
-  return d[2]! <= d[0]! && d[2]! <= d[1]! ? 2 : d[1]! <= d[0]! ? 1 : 0;
+  const span = (k: number) => (b.max[k] ?? 0) - (b.min[k] ?? 0);
+  const [dx, dy, dz] = [span(0), span(1), span(2)];
+  return dz <= dx && dz <= dy ? 2 : dy <= dx ? 1 : 0;
 }

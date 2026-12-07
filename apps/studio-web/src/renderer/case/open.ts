@@ -1,5 +1,6 @@
 // Opening a case file into the editor: the engine's hash of the file, a service session made from it, and the
 // binding of the two in the main process (src/shared/case.ts).
+import { obj } from '../../shared/json.js';
 import { diagnosticsOf, type CaseBinding, type Diagnostic } from '../../shared/case.js';
 import { dispatch } from '../actions/index.js';
 import { caseDoor } from './door.js';
@@ -26,7 +27,7 @@ export async function openCase(path: string, attempts = 3): Promise<Opened> {
     // opening a file is not an edit: it stays out of the undo history; Close the session is the way back
     const c = await dispatch('session.create', { path: p.result.file }, { undo: false });
     if (!c.ok) return { ok: false, failure: { message: c.error.message, diagnostics: diagnosticsOf(c.error.data), code: c.error.code } };
-    const session = (c.result as { session?: unknown }).session;
+    const session = obj(c.result)['session'];
     if (typeof session !== 'string') return { ok: false, failure: { message: 'session.create answered without a session', diagnostics: [], code: 'protocol' } };
     const a = await caseDoor.attach(session, p.result.path, p.result.hash);
     if (a.ok) return { ok: true, session, binding: a.result };
@@ -53,7 +54,7 @@ export async function openCaseFile(): Promise<Opened | null> {
 export async function openPickedFile(file: string): Promise<Opened> {
   const c = await dispatch('session.create', { path: file }, { undo: false });
   if (!c.ok) return { ok: false, failure: { message: c.error.message, diagnostics: diagnosticsOf(c.error.data), code: c.error.code } };
-  const session = (c.result as { session?: unknown }).session;
+  const session = obj(c.result)['session'];
   if (typeof session !== 'string') return { ok: false, failure: { message: 'session.create answered without a session', diagnostics: [], code: 'protocol' } };
   const a = await caseDoor.attachFile(session, file);
   if (a.ok) return { ok: true, session, binding: a.result };

@@ -78,8 +78,8 @@ const baseName = (p: string): string => p.replace(/[\\/]+$/, '').split(/[\\/]/).
 
 /** A value typed but not committed (Enter or leaving the field commits it) is committed first, as Save does. */
 async function commitTyping(): Promise<HTMLElement | null> {
-  const active = document.activeElement as HTMLElement | null;
-  if (active && active.closest('.st-key') && active.matches('input, textarea')) {
+  const active = document.activeElement;
+  if (active instanceof HTMLElement && active.closest('.st-key') && active.matches('input, textarea')) {
     active.blur();
     await new Promise((r) => setTimeout(r, 150));
     return active;
@@ -188,7 +188,7 @@ async function discard(unsaved: readonly UnsavedCase[]): Promise<void> {
 
 function titleOf(a: Ask): string {
   const n = a.unsaved.reduce((t, u) => t + u.count, 0);
-  if (a.scope.kind === 'session') return `Close ${a.unsaved[0]!.path} with ${plural(n, 'change', 'changes')} not saved?`;
+  if (a.scope.kind === 'session') return `Close ${a.unsaved[0]?.path ?? 'the case'} with ${plural(n, 'change', 'changes')} not saved?`;
   return closeTitle(a.scope.kind === 'project' ? (a.project ?? 'the project') : 'rcfd Studio', n, a.runs.length);
 }
 
@@ -198,9 +198,10 @@ const RUNS_OPTIONS = [
 ] as const;
 
 /** The panel, mounted once beside every route (main.tsx); it loads on the first close that asks. */
-export function CloseGuardHost() {
+/** The question shown, and the panel's state, reset on each new question. */
+function useAsk() {
   const [ask, setAsk] = useState<Ask | null>(current);
-  const [busy, setBusy] = useState<'save' | 'lose' | 'stop' | 'keep' | null>(null);
+  const [busy, setBusy] = useState<keyof typeof BUSY_WORDS | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   // the runs' answer when the panel asks about changes as well (the toggle); the non-destructive one until chosen
   const [runsChoice, setRunsChoice] = useState<'keep' | 'stop'>('keep');
@@ -218,6 +219,11 @@ export function CloseGuardHost() {
       off();
     };
   }, []);
+  return { ask, busy, setBusy, failure, setFailure, runsChoice, setRunsChoice };
+}
+
+export function CloseGuardHost() {
+  const { ask, busy, setBusy, failure, setFailure, runsChoice, setRunsChoice } = useAsk();
   if (ask === null) return null;
 
   const hasRuns = ask.runs.length > 0;
@@ -270,53 +276,59 @@ export function CloseGuardHost() {
         { label: 'Keep them running and close', onPress: () => finish('clean', 'keep'), isDisabled: busy !== null },
         { label: 'Cancel', onPress: () => finish('cancel'), safe: true, isDisabled: busy === 'stop' },
       ];
-  const said =
-    busy === 'save'
-      ? 'Saving through the engine.'
-      : busy === 'lose'
-        ? 'Closing the sessions.'
-        : busy === 'stop'
-          ? 'Stopping the runs through the engine; then the runner is shut down.'
-          : hasUnsaved
-            ? 'Closing without saving loses them:'
-            : 'The runner the Studio started holds these runs:';
-
   return (
     <Suspense fallback={null}>
       <DecisionPanel title={failure ?? titleOf(ask)} failed={failure !== null} onCancel={() => (busy === 'stop' ? undefined : finish('cancel'))} choices={choices}>
-        <p>{said}</p>
-        {hasUnsaved && (
-          <ul className="hi-losses" aria-label="Changes not saved">
-            {ask.unsaved.map((u) => (
-              <li key={u.session} data-unsaved-session={u.session}>
-                {u.path}: {plural(u.count, 'change', 'changes')}
-                {u.paths.length > 0 ? ` (${u.paths.slice(0, 4).join(', ')}${u.paths.length > 4 ? ', …' : ''})` : ''}
-              </li>
-            ))}
-          </ul>
-        )}
-        {hasRuns && hasUnsaved && <p>The runner the Studio started holds these runs:</p>}
-        {hasRuns && (
-          <ul className="hi-losses" aria-label="Runs going">
-            {ask.runs.map((r) => (
-              <li key={r.id} data-close-run={r.id} data-state={r.state}>
-                {runLine(r)}
-              </li>
-            ))}
-          </ul>
-        )}
-        {hasRuns && (
-          <p>Stopped runs keep their records; a run with a restart file can go on later with --continue-from.</p>
-        )}
-        {hasRuns && hasUnsaved && (
-          <SegmentedToggle
-            aria-label="The runs"
-            options={RUNS_OPTIONS}
-            selected={runsChoice}
-            onChange={(id) => setRunsChoice(id === 'stop' ? 'stop' : 'keep')}
-          />
-        )}
+        <p>{busy ? BUSY_WORDS[busy] : hasUnsaved ? 'Closing without saving loses them:' : 'The runner the Studio started holds these runs:'}</p>
+        <AskLists ask={ask} runsChoice={runsChoice} setRunsChoice={setRunsChoice} />
       </DecisionPanel>
     </Suspense>
+  );
+}
+
+const BUSY_WORDS = {
+  save: 'Saving through the engine.',
+  lose: 'Closing the sessions.',
+  stop: 'Stopping the runs through the engine; then the runner is shut down.',
+} as const;
+
+/** What the close loses: the cases with changes not saved, the runs going, and the runs' answer when both are asked. */
+function AskLists({ ask, runsChoice, setRunsChoice }: { ask: Ask; runsChoice: 'keep' | 'stop'; setRunsChoice: (c: 'keep' | 'stop') => void }) {
+  const hasRuns = ask.runs.length > 0;
+  const hasUnsaved = ask.unsaved.length > 0;
+  return (
+    <>
+      {hasUnsaved && (
+        <ul className="hi-losses" aria-label="Changes not saved">
+          {ask.unsaved.map((u) => (
+            <li key={u.session} data-unsaved-session={u.session}>
+              {u.path}: {plural(u.count, 'change', 'changes')}
+              {u.paths.length > 0 ? ` (${u.paths.slice(0, 4).join(', ')}${u.paths.length > 4 ? ', …' : ''})` : ''}
+            </li>
+          ))}
+        </ul>
+      )}
+      {hasRuns && hasUnsaved && <p>The runner the Studio started holds these runs:</p>}
+      {hasRuns && (
+        <ul className="hi-losses" aria-label="Runs going">
+          {ask.runs.map((r) => (
+            <li key={r.id} data-close-run={r.id} data-state={r.state}>
+              {runLine(r)}
+            </li>
+          ))}
+        </ul>
+      )}
+      {hasRuns && (
+        <p>Stopped runs keep their records; a run with a restart file can go on later with --continue-from.</p>
+      )}
+      {hasRuns && hasUnsaved && (
+        <SegmentedToggle
+          aria-label="The runs"
+          options={RUNS_OPTIONS}
+          selected={runsChoice}
+          onChange={(id) => setRunsChoice(id === 'stop' ? 'stop' : 'keep')}
+        />
+      )}
+    </>
   );
 }
