@@ -668,7 +668,7 @@ pub enum LagAction {
 /// removes the lag of smooth pressure errors (the ADR 0073 model, where it starts from a projected velocity), but on a collocated mesh
 /// not that of short pressure waves across thin cells: the cell update leaves the Rhie-Chow part of such a wave and the next corrector
 /// amplifies it again by about the cell diffusion number (ADR 0214 M1, M2), so a step with two or more correctors can still be unstable
-/// (thin gaps, fine wall layers). The consistent correctors (`PimpleSettings::consistent_correctors`) remove that instability.
+/// (thin gaps, fine wall layers). The consistent correctors (`PimpleSettings::consistent`) remove that instability.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct LagCheck {
     /// Check at step `start` and then every `every` steps (0 = step `start` only).
@@ -1780,7 +1780,7 @@ impl PimpleSolver {
                 if let Some(bf) = body {
                     // balanced-force face value of the body acceleration, like the pressure gradient
                     let gbf = gamma_bf.as_deref().unwrap_or(&gamma_p);
-                    // ADR 0223 E3 (reached only with `consistent_body_force`): with the consistent correctors the fixed-velocity
+                    // ADR 0223 E3 (reached only with `consistent.body_force`): with the consistent correctors the fixed-velocity
                     // faces take the coefficient of the pressure equation's Neumann term there, interp(rAtU)
                     let wall_t = gamma_t.as_deref();
                     for f in 0..mesh.n_faces() {
