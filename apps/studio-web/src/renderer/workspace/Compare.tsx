@@ -150,35 +150,65 @@ interface CompareFieldsProps {
   readonly onDrawn: (snapshot: number) => void;
 }
 
-/** The fields of a comparison: side by side in one range, or the difference, at the same time (C1 to C4). */
-export function CompareFields({ mode, a, b, field, snapshot, reopenA, reopenB, onDrawn }: CompareFieldsProps) {
-  const c = useCounterpart(a.info, a.row.detail?.steady ?? null, snapshot, b.info, b.row.detail?.steady ?? null);
-  const unit = a.info.fields.find((f) => f.name === field)?.unit ?? '';
-  const bHas = b.info?.fields.some((f) => f.name === field && f.location === 'cell') ?? false;
-  const bSnapshot = c?.kind === 'match' ? c.snapshot : null;
-  const bWords =
-    b.error !== null
-      ? `No stored field: ${b.error}`
-      : !b.info
-        ? null
-        : b.info.snapshots.length === 0
-          ? 'No snapshot stored yet'
-          : !bHas
-            ? `No field ${field}`
-            : c && c.kind !== 'match'
-              ? counterpartWords(c)
-              : null;
+/** Why B shows no field at A's stop, in words; null when it shows one (or is still read). */
+function bWordsOf(b: CompareFieldsProps['b'], field: string, c: Counterpart | null): string | null {
+  if (b.error !== null) return `No stored field: ${b.error}`;
+  if (!b.info) return null;
+  if (b.info.snapshots.length === 0) return 'No snapshot stored yet';
+  if (!b.info.fields.some((f) => f.name === field && f.location === 'cell')) return `No field ${field}`;
+  return c && c.kind !== 'match' ? counterpartWords(c) : null;
+}
 
-  // C4: each view's own range, as it reports it in the render that shows its values; one range from both
-  const [spans, setSpans] = useState<{ a: Span | null; b: Span | null; bRun: string }>({ a: null, b: null, bRun: b.row.id });
-  const own = spans.bRun === b.row.id ? spans : { a: spans.a, b: null, bRun: b.row.id };
-  const bShown = bWords === null && bSnapshot !== null && b.ref !== null && b.info !== null;
+/** Why there is no difference B - A, in words; null when there is one. */
+function refusalOf(a: StoreInfo, b: StoreInfo | null, field: string, bWords: string | null): string | null {
+  const mesh = b ? meshMatch(a, b) : null;
+  if (mesh && !mesh.ok) return `No difference: ${mesh.reason}`;
+  if (bWords !== null) return bWords;
+  const fit = b ? fieldsMatch(field, a.fields.find((f) => f.name === field), b.fields.find((f) => f.name === field), a.nCells) : null;
+  return fit && !fit.ok ? `No difference: ${fit.reason}` : null;
+}
+
+/** C4: each view's own range, as it reports it in the render that shows its values; one range from both. */
+function useOneRange(bRun: string, bShown: boolean) {
+  const [spans, setSpans] = useState<{ a: Span | null; b: Span | null; bRun: string }>({ a: null, b: null, bRun });
+  const own = spans.bRun === bRun ? spans : { a: spans.a, b: null, bRun };
   const union = unionSpan(own.a, bShown ? own.b : null);
   const range = useMemo(() => (union ? colourRange(union.lo, union.hi) : undefined), [union?.lo, union?.hi]);
   const onShownA = useCallback((s: { lo: number; hi: number }) => setSpans((p) => ({ ...p, a: { lo: s.lo, hi: s.hi } })), []);
-  const bRun = b.row.id;
   const onShownB = useCallback((s: { lo: number; hi: number }) => setSpans((p) => ({ a: p.a, b: { lo: s.lo, hi: s.hi }, bRun })), [bRun]);
+  return { range, onShownA, onShownB };
+}
+
+/** The fields of a comparison: side by side in one range, or the difference, at the same time (C1 to C4). */
+export function CompareFields(props: CompareFieldsProps) {
+  const { mode, a, b, field, snapshot, onDrawn } = props;
+  const c = useCounterpart(a.info, a.row.detail?.steady ?? null, snapshot, b.info, b.row.detail?.steady ?? null);
+  const bSnapshot = c?.kind === 'match' ? c.snapshot : null;
+  const bWords = bWordsOf(b, field, c);
+  if (mode === 'difference') {
+    const refusal = refusalOf(a.info, b.info, field, bWords);
+    return (
+      <div className="cmp cmp--difference" data-mode="difference" data-a-snapshot={snapshot} data-b-snapshot={bSnapshot ?? undefined}>
+        {refusal !== null ? (
+          <Refusal words={refusal} view="difference" />
+        ) : b.ref && bSnapshot !== null ? (
+          <DifferenceView a={a} bRef={b.ref} bRow={b.row} bSnapshot={bSnapshot} field={field} snapshot={snapshot} reopen={props.reopenA} onDrawn={onDrawn} />
+        ) : (
+          <p className="cmp-reading" role="status">
+            Reading the stored fields of {b.row.id}…
+          </p>
+        )}
+      </div>
+    );
+  }
+  return <SideBySide {...props} bSnapshot={bSnapshot} bWords={bWords} />;
+}
+
+function SideBySide({ a, b, field, snapshot, reopenA, reopenB, onDrawn, bSnapshot, bWords }: CompareFieldsProps & { bSnapshot: number | null; bWords: string | null }) {
+  const bShown = bWords === null && bSnapshot !== null && b.ref !== null && b.info !== null;
+  const { range, onShownA, onShownB } = useOneRange(b.row.id, bShown);
   const lut = useMemo(lutBytes, []);
+  const unit = a.info.fields.find((f) => f.name === field)?.unit ?? '';
 
   // Play waits until both views have drawn the stop (or B says why it has nothing)
   const drawn = useRef<{ a: number | null; b: string | null }>({ a: null, b: null });
@@ -193,26 +223,6 @@ export function CompareFields({ mode, a, b, field, snapshot, reopenA, reopenB, o
     }
   }, [bShown, bWords, bKey, report]);
 
-  const aTitle = a.row.id;
-  if (mode === 'difference') {
-    const mesh = b.info ? meshMatch(a.info, b.info) : null;
-    const fit = b.info ? fieldsMatch(field, a.info.fields.find((f) => f.name === field), b.info.fields.find((f) => f.name === field), a.info.nCells) : null;
-    const refusal =
-      mesh && !mesh.ok ? `No difference: ${mesh.reason}` : bWords !== null ? bWords : fit && !fit.ok ? `No difference: ${fit.reason}` : null;
-    return (
-      <div className="cmp cmp--difference" data-mode="difference" data-a-snapshot={snapshot} data-b-snapshot={bSnapshot ?? undefined}>
-        {refusal !== null ? (
-          <Refusal words={refusal} view="difference" />
-        ) : b.ref && bSnapshot !== null ? (
-          <DifferenceView a={a} bRef={b.ref} bRow={b.row} bSnapshot={bSnapshot} field={field} snapshot={snapshot} reopen={reopenA} onDrawn={onDrawn} />
-        ) : (
-          <p className="cmp-reading" role="status">
-            Reading the stored fields of {b.row.id}…
-          </p>
-        )}
-      </div>
-    );
-  }
   return (
     <div className="cmp cmp--side" data-mode="side" data-a-snapshot={snapshot} data-b-snapshot={bSnapshot ?? undefined} data-range={range ? `${range.lo} ${range.hi}` : undefined}>
       <div className="cmp-views">
@@ -222,7 +232,7 @@ export function CompareFields({ mode, a, b, field, snapshot, reopenA, reopenB, o
             snapshot={snapshot}
             field={field}
             reopen={reopenA}
-            mode={{ kind: 'side', title: aTitle, range, onShown: onShownA }}
+            mode={{ kind: 'side', title: a.row.id, range, onShown: onShownA }}
             onDrawn={(s) => {
               drawn.current.a = s;
               report();

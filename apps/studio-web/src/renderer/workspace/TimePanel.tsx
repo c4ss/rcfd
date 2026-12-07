@@ -4,7 +4,7 @@
 // that crosses bands, plot and axis. Moving the line (pointer, arrow keys, Page Up and Down, Home and End, the transport
 // buttons, Play, Follow live) moves the field, the residual cursor, the monitor readout and the snapshot counter
 // together, directly and with no easing: they all read the same stop.
-import { useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from 'react';
 import type { RunSeries } from '../../shared/run.js';
 import { fmt, fmtResidual, Swatch } from '../plots/parts.js';
 import { PlotFrame } from '../plots/PlotFrame.js';
@@ -57,6 +57,8 @@ const comparedStyle = (s: LineStyle): LineStyle => ({ role: 'text-2', width: 1, 
 /** The key of a compared run's series in a plot's map. */
 const comparedKey = (run: string, name: string): string => `${run} · ${name}`;
 
+const runName = (r: RunRow): string => caseName(r.case) || r.id;
+
 const pct = (f: number): string => `${(Math.max(0, Math.min(1, f)) * 100).toFixed(4)}%`;
 
 /** The series of one kind as the plots hold them, rebuilt when the run's histories are read again. */
@@ -67,10 +69,12 @@ export function useSeriesMap(series: RunSeries | null, version: number, pick: (n
     const entries = series.series.filter((s) => (kind === 'residual' ? s.kind === 'residual' : s.kind !== 'residual') && (only === undefined || s.name === only));
     const styles = pick(entries.map((e) => e.name));
     for (const name of kind === 'residual' ? residualOrder(entries.map((e) => e.name)) : entries.map((e) => e.name)) {
-      const e = entries.find((x) => x.name === name)!;
+      const e = entries.find((x) => x.name === name);
+      const style = styles.get(name);
+      if (!e || !style) continue;
       const d = new SeriesData(e.name, e.unit ?? '', Math.max(4, e.x.length));
       d.replace(e.unit ?? '', e.x, e.y);
-      out.set(name, { data: d, style: styles.get(name)! });
+      out.set(name, { data: d, style });
     }
     return out;
     // `version` is raised on every read of the run's histories
@@ -91,58 +95,51 @@ function valueOf(v: CursorValue | undefined, format: (x: number) => string): str
   }
 }
 
-export function TimePanel(props: TimePanelProps) {
-  const { rows, bands, axis, row, onSelect, positions, index, onMove, series, seriesError, version, cursor, running, follow, onFollow, playing, onPlay, compare = null, speed = 1, onSpeed } = props;
-  const name = caseName(row.case) || row.id;
-  const position = positions[index] ?? null;
-  const last = positions.length - 1;
-  const bandsRef = useRef<HTMLDivElement>(null);
-  const residuals = useSeriesMap(series, version, residualStyles, 'residual');
+type Lines = Map<string, { data: SeriesData; style: LineStyle }>;
+type Compare = NonNullable<TimePanelProps['compare']>;
+
+const monitorStyles = (n: string[]) => new Map(n.map((k) => [k, MONITOR_STYLE]));
+
+/** `own` with the compared run's lines of `other` drawn over it. */
+function withCompared(own: Lines, other: Lines, compare: Compare | null): Lines {
+  if (!compare || other.size === 0) return own;
+  const out = new Map(own);
+  for (const [n, e] of other) out.set(comparedKey(compare.row.id, n), { data: e.data, style: comparedStyle(e.style) });
+  return out;
+}
+
+/** The monitor column's state: the series chosen (per run), its lines with the compared run's, and its log scale. */
+function useMonitor(series: RunSeries | null, version: number, row: RunRow, compare: Compare | null) {
   const monitorNames = useMemo(() => (series ? series.series.filter((s) => s.kind !== 'residual').map((s) => s.name) : []), [series]);
   const [monitorChoice, setMonitorChoice] = useState<{ run: string; name: string } | null>(null);
   const monitor = monitorChoice && monitorChoice.run === row.id && monitorNames.includes(monitorChoice.name) ? monitorChoice.name : (monitorNames[0] ?? null);
-  const monitorSeries = useSeriesMap(series, version, (n) => new Map(n.map((k) => [k, MONITOR_STYLE])), 'monitor', monitor);
-  const monitorEntry = series?.series.find((s) => s.name === monitor) ?? null;
+  const monitorSeries = useSeriesMap(series, version, monitorStyles, 'monitor', monitor);
+  const entry = series?.series.find((s) => s.name === monitor) ?? null;
   // The monitor plot on a log scale (the egui Studio's linear/log switch); values not above zero are not drawn
   // there, and how many is said
-  const [monitorLog, setMonitorLog] = useState(false);
-  const notPositive = useMemo(() => (monitorEntry ? monitorEntry.y.filter((v) => !(v > 0)).length : 0), [monitorEntry]);
+  const [log, setLog] = useState(false);
+  const notPositive = useMemo(() => (entry ? entry.y.filter((v) => !(v > 0)).length : 0), [entry]);
   useCommandHandlers({
     'plots.monitor_log': {
-      unavailable: () => (monitorEntry ? null : 'The run shows no monitor plot: its case records no monitor besides its residuals.'),
-      run: () => setMonitorLog((v) => !v),
+      unavailable: () => (entry ? null : 'The run shows no monitor plot: its case records no monitor besides its residuals.'),
+      run: () => setLog((v) => !v),
     },
   });
+  const comparedMonitor = useSeriesMap(compare?.series ?? null, compare?.version ?? 0, monitorStyles, 'monitor', monitor ?? '');
+  const lines = useMemo(() => withCompared(monitorSeries, comparedMonitor, compare), [monitorSeries, comparedMonitor, compare?.row.id]);
+  return { names: monitorNames, monitor, choose: (name: string) => setMonitorChoice({ run: row.id, name }), entry, log, setLog, notPositive, lines };
+}
+
+export function TimePanel(props: TimePanelProps) {
+  const { rows, bands, axis, row, onSelect, positions, index, series, version, running, compare = null } = props;
+  const name = caseName(row.case) || row.id;
+  const bandsRef = useRef<HTMLDivElement>(null);
+  const residuals = useSeriesMap(series, version, residualStyles, 'residual');
+  const monitor = useMonitor(series, version, row, compare);
   // The compared run's residuals, and its line of the same monitor, over the selected run's
   const comparedResiduals = useSeriesMap(compare?.series ?? null, compare?.version ?? 0, residualStyles, 'residual');
-  const comparedMonitor = useSeriesMap(compare?.series ?? null, compare?.version ?? 0, (n) => new Map(n.map((k) => [k, MONITOR_STYLE])), 'monitor', monitor ?? '');
-  const residualLines = useMemo(() => {
-    if (!compare || comparedResiduals.size === 0) return residuals;
-    const out = new Map(residuals);
-    for (const [n, e] of comparedResiduals) out.set(comparedKey(compare.row.id, n), { data: e.data, style: comparedStyle(e.style) });
-    return out;
-  }, [residuals, comparedResiduals, compare?.row.id]);
-  const monitorLines = useMemo(() => {
-    if (!compare || comparedMonitor.size === 0) return monitorSeries;
-    const out = new Map(monitorSeries);
-    for (const [n, e] of comparedMonitor) out.set(comparedKey(compare.row.id, n), { data: e.data, style: comparedStyle(e.style) });
-    return out;
-  }, [monitorSeries, comparedMonitor, compare?.row.id]);
+  const residualLines = useMemo(() => withCompared(residuals, comparedResiduals, compare), [residuals, comparedResiduals, compare?.row.id]);
   const plotVersion = version * 1000 + (compare?.version ?? 0);
-  // The band names' one Tab stop (the last one focused, else the selected run's) and their arrow keys
-  const [bandFocus, setBandFocus] = useState<string | null>(null);
-  const bandStop = bandFocus !== null && bands.some((b) => b.id === bandFocus) ? bandFocus : row.id;
-  const onBandKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    const names = Array.from(bandsRef.current?.querySelectorAll<HTMLButtonElement>('.tp-band-name') ?? []);
-    const at = names.indexOf(document.activeElement as HTMLButtonElement);
-    if (at < 0) return;
-    const to: Record<string, number> = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: names.length - 1 };
-    const k = to[e.key];
-    if (k === undefined || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
-    e.preventDefault();
-    names[Math.max(0, Math.min(names.length - 1, k))]?.focus();
-  };
-  const ownEnd = bands.find((b) => b.id === row.id)?.end ?? 0;
 
   return (
     <section className="tp" aria-label={`Time of ${name}`}>
@@ -154,231 +151,301 @@ export function TimePanel(props: TimePanelProps) {
         </div>
         <div className="tp-body">
           <div className="tp-lane" aria-hidden="true" />
-          {/* The band names select a run from the keyboard too: one Tab stop (the selected run's name), the
-              Up and Down arrows, Home and End move between them, Enter or Space selects (ARIA's toolbar pattern) */}
-          <div className="tp-bands" ref={bandsRef} role="toolbar" aria-orientation="vertical" aria-label={`Run bands of ${rows.length} runs`} onKeyDown={onBandKey}>
-            {bands.map((b, i) => {
-              const r = rows.find((x) => x.id === b.id)!;
-              const selected = b.id === row.id;
-              // The live segment is orange and ends in an ink edge; "live" is the end's description and in its
-              // tooltip (its name stays the state and where the band ends)
-              const live = b.segments.some((s) => s.kind === 'live');
-              return (
-                <div
-                  key={b.id}
-                  className={`tp-band-row${selected ? ' tp-band-row--selected' : ''}${b.id === compare?.row.id ? ' tp-band-row--compared' : ''}`}
-                  data-run={b.id}
-                  data-state={r.state}
-                >
-                  <button
-                    type="button"
-                    className="tp-band-name"
-                    tabIndex={b.id === bandStop ? 0 : -1}
-                    aria-current={selected ? 'true' : undefined}
-                    aria-label={`${caseName(r.case) || b.id}, run ${b.id}`}
-                    onClick={() => onSelect(b.id)}
-                    onFocus={() => setBandFocus(b.id)}
-                    title={`${caseName(r.case)} · ${b.id}`}
-                    data-words="data"
-                    data-band={b.id}
-                  >
-                    {caseName(r.case) || b.id}
-                  </button>
-                  <div className={`tp-band${selected || b.id === compare?.row.id ? '' : ' tp-band--faded'}`}>
-                    <div className="tp-track">
-                      {b.segments.map((s, k) => (
-                        <span
-                          key={`${s.kind}-${k}`}
-                          className={`tp-seg tp-seg--${s.kind}${s.cap ? ' tp-seg--cap' : ''}`}
-                          data-kind={s.kind}
-                          style={
-                            s.cap
-                              ? { left: `max(0px, calc(${pct(fraction(s.to, axis))} - var(--tp-cap)))`, animationDelay: `calc(var(--motion-band-stagger) * ${i})` }
-                              : { left: pct(fraction(s.from, axis)), width: pct(fraction(s.to, axis) - fraction(s.from, axis)), animationDelay: `calc(var(--motion-band-stagger) * ${i})` }
-                          }
-                        />
-                      ))}
-                      <span
-                        className={`tp-end tp-end--${b.state ?? 'other'} ${labelAfter(b.end, axis) ? 'tp-end--after' : 'tp-end--inside'}`}
-                        data-words={b.state === 'failed' || b.state === 'cancelled' ? 'exception' : 'data'}
-                        role="img"
-                        aria-label={b.label}
-                        aria-description={live ? 'live' : undefined}
-                        title={live ? `${b.label} · live` : b.label}
-                        data-live={live ? '' : undefined}
-                        style={labelAfter(b.end, axis) ? { left: `calc(${pct(fraction(b.end, axis))} + var(--space-sm))` } : { right: `calc(${pct(1 - fraction(b.end, axis))} + var(--space-md))` }}
-                      >
-                        {b.state && <StatePictogram state={b.state} size={12} />}
-                        {/* A normal end shows its pictogram and where it ended; the state word is its name and tooltip */}
-                        {b.state === 'failed' || b.state === 'cancelled' || !b.label.includes(' · ') ? b.label : b.label.slice(b.label.indexOf(' · ') + 3)}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-          <div className="tp-resid">
-            <div className="tp-resid-label">
-              <span className="tp-resid-title">
-                Residuals · <b data-words="data">{name}</b>
-                {compare && (
-                  <span className="tp-resid-compared" data-words="data">
-                    {' '}
-                    · {caseName(compare.row.case) || compare.row.id}
-                  </span>
-                )}
-              </span>
-              <Quiet>{position ? ` at it ${position.step}, log scale` : ' log scale'}</Quiet>
-              <ul className="tp-resid-values" aria-label={`Residuals of ${name} at the line`} data-words="data">
-                {[...residuals].map(([n, { style }]) => {
-                  const v = cursor.get(n);
-                  return (
-                    <li key={n} data-name={n} data-step={v?.step} data-value={v?.kind === 'value' ? String(v.value) : undefined}>
-                      <Swatch style={style} />
-                      <span className="tp-resid-name">{n}</span>
-                      <span className="tp-resid-value">
-                        {valueOf(v, fmtResidual)}
-                      </span>
-                    </li>
-                  );
-                })}
-              </ul>
-              {compare && (
-                <ul className="tp-resid-compare" aria-label={`Residuals of ${caseName(compare.row.case) || compare.row.id} at the line`} data-run={compare.row.id} data-words="data">
-                  {[...comparedResiduals].map(([n, { style }]) => {
-                    const v = compare.cursor.get(n);
-                    return (
-                      <li key={n} data-name={n} data-step={v?.step} data-value={v?.kind === 'value' ? String(v.value) : undefined}>
-                        <Swatch style={comparedStyle(style)} />
-                        <span className="tp-resid-name">{n}</span>
-                        <span className="tp-resid-value">
-                          {valueOf(v, fmtResidual)}
-                        </span>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </div>
-            <div className="tp-resid-plot">
-              {residuals.size > 0 ? (
-                <PlotFrame series={residualLines} version={plotVersion} log xCaption="iteration" height={56} xAxis={axis} cursor={position?.step ?? null} />
-              ) : (
-                <p className="tp-empty" role="status" data-words={seriesError || row.state === 'failed' ? 'exception' : 'chrome'}>
-                  <StatePictogram state={row.state === 'failed' ? 'failed' : 'queued'} />
-                  {seriesError
-                    ? `The residuals of ${name} could not be read: ${seriesError}`
-                    : row.state === 'queued'
-                      ? `No residuals: ${name} has not started.`
-                      : series
-                        ? `No residuals: ${name} recorded none${row.state === 'failed' ? ' before it failed' : ' yet'}.`
-                        : `Reading the residuals of ${name}…`}
-                </p>
-              )}
-              {running && ownEnd < axis.hi && residuals.size > 0 && (
-                <div className="tp-veil" style={{ left: `calc(var(--tp-x0) + (100% - var(--tp-x0) - var(--tp-x1)) * ${fraction(ownEnd, axis)})` }} aria-hidden="true">
-                  <span>not computed yet</span>
-                </div>
-              )}
-            </div>
-          </div>
-          <Scrubber name={name} axis={axis} positions={positions} index={index} onMove={onMove} running={running} bandsRef={bandsRef} />
+          <BandRows rows={rows} bands={bands} axis={axis} row={row} compare={compare} onSelect={onSelect} bandsRef={bandsRef} />
+          <ResidualSection {...props} name={name} residuals={residuals} comparedResiduals={comparedResiduals} residualLines={residualLines} plotVersion={plotVersion} />
+          <Scrubber name={name} axis={axis} positions={positions} index={index} onMove={props.onMove} running={running} bandsRef={bandsRef} />
         </div>
       </div>
+      <MonitorColumn {...props} name={name} monitor={monitor} plotVersion={plotVersion} />
+    </section>
+  );
+}
 
-      <div className="tp-monitor">
-        <div className="tp-head">
-          <h2 className="tp-title">Monitor</h2>
-          {monitorNames.length > 1 ? (
-            <Select
-              aria-label="Monitor series"
-              valueWords="data"
-              className="tp-monitor-select"
-              options={monitorNames.map((n) => ({ id: n, label: n }))}
-              selected={monitor}
-              onChange={(n) => setMonitorChoice({ run: row.id, name: n })}
-            />
-          ) : (
-            <small data-words="data">{monitor ?? name}</small>
+function ResidualSection(props: TimePanelProps & { name: string; residuals: Lines; comparedResiduals: Lines; residualLines: Lines; plotVersion: number }) {
+  const { name, residuals, comparedResiduals, residualLines, plotVersion, axis, bands, row, series, running, compare = null } = props;
+  const position = props.positions[props.index] ?? null;
+  const comparedName = compare ? runName(compare.row) : '';
+  const ownEnd = bands.find((b) => b.id === row.id)?.end ?? 0;
+  return (
+    <div className="tp-resid">
+      <div className="tp-resid-label">
+        <span className="tp-resid-title">
+          Residuals · <b data-words="data">{name}</b>
+          {compare && (
+            <span className="tp-resid-compared" data-words="data">
+              {' '}
+              · {comparedName}
+            </span>
           )}
-          {monitorEntry && <IconToggle icon="log-scale" label="Monitor on a log scale" isSelected={monitorLog} onChange={setMonitorLog} className="tp-monitor-log" />}
-        </div>
-        {monitor !== null && monitorEntry ? (
-          <>
-            <div className="tp-readout">
-              <small>
-                <span data-words="data">{monitorEntry.unit ? `${monitor}, ${monitorEntry.unit}` : monitor}</span>
-                {monitorEntry.unit ? '' : <span data-words="exception">, no unit given</span>}
-                <Quiet>{position ? ` · at it ${position.step}` : ''}</Quiet>
-              </small>
-              <output
-                data-words="data"
-                className="tp-readout-value"
-                data-name={monitor}
-                data-step={cursor.get(monitor)?.step}
-                data-value={cursor.get(monitor)?.kind === 'value' ? String((cursor.get(monitor) as { value: number }).value) : undefined}
-              >
-                {valueOf(cursor.get(monitor), fmt)}
-              </output>
-            </div>
-            <div className="tp-monitor-plot">
-              <PlotFrame series={monitorLines} version={plotVersion} log={monitorLog} xCaption="iteration" height={36} cursor={position?.step ?? null} />
-            </div>
-            {monitorLog && notPositive > 0 && (
-              <p className="tp-monitor-skipped" data-words="exception" data-skipped={notPositive}>
-                {`${notPositive} of ${monitorEntry.y.length} values are not above zero and are not drawn on a log scale.`}
-              </p>
-            )}
-          </>
-        ) : (
-          <p className="tp-empty tp-empty--monitor" role="status">
-            <StatePictogram state={row.state === 'failed' ? 'failed' : 'queued'} />
-            {series ? `No monitor values: the case of ${name} records no monitor besides its residuals.` : `Reading the monitors of ${name}…`}
-          </p>
+        </span>
+        <Quiet>{position ? ` at it ${position.step}, log scale` : ' log scale'}</Quiet>
+        <CursorValues label={`Residuals of ${name} at the line`} className="tp-resid-values" lines={residuals} cursor={props.cursor} />
+        {compare && (
+          <CursorValues
+            label={`Residuals of ${comparedName} at the line`}
+            className="tp-resid-compare"
+            run={compare.row.id}
+            lines={comparedResiduals}
+            cursor={compare.cursor}
+            styleOf={comparedStyle}
+          />
         )}
-        <div className="tp-transport" role="group" aria-label="Snapshots">
-          <IconButton label="First snapshot" icon="first" isDisabled={last < 0 || index === 0} onPress={() => onMove(0)} />
-          <IconButton label="Previous snapshot" icon="back" isDisabled={last < 0 || index === 0} onPress={() => onMove(index - 1)} />
-          <IconButton variant="primary" icon={playing ? 'pause' : 'play'} label={playing ? 'Pause' : 'Play'} isDisabled={last < 1 || (!playing && index >= last)} onPress={() => onPlay(!playing)} />
-          <IconButton label="Next snapshot" icon="forward" isDisabled={last < 0 || index >= last} onPress={() => onMove(index + 1)} />
-          {onSpeed && (
-            // Play's speed, a pictogram whose name and tooltip say the speed
-            <MenuTrigger>
-              <IconButton label={speedWords(speed)} icon="speed" className="tp-speed" data-speed={speed} />
-              <Popover className="ui-popover" offset={2} placement="top start">
-                <Menu
-                  className="ui-listbox"
-                  aria-label="Play speed"
-                  selectionMode="single"
-                  selectedKeys={[String(speed)]}
-                  onAction={(k) => onSpeed(Number(k) as PlaySpeed)}
-                >
-                  {PLAY_SPEEDS.map((s) => (
-                    <MenuItem key={s} id={String(s)} textValue={speedText(s)} className="ui-option" data-speed={s}>
-                      {({ isSelected }) => (
-                        <>
-                          <span className="ui-option-label">{speedText(s)}</span>
-                          {isSelected && <Icon name="check" className="ui-option-check" />}
-                        </>
-                      )}
-                    </MenuItem>
-                  ))}
-                </Menu>
-              </Popover>
-            </MenuTrigger>
-          )}
-          {running && (
-            <Toggle isSelected={follow} onChange={onFollow} className="tp-follow">
-              Follow live
-            </Toggle>
-          )}
+      </div>
+      <div className="tp-resid-plot">
+        {residuals.size > 0 ? (
+          <PlotFrame series={residualLines} version={plotVersion} log xCaption="iteration" height={56} xAxis={axis} cursor={position?.step ?? null} />
+        ) : (
+          <NoResiduals name={name} row={row} seriesError={props.seriesError} read={series !== null} />
+        )}
+        {running && ownEnd < axis.hi && residuals.size > 0 && (
+          <div className="tp-veil" style={{ left: `calc(var(--tp-x0) + (100% - var(--tp-x0) - var(--tp-x1)) * ${fraction(ownEnd, axis)})` }} aria-hidden="true">
+            <span>not computed yet</span>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function NoResiduals({ name, row, seriesError, read }: { name: string; row: RunRow; seriesError: string | null; read: boolean }) {
+  const words = seriesError
+    ? `The residuals of ${name} could not be read: ${seriesError}`
+    : row.state === 'queued'
+      ? `No residuals: ${name} has not started.`
+      : read
+        ? `No residuals: ${name} recorded none${row.state === 'failed' ? ' before it failed' : ' yet'}.`
+        : `Reading the residuals of ${name}…`;
+  return (
+    <p className="tp-empty" role="status" data-words={seriesError || row.state === 'failed' ? 'exception' : 'chrome'}>
+      <StatePictogram state={row.state === 'failed' ? 'failed' : 'queued'} />
+      {words}
+    </p>
+  );
+}
+
+/** The value of each line at the scrubber's step. */
+function CursorValues(p: { label: string; className: string; run?: string; lines: Lines; cursor: ReadonlyMap<string, CursorValue>; styleOf?: (s: LineStyle) => LineStyle }) {
+  return (
+    <ul className={p.className} aria-label={p.label} data-run={p.run} data-words="data">
+      {[...p.lines].map(([n, { style }]) => {
+        const v = p.cursor.get(n);
+        return (
+          <li key={n} data-name={n} data-step={v?.step} data-value={v?.kind === 'value' ? String(v.value) : undefined}>
+            <Swatch style={p.styleOf ? p.styleOf(style) : style} />
+            <span className="tp-resid-name">{n}</span>
+            <span className="tp-resid-value">{valueOf(v, fmtResidual)}</span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/**
+ * The band names select a run from the keyboard too: one Tab stop (the last one focused, else the selected run's
+ * name), the Up and Down arrows, Home and End move between them, Enter or Space selects (ARIA's toolbar pattern).
+ */
+function BandRows(p: { rows: readonly RunRow[]; bands: readonly Band[]; axis: Axis; row: RunRow; compare: Compare | null; onSelect: (id: string) => void; bandsRef: RefObject<HTMLDivElement | null> }) {
+  const { bands, bandsRef } = p;
+  const [bandFocus, setBandFocus] = useState<string | null>(null);
+  const bandStop = bandFocus !== null && bands.some((b) => b.id === bandFocus) ? bandFocus : p.row.id;
+  const onBandKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    const names = Array.from(bandsRef.current?.querySelectorAll<HTMLButtonElement>('.tp-band-name') ?? []);
+    const at = names.findIndex((n) => n === document.activeElement);
+    if (at < 0) return;
+    const to: Record<string, number> = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: names.length - 1 };
+    const k = to[e.key];
+    if (k === undefined || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    e.preventDefault();
+    names[Math.max(0, Math.min(names.length - 1, k))]?.focus();
+  };
+  return (
+    <div className="tp-bands" ref={bandsRef} role="toolbar" aria-orientation="vertical" aria-label={`Run bands of ${p.rows.length} runs`} onKeyDown={onBandKey}>
+      {bands.map((b, i) => {
+        const r = p.rows.find((x) => x.id === b.id);
+        return r ? (
+          <BandRow key={b.id} band={b} i={i} run={r} axis={p.axis} selected={b.id === p.row.id} compared={b.id === p.compare?.row.id} tabStop={b.id === bandStop} onSelect={p.onSelect} onFocus={setBandFocus} />
+        ) : null;
+      })}
+    </div>
+  );
+}
+
+function BandRow(p: { band: Band; i: number; run: RunRow; axis: Axis; selected: boolean; compared: boolean; tabStop: boolean; onSelect: (id: string) => void; onFocus: (id: string) => void }) {
+  const { band: b, run: r, selected } = p;
+  return (
+    <div className={`tp-band-row${selected ? ' tp-band-row--selected' : ''}${p.compared ? ' tp-band-row--compared' : ''}`} data-run={b.id} data-state={r.state}>
+      <button
+        type="button"
+        className="tp-band-name"
+        tabIndex={p.tabStop ? 0 : -1}
+        aria-current={selected ? 'true' : undefined}
+        aria-label={`${caseName(r.case) || b.id}, run ${b.id}`}
+        onClick={() => p.onSelect(b.id)}
+        onFocus={() => p.onFocus(b.id)}
+        title={`${caseName(r.case)} · ${b.id}`}
+        data-words="data"
+        data-band={b.id}
+      >
+        {caseName(r.case) || b.id}
+      </button>
+      <div className={`tp-band${selected || p.compared ? '' : ' tp-band--faded'}`}>
+        <div className="tp-track">
+          {b.segments.map((s, k) => (
+            <span key={`${s.kind}-${k}`} className={`tp-seg tp-seg--${s.kind}${s.cap ? ' tp-seg--cap' : ''}`} data-kind={s.kind} style={segmentStyle(s, p.axis, p.i)} />
+          ))}
+          <BandEnd band={b} axis={p.axis} />
         </div>
-        <output className="tp-counter" data-step={position?.step} data-snapshot={position?.snapshot ?? undefined} aria-live="off" data-words="data">
-          {counterText(index, positions, running)}
+      </div>
+    </div>
+  );
+}
+
+function segmentStyle(s: Band['segments'][number], axis: Axis, i: number) {
+  const animationDelay = `calc(var(--motion-band-stagger) * ${i})`;
+  return s.cap
+    ? { left: `max(0px, calc(${pct(fraction(s.to, axis))} - var(--tp-cap)))`, animationDelay }
+    : { left: pct(fraction(s.from, axis)), width: pct(fraction(s.to, axis) - fraction(s.from, axis)), animationDelay };
+}
+
+/**
+ * A band's end. The live segment is orange and ends in an ink edge; "live" is the end's description and in its tooltip
+ * (its name stays the state and where the band ends).
+ */
+function BandEnd({ band: b, axis }: { band: Band; axis: Axis }) {
+  const live = b.segments.some((s) => s.kind === 'live');
+  const after = labelAfter(b.end, axis);
+  const exception = b.state === 'failed' || b.state === 'cancelled';
+  return (
+    <span
+      className={`tp-end tp-end--${b.state ?? 'other'} ${after ? 'tp-end--after' : 'tp-end--inside'}`}
+      data-words={exception ? 'exception' : 'data'}
+      role="img"
+      aria-label={b.label}
+      aria-description={live ? 'live' : undefined}
+      title={live ? `${b.label} · live` : b.label}
+      data-live={live ? '' : undefined}
+      style={after ? { left: `calc(${pct(fraction(b.end, axis))} + var(--space-sm))` } : { right: `calc(${pct(1 - fraction(b.end, axis))} + var(--space-md))` }}
+    >
+      {b.state && <StatePictogram state={b.state} size={12} />}
+      {/* A normal end shows its pictogram and where it ended; the state word is its name and tooltip */}
+      {exception || !b.label.includes(' · ') ? b.label : b.label.slice(b.label.indexOf(' · ') + 3)}
+    </span>
+  );
+}
+
+function MonitorColumn(p: TimePanelProps & { name: string; monitor: ReturnType<typeof useMonitor>; plotVersion: number }) {
+  const { monitor: m, row, positions, index } = p;
+  const position = positions[index] ?? null;
+  return (
+    <div className="tp-monitor">
+      <div className="tp-head">
+        <h2 className="tp-title">Monitor</h2>
+        {m.names.length > 1 ? (
+          <Select aria-label="Monitor series" valueWords="data" className="tp-monitor-select" options={m.names.map((n) => ({ id: n, label: n }))} selected={m.monitor} onChange={m.choose} />
+        ) : (
+          <small data-words="data">{m.monitor ?? p.name}</small>
+        )}
+        {m.entry && <IconToggle icon="log-scale" label="Monitor on a log scale" isSelected={m.log} onChange={m.setLog} className="tp-monitor-log" />}
+      </div>
+      {m.monitor !== null && m.entry ? (
+        <MonitorReadout name={m.monitor} entry={m.entry} m={m} cursor={p.cursor} step={position?.step ?? null} plotVersion={p.plotVersion} />
+      ) : (
+        <p className="tp-empty tp-empty--monitor" role="status">
+          <StatePictogram state={row.state === 'failed' ? 'failed' : 'queued'} />
+          {p.series ? `No monitor values: the case of ${p.name} records no monitor besides its residuals.` : `Reading the monitors of ${p.name}…`}
+        </p>
+      )}
+      <Transport {...p} />
+      <output className="tp-counter" data-step={position?.step} data-snapshot={position?.snapshot ?? undefined} aria-live="off" data-words="data">
+        {counterText(index, positions, p.running)}
+      </output>
+    </div>
+  );
+}
+
+function MonitorReadout(p: {
+  name: string;
+  entry: RunSeries['series'][number];
+  m: ReturnType<typeof useMonitor>;
+  cursor: ReadonlyMap<string, CursorValue>;
+  step: number | null;
+  plotVersion: number;
+}) {
+  const { name, entry, m } = p;
+  const v = p.cursor.get(name);
+  return (
+    <>
+      <div className="tp-readout">
+        <small>
+          <span data-words="data">{entry.unit ? `${name}, ${entry.unit}` : name}</span>
+          {entry.unit ? '' : <span data-words="exception">, no unit given</span>}
+          <Quiet>{p.step !== null ? ` · at it ${p.step}` : ''}</Quiet>
+        </small>
+        <output data-words="data" className="tp-readout-value" data-name={name} data-step={v?.step} data-value={v?.kind === 'value' ? String(v.value) : undefined}>
+          {valueOf(v, fmt)}
         </output>
       </div>
-    </section>
+      <div className="tp-monitor-plot">
+        <PlotFrame series={m.lines} version={p.plotVersion} log={m.log} xCaption="iteration" height={36} cursor={p.step} />
+      </div>
+      {m.log && m.notPositive > 0 && (
+        <p className="tp-monitor-skipped" data-words="exception" data-skipped={m.notPositive}>
+          {`${m.notPositive} of ${entry.y.length} values are not above zero and are not drawn on a log scale.`}
+        </p>
+      )}
+    </>
+  );
+}
+
+/** First, previous, Play, next, Play's speed and Follow live. */
+function Transport({ positions, index, onMove, playing, onPlay, speed = 1, onSpeed, running, follow, onFollow }: TimePanelProps) {
+  const last = positions.length - 1;
+  return (
+    <div className="tp-transport" role="group" aria-label="Snapshots">
+      <IconButton label="First snapshot" icon="first" isDisabled={last < 0 || index === 0} onPress={() => onMove(0)} />
+      <IconButton label="Previous snapshot" icon="back" isDisabled={last < 0 || index === 0} onPress={() => onMove(index - 1)} />
+      <IconButton variant="primary" icon={playing ? 'pause' : 'play'} label={playing ? 'Pause' : 'Play'} isDisabled={last < 1 || (!playing && index >= last)} onPress={() => onPlay(!playing)} />
+      <IconButton label="Next snapshot" icon="forward" isDisabled={last < 0 || index >= last} onPress={() => onMove(index + 1)} />
+      {onSpeed && <SpeedMenu speed={speed} onSpeed={onSpeed} />}
+      {running && (
+        <Toggle isSelected={follow} onChange={onFollow} className="tp-follow">
+          Follow live
+        </Toggle>
+      )}
+    </div>
+  );
+}
+
+/** Play's speed, a pictogram whose name and tooltip say the speed. */
+function SpeedMenu({ speed, onSpeed }: { speed: PlaySpeed; onSpeed: (s: PlaySpeed) => void }) {
+  return (
+    <MenuTrigger>
+      <IconButton label={speedWords(speed)} icon="speed" className="tp-speed" data-speed={speed} />
+      <Popover className="ui-popover" offset={2} placement="top start">
+        <Menu
+          className="ui-listbox"
+          aria-label="Play speed"
+          selectionMode="single"
+          selectedKeys={[String(speed)]}
+          onAction={(k) => {
+            const s = PLAY_SPEEDS.find((x) => String(x) === String(k));
+            if (s !== undefined) onSpeed(s);
+          }}
+        >
+          {PLAY_SPEEDS.map((s) => (
+            <MenuItem key={s} id={String(s)} textValue={speedText(s)} className="ui-option" data-speed={s}>
+              {({ isSelected }) => (
+                <>
+                  <span className="ui-option-label">{speedText(s)}</span>
+                  {isSelected && <Icon name="check" className="ui-option-check" />}
+                </>
+              )}
+            </MenuItem>
+          ))}
+        </Menu>
+      </Popover>
+    </MenuTrigger>
   );
 }
 
@@ -401,7 +468,7 @@ function Scrubber({
   index: number;
   onMove: (i: number) => void;
   running: boolean;
-  bandsRef: React.RefObject<HTMLDivElement | null>;
+  bandsRef: RefObject<HTMLDivElement | null>;
 }) {
   const [dragging, setDragging] = useState(false);
   const last = positions.length - 1;

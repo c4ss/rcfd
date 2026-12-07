@@ -44,14 +44,15 @@ export function positionsOf(store: StoreInfo | null, series: RunSeries | null, s
 /** The index of the stop nearest `step` (the first of two equally near); -1 when there are none. */
 export function nearestPosition(positions: readonly Position[], step: number): number {
   if (positions.length === 0) return -1;
+  const stepAt = (i: number) => positions[i]?.step ?? 0;
   let lo = 0;
   let hi = positions.length - 1;
   while (lo < hi) {
     const mid = (lo + hi) >>> 1;
-    if (positions[mid]!.step < step) lo = mid + 1;
+    if (stepAt(mid) < step) lo = mid + 1;
     else hi = mid;
   }
-  if (lo > 0 && Math.abs(positions[lo - 1]!.step - step) <= Math.abs(positions[lo]!.step - step)) return lo - 1;
+  if (lo > 0 && Math.abs(stepAt(lo - 1) - step) <= Math.abs(stepAt(lo) - step)) return lo - 1;
   return lo;
 }
 
@@ -61,10 +62,10 @@ export function sampleAt(x: readonly number[], y: readonly number[], step: numbe
   let hi = x.length;
   while (lo < hi) {
     const mid = (lo + hi) >>> 1;
-    if (x[mid]! < step) lo = mid + 1;
+    if ((x[mid] ?? 0) < step) lo = mid + 1;
     else hi = mid;
   }
-  return lo < x.length && x[lo] === step ? y[lo]! : null;
+  return x[lo] === step ? (y[lo] ?? null) : null;
 }
 
 /**
@@ -100,8 +101,7 @@ export function playWait(snapshot: boolean, sinceMs: number, reduceMotion: boole
 
 /** The last step a run reached, as the runner recorded it (status.json), and its stored or sampled steps. */
 export function lastStep(row: Pick<RunRow, 'step'>, positions: readonly Position[]): number {
-  const p = positions.length > 0 ? positions[positions.length - 1]!.step : 0;
-  return Math.max(row.step, p);
+  return Math.max(row.step, positions.at(-1)?.step ?? 0);
 }
 
 /** The shared axis of the time panel: steps from 0 to past the furthest step of any run, on a 1-2-5 grid. */
@@ -118,7 +118,7 @@ export function liveRun(rows: readonly Pick<RunRow, 'id' | 'state' | 'created'>[
   const running = rows.filter((r) => r.state === 'running');
   if (running.length === 0) return null;
   if (selected !== null && running.some((r) => r.id === selected)) return selected;
-  return [...running].sort((a, b) => (a.created < b.created ? 1 : a.created > b.created ? -1 : 0))[0]!.id;
+  return [...running].sort((a, b) => (a.created < b.created ? 1 : a.created > b.created ? -1 : 0))[0]?.id ?? null;
 }
 
 type SegmentKind = 'iterating' | 'converged' | 'live' | 'failed' | 'queued' | 'pending';
@@ -187,16 +187,16 @@ export function flagText(p: Position): string {
 
 /** The snapshot counter: "snapshot 3 of 20", or for a run without fields "sample 3 of 158 · no field saved". */
 export function counterText(index: number, positions: readonly Position[], running: boolean): string {
-  if (positions.length === 0) return running ? 'nothing computed yet' : 'no snapshot and no sample';
-  const p = positions[index]!;
+  const p = positions[index];
+  if (!p) return running ? 'nothing computed yet' : 'no snapshot and no sample';
   const so = running ? ' computed so far' : '';
   return p.snapshot !== null ? `snapshot ${p.snapshot + 1} of ${positions.length}${so}` : `sample ${index + 1} of ${positions.length}${so} · no field saved`;
 }
 
 /** The text a screen reader reads for the scrubber's value. */
 export function valueText(index: number, positions: readonly Position[], running: boolean): string {
-  if (positions.length === 0) return counterText(index, positions, running);
-  return `${counterText(index, positions, running)}, ${flagText(positions[index]!)}`;
+  const p = positions[index];
+  return p ? `${counterText(index, positions, running)}, ${flagText(p)}` : counterText(index, positions, running);
 }
 
 /** A store field to show first: p when the store has it as a cell field, else its first cell field. */
