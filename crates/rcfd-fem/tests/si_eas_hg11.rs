@@ -437,7 +437,7 @@ fn solve_block(mesh: &SolidMesh, tag: &str, kind: Kind, opts: Opts, mat: Mat, fa
     ] {
         m.add_constraint(Constraint::displacement(set, comp, value)).unwrap();
     }
-    let options = NewtonOptions::new(10).threads(4).record_active_set(true).factor(factor);
+    let options = NewtonOptions::new(10).threads(4).factor(factor);
     let t0 = Instant::now();
     let out = solve(&m, &[], &[], &options);
     let secs = t0.elapsed().as_secs_f64();

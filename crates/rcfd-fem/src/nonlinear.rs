@@ -1199,9 +1199,6 @@ pub struct NewtonOptions {
     pub max_halvings: usize,
     /// Worker threads of the assembly (`None`: the available parallelism); the result does not depend on it.
     pub threads: Option<usize>,
-    /// Record per iteration the yielded points and whether that set changed (ADR 0515 D2); off by default, no arithmetic
-    /// depends on it.
-    pub record_active_set: bool,
     /// The factor of the reduced tangent of every attempt without a load-factor control (ADR 0542 D1, D2):
     /// [`DirectFactor::Envelope`] (the default, the envelope `L D L^T` after reverse Cuthill-McKee) or
     /// [`DirectFactor::SupernodalNestedDissection`] (the supernodal multifrontal `L D L^T` after nested dissection by level
@@ -1211,36 +1208,17 @@ pub struct NewtonOptions {
     /// the unsymmetric envelope `L D U` ([`rcfd_linalg::skyline_lu::EnvelopeLu`], reverse Cuthill-McKee) with the same pivot
     /// tests; off by default. Refused with [`DirectFactor::SupernodalNestedDissection`] (key `"solver"`).
     pub unsymmetric: bool,
-    /// The line search on the energy (ADR 0607 D1): each correction of an attempt without a load-factor control is taken
-    /// with the step length `alpha` at which the derivative of the energy along it, `s = -d . r(u + alpha d)`, has fallen to
-    /// at most half of its value at `alpha = 0` (the full step whenever it passes, else Illinois regula falsi on `(0, 1)`,
-    /// at most 8 further trials); the lengths are recorded in [`LoadStep::step_lengths`]. Off by default; refused with
-    /// `unsymmetric` (key `"line_search"`).
-    pub line_search: bool,
     /// The stagnation acceptance (ADR 0619 D1): with a contribution in the residual reference, an attempt is also accepted
     /// at an iterate `k` with `3 <= k < max_iterations` whose residual and those of the two iterates before it are within
     /// the rounding bound `eps |(|K| |u|)|_free` of ADR 0604 D1, whose residual is above half of the one two iterates
     /// before (the last two corrections did not halve it), and whose energy test holds. Off by default; the relative test
     /// is tried first at every iterate, and the acceptance of ADR 0604 D2 at the last iterate is kept either way.
     pub stagnation: bool,
-    /// The damping of the predictor (ADR 0688 D3): iteration 0 of an attempt with a non-zero prescribed increment, without a
-    /// load-factor control, takes its free correction `du` with the step length `beta` of the rule of ADR 0607 D1 from the
-    /// lifted iterate (the committed free values, the prescribed values at the target), a trial being admissible only when
-    /// its reduced tangent also passes the driver's pivot test; recorded in [`LoadStep::step_lengths`]. Off by default;
-    /// refused with `unsymmetric` and in an attempt with a contribution (key `"predictor_damping"`).
-    pub predictor_damping: bool,
     /// The indefinite tangent (ADR 0694 D2): every factor of an attempt without a load-factor control takes the `L D L^T`
     /// with non-zero pivots (`PivotRule::NonZero`), a pivot refused only when `|d| <= 1e-10 |a_ii|` or not finite (the test
     /// of the arc-length correction, ADR 0480), so that Newton's method also iterates on a regular tangent that is not
     /// positive definite. Off by default; refused with `unsymmetric` (key `"indefinite_tangent"`).
     pub indefinite_tangent: bool,
-    /// The backtracking of the predictor (ADR 0694 D3): iteration 0 of an attempt with a non-zero prescribed increment,
-    /// without a load-factor control, takes its free correction `du` with the first `beta` of `1, 1/2, ..., 2^-10` whose
-    /// trial (the prescribed values at the target) is admissible (its evaluation succeeds and its reduced tangent passes the
-    /// driver's positive pivot test), `beta = 1` if none is; recorded in [`LoadStep::step_lengths`], and a failed attempt
-    /// whose predictor was backtracked names its `beta`. Off by default; refused with `unsymmetric`, with `predictor_damping`
-    /// and in an attempt with a contribution (key `"predictor_backtracking"`).
-    pub predictor_backtracking: bool,
     /// The retry with the indefinite tangent (ADR 0719 D1): read only by [`solve`] and [`solve_with`]. An attempt that fails
     /// with a refused factor (its cause starts with `"singular tangent"`) is made once more from the same committed state to
     /// the same load factor with [`NewtonOptions::indefinite_tangent`]; a retry that also fails is the attempt's failure, its
@@ -1261,21 +1239,12 @@ impl NewtonOptions {
             energy_tolerance: 1e-10,
             max_halvings: 5,
             threads: None,
-            record_active_set: false,
             factor: DirectFactor::Envelope,
             unsymmetric: false,
-            line_search: false,
             stagnation: false,
-            predictor_damping: false,
             indefinite_tangent: false,
-            predictor_backtracking: false,
             indefinite_retry: false,
         }
-    }
-    /// The same options with the active-set record of [`LoadStep::yielded`] switched on or off.
-    pub fn record_active_set(mut self, on: bool) -> NewtonOptions {
-        self.record_active_set = on;
-        self
     }
     /// The same options with a thread count for the assembly.
     pub fn threads(mut self, threads: usize) -> NewtonOptions {
@@ -1297,29 +1266,14 @@ impl NewtonOptions {
         self.unsymmetric = on;
         self
     }
-    /// The same options with the line search on the energy switched on or off (ADR 0607 D1).
-    pub fn line_search(mut self, on: bool) -> NewtonOptions {
-        self.line_search = on;
-        self
-    }
     /// The same options with the stagnation acceptance at the rounding bound switched on or off (ADR 0619 D1).
     pub fn stagnation(mut self, on: bool) -> NewtonOptions {
         self.stagnation = on;
         self
     }
-    /// The same options with the damping of the predictor switched on or off (ADR 0688 D3).
-    pub fn predictor_damping(mut self, on: bool) -> NewtonOptions {
-        self.predictor_damping = on;
-        self
-    }
     /// The same options with the indefinite tangent switched on or off (ADR 0694 D2).
     pub fn indefinite_tangent(mut self, on: bool) -> NewtonOptions {
         self.indefinite_tangent = on;
-        self
-    }
-    /// The same options with the backtracking of the predictor switched on or off (ADR 0694 D3).
-    pub fn predictor_backtracking(mut self, on: bool) -> NewtonOptions {
-        self.predictor_backtracking = on;
         self
     }
     /// The same options with the retry with the indefinite tangent switched on or off (ADR 0719 D1).
@@ -1387,40 +1341,12 @@ impl NewtonOptions {
                 ),
             });
         }
-        if self.line_search && self.unsymmetric {
-            return Err(FemError::InvalidValue {
-                key: "line_search",
-                reason: "with the unsymmetric tangent: the line search needs a symmetric positive definite factor (ADR 0607 D1)"
-                    .to_string(),
-            });
-        }
-        if self.predictor_damping && self.unsymmetric {
-            return Err(FemError::InvalidValue {
-                key: "predictor_damping",
-                reason: "with the unsymmetric tangent: the damping of the predictor needs the symmetric factor (ADR 0688 D3)"
-                    .to_string(),
-            });
-        }
         if self.indefinite_tangent && self.unsymmetric {
             return Err(FemError::InvalidValue {
                 key: "indefinite_tangent",
                 reason: "with the unsymmetric tangent: the indefinite tangent is the symmetric L D L^T with non-zero pivots (ADR \
                          0694 D2)"
                     .to_string(),
-            });
-        }
-        if self.predictor_backtracking && self.unsymmetric {
-            return Err(FemError::InvalidValue {
-                key: "predictor_backtracking",
-                reason: "with the unsymmetric tangent: the backtracking of the predictor needs the symmetric factor (ADR 0694 \
-                         D3)"
-                    .to_string(),
-            });
-        }
-        if self.predictor_backtracking && self.predictor_damping {
-            return Err(FemError::InvalidValue {
-                key: "predictor_backtracking",
-                reason: "with predictor_damping: both set the step length of the predictor (ADR 0694 D3)".to_string(),
             });
         }
         if self.indefinite_retry && self.indefinite_tangent {
@@ -1454,15 +1380,6 @@ pub struct LoadStep {
     pub energies: Vec<f64>,
     /// Halvings of the user step before this increment converged.
     pub halvings: usize,
-    /// With [`NewtonOptions::record_active_set`], per iteration (one value per residual) the number of integration points
-    /// whose trial state differs from the committed one (the yielded points of a history material); empty otherwise.
-    pub yielded: Vec<usize>,
-    /// With the record, per iteration whether that set differs from the one of the previous iteration (`false` at
-    /// iteration 0); empty otherwise.
-    pub set_changed: Vec<bool>,
-    /// With [`NewtonOptions::line_search`] or [`NewtonOptions::predictor_damping`], the step length of every correction
-    /// (ADR 0607 D1, ADR 0688 D3); empty otherwise.
-    pub step_lengths: Vec<f64>,
     /// With [`NewtonOptions::indefinite_retry`], the inertia of the accepted state (ADR 0719 D2): the number of negative
     /// pivots of the `L D L^T` with non-zero pivots of the reduced tangent at the converged iterate, `None` when that factor
     /// refuses a pivot; `None` without the option.
@@ -1508,43 +1425,8 @@ struct Attempt {
     states: Vec<ElementState>,
     residuals: Vec<f64>,
     energies: Vec<f64>,
-    /// The active-set record of the iterations (ADR 0515 D2); empty unless asked for.
-    yielded: Vec<usize>,
-    set_changed: Vec<bool>,
-    /// The step lengths of the line search (ADR 0607 D1); empty without it.
-    step_lengths: Vec<f64>,
     /// The internal force of the converged iterate, without the contributions (ADR 0479 D2).
     fint: Vec<f64>,
-}
-
-/// The points whose trial state differs bitwise from the committed one, element-major (ADR 0515 D2). With `modes_after`
-/// (the model's warm start, ADR 0660 D1) the values of an element are cut to its material part first (ADR 0666 D1: the
-/// committed modes after the material state are not points).
-fn yielded_points(
-    layout: &StateLayout,
-    committed: &[ElementState],
-    trial: &[ElementState],
-    modes_after: bool,
-) -> Vec<bool> {
-    let mut out = Vec::new();
-    for (e, (c, t)) in committed.iter().zip(trial).enumerate() {
-        let k = layout.values_per_point(e);
-        if k == 0 {
-            out.extend(std::iter::repeat(false).take(layout.points(e)));
-            continue;
-        }
-        let (cv, tv) = if modes_after {
-            let n = layout.points(e) * k;
-            let (cv, tv) = (c.values(), t.values());
-            (&cv[..n.min(cv.len())], &tv[..n.min(tv.len())])
-        } else {
-            (c.values(), t.values())
-        };
-        for (a, b) in cv.chunks(k).zip(tv.chunks(k)) {
-            out.push(a.iter().zip(b).any(|(x, y)| x.to_bits() != y.to_bits()));
-        }
-    }
-    out
 }
 
 fn norm(v: impl Iterator<Item = f64>) -> f64 {
@@ -1574,13 +1456,6 @@ pub trait Contribution {
     fn residual_reference_terms(&self, _u: &[f64], _load_factor: f64) -> f64 {
         0.0
     }
-    /// Adds the derivative of this contribution's force with the load factor at `(u, load_factor)` to `out` (one value per
-    /// equation), for the load direction of the arc-length iteration with `ArcLengthOptions::contribution_load` (ADR 0560
-    /// D1, D3). The default adds nothing: a force that does not depend on the load factor.
-    fn add_load_factor_derivative(&self, u: &[f64], load_factor: f64, out: &mut [f64]) -> Result<()> {
-        let _ = (u, load_factor, out);
-        Ok(())
-    }
     /// The contribution with its full (possibly unsymmetric) tangent, called instead of [`Contribution::add`] when
     /// [`NewtonOptions::unsymmetric`] is set (ADR 0560 D1, D4). The default is [`Contribution::add`].
     fn add_full(
@@ -1602,13 +1477,6 @@ pub trait Contribution {
     fn add_fallback_tangent(&self, u: &[f64], load_factor: f64, tangent: &mut Vec<(usize, usize, f64)>) -> Result<()> {
         let _ = (u, load_factor, tangent);
         Ok(())
-    }
-    /// The force of [`Contribution::add`] at `(u, load_factor)` for a trial evaluation of the line search (ADR 0607 D2),
-    /// without side effects. The default calls `add` with a scratch tangent that is dropped; a contribution that records its
-    /// evaluations overrides it.
-    fn add_trial_force(&self, u: &[f64], load_factor: f64, force: &mut [f64]) -> Result<()> {
-        let mut scratch = Vec::new();
-        self.add(u, load_factor, force, &mut scratch)
     }
 }
 
@@ -1856,8 +1724,7 @@ struct Problem<'a> {
 }
 
 impl Problem<'_> {
-    /// One attempt from the committed `(u_c, lc, states_c)` to the load factor `lt` (ADR 0404 D5 step 4). ADR 0694 D3: a
-    /// failed attempt whose predictor was backtracked names its step length at the end of its cause.
+    /// One attempt from the committed `(u_c, lc, states_c)` to the load factor `lt` (ADR 0404 D5 step 4).
     fn attempt(
         &self,
         u_c: &[f64],
@@ -1865,53 +1732,10 @@ impl Problem<'_> {
         lt: f64,
         states_c: &[ElementState],
     ) -> std::result::Result<Attempt, Failure> {
-        let backtracked = Cell::new(None);
-        match self.iterate(u_c, lc, lt, states_c, &backtracked) {
-            Err(failure) => match backtracked.get() {
-                Some(beta) => Err(backtracked_failure(failure, beta)),
-                None => Err(failure),
-            },
-            ok => ok,
-        }
-    }
-
-    /// The iteration of [`Problem::attempt`]; `backtracked` receives the step length of a backtracked predictor (ADR
-    /// 0694 D3) when it is below 1.
-    fn iterate(
-        &self,
-        u_c: &[f64],
-        lc: f64,
-        lt: f64,
-        states_c: &[ElementState],
-        backtracked: &Cell<Option<f64>>,
-    ) -> std::result::Result<Attempt, Failure> {
         let o = self.options;
         let mut u = u_c.to_vec();
         let mut residuals = Vec::new();
         let mut energies = Vec::new();
-        let (mut yielded, mut set_changed) = (Vec::new(), Vec::new());
-        let mut step_lengths = Vec::new();
-        // ADR 0607 D1: the line search, decided once per attempt.
-        let search = o.line_search && !o.unsymmetric;
-        // ADR 0688 D3: the damping of the predictor, decided once per attempt; refused with a contribution.
-        let damp = o.predictor_damping && !o.unsymmetric;
-        if o.predictor_damping && !self.contributions.is_empty() {
-            return Err(Failure::Other(
-                "predictor_damping with a contribution: the trial tangent would need the contributions' tangents (ADR \
-                 0688 D3)"
-                    .to_string(),
-            ));
-        }
-        // ADR 0694 D3: the backtracking of the predictor, decided once per attempt; refused with a contribution.
-        let back = o.predictor_backtracking && !o.unsymmetric;
-        if o.predictor_backtracking && !self.contributions.is_empty() {
-            return Err(Failure::Other(
-                "predictor_backtracking with a contribution: the trial tangent would need the contributions' tangents \
-                 (ADR 0694 D3)"
-                    .to_string(),
-            ));
-        }
-        let mut previous_set: Option<Vec<bool>> = None;
         let (mut e_first, mut e_last) = (0.0, 0.0);
         let dofs = self.model.dof_map();
         // ADR 0534 amendment 1: with a field whose expansion acts, the thermal force f_int(0) at the empty states enters the
@@ -1966,22 +1790,12 @@ impl Problem<'_> {
                 return Err(Failure::Other(format!("non-finite residual at iteration {k}")));
             }
             residuals.push(r);
-            if o.record_active_set {
-                let layout = StateLayout::of(self.model).map_err(classify)?;
-                let set = yielded_points(&layout, states_c, &trial, self.model.incompatible_mode_warm_start());
-                yielded.push(set.iter().filter(|&&y| y).count());
-                set_changed.push(previous_set.as_ref().is_some_and(|p| *p != set));
-                previous_set = Some(set);
-            }
             if k >= 1 && r <= o.residual_tolerance && e_last <= o.energy_tolerance * e_first {
                 return Ok(Attempt {
                     u,
                     states: trial,
                     residuals,
                     energies,
-                    yielded,
-                    set_changed,
-                    step_lengths,
                     fint: elastic.unwrap_or(fint),
                 });
             }
@@ -2003,9 +1817,6 @@ impl Problem<'_> {
                         states: trial,
                         residuals,
                         energies,
-                        yielded,
-                        set_changed,
-                        step_lengths,
                         fint: elastic.unwrap_or(fint),
                     });
                 }
@@ -2023,9 +1834,6 @@ impl Problem<'_> {
                     states: trial,
                     residuals,
                     energies,
-                    yielded,
-                    set_changed,
-                    step_lengths,
                     fint: elastic.unwrap_or(fint),
                 });
             }
@@ -2109,40 +1917,8 @@ impl Problem<'_> {
             }
             e_last = e;
             energies.push(e);
-            if search || damp || back {
-                // ADR 0607 D1: only an iteration without a prescribed increment is searched; ADR 0688 D3: one with it is
-                // damped from the lifted iterate; ADR 0694 D3: or backtracked from the full step.
-                let alpha = if increment.iter().all(|&(_, v)| v == 0.0) {
-                    if search {
-                        self.step_length(&u, k, lt, states_c, sys.free(), &du, &rfull)
-                    } else {
-                        1.0
-                    }
-                } else if damp {
-                    self.predictor_length(&u, lt, states_c, sys.free(), &du)
-                } else if back {
-                    let beta = self.predictor_backtrack(&u, lt, states_c, sys.free(), &du);
-                    if beta < 1.0 {
-                        backtracked.set(Some(beta));
-                    }
-                    beta
-                } else {
-                    1.0
-                };
-                step_lengths.push(alpha);
-                if alpha == 1.0 {
-                    for (&q, d) in sys.free().iter().zip(&du) {
-                        u[q] += d;
-                    }
-                } else {
-                    for (&q, d) in sys.free().iter().zip(&du) {
-                        u[q] += alpha * d;
-                    }
-                }
-            } else {
-                for (&q, d) in sys.free().iter().zip(&du) {
-                    u[q] += d;
-                }
+            for (&q, d) in sys.free().iter().zip(&du) {
+                u[q] += d;
             }
             if k == 0 {
                 for &(eq, v) in &self.fixed {
@@ -2151,74 +1927,6 @@ impl Problem<'_> {
             }
         }
         unreachable!("the loop returns at k = max_iterations")
-    }
-
-    /// The derivative of the energy along the correction `du` (on the equations `free`) at the trial `u + alpha du` (ADR
-    /// 0607 D1): `-du . r` on the free equations, the fixed equations at their values after iteration `k`, the contributions
-    /// by [`Contribution::add_trial_force`]. `None` for a failed evaluation or a non-finite value.
-    #[allow(clippy::too_many_arguments)]
-    fn trial_slope(
-        &self,
-        u: &[f64],
-        k: usize,
-        lt: f64,
-        states_c: &[ElementState],
-        free: &[usize],
-        du: &[f64],
-        alpha: f64,
-        pivot_test: bool,
-    ) -> Option<f64> {
-        let mut x = u.to_vec();
-        for (&q, d) in free.iter().zip(du) {
-            x[q] += alpha * d;
-        }
-        if k == 0 {
-            for &(eq, v) in &self.fixed {
-                x[eq] = lt * v;
-            }
-        }
-        let (mut fint, kt, _) = force_and_tangent(
-            self.model,
-            &x,
-            states_c,
-            self.options.threads,
-            &self.context,
-            self.field,
-        )
-        .ok()?;
-        for c in self.contributions {
-            let mut force = vec![0.0; x.len()];
-            c.add_trial_force(&x, lt, &mut force).ok()?;
-            for (a, b) in fint.iter_mut().zip(&force) {
-                *a += b;
-            }
-        }
-        let s = -free
-            .iter()
-            .zip(du)
-            .map(|(&q, d)| d * (lt * self.f[q] - fint[q]))
-            .sum::<f64>();
-        if !s.is_finite() {
-            return None;
-        }
-        // ADR 0688 D3: a trial of the damped predictor is admissible only when its reduced tangent passes the pivot test.
-        if pivot_test {
-            let zero: Vec<(usize, f64)> = self.fixed.iter().map(|&(eq, _)| (eq, 0.0)).collect();
-            let sys = reduce(&kt, &vec![0.0; x.len()], &zero).ok()?;
-            if !sys.free().is_empty() {
-                factor_solve(
-                    &sys.matrix,
-                    &sys.rhs,
-                    sys.free(),
-                    &self.model.dof_map(),
-                    self.options.factor,
-                    self.reuse,
-                    false,
-                )
-                .ok()?;
-            }
-        }
-        Some(s)
     }
 
     /// ADR 0719 D2: the inertia of the state `u` with the trial states from the committed `states_c`: the reduced tangent
@@ -2233,120 +1941,6 @@ impl Problem<'_> {
             return Some(0);
         }
         negative_pivots(&sys.matrix, self.options.factor)
-    }
-
-    /// The step length `beta` of the damped predictor (ADR 0688 D3): the rule of ADR 0607 D1 from the lifted iterate (`u`
-    /// with the prescribed values at `lt`), `s_0` by a trial evaluation there, every trial admissible only when its reduced
-    /// tangent passes the pivot test; 1 when `s_0` is not negative or its evaluation fails.
-    fn predictor_length(&self, u: &[f64], lt: f64, states_c: &[ElementState], free: &[usize], du: &[f64]) -> f64 {
-        match self.trial_slope(u, 0, lt, states_c, free, du, 0.0, false) {
-            Some(s0) if s0 < 0.0 => self.search_from(s0, u, 0, lt, states_c, free, du, true),
-            _ => 1.0,
-        }
-    }
-
-    /// The step length `beta` of the backtracked predictor (ADR 0694 D3): the first of `1, 1/2, ..., 2^-PREDICTOR_HALVINGS`
-    /// whose trial (the prescribed values at `lt`) is admissible, the evaluation succeeding and the reduced tangent passing
-    /// the driver's positive pivot test; 1 when none is.
-    fn predictor_backtrack(&self, u: &[f64], lt: f64, states_c: &[ElementState], free: &[usize], du: &[f64]) -> f64 {
-        let mut beta = 1.0;
-        for _ in 0..=PREDICTOR_HALVINGS {
-            if self.trial_slope(u, 0, lt, states_c, free, du, beta, true).is_some() {
-                return beta;
-            }
-            beta *= 0.5;
-        }
-        1.0
-    }
-
-    /// The step length of the line search (ADR 0607 D1): 1 when the full step passes `s(1) <= eta |s_0|`, else the Illinois
-    /// regula falsi on `(0, 1)` until `|s(alpha)| <= eta |s_0|` or 8 further trials (the last trial's length).
-    #[allow(clippy::too_many_arguments)]
-    fn step_length(
-        &self,
-        u: &[f64],
-        k: usize,
-        lt: f64,
-        states_c: &[ElementState],
-        free: &[usize],
-        du: &[f64],
-        rfull: &[f64],
-    ) -> f64 {
-        let s0 = -free.iter().zip(du).map(|(&q, d)| d * rfull[q]).sum::<f64>();
-        if s0.is_nan() || s0 >= 0.0 {
-            return 1.0;
-        }
-        self.search_from(s0, u, k, lt, states_c, free, du, false)
-    }
-
-    /// The search of [`Problem::step_length`] from the slope `s0 < 0` at `alpha = 0` (ADR 0607 D1); with `admissible` (ADR
-    /// 0688 D3) every trial must also pass the pivot test (a refused trial is an overshoot), and when the trials are spent
-    /// the bracket's lower end is taken if it is above 0.
-    #[allow(clippy::too_many_arguments)]
-    fn search_from(
-        &self,
-        s0: f64,
-        u: &[f64],
-        k: usize,
-        lt: f64,
-        states_c: &[ElementState],
-        free: &[usize],
-        du: &[f64],
-        admissible: bool,
-    ) -> f64 {
-        const ETA: f64 = 0.5;
-        const TRIALS: usize = 8;
-        let tol = ETA * s0.abs();
-        let s1 = self.trial_slope(u, k, lt, states_c, free, du, 1.0, admissible);
-        if let Some(v) = s1 {
-            if v <= tol {
-                return 1.0;
-            }
-        }
-        // The bracket: s_a < 0 at a, s_b > 0 (or a failed evaluation, None) at b.
-        let (mut a, mut sa) = (0.0f64, s0);
-        let (mut b, mut sb) = (1.0f64, s1);
-        // The end retained at the last trial: -1 a, +1 b, 0 none (the Illinois halving).
-        let mut kept = 0i8;
-        let mut alpha = 1.0;
-        for _ in 0..TRIALS {
-            alpha = match sb {
-                Some(vb) => (a * vb - b * sa) / (vb - sa),
-                None => 0.5 * (a + b),
-            };
-            if alpha.is_nan() || alpha <= a || alpha >= b {
-                alpha = 0.5 * (a + b);
-            }
-            let s = self.trial_slope(u, k, lt, states_c, free, du, alpha, admissible);
-            if let Some(v) = s {
-                if v.abs() <= tol {
-                    return alpha;
-                }
-            }
-            match s {
-                Some(v) if v < 0.0 => {
-                    a = alpha;
-                    sa = v;
-                    if kept == 1 {
-                        sb = sb.map(|x| 0.5 * x);
-                    }
-                    kept = 1;
-                }
-                _ => {
-                    b = alpha;
-                    sb = s;
-                    if kept == -1 {
-                        sa *= 0.5;
-                    }
-                    kept = -1;
-                }
-            }
-        }
-        if admissible && a > 0.0 {
-            a
-        } else {
-            alpha
-        }
     }
 }
 
@@ -2496,26 +2090,6 @@ fn factor_solve_indefinite(
     Ok(ldlt.solve(b))
 }
 
-/// ADR 0694 D3: a failure of an attempt whose predictor was backtracked to `beta`, with the step length at the end of its
-/// cause (the reason of a located inversion, or the text).
-fn backtracked_failure(failure: Failure, beta: f64) -> Failure {
-    let note = format!("; the predictor backtracked to beta = {beta:e} (ADR 0694 D3)");
-    match failure {
-        Failure::Other(cause) => Failure::Other(format!("{cause}{note}")),
-        Failure::Inverted(FemError::Element { element, source }) => Failure::Inverted(FemError::Element {
-            element,
-            source: Box::new(match *source {
-                FemError::InvalidValue { key, reason } => FemError::InvalidValue {
-                    key,
-                    reason: format!("{reason}{note}"),
-                },
-                other => other,
-            }),
-        }),
-        other => other,
-    }
-}
-
 /// ADR 0719 D1: the attempt of `problem`, and when it fails with a refused factor the same attempt of `retry` (the options
 /// with the indefinite tangent); `true` with an attempt accepted by the retry. A retry that fails gives its failure with the
 /// first cause appended.
@@ -2585,9 +2159,6 @@ fn negative_pivots(a: &CsrMatrix, factor: DirectFactor) -> Option<usize> {
     let ldlt = SkylineLdlt::factor_with(a, &options).ok()?;
     passes(ldlt.order(), ldlt.pivots()).then(|| ldlt.inertia().0)
 }
-
-/// The most halvings of the backtracked predictor (ADR 0694 D3).
-pub const PREDICTOR_HALVINGS: usize = 10;
 
 /// The unsymmetric envelope `L D U` solve of the reduced tangent (ADR 0560 D4) with the pivot test and the texts of
 /// [`factor_solve`].
@@ -2787,9 +2358,6 @@ pub fn solve_with(
                         residuals: a.residuals,
                         energies: a.energies,
                         halvings,
-                        yielded: a.yielded,
-                        set_changed: a.set_changed,
-                        step_lengths: a.step_lengths,
                         inertia,
                         retried,
                     });
@@ -2865,9 +2433,6 @@ pub struct Equilibrium {
     pub residuals: Vec<f64>,
     /// The energies of the corrections.
     pub energies: Vec<f64>,
-    /// With [`NewtonOptions::line_search`] or [`NewtonOptions::predictor_damping`], the step length of every correction
-    /// (ADR 0607 D1, ADR 0688 D3); empty otherwise.
-    pub step_lengths: Vec<f64>,
 }
 
 /// One attempt of [`solve_with`] from a committed state (ADR 0688 D2): from the committed displacement `committed` (which
@@ -2956,7 +2521,6 @@ pub fn solve_increment(
             internal_force: a.fint,
             residuals: a.residuals,
             energies: a.energies,
-            step_lengths: a.step_lengths,
         }),
         Err(Failure::Inverted(e)) => Err(e),
         Err(Failure::Other(cause)) => Err(FemError::Solver {
@@ -3148,7 +2712,6 @@ fn solve_from_field_reusing(
             internal_force: a.fint,
             residuals: a.residuals,
             energies: a.energies,
-            step_lengths: a.step_lengths,
         }),
         Err(Failure::Inverted(e)) => Err(e),
         Err(Failure::Other(cause)) => Err(FemError::Solver {

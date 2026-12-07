@@ -77,10 +77,7 @@ fn with_formulation(mut mesh: SolidMesh, f: SolidFormulation) -> SolidMesh {
 
 /// The options of si_eas_hg14: four threads, the record of the active set, the supernodal factor.
 fn options(steps: usize) -> NewtonOptions {
-    NewtonOptions::new(steps)
-        .threads(4)
-        .record_active_set(true)
-        .factor(SUPERNODAL)
+    NewtonOptions::new(steps).threads(4).factor(SUPERNODAL)
 }
 
 fn key_of<T>(r: &Result<T, FemError>) -> Option<&'static str> {

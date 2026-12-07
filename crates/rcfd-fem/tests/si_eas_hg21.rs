@@ -170,10 +170,7 @@ fn block_model(mesh: &SolidMesh, kind: Kind) -> SolidModel {
 }
 
 fn options(steps: usize) -> NewtonOptions {
-    NewtonOptions::new(steps)
-        .threads(4)
-        .record_active_set(true)
-        .factor(SUPERNODAL)
+    NewtonOptions::new(steps).threads(4).factor(SUPERNODAL)
 }
 
 /// The error text of the EC1 solve of ADR 0678 (`f747-scratch/run3-heavy.log`, line 23).
@@ -244,9 +241,6 @@ impl Contribution for Observer<'_> {
                 a.iterates.push(u.to_vec());
             }
         }
-        Ok(())
-    }
-    fn add_trial_force(&self, _u: &[f64], _load_factor: f64, _force: &mut [f64]) -> rcfd_fem::Result<()> {
         Ok(())
     }
 }
