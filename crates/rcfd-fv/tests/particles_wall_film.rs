@@ -9,26 +9,10 @@ use rcfd_mesh::edit::{transform_mesh, Affine};
 use rcfd_mesh::gen::{box_mesh, Grading};
 use rcfd_mesh::Mesh;
 use std::sync::Arc;
+mod particles_common;
+use particles_common::*;
 
-/// Geometry G of ADR 0192: incline angle [deg], liquid, design flow, column width and row length, gravity.
-const THETA_DEG: f64 = 30.0;
 const RHO_L: f64 = 1000.0;
-const MU_L: f64 = 1e-3;
-const GAMMA: f64 = 5e-4;
-const W_COL: f64 = 5e-3;
-const DX: f64 = 5e-3;
-const G: f64 = 9.81;
-/// Station row of B (local x centre 32.5 mm).
-const STATION: usize = 6;
-
-fn theta() -> f64 {
-    THETA_DEG.to_radians()
-}
-
-fn rel(a: f64, b: f64) -> f64 {
-    (a - b).abs() / b.abs()
-}
-
 /// Local (box) coordinates to world: rotation by `theta` about y (right-handed), so local x goes down the slope.
 fn to_world(l: Vec3) -> Vec3 {
     let (s, c) = theta().sin_cos();
@@ -182,10 +166,6 @@ struct BRun {
     min_mass: f64,
     injected: usize,
     absorbed: usize,
-}
-
-fn parcel_mass(p: &Particle) -> f64 {
-    p.parcel * p.rho * std::f64::consts::PI * p.d.powi(3) / 6.0
 }
 
 /// The acceptance case B of ADR 0192: four point injectors feed the film of the incline for 20 s.

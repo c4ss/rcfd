@@ -11,7 +11,7 @@ use rcfd_fv::adaptive::{
     axis_variations, directional_axes, directional_coarsen_axes, directional_coarsen_marks,
     directional_coarsen_refine_step, directional_target_marks, edge_length_weighted_indicator, merged_gradients,
     run_adaptive_simple_directional_coarsen_target, run_adaptive_simple_directional_coarsening,
-    run_adaptive_simple_directional_target, AdaptiveSettings, CycleRecord,
+    run_adaptive_simple_directional_target, CycleRecord,
 };
 use rcfd_fv::convection::ConvScheme;
 use rcfd_fv::simple::{Coupling, SimpleSettings, SimpleSolver};
@@ -19,82 +19,20 @@ use rcfd_fv::{FixedValue, FvGeometry, Profile, ScalarField, VectorField, ZeroGra
 use rcfd_mesh::adapt::aniso::{max_axis_level_jump, AnisoMesh, AxisLeaf, AxisMark};
 use rcfd_mesh::adapt::{transfer_field, RefineTransfer, Source};
 use rcfd_mesh::gen::{axis_coords, Grading};
-use rcfd_mesh::{Mesh, PatchKind};
-use std::collections::{BTreeMap, HashSet};
+use rcfd_mesh::Mesh;
+use std::collections::HashSet;
 use std::sync::{Arc, OnceLock};
 use std::time::Instant;
+mod adapt_common;
+use adapt_common::*;
 
-const AXES: [bool; 3] = [true, true, false];
-const MAX_ITER: usize = 20000;
-const TOL: f64 = 1e-7;
 const THETA: f64 = 0.5;
 const PHI: f64 = 0.125;
 
 // ------------------------------------------------------------------------------------------------ meshes and set-ups
 
-type Names = [(&'static str, PatchKind); 4];
-
-fn patches(names: Names) -> [(String, PatchKind); 6] {
-    let [a, b, c, d] = names;
-    let p = |n: (&str, PatchKind)| (n.0.to_string(), n.1);
-    [
-        p(a),
-        p(b),
-        p(c),
-        p(d),
-        ("frontAndBack".into(), PatchKind::Empty),
-        ("frontAndBack".into(), PatchKind::Empty),
-    ]
-}
-
-fn dir_slab(coords: [Vec<f64>; 2], max_level: [u8; 2], names: Names) -> AnisoMesh {
-    let [x, y] = coords;
-    AnisoMesh::new(
-        [x, y, vec![0.0, 0.1]],
-        AXES,
-        [max_level[0], max_level[1], 0],
-        patches(names),
-    )
-    .unwrap()
-}
-
 fn uniform_coords(n: usize) -> Vec<f64> {
     axis_coords(n, 1.0, Grading::Uniform).unwrap()
-}
-
-fn cavity_names() -> Names {
-    [
-        ("walls", PatchKind::Wall),
-        ("walls", PatchKind::Wall),
-        ("walls", PatchKind::Wall),
-        ("lid", PatchKind::Wall),
-    ]
-}
-
-fn side_names() -> Names {
-    [
-        ("xmin", PatchKind::Wall),
-        ("xmax", PatchKind::Wall),
-        ("ymin", PatchKind::Wall),
-        ("ymax", PatchKind::Wall),
-    ]
-}
-
-fn layer_names() -> Names {
-    [
-        ("inlet", PatchKind::Inlet),
-        ("outlet", PatchKind::Outlet),
-        ("bottom", PatchKind::Inlet),
-        ("top", PatchKind::Wall),
-    ]
-}
-
-fn cavity_settings() -> SimpleSettings {
-    let mut s = SimpleSettings::new(0.01, Coupling::Simplec);
-    s.convection = ConvScheme::LinearUpwind;
-    s.non_orth_correctors = 1;
-    s.simplec_non_orth_compensation = true;
-    s
 }
 
 fn cavity_setup(geom: &Arc<FvGeometry>) -> Result<(VectorField, ScalarField, SimpleSettings)> {
@@ -105,26 +43,8 @@ fn cavity_setup(geom: &Arc<FvGeometry>) -> Result<(VectorField, ScalarField, Sim
     Ok((u, p, cavity_settings()))
 }
 
-fn adaptive_settings(cycles: usize, max_iter: usize) -> AdaptiveSettings {
-    AdaptiveSettings {
-        cycles,
-        refine_fraction: 0.4,
-        balance: true,
-        transfer: RefineTransfer::Linear,
-        scale_by_length: true,
-        max_iter,
-        tol: TOL,
-    }
-}
-
 fn mark_all(amr: &AnisoMesh, m: AxisMark) -> AnisoMesh {
     amr.adapt(&vec![m; amr.n_cells()], false).unwrap().0
-}
-
-fn refine_one(amr: &AnisoMesh, cell: usize, axes: [bool; 3]) -> AnisoMesh {
-    let mut marks = vec![AxisMark::KEEP; amr.n_cells()];
-    marks[cell] = AxisMark::refine(axes);
-    amr.adapt(&marks, false).unwrap().0
 }
 
 /// A fixed linear congruential generator in `[0, 1)`.
@@ -378,13 +298,6 @@ fn k1_no_coarsening_asked_is_the_directional_loop_bit_for_bit() {
 
 // ------------------------------------------------------------------------------------------------ the suction layer
 
-const R_LAYER: f64 = 80.0;
-
-/// The exact solution `u*(y)` of Couette flow with suction (ADR 0247 D7), `U = V = H = 1`.
-fn u_star(y: f64) -> f64 {
-    ((R_LAYER * (y - 1.0)).exp() - (-R_LAYER).exp()) / (1.0 - (-R_LAYER).exp())
-}
-
 fn layer_setup(geom: &Arc<FvGeometry>) -> Result<(VectorField, ScalarField, SimpleSettings)> {
     let mut u = VectorField::uniform("U", geom, [0.0, 1.0, 0.0]);
     let inlet: Vec<Vec3> = geom
@@ -407,15 +320,6 @@ fn layer_setup(geom: &Arc<FvGeometry>) -> Result<(VectorField, ScalarField, Simp
     Ok((u, p, s))
 }
 
-fn layer_error(s: &SimpleSolver) -> f64 {
-    let cc = s.geom.mesh.cell_centres();
-    s.u.values
-        .iter()
-        .zip(cc)
-        .map(|(u, c)| (u[0] - u_star(c[1])).abs().max((u[1] - 1.0).abs()))
-        .fold(0.0, f64::max)
-}
-
 fn layer_dir(n: usize, max_level: [u8; 2]) -> AnisoMesh {
     dir_slab([uniform_coords(n), uniform_coords(n)], max_level, layer_names())
 }
@@ -432,27 +336,6 @@ fn print_records(name: &str, cycles: &[CycleRecord], merges: &[usize]) {
             merges.get(k).copied().unwrap_or(0)
         );
     }
-}
-
-fn axis_histogram(amr: &AnisoMesh, a: usize) -> BTreeMap<u8, usize> {
-    let mut h = BTreeMap::new();
-    for l in amr.leaves() {
-        *h.entry(l.levels[a]).or_insert(0) += 1;
-    }
-    h
-}
-
-fn level_sums(amr: &AnisoMesh) -> [usize; 2] {
-    let mut s = [0; 2];
-    for l in amr.leaves() {
-        s[0] += l.levels[0] as usize;
-        s[1] += l.levels[1] as usize;
-    }
-    s
-}
-
-fn strictly_increasing(cycles: &[CycleRecord]) -> bool {
-    cycles.windows(2).all(|w| w[1].cells > w[0].cells)
 }
 
 /// Leaves of cycle `k + 1` that were leaves at cycle `k - 1` and not at cycle `k`, summed over the cycles.

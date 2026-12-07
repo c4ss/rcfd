@@ -28,25 +28,12 @@ use std::sync::Arc;
 
 mod common;
 use common::tight;
+mod consistent_common;
+use consistent_common::*;
 
 // =================================================================================================================
 // The FB set-up of ADR 0211 (copied from sixdof_flow_f244.rs, unchanged)
 // =================================================================================================================
-
-const H: f64 = 0.01; // gap width
-const WB: f64 = 0.04; // block width
-const HB: f64 = 5.0; // block height
-const YB: f64 = 0.1; // fluid below the block (and above it)
-const DZ: f64 = 0.01; // depth (one cell, empty front and back)
-const RHO: f64 = 1.0;
-const NU: f64 = 0.01;
-const MASS: f64 = 0.03;
-const GRAV: f64 = 27.0;
-const N_GAP: usize = 16;
-
-fn width() -> f64 {
-    WB + 2.0 * H
-}
 
 /// Closed forms of ADR 0211 M1 to M3 for the numbers of FB.
 #[derive(Debug, Clone, Copy)]
@@ -76,53 +63,6 @@ fn fb_forms() -> FbForms {
         v_b,
         tau: (MASS + m_a) / c,
         u_t: (MASS - RHO * v_b) * GRAV / c,
-    }
-}
-
-/// Cell sizes growing from `first` by `growth` while below `cap`, starting at the fine end.
-fn ramp(first: f64, growth: f64, cap: f64) -> Vec<f64> {
-    let mut out = Vec::new();
-    let mut s = first;
-    while s < cap {
-        out.push(s);
-        s *= growth;
-    }
-    out
-}
-
-/// One-sided distribution of `len`: the ramp, then equal cells of at most `cap`. Sizes from the fine end.
-fn one_sided(len: f64, first: f64, growth: f64, cap: f64) -> Vec<f64> {
-    let mut sizes = ramp(first, growth, cap);
-    let rest = len - sizes.iter().sum::<f64>();
-    assert!(rest > 0.0, "ramp longer than the segment");
-    let n = (rest / cap).ceil() as usize;
-    let len = sizes.len();
-    sizes.resize(len + n, rest / n as f64);
-    sizes
-}
-
-/// Two-sided distribution of `len`: the ramp at both ends, equal cells of at most `cap` in the middle.
-fn two_sided(len: f64, first: f64, growth: f64, cap: f64) -> Vec<f64> {
-    let r = ramp(first, growth, cap);
-    let mid = len - 2.0 * r.iter().sum::<f64>();
-    assert!(mid > 0.0, "ramps longer than the segment");
-    let n = (mid / cap).ceil() as usize;
-    let mut sizes = r.clone();
-    let len = sizes.len();
-    sizes.resize(len + n, mid / n as f64);
-    sizes.extend(r.iter().rev());
-    sizes
-}
-
-/// Append the coordinates of a segment `[start, end]` with the given sizes (the first coordinate is already present).
-fn push_segment(coords: &mut Vec<f64>, sizes: &[f64], end: f64) {
-    for (k, s) in sizes.iter().enumerate() {
-        let next = if k + 1 == sizes.len() {
-            end
-        } else {
-            coords.last().unwrap() + s
-        };
-        coords.push(next);
     }
 }
 
@@ -244,18 +184,6 @@ fn fb_settings() -> PimpleSettings {
 // =================================================================================================================
 // FX: the fixed-mesh reproduction of ADR 0211 amendment 1 (ADR 0214 set-up FX)
 // =================================================================================================================
-
-/// FNV-1a over 64-bit words (ADR 0214 N2: the record of a default-path state).
-fn fnv(words: impl IntoIterator<Item = u64>) -> u64 {
-    let mut h: u64 = 0xcbf29ce484222325;
-    for w in words {
-        for b in w.to_le_bytes() {
-            h ^= b as u64;
-            h = h.wrapping_mul(0x100000001b3);
-        }
-    }
-    h
-}
 
 fn state_hash(flow: &PimpleSolver) -> u64 {
     fnv(flow
@@ -836,19 +764,6 @@ impl Fb {
             .map(|p| p.name.clone())
             .collect()
     }
-}
-
-/// Result of one coupled FB run.
-#[derive(Debug, Clone)]
-struct FbRun {
-    /// `(t, U)` after every step, `U = -v_y`.
-    history: Vec<(f64, f64)>,
-    cont: f64,
-    gcl: f64,
-    vol: f64,
-    min_ratio: f64,
-    travel: f64,
-    p_iters: usize,
 }
 
 fn fb_run(fb: &Fb, steps_per_tau: usize, settings: &PimpleSettings) -> FbRun {

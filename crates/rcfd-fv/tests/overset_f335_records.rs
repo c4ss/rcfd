@@ -10,8 +10,7 @@ use rcfd_fv::convection::ConvScheme;
 use rcfd_fv::overset::{MassMode, OversetCoupling, OversetSolver};
 use rcfd_fv::pimple::PimpleSettings;
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
-use rcfd_linalg::SolveControl;
-use rcfd_mesh::gen::{axis_coords, cylinder_ogrid, expansion_for_end_cell, rectilinear_2d, Grading};
+use rcfd_mesh::gen::{cylinder_ogrid, rectilinear_2d, Grading};
 use rcfd_mesh::motion::{moved_mesh, Pose};
 use rcfd_mesh::overset::{compose, Overset, OversetSpec};
 use rcfd_mesh::Mesh;
@@ -20,14 +19,8 @@ use std::sync::Arc;
 
 mod common;
 use common::{tg_conditions, tg_pose, tg_u, u_pose, uniform, NU_TG};
-
-const DEPTH: f64 = 0.1;
-/// Solver controls of every set-up (ADR 0219 PS).
-const SOLVE: SolveControl = SolveControl {
-    tol_abs: 1e-15,
-    tol_rel: 1e-12,
-    max_iter: 3000,
-};
+mod overset_common;
+use overset_common::*;
 
 /// ADR 0219 PS.
 fn settings(nu: f64) -> PimpleSettings {
@@ -36,10 +29,6 @@ fn settings(nu: f64) -> PimpleSettings {
     s.momentum_solver = SOLVE;
     s.pressure_solver = SOLVE;
     s
-}
-
-fn push(bytes: &mut Vec<u8>, x: f64) {
-    bytes.extend_from_slice(&x.to_bits().to_le_bytes());
 }
 
 /// The hash of a solver's state and of the `delta` of every step.
@@ -85,8 +74,6 @@ fn box_overset(bg: Mesh, half: f64, n: usize, hole: f64) -> Overset {
 }
 
 // ---- U of ADR 0219 ---------------------------------------------------------------------------------------------------
-
-const U_FLOW: Vec3 = [1.0, 0.5, 0.0];
 
 /// U for 80 steps; `opt` is applied to the solver before the first step.
 fn u_hash(opt: impl Fn(&mut OversetSolver)) -> String {
@@ -154,24 +141,6 @@ fn tg_hash(opt: impl Fn(&mut OversetSolver)) -> String {
 
 // ---- TR of ADR 0219 --------------------------------------------------------------------------------------------------
 
-fn displacement(t: f64) -> f64 {
-    if t <= 1.0 {
-        -(0.5 * t - (PI * t).sin() / (2.0 * PI))
-    } else {
-        -(0.5 + (t - 1.0))
-    }
-}
-
-fn graded(x0: f64, len: f64, n: usize, h: f64, toward_end: bool) -> Vec<f64> {
-    let r = expansion_for_end_cell(n, len, h).unwrap();
-    let r = if toward_end { r } else { 1.0 / r };
-    axis_coords(n, len, Grading::Expansion(r))
-        .unwrap()
-        .into_iter()
-        .map(|x| x0 + x)
-        .collect()
-}
-
 fn join(parts: &[Vec<f64>]) -> Vec<f64> {
     let mut out: Vec<f64> = Vec::new();
     for p in parts {
@@ -232,8 +201,6 @@ fn tr_hash(opt: impl Fn(&mut OversetSolver)) -> String {
 
 // ---- the records -----------------------------------------------------------------------------------------------------
 
-const R2A: &str = "7aa14d1e2e2da052";
-const R2B: &str = "75ac2daf13879872";
 const R2C: &str = "fddb420dc287502a";
 
 /// R2a: U, 80 steps, a solver that does not opt in.

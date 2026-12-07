@@ -15,6 +15,8 @@ use rcfd_linalg::SolveControl;
 use rcfd_mesh::gen::box_2d;
 use std::f64::consts::PI;
 use std::sync::Arc;
+mod consistent_common;
+use consistent_common::*;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Prob {
@@ -70,40 +72,6 @@ fn nu_of(p: Prob) -> f64 {
 }
 
 // ---- manufactured wall-bounded solution -------------------------------------------------------------------------------------
-fn g_of(t: f64) -> f64 {
-    80.0 * (1.0 + 0.5 * (2.0 * t + 0.3).sin())
-}
-fn gdot_of(t: f64) -> f64 {
-    80.0 * (2.0 * t + 0.3).cos()
-}
-/// X, X', X'', X''' of X = x^2 (1 - x)^2.
-fn xs(x: f64) -> [f64; 4] {
-    [
-        x * x * (1.0 - x) * (1.0 - x),
-        2.0 * x - 6.0 * x * x + 4.0 * x * x * x,
-        2.0 - 12.0 * x + 12.0 * x * x,
-        -12.0 + 24.0 * x,
-    ]
-}
-fn p_amp(t: f64) -> f64 {
-    0.5 * (g_of(t) / 80.0).powi(2)
-}
-fn mms_pressure(x: Vec3, t: f64) -> f64 {
-    p_amp(t) * (PI * x[0]).cos() * (PI * x[1]).cos()
-}
-fn mms_grad_p(x: Vec3, t: f64) -> Vec3 {
-    let a = p_amp(t);
-    [
-        -a * PI * (PI * x[0]).sin() * (PI * x[1]).cos(),
-        -a * PI * (PI * x[0]).cos() * (PI * x[1]).sin(),
-        0.0,
-    ]
-}
-fn mms_velocity(x: Vec3, t: f64) -> Vec3 {
-    let (a, b) = (xs(x[0]), xs(x[1]));
-    let g = g_of(t);
-    [g * a[0] * b[1], -g * a[1] * b[0], 0.0]
-}
 /// Source acceleration `f = u_t + u.grad u + grad p_ex - nu lap u`.
 fn mms_source(x: Vec3, t: f64) -> Vec3 {
     let nu = nu_of(Prob::Mms);
@@ -288,29 +256,6 @@ fn run_seq(cfg: &Cfg, n: usize, dts: &[f64]) -> PimpleSolver {
     s
 }
 
-fn const_seq(dt: f64) -> Vec<f64> {
-    vec![dt; (1.0 / dt).round() as usize]
-}
-
-/// Alternating dt (1.25), dt (0.75), ending at t = 1.
-fn var_seq(dt: f64) -> Vec<f64> {
-    let pairs = (1.0 / (2.0 * dt)).round() as usize;
-    (0..2 * pairs)
-        .map(|i| if i % 2 == 0 { 1.25 * dt } else { 0.75 * dt })
-        .collect()
-}
-
-const DT_REF: f64 = 1.0 / 1280.0;
-
-fn rel_l2(a: &[Vec3], b: &[Vec3]) -> f64 {
-    let (mut num, mut den) = (0.0, 0.0);
-    for (x, y) in a.iter().zip(b) {
-        num += (x[0] - y[0]).powi(2) + (x[1] - y[1]).powi(2);
-        den += y[0] * y[0] + y[1] * y[1];
-    }
-    (num / den).sqrt()
-}
-
 fn exact_error(s: &PimpleSolver, prob: Prob) -> f64 {
     let ex: Vec<Vec3> = s
         .geom
@@ -385,11 +330,6 @@ fn check(id: &str, cfg: &Cfg, n: usize, pairs: &[f64], variable: bool, lo: f64, 
         })
         .collect()
 }
-
-const FINE: f64 = 0.025;
-const COARSE: f64 = 0.1;
-const BDF2: TimeScheme = TimeScheme::Bdf2;
-const EULER: TimeScheme = TimeScheme::ImplicitEuler;
 
 fn assert_band(id: &str, orders: &[f64], lo: f64, hi: f64) {
     for &o in orders {

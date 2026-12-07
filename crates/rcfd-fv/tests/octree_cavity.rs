@@ -11,20 +11,9 @@ use rcfd_fv::{FixedValue, FvGeometry, ScalarField, VectorField};
 use rcfd_mesh::octree::{fill, FillSpec, Region};
 use rcfd_mesh::surface::box_surface;
 use rcfd_mesh::PatchKind;
-use std::path::Path;
 use std::sync::Arc;
-
-fn read_csv(name: &str) -> Vec<Vec<f64>> {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../cases/cavity/reference")
-        .join(name);
-    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-    text.lines()
-        .skip(1)
-        .filter(|l| !l.trim().is_empty())
-        .map(|l| l.split(',').map(|v| v.trim().parse().unwrap()).collect())
-        .collect()
-}
+mod adapt_common;
+use adapt_common::*;
 
 fn cavity_mesh(n: usize) -> rcfd_mesh::Mesh {
     let h = 1.0 / n as f64;

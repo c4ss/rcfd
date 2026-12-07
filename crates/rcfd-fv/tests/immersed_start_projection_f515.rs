@@ -23,17 +23,12 @@ use std::time::Instant;
 
 mod dfg_mesh;
 use dfg_mesh::dfg_family;
+mod immersed_common;
+use immersed_common::*;
 
 // ---------------------------------------------------------------------------------------------------------------------------
 // DFG channel (ADR 0218), copied from immersed_single_corrector_f363.rs
 // ---------------------------------------------------------------------------------------------------------------------------
-
-const H: f64 = 0.41;
-const NU: f64 = 1e-3;
-const DIAM: f64 = 0.1;
-const CENTRE: Vec3 = [0.2, 0.2, 0.0];
-const DZ: f64 = 0.01;
-const K_DFG: f64 = 1e7;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Forcing {
@@ -58,15 +53,6 @@ fn forcing(geom: &FvGeometry, bodies: &[ImmersedBody], f: Forcing, check: bool) 
     .unwrap();
     ib.flux_weight_check = check;
     ib
-}
-
-fn inflow_mean(um: f64, y1: f64, y2: f64) -> f64 {
-    let prim = |y: f64| H * y * y / 2.0 - y * y * y / 3.0;
-    4.0 * um / (H * H) * (prim(y2) - prim(y1)) / (y2 - y1)
-}
-
-fn inflow_point(um: f64, y: f64) -> f64 {
-    4.0 * um * y * (H - y) / (H * H)
 }
 
 fn dfg_body() -> ImmersedBody {
@@ -105,14 +91,6 @@ fn dfg_fields(xs: &[f64], ys: &[f64], um: f64) -> (Arc<FvGeometry>, VectorField,
     (geom, u, p)
 }
 
-fn two_d_two_start(geom: &FvGeometry, u: &mut VectorField, um: f64) {
-    let cc = geom.mesh.cell_centres();
-    for (c, x) in cc.iter().enumerate() {
-        let blob = 0.2 * (-((x[0] - 0.35).powi(2) + (x[1] - 0.2).powi(2)) / (0.05 * 0.05)).exp();
-        u.values[c] = [inflow_point(um, x[1]), blob, 0.0];
-    }
-}
-
 /// The set-up R of ADR 0374 on `dfg_family(level)` with `n_correctors` correctors, the forcing `f` and `flux_weight_check`
 /// `check`.
 fn r_solver(level: usize, f: Forcing, n_correctors: usize, check: bool) -> (Arc<FvGeometry>, PimpleSolver) {
@@ -136,86 +114,9 @@ fn max_abs_u(s: &PimpleSolver) -> f64 {
     s.u.values.iter().map(|v| v[0].hypot(v[1])).fold(0.0, f64::max)
 }
 
-fn dot(a: &[f64], b: &[f64]) -> f64 {
-    a.iter().zip(b).map(|(x, y)| x * y).sum()
-}
-
-fn norm(a: &[f64]) -> f64 {
-    dot(a, a).sqrt()
-}
-
 // ---------------------------------------------------------------------------------------------------------------------------
 // The reference: ADR 0421 D1 as test code, copied from immersed_early_state_start_f501.rs
 // ---------------------------------------------------------------------------------------------------------------------------
-
-/// Per cell: solid (the forcing's body holds the cell centre).
-fn solid_cells(ib: &ImmersedForcing) -> Vec<bool> {
-    ib.body_of_cell.iter().map(|b| b.is_some()).collect()
-}
-
-/// The faces of the projection (D1 3): the open internal faces `(face, owner, neighbour, a_f)` and the outlet faces
-/// `(face, owner, a_f)`; every other face is closed.
-struct OpenFaces {
-    internal: Vec<(usize, usize, usize, f64)>,
-    outlet: Vec<(usize, usize, f64)>,
-}
-
-fn open_faces(geom: &FvGeometry, solid: &[bool]) -> OpenFaces {
-    let mesh = &geom.mesh;
-    let (own, nei) = (mesh.owner(), mesh.neighbour());
-    let cc = mesh.cell_centres();
-    let fc = mesh.face_centres();
-    let closed = |f: usize| solid[own[f]] || solid[nei[f]];
-    let mut internal = Vec::new();
-    for f in 0..geom.n_internal {
-        if closed(f) {
-            continue;
-        }
-        let (o, n) = (own[f], nei[f]);
-        let d = [cc[n][0] - cc[o][0], cc[n][1] - cc[o][1], cc[n][2] - cc[o][2]];
-        let dist = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
-        internal.push((f, o, n, mesh.face_area(f) / dist));
-    }
-    let mut outlet = Vec::new();
-    for f in mesh.patch("xmax").unwrap().faces() {
-        let o = own[f];
-        let d = [fc[f][0] - cc[o][0], fc[f][1] - cc[o][1], fc[f][2] - cc[o][2]];
-        let dist = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
-        outlet.push((f, o, mesh.face_area(f) / dist));
-    }
-    OpenFaces { internal, outlet }
-}
-
-/// Per cell `sum_f phi_f` out of the cell (empty faces carry zero flux).
-fn divergence(geom: &FvGeometry, phi: &[f64]) -> Vec<f64> {
-    let mesh = &geom.mesh;
-    let (own, nei) = (mesh.owner(), mesh.neighbour());
-    let mut d = vec![0.0; geom.n_cells()];
-    for f in 0..mesh.n_faces() {
-        d[own[f]] += phi[f];
-        if f < geom.n_internal {
-            d[nei[f]] -= phi[f];
-        }
-    }
-    d
-}
-
-/// S1: `max_P abs(sum_f phi_f) / max_P sum_f abs(phi_f)`.
-fn divergence_ratio(geom: &FvGeometry, phi: &[f64]) -> f64 {
-    let mesh = &geom.mesh;
-    let (own, nei) = (mesh.owner(), mesh.neighbour());
-    let mut scale = vec![0.0; geom.n_cells()];
-    for f in 0..mesh.n_faces() {
-        scale[own[f]] += phi[f].abs();
-        if f < geom.n_internal {
-            scale[nei[f]] += phi[f].abs();
-        }
-    }
-    let d = divergence(geom, phi);
-    let dmax = d.iter().fold(0.0f64, |a, x| a.max(x.abs()));
-    let smax = scale.iter().fold(0.0f64, |a, x| a.max(*x));
-    dmax / smax
-}
 
 /// D1 3: the projection of a face flux onto the fluid region (closed faces kept), by Jacobi-preconditioned CG on
 /// `sum_f a_f (psi_P - psi_N) = -sum_f phi*_f`. Returns the corrected flux, `psi` and the CG iterations.
@@ -286,17 +187,6 @@ fn project_flux(geom: &FvGeometry, open: &OpenFaces, phi_star: &[f64]) -> (Vec<f
         phi[f] += a * psi[o];
     }
     (phi, psi, iters)
-}
-
-/// The projected start of D1 and what was measured on the way.
-struct Start {
-    u: Vec<Vec3>,
-    phi: Vec<f64>,
-    solid: Vec<bool>,
-    open: OpenFaces,
-    /// `sum abs(phi*)` over the fluid-solid faces before they are closed (the flow into the body of the old start).
-    into_solid: f64,
-    iters: usize,
 }
 
 /// D1 1 to 4 for the solver `s` of set-up R (its start velocity, boundary conditions and forcing).
@@ -376,14 +266,6 @@ fn projected_start(geom: &FvGeometry, s: &PimpleSolver) -> Start {
         into_solid,
         iters,
     }
-}
-
-/// S2: `u` zero in every solid cell and `phi` zero on every face with a solid cell on either side (exactly).
-fn solid_is_closed(geom: &FvGeometry, st: &Start) -> bool {
-    let (own, nei) = (geom.mesh.owner(), geom.mesh.neighbour());
-    let cells = (0..geom.n_cells()).all(|c| !st.solid[c] || st.u[c] == [0.0; 3]);
-    let faces = (0..geom.n_internal).all(|f| !(st.solid[own[f]] || st.solid[nei[f]]) || st.phi[f] == 0.0);
-    cells && faces
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------

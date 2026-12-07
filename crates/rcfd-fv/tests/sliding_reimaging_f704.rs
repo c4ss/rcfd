@@ -7,27 +7,18 @@
 
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_fv::bc::{FixedValue, ZeroGradient};
-use rcfd_fv::convection::ConvScheme;
-use rcfd_fv::pimple::{PimpleSettings, PimpleSolver, StepInfo};
+use rcfd_fv::pimple::{PimpleSolver, StepInfo};
 use rcfd_fv::sliding::sliding_step;
 use rcfd_fv::sliding_periodic::{periodic_sliding_step, PeriodicSlidingStep, Reimage};
-use rcfd_fv::{FvGeometry, Profile, ScalarField, VectorField};
-use rcfd_linalg::SolveControl;
-use rcfd_mesh::gen::{annulus_3d_sector, annulus_sector, cylinder_ogrid, rectilinear_2d, Grading};
+use rcfd_fv::{FvGeometry, ScalarField, VectorField};
 use rcfd_mesh::sliding::{SlidingInterface, SlidingMesh};
 use rcfd_mesh::sliding_periodic::{PeriodicSlidingInterface, PeriodicSlidingMesh};
 use rcfd_mesh::{Mesh, PatchKind};
 use std::f64::consts::{FRAC_PI_3, PI};
 use std::sync::Arc;
 use std::time::Instant;
-
-const L: f64 = 0.1;
-const Z: Vec3 = [0.0, 0.0, 1.0];
-const TIGHT: SolveControl = SolveControl {
-    tol_abs: 1e-16,
-    tol_rel: 1e-13,
-    max_iter: 5000,
-};
+mod sliding_common;
+use sliding_common::*;
 
 /// The planar step and run length of ADR 0634 (PP).
 const PP_DT: f64 = 0.00493;
@@ -37,75 +28,6 @@ const SS_DT: f64 = 0.005;
 const SS_STEPS: usize = 640;
 const S3_DT: f64 = 0.01;
 const S3_STEPS: usize = 320;
-
-/// PS6 of ADR 0629.
-fn settings(nu: f64) -> PimpleSettings {
-    let mut s = PimpleSettings::piso(nu);
-    s.convection = ConvScheme::Central;
-    s.non_orth_correctors = 6;
-    s.momentum_solver = TIGHT;
-    s.pressure_solver = TIGHT;
-    s
-}
-
-fn uniform(n: usize, a: f64, b: f64) -> Vec<f64> {
-    (0..=n).map(|i| a + (b - a) * i as f64 / n as f64).collect()
-}
-
-fn periodic_x(mut m: Mesh) -> Mesh {
-    m.set_periodic("xmin", "xmax").unwrap();
-    m.set_periodic("xmax", "xmin").unwrap();
-    m
-}
-
-fn pair_pp() -> PeriodicSlidingInterface {
-    let a = periodic_x(rectilinear_2d(&uniform(20, 0.0, 1.0), &uniform(8, 0.5, 1.0), L).unwrap());
-    let b = periodic_x(rectilinear_2d(&uniform(16, 0.0, 1.0), &uniform(8, 0.0, 0.5), L).unwrap());
-    PeriodicSlidingInterface::planar(a, "ymin", b, "ymax", [1.0, 0.0, 0.0], 1e-8).unwrap()
-}
-
-fn pair_ss() -> PeriodicSlidingInterface {
-    let a = annulus_sector(24, 8, 1.0, 1.5, FRAC_PI_3, Grading::Uniform, L).unwrap();
-    let b = annulus_sector(20, 8, 1.5, 2.0, FRAC_PI_3, Grading::Uniform, L).unwrap();
-    PeriodicSlidingInterface::sector(a, "outer", b, "inner", vec3::ZERO, Z, FRAC_PI_3, 1e-8).unwrap()
-}
-
-fn pair_s3() -> PeriodicSlidingInterface {
-    let a = annulus_3d_sector(12, 4, 2, 1.0, 1.5, 0.4, FRAC_PI_3, Grading::Uniform).unwrap();
-    let b = annulus_3d_sector(10, 4, 3, 1.5, 2.0, 0.4, FRAC_PI_3, Grading::Uniform).unwrap();
-    PeriodicSlidingInterface::sector(a, "outer", b, "inner", vec3::ZERO, Z, FRAC_PI_3, 1e-8).unwrap()
-}
-
-/// ADR 0216's pair P (the full annulus).
-fn pair_p() -> SlidingInterface {
-    let a = cylinder_ogrid(144, 8, 1.0, 1.5, Grading::Uniform, L).unwrap();
-    let b = cylinder_ogrid(120, 8, 1.5, 2.0, Grading::Uniform, L).unwrap();
-    SlidingInterface::cylindrical(a, "farfield", b, "cylinder", vec3::ZERO, Z, 1e-8).unwrap()
-}
-
-fn geom_of(m: &Mesh) -> Arc<FvGeometry> {
-    Arc::new(FvGeometry::new(Arc::new(m.clone())).unwrap())
-}
-
-fn xhat(x: Vec3) -> Vec3 {
-    vec3::unit([x[0], x[1], 0.0])
-}
-
-fn per_face(g: &FvGeometry, patch: &str, f: impl Fn(Vec3) -> Vec3) -> FixedValue {
-    let cf = g.mesh.face_centres();
-    FixedValue(Profile::PerFace(
-        g.mesh.patch(patch).unwrap().faces().map(|k| f(cf[k])).collect(),
-    ))
-}
-
-/// A measure for a running maximum: NaN counts as infinite.
-fn finite_or_inf(x: f64) -> f64 {
-    if x.is_nan() {
-        f64::INFINITY
-    } else {
-        x
-    }
-}
 
 /// GCL residual of a step's data: `max_c abs(V1 - V0 - dt sum sigma m) / mean(V1)`.
 fn gcl_of(geom: &FvGeometry, mesh_flux: &[f64], vol_old: &[f64], dt: f64) -> f64 {
@@ -170,14 +92,7 @@ struct Stats {
     reimaged: Vec<usize>,
 }
 
-/// What a step's hooks may do: set the boundary data on the new mesh; alter the step data (with whether the step
-/// re-images).
-type BcHook<'b> = &'b mut dyn FnMut(&mut PimpleSolver, &PeriodicSlidingStep);
 type AlterHook<'b> = &'b mut dyn FnMut(&mut PeriodicSlidingStep, bool);
-
-fn no_bc() -> impl FnMut(&mut PimpleSolver, &PeriodicSlidingStep) {
-    |_: &mut PimpleSolver, _: &PeriodicSlidingStep| {}
-}
 
 fn no_alter() -> impl FnMut(&mut PeriodicSlidingStep, bool) {
     |_: &mut PeriodicSlidingStep, _: bool| {}
@@ -282,18 +197,11 @@ impl<'a> Turning<'a> {
     }
 }
 
-type Fails = Vec<(&'static str, String)>;
-
 fn check(fails: &mut Fails, id: &'static str, ok: bool, what: String) {
     println!("{id}: {what} -> {}", if ok { "met" } else { "MISSED" });
     if !ok {
         fails.push((id, what));
     }
-}
-
-fn require(fails: &Fails, ids: &[&str]) {
-    let bad: Vec<_> = fails.iter().filter(|x| ids.contains(&x.0)).collect();
-    assert!(bad.is_empty(), "{bad:?}");
 }
 
 // -------------------------------------------------------------------------------------------------------------------
@@ -540,9 +448,6 @@ fn pn2_known_miss_uniform_flow_negative_control_no_re_imaging() {
 // -------------------------------------------------------------------------------------------------------------------
 // S. The rotor sector over three pitches
 // -------------------------------------------------------------------------------------------------------------------
-
-const U_IN: f64 = 1.0;
-const RI: f64 = 1.0;
 
 fn source_flow(c: Vec3) -> Vec3 {
     vec3::scale(xhat(c), U_IN * RI / c[0].hypot(c[1]))
@@ -812,20 +717,6 @@ fn match_cells(sector: &Mesh, annulus: &Mesh) -> (Vec<usize>, f64, bool) {
     let mut seen = std::collections::HashSet::new();
     let one_to_one = idx.iter().all(|j| seen.insert(*j));
     (idx, worst, one_to_one)
-}
-
-/// The largest velocity difference of a sector solver against the annulus over the matched cells, and the
-/// volume-weighted rms.
-fn difference(sector: &PimpleSolver, annulus: &PimpleSolver, idx: &[usize]) -> (f64, f64) {
-    let vol = sector.geom.mesh.cell_volumes();
-    let (mut mx, mut s2, mut sv): (f64, f64, f64) = (0.0, 0.0, 0.0);
-    for (c, &j) in idx.iter().enumerate() {
-        let d = vec3::norm(vec3::sub(sector.u.values[c], annulus.u.values[j])) / U_IN;
-        mx = mx.max(finite_or_inf(d));
-        s2 += vol[c] * d * d;
-        sv += vol[c];
-    }
-    (mx, (s2 / sv).sqrt())
 }
 
 /// F0 to F3 and FN of ADR 0634.

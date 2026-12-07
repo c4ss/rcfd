@@ -5,75 +5,14 @@
 //! uniform states, the refusals of the solver and the bit identity with the matched form of ADR 0237. The helpers of
 //! the set-ups are copies of those of `sponge_f331.rs`, which is not edited. Limits are the registered ones of ADR 0248.
 
-use rcfd_fv::compressible::{to_prim, CompBc, CompSettings, CompressibleSolver, Gas, Prim};
+use rcfd_fv::compressible::{CompBc, CompressibleSolver, Prim};
 use rcfd_fv::compressible_bc::MsdWall;
 use rcfd_fv::sponge::{rate_max_for_reflection, MatchedOptions, Sponge, SpongeForm, SpongeLayer, SpongeMemories};
-use rcfd_fv::FvGeometry;
-use rcfd_mesh::gen::box_2d;
-use std::sync::Arc;
+mod sponge_common;
+use sponge_common::*;
 
-const AIR: Gas = Gas { gamma: 1.4 };
-const GAMMA: f64 = 1.4;
-/// Ambient pressure: with `rho0 = 1` the sound speed is 1.
-const P0: f64 = 1.0 / 1.4;
-/// Perturbation amplitude of the waves.
-const EPS: f64 = 1e-4 * P0;
-/// Width of the Gaussian pulses.
-const W: f64 = 0.04;
-/// Cell size of the reflection checks.
-const DX: f64 = 0.005;
-/// The layer of ADR 0237 D7: thickness, exponent, two-way attenuation at normal incidence.
-const LAYER: f64 = 0.2;
-const EXPONENT: f64 = 2.0;
-const R0: f64 = 1e-6;
-/// The limit of the acceptance of F-340.
-const LIMIT: f64 = 0.01;
-/// The registered frequency shift (ADR 0248 E5) [1/s].
-const SHIFT: f64 = 0.25;
 /// The registered damping along the layer of the configuration K2 (ADR 0248 E5).
 const ALONG: f64 = 0.05;
-const THOMPSON: CompBc = CompBc::NonReflecting { p: P0, sigma: 0.0 };
-
-fn ambient() -> Prim {
-    Prim {
-        rho: 1.0,
-        u: [0.0; 3],
-        p: P0,
-    }
-}
-
-/// Superposition of exact isentropic simple waves: each part is a pressure perturbation travelling along a unit vector.
-fn superpose(parts: &[(f64, [f64; 3])]) -> Prim {
-    let mut u = [0.0; 3];
-    let mut dp_sum = 0.0;
-    for &(dp, d) in parts {
-        let a = ((P0 + dp) / P0).powf((GAMMA - 1.0) / (2.0 * GAMMA));
-        let v = 2.0 * (a - 1.0) / (GAMMA - 1.0);
-        for k in 0..3 {
-            u[k] += v * d[k];
-        }
-        dp_sum += dp;
-    }
-    Prim {
-        rho: ((P0 + dp_sum) / P0).powf(1.0 / GAMMA),
-        u,
-        p: P0 + dp_sum,
-    }
-}
-
-fn gauss(xi: f64) -> f64 {
-    (-(xi / W).powi(2)).exp()
-}
-
-fn solver(nx: usize, ny: usize, lx: f64, ly: f64, init: impl Fn([f64; 3]) -> Prim) -> CompressibleSolver {
-    let mesh = Arc::new(box_2d(nx, ny, lx, ly, false, false).unwrap());
-    let geom = FvGeometry::new(mesh).unwrap();
-    CompressibleSolver::new(geom, AIR, CompSettings::default(), init).unwrap()
-}
-
-fn pressure(s: &CompressibleSolver, cell: usize) -> f64 {
-    to_prim(s.gas, &s.u[cell]).p
-}
 
 /// The layer of ADR 0237 D7 with its front at `front` along the axis `axis` (0: normal `+x`, 1: normal `+y`).
 fn registered_layer(axis: usize, front: f64) -> SpongeLayer {
@@ -117,15 +56,6 @@ fn apply(s: &mut CompressibleSolver, kind: Kind, x_front: f64) {
         }
     };
     s.set_sponge(sponge).unwrap();
-}
-
-/// The cells of the column with the centre `x`, sorted by `y`.
-fn column(s: &CompressibleSolver, x: f64) -> Vec<usize> {
-    let cc = s.geom.mesh.cell_centres();
-    let mut v: Vec<usize> = (0..cc.len()).filter(|&c| (cc[c][0] - x).abs() < 0.2 * DX).collect();
-    v.sort_by(|&a, &b| cc[a][1].total_cmp(&cc[b][1]));
-    assert!(!v.is_empty(), "no cell at x = {x}");
-    v
 }
 
 /// The cell with the centre `(x, y)`.
@@ -265,64 +195,6 @@ fn a0c_normal_incidence_with_the_shift() {
 // ---------------------------------------------------------------------------------------------------------------------
 // Clause 1: set-up D of ADR 0237 (heavy)
 
-/// The periodic, zero-mean train of set-up D (ADR 0237) in a duct of height `h`.
-fn train(x: [f64; 3], theta: f64, h: f64) -> Prim {
-    let (c, s) = (theta.cos(), theta.sin());
-    let lam = 2.0 * h * s;
-    let mean = W * std::f64::consts::PI.sqrt() / lam;
-    let g = |xi: f64| {
-        let r = xi - lam * (xi / lam).round();
-        (-1..=1).map(|m| gauss(r - m as f64 * lam)).sum::<f64>() - mean
-    };
-    superpose(&[
-        (EPS * g(x[0] * c + x[1] * s), [c, s, 0.0]),
-        (EPS * g(x[0] * c - x[1] * s), [c, -s, 0.0]),
-    ])
-}
-
-/// One row of the table of set-up D of ADR 0237.
-struct Duct {
-    theta_deg: f64,
-    h: f64,
-    ny: usize,
-    t_s: f64,
-    t_end: f64,
-    x_i: f64,
-    nx: usize,
-    nx_ref: usize,
-}
-
-const D30: Duct = Duct {
-    theta_deg: 30.0,
-    h: 0.64,
-    ny: 128,
-    t_s: 0.84,
-    t_end: 1.53,
-    x_i: 1.75,
-    nx: 390,
-    nx_ref: 660,
-};
-const D45: Duct = Duct {
-    theta_deg: 45.0,
-    h: 0.455,
-    ny: 91,
-    t_s: 1.05,
-    t_end: 1.75,
-    x_i: 1.95,
-    nx: 430,
-    nx_ref: 740,
-};
-const D60: Duct = Duct {
-    theta_deg: 60.0,
-    h: 0.37,
-    ny: 74,
-    t_s: 1.58,
-    t_end: 2.28,
-    x_i: 2.5,
-    nx: 540,
-    nx_ref: 960,
-};
-
 /// Set-up D of ADR 0237 for the given sponges (Thompson boundary behind, memories zero): per sponge the measure over
 /// the registered window and over its last 0.2.
 fn duct(d: &Duct, kinds: &[Kind]) -> Vec<(f64, f64)> {
@@ -404,52 +276,6 @@ fn d60_setup_d_record_60_degrees_known_miss() {
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Clause 5: set-up D2 of ADR 0237 amendment 1 (heavy)
-
-/// The antiderivative with zero mean of the periodic, zero-mean train profile (ADR 0237 amendment 1): Simpson's rule
-/// with 256 intervals for the Gaussian, minus `mean r`.
-fn train_antiderivative(r: f64, mean: f64) -> f64 {
-    let n = 256;
-    let h = r / n as f64;
-    let mut sum = gauss(0.0) + gauss(r);
-    for i in 1..n {
-        sum += if i % 2 == 1 { 4.0 } else { 2.0 } * gauss(i as f64 * h);
-    }
-    sum * h / 3.0 - mean * r
-}
-
-/// DR8 of ADR 0237 (amendment 1) at `t = 0`: the linear state of the train of set-up D at the point `x` and the memory
-/// `Q` there, for the unshifted layer with its front at `layer_front` (`None`: no layer).
-fn train_in_layer(x: [f64; 3], theta: f64, h: f64, layer_front: Option<f64>) -> (Prim, f64) {
-    let (c, s) = (theta.cos(), theta.sin());
-    let lam = 2.0 * h * s;
-    let mean = W * std::f64::consts::PI.sqrt() / lam;
-    let (att, rate) = match layer_front {
-        Some(front) if x[0] > front => {
-            let rate_max = rate_max_for_reflection(LAYER, 1.0, R0, EXPONENT).unwrap();
-            let d = (x[0] - front).min(LAYER);
-            let integral = rate_max * LAYER / (EXPONENT + 1.0) * (d / LAYER).powf(EXPONENT + 1.0);
-            ((-c * integral).exp(), rate_max * (d / LAYER).powf(EXPONENT))
-        }
-        _ => (1.0, 0.0),
-    };
-    let (mut p, mut q, mut v) = (0.0, 0.0, 0.0);
-    for sign in [1.0, -1.0] {
-        let xi = x[0] * c + sign * x[1] * s;
-        let r = xi - lam * (xi / lam).round();
-        let g = (-1..=1).map(|m| gauss(r - m as f64 * lam)).sum::<f64>() - mean;
-        let p_fam = EPS * att * g;
-        let q_fam = -EPS * att * train_antiderivative(r, mean);
-        p += p_fam;
-        q += q_fam;
-        v += sign * s * (p_fam + rate * q_fam);
-    }
-    let state = Prim {
-        rho: 1.0 + p,
-        u: [c * p, v, 0.0],
-        p: P0 + p,
-    };
-    (state, if rate > 0.0 { q } else { 0.0 })
-}
 
 /// Set-up D2 of ADR 0237 (amendment 1) with the shifted form: the layer starts in the state and the `Q` of DR8 for
 /// the unshifted layer and with the momentum memory `n cos(theta) Q / c` (ADR 0248, clause 5). The measure.

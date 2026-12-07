@@ -13,7 +13,6 @@ use rcfd_fv::convection::ConvScheme;
 use rcfd_fv::overset::{MassMode, OversetCoupling, OversetSolver};
 use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
-use rcfd_linalg::SolveControl;
 use rcfd_mesh::gen::{cylinder_ogrid, rectilinear_2d, Grading};
 use rcfd_mesh::motion::{moved_mesh, Pose};
 use rcfd_mesh::overset::{compose, CellKind, Overset, OversetSpec};
@@ -24,14 +23,8 @@ use std::time::Instant;
 
 mod common;
 use common::{tg_conditions, tg_pose, tg_u, u_pose, uniform, NU_TG};
-
-const DEPTH: f64 = 0.1;
-/// Solver controls of every set-up (ADR 0219 PS).
-const SOLVE: SolveControl = SolveControl {
-    tol_abs: 1e-15,
-    tol_rel: 1e-12,
-    max_iter: 3000,
-};
+mod overset_common;
+use overset_common::*;
 
 /// ADR 0219 PS.
 fn settings(nu: f64) -> PimpleSettings {
@@ -77,9 +70,6 @@ fn settings_with(nu: f64, o: Outer) -> PimpleSettings {
     s.alpha_p = o.alpha_p;
     s
 }
-
-/// Records the failed checks and prints every check.
-struct Checks(Vec<String>);
 
 impl Checks {
     fn new() -> Self {
@@ -149,14 +139,6 @@ fn box_overset(bg: Mesh, half: f64, n: usize, hole: f64) -> Overset {
 
 const NU_BF: f64 = 0.025;
 const DT_BF: f64 = 0.02;
-
-fn displacement(t: f64) -> f64 {
-    if t <= 1.0 {
-        -(0.5 * t - (PI * t).sin() / (2.0 * PI))
-    } else {
-        -(0.5 + (t - 1.0))
-    }
-}
 
 fn bf_mesh() -> Mesh {
     let q: f64 = 1.08;
@@ -244,9 +226,6 @@ fn q0_outer_iterations_with_every_cell_calculated_equal_the_library_ale_step() {
 }
 
 // ---- U of ADR 0219 -----------------------------------------------------------------------------------------------------
-
-const U_FLOW: Vec3 = [1.0, 0.5, 0.0];
-const DT_U: f64 = 0.01;
 
 fn u_new() -> OversetSolver {
     let bs = uniform(-2.5, 5.0, 50);
@@ -380,8 +359,6 @@ fn e_refusals_of_the_outer_iterations() {
 }
 
 // ---- TG_L and TGB_L of ADR 0219 ------------------------------------------------------------------------------------------
-
-const T_END: f64 = 0.5;
 
 fn tg_p(x: Vec3, t: f64) -> f64 {
     -((2.0 * x[0]).cos() + (2.0 * x[1]).cos()) * (-4.0 * NU_TG * t).exp() / 4.0

@@ -2,7 +2,7 @@
 //! validation with located refusals (`ConsistentCorrectors::conflicts`, V2) and the refusals through the solver (R3, R4), and the
 //! flags without `enabled` (N4). The set-ups are ADR 0214's 2-D box of R1 (copied; the registered tests are not edited).
 
-use rcfd_core::vec3::{self, Vec3};
+use rcfd_core::vec3::{self};
 use rcfd_fv::bc::FixedValue;
 use rcfd_fv::diffusion::GradientOptions;
 use rcfd_fv::lumped::FaceJump;
@@ -15,14 +15,8 @@ use rcfd_fv::simple::BodyForce;
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
 use rcfd_mesh::gen::box_2d;
 use std::sync::Arc;
-
-fn ubits(v: &[Vec3]) -> Vec<u64> {
-    v.iter().flat_map(|x| x.iter().map(|y| y.to_bits())).collect()
-}
-
-fn bits(v: &[f64]) -> Vec<u64> {
-    v.iter().map(|x| x.to_bits()).collect()
-}
+mod consistent_common;
+use consistent_common::*;
 
 /// ADR 0214's 2-D box solver for the refusals (periodic in x for the periodic ones).
 fn box_solver(periodic: bool, settings: PimpleSettings) -> PimpleSolver {

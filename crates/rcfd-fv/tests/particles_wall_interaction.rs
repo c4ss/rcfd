@@ -11,10 +11,8 @@ use rcfd_mesh::gen::{box_mesh, Grading};
 use rcfd_mesh::Mesh;
 use std::f64::consts::PI;
 use std::sync::Arc;
-
-fn rel(a: f64, b: f64) -> f64 {
-    (a - b).abs() / b.abs()
-}
+mod particles_common;
+use particles_common::*;
 
 /// DNV RP O501 eq. 7.2 as printed, `sum_{i=1..8} (-1)^(i+1) A_i (alpha pi/180)^i` with `alpha` in degrees and the
 /// constants of Table 7-1 typed here again.
@@ -67,11 +65,6 @@ fn a2_impact_angle_on_a_tilted_face() {
     }
     println!("A2: worst angle error {worst:e} rad");
     assert!(worst <= 1e-13, "A2");
-}
-
-/// Geometry P of ADR 0194: the plate `ymin` of `box_mesh([6, 4, 2], [0.06, 0.04, 0.02])`.
-fn plate() -> Arc<Mesh> {
-    Arc::new(box_mesh([6, 4, 2], [0.06, 0.04, 0.02], [Grading::Uniform; 3]).unwrap())
 }
 
 /// A tracker on P: ballistic parcels (no drag, no gravity), the plate reflecting with `e`, every other patch `Escape`.
@@ -136,12 +129,6 @@ fn advance_to(tr: &mut Tracker, steps: usize, dt: f64) {
     }
 }
 
-/// The streams of B: (angle [deg], target, rate [1/s]).
-const B_STREAMS: [(f64, Vec3, f64); 3] = [
-    (15.0, [0.045, 0.0, 0.005], 1000.0),
-    (35.0, [0.035, 0.0, 0.015], 2000.0),
-    (90.0, [0.015, 0.0, 0.005], 500.0),
-];
 const B_U: f64 = 20.0;
 const B_D: f64 = 2e-4;
 const B_RHO: f64 = 2650.0;

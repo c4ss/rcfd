@@ -12,78 +12,18 @@ use rcfd_fv::ddt::TimeScheme;
 use rcfd_fv::diffusion::laplacian;
 use rcfd_fv::turb::{KOmegaSst, SeamDiffusivity};
 use rcfd_fv::{FvGeometry, ScalarField, VectorField, ZeroGradient};
-use rcfd_linalg::SolveControl;
-use rcfd_mesh::gen::{annulus_3d_sector, box_2d, box_2d_graded, Grading};
 use std::collections::HashSet;
 use std::f64::consts::PI;
 use std::sync::Arc;
+mod turb_transient_common;
+use turb_transient_common::*;
 
-const BETA_STAR: f64 = 0.09;
-const BETA1: f64 = 0.075;
 const NU: f64 = 0.1;
-/// The sector angle of SEC.
-const SEC_ANGLE_DEG: f64 = 40.0;
-
-#[derive(Debug, Clone, Copy, PartialEq)]
-enum Mesh {
-    Box,
-    Sec,
-    /// Amendment 2.
-    GBox,
-}
-
-fn geometry(mesh: Mesh) -> Arc<FvGeometry> {
-    let m = match mesh {
-        Mesh::Box => box_2d(16, 4, 1.0, 1.0, true, false).unwrap(),
-        Mesh::Sec => annulus_3d_sector(8, 6, 4, 0.5, 1.0, 0.5, SEC_ANGLE_DEG.to_radians(), Grading::Uniform).unwrap(),
-        Mesh::GBox => box_2d_graded(
-            16,
-            4,
-            1.0,
-            1.0,
-            [Grading::Expansion(4.0), Grading::Uniform],
-            true,
-            false,
-        )
-        .unwrap(),
-    };
-    Arc::new(FvGeometry::new(Arc::new(m)).unwrap())
-}
-
-fn walls(mesh: Mesh) -> &'static [&'static str] {
-    match mesh {
-        Mesh::Box | Mesh::GBox => &["ymin", "ymax"],
-        Mesh::Sec => &["inner", "outer"],
-    }
-}
 
 fn model(geom: &Arc<FvGeometry>, mesh: Mesh, mode: SeamDiffusivity) -> KOmegaSst {
     let mut m = KOmegaSst::new(geom.clone(), NU, walls(mesh), 1.0, 10.0).unwrap();
     m.set_periodic_diffusivity(mode).unwrap();
     m
-}
-
-/// The coordinate `s` of a point: `x` (BOX, GBOX) or `theta / angle` (SEC).
-fn s_of(mesh: Mesh, p: [f64; 3]) -> f64 {
-    match mesh {
-        Mesh::Box | Mesh::GBox => p[0],
-        Mesh::Sec => p[1].atan2(p[0]) / SEC_ANGLE_DEG.to_radians(),
-    }
-}
-
-/// The pairs `(f, g)`, `f < g`, read from the partner maps of the geometry (independently of `periodic_pairs`).
-fn seam_faces(geom: &FvGeometry) -> Vec<(usize, usize)> {
-    let mut out = Vec::new();
-    for (pi, p) in geom.mesh.patches().iter().enumerate() {
-        if let Some(map) = &geom.periodic_partner[pi] {
-            for (local, f) in p.faces().enumerate() {
-                if f < map[local] {
-                    out.push((f, map[local]));
-                }
-            }
-        }
-    }
-    out
 }
 
 /// D1 computed in the test: `nu + w a_P + (1 - w) a_Q`, `w = dn_g / (dn_f + dn_g)`, `P`, `Q` the owners of `f < g`.
@@ -175,15 +115,6 @@ fn r3_a_broken_seam_map_is_refused() {
 // ---------------------------------------------------------------------------------------------------------------
 // F1 and G1
 // ---------------------------------------------------------------------------------------------------------------
-
-/// The F1 / G1 eddy viscosity `0.1 (1 + 0.5 sin(2 pi s))` of every cell.
-fn nut_field(geom: &FvGeometry, mesh: Mesh) -> Vec<f64> {
-    geom.mesh
-        .cell_centres()
-        .iter()
-        .map(|&c| 0.1 * (1.0 + 0.5 * (2.0 * PI * s_of(mesh, c)).sin()))
-        .collect()
-}
 
 /// `nu_face` of the F1 state in `owner` and in `pair` mode (the same model state).
 fn face_viscosities(mesh: Mesh) -> (Arc<FvGeometry>, Vec<f64>, Vec<f64>, Vec<f64>) {
@@ -314,25 +245,6 @@ fn g1_global_diffusion_budget() {
 
 /// Sweeps per step of C1p and C2p (ADR 0205 item 10: 30 leaves the seam lag at 1e-10 to 5e-10).
 const M: usize = 60;
-
-fn tight() -> SolveControl {
-    SolveControl {
-        tol_abs: 1e-300,
-        tol_rel: 1e-14,
-        max_iter: 1000,
-    }
-}
-
-/// BDF2 weights `(c0, c1, c2)` of a step of size `dt` after one of size `dt_old` (Euler without an old step).
-fn weights(scheme: TimeScheme, dt: f64, dt_old: Option<f64>) -> (f64, f64, f64) {
-    match (scheme, dt_old) {
-        (TimeScheme::Bdf2, Some(d)) => {
-            let r = dt / d;
-            ((1.0 + 2.0 * r) / (1.0 + r), 1.0 + r, r * r / (1.0 + r))
-        }
-        _ => (1.0, 1.0, 0.0),
-    }
-}
 
 /// One step of a C run.
 #[derive(Debug, Clone, Copy)]

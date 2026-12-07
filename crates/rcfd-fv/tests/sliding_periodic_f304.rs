@@ -6,12 +6,10 @@
 
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_fv::bc::{FixedValue, ZeroGradient};
-use rcfd_fv::convection::ConvScheme;
 use rcfd_fv::ddt::TimeScheme;
-use rcfd_fv::pimple::{PimpleSettings, PimpleSolver, StepInfo};
+use rcfd_fv::pimple::{PimpleSolver, StepInfo};
 use rcfd_fv::sliding_periodic::{periodic_sliding_step, PeriodicSlidingStep};
-use rcfd_fv::{FvGeometry, Profile, ScalarField, VectorField};
-use rcfd_linalg::SolveControl;
+use rcfd_fv::{FvGeometry, ScalarField, VectorField};
 use rcfd_mesh::gen::{annulus_3d_sector, annulus_sector, rectilinear_2d, Grading};
 use rcfd_mesh::non_conformal::{interface_non_orthogonality, join_non_conformal, join_non_conformal_cylindrical};
 use rcfd_mesh::sliding_periodic::{PeriodicSlidingInterface, PeriodicSlidingMesh, WRAP_A, WRAP_B};
@@ -19,34 +17,8 @@ use rcfd_mesh::{Mesh, PatchKind};
 use std::collections::BTreeSet;
 use std::f64::consts::{FRAC_PI_3, PI};
 use std::sync::Arc;
-
-const L: f64 = 0.1;
-const Z: Vec3 = [0.0, 0.0, 1.0];
-const TIGHT: SolveControl = SolveControl {
-    tol_abs: 1e-16,
-    tol_rel: 1e-13,
-    max_iter: 5000,
-};
-
-/// PS6 of ADR 0629.
-fn settings(nu: f64) -> PimpleSettings {
-    let mut s = PimpleSettings::piso(nu);
-    s.convection = ConvScheme::Central;
-    s.non_orth_correctors = 6;
-    s.momentum_solver = TIGHT;
-    s.pressure_solver = TIGHT;
-    s
-}
-
-fn uniform(n: usize, a: f64, b: f64) -> Vec<f64> {
-    (0..=n).map(|i| a + (b - a) * i as f64 / n as f64).collect()
-}
-
-fn periodic_x(mut m: Mesh) -> Mesh {
-    m.set_periodic("xmin", "xmax").unwrap();
-    m.set_periodic("xmax", "xmin").unwrap();
-    m
-}
+mod sliding_common;
+use sliding_common::*;
 
 fn pp_blocks() -> (Mesh, Mesh) {
     (
@@ -85,21 +57,6 @@ fn pair_ss() -> PeriodicSlidingInterface {
 fn pair_s3() -> PeriodicSlidingInterface {
     let (a, b) = s3_blocks();
     PeriodicSlidingInterface::sector(a, "outer", b, "inner", vec3::ZERO, Z, FRAC_PI_3, 1e-8).unwrap()
-}
-
-fn geom_of(m: &Mesh) -> Arc<FvGeometry> {
-    Arc::new(FvGeometry::new(Arc::new(m.clone())).unwrap())
-}
-
-fn xhat(x: Vec3) -> Vec3 {
-    vec3::unit([x[0], x[1], 0.0])
-}
-
-fn per_face(g: &FvGeometry, patch: &str, f: impl Fn(Vec3) -> Vec3) -> FixedValue {
-    let cf = g.mesh.face_centres();
-    FixedValue(Profile::PerFace(
-        g.mesh.patch(patch).unwrap().faces().map(|k| f(cf[k])).collect(),
-    ))
 }
 
 /// GCL residual of a step's data, computed here: `max_c abs(V1 - V0 - dt sum sigma m) / mean(V1)`.
@@ -158,7 +115,6 @@ struct Stats {
     changed: usize,
 }
 
-type BcHook<'b> = &'b mut dyn FnMut(&mut PimpleSolver, &PeriodicSlidingStep);
 type AlterHook<'b> = &'b mut dyn FnMut(&mut PeriodicSlidingStep, &PimpleSolver);
 
 /// The loop SL of ADR 0216 on a periodic sliding pair.
@@ -246,26 +202,15 @@ impl<'a> Sliding<'a> {
     }
 }
 
-fn no_bc() -> impl FnMut(&mut PimpleSolver, &PeriodicSlidingStep) {
-    |_: &mut PimpleSolver, _: &PeriodicSlidingStep| {}
-}
-
 fn no_alter() -> impl FnMut(&mut PeriodicSlidingStep, &PimpleSolver) {
     |_: &mut PeriodicSlidingStep, _: &PimpleSolver| {}
 }
-
-type Fails = Vec<(&'static str, String)>;
 
 fn check(fails: &mut Fails, id: &'static str, ok: bool, what: String) {
     println!("{id}: {what} -> {}", if ok { "met" } else { "MISSED" });
     if !ok {
         fails.push((id, what));
     }
-}
-
-fn require(fails: &Fails, ids: &[&str]) {
-    let bad: Vec<_> = fails.iter().filter(|x| ids.contains(&x.0)).collect();
-    assert!(bad.is_empty(), "{bad:?}");
 }
 
 fn x0(fails: &mut Fails, id: &'static str, name: &str, st: &Stats, offset: f64, pitch: f64) {

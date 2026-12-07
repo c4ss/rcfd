@@ -5,10 +5,8 @@ use rcfd_fv::particles::*;
 use rcfd_mesh::gen::{box_mesh, Grading};
 use std::f64::consts::PI;
 use std::sync::Arc;
-
-fn rel(a: f64, b: f64) -> f64 {
-    (a - b).abs() / b.abs()
-}
+mod particles_common;
+use particles_common::*;
 
 /// The reaction of the checks: `S + G_O -> G_P` with round molar masses (test inputs, not data), `f_r = 0.875`.
 fn spec(rate: f64) -> ReactionSpec {
@@ -31,10 +29,6 @@ fn spec(rate: f64) -> ReactionSpec {
         rate,
         reacting_fraction: 0.875,
     }
-}
-
-fn total(v: &[f64]) -> f64 {
-    v.iter().sum()
 }
 
 /// The RX1 set-up: one parcel released at rest at 1e-3 s at the centre of a unit cell, carrier at rest.

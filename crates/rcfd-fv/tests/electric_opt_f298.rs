@@ -13,90 +13,20 @@
 
 use rcfd_core::vec3::Vec3;
 use rcfd_fv::bc::{FixedGradient, Profile};
-use rcfd_fv::diffusion::{laplacian_opt, BoundaryGradient, GradientOptions};
+use rcfd_fv::diffusion::{laplacian_opt, GradientOptions};
 use rcfd_fv::electric::{
     boundary_power, boundary_power_opt, face_conductivity, face_currents, face_currents_opt, joule_heat, joule_heat_opt,
 };
-use rcfd_fv::gradient::{least_squares, Limiter};
+use rcfd_fv::gradient::least_squares;
 use rcfd_fv::{FixedValue, FvGeometry, ScalarField};
-use rcfd_mesh::gen::{box_mesh, warp, Grading};
 use std::sync::Arc;
+mod fluxopt_common;
+use fluxopt_common::*;
 
-/// L1 limit, relative to the flux scale `S`.
-const IDENTITY: f64 = 1e-12;
 /// L2 limit, relative to the power scale `W`.
 const POWER: f64 = 1e-12;
-/// L1-T and L2-T: the smallest miss of the unchanged quantities.
-const TEETH: f64 = 1e-9;
 /// L4 limit, relative to the largest cell heat.
 const ROUND_OFF: f64 = 1e-12;
-
-/// ADR 0016 mesh K at `n`: `x' = x + 0.7 y + 0.3 z`, `y' = y + 0.3 z`.
-fn mesh_k(n: usize) -> Arc<FvGeometry> {
-    let m = warp(&box_mesh([n; 3], [1.0; 3], [Grading::Uniform; 3]).unwrap(), |p| {
-        [p[0] + 0.7 * p[1] + 0.3 * p[2], p[1] + 0.3 * p[2], p[2]]
-    })
-    .unwrap();
-    Arc::new(FvGeometry::new(Arc::new(m)).unwrap())
-}
-
-/// ADR 0190's option sets O1 to O6 and C2.
-fn sets() -> Vec<(&'static str, GradientOptions)> {
-    let d = GradientOptions::default();
-    let venk = |k| Some(Limiter::Venkatakrishnan(k));
-    vec![
-        (
-            "O1",
-            GradientOptions {
-                face_correction: true,
-                ..d
-            },
-        ),
-        (
-            "O2",
-            GradientOptions {
-                boundary: BoundaryGradient::Corrected,
-                ..d
-            },
-        ),
-        (
-            "O3",
-            GradientOptions {
-                boundary: BoundaryGradient::Dropped,
-                ..d
-            },
-        ),
-        (
-            "O4",
-            GradientOptions {
-                secondary_limiter: Some(Limiter::BarthJespersen),
-                ..d
-            },
-        ),
-        (
-            "O5",
-            GradientOptions {
-                secondary_limiter: venk(5.0),
-                ..d
-            },
-        ),
-        (
-            "O6",
-            GradientOptions {
-                secondary_limiter: venk(0.5),
-                ..d
-            },
-        ),
-        (
-            "C2",
-            GradientOptions {
-                face_correction: true,
-                secondary_limiter: venk(5.0),
-                boundary: BoundaryGradient::Corrected,
-            },
-        ),
-    ]
-}
 
 fn f(p: Vec3) -> f64 {
     p[0] + (1.3 * p[0] + 0.4).sin() * (1.1 * p[1]).cos() * (0.9 * p[2] + 0.2).cos()

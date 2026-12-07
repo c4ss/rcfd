@@ -13,10 +13,9 @@ use rcfd_fv::convection::ConvScheme;
 use rcfd_fv::overset::{MassMode, OversetCoupling, OversetSolver};
 use rcfd_fv::pimple::PimpleSettings;
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
-use rcfd_linalg::SolveControl;
 use rcfd_mesh::gen::rectilinear_2d;
 use rcfd_mesh::motion::{moved_mesh, Pose};
-use rcfd_mesh::overset::{compose, CellKind, Connectivity, DonorInterpolation, Overset, OversetSpec, Stencil};
+use rcfd_mesh::overset::{compose, CellKind, DonorInterpolation, Overset, OversetSpec, Stencil};
 use rcfd_mesh::Mesh;
 use std::f64::consts::PI;
 use std::sync::Arc;
@@ -24,20 +23,11 @@ use std::time::Instant;
 
 mod common;
 use common::{tg_conditions, tg_u, uniform, NU_TG};
+mod overset_common;
+use overset_common::*;
 
-const DEPTH: f64 = 0.1;
-/// Background cell size of level 1.
-const H1: f64 = PI / 40.0;
 /// Half width of the component and of the hole (ADR 0232 RL).
 const HALF: f64 = 7.5 * H1;
-const HOLE: f64 = 3.1 * H1;
-/// ADR 0219 PS.
-const SOLVE: SolveControl = SolveControl {
-    tol_abs: 1e-15,
-    tol_rel: 1e-12,
-    max_iter: 3000,
-};
-
 fn settings() -> PimpleSettings {
     let mut s = PimpleSettings::piso(NU_TG);
     s.convection = ConvScheme::Central;
@@ -45,9 +35,6 @@ fn settings() -> PimpleSettings {
     s.pressure_solver = SOLVE;
     s
 }
-
-/// Records the failed checks and prints every check.
-struct Checks(Vec<String>);
 
 impl Checks {
     fn new() -> Self {
@@ -86,17 +73,6 @@ impl Checks {
 
 // ---- set-ups ---------------------------------------------------------------------------------------------------------------
 
-/// One set-up: the background at level `lb`, a component of half width `7.5 H` with `n_side` cells per side whose centre
-/// lies at `(centre, centre)` (in units of `H`), `steps` steps to the time `end`.
-#[derive(Clone, Copy)]
-struct Case {
-    lb: usize,
-    n_side: usize,
-    centre: f64,
-    steps: usize,
-    end: f64,
-}
-
 /// `RL(lb, lc)` of ADR 0246 with `200 max(lb, lc)` steps to `t = 0.5`.
 fn rl(lb: usize, lc: usize) -> Case {
     Case {
@@ -104,17 +80,6 @@ fn rl(lb: usize, lc: usize) -> Case {
         n_side: 20 * lc,
         centre: 16.5,
         steps: 200 * lb.max(lc),
-        end: 0.5,
-    }
-}
-
-/// RE of ADR 0340: equal spacings, both fringes at the fraction 0.25 or 0.75 of a donor cell along the whole ring.
-fn re(l: usize) -> Case {
-    Case {
-        lb: l,
-        n_side: 15 * l,
-        centre: 16.5 + 0.25 / l as f64,
-        steps: 200 * l,
         end: 0.5,
     }
 }
@@ -169,55 +134,6 @@ fn order(coarse: f64, fine: f64, ratio: f64) -> f64 {
     (coarse / fine).ln() / ratio.ln()
 }
 
-/// The stencil of the cell `c` in `conn`.
-fn stencil_of(conn: &Connectivity, c: usize) -> Option<&Stencil> {
-    conn.stencils.iter().find(|(k, _)| *k == c).map(|(_, s)| s)
-}
-
-fn same_stencil(a: &Stencil, b: &Stencil) -> bool {
-    a.cells == b.cells
-        && a.weights.len() == b.weights.len()
-        && a.weights
-            .iter()
-            .zip(&b.weights)
-            .all(|(x, y)| x.to_bits() == y.to_bits())
-}
-
-/// The background fringe stencils of `conn` replaced by those of `quad` (ADR 0340 Qb).
-fn substitute_background_fringe(conn: &mut Connectivity, quad: &Connectivity) {
-    let nb = conn.n_background_cells;
-    for (c, stn) in conn.stencils.iter_mut() {
-        if *c < nb {
-            *stn = stencil_of(quad, *c)
-                .expect("a fringe cell of both connectivities")
-                .clone();
-        }
-    }
-}
-
-/// ADR 0340 QS on a substituted connectivity `conn` against the linear one `lin`: the number of component fringe stencils
-/// that differ from the linear ones, and the number of background fringe stencils that do not have nine calculated
-/// component cells with the linear donor first.
-fn qs(conn: &Connectivity, lin: &Connectivity) -> (usize, usize) {
-    let nb = conn.n_background_cells;
-    let (mut comp_changed, mut bg_bad) = (0, 0);
-    for (c, stn) in &conn.stencils {
-        let l = stencil_of(lin, *c).expect("the same fringe cells");
-        if *c >= nb {
-            comp_changed += usize::from(!same_stencil(stn, l));
-        } else {
-            let ok = stn.cells.len() == 9
-                && stn.cells[0] == l.cells[0]
-                && stn
-                    .cells
-                    .iter()
-                    .all(|&k| k >= nb && conn.kind[k] == CellKind::Calculated);
-            bg_bad += usize::from(!ok);
-        }
-    }
-    (comp_changed, bg_bad)
-}
-
 // ---- flow runs -------------------------------------------------------------------------------------------------------------
 
 /// The state of a run at one time.
@@ -243,8 +159,6 @@ struct Run {
     secs: f64,
 }
 
-/// Times at which a run to `t = 0.5` keeps its state; every one is a whole number of steps at every level.
-const TIMES: [f64; 5] = [0.0025, 0.025, 0.125, 0.25, 0.5];
 /// The times of the long run (ADR 0340 L).
 const LONG_TIMES: [f64; 11] = [0.0025, 0.025, 0.125, 0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 2.5, 3.0];
 
@@ -318,28 +232,6 @@ fn run(case: &Case, qb: bool, times: &[f64]) -> Run {
         fallbacks,
         snaps,
         secs: t0.elapsed().as_secs_f64(),
-    }
-}
-
-/// Volume-weighted mean square.
-#[derive(Default, Clone, Copy)]
-struct Acc {
-    w: f64,
-    sum: f64,
-    sq: f64,
-}
-
-impl Acc {
-    fn add(&mut self, weight: f64, v: f64) {
-        self.w += weight;
-        self.sum += weight * v;
-        self.sq += weight * v * v;
-    }
-    fn mean(&self) -> f64 {
-        self.sum / self.w.max(1e-300)
-    }
-    fn rms(&self) -> f64 {
-        (self.sq / self.w.max(1e-300)).sqrt()
     }
 }
 

@@ -18,14 +18,12 @@ use rcfd_fv::turb::{
     SaWallMode, SeamDiffusivity, SpalartAllmaras, TurbulenceModel, WallTreatment,
 };
 use rcfd_fv::{FvGeometry, ScalarField, VectorField, ZeroGradient};
-use rcfd_linalg::SolveControl;
-use rcfd_mesh::gen::{annulus_3d_sector, box_2d, box_2d_graded, Grading};
 use std::f64::consts::PI;
 use std::sync::Arc;
+mod turb_transient_common;
+use turb_transient_common::*;
 
 const NU: f64 = 0.1;
-/// The sector angle of SEC.
-const SEC_ANGLE_DEG: f64 = 40.0;
 /// The models of F2, G2 and R3'.
 const MODELS: [&str; 6] = [
     "k_epsilon",
@@ -36,62 +34,7 @@ const MODELS: [&str; 6] = [
     "rsm",
 ];
 
-#[derive(Debug, Clone, Copy, PartialEq)]
-enum Mesh {
-    Box,
-    Sec,
-    GBox,
-}
-
 const MESHES: [Mesh; 3] = [Mesh::Box, Mesh::Sec, Mesh::GBox];
-
-fn geometry(mesh: Mesh) -> Arc<FvGeometry> {
-    let m = match mesh {
-        Mesh::Box => box_2d(16, 4, 1.0, 1.0, true, false).unwrap(),
-        Mesh::Sec => annulus_3d_sector(8, 6, 4, 0.5, 1.0, 0.5, SEC_ANGLE_DEG.to_radians(), Grading::Uniform).unwrap(),
-        Mesh::GBox => box_2d_graded(
-            16,
-            4,
-            1.0,
-            1.0,
-            [Grading::Expansion(4.0), Grading::Uniform],
-            true,
-            false,
-        )
-        .unwrap(),
-    };
-    Arc::new(FvGeometry::new(Arc::new(m)).unwrap())
-}
-
-fn walls(mesh: Mesh) -> &'static [&'static str] {
-    match mesh {
-        Mesh::Box | Mesh::GBox => &["ymin", "ymax"],
-        Mesh::Sec => &["inner", "outer"],
-    }
-}
-
-/// The coordinate `s` of a point: `x` (BOX, GBOX) or `theta / angle` (SEC).
-fn s_of(mesh: Mesh, p: [f64; 3]) -> f64 {
-    match mesh {
-        Mesh::Box | Mesh::GBox => p[0],
-        Mesh::Sec => p[1].atan2(p[0]) / SEC_ANGLE_DEG.to_radians(),
-    }
-}
-
-/// The pairs `(f, g)`, `f < g`, read from the partner maps of the geometry (independently of `periodic_pairs`).
-fn seam_faces(geom: &FvGeometry) -> Vec<(usize, usize)> {
-    let mut out = Vec::new();
-    for (pi, p) in geom.mesh.patches().iter().enumerate() {
-        if let Some(map) = &geom.periodic_partner[pi] {
-            for (local, f) in p.faces().enumerate() {
-                if f < map[local] {
-                    out.push((f, map[local]));
-                }
-            }
-        }
-    }
-    out
-}
 
 /// The weight `w = dn_g / (dn_f + dn_g)` of the owner of `f`.
 fn weight(geom: &FvGeometry, f: usize, g: usize) -> f64 {
@@ -125,15 +68,6 @@ fn ctx(geom: &Arc<FvGeometry>, mesh: Mesh) -> ModelContext {
         mixing_profile: MixingProfile::Linear,
         time_accurate: false,
     }
-}
-
-/// The F field `0.1 (1 + 0.5 sin(2 pi s))` of every cell.
-fn nut_field(geom: &FvGeometry, mesh: Mesh) -> Vec<f64> {
-    geom.mesh
-        .cell_centres()
-        .iter()
-        .map(|&c| 0.1 * (1.0 + 0.5 * (2.0 * PI * s_of(mesh, c)).sin()))
-        .collect()
 }
 
 /// The G velocity of ADR 0205 G1, `(sin(2 pi x) + 0.1 y, 0.5 sin(2 pi x + 1), 0)`.
@@ -341,14 +275,6 @@ fn m1_rsm_momentum_source_budget() {
 // ---------------------------------------------------------------------------------------------------------------
 // Sweep budgets K1, A1, A1p, Q1
 // ---------------------------------------------------------------------------------------------------------------
-
-fn tight() -> SolveControl {
-    SolveControl {
-        tol_abs: 1e-300,
-        tol_rel: 1e-14,
-        max_iter: 1000,
-    }
-}
 
 /// The frozen velocity of the sweep budgets, `(0, 1 + 0.5 sin(2 pi x + 0.5), 0)`, normal to the walls ymin / ymax.
 fn frozen_u(geom: &FvGeometry) -> VectorField {

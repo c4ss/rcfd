@@ -12,7 +12,6 @@ use rcfd_fv::convection::ConvScheme;
 use rcfd_fv::overset::{FringeFlux, MassMode, OversetCoupling, OversetSolver};
 use rcfd_fv::pimple::PimpleSettings;
 use rcfd_fv::{FvGeometry, Profile, ScalarField, VectorField};
-use rcfd_linalg::SolveControl;
 use rcfd_mesh::gen::rectilinear_2d;
 use rcfd_mesh::motion::{moved_mesh, Pose};
 use rcfd_mesh::overset::{compose, CellKind, DonorInterpolation, Overset, OversetSpec};
@@ -23,37 +22,8 @@ use std::time::Instant;
 
 mod common;
 use common::{tg_pose, tg_u, u_pose, uniform, NU_TG};
-
-const DEPTH: f64 = 0.1;
-const T_END: f64 = 0.5;
-/// ADR 0219 PS.
-const SOLVE: SolveControl = SolveControl {
-    tol_abs: 1e-15,
-    tol_rel: 1e-12,
-    max_iter: 3000,
-};
-const QD: DonorInterpolation = DonorInterpolation::Quadratic;
-const LD: DonorInterpolation = DonorInterpolation::Linear;
-const SIDES: [&str; 4] = ["xmin", "xmax", "ymin", "ymax"];
-
-/// The couplings compared: the default, G of ADR 0347 (D5) and G with the second-order ring gradient of ADR 0409 (D6).
-#[derive(Clone, Copy, PartialEq, Debug)]
-enum Mode {
-    Default,
-    G,
-    Q,
-}
-
-fn apply(s: &mut OversetSolver, mode: Mode) {
-    match mode {
-        Mode::Default => {}
-        Mode::G => s.set_fringe_flux(FringeFlux::PrescribedOwnGradient),
-        Mode::Q => {
-            s.set_fringe_flux(FringeFlux::PrescribedOwnGradient);
-            s.set_second_order_ring_gradient(true);
-        }
-    }
-}
+mod overset_common;
+use overset_common::*;
 
 fn settings(nu: f64) -> PimpleSettings {
     let mut s = PimpleSettings::piso(nu);
@@ -62,9 +32,6 @@ fn settings(nu: f64) -> PimpleSettings {
     s.pressure_solver = SOLVE;
     s
 }
-
-/// Records the failed checks and prints every check.
-struct Checks(Vec<String>);
 
 impl Checks {
     fn new() -> Self {
@@ -140,18 +107,6 @@ fn tg_conditions(geom: &FvGeometry, u: &mut VectorField, t: f64) {
             .collect();
         u.set_bc(geom, name, FixedValue(Profile::PerFace(v))).unwrap();
     }
-}
-
-fn area_max(geom: &FvGeometry) -> f64 {
-    geom.mesh
-        .face_area_vectors()
-        .iter()
-        .map(|s| vec3::norm(*s))
-        .fold(0.0, f64::max)
-}
-
-fn patch_flux(geom: &FvGeometry, phi: &[f64], patch: &str) -> f64 {
-    geom.mesh.patch(patch).unwrap().faces().map(|f| phi[f]).sum()
 }
 
 /// `state_hash` of `overset_f445.rs`.
@@ -432,9 +387,7 @@ fn a_tg_level_2_second_order_ring_gradient() {
 
 // ---- A5: UA, UA2 and U1 of ADR 0347 (helpers of overset_f445.rs) ------------------------------------------------------------
 
-const H1: f64 = PI / 40.0;
 const HALF: f64 = 7.5 * H1;
-const HOLE: f64 = 3.1 * H1;
 
 fn box_overset(bg: Mesh, half: f64, n: usize, hole: f64) -> Overset {
     let cs = uniform(-half, 2.0 * half, n);
@@ -459,12 +412,6 @@ fn re1() -> (Overset, Pose) {
         translation: [d, d, 0.0],
     };
     (box_overset(bg, HALF, 15, HOLE), pose)
-}
-
-const UA_ACC: Vec3 = [2.0, 1.0, 0.0];
-
-fn ua_u(t: f64) -> Vec3 {
-    [1.0 + 2.0 * t, 0.5 + t, 0.0]
 }
 
 /// `ua_run` of `overset_f445.rs` under `mode`, with `offset` added to the starting pressure of the calculated component
@@ -532,9 +479,6 @@ fn ua_run(mode: Mode, offset: f64) -> (f64, f64, f64, f64) {
     }
     (eu, ep, ep_later, cont)
 }
-
-const U_FLOW: Vec3 = [1.0, 0.5, 0.0];
-const DT_U: f64 = 0.01;
 
 /// The set-up U of ADR 0219 at `t = 0` (`u_new` of `overset_f445.rs`).
 fn u_new() -> OversetSolver {
@@ -632,9 +576,6 @@ fn hash_40(mode: Mode, donors: DonorInterpolation, explicit_off: bool) -> u64 {
     state_hash(&s)
 }
 
-/// The hashes of ADR 0376 B1 (default coupling; library of main 56a14aa5).
-const B1_QUADRATIC: u64 = 0xe43a026a778e83b3;
-const B1_LINEAR: u64 = 0x9c5ab1e5b21d5368;
 /// G without the opt-in, quadratic stencils: measured once on the registration commit eb13160d (unedited library) before
 /// any other run (ADR 0409 A6; log `w49i-work/f479-scratch/b-g-base.log`).
 const G_EB13160D: u64 = 0xb2b43812eb166b04;

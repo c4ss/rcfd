@@ -15,27 +15,12 @@ use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
 use rcfd_fv::simple::BodyForce;
 use rcfd_fv::sliding::sliding_step;
 use rcfd_fv::{FvGeometry, Profile, ScalarField, VectorField};
-use rcfd_linalg::SolveControl;
 use rcfd_mesh::gen::{box_2d, box_2d_graded, cavity_2d, cylinder_ogrid, Grading};
 use rcfd_mesh::sliding::SlidingInterface;
 use rcfd_mesh::Mesh;
 use std::sync::Arc;
-
-/// Solver controls of every set-up (ADR 0219 PS).
-const SOLVE: SolveControl = SolveControl {
-    tol_abs: 1e-15,
-    tol_rel: 1e-12,
-    max_iter: 3000,
-};
-
-/// ADR 0219 PS (as `bdf2_remainder_f344.rs`).
-fn settings(nu: f64) -> PimpleSettings {
-    let mut s = PimpleSettings::piso(nu);
-    s.convection = ConvScheme::Central;
-    s.momentum_solver = SOLVE;
-    s.pressure_solver = SOLVE;
-    s
-}
+mod consistent_common;
+use consistent_common::*;
 
 /// The options of a run: C (`rhie_chow_step_consistent`) and CC (the consistent correctors, with their body-force flag).
 #[derive(Debug, Clone, Copy)]
@@ -462,12 +447,6 @@ fn fractional_solver(flag: bool) -> PimpleSolver {
     s
 }
 
-fn state_bits(s: &PimpleSolver) -> Vec<u64> {
-    let mut v: Vec<u64> = s.u.values.iter().flatten().map(|x| x.to_bits()).collect();
-    v.extend(s.p.values.iter().chain(&s.phi).map(|x| x.to_bits()));
-    v
-}
-
 /// ADR 0352 F1 and F0: the fractional step does not read the flag; its own step dependence, printed.
 #[test]
 fn f1_the_fractional_step_keeps_the_default_step() {
@@ -507,11 +486,6 @@ const RI: f64 = 1.0;
 const RM: f64 = 1.5;
 const RO: f64 = 2.0;
 const Z: Vec3 = [0.0, 0.0, 1.0];
-const TIGHT: SolveControl = SolveControl {
-    tol_abs: 1e-16,
-    tol_rel: 1e-13,
-    max_iter: 5000,
-};
 
 fn pair(n_stator: usize) -> SlidingInterface {
     let a = cylinder_ogrid(144, 8, RI, RM, Grading::Uniform, L).unwrap();

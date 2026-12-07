@@ -4,7 +4,7 @@
 //! no-harm transient (T: the option against the default from rest at two step sizes); TI: the existing set-ups of ADR 0223 are
 //! bit-identical with the flags given through the value and with the new flags added; LN: the pressure-lag estimate with X1.
 
-use rcfd_core::vec3::{self, Vec3};
+use rcfd_core::vec3::{self};
 use rcfd_fv::bc::FixedValue;
 use rcfd_fv::convection::ConvScheme;
 use rcfd_fv::lumped::FaceJump;
@@ -18,12 +18,8 @@ use std::sync::Arc;
 
 mod common;
 use common::tight;
-
-const NU: f64 = 0.01;
-const U0: f64 = 0.1;
-const DT: f64 = 0.002;
-const SHEAR: f64 = 0.5;
-const R0: f64 = 0.2;
+mod consistent_common;
+use consistent_common::*;
 
 /// ADR 0211's `fb_settings` (copied).
 fn fb_settings() -> PimpleSettings {
@@ -33,30 +29,6 @@ fn fb_settings() -> PimpleSettings {
     s.pressure_solver = tight(20000);
     s.amg_pressure = true;
     s
-}
-
-fn ubits(v: &[Vec3]) -> Vec<u64> {
-    v.iter().flat_map(|x| x.iter().map(|y| y.to_bits())).collect()
-}
-
-fn bits(v: &[f64]) -> Vec<u64> {
-    v.iter().map(|x| x.to_bits()).collect()
-}
-
-fn max_du(a: &[Vec3], b: &[Vec3]) -> f64 {
-    a.iter()
-        .zip(b)
-        .fold(0.0f64, |m, (x, y)| m.max(vec3::norm(vec3::sub(*x, *y))))
-}
-
-fn max_dp(a: &[f64], b: &[f64]) -> f64 {
-    a.iter().zip(b).fold(0.0f64, |m, (x, y)| m.max((x - y).abs()))
-}
-
-fn range(p: &[f64]) -> f64 {
-    let hi = p.iter().fold(f64::NEG_INFINITY, |m, x| m.max(*x));
-    let lo = p.iter().fold(f64::INFINITY, |m, x| m.min(*x));
-    hi - lo
 }
 
 /// The four set-ups of ADR 0258.

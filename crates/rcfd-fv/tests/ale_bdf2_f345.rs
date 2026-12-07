@@ -16,22 +16,17 @@ use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
 use rcfd_fv::sixdof::patch_force_moment;
 use rcfd_fv::sliding::SlidingStep;
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
-use rcfd_linalg::SolveControl;
-use rcfd_mesh::gen::{
-    axis_coords, box_mesh, cavity_2d_rect, cylinder_ogrid, expansion_for_end_cell, rectilinear_2d, Grading,
-};
+use rcfd_mesh::gen::{cavity_2d_rect, cylinder_ogrid, rectilinear_2d, Grading};
 use rcfd_mesh::motion::{moved_mesh, Pose};
 use rcfd_mesh::overset::{compose, CellKind, Overset, OversetSpec};
 use rcfd_mesh::Mesh;
-use std::f64::consts::PI;
 use std::sync::Arc;
 use std::time::Instant;
 
 mod common;
 use common::uniform;
-
-/// Records the failed checks and prints every check.
-struct Checks(Vec<String>);
+mod overset_common;
+use overset_common::*;
 
 impl Checks {
     fn new() -> Self {
@@ -113,12 +108,6 @@ fn same_state(a: &PimpleSolver, b: &PimpleSolver) -> bool {
 
 // ---- the G2 set-up of ADR 0033 (ale_gcl.rs) -----------------------------------------------------------------------------
 
-const TIGHT: SolveControl = SolveControl {
-    tol_abs: 1e-16,
-    tol_rel: 1e-13,
-    max_iter: 5000,
-};
-
 fn g2_settings(nu: f64) -> PimpleSettings {
     let mut s = PimpleSettings::piso(nu);
     s.convection = ConvScheme::Central;
@@ -126,17 +115,6 @@ fn g2_settings(nu: f64) -> PimpleSettings {
     s.pressure_solver = TIGHT;
     s
 }
-
-fn mesh_a() -> Mesh {
-    box_mesh(
-        [5, 4, 3],
-        [1.0, 0.8, 0.6],
-        [Grading::Expansion(2.0), Grading::Symmetric(2.0), Grading::Uniform],
-    )
-    .unwrap()
-}
-
-type Motion = Box<dyn Fn(&Mesh, f64) -> Vec<Vec3>>;
 
 /// The four motions of ADR 0033 G2.
 fn g2_motions() -> Vec<(&'static str, Motion)> {
@@ -468,13 +446,6 @@ fn qr_library_bdf2_moving_step_at_rest_equals_the_bdf2_step() {
 
 const NU: f64 = 0.025;
 const DT: f64 = 0.02;
-const DEPTH: f64 = 0.1;
-const SOLVE: SolveControl = SolveControl {
-    tol_abs: 1e-15,
-    tol_rel: 1e-12,
-    max_iter: 3000,
-};
-
 /// ADR 0219 PS.
 fn settings(nu: f64) -> PimpleSettings {
     let mut s = PimpleSettings::piso(nu);
@@ -482,35 +453,6 @@ fn settings(nu: f64) -> PimpleSettings {
     s.momentum_solver = SOLVE;
     s.pressure_solver = SOLVE;
     s
-}
-
-fn displacement(t: f64) -> f64 {
-    if t <= 1.0 {
-        -(0.5 * t - (PI * t).sin() / (2.0 * PI))
-    } else {
-        -(0.5 + (t - 1.0))
-    }
-}
-
-fn radial(n: usize) -> (f64, Grading) {
-    let q: f64 = 1.08;
-    let len = 0.01 * (q.powi(n as i32) - 1.0) / (q - 1.0);
-    (0.5 + len, Grading::Expansion(q.powi(n as i32 - 1)))
-}
-
-fn bf_mesh() -> Mesh {
-    let (r_out, g) = radial(66);
-    cylinder_ogrid(96, 66, 0.5, r_out, g, DEPTH).unwrap()
-}
-
-fn graded(x0: f64, len: f64, n: usize, h: f64, toward_end: bool) -> Vec<f64> {
-    let r = expansion_for_end_cell(n, len, h).unwrap();
-    let r = if toward_end { r } else { 1.0 / r };
-    axis_coords(n, len, Grading::Expansion(r))
-        .unwrap()
-        .into_iter()
-        .map(|x| x0 + x)
-        .collect()
 }
 
 fn join(parts: &[Vec<f64>]) -> Vec<f64> {

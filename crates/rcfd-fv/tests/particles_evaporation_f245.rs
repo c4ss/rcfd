@@ -6,65 +6,13 @@ use rcfd_fv::particles::*;
 use rcfd_mesh::gen::{box_mesh, Grading};
 use std::f64::consts::PI;
 use std::sync::Arc;
-
-/// A change of a spec (the refusal lists).
-type Mutator<T> = Box<dyn Fn(&mut T)>;
-
-fn rel(a: f64, b: f64) -> f64 {
-    (a - b).abs() / b.abs()
-}
-
-/// `N_A k_B` (CODATA, exact).
-const RU: f64 = 6.022_140_76e23 * 1.380_649e-23;
+mod particles_common;
+use particles_common::*;
 
 /// Data E of ADR 0224 (round test inputs of the order of n-heptane in hot air; not data).
 const RHO_L: f64 = 700.0;
-const C_L: f64 = 2200.0;
-const LV: f64 = 3.2e5;
-const TB: f64 = 371.5;
-const PB: f64 = 101_325.0;
-const P: f64 = 101_325.0;
-const WF: f64 = 0.1;
-const WB: f64 = 0.029;
-const RHO: f64 = 0.5;
 const MU: f64 = 3e-5;
-const LAM: f64 = 0.05;
-const CPM: f64 = 1100.0;
-const CPV: f64 = 2500.0;
-const DIFF: f64 = 3e-5;
-const DMIN: f64 = 1e-7;
-const D0: f64 = 5e-5;
-const N0: f64 = 1000.0;
-
-fn spec_e() -> EvaporationSpec {
-    EvaporationSpec {
-        latent_heat: LV,
-        boiling_temperature: TB,
-        boiling_pressure: PB,
-        pressure: P,
-        vapour_molar_mass: WF,
-        gas_molar_mass: WB,
-        diffusivity: DIFF,
-        vapour_cp: CPV,
-        min_diameter: DMIN,
-        max_step_fraction: 0.1,
-    }
-}
-
 // ---- this file's own model (ADR 0224 E2 to E4, DK)
-
-fn x_of(t: f64) -> f64 {
-    PB / P * (LV * WF / RU * (1.0 / TB - 1.0 / t)).exp()
-}
-
-fn y_i(t: f64) -> f64 {
-    let x = x_of(t);
-    x * WF / (x * WF + (1.0 - x) * WB)
-}
-
-fn b_m(t: f64, ys: f64) -> f64 {
-    (y_i(t) - ys) / (1.0 - y_i(t))
-}
 
 fn nu_sh(re: f64) -> (f64, f64) {
     let pr = MU * CPM / LAM;
@@ -163,10 +111,6 @@ impl Single {
         };
         self.tr.advance(&flow, dt).unwrap();
     }
-}
-
-fn total(v: &[f64]) -> f64 {
-    v.iter().sum()
 }
 
 /// The EV1e check after a step: the vapour against the liquid lost; returns the relative errors (0 when nothing was lost).

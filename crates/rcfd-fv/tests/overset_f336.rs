@@ -14,7 +14,6 @@ use rcfd_fv::convection::ConvScheme;
 use rcfd_fv::overset::{MassMode, OversetCoupling, OversetSolver};
 use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
-use rcfd_linalg::SolveControl;
 use rcfd_mesh::gen::rectilinear_2d;
 use rcfd_mesh::motion::{moved_mesh, Pose};
 use rcfd_mesh::overset::{compose, CellKind, DonorInterpolation, Overset, OversetSpec, Stencil};
@@ -25,17 +24,8 @@ use std::time::Instant;
 
 mod common;
 use common::{tg_conditions, tg_pose, tg_u, u_pose, uniform, NU_TG};
-
-const DEPTH: f64 = 0.1;
-const T_END: f64 = 0.5;
-/// Background cell size of level 1.
-const H1: f64 = PI / 40.0;
-/// ADR 0219 PS.
-const SOLVE: SolveControl = SolveControl {
-    tol_abs: 1e-15,
-    tol_rel: 1e-12,
-    max_iter: 3000,
-};
+mod overset_common;
+use overset_common::*;
 
 fn settings(nu: f64) -> PimpleSettings {
     let mut s = PimpleSettings::piso(nu);
@@ -44,9 +34,6 @@ fn settings(nu: f64) -> PimpleSettings {
     s.pressure_solver = SOLVE;
     s
 }
-
-/// Records the failed checks and prints every check.
-struct Checks(Vec<String>);
 
 impl Checks {
     fn new() -> Self {
@@ -295,7 +282,6 @@ fn check_run(c: &mut Checks, name: &str, r: &Run, quadratic: bool) {
     }
 }
 
-const Q: DonorInterpolation = DonorInterpolation::Quadratic;
 const L: DonorInterpolation = DonorInterpolation::Linear;
 
 /// RL at level `level` (`200 level` steps) with the donor interpolation `mode`.
@@ -508,13 +494,6 @@ fn cm_coincident_meshes_give_the_background_alone() {
 }
 
 // ---- A3 --------------------------------------------------------------------------------------------------------------------
-
-const U_FLOW: Vec3 = [1.0, 0.5, 0.0];
-const DT_U: f64 = 0.01;
-
-fn patch_flux(geom: &FvGeometry, phi: &[f64], patch: &str) -> f64 {
-    geom.mesh.patch(patch).unwrap().faces().map(|f| phi[f]).sum()
-}
 
 /// ADR 0251 A3: the uniform flow U of ADR 0219 (U1 and U3) through a component that moves and turns, with the quadratic
 /// donor interpolation.

@@ -6,12 +6,10 @@ use rcfd_fv::particles::*;
 use rcfd_mesh::gen::{box_mesh, warp, Grading};
 use rcfd_mesh::Mesh;
 use std::sync::Arc;
+mod particles_common;
+use particles_common::*;
 
-const D: f64 = 1e-4;
-const RHO_P: f64 = 2500.0;
-const RHO_F: f64 = 1.2;
 const MU: f64 = 1.8e-5;
-const G: f64 = 9.81;
 
 fn fl() -> Fluid {
     Fluid { rho: RHO_F, mu: MU }
@@ -239,10 +237,6 @@ fn pt6_reflection() {
     }
     println!("PT6 worst reflection error {worst:e}");
     assert!(worst <= 1e-14);
-}
-
-fn quiet_box(n: [usize; 3], l: [f64; 3]) -> Arc<Mesh> {
-    Arc::new(box_mesh(n, l, [Grading::Uniform; 3]).unwrap())
 }
 
 fn particle(tr: &Tracker, x: [f64; 3], v: [f64; 3]) -> Particle {

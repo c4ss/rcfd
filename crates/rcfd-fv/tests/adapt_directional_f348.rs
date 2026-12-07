@@ -10,94 +10,30 @@ use rcfd_core::Result;
 use rcfd_fv::adaptive::{
     axis_variations, directional_axes, directional_target_marks, run_adaptive_simple_directional,
     run_adaptive_simple_directional_target, run_adaptive_simple_target, target_count_marks, target_schedule,
-    velocity_axis_variations, velocity_edge_length_indicator, velocity_gradient_indicator, AdaptiveRun,
-    AdaptiveSettings, CycleRecord, DirectionalRun,
+    velocity_axis_variations, velocity_edge_length_indicator, velocity_gradient_indicator, AdaptiveRun, CycleRecord,
+    DirectionalRun,
 };
 use rcfd_fv::convection::ConvScheme;
 use rcfd_fv::simple::{Coupling, SimpleSettings, SimpleSolver};
 use rcfd_fv::{FixedValue, FvGeometry, Profile, ScalarField, VectorField, ZeroGradient};
 use rcfd_mesh::adapt::aniso::{max_axis_level_jump, AnisoMesh, AxisMark};
-use rcfd_mesh::adapt::{AmrMesh, Mark, RefineTransfer};
+use rcfd_mesh::adapt::{AmrMesh, Mark};
 use rcfd_mesh::gen::{axis_coords, Grading};
 use rcfd_mesh::{Mesh, PatchKind};
-use std::collections::BTreeMap;
 use std::sync::{Arc, OnceLock};
 use std::time::Instant;
-
-const AXES: [bool; 3] = [true, true, false];
-const MAX_ITER: usize = 20000;
-const TOL: f64 = 1e-7;
+mod adapt_common;
+use adapt_common::*;
 
 // ------------------------------------------------------------------------------------------------ meshes and set-ups
-
-type Names = [(&'static str, PatchKind); 4];
-
-fn patches(names: Names) -> [(String, PatchKind); 6] {
-    let [a, b, c, d] = names;
-    let p = |n: (&str, PatchKind)| (n.0.to_string(), n.1);
-    [
-        p(a),
-        p(b),
-        p(c),
-        p(d),
-        ("frontAndBack".into(), PatchKind::Empty),
-        ("frontAndBack".into(), PatchKind::Empty),
-    ]
-}
 
 fn iso_slab(coords: [Vec<f64>; 2], max_level: u8, names: Names) -> AmrMesh {
     let [x, y] = coords;
     AmrMesh::new([x, y, vec![0.0, 0.1]], AXES, max_level, patches(names)).unwrap()
 }
 
-fn dir_slab(coords: [Vec<f64>; 2], max_level: [u8; 2], names: Names) -> AnisoMesh {
-    let [x, y] = coords;
-    AnisoMesh::new(
-        [x, y, vec![0.0, 0.1]],
-        AXES,
-        [max_level[0], max_level[1], 0],
-        patches(names),
-    )
-    .unwrap()
-}
-
 fn uniform_coords(n: usize) -> Vec<f64> {
     axis_coords(n, 1.0, Grading::Uniform).unwrap()
-}
-
-fn cavity_names() -> Names {
-    [
-        ("walls", PatchKind::Wall),
-        ("walls", PatchKind::Wall),
-        ("walls", PatchKind::Wall),
-        ("lid", PatchKind::Wall),
-    ]
-}
-
-fn side_names() -> Names {
-    [
-        ("xmin", PatchKind::Wall),
-        ("xmax", PatchKind::Wall),
-        ("ymin", PatchKind::Wall),
-        ("ymax", PatchKind::Wall),
-    ]
-}
-
-fn layer_names() -> Names {
-    [
-        ("inlet", PatchKind::Inlet),
-        ("outlet", PatchKind::Outlet),
-        ("bottom", PatchKind::Inlet),
-        ("top", PatchKind::Wall),
-    ]
-}
-
-fn cavity_settings() -> SimpleSettings {
-    let mut s = SimpleSettings::new(0.01, Coupling::Simplec);
-    s.convection = ConvScheme::LinearUpwind;
-    s.non_orth_correctors = 1;
-    s.simplec_non_orth_compensation = true;
-    s
 }
 
 fn cavity_setup(geom: &Arc<FvGeometry>) -> Result<(VectorField, ScalarField, SimpleSettings)> {
@@ -106,22 +42,6 @@ fn cavity_setup(geom: &Arc<FvGeometry>) -> Result<(VectorField, ScalarField, Sim
     u.set_bc(geom, "walls", FixedValue::vector([0.0; 3]))?;
     let p = ScalarField::uniform("p", geom, 0.0);
     Ok((u, p, cavity_settings()))
-}
-
-fn adaptive_settings(cycles: usize, max_iter: usize) -> AdaptiveSettings {
-    AdaptiveSettings {
-        cycles,
-        refine_fraction: 0.4,
-        balance: true,
-        transfer: RefineTransfer::Linear,
-        scale_by_length: true,
-        max_iter,
-        tol: TOL,
-    }
-}
-
-fn lin_u(x: Vec3) -> Vec3 {
-    [1.0 + 2.0 * x[0] - 3.0 * x[1], 0.5 - x[0] + 4.0 * x[1], 0.0]
 }
 
 /// A solver on `mesh` whose `U` is `f` in the cells and on every non-empty boundary face (no iteration is made).
@@ -146,16 +66,6 @@ fn solver_with(mesh: Mesh, f: fn(Vec3) -> Vec3) -> SimpleSolver {
     u.values = geom.mesh.cell_centres().iter().map(|&c| f(c)).collect();
     let p = ScalarField::uniform("p", &geom, 0.0);
     SimpleSolver::new(geom, u, p, cavity_settings())
-}
-
-fn rel(a: f64, b: f64) -> f64 {
-    (a - b).abs() / b.abs().max(1e-300)
-}
-
-fn refine_one(amr: &AnisoMesh, cell: usize, axes: [bool; 3]) -> AnisoMesh {
-    let mut marks = vec![AxisMark::KEEP; amr.n_cells()];
-    marks[cell] = AxisMark::refine(axes);
-    amr.adapt(&marks, false).unwrap().0
 }
 
 // ------------------------------------------------------------------------------------------------ C1: per-axis variations
@@ -347,13 +257,6 @@ fn c4_directional_loop_with_all_axes_marks_is_the_isotropic_loop_bit_for_bit() {
 
 // ------------------------------------------------------------------------------------------------ the suction layer
 
-const R_LAYER: f64 = 80.0;
-
-/// The exact solution `u*(y)` of Couette flow with suction (ADR 0247 D7), `U = V = H = 1`.
-fn u_star(y: f64) -> f64 {
-    ((R_LAYER * (y - 1.0)).exp() - (-R_LAYER).exp()) / (1.0 - (-R_LAYER).exp())
-}
-
 fn layer_setup(geom: &Arc<FvGeometry>) -> Result<(VectorField, ScalarField, SimpleSettings)> {
     let mut u = VectorField::uniform("U", geom, [0.0, 1.0, 0.0]);
     let inlet: Vec<Vec3> = geom
@@ -376,15 +279,6 @@ fn layer_setup(geom: &Arc<FvGeometry>) -> Result<(VectorField, ScalarField, Simp
     Ok((u, p, s))
 }
 
-fn layer_error(s: &SimpleSolver) -> f64 {
-    let cc = s.geom.mesh.cell_centres();
-    s.u.values
-        .iter()
-        .zip(cc)
-        .map(|(u, c)| (u[0] - u_star(c[1])).abs().max((u[1] - 1.0).abs()))
-        .fold(0.0, f64::max)
-}
-
 fn layer_iso(n: usize, max_level: u8) -> AmrMesh {
     iso_slab([uniform_coords(n), uniform_coords(n)], max_level, layer_names())
 }
@@ -400,27 +294,6 @@ fn print_records(name: &str, cycles: &[CycleRecord]) {
             r.cells, r.iterations, r.converged, r.refined, r.ignored_at_max_level
         );
     }
-}
-
-fn axis_histogram(amr: &AnisoMesh, a: usize) -> BTreeMap<u8, usize> {
-    let mut h = BTreeMap::new();
-    for l in amr.leaves() {
-        *h.entry(l.levels[a]).or_insert(0) += 1;
-    }
-    h
-}
-
-fn level_sums(amr: &AnisoMesh) -> [usize; 2] {
-    let mut s = [0; 2];
-    for l in amr.leaves() {
-        s[0] += l.levels[0] as usize;
-        s[1] += l.levels[1] as usize;
-    }
-    s
-}
-
-fn strictly_increasing(cycles: &[CycleRecord]) -> bool {
-    cycles.windows(2).all(|w| w[1].cells > w[0].cells)
 }
 
 // ------------------------------------------------------------------------------------------------ C5: the fast layer run

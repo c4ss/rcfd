@@ -20,25 +20,13 @@ use std::sync::Arc;
 use std::time::Instant;
 
 mod dfg_mesh;
-use dfg_mesh::{bisect, dfg_family, geo_start, join, uniform};
+use dfg_mesh::{bisect, dfg_family};
+mod immersed_common;
+use immersed_common::*;
 
 // ---------------------------------------------------------------------------------------------------------------------------
 // DFG channel (ADR 0218), copied from immersed_unsteady_force_f346.rs and immersed_piso_stop_f355.rs
 // ---------------------------------------------------------------------------------------------------------------------------
-
-const H: f64 = 0.41;
-const NU: f64 = 1e-3;
-const DIAM: f64 = 0.1;
-const CENTRE: Vec3 = [0.2, 0.2, 0.0];
-const DZ: f64 = 0.01;
-const K_DFG: f64 = 1e7;
-/// FeatFlow level 6, `k = 1/200` (docs/reference-data.md, the row "DFG 2D-2 set-up" of the F-219 section).
-const CD_MAX_REF: f64 = 3.2200;
-const CD_MIN_REF: f64 = 3.1569;
-const CD_MEAN_REF: f64 = 3.1884;
-const CL_MAX_REF: f64 = 0.9859;
-const CL_MIN_REF: f64 = -1.0206;
-const ST_REF: f64 = 0.301_88;
 
 /// Which forcing a run uses.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -78,13 +66,6 @@ fn bisect_within(xs: &[f64], lo: f64, hi: f64) -> Vec<f64> {
     out
 }
 
-/// ADR 0218 T mesh of 2D-2.
-fn t_mesh() -> (Vec<f64>, Vec<f64>) {
-    let xs = join(&[uniform(0.0, 0.6, 240, 0.2), geo_start(84, 1.6, 0.0025)], &[0.0, 0.6]);
-    let ys = uniform(0.0, H, 164, 0.2);
-    (xs, ys)
-}
-
 /// The meshes of ADR 0268.
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum MeshId {
@@ -122,15 +103,6 @@ fn coords(m: MeshId) -> (Vec<f64>, Vec<f64>) {
         MeshId::M2 => dfg_family(2),
         MeshId::M3 => dfg_family(3),
     }
-}
-
-fn inflow_mean(um: f64, y1: f64, y2: f64) -> f64 {
-    let prim = |y: f64| H * y * y / 2.0 - y * y * y / 3.0;
-    4.0 * um / (H * H) * (prim(y2) - prim(y1)) / (y2 - y1)
-}
-
-fn inflow_point(um: f64, y: f64) -> f64 {
-    4.0 * um * y * (H - y) / (H * H)
 }
 
 /// The DFG channel on the given coordinates (ADR 0218): geometry, velocity with the start field of the 2D-2 runs of ADR 0218
@@ -259,33 +231,6 @@ fn spec(id: &str) -> RunSpec {
 // Window statistics (copied from immersed_unsteady_force_f346.rs) and the judgement functions of ADR 0268
 // ---------------------------------------------------------------------------------------------------------------------------
 
-/// Upward crossings of `v - mean` (linear interpolation).
-fn crossings(t: &[f64], v: &[f64], mean: f64) -> Vec<f64> {
-    let mut out = Vec::new();
-    for i in 1..v.len() {
-        if v[i - 1] - mean < 0.0 && v[i] - mean >= 0.0 {
-            let w = (mean - v[i - 1]) / (v[i] - v[i - 1]);
-            out.push(t[i - 1] + w * (t[i] - t[i - 1]));
-        }
-    }
-    out
-}
-
-/// The window statistics of ADR 0218 (its A3 and S2) of one pair of coefficient series.
-#[derive(Debug, Clone, Copy)]
-struct Window {
-    crossings: usize,
-    st: f64,
-    period_spread: f64,
-    max_spread: f64,
-    amplitude: f64,
-    cd_max: f64,
-    cd_min: f64,
-    cd_mean: f64,
-    cl_max: f64,
-    cl_min: f64,
-}
-
 fn window(ts: &[f64], cds: &[f64], cls: &[f64]) -> Window {
     let w0 = ts.iter().position(|&t| t >= 5.5 - 1e-12).unwrap();
     let (tw, dw, lw) = (&ts[w0..], &cds[w0..], &cls[w0..]);
@@ -326,10 +271,6 @@ fn window(ts: &[f64], cds: &[f64], cls: &[f64]) -> Window {
     let mm = maxima.iter().sum::<f64>() / maxima.len() as f64;
     out.max_spread = maxima.iter().map(|m| (m - mm).abs() / mm.abs()).fold(0.0, f64::max);
     out
-}
-
-fn pct(a: f64, r: f64) -> f64 {
-    100.0 * (a - r) / r.abs()
 }
 
 /// The acceptance limit of ADR 0268 A1: `abs(a - r)/abs(r) <= 1.5 percent`.

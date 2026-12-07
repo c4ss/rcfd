@@ -11,6 +11,8 @@ use rcfd_mesh::gen::{box_2d, cavity_2d};
 use std::f64::consts::PI;
 use std::path::Path;
 use std::sync::Arc;
+mod cavity_common;
+use cavity_common::*;
 
 fn tg(n: usize, nu: f64, f: impl FnOnce(PimpleSettings) -> PimpleSettings) -> PimpleSolver {
     let l = 2.0 * PI;
@@ -164,24 +166,6 @@ fn read_csv(name: &str) -> Vec<Vec<f64>> {
         .filter(|l| !l.trim().is_empty())
         .map(|l| l.split(',').map(|v| v.trim().parse().unwrap()).collect())
         .collect()
-}
-
-fn lagrange(xs: &[f64], ys: &[f64], x: f64) -> f64 {
-    let n = xs.len();
-    let mut j = xs.partition_point(|&v| v < x).clamp(1, n - 1);
-    j = j.saturating_sub(2).min(n - 4);
-    let (px, py) = (&xs[j..j + 4], &ys[j..j + 4]);
-    let mut s = 0.0;
-    for a in 0..4 {
-        let mut l = py[a];
-        for b in 0..4 {
-            if a != b {
-                l *= (x - px[b]) / (px[a] - px[b]);
-            }
-        }
-        s += l;
-    }
-    s
 }
 
 /// Centreline sampler (same construction as `cavity.rs`).
