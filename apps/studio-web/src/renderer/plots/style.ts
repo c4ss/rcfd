@@ -41,9 +41,7 @@ export function residualStyles(names: readonly string[]): Map<string, LineStyle>
   const out = new Map<string, LineStyle>();
   let k = 0;
   for (const name of [...names].sort()) {
-    const fixed = RESIDUAL_STYLES[name];
-    if (fixed) out.set(name, fixed);
-    else out.set(name, { role: 'text-2', width: 1.75, dash: FURTHER_DASHES[k++ % FURTHER_DASHES.length]! });
+    out.set(name, RESIDUAL_STYLES[name] ?? { role: 'text-2', width: 1.75, dash: FURTHER_DASHES[k++ % FURTHER_DASHES.length] ?? [] });
   }
   return out;
 }

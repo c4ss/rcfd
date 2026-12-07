@@ -9,8 +9,11 @@ interface GridRequest {
   readonly cells: Uint32Array;
 }
 
-self.addEventListener('message', (e: MessageEvent<GridRequest>) => {
+// taken once: the unit tests stand in for the worker's global scope only while they import this module
+const scope = self;
+
+scope.onmessage = (e: MessageEvent<GridRequest>) => {
   const { id, points, triangles, cells } = e.data;
   const segments = gridEdges({ points, triangles, cells });
-  self.postMessage({ id, segments }, { transfer: [segments.buffer] });
-});
+  scope.postMessage({ id, segments }, { transfer: [segments.buffer] });
+};

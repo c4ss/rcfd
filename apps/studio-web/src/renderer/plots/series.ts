@@ -1,5 +1,6 @@
 // The monitor histories of one run as the plots hold them: one growable pair of Float64Arrays per series, the
 // values exactly as the service sent them. Pure code, no DOM and no engine call, so the unit tests run it in Node.
+import { isObj, obj, str } from '../../shared/json.js';
 
 /** One series of one run. Grows by `append`, or is replaced whole by `replace` (which raises `generation`). */
 export class SeriesData {
@@ -33,11 +34,11 @@ export class SeriesData {
   }
 
   xAt(i: number): number {
-    return this.xs[i]!;
+    return this.xs[i] ?? Number.NaN;
   }
 
   yAt(i: number): number {
-    return this.ys[i]!;
+    return this.ys[i] ?? Number.NaN;
   }
 
   /** Appends samples `from` .. end of `x` and `y` (equal lengths). */
@@ -46,8 +47,8 @@ export class SeriesData {
     if (add <= 0) return;
     this.reserve(this.n + add);
     for (let i = from; i < x.length; i++) {
-      this.xs[this.n] = x[i]!;
-      this.ys[this.n] = y[i]!;
+      this.xs[this.n] = x[i] ?? Number.NaN;
+      this.ys[this.n] = y[i] ?? Number.NaN;
       this.n++;
     }
   }
@@ -89,20 +90,19 @@ export function asFloat64(a: unknown): Float64Array | null {
 
 /** The series of a `monitors.get` result, checked: name, unit, x and y of equal length. Null when it is not that shape. */
 export function readSeries(result: unknown): { xLabel: string; series: Map<string, { unit: string; x: Float64Array; y: Float64Array }> } | null {
-  if (typeof result !== 'object' || result === null) return null;
-  const doc = result as { format?: unknown; version?: unknown; x_label?: unknown; series?: unknown };
+  const doc = obj(result);
   // version 1 only: a later version may mean something else by the same keys
-  if (doc.format !== 'rcfd-monitors' || doc.version !== 1 || typeof doc.series !== 'object' || doc.series === null) return null;
+  if (doc['format'] !== 'rcfd-monitors' || doc['version'] !== 1 || !isObj(doc['series'])) return null;
   const out = new Map<string, { unit: string; x: Float64Array; y: Float64Array }>();
-  for (const [name, s] of Object.entries(doc.series as Record<string, unknown>)) {
-    if (typeof s !== 'object' || s === null) return null;
-    const { unit, x, y } = s as { unit?: unknown; x?: unknown; y?: unknown };
-    const fx = asFloat64(x);
-    const fy = asFloat64(y);
+  for (const [name, s] of Object.entries(doc['series'])) {
+    if (!isObj(s)) return null;
+    const unit = s['unit'];
+    const fx = asFloat64(s['x']);
+    const fy = asFloat64(s['y']);
     if (typeof unit !== 'string' || !fx || !fy || fx.length !== fy.length) return null;
     out.set(name, { unit, x: fx, y: fy });
   }
-  return { xLabel: typeof doc.x_label === 'string' ? doc.x_label : '', series: out };
+  return { xLabel: str(doc['x_label']), series: out };
 }
 
 /** The same f64 value (SameValue: NaN equals NaN, 0 and -0 differ). */
@@ -119,7 +119,7 @@ export function partitionPoint(xs: ArrayLike<number>, after: number): number {
   let hi = xs.length;
   while (lo < hi) {
     const mid = (lo + hi) >>> 1;
-    if (xs[mid]! <= after) lo = mid + 1;
+    if ((xs[mid] ?? Number.NaN) <= after) lo = mid + 1;
     else hi = mid;
   }
   return lo;
@@ -131,6 +131,6 @@ export function nextDown(x: number): number {
   if (x === 0) return -Number.MIN_VALUE;
   const f = new Float64Array([x]);
   const b = new BigInt64Array(f.buffer);
-  b[0] = b[0]! + (x > 0 ? -1n : 1n);
-  return f[0]!;
+  b[0] = (b[0] ?? 0n) + (x > 0 ? -1n : 1n);
+  return f[0] ?? x;
 }

@@ -25,31 +25,35 @@ export function ResidualPlot({ session, feed, status, height = 120 }: ResidualPl
     if (!feed || feed.status !== 'ready') return out;
     const names = residualOrder([...feed.series.keys()].filter(isResidual));
     const styles = residualStyles(names);
-    for (const n of names) out.set(n, { data: feed.series.get(n)!, style: styles.get(n)! });
+    for (const n of names) {
+      const data = feed.series.get(n);
+      const style = styles.get(n);
+      if (data && style) out.set(n, { data, style });
+    }
     return out;
     // the names change only with the feed's version
   }, [feed, feed?.version]);
 
   const sentence = noSeriesSentence(feed, status, session, 'residuals', series.size > 0);
   const title = `Residuals · ${runName(session)}`;
-  if (sentence !== null) {
+  if (sentence !== null || !feed) {
     return (
       <section className="plot plot--residuals" aria-label={title} data-run={session}>
         <h3 className="plot-head">{title}</h3>
-        <NoSeries picto={pictogramOf(status)} sentence={sentence} height={height} />
+        <NoSeries picto={pictogramOf(status)} sentence={sentence ?? 'No residuals.'} height={height} />
       </section>
     );
   }
-  const xCaption = xCaptionOf(feed!.xLabel);
+  const xCaption = xCaptionOf(feed.xLabel);
   return (
     <section className="plot plot--residuals" aria-label={title} data-run={session}>
       <h3 className="plot-head">
         {title} <small>log scale</small>
       </h3>
-      <PlotFrame series={series} version={feed!.version} log xCaption={xCaption} height={height}>
+      <PlotFrame series={series} version={feed.version} log xCaption={xCaption} height={height}>
         {(d) => <ResidualLegend drawn={d} series={series} xCaption={xCaption} />}
       </PlotFrame>
-      {feed!.lastError && <p className="plot-note">The last update failed and the lines show what was read before: {feed!.lastError}</p>}
+      {feed.lastError && <p className="plot-note">The last update failed and the lines show what was read before: {feed.lastError}</p>}
     </section>
   );
 }

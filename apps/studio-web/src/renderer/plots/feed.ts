@@ -22,6 +22,13 @@ export interface RunRef {
 
 export const runKey = (r: RunRef): string => `${r.instance}/${r.session}`;
 
+/** One series of a reply. */
+interface Series {
+  readonly unit: string;
+  readonly x: Float64Array;
+  readonly y: Float64Array;
+}
+
 interface MonitorsGetParams {
   readonly session: string;
   readonly names?: string[];
@@ -241,60 +248,70 @@ export class MonitorFeed {
     return s;
   }
 
-  private async increment(): Promise<number> {
-    // the cursor of each series: just below its last abscissa (the samples at that abscissa come back as the check)
+  /** The cursor of each series: just below its last abscissa (the samples at that abscissa come back as the check). */
+  private cursors(): { groups: Map<number, string[]>; whole: string[] } {
     const groups = new Map<number, string[]>();
     const whole: string[] = [];
     for (const [name, s] of this.series) {
       const last = s.length > 0 ? s.xAt(s.length - 1) : Number.NaN;
       const c = Number.isFinite(last) ? nextDown(last) : Number.NaN;
       if (!Number.isFinite(c)) whole.push(name);
-      else {
-        const g = groups.get(c);
-        if (g) g.push(name);
-        else groups.set(c, [name]);
-      }
+      else groups.set(c, [...(groups.get(c) ?? []), name]);
     }
+    return { groups, whole };
+  }
+
+  /** Extends `names` by the reply `got` to `since`; a series the reply lacks goes to `whole`. The samples added. */
+  private extendAll(got: ReadonlyMap<string, Series>, since: number, names: readonly string[], whole: string[]): number {
+    let added = 0;
+    for (const name of names) {
+      const s = got.get(name);
+      if (s) added += this.extend(name, since, s, whole);
+      else whole.push(name);
+    }
+    return added;
+  }
+
+  private async increment(): Promise<number> {
+    const { groups, whole } = this.cursors();
     let added = 0;
     const unknown = new Set<string>();
-    if (groups.size === 1 && whole.length === 0) {
+    const [only] = groups;
+    if (only && groups.size === 1 && whole.length === 0) {
       // the usual case: one cursor for every series, so one request without names also lists new series
-      const [since, names] = [...groups][0]!;
+      const [since, names] = only;
       const got = await this.fetch('increments', { session: this.run.session, since });
       if (this.disposed()) return 0;
-      for (const name of names) {
-        const s = got.get(name);
-        if (s) added += this.extend(name, since, s, whole);
-        else whole.push(name);
-      }
+      added += this.extendAll(got, since, names, whole);
       for (const name of got.keys()) if (!this.series.has(name)) unknown.add(name);
     } else {
       for (const [since, names] of groups) {
         const got = await this.fetch('increments', { session: this.run.session, names, since });
         if (this.disposed()) return 0;
-        for (const name of names) {
-          const s = got.get(name);
-          if (s) added += this.extend(name, since, s, whole);
-          else whole.push(name);
-        }
+        added += this.extendAll(got, since, names, whole);
       }
       const listed = await this.fetch('discovery', { session: this.run.session, since: NAMES_ONLY_SINCE });
       if (this.disposed()) return 0;
       for (const name of listed.keys()) if (!this.series.has(name)) unknown.add(name);
     }
-    const fetchWhole = [...whole, ...unknown];
-    if (fetchWhole.length > 0) {
-      const got = await this.fetch('full', { session: this.run.session, names: fetchWhole });
-      if (this.disposed()) return 0;
-      for (const name of fetchWhole) {
-        const s = got.get(name);
-        if (s) {
-          this.take(name).replace(s.unit, s.x, s.y);
-          added += s.x.length;
-        } else {
-          // the run no longer has this series (the simulation was built again): keep nothing of it
-          this.series.delete(name);
-        }
+    const fetched = await this.fetchWhole([...whole, ...unknown]);
+    return this.disposed() ? 0 : added + fetched;
+  }
+
+  /** Fetches `names` whole and replaces them; a series the run no longer has is dropped. The samples read. */
+  private async fetchWhole(names: readonly string[]): Promise<number> {
+    if (names.length === 0) return 0;
+    const got = await this.fetch('full', { session: this.run.session, names: [...names] });
+    if (this.disposed()) return 0;
+    let added = 0;
+    for (const name of names) {
+      const s = got.get(name);
+      if (s) {
+        this.take(name).replace(s.unit, s.x, s.y);
+        added += s.x.length;
+      } else {
+        // the run no longer has this series (the simulation was built again): keep nothing of it
+        this.series.delete(name);
       }
     }
     return added;
@@ -304,13 +321,13 @@ export class MonitorFeed {
    * Applies an increment asked with `since`: the reply must begin with the held samples after `since` (found the way
    * the service finds them); the samples after those are appended. Otherwise the series is marked for a whole fetch.
    */
-  private extend(name: string, since: number, s: { unit: string; x: Float64Array; y: Float64Array }, whole: string[]): number {
-    const held = this.series.get(name)!;
+  private extend(name: string, since: number, s: Series, whole: string[]): number {
+    const held = this.take(name);
     const from = partitionPoint(held.x, since);
     const repeat = held.length - from;
     let lines = s.unit === held.unit && s.x.length >= repeat && repeat > 0;
     for (let i = 0; lines && i < repeat; i++) {
-      lines = sameValue(s.x[i]!, held.xAt(from + i)) && sameValue(s.y[i]!, held.yAt(from + i));
+      lines = sameValue(s.x[i] ?? Number.NaN, held.xAt(from + i)) && sameValue(s.y[i] ?? Number.NaN, held.yAt(from + i));
     }
     if (!lines) {
       this.stats = { ...this.stats, resyncs: this.stats.resyncs + 1 };

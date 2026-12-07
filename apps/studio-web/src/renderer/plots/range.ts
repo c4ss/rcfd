@@ -86,32 +86,32 @@ export function linearAxis(lo: number, hi: number, target = 4): Axis {
   }
   // hi / target - lo / target: no overflow for a span near the largest f64
   const step = niceStep(hi / target - lo / target);
+  const [a, b] = roundedOut(lo, hi, step);
+  return { lo: a, hi: b, ...linearTicks(a, b, step) };
+}
+
+/** [lo, hi] rounded out to multiples of `step`; the data's own bounds when the f64 grid of the step is too coarse. */
+function roundedOut(lo: number, hi: number, step: number): [number, number] {
   let a = Math.floor(lo / step) * step;
   let b = Math.ceil(hi / step) * step;
   for (let i = 0; i < 4 && a > lo; i++) a -= step;
   for (let i = 0; i < 4 && b < hi; i++) b += step;
-  if (!(a <= lo && hi <= b && a < b && Number.isFinite(a) && Number.isFinite(b))) {
-    // a span too small for the f64 grid of the step: keep the data's own bounds
-    a = lo;
-    b = hi;
-  }
-  const ticks: number[] = [];
-  const labels: string[] = [];
+  return a <= lo && hi <= b && a < b && Number.isFinite(a) && Number.isFinite(b) ? [a, b] : [lo, hi];
+}
+
+/** The ticks of [a, b] on the multiples of `step`; the two ends only when that grid is too fine for the numbers. */
+function linearTicks(a: number, b: number, step: number): { ticks: number[]; labels: string[] } {
   const first = Math.ceil(a / step);
   const count = Math.floor(b / step) - first;
-  if (Number.isFinite(first) && Math.abs(first) < 2 ** 52 && count >= 0 && count <= 50) {
-    for (let k = first; k <= first + count; k++) {
-      const t = k * step;
-      if (t < a || t > b || !Number.isFinite(t)) continue;
-      ticks.push(t);
-      labels.push(tickLabel(t, step));
-    }
-  } else {
-    // the step's grid is too fine for the numbers (or not finite): the two ends only
-    ticks.push(a, b);
-    labels.push(tickLabel(a, b - a || Math.abs(a)), tickLabel(b, b - a || Math.abs(b)));
+  if (!(Number.isFinite(first) && Math.abs(first) < 2 ** 52 && count >= 0 && count <= 50)) {
+    return { ticks: [a, b], labels: [tickLabel(a, b - a || Math.abs(a)), tickLabel(b, b - a || Math.abs(b))] };
   }
-  return { lo: a, hi: b, ticks, labels };
+  const ticks: number[] = [];
+  for (let k = first; k <= first + count; k++) {
+    const t = k * step;
+    if (t >= a && t <= b && Number.isFinite(t)) ticks.push(t);
+  }
+  return { ticks, labels: ticks.map((t) => tickLabel(t, step)) };
 }
 
 /**

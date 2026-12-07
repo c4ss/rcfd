@@ -12,7 +12,7 @@
 // residual of 1e-320, an abscissa of 1e9 s with steps of 1e-3 s), the buffers hold coordinates in a frame: (v - origin)
 // / span, with the origin and span of what was drawn when the frame was set. When the data outgrows the frame a
 // thousandfold, the frame is set again and every segment is written again from the f64 samples.
-import { Color, InstancedInterleavedBuffer, InterleavedBufferAttribute, Line2NodeMaterial, OrthographicCamera, Scene, WebGPURenderer } from 'three/webgpu';
+import { Color, InstancedInterleavedBuffer, InterleavedBufferAttribute, Line2NodeMaterial, OrthographicCamera, Scene, WebGPUBackend, WebGPURenderer } from 'three/webgpu';
 import { LineSegments2 } from 'three/addons/lines/webgpu/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { Extent } from './range.js';
@@ -113,7 +113,7 @@ export class LinePlot {
     await r.init();
     drawOnDemand(r); // Three's own frame loop stops at rest (a draw is asked for by requestDraw)
     if (this.disposed) {
-      r.dispose();
+      void r.dispose();
       throw new Error('disposed');
     }
     this.renderer = r;
@@ -124,7 +124,7 @@ export class LinePlot {
       this.requestDraw();
     });
     this.resize(this.width, this.height, this.dpr);
-    return (r.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'WebGPU' : 'WebGL2';
+    return r.backend instanceof WebGPUBackend ? 'WebGPU' : 'WebGL2';
   }
 
   /** The canvas size in CSS pixels and the device pixel ratio. */
@@ -214,7 +214,7 @@ export class LinePlot {
     this.unTheme = null;
     if (this.frameId) cancelAnimationFrame(this.frameId);
     for (const name of [...this.tracks.keys()]) this.drop(name);
-    this.renderer?.dispose();
+    void this.renderer?.dispose();
     this.renderer = null;
   }
 
@@ -416,11 +416,13 @@ export class LinePlot {
       const rescaled = t.distSx !== sx || t.distSy !== sy;
       const start = rescaled ? 0 : t.distCount;
       if (start === t.count) continue;
-      const period = (t.style.dash[0]! + t.style.dash[1]!) * this.dpr;
-      let acc = start === 0 ? 0 : t.dist[start * 2 - 1]!;
+      const [on = 0, off = 0] = t.style.dash;
+      const period = (on + off) * this.dpr;
+      const seg = (i: number) => t.segs[i] ?? 0;
+      let acc = start === 0 ? 0 : (t.dist[start * 2 - 1] ?? 0);
       for (let k = start; k < t.count; k++) {
         const o = k * 6;
-        const len = Math.hypot((t.segs[o + 3]! - t.segs[o]!) * sx, (t.segs[o + 4]! - t.segs[o + 1]!) * sy);
+        const len = Math.hypot((seg(o + 3) - seg(o)) * sx, (seg(o + 4) - seg(o + 1)) * sy);
         // the pattern runs along the line in device pixels; a segment under half a pixel (a dot) starts a dash, so it
         // never falls into a gap
         if (len < 0.5) acc = Math.ceil(acc / period) * period;

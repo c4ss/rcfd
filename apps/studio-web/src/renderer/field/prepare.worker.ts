@@ -53,14 +53,17 @@ export type PrepReply =
     }
   | { readonly op: 'error'; readonly id: number; readonly message: string };
 
+// taken once: the unit tests stand in for the worker's global scope only while they import this module
+const scope = self;
+
 const reply = (message: PrepReply, transfer: Transferable[] = []): void => {
-  self.postMessage(message, { transfer });
+  scope.postMessage(message, { transfer });
 };
 
 let held: { points: Float32Array; triangles: Uint32Array; cells: Uint32Array } | null = null;
 let surfaceId = 0;
 
-self.addEventListener('message', (e: MessageEvent<PrepRequest>) => {
+scope.onmessage = (e: MessageEvent<PrepRequest>) => {
   const r = e.data;
   try {
     if (r.op === 'surface') {
@@ -93,4 +96,4 @@ self.addEventListener('message', (e: MessageEvent<PrepRequest>) => {
   } catch (err) {
     reply({ op: 'error', id: r.id, message: err instanceof Error ? err.message : String(err) });
   }
-});
+};

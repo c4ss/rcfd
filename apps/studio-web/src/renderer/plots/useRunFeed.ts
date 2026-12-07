@@ -7,6 +7,7 @@ import { dispatch, watchEvents } from '../actions/index.js';
 import type { ServiceEventBatch } from '../../shared/service.js';
 import { MonitorFeed, runKey, type FeedSnapshot, type RunRef } from './feed.js';
 import { lifetime } from '../../shared/lifetime.js';
+import { isObj, numOrNull, obj, str } from '../../shared/json.js';
 
 /** The members of a `run.status` reply the plots use (docs/service-protocol.md). */
 export interface RunStatus {
@@ -24,6 +25,21 @@ export interface RunView {
   readonly status: RunStatus | null;
   /** Why run.status failed, in words. */
   readonly statusError: string | null;
+}
+
+/** A `run.status` reply as the plots read it: the members of the wrong type are left out. */
+function readRunStatus(v: unknown): RunStatus {
+  const o = obj(v);
+  const sim = obj(o['simulation']);
+  const iteration = numOrNull(sim['iteration']);
+  const time = numOrNull(sim['time']);
+  return {
+    session: str(o['session']),
+    state: str(o['state']),
+    ...(typeof o['converged'] === 'boolean' && { converged: o['converged'] }),
+    ...(typeof o['error'] === 'string' && { error: o['error'] }),
+    ...(isObj(o['simulation']) && { simulation: { ...(iteration !== null && { iteration }), ...(time !== null && { time }) } }),
+  };
 }
 
 const noSubscribe = () => () => undefined;
@@ -47,7 +63,7 @@ export function useRunFeed(run: RunRef | null): RunView {
     const readStatus = async () => {
       const r = await dispatch('run.status', { session: run.session });
       if (!life.alive()) return;
-      setStatus(r.ok ? { key: k, status: r.result as RunStatus, error: null } : { key: k, status: null, error: r.error.message });
+      setStatus(r.ok ? { key: k, status: readRunStatus(r.result), error: null } : { key: k, status: null, error: r.error.message });
     };
     const onEvents = (b: ServiceEventBatch) => {
       if (b.instance !== run.instance) return;
@@ -70,7 +86,6 @@ export function useRunFeed(run: RunRef | null): RunView {
       f.dispose();
     };
     // the run's identity is its key
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
   const snap = useSyncExternalStore(feed ? feed.subscribe : noSubscribe, feed ? feed.snapshot : noSnapshot);
