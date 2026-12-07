@@ -22,12 +22,12 @@ import type { ChildProcess } from 'node:child_process';
 import {
   SERVICE_PROTOCOL,
   type ServiceEvent,
-  type ServiceInfo,
   type ServiceState,
 } from '../../shared/service.js';
 import { backoffMs, type ServiceConfig } from './config.js';
 import { RpcConnection, RpcError } from './rpc.js';
 import { processAlive, readRecord, removeRecord, startService, writeRecord } from './spawn.js';
+import { isObj, obj, strOrNull } from '../../shared/json.js';
 
 export interface ClientEventBatch {
   readonly instance: number;
@@ -71,7 +71,11 @@ export class ServiceClient {
   private link: Link | null = null;
   /** Raised on every new link or teardown: loops and callbacks of an older link see a different value and stop. */
   private epoch = 0;
-  private stopped = false;
+  private stoppedNow = false;
+  /** A method, not a field: it changes while a connection awaits. */
+  private stopped(): boolean {
+    return this.stoppedNow;
+  }
   private started = false;
   private retryTimer: NodeJS.Timeout | null = null;
   private child: ChildProcess | null = null;
@@ -127,7 +131,7 @@ export class ServiceClient {
   /** Starts connecting (and keeps trying). Does nothing without a configured service, or a second time. */
   start(): void {
     if (this.config.mode !== 'attach' && this.config.mode !== 'spawn') return;
-    if (this.stopped || this.started) return;
+    if (this.stopped() || this.started) return;
     this.started = true;
     void this.connect();
   }
@@ -137,7 +141,7 @@ export class ServiceClient {
    * answers; starts no process. True when it was found. Used at launch when the service waits for a project.
    */
   async findRunning(): Promise<boolean> {
-    if (this.config.mode !== 'spawn' || this.stopped || this.started) return false;
+    if (this.config.mode !== 'spawn' || this.stopped() || this.started) return false;
     const rec = await readRecord(this.config.stateDir);
     if (!rec || !processAlive(rec.pid) || !(await answers(rec.host, rec.port, this.connectTimeoutMs))) return false;
     this.start();
@@ -175,7 +179,7 @@ export class ServiceClient {
    * to close waited for ever.
    */
   async shutdown(opts: { readonly keepWithSessions?: boolean } = {}): Promise<{ leftRunning: boolean }> {
-    this.stopped = true;
+    this.stoppedNow = true;
     if (this.retryTimer) clearTimeout(this.retryTimer);
     this.retryTimer = null;
     let leftRunning = false;
@@ -244,21 +248,22 @@ export class ServiceClient {
       }
       const [control, events] = both.map((r) => (r as PromiseFulfilledResult<RpcConnection>).value) as [RpcConnection, RpcConnection];
       opened = { control, events };
-      if (this.stopped || epoch !== this.epoch) throw new Error('superseded');
-      const info = (await control.request('service.info', {}, this.connectTimeoutMs)) as Partial<ServiceInfo>;
-      if (info?.protocol !== SERVICE_PROTOCOL) {
-        throw new RpcError('protocol', `the service at ${target.host}:${target.port} speaks ${String(info?.protocol)}, not ${SERVICE_PROTOCOL}`);
+      if (this.stopped() || epoch !== this.epoch) throw new Error('superseded');
+      const info = obj(await control.request('service.info', {}, this.connectTimeoutMs));
+      const protocol = info['protocol'];
+      if (protocol !== SERVICE_PROTOCOL) {
+        throw new RpcError('protocol', `the service at ${target.host}:${target.port} speaks ${JSON.stringify(protocol) ?? 'nothing'}, not ${SERVICE_PROTOCOL}`);
       }
       const newInstance = await this.resolveCursor(events);
-      if (this.stopped || epoch !== this.epoch) throw new Error('superseded');
+      if (this.stopped() || epoch !== this.epoch) throw new Error('superseded');
       this.link = opened;
       this.everConnected = true;
       this.lastPid = this.st.pid;
       this.setState({
         status: 'connected',
         instance: newInstance ? this.st.instance + 1 : this.st.instance,
-        version: typeof info.version === 'string' ? info.version : null,
-        protocolVersion: typeof info.protocol_version === 'string' ? info.protocol_version : null,
+        version: strOrNull(info['version']),
+        protocolVersion: strOrNull(info['protocol_version']),
         attempts: 0,
         retryInMs: null,
         lastError: null,
@@ -270,7 +275,7 @@ export class ServiceClient {
         opened.control.close('connection attempt failed');
         opened.events.close('connection attempt failed');
       }
-      if (!this.stopped) this.scheduleRetry(e instanceof Error ? e.message : String(e));
+      if (!this.stopped()) this.scheduleRetry(e instanceof Error ? e.message : String(e));
     }
   }
 
@@ -291,10 +296,10 @@ export class ServiceClient {
     }
     this.setState({ status: 'starting', pid: null, adopted: false, retryInMs: null });
     const s = await this.startFn(cfg.rcfd, cfg.root, cfg.stateDir, undefined, {
-      cancelled: () => this.stopped,
+      cancelled: () => this.stopped(),
       onSpawned: (child) => (this.starting = child),
     }).finally(() => (this.starting = null));
-    if (this.stopped) {
+    if (this.stopped()) {
       // the Studio began to quit while the service started: it holds nothing yet
       s.child.kill();
       throw new Error('the Studio is quitting');
@@ -308,7 +313,7 @@ export class ServiceClient {
     this.setState({ pid: s.pid });
     await writeRecord(cfg.stateDir, { host: s.host, port: s.port, pid: s.pid, rcfd: cfg.rcfd, startedAt: new Date().toISOString() });
     // a shutdown that came while the record was being written ended this child and removed the record too early
-    if (this.stopped) await removeRecord(cfg.stateDir).catch(() => undefined);
+    if (this.stopped()) await removeRecord(cfg.stateDir).catch(() => undefined);
     return this.target;
   }
 
@@ -341,7 +346,7 @@ export class ServiceClient {
   }
 
   private async pollLoop(epoch: number, events: RpcConnection): Promise<void> {
-    while (!this.stopped && epoch === this.epoch) {
+    while (!this.stopped() && epoch === this.epoch) {
       let r: { events: ServiceEvent[]; next: number };
       try {
         r = await pollOnce(events, this.cursor, this.pollTimeoutMs, this.pollLimit, this.pollTimeoutMs + 10_000);
@@ -370,7 +375,7 @@ export class ServiceClient {
   }
 
   private lost(reason: string): void {
-    if (this.stopped) return;
+    if (this.stopped()) return;
     this.teardown(reason);
     this.scheduleRetry(reason);
   }
@@ -384,12 +389,12 @@ export class ServiceClient {
   }
 
   private scheduleRetry(reason: string): void {
-    if (this.stopped || this.retryTimer) return;
+    if (this.stopped() || this.retryTimer) return;
     const delay = this.backoff(this.st.attempts);
     this.setState({ status: 'disconnected', attempts: this.st.attempts + 1, retryInMs: delay, lastError: reason });
     this.retryTimer = setTimeout(() => {
       this.retryTimer = null;
-      if (!this.stopped) void this.connect();
+      if (!this.stopped()) void this.connect();
     }, delay);
   }
 
@@ -413,18 +418,11 @@ async function pollOnce(
   limit = 1,
   requestTimeoutMs = 10_000,
 ): Promise<{ events: ServiceEvent[]; next: number }> {
-  const r = (await conn.request('events.poll', { after, timeout_ms: timeoutMs, limit }, requestTimeoutMs)) as {
-    events?: unknown;
-    next?: unknown;
-  };
-  if (!Array.isArray(r?.events) || typeof r.next !== 'number') throw new RpcError('protocol', 'events.poll: a reply without events and next');
-  for (const e of r.events as unknown[]) {
-    const ev = e as Partial<ServiceEvent> | null;
-    if (typeof ev !== 'object' || ev === null || typeof ev.seq !== 'number' || typeof ev.kind !== 'string') {
-      throw new RpcError('protocol', 'events.poll: an event without seq and kind');
-    }
-  }
-  return { events: r.events as ServiceEvent[], next: r.next };
+  const r = obj(await conn.request('events.poll', { after, timeout_ms: timeoutMs, limit }, requestTimeoutMs));
+  const { events, next } = r;
+  if (!Array.isArray(events) || typeof next !== 'number') throw new RpcError('protocol', 'events.poll: a reply without events and next');
+  if (!events.every(isEvent)) throw new RpcError('protocol', 'events.poll: an event without seq and kind');
+  return { events, next };
 }
 
 /**
@@ -456,8 +454,7 @@ async function answers(host: string, port: number, timeoutMs: number): Promise<b
   let c: RpcConnection | null = null;
   try {
     c = await RpcConnection.connectTcp(host, port, { connectTimeoutMs: timeoutMs });
-    const info = (await c.request('service.info', {}, timeoutMs)) as Partial<ServiceInfo>;
-    return info?.protocol === SERVICE_PROTOCOL;
+    return obj(await c.request('service.info', {}, timeoutMs))['protocol'] === SERVICE_PROTOCOL;
   } catch {
     return false;
   } finally {
@@ -476,3 +473,5 @@ export function keptForSolves(sessions: unknown): boolean {
     return state === 'running' || state === 'paused';
   });
 }
+
+const isEvent = (e: unknown): e is ServiceEvent => isObj(e) && typeof e['seq'] === 'number' && typeof e['kind'] === 'string';

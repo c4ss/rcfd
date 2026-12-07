@@ -141,15 +141,15 @@ export async function startProcess(file: string, args: readonly string[], stateD
     child.once('error', (e) => resolve(`cannot start ${file}: ${e.message}`));
     child.once('exit', (code, signal) => resolve(`${file} serve ended (${signal ?? `exit code ${code}`}) before it listened`));
   });
-  let ended: string | null = null;
-  void exited.then((r) => (ended = r));
+  const ended: { reason: string | null } = { reason: null };
+  void exited.then((r) => (ended.reason = r));
   hooks.onSpawned?.(child);
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     const text = await readFrom(log, from);
     const addr = parseListening(text);
     if (addr && child.pid !== undefined) return { child, pid: child.pid, host: addr.host, port: addr.port, log };
-    if (ended !== null) throw new Error(`${ended}${tail(text)}`);
+    if (ended.reason !== null) throw new Error(`${ended.reason}${tail(text)}`);
     if (Date.now() > deadline) {
       child.kill();
       throw new Error(`${file} serve printed no address within ${timeoutMs} ms${tail(text)}`);

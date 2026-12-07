@@ -186,10 +186,15 @@ export class CaseEditor {
     try {
       return await started;
     } catch (e) {
-      if (this.server?.started === started) this.server = null;
+      this.forgetServer(started);
       throw new CaseRefusal('engine', `The engine's project server could not be started for ${folder}: ${message(e)}`);
     }
   }
+  /** Forgets a server start that failed, unless another start replaced it meanwhile. */
+  private forgetServer(started: Promise<CaseServer>): void {
+    if (this.server?.started === started) this.server = null;
+  }
+
 
   private serial<T>(key: string, fn: () => Promise<T>): Promise<T> {
     const before = this.queues.get(key) ?? Promise.resolve();

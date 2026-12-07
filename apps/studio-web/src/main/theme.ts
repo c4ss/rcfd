@@ -15,6 +15,7 @@ import {
   type ThemeSetting,
   type ThemeState,
 } from '../shared/theme.js';
+import { obj } from '../shared/json.js';
 
 const FORMAT = 'rcfd-studio-preferences';
 
@@ -26,8 +27,8 @@ export function preferencesFile(env: Readonly<Record<string, string | undefined>
 /** Reads the setting from the file's text; anything unexpected is the default (Light). */
 export function parsePreferences(text: string): ThemeSetting {
   try {
-    const v = JSON.parse(text) as { format?: unknown; theme?: unknown };
-    return v?.format === FORMAT && isThemeSetting(v.theme) ? v.theme : DEFAULT_THEME;
+    const v = obj(JSON.parse(text));
+    return v['format'] === FORMAT && isThemeSetting(v['theme']) ? v['theme'] : DEFAULT_THEME;
   } catch {
     return DEFAULT_THEME;
   }
@@ -39,8 +40,8 @@ export function parsePreferences(text: string): ThemeSetting {
  */
 export function parseKeepRunner(text: string): boolean {
   try {
-    const v = JSON.parse(text) as { format?: unknown; keepRunner?: unknown };
-    return v?.format === FORMAT && v.keepRunner === true;
+    const v = obj(JSON.parse(text));
+    return v['format'] === FORMAT && v['keepRunner'] === true;
   } catch {
     return false;
   }

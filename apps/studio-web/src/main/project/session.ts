@@ -43,7 +43,7 @@ import { isActive, readRunDetail, readRuns, stale } from './runs.js';
 import type { ProjectServerLike } from './server.js';
 import type { RunSite } from '../../shared/sites.js';
 import { decodeActor, decodeCanvas, type CanvasView } from '../../shared/canvas.js';
-import { str, num } from '../../shared/json.js';
+import { num, obj, str } from '../../shared/json.js';
 
 /** Pages the Studio reads of a paged list (100 entries each): the home shows at most 2000 runs and 2000 meshes. */
 const MAX_PAGES = 20;
@@ -263,7 +263,11 @@ export class ProjectSession {
   private refreshing: Promise<void> | null = null;
   /** The widest read asked for while a pass runs (null: none). */
   private wanted: ReadKind | null = null;
-  private closed = false;
+  private closedNow = false;
+  /** A method, not a field: it changes while a read awaits the engine. */
+  private closed(): boolean {
+    return this.closedNow;
+  }
   private readonly pollMs: number;
   private readonly runPollMs: number;
   /** When the run list was last read (ms, Date.now()), for the progress read of active runs (RUN_POLL_MS). */
@@ -331,7 +335,7 @@ export class ProjectSession {
 
   private watch(server: ProjectServerLike): void {
     server.onExit((why) => {
-      if (this.closed || server !== this.server) return;
+      if (this.closed() || server !== this.server) return;
       this.stopTimer();
       this.set({ liveness: { live: false, since: this.deps.now(), reason: `The engine's project server stopped (${why}).`, serverStopped: true } });
     });
@@ -353,13 +357,13 @@ export class ProjectSession {
 
   private schedule(): void {
     this.stopTimer();
-    if (this.closed || this.server.exited) return;
+    if (this.closed() || this.server.exited) return;
     this.timer = setTimeout(() => void this.poll(), Date.now() < this.boostUntil ? Math.min(RUN_FAST_POLL_MS, this.pollMs) : this.pollMs);
   }
 
   /** One read of the feed; a refresh of the lists when it holds anything. */
   private async poll(): Promise<void> {
-    if (this.closed || this.server.exited || this.polling) return;
+    if (this.closed() || this.server.exited || this.polling) return;
     this.polling = true;
     const server = this.server;
     try {
@@ -381,7 +385,7 @@ export class ProjectSession {
         }
         break;
       }
-      if (server !== this.server || this.closed) return;
+      if (server !== this.server || this.closed()) return;
       if (!this.view.liveness.live) this.set({ liveness: { live: true, since: this.deps.now() } });
       if (fresh.length > 0 || dropped > 0) {
         // A view shown by a client is read first, so the canvas does not wait for the lists
@@ -394,7 +398,7 @@ export class ProjectSession {
         await this.read(RUNS);
       }
     } catch (e) {
-      if (server === this.server && !this.closed && !server.exited) {
+      if (server === this.server && !this.closed() && !server.exited) {
         this.set({ liveness: { live: false, since: this.deps.now(), reason: `The engine's change feed could not be read: ${message(e)}`, serverStopped: false } });
       }
     } finally {
@@ -421,12 +425,12 @@ export class ProjectSession {
         },
       };
     }
-    if (this.closed) {
+    if (this.closed()) {
       return { ok: false, request: null, failure: { code: 'no_project', problem: 'The project was closed.', recovery: 'Open the project again.', engine: null } };
     }
     this.control ??= new RunControl(this.folder, this.deps.control);
     const r = await this.control.dispatch(action, params, this.view);
-    if (this.closed || !r.request) return r;
+    if (this.closed() || !r.request) return r;
     this.set({ runRequests: [r.request, ...(this.view.runRequests ?? [])].slice(0, RUN_REQUESTS_KEPT) });
     if (r.request.outcome === 'accepted') {
       this.boostUntil = Date.now() + RUN_BOOST_MS;
@@ -434,7 +438,7 @@ export class ProjectSession {
       void this.read(RUNS);
       const t = setTimeout(() => {
         this.slowTimers.delete(t);
-        if (!this.closed) this.set({});
+        if (!this.closed()) this.set({});
       }, RUN_SLOW_MS + 20);
       this.slowTimers.add(t);
     }
@@ -449,12 +453,12 @@ export class ProjectSession {
     const server = this.server;
     try {
       const canvas = decodeCanvas(await server.call('read_view'), this.deps.now());
-      if (this.closed || server !== this.server || !canvas) return;
+      if (this.closed() || server !== this.server || !canvas) return;
       const { canvasError: _dropped, ...rest } = this.view;
       this.view = rest;
       this.set({ canvas });
     } catch (e) {
-      if (!quiet && !this.closed) this.set({ canvasError: message(e) });
+      if (!quiet && !this.closed()) this.set({ canvasError: message(e) });
     }
   }
 
@@ -481,10 +485,10 @@ export class ProjectSession {
         while (this.wanted !== null) {
           const k = this.wanted;
           this.wanted = null;
-          if (this.closed || this.server.exited) break;
+          if (this.closed() || this.server.exited) break;
           if (k === FULL) {
             const lists = await readLists(this.server, this.folder, this.deps.listFiles);
-            if (this.closed) break;
+            if (this.closed()) break;
             this.runsReadAt = Date.now();
             this.set({ ...lists, readAt: this.deps.now() });
           } else if (k === RUNS) {
@@ -492,9 +496,9 @@ export class ProjectSession {
             try {
               read = await readRuns(this.server);
             } catch (e) {
-              if (!this.closed) this.set({ runs: { items: [], total: 0, error: message(e) }, readAt: this.deps.now() });
+              if (!this.closed()) this.set({ runs: { items: [], total: 0, error: message(e) }, readAt: this.deps.now() });
             }
-            if (this.closed) break;
+            if (this.closed()) break;
             this.runsReadAt = Date.now();
             if (read) this.set({ runs: read.runs, skippedRuns: read.skippedRuns, readAt: this.deps.now() });
           }
@@ -526,7 +530,7 @@ export class ProjectSession {
     const server = this.server;
     let n = 0;
     for (const r of todo) {
-      if (this.closed || server !== this.server || server.exited) return;
+      if (this.closed() || server !== this.server || server.exited) return;
       try {
         details[r.id] = await readRunDetail(server, r.id, this.deps.now);
         delete errors[r.id];
@@ -535,25 +539,25 @@ export class ProjectSession {
       }
       if (++n % DETAIL_BATCH === 0) this.set({ runDetails: { ...details }, runDetailErrors: { ...errors } });
     }
-    if (this.closed || server !== this.server) return;
+    if (this.closed() || server !== this.server) return;
     this.set({ runDetails: details, runDetailErrors: errors });
   }
 
   /** The link state of the listed remote runs, when it changed (nothing at all while there is no sites file). */
   private async readSites(): Promise<void> {
-    if (!this.sites || this.closed) return;
+    if (!this.sites || this.closed()) return;
     let next: Readonly<Record<string, RunSite>> | null = null;
     try {
       next = await this.sites.update(this.view.runs.items.map((r) => r.id));
     } catch {
       return;
     }
-    if (next && !this.closed) this.set({ runSites: next });
+    if (next && !this.closed()) this.set({ runSites: next });
   }
 
   /** The close's "Stop runs and close": cancel_run through the run-control server; false when it cannot be reached. */
   async cancelForClose(run: string): Promise<boolean> {
-    if (!this.deps.control || this.closed) return false;
+    if (!this.deps.control || this.closed()) return false;
     this.control ??= new RunControl(this.folder, this.deps.control);
     try {
       await this.control.cancelForClose(run);
@@ -566,7 +570,7 @@ export class ProjectSession {
   /** The runner writes its budgets through the run-control server (made on first use, as for an action). */
   setRunnerConfig(args: Record<string, unknown>): Promise<unknown> {
     if (!this.deps.control) return Promise.reject(new Error('Run control is not set up in this Studio, so the runner’s budgets cannot be written.'));
-    if (this.closed) return Promise.reject(new Error('the project was closed'));
+    if (this.closed()) return Promise.reject(new Error('the project was closed'));
     this.control ??= new RunControl(this.folder, this.deps.control);
     return this.control.setRunnerConfig(args);
   }
@@ -579,7 +583,7 @@ export class ProjectSession {
   async trash(what: TrashWhat, params: Readonly<Record<string, unknown>>): Promise<TrashOutcome> {
     const refused = (code: number | string, msg: string, data: unknown = null): TrashOutcome => ({ ok: false, code, message: msg, data });
     if (!this.deps.control) return refused('unavailable', 'Run control is not set up in this Studio, so the engine’s trash cannot be reached.');
-    if (this.closed) return refused('no_project', 'The project was closed.');
+    if (this.closed()) return refused('no_project', 'The project was closed.');
     const extra = Object.keys(params).filter((k) => !TRASH_KEYS[what].includes(k));
     if (extra.length) return refused('bad_request', `${what}: takes ${TRASH_KEYS[what].join(', ')}, not ${extra.join(', ')}`);
     this.control ??= new RunControl(this.folder, this.deps.control);
@@ -594,12 +598,11 @@ export class ProjectSession {
         args['parts'] = parts;
       }
       if (what === 'case') {
-        const read = (await this.server.call('read_project_file', { path: params['path'], limit: 1 })) as Record<string, unknown>;
-        args['base_hash'] = read['hash'];
+        args['base_hash'] = obj(await this.server.call('read_project_file', { path: params['path'], limit: 1 }))['hash'];
       }
-      const result = (await this.control.callTrash(TRASH_OPS[what], args)) as Record<string, unknown>;
-      if (!this.closed) void this.read(FULL);
-      return { ok: true, result: result ?? {} };
+      const result = obj(await this.control.callTrash(TRASH_OPS[what], args));
+      if (!this.closed()) void this.read(FULL);
+      return { ok: true, result };
     } catch (e) {
       if (e instanceof RpcError) return refused(e.code, e.message, e.data ?? null);
       return refused('engine', message(e));
@@ -611,7 +614,7 @@ export class ProjectSession {
    * the session is closed or its server stopped.
    */
   query(tool: ProjectTool, args: Record<string, unknown>): Promise<unknown> {
-    if (this.closed) return Promise.reject(new Error('the project was closed'));
+    if (this.closed()) return Promise.reject(new Error('the project was closed'));
     if (this.server.exited) return Promise.reject(new Error("the engine's project server stopped; Reconnect starts a new one"));
     return this.server.call(tool, args);
   }
@@ -622,9 +625,9 @@ export class ProjectSession {
 
   /** After the server stopped: a new one, a new cursor, the lists read again, and the feed followed again. */
   async reconnect(): Promise<void> {
-    if (this.closed || !this.server.exited) return this.refresh();
+    if (this.closed() || !this.server.exited) return this.refresh();
     const server = await this.deps.startServer(this.folder);
-    if (this.closed) {
+    if (this.closed()) {
       await server.close();
       return;
     }
@@ -646,7 +649,7 @@ export class ProjectSession {
   }
 
   async close(): Promise<void> {
-    this.closed = true;
+    this.closedNow = true;
     this.stopTimer();
     for (const t of this.slowTimers) clearTimeout(t);
     this.slowTimers.clear();

@@ -153,30 +153,29 @@ export function settle(requests: readonly RunRequest[], view: ProjectView, nowMs
   const out = requests.map((r) => {
     if (r.settled) return r;
     const a = findAction(r.action, 'run');
-    let done = r.outcome === 'refused' || !a || a.expect === 'runner';
-    if (!done && r.run) {
-      const f = runFacts(view, r.run);
-      switch (a!.expect) {
-        case 'new_run':
-          done = f !== null;
-          break;
-        case 'paused':
-          done = f !== null && (f.state === 'paused' || isTerminalState(f.state));
-          break;
-        case 'resumed':
-          done = f !== null && f.state !== 'paused';
-          break;
-        case 'ended':
-          done = f !== null && isTerminalState(f.state);
-          break;
-      }
-    }
+    const done = r.outcome === 'refused' || a === undefined || reached(a.expect, r.run ? runFacts(view, r.run) : null);
     const slow = !done && nowMs - r.answeredAt >= RUN_SLOW_MS;
     if (done === r.settled && slow === r.slow) return r;
     changed = true;
-    return { ...r, settled: done, slow: done ? false : slow };
+    return { ...r, settled: done, slow };
   });
   return changed ? out : requests;
+}
+
+/** Whether the run list shows what the action asked for (`f`: the run as listed, null when it is not). */
+function reached(expect: RegisteredRunAction['expect'], f: ReturnType<typeof runFacts>): boolean {
+  switch (expect) {
+    case 'runner':
+      return true;
+    case 'new_run':
+      return f !== null;
+    case 'paused':
+      return f !== null && (f.state === 'paused' || isTerminalState(f.state));
+    case 'resumed':
+      return f !== null && f.state !== 'paused';
+    case 'ended':
+      return f !== null && isTerminalState(f.state);
+  }
 }
 
 /** The run-control half of an open project: the not-read-only server, and the actions made through it. */
@@ -380,7 +379,7 @@ export function ensureRunnerCli(exe: string, folder: string, timeoutMs = 20_000)
       if (done) return;
       done = true;
       clearTimeout(timer);
-      child.stderr?.destroy();
+      child.stderr.destroy();
       resolve(r);
     };
     // The runner it starts records this Studio as its starter
