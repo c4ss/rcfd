@@ -1444,7 +1444,6 @@ impl PimpleSolver {
         let g = self.geom.clone();
         let mesh = &g.mesh;
         let n = g.n_cells();
-        let sf = mesh.face_area_vectors();
         let s = self.settings.clone();
         let cf = s.consistent;
         self.step_no += 1;
@@ -1852,6 +1851,13 @@ impl PimpleSolver {
                 }
             }
         }
+        self.finish_step(dt, (res_u, res_p, p_iters))
+    }
+
+    /// The end of a step on a fixed mesh: the Courant and finiteness guard, the history push and the step report.
+    pub(crate) fn finish_step(&mut self, dt: f64, (res_u, res_p, p_iters): (f64, f64, usize)) -> StepInfo {
+        let g = self.geom.clone();
+        let sf = g.mesh.face_area_vectors();
         let courant = max_courant(&g, &self.phi, dt);
         if let Some(info) = self.guard_end(dt, courant, (res_u, res_p, p_iters)) {
             return info;

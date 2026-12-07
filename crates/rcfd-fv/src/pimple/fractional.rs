@@ -13,14 +13,15 @@
 //! Its steady face defect is `dt R(p)`, so a steady state depends on the step.
 //! Child module of `pimple`: it reads the private history of the solver.
 
-use super::{ddt_history_weights, PimpleSolver, StepInfo};
+use super::{ddt_history_weights, PimpleSettings, PimpleSolver, StepInfo};
 use crate::convection::{convection, face_flux};
-use crate::ddt::{add_ddt, max_courant};
+use crate::ddt::add_ddt;
 use crate::diffusion::{laplacian, uniform_gamma};
+use crate::geometry::FvGeometry;
 use crate::gradient::{green_gauss, least_squares};
 use crate::pressure::{
-    boundary_hby_a, boundary_values_pbc, corrected_flux, divergence, pressure_bc, solve_pressure, NonOrthFlux,
-    PressureBc, PressureControls,
+    boundary_hby_a, boundary_values_pbc, corrected_flux, pressure_bc, solve_pressure, NonOrthFlux, PressureBc,
+    PressureControls,
 };
 use crate::simple::normalised_residual;
 use rcfd_core::vec3::{self, Vec3};
@@ -58,22 +59,12 @@ fn homogeneous(bc: &PressureBc) -> PressureBc {
 
 impl PimpleSolver {
     /// One non-iterative fractional step of size `dt` (see the module documentation).
-    #[allow(
-        clippy::cognitive_complexity,
-        reason = "one sequential numerical procedure whose phases share many locals"
-    )]
-    #[allow(
-        clippy::too_many_lines,
-        reason = "one sequential numerical procedure whose phases share many locals"
-    )]
     pub(crate) fn step_fractional(&mut self, dt: f64) -> StepInfo {
         let fs = self.settings.fractional.unwrap_or_default();
         let g = self.geom.clone();
         let mesh = &g.mesh;
         let n = g.n_cells();
-        let n_int = g.n_internal;
         let vol = mesh.cell_volumes().to_vec();
-        let sf = mesh.face_area_vectors();
         let s = self.settings.clone();
         self.step_no += 1;
         if self.fs_q.len() != n {
@@ -99,18 +90,43 @@ impl PimpleSolver {
         } else {
             grad_p.clone()
         };
-        let own = mesh.owner();
-
-        // ---- momentum predictor -------------------------------------------
-        let u_old: Vec<Vec3> = self.u.values.clone();
         let extrap = if c2 == 0.0 { None } else { Some(c1 - 1.0) };
+        let ub_phys = self.u.boundary_values(&g);
+        let cx = FracCtx {
+            g: &g,
+            s: &s,
+            fs,
+            dt,
+            dte,
+            extrap,
+            pbc: &pbc,
+            pbc_h: &pbc_h,
+            grad_p: &grad_p,
+            ub_phys: &ub_phys,
+        };
+        // ---- momentum predictor, intermediate flux, the one Poisson solve and the projection ----
+        let res_u = self.fractional_momentum(&cx, &grad_shift, &gamma_nu, &vol);
+        let ustar = self.u.values.clone();
+        let phi_star = intermediate_flux(&cx, &ustar, &self.p.values);
+        let (res_p, p_iters) = self.fractional_projection(&cx, &phi_star, &ustar);
+        self.finish_step(dt, (res_u, res_p, p_iters))
+    }
+
+    /// The momentum predictor of a fractional step: the intermediate velocity in `self.u`; returns its residual.
+    fn fractional_momentum(&mut self, cx: &FracCtx, grad_shift: &[Vec3], gamma_nu: &[f64], vol: &[f64]) -> f64 {
+        let (g, s, fs, dt, dte, extrap, pbc, ub_phys) =
+            (cx.g, cx.s, cx.fs, cx.dt, cx.dte, cx.extrap, cx.pbc, cx.ub_phys);
+        let grad_p = cx.grad_p;
+        let n = g.n_cells();
+        let n_int = g.n_internal;
+        let own = g.mesh.owner();
+        let u_old: Vec<Vec3> = self.u.values.clone();
         let phi_conv: Vec<f64> = match (extrap, &self.phi_hist.older) {
             (Some(r), Some(older)) => (0..self.phi.len())
                 .map(|f| (1.0 + r) * self.phi_hist.old[f] - r * older[f])
                 .collect(),
             _ => self.phi.clone(),
         };
-        let ub_phys = self.u.boundary_values(&g);
         // boundary coefficients with the extrapolated cell velocity (only the coupled faces use them)
         let bc_extrapolated: Vec<Vec<crate::bc::FaceCoeffs>> = match extrap {
             Some(r) if g.coupled_face.iter().any(|&c| c) => {
@@ -121,7 +137,7 @@ impl PimpleSolver {
                         ue.values[c][j] = (1.0 + r) * self.hist_u[j].old[c] - r * older;
                     }
                 }
-                (0..3).map(|k| ue.boundary_coeffs(&g, k)).collect()
+                (0..3).map(|k| ue.boundary_coeffs(g, k)).collect()
             }
             _ => Vec::new(),
         };
@@ -131,7 +147,7 @@ impl PimpleSolver {
                 continue;
             }
             let cells: Vec<f64> = u_old.iter().map(|v| v[k]).collect();
-            let mut bc = self.u.boundary_coeffs(&g, k);
+            let mut bc = self.u.boundary_coeffs(g, k);
             if extrap.is_some() && !bc_extrapolated.is_empty() {
                 // BDF2: the partner value of the periodic faces is extrapolated like the convected velocity,
                 // otherwise the explicit coupling across the periodic faces is only first order in time
@@ -163,13 +179,13 @@ impl PimpleSolver {
                 _ => cells.clone(),
             };
             let grad = if s.convection.needs_gradient() || s.non_orth_correctors > 0 {
-                Some(least_squares(&g, &conv_cells, &bv))
+                Some(least_squares(g, &conv_cells, &bv))
             } else {
                 None
             };
-            let mut m = convection(&g, &phi_conv, &conv_cells, &bc, s.convection, grad.as_deref());
-            m.add(&laplacian(&g, &gamma_nu, &bc, grad.as_deref()));
-            let m = add_ddt(s.time_scheme, m, &vol, dt, &self.hist_u[k]);
+            let mut m = convection(g, &phi_conv, &conv_cells, &bc, s.convection, grad.as_deref());
+            m.add(&laplacian(g, gamma_nu, &bc, grad.as_deref()));
+            let m = add_ddt(s.time_scheme, m, vol, dt, &self.hist_u[k]);
             let mut sys = m;
             if fs.incremental {
                 for c in 0..n {
@@ -183,40 +199,15 @@ impl PimpleSolver {
                 self.u.values[c][k] = x[c];
             }
         }
+        res_u
+    }
 
-        // ---- intermediate flux ---------------------------------------------
-        let ustar = self.u.values.clone();
-        let hb = boundary_hby_a(&g, &pbc, &ub_phys, &ustar);
-        let mut phi_star = face_flux(&g, &ustar, &hb);
-        if fs.incremental {
-            let p = &self.p.values;
-            let nei = mesh.neighbour();
-            for f in 0..mesh.n_faces() {
-                if g.empty[f] {
-                    continue;
-                }
-                if f < n_int {
-                    let w = g.weights[f];
-                    let gf = [0, 1, 2].map(|i| w * grad_p[own[f]][i] + (1.0 - w) * grad_p[nei[f]][i]);
-                    phi_star[f] += dte * (vec3::dot(gf, sf[f]) - g.lap_coeff[f] * (p[nei[f]] - p[own[f]]));
-                } else {
-                    let i = f - n_int;
-                    if let Some(gp) = pbc.coupled[i] {
-                        let a = pbc.coeffs[i].a;
-                        let gf = [0, 1, 2].map(|k| a * grad_p[own[f]][k] + (1.0 - a) * grad_p[own[gp]][k]);
-                        let span = g.dn[i] + g.dn[gp - n_int];
-                        let r = vec3::dot(gf, sf[f]) - vec3::norm(sf[f]) * (p[own[gp]] - p[own[f]]) / span;
-                        phi_star[f] += dte * r;
-                    } else if !pbc.fixed_u[i] {
-                        let co = &pbc.coeffs[i];
-                        phi_star[f] +=
-                            dte * (vec3::dot(grad_p[own[f]], sf[f]) - vec3::norm(sf[f]) * co.gradient(p[own[f]]));
-                    }
-                }
-            }
-        }
-
-        // ---- the one Poisson solve and the projection ------------------------
+    /// The one Poisson solve of a fractional step and the projection of the intermediate velocity `ustar` and flux
+    /// `phi_star`; returns the pressure residual and iterations.
+    fn fractional_projection(&mut self, cx: &FracCtx, phi_star: &[f64], ustar: &[Vec3]) -> (f64, usize) {
+        let (g, s, fs, dte, pbc, pbc_h, ub_phys) = (cx.g, cx.s, cx.fs, cx.dte, cx.pbc, cx.pbc_h, cx.ub_phys);
+        let n = g.n_cells();
+        let mesh = &g.mesh;
         let gamma_p = vec![dte; mesh.n_faces()];
         let (bc_q, p_ref) = if fs.incremental {
             (&pbc_h, (s.p_ref.0, 0.0))
@@ -236,26 +227,26 @@ impl PimpleSolver {
             self.p.values.clone()
         };
         let (res_p, p_iters, _) = solve_pressure(
-            &g,
+            g,
             &gamma_p,
             bc_q,
-            &phi_star,
+            phi_star,
             &mut q,
             &controls,
             crate::pressure::PressureTerms::default(),
         );
         self.phi = corrected_flux(
-            &g,
+            g,
             &gamma_p,
             bc_q,
-            &phi_star,
+            phi_star,
             &q,
-            &ub_phys,
+            ub_phys,
             NonOrthFlux::least_squares(s.non_orth_correctors > 0),
             None,
         );
-        let bq = boundary_values_pbc(&g, bc_q, &q);
-        let grad_q = green_gauss(&g, &q, &bq, 0);
+        let bq = boundary_values_pbc(g, bc_q, &q);
+        let grad_q = green_gauss(g, &q, &bq, 0);
         for c in 0..n {
             for k in 0..3 {
                 if g.active[k] {
@@ -272,31 +263,61 @@ impl PimpleSolver {
             self.p.values = q.clone();
             self.fs_q = q;
         }
-
-        // ---- finish the step -------------------------------------------------
-        let courant = max_courant(&g, &self.phi, dt);
-        if let Some(info) = self.guard_end(dt, courant, (res_u, res_p, p_iters)) {
-            return info;
-        }
-        for k in 0..3 {
-            let new: Vec<f64> = self.u.values.iter().map(|v| v[k]).collect();
-            self.hist_u[k].push(new, dt);
-        }
-        self.phi_hist.push(self.phi.clone(), dt);
-        self.time += dt;
-        let cont = divergence(&g, &self.phi).iter().fold(0.0f64, |a, &b| a.max(b.abs()));
-        let area_scale = sf.iter().map(|s| vec3::norm(*s)).fold(0.0, f64::max);
-        let info = StepInfo {
-            step: self.step_no,
-            time: self.time,
-            dt,
-            courant,
-            continuity: cont / area_scale.max(1e-300),
-            res_u,
-            res_p,
-            p_iters,
-        };
-        self.history.push(info);
-        info
+        (res_p, p_iters)
     }
+}
+
+/// The old-level data that the phases of one fractional step share.
+struct FracCtx<'a> {
+    g: &'a FvGeometry,
+    s: &'a PimpleSettings,
+    fs: FractionalSettings,
+    dt: f64,
+    /// The effective step `dt / c0` the pressure acts over.
+    dte: f64,
+    /// The extrapolation ratio of the two-level scheme (`None` for a one-level scheme).
+    extrap: Option<f64>,
+    pbc: &'a PressureBc,
+    pbc_h: &'a PressureBc,
+    grad_p: &'a [Vec3],
+    ub_phys: &'a [Vec3],
+}
+
+/// The face flux of the intermediate velocity `ustar` (with the old-level pressure terms of the incremental form, `p`
+/// the old-level pressure).
+fn intermediate_flux(cx: &FracCtx, ustar: &[Vec3], p: &[f64]) -> Vec<f64> {
+    let (g, fs, dte, pbc, grad_p, ub_phys) = (cx.g, cx.fs, cx.dte, cx.pbc, cx.grad_p, cx.ub_phys);
+    let mesh = &g.mesh;
+    let n_int = g.n_internal;
+    let own = mesh.owner();
+    let sf = mesh.face_area_vectors();
+    let hb = boundary_hby_a(g, pbc, ub_phys, ustar);
+    let mut phi_star = face_flux(g, ustar, &hb);
+    if fs.incremental {
+        let nei = mesh.neighbour();
+        for f in 0..mesh.n_faces() {
+            if g.empty[f] {
+                continue;
+            }
+            if f < n_int {
+                let w = g.weights[f];
+                let gf = [0, 1, 2].map(|i| w * grad_p[own[f]][i] + (1.0 - w) * grad_p[nei[f]][i]);
+                phi_star[f] += dte * (vec3::dot(gf, sf[f]) - g.lap_coeff[f] * (p[nei[f]] - p[own[f]]));
+            } else {
+                let i = f - n_int;
+                if let Some(gp) = pbc.coupled[i] {
+                    let a = pbc.coeffs[i].a;
+                    let gf = [0, 1, 2].map(|k| a * grad_p[own[f]][k] + (1.0 - a) * grad_p[own[gp]][k]);
+                    let span = g.dn[i] + g.dn[gp - n_int];
+                    let r = vec3::dot(gf, sf[f]) - vec3::norm(sf[f]) * (p[own[gp]] - p[own[f]]) / span;
+                    phi_star[f] += dte * r;
+                } else if !pbc.fixed_u[i] {
+                    let co = &pbc.coeffs[i];
+                    phi_star[f] +=
+                        dte * (vec3::dot(grad_p[own[f]], sf[f]) - vec3::norm(sf[f]) * co.gradient(p[own[f]]));
+                }
+            }
+        }
+    }
+    phi_star
 }
