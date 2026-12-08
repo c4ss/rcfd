@@ -636,6 +636,11 @@ impl HighOrderMask {
         }
         m
     }
+
+    /// The per-face masks of the `conv` and `lap` regions.
+    fn face_masks(&self, geom: &FvGeometry) -> (Vec<bool>, Vec<bool>) {
+        (Self::face_mask(geom, &self.conv), Self::face_mask(geom, &self.lap))
+    }
 }
 
 /// Diagnostic hook of [`SimpleSolver::conv_gradient_hook`]: (component, cell values, boundary values, convection gradient).
@@ -662,9 +667,16 @@ pub(crate) fn component_diagonal_h(
     }
 }
 
-/// The residual of one momentum component under the norm `norm`; the parts of the scaled norms are collected in `scaled_parts`.
-fn momentum_residual(norm: ResidualNorm, sys: &FvMatrix, cells: &[f64], scaled_parts: &mut Vec<ResidualParts>) -> f64 {
-    if norm == ResidualNorm::Reference {
+/// The residual of one momentum component under the norm `norm`; the parts of the scaled norms (and of every norm with `record`,
+/// `SimpleSolver::record_parts`) are collected in `scaled_parts`.
+fn momentum_residual(
+    norm: ResidualNorm,
+    sys: &FvMatrix,
+    cells: &[f64],
+    scaled_parts: &mut Vec<ResidualParts>,
+    record: bool,
+) -> f64 {
+    if norm == ResidualNorm::Reference && !record {
         normalised_residual(sys, cells)
     } else {
         let parts = residual_parts(sys, cells);
@@ -1023,10 +1035,6 @@ impl SimpleSolver {
 
     /// The assembled momentum matrix of velocity component `k` (convection, Laplacian, sinks, immersed forcing, pseudo time,
     /// relaxation) and the least-squares gradient of the component, when the scheme or the correctors need one.
-    #[allow(
-        clippy::too_many_arguments,
-        reason = "the test-only high-order masks of ADR 0175 ride along"
-    )]
     fn momentum_matrix(
         &mut self,
         g: &FvGeometry,
@@ -1036,8 +1044,8 @@ impl SimpleSolver {
         (k, partners): (usize, &[(usize, Vec3, Vec3)]),
         gamma_nu: &[f64],
         pseudo_dt: Option<&[f64]>,
-        ho_masks: Option<&(Vec<bool>, Vec<bool>)>,
     ) -> FvMatrix {
+        let ho_masks = self.high_order_mask_test_only.as_ref().map(|m| m.face_masks(g));
         let n = g.n_cells();
         let vol = g.mesh.cell_volumes();
         let grad = if s.convection.needs_gradient() || s.non_orth_correctors > 0 {
@@ -1066,7 +1074,7 @@ impl SimpleSolver {
             hook(k, cells, bvals, &mut v);
             limited = Some(v);
         }
-        let mut m = match ho_masks {
+        let mut m = match &ho_masks {
             None => convection(
                 g,
                 phi_conv,
@@ -1085,26 +1093,9 @@ impl SimpleSolver {
                 fc,
             ),
         };
-        match self.deferred_correction_relaxation_test_only {
-            None => self.dc_state[k].clear(),
-            Some(beta) => {
-                let m_up = convection(g, phi_conv, cells, bc, ConvScheme::Upwind, None);
-                let first = self.dc_state[k].len() != n;
-                let mut c_new = vec![0.0; n];
-                for c in 0..n {
-                    let cu = m.b[c] - m_up.b[c];
-                    c_new[c] = if first {
-                        cu
-                    } else {
-                        self.dc_state[k][c] + beta * (cu - self.dc_state[k][c])
-                    };
-                    m.b[c] = m_up.b[c] + c_new[c];
-                }
-                self.dc_state[k] = c_new;
-            }
-        }
+        self.relax_deferred_correction(g, (cells, bc), phi_conv, k, &mut m);
         lag_boundary_inflow(g, phi_conv, cells, bc, &mut m);
-        match ho_masks {
+        match &ho_masks {
             // the gradient options of the momentum Laplacian (`None`: the plain Laplacian)
             None => m.add(&laplacian_opt(
                 g,
@@ -1146,6 +1137,36 @@ impl SimpleSolver {
         m
     }
 
+    /// `deferred_correction_relaxation_test_only` on the convection matrix `m` of component `k`.
+    fn relax_deferred_correction(
+        &mut self,
+        g: &FvGeometry,
+        (cells, bc): (&[f64], &[crate::bc::FaceCoeffs]),
+        phi_conv: &[f64],
+        k: usize,
+        m: &mut FvMatrix,
+    ) {
+        let n = g.n_cells();
+        match self.deferred_correction_relaxation_test_only {
+            None => self.dc_state[k].clear(),
+            Some(beta) => {
+                let m_up = convection(g, phi_conv, cells, bc, ConvScheme::Upwind, None);
+                let first = self.dc_state[k].len() != n;
+                let mut c_new = vec![0.0; n];
+                for c in 0..n {
+                    let cu = m.b[c] - m_up.b[c];
+                    c_new[c] = if first {
+                        cu
+                    } else {
+                        self.dc_state[k][c] + beta * (cu - self.dc_state[k][c])
+                    };
+                    m.b[c] = m_up.b[c] + c_new[c];
+                }
+                self.dc_state[k] = c_new;
+            }
+        }
+    }
+
     /// The momentum predictor: the velocity solved with the old pressure gradient, the diagonal sums and the H operator.
     fn momentum_predictor(
         &mut self,
@@ -1168,7 +1189,6 @@ impl SimpleSolver {
         let mut h1 = vec![0.0; n];
         let mut n_active = 0.0;
         let mut res_u: f64 = 0.0;
-        let mut parts_now: Vec<ResidualParts> = Vec::new();
         let mut scaled_parts: Vec<ResidualParts> = Vec::new();
         let mut comp_diag: Vec<Vec<f64>> = vec![Vec::new(); 3];
         let mut comp_x: Vec<Vec<f64>> = vec![Vec::new(); 3];
@@ -1181,12 +1201,6 @@ impl SimpleSolver {
         } else {
             Vec::new()
         };
-        let ho_masks: Option<(Vec<bool>, Vec<bool>)> = self.high_order_mask_test_only.as_ref().map(|m| {
-            (
-                HighOrderMask::face_mask(g, &m.conv),
-                HighOrderMask::face_mask(g, &m.lap),
-            )
-        });
         for k in 0..3 {
             if !g.active[k] {
                 continue;
@@ -1203,7 +1217,6 @@ impl SimpleSolver {
                 (k, &partners),
                 gamma_nu,
                 pseudo_dt,
-                ho_masks.as_ref(),
             );
             if self.component_diag_correction {
                 comp_diag[k].clone_from(&m.a.diag);
@@ -1233,18 +1246,7 @@ impl SimpleSolver {
                     sys.b[c] += vol[c] * bf.cell[c][k];
                 }
             }
-            let r_k = if self.record_parts {
-                let parts = residual_parts(&sys, &cells);
-                parts_now.push(parts);
-                scaled_parts.push(parts);
-                match self.residual_norm {
-                    ResidualNorm::Reference => normalised_residual(&sys, &cells),
-                    ResidualNorm::Backward => parts.res_bwd(),
-                    ResidualNorm::Scaled => 0.0,
-                }
-            } else {
-                momentum_residual(self.residual_norm, &sys, &cells, &mut scaled_parts)
-            };
+            let r_k = momentum_residual(self.residual_norm, &sys, &cells, &mut scaled_parts, self.record_parts);
             res_u = nan_max(res_u, r_k);
             let mut x = cells;
             sys.solve(&mut x, &s.momentum_solver);
@@ -1269,15 +1271,15 @@ impl SimpleSolver {
             let n_max = scaled_parts.iter().map(|p| p.num).fold(0.0, nan_max);
             res_u = n_max / (s_max + 1e-30);
         }
+        if self.record_parts {
+            self.parts_history.push(scaled_parts);
+        }
         for c in 0..n {
             a_p[c] /= n_active;
             h1[c] /= n_active;
         }
         if self.component_diag_correction {
             component_diagonal_h(g, &a_p, (&comp_diag, &comp_x), &mut h);
-        }
-        if self.record_parts {
-            self.parts_history.push(parts_now);
         }
         MomentumParts { a_p, h, h1, res_u }
     }
