@@ -772,10 +772,10 @@ impl TurbulenceModel {
 
     /// The case name of the model (`k_epsilon`, `k_omega_sst`, ...), or the plugin's registry key.
     pub fn key(&self) -> &str {
-        match self {
-            T::Plugin(p) => p.key(),
-            m => m.kind().map_or("", ModelKind::name),
+        if let T::Plugin(p) = self {
+            return p.key();
         }
+        self.kind().map_or("", ModelKind::name)
     }
 
     /// One sweep on the velocity `u` and flux `phi`; returns the largest relative change of the eddy viscosity.
@@ -1065,7 +1065,7 @@ pub trait PluginModel: Send {
     fn begin_step(&mut self, _dt: f64) {}
     /// A transient step of size `dt` with the momentum's time scheme; the default calls [`PluginModel::begin_step`].
     fn begin_time_step(&mut self, dt: f64, _scheme: TimeScheme) {
-        self.begin_step(dt)
+        self.begin_step(dt);
     }
     /// Does the model sweep at the start of every outer iteration of `pimple`? Default `false`.
     fn updates_in_outer_iterations(&self) -> bool {
@@ -1104,7 +1104,7 @@ fn registry() -> std::sync::MutexGuard<'static, Vec<Entry>> {
     static REG: OnceLock<Mutex<Vec<Entry>>> = OnceLock::new();
     REG.get_or_init(Default::default)
         .lock()
-        .unwrap_or_else(|e| e.into_inner())
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 /// Register (or replace) a model under `key`; a built-in key is replaced too.

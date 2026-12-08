@@ -197,18 +197,18 @@ impl Bc {
 
     /// Faces of this condition are excluded from all operators (2D reduction).
     pub fn is_empty(&self) -> bool {
-        match self {
-            Bc::Custom(b) => b.is_empty(),
-            b => matches!(b, Bc::Empty),
+        if let Bc::Custom(b) = self {
+            return b.is_empty();
         }
+        matches!(self, Bc::Empty)
     }
 
     /// The condition couples to the periodic partner patch.
     pub fn is_coupled(&self) -> bool {
-        match self {
-            Bc::Custom(b) => b.is_coupled(),
-            b => matches!(b, Bc::Periodic),
+        if let Bc::Custom(b) = self {
+            return b.is_coupled();
         }
+        matches!(self, Bc::Periodic)
     }
 }
 
