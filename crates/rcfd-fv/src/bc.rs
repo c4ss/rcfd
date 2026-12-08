@@ -89,6 +89,38 @@ pub enum Bc {
     Marshak(crate::radiation::MarshakWall),
     /// Convective and radiative heat loss through a wall.
     ConvectiveWall(crate::thermal_bc::ConvectiveWall),
+    /// A user condition.
+    Custom(Box<dyn CustomBc>),
+}
+
+/// A user boundary condition: the coefficients of its faces, put on a patch as [`Bc::Custom`].
+pub trait CustomBc: Send + Sync + std::fmt::Debug {
+    /// Short type name.
+    fn type_name(&self) -> &'static str;
+    /// Coefficients for component `comp` (0 for scalars).
+    fn coeffs(&self, ctx: &BcCtx, comp: usize) -> FaceCoeffs;
+    /// Faces of this condition are excluded from all operators (2D reduction).
+    fn is_empty(&self) -> bool {
+        false
+    }
+    /// The condition couples to the periodic partner patch.
+    fn is_coupled(&self) -> bool {
+        false
+    }
+    /// Clone into a box.
+    fn clone_box(&self) -> Box<dyn CustomBc>;
+}
+
+impl Clone for Box<dyn CustomBc> {
+    fn clone(&self) -> Self {
+        self.clone_box()
+    }
+}
+
+impl From<Box<dyn CustomBc>> for Bc {
+    fn from(b: Box<dyn CustomBc>) -> Bc {
+        Bc::Custom(b)
+    }
 }
 
 const ZERO_GRADIENT: FaceCoeffs = FaceCoeffs {
@@ -159,17 +191,24 @@ impl Bc {
             }
             Bc::Marshak(m) => m.coeffs(ctx),
             Bc::ConvectiveWall(w) => w.coeffs(ctx),
+            Bc::Custom(b) => b.coeffs(ctx, comp),
         }
     }
 
     /// Faces of this condition are excluded from all operators (2D reduction).
     pub fn is_empty(&self) -> bool {
-        matches!(self, Bc::Empty)
+        match self {
+            Bc::Custom(b) => b.is_empty(),
+            b => matches!(b, Bc::Empty),
+        }
     }
 
     /// The condition couples to the periodic partner patch.
     pub fn is_coupled(&self) -> bool {
-        matches!(self, Bc::Periodic)
+        match self {
+            Bc::Custom(b) => b.is_coupled(),
+            b => matches!(b, Bc::Periodic),
+        }
     }
 }
 
@@ -421,6 +460,26 @@ mod tests {
             partner: None,
             is_vector: false,
         }
+    }
+
+    #[test]
+    fn custom_condition_via_trait() {
+        #[derive(Debug, Clone)]
+        struct Robin;
+        impl CustomBc for Robin {
+            fn type_name(&self) -> &'static str {
+                "robin"
+            }
+            fn coeffs(&self, ctx: &BcCtx, _: usize) -> FaceCoeffs {
+                FaceCoeffs::from_value(0.25, 1.0, ctx.dn)
+            }
+            fn clone_box(&self) -> Box<dyn CustomBc> {
+                Box::new(self.clone())
+            }
+        }
+        let b = Bc::from(Box::new(Robin) as Box<dyn CustomBc>);
+        let b2 = b.clone();
+        assert_eq!(b2.coeffs(&ctx(), 0).value(4.0), 2.0);
     }
 
     #[test]
