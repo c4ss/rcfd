@@ -404,6 +404,16 @@ fn s1p_scope_of_the_laminar_runs() {
             swap_law("[properties.conductivity]\nlaw = \"polynomial\"\ncoefficients = [0.05]\n"),
             &["properties.viscosity"][..],
         ),
+        (
+            "CH plugin pair",
+            with_model(
+                &ch("", &pair, SIMPLEC),
+                "model = \"plugin\"
+plugin = \"k_epsilon\"
+",
+            ),
+            &["plugin"][..],
+        ),
     ];
     for (id, text, words) in &refused {
         let e = static_errors_in(text);

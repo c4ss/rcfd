@@ -1162,6 +1162,9 @@ recommended = { minimum = 3.0, maximum = 5.0, source = "P. R. Spalart and C. L. 
 [keys."turbulence.omega_initial"]
 advanced = "Explicit start values; by default they come from the start intensity and viscosity ratio."
 
+[keys."turbulence.plugin"]
+advanced = "For a registered plugin model only."
+
 [keys."turbulence.realizable_a0"]
 advanced = "A model constant; change it only to reproduce a published set-up."
 

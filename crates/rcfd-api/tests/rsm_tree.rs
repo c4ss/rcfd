@@ -152,6 +152,23 @@ fn c6_tree_decay_against_discrete_recursion() {
 }
 
 #[test]
+fn c6_plugin_key_equals_model_key() {
+    let a = run(&case(&[]), 200);
+    let b = run(
+        &case(&[
+            ("turbulence.model", json!("plugin")),
+            ("turbulence.plugin", json!("rsm")),
+        ]),
+        200,
+    );
+    for f in ["k", "epsilon", "nut", "ux", "p"] {
+        let (x, y) = (a.field(f).unwrap(), b.field(f).unwrap());
+        assert_eq!(x, y, "field {f}");
+    }
+    println!("C6: plugin = \"rsm\" equals model = \"rsm\" bit for bit (k, epsilon, nut, ux, p)");
+}
+
+#[test]
 fn c6_located_errors() {
     // steady algorithm
     let d = diags(&case(&[("solver.algorithm", json!("simple"))]));

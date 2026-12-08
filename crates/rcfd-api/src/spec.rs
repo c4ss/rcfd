@@ -139,6 +139,9 @@ pub enum Turbulence {
     MixingLength,
     /// Reynolds stress transport.
     Rsm(PressureStrain),
+    /// A built-in model by its key `turbulence.plugin`, without the case's wall options and with the coefficients of
+    /// `turbulence.plugin_coefficients`.
+    Plugin(String),
 }
 
 impl std::fmt::Display for Turbulence {
@@ -166,6 +169,7 @@ impl Turbulence {
             "rsm" => {
                 Self::Rsm(PressureStrain::parse(&r.s("turbulence.rsm.pressure_strain")).unwrap_or(PressureStrain::Ssg))
             }
+            "plugin" => Self::Plugin(r.s("turbulence.plugin")),
             _ => return None,
         })
     }
@@ -180,17 +184,26 @@ impl Turbulence {
             Self::Wale => "wale",
             Self::MixingLength => "mixing_length",
             Self::Rsm(_) => "rsm",
+            Self::Plugin(_) => "plugin",
         }
     }
     /// Any model but laminar.
     pub fn enabled(&self) -> bool {
         *self != Self::Laminar
     }
-    /// The library model, `None` for laminar.
+    /// The model key: the plugin key for a plugin, else the settings name.
+    pub fn key(&self) -> &str {
+        match self {
+            Self::Plugin(k) => k,
+            m => m.name(),
+        }
+    }
+    /// The library model, `None` for laminar and for a plugin key that names no built-in model.
     pub fn kind(&self) -> Option<rcfd_fv::turb::ModelKind> {
         use rcfd_fv::turb::ModelKind as K;
         Some(match self {
             Self::Laminar => return None,
+            Self::Plugin(k) => return K::ALL.into_iter().find(|m| m.name() == k),
             Self::KEpsilon(_) => K::KEpsilon,
             Self::KOmegaSst => K::KOmegaSst,
             Self::SpalartAllmaras { .. } => K::SpalartAllmaras,
@@ -200,9 +213,9 @@ impl Turbulence {
             Self::Rsm(_) => K::Rsm,
         })
     }
-    /// The Reynolds stress model.
+    /// The Reynolds stress model, by name or as the plugin key `rsm`.
     pub fn is_rsm(&self) -> bool {
-        matches!(self, Self::Rsm(_))
+        self.key() == "rsm"
     }
     /// A subgrid-scale model (smagorinsky, wale).
     pub fn is_sgs(&self) -> bool {

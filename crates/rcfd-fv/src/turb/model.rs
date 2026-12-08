@@ -892,7 +892,7 @@ impl TurbulenceModel {
                 Ok(())
             }
             T::KOmegaSst(m) => apply_sst(o, &mut m.m).map_err(|e| e.to_string()),
-            _ => Ok(()),
+            T::SpalartAllmaras(_) | T::Sgs(_) | T::MixingLength(_) | T::Rsm(_) => Ok(()),
         }
     }
 
@@ -915,7 +915,7 @@ impl TurbulenceModel {
             T::KEpsilon(m) => m.m.begin_step(dt, scheme),
             T::KOmegaSst(m) => m.m.begin_step(dt, scheme),
             T::SpalartAllmaras(m) if m.des == DesMode::Off => m.begin_time_step(dt, scheme),
-            _ => self.begin_step(dt),
+            T::SpalartAllmaras(_) | T::Sgs(_) | T::MixingLength(_) | T::Rsm(_) => self.begin_step(dt),
         }
     }
 
@@ -925,7 +925,7 @@ impl TurbulenceModel {
         match self {
             T::KEpsilon(_) | T::KOmegaSst(_) => true,
             T::SpalartAllmaras(m) => m.des == DesMode::Off,
-            _ => false,
+            T::Sgs(_) | T::MixingLength(_) | T::Rsm(_) => false,
         }
     }
 
@@ -948,7 +948,7 @@ impl TurbulenceModel {
     pub fn momentum_source(&self, u: &VectorField) -> Option<Vec<[f64; 3]>> {
         match self {
             T::Rsm(m) => Some(m.momentum_source(u)),
-            _ => None,
+            T::KEpsilon(_) | T::KOmegaSst(_) | T::SpalartAllmaras(_) | T::Sgs(_) | T::MixingLength(_) => None,
         }
     }
 
@@ -960,13 +960,13 @@ impl TurbulenceModel {
             T::KEpsilon(m) => m.m.gradient = opts,
             T::KOmegaSst(m) => m.m.gradient = opts,
             T::SpalartAllmaras(m) => m.gradient = opts,
-            _ if opts.is_some() => {
+            T::Sgs(_) | T::MixingLength(_) | T::Rsm(_) if opts.is_some() => {
                 return Err(format!(
                     "the turbulence model '{}' has no transport equation whose diffusion term takes the gradient options (they act on k_epsilon, k_omega_sst and spalart_allmaras)",
                     self.key()
                 ))
             }
-            _ => {}
+            T::Sgs(_) | T::MixingLength(_) | T::Rsm(_) => {}
         }
         Ok(())
     }

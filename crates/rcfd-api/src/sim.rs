@@ -4791,7 +4791,7 @@ impl Simulation {
             return Err(Error::InvalidValue {
                 path: name.into(),
                 reason: format!(
-                    "field '{name}' needs a turbulence model (turbulence.model = \"k_epsilon\", \"k_omega_sst\", \"spalart_allmaras\", \"smagorinsky\", \"wale\", \"mixing_length\" or \"rsm\")"
+                    "field '{name}' needs a turbulence model (turbulence.model = \"k_epsilon\", \"k_omega_sst\", \"spalart_allmaras\", \"smagorinsky\", \"wale\", \"mixing_length\" or \"plugin\")"
                 ),
             });
         }
@@ -5356,11 +5356,12 @@ impl Simulation {
                 let y = t.y_plus_faces();
                 json!({
                     "model": self.case.spec().turbulence.name(),
-                    "key": self.case.spec().turbulence.name(),
+                    "key": self.case.spec().turbulence.key(),
                     "variant": match &self.case.spec().turbulence {
                         Turbulence::KOmegaSst => "menter_2003".to_string(),
                         Turbulence::SpalartAllmaras { .. } => "sa_noft2".to_string(),
                         m @ (Turbulence::Smagorinsky | Turbulence::Wale | Turbulence::MixingLength) => m.name().to_string(),
+                        Turbulence::Plugin(k) => k.clone(),
                         _ => get_s(&self.case, "turbulence.variant"),
                     },
                     "wall_patches": t.walls,

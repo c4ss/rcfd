@@ -241,7 +241,16 @@ fn base(key: &str, solver: &str) -> String {
         "wale" => ch_with("model = \"wale\"\n", UNIFORM, "", solver),
         "mixing_length" => ch_with("model = \"mixing_length\"\nlength_scale = 1.0\n", UNIFORM, "", solver),
         "rsm" => rsm_box(solver),
-        other => panic!("no model '{other}'"),
+        other => ch_with(
+            &format!(
+                "model = \"plugin\"
+plugin = \"{other}\"
+"
+            ),
+            UNIFORM,
+            "",
+            solver,
+        ),
     }
 }
 

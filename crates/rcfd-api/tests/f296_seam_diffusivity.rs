@@ -91,11 +91,18 @@ fn s1_scope_of_the_seam_diffusivity_for_every_model() {
         "S1': accepted: {}",
         accepted.iter().map(|a| a.0).collect::<Vec<_>>().join(", ")
     );
-    let refused = [(
-        "CH laminar pair",
-        with_model(&ch("", &pair, SIMPLEC), "model = \"laminar\"\n"),
-        "rheology",
-    )];
+    let refused = [
+        (
+            "CH laminar pair",
+            with_model(&ch("", &pair, SIMPLEC), "model = \"laminar\"\n"),
+            "rheology",
+        ),
+        (
+            "CH plugin pair",
+            with_model(&ch("", &pair, SIMPLEC), "model = \"plugin\"\nplugin = \"k_epsilon\"\n"),
+            "plugin",
+        ),
+    ];
     for (id, text, word) in &refused {
         let e = static_errors(text);
         let Some((_, msg)) = e.iter().find(|(p, _)| p == KEY) else {
