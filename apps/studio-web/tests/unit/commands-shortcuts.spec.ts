@@ -1,5 +1,5 @@
-// The one shortcut table: no two shortcuts collide within a scope (or across scopes that are live
-// together), none takes a key the Electron menu, Chromium, Windows or another Studio item ( undo and redo
+// The one shortcut table (F-831; G20, G8): no two shortcuts collide within a scope (or across scopes that are live
+// together), none takes a key the Electron menu, Chromium, Windows or another Studio item (F-829 undo and redo, F-810
 // the time panel) holds, the keys the surfaces bind are the ones the table lists, and chords are read the same way on
 // every keyboard layout. The running Electron menu is checked against the table by tests/e2e/commands.spec.ts.
 import { expect, test } from '@playwright/test';
@@ -38,9 +38,9 @@ test.describe('no two shortcuts collide', () => {
     expect(shortcutConflicts()).toEqual([]);
   });
 
-  test('no shortcut of the Studio takes a reserved key, in any scope', () => {
+  test('no shortcut of F-831 takes a reserved key, in any scope', () => {
     const reserved = new Set(SHORTCUTS.filter((s) => s.reserved).map((s) => s.keys));
-    const own = SHORTCUTS.filter((s) => !s.reserved);
+    const own = SHORTCUTS.filter((s) => s.owner === 'F-831' && !s.reserved);
     expect(own.length).toBeGreaterThan(10);
     for (const s of own.filter((x) => x.scope === 'global')) expect(reserved.has(s.keys), s.keys).toBe(false);
     for (const s of own) {
@@ -55,11 +55,11 @@ test.describe('no two shortcuts collide', () => {
     }
   });
 
-  test('undo and redo and the time panel keys are reserved', () => {
-    const kept = (keys: string, scope: Shortcut['scope']) =>
-      expect(SHORTCUTS.find((s) => s.keys === keys && s.scope === scope && s.reserved), `${keys} ${scope}`).toBeTruthy();
-    for (const k of ['Ctrl+Z', 'Ctrl+Shift+Z', 'Ctrl+Y']) kept(k, 'global');
-    for (const k of ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End']) kept(k, 'time-panel');
+  test('F-829’s undo and redo and F-810’s time panel keys are reserved', () => {
+    const kept = (keys: string, scope: Shortcut['scope'], owner: string) =>
+      expect(SHORTCUTS.find((s) => s.keys === keys && s.scope === scope && s.reserved && s.owner === owner), `${keys} ${scope}`).toBeTruthy();
+    for (const k of ['Ctrl+Z', 'Ctrl+Shift+Z', 'Ctrl+Y']) kept(k, 'global', 'F-829');
+    for (const k of ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End']) kept(k, 'time-panel', 'F-810');
   });
 
   test('the Chromium and Electron defaults the Studio keeps are reserved (reload, developer tools, zoom, clipboard, focus)', () => {
@@ -70,13 +70,13 @@ test.describe('no two shortcuts collide', () => {
   });
 
   test('the check catches each kind of collision, and allows scopes that are never live together', () => {
-    const base: Shortcut = { keys: 'Ctrl+K', scope: 'global', does: 'Open the command palette', command: 'palette.open' };
+    const base: Shortcut = { keys: 'Ctrl+K', scope: 'global', does: 'Open the command palette', command: 'palette.open', owner: 'F-831' };
     const add = (s: Partial<Shortcut>) => shortcutConflicts([base, ...SHORTCUTS.filter((x) => x.keys !== 'Ctrl+K'), { ...base, ...s, does: 'the new one' }]);
     expect(add({ keys: 'Ctrl+K' })).toHaveLength(1); // the same chord twice in one scope
     expect(add({ keys: 'Ctrl+K', scope: 'case-editor' })).toHaveLength(1); // a surface's key under a global one
     expect(add({ keys: 'Ctrl+R' })).toHaveLength(1); // the Electron menu's reload
-    expect(add({ keys: 'Ctrl+Z' })).toHaveLength(1); // 's undo
-    expect(add({ keys: 'Home', scope: 'time-panel' })).toHaveLength(1); // 's scrub to the start
+    expect(add({ keys: 'Ctrl+Z' })).toHaveLength(1); // F-829's undo
+    expect(add({ keys: 'Home', scope: 'time-panel' })).toHaveLength(1); // F-810's scrub to the start
     expect(add({ keys: 'Ctrl+ArrowLeft', scope: 'case-editor' })).toHaveLength(1); // a text field's word move
     expect(add({ keys: 'Escape', scope: 'palette' })).toHaveLength(1); // the palette's own Escape
     expect(add({ keys: 'Enter', scope: 'field-view' })).toEqual([]); // field view and palette are never live together
@@ -97,7 +97,7 @@ test.describe('the table is the one the window uses', () => {
   test('a command bound to a key exists in the palette, and each F-831 global key runs one', () => {
     const ids = new Set(paletteModel().map((e) => e.id));
     for (const s of SHORTCUTS) if (s.command !== null) expect(ids.has(s.command), `${s.keys} -> ${s.command}`).toBe(true);
-    for (const s of SHORTCUTS.filter((x) => !x.reserved && x.scope === 'global')) expect(s.command, s.keys).not.toBeNull();
+    for (const s of SHORTCUTS.filter((x) => x.owner === 'F-831' && x.scope === 'global')) expect(s.command, s.keys).not.toBeNull();
   });
 
   test('the palette host binds exactly the global shortcuts of the table', () => {
