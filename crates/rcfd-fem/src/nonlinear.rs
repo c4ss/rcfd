@@ -3508,7 +3508,22 @@ pub struct TimeLoading {
     pub motions: Vec<MotionHistory>,
 }
 
-impl TimeLoading {}
+impl TimeLoading {
+    /// No history.
+    pub fn new() -> TimeLoading {
+        TimeLoading::default()
+    }
+    /// With one more load history.
+    pub fn load(mut self, history: LoadHistory) -> TimeLoading {
+        self.loads.push(history);
+        self
+    }
+    /// With one more displacement history.
+    pub fn motion(mut self, history: MotionHistory) -> TimeLoading {
+        self.motions.push(history);
+        self
+    }
+}
 
 /// The quasi-static time-stepping driver: the model's dead loads and its prescribed displacements and `prescribed`,
 /// constant in time, applied at `t = 0` by one attempt of [`solve_from_at`] (the instantaneous response, the first

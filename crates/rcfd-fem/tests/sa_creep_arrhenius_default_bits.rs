@@ -5,7 +5,6 @@
 //! 15f1fee9 (`f581-scratch/b0-base.log`) and written into `EXPECTED` before any library code of F-581.
 
 mod common;
-use common::Loading;
 use common::{digest, digest_bytes};
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::loads::nodal_load_vector;

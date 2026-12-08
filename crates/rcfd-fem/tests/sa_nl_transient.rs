@@ -651,7 +651,7 @@ fn r0_r1_r2_g2_j2_bar_save_and_restore() {
             .flat_map(|s| {
                 s.values()
                     .chunks(rcfd_fem::mat_j2::STATE_SIZE)
-                    .map(|state| state[12])
+                    .map(rcfd_fem::mat_j2::equivalent_plastic_strain)
                     .collect::<Vec<f64>>()
             })
             .fold(0.0f64, f64::max);

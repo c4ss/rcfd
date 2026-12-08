@@ -6,7 +6,6 @@
 
 mod common;
 use common::digest;
-use common::Loading;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::loads::nodal_load_vector;
 use rcfd_fem::nl_transient::{Integrator as NlIntegrator, NlTransientOptions};

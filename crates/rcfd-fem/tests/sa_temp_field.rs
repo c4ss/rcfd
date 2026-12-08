@@ -8,7 +8,6 @@
 mod common;
 use common::motion_history;
 use common::rayleigh_from_ratio;
-use common::Loading;
 use common::{bits, dot};
 use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10};
 use rcfd_fem::constraint::Prescribed;

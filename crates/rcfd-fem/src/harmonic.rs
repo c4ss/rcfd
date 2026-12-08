@@ -365,6 +365,15 @@ impl HarmonicLoad {
         HarmonicLoad::real(nodal_load_vector(model, &[])?)
     }
 
+    /// A pattern scaled by a force harmonic: `pattern A e^{i phi}`.
+    pub fn from_harmonic(pattern: &[f64], harmonic: &ForceHarmonic) -> Result<HarmonicLoad> {
+        let (c, s) = harmonic.complex();
+        HarmonicLoad::new(
+            pattern.iter().map(|p| p * c).collect(),
+            pattern.iter().map(|p| p * s).collect(),
+        )
+    }
+
     /// The real part.
     pub fn re(&self) -> &[f64] {
         &self.re
@@ -594,6 +603,11 @@ impl HarmonicSolver {
     /// The damping terms `c_r = 2 zeta_r omega_r`.
     pub fn damping_coefficients(&self) -> &[f64] {
         &self.coefficients
+    }
+
+    /// Whether the static correction is added.
+    pub fn has_static_correction(&self) -> bool {
+        self.correction.is_some()
     }
 
     fn prepare(&self, load: &HarmonicLoad) -> Result<Prepared> {

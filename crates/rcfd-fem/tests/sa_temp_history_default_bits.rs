@@ -8,7 +8,6 @@
 
 mod common;
 use common::motion_history;
-use common::Loading;
 use common::{digest, digest_bytes, steel};
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::constraint::Prescribed;

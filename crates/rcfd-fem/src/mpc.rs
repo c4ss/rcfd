@@ -1818,3 +1818,39 @@ pub(crate) fn refuse_nonzero_values(model: &SolidModel, analysis: &str) -> Resul
     }
     Ok(())
 }
+
+/// Refuses, for the modal analysis, a linear constraint, a rigid set or an elastic support. The modal analysis solves
+/// these models on the transformation ([`modal_analysis_mpc`]) and no longer calls this function; it is kept for
+/// callers that must refuse them.
+pub fn refuse_in_modal(model: &SolidModel) -> Result<()> {
+    const PACKAGE: &str = "a follow-up of ADR 0296 (modal analysis on the transformation)";
+    for (index, c) in model.constraints().iter().enumerate() {
+        let location = match c {
+            Constraint::Linear { terms, .. } => {
+                let first = terms.first().map_or(0, |t| t.node);
+                format!("constraint {index}, first node {first}")
+            }
+            Constraint::RigidSet { set, .. } => format!("constraint {index}, node set '{set}'"),
+            Constraint::Displacement { .. } | Constraint::Cyclic { .. } => continue,
+        };
+        return Err(FemError::NotYetSupported {
+            item: "constraint",
+            variant: c.name(),
+            location,
+            package: PACKAGE,
+        });
+    }
+    if let Some((i, s)) = model.supports().iter().enumerate().next() {
+        let location = match s {
+            ElasticSupport::NodalSpring { set, .. } => format!("support {i}, node set '{set}'"),
+            ElasticSupport::Foundation { set, .. } => format!("support {i}, surface set '{set}'"),
+        };
+        return Err(FemError::NotYetSupported {
+            item: "support",
+            variant: s.name(),
+            location,
+            package: PACKAGE,
+        });
+    }
+    Ok(())
+}

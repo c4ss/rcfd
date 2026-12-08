@@ -63,6 +63,16 @@ pub struct Update {
     pub iterations: usize,
 }
 
+/// The creep strain of a state (Voigt, engineering shear).
+pub fn creep_strain(state: &[f64]) -> [f64; 6] {
+    [state[0], state[1], state[2], state[3], state[4], state[5]]
+}
+
+/// The equivalent creep strain of a state.
+pub fn equivalent_creep_strain(state: &[f64]) -> f64 {
+    state[6]
+}
+
 /// The weights of the tensor inner product in Voigt form (the shear components count twice).
 const W: [f64; 6] = [1.0, 1.0, 1.0, 2.0, 2.0, 2.0];
 
