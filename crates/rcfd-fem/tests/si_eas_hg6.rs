@@ -16,8 +16,12 @@ use rcfd_fem::nl_incompatible::{
     condensed_force_and_tangent, condensed_force_and_tangent_backtracked, enhanced_force_and_tangent_with,
     modes_and_strains_with, point_gradients,
 };
-use rcfd_fem::nonlinear::{solve, NewtonOptions, NonlinearResult};
+use rcfd_fem::nonlinear::{solve, tangent, NewtonOptions, NonlinearResult};
 use rcfd_fem::{Constraint, Material, SolidFormulation, SolidMesh, SolidModel};
+use rcfd_linalg::eigen::{count_below, lowest_eigenpairs, symmetric_eigen, SubspaceOptions};
+use rcfd_linalg::skyline::SkylineOrdering;
+use rcfd_linalg::CsrMatrix;
+use std::collections::BTreeSet;
 
 /// Measured values against their limits; every value is printed, the test fails at the end if any missed. A value that is
 /// not finite misses.
@@ -26,6 +30,36 @@ struct Checks(Vec<String>);
 impl Checks {
     fn new() -> Checks {
         Checks(Vec::new())
+    }
+    fn at_most(&mut self, name: &str, value: f64, limit: f64) {
+        let ok = value.is_finite() && value <= limit;
+        println!(
+            "{name}: {value:.4e} (limit <= {limit:e}) {}",
+            if ok { "met" } else { "MISSED" }
+        );
+        if !ok {
+            self.0.push(format!("{name} = {value:e} > {limit:e}"));
+        }
+    }
+    fn at_least(&mut self, name: &str, value: f64, limit: f64) {
+        let ok = value.is_finite() && value >= limit;
+        println!(
+            "{name}: {value:.4e} (limit >= {limit:e}) {}",
+            if ok { "met" } else { "MISSED" }
+        );
+        if !ok {
+            self.0.push(format!("{name} = {value:e} < {limit:e}"));
+        }
+    }
+    fn above(&mut self, name: &str, value: f64, limit: f64) {
+        let ok = value.is_finite() && value > limit;
+        println!(
+            "{name}: {value:.4e} (limit > {limit:e}) {}",
+            if ok { "met" } else { "MISSED" }
+        );
+        if !ok {
+            self.0.push(format!("{name} = {value:e} <= {limit:e}"));
+        }
     }
     fn equals(&mut self, name: &str, value: usize, expected: usize) {
         let ok = value == expected;
@@ -112,12 +146,54 @@ fn distort(mesh: &SolidMesh, lengths: Vec3, div: [usize; 3], amp: f64, seed: u64
     (rebuild(mesh, nodes), moved)
 }
 
+/// The reference corners of the Hex8 (node order of `hex_box`).
+const XI: [[f64; 3]; 8] = [
+    [-1.0, -1.0, -1.0],
+    [1.0, -1.0, -1.0],
+    [1.0, 1.0, -1.0],
+    [-1.0, 1.0, -1.0],
+    [-1.0, -1.0, 1.0],
+    [1.0, -1.0, 1.0],
+    [1.0, 1.0, 1.0],
+    [-1.0, 1.0, 1.0],
+];
+
+/// `det J` of the trilinear map of an element at a reference point.
+fn det_jacobian(x: &[Vec3], xi: [f64; 3]) -> f64 {
+    let mut j = [[0.0; 3]; 3];
+    for (a, s) in XI.iter().enumerate() {
+        let f: [f64; 3] = std::array::from_fn(|k| 1.0 + s[k] * xi[k]);
+        let d = [
+            s[0] * f[1] * f[2] / 8.0,
+            f[0] * s[1] * f[2] / 8.0,
+            f[0] * f[1] * s[2] / 8.0,
+        ];
+        for r in 0..3 {
+            for c in 0..3 {
+                j[r][c] += x[a][r] * d[c];
+            }
+        }
+    }
+    j[0][0] * (j[1][1] * j[2][2] - j[1][2] * j[2][1]) - j[0][1] * (j[1][0] * j[2][2] - j[1][2] * j[2][0])
+        + j[0][2] * (j[1][0] * j[2][1] - j[1][1] * j[2][0])
+}
+
+/// M0: the smallest corner `det J` over the element centre's, over the mesh.
+fn min_corner_ratio(mesh: &SolidMesh) -> f64 {
+    least((0..mesh.n_elements()).flat_map(|e| {
+        let x = element_coords(mesh, e);
+        let d0 = det_jacobian(&x, [0.0; 3]);
+        XI.iter().map(move |&c| det_jacobian(&x, c) / d0).collect::<Vec<_>>()
+    }))
+}
+
 // ============================================================================ the material and the elements
 
 const MU: f64 = 1.0e6;
 const NU: f64 = 0.49;
 const INC: SolidFormulation = SolidFormulation::Incompatible;
-
+const FBAR: SolidFormulation = SolidFormulation::BBar;
+const OFF: IncompatibleStabilisation = IncompatibleStabilisation::Off;
 const LIN: IncompatibleStabilisation = IncompatibleStabilisation::LinearStress;
 
 fn kappa_of(nu: f64) -> f64 {
@@ -136,10 +212,20 @@ struct Kind {
     rule: IncompatibleStabilisation,
 }
 
+const K_FBAR: Kind = Kind {
+    name: "Fbar",
+    formulation: FBAR,
+    rule: OFF,
+};
 const K_L: Kind = Kind {
     name: "L",
     formulation: INC,
     rule: LIN,
+};
+const K_INC: Kind = Kind {
+    name: "Inc",
+    formulation: INC,
+    rule: OFF,
 };
 
 fn model_of(mesh: SolidMesh, kind: Kind) -> SolidModel {
@@ -160,16 +246,79 @@ fn reaction_sum(r: &NonlinearResult, nodes: &[usize], comp: usize) -> f64 {
     nodes.iter().map(|&n| re[dofs.equation(n, comp).unwrap()]).sum()
 }
 
-/// A model and its solve.
+/// A model with its prescribed equations, its solve and the two measures of the load case.
 struct Run {
     model: SolidModel,
+    prescribed: BTreeSet<usize>,
     result: Option<NonlinearResult>,
+    a: f64,
+    b: f64,
+    error: Option<String>,
 }
 
-fn constrain(m: &mut SolidModel, bcs: &[(&str, usize, f64)]) {
+fn constrain(m: &mut SolidModel, bcs: &[(&str, usize, f64)]) -> BTreeSet<usize> {
+    let mut prescribed = BTreeSet::new();
     for &(set, comp, value) in bcs {
         m.add_constraint(Constraint::displacement(set, comp, value)).unwrap();
+        for &nd in m.mesh().node_set(set).unwrap() {
+            prescribed.insert(m.dof_map().equation(nd, comp).unwrap());
+        }
     }
+    prescribed
+}
+
+// ============================================================================ the stability of the loaded state (SL)
+
+/// The free block of the tangent at the converged state, as a CSR matrix.
+fn free_tangent(run: &Run) -> Option<CsrMatrix> {
+    let r = run.result.as_ref()?;
+    let k = tangent(&run.model, r.result.displacement_values(), &r.states, Some(4)).ok()?;
+    let free: Vec<usize> = (0..k.n).filter(|e| !run.prescribed.contains(e)).collect();
+    let mut pos = vec![usize::MAX; k.n];
+    for (i, &e) in free.iter().enumerate() {
+        pos[e] = i;
+    }
+    let mut t = Vec::new();
+    for (row, &e) in free.iter().enumerate() {
+        for p in k.row_ptr[e]..k.row_ptr[e + 1] {
+            let c = pos[k.col[p]];
+            if c != usize::MAX {
+                t.push((row, c, k.val[p]));
+            }
+        }
+    }
+    Some(CsrMatrix::from_triplets(free.len(), t))
+}
+
+/// SL: `(negative eigenvalues of K_ff, lowest eigenvalue / largest diagonal (sparse), the same by the dense Jacobi solver
+/// when asked)`; NaN entries where a step fails.
+fn stability(run: &Run, dense: bool) -> (f64, f64, f64) {
+    let Some(kff) = free_tangent(run) else {
+        return (f64::NAN, f64::NAN, f64::NAN);
+    };
+    let n = kff.n;
+    let dmax = kff.diag().iter().fold(0.0f64, |w, v| w.max(v.abs()));
+    let id = CsrMatrix::from_triplets(n, (0..n).map(|i| (i, i, 1.0)).collect());
+    let neg = count_below(&kff, &id, 0.0, &SkylineOrdering::Rcm)
+        .map(|c| c as f64)
+        .unwrap_or(f64::NAN);
+    let low = lowest_eigenpairs(&kff, &id, 1, &SubspaceOptions::default())
+        .map(|e| e.values[0] / dmax)
+        .unwrap_or(f64::NAN);
+    let low_dense = if dense {
+        let mut a = vec![0.0; n * n];
+        for r in 0..n {
+            for p in kff.row_ptr[r]..kff.row_ptr[r + 1] {
+                a[r * n + kff.col[p]] = kff.val[p];
+            }
+        }
+        symmetric_eigen(&a, n)
+            .map(|e| least(e.values.iter().copied()) / dmax)
+            .unwrap_or(f64::NAN)
+    } else {
+        f64::NAN
+    };
+    (neg, low, low_dense)
 }
 
 /// The unknowns of element `e` from the global field.
@@ -182,6 +331,10 @@ fn element_u(m: &SolidModel, u: &[f64], e: usize) -> Vec<f64> {
         }
     }
     out
+}
+
+fn rel(a: f64, b: f64) -> f64 {
+    (a / b - 1.0).abs()
 }
 
 // ============================================================================ DB: the punch block (ADR 0636 reading c1)
@@ -214,22 +367,39 @@ fn block_mesh(n: usize, amp: f64) -> (SolidMesh, usize) {
 
 /// The element of ADR 0649 that inverts on `8^3` at `a = 0.25` (`i = 4, j = 3, k = 7`), and on `4^3` (`i = 1, j = 1, k = 3`).
 const E476: usize = 476;
+const E53: usize = 53;
 
 /// The options of a solve of ADR 0655: the driver's line search (c3) and the backtracking of the modes (c4).
 #[derive(Clone, Copy)]
 struct Opts {
+    line_search: bool,
     backtracking: bool,
 }
 
-const DEFAULT: Opts = Opts { backtracking: false };
-const BT: Opts = Opts { backtracking: true };
+const DEFAULT: Opts = Opts {
+    line_search: false,
+    backtracking: false,
+};
+const LS: Opts = Opts {
+    line_search: true,
+    backtracking: false,
+};
+const BT: Opts = Opts {
+    line_search: false,
+    backtracking: true,
+};
+const LS_BT: Opts = Opts {
+    line_search: true,
+    backtracking: true,
+};
 
 impl Opts {
     fn name(&self) -> &'static str {
-        if self.backtracking {
-            "backtracking"
-        } else {
-            "default"
+        match (self.line_search, self.backtracking) {
+            (false, false) => "default",
+            (true, false) => "line search",
+            (false, true) => "backtracking",
+            (true, true) => "line search + backtracking",
         }
     }
 }
@@ -238,7 +408,7 @@ impl Opts {
 fn run_block(mesh: &SolidMesh, tag: &str, delta: f64, kind: Kind, opts: Opts) -> Run {
     let mut m = model_of(mesh.clone(), kind);
     m.set_incompatible_mode_backtracking(opts.backtracking);
-    constrain(
+    let prescribed = constrain(
         &mut m,
         &[
             ("xmin", 0, 0.0),
@@ -249,28 +419,57 @@ fn run_block(mesh: &SolidMesh, tag: &str, delta: f64, kind: Kind, opts: Opts) ->
             ("punch", 2, -delta),
         ],
     );
-    let options = newton();
-    let result = match solve(&m, &[], &[], &options) {
+    let options = newton().line_search(opts.line_search);
+    let (result, a, b, error) = match solve(&m, &[], &[], &options) {
         Ok(r) => {
             let punch = m.mesh().node_set("punch").unwrap().to_vec();
             let corner = m.mesh().node_set("corner").unwrap()[0];
             let rz = -reaction_sum(&r, &punch, 2) / MU;
             let wc = r.result.displacement(corner)[2];
             let halved = r.steps.iter().filter(|s| s.halvings > 0).count();
+            let shortest = r
+                .steps
+                .iter()
+                .flat_map(|s| s.step_lengths.iter().copied())
+                .fold(f64::INFINITY, f64::min);
+            let searched = r
+                .steps
+                .iter()
+                .flat_map(|s| s.step_lengths.iter())
+                .filter(|&&l| l < 1.0)
+                .count();
             println!(
-                "{tag} delta {delta} {} {}: R/mu {rz:.8}, w_c {wc:+.8}, increments {}, halved {halved}",
+                "{tag} delta {delta} {} {}: R/mu {rz:.8}, w_c {wc:+.8}, increments {}, halved {halved}, step lengths < 1: \
+                 {searched} (shortest {shortest:.4e})",
                 kind.name,
                 opts.name(),
                 r.steps.len()
             );
-            Some(r)
+            (Some(r), rz, wc, None)
         }
         Err(e) => {
             println!("{tag} delta {delta} {} {}: solve failed: {e}", kind.name, opts.name());
-            None
+            (None, f64::NAN, f64::NAN, Some(e.to_string()))
         }
     };
-    Run { model: m, result }
+    Run {
+        model: m,
+        prescribed,
+        result,
+        a,
+        b,
+        error,
+    }
+}
+
+/// The load factor at the start of the failing increment named in a driver error (`load factor X to Y`), NaN if none.
+fn failing_load_factor(error: &str) -> f64 {
+    error
+        .split("(load factor ")
+        .nth(1)
+        .and_then(|t| t.split(" to ").next())
+        .and_then(|t| t.trim().parse::<f64>().ok())
+        .unwrap_or(f64::NAN)
 }
 
 // ============================================================================ the measures of reading c2
@@ -567,6 +766,143 @@ fn ca_cause_of_the_inverted_point() {
     ch.finish();
 }
 
+/// The checks of a remedy that converged (c5): DB4 and SL rows; true if all met.
+fn remedy_rows(ch: &mut Checks, id: &str, run: &Run, f: &Run) -> bool {
+    let before = ch.0.len();
+    ch.at_most(&format!("DB4{id} e_R = |R / R_Fbar - 1|"), rel(run.a, f.a), 0.10);
+    ch.at_most(&format!("DB4{id} e_w = |w / w_Fbar - 1|"), rel(run.b, f.b), 0.10);
+    let (neg, low, _) = stability(run, false);
+    ch.at_most(&format!("SL{id} negative eigenvalues of K_ff"), neg, 0.0);
+    ch.above(&format!("SL{id} lowest eigenvalue / max diagonal"), low, 0.0);
+    ch.0.len() == before
+}
+
+#[test]
+#[ignore = "known miss of ADR 0655 (registered run, test commit 5ae69e54): P, T-FD, BA missed; the backtracking alone fails at load factor 0.890625 to 0.89375 (element 475, the modes not converged in 25 local iterations, relative residual 1.07e-1), so T-FD and BA have no state (NaN); the line search fails as the default (element 476, 0.675); NC1, NC3 met (8.9e-9, 7.3e-8); the two together pass (e_R 0.0750, e_w 0.0287, positive definite, reported); the met rows run in db4_met_rows (amendment 1)"]
+/// NC1, NC3, LS (c3), BT (c4) with DB4b, SLb, T-FD, BA, P; both together reported.
+fn db4_line_search_and_backtracking_known_miss() {
+    let mut ch = Checks::new();
+    let (mesh, _) = block_mesh(8, 0.25);
+    let tag = "DB4 8^3 a 0.25";
+    println!(
+        "report the mesh of ADR 0649 (M0 0.0762): min corner det J / centre det J {:.4e}",
+        min_corner_ratio(&mesh)
+    );
+    let f = run_block(&mesh, tag, DELTA, K_FBAR, DEFAULT);
+    ch.at_most("NC3 F-bar |R / 0.34220247 - 1|", rel(f.a, 0.34220247), 1e-6);
+    ch.at_most("NC3 F-bar |w_c / 0.06389947 - 1|", rel(f.b, 0.06389947), 1e-6);
+    let (fneg, flow, _) = stability(&f, false);
+    println!("report SL F-bar: negative {fneg}, lowest / max diagonal {flow:.4e}");
+    // NC1: the default fails as in ADR 0649.
+    let d = run_block(&mesh, tag, DELTA, K_L, DEFAULT);
+    let err = d.error.clone().unwrap_or_default();
+    let lf = failing_load_factor(&err);
+    ch.equals("NC1 default: solve failed (1 = yes)", d.result.is_none() as usize, 1);
+    ch.equals(
+        "NC1 default: error names element 476 (1 = yes)",
+        err.starts_with("element 476:") as usize,
+        1,
+    );
+    ch.at_least("NC1 default: failing load factor >= 0.67", lf, 0.67);
+    ch.at_most("NC1 default: failing load factor <= 0.68", lf, 0.68);
+    // LS (c3).
+    let ls = run_block(&mesh, tag, DELTA, K_L, LS);
+    let ls_pass = match &ls.result {
+        Some(_) => remedy_rows(&mut ch, "l", &ls, &f),
+        None => {
+            println!(
+                "LS line search: did not pass (measured): failing load factor {:.6}, {}",
+                failing_load_factor(ls.error.as_deref().unwrap_or("")),
+                ls.error.as_deref().unwrap_or("")
+            );
+            false
+        }
+    };
+    // BT (c4).
+    let bt = run_block(&mesh, tag, DELTA, K_L, BT);
+    let bt_pass = match &bt.result {
+        Some(_) => remedy_rows(&mut ch, "b", &bt, &f),
+        None => {
+            println!(
+                "BT backtracking: did not pass (measured): {}",
+                bt.error.as_deref().unwrap_or("")
+            );
+            false
+        }
+    };
+    ch.equals(
+        "P: one remedy passes with its DB4 and SL rows (1 = yes)",
+        (ls_pass || bt_pass) as usize,
+        1,
+    );
+    // T-FD and BA at the loaded state of BT, element 476.
+    let mat = material(NU);
+    let ctx = PointContext::default();
+    let st = ElementState::new(Vec::new());
+    let x = element_coords(&mesh, E476);
+    let (tfd, ba) = match run_element_u(&bt, E476) {
+        Some(ue) => {
+            let fd = match condensed_force_and_tangent_backtracked(&x, &mat, &ue, &st, &ctx, LIN) {
+                Ok((_, k, _)) => {
+                    let kv = k.values();
+                    let h = 1e-7;
+                    let mut dmax = 0.0f64;
+                    let mut ok = true;
+                    for j in 0..24 {
+                        let mut a = ue.clone();
+                        a[j] += h;
+                        let mut b = ue.clone();
+                        b[j] -= h;
+                        match (
+                            condensed_force_and_tangent_backtracked(&x, &mat, &a, &st, &ctx, LIN),
+                            condensed_force_and_tangent_backtracked(&x, &mat, &b, &st, &ctx, LIN),
+                        ) {
+                            (Ok((fa, _, _)), Ok((fb, _, _))) => {
+                                for i in 0..24 {
+                                    dmax = dmax.max((kv[i * 24 + j] - (fa[i] - fb[i]) / (2.0 * h)).abs());
+                                }
+                            }
+                            _ => ok = false,
+                        }
+                    }
+                    let scale = kv.iter().fold(0.0f64, |w, v| w.max(v.abs()));
+                    if ok {
+                        dmax / scale
+                    } else {
+                        f64::NAN
+                    }
+                }
+                Err(_) => f64::NAN,
+            };
+            let plain = condensed_force_and_tangent(&x, &mat, &ue, &st, &ctx, LIN);
+            if let Err(e) = &plain {
+                println!("BA element 476 without the backtracking: {e}");
+            }
+            let inverted = matches!(&plain, Err(e) if e.to_string().contains("inverted"));
+            let _ = measures("BT loaded state element 476", &x, &ue, LIN);
+            (fd, inverted as usize)
+        }
+        None => (f64::NAN, 0),
+    };
+    ch.at_most("T-FD element 476 at the BT state: max |K - K_fd| / max |K|", tfd, 1e-6);
+    ch.equals(
+        "BA element 476 at the BT state without the backtracking: inverted (1 = yes)",
+        ba,
+        1,
+    );
+    // Both together (reported).
+    let both = run_block(&mesh, tag, DELTA, K_L, LS_BT);
+    if both.result.is_some() {
+        let (neg, low, _) = stability(&both, false);
+        println!(
+            "report LS+BT: e_R {:.4e}, e_w {:.4e}, negative {neg}, lowest / max diagonal {low:.4e}",
+            rel(both.a, f.a),
+            rel(both.b, f.b)
+        );
+    }
+    ch.finish();
+}
+
 /// The cantilever of ADR 0636 reading c2 (ADR 0649 DC2's set-up on `10 x 2 x 2` at `a = 0.25`).
 fn run_cantilever(mesh: &SolidMesh, kind: Kind, opts: Opts) -> Option<NonlinearResult> {
     let mut m = model_of(mesh.clone(), kind);
@@ -626,4 +962,229 @@ fn nc2_backtracking_changes_no_bit_where_not_needed() {
         0,
     );
     ch.finish();
+}
+
+#[test]
+/// c6: the plain element (`Off`) on the `4^3` block at `a = 0.25`: the default, the line search, the backtracking against
+/// F-bar, and the measures of reading c2 for element 53. Reported, no limit.
+fn plain_element_4_cubed_reported() {
+    let (mesh, _) = block_mesh(4, 0.25);
+    let tag = "C6 4^3 a 0.25";
+    let f = run_block(&mesh, tag, DELTA, K_FBAR, DEFAULT);
+    for opts in [DEFAULT, LS, BT, LS_BT] {
+        let run = run_block(&mesh, tag, DELTA, K_INC, opts);
+        if run.result.is_some() {
+            let (neg, low, _) = stability(&run, true);
+            println!(
+                "report C6 Inc {}: e_R {:.4e}, e_w {:.4e}, negative {neg}, lowest / max diagonal {low:.4e}",
+                opts.name(),
+                rel(run.a, f.a),
+                rel(run.b, f.b)
+            );
+        }
+    }
+    let held = cause(&mesh, tag, E53, K_INC);
+    println!("report C6 element 53: hypotheses that hold {held:?}");
+}
+
+// ============================================================================ ADR 0655 amendment 1
+
+#[test]
+/// ADR 0655 A1.1: NC1, NC3 and the line-search measurement of the registered test, the same code and limits.
+fn db4_met_rows() {
+    let mut ch = Checks::new();
+    let (mesh, _) = block_mesh(8, 0.25);
+    let tag = "A1.1 8^3 a 0.25";
+    let f = run_block(&mesh, tag, DELTA, K_FBAR, DEFAULT);
+    ch.at_most("NC3 F-bar |R / 0.34220247 - 1|", rel(f.a, 0.34220247), 1e-6);
+    ch.at_most("NC3 F-bar |w_c / 0.06389947 - 1|", rel(f.b, 0.06389947), 1e-6);
+    let d = run_block(&mesh, tag, DELTA, K_L, DEFAULT);
+    let err = d.error.clone().unwrap_or_default();
+    let lf = failing_load_factor(&err);
+    ch.equals("NC1 default: solve failed (1 = yes)", d.result.is_none() as usize, 1);
+    ch.equals(
+        "NC1 default: error names element 476 (1 = yes)",
+        err.starts_with("element 476:") as usize,
+        1,
+    );
+    ch.at_least("NC1 default: failing load factor >= 0.67", lf, 0.67);
+    ch.at_most("NC1 default: failing load factor <= 0.68", lf, 0.68);
+    let ls = run_block(&mesh, tag, DELTA, K_L, LS);
+    println!(
+        "LS line search (measured): converged {}, failing load factor {:.6}",
+        ls.result.is_some(),
+        failing_load_factor(ls.error.as_deref().unwrap_or(""))
+    );
+    ch.finish();
+}
+
+/// The replicated local iteration of `local_iteration` with a cap of `cap` steps, recording `|R_a|_inf` per iterate.
+fn local_iteration_long(
+    x: &[Vec3],
+    ue: &[f64],
+    rule: IncompatibleStabilisation,
+    backtracking: bool,
+    cap: usize,
+) -> (Trace, Vec<f64>) {
+    let mat = material(NU);
+    let ctx = PointContext::default();
+    let st = ElementState::new(Vec::new());
+    let mut alpha = [0.0; 9];
+    let mut step: Option<([f64; 9], [f64; 9])> = None;
+    let mut res = Vec::new();
+    let mut t = Trace {
+        dets: Vec::new(),
+        inverted_at: None,
+        converged: false,
+        alpha,
+        halvings: 0,
+    };
+    for it in 0..=cap {
+        let mut d = min_det(x, ue, &alpha, false);
+        if backtracking {
+            let mut m = 0;
+            while !positive(d) && m < 20 {
+                let Some((base, delta)) = step else { break };
+                m += 1;
+                let s = 0.5f64.powi(m);
+                alpha = std::array::from_fn(|k| base[k] - s * delta[k]);
+                d = min_det(x, ue, &alpha, false);
+            }
+            t.halvings += m as usize;
+        }
+        t.dets.push(d);
+        if !positive(d) {
+            t.inverted_at = Some(it);
+            break;
+        }
+        let Ok((f, k)) = enhanced_force_and_tangent_with(x, &mat, ue, &alpha, &st, &ctx, rule) else {
+            break;
+        };
+        let kv = k.values();
+        let a: [[f64; 9]; 9] = std::array::from_fn(|i| std::array::from_fn(|j| kv[(24 + i) * 33 + 24 + j]));
+        let r: [f64; 9] = std::array::from_fn(|i| f[24 + i]);
+        res.push(r.iter().fold(0.0f64, |w, v| w.max(v.abs())));
+        let delta = solve9(a, r);
+        let amax = alpha.iter().fold(1.0f64, |w, v| w.max(v.abs()));
+        if delta.iter().fold(0.0f64, |w, v| w.max(v.abs())) <= 1e-12 * amax {
+            t.converged = true;
+            break;
+        }
+        step = Some((alpha, delta));
+        for (ak, dk) in alpha.iter_mut().zip(&delta) {
+            *ak -= dk;
+        }
+    }
+    t.alpha = alpha;
+    (t, res)
+}
+
+/// `max |K - K_fd| / max |K|` of the backtracked element (step `1e-7`), NaN if an evaluation fails.
+fn backtracked_mismatch(x: &[Vec3], ue: &[f64]) -> f64 {
+    let mat = material(NU);
+    let ctx = PointContext::default();
+    let st = ElementState::new(Vec::new());
+    let Ok((_, k, _)) = condensed_force_and_tangent_backtracked(x, &mat, ue, &st, &ctx, LIN) else {
+        return f64::NAN;
+    };
+    let kv = k.values();
+    let h = 1e-7;
+    let mut dmax = 0.0f64;
+    for j in 0..24 {
+        let mut a = ue.to_vec();
+        a[j] += h;
+        let mut b = ue.to_vec();
+        b[j] -= h;
+        match (
+            condensed_force_and_tangent_backtracked(x, &mat, &a, &st, &ctx, LIN),
+            condensed_force_and_tangent_backtracked(x, &mat, &b, &st, &ctx, LIN),
+        ) {
+            (Ok((fa, _, _)), Ok((fb, _, _))) => {
+                for i in 0..24 {
+                    dmax = dmax.max((kv[i * 24 + j] - (fa[i] - fb[i]) / (2.0 * h)).abs());
+                }
+            }
+            _ => return f64::NAN,
+        }
+    }
+    dmax / kv.iter().fold(0.0f64, |w, v| w.max(v.abs()))
+}
+
+#[test]
+#[ignore = "diagnosis of ADR 0655 amendment 1 (A1.2, E1, E2): the backtracking alone at element 475, the two together at element 476; no limit; run once with --ignored"]
+fn a1_diagnosis_bt_element_475() {
+    let (mesh, _) = block_mesh(8, 0.25);
+    let mat = material(NU);
+    let ctx = PointContext::default();
+    let st = ElementState::new(Vec::new());
+    // E1.
+    let e475 = 475;
+    let x = element_coords(&mesh, e475);
+    let r88 = run_block(&mesh, "E1", 0.088, K_L, BT);
+    let r89 = run_block(&mesh, "E1", 0.089, K_L, BT);
+    match (run_element_u(&r89, e475), run_element_u(&r88, e475)) {
+        (Some(a), Some(b)) => {
+            let ut: Vec<f64> = a.iter().zip(&b).map(|(p, q)| p + 0.2 * (p - q)).collect();
+            let _ = measures("E1 element 475 trial u_T", &x, &ut, LIN);
+            let (bt, res) = local_iteration_long(&x, &ut, LIN, true, 100);
+            println!(
+                "E1 element 475 backtracked replica (100 steps): converged {}, steps {}, halvings {}, first |R_a|_inf {:.4e}, \
+                 smallest {:.4e}, last {:.4e}",
+                bt.converged,
+                res.len(),
+                bt.halvings,
+                res.first().copied().unwrap_or(f64::NAN),
+                res.iter().copied().fold(f64::INFINITY, f64::min),
+                res.last().copied().unwrap_or(f64::NAN)
+            );
+            println!("E1 element 475 backtracked |R_a|_inf per iterate {res:?}");
+            println!("E1 element 475 backtracked min det F per iterate {:?}", bt.dets);
+            let lib_bt = condensed_force_and_tangent_backtracked(&x, &mat, &ut, &st, &ctx, LIN);
+            let lib_plain = condensed_force_and_tangent(&x, &mat, &ut, &st, &ctx, LIN);
+            println!(
+                "E1 element 475 library: backtracked {}; plain {}",
+                match &lib_bt {
+                    Ok(_) => "converged".to_string(),
+                    Err(e) => format!("failed: {e}"),
+                },
+                match &lib_plain {
+                    Ok(_) => "converged".to_string(),
+                    Err(e) => format!("failed: {e}"),
+                }
+            );
+        }
+        _ => println!("E1: a backtracked solve to 0.088 or 0.089 failed; no trial"),
+    }
+    // E2.
+    let both = run_block(&mesh, "E2", DELTA, K_L, LS_BT);
+    let Some(r) = both.result.as_ref() else {
+        println!("E2: the two together failed");
+        return;
+    };
+    let u = r.result.displacement_values();
+    let x = element_coords(&mesh, E476);
+    let ue = element_u(&both.model, u, E476);
+    println!(
+        "E2 element 476 at the LS+BT state: T-FD measure {:.4e}",
+        backtracked_mismatch(&x, &ue)
+    );
+    let plain = condensed_force_and_tangent(&x, &mat, &ue, &st, &ctx, LIN);
+    println!(
+        "E2 element 476 at the LS+BT state without the backtracking: {}",
+        match &plain {
+            Ok(_) => "converged".to_string(),
+            Err(e) => format!("failed: {e}"),
+        }
+    );
+    let held: Vec<usize> = (0..mesh.n_elements())
+        .filter(|&e| {
+            let xe = element_coords(&mesh, e);
+            let ue = element_u(&both.model, u, e);
+            matches!(condensed_force_and_tangent(&xe, &mat, &ue, &st, &ctx, LIN), Err(err) if err.to_string().contains("inverted"))
+        })
+        .collect();
+    println!(
+        "E2 elements whose plain evaluation inverts at the LS+BT state: {} {held:?}",
+        held.len()
+    );
 }

@@ -488,7 +488,7 @@ fn ring_harmonic_about_the_pressurised_state() {
         return;
     }
     let [hs_a, hs_b, h0_a, h0_b, hl_a, hl_b, hn_a] = [hs_a, hs_b, h0_a, h0_b, hl_a, hl_b, hn_a].map(|r| r.unwrap());
-    let mass = dense(&consistent(&ring).unwrap());
+    let mass = dense(&consistent(&ring, None).unwrap());
     let free = free_mask(&ring);
     let st = State {
         model: &ring,
@@ -681,7 +681,7 @@ fn free_edged_bar_records() {
                 .and_then(|s| s.response(&load, 0.5 * w1))
             {
                 Ok(x) => {
-                    let mass = dense(&consistent(&model).unwrap());
+                    let mass = dense(&consistent(&model, None).unwrap());
                     c.record(
                         "RNh (e_H, Bar F, symmetric approximation)",
                         harmonic_error(&st, &free, &mass, &f, &x, (0.0, 0.0)),

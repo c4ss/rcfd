@@ -9,7 +9,6 @@
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10, BOX_FACES};
 use rcfd_fem::constraint::Prescribed;
-use rcfd_fem::element::element_for;
 use rcfd_fem::estimate::{energy_error, EnergyError, PatchOptions};
 use rcfd_fem::hex20::{faces, upgrade_to_hex20, upgrade_to_hex20_mapped};
 use rcfd_fem::loads::body_force_loads;
@@ -306,7 +305,7 @@ fn measure(field: &dyn Field, model: &SolidModel, result: &SolidResult, n: usize
     let (mut en, mut raw, mut recl2) = (0.0, 0.0, 0.0);
     for e in 0..mesh.n_elements() {
         let kind = mesh.element_kind(e);
-        let element = element_for(kind);
+        let element = kind;
         let nodes = mesh.element_nodes(e);
         let coords: Vec<Vec3> = nodes.iter().map(|&a| mesh.nodes()[a]).collect();
         let rule = if matches!(kind, ElementKind::Hex8 | ElementKind::Hex20) {

@@ -119,6 +119,7 @@ fn material() -> Material {
 struct Setup {
     formulation: SolidFormulation,
     rule: IncompatibleStabilisation,
+    line_search: bool,
     backtracking: bool,
 }
 
@@ -155,7 +156,7 @@ fn run_block(mesh: &SolidMesh, tag: &str, s: Setup) -> Run {
             prescribed.insert(m.dof_map().equation(nd, comp).unwrap());
         }
     }
-    let options = NewtonOptions::new(10).threads(4);
+    let options = NewtonOptions::new(10).threads(4).line_search(s.line_search);
     let (result, r, w, error) = match solve(&m, &[], &[], &options) {
         Ok(res) => {
             let punch = m.mesh().node_set("punch").unwrap().to_vec();
@@ -234,8 +235,38 @@ fn remedy_rows(ch: &mut Checks, id: &str, run: &Run, f: &Run) {
 const FBAR: Setup = Setup {
     formulation: SolidFormulation::BBar,
     rule: IncompatibleStabilisation::Off,
+    line_search: false,
     backtracking: false,
 };
+
+#[test]
+/// K1 (ADR 0984): the line search with the backtracking on c1 (rule L, `8^3`), its control K1n and the reference K1f.
+fn k1_line_search_with_backtracking_8_cubed_rule_l() {
+    let mut ch = Checks::new();
+    let mesh = block_mesh(8);
+    let rule_l = Setup {
+        formulation: SolidFormulation::Incompatible,
+        rule: IncompatibleStabilisation::LinearStress,
+        line_search: true,
+        backtracking: false,
+    };
+    let f = run_block(&mesh, "K1 F-bar 8^3", FBAR);
+    ch.at_most("K1f F-bar |R / 0.34220247 - 1|", rel(f.r, 0.34220247), 1e-6);
+    ch.at_most("K1f F-bar |w_c / 0.06389947 - 1|", rel(f.w, 0.06389947), 1e-6);
+    let ls = run_block(&mesh, "K1n line search alone 8^3 rule L", rule_l);
+    ch.holds("K1n the line search alone fails", ls.result.is_none());
+    ch.holds("K1n its error names element 476", ls.error.starts_with("element 476:"));
+    let both = run_block(
+        &mesh,
+        "K1 line search + backtracking 8^3 rule L",
+        Setup {
+            backtracking: true,
+            ..rule_l
+        },
+    );
+    remedy_rows(&mut ch, "K1", &both, &f);
+    ch.finish();
+}
 
 #[test]
 /// K2 (ADR 0984): the backtracking alone on the plain element (`Off`, `4^3`), its control K2n and the reference K2f.
@@ -245,6 +276,7 @@ fn k2_backtracking_alone_plain_element_4_cubed() {
     let plain = Setup {
         formulation: SolidFormulation::Incompatible,
         rule: IncompatibleStabilisation::Off,
+        line_search: false,
         backtracking: false,
     };
     let f = run_block(&mesh, "K2 F-bar 4^3", FBAR);

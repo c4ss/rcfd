@@ -246,7 +246,10 @@ fn block_model(mesh: &SolidMesh, kind: Kind, opts: Opts, punch: f64) -> SolidMod
 }
 
 fn options(steps: usize) -> NewtonOptions {
-    NewtonOptions::new(steps).threads(4).factor(SUPERNODAL)
+    NewtonOptions::new(steps)
+        .threads(4)
+        .record_active_set(true)
+        .factor(SUPERNODAL)
 }
 
 /// `R = -sum_punch r_z / mu` and `w_c` of a driver result.

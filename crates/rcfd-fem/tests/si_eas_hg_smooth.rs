@@ -415,7 +415,7 @@ fn solve_smooth(mesh: &SolidMesh, tag: &str, kind: Kind, opts: Opts, factor: Dir
         .iter()
         .map(|(&n, &f)| NodalForceAt::new(n, [0.0, 0.0, -f]))
         .collect();
-    let options = NewtonOptions::new(10).threads(4).factor(factor);
+    let options = NewtonOptions::new(10).threads(4).record_active_set(true).factor(factor);
     let corner = node_at(mesh, [1.0, 1.0, 1.0]);
     let origin = node_at(mesh, [0.0, 0.0, 1.0]);
     let t0 = Instant::now();

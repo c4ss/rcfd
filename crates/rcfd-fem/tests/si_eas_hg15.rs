@@ -186,7 +186,10 @@ fn block_model(mesh: &SolidMesh, kind: Kind) -> SolidModel {
 }
 
 fn options(steps: usize) -> NewtonOptions {
-    NewtonOptions::new(steps).threads(4).factor(SUPERNODAL)
+    NewtonOptions::new(steps)
+        .threads(4)
+        .record_active_set(true)
+        .factor(SUPERNODAL)
 }
 
 /// `R = -sum_punch f_z / mu` and `w_c` of a state of the block.
@@ -266,6 +269,9 @@ impl Contribution for Observer<'_> {
                 a.iterates.push(u.to_vec());
             }
         }
+        Ok(())
+    }
+    fn add_trial_force(&self, _u: &[f64], _load_factor: f64, _force: &mut [f64]) -> rcfd_fem::Result<()> {
         Ok(())
     }
 }

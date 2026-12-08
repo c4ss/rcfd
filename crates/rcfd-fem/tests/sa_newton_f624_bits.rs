@@ -5,9 +5,28 @@
 mod f624_common;
 
 use f624_common::*;
+use rcfd_fem::contact::solve;
+use rcfd_fem::error::FemError;
 use rcfd_fem::nonlinear::{solve as nl_solve, solve_with as nl_solve_with, DriverExtensions, NewtonOptions};
 use rcfd_fem::solve::DirectFactor;
 use std::cell::RefCell;
+
+/// FNV-1a 64 over bytes.
+fn digest_bytes(b: &[u8]) -> u64 {
+    let mut h: u64 = 0xCBF2_9CE4_8422_2325;
+    for &x in b {
+        h ^= u64::from(x);
+        h = h.wrapping_mul(0x0000_0100_0000_01B3);
+    }
+    h
+}
+
+fn hub_flat(n: usize, d: f64, route: Route) -> Result<u64, FemError> {
+    let s = Setup { n, d, ..BASE };
+    let fit = fit_model(s);
+    let (pair, o) = options(&s, route);
+    solve(&fit.model, &[], &[], &[pair], &o).map(|r| digest(&flat(&r)))
+}
 
 /// ADR 0542 D5's device on the cantilever with `factor`: per increment (step, load factor, halvings, iterations) and the
 /// displacement.
@@ -59,15 +78,27 @@ fn cantilever_plain_supernodal() -> u64 {
 /// G3 to G8 of ADR 0566 check B.
 #[test]
 fn f624_b_g3_to_g8_newton_bits() {
+    let g3 = hub_flat(8, D_TL, Route::Contact).unwrap();
     let g4 = cantilever_device(DirectFactor::SupernodalNestedDissection);
     let g5 = cantilever_plain_supernodal();
+    let e = hub_flat(4, 1e-3 * A, Route::Contact).unwrap_err().to_string();
+    let g6 = digest_bytes(e.as_bytes());
+    let g7 = hub_flat(8, D_TL, Route::Present).unwrap();
     let g8 = cantilever_device(DirectFactor::Envelope);
-    let got = [g4, g5, g8];
-    for (k, g) in ["G4", "G5", "G8"].iter().zip(&got) {
-        println!("{k}: {g:#018x}");
+    println!("G6 text: {e}");
+    let got = [g3, g4, g5, g6, g7, g8];
+    for (k, g) in got.iter().enumerate() {
+        println!("G{}: {g:#018x}", k + 3);
     }
-    assert_eq!(got, RECORD, "G4, G5, G8");
+    assert_eq!(got, RECORD, "G3 to G8");
 }
 
 /// Recorded on b29c1383 (`f624-scratch/bits-base-fem.log`).
-const RECORD: [u64; 3] = [0xec34_8445_02a5_f123, 0x7141_2901_3681_f33a, 0xcbf5_ab0d_7bef_f7aa];
+const RECORD: [u64; 6] = [
+    0x43fa_d375_e5cc_2654,
+    0xec34_8445_02a5_f123,
+    0x7141_2901_3681_f33a,
+    0x88d9_dee6_a05f_54e5,
+    0xf5ed_93c6_1c21_db4e,
+    0xcbf5_ab0d_7bef_f7aa,
+];

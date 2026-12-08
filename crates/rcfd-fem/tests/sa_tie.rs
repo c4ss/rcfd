@@ -3,16 +3,66 @@
 //! registration.
 
 mod common;
+use common::rel;
+use rcfd_core::vec3::Vec3;
+use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10};
+use rcfd_fem::hex20::upgrade_to_hex20;
 use rcfd_fem::loads::{nodal_load_vector, NodalForceAt};
 use rcfd_fem::mpc::{self};
+use rcfd_fem::recover::IntegrationPointField;
 use rcfd_fem::solve::StaticOptions;
-use rcfd_fem::{BlockProperty, Constraint, ElementKind, Material, SolidMesh, SolidModel};
+use rcfd_fem::tie::{self, TieMethod, TieOptions};
+use rcfd_fem::{BeamSection, BlockProperty, Constraint, ElementKind, FemError, Load, Material, SolidMesh, SolidModel};
 
 const E: f64 = 2.0e11;
 const RHO: f64 = 7850.0;
 
+/// Records every measured value and its limit; asserts at the end so that one run records all numbers.
+struct Checks {
+    failed: Vec<String>,
+}
+
+impl Checks {
+    fn new() -> Checks {
+        Checks { failed: Vec::new() }
+    }
+    fn le(&mut self, id: &str, value: f64, limit: f64) {
+        let ok = value <= limit;
+        println!(
+            "{id}: {value:.4e} (limit <= {limit:.1e}) {}",
+            if ok { "met" } else { "MISSED" }
+        );
+        if !ok {
+            self.failed.push(format!("{id}: {value:e} > {limit:e}"));
+        }
+    }
+    fn ge(&mut self, id: &str, value: f64, limit: f64) {
+        let ok = value >= limit;
+        println!(
+            "{id}: {value:.6} (limit >= {limit}) {}",
+            if ok { "met" } else { "MISSED" }
+        );
+        if !ok {
+            self.failed.push(format!("{id}: {value} < {limit}"));
+        }
+    }
+    fn holds(&mut self, id: &str, ok: bool, what: &str) {
+        println!("{id}: {what} {}", if ok { "met" } else { "MISSED" });
+        if !ok {
+            self.failed.push(format!("{id}: {what}"));
+        }
+    }
+    fn finish(self) {
+        assert!(self.failed.is_empty(), "missed: {:#?}", self.failed);
+    }
+}
+
 fn material(e: f64, nu: f64) -> Material {
     Material::isotropic_elastic(e, nu, RHO, 0.0).unwrap()
+}
+
+fn opts(method: TieMethod) -> TieOptions {
+    TieOptions::new(method)
 }
 
 fn clamp(m: &mut SolidModel, set: &str, comps: usize) {
@@ -38,15 +88,461 @@ fn timoshenko(p: f64, l: f64, e: f64, nu: f64, i: f64, a: f64, kappa: f64) -> f6
 
 // ------------------------------------------------------------------------------------------------------------ bars
 
+/// The bar of the prototype P (ADR 0456): part A `[0,1]^3` with `m^3` Hex8 (master), part B `[1,3] x [0,1]^2` with
+/// `2s x s x s` (slave), symmetry supports, traction 1 on `x = 3`, `E = 1`, `nu = 0.3`.
+fn p_bar(m: usize, s: usize, method: TieMethod) -> SolidModel {
+    let a = hex_box([0.0; 3], [1.0, 1.0, 1.0], [m, m, m]).unwrap();
+    let b = hex_box([1.0, 0.0, 0.0], [2.0, 1.0, 1.0], [2 * s, s, s]).unwrap();
+    p_bar_on(tie::assemble_parts(&[("A", &a), ("B", &b)]).unwrap(), method).unwrap()
+}
+
+fn p_bar_on(mesh: SolidMesh, method: TieMethod) -> rcfd_fem::Result<SolidModel> {
+    let mut md = SolidModel::new(mesh);
+    md.add_material("A.all", material(1.0, 0.3)).unwrap();
+    md.add_material("B.all", material(1.0, 0.3)).unwrap();
+    md.add_constraint(Constraint::displacement("A.xmin", 0, 0.0)).unwrap();
+    for p in ["A", "B"] {
+        md.add_constraint(Constraint::displacement(&format!("{p}.ymin"), 1, 0.0))
+            .unwrap();
+        md.add_constraint(Constraint::displacement(&format!("{p}.zmin"), 2, 0.0))
+            .unwrap();
+    }
+    md.add_load(Load::traction("B.xmax", [1.0, 0.0, 0.0])).unwrap();
+    tie::add_tie(&mut md, "B.xmin", "A.xmax", &opts(method))?;
+    Ok(md)
+}
+
+struct BarResult {
+    far: f64,
+    ip: f64,
+    el: f64,
+    other: f64,
+}
+
+fn bar_measures(md: &SolidModel) -> BarResult {
+    let sol = solve(md, &[]);
+    let u = sol.result.displacement_values();
+    let dofs = md.dof_map();
+    let far_nodes = md.mesh().node_set("B.xmax").unwrap();
+    let far =
+        far_nodes.iter().map(|&p| u[dofs.equation(p, 0).unwrap()]).sum::<f64>() / far_nodes.len() as f64 / 3.0 - 1.0;
+    let field = IntegrationPointField::compute(md, u).unwrap();
+    let (mut ip, mut el, mut other) = (0.0f64, 0.0f64, 0.0f64);
+    let mesh = md.mesh();
+    for e in 0..mesh.n_elements() {
+        let xs: Vec<f64> = mesh.element_nodes(e).iter().map(|&n| mesh.nodes()[n][0]).collect();
+        let (lo, hi) = xs
+            .iter()
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), &x| (a.min(x), b.max(x)));
+        if (hi - 1.0).abs() > 1e-12 && (lo - 1.0).abs() > 1e-12 {
+            continue;
+        }
+        let r = field.offsets()[e]..field.offsets()[e + 1];
+        let mut mean = 0.0;
+        for k in r.clone() {
+            let s = field.stress()[k];
+            ip = ip.max((s[0] - 1.0).abs());
+            mean += s[0] / r.len() as f64;
+            for c in 1..6 {
+                other = other.max(s[c].abs());
+            }
+        }
+        el = el.max((mean - 1.0).abs());
+    }
+    BarResult { far, ip, el, other }
+}
+
+/// The prototype's numbers (ADR 0456, P): far-end error, largest point error, largest element-mean error.
+const P_NUMBERS: [(usize, usize, f64, f64, f64); 4] = [
+    (2, 3, 2.8797762239e-03, 1.4860378066e-01, 9.3068612995e-02),
+    (4, 6, 1.4258034027e-03, 1.4897849755e-01, 9.2087955168e-02),
+    (3, 5, 4.6271030946e-04, 1.0105716779e-01, 5.6769147161e-02),
+    (6, 10, 2.2937058253e-04, 1.0105258418e-01, 5.6804678473e-02),
+];
+
+#[test]
+fn t2_mortar_flat_interfaces() {
+    let mut c = Checks::new();
+    for &(m, s, _, _, _) in &P_NUMBERS {
+        let r = bar_measures(&p_bar(m, s, TieMethod::Mortar));
+        println!(
+            "mortar {m}:{s}: far {:+.4e}, ip {:.4e}, el {:.4e}, other {:.4e}",
+            r.far, r.ip, r.el, r.other
+        );
+        c.le(&format!("T2a {m}:{s} far-end (roadmap)"), r.far.abs(), 1e-3);
+        c.le(&format!("T2a {m}:{s} far-end (rounding)"), r.far.abs(), 1e-9);
+        c.le(&format!("T2b {m}:{s} interface sigma_xx (roadmap)"), r.ip, 0.03);
+        c.le(&format!("T2b {m}:{s} interface sigma_xx (rounding)"), r.ip, 1e-9);
+        c.le(&format!("T2c {m}:{s} other components"), r.other, 1e-9);
+    }
+    c.finish();
+}
+
+#[test]
+fn t4_node_to_surface_against_prototype() {
+    let mut c = Checks::new();
+    let mut got = Vec::new();
+    for &(m, s, far, ip, el) in &P_NUMBERS {
+        let r = bar_measures(&p_bar(m, s, TieMethod::NodeToSurface));
+        println!(
+            "NTS {m}:{s}: far {:+.10e}, ip {:.10e}, el {:.10e}, other {:.4e}",
+            r.far, r.ip, r.el, r.other
+        );
+        c.le(
+            &format!("T4a {m}:{s} far-end against P"),
+            (r.far - far).abs() / far.abs(),
+            1e-6,
+        );
+        c.le(&format!("T4b {m}:{s} point error against P"), rel(r.ip, ip), 1e-6);
+        c.le(
+            &format!("T4b {m}:{s} element-mean error against P"),
+            rel(r.el, el),
+            1e-6,
+        );
+        got.push(r);
+    }
+    c.ge("T4c 2:3 to 4:6 order", (got[0].far / got[1].far).log2(), 1.0);
+    c.ge("T4c 3:5 to 6:10 order", (got[2].far / got[3].far).log2(), 1.0);
+    c.ge("T4d 2:3 to 4:6 point error ratio", got[1].ip / got[0].ip, 0.98);
+    c.ge("T4d 3:5 to 6:10 point error ratio", got[3].ip / got[2].ip, 0.98);
+    c.finish();
+}
+
 // ------------------------------------------------------------------------------------------------------------ T1
+
+fn t1_parts(quadratic: bool) -> (SolidMesh, SolidMesh) {
+    let a = hex_box([0.0; 3], [1.0, 0.5, 0.5], [2, 2, 2]).unwrap();
+    let b = hex_box([1.0, 0.0, 0.0], [1.0, 0.5, 0.5], [2, 2, 2]).unwrap();
+    let merged = hex_box([0.0; 3], [2.0, 0.5, 0.5], [4, 2, 2]).unwrap();
+    if quadratic {
+        let a = upgrade_to_hex20(&a).unwrap().0;
+        let b = upgrade_to_hex20(&b).unwrap().0;
+        (
+            tie::assemble_parts(&[("A", &a), ("B", &b)]).unwrap(),
+            upgrade_to_hex20(&merged).unwrap().0,
+        )
+    } else {
+        (tie::assemble_parts(&[("A", &a), ("B", &b)]).unwrap(), merged)
+    }
+}
+
+#[test]
+fn t1_matching_meshes_equal_merged() {
+    let mut c = Checks::new();
+    for quadratic in [false, true] {
+        let (tied_mesh, merged_mesh) = t1_parts(quadratic);
+        let mut merged = SolidModel::new(merged_mesh);
+        merged.add_material("all", material(E, 0.3)).unwrap();
+        clamp(&mut merged, "xmin", 3);
+        merged.add_load(Load::traction("xmax", [1e6, 5e5, -3e5])).unwrap();
+        let um = solve(&merged, &[]);
+        let um = um.result.displacement_values();
+        let scale = um.iter().fold(0.0f64, |m, v| m.max(v.abs()));
+        for method in [TieMethod::NodeToSurface, TieMethod::Mortar] {
+            let mut t = SolidModel::new(tied_mesh.clone());
+            t.add_material("A.all", material(E, 0.3)).unwrap();
+            t.add_material("B.all", material(E, 0.3)).unwrap();
+            clamp(&mut t, "A.xmin", 3);
+            t.add_load(Load::traction("B.xmax", [1e6, 5e5, -3e5])).unwrap();
+            tie::add_tie(&mut t, "B.xmin", "A.xmax", &opts(method)).unwrap();
+            let ut = solve(&t, &[]);
+            let ut = ut.result.displacement_values();
+            let (dt, dm) = (t.dof_map(), merged.dof_map());
+            let mut worst: f64 = 0.0;
+            for (p, x) in t.mesh().nodes().iter().enumerate() {
+                let q = merged
+                    .mesh()
+                    .nodes()
+                    .iter()
+                    .position(|y| (0..3).all(|i| (x[i] - y[i]).abs() < 1e-12))
+                    .expect("merged node");
+                for k in 0..3 {
+                    worst = worst.max((ut[dt.equation(p, k).unwrap()] - um[dm.equation(q, k).unwrap()]).abs());
+                }
+            }
+            c.le(
+                &format!("T1 {} {method:?}", if quadratic { "Hex20" } else { "Hex8" }),
+                worst / scale,
+                1e-10,
+            );
+        }
+    }
+    c.finish();
+}
 
 // ------------------------------------------------------------------------------------------------------------ T3, T5
 
 const P_TIP: f64 = 1000.0;
 
+fn t3_model(method: TieMethod) -> SolidModel {
+    let a = upgrade_to_hex20(&hex_box([0.0; 3], [0.5, 0.1, 0.1], [10, 2, 2]).unwrap())
+        .unwrap()
+        .0;
+    let b = upgrade_to_tet10(&tet_box([0.5, 0.0, 0.0], [0.5, 0.1, 0.1], [15, 3, 3]).unwrap())
+        .unwrap()
+        .0;
+    let mut m = SolidModel::new(tie::assemble_parts(&[("A", &a), ("B", &b)]).unwrap());
+    m.add_material("A.all", material(E, 0.0)).unwrap();
+    m.add_material("B.all", material(E, 0.0)).unwrap();
+    clamp(&mut m, "A.xmin", 3);
+    m.add_load(Load::traction("B.xmax", [0.0, 0.0, -P_TIP / 0.01])).unwrap();
+    tie::add_tie(&mut m, "B.xmin", "A.xmax", &opts(method)).unwrap();
+    m
+}
+
+#[test]
+fn t3_t5_cantilever_tet10_to_hex20() {
+    let mut c = Checks::new();
+    let dt = timoshenko(P_TIP, 1.0, E, 0.0, 0.1f64.powi(4) / 12.0, 0.01, 5.0 / 6.0);
+    for (id, method) in [("T3", TieMethod::Mortar), ("T3b", TieMethod::NodeToSurface)] {
+        let m = t3_model(method);
+        let sol = solve(&m, &[]);
+        let u = sol.result.displacement_values();
+        let delta = work_deflection(&m, &[], u, P_TIP);
+        println!(
+            "{id} {method:?}: delta {delta:.10e}, closed form {dt:.10e}, signed {:+.4e}",
+            delta / dt - 1.0
+        );
+        c.le(&format!("{id} tip deflection"), rel(delta, dt), 0.01);
+        // T5: resultant and moment of the constraint forces over the interface nodes.
+        let dofs = m.dof_map();
+        let mut nodes = m.mesh().surface_set_nodes("B.xmin").unwrap();
+        nodes.extend(m.mesh().surface_set_nodes("A.xmax").unwrap());
+        let (mut res, mut mom, mut ft) = ([0.0f64; 3], [0.0f64; 3], 0.0f64);
+        for &p in &nodes {
+            let x = m.mesh().nodes()[p];
+            let r: Vec3 = [0, 1, 2].map(|k| sol.constraint_forces[dofs.equation(p, k).unwrap()]);
+            let mxr = rcfd_core::vec3::cross(x, r);
+            for k in 0..3 {
+                res[k] += r[k];
+                mom[k] += mxr[k];
+            }
+            ft += rcfd_core::vec3::norm(r);
+        }
+        println!("{id} T5: resultant {res:?}, moment {mom:?}, F_t {ft:e}");
+        c.le(
+            &format!("T5 {method:?} resultant"),
+            rcfd_core::vec3::norm(res) / ft,
+            1e-10,
+        );
+        c.le(
+            &format!("T5 {method:?} moment"),
+            rcfd_core::vec3::norm(mom) / (ft * 0.1 * 2f64.sqrt()),
+            1e-10,
+        );
+    }
+    c.finish();
+}
+
 // ------------------------------------------------------------------------------------------------------------ G1
 
+fn with_node_moved(mesh: &SolidMesh, node: usize, delta: Vec3) -> SolidMesh {
+    let mut x = mesh.nodes().to_vec();
+    for i in 0..3 {
+        x[node][i] += delta[i];
+    }
+    let mut out = SolidMesh::new(x).unwrap();
+    for b in mesh.blocks() {
+        let k = out.add_block(b.kind(), b.connectivity().to_vec()).unwrap();
+        if let Some(p) = b.property() {
+            out.set_block_property(k, p.clone()).unwrap();
+        }
+    }
+    for n in mesh.node_set_names() {
+        out.add_node_set(n, mesh.node_set(n).unwrap().to_vec()).unwrap();
+    }
+    for n in mesh.element_set_names() {
+        out.add_element_set(n, mesh.element_set(n).unwrap().to_vec()).unwrap();
+    }
+    for n in mesh.surface_set_names() {
+        out.add_surface_set(n, mesh.surface_set(n).unwrap().to_vec()).unwrap();
+    }
+    out
+}
+
+#[test]
+fn g1_gap_refused_with_node_id() {
+    let mut c = Checks::new();
+    let a = hex_box([0.0; 3], [1.0, 1.0, 1.0], [2, 2, 2]).unwrap();
+    let b = hex_box([1.0, 0.0, 0.0], [2.0, 1.0, 1.0], [6, 3, 3]).unwrap();
+    let mesh = tie::assemble_parts(&[("A", &a), ("B", &b)]).unwrap();
+    let node = mesh
+        .nodes()
+        .iter()
+        .enumerate()
+        .skip(a.nodes().len())
+        .position(|(_, x)| {
+            (x[0] - 1.0).abs() < 1e-12 && (x[1] - 1.0 / 3.0).abs() < 1e-12 && (x[2] - 1.0 / 3.0).abs() < 1e-12
+        })
+        .unwrap()
+        + a.nodes().len();
+    let hm = 0.5;
+    for method in [TieMethod::NodeToSurface, TieMethod::Mortar] {
+        match p_bar_on(with_node_moved(&mesh, node, [0.1 * hm, 0.0, 0.0]), method) {
+            Err(FemError::TieGap {
+                node: n,
+                distance,
+                tolerance,
+            }) => {
+                println!("G1 {method:?}: refused node {n}, distance {distance:e}, tolerance {tolerance:e}");
+                c.holds(
+                    &format!("G1 {method:?} node id"),
+                    n == node,
+                    &format!("node {n} (moved {node})"),
+                );
+                c.le(&format!("G1 {method:?} distance"), rel(distance, 0.1 * hm), 1e-12);
+                c.le(&format!("G1 {method:?} tolerance"), rel(tolerance, 0.05 * hm), 1e-12);
+            }
+            other => c.holds(&format!("G1 {method:?} refused"), false, &format!("{:?}", other.err())),
+        }
+        let moved = with_node_moved(&mesh, node, [0.02 * hm, 0.0, 0.0]);
+        let mut md = SolidModel::new(moved);
+        md.add_material("A.all", material(1.0, 0.3)).unwrap();
+        md.add_material("B.all", material(1.0, 0.3)).unwrap();
+        match tie::tie(&md, "B.xmin", "A.xmax", &opts(method)) {
+            Ok(r) => {
+                let d = r.projections.iter().find(|p| p.node == node).unwrap().distance;
+                println!("G1 {method:?}: accepted at 0.02 h, distance {d:e}");
+                c.le(&format!("G1 {method:?} accepted distance"), rel(d, 0.02 * hm), 1e-12);
+            }
+            Err(e) => c.holds(&format!("G1 {method:?} accepted"), false, &e.to_string()),
+        }
+    }
+    c.finish();
+}
+
 // ------------------------------------------------------------------------------------------------------------ joints
+
+fn j1_model(joint: bool) -> (SolidModel, usize) {
+    let a = upgrade_to_hex20(&hex_box([0.0; 3], [0.5, 0.1, 0.1], [10, 2, 2]).unwrap())
+        .unwrap()
+        .0;
+    let nb = 15;
+    let nodes: Vec<Vec3> = (0..=nb)
+        .map(|i| [0.5 + 1.5 * i as f64 / nb as f64, 0.05, 0.05])
+        .collect();
+    let mut b = SolidMesh::new(nodes).unwrap();
+    let conn: Vec<usize> = (0..nb).flat_map(|i| [i, i + 1]).collect();
+    let k = b.add_block(ElementKind::Beam2, conn).unwrap();
+    let section = BeamSection::new(
+        0.01,
+        0.1f64.powi(4) / 12.0,
+        0.1f64.powi(4) / 12.0,
+        1.406e-5,
+        5.0 / 6.0,
+        5.0 / 6.0,
+    )
+    .unwrap();
+    b.set_block_property(k, BlockProperty::beam(section, [0.0, 1.0, 0.0]).unwrap())
+        .unwrap();
+    b.add_element_set("all", (0..nb).collect()).unwrap();
+    b.add_node_set("tip", vec![nb]).unwrap();
+    let mesh = tie::assemble_parts(&[("A", &a), ("B", &b)]).unwrap();
+    let joint_node = a.nodes().len();
+    let mut m = SolidModel::new(mesh);
+    m.add_material("A.all", material(E, 0.0)).unwrap();
+    m.add_material("B.all", material(E, 0.0)).unwrap();
+    clamp(&mut m, "A.xmin", 3);
+    m.add_load(Load::nodal_force("B.tip", [0.0, 0.0, -P_TIP])).unwrap();
+    if joint {
+        for cst in tie::beam_to_solid(&m, joint_node, "A.xmax").unwrap() {
+            m.add_constraint(cst).unwrap();
+        }
+    }
+    (m, joint_node)
+}
+
+#[test]
+#[ignore = "known miss of ADR 0456 (commit 11ec84f8): J1 2.25e-2 against the limit 1e-2 (the beam end on the solid face by a unit-weight distributing coupling is softer); N4 met; diagnosis in addendum 1"]
+fn j1_beam_continuing_a_solid_bar_known_miss() {
+    let mut c = Checks::new();
+    let (m, _) = j1_model(true);
+    let sol = solve(&m, &[]);
+    let delta = work_deflection(&m, &[], sol.result.displacement_values(), P_TIP);
+    let dt = timoshenko(P_TIP, 2.0, E, 0.0, 0.1f64.powi(4) / 12.0, 0.01, 5.0 / 6.0);
+    println!(
+        "J1: delta {delta:.10e}, closed form {dt:.10e}, signed {:+.4e}",
+        delta / dt - 1.0
+    );
+    c.le("J1 tip deflection", rel(delta, dt), 0.01);
+    // N4: without the joint the static solve is refused.
+    let (free, _) = j1_model(false);
+    let r = mpc::solve_static_mpc(&free, &[], &[], &[], &StaticOptions::default());
+    c.holds("N4 no joint refused", r.is_err(), &format!("{:?}", r.as_ref().err()));
+    c.finish();
+}
+
+fn j2_model(shift: f64) -> (SolidModel, Vec<NodalForceAt>, rcfd_fem::Result<Vec<Constraint>>) {
+    let a = upgrade_to_hex20(&hex_box([0.0, 0.0, -0.01], [0.2, 0.1, 0.02], [4, 2, 1]).unwrap())
+        .unwrap()
+        .0;
+    let (nx, ny) = (16usize, 2usize);
+    let mut nodes = Vec::new();
+    for j in 0..=ny {
+        for i in 0..=nx {
+            nodes.push([0.2 + 0.8 * i as f64 / nx as f64, 0.1 * j as f64 / ny as f64, 0.0]);
+        }
+    }
+    let id = |i: usize, j: usize| i + (nx + 1) * j;
+    nodes[id(0, 1)][1] += shift;
+    let mut b = SolidMesh::new(nodes).unwrap();
+    let mut conn = Vec::new();
+    for j in 0..ny {
+        for i in 0..nx {
+            conn.extend_from_slice(&[id(i, j), id(i + 1, j), id(i + 1, j + 1), id(i, j + 1)]);
+        }
+    }
+    let k = b.add_block(ElementKind::Shell4, conn).unwrap();
+    b.set_block_property(k, BlockProperty::shell(0.02).unwrap()).unwrap();
+    b.add_element_set("all", (0..nx * ny).collect()).unwrap();
+    b.add_node_set("edge", (0..=ny).map(|j| id(0, j)).collect()).unwrap();
+    let n0 = a.nodes().len();
+    let mesh = tie::assemble_parts(&[("A", &a), ("B", &b)]).unwrap();
+    let mut m = SolidModel::new(mesh);
+    m.add_material("A.all", material(E, 0.0)).unwrap();
+    m.add_material("B.all", material(E, 0.0)).unwrap();
+    clamp(&mut m, "A.xmin", 3);
+    let forces = vec![
+        NodalForceAt::new(n0 + id(nx, 0), [0.0, 0.0, -P_TIP / 4.0]),
+        NodalForceAt::new(n0 + id(nx, 1), [0.0, 0.0, -P_TIP / 2.0]),
+        NodalForceAt::new(n0 + id(nx, 2), [0.0, 0.0, -P_TIP / 4.0]),
+    ];
+    let rows = tie::shell_to_solid(&m, "B.edge", "A.xmax", 1e-9);
+    (m, forces, rows)
+}
+
+#[test]
+#[ignore = "known miss of ADR 0456 (commit 11ec84f8): J2 2.36e-2 against the limit 2e-2 (the shell edge on the plate face by unit-weight column couplings is softer); N5 met; diagnosis in addendum 1"]
+fn j2_shell_continuing_a_solid_plate_known_miss() {
+    let mut c = Checks::new();
+    let (mut m, forces, rows) = j2_model(0.0);
+    for cst in rows.unwrap() {
+        m.add_constraint(cst).unwrap();
+    }
+    let sol = solve(&m, &forces);
+    let delta = work_deflection(&m, &forces, sol.result.displacement_values(), P_TIP);
+    let dt = timoshenko(P_TIP, 1.0, E, 0.0, 0.1 * 0.02f64.powi(3) / 12.0, 0.002, 5.0 / 6.0);
+    println!(
+        "J2: delta {delta:.10e}, closed form {dt:.10e}, signed {:+.4e}",
+        delta / dt - 1.0
+    );
+    c.le("J2 tip deflection", rel(delta, dt), 0.02);
+    // N5: a shell node off every column is refused naming it.
+    let (m5, _, rows5) = j2_model(0.01);
+    let moved = m5.mesh().node_set("B.edge").unwrap()[1];
+    match rows5 {
+        Err(FemError::InvalidValue { key, reason }) => {
+            println!("N5: {key}: {reason}");
+            c.holds(
+                "N5 refused naming the node",
+                reason.contains(&format!("shell node {moved}:")),
+                &reason,
+            );
+        }
+        other => c.holds("N5 refused", false, &format!("{:?}", other.map(|v| v.len()))),
+    }
+    c.finish();
+}
 
 // ------------------------------------------------------------------------------------------------------------ cyclic ring
 
@@ -57,6 +553,104 @@ const P_TIP: f64 = 1000.0;
 // Amendment 1: C3 and C4 with the modal tolerance 1e-8 and 600 iterations.
 
 // Amendment 2: C3 and C4 with the modal tolerance 1e-6.
+
+/// The rows of a rigid coupling: every node of `set` follows node `b` rigidly (diagnosis of J1, J2; not a design path).
+fn rigid_rows(m: &SolidModel, b: usize, set: &[usize]) -> Vec<Constraint> {
+    use rcfd_fem::model::LinearTerm;
+    let xb = m.mesh().nodes()[b];
+    let mut out = Vec::new();
+    for &i in set {
+        let x = m.mesh().nodes()[i];
+        let r = [x[0] - xb[0], x[1] - xb[1], x[2] - xb[2]];
+        for c in 0..3 {
+            let (j, k) = ((c + 1) % 3, (c + 2) % 3);
+            let mut t = vec![LinearTerm::new(i, c, 1.0), LinearTerm::new(b, c, -1.0)];
+            if r[k] != 0.0 {
+                t.push(LinearTerm::new(b, 3 + j, -r[k]));
+            }
+            if r[j] != 0.0 {
+                t.push(LinearTerm::new(b, 3 + k, r[j]));
+            }
+            out.push(Constraint::linear(t, 0.0));
+        }
+    }
+    out
+}
+
+/// Diagnosis of the J1 and J2 known misses (ADR 0456 addendum 1): no limit, numbers only.
+#[test]
+#[ignore = "diagnosis of the J1 and J2 known misses of ADR 0456 (addendum 1); numbers only, no limit"]
+fn j1_j2_diagnosis() {
+    let ei_bar = E * 0.1f64.powi(4) / 12.0;
+    // One-piece Hex20 bar, L = 2.
+    let mut bar = SolidModel::new(
+        upgrade_to_hex20(&hex_box([0.0; 3], [2.0, 0.1, 0.1], [40, 2, 2]).unwrap())
+            .unwrap()
+            .0,
+    );
+    bar.add_material("all", material(E, 0.0)).unwrap();
+    clamp(&mut bar, "xmin", 3);
+    bar.add_load(Load::traction("xmax", [0.0, 0.0, -P_TIP / 0.01])).unwrap();
+    let sol = solve(&bar, &[]);
+    let d = work_deflection(&bar, &[], sol.result.displacement_values(), P_TIP);
+    let dt = timoshenko(P_TIP, 2.0, E, 0.0, 0.1f64.powi(4) / 12.0, 0.01, 5.0 / 6.0);
+    println!("D1 one-piece Hex20 bar L = 2: signed {:+.4e}", d / dt - 1.0);
+    // J1 with a rigid end face.
+    let (mut m, b) = j1_model(false);
+    let face = m.mesh().surface_set_nodes("A.xmax").unwrap();
+    for cst in rigid_rows(&m, b, &face) {
+        m.add_constraint(cst).unwrap();
+    }
+    let sol = solve(&m, &[]);
+    let d = work_deflection(&m, &[], sol.result.displacement_values(), P_TIP);
+    println!("D2 J1 with a rigid end face: signed {:+.4e}", d / dt - 1.0);
+    // J1 distributing: the joint's extra flexibility as an equivalent length of beam at the joint moment.
+    let (m, _) = j1_model(true);
+    let sol = solve(&m, &[]);
+    let d = work_deflection(&m, &[], sol.result.displacement_values(), P_TIP);
+    println!(
+        "D3 J1 distributing: signed {:+.4e}, extra length {:e} m",
+        d / dt - 1.0,
+        (d - dt) / (1.5 * 1.5 * P_TIP / ei_bar)
+    );
+    // J2 with rigid columns; and a one-piece Hex20 plate L = 1.
+    let (mut m, forces, _) = j2_model(0.0);
+    let set = m.mesh().surface_set_nodes("A.xmax").unwrap();
+    let edge = m.mesh().node_set("B.edge").unwrap().to_vec();
+    let mut rows = Vec::new();
+    for &s in &edge {
+        let xs = m.mesh().nodes()[s];
+        let col: Vec<usize> = set
+            .iter()
+            .copied()
+            .filter(|&i| {
+                let x = m.mesh().nodes()[i];
+                (x[0] - xs[0]).abs() < 1e-9 && (x[1] - xs[1]).abs() < 1e-9
+            })
+            .collect();
+        rows.extend(rigid_rows(&m, s, &col));
+    }
+    for cst in rows {
+        m.add_constraint(cst).unwrap();
+    }
+    let sol = solve(&m, &forces);
+    let d = work_deflection(&m, &forces, sol.result.displacement_values(), P_TIP);
+    let dt2 = timoshenko(P_TIP, 1.0, E, 0.0, 0.1 * 0.02f64.powi(3) / 12.0, 0.002, 5.0 / 6.0);
+    println!("D4 J2 with rigid columns: signed {:+.4e}", d / dt2 - 1.0);
+    let mut plate = SolidModel::new(
+        upgrade_to_hex20(&hex_box([0.0, 0.0, -0.01], [1.0, 0.1, 0.02], [20, 2, 1]).unwrap())
+            .unwrap()
+            .0,
+    );
+    plate.add_material("all", material(E, 0.0)).unwrap();
+    clamp(&mut plate, "xmin", 3);
+    plate
+        .add_load(Load::traction("xmax", [0.0, 0.0, -P_TIP / 0.002]))
+        .unwrap();
+    let sol = solve(&plate, &[]);
+    let d = work_deflection(&plate, &[], sol.result.displacement_values(), P_TIP);
+    println!("D5 one-piece Hex20 plate L = 1: signed {:+.4e}", d / dt2 - 1.0);
+}
 
 /// Diagnosis of the J2 known miss (ADR 0456 addendum 1): the one-piece Shell4 strip of the J2 mesh density; no limit.
 #[test]

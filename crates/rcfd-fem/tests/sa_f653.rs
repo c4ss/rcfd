@@ -483,7 +483,7 @@ fn diag_f3_f8_backward_error() {
     let n = b.model.dof_map().n_equations();
     let fixed = prescribed_equations(&b.model, &[]).unwrap();
     let zero = vec![0.0; n];
-    let m = reduce(&consistent(&b.model).unwrap(), &zero, &fixed).unwrap();
+    let m = reduce(&consistent(&b.model, None).unwrap(), &zero, &fixed).unwrap();
     let free = m.free().to_vec();
     for p in [16.0, 20.0, 24.0] {
         let lf = p / 20.0;
@@ -510,7 +510,7 @@ fn diag_f3_f8_backward_error() {
         }
     }
     let fpd = FollowerPressure::new(&b.dead, "xmax", p_ref()).unwrap();
-    let k = reduce(&stiffness(&b.dead).unwrap(), &zero, &fixed).unwrap();
+    let k = reduce(&stiffness(&b.dead, None).unwrap(), &zero, &fixed).unwrap();
     for (name, with) in [("F6 dead", false), ("F7 follower", true)] {
         let mut g = geometric_stiffness(&b.dead, &b.pre, None).unwrap();
         if with {

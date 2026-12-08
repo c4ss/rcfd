@@ -421,7 +421,7 @@ fn flutter_state_modes() {
         return;
     };
     let free = free_mask(&model);
-    let mass = consistent(&model).unwrap();
+    let mass = consistent(&model, None).unwrap();
     let st = State {
         model: &model,
         u: u.clone(),
