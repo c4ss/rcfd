@@ -531,7 +531,7 @@ pub struct VofSettings {
     /// it is non-zero at a viscosity jump. Default `true` since ADR 0114; `false` = Laplacian form only (the
     /// behaviour before ADR 0114).
     pub full_viscous_stress: bool,
-    /// Cell mixture viscosity harmonic in alpha, `1/mu = alpha/mu_1 + (1 - alpha)/mu_2` (ADR 0103 diagnostic). Default `false`:
+    /// Cell mixture viscosity harmonic in alpha, `1/mu = alpha/mu_1 + (1 - alpha)/mu_2` (diagnostic). Default `false`:
     /// linear in alpha.
     pub harmonic_viscosity: bool,
     /// Make `HbyA` consistent with the component-averaged diagonal, `HbyA_k = (H_k + (a_p - a_kk) u_k) / a_p` (ADR 0010 in the

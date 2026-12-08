@@ -4,7 +4,7 @@
 //! the weights `w_c = V_c g(r_c)` (`g = 1`, uniform, or `g = r`, the distance from the axis), so the cell forces sum to `T n` and
 //! `Q` exactly. The solver sees the kinematic acceleration `F_c / (rho V_c)`.
 //!
-//! Momentum theory (Rankine-Froude; incompressible, uniform, steady, no swirl, see ADR 0036 D3): `u_d = (u0 + u_w)/2`,
+//! Momentum theory (Rankine-Froude; incompressible, uniform, steady, no swirl): `u_d = (u0 + u_w)/2`,
 //! `T = rho A u_d (u_w - u0)`, `P = T u_d`; hover `u_d = sqrt(T/(2 rho A))`; Betz `C_P = 4a(1-a)^2`, maximum 16/27 at `a = 1/3`.
 
 use crate::geometry::FvGeometry;
