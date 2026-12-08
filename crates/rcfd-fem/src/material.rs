@@ -162,6 +162,19 @@ impl MaterialAxes {
         }
         Ok(MaterialAxes::Cylindrical { origin, axis })
     }
+    /// One triad per element; refuses an empty list and any triad that fails [`check_axes`].
+    pub fn per_element(axes: Vec<Axes>) -> Result<MaterialAxes> {
+        if axes.is_empty() {
+            return Err(invalid(
+                "axes",
+                "a list of per-element axes needs at least one triad".to_string(),
+            ));
+        }
+        for a in &axes {
+            check_axes(a)?;
+        }
+        Ok(MaterialAxes::PerElement(axes))
+    }
 }
 
 /// One term of a Prony series: relative shear and bulk weights in [0, 1] and the relaxation time, s.

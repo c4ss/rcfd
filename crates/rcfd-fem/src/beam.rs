@@ -638,6 +638,37 @@ pub fn element_resultant_geometric_stiffness(
     ))
 }
 
+/// The twelve local end forces `K_loc u_loc` of a beam element for its twelve global unknowns `ue`: the forces of the
+/// nodes on the element, in local axes.
+pub fn local_end_forces(
+    coords: &[Vec3],
+    section: &BeamSection,
+    orientation: Vec3,
+    material: &Material,
+    ue: &[f64],
+) -> Result<[f64; 12]> {
+    if ue.len() != 12 {
+        return Err(FemError::FieldLength {
+            key: "element unknowns",
+            expected: 12,
+            found: ue.len(),
+        });
+    }
+    let f = frame_of(coords, orientation)?;
+    let mut ul = [0.0; 12];
+    for b in 0..4 {
+        for k in 0..3 {
+            ul[3 * b + k] = (0..3).map(|c| f.axes[k][c] * ue[3 * b + c]).sum();
+        }
+    }
+    let kl = local_stiffness(f.length, section, material);
+    let mut out = [0.0; 12];
+    for (i, o) in out.iter_mut().enumerate() {
+        *o = (0..12).map(|j| kl.values()[i * 12 + j] * ul[j]).sum();
+    }
+    Ok(out)
+}
+
 fn check_stress(stress: &[f64; 6]) -> Result<()> {
     if stress.iter().any(|v| !v.is_finite()) {
         return Err(invalid(
@@ -777,6 +808,69 @@ pub fn element_spin_softening_mass(
         &local_spin_softening_mass(f.length, section, material, al),
         &f.axes,
     ))
+}
+
+/// The 12 x 12 Coriolis matrix per unit speed in local axes for the unit axis `a` in local components (ADR 0598 D2): `int
+/// (rho A R_u^T [a x] R_u + R_theta^T [b x] R_theta) dx` of the section kinematics `u + theta x s`, `b = rho (I_z a_2 e_2 + I_y
+/// a_3 e_3)`, with the field rows and the four-point Gauss rule of [`local_spin_softening_mass`] (exact).
+pub fn local_coriolis(length: f64, section: &BeamSection, material: &Material, a: Vec3) -> ElementMatrix {
+    let rho = material.density();
+    let ma = rho * section.area();
+    let b = [0.0, rho * section.i_z() * a[1], rho * section.i_y() * a[2]];
+    let skew_of = |c: Vec3| [[0.0, -c[2], c[1]], [c[2], 0.0, -c[0]], [-c[1], c[0], 0.0]];
+    let (xa, xb) = (skew_of(a), skew_of(b));
+    let mut m = ElementMatrix::zeros(12);
+    let v = m.values_mut();
+    for (x, w) in GAUSS4_X.iter().zip(GAUSS4_W) {
+        let xi = 0.5 * (x + 1.0);
+        let wl = 0.5 * w * length;
+        let r = field_rows(length, section, material, xi);
+        for i in 0..12 {
+            for j in 0..12 {
+                let mut s = 0.0;
+                for c in 0..3 {
+                    for d in 0..3 {
+                        s += ma * r[c][i] * xa[c][d] * r[d][j] + r[3 + c][i] * xb[c][d] * r[3 + d][j];
+                    }
+                }
+                v[i * 12 + j] += wl * s;
+            }
+        }
+    }
+    m
+}
+
+/// The global Coriolis matrix per unit speed of a beam element for a rotation about `axis` (any non-zero length; ADR 0598
+/// D2): the congruence of [`local_coriolis`] without symmetrisation, made skew in floating point.
+pub fn element_coriolis(
+    coords: &[Vec3],
+    section: &BeamSection,
+    orientation: Vec3,
+    material: &Material,
+    axis: Vec3,
+) -> Result<ElementMatrix> {
+    let f = frame_of(coords, orientation)?;
+    let a = unit_or_error(axis)?;
+    let al = [
+        (0..3).map(|k| f.axes[0][k] * a[k]).sum(),
+        (0..3).map(|k| f.axes[1][k] * a[k]).sum(),
+        (0..3).map(|k| f.axes[2][k] * a[k]).sum(),
+    ];
+    let mut c = congruence(&local_coriolis(f.length, section, material, al), &f.axes);
+    crate::shell::skew(&mut c);
+    Ok(c)
+}
+
+/// The Coriolis matrix per unit speed of a Beam2 element of a model, with its block's section and orientation (ADR 0598 D2).
+pub(crate) fn model_coriolis(
+    mesh: &SolidMesh,
+    element: usize,
+    coords: &[Vec3],
+    material: &Material,
+    axis: Vec3,
+) -> Result<ElementMatrix> {
+    let (s, v) = property_or_error(mesh, element)?;
+    element_coriolis(coords, &s, v, material, axis)
 }
 
 fn unit_or_error(axis: Vec3) -> Result<Vec3> {

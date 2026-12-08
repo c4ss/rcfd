@@ -58,6 +58,7 @@ pub mod cms;
 pub mod constraint;
 pub mod convert;
 pub mod cyclic;
+pub mod damped;
 pub mod element;
 pub mod error;
 pub mod fatigue;
