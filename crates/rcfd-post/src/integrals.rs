@@ -430,6 +430,7 @@ pub fn force_coefficient(force: Vec3, dir: Vec3, rho: f64, u_ref: f64, a_ref: f6
 }
 
 /// Moment coefficient `M . axis / (0.5 rho u_ref^2 a_ref l_ref)`.
+#[must_use]
 pub fn moment_coefficient(moment: Vec3, axis: Vec3, rho: f64, u_ref: f64, a_ref: f64, l_ref: f64) -> f64 {
     vec3::dot(moment, vec3::unit(axis)) / (0.5 * rho * u_ref * u_ref * a_ref * l_ref)
 }

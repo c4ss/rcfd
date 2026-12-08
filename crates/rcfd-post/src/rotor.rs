@@ -150,6 +150,7 @@ impl Rotor {
     }
 
     /// Frequency of harmonic `m`, Hz.
+    #[must_use]
     pub fn harmonic_frequency(&self, m: usize) -> f64 {
         (m * self.blades) as f64 * self.omega / (2.0 * std::f64::consts::PI)
     }

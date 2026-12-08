@@ -217,6 +217,7 @@ impl<'a> Interpolator<'a> {
     }
 
     /// Source cell used for each target cell.
+    #[must_use]
     pub fn nearest_cells(&self) -> &[usize] {
         &self.nearest
     }

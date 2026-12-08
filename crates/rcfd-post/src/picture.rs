@@ -579,6 +579,7 @@ impl GlbBuilder {
     }
 
     /// Primitives added so far.
+    #[must_use]
     pub fn n_primitives(&self) -> usize {
         self.prims.len()
     }

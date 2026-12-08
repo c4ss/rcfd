@@ -850,6 +850,7 @@ impl PointCloud {
     }
 
     /// Cloud of the triangle centroids of a surface.
+    #[must_use]
     pub fn from_surface(s: &Surface) -> PointCloud {
         PointCloud { points: s.centroids() }
     }

@@ -305,6 +305,10 @@ pub fn glb_patches(
 }
 
 /// Write a GLB file (see [`glb_patches`]).
+///
+/// # Errors
+///
+/// The errors of [`glb_patches`], and a failed write.
 pub fn write_glb(
     path: impl AsRef<std::path::Path>,
     mesh: &Mesh,
@@ -320,17 +324,26 @@ pub fn write_glb(
 /// Structural validation of a GLB byte buffer against the glTF 2.0 container and accessor rules that matter for
 /// loading (ADR 0011 section 4; the rules and their pointers are in [`crate::glb_check`]). Returns the parsed JSON.
 /// This is a self-check, not a replacement for the Khronos validator.
+///
+/// # Errors
+///
+/// The first rule the buffer breaks.
 pub fn check_glb(bytes: &[u8]) -> std::result::Result<Value, String> {
     crate::glb_check::validate_glb(bytes).map_err(|e| e.to_string())
 }
 
 /// Geometric consistency used by the tests: the triangle normals of a primitive agree with the
 /// outward face normals (counter-clockwise winding seen from outside). Returns the number of
-/// triangles that disagree.
+/// triangles that disagree, `usize::MAX` for a buffer that fails [`check_glb`].
+///
+/// # Panics
+///
+/// On a valid container whose primitives lack the `POSITION`, `NORMAL` or index accessors this crate writes.
+#[must_use]
+#[allow(clippy::unwrap_used, reason = "a test helper over the files this crate writes")]
 pub fn wrong_winding(bytes: &[u8]) -> usize {
-    let doc = match check_glb(bytes) {
-        Ok(d) => d,
-        Err(_) => return usize::MAX,
+    let Ok(doc) = check_glb(bytes) else {
+        return usize::MAX;
     };
     let jl = u32::from_le_bytes([bytes[12], bytes[13], bytes[14], bytes[15]]) as usize;
     let bin = &bytes[28 + jl..];
