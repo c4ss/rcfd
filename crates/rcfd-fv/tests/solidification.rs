@@ -6,7 +6,7 @@ mod cht_common;
 use cht_common::{erfc, geometry, patch_area};
 use rcfd_fv::cht::conductive_face_flows;
 use rcfd_fv::simple::{BodyForce, Coupling, SimpleSettings, SimpleSolver};
-use rcfd_fv::solidification::{PhaseChange, PhaseLaw};
+use rcfd_fv::solidification::{carman_kozeny, momentum_sink, PhaseChange, PhaseLaw};
 use rcfd_fv::{FixedValue, FvGeometry, ScalarField, VectorField};
 use rcfd_mesh::gen::box_2d;
 use std::sync::Arc;
@@ -298,6 +298,20 @@ fn p3_sensible_limit_matches_erf() {
         .fold(0.0, f64::max);
     println!("P3 sensible limit: max error / dT = {err:.4e} (limit 5e-3)");
     assert!(err <= 5e-3, "P3 {err}");
+}
+
+#[test]
+fn k1_carman_kozeny_values() {
+    let (c, b) = (1e5, 1e-3);
+    let a = carman_kozeny(0.5, c, b);
+    let exact = c * 0.25 / (0.125 + 0.001);
+    let rel = |x: f64, y: f64| (x - y).abs() / y.abs();
+    println!("K1 A(0.5) = {a:.9} vs {exact:.9}");
+    assert!(rel(a, exact) <= 1e-14);
+    assert_eq!(carman_kozeny(1.0, c, b), 0.0);
+    assert!(rel(carman_kozeny(0.0, c, b), c / b) <= 1e-14);
+    let s = momentum_sink(&[0.5, 1.0], c, b, 2.0);
+    assert!(rel(s[0], exact / 2.0) <= 1e-14 && s[1] == 0.0);
 }
 
 fn brinkman_error(ny: usize) -> f64 {

@@ -30,6 +30,12 @@ pub fn ergun_coefficients(porosity: f64, d: f64) -> (f64, f64) {
     (150.0 * s * s / (e3 * d * d), 3.5 * s / (e3 * d))
 }
 
+/// Pressure gradient magnitude (Pa/m) of the Ergun equation for superficial velocity `u`.
+pub fn ergun_gradient(porosity: f64, d: f64, mu: f64, rho: f64, u: f64) -> f64 {
+    let (inv_k, c2) = ergun_coefficients(porosity, d);
+    mu * inv_k * u + 0.5 * rho * c2 * u * u
+}
+
 /// Face membership of a cell zone: both cells inside (owner for boundary faces).
 pub fn face_mask(geom: &FvGeometry, cells: &[bool]) -> Vec<bool> {
     let mesh = &geom.mesh;
@@ -256,5 +262,22 @@ pub fn add_constant_acceleration(geom: &FvGeometry, a: Vec3, zone: &[bool], out:
         if fz[f] {
             out.face[f] += vec3::dot(a, sf[f]);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ergun_coefficients_reproduce_the_ergun_gradient() {
+        let (e, d, mu, rho, u) = (0.4, 0.005, 1.8e-5, 1.2, 0.1);
+        let (inv_k, c2) = ergun_coefficients(e, d);
+        // closed form of the two terms
+        let visc = 150.0 * mu * (1.0 - e).powi(2) * u / (e.powi(3) * d * d);
+        let inert = 1.75 * rho * (1.0 - e) * u * u / (e.powi(3) * d);
+        assert!((mu * inv_k * u - visc).abs() < 1e-12 * visc);
+        assert!((0.5 * rho * c2 * u * u - inert).abs() < 1e-12 * inert);
+        assert!((ergun_gradient(e, d, mu, rho, u) - visc - inert).abs() < 1e-9);
     }
 }
