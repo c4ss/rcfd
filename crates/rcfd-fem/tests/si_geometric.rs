@@ -7,9 +7,9 @@ use common::bits;
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::buckling::{factors, BucklingOptions, BucklingResult};
 use rcfd_fem::builders::hex_box;
-use rcfd_fem::element::{element_for, Element, ElementMatrix, Hex8, Tet10, Tet4};
+use rcfd_fem::element::ElementMatrix;
 use rcfd_fem::geometric::{element_geometric_stiffness, geometric_stiffness, prestressed_modes, Prestress};
-use rcfd_fem::hex20::{upgrade_to_hex20, Hex20};
+use rcfd_fem::hex20::upgrade_to_hex20;
 use rcfd_fem::modal::{modal_analysis, ModalOptions, ModalResult};
 use rcfd_fem::quadrature;
 use rcfd_fem::solve::{solve_static, StaticOptions};
@@ -197,9 +197,9 @@ fn tet_vertices() -> Vec<Vec3> {
 
 /// Nodes of `kind` by the linear map (affine for tetrahedra, trilinear for hexahedra) of its reference nodes.
 fn element_coords(kind: ElementKind) -> Vec<Vec3> {
-    let (lin, corners): (&dyn Element, Vec<Vec3>) = match kind {
-        ElementKind::Tet4 | ElementKind::Tet10 => (&Tet4, tet_vertices()),
-        _ => (&Hex8, hex8_corners()),
+    let (lin, corners): (ElementKind, Vec<Vec3>) = match kind {
+        ElementKind::Tet4 | ElementKind::Tet10 => (ElementKind::Tet4, tet_vertices()),
+        _ => (ElementKind::Hex8, hex8_corners()),
     };
     kind.reference_nodes()
         .iter()
@@ -221,7 +221,7 @@ fn geometric_volume(kind: ElementKind) -> f64 {
                 .abs()
                 / 6.0
         }
-        _ => Hex8
+        _ => ElementKind::Hex8
             .integration_points(&hex8_corners(), quadrature::gauss_3())
             .unwrap()
             .iter()
@@ -230,21 +230,21 @@ fn geometric_volume(kind: ElementKind) -> f64 {
     }
 }
 
-fn element_of(kind: ElementKind) -> &'static dyn Element {
+fn element_of(kind: ElementKind) -> ElementKind {
     match kind {
-        ElementKind::Tet4 => &Tet4,
-        ElementKind::Hex8 => &Hex8,
-        ElementKind::Tet10 => &Tet10,
-        _ => &Hex20,
+        ElementKind::Tet4 => ElementKind::Tet4,
+        ElementKind::Hex8 => ElementKind::Hex8,
+        ElementKind::Tet10 => ElementKind::Tet10,
+        _ => ElementKind::Hex20,
     }
 }
 
 fn direct(kind: ElementKind, coords: &[Vec3], stress: &[[f64; 6]]) -> ElementMatrix {
     match kind {
-        ElementKind::Tet4 => element_geometric_stiffness(&Tet4, coords, stress),
-        ElementKind::Hex8 => element_geometric_stiffness(&Hex8, coords, stress),
-        ElementKind::Tet10 => element_geometric_stiffness(&Tet10, coords, stress),
-        _ => element_geometric_stiffness(&Hex20, coords, stress),
+        ElementKind::Tet4 => element_geometric_stiffness(ElementKind::Tet4, coords, stress),
+        ElementKind::Hex8 => element_geometric_stiffness(ElementKind::Hex8, coords, stress),
+        ElementKind::Tet10 => element_geometric_stiffness(ElementKind::Tet10, coords, stress),
+        _ => element_geometric_stiffness(ElementKind::Hex20, coords, stress),
     }
     .unwrap()
 }
@@ -361,7 +361,7 @@ fn a1_a2_a3_c7_c8_c9_element_matrices() {
             1e-12,
         );
         // C8: the trait gives the function's bits.
-        let via = element_for(kind).geometric_stiffness(&coords, &vec![S_G; nq]).unwrap();
+        let via = kind.geometric_stiffness(&coords, &vec![S_G; nq]).unwrap();
         c.holds(&format!("C8 {name} trait"), via.values() == kg.values(), "bit-equal");
         // C7: the element refusals.
         let short = el.geometric_stiffness(&coords, &vec![S_G; nq - 1]);
@@ -382,7 +382,7 @@ fn a1_a2_a3_c7_c8_c9_element_matrices() {
     for kind in [ElementKind::Beam2, ElementKind::Shell4] {
         let n = kind.nodes_per_element();
         let coords: Vec<Vec3> = (0..n).map(|a| [a as f64, (a * a) as f64, 1.0]).collect();
-        let r = element_for(kind).geometric_stiffness(&coords, &[S_G]);
+        let r = kind.geometric_stiffness(&coords, &[S_G]);
         c.holds(
             &format!("C8 {} still refuses", kind.name()),
             matches!(r, Err(FemError::NotYetSupported { .. })),

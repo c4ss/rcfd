@@ -5,7 +5,6 @@
 
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10};
-use rcfd_fem::element::element_for;
 use rcfd_fem::mass::{set_mass_properties, MassProperties};
 use rcfd_fem::mesh::{ElementKind, SolidMesh};
 use rcfd_fem::{FemError, Material, SolidModel};
@@ -141,7 +140,7 @@ fn direct_about(model: &SolidModel, axis: Vec3, origin: Vec3) -> f64 {
     let n = [axis[0] / len, axis[1] / len, axis[2] / len];
     let mut sum = 0.0;
     for &e in mesh.element_set("all").unwrap() {
-        let el = element_for(mesh.element_kind(e));
+        let el = mesh.element_kind(e);
         let coords: Vec<Vec3> = mesh.element_nodes(e).iter().map(|&k| mesh.nodes()[k]).collect();
         let rho = model.material_of(e).unwrap().density();
         for ip in el.integration_points(&coords, el.mass_rule()).unwrap() {

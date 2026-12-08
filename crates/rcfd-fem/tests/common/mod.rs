@@ -494,7 +494,7 @@ where
     let mesh = model.mesh();
     let mut f = vec![0.0; 3 * mesh.nodes().len()];
     for e in 0..mesh.n_elements() {
-        let element = rcfd_fem::element::element_for(mesh.element_kind(e));
+        let element = mesh.element_kind(e);
         let nodes = mesh.element_nodes(e);
         let coords: Vec<Vec3> = nodes.iter().map(|&n| mesh.nodes()[n]).collect();
         let mut fe = vec![[0.0; 3]; nodes.len()];

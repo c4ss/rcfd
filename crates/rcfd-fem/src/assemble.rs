@@ -5,7 +5,7 @@
 //! worker threads (`std::thread::scope`) and scattered sequentially in element order, so every entry is the sum of the
 //! same terms in the same order for any thread count: the result is bit-identical for 1 and for 8 threads.
 
-use crate::element::{element_for, ElementMatrix};
+use crate::element::ElementMatrix;
 use crate::error::OrBroken;
 use crate::error::{FemError, Result};
 use crate::mesh::{ElementKind, SolidMesh};
@@ -176,7 +176,7 @@ fn scatter(k: &mut CsrMatrix, dofs: &DofMap, nodes: &[usize], ke: &ElementMatrix
 }
 
 /// The global stiffness matrix with `threads` workers (`None`: the available parallelism); the result is bit-identical
-/// for any value. Each element gives `element_for(kind).stiffness(coords, D)` with the elasticity matrix of its
+/// for any value. Each element gives `kind.stiffness(coords, D)` with the elasticity matrix of its
 /// material. An element kind or a formulation whose package has not landed is refused, never assembled as another. A
 /// Beam2 element gives [`crate::beam::element_stiffness`] with its block's section and orientation and a Shell4 element
 /// [`crate::shell::element_stiffness`] with its block's thickness, a Shell3 element
@@ -209,14 +209,11 @@ pub(crate) fn point_stiffness(model: &SolidModel, threads: Option<usize>) -> Res
 /// the damped modes): a Beam2, Shell4 or Shell3 element by its block's property, any other kind from the elasticity
 /// matrix of its material and the block's formulation.
 pub(crate) fn element_stiffness_of(model: &SolidModel, ctx: &ElementContext) -> Result<ElementMatrix> {
+    let mesh = model.mesh();
     match ctx.kind {
-        ElementKind::Beam2 => crate::beam::model_element_stiffness(model.mesh(), ctx.element, ctx.coords, ctx.material),
-        ElementKind::Shell4 => {
-            crate::shell::model_element_stiffness(model.mesh(), ctx.element, ctx.coords, ctx.material)
-        }
-        ElementKind::Shell3 => {
-            crate::shell3::model_element_stiffness(model.mesh(), ctx.element, ctx.coords, ctx.material)
-        }
+        ElementKind::Beam2 => crate::beam::model_element_stiffness(mesh, ctx.element, ctx.coords, ctx.material),
+        ElementKind::Shell4 => crate::shell::model_element_stiffness(mesh, ctx.element, ctx.coords, ctx.material),
+        ElementKind::Shell3 => crate::shell3::model_element_stiffness(mesh, ctx.element, ctx.coords, ctx.material),
         ElementKind::Tet4
         | ElementKind::Hex8
         | ElementKind::Tet10
@@ -235,14 +232,8 @@ fn assemble_stiffness(
     points: Option<&crate::mat_ortho::MaterialPoints>,
 ) -> Result<CsrMatrix> {
     assemble_with(model, threads, |ctx| {
-        if ctx.kind == ElementKind::Beam2 {
-            return crate::beam::model_element_stiffness(model.mesh(), ctx.element, ctx.coords, ctx.material);
-        }
-        if ctx.kind == ElementKind::Shell4 {
-            return crate::shell::model_element_stiffness(model.mesh(), ctx.element, ctx.coords, ctx.material);
-        }
-        if ctx.kind == ElementKind::Shell3 {
-            return crate::shell3::model_element_stiffness(model.mesh(), ctx.element, ctx.coords, ctx.material);
+        if !ctx.kind.is_solid() {
+            return element_stiffness_of(model, ctx);
         }
         // A Hex8 element of a BBar or Incompatible block.
         if let Some(f) = crate::hex8x::opted(model.mesh(), ctx.element) {
@@ -256,6 +247,6 @@ fn assemble_stiffness(
             }
         }
         let d = ctx.material.linear_elasticity_matrix()?;
-        element_for(ctx.kind).stiffness(ctx.coords, &d)
+        ctx.kind.stiffness(ctx.coords, &d)
     })
 }

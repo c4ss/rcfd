@@ -7,7 +7,6 @@ use common::{dot, mv, rebuild};
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::assemble::assemble_with;
 use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10, BOX_FACES};
-use rcfd_fem::element::element_for;
 use rcfd_fem::mass::{consistent, element_mass_with_rule, mass_properties, rigid_motions};
 use rcfd_fem::mesh::{ElementKind, SolidMesh};
 use rcfd_fem::modal::{modal_analysis, ModalOptions, ModalResult};
@@ -336,7 +335,7 @@ fn c1_to_c4_box_mass_properties_and_n1() {
         RHO,
     );
     let m = assemble_with(&model, None, |ctx| {
-        element_mass_with_rule(element_for(ctx.kind), ctx.coords, RHO, quadrature::tet_1())
+        element_mass_with_rule(ctx.kind, ctx.coords, RHO, quadrature::tet_1())
     })
     .unwrap();
     let g = gram(&m, &rigid_motions(&model, [0.0; 3]));
@@ -891,7 +890,7 @@ fn c5_element_mass_closed_forms() {
                     .collect()
             })
             .collect();
-        let mh = rcfd_fem::mass::element_mass(element_for(kind), &coords, RHO).unwrap();
+        let mh = rcfd_fem::mass::element_mass(kind, &coords, RHO).unwrap();
         ch.at_most(
             &format!("C5 {} element mass against the barycentric closed form", kind.name()),
             element_mass_error(&mh, &exact),
@@ -923,7 +922,7 @@ fn c5_element_mass_closed_forms() {
                 .collect()
         })
         .collect();
-    let mh = rcfd_fem::mass::element_mass(element_for(ElementKind::Hex8), &coords, RHO).unwrap();
+    let mh = rcfd_fem::mass::element_mass(ElementKind::Hex8, &coords, RHO).unwrap();
     ch.at_most(
         "C5 Hex8 element mass against the tensor-product closed form",
         element_mass_error(&mh, &exact),

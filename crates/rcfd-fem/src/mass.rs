@@ -9,28 +9,29 @@
 //! `rho r. s`; [`mass_properties`] reads the mass, the centre of mass and the inertia tensor from it.
 
 use crate::assemble::assemble_with;
-use crate::element::{element_for, Element, ElementMatrix};
+use crate::element::ElementMatrix;
 use crate::error::invalid;
 use crate::error::{FemError, Result};
+use crate::mesh::ElementKind;
 use crate::model::SolidModel;
 use crate::quadrature::QuadratureRule;
 use rcfd_core::vec3::Vec3;
 use rcfd_linalg::CsrMatrix;
 
 /// The consistent element mass matrix with the element's mass rule.
-pub fn element_mass(element: &dyn Element, coords: &[Vec3], density: f64) -> Result<ElementMatrix> {
+pub fn element_mass(element: ElementKind, coords: &[Vec3], density: f64) -> Result<ElementMatrix> {
     element_mass_with_rule(element, coords, density, element.mass_rule())
 }
 
 /// The consistent element mass matrix `rho sum_q w_q det J_q N_a N_b` (on each of the three components) with a given rule.
 /// The scalar matrix is computed for `a <= b` and mirrored, so the result is exactly symmetric.
 pub fn element_mass_with_rule(
-    element: &dyn Element,
+    element: ElementKind,
     coords: &[Vec3],
     density: f64,
     rule: &QuadratureRule,
 ) -> Result<ElementMatrix> {
-    let n = element.n_nodes();
+    let n = element.nodes_per_element();
     let mut s = vec![0.0; n * n];
     for ip in element.integration_points(coords, rule)? {
         let w = ip.weight;
@@ -62,16 +63,18 @@ pub fn element_mass_with_rule(
 /// element [`crate::shell3::element_mass`].
 pub fn consistent(model: &SolidModel, threads: Option<usize>) -> Result<CsrMatrix> {
     assemble_with(model, threads, |ctx| {
-        if ctx.kind == crate::mesh::ElementKind::Beam2 {
-            return crate::beam::model_element_mass(model.mesh(), ctx.element, ctx.coords, ctx.material);
+        let mesh = model.mesh();
+        match ctx.kind {
+            ElementKind::Beam2 => crate::beam::model_element_mass(mesh, ctx.element, ctx.coords, ctx.material),
+            ElementKind::Shell4 => crate::shell::model_element_mass(mesh, ctx.element, ctx.coords, ctx.material),
+            ElementKind::Shell3 => crate::shell3::model_element_mass(mesh, ctx.element, ctx.coords, ctx.material),
+            ElementKind::Tet4
+            | ElementKind::Hex8
+            | ElementKind::Tet10
+            | ElementKind::Hex20
+            | ElementKind::Wedge6
+            | ElementKind::Wedge15 => element_mass(ctx.kind, ctx.coords, ctx.material.density()),
         }
-        if ctx.kind == crate::mesh::ElementKind::Shell4 {
-            return crate::shell::model_element_mass(model.mesh(), ctx.element, ctx.coords, ctx.material);
-        }
-        if ctx.kind == crate::mesh::ElementKind::Shell3 {
-            return crate::shell3::model_element_mass(model.mesh(), ctx.element, ctx.coords, ctx.material);
-        }
-        element_mass(element_for(ctx.kind), ctx.coords, ctx.material.density())
     })
 }
 
@@ -207,7 +210,7 @@ pub fn set_mass_properties(model: &SolidModel, set: &str) -> Result<MassProperti
     let mut points: Vec<(f64, Vec3)> = Vec::new();
     for &e in elements {
         let kind = mesh.element_kind(e);
-        let element = element_for(kind);
+        let element = kind;
         let coords: Vec<Vec3> = mesh.element_nodes(e).iter().map(|&n| mesh.nodes()[n]).collect();
         let rho = model.materials()[materials[e]].1.density();
         for ip in element.integration_points(&coords, element.mass_rule())? {

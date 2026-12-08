@@ -1,5 +1,5 @@
 //! Six- and fifteen-node wedges (Wedge6, Wedge15): shape functions, the collapsed product rules, faces, stiffness and
-//! mass through the [`Element`] trait, and the quadratic upgrade of a mesh of Wedge6. Registered; derived there from
+//! mass through [`crate::ElementKind`], and the quadratic upgrade of a mesh of Wedge6. Registered; derived there from
 //! first principles, no published source used.
 //!
 //! Reference wedge (D1): `(xi, eta)` in the triangle `xi, eta >= 0`, `xi + eta <= 1`, `zeta` in `[-1, 1]`; area coordinates
@@ -16,35 +16,13 @@
 //! for the stiffness and the mass.
 
 use crate::builders::MidEdgeNode;
-use crate::element::{Element, ElementMatrix};
 use crate::error::invalid;
 use crate::error::OrBroken;
 use crate::error::{FemError, Result};
 use crate::mesh::{ElementKind, SolidMesh};
-use crate::quadrature::{self, QuadratureRule};
+use crate::quadrature;
 use rcfd_core::vec3::Vec3;
 use std::collections::{BTreeSet, HashMap};
-
-/// The linear wedge, integrated with the 8-point rule.
-#[derive(Debug, Clone, Copy, Default)]
-pub struct Wedge6;
-
-/// The quadratic wedge, integrated with the 27-point rule.
-#[derive(Debug, Clone, Copy, Default)]
-pub struct Wedge15;
-
-static WEDGE6: Wedge6 = Wedge6;
-static WEDGE15: Wedge15 = Wedge15;
-
-/// The element of Wedge6.
-pub fn element6() -> &'static dyn Element {
-    &WEDGE6
-}
-
-/// The element of Wedge15.
-pub fn element15() -> &'static dyn Element {
-    &WEDGE15
-}
 
 const REF: [[f64; 3]; 15] = [
     [0.0, 0.0, -1.0],
@@ -208,48 +186,6 @@ pub fn volume(kind: ElementKind, jacobian_at: &dyn Fn([f64; 3]) -> f64) -> f64 {
         .zip(rule.weights())
         .map(|(&xi, &w)| w * jacobian_at(xi))
         .sum()
-}
-
-impl Element for Wedge6 {
-    fn kind(&self) -> ElementKind {
-        ElementKind::Wedge6
-    }
-    fn shape_functions(&self, xi: [f64; 3]) -> Vec<f64> {
-        shape_functions6(xi)
-    }
-    fn shape_derivatives(&self, xi: [f64; 3]) -> Vec<[f64; 3]> {
-        shape_gradients6(xi)
-    }
-    fn stiffness_rule(&self) -> &'static QuadratureRule {
-        quadrature::wedge_2()
-    }
-    fn mass_rule(&self) -> &'static QuadratureRule {
-        quadrature::wedge_2()
-    }
-    fn geometric_stiffness(&self, coords: &[Vec3], stress: &[[f64; 6]]) -> Result<ElementMatrix> {
-        crate::geometric::element_geometric_stiffness(self, coords, stress)
-    }
-}
-
-impl Element for Wedge15 {
-    fn kind(&self) -> ElementKind {
-        ElementKind::Wedge15
-    }
-    fn shape_functions(&self, xi: [f64; 3]) -> Vec<f64> {
-        shape_functions15(xi)
-    }
-    fn shape_derivatives(&self, xi: [f64; 3]) -> Vec<[f64; 3]> {
-        shape_gradients15(xi)
-    }
-    fn stiffness_rule(&self) -> &'static QuadratureRule {
-        quadrature::wedge_3()
-    }
-    fn mass_rule(&self) -> &'static QuadratureRule {
-        quadrature::wedge_3()
-    }
-    fn geometric_stiffness(&self, coords: &[Vec3], stress: &[[f64; 6]]) -> Result<ElementMatrix> {
-        crate::geometric::element_geometric_stiffness(self, coords, stress)
-    }
 }
 
 /// Upgrades a mesh of Wedge6 to Wedge15 with one new node per edge at `0.5 (p_a + p_b)` (as

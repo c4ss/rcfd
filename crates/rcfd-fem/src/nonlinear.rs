@@ -7,8 +7,8 @@
 //! * Element: `f_int = sum_q w_q det J_q B_NL^T S` at the points of the element's stiffness rule, `B_NL` the variation of
 //!   `E`; the tangent `K_T = sum_q w_q det J_q B_NL^T D B_NL + K_sigma(S)`, the geometric part by
 //!   [`crate::geometric::element_geometric_stiffness`]. A point with `det F <= 0` is refused (key
-//!   `"deformation gradient"`). [`crate::element::Element::internal_force`] and
-//!   [`crate::element::Element::tangent`] call these functions.
+//!   `"deformation gradient"`). [`crate::mesh::ElementKind::internal_force`] and
+//!   [`crate::mesh::ElementKind::tangent`] call these functions.
 //! * Assembly: [`internal_force`] and [`tangent`], in element order, independent of the thread count.
 //! * Driver: [`solve`], load control of the model's dead loads with its prescribed displacements scaled by the same
 //!   factor, Newton with a residual and an energy criterion, step halving on a failed attempt and a located error when the
@@ -53,7 +53,7 @@
 use crate::assemble::{assemble_with, element_dofs};
 use crate::constraint::{check_rigid_body_motions, prescribed_equations, reduce, Prescribed};
 use crate::element::det3;
-use crate::element::{Element, ElementMatrix, ElementState, Hex8};
+use crate::element::{ElementMatrix, ElementState};
 use crate::error::invalid;
 use crate::error::OrBroken;
 use crate::error::{FemError, Result};
@@ -137,8 +137,8 @@ pub(crate) fn b_nonlinear(grad: &[[f64; 3]], f: &[[f64; 3]; 3]) -> Vec<f64> {
     b
 }
 
-fn evaluate<E: Element + ?Sized>(
-    element: &E,
+fn evaluate(
+    element: ElementKind,
     coords: &[Vec3],
     material: &Material,
     displacement: &[f64],
@@ -170,8 +170,8 @@ struct ElementTemperatures<'a> {
 /// one every point takes the context with its temperature and, when the expansion acts, the multiplicative thermal
 /// stretch of [`thermal_point_update`].
 #[allow(clippy::too_many_arguments)]
-fn evaluate_with<E: Element + ?Sized>(
-    element: &E,
+fn evaluate_with(
+    element: ElementKind,
     coords: &[Vec3],
     material: &Material,
     displacement: &[f64],
@@ -180,7 +180,7 @@ fn evaluate_with<E: Element + ?Sized>(
     context: &PointContext,
     thermal: Option<ElementTemperatures<'_>>,
 ) -> Result<Evaluation> {
-    let size = 3 * element.n_nodes();
+    let size = 3 * element.nodes_per_element();
     if displacement.len() != size {
         return Err(FemError::FieldLength {
             key: "displacement",
@@ -219,7 +219,7 @@ fn evaluate_with<E: Element + ?Sized>(
                 INVERSION_KEY,
                 format!(
                     "det F = {det_f:e} at point {q} of a {} element (inverted)",
-                    element.kind().name()
+                    element.name()
                 ),
             ));
         }
@@ -246,7 +246,7 @@ fn evaluate_with<E: Element + ?Sized>(
             *fc += ip.weight * v;
         }
         if let Some(k) = k.as_mut() {
-            // The material part with the loops of `Element::stiffness_with_rule`.
+            // The material part with the loops of `ElementKind::stiffness_with_rule`.
             for r in 0..6 {
                 for c in 0..size {
                     let mut v = 0.0;
@@ -420,7 +420,7 @@ pub(crate) fn check_hex8_fields(coords: &[Vec3], displacement: &[f64]) -> Result
 /// The F-bar kinematics of a Hex8 at the points of its stiffness rule.
 fn fbar_kinematics(coords: &[Vec3], displacement: &[f64]) -> Result<FbarElement> {
     check_hex8_fields(coords, displacement)?;
-    let ips = Hex8.integration_points(coords, Hex8.stiffness_rule())?;
+    let ips = ElementKind::Hex8.integration_points(coords, ElementKind::Hex8.stiffness_rule())?;
     let mut raw = Vec::with_capacity(ips.len());
     for (q, ip) in ips.iter().enumerate() {
         let grad = ip.geometry.grad.clone();
@@ -578,7 +578,7 @@ fn evaluate_fbar(
                 kv[i * n + j] += mean_coefficient * m;
             }
         }
-        let kg = element_geometric_stiffness(&Hex8, coords, &scaled)?;
+        let kg = element_geometric_stiffness(ElementKind::Hex8, coords, &scaled)?;
         for (v, gv) in kv.iter_mut().zip(kg.values()) {
             *v += gv;
         }
@@ -603,7 +603,15 @@ fn hex8_evaluate(
     context: &PointContext,
 ) -> Result<Evaluation> {
     match formulation {
-        SolidFormulation::Full => evaluate(&Hex8, coords, material, displacement, state, want_tangent, context),
+        SolidFormulation::Full => evaluate(
+            ElementKind::Hex8,
+            coords,
+            material,
+            displacement,
+            state,
+            want_tangent,
+            context,
+        ),
         SolidFormulation::BBar => evaluate_fbar(coords, material, displacement, state, want_tangent, context),
         SolidFormulation::Incompatible => crate::nl_incompatible::evaluate(
             coords,
@@ -675,8 +683,8 @@ pub fn hex8_strains(formulation: SolidFormulation, coords: &[Vec3], displacement
     match formulation {
         SolidFormulation::Full => {
             check_hex8_fields(coords, displacement)?;
-            Ok(Hex8
-                .integration_points(coords, Hex8.stiffness_rule())?
+            Ok(ElementKind::Hex8
+                .integration_points(coords, ElementKind::Hex8.stiffness_rule())?
                 .iter()
                 .map(|ip| green_lagrange(&displacement_gradient(&ip.geometry.grad, displacement)))
                 .collect())
@@ -706,8 +714,8 @@ fn is_incompatible(model: &SolidModel, e: usize) -> bool {
 }
 
 /// The total Lagrangian internal force `sum_q w_q det J_q B_NL^T S` of an element.
-pub fn element_internal_force<E: Element + ?Sized>(
-    element: &E,
+pub fn element_internal_force(
+    element: ElementKind,
     coords: &[Vec3],
     material: &Material,
     displacement: &[f64],
@@ -726,8 +734,8 @@ pub fn element_internal_force<E: Element + ?Sized>(
 }
 
 /// The tangent `K_mat(F) + K_sigma(S)` of an element. Both triangles are computed.
-pub fn element_tangent<E: Element + ?Sized>(
-    element: &E,
+pub fn element_tangent(
+    element: ElementKind,
     coords: &[Vec3],
     material: &Material,
     displacement: &[f64],
@@ -752,7 +760,7 @@ fn check_model(model: &SolidModel) -> Result<()> {
     model.check_elements_supported(crate::model::ElementScope::NonlinearShells)?;
     let mut shells = false;
     for (b, block) in model.mesh().blocks().iter().enumerate() {
-        if is_shell(block.kind()) {
+        if block.kind().is_shell() {
             shells = true;
             continue;
         }
@@ -775,11 +783,6 @@ fn check_model(model: &SolidModel) -> Result<()> {
         crate::shell_corot::check_model(model)?;
     }
     Ok(())
-}
-
-/// A Shell4 or Shell3 element: evaluated by [`crate::shell_corot`].
-fn is_shell(kind: ElementKind) -> bool {
-    matches!(kind, ElementKind::Shell4 | ElementKind::Shell3)
 }
 
 pub(crate) fn check_driver_model(model: &SolidModel) -> Result<()> {
@@ -819,7 +822,7 @@ pub fn initial_states(model: &SolidModel) -> Result<Vec<ElementState>> {
     let mesh = model.mesh();
     Ok((0..mesh.n_elements())
         .map(|e| {
-            let n = crate::element::element_for(mesh.element_kind(e)).stiffness_rule().len();
+            let n = mesh.element_kind(e).stiffness_rule().len();
             let m = &model.materials()[materials[e]].1;
             ElementState::new(vec![0.0; n * m.state_size()])
         })
@@ -927,7 +930,7 @@ pub(crate) fn internal_force_field(
         let ue: Vec<f64> = d.iter().map(|&q| u[q]).collect();
         let kind = mesh.element_kind(e);
         let material = &model.materials()[materials[e]].1;
-        let f = if is_shell(kind) {
+        let f = if kind.is_shell() {
             crate::shell_corot::model_internal_force(mesh, e, &coords, material, &ue)
         } else if is_fbar(model, e) {
             evaluate_fbar(&coords, material, &ue, &states[e], false, context).map(|ev| ev.force)
@@ -946,7 +949,7 @@ pub(crate) fn internal_force_field(
             .map(|ev| ev.force)
         } else {
             evaluate_with(
-                crate::element::element_for(kind),
+                kind,
                 &coords,
                 material,
                 &ue,
@@ -1020,7 +1023,7 @@ fn force_and_tangent(
     let k = assemble_with(model, threads, |ctx| {
         let d = element_dofs(&dofs, ctx.nodes);
         let ue: Vec<f64> = d.iter().map(|&q| u[q]).collect();
-        let ev = if is_shell(ctx.kind) {
+        let ev = if ctx.kind.is_shell() {
             let (force, k) =
                 crate::shell_corot::model_force_and_tangent(mesh, ctx.element, ctx.coords, ctx.material, &ue)?;
             Evaluation {
@@ -1044,7 +1047,7 @@ fn force_and_tangent(
                 model.incompatible_mode_warm_start(),
             )?
         } else {
-            let el = crate::element::element_for(ctx.kind);
+            let el = ctx.kind;
             let mut buffer = Vec::new();
             let thermal = element_field(field, ctx.nodes, &mut buffer);
             evaluate_with(
@@ -1512,7 +1515,7 @@ impl StateLayout {
         let mut offsets = Vec::with_capacity(mesh.n_elements() + 1);
         offsets.push(0);
         for (e, &m) in materials.iter().enumerate() {
-            let n = crate::element::element_for(mesh.element_kind(e)).stiffness_rule().len();
+            let n = mesh.element_kind(e).stiffness_rule().len();
             let k = model.materials()[m].1.state_size();
             points.push(n);
             per_point.push(k);

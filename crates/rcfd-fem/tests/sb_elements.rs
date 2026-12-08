@@ -2,7 +2,6 @@
 //! the registration, on the reference elements and on randomly distorted ones (seed 0xF372_0273).
 
 use rcfd_core::vec3::Vec3;
-use rcfd_fem::element::element_for;
 use rcfd_fem::material::{apply, PointContext};
 use rcfd_fem::mesh::{ElementKind, SolidMesh};
 use rcfd_fem::quadrature::{self};
@@ -201,7 +200,7 @@ fn inf(v: &[f64; 3]) -> f64 {
 fn a1_a2_partition_of_unity() {
     let mut fail = Vec::new();
     for kind in KINDS {
-        let el = element_for(kind);
+        let el = kind;
         let cs = cases(kind);
         let pts = points(kind, cs.len());
         let (mut a1, mut a2_ref, mut a2_dist) = (0.0f64, 0.0f64, 0.0f64);
@@ -253,7 +252,7 @@ fn a3_central_differences() {
     let h = 1e-5;
     let mut fail = Vec::new();
     for kind in KINDS {
-        let el = element_for(kind);
+        let el = kind;
         let cs = cases(kind);
         let pts = points(kind, cs.len());
         let (mut e_ref, mut e_dist) = (0.0f64, 0.0f64);
@@ -366,8 +365,8 @@ fn a5_a6_a7_stiffness() {
     let d = d_matrix();
     let mut fail = Vec::new();
     for kind in KINDS {
-        let el = element_for(kind);
-        let n = 3 * el.n_nodes();
+        let el = kind;
+        let n = 3 * el.nodes_per_element();
         let (mut sym, mut rig, mut l6, mut l7) = (0.0f64, 0.0f64, 0.0f64, f64::INFINITY);
         let mut ranks = Vec::new();
         for c in cases(kind) {
@@ -419,8 +418,8 @@ fn a5_a6_a7_stiffness() {
         (ElementKind::Hex8, quadrature::gauss_1()),
         (ElementKind::Tet10, quadrature::tet_1()),
     ] {
-        let el = element_for(kind);
-        let n = 3 * el.n_nodes();
+        let el = kind;
+        let n = 3 * el.nodes_per_element();
         let k = el.stiffness_with_rule(kind.reference_nodes(), &d, rule).unwrap();
         let (rk, _, _) = rank(k.values(), n);
         println!("N2 {} with {}: rank {rk} (must be 6)", kind.name(), rule.name());
@@ -439,7 +438,7 @@ fn a8_strain_energy() {
     let d = d_matrix();
     let mut fail = Vec::new();
     for kind in KINDS {
-        let el = element_for(kind);
+        let el = kind;
         let cs = cases(kind);
         let pts = points(kind, cs.len());
         let (mut a8, mut e3, mut e6) = (0.0f64, 0.0f64, 0.0f64);
@@ -564,7 +563,7 @@ fn a9_a10_hooke() {
 fn e1_kronecker_e2_linear_reproduction() {
     let mut fail = Vec::new();
     for kind in KINDS {
-        let el = element_for(kind);
+        let el = kind;
         let mut e1 = 0.0f64;
         for (b, &xb) in kind.reference_nodes().iter().enumerate() {
             for (a, na) in el.shape_functions(xb).iter().enumerate() {
@@ -607,7 +606,7 @@ fn e1_kronecker_e2_linear_reproduction() {
 
 #[test]
 fn e5_refusals() {
-    let tet = element_for(ElementKind::Tet4);
+    let tet = ElementKind::Tet4;
     let d = d_matrix();
     let refc = ElementKind::Tet4.reference_nodes().to_vec();
     match tet.stiffness(&refc[..3], &d) {

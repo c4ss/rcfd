@@ -10,7 +10,7 @@ mod common;
 use common::{digest, digest_bytes, steel};
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10};
-use rcfd_fem::element::{element_for, ElementState};
+use rcfd_fem::element::ElementState;
 use rcfd_fem::hex20::upgrade_to_hex20;
 use rcfd_fem::material::PointContext;
 use rcfd_fem::material::PronyTerm;
@@ -207,7 +207,7 @@ fn b0_default_bits() {
     })
     .collect();
     let ue: Vec<f64> = (0..24).map(|_| 2e-3 * (2.0 * uniform(&mut seed) - 1.0)).collect();
-    let el = element_for(ElementKind::Hex8);
+    let el = ElementKind::Hex8;
     let st = ElementState::default();
     got.push((
         "Hex8 element_internal_force",
@@ -338,7 +338,7 @@ fn b0_default_bits_after_f410() {
     })
     .collect();
     let ue: Vec<f64> = (0..24).map(|_| 2e-3 * (2.0 * uniform(&mut seed) - 1.0)).collect();
-    let el = element_for(ElementKind::Hex8);
+    let el = ElementKind::Hex8;
     let st = ElementState::default();
     got.push((
         "Hex8 element_internal_force",

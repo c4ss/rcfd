@@ -19,7 +19,7 @@
 
 use crate::assemble::{assemble_with, point_stiffness};
 use crate::constraint::{check_rigid_body_motions, prescribed_equations, reduce};
-use crate::element::{element_for, ElementMatrix};
+use crate::element::ElementMatrix;
 use crate::error::invalid;
 use crate::error::{FemError, Result};
 use crate::geometric::{assemble_geometric, Prestress};
@@ -61,7 +61,7 @@ pub fn spin_softening_mass(model: &SolidModel, axis: Vec3, threads: Option<usize
     }
     assemble_with(model, threads, |ctx| {
         // A Beam2, Shell4 or Shell3 element takes its own kinematics.
-        if crate::geometric_struct::is_structural(ctx.kind) {
+        if !ctx.kind.is_solid() {
             return crate::geometric_struct::element_spin_softening_mass(
                 model.mesh(),
                 ctx.element,
@@ -70,7 +70,7 @@ pub fn spin_softening_mass(model: &SolidModel, axis: Vec3, threads: Option<usize
                 a,
             );
         }
-        let m = element_mass(element_for(ctx.kind), ctx.coords, ctx.material.density())?;
+        let m = element_mass(ctx.kind, ctx.coords, ctx.material.density())?;
         let size = m.size();
         let n = size / 3;
         let mut out = ElementMatrix::zeros(size);

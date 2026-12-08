@@ -9,7 +9,7 @@ mod common;
 use common::{boundary_nodes, element_coords, nodes_where, rebuild, rel, with_formulation};
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::builders::hex_box;
-use rcfd_fem::element::{element_for, ElementState};
+use rcfd_fem::element::ElementState;
 use rcfd_fem::material::{HyperelasticEnergy, PointContext};
 use rcfd_fem::nl_incompatible::{
     mode_iteration_record_from, point_gradients, stabilisation_energy_with, IncompatibleModeUpdate,
@@ -663,7 +663,7 @@ fn own_energy(m: &SolidModel, u: &[f64], states: &[ElementState]) -> f64 {
     let mat = neo_hookean();
     let energy = energy_of();
     let ctx = PointContext::default();
-    let el = element_for(ElementKind::Hex8);
+    let el = ElementKind::Hex8;
     let mut w = 0.0;
     for (e, st) in states.iter().enumerate() {
         let v = st.values();

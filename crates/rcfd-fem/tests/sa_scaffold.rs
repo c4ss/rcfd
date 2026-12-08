@@ -9,7 +9,6 @@ use rcfd_fem::assemble::stiffness;
 use rcfd_fem::buckling::{factors, BucklingOptions};
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::constraint::Prescribed;
-use rcfd_fem::element::element_for;
 use rcfd_fem::geometric::{prestressed_modes, Prestress};
 use rcfd_fem::material::{isotropic_elasticity, PointContext};
 use rcfd_fem::modal::{modal_analysis_with, ModalOptions};
@@ -632,7 +631,7 @@ fn k1_shell3_kind_after_f419() {
         &format!("{} {} {} {:?}", k.name(), k.nodes_per_element(), k.corners(), k.edges()),
     );
     let coords = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]];
-    let r = element_for(k).stiffness(&coords, &isotropic_elasticity(E_MOD, 0.3));
+    let r = k.stiffness(&coords, &isotropic_elasticity(E_MOD, 0.3));
     let ok = matches!(&r, Err(e) if e.to_string().contains("Shell3"));
     c.holds("K1 placeholder refuses naming Shell3", ok, &format!("{:?}", r.err()));
     let mut mesh = SolidMesh::new(vec![[0.0; 3], [1.0, 0.0, 0.0], [1.0, 1.0, 0.0], [0.0, 1.0, 0.0]]).unwrap();

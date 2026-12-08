@@ -15,7 +15,6 @@
 
 use crate::assemble::element_dofs;
 use crate::element::det3;
-use crate::element::element_for;
 use crate::error::invalid;
 use crate::error::{FemError, Result, SetKind};
 use crate::material::PointContext;
@@ -86,7 +85,7 @@ impl IntegrationPointField {
         };
         for e in 0..ne {
             // A structural element has no points in the field of the solid elements.
-            if solids_only && crate::geometric_struct::is_structural(mesh.element_kind(e)) {
+            if solids_only && !mesh.element_kind(e).is_solid() {
                 field.offsets.push(field.weights.len());
                 continue;
             }
@@ -94,7 +93,7 @@ impl IntegrationPointField {
                 element: e,
                 source: Box::new(source),
             };
-            let element = element_for(mesh.element_kind(e));
+            let element = mesh.element_kind(e);
             let nodes = mesh.element_nodes(e);
             let coords: Vec<Vec3> = nodes.iter().map(|&n| mesh.nodes()[n]).collect();
             let ue: Vec<f64> = element_dofs(&dofs, nodes).iter().map(|&q| displacement[q]).collect();
@@ -334,7 +333,7 @@ fn invert(mut a: Vec<Vec<f64>>) -> Vec<Vec<f64>> {
 }
 
 fn build_extrapolation(kind: ElementKind) -> Vec<Vec<f64>> {
-    let points = element_for(kind).stiffness_rule().points();
+    let points = kind.stiffness_rule().points();
     let v: Vec<Vec<f64>> = points.iter().map(|&p| fit_basis(kind, p)).collect();
     let vinv = invert(v);
     let n = points.len();
@@ -379,7 +378,7 @@ fn check_field(model: &SolidModel, field: &IntegrationPointField, values: &[[f64
     field.check_values(values)?;
     for e in 0..ne {
         let kind = model.mesh().element_kind(e);
-        let expected = element_for(kind).stiffness_rule().len();
+        let expected = kind.stiffness_rule().len();
         let found = field.points_of(e).len();
         if found != expected {
             return Err(FemError::Element {

@@ -8,7 +8,6 @@
 mod common;
 use common::{boundary_nodes, element_coords, nodes_where, rebuild, rel, with_formulation};
 use rcfd_fem::builders::hex_box;
-use rcfd_fem::element::element_for;
 use rcfd_fem::material::{HyperelasticEnergy, PointContext};
 use rcfd_fem::nl_incompatible::IncompatibleStabilisation;
 use rcfd_fem::nonlinear::{initial_states, solve, tangent, NewtonOptions, NonlinearResult};
@@ -483,7 +482,7 @@ fn laplacian(m: &SolidModel, free: &[usize]) -> Vec<f64> {
     for (i, &e) in free.iter().enumerate() {
         pos[e] = i;
     }
-    let el = element_for(ElementKind::Hex8);
+    let el = ElementKind::Hex8;
     let dofs = m.dof_map();
     let mut out = vec![0.0; nf * nf];
     for e in 0..m.mesh().n_elements() {

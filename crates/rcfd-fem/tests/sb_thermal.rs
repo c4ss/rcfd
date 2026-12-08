@@ -7,7 +7,7 @@ use rcfd_core::vec3::Vec3;
 use rcfd_fem::assemble::element_dofs;
 use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10, BOX_FACES};
 use rcfd_fem::constraint::Prescribed;
-use rcfd_fem::element::{b_matrix, element_for};
+use rcfd_fem::element::b_matrix;
 use rcfd_fem::loads::nodal_load_vector;
 use rcfd_fem::material::apply;
 use rcfd_fem::mesh::{ElementKind, SolidMesh};
@@ -457,7 +457,7 @@ fn q1_recovered_stress_is_in_discrete_equilibrium() {
         let dofs = m.dof_map();
         let mut rint = vec![0.0; dofs.n_equations()];
         for e in 0..mesh.n_elements() {
-            let el = element_for(mesh.element_kind(e));
+            let el = mesh.element_kind(e);
             let nodes = mesh.element_nodes(e);
             let coords: Vec<Vec3> = nodes.iter().map(|&i| mesh.nodes()[i]).collect();
             let eqs = element_dofs(&dofs, nodes);

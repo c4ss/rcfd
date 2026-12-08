@@ -8,7 +8,6 @@ use rcfd_core::vec3::Vec3;
 use rcfd_fem::assemble::stiffness;
 use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10, BOX_FACES};
 use rcfd_fem::constraint::{prescribed_equations, reduce, Prescribed};
-use rcfd_fem::element::element_for;
 use rcfd_fem::modal::{modal_analysis, ModalOptions};
 use rcfd_fem::mpc::{self, solve_static_mpc, MpcSolution, ReferenceLoad, RowOrigin};
 use rcfd_fem::solve::{solve_static, solve_static_with, CgPreconditioner, StaticOptions, StaticSolver};
@@ -410,7 +409,7 @@ fn q1_q2_periodic_box() {
     let mut de: f64 = 0.0;
     let mesh = m.mesh();
     for e in 0..mesh.n_elements() {
-        let el = element_for(mesh.element_kind(e));
+        let el = mesh.element_kind(e);
         let nodes = mesh.element_nodes(e);
         let coords: Vec<Vec3> = nodes.iter().map(|&a| mesh.nodes()[a]).collect();
         let ue: Vec<f64> = nodes.iter().flat_map(|&a| s.result.displacement(a).to_vec()).collect();

@@ -114,5 +114,7 @@ pub mod transient;
 pub mod wedge;
 
 pub use error::{FemError, Result, SetKind};
-pub use mesh::{BeamSection, BlockProperty, ElementBlock, ElementKind, FaceRef, Ply, SolidFormulation, SolidMesh};
+pub use mesh::{
+    BeamSection, BlockProperty, ElementBlock, ElementKind, FaceRef, Ply, ShellMembrane, SolidFormulation, SolidMesh,
+};
 pub use model::{Constraint, DofMap, ElasticSupport, LinearTerm, Load, Material, SolidModel, SolidResult, SolverStats};

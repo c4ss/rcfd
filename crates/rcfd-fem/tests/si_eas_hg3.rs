@@ -10,7 +10,7 @@ mod common;
 use common::{boundary_nodes, element_coords, rebuild, with_formulation};
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::builders::hex_box;
-use rcfd_fem::element::{element_for, ElementState};
+use rcfd_fem::element::ElementState;
 use rcfd_fem::material::{HyperelasticEnergy, Matrix6, PointContext};
 use rcfd_fem::nl_incompatible::{
     enhanced_force_and_tangent_with, modes_and_strains_with, stabilisation_coefficient, stabilisation_coefficient_with,
@@ -269,7 +269,7 @@ fn laplacian(m: &SolidModel, free: &[usize]) -> Vec<f64> {
     for (i, &e) in free.iter().enumerate() {
         pos[e] = i;
     }
-    let el = element_for(ElementKind::Hex8);
+    let el = ElementKind::Hex8;
     let dofs = m.dof_map();
     let mut out = vec![0.0; nf * nf];
     for e in 0..m.mesh().n_elements() {
@@ -374,7 +374,7 @@ fn own_w(nu: f64, e: &[f64; 6]) -> f64 {
 fn own_energies(m: &SolidModel, nu: f64, u: &[f64], stabilised: IncompatibleStabilisation) -> (f64, f64) {
     let mat = material(nu);
     let d0 = mat.linear_elasticity_matrix().unwrap();
-    let el = element_for(ElementKind::Hex8);
+    let el = ElementKind::Hex8;
     let (mut w_el, mut w_pen) = (0.0, 0.0);
     for e in 0..m.mesh().n_elements() {
         let coords = element_coords(m.mesh(), e);
@@ -866,7 +866,7 @@ fn t1b_displacement(x: &[Vec3]) -> Vec<f64> {
 
 /// The compatible gradient at the element centre.
 fn centre_f(coords: &[Vec3], ue: &[f64]) -> [[f64; 3]; 3] {
-    let el = element_for(ElementKind::Hex8);
+    let el = ElementKind::Hex8;
     let centre = el.point(coords, [0.0; 3]).unwrap();
     let mut f0 = [[0.0; 3]; 3];
     for (a, ga) in centre.grad.iter().enumerate() {

@@ -15,25 +15,13 @@
 //! mesh of Hex8 into Hex20 with one node per edge (D6).
 
 use crate::builders::MidEdgeNode;
-use crate::element::{Element, ElementMatrix};
 use crate::error::invalid;
 use crate::error::OrBroken;
 use crate::error::{FemError, Result};
 use crate::mesh::{ElementKind, SolidMesh};
-use crate::quadrature::{self, QuadratureRule};
+use crate::quadrature;
 use rcfd_core::vec3::Vec3;
 use std::collections::{BTreeSet, HashMap};
-
-/// The 20-node serendipity hexahedron, fully integrated (3 x 3 x 3 Gauss).
-#[derive(Debug, Clone, Copy, Default)]
-pub struct Hex20;
-
-static ELEMENT: Hex20 = Hex20;
-
-/// The element of the kind.
-pub fn element() -> &'static dyn Element {
-    &ELEMENT
-}
 
 const REF: [[f64; 3]; 20] = [
     [-1.0, -1.0, -1.0],
@@ -161,27 +149,6 @@ pub fn volume(jacobian_at: &dyn Fn([f64; 3]) -> f64) -> f64 {
         .zip(rule.weights())
         .map(|(&xi, &w)| w * jacobian_at(xi))
         .sum()
-}
-
-impl Element for Hex20 {
-    fn kind(&self) -> ElementKind {
-        ElementKind::Hex20
-    }
-    fn shape_functions(&self, xi: [f64; 3]) -> Vec<f64> {
-        shape_functions(xi)
-    }
-    fn shape_derivatives(&self, xi: [f64; 3]) -> Vec<[f64; 3]> {
-        shape_gradients(xi)
-    }
-    fn stiffness_rule(&self) -> &'static QuadratureRule {
-        quadrature::gauss_3()
-    }
-    fn mass_rule(&self) -> &'static QuadratureRule {
-        quadrature::gauss_3()
-    }
-    fn geometric_stiffness(&self, coords: &[Vec3], stress: &[[f64; 6]]) -> Result<ElementMatrix> {
-        crate::geometric::element_geometric_stiffness(self, coords, stress)
-    }
 }
 
 // ------------------------------------------------------------------------------------------------------------------ faces

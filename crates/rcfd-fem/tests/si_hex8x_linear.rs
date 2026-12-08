@@ -10,7 +10,7 @@ use rcfd_core::vec3::Vec3;
 use rcfd_fem::buckling::{factors, BucklingOptions};
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::constraint::Prescribed;
-use rcfd_fem::element::{b_matrix, element_for};
+use rcfd_fem::element::b_matrix;
 use rcfd_fem::geometric::Prestress;
 use rcfd_fem::harmonic::HarmonicLoad;
 use rcfd_fem::harmonic_direct::{DirectHarmonic, DirectHarmonicOptions, LossFactor};
@@ -331,7 +331,7 @@ fn th1_to_th3_free_thermal_expansion_of_the_distorted_patch() {
 
 /// `B_q` (6 x 24), `G_q` (6 x 9) and `w det J_q` at the points of `gauss_2`, the modes' gradients corrected (Taylor).
 fn test_modes(coords: &[Vec3]) -> Vec<(Vec<f64>, Vec<f64>, f64)> {
-    let el = element_for(ElementKind::Hex8);
+    let el = ElementKind::Hex8;
     let c = el.point(coords, [0.0; 3]).unwrap();
     let rule = quadrature::gauss_2();
     rule.points()
@@ -360,7 +360,7 @@ fn test_modes(coords: &[Vec3]) -> Vec<(Vec<f64>, Vec<f64>, f64)> {
 
 /// The B-bar matrices `Bbar_q` (6 x 24) and the weights `w det J_q`, from the element means of the gradients.
 fn test_bbar(coords: &[Vec3]) -> Vec<(Vec<f64>, f64)> {
-    let el = element_for(ElementKind::Hex8);
+    let el = ElementKind::Hex8;
     let rule = quadrature::gauss_2();
     let pts: Vec<_> = rule
         .points()
@@ -496,7 +496,7 @@ fn th4a_th4b_element_identities_with_a_non_uniform_temperature() {
             .collect();
         let res = solve_static_with(&m, &pres, &[], &StaticOptions::default()).unwrap();
         let field = IntegrationPointField::compute(&m, res.displacement_values()).unwrap();
-        let el = element_for(ElementKind::Hex8);
+        let el = ElementKind::Hex8;
         let mesh = m.mesh();
         let (mut id1, mut id2) = (Vec::new(), Vec::new());
         for e in 0..mesh.n_elements() {
@@ -685,7 +685,7 @@ fn reduced_solve(k: &[f64], f: &[f64]) -> Vec<f64> {
 /// The test's `D_q` and (with a temperature) `eps_th,q` of the single element at the points of the rule.
 fn point_data(model: &SolidModel, material: &Material, coords: &[Vec3]) -> (Vec<Matrix6>, Option<Vec<[f64; 6]>>) {
     let points = MaterialPoints::new(model).unwrap();
-    let el = element_for(ElementKind::Hex8);
+    let el = ElementKind::Hex8;
     let mut ds = Vec::new();
     let mut eth = points.reference().map(|_| Vec::new());
     for &xi in quadrature::gauss_2().points() {

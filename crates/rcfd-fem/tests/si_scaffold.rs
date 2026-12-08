@@ -10,7 +10,7 @@ use rcfd_core::vec3::Vec3;
 use rcfd_fem::assemble::{assemble_with, stiffness};
 use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10};
 use rcfd_fem::constraint::Prescribed;
-use rcfd_fem::element::{element_for, ElementMatrix, ElementState};
+use rcfd_fem::element::{ElementMatrix, ElementState};
 use rcfd_fem::modal::{modal_analysis, ModalOptions};
 use rcfd_fem::quadrature;
 use rcfd_fem::solve::{solve_static, solve_static_report, solve_static_with, StaticOptions, StaticSolver};
@@ -82,7 +82,7 @@ fn x2_entry_points_refuse_by_default() {
     let mat = steel();
     let state = ElementState::default();
     for kind in [ElementKind::Tet4, ElementKind::Hex8, ElementKind::Tet10] {
-        let el = element_for(kind);
+        let el = kind;
         let coords: Vec<Vec3> = kind.reference_nodes().to_vec();
         let n = el.stiffness_rule().len();
         let u = vec![0.0; 3 * kind.nodes_per_element()];
@@ -125,8 +125,8 @@ fn x3_placeholder_elements_refuse() {
         (ElementKind::Beam2, "ADR 0294"),
         (ElementKind::Shell4, "ADR 0295"),
     ] {
-        let el = element_for(kind);
-        assert_eq!(el.kind(), kind);
+        let el = kind;
+        assert_eq!(el, kind);
         let n = kind.nodes_per_element();
         let coords: Vec<Vec3> = (0..n).map(|a| [a as f64, (a * a) as f64, 1.0]).collect();
         let u = vec![0.0; 3 * n];
@@ -189,7 +189,7 @@ fn hook_models() -> Vec<(&'static str, SolidModel)> {
 fn hook(model: &SolidModel, threads: usize, scale: f64) -> CsrMatrix {
     assemble_with(model, Some(threads), |ctx| {
         let d = ctx.material.elasticity_matrix()?;
-        let mut k: ElementMatrix = element_for(ctx.kind).stiffness(ctx.coords, &d)?;
+        let mut k: ElementMatrix = ctx.kind.stiffness(ctx.coords, &d)?;
         if scale != 1.0 {
             for v in k.values_mut() {
                 *v *= scale;
@@ -602,7 +602,7 @@ fn pending_refusal_cases() -> Vec<(
 fn x3_placeholder_elements_refuse_after_landed() {
     let d = steel().elasticity_matrix().unwrap();
     for (kind, package) in [(ElementKind::Beam2, "ADR 0294"), (ElementKind::Shell4, "ADR 0295")] {
-        let el = element_for(kind);
+        let el = kind;
         let n = kind.nodes_per_element();
         let coords: Vec<Vec3> = (0..n).map(|a| [a as f64, (a * a) as f64, 1.0]).collect();
         let u = vec![0.0; 3 * n];
@@ -824,7 +824,7 @@ fn x2_entry_points_refuse_by_default_after_geometric_landed() {
     let mat = steel();
     let state = ElementState::default();
     for kind in [ElementKind::Tet4, ElementKind::Hex8, ElementKind::Tet10] {
-        let el = element_for(kind);
+        let el = kind;
         let coords: Vec<Vec3> = kind.reference_nodes().to_vec();
         let u = vec![0.0; 3 * kind.nodes_per_element()];
         let loc = format!("element kind {}", kind.name());
@@ -877,7 +877,7 @@ fn x3_placeholder_elements_refuse_after_beam_landed() {
         (ElementKind::Beam2, rcfd_fem::beam::SOLID_ROUTINES),
         (ElementKind::Shell4, "ADR 0295"),
     ] {
-        let el = element_for(kind);
+        let el = kind;
         let n = kind.nodes_per_element();
         let coords: Vec<Vec3> = (0..n).map(|a| [a as f64, (a * a) as f64, 1.0]).collect();
         let u = vec![0.0; 3 * n];
@@ -992,7 +992,7 @@ fn x3_placeholder_elements_refuse_after_shell_landed() {
         (ElementKind::Beam2, rcfd_fem::beam::SOLID_ROUTINES),
         (ElementKind::Shell4, rcfd_fem::shell::SOLID_ROUTINES),
     ] {
-        let el = element_for(kind);
+        let el = kind;
         let n = kind.nodes_per_element();
         let coords: Vec<Vec3> = (0..n).map(|a| [a as f64, (a * a) as f64, 1.0]).collect();
         let u = vec![0.0; 3 * n];

@@ -26,11 +26,11 @@
 //! forces for `solve_static_with` (ADR 0270 section 2.4). Every sum is sequential in a fixed order (loads, then faces
 //! or elements, then nodes): the vector does not depend on threads.
 
-use crate::element::{element_for, Element, IntegrationPoint};
+use crate::element::IntegrationPoint;
 use crate::error::invalid;
 use crate::error::OrBroken;
 use crate::error::{FemError, Result};
-use crate::mesh::{FaceRef, SolidMesh};
+use crate::mesh::{ElementKind, FaceRef, SolidMesh};
 use crate::model::{DofMap, Load, SolidModel};
 use crate::quadrature::QuadratureRule;
 use rcfd_core::vec3::{cross, dot, norm, sub, Vec3};
@@ -333,7 +333,7 @@ fn add_face_load(f: &mut [f64], dofs: &DofMap, mesh: &SolidMesh, face: FaceRef, 
 }
 
 /// The rule of the body loads: the element's mass rule.
-fn body_rule(element: &dyn Element) -> &'static QuadratureRule {
+fn body_rule(element: ElementKind) -> &'static QuadratureRule {
     element.mass_rule()
 }
 
@@ -528,7 +528,7 @@ fn element_body_load<B>(mesh: &SolidMesh, e: usize, b: &B) -> Result<Vec<Vec3>>
 where
     B: Fn(usize, &IntegrationPoint, &[usize]) -> Result<Vec3>,
 {
-    let element = element_for(mesh.element_kind(e));
+    let element = mesh.element_kind(e);
     let nodes = mesh.element_nodes(e);
     let coords: Vec<Vec3> = nodes.iter().map(|&n| mesh.nodes()[n]).collect();
     let mut fe = vec![[0.0; 3]; nodes.len()];

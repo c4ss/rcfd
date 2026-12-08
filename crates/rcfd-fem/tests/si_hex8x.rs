@@ -9,7 +9,7 @@ use rcfd_core::vec3::Vec3;
 use rcfd_fem::assemble::{assemble_with, stiffness};
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::constraint::Prescribed;
-use rcfd_fem::element::{b_matrix, element_for, ElementMatrix};
+use rcfd_fem::element::{b_matrix, ElementMatrix};
 use rcfd_fem::hex8x::{element_stiffness, internal_modes, point_strains};
 use rcfd_fem::loads::{nodal_load_vector, NodalForceAt};
 use rcfd_fem::material::Matrix6;
@@ -289,7 +289,7 @@ fn dense_solve(mut a: Vec<f64>, mut b: Vec<f64>, n: usize) -> Vec<f64> {
 /// `B_q` (6 x 24), `G_q` (6 x 9) and `w det J_q` at the points of `gauss_2`, the modes' gradients corrected (Taylor) or not
 /// (Wilson, the Jacobian at the point).
 fn test_modes(coords: &[Vec3], corrected: bool) -> Vec<(Vec<f64>, Vec<f64>, f64)> {
-    let el = element_for(ElementKind::Hex8);
+    let el = ElementKind::Hex8;
     let c = el.point(coords, [0.0; 3]).unwrap();
     let rule = quadrature::gauss_2();
     rule.points()
@@ -655,7 +655,7 @@ fn rs2_n3_pure_bending_stress_with_the_recovered_modes() {
     let mut ch = Checks::new();
     let (l, h, m_end) = (2.0, C_H, 10.0);
     let i = h.powi(4) / 12.0;
-    let el = element_for(ElementKind::Hex8);
+    let el = ElementKind::Hex8;
     for nu in [0.0, 0.3] {
         let model = cantilever(l, nu, SolidFormulation::Incompatible, Support::Beam);
         let mesh = model.mesh();
@@ -719,7 +719,7 @@ fn rs3_n4_x1_element_identities_with_the_recovered_stress() {
     let res = solve_static(&model, &StaticOptions::default()).unwrap();
     let field = IntegrationPointField::compute(&model, res.displacement_values()).unwrap();
     let mesh = model.mesh();
-    let el = element_for(ElementKind::Hex8);
+    let el = ElementKind::Hex8;
     let (mut id1, mut id2, mut id1c, mut xa) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     for e in 0..mesh.n_elements() {
         let coords = element_coords(mesh, e);

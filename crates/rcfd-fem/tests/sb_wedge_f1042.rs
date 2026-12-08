@@ -10,7 +10,7 @@
 
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::constraint::Prescribed;
-use rcfd_fem::element::{element_for, Element};
+
 use rcfd_fem::material::isotropic_elasticity;
 use rcfd_fem::mesh::{ElementKind, FaceRef, SolidMesh};
 use rcfd_fem::quadrature::{self, QuadratureRule};
@@ -80,7 +80,7 @@ fn scaled(kind: ElementKind) -> Vec<Vec3> {
         .collect()
 }
 
-fn positive_everywhere(e: &dyn Element, kind: ElementKind, coords: &[Vec3]) -> bool {
+fn positive_everywhere(e: ElementKind, kind: ElementKind, coords: &[Vec3]) -> bool {
     let rule = e.stiffness_rule();
     rule.points()
         .iter()
@@ -90,7 +90,7 @@ fn positive_everywhere(e: &dyn Element, kind: ElementKind, coords: &[Vec3]) -> b
 
 /// The 5 distorted elements of a kind and the number of draws discarded.
 fn distorted(kind: ElementKind, rng: &mut Rng) -> (Vec<Vec<Vec3>>, usize) {
-    let e = element_for(kind);
+    let e = kind;
     let base = scaled(ElementKind::Wedge6);
     let mut out = Vec::new();
     let mut discarded = 0;
@@ -157,7 +157,7 @@ fn sample() -> Sample {
 /// The evaluation points of a kind: its nodes, its stiffness rule's points and the 50 random points.
 fn eval_points(kind: ElementKind, random: &[[f64; 3]]) -> Vec<[f64; 3]> {
     let mut v: Vec<[f64; 3]> = kind.reference_nodes().to_vec();
-    v.extend_from_slice(element_for(kind).stiffness_rule().points());
+    v.extend_from_slice(kind.stiffness_rule().points());
     v.extend_from_slice(random);
     v
 }
@@ -211,7 +211,7 @@ fn w1_sum_to_one_and_zero() {
     let s = sample();
     let mut checks = Checks::new();
     for (kind, elements) in &s.elements {
-        let e = element_for(*kind);
+        let e = *kind;
         let points = eval_points(*kind, &s.random_points);
         let (mut sum_n, mut sum_g) = (0.0f64, 0.0f64);
         for coords in elements {
@@ -233,7 +233,7 @@ fn w1_sum_to_one_and_zero() {
 fn w2_kronecker_at_the_nodes() {
     let mut checks = Checks::new();
     for kind in KINDS {
-        let e = element_for(kind);
+        let e = kind;
         let mut worst = 0.0f64;
         for (b, &xi) in kind.reference_nodes().iter().enumerate() {
             for (a, n) in e.shape_functions(xi).iter().enumerate() {
@@ -252,7 +252,7 @@ fn w3_derivatives_against_central_differences() {
     let mut checks = Checks::new();
     let h = 1e-5;
     for kind in KINDS {
-        let e = element_for(kind);
+        let e = kind;
         let mut worst = 0.0f64;
         for xi in eval_points(kind, &s.random_points) {
             let d = e.shape_derivatives(xi);
@@ -355,7 +355,7 @@ fn w4_stiffness_symmetry_rank_rigid_motions() {
     let d = isotropic_elasticity(2e11, 0.3);
     for (kind, elements) in &s.elements {
         let want_rank = if *kind == ElementKind::Wedge6 { 12 } else { 39 };
-        let e = element_for(*kind);
+        let e = *kind;
         for (i, coords) in elements.iter().enumerate() {
             let tag = if i == 0 {
                 format!("{} reference", kind.name())
@@ -515,7 +515,7 @@ fn w5_patch_test_six_strains() {
             }
         }
         let result = solve_static_with(&model, &prescribed, &[], &StaticOptions::default()).unwrap();
-        let e = element_for(kind);
+        let e = kind;
         let mut worst = 0.0f64;
         for el in 0..mesh.n_elements() {
             let conn = mesh.element_nodes(el);

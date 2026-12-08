@@ -8,7 +8,7 @@
 
 use super::{cluster_spaces, subspace_mac, unit_axis, CampbellTable, ModeTrack, RotatingPart};
 use crate::assemble::assemble_with;
-use crate::element::{element_for, ElementMatrix};
+use crate::element::ElementMatrix;
 use crate::error::Result;
 use crate::mass::element_mass;
 use crate::model::SolidModel;
@@ -48,7 +48,7 @@ pub fn coriolis_matrix(model: &SolidModel, axis: Vec3, threads: Option<usize>) -
     let a = unit_axis(axis)?;
     let x = [[0.0, -a[2], a[1]], [a[2], 0.0, -a[0]], [-a[1], a[0], 0.0]];
     assemble_with(model, threads, |ctx| {
-        let m = element_mass(element_for(ctx.kind), ctx.coords, ctx.material.density())?;
+        let m = element_mass(ctx.kind, ctx.coords, ctx.material.density())?;
         let size = m.size();
         let n = size / 3;
         let mut out = ElementMatrix::zeros(size);

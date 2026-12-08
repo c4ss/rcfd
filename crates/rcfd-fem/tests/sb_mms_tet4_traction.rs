@@ -5,7 +5,6 @@
 use rcfd_core::vec3::{cross, norm, Vec3};
 use rcfd_fem::builders::tet_box;
 use rcfd_fem::constraint::Prescribed;
-use rcfd_fem::element::element_for;
 use rcfd_fem::loads::{face_rule, face_shape_functions, NodalForceAt};
 use rcfd_fem::material::{isotropic_elasticity, Matrix6};
 use rcfd_fem::mesh::SolidMesh;
@@ -334,7 +333,7 @@ fn errors(field: &dyn Field, model: &SolidModel, result: &SolidResult) -> [f64; 
     let rule = error_rule();
     let mut acc = [0.0; 2];
     for e in 0..mesh.n_elements() {
-        let element = element_for(mesh.element_kind(e));
+        let element = mesh.element_kind(e);
         let nodes = mesh.element_nodes(e);
         let coords: Vec<Vec3> = nodes.iter().map(|&a| mesh.nodes()[a]).collect();
         let ue: Vec<&[f64]> = nodes.iter().map(|&a| result.displacement(a)).collect();
