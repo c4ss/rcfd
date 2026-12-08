@@ -1,10 +1,13 @@
 //! F-041 / F-044 (ADR 0014): Spalart-Allmaras through the settings tree, coefficient overrides (K1-K4), live model
-//! switching through the service (R1-R3). Limits are those of the ADR, written before this file was run.
+//! switching through the service (R1-R3) and a registered plugin model (R4). Limits are those of the ADR, written before
+//! this file was run.
 
 use rcfd_api::case::Case;
 use rcfd_api::schema::case_schema;
 use rcfd_api::service::{Service, ServiceConfig};
 use rcfd_api::sim::Simulation;
+use rcfd_fv::turb::{CoefficientInfo, ModelContext, PluginModel, TurbulenceModel};
+use rcfd_fv::ScalarField;
 use serde_json::{json, Value};
 use std::sync::Arc;
 
@@ -420,4 +423,126 @@ fn r3_invalid_switches_leave_the_run_untouched() {
     assert_eq!(field(&svc, &id, "ux"), ux0);
     run_steps(&svc, &id, 20);
     assert_eq!(iteration(&svc, &id), 70);
+}
+
+// ------------------------------------------------------------------ plugin
+
+/// Constant eddy viscosity `nut = nut_ratio * nu` everywhere (registered as `const_nut`).
+struct ConstNut {
+    nu: f64,
+    ratio: f64,
+    nut: Vec<f64>,
+    dist: Vec<f64>,
+    n_faces: usize,
+}
+
+impl PluginModel for ConstNut {
+    fn key(&self) -> &str {
+        "const_nut"
+    }
+    fn update(&mut self, _u: &rcfd_fv::VectorField, _phi: &[f64]) -> f64 {
+        self.nut.iter_mut().for_each(|x| *x = self.ratio * self.nu);
+        0.0
+    }
+    fn nu_face(&self) -> Vec<f64> {
+        vec![self.nu * (1.0 + self.ratio); self.n_faces]
+    }
+    fn nut(&self) -> &[f64] {
+        &self.nut
+    }
+    fn wall_distance(&self) -> &[f64] {
+        &self.dist
+    }
+    fn scalars(&self) -> Vec<(&'static str, &ScalarField)> {
+        Vec::new()
+    }
+    fn scalar_mut(&mut self, _name: &str) -> Option<&mut ScalarField> {
+        None
+    }
+    fn y_plus_faces(&self) -> Vec<f64> {
+        Vec::new()
+    }
+    fn wall_faces(&self) -> Vec<usize> {
+        Vec::new()
+    }
+    fn coefficients(&self) -> Vec<CoefficientInfo> {
+        vec![CoefficientInfo {
+            name: "nut_ratio",
+            value: self.ratio,
+            default: 1.0,
+            min: 0.0,
+            max: 1e6,
+            doc: "constant nut/nu",
+        }]
+    }
+    fn set_coefficient(&mut self, name: &str, value: f64) -> Result<(), String> {
+        if name == "nut_ratio" && value >= 0.0 {
+            self.ratio = value;
+            Ok(())
+        } else {
+            Err(format!("bad coefficient {name} = {value}"))
+        }
+    }
+    fn initialize_from_nut(&mut self, _nut: &[f64]) {}
+}
+
+fn register_const_nut() {
+    rcfd_fv::turb::register_model(
+        "const_nut",
+        "constant eddy viscosity (test plugin)",
+        Arc::new(|ctx: &ModelContext| {
+            let n = ctx.geom.n_cells();
+            Ok(TurbulenceModel::Plugin(Box::new(ConstNut {
+                nu: ctx.nu,
+                ratio: 1.0,
+                nut: vec![ctx.nu; n],
+                dist: vec![1.0; n],
+                n_faces: ctx.geom.mesh.n_faces(),
+            })))
+        }),
+    );
+}
+
+/// R4
+#[test]
+fn r4_plugin_model_with_coefficient_override() {
+    register_const_nut();
+    let plugin = case(
+        CHANNEL,
+        &[
+            ("turbulence.model", json!("plugin")),
+            ("turbulence.plugin", json!("const_nut")),
+        ],
+    );
+    let mut with_coef = plugin.clone();
+    with_coef
+        .add_named("turbulence.plugin_coefficients", "nut_ratio")
+        .unwrap();
+    with_coef
+        .set("turbulence.plugin_coefficients.nut_ratio.value", json!(9.0))
+        .unwrap();
+    let mut unknown = plugin.clone();
+    unknown.add_named("turbulence.plugin_coefficients", "bogus").unwrap();
+    let d = diags(&unknown);
+    assert!(d.iter().any(|e| e.0 == "turbulence.plugin_coefficients.bogus"), "{d:?}");
+    let s = steps(&with_coef, 3000);
+    let coef = s.turbulence_coefficients();
+    assert_eq!(coef, vec![("nut_ratio".to_string(), 9.0)]);
+    // laminar run with 10 nu on the same mesh
+    let lam = steps(
+        &case(
+            CHANNEL,
+            &[
+                ("turbulence.model", json!("laminar")),
+                ("physics.nu", json!(10.0 * 0.002531645569620253)),
+            ],
+        ),
+        3000,
+    );
+    let (a, b) = (mean(&s.field("ux").unwrap()), mean(&lam.field("ux").unwrap()));
+    println!(
+        "R4: plugin bulk {a:.6}, laminar (10 nu) bulk {b:.6}, relative difference {:.2e}",
+        (a / b - 1.0).abs()
+    );
+    assert!((a / b - 1.0).abs() < 1e-3);
 }

@@ -231,6 +231,20 @@ epsilon_initial = 1.0
 // Part A: T1, T1N, T1p
 // ---------------------------------------------------------------------------------------------------------------
 
+const PLUGIN: &str = "f300_plugin";
+
+fn register_plugin() {
+    rcfd_fv::turb::register_model(
+        PLUGIN,
+        "ADR 0225 T1: a test plug-in (the k-epsilon model behind a plug-in key)",
+        Arc::new(|c| {
+            Ok(TurbulenceModel::KEpsilon(Box::new(rcfd_fv::turb::KEpsilonModel::new(
+                c,
+            )?)))
+        }),
+    );
+}
+
 /// The base text of T1 for a registry key with the given `[solver]` lines.
 fn base(key: &str, solver: &str) -> String {
     match key {
@@ -242,11 +256,7 @@ fn base(key: &str, solver: &str) -> String {
         "mixing_length" => ch_with("model = \"mixing_length\"\nlength_scale = 1.0\n", UNIFORM, "", solver),
         "rsm" => rsm_box(solver),
         other => ch_with(
-            &format!(
-                "model = \"plugin\"
-plugin = \"{other}\"
-"
-            ),
+            &format!("model = \"plugin\"\nplugin = \"{other}\"\n"),
             UNIFORM,
             "",
             solver,
@@ -264,16 +274,21 @@ fn reference(key: &str) -> &'static str {
 
 const DES: [&str; 2] = ["[turbulence.sa]\ndes = \"des\"\n", "[turbulence.sa]\ndes = \"ddes\"\n"];
 
-/// The answer of the registry's `supports_transient` on main c201a770 (T1N).
+/// The answer of `supports_transient` on main c201a770 (T1N).
 fn main_answer(key: &str) -> bool {
     matches!(key, "smagorinsky" | "wale" | "mixing_length" | "rsm")
 }
 
-/// T1: the case tree accepts every built-in model on pimple.
+/// T1: `supports_transient` agrees with what the case tree accepts on pimple, for every key of the registry.
 #[test]
 fn t1_supports_transient_matches_the_case_tree_on_pimple() {
-    let keys: Vec<String> = ModelKind::ALL.iter().map(|k| k.name().to_string()).collect();
+    register_plugin();
+    let keys: Vec<String> = rcfd_fv::turb::model_keys().into_iter().map(|k| k.0).collect();
     println!("T1: registry keys {keys:?}");
+    assert!(
+        keys.iter().any(|k| k == PLUGIN),
+        "T1: the test plug-in is not registered"
+    );
     // T1-0
     for key in &keys {
         let p = paths(&base(key, reference(key)));
@@ -288,8 +303,16 @@ fn t1_supports_transient_matches_the_case_tree_on_pimple() {
     for key in &keys {
         let p = paths(&base(key, &pimple_euler));
         let accepted = p.is_empty();
-        println!("T1 {key}: pimple diagnostics {p:?}");
-        assert!(accepted, "T1 {key}: pimple gives {p:?}");
+        let answer = rcfd_fv::turb::supports_transient(key);
+        println!("T1 {key}: supports_transient {answer}; pimple diagnostics {p:?}");
+        if answer {
+            assert!(accepted, "T1 {key}: supports_transient is true but pimple gives {p:?}");
+        } else {
+            assert!(
+                p.iter().any(|x| x == "turbulence.model"),
+                "T1 {key}: supports_transient is false but pimple gives {p:?}"
+            );
+        }
         if main_answer(key) != accepted {
             disagree_main.push(key.clone());
         }
@@ -298,7 +321,10 @@ fn t1_supports_transient_matches_the_case_tree_on_pimple() {
         let t = ch_with(SA_LINES, UNIFORM, des, &pimple_euler);
         ok(&t);
     }
-    println!("T1: SA-DES and SA-DDES accepted on pimple");
+    assert!(rcfd_fv::turb::supports_transient("spalart_allmaras"));
+    println!(
+        "T1: SA-DES and SA-DDES accepted on pimple (supports_transient(spalart_allmaras) true for every DES mode)"
+    );
     // T1N: main's answer disagrees with the case tree for exactly the three models of F-286 and F-294
     disagree_main.sort();
     println!("T1N: main's answer disagrees with the case tree for {disagree_main:?}");
@@ -313,10 +339,11 @@ fn t1_supports_transient_matches_the_case_tree_on_pimple() {
     );
 }
 
-/// T1p: the `piso` statement of the doc of `ModelKind`.
+/// T1p: the `piso` statement of the doc of `supports_transient`.
 #[test]
 fn t1p_the_piso_statement_of_the_doc() {
-    for key in ["k_epsilon", "k_omega_sst", "spalart_allmaras"] {
+    register_plugin();
+    for key in ["k_epsilon", "k_omega_sst", "spalart_allmaras", PLUGIN] {
         let p = paths(&base(key, PISO));
         println!("T1p {key} piso: {p:?}");
         assert!(p.iter().any(|x| x == "turbulence.model"), "T1p {key}: {p:?}");

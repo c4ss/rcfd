@@ -4,7 +4,8 @@
 //! flux, the effective face viscosity, the eddy viscosity, the transported scalars, the wall `y+`, and the list of
 //! coefficients with their ranges so that they can be shown and edited in the settings tree. The built-in models are the
 //! k-epsilon family, k-omega SST, Spalart-Allmaras, the LES and zero-equation closures and the Reynolds stress model
-//! ([`ModelKind`]).
+//! ([`ModelKind`]). A user closure implements [`PluginModel`], is registered with [`register_model`] and is selected with
+//! `turbulence.model = "plugin"`, `turbulence.plugin = "<key>"` (F-044, ADR 0014).
 
 use crate::convection::ConvScheme;
 use crate::ddt::TimeScheme;
@@ -18,8 +19,8 @@ use crate::turb::sst::{KOmegaSst, SstVariant, SstWallMode};
 use crate::turb::wall::Roughness;
 use crate::turb::zeroeq::{mixing_length_infos, MixingLengthModel, MixingProfile, A_PLUS_ML};
 use crate::{FvGeometry, ScalarField, VectorField};
-use rcfd_core::Result;
-use std::sync::Arc;
+use rcfd_core::{Error, Result};
+use std::sync::{Arc, Mutex, OnceLock};
 
 /// A model coefficient as shown in the settings tree.
 #[derive(Debug, Clone, PartialEq)]
@@ -174,6 +175,19 @@ impl ModelKind {
             ModelKind::Wale => "wale",
             ModelKind::Rsm => "rsm",
             ModelKind::MixingLength => "mixing_length",
+        }
+    }
+
+    /// One-line description (as listed by [`model_keys`]).
+    pub fn doc(self) -> &'static str {
+        match self {
+            ModelKind::KEpsilon => "k-epsilon family (standard, RNG, realizable) with wall functions",
+            ModelKind::KOmegaSst => "k-omega SST (Menter 2003) with automatic wall treatment",
+            ModelKind::SpalartAllmaras => "Spalart-Allmaras one-equation model (SA-noft2, SA-neg)",
+            ModelKind::Smagorinsky => "Smagorinsky subgrid-scale model for large-eddy simulation (transient algorithms)",
+            ModelKind::Wale => "WALE subgrid-scale model for large-eddy simulation (transient algorithms)",
+            ModelKind::Rsm => "Reynolds stress transport model (SSG or LRR-IP pressure-strain, epsilon equation; transient algorithms, no walls)",
+            ModelKind::MixingLength => "Prandtl mixing-length zero-equation closure (linear or Nikuradse profile, optional van Driest damping)",
         }
     }
 
@@ -720,6 +734,8 @@ pub enum TurbulenceModel {
     MixingLength(Box<MixingLengthModel>),
     /// Reynolds stress transport.
     Rsm(Box<ReynoldsStress>),
+    /// A user closure (F-044).
+    Plugin(Box<dyn PluginModel>),
 }
 
 use TurbulenceModel as T;
@@ -738,9 +754,10 @@ impl TurbulenceModel {
         })
     }
 
-    /// Which model this is.
-    pub fn kind(&self) -> ModelKind {
-        match self {
+    /// Which built-in model this is; `None` for a plugin.
+    pub fn kind(&self) -> Option<ModelKind> {
+        Some(match self {
+            T::Plugin(_) => return None,
             T::KEpsilon(_) => ModelKind::KEpsilon,
             T::KOmegaSst(_) => ModelKind::KOmegaSst,
             T::SpalartAllmaras(_) => ModelKind::SpalartAllmaras,
@@ -750,12 +767,15 @@ impl TurbulenceModel {
             },
             T::MixingLength(_) => ModelKind::MixingLength,
             T::Rsm(_) => ModelKind::Rsm,
-        }
+        })
     }
 
-    /// The case name of the model (`k_epsilon`, `k_omega_sst`, ...).
-    pub fn key(&self) -> &'static str {
-        self.kind().name()
+    /// The case name of the model (`k_epsilon`, `k_omega_sst`, ...), or the plugin's registry key.
+    pub fn key(&self) -> &str {
+        match self {
+            T::Plugin(p) => p.key(),
+            m => m.kind().map_or("", ModelKind::name),
+        }
     }
 
     /// One sweep on the velocity `u` and flux `phi`; returns the largest relative change of the eddy viscosity.
@@ -767,6 +787,7 @@ impl TurbulenceModel {
             T::Sgs(m) => m.update(u),
             T::MixingLength(m) => m.update(u),
             T::Rsm(m) => m.update(u, phi),
+            T::Plugin(p) => p.update(u, phi),
         }
     }
 
@@ -779,6 +800,7 @@ impl TurbulenceModel {
             T::Sgs(m) => m.nu_face(),
             T::MixingLength(m) => m.nu_face(),
             T::Rsm(m) => m.nu_face(),
+            T::Plugin(p) => p.nu_face(),
         }
     }
 
@@ -791,6 +813,7 @@ impl TurbulenceModel {
             T::Sgs(m) => m.nut(),
             T::MixingLength(m) => m.nut(),
             T::Rsm(m) => m.nut(),
+            T::Plugin(p) => p.nut(),
         }
     }
 
@@ -803,6 +826,7 @@ impl TurbulenceModel {
             T::Sgs(m) => m.wall_distance(),
             T::MixingLength(m) => m.wall_distance(),
             T::Rsm(m) => m.wall_distance(),
+            T::Plugin(p) => p.wall_distance(),
         }
     }
 
@@ -814,6 +838,7 @@ impl TurbulenceModel {
             T::SpalartAllmaras(m) => vec![("nuTilda", &m.nutilde)],
             T::Sgs(_) | T::MixingLength(_) => Vec::new(),
             T::Rsm(m) => m.scalars(),
+            T::Plugin(p) => p.scalars(),
         }
     }
 
@@ -826,6 +851,7 @@ impl TurbulenceModel {
             (T::KOmegaSst(m), "omega") => Some(&mut m.m.omega),
             (T::SpalartAllmaras(m), "nuTilda") => Some(&mut m.nutilde),
             (T::Rsm(m), n) => m.scalar_mut(n),
+            (T::Plugin(p), n) => p.scalar_mut(n),
             _ => None,
         }
     }
@@ -839,6 +865,7 @@ impl TurbulenceModel {
             T::Sgs(m) => m.y_plus_faces(),
             T::MixingLength(m) => m.y_plus_faces(),
             T::Rsm(_) => Vec::new(),
+            T::Plugin(p) => p.y_plus_faces(),
         }
     }
 
@@ -851,6 +878,7 @@ impl TurbulenceModel {
             T::Sgs(m) => m.wall_faces(),
             T::MixingLength(m) => m.wall_faces(),
             T::Rsm(_) => Vec::new(),
+            T::Plugin(p) => p.wall_faces(),
         }
     }
 
@@ -863,6 +891,7 @@ impl TurbulenceModel {
             T::Sgs(m) => m.coefficients(),
             T::MixingLength(m) => m.coefficients(),
             T::Rsm(m) => crate::turb::rsm::rsm_infos(m.coef),
+            T::Plugin(p) => p.coefficients(),
         }
     }
 
@@ -880,6 +909,7 @@ impl TurbulenceModel {
             T::Sgs(m) => m.initialize_from_nut(nut),
             T::MixingLength(m) => m.initialize_from_nut(nut),
             T::Rsm(m) => m.initialize_from_nut(nut),
+            T::Plugin(p) => p.initialize_from_nut(nut),
         }
     }
 
@@ -893,6 +923,7 @@ impl TurbulenceModel {
             }
             T::KOmegaSst(m) => apply_sst(o, &mut m.m).map_err(|e| e.to_string()),
             T::SpalartAllmaras(_) | T::Sgs(_) | T::MixingLength(_) | T::Rsm(_) => Ok(()),
+            T::Plugin(p) => p.apply_wall_options(o),
         }
     }
 
@@ -905,6 +936,7 @@ impl TurbulenceModel {
             T::SpalartAllmaras(m) => m.begin_step(dt),
             T::Sgs(_) | T::MixingLength(_) => {}
             T::Rsm(m) => m.begin_step(dt),
+            T::Plugin(p) => p.begin_step(dt),
         }
     }
 
@@ -916,6 +948,7 @@ impl TurbulenceModel {
             T::KOmegaSst(m) => m.m.begin_step(dt, scheme),
             T::SpalartAllmaras(m) if m.des == DesMode::Off => m.begin_time_step(dt, scheme),
             T::SpalartAllmaras(_) | T::Sgs(_) | T::MixingLength(_) | T::Rsm(_) => self.begin_step(dt),
+            T::Plugin(p) => p.begin_time_step(dt, scheme),
         }
     }
 
@@ -926,6 +959,7 @@ impl TurbulenceModel {
             T::KEpsilon(_) | T::KOmegaSst(_) => true,
             T::SpalartAllmaras(m) => m.des == DesMode::Off,
             T::Sgs(_) | T::MixingLength(_) | T::Rsm(_) => false,
+            T::Plugin(p) => p.updates_in_outer_iterations(),
         }
     }
 
@@ -939,6 +973,10 @@ impl TurbulenceModel {
             T::Sgs(m) => m.set_periodic_diffusivity(mode),
             T::MixingLength(m) => m.set_periodic_diffusivity(mode),
             T::Rsm(m) => m.set_periodic_diffusivity(mode),
+            T::Plugin(p) => {
+                let v = if mode == SeamDiffusivity::Pair { "pair" } else { "owner" };
+                return p.set_option("periodic_diffusivity", v);
+            }
         }
         .map_err(|e| e.to_string())
     }
@@ -949,6 +987,7 @@ impl TurbulenceModel {
         match self {
             T::Rsm(m) => Some(m.momentum_source(u)),
             T::KEpsilon(_) | T::KOmegaSst(_) | T::SpalartAllmaras(_) | T::Sgs(_) | T::MixingLength(_) => None,
+            T::Plugin(p) => p.momentum_source(u),
         }
     }
 
@@ -967,6 +1006,7 @@ impl TurbulenceModel {
                 ))
             }
             T::Sgs(_) | T::MixingLength(_) | T::Rsm(_) => {}
+            T::Plugin(p) => return p.set_gradient_options(opts),
         }
         Ok(())
     }
@@ -985,4 +1025,145 @@ pub fn wale_coefficient_table() -> Vec<CoefficientInfo> {
 /// Coefficient list of the mixing-length model for the settings schema (defaults).
 pub fn mixing_length_coefficient_table() -> Vec<CoefficientInfo> {
     mixing_length_infos(0.41, 0.09, A_PLUS_ML)
+}
+
+// ---------------------------------------------------------------- plugin models (F-044, ADR 0014)
+
+/// A user turbulence closure: what the solver needs from a model that is not built in. It is registered with
+/// [`register_model`] and selected with `turbulence.model = "plugin"`, `turbulence.plugin = "<key>"`; its coefficients are
+/// set from `turbulence.plugin_coefficients.<name>.value`.
+pub trait PluginModel: Send {
+    /// Registry key.
+    fn key(&self) -> &str;
+    /// One sweep on the velocity `u` and flux `phi`; returns the largest relative change of the eddy viscosity.
+    fn update(&mut self, u: &VectorField, phi: &[f64]) -> f64;
+    /// Effective face viscosity `nu + nu_t` for the momentum equation.
+    fn nu_face(&self) -> Vec<f64>;
+    /// Eddy viscosity of the cells.
+    fn nut(&self) -> &[f64];
+    /// Wall distance of the cells.
+    fn wall_distance(&self) -> &[f64];
+    /// Transported scalars `(field name, field)`.
+    fn scalars(&self) -> Vec<(&'static str, &ScalarField)>;
+    /// Mutable access to a transported scalar by name.
+    fn scalar_mut(&mut self, name: &str) -> Option<&mut ScalarField>;
+    /// Wall-face `y+` in the order of the wall patches' faces.
+    fn y_plus_faces(&self) -> Vec<f64>;
+    /// Wall faces (global indices) matching [`PluginModel::y_plus_faces`].
+    fn wall_faces(&self) -> Vec<usize>;
+    /// Coefficients with current values, defaults and ranges.
+    fn coefficients(&self) -> Vec<CoefficientInfo>;
+    /// Set a coefficient; `Err` carries the reason (unknown name, out of range, not overridable).
+    fn set_coefficient(&mut self, name: &str, value: f64) -> std::result::Result<(), String>;
+    /// Start from the eddy viscosity of another model.
+    fn initialize_from_nut(&mut self, nut: &[f64]);
+    /// Apply the near-wall options of the case; the default accepts them without effect.
+    fn apply_wall_options(&mut self, _o: &WallOptions) -> std::result::Result<(), String> {
+        Ok(())
+    }
+    /// A transient step of size `dt` is about to start; the default does nothing.
+    fn begin_step(&mut self, _dt: f64) {}
+    /// A transient step of size `dt` with the momentum's time scheme; the default calls [`PluginModel::begin_step`].
+    fn begin_time_step(&mut self, dt: f64, _scheme: TimeScheme) {
+        self.begin_step(dt)
+    }
+    /// Does the model sweep at the start of every outer iteration of `pimple`? Default `false`.
+    fn updates_in_outer_iterations(&self) -> bool {
+        false
+    }
+    /// Set a string-valued model option; the default accepts none.
+    fn set_option(&mut self, name: &str, _value: &str) -> std::result::Result<(), String> {
+        Err(format!("the model '{}' has no option '{name}'", self.key()))
+    }
+    /// Explicit momentum source (acceleration per cell) beyond the eddy viscosity; `None` by default.
+    fn momentum_source(&self, _u: &VectorField) -> Option<Vec<[f64; 3]>> {
+        None
+    }
+    /// Gradient options of the model's transport equations; the default accepts `None` only.
+    fn set_gradient_options(&mut self, opts: Option<GradientOptions>) -> std::result::Result<(), String> {
+        match opts {
+            None => Ok(()),
+            Some(_) => Err(format!(
+                "the turbulence model '{}' has no transport equation whose diffusion term takes the gradient options (they act on k_epsilon, k_omega_sst and spalart_allmaras)",
+                self.key()
+            )),
+        }
+    }
+}
+
+/// A model factory: a [`TurbulenceModel::Plugin`] for a user closure, or a built-in model set up as the user wants.
+pub type ModelFactory = Arc<dyn Fn(&ModelContext) -> Result<TurbulenceModel> + Send + Sync>;
+
+struct Entry {
+    key: String,
+    doc: String,
+    factory: ModelFactory,
+}
+
+fn registry() -> std::sync::MutexGuard<'static, Vec<Entry>> {
+    static REG: OnceLock<Mutex<Vec<Entry>>> = OnceLock::new();
+    REG.get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+}
+
+/// Register (or replace) a model under `key`; a built-in key is replaced too.
+pub fn register_model(key: &str, doc: &str, factory: ModelFactory) {
+    let mut r = registry();
+    if let Some(e) = r.iter_mut().find(|e| e.key == key) {
+        e.doc = doc.into();
+        e.factory = factory;
+    } else {
+        r.push(Entry {
+            key: key.into(),
+            doc: doc.into(),
+            factory,
+        });
+    }
+}
+
+/// Keys and descriptions of the built-in and the registered models.
+pub fn model_keys() -> Vec<(String, String)> {
+    let r = registry();
+    let mut v: Vec<(String, String)> = ModelKind::ALL
+        .iter()
+        .filter(|k| !r.iter().any(|e| e.key == k.name()))
+        .map(|k| (k.name().to_string(), k.doc().to_string()))
+        .collect();
+    v.extend(r.iter().map(|e| (e.key.clone(), e.doc.clone())));
+    v
+}
+
+/// Is a model built in or registered under `key`?
+pub fn is_registered(key: &str) -> bool {
+    ModelKind::ALL.iter().any(|k| k.name() == key) || registry().iter().any(|e| e.key == key)
+}
+
+/// Build the model registered under `key`, else the built-in model of that name.
+pub fn create_model(key: &str, ctx: &ModelContext) -> Result<TurbulenceModel> {
+    let f = registry().iter().find(|e| e.key == key).map(|e| e.factory.clone());
+    match (f, ModelKind::ALL.into_iter().find(|k| k.name() == key)) {
+        (Some(f), _) => f(ctx),
+        (None, Some(kind)) => TurbulenceModel::new(kind, ctx),
+        (None, None) => Err(Error::InvalidValue {
+            path: "turbulence.plugin".into(),
+            reason: format!(
+                "no turbulence model registered as '{key}' (registered: {})",
+                model_keys().into_iter().map(|k| k.0).collect::<Vec<_>>().join(", ")
+            ),
+        }),
+    }
+}
+
+/// Is the built-in model `key` usable with a transient algorithm of the case tree (`solver.algorithm = "piso"` or
+/// `"pimple"`)? (F-300, ADR 0225 D1.) `k_epsilon`, `k_omega_sst` and `spalart_allmaras` run with `pimple` (refused with
+/// `piso` unless SA-DES); `smagorinsky`, `wale` and `rsm` are transient only; `mixing_length` runs steady and transient. Any
+/// other key (a plug-in's) answers `false`: the case tree refuses `turbulence.model = "plugin"` with the transient algorithms.
+pub fn supports_transient(key: &str) -> bool {
+    ModelKind::ALL.iter().any(|k| k.name() == key)
+}
+
+/// Is `key` a subgrid-scale (large-eddy) model, which is not defined for the steady algorithms?
+pub fn is_sgs_key(key: &str) -> bool {
+    ModelKind::ALL.iter().any(|k| k.name() == key && k.is_sgs())
 }

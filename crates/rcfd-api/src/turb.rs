@@ -246,14 +246,16 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     };
     let mname = mname.as_str();
     let ke = !sst && !sa && !plugin && !alg && !rsm;
-    if plugin && model.kind().is_none() {
+    if plugin && !rcfd_fv::turb::is_registered(model.key()) {
         out.push(diag(
             "turbulence.plugin",
             format!(
                 "no turbulence model is registered as '{}' (registered: {})",
                 get_s(case, "turbulence.plugin"),
-                rcfd_fv::turb::ModelKind::ALL
-                    .map(rcfd_fv::turb::ModelKind::name)
+                rcfd_fv::turb::model_keys()
+                    .into_iter()
+                    .map(|k| k.0)
+                    .collect::<Vec<_>>()
                     .join(", ")
             ),
         ));
@@ -767,14 +769,25 @@ fn set_coefficients(case: &Case, model: &mut TurbulenceModel) -> Result<(), Vec<
     } else {
         Vec::new()
     };
+    if let TurbulenceModel::Plugin(p) = model {
+        let known: Vec<&'static str> = p.coefficients().iter().map(|c| c.name).collect();
+        for n in given.iter().filter(|n| known.contains(&n.as_str())) {
+            let path = format!("turbulence.plugin_coefficients.{n}.value");
+            if let Err(e) = p.set_coefficient(n, get_f(case, &path)) {
+                errs.push(diag(&path, e));
+            }
+        }
+        return if errs.is_empty() { Ok(()) } else { Err(errs) };
+    }
     let group = match model.kind() {
-        ModelKind::KEpsilon => "k_epsilon",
-        ModelKind::KOmegaSst => "k_omega_sst",
-        ModelKind::SpalartAllmaras => "sa",
-        ModelKind::Smagorinsky => "smagorinsky",
-        ModelKind::Wale => "wale",
-        ModelKind::MixingLength => "mixing_length",
-        ModelKind::Rsm => "rsm",
+        None => unreachable!("a plugin model is handled above"),
+        Some(ModelKind::KEpsilon) => "k_epsilon",
+        Some(ModelKind::KOmegaSst) => "k_omega_sst",
+        Some(ModelKind::SpalartAllmaras) => "sa",
+        Some(ModelKind::Smagorinsky) => "smagorinsky",
+        Some(ModelKind::Wale) => "wale",
+        Some(ModelKind::MixingLength) => "mixing_length",
+        Some(ModelKind::Rsm) => "rsm",
     };
     let path = |name: &str| {
         if plugin {
@@ -799,6 +812,7 @@ fn set_coefficients(case: &Case, model: &mut TurbulenceModel) -> Result<(), Vec<
     };
     let v = |name: &str, current: f64| given_value(name).unwrap_or(current);
     let refused = match model {
+        TurbulenceModel::Plugin(_) => unreachable!("a plugin model is handled above"),
         TurbulenceModel::KEpsilon(m) => m.set_coefficients(rcfd_fv::turb::KeCoefficients {
             c_mu: given_value("c_mu"),
             c1: given_value("c1"),
@@ -1032,21 +1046,7 @@ impl TurbState {
             time_accurate: case.spec().algorithm.is_transient(),
         };
         let plugin = matches!(case.spec().turbulence, Turbulence::Plugin(_));
-        let Some(kind) = case.spec().turbulence.kind() else {
-            return Err(vec![diag(
-                if plugin {
-                    "turbulence.plugin"
-                } else {
-                    "turbulence.model"
-                },
-                format!(
-                    "no turbulence model registered as '{}' (registered: {})",
-                    case.spec().turbulence.key(),
-                    ModelKind::ALL.map(ModelKind::name).join(", ")
-                ),
-            )]);
-        };
-        let mut model = TurbulenceModel::new(kind, &ctx).map_err(|e| {
+        let mut model = rcfd_fv::turb::create_model(case.spec().turbulence.key(), &ctx).map_err(|e| {
             vec![diag(
                 if plugin {
                     "turbulence.plugin"
@@ -1083,7 +1083,7 @@ impl TurbState {
         if let (true, TurbulenceModel::SpalartAllmaras(m)) = (sa, &mut model) {
             set_des(case, m)?;
         }
-        if let TurbulenceModel::Rsm(m) = &mut model {
+        if let (true, TurbulenceModel::Rsm(m)) = (case.spec().turbulence.is_rsm(), &mut model) {
             m.ps = match get_s(case, "turbulence.rsm.pressure_strain").as_str() {
                 "ssg" => rcfd_fv::turb::PressureStrain::Ssg,
                 "lrr_ip" => rcfd_fv::turb::PressureStrain::LrrIp,
