@@ -10,7 +10,8 @@
 // confirmation. tests/unit/run-control.spec.ts checks every action against the engine's sources and its inventory
 // Tests/e2e/run-control.spec.ts runs each one against the real engine.
 //
-// The site start `site.run_case` is a run action too, kept out of the palette (`palette: false`): the run bar starts it.
+// The first path's `first.run_example` and the site start `site.run_case` are run actions too, kept out of the palette
+// (`palette: false`).
 //
 // Shared by the renderer, the main process and the tests: no Node or DOM types.
 import { jsonMembers, paramsProblem, type JsonObject, type JsonValue, type ParamsOf, type ParamsSpec } from './params.js';
@@ -88,7 +89,7 @@ export interface RunActionSpec<P extends ParamsSpec> {
   unavailable?(ctx: RunActionContext, p: Partial<ParamsOf<P>>): string | null;
   confirm?(ctx: RunActionContext, p: ParamsOf<P>): Confirmation;
   readonly expect: RunExpect;
-  /** False: not a palette command (the site start, run from the run bar's Where).*/
+  /** False: not a palette command (the first path's and the site start, run from their own surfaces). */
   readonly palette?: false;
 }
 
@@ -320,6 +321,27 @@ const SPECS = {
     cli: (_p, project) => runner('ensure', '--project', project),
     unavailable: (ctx) => (ctx.project === false ? NO_PROJECT : null),
     expect: 'runner',
+  }),
+  'first.run_example': action({
+    title: 'Run the first example',
+    description:
+      "Start a run of a project case with the engine's start plan: the run is queued with the project's runner (started if none is alive), and the plan stores its fields (about 100 pictures over the run) so that the result can be shown, not only its numbers.",
+    group: 'run',
+    params: { case: { type: 'string', description: 'The case file, project-relative (cases/first-cavity.toml).' } },
+    engine: { kind: 'mcp', tool: 'start_run' },
+    mcpArgs: (p) => ({ case: p.case, store: 'plan' }),
+    cli: (p, project) => runner('start', p.case, '--project', project),
+    cliNote:
+      'rcfd-runner start has no start plan: add the --set entries the engine answered with (store.set, shown under the result) for the same run. It writes no line in the project journal; start_run does.',
+    unavailable: (ctx, p) => {
+      if (ctx.project === false) return NO_PROJECT;
+      if (p.case !== undefined && ctx.cases !== undefined && !ctx.cases.includes(p.case)) {
+        return `${p.case} is not in the project's cases/ folder: it may have been moved or deleted. Make the example again.`;
+      }
+      return null;
+    },
+    expect: 'new_run',
+    palette: false,
   }),
   'site.run_case': action({
     title: 'Run the case on a site',

@@ -105,6 +105,7 @@ test.describe('the run-control actions (G16)', () => {
       'project.stop_run',
       'project.cancel_run',
       'project.start_runner',
+      'first.run_example',
       'site.run_case',
     ]);
     expect(RUN_ACTIONS.flatMap((a) => engineProblems(a, e))).toEqual([]);
@@ -128,7 +129,7 @@ test.describe('the run-control actions (G16)', () => {
   test('ids, titles and descriptions for the palette and help; no title repeats a service action', () => {
     const titles = new Set(ACTIONS.map((a) => a.title));
     for (const a of RUN_ACTIONS) {
-      expect(a.id).toMatch(a.palette === false ? /^site\.[a-z_]+$/ : /^project\.[a-z_]+$/);
+      expect(a.id).toMatch(a.palette === false ? /^(first|site)\.[a-z_]+$/ : /^project\.[a-z_]+$/);
       expect(a.title).toMatch(/^[A-Z][^.]+$/);
       expect(titles.has(a.title), a.title).toBe(false);
       expect(a.description.endsWith('.')).toBe(true);

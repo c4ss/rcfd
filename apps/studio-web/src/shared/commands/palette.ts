@@ -112,7 +112,7 @@ function kindFields(a: Action): Omit<PaletteEntry, 'id' | 'title' | 'description
   }
 }
 
-/** Whether the palette lists an action (the site start is run from the run bar). */
+/** Whether the palette lists an action (the first path's and the site start are run from their own surfaces). */
 export const inPalette = (a: Action): boolean => !(a.kind === 'run' && a.palette === false);
 
 /** Every command of the palette: each action once, in the order of GROUP_ORDER, then list order. */
