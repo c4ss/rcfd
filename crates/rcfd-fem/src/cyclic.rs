@@ -173,7 +173,7 @@ pub(crate) fn check_cyclic_beam_boundaries(model: &SolidModel) -> Result<()> {
     }
     for (i, c) in model.constraints().iter().enumerate() {
         if let Constraint::Cyclic { options, .. } = c {
-            if options.shells && options.axis_nodes {
+            if options.shells && (options.interpolation.is_some() || options.axis_nodes) {
                 return Err(cyclic_error(format!(
                     "constraint {i}: Beam2 in the cyclic constraint (ADR 0595, by default since ADR 0744) is not taken \
                      with interpolated boundaries or nodes on the axis"
@@ -230,7 +230,7 @@ pub fn boundary(model: &SolidModel, constraint: usize) -> Result<CyclicBoundary>
     let mesh = model.mesh();
     // ADR 0556 D1: with shells the boundaries are node sets, and the extensions of ADR 0456 are not taken.
     let (lows, highs) = if options.shells {
-        if options.axis_nodes && !options.shell_extensions {
+        if (options.interpolation.is_some() || options.axis_nodes) && !options.shell_extensions {
             return Err(cyclic_error(format!(
                 "constraint {constraint}: shells in the cyclic constraint (ADR 0556) are not taken with interpolated \
                  boundaries or nodes on the axis (ADR 0456 D4; a follow-up of ADR 0556)"
@@ -294,6 +294,67 @@ pub fn boundary(model: &SolidModel, constraint: usize) -> Result<CyclicBoundary>
         }
     }
     let axis_nodes = both;
+    if let Some(interp) = options.interpolation {
+        // ADR 0456 D4: each high node follows the low faces rotated into the high position.
+        let rotation = rotation_matrix(n, 2.0 * PI / *sectors as f64);
+        let o = *origin;
+        let map = |p: Vec3| rotate_point(&rotation, o, p);
+        let interpolated = if options.shells {
+            // ADR 0575 D3: a shell has no faces; the high nodes follow the low shell edges.
+            if interp.method == crate::tie::TieMethod::Mortar {
+                return Err(cyclic_error(format!(
+                    "constraint {constraint}: the mortar method is not taken for shell edges (ADR 0575; node to edge only)"
+                )));
+            }
+            let slaves: Vec<usize> = highs
+                .iter()
+                .copied()
+                .filter(|h| axis_nodes.binary_search(h).is_err())
+                .collect();
+            let weights = shell_edge_weights(mesh, constraint, "low", &lows, &slaves, &map, &interp)?;
+            // ADR 0583 D2: the low nodes these ties leave undetermined follow the high edges rotated back.
+            two_sided_ties(
+                model,
+                constraint,
+                &lows,
+                &highs,
+                &axis_nodes,
+                weights,
+                &rotation,
+                o,
+                &interp,
+            )?
+        } else {
+            let exclude: std::collections::BTreeSet<usize> = axis_nodes.iter().copied().collect();
+            let w = crate::tie::weights(
+                mesh,
+                high,
+                low,
+                &map,
+                &interp,
+                &std::collections::BTreeSet::new(),
+                &exclude,
+            )?;
+            (
+                w.rows.into_iter().filter(|r| r.1 == 0).map(|r| (r.0, r.2)).collect(),
+                Vec::new(),
+            )
+        };
+        let (interpolated, two_sided) = interpolated;
+        return Ok(CyclicBoundary {
+            constraint,
+            sectors: *sectors,
+            axis: n,
+            origin: *origin,
+            rotation,
+            pairs: Vec::new(),
+            length,
+            tolerance,
+            axis_nodes,
+            interpolated,
+            two_sided,
+        });
+    }
     let window = tolerance;
     let accept = |d: f64| d <= tolerance;
     let rotation = rotation_matrix(n, 2.0 * PI / *sectors as f64);
@@ -366,6 +427,314 @@ pub fn boundary(model: &SolidModel, constraint: usize) -> Result<CyclicBoundary>
         interpolated: Vec::new(),
         two_sided: Vec::new(),
     })
+}
+
+/// One interpolated high node with its weights over low nodes.
+type InterpolatedNode = (usize, Vec<(usize, f64)>);
+
+/// The node-to-edge weights of ADR 0575 D3: each slave node on the nearest shell edge of the master set `lows` (the low set,
+/// or the high set for the two-sided tie of ADR 0583) mapped by `map`, weights
+/// `(A, 1 - t), (B, t)` at the projection parameter `t` (a zero weight dropped); above the tolerance (that of `options`, else
+/// [`crate::tie::GAP_FACTOR`] times the mean mapped edge length) refused with [`FemError::TieGap`].
+#[allow(
+    clippy::too_many_lines,
+    clippy::cognitive_complexity,
+    clippy::expect_used,
+    clippy::wildcard_enum_match_arm,
+    clippy::explicit_iter_loop,
+    clippy::default_trait_access
+)] // restored library-first code, not yet reworked to the strict set
+fn shell_edge_weights(
+    mesh: &SolidMesh,
+    constraint: usize,
+    side: &str,
+    lows: &[usize],
+    slaves: &[usize],
+    map: &dyn Fn(Vec3) -> Vec3,
+    options: &crate::tie::TieOptions,
+) -> Result<Vec<InterpolatedNode>> {
+    let in_low = |p: usize| lows.binary_search(&p).is_ok();
+    let mut edges = std::collections::BTreeSet::new();
+    for block in mesh.blocks() {
+        let k = match block.kind() {
+            ElementKind::Shell4 => 4,
+            ElementKind::Shell3 => 3,
+            _ => continue,
+        };
+        for e in block.connectivity().chunks_exact(k) {
+            for i in 0..k {
+                let (a, b) = (e[i], e[(i + 1) % k]);
+                if a != b && in_low(a) && in_low(b) {
+                    edges.insert((a.min(b), a.max(b)));
+                }
+            }
+        }
+    }
+    if edges.is_empty() {
+        return Err(cyclic_error(format!(
+            "constraint {constraint}: the {side} node set has no shell edge (ADR 0575: interpolated shell boundaries)"
+        )));
+    }
+    let x = mesh.nodes();
+    let segments: Vec<(usize, usize, Vec3, Vec3)> =
+        edges.into_iter().map(|(a, b)| (a, b, map(x[a]), map(x[b]))).collect();
+    let mean = segments.iter().map(|s| distance(s.2, s.3)).sum::<f64>() / segments.len() as f64;
+    let tolerance = match options.tolerance {
+        Some(t) => t,
+        None => crate::tie::GAP_FACTOR * mean,
+    };
+    let mut out = Vec::with_capacity(slaves.len());
+    for &p in slaves {
+        let y = x[p];
+        let mut best: Option<(bool, f64, usize, f64)> = None;
+        for (k, &(_, _, a, b)) in segments.iter().enumerate() {
+            let ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+            let ay = [y[0] - a[0], y[1] - a[1], y[2] - a[2]];
+            let l2 = ab[0] * ab[0] + ab[1] * ab[1] + ab[2] * ab[2];
+            let raw = (ay[0] * ab[0] + ay[1] * ab[1] + ay[2] * ab[2]) / l2;
+            let inside = (0.0..=1.0).contains(&raw);
+            let t = raw.clamp(0.0, 1.0);
+            let d = distance(y, [a[0] + t * ab[0], a[1] + t * ab[1], a[2] + t * ab[2]]);
+            let better = match best {
+                None => true,
+                Some((bi, bd, _, _)) => (inside && !bi) || (inside == bi && d < bd),
+            };
+            if better {
+                best = Some((inside, d, k, t));
+            }
+        }
+        let (_, d, k, t) = best.expect("a segment");
+        if d > tolerance {
+            return Err(FemError::TieGap {
+                node: p,
+                distance: d,
+                tolerance,
+            });
+        }
+        let (a, b, _, _) = segments[k];
+        let w: Vec<(usize, f64)> = [(a, 1.0 - t), (b, t)].into_iter().filter(|&(_, w)| w != 0.0).collect();
+        out.push((p, w));
+    }
+    Ok(out)
+}
+
+/// Weights and null-space components at most this size count as zero in the selection of ADR 0583 D2 and D3 (rounding of the
+/// projections; the weights are at most 1).
+const TWO_SIDED_TAU: f64 = 1e-10;
+
+/// The two-sided shell tie of ADR 0583 D2, D3: from the ADR 0575 high ties `weights`, the low nodes they leave undetermined
+/// (the support `F` of the null space of the weight matrix), the high nodes released (their weights wholly on `F`) and, for
+/// each node of `F`, its weights over low nodes and released high nodes after the kept high ties are substituted and the
+/// coupling within `F` solved. With `F` empty the high ties are returned as they came and the list is empty.
+#[allow(clippy::too_many_arguments)]
+#[allow(
+    clippy::too_many_lines,
+    clippy::cognitive_complexity,
+    clippy::expect_used,
+    clippy::wildcard_enum_match_arm,
+    clippy::explicit_iter_loop,
+    clippy::default_trait_access
+)] // restored library-first code, not yet reworked to the strict set
+fn two_sided_ties(
+    model: &SolidModel,
+    constraint: usize,
+    lows: &[usize],
+    highs: &[usize],
+    axis_nodes: &[usize],
+    weights: Vec<InterpolatedNode>,
+    rotation: &Mat3,
+    origin: Vec3,
+    options: &crate::tie::TieOptions,
+) -> Result<(Vec<InterpolatedNode>, Vec<TwoSidedNode>)> {
+    use std::collections::BTreeMap;
+    let tau = TWO_SIDED_TAU;
+    let nl = lows.len();
+    let column = |p: usize| lows.binary_search(&p).expect("a master of a high tie is a low node");
+    // D3: the reduced row echelon form of W (rows the high slaves, columns the low nodes), partial pivoting by columns.
+    let mut w = vec![vec![0.0f64; nl]; weights.len()];
+    for (r, (_, ws)) in weights.iter().enumerate() {
+        for &(l, x) in ws {
+            w[r][column(l)] += x;
+        }
+    }
+    let mut pivots: Vec<(usize, usize)> = Vec::new();
+    let mut is_pivot = vec![false; nl];
+    let mut r0 = 0;
+    for j in 0..nl {
+        if r0 == w.len() {
+            break;
+        }
+        let (imax, vmax) = (r0..w.len())
+            .map(|i| (i, w[i][j].abs()))
+            .fold((r0, -1.0f64), |b, c| if c.1 > b.1 { c } else { b });
+        if vmax <= tau {
+            continue;
+        }
+        w.swap(r0, imax);
+        let p = w[r0][j];
+        for v in w[r0].iter_mut() {
+            *v /= p;
+        }
+        let pivot_row = w[r0].clone();
+        for (i, row) in w.iter_mut().enumerate() {
+            if i != r0 {
+                let f = row[j];
+                if f != 0.0 {
+                    for (v, &q) in row.iter_mut().zip(&pivot_row) {
+                        *v -= f * q;
+                    }
+                }
+            }
+        }
+        pivots.push((r0, j));
+        is_pivot[j] = true;
+        r0 += 1;
+    }
+    // F: the support of the null vectors e_j - sum_r w[r][j] e_{p(r)} of the free columns j; axis nodes excluded.
+    let mut in_f = vec![false; nl];
+    for j in (0..nl).filter(|&j| !is_pivot[j]) {
+        in_f[j] = true;
+        for &(r, p) in &pivots {
+            if w[r][j].abs() > tau {
+                in_f[p] = true;
+            }
+        }
+    }
+    for (j, &p) in lows.iter().enumerate() {
+        if axis_nodes.binary_search(&p).is_ok() {
+            in_f[j] = false;
+        }
+    }
+    if !in_f.iter().any(|&b| b) {
+        return Ok((weights, Vec::new()));
+    }
+    // D4 (iii): the unknown counts of the high ties (the check of ADR 0575 D1.4, before the low ties are built).
+    let dofs = model.dof_map();
+    for (high, ws) in &weights {
+        let nh = dofs.components(*high);
+        if let Some(&(low, _)) = ws.iter().find(|&&(low, _)| dofs.components(low) != nh) {
+            let nl = dofs.components(low);
+            return Err(cyclic_error(format!(
+                "constraint {constraint}: interpolated high node {high} has {nh} unknowns and its low node {low} has {nl} \
+                 (ADR 0575: an interpolated node has the unknowns of its low nodes)"
+            )));
+        }
+    }
+    // D2.2: the released high nodes (every weight above tau on a node of F).
+    let in_f_node = |p: usize| lows.binary_search(&p).is_ok_and(|j| in_f[j]);
+    let mut kept: Vec<InterpolatedNode> = Vec::new();
+    let mut released: Vec<usize> = Vec::new();
+    for (h, ws) in weights {
+        if ws.iter().all(|&(l, x)| x.abs() <= tau || in_f_node(l)) {
+            released.push(h);
+        } else {
+            kept.push((h, ws));
+        }
+    }
+    // D2.3: the nodes of F on the high shell edges rotated back by R^T.
+    let fs: Vec<usize> = lows.iter().copied().filter(|&p| in_f_node(p)).collect();
+    let mut rt = [[0.0f64; 3]; 3];
+    for (i, row) in rt.iter_mut().enumerate() {
+        for (j, v) in row.iter_mut().enumerate() {
+            *v = rotation[j][i];
+        }
+    }
+    let back = |p: Vec3| rotate_point(&rt, origin, p);
+    let low_weights = shell_edge_weights(model.mesh(), constraint, "high", highs, &fs, &back, options)?;
+    // D2.4: substitute the kept high ties (P^{-1} U_b = sum w U_l) and the axis nodes (P^{-1} U_p = U_p); collect A, B_C, B_D.
+    let nf = fs.len();
+    let mut cols: Vec<(bool, usize)> = Vec::new(); // (a released high node, node)
+    let mut col_of: BTreeMap<(bool, usize), usize> = BTreeMap::new();
+    let mut a = vec![vec![0.0f64; nf]; nf];
+    let mut rhs: Vec<BTreeMap<usize, f64>> = vec![BTreeMap::new(); nf];
+    let mut add = |row: &mut BTreeMap<usize, f64>, key: (bool, usize), x: f64| {
+        let c = *col_of.entry(key).or_insert_with(|| {
+            cols.push(key);
+            cols.len() - 1
+        });
+        *row.entry(c).or_insert(0.0) += x;
+    };
+    for (i, (_, vs)) in low_weights.iter().enumerate() {
+        for &(b, v) in vs {
+            if axis_nodes.binary_search(&b).is_ok() {
+                add(&mut rhs[i], (false, b), v);
+            } else if released.contains(&b) {
+                add(&mut rhs[i], (true, b), v);
+            } else {
+                let (_, ws) = kept
+                    .iter()
+                    .find(|k| k.0 == b)
+                    .expect("a high node is kept, released or on the axis");
+                for &(l, x) in ws {
+                    match fs.binary_search(&l) {
+                        Ok(g) => a[i][g] += v * x,
+                        Err(_) => add(&mut rhs[i], (false, l), v * x),
+                    }
+                }
+            }
+        }
+    }
+    // (I - A) G = [B_C | B_D], Gauss-Jordan with partial pivoting.
+    let nc = col_of.len();
+    let mut m: Vec<Vec<f64>> = (0..nf)
+        .map(|i| {
+            let mut row = vec![0.0f64; nf + nc];
+            for (g, v) in row.iter_mut().enumerate().take(nf) {
+                *v = if i == g { 1.0 } else { 0.0 } - a[i][g];
+            }
+            for (&c, &x) in &rhs[i] {
+                row[nf + c] = x;
+            }
+            row
+        })
+        .collect();
+    for k in 0..nf {
+        let (imax, vmax) = (k..nf)
+            .map(|i| (i, m[i][k].abs()))
+            .fold((k, -1.0f64), |b, c| if c.1 > b.1 { c } else { b });
+        if vmax <= tau {
+            return Err(cyclic_error(format!(
+                "constraint {constraint}: the two-sided tie of the low nodes {fs:?} is singular at low node {} (ADR 0583 D2: \
+                 undetermined low nodes that follow only each other)",
+                fs[k]
+            )));
+        }
+        m.swap(k, imax);
+        let p = m[k][k];
+        for v in m[k].iter_mut() {
+            *v /= p;
+        }
+        let pivot_row = m[k].clone();
+        for (i, row) in m.iter_mut().enumerate() {
+            if i != k {
+                let f = row[k];
+                if f != 0.0 {
+                    for (v, &q) in row.iter_mut().zip(&pivot_row) {
+                        *v -= f * q;
+                    }
+                }
+            }
+        }
+    }
+    let mut out = Vec::with_capacity(nf);
+    for (i, &f) in fs.iter().enumerate() {
+        let mut gl: Vec<(usize, f64)> = Vec::new();
+        let mut gh: Vec<(usize, f64)> = Vec::new();
+        for (c, &(is_high, node)) in cols.iter().enumerate() {
+            let g = m[i][nf + c];
+            if g != 0.0 {
+                if is_high {
+                    gh.push((node, g));
+                } else {
+                    gl.push((node, g));
+                }
+            }
+        }
+        gl.sort_by_key(|e| e.0);
+        gh.sort_by_key(|e| e.0);
+        out.push((f, gl, gh));
+    }
+    Ok((kept, out))
 }
 
 /// One mode of the real sector problem: the cosine part `a` and the sine part `b` (zero for a single harmonic), each over

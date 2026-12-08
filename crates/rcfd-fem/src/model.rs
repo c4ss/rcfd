@@ -590,6 +590,8 @@ pub enum Constraint {
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 #[non_exhaustive]
 pub struct CyclicOptions {
+    /// Non-matching boundaries: each high node follows the low faces rotated by `2 pi / N` by the tie method and tolerance.
+    pub interpolation: Option<crate::tie::TieOptions>,
     /// Nodes on both boundaries are accepted on the axis and constrained by the harmonic rule of ADR 0456 arithmetic 5.
     pub axis_nodes: bool,
     /// Shells in the cyclic constraint (ADR 0556 D1): `low` and `high` name node sets (a shell has no faces), Shell4 and
@@ -606,6 +608,11 @@ impl CyclicOptions {
     /// The default options.
     pub fn new() -> CyclicOptions {
         CyclicOptions::default()
+    }
+    /// With the interpolation of non-matching boundaries.
+    pub fn interpolation(mut self, options: crate::tie::TieOptions) -> CyclicOptions {
+        self.interpolation = Some(options);
+        self
     }
     /// With nodes on the axis.
     pub fn axis_nodes(mut self, on: bool) -> CyclicOptions {
@@ -1203,6 +1210,9 @@ impl SolidModel {
                 sectors,
                 options,
             } => {
+                if let Some(t) = options.interpolation.and_then(|i| i.tolerance) {
+                    positive_finite("tolerance", t)?;
+                }
                 // ADR 0556 D1: with shells the boundaries are node sets.
                 let kind = if options.shells {
                     SetKind::Node

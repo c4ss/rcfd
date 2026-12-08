@@ -12,6 +12,7 @@ use rcfd_fem::model::CyclicOptions;
 use rcfd_fem::mpc::solve_static_mpc;
 use rcfd_fem::shell;
 use rcfd_fem::solve::StaticOptions;
+use rcfd_fem::tie::{TieMethod, TieOptions};
 use rcfd_fem::{
     BeamSection, BlockProperty, Constraint, ElementKind, FemError, Material, SetKind, SolidMesh, SolidModel,
 };
@@ -138,7 +139,6 @@ fn sector(kind: ElementKind, options: CyclicOptions, shift: &dyn Fn(usize, usize
 
 /// `nc1_to_nc6_refusals` of `sa_cyclic_shells.rs` (ADR 0556) restated by ADR 0744: NC3 is the acceptance row A1.
 #[test]
-#[allow(clippy::single_element_loop)] // the interpolation row returns with the tie module
 fn nc1_nc2_nc4_nc5_nc6_restated_and_a1_the_beam_arc_is_taken() {
     let mut fails = Vec::new();
     let mut hold = |name: &str, ok: bool, detail: String| {
@@ -296,7 +296,13 @@ fn nc1_nc2_nc4_nc5_nc6_restated_and_a1_the_beam_arc_is_taken() {
         if e.to_string().contains(&format!("low node {nh} has 6 unknowns")) && e.to_string().contains(&format!("{corner} has 3")));
     hold("NC4 a shell node paired with a solid node", ok, format!("{r:?}"));
     // NC5: the shells option with nodes on the axis and with interpolation.
-    for (label, opts) in [("axis nodes", shell_options().axis_nodes(true))] {
+    for (label, opts) in [
+        ("axis nodes", shell_options().axis_nodes(true)),
+        (
+            "interpolation",
+            shell_options().interpolation(TieOptions::new(TieMethod::NodeToSurface)),
+        ),
+    ] {
         let m5 = sector(ElementKind::Shell4, opts, &no_shift);
         let r = solve_static_mpc(&m5, &[], &[], &[], &StaticOptions::default()).map(|_| ());
         let ok =

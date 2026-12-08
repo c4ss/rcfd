@@ -20,6 +20,7 @@ use rcfd_fem::model::CyclicOptions;
 use rcfd_fem::mpc::solve_static_mpc;
 use rcfd_fem::rotating::{HarmonicSpeedModes, RotatingOptions, RotatingSector};
 use rcfd_fem::solve::{solve_static, StaticOptions};
+use rcfd_fem::tie::{TieMethod, TieOptions};
 use rcfd_fem::{BeamSection, BlockProperty, Constraint, ElementKind, FemError, Load, Material, SolidMesh, SolidModel};
 use rcfd_linalg::eigen::ResidualTest;
 use rcfd_linalg::CsrMatrix;
@@ -615,7 +616,6 @@ fn names(r: &Result<(), FemError>, adr: &str) -> bool {
 /// were (their bodies copied), NC3 as acceptance (A3), NC4 also with the shells option alone, and the controls N-X and N-W.
 #[test]
 #[ignore = "ADR 0799: retired record, NC4 and N-W assert the full_rotor and whirl refusals of a beam sector that are lifted by default; restated in sa_beam_opt_ins_default_f672.rs"]
-#[allow(clippy::single_element_loop)] // the interpolation row returns with the tie module
 fn a3_nc1_nc2_nc4_restated_and_n_x_n_w() {
     let mut fails = Vec::new();
     let mut hold = |name: &str, ok: bool, what: String| {
@@ -629,6 +629,17 @@ fn a3_nc1_nc2_nc4_restated_and_n_x_n_w() {
     let r = solve_static_mpc(&m, &[], &[], &[], &StaticOptions::default()).map(|_| ());
     hold(
         "NC2 axis nodes: solve_static_mpc",
+        names(&r, "ADR 0595"),
+        format!("{r:?}"),
+    );
+    let m = sector(
+        beam_options()
+            .shell_extensions(true)
+            .interpolation(TieOptions::new(TieMethod::NodeToSurface)),
+    );
+    let r = solve_static_mpc(&m, &[], &[], &[], &StaticOptions::default()).map(|_| ());
+    hold(
+        "NC2 interpolation: solve_static_mpc",
         names(&r, "ADR 0595"),
         format!("{r:?}"),
     );
@@ -653,7 +664,15 @@ fn a3_nc1_nc2_nc4_restated_and_n_x_n_w() {
         );
     }
     // N-X: beam ends on extended boundaries stay refused without the beams option (ADR 0744 D2).
-    for (label, options) in [("axis nodes", default_options().shell_extensions(true).axis_nodes(true))] {
+    for (label, options) in [
+        ("axis nodes", default_options().shell_extensions(true).axis_nodes(true)),
+        (
+            "interpolation",
+            default_options()
+                .shell_extensions(true)
+                .interpolation(TieOptions::new(TieMethod::NodeToSurface)),
+        ),
+    ] {
         let m = sector(options);
         let r = solve_static_mpc(&m, &[], &[], &[], &StaticOptions::default()).map(|_| ());
         hold(

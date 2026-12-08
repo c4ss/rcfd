@@ -10,6 +10,7 @@ use rcfd_fem::model::CyclicOptions;
 use rcfd_fem::mpc::{modal_analysis_mpc, solve_static_mpc};
 use rcfd_fem::shell;
 use rcfd_fem::solve::{solve_static, StaticOptions};
+use rcfd_fem::tie::{TieMethod, TieOptions};
 use rcfd_fem::{
     BeamSection, BlockProperty, Constraint, ElementKind, FaceRef, FemError, Load, Material, SetKind, SolidMesh,
     SolidModel,
@@ -582,7 +583,6 @@ fn dist(a: Vec3, b: Vec3) -> f64 {
 
 #[test]
 #[ignore = "ADR 0744: retired record, NC3 asserts the Beam2 refusal that is lifted by default; restated in sa_cyclic_shells_refusals_adr0744.rs"]
-#[allow(clippy::single_element_loop)] // the interpolation row returns with the tie module
 fn nc1_to_nc6_refusals() {
     let mut fails = Vec::new();
     let mut hold = |name: &str, ok: bool, detail: String| {
@@ -718,7 +718,13 @@ fn nc1_to_nc6_refusals() {
         if e.to_string().contains(&format!("low node {nh} has 6 unknowns")) && e.to_string().contains(&format!("{corner} has 3")));
     hold("NC4 a shell node paired with a solid node", ok, format!("{r:?}"));
     // NC5: the shells option with nodes on the axis and with interpolation.
-    for (label, opts) in [("axis nodes", shell_options().axis_nodes(true))] {
+    for (label, opts) in [
+        ("axis nodes", shell_options().axis_nodes(true)),
+        (
+            "interpolation",
+            shell_options().interpolation(TieOptions::new(TieMethod::NodeToSurface)),
+        ),
+    ] {
         let m5 = sector(ElementKind::Shell4, opts, &no_shift);
         let r = solve_static_mpc(&m5, &[], &[], &[], &StaticOptions::default()).map(|_| ());
         let ok =

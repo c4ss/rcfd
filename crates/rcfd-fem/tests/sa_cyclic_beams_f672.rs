@@ -13,6 +13,7 @@ use rcfd_fem::modal::{modal_analysis, ModalOptions};
 use rcfd_fem::model::CyclicOptions;
 use rcfd_fem::mpc::solve_static_mpc;
 use rcfd_fem::solve::{solve_static, StaticOptions};
+use rcfd_fem::tie::{TieMethod, TieOptions};
 use rcfd_fem::{BeamSection, BlockProperty, Constraint, ElementKind, FemError, Load, Material, SolidMesh, SolidModel};
 use rcfd_linalg::eigen::ResidualTest;
 use rcfd_linalg::CsrMatrix;
@@ -576,6 +577,13 @@ fn nc1_to_nc4_refusals_run1_record() {
     let m = sector(beam_options().shell_extensions(true).axis_nodes(true));
     let r = solve_static_mpc(&m, &[], &[], &[], &StaticOptions::default()).map(|_| ());
     hold("NC2 axis nodes: solve_static_mpc", names_adr(&r), format!("{r:?}"));
+    let m = sector(
+        beam_options()
+            .shell_extensions(true)
+            .interpolation(TieOptions::new(TieMethod::NodeToSurface)),
+    );
+    let r = solve_static_mpc(&m, &[], &[], &[], &StaticOptions::default()).map(|_| ());
+    hold("NC2 interpolation: solve_static_mpc", names_adr(&r), format!("{r:?}"));
     // NC3: shells only, unchanged.
     let m = sector(CyclicOptions::new().shells(true));
     let beam = |r: &Result<(), FemError>| matches!(r, Err(FemError::NotYetSupported { variant: "Cyclic", package, .. }) if *package == rcfd_fem::beam::FOLLOW_UP);
@@ -613,6 +621,13 @@ fn nc1_to_nc4_refusals_amended() {
     let m = sector(beam_options().shell_extensions(true).axis_nodes(true));
     let r = solve_static_mpc(&m, &[], &[], &[], &StaticOptions::default()).map(|_| ());
     hold("NC2 axis nodes: solve_static_mpc", names_adr(&r), format!("{r:?}"));
+    let m = sector(
+        beam_options()
+            .shell_extensions(true)
+            .interpolation(TieOptions::new(TieMethod::NodeToSurface)),
+    );
+    let r = solve_static_mpc(&m, &[], &[], &[], &StaticOptions::default()).map(|_| ());
+    hold("NC2 interpolation: solve_static_mpc", names_adr(&r), format!("{r:?}"));
     // NC3: shells only, unchanged.
     let m = sector(CyclicOptions::new().shells(true));
     let beam = |r: &Result<(), FemError>| matches!(r, Err(FemError::NotYetSupported { variant: "Cyclic", package, .. }) if *package == rcfd_fem::beam::FOLLOW_UP);
