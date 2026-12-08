@@ -673,6 +673,23 @@ impl SettingsTree {
         Ok(())
     }
 
+    /// Get a dimensioned float as a [`Quantity`].
+    pub fn get_quantity(&self, path: &str) -> Result<Quantity> {
+        let dim = match &self.schema_at(path)?.kind {
+            Kind::Float { dim, .. } => dim.unwrap_or(Dimension::NONE),
+            Kind::Bool { .. }
+            | Kind::Int { .. }
+            | Kind::Str { .. }
+            | Kind::Enum { .. }
+            | Kind::List(_)
+            | Kind::Object(_)
+            | Kind::Named(_)
+            | Kind::Command(_) => return Err(invalid(path, "not a float setting")),
+        };
+        let x = self.get(path)?.as_f64().ok_or_else(|| invalid(path, "not a number"))?;
+        Ok(Quantity::from_si(x, dim))
+    }
+
     /// Create a named object (initialised with defaults) inside a named collection.
     #[allow(
         clippy::expect_used,
@@ -752,6 +769,17 @@ impl SettingsTree {
             | Kind::List(_)
             | Kind::Command(_) => Ok(vec![]),
         }
+    }
+
+    /// Register a handler for the command at schema path `pattern`, where
+    /// named-collection segments are written `*` (e.g. `"boundaries.*.reset"`).
+    /// The handler receives the tree, the concrete parent path and the
+    /// validated arguments.
+    pub fn register_command<F>(&mut self, pattern: &str, f: F)
+    where
+        F: Fn(&mut SettingsTree, &str, &Value) -> Result<Value> + Send + Sync + 'static,
+    {
+        self.handlers.insert(pattern.to_string(), Arc::new(f));
     }
 
     /// Invoke the command at `path` with JSON arguments.
@@ -1015,6 +1043,34 @@ mod tests {
     }
 
     #[test]
+    fn named_objects_and_dimension_checking() {
+        let mut t = SettingsTree::new(sample_schema());
+        t.add_named("boundaries", "inlet").unwrap();
+        t.add_named("boundaries", "outlet").unwrap();
+        assert!(t.add_named("boundaries", "inlet").is_err());
+        assert!(t.add_named("boundaries", "bad name").is_err());
+        assert_eq!(t.names("boundaries").unwrap(), vec!["inlet", "outlet"]);
+        t.set("boundaries.inlet.type", json!("velocity_inlet")).unwrap();
+        // unit string converted to SI
+        t.set("boundaries.inlet.velocity", json!("36 km/h")).unwrap();
+        let v = t.get_quantity("boundaries.inlet.velocity").unwrap();
+        assert!((v.si - 10.0).abs() < 1e-12);
+        assert_eq!(v.dim, Dimension::VELOCITY);
+        // wrong dimension rejected
+        let e = t.set("boundaries.inlet.velocity", json!("5 Pa")).unwrap_err();
+        assert!(e.to_string().contains("dimension mismatch"), "{e}");
+        // material properties
+        t.add_named("materials", "water").unwrap();
+        t.set("materials.water.density", json!("998 kg/m^3")).unwrap();
+        t.set("materials.water.viscosity", json!("1 cP")).unwrap();
+        assert!((t.get("materials.water.viscosity").unwrap().as_f64().unwrap() - 1e-3).abs() < 1e-15);
+        assert!(t.set("materials.water.density", json!("-1 kg/m^3")).is_err());
+        t.remove_named("boundaries", "outlet").unwrap();
+        assert_eq!(t.names("boundaries").unwrap(), vec!["inlet"]);
+        assert!(t.remove_named("boundaries", "outlet").is_err());
+    }
+
+    #[test]
     fn lists_by_index() {
         let mut t = SettingsTree::new(sample_schema());
         t.set("probes", json!([1.0, 2, "0.5"])).unwrap();
@@ -1205,28 +1261,23 @@ mod tests {
     }
 
     #[test]
-    fn named_objects_and_dimension_checking() {
+    fn commands() {
         let mut t = SettingsTree::new(sample_schema());
         t.add_named("boundaries", "inlet").unwrap();
-        t.add_named("boundaries", "outlet").unwrap();
-        assert!(t.add_named("boundaries", "inlet").is_err());
-        assert!(t.add_named("boundaries", "bad name").is_err());
-        assert_eq!(t.names("boundaries").unwrap(), vec!["inlet", "outlet"]);
-        t.set("boundaries.inlet.type", json!("velocity_inlet")).unwrap();
-        // unit string converted to SI
-        t.set("boundaries.inlet.velocity", json!("36 km/h")).unwrap();
-        assert!((t.get("boundaries.inlet.velocity").unwrap().as_f64().unwrap() - 10.0).abs() < 1e-12);
-        // wrong dimension rejected
-        let e = t.set("boundaries.inlet.velocity", json!("5 Pa")).unwrap_err();
-        assert!(e.to_string().contains("dimension mismatch"), "{e}");
-        // material properties
-        t.add_named("materials", "water").unwrap();
-        t.set("materials.water.density", json!("998 kg/m^3")).unwrap();
-        t.set("materials.water.viscosity", json!("1 cP")).unwrap();
-        assert!((t.get("materials.water.viscosity").unwrap().as_f64().unwrap() - 1e-3).abs() < 1e-15);
-        assert!(t.set("materials.water.density", json!("-1 kg/m^3")).is_err());
-        t.remove_named("boundaries", "outlet").unwrap();
-        assert_eq!(t.names("boundaries").unwrap(), vec!["inlet"]);
-        assert!(t.remove_named("boundaries", "outlet").is_err());
+        t.register_command("boundaries.*.reset", |tree, parent, args| {
+            tree.set(&format!("{parent}.velocity"), args["value"].clone())?;
+            Ok(json!("ok"))
+        });
+        t.register_command("initialize", |_, _, args| Ok(args["fill"].clone()));
+        t.set("boundaries.inlet.velocity", json!(4.0)).unwrap();
+        assert_eq!(
+            t.call("boundaries.inlet.reset", &json!({"value": 0.0})).unwrap(),
+            json!("ok")
+        );
+        assert_eq!(t.get("boundaries.inlet.velocity").unwrap(), json!(0.0));
+        assert_eq!(t.call("initialize", &Value::Null).unwrap(), json!(1.0));
+        assert!(t.call("initialize", &json!({"fill": "x"})).is_err());
+        assert!(t.call("solver.scheme", &Value::Null).is_err());
+        assert!(t.get("initialize").is_err());
     }
 }

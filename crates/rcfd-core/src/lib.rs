@@ -49,6 +49,7 @@ pub mod iapws;
 pub mod log;
 pub mod materials;
 pub mod rng;
+pub mod scalar;
 pub mod settings;
 pub mod table;
 pub mod tabular;
@@ -56,4 +57,5 @@ pub mod units;
 pub mod vec3;
 
 pub use error::{Error, Result};
+pub use scalar::{Real, Scalar};
 pub use units::{Dimension, Quantity};
