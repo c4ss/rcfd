@@ -120,6 +120,10 @@ pub enum ElementScope {
     Nonlinear,
     /// As `Nonlinear`, also Shell4 and Shell3 (the Newton driver).
     NonlinearShells,
+    /// The solid kinds, Shell4 and Shell3 (a linear dynamic path with its shells option); Beam2 stays refused.
+    Shells,
+    /// As `Shells`, also the orthotropic and the tabulated material on solid elements (the linear transient).
+    ShellsMaterials,
 }
 
 /// A material. Non-exhaustive.
@@ -575,7 +579,49 @@ pub enum Constraint {
         origin: Vec3,
         /// Number of sectors of the full rotor, at least 2.
         sectors: usize,
+        /// The extensions of ADR 0456 (non-matching boundaries, nodes on the axis); the default is the matched boundary of
+        /// ADR 0386.
+        options: CyclicOptions,
     },
+}
+
+/// The opt-in extensions of a cyclic constraint (ADR 0456 D4). The default (no interpolation, no axis nodes) is the
+/// node-for-node match of ADR 0386.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+#[non_exhaustive]
+pub struct CyclicOptions {
+    /// Nodes on both boundaries are accepted on the axis and constrained by the harmonic rule of ADR 0456 arithmetic 5.
+    pub axis_nodes: bool,
+    /// Shells in the cyclic constraint (ADR 0556 D1): `low` and `high` name node sets (a shell has no faces), Shell4 and
+    /// Shell3 blocks are taken by the cyclic paths, and the rotation unknowns of a pair of six-unknown nodes are rotated as
+    /// the translations. Not with `interpolation` or `axis_nodes` unless `shell_extensions` is also set.
+    pub shells: bool,
+    /// With `shells`, `interpolation` and `axis_nodes` are taken (ADR 0575): the interpolated high nodes follow the low shell
+    /// edges rotated by `2 pi / N` (node to edge), and the rotation unknowns of interpolated and axis nodes get the rows of
+    /// ADR 0456 D4. Refused without `shells`.
+    pub shell_extensions: bool,
+}
+
+impl CyclicOptions {
+    /// The default options.
+    pub fn new() -> CyclicOptions {
+        CyclicOptions::default()
+    }
+    /// With nodes on the axis.
+    pub fn axis_nodes(mut self, on: bool) -> CyclicOptions {
+        self.axis_nodes = on;
+        self
+    }
+    /// With shells (ADR 0556): node-set boundaries and the rotation unknowns rotated.
+    pub fn shells(mut self, on: bool) -> CyclicOptions {
+        self.shells = on;
+        self
+    }
+    /// With shells, also interpolated boundaries and nodes on the axis (ADR 0575).
+    pub fn shell_extensions(mut self, on: bool) -> CyclicOptions {
+        self.shell_extensions = on;
+        self
+    }
 }
 
 /// One term `a u` of a [`Constraint::Linear`]: the coefficient of one component of one node.
@@ -623,12 +669,24 @@ impl Constraint {
     }
     /// The cyclic condition between two boundary surface sets of a sector.
     pub fn cyclic(low: &str, high: &str, axis: Vec3, origin: Vec3, sectors: usize) -> Constraint {
+        Constraint::cyclic_with(low, high, axis, origin, sectors, CyclicOptions::default())
+    }
+    /// The cyclic condition with the extensions of ADR 0456.
+    pub fn cyclic_with(
+        low: &str,
+        high: &str,
+        axis: Vec3,
+        origin: Vec3,
+        sectors: usize,
+        options: CyclicOptions,
+    ) -> Constraint {
         Constraint::Cyclic {
             low: low.to_string(),
             high: high.to_string(),
             axis,
             origin,
             sectors,
+            options,
         }
     }
     /// Name of the variant.
@@ -1143,9 +1201,16 @@ impl SolidModel {
                 axis,
                 origin,
                 sectors,
+                options,
             } => {
-                self.need_set(SetKind::Surface, low)?;
-                self.need_set(SetKind::Surface, high)?;
+                // ADR 0556 D1: with shells the boundaries are node sets.
+                let kind = if options.shells {
+                    SetKind::Node
+                } else {
+                    SetKind::Surface
+                };
+                self.need_set(kind, low)?;
+                self.need_set(kind, high)?;
                 finite_vec("axis", *axis)?;
                 if axis.iter().all(|&c| c == 0.0) {
                     return Err(invalid("axis", "the axis is the zero vector".into()));
@@ -1199,7 +1264,9 @@ impl SolidModel {
     /// its block; the beams, shells and point materials a scope takes are checked by [`crate::beam::check_beam_model`],
     /// [`crate::shell::check_shell_model`] and [`crate::mat_ortho::check_model`].
     pub fn check_elements_supported(&self, scope: ElementScope) -> Result<()> {
-        use ElementScope::{Beams, Materials, Nonlinear, NonlinearShells, Solids, SolidsMaterials, Structures};
+        use ElementScope::{
+            Beams, Materials, Nonlinear, NonlinearShells, Shells, ShellsMaterials, Solids, SolidsMaterials, Structures,
+        };
         match scope {
             Solids => self.check_elements(false, false, false, false),
             Beams => {
@@ -1223,6 +1290,15 @@ impl SolidModel {
             }
             Nonlinear => self.check_elements(false, false, false, true),
             NonlinearShells => self.check_elements(false, true, false, true),
+            Shells => {
+                self.check_elements(false, true, false, false)?;
+                crate::shell::check_shell_model(self)
+            }
+            ShellsMaterials => {
+                self.check_elements(false, true, true, false)?;
+                crate::shell::check_shell_model(self)?;
+                crate::mat_ortho::check_model(self)
+            }
         }
     }
 

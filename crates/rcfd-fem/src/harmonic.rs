@@ -28,7 +28,7 @@ use crate::error::{FemError, Result};
 use crate::free_motions::free_rigid_motions;
 use crate::geometric::{add_on_pattern, geometric_stiffness, Prestress};
 use crate::loads::nodal_load_vector;
-use crate::mass::consistent;
+use crate::mass::{consistent, rigid_motions};
 use crate::modal::ModalResult;
 use crate::model::{Constraint, DofMap, SolidModel};
 use crate::mpc::Transformation;
@@ -36,8 +36,13 @@ use crate::recover::IntegrationPointField;
 use crate::solve::PIVOT_TOLERANCE;
 use crate::transient::{dot, matvec};
 use rcfd_core::vec3::Vec3;
+use rcfd_linalg::eigen::generalized_eigen_dense;
 use rcfd_linalg::skyline::{SkylineError, SkylineLdlt};
 use rcfd_linalg::CsrMatrix;
+use std::f64::consts::PI;
+
+/// The largest number of free unknowns of [`ModalBasis::all_modes`] (a dense eigensolution).
+pub const MAX_DENSE_UNKNOWNS: usize = 600;
 
 /// An undamped mode with `|lambda_r - omega^2| <= RESONANCE_TOLERANCE lambda_r` is a resonance without damping (refused).
 pub const RESONANCE_TOLERANCE: f64 = 1e-12;
@@ -46,10 +51,22 @@ pub const RESONANCE_TOLERANCE: f64 = 1e-12;
 /// `RIGID_SEPARATION` an elastic mode; a mode in between is refused.
 pub const RIGID_SEPARATION: f64 = 1e-6;
 
+/// A record spans a whole number `P` of periods when `|N dt / T - P| <= WHOLE_PERIOD_TOLERANCE max(1, P)`.
+pub const WHOLE_PERIOD_TOLERANCE: f64 = 1e-9;
+
+/// The model check of the dense basis and of the static correction (ADR 0798 D1: shells by the option).
+fn check_entry(model: &SolidModel, shells: bool) -> Result<()> {
+    if shells {
+        model.check_supported(crate::model::ElementScope::Shells)
+    } else {
+        model.check_supported(crate::model::ElementScope::Solids)
+    }
+}
+
 /// The zero prescribed equations of a model not on the transformation path; `key` names the refusal.
-fn zero_prescribed(model: &SolidModel, key: &'static str, what: &str) -> Result<Vec<(usize, f64)>> {
+fn zero_prescribed(model: &SolidModel, key: &'static str, what: &str, shells: bool) -> Result<Vec<(usize, f64)>> {
     model.validate()?;
-    model.check_supported(crate::model::ElementScope::Solids)?;
+    check_entry(model, shells)?;
     if crate::mpc::uses_transformation(model) {
         return Err(invalid(
             key,
@@ -124,6 +141,73 @@ impl ModalBasis {
     /// [`ModalResult`]).
     pub fn from_result(result: &ModalResult) -> Result<ModalBasis> {
         ModalBasis::new(result.eigenvalues.clone(), result.modes.clone(), result.dofs().clone())
+    }
+
+    /// Every mode of a small model (at most [`MAX_DENSE_UNKNOWNS`] free unknowns) by the dense eigensolution of the reduced
+    /// `K` and `M` (Cholesky of `M` and Jacobi, `rcfd_linalg::eigen::generalized_eigen_dense`); a free body is taken (its
+    /// rigid modes are in the basis). Zero prescribed values only; the transformation path is refused.
+    pub fn all_modes(model: &SolidModel, threads: Option<usize>) -> Result<ModalBasis> {
+        ModalBasis::every_mode(model, threads, false)
+    }
+
+    /// [`ModalBasis::all_modes`] with Shell4 and Shell3 blocks taken (ADR 0798 D1); the drilling rotations are unknowns like
+    /// the others.
+    pub fn all_modes_with_shells(model: &SolidModel, threads: Option<usize>) -> Result<ModalBasis> {
+        ModalBasis::every_mode(model, threads, true)
+    }
+
+    fn every_mode(model: &SolidModel, threads: Option<usize>, shells: bool) -> Result<ModalBasis> {
+        let fixed = zero_prescribed(model, "constraint", "the dense modal basis", shells)?;
+        let dofs = model.dof_map();
+        let n = dofs.n_equations();
+        let free_count = n - {
+            let mut is_fixed = vec![false; n];
+            for &(e, _) in &fixed {
+                is_fixed[e] = true;
+            }
+            is_fixed.iter().filter(|&&b| b).count()
+        };
+        if free_count == 0 || free_count > MAX_DENSE_UNKNOWNS {
+            return Err(invalid(
+                "modes",
+                format!(
+                    "every mode of a model with {free_count} free unknowns is asked (dense: 1 to {MAX_DENSE_UNKNOWNS})"
+                ),
+            ));
+        }
+        let k = stiffness(model, threads)?;
+        let m = consistent(model, threads)?;
+        let zero = vec![0.0; n];
+        let kr = reduce(&k, &zero, &fixed)?;
+        let mr = reduce(&m, &zero, &fixed)?;
+        let free = kr.free().to_vec();
+        let nf = free.len();
+        let dense = |a: &CsrMatrix| {
+            let mut d = vec![0.0; nf * nf];
+            for r in 0..a.n {
+                for p in a.row_ptr[r]..a.row_ptr[r + 1] {
+                    d[r * nf + a.col[p]] = a.val[p];
+                }
+            }
+            d
+        };
+        let eig =
+            generalized_eigen_dense(&dense(&kr.matrix), &dense(&mr.matrix), nf).map_err(|e| FemError::Solver {
+                solver: "generalized_eigen_dense",
+                reason: e.to_string(),
+            })?;
+        let modes = eig
+            .vectors
+            .iter()
+            .map(|v| {
+                let mut full = vec![0.0; n];
+                for (&eq, &x) in free.iter().zip(v) {
+                    full[eq] = x;
+                }
+                full
+            })
+            .collect();
+        ModalBasis::new(eig.values, modes, dofs)
     }
 
     /// The eigenvalues `lambda_r = omega_r^2`.
@@ -349,7 +433,17 @@ pub struct HarmonicStress {
     pub positions: Vec<Vec3>,
 }
 
-impl HarmonicStress {}
+impl HarmonicStress {
+    /// The amplitude of component `c` at point `p`.
+    pub fn amplitude(&self, p: usize, c: usize) -> f64 {
+        self.re[p][c].hypot(self.im[p][c])
+    }
+
+    /// The phase of component `c` at point `p`.
+    pub fn phase(&self, p: usize, c: usize) -> f64 {
+        self.im[p][c].atan2(self.re[p][c])
+    }
+}
 
 /// Options of a harmonic response.
 #[derive(Debug, Clone, PartialEq)]
@@ -364,6 +458,8 @@ pub struct HarmonicOptions {
     /// The pre-stress the basis was computed with ([`crate::geometric::prestressed_modes`]); the static correction then
     /// uses `K + K_sigma`. Default `None` (the elastic `K`). Not used without the static correction.
     pub prestress: Option<Prestress>,
+    /// Take Shell4 and Shell3 blocks in the static correction (ADR 0798 D1; default `false`: refused as before).
+    pub shells: bool,
 }
 
 impl Default for HarmonicOptions {
@@ -373,6 +469,7 @@ impl Default for HarmonicOptions {
             static_correction: true,
             threads: None,
             prestress: None,
+            shells: false,
         }
     }
 }
@@ -395,7 +492,12 @@ impl HarmonicOptions {
         self.threads = Some(threads);
         self
     }
-    /// The same options with the pre-stress of the basis for the static correction.
+    /// The same options with Shell4 and Shell3 blocks taken in the static correction (ADR 0798 D1).
+    pub fn shells(mut self, on: bool) -> HarmonicOptions {
+        self.shells = on;
+        self
+    }
+    /// The same options with the pre-stress of the basis for the static correction (ADR 0400 D3).
     pub fn prestress(mut self, prestress: Prestress) -> HarmonicOptions {
         self.prestress = Some(prestress);
         self
@@ -451,7 +553,7 @@ impl HarmonicSolver {
             if crate::mpc::uses_transformation(model) {
                 Some(transformation_correction(model, &basis, options)?)
             } else {
-                let fixed = zero_prescribed(model, "static correction", "the static correction")?;
+                let fixed = zero_prescribed(model, "static correction", "the static correction", options.shells)?;
                 let free_motions = free_rigid_motions(model, &[]).map_or(0, |f| f.count);
                 if free_motions > 0 {
                     Some(relief_correction(model, &basis, options, &fixed)?)
@@ -603,6 +705,25 @@ impl HarmonicSolver {
             }
         }
         Ok(HarmonicResponse { omega, re, im })
+    }
+
+    /// The modal amplitudes `Q_r = H_r(omega) phi_r^T F` as (re, im) pairs.
+    pub fn modal_amplitudes(&self, load: &HarmonicLoad, omega: f64) -> Result<Vec<(f64, f64)>> {
+        let p = self.prepare(load)?;
+        let h = self.transfer(omega)?;
+        Ok(h.iter()
+            .enumerate()
+            .map(|(r, &(hr, hi))| {
+                let (fr, fi) = (p.modal_re[r], p.modal_im[r]);
+                (hr * fr - hi * fi, hr * fi + hi * fr)
+            })
+            .collect())
+    }
+
+    /// The steady response at `omega` (finite, `>= 0`).
+    pub fn response(&self, load: &HarmonicLoad, omega: f64) -> Result<HarmonicResponse> {
+        let p = self.prepare(load)?;
+        self.evaluate(&p, omega)
     }
 
     /// The responses at several frequencies (the static correction of the load computed once); each has the bits of
@@ -836,7 +957,7 @@ fn transformation_correction(
 ) -> Result<StaticCorrection> {
     let key = "static correction";
     model.validate()?;
-    model.check_supported(crate::model::ElementScope::Solids)?;
+    check_entry(model, options.shells)?;
     if let Some(i) = model
         .constraints()
         .iter()
@@ -884,4 +1005,173 @@ fn transformation_correction(
         )
     })?;
     Ok(StaticCorrection::Transformation { ldlt, tr })
+}
+
+// --------------------------------------------------------------------------------------------------- participation
+
+/// Participation factors and effective masses of a rigid translation.
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub struct Participation {
+    /// The unit direction `d`.
+    pub direction: Vec3,
+    /// `Gamma_r = phi_r^T M r_d` (kg^(1/2) for mass-normalised modes).
+    pub factors: Vec<f64>,
+    /// `Gamma_r^2`, kg.
+    pub effective_masses: Vec<f64>,
+    /// `r_d^T M r_d`: the mass of the whole model (no constraint), kg.
+    pub total_mass: f64,
+}
+
+impl Participation {
+    /// The effective masses divided by the total mass.
+    pub fn fractions(&self) -> Vec<f64> {
+        self.effective_masses.iter().map(|m| m / self.total_mass).collect()
+    }
+}
+
+/// The participation factors and effective masses of the modes of a basis for a translation along `direction` (any
+/// non-zero finite vector; normalised), with the model's full consistent mass (the support rows included).
+pub fn participation(
+    model: &SolidModel,
+    basis: &ModalBasis,
+    direction: Vec3,
+    threads: Option<usize>,
+) -> Result<Participation> {
+    basis.check_model(model)?;
+    let norm = dot(&direction, &direction).sqrt();
+    if !(norm.is_finite() && norm > 0.0) {
+        return Err(invalid(
+            "direction",
+            format!("{direction:?} (must be finite and non-zero)"),
+        ));
+    }
+    let d = [direction[0] / norm, direction[1] / norm, direction[2] / norm];
+    let m = consistent(model, threads)?;
+    let rigid = rigid_motions(model, [0.0; 3]);
+    let r: Vec<f64> = (0..m.n)
+        .map(|i| d[0] * rigid[0][i] + d[1] * rigid[1][i] + d[2] * rigid[2][i])
+        .collect();
+    let mr = matvec(&m, &r);
+    let total_mass = dot(&r, &mr);
+    let factors: Vec<f64> = basis.modes.iter().map(|phi| dot(phi, &mr)).collect();
+    Ok(Participation {
+        direction: d,
+        effective_masses: factors.iter().map(|g| g * g).collect(),
+        factors,
+        total_mass,
+    })
+}
+
+// -------------------------------------------------------------------------------------------------- force harmonics
+
+/// One harmonic of a periodic record: `A cos(order Omega t + phi)`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
+pub struct ForceHarmonic {
+    /// The order `h` (1 the fundamental).
+    pub order: usize,
+    /// The circular frequency `h Omega = 2 pi h / T`, rad/s.
+    pub omega: f64,
+    /// The amplitude `A >= 0`.
+    pub amplitude: f64,
+    /// The phase `phi` in `(-pi, pi]`, relative to `t = 0`.
+    pub phase: f64,
+}
+
+impl ForceHarmonic {
+    /// The complex amplitude `A e^{i phi}` as (re, im): `Re(A e^{i phi} e^{i omega t}) = A cos(omega t + phi)`.
+    pub fn complex(&self) -> (f64, f64) {
+        (self.amplitude * self.phase.cos(), self.amplitude * self.phase.sin())
+    }
+}
+
+/// The mean and harmonics of a periodic record.
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub struct ForceSpectrum {
+    /// The mean `a_0`.
+    pub mean: f64,
+    /// The number of whole periods the record spans.
+    pub periods: usize,
+    /// Orders 1 to the number asked.
+    pub harmonics: Vec<ForceHarmonic>,
+}
+
+/// An angle wrapped to `(-pi, pi]`.
+pub fn wrap_phase(x: f64) -> f64 {
+    let w = x.rem_euclid(2.0 * PI);
+    if w > PI {
+        w - 2.0 * PI
+    } else {
+        w
+    }
+}
+
+/// The mean and the harmonics of orders 1 to `orders` of the record `samples[j] = f(t0 + j dt)` of a signal of period
+/// `period`. The record must span a whole number `P` of periods (`N dt = P T` within [`WHOLE_PERIOD_TOLERANCE`]) and
+/// each order must lie below the Nyquist bin (`2 h P < N`); refused with key `"force record"` otherwise.
+pub fn force_harmonics(samples: &[f64], t0: f64, dt: f64, period: f64, orders: usize) -> Result<ForceSpectrum> {
+    let key = "force record";
+    let n = samples.len();
+    if n < 2 {
+        return Err(invalid(key, format!("{n} samples (at least 2)")));
+    }
+    if let Some(j) = samples.iter().position(|x| !x.is_finite()) {
+        return Err(invalid(key, format!("sample {j} is {:e}", samples[j])));
+    }
+    if !t0.is_finite() {
+        return Err(invalid(key, format!("start time {t0:e} is not finite")));
+    }
+    for (what, v) in [("sample interval", dt), ("period", period)] {
+        if !(v.is_finite() && v > 0.0) {
+            return Err(invalid(key, format!("{what} {v:e} (must be finite and > 0)")));
+        }
+    }
+    if orders == 0 {
+        return Err(invalid(key, "no harmonic order asked".to_string()));
+    }
+    let p = n as f64 * dt / period;
+    let pr = p.round();
+    if pr < 1.0 || (p - pr).abs() > WHOLE_PERIOD_TOLERANCE * p.max(1.0) {
+        return Err(invalid(
+            key,
+            format!(
+                "the record of {n} samples at {dt:e} spans {p} periods of {period:e}, not a whole number (within \
+                 {WHOLE_PERIOD_TOLERANCE:e})"
+            ),
+        ));
+    }
+    let periods = pr as usize;
+    let omega = 2.0 * PI / period;
+    let mean = samples.iter().sum::<f64>() / n as f64;
+    let mut harmonics = Vec::with_capacity(orders);
+    for h in 1..=orders {
+        let k = h * periods;
+        if 2 * k >= n {
+            return Err(invalid(
+                key,
+                format!("order {h} is DFT bin {k} of {n} samples, not below the Nyquist bin (2 h P < N)"),
+            ));
+        }
+        let (mut cr, mut ci) = (0.0, 0.0);
+        for (j, &f) in samples.iter().enumerate() {
+            let theta = 2.0 * PI * ((k * j) % n) as f64 / n as f64;
+            cr += f * theta.cos();
+            ci -= f * theta.sin();
+        }
+        cr *= 2.0 / n as f64;
+        ci *= 2.0 / n as f64;
+        harmonics.push(ForceHarmonic {
+            order: h,
+            omega: h as f64 * omega,
+            amplitude: cr.hypot(ci),
+            phase: wrap_phase(ci.atan2(cr) - h as f64 * omega * t0),
+        });
+    }
+    Ok(ForceSpectrum {
+        mean,
+        periods,
+        harmonics,
+    })
 }

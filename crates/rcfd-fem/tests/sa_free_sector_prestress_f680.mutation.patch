@@ -1,0 +1,15 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test sa_free_sector_prestress_f680 fp1_fp2_wh_ag_gn_the_free_sector_prestress_against_the_constrained_copy
+diff --git a/crates/rcfd-fem/src/rotating.rs b/crates/rcfd-fem/src/rotating.rs
+index b36c3b1..4a559b5 100644
+--- a/crates/rcfd-fem/src/rotating.rs
++++ b/crates/rcfd-fem/src/rotating.rs
+@@ -1067,7 +1067,8 @@ pub fn free_sector_unit_static(model: &SolidModel, options: &RotatingOptions) ->
+         (a[0] * d[1] - a[1] * d[0]) / rho,
+     ];
+     let mut copy = unit_centrifugal_model(model, axis, origin)?;
+-    for c in [t, a] {
++    let rr = [d[0] / rho, d[1] / rho, d[2] / rho];
++    for c in [t, a, rr] {
+         copy.add_constraint(crate::model::Constraint::linear(
+             (0..3).map(|k| crate::model::LinearTerm::new(g, k, c[k])).collect(),
+             0.0,

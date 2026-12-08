@@ -5,11 +5,10 @@
 
 mod common;
 
-use common::modulus_table;
 use common::*;
 use rcfd_fem::harmonic::{HarmonicResponse, HarmonicStress};
 use rcfd_fem::harmonic_direct::{DirectHarmonic, DirectHarmonicOptions, LossFactor};
-use rcfd_fem::mat_visco::shift_factor;
+use rcfd_fem::mat_visco::{modulus_table, shift_factor};
 use rcfd_fem::{FemError, Material, SolidModel};
 use rcfd_linalg::complex::C64;
 use std::f64::consts::PI;

@@ -54,6 +54,8 @@ const E: f64 = 2.0e11;
 const RHO: f64 = 7850.0;
 const AXIS: Vec3 = [0.0, 0.0, 1.0];
 const ORIGIN: Vec3 = [0.0; 3];
+/// The continuum Rayleigh quotient of the centrifugal tension with the first cantilever mode (ADR 0403 arithmetic 4).
+const Q_EB: f64 = 1.193336;
 
 fn material() -> Material {
     Material::isotropic_elastic(E, 0.0, RHO, 0.0).unwrap()
@@ -198,6 +200,65 @@ fn a1_zero_speed_has_the_bits_of_the_modal_analysis() {
 
 // --------------------------------------------------------------------------------------------------------- A2
 
+#[test]
+fn a2_radial_bar_axial_modes() {
+    let mut ck = Checks::new();
+    let b = bar();
+    let omega = (1e-4 * E / RHO).sqrt();
+    println!("Omega_B = {omega:.6} rad/s");
+    let off = RotatingOptions::new(2).stress_stiffening(false);
+    let full = RotatingOptions::new(2);
+    let p_off = RotatingPart::new(&b, AXIS, ORIGIN, &off).unwrap();
+    let p_full = RotatingPart::new(&b, AXIS, ORIGIN, &full).unwrap();
+    let rest = modes_of(p_full.modes(0.0).unwrap());
+    let r_off = modes_of(p_off.modes(omega).unwrap());
+    let r_full = modes_of(p_full.modes(omega).unwrap());
+    let w2 = omega * omega;
+    let q_cf = [1.0724670, 7.6522033];
+    for n in 0..2 {
+        let l0 = rest.eigenvalues[n];
+        let ratio = (l0 - r_off.eigenvalues[n]) / w2;
+        ck.at_most(
+            &format!("A2a n={} |(w0^2 - w^2)/W^2 - 1| (softening only)", n + 1),
+            (ratio - 1.0).abs(),
+            1e-3,
+        );
+        let qh = p_full.stiffening_quotient(&rest.modes[n]);
+        let slope = (r_full.eigenvalues[n] - l0) / w2;
+        println!("  n={}: Q_n,h = {qh:.8}, measured slope {slope:.8}", n + 1);
+        ck.at_most(
+            &format!("A2b n={} |slope - (Q_n,h - 1)|", n + 1),
+            (slope - (qh - 1.0)).abs(),
+            1e-3,
+        );
+        ck.at_most(
+            &format!("A2c n={} |Q_n,h/Q_n - 1|", n + 1),
+            (qh / q_cf[n] - 1.0).abs(),
+            1e-2,
+        );
+        if n == 0 {
+            let literal = (l0 - r_full.eigenvalues[0]) / w2;
+            ck.below("N4 (w0^2 - w^2)/W^2 of the full operator, n=1", literal, 0.0);
+        }
+    }
+    let smax = p_full
+        .unit_prestress()
+        .stress()
+        .iter()
+        .flat_map(|s| s.iter())
+        .fold(0.0f64, |a, v| a.max(v.abs()));
+    ck.below("A2d largest centrifugal stress at Omega_B / E", smax * w2 / E, 1e-4);
+    // A9b: softening only, beyond the first axial frequency.
+    let w_loss = 1.1 * rest.eigenvalues[0].sqrt();
+    let loss = p_off.modes(w_loss).unwrap();
+    ck.holds(
+        "A9b",
+        matches!(loss, SpeedModes::LossOfStiffness(l) if l.negative == Some(1) && l.speed.to_bits() == w_loss.to_bits()),
+        &format!("{loss:?}"),
+    );
+    ck.finish();
+}
+
 // --------------------------------------------------------------------------------------------------------- A3
 
 /// F at 0.2 omega_0: the flap-lag identity with both effects (and the part's mass), for A3, A3b.
@@ -241,6 +302,74 @@ fn a3b_n1_flap_lag_diagnosis() {
 }
 
 // ------------------------------------------------------------------------------------------------------ A4, A5
+
+/// The rest flap mode of F: in the degenerate pair, the M-normalised combination with the largest z share.
+fn rest_flap(model: &SolidModel, m: &CsrMatrix, rest: &ModalResult) -> Vec<f64> {
+    let (p, q) = (&rest.modes[0], &rest.modes[1]);
+    let dofs = model.dof_map();
+    let zdot = |a: &[f64], b: &[f64]| {
+        let mut s = 0.0;
+        for r in 0..m.n {
+            if dofs.node_component(r).unwrap().1 == 2 {
+                for k in m.row_ptr[r]..m.row_ptr[r + 1] {
+                    s += m.val[k] * a[r] * b[m.col[k]];
+                }
+            }
+        }
+        s
+    };
+    let (a, b, c) = (zdot(p, p), zdot(p, q), zdot(q, q));
+    // Largest eigenvector of [[a, b], [b, c]].
+    let theta = 0.5 * (2.0 * b).atan2(a - c);
+    let (cs, sn) = (theta.cos(), theta.sin());
+    p.iter().zip(q).map(|(x, y)| cs * x + sn * y).collect()
+}
+
+#[test]
+fn a4_a5_stiffening_of_the_flap_mode() {
+    let mut ck = Checks::new();
+    let f = beam(0.05, 0.05);
+    let opts = beam_options();
+    let part = RotatingPart::new(&f, AXIS, ORIGIN, &opts).unwrap();
+    let rest = modes_of(part.modes(0.0).unwrap());
+    let l0 = rest.eigenvalues[0];
+    let w0 = l0.sqrt();
+    println!(
+        "omega_0 = {w0:.6} rad/s, lambda_0,1 = {l0:.10e}, lambda_0,2 = {:.10e}",
+        rest.eigenvalues[1]
+    );
+    let phi_f = rest_flap(&f, part.mass(), &rest);
+    let qh = part.stiffening_quotient(&phi_f);
+    let slope = part.slope(&phi_f);
+    println!(
+        "Q_h = {qh:.8}, slope(phi_f,0) = {slope:.8}, z share {:.6}",
+        share(&f, part.mass(), &phi_f, 2)
+    );
+    ck.at_most("A4b |Q_h/1.193336 - 1|", (qh / Q_EB - 1.0).abs(), 2e-2);
+    let s_at = |ratio: f64, p: &RotatingPart| {
+        let w = ratio * w0;
+        let r = modes_of(p.modes(w).unwrap());
+        let (lf, _, _, _) = flap_lag(&f, p.mass(), &r);
+        (lf - l0) / (w * w)
+    };
+    let s001 = s_at(0.01, &part);
+    ck.at_most("A4c |S(0.01 w0) - slope(phi_f,0)|", (s001 - slope).abs(), 1e-3);
+    for ratio in [0.2, 0.5, 1.0, 2.0, 3.0, 5.0] {
+        let s = s_at(ratio, &part);
+        if ratio == 0.2 {
+            ck.at_most("A4 |S(0.2 w0)/1.193336 - 1|", (s / Q_EB - 1.0).abs(), 2e-2);
+        }
+        ck.holds(
+            &format!("A5 Omega = {ratio} w0"),
+            (1.0..=qh).contains(&s),
+            &format!("S = {s:.8} in [1, Q_h = {qh:.8}]"),
+        );
+    }
+    let off = RotatingPart::new(&f, AXIS, ORIGIN, &beam_options().stress_stiffening(false)).unwrap();
+    let s_off = s_at(0.2, &off);
+    ck.below("N2 |S(0.2 w0)| without stress stiffening", s_off.abs(), 1e-2);
+    ck.finish();
+}
 
 // --------------------------------------------------------------------------------------------------------- A6
 

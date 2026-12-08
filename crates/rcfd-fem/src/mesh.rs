@@ -377,7 +377,7 @@ impl BeamSection {
 }
 
 /// The property of an element block (ADR 0290 section 2.3): plain data, set by [`SolidMesh::set_block_property`].
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Clone, PartialEq)]
 #[non_exhaustive]
 pub enum BlockProperty {
     /// A solid block and its formulation.
@@ -536,11 +536,45 @@ impl BlockProperty {
 }
 
 /// A block of elements of one kind with a flat connectivity in the element's node order.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub struct ElementBlock {
     kind: ElementKind,
     connectivity: Vec<usize>,
     setup: BlockSetup,
+}
+
+// The debug texts keep the field layout of the recorded digests (a shell property shows the membrane of each kind, a
+// block its property and orientation reference).
+impl std::fmt::Debug for BlockProperty {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            BlockProperty::Solid { formulation } => f.debug_struct("Solid").field("formulation", formulation).finish(),
+            BlockProperty::Beam { section, orientation } => f
+                .debug_struct("Beam")
+                .field("section", section)
+                .field("orientation", orientation)
+                .finish(),
+            BlockProperty::Shell { thickness, membrane } => f
+                .debug_struct("Shell")
+                .field("thickness", thickness)
+                .field("membrane", &membrane.shell3())
+                .field("shell4_membrane", &membrane.shell4())
+                .finish(),
+            BlockProperty::Layup { plies } => f.debug_struct("Layup").field("plies", plies).finish(),
+        }
+    }
+}
+
+#[allow(clippy::missing_fields_in_debug)] // the setup shows as its property and orientation reference
+impl std::fmt::Debug for ElementBlock {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ElementBlock")
+            .field("kind", &self.kind)
+            .field("connectivity", &self.connectivity)
+            .field("property", &self.property())
+            .field("shell_orientation", &self.shell_orientation())
+            .finish()
+    }
 }
 
 /// The settings of a block beyond its kind and connectivity: only a shell block has a material orientation reference.

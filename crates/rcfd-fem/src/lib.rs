@@ -85,6 +85,7 @@ pub mod constraint;
 pub mod contact;
 pub mod convert;
 pub mod cyclic;
+pub mod damped;
 pub mod element;
 pub mod error;
 #[allow(

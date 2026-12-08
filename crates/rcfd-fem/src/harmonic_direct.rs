@@ -166,6 +166,33 @@ pub struct Dashpot {
     pub c: f64,
 }
 
+impl Dashpot {
+    /// A dashpot `c` (N s/m) from `node`, `component`, to the ground: `c` on the diagonal.
+    pub fn ground(node: usize, component: usize, c: f64) -> Dashpot {
+        Dashpot {
+            node,
+            other: None,
+            component,
+            c,
+        }
+    }
+
+    /// A dashpot `c` between `a` and `b` along `component`: `c [1 -1; -1 1]`.
+    pub fn between(a: usize, b: usize, component: usize, c: f64) -> Dashpot {
+        Dashpot {
+            node: a,
+            other: Some(b),
+            component,
+            c,
+        }
+    }
+
+    /// `(node, other, component, c)`, for the damped modes.
+    pub(crate) fn parts(&self) -> (usize, Option<usize>, usize, f64) {
+        (self.node, self.other, self.component, self.c)
+    }
+}
+
 /// Harmonic displacements `G` of prescribed equations (the base motion), by node and component.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct BaseMotion {
@@ -178,10 +205,51 @@ impl BaseMotion {
         BaseMotion::default()
     }
 
+    /// The amplitude of `node`, `component`.
+    pub fn add(&mut self, node: usize, component: usize, amplitude: C64) {
+        self.entries.push((node, component, amplitude));
+    }
+
+    /// The same amplitude on every node of a node set of the model's mesh.
+    pub fn add_set(&mut self, model: &SolidModel, set: &str, component: usize, amplitude: C64) -> Result<()> {
+        let nodes = model
+            .mesh()
+            .node_set(set)
+            .ok_or_else(|| invalid("base motion", format!("no node set '{set}'")))?;
+        for &a in nodes {
+            self.add(a, component, amplitude);
+        }
+        Ok(())
+    }
+
     /// The entries `(node, component, amplitude)` in the order added.
     pub fn entries(&self) -> &[(usize, usize, C64)] {
         &self.entries
     }
+}
+
+/// The harmonic motion of the reference point of one rigid set: the translation (x, y, z) then the small rotation (x,
+/// y, z), real and imaginary parts.
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub struct HarmonicReference {
+    /// Index of the rigid set in [`SolidModel::constraints`].
+    pub constraint: usize,
+    /// The real parts of the six reference unknowns.
+    pub re: [f64; 6],
+    /// The imaginary parts.
+    pub im: [f64; 6],
+}
+
+/// A response of [`DirectHarmonic::response_with_references`]: the mesh response and, on the transformation path, the
+/// reference unknowns of every rigid set in the order of the constraints (none on the plain path).
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub struct DirectHarmonicSolution {
+    /// The mesh response (absolute displacements; the base values at their equations).
+    pub response: HarmonicResponse,
+    /// The reference unknowns of the rigid sets.
+    pub references: Vec<HarmonicReference>,
 }
 
 /// Options of a [`DirectHarmonic`] solver.
@@ -208,6 +276,8 @@ pub struct DirectHarmonicOptions {
     /// A pre-stress whose geometric stiffness `K_sigma` is added, real and undamped, to the stiffness and to the
     /// Rayleigh stiffness (default none).
     pub prestress: Option<Prestress>,
+    /// Take Shell4 and Shell3 blocks (ADR 0798 D1; default `false`: refused as before).
+    pub shells: bool,
 }
 
 impl Default for DirectHarmonicOptions {
@@ -221,6 +291,7 @@ impl Default for DirectHarmonicOptions {
             temperature: None,
             factor: DirectFactor::Envelope,
             prestress: None,
+            shells: false,
         }
     }
 }
@@ -234,6 +305,12 @@ impl DirectHarmonicOptions {
     /// The loss factor of the material on element set `set`.
     pub fn loss_factor(mut self, set: &str, loss: LossFactor) -> DirectHarmonicOptions {
         self.loss_factors.push((set.to_string(), loss));
+        self
+    }
+
+    /// The same options with Shell4 and Shell3 blocks taken (ADR 0798 D1).
+    pub fn shells(mut self, on: bool) -> DirectHarmonicOptions {
+        self.shells = on;
         self
     }
 
@@ -335,6 +412,8 @@ struct Transformed {
     ext: ExtendedMatrices,
     /// Whether each mesh equation is prescribed.
     prescribed: Vec<bool>,
+    /// The model, for the elimination with the base values.
+    model: Box<SolidModel>,
 }
 
 /// The real matrices of the transformation path on the extended mesh pattern.
@@ -520,6 +599,9 @@ impl DirectHarmonic {
         if visco {
             // Shells stay refused beside a viscoelastic material.
             check_viscoelastic_model(model)?;
+        } else if options.shells {
+            // ADR 0798 D1
+            model.check_supported(crate::model::ElementScope::Shells)?;
         } else {
             model.check_supported(crate::model::ElementScope::Solids)?;
         }
@@ -1075,6 +1157,12 @@ impl DirectHarmonic {
         self.solve(load, &BaseMotion::new(), omega)
     }
 
+    /// The steady response at `omega` to `load` and the base motion `base` (absolute displacements; the base values at
+    /// their equations).
+    pub fn response_with_base(&self, load: &HarmonicLoad, base: &BaseMotion, omega: f64) -> Result<HarmonicResponse> {
+        self.solve(load, base, omega)
+    }
+
     /// The responses at several frequencies, each bit-equal to [`DirectHarmonic::response`] at its frequency.
     pub fn sweep(&self, load: &HarmonicLoad, omegas: &[f64]) -> Result<Vec<HarmonicResponse>> {
         omegas.iter().map(|&w| self.response(load, w)).collect()
@@ -1444,6 +1532,7 @@ fn transformed(
             dashpots: ext_dashpots,
         },
         prescribed: vec![false; n],
+        model: Box::new(model.clone()),
     })
 }
 
@@ -1617,5 +1706,104 @@ impl DirectHarmonic {
         let re = x_re[..self.n].to_vec();
         let im = x_im[..self.n].to_vec();
         Ok((HarmonicResponse { omega, re, im }, x_re, x_im))
+    }
+
+    /// The constant `G` of `x = T q + G` for the base motion `base` at prescribed equations: the elimination of the
+    /// model's constraints with the real and with the imaginary base values.
+    fn base_constant(&self, t: &Transformed, base: &BaseMotion) -> Result<(Vec<f64>, Vec<f64>)> {
+        let (mut v_re, mut v_im) = (BTreeMap::new(), BTreeMap::new());
+        for &(node, component, amp) in base.entries() {
+            let eq = self.dofs.equation(node, component).ok_or_else(|| {
+                invalid(
+                    "base motion",
+                    format!("node {node} component {component} is not an unknown of the model"),
+                )
+            })?;
+            if !t.prescribed[eq] {
+                return Err(invalid(
+                    "base motion",
+                    format!(
+                        "node {node} component {component} is not a prescribed equation of the model: base motion is \
+                         given at prescribed equations (ADR 0565 D2)"
+                    ),
+                ));
+            }
+            if v_re.contains_key(&eq) {
+                return Err(invalid(
+                    "base motion",
+                    format!("node {node} component {component} given twice"),
+                ));
+            }
+            if !amp.is_finite() {
+                return Err(invalid(
+                    "base motion",
+                    format!("amplitude {amp} at node {node} component {component} is not finite"),
+                ));
+            }
+            v_re.insert(eq, amp.re);
+            v_im.insert(eq, amp.im);
+        }
+        let mut parts = Vec::with_capacity(2);
+        for values in [&v_re, &v_im] {
+            let tv = crate::mpc::transformation_with_values(&t.model, values)?;
+            if tv.t() != t.tr.t() || tv.independent() != t.tr.independent() {
+                return Err(invalid(
+                    "base motion",
+                    "the elimination with the base values gives another transformation (internal; ADR 0565 D1)"
+                        .to_string(),
+                ));
+            }
+            parts.push(tv.g().to_vec());
+        }
+        let g_im = parts.pop().or_broken("two eliminations")?;
+        let g_re = parts.pop().or_broken("two eliminations")?;
+        Ok((g_re, g_im))
+    }
+
+    /// The steady response at `omega` to `load` and the base motion `base` with the reference unknowns of the rigid
+    /// sets. On the transformation path a base motion at the model's prescribed equations enters `x = T q + G`, `A_r Q
+    /// = T^T (F - A_ext G)`; the response is the mesh part of `x`, the references its reference unknowns. On the plain
+    /// path the response of [`DirectHarmonic::response_with_base`] and no references.
+    pub fn response_with_references(
+        &self,
+        load: &HarmonicLoad,
+        base: &BaseMotion,
+        omega: f64,
+    ) -> Result<DirectHarmonicSolution> {
+        let Some(t) = &self.transformed else {
+            let response = self.solve(load, base, omega)?;
+            return Ok(DirectHarmonicSolution {
+                response,
+                references: Vec::new(),
+            });
+        };
+        if !(omega.is_finite() && omega >= 0.0) {
+            return Err(invalid("frequency", format!("{omega:e} (must be finite and >= 0)")));
+        }
+        if load.re().len() != self.n {
+            return Err(FemError::FieldLength {
+                key: "harmonic load",
+                expected: self.n,
+                found: load.re().len(),
+            });
+        }
+        let g = if base.entries().is_empty() {
+            None
+        } else {
+            Some(self.base_constant(t, base)?)
+        };
+        let (response, x_re, x_im) = self.solve_transformed_full(t, load, g.as_ref(), omega)?;
+        let references =
+            t.tr.references()
+                .iter()
+                .map(|&(constraint, r0)| {
+                    let mut re = [0.0; 6];
+                    let mut im = [0.0; 6];
+                    re.copy_from_slice(&x_re[r0..r0 + 6]);
+                    im.copy_from_slice(&x_im[r0..r0 + 6]);
+                    HarmonicReference { constraint, re, im }
+                })
+                .collect();
+        Ok(DirectHarmonicSolution { response, references })
     }
 }

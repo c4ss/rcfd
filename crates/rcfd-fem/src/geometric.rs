@@ -138,6 +138,20 @@ impl Prestress {
         }
     }
 
+    /// The pre-stress times `factor`.
+    pub fn scaled(&self, factor: f64) -> Prestress {
+        Prestress {
+            offsets: self.offsets.clone(),
+            stress: self.stress.iter().map(|s| s.map(|v| factor * v)).collect(),
+            beam_forces: self
+                .beam_forces
+                .as_ref()
+                .map(|f| f.iter().map(|r| r.map(|v| factor * v)).collect()),
+            beam_wagner: self.beam_wagner,
+            shell_rotation: self.shell_rotation,
+        }
+    }
+
     /// The same pre-stress with the moment, shear-force and Wagner terms of the beam geometric stiffness: the local end
     /// forces of every Beam2 element for the displacement `displacement` (one value per unknown of `model.dof_map`, the
     /// static result the pre-stress comes from) and the Wagner coefficients `wagner = (beta_y, beta_z)` of the beam
@@ -185,20 +199,6 @@ impl Prestress {
     /// Whether the `t^2/12` rotation terms of the shells are set.
     pub fn shell_rotation_terms(&self) -> bool {
         self.shell_rotation
-    }
-
-    /// The pre-stress times `factor`.
-    pub fn scaled(&self, factor: f64) -> Prestress {
-        Prestress {
-            offsets: self.offsets.clone(),
-            stress: self.stress.iter().map(|s| s.map(|v| factor * v)).collect(),
-            beam_forces: self
-                .beam_forces
-                .as_ref()
-                .map(|f| f.iter().map(|r| r.map(|v| factor * v)).collect()),
-            beam_wagner: self.beam_wagner,
-            shell_rotation: self.shell_rotation,
-        }
     }
 
     /// The same pre-stress with the stresses of every element `e` for which `keep(e)` is false set to zero: the stress

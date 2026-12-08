@@ -54,6 +54,10 @@ const E: f64 = 2.0e11;
 const NU: f64 = 0.3;
 const KAPPA: f64 = 5.0 / 6.0;
 
+fn g_mod() -> f64 {
+    E / (2.0 * (1.0 + NU))
+}
+
 fn steel() -> Material {
     Material::isotropic_elastic(E, NU, 7850.0, 0.0).unwrap()
 }
@@ -62,6 +66,7 @@ fn steel() -> Material {
 
 const B: f64 = 0.01;
 const H: f64 = 0.2;
+const L: f64 = 3.0;
 
 /// `J` of the thin rectangle (arithmetic 1 of the registration).
 fn rect_j() -> f64 {
@@ -70,6 +75,163 @@ fn rect_j() -> f64 {
 
 fn rect_section() -> BeamSection {
     beam::rectangle_section(B, H, rect_j(), KAPPA).unwrap()
+}
+
+fn i_z() -> f64 {
+    H * B.powi(3) / 12.0
+}
+
+/// `(pi/L) sqrt(E I_z G J)`.
+fn m0_of(iz: f64, j: f64, l: f64) -> f64 {
+    PI / l * (E * iz * g_mod() * j).sqrt()
+}
+
+/// The acceptance's closed form for the rectangle (`C_w = b^3 h^3/144`).
+fn m_cr_rect() -> f64 {
+    let cw = B.powi(3) * H.powi(3) / 144.0;
+    m0_of(i_z(), rect_j(), L) * (1.0 + PI * PI * E * cw / (g_mod() * rect_j() * L * L)).sqrt()
+}
+
+/// A beam of `n` elements and length `l` along the global axis `axis` (0 = x, 1 = y), `section`, with its local axes `e_1 =
+/// axis`, `e_2 = orient`. Fork supports (`v = w = phi = 0` at both ends, `u = 0` at node 0), the bending rotations free.
+fn beam_model(n: usize, l: f64, section: &BeamSection, axis: usize) -> SolidModel {
+    let nodes: Vec<Vec3> = (0..=n)
+        .map(|i| {
+            let mut p = [0.0; 3];
+            p[axis] = l * i as f64 / n as f64;
+            p
+        })
+        .collect();
+    let mut mesh = SolidMesh::new(nodes).unwrap();
+    let conn: Vec<usize> = (0..n).flat_map(|i| [i, i + 1]).collect();
+    mesh.add_block(ElementKind::Beam2, conn).unwrap();
+    let orient = if axis == 0 { [0.0, 1.0, 0.0] } else { [0.0, 0.0, 1.0] };
+    mesh.set_block_property(0, BlockProperty::beam(*section, orient).unwrap())
+        .unwrap();
+    mesh.add_element_set("all", (0..n).collect()).unwrap();
+    mesh.add_node_set("x0", vec![0]).unwrap();
+    mesh.add_node_set("xl", vec![n]).unwrap();
+    let mut m = SolidModel::new(mesh);
+    m.add_material("all", steel()).unwrap();
+    // Local (u, v, w, phi) are the global components (0, 1, 2, 3) for axis x and (1, 2, 0, 4) for axis y.
+    let comp = if axis == 0 { [0, 1, 2, 3] } else { [1, 2, 0, 4] };
+    for c in comp {
+        m.add_constraint(Constraint::displacement("x0", c, 0.0)).unwrap();
+    }
+    for &c in &comp[1..] {
+        m.add_constraint(Constraint::displacement("xl", c, 0.0)).unwrap();
+    }
+    m
+}
+
+/// End moments `m_ref` about the strong axis `e_2` (and the thrust `p_ref` at the free end, compressive) of a beam model.
+fn moment_loaded(m: &SolidModel, axis: usize, m_ref: f64, p_ref: f64) -> SolidModel {
+    let mut l = m.clone();
+    let mom = |s: f64| {
+        let mut v = [0.0; 3];
+        // e_2 is the global y for the axis x and the global z for the axis y.
+        v[if axis == 0 { 1 } else { 2 }] = s * m_ref;
+        v
+    };
+    l.add_load(Load::nodal_moment("x0", mom(-1.0))).unwrap();
+    l.add_load(Load::nodal_moment("xl", mom(1.0))).unwrap();
+    if p_ref != 0.0 {
+        let mut f = [0.0; 3];
+        f[axis] = -p_ref;
+        l.add_load(Load::nodal_force("xl", f)).unwrap();
+    }
+    l
+}
+
+/// The lowest positive buckling factor of the model with the moment terms (`terms`) or without.
+fn ltb_factors(
+    section: &BeamSection,
+    n: usize,
+    l: f64,
+    axis: usize,
+    m_ref: f64,
+    p_ref: f64,
+    terms: bool,
+) -> Result<Vec<f64>, rcfd_fem::FemError> {
+    let m = beam_model(n, l, section, axis);
+    let loaded = moment_loaded(&m, axis, m_ref, p_ref);
+    let r = solve_static(&loaded, &StaticOptions::default())?;
+    let mut pre = Prestress::from_static(&loaded, &r)?;
+    if terms {
+        pre = pre.with_beam_resultants(&loaded, r.displacement_values(), [0.0; 2])?;
+    }
+    Ok(factors(&m, &pre, &BucklingOptions::new(3))?.factors)
+}
+
+#[test]
+#[ignore = "N2 was refused by the solver: record of the first run, amendment 2"]
+fn l1_to_l5_n2_rectangle_lateral_torsional_buckling() {
+    let mut c = Checks::new();
+    let s = rect_section();
+    let m_ref = 1000.0;
+    let want = m_cr_rect();
+    println!(
+        "closed form M_cr = {want:.8e} (C_w = 0: {:.8e})",
+        m0_of(i_z(), rect_j(), L)
+    );
+    let mut at16 = f64::NAN;
+    for (name, n, limit) in [("L1 16 elements", 16, 1e-2), ("L2 8 elements", 8, 2e-2)] {
+        let f = ltb_factors(&s, n, L, 0, m_ref, 0.0, true).unwrap();
+        println!("{name}: factors {f:?}");
+        let m = f[0] * m_ref;
+        c.at_most(&format!("{name} |M/M_cr - 1|"), (m / want - 1.0).abs(), limit);
+        if n == 16 {
+            at16 = m;
+        }
+    }
+    // L3: the opposite moment.
+    let f = ltb_factors(&s, 16, L, 0, -m_ref, 0.0, true).unwrap();
+    println!("L3 factors {f:?}");
+    c.at_most("L3 |f(+M)/f(-M) - 1|", (at16 / (f[0] * m_ref) - 1.0).abs(), 1e-8);
+    // L4: the scale of the reference moment.
+    let f = ltb_factors(&s, 16, L, 0, 3.0 * m_ref, 0.0, true).unwrap();
+    c.at_most(
+        "L4 |M(3 M_ref)/M(M_ref) - 1|",
+        (f[0] * 3.0 * m_ref / at16 - 1.0).abs(),
+        1e-9,
+    );
+    // L5: the same beam along y with permuted axes.
+    let f = ltb_factors(&s, 16, L, 1, m_ref, 0.0, true).unwrap();
+    println!("L5 factors {f:?}");
+    c.at_most("L5 |M(axis y)/M(axis x) - 1|", (f[0] * m_ref / at16 - 1.0).abs(), 1e-6);
+    // N2: without the moment terms there is no lateral-torsional buckling.
+    match ltb_factors(&s, 16, L, 0, m_ref, 0.0, false) {
+        Ok(f) => {
+            println!("N2 factors without the option: {f:?}");
+            c.holds(
+                "N2 no LTB without the moment terms",
+                f.is_empty() || f[0] * m_ref > 10.0 * m0_of(i_z(), rect_j(), L),
+                &format!("{f:?}"),
+            );
+        }
+        Err(e) => c.holds("N2 no LTB without the moment terms", false, &format!("error {e}")),
+    }
+    c.finish();
+}
+
+#[test]
+fn c1_thrust_and_moment_interaction() {
+    let mut c = Checks::new();
+    let s = rect_section();
+    let m0 = m0_of(i_z(), rect_j(), L);
+    let pz = PI * PI * E * i_z() / (L * L);
+    let a = s.area();
+    let p_phi = g_mod() * rect_j() * a / (s.i_y() + s.i_z());
+    let r = pz / p_phi;
+    let (m_ref, p_ref) = (m0, 0.3 * pz);
+    // x^2 = (1 - 0.3 x)(1 - 0.3 x r), x the scale of the proportional load.
+    let q = 1.0 - 0.09 * r;
+    let b = 0.3 * (1.0 + r);
+    let x = (-b + (b * b + 4.0 * q).sqrt()) / (2.0 * q);
+    let f = ltb_factors(&s, 16, L, 0, m_ref, p_ref, true).unwrap();
+    println!("C1 factors {f:?}, closed x = {x:.8e}, P_z = {pz:.6e}, P_phi = {p_phi:.6e}");
+    c.at_most("C1 |lambda/x - 1|", (f[0] / x - 1.0).abs(), 1.5e-2);
+    c.finish();
 }
 
 fn local_vec(a: f64, b: f64) -> [f64; 12] {
@@ -253,6 +415,30 @@ fn l5b_skew_element_frame_invariance() {
         }
     }
     c.at_most("L5b max |K_skew - Q K Q^T|/max|K|", worst / big, 1e-12);
+    c.finish();
+}
+
+#[test]
+fn r2_end_forces_of_a_pure_moment() {
+    let mut c = Checks::new();
+    let s = rect_section();
+    let m_ref = 1000.0;
+    let m = beam_model(16, L, &s, 0);
+    let loaded = moment_loaded(&m, 0, m_ref, 0.0);
+    let r = solve_static(&loaded, &StaticOptions::default()).unwrap();
+    let forces = rcfd_fem::geometric_struct::beam_end_forces(&loaded, r.displacement_values()).unwrap();
+    let mut worst: f64 = 0.0;
+    for f in &forces {
+        for (k, v) in f.iter().enumerate() {
+            let want = match k {
+                4 => -m_ref,
+                10 => m_ref,
+                _ => 0.0,
+            };
+            worst = worst.max((v - want).abs());
+        }
+    }
+    c.at_most("R2 max |f - (M at the ends)|/M_ref", worst / m_ref, 1e-8);
     c.finish();
 }
 
@@ -479,7 +665,73 @@ fn s3_s4_s5_n1_thick_plate_ratio() {
     c.finish();
 }
 
+#[test]
+#[ignore = "known miss of ADR 0508 check I1: the element has no warping DOF (C_w = 0); recorded in addendum 1"]
+fn ltb_i_section_known_miss() {
+    let mut c = Checks::new();
+    let (bf, tf, hw, tw, l): (f64, f64, f64, f64, f64) = (0.1, 0.01, 0.18, 0.006, 3.0);
+    let a = 2.0 * bf * tf + hw * tw;
+    let izz = 2.0 * tf * bf.powi(3) / 12.0 + hw * tw.powi(3) / 12.0;
+    let hc = hw + tf;
+    let iyy = 2.0 * (bf * tf.powi(3) / 12.0 + bf * tf * (hc / 2.0).powi(2)) + tw * hw.powi(3) / 12.0;
+    let j = (2.0 * bf * tf.powi(3) + hw * tw.powi(3)) / 3.0;
+    let cw = izz * hc * hc / 4.0;
+    let s = BeamSection::new(a, iyy, izz, j, KAPPA, KAPPA).unwrap();
+    let want = m0_of(izz, j, l) * (1.0 + PI * PI * E * cw / (g_mod() * j * l * l)).sqrt();
+    let m_ref = 1000.0;
+    let f = ltb_factors(&s, 16, l, 0, m_ref, 0.0, true).unwrap();
+    println!("I1 factors {f:?}, M_FE {:.8e}, closed {want:.8e}", f[0] * m_ref);
+    c.at_most("I1 |M/M_cr - 1|", (f[0] * m_ref / want - 1.0).abs(), 1e-2);
+    c.finish();
+}
+
 // ------------------------------------------------------------------------------------------ amendment 2 (corrected runs)
+
+#[test]
+fn a2_l1_to_l5_n2p_rectangle_lateral_torsional_buckling() {
+    let mut c = Checks::new();
+    let s = rect_section();
+    let m_ref = 1000.0;
+    let want = m_cr_rect();
+    println!(
+        "closed form M_cr = {want:.8e} (C_w = 0: {:.8e})",
+        m0_of(i_z(), rect_j(), L)
+    );
+    let mut at16 = f64::NAN;
+    for (name, n, limit) in [("L1 16 elements", 16, 1e-2), ("L2 8 elements", 8, 2e-2)] {
+        let f = ltb_factors(&s, n, L, 0, m_ref, 0.0, true).unwrap();
+        println!("{name}: factors {f:?}");
+        let m = f[0] * m_ref;
+        c.at_most(&format!("{name} |M/M_cr - 1|"), (m / want - 1.0).abs(), limit);
+        if n == 16 {
+            at16 = m;
+        }
+    }
+    let f = ltb_factors(&s, 16, L, 0, -m_ref, 0.0, true).unwrap();
+    c.at_most("L3 |f(+M)/f(-M) - 1|", (at16 / (f[0] * m_ref) - 1.0).abs(), 1e-8);
+    let f = ltb_factors(&s, 16, L, 0, 3.0 * m_ref, 0.0, true).unwrap();
+    c.at_most(
+        "L4 |M(3 M_ref)/M(M_ref) - 1|",
+        (f[0] * 3.0 * m_ref / at16 - 1.0).abs(),
+        1e-9,
+    );
+    let f = ltb_factors(&s, 16, L, 1, m_ref, 0.0, true).unwrap();
+    c.at_most("L5 |M(axis y)/M(axis x) - 1|", (f[0] * m_ref / at16 - 1.0).abs(), 1e-6);
+    // N2': the C1 loading without the option is the weak-axis Euler column.
+    let pz = PI * PI * E * i_z() / (L * L);
+    let m0 = m0_of(i_z(), rect_j(), L);
+    let p_ref = 0.3 * pz;
+    let base = ltb_factors(&s, 16, L, 0, m0, p_ref, false).unwrap();
+    let with = ltb_factors(&s, 16, L, 0, m0, p_ref, true).unwrap();
+    println!("N2' base factors {base:?}, with {with:?}");
+    c.at_most("N2' |lambda_base 0.3 - 1|", (base[0] * 0.3 - 1.0).abs(), 5e-3);
+    c.holds(
+        "N2' with the option the factor is below half of the base",
+        with[0] < 0.5 * base[0],
+        &format!("{:.6} against {:.6}", with[0], base[0]),
+    );
+    c.finish();
+}
 
 #[test]
 fn a2_h1_to_h4_r1_element_checks() {
@@ -648,3 +900,32 @@ fn a2_s3_s4_s5_n1_thick_plate_ratio_of_plate_modes() {
 }
 
 // ------------------------------------------------------------------------- added after the mutation run (gap of X8, see addendum)
+
+#[test]
+fn a3_scaled_and_masked_end_forces() {
+    use rcfd_fem::geometric::geometric_stiffness;
+    let mut c = Checks::new();
+    let s = rect_section();
+    let m_ref = 1000.0;
+    let m = beam_model(16, L, &s, 0);
+    let loaded = moment_loaded(&m, 0, m_ref, 0.0);
+    let r = solve_static(&loaded, &StaticOptions::default()).unwrap();
+    let pre = Prestress::from_static(&loaded, &r)
+        .unwrap()
+        .with_beam_resultants(&loaded, r.displacement_values(), [0.0; 2])
+        .unwrap();
+    let f1 = factors(&m, &pre, &BucklingOptions::new(2)).unwrap().factors[0];
+    let f2 = factors(&m, &pre.scaled(2.0), &BucklingOptions::new(2)).unwrap().factors[0];
+    println!("A3 factors {f1:.10e}, scaled by 2: {f2:.10e}");
+    c.at_most("A3 scaled: |2 f(2 pre)/f(pre) - 1|", (2.0 * f2 / f1 - 1.0).abs(), 1e-9);
+    let k0 = geometric_stiffness(&m, &pre, Some(1)).unwrap();
+    let kk = geometric_stiffness(&m, &pre.masked(|_| true), Some(1)).unwrap();
+    c.holds("A3 masked keeping all: the same bits", k0.val == kk.val, "bitwise");
+    let kn = geometric_stiffness(&m, &pre.masked(|_| false), Some(1)).unwrap();
+    c.holds(
+        "A3 masked keeping none: a zero matrix",
+        kn.val.iter().all(|&v| v == 0.0),
+        "exact",
+    );
+    c.finish();
+}

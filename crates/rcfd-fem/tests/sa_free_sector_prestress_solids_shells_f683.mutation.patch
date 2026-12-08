@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test sa_free_sector_prestress_solids_shells_f683 ns1_ns2_ns3_df_the_opt_in_without_stress_stiffening_changes_no_bit_amended
+diff --git a/crates/rcfd-fem/src/rotating.rs b/crates/rcfd-fem/src/rotating.rs
+--- a/crates/rcfd-fem/src/rotating.rs
++++ b/crates/rcfd-fem/src/rotating.rs
+@@ -1188,7 +1188,7 @@
+         // A sector of either material with other axes is refused before its frame.
+         crate::mat_ortho::check_cyclic_axes(model)?;
+         let (sectors, axis, origin) = Self::frame(model)?;
+-        let part = if options.stress_stiffening && options.free_sector_prestress {
++        let part = if options.free_sector_prestress {
+             // ADR 0606 D3: the index-0 pre-stress of a free sector with its two rigid motions removed.
+             let prestress = free_sector_unit_static(model, options)?.prestress;
+             RotatingPart::with_unit_prestress(model, axis, origin, prestress, options)?

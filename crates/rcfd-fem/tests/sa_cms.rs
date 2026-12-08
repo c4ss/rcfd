@@ -4,8 +4,15 @@
 mod common;
 use common::same_bits;
 use rcfd_fem::builders::hex_box;
-use rcfd_fem::cms::{reduce, CmsOptions, ReducedPart};
-use rcfd_fem::{Constraint, Load, Material, SolidMesh, SolidModel};
+use rcfd_fem::cms::{self, condense, reduce, Assembly, CmsOptions, ReducedPart};
+use rcfd_fem::harmonic::{HarmonicLoad, ModalBasis};
+use rcfd_fem::harmonic_direct::{DirectHarmonic, DirectHarmonicOptions, LossFactor};
+use rcfd_fem::modal::{modal_analysis, ModalOptions};
+use rcfd_fem::recover::IntegrationPointField;
+use rcfd_fem::solve::{solve_static, StaticOptions};
+use rcfd_fem::{Constraint, FemError, Load, Material, SolidMesh, SolidModel};
+use rcfd_linalg::eigen::{symmetric_eigen, ResidualTest};
+use std::collections::HashMap;
 
 struct Checks {
     failed: Vec<String>,
@@ -23,6 +30,16 @@ impl Checks {
         );
         if !ok {
             self.failed.push(format!("{id}: {measured:e} > {limit:e}"));
+        }
+    }
+    fn ge(&mut self, id: &str, measured: f64, limit: f64) {
+        let ok = measured >= limit;
+        println!(
+            "{id}: {measured:.3e} (limit >= {limit:e}) {}",
+            if ok { "met" } else { "MISSED" }
+        );
+        if !ok {
+            self.failed.push(format!("{id}: {measured:e} < {limit:e}"));
         }
     }
     fn holds(&mut self, id: &str, ok: bool, detail: &str) {
@@ -69,6 +86,17 @@ fn small() -> SolidModel {
     m
 }
 
+/// The full bar F with the corner load.
+fn full_bar() -> SolidModel {
+    let mut mesh = hex_box([0.0; 3], [1.0, 0.1, 0.08], [16, 2, 2]).unwrap();
+    add_point_set(&mut mesh, "corner", [1.0, 0.1, 0.08]);
+    let mut m = SolidModel::new(mesh);
+    m.add_material("all", steel()).unwrap();
+    clamp(&mut m, "xmin");
+    m.add_load(Load::nodal_force("corner", [1.0, 1.0, 1.0])).unwrap();
+    m
+}
+
 /// Part A: [0, 0.5], clamped on xmin, interface xmax.
 fn part_a_model() -> SolidModel {
     let mesh = hex_box([0.0; 3], [0.5, 0.1, 0.08], [8, 2, 2]).unwrap();
@@ -106,17 +134,185 @@ fn bar_parts(modes: usize) -> (ReducedPart, ReducedPart) {
     (a, b)
 }
 
+/// The full bar's eight lowest omegas (rad/s).
+fn full_bar_omegas() -> Vec<f64> {
+    let r = modal_analysis(
+        &full_bar(),
+        &ModalOptions::new(8)
+            .tolerance(1e-12)
+            .residual_test(ResidualTest::Backward)
+            .threads(1),
+    )
+    .unwrap();
+    r.eigenvalues.iter().map(|l| l.sqrt()).collect()
+}
+
 fn omegas_of(values: &[f64]) -> Vec<f64> {
     values.iter().map(|l| l.signum() * l.abs().sqrt()).collect()
 }
 
+fn max_abs(v: &[f64]) -> f64 {
+    v.iter().fold(0.0f64, |s, x| s.max(x.abs()))
+}
+
+fn stress_of(model: &SolidModel, u: &[f64]) -> Vec<f64> {
+    IntegrationPointField::compute(model, u)
+        .unwrap()
+        .stress()
+        .iter()
+        .flat_map(|s| s.iter().copied())
+        .collect()
+}
+
 // ------------------------------------------------------------------------------------------------------------- statics
+
+fn statics(c: &mut Checks, interface: &str, tag: &str) {
+    let s = small();
+    let full = solve_static(&s, &StaticOptions::default()).unwrap();
+    let uf = full.displacement_values();
+    let scale = max_abs(uf);
+    let part = condense(&s, interface, Some(1)).unwrap();
+    let ub = part.solve_static().unwrap();
+    let dofs = s.dof_map();
+    let mut is_b = vec![false; uf.len()];
+    let mut eb = 0.0f64;
+    for (a, b) in part.boundary().iter().enumerate() {
+        let eq = dofs.equation(b.node, b.component).unwrap();
+        is_b[eq] = true;
+        eb = eb.max((ub[a] - uf[eq]).abs());
+    }
+    let u = part.recover_static(&s, &ub).unwrap();
+    let ei = (0..uf.len())
+        .filter(|&e| !is_b[e])
+        .fold(0.0f64, |m, e| m.max((u[e] - uf[e]).abs()));
+    let sf = stress_of(&s, uf);
+    let sr = stress_of(&s, &u);
+    let es = sf.iter().zip(&sr).fold(0.0f64, |m, (a, b)| m.max((a - b).abs())) / max_abs(&sf);
+    c.le(&format!("{tag}1 retained ({interface})"), eb / scale, 1e-10);
+    c.le(&format!("{tag}2 interior ({interface})"), ei / scale, 1e-10);
+    c.le(&format!("{tag}3 stresses ({interface})"), es, 1e-10);
+}
+
+/// ST1 to ST3 (a1 to a3) on the interface xmax, ST4 on the interface mid.
+#[test]
+fn st_statics_condensed_and_recovered() {
+    let mut c = Checks::new();
+    statics(&mut c, "xmax", "ST");
+    statics(&mut c, "mid", "ST4.");
+    c.finish();
+}
 
 // ------------------------------------------------------------------------------------------------------------ all modes
 
+/// AM1, AM2 (a4): every fixed-interface mode kept reproduces every frequency of S.
+#[test]
+fn am_all_modes_reproduce_all_frequencies() {
+    let s = small();
+    let reference = omegas_of(ModalBasis::all_modes(&s, Some(1)).unwrap().eigenvalues());
+    let mut c = Checks::new();
+    for (id, interface) in [("AM1", "xmax"), ("AM2", "mid")] {
+        let ni = condense(&s, interface, Some(1)).unwrap().n_interior();
+        let part = reduce(&s, interface, &opts(ni)).unwrap();
+        let got = omegas_of(&part.eigen().unwrap().values);
+        c.holds(
+            &format!("{id} count"),
+            got.len() == reference.len(),
+            &format!("{} and {}", got.len(), reference.len()),
+        );
+        let worst = got
+            .iter()
+            .zip(&reference)
+            .fold(0.0f64, |m, (a, b)| m.max((a / b - 1.0).abs()));
+        println!(
+            "{id}: interior {ni}, omega_1 {:.6} omega_max {:.6e}",
+            got[0],
+            got[got.len() - 1]
+        );
+        c.le(&format!("{id} ({interface}) largest |f/f_full - 1|"), worst, 1e-8);
+    }
+    c.finish();
+}
+
 // ------------------------------------------------------------------------------------------------------------------ bar
 
+fn assembly_omegas(modes: usize) -> Vec<f64> {
+    let (a, b) = bar_parts(modes);
+    let asm = Assembly::new(vec![a, b]).unwrap();
+    omegas_of(&asm.eigen().unwrap().values)
+}
+
+/// B1, B2, B3 (a5 to a7): the bar of two parts.
+#[test]
+fn b_bar_of_two_parts() {
+    let full = full_bar_omegas();
+    println!("F omegas: {full:?}");
+    let mut c = Checks::new();
+    let mut err = Vec::new();
+    for m in 0..=5 {
+        let w = assembly_omegas(m);
+        let e: Vec<f64> = (0..3).map(|k| w[k] / full[k] - 1.0).collect();
+        println!("m = {m}: errors of the first three {:?}", e);
+        if m == 5 {
+            let rest: Vec<f64> = (3..8).map(|k| w[k] / full[k] - 1.0).collect();
+            println!("record: m = 5, errors of frequencies 4 to 8: {rest:?}");
+            for (k, ek) in e.iter().enumerate() {
+                c.le(&format!("B1 f{} error", k + 1), *ek, 1e-3);
+                c.ge(&format!("B2 f{} error", k + 1), *ek, -1e-10);
+            }
+        }
+        err.push(e);
+    }
+    for k in 0..3 {
+        let mut worst_rise = f64::NEG_INFINITY;
+        for m in 0..5 {
+            worst_rise = worst_rise.max(err[m + 1][k] - err[m][k]);
+        }
+        c.le(
+            &format!("B3 f{} largest rise err(m+1) - err(m)", k + 1),
+            worst_rise,
+            1e-9,
+        );
+        c.holds(
+            &format!("B3 f{} err(5) < err(0)/10", k + 1),
+            err[5][k] < err[0][k] / 10.0,
+            &format!("{:e} and {:e}", err[5][k], err[0][k]),
+        );
+    }
+    c.finish();
+}
+
 // ------------------------------------------------------------------------------------- symmetry, mass, rigid motions
+
+fn spd_parts() -> Vec<(&'static str, ReducedPart)> {
+    let (a, b) = bar_parts(5);
+    let s = small();
+    let ni = condense(&s, "xmax", Some(1)).unwrap().n_interior();
+    let sp = reduce(&s, "xmax", &opts(ni)).unwrap();
+    let r = reduce(&free_part_model(), "xmin", &opts(5)).unwrap();
+    vec![("A", a), ("B", b), ("S", sp), ("R", r)]
+}
+
+/// S1, S2 (a8), P1 (a9).
+#[test]
+fn s_p_symmetry_and_positive_mass() {
+    let mut c = Checks::new();
+    for (name, p) in spd_parts() {
+        let n = p.n_reduced();
+        let sk = cms::relative_asymmetry(p.stiffness(), n);
+        let sm = cms::relative_asymmetry(p.mass(), n);
+        c.le(&format!("S1 {name} K_r asymmetry"), sk, 1e-13);
+        c.le(&format!("S1 {name} M_r asymmetry"), sm, 1e-13);
+        c.le(
+            &format!("S2 {name} asymmetry before symmetrisation"),
+            p.asymmetry(),
+            1e-10,
+        );
+        let e = symmetric_eigen(p.mass(), n).unwrap();
+        let ratio = e.values[0] / e.values[n - 1];
+        c.ge(&format!("P1 {name} lambda_min(M_r)/lambda_max(M_r)"), ratio, 1e-12);
+    }
+    c.finish();
+}
 
 fn rigid_ratio(p: &ReducedPart) -> (f64, f64) {
     let v = p.eigen().unwrap().values;
@@ -140,6 +336,118 @@ fn r1_free_part_rigid_motions() {
 }
 
 // ------------------------------------------------------------------------------------------------------------- harmonic
+
+/// The relative error of the assembly's harmonic response against F at each omega (loss factor 0.02, the corner load).
+fn harmonic_errors(omegas: &[f64]) -> Vec<f64> {
+    let full = full_bar();
+    let am = part_a_model();
+    let bm = part_b_model();
+    let (a, b) = bar_parts(5);
+    let asm = Assembly::new(vec![a, b]).unwrap();
+    let dh = DirectHarmonic::new(
+        &full,
+        &DirectHarmonicOptions::new()
+            .loss_factor("all", LossFactor::Constant(0.02))
+            .threads(1),
+    )
+    .unwrap();
+    let load = HarmonicLoad::from_model(&full).unwrap();
+    // The node of A (x <= 0.5) or of B at each node of F.
+    let index = |mesh: &SolidMesh| -> HashMap<[u64; 3], usize> {
+        mesh.nodes()
+            .iter()
+            .enumerate()
+            .map(|(i, p)| ([p[0].to_bits(), p[1].to_bits(), p[2].to_bits()], i))
+            .collect()
+    };
+    let (ia, ib) = (index(am.mesh()), index(bm.mesh()));
+    let (fd, ad, bd) = (full.dof_map(), am.dof_map(), bm.dof_map());
+    let mut map = Vec::new();
+    for (i, p) in full.mesh().nodes().iter().enumerate() {
+        let key = [p[0].to_bits(), p[1].to_bits(), p[2].to_bits()];
+        let (part, node) = if p[0] <= 0.5 { (0, ia[&key]) } else { (1, ib[&key]) };
+        for comp in 0..3 {
+            let eq_p = if part == 0 {
+                ad.equation(node, comp)
+            } else {
+                bd.equation(node, comp)
+            }
+            .unwrap();
+            map.push((fd.equation(i, comp).unwrap(), part, eq_p));
+        }
+    }
+    omegas
+        .iter()
+        .map(|&w| {
+            let r = dh.response(&load, w).unwrap();
+            let (xr, xi) = asm.harmonic(w, 0.02).unwrap();
+            let models = [&am, &bm];
+            let mut u = Vec::new();
+            for p in 0..2 {
+                let re = asm.parts()[p].expand(models[p], &asm.part_coordinates(p, &xr)).unwrap();
+                let im = asm.parts()[p].expand(models[p], &asm.part_coordinates(p, &xi)).unwrap();
+                u.push((re, im));
+            }
+            let (mut num, mut den) = (0.0, 0.0);
+            for &(ef, part, ep) in &map {
+                let (dr, di) = (u[part].0[ep] - r.re[ef], u[part].1[ep] - r.im[ef]);
+                num += dr * dr + di * di;
+                den += r.re[ef] * r.re[ef] + r.im[ef] * r.im[ef];
+            }
+            (num / den).sqrt()
+        })
+        .collect()
+}
+
+/// H1 (a11): within 1 percent up to half the lowest omitted fixed-interface frequency (predicted miss, ADR 0469). Missed at
+/// its registered run (commit 4117733c): largest 9.966e-1 at omega 8241.00 (half of 16482, B's axial fixed-interface mode),
+/// 9.381e-1 at the axial resonance 8178.99, first point above 1e-2 at 1977.84 rad/s; the limit is kept.
+#[test]
+#[ignore = "known miss of ADR 0469 H1 (predicted by its arithmetic item 3): 9.966e-1 > 1e-2; no axial fixed-interface mode is kept and the interior load's flexibility is missing above about 0.12 of the lowest omitted frequency"]
+fn h1_harmonic_to_half_the_lowest_omitted_known_miss() {
+    let (a, b) = bar_parts(5);
+    let half = 0.5
+        * a.omitted_eigenvalue()
+            .unwrap()
+            .sqrt()
+            .min(b.omitted_eigenvalue().unwrap().sqrt());
+    println!("omega_half = {half:.3} rad/s");
+    let mut ws: Vec<f64> = (1..=50).map(|j| j as f64 * half / 50.0).collect();
+    ws.extend(full_bar_omegas().into_iter().filter(|&w| w < half));
+    let e = harmonic_errors(&ws);
+    let mut worst = (0.0f64, 0.0);
+    for (w, x) in ws.iter().zip(&e) {
+        println!("  omega {w:.2}: {x:.3e}");
+        if *x > worst.0 {
+            worst = (*x, *w);
+        }
+    }
+    let first = ws
+        .iter()
+        .zip(&e)
+        .filter(|(_, x)| **x > 1e-2)
+        .map(|(w, _)| *w)
+        .fold(f64::INFINITY, f64::min);
+    println!(
+        "H1: largest at omega {:.2}; first omega above 1e-2: {first:.2}",
+        worst.1
+    );
+    let mut c = Checks::new();
+    c.le("H1 largest relative error", worst.0, 1e-2);
+    c.finish();
+}
+
+/// H2 (a11, band): within 1 percent up to 1000 rad/s.
+#[test]
+fn h2_harmonic_band() {
+    let mut ws: Vec<f64> = (1..=30).map(|j| j as f64 * 1000.0 / 30.0).collect();
+    ws.extend(full_bar_omegas().into_iter().filter(|&w| w < 1000.0));
+    let e = harmonic_errors(&ws);
+    let worst = e.iter().fold(0.0f64, |m, x| m.max(*x));
+    let mut c = Checks::new();
+    c.le("H2 largest relative error", worst, 1e-2);
+    c.finish();
+}
 
 // ------------------------------------------------------------------------------------------------------------------ file
 
@@ -197,6 +505,43 @@ fn f_file_round_trip() {
 }
 
 // ------------------------------------------------------------------------------------------------------------ refusals
+
+/// X1 (a13, amendment 1) and X2 (a14).
+#[test]
+fn x_refusals() {
+    let mut c = Checks::new();
+    let mut mesh = hex_box([0.0; 3], [0.4, 0.1, 0.08], [4, 2, 2]).unwrap();
+    let empty = mesh.add_node_set("none", vec![]);
+    c.holds(
+        "X1 (i) empty node set refused by the mesh",
+        matches!(empty, Err(FemError::EmptySet { .. })),
+        &format!("{empty:?}"),
+    );
+    let s = small();
+    let fixed = reduce(&s, "xmin", &opts(0));
+    c.holds(
+        "X1 (ii) interface with no free unknown refused",
+        matches!(fixed, Err(FemError::InvalidValue { key: "interface", .. })),
+        &format!("{:?}", fixed.err()),
+    );
+    let unknown = reduce(&s, "nowhere", &opts(0));
+    c.holds(
+        "X1 (iii) unknown set refused",
+        matches!(unknown, Err(FemError::UnknownSet { .. })),
+        &format!("{:?}", unknown.err()),
+    );
+    let ni = condense(&s, "xmax", Some(1)).unwrap().n_interior();
+    c.holds("X2 interior size", ni == 81, &format!("{ni}"));
+    let above = reduce(&s, "xmax", &opts(ni + 1));
+    c.holds(
+        "X2 modes = n_i + 1 refused",
+        matches!(above, Err(FemError::InvalidValue { key: "modes", .. })),
+        &format!("{:?}", above.err()),
+    );
+    let at = reduce(&s, "xmax", &opts(ni));
+    c.holds("X2 modes = n_i taken", at.is_ok(), &format!("{:?}", at.err()));
+    c.finish();
+}
 
 // ------------------------------------------------------------------------------------------------------ paths, threads
 

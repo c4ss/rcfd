@@ -38,6 +38,14 @@ use crate::mesh::{ElementKind, SolidMesh};
 use crate::model::{Material, SolidModel, SolidResult};
 use rcfd_core::vec3::Vec3;
 
+/// The package named by the refusals of this module (the refusal of a mixed model is lifted).
+pub const FOLLOW_UP: &str = "a follow-up of ADR 0473";
+
+/// Whether elements of `kind` take the structural geometric stiffness of this module (Beam2, Shell4, Shell3).
+pub fn is_structural(kind: ElementKind) -> bool {
+    matches!(kind, ElementKind::Beam2 | ElementKind::Shell4 | ElementKind::Shell3)
+}
+
 /// Whether `model` has a Beam2, Shell4 or Shell3 element.
 pub fn has_structures(model: &SolidModel) -> bool {
     model

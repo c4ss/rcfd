@@ -2,8 +2,6 @@
 //! motion histories. Checks B1 to B4, R1, R2, X1 to X7, D1, Q1, Q2 and the negative controls N1 to N3 of the registration.
 
 mod common;
-use common::motion_history;
-use common::rayleigh_from_ratio;
 use common::{dot, mv, refused_with};
 use rcfd_fem::assemble::stiffness;
 use rcfd_fem::builders::hex_box;
@@ -19,6 +17,29 @@ use std::f64::consts::PI;
 
 const E_MOD: f64 = 2.0e11;
 const RHO: f64 = 7850.0;
+
+/// The digest of the three ADR 0389 runs of D1, recorded from the unchanged library (ADR 0393 amendment 1).
+const REF_DIGEST: u64 = 0xabb6_faeb_ad69_662b;
+
+/// FNV-1a 64.
+struct Digest(u64);
+
+impl Digest {
+    fn new() -> Digest {
+        Digest(0xcbf2_9ce4_8422_2325)
+    }
+    fn bytes(&mut self, b: &[u8]) {
+        for &x in b {
+            self.0 ^= x as u64;
+            self.0 = self.0.wrapping_mul(0x0000_0100_0000_01b3);
+        }
+    }
+    fn floats(&mut self, v: &[f64]) {
+        for x in v {
+            self.bytes(&x.to_bits().to_le_bytes());
+        }
+    }
+}
 
 // ------------------------------------------------------------------------------------------------- bar B (ADR 0389)
 
@@ -58,7 +79,7 @@ fn bar() -> Bar {
 }
 
 fn damping_of(omega: f64) -> Rayleigh {
-    rayleigh_from_ratio(0.02, omega, omega)
+    Rayleigh::from_ratio(0.02, omega, omega).unwrap()
 }
 
 /// ADR 0389's A10 set-up: from rest, `M phi_1` with the ramp, `rho_inf = 0.8`, Rayleigh 0.02, `dt = T_1/40`.
@@ -69,6 +90,64 @@ fn a10_options(b: &Bar, threads: usize) -> (Vec<LoadHistory>, TransientOptions) 
         .damping(damping_of(b.omega))
         .threads(threads);
     (vec![LoadHistory::new(mv(&b.m, &b.phi), table)], o)
+}
+
+fn digest_run(d: &mut Digest, it: &mut Integrator, steps: u64) {
+    d.bytes(&it.state().unwrap().to_bytes());
+    for _ in 0..steps {
+        it.step().unwrap();
+        d.bytes(&it.state().unwrap().to_bytes());
+    }
+    d.floats(&it.displacement().unwrap());
+    d.floats(&it.velocity().unwrap());
+    d.floats(&it.acceleration().unwrap());
+    d.floats(&[it.kinetic_energy().unwrap(), it.strain_energy().unwrap()]);
+}
+
+fn model_q(omega_2: f64) -> (CsrMatrix, CsrMatrix) {
+    let (s, c) = 0.3f64.sin_cos();
+    let (l1, l2) = (1.0, omega_2 * omega_2);
+    let k = CsrMatrix::from_triplets(
+        2,
+        vec![
+            (0, 0, c * c * l1 + s * s * l2),
+            (0, 1, c * s * (l1 - l2)),
+            (1, 0, c * s * (l1 - l2)),
+            (1, 1, s * s * l1 + c * c * l2),
+        ],
+    );
+    let m = CsrMatrix::from_triplets(2, vec![(0, 0, 1.0), (1, 1, 1.0)]);
+    (k, m)
+}
+
+/// The digest of D1 through the API of ADR 0389 only.
+fn adr_0389_digest(b: &Bar) -> u64 {
+    let mut d = Digest::new();
+    let zero = vec![0.0; b.phi.len()];
+    // (i) free vibration, Newmark, Omega = 0.2.
+    let mut it = Integrator::new(&b.model, &[], &TransientOptions::new(0.2 / b.omega)).unwrap();
+    it.start(0.0, &b.phi, &zero).unwrap();
+    digest_run(&mut d, &mut it, 200);
+    // (ii) the A10 set-up.
+    let (loads, o) = a10_options(b, 1);
+    let mut it = Integrator::new(&b.model, &loads, &o).unwrap();
+    it.start(0.0, &zero, &zero).unwrap();
+    digest_run(&mut d, &mut it, 200);
+    // (iii) model Q.
+    let (k, m) = model_q(1e4);
+    let o = TransientOptions::new(0.1).method(Method::GeneralisedAlpha { rho_inf: 0.5 });
+    let mut it = Integrator::from_matrices(k, m, &[], &o).unwrap();
+    it.start(0.0, &[1.0, 0.5], &[0.0, 0.0]).unwrap();
+    digest_run(&mut d, &mut it, 50);
+    d.0
+}
+
+#[test]
+fn d1_models_without_the_features_keep_the_bits_of_adr_0389() {
+    let b = bar();
+    let digest = adr_0389_digest(&b);
+    println!("D1 digest {digest:#018x} (reference {REF_DIGEST:#018x})");
+    assert_eq!(digest, REF_DIGEST, "D1: the digest of the ADR 0389 runs changed");
 }
 
 // ------------------------------------------------------------------------------------------------------------ checks
@@ -367,7 +446,7 @@ fn base_table(omega_b: f64, dt: f64, steps: u64) -> LoadTable {
 }
 
 fn base_motion(x: &Osc, table: LoadTable) -> MotionHistory {
-    motion_history(x.moved.iter().map(|&nd| Prescribed::new(nd, 0, Y_AMP)).collect(), table)
+    MotionHistory::new(x.moved.iter().map(|&nd| Prescribed::new(nd, 0, Y_AMP)).collect(), table)
 }
 
 /// `z'' + 2 zeta omega z' + omega^2 z = -(3/2) Y (Om^2 cos(Om t) + alpha_R Om sin(Om t))`, `z(0) = z'(0) = 0`.
@@ -398,7 +477,7 @@ fn osc_integrator(x: &Osc, spp: u64, steps: u64, zeta: f64, method: Method, thre
     let table = base_table(0.5 * x.omega, dt, steps);
     let mut o = TransientOptions::new(dt).method(method).threads(threads);
     if zeta > 0.0 {
-        o = o.damping(rayleigh_from_ratio(zeta, x.omega, x.omega));
+        o = o.damping(Rayleigh::from_ratio(zeta, x.omega, x.omega).unwrap());
     }
     let it = Integrator::with_motion(&x.model, &[], &[base_motion(x, table.clone())], &o).unwrap();
     (it, table)
@@ -470,6 +549,49 @@ fn x1_to_x5_n1_base_excited_oscillator() {
     ch.finish();
 }
 
+#[test]
+fn x6_x7_start_residual_save_restore_threads() {
+    let x = osc();
+    let mut ch = Checks::new();
+    // X6.
+    let (mut it, table) = osc_integrator(&x, 40, 40, 0.05, Method::average_acceleration(), 1);
+    let nn = it.n_unknowns();
+    it.start(0.0, &vec![0.0; nn], &vec![0.0; nn]).unwrap();
+    let r = it.equilibrium_residual().unwrap();
+    let dt = it.time_step();
+    let s2 = (table.value(dt).unwrap() - 2.0 * table.value(0.0).unwrap() + table.value(-dt).unwrap()) / (dt * dt);
+    let tr = it.transformation().unwrap();
+    let m = consistent(&x.model, None).unwrap();
+    let mut g = vec![0.0; tr.n_mesh()];
+    for &nd in &x.moved {
+        g[x.model.dof_map().equation(nd, 0).unwrap()] = Y_AMP;
+    }
+    let mut mg = mv(&m, &g);
+    mg.resize(tr.n_unknowns(), 0.0);
+    let f0 = s2.abs() * inf_norm(&tr.transpose_times(&mg));
+    ch.at_most("X6 start residual / |f_eff(t0)|", inf_norm(&r) / f0, 1e-12);
+    // X7.
+    let ga = Method::GeneralisedAlpha { rho_inf: 0.8 };
+    let (mut whole, _) = osc_integrator(&x, 40, 80, 0.05, ga, 1);
+    whole.start(0.0, &vec![0.0; nn], &vec![0.0; nn]).unwrap();
+    let (_, unsplit) = history(&mut whole, 80);
+    let (mut first, _) = osc_integrator(&x, 40, 80, 0.05, ga, 1);
+    first.start(0.0, &vec![0.0; nn], &vec![0.0; nn]).unwrap();
+    first.run(29).unwrap();
+    let bytes = first.state().unwrap().to_bytes();
+    let (mut second, _) = osc_integrator(&x, 40, 80, 0.05, ga, 1);
+    second.restore(TransientState::from_bytes(&bytes).unwrap()).unwrap();
+    let (_, tail) = history(&mut second, 51);
+    let equal = tail.len() == 52 && tail.iter().zip(&unsplit[29..]).all(|(a, b)| same_bits(a, b));
+    ch.holds("X7 split after 29 of 80 steps", equal, "bit-equal");
+    let (mut eight, _) = osc_integrator(&x, 40, 80, 0.05, ga, 8);
+    eight.start(0.0, &vec![0.0; nn], &vec![0.0; nn]).unwrap();
+    let (_, s8) = history(&mut eight, 80);
+    let equal8 = s8.len() == unsplit.len() && s8.iter().zip(&unsplit).all(|(a, b)| same_bits(a, b));
+    ch.holds("X7 threads 1 and 8", equal8, "bit-equal");
+    ch.finish();
+}
+
 // ------------------------------------------------------------------------------------------------------- Q1, Q2
 
 #[test]
@@ -481,7 +603,7 @@ fn q1_q2_refusals_and_the_dispatch() {
     let o = TransientOptions::new(dt);
     let table = base_table(0.5 * x.omega, dt, 40);
     let nd = x.moved[0];
-    let on = |p: Vec<Prescribed>| motion_history(p, table.clone());
+    let on = |p: Vec<Prescribed>| MotionHistory::new(p, table.clone());
     let (ok, msg) = refused_with(
         Integrator::with_motion(&x.model, &[], &[on(vec![Prescribed::new(nd, 1, Y_AMP)])], &o),
         "motion history",

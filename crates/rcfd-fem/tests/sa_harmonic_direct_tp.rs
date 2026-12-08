@@ -3,14 +3,16 @@
 //! ADR 0448 (amendment 2) with R9 superseded.
 
 mod common;
-use rcfd_fem::assemble;
+use common::key_of;
+use rcfd_fem::assemble::stiffness as stiffness_with;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::geometric::{geometric_stiffness, Prestress};
 use rcfd_fem::harmonic::{HarmonicLoad, HarmonicOptions, HarmonicResponse, HarmonicSolver, ModalBasis, ModalDamping};
-use rcfd_fem::harmonic_direct::{Dashpot, DirectHarmonic, DirectHarmonicOptions, LossFactor};
-use rcfd_fem::mass::consistent;
+use rcfd_fem::harmonic_direct::{BaseMotion, Dashpot, DirectHarmonic, DirectHarmonicOptions, LossFactor, ModulusTable};
+use rcfd_fem::mass::consistent as consistent_with;
 use rcfd_fem::mpc::{add_supports, transformation};
-use rcfd_fem::{Constraint, ElasticSupport, ElementKind, Material, SolidMesh, SolidModel};
+use rcfd_fem::solve::DirectFactor;
+use rcfd_fem::{Constraint, ElasticSupport, ElementKind, LinearTerm, Material, SolidMesh, SolidModel};
 use rcfd_linalg::complex::C64;
 use rcfd_linalg::eigen::generalized_eigen_dense;
 use rcfd_linalg::CsrMatrix;
@@ -63,6 +65,16 @@ impl Checks {
     }
     fn finish(self) {
         assert!(self.0.is_empty(), "missed: {:?}", self.0);
+    }
+}
+
+fn refused<T>(c: &mut Checks, name: &str, r: rcfd_fem::Result<T>, key: &str, contains: &str) {
+    match r {
+        Ok(_) => c.holds(name, false, "accepted"),
+        Err(e) => {
+            let m = e.to_string();
+            c.holds(name, key_of(&e) == Some(key) && m.contains(contains), &m);
+        }
     }
 }
 
@@ -137,6 +149,10 @@ fn bar_on(mesh: SolidMesh) -> SolidModel {
     m.add_material("all", steel(E_MOD, 0.0)).unwrap();
     hold_bar(&mut m);
     m
+}
+
+fn bar_with(cells: usize) -> SolidModel {
+    bar_on(hex_box([0.0; 3], [L, B, B], [cells, 1, 1]).unwrap())
 }
 
 fn sprung_bar() -> SolidModel {
@@ -278,7 +294,7 @@ fn c_load(model: &SolidModel, with_junction_load: bool) -> HarmonicLoad {
 
 /// `K + K_s (+ K_sigma)` on the stiffness pattern.
 fn stiffness(model: &SolidModel, prestress: Option<&Prestress>) -> CsrMatrix {
-    let mut k = assemble::stiffness(model, Some(1)).unwrap();
+    let mut k = stiffness_with(model, Some(1)).unwrap();
     add_supports(&mut k, model).unwrap();
     if let Some(p) = prestress {
         let kg = geometric_stiffness(model, p, Some(1)).unwrap();
@@ -294,7 +310,7 @@ fn stiffness(model: &SolidModel, prestress: Option<&Prestress>) -> CsrMatrix {
 fn all_modes(model: &SolidModel, prestress: Option<&Prestress>) -> ModalBasis {
     let tr = transformation(model, &[]).unwrap();
     let k = stiffness(model, prestress);
-    let m = consistent(model, Some(1)).unwrap();
+    let m = consistent_with(model, Some(1)).unwrap();
     let zero = vec![0.0; tr.n_unknowns()];
     let (kr, _) = tr.reduce(&k, &zero).unwrap();
     let (mr, _) = tr.reduce(&m, &zero).unwrap();
@@ -364,12 +380,7 @@ fn rs2_options(model: &SolidModel, wc: f64) -> DirectHarmonicOptions {
     DirectHarmonicOptions::new()
         .loss_factor("all", LossFactor::Constant(ETA))
         .rayleigh(0.02 * wc, 0.02 / wc)
-        .dashpot(Dashpot {
-            node: junction_node(model),
-            other: None,
-            component: 1,
-            c: 1e3,
-        })
+        .dashpot(Dashpot::ground(junction_node(model), 1, 1e3))
 }
 
 // ------------------------------------------------------------------------------------------------------------ checks
@@ -405,12 +416,7 @@ fn k1_fd1_n2_spring_and_foundation_against_the_chain() {
     let cdash = 0.1 * A * (E_MOD * RHO).sqrt();
     let mut o = DirectHarmonicOptions::new();
     for &a in model.mesh().node_set("xmax").unwrap() {
-        o = o.dashpot(Dashpot {
-            node: a,
-            other: None,
-            component: 0,
-            c: cdash / 4.0,
-        });
+        o = o.dashpot(Dashpot::ground(a, 0, cdash / 4.0));
     }
     let dashed = DirectHarmonic::new(&model, &o).unwrap();
     let r = dashed.response(&load, w1()).unwrap();
@@ -519,7 +525,7 @@ fn rs2_n3_ry1_rigid_set_cantilever_and_rayleigh() {
     for (tag, f) in [("a", 0.5), ("b", 1.0), ("c", 1.7), ("d", 2.5)] {
         let w = f * wc;
         let xd = direct.response(&load, w).unwrap();
-        let xm = ms_solver.sweep(&load, &[w]).map(|mut v| v.remove(0)).unwrap();
+        let xm = ms_solver.response(&load, w).unwrap();
         c.at_most(&format!("RY1{tag} Rayleigh at {f} w_1"), e_same(&xd, &xm), 1e-8);
     }
     c.finish();
@@ -540,7 +546,7 @@ fn p1_p3_z1_n1_prestress() {
     for (tag, f) in [("a", 0.5), ("b", 1.7), ("c", 2.5)] {
         let w = f * wp;
         let xd = direct.response(&load, w).unwrap();
-        let xm = ms.sweep(&load, &[w]).map(|mut v| v.remove(0)).unwrap();
+        let xm = ms.response(&load, w).unwrap();
         c.at_most(
             &format!("P1{tag} pre-stressed undamped at {f} w_1"),
             e_same(&xd, &xm),
@@ -572,10 +578,7 @@ fn p1_p3_z1_n1_prestress() {
         let w = f * wp;
         c.at_most(
             &format!("P3{tag} pre-stressed Rayleigh at {f} w_1"),
-            e_same(
-                &dr.response(&load, w).unwrap(),
-                &mr.sweep(&load, &[w]).map(|mut v| v.remove(0)).unwrap(),
-            ),
+            e_same(&dr.response(&load, w).unwrap(), &mr.response(&load, w).unwrap()),
             1e-8,
         );
     }
@@ -605,7 +608,7 @@ fn p2_prestress_on_the_transformation_path() {
     for (tag, f) in [("a", 0.5), ("b", 1.7), ("c", 2.5)] {
         let w = f * wp;
         let xd = direct.response(&load, w).unwrap();
-        let xm = ms.sweep(&load, &[w]).map(|mut v| v.remove(0)).unwrap();
+        let xm = ms.response(&load, w).unwrap();
         c.at_most(
             &format!("P2{tag} pre-stressed, rigid set and spring, at {f} w_1"),
             e_same(&xd, &xm),
@@ -664,6 +667,188 @@ fn t1_threads_give_the_same_bits() {
     c.finish();
 }
 
+#[test]
+fn rt1_to_rt5_refusals_of_the_transformation_path() {
+    let mut c = Checks::new();
+    let mm = merged();
+    let s = DirectHarmonic::new(&mm, &DirectHarmonicOptions::new()).unwrap();
+    let mut base = BaseMotion::new();
+    base.add(mm.mesh().node_set("xmin").unwrap()[0], 0, C64::ONE);
+    refused(
+        &mut c,
+        "RT1 base motion on the transformation path",
+        s.response_with_base(&c_load(&mm, false), &base, 1e3),
+        "base motion",
+        "transformation path",
+    );
+    refused(
+        &mut c,
+        "RT2 supernodal factor on the transformation path",
+        DirectHarmonic::new(
+            &mm,
+            &DirectHarmonicOptions::new().factor(DirectFactor::SupernodalNestedDissection),
+        ),
+        "solver",
+        "transformation path",
+    );
+    let mut cyc = cantilever();
+    cyc.add_constraint(Constraint::cyclic("ymin", "ymax", [1.0, 0.0, 0.0], [0.0, 0.0, 0.0], 4))
+        .unwrap();
+    refused(
+        &mut c,
+        "RT3 cyclic constraint",
+        DirectHarmonic::new(&cyc, &DirectHarmonicOptions::new()),
+        "constraint",
+        "Cyclic",
+    );
+    let mut lin = cantilever();
+    let node = lin.mesh().node_set("xmax").unwrap()[0];
+    lin.add_constraint(Constraint::linear(vec![LinearTerm::new(node, 1, 1.0)], 1e-3))
+        .unwrap();
+    refused(
+        &mut c,
+        "RT4 non-zero linear value",
+        DirectHarmonic::new(&lin, &DirectHarmonicOptions::new()),
+        "constraint",
+        "takes zero values only",
+    );
+    let other = Prestress::uniform(&bar_with(10), [SIGMA, 0.0, 0.0, 0.0, 0.0, 0.0]).unwrap();
+    let r = DirectHarmonic::new(&cantilever(), &DirectHarmonicOptions::new().prestress(other));
+    c.holds(
+        "RT5 a pre-stress of another model",
+        r.is_err(),
+        &match r {
+            Ok(_) => "accepted".to_string(),
+            Err(e) => e.to_string(),
+        },
+    );
+    c.finish();
+}
+
+// ADR 0543 D7: the rows of `r1_to_r11_refusals_amended` (ADR 0448 amendment 2), R9 superseded by R9'.
+#[test]
+fn r1_to_r11_refusals_f528() {
+    let mut c = Checks::new();
+    let model = bar_with(10);
+    let load = bar_tip_load(&model);
+    refused(
+        &mut c,
+        "R1 negative loss factor",
+        DirectHarmonic::new(
+            &model,
+            &DirectHarmonicOptions::new().loss_factor("all", LossFactor::Constant(-0.1)),
+        ),
+        "loss factor",
+        "'all'",
+    );
+    refused(
+        &mut c,
+        "R2 loss factor on a set without material",
+        DirectHarmonic::new(
+            &model,
+            &DirectHarmonicOptions::new().loss_factor("nosuch", LossFactor::Constant(0.1)),
+        ),
+        "loss factor",
+        "nosuch",
+    );
+    refused(
+        &mut c,
+        "R3 table not ascending",
+        ModulusTable::new(vec![10.0, 5.0], vec![E_MOD, E_MOD], vec![0.0, 0.0]),
+        "modulus table",
+        "5e0",
+    );
+    let short = ModulusTable::new(vec![0.0, 100.0], vec![E_MOD, E_MOD], vec![0.0, 0.0]).unwrap();
+    let st = DirectHarmonic::new(
+        &model,
+        &DirectHarmonicOptions::new().loss_factor("all", LossFactor::Table(short)),
+    )
+    .unwrap();
+    let w = w1();
+    refused(
+        &mut c,
+        "R4 frequency outside the table",
+        st.response(&load, w),
+        "modulus table",
+        &format!("{:e}", w / (2.0 * PI)),
+    );
+    refused(
+        &mut c,
+        "R5 dashpot on a missing node",
+        DirectHarmonic::new(
+            &model,
+            &DirectHarmonicOptions::new().dashpot(Dashpot::ground(99_999, 0, 1.0)),
+        ),
+        "dashpot",
+        "dashpot 0",
+    );
+    refused(
+        &mut c,
+        "R6 negative dashpot",
+        DirectHarmonic::new(
+            &model,
+            &DirectHarmonicOptions::new().dashpot(Dashpot::ground(0, 0, -1.0)),
+        ),
+        "dashpot",
+        "dashpot 0",
+    );
+    let plain = DirectHarmonic::new(&model, &DirectHarmonicOptions::new()).unwrap();
+    let tip_node = model.mesh().node_set("xmax").unwrap()[0];
+    let mut free_base = BaseMotion::new();
+    free_base.add(tip_node, 0, C64::ONE);
+    refused(
+        &mut c,
+        "R7 base motion on a free equation",
+        plain.response_with_base(&load, &free_base, 0.5 * w1()),
+        "base motion",
+        &format!("node {tip_node} component 0"),
+    );
+    let mut moved = bar_with(10);
+    moved.add_constraint(Constraint::displacement("xmax", 0, 1e-3)).unwrap();
+    refused(
+        &mut c,
+        "R8b non-zero prescribed value (amendment 2)",
+        DirectHarmonic::new(&moved, &DirectHarmonicOptions::new()),
+        "constraint",
+        "prescribed value",
+    );
+    let mut sprung = bar_with(10);
+    sprung
+        .add_support(ElasticSupport::nodal_spring("xmax", 0, 1e6))
+        .unwrap();
+    let ok = DirectHarmonic::new(&sprung, &DirectHarmonicOptions::new())
+        .and_then(|s| s.response(&bar_tip_load(&sprung), 0.5 * w1()));
+    match ok {
+        Ok(r) => {
+            let finite = r.re.iter().chain(&r.im).all(|v| v.is_finite());
+            c.holds("R9' elastic support accepted (ADR 0543)", finite, "accepted, finite");
+        }
+        Err(e) => c.holds("R9' elastic support accepted (ADR 0543)", false, &e.to_string()),
+    }
+    refused(
+        &mut c,
+        "R10 negative frequency",
+        plain.response(&load, -1.0),
+        "frequency",
+        "-1e0",
+    );
+    refused(
+        &mut c,
+        "R10 non-finite frequency",
+        plain.response(&load, f64::NAN),
+        "frequency",
+        "NaN",
+    );
+    refused(
+        &mut c,
+        "R11 load of the wrong length",
+        plain.response(&HarmonicLoad::real(vec![0.0; 3]).unwrap(), 1.0),
+        "harmonic load",
+        "length 3",
+    );
+    c.finish();
+}
+
 // ADR 0543 amendment 1: RY2, a load on the dependent junction node against F-399 with every mode.
 #[test]
 fn ry2_load_on_a_dependent_unknown() {
@@ -685,7 +870,7 @@ fn ry2_load_on_a_dependent_unknown() {
     for (tag, f) in [("a", 0.5), ("b", 1.7)] {
         let w = f * wc;
         let xd = direct.response(&load, w).unwrap();
-        let xm = ms.sweep(&load, &[w]).map(|mut v| v.remove(0)).unwrap();
+        let xm = ms.response(&load, w).unwrap();
         c.at_most(
             &format!("RY2{tag} load on J, Rayleigh at {f} w_1"),
             e_same(&xd, &xm),

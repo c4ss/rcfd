@@ -6,12 +6,13 @@ mod common;
 use common::same_bits;
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::builders::hex_box;
-use rcfd_fem::cyclic::{modal_analysis_harmonic, HarmonicModes};
+use rcfd_fem::cyclic::{full_rotor, modal_analysis_harmonic, HarmonicModes};
 use rcfd_fem::hex20::upgrade_to_hex20_mapped;
 use rcfd_fem::modal::ModalOptions;
-use rcfd_fem::rotating::{HarmonicSpeedModes, RotatingOptions, RotatingSector};
+use rcfd_fem::rotating::{HarmonicSpeedModes, RotatingOptions, RotatingPart, RotatingSector, SpeedModes};
 use rcfd_fem::{Constraint, Material, SolidMesh, SolidModel};
 use rcfd_linalg::eigen::Shift;
+use rcfd_linalg::CsrMatrix;
 use std::f64::consts::PI;
 
 const E: f64 = 2.0e11;
@@ -59,9 +60,24 @@ fn model_on(mesh: SolidMesh) -> SolidModel {
     m
 }
 
+fn clamp(m: &mut SolidModel, set: &str) {
+    for c in 0..3 {
+        m.add_constraint(Constraint::displacement(set, c, 0.0)).unwrap();
+    }
+}
+
 /// The free sector F: D with only its cyclic constraint.
 fn f_sector() -> SolidModel {
     let mut m = model_on(d_mesh());
+    m.add_constraint(Constraint::cyclic("ymin", "ymax", AXIS, [0.0; 3], N))
+        .unwrap();
+    m
+}
+
+/// The clamped sector D (`xmin` clamped).
+fn d_sector() -> SolidModel {
+    let mut m = model_on(d_mesh());
+    clamp(&mut m, "xmin");
     m.add_constraint(Constraint::cyclic("ymin", "ymax", AXIS, [0.0; 3], N))
         .unwrap();
     m
@@ -78,6 +94,12 @@ fn options(modes: usize) -> RotatingOptions {
     RotatingOptions::new(modes)
         .modal(equivalence_options(modes))
         .stress_stiffening(false)
+}
+
+fn quad(a: &CsrMatrix, x: &[f64]) -> f64 {
+    let mut y = vec![0.0; a.n];
+    a.matvec(x, &mut y);
+    x.iter().zip(&y).map(|(p, q)| p * q).sum()
 }
 
 fn identical(h: &HarmonicModes, r: &HarmonicModes) -> bool {
@@ -100,6 +122,91 @@ fn identical(h: &HarmonicModes, r: &HarmonicModes) -> bool {
 }
 
 // ------------------------------------------------------------------------------------------------------------ Q0 to Q3, NQ
+
+#[test]
+fn q1_q3_pair_family_loss_count() {
+    let mut ch = Checks::new();
+    let sector = d_sector();
+    let rs = RotatingSector::new(&sector, &options(MODES)).unwrap();
+    let part = rs.part();
+    // Omega_P: ADR 0407's loss speed restricted to the pair families k = 1 .. 5, spin softening only.
+    let mut best: Option<(f64, usize)> = None;
+    for k in 1..N / 2 {
+        let h = modal_analysis_harmonic(&sector, &[], k, &equivalence_options(MODES)).unwrap();
+        assert_eq!(h.multiplicity, 2, "defective set-up: index {k} is not a pair");
+        for (i, phi) in h.modes.iter().enumerate() {
+            let m = quad(part.mass(), &phi.cos) + quad(part.mass(), &phi.sin);
+            let p = (quad(part.spin_softening(), &phi.cos) + quad(part.spin_softening(), &phi.sin)) / m;
+            let l = h.eigenvalues[i];
+            if p > 0.0 && best.map_or(true, |(v, _)| l / p < v) {
+                best = Some((l / p, k));
+            }
+        }
+    }
+    let (v, k_p) = best.expect("defective set-up: no pair mode with p > 0");
+    let w_p = (2.0 * v).sqrt();
+    assert!(w_p.is_finite() && w_p > 0.0, "defective set-up: Omega_P = {w_p}");
+    println!("Omega_P = {w_p:.9e} rad/s, k_P = {k_p}");
+    let mut sum = 0usize;
+    let mut halved = 0usize;
+    let mut even = true;
+    let mut q0 = false;
+    let mut q1 = false;
+    for k in 0..=N / 2 {
+        match rs.modes(k, w_p).unwrap() {
+            HarmonicSpeedModes::Modes(h) => {
+                println!("Omega_P k = {k}: modes, f = {:?} Hz", h.frequencies);
+            }
+            HarmonicSpeedModes::LossOfStiffness(l) => {
+                println!("Omega_P k = {k}: loss {l:?}");
+                let neg = l
+                    .loss
+                    .negative
+                    .expect("defective set-up: a zero pivot at Omega_P (no count)");
+                sum += neg;
+                halved += if l.multiplicity == 2 { neg / 2 } else { neg };
+                if (1..N / 2).contains(&k) && neg % 2 != 0 {
+                    even = false;
+                }
+                if k == k_p {
+                    q0 = l.harmonic == k_p && l.multiplicity == 2 && l.loss.speed.to_bits() == w_p.to_bits();
+                    q1 = neg >= 2 && neg % 2 == 0;
+                }
+            }
+        }
+    }
+    ch.holds(
+        "Q0",
+        (1..N / 2).contains(&k_p) && q0,
+        "index k_P (a pair) reports a loss of stiffness with its index, multiplicity 2 and the speed's bits",
+    );
+    ch.holds("Q1", q1, "the count of index k_P is even and at least 2");
+    let rotor = full_rotor(&sector).unwrap();
+    let mut full = model_on(rotor.mesh().clone());
+    clamp(&mut full, "xmin");
+    let fp = RotatingPart::new(&full, AXIS, [0.0; 3], &options(MODES)).unwrap();
+    let full_neg = match fp.modes(w_p).unwrap() {
+        SpeedModes::LossOfStiffness(l) => l.negative,
+        SpeedModes::Modes(_) => Some(0),
+    };
+    println!("Q2: full rotor negative count {full_neg:?}, sum over the indices {sum}, halved pair counts {halved}");
+    assert!(
+        full_neg.is_some(),
+        "defective set-up: a zero pivot of the full rotor at Omega_P"
+    );
+    ch.holds(
+        "Q2",
+        full_neg == Some(sum),
+        "full negative count = sum of the index counts",
+    );
+    ch.holds("Q3", even, "every pair count is even");
+    ch.holds(
+        "NQ",
+        full_neg != Some(halved),
+        "the sum with the pair counts halved differs from the full count",
+    );
+    ch.finish();
+}
 
 // ------------------------------------------------------------------------------------------------------------ Z0, Z1, NZ
 

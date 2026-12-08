@@ -21,8 +21,10 @@
 //! (second order), so a motion table covers one step beyond each end of the run. A model without these features runs
 //! the lines unchanged.
 //!
-//! The orthotropic and the tabulated material on solid elements, both paths, through the per-point stiffness (a table
-//! at the model's temperature field); not with a cyclic constraint.
+//! ADR 0459 (F-542): the orthotropic and the tabulated material of ADR 0452 on solid elements, both paths, through the
+//! per-point stiffness (a table at the model's temperature field); not with a cyclic constraint.
+//!
+//! ADR 0798 (F-630): with [`TransientOptions::shells`] Shell4 and Shell3 on both paths; without it they are refused.
 
 use crate::assemble::point_stiffness;
 use crate::constraint::{prescribed_equations, reduce, Prescribed};
@@ -107,6 +109,24 @@ pub struct Rayleigh {
 }
 
 impl Rayleigh {
+    /// The coefficients giving the damping ratio `zeta` at the two circular frequencies `omega_1` and `omega_2`:
+    /// `alpha_R = 2 zeta w1 w2/(w1 + w2)`, `beta_R = 2 zeta/(w1 + w2)`; with `w1 = w2 = w`, `zeta w` and `zeta/w`.
+    pub fn from_ratio(zeta: f64, omega_1: f64, omega_2: f64) -> Result<Rayleigh> {
+        if !(zeta.is_finite() && zeta >= 0.0 && omega_1 > 0.0 && omega_2 > 0.0 && (omega_1 + omega_2).is_finite()) {
+            return Err(invalid(
+                "damping",
+                format!(
+                    "ratio {zeta:e} must be finite and >= 0, frequencies {omega_1:e} and {omega_2:e} finite and > 0"
+                ),
+            ));
+        }
+        let s = omega_1 + omega_2;
+        Ok(Rayleigh {
+            mass: 2.0 * zeta * omega_1 * omega_2 / s,
+            stiffness: 2.0 * zeta / s,
+        })
+    }
+
     fn check(&self) -> Result<()> {
         let ok = |x: f64| x.is_finite() && x >= 0.0;
         if !(ok(self.mass) && ok(self.stiffness)) {
@@ -222,7 +242,12 @@ pub struct MotionHistory {
     pub table: LoadTable,
 }
 
-impl MotionHistory {}
+impl MotionHistory {
+    /// Node components with amplitudes scaled by a table.
+    pub fn new(prescribed: Vec<Prescribed>, table: LoadTable) -> MotionHistory {
+        MotionHistory { prescribed, table }
+    }
+}
 
 /// One motion history on the transformation: `g_j` (all `N` unknowns) and the reduced patterns `T^T K g_j`, `T^T M g_j`,
 /// `T^T C g_j`.
@@ -274,6 +299,8 @@ pub struct TransientOptions {
     pub damping: Option<Rayleigh>,
     /// Worker threads of the assembly (`None`: the available parallelism); the result does not depend on it.
     pub threads: Option<usize>,
+    /// Take Shell4 and Shell3 blocks (ADR 0798 D1; default `false`: refused as before).
+    pub shells: bool,
 }
 
 impl TransientOptions {
@@ -284,11 +311,17 @@ impl TransientOptions {
             time_step,
             damping: None,
             threads: None,
+            shells: false,
         }
     }
     /// The same options with a method.
     pub fn method(mut self, method: Method) -> TransientOptions {
         self.method = method;
+        self
+    }
+    /// The same options with Shell4 and Shell3 blocks taken (ADR 0798 D1).
+    pub fn shells(mut self, on: bool) -> TransientOptions {
+        self.shells = on;
         self
     }
     /// The same options with Rayleigh damping.
@@ -351,6 +384,41 @@ impl TransientState {
         }
         b
     }
+
+    /// The state from [`TransientState::to_bytes`]; refuses a wrong magic or a wrong length.
+    pub fn from_bytes(bytes: &[u8]) -> Result<TransientState> {
+        if bytes.len() < 24 || &bytes[..8] != MAGIC {
+            return Err(state_error(
+                "not a saved transient state (magic RCFDTRS1 missing)".to_string(),
+            ));
+        }
+        let word = |i: usize| -> u64 {
+            let mut w = [0u8; 8];
+            w.copy_from_slice(&bytes[8 * i..8 * i + 8]);
+            u64::from_le_bytes(w)
+        };
+        let n = word(1);
+        let expected = (n as u128) * 24 + 72;
+        if bytes.len() as u128 != expected {
+            return Err(state_error(format!(
+                "{} bytes for a state of {n} unknowns (expected {expected})",
+                bytes.len()
+            )));
+        }
+        let n = n as usize;
+        let step = word(2);
+        let f = |i: usize| f64::from_bits(word(i));
+        let vec_at = |start: usize| (0..n).map(|k| f(start + k)).collect::<Vec<f64>>();
+        Ok(TransientState {
+            t0: f(3),
+            dt: f(4),
+            parameters: [f(5), f(6), f(7), f(8)],
+            step,
+            u: vec_at(9),
+            v: vec_at(9 + n),
+            a: vec_at(9 + 2 * n),
+        })
+    }
 }
 
 /// The time integrator of a linear model.
@@ -370,9 +438,14 @@ pub struct Integrator {
     motion: Option<MotionPath>,
 }
 
-/// The model check of both paths: solid elements and, with the shells option, Shell4 and Shell3.
-fn check_entry(model: &SolidModel) -> Result<()> {
-    model.check_supported(crate::model::ElementScope::SolidsMaterials)?;
+/// The model check of both paths (ADR 0459 D1, D3): solid elements and, with the shells option, Shell4 and Shell3 (ADR 0798
+/// D1).
+fn check_entry(model: &SolidModel, options: &TransientOptions) -> Result<()> {
+    if options.shells {
+        model.check_supported(crate::model::ElementScope::ShellsMaterials)?;
+    } else {
+        model.check_supported(crate::model::ElementScope::SolidsMaterials)?;
+    }
     crate::mat_ortho::refuse_with_cyclic(model)
 }
 
@@ -434,8 +507,12 @@ impl Integrator {
     ) -> Result<Integrator> {
         check_time_step(options.time_step)?;
         model.validate()?;
-        // Solid elements, also of the orthotropic and the tabulated material; not with a cyclic constraint.
-        check_entry(model)?;
+        // ADR 0459 D1, D3: solid elements, also of the orthotropic and the tabulated material; not with a cyclic constraint.
+        check_entry(model, options)?;
+        if options.shells {
+            // ADR 0798 D3: shells with a cyclic constraint only with the constraint's own option.
+            crate::mpc::check_transformation_model(model)?;
+        }
         let parameters = options.method.parameters()?;
         let damping = options.damping.unwrap_or(Rayleigh {
             mass: 0.0,
@@ -590,7 +667,7 @@ impl Integrator {
         check_time_step(options.time_step)?;
         model.validate()?;
         // ADR 0459 D1, D3, as on the transformation.
-        check_entry(model)?;
+        check_entry(model, options)?;
         let dofs = model.dof_map();
         let fixed = prescribed_equations(model, &[])?;
         if let Some(&(eq, v)) = fixed.iter().find(|&&(_, v)| v != 0.0) {
@@ -898,6 +975,31 @@ impl Integrator {
             }
         };
         self.begin(t0, u, v)
+    }
+
+    /// Starts at `t0` from the reduced displacement and velocity (one value per entry of [`Integrator::free`]); the
+    /// acceleration solves `M a0 = f(t0) - C v0 - K u0`.
+    pub fn start_reduced(&mut self, t0: f64, q0: &[f64], qdot0: &[f64]) -> Result<()> {
+        if !t0.is_finite() {
+            return Err(invalid("initial state", format!("start time {t0:e} is not finite")));
+        }
+        let n = self.free.len();
+        for (key, x) in [("initial displacement", q0), ("initial velocity", qdot0)] {
+            if x.len() != n {
+                return Err(FemError::FieldLength {
+                    key,
+                    expected: n,
+                    found: x.len(),
+                });
+            }
+            if let Some(e) = x.iter().position(|v| !v.is_finite()) {
+                return Err(invalid(
+                    "initial state",
+                    format!("{key} {:e} at reduced unknown {e} is not finite", x[e]),
+                ));
+            }
+        }
+        self.begin(t0, q0.to_vec(), qdot0.to_vec())
     }
 
     fn begin(&mut self, t0: f64, u: Vec<f64>, v: Vec<f64>) -> Result<()> {

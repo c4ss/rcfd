@@ -9,7 +9,8 @@ use rcfd_fem::assemble::stiffness;
 use rcfd_fem::buckling::{factors, BucklingOptions};
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::constraint::Prescribed;
-use rcfd_fem::geometric::{prestressed_modes, Prestress};
+use rcfd_fem::damped::{damped_modes, DampedOptions};
+use rcfd_fem::geometric::{geometric_stiffness, prestressed_modes, Prestress};
 use rcfd_fem::hex20::upgrade_to_hex20;
 use rcfd_fem::loads::NodalForceAt;
 use rcfd_fem::mass::consistent;
@@ -20,6 +21,7 @@ use rcfd_fem::modal::{modal_analysis, modal_analysis_with, ModalOptions, ModalRe
 use rcfd_fem::model::{ElasticSupport, LinearTerm};
 use rcfd_fem::mpc::{modal_analysis_mpc, solve_static_mpc};
 use rcfd_fem::nonlinear::{solve, NewtonOptions};
+use rcfd_fem::rotating::{RotatingOptions, RotatingPart};
 use rcfd_fem::solve::{solve_static, solve_static_with, CgPreconditioner, StaticOptions, StaticSolver};
 use rcfd_fem::transient::{Integrator, TransientOptions};
 use rcfd_fem::{BlockProperty, Constraint, ElementKind, FemError, Load, Material, SolidMesh, SolidModel};
@@ -609,6 +611,80 @@ fn r1_r2_paths_after_f537() {
         "R2 Shell4 with Orthotropic refused",
         ok,
         &format!("{:?}", r2.as_ref().err()),
+    );
+    c.finish();
+}
+
+#[test]
+#[ignore = "record of ADR 0457: ADR 0459 (F-542) opened buckling::factors, Integrator::new and RotatingPart::new to Orthotropic and Tabulated, retiring their rows; continued in r3_paths_not_opened_after_f542 of sa_ortho_rotating.rs (ADR 0291 pattern, maintainer standing decision)"]
+fn r3_paths_not_opened() {
+    let mut c = Checks::new();
+    let steel = Material::isotropic_elastic(2.0e11, 0.3, 7850.0, 0.0).unwrap();
+    let twin = cantilever_with(steel.clone(), false);
+    let prestress = Prestress::uniform(&twin, [-1e6, 0.0, 0.0, 0.0, 0.0, 0.0]).unwrap();
+    let table = Material::tabulated(steel, vec![200.0, 600.0], vec![("e".to_string(), vec![2.0e11, 1.8e11])]).unwrap();
+    for (mat, name) in [(ortho(fixed(I3)), "Orthotropic"), (table, "Tabulated")] {
+        let m = cantilever_with(mat, true);
+        let refused: Vec<(&str, rcfd_fem::Result<()>)> = vec![
+            ("stiffness", stiffness(&m, None).map(|_| ())),
+            (
+                "geometric_stiffness",
+                geometric_stiffness(&m, &prestress, None).map(|_| ()),
+            ),
+            (
+                "buckling::factors",
+                factors(&m, &prestress, &BucklingOptions::new(1)).map(|_| ()),
+            ),
+            (
+                "nonlinear::solve",
+                solve(&m, &[], &[], &NewtonOptions::new(1)).map(|_| ()),
+            ),
+            (
+                "Integrator::new",
+                Integrator::new(&m, &[], &TransientOptions::new(1e-4)).map(|_| ()),
+            ),
+            ("damped_modes", damped_modes(&m, &DampedOptions::new(2)).map(|_| ())),
+            (
+                "RotatingPart::new",
+                RotatingPart::new(&m, [1.0, 0.0, 0.0], [0.0; 3], &RotatingOptions::new(2)).map(|_| ()),
+            ),
+        ];
+        for (entry, r) in refused {
+            c.holds(
+                &format!("R3 {name} {entry} refused"),
+                refusal(&r, name),
+                &format!("{:?}", r.err()),
+            );
+        }
+    }
+    let (s, pres) = shell_plate(ortho(fixed(I3)));
+    let rs = modal_analysis_with(&s, &pres, &ModalOptions::new(2));
+    let ok = matches!(&rs, Err(FemError::NotYetSupported { item: "material", variant: "Orthotropic", location, package })
+        if location.starts_with("element 0") && location.contains("Shell4") && *package == FOLLOW_UP);
+    c.holds(
+        "R3 Shell4 modal with Orthotropic refused",
+        ok,
+        &format!("{:?}", rs.as_ref().err()),
+    );
+    let mut cy = tr_block(ortho(fixed(I3)), Field::None, false, false);
+    cy.add_constraint(Constraint::cyclic("ymin", "ymax", [0.0, 0.0, 1.0], [0.0; 3], 4))
+        .unwrap();
+    let j = cy.constraints().len() - 1;
+    let rc = modal_analysis_with(&cy, &[], &ModalOptions::new(2));
+    let want = format!("material 0, element set 'all', with the cyclic constraint {j}");
+    let ok = matches!(&rc, Err(FemError::NotYetSupported { item: "material", variant: "Orthotropic", location, package })
+        if *location == want && *package == FOLLOW_UP);
+    c.holds(
+        "R3 cyclic constraint with Orthotropic refused",
+        ok,
+        &format!("{:?}", rc.as_ref().err()),
+    );
+    let nt = block(tab(), Field::None);
+    let rt = modal_analysis(&nt, &ModalOptions::new(2));
+    c.holds(
+        "R3 Tabulated without a temperature field refused (temperature)",
+        matches!(&rt, Err(FemError::InvalidValue { key: "temperature", .. })),
+        &format!("{:?}", rt.as_ref().err()),
     );
     c.finish();
 }

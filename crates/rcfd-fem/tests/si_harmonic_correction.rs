@@ -133,6 +133,14 @@ fn rel_over_equations(x: &HarmonicResponse, y: &[f64]) -> f64 {
     num / den
 }
 
+/// `max_j |X_j - Y_j| / max_j |Y_j|` of two complex responses.
+fn rel_between(x: &HarmonicResponse, y: &HarmonicResponse) -> f64 {
+    let n = y.re.len();
+    let num = (0..n).fold(0.0f64, |m, j| m.max((x.re[j] - y.re[j]).hypot(x.im[j] - y.im[j])));
+    let den = (0..n).fold(0.0f64, |m, j| m.max(y.amplitude(j)));
+    num / den
+}
+
 fn bits(r: &HarmonicResponse) -> Vec<u64> {
     r.re.iter().chain(&r.im).map(|v| v.to_bits()).collect()
 }
@@ -279,8 +287,8 @@ fn a1_a2_c1_c2_c3_free_free_bar_inertia_relief() {
         let scale = 1.0 / (ea * k);
         let u_tip = -(k * 1.0).cos() / (k * 1.0).sin() * scale;
         let u_far = -scale / (k * 1.0).sin();
-        let xw = with.sweep(&load, &[omega]).map(|mut v| v.remove(0)).unwrap();
-        let xn = without.sweep(&load, &[omega]).map(|mut v| v.remove(0)).unwrap();
+        let xw = with.response(&load, omega).unwrap();
+        let xn = without.response(&load, omega).unwrap();
         println!(
             "FF s = {s}: closed tip {u_tip:.6e} far {u_far:.6e}; with tip {:.6e} far {:.6e}; without tip {:.6e} far {:.6e}",
             xw.re[tip], xw.re[far], xn.re[tip], xn.re[far]
@@ -340,32 +348,26 @@ fn a3_c4_c8_spring_bar_on_the_transformation_path() {
     for s in [0.5, 1.5] {
         let omega = s * omega1;
         let direct = direct_transformation(&ks, None, &f, omega);
-        let a3 = rel_over_equations(&with.sweep(&load, &[omega]).map(|mut v| v.remove(0)).unwrap(), &direct);
+        let a3 = rel_over_equations(&with.response(&load, omega).unwrap(), &direct);
         ch.at_most(
             &format!("A3 s = {s}: against the direct dense solve, every equation"),
             a3,
             1e-3,
         );
         if s == 0.5 {
-            let n2 = rel_over_equations(
-                &without.sweep(&load, &[omega]).map(|mut v| v.remove(0)).unwrap(),
-                &direct,
-            );
+            let n2 = rel_over_equations(&without.response(&load, omega).unwrap(), &direct);
             ch.above("N2 s = 0.5: the same without the correction", n2, 1e-3);
         }
     }
     let st = solve_static_mpc(&ks, &[], &forces_of(&ks, &f), &[], &StaticOptions::default()).unwrap();
-    let c4 = rel_over_equations(
-        &with.sweep(&load, &[0.0]).map(|mut v| v.remove(0)).unwrap(),
-        st.result.displacement_values(),
-    );
+    let c4 = rel_over_equations(&with.response(&load, 0.0).unwrap(), st.result.displacement_values());
     ch.at_most("C4 omega = 0 against solve_static_mpc", c4, 1e-10);
     let omegas = [0.5 * omega1, 1.5 * omega1];
     let sw = with.sweep(&load, &omegas).unwrap();
     let same = omegas
         .iter()
         .zip(&sw)
-        .all(|(&w, r)| bits(r) == bits(&with.sweep(&load, &[w]).map(|mut v| v.remove(0)).unwrap()));
+        .all(|(&w, r)| bits(r) == bits(&with.response(&load, w).unwrap()));
     ch.holds(
         "C8 sweep against response",
         same,
@@ -392,17 +394,14 @@ fn a4_prestressed_spring_bar_on_the_transformation_path() {
     for s in [0.0, 0.5] {
         let omega = s * omega1;
         let direct = direct_transformation(&ks, Some(&p), &f, omega);
-        let a4 = rel_over_equations(&with.sweep(&load, &[omega]).map(|mut v| v.remove(0)).unwrap(), &direct);
+        let a4 = rel_over_equations(&with.response(&load, omega).unwrap(), &direct);
         ch.at_most(
             &format!("A4 s = {s}: pre-stressed, against the direct dense solve"),
             a4,
             1e-3,
         );
         if s == 0.0 {
-            let n3 = rel_over_equations(
-                &elastic.sweep(&load, &[omega]).map(|mut v| v.remove(0)).unwrap(),
-                &direct,
-            );
+            let n3 = rel_over_equations(&elastic.response(&load, omega).unwrap(), &direct);
             ch.above("N3 s = 0: the correction with the elastic K", n3, 1e-3);
         }
     }
@@ -432,7 +431,7 @@ fn a5_c5_prestressed_cantilever_plain_path() {
     for s in [0.0, 0.5] {
         let omega = s * omega1;
         let direct = direct_plain(&cp, Some(&p), &f, omega);
-        let x = with.sweep(&load, &[omega]).map(|mut v| v.remove(0)).unwrap();
+        let x = with.response(&load, omega).unwrap();
         let a5 = rel_over_equations(&x, &direct);
         ch.at_most(
             &format!("A5 s = {s}: pre-stressed, against the direct dense solve"),
@@ -441,10 +440,7 @@ fn a5_c5_prestressed_cantilever_plain_path() {
         );
         if s == 0.0 {
             ch.at_most("C5 omega = 0 against the dense (K + K_sigma)^-1 F", a5, 1e-8);
-            let n4 = rel_over_equations(
-                &elastic.sweep(&load, &[omega]).map(|mut v| v.remove(0)).unwrap(),
-                &direct,
-            );
+            let n4 = rel_over_equations(&elastic.response(&load, omega).unwrap(), &direct);
             ch.above("N4 omega = 0: the correction with the elastic K", n4, 1e-3);
         }
     }
@@ -452,6 +448,33 @@ fn a5_c5_prestressed_cantilever_plain_path() {
 }
 
 // ------------------------------------------------------------------------------------------------- SF: C6; C7
+
+#[test]
+fn c6_small_free_block_complete_basis() {
+    let mut ch = Checks::new();
+    let mut sf = SolidModel::new(hex_box([0.0; 3], [1.0, 0.5, 0.5], [2, 1, 1]).unwrap());
+    sf.add_material("all", steel()).unwrap();
+    let basis = ModalBasis::all_modes(&sf, None).unwrap();
+    let mut eig = basis.eigenvalues().to_vec();
+    eig.sort_by(f64::total_cmp);
+    println!("SF: lowest eigenvalues {:?}", &eig[..8]);
+    let omega = 0.5 * eig[6].sqrt();
+    let n = sf.dof_map().n_equations();
+    let mut f = vec![0.0; n];
+    let s14 = 14f64.sqrt();
+    for c in 0..3 {
+        f[sf.dof_map().equation(0, c).unwrap()] = (c + 1) as f64 / s14;
+    }
+    let load = HarmonicLoad::real(f).unwrap();
+    let with = HarmonicSolver::new(&sf, basis.clone(), &HarmonicOptions::default()).unwrap();
+    let without = HarmonicSolver::new(&sf, basis, &HarmonicOptions::default().static_correction(false)).unwrap();
+    let c6 = rel_between(
+        &with.response(&load, omega).unwrap(),
+        &without.response(&load, omega).unwrap(),
+    );
+    ch.at_most("C6 complete basis: with against without the correction", c6, 1e-8);
+    ch.finish();
+}
 
 #[test]
 fn c7_zero_prestress_bit_identical() {
@@ -464,8 +487,7 @@ fn c7_zero_prestress_bit_identical() {
     let zero = Prestress::uniform(&b40, [0.0; 6]).unwrap();
     let a = HarmonicSolver::new(&b40, basis.clone(), &HarmonicOptions::default()).unwrap();
     let b = HarmonicSolver::new(&b40, basis, &HarmonicOptions::default().prestress(zero)).unwrap();
-    let same = bits(&a.sweep(&load, &[omega]).map(|mut v| v.remove(0)).unwrap())
-        == bits(&b.sweep(&load, &[omega]).map(|mut v| v.remove(0)).unwrap());
+    let same = bits(&a.response(&load, omega).unwrap()) == bits(&b.response(&load, omega).unwrap());
     ch.holds(
         "C7 zero pre-stress against none",
         same,
