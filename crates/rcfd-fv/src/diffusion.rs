@@ -122,10 +122,6 @@ pub fn secondary_boundary_gradient(
 /// [`laplacian`] with optional [`GradientOptions`]; `cells` and `bvals` are the current cell and boundary-face values (read
 /// only with options, by the face-gradient correction and the limiter; the corrections are lagged). `None` is [`laplacian`];
 /// `Some(GradientOptions::default())` reproduces it to round-off.
-#[allow(
-    clippy::expect_used,
-    reason = "each expect states an invariant established earlier in this function"
-)]
 pub fn laplacian_opt(
     geom: &FvGeometry,
     gamma: &[f64],
@@ -134,6 +130,37 @@ pub fn laplacian_opt(
     cells: &[f64],
     bvals: &[f64],
     opts: Option<GradientOptions>,
+) -> FvMatrix {
+    laplacian_impl(geom, gamma, bc, grad, cells, bvals, opts, None)
+}
+
+/// [`laplacian`] without the explicit non-orthogonal correction on the faces where `face_mask` is true (internal and
+/// Dirichlet boundary faces; the matrix is unchanged). Test-only diagnostic of ADR 0175.
+#[doc(hidden)]
+pub fn laplacian_masked(
+    geom: &FvGeometry,
+    gamma: &[f64],
+    bc: &[FaceCoeffs],
+    grad: Option<&[Vec3]>,
+    face_mask: &[bool],
+) -> FvMatrix {
+    laplacian_impl(geom, gamma, bc, grad, &[], &[], None, Some(face_mask))
+}
+
+#[allow(
+    clippy::expect_used,
+    clippy::too_many_arguments,
+    reason = "each expect states an invariant established earlier in this function; the arguments of laplacian_opt and the mask"
+)]
+fn laplacian_impl(
+    geom: &FvGeometry,
+    gamma: &[f64],
+    bc: &[FaceCoeffs],
+    grad: Option<&[Vec3]>,
+    cells: &[f64],
+    bvals: &[f64],
+    opts: Option<GradientOptions>,
+    face_mask: Option<&[bool]>,
 ) -> FvMatrix {
     let ext = opts.map(|o| (cells, bvals, o));
     let limited: Option<Vec<Vec3>> = match (grad, ext) {
@@ -156,6 +183,7 @@ pub fn laplacian_opt(
     let face: Vec<(f64, f64)> = map_indexed(n_int, |f| {
         let g = gamma[f] * geom.lap_coeff[f];
         let corr = match grad {
+            Some(_) if face_mask.is_some_and(|m| m[f]) => 0.0,
             Some(gr) => {
                 let d = geom.delta[f];
                 let delta = vec3::scale(d, vec3::dot(sf[f], sf[f]) / vec3::dot(sf[f], d));
@@ -211,7 +239,8 @@ pub fn laplacian_opt(
                 rhs += gamma[f] * a * co.d;
                 // Dirichlet faces: the cell-to-face vector is not normal to the face on
                 // skewed boundary cells, so add the non-orthogonal part of the flux.
-                if let (Some(gr), true) = (grad, co.a == 0.0) {
+                let masked = face_mask.is_some_and(|m| m[f]);
+                if let (Some(gr), true, false) = (grad, co.a == 0.0, masked) {
                     let d = geom.delta[f];
                     let k = vec3::sub(sf[f], vec3::scale(d, a * a / vec3::dot(sf[f], d)));
                     match ext.map(|(_, _, o)| o.boundary).unwrap_or_default() {
