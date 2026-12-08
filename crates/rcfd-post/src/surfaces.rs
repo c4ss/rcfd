@@ -421,6 +421,24 @@ pub fn cut_cylinder(mesh: &Mesh, point: Vec3, axis: Vec3, radius: f64) -> Result
     cut_quadric(mesh, &Quadric::cylinder(point, axis, radius)?)
 }
 
+/// Sphere cut.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
+pub fn cut_sphere(mesh: &Mesh, centre: Vec3, radius: f64) -> Result<Surface> {
+    cut_quadric(mesh, &Quadric::sphere(centre, radius)?)
+}
+
+/// Cone cut.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
+pub fn cut_cone(mesh: &Mesh, apex: Vec3, axis: Vec3, half_angle: f64) -> Result<Surface> {
+    cut_quadric(mesh, &Quadric::cone(apex, axis, half_angle)?)
+}
+
 /// A rigid transform `p -> R (p - origin) + origin + translation`.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Transform {
@@ -563,6 +581,22 @@ impl Surface {
                 Ok(cell_values[c] + vec3::dot(g[c], vec3::sub(*x, cc[c])))
             })
             .collect()
+    }
+
+    /// Facet values of a vector cell field.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
+    pub fn facet_vector(&self, mesh: &Mesh, cell_values: &[Vec3]) -> Result<Vec<Vec3>> {
+        let mut comps = Vec::new();
+        for k in 0..3 {
+            let c: Vec<f64> = cell_values.iter().map(|v| v[k]).collect();
+            comps.push(self.facet_scalar(mesh, &c)?);
+        }
+        Ok((0..self.tris.len())
+            .map(|i| [comps[0][i], comps[1][i], comps[2][i]])
+            .collect())
     }
 
     /// Vertex values of a cell field (reconstruction in the generating cell).

@@ -224,3 +224,12 @@ pub fn project_force(force: Vec3, dir: Vec3) -> Result<(f64, Vec3)> {
     let a = vec3::dot(force, d);
     Ok((a, vec3::sub(force, vec3::scale(d, a))))
 }
+
+/// Component of a moment vector about the axis `axis` (normalised).
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
+pub fn project_moment(moment: Vec3, axis: Vec3) -> Result<f64> {
+    project_force(moment, axis).map(|(a, _)| a)
+}

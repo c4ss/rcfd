@@ -5,14 +5,370 @@
 //! a cut-off mode. X1 and X2 the export and recovery of the modal amplitudes of synthetic fields. Every set-up number and
 //! limit is the registered one of ADR 0351.
 
+use rcfd_fv::acoustic_wave::{AcousticWaveSolver, Medium, WaveBc, WaveSponge};
+use rcfd_fv::sponge::{rate_max_for_reflection, SpongeLayer};
+use rcfd_fv::FvGeometry;
+use rcfd_mesh::gen::{box_2d, warp};
 use rcfd_post::duct_modes::{
-    axial_wavenumber, decompose_section, split_axial, DuctShape, HarmonicDft, ModalExport, Mode, ModeBasis, ModeValues,
-    C64,
+    axial_wavenumber, decompose_section, fit_axial, fit_exponential, split_axial, AxialFit, DuctShape, HarmonicDft,
+    ModalExport, Mode, ModeBasis, ModeValues, C64,
 };
 use std::f64::consts::PI;
+use std::sync::Arc;
 
 const RHO0: f64 = 1.2;
 const C: f64 = 340.0;
+const H: f64 = 0.12;
+const AIR: Medium = Medium { rho0: RHO0, c: C };
+
+/// The driven frequency: mode 1 at cos(theta) = 0.8.
+fn omega() -> f64 {
+    C * (PI / H) / 0.6
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Layer {
+    None,
+    Plain,
+    Matched,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Run {
+    /// Cells across the height.
+    n: usize,
+    /// Cells along.
+    nx: usize,
+    /// Driven mode.
+    mode: usize,
+    /// End wall (true) or open end.
+    wall_end: bool,
+    layer: Layer,
+    warped: bool,
+    steps_per_period: usize,
+    ramp_periods: f64,
+    periods: usize,
+    dft_periods: usize,
+}
+
+const S1: Run = Run {
+    n: 32,
+    nx: 200,
+    mode: 1,
+    wall_end: true,
+    layer: Layer::Matched,
+    warped: false,
+    steps_per_period: 160,
+    ramp_periods: 8.0,
+    periods: 40,
+    dft_periods: 4,
+};
+
+/// The time-harmonic state of a run: station positions and, per station, the amplitudes of the channel modes 0..7.
+struct Measured {
+    xs: Vec<f64>,
+    amps: Vec<Vec<C64>>,
+    max_rate_dt: f64,
+    dt_over_max: f64,
+}
+
+fn psi(m: usize, y: f64) -> f64 {
+    let e = if m == 0 { 1.0 } else { 2.0f64.sqrt() };
+    e * (m as f64 * PI * y / H).cos()
+}
+
+fn run(r: Run) -> Measured {
+    let dx = H / r.n as f64;
+    let length = r.nx as f64 * dx;
+    let mesh = box_2d(r.nx, r.n, length, H, false, false).unwrap();
+    let mesh = if r.warped {
+        warp(&mesh, |p| {
+            [
+                p[0],
+                p[1] + 0.05 * H * (2.0 * PI * p[0] / H).sin() * (PI * p[1] / H).sin(),
+                p[2],
+            ]
+        })
+        .unwrap()
+    } else {
+        mesh
+    };
+    let geom = FvGeometry::new(Arc::new(mesh)).unwrap();
+    let w = omega();
+    let k = w / C;
+    let k_cut = r.mode as f64 * PI / H;
+    let kz = axial_wavenumber(k, k_cut);
+    let t_ramp = r.ramp_periods * 2.0 * PI / w;
+    let mode = r.mode;
+    let drive = move |x: [f64; 3], t: f64| -> (f64, [f64; 3]) {
+        let ramp = if t < t_ramp {
+            (PI * t / (2.0 * t_ramp)).sin().powi(2)
+        } else {
+            1.0
+        };
+        let a = ramp * psi(mode, x[1]);
+        let p = a * (w * t).cos();
+        let ux = if kz.im == 0.0 {
+            kz.re / (RHO0 * w) * p
+        } else {
+            -kz.im / (RHO0 * w) * a * (w * t).sin()
+        };
+        (p, [ux, 0.0, 0.0])
+    };
+    let end = if r.wall_end { WaveBc::Wall } else { WaveBc::Open };
+    let bcs = [
+        ("xmin", WaveBc::Driven(Arc::new(drive))),
+        ("xmax", end),
+        ("ymin", WaveBc::Wall),
+        ("ymax", WaveBc::Wall),
+    ];
+    let layer = SpongeLayer {
+        origin: [5.0 * H, 0.0, 0.0],
+        normal: [1.0, 0.0, 0.0],
+        thickness: 0.15,
+        rate_max: rate_max_for_reflection(0.15, C, 1e-6, 2.0).unwrap(),
+        exponent: 2.0,
+    };
+    let sponge = match r.layer {
+        Layer::None => None,
+        Layer::Plain => Some(WaveSponge::from_layer(&geom, &layer, false).unwrap()),
+        Layer::Matched => Some(WaveSponge::from_layer(&geom, &layer, true).unwrap()),
+    };
+    let max_rate = sponge
+        .as_ref()
+        .map_or(0.0, |s| s.rate.iter().cloned().fold(0.0, f64::max));
+    let cc = geom.mesh.cell_centres().to_vec();
+    let vol = geom.mesh.cell_volumes().to_vec();
+    let mut s = AcousticWaveSolver::new(geom, AIR, &bcs).unwrap();
+    s.set_sponge(sponge).unwrap();
+    let period = 2.0 * PI / w;
+    let dt = period / r.steps_per_period as f64;
+    let dt_over_max = dt / s.max_dt(0.48);
+    let total = r.periods * r.steps_per_period;
+    let first_dft = total - r.dft_periods * r.steps_per_period;
+    let mut dft = HarmonicDft::new(w, cc.len()).unwrap();
+    for step in 0..total {
+        // The time from the step count, so that the DFT samples are uniform.
+        s.step(dt).unwrap();
+        s.t = (step + 1) as f64 * dt;
+        if step >= first_dft {
+            dft.add(s.t, &s.p).unwrap();
+        }
+    }
+    let field = dft.amplitudes().unwrap();
+    // Stations: the columns of cells (x is not warped).
+    let mut columns: Vec<Vec<usize>> = vec![Vec::new(); r.nx];
+    for (c, x) in cc.iter().enumerate() {
+        columns[(x[0] / dx).floor() as usize].push(c);
+    }
+    let basis = ModeBasis::new(
+        DuctShape::Rectangular { a: H, b: 1.0 },
+        &(0..8).map(|m| Mode { m, n: 0 }).collect::<Vec<_>>(),
+    )
+    .unwrap();
+    let mut xs = Vec::new();
+    let mut amps = Vec::new();
+    for (i, col) in columns.iter().enumerate() {
+        let points: Vec<[f64; 2]> = col.iter().map(|&c| [cc[c][1], 0.0]).collect();
+        let weights: Vec<f64> = col.iter().map(|&c| vol[c]).collect();
+        let values: Vec<C64> = col.iter().map(|&c| field[c]).collect();
+        let fit = decompose_section(&basis, &points, &weights, &values).unwrap();
+        xs.push((i as f64 + 0.5) * dx);
+        amps.push(fit.amplitudes);
+    }
+    Measured {
+        xs,
+        amps,
+        max_rate_dt: max_rate * dt,
+        dt_over_max,
+    }
+}
+
+/// The stations whose centre lies in `[lo, hi]` and the amplitude of `mode` there.
+fn stations(m: &Measured, mode: usize, lo: f64, hi: f64) -> (Vec<f64>, Vec<C64>) {
+    let mut xs = Vec::new();
+    let mut a = Vec::new();
+    for (i, &x) in m.xs.iter().enumerate() {
+        if (lo..=hi).contains(&x) {
+            xs.push(x);
+            a.push(m.amps[i][mode]);
+        }
+    }
+    (xs, a)
+}
+
+struct Waves {
+    fit: AxialFit,
+    kr: f64,
+    loss: f64,
+    r: f64,
+    other_modes: f64,
+}
+
+fn waves(m: &Measured, mode: usize, kz_cf: f64, x_ref: f64) -> Waves {
+    let (xs, a) = stations(m, mode, 0.5 * H, 5.0 * H);
+    let fit = fit_axial(&xs, &a, kz_cf, x_ref).unwrap();
+    assert!(
+        !fit.at_bracket_edge,
+        "the fitted wavenumber lies at its bracket edge: {:?}",
+        fit.kz
+    );
+    let kr = fit.kz.re;
+    let ki = -fit.kz.im;
+    // Largest amplitude of the modes not driven, relative to the driven one, in the station region.
+    let mut other: f64 = 0.0;
+    let mut driven: f64 = 0.0;
+    for (i, &x) in m.xs.iter().enumerate() {
+        if (0.5 * H..=5.0 * H).contains(&x) {
+            for q in 0..8 {
+                if q == mode {
+                    driven = driven.max(m.amps[i][q].abs());
+                } else {
+                    other = other.max(m.amps[i][q].abs());
+                }
+            }
+        }
+    }
+    Waves {
+        fit,
+        kr,
+        loss: 1.0 - (-2.0 * PI * ki / kr).exp(),
+        r: (fit.minus / fit.plus).abs(),
+        other_modes: other / driven,
+    }
+}
+
+fn kz1() -> f64 {
+    axial_wavenumber(omega() / C, PI / H).re
+}
+
+fn report(name: &str, m: &Measured, w: &Waves, kz_cf: f64) {
+    println!(
+        "{name}: kr = {:.6} (closed form {kz_cf:.6}, rel {:+.3e}); ki = {:.3e}; loss per wavelength {:.3e}; R = {:.3e}; \
+         |plus| = {:.4}; fit residual {:.3e}; other modes {:.3e}; rate_max dt {:.3}; dt / max_dt(0.48) {:.4}",
+        w.kr,
+        w.kr / kz_cf - 1.0,
+        -w.fit.kz.im,
+        w.loss,
+        w.r,
+        w.fit.plus.abs(),
+        w.fit.residual,
+        w.other_modes,
+        m.max_rate_dt,
+        m.dt_over_max
+    );
+}
+
+/// S1 (ADR 0351): mode 1 into a matched layer with a rigid end. K1 |kr/kz - 1| <= 1e-2; K1b loss per wavelength <= 1e-2;
+/// S1 R < 1e-2.
+#[test]
+fn s1_mode_one_matched_layer_rigid_end() {
+    let m = run(S1);
+    let kz = kz1();
+    let w = waves(&m, 1, kz, 5.0 * H);
+    report("S1", &m, &w, kz);
+    assert!((w.kr / kz - 1.0).abs() <= 1e-2, "K1");
+    assert!(w.loss <= 1e-2, "K1b");
+    assert!(w.r < 1e-2, "S1");
+}
+
+/// S1c (ADR 0351): the S1 set-up on the coarse grid (16 across, 100 along, 80 steps per period): |kr/kz - 1| <= 3e-2,
+/// R < 1e-2.
+#[test]
+fn s1c_coarse_grid() {
+    let m = run(Run {
+        n: 16,
+        nx: 100,
+        steps_per_period: 80,
+        ..S1
+    });
+    let kz = kz1();
+    let w = waves(&m, 1, kz, 5.0 * H);
+    report("S1c", &m, &w, kz);
+    assert!((w.kr / kz - 1.0).abs() <= 3e-2, "S1c wavenumber");
+    assert!(w.r < 1e-2, "S1c reflection");
+}
+
+/// P1 (ADR 0351): the plane wave into a plain layer with a rigid end. K0 |kr/k - 1| <= 1e-2; P1 R < 1e-2.
+#[test]
+fn p1_plane_wave_plain_layer() {
+    let m = run(Run {
+        mode: 0,
+        layer: Layer::Plain,
+        ..S1
+    });
+    let k = omega() / C;
+    let w = waves(&m, 0, k, 5.0 * H);
+    report("P1", &m, &w, k);
+    assert!((w.kr / k - 1.0).abs() <= 1e-2, "K0");
+    assert!(w.r < 1e-2, "P1");
+}
+
+/// M1 (ADR 0351): mode 1 against the open end without a layer: |R - 1/9| <= 2e-2.
+#[test]
+fn m1_open_end_reflects_the_closed_form() {
+    let m = run(Run {
+        wall_end: false,
+        layer: Layer::None,
+        ..S1
+    });
+    let kz = kz1();
+    let w = waves(&m, 1, kz, 6.25 * H);
+    report("M1", &m, &w, kz);
+    assert!((w.r - 1.0 / 9.0).abs() <= 2e-2, "M1");
+}
+
+/// NC1 (ADR 0351): mode 1 against the rigid end without a layer: R >= 0.9.
+#[test]
+fn nc1_rigid_end_reflects() {
+    let m = run(Run {
+        layer: Layer::None,
+        ..S1
+    });
+    let kz = kz1();
+    let w = waves(&m, 1, kz, 6.25 * H);
+    report("NC1", &m, &w, kz);
+    assert!(w.r >= 0.9, "NC1");
+}
+
+/// W1 (ADR 0351): the S1 set-up on the warped mesh. W1k |kr/kz - 1| <= 1e-2; W1s R < 1e-2.
+#[test]
+fn w1_warped_mesh() {
+    let m = run(Run { warped: true, ..S1 });
+    let kz = kz1();
+    let w = waves(&m, 1, kz, 5.0 * H);
+    report("W1", &m, &w, kz);
+    assert!((w.kr / kz - 1.0).abs() <= 1e-2, "W1k");
+    assert!(w.r < 1e-2, "W1s");
+}
+
+/// E1 (ADR 0351): the cut-off mode 2 (N = 64, 3 h, rigid end): |alpha/alpha_cf - 1| <= 1e-2.
+#[test]
+fn e1_cut_off_mode_decays_at_the_closed_form_rate() {
+    let m = run(Run {
+        n: 64,
+        nx: 192,
+        mode: 2,
+        wall_end: true,
+        layer: Layer::None,
+        warped: false,
+        steps_per_period: 320,
+        ramp_periods: 16.0,
+        periods: 32,
+        dft_periods: 8,
+    });
+    let alpha_cf = -axial_wavenumber(omega() / C, 2.0 * PI / H).im;
+    let (xs, a) = stations(&m, 2, 0.25 * H, 1.25 * H);
+    let (alpha, kr) = fit_exponential(&xs, &a).unwrap();
+    println!(
+        "E1: alpha = {alpha:.6} (closed form {alpha_cf:.6}, rel {:+.3e}); phase slope {kr:.3e}; {} stations; |A| from {:.4} to {:.4e}",
+        alpha / alpha_cf - 1.0,
+        xs.len(),
+        a[0].abs(),
+        a[a.len() - 1].abs()
+    );
+    assert!((alpha / alpha_cf - 1.0).abs() <= 1e-2, "E1");
+}
 
 /// The measure of X1 and X2: |a_rec - a|/|a| for a != 0, |a_rec|/max|a| for a = 0.
 fn recovery_error(truth: &[C64], got: &[C64]) -> f64 {

@@ -607,3 +607,12 @@ pub fn solid_vtu_string(model: &SolidModel, result: &SolidResult) -> Result<Stri
     let cell = [arr("stress", 6, &f.element_stress[..])];
     fe_vtu_string(mesh.nodes(), &blocks, &point, &cell)
 }
+
+/// Write a solid result as a `.vtu` file.
+///
+/// # Errors
+///
+/// When the input is invalid or the file cannot be written.
+pub fn write_solid_vtu(path: impl AsRef<std::path::Path>, model: &SolidModel, result: &SolidResult) -> Result<()> {
+    std::fs::write(path, solid_vtu_string(model, result)?).map_err(|e| Error::Io(e.to_string()))
+}
