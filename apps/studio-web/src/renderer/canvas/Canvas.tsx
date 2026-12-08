@@ -142,7 +142,7 @@ function Panel({ view, panel, index, canvas }: { view: ProjectView; panel: Canva
       return <CasesTable cases={view.cases.items.filter((c) => c.path === panel.case)} changed={changed} view={view} onRunResult={noop} unsaved={new Map()} />;
     case 'mesh':
       if (panel.case !== undefined) return <CaseMeshPanel view={view} panel={panel} kase={panel.case} />;
-      return <MeshesTable meshes={view.meshes.items.filter((m) => m.path === panel.mesh)} changed={changed} />;
+      return <MeshesTable meshes={view.meshes.items.filter((m) => m.path === panel.mesh)} changed={changed} view={view} />;
     case 'setting':
       return <SettingPanel view={view} panel={panel} index={index} canvas={canvas} />;
     case 'table': {

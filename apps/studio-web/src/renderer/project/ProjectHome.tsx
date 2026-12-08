@@ -37,6 +37,8 @@ import { UndoControls } from '../history/UndoControls.js';
 import { isTerminalState } from '../../shared/actions/runs.js';
 import { TrashButton, TrashGroup, caseTarget, resultsTarget, runTarget, trashScope } from './Trash.js';
 import { isOneOf } from '../../shared/json.js';
+import { ALL_KEYS, AllCount, Count, EngineCount, FirstOf, ISSUES_READ, KindCount, MoreCount, ShownCount, countKeys, filesKey, runsKey } from './HomeCounts.js';
+import { openMember } from '../provenance/index.js';
 import './project.css';
 
 // The run workspace, loaded on demand (it brings three.js), so the project home costs nothing more at start
@@ -500,7 +502,7 @@ function HomeBody({
   };
   const f = useHomeFilter(view, focus);
   return (
-    <div className="ph-home">
+    <div className="ph-home" onClick={openMember}>
       <HomeStrip view={view} />
       {view.infoError && (
         <Notice title="Failed to read the project's description" failed>
@@ -565,14 +567,15 @@ function InfoFacts({ info }: { info: NonNullable<ProjectView['info']> }) {
 
 function HomeTools({ view, state, f }: { view: ProjectView; state: ProjectState; f: HomeFilter }) {
   const total = view.cases.total + view.meshes.total + view.runs.total + view.notes.total;
-  const counted = (k: Exclude<Kind, 'all'>) => ({ count: view[k].total });
+  // the counts' provenance: a segment names those of its kind, a click opens one outside a button
+  const counted = (k: Exclude<Kind, 'all'>) => ({ count: view[k].total, counted: <KindCount view={view} kind={k} pkey={`home:seg:${k}`} value={view[k].total} />, provenance: countKeys(view, k) });
   return (
     <div className="ph-tools">
       <TextField aria-label="Filter by name" placeholder="Filter" value={f.filter} onChange={f.setFilter} className="ph-filter" />
       <SegmentedToggle
         aria-label="Show"
         options={[
-          { id: 'all', label: 'All', count: total },
+          { id: 'all', label: 'All', count: total, counted: <AllCount view={view} value={total} />, provenance: ALL_KEYS },
           { id: 'cases', label: 'Cases', ...counted('cases') },
           { id: 'meshes', label: 'Meshes', ...counted('meshes') },
           { id: 'runs', label: 'Runs', ...counted('runs') },
@@ -608,7 +611,7 @@ function HomeIndex({ view, f, onRunResult }: { view: ProjectView; f: HomeFilter;
   const all = f.kind === 'all';
   return (
     <div className="ph-index" role="region" aria-label="What the project folder holds">
-      {info && info.issues_total > 0 && <Issues info={info} />}
+      {info && info.issues_total > 0 && <Issues info={info} view={view} />}
       {f.nothing && (
         <div className="ph-nomatch" data-words="exception">
           <p>No entry matches “{f.filter.trim()}”.</p>
@@ -620,7 +623,7 @@ function HomeIndex({ view, f, onRunResult }: { view: ProjectView; f: HomeFilter;
       {f.shown('cases') && <CasesGroup view={view} cases={f.lists.cases} q={f.q} changed={changed} onRunResult={onRunResult} />}
       {f.shown('meshes') && <MeshesGroup view={view} meshes={f.lists.meshes} q={f.q} changed={changed} />}
       {f.shown('runs') && <RunsGroup view={view} runs={f.lists.runs} q={f.q} changed={changed} />}
-      {all && view.designs && <DesignsGroup listing={view.designs} engineCount={info?.counts.designs} filter={(p) => f.match(p)} />}
+      {all && view.designs && <DesignsGroup view={view} listing={view.designs} engineCount={info?.counts.designs} filter={(p) => f.match(p)} />}
       {f.shown('notes') && <NotesGroup view={view} notes={f.lists.notes} q={f.q} changed={changed} />}
       {all && <TrashGroup view={view} />}
     </div>
@@ -633,7 +636,7 @@ function CasesGroup({ view, cases, q, changed, onRunResult }: { view: ProjectVie
   const dataFiles = cases.filter((c) => !isCaseFile(c.path));
   const unsaved = useUnsavedCases(view.folder);
   return (
-    <Group id="cases" title="Cases" listing={view.cases} engineCount={view.info?.counts.cases} shown={cases.length} filter={q}>
+    <Group view={view} id="cases" title="Cases" listing={view.cases} engineCount={view.info?.counts.cases} shown={cases.length} filter={q}>
       {caseFiles.length > 0 && <CasesTable cases={caseFiles} changed={changed} view={view} onRunResult={onRunResult} unsaved={unsaved} />}
       <DataFiles files={dataFiles} changed={changed} />
       {view.cases.total === 0 && !view.cases.error && (
@@ -645,8 +648,8 @@ function CasesGroup({ view, cases, q, changed, onRunResult }: { view: ProjectVie
 
 function MeshesGroup({ view, meshes, q, changed }: { view: ProjectView; meshes: MeshEntry[]; q: string; changed: Map<string, string> }) {
   return (
-    <Group id="meshes" title="Meshes" listing={view.meshes} engineCount={view.info?.counts.meshes} shown={meshes.length} filter={q}>
-      {meshes.length > 0 && <MeshesTable meshes={meshes} changed={changed} />}
+    <Group view={view} id="meshes" title="Meshes" listing={view.meshes} engineCount={view.info?.counts.meshes} shown={meshes.length} filter={q}>
+      {meshes.length > 0 && <MeshesTable meshes={meshes} changed={changed} view={view} />}
       {view.meshes.total === 0 && !view.meshes.error && (
         <Empty text="No mesh files. A case can build its own mesh from its settings, so this is often fine. To use a mesh file (Gmsh, Fluent or OpenFOAM), ask Claude Code to bring it in with import_mesh." />
       )}
@@ -656,7 +659,7 @@ function MeshesGroup({ view, meshes, q, changed }: { view: ProjectView; meshes: 
 
 function NotesGroup({ view, notes, q, changed }: { view: ProjectView; notes: NoteEntry[]; q: string; changed: Map<string, string> }) {
   return (
-    <Group id="notes" title="Notes" listing={view.notes} engineCount={view.info?.counts.notes} shown={notes.length} filter={q}>
+    <Group view={view} id="notes" title="Notes" listing={view.notes} engineCount={view.info?.counts.notes} shown={notes.length} filter={q}>
       {notes.length > 0 && <NotesTable notes={notes} changed={changed} />}
       {view.notes.total === 0 && !view.notes.error && <Empty text="No notes. Notes are free text in notes/, written by you or by Claude Code (write_note)." />}
     </Group>
@@ -665,7 +668,7 @@ function NotesGroup({ view, notes, q, changed }: { view: ProjectView; notes: Not
 
 function RunsGroup({ view, runs, q, changed }: { view: ProjectView; runs: ProjectView['runs']['items']; q: string; changed: Map<string, string> }) {
   return (
-    <Group id="runs" title="Runs" listing={view.runs} engineCount={view.info?.counts.runs} shown={runs.length} filter={q}>
+    <Group view={view} id="runs" title="Runs" listing={view.runs} engineCount={view.info?.counts.runs} shown={runs.length} filter={q}>
       {runs.length > 0 && <RunsTable runs={runRows(runs, view.runDetails, view.runDetailErrors)} changed={changed} folder={view.folder} />}
       {view.runs.total === 0 && !view.runs.error && (
         <Empty text="No runs yet. A run solves one case and keeps its results in runs/. Run a case from the list above; Claude Code (start_run) and the CLI start the same runs, and theirs appear here as they start." />
@@ -700,13 +703,13 @@ function NotLive({ view }: { view: ProjectView }) {
   );
 }
 
-function Issues({ info }: { info: NonNullable<ProjectView['info']> }) {
+function Issues({ info, view }: { info: NonNullable<ProjectView['info']>; view: ProjectView }) {
   return (
     <section className="ph-group" aria-labelledby="ph-g-issues">
       <h2 id="ph-g-issues" className="ph-group-head">
         <span className="ph-group-title">Issues</span>
         <span className="ph-group-count" data-words="data">
-          {info.issues_total}
+          <Count view={view} pkey="home:issues" quantity="issues" value={info.issues_total} file="the project folder" readBy={ISSUES_READ} counted="by the engine: what its check of the folder found" />
         </span>
         <span className="ph-group-what">what the engine found wrong in the folder</span>
       </h2>
@@ -720,7 +723,7 @@ function Issues({ info }: { info: NonNullable<ProjectView['info']> }) {
         ))}
         {info.issues_total > info.issues.length && (
           <li className="ph-more" data-words="data">
-            and {info.issues_total - info.issues.length} more
+            and <MoreCount view={view} pkey="home:issues:more" quantity="issues not listed" total={info.issues_total} listed={info.issues.length} file="the project folder" readBy={`${ISSUES_READ} and issues`} /> more
           </li>
         )}
       </ul>
@@ -729,6 +732,7 @@ function Issues({ info }: { info: NonNullable<ProjectView['info']> }) {
 }
 
 function Group<T>({
+  view,
   id,
   title,
   listing,
@@ -737,6 +741,7 @@ function Group<T>({
   filter,
   children,
 }: {
+  view: ProjectView;
   id: Exclude<Kind, 'all'>;
   title: string;
   listing: Listing<T>;
@@ -752,7 +757,7 @@ function Group<T>({
       <h2 id={`ph-g-${id}`} className="ph-group-head">
         <span className="ph-group-title">{title}</span>
         <span className="ph-group-count" data-words="data">
-          {listing.total}
+          <KindCount view={view} kind={id} pkey={`home:${id}`} value={listing.total} />
         </span>
         {/* What the folder is for is said to readers; a filter's count and a disagreement are shown */}
         <Quiet>
@@ -763,7 +768,7 @@ function Group<T>({
             <>
               ;{' '}
               <span data-words="data">
-                {shown}
+                <ShownCount view={view} kind={id} value={shown} filter={filter} />
               </span>{' '}
               shown
             </>
@@ -772,7 +777,7 @@ function Group<T>({
           )}
           {disagree ? (
             <span data-words="exception">
-              ; the engine counts {engineCount}
+              ; the engine counts <EngineCount view={view} kind={id} value={engineCount} />
             </span>
           ) : (
             ''
@@ -790,7 +795,7 @@ function Group<T>({
       )}
       {listing.error === null && listing.total > listing.items.length && (
         <p className="ph-more" data-words="exception">
-          The first {listing.items.length} of {listing.total} are listed.
+          <FirstOf view={view} kind={id} listed={listing.items.length} total={listing.total} />
         </p>
       )}
     </section>
@@ -846,7 +851,21 @@ export function CasesTable({
       },
     },
     { head: 'Mesh file', cell: (c) => (c.meshes.length > 0 ? c.meshes.map((m) => inFolder(m, 'meshes')).join(', ') : <Dash words="none in meshes/" />) },
-    { head: 'Runs', num: true, cell: (c) => c.runs },
+    {
+      head: 'Runs',
+      num: true,
+      cell: (c) => (
+        <Count
+          view={view}
+          pkey={runsKey(c.path)}
+          quantity={`runs of ${c.path}`}
+          value={c.runs}
+          file="runs/"
+          readBy="list_runs (rcfd-mcp, read-only), case of each run"
+          counted={`by the Studio: the runs of the list whose case is ${c.path}`}
+        />
+      ),
+    },
     { head: 'Last change', hidden: true, className: 'ph-change-cell', cell: (c) => <Changed at={changed.get(c.path)} /> },
     {
       head: 'Edit',
@@ -869,21 +888,21 @@ export function CasesTable({
       cell: (c) => <TrashButton folder={view.folder} target={caseTarget(c.path, unsaved.get(c.path))} />,
     },
   ];
-  return <ListTable rows={cases} columns={columns} rowKey={(c) => c.path} rowAttrs={(c) => ({ 'data-path': c.path })} />;
+  return <ListTable rows={cases} columns={columns} rowKey={(c) => c.path} rowAttrs={(c) => ({ 'data-path': c.path, 'data-provenance': runsKey(c.path) })} />;
 }
 
 /** The files of a mesh of several files, as list_meshes counts them. */
-function MeshFiles({ mesh }: { mesh: MeshEntry }) {
+function MeshFiles({ view, mesh }: { view: ProjectView; mesh: MeshEntry }) {
   return (
     <>
-      {mesh.files}{' '}
+      <Count view={view} pkey={filesKey(mesh.path)} quantity={`files of ${mesh.path}`} value={mesh.files} file={mesh.path} readBy="list_meshes (rcfd-mcp, read-only), files" counted="by the engine: the files of the mesh" />{' '}
       {mesh.files === 1 ? 'file' : 'files'}
     </>
   );
 }
 
 /** Also a canvas panel's view of a mesh. */
-export function MeshesTable({ meshes, changed }: { meshes: readonly MeshEntry[]; changed: Map<string, string> }) {
+export function MeshesTable({ meshes, changed, view }: { meshes: readonly MeshEntry[]; changed: Map<string, string>; view: ProjectView }) {
   const columns: ListColumn<MeshEntry>[] = [
     { head: 'Mesh', cell: (m) => inFolder(m.path, 'meshes') },
     {
@@ -891,7 +910,7 @@ export function MeshesTable({ meshes, changed }: { meshes: readonly MeshEntry[];
       cell: (m) => (
         <>
           {m.kind === 'openfoam' ? 'OpenFOAM folder, ' : ''}
-          {m.kind === 'openfoam' || m.files > 1 ? <MeshFiles mesh={m} /> : 'file'}
+          {m.kind === 'openfoam' || m.files > 1 ? <MeshFiles view={view} mesh={m} /> : 'file'}
         </>
       ),
     },

@@ -14,6 +14,7 @@ import { Button, IconButton } from '../ui/index.js';
 import { trashRequest } from './door.js';
 import { dateTime, kilobytes, plural } from './format.js';
 import { ListTable } from '../ui/ListTable.js';
+import { Count, MoreCount, TRASH_READ } from './HomeCounts.js';
 import { arr, obj } from '../../shared/json.js';
 
 /** The history scope of the project home's trash steps. */
@@ -185,7 +186,9 @@ export function TrashGroup({ view }: { view: ProjectView }) {
     <section className="ph-group" aria-labelledby="ph-g-trash" data-group="trash" data-words="exception">
       <h2 id="ph-g-trash" className="ph-group-head">
         <span className="ph-group-title">Trash</span>
-        <span className="ph-group-count">{trash.total}</span>
+        <span className="ph-group-count">
+          <Count view={view} pkey="home:trash" quantity="items in the trash" value={trash.total} file=".rcfd/trash/" readBy={TRASH_READ} counted="by the engine: the items of the project trash" />
+        </span>
         <span className="ph-group-what"> .rcfd/trash/, {kilobytes(trash.bytes)} kB</span>
       </h2>
       {trash.error !== null && (
@@ -194,7 +197,11 @@ export function TrashGroup({ view }: { view: ProjectView }) {
         </div>
       )}
       {items.length > 0 && <TrashTable items={items} restore={(i) => void restore(i)} />}
-      {older > 0 && <p className="ph-more">and {older} older items</p>}
+      {older > 0 && (
+        <p className="ph-more">
+          and <MoreCount view={view} pkey="home:trash:older" quantity="trash items not listed" total={trash.total} listed={items.length} file=".rcfd/trash/" readBy={`${TRASH_READ} and items`} /> older items
+        </p>
+      )}
       {items.length > 0 && <Button onPress={() => setEmptying(true)}>Empty trash</Button>}
       {emptying && <EmptyQuestion items={items} older={older} onKeep={() => setEmptying(false)} onEmpty={() => void empty()} />}
       {failed !== null && (
