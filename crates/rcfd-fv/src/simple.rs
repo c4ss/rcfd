@@ -1335,6 +1335,7 @@ impl SimpleSolver {
             grad,
             opts: gp,
             want_parts,
+            coupled: None,
         };
         let (res_p, p_iters, p_parts) = solve_pressure(g, gamma_p, pbc, phi_hby_a, &mut p_new, &controls, terms);
         let res_p = match (self.residual_norm, p_parts) {

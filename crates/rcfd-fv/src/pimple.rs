@@ -143,6 +143,79 @@ pub struct PimpleSettings {
     /// [`ConsistentCorrectors`] together with periodic faces); the solver validates through
     /// [`ConsistentCorrectors::validate_extended`]. Default `false`: those combinations are refused.
     pub consistent_periodic_extensions: bool,
+    /// Options of the coupled (periodic) faces in the PISO/PIMPLE step (and, for `ddt_correction`, the fractional step).
+    /// Default: none (bit-identical).
+    pub coupled: CoupledFaces,
+    /// Options of the fractional step ([`Algorithm::Fractional`]). Default: none (bit-identical).
+    pub fractional_options: FractionalOptions,
+}
+
+/// The non-orthogonal correction of the coupled (periodic) faces ([`CoupledFaces::non_orth`]). Each pair is treated as the
+/// internal face between the owner and the partner cell's image in the owner's frame (`pressure::CoupledNonOrth`): the
+/// orthogonal part is unchanged and the remainder `k . grad_f` is added where the internal faces add theirs (with
+/// `non_orth_correctors > 0` in the pressure, with a momentum gradient in the momentum diffusion); the cell gradients of the
+/// correction (also those of the internal faces' correction) are the least-squares gradients with the partner cell as the
+/// point of every coupled face. Refused (panics) with `gradient_pressure`, `gradient_momentum`, an immersed volume source or
+/// the consistent correctors with non-orthogonal correctors. Not used by the fractional step, the pressure-lag estimate or the
+/// adaptive corrector count.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum CoupledNonOrthMode {
+    /// No correction on the coupled faces (the default).
+    #[default]
+    Off,
+    /// In the pressure equation, its flux and the momentum diffusion.
+    Full,
+    /// In the momentum diffusion only: the pressure equation and its flux take the default path (the orthogonal coupling on
+    /// the coupled faces, the face-value least-squares gradient). A control for the effect of the pressure part.
+    WithoutPressure,
+}
+
+/// Options of the coupled (periodic) faces ([`PimpleSettings::coupled`]); every option defaults to off (bit-identical).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct CoupledFaces {
+    /// Make the rotated partner of the rotationally periodic pairs implicit in the momentum predictor, as the translational
+    /// pairs are. The partner term `coef (R u_partner)_k` of every rotational pair goes into one block system of the active
+    /// velocity components (entries `coef R_kj`), its lagged value is removed from the right-hand side, and the three
+    /// components are assembled from the same iterate and solved together (BiCGStab with ILU(0), `momentum_solver`); the
+    /// correctors' `H` operator, the relaxation and the consistent correctors' `H1` count the links. Acts only where a
+    /// rotational link exists (no-op otherwise); the pressure-lag estimate and the adaptive corrector count keep the lagged
+    /// coupling.
+    pub rotational_implicit: bool,
+    /// The non-orthogonal correction of the coupled faces.
+    pub non_orth: CoupledNonOrthMode,
+    /// With `ddt_correction`, give the coupled faces the transient Rhie-Chow term the internal faces carry, the partner cell
+    /// in the place of the neighbour (its old velocity rotated into the owner's frame on a rotational pair) and the pair mean
+    /// of `rAU`. Not read on a moving mesh. In the fractional step it is read with `FractionalOptions::step_consistent` in the
+    /// incremental form (`ddt_correction` is not read there): the coupled faces then take `Gamma R(p^n) + (Gamma / dt) D`
+    /// with the pair-harmonic `Gamma` in place of `dte R(p^n)`.
+    pub ddt_correction: bool,
+    /// On the first outer iteration of a BDF2 step (where the convected flux and the deferred-correction state are
+    /// extrapolated in time), give the translationally periodic faces the partner value of the extrapolated field in the
+    /// velocity's boundary coefficients, as the fractional step does, so that the coupled face's deferred central part is the
+    /// internal face's; the implicit links remove that value. Rotational pairs keep the lagged partner. Not read without the
+    /// extrapolation or by the fractional step.
+    pub partner_extrapolated: bool,
+}
+
+/// Options of the fractional step ([`PimpleSettings::fractional_options`]); every option defaults to off (bit-identical).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct FractionalOptions {
+    /// The intermediate flux with a carried face defect: on internal faces
+    /// `interp(u*) . S + Gamma R(p^n) + (Gamma / dt)(c1 d^n - c2 d^{n-1})` in place of `interp(u*) . S + dte R(p^n)`, with
+    /// `Gamma` the harmonic face value of `V / a_P` of the predictor and `d = phi - interp(u) . S`, so that a steady state has
+    /// the face defect `R(p) / interp(a)` with no step size in it. Incremental form only (the Chorin form carries the step in
+    /// its cell equations); the Poisson solve, the projection and boundary faces are unchanged.
+    pub step_consistent: bool,
+    /// Make the partner of the translationally periodic faces implicit in the predictor as the PISO step does
+    /// (`PeriodicLinks`); rotational pairs keep the lagged partner. No-op without translational pairs.
+    pub periodic_implicit: bool,
+    /// Read `PimpleSolver::body_force` (not the hook's `source_force`; the fractional step runs no hook) in the three places
+    /// of the PISO step: the walls' pressure gradient that balances it (`pressure::apply_body_force_wall_gradient`), the
+    /// predictor's cell term `V b`, and the balanced-force face term of the intermediate flux, `c_f (b_f . S_f - B_f . S_f)`
+    /// with `c_f` the coefficient of the face's pressure term (`dte`, or `Gamma` with `step_consistent` and on the coupled
+    /// faces with `CoupledFaces::ddt_correction` as well) and `B_f` the cell values interpolated as the face interpolates the
+    /// pressure gradient (no term on fixed-velocity faces). Incremental form only: with the Chorin form the step panics.
+    pub body_force: bool,
 }
 
 /// The outer-iteration criterion of [`PimpleSettings::outer_criterion`]. After outer iteration `k` the ratio
@@ -897,6 +970,8 @@ impl LagFluid {
 struct Predictor {
     mats: Vec<Option<FvMatrix>>,
     links: Vec<PeriodicLinks>,
+    /// The implicit rotational partner links (empty unless `CoupledFaces::rotational_implicit`).
+    rot: RotationalLinks,
     /// Sum of the component diagonals.
     a_p: Vec<f64>,
     /// Off-diagonal magnitudes of the consistent correctors (empty when off).
@@ -915,6 +990,8 @@ struct CorrectorCoeffs {
     gamma_p: Vec<f64>,
     /// Face coefficient of the body acceleration (coupled-pair mean), when it differs from `gamma_p`.
     gamma_bf: Option<Vec<f64>>,
+    /// The coupled faces' transient Rhie-Chow term `(f, gamma_f D_f)` (with `CoupledFaces::ddt_correction`).
+    ddt_cp: Option<Vec<(usize, f64)>>,
     /// `rAtU` of the consistent correctors.
     r_t: Option<Vec<f64>>,
     /// Face values of `r_t`.
@@ -966,7 +1043,10 @@ fn corrector_pressure(
     (gamma_j, phi_hby_a, phi_solve): (&[f64], &[f64], &[f64]),
     ib_src: Option<&[f64]>,
     p_old: &[f64],
-    capture: Option<&mut Vec<PressureCapture>>,
+    (capture, cn): (
+        Option<&mut Vec<PressureCapture>>,
+        Option<&crate::pressure::CoupledNonOrth>,
+    ),
     (step, outer, corrector): (usize, usize, usize),
 ) -> (Vec<f64>, f64, usize, bool) {
     let controls = PressureControls {
@@ -993,7 +1073,13 @@ fn corrector_pressure(
     } else {
         phi_hby_a
     };
-    let (r0, mut it, _) = solve_pressure(g, gamma_j, pbc, phi_rhs, &mut p_new, &controls, terms);
+    // the coupled faces' non-orthogonal correction in the pressure equation (opt-in)
+    let (r0, mut it) = if let (Some(cn), None, None) = (cn, ib_src, s.gradient_pressure) {
+        crate::pressure::solve_pressure_coupled(g, gamma_j, pbc, phi_solve, &mut p_new, &controls, cn)
+    } else {
+        let (r0, it, _) = solve_pressure(g, gamma_j, pbc, phi_rhs, &mut p_new, &controls, terms);
+        (r0, it)
+    };
     if let (Some(cap), None) = (capture, s.gradient_pressure) {
         // the diagnostic capture (opt-in), before the guard
         cap.push(PressureCapture {
@@ -1221,6 +1307,8 @@ impl PimpleSettings {
             outer_criterion: None,
             pressure_ic_fallback: false,
             consistent_periodic_extensions: false,
+            coupled: CoupledFaces::default(),
+            fractional_options: FractionalOptions::default(),
         }
     }
 
@@ -1990,6 +2078,7 @@ impl PimpleSolver {
         let Predictor {
             mats,
             links,
+            rot,
             mut a_p,
             mut h1,
             diag_k,
@@ -2013,10 +2102,11 @@ impl PimpleSolver {
         let co = self.corrector_coeffs(
             &g,
             &pbc,
-            has_body,
+            (has_body, st.c12),
             Predictor {
                 mats,
                 links,
+                rot,
                 a_p,
                 h1,
                 diag_k,
@@ -2256,6 +2346,10 @@ impl PimpleSolver {
 
     /// The pressure correctors of one outer iteration; `res` the residuals and pressure iterations of the step, `cc_change` the
     /// growth monitor. Returns the tripping record, if any.
+    #[allow(
+        clippy::too_many_lines,
+        reason = "one sequential numerical procedure whose phases share many locals"
+    )]
     fn pressure_correctors(
         &mut self,
         g: &FvGeometry,
@@ -2278,6 +2372,10 @@ impl PimpleSolver {
         let n = g.n_cells();
         let body_cow = effective_body(self.body_force.as_ref(), self.source_force.as_ref());
         let body: Option<&BodyForce> = body_cow.as_deref();
+        // the coupled faces' non-orthogonal correction in the pressure equation and its flux (opt-in; not with
+        // `CoupledNonOrthMode::WithoutPressure`)
+        let cn_p = (s.coupled.non_orth == CoupledNonOrthMode::Full)
+            .then(|| crate::pressure::CoupledNonOrth::build(g, |pi| self.p.bc(pi).is_coupled()));
         for corr in 0..n_corr {
             let CorrectorFlux {
                 hby_a,
@@ -2299,6 +2397,10 @@ impl PimpleSolver {
                 return Some(self.trip(dt, Some(outer), "pressure right-hand side", "phiHbyA", cell, v, *res));
             }
             let p_old = self.p.values.clone();
+            assert!(
+                cn_p.is_none() || ib_src.is_none(),
+                "coupled_non_orth: not supported with an immersed volume source"
+            );
             let (p_new, r0, it, fell_back) = corrector_pressure(
                 g,
                 s,
@@ -2306,7 +2408,7 @@ impl PimpleSolver {
                 (&gamma_j, &phi_hby_a, phi_solve),
                 ib_src.as_deref(),
                 &p_old,
-                self.pressure_capture.as_mut(),
+                (self.pressure_capture.as_mut(), cn_p.as_ref()),
                 (self.step_no, outer, corr),
             );
             res.2 += it;
@@ -2319,16 +2421,28 @@ impl PimpleSolver {
             if let Some((c, v)) = first_nonfinite(&p_new) {
                 return Some(self.trip(dt, Some(outer), "pressure solve", "pressure", Some(c), v, *res));
             }
-            self.phi = corrected_flux(
-                g,
-                &gamma_j,
-                pbc,
-                &phi_hby_a,
-                &p_new,
-                ub,
-                NonOrthFlux::least_squares(s.non_orth_correctors > 0),
-                s.gradient_pressure,
-            );
+            self.phi = match (&cn_p, s.gradient_pressure) {
+                (Some(cn), None) => crate::pressure::corrected_flux_coupled(
+                    g,
+                    &gamma_j,
+                    pbc,
+                    &phi_hby_a,
+                    &p_new,
+                    ub,
+                    s.non_orth_correctors > 0,
+                    cn,
+                ),
+                _ => corrected_flux(
+                    g,
+                    &gamma_j,
+                    pbc,
+                    &phi_hby_a,
+                    &p_new,
+                    ub,
+                    NonOrthFlux::least_squares(s.non_orth_correctors > 0),
+                    s.gradient_pressure,
+                ),
+            };
             let bv_new = boundary_values_pbc(g, pbc, &p_new);
             let mut grad_new = green_gauss(g, &p_new, &bv_new, 0);
             if let Some(j) = &self.face_jump {
@@ -2451,7 +2565,13 @@ impl PimpleSolver {
     }
 
     /// The pressure-equation coefficients of an outer iteration from its momentum matrices.
-    fn corrector_coeffs(&self, g: &FvGeometry, pbc: &PressureBc, has_body: bool, pred: Predictor) -> CorrectorCoeffs {
+    fn corrector_coeffs(
+        &self,
+        g: &FvGeometry,
+        pbc: &PressureBc,
+        (has_body, (c1, c2)): (bool, (f64, f64)),
+        pred: Predictor,
+    ) -> CorrectorCoeffs {
         let s = &self.settings;
         let n = g.n_cells();
         let vol = g.mesh.cell_volumes();
@@ -2466,6 +2586,9 @@ impl PimpleSolver {
             face_interpolate(g, &r_au)
         };
         let gamma_bf = (s.coupled_body_pair_mean && has_body).then(|| coupled_gamma(g, pbc, &gamma_p));
+        // the coupled faces' transient Rhie-Chow term (`None` unless asked for)
+        let ddt_cp = (s.ddt_correction && s.coupled.ddt_correction && self.ale.is_none())
+            .then(|| coupled_ddt_term(g, pbc, &self.hist_u, &self.phi_hist, &gamma_p, c1, c2));
         // rAtU of the consistent correctors and its face values (`None` = the default correctors)
         let r_t: Option<Vec<f64>> = s.corrector.consistent().map(|_| consistent_rau(vol, a_p, h1));
         let gamma_t: Option<Vec<f64>> = r_t.as_ref().map(|r| face_interpolate(g, r));
@@ -2475,6 +2598,7 @@ impl PimpleSolver {
             rc,
             gamma_p,
             gamma_bf,
+            ddt_cp,
             r_t,
             gamma_t,
         }
@@ -2506,6 +2630,7 @@ impl PimpleSolver {
         let Predictor {
             mats,
             links,
+            rot,
             a_p,
             diag_k,
             ..
@@ -2516,7 +2641,10 @@ impl PimpleSolver {
         for k in 0..3 {
             if let Some(m) = &mats[k] {
                 let cells: Vec<f64> = self.u.values.iter().map(|v| v[k]).collect();
-                let h = links[k].h_operator(m, &cells);
+                let mut h = links[k].h_operator(m, &cells);
+                if !rot.is_empty() {
+                    rot.fix_h(&mut h, k, &self.u.values);
+                }
                 for c in 0..n {
                     hby_a[c][k] = if s.component_diagonal {
                         (h[c] + (a_p[c] - diag_k[k][c]) * self.u.values[c][k]) / a_p[c]
@@ -2532,6 +2660,9 @@ impl PimpleSolver {
             for f in 0..n_int {
                 phi_hby_a[f] += gamma_p[f] / dt * ddt_defect[f];
             }
+        }
+        for &(f, t) in co.ddt_cp.iter().flatten() {
+            phi_hby_a[f] += t / dt;
         }
         if rc {
             let b = body.map(|bf| bf.cell.as_slice());
@@ -2666,6 +2797,50 @@ impl PimpleSolver {
         }
     }
 
+    /// The coupled faces' non-orthogonal correction of the momentum and its partner-point gradients (with
+    /// `CoupledFaces::non_orth`; the gradients only when the momentum takes a gradient), from the values the default gradient is
+    /// formed from (`u_iter`, or the extrapolated field with `extrap`) and the boundary values `ub`.
+    #[allow(
+        clippy::type_complexity,
+        reason = "the correction and the gradients of the three components"
+    )]
+    fn coupled_momentum_gradients(
+        &self,
+        g: &FvGeometry,
+        u_iter: &[Vec3],
+        ub: &[Vec3],
+        extrap: Option<f64>,
+    ) -> (Option<crate::pressure::CoupledNonOrth>, Option<[Option<Vec<Vec3>>; 3]>) {
+        let s = &self.settings;
+        let n = g.n_cells();
+        let cn_u = (s.coupled.non_orth != CoupledNonOrthMode::Off).then(|| {
+            assert!(
+                s.gradient_momentum.is_none() && s.gradient_pressure.is_none(),
+                "coupled_non_orth: not supported with gradient_momentum or gradient_pressure"
+            );
+            assert!(
+                !(s.corrector.consistent().is_some() && s.non_orth_correctors > 0),
+                "coupled_non_orth: not supported with the consistent correctors and non-orthogonal correctors"
+            );
+            crate::pressure::CoupledNonOrth::build(g, |pi| self.u.bc(pi).is_coupled())
+        });
+        let cn_grads: Option<[Option<Vec<Vec3>>; 3]> = match &cn_u {
+            Some(cn) if s.convection.needs_gradient() || s.non_orth_correctors > 0 => {
+                let cells: [Vec<f64>; 3] = [0, 1, 2].map(|k| match (extrap, &self.hist_u[k].older) {
+                    (Some(r), Some(older)) => (0..n)
+                        .map(|c| (1.0 + r) * self.hist_u[k].old[c] - r * older[c])
+                        .collect(),
+                    _ => u_iter.iter().map(|v| v[k]).collect(),
+                });
+                let values: Vec<Vec3> = (0..n).map(|c| [cells[0][c], cells[1][c], cells[2][c]]).collect();
+                let bvals: [Vec<f64>; 3] = [0, 1, 2].map(|k| ub.iter().map(|v| v[k]).collect());
+                Some(cn.vector_gradients(g, &values, &cells, &bvals))
+            }
+            _ => None,
+        };
+        (cn_u, cn_grads)
+    }
+
     /// The momentum predictor of outer iteration `outer`: assembles, relaxes and solves the momentum components with the
     /// pressure gradient `grad_p` and the body acceleration `body`; returns the predicted cell velocities and the frozen
     /// matrices. `res_u` takes the initial residual of the first outer iteration.
@@ -2721,12 +2896,48 @@ impl PimpleSolver {
             Some(a) => a.relative_flux(&phi_conv),
             None => phi_conv,
         };
+        // the rotational partner links (opt-in); when any exists the component solves are deferred to one block solve, so
+        // that every component is assembled from the iterate `u_iter`
+        let rot = match (s.coupled.rotational_implicit, (0..3).find(|&k| g.active[k])) {
+            (true, Some(k0)) => RotationalLinks::build(g, &u, &phi_conv, gamma_nu, &u.boundary_coeffs(g, k0)),
+            _ => RotationalLinks::default(),
+        };
+        // the coupled faces' non-orthogonal correction and the partner-point gradients of the momentum (opt-in), formed from
+        // the values the default gradient is formed from
+        let (cn_u, cn_grads) = self.coupled_momentum_gradients(g, &u_iter, ub, extrap);
+        let mut deferred: Vec<Option<FvMatrix>> = vec![None, None, None];
+        // the translational coupled faces' partner values of the extrapolated field (opt-in)
+        let bc_extrapolated: Vec<Vec<crate::bc::FaceCoeffs>> = match extrap {
+            Some(r) if s.coupled.partner_extrapolated && g.coupled_face.iter().any(|&c| c) => {
+                let mut ue = self.u.clone();
+                for c in 0..n {
+                    for j in 0..3 {
+                        let older = self.hist_u[j].older.as_ref().map_or(self.hist_u[j].old[c], |v| v[c]);
+                        ue.values[c][j] = (1.0 + r) * self.hist_u[j].old[c] - r * older;
+                    }
+                }
+                (0..3).map(|k| ue.boundary_coeffs(g, k)).collect()
+            }
+            _ => Vec::new(),
+        };
         for k in 0..3 {
             if !g.active[k] {
                 continue;
             }
             let cells: Vec<f64> = u_iter.iter().map(|v| v[k]).collect();
-            let bc = u.boundary_coeffs(g, k);
+            let mut bc = u.boundary_coeffs(g, k);
+            if !bc_extrapolated.is_empty() {
+                for (pi, p) in g.mesh.patches().iter().enumerate() {
+                    if g.periodic_partner[pi].is_none() || g.periodic_rot[pi].is_some() {
+                        continue;
+                    }
+                    for f in p.faces() {
+                        let i = f - g.n_internal;
+                        bc[i].b = bc_extrapolated[k][i].b;
+                        bc[i].d = bc_extrapolated[k][i].d;
+                    }
+                }
+            }
             let bv: Vec<f64> = ub.iter().map(|v| v[k]).collect();
             let conv_cells: Vec<f64> = match (extrap, &self.hist_u[k].older) {
                 (Some(r), Some(older)) => (0..n)
@@ -2755,19 +2966,34 @@ impl PimpleSolver {
                 s.convection,
                 limited.as_deref().or(grad.as_deref()),
             );
-            // the gradient options of the momentum Laplacian, with the values the gradient was computed from
+            // the gradient options of the momentum Laplacian, with the values the gradient was computed from (with the
+            // coupled faces' correction the partner-point gradient)
+            let lap_grad = match &cn_grads {
+                Some(gs) => gs[k].as_deref(),
+                None => grad.as_deref(),
+            };
             m.add(&laplacian_opt(
                 g,
                 gamma_nu,
                 &bc,
-                grad.as_deref(),
+                lap_grad,
                 &conv_cells,
                 &bv,
                 s.gradient_momentum,
             ));
+            if let (Some(cn), Some(gs)) = (&cn_u, &cn_grads) {
+                cn.add_vector_rhs(&mut m.b, k, gamma_nu, gs);
+            }
             // periodic partner values implicit: move the lagged partner term back into the matrix
             let lk = PeriodicLinks::build(g, &u, &phi_conv, gamma_nu, &bc);
-            lk.fix_rhs(&mut m, &cells);
+            if bc_extrapolated.is_empty() {
+                lk.fix_rhs(&mut m, &cells);
+            } else {
+                lk.fix_rhs(&mut m, &conv_cells);
+            }
+            if !rot.is_empty() {
+                rot.fix_rhs(&mut m, k, &u_iter);
+            }
             if let Some(sink) = &self.sink {
                 for c in 0..n {
                     m.a.diag[c] += sink[c] * vol[c];
@@ -2796,7 +3022,11 @@ impl PimpleSolver {
                 }
             }
             if alpha_u < 1.0 {
-                lk.relax(&mut m, alpha_u, &cells);
+                if rot.is_empty() {
+                    lk.relax(&mut m, alpha_u, &cells);
+                } else {
+                    rot.relax(&lk, &mut m, k, alpha_u, &cells);
+                }
             }
             let mut sys = m.clone();
             for c in 0..n {
@@ -2805,29 +3035,52 @@ impl PimpleSolver {
                     sys.b[c] += vol[c] * bf.cell[c][k];
                 }
             }
-            if outer == 0 {
-                *res_u = res_u.max(lk.residual(&sys, &cells));
-            }
-            let mut x = cells;
-            lk.solve(&sys, &mut x, &s.momentum_solver);
-            for c in 0..n {
-                u.values[c][k] = x[c];
+            if rot.is_empty() {
+                if outer == 0 {
+                    *res_u = res_u.max(lk.residual(&sys, &cells));
+                }
+                let mut x = cells;
+                lk.solve(&sys, &mut x, &s.momentum_solver);
+                for c in 0..n {
+                    u.values[c][k] = x[c];
+                }
+            } else {
+                deferred[k] = Some(sys);
             }
             for c in 0..n {
                 a_p[c] += m.a.diag[c];
             }
             if let Some(cf) = cf {
                 add_consistent_h1(&mut h1, &m, &lk, cf.periodic);
+                if cf.periodic && !rot.is_empty() {
+                    rot.add_magnitudes(&mut h1, k);
+                }
             }
             diag_k[k].clone_from(&m.a.diag);
             mats[k] = Some(m);
             links[k] = lk;
+        }
+        if !rot.is_empty() {
+            // the one block solve of the deferred components
+            let (a, b, mut x) = rot.block_system(&deferred, &links, &u_iter);
+            if outer == 0 {
+                *res_u = res_u.max(crate::simple::normalised_residual_csr(&a, &b, &x));
+            }
+            rcfd_linalg::bicgstab(&a, &b, &mut x, &rcfd_linalg::Ilu0::new(&a), &s.momentum_solver);
+            for k in 0..3 {
+                if let Some(bk) = rot.block[k] {
+                    for c in 0..n {
+                        u.values[c][k] = x[bk * n + c];
+                    }
+                }
+            }
         }
         (
             u.values,
             Predictor {
                 mats,
                 links,
+                rot,
                 a_p,
                 h1,
                 diag_k,
@@ -3295,6 +3548,154 @@ impl PeriodicLinks {
         h
     }
 }
+/// Implicit partner links of the rotationally periodic faces in the momentum matrix: the partner term
+/// `coef (R u_c)_k` of a coupled face (row = owner cell `r`, partner owner cell `c`, `R` the patch rotation, `coef` as in
+/// [`PeriodicLinks`]) couples component `k` of `r` to every active component `j` of `c` through `coef R_kj`, so the active
+/// components form one block system. Built only with `CoupledFaces::rotational_implicit`.
+#[derive(Debug, Clone, Default)]
+struct RotationalLinks {
+    /// (row, column, coefficient, rotation)
+    t: Vec<(usize, usize, f64, [[f64; 3]; 3])>,
+    /// Block index of every active component (`None` = inactive).
+    block: [Option<usize>; 3],
+}
+
+impl RotationalLinks {
+    /// The links of the rotational patches from the boundary coefficients `bc` of one active component (the face filter and
+    /// the coefficient of a periodic face do not depend on the component).
+    fn build(geom: &FvGeometry, u: &VectorField, flux: &[f64], gamma: &[f64], bc: &[crate::bc::FaceCoeffs]) -> Self {
+        let mesh = &geom.mesh;
+        let n_int = geom.n_internal;
+        let (own, sf) = (mesh.owner(), mesh.face_area_vectors());
+        let mut t = Vec::new();
+        for (pi, p) in mesh.patches().iter().enumerate() {
+            let (Some(map), Some(rot)) = (&geom.periodic_partner[pi], &geom.periodic_rot[pi]) else {
+                continue;
+            };
+            if !u.bc(pi).is_coupled() {
+                continue;
+            }
+            for (local, f) in p.faces().enumerate() {
+                if geom.empty[f] {
+                    continue;
+                }
+                let (row, col) = (own[f], own[map[local]]);
+                let co = &bc[f - n_int];
+                if row == col || !(co.a > 0.0 && co.a < 1.0) {
+                    continue;
+                }
+                let mut coef = gamma[f] * vec3::norm(sf[f]) * co.c;
+                if flux[f] < 0.0 {
+                    coef += flux[f];
+                }
+                if coef != 0.0 {
+                    t.push((row, col, coef, *rot));
+                }
+            }
+        }
+        let mut block = [None; 3];
+        let mut nb = 0;
+        for (k, b) in block.iter_mut().enumerate() {
+            if geom.active[k] {
+                *b = Some(nb);
+                nb += 1;
+            }
+        }
+        RotationalLinks { t, block }
+    }
+
+    fn is_empty(&self) -> bool {
+        self.t.is_empty()
+    }
+
+    /// `sum_(j active) R_kj x_j` of the partner velocity `x`.
+    fn turned(&self, rot: &[[f64; 3]; 3], k: usize, x: Vec3) -> f64 {
+        (0..3)
+            .filter(|&j| self.block[j].is_some())
+            .map(|j| rot[k][j] * x[j])
+            .sum()
+    }
+
+    /// Remove the lagged partner term of the active components from the right-hand side of component `k` (`u` = the
+    /// iterate the assembly used).
+    fn fix_rhs(&self, m: &mut FvMatrix, k: usize, u: &[Vec3]) {
+        for (r, c, a, rot) in &self.t {
+            m.b[*r] += a * self.turned(rot, k, u[*c]);
+        }
+    }
+
+    /// The row magnitudes `|coef| sum_(j active) |R_kj|` of component `k`, added to `sums`.
+    fn add_magnitudes(&self, sums: &mut [f64], k: usize) {
+        for (r, _, a, rot) in &self.t {
+            let s: f64 = (0..3)
+                .filter(|&j| self.block[j].is_some())
+                .map(|j| rot[k][j].abs())
+                .sum();
+            sums[*r] += a.abs() * s;
+        }
+    }
+
+    /// Implicit under-relaxation of component `k` with the translational links `lk` and these links in the dominance sum.
+    fn relax(&self, lk: &PeriodicLinks, m: &mut FvMatrix, k: usize, alpha: f64, x_old: &[f64]) {
+        assert!(alpha > 0.0 && alpha <= 1.0, "relaxation factor must be in (0,1]");
+        let mut sums = m.a.off_diag_abs_sum();
+        for &(r, _, a) in &lk.t {
+            sums[r] += a.abs();
+        }
+        self.add_magnitudes(&mut sums, k);
+        for i in 0..m.a.diag.len() {
+            let d = m.a.diag[i].max(sums[i]);
+            let dr = d / alpha;
+            m.b[i] += (dr - m.a.diag[i]) * x_old[i];
+            m.a.diag[i] = dr;
+        }
+    }
+
+    /// Subtract the links of component `k` with the velocity `u` from the `H` numerator `h`.
+    fn fix_h(&self, h: &mut [f64], k: usize, u: &[Vec3]) {
+        for (r, c, a, rot) in &self.t {
+            h[*r] -= a * self.turned(rot, k, u[*c]);
+        }
+    }
+
+    /// The block system of the active components: the systems `sys[k]` with their translational links `lk[k]` on the
+    /// diagonal blocks and these links between the blocks; the right-hand side and the start vector from `u`.
+    fn block_system(
+        &self,
+        sys: &[Option<FvMatrix>],
+        lk: &[PeriodicLinks],
+        u: &[Vec3],
+    ) -> (rcfd_linalg::CsrMatrix, Vec<f64>, Vec<f64>) {
+        let n = u.len();
+        let nb = self.block.iter().filter(|b| b.is_some()).count();
+        let mut tr = Vec::new();
+        let (mut b, mut x) = (vec![0.0; nb * n], vec![0.0; nb * n]);
+        for k in 0..3 {
+            let (Some(bk), Some(m)) = (self.block[k], &sys[k]) else {
+                continue;
+            };
+            let csr = lk[k].csr(m);
+            for r in 0..n {
+                for e in csr.row_ptr[r]..csr.row_ptr[r + 1] {
+                    tr.push((bk * n + r, bk * n + csr.col[e], csr.val[e]));
+                }
+                b[bk * n + r] = m.b[r];
+                x[bk * n + r] = u[r][k];
+            }
+            for (r, c, a, rot) in &self.t {
+                for j in 0..3 {
+                    if let Some(bj) = self.block[j] {
+                        if rot[k][j] != 0.0 {
+                            tr.push((bk * n + r, bj * n + c, a * rot[k][j]));
+                        }
+                    }
+                }
+            }
+        }
+        (rcfd_linalg::CsrMatrix::from_triplets(nb * n, tr), b, x)
+    }
+}
+
 /// Add to `h1` the off-diagonal magnitudes of the momentum matrix `m` of one component and, with `periodic`, the
 /// magnitudes of its implicit periodic link coefficients in their rows (ADR 0113 F1's rule). The step and the
 /// pressure-lag map both use it, so the estimate has the step's algebra.
@@ -3428,6 +3829,69 @@ fn consistent_non_orth(
         eq_only.push((f, dr_f[f] * vec3::dot(k_of(f), gr[own[f]])));
     }
     eq_only
+}
+
+/// `(f, gamma_f D_f)` of every coupled face `f`, the internal faces' transient Rhie-Chow term with the
+/// partner cell `c` in the place of the neighbour: `gamma_f = w rAU_r + (1 - w) rAU_c` (the pair mean of the pressure
+/// equation) and `D_f` of [`coupled_ddt_defect`].
+fn coupled_ddt_term(
+    g: &FvGeometry,
+    pbc: &PressureBc,
+    hist_u: &[History; 3],
+    phi_hist: &History,
+    gamma_p: &[f64],
+    c1: f64,
+    c2: f64,
+) -> Vec<(usize, f64)> {
+    let gamma = coupled_gamma(g, pbc, gamma_p);
+    coupled_ddt_defect(g, pbc, hist_u, phi_hist, c1, c2)
+        .into_iter()
+        .map(|(f, d)| (f, gamma[f] * d))
+        .collect()
+}
+
+/// `(f, D_f)` of every coupled face `f`, the old-level face defect
+/// `D_f = c1 (phi_old - U_old_f . S) - c2 (phi_older - U_older_f . S)` with `U_f = w U_r + (1 - w) R U_c`, the face value
+/// `boundary_hby_a` gives the coupled faces' `HbyA`. Shared by the PISO step and the fractional step.
+fn coupled_ddt_defect(
+    g: &FvGeometry,
+    pbc: &PressureBc,
+    hist_u: &[History; 3],
+    phi_hist: &History,
+    c1: f64,
+    c2: f64,
+) -> Vec<(usize, f64)> {
+    let n = g.mesh.n_cells();
+    let n_int = g.n_internal;
+    let sf = g.mesh.face_area_vectors();
+    let zero_b = vec![[0.0; 3]; g.mesh.n_boundary_faces()];
+    let level = |older: bool| -> Vec<Vec3> {
+        let u: Vec<Vec3> = (0..n)
+            .map(|c| {
+                [0, 1, 2].map(|k| match (older, &hist_u[k].older) {
+                    (true, Some(o)) => o[c],
+                    _ => hist_u[k].old[c],
+                })
+            })
+            .collect();
+        boundary_hby_a(g, pbc, &zero_b, &u)
+    };
+    let bo = level(false);
+    let bol = (c2 != 0.0).then(|| level(true));
+    let phi_older = phi_hist.older.as_ref().unwrap_or(&phi_hist.old);
+    let mut out = Vec::new();
+    for (i, cp) in pbc.coupled.iter().enumerate() {
+        let f = n_int + i;
+        if cp.is_none() || g.empty[f] {
+            continue;
+        }
+        let mut d = c1 * (phi_hist.old[f] - vec3::dot(bo[i], sf[f]));
+        if let Some(b) = &bol {
+            d -= c2 * (phi_older[f] - vec3::dot(b[i], sf[f]));
+        }
+        out.push((f, d));
+    }
+    out
 }
 
 /// Weights `(c1, c2)` of the old levels in the time derivative
@@ -3710,5 +4174,81 @@ mod tests {
         let tot = vol.iter().sum::<f64>();
         let mom: f64 = s.u.values.iter().zip(vol).map(|(u, v)| u[0] * v).sum::<f64>() / tot;
         assert!(mom.abs() < 1e-8, "{mom}");
+    }
+
+    /// D1 of ADR 0664 (F-743): on the doubly periodic Taylor-Green box (translational pairs only) the opt-in
+    /// `rotational_periodic_implicit` is a no-op: five PISO steps give the same velocity, pressure and flux bit for bit.
+    #[test]
+    fn rotational_periodic_implicit_is_a_no_op_without_rotational_pairs() {
+        let run = |on: bool| {
+            let mut s = taylor_green(16, 0.05, |mut st| {
+                st.convection = ConvScheme::Central;
+                st.coupled.rotational_implicit = on;
+                st
+            });
+            for _ in 0..5 {
+                s.step(0.02);
+            }
+            s
+        };
+        let (a, b) = (run(false), run(true));
+        let bits = |s: &PimpleSolver| -> Vec<u64> {
+            let mut v: Vec<u64> = s.u.values.iter().flat_map(|u| u.iter().map(|x| x.to_bits())).collect();
+            v.extend(s.p.values.iter().map(|x| x.to_bits()));
+            v.extend(s.phi.iter().map(|x| x.to_bits()));
+            v
+        };
+        assert_eq!(
+            bits(&a),
+            bits(&b),
+            "D1: the setting changed a run without rotational pairs"
+        );
+    }
+
+    /// U1 of ADR 0667 (F-744): on the doubly periodic Taylor-Green box (translational pairs, an orthogonal mesh, so `k = 0`
+    /// to rounding on every coupled face) `coupled_non_orth` with two non-orthogonal correctors changes the velocity and the
+    /// pressure of five PISO steps by at most `1e-12`.
+    #[test]
+    fn coupled_non_orth_on_an_orthogonal_periodic_box() {
+        let run = |on: bool| {
+            let mut s = taylor_green(16, 0.05, |mut st| {
+                st.convection = ConvScheme::Central;
+                st.non_orth_correctors = 2;
+                st.coupled.non_orth = if on {
+                    CoupledNonOrthMode::Full
+                } else {
+                    CoupledNonOrthMode::Off
+                };
+                st
+            });
+            for _ in 0..5 {
+                s.step(0.02);
+            }
+            s
+        };
+        let (a, b) = (run(false), run(true));
+        let du =
+            a.u.values
+                .iter()
+                .zip(&b.u.values)
+                .flat_map(|(x, y)| (0..3).map(move |k| (x[k] - y[k]).abs()))
+                .fold(0.0f64, f64::max);
+        let dp =
+            a.p.values
+                .iter()
+                .zip(&b.p.values)
+                .map(|(x, y)| (x - y).abs())
+                .fold(0.0f64, f64::max);
+        let cn = crate::pressure::CoupledNonOrth::build(&b.geom, |pi| b.u.bc(pi).is_coupled());
+        let kmax = cn.geometry().iter().map(|e| vec3::norm(e.2)).fold(0.0f64, f64::max);
+        println!(
+            "U1: {} coupled faces, largest |k| {kmax:.2e}, velocity {du:.2e}, pressure {dp:.2e}",
+            cn.geometry().len()
+        );
+        assert!(!cn.is_empty(), "U1: the box has coupled faces");
+        assert!(
+            du <= 1e-12 && dp <= 1e-12,
+            "U1: velocity {du:.3e}, pressure {dp:.3e} (1e-12)"
+        );
     }
 }
