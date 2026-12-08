@@ -1,0 +1,18 @@
+[package]
+name = "rcfd-dist"
+description = "Transport-agnostic distributed-memory layer: communicator, halo exchange, distributed matrix and Krylov solvers"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+# The dependency closure needs Rust 1.80 (rayon 1.12; cargo metadata rust_version fields).
+rust-version = "1.80"
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+rcfd-core.workspace = true
+rcfd-mesh.workspace = true
+rcfd-linalg.workspace = true
+rayon.workspace = true

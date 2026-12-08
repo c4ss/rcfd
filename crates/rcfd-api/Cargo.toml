@@ -18,6 +18,7 @@ cuda = ["rcfd-fv/cuda"]
 
 [dependencies]
 rcfd-core.workspace = true
+rcfd-dist.workspace = true
 rcfd-fem.workspace = true
 rcfd-fv.workspace = true
 rcfd-io.workspace = true
