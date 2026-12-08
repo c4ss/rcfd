@@ -133,6 +133,64 @@ pub struct PimpleSettings {
     /// recorded in `PimpleSolver::outer_record`. The pressure-lag estimate of the step runs the outer iterations the step
     /// used. Default `None`: exactly `n_outer` outer iterations (bit-identical).
     pub outer_criterion: Option<OuterCriterion>,
+    /// Keep, for every outer iteration `k` of a step, the largest velocity change `d_k = max_c |u_k(c) - u_(k-1)(c)|`
+    /// (Euclidean norm of the cell velocity difference; `u_0` the velocity at the start of the step's first outer iteration,
+    /// `u_k` the iterate after the correctors of iteration `k`) in `PimpleSolver::outer_velocity`. Read-only: the copies and
+    /// the norms enter no equation. Not read by the fractional step. Default `false`: no copy is made and nothing is kept
+    /// (bit-identical).
+    pub outer_velocity_record: bool,
+    /// A face flux whose converged value does not depend on `alpha_u`. In every outer iteration with `alpha_u < 1` (never the
+    /// final one) each corrector adds `(1 - alpha_u) (phi* - F(u*))` to `phiHbyA` on every face that is neither empty nor a
+    /// fixed-velocity boundary face, with `u*` and `phi*` the iterate and the flux at the start of the outer iteration and `F`
+    /// the face flux of a cell field as the correctors form it (N. Kuhl, arXiv:2607.21736, Eq. 25). At a fixed point the
+    /// relaxed iterations then have the face flux of the unrelaxed one. Refused (panics) with the consistent correctors, a face
+    /// jump, an immersed solid or a moving mesh; not read by the fractional step. Default `false`: no term is formed
+    /// (bit-identical); with `alpha_u = 1` it is not formed either.
+    pub alpha_free_face_flux: bool,
+    /// In the outer iterations after the first of a step, the hook's `source_force` is not taken; the one of the step's first
+    /// outer iteration stays. Read only with a hook. Default `false` (bit-identical).
+    pub outer_freeze_source: bool,
+    /// In the outer iterations after the first of a step, the hook's `nu_face` is not taken; the face viscosity of the step's
+    /// first outer iteration stays (the hook still runs). Read only with a hook. Default `false` (bit-identical).
+    pub outer_freeze_viscosity: bool,
+    /// For each cell named here, keep in `PimpleSolver::outer_probe`, per outer iteration, the momentum diagonal of each
+    /// component before the relaxation, the sum of the off-diagonal magnitudes the relaxation takes (`d = max(a_c, sum
+    /// |a_nb|)`, with the periodic and rotational link magnitudes as the relaxation counts them), the Barth-Jespersen factor of
+    /// each component at the cell and its face neighbours, the convecting flux on each face of the cell (outward) and the
+    /// cell's velocity after the correctors. Read-only: the copies enter no equation. Not read by the fractional step. Default
+    /// empty: nothing is computed or kept (bit-identical).
+    pub outer_cell_probe: Vec<usize>,
+    /// With `linear_upwind_limiter` and linear upwind convection, keep each component's limiter factor of the step's first
+    /// outer iteration and use it in the step's later outer iterations (the final one included) in place of a factor formed
+    /// anew; the least-squares gradient is still formed from each iteration's values. The kept factors are reset at every
+    /// step. Without the limiter nothing is kept. Not read by the fractional step. Default `false` (bit-identical).
+    pub outer_frozen_limiter: bool,
+    /// Keep the momentum predictor's convecting flux `phi_conv` of the step's first outer iteration (after the BDF2
+    /// extrapolation and the moving-mesh map) and use it in the step's later outer iterations (the final one included): in the
+    /// convection, the periodic and rotational links and the probe. Not the correctors' flux, not the term of
+    /// `alpha_free_face_flux`. Reset at every step. Not read by the fractional step. Default `false` (bit-identical).
+    pub outer_frozen_convecting_flux: bool,
+    /// Keep each component's least-squares gradient that enters the convection (its deferred correction, and the limiter
+    /// factor where one is formed) in the step's first outer iteration and use it in the later ones. Read only where a
+    /// gradient is formed. Reset at every step. Default `false` (bit-identical).
+    pub outer_frozen_convection_gradient: bool,
+    /// With `outer_frozen_convection_gradient`, on the step's first outer iteration where the cells of the convection are
+    /// extrapolated in time (BDF2), form the convection gradient's boundary values from the extrapolated field (a copy of the
+    /// velocity with the extrapolated cells and the same conditions), so that the kept gradient is of one time level. The
+    /// convection's coefficients, the Laplacian's gradient and the limiter keep theirs. Default `false` (bit-identical).
+    pub outer_frozen_convection_gradient_extrapolated_boundary: bool,
+    /// With `outer_frozen_convection_gradient`, keep the convection gradient of the step's second outer iteration (formed
+    /// from its iterate) for the later ones; the first iteration uses the gradient it forms. With one outer iteration nothing
+    /// is kept. Default `false` (bit-identical).
+    pub outer_frozen_convection_gradient_second: bool,
+    /// Keep each component's gradient that enters the momentum Laplacian's non-orthogonal correction in the step's first
+    /// outer iteration and use it in the later ones. Read only where a gradient is formed and the coupled faces'
+    /// non-orthogonal correction is off. Reset at every step. Default `false` (bit-identical).
+    pub outer_frozen_laplacian_gradient: bool,
+    /// For each outer iteration named here (1-based), push to `PimpleSolver::outer_fields` the velocity after the
+    /// iteration's correctors, the predictor's convecting flux and the gradients that entered the convection and the
+    /// Laplacian. Read-only: the copies enter no equation. Default empty (bit-identical).
+    pub outer_field_record: Vec<usize>,
     /// A pressure solve of the plain pressure path (`gradient_pressure = None`) that returns a non-finite pressure is repeated
     /// from the same start pressure with incomplete-Cholesky CG (`amg_pressure` off for that solve); each repeat is recorded
     /// in `PimpleSolver::pressure_fallbacks`. Acts only on a non-finite pressure, so a run whose solves are finite is
@@ -250,6 +308,109 @@ pub struct OuterRecord {
     pub first: f64,
     /// The denominator of the ratio: `first`, or with `scale_window` the windowed maximum (NaN when no ratio was formed).
     pub scale: f64,
+}
+
+/// The velocity change of each outer iteration of one step with `PimpleSettings::outer_velocity_record`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct OuterVelocity {
+    /// Step number (1-based).
+    pub step: usize,
+    /// `d_k = max_c |u_k(c) - u_(k-1)(c)|` for the outer iterations `k = 1 ..` the step ran, in that order.
+    pub change: Vec<f64>,
+    /// The cell of `d_k` for each outer iteration, in the same order: the first cell of the largest change, cell 0 when every
+    /// change is zero.
+    pub cell: Vec<usize>,
+}
+
+/// One outer iteration at a probe cell with `PimpleSettings::outer_cell_probe`. NaN where a value is not formed (an inactive
+/// component; the factor without a limiter).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ProbeIteration {
+    /// The momentum diagonal `a_c` of each component before the relaxation (after the time term).
+    pub diag: Vec3,
+    /// The sum of the off-diagonal magnitudes the relaxation takes, per component.
+    pub off_sum: Vec3,
+    /// The Barth-Jespersen factor of each component: the cell first, then its face neighbours in the order of
+    /// `OuterProbe::neighbours`.
+    pub psi: Vec<Vec3>,
+    /// The convecting flux of the predictor on each face of the cell, signed outward, in the order of `OuterProbe::faces`.
+    pub flux: Vec<f64>,
+    /// The cell's velocity after the iteration's correctors.
+    pub u: Vec3,
+}
+
+/// The outer iterations of one step at one probe cell.
+#[derive(Debug, Clone, PartialEq)]
+pub struct OuterProbe {
+    /// Step number (1-based).
+    pub step: usize,
+    /// The probe cell.
+    pub cell: usize,
+    /// The faces of the cell, in face order.
+    pub faces: Vec<usize>,
+    /// The other cell of each internal face of the cell, in the order of `faces`.
+    pub neighbours: Vec<usize>,
+    /// The outer iterations of the step, in order.
+    pub iterations: Vec<ProbeIteration>,
+}
+
+/// One recorded outer iteration with `PimpleSettings::outer_field_record`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct OuterField {
+    /// Step number (1-based).
+    pub step: usize,
+    /// Outer iteration (1-based).
+    pub iteration: usize,
+    /// The velocity after the iteration's correctors.
+    pub u: Vec<Vec3>,
+    /// The convecting flux of the iteration's momentum predictor.
+    pub phi_conv: Vec<f64>,
+    /// Per component, the gradient that entered the convection (before a limiter factor); `None` where none was formed.
+    pub grad_convection: [Option<Vec<Vec3>>; 3],
+    /// Per component, the gradient that entered the Laplacian's non-orthogonal correction; `None` where none was formed.
+    pub grad_laplacian: [Option<Vec<Vec3>>; 3],
+}
+
+/// The largest Euclidean norm over the cells of `b - a` and its first cell.
+fn max_velocity_change(a: &[Vec3], b: &[Vec3]) -> (f64, usize) {
+    a.iter()
+        .zip(b)
+        .enumerate()
+        .fold((0.0f64, 0usize), |(m, at), (c, (x, y))| {
+            let (dx, dy, dz) = (y[0] - x[0], y[1] - x[1], y[2] - x[2]);
+            let v = (dx * dx + dy * dy + dz * dz).sqrt();
+            if v > m {
+                (v, c)
+            } else {
+                (m, at)
+            }
+        })
+}
+
+/// What the read-only records and the kept values of the outer loop carry through the outer iterations of one step (all
+/// empty with the default settings).
+#[derive(Default)]
+struct OuterKeep {
+    /// The hook's source of the step's first outer iteration (only with `outer_freeze_source`; the outer `None` before it is
+    /// taken, the inner the source itself).
+    #[allow(clippy::option_option, reason = "not yet taken differs from taken and absent")]
+    frozen_source: Option<Option<BodyForce>>,
+    /// The velocity change of each outer iteration and its cell (only with `outer_velocity_record`).
+    dv: Vec<f64>,
+    dv_cell: Vec<usize>,
+    /// Each component's limiter factor of the step's first outer iteration (only with `outer_frozen_limiter`).
+    psi: [Option<Vec<f64>>; 3],
+    /// The convecting flux and each component's gradients of the step's first outer iteration.
+    phi_conv: Option<Vec<f64>>,
+    grad_conv: [Option<Vec<Vec3>>; 3],
+    grad_lap: [Option<Vec<Vec3>>; 3],
+    /// The recorded iterations of the step and the one being formed.
+    fields: Vec<OuterField>,
+    field_now: Option<OuterField>,
+    /// The probe cells' faces and face neighbours, their iterations, and the iteration being formed.
+    probe_topo: Vec<(usize, Vec<usize>, Vec<usize>)>,
+    probe_iters: Vec<Vec<ProbeIteration>>,
+    probe_now: Vec<ProbeIteration>,
 }
 
 /// The time step of [`PimpleSolver`].
@@ -992,6 +1153,8 @@ struct CorrectorCoeffs {
     gamma_bf: Option<Vec<f64>>,
     /// The coupled faces' transient Rhie-Chow term `(f, gamma_f D_f)` (with `CoupledFaces::ddt_correction`).
     ddt_cp: Option<Vec<(usize, f64)>>,
+    /// The term of `alpha_free_face_flux` (`None` unless asked for and relaxed).
+    af_term: Option<Vec<f64>>,
     /// `rAtU` of the consistent correctors.
     r_t: Option<Vec<f64>>,
     /// Face values of `r_t`.
@@ -1148,6 +1311,8 @@ struct StepState {
     outer_ratio: f64,
     outer_first: f64,
     outer_scale: f64,
+    /// The read-only records and the kept values of the outer loop.
+    keep: OuterKeep,
 }
 
 /// What the pressure correctors of one outer iteration share.
@@ -1305,6 +1470,18 @@ impl PimpleSettings {
             lag_onset_refusal: None,
             moving_mesh_lag: false,
             outer_criterion: None,
+            outer_velocity_record: false,
+            alpha_free_face_flux: false,
+            outer_freeze_source: false,
+            outer_freeze_viscosity: false,
+            outer_cell_probe: Vec::new(),
+            outer_frozen_limiter: false,
+            outer_frozen_convecting_flux: false,
+            outer_frozen_convection_gradient: false,
+            outer_frozen_convection_gradient_extrapolated_boundary: false,
+            outer_frozen_convection_gradient_second: false,
+            outer_frozen_laplacian_gradient: false,
+            outer_field_record: Vec::new(),
             pressure_ic_fallback: false,
             consistent_periodic_extensions: false,
             coupled: CoupledFaces::default(),
@@ -1509,6 +1686,12 @@ pub struct PimpleSolver {
     pub outer_record: Vec<OuterRecord>,
     /// The first-iteration pressure changes of the last completed steps (the window of `OuterCriterion::scale_window`).
     outer_firsts: std::collections::VecDeque<f64>,
+    /// The velocity change of each outer iteration of every completed step with `PimpleSettings::outer_velocity_record`.
+    pub outer_velocity: Vec<OuterVelocity>,
+    /// The outer iterations at the probe cells of every completed step with `PimpleSettings::outer_cell_probe`.
+    pub outer_probe: Vec<OuterProbe>,
+    /// The recorded outer iterations of every completed step with `PimpleSettings::outer_field_record`.
+    pub outer_fields: Vec<OuterField>,
 }
 
 /// One pressure solve of a step, as captured by [`PimpleSolver::pressure_capture`]. With
@@ -1591,6 +1774,9 @@ impl PimpleSolver {
             start_projected: false,
             outer_record: Vec::new(),
             outer_firsts: std::collections::VecDeque::new(),
+            outer_velocity: Vec::new(),
+            outer_probe: Vec::new(),
+            outer_fields: Vec::new(),
             pressure_fallbacks: Vec::new(),
         }
     }
@@ -1630,6 +1816,9 @@ impl PimpleSolver {
             start_projected: self.start_projected,
             outer_record: Vec::new(),
             outer_firsts: self.outer_firsts.clone(),
+            outer_velocity: Vec::new(),
+            outer_probe: Vec::new(),
+            outer_fields: Vec::new(),
             pressure_fallbacks: Vec::new(),
         }
     }
@@ -1896,10 +2085,12 @@ impl PimpleSolver {
         let n_outer = st.s.algorithm.n_outer();
         for outer in 0..n_outer {
             let p_outer_start = st.s.outer_criterion.map(|_| self.p.values.clone());
+            let u_outer_start = st.s.outer_velocity_record.then(|| self.u.values.clone());
             if let Some(info) = self.outer_iteration(&mut st, outer, &mut hook) {
                 return info;
             }
             st.outer_used = outer + 1;
+            self.close_outer_records(&mut st.keep, u_outer_start.as_deref());
             if outer + 1 == n_outer || st.final_next {
                 break;
             }
@@ -1919,7 +2110,53 @@ impl PimpleSolver {
         if let (Some(c), None) = (st.s.outer_criterion, &self.diverged) {
             self.record_outer(&st, c);
         }
+        if self.diverged.is_none() {
+            self.record_outer_keep(&st.s, st.keep);
+        }
         info
+    }
+
+    /// The records of an outer iteration after its correctors: the velocity change (`u0` the velocity at its start, with
+    /// `outer_velocity_record`), the probe cells' velocity and the recorded fields.
+    fn close_outer_records(&self, keep: &mut OuterKeep, u0: Option<&[Vec3]>) {
+        if let Some(u0) = u0 {
+            // d_k = max_c |u_k - u_(k-1)| and its cell
+            let (d, cell) = max_velocity_change(u0, &self.u.values);
+            keep.dv.push(d);
+            keep.dv_cell.push(cell);
+        }
+        let now = std::mem::take(&mut keep.probe_now);
+        for (((c, _, _), mut pr), iters) in keep.probe_topo.iter().zip(now).zip(keep.probe_iters.iter_mut()) {
+            // the probe cell's velocity after the correctors
+            pr.u = self.u.values[*c];
+            iters.push(pr);
+        }
+        if let Some(mut fr) = keep.field_now.take() {
+            // the velocity after the correctors
+            fr.u.clone_from(&self.u.values);
+            keep.fields.push(fr);
+        }
+    }
+
+    /// The read-only records of the outer loop of a completed step.
+    fn record_outer_keep(&mut self, s: &PimpleSettings, mut keep: OuterKeep) {
+        if s.outer_velocity_record {
+            self.outer_velocity.push(OuterVelocity {
+                step: self.step_no,
+                change: keep.dv,
+                cell: keep.dv_cell,
+            });
+        }
+        self.outer_fields.append(&mut keep.fields);
+        for ((c, faces, nbrs), iterations) in keep.probe_topo.into_iter().zip(keep.probe_iters) {
+            self.outer_probe.push(OuterProbe {
+                step: self.step_no,
+                cell: c,
+                faces,
+                neighbours: nbrs,
+                iterations,
+            });
+        }
     }
 
     /// The ratio `c_k` of the outer-iteration criterion after outer iteration `outer` (`p0` the pressure at its start); met:
@@ -2005,8 +2242,33 @@ impl PimpleSolver {
             }
             None => None,
         };
+        // the probe cells' faces and face neighbours (only with `outer_cell_probe`)
+        let mesh = &g.mesh;
+        let n_int = g.n_internal;
+        let probe_topo: Vec<(usize, Vec<usize>, Vec<usize>)> = s
+            .outer_cell_probe
+            .iter()
+            .map(|&c| {
+                let (own, nei) = (mesh.owner(), mesh.neighbour());
+                let faces: Vec<usize> = (0..mesh.n_faces())
+                    .filter(|&f| own[f] == c || (f < n_int && nei[f] == c))
+                    .collect();
+                let nbrs = faces
+                    .iter()
+                    .filter(|&&f| f < n_int)
+                    .map(|&f| if own[f] == c { nei[f] } else { own[f] })
+                    .collect();
+                (c, faces, nbrs)
+            })
+            .collect();
+        let keep = OuterKeep {
+            probe_iters: vec![Vec::new(); probe_topo.len()],
+            probe_topo,
+            ..OuterKeep::default()
+        };
         // largest pressure change of the last corrector of the final outer iteration (the growth monitor; adaptive only)
         StepState {
+            keep,
             dt,
             landing,
             n_active,
@@ -2044,9 +2306,21 @@ impl PimpleSolver {
         let last = outer + 1 == n_outer || st.final_next;
         let (alpha_u, alpha_p) = if last { (1.0, 1.0) } else { st.s.algorithm.relaxation() };
         if let Some(h) = hook.as_mut() {
-            let up = h(&self.u, &self.phi);
+            let mut up = h(&self.u, &self.phi);
+            if st.s.outer_freeze_viscosity && outer > 0 {
+                // the face viscosity of the step's first outer iteration stays (opt-in)
+                up.nu_face = None;
+            }
             if let Some(nu) = self.apply_outer_update(&g, up) {
                 st.gamma_nu = nu;
+            }
+            if st.s.outer_freeze_source {
+                // after the step's first outer iteration its source is kept (opt-in)
+                if outer == 0 {
+                    st.keep.frozen_source = Some(self.source_force.clone());
+                } else if let Some(f) = &st.keep.frozen_source {
+                    self.source_force.clone_from(f);
+                }
             }
         }
         // a source the hook supplied for this outer iteration that the flags do not accept (a
@@ -2062,6 +2336,7 @@ impl PimpleSolver {
         let has_body = body.is_some();
 
         // ---- momentum predictor -----------------------------------------
+        let u_start = (st.s.alpha_free_face_flux && alpha_u < 1.0).then(|| self.u.values.clone());
         let (u_pred, pred) = self.momentum_predictor(
             &g,
             &st.gamma_nu,
@@ -2073,6 +2348,7 @@ impl PimpleSolver {
             dt,
             st.c12,
             &mut st.res.0,
+            &mut st.keep,
         );
         self.u.values = u_pred;
         let Predictor {
@@ -2099,7 +2375,7 @@ impl PimpleSolver {
         if last {
             st.n_corr_final = n_corr;
         }
-        let co = self.corrector_coeffs(
+        let mut co = self.corrector_coeffs(
             &g,
             &pbc,
             (has_body, st.c12),
@@ -2112,6 +2388,9 @@ impl PimpleSolver {
                 diag_k,
             },
         );
+        if let Some(u0) = &u_start {
+            co.af_term = Some(self.alpha_free_term(&g, &pbc, &ub, u0, alpha_u));
+        }
         // ---- pressure correctors ---------------------------------------
         let pass = CorrectorPass {
             pbc: &pbc,
@@ -2125,6 +2404,33 @@ impl PimpleSolver {
             monitor: st.cc.is_some() && last,
         };
         self.pressure_correctors(&g, &st.s, &pass, &mut st.res, &mut st.cc_change)
+    }
+
+    /// `(1 - alpha_u) (phi* - F(u*))` of `alpha_free_face_flux`, the same in every corrector of an outer iteration (`u0` the
+    /// iterate at its start, the solver's flux still that of its start).
+    #[allow(
+        clippy::panic,
+        reason = "the combinations the term is not defined with are refused by an assertion"
+    )]
+    fn alpha_free_term(&self, g: &FvGeometry, pbc: &PressureBc, ub: &[Vec3], u0: &[Vec3], alpha_u: f64) -> Vec<f64> {
+        assert!(
+            self.settings.corrector.consistent().is_none()
+                && self.ale.is_none()
+                && self.immersed.is_none()
+                && self.face_jump.is_none(),
+            "alpha_free_face_flux: not supported with the consistent correctors, a face jump, an immersed solid or a moving mesh"
+        );
+        let n_int = g.n_internal;
+        let fu = face_flux(g, u0, &boundary_hby_a(g, pbc, ub, u0));
+        (0..g.mesh.n_faces())
+            .map(|f| {
+                if g.empty[f] || (f >= n_int && pbc.fixed_u[f - n_int]) {
+                    0.0
+                } else {
+                    (1.0 - alpha_u) * (self.phi[f] - fu[f])
+                }
+            })
+            .collect()
     }
 
     /// The pressure conditions, the velocity boundary values and the pressure gradient an outer iteration starts from, with the
@@ -2599,6 +2905,7 @@ impl PimpleSolver {
             gamma_p,
             gamma_bf,
             ddt_cp,
+            af_term: None,
             r_t,
             gamma_t,
         }
@@ -2663,6 +2970,11 @@ impl PimpleSolver {
         }
         for &(f, t) in co.ddt_cp.iter().flatten() {
             phi_hby_a[f] += t / dt;
+        }
+        if let Some(t) = &co.af_term {
+            for (a, b) in phi_hby_a.iter_mut().zip(t) {
+                *a += b;
+            }
         }
         if rc {
             let b = body.map(|bf| bf.cell.as_slice());
@@ -2865,6 +3177,7 @@ impl PimpleSolver {
         dt: f64,
         (c1, c2): (f64, f64),
         res_u: &mut f64,
+        keep: &mut OuterKeep,
     ) -> (Vec<Vec3>, Predictor) {
         let s = &self.settings;
         let cf = s.corrector.consistent();
@@ -2896,6 +3209,45 @@ impl PimpleSolver {
             Some(a) => a.relative_flux(&phi_conv),
             None => phi_conv,
         };
+        // the convecting flux of the step's first outer iteration kept for the later ones (opt-in)
+        let phi_conv = match (s.outer_frozen_convecting_flux, &keep.phi_conv) {
+            (true, Some(kept)) => kept.clone(),
+            (true, None) => {
+                keep.phi_conv = Some(phi_conv.clone());
+                phi_conv
+            }
+            _ => phi_conv,
+        };
+        // this iteration in the field record (opt-in)
+        keep.field_now = s.outer_field_record.contains(&(outer + 1)).then(|| OuterField {
+            step: self.step_no,
+            iteration: outer + 1,
+            u: Vec::new(),
+            phi_conv: phi_conv.clone(),
+            grad_convection: [None, None, None],
+            grad_laplacian: [None, None, None],
+        });
+        // this iteration at the probe cells (the convecting flux, outward; opt-in)
+        keep.probe_now = keep
+            .probe_topo
+            .iter()
+            .map(|(c, faces, nbrs)| ProbeIteration {
+                diag: [f64::NAN; 3],
+                off_sum: [f64::NAN; 3],
+                psi: vec![[f64::NAN; 3]; nbrs.len() + 1],
+                flux: faces
+                    .iter()
+                    .map(|&f| {
+                        if g.mesh.owner()[f] == *c {
+                            phi_conv[f]
+                        } else {
+                            -phi_conv[f]
+                        }
+                    })
+                    .collect(),
+                u: [f64::NAN; 3],
+            })
+            .collect();
         // the rotational partner links (opt-in); when any exists the component solves are deferred to one block solve, so
         // that every component is assembled from the iterate `u_iter`
         let rot = match (s.coupled.rotational_implicit, (0..3).find(|&k| g.active[k])) {
@@ -2919,6 +3271,22 @@ impl PimpleSolver {
                 (0..3).map(|k| ue.boundary_coeffs(g, k)).collect()
             }
             _ => Vec::new(),
+        };
+        // the boundary values of the extrapolated field for the kept convection gradient (opt-in)
+        let ub_extrapolated: Option<Vec<Vec3>> = match extrap {
+            Some(r)
+                if s.outer_frozen_convection_gradient && s.outer_frozen_convection_gradient_extrapolated_boundary =>
+            {
+                let mut ue = self.u.clone();
+                for c in 0..n {
+                    for j in 0..3 {
+                        let older = self.hist_u[j].older.as_ref().map_or(self.hist_u[j].old[c], |v| v[c]);
+                        ue.values[c][j] = (1.0 + r) * self.hist_u[j].old[c] - r * older;
+                    }
+                }
+                Some(ue.boundary_values(g))
+            }
+            _ => None,
         };
         for k in 0..3 {
             if !g.active[k] {
@@ -2950,10 +3318,45 @@ impl PimpleSolver {
             } else {
                 None
             };
+            // the convection gradient with the extrapolated field's boundary values (opt-in)
+            let grad_e: Option<Vec<Vec3>> = match (&grad, &ub_extrapolated) {
+                (Some(_), Some(ue)) => {
+                    let bve: Vec<f64> = ue.iter().map(|v| v[k]).collect();
+                    Some(least_squares(g, &conv_cells, &bve))
+                }
+                _ => None,
+            };
+            // the convection's gradient of the step's first outer iteration kept for the later ones (of the second with
+            // `outer_frozen_convection_gradient_second`; opt-in)
+            let keep_now = !(s.outer_frozen_convection_gradient_second && outer == 0);
+            let grad_c: Option<&[Vec3]> = match (&grad, s.outer_frozen_convection_gradient) {
+                (Some(gr), true) if keep_now => Some(
+                    keep.grad_conv[k]
+                        .get_or_insert_with(|| grad_e.unwrap_or_else(|| gr.clone()))
+                        .as_slice(),
+                ),
+                _ => grad.as_deref(),
+            };
             // the limited gradient in the convection term only
-            let limited: Option<Vec<Vec3>> = match (s.linear_upwind_limiter, grad.as_deref()) {
+            let limited: Option<Vec<Vec3>> = match (s.linear_upwind_limiter, grad_c) {
                 (Some(kind), Some(gr)) if s.convection == ConvScheme::LinearUpwind => {
-                    let psi = crate::gradient::limiter(g, &conv_cells, &bv, gr, kind);
+                    let psi = match &keep.psi[k] {
+                        // the factor kept from the step's first outer iteration (opt-in)
+                        Some(kept) if s.outer_frozen_limiter => kept.clone(),
+                        _ => {
+                            let formed = crate::gradient::limiter(g, &conv_cells, &bv, gr, kind);
+                            if s.outer_frozen_limiter {
+                                keep.psi[k] = Some(formed.clone());
+                            }
+                            formed
+                        }
+                    };
+                    for ((c, _, nbrs), pr) in keep.probe_topo.iter().zip(keep.probe_now.iter_mut()) {
+                        // the factor at the probe cell and its face neighbours (opt-in)
+                        for (i, &cell) in std::iter::once(c).chain(nbrs).enumerate() {
+                            pr.psi[i][k] = psi[cell];
+                        }
+                    }
                     Some(gr.iter().zip(&psi).map(|(v, k)| vec3::scale(*v, *k)).collect())
                 }
                 _ => None,
@@ -2964,14 +3367,23 @@ impl PimpleSolver {
                 &conv_cells,
                 &bc,
                 s.convection,
-                limited.as_deref().or(grad.as_deref()),
+                limited.as_deref().or(grad_c),
             );
             // the gradient options of the momentum Laplacian, with the values the gradient was computed from (with the
             // coupled faces' correction the partner-point gradient)
             let lap_grad = match &cn_grads {
                 Some(gs) => gs[k].as_deref(),
-                None => grad.as_deref(),
+                // the Laplacian's gradient of the step's first outer iteration kept for the later ones (opt-in)
+                None => match (&grad, s.outer_frozen_laplacian_gradient) {
+                    (Some(gr), true) => Some(keep.grad_lap[k].get_or_insert_with(|| gr.clone()).as_slice()),
+                    _ => grad.as_deref(),
+                },
             };
+            if let Some(fr) = keep.field_now.as_mut() {
+                // the gradients this iteration's convection and Laplacian take (the record)
+                fr.grad_convection[k] = grad_c.map(<[Vec3]>::to_vec);
+                fr.grad_laplacian[k] = lap_grad.map(<[Vec3]>::to_vec);
+            }
             m.add(&laplacian_opt(
                 g,
                 gamma_nu,
@@ -3019,6 +3431,20 @@ impl PimpleSolver {
             if let Some(ts) = &transposed {
                 for c in 0..n {
                     m.b[c] += vol[c] * ts[c][k];
+                }
+            }
+            if !keep.probe_topo.is_empty() {
+                // the diagonal and the sum the relaxation takes, as the three `relax` form it (opt-in)
+                let mut sums = m.a.off_diag_abs_sum();
+                for &(r, _, a) in &lk.t {
+                    sums[r] += a.abs();
+                }
+                if !rot.is_empty() {
+                    rot.add_magnitudes(&mut sums, k);
+                }
+                for ((c, _, _), pr) in keep.probe_topo.iter().zip(keep.probe_now.iter_mut()) {
+                    pr.diag[k] = m.a.diag[*c];
+                    pr.off_sum[k] = sums[*c];
                 }
             }
             if alpha_u < 1.0 {
