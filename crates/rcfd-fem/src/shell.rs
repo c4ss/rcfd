@@ -1194,6 +1194,17 @@ pub fn pressure_load_vector(coords: &[Vec3], p: f64) -> Result<[f64; 24]> {
     Ok(out)
 }
 
+/// The consistent nodal load (forces and moments, global axes, the element's unknown order) of a body force per unit
+/// volume `b(x)` (global components, N/m^3) over the thickness: `F_i = t int N_i b(x) dA` by the 2 x 2 rule at the points
+/// `x = sum N_j p_j` of the projected facet, carried to the nodes by `T^T` (forces `F_i` and, on a warped facet, the moments
+/// `r_i x F_i`).
+pub fn body_load_vector<B>(coords: &[Vec3], thickness: f64, b: B) -> Result<[f64; 24]>
+where
+    B: Fn(Vec3) -> Result<Vec3>,
+{
+    body_load_vector_at(coords, thickness, |_, x| b(x))
+}
+
 /// [`body_load_vector`] with a body force given by the values of the facet's four shape functions at the point and the
 /// point: a nodal field `b = sum_j N_j b_j` gives the consistent load `t int N_i b dA` of the interpolated field.
 pub fn body_load_vector_at<B>(coords: &[Vec3], thickness: f64, b: B) -> Result<[f64; 24]>
@@ -1292,6 +1303,19 @@ where
         *o = (0..24).map(|i| t[i * 24 + j] * fl[i]).sum();
     }
     Ok(out)
+}
+
+/// The consistent nodal load (forces and moments, global axes, the element's unknown order) of the membrane thermal strain
+/// `eps_th = alpha dT (1, 1, 0)` in local axes, uniform through the thickness, of the temperature changes `delta_t_nodal`
+/// (`T_i - T_ref` of the four nodes, interpolated by the facet's functions), for the bilinear membrane. Refuses other than
+/// four temperatures and a material without a finite expansion coefficient.
+pub fn thermal_load_vector(
+    coords: &[Vec3],
+    thickness: f64,
+    material: &Material,
+    delta_t_nodal: &[f64],
+) -> Result<[f64; 24]> {
+    thermal_load_vector_with(coords, thickness, material, delta_t_nodal, Shell4Membrane::Bilinear)
 }
 
 /// The consistent membrane thermal load for a membrane: that of [`thermal_load_vector`] for the bilinear membrane; for
