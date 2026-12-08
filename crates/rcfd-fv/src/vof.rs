@@ -531,6 +531,9 @@ pub struct VofSettings {
     /// it is non-zero at a viscosity jump. Default `true` since ADR 0114; `false` = Laplacian form only (the
     /// behaviour before ADR 0114).
     pub full_viscous_stress: bool,
+    /// Cell mixture viscosity harmonic in alpha, `1/mu = alpha/mu_1 + (1 - alpha)/mu_2` (diagnostic). Default `false`:
+    /// linear in alpha.
+    pub harmonic_viscosity: bool,
     /// Make `HbyA` consistent with the component-averaged diagonal, `HbyA_k = (H_k + (a_p - a_kk) u_k) / a_p` (ADR 0010 in the
     /// single-phase kernels, ADR 0103 here): with the averaged diagonal a symmetry plane acts partly like a no-slip wall. Default
     /// `true` since ADR 0114; `false` = averaged (the behaviour before ADR 0114).
@@ -582,6 +585,7 @@ impl VofSettings {
             cavitation: None,
             waves: None,
             full_viscous_stress: true,
+            harmonic_viscosity: false,
             component_diagonal: true,
             height_function: true,
             height_function_csf_fallback: true,
@@ -1718,7 +1722,11 @@ impl VofSolver {
             }
         });
         let a = self.transport.alpha.values.clone();
-        let mu_c: Vec<f64> = a.iter().map(|x| s.mu[1] + (s.mu[0] - s.mu[1]) * x).collect();
+        let mu_c: Vec<f64> = if s.harmonic_viscosity {
+            a.iter().map(|x| 1.0 / (x / s.mu[0] + (1.0 - x) / s.mu[1])).collect()
+        } else {
+            a.iter().map(|x| s.mu[1] + (s.mu[0] - s.mu[1]) * x).collect()
+        };
         let mu_f = face_interpolate(&g, &mu_c);
         let rho_phi: Vec<f64> = (0..nf)
             .map(|f| {

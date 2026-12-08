@@ -88,6 +88,19 @@ pub fn mean_square(signal: &[f64]) -> Res<f64> {
     Ok(signal.iter().map(|x| (x - mean) * (x - mean)).sum::<f64>() / n)
 }
 
+/// Overall sound pressure level of a time series (mean removed).
+///
+/// # Errors
+///
+/// When the input is invalid or the fluctuation is identically zero (the OASPL is undefined).
+pub fn oaspl_time(signal: &[f64]) -> Res<f64> {
+    let ms = mean_square(signal)?;
+    match level_from_ms(ms)? {
+        Some(l) => Ok(l),
+        None => err("signal: zero fluctuation, OASPL is undefined".into()),
+    }
+}
+
 /// A-weighting in dB, `20 log10(R_A(f)/R_A(1000))` with `R_A(f) = 12194^2 f^4 / ((f^2 + 20.6^2) sqrt((f^2 + 107.7^2)
 /// (f^2 + 737.9^2)) (f^2 + 12194^2))`; exactly 0 at 1 kHz.
 ///

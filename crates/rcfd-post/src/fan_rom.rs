@@ -534,6 +534,12 @@ impl FanRom {
         PI * (self.fan.r_tip * self.fan.r_tip - self.fan.r_hub * self.fan.r_hub)
     }
 
+    /// Mid radii of the strips.
+    #[must_use]
+    pub fn strip_radii(&self) -> Vec<f64> {
+        self.strips.iter().map(|g| g.r).collect()
+    }
+
     /// Lift and drag coefficients on a branch at effective incidence `ae`, chord Re `re`, and strip geometry `g`.
     fn coefficients(&self, branch: Branch, ae: f64, re: f64, g: &StripGeom) -> (f64, f64) {
         let m = &self.model;
@@ -848,6 +854,17 @@ impl FanRom {
             spl_db,
         })
     }
+}
+
+/// Fan laws (geometric similarity, equal Reynolds number): `(q, dp, power)` at speed ratio `n_ratio` and density ratio
+/// `rho_ratio`: `q n`, `dp rho n^2`, `power rho n^3`.
+#[must_use]
+pub fn fan_law(q: f64, dp: f64, power: f64, n_ratio: f64, rho_ratio: f64) -> (f64, f64, f64) {
+    (
+        q * n_ratio,
+        dp * rho_ratio * n_ratio * n_ratio,
+        power * rho_ratio * n_ratio * n_ratio * n_ratio,
+    )
 }
 
 /// System curve `dp = k Q^2 + l Q` (the lumped network of F-113 with zero reference pressure).

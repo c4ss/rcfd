@@ -12,6 +12,27 @@ fn sine(a: f64, f: f64, fs: f64, n: usize, phase: f64) -> Vec<f64> {
 }
 
 #[test]
+fn m1_spl_and_oaspl() {
+    assert!(spl_db(20e-6).unwrap().abs() <= 1e-12);
+    let one = spl_db(1.0).unwrap();
+    println!("M1 SPL(1 Pa) = {one:.12}");
+    assert!((one - 93.97940008672).abs() <= 1e-9);
+    assert!((spl_db(2.0).unwrap() - spl_db(1.0).unwrap() - 6.02059991328).abs() <= 1e-12);
+    // OASPL of a sine over whole periods
+    let (fs, n, a) = (65536.0, 65536usize, 3.7);
+    let x = sine(a, 1000.0, fs, n, 0.4);
+    let exact = 20.0 * (a / (2f64.sqrt() * 20e-6)).log10();
+    let got = oaspl_time(&x).unwrap();
+    println!("M1 OASPL time {got:.12} exact {exact:.12}");
+    assert!((got - exact).abs() <= 1e-9);
+    // from the Parseval spectrum (rectangular window, tone on a bin)
+    let spec = power_spectrum(&x, 1.0 / fs, Window::Rectangular).unwrap();
+    let from_spec = spec.oaspl().unwrap().unwrap();
+    println!("M1 OASPL spectrum {from_spec:.12}");
+    assert!((from_spec - got).abs() <= 1e-9);
+}
+
+#[test]
 fn m2_a_weighting() {
     assert!(a_weighting_db(1000.0).unwrap().abs() <= 1e-12);
     // three values read on metricgate.com (printed to 0.01 dB)
