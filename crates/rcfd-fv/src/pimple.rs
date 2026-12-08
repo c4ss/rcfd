@@ -138,6 +138,11 @@ pub struct PimpleSettings {
     /// in `PimpleSolver::pressure_fallbacks`. Acts only on a non-finite pressure, so a run whose solves are finite is
     /// unchanged. Default `false` (bit-identical).
     pub pressure_ic_fallback: bool,
+    /// With the consistent correctors, accept the extensions with periodic faces whose periodic steady identity is met
+    /// ([`ConsistentRefusal::PERIODIC_EXTENSIONS`]: `non_orthogonal`, `component_diagonal` and `face_jump` of
+    /// [`ConsistentCorrectors`] together with periodic faces); the solver validates through
+    /// [`ConsistentCorrectors::validate_extended`]. Default `false`: those combinations are refused.
+    pub consistent_periodic_extensions: bool,
 }
 
 /// The outer-iteration criterion of [`PimpleSettings::outer_criterion`]. After outer iteration `k` the ratio
@@ -343,6 +348,33 @@ impl ConsistentCorrectors {
             None => Ok(()),
         }
     }
+
+    /// [`conflicts`](Self::conflicts) with, when `periodic_extensions`, the refusals of
+    /// [`ConsistentRefusal::PERIODIC_EXTENSIONS`] removed, the order of the others kept.
+    pub fn conflicts_extended(&self, ctx: &ConsistentContext, periodic_extensions: bool) -> Vec<ConsistentRefusal> {
+        let mut out = self.conflicts(ctx);
+        if periodic_extensions {
+            out.retain(|r| !ConsistentRefusal::PERIODIC_EXTENSIONS.contains(r));
+        }
+        out
+    }
+
+    /// `Ok` when the flags are supported with the settings of `ctx`, else the first conflict of
+    /// [`conflicts_extended`](Self::conflicts_extended).
+    ///
+    /// # Errors
+    ///
+    /// The first conflict.
+    pub fn validate_extended(
+        &self,
+        ctx: &ConsistentContext,
+        periodic_extensions: bool,
+    ) -> Result<(), ConsistentRefusal> {
+        match self.conflicts_extended(ctx, periodic_extensions).first() {
+            Some(r) => Err(*r),
+            None => Ok(()),
+        }
+    }
 }
 
 /// The settings a set of consistent-corrector flags is validated against.
@@ -419,6 +451,14 @@ impl ConsistentRefusal {
         ConsistentRefusal::PeriodicFaces,
     ];
 
+    /// The combinations with periodic faces whose periodic steady identity is met, accepted with
+    /// `ConsistentCorrectors::periodic_extensions`.
+    pub const PERIODIC_EXTENSIONS: &'static [ConsistentRefusal] = &[
+        ConsistentRefusal::NonOrthogonalPeriodic,
+        ConsistentRefusal::ComponentDiagonalPeriodic,
+        ConsistentRefusal::FaceJumpPeriodic,
+    ];
+
     /// The conflicting setting as the divergence record names it (`Divergence::stage`).
     pub fn stage(&self) -> &'static str {
         use ConsistentRefusal as R;
@@ -493,7 +533,11 @@ impl ConsistentRefusal {
             R::FaceJump => "the flag is not set; it adds the compensation of the jump faces",
             R::PeriodicFaces => "the flag is not set; it adds the compensation of the periodic faces",
             R::NonOrthogonalPeriodic | R::ComponentDiagonalPeriodic | R::FaceJumpPeriodic => {
-                "not supported with periodic faces (ADR 0360)"
+                if Self::PERIODIC_EXTENSIONS.contains(self) {
+                    "accepted only with PimpleSettings::consistent_periodic_extensions, its periodic steady identity is met                      (ADR 0360)"
+                } else {
+                    "its periodic steady identity was missed (ADR 0360)"
+                }
             }
             R::NonOrthogonalMovingMesh | R::ComponentDiagonalMovingMesh | R::FaceJumpMovingMesh => {
                 "the extension is not defined on a moving mesh (roadmap item F-321)"
@@ -1176,6 +1220,7 @@ impl PimpleSettings {
             moving_mesh_lag: false,
             outer_criterion: None,
             pressure_ic_fallback: false,
+            consistent_periodic_extensions: false,
         }
     }
 
@@ -1723,7 +1768,13 @@ impl PimpleSolver {
     /// supplies are checked again in every outer iteration.
     fn consistent_conflict(&self) -> Option<ConsistentRefusal> {
         let flags = self.settings.corrector.consistent()?;
-        flags.validate(&self.consistent_context(flags)).err()
+        // the combinations with periodic faces whose identity is met are accepted with the opt-in
+        flags
+            .validate_extended(
+                &self.consistent_context(flags),
+                self.settings.consistent_periodic_extensions,
+            )
+            .err()
     }
 
     /// First cell with a non-finite velocity component.
@@ -2191,7 +2242,10 @@ impl PimpleSolver {
     fn source_conflict(&self, cf: Option<ConsistentCorrectors>) -> Option<&'static str> {
         let cf = cf.filter(|_| self.body_force.is_some() || self.source_force.is_some() || self.face_jump.is_some())?;
         use ConsistentRefusal as R;
-        let found = cf.conflicts(&self.consistent_context(cf));
+        let found = cf.conflicts_extended(
+            &self.consistent_context(cf),
+            self.settings.consistent_periodic_extensions,
+        );
         let is_jump = |r: &&R| matches!(r, R::FaceJump | R::FaceJumpPeriodic | R::FaceJumpMovingMesh);
         found
             .iter()
