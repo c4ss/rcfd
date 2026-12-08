@@ -4,14 +4,37 @@
 // - its stylesheet keeps the rules of the stylesheets (tests/unit/tokens.spec.ts): defined tokens only, no colour
 //   literal, square corners, no drop shadow (DESIGN.md, the Flat Field Rule; an inset 1px line is the selected-row edge)
 import { expect, test } from '@playwright/test';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { cssCustomProperties } from '../../src/renderer/design/tokens.js';
+import type { Inventory } from '../support/capabilities.js';
 import { appRoot } from '../support/rcfd.js';
 
 const dir = path.join(appRoot, 'src', 'renderer', 'settings');
 const read = (f: string) => readFileSync(path.join(dir, f), 'utf8');
 
+/** String literals of a source file, comments left out. */
+function literals(text: string): string[] {
+  const code = text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`\\])\/\/.*$/gm, '$1');
+  return [...code.matchAll(/'((?:[^'\\\n]|\\.)*)'|"((?:[^"\\\n]|\\.)*)"/g)].map((m) => m[1] ?? m[2] ?? '');
+}
+
+test('the settings surface holds no table of case keys: every key comes from settings.schema', () => {
+  const inv = JSON.parse(readFileSync(path.join(appRoot, 'capabilities', 'inventory.json'), 'utf8')) as Inventory;
+  const keys = inv.capabilities.filter((c) => c.kind === 'case_key').map((c) => c.id.slice('case:'.length));
+  const sections = new Set(keys.map((k) => k.split('.')[0]!));
+  const paths = new Set(keys.filter((k) => k.includes('.')));
+  expect(sections.size).toBeGreaterThan(10);
+  const sources = readdirSync(dir).filter((f) => /\.(ts|tsx)$/.test(f));
+  expect(sources.length).toBeGreaterThanOrEqual(5);
+  // the JSON Schema words the model reads are not case keys, though the case has a section called `properties`
+  const vocabulary = new Set(['type', 'properties', 'required', 'additionalProperties', 'items', 'enum', 'default', 'minimum', 'maximum', 'description']);
+  const named: string[] = [];
+  for (const f of sources) {
+    for (const s of literals(read(f))) if (!vocabulary.has(s) && (sections.has(s) || paths.has(s))) named.push(`${f}: '${s}'`);
+  }
+  expect(named).toEqual([]);
+});
 
 test('settings.css uses only defined tokens, no colour literals, square corners and no drop shadow', () => {
   const css = read('settings.css').replace(/\/\*[\s\S]*?\*\//g, '');

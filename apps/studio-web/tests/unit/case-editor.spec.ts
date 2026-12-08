@@ -4,7 +4,7 @@
 // checks, the allow-list of tools, and the port's message checks. Plus the static rules of src/renderer/case/: no table
 // of case keys, tokens-only CSS, and one door to window.studioCase.
 import { expect, test } from '@playwright/test';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { CASE_TOOLS, SAVE_REASON } from '../../src/shared/case.js';
 import { parseCaseRequest } from '../../src/main/case/bridge.js';
@@ -13,6 +13,7 @@ import { pendingChanges } from '../../src/main/case/plan.js';
 import { CaseServer, type ToolServerLike } from '../../src/main/case/server.js';
 import { RpcError } from '../../src/main/service/rpc.js';
 import { cssCustomProperties } from '../../src/renderer/design/tokens.js';
+import type { Inventory } from '../support/capabilities.js';
 import { appRoot } from '../support/rcfd.js';
 
 const FOLDER = path.resolve('/projects/demo');
@@ -335,6 +336,33 @@ test.describe('the editor', () => {
 // ---- static rules of src/renderer/case
 
 const caseDir = path.join(appRoot, 'src', 'renderer', 'case');
+const literals = (text: string): string[] => {
+  const code = text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`\\])\/\/.*$/gm, '$1');
+  // a member read of an engine reply (`r['mesh']`, the JSON readers' form of `r.mesh`) is not a literal of the code
+  const reads = code.replace(/\[\s*'[^'\n]*'\s*\]/g, '[]');
+  return [...reads.matchAll(/'((?:[^'\\\n]|\\.)*)'|"((?:[^"\\\n]|\\.)*)"/g)].map((m) => m[1] ?? m[2] ?? '');
+};
+
+test('the case editor holds no table of case keys: sections and keys come from the engine (G2)', () => {
+  const inv = JSON.parse(readFileSync(path.join(appRoot, 'capabilities', 'inventory.json'), 'utf8')) as Inventory;
+  const keys = inv.capabilities.filter((c) => c.kind === 'case_key').map((c) => c.id.slice('case:'.length));
+  const sections = new Set(keys.map((k) => k.split('.')[0]!));
+  const paths = new Set(keys.filter((k) => k.includes('.')));
+  const files = [
+    ...readdirSync(caseDir).filter((f) => /\.(ts|tsx)$/.test(f)).map((f) => path.join(caseDir, f)),
+    ...readdirSync(path.join(appRoot, 'src', 'main', 'case')).map((f) => path.join(appRoot, 'src', 'main', 'case', f)),
+  ];
+  expect(files.length).toBeGreaterThanOrEqual(7);
+  // the port's operation names are words of its protocol (src/shared/case.ts), not case sections
+  const ops = new Set(['sources']);
+  const named: string[] = [];
+  for (const f of files) {
+    for (const s of literals(readFileSync(f, 'utf8'))) {
+      if ((sections.has(s) || paths.has(s)) && !(path.basename(f) === 'bridge.ts' && ops.has(s))) named.push(`${path.basename(f)}: '${s}'`);
+    }
+  }
+  expect(named).toEqual([]);
+});
 
 test('case.css uses only defined tokens, no colour literals, square corners and no drop shadow', () => {
   const css = readFileSync(path.join(caseDir, 'case.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');

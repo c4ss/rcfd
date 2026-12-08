@@ -2,6 +2,8 @@
 //
 // Routes (the location hash; navigation stays on app://studio/index.html):
 // (none) the project home: no project open, or the open project folder
+// #/dev/primitives the primitives gallery, for development and the maintainer's view-and-report (npm run gallery);
+// loaded on demand, so it costs the project home nothing
 // #/settings[/<id>] the case settings of a service session, loaded on demand
 // #/dev/plots the residual and monitor plots of a service session, loaded on demand
 // #/dev/field?... the field viewport on a store, loaded on demand
@@ -26,6 +28,9 @@ import { createCanvasContextWhenIdle } from './ui/canvasContext';
 
 initTheme();
 
+const GALLERY_HASH = '#/dev/primitives';
+
+const PrimitivesGallery = lazy(() => import('./dev/PrimitivesGallery'));
 const PLOTS_HASH = '#/dev/plots';
 const PlotsDev = lazy(() => import('./dev/PlotsDev'));
 
@@ -58,6 +63,13 @@ function Root() {
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
+  if (hash === GALLERY_HASH) {
+    return (
+      <Suspense fallback={null}>
+        <PrimitivesGallery />
+      </Suspense>
+    );
+  }
   if (hash === PLOTS_HASH || hash.startsWith(`${PLOTS_HASH}?`)) {
     return (
       <Suspense fallback={null}>
