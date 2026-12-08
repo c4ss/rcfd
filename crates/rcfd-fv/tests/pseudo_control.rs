@@ -136,6 +136,38 @@ fn p1_body(law: PseudoLaw) {
     let _ = c.scaled_at_ref_1e6;
 }
 
+/// P1 note: the scaled residual is not weaker than meaningful: at the first iteration where the reference residual is
+/// below 1e-6 the scaled residual is at most 1e-3.
+#[test]
+fn p1_scaled_residual_does_not_hide_an_unconverged_state() {
+    let geom = Arc::new(FvGeometry::new(Arc::new(cavity_2d(32, 1.0).unwrap())).unwrap());
+    let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
+    u.set_bc(&geom, "lid", FixedValue::vector([1.0, 0.0, 0.0])).unwrap();
+    u.set_bc(&geom, "walls", FixedValue::vector([0.0; 3])).unwrap();
+    let p = ScalarField::uniform("p", &geom, 0.0);
+    let mut st = SimpleSettings::new(1.0 / 1000.0, Coupling::Simplec);
+    st.alpha_u = 1.0;
+    st.alpha_p = 1.0;
+    st.convection = ConvScheme::LinearUpwind;
+    let mut solver = SimpleSolver::new(geom, u, p, st);
+    solver.pseudo = Some(local(5.0));
+    solver.record_parts = true;
+    let mut found = None;
+    for _ in 0..3000 {
+        let i = solver.iterate();
+        if i.res_u.max(i.res_p) < 1e-6 {
+            let parts = solver.parts_history.last().unwrap();
+            let s_max = parts.iter().map(|p| p.scale).fold(0.0, f64::max);
+            let n_max = parts.iter().map(|p| p.num).fold(0.0, f64::max);
+            found = Some(n_max / s_max);
+            break;
+        }
+    }
+    let v = found.expect("reference residual never below 1e-6");
+    println!("P1 note: scaled momentum residual where the reference one first drops below 1e-6: {v:.3e} (limit 1e-3)");
+    assert!(v <= 1e-3, "{v}");
+}
+
 /// P2 (registered): physical start dt 0.02 and auto factor 0.05 with the controller: each converges within 3000
 /// iterations to the fixed cfl 5 state within 5e-4.
 fn p2_body(law: PseudoLaw) {
