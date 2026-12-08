@@ -186,7 +186,7 @@ pub struct OversetSolver {
     /// The last offset of the background fringe pressures.
     pub delta: f64,
     step_no: usize,
-    /// Set by [`OversetSolver::set_outer_iterations`]: `settings.n_outer` above 1 is accepted.
+    /// Set by [`OversetSolver::set_outer_iterations`]: `settings.algorithm.n_outer()` above 1 is accepted.
     outer_opt_in: bool,
     /// Set by [`OversetSolver::set_time_scheme`]: `settings.time_scheme = Bdf2` is accepted.
     bdf2_opt_in: bool,
@@ -864,12 +864,12 @@ fn refusal(s: &PimpleSettings, geom: &FvGeometry, outer_opt_in: bool, bdf2_opt_i
         }
     }
     if !outer_opt_in {
-        if s.n_outer != 1 {
+        if s.algorithm.n_outer() != 1 {
             return Some("overset: one outer iteration (PISO) only");
         }
-    } else if s.n_outer == 0 {
+    } else if s.algorithm.n_outer() == 0 {
         return Some("overset: at least one outer iteration");
-    } else if !factor_ok(s.alpha_u) || !factor_ok(s.alpha_p) {
+    } else if !factor_ok(s.algorithm.relaxation().0) || !factor_ok(s.algorithm.relaxation().1) {
         return Some("overset: the under-relaxation factors of the outer iterations must lie in (0, 1]");
     }
     if s.n_correctors == 0 {
@@ -887,14 +887,14 @@ fn refusal(s: &PimpleSettings, geom: &FvGeometry, outer_opt_in: bool, bdf2_opt_i
     if s.component_diagonal
         || s.amg_pressure
         || s.linear.device != LinearDevice::Cpu
-        || s.fractional.is_some()
+        || s.algorithm.fractional().is_some()
         || s.full_viscous_stress
         || s.pressure_lag_check.is_some()
         || s.corrector_control.is_some()
         || s.linear_upwind_limiter.is_some()
         || s.gradient_momentum.is_some()
         || s.gradient_pressure.is_some()
-        || s.consistent.enabled
+        || s.corrector.consistent().is_some()
         || s.coupled_body_pair_mean
     {
         return Some("overset: a setting outside the overset path (ADR 0219 S2)");
@@ -1180,14 +1180,15 @@ impl OversetSolver {
     /// Opt in to outer iterations: from the next step on every step takes `n_outer` passes of the
     /// PISO step on the new pose, each with the convecting flux and the pressure of the pass before it, as
     /// `PimpleSolver::step` does. `alpha_u` and `alpha_p` are the under-relaxation factors of the momentum matrices and of
-    /// the pressure on every pass but the last (1 = none). Sets `settings.n_outer`, `settings.alpha_u` and
-    /// `settings.alpha_p`. With `n_outer = 1` the step is the PISO step of a solver that did not opt in, bit for bit.
+    /// the pressure on every pass but the last (1 = none). Sets `settings.algorithm` to `Algorithm::Pimple`. With `n_outer = 1` the step is the PISO step of a solver that did not opt in, bit for bit.
     /// Refused, leaving the solver unchanged: `n_outer = 0` and a factor outside `(0, 1]`.
     pub fn set_outer_iterations(&mut self, n_outer: usize, alpha_u: f64, alpha_p: f64) -> Result<(), String> {
         let mut s = self.settings.clone();
-        s.n_outer = n_outer;
-        s.alpha_u = alpha_u;
-        s.alpha_p = alpha_p;
+        s.algorithm = crate::pimple::Algorithm::Pimple {
+            n_outer,
+            alpha_u,
+            alpha_p,
+        };
         if let Some(r) = refusal(&s, &self.geom, true, self.bdf2_opt_in) {
             return Err(r.into());
         }
@@ -1266,7 +1267,7 @@ impl OversetSolver {
     /// Advance one PISO step of size `dt` (implicit Euler; BDF2 after [`set_time_scheme`](Self::set_time_scheme)) onto
     /// the prepared step `st` (ADR 0219 M5 to M9). Fails, leaving
     /// `u`, `p`, `phi` and the time unchanged, for a step that does not fit the solver (cell or face counts, sizes), a
-    /// refused setting (`settings.n_outer` above 1 without the opt-in among them), a cell that was a hole and is now calculated ("uncovered"), and a closed domain whose reference cell
+    /// refused setting (`settings.algorithm.n_outer()` above 1 without the opt-in among them), a cell that was a hole and is now calculated ("uncovered"), and a closed domain whose reference cell
     /// is not calculated; fails during the step for a non-finite state or a Courant number above the divergence limit.
     #[allow(
         clippy::cognitive_complexity,
@@ -1713,9 +1714,10 @@ impl OversetSolver {
         // the outer iterations. Every pass re-evaluates the pressure conditions and gradient, the convecting
         // flux (the flux of the pass before it), the momentum matrices with their overset rows, rAU and the pressure system;
         // the kinds, donors and weights are those of the new pose throughout. One pass is the PISO step.
-        for outer in 0..s.n_outer {
-            let last = outer + 1 == s.n_outer;
-            let (alpha_u, alpha_p) = if last { (1.0, 1.0) } else { (s.alpha_u, s.alpha_p) };
+        let n_outer = s.algorithm.n_outer();
+        for outer in 0..n_outer {
+            let last = outer + 1 == n_outer;
+            let (alpha_u, alpha_p) = if last { (1.0, 1.0) } else { s.algorithm.relaxation() };
             let mut pbc = pressure_bc(&g, &self.u, &self.p);
             ale.apply_wall_gradients(&mut pbc, &g.dn);
             let ub = self.u.boundary_values(&g);

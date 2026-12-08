@@ -1,23 +1,24 @@
-//! Turbulence-model interface and registry.
+//! Turbulence models: the enum of the built-in closures.
 //!
-//! [`TurbulenceModel`] is what the solver layer needs from a RANS closure: one sweep per iteration on the current
-//! velocity and flux, the effective face viscosity, the eddy viscosity, the transported scalars, the wall `y+`, and the
-//! list of coefficients with their ranges so that they can be shown and edited in the settings tree. The built-in models
-//! (k-epsilon family, k-omega SST, Spalart-Allmaras, the LES and zero-equation closures, the Reynolds stress model) are
-//! registered under their keys; `turbulence.model = "plugin"`, `turbulence.plugin = "<key>"` selects one by key.
+//! [`TurbulenceModel`] is what the solver layer needs from a closure: one sweep per iteration on the current velocity and
+//! flux, the effective face viscosity, the eddy viscosity, the transported scalars, the wall `y+`, and the list of
+//! coefficients with their ranges so that they can be shown and edited in the settings tree. The built-in models are the
+//! k-epsilon family, k-omega SST, Spalart-Allmaras, the LES and zero-equation closures and the Reynolds stress model
+//! ([`ModelKind`]).
 
 use crate::convection::ConvScheme;
 use crate::ddt::TimeScheme;
 use crate::diffusion::GradientOptions;
 use crate::turb::eddy::{patch_faces, SeamDiffusivity};
-use crate::turb::kepsilon::{KEpsilon, KEpsilonVariant, WallFunction, WallTreatment};
+use crate::turb::kepsilon::{KEpsilon, KEpsilonVariant, WallFunction, WallNutLaw, WallTreatment};
 use crate::turb::les::{sgs_infos, AlgebraicSgs, SgsKind, A_PLUS_SGS, CS_DEFAULT, CW_DEFAULT};
-use crate::turb::sa::{DesDelta, DesMode, SLimiter, SaWallMode, SpalartAllmaras};
+use crate::turb::rsm::ReynoldsStress;
+use crate::turb::sa::{DesDelta, DesMode, SLimiter, SaCoefficients, SaWallMode, SpalartAllmaras};
 use crate::turb::sst::{KOmegaSst, SstVariant, SstWallMode};
 use crate::turb::wall::Roughness;
 use crate::turb::zeroeq::{mixing_length_infos, MixingLengthModel, MixingProfile, A_PLUS_ML};
 use crate::{FvGeometry, ScalarField, VectorField};
-use rcfd_core::{Error, Result};
+use rcfd_core::Result;
 use std::sync::Arc;
 
 /// A model coefficient as shown in the settings tree.
@@ -132,90 +133,91 @@ pub fn apply_sst(o: &WallOptions, m: &mut KOmegaSst) -> Result<()> {
 }
 
 /// A RANS turbulence closure.
-pub trait TurbulenceModel: Send {
-    /// Registry key (`k_epsilon`, `k_omega_sst`, `spalart_allmaras`, or a plugin's).
-    fn key(&self) -> &str;
-    /// One sweep on the velocity `u` and flux `phi`; returns the largest relative change of the eddy viscosity.
-    fn update(&mut self, u: &VectorField, phi: &[f64]) -> f64;
-    /// Effective face viscosity `nu + nu_t` for the momentum equation.
-    fn nu_face(&self) -> Vec<f64>;
-    /// Eddy viscosity of the cells.
-    fn nut(&self) -> &[f64];
-    /// Wall distance of the cells.
-    fn wall_distance(&self) -> &[f64];
-    /// Transported scalars `(field name, field)`.
-    fn scalars(&self) -> Vec<(&'static str, &ScalarField)>;
-    /// Mutable access to a transported scalar by name.
-    fn scalar_mut(&mut self, name: &str) -> Option<&mut ScalarField>;
-    /// Wall-face `y+` in the order of the wall patches' faces.
-    fn y_plus_faces(&self) -> Vec<f64>;
-    /// Wall faces (global indices) matching [`TurbulenceModel::y_plus_faces`].
-    fn wall_faces(&self) -> Vec<usize>;
-    /// Coefficients with current values, defaults and ranges.
-    fn coefficients(&self) -> Vec<CoefficientInfo>;
-    /// Set a coefficient; `Err` carries the reason (unknown name, out of range, not overridable).
-    fn set_coefficient(&mut self, name: &str, value: f64) -> std::result::Result<(), String>;
-    /// Start from the eddy viscosity of another model.
-    fn initialize_from_nut(&mut self, nut: &[f64]);
-    /// Apply the near-wall options of the case (called once after construction). The default accepts the
-    /// default options only for models without wall options; an option set that the model cannot honour is
-    /// reported, not ignored.
-    fn apply_wall_options(&mut self, _o: &WallOptions) -> std::result::Result<(), String> {
-        Ok(())
-    }
-    /// A transient step of size `dt` is about to start (called once per step before [`TurbulenceModel::update`] by the
-    /// transient algorithms). Models with a time derivative store their old level here; the default does nothing.
-    fn begin_step(&mut self, _dt: f64) {}
-    /// A transient step of size `dt` with the momentum's time scheme `scheme` is about to start. The default
-    /// calls [`TurbulenceModel::begin_step`] and ignores the scheme, which is what every model did before.
-    fn begin_time_step(&mut self, dt: f64, _scheme: TimeScheme) {
-        self.begin_step(dt);
-    }
-    /// Does the model make its transient sweep at the start of every outer iteration of `pimple`, with
-    /// the momentum's time scheme? `false` (the default): one sweep per step before the flow step.
-    fn updates_in_outer_iterations(&self) -> bool {
-        false
-    }
-    /// Set a string-valued model option (`des`, `des_delta`, `pressure_strain`, ...); `Err` carries the reason. The
-    /// default accepts none.
-    fn set_option(&mut self, name: &str, _value: &str) -> std::result::Result<(), String> {
-        Err(format!("the model '{}' has no option '{name}'", self.key()))
-    }
-    /// Explicit momentum source (acceleration per cell) that a closure adds beyond the eddy viscosity, for
-    /// example the divergence of the Reynolds stress of a stress-transport model; `None` for eddy-viscosity models.
-    fn momentum_source(&self, _u: &VectorField) -> Option<Vec<[f64; 3]>> {
-        None
-    }
-    /// Gradient options of the explicit non-orthogonal flux of the model's transport equations (case value
-    /// `solver.gradient_equations.turbulence`). `None` changes nothing. The default accepts `None` only: a model without a
-    /// transport equation whose diffusion term takes the options (algebraic models, the Reynolds stress model, plugins) refuses
-    /// `Some` with the reason.
-    fn set_gradient_options(&mut self, opts: Option<GradientOptions>) -> std::result::Result<(), String> {
-        match opts {
-            None => Ok(()),
-            Some(_) => Err(format!(
-                "the turbulence model '{}' has no transport equation whose diffusion term takes the gradient options (they act on k_epsilon, k_omega_sst and spalart_allmaras)",
-                self.key()
-            )),
+/// The built-in turbulence models, by their case name (`turbulence.model`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ModelKind {
+    /// k-epsilon family (standard, RNG, realizable) with wall functions.
+    KEpsilon,
+    /// k-omega SST (Menter 2003) with automatic wall treatment.
+    KOmegaSst,
+    /// Spalart-Allmaras one-equation model (SA-noft2, SA-neg).
+    SpalartAllmaras,
+    /// Smagorinsky subgrid-scale model (transient algorithms).
+    Smagorinsky,
+    /// WALE subgrid-scale model (transient algorithms).
+    Wale,
+    /// Reynolds stress transport model (transient algorithms, no walls).
+    Rsm,
+    /// Prandtl mixing-length zero-equation closure.
+    MixingLength,
+}
+
+impl ModelKind {
+    /// Every built-in model.
+    pub const ALL: [ModelKind; 7] = [
+        ModelKind::KEpsilon,
+        ModelKind::KOmegaSst,
+        ModelKind::SpalartAllmaras,
+        ModelKind::Smagorinsky,
+        ModelKind::Wale,
+        ModelKind::Rsm,
+        ModelKind::MixingLength,
+    ];
+
+    /// The case name.
+    pub fn name(self) -> &'static str {
+        match self {
+            ModelKind::KEpsilon => "k_epsilon",
+            ModelKind::KOmegaSst => "k_omega_sst",
+            ModelKind::SpalartAllmaras => "spalart_allmaras",
+            ModelKind::Smagorinsky => "smagorinsky",
+            ModelKind::Wale => "wale",
+            ModelKind::Rsm => "rsm",
+            ModelKind::MixingLength => "mixing_length",
         }
+    }
+
+    /// A subgrid-scale (large-eddy) model, which is not defined for the steady algorithms.
+    pub fn is_sgs(self) -> bool {
+        matches!(self, ModelKind::Smagorinsky | ModelKind::Wale)
     }
 }
 
-fn check_range(infos: &[CoefficientInfo], name: &str, v: f64) -> std::result::Result<usize, String> {
-    let i = infos
+/// Every out-of-range value of a coefficient list, `(name, reason)` in list order.
+pub(crate) fn out_of_range(infos: &[CoefficientInfo]) -> Vec<(&'static str, String)> {
+    infos
         .iter()
-        .position(|c| c.name == name)
-        .ok_or_else(|| format!("unknown coefficient '{name}'"))?;
-    let c = &infos[i];
-    if !v.is_finite() || v < c.min || v > c.max {
-        return Err(format!("{name} = {v} is outside [{}, {}]", c.min, c.max));
+        .filter(|c| !c.value.is_finite() || c.value < c.min || c.value > c.max)
+        .map(|c| {
+            (
+                c.name,
+                format!("{} = {} is outside [{}, {}]", c.name, c.value, c.min, c.max),
+            )
+        })
+        .collect()
+}
+
+/// The refused coefficients of a `set_coefficients`, `(name, reason)`.
+pub type CoefficientErrors = Vec<(&'static str, String)>;
+
+/// `Ok` without errors, else the errors.
+pub(crate) fn errors_or_ok(errs: CoefficientErrors) -> std::result::Result<(), CoefficientErrors> {
+    if errs.is_empty() {
+        Ok(())
+    } else {
+        Err(errs)
     }
-    Ok(i)
+}
+
+impl std::fmt::Display for ModelKind {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.name())
+    }
 }
 
 // ---------------------------------------------------------------- k-epsilon
 
-/// k-epsilon family behind the interface.
+/// k-epsilon family with the wall faces of its `y+`.
 pub struct KEpsilonModel {
     /// The model.
     pub m: KEpsilon,
@@ -228,6 +230,23 @@ fn ke_defaults(v: KEpsilonVariant) -> [f64; 5] {
         KEpsilonVariant::Rng => [0.0845, 1.42, 1.68, 0.7194, 0.7194],
         KEpsilonVariant::Realizable => [0.09, 1.44, 1.9, 1.0, 1.2],
     }
+}
+
+/// Coefficient overrides of the k-epsilon family; `None` keeps the variant's own value.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct KeCoefficients {
+    /// `C_mu` (also the wall-function constant).
+    pub c_mu: Option<f64>,
+    /// `C1` (not for the realizable variant).
+    pub c1: Option<f64>,
+    /// `C2`.
+    pub c2: Option<f64>,
+    /// `sigma_k`.
+    pub sigma_k: Option<f64>,
+    /// `sigma_epsilon`.
+    pub sigma_e: Option<f64>,
+    /// Realizable `A0` (realizable variant only).
+    pub a0: Option<f64>,
 }
 
 impl KEpsilonModel {
@@ -244,92 +263,23 @@ impl KEpsilonModel {
         let wall_faces = patch_faces(&ctx.geom, &walls);
         Ok(KEpsilonModel { m, wall_faces })
     }
-}
 
-impl TurbulenceModel for KEpsilonModel {
-    fn set_gradient_options(&mut self, opts: Option<GradientOptions>) -> std::result::Result<(), String> {
-        self.m.gradient = opts;
+    /// The law of the wall eddy viscosity of the standard wall function on a smooth wall (ADR 0225 D4, [`WallNutLaw`]);
+    /// `Spalding` is refused with another wall function or a rough wall, where it would do nothing.
+    pub fn set_wall_nut_law(&mut self, law: WallNutLaw) -> std::result::Result<(), String> {
+        if law == WallNutLaw::Spalding
+            && (self.m.wall_function != WallFunction::Standard || self.m.roughness.is_rough())
+        {
+            return Err(
+                "wall_nut_law = spalding acts on the standard wall function on a smooth wall only (ADR 0225)".into(),
+            );
+        }
+        self.m.wall_nut_law = law;
         Ok(())
     }
-    fn apply_wall_options(&mut self, o: &WallOptions) -> std::result::Result<(), String> {
-        apply_kepsilon(o, &mut self.m);
-        Ok(())
-    }
-    /// `periodic_diffusivity` = `owner` | `pair`; `wall_nut_law` = `standard` | `spalding` (ADR 0225
-    /// D4: the law of the wall eddy viscosity of the standard wall function on a smooth wall, [`crate::turb::kepsilon::WallNutLaw`];
-    /// `spalding` is refused with another wall function or a rough wall, where it would do nothing). Any other option is refused
-    /// as by every model.
-    fn set_option(&mut self, name: &str, value: &str) -> std::result::Result<(), String> {
-        match name {
-            "periodic_diffusivity" => {
-                let mode = crate::turb::eddy::seam_mode(value)?;
-                self.m.set_periodic_diffusivity(mode).map_err(|e| e.to_string())
-            }
-            "wall_nut_law" => {
-                let law = match value {
-                    "standard" => crate::turb::kepsilon::WallNutLaw::Standard,
-                    "spalding" => crate::turb::kepsilon::WallNutLaw::Spalding,
-                    v => {
-                        return Err(format!(
-                            "'{v}' is not a valid value of the option 'wall_nut_law' (standard or spalding)"
-                        ))
-                    }
-                };
-                if law == crate::turb::kepsilon::WallNutLaw::Spalding
-                    && (self.m.wall_function != crate::turb::kepsilon::WallFunction::Standard
-                        || self.m.roughness.is_rough())
-                {
-                    return Err(
-                        "wall_nut_law = spalding acts on the standard wall function on a smooth wall only (ADR 0225)"
-                            .into(),
-                    );
-                }
-                self.m.wall_nut_law = law;
-                Ok(())
-            }
-            _ => Err(format!("the model '{}' has no option '{name}'", self.key())),
-        }
-    }
-    fn key(&self) -> &'static str {
-        "k_epsilon"
-    }
-    fn update(&mut self, u: &VectorField, phi: &[f64]) -> f64 {
-        self.m.update(u, phi)
-    }
-    fn nu_face(&self) -> Vec<f64> {
-        self.m.nu_face()
-    }
-    fn nut(&self) -> &[f64] {
-        &self.m.nut
-    }
-    fn wall_distance(&self) -> &[f64] {
-        self.m.wall_distance()
-    }
-    fn scalars(&self) -> Vec<(&'static str, &ScalarField)> {
-        vec![("k", &self.m.k), ("epsilon", &self.m.eps)]
-    }
-    fn scalar_mut(&mut self, name: &str) -> Option<&mut ScalarField> {
-        match name {
-            "k" => Some(&mut self.m.k),
-            "epsilon" => Some(&mut self.m.eps),
-            _ => None,
-        }
-    }
-    fn y_plus_faces(&self) -> Vec<f64> {
-        let g = &self.m.geom;
-        let c25 = self.m.c_mu.powf(0.25);
-        self.wall_faces
-            .iter()
-            .map(|&f| {
-                let c = g.mesh.owner()[f];
-                c25 * self.m.k.values[c].max(0.0).sqrt() * g.dn[f - g.n_internal] / self.m.nu
-            })
-            .collect()
-    }
-    fn wall_faces(&self) -> Vec<usize> {
-        self.wall_faces.clone()
-    }
-    fn coefficients(&self) -> Vec<CoefficientInfo> {
+
+    /// Coefficients with current values, defaults and ranges.
+    pub fn coefficients(&self) -> Vec<CoefficientInfo> {
         let d = ke_defaults(self.m.variant);
         let m = &self.m;
         let mk = |name, value, default, min, max, doc| CoefficientInfo {
@@ -380,29 +330,71 @@ impl TurbulenceModel for KEpsilonModel {
         }
         v
     }
-    fn set_coefficient(&mut self, name: &str, value: f64) -> std::result::Result<(), String> {
-        check_range(&self.coefficients(), name, value)?;
-        match name {
-            "c_mu" => {
-                self.m.c_mu = value;
-                self.m.wc.cmu = value;
+
+    /// Set the given coefficients. Every refused one is reported as `(name, reason)`, `a0` first, then in list order; with
+    /// any refusal the model is unchanged.
+    pub fn set_coefficients(&mut self, o: KeCoefficients) -> std::result::Result<(), CoefficientErrors> {
+        let realizable = self.m.variant == KEpsilonVariant::Realizable;
+        let infos = self.coefficients();
+        let mut errs = Vec::new();
+        for (name, v) in [
+            ("a0", o.a0),
+            ("c_mu", o.c_mu),
+            ("c1", o.c1),
+            ("c2", o.c2),
+            ("sigma_k", o.sigma_k),
+            ("sigma_e", o.sigma_e),
+        ] {
+            let Some(v) = v else { continue };
+            let Some(c) = infos.iter().find(|c| c.name == name) else {
+                errs.push((name, format!("unknown coefficient '{name}'")));
+                continue;
+            };
+            if !v.is_finite() || v < c.min || v > c.max {
+                errs.push((name, format!("{name} = {v} is outside [{}, {}]", c.min, c.max)));
+            } else if name == "c1" && realizable {
+                errs.push((
+                    name,
+                    "c1 does not apply to the realizable variant (its C1 = max(0.43, eta/(eta+5)) is variable)".into(),
+                ));
             }
-            "c1" => {
-                if self.m.variant == KEpsilonVariant::Realizable {
-                    return Err(
-                        "c1 does not apply to the realizable variant (its C1 = max(0.43, eta/(eta+5)) is variable)"
-                            .into(),
-                    );
-                }
-                self.m.c1 = value;
-            }
-            "c2" => self.m.c2 = value,
-            "a0" => self.m.a0 = value,
-            "sigma_k" => self.m.sigma_k = value,
-            _ => self.m.sigma_e = value,
+        }
+        errors_or_ok(errs)?;
+        let m = &mut self.m;
+        if let Some(v) = o.a0 {
+            m.a0 = v;
+        }
+        if let Some(v) = o.c_mu {
+            m.c_mu = v;
+            m.wc.cmu = v;
+        }
+        if let Some(v) = o.c1 {
+            m.c1 = v;
+        }
+        if let Some(v) = o.c2 {
+            m.c2 = v;
+        }
+        if let Some(v) = o.sigma_k {
+            m.sigma_k = v;
+        }
+        if let Some(v) = o.sigma_e {
+            m.sigma_e = v;
         }
         Ok(())
     }
+
+    fn y_plus_faces(&self) -> Vec<f64> {
+        let g = &self.m.geom;
+        let c25 = self.m.c_mu.powf(0.25);
+        self.wall_faces
+            .iter()
+            .map(|&f| {
+                let c = g.mesh.owner()[f];
+                c25 * self.m.k.values[c].max(0.0).sqrt() * g.dn[f - g.n_internal] / self.m.nu
+            })
+            .collect()
+    }
+
     fn initialize_from_nut(&mut self, nut: &[f64]) {
         for (c, &v) in nut.iter().enumerate() {
             let k = self.m.k.values[c].max(1e-12);
@@ -410,49 +402,118 @@ impl TurbulenceModel for KEpsilonModel {
         }
         self.m.nut = nut.to_vec();
     }
-    fn begin_step(&mut self, dt: f64) {
-        self.m.begin_step(dt, TimeScheme::ImplicitEuler);
-    }
-    fn begin_time_step(&mut self, dt: f64, scheme: TimeScheme) {
-        self.m.begin_step(dt, scheme);
-    }
-    /// k and epsilon are updated at the start of every outer iteration of `pimple`.
-    fn updates_in_outer_iterations(&self) -> bool {
-        true
-    }
 }
 
 // ---------------------------------------------------------------- SST
 
-/// Menter 2003 values (TMR) shown for the SST model. The constants are `const` items in `sst.rs`; this table repeats
-/// them for display (a value other than the default is rejected, see [`SstModel::set_coefficient`]).
-pub const SST_COEFFICIENTS: [(&str, f64, &str); 11] = [
-    ("beta_star", 0.09, "beta*, k destruction and the k-epsilon Cmu"),
-    (
-        "a1",
-        0.31,
-        "a1 of the shear-stress limiter nu_t = a1 k/max(a1 omega, S F2)",
-    ),
-    ("sigma_k1", 0.85, "k diffusion constant, inner (k-omega) set"),
-    ("sigma_w1", 0.5, "omega diffusion constant, inner set"),
-    ("beta1", 0.075, "omega destruction constant, inner set"),
-    ("gamma1", 5.0 / 9.0, "omega production constant, inner set"),
-    ("sigma_k2", 1.0, "k diffusion constant, outer (k-epsilon) set"),
-    (
-        "sigma_w2",
-        0.856,
-        "omega diffusion constant, outer set (also in the cross-diffusion term)",
-    ),
-    ("beta2", 0.0828, "omega destruction constant, outer set"),
-    ("gamma2", 0.44, "omega production constant, outer set"),
-    (
-        "production_limiter",
-        10.0,
-        "production limiter factor: P <= factor beta* k omega",
-    ),
-];
+/// The k-omega SST coefficients. They are fixed at the Menter 2003 (TMR) values, the `const` items of `sst.rs`, which
+/// [`Default`] gives; a value other than the default is refused.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SstCoefficients {
+    /// beta*, k destruction and the k-epsilon Cmu.
+    pub beta_star: f64,
+    /// a1 of the shear-stress limiter.
+    pub a1: f64,
+    /// k diffusion constant, inner set.
+    pub sigma_k1: f64,
+    /// omega diffusion constant, inner set.
+    pub sigma_w1: f64,
+    /// omega destruction constant, inner set.
+    pub beta1: f64,
+    /// omega production constant, inner set.
+    pub gamma1: f64,
+    /// k diffusion constant, outer set.
+    pub sigma_k2: f64,
+    /// omega diffusion constant, outer set.
+    pub sigma_w2: f64,
+    /// omega destruction constant, outer set.
+    pub beta2: f64,
+    /// omega production constant, outer set.
+    pub gamma2: f64,
+    /// Production limiter factor.
+    pub production_limiter: f64,
+}
 
-/// k-omega SST behind the interface.
+impl Default for SstCoefficients {
+    fn default() -> Self {
+        SstCoefficients {
+            beta_star: 0.09,
+            a1: 0.31,
+            sigma_k1: 0.85,
+            sigma_w1: 0.5,
+            beta1: 0.075,
+            gamma1: 5.0 / 9.0,
+            sigma_k2: 1.0,
+            sigma_w2: 0.856,
+            beta2: 0.0828,
+            gamma2: 0.44,
+            production_limiter: 10.0,
+        }
+    }
+}
+
+/// Coefficient list of the SST model for the given values (defaults: the published values).
+pub fn sst_infos(c: SstCoefficients) -> Vec<CoefficientInfo> {
+    let d = SstCoefficients::default();
+    let mk = |name, value, default, doc| CoefficientInfo {
+        name,
+        value,
+        default,
+        min: 0.0,
+        max: 100.0,
+        doc,
+    };
+    vec![
+        mk(
+            "beta_star",
+            c.beta_star,
+            d.beta_star,
+            "beta*, k destruction and the k-epsilon Cmu",
+        ),
+        mk(
+            "a1",
+            c.a1,
+            d.a1,
+            "a1 of the shear-stress limiter nu_t = a1 k/max(a1 omega, S F2)",
+        ),
+        mk(
+            "sigma_k1",
+            c.sigma_k1,
+            d.sigma_k1,
+            "k diffusion constant, inner (k-omega) set",
+        ),
+        mk(
+            "sigma_w1",
+            c.sigma_w1,
+            d.sigma_w1,
+            "omega diffusion constant, inner set",
+        ),
+        mk("beta1", c.beta1, d.beta1, "omega destruction constant, inner set"),
+        mk("gamma1", c.gamma1, d.gamma1, "omega production constant, inner set"),
+        mk(
+            "sigma_k2",
+            c.sigma_k2,
+            d.sigma_k2,
+            "k diffusion constant, outer (k-epsilon) set",
+        ),
+        mk(
+            "sigma_w2",
+            c.sigma_w2,
+            d.sigma_w2,
+            "omega diffusion constant, outer set (also in the cross-diffusion term)",
+        ),
+        mk("beta2", c.beta2, d.beta2, "omega destruction constant, outer set"),
+        mk("gamma2", c.gamma2, d.gamma2, "omega production constant, outer set"),
+        mk(
+            "production_limiter",
+            c.production_limiter,
+            d.production_limiter,
+            "production limiter factor: P <= factor beta* k omega",
+        ),
+    ]
+}
+
+/// k-omega SST with the wall faces of its `y+`.
 pub struct SstModel {
     /// The model.
     pub m: KOmegaSst,
@@ -472,105 +533,37 @@ impl SstModel {
         let wall_faces = patch_faces(&ctx.geom, &walls);
         Ok(SstModel { m, wall_faces })
     }
-}
 
-impl TurbulenceModel for SstModel {
-    fn set_gradient_options(&mut self, opts: Option<GradientOptions>) -> std::result::Result<(), String> {
-        self.m.gradient = opts;
-        Ok(())
-    }
-    fn apply_wall_options(&mut self, o: &WallOptions) -> std::result::Result<(), String> {
-        apply_sst(o, &mut self.m).map_err(|e| e.to_string())
-    }
-    fn key(&self) -> &'static str {
-        "k_omega_sst"
-    }
-    fn update(&mut self, u: &VectorField, phi: &[f64]) -> f64 {
-        self.m.update(u, phi)
-    }
-    fn nu_face(&self) -> Vec<f64> {
-        self.m.nu_face()
-    }
-    fn nut(&self) -> &[f64] {
-        &self.m.nut
-    }
-    fn wall_distance(&self) -> &[f64] {
-        self.m.wall_distance()
-    }
-    fn scalars(&self) -> Vec<(&'static str, &ScalarField)> {
-        vec![("k", &self.m.k), ("omega", &self.m.omega)]
-    }
-    fn scalar_mut(&mut self, name: &str) -> Option<&mut ScalarField> {
-        match name {
-            "k" => Some(&mut self.m.k),
-            "omega" => Some(&mut self.m.omega),
-            _ => None,
-        }
-    }
-    fn y_plus_faces(&self) -> Vec<f64> {
-        self.m.y_plus().to_vec()
-    }
-    fn wall_faces(&self) -> Vec<usize> {
-        self.wall_faces.clone()
-    }
-    fn coefficients(&self) -> Vec<CoefficientInfo> {
-        SST_COEFFICIENTS
-            .iter()
-            .map(|&(name, v, doc)| CoefficientInfo {
-                name,
-                value: v,
-                default: v,
-                min: 0.0,
-                max: 100.0,
-                doc,
+    /// Check the coefficients: each must be in range and equal to its published value. Every refused one is reported as
+    /// `(name, reason)` in list order.
+    pub fn set_coefficients(&mut self, c: SstCoefficients) -> std::result::Result<(), CoefficientErrors> {
+        let errs = sst_infos(c)
+            .into_iter()
+            .filter_map(|i| {
+                if !i.value.is_finite() || i.value < i.min || i.value > i.max {
+                    Some((
+                        i.name,
+                        format!("{} = {} is outside [{}, {}]", i.name, i.value, i.min, i.max),
+                    ))
+                } else if i.value == i.default {
+                    None
+                } else {
+                    Some((
+                        i.name,
+                        format!(
+                            "the k-omega SST coefficients are fixed at their published (TMR, Menter 2003) values in this version; {} = {} differs from {}",
+                            i.name, i.value, i.default
+                        ),
+                    ))
+                }
             })
-            .collect()
-    }
-    fn set_coefficient(&mut self, name: &str, value: f64) -> std::result::Result<(), String> {
-        let infos = self.coefficients();
-        let i = check_range(&infos, name, value)?;
-        if value == infos[i].default {
-            Ok(())
-        } else {
-            Err(format!(
-                "the k-omega SST coefficients are fixed at their published (TMR, Menter 2003) values in this version; {name} = {value} differs from {}",
-                infos[i].default
-            ))
-        }
-    }
-    fn initialize_from_nut(&mut self, nut: &[f64]) {
-        for (c, &v) in nut.iter().enumerate() {
-            self.m.omega.values[c] = (self.m.k.values[c].max(1e-12) / v.max(1e-30)).max(1e-10);
-        }
-        self.m.nut = nut.to_vec();
-    }
-    fn begin_step(&mut self, dt: f64) {
-        self.m.begin_step(dt, TimeScheme::ImplicitEuler);
-    }
-    fn begin_time_step(&mut self, dt: f64, scheme: TimeScheme) {
-        self.m.begin_step(dt, scheme);
-    }
-    fn updates_in_outer_iterations(&self) -> bool {
-        true
-    }
-    /// `periodic_diffusivity` = `owner` | `pair`; any other option is refused as by every model.
-    fn set_option(&mut self, name: &str, value: &str) -> std::result::Result<(), String> {
-        if name != "periodic_diffusivity" {
-            return Err(format!("the model '{}' has no option '{name}'", self.key()));
-        }
-        let mode = match value {
-            "owner" => SeamDiffusivity::Owner,
-            "pair" => SeamDiffusivity::Pair,
-            other => return Err(format!("periodic_diffusivity = '{other}': use owner or pair")),
-        };
-        self.m.set_periodic_diffusivity(mode).map_err(|e| e.to_string())
+            .collect();
+        errors_or_ok(errs)
     }
 }
 
 /// k-epsilon coefficient list for the settings schema: value and default 0 stand for "the variant's own value".
 pub fn ke_coefficient_table() -> Vec<CoefficientInfo> {
-    let std = ke_defaults(KEpsilonVariant::Standard);
-    let _ = std;
     let mk = |name, min, max, doc| CoefficientInfo {
         name,
         value: 0.0,
@@ -615,24 +608,14 @@ pub fn ke_coefficient_table() -> Vec<CoefficientInfo> {
 
 /// Coefficient list of the SST model for the settings schema.
 pub fn sst_coefficient_table() -> Vec<CoefficientInfo> {
-    SST_COEFFICIENTS
-        .iter()
-        .map(|&(name, v, doc)| CoefficientInfo {
-            name,
-            value: v,
-            default: v,
-            min: 0.0,
-            max: 100.0,
-            doc,
-        })
-        .collect()
+    sst_infos(SstCoefficients::default())
 }
 
 // ---------------------------------------------------------------- SA
 
 /// Coefficient list of the Spalart-Allmaras model for the given values (defaults are the TMR values).
-pub fn sa_infos(c: crate::turb::sa::SaCoefficients) -> Vec<CoefficientInfo> {
-    let d = crate::turb::sa::SaCoefficients::default();
+pub fn sa_infos(c: SaCoefficients) -> Vec<CoefficientInfo> {
+    let d = SaCoefficients::default();
     let mk = |name, value, default, min, max, doc| CoefficientInfo {
         name,
         value,
@@ -698,105 +681,296 @@ pub fn new_spalart_allmaras(ctx: &ModelContext) -> Result<SpalartAllmaras> {
     Ok(m)
 }
 
-impl TurbulenceModel for SpalartAllmaras {
-    fn key(&self) -> &'static str {
-        "spalart_allmaras"
-    }
-    fn set_gradient_options(&mut self, opts: Option<GradientOptions>) -> std::result::Result<(), String> {
-        self.gradient = opts;
+impl SpalartAllmaras {
+    /// Set the coefficients. Every out-of-range one is reported as `(name, reason)` in list order; with any refusal the model
+    /// is unchanged.
+    pub fn set_coefficients(&mut self, c: SaCoefficients) -> std::result::Result<(), CoefficientErrors> {
+        errors_or_ok(out_of_range(&sa_infos(c)))?;
+        self.coef = c;
         Ok(())
     }
-    fn update(&mut self, u: &VectorField, phi: &[f64]) -> f64 {
-        SpalartAllmaras::update(self, u, phi)
-    }
-    fn nu_face(&self) -> Vec<f64> {
-        SpalartAllmaras::nu_face(self)
-    }
-    fn nut(&self) -> &[f64] {
-        &self.nut
-    }
-    fn wall_distance(&self) -> &[f64] {
-        SpalartAllmaras::wall_distance(self)
-    }
-    fn scalars(&self) -> Vec<(&'static str, &ScalarField)> {
-        vec![("nuTilda", &self.nutilde)]
-    }
-    fn scalar_mut(&mut self, name: &str) -> Option<&mut ScalarField> {
-        (name == "nuTilda").then_some(&mut self.nutilde)
-    }
-    fn y_plus_faces(&self) -> Vec<f64> {
-        self.y_plus().to_vec()
-    }
-    fn wall_faces(&self) -> Vec<usize> {
-        SpalartAllmaras::wall_faces(self).to_vec()
-    }
-    fn coefficients(&self) -> Vec<CoefficientInfo> {
-        sa_infos(self.coef)
-    }
-    fn set_coefficient(&mut self, name: &str, value: f64) -> std::result::Result<(), String> {
-        check_range(&self.coefficients(), name, value)?;
-        match name {
-            "sigma" => self.coef.sigma = value,
-            "cb1" => self.coef.cb1 = value,
-            "cb2" => self.coef.cb2 = value,
-            "kappa" => self.coef.kappa = value,
-            "cw2" => self.coef.cw2 = value,
-            "cw3" => self.coef.cw3 = value,
-            "cv1" => self.coef.cv1 = value,
-            "cn1" => self.coef.cn1 = value,
-            "c2" => self.coef.c2 = value,
-            _ => self.coef.c3 = value,
+
+    /// The hybrid RANS-LES length scale (ADR 0032): mode, filter width and `C_DES`, which must lie in `[0.1, 2]`.
+    pub fn set_des(&mut self, des: DesMode, delta: DesDelta, c_des: f64) -> std::result::Result<(), String> {
+        if !(0.1..=2.0).contains(&c_des) {
+            return Err(format!("c_des = {c_des} is outside [0.1, 2]"));
         }
-        Ok(())
-    }
-    fn initialize_from_nut(&mut self, nut: &[f64]) {
-        SpalartAllmaras::initialize_from_nut(self, nut);
-    }
-    fn begin_step(&mut self, dt: f64) {
-        SpalartAllmaras::begin_step(self, dt);
-    }
-    /// SA without DES starts a step of the momentum's scheme; SA-DES and SA-DDES keep their once-per-step
-    /// Euler term.
-    fn begin_time_step(&mut self, dt: f64, scheme: TimeScheme) {
-        if self.des == DesMode::Off {
-            SpalartAllmaras::begin_time_step(self, dt, scheme);
-        } else {
-            SpalartAllmaras::begin_step(self, dt);
-        }
-    }
-    /// SA without DES is updated at the start of every outer iteration of `pimple`; SA-DES and SA-DDES
-    /// once per step before the flow step (ADR 0199 question 3).
-    fn updates_in_outer_iterations(&self) -> bool {
-        self.des == DesMode::Off
-    }
-    fn set_option(&mut self, name: &str, value: &str) -> std::result::Result<(), String> {
-        if name == "periodic_diffusivity" {
-            // one diffusivity per periodic seam pair
-            let mode = crate::turb::eddy::seam_mode(value)?;
-            return self.set_periodic_diffusivity(mode).map_err(|e| e.to_string());
-        }
-        match (name, value) {
-            ("des", "off") => self.des = DesMode::Off,
-            ("des", "des") => self.des = DesMode::Des,
-            ("des", "ddes") => self.des = DesMode::Ddes,
-            ("des_delta", "max_extent") => self.des_delta = DesDelta::MaxExtent,
-            ("des_delta", "cbrt_volume") => self.des_delta = DesDelta::CbrtVolume,
-            ("c_des", v) => {
-                let x: f64 = v.parse().map_err(|_| format!("c_des = '{v}' is not a number"))?;
-                if !(0.1..=2.0).contains(&x) {
-                    return Err(format!("c_des = {x} is outside [0.1, 2]"));
-                }
-                self.c_des = x;
-            }
-            ("des" | "des_delta", v) => return Err(format!("'{v}' is not a valid value of the option '{name}'")),
-            _ => return Err(format!("the model 'spalart_allmaras' has no option '{name}'")),
-        }
+        self.des = des;
+        self.des_delta = delta;
+        self.c_des = c_des;
         self.delta_cache = None;
         Ok(())
     }
 }
 
-// ---------------------------------------------------------------- algebraic models
+// ---------------------------------------------------------------- the models
+
+/// A built-in turbulence closure: one sweep per iteration on the current velocity and flux, the effective face viscosity,
+/// the eddy viscosity, the transported scalars, the wall `y+` and the coefficients with their ranges.
+pub enum TurbulenceModel {
+    /// k-epsilon family.
+    KEpsilon(Box<KEpsilonModel>),
+    /// k-omega SST.
+    KOmegaSst(Box<SstModel>),
+    /// Spalart-Allmaras.
+    SpalartAllmaras(Box<SpalartAllmaras>),
+    /// Smagorinsky or WALE.
+    Sgs(Box<AlgebraicSgs>),
+    /// Mixing length.
+    MixingLength(Box<MixingLengthModel>),
+    /// Reynolds stress transport.
+    Rsm(Box<ReynoldsStress>),
+}
+
+use TurbulenceModel as T;
+
+impl TurbulenceModel {
+    /// Build the model `kind` from a context.
+    pub fn new(kind: ModelKind, ctx: &ModelContext) -> Result<Self> {
+        Ok(match kind {
+            ModelKind::KEpsilon => T::KEpsilon(Box::new(KEpsilonModel::new(ctx)?)),
+            ModelKind::KOmegaSst => T::KOmegaSst(Box::new(SstModel::new(ctx)?)),
+            ModelKind::SpalartAllmaras => T::SpalartAllmaras(Box::new(new_spalart_allmaras(ctx)?)),
+            ModelKind::Smagorinsky => T::Sgs(Box::new(AlgebraicSgs::new(SgsKind::Smagorinsky, ctx)?)),
+            ModelKind::Wale => T::Sgs(Box::new(AlgebraicSgs::new(SgsKind::Wale, ctx)?)),
+            ModelKind::Rsm => T::Rsm(Box::new(crate::turb::rsm::new_rsm(ctx)?)),
+            ModelKind::MixingLength => T::MixingLength(Box::new(MixingLengthModel::new(ctx)?)),
+        })
+    }
+
+    /// Which model this is.
+    pub fn kind(&self) -> ModelKind {
+        match self {
+            T::KEpsilon(_) => ModelKind::KEpsilon,
+            T::KOmegaSst(_) => ModelKind::KOmegaSst,
+            T::SpalartAllmaras(_) => ModelKind::SpalartAllmaras,
+            T::Sgs(m) => match m.kind {
+                SgsKind::Smagorinsky => ModelKind::Smagorinsky,
+                SgsKind::Wale => ModelKind::Wale,
+            },
+            T::MixingLength(_) => ModelKind::MixingLength,
+            T::Rsm(_) => ModelKind::Rsm,
+        }
+    }
+
+    /// The case name of the model (`k_epsilon`, `k_omega_sst`, ...).
+    pub fn key(&self) -> &'static str {
+        self.kind().name()
+    }
+
+    /// One sweep on the velocity `u` and flux `phi`; returns the largest relative change of the eddy viscosity.
+    pub fn update(&mut self, u: &VectorField, phi: &[f64]) -> f64 {
+        match self {
+            T::KEpsilon(m) => m.m.update(u, phi),
+            T::KOmegaSst(m) => m.m.update(u, phi),
+            T::SpalartAllmaras(m) => m.update(u, phi),
+            T::Sgs(m) => m.update(u),
+            T::MixingLength(m) => m.update(u),
+            T::Rsm(m) => m.update(u, phi),
+        }
+    }
+
+    /// Effective face viscosity `nu + nu_t` for the momentum equation.
+    pub fn nu_face(&self) -> Vec<f64> {
+        match self {
+            T::KEpsilon(m) => m.m.nu_face(),
+            T::KOmegaSst(m) => m.m.nu_face(),
+            T::SpalartAllmaras(m) => m.nu_face(),
+            T::Sgs(m) => m.nu_face(),
+            T::MixingLength(m) => m.nu_face(),
+            T::Rsm(m) => m.nu_face(),
+        }
+    }
+
+    /// Eddy viscosity of the cells.
+    pub fn nut(&self) -> &[f64] {
+        match self {
+            T::KEpsilon(m) => &m.m.nut,
+            T::KOmegaSst(m) => &m.m.nut,
+            T::SpalartAllmaras(m) => &m.nut,
+            T::Sgs(m) => m.nut(),
+            T::MixingLength(m) => m.nut(),
+            T::Rsm(m) => m.nut(),
+        }
+    }
+
+    /// Wall distance of the cells.
+    pub fn wall_distance(&self) -> &[f64] {
+        match self {
+            T::KEpsilon(m) => m.m.wall_distance(),
+            T::KOmegaSst(m) => m.m.wall_distance(),
+            T::SpalartAllmaras(m) => m.wall_distance(),
+            T::Sgs(m) => m.wall_distance(),
+            T::MixingLength(m) => m.wall_distance(),
+            T::Rsm(m) => m.wall_distance(),
+        }
+    }
+
+    /// Transported scalars `(field name, field)`.
+    pub fn scalars(&self) -> Vec<(&'static str, &ScalarField)> {
+        match self {
+            T::KEpsilon(m) => vec![("k", &m.m.k), ("epsilon", &m.m.eps)],
+            T::KOmegaSst(m) => vec![("k", &m.m.k), ("omega", &m.m.omega)],
+            T::SpalartAllmaras(m) => vec![("nuTilda", &m.nutilde)],
+            T::Sgs(_) | T::MixingLength(_) => Vec::new(),
+            T::Rsm(m) => m.scalars(),
+        }
+    }
+
+    /// Mutable access to a transported scalar by name.
+    pub fn scalar_mut(&mut self, name: &str) -> Option<&mut ScalarField> {
+        match (self, name) {
+            (T::KEpsilon(m), "k") => Some(&mut m.m.k),
+            (T::KEpsilon(m), "epsilon") => Some(&mut m.m.eps),
+            (T::KOmegaSst(m), "k") => Some(&mut m.m.k),
+            (T::KOmegaSst(m), "omega") => Some(&mut m.m.omega),
+            (T::SpalartAllmaras(m), "nuTilda") => Some(&mut m.nutilde),
+            (T::Rsm(m), n) => m.scalar_mut(n),
+            _ => None,
+        }
+    }
+
+    /// Wall-face `y+` in the order of the wall patches' faces.
+    pub fn y_plus_faces(&self) -> Vec<f64> {
+        match self {
+            T::KEpsilon(m) => m.y_plus_faces(),
+            T::KOmegaSst(m) => m.m.y_plus().to_vec(),
+            T::SpalartAllmaras(m) => m.y_plus().to_vec(),
+            T::Sgs(m) => m.y_plus_faces(),
+            T::MixingLength(m) => m.y_plus_faces(),
+            T::Rsm(_) => Vec::new(),
+        }
+    }
+
+    /// Wall faces (global indices) matching [`TurbulenceModel::y_plus_faces`].
+    pub fn wall_faces(&self) -> Vec<usize> {
+        match self {
+            T::KEpsilon(m) => m.wall_faces.clone(),
+            T::KOmegaSst(m) => m.wall_faces.clone(),
+            T::SpalartAllmaras(m) => m.wall_faces().to_vec(),
+            T::Sgs(m) => m.wall_faces(),
+            T::MixingLength(m) => m.wall_faces(),
+            T::Rsm(_) => Vec::new(),
+        }
+    }
+
+    /// Coefficients with current values, defaults and ranges.
+    pub fn coefficients(&self) -> Vec<CoefficientInfo> {
+        match self {
+            T::KEpsilon(m) => m.coefficients(),
+            T::KOmegaSst(_) => sst_coefficient_table(),
+            T::SpalartAllmaras(m) => sa_infos(m.coef),
+            T::Sgs(m) => m.coefficients(),
+            T::MixingLength(m) => m.coefficients(),
+            T::Rsm(m) => crate::turb::rsm::rsm_infos(m.coef),
+        }
+    }
+
+    /// Start from the eddy viscosity of another model.
+    pub fn initialize_from_nut(&mut self, nut: &[f64]) {
+        match self {
+            T::KEpsilon(m) => m.initialize_from_nut(nut),
+            T::KOmegaSst(m) => {
+                for (c, &v) in nut.iter().enumerate() {
+                    m.m.omega.values[c] = (m.m.k.values[c].max(1e-12) / v.max(1e-30)).max(1e-10);
+                }
+                m.m.nut = nut.to_vec();
+            }
+            T::SpalartAllmaras(m) => m.initialize_from_nut(nut),
+            T::Sgs(m) => m.initialize_from_nut(nut),
+            T::MixingLength(m) => m.initialize_from_nut(nut),
+            T::Rsm(m) => m.initialize_from_nut(nut),
+        }
+    }
+
+    /// Apply the near-wall options of the case (called once after construction); k-epsilon and SST take them, the other
+    /// models have none.
+    pub fn apply_wall_options(&mut self, o: &WallOptions) -> std::result::Result<(), String> {
+        match self {
+            T::KEpsilon(m) => {
+                apply_kepsilon(o, &mut m.m);
+                Ok(())
+            }
+            T::KOmegaSst(m) => apply_sst(o, &mut m.m).map_err(|e| e.to_string()),
+            T::SpalartAllmaras(_) | T::Sgs(_) | T::MixingLength(_) | T::Rsm(_) => Ok(()),
+        }
+    }
+
+    /// A transient step of size `dt` is about to start (called once per step before [`TurbulenceModel::update`] by the
+    /// transient algorithms). Models with a time derivative store their old level here.
+    pub fn begin_step(&mut self, dt: f64) {
+        match self {
+            T::KEpsilon(m) => m.m.begin_step(dt, TimeScheme::ImplicitEuler),
+            T::KOmegaSst(m) => m.m.begin_step(dt, TimeScheme::ImplicitEuler),
+            T::SpalartAllmaras(m) => m.begin_step(dt),
+            T::Sgs(_) | T::MixingLength(_) => {}
+            T::Rsm(m) => m.begin_step(dt),
+        }
+    }
+
+    /// A transient step of size `dt` with the momentum's time scheme `scheme` is about to start: k-epsilon, SST and SA without
+    /// DES take the scheme; SA-DES, SA-DDES and the other models start the step of [`TurbulenceModel::begin_step`].
+    pub fn begin_time_step(&mut self, dt: f64, scheme: TimeScheme) {
+        match self {
+            T::KEpsilon(m) => m.m.begin_step(dt, scheme),
+            T::KOmegaSst(m) => m.m.begin_step(dt, scheme),
+            T::SpalartAllmaras(m) if m.des == DesMode::Off => m.begin_time_step(dt, scheme),
+            T::SpalartAllmaras(_) | T::Sgs(_) | T::MixingLength(_) | T::Rsm(_) => self.begin_step(dt),
+        }
+    }
+
+    /// Does the model make its transient sweep at the start of every outer iteration of `pimple`, with the momentum's time
+    /// scheme? k-epsilon, SST and SA without DES do; the others sweep once per step before the flow step (ADR 0199 question 3).
+    pub fn updates_in_outer_iterations(&self) -> bool {
+        match self {
+            T::KEpsilon(_) | T::KOmegaSst(_) => true,
+            T::SpalartAllmaras(m) => m.des == DesMode::Off,
+            T::Sgs(_) | T::MixingLength(_) | T::Rsm(_) => false,
+        }
+    }
+
+    /// One diffusivity per periodic seam pair (`Pair`) or each face its owner's value (`Owner`); an error of the pairing is
+    /// returned and leaves the rule unchanged.
+    pub fn set_periodic_diffusivity(&mut self, mode: SeamDiffusivity) -> std::result::Result<(), String> {
+        match self {
+            T::KEpsilon(m) => m.m.set_periodic_diffusivity(mode),
+            T::KOmegaSst(m) => m.m.set_periodic_diffusivity(mode),
+            T::SpalartAllmaras(m) => m.set_periodic_diffusivity(mode),
+            T::Sgs(m) => m.set_periodic_diffusivity(mode),
+            T::MixingLength(m) => m.set_periodic_diffusivity(mode),
+            T::Rsm(m) => m.set_periodic_diffusivity(mode),
+        }
+        .map_err(|e| e.to_string())
+    }
+
+    /// Explicit momentum source (acceleration per cell) beyond the eddy viscosity: the divergence of the Reynolds stress of the
+    /// stress-transport model; `None` for the eddy-viscosity models.
+    pub fn momentum_source(&self, u: &VectorField) -> Option<Vec<[f64; 3]>> {
+        match self {
+            T::Rsm(m) => Some(m.momentum_source(u)),
+            T::KEpsilon(_) | T::KOmegaSst(_) | T::SpalartAllmaras(_) | T::Sgs(_) | T::MixingLength(_) => None,
+        }
+    }
+
+    /// Gradient options of the explicit non-orthogonal flux of the model's transport equations (case value
+    /// `solver.gradient_equations.turbulence`). `None` changes nothing. A model without a transport equation whose diffusion
+    /// term takes the options (the algebraic models, the Reynolds stress model) refuses `Some` with the reason.
+    pub fn set_gradient_options(&mut self, opts: Option<GradientOptions>) -> std::result::Result<(), String> {
+        match self {
+            T::KEpsilon(m) => m.m.gradient = opts,
+            T::KOmegaSst(m) => m.m.gradient = opts,
+            T::SpalartAllmaras(m) => m.gradient = opts,
+            T::Sgs(_) | T::MixingLength(_) | T::Rsm(_) if opts.is_some() => {
+                return Err(format!(
+                    "the turbulence model '{}' has no transport equation whose diffusion term takes the gradient options (they act on k_epsilon, k_omega_sst and spalart_allmaras)",
+                    self.key()
+                ))
+            }
+            T::Sgs(_) | T::MixingLength(_) | T::Rsm(_) => {}
+        }
+        Ok(())
+    }
+}
 
 /// Coefficient list of the Smagorinsky model for the settings schema (defaults).
 pub fn smagorinsky_coefficient_table() -> Vec<CoefficientInfo> {
@@ -811,96 +985,4 @@ pub fn wale_coefficient_table() -> Vec<CoefficientInfo> {
 /// Coefficient list of the mixing-length model for the settings schema (defaults).
 pub fn mixing_length_coefficient_table() -> Vec<CoefficientInfo> {
     mixing_length_infos(0.41, 0.09, A_PLUS_ML)
-}
-
-/// Is the built-in model `key` usable with a transient algorithm of the case tree (`turbulence.model = key` with
-/// `solver.algorithm = "piso"` or `"pimple"`)? (ADR 0225 D1.)
-///
-/// * `k_epsilon`, `k_omega_sst` and `spalart_allmaras` run transient with `pimple`: one sweep with the time derivative of the
-///   momentum's time scheme at the start of every outer iteration; they are refused with `piso`.
-///   `spalart_allmaras` with `turbulence.sa.des = "des"` or `"ddes"` runs with `piso` and `pimple`, with its once-per-step Euler
-///   term. The answer is per key, so it covers every DES mode.
-/// * `smagorinsky`, `wale` ([`is_sgs_key`]) and `rsm` are transient only (`piso`, `pimple`).
-/// * `mixing_length` runs with the steady and the transient algorithms.
-/// * Any other key (a plug-in's) answers `false`; the case tree refuses `turbulence.model = "plugin"` with the transient
-///   algorithms (ADR 0210 question 4).
-pub fn supports_transient(key: &str) -> bool {
-    matches!(
-        key,
-        "k_epsilon" | "k_omega_sst" | "spalart_allmaras" | "smagorinsky" | "wale" | "mixing_length" | "rsm"
-    )
-}
-
-/// Is `key` a subgrid-scale (large-eddy) model, which is not defined for the steady algorithms?
-pub fn is_sgs_key(key: &str) -> bool {
-    matches!(key, "smagorinsky" | "wale")
-}
-
-// ---------------------------------------------------------------- registry
-
-/// A model factory.
-type ModelFactory = fn(&ModelContext) -> Result<Box<dyn TurbulenceModel>>;
-
-/// The built-in models: registry key, description and factory.
-const REGISTRY: [(&str, &str, ModelFactory); 7] = [
-    (
-        "k_epsilon",
-        "k-epsilon family (standard, RNG, realizable) with wall functions",
-        |c| Ok(Box::new(KEpsilonModel::new(c)?) as Box<dyn TurbulenceModel>),
-    ),
-    (
-        "k_omega_sst",
-        "k-omega SST (Menter 2003) with automatic wall treatment",
-        |c| Ok(Box::new(SstModel::new(c)?) as Box<dyn TurbulenceModel>),
-    ),
-    (
-        "spalart_allmaras",
-        "Spalart-Allmaras one-equation model (SA-noft2, SA-neg)",
-        |c| Ok(Box::new(new_spalart_allmaras(c)?) as Box<dyn TurbulenceModel>),
-    ),
-    (
-        "smagorinsky",
-        "Smagorinsky subgrid-scale model for large-eddy simulation (transient algorithms)",
-        |c| Ok(Box::new(AlgebraicSgs::new(SgsKind::Smagorinsky, c)?) as Box<dyn TurbulenceModel>),
-    ),
-    (
-        "wale",
-        "WALE subgrid-scale model for large-eddy simulation (transient algorithms)",
-        |c| Ok(Box::new(AlgebraicSgs::new(SgsKind::Wale, c)?) as Box<dyn TurbulenceModel>),
-    ),
-    (
-        "rsm",
-        "Reynolds stress transport model (SSG or LRR-IP pressure-strain, epsilon equation; transient algorithms, no walls)",
-        |c| Ok(Box::new(crate::turb::rsm::new_rsm(c)?) as Box<dyn TurbulenceModel>),
-    ),
-    (
-        "mixing_length",
-        "Prandtl mixing-length zero-equation closure (linear or Nikuradse profile, optional van Driest damping)",
-        |c| Ok(Box::new(MixingLengthModel::new(c)?) as Box<dyn TurbulenceModel>),
-    ),
-];
-
-/// Keys and descriptions of the registered models.
-pub fn model_keys() -> Vec<(String, String)> {
-    REGISTRY.iter().map(|e| (e.0.to_string(), e.1.to_string())).collect()
-}
-
-/// Is a model registered under `key`?
-pub fn is_registered(key: &str) -> bool {
-    REGISTRY.iter().any(|e| e.0 == key)
-}
-
-/// Build the model registered under `key`.
-pub fn create_model(key: &str, ctx: &ModelContext) -> Result<Box<dyn TurbulenceModel>> {
-    let f = REGISTRY.iter().find(|e| e.0 == key).map(|e| e.2);
-    match f {
-        Some(f) => f(ctx),
-        None => Err(Error::InvalidValue {
-            path: "turbulence.plugin".into(),
-            reason: format!(
-                "no turbulence model registered as '{key}' (registered: {})",
-                model_keys().iter().map(|k| k.0.clone()).collect::<Vec<_>>().join(", ")
-            ),
-        }),
-    }
 }

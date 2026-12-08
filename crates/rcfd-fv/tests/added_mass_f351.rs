@@ -27,6 +27,7 @@ use std::sync::Arc;
 
 mod common;
 use common::tight;
+use rcfd_fv::pimple::Algorithm;
 
 const RHO: f64 = 1.0;
 const SP_A: f64 = 0.04;
@@ -503,7 +504,11 @@ fn x1_exploration_of_the_flow_step_part_prints_only() {
     four.n_correctors = 4;
     explore("four correctors", 80, 30, 0.01, four, 3);
     let mut outer = sp_settings();
-    outer.n_outer = 4;
+    outer.algorithm = Algorithm::Pimple {
+        n_outer: 4,
+        alpha_u: 1.0,
+        alpha_p: 1.0,
+    };
     explore("four outer iterations", 80, 30, 0.01, outer, 3);
     let mut inviscid = sp_settings();
     inviscid.nu = 0.0;
@@ -517,7 +522,11 @@ fn x1_exploration_of_the_flow_step_part_prints_only() {
 /// The settings of DPc: the registered ones with four outer iterations, so that the flow step is converged.
 fn dpc_settings() -> PimpleSettings {
     let mut s = sp_settings();
-    s.n_outer = 4;
+    s.algorithm = Algorithm::Pimple {
+        n_outer: 4,
+        alpha_u: 1.0,
+        alpha_p: 1.0,
+    };
     s
 }
 

@@ -6,7 +6,7 @@ mod common;
 use common::sgs::ctx;
 use rcfd_fv::convection::ConvScheme;
 use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
-use rcfd_fv::turb::{create_model, TurbulenceModel};
+use rcfd_fv::turb::{ModelKind, TurbulenceModel};
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
 use rcfd_mesh::gen::box_2d;
 use std::f64::consts::PI;
@@ -28,10 +28,13 @@ fn solver(geom: &Arc<FvGeometry>) -> PimpleSolver {
     PimpleSolver::new(geom.clone(), u, p, st)
 }
 
-fn model(key: &str, geom: &Arc<FvGeometry>, cs: Option<f64>) -> Box<dyn TurbulenceModel> {
-    let mut m = create_model(key, &ctx(geom, NU, &[])).unwrap();
+fn model(key: ModelKind, geom: &Arc<FvGeometry>, cs: Option<f64>) -> TurbulenceModel {
+    let mut m = TurbulenceModel::new(key, &ctx(geom, NU, &[])).unwrap();
     if let Some(c) = cs {
-        m.set_coefficient("cs", c).unwrap();
+        let TurbulenceModel::Sgs(sgs) = &mut m else {
+            panic!("{key} is not a subgrid-scale model")
+        };
+        sgs.set_coefficients(c, sgs.cw, sgs.a_plus).unwrap();
     }
     m
 }
@@ -42,7 +45,7 @@ fn ke(s: &PimpleSolver) -> f64 {
 
 /// Run `steps` steps; returns the mean kinetic energy after each step (index 0 = initial), the minimum of the eddy
 /// viscosity seen over the run, and the number of increases of the energy.
-fn run(s: &mut PimpleSolver, mut m: Option<Box<dyn TurbulenceModel>>, steps: usize) -> (Vec<f64>, f64, usize) {
+fn run(s: &mut PimpleSolver, mut m: Option<TurbulenceModel>, steps: usize) -> (Vec<f64>, f64, usize) {
     let mut k = vec![ke(s)];
     let mut nut_min = f64::INFINITY;
     let mut up = 0;
@@ -72,7 +75,7 @@ fn initial_field(n: usize) -> (Arc<FvGeometry>, VectorField) {
 fn tg0_initial_eddy_viscosity() {
     let (geom, u) = initial_field(32);
     let delta = 2.0 * PI / 32.0;
-    let mut ms = model("smagorinsky", &geom, None);
+    let mut ms = model(ModelKind::Smagorinsky, &geom, None);
     ms.update(&u, &[]);
     let n = ms.nut().len() as f64;
     let mean = ms.nut().iter().sum::<f64>() / n;
@@ -87,7 +90,7 @@ fn tg0_initial_eddy_viscosity() {
     assert!((mean / want - 1.0).abs() <= 0.05);
     assert!(max >= 0.9 * top && max <= top);
     assert!(ms.nut().iter().all(|&v| v >= 0.0));
-    let mut mw = model("wale", &geom, None);
+    let mut mw = model(ModelKind::Wale, &geom, None);
     mw.update(&u, &[]);
     let mean = mw.nut().iter().sum::<f64>() / n;
     let want = (0.325 * delta).powi(2) * 0.248403;
@@ -100,7 +103,7 @@ fn tg0_initial_eddy_viscosity() {
 }
 
 /// Measured mean extra dissipation rate over the first 10 steps: `(K_laminar - K_model)/tau`.
-fn extra_rate(key: &str) -> f64 {
+fn extra_rate(key: ModelKind) -> f64 {
     let geom = geometry(16);
     let mut sl = solver(&geom);
     let (kl, _, _) = run(&mut sl, None, 10);
@@ -119,7 +122,7 @@ fn decay_factor() -> f64 {
 #[ignore = "known miss: the solver's viscous term is the Laplacian form, ADR 0026 addendum A1"]
 fn tg1_initial_extra_dissipation_known_miss() {
     let delta = 2.0 * PI / 16.0;
-    let meas = extra_rate("smagorinsky");
+    let meas = extra_rate(ModelKind::Smagorinsky);
     let want = 1.44101 * (0.17 * delta).powi(2) * decay_factor();
     println!(
         "TG1 extra dissipation rate measured {meas:.5e}, closed form {want:.5e}, ratio {:.4}",
@@ -131,7 +134,7 @@ fn tg1_initial_extra_dissipation_known_miss() {
 #[test]
 fn tg1b_extra_dissipation_laplacian_form_smagorinsky() {
     let delta = 2.0 * PI / 16.0;
-    let meas = extra_rate("smagorinsky");
+    let meas = extra_rate(ModelKind::Smagorinsky);
     let want = 0.900633 * (0.17 * delta).powi(2) * decay_factor();
     println!(
         "TG1b Smagorinsky extra dissipation rate measured {meas:.5e}, closed form {want:.5e}, ratio {:.4}",
@@ -143,7 +146,7 @@ fn tg1b_extra_dissipation_laplacian_form_smagorinsky() {
 #[test]
 fn tg1c_extra_dissipation_laplacian_form_wale() {
     let delta = 2.0 * PI / 16.0;
-    let meas = extra_rate("wale");
+    let meas = extra_rate(ModelKind::Wale);
     let want = 0.313661 * (0.325 * delta).powi(2) * decay_factor();
     println!(
         "TG1c WALE extra dissipation rate measured {meas:.5e}, closed form {want:.5e}, ratio {:.4}",
@@ -170,11 +173,11 @@ fn long() -> &'static Long {
         let mut sl = solver(&geom);
         let (kl, _, _) = run(&mut sl, None, STEPS);
         let mut ss = solver(&geom);
-        let (ks, nmin_s, up_s) = run(&mut ss, Some(model("smagorinsky", &geom, None)), STEPS);
+        let (ks, nmin_s, up_s) = run(&mut ss, Some(model(ModelKind::Smagorinsky, &geom, None)), STEPS);
         let mut sw = solver(&geom);
-        let (kw, nmin_w, up_w) = run(&mut sw, Some(model("wale", &geom, None)), STEPS);
+        let (kw, nmin_w, up_w) = run(&mut sw, Some(model(ModelKind::Wale, &geom, None)), STEPS);
         let mut sz = solver(&geom);
-        run(&mut sz, Some(model("smagorinsky", &geom, Some(0.0))), 100);
+        run(&mut sz, Some(model(ModelKind::Smagorinsky, &geom, Some(0.0))), 100);
         let mut sl100 = solver(&geom);
         run(&mut sl100, None, 100);
         let cs0_diff =

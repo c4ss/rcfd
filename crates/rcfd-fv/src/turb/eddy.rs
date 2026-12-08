@@ -58,15 +58,6 @@ pub fn pair_periodic_faces(pairs: &[PeriodicPair], owner: &[usize], nu: f64, cel
     }
 }
 
-/// The value of `turbulence.periodic_seam.diffusivity` as the model option `periodic_diffusivity`.
-pub fn seam_mode(value: &str) -> std::result::Result<SeamDiffusivity, String> {
-    match value {
-        "owner" => Ok(SeamDiffusivity::Owner),
-        "pair" => Ok(SeamDiffusivity::Pair),
-        other => Err(format!("periodic_diffusivity = '{other}': use owner or pair")),
-    }
-}
-
 /// The periodic pairs of a model under `turbulence.periodic_seam.diffusivity`: none for
 /// [`SeamDiffusivity::Owner`] (each face its own owner's value, every earlier result), the pairs of the mesh for
 /// [`SeamDiffusivity::Pair`].
@@ -104,12 +95,6 @@ impl SeamPairs {
         if let Some(p) = &self.0 {
             pair_periodic_faces(p, geom.mesh.owner(), nu, cell, face);
         }
-    }
-
-    /// The model option `periodic_diffusivity = value`, with the error text of the parse or of the pairing.
-    pub fn set_option(&mut self, geom: &FvGeometry, value: &str) -> std::result::Result<(), String> {
-        let mode = seam_mode(value)?;
-        self.set(geom, mode).map_err(|e| e.to_string())
     }
 }
 

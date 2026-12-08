@@ -17,6 +17,7 @@ use rcfd_mesh::gen::box_2d;
 use std::sync::Arc;
 mod consistent_common;
 use consistent_common::*;
+use rcfd_fv::pimple::{Algorithm, PressureCorrector};
 
 /// ADR 0214's 2-D box solver for the refusals (periodic in x for the periodic ones).
 fn box_solver(periodic: bool, settings: PimpleSettings) -> PimpleSolver {
@@ -37,15 +38,12 @@ fn box_solver(periodic: bool, settings: PimpleSettings) -> PimpleSolver {
 
 fn with_value(c: ConsistentCorrectors) -> PimpleSettings {
     let mut s = PimpleSettings::piso(0.01);
-    s.consistent = c;
+    s.corrector = PressureCorrector::Consistent(c);
     s
 }
 
 fn only_enabled() -> ConsistentCorrectors {
-    ConsistentCorrectors {
-        enabled: true,
-        ..Default::default()
-    }
+    ConsistentCorrectors::default()
 }
 
 /// The 13 rows of ADR 0258 V2: the refusal, the flags and the context that produce it first, its stage, flag and setting.
@@ -240,12 +238,6 @@ fn v2_the_validation_names_flag_setting_and_reason() {
         );
         assert!(refusal.to_string().contains(stage) && refusal.to_string().contains("ADR 0214"));
         assert_eq!(ConsistentRefusal::from_stage(stage), Some(*refusal));
-        // without `enabled` nothing is refused
-        let off = ConsistentCorrectors {
-            enabled: false,
-            ..*flags
-        };
-        assert!(off.conflicts(ctx).is_empty() && off.validate(ctx).is_ok());
     }
     assert_eq!(ConsistentRefusal::from_stage("momentum predictor"), None);
     // every flag, a fixed mesh, no periodic faces, no gradient options, no fractional step: every other setting is accepted
@@ -268,7 +260,6 @@ fn v2_the_validation_names_flag_setting_and_reason() {
         ..Default::default()
     };
     let c = ConsistentCorrectors {
-        enabled: true,
         periodic: true,
         body_force: true,
         ..Default::default()
@@ -390,7 +381,12 @@ fn r3_every_refusal_through_the_solver_is_located() {
     let cases: Vec<(R, PimpleSolver, Via)> = vec![
         (
             R::FractionalStep,
-            box_solver(false, set(all, &|s| s.fractional = Some(FractionalSettings::default()))),
+            box_solver(
+                false,
+                set(all, &|s| {
+                    s.algorithm = Algorithm::Fractional(FractionalSettings::default())
+                }),
+            ),
             Via::Step,
         ),
         (R::NonOrthogonal, box_solver(false, set(on, &non_orth)), Via::Step),
@@ -496,26 +492,4 @@ fn r4_the_flags_accept_their_combinations() {
     s.non_orth_correctors = 1;
     s.component_diagonal = true;
     assert!(one_step("R4 all", jump(body(box_solver(false, s))), Via::Step).is_none());
-}
-
-/// ADR 0258 N4: the flags without `enabled` are inert.
-#[test]
-fn n4_the_flags_without_enabled_are_inert() {
-    let run = |s: PimpleSettings| {
-        let mut f = body(box_solver(true, s));
-        for _ in 0..3 {
-            f.step(0.01);
-            assert!(f.diverged.is_none(), "N4 stopped");
-        }
-        (ubits(&f.u.values), bits(&f.p.values), bits(&f.phi))
-    };
-    let inert = ConsistentCorrectors {
-        enabled: false,
-        ..ConsistentCorrectors::all()
-    };
-    assert_eq!(
-        run(with_value(inert)),
-        run(PimpleSettings::piso(0.01)),
-        "N4: the flags without `enabled` changed the run"
-    );
 }

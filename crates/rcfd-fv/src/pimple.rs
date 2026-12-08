@@ -52,16 +52,12 @@ pub struct PimpleSettings {
     pub time_scheme: TimeScheme,
     /// Convection scheme for momentum.
     pub convection: ConvScheme,
-    /// Outer iterations per step (1 = PISO).
-    pub n_outer: usize,
+    /// The step: PISO, PIMPLE with its outer iterations, or the fractional step.
+    pub algorithm: Algorithm,
     /// Pressure correctors per outer iteration (PISO uses 2).
     pub n_correctors: usize,
     /// Extra pressure solves with non-orthogonal correction per corrector.
     pub non_orth_correctors: usize,
-    /// Velocity under-relaxation on non-final outer iterations.
-    pub alpha_u: f64,
-    /// Pressure under-relaxation on non-final outer iterations.
-    pub alpha_p: f64,
     /// Apply the transient Rhie-Chow correction.
     pub ddt_correction: bool,
     /// Consistent split of the momentum matrix when its diagonal differs between the velocity components,
@@ -80,8 +76,6 @@ pub struct PimpleSettings {
     /// Add the transposed part `div(nu_eff (grad u)^T)` of the viscous stress divergence as an explicit
     /// (deferred-correction) source. Default `false`: Laplacian form only.
     pub full_viscous_stress: bool,
-    /// Non-iterative fractional-step (projection) advance instead of the PISO/PIMPLE loop; `None` = PISO.
-    pub fractional: Option<fractional::FractionalSettings>,
     /// Divergence guard: a step whose maximum Courant number exceeds this limit, or whose velocity, pressure or flux
     /// is not finite, stops the run with a located [`Divergence`]. Default [`DEFAULT_DIVERGENCE_COURANT_LIMIT`]; a non-finite
     /// state is always fatal.
@@ -110,13 +104,13 @@ pub struct PimpleSettings {
     /// `non_orth_correctors > 0`; the pressure-lag estimate keeps the plain pressure operator. Not used by the
     /// fractional step.
     pub gradient_pressure: Option<GradientOptions>,
-    /// Consistent (SIMPLEC-type) pressure correctors: with `enabled`, every corrector, with `p_prev`
+    /// The pressure correctors: standard, or consistent (SIMPLEC-type): every corrector, with `p_prev`
     /// the pressure that drove it, uses `rAtU = V/(a_P - H1)` (`H1` the component-averaged off-diagonal magnitudes) in the
     /// pressure equation, the flux correction and the cell velocity, the cell term `-(rAU - rAtU) grad(p_prev)` and the face
     /// compensation `(rAtU - rAU)_f snGrad(p_prev) |S|`, so that a converged state is that of the default. Also on the
     /// moving-mesh step and in the pressure-lag estimate. The combinations of [`ConsistentCorrectors::conflicts`] are refused
-    /// (the step stops through the divergence guard). Default: every flag `false` (bit-identical).
-    pub consistent: ConsistentCorrectors,
+    /// (the step stops through the divergence guard). Default `Standard` (bit-identical).
+    pub corrector: PressureCorrector,
     /// The face coefficient of the pressure term that the transient Rhie-Chow carry-over is consistent with: the
     /// harmonic face value of `rAU` and the commutator of the lagged pressure gradient on internal faces, so that the converged
     /// face flux depends on the step size only through the time scheme. Acts in `step` on a mesh at rest, with the consistent
@@ -127,17 +121,79 @@ pub struct PimpleSettings {
     pub rhie_chow_step_consistent: bool,
 }
 
-/// Every flag of the consistent (SIMPLEC-type) pressure correctors in one value. `enabled` asks for the correctors;
-/// every other flag accepts one combination the correctors are otherwise refused with. A flag without `enabled`
-/// does nothing. [`ConsistentCorrectors::conflicts`] names the combinations that are not supported.
+/// The time step of [`PimpleSolver`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Algorithm {
+    /// PISO: one outer iteration per step.
+    Piso,
+    /// PIMPLE: `n_outer` outer iterations per step with implicit under-relaxation on all but the last (`n_outer = 1` is PISO).
+    Pimple {
+        /// Outer iterations per step.
+        n_outer: usize,
+        /// Velocity under-relaxation on non-final outer iterations.
+        alpha_u: f64,
+        /// Pressure under-relaxation on non-final outer iterations.
+        alpha_p: f64,
+    },
+    /// Non-iterative fractional-step (projection) advance instead of the PISO/PIMPLE loop.
+    Fractional(fractional::FractionalSettings),
+}
+
+impl Algorithm {
+    /// Outer iterations per step (1 but for PIMPLE).
+    pub fn n_outer(&self) -> usize {
+        match self {
+            Algorithm::Pimple { n_outer, .. } => *n_outer,
+            Algorithm::Piso | Algorithm::Fractional(_) => 1,
+        }
+    }
+
+    /// Velocity and pressure under-relaxation of the non-final outer iterations (1 but for PIMPLE).
+    pub fn relaxation(&self) -> (f64, f64) {
+        match self {
+            Algorithm::Pimple { alpha_u, alpha_p, .. } => (*alpha_u, *alpha_p),
+            Algorithm::Piso | Algorithm::Fractional(_) => (1.0, 1.0),
+        }
+    }
+
+    /// The fractional-step options, `None` for PISO and PIMPLE.
+    pub fn fractional(&self) -> Option<fractional::FractionalSettings> {
+        match self {
+            Algorithm::Fractional(f) => Some(*f),
+            Algorithm::Piso | Algorithm::Pimple { .. } => None,
+        }
+    }
+}
+
+/// The pressure correctors of the PISO/PIMPLE loop.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum PressureCorrector {
+    /// `rAU = V/a_P` throughout.
+    #[default]
+    Standard,
+    /// Consistent (SIMPLEC-type) correctors with the extensions they accept.
+    Consistent(ConsistentCorrectors),
+}
+
+impl PressureCorrector {
+    /// The flags of the consistent correctors, `None` for the standard ones.
+    pub fn consistent(&self) -> Option<ConsistentCorrectors> {
+        match self {
+            PressureCorrector::Consistent(c) => Some(*c),
+            PressureCorrector::Standard => None,
+        }
+    }
+}
+
+/// The extensions the consistent (SIMPLEC-type) pressure correctors accept, one flag each; every flag accepts one
+/// combination the correctors are otherwise refused with. [`ConsistentCorrectors::conflicts`] names the combinations that
+/// are not supported.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[allow(
     clippy::struct_excessive_bools,
     reason = "independent on/off switches set by the case reader; the public shape is fixed"
 )]
 pub struct ConsistentCorrectors {
-    /// Use the consistent correctors.
-    pub enabled: bool,
     /// Accept periodic (coupled) pressure faces: each coupled face gets the compensation
     /// `coupled_gamma(interp(rAtU - rAU))_f |S| (p_prev,q - p_prev,o) / span` of the steady SIMPLEC, and the implicit
     /// periodic link coefficients of the momentum matrix count in `H1` of their row.
@@ -162,7 +218,6 @@ impl ConsistentCorrectors {
     /// The consistent correctors with every extension this library supports.
     pub fn all() -> Self {
         ConsistentCorrectors {
-            enabled: true,
             periodic: true,
             body_force: true,
             non_orthogonal: true,
@@ -172,13 +227,10 @@ impl ConsistentCorrectors {
     }
 
     /// Every combination of these flags with the settings of `ctx` that the consistent correctors are not defined with, in the
-    /// order (empty without `enabled`).
+    /// order.
     pub fn conflicts(&self, ctx: &ConsistentContext) -> Vec<ConsistentRefusal> {
         use ConsistentRefusal as R;
         let mut out = Vec::new();
-        if !self.enabled {
-            return out;
-        }
         if ctx.fractional {
             out.push(R::FractionalStep);
         }
@@ -790,6 +842,127 @@ struct LagCtx {
     outer: usize,
 }
 
+/// The body acceleration of an outer iteration: the static part `body_force` plus the hook's `source_force`.
+fn effective_body<'a>(
+    body_force: Option<&'a BodyForce>,
+    source_force: Option<&'a BodyForce>,
+) -> Option<std::borrow::Cow<'a, BodyForce>> {
+    match (body_force, source_force) {
+        (None, None) => None,
+        (Some(b), None) => Some(std::borrow::Cow::Borrowed(b)),
+        (None, Some(x)) => Some(std::borrow::Cow::Borrowed(x)),
+        (Some(b), Some(x)) => {
+            let mut t = b.clone();
+            t.add(x);
+            Some(std::borrow::Cow::Owned(t))
+        }
+    }
+}
+
+/// The pressure solve of one corrector from `p_old` with the corrector's face coefficient `gamma_j`, flux `phi_hby_a`, flux of the
+/// pressure equation `phi_solve` and immersed volume source `ib_src`: the new pressure, the normalised initial residual and the
+/// iterations. On the plain pressure path it is appended to `capture` with `at` (step, outer iteration, corrector), when on.
+fn corrector_pressure(
+    g: &FvGeometry,
+    s: &PimpleSettings,
+    pbc: &PressureBc,
+    (gamma_j, phi_hby_a, phi_solve): (&[f64], &[f64], &[f64]),
+    ib_src: Option<&[f64]>,
+    p_old: &[f64],
+    capture: Option<&mut Vec<PressureCapture>>,
+    (step, outer, corrector): (usize, usize, usize),
+) -> (Vec<f64>, f64, usize) {
+    let controls = PressureControls {
+        p_ref: s.p_ref,
+        non_orth_correctors: s.non_orth_correctors,
+        solver: s.pressure_solver,
+        amg: s.amg_pressure,
+        linear: s.linear,
+    };
+    let mut p_new = p_old.to_vec();
+    // the gradient options of the pressure equation (`None`: as before)
+    let terms = match s.gradient_pressure {
+        None => PressureTerms {
+            source: VolumeSource::fixed(ib_src),
+            ..Default::default()
+        },
+        Some(o) => PressureTerms {
+            opts: Some(o),
+            ..Default::default()
+        },
+    };
+    let phi_rhs = if s.gradient_pressure.is_none() {
+        phi_solve
+    } else {
+        phi_hby_a
+    };
+    let (r0, it, _) = solve_pressure(g, gamma_j, pbc, phi_rhs, &mut p_new, &controls, terms);
+    if let (Some(cap), None) = (capture, s.gradient_pressure) {
+        // the diagnostic capture (opt-in), before the guard
+        cap.push(PressureCapture {
+            step,
+            outer,
+            corrector,
+            gamma: gamma_j.to_vec(),
+            bc: pbc.clone(),
+            phi: phi_solve.to_vec(),
+            src: ib_src.map(<[f64]>::to_vec),
+            controls,
+            p0: p_old.to_vec(),
+            p: p_new.clone(),
+            res0: r0,
+            iters: it,
+        });
+    }
+    (p_new, r0, it)
+}
+
+/// What one step of the PISO/PIMPLE loop carries through its outer iterations.
+struct StepState {
+    g: Arc<FvGeometry>,
+    /// The settings at the start of the step.
+    s: PimpleSettings,
+    dt: f64,
+    /// The step is marked as a landing step (adaptive corrector count).
+    landing: bool,
+    /// Number of active velocity components.
+    n_active: f64,
+    /// Weights of the old levels of the transient Rhie-Chow term.
+    c12: (f64, f64),
+    /// The transient Rhie-Chow defect.
+    ddt_defect: Vec<f64>,
+    /// Face viscosity of the momentum predictor.
+    gamma_nu: Vec<f64>,
+    /// The pressure-lag check is due at this step, and its context (final outer iteration).
+    lag_due: bool,
+    lag_ctx: Option<LagCtx>,
+    /// The adaptive corrector count, its lowest count and why it estimates at this step.
+    cc: Option<CorrectorControl>,
+    n_lo: usize,
+    cc_reason: Option<EstimateReason>,
+    /// Largest pressure change of the last corrector of the final outer iteration (the growth monitor; adaptive only).
+    cc_change: f64,
+    /// The corrector count of the final outer iteration.
+    n_corr_final: usize,
+    /// Momentum residual, pressure residual and pressure iterations.
+    res: (f64, f64, usize),
+}
+
+/// What the pressure correctors of one outer iteration share.
+#[derive(Clone, Copy)]
+struct CorrectorPass<'a> {
+    pbc: &'a PressureBc,
+    ub: &'a [Vec3],
+    co: &'a CorrectorCoeffs,
+    ddt_defect: &'a [f64],
+    dt: f64,
+    outer: usize,
+    alpha_p: f64,
+    n_corr: usize,
+    /// Record the largest pressure change of the last corrector (the growth monitor of the adaptive count, final outer iteration).
+    monitor: bool,
+}
+
 /// Default Courant number above which a step is declared diverged.
 pub const DEFAULT_DIVERGENCE_COURANT_LIMIT: f64 = 1e6;
 
@@ -891,11 +1064,9 @@ impl PimpleSettings {
             nu,
             time_scheme: TimeScheme::ImplicitEuler,
             convection: ConvScheme::Upwind,
-            n_outer: 1,
+            algorithm: Algorithm::Piso,
             n_correctors: 2,
             non_orth_correctors: 0,
-            alpha_u: 1.0,
-            alpha_p: 1.0,
             ddt_correction: true,
             component_diagonal: false,
             p_ref: (0, 0.0),
@@ -912,7 +1083,6 @@ impl PimpleSettings {
             },
             linear: LinearOptions::default(),
             full_viscous_stress: false,
-            fractional: None,
             divergence_courant_limit: DEFAULT_DIVERGENCE_COURANT_LIMIT,
             pressure_lag_check: None,
             coupled_body_pair_mean: false,
@@ -920,7 +1090,7 @@ impl PimpleSettings {
             linear_upwind_limiter: None,
             gradient_momentum: None,
             gradient_pressure: None,
-            consistent: ConsistentCorrectors::default(),
+            corrector: PressureCorrector::Standard,
             rhie_chow_step_consistent: false,
         }
     }
@@ -928,10 +1098,12 @@ impl PimpleSettings {
     /// PIMPLE defaults: several outer iterations with under-relaxation.
     pub fn pimple(nu: f64, n_outer: usize) -> Self {
         PimpleSettings {
-            n_outer,
+            algorithm: Algorithm::Pimple {
+                n_outer,
+                alpha_u: 0.8,
+                alpha_p: 0.5,
+            },
             n_correctors: 1,
-            alpha_u: 0.8,
-            alpha_p: 0.5,
             ..Self::piso(nu)
         }
     }
@@ -1243,7 +1415,7 @@ impl PimpleSolver {
     /// [`lag_preflight`](Self::lag_preflight) with the face viscosity `nu_face` for the trial step(s) (the one
     /// the caller would set before the next step); `None` keeps the solver's own, exactly as `lag_preflight`.
     pub fn lag_preflight_with(&self, dt: f64, iterations: usize, nu_face: Option<&[f64]>) -> Option<LagWarning> {
-        if self.ale.is_some() || self.settings.fractional.is_some() || self.diverged.is_some() {
+        if self.ale.is_some() || self.settings.algorithm.fractional().is_some() || self.diverged.is_some() {
             return None;
         }
         let mut s = self.scratch();
@@ -1285,7 +1457,7 @@ impl PimpleSolver {
     pub fn lag_trial_mode(&self, dt: f64, iterations: usize, n_correctors: usize) -> Option<(LagWarning, Vec<f64>)> {
         let mut t = self.scratch();
         t.settings.n_correctors = n_correctors.max(1);
-        if t.ale.is_some() || t.settings.fractional.is_some() || t.diverged.is_some() {
+        if t.ale.is_some() || t.settings.algorithm.fractional().is_some() || t.diverged.is_some() {
             return None;
         }
         let mut s = t.scratch();
@@ -1358,7 +1530,7 @@ impl PimpleSolver {
             || (s.component_diagonal && flags.component_diagonal)
             || (jump && flags.face_jump);
         ConsistentContext {
-            fractional: s.fractional.is_some(),
+            fractional: s.algorithm.fractional().is_some(),
             non_orth_correctors: s.non_orth_correctors,
             gradient_pressure: s.gradient_pressure.is_some(),
             component_diagonal: s.component_diagonal,
@@ -1376,7 +1548,7 @@ impl PimpleSolver {
     /// The first combination the consistent correctors are not defined with; the sources a hook
     /// supplies are checked again in every outer iteration.
     fn consistent_conflict(&self) -> Option<ConsistentRefusal> {
-        let flags = self.settings.consistent;
+        let flags = self.settings.corrector.consistent()?;
         flags.validate(&self.consistent_context(flags)).err()
     }
 
@@ -1395,67 +1567,44 @@ impl PimpleSolver {
     /// Advance one time step of size `dt`; `hook` (if any) is called at the start of every outer iteration with the current
     /// velocity and flux and supplies the solution-dependent momentum sources of that iteration. The hook is not
     /// used by the non-iterative fractional-step advance.
-    #[allow(
-        clippy::cognitive_complexity,
-        reason = "one sequential numerical procedure whose phases share many locals"
-    )]
-    #[allow(
-        clippy::too_many_lines,
-        reason = "one sequential numerical procedure whose phases share many locals"
-    )]
     pub fn step_with(&mut self, dt: f64, mut hook: Option<&mut OuterHook>) -> StepInfo {
         // the landing mark holds for this step only
         let landing = std::mem::take(&mut self.correctors.landing);
-        if let Some(d) = &self.diverged {
-            // the guard has stopped this run: do no work
-            return d.info;
+        if let Some(info) = self.refuse_step(dt) {
+            return info;
         }
-        if self.settings.consistent.enabled {
-            // refuse the combinations the consistent correctors are not defined with, before any work
-            if let Some(conflict) = self.consistent_conflict() {
-                self.step_no += 1;
-                return self.trip(
-                    dt,
-                    None,
-                    conflict.stage(),
-                    "consistent correctors",
-                    None,
-                    f64::NAN,
-                    (0.0, 0.0, 0),
-                );
-            }
-        }
-        if self.immersed.is_some() && self.settings.fractional.is_some() {
-            // the fractional step does not apply the immersed-solid forcing
-            self.step_no += 1;
-            return self.trip(
-                dt,
-                None,
-                "fractional step",
-                "immersed solid",
-                None,
-                f64::NAN,
-                (0.0, 0.0, 0),
-            );
-        }
-        if self.settings.fractional.is_some() && self.ale.is_none() {
+        if self.settings.algorithm.fractional().is_some() && self.ale.is_none() {
             return self.step_fractional(dt);
         }
+        let mut st = self.begin_step(dt, landing);
+        for outer in 0..st.s.algorithm.n_outer() {
+            if let Some(info) = self.outer_iteration(&mut st, outer, &mut hook) {
+                return info;
+            }
+        }
+        // ---- finish the step ------------------------------------------------
+        self.close_step(
+            dt,
+            &st.s,
+            st.cc,
+            st.lag_ctx.as_ref(),
+            (st.n_corr_final, st.cc_change),
+            st.res,
+        )
+    }
+
+    /// The start of a step of the PISO/PIMPLE loop: the step number, the face viscosity, the transient Rhie-Chow data and the
+    /// schedule of the pressure-lag check and of the adaptive corrector count.
+    fn begin_step(&mut self, dt: f64, landing: bool) -> StepState {
         let g = self.geom.clone();
-        let mesh = &g.mesh;
-        let n = g.n_cells();
         let s = self.settings.clone();
-        let cf = s.consistent;
         self.step_no += 1;
 
-        let mut gamma_nu = match &self.nu_face {
+        let gamma_nu = match &self.nu_face {
             Some(v) => v.clone(),
             None => uniform_gamma(&g, s.nu),
         };
         let n_active = g.active.iter().filter(|&&a| a).count() as f64;
-        let mut res_u: f64 = 0.0;
-        let mut res_p = 0.0;
-        let mut p_iters = 0;
 
         // transient Rhie-Chow data: (c1, c2) weights of the old levels, sized for the scheme
         let (c1, c2) = ddt_history_weights(s.time_scheme, &self.hist_u[0], dt);
@@ -1466,7 +1615,6 @@ impl PimpleSolver {
         let lag_due = lag_here
             && s.pressure_lag_check
                 .is_some_and(|c| self.step_no == c.start.max(1) || (c.every > 0 && self.step_no % c.every == 0));
-        let mut lag_ctx: Option<LagCtx> = None;
         // the adaptive corrector count (not on a moving mesh)
         let cc = if lag_here { s.corrector_control } else { None };
         let n_lo = s.n_correctors.max(1);
@@ -1480,333 +1628,418 @@ impl PimpleSolver {
             None => None,
         };
         // largest pressure change of the last corrector of the final outer iteration (the growth monitor; adaptive only)
-        let mut cc_change = 0.0f64;
-        let mut n_corr_final = s.n_correctors;
-        for outer in 0..s.n_outer {
-            let last = outer + 1 == s.n_outer;
-            let (alpha_u, alpha_p) = if last { (1.0, 1.0) } else { (s.alpha_u, s.alpha_p) };
-            if let Some(h) = hook.as_mut() {
-                let up = h(&self.u, &self.phi);
-                if let Some(nu) = self.apply_outer_update(&g, up) {
-                    gamma_nu = nu;
-                }
+        StepState {
+            dt,
+            landing,
+            n_active,
+            c12: (c1, c2),
+            ddt_defect,
+            gamma_nu,
+            lag_due,
+            lag_ctx: None,
+            cc,
+            n_lo,
+            cc_reason,
+            cc_change: 0.0,
+            n_corr_final: s.n_correctors,
+            res: (0.0, 0.0, 0),
+            g,
+            s,
+        }
+    }
+
+    /// One outer iteration of a step: the hook's sources, the momentum predictor, the corrector count and the pressure correctors.
+    /// Returns the tripping record, if any.
+    fn outer_iteration(
+        &mut self,
+        st: &mut StepState,
+        outer: usize,
+        hook: &mut Option<&mut OuterHook>,
+    ) -> Option<StepInfo> {
+        let g = st.g.clone();
+        let (dt, n_outer) = (st.dt, st.s.algorithm.n_outer());
+        let last = outer + 1 == n_outer;
+        let (alpha_u, alpha_p) = if last { (1.0, 1.0) } else { st.s.algorithm.relaxation() };
+        if let Some(h) = hook.as_mut() {
+            let up = h(&self.u, &self.phi);
+            if let Some(nu) = self.apply_outer_update(&g, up) {
+                st.gamma_nu = nu;
             }
-            // a source the hook supplied for this outer iteration that the flags do not accept (a
-            // face-jump refusal first, as before)
-            let source_conflict = if cf.enabled
-                && (self.body_force.is_some() || self.source_force.is_some() || self.face_jump.is_some())
-            {
-                use ConsistentRefusal as R;
-                let found = cf.conflicts(&self.consistent_context(cf));
-                let is_jump = |r: &&R| matches!(r, R::FaceJump | R::FaceJumpPeriodic | R::FaceJumpMovingMesh);
-                found
-                    .iter()
-                    .find(is_jump)
-                    .or_else(|| found.iter().find(|r| matches!(r, R::BodyForce)))
-                    .map(ConsistentRefusal::stage)
-            } else {
-                None
+        }
+        // a source the hook supplied for this outer iteration that the flags do not accept (a
+        // face-jump refusal first, as before)
+        let source_conflict = self.source_conflict(st.s.corrector.consistent());
+        if let Some(what) = source_conflict {
+            return Some(self.trip(dt, Some(outer), what, "consistent correctors", None, f64::NAN, st.res));
+        }
+        // effective body acceleration of this outer iteration: the static part plus the hook's source
+        let body_cow = effective_body(self.body_force.as_ref(), self.source_force.as_ref());
+        let body: Option<&BodyForce> = body_cow.as_deref();
+        let (pbc, ub, grad_p) = self.outer_pressure_state(&g, body);
+        let has_body = body.is_some();
+
+        // ---- momentum predictor -----------------------------------------
+        let (u_pred, pred) = self.momentum_predictor(
+            &g,
+            &st.gamma_nu,
+            &grad_p,
+            body,
+            &ub,
+            outer,
+            alpha_u,
+            dt,
+            st.c12,
+            &mut st.res.0,
+        );
+        self.u.values = u_pred;
+        let Predictor {
+            mats,
+            links,
+            mut a_p,
+            mut h1,
+            diag_k,
+        } = pred;
+        if let Some(info) = self.check_predicted(dt, outer, st.c12, st.n_active, (&mut a_p, &mut h1), st.res) {
+            return Some(info);
+        }
+        let n_corr = match self.choose_correctors(
+            (&mats, &links, &pbc),
+            (dt, outer, last, n_outer),
+            (st.cc, st.cc_reason, st.n_lo, st.landing),
+            (st.lag_due, &mut st.lag_ctx),
+            st.res,
+        ) {
+            Ok(n) => n,
+            Err(info) => return Some(info),
+        };
+        if last {
+            st.n_corr_final = n_corr;
+        }
+        let co = self.corrector_coeffs(
+            &g,
+            &pbc,
+            has_body,
+            Predictor {
+                mats,
+                links,
+                a_p,
+                h1,
+                diag_k,
+            },
+        );
+        // ---- pressure correctors ---------------------------------------
+        let pass = CorrectorPass {
+            pbc: &pbc,
+            ub: &ub,
+            co: &co,
+            ddt_defect: &st.ddt_defect,
+            dt,
+            outer,
+            alpha_p,
+            n_corr,
+            monitor: st.cc.is_some() && last,
+        };
+        self.pressure_correctors(&g, &st.s, &pass, &mut st.res, &mut st.cc_change)
+    }
+
+    /// The pressure conditions, the velocity boundary values and the pressure gradient an outer iteration starts from, with the
+    /// body acceleration `body` of the iteration.
+    fn outer_pressure_state(&self, g: &FvGeometry, body: Option<&BodyForce>) -> (PressureBc, Vec<Vec3>, Vec<Vec3>) {
+        let mut pbc = pressure_bc(g, &self.u, &self.p);
+        if let Some(bf) = body {
+            // fixed-flux pressure condition: where the normal velocity is prescribed the pressure gradient balances
+            // the body force (as in the steady solver)
+            apply_body_force_wall_gradient(g, bf, &mut pbc);
+        }
+        if let Some(a) = &self.ale {
+            a.apply_wall_gradients(&mut pbc, &g.dn);
+        }
+        let ub = self.u.boundary_values(g);
+        let bvals_p = boundary_values_pbc(g, &pbc, &self.p.values);
+        let mut grad_p = green_gauss(g, &self.p.values, &bvals_p, 0);
+        if let Some(j) = &self.face_jump {
+            // the jump is removed from the face interpolation of the cell gradient (as in the SIMPLE kernel)
+            let fix = j.gradient_fix(g, &j.totals(&self.phi));
+            for (a, b) in grad_p.iter_mut().zip(&fix) {
+                *a = vec3::add(*a, *b);
+            }
+        }
+        (pbc, ub, grad_p)
+    }
+
+    /// The checks of the predicted velocity of an outer iteration and the averaging of its diagonal sums `a_p` and `h1` over the
+    /// active components. Returns the tripping record, if any.
+    fn check_predicted(
+        &mut self,
+        dt: f64,
+        outer: usize,
+        (c1, c2): (f64, f64),
+        n_active: f64,
+        (a_p, h1): (&mut [f64], &mut [f64]),
+        (res_u, res_p, p_iters): (f64, f64, usize),
+    ) -> Option<StepInfo> {
+        if let Some((c, v)) = self.bad_velocity() {
+            return Some(self.trip(
+                dt,
+                Some(outer),
+                "momentum predictor",
+                "velocity",
+                Some(c),
+                v,
+                (res_u, res_p, p_iters),
+            ));
+        }
+        for a in a_p.iter_mut() {
+            *a /= n_active;
+        }
+        for h in h1.iter_mut() {
+            *h /= n_active;
+        }
+        // the unbounded extension is refused where it can amplify
+        if let Some((c, v)) = self
+            .immersed
+            .as_ref()
+            .and_then(|ib| ib.flux_growth((c1 - c2) / dt, a_p))
+        {
+            let res = (res_u, res_p, p_iters);
+            return Some(self.trip(
+                dt,
+                Some(outer),
+                "momentum predictor",
+                "immersed flux weight",
+                Some(c),
+                v,
+                res,
+            ));
+        }
+        None
+    }
+
+    /// The corrector count of an outer iteration from its frozen momentum matrices `mats`, `links` and pressure conditions `pbc`: the
+    /// pressure-lag context of the step's check (`lag_due`, final iteration), the adaptive count (`cc`, `cc_reason`) and the
+    /// refusal of a single PISO corrector with reversing immersed flux faces. Returns the count, or the tripping record.
+    fn choose_correctors(
+        &mut self,
+        (mats, links, pbc): (&[Option<FvMatrix>], &[PeriodicLinks], &PressureBc),
+        (dt, outer, last, n_outer): (f64, usize, bool, usize),
+        (cc, cc_reason, n_lo, landing): (Option<CorrectorControl>, Option<EstimateReason>, usize, bool),
+        (lag_due, lag_ctx): (bool, &mut Option<LagCtx>),
+        res: (f64, f64, usize),
+    ) -> Result<usize, StepInfo> {
+        if lag_due && last {
+            *lag_ctx = Some(LagCtx {
+                mats: mats.to_vec(),
+                links: links.to_vec(),
+                pbc: pbc.clone(),
+                outer: outer + 1,
+            });
+        }
+        if let (Some(c), Some(reason), true) = (&cc, cc_reason, last) {
+            // choose the count on the frozen matrices of this (final) outer iteration, before its correctors
+            let ctx = LagCtx {
+                mats: mats.to_vec(),
+                links: links.to_vec(),
+                pbc: pbc.clone(),
+                outer: outer + 1,
             };
-            if let Some(what) = source_conflict {
-                return self.trip(
+            let n_hi = c.max_correctors.max(n_lo);
+            // no step-down check when the step has grown
+            let pick = self.pick_correctors(&ctx, c, n_lo, n_hi, reason != EstimateReason::DtUp);
+            self.correctors.apply(pick, self.step_no, reason, dt, landing);
+        }
+        let n_corr = if cc.is_some() {
+            self.correctors.current
+        } else {
+            self.settings.n_correctors
+        };
+        // a flux face that returns the fluid velocity reversed is refused with a single PISO corrector
+        // (not for a start projected onto the fluid region)
+        if n_corr == 1 && n_outer == 1 && !self.start_projected {
+            if let Some((c, w)) = self
+                .immersed
+                .as_ref()
+                .and_then(super::immersed::ImmersedForcing::single_corrector_face)
+            {
+                return Err(self.trip(
                     dt,
                     Some(outer),
-                    what,
-                    "consistent correctors",
-                    None,
-                    f64::NAN,
-                    (res_u, res_p, p_iters),
-                );
+                    "pressure correctors",
+                    "immersed flux corrector",
+                    Some(c),
+                    w,
+                    res,
+                ));
             }
-            // effective body acceleration of this outer iteration: the static part plus the hook's source
-            let body_cow: Option<std::borrow::Cow<BodyForce>> = match (&self.body_force, &self.source_force) {
-                (None, None) => None,
-                (Some(b), None) => Some(std::borrow::Cow::Borrowed(b)),
-                (None, Some(x)) => Some(std::borrow::Cow::Borrowed(x)),
-                (Some(b), Some(x)) => {
-                    let mut t = b.clone();
-                    t.add(x);
-                    Some(std::borrow::Cow::Owned(t))
+        }
+        Ok(n_corr)
+    }
+
+    /// The refusals before any work of a step: a run the guard has stopped, a combination the consistent correctors are not
+    /// defined with, the immersed-solid forcing with the fractional step.
+    fn refuse_step(&mut self, dt: f64) -> Option<StepInfo> {
+        if let Some(d) = &self.diverged {
+            // the guard has stopped this run: do no work
+            return Some(d.info);
+        }
+        // refuse the combinations the consistent correctors are not defined with, before any work
+        if let Some(conflict) = self.consistent_conflict() {
+            self.step_no += 1;
+            return Some(self.trip(
+                dt,
+                None,
+                conflict.stage(),
+                "consistent correctors",
+                None,
+                f64::NAN,
+                (0.0, 0.0, 0),
+            ));
+        }
+        if self.immersed.is_some() && self.settings.algorithm.fractional().is_some() {
+            // the fractional step does not apply the immersed-solid forcing
+            self.step_no += 1;
+            return Some(self.trip(
+                dt,
+                None,
+                "fractional step",
+                "immersed solid",
+                None,
+                f64::NAN,
+                (0.0, 0.0, 0),
+            ));
+        }
+        None
+    }
+
+    /// The stage of the first source of an outer iteration (the solver's or the hook's) that the consistent-corrector flags `cf` do
+    /// not accept, a face-jump refusal first.
+    fn source_conflict(&self, cf: Option<ConsistentCorrectors>) -> Option<&'static str> {
+        let cf = cf.filter(|_| self.body_force.is_some() || self.source_force.is_some() || self.face_jump.is_some())?;
+        use ConsistentRefusal as R;
+        let found = cf.conflicts(&self.consistent_context(cf));
+        let is_jump = |r: &&R| matches!(r, R::FaceJump | R::FaceJumpPeriodic | R::FaceJumpMovingMesh);
+        found
+            .iter()
+            .find(is_jump)
+            .or_else(|| found.iter().find(|r| matches!(r, R::BodyForce)))
+            .map(ConsistentRefusal::stage)
+    }
+
+    /// The pressure correctors of one outer iteration; `res` the residuals and pressure iterations of the step, `cc_change` the
+    /// growth monitor. Returns the tripping record, if any.
+    fn pressure_correctors(
+        &mut self,
+        g: &FvGeometry,
+        s: &PimpleSettings,
+        pass: &CorrectorPass,
+        res: &mut (f64, f64, usize),
+        cc_change: &mut f64,
+    ) -> Option<StepInfo> {
+        let CorrectorPass {
+            pbc,
+            ub,
+            co,
+            ddt_defect,
+            dt,
+            outer,
+            alpha_p,
+            n_corr,
+            monitor,
+        } = *pass;
+        let n = g.n_cells();
+        let body_cow = effective_body(self.body_force.as_ref(), self.source_force.as_ref());
+        let body: Option<&BodyForce> = body_cow.as_deref();
+        for corr in 0..n_corr {
+            let CorrectorFlux {
+                hby_a,
+                phi_hby_a,
+                ib_src,
+                eq_only,
+                gamma_j,
+            } = self.corrector_flux(g, pbc, ub, body, co, ddt_defect, dt);
+            let phi_eq: Option<Vec<f64>> = (!eq_only.is_empty()).then(|| {
+                let mut q = phi_hby_a.clone();
+                for &(f, v) in &eq_only {
+                    q[f] += v;
                 }
-            };
-            let body: Option<&BodyForce> = body_cow.as_deref();
-            let mut pbc = pressure_bc(&g, &self.u, &self.p);
-            if let Some(bf) = body {
-                // fixed-flux pressure condition: where the normal velocity is prescribed the pressure gradient balances
-                // the body force (as in the steady solver)
-                apply_body_force_wall_gradient(&g, bf, &mut pbc);
+                q
+            });
+            let phi_solve: &[f64] = phi_eq.as_deref().unwrap_or(&phi_hby_a);
+            if let Some((f, v)) = first_nonfinite(&phi_hby_a) {
+                let cell = g.mesh.owner().get(f).copied();
+                return Some(self.trip(dt, Some(outer), "pressure right-hand side", "phiHbyA", cell, v, *res));
             }
-            if let Some(a) = &self.ale {
-                a.apply_wall_gradients(&mut pbc, &g.dn);
+            let p_old = self.p.values.clone();
+            let (p_new, r0, it) = corrector_pressure(
+                g,
+                s,
+                pbc,
+                (&gamma_j, &phi_hby_a, phi_solve),
+                ib_src.as_deref(),
+                &p_old,
+                self.pressure_capture.as_mut(),
+                (self.step_no, outer, corr),
+            );
+            res.2 += it;
+            if corr == 0 {
+                res.1 = r0;
             }
-            let ub = self.u.boundary_values(&g);
-            let bvals_p = boundary_values_pbc(&g, &pbc, &self.p.values);
-            let mut grad_p = green_gauss(&g, &self.p.values, &bvals_p, 0);
+            if let Some((c, v)) = first_nonfinite(&p_new) {
+                return Some(self.trip(dt, Some(outer), "pressure solve", "pressure", Some(c), v, *res));
+            }
+            self.phi = corrected_flux(
+                g,
+                &gamma_j,
+                pbc,
+                &phi_hby_a,
+                &p_new,
+                ub,
+                NonOrthFlux::least_squares(s.non_orth_correctors > 0),
+                s.gradient_pressure,
+            );
+            let bv_new = boundary_values_pbc(g, pbc, &p_new);
+            let mut grad_new = green_gauss(g, &p_new, &bv_new, 0);
             if let Some(j) = &self.face_jump {
-                // the jump is removed from the face interpolation of the cell gradient (as in the SIMPLE kernel)
-                let fix = j.gradient_fix(&g, &j.totals(&self.phi));
-                for (a, b) in grad_p.iter_mut().zip(&fix) {
+                let fix = j.gradient_fix(g, &j.totals(&self.phi));
+                for (a, b) in grad_new.iter_mut().zip(&fix) {
                     *a = vec3::add(*a, *b);
                 }
             }
-
-            // ---- momentum predictor -----------------------------------------
-            let (u_pred, pred) = self.momentum_predictor(
-                &g,
-                &gamma_nu,
-                &grad_p,
-                body,
-                &ub,
-                outer,
-                alpha_u,
-                dt,
-                (c1, c2),
-                &mut res_u,
-            );
-            self.u.values = u_pred;
-            let Predictor {
-                mats,
-                links,
-                mut a_p,
-                mut h1,
-                diag_k,
-            } = pred;
+            for c in 0..n {
+                // the coefficient of the new pressure gradient (rAtU with the consistent correctors)
+                let r_c = co.r_t.as_ref().map_or(co.r_au[c], |r| r[c]);
+                for k in 0..3 {
+                    if g.active[k] {
+                        let bforce = body.map_or(0.0, |bf| co.r_au[c] * bf.cell[c][k]);
+                        self.u.values[c][k] = hby_a[c][k] + bforce - r_c * grad_new[c][k];
+                    }
+                }
+            }
             if let Some((c, v)) = self.bad_velocity() {
-                return self.trip(
-                    dt,
-                    Some(outer),
-                    "momentum predictor",
-                    "velocity",
-                    Some(c),
-                    v,
-                    (res_u, res_p, p_iters),
-                );
+                return Some(self.trip(dt, Some(outer), "velocity correction", "velocity", Some(c), v, *res));
             }
-            for a in &mut a_p {
-                *a /= n_active;
+            let last_corr = corr + 1 == n_corr;
+            let a = if last_corr { alpha_p } else { 1.0 };
+            if monitor && last_corr {
+                *cc_change = (0..n).fold(0.0f64, |m, c| m.max((p_new[c] - p_old[c]).abs()));
             }
-            for h in &mut h1 {
-                *h /= n_active;
-            }
-            // the unbounded extension is refused where it can amplify
-            if let Some((c, v)) = self
-                .immersed
-                .as_ref()
-                .and_then(|ib| ib.flux_growth((c1 - c2) / dt, &a_p))
-            {
-                let res = (res_u, res_p, p_iters);
-                return self.trip(
-                    dt,
-                    Some(outer),
-                    "momentum predictor",
-                    "immersed flux weight",
-                    Some(c),
-                    v,
-                    res,
-                );
-            }
-            if lag_due && last {
-                lag_ctx = Some(LagCtx {
-                    mats: mats.clone(),
-                    links: links.clone(),
-                    pbc: pbc.clone(),
-                    outer: outer + 1,
-                });
-            }
-            if let (Some(c), Some(reason), true) = (&cc, cc_reason, last) {
-                // choose the count on the frozen matrices of this (final) outer iteration, before its correctors
-                let ctx = LagCtx {
-                    mats: mats.clone(),
-                    links: links.clone(),
-                    pbc: pbc.clone(),
-                    outer: outer + 1,
-                };
-                let n_hi = c.max_correctors.max(n_lo);
-                // no step-down check when the step has grown
-                let pick = self.pick_correctors(&ctx, c, n_lo, n_hi, reason != EstimateReason::DtUp);
-                self.correctors.apply(pick, self.step_no, reason, dt, landing);
-            }
-            let n_corr = if cc.is_some() {
-                self.correctors.current
-            } else {
-                s.n_correctors
-            };
-            if last {
-                n_corr_final = n_corr;
-            }
-            // a flux face that returns the fluid velocity reversed is refused with a single PISO corrector
-            // (not for a start projected onto the fluid region)
-            if n_corr == 1 && s.n_outer == 1 && !self.start_projected {
-                if let Some((c, w)) = self
-                    .immersed
-                    .as_ref()
-                    .and_then(super::immersed::ImmersedForcing::single_corrector_face)
-                {
-                    let res = (res_u, res_p, p_iters);
-                    return self.trip(
-                        dt,
-                        Some(outer),
-                        "pressure correctors",
-                        "immersed flux corrector",
-                        Some(c),
-                        w,
-                        res,
-                    );
-                }
-            }
-            let co = self.corrector_coeffs(
-                &g,
-                &pbc,
-                body.is_some(),
-                Predictor {
-                    mats,
-                    links,
-                    a_p,
-                    h1,
-                    diag_k,
-                },
-            );
-            // ---- pressure correctors ---------------------------------------
-            for corr in 0..n_corr {
-                let CorrectorFlux {
-                    hby_a,
-                    phi_hby_a,
-                    ib_src,
-                    eq_only,
-                    gamma_j,
-                } = self.corrector_flux(&g, &pbc, &ub, body, &co, &ddt_defect, dt);
-                let phi_eq: Option<Vec<f64>> = (!eq_only.is_empty()).then(|| {
-                    let mut q = phi_hby_a.clone();
-                    for &(f, v) in &eq_only {
-                        q[f] += v;
-                    }
-                    q
-                });
-                let phi_solve: &[f64] = phi_eq.as_deref().unwrap_or(&phi_hby_a);
-                if let Some((f, v)) = first_nonfinite(&phi_hby_a) {
-                    let cell = mesh.owner().get(f).copied();
-                    return self.trip(
-                        dt,
-                        Some(outer),
-                        "pressure right-hand side",
-                        "phiHbyA",
-                        cell,
-                        v,
-                        (res_u, res_p, p_iters),
-                    );
-                }
-                let controls = PressureControls {
-                    p_ref: s.p_ref,
-                    non_orth_correctors: s.non_orth_correctors,
-                    solver: s.pressure_solver,
-                    amg: s.amg_pressure,
-                    linear: s.linear,
-                };
-                let p_old = self.p.values.clone();
-                let mut p_new = p_old.clone();
-                // the gradient options of the pressure equation (`None`: as before)
-                let terms = match s.gradient_pressure {
-                    None => PressureTerms {
-                        source: VolumeSource::fixed(ib_src.as_deref()),
-                        ..Default::default()
-                    },
-                    Some(o) => PressureTerms {
-                        opts: Some(o),
-                        ..Default::default()
-                    },
-                };
-                let phi_rhs = if s.gradient_pressure.is_none() {
-                    phi_solve
-                } else {
-                    &phi_hby_a
-                };
-                let (r0, it, _) = solve_pressure(&g, &gamma_j, &pbc, phi_rhs, &mut p_new, &controls, terms);
-                p_iters += it;
-                if corr == 0 {
-                    res_p = r0;
-                }
-                if let (Some(cap), None) = (self.pressure_capture.as_mut(), s.gradient_pressure) {
-                    // the diagnostic capture (opt-in), before the guard
-                    cap.push(PressureCapture {
-                        step: self.step_no,
-                        outer,
-                        corrector: corr,
-                        gamma: gamma_j.clone(),
-                        bc: pbc.clone(),
-                        phi: phi_solve.to_vec(),
-                        src: ib_src.clone(),
-                        controls,
-                        p0: p_old.clone(),
-                        p: p_new.clone(),
-                        res0: r0,
-                        iters: it,
-                    });
-                }
-                if let Some((c, v)) = first_nonfinite(&p_new) {
-                    return self.trip(
-                        dt,
-                        Some(outer),
-                        "pressure solve",
-                        "pressure",
-                        Some(c),
-                        v,
-                        (res_u, res_p, p_iters),
-                    );
-                }
-                self.phi = corrected_flux(
-                    &g,
-                    &gamma_j,
-                    &pbc,
-                    &phi_hby_a,
-                    &p_new,
-                    &ub,
-                    NonOrthFlux::least_squares(s.non_orth_correctors > 0),
-                    s.gradient_pressure,
-                );
-                let bv_new = boundary_values_pbc(&g, &pbc, &p_new);
-                let mut grad_new = green_gauss(&g, &p_new, &bv_new, 0);
-                if let Some(j) = &self.face_jump {
-                    let fix = j.gradient_fix(&g, &j.totals(&self.phi));
-                    for (a, b) in grad_new.iter_mut().zip(&fix) {
-                        *a = vec3::add(*a, *b);
-                    }
-                }
-                for c in 0..n {
-                    // the coefficient of the new pressure gradient (rAtU with the consistent correctors)
-                    let r_c = co.r_t.as_ref().map_or(co.r_au[c], |r| r[c]);
-                    for k in 0..3 {
-                        if g.active[k] {
-                            let bforce = body.map_or(0.0, |bf| co.r_au[c] * bf.cell[c][k]);
-                            self.u.values[c][k] = hby_a[c][k] + bforce - r_c * grad_new[c][k];
-                        }
-                    }
-                }
-                if let Some((c, v)) = self.bad_velocity() {
-                    return self.trip(
-                        dt,
-                        Some(outer),
-                        "velocity correction",
-                        "velocity",
-                        Some(c),
-                        v,
-                        (res_u, res_p, p_iters),
-                    );
-                }
-                let last_corr = corr + 1 == n_corr;
-                let a = if last_corr { alpha_p } else { 1.0 };
-                if cc.is_some() && last && last_corr {
-                    cc_change = (0..n).fold(0.0f64, |m, c| m.max((p_new[c] - p_old[c]).abs()));
-                }
-                for c in 0..n {
-                    self.p.values[c] = p_old[c] + a * (p_new[c] - p_old[c]);
-                }
-            }
-            if last {
-                break;
+            for c in 0..n {
+                self.p.values[c] = p_old[c] + a * (p_new[c] - p_old[c]);
             }
         }
+        None
+    }
 
-        // ---- finish the step ------------------------------------------------
+    /// The end of a step of the PISO/PIMPLE loop: the record of the adaptive corrector count and the pressure-lag check, then
+    /// [`finish_step`](Self::finish_step).
+    fn close_step(
+        &mut self,
+        dt: f64,
+        s: &PimpleSettings,
+        cc: Option<CorrectorControl>,
+        lag_ctx: Option<&LagCtx>,
+        (n_corr_final, cc_change): (usize, f64),
+        (res_u, res_p, p_iters): (f64, f64, usize),
+    ) -> StepInfo {
         if let Some(c) = &cc {
             // the step's record and the growth monitor
             let (lo, hi) = self
@@ -1821,7 +2054,7 @@ impl PimpleSolver {
             r.last = n_corr_final;
             r.observe(cc_change, hi - lo, c);
         }
-        if let (Some(ctx), Some(chk)) = (&lag_ctx, s.pressure_lag_check) {
+        if let (Some(ctx), Some(chk)) = (lag_ctx, s.pressure_lag_check) {
             // the count the step used (the configured one unless the adaptive control is on)
             let (rho, cell, mode) = self.lag_amplification_n(ctx, n_corr_final, chk.iterations.max(2), None);
             if self.lag_mode.is_some() {
@@ -1901,7 +2134,7 @@ impl PimpleSolver {
         };
         let gamma_bf = (s.coupled_body_pair_mean && has_body).then(|| coupled_gamma(g, pbc, &gamma_p));
         // rAtU of the consistent correctors and its face values (`None` = the default correctors)
-        let r_t: Option<Vec<f64>> = s.consistent.enabled.then(|| consistent_rau(vol, a_p, h1));
+        let r_t: Option<Vec<f64>> = s.corrector.consistent().map(|_| consistent_rau(vol, a_p, h1));
         let gamma_t: Option<Vec<f64>> = r_t.as_ref().map(|r| face_interpolate(g, r));
         CorrectorCoeffs {
             pred,
@@ -2126,7 +2359,7 @@ impl PimpleSolver {
         res_u: &mut f64,
     ) -> (Vec<Vec3>, Predictor) {
         let s = &self.settings;
-        let cf = s.consistent;
+        let cf = s.corrector.consistent();
         let n = g.n_cells();
         let vol = g.mesh.cell_volumes();
         let mut u = self.u.clone();
@@ -2139,7 +2372,7 @@ impl PimpleSolver {
         ];
         let mut a_p = vec![0.0; n];
         // the off-diagonal magnitudes of the consistent correctors (empty when the option is off)
-        let mut h1 = if cf.enabled { vec![0.0; n] } else { Vec::new() };
+        let mut h1 = if cf.is_some() { vec![0.0; n] } else { Vec::new() };
         let mut diag_k: [Vec<f64>; 3] = [Vec::new(), Vec::new(), Vec::new()];
         let u_iter: Vec<Vec3> = u.values.clone();
         // second-order linearisation: on the first outer iteration of a BDF2 step the
@@ -2250,7 +2483,7 @@ impl PimpleSolver {
             for c in 0..n {
                 a_p[c] += m.a.diag[c];
             }
-            if cf.enabled {
+            if let Some(cf) = cf {
                 add_consistent_h1(&mut h1, &m, &lk, cf.periodic);
             }
             diag_k[k].clone_from(&m.a.diag);
@@ -2291,7 +2524,7 @@ impl PimpleSolver {
     ) -> Vec<f64> {
         let g = &self.geom;
         let s = &self.settings;
-        let cf = s.consistent;
+        let cf = s.corrector.consistent();
         let n = g.n_cells();
         let vol = g.mesh.cell_volumes();
         let n_active = g.active.iter().filter(|&&a| a).count() as f64;
@@ -2314,13 +2547,13 @@ impl PimpleSolver {
         // the outer passes of the step the context was captured in
         for outer in 0..ctx.outer {
             let last = outer + 1 == ctx.outer;
-            let (alpha_u, alpha_p) = if last { (1.0, 1.0) } else { (s.alpha_u, s.alpha_p) };
+            let (alpha_u, alpha_p) = if last { (1.0, 1.0) } else { s.algorithm.relaxation() };
             let bv = boundary_values_pbc(g, pbc_h, &p);
             let grad = green_gauss(g, &p, &bv, 0);
             let mut used: Vec<Option<FvMatrix>> = vec![None, None, None];
             let mut a_p = vec![0.0; n];
             // the off-diagonal magnitudes of the consistent correctors (empty when the option is off)
-            let mut h1 = if cf.enabled { vec![0.0; n] } else { Vec::new() };
+            let mut h1 = if cf.is_some() { vec![0.0; n] } else { Vec::new() };
             let mut diag_k: [Vec<f64>; 3] = [Vec::new(), Vec::new(), Vec::new()];
             for k in 0..3 {
                 let Some(m0) = &ctx.mats[k] else {
@@ -2342,7 +2575,7 @@ impl PimpleSolver {
                     u[c][k] = x[c];
                     a_p[c] += m.a.diag[c];
                 }
-                if cf.enabled {
+                if let Some(cf) = cf {
                     add_consistent_h1(&mut h1, &m, &ctx.links[k], cf.periodic);
                 }
                 diag_k[k].clone_from(&m.a.diag);
@@ -2356,7 +2589,7 @@ impl PimpleSolver {
             }
             let r_au: Vec<f64> = (0..n).map(|c| vol[c] / a_p[c]).collect();
             // the consistent correctors' rAtU (`None` = the default correctors)
-            let r_t: Option<Vec<f64>> = cf.enabled.then(|| consistent_rau(vol, &a_p, &h1));
+            let r_t: Option<Vec<f64>> = cf.map(|_| consistent_rau(vol, &a_p, &h1));
             let r_c: &[f64] = r_t.as_deref().unwrap_or(&r_au);
             let gamma = face_interpolate(g, r_c);
             for corr in 0..n_corr {
@@ -3089,9 +3322,11 @@ mod tests {
             let mut s = taylor_green(32, nu, |mut st| {
                 st.convection = ConvScheme::Central;
                 st.time_scheme = scheme;
-                st.n_outer = outer;
-                st.alpha_u = 1.0;
-                st.alpha_p = 1.0;
+                st.algorithm = Algorithm::Pimple {
+                    n_outer: outer,
+                    alpha_u: 1.0,
+                    alpha_p: 1.0,
+                };
                 st
             });
             s.run_fixed(1.0, dt);
@@ -3118,10 +3353,12 @@ mod tests {
         let nu = 0.1;
         let mut s = taylor_green(16, nu, |mut st| {
             st.convection = ConvScheme::Central;
-            st.n_outer = 4;
+            st.algorithm = Algorithm::Pimple {
+                n_outer: 4,
+                alpha_u: 0.9,
+                alpha_p: 0.9,
+            };
             st.n_correctors = 2;
-            st.alpha_u = 0.9;
-            st.alpha_p = 0.9;
             st
         });
         // dx = 0.39, |u| <= 1 -> Co ~ dt / dx; dt = 0.5 gives Co ~ 1.3

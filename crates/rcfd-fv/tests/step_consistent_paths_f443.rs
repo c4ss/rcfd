@@ -21,6 +21,7 @@ use rcfd_mesh::Mesh;
 use std::sync::Arc;
 mod consistent_common;
 use consistent_common::*;
+use rcfd_fv::pimple::{Algorithm, ConsistentCorrectors, PressureCorrector};
 
 /// The options of a run: C (`rhie_chow_step_consistent`) and CC (the consistent correctors, with their body-force flag).
 #[derive(Debug, Clone, Copy)]
@@ -37,8 +38,10 @@ const DEFAULT: Opt = Opt { c: false, cc: false };
 fn apply(s: &mut PimpleSettings, o: Opt) {
     s.rhie_chow_step_consistent = o.c;
     if o.cc {
-        s.consistent.enabled = true;
-        s.consistent.body_force = true;
+        s.corrector = PressureCorrector::Consistent(ConsistentCorrectors {
+            body_force: true,
+            ..Default::default()
+        });
     }
 }
 
@@ -111,7 +114,11 @@ fn cavity_solver(scheme: TimeScheme, o: Opt) -> PimpleSolver {
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut set = settings(0.1);
     set.time_scheme = scheme;
-    set.n_outer = 3;
+    set.algorithm = Algorithm::Pimple {
+        n_outer: 3,
+        alpha_u: 1.0,
+        alpha_p: 1.0,
+    };
     apply(&mut set, o);
     PimpleSolver::new(geom, u, p, set)
 }
@@ -193,7 +200,11 @@ fn translating_run(dt: f64, o: Opt) -> Steady {
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut set = settings(0.1);
     set.time_scheme = TimeScheme::ImplicitEuler;
-    set.n_outer = 3;
+    set.algorithm = Algorithm::Pimple {
+        n_outer: 3,
+        alpha_u: 1.0,
+        alpha_p: 1.0,
+    };
     apply(&mut set, o);
     let mut s = PimpleSolver::new(geom, u, p, set);
     let names = vec!["walls".to_string()];
@@ -282,7 +293,11 @@ fn column_run(hydrostatic_start: bool, o: Opt) -> (f64, f64) {
     };
     let mut set = settings(0.1);
     set.time_scheme = TimeScheme::Bdf2;
-    set.n_outer = 3;
+    set.algorithm = Algorithm::Pimple {
+        n_outer: 3,
+        alpha_u: 1.0,
+        alpha_p: 1.0,
+    };
     apply(&mut set, o);
     let mut s = PimpleSolver::new(geom.clone(), u, p, set);
     s.body_force = Some(BodyForce::uniform(&geom, GRAVITY));
@@ -346,7 +361,11 @@ fn buoyant_run(dt: f64, o: Opt) -> (Steady, Vec<f64>, f64) {
     t.set_bc(&geom, "ymax", ZeroGradient).unwrap();
     let mut set = settings(PR);
     set.time_scheme = TimeScheme::Bdf2;
-    set.n_outer = 3;
+    set.algorithm = Algorithm::Pimple {
+        n_outer: 3,
+        alpha_u: 1.0,
+        alpha_p: 1.0,
+    };
     apply(&mut set, o);
     let flow = PimpleSolver::new(geom.clone(), u, p, set);
     let mut energy = EnergySolver::new(geom.clone(), t, 1.0);
@@ -442,7 +461,7 @@ fn b2_steady_buoyant_cavity_with_c_and_the_consistent_correctors() {
 
 fn fractional_solver(flag: bool) -> PimpleSolver {
     let mut s = cavity_solver(TimeScheme::ImplicitEuler, DEFAULT);
-    s.settings.fractional = Some(FractionalSettings::default());
+    s.settings.algorithm = Algorithm::Fractional(FractionalSettings::default());
     s.settings.rhie_chow_step_consistent = flag;
     s
 }

@@ -15,6 +15,7 @@ use rcfd_mesh::Mesh;
 use std::sync::Arc;
 mod overset_common;
 use overset_common::*;
+use rcfd_fv::pimple::Algorithm;
 
 fn settings(nu: f64) -> PimpleSettings {
     let mut s = PimpleSettings::piso(nu);
@@ -73,7 +74,11 @@ fn stokes_run(
         .unwrap();
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut st = settings(NU);
-    st.n_outer = n_outer;
+    st.algorithm = Algorithm::Pimple {
+        n_outer,
+        alpha_u: 1.0,
+        alpha_p: 1.0,
+    };
     let mut s = PimpleSolver::new(geom, u, p, st);
     let dt = 1.0 / steps_per_period as f64;
     let n_steps = periods * steps_per_period;

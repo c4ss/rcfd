@@ -12,6 +12,7 @@ use rcfd_mesh::gen::cavity_2d;
 use std::sync::Arc;
 mod consistent_common;
 use consistent_common::*;
+use rcfd_fv::pimple::Algorithm;
 
 /// CAV of ADR 0352 (ADR 0245 C3): the PISO settings with `n_outer = 3` and the time scheme named.
 fn cavity_solver(scheme: TimeScheme) -> PimpleSolver {
@@ -22,7 +23,11 @@ fn cavity_solver(scheme: TimeScheme) -> PimpleSolver {
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut set = settings(0.1);
     set.time_scheme = scheme;
-    set.n_outer = 3;
+    set.algorithm = Algorithm::Pimple {
+        n_outer: 3,
+        alpha_u: 1.0,
+        alpha_p: 1.0,
+    };
     PimpleSolver::new(geom, u, p, set)
 }
 
@@ -44,7 +49,7 @@ fn fnv(bits: &[u64]) -> u64 {
 #[test]
 fn d0_default_fingerprints() {
     let mut fr = cavity_solver(TimeScheme::ImplicitEuler);
-    fr.settings.fractional = Some(FractionalSettings::default());
+    fr.settings.algorithm = Algorithm::Fractional(FractionalSettings::default());
     for _ in 0..100 {
         fr.step(0.04);
     }

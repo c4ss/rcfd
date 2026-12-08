@@ -4,6 +4,7 @@
 use rcfd_fv::convection::ConvScheme;
 use rcfd_fv::ddt::TimeScheme;
 use rcfd_fv::pimple::fractional::FractionalSettings;
+use rcfd_fv::pimple::Algorithm;
 use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
 use rcfd_fv::{FixedValue, FvGeometry, ScalarField, VectorField};
 use rcfd_mesh::gen::{box_2d, cavity_2d};
@@ -63,16 +64,18 @@ fn cases() -> Vec<(&'static str, PimpleSolver)> {
         (
             "tg pimple2 euler",
             tg(|s| {
-                s.n_outer = 2;
-                s.alpha_u = 0.9;
-                s.alpha_p = 0.9;
+                s.algorithm = Algorithm::Pimple {
+                    n_outer: 2,
+                    alpha_u: 0.9,
+                    alpha_p: 0.9,
+                };
             }),
         ),
         (
             "tg frac bdf2",
             tg(|s| {
                 s.time_scheme = TimeScheme::Bdf2;
-                s.fractional = Some(FractionalSettings::default());
+                s.algorithm = Algorithm::Fractional(FractionalSettings::default());
             }),
         ),
         (
@@ -83,9 +86,11 @@ fn cases() -> Vec<(&'static str, PimpleSolver)> {
             "cavity pimple2 bdf2",
             cavity(|s| {
                 s.time_scheme = TimeScheme::Bdf2;
-                s.n_outer = 2;
-                s.alpha_u = 0.9;
-                s.alpha_p = 0.9;
+                s.algorithm = Algorithm::Pimple {
+                    n_outer: 2,
+                    alpha_u: 0.9,
+                    alpha_p: 0.9,
+                };
             }),
         ),
     ]

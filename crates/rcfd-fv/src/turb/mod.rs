@@ -11,18 +11,16 @@ pub mod sst;
 pub mod wall;
 pub mod zeroeq;
 
-pub use eddy::{
-    effective_viscosity, pair_periodic_faces, patch_faces, seam_mode, MixingLength, SeamDiffusivity, SeamPairs,
-};
+pub use eddy::{effective_viscosity, pair_periodic_faces, patch_faces, MixingLength, SeamDiffusivity, SeamPairs};
 pub use kepsilon::{
     wall_cell_sources, wall_cell_sources_law, KEpsilon, KEpsilonVariant, WallNutLaw, WallTreatment,
     REALIZABLE_A0_DEFAULT, REALIZABLE_A0_ORIGINAL,
 };
 pub use les::{AlgebraicSgs, SgsKind};
 pub use model::{
-    create_model, is_registered, is_sgs_key, ke_coefficient_table, mixing_length_coefficient_table, model_keys,
-    sa_infos, smagorinsky_coefficient_table, sst_coefficient_table, supports_transient, wale_coefficient_table,
-    CoefficientInfo, ModelContext, TurbulenceModel,
+    ke_coefficient_table, mixing_length_coefficient_table, sa_infos, smagorinsky_coefficient_table,
+    sst_coefficient_table, sst_infos, wale_coefficient_table, CoefficientErrors, CoefficientInfo, KEpsilonModel,
+    KeCoefficients, ModelContext, ModelKind, SstCoefficients, SstModel, TurbulenceModel,
 };
 pub use rsm::{rsm_coefficient_table, PressureStrain, ReynoldsStress, RsmCoefficients};
 pub use sa::{

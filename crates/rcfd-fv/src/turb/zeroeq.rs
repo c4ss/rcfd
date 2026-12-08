@@ -5,9 +5,10 @@
 //! `f = 1 - exp(-y+/A+)`. Wall-resolved: the eddy viscosity on the wall faces is zero. Steady use relaxes `nu_t` (Picard
 //! iteration, as the plain map is only neutrally stable); transient use is explicit.
 
+use crate::turb::eddy::SeamDiffusivity;
 use crate::turb::les::{relative_change, strain_magnitude, van_driest, velocity_gradients, WallInfo};
-use crate::turb::model::{CoefficientInfo, ModelContext, TurbulenceModel};
-use crate::{FvGeometry, ScalarField, VectorField};
+use crate::turb::model::{errors_or_ok, out_of_range, CoefficientErrors, CoefficientInfo, ModelContext};
+use crate::{FvGeometry, VectorField};
 use rcfd_core::Result;
 use std::sync::Arc;
 
@@ -138,11 +139,9 @@ pub fn mixing_length_infos(kappa: f64, l_max_ratio: f64, a_plus: f64) -> Vec<Coe
     ]
 }
 
-impl TurbulenceModel for MixingLengthModel {
-    fn key(&self) -> &'static str {
-        "mixing_length"
-    }
-    fn update(&mut self, u: &VectorField, _phi: &[f64]) -> f64 {
+impl MixingLengthModel {
+    /// One evaluation on the velocity `u` (relaxed after the first); returns the largest relative change of the eddy viscosity.
+    pub fn update(&mut self, u: &VectorField) -> f64 {
         self.wall.update_shear(u);
         let l = self.lengths();
         let g = velocity_gradients(&self.geom, u);
@@ -159,54 +158,50 @@ impl TurbulenceModel for MixingLengthModel {
         self.started = true;
         change
     }
-    fn nu_face(&self) -> Vec<f64> {
+    /// Effective face viscosity.
+    pub fn nu_face(&self) -> Vec<f64> {
         self.wall.nu_face(&self.nut)
     }
-    fn nut(&self) -> &[f64] {
+    /// Eddy viscosity of the cells.
+    pub fn nut(&self) -> &[f64] {
         &self.nut
     }
-    fn wall_distance(&self) -> &[f64] {
+    /// Wall distance of the cells.
+    pub fn wall_distance(&self) -> &[f64] {
         &self.wall.dist
     }
-    fn scalars(&self) -> Vec<(&'static str, &ScalarField)> {
-        Vec::new()
-    }
-    fn scalar_mut(&mut self, _name: &str) -> Option<&mut ScalarField> {
-        None
-    }
-    fn y_plus_faces(&self) -> Vec<f64> {
+    /// Wall-face `y+`.
+    pub fn y_plus_faces(&self) -> Vec<f64> {
         self.wall.y_plus_faces()
     }
-    fn wall_faces(&self) -> Vec<usize> {
+    /// Wall faces matching [`MixingLengthModel::y_plus_faces`].
+    pub fn wall_faces(&self) -> Vec<usize> {
         self.wall.faces.clone()
     }
-    fn coefficients(&self) -> Vec<CoefficientInfo> {
+    /// Coefficients with current values, defaults and ranges.
+    pub fn coefficients(&self) -> Vec<CoefficientInfo> {
         mixing_length_infos(self.kappa, self.l_max_ratio, self.a_plus)
     }
-    fn set_coefficient(&mut self, name: &str, value: f64) -> std::result::Result<(), String> {
-        let infos = self.coefficients();
-        let c = infos
-            .iter()
-            .find(|c| c.name == name)
-            .ok_or_else(|| format!("unknown coefficient '{name}'"))?;
-        if !value.is_finite() || value < c.min || value > c.max {
-            return Err(format!("{name} = {value} is outside [{}, {}]", c.min, c.max));
-        }
-        match name {
-            "kappa" => self.kappa = value,
-            "l_max_ratio" => self.l_max_ratio = value,
-            _ => self.a_plus = value,
-        }
+    /// Set `kappa`, `l_max_ratio` and `a_plus`; every out-of-range one is reported as `(name, reason)` in list order, and with
+    /// any refusal the model is unchanged.
+    pub fn set_coefficients(
+        &mut self,
+        kappa: f64,
+        l_max_ratio: f64,
+        a_plus: f64,
+    ) -> std::result::Result<(), CoefficientErrors> {
+        errors_or_ok(out_of_range(&mixing_length_infos(kappa, l_max_ratio, a_plus)))?;
+        self.kappa = kappa;
+        self.l_max_ratio = l_max_ratio;
+        self.a_plus = a_plus;
         Ok(())
     }
-    fn initialize_from_nut(&mut self, nut: &[f64]) {
+    /// Start from a given eddy viscosity.
+    pub fn initialize_from_nut(&mut self, nut: &[f64]) {
         self.nut = nut.to_vec();
     }
-    /// `periodic_diffusivity` = `owner` | `pair`; any other option is refused as by every model.
-    fn set_option(&mut self, name: &str, value: &str) -> std::result::Result<(), String> {
-        if name != "periodic_diffusivity" {
-            return Err(format!("the model '{}' has no option '{name}'", self.key()));
-        }
-        self.wall.seam.set_option(&self.geom, value)
+    /// One diffusivity per periodic seam pair or the owner's value.
+    pub fn set_periodic_diffusivity(&mut self, mode: SeamDiffusivity) -> Result<()> {
+        self.wall.seam.set(&self.geom, mode)
     }
 }

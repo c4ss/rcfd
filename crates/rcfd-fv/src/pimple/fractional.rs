@@ -60,7 +60,7 @@ fn homogeneous(bc: &PressureBc) -> PressureBc {
 impl PimpleSolver {
     /// One non-iterative fractional step of size `dt` (see the module documentation).
     pub(crate) fn step_fractional(&mut self, dt: f64) -> StepInfo {
-        let fs = self.settings.fractional.unwrap_or_default();
+        let fs = self.settings.algorithm.fractional().unwrap_or_default();
         let g = self.geom.clone();
         let mesh = &g.mesh;
         let n = g.n_cells();

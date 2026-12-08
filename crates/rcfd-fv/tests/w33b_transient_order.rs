@@ -17,6 +17,7 @@ use std::f64::consts::PI;
 use std::sync::Arc;
 mod consistent_common;
 use consistent_common::*;
+use rcfd_fv::pimple::Algorithm;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Prob {
@@ -134,12 +135,20 @@ fn settings(cfg: &Cfg) -> PimpleSettings {
     match cfg.path {
         Path::Piso => {}
         Path::PimpleC => {
-            s.n_outer = 2;
-            s.alpha_u = 0.9;
-            s.alpha_p = 0.9;
+            s.algorithm = Algorithm::Pimple {
+                n_outer: 2,
+                alpha_u: 0.9,
+                alpha_p: 0.9,
+            };
         }
-        Path::Pimple4 => s.n_outer = 4,
-        Path::Frac => s.fractional = Some(FractionalSettings::default()),
+        Path::Pimple4 => {
+            s.algorithm = Algorithm::Pimple {
+                n_outer: 4,
+                alpha_u: 1.0,
+                alpha_p: 1.0,
+            };
+        }
+        Path::Frac => s.algorithm = Algorithm::Fractional(FractionalSettings::default()),
     }
     s.ddt_correction = cfg.ddt_corr;
     s.component_diagonal = cfg.f3;
@@ -147,7 +156,12 @@ fn settings(cfg: &Cfg) -> PimpleSettings {
         s.n_correctors = n;
     }
     if let Some(n) = cfg.n_outer {
-        s.n_outer = n;
+        let (alpha_u, alpha_p) = s.algorithm.relaxation();
+        s.algorithm = Algorithm::Pimple {
+            n_outer: n,
+            alpha_u,
+            alpha_p,
+        };
     }
     s.momentum_solver = SolveControl {
         tol_abs: 1e-14,

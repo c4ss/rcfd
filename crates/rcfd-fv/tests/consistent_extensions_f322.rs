@@ -20,6 +20,7 @@ mod common;
 use common::tight;
 mod consistent_common;
 use consistent_common::*;
+use rcfd_fv::pimple::PressureCorrector;
 
 /// ADR 0211's `fb_settings` (copied).
 fn fb_settings() -> PimpleSettings {
@@ -68,7 +69,6 @@ impl Duct {
     /// The option of the set-up (C).
     fn option(self) -> ConsistentCorrectors {
         ConsistentCorrectors {
-            enabled: true,
             periodic: false,
             body_force: self == Duct::All,
             non_orthogonal: self.sheared(),
@@ -78,7 +78,7 @@ impl Duct {
     }
     fn settings_c(self) -> PimpleSettings {
         let mut s = self.settings();
-        s.consistent = self.option();
+        s.corrector = PressureCorrector::Consistent(self.option());
         s
     }
     fn geom(self) -> Arc<FvGeometry> {

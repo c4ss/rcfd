@@ -26,6 +26,7 @@ mod common;
 use common::fnv;
 mod immersed_common;
 use immersed_common::*;
+use rcfd_fv::pimple::Algorithm;
 
 // ---------------------------------------------------------------------------------------------------------------------------
 // DFG set-up
@@ -820,7 +821,7 @@ fn small_piso(fractional: bool) -> PimpleSolver {
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut st = PimpleSettings::piso(0.01);
     if fractional {
-        st.fractional = Some(FractionalSettings::default());
+        st.algorithm = Algorithm::Fractional(FractionalSettings::default());
     }
     let ib = ImmersedForcing::build(
         &geom,

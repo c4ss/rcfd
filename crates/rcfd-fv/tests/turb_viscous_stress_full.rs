@@ -7,7 +7,7 @@ mod common;
 use common::sgs::ctx;
 use rcfd_fv::convection::ConvScheme;
 use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
-use rcfd_fv::turb::{create_model, TurbulenceModel};
+use rcfd_fv::turb::{ModelKind, TurbulenceModel};
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
 use rcfd_mesh::gen::box_2d;
 use std::f64::consts::PI;
@@ -30,15 +30,15 @@ fn solver(geom: &Arc<FvGeometry>, full: bool) -> PimpleSolver {
     PimpleSolver::new(geom.clone(), u, p, st)
 }
 
-fn model(key: &str, geom: &Arc<FvGeometry>) -> Box<dyn TurbulenceModel> {
-    create_model(key, &ctx(geom, NU, &[])).unwrap()
+fn model(key: ModelKind, geom: &Arc<FvGeometry>) -> TurbulenceModel {
+    TurbulenceModel::new(key, &ctx(geom, NU, &[])).unwrap()
 }
 
 fn ke(s: &PimpleSolver) -> f64 {
     s.kinetic_energy() / s.geom.mesh.total_volume()
 }
 
-fn run(s: &mut PimpleSolver, mut m: Option<Box<dyn TurbulenceModel>>, steps: usize) -> (Vec<f64>, usize) {
+fn run(s: &mut PimpleSolver, mut m: Option<TurbulenceModel>, steps: usize) -> (Vec<f64>, usize) {
     let mut k = vec![ke(s)];
     let mut up = 0;
     for _ in 0..steps {
@@ -58,7 +58,7 @@ fn run(s: &mut PimpleSolver, mut m: Option<Box<dyn TurbulenceModel>>, steps: usi
 
 /// Mean extra dissipation rate over the first 10 steps; the laminar reference is the Laplacian-form run (full stress with a
 /// constant viscosity is the same to 1e-5, A2).
-fn extra_rate(key: &str) -> f64 {
+fn extra_rate(key: ModelKind) -> f64 {
     let geom = geometry(16);
     let (kl, _) = run(&mut solver(&geom, false), None, 10);
     let (km, _) = run(&mut solver(&geom, true), Some(model(key, &geom)), 10);
@@ -73,7 +73,7 @@ fn decay_factor() -> f64 {
 #[test]
 fn a3_tg1_original_assertion_smagorinsky_full_stress() {
     let delta = 2.0 * PI / 16.0;
-    let meas = extra_rate("smagorinsky");
+    let meas = extra_rate(ModelKind::Smagorinsky);
     let want = 1.44101 * (0.17 * delta).powi(2) * decay_factor();
     println!(
         "A3 Smagorinsky extra dissipation measured {meas:.5e}, closed form {want:.5e}, ratio {:.4}",
@@ -85,7 +85,7 @@ fn a3_tg1_original_assertion_smagorinsky_full_stress() {
 #[test]
 fn a4_wale_full_stress_closed_form() {
     let delta = 2.0 * PI / 16.0;
-    let meas = extra_rate("wale");
+    let meas = extra_rate(ModelKind::Wale);
     let want = 0.070217 * (0.325 * delta).powi(2) * decay_factor();
     println!(
         "A4 WALE extra dissipation measured {meas:.5e}, closed form {want:.5e}, ratio {:.4}",
@@ -108,8 +108,12 @@ fn long() -> &'static Long {
     L.get_or_init(|| {
         let geom = geometry(16);
         let (kl, _) = run(&mut solver(&geom, false), None, STEPS);
-        let (ks, up_s) = run(&mut solver(&geom, true), Some(model("smagorinsky", &geom)), STEPS);
-        let (kw, up_w) = run(&mut solver(&geom, true), Some(model("wale", &geom)), STEPS);
+        let (ks, up_s) = run(
+            &mut solver(&geom, true),
+            Some(model(ModelKind::Smagorinsky, &geom)),
+            STEPS,
+        );
+        let (kw, up_w) = run(&mut solver(&geom, true), Some(model(ModelKind::Wale, &geom)), STEPS);
         Long {
             kl,
             ks,

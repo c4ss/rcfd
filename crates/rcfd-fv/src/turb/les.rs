@@ -6,10 +6,11 @@
 //! `y+`) is shared with the mixing-length closure in `zeroeq.rs`.
 
 use crate::gradient::green_gauss;
+use crate::turb::eddy::SeamDiffusivity;
 use crate::turb::eddy::{effective_viscosity, patch_faces, SeamPairs};
-use crate::turb::model::{CoefficientInfo, ModelContext, TurbulenceModel};
+use crate::turb::model::{errors_or_ok, out_of_range, CoefficientErrors, CoefficientInfo, ModelContext};
 use crate::turb::wall::wall_distance;
-use crate::{FvGeometry, ScalarField, VectorField};
+use crate::{FvGeometry, VectorField};
 use rcfd_core::{vec3, Result};
 use std::sync::Arc;
 
@@ -290,14 +291,9 @@ pub fn sgs_infos(kind: SgsKind, cs: f64, cw: f64, a_plus: f64) -> Vec<Coefficien
     }
 }
 
-impl TurbulenceModel for AlgebraicSgs {
-    fn key(&self) -> &str {
-        match self.kind {
-            SgsKind::Smagorinsky => "smagorinsky",
-            SgsKind::Wale => "wale",
-        }
-    }
-    fn update(&mut self, u: &VectorField, _phi: &[f64]) -> f64 {
+impl AlgebraicSgs {
+    /// One explicit evaluation on the velocity `u`; returns the largest relative change of the eddy viscosity.
+    pub fn update(&mut self, u: &VectorField) -> f64 {
         let g = velocity_gradients(&self.geom, u);
         let new: Vec<f64> = if self.damping {
             self.wall.update_shear(u);
@@ -323,54 +319,45 @@ impl TurbulenceModel for AlgebraicSgs {
         self.nut = new;
         change
     }
-    fn nu_face(&self) -> Vec<f64> {
+    /// Effective face viscosity.
+    pub fn nu_face(&self) -> Vec<f64> {
         self.wall.nu_face(&self.nut)
     }
-    fn nut(&self) -> &[f64] {
+    /// Eddy viscosity of the cells.
+    pub fn nut(&self) -> &[f64] {
         &self.nut
     }
-    fn wall_distance(&self) -> &[f64] {
+    /// Wall distance of the cells.
+    pub fn wall_distance(&self) -> &[f64] {
         &self.wall.dist
     }
-    fn scalars(&self) -> Vec<(&'static str, &ScalarField)> {
-        Vec::new()
-    }
-    fn scalar_mut(&mut self, _name: &str) -> Option<&mut ScalarField> {
-        None
-    }
-    fn y_plus_faces(&self) -> Vec<f64> {
+    /// Wall-face `y+`.
+    pub fn y_plus_faces(&self) -> Vec<f64> {
         self.wall.y_plus_faces()
     }
-    fn wall_faces(&self) -> Vec<usize> {
+    /// Wall faces matching [`AlgebraicSgs::y_plus_faces`].
+    pub fn wall_faces(&self) -> Vec<usize> {
         self.wall.faces.clone()
     }
-    fn coefficients(&self) -> Vec<CoefficientInfo> {
+    /// Coefficients with current values, defaults and ranges.
+    pub fn coefficients(&self) -> Vec<CoefficientInfo> {
         sgs_infos(self.kind, self.cs, self.cw, self.a_plus)
     }
-    fn set_coefficient(&mut self, name: &str, value: f64) -> std::result::Result<(), String> {
-        let infos = self.coefficients();
-        let c = infos
-            .iter()
-            .find(|c| c.name == name)
-            .ok_or_else(|| format!("unknown coefficient '{name}'"))?;
-        if !value.is_finite() || value < c.min || value > c.max {
-            return Err(format!("{name} = {value} is outside [{}, {}]", c.min, c.max));
-        }
-        match name {
-            "cs" => self.cs = value,
-            "cw" => self.cw = value,
-            _ => self.a_plus = value,
-        }
+    /// Set `cs`, `cw` and `a_plus`; the coefficients of the model's list ([`sgs_infos`]) are range-checked, every refused one
+    /// is reported as `(name, reason)` in list order, and with any refusal the model is unchanged.
+    pub fn set_coefficients(&mut self, cs: f64, cw: f64, a_plus: f64) -> std::result::Result<(), CoefficientErrors> {
+        errors_or_ok(out_of_range(&sgs_infos(self.kind, cs, cw, a_plus)))?;
+        self.cs = cs;
+        self.cw = cw;
+        self.a_plus = a_plus;
         Ok(())
     }
-    fn initialize_from_nut(&mut self, nut: &[f64]) {
+    /// Start from a given eddy viscosity.
+    pub fn initialize_from_nut(&mut self, nut: &[f64]) {
         self.nut = nut.to_vec();
     }
-    /// `periodic_diffusivity` = `owner` | `pair`; any other option is refused as by every model.
-    fn set_option(&mut self, name: &str, value: &str) -> std::result::Result<(), String> {
-        if name != "periodic_diffusivity" {
-            return Err(format!("the model '{}' has no option '{name}'", self.key()));
-        }
-        self.wall.seam.set_option(&self.geom, value)
+    /// One diffusivity per periodic seam pair or the owner's value.
+    pub fn set_periodic_diffusivity(&mut self, mode: SeamDiffusivity) -> Result<()> {
+        self.wall.seam.set(&self.geom, mode)
     }
 }
