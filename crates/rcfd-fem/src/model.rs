@@ -602,6 +602,18 @@ pub struct CyclicOptions {
     /// edges rotated by `2 pi / N` (node to edge), and the rotation unknowns of interpolated and axis nodes get the rows of
     /// ADR 0456 D4. Refused without `shells`.
     pub shell_extensions: bool,
+    /// With `shells`, Beam2 elements are taken by the cyclic paths (ADR 0595): the rotation unknowns of the six-unknown nodes
+    /// get the rows of ADR 0556 D2, and the sector stands for the ring whose sector `j` has the sector's beams rotated by `R^j`,
+    /// their orientation vectors `R^j v` included (the element is objective, ADR 0595 D3). Accepted and without effect on any
+    /// result: since ADR 0744 the static and the modal paths, and since ADR 0799 the whirl paths (the beam Coriolis matrix of
+    /// ADR 0598) and [`crate::cyclic::full_rotor`], take Beam2 with `shells` alone (not with `interpolation` or
+    /// `axis_nodes`). Kept for callers; still refused without `shells` and with `interpolation` or `axis_nodes` (ADR 0595 D1).
+    pub beams: bool,
+    /// With `beams`, [`crate::cyclic::full_rotor`] takes Beam2 blocks (ADR 0601): each Beam2 block of the sector becomes `N`
+    /// consecutive blocks of the full mesh, copy `j` with the orientation `R^j v` ([`crate::cyclic::FullRotor::block`]).
+    /// Accepted and without effect on any result since ADR 0799: `shells` alone takes Beam2 there. Kept for callers; still
+    /// refused without `beams` (ADR 0601 D1).
+    pub full_rotor_beams: bool,
 }
 
 impl CyclicOptions {
@@ -627,6 +639,16 @@ impl CyclicOptions {
     /// With shells, also interpolated boundaries and nodes on the axis (ADR 0575).
     pub fn shell_extensions(mut self, on: bool) -> CyclicOptions {
         self.shell_extensions = on;
+        self
+    }
+    /// With shells, also Beam2 elements (ADR 0595); without effect since ADR 0799 (shells alone takes them).
+    pub fn beams(mut self, on: bool) -> CyclicOptions {
+        self.beams = on;
+        self
+    }
+    /// With beams, also the full rotor of the Beam2 blocks (ADR 0601); without effect since ADR 0799.
+    pub fn full_rotor_beams(mut self, on: bool) -> CyclicOptions {
+        self.full_rotor_beams = on;
         self
     }
 }
@@ -1262,6 +1284,23 @@ impl SolidModel {
             } => {
                 if let Some(t) = options.interpolation.and_then(|i| i.tolerance) {
                     positive_finite("tolerance", t)?;
+                }
+                // ADR 0595 D1a: the beams option qualifies the shells option.
+                if options.beams && !options.shells {
+                    return Err(FemError::InvalidValue {
+                        key: "cyclic",
+                        reason: "the beams option qualifies the shells option of the cyclic constraint (ADR 0595)"
+                            .into(),
+                    });
+                }
+                // ADR 0601 D1: the full-rotor option qualifies the beams option.
+                if options.full_rotor_beams && !options.beams {
+                    return Err(FemError::InvalidValue {
+                        key: "cyclic",
+                        reason:
+                            "the full_rotor_beams option qualifies the beams option of the cyclic constraint (ADR 0601)"
+                                .into(),
+                    });
                 }
                 // ADR 0556 D1: with shells the boundaries are node sets.
                 let kind = if options.shells {

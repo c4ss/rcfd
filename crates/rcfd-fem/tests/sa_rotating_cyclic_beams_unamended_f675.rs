@@ -94,7 +94,7 @@ fn modal_options(modes: usize) -> ModalOptions {
 }
 
 fn beam_options() -> CyclicOptions {
-    CyclicOptions::new().shells(true)
+    CyclicOptions::new().shells(true).beams(true)
 }
 
 fn clamp(m: &mut SolidModel) {
