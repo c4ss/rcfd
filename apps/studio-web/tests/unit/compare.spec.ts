@@ -21,7 +21,7 @@ import { PROJECT_TOOLS } from '../../src/shared/project.js';
 import { STUDIO_COMMANDS } from '../../src/shared/commands/studio.js';
 import { paletteModel, searchPalette } from '../../src/shared/commands/palette.js';
 import { COMPARE_ICON, COMPARE_NAME } from '../../src/renderer/workspace/compare-model.js';
-import { pictogram } from '../../src/renderer/design/tokens.js';
+import { cssCustomProperties, pictogram } from '../../src/renderer/design/tokens.js';
 import { appRoot } from '../support/rcfd.js';
 import { copyExample, findMcp, mcpPids, NO_MCP, repoRoot } from '../support/project.js';
 import { killPid } from '../support/rcfd.js';
@@ -62,6 +62,18 @@ const facts = (dir: string) => {
     s.close();
   }
 };
+
+test('C2 is rcfd-post’s identity rule: equal cell counts and equal content hashes (read from the Rust source)', () => {
+  const remap = readFileSync(path.join(repoRoot, 'crates', 'rcfd-post', 'src', 'remap.rs'), 'utf8');
+  expect(remap).toContain('if src.n_cells() == tgt.n_cells() && src.content_hash() == tgt.content_hash() {');
+  const compare = readFileSync(path.join(repoRoot, 'crates', 'rcfd-post', 'src', 'compare.rs'), 'utf8');
+  expect(compare).toContain('identical meshes (equal content hash) are copied bit for bit');
+  expect(compare).toContain('let d: Vec<f64> = values.iter().zip(&m).map(|(a, b)| a - b).collect();');
+  expect(compare).toContain('is not finite');
+  // the hash the stores record is Mesh::content_hash (rcfd-io tsstore's MESH frame)
+  const store = readFileSync(path.join(repoRoot, 'crates', 'rcfd-io', 'src', 'tsstore.rs'), 'utf8');
+  expect(store).toContain('MESH  u64 mesh_hash');
+});
 
 test('C2 on the example runs: same mesh, different cell counts, and the same count on different meshes', () => {
   expect(meshMatch(facts(RE100), facts(RE400))).toEqual({ ok: true });
@@ -323,6 +335,9 @@ test('the palette has Compare runs, found first by its title and its id; the pro
   const palette = paletteModel();
   expect(searchPalette(palette, 'Compare runs')[0]!.id).toBe('workspace.compare');
   expect(searchPalette(palette, 'workspace.compare')[0]!.id).toBe('workspace.compare');
+  const renderer = path.join(appRoot, 'src', 'renderer');
+  expect(readFileSync(path.join(renderer, 'project', 'ProjectHome.tsx'), 'utf8')).toContain(`'workspace.compare':`);
+  expect(readFileSync(path.join(renderer, 'commands', 'run.ts'), 'utf8')).toContain(`  'workspace.compare': `);
 });
 
 test('the comparison’s pictograms are on the 14-unit grid at 0, 45 and 90 degrees; every control has a name', () => {
@@ -353,4 +368,14 @@ test('the comparison’s pictograms are on the 14-unit grid at 0, 45 and 90 degr
     }
   }
   expect(Object.values(COMPARE_NAME).every((n) => n.length > 0)).toBe(true);
+});
+
+test('workspace/compare.css uses only defined tokens and no colour literals; corners square, no shadow', () => {
+  const css = readFileSync(path.join(appRoot, 'src', 'renderer', 'workspace', 'compare.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const defined = new Set(cssCustomProperties().map(([k]) => k));
+  const used = [...css.matchAll(/var\((--[a-z0-9-]+)/g)].map((m) => m[1]!);
+  expect(used.length).toBeGreaterThan(10);
+  expect(used.filter((v) => !defined.has(v))).toEqual([]);
+  expect(css.match(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(|oklch\(/gi) ?? []).toEqual([]);
+  expect(css).not.toMatch(/border-radius|box-shadow/);
 });

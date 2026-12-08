@@ -7,7 +7,7 @@
 // and counted, and reads the page's values (E1 to E5: equal, numbers within 1e-12 relative; 0 requests). E6: the page's
 // canvas has the Studio's font, ink and ground, and export.css names no colour literal.
 import { expect, test, type Page } from '@playwright/test';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { cp } from 'node:fs/promises';
 import path from 'node:path';
 import { type Studio } from '../support/studio.js';
@@ -284,8 +284,12 @@ test('E5: the fan run, a 3D store', async () => {
   await compare('E5', { version: 1, run: FAN }, 7);
 });
 
-test('E6: the page in the Studio theme', () => {
+test('E6: the page in the Studio theme, export.css in tokens only', () => {
   console.log(`E6: Studio ${JSON.stringify(themes?.studio)}, page ${JSON.stringify(themes?.page)}`);
   expect(themes).not.toBeNull();
   expect(themes!.page).toEqual(themes!.studio);
+  const css = readFileSync(path.join(repoRoot, 'apps', 'studio-web', 'src', 'renderer', 'canvas', 'export.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const literals = css.match(/#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(/g) ?? [];
+  console.log(`E6: colour literals in export.css: ${literals.length}`);
+  expect(literals).toEqual([]);
 });

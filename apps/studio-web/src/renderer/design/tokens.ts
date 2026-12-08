@@ -200,7 +200,7 @@ interface TypeStyle {
 }
 
 /** The type ramp of DESIGN.md (frontmatter `typography`); px sizes. A missing lineHeight inherits body's. */
-const typeRamp = {
+export const typeRamp = {
   display: { size: 30, weight: 700, lineHeight: 1, tracking: '-0.03em', tnum: true },
   headline: { size: 22, weight: 700, tracking: '-0.02em', tnum: true },
   title: { size: 15, weight: 700, tracking: '-0.01em' },
@@ -277,7 +277,7 @@ export const pictogram = {
   joins: 'miter',
 } as const;
 
-const breakpoint = { 'min-desktop': 1180 } as const;
+export const breakpoint = { 'min-desktop': 1180 } as const;
 
 // ---- CSS custom properties -----------------------------------------------------------------------------------
 

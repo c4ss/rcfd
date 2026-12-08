@@ -5,6 +5,7 @@
 // (the same as ./surface.ts computes on the main thread). Plus the stylesheet of the progress row: tokens only.
 import { expect, test } from '@playwright/test';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { LONG_FRAME_LIMIT_MS, LONG_TASK_LIMIT_MS, PROGRESS_AFTER_MS, WORK_KINDS } from '../../src/shared/work.js';
@@ -20,6 +21,8 @@ import type { StoredRecent } from '../../src/main/project/recent.js';
 import { benchSoup, cornerPositions, cornerScalars, shownRange } from '../../src/renderer/field/surface.js';
 import { meshLayers, vectorGlyphs } from '../../src/renderer/field/derived.js';
 import { FieldPrep } from '../../src/renderer/field/prepare.js';
+import { cssCustomProperties } from '../../src/renderer/design/tokens.js';
+import { appRoot } from '../support/rcfd.js';
 
 /** Timers driven by hand. */
 function clock() {
@@ -320,4 +323,14 @@ test.describe('the field worker', () => {
     expect(Array.from((await prep.glyphs(ps, comps, layers, nCells)).segments)).toEqual(Array.from(ref.segments));
     prep.dispose();
   });
+});
+
+test('work.css uses only defined tokens, no colour literals, square corners and no drop shadow', () => {
+  const css = readFileSync(path.join(appRoot, 'src', 'renderer', 'work', 'work.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const defined = new Set(cssCustomProperties().map(([k]) => k));
+  const used = [...css.matchAll(/var\((--[a-z0-9-]+)/g)].map((m) => m[1]!);
+  expect(used.length).toBeGreaterThan(8);
+  expect(used.filter((u) => !defined.has(u))).toEqual([]);
+  expect(css.match(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(|oklch\(/gi) ?? []).toEqual([]);
+  expect(css.match(/border-radius|box-shadow/g) ?? []).toEqual([]);
 });

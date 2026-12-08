@@ -4,6 +4,7 @@
 // checks, the allow-list of tools, and the port's message checks. Plus the static rules of src/renderer/case/: no table
 // of case keys, tokens-only CSS, and one door to window.studioCase.
 import { expect, test } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { CASE_TOOLS, SAVE_REASON } from '../../src/shared/case.js';
 import { parseCaseRequest } from '../../src/main/case/bridge.js';
@@ -11,6 +12,8 @@ import { CaseEditor, caseRelPath, samePath } from '../../src/main/case/editor.js
 import { pendingChanges } from '../../src/main/case/plan.js';
 import { CaseServer, type ToolServerLike } from '../../src/main/case/server.js';
 import { RpcError } from '../../src/main/service/rpc.js';
+import { cssCustomProperties } from '../../src/renderer/design/tokens.js';
+import { appRoot } from '../support/rcfd.js';
 
 const FOLDER = path.resolve('/projects/demo');
 const abs = (rel: string) => path.join(FOLDER, ...rel.split('/'));
@@ -331,4 +334,15 @@ test.describe('the editor', () => {
 
 // ---- static rules of src/renderer/case
 
+const caseDir = path.join(appRoot, 'src', 'renderer', 'case');
+
+test('case.css uses only defined tokens, no colour literals, square corners and no drop shadow', () => {
+  const css = readFileSync(path.join(caseDir, 'case.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const defined = new Set(cssCustomProperties().map(([k]) => k));
+  const used = [...css.matchAll(/var\((--[a-z0-9-]+)/g)].map((m) => m[1]!);
+  expect(used.length).toBeGreaterThan(30);
+  expect(used.filter((u) => !defined.has(u))).toEqual([]);
+  expect(css.match(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(|oklch\(/gi) ?? []).toEqual([]);
+  expect(css.match(/border-radius|box-shadow/g) ?? []).toEqual([]);
+});
 

@@ -3,7 +3,7 @@
 // added; the test is the MCP client Claude Code would be: it spawns `rcfd-mcp --project <folder>` and shows the picture
 // view P: an iso-surface, a slice, a cut with arrows and streamlines of the run's pressure, and the picture of the mesh.
 import { expect, test, type Page } from '@playwright/test';
-import { copyFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { type Studio } from '../support/studio.js';
 import { copyExample, findMcp, NO_MCP, repoRoot, scratch } from '../support/project.js';
@@ -116,6 +116,8 @@ test('E3: the new panels are drawn in the Studio theme', async () => {
   expect(root).not.toBeNull();
   expect(fv).toEqual(root);
   expect(mp).toEqual(root);
+  const src = readFileSync(path.join(repoRoot, 'apps', 'studio-web', 'src', 'renderer', 'canvas', 'Canvas.tsx'), 'utf8');
+  expect(src.match(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/g)).toBeNull();
 });
 
 test('E4: an invalid picture view is refused at its key and the shown view stays', async () => {
