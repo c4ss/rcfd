@@ -612,6 +612,25 @@ impl Integrator {
         Integrator::build(kr.matrix, mr.matrix, free, k.n, Some(dofs), loads, options)
     }
 
+    /// The integrator of given symmetric matrices `K` and `M` without constraints (patterns of the matrix size).
+    pub fn from_matrices(
+        k: CsrMatrix,
+        m: CsrMatrix,
+        loads: &[LoadHistory],
+        options: &TransientOptions,
+    ) -> Result<Integrator> {
+        check_time_step(options.time_step)?;
+        if k.n != k.ncols || m.n != m.ncols || k.n != m.n {
+            return Err(FemError::FieldLength {
+                key: "mass matrix",
+                expected: k.n,
+                found: m.n,
+            });
+        }
+        let n = k.n;
+        Integrator::build(k, m, (0..n).collect(), n, None, loads, options)
+    }
+
     fn build(
         k: CsrMatrix,
         m: CsrMatrix,
@@ -707,6 +726,11 @@ impl Integrator {
     /// on the transformation path all its unknowns (mesh, then six per rigid set).
     pub fn n_unknowns(&self) -> usize {
         self.n_full
+    }
+
+    /// The stiffness `K` the integrator was built on (reduced; for the negative-pivot count of the warping path).
+    pub(crate) fn stiffness(&self) -> &CsrMatrix {
+        &self.k
     }
 
     /// The four parameters `(alpha_m, alpha_f, beta, gamma)`.

@@ -138,6 +138,33 @@ impl Prestress {
         }
     }
 
+    /// The same pre-stress with the moment, shear-force and Wagner terms of the beam geometric stiffness: the local end
+    /// forces of every Beam2 element for the displacement `displacement` (one value per unknown of `model.dof_map`, the
+    /// static result the pre-stress comes from) and the Wagner coefficients `wagner = (beta_y, beta_z)` of the beam
+    /// sections (zero for sections with two axes of symmetry). Opt-in: a pre-stress without it has the geometric
+    /// stiffness.
+    pub fn with_beam_resultants(
+        &self,
+        model: &SolidModel,
+        displacement: &[f64],
+        wagner: [f64; 2],
+    ) -> Result<Prestress> {
+        let forces = crate::geometric_struct::beam_end_forces(model, displacement)?;
+        let mut out = self.clone();
+        out.beam_forces = Some(forces);
+        out.beam_wagner = wagner;
+        Ok(out)
+    }
+
+    /// The same pre-stress with the given local end forces of every element (zeros for elements other than Beam2) and the
+    /// Wagner coefficients (the end forces of the warping static solve). Opt-in, crate-internal.
+    pub(crate) fn with_beam_end_forces(&self, forces: Vec<[f64; 12]>, wagner: [f64; 2]) -> Prestress {
+        let mut out = self.clone();
+        out.beam_forces = Some(forces);
+        out.beam_wagner = wagner;
+        out
+    }
+
     /// The same pre-stress with the `t^2/12` rotation terms of the Shell4 and Shell3 geometric stiffness. Opt-in.
     pub fn with_shell_rotation_terms(&self) -> Prestress {
         let mut out = self.clone();

@@ -44,7 +44,8 @@
 //! ([`DirectHarmonicSolution`]). [`DirectHarmonic::response_with_base`] keeps refusing base motion on that path.
 
 use crate::assemble::{assemble_with, stiffness};
-use crate::constraint::prescribed_equations;
+use crate::constraint::{prescribed_equations, Prescribed};
+use crate::element::ElementState;
 use crate::error::invalid;
 use crate::error::OrBroken;
 use crate::error::{FemError, Result};
@@ -707,6 +708,125 @@ impl DirectHarmonic {
             geometric,
             on_transformation,
             false,
+        )
+    }
+
+    /// The direct harmonic solver about a nonlinear state: `A(omega) = K_T - omega^2 M + i omega (alpha M + beta K_T +
+    /// C_d)`, `K_T` the tangent of the driver at the displacement `u` and the element `states`
+    /// ([`crate::nonlinear::tangent`]), `M` the consistent mass, the Rayleigh damping and the dashpots of `options`.
+    /// The model check is the driver's (the transformation path and temperature loads are refused); the prescribed
+    /// equations of the model and of `prescribed` are held with zero increments (their values are not used; a
+    /// [`BaseMotion`] gives a harmonic increment there). Refused: a loss factor (key `"loss factor"`), a pre-stress
+    /// (key `"prestress"`: the state's stress is in `K_T`), a temperature (key `"temperature"`), a viscoelastic
+    /// material (key `"material"`), a tangent off the mass pattern (key `"pattern"`). [`DirectHarmonic::stress`] of
+    /// this solver is refused. At `u = 0` with the initial states the operator is that of [`DirectHarmonic::new`]
+    /// without a pre-stress.
+    pub fn about_state(
+        model: &SolidModel,
+        prescribed: &[Prescribed],
+        u: &[f64],
+        states: &[ElementState],
+        options: &DirectHarmonicOptions,
+    ) -> Result<DirectHarmonic> {
+        Self::about_state_with(model, prescribed, u, states, 0.0, &[], options)
+    }
+
+    /// [`DirectHarmonic::about_state`] with the driver's contributions: `K = K_T + K_c(u, lambda)`, the contributions'
+    /// tangents at the displacement `u` and `load_factor` (the triplets of [`crate::nonlinear::Contribution::add`], for
+    /// a [`crate::follower::FollowerPressure`] the symmetric part of its load stiffness) added to the driver's tangent
+    /// before the pattern test, in `A(omega)` and in the Rayleigh stiffness `beta K`. The factor is symmetric: where
+    /// the antisymmetric part of a follower load couples free unknowns the response is that of the symmetric
+    /// approximation. Contribution errors are keyed `"contribution"`. With no contribution it is
+    /// [`DirectHarmonic::about_state`] (the same operations).
+    pub fn about_state_with(
+        model: &SolidModel,
+        prescribed: &[Prescribed],
+        u: &[f64],
+        states: &[ElementState],
+        load_factor: f64,
+        contributions: &[&dyn crate::nonlinear::Contribution],
+        options: &DirectHarmonicOptions,
+    ) -> Result<DirectHarmonic> {
+        model.validate()?;
+        model.check_supported(crate::model::ElementScope::Nonlinear)?;
+        crate::nonlinear::check_driver_model(model)?;
+        if let Some((set, _)) = options.loss_factors.first() {
+            return Err(invalid(
+                "loss factor",
+                format!(
+                    "element set '{set}': the direct harmonic solve about a nonlinear state takes no loss factor \
+                     (ADR 0590 D2)"
+                ),
+            ));
+        }
+        if options.prestress.is_some() {
+            return Err(invalid(
+                "prestress",
+                "the direct harmonic solve about a nonlinear state takes the state's stress in its tangent; no \
+                 pre-stress is added (ADR 0590 D2)"
+                    .to_string(),
+            ));
+        }
+        if let Some(t) = options.temperature {
+            return Err(invalid(
+                "temperature",
+                format!(
+                    "temperature {t:e}: not read by the direct harmonic solve about a nonlinear state (ADR 0590 D2)"
+                ),
+            ));
+        }
+        if let Some((set, m)) = model.materials().iter().find(|(_, m)| is_viscoelastic(m)) {
+            return Err(invalid(
+                "material",
+                format!(
+                    "element set '{set}' carries a {} material: the direct harmonic solve about a nonlinear state takes \
+                     no complex modulus (ADR 0590 D2)",
+                    m.name()
+                ),
+            ));
+        }
+        finite_nonneg("damping", "resonance pivot threshold", options.resonance_pivot)?;
+        if !matches!(
+            options.factor,
+            DirectFactor::Envelope | DirectFactor::SupernodalNestedDissection
+        ) {
+            return Err(invalid(
+                "solver",
+                format!(
+                    "factor {:?}: the direct harmonic solve takes the envelope or the supernodal factor (ADR 0509)",
+                    options.factor
+                ),
+            ));
+        }
+        let rayleigh = options.rayleigh.unwrap_or((0.0, 0.0));
+        finite_nonneg("damping", "Rayleigh mass coefficient", rayleigh.0)?;
+        finite_nonneg("damping", "Rayleigh stiffness coefficient", rayleigh.1)?;
+        let fixed: Vec<(usize, f64)> = prescribed_equations(model, prescribed)?
+            .into_iter()
+            .map(|(eq, _)| (eq, 0.0))
+            .collect();
+        let mut k_total_m = crate::nonlinear::tangent(model, u, states, options.threads)?;
+        if !contributions.is_empty() {
+            // The contributions' tangents at the state.
+            let mut triplets = Vec::new();
+            let mut scratch = vec![0.0; u.len()];
+            for c in contributions {
+                c.add(u, load_factor, &mut scratch, &mut triplets)
+                    .map_err(|e| invalid("contribution", format!("contribution '{}': {e}", c.name())))?;
+            }
+            crate::nonlinear::add_triplets(&mut k_total_m, &triplets);
+        }
+        let mass_m = crate::mass::consistent(model, options.threads)?;
+        if mass_m.col != k_total_m.col || mass_m.row_ptr != k_total_m.row_ptr {
+            return Err(invalid(
+                "pattern",
+                "the tangent and the mass on different patterns".to_string(),
+            ));
+        }
+        let k_total = k_total_m.val.clone();
+        let k_parts: StiffnessParts = vec![(k_total_m.val.clone(), Damping::None)];
+        Self::finish(
+            model, options, rayleigh, &fixed, k_total_m, mass_m, k_parts, k_total, None, false, true,
         )
     }
 

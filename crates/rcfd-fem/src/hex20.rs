@@ -17,11 +17,12 @@
 use crate::builders::MidEdgeNode;
 use crate::error::invalid;
 use crate::error::OrBroken;
-use crate::error::{FemError, Result};
+use crate::error::{FemError, Result, SetKind};
+use crate::loads::NodalForceAt;
 use crate::mesh::{ElementKind, SolidMesh};
 use crate::quadrature;
-use rcfd_core::vec3::Vec3;
-use std::collections::{BTreeSet, HashMap};
+use rcfd_core::vec3::{cross, norm, Vec3};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 const REF: [[f64; 3]; 20] = [
     [-1.0, -1.0, -1.0],
@@ -201,6 +202,140 @@ pub fn face_rule() -> [([f64; 2], f64); 9] {
         }
     }
     out
+}
+
+fn face_coords(coords: &[Vec3]) -> Result<()> {
+    if coords.len() != 8 {
+        return Err(FemError::FieldLength {
+            key: "face coordinates",
+            expected: 8,
+            found: coords.len(),
+        });
+    }
+    if coords.iter().flatten().any(|c| !c.is_finite()) {
+        return Err(invalid("face coordinates", format!("{coords:?} is not finite")));
+    }
+    Ok(())
+}
+
+/// The consistent load `f_a = int N_a t dS` of an 8-node face with the given node positions: `t(x, a)` is the force per
+/// unit reference area at the point `x`, given the area vector density `a = x_u x x_v` (outward for a face of an element's
+/// local face list). Summed over [`face_rule`].
+pub fn face_load<T>(coords: &[Vec3], t: T) -> Result<[Vec3; 8]>
+where
+    T: Fn(Vec3, Vec3) -> Vec3,
+{
+    face_coords(coords)?;
+    let mut fe = [[0.0; 3]; 8];
+    for (uv, w) in face_rule() {
+        let (n, d) = face_shape_functions(uv);
+        let mut xu = [0.0; 3];
+        let mut xv = [0.0; 3];
+        let mut xq = [0.0; 3];
+        for ((xa, da), na) in coords.iter().zip(&d).zip(&n) {
+            for i in 0..3 {
+                xu[i] += xa[i] * da[0];
+                xv[i] += xa[i] * da[1];
+                xq[i] += xa[i] * na;
+            }
+        }
+        let tq = t(xq, cross(xu, xv));
+        if tq.iter().any(|c| !c.is_finite()) {
+            return Err(invalid("face load", format!("{tq:?} at {xq:?} is not finite")));
+        }
+        for (fa, na) in fe.iter_mut().zip(&n) {
+            for i in 0..3 {
+                fa[i] += w * na * tq[i];
+            }
+        }
+    }
+    Ok(fe)
+}
+
+/// The area of an 8-node face, the 3 x 3 Gauss sum of `|x_u x x_v|`.
+pub fn face_area(coords: &[Vec3]) -> Result<f64> {
+    face_coords(coords)?;
+    let mut area = 0.0;
+    for (uv, w) in face_rule() {
+        let (_, d) = face_shape_functions(uv);
+        let mut xu = [0.0; 3];
+        let mut xv = [0.0; 3];
+        for (xa, da) in coords.iter().zip(&d) {
+            for i in 0..3 {
+                xu[i] += xa[i] * da[0];
+                xv[i] += xa[i] * da[1];
+            }
+        }
+        area += w * norm(cross(xu, xv));
+    }
+    Ok(area)
+}
+
+fn set_loads<T>(mesh: &SolidMesh, set: &str, t: T) -> Result<Vec<NodalForceAt>>
+where
+    T: Fn(Vec3, Vec3) -> Vec3,
+{
+    let faces = mesh.surface_set(set).ok_or_else(|| FemError::UnknownSet {
+        kind: SetKind::Surface,
+        name: set.to_string(),
+    })?;
+    let mut acc: BTreeMap<usize, Vec3> = BTreeMap::new();
+    for &face in faces {
+        let kind = mesh.element_kind(face.element);
+        if kind != ElementKind::Hex20 {
+            return Err(FemError::UnsupportedKind {
+                block: mesh.block_of(face.element),
+                kind: kind.name(),
+                operation: "the Hex20 face loads",
+            });
+        }
+        let nodes = mesh.face_nodes(face);
+        let coords: Vec<Vec3> = nodes.iter().map(|&n| mesh.nodes()[n]).collect();
+        let fe = face_load(&coords, &t)?;
+        for (&node, fa) in nodes.iter().zip(&fe) {
+            let e = acc.entry(node).or_insert([0.0; 3]);
+            for i in 0..3 {
+                e[i] += fa[i];
+            }
+        }
+    }
+    Ok(acc.into_iter().map(|(n, f)| NodalForceAt::new(n, f)).collect())
+}
+
+fn finite(key: &'static str, v: &[f64]) -> Result<()> {
+    if v.iter().all(|c| c.is_finite()) {
+        Ok(())
+    } else {
+        Err(invalid(key, format!("{v:?} is not finite")))
+    }
+}
+
+/// The consistent nodal forces of a uniform pressure `p` (positive pressing on the solid, `t = -p n`) on the Hex20 faces of
+/// a surface set, one entry per node of the faces, sorted by node. A face of another kind is refused naming its block.
+pub fn pressure_loads(mesh: &SolidMesh, set: &str, p: f64) -> Result<Vec<NodalForceAt>> {
+    finite("pressure", &[p])?;
+    set_loads(mesh, set, |_, a| [-p * a[0], -p * a[1], -p * a[2]])
+}
+
+/// The consistent nodal forces of a uniform traction `t` (force per area) on the Hex20 faces of a surface set.
+pub fn traction_loads(mesh: &SolidMesh, set: &str, t: Vec3) -> Result<Vec<NodalForceAt>> {
+    finite("traction", &t)?;
+    set_loads(mesh, set, |_, a| {
+        let s = norm(a);
+        [t[0] * s, t[1] * s, t[2] * s]
+    })
+}
+
+/// The consistent nodal forces of a traction given by a function of position on the Hex20 faces of a surface set.
+pub fn traction_field_loads<F>(mesh: &SolidMesh, set: &str, t: F) -> Result<Vec<NodalForceAt>>
+where
+    F: Fn(Vec3) -> Vec3,
+{
+    set_loads(mesh, set, |x, a| {
+        let s = norm(a);
+        let v = t(x);
+        [v[0] * s, v[1] * s, v[2] * s]
+    })
 }
 
 // ---------------------------------------------------------------------------------------------------------------- upgrade

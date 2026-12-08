@@ -477,6 +477,11 @@ pub fn nodal_average(
 
 // -------------------------------------------------------------------------------------------------------------- invariants
 
+/// The Frobenius norm of the tensor of a Voigt stress, `sqrt(s_xx^2 + s_yy^2 + s_zz^2 + 2 (s_xy^2 + s_yz^2 + s_zx^2))`.
+pub fn tensor_norm(s: &[f64; 6]) -> f64 {
+    (s[0] * s[0] + s[1] * s[1] + s[2] * s[2] + 2.0 * (s[3] * s[3] + s[4] * s[4] + s[5] * s[5])).sqrt()
+}
+
 /// The von Mises stress `sqrt(((s_xx - s_yy)^2 + (s_yy - s_zz)^2 + (s_zz - s_xx)^2) / 2 + 3 (s_xy^2 + s_yz^2 + s_zx^2))`.
 pub fn von_mises(s: &[f64; 6]) -> f64 {
     let (a, b, c) = (s[0] - s[1], s[1] - s[2], s[2] - s[0]);

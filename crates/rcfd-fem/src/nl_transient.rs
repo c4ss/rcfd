@@ -1108,6 +1108,11 @@ impl Integrator {
         self.run_with(steps, &[])
     }
 
+    /// Advances one step.
+    pub fn step(&mut self) -> Result<StepReport> {
+        Ok(self.run_with(1, &[])?[0])
+    }
+
     /// Advances `steps` steps with extra driver contributions; refuses (before any step) a table that does not cover the
     /// run. A step that does not converge after the halvings returns the error with its times and leaves the state of
     /// the last converged step.

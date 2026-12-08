@@ -50,17 +50,71 @@
 // local constants and helpers sit next to the one statement that uses them
 #![allow(clippy::items_after_statements)]
 
+#[allow(
+    clippy::pedantic,
+    clippy::expect_used,
+    clippy::wildcard_enum_match_arm,
+    clippy::match_wildcard_for_single_variants,
+    clippy::too_many_lines,
+    clippy::cognitive_complexity
+)] // restored library-first module, not yet reworked to the strict set
+pub mod arclength;
 pub mod assemble;
 pub mod beam;
+#[allow(
+    clippy::pedantic,
+    clippy::expect_used,
+    clippy::wildcard_enum_match_arm,
+    clippy::match_wildcard_for_single_variants,
+    clippy::too_many_lines,
+    clippy::cognitive_complexity
+)] // restored library-first module, not yet reworked to the strict set
+pub mod beam_warping;
 pub mod buckling;
 pub mod builders;
 pub mod cms;
 pub mod constraint;
+#[allow(
+    clippy::pedantic,
+    clippy::expect_used,
+    clippy::wildcard_enum_match_arm,
+    clippy::match_wildcard_for_single_variants,
+    clippy::too_many_lines,
+    clippy::cognitive_complexity
+)] // restored library-first module, not yet reworked to the strict set
+pub mod contact;
 pub mod convert;
 pub mod cyclic;
 pub mod element;
 pub mod error;
+#[allow(
+    clippy::pedantic,
+    clippy::expect_used,
+    clippy::wildcard_enum_match_arm,
+    clippy::match_wildcard_for_single_variants,
+    clippy::too_many_lines,
+    clippy::cognitive_complexity
+)] // restored library-first module, not yet reworked to the strict set
+pub mod estimate;
 pub mod fatigue;
+#[allow(
+    clippy::pedantic,
+    clippy::expect_used,
+    clippy::wildcard_enum_match_arm,
+    clippy::match_wildcard_for_single_variants,
+    clippy::too_many_lines,
+    clippy::cognitive_complexity
+)] // restored library-first module, not yet reworked to the strict set
+pub mod follower;
+#[allow(
+    clippy::pedantic,
+    clippy::expect_used,
+    clippy::wildcard_enum_match_arm,
+    clippy::match_wildcard_for_single_variants,
+    clippy::too_many_lines,
+    clippy::cognitive_complexity
+)] // restored library-first module, not yet reworked to the strict set
+pub mod fracture;
 pub mod free_motions;
 pub mod geometric;
 pub mod geometric_struct;
@@ -110,6 +164,15 @@ pub mod shell3;
 pub mod shell_corot;
 pub mod solve;
 pub mod thermal;
+#[allow(
+    clippy::pedantic,
+    clippy::expect_used,
+    clippy::wildcard_enum_match_arm,
+    clippy::match_wildcard_for_single_variants,
+    clippy::too_many_lines,
+    clippy::cognitive_complexity
+)] // restored library-first module, not yet reworked to the strict set
+pub mod tie;
 pub mod transient;
 pub mod wedge;
 

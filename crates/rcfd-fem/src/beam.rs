@@ -638,6 +638,37 @@ pub fn element_resultant_geometric_stiffness(
     ))
 }
 
+/// The twelve local end forces `K_loc u_loc` of a beam element for its twelve global unknowns `ue`: the forces of the
+/// nodes on the element, in local axes.
+pub fn local_end_forces(
+    coords: &[Vec3],
+    section: &BeamSection,
+    orientation: Vec3,
+    material: &Material,
+    ue: &[f64],
+) -> Result<[f64; 12]> {
+    if ue.len() != 12 {
+        return Err(FemError::FieldLength {
+            key: "element unknowns",
+            expected: 12,
+            found: ue.len(),
+        });
+    }
+    let f = frame_of(coords, orientation)?;
+    let mut ul = [0.0; 12];
+    for b in 0..4 {
+        for k in 0..3 {
+            ul[3 * b + k] = (0..3).map(|c| f.axes[k][c] * ue[3 * b + c]).sum();
+        }
+    }
+    let kl = local_stiffness(f.length, section, material);
+    let mut out = [0.0; 12];
+    for (i, o) in out.iter_mut().enumerate() {
+        *o = (0..12).map(|j| kl.values()[i * 12 + j] * ul[j]).sum();
+    }
+    Ok(out)
+}
+
 fn check_stress(stress: &[f64; 6]) -> Result<()> {
     if stress.iter().any(|v| !v.is_finite()) {
         return Err(invalid(

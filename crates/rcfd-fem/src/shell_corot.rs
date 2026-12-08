@@ -693,6 +693,33 @@ pub fn model_strain_energy(
     }
 }
 
+#[allow(clippy::wildcard_enum_match_arm)] // a non-exhaustive error enum passes its other variants through
+fn locate(element: usize) -> impl Fn(FemError) -> FemError {
+    move |source| match source {
+        e @ FemError::Element { .. } => e,
+        other => FemError::Element {
+            element,
+            source: Box::new(other),
+        },
+    }
+}
+
+/// The internal force and the tangent of the shell element `element` of `model` at the element unknowns `ue`; errors are
+/// located (`FemError::Element`).
+pub fn element_force_and_tangent(model: &SolidModel, element: usize, ue: &[f64]) -> Result<(Vec<f64>, ElementMatrix)> {
+    let mesh = model.mesh();
+    if element >= mesh.n_elements() {
+        return Err(invalid(
+            "element",
+            format!("element {element} of {}", mesh.n_elements()),
+        ));
+    }
+    let materials = model.material_indices()?;
+    let coords: Vec<Vec3> = mesh.element_nodes(element).iter().map(|&n| mesh.nodes()[n]).collect();
+    model_force_and_tangent(mesh, element, &coords, &model.materials()[materials[element]].1, ue)
+        .map_err(locate(element))
+}
+
 /// The refusals of the Newton driver for a model with shells: the shell checks of the linear path
 /// ([`crate::shell::check_shell_model`]) and a shell element whose material is not `IsotropicElastic` (key
 /// `"nonlinear"`).
