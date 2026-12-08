@@ -799,7 +799,7 @@ fn flow(input: &Input) -> Report {
             r.message.clone(),
             match &r.fix {
                 Some(f) => format!("set {} to {}", f.path, f.value),
-                None => "change the setting the rule names (the F-240 rule set, rules/setup_rules.json)".into(),
+                None => "change the setting the rule names (the F-240 rule set in crates/rcfd-api/src/rules.rs)".into(),
             },
         );
         if let Some(f) = &r.fix {
