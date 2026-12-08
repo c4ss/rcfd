@@ -6,11 +6,11 @@
 //! numbers and `met` or `MISSED` before its one assertion.
 
 use rcfd_api::case::{Case, Diagnostic};
-use rcfd_api::features::{mesh_properties, Condition, Feature, FeatureRegistry, BUILTIN_REGISTRY};
-mod registry_switch;
+use rcfd_api::features::{
+    mesh_properties, switch_restore, switch_set, Condition, Feature, FeatureRegistry, BUILTIN_REGISTRY,
+};
 use rcfd_core::settings::SettingsTree;
 use rcfd_fv::FvGeometry;
-use registry_switch::{switch_restore, switch_set};
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};

@@ -5,10 +5,11 @@
 //! Helpers copied from `feature_registry_f1110.rs` (ADR 0963), which stays as it is. Each test prints its numbers and
 //! `met` or `MISSED` before its one assertion.
 
-use rcfd_api::features::{solid_settings, Condition, Feature, FeatureRegistry, Off, BUILTIN_REGISTRY};
-mod registry_switch;
+use rcfd_api::features::{
+    solid_settings, switch_restore, switch_set, table_switch_restore, table_switch_set, Condition, Feature,
+    FeatureRegistry, Off, BUILTIN_REGISTRY,
+};
 use rcfd_api::solid_case::SolidCase;
-use registry_switch::{switch_restore, switch_set, table_switch_restore, table_switch_set};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
