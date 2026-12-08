@@ -1,8 +1,10 @@
-// The view a client asked this Studio to show with `show_view` (`rcfd-view` 1, crates/rcfd-workspace/src/view.rs), as
-// the page holds it, and the decoders that turn `read_view`'s JSON into it. The engine validates the specification;
-// the decoders only give it its type, dropping what does not fit. Shared by the main process (which decodes) and the
-// page, so it uses neither Node nor DOM types.
+// The view a client asked this Studio to show with `show_view` (`rcfd-view` 1), as the page holds it, and the decoders
+// that turn `read_view`'s JSON into it. The panels' types are generated from the engine's (generated/view.ts, from
+// crates/rcfd-workspace/src/view/spec.rs); the engine validates the specification, the decoders only give it its type,
+// dropping what does not fit. Shared by the main process (which decodes) and the page, so it uses neither Node nor DOM
+// types.
 import { AXIS_NAMES, type Axis, type Cut } from './data.js';
+import type { PicturePanel, ViewPanel } from './generated/view.js';
 
 /** A derived picture a field view starts with (a picture panel's), its defaults filled in. */
 export type ViewPicture =
@@ -14,20 +16,18 @@ export type ViewPicture =
 /** A plot, monitor or field panel names a run, or a case whose newest run it follows. */
 export type Follows = { readonly run: string; readonly case?: undefined } | { readonly case: string; readonly run?: undefined };
 
-/** One panel of a view specification, as the engine validated it. */
-export type CanvasPanel = { readonly title?: string | undefined } & (
-  | { readonly kind: 'case'; readonly case: string }
-  | ({ readonly kind: 'mesh' } & ({ readonly mesh: string; readonly case?: undefined } | { readonly case: string; readonly mesh?: undefined }))
-  | { readonly kind: 'run'; readonly run: string }
-  | ({ readonly kind: 'plot' } & Follows)
-  | ({ readonly kind: 'monitor'; readonly monitor: string } & Follows)
-  | ({ readonly kind: 'field'; readonly field: string; readonly snapshot?: number | undefined } & Follows)
-  | { readonly kind: 'setting'; readonly case: string; readonly setting: string }
-  | { readonly kind: 'process'; readonly case: string }
-  | { readonly kind: 'picture'; readonly run: string; readonly field: string; readonly snapshot?: number | undefined; readonly picture: ViewPicture }
-  | { readonly kind: 'mesh_picture'; readonly mesh: string }
-  | { readonly kind: 'table'; readonly runs: readonly string[] }
-);
+type Of<K extends ViewPanel['kind']> = Readonly<Extract<ViewPanel, { kind: K }>>;
+type Following<P> = Omit<P, 'run' | 'case'> & Follows;
+
+/** One panel of a view specification, as the engine validated it: the engine's panel, with a mesh panel's mesh or case
+ * and a following panel's run or case as one of the two, and a picture panel's picture with its defaults. */
+export type CanvasPanel =
+  | Of<'case' | 'run' | 'table' | 'setting' | 'process' | 'mesh_picture'>
+  | (Omit<Of<'mesh'>, 'mesh' | 'case'> & ({ readonly mesh: string; readonly case?: undefined } | { readonly case: string; readonly mesh?: undefined }))
+  | Following<Of<'plot'>>
+  | Following<Of<'monitor'>>
+  | Following<Of<'field'>>
+  | (Readonly<Pick<PicturePanel, 'title' | 'run' | 'field' | 'snapshot'>> & { readonly kind: 'picture'; readonly picture: ViewPicture });
 
 /** A view specification `rcfd-view` version 1. */
 interface CanvasSpec {
@@ -109,6 +109,9 @@ const axis = (v: unknown): Axis | undefined => {
   const i = AXIS_NAMES.findIndex((a) => a === v);
   return i === 0 || i === 1 || i === 2 ? i : undefined;
 };
+/** An optional key is absent, not undefined. */
+const titled = (title: string | undefined): { title?: string } => (title === undefined ? {} : { title });
+const snapshotted = (snapshot: number | undefined): { snapshot?: number } => (snapshot === undefined ? {} : { snapshot });
 
 function follows(o: Obj): Follows | null {
   const run = str(o['run']);
@@ -134,7 +137,7 @@ function picture(o: Obj): ViewPicture | null {
   }
 }
 
-type Head = { readonly title: string | undefined };
+type Head = { title?: string };
 
 /** The decoder of each panel kind: the panel, or null when `o` does not have the keys of its kind. */
 const PANELS = new Map<unknown, (o: Obj, head: Head) => CanvasPanel | null>([
@@ -155,7 +158,7 @@ const PANELS = new Map<unknown, (o: Obj, head: Head) => CanvasPanel | null>([
     (o, head) => {
       const f = follows(o);
       const field = str(o['field']);
-      return f && field !== undefined ? { ...head, kind: 'field', field, snapshot: num(o['snapshot']), ...f } : null;
+      return f && field !== undefined ? { ...head, kind: 'field', field, ...snapshotted(num(o['snapshot'])), ...f } : null;
     },
   ],
   [
@@ -173,7 +176,7 @@ const PANELS = new Map<unknown, (o: Obj, head: Head) => CanvasPanel | null>([
       const run = str(o['run']);
       const field = str(o['field']);
       const p = picture(o);
-      return run !== undefined && field !== undefined && p ? { ...head, kind: 'picture', run, field, snapshot: num(o['snapshot']), picture: p } : null;
+      return run !== undefined && field !== undefined && p ? { ...head, kind: 'picture', run, field, ...snapshotted(num(o['snapshot'])), picture: p } : null;
     },
   ],
   ['mesh_picture', (o, head) => ifDefined(str(o['mesh']), (mesh) => ({ ...head, kind: 'mesh_picture', mesh }))],
@@ -185,7 +188,7 @@ const ifDefined = <T, R>(v: T | undefined, f: (v: T) => R): R | null => (v === u
 /** One panel, or null when it does not have the keys of its kind. */
 function decodePanel(v: unknown): CanvasPanel | null {
   const o = obj(v);
-  return o ? (PANELS.get(o['kind'])?.(o, { title: str(o['title']) }) ?? null) : null;
+  return o ? (PANELS.get(o['kind'])?.(o, titled(str(o['title']))) ?? null) : null;
 }
 
 /** A view specification, or null when it has no list of panels. */
