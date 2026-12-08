@@ -11,12 +11,12 @@
 //
 // Every control is an icon with its name as tooltip and accessible name; at rest the surfaces gain no chrome word
 // (a column head is the engine's equation name, a warning speaks as an exception).
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { BUDGET_KEYS, BUDGET_KIND, type BudgetKey, type BudgetsOutcome, type RunLog, type RunnerBudgets } from '../../shared/run.js';
 import { Button, IconButton, NumberField, Quiet, StateMark } from '../ui/index.js';
 import { IconToggle } from '../ui/IconToggle.js';
 import { useCommandHandlers } from '../commands/host.js';
-import { Traced, residualValue } from '../provenance/index.js';
+import { Traced, budgetInUse, budgetValue, openMember, residualValue } from '../provenance/index.js';
 import { openRunReport, runLog, runnerBudgets, setRunnerBudgets, undoRunnerBudgets } from '../workspace/door.js';
 import { draftOf, feedStep, typedIn, type Draft } from './budgetsFeed.js';
 import { clock } from './model.js';
@@ -94,7 +94,7 @@ function useRunLog(row: RunRow) {
   return { open, setOpen, log, error, reportError, read, openReport };
 }
 
-export function RunLogTools({ row }: { row: RunRow }) {
+export function RunLogTools({ row, extra }: { row: RunRow; extra?: ReactNode }) {
   const { open, setOpen, log, error, reportError, read, openReport } = useRunLog(row);
   const report = log?.report ?? null;
   useCommandHandlers({
@@ -124,6 +124,7 @@ export function RunLogTools({ row }: { row: RunRow }) {
             data-report={report.path}
           />
         )}
+        {extra}
       </div>
       {reportError && (
         <p className="rv-why rv-why--failed" role="alert" data-words="exception">
@@ -318,7 +319,13 @@ function useFeedEntry(fileChange: number, busy: boolean, h: ReturnType<typeof us
  * already read); another file, its values are shown (with nothing typed), or the panel says another writer changed it
  * (with values typed, which are kept). `data-file-change` is the number of the entry the panel has finished with.
  */
-export function BudgetsPanel({ onClose, fileChange = 0 }: { onClose: () => void; fileChange?: number }) {
+/** The project the budgets belong to: its folder and the engine's project server that answered, for their provenance. */
+export interface BudgetsProject {
+  readonly folder: string;
+  readonly engine: { readonly name: string; readonly version: string } | null;
+}
+
+export function BudgetsPanel({ onClose, fileChange = 0, project }: { onClose: () => void; fileChange?: number; project: BudgetsProject }) {
   const [note, setNote] = useState<Note | null>(null);
   const [busy, setBusy] = useState(false);
   const h = useHeldBudgets(setNote);
@@ -360,6 +367,7 @@ export function BudgetsPanel({ onClose, fileChange = 0 }: { onClose: () => void;
       data-file-change={handled}
       ref={panelRef}
       tabIndex={-1}
+      onClick={openMember}
       onKeyDown={(e) => {
         if (e.key === 'Escape') {
           e.stopPropagation();
@@ -369,7 +377,7 @@ export function BudgetsPanel({ onClose, fileChange = 0 }: { onClose: () => void;
     >
       <h2 className="rv-block-title sr-only">Runner budgets</h2>
       <BudgetsFile b={b} />
-      {draft && b && <BudgetFields b={b} draft={draft} onChange={h.setDraft} />}
+      {draft && b && <BudgetFields b={b} draft={draft} onChange={h.setDraft} project={project} />}
       {note && <BudgetsNote note={note} noteRef={noteRef} />}
       <div className="rv-budgets-actions">
         <Button variant="primary" onPress={() => void save()} isDisabled={busy || !changed || !b} data-budgets="write">
@@ -438,13 +446,22 @@ function BudgetsFile({ b }: { b: RunnerBudgets | null }) {
   );
 }
 
-function BudgetFields({ b, draft, onChange }: { b: RunnerBudgets; draft: Draft; onChange: (d: Draft) => void }) {
+function BudgetFields({ b, draft, onChange, project }: { b: RunnerBudgets; draft: Draft; onChange: (d: Draft) => void; project: BudgetsProject }) {
+  const { folder, engine } = project;
   return (
     <div className="rv-budgets-fields">
       {BUDGET_KEYS.map((k) => (
         <NumberField
           key={k}
-          label={<span data-words="data">{k}</span>}
+          // the key's name opens its number's provenance, the field by Ctrl+I (the number in use after it)
+          data-provenance={`budget:${k} budget-in-use:${k}`}
+          label={
+            <span data-words="data">
+              <Traced pkey={`budget:${k}`} subject={() => ({ kind: 'project', source: budgetValue({ folder, engine, key: k, path: b.path, hash: b.hash, exists: b.exists, inFile: b.values[k], typed: draft[k] }) })}>
+                {k}
+              </Traced>
+            </span>
+          }
           aria-label={k}
           value={draft[k]}
           onChange={(v) => onChange({ ...draft, [k]: v })}
@@ -457,7 +474,9 @@ function BudgetFields({ b, draft, onChange }: { b: RunnerBudgets; draft: Draft; 
               {b.inUse?.values[k] !== undefined && (
                 <>
                   {'; in use '}
-                  <span data-words="data">{b.inUse.values[k]}</span>
+                  <span data-words="data">
+                    <InUse b={b} k={k} project={project} />
+                  </span>
                 </>
               )}
               {'; empty: the runner’s default'}
@@ -467,5 +486,17 @@ function BudgetFields({ b, draft, onChange }: { b: RunnerBudgets; draft: Draft; 
         />
       ))}
     </div>
+  );
+}
+
+/** A budget the running runner uses, with its provenance (the runner's own record of it). */
+function InUse({ b, k, project }: { b: RunnerBudgets; k: BudgetKey; project: BudgetsProject }) {
+  const inUse = b.inUse;
+  const value = inUse?.values[k];
+  if (!inUse || value === undefined) return null;
+  return (
+    <Traced pkey={`budget-in-use:${k}`} subject={() => ({ kind: 'project', source: budgetInUse({ ...project, key: k, value, source: inUse.source, started: inUse.started }) })}>
+      {value}
+    </Traced>
   );
 }

@@ -34,7 +34,8 @@ import { pendingByRun, requestWords, withStartedRuns } from './control-model.js'
 import { RunBar, SelectedRunControls } from './RunControls.js';
 import type { RunRequest } from '../../shared/project.js';
 import { Provenance, reportValue, statusValue } from '../provenance/index.js';
-import { BUDGETS_FILE, BudgetsButton, BudgetsPanel, ResidualValue, RunLogTools, residualColumns } from './RunExtras.js';
+import { BUDGETS_FILE, BudgetsButton, BudgetsPanel, ResidualValue, residualColumns } from './RunExtras.js';
+import { HowItRanTools } from './HowItRan.js';
 import { SiteBadge } from './Sites.js';
 import type { RunSite } from '../../shared/sites.js';
 import { isOneOf } from '../../shared/json.js';
@@ -83,7 +84,7 @@ export function RunsView({ view, selected, onSelect, onOpenWorkspace }: RunsView
     <div className="rv">
       <section className="rv-list" aria-labelledby="rv-title">
         <RunBar view={view} onStarted={onSelect} lead={<BudgetsButton open={budgetsOpen} onChange={setBudgetsOpen} />} />
-        {budgetsOpen && <BudgetsPanel onClose={() => setBudgetsOpen(false)} fileChange={budgetsChange} />}
+        {budgetsOpen && <BudgetsPanel onClose={() => setBudgetsOpen(false)} fileChange={budgetsChange} project={view} />}
         <RunsTools view={view} all={all} table={table} />
         <RunsBody view={view} all={all} table={table} selected={selected} onSelect={onSelect} />
         <SkippedRuns view={view} />
@@ -373,7 +374,8 @@ function SelectedRun({
         </div>
       )}
       <SelectedRunControls view={view} row={row} onStarted={onSelect} />
-      <RunLogTools row={row} />
+      {/* Log and events, the report and How this ran: one row of icons */}
+      <HowItRanTools row={row} />
       <RunGrid row={row} />
       <WhySection row={row} />
       <HistorySection row={row} />
