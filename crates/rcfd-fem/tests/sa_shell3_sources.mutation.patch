@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test sa_shell3_sources sr1_shear_stiffness_is_mitc3_of_lee_bathe_with_lyly_stenberg_factor
+diff --git a/crates/rcfd-fem/src/shell3.rs b/crates/rcfd-fem/src/shell3.rs
+index 1231cbe..836fb00 100644
+--- a/crates/rcfd-fem/src/shell3.rs
++++ b/crates/rcfd-fem/src/shell3.rs
+@@ -532,7 +532,7 @@ fn shear_rows(
+ fn stabilised_shear(f: &Facet3, section: &SectionStiffness, alpha: f64) -> ShearStiffness {
+     let t = section.drilling[1];
+     let h = f.longest_edge;
+-    let s = t * t / (t * t + alpha * h * h);
++    let s = t * t / (t * t + alpha * h);
+     match section.shear {
+         ShearStiffness::Isotropic(d) => ShearStiffness::Isotropic(d * s),
+         ShearStiffness::Matrix(m) => ShearStiffness::Matrix([[m[0][0] * s, m[0][1] * s], [m[1][0] * s, m[1][1] * s]]),

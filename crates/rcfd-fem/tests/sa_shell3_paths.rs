@@ -10,15 +10,20 @@ use rcfd_core::vec3::{cross, norm, Vec3};
 use rcfd_fem::arclength::{trace, ArcLengthOptions, PathPoint};
 use rcfd_fem::assemble::stiffness;
 use rcfd_fem::builders::hex_box;
+use rcfd_fem::constraint::Prescribed;
+use rcfd_fem::damped::{damped_modes, DampedOptions};
 use rcfd_fem::free_motions::free_rigid_motions;
+use rcfd_fem::harmonic_direct::{DirectHarmonic, DirectHarmonicOptions};
 use rcfd_fem::loads::nodal_load_vector;
 use rcfd_fem::modal::{modal_analysis, ModalOptions};
-use rcfd_fem::mpc::{solve_static_mpc, ReferenceLoad};
+use rcfd_fem::mpc::{modal_analysis_mpc, solve_static_mpc, ReferenceLoad};
 use rcfd_fem::nl_transient::{Integrator as NlIntegrator, NlTransientOptions};
-use rcfd_fem::nonlinear::{solve, NewtonOptions};
+use rcfd_fem::nonlinear::{initial_states, solve, solve_in_time, NewtonOptions, TimeSteppingOptions};
 use rcfd_fem::solve::{solve_static, CgPreconditioner, StaticOptions, StaticSolver};
+use rcfd_fem::transient::{Integrator as LinIntegrator, TransientOptions};
 use rcfd_fem::{
-    BlockProperty, Constraint, ElasticSupport, ElementKind, LinearTerm, Load, Material, SolidMesh, SolidModel,
+    shell, shell3, BlockProperty, Constraint, ElasticSupport, ElementKind, FemError, LinearTerm, Load, Material,
+    SolidMesh, SolidModel,
 };
 use rcfd_linalg::amg_elastic::ElasticAmgSettings;
 use rcfd_linalg::eigen::ResidualTest;
@@ -521,6 +526,173 @@ fn amg() -> StaticOptions {
         tolerance: 1e-10,
         max_iterations: 100,
     })
+}
+
+/// The outcome of one entry path on a model, as `Ok(())` or the error.
+type Outcome = Result<(), FemError>;
+
+/// One entry path of RC1: its name, whether it takes the cyclic model, the call.
+type EntryPath = (&'static str, bool, Box<dyn Fn(&SolidModel) -> Outcome>);
+
+/// The entry paths of RC1 (D3).
+fn paths() -> Vec<EntryPath> {
+    vec![
+        (
+            "solve_static (default)",
+            false,
+            Box::new(|m| solve_static(m, &StaticOptions::default()).map(|_| ())),
+        ),
+        (
+            "modal_analysis",
+            false,
+            Box::new(|m| modal_analysis(m, &ModalOptions::new(2)).map(|_| ())),
+        ),
+        (
+            "nonlinear::initial_states",
+            false,
+            Box::new(|m| initial_states(m).map(|_| ())),
+        ),
+        (
+            "solve_static smoothed-aggregation CG",
+            false,
+            Box::new(|m| solve_static(m, &amg()).map(|_| ())),
+        ),
+        (
+            "check_supported",
+            false,
+            Box::new(|m| m.check_supported(rcfd_fem::model::ElementScope::Solids)),
+        ),
+        (
+            "transient::Integrator::new",
+            false,
+            Box::new(|m| LinIntegrator::new(m, &[], &TransientOptions::new(1e-3)).map(|_| ())),
+        ),
+        (
+            "damped::damped_modes",
+            false,
+            Box::new(|m| damped_modes(m, &DampedOptions::new(2)).map(|_| ())),
+        ),
+        (
+            "harmonic_direct::DirectHarmonic::new",
+            false,
+            Box::new(|m| DirectHarmonic::new(m, &DirectHarmonicOptions::new()).map(|_| ())),
+        ),
+        (
+            "nonlinear::solve_in_time",
+            false,
+            Box::new(|m| solve_in_time(m, &[], &[0.0, 1.0], &TimeSteppingOptions::new(f64::INFINITY)).map(|_| ())),
+        ),
+        (
+            "nl_transient::Integrator::new energy-momentum",
+            false,
+            Box::new(|m| NlIntegrator::new(m, &[], &NlTransientOptions::new(1e-3).energy_momentum()).map(|_| ())),
+        ),
+        (
+            "follower::tangent_modes",
+            false,
+            Box::new(|m| {
+                let states = initial_states(m)?;
+                let u = vec![0.0; m.dof_map().n_equations()];
+                let none: [Prescribed; 0] = [];
+                rcfd_fem::follower::tangent_modes(m, &none, &u, &states, 0.0, &[], &ModalOptions::new(1)).map(|_| ())
+            }),
+        ),
+        (
+            "mpc::solve_static_mpc cyclic",
+            true,
+            Box::new(|m| solve_static_mpc(m, &[], &[], &[], &StaticOptions::default()).map(|_| ())),
+        ),
+        (
+            "mpc::modal_analysis_mpc cyclic",
+            true,
+            Box::new(|m| modal_analysis_mpc(m, &[], &ModalOptions::new(2)).map(|_| ())),
+        ),
+        (
+            "cyclic::modal_analysis_harmonic",
+            true,
+            Box::new(|m| rcfd_fem::cyclic::modal_analysis_harmonic(m, &[], 0, &ModalOptions::new(2)).map(|_| ())),
+        ),
+    ]
+}
+
+/// The key of an `InvalidValue` (or of the source of an `Element`), else empty.
+fn key_of(e: &FemError) -> String {
+    match e {
+        FemError::InvalidValue { key, .. } => key.to_string(),
+        FemError::Element { source, .. } => format!("element: {}", key_of(source)),
+        _ => String::new(),
+    }
+}
+
+/// Whether the Shell3 outcome `s3` is consistent with the Shell4 outcome `s4` by the rule of D3.
+fn consistent(s4: &Outcome, s3: &Outcome) -> bool {
+    match (s4, s3) {
+        (Ok(()), Ok(())) => true,
+        (
+            Err(FemError::NotYetSupported {
+                item: i4,
+                variant: v4,
+                package: p4,
+                ..
+            }),
+            Err(FemError::NotYetSupported {
+                item: i3,
+                variant: v3,
+                package: p3,
+                ..
+            }),
+        ) if *p4 == shell::FOLLOW_UP => {
+            i4 == i3 && *p3 == shell3::FOLLOW_UP && (if *v4 == "Shell4" { *v3 == "Shell3" } else { v3 == v4 })
+        }
+        (Err(a), Err(b)) => std::mem::discriminant(a) == std::mem::discriminant(b) && key_of(a) == key_of(b),
+        _ => false,
+    }
+}
+
+/// RC1 and RC2 (D3), NC4.
+#[test]
+fn rc1_rc2_shell3_taken_where_shell4_is_taken() {
+    let mut c = Checks::new();
+    let (s4, s3) = (held_strip(false), held_strip(true));
+    let (c4, c3) = (cyclic_model(false), cyclic_model(true));
+    let (mut both_ok, mut both_err) = (0, 0);
+    let mut outcomes = Vec::new();
+    for (name, cyc, call) in paths() {
+        let (m4, m3) = if cyc { (&c4, &c3) } else { (&s4, &s3) };
+        let r4 = call(m4);
+        let r3 = call(m3);
+        match (&r4, &r3) {
+            (Ok(()), Ok(())) => both_ok += 1,
+            (Err(_), Err(_)) => both_err += 1,
+            _ => {}
+        }
+        c.holds(
+            &format!("RC1 {name}"),
+            consistent(&r4, &r3),
+            &format!("Shell4 {:?} / Shell3 {:?}", r4.as_ref().err(), r3.as_ref().err()),
+        );
+        outcomes.push((name, r4, r3));
+    }
+    c.holds(
+        "NC4 RC1 has rows taken by both and rows refused by both",
+        both_ok >= 1 && both_err >= 1,
+        &format!("{both_ok} taken, {both_err} refused"),
+    );
+    for row in [
+        "solve_static smoothed-aggregation CG",
+        "check_supported",
+        "mpc::solve_static_mpc cyclic",
+    ] {
+        let (_, r4, r3) = outcomes.iter().find(|(n, _, _)| *n == row).unwrap();
+        let ok4 = matches!(r4, Err(FemError::NotYetSupported { package, .. }) if *package == shell::FOLLOW_UP);
+        let ok3 = matches!(r3, Err(FemError::NotYetSupported { package, .. }) if *package == shell3::FOLLOW_UP);
+        c.holds(
+            &format!("RC2 N2 row '{row}' refused for both kinds"),
+            ok4 && ok3,
+            &format!("{r4:?} / {r3:?}"),
+        );
+    }
+    c.finish();
 }
 
 /// KM1 (D3): the three N2 rows taken for Shell3. A predicted miss: those rows refuse Shell4 too (D0); run once with

@@ -11,21 +11,41 @@ use rcfd_fem::constraint::{prescribed_equations, reduce, ReducedSystem};
 use rcfd_fem::loads::nodal_load_vector;
 use rcfd_fem::mesh::ElementKind;
 use rcfd_fem::recover::IntegrationPointField;
-use rcfd_fem::refine::residual_compensated;
+use rcfd_fem::refine::{dot2, residual_compensated, two_product, two_sum};
 use rcfd_fem::solve::{solve_static, solve_static_report, CgPreconditioner, StaticOptions, StaticSolver, REFINED_NAME};
 use rcfd_fem::{Constraint, FemError, LinearTerm, Load, Material, SolidModel, SolidResult};
 use rcfd_linalg::precond::IcOptions;
 use rcfd_linalg::skyline::SkylineLdlt;
+use rcfd_linalg::CsrMatrix;
 use std::time::Instant;
 mod common;
 use common::energy_defect;
 use common::residual_statistics;
 use common::ResidualStatistics;
 
+const SEED: u64 = 0xF455_0397;
 const KINDS: [ElementKind; 3] = [ElementKind::Tet4, ElementKind::Hex8, ElementKind::Tet10];
 const SLENDERNESS: [usize; 4] = [5, 10, 20, 40];
 const H: f64 = 0.2;
 const REPS: usize = 5;
+
+/// SplitMix64, a deterministic source only.
+struct Rng(u64);
+
+impl Rng {
+    fn next_u64(&mut self) -> u64 {
+        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        z ^ (z >> 31)
+    }
+    /// A uniform integer in `[-2^bits, 2^bits]`.
+    fn int(&mut self, bits: u32) -> i128 {
+        let span = (1u128 << (bits + 1)) + 1;
+        (self.next_u64() as u128 % span) as i128 - (1i128 << bits)
+    }
+}
 
 /// The cantilever of D4 (the same as `si_static_refinement_defaults.rs`).
 fn cantilever(kind: ElementKind, s: usize) -> SolidModel {
@@ -377,4 +397,84 @@ fn c6_refusals() {
         matches!(&e, FemError::Solver { reason, .. } if reason.contains("ADR 0397")),
         "{e}"
     );
+}
+
+fn naive_dot(x: &[f64], y: &[f64]) -> f64 {
+    x.iter().zip(y).map(|(a, b)| a * b).sum()
+}
+
+#[test]
+fn u1_u2_n3_compensated_kernels() {
+    // U1, crafted.
+    let t = 1.0 + 2f64.powi(-30);
+    let crafted: [(Vec<f64>, Vec<f64>, f64); 2] = [
+        (vec![1e16, 1.0, -1e16], vec![1.0, 1.0, 1.0], 1.0),
+        (vec![t, -1.0], vec![t, 1.0], 2f64.powi(-29) + 2f64.powi(-60)),
+    ];
+    let mut naive_wrong = 0;
+    for (x, y, exact) in &crafted {
+        assert_eq!(dot2(x, y).to_bits(), exact.to_bits(), "U1 crafted");
+        if naive_dot(x, y) != *exact {
+            naive_wrong += 1;
+        }
+    }
+    println!("U1 crafted exact; N3: plain dot wrong on {naive_wrong} of 2");
+    assert!(naive_wrong >= 1, "N3 (U1)");
+    // U1, random integer-valued pairs.
+    let mut rng = Rng(SEED);
+    for _ in 0..10_000 {
+        let (a, b) = (rng.int(60) as f64, rng.int(60) as f64);
+        let (s, e) = two_sum(a, b);
+        assert_eq!(s as i128 + e as i128, a as i128 + b as i128, "U1 two_sum {a} {b}");
+        let (a, b) = (rng.int(40) as f64, rng.int(40) as f64);
+        let (p, e) = two_product(a, b);
+        assert_eq!(p as i128 + e as i128, a as i128 * b as i128, "U1 two_product {a} {b}");
+    }
+    // U2: a random sparse integer system against the exact residual in i128.
+    let n = 200;
+    let mut trip = Vec::new();
+    for i in 0..n {
+        let mut cols = Vec::new();
+        while cols.len() < 10 {
+            let j = (rng.next_u64() % n as u64) as usize;
+            if !cols.contains(&j) {
+                cols.push(j);
+            }
+        }
+        for j in cols {
+            trip.push((i, j, rng.int(40) as f64));
+        }
+    }
+    let a = CsrMatrix::from_triplets(n, trip);
+    let x: Vec<f64> = (0..n).map(|_| rng.int(40) as f64).collect();
+    let mut b = vec![0.0; n];
+    let mut exact = vec![0i128; n];
+    let mut abs_sum = vec![0.0; n];
+    for i in 0..n {
+        let mut ax = 0i128;
+        for k in a.row_ptr[i]..a.row_ptr[i + 1] {
+            ax += a.val[k] as i128 * x[a.col[k]] as i128;
+            abs_sum[i] += (a.val[k] * x[a.col[k]]).abs();
+        }
+        b[i] = (ax + rng.int(20)) as f64;
+        exact[i] = b[i] as i128 - ax;
+    }
+    let r = residual_compensated(&a, &b, &x);
+    let mut rp = vec![0.0; n];
+    a.residual(&b, &x, &mut rp);
+    let u = f64::EPSILON / 2.0;
+    let gamma = 12.0 * u / (1.0 - 12.0 * u);
+    let (mut worst, mut plain_out) = (0.0f64, 0);
+    for i in 0..n {
+        let re = exact[i] as f64;
+        let bound = 2.0 * u * re.abs() + 2.0 * gamma * gamma * (b[i].abs() + abs_sum[i]);
+        let err = (r[i] - re).abs();
+        worst = worst.max(err / bound.max(f64::MIN_POSITIVE));
+        assert!(err <= bound, "U2 row {i}: {} against exact {re}, bound {bound:e}", r[i]);
+        if (rp[i] - re).abs() > bound {
+            plain_out += 1;
+        }
+    }
+    println!("U2: worst error / bound {worst:.3e}; N3: plain residual outside the bound on {plain_out} of {n} rows");
+    assert!(plain_out >= 1, "N3 (U2)");
 }

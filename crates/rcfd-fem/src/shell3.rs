@@ -965,6 +965,24 @@ where
     Ok(out)
 }
 
+/// The consistent nodal load of the membrane thermal strain `alpha dT (1, 1, 0)`, uniform through the thickness, of the
+/// temperature changes of the three nodes: `A B_m^T A_m alpha dT_mean (1, 1, 0)`. Refuses other than three temperatures
+/// and a material without a finite expansion coefficient.
+pub fn thermal_load_vector(
+    coords: &[Vec3],
+    thickness: f64,
+    material: &Material,
+    delta_t_nodal: &[f64],
+) -> Result<[f64; 18]> {
+    thermal_load_vector_with(
+        coords,
+        thickness,
+        material,
+        delta_t_nodal,
+        Shell3Membrane::ConstantStrain,
+    )
+}
+
 /// The consistent membrane thermal load for a membrane: `A B^T A_m alpha dT_mean (1, 1, 0)` with `B` the rows of
 /// [`thermal_load_vector`] for the constant-strain membrane and the mean (basic) rows for Allman's and the ANDES
 /// membrane, so that the free expansion is the discrete solution.

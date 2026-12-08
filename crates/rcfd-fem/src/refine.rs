@@ -31,6 +31,23 @@ pub fn two_product(a: f64, b: f64) -> (f64, f64) {
     (p, e)
 }
 
+/// The dot product `x . y` as if computed in twice the working precision and rounded once (Dot2 of Ogita, Rump and Oishi).
+/// Sequential, in index order. Empty vectors give 0.
+pub fn dot2(x: &[f64], y: &[f64]) -> f64 {
+    assert_eq!(x.len(), y.len(), "dot2: lengths");
+    if x.is_empty() {
+        return 0.0;
+    }
+    let (mut p, mut s) = two_product(x[0], y[0]);
+    for (&a, &b) in x.iter().zip(y).skip(1) {
+        let (h, r) = two_product(a, b);
+        let (pn, q) = two_sum(p, h);
+        p = pn;
+        s += q + r;
+    }
+    p + s
+}
+
 /// `r = b - A x`, each row as the compensated dot product of `(b_i, -a_i1,..., -a_in)` with `(1, x_1,..., x_n)`; rows
 /// in order, no threads.
 pub fn residual_compensated(a: &CsrMatrix, b: &[f64], x: &[f64]) -> Vec<f64> {
@@ -67,4 +84,14 @@ fn norm2(v: &[f64]) -> f64 {
 }
 
 #[cfg(test)]
-mod tests {}
+mod tests {
+    use super::*;
+
+    #[test]
+    fn exact_cases() {
+        assert_eq!(dot2(&[1e16, 1.0, -1e16], &[1.0, 1.0, 1.0]), 1.0);
+        let t = 1.0 + 2f64.powi(-30);
+        assert_eq!(dot2(&[t, -1.0], &[t, 1.0]), 2f64.powi(-29) + 2f64.powi(-60));
+        assert_eq!(two_sum(1.0, 1e-20), (1.0, 1e-20));
+    }
+}
