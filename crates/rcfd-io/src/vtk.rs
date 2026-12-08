@@ -251,6 +251,28 @@ pub fn write_vtp(path: impl AsRef<Path>, mesh: &Mesh, patch: &str, fields: &[Vtk
     std::fs::write(path, vtp_string(mesh, patch, fields)?).map_err(|e| Error::Io(e.to_string()))
 }
 
+/// Parallel `.pvtu` header referencing piece files (relative paths).
+/// `arrays` lists `(name, components)` of the cell arrays present in every piece.
+pub fn pvtu_string(pieces: &[String], arrays: &[(String, usize)]) -> String {
+    let mut o = String::from("<?xml version=\"1.0\"?>\n<VTKFile type=\"PUnstructuredGrid\" version=\"1.0\" byte_order=\"LittleEndian\">\n<PUnstructuredGrid GhostLevel=\"0\">\n");
+    o.push_str("<PPoints>\n<PDataArray type=\"Float64\" Name=\"Points\" NumberOfComponents=\"3\"/>\n</PPoints>\n");
+    if !arrays.is_empty() {
+        o.push_str("<PCellData>\n");
+        for (n, c) in arrays {
+            let _ = writeln!(
+                o,
+                "<PDataArray type=\"Float64\" Name=\"{n}\" NumberOfComponents=\"{c}\"/>"
+            );
+        }
+        o.push_str("</PCellData>\n");
+    }
+    for p in pieces {
+        let _ = writeln!(o, "<Piece Source=\"{p}\"/>");
+    }
+    o.push_str("</PUnstructuredGrid>\n</VTKFile>\n");
+    o
+}
+
 /// ParaView time-series collection (`.pvd`).
 #[derive(Debug, Clone, Default)]
 pub struct PvdSeries {
@@ -634,6 +656,55 @@ mod tests {
                 assert!(rcfd_core::vec3::dot(normal, out) > 0.0, "cell {c}");
             }
         }
+    }
+
+    #[test]
+    fn vtp_patch_pvd_pvtu_and_legacy() {
+        let m = cavity_2d(4, 1.0).unwrap();
+        let lid = m.patch("lid").unwrap();
+        let shear: Vec<f64> = (0..lid.size).map(|i| i as f64 * 0.5).collect();
+        let xml = vtp_string(
+            &m,
+            "lid",
+            &[VtkField {
+                name: "wallShear",
+                values: VtkValues::Scalar(&shear),
+            }],
+        )
+        .unwrap();
+        assert!(xml.contains("NumberOfPolys=\"4\""));
+        assert_eq!(parse_f64(array_text(&xml, "wallShear")), shear);
+        assert!(vtp_string(&m, "nope", &[]).is_err());
+        assert!(vtp_string(
+            &m,
+            "lid",
+            &[VtkField {
+                name: "bad",
+                values: VtkValues::Scalar(&[1.0])
+            }]
+        )
+        .is_err());
+
+        let mut pvd = PvdSeries::new();
+        pvd.add(0.0, "case_0.vtu");
+        pvd.add(0.5, "case_1.vtu");
+        let x = pvd.to_xml();
+        assert!(x.contains("timestep=\"0.5\"") && x.contains("file=\"case_1.vtu\""));
+
+        let px = pvtu_string(&["a.vtu".into(), "b.vtu".into()], &[("p".into(), 1), ("U".into(), 3)]);
+        assert!(px.matches("<Piece Source").count() == 2 && px.contains("Name=\"U\" NumberOfComponents=\"3\""));
+
+        let p: Vec<f64> = (0..m.n_cells()).map(|i| i as f64).collect();
+        let legacy = legacy_vtk_string(
+            &m,
+            &[VtkField {
+                name: "p",
+                values: VtkValues::Scalar(&p),
+            }],
+        )
+        .unwrap();
+        assert!(legacy.starts_with("# vtk DataFile Version 4.2"));
+        assert!(legacy.contains("CELL_TYPES 16") && legacy.contains("SCALARS p double 1"));
     }
 
     #[test]

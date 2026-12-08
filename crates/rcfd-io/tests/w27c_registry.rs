@@ -1,5 +1,46 @@
 //! Wave 27C (ADR 0051) registered checks R1 and R2.
 use rcfd_io::nastran::*;
+use rcfd_io::registry::{self, Status};
+
+#[test]
+fn r1_every_supported_format_has_a_passing_conformance_case() {
+    let all = registry::all();
+    let mut names: Vec<&str> = all.iter().map(|i| i.name).collect();
+    let supported: Vec<_> = all.iter().filter(|i| i.status == Status::Supported).collect();
+    names.sort_unstable();
+    names.dedup();
+    assert_eq!(names.len(), all.len(), "duplicate names");
+    assert!(supported.len() >= 10);
+    for (name, r) in registry::run_all() {
+        eprintln!(
+            "W27C R1 {name}: {}",
+            if r.is_ok() {
+                "pass".to_string()
+            } else {
+                format!("{r:?}")
+            }
+        );
+        assert!(r.is_ok(), "{name}: {r:?}");
+    }
+    for n in ["cgns", "hdf5"] {
+        let i = all.iter().find(|i| i.name == n).unwrap();
+        match i.status {
+            Status::NotSupported(why) => assert!(!why.is_empty()),
+            Status::Supported => panic!("{n} must be listed as not supported"),
+        }
+        assert!(registry::conformance_for(n).unwrap_err().contains(n));
+    }
+    assert!(registry::conformance_for("nope").unwrap_err().contains("nope"));
+}
+
+#[test]
+fn r1_tampered_data_fails_with_the_format_name() {
+    for n in ["vtu", "stl", "tecplot", "ensight", "nastran_deck"] {
+        let e = registry::conformance_with(n, true).expect_err(n);
+        eprintln!("W27C R1 tampered {n}: {e}");
+        assert!(e.contains(n), "{e}");
+    }
+}
 
 fn sample_deck() -> Deck {
     Deck {

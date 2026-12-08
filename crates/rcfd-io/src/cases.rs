@@ -82,6 +82,43 @@ pub struct CaseDef {
 }
 
 impl CaseDef {
+    /// Absolute paths of the reference files.
+    pub fn reference_paths(&self) -> Vec<PathBuf> {
+        self.reference.files.iter().map(|f| self.dir.join(f)).collect()
+    }
+
+    /// Read a numeric CSV reference file (header row required) into columns.
+    pub fn read_csv(&self, file: &str) -> Result<(Vec<String>, Vec<Vec<f64>>)> {
+        let text = std::fs::read_to_string(self.dir.join(file))?;
+        let mut lines = text.lines().filter(|l| !l.trim().is_empty());
+        let header: Vec<String> = lines
+            .next()
+            .ok_or_else(|| Error::Io(format!("{file}: empty")))?
+            .split(',')
+            .map(|s| s.trim().to_string())
+            .collect();
+        let mut cols = vec![Vec::new(); header.len()];
+        for (n, l) in lines.enumerate() {
+            let cells: Vec<&str> = l.split(',').collect();
+            if cells.len() != header.len() {
+                return Err(Error::Io(format!(
+                    "{file}: row {} has {} fields, expected {}",
+                    n + 2,
+                    cells.len(),
+                    header.len()
+                )));
+            }
+            for (c, v) in cols.iter_mut().zip(cells) {
+                c.push(
+                    v.trim()
+                        .parse::<f64>()
+                        .map_err(|_| Error::Io(format!("{file}: row {}: '{v}' is not a number", n + 2)))?,
+                );
+            }
+        }
+        Ok((header, cols))
+    }
+
     /// Build the case mesh. For generators that take a list of resolutions
     /// (`cavity_2d`) `level` selects the entry; otherwise it is ignored.
     pub fn generate_mesh(&self, level: usize) -> Result<Mesh> {
@@ -252,6 +289,52 @@ mod tests {
 
     fn registry() -> Registry {
         Registry::load(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../cases")).unwrap()
+    }
+
+    #[test]
+    fn lists_required_cases() {
+        let r = registry();
+        let ids: Vec<&str> = r.list().iter().map(|c| c.id.as_str()).collect();
+        for want in [
+            "cavity",
+            "backward_step",
+            "channel",
+            "flat_plate",
+            "naca0012",
+            "heated_cavity",
+        ] {
+            assert!(ids.contains(&want), "missing case {want}: {ids:?}");
+        }
+        for c in r.list() {
+            assert!(!c.reference.citation.is_empty() && !c.title.is_empty(), "{}", c.id);
+            assert!(!c.roadmap.is_empty(), "{}", c.id);
+            for p in c.reference_paths() {
+                assert!(p.is_file(), "{}: missing reference file {}", c.id, p.display());
+            }
+        }
+    }
+
+    #[test]
+    fn reference_data_is_well_formed_and_sane() {
+        let r = registry();
+        let cav = r.get("cavity").unwrap();
+        let (h, cols) = cav.read_csv("reference/ghia1982_u_centerline.csv").unwrap();
+        assert_eq!(h, vec!["y", "u_Re100", "u_Re400", "u_Re1000"]);
+        assert_eq!(cols[0].len(), 17);
+        for c in &cols[1..] {
+            assert_eq!(c[0], 1.0); // lid velocity at y = 1
+            assert_eq!(*c.last().unwrap(), 0.0); // no slip at y = 0
+        }
+        // y decreasing from 1 to 0
+        assert!(cols[0].windows(2).all(|w| w[0] > w[1]));
+        // known extrema: the Re=1000 profile reaches about -0.383 near y = 0.17
+        let min = cols[3].iter().cloned().fold(f64::INFINITY, f64::min);
+        assert!((min + 0.38289).abs() < 1e-9);
+        let hc = r.get("heated_cavity").unwrap();
+        let (_, c) = hc.read_csv("reference/devahldavis1983.csv").unwrap();
+        assert!(c[1].windows(2).all(|w| w[1] > w[0]), "Nusselt number grows with Ra");
+        assert!(c[2].iter().zip(&c[1]).all(|(max, avg)| max > avg));
+        assert!(hc.read_csv("nope.csv").is_err());
     }
 
     #[test]

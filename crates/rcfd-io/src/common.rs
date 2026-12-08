@@ -31,6 +31,14 @@ impl SurfaceImport {
             .map(|(i, n)| (i as u32, n.clone()))
             .collect()
     }
+
+    /// Triangles of one patch as coordinate triples.
+    pub fn patch_triangles(&self, tag: u32) -> Vec<[Vec3; 3]> {
+        (0..self.surface.n_tris())
+            .filter(|&i| self.surface.tags[i] == tag)
+            .map(|i| self.surface.tri_points(i))
+            .collect()
+    }
 }
 
 /// Factor from a length unit to metres (`"m"`, `"mm"`, `"cm"`, `"in"`, `"ft"`, ...), parsed by

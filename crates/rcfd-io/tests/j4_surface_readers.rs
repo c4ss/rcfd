@@ -7,7 +7,9 @@ use rcfd_io::common::SurfaceImport;
 use rcfd_io::gltf;
 use rcfd_io::guard::fuzz_no_panic;
 use rcfd_io::obj::{self, ObjOptions, ObjPatches};
-use rcfd_mesh::surface::{diagnose, DiagOptions, TriSurface};
+use rcfd_io::registry::{self, Status};
+use rcfd_io::stl::{self, StlSolid};
+use rcfd_mesh::surface::{box_surface, diagnose, icosphere, DiagOptions, TriSurface};
 use serde_json::{json, Value};
 use std::fmt::Write as _;
 
@@ -803,7 +805,99 @@ fn r9_no_panic_on_prefixes_and_mutations() {
 
 // ---- R10: round trips ------------------------------------------------------------------------------------------------
 
+fn write_obj(s: &TriSurface, names: &[&str]) -> String {
+    let mut o = String::new();
+    for p in &s.points {
+        let _ = writeln!(o, "v {:?} {:?} {:?}", p[0], p[1], p[2]);
+    }
+    for (k, name) in names.iter().enumerate() {
+        let _ = writeln!(o, "o {name}");
+        for (t, &tag) in s.tris.iter().zip(&s.tags) {
+            if tag as usize == k {
+                let _ = writeln!(o, "f {} {} {}", t[0] + 1, t[1] + 1, t[2] + 1);
+            }
+        }
+    }
+    o
+}
+
+fn two_patch_surface() -> TriSurface {
+    let mut s = box_surface([0.0, 0.0, 0.0], [2.0, 1.0, 1.0], [2, 1, 1]);
+    let mut b = icosphere(0.3, 1);
+    for p in &mut b.points {
+        p[0] += 5.0;
+    }
+    b.set_tag(1);
+    s.append(&b);
+    s
+}
+
+#[test]
+fn r10_round_trips() {
+    // (a) OBJ, bit exact
+    let s = two_patch_surface();
+    let back = obj::read_bytes(write_obj(&s, &["box", "sphere"]).as_bytes(), "m", &m()).unwrap();
+    assert_eq!(back.patches, ["box", "sphere"]);
+    assert_eq!(back.surface, s, "OBJ round trip");
+    eprintln!(
+        "J4 R10a {} points, {} triangles, notes {:?}",
+        s.points.len(),
+        s.n_tris(),
+        back.notes
+    );
+
+    // (b) GLB of the box part (dyadic coordinates are exact in f32)
+    let bx = box_surface([0.0, 0.0, 0.0], [2.0, 1.0, 1.0], [2, 1, 1]);
+    let mut g = Gb::default();
+    let p = g.positions(&bx.points);
+    let idx: Vec<usize> = bx.tris.iter().flatten().copied().collect();
+    let i = g.indices(&idx, 5125);
+    let r = read_g(&glb(
+        &g.doc(one_mesh(p, Some(i)), json!([{"mesh": 0, "name": "box"}])),
+        &g.bin,
+    ))
+    .unwrap();
+    assert_eq!(r.patches, ["box"]);
+    assert_eq!(r.surface, bx, "GLB round trip");
+
+    // (c) OBJ import -> one StlSolid per patch -> ASCII STL -> STL reader
+    let mut text = String::new();
+    for (k, name) in back.patches.iter().enumerate() {
+        let triangles = back.patch_triangles(k as u32);
+        let stored_normals = triangles
+            .iter()
+            .map(|t| rcfd_core::vec3::unit(tri_normal(*t)))
+            .collect();
+        let solid = StlSolid {
+            name: name.clone(),
+            triangles,
+            stored_normals,
+        };
+        text += &stl::write_ascii(&solid).unwrap();
+    }
+    let solids = stl::read_bytes(text.as_bytes()).unwrap();
+    assert_eq!(solids.len(), 2);
+    for (k, sol) in solids.iter().enumerate() {
+        assert_eq!(sol.name, back.patches[k]);
+        assert_eq!(sol.triangles, back.patch_triangles(k as u32), "STL solid {k}");
+    }
+}
+
 // ---- R12: registry ---------------------------------------------------------------------------------------------------
+
+#[test]
+fn r12_registry_cases() {
+    let all = registry::all();
+    for n in ["obj", "gltf"] {
+        let i = all.iter().find(|i| i.name == n).expect(n);
+        assert_eq!(i.status, Status::Supported);
+        registry::conformance_for(n).unwrap();
+        let e = registry::conformance_with(n, true).unwrap_err();
+        eprintln!("J4 R12 tampered {n}: {e}");
+        assert!(e.contains(n), "{e}");
+    }
+    assert!(all.iter().any(|i| i.extensions.contains(&".glb")));
+}
 
 #[test]
 fn read_file_resolves_sidecar_in_the_folder() {
