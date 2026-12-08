@@ -35,6 +35,9 @@ test.skip(!mcp, NO_MCP);
 test.skip(!runnerExe, NO_RUNNER);
 test.describe.configure({ mode: 'serial' });
 
+/** The quick-start run of cases/cavity-re100.toml with saved fields (24 snapshots, every 5 iterations). */
+const CAVITY = 'r-20261028T152641-f8c2';
+
 let dir = '';
 let quick = '';
 let other = '';
@@ -156,6 +159,33 @@ test('a run started from the window shows its provenance and the command that re
   await page.keyboard.press('Escape');
   await expect(d).toHaveCount(0);
   await expect(runTrigger).toBeFocused();
+});
+
+test('How this ran: the launch record as the runner wrote it, the build and the rerun command; one icon at rest', async () => {
+  const { page } = studio!;
+  await expect(aside(page)).toHaveAttribute('data-run', runA);
+  const toggle = aside(page).getByRole('button', { name: `How ${runA} ran` });
+  // G22: one icon, its name the tooltip, no words at rest
+  await expect(toggle).toHaveText('');
+  await expect(aside(page).getByRole('region', { name: `How ${runA} ran` })).toHaveCount(0);
+  await press(toggle);
+  const how = aside(page).getByRole('region', { name: `How ${runA} ran` });
+  await expect(how).toBeVisible();
+  const launch = JSON.parse(await readFile(path.join(quick, 'runs', runA, 'launch.json'), 'utf8')) as {
+    argv: string[];
+    cwd: string;
+    solver: { path: string; version: string | null; build: { exe_hash: string | null; git_rev: string | null } };
+  };
+  await expect(fact(how, 'Command')).toHaveText(shellLine(launch.argv), { timeout: 10_000 });
+  await expect(fact(how, 'Folder')).toHaveText(launch.cwd);
+  expect(launch.solver.build.exe_hash).toMatch(/^fnv64:[0-9a-f]{16}$/);
+  await expect(fact(how, 'Build')).toContainText(launch.solver.build.exe_hash!);
+  await expect(fact(how, 'Rerun')).toHaveText(shellLine(['rcfd-runner', 'rerun', runA, '--project', quick]));
+  await shot(page, '09-how-this-ran');
+  await how.getByRole('button', { name: 'Copy rerun command' }).click();
+  expect(await clipboard(studio!)).toBe(shellLine(['rcfd-runner', 'rerun', runA, '--project', quick]));
+  await press(toggle);
+  await expect(how).toHaveCount(0);
 });
 
 test('G17: the copied command, run from a shell in another project, gives the same results bit for bit', async () => {
@@ -292,6 +322,106 @@ test('the palette: Copy reproduce command asks which run and copies its command;
   await expect(d).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(d).toHaveCount(0);
+});
+
+test('the workspace: residual values, the monitor readout, the counter and the numbers open their provenance', async () => {
+  test.setTimeout(90_000);
+  const { page } = studio!;
+  await page.getByRole('tab', { name: 'Workspace' }).click();
+  await page.getByRole('listbox', { name: 'Runs of the project' }).locator(`[data-run="${CAVITY}"]`).click();
+  await expect(page.locator('.ws')).toHaveAttribute('data-run', CAVITY);
+  // the run's stops must be loaded before the keys move along them (the scrubber ignores keys while it has none)
+  await expect(page.locator('.ws')).toHaveAttribute('data-snapshot', /^\d+$/);
+  const slider = page.getByRole('slider', { name: /^Time of / });
+  await slider.focus();
+  await page.keyboard.press('Home');
+  for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowRight');
+  const step = Number(await page.locator('.ws').getAttribute('data-step'));
+  const snapshot = Number(await page.locator('.ws').getAttribute('data-snapshot'));
+  // Ctrl+I on the scrubber opens the snapshot counter
+  await page.keyboard.press('Control+i');
+  const c = dialogOf(page, 'Provenance of snapshot');
+  await expect(c).toBeVisible();
+  await expect(fact(c, 'File')).toHaveText(`runs/${CAVITY}/fields/store.rts`);
+  await expect(fact(c, 'Snapshot')).toHaveText(new RegExp(`^${snapshot + 1} of \\d+, step ${step}`));
+  await page.keyboard.press('Escape');
+  // the monitor readout: lid_drag with its unit from output/monitors.json, its exact value
+  const line = (await readFile(path.join(quick, 'runs', CAVITY, 'residuals.jsonl'), 'utf8'))
+    .split('\n')
+    .filter((l) => l.trim() !== '')
+    .map((l) => JSON.parse(l) as { step: number; monitors: Record<string, number> })
+    .find((l) => l.step === step)!;
+  const monitor = page.locator('.tp-readout-value').getByRole('button', { name: /^Provenance of lid_drag: .* N$/ });
+  await expect(monitor).toHaveCount(1);
+  await quietAtRest(monitor, (await page.locator('.tp-readout-value').textContent())!);
+  await shot(page, '05-workspace-at-rest');
+  await press(monitor);
+  const m = dialogOf(page, 'Provenance of lid_drag');
+  await expect(fact(m, 'Unit')).toHaveText(`N, runs/${CAVITY}/output/monitors.json`);
+  await expect(fact(m, 'Value')).toContainText(String(line.monitors['lid_drag']));
+  await expect(fact(m, 'File')).toHaveText(`runs/${CAVITY}/residuals.jsonl`);
+  await expect(fact(m, 'Engine')).toHaveText('rcfd 0.1.0');
+  await expect(fact(m, 'Snapshot')).toHaveText(new RegExp(`^${snapshot + 1} of \\d+, step ${step}`));
+  await shot(page, '06-monitor-provenance');
+  await page.keyboard.press('Escape');
+  await expect(monitor).toBeFocused();
+  // the residual values: the engine's empty unit is said to be empty
+  const resid = page.locator('.tp-resid-value').getByRole('button', { name: /^Provenance of / });
+  expect(await resid.count()).toBeGreaterThan(0);
+  await press(resid.first());
+  await expect(fact(page.getByRole('dialog'), 'Unit')).toHaveText(/^none, empty in runs\/.*\/output\/monitors\.json$/);
+  await page.keyboard.press('Escape');
+  // the workspace's numbers
+  const grid = page.locator('.ws-numbers');
+  for (const q of [/^Provenance of (iterations|steps): /, /^Provenance of snapshots stored: /, /^Provenance of residual lines: /, /^Provenance of step: /]) {
+    await expect(grid.getByRole('button', { name: q })).toHaveCount(1);
+  }
+});
+
+test('the field readout: Ctrl+I on the field view opens the value at the centre, its unit as store.rts gives it', async () => {
+  test.setTimeout(60_000);
+  const { page } = studio!;
+  const frame = page.locator('.fv-frame');
+  await expect(frame).toHaveAttribute('data-ready', '', { timeout: 20_000 });
+  await frame.focus();
+  await page.keyboard.press('ArrowLeft');
+  const out = page.locator('.fv-readout-value');
+  await expect(out).toBeVisible();
+  const text = (await out.textContent())!;
+  await page.keyboard.press('Control+i');
+  const d = page.getByRole('dialog', { name: /^Provenance of / });
+  await expect(d).toBeVisible();
+  await expect(fact(d, 'File')).toHaveText(`runs/${CAVITY}/fields/store.rts`);
+  await expect(fact(d, 'Value')).toContainText(text);
+  await expect(fact(d, 'Cell')).toHaveText(await out.getAttribute('data-cell') as string);
+  await expect(fact(d, 'Unit')).toHaveText(/store\.rts \(the field’s unit\)$/);
+  await shot(page, '07-field-provenance');
+  await page.keyboard.press('Escape');
+  await expect(d).toHaveCount(0);
+});
+
+test('the field caption: its step and its time open their provenance (Enter, click), the time’s unit as run_status names it', async () => {
+  const { page } = studio!;
+  const caption = page.locator('.ws .fv-caption');
+  const step = caption.getByRole('button', { name: /^Provenance of step: \d+$/ });
+  await expect(step).toHaveCount(1);
+  await quietAtRest(step, /^\d+$/);
+  const shownStep = (await step.textContent())!;
+  await press(step);
+  const d = dialogOf(page, 'Provenance of step');
+  await expect(fact(d, 'File')).toHaveText(`runs/${CAVITY}/fields/store.rts`);
+  await expect(fact(d, 'Snapshot')).toHaveText(new RegExp(`^\\d+ of \\d+, step ${shownStep}`));
+  await expect(fact(d, 'Engine')).toHaveText('rcfd 0.1.0');
+  await page.keyboard.press('Escape');
+  await expect(step).toBeFocused();
+  const time = caption.getByRole('button', { name: /^Provenance of time: / });
+  await time.click();
+  const t = dialogOf(page, 'Provenance of time');
+  // ADR 0734 P2: store.rts keeps its bytes; the unit is the one run_status names
+  await expect(fact(t, 'Unit')).toHaveText('s, time_unit of run_status (simulated time; 0 for a steady run)');
+  await shot(page, '08-caption-provenance');
+  await page.keyboard.press('Escape');
+  await expect(t).toHaveCount(0);
 });
 
 test('Rerun as it ran: start_run from_run on the selected run; the new run’s record names the run it reruns', async () => {

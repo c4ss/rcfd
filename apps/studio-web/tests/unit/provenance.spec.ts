@@ -9,6 +9,8 @@ import { MessageChannel } from 'node:worker_threads';
 import path from 'node:path';
 import {
   COPY_MAX_CHARS,
+  howItRanFacts,
+  NO_LAUNCH_RECORD,
   numberFacts,
   PROVENANCE_OPS,
   provenanceText,
@@ -26,9 +28,9 @@ import {
   type RunRecordFacts,
 } from '../../src/shared/provenance.js';
 import { commandLine } from '../../src/shared/actions/runs.js';
-import { sessionSeriesValue, settingValue } from '../../src/renderer/provenance/sources.js';
+import { sessionSeriesValue, settingValue, snapshotFactValue } from '../../src/renderer/provenance/sources.js';
 import { parseProvenanceRequest, ProvenancePortBridge } from '../../src/main/provenance/bridge.js';
-import { readRunProvenance, recordFacts } from '../../src/main/provenance/record.js';
+import { launchFacts, readRunProvenance, recordFacts } from '../../src/main/provenance/record.js';
 import type { Query } from '../../src/main/run/series.js';
 import { STUDIO_COMMANDS } from '../../src/shared/commands/studio.js';
 import { paletteModel } from '../../src/shared/commands/index.js';
@@ -356,6 +358,27 @@ test('Show provenance and Copy reproduce command are commands of the palette; Ct
 });
 
 const renderer = path.join(appRoot, 'src', 'renderer');
+const code = (t: string) => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`\\])\/\/.*$/gm, '$1');
+
+test('the numbers of the time panel, the workspace, Runs and the field readout are wrapped in a provenance trigger', () => {
+  const read = (f: string) => code(readFileSync(path.join(renderer, f), 'utf8'));
+  const count = (t: string) => (t.match(/<Provenance\b/g) ?? []).length;
+  // residual values and monitor readout (one helper), snapshot counter
+  expect(count(read('workspace/TimePanel.tsx'))).toBeGreaterThanOrEqual(2);
+  expect(read('workspace/TimePanel.tsx')).toMatch(/className="tp-resid-value">\s*<ProvenanceOr/);
+  // the number grid (4) and the run id of the list
+  expect(count(read('workspace/RunWorkspace.tsx'))).toBe(5);
+  // the table's result, the selected run's id, steps, time, solver time, process, exit code, report values
+  expect(count(read('runs/RunsView.tsx'))).toBe(8);
+  // the readout; the caption's step and time (the learner caption is retired)
+  expect(count(read('field/FieldViewport.tsx'))).toBe(3);
+  // the numbers of a service session (no run behind them): a setting, the plots' latest values, the iteration
+  expect(count(read('settings/KeyRow.tsx'))).toBe(1);
+  expect(read('settings/KeyRow.tsx')).toContain("kind: 'session'");
+  expect(count(read('plots/ResidualPlot.tsx'))).toBe(1);
+  expect(count(read('plots/MonitorPlot.tsx'))).toBe(1);
+  expect(count(read('dev/PlotsDev.tsx'))).toBe(1);
+});
 
 test('a session number’s facts: the service’s own, and what it does not record said as not recorded', () => {
   const src = settingValue({
@@ -382,6 +405,63 @@ test('a session number’s facts: the service’s own, and what it does not reco
   expect(new Map(sessionFacts(series, 'reading', null)).get('Unit')).toBe('none, empty in monitors.get (the series’ unit)');
   expect(new Map(sessionFacts(series, 'reading', null)).get('Iteration')).toBe('40');
   expect(SESSION_NO_REPRODUCE).toMatch(/^Not recorded: /);
+  // a snapshot's time: ADR 0734 P2, the unit run_status names (store.rts keeps its bytes; G2: no unit is guessed)
+  const t = snapshotFactValue({ run: 'r', quantity: 'time', shown: '0', value: 0, snapshot: 3, of: 24, step: 20, time: 0 });
+  expect(t.unit).toEqual({ kind: 'time' });
+});
+
+// ---- ADR 0734: how a run ran (its launch record, build and mesh) and its time unit
+
+const LAUNCH = {
+  launch_seq: 1,
+  argv: ['C:\\bin\\rcfd.exe', 'run', 'C:\\p\\runs\\r\\case.snapshot', '--case-dir', 'C:\\p\\cases', '--threads', '1'],
+  cwd: 'C:\\p\\runs\\r',
+  solver: { path: 'C:\\bin\\rcfd.exe', version: 'rcfd 0.1.0', build: { exe_hash: 'fnv64:3af0108be1275f3d', git_rev: null } },
+  started: '2026-11-17T15:17:46.798804600Z',
+};
+
+test('how a run ran: the launch record, the build, the mesh checked by its hash now, the rerun command, the time unit', async () => {
+  const withMesh = JSON.stringify({ ...JSON.parse(RUN_JSON), mesh: 'meshes/a.msh', mesh_hash: 'fnv64:0000000000000002', rerun_of: 'r-20261116T090000-0001' });
+  const files = (meshHash: string) => ({
+    [`runs/${RUN}/run.json`]: { text: withMesh, hash: 'r' },
+    [`runs/${RUN}/case.snapshot`]: { text: 'a', hash: 'fnv64:00000000000000aa' },
+    'cases/cavity-re100.toml': { text: 'a', hash: 'fnv64:00000000000000aa' },
+    'meshes/a.msh': { text: 'm', hash: meshHash },
+  });
+  const s = fakeServer(files('fnv64:0000000000000002'), 10, { run: RUN, launch: LAUNCH, time_unit: 's' });
+  const p = await readRunProvenance(s.query, RUN, 'C:\\p', engine, () => 'now');
+  expect(p.launch).toEqual(launchFacts(LAUNCH));
+  expect(p.launch?.exeHash).toBe('fnv64:3af0108be1275f3d');
+  expect(p.timeUnit).toBe('s');
+  expect(p.meshCheck).toMatchObject({ path: 'meshes/a.msh', matches: true });
+  expect(p.record?.rerunOf).toBe('r-20261116T090000-0001');
+  expect(p.reproduce.gaps).toEqual([]);
+  const f = new Map(howItRanFacts(p));
+  expect(f.get('Command')).toBe(shellLine(LAUNCH.argv));
+  expect(f.get('Build')).toBe('fnv64:3af0108be1275f3d, no git revision (the build set none)');
+  expect(f.get('Solver')).toBe('rcfd 0.1.0, C:\\bin\\rcfd.exe');
+  expect(f.get('Mesh')).toBe('meshes/a.msh, fnv64:0000000000000002; unchanged');
+  expect(f.get('Rerun of')).toBe('r-20261116T090000-0001');
+  expect(f.get('Rerun')).toBe(`rcfd-runner rerun ${RUN} --project 'C:\\p'`);
+  expect(new Set(s.calls.map((c) => c.tool))).toEqual(new Set(['read_project_file', 'run_status', 'hash_project_file']));
+  // the time unit of a run's and a snapshot's time comes from run_status
+  const t = snapshotFactValue({ run: RUN, quantity: 'time', shown: '0.5', value: 0.5, snapshot: 3, of: 24, step: 20, time: 0.5 });
+  expect(unitText(t, p)).toBe('s, time_unit of run_status (simulated time; 0 for a steady run)');
+  // a changed mesh is said, with its hash now
+  const changed = await readRunProvenance(fakeServer(files('fnv64:0000000000000009'), 10, { run: RUN, launch: LAUNCH, time_unit: 's' }).query, RUN, 'C:\\p', engine, () => 'now');
+  expect(new Map(howItRanFacts(changed)).get('Mesh')).toBe('meshes/a.msh, fnv64:0000000000000002; changed: fnv64:0000000000000009 now');
+  expect(changed.reproduce.gaps).toEqual(['The mesh meshes/a.msh changed since the run (hash fnv64:0000000000000009 now, fnv64:0000000000000002 when the run was made).']);
+  expect(changed.rerun.gaps).toEqual(changed.reproduce.gaps);
+  // a run without a launch record (not launched, or launched before ADR 0734): said, never filled in
+  const old = await readRunProvenance(fakeServer(files('x'), 10, { run: RUN, launch: null, time_unit: 's' }).query, RUN, 'C:\\p', engine, () => 'now');
+  expect(old.launch).toBeNull();
+  expect(new Map(howItRanFacts(old)).get('Command')).toBe(NO_LAUNCH_RECORD);
+  // an engine before ADR 0734: no launch member and no time unit
+  const before = await readRunProvenance(fakeServer(files('x'), 10, { run: RUN }).query, RUN, 'C:\\p', engine, () => 'now');
+  expect(before.launchNote).toContain('an engine before ADR 0734');
+  expect(unitText(t, before)).toBe('none: run_status gives no time_unit (an engine before ADR 0734)');
+  expect(launchFacts({ argv: [] })).toBeNull();
+  expect(launchFacts('x')).toBeNull();
 });
 
 test('provenance.css uses only defined tokens and no colour literals; corners square, no shadow of its own', () => {
@@ -395,4 +475,3 @@ test('provenance.css uses only defined tokens and no colour literals; corners sq
   // the trigger at rest is the text it wraps: no border, fill or padding of its own (G22)
   expect(css).toMatch(/\.pv-num\s*\{\s*all: unset;/);
 });
-
