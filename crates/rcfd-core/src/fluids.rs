@@ -432,7 +432,10 @@ pub fn air_conductivity_law() -> PropertyLaw {
 /// M. L. Huber's table (CRC Handbook, NIST): 13.3, 18.5, 23.1, 27.1, 30.8 uPa s. Valid 200-600 K only. This is an
 /// in-sample fit of a 3-digit table (maximum residual 0.11 %); the one independent check available is the
 /// leave-one-out prediction of the 400 K entry from the other four (-0.22 %).
-#[allow(clippy::unreadable_literal, reason = "least-squares coefficients as printed by the fit, all digits kept")]
+#[allow(
+    clippy::unreadable_literal,
+    reason = "least-squares coefficients as printed by the fit, all digits kept"
+)]
 pub fn air_viscosity_fit_law() -> PropertyLaw {
     PropertyLaw::Polynomial(vec![
         2.6e-7,
@@ -445,7 +448,10 @@ pub fn air_viscosity_fit_law() -> PropertyLaw {
 /// Cubic least-squares fit of the thermal conductivity of air at 100 kPa (W/(m K)) to the 200-600 K entries of
 /// the CRC Handbook table of M. L. Huber (NIST): 18.5, 26.4, 33.5, 39.9, 46.0 mW/(m K). Valid 200-600 K only
 /// (maximum residual 0.08 %, leave-one-out prediction of the 400 K entry -0.15 %).
-#[allow(clippy::unreadable_literal, reason = "least-squares coefficients as printed by the fit, all digits kept")]
+#[allow(
+    clippy::unreadable_literal,
+    reason = "least-squares coefficients as printed by the fit, all digits kept"
+)]
 pub fn air_conductivity_fit_law() -> PropertyLaw {
     PropertyLaw::Polynomial(vec![
         -9.4e-4,
