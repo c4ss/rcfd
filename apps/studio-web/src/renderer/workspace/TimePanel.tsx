@@ -4,7 +4,7 @@
 // that crosses bands, plot and axis. Moving the line (pointer, arrow keys, Page Up and Down, Home and End, the transport
 // buttons, Play, Follow live) moves the field, the residual cursor, the monitor readout and the snapshot counter
 // together, directly and with no easing: they all read the same stop.
-import { useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from 'react';
+import { useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject } from 'react';
 import type { RunSeries } from '../../shared/run.js';
 import { fmt, fmtResidual, Swatch } from '../plots/parts.js';
 import { PlotFrame } from '../plots/PlotFrame.js';
@@ -18,6 +18,8 @@ import { Icon } from '../ui/Pictogram.js';
 import { IconToggle } from '../ui/IconToggle.js';
 import { useCommandHandlers } from '../commands/host.js';
 import '../plots/plots.css';
+import type { NumberSource } from '../../shared/provenance.js';
+import { Provenance, Traced, counterValue, openMember, seriesValue, type StopFacts } from '../provenance/index.js';
 import { PLAY_SPEEDS, counterText, flagText, fraction, labelAfter, nearestPosition, speedText, speedWords, valueText, type Band, type Position, type PlaySpeed } from './model.js';
 
 /** The value of one series at the line's step. */
@@ -96,6 +98,25 @@ function valueOf(v: CursorValue | undefined, format: (x: number) => string): str
 }
 
 type Lines = Map<string, { data: SeriesData; style: LineStyle }>;
+
+/** The stop every number of the panel belongs to, for its provenance. */
+const stopOf = (positions: readonly Position[], index: number): StopFacts | null => {
+  const position = positions[index];
+  return position ? { ...position, of: positions.length } : null;
+};
+
+/** The provenance of a series' value at the line: its run's series, file and unit; words (no sample, reading) have none. */
+function valueSource(run: string, series: RunSeries | null, stop: StopFacts | null, n: string, v: CursorValue | undefined, shown: string, kind: 'residual' | 'monitor' | 'other'): NumberSource | null {
+  if (v?.kind !== 'value') return null;
+  const e = series?.series.find((x) => x.name === n);
+  return seriesValue({ run, name: n, kind, shown, value: v.value, stop, step: v.step, unit: e?.unit ?? null, unitsNote: series?.unitsNote ?? null });
+}
+
+/** The compared run's residual at the line: its own series, file and unit; the line's snapshot is the selected run's. */
+function comparedSource(compare: Compare, n: string, v: CursorValue | undefined): NumberSource | null {
+  const s = valueSource(compare.row.id, compare.series, null, n, v, valueOf(v, fmtResidual), 'residual');
+  return s ? { ...s, snapshot: { none: 'none: a residual sample of the compared run at the line (the line’s snapshot is the selected run’s)' } } : null;
+}
 type Compare = NonNullable<TimePanelProps['compare']>;
 
 const monitorStyles = (n: string[]) => new Map(n.map((k) => [k, MONITOR_STYLE]));
@@ -142,7 +163,7 @@ export function TimePanel(props: TimePanelProps) {
   const plotVersion = version * 1000 + (compare?.version ?? 0);
 
   return (
-    <section className="tp" aria-label={`Time of ${name}`}>
+    <section className="tp" onClick={openMember} aria-label={`Time of ${name}`}>
       <div className="tp-main">
         <div className="tp-head">
           {/* The bands say what they are by their place; the words are for readers */}
@@ -151,7 +172,7 @@ export function TimePanel(props: TimePanelProps) {
         </div>
         <div className="tp-body">
           <div className="tp-lane" aria-hidden="true" />
-          <BandRows rows={rows} bands={bands} axis={axis} row={row} compare={compare} onSelect={onSelect} bandsRef={bandsRef} />
+          <BandRows rows={rows} bands={bands} axis={axis} row={row} compare={compare} comparedKeys={compare ? [...comparedResiduals.keys()].map((n) => `tp-compared-${n}`).join(' ') : undefined} onSelect={onSelect} bandsRef={bandsRef} />
           <ResidualSection {...props} name={name} residuals={residuals} comparedResiduals={comparedResiduals} residualLines={residualLines} plotVersion={plotVersion} />
           <Scrubber name={name} axis={axis} positions={positions} index={index} onMove={props.onMove} running={running} bandsRef={bandsRef} />
         </div>
@@ -179,7 +200,13 @@ function ResidualSection(props: TimePanelProps & { name: string; residuals: Line
           )}
         </span>
         <Quiet>{position ? ` at it ${position.step}, log scale` : ' log scale'}</Quiet>
-        <CursorValues label={`Residuals of ${name} at the line`} className="tp-resid-values" lines={residuals} cursor={props.cursor} />
+        <CursorValues
+          label={`Residuals of ${name} at the line`}
+          className="tp-resid-values"
+          lines={residuals}
+          cursor={props.cursor}
+          source={(n, v) => valueSource(row.id, series, stopOf(props.positions, props.index), n, v, valueOf(v, fmtResidual), 'residual')}
+        />
         {compare && (
           <CursorValues
             label={`Residuals of ${comparedName} at the line`}
@@ -188,6 +215,9 @@ function ResidualSection(props: TimePanelProps & { name: string; residuals: Line
             lines={comparedResiduals}
             cursor={compare.cursor}
             styleOf={comparedStyle}
+            // the compared run's residuals have no tab stop; its band's name opens them by Ctrl+I
+            source={(n, v) => comparedSource(compare, n, v)}
+            traced="tp-compared-"
           />
         )}
       </div>
@@ -224,7 +254,17 @@ function NoResiduals({ name, row, seriesError, read }: { name: string; row: RunR
 }
 
 /** The value of each line at the scrubber's step. */
-function CursorValues(p: { label: string; className: string; run?: string; lines: Lines; cursor: ReadonlyMap<string, CursorValue>; styleOf?: (s: LineStyle) => LineStyle }) {
+function CursorValues(p: {
+  label: string;
+  className: string;
+  run?: string;
+  lines: Lines;
+  cursor: ReadonlyMap<string, CursorValue>;
+  styleOf?: (s: LineStyle) => LineStyle;
+  source: (n: string, v: CursorValue | undefined) => NumberSource | null;
+  /** The key prefix of a value without a tab stop of its own (a compared run's residual). */
+  traced?: string;
+}) {
   return (
     <ul className={p.className} aria-label={p.label} data-run={p.run} data-words="data">
       {[...p.lines].map(([n, { style }]) => {
@@ -233,7 +273,11 @@ function CursorValues(p: { label: string; className: string; run?: string; lines
           <li key={n} data-name={n} data-step={v?.step} data-value={v?.kind === 'value' ? String(v.value) : undefined}>
             <Swatch style={p.styleOf ? p.styleOf(style) : style} />
             <span className="tp-resid-name">{n}</span>
-            <span className="tp-resid-value">{valueOf(v, fmtResidual)}</span>
+            <span className="tp-resid-value">
+              <ProvenanceOr source={p.source(n, v)} traced={p.traced === undefined ? undefined : `${p.traced}${n}`}>
+                {valueOf(v, fmtResidual)}
+              </ProvenanceOr>
+            </span>
           </li>
         );
       })}
@@ -245,7 +289,7 @@ function CursorValues(p: { label: string; className: string; run?: string; lines
  * The band names select a run from the keyboard too: one Tab stop (the last one focused, else the selected run's
  * name), the Up and Down arrows, Home and End move between them, Enter or Space selects (ARIA's toolbar pattern).
  */
-function BandRows(p: { rows: readonly RunRow[]; bands: readonly Band[]; axis: Axis; row: RunRow; compare: Compare | null; onSelect: (id: string) => void; bandsRef: RefObject<HTMLDivElement | null> }) {
+function BandRows(p: { rows: readonly RunRow[]; bands: readonly Band[]; axis: Axis; row: RunRow; compare: Compare | null; comparedKeys: string | undefined; onSelect: (id: string) => void; bandsRef: RefObject<HTMLDivElement | null> }) {
   const { bands, bandsRef } = p;
   const [bandFocus, setBandFocus] = useState<string | null>(null);
   const bandStop = bandFocus !== null && bands.some((b) => b.id === bandFocus) ? bandFocus : p.row.id;
@@ -264,14 +308,14 @@ function BandRows(p: { rows: readonly RunRow[]; bands: readonly Band[]; axis: Ax
       {bands.map((b, i) => {
         const r = p.rows.find((x) => x.id === b.id);
         return r ? (
-          <BandRow key={b.id} band={b} i={i} run={r} axis={p.axis} selected={b.id === p.row.id} compared={b.id === p.compare?.row.id} tabStop={b.id === bandStop} onSelect={p.onSelect} onFocus={setBandFocus} />
+          <BandRow key={b.id} band={b} i={i} run={r} axis={p.axis} selected={b.id === p.row.id} compared={b.id === p.compare?.row.id} comparedKeys={p.comparedKeys} tabStop={b.id === bandStop} onSelect={p.onSelect} onFocus={setBandFocus} />
         ) : null;
       })}
     </div>
   );
 }
 
-function BandRow(p: { band: Band; i: number; run: RunRow; axis: Axis; selected: boolean; compared: boolean; tabStop: boolean; onSelect: (id: string) => void; onFocus: (id: string) => void }) {
+function BandRow(p: { band: Band; i: number; run: RunRow; axis: Axis; selected: boolean; compared: boolean; comparedKeys: string | undefined; tabStop: boolean; onSelect: (id: string) => void; onFocus: (id: string) => void }) {
   const { band: b, run: r, selected } = p;
   return (
     <div className={`tp-band-row${selected ? ' tp-band-row--selected' : ''}${p.compared ? ' tp-band-row--compared' : ''}`} data-run={b.id} data-state={r.state}>
@@ -286,6 +330,7 @@ function BandRow(p: { band: Band; i: number; run: RunRow; axis: Axis; selected: 
         title={`${caseName(r.case)} · ${b.id}`}
         data-words="data"
         data-band={b.id}
+        data-provenance={p.compared ? p.comparedKeys : undefined}
       >
         {caseName(r.case) || b.id}
       </button>
@@ -349,7 +394,15 @@ function MonitorColumn(p: TimePanelProps & { name: string; monitor: ReturnType<t
         {m.entry && <IconToggle icon="log-scale" label="Monitor on a log scale" isSelected={m.log} onChange={m.setLog} className="tp-monitor-log" />}
       </div>
       {m.monitor !== null && m.entry ? (
-        <MonitorReadout name={m.monitor} entry={m.entry} m={m} cursor={p.cursor} step={position?.step ?? null} plotVersion={p.plotVersion} />
+        <MonitorReadout
+          name={m.monitor}
+          entry={m.entry}
+          m={m}
+          cursor={p.cursor}
+          step={position?.step ?? null}
+          plotVersion={p.plotVersion}
+          source={(n, v, shown) => valueSource(row.id, p.series, stopOf(positions, index), n, v, shown, m.entry?.kind ?? 'other')}
+        />
       ) : (
         <p className="tp-empty tp-empty--monitor" role="status">
           <StatePictogram state={row.state === 'failed' ? 'failed' : 'queued'} />
@@ -358,7 +411,7 @@ function MonitorColumn(p: TimePanelProps & { name: string; monitor: ReturnType<t
       )}
       <Transport {...p} />
       <output className="tp-counter" data-step={position?.step} data-snapshot={position?.snapshot ?? undefined} aria-live="off" data-words="data">
-        {counterText(index, positions, p.running)}
+        <Counter row={row} positions={positions} index={index} running={p.running} />
       </output>
     </div>
   );
@@ -371,6 +424,7 @@ function MonitorReadout(p: {
   cursor: ReadonlyMap<string, CursorValue>;
   step: number | null;
   plotVersion: number;
+  source: (n: string, v: CursorValue | undefined, shown: string) => NumberSource | null;
 }) {
   const { name, entry, m } = p;
   const v = p.cursor.get(name);
@@ -383,7 +437,7 @@ function MonitorReadout(p: {
           <Quiet>{p.step !== null ? ` · at it ${p.step}` : ''}</Quiet>
         </small>
         <output data-words="data" className="tp-readout-value" data-name={name} data-step={v?.step} data-value={v?.kind === 'value' ? String(v.value) : undefined}>
-          {valueOf(v, fmt)}
+          <ProvenanceOr source={p.source(name, v, valueOf(v, fmt))}>{valueOf(v, fmt)}</ProvenanceOr>
         </output>
       </div>
       <div className="tp-monitor-plot">
@@ -396,6 +450,34 @@ function MonitorReadout(p: {
       )}
     </>
   );
+}
+
+/** The snapshot counter, with its provenance when the line is at a stop. */
+function Counter({ row, positions, index, running }: { row: RunRow; positions: readonly Position[]; index: number; running: boolean }) {
+  const stop = stopOf(positions, index);
+  const text = counterText(index, positions, running);
+  if (!stop) return <>{text}</>;
+  return (
+    <Provenance pkey="tp-counter" subject={{ kind: 'number', source: counterValue({ run: row.id, shown: text, stop }) }}>
+      {text}
+    </Provenance>
+  );
+}
+
+/**
+ * A value with its provenance when it is one; words (no sample, reading) stay plain. `traced`: the key of a value
+ * without a tab stop of its own (a compared run's residual).
+ */
+function ProvenanceOr({ source, traced, children }: { source: NumberSource | null; traced?: string | undefined; children: ReactNode }) {
+  if (!source) return <>{children}</>;
+  if (traced !== undefined) {
+    return (
+      <Traced pkey={traced} subject={{ kind: 'number', source }}>
+        {children}
+      </Traced>
+    );
+  }
+  return <Provenance subject={{ kind: 'number', source }}>{children}</Provenance>;
 }
 
 /** First, previous, Play, next, Play's speed and Follow live. */
@@ -501,6 +583,7 @@ function Scrubber({
       aria-disabled={last < 0 ? true : undefined}
       data-step={p?.step}
       data-snapshot={p?.snapshot ?? undefined}
+      data-provenance="tp-counter"
       onKeyDown={onKeyDown}
       onPointerDown={(e) => {
         if (last < 0 || e.button !== 0) return;

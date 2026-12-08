@@ -2,10 +2,38 @@
 // colour table itself, its 256 entries written into a 256 x 1 canvas and stretched without smoothing, so every colour
 // of the bar is a colour of the surface. Tick labels are rcfd-studio's (`{:.4e}`), in tabular figures; the unit sits in
 // the title (the Tabular Figures Rule).
+// The visible ticks go through the one glance formatter (3 or 4 significant digits), their exact values in their
+// provenance, whose Rounded fact says so; the title is a SlotLabel and a SlotUnit; the group's accessible name keeps
+// rcfd-studio's labels (not shown).
 import { useEffect, useRef } from 'react';
+import { Traced, type ProvenanceSubject } from '../provenance/index.js';
 import { LUT_SIZE, tickLabel, ticks } from './colormap.js';
 import { fmtGlance } from '../../shared/glance.js';
 import { SlotLabel, SlotUnit, type NoProse } from '../ui/slots.js';
+
+/** The Rounded fact of a tick shown through the glance formatter. */
+export const GLANCE_ROUNDED = 'by the Studio, to 3 or 4 significant figures (glance.ts)';
+
+/** A subject with its Rounded fact said as the glance formatter rounds (other facts and subjects unchanged). */
+export function glanceRounded(s: ProvenanceSubject | null): ProvenanceSubject | null {
+  if (s?.kind !== 'number' || !s.source.more) return s;
+  return { ...s, source: { ...s.source, more: s.source.more.map(([k, v]) => (k === 'Rounded' ? ([k, GLANCE_ROUNDED] as const) : ([k, v] as const))) } };
+}
+
+/** The ticks of a legend (`ticks` of ./colormap.ts gives five). */
+export const TICKS = 5;
+/** The keys of a legend's ticks, as the view that shows it names them. */
+export const tickKeys = (prefix: string): string => Array.from({ length: TICKS }, (_, i) => `${prefix}-tick-${i}`).join(' ');
+
+/** A tick as its provenance needs it. */
+export interface Tick {
+  readonly index: number;
+  readonly ticks: number;
+  readonly value: number;
+  readonly shown: string;
+  readonly lo: number;
+  readonly hi: number;
+}
 
 export interface LegendProps extends NoProse {
   readonly lut: Uint8Array;
@@ -13,9 +41,11 @@ export interface LegendProps extends NoProse {
   readonly unit: string;
   readonly lo: number;
   readonly hi: number;
+  /** The provenance of each tick, and the prefix of its key. */
+  readonly provenance: { readonly prefix: string; readonly of: (t: Tick) => ProvenanceSubject | null };
 }
 
-export function Legend({ lut, quantity, unit, lo, hi }: LegendProps) {
+export function Legend({ lut, quantity, unit, lo, hi, provenance }: LegendProps) {
   const bar = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const c = bar.current;
@@ -39,7 +69,11 @@ export function Legend({ lut, quantity, unit, lo, hi }: LegendProps) {
         <canvas ref={bar} className="fv-legend-bar" width={LUT_SIZE} height={1} aria-hidden="true" data-legend-bar="" />
         <span className="fv-legend-ticks" aria-hidden="true" data-words="data">
           {marks.map((v, i) => (
-            <span key={i}>{fmtGlance(v)}</span>
+            <span key={i}>
+              <Traced pkey={`${provenance.prefix}-tick-${i}`} subject={() => glanceRounded(provenance.of({ index: i, ticks: marks.length, value: v, shown: fmtGlance(v), lo, hi }))}>
+                {fmtGlance(v)}
+              </Traced>
+            </span>
           ))}
         </span>
       </span>

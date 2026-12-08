@@ -36,8 +36,9 @@ import type { Choice, Choices, SharedChoices } from './sharedChoices.js';
 import { CutPanel, DerivedControls, IsoPanel, StreamPanel, pictureKey, useDerived } from './DerivedControls.js';
 import { availability, middleCut, rakeEnds, startRake, type DerivedContext, type Layers, type Rake } from './derived.js';
 import { cutOf, isoOf, linesOf, type EngineCut, type EngineIso } from './glb.js';
-import { Legend } from './Legend.js';
+import { Legend, glanceRounded, tickKeys, type Tick } from './Legend.js';
 import { fmtGlance } from '../../shared/glance.js';
+import { Provenance, Traced, cellValue, domainValue, legendTick, openMember, scaleBarValue, snapshotFactValue, type LegendRange, type ProvenanceSubject } from '../provenance/index.js';
 import { FieldPrep, type PreparedSurface } from './prepare.js';
 import { beginWork, type WorkHandle } from '../work/work.js';
 import { WorkProgress } from '../work/WorkProgress.js';
@@ -51,13 +52,23 @@ import { lifetime } from '../../shared/lifetime.js';
  * - `follow`: the same, one of a canvas panel's two views that share a camera and the user's choices, and say when they
  *   have finished with a snapshot (`onSettled`: its field and every engine picture drawn, or refused);
  * - `side`: one of a comparison's two views, drawn in the comparison's one range (`onShown` gives its own), no legend;
- * - `difference`: values that are not a stored field (`load`, named by `loadKey`), no derived pictures.
+ *   `names` are the keys of numbers outside the view that Ctrl+I opens from it after its own (the comparison's legend);
+ * - `difference`: values that are not a stored field (`load`, named by `loadKey`), no derived pictures; `of` is the run
+ *   the values are of and the baseline, for its legend's provenance.
  */
 type FieldMode =
   | { readonly kind: 'run'; readonly picture?: ViewPicture | undefined; readonly onCancelled?: (shownSnapshot: number | null) => void; readonly forceWebGL?: boolean }
   | { readonly kind: 'follow'; readonly picture?: ViewPicture | undefined; readonly onSettled: (snapshot: number) => void; readonly camera: SharedCamera; readonly choices: SharedChoices }
-  | { readonly kind: 'side'; readonly title: string; readonly range: ColourRange | undefined; readonly onShown: (shown: { readonly snapshot: number; readonly lo: number; readonly hi: number }) => void }
-  | { readonly kind: 'difference'; readonly title: string; readonly quantity: string; readonly load: FieldLoad; readonly loadKey: string };
+  | { readonly kind: 'side'; readonly title: string; readonly range: ColourRange | undefined; readonly onShown: (shown: { readonly snapshot: number; readonly lo: number; readonly hi: number }) => void; readonly names?: string }
+  | { readonly kind: 'difference'; readonly title: string; readonly quantity: string; readonly load: FieldLoad; readonly loadKey: string; readonly of?: Difference };
+
+/** The run the values of a difference are of, its snapshot, and the baseline run. */
+export interface Difference {
+  readonly run: string;
+  readonly snapshot: number;
+  readonly of: number;
+  readonly baseline: string;
+}
 
 interface FieldViewportProps {
   readonly store: StoreRef;
@@ -119,6 +130,8 @@ interface ModeParts {
   readonly loadKey: string;
   readonly title?: string | undefined;
   readonly quantity?: string | undefined;
+  readonly names?: string | undefined;
+  readonly difference?: Difference | undefined;
 }
 
 function modeParts(mode: FieldMode): ModeParts {
@@ -128,9 +141,9 @@ function modeParts(mode: FieldMode): ModeParts {
     case 'follow':
       return { picture: mode.picture, camera: mode.camera, choices: mode.choices, onSettled: mode.onSettled, loadKey: '' };
     case 'side':
-      return { title: mode.title, range: mode.range, onShown: mode.onShown, loadKey: '' };
+      return { title: mode.title, range: mode.range, onShown: mode.onShown, loadKey: '', names: mode.names };
     case 'difference':
-      return { title: mode.title, quantity: mode.quantity, load: mode.load, loadKey: mode.loadKey };
+      return { title: mode.title, quantity: mode.quantity, load: mode.load, loadKey: mode.loadKey, difference: mode.of };
   }
 }
 
@@ -703,6 +716,8 @@ interface Hover {
 function useReadout(api: RefObject<FieldCanvasApi | null>) {
   const [pointerAt, setPointerAt] = useState('');
   const [hover, setHover] = useState<Hover | null>(null);
+  // The readout stays while its provenance is open (the pointer leaves the surface for the popover)
+  const pinned = useRef(false);
   const readAt = (x: number, y: number) => {
     const pick = api.current?.pickAt(x, y) ?? null;
     setHover(pick ? { pick, by: 'pointer' } : null);
@@ -713,18 +728,18 @@ function useReadout(api: RefObject<FieldCanvasApi | null>) {
     onPointerMove: (e: PointerEvent<HTMLDivElement>) => {
       // No pick while a button is held (the view orbits or pans under the cursor): the readout goes at the first
       // move, as it would name a cell that is no longer under the cursor, and comes back where the button is let go
-      if (e.buttons !== 0) setHover(null);
+      if (e.buttons !== 0) setHover((h) => (h === null || pinned.current ? h : null));
       else readAt(e.clientX, e.clientY);
     },
     onPointerUp: (e: PointerEvent<HTMLDivElement>) => {
       // a release on the canvas only (a press on a control drawn over the view is the control's)
-      if (!(e.target instanceof HTMLCanvasElement)) return;
+      if (pinned.current || !(e.target instanceof HTMLCanvasElement)) return;
       const r = e.currentTarget.getBoundingClientRect();
       // released outside the frame (the orbit holds the pointer): nothing is under the cursor there
       if (e.clientX < r.left || e.clientX >= r.right || e.clientY < r.top || e.clientY >= r.bottom) setHover(null);
       else readAt(e.clientX, e.clientY);
     },
-    onPointerLeave: () => setHover((h) => (h?.by === 'pointer' ? null : h)),
+    onPointerLeave: () => setHover((h) => (h?.by === 'pointer' && !pinned.current ? null : h)),
     onKeyDown: (e: KeyboardEvent<HTMLDivElement>) => {
       // a chord with Ctrl, Cmd or Alt is someone else's (Ctrl+O opens a folder, Ctrl+0 is the actual size)
       if (e.ctrlKey || e.metaKey || e.altKey || !api.current?.key(e.key)) return;
@@ -733,7 +748,7 @@ function useReadout(api: RefObject<FieldCanvasApi | null>) {
       setHover(pick ? { pick, by: 'keyboard' } : null);
     },
   };
-  return { hover, setHover, pointerAt, handlers };
+  return { hover, setHover, pointerAt, handlers, pinned };
 }
 
 /** The face-on scale of the view, read again when the camera changes (once per frame at most). */
@@ -925,7 +940,7 @@ export function FieldViewport(p: FieldViewportProps) {
   const drawnRange = shown ? (parts.range ?? range.modeRange ?? shown.range) : null;
   const v: View = { p, parts, tagBase, lut, api, readout, d, pc, range, scale, onView, saved, quantity, drawnRange, savePng, reset, faceOn, setPictureDrawn, backend, setBackend, moved, setMoved, gridState, setGridState };
   return (
-    <section className="fv" aria-label={`Field view: ${quantity}`} ref={sectionRef} data-range-mode={range.ranged ? range.rangeMode : 'shared'}>
+    <section className="fv" onClick={openMember} aria-label={`Field view: ${quantity}`} ref={sectionRef} data-range-mode={range.ranged ? range.rangeMode : 'shared'}>
       <Tools v={v} />
       <Frame v={v} />
       {/* The legend, caption and readout keep their place while loading: the canvas never resizes when data arrives. */}
@@ -1072,6 +1087,8 @@ function frameData(v: View) {
     ...pictureData(pc.pics, pc.req, storeKeyOf(v.p.store), shown?.snapshot ?? null),
     'data-range': drawnRange ? `${drawnRange.lo} ${drawnRange.hi}` : undefined,
     'data-scale': bar?.length,
+    // the view names its readout, domain, scale bar and legend's ticks, then the numbers outside it it was given
+    'data-provenance': `${v.tagBase}-readout ${v.tagBase}-domain ${v.tagBase}-scalebar ${v.p.mode.kind !== 'side' ? tickKeys(v.tagBase) : ''}${v.parts.names ? ` ${v.parts.names}` : ''}`,
   };
 }
 
@@ -1195,7 +1212,14 @@ function ScaleBar({ v }: { v: View }) {
   return (
     <div className="fv-scalebar" data-length={bar.length} data-length-unit={length.from} title={length.why}>
       <span className="fv-scalebar-bar" style={{ width: `${bar.px}px` }} aria-hidden="true" />
-      <span data-words="data">{`${fmtGlance(bar.length)} ${length.unit}`}</span>
+      <span data-words="data">
+        <Traced
+          pkey={`${v.tagBase}-scalebar`}
+          subject={() => (v.d.opened ? { kind: 'number', source: scaleBarValue({ run: runName(v.d.opened.info.path), shown: fmtGlance(bar.length), value: bar.length, unit: length }) } : null)}
+        >
+          {`${fmtGlance(bar.length)} ${length.unit}`}
+        </Traced>
+      </span>
     </div>
   );
 }
@@ -1208,12 +1232,62 @@ function Info({ v, shown }: { v: View; shown: Shown }) {
   const unit = shown.fieldInfo.unit;
   return (
     <>
-      {v.p.mode.kind !== 'side' && drawnRange && <Legend lut={v.lut} quantity={v.quantity} unit={unit} lo={drawnRange.lo} hi={drawnRange.hi} />}
+      {v.p.mode.kind !== 'side' && drawnRange && <Legend lut={v.lut} quantity={v.quantity} unit={unit} lo={drawnRange.lo} hi={drawnRange.hi} provenance={{ prefix: v.tagBase, of: (t) => legendFact(v, shown, t) }} />}
       {/* Not a paragraph; the run's name is said to readers (the panel and the run list name it) */}
       <Caption v={v} shown={shown} />
-      <Readout hover={v.readout.hover} pointerAt={v.readout.pointerAt} quantity={v.quantity} unit={unit} />
+      <Readout v={v} shown={shown} />
     </>
   );
+}
+
+/** Where the range of the legend comes from: a difference's, the whole run's, a typed one, or the snapshot's. */
+function legendRange(v: View, shown: Shown): LegendRange {
+  const { range } = v;
+  const diff = v.parts.difference;
+  if (diff) return { kind: 'difference', baseline: diff.baseline, snapshot: shown.snapshot, of: shown.info.snapshots.length };
+  if (range.modeRange && range.rangeMode === 'run' && range.run.runRange) return { kind: 'run', snapshots: range.run.runRange.snapshots };
+  if (range.modeRange && range.rangeMode === 'fixed') return { kind: 'fixed' };
+  return { kind: 'snapshot' };
+}
+
+/** The provenance of a tick of the legend; the view names it, after its readout. */
+function legendFact(v: View, shown: Shown, t: Tick): ProvenanceSubject {
+  const diff = v.parts.difference;
+  const snap = shown.info.snapshots[shown.snapshot];
+  return {
+    kind: 'number',
+    source: legendTick({
+      ...t,
+      run: diff?.run ?? runName(shown.info.path),
+      quantity: v.quantity,
+      unit: shown.fieldInfo.unit,
+      range: legendRange(v, shown),
+      snapshot: diff?.snapshot ?? shown.snapshot,
+      of: diff?.of ?? shown.info.snapshots.length,
+      step: snap?.step ?? null,
+      time: snap?.time ?? null,
+    }),
+  };
+}
+
+/** A step or a time of the caption opens its provenance (the store's snapshot record), as the time panel's do. */
+function snapFact(shown: Shown, q: 'step' | 'time', x: number | null | undefined): ProvenanceSubject | null {
+  const snap = shown.info.snapshots[shown.snapshot];
+  if (!snap) return null;
+  return {
+    kind: 'number',
+    source: snapshotFactValue({
+      run: runName(shown.info.path),
+      quantity: q,
+      // the caption shows it through the glance formatter; the exact value stays in `exact`
+      shown: glanceOf(x),
+      value: x ?? null,
+      snapshot: shown.snapshot,
+      of: shown.info.snapshots.length,
+      step: snap.step,
+      time: snap.time,
+    }),
+  };
 }
 
 /** How many surface cells lie outside the fixed range (drawn in its end colours), or null without one. */
@@ -1237,13 +1311,20 @@ function Caption({ v, shown }: { v: View; shown: Shown }) {
       <Quiet>
         · snapshot {shown.snapshot + 1} of {shown.info.snapshots.length}
       </Quiet>{' '}
-      · step <span data-words="data">{glanceOf(snap?.step)}</span> · t = <span data-words="data">{glanceOf(snap?.time)}</span>
+      · step{' '}
+      <span data-words="data">
+        <Provenance subject={() => snapFact(shown, 'step', snap?.step)}>{glanceOf(snap?.step)}</Provenance>
+      </span>{' '}
+      · t ={' '}
+      <span data-words="data">
+        <Provenance subject={() => snapFact(shown, 'time', snap?.time)}>{glanceOf(snap?.time)}</Provenance>
+      </span>
       {/* The colour map and the mesh size are said to readers (the legend shows the range) */}
       <Quiet>
         {' '}
         · {rangeWords(v.parts.range !== undefined, v.range)} · {shown.surface.cells.length} triangles of {shown.info.nCells} cells
       </Quiet>
-      <Domain layers={v.pc.layers} length={v.pc.length} />
+      <Domain v={v} shown={shown} />
       {outside && outside.outside > 0 && (
         <span data-words="exception" data-outside={outside.outside}>
           {` · ${outside.outside} of ${outside.of} surface cells outside the fixed range, drawn in its end colours`}
@@ -1257,17 +1338,28 @@ function Caption({ v, shown }: { v: View; shown: Shown }) {
  * The domain's size (the egui Studio's "domain 2 x 1 m"): the stored mesh's extents in the unit the engine names for
  * them, where it comes from said in the tooltip.
  */
-function Domain({ layers, length }: { layers: Layers | null; length: PictureState['length'] }) {
+function Domain({ v, shown }: { v: View; shown: Shown }) {
+  const { layers, length } = v.pc;
   if (!layers) return null;
+  const domainFact = (): ProvenanceSubject | null => {
+    const { axes, extents } = domainExtents(layers);
+    // shown through the glance formatter, its Rounded fact said so
+    return glanceRounded({ kind: 'number', source: domainValue({ run: runName(shown.info.path), shown: domainGlance(extents), unit: length, extents, axes: axes.map((k) => AXIS_NAMES[k] ?? String(k)), twoD: layers.twoD }) });
+  };
   return (
     <span className="fv-domain" data-words="data" data-domain={domainText(layers)} data-length-unit={length.from} title={`Domain${layers.twoD ? ' (2D: the two in-plane extents)' : ''}. ${length.why}`}>
       {' · '}
-      {`${domainGlance(domainExtents(layers).extents)} ${length.unit}`}
+      <Traced pkey={`${v.tagBase}-domain`} subject={domainFact}>
+        {`${domainGlance(domainExtents(layers).extents)} ${length.unit}`}
+      </Traced>
     </span>
   );
 }
 
-function Readout({ hover, pointerAt, quantity, unit }: { hover: Hover | null; pointerAt: string; quantity: string; unit: string }) {
+function Readout({ v, shown }: { v: View; shown: Shown }) {
+  const { hover, pointerAt, pinned } = v.readout;
+  const { quantity } = v;
+  const unit = shown.fieldInfo.unit;
   const keyboard = hover?.by === 'keyboard';
   return (
     <div className="fv-readout" aria-live={keyboard ? 'polite' : 'off'} data-pointer={pointerAt || undefined}>
@@ -1286,7 +1378,14 @@ function Readout({ hover, pointerAt, quantity, unit }: { hover: Hover | null; po
             data-triangle={hover.pick.triangle}
             data-point={hover.pick.point?.join(' ')}
           >
-            {fmtGlance(hover.pick.value)}
+            <Provenance
+              // a key of this view's own (two views of a comparison have a readout each)
+              pkey={`${v.tagBase}-readout`}
+              onOpenChange={(o) => (pinned.current = o)}
+              subject={{ kind: 'number', source: { ...readoutValue(shown, quantity, hover.pick), exact: f32Text(hover.pick.value) } }}
+            >
+              {fmtGlance(hover.pick.value)}
+            </Provenance>
           </output>
           <span className="fv-readout-where sr-only" data-words="data">
             cell {hover.pick.cell} · triangle {hover.pick.triangle}
@@ -1297,4 +1396,22 @@ function Readout({ hover, pointerAt, quantity, unit }: { hover: Hover | null; po
       )}
     </div>
   );
+}
+
+/** The stored value of the cell under the cursor, as its provenance gives it. */
+function readoutValue(shown: Shown, quantity: string, pick: Pick) {
+  const snap = shown.info.snapshots[shown.snapshot];
+  return cellValue({
+    run: runName(shown.info.path),
+    quantity,
+    shown: fmtGlance(pick.value),
+    value: pick.value,
+    unit: shown.fieldInfo.unit,
+    cell: pick.cell,
+    triangle: pick.triangle,
+    snapshot: shown.snapshot,
+    of: shown.info.snapshots.length,
+    step: snap?.step ?? 0,
+    time: snap?.time ?? null,
+  });
 }

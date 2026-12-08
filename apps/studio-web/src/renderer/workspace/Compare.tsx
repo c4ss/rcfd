@@ -14,7 +14,8 @@ import type { RunComparison } from '../../shared/run.js';
 import { loadDifference } from '../data/door.js';
 import { colourRange, lutBytes } from '../field/colormap.js';
 import { FieldViewport, type FieldLoad } from '../field/FieldViewport.js';
-import { Legend } from '../field/Legend.js';
+import { Legend, tickKeys, type Tick } from '../field/Legend.js';
+import { legendTick, openMember, type ProvenanceSubject } from '../provenance/index.js';
 import { fmt } from '../plots/parts.js';
 import { caseName, type RunRow } from '../runs/model.js';
 import { Select, StatePictogram, Tooltip } from '../ui/index.js';
@@ -192,7 +193,7 @@ export function CompareFields(props: CompareFieldsProps) {
         {refusal !== null ? (
           <Refusal words={refusal} view="difference" />
         ) : b.ref && bSnapshot !== null ? (
-          <DifferenceView a={a} bRef={b.ref} bRow={b.row} bSnapshot={bSnapshot} field={field} snapshot={snapshot} reopen={props.reopenA} onDrawn={onDrawn} />
+          <DifferenceView a={a} bRef={b.ref} bRow={b.row} bSnapshot={bSnapshot} bOf={b.info?.snapshots.length ?? 0} field={field} snapshot={snapshot} reopen={props.reopenA} onDrawn={onDrawn} />
         ) : (
           <p className="cmp-reading" role="status">
             Reading the stored fields of {b.row.id}…
@@ -223,8 +224,11 @@ function SideBySide({ a, b, field, snapshot, reopenA, reopenB, onDrawn, bSnapsho
     }
   }, [bShown, bWords, bKey, report]);
 
+  // the one legend's ticks, named by both views
+  const legendFact = (t: Tick) => sideLegendFact(t, { a, field, unit, snapshot, other: bShown ? { run: b.row.id, snapshot: bSnapshot, of: b.info.snapshots.length } : null });
+
   return (
-    <div className="cmp cmp--side" data-mode="side" data-a-snapshot={snapshot} data-b-snapshot={bSnapshot ?? undefined} data-range={range ? `${range.lo} ${range.hi}` : undefined}>
+    <div className="cmp cmp--side" onClick={openMember} data-mode="side" data-a-snapshot={snapshot} data-b-snapshot={bSnapshot ?? undefined} data-range={range ? `${range.lo} ${range.hi}` : undefined}>
       <div className="cmp-views">
         <div className="cmp-view" data-view="a" data-run={a.row.id}>
           <FieldViewport
@@ -232,7 +236,7 @@ function SideBySide({ a, b, field, snapshot, reopenA, reopenB, onDrawn, bSnapsho
             snapshot={snapshot}
             field={field}
             reopen={reopenA}
-            mode={{ kind: 'side', title: a.row.id, range, onShown: onShownA }}
+            mode={{ kind: 'side', title: a.row.id, range, onShown: onShownA, names: tickKeys('cmp') }}
             onDrawn={(s) => {
               drawn.current.a = s;
               report();
@@ -247,7 +251,7 @@ function SideBySide({ a, b, field, snapshot, reopenA, reopenB, onDrawn, bSnapsho
               snapshot={bSnapshot}
               field={field}
               reopen={reopenB}
-              mode={{ kind: 'side', title: b.row.id, range, onShown: onShownB }}
+              mode={{ kind: 'side', title: b.row.id, range, onShown: onShownB, names: tickKeys('cmp') }}
               onDrawn={(s) => {
                 drawn.current.b = `${b.row.id}/${s}`;
                 report();
@@ -262,9 +266,32 @@ function SideBySide({ a, b, field, snapshot, reopenA, reopenB, onDrawn, bSnapsho
           )}
         </div>
       </div>
-      <div className="cmp-legend">{range && <Legend lut={lut} quantity={field} unit={unit} lo={range.lo} hi={range.hi} />}</div>
+      <div className="cmp-legend">{range && <Legend lut={lut} quantity={field} unit={unit} lo={range.lo} hi={range.hi} provenance={{ prefix: 'cmp', of: legendFact }} />}</div>
     </div>
   );
+}
+
+/** A tick of the one legend of two views side by side: its range is of both runs when B is shown. */
+function sideLegendFact(
+  t: Tick,
+  o: { a: CompareFieldsProps['a']; field: string; unit: string; snapshot: number; other: { run: string; snapshot: number; of: number } | null },
+): ProvenanceSubject | null {
+  const at = o.a.info.snapshots[o.snapshot];
+  if (!at) return null;
+  return {
+    kind: 'number',
+    source: legendTick({
+      ...t,
+      run: o.a.row.id,
+      quantity: o.field,
+      unit: o.unit,
+      range: o.other ? { kind: 'shared', other: o.other.run, snapshot: o.other.snapshot, of: o.other.of } : { kind: 'snapshot' },
+      snapshot: o.snapshot,
+      of: o.a.info.snapshots.length,
+      step: at.step,
+      time: at.time,
+    }),
+  };
 }
 
 /** The difference B - A on A's surface: C3's values from the reader's worker, drawn as f32 with their own range. */
@@ -273,6 +300,7 @@ function DifferenceView({
   bRef,
   bRow,
   bSnapshot,
+  bOf,
   field,
   snapshot,
   reopen,
@@ -282,6 +310,7 @@ function DifferenceView({
   bRef: StoreRef;
   bRow: RunRow;
   bSnapshot: number;
+  bOf: number;
   field: string;
   snapshot: number;
   reopen: number;
@@ -302,7 +331,7 @@ function DifferenceView({
         snapshot={snapshot}
         field={field}
         reopen={reopen}
-        mode={{ kind: 'difference', load, loadKey: `${bRow.id}/${bSnapshot}`, quantity: `Δ${field}`, title: `${bRow.id} − ${a.row.id}` }}
+        mode={{ kind: 'difference', load, loadKey: `${bRow.id}/${bSnapshot}`, quantity: `Δ${field}`, title: `${bRow.id} − ${a.row.id}`, of: { run: bRow.id, snapshot: bSnapshot, of: bOf, baseline: a.row.id } }}
         onDrawn={onDrawn}
       />
     </div>
