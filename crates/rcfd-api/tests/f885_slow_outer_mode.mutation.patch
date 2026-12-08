@@ -1,0 +1,30 @@
+# expect-fail: cargo test -p rcfd-api --release --test f885_slow_outer_mode f885_so_two_routes
+diff --git a/crates/rcfd-fv/src/pimple.rs b/crates/rcfd-fv/src/pimple.rs
+index 332611fa8..6ca46b3a0 100644
+--- a/crates/rcfd-fv/src/pimple.rs
++++ b/crates/rcfd-fv/src/pimple.rs
+@@ -39,6 +39,8 @@ pub(crate) mod face_consistent;
+ pub mod fractional;
+ pub mod moving;
+ 
++thread_local! { static N1_KEPT: std::cell::RefCell<Option<Vec<f64>>> = const { std::cell::RefCell::new(None) }; }
++
+ /// Settings of the transient solver.
+ #[derive(Debug, Clone)]
+ #[allow(
+@@ -2262,6 +2264,7 @@ impl PimpleSolver {
+             })
+             .collect();
+         let keep = OuterKeep {
++            phi_conv: N1_KEPT.with(|k| k.borrow().clone()),
+             probe_iters: vec![Vec::new(); probe_topo.len()],
+             probe_topo,
+             ..OuterKeep::default()
+@@ -3214,6 +3217,7 @@ impl PimpleSolver {
+             (true, Some(kept)) => kept.clone(),
+             (true, None) => {
+                 keep.phi_conv = Some(phi_conv.clone());
++                N1_KEPT.with(|k| *k.borrow_mut() = Some(phi_conv.clone()));
+                 phi_conv
+             }
+             _ => phi_conv,

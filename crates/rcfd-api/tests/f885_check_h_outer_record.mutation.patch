@@ -1,0 +1,17 @@
+# expect-fail: cargo test -p rcfd-api --release --test f885_check_h_outer_record f885_record_two_routes
+diff --git a/crates/rcfd-fv/src/pimple.rs b/crates/rcfd-fv/src/pimple.rs
+index 332611fa8..271dcc1b9 100644
+--- a/crates/rcfd-fv/src/pimple.rs
++++ b/crates/rcfd-fv/src/pimple.rs
+@@ -2083,9 +2083,10 @@ impl PimpleSolver {
+         }
+         let mut st = self.begin_step(dt, landing);
+         let n_outer = st.s.algorithm.n_outer();
++        let u_step_start = st.s.outer_velocity_record.then(|| self.u.values.clone());
+         for outer in 0..n_outer {
+             let p_outer_start = st.s.outer_criterion.map(|_| self.p.values.clone());
+-            let u_outer_start = st.s.outer_velocity_record.then(|| self.u.values.clone());
++            let u_outer_start = u_step_start.clone();
+             if let Some(info) = self.outer_iteration(&mut st, outer, &mut hook) {
+                 return info;
+             }
