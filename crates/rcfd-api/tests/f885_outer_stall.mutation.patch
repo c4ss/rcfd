@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-api --release --test f885_outer_stall f885_os_freeze_two_routes
+diff --git a/crates/rcfd-fv/src/pimple.rs b/crates/rcfd-fv/src/pimple.rs
+index 332611fa8..df7876e38 100644
+--- a/crates/rcfd-fv/src/pimple.rs
++++ b/crates/rcfd-fv/src/pimple.rs
+@@ -2314,7 +2314,7 @@ impl PimpleSolver {
+             if let Some(nu) = self.apply_outer_update(&g, up) {
+                 st.gamma_nu = nu;
+             }
+-            if st.s.outer_freeze_source {
++            if false && st.s.outer_freeze_source {
+                 // after the step's first outer iteration its source is kept (opt-in)
+                 if outer == 0 {
+                     st.keep.frozen_source = Some(self.source_force.clone());

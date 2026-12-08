@@ -4,10 +4,11 @@ use rcfd_core::vec3::{self, Vec3};
 use rcfd_fv::FvGeometry;
 use rcfd_mesh::gen::{box_mesh, Grading};
 use rcfd_mesh::Mesh;
-use rcfd_post::compare::difference;
+use rcfd_post::compare::{difference, difference_vector};
 use rcfd_post::remap::RemapMethod;
 use rcfd_post::stats::*;
 use rcfd_post::surfaces::*;
+use std::f64::consts::PI;
 use std::sync::Arc;
 
 fn cube(n: usize) -> Mesh {
@@ -20,9 +21,75 @@ fn order(e_coarse: f64, e_fine: f64) -> f64 {
     (e_coarse / e_fine).log2()
 }
 const C: Vec3 = [0.5, 0.5, 0.5];
+const R: f64 = 0.3;
 
 fn cell_field(m: &Mesh, f: impl Fn(Vec3) -> f64) -> Vec<f64> {
     m.cell_centres().iter().map(|&c| f(c)).collect()
+}
+
+#[test]
+fn s1_sphere_area() {
+    let mut e = Vec::new();
+    for n in [8, 16, 32] {
+        let s = cut_sphere(&cube(n), C, R).unwrap();
+        e.push(rel(s.area(), 4.0 * PI * R * R));
+        eprintln!("S1 n={n} rel err {:e}", e.last().unwrap());
+    }
+    eprintln!("S1 orders {} {}", order(e[0], e[1]), order(e[1], e[2]));
+    assert!(e[2] <= 5e-3);
+    assert!(order(e[1], e[2]) >= 1.5);
+}
+
+#[test]
+fn s2_sphere_flux_and_sign() {
+    let mut e = Vec::new();
+    for n in [8, 16, 32] {
+        let m = cube(n);
+        let s = cut_sphere(&m, C, R).unwrap();
+        let fv: Vec<Vec3> = m.cell_centres().iter().map(|&c| vec3::sub(c, C)).collect();
+        let fl = s.flux(&s.facet_vector(&m, &fv).unwrap()).unwrap();
+        e.push(rel(fl, 4.0 * PI * R * R * R));
+        eprintln!("S2 n={n} rel err {:e}", e.last().unwrap());
+        if n == 16 {
+            // reversed g flips the orientation
+            let q = Quadric::sphere(C, R).unwrap();
+            let rev = cut_implicit(&m, |p| -q.eval(p)).unwrap();
+            let fr = rev.flux(&rev.facet_vector(&m, &fv).unwrap()).unwrap();
+            eprintln!("S2 reversed/forward {:e}", (fr + fl).abs() / fl.abs());
+            assert!((fr + fl).abs() <= 1e-12 * fl.abs());
+        }
+    }
+    eprintln!("S2 orders {} {}", order(e[0], e[1]), order(e[1], e[2]));
+    assert!(e[2] <= 5e-3);
+    assert!(order(e[1], e[2]) >= 1.5);
+}
+
+#[test]
+fn s3_sphere_mean_and_std() {
+    let std_exact = R / 3f64.sqrt();
+    let mut e = Vec::new();
+    for n in [16, 32] {
+        let m = cube(n);
+        let s = cut_sphere(&m, C, R).unwrap();
+        let f = cell_field(&m, |p| 2.0 + (p[2] - C[2]));
+        let st = s.stats(&s.facet_scalar(&m, &f).unwrap()).unwrap();
+        e.push(rel(st.std, std_exact));
+        eprintln!(
+            "S3 n={n} mean err {:e} std rel {:e}",
+            (st.mean - 2.0).abs(),
+            e.last().unwrap()
+        );
+        if n == 32 {
+            assert!((st.mean - 2.0).abs() <= 2e-3);
+            assert!(e[1] <= 5e-3);
+            let f2 = cell_field(&m, |p| 1e9 + 2.0 + (p[2] - C[2]));
+            let st2 = s.stats(&s.facet_scalar(&m, &f2).unwrap()).unwrap();
+            eprintln!("S3 offset 1e9 std rel {:e}", rel(st2.std, std_exact));
+            assert!(rel(st2.std, std_exact) <= 5e-3);
+        }
+    }
+    eprintln!("S3 order {}", order(e[0], e[1]));
+    assert!(order(e[0], e[1]) >= 1.5);
 }
 
 fn box_faces(m: &Mesh, f: impl Fn(Vec3) -> f64) -> (Vec<f64>, Vec<f64>) {
@@ -154,6 +221,15 @@ fn b4_b5_fluxes_and_weighted_average() {
 }
 
 #[test]
+fn b6_force_projection() {
+    let (a, p) = project_force([3.0, 4.0, 0.0], [0.0, 1.0, 0.0]).unwrap();
+    assert!((a - 4.0).abs() <= 1e-14 && (p[0] - 3.0).abs() <= 1e-14 && p[1].abs() <= 1e-14);
+    let (a, p) = project_force([3.0, 4.0, 0.0], [3.0, 4.0, 0.0]).unwrap();
+    assert!((a - 5.0).abs() <= 1e-14 && vec3::norm(p) <= 1e-14);
+    assert!((project_moment([0.0, 0.0, 7.0], [0.0, 0.0, 2.0]).unwrap() - 7.0).abs() <= 1e-14);
+}
+
+#[test]
 fn w1_weighted_stats() {
     let mut v = Vec::new();
     for _ in 0..1000 {
@@ -208,6 +284,63 @@ fn q1_plane_cuts_exact() {
 }
 
 #[test]
+fn q2_cylinder_cone_quadric() {
+    let mut e = Vec::new();
+    for n in [16, 32] {
+        let s = cut_cylinder(&cube(n), C, [0.0, 0.0, 1.0], R).unwrap();
+        e.push(rel(s.area(), 2.0 * PI * R));
+        eprintln!("Q2 cylinder n={n} rel {:e}", e.last().unwrap());
+    }
+    assert!(e[1] <= 5e-3);
+    assert!(order(e[0], e[1]) >= 1.5);
+    let a = 20f64.to_radians();
+    let s = cut_cone(&cube(32), [0.5, 0.5, 0.0], [0.0, 0.0, 1.0], a).unwrap();
+    let ex = PI * a.tan() / a.cos();
+    eprintln!("Q2 cone rel {:e}", rel(s.area(), ex));
+    assert!(rel(s.area(), ex) <= 1e-2);
+    // ellipsoid flux
+    let m = cube(32);
+    let (sa, sb, sc) = (0.35, 0.25, 0.3);
+    let amat = [
+        [1.0 / (sa * sa), 0.0, 0.0],
+        [0.0, 1.0 / (sb * sb), 0.0],
+        [0.0, 0.0, 1.0 / (sc * sc)],
+    ];
+    let b = [
+        -2.0 * C[0] * amat[0][0],
+        -2.0 * C[1] * amat[1][1],
+        -2.0 * C[2] * amat[2][2],
+    ];
+    let c = C[0] * C[0] * amat[0][0] + C[1] * C[1] * amat[1][1] + C[2] * C[2] * amat[2][2] - 1.0;
+    let q = Quadric::new(amat, b, c).unwrap();
+    let s = cut_quadric(&m, &q).unwrap();
+    let fv: Vec<Vec3> = m.cell_centres().iter().map(|&p| vec3::sub(p, C)).collect();
+    let fl = s.flux(&s.facet_vector(&m, &fv).unwrap()).unwrap();
+    eprintln!("Q2 ellipsoid flux rel {:e}", rel(fl, 4.0 * PI * sa * sb * sc));
+    assert!(rel(fl, 4.0 * PI * sa * sb * sc) <= 5e-3);
+    // general-quadric sphere equals cut_sphere
+    let id = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+    let qs = Quadric::new(id, [-1.0, -1.0, -1.0], 0.75 - R * R).unwrap();
+    let a1 = cut_quadric(&cube(16), &qs).unwrap().area();
+    let a2 = cut_sphere(&cube(16), C, R).unwrap().area();
+    assert!(rel(a1, a2) <= 1e-14);
+}
+
+#[test]
+fn o1_offset() {
+    let m = cube(8);
+    let s = cut_plane(&m, [0.4, 0.5, 0.5], [1.0, 0.0, 0.0]).unwrap();
+    let o = s.offset(0.1).unwrap();
+    let worst = o.points.iter().map(|p| (p[0] - 0.5).abs()).fold(0.0, f64::max);
+    eprintln!("O1 plane worst {worst:e}");
+    assert!(worst <= 1e-14);
+    let s = cut_sphere(&cube(32), C, R).unwrap();
+    let o = s.offset(0.05).unwrap();
+    eprintln!("O1 sphere rel {:e}", rel(o.area(), 4.0 * PI * 0.35 * 0.35));
+    assert!(rel(o.area(), 4.0 * PI * 0.35 * 0.35) <= 1e-2);
+}
+
+#[test]
 fn r1_rake_and_point_cloud() {
     let m = Arc::new(cube(8));
     let g = FvGeometry::new(m.clone()).unwrap();
@@ -231,6 +364,39 @@ fn r1_rake_and_point_cloud() {
     };
     let (v, ins) = out.sample(&g, &f).unwrap();
     assert!(v[0].is_nan() && !ins[0]);
+}
+
+#[test]
+fn t1_instance_transforms() {
+    let m = cube(16);
+    let s = cut_sphere(&m, C, R).unwrap();
+    let a = s.area();
+    let copies = s.rotational_copies(4, [0.0, 0.0, 1.0], C).unwrap();
+    let all = Surface::merged(&copies);
+    eprintln!("T1 area rel {:e}", rel(all.area(), 4.0 * a));
+    assert!(rel(all.area(), 4.0 * a) <= 1e-12);
+    let dist = |p: Vec3| ((p[0] - C[0]).powi(2) + (p[1] - C[1]).powi(2)).sqrt();
+    let t = Transform::rotation([0.0, 0.0, 1.0], PI / 2.0, C).unwrap();
+    let rs = s.transformed(&t);
+    let worst = s
+        .points
+        .iter()
+        .zip(&rs.points)
+        .map(|(a, b)| (dist(*a) - dist(*b)).abs())
+        .fold(0.0, f64::max);
+    eprintln!("T1 axis distance worst {worst:e}");
+    assert!(worst <= 1e-14);
+    for i in 0..3 {
+        for j in 0..3 {
+            let d = vec3::dot(t.rot[i], t.rot[j]) - if i == j { 1.0 } else { 0.0 };
+            assert!(d.abs() <= 1e-15);
+        }
+    }
+    let tv = [0.25, -0.5, 1.0];
+    let tr = s.transformed(&Transform::translation(tv).unwrap());
+    for (a, b) in s.points.iter().zip(&tr.points) {
+        assert_eq!(*b, vec3::add(*a, tv));
+    }
 }
 
 #[test]
@@ -297,6 +463,40 @@ fn d1_uniform_offsets_across_meshes() {
         worst = worst.max(w);
     }
     assert!(worst <= 64.0 * f64::EPSILON);
+}
+
+#[test]
+fn d1_linear_plus_offset_across_meshes() {
+    let lin = |p: Vec3| 1.0 + 2.0 * p[0] - p[1] + 3.0 * p[2];
+    for method in [RemapMethod::LeastSquares, RemapMethod::ConservativeOverlap] {
+        for (na, nb) in [(8, 12), (12, 8)] {
+            let (ma, mb) = (cube(na), cube(nb));
+            let fa = cell_field(&ma, |p| lin(p) + 7.0);
+            let fb = cell_field(&mb, |p| lin(p) + 2.5);
+            let d = difference(&ma, &fa, &mb, &fb, method).unwrap();
+            let w = d.values.iter().map(|x| (x - (2.5 - 7.0)).abs()).fold(0.0, f64::max);
+            eprintln!("D1 linear {method:?} {na}->{nb} worst {w:e}");
+            assert!(w <= 1e-11, "{method:?} {na}->{nb}: {w:e}");
+        }
+    }
+    // vector
+    let (ma, mb) = (cube(8), cube(12));
+    let va: Vec<Vec3> = ma
+        .cell_centres()
+        .iter()
+        .map(|p| [p[0] + 1.0, 2.0 * p[1], p[2] - 3.0])
+        .collect();
+    let vb: Vec<Vec3> = mb
+        .cell_centres()
+        .iter()
+        .map(|p| [p[0] + 4.0, 2.0 * p[1], p[2] - 1.0])
+        .collect();
+    let d = difference_vector(&ma, &va, &mb, &vb, RemapMethod::LeastSquares).unwrap();
+    let off = [3.0, 0.0, 2.0];
+    for k in 0..3 {
+        let w = d[k].values.iter().map(|x| (x - off[k]).abs()).fold(0.0, f64::max);
+        assert!(w <= 1e-11, "component {k}: {w:e}");
+    }
 }
 
 fn msg<T: std::fmt::Debug>(r: rcfd_core::Result<T>) -> String {

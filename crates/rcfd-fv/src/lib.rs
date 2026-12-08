@@ -72,6 +72,7 @@ pub mod outlets;
 pub mod overset;
 pub mod particles;
 pub mod pimple;
+pub mod popbal;
 pub mod potential;
 pub mod pressure;
 pub mod pressure_interp;

@@ -467,6 +467,84 @@ impl SeriesSpec {
     }
 }
 
+impl SeriesSpec {
+    /// Serialise with the normal-velocity series of every face: the value of [`SeriesSpec::to_json`] with `"un"` (the
+    /// velocity component along the face normal `n`, on the pressure clock) inserted into each face. Refused when the
+    /// number of series or a length differs.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
+    pub fn to_json_with_velocity(&self, un: &[Vec<f64>]) -> Res<Value> {
+        if un.len() != self.faces.len() {
+            return err(format!(
+                "$.faces: {} velocity series for {} faces",
+                un.len(),
+                self.faces.len()
+            ));
+        }
+        let ns = self.samples();
+        if let Some(k) = un.iter().position(|u| u.len() != ns) {
+            return err(format!("$.faces[{k}].un: expected {ns} samples, got {}", un[k].len()));
+        }
+        let mut doc = self.to_json();
+        if let Some(faces) = doc.get_mut("faces").and_then(Value::as_array_mut) {
+            for (f, u) in faces.iter_mut().zip(un) {
+                if let Some(o) = f.as_object_mut() {
+                    o.insert("un".into(), json!(u));
+                }
+            }
+        }
+        Ok(doc)
+    }
+}
+
+/// The optional normal-velocity series of a document: `None` when no face carries `"un"`, else `un[face][sample]`, the
+/// velocity component along the face normal on the pressure clock of `spec` (the document's parsed pressure). Either every
+/// face carries it or none does; lengths equal the pressure's; values finite.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
+pub fn normal_velocity_from_json(doc: &Value, spec: &SeriesSpec) -> Res<Option<Vec<Vec<f64>>>> {
+    let Some(els) = doc.get("faces").and_then(Value::as_array) else {
+        return err("$.faces: missing or not an array".into());
+    };
+    if !els.iter().any(|e| e.get("un").is_some()) {
+        return Ok(None);
+    }
+    if els.len() != spec.faces.len() {
+        return err(format!(
+            "$.faces: {} faces for {} parsed faces",
+            els.len(),
+            spec.faces.len()
+        ));
+    }
+    let ns = spec.samples();
+    let mut out = Vec::with_capacity(els.len());
+    for (k, e) in els.iter().enumerate() {
+        let arr = match e.get("un") {
+            None => return err(format!("$.faces[{k}].un: missing (other faces carry un)")),
+            Some(v) => v
+                .as_array()
+                .ok_or_else(|| SeriesError(format!("$.faces[{k}].un: expected an array")))?,
+        };
+        if arr.len() != ns {
+            return err(format!("$.faces[{k}].un: expected {ns} samples, got {}", arr.len()));
+        }
+        let mut u = Vec::with_capacity(ns);
+        for (i, x) in arr.iter().enumerate() {
+            match x.as_f64() {
+                Some(v) if v.is_finite() => u.push(v),
+                Some(_) => return err(format!("$.faces[{k}].un[{i}]: not finite")),
+                None => return err(format!("$.faces[{k}].un[{i}]: not a number")),
+            }
+        }
+        out.push(u);
+    }
+    Ok(Some(out))
+}
+
 /// The `pressure_csv` path named by a document, if any.
 pub fn pressure_csv_path(doc: &Value) -> Option<&str> {
     doc.get("pressure_csv").and_then(Value::as_str)

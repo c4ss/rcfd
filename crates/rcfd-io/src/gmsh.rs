@@ -9,6 +9,10 @@
 //! for format 4.1, section 10.3.1 for format 2): each surface link whose node map covers two named patches becomes a
 //! translational or rotational periodic pair; a link that cannot be mapped is listed in [`GmshReport::notes`] and left
 //! unpaired. A file without the section reads exactly as before.
+//!
+//! With [`GmshOptions::periodic_without_node_map`] (opt-in), a surface link group whose node map is
+//! empty is paired by matching the two patches' points through the link's affine matrix; the default options read every
+//! file as before.
 
 use crate::common::{build_mesh, cell_face_template, Shape, SurfaceGroup};
 use rcfd_core::vec3::{self, Vec3};
@@ -227,6 +231,14 @@ pub struct GmshReport {
     pub periodic: Vec<PeriodicPairMade>,
 }
 
+/// Options of the reader. The default reads every file exactly as [`read_bytes_with_report`].
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct GmshOptions {
+    /// Pair a periodic surface link whose node map is empty by matching the two patches' points through the link's
+    /// affine matrix; off by default, when such a link is noted and left unpaired.
+    pub periodic_without_node_map: bool,
+}
+
 /// Read a `.msh` file.
 pub fn read_file(path: impl AsRef<Path>) -> Result<Mesh> {
     read_file_with_report(path).map(|(m, _)| m)
@@ -246,6 +258,17 @@ pub fn read_file_with_report(path: impl AsRef<Path>) -> Result<(Mesh, GmshReport
 /// Parse a `.msh` file held in memory, with the reader's report.
 pub fn read_bytes_with_report(data: &[u8]) -> Result<(Mesh, GmshReport)> {
     assemble(parse(data)?)
+}
+
+/// Read a `.msh` file with the given options, with the reader's report.
+pub fn read_file_with_options(path: impl AsRef<Path>, options: &GmshOptions) -> Result<(Mesh, GmshReport)> {
+    let data = std::fs::read(path)?;
+    read_bytes_with_options(&data, options)
+}
+
+/// Parse a `.msh` file held in memory with the given options, with the reader's report.
+pub fn read_bytes_with_options(data: &[u8], options: &GmshOptions) -> Result<(Mesh, GmshReport)> {
+    assemble_with(parse(data)?, options).map(|(m, r, _)| (m, r))
 }
 
 /// The parsed sections of a `.msh` file, before the mesh is assembled (ADR 0991 D2: shared with [`crate::gmsh_solid`]).
@@ -597,6 +620,11 @@ fn assemble(raw: Raw) -> Result<(Mesh, GmshReport)> {
 
 /// [`assemble`], also giving the node tag of each point of the mesh.
 pub(crate) fn assemble_tagged(raw: Raw) -> Result<(Mesh, GmshReport, Vec<usize>)> {
+    assemble_with(raw, &GmshOptions::default())
+}
+
+/// [`assemble_tagged`] with the reader's options.
+fn assemble_with(raw: Raw, options: &GmshOptions) -> Result<(Mesh, GmshReport, Vec<usize>)> {
     let index: HashMap<usize, usize> = raw.nodes.iter().enumerate().map(|(i, (t, _))| (*t, i)).collect();
     if index.len() != raw.nodes.len() {
         return bad("duplicate node tags");
@@ -670,7 +698,7 @@ pub(crate) fn assemble_tagged(raw: Raw) -> Result<(Mesh, GmshReport, Vec<usize>)
             .push(format!("$Periodic section not read: {e}; no periodic pairs made"));
     }
     if let Some(links) = &raw.periodic {
-        make_pairs(&mut mesh, &raw, links, &index, &point_tag, &mut report);
+        make_pairs(&mut mesh, &raw, links, &index, &point_tag, options, &mut report);
     }
     Ok((mesh, report, point_tag))
 }
@@ -801,6 +829,7 @@ fn make_pairs(
     links: &[Link],
     index: &HashMap<usize, usize>,
     point_tag: &[usize],
+    options: &GmshOptions,
     report: &mut GmshReport,
 ) {
     let other = links.iter().filter(|l| l.dim != 2).count();
@@ -876,17 +905,46 @@ fn make_pairs(
                 continue;
             }
         };
-        match check_and_match(mesh, &input, group, a, &transform, slave, master) {
-            Ok(faces) => made.push(PeriodicPairMade {
-                slave: slave.clone(),
-                master: master.clone(),
-                transform,
-                faces,
-            }),
-            Err(e) => report.notes.push(fail(e)),
+        // the geometric path, asked for, on a group whose every link has an empty node map
+        let geometric = options.periodic_without_node_map && group.iter().all(|l| l.nodes.is_empty());
+        if !geometric {
+            match check_and_match(mesh, &input, group, a, &transform, slave, master) {
+                Ok(faces) => made.push((
+                    PeriodicPairMade {
+                        slave: slave.clone(),
+                        master: master.clone(),
+                        transform,
+                        faces,
+                    },
+                    false,
+                )),
+                Err(e) => report.notes.push(fail(e)),
+            }
+            continue;
+        }
+        let matched = geometric_node_map(mesh, &input, a, slave, master).and_then(|nodes| {
+            let link = Link {
+                nodes,
+                ..group[0].clone()
+            };
+            check_and_match(mesh, &input, &[&link], a, &transform, slave, master)
+        });
+        match matched {
+            Ok(faces) => made.push((
+                PeriodicPairMade {
+                    slave: slave.clone(),
+                    master: master.clone(),
+                    transform,
+                    faces,
+                },
+                true,
+            )),
+            Err(e) => report.notes.push(fail(format!(
+                "the faces do not match through the matrix (geometric match, the node map being empty): {e}"
+            ))),
         }
     }
-    for p in made {
+    for (p, geometric) in made {
         let set = match &p.transform {
             PeriodicTransform::Translation(_) => mesh
                 .set_periodic(&p.slave, &p.master)
@@ -915,14 +973,84 @@ fn make_pairs(
                 r.origin[2]
             ),
         };
+        let how = if geometric {
+            ", matched geometrically through the matrix (the node map is empty)"
+        } else {
+            ""
+        };
         report.notes.push(format!(
-            "periodic pair made: '{}' is '{}' {what} ({} faces)",
+            "periodic pair made: '{}' is '{}' {what} ({} faces){how}",
             p.slave,
             p.master,
             p.faces.len()
         ));
         report.periodic.push(p);
     }
+}
+
+/// The node map of a link group without node pairs, as (slave node tag, master node tag) pairs. Each point
+/// `x` of the master patch's faces is matched to the one point of the slave patch's faces within `EPS l_ref` of its image
+/// `A x`, looked up in a hash of cells of edge `2 EPS l_ref` (the image's cell and its 26 neighbours hold every point
+/// within that distance); no slave point may be the image of two master points.
+fn geometric_node_map(
+    mesh: &Mesh,
+    input: &PairInput,
+    a: &[f64],
+    slave: &str,
+    master: &str,
+) -> std::result::Result<Vec<(usize, usize)>, String> {
+    let (Some(ps), Some(pm)) = (mesh.patch(slave), mesh.patch(master)) else {
+        return Err("a patch of the link is not in the mesh".into());
+    };
+    let patch_points = |faces: std::ops::Range<usize>| -> Vec<usize> {
+        let set: BTreeSet<usize> = faces.flat_map(|f| mesh.face_points(f).iter().copied()).collect();
+        set.into_iter().collect()
+    };
+    let (slave_points, master_points) = (patch_points(ps.faces()), patch_points(pm.faces()));
+    let tol = EPS * input.l_ref;
+    let h = (2.0 * tol).max(f64::MIN_POSITIVE);
+    let cell = |x: Vec3| x.map(|c| (c / h).floor() as i64);
+    let mut grid: HashMap<[i64; 3], Vec<usize>> = HashMap::new();
+    for &p in &slave_points {
+        grid.entry(cell(mesh.points()[p])).or_default().push(p);
+    }
+    let mut taken: HashMap<usize, usize> = HashMap::new();
+    let mut pairs = Vec::with_capacity(master_points.len());
+    let mut unmatched = 0usize;
+    for &pm_point in &master_points {
+        let image = apply_affine(a, mesh.points()[pm_point]);
+        let c = cell(image);
+        let mut near = Vec::new();
+        for dx in -1..=1 {
+            for dy in -1..=1 {
+                for dz in -1..=1 {
+                    if let Some(list) = grid.get(&[c[0] + dx, c[1] + dy, c[2] + dz]) {
+                        near.extend(
+                            list.iter()
+                                .copied()
+                                .filter(|&q| vec3::norm(vec3::sub(mesh.points()[q], image)) <= tol),
+                        );
+                    }
+                }
+            }
+        }
+        match near.as_slice() {
+            [q] => {
+                *taken.entry(*q).or_default() += 1;
+                pairs.push((input.point_tag[*q], input.point_tag[pm_point]));
+            }
+            _ => unmatched += 1,
+        }
+    }
+    // a slave point taken by two master points: each of those has no single image
+    unmatched += taken.values().filter(|&&n| n > 1).sum::<usize>();
+    if unmatched > 0 {
+        return Err(format!(
+            "{unmatched} of the {} points of '{master}' have no single image on '{slave}'",
+            master_points.len()
+        ));
+    }
+    Ok(pairs)
 }
 
 /// Check the node map against the matrix and the recovered transform (D5) and match the faces through it (D6).

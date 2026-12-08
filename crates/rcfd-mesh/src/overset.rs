@@ -1250,6 +1250,12 @@ impl Overset {
         Ok(Stencil { cells, weights })
     }
 
+    /// The donor interpolation in use.
+    #[must_use]
+    pub fn donor_interpolation(&self) -> DonorInterpolation {
+        self.interpolation
+    }
+
     /// The points of cell `c`, sorted, each once.
     fn cell_points(mesh: &Mesh, c: usize) -> Vec<usize> {
         let mut pts: Vec<usize> = mesh

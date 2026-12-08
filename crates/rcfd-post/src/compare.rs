@@ -6,6 +6,7 @@
 //! all methods, linear fields for `least_squares` and `conservative_overlap`).
 
 use crate::remap::{RemapMethod, Remapper};
+use rcfd_core::vec3::Vec3;
 use rcfd_core::{Error, Result};
 use rcfd_mesh::Mesh;
 
@@ -67,4 +68,22 @@ pub fn difference(
     let m = r.scalar(ref_values)?;
     let d: Vec<f64> = values.iter().zip(&m).map(|(a, b)| a - b).collect();
     Ok(norms(mesh, d))
+}
+
+/// Difference of a vector field; returns one [`Difference`] per component and the magnitude difference norms
+/// (`values` of the last entry hold `|d|`).
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
+pub fn difference_vector(
+    ref_mesh: &Mesh,
+    ref_values: &[Vec3],
+    mesh: &Mesh,
+    values: &[Vec3],
+    method: RemapMethod,
+) -> Result<[Difference; 3]> {
+    let comp = |v: &[Vec3], k: usize| v.iter().map(|x| x[k]).collect::<Vec<f64>>();
+    let component = |k: usize| difference(ref_mesh, &comp(ref_values, k), mesh, &comp(values, k), method);
+    Ok([component(0)?, component(1)?, component(2)?])
 }

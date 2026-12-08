@@ -12,8 +12,8 @@ use rcfd_core::vec3::{self, Vec3};
 use rcfd_mesh::gen::{axis_coords, box_mesh, cylinder_ogrid, expansion_for_end_cell, rectilinear_2d, warp, Grading};
 use rcfd_mesh::motion::{moved_mesh, Pose};
 use rcfd_mesh::overset::{
-    compose, containment_margin, pose_inverse_apply, quadratic_weights, CellKind, Connectivity, DonorInterpolation,
-    Overset, OversetSpec, Stencil,
+    compose, containment_margin, linear_weights, pose_inverse_apply, quadratic_weights, CellKind, Connectivity,
+    DonorInterpolation, Overset, OversetSpec, Stencil,
 };
 use rcfd_mesh::Mesh;
 use std::f64::consts::PI;
@@ -471,6 +471,38 @@ fn examine(ov: &Overset, poses: &[Pose], f: &dyn Fn(Vec3) -> f64, whole: usize) 
     s
 }
 
+/// The stencils of ADR 0219 M4 built from the public parts: the donor of the locator, its calculated face neighbours,
+/// `linear_weights`.
+fn m4_stencils(ov: &Overset, moved: &Mesh, pose: &Pose, kind: &[CellKind]) -> Vec<(usize, Stencil)> {
+    let nb = ov.composite.n_background_cells;
+    let reference = &ov.composite.mesh;
+    let cc = moved.cell_centres();
+    let rc = reference.cell_centres();
+    let mut out = Vec::new();
+    for c in 0..kind.len() {
+        if kind[c] != CellKind::Fringe {
+            continue;
+        }
+        let (x, locator) = if c < nb {
+            (pose_inverse_apply(pose, cc[c]), ov.component_locator())
+        } else {
+            (cc[c], ov.background_locator())
+        };
+        let d = locator.locate(reference, x).unwrap();
+        let mut cells = vec![d];
+        cells.extend(
+            ov.neighbours(d)
+                .iter()
+                .copied()
+                .filter(|&q| kind[q] == CellKind::Calculated),
+        );
+        let pts: Vec<Vec3> = cells.iter().map(|&q| rc[q]).collect();
+        let weights = linear_weights(&pts, x, ov.dims).unwrap();
+        out.push((c, Stencil { cells, weights }));
+    }
+    out
+}
+
 fn same_bits(a: &[(usize, Stencil)], b: &[(usize, Stencil)]) -> bool {
     a.len() == b.len()
         && a.iter().zip(b).all(|((ca, sa), (cb, sb))| {
@@ -486,6 +518,44 @@ fn same_bits(a: &[(usize, Stencil)], b: &[(usize, Stencil)]) -> bool {
 }
 
 // ---- D1 --------------------------------------------------------------------------------------------------------------------
+
+/// ADR 0251 D1: without the opt-in, and after the opt-in was switched on and off again, the stencils are those of M4.
+#[test]
+fn d1_default_stencils_are_those_of_m4() {
+    let mut c = Checks::new();
+    let cases: Vec<(&str, Overset, Vec<Pose>)> = vec![
+        ("RL level 1", rl(1), vec![rl_pose()]),
+        ("RL level 2", rl(2), vec![rl_pose()]),
+        ("TG_1, 200 poses", tg(1), tg_poses()),
+        ("U, 80 poses", u_overset(), u_poses()),
+        ("TR, 5 poses", tr(), tr_poses()),
+    ];
+    for (name, ov, poses) in cases {
+        assert_eq!(ov.donor_interpolation(), DonorInterpolation::Linear);
+        let mut back = ov.clone();
+        back.set_donor_interpolation(DonorInterpolation::Quadratic);
+        back.set_donor_interpolation(DonorInterpolation::Linear);
+        let (mut equal, mut clean, mut n) = (true, true, 0);
+        for pose in &poses {
+            let moved = mesh_at(&ov, pose);
+            let a = ov.connectivity(&moved, pose).unwrap();
+            let b = back.connectivity(&moved, pose).unwrap();
+            let m4 = m4_stencils(&ov, &moved, pose, &a.kind);
+            equal &= a.kind == b.kind && same_bits(&a.stencils, &m4) && same_bits(&b.stencils, &m4);
+            clean &= a.fallbacks.is_empty()
+                && b.fallbacks.is_empty()
+                && a.interpolation == DonorInterpolation::Linear
+                && b.interpolation == DonorInterpolation::Linear;
+            n += a.stencils.len();
+        }
+        c.holds(
+            &format!("D1 {name}"),
+            equal && clean,
+            &format!("{n} stencils equal to M4 bit for bit, no fallback listed"),
+        );
+    }
+    c.finish();
+}
 
 // ---- P1, P2, P5 to P8, NK on the Cartesian set-ups ---------------------------------------------------------------------
 

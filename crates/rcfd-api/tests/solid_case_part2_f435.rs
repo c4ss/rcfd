@@ -17,8 +17,11 @@ use rcfd_fem::harmonic::{participation, HarmonicLoad, HarmonicOptions, ModalBasi
 use rcfd_fem::harmonic_direct::{DirectHarmonic, DirectHarmonicOptions};
 use rcfd_fem::hex20::upgrade_to_hex20_mapped;
 use rcfd_fem::loads::nodal_load_vector;
+use rcfd_fem::material::PronyTerm;
 use rcfd_fem::modal::{modal_analysis, ModalOptions};
-use rcfd_fem::nonlinear::{solve_in_time, NewtonOptions, TimeHistory, TimeSteppingOptions};
+use rcfd_fem::nonlinear::{
+    element_second_piola_kirchhoff, solve_in_time, NewtonOptions, TimeHistory, TimeSteppingOptions,
+};
 use rcfd_fem::random::{Excitation, Quantity, RandomRequest, RandomResponse, RandomSolver, Spectrum};
 use rcfd_fem::recover::{nodal_average, IntegrationPointField};
 use rcfd_fem::rotating::{RotatingOptions, RotatingPart};
@@ -224,6 +227,78 @@ fn times(steps: usize, dt: f64) -> Vec<f64> {
 }
 
 // ------------------------------------------------------------------------------------------------- BV, V1, N1
+
+const E0: f64 = 2.0e9;
+const W3: [f64; 3] = [0.3, 0.2, 0.1];
+const TAU3: [f64; 3] = [0.01, 0.1, 1.0];
+
+fn relaxation(t: f64) -> f64 {
+    let einf = E0 * (1.0 - W3.iter().sum::<f64>());
+    einf + W3
+        .iter()
+        .zip(&TAU3)
+        .map(|(wi, ti)| E0 * wi * (-t / ti).exp())
+        .sum::<f64>()
+}
+
+#[test]
+fn bv_v1_n1_relaxation() {
+    let mut c = Checks::new();
+    let run = run_file("visco_relaxation_cube.toml");
+    let Part2Outcome::TimeStepping(file) = &run.outcome else {
+        panic!("not a time history")
+    };
+    // The library model with the numbers of the file.
+    let mesh = hex_box([0.0; 3], [1.0; 3], [1, 1, 1]).unwrap();
+    let mut model = SolidModel::new(mesh);
+    let terms = W3
+        .iter()
+        .zip(&TAU3)
+        .map(|(&w, &t)| PronyTerm::new(w, w, t).unwrap())
+        .collect();
+    let base = Material::isotropic_elastic(2.0e9, 0.35, 1200.0, 0.0).unwrap();
+    model
+        .add_material("all", Material::viscoelastic(base, terms, None).unwrap())
+        .unwrap();
+    model.add_constraint(Constraint::displacement("xmin", 0, 0.0)).unwrap();
+    model.add_constraint(Constraint::displacement("ymin", 1, 0.0)).unwrap();
+    model.add_constraint(Constraint::displacement("zmin", 2, 0.0)).unwrap();
+    model
+        .add_constraint(Constraint::displacement("xmax", 0, 1.0e-3))
+        .unwrap();
+    let lib = solve_in_time(&model, &[], &times(100, 0.02), &time_options(1e-13, 1.0)).unwrap();
+    history_bits(&mut c, "BV", file, &lib);
+    // V1, N1: the driver's own measures at every step end and point of the file's run.
+    let m = &run.setup.model;
+    let mesh = m.mesh();
+    let dofs = m.dof_map();
+    let nodes = mesh.element_nodes(0);
+    let coords: Vec<Vec3> = nodes.iter().map(|&n| mesh.nodes()[n]).collect();
+    let q = dofs.equation(mesh.node_set("xmax").unwrap()[0], 0).unwrap();
+    let material = &m.materials()[0].1;
+    let (mut worst, mut count, mut n1) = (0.0f64, 0usize, 0.0f64);
+    for s in &file.steps {
+        let ue: Vec<f64> = nodes
+            .iter()
+            .flat_map(|&n| (0..3).map(move |k| (n, k)))
+            .map(|(n, k)| s.u[dofs.equation(n, k).unwrap()])
+            .collect();
+        let a = s.u[q];
+        let e = a + 0.5 * a * a;
+        let want = e * relaxation(s.time);
+        for st in element_second_piola_kirchhoff(mesh.element_kind(0), &coords, material, &ue, &s.states[0]).unwrap() {
+            worst = worst.max((st[0] - want).abs() / (E0 * e));
+            count += 1;
+            if (s.time - 2.0).abs() < 1e-9 {
+                n1 = n1.max((st[0] - e * E0).abs() / (E0 * e));
+            }
+        }
+    }
+    c.holds("V1 set-up", count == 101 * 8, &format!("{count} point values"));
+    c.at_most("V1 relaxation of one element, three branches", worst, 1e-10);
+    c.above("N1 the same at t = 2 s against the elastic stress E_xx E_0", n1, 0.1);
+    c.finish();
+}
 
 // ------------------------------------------------------------------------------------------------- BC, C1
 

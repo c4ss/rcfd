@@ -7,9 +7,14 @@
 #![allow(clippy::neg_cmp_op_on_partial_ord)] // a NaN must fail the checks
 
 use rcfd_api::case::Case;
+use rcfd_api::sim::Simulation;
+use rcfd_fv::pimple::OuterCriterion;
 use std::f64::consts::PI;
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
+use std::time::Instant;
 
+const N_BLADES: f64 = 9.0;
 const R_HUB: f64 = 0.124;
 const R_DUCT: f64 = 0.250;
 const RPM: f64 = 1486.0;
@@ -38,6 +43,13 @@ const PERSISTENCE: f64 = 0.75;
 const OUTER_RATIO: f64 = 1e-2;
 const OUTER_FLOOR: f64 = 0.0415;
 const OUTER_SHARE: f64 = 0.99;
+/// Steps of the fast test on the path of the heavy records.
+const SHORT: usize = 20;
+/// Tolerance of a held state, relative (ADR 0762, "The tolerance of the state").
+const STATE_TOL: f64 = 0.01;
+
+/// S1 (ADR 0766): the first 20-step run of H(dt) on main 2bab1863: largest site speed [m/s], torque [N m], pressure rise [Pa].
+const SHORT_RECORD: (f64, f64, f64) = (13.824327, 2.607352, 110.1842);
 
 /// A class with its verdict.
 type Outcome = (Class, Verdict);
@@ -179,6 +191,30 @@ patch = "outlet"
 field = "p"
 "#
     )
+}
+
+fn sim_of(text: &str) -> Simulation {
+    let case = Case::parse_toml(text).unwrap_or_else(|e| panic!("{e:?}"));
+    let errs = case.semantic_errors();
+    assert!(errs.is_empty(), "{errs:?}");
+    Simulation::new(&case).unwrap_or_else(|e| panic!("{e:?}"))
+}
+
+/// `max abs(phi_f + phi_g) / max abs(phi_f)` over the faces of the rotationally periodic pairs (as ADR 0183 PC-3).
+fn seam_pair_sum(sim: &Simulation) -> f64 {
+    let g = &sim.geom;
+    let phi = sim.flux();
+    let (mut sum, mut big) = (0.0_f64, 0.0_f64);
+    for (pi, patch) in g.mesh.patches().iter().enumerate() {
+        let (Some(map), Some(_)) = (&g.periodic_partner[pi], &g.periodic_rot[pi]) else {
+            continue;
+        };
+        for (j, f) in patch.faces().enumerate() {
+            sum = sum.max((phi[f] + phi[map[j]]).abs());
+            big = big.max(phi[f].abs());
+        }
+    }
+    sum / big
 }
 
 // ---------------------------------------------------------------- the step series and its measures
@@ -471,6 +507,27 @@ fn record_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/investigations/f879-fan01-check-h")
 }
 
+const HEADER: &str =
+    "step,t,w_c7,w_c57,w_c107,w_c157,w_c621,w_c1235,wz_min,torque,dp_ts,outer_ratio,outer_first,res_u,continuity";
+
+fn write_csv(path: &Path, s: &Series) {
+    let mut out = format!(
+        "# ADR 0766 (F-879), check H of ADR 0183: dt = {:?} s, {} steps registered; one row per step\n{HEADER}\n",
+        s.dt, s.steps
+    );
+    for r in &s.rows {
+        write!(out, "{},{:.9e}", r.step, r.t).unwrap();
+        for v in
+            r.w.iter()
+                .chain([&r.wz_min, &r.torque, &r.dp, &r.ratio, &r.first, &r.res_u, &r.continuity])
+        {
+            write!(out, ",{v:.9e}").unwrap();
+        }
+        out.push('\n');
+    }
+    std::fs::write(path, out).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+}
+
 fn read_csv(path: &Path, dt: f64, steps: usize) -> Series {
     let text = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
     let rows: Vec<Row> = text
@@ -503,6 +560,135 @@ fn read_csv(path: &Path, dt: f64, steps: usize) -> Series {
 }
 
 // ---------------------------------------------------------------- the run
+
+/// The one path of every solving test of this file: `steps` steps of check H at the time step `dt`. With `record` the solver keeps
+/// its outer record (ADR 0766 D-2: a negative tolerance is never met, so every step runs its 5 outer iterations as without it).
+/// No wall-clock stop (ADR 0766 D-3); a failure of the simulation or a non-finite value ends the run.
+fn run_h(label: &str, dt: f64, steps: usize, record: bool) -> Series {
+    let mut sim = sim_of(&h_text(dt));
+    let cells = sim.geom.mesh.n_cells();
+    assert_eq!(cells, 13627);
+    if record {
+        sim.pimple_solver_mut().expect("pimple").settings.outer_criterion = Some(OuterCriterion {
+            tolerance: -1.0,
+            scale_window: None,
+        });
+    }
+    let u_in = Q_DESIGN / annulus_area();
+    let window = steps == H_STEPS || steps == 2 * H_STEPS;
+    let (mut lo, mut hi) = (vec![f64::INFINITY; cells], vec![f64::NEG_INFINITY; cells]);
+    let mut seam = 0.0f64;
+    let mut rows: Vec<Row> = Vec::with_capacity(steps);
+    let mut failed = None;
+    let t0 = Instant::now();
+    for k in 1..=steps {
+        let st = sim.step();
+        let t = k as f64 * dt;
+        let u = &sim.velocity().values;
+        let speed = |c: usize| (u[c][0] * u[c][0] + u[c][1] * u[c][1] + u[c][2] * u[c][2]).sqrt();
+        let mut w = [0.0; 6];
+        for (i, &c) in SITE.iter().enumerate() {
+            w[i] = speed(c);
+        }
+        let wz_min = SITE.iter().map(|&c| u[c][2]).fold(f64::INFINITY, f64::min);
+        if window && t > WINDOW_START {
+            for c in 0..cells {
+                let v = speed(c);
+                lo[c] = lo[c].min(v);
+                hi[c] = hi[c].max(v);
+            }
+            if k % 50 == 0 {
+                seam = seam.max(seam_pair_sum(&sim));
+            }
+        }
+        let mon = |name: &str| sim.monitors.last(name).unwrap_or(f64::NAN);
+        let torque = -N_BLADES * (mon("m_blade") + mon("m_hub"));
+        let dp = RHO * (mon("p_out") - (mon("p_in") + 0.5 * u_in * u_in));
+        let (ratio, first) = match sim.pimple_solver().and_then(|s| s.outer_record.last()) {
+            Some(r) if record => {
+                assert_eq!((r.step, r.used, r.met), (k, 5, false), "outer record of step {k}");
+                (r.ratio, r.first)
+            }
+            _ => (f64::NAN, f64::NAN),
+        };
+        rows.push(Row {
+            step: k,
+            t,
+            w,
+            wz_min,
+            torque,
+            dp,
+            ratio,
+            first,
+            res_u: st.res_u,
+            continuity: st.continuity,
+        });
+        if k % 250 == 0 || k <= 2 || k == steps {
+            println!(
+                "F879 {label} step {k}: t {t:.5e} s, res_u {:.3e}, continuity {:.3e}, outer ratio {ratio:.3e} (first {first:.3e}), site speeds {w:.4?}, torque {torque:.6} N m, dp_ts {dp:.4} Pa, {:.3} s per step",
+                st.res_u,
+                st.continuity,
+                t0.elapsed().as_secs_f64() / k as f64
+            );
+        }
+        let finite = w.iter().all(|v| v.is_finite()) && torque.is_finite() && dp.is_finite() && st.res_u.is_finite();
+        if let Some(f) = sim.failure() {
+            failed = Some(format!("failure at step {k}: {f}"));
+            break;
+        }
+        if !finite {
+            failed = Some(format!("non-finite value at step {k}"));
+            break;
+        }
+    }
+    let secs = t0.elapsed().as_secs_f64();
+    let fields_finite = ["ux", "uy", "uz", "p", "k", "omega"]
+        .iter()
+        .all(|f| sim.field(f).unwrap().iter().all(|x| x.is_finite()));
+    if failed.is_none() && !fields_finite {
+        failed = Some("a field is not finite at the end".into());
+    }
+    let (m_in, m_out) = (
+        sim.monitors.last("m_in").unwrap_or(f64::NAN),
+        sim.monitors.last("m_out").unwrap_or(f64::NAN),
+    );
+    println!(
+        "F879 {label} END: {} of {steps} steps, failed {failed:?}, fields finite {fields_finite}, {:.3} s per step ({:.1} min), mass balance {:.3e}, solver time {:.6e} s",
+        rows.len(),
+        secs / rows.len().max(1) as f64,
+        secs / 60.0,
+        (m_in + m_out).abs() / m_in.abs(),
+        sim.solver_time(),
+    );
+    if window {
+        let mut amp: Vec<(usize, f64)> = (0..cells).map(|c| (c, 0.5 * (hi[c] - lo[c]))).collect();
+        amp.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap());
+        let cc = sim.geom.mesh.cell_centres();
+        let top: Vec<String> = amp
+            .iter()
+            .take(5)
+            .map(|&(c, a)| {
+                format!(
+                    "c{c} A {a:.4} m/s (r {:.4}, z {:.4})",
+                    cc[c][0].hypot(cc[c][1]),
+                    cc[c][2]
+                )
+            })
+            .collect();
+        println!("F879 {label} REPORT: five cells of largest amplitude over the window: {top:?}; largest seam-pair flux sum (every 50 steps of the window) {seam:.3e}");
+    }
+    Series {
+        dt,
+        steps,
+        rows,
+        failed,
+    }
+}
+
+/// `a` within the tolerance of a held state of the recorded value `b`.
+fn holds(a: f64, b: f64) -> bool {
+    (a - b).abs() <= STATE_TOL * b.abs()
+}
 
 // ---------------------------------------------------------------- run by the gate
 
@@ -660,6 +846,50 @@ fn f879_site_cells_are_at_the_hub_trailing_edge() {
     }
 }
 
+/// S1 and C2 (ADR 0766): 20 steps of H(dt) on the path of the heavy records. The state is within 1 % of its first run, and the run
+/// without the outer record gives the same bits.
+#[test]
+fn f879_short_run_holds_the_state() {
+    let a = run_h("short", H_DT, SHORT, true);
+    assert!(a.failed.is_none(), "{:?}", a.failed);
+    assert_eq!(a.rows.len(), SHORT);
+    let last = a.rows[SHORT - 1];
+    assert!(
+        (last.t / (SHORT as f64 * 4.605e-5) - 1.0).abs() <= 1e-12,
+        "time {}",
+        last.t
+    );
+    assert!(
+        a.rows.iter().all(|r| r.ratio.is_finite() && r.first > 0.0),
+        "the outer record"
+    );
+    let w_max = last.w.iter().fold(0.0f64, |m, &v| m.max(v));
+    println!(
+        "S1: after {SHORT} steps: largest site speed {w_max:.6} m/s, torque {:.6} N m, dp_ts {:.4} Pa, outer ratio {:.3e}",
+        last.torque, last.dp, last.ratio
+    );
+    let b = run_h("short, no outer record", H_DT, SHORT, false);
+    assert!(b.failed.is_none(), "{:?}", b.failed);
+    for (ra, rb) in a.rows.iter().zip(&b.rows) {
+        assert!(
+            ra.w.iter().zip(&rb.w).all(|(x, y)| x.to_bits() == y.to_bits())
+                && ra.torque.to_bits() == rb.torque.to_bits()
+                && ra.dp.to_bits() == rb.dp.to_bits(),
+            "C2: the outer record changed the solution at step {}",
+            ra.step
+        );
+    }
+    assert!(
+        holds(w_max, SHORT_RECORD.0) && holds(last.torque, SHORT_RECORD.1) && holds(last.dp, SHORT_RECORD.2),
+        "the state moved: site speed {w_max} against {}, torque {} against {}, dp_ts {} against {}",
+        SHORT_RECORD.0,
+        last.torque,
+        SHORT_RECORD.1,
+        last.dp,
+        SHORT_RECORD.2
+    );
+}
+
 /// G1 (ADR 0766): the class of ADR 0183 and the verdict of F-879 from the two committed records, as recorded.
 #[test]
 fn f879_class_from_the_committed_records() {
@@ -697,3 +927,77 @@ fn f879_class_from_the_committed_records() {
 }
 
 // ---------------------------------------------------------------- heavy records
+
+/// A registered run of check H: the full run, written as a record to the folder `F879_OUT` (default: the test's temporary folder);
+/// where the committed record of the run exists, the new run is compared with it (R1 of ADR 0766).
+fn heavy(name: &str, dt: f64, steps: usize) {
+    let s = run_h(name, dt, steps, true);
+    let dir = std::env::var("F879_OUT").map_or_else(|_| PathBuf::from(env!("CARGO_TARGET_TMPDIR")), PathBuf::from);
+    std::fs::create_dir_all(&dir).unwrap();
+    let out = dir.join(format!("{name}.csv"));
+    write_csv(&out, &s);
+    println!("F879 {name}: record written to {}", out.display());
+    let new = summarise(&s);
+    print_summary(name, &new);
+    // the decay: the amplitude in each of the six flow-through times of the run
+    let sixth = s.rows.len() / 6;
+    for i in 0..6 {
+        let part = &s.rows[i * sixth..((i + 1) * sixth).min(s.rows.len())];
+        if part.len() < 2 {
+            continue;
+        }
+        let col = |f: &dyn Fn(&Row) -> f64| half_range(&part.iter().map(f).collect::<Vec<f64>>());
+        println!(
+            "F879 {name} DECAY: flow-through time {}: A of the site cell c{} {:.4e} m/s, of torque {:.4e} N m, of pressure rise {:.4e} Pa",
+            i + 1,
+            SITE[new.cell],
+            col(&|r| r.w[new.cell]),
+            col(&|r| r.torque),
+            col(&|r| r.dp)
+        );
+    }
+    assert!(s.failed.is_none(), "{:?}", s.failed);
+    assert_eq!(s.rows.len(), steps);
+    let committed = record_dir().join(format!("{name}.csv"));
+    if !committed.exists() {
+        println!("F879 {name}: FIRST RUN, no committed record to compare with");
+        return;
+    }
+    let old = summarise(&read_csv(&committed, dt, steps));
+    for (what, x, y) in [
+        ("site A", new.site.amp, old.site.amp),
+        ("site f", new.site.freq, old.site.freq),
+        ("site mean", new.site.mean, old.site.mean),
+        ("torque mean", new.torque.mean, old.torque.mean),
+        ("pressure rise mean", new.dp.mean, old.dp.mean),
+    ] {
+        assert!((x.is_nan() && y.is_nan()) || holds(x, y), "R1 {what}: {x} against {y}");
+    }
+    assert_eq!(
+        (
+            new.time_accurate,
+            new.site.amp <= A_STEADY,
+            new.site.crossings >= MIN_CROSSINGS
+        ),
+        (
+            old.time_accurate,
+            old.site.amp <= A_STEADY,
+            old.site.crossings >= MIN_CROSSINGS
+        ),
+        "R1: a condition of the class changed"
+    );
+}
+
+/// H(dt) of ADR 0183 D5: 5 498 steps of 4.605e-5 s.
+#[test]
+#[ignore = "heavy record, ADR 0766: check H(dt) on B2 (13 627 cells, 5 498 steps of 5 outer iterations, hours): cargo test --release -p rcfd-api --test f879_fan01_check_h f879_h_dt_record -- --ignored --nocapture"]
+fn f879_h_dt_record() {
+    heavy("H_dt", H_DT, H_STEPS);
+}
+
+/// H(dt/2) of ADR 0183 D5: 10 996 steps of 2.3025e-5 s.
+#[test]
+#[ignore = "heavy record, ADR 0766: check H(dt/2) on B2 (13 627 cells, 10 996 steps of 5 outer iterations, hours): cargo test --release -p rcfd-api --test f879_fan01_check_h f879_h_dt2_record -- --ignored --nocapture"]
+fn f879_h_dt2_record() {
+    heavy("H_dt2", 0.5 * H_DT, 2 * H_STEPS);
+}

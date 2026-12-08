@@ -30,5 +30,6 @@ F3 sobol fan-d3	27	57fb44b855518f79
 F3 uq fan-d1 mc	22	f4ec4d89944a1015
 F3 uq fan-d1 lhs	22	78614c7fe37fc763
 F3 sobol fan-d1	17	3c382c9a437f39aa
+F4 chi_profile	129	a0d6f3b559472fda
 F4 expected_improvement	833	fdf596e31df7d3ba
 F4 prob_feasible	833	a2354a29099e62de
