@@ -24,8 +24,9 @@ use crate::fvmatrix::FvMatrix;
 use crate::geometry::FvGeometry;
 use crate::gradient::{green_gauss, least_squares, least_squares_partner};
 use crate::pressure::{
-    boundary_hby_a, boundary_values_pbc, corrected_flux, face_interpolate, pressure_bc, solve_pressure, NonOrthFlux,
-    PressureBc, PressureControls, PressureGradientFn, PressureTerms, VolumeSource,
+    boundary_hby_a, boundary_values_pbc, corrected_flux, face_interpolate, pressure_bc, solve_pressure,
+    solve_pressure_implicit_non_orth, NonOrthFlux, PressureBc, PressureControls, PressureGradientFn, PressureTerms,
+    VolumeSource,
 };
 use crate::pressure_interp::{BodyForceWeighting, PressureInterpolation};
 use rcfd_core::vec3::{self, Vec3};
@@ -551,6 +552,14 @@ pub struct SimpleSolver {
     /// the SIMPLEC non-orthogonal compensation (`solver.gradient_equations.pressure`); `None` (default) leaves them
     /// unchanged. They act only with `non_orth_correctors > 0`.
     pub gradient_pressure: Option<GradientOptions>,
+    /// Solve the pressure equation with its non-orthogonal part implicit: with `true` and `settings.non_orth_correctors > 0`
+    /// the equation `A p = b_N(p) - D(HbyA)` that the corrector passes iterate on is solved by
+    /// [`crate::pressure::solve_pressure_implicit_non_orth`] in place of those passes (with `BodyForceWeighted` its gradient),
+    /// so its fixed points are those of the corrector passes. The deferred correction diverges where its step has an eigenvalue
+    /// below -1 (a strongly warped mesh); the implicit solve does not. Ignored without correctors; periodic faces are not
+    /// supported (panics); the linear-solver device is not used by it. Used together with `reconstructed_correction`. `false`
+    /// (default) leaves the solver unchanged. Not set by the API.
+    pub implicit_non_orth_pressure: bool,
     /// Relaxed jump per face consistent with the relaxed pressure (face-jump hook state).
     jump_state: Vec<f64>,
     iteration: usize,
@@ -744,6 +753,7 @@ impl SimpleSolver {
             pressure_interpolation: PressureInterpolation::Linear,
             gradient_momentum: None,
             gradient_pressure: None,
+            implicit_non_orth_pressure: false,
             jump_state: Vec::new(),
             pseudo: None,
             pseudo_control: None,
@@ -1190,7 +1200,9 @@ impl SimpleSolver {
         let mut phi_hby_a = face_flux(g, &hby_a0, &hb);
         // ADR 0234 D1 to D3: the flux of the fluid-solid faces at the surface crossing, the volume source of the solid cells
         let ib_src = self.immersed.as_ref().and_then(|ib| {
-            let plain = start.bfw.is_none() && self.gradient_pressure.is_none();
+            let plain = start.bfw.is_none()
+                && self.gradient_pressure.is_none()
+                && !(self.implicit_non_orth_pressure && s.non_orth_correctors > 0);
             ib.reconstruct_face_flux(&hby_a0, &mut phi_hby_a, plain)
         });
         self.flux_corrections(g, s, start, (&r_au, &r_atu), &mut phi_hby_a, &mut gamma_p);
@@ -1337,7 +1349,20 @@ impl SimpleSolver {
             want_parts,
             coupled: None,
         };
-        let (res_p, p_iters, p_parts) = solve_pressure(g, gamma_p, pbc, phi_hby_a, &mut p_new, &controls, terms);
+        // the non-orthogonal part implicit (its own operator, without the gradient options)
+        let implicit = self.implicit_non_orth_pressure && s.non_orth_correctors > 0;
+        let (res_p, p_iters, p_parts) = if implicit {
+            let (r, it) = match &bfw {
+                None => solve_pressure_implicit_non_orth(g, gamma_p, pbc, phi_hby_a, &mut p_new, &controls, None),
+                Some(w) => {
+                    let grad = |p: &[f64]| Self::bfw_least_squares(g, pbc, w, p);
+                    solve_pressure_implicit_non_orth(g, gamma_p, pbc, phi_hby_a, &mut p_new, &controls, Some(&grad))
+                }
+            };
+            (r, it, None)
+        } else {
+            solve_pressure(g, gamma_p, pbc, phi_hby_a, &mut p_new, &controls, terms)
+        };
         let res_p = match (self.residual_norm, p_parts) {
             (ResidualNorm::Scaled, Some(pp)) => {
                 let t: f64 = (0..mesh.n_faces())
