@@ -729,7 +729,7 @@ fn fan_run(name: &str, lim: bool, alpha: f64, corr: usize) -> (Run, Vec<OuterPro
     {
         let s = &mut sim.pimple_solver_mut().expect("pimple").settings;
         assert_eq!(
-            (outer_of(&s).1, outer_of(&s).2, outer_of(&s).0, s.n_correctors),
+            (outer_of(s).1, outer_of(s).2, outer_of(s).0, s.n_correctors),
             (0.9, 1.0, 5, 2),
             "the case's settings"
         );

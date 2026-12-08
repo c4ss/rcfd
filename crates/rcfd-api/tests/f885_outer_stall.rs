@@ -614,7 +614,7 @@ fn fan_run(name: &str, set: fn(&mut PimpleSettings)) -> (Run, Simulation) {
     {
         let s = &mut sim.pimple_solver_mut().expect("pimple").settings;
         assert_eq!(
-            (outer_of(&s).1, outer_of(&s).2, outer_of(&s).0),
+            (outer_of(s).1, outer_of(s).2, outer_of(s).0),
             (0.9, 1.0, 5),
             "the case's settings"
         );
