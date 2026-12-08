@@ -12,7 +12,8 @@ use crate::error::invalid;
 use crate::error::OrBroken;
 use crate::error::{FemError, Result};
 use crate::mesh::{ElementKind, FaceRef, SolidMesh};
-use rcfd_core::vec3::{sub, Vec3};
+use rcfd_core::vec3::{add, dot, norm, scale, sub, Vec3};
+use rcfd_mesh::tetmesh::TetMesh;
 use rcfd_mesh::Mesh;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -428,6 +429,36 @@ pub fn split_hexahedra(mesh: &SolidMesh) -> Result<SolidMesh> {
     Ok(out)
 }
 
+/// A [`SolidMesh`] of Tet4 from the tetrahedral mesher's output: nodes `tm.points`, element `i` the cell `i`
+/// (positively oriented as `TetMesh` stores it, the Tet4 convention). The boundary triangles give a surface set and a
+/// node set per tag, named `names[tag]` or, as [`TetMesh::to_mesh`] names its patches, `wall` for tag 0 and `wall<k>`
+/// for tag `k`; plus the sets `all`.
+pub fn from_tet_mesh(tm: &TetMesh, names: &BTreeMap<u32, String>) -> Result<SolidMesh> {
+    let mut out = SolidMesh::new(tm.points.clone())?;
+    out.add_block(ElementKind::Tet4, tm.cells.iter().flatten().copied().collect())?;
+    add_all_sets(&mut out)?;
+    let inc = out.face_incidence();
+    let mut by_tag: BTreeMap<u32, (Vec<FaceRef>, BTreeSet<usize>)> = BTreeMap::new();
+    for (i, (t, &tag)) in tm.surface.tris.iter().zip(&tm.surface.tags).enumerate() {
+        let f = boundary_face(&inc, &sorted(t), &format!("surface triangle {i} (tag {tag})"))?;
+        let e = by_tag.entry(tag).or_default();
+        e.0.push(f);
+        e.1.extend(t.iter().copied());
+    }
+    for (tag, (faces, nodes)) in by_tag {
+        let name = names.get(&tag).cloned().unwrap_or_else(|| {
+            if tag == 0 {
+                "wall".to_string()
+            } else {
+                format!("wall{tag}")
+            }
+        });
+        out.add_surface_set(&name, faces)?;
+        out.add_node_set(&name, nodes.into_iter().collect())?;
+    }
+    Ok(out)
+}
+
 const PERMUTATIONS: [[usize; 3]; 6] = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
 
 // The six Kuhn tetrahedra of a Hex8 (local node indices) along the diagonal from local corner `m`.
@@ -490,4 +521,15 @@ where
         out.add_surface_set(name, mesh.surface_set(name).or_broken("listed")?.to_vec())?;
     }
     Ok(out)
+}
+
+/// The radial projection of `p` onto the cylinder of `radius` about the axis through `origin` along `axis` (need not be a
+/// unit vector): the axial part of `p - origin` kept, the radial part scaled to length `radius`. A point on the axis gives a
+/// non-finite result (refused by [`project_mid_edge_nodes`]).
+pub fn onto_cylinder(p: Vec3, origin: Vec3, axis: Vec3, radius: f64) -> Vec3 {
+    let a = scale(axis, 1.0 / norm(axis));
+    let d = sub(p, origin);
+    let axial = scale(a, dot(d, a));
+    let radial = sub(d, axial);
+    add(origin, add(axial, scale(radial, radius / norm(radial))))
 }

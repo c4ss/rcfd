@@ -3,11 +3,12 @@
 
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10};
-use rcfd_fem::element::ElementState;
+use rcfd_fem::element::{ElementMatrix, ElementState};
+use rcfd_fem::geometric::element_geometric_stiffness;
 use rcfd_fem::hex20::upgrade_to_hex20;
 use rcfd_fem::nonlinear::{
-    element_internal_force, element_tangent, initial_states, internal_force, solve, tangent, NewtonOptions,
-    NonlinearResult,
+    element_internal_force, element_second_piola_kirchhoff, element_tangent, initial_states, internal_force, solve,
+    tangent, NewtonOptions, NonlinearResult,
 };
 use rcfd_fem::solve::{solve_static, StaticOptions};
 use rcfd_fem::{Constraint, ElementKind, FemError, LinearTerm, Load, Material, SolidMesh, SolidModel};
@@ -95,6 +96,18 @@ fn mat_vec(a: &[[f64; 3]; 3], v: Vec3) -> Vec3 {
     ]
 }
 
+fn mat_mul(a: &[[f64; 3]; 3], b: &[[f64; 3]; 3]) -> [[f64; 3]; 3] {
+    let mut c = [[0.0; 3]; 3];
+    for i in 0..3 {
+        for j in 0..3 {
+            c[i][j] = (0..3).map(|k| a[i][k] * b[k][j]).sum();
+        }
+    }
+    c
+}
+
+const IDENTITY: [[f64; 3]; 3] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+
 /// The rotation by 90 degrees about `(1, 2, 3) / sqrt(14)`: `R = [n]x + n n^T` (Rodrigues with cos = 0, sin = 1).
 fn rotation_90() -> [[f64; 3]; 3] {
     let s = 14f64.sqrt();
@@ -132,7 +145,117 @@ fn flatten(u: &[Vec3]) -> Vec<f64> {
     u.iter().flat_map(|v| v.iter().copied()).collect()
 }
 
+fn rel_diff(a: &ElementMatrix, b: &ElementMatrix) -> f64 {
+    max_abs(a.values().iter().zip(b.values()).map(|(x, y)| x - y)) / max_abs(b.values().iter().copied())
+}
+
+fn fd_tangent(el: ElementKind, coords: &[Vec3], mat: &Material, u: &[f64], h: f64) -> ElementMatrix {
+    let n = u.len();
+    let state = ElementState::empty();
+    let mut k = ElementMatrix::zeros(n);
+    for j in 0..n {
+        let mut up = u.to_vec();
+        let mut dn = u.to_vec();
+        up[j] += h;
+        dn[j] -= h;
+        let fp = element_internal_force(el, coords, mat, &up, &state).unwrap();
+        let fm = element_internal_force(el, coords, mat, &dn, &state).unwrap();
+        for i in 0..n {
+            k.values_mut()[i * n + j] = (fp[i] - fm[i]) / (2.0 * h);
+        }
+    }
+    k
+}
+
 // ------------------------------------------------------------------------------------------------- A1, C1, C2, N2
+
+#[test]
+fn a1_c1_c2_n2_tangent_against_central_differences() {
+    let mut c = Checks::new();
+    let mat = material(0.3);
+    let d = mat.elasticity_matrix().unwrap();
+    let state = ElementState::empty();
+    for (tag, kind) in KINDS.iter().enumerate() {
+        let el = *kind;
+        let mut rng = Rng::new(tag as u64);
+        let coords = distorted(*kind, &mut rng);
+        let mut g = [[0.0; 3]; 3];
+        for row in g.iter_mut() {
+            for v in row.iter_mut() {
+                *v = rng.sym(0.2);
+            }
+        }
+        let t = [rng.sym(0.2), rng.sym(0.2), rng.sym(0.2)];
+        let rho: Vec<Vec3> = coords
+            .iter()
+            .map(|_| [rng.sym(0.02), rng.sym(0.02), rng.sym(0.02)])
+            .collect();
+        let n = coords.len() as f64;
+        let xc = [0, 1, 2].map(|i| coords.iter().map(|p| p[i]).sum::<f64>() / n);
+        let name = kind.name();
+        // C2: at u = 0 the tangent is the linear stiffness.
+        let zero = vec![0.0; 3 * coords.len()];
+        let k0 = element_tangent(el, &coords, &mat, &zero, &state).unwrap();
+        let k_lin = el.stiffness(&coords, &d).unwrap();
+        c.at_most(
+            &format!("C2 {name}: max |K_T(0) - K| / max |K|"),
+            rel_diff(&k0, &k_lin),
+            1e-14,
+        );
+        println!("C2 {name}: bit-equal {}", k0 == k_lin);
+        let mut i_plus_g = IDENTITY;
+        for i in 0..3 {
+            for j in 0..3 {
+                i_plus_g[i][j] += g[i][j];
+            }
+        }
+        for (state_id, q) in [(1, IDENTITY), (2, rotation_90())] {
+            let m = mat_mul(&q, &i_plus_g);
+            let u: Vec<Vec3> = coords
+                .iter()
+                .zip(&rho)
+                .map(|(x, r)| {
+                    let dx = [x[0] - xc[0], x[1] - xc[1], x[2] - xc[2]];
+                    let mx = mat_vec(&m, dx);
+                    [0, 1, 2].map(|i| mx[i] - dx[i] + t[i] + r[i])
+                })
+                .collect();
+            let u = flatten(&u);
+            let kt = element_tangent(el, &coords, &mat, &u, &state).unwrap();
+            let kfd = fd_tangent(el, &coords, &mat, &u, 1e-6);
+            c.at_most(
+                &format!("A1 {name} state {state_id}: max |K_fd - K_T| / max |K_T|"),
+                rel_diff(&kfd, &kt),
+                1e-6,
+            );
+            let nsz = kt.size();
+            let asym = max_abs(
+                (0..nsz)
+                    .flat_map(|i| (0..nsz).map(move |j| (i, j)))
+                    .map(|(i, j)| kt.get(i, j) - kt.get(j, i)),
+            ) / max_abs(kt.values().iter().copied());
+            c.at_most(
+                &format!("C1 {name} state {state_id}: max |K_T - K_T^T| / max |K_T|"),
+                asym,
+                1e-13,
+            );
+            if state_id == 2 {
+                let s = element_second_piola_kirchhoff(el, &coords, &mat, &u, &state).unwrap();
+                let kg = element_geometric_stiffness(el, &coords, &s).unwrap();
+                let mut kmat = kt.clone();
+                for (v, gv) in kmat.values_mut().iter_mut().zip(kg.values()) {
+                    *v -= gv;
+                }
+                c.at_least(
+                    &format!("N2 {name}: material part only, max |K_fd - K_mat| / max |K_mat|"),
+                    rel_diff(&kfd, &kmat),
+                    1e-3,
+                );
+            }
+        }
+    }
+    c.finish();
+}
 
 // ------------------------------------------------------------------------------------------------- A2, N1, C4
 
@@ -148,7 +271,7 @@ fn a2_n1_c4_rigid_rotation_and_entry_points() {
     let mut c = Checks::new();
     let mat = material(0.3);
     let d = mat.elasticity_matrix().unwrap();
-    let state = ElementState::default();
+    let state = ElementState::empty();
     let q = rotation_90();
     let t = [0.3, -0.2, 0.5];
     let rigid = |x: &Vec3| {
@@ -201,7 +324,7 @@ fn a2_n1_c4_rigid_rotation_and_entry_points_after_beam_landed() {
     let mut c = Checks::new();
     let mat = material(0.3);
     let d = mat.elasticity_matrix().unwrap();
-    let state = ElementState::default();
+    let state = ElementState::empty();
     let q = rotation_90();
     let t = [0.3, -0.2, 0.5];
     let rigid = |x: &Vec3| {

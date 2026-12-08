@@ -1,10 +1,13 @@
 //! F-371 (ADR 0413, the registration of ADR 0272): a solid mesh from the repository's meshes. Checks C1 to C12, the negative
 //! controls N1, N2, N3 (record only, amendment 1), N3b and N4 of the registration.
 
-use rcfd_core::vec3::{norm, sub, Vec3};
-use rcfd_fem::convert::from_mesh;
+use rcfd_core::vec3::{cross, norm, sub, Vec3};
+use rcfd_fem::builders::{hex_box, upgrade_to_tet10, MidEdgeNode};
+use rcfd_fem::convert::{from_mesh, from_tet_mesh, onto_cylinder, project_mid_edge_nodes, split_hexahedra};
 use rcfd_fem::{ElementKind, FemError, SolidMesh};
 use rcfd_mesh::gen::{annulus_3d, annulus_3d_sector, box_mesh, Grading};
+use rcfd_mesh::surface::box_surface;
+use rcfd_mesh::tetmesh::{tetrahedralize, TetOptions};
 use rcfd_mesh::{BoundarySpec, Mesh};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::f64::consts::PI;
@@ -171,6 +174,66 @@ fn c1_c3_c3b_c4_c5_c12_annulus() {
     check_sets("AF", &m, &fv_patches(&fv), &[]);
 }
 
+#[test]
+fn c4_c5_c6_c11_tetrahedral_mesher() {
+    let (lo, hi) = ([0.0; 3], [1.0, 2.0, 3.0]);
+    let mut s = box_surface(lo, hi, [2, 3, 4]);
+    for (i, t) in s.tris.iter().enumerate() {
+        let p: Vec<Vec3> = t.iter().map(|&v| s.points[v]).collect();
+        let tag = (0..6)
+            .find(|&f| {
+                let (d, x) = (f / 2, if f % 2 == 0 { lo[f / 2] } else { hi[f / 2] });
+                p.iter().all(|q| q[d] == x)
+            })
+            .expect("a box face");
+        s.tags[i] = tag as u32;
+    }
+    let tm = tetrahedralize(&s, &TetOptions::default()).unwrap();
+    let names: BTreeMap<u32, String> = (0..6).map(|i| (i as u32, NAMES[i].to_string())).collect();
+    let m = from_tet_mesh(&tm, &names).unwrap();
+    assert_eq!(m.nodes().len(), tm.points.len(), "C6 nodes");
+    assert_eq!(m.n_elements(), tm.cells.len(), "C6 elements");
+    let v = rel(volume(&m), 6.0);
+    println!(
+        "T: {} nodes, {} elements, C6 volume rel {v:.3e}",
+        m.nodes().len(),
+        m.n_elements()
+    );
+    assert!(v <= 1e-12, "C6 {v:e}");
+    // The source's outward area vectors: its boundary triangles.
+    let mut src: Patches = BTreeMap::new();
+    for (t, &tag) in tm.surface.tris.iter().zip(&tm.surface.tags) {
+        let p: Vec<Vec3> = t.iter().map(|&v| tm.points[v]).collect();
+        let c = cross(sub(p[1], p[0]), sub(p[2], p[0]));
+        let av = [0.5 * c[0], 0.5 * c[1], 0.5 * c[2]];
+        let e = src.entry(names[&tag].clone()).or_default();
+        e.0 += norm(av);
+        e.1.insert(sorted(t), av);
+    }
+    check_sets("T (from_tet_mesh)", &m, &src, &box_closed());
+    // The second route, through the finite-volume mesh of the tetrahedral mesher.
+    let fv = tm.to_mesh(&names).unwrap();
+    let m2 = from_mesh(&fv, &rcfd_fem::convert::ConvertOptions::default()).unwrap();
+    check_counts_and_cells("T (from_mesh)", &m2, &fv, ElementKind::Tet4);
+    assert_eq!(m2.nodes().len(), tm.points.len(), "C6 nodes, route 2");
+    let v2 = rel(volume(&m2), 6.0);
+    assert!(v2 <= 1e-12, "C6 route 2 {v2:e}");
+    check_sets("T (from_mesh)", &m2, &fv_patches(&fv), &box_closed());
+    check_sets("T (from_mesh) vs triangles", &m2, &src, &box_closed());
+    // C11: the two routes give the same elements.
+    let mut d = 0.0f64;
+    for e in 0..m.n_elements() {
+        assert_eq!(
+            sorted(m.element_nodes(e)),
+            sorted(m2.element_nodes(e)),
+            "C11 element {e}"
+        );
+        d = d.max(rel(m2.element_volume(e), m.element_volume(e)));
+    }
+    println!("T: C11 element volumes of the two routes max rel {d:.3e}");
+    assert!(d <= 1e-12, "C11 {d:e}");
+}
+
 fn single(points: Vec<Vec3>, cells: Vec<Vec<Vec<usize>>>) -> Mesh {
     Mesh::from_cell_faces(points, &cells, &[] as &[BoundarySpec]).unwrap()
 }
@@ -276,4 +339,149 @@ fn c7_prism_pyramid_polyhedron_and_mixed_refused() {
         1,
         "hexahedron in a mesh of tetrahedra",
     );
+}
+
+/// One level of CQ: (volume, max radius error, projected nodes, elements, the mesh and its mid-edge nodes).
+fn curved_level(k: usize, project: bool) -> (f64, f64, usize, usize, SolidMesh, Vec<MidEdgeNode>) {
+    let fv = annulus_3d_sector(4 * k, k, k, 1.0, 2.0, 1.0, PI / 2.0, Grading::Uniform).unwrap();
+    let tets = split_hexahedra(&from_mesh(&fv, &rcfd_fem::convert::ConvertOptions::default()).unwrap()).unwrap();
+    let (q, mids) = upgrade_to_tet10(&tets).unwrap();
+    let inner: BTreeSet<usize> = q.surface_set_nodes("inner").unwrap().into_iter().collect();
+    let outer: BTreeSet<usize> = q.surface_set_nodes("outer").unwrap().into_iter().collect();
+    let mut moved = Vec::new();
+    let m = project_mid_edge_nodes(&q, &mids, |mid, x| {
+        if !project {
+            return None;
+        }
+        let r = if inner.contains(&mid.node) {
+            1.0
+        } else if outer.contains(&mid.node) {
+            2.0
+        } else {
+            return None;
+        };
+        moved.push((mid.node, r));
+        Some(onto_cylinder(x, [0.0; 3], [0.0, 0.0, 1.0], r))
+    })
+    .unwrap();
+    let mut dr = 0.0f64;
+    for &(n, r) in &moved {
+        let p = m.nodes()[n];
+        dr = dr.max((p[0].hypot(p[1]) - r).abs());
+    }
+    (volume(&m), dr, moved.len(), m.n_elements(), m, mids)
+}
+
+fn orders(e: &[f64]) -> Vec<f64> {
+    e.windows(2).map(|w| (w[0] / w[1]).log2()).collect()
+}
+
+#[test]
+fn c8_c9_c10_n1_n2_curved_quarter_annulus() {
+    let exact = 0.75 * PI;
+    let (mut e, mut e0) = (Vec::new(), Vec::new());
+    for k in [1usize, 2, 4, 8] {
+        let (v, dr, n, ne, _, _) = curved_level(k, true);
+        assert_eq!(ne, 24 * k * k * k, "C10 elements");
+        let (v0, _, n0, _, _, _) = curved_level(k, false);
+        assert_eq!(n0, 0);
+        let delta = PI / (8 * k) as f64;
+        let ec = rel(v0, chord_volume(4 * k, delta, 1.0, 2.0, 1.0));
+        println!(
+            "CQ k={k}: {ne} Tet10, {n} nodes projected, radius err max {dr:.3e}; volume err projected {:.4e}, \
+             unprojected {:.4e} (unprojected vs chord closed form {ec:.3e})",
+            rel(v, exact),
+            rel(v0, exact)
+        );
+        assert!(dr <= 1e-14, "C8 k={k}: {dr:e}");
+        assert!(ec <= 1e-12, "N2 k={k}: {ec:e}");
+        e.push(rel(v, exact));
+        e0.push(rel(v0, exact));
+    }
+    let (p, p0) = (orders(&e), orders(&e0));
+    println!("CQ: C9 observed orders projected {p:?}; N1 unprojected {p0:?}");
+    for (i, o) in p.iter().enumerate() {
+        assert!(*o >= 3.0, "C9 pair {i}: order {o}");
+    }
+    for (i, o) in p0.iter().enumerate() {
+        assert!((1.9..=2.1).contains(o), "N1 pair {i}: order {o}");
+    }
+}
+
+#[test]
+fn n3_record_radial_inward_shift() {
+    // Registered N3, a record only (amendment 1): every inner-wall mid-edge node of level 1 moved by -0.6 radially.
+    let (_, _, _, _, m, mids) = curved_level(1, true);
+    let inner: BTreeSet<usize> = m.surface_set_nodes("inner").unwrap().into_iter().collect();
+    let r = project_mid_edge_nodes(&m, &mids, |mid, x| {
+        inner
+            .contains(&mid.node)
+            .then(|| onto_cylinder(x, [0.0; 3], [0.0, 0.0, 1.0], x[0].hypot(x[1]) - 0.6))
+    });
+    match r {
+        Ok(_) => println!("N3 (record): accepted, no element inverted"),
+        Err(e) => println!("N3 (record): refused: {e}"),
+    }
+}
+
+#[test]
+fn n3b_projection_that_inverts_is_refused() {
+    let (_, _, _, _, m, mids) = curved_level(1, true);
+    let inner: BTreeSet<usize> = m.surface_set_nodes("inner").unwrap().into_iter().collect();
+    let first = *mids.iter().find(|mid| inner.contains(&mid.node)).unwrap();
+    let (xa, xb) = (m.nodes()[first.ends[0]], m.nodes()[first.ends[1]]);
+    let r = project_mid_edge_nodes(&m, &mids, |mid, x| {
+        (mid.node == first.node).then(|| {
+            let d = sub(xb, xa);
+            [x[0] + 0.4 * d[0], x[1] + 0.4 * d[1], x[2] + 0.4 * d[2]]
+        })
+    });
+    let e = r.expect_err("N3b");
+    println!("N3b: {e}");
+    match e {
+        FemError::InvertedElement {
+            element,
+            local_node,
+            jacobian,
+        } => {
+            assert!(jacobian < 0.0, "N3b jacobian {jacobian}");
+            assert_eq!(m.element_nodes(element)[local_node], first.ends[1], "N3b at the end b");
+        }
+        other => panic!("N3b: not InvertedElement but {other:?}"),
+    }
+}
+
+#[test]
+fn n4_non_conforming_split_is_refused() {
+    let m = hex_box([0.0; 3], [2.0, 1.0, 1.0], [2, 1, 1]).unwrap();
+    let ok = split_hexahedra(&m).unwrap();
+    assert_eq!(ok.n_elements(), 12);
+    // Labels 0 and 5 exchanged: the shared face x = 1 is cut 1-10 by the first cell and 4-7 by the second.
+    let pi = |v: usize| match v {
+        0 => 5,
+        5 => 0,
+        v => v,
+    };
+    let mut nodes = m.nodes().to_vec();
+    for (o, p) in m.nodes().iter().enumerate() {
+        nodes[pi(o)] = *p;
+    }
+    let mut r = SolidMesh::new(nodes).unwrap();
+    r.add_block(
+        ElementKind::Hex8,
+        m.blocks()[0].connectivity().iter().map(|&v| pi(v)).collect(),
+    )
+    .unwrap();
+    let e = split_hexahedra(&r).expect_err("N4");
+    println!("N4: {e}");
+    match e {
+        FemError::InvalidValue { key, reason } => {
+            assert_eq!(key, "split_hexahedra");
+            assert!(
+                reason.starts_with("element 0") || reason.starts_with("element 1"),
+                "{reason}"
+            );
+        }
+        other => panic!("N4: {other:?}"),
+    }
 }
