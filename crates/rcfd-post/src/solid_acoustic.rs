@@ -26,6 +26,9 @@ use rcfd_fem::model::SolidModel;
 use std::collections::BTreeMap;
 use std::f64::consts::PI;
 
+/// The work package that fills this module; `None` once it has landed.
+pub const PENDING: Option<&'static str> = None;
+
 /// Reference sound power for power levels, W.
 pub const W_REF: f64 = 1e-12;
 
@@ -516,6 +519,29 @@ impl PowerSpectrum {
     }
 }
 
+/// The equivalent-radiated-power spectrum of the surface set `set` over harmonic responses (one line per response at
+/// `omega/(2 pi)`, frequencies strictly increasing).
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
+pub fn erp_spectrum(
+    model: &SolidModel,
+    set: &str,
+    responses: &[HarmonicResponse],
+    rho: f64,
+    c: f64,
+) -> Res<PowerSpectrum> {
+    let mut freq = Vec::with_capacity(responses.len());
+    let mut power = Vec::with_capacity(responses.len());
+    for r in responses {
+        let s = VibratingSurface::from_response(model, set, r)?;
+        freq.push(r.omega / (2.0 * PI));
+        power.push(equivalent_radiated_power(&s, rho, c)?.power);
+    }
+    PowerSpectrum::new(freq, power)
+}
+
 // ------------------------------------------------------------------------------------------------------------ Rayleigh
 
 /// Options of the Rayleigh integral.
@@ -832,6 +858,21 @@ impl BaffledPlane {
             efficiency: if erp > 0.0 { power / erp } else { f64::NAN },
             level_db: power_level_db(power.max(0.0))?,
         })
+    }
+
+    /// The radiated power from the far field, `(1/(4 rho c)) int_sphere |F|^2 dOmega`, by `acoustics::sphere_quadrature(n_theta,
+    /// n_phi)` (the field mirrored about the plane): a check of [`BaffledPlane::power`].
+    ///
+    /// # Errors
+    /// On an invalid medium or quadrature size.
+    pub fn power_from_far_field(&self, rho: f64, c: f64, omega: f64, n_theta: usize, n_phi: usize) -> Res<f64> {
+        BaffledPlane::check_medium(rho, c, omega)?;
+        let q = crate::acoustics::sphere_quadrature(n_theta, n_phi).map_err(|e| format!("solid acoustics: {e}"))?;
+        let mut s = 0.0;
+        for (d, w) in q {
+            s += w * self.far_field(d, rho, c, omega)?.norm_sqr();
+        }
+        Ok(s / (4.0 * rho * c))
     }
 }
 

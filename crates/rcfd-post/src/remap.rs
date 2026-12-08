@@ -441,6 +441,12 @@ impl<'a> Remapper<'a> {
         self.method
     }
 
+    /// True when the two meshes are identical and the map is a copy.
+    #[must_use]
+    pub fn is_identity(&self) -> bool {
+        matches!(self.plan, Plan::Identity)
+    }
+
     /// Smallest covered fraction of a target cell by the source (1 for all methods but
     /// `conservative_overlap`, whose value it reports).
     pub fn min_coverage(&self) -> f64 {

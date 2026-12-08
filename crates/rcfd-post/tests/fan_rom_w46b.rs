@@ -309,6 +309,44 @@ fn z1b_zero_loss_unstalled() {
     z1(&[0.85, 1.0, 1.2]);
 }
 
+/// C with sections at the strip radii, stagger `atan2(Omega r, c_x)` at Q_D.
+fn zero_lift(camber: f64, model: RomModel) -> FanRom {
+    let base = FanRom::new(base_fan(), model).unwrap();
+    let cx = Q_D / base.area();
+    let sections = base
+        .strip_radii()
+        .iter()
+        .map(|&r| section(r, 0.030, (op().omega() * r).atan2(cx), camber, 0.5))
+        .collect();
+    FanRom::new(RomFan { sections, ..base_fan() }, model).unwrap()
+}
+
+#[test]
+fn z2_zero_lift() {
+    let o = op();
+    let ut = o.omega() * 0.058;
+    let p = zero_lift(0.0, RomModel::lossless()).point(&o, Q_D).unwrap();
+    let e_dc = p.strips.iter().map(|s| s.dc_theta.abs() / s.u).fold(0.0, f64::max);
+    let e_dp = p.dp_t.abs() / (o.rho * ut * ut);
+    let e_p = p.power.abs() / (o.rho * Q_D * ut * ut);
+    let d = zero_lift(0.0, RomModel::default()).point(&o, Q_D).unwrap();
+    let nc = zero_lift(0.02, RomModel::lossless()).point(&o, Q_D).unwrap().dp_t.abs() / (o.rho * ut * ut);
+    println!(
+        "W46B Z2: |dc|/U {e_dc:.2e}, |dp_t| {e_dp:.2e}, |P| {e_p:.2e} (limit 1e-12); default model dp_t {:.4e} Pa, P {:.4e} W; NC-Z2 {nc:.2e}",
+        d.dp_t, d.power
+    );
+    assert!(nc >= 1e-11, "NC-Z2 does not discriminate: {nc:e}");
+    for e in [e_dc, e_dp, e_p] {
+        assert!(e <= 1e-12, "{e:e}");
+    }
+    assert!(
+        d.dp_t < 0.0 && d.power > 0.0,
+        "drag only: dp_t {} P {}",
+        d.dp_t,
+        d.power
+    );
+}
+
 #[test]
 fn l1_power_ledger() {
     let o = op();
@@ -406,6 +444,45 @@ fn l3_drag_terms() {
     );
     assert!(nc >= 1e-11, "NC-L3 does not discriminate: {nc:e}");
     assert!(e <= 1e-12, "{e:e}");
+}
+
+#[test]
+fn f1_fan_laws() {
+    let rom = designed(&RomModel::default());
+    let o1 = op();
+    let o2 = Operating {
+        rpm: 4500.0,
+        rho: 1.0,
+        nu: 2.25e-5,
+    };
+    let o2_fixed_nu = Operating { nu: o1.nu, ..o2 };
+    let (n, rr) = (1.5, 1.0 / 1.2);
+    let (mut worst, mut nc, mut re_dev) = (0.0_f64, f64::INFINITY, 0.0_f64);
+    for f in [0.6, 1.0, 1.2] {
+        let p1 = rom.point(&o1, f * Q_D).unwrap();
+        let p2 = rom.point(&o2, 1.5 * f * Q_D).unwrap();
+        let (q, dp_t, pw) = fan_law(p1.q, p1.dp_t, p1.power, n, rr);
+        let (_, dp_s, _) = fan_law(p1.q, p1.dp_s, p1.power, n, rr);
+        for e in [
+            rel(p2.q, q),
+            rel(p2.dp_t, dp_t),
+            rel(p2.dp_s, dp_s),
+            rel(p2.power, pw),
+            (p2.eta_t - p1.eta_t).abs(),
+        ] {
+            worst = worst.max(e);
+        }
+        nc = nc.min(rel(p1.power * rr * n * n, p2.power));
+        let p3 = rom.point(&o2_fixed_nu, 1.5 * f * Q_D).unwrap();
+        re_dev = re_dev.max(rel(p3.dp_t, dp_t)).max(rel(p3.power, pw));
+        println!(
+            "W46B F1 q/Q_D {f}: nu held fixed: dp_t {:.4} vs fan law {:.4} Pa, P {:.4} vs {:.4} W, eta_t {:.4} vs {:.4}",
+            p3.dp_t, dp_t, p3.power, pw, p3.eta_t, p1.eta_t
+        );
+    }
+    println!("W46B F1: worst {worst:.2e} (limit 1e-12); NC-F1 {nc:.2e}; Reynolds deviation with nu fixed (reported) {re_dev:.3e}");
+    assert!(nc >= 1e-11, "NC-F1 does not discriminate: {nc:e}");
+    assert!(worst <= 1e-12, "{worst:e}");
 }
 
 fn k_r1b(rom: &FanRom) -> f64 {

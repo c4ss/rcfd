@@ -612,3 +612,46 @@ pub fn parse_pressure_csv(text: &str) -> Res<(f64, f64, Vec<Vec<f64>>)> {
     }
     Ok((t[0], dt, cols))
 }
+
+/// Geometry of the facets of a post-processing [`crate::surfaces::Surface`]: `(area, centroid, unit normal)` per
+/// triangle. `flip` reverses the normal (the cut normal points to increasing level-set value; FW-H needs the normal
+/// pointing out of the body into the fluid). Degenerate triangles are an error naming the index.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
+pub fn faces_from_post_surface(surf: &crate::surfaces::Surface, flip: bool) -> Res<Vec<(f64, V3, V3)>> {
+    let av = surf.area_vectors();
+    let cen = surf.centroids();
+    let mut out = Vec::with_capacity(av.len());
+    for (i, (a, c)) in av.iter().zip(&cen).enumerate() {
+        let area = norm3(*a);
+        if !(area.is_finite() && area > 0.0) {
+            return err(format!("tris[{i}]: degenerate facet (area {area})"));
+        }
+        let s = if flip { -1.0 / area } else { 1.0 / area };
+        out.push((area, *c, [a[0] * s, a[1] * s, a[2] * s]));
+    }
+    Ok(out)
+}
+
+/// Combine adapter geometry and per-facet pressure series (`p[face][sample]`) into face specs.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
+pub fn face_specs(geom: &[(f64, V3, V3)], p: &[Vec<f64>]) -> Res<Vec<FaceSpec>> {
+    if geom.len() != p.len() {
+        return err(format!("p: {} series for {} facets", p.len(), geom.len()));
+    }
+    Ok(geom
+        .iter()
+        .zip(p)
+        .map(|(g, p)| FaceSpec {
+            area: g.0,
+            x: g.1,
+            n: g.2,
+            p: p.clone(),
+        })
+        .collect())
+}
