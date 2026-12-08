@@ -61,6 +61,7 @@ pub mod geometry;
 pub mod gradient;
 pub mod hx;
 pub mod immersed;
+pub mod immersed_motion;
 pub mod immersed_start;
 pub mod lorentz;
 pub mod lumped;
@@ -76,7 +77,9 @@ pub mod pressure;
 pub mod pressure_interp;
 pub mod radiation;
 pub mod realgas;
+pub mod region_dof;
 pub mod riemann;
+pub mod rotor_interface;
 pub mod scalar;
 pub mod simple;
 pub mod sixdof;
@@ -90,8 +93,10 @@ pub mod stepctl;
 pub mod thermal_bc;
 pub mod turb;
 pub mod varden;
+pub mod viscoelastic;
 pub mod vof;
 pub mod waves;
+pub mod wetsteam;
 
 pub use bc::{
     Bc, BcCtx, Directed, Empty, FaceCoeffs, FixedGradient, FixedValue, Freestream, Mixed, Periodic, Profile, Switched,
