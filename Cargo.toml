@@ -4,6 +4,7 @@ members = [
     "crates/rcfd-core",
     "crates/rcfd-mesh",
     "crates/rcfd-linalg",
+    "crates/rcfd-dist",
     "crates/rcfd-fv",
     "crates/rcfd-io",
     "crates/rcfd-post",
@@ -38,6 +39,7 @@ wasmi = { version = "1.1", default-features = false, features = ["std"] }
 rcfd-core = { path = "crates/rcfd-core" }
 rcfd-mesh = { path = "crates/rcfd-mesh" }
 rcfd-linalg = { path = "crates/rcfd-linalg" }
+rcfd-dist = { path = "crates/rcfd-dist" }
 rcfd-fv = { path = "crates/rcfd-fv" }
 rcfd-io = { path = "crates/rcfd-io" }
 rcfd-post = { path = "crates/rcfd-post" }

@@ -70,7 +70,7 @@ fn layering_matches_architecture_doc() {
     let layer = |n: &str| match n {
         "rcfd-core" => 0,
         "rcfd-mesh" | "rcfd-linalg" | "rcfd-reactor" => 1,
-        "rcfd-fem" => 2,
+        "rcfd-dist" | "rcfd-fem" => 2,
         "rcfd-io" | "rcfd-fv" => 3,
         "rcfd-post" => 4,
         "rcfd-api" => 5,

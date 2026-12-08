@@ -242,6 +242,7 @@ name = "rcfd-api"
 version = "0.1.0"
 dependencies = [
  "rcfd-core",
+ "rcfd-dist",
  "rcfd-fem",
  "rcfd-fv",
  "rcfd-io",
@@ -278,6 +279,16 @@ version = "0.1.0"
 dependencies = [
  "serde_json",
  "thiserror 1.0.69",
+]
+
+[[package]]
+name = "rcfd-dist"
+version = "0.1.0"
+dependencies = [
+ "rayon",
+ "rcfd-core",
+ "rcfd-linalg",
+ "rcfd-mesh",
 ]
 
 [[package]]
