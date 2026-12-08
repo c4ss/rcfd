@@ -17,6 +17,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { Dialog, Popover } from 'react-aria-components';
 import {
   numberFacts,
+  PROJECT_NO_REPRODUCE,
+  projectFacts,
   provenanceText,
   runFacts,
   sessionFacts,
@@ -27,6 +29,7 @@ import {
   versionLine,
   type Fact,
   type NumberSource,
+  type ProjectNumberSource,
   type RunProvenance,
   type SessionNumberSource,
 } from '../../shared/provenance.js';
@@ -40,7 +43,9 @@ export type ProvenanceSubject =
   | { readonly kind: 'number'; readonly source: NumberSource }
   | { readonly kind: 'run'; readonly run: string }
   /** A number of a live service session (settings, the plots' development view): no run behind it. */
-  | { readonly kind: 'session'; readonly source: SessionNumberSource };
+  | { readonly kind: 'session'; readonly source: SessionNumberSource }
+  /** A number of the open project (a count of the home, a budget of the runner): no run behind it. */
+  | { readonly kind: 'project'; readonly source: ProjectNumberSource };
 
 export interface ProvenanceProps {
   /** What the number is; a function is read when the popover opens (a live readout). */
@@ -63,7 +68,7 @@ export interface ProvenanceProps {
   readonly className?: string;
 }
 
-const unitWords = (s: NumberSource | SessionNumberSource): string => (s.unit.kind === 'engine' && s.unit.unit !== '' ? ` ${s.unit.unit}` : '');
+const unitWords = (s: NumberSource | SessionNumberSource | ProjectNumberSource): string => (s.unit.kind === 'engine' && s.unit.unit !== '' ? ` ${s.unit.unit}` : '');
 
 /** The accessible name of a trigger: its words at rest (G22). */
 export function triggerName(subject: ProvenanceSubject | null): string {
@@ -166,6 +171,8 @@ function useTrigger({ subject, tabStop, pkey, runOpener, onOpenChange, member }:
     showPopover(
       open.kind === 'session' ? (
         <SessionPopover source={open.source} triggerRef={ref} onClose={close} />
+      ) : open.kind === 'project' ? (
+        <ProjectPopover source={open.source} triggerRef={ref} onClose={close} />
       ) : (
         <ProvenancePopover subject={open} triggerRef={ref} onClose={close} />
       ),
@@ -444,6 +451,43 @@ function SessionPopover({ source, triggerRef, onClose }: { source: SessionNumber
               {SESSION_NO_REPRODUCE}
             </p>
           )}
+        </section>
+        <div className="pv-actions">
+          <Button icon={copied?.ok ? 'check' : undefined} onPress={() => void copy()}>
+            Copy
+          </Button>
+          <span className={copied && !copied.ok ? 'pv-copy-failed' : 'sr-only'} role="status" data-words="exception">
+            {copied?.message ?? ''}
+          </span>
+        </div>
+      </Dialog>
+    </Popover>
+  );
+}
+
+/** The provenance of a number of the project: its facts, and why there is no command to reproduce it. */
+function ProjectPopover({ source, triggerRef, onClose }: { source: ProjectNumberSource; triggerRef: React.RefObject<HTMLElement | null>; onClose: () => void }) {
+  const facts = projectFacts(source);
+  const [copied, setCopied] = useState<{ ok: boolean; message: string } | null>(null);
+  const copy = async () => {
+    const r = await copyText([`Provenance of ${source.quantity}`, ...facts.map(([k, v]) => `${k}: ${v}`), PROJECT_NO_REPRODUCE].join('\n'));
+    setCopied({ ok: r.ok, message: r.ok ? 'Provenance copied' : `Not copied: ${r.error.message}` });
+  };
+  return (
+    <Popover triggerRef={triggerRef} isOpen onOpenChange={(o) => { if (!o) onClose(); }} placement="bottom start" offset={4} className="ui-popover pv-pop">
+      <Dialog aria-label={`Provenance of ${source.quantity}`} className="pv-dialog" data-project="">
+        <header className="pv-head" data-words="data">
+          <span className="pv-quantity">{source.quantity}</span>
+          <span className="pv-value">{source.shown}</span>
+          {source.unit.kind === 'engine' && source.unit.unit !== '' && <span className="pv-unit">{source.unit.unit}</span>}
+        </header>
+        <dl className="pv-facts">
+          <FactRows facts={facts} />
+        </dl>
+        <section className="pv-repro" aria-label="Reproduce from the command line">
+          <p className="pv-reading" data-words="exception">
+            {PROJECT_NO_REPRODUCE}
+          </p>
         </section>
         <div className="pv-actions">
           <Button icon={copied?.ok ? 'check' : undefined} onPress={() => void copy()}>

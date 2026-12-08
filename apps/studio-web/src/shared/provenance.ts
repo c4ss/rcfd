@@ -366,6 +366,66 @@ export function numberFacts(src: NumberSource, run: RunProvenance | null): Fact[
   return rows;
 }
 
+/**
+ * A number of the open project that belongs to no run (a count of the home, a budget of the runner): the engine's answer
+ * or the folder it was counted in. There is no run, no snapshot and no command behind it, and the popover says so.
+ */
+export interface ProjectNumberSource {
+  readonly quantity: string;
+  /** The number as shown, and the exact value when it differs. */
+  readonly shown: string;
+  readonly exact: string | null;
+  readonly unit:
+    | { readonly kind: 'engine'; readonly unit: string; readonly from: string }
+    /** The number has no unit (a count). */
+    | { readonly kind: 'none'; readonly why: string }
+    /** The number may have a unit, and no answer of the engine names it. */
+    | { readonly kind: 'unrecorded'; readonly why: string };
+  /** The project folder as opened. */
+  readonly folder: string;
+  /** Project-relative file or folder the number is about. */
+  readonly file: string;
+  /** The engine's tool and field, or what the Studio counted. */
+  readonly readBy: string;
+  /** When it was read (RFC 3339), or null when the surface does not hold it. */
+  readonly readAt: string | null;
+  /** The engine's project server that answered (MCP serverInfo), or null. */
+  readonly engine: { readonly name: string; readonly version: string } | null;
+  readonly more?: readonly Fact[];
+}
+
+/** Why no command is shown for a project number. */
+export const PROJECT_NO_REPRODUCE = 'Not recorded: the number belongs to no run, so no command reproduces it.';
+
+/** The words of a project number's unit. */
+function projectUnit(u: ProjectNumberSource['unit']): string {
+  switch (u.kind) {
+    case 'none':
+      return `none: ${u.why}`;
+    case 'unrecorded':
+      return `not recorded: ${u.why}`;
+    case 'engine':
+      return `${u.unit}, ${u.from}`;
+  }
+}
+
+/** The rows of a project number's provenance. */
+export function projectFacts(src: ProjectNumberSource): Fact[] {
+  const rows: Fact[] = [
+    ['Value', src.exact !== null && src.exact !== src.shown ? `${src.shown} (${src.exact})` : src.shown],
+    ['Unit', projectUnit(src.unit)],
+    ['Run', 'none: a number of the project, not of a run'],
+    ['Snapshot', 'none: a number of the project, not of a snapshot'],
+    ['Project', src.folder],
+    ['File', src.file],
+    ['Read by', src.readBy],
+  ];
+  for (const m of src.more ?? []) rows.push(m);
+  if (src.readAt !== null) rows.push(['Read at', src.readAt]);
+  rows.push(['Engine', src.engine ? versionLine(src.engine) : 'not recorded: the project server gave no version']);
+  return rows;
+}
+
 /** The rows of a run's own provenance: its record as the runner wrote it. */
 export function runFacts(p: RunProvenance): Fact[] {
   const r = p.record;
@@ -386,6 +446,44 @@ export function runFacts(p: RunProvenance): Fact[] {
 /** Why a run has no launch record to show (run_status gave `launch: null`). */
 export const NO_LAUNCH_RECORD =
   'Not recorded: the runner writes runs/<id>/launch.json when it launches a run; this run has not been launched, or was launched before.';
+
+/**
+ * "How this ran": the solver's command line, its build and the mesh, as the runner recorded them, and the
+ * rerun command. A fact not recorded is said, never filled in.
+ */
+export function howItRanFacts(p: RunProvenance): Fact[] {
+  const rows: Fact[] = launchFacts(p.launch, p.launchNote);
+  rows.push(['Mesh', meshFact(p)]);
+  if (p.record?.rerunOf) rows.push(['Rerun of', p.record.rerunOf]);
+  if (p.rerun.text) rows.push(['Rerun', p.rerun.text]);
+  return rows;
+}
+
+/** The launch record's rows: the command, its folder, the solver and its build, the time; or why there is none. */
+function launchFacts(l: LaunchFacts | null, note: string | null): Fact[] {
+  if (!l) return [['Command', note ?? NO_LAUNCH_RECORD]];
+  const rows: Fact[] = [['Command', shellLine(l.argv)]];
+  if (l.cwd !== null) rows.push(['Folder', l.cwd]);
+  rows.push(['Solver', [l.solverVersion ?? 'version not given', l.solverPath].filter((x) => x !== null).join(', ')]);
+  rows.push(['Build', `${l.exeHash ?? 'no executable hash'}, ${l.gitRev !== null ? `git ${l.gitRev}` : 'no git revision (the build set none)'}`]);
+  if (l.started !== null) rows.push(['Launched', l.started]);
+  return rows;
+}
+
+/** The recorded mesh, its hash, and what the engine's hash of it says now. */
+function meshFact(p: RunProvenance): string {
+  const m = p.record?.mesh ?? null;
+  if (!m) return 'no mesh file recorded: the case makes its mesh, or the run was made before the runner recorded one';
+  return `${m.path}, ${m.hash ?? 'no hash'}; ${meshNow(m.hash, p.meshCheck)}`;
+}
+
+function meshNow(hash: string | null, c: HashCheck | null): string {
+  if (hash === null) return 'no hash recorded';
+  if (!c) return 'not checked: outside the project';
+  if (c.matches === true) return 'unchanged';
+  if (c.matches === false) return `changed: ${c.hash ?? 'not read'} now`;
+  return `not checked: ${c.error ?? 'not read'}`;
+}
 
 /** The provenance as text, for Copy: the facts, then the reproduce command and its gaps. */
 export function provenanceText(title: string, facts: readonly Fact[], run: RunProvenance | null): string {

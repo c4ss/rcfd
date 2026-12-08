@@ -249,6 +249,27 @@ export function clearOpened(entry: TriggerEntry): void {
   }
 }
 
+const FOCUSABLE = 'button, input, [tabindex="0"]';
+
+/**
+ * A click on a passive number (a member) opens it, with the focus on the element that names it, which takes the
+ * focus back when the popover closes. Called by the surface's own click handler; a click in a button or a grid's row is
+ * theirs (the segment is chosen, the row selected): there the number opens by Ctrl+I with the pointer on it.
+ */
+export function openMember(e: { readonly target: EventTarget; readonly currentTarget: Element; isDefaultPrevented(): boolean; preventDefault(): void }): void {
+  if (e.isDefaultPrevented() || !(e.target instanceof Element)) return;
+  const el = e.target.closest('[data-provenance-member]');
+  if (!el || !e.currentTarget.contains(el) || el.closest('button, [role="row"]')) return;
+  const all = live();
+  const entry = all.find((t) => t.el() === el);
+  if (!entry) return;
+  const key = entry.key;
+  const names = key === null ? undefined : Array.from(e.currentTarget.querySelectorAll<HTMLElement>('[data-provenance]')).find((x) => keysOf(all, x.dataset['provenance'] ?? '').includes(key));
+  const host = names ? (names.tabIndex >= 0 || names.matches('button') ? names : names.querySelector<HTMLElement>(FOCUSABLE)) : null;
+  host?.focus({ preventScroll: true });
+  e.preventDefault();
+  entry.open();
+}
 
 const selectedRun = (): string | null => {
   const run = commandFact('selectedRun');
