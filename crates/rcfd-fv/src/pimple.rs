@@ -133,6 +133,11 @@ pub struct PimpleSettings {
     /// recorded in `PimpleSolver::outer_record`. The pressure-lag estimate of the step runs the outer iterations the step
     /// used. Default `None`: exactly `n_outer` outer iterations (bit-identical).
     pub outer_criterion: Option<OuterCriterion>,
+    /// A pressure solve of the plain pressure path (`gradient_pressure = None`) that returns a non-finite pressure is repeated
+    /// from the same start pressure with incomplete-Cholesky CG (`amg_pressure` off for that solve); each repeat is recorded
+    /// in `PimpleSolver::pressure_fallbacks`. Acts only on a non-finite pressure, so a run whose solves are finite is
+    /// unchanged. Default `false` (bit-identical).
+    pub pressure_ic_fallback: bool,
 }
 
 /// The outer-iteration criterion of [`PimpleSettings::outer_criterion`]. After outer iteration `k` the ratio
@@ -919,7 +924,7 @@ fn corrector_pressure(
     p_old: &[f64],
     capture: Option<&mut Vec<PressureCapture>>,
     (step, outer, corrector): (usize, usize, usize),
-) -> (Vec<f64>, f64, usize) {
+) -> (Vec<f64>, f64, usize, bool) {
     let controls = PressureControls {
         p_ref: s.p_ref,
         non_orth_correctors: s.non_orth_correctors,
@@ -944,7 +949,7 @@ fn corrector_pressure(
     } else {
         phi_hby_a
     };
-    let (r0, it, _) = solve_pressure(g, gamma_j, pbc, phi_rhs, &mut p_new, &controls, terms);
+    let (r0, mut it, _) = solve_pressure(g, gamma_j, pbc, phi_rhs, &mut p_new, &controls, terms);
     if let (Some(cap), None) = (capture, s.gradient_pressure) {
         // the diagnostic capture (opt-in), before the guard
         cap.push(PressureCapture {
@@ -962,7 +967,19 @@ fn corrector_pressure(
             iters: it,
         });
     }
-    (p_new, r0, it)
+    let fell_back = s.pressure_ic_fallback && s.gradient_pressure.is_none() && first_nonfinite(&p_new).is_some();
+    if fell_back {
+        // repeat a non-finite solve with incomplete-Cholesky CG (opt-in)
+        let ic = PressureControls { amg: false, ..controls };
+        p_new = p_old.to_vec();
+        let terms = PressureTerms {
+            source: VolumeSource::fixed(ib_src),
+            ..Default::default()
+        };
+        let (_, it_ic, _) = solve_pressure(g, gamma_j, pbc, phi_solve, &mut p_new, &ic, terms);
+        it += it_ic;
+    }
+    (p_new, r0, it, fell_back)
 }
 
 /// What one step of the PISO/PIMPLE loop carries through its outer iterations.
@@ -1158,6 +1175,7 @@ impl PimpleSettings {
             lag_onset_refusal: None,
             moving_mesh_lag: false,
             outer_criterion: None,
+            pressure_ic_fallback: false,
         }
     }
 
@@ -1337,6 +1355,9 @@ pub struct PimpleSolver {
     /// path (`gradient_pressure = None`) appends its inputs and its result, before the divergence guard looks at them. `None`
     /// (default) leaves the solver unchanged.
     pub pressure_capture: Option<Vec<PressureCapture>>,
+    /// The pressure solves repeated with incomplete-Cholesky CG by `PimpleSettings::pressure_ic_fallback`: (step, outer
+    /// iteration, corrector). Empty while the setting is off.
+    pub pressure_fallbacks: Vec<(usize, usize, usize)>,
     /// The pressure-lag map with the second-order immersed face flux (diagnostic): when `true` and the
     /// forcing has flux faces, the map of the pressure-lag estimate (`pressure_lag_check`, `corrector_control`, `lag_preflight`,
     /// `lag_trial`) reconstructs the flux of those faces and solves the pressure with the source of the solid cells, as the step
@@ -1437,6 +1458,7 @@ impl PimpleSolver {
             start_projected: false,
             outer_record: Vec::new(),
             outer_firsts: std::collections::VecDeque::new(),
+            pressure_fallbacks: Vec::new(),
         }
     }
 
@@ -1475,6 +1497,7 @@ impl PimpleSolver {
             start_projected: self.start_projected,
             outer_record: Vec::new(),
             outer_firsts: self.outer_firsts.clone(),
+            pressure_fallbacks: Vec::new(),
         }
     }
 
@@ -2222,7 +2245,7 @@ impl PimpleSolver {
                 return Some(self.trip(dt, Some(outer), "pressure right-hand side", "phiHbyA", cell, v, *res));
             }
             let p_old = self.p.values.clone();
-            let (p_new, r0, it) = corrector_pressure(
+            let (p_new, r0, it, fell_back) = corrector_pressure(
                 g,
                 s,
                 pbc,
@@ -2235,6 +2258,9 @@ impl PimpleSolver {
             res.2 += it;
             if corr == 0 {
                 res.1 = r0;
+            }
+            if fell_back {
+                self.pressure_fallbacks.push((self.step_no, outer, corr));
             }
             if let Some((c, v)) = first_nonfinite(&p_new) {
                 return Some(self.trip(dt, Some(outer), "pressure solve", "pressure", Some(c), v, *res));
