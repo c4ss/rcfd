@@ -24,6 +24,12 @@ pub struct StlSolid {
 }
 
 impl StlSolid {
+    /// Normal computed from the vertex order (unit length, zero for a degenerate triangle).
+    pub fn computed_normal(&self, i: usize) -> Vec3 {
+        let [a, b, c] = self.triangles[i];
+        unit(cross(sub(b, a), sub(c, a)))
+    }
+
     /// Total triangle area.
     pub fn area(&self) -> f64 {
         self.triangles

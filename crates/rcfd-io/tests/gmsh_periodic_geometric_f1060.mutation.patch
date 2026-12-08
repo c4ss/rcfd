@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-io --release --test gmsh_periodic_geometric_f1060 -- g1_hex_channel_paired_geometrically_all_flavours
+diff --git a/crates/rcfd-io/src/gmsh.rs b/crates/rcfd-io/src/gmsh.rs
+index b251b6403..1a4e01b9c 100644
+--- a/crates/rcfd-io/src/gmsh.rs
++++ b/crates/rcfd-io/src/gmsh.rs
+@@ -1018,7 +1018,7 @@ fn geometric_node_map(
+     let mut pairs = Vec::with_capacity(master_points.len());
+     let mut unmatched = 0usize;
+     for &pm_point in &master_points {
+-        let image = apply_affine(a, mesh.points()[pm_point]);
++        let image = mesh.points()[pm_point];
+         let c = cell(image);
+         let mut near = Vec::new();
+         for dx in -1..=1 {

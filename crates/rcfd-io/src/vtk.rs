@@ -545,6 +545,17 @@ pub fn fe_vtu_string(
     Ok(o)
 }
 
+/// Write a finite-element `.vtu` file (see [`fe_vtu_string`]).
+pub fn write_fe_vtu(
+    path: impl AsRef<Path>,
+    points: &[Vec3],
+    blocks: &[FeCellBlock],
+    point_data: &[FeArray],
+    cell_data: &[FeArray],
+) -> Result<()> {
+    std::fs::write(path, fe_vtu_string(points, blocks, point_data, cell_data)?).map_err(|e| Error::Io(e.to_string()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
