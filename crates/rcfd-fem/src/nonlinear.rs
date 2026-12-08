@@ -714,6 +714,27 @@ fn is_incompatible(model: &SolidModel, e: usize) -> bool {
     crate::hex8x::opted(model.mesh(), e) == Some(SolidFormulation::Incompatible)
 }
 
+/// The second Piola-Kirchhoff stress (Voigt, tensor shear) at the points of the element's stiffness rule, in the rule's
+/// order, for the reference coordinates `coords` and the element displacement (node-major).
+pub fn element_second_piola_kirchhoff(
+    element: ElementKind,
+    coords: &[Vec3],
+    material: &Material,
+    displacement: &[f64],
+    state: &ElementState,
+) -> Result<Vec<[f64; 6]>> {
+    Ok(evaluate(
+        element,
+        coords,
+        material,
+        displacement,
+        state,
+        false,
+        &PointContext::default(),
+    )?
+    .stress)
+}
+
 /// The total Lagrangian internal force `sum_q w_q det J_q B_NL^T S` of an element.
 pub fn element_internal_force(
     element: ElementKind,
