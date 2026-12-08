@@ -119,6 +119,54 @@ pub struct PimpleSettings {
     /// (in the fractional step the face coefficient is uniform and the option would change nothing); coupled
     /// faces, face jumps and the immersed-solid flux are left as they are. Default `false` (bit-identical).
     pub rhie_chow_step_consistent: bool,
+    /// Refuse the first step the solver takes, through the divergence guard and before any field is touched, when the
+    /// pressure-lag estimate for the step's settings (`lag_preflight` with this many power iterations, at least 2) is at least
+    /// one. The message names the largest cell diffusion number `nu dt/dx^2` ([`PimpleSolver::max_cell_diffusion`]), the
+    /// estimate and the remedies. Not applied on a moving mesh or to the fractional step. Default `None` (bit-identical).
+    pub lag_onset_refusal: Option<usize>,
+    /// Make the pressure-lag check (`pressure_lag_check`) and the adaptive corrector count (`corrector_control`) also on a
+    /// moving-mesh step (`step_ale`, `step_ale_with_walls`, `step_sliding`), on that step's own frozen matrices (the moved
+    /// geometry, the relative flux, the step's wall conditions made homogeneous), exactly as on a fixed mesh. Default `false`:
+    /// a moving-mesh step makes neither.
+    pub moving_mesh_lag: bool,
+    /// End the outer loop of a step by a criterion, with `n_outer` as the cap (see [`OuterCriterion`]). Every step is
+    /// recorded in `PimpleSolver::outer_record`. The pressure-lag estimate of the step runs the outer iterations the step
+    /// used. Default `None`: exactly `n_outer` outer iterations (bit-identical).
+    pub outer_criterion: Option<OuterCriterion>,
+}
+
+/// The outer-iteration criterion of [`PimpleSettings::outer_criterion`]. After outer iteration `k` the ratio
+/// `c_k = max |p_k - p_(k-1)| / max |p_1 - p^n|` (the pressure change of the iteration over that of the step's first one,
+/// `p^n` the pressure at the start of the step) is formed; once `c_k <= tolerance`, iteration `k + 1` is run as the final one
+/// (unrelaxed, the checks of the final iteration on its matrices) and the loop ends after it. For a linear contraction `r`
+/// per outer iteration this leaves `r tolerance` of the error of the non-iterated step. A negative or NaN tolerance is never
+/// met.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct OuterCriterion {
+    /// The tolerance on `c_k`.
+    pub tolerance: f64,
+    /// Form the ratio against the largest first-iteration pressure change `max |p_1 - p^n|` of the step and the `w - 1`
+    /// completed steps before it (`w = max(w, 1)`) instead of the step's own, so that the scale does not vanish at the
+    /// extremes of a periodic pressure history (floor `sin(pi (w - 1)/N)` of the period's largest for `N` steps per period).
+    /// `Some(1)` is the step's own scale. `None`: the step's own scale.
+    pub scale_window: Option<usize>,
+}
+
+/// The outer iterations of one step with [`PimpleSettings::outer_criterion`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct OuterRecord {
+    /// Step number (1-based).
+    pub step: usize,
+    /// Outer iterations run.
+    pub used: usize,
+    /// Whether the criterion ended the loop before the cap `n_outer`.
+    pub met: bool,
+    /// The last ratio `c_k` formed (NaN when none was formed).
+    pub ratio: f64,
+    /// The step's first-iteration pressure change `max |p_1 - p^n|` (NaN when no ratio was formed).
+    pub first: f64,
+    /// The denominator of the ratio: `first`, or with `scale_window` the windowed maximum (NaN when no ratio was formed).
+    pub scale: f64,
 }
 
 /// The time step of [`PimpleSolver`].
@@ -946,6 +994,13 @@ struct StepState {
     n_corr_final: usize,
     /// Momentum residual, pressure residual and pressure iterations.
     res: (f64, f64, usize),
+    /// The outer-iteration criterion: the next iteration is the final one, the iterations run, the last ratio formed, the
+    /// step's first-iteration pressure change and the scale of the ratio.
+    final_next: bool,
+    outer_used: usize,
+    outer_ratio: f64,
+    outer_first: f64,
+    outer_scale: f64,
 }
 
 /// What the pressure correctors of one outer iteration share.
@@ -984,6 +1039,9 @@ pub struct Divergence {
     pub value: f64,
     /// The Courant limit that applied.
     pub limit: f64,
+    /// The largest cell diffusion number `nu dt/dx^2` of a step refused by `PimpleSettings::lag_onset_refusal`; `NaN` for
+    /// every other trip.
+    pub diffusion: f64,
     /// The record returned for the tripping step and for every later `step` call.
     pub info: StepInfo,
 }
@@ -1034,6 +1092,11 @@ impl Divergence {
                 "PIMPLE consistent correctors (ADR 0214) are not defined with the {}: the run is stopped at step \
                  {}{outer}{located}",
                 self.stage, self.step
+            );
+        } else if self.quantity == "lag onset" {
+            return format!(
+                "PIMPLE pressure-lag onset refusal (opt-in, ADR 0471): the largest cell diffusion number nu dt/dx^2 of the step                  is {:.3}{at}, and the estimated amplification of the lagged pressure error (ADR 0073) is {:.3} per step (>= 1),                  so the step would diverge; the run is stopped at step {} before any work and the state is as it was: use the                  consistent correctors with outer iterations (solver.consistent_correctors.enabled with solver.n_outer >= 8,                  ADR 0214, ADR 0451) or a smaller solver.dt",
+                self.diffusion, self.value, self.step
             );
         } else if self.quantity == "lag amplification" {
             return format!(
@@ -1092,6 +1155,9 @@ impl PimpleSettings {
             gradient_pressure: None,
             corrector: PressureCorrector::Standard,
             rhie_chow_step_consistent: false,
+            lag_onset_refusal: None,
+            moving_mesh_lag: false,
+            outer_criterion: None,
         }
     }
 
@@ -1285,6 +1351,10 @@ pub struct PimpleSolver {
     /// Set by [`PimpleSolver::project_immersed_start`]: the start was projected onto the fluid region of
     /// the immersed bodies, and the refusal is lifted. Cleared by `reinitialise`. `false` from `new`.
     start_projected: bool,
+    /// The outer iterations of every completed step with `PimpleSettings::outer_criterion`; empty while it is `None`.
+    pub outer_record: Vec<OuterRecord>,
+    /// The first-iteration pressure changes of the last completed steps (the window of `OuterCriterion::scale_window`).
+    outer_firsts: std::collections::VecDeque<f64>,
 }
 
 /// One pressure solve of a step, as captured by [`PimpleSolver::pressure_capture`]. With
@@ -1365,6 +1435,8 @@ impl PimpleSolver {
             lag_fluid: None,
             lag_mode: None,
             start_projected: false,
+            outer_record: Vec::new(),
+            outer_firsts: std::collections::VecDeque::new(),
         }
     }
 
@@ -1401,7 +1473,53 @@ impl PimpleSolver {
             lag_fluid: self.lag_fluid,
             lag_mode: None,
             start_projected: self.start_projected,
+            outer_record: Vec::new(),
+            outer_firsts: self.outer_firsts.clone(),
         }
+    }
+
+    /// The largest cell diffusion number `nu dt/dx^2` and its cell: per cell the length `h = V / max |S_f|`
+    /// over its faces (leaving out the faces normal to an empty direction, so the depth of a 2D mesh is not a length) and the
+    /// viscosity of the solver, or the largest `nu_face` over the cell's faces when that is set.
+    pub fn max_cell_diffusion(&self, dt: f64) -> (f64, usize) {
+        let g = &self.geom;
+        let mesh = &g.mesh;
+        let n = g.n_cells();
+        let (vol, sf, own) = (mesh.cell_volumes(), mesh.face_area_vectors(), mesh.owner());
+        let nei = mesh.neighbour();
+        let mut amax = vec![0.0f64; n];
+        let mut nu_c = vec![self.settings.nu; n];
+        if self.nu_face.is_some() {
+            nu_c.fill(0.0);
+        }
+        for f in 0..sf.len() {
+            let a = vec3::norm(sf[f]);
+            let empty_normal = (0..3).any(|k| !g.active[k] && sf[f][k].abs() > 0.99 * a);
+            let cells = if f < g.n_internal {
+                vec![own[f], nei[f]]
+            } else {
+                vec![own[f]]
+            };
+            for c in cells {
+                if !empty_normal {
+                    amax[c] = amax[c].max(a);
+                }
+                if let Some(nf) = &self.nu_face {
+                    nu_c[c] = nu_c[c].max(nf[f]);
+                }
+            }
+        }
+        let mut best = (0.0f64, 0usize);
+        for c in 0..n {
+            if amax[c] > 0.0 {
+                let h = vol[c] / amax[c];
+                let d = nu_c[c] * dt / (h * h);
+                if d > best.0 {
+                    best = (d, c);
+                }
+            }
+        }
+        best
     }
 
     /// Pre-run estimate of the pressure-lag amplification (the setup rule SV301): a copy of the solver takes the
@@ -1429,6 +1547,8 @@ impl PimpleSolver {
             s.nu_face = Some(nu.to_vec());
         }
         s.settings.corrector_control = None;
+        // the trial copy does not refuse itself
+        s.settings.lag_onset_refusal = None;
         let euler_first =
             matches!(s.settings.time_scheme, TimeScheme::Bdf2 | TimeScheme::Bdf2Bounded) && s.hist_u[0].older.is_none();
         let at = s.step_no + if euler_first { 2 } else { 1 };
@@ -1467,6 +1587,36 @@ impl PimpleSolver {
         (mode.len() == s.geom.n_cells()).then_some((w, mode))
     }
 
+    /// Pre-run estimate of the pressure-lag amplification of the next step taken on a moving mesh: a copy of the solver
+    /// with `moving_mesh_lag` on, the adaptive count off and the ADR 0073 check (`Warn`, `iterations` power iterations) at the next
+    /// step takes [`step_ale_with_walls`](Self::step_ale_with_walls) with `new_geom`, `mesh_flux` and `wall_dpdn` and returns that
+    /// step's estimate. The solver itself is not changed; the caller sets the moving walls' velocity conditions on it first, as
+    /// before a real step. `None` for the fractional step, a stopped run, or a step that fails or is stopped.
+    pub fn lag_preflight_moving(
+        &self,
+        dt: f64,
+        iterations: usize,
+        new_geom: Arc<FvGeometry>,
+        mesh_flux: Vec<f64>,
+        wall_dpdn: Vec<f64>,
+    ) -> Option<LagWarning> {
+        if self.settings.algorithm.fractional().is_some() || self.diverged.is_some() {
+            return None;
+        }
+        let mut s = self.scratch();
+        s.settings.corrector_control = None;
+        s.settings.moving_mesh_lag = true;
+        let at = s.step_no + 1;
+        s.settings.pressure_lag_check = Some(LagCheck {
+            every: 0,
+            start: at,
+            iterations,
+            action: LagAction::Warn,
+        });
+        s.step_ale_with_walls(dt, new_geom, mesh_flux, wall_dpdn).ok()?;
+        s.lag_estimates.iter().find(|w| w.step == at).copied()
+    }
+
     /// Record a trip of the divergence guard and build the record returned for the step.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn trip(
@@ -1498,6 +1648,7 @@ impl PimpleSolver {
             cell,
             value,
             limit,
+            diffusion: f64::NAN,
             info,
         });
         info
@@ -1576,21 +1727,86 @@ impl PimpleSolver {
         if self.settings.algorithm.fractional().is_some() && self.ale.is_none() {
             return self.step_fractional(dt);
         }
+        if let Some(info) = self.refuse_lag_onset(dt) {
+            return info;
+        }
         let mut st = self.begin_step(dt, landing);
-        for outer in 0..st.s.algorithm.n_outer() {
+        let n_outer = st.s.algorithm.n_outer();
+        for outer in 0..n_outer {
+            let p_outer_start = st.s.outer_criterion.map(|_| self.p.values.clone());
             if let Some(info) = self.outer_iteration(&mut st, outer, &mut hook) {
                 return info;
             }
+            st.outer_used = outer + 1;
+            if outer + 1 == n_outer || st.final_next {
+                break;
+            }
+            if let (Some(c), Some(p0)) = (st.s.outer_criterion, &p_outer_start) {
+                self.outer_criterion_ratio(&mut st, outer, c, p0);
+            }
         }
         // ---- finish the step ------------------------------------------------
-        self.close_step(
+        let info = self.close_step(
             dt,
             &st.s,
             st.cc,
             st.lag_ctx.as_ref(),
             (st.n_corr_final, st.cc_change),
             st.res,
-        )
+        );
+        if let (Some(c), None) = (st.s.outer_criterion, &self.diverged) {
+            self.record_outer(&st, c);
+        }
+        info
+    }
+
+    /// The ratio `c_k` of the outer-iteration criterion after outer iteration `outer` (`p0` the pressure at its start); met:
+    /// the next iteration is the final one.
+    fn outer_criterion_ratio(&self, st: &mut StepState, outer: usize, c: OuterCriterion, p0: &[f64]) {
+        let change = self
+            .p
+            .values
+            .iter()
+            .zip(p0)
+            .fold(0.0f64, |m, (a, b)| m.max((a - b).abs()));
+        if outer == 0 {
+            st.outer_first = change;
+            // the windowed scale (only with `scale_window`)
+            st.outer_scale = match c.scale_window {
+                Some(_) => self.outer_firsts.iter().fold(change, |m, &d| m.max(d)),
+                None => change,
+            };
+        }
+        st.outer_ratio = if st.outer_scale > 0.0 {
+            change / st.outer_scale
+        } else if change == 0.0 {
+            0.0
+        } else {
+            f64::INFINITY
+        };
+        st.final_next = st.outer_ratio <= c.tolerance;
+    }
+
+    /// The record of the outer iterations of a completed step and the window of the scale.
+    fn record_outer(&mut self, st: &StepState, c: OuterCriterion) {
+        let formed = !st.outer_ratio.is_nan();
+        self.outer_record.push(OuterRecord {
+            step: self.step_no,
+            used: st.outer_used,
+            met: st.final_next,
+            ratio: st.outer_ratio,
+            first: if formed { st.outer_first } else { f64::NAN },
+            scale: if formed { st.outer_scale } else { f64::NAN },
+        });
+        if let Some(w) = c.scale_window {
+            // the history of the window (the `w - 1` steps before the next one)
+            if formed {
+                self.outer_firsts.push_back(st.outer_first);
+            }
+            while self.outer_firsts.len() > w.max(1) - 1 {
+                self.outer_firsts.pop_front();
+            }
+        }
     }
 
     /// The start of a step of the PISO/PIMPLE loop: the step number, the face viscosity, the transient Rhie-Chow data and the
@@ -1610,12 +1826,12 @@ impl PimpleSolver {
         let (c1, c2) = ddt_history_weights(s.time_scheme, &self.hist_u[0], dt);
         let ddt_defect = self.ddt_defect(&g, (c1, c2));
 
-        // no estimate and no adaptive count on a moving mesh
-        let lag_here = self.ale.is_none();
+        // on a moving mesh the estimate and the adaptive count only with `moving_mesh_lag`
+        let lag_here = self.ale.is_none() || s.moving_mesh_lag;
         let lag_due = lag_here
             && s.pressure_lag_check
                 .is_some_and(|c| self.step_no == c.start.max(1) || (c.every > 0 && self.step_no % c.every == 0));
-        // the adaptive corrector count (not on a moving mesh)
+        // the adaptive corrector count (on a moving mesh only with `moving_mesh_lag`)
         let cc = if lag_here { s.corrector_control } else { None };
         let n_lo = s.n_correctors.max(1);
         let cc_reason = match &cc {
@@ -1643,6 +1859,11 @@ impl PimpleSolver {
             cc_change: 0.0,
             n_corr_final: s.n_correctors,
             res: (0.0, 0.0, 0),
+            final_next: false,
+            outer_used: 0,
+            outer_ratio: f64::NAN,
+            outer_first: 0.0,
+            outer_scale: 0.0,
             g,
             s,
         }
@@ -1658,7 +1879,7 @@ impl PimpleSolver {
     ) -> Option<StepInfo> {
         let g = st.g.clone();
         let (dt, n_outer) = (st.dt, st.s.algorithm.n_outer());
-        let last = outer + 1 == n_outer;
+        let last = outer + 1 == n_outer || st.final_next;
         let (alpha_u, alpha_p) = if last { (1.0, 1.0) } else { st.s.algorithm.relaxation() };
         if let Some(h) = hook.as_mut() {
             let up = h(&self.u, &self.phi);
@@ -1908,6 +2129,38 @@ impl PimpleSolver {
             ));
         }
         None
+    }
+
+    /// The refusal of `PimpleSettings::lag_onset_refusal`: on the solver's first step, the pressure-lag estimate for the step's
+    /// settings on a copy, before any field is touched.
+    fn refuse_lag_onset(&mut self, dt: f64) -> Option<StepInfo> {
+        let its = self.settings.lag_onset_refusal?;
+        if self.step_no != 0 {
+            return None;
+        }
+        let w = self.lag_preflight(dt, its.max(2))?;
+        // a NaN estimate is no refusal
+        if !matches!(
+            w.rho.partial_cmp(&1.0),
+            Some(std::cmp::Ordering::Greater | std::cmp::Ordering::Equal)
+        ) {
+            return None;
+        }
+        let (d, cell) = self.max_cell_diffusion(dt);
+        self.step_no += 1;
+        let info = self.trip(
+            dt,
+            None,
+            "pressure-lag onset",
+            "lag onset",
+            Some(cell),
+            w.rho,
+            (0.0, 0.0, 0),
+        );
+        if let Some(div) = self.diverged.as_mut() {
+            div.diffusion = d;
+        }
+        Some(info)
     }
 
     /// The stage of the first source of an outer iteration (the solver's or the hook's) that the consistent-corrector flags `cf` do
@@ -3208,6 +3461,7 @@ impl PimpleSolver {
         self.correctors.reset_schedule();
         self.ale_bdf2 = None;
         self.start_projected = false;
+        self.outer_firsts.clear();
         Ok(())
     }
 
