@@ -4,13 +4,16 @@
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::beam;
 use rcfd_fem::builders::hex_box;
-use rcfd_fem::cms::superelement::SuperelementModel;
-use rcfd_fem::cms::{reduce, CmsOptions, ReducedPart};
+use rcfd_fem::cms::superelement::{SuperHarmonicOptions, SuperLoad, SuperelementModel};
+use rcfd_fem::cms::{reduce, Assembly, CmsOptions, ReducedPart};
+use rcfd_fem::harmonic::HarmonicLoad;
+use rcfd_fem::harmonic_direct::{DirectHarmonic, DirectHarmonicOptions, LossFactor};
 use rcfd_fem::modal::{modal_analysis, ModalOptions};
 use rcfd_fem::solve::{solve_static, StaticOptions};
 use rcfd_fem::{BlockProperty, Constraint, ElementKind, FemError, Load, Material, SolidMesh, SolidModel};
 use rcfd_linalg::eigen::{generalized_eigen_dense, ResidualTest};
 use rcfd_linalg::CsrMatrix;
+use std::collections::HashMap;
 
 struct Checks {
     failed: Vec<String>,
@@ -29,6 +32,17 @@ impl Checks {
         );
         if !ok {
             self.failed.push(format!("{id}: {measured:e} (limit <= {limit:e})"));
+        }
+    }
+    /// `measured >= limit` and finite.
+    fn ge(&mut self, id: &str, measured: f64, limit: f64) {
+        let ok = measured.is_finite() && measured >= limit;
+        println!(
+            "{id}: {measured:.3e} (limit >= {limit:e}) {}",
+            if ok { "met" } else { "MISSED" }
+        );
+        if !ok {
+            self.failed.push(format!("{id}: {measured:e} (limit >= {limit:e})"));
         }
     }
     fn holds(&mut self, id: &str, ok: bool, detail: &str) {
@@ -69,6 +83,8 @@ fn steel() -> Material {
 enum Case {
     /// The static loads of ADR 0536 (on the part of the model that holds them) and gravity.
     Static,
+    /// The corner load of the harmonic checks (solid bar only).
+    Corner,
 }
 
 // --------------------------------------------------------------------------------------------------------- set-ups
@@ -98,7 +114,76 @@ fn solid(x0: f64, len: f64, nx: usize, case: Case) -> SolidModel {
             }
             m.add_load(Load::gravity([0.0, -9.81, -9.81])).unwrap();
         }
+        Case::Corner => {
+            if tip {
+                m.add_load(Load::nodal_force("corner", [1.0, 1.0, 1.0])).unwrap();
+            }
+        }
     }
+    m
+}
+
+/// A Beam2 line on `[x0, x0 + len]`, `n` elements, the section of ADR 0536, clamped at x = 0 when `x0 = 0`, the static loads.
+fn beam_line(x0: f64, len: f64, n: usize, _case: Case) -> SolidModel {
+    let nodes: Vec<Vec3> = (0..=n).map(|i| [x0 + len * i as f64 / n as f64, 0.0, 0.0]).collect();
+    let mut mesh = SolidMesh::new(nodes).unwrap();
+    let conn: Vec<usize> = (0..n).flat_map(|i| [i, i + 1]).collect();
+    mesh.add_block(ElementKind::Beam2, conn).unwrap();
+    let s = beam::rectangle_section(0.1, 0.08, 9.2e-6, 5.0 / 6.0).unwrap();
+    mesh.set_block_property(0, BlockProperty::beam(s, [0.0, 1.0, 0.0]).unwrap())
+        .unwrap();
+    mesh.add_element_set("all", (0..n).collect()).unwrap();
+    mesh.add_node_set("x0", vec![0]).unwrap();
+    mesh.add_node_set("xl", vec![n]).unwrap();
+    let mut m = SolidModel::new(mesh);
+    m.add_material("all", steel()).unwrap();
+    if x0 == 0.0 {
+        for c in 0..6 {
+            m.add_constraint(Constraint::displacement("x0", c, 0.0)).unwrap();
+        }
+    }
+    if x0 + len == 1.0 {
+        m.add_load(Load::nodal_force("xl", [1.0e3, 2.0e3, -3.0e3])).unwrap();
+        m.add_load(Load::nodal_moment("xl", [10.0, 20.0, -30.0])).unwrap();
+    }
+    m.add_load(Load::gravity([0.0, -9.81, -9.81])).unwrap();
+    m
+}
+
+/// A Shell4 strip `[x0, x0 + len] x [0, 0.1]`, `nx x 2` cells, thickness 0.01, clamped on x = 0 when `x0 = 0`, the static
+/// loads.
+fn strip(x0: f64, len: f64, nx: usize, _case: Case) -> SolidModel {
+    let ny = 2;
+    let idx = |i: usize, j: usize| j * (nx + 1) + i;
+    let mut nodes = Vec::new();
+    for j in 0..=ny {
+        for i in 0..=nx {
+            nodes.push([x0 + len * i as f64 / nx as f64, 0.1 * j as f64 / ny as f64, 0.0]);
+        }
+    }
+    let mut conn = Vec::new();
+    for j in 0..ny {
+        for i in 0..nx {
+            conn.extend_from_slice(&[idx(i, j), idx(i + 1, j), idx(i + 1, j + 1), idx(i, j + 1)]);
+        }
+    }
+    let mut mesh = SolidMesh::new(nodes).unwrap();
+    mesh.add_block(ElementKind::Shell4, conn).unwrap();
+    mesh.set_block_property(0, BlockProperty::shell(0.01).unwrap()).unwrap();
+    mesh.add_element_set("all", (0..nx * ny).collect()).unwrap();
+    mesh.add_node_set("x0", (0..=ny).map(|j| idx(0, j)).collect()).unwrap();
+    mesh.add_node_set("xl", (0..=ny).map(|j| idx(nx, j)).collect()).unwrap();
+    let mut m = SolidModel::new(mesh);
+    m.add_material("all", steel()).unwrap();
+    if x0 == 0.0 {
+        for c in 0..6 {
+            m.add_constraint(Constraint::displacement("x0", c, 0.0)).unwrap();
+        }
+    }
+    if x0 + len == 1.0 {
+        m.add_load(Load::nodal_force("xl", [50.0, 20.0, -10.0])).unwrap();
+    }
+    m.add_load(Load::gravity([0.0, -9.81, -9.81])).unwrap();
     m
 }
 
@@ -107,23 +192,45 @@ type Build = fn(f64, f64, usize, Case) -> SolidModel;
 /// One family of set-ups: its builder, the element counts of the full model, the interfaces of the halves and the
 /// registered tolerances.
 struct Family {
+    name: &'static str,
     build: Build,
     n_full: usize,
     iface_a: &'static str,
     iface_b: &'static str,
+    static_limit: f64,
+    below: f64,
+    nest: f64,
 }
 
 const SOLID: Family = Family {
+    name: "solid",
     build: solid,
     n_full: 16,
     iface_a: "xmax",
     iface_b: "xmin",
+    static_limit: 1e-10,
+    below: -1e-10,
+    nest: 1e-9,
 };
 const BEAM: Family = Family {
+    name: "beam",
     build: beam_line,
     n_full: 16,
     iface_a: "xl",
     iface_b: "x0",
+    static_limit: 1e-10,
+    below: -1e-10,
+    nest: 1e-9,
+};
+const SHELL: Family = Family {
+    name: "shell",
+    build: strip,
+    n_full: 16,
+    iface_a: "xl",
+    iface_b: "x0",
+    static_limit: 1e-8,
+    below: -1e-8,
+    nest: 1e-8,
 };
 
 impl Family {
@@ -174,6 +281,27 @@ fn combined(host: SolidModel, part: ReducedPart) -> SuperelementModel {
     s
 }
 
+/// A field over the full model's equations from the host's and the part's mesh fields (matched by exact node position).
+fn on_full(full: &SolidModel, pieces: &[(&SolidModel, &[f64])]) -> Vec<f64> {
+    let fd = full.dof_map();
+    let mut at: HashMap<[u64; 3], usize> = HashMap::new();
+    for (i, p) in full.mesh().nodes().iter().enumerate() {
+        at.insert([p[0].to_bits(), p[1].to_bits(), p[2].to_bits()], i);
+    }
+    let mut out = vec![f64::NAN; fd.n_equations()];
+    for (m, u) in pieces {
+        let d = m.dof_map();
+        for (i, p) in m.mesh().nodes().iter().enumerate() {
+            let fi = at[&[p[0].to_bits(), p[1].to_bits(), p[2].to_bits()]];
+            assert_eq!(d.components(i), fd.components(fi));
+            for c in 0..d.components(i) {
+                out[fd.equation(fi, c).unwrap()] = u[d.equation(i, c).unwrap()];
+            }
+        }
+    }
+    out
+}
+
 fn modal_opts() -> ModalOptions {
     ModalOptions::new(8)
         .tolerance(1e-12)
@@ -193,9 +321,91 @@ fn full_omegas(f: &Family) -> Vec<f64> {
     )
 }
 
+fn two_part_omegas(f: &Family) -> Vec<f64> {
+    let a = reduce(&f.half_a(Case::Static), f.iface_a, &CmsOptions::new(5).threads(1)).unwrap();
+    let b = reduce(&f.half_b(Case::Static), f.iface_b, &CmsOptions::new(5).threads(1)).unwrap();
+    omegas(&Assembly::new(vec![a, b]).unwrap().eigen().unwrap().values)
+}
+
 // ------------------------------------------------------------------------------------------------------------- statics
 
+fn statics(c: &mut Checks, id: &str, f: &Family, arr: Arr) {
+    let full = f.full(Case::Static);
+    let uf = solve_static(&full, &StaticOptions::default()).unwrap();
+    let (pm, part, host) = arrangement(f, arr, Case::Static, Some(5));
+    let s = combined(host.clone(), part);
+    let st = s.solve_static(Some(1)).unwrap();
+    let up = s.recover_part_static(0, &pm, &st.coordinates).unwrap();
+    let u = on_full(&full, &[(&host, &st.host_displacement), (&pm, &up)]);
+    let e = rel_err(&u, uf.displacement_values());
+    c.le(
+        &format!("{id} {} {} statics (n = {})", f.name, arr.tag(), s.n_unknowns()),
+        e,
+        f.static_limit,
+    );
+    if f.static_limit != 1e-10 {
+        println!(
+            "  record: against the acceptance number 1e-10: {}",
+            if e <= 1e-10 { "below" } else { "above" }
+        );
+    }
+}
+
+/// ST1 to ST4 (c1, c2, c5, c8).
+#[test]
+fn st_statics_of_the_combined_models() {
+    let mut c = Checks::new();
+    statics(&mut c, "ST1", &SOLID, Arr::I);
+    statics(&mut c, "ST2", &SOLID, Arr::II);
+    statics(&mut c, "ST3", &BEAM, Arr::I);
+    statics(&mut c, "ST3", &BEAM, Arr::II);
+    statics(&mut c, "ST4", &SHELL, Arr::I);
+    statics(&mut c, "ST4", &SHELL, Arr::II);
+    c.finish();
+}
+
 // --------------------------------------------------------------------------------------------------------------- modal
+
+fn modes_of(c: &mut Checks, id: &str, f: &Family, arr: Arr, wf: &[f64], w2: &[f64]) {
+    let (_, part, host) = arrangement(f, arr, Case::Static, Some(5));
+    let s = combined(host, part);
+    let w = omegas(&s.modal_analysis(&modal_opts()).unwrap().eigenvalues);
+    let err: Vec<f64> = (0..8).map(|k| w[k] / wf[k] - 1.0).collect();
+    let e2: Vec<f64> = (0..3).map(|k| w2[k] / wf[k] - 1.0).collect();
+    println!(
+        "  {} {}: errors of the eight frequencies {err:?}; two-part {e2:?}",
+        f.name,
+        arr.tag()
+    );
+    let tag = format!("{id} {} {}", f.name, arr.tag());
+    for k in 0..3 {
+        c.le(&format!("{tag} f{} within 1e-3", k + 1), err[k], 1e-3);
+        c.ge(&format!("{tag} f{} not below", k + 1), err[k], f.below);
+        c.le(
+            &format!("NB1 {} {} f{} - two-part", f.name, arr.tag(), k + 1),
+            err[k] - e2[k],
+            f.nest,
+        );
+    }
+}
+
+/// MO1 to MO4 and NB1 (c3, c6, c7, c8).
+#[test]
+fn mo_first_three_frequencies_of_the_combined_models() {
+    let mut c = Checks::new();
+    for (ids, f) in [
+        (["MO1", "MO2"], &SOLID),
+        (["MO3", "MO3"], &BEAM),
+        (["MO4", "MO4"], &SHELL),
+    ] {
+        let wf = full_omegas(f);
+        let w2 = two_part_omegas(f);
+        println!("{}: full {wf:?}", f.name);
+        modes_of(&mut c, ids[0], f, Arr::I, &wf, &w2);
+        modes_of(&mut c, ids[1], f, Arr::II, &wf, &w2);
+    }
+    c.finish();
+}
 
 /// AM1 (c3): every fixed-interface mode kept.
 #[test]
@@ -240,6 +450,118 @@ fn c1_subspace_against_dense() {
 }
 
 // ------------------------------------------------------------------------------------------------------------ harmonic
+
+/// The full bar's complex response (`DirectHarmonic`, loss 0.02 on `all`) at `omega`.
+fn full_response(full: &SolidModel, dh: &DirectHarmonic, omega: f64) -> (Vec<f64>, Vec<f64>) {
+    let r = dh.response(&HarmonicLoad::from_model(full).unwrap(), omega).unwrap();
+    (r.re, r.im)
+}
+
+/// The harmonic solver of an arrangement with the corner load: (combined model, solver, load, part model, host).
+struct HarmonicSetup {
+    s: SuperelementModel,
+    h: rcfd_fem::cms::superelement::SuperHarmonic,
+    load: SuperLoad,
+    pm: SolidModel,
+    host: SolidModel,
+}
+
+fn harmonic_setup(arr: Arr, modes: Option<usize>) -> HarmonicSetup {
+    let (pm, part, host) = arrangement(&SOLID, arr, Case::Static, modes);
+    let load = match arr {
+        Arr::I => {
+            let hc = SOLID.half_b(Case::Corner);
+            SuperLoad::new().host(HarmonicLoad::from_model(&hc).unwrap())
+        }
+        Arr::II => {
+            let pc = SOLID.half_b(Case::Corner);
+            let pattern = HarmonicLoad::from_model(&pc).unwrap().re().to_vec();
+            let r = part.reduce_load(&pm, &pattern).unwrap();
+            SuperLoad::new().part(0, HarmonicLoad::real(r).unwrap())
+        }
+    };
+    let s = combined(host.clone(), part);
+    let h = s.harmonic(&SuperHarmonicOptions::new().loss(0.02).threads(1)).unwrap();
+    HarmonicSetup { s, h, load, pm, host }
+}
+
+fn harmonic_error(full: &SolidModel, dh: &DirectHarmonic, hs: &HarmonicSetup, omega: f64) -> f64 {
+    let (fre, fim) = full_response(full, dh, omega);
+    let r = hs.h.response(&hs.load, omega).unwrap();
+    let hre = hs.s.host_displacement(&r.re);
+    let him = hs.s.host_displacement(&r.im);
+    let pre = hs.s.expand_part(0, &hs.pm, &r.re).unwrap();
+    let pim = hs.s.expand_part(0, &hs.pm, &r.im).unwrap();
+    let cre = on_full(full, &[(&hs.host, &hre), (&hs.pm, &pre)]);
+    let cim = on_full(full, &[(&hs.host, &him), (&hs.pm, &pim)]);
+    let mut num = 0.0;
+    let mut den = 0.0;
+    for e in 0..fre.len() {
+        num = nan_max(num, (cre[e] - fre[e]).hypot(cim[e] - fim[e]));
+        den = nan_max(den, fre[e].hypot(fim[e]));
+    }
+    num / den
+}
+
+fn full_harmonic() -> (SolidModel, DirectHarmonic) {
+    let full = SOLID.full(Case::Corner);
+    let dh = DirectHarmonic::new(
+        &full,
+        &DirectHarmonicOptions::new()
+            .loss_factor("all", LossFactor::Constant(0.02))
+            .threads(1),
+    )
+    .unwrap();
+    (full, dh)
+}
+
+/// HA1 and HA2 (c4): every fixed-interface mode kept.
+#[test]
+fn ha_harmonic_every_mode_kept() {
+    let mut c = Checks::new();
+    let (full, dh) = full_harmonic();
+    let w1 = full_omegas(&SOLID)[0];
+    for arr in [Arr::I, Arr::II] {
+        let hs = harmonic_setup(arr, None);
+        let e = [300.0, 1000.0, 2000.0, 5000.0]
+            .iter()
+            .fold(0.0, |m, &w| nan_max(m, harmonic_error(&full, &dh, &hs, w)));
+        c.le(&format!("HA1 {} (300, 1000, 2000, 5000 rad/s)", arr.tag()), e, 1e-8);
+        c.le(
+            &format!("HA2 {} at the first resonance {w1:.3}", arr.tag()),
+            harmonic_error(&full, &dh, &hs, w1),
+            1e-6,
+        );
+    }
+    c.finish();
+}
+
+/// HB1 (c4): five modes, the band up to 1000 rad/s.
+#[test]
+fn hb1_harmonic_five_modes_band() {
+    let mut c = Checks::new();
+    let (full, dh) = full_harmonic();
+    let wf = full_omegas(&SOLID);
+    for arr in [Arr::I, Arr::II] {
+        let hs = harmonic_setup(arr, Some(5));
+        let mut points: Vec<f64> = (1..=30).map(|j| j as f64 * 1000.0 / 30.0).collect();
+        points.extend(wf.iter().copied().filter(|&w| w < 1000.0));
+        let mut worst = (0.0, 0.0);
+        for &w in &points {
+            let e = harmonic_error(&full, &dh, &hs, w);
+            println!("  HB1 {} omega {w:.2}: {e:.3e}", arr.tag());
+            if e.is_nan() || e > worst.0 || worst.0.is_nan() {
+                worst = (e, w);
+            }
+        }
+        c.le(
+            &format!("HB1 {} (largest at {:.2} rad/s)", arr.tag(), worst.1),
+            worst.0,
+            1e-2,
+        );
+    }
+    c.finish();
+}
 
 // ------------------------------------------------------------------------------------------------------------ refusals
 
@@ -320,31 +642,4 @@ fn t1_threads_bit_identical() {
         && bits(&a.load) == bits(&b.load);
     c.holds("T1 threads 1 and 4", same, "K, M, f");
     c.finish();
-}
-
-/// A Beam2 line on `[x0, x0 + len]`, `n` elements, the section of ADR 0536, clamped at x = 0 when `x0 = 0`, the static loads.
-fn beam_line(x0: f64, len: f64, n: usize, _case: Case) -> SolidModel {
-    let nodes: Vec<Vec3> = (0..=n).map(|i| [x0 + len * i as f64 / n as f64, 0.0, 0.0]).collect();
-    let mut mesh = SolidMesh::new(nodes).unwrap();
-    let conn: Vec<usize> = (0..n).flat_map(|i| [i, i + 1]).collect();
-    mesh.add_block(ElementKind::Beam2, conn).unwrap();
-    let s = beam::rectangle_section(0.1, 0.08, 9.2e-6, 5.0 / 6.0).unwrap();
-    mesh.set_block_property(0, BlockProperty::beam(s, [0.0, 1.0, 0.0]).unwrap())
-        .unwrap();
-    mesh.add_element_set("all", (0..n).collect()).unwrap();
-    mesh.add_node_set("x0", vec![0]).unwrap();
-    mesh.add_node_set("xl", vec![n]).unwrap();
-    let mut m = SolidModel::new(mesh);
-    m.add_material("all", steel()).unwrap();
-    if x0 == 0.0 {
-        for c in 0..6 {
-            m.add_constraint(Constraint::displacement("x0", c, 0.0)).unwrap();
-        }
-    }
-    if x0 + len == 1.0 {
-        m.add_load(Load::nodal_force("xl", [1.0e3, 2.0e3, -3.0e3])).unwrap();
-        m.add_load(Load::nodal_moment("xl", [10.0, 20.0, -30.0])).unwrap();
-    }
-    m.add_load(Load::gravity([0.0, -9.81, -9.81])).unwrap();
-    m
 }

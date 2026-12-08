@@ -6,10 +6,9 @@ mod common;
 use common::fnv;
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::builders::hex_box;
-use rcfd_fem::cyclic::modal_analysis_harmonic;
 use rcfd_fem::hex20::upgrade_to_hex20_mapped;
 use rcfd_fem::modal::ModalOptions;
-use rcfd_fem::rotating::{HarmonicSpeedModes, RotatingOptions, RotatingPart, RotatingSector};
+use rcfd_fem::rotating::{HarmonicSpeedModes, HarmonicWhirlSpeedModes, RotatingOptions, RotatingPart, RotatingSector};
 use rcfd_fem::{Constraint, ElasticSupport, Material, SolidModel};
 use std::f64::consts::PI;
 
@@ -61,7 +60,7 @@ fn ds_options(coriolis: bool) -> RotatingOptions {
     RotatingOptions::new(4).modal(o).coriolis(coriolis)
 }
 
-fn digests() -> [u64; 11] {
+fn digests() -> [u64; 13] {
     let cb = cube(1.0);
     let speeds: Vec<f64> = (0..=12).map(|j| 0.07 * j as f64 * W0).collect();
     let on = RotatingPart::new(&cb, AXIS, ORIGIN, &RotatingOptions::new(3).coriolis(true)).unwrap();
@@ -91,11 +90,9 @@ fn digests() -> [u64; 11] {
     let ds = ds_sector();
     let rs = RotatingSector::new(&ds, &ds_options(true)).unwrap();
     let w_ref = (0..=N / 2)
-        .map(|k| {
-            modal_analysis_harmonic(&ds, &[], k, &ds_options(true).modal)
-                .unwrap()
-                .eigenvalues[0]
-                .sqrt()
+        .map(|k| match rs.whirl_modes(k, 0.0).unwrap() {
+            HarmonicWhirlSpeedModes::Modes { modes, .. } => modes.modes[0].omega,
+            HarmonicWhirlSpeedModes::LossOfStiffness(l) => panic!("{l:?}"),
         })
         .fold(f64::INFINITY, f64::min);
     let cs: Vec<f64> = [0.0, 0.2, 0.4, 0.6, 0.8].iter().map(|f| f * w_ref).collect();
@@ -108,6 +105,10 @@ fn digests() -> [u64; 11] {
             cmac.extend(opt_bits(&t.mac));
         }
     }
+    let wm = match rs.whirl_modes(1, 0.8 * w_ref).unwrap() {
+        HarmonicWhirlSpeedModes::Modes { modes, .. } => modes,
+        HarmonicWhirlSpeedModes::LossOfStiffness(l) => panic!("{l:?}"),
+    };
     let hm = match rs.modes(2, 0.4 * w_ref).unwrap() {
         HarmonicSpeedModes::Modes(h) => h,
         HarmonicSpeedModes::LossOfStiffness(l) => panic!("{l:?}"),
@@ -122,6 +123,8 @@ fn digests() -> [u64; 11] {
         fnv(sm.modes[0].re.iter().chain(&sm.modes[0].im).map(|x| x.to_bits())),
         fnv(cev),
         fnv(cmac),
+        fnv(wm.frequencies_all.iter().map(|x| x.to_bits())),
+        fnv(wm.modes[0].re.iter().map(|x| x.to_bits())),
         fnv(hm.eigenvalues.iter().map(|x| x.to_bits())),
         w_ref.to_bits(),
     ]
@@ -137,7 +140,7 @@ fn print_base_digests() {
 }
 
 /// The digests printed at main 4c422025 (ADR 0481 B2).
-const BASE: [u64; 11] = [
+const BASE: [u64; 13] = [
     0xfafa_58ef_2bd0_e2b6,
     0x17c8_c6a7_3cf9_8d3b,
     0x3857_9eb6_f550_0283,
@@ -147,6 +150,8 @@ const BASE: [u64; 11] = [
     0x5c83_fe7c_c7df_4764,
     0xfe2f_b1d8_8871_1e70,
     0xa92f_f619_e52a_dff0,
+    0xed86_9f16_d30c_fbf0,
+    0x8020_1aed_0a6a_612d,
     0xdeac_298f_4583_02dc,
     0x4099_dd4a_58b0_2ec5,
 ];
@@ -164,6 +169,8 @@ fn b2_default_paths_unchanged() {
         "CB split_modes(0.5 w0) first shape",
         "DS campbell eigenvalues",
         "DS campbell MAC",
+        "DS whirl_modes(1, 0.8 omega_ref) frequencies_all",
+        "DS whirl_modes(1, 0.8 omega_ref) first mode re",
         "DS modes(2, 0.4 omega_ref) eigenvalues",
         "DS omega_ref",
     ];

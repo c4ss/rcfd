@@ -28,6 +28,16 @@ impl Checks {
             self.0.push(format!("{name} = {value:e} > {limit:e}"));
         }
     }
+    fn below(&mut self, name: &str, value: f64, limit: f64) {
+        let ok = value < limit;
+        println!(
+            "{name}: {value:.4e} (expected < {limit:e}) {}",
+            if ok { "as expected" } else { "NOT AS EXPECTED" }
+        );
+        if !ok {
+            self.0.push(format!("{name} = {value:e} >= {limit:e}"));
+        }
+    }
     fn above(&mut self, name: &str, value: f64, limit: f64) {
         let ok = value > limit;
         println!(
@@ -59,6 +69,19 @@ const ORIGIN: Vec3 = [0.0; 3];
 
 fn material() -> Material {
     Material::isotropic_elastic(E, 0.0, RHO, 0.0).unwrap()
+}
+
+/// B: the radial bar, axial motion only.
+fn bar() -> SolidModel {
+    let mesh = hex_box([0.0, -0.025, -0.025], [1.0, 0.05, 0.05], [40, 1, 1]).unwrap();
+    let mut m = SolidModel::new(mesh);
+    m.add_material("all", material()).unwrap();
+    for c in 0..3 {
+        m.add_constraint(Constraint::displacement("xmin", c, 0.0)).unwrap();
+    }
+    m.add_constraint(Constraint::displacement("all", 1, 0.0)).unwrap();
+    m.add_constraint(Constraint::displacement("all", 2, 0.0)).unwrap();
+    m
 }
 
 /// F (h_y = h_z = 0.05) and R (h_y = 0.06, h_z = 0.05): the radial beam, Hex20, clamped at x = 0.
@@ -163,5 +186,53 @@ fn s1_s2_s3_n1_to_n3_flap_lag_identity_of_the_solid_beam() {
         (d3 - (1.0 - 2.0 * fx3)).abs(),
         5e-4,
     );
+    ck.finish();
+}
+
+#[test]
+fn b1_b2_b3_n4_radial_bar_clause() {
+    let mut ck = Checks::new();
+    let b = bar();
+    let omega = (1e-4 * E / RHO).sqrt();
+    let w2 = omega * omega;
+    let off = RotatingOptions::new(2).stress_stiffening(false);
+    let full = RotatingOptions::new(2);
+    let p_off = RotatingPart::new(&b, AXIS, ORIGIN, &off).unwrap();
+    let p_full = RotatingPart::new(&b, AXIS, ORIGIN, &full).unwrap();
+    let rest = modes_of(p_full.modes(0.0).unwrap());
+    let r_off = modes_of(p_off.modes(omega).unwrap());
+    let r_full = modes_of(p_full.modes(omega).unwrap());
+    let length = 1.0;
+    for n in 0..2 {
+        let l0 = rest.eigenvalues[n];
+        let ratio = (l0 - r_off.eigenvalues[n]) / w2;
+        ck.at_most(
+            &format!("B1 n={} |(w0^2 - w^2)/W^2 - 1|", n + 1),
+            (ratio - 1.0).abs(),
+            1e-3,
+        );
+        let qh = p_full.stiffening_quotient(&rest.modes[n]);
+        let slope = (r_full.eigenvalues[n] - l0) / w2;
+        println!("  n={}: Q_n,h = {qh:.8}, slope {slope:.8}", n + 1);
+        ck.at_most(
+            &format!("B2 n={} |slope - (Q_n,h - 1)|", n + 1),
+            (slope - (qh - 1.0)).abs(),
+            1e-3,
+        );
+        let k = (2.0 * (n as f64) + 1.0) * std::f64::consts::PI / (2.0 * length);
+        let q_closed = k * k * length * length / 3.0 + 0.25;
+        ck.at_most(
+            &format!("B3 n={} |Q_n,h/(k^2 L^2/3 + 1/4) - 1|", n + 1),
+            (qh / q_closed - 1.0).abs(),
+            1e-2,
+        );
+        if n == 0 {
+            ck.below(
+                "N4 (w0^2 - w^2)/W^2 of the full operator, n=1",
+                (l0 - r_full.eigenvalues[0]) / w2,
+                0.0,
+            );
+        }
+    }
     ck.finish();
 }

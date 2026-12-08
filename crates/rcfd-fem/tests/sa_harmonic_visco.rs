@@ -4,15 +4,14 @@
 //! controls) and RF (refusals) of the registration.
 
 use rcfd_fem::builders::hex_box;
+use rcfd_fem::damped::{damped_modes, DampedOptions};
 use rcfd_fem::harmonic::{HarmonicLoad, HarmonicResponse};
 use rcfd_fem::harmonic_direct::{DirectHarmonic, DirectHarmonicOptions, LossFactor};
-use rcfd_fem::mat_visco::shift_factor;
-use rcfd_fem::material::{PronyTerm, TimeTemperatureShift};
-use rcfd_fem::{Constraint, Material, SolidModel};
+use rcfd_fem::mat_visco::{self, modulus_table, shift_factor};
+use rcfd_fem::material::{MaterialAxes, PronyTerm, TimeTemperatureShift};
+use rcfd_fem::{Constraint, FemError, Material, SolidModel};
 use rcfd_linalg::complex::C64;
 use std::f64::consts::PI;
-mod common;
-use common::modulus_table;
 
 /// A list of measured values against their limits; every value is printed, the test fails at the end if any missed. A
 /// value that is not finite is a miss.
@@ -77,6 +76,40 @@ fn least(values: &[f64]) -> f64 {
     w
 }
 
+fn key_of(e: &FemError) -> Option<&'static str> {
+    match e {
+        FemError::InvalidValue { key, .. }
+        | FemError::FieldLength { key, .. }
+        | FemError::InvalidMaterial { key, .. } => Some(key),
+        _ => None,
+    }
+}
+
+fn refused_with<T>(r: rcfd_fem::Result<T>, key: &str) -> (bool, String) {
+    match r {
+        Ok(_) => (false, "accepted".to_string()),
+        Err(e) => (key_of(&e) == Some(key), format!("{e}")),
+    }
+}
+
+fn not_yet<T>(r: rcfd_fem::Result<T>, variant: &str, location: &str, package: &str) -> (bool, String) {
+    match &r {
+        Err(
+            e @ FemError::NotYetSupported {
+                item,
+                variant: v,
+                location: l,
+                package: p,
+            },
+        ) => (
+            *item == "material" && *v == variant && l.contains(location) && *p == package,
+            format!("{e}"),
+        ),
+        Err(e) => (false, format!("{e}")),
+        Ok(_) => (false, "accepted".to_string()),
+    }
+}
+
 // ------------------------------------------------------------------------------------------------- the rods
 
 const L: f64 = 1.0;
@@ -112,6 +145,20 @@ fn base(nu: f64) -> Material {
 /// The standard solid on the base `nu`: one term with the weights `g`, `k` and the time `tau`.
 fn standard(nu: f64, g: f64, k: f64, tau: f64, shift: Option<TimeTemperatureShift>) -> Material {
     Material::viscoelastic(base(nu), vec![PronyTerm::new(g, k, tau).unwrap()], shift).unwrap()
+}
+
+/// The branch factor `i x/(1 + i x)`, `x = omega tau`.
+fn branch(w: f64, tau: f64) -> C64 {
+    let ix = C64::new(0.0, w * tau);
+    ix / (C64::ONE + ix)
+}
+
+/// `G*(omega)`, `K*(omega)` of the standard solid, from the formulas (arithmetic 3).
+fn star(nu: f64, g: f64, k: f64, tau: f64, w: f64) -> (C64, C64) {
+    let r = branch(w, tau);
+    let gs = (C64::from_real(1.0 - g) + r.scale(g)).scale(g0(nu));
+    let ks = (C64::from_real(1.0 - k) + r.scale(k)).scale(k0(nu));
+    (gs, ks)
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -499,16 +546,79 @@ fn z1_t1_c0_p1_zero_frequency_shift_no_terms_threads() {
     c.finish();
 }
 
-/// `G*(omega)`, `K*(omega)` of the standard solid, from the formulas (arithmetic 3).
-fn star(nu: f64, g: f64, k: f64, tau: f64, w: f64) -> (C64, C64) {
-    let r = branch(w, tau);
-    let gs = (C64::from_real(1.0 - g) + r.scale(g)).scale(g0(nu));
-    let ks = (C64::from_real(1.0 - k) + r.scale(k)).scale(k0(nu));
-    (gs, ks)
-}
+#[test]
+fn dm1_nc2_rf_refusals() {
+    let mut c = Checks::new();
+    let rod = rod_a();
 
-/// The branch factor `i x/(1 + i x)`, `x = omega tau`.
-fn branch(w: f64, tau: f64) -> C64 {
-    let ix = C64::new(0.0, w * tau);
-    ix / (C64::ONE + ix)
+    // DM1: the damped modes refuse the material
+    let model = rod_model(40, Kind::Axial, rod.material());
+    let (ok, msg) = not_yet(
+        damped_modes(&model, &DampedOptions::new(4)),
+        "Viscoelastic",
+        "element set 'all'",
+        mat_visco::FOLLOW_UP,
+    );
+    c.holds("DM1 damped modes refuse the material", ok, &msg);
+
+    // NC2: the table of unequal weights
+    let (ok, msg) = refused_with(modulus_table(&rod_b().material(), &[1.0, 2.0], None), "terms");
+    c.holds("NC2 table of unequal weights refused", ok, &msg);
+
+    // RF (i): a loss factor on a viscoelastic set
+    let (ok, msg) = refused_with(
+        DirectHarmonic::new(
+            &model,
+            &DirectHarmonicOptions::new().loss_factor("all", LossFactor::Constant(0.02)),
+        ),
+        "loss factor",
+    );
+    c.holds("RF (i) loss factor on a viscoelastic set", ok, &msg);
+
+    // RF (ii), (iii): the shifted material without a temperature, with a NaN one
+    let shifted = rod_model(40, Kind::Axial, standard(NU_B, G_B, K_B, 1e-3, Some(wlf())));
+    let (ok, msg) = refused_with(
+        DirectHarmonic::new(&shifted, &DirectHarmonicOptions::new()),
+        "temperature",
+    );
+    c.holds("RF (ii) shifted material without a temperature", ok, &msg);
+    let (ok, msg) = refused_with(
+        DirectHarmonic::new(&shifted, &DirectHarmonicOptions::new().temperature(f64::NAN)),
+        "temperature",
+    );
+    c.holds("RF (iii) NaN temperature", ok, &msg);
+
+    // RF (iv): an orthotropic base
+    let ortho = Material::orthotropic(
+        [1.4e11, 1.0e10, 1.0e10],
+        [0.3, 0.3, 0.45],
+        [5.0e9, 5.0e9, 3.5e9],
+        1600.0,
+        [0.0; 3],
+        MaterialAxes::fixed([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]).unwrap(),
+    )
+    .unwrap();
+    let vo = Material::viscoelastic(ortho, vec![PronyTerm::new(0.2, 0.2, 1.0).unwrap()], None).unwrap();
+    let (ok, msg) = not_yet(
+        DirectHarmonic::new(&rod_model(4, Kind::Axial, vo), &DirectHarmonicOptions::new()),
+        "Viscoelastic",
+        "an orthotropic base",
+        mat_visco::FOLLOW_UP,
+    );
+    c.holds("RF (iv) orthotropic base", ok, &msg);
+
+    // RF (v): a viscoelastic and a J2 material
+    let j2 = Material::j2(base(0.3), 2.0e7, 2.0e8, 1.0e8).unwrap();
+    let mixed = two_rod(4, Kind::Axial, j2, rod.material());
+    let (ok, msg) = not_yet(
+        DirectHarmonic::new(&mixed, &DirectHarmonicOptions::new()),
+        "J2",
+        "element set 'left'",
+        rcfd_fem::mat_j2::FOLLOW_UP,
+    );
+    c.holds("RF (v) J2 with a viscoelastic material", ok, &msg);
+
+    // RF (vi): the refusal of the harmonic stress of ADR 0491 D2 is lifted by F-583 (ADR 0494 D3); the stress of a
+    // viscoelastic response is checked in sa_harmonic_visco_stress.rs (S1A to S1C).
+    c.finish();
 }

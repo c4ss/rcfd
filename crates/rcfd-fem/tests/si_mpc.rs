@@ -497,14 +497,7 @@ fn r1_to_r3_rigid_end_of_a_bar() {
     let inertia = R_B.powi(4) / 12.0;
     // R-F.
     let f = [1e4, 0.0, 0.0];
-    let sf = mpc_solve(
-        &m,
-        &[ReferenceLoad {
-            constraint: 3,
-            force: f,
-            moment: [0.0; 3],
-        }],
-    );
+    let sf = mpc_solve(&m, &[ReferenceLoad::new(3, f, [0.0; 3])]);
     let want = f[0] * R_L / (E * area);
     let tx = sf.references[0].translation[0];
     let r1 = (tx - want).abs() / want;
@@ -515,14 +508,7 @@ fn r1_to_r3_rigid_end_of_a_bar() {
     let (rf_r, rf_m) = resultant_errors(&m, &sf, f, [0.0; 3]);
     // R-M.
     let mo = [0.0, 1e3, 0.0];
-    let sm = mpc_solve(
-        &m,
-        &[ReferenceLoad {
-            constraint: 3,
-            force: [0.0; 3],
-            moment: mo,
-        }],
-    );
+    let sm = mpc_solve(&m, &[ReferenceLoad::new(3, [0.0; 3], mo)]);
     let want_w = mo[1] * R_L / (E * inertia);
     let wy = sm.references[0].rotation[1];
     let r2 = (wy - want_w).abs() / want_w;
@@ -554,11 +540,7 @@ fn r1_to_r3_rigid_end_of_a_bar() {
 #[test]
 fn t1_threads_do_not_change_the_bits() {
     let m = rigid_model();
-    let loads = [ReferenceLoad {
-        constraint: 3,
-        force: [0.0; 3],
-        moment: [0.0, 1e3, 0.0],
-    }];
+    let loads = [ReferenceLoad::new(3, [0.0; 3], [0.0, 1e3, 0.0])];
     let a = solve_static_mpc(&m, &[], &[], &loads, &StaticOptions::default().threads(1)).unwrap();
     let b = solve_static_mpc(&m, &[], &[], &loads, &StaticOptions::default().threads(8)).unwrap();
     let bits = |v: &[f64]| v.iter().map(|x| x.to_bits()).collect::<Vec<u64>>();
@@ -572,14 +554,7 @@ fn t1_threads_do_not_change_the_bits() {
 #[test]
 fn e1_fill_of_the_rigid_set() {
     let m = rigid_model();
-    let s = mpc_solve(
-        &m,
-        &[ReferenceLoad {
-            constraint: 3,
-            force: [1e4, 0.0, 0.0],
-            moment: [0.0; 3],
-        }],
-    );
+    let s = mpc_solve(&m, &[ReferenceLoad::new(3, [1e4, 0.0, 0.0], [0.0; 3])]);
     let mut c = model_of(rigid_mesh(), 0.0);
     clamp(&mut c, "xmin");
     let fixed = prescribed_equations(&c, &[]).unwrap();
@@ -615,11 +590,7 @@ fn n1_collinear_rigid_set_is_singular() {
         &m,
         &[],
         &[],
-        &[ReferenceLoad {
-            constraint: 3,
-            force: [1e4, 0.0, 0.0],
-            moment: [0.0; 3],
-        }],
+        &[ReferenceLoad::new(3, [1e4, 0.0, 0.0], [0.0; 3])],
         &StaticOptions::default(),
     )
     .expect_err("N1");

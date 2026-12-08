@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test si_rotating_whirl_state_sparse p1_u1b_q1_i1_r1_n1_algebraic
+diff --git a/crates/rcfd-fem/src/rotating/whirl/state/arnoldi.rs b/crates/rcfd-fem/src/rotating/whirl/state/arnoldi.rs
+index aa7238fe..0f6f5ef5 100644
+--- a/crates/rcfd-fem/src/rotating/whirl/state/arnoldi.rs
++++ b/crates/rcfd-fem/src/rotating/whirl/state/arnoldi.rs
+@@ -525,7 +525,7 @@ fn solve(k: &CsrMatrix, m: &CsrMatrix, g: &CsrMatrix, scale: f64, opts: &SparseS
+     let mut modes = Vec::with_capacity(run.ritz.len());
+     for r in &run.ritz {
+         let inv = cdiv([1.0, 0.0], r.nu);
+-        let rho = canonical(csqrt([inv[0] - sigma, inv[1]]));
++        let rho = canonical(csqrt([inv[0] + sigma, inv[1]]));
+         eigenvalues.push(rho);
+         eigenvalues.push([-rho[0], -rho[1]]);
+         // The Ritz vector, smoothed by one application of P~ (D3).

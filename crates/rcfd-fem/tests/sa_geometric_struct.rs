@@ -35,6 +35,16 @@ impl Checks {
             self.0.push(format!("{name} = {value:e} > {limit:e}"));
         }
     }
+    fn below(&mut self, name: &str, value: f64, limit: f64) {
+        let ok = value < limit;
+        println!(
+            "{name}: {value:.4e} (expected < {limit:e}) {}",
+            if ok { "as expected" } else { "NOT AS EXPECTED" }
+        );
+        if !ok {
+            self.0.push(format!("{name} = {value:e} >= {limit:e}"));
+        }
+    }
     fn above(&mut self, name: &str, value: f64, limit: f64) {
         let ok = value > limit;
         println!(
@@ -229,6 +239,42 @@ fn rest(part: &RotatingPart) -> (f64, Vec<f64>) {
         SpeedModes::Modes(r) => (r.eigenvalues[0], r.modes[0].clone()),
         SpeedModes::LossOfStiffness(l) => panic!("loss of stiffness {l:?}"),
     }
+}
+
+#[test]
+fn r1_r2_r3_n3_n4_rotating_slender_beam() {
+    let mut c = Checks::new();
+    let mut m = beam_model(1.0, 5e-4, 20, 0.3);
+    clamped(&mut m);
+    let o = RotatingOptions::new(4).modal(opts(4, 1e-12));
+    let part = RotatingPart::new(&m, AXIS, ORIGIN, &o).unwrap();
+    let (l0, phi0) = rest(&part);
+    let w = 0.2 * l0.sqrt();
+    let (lf, phif, ll) = flap_lag(&m, &part, w);
+    println!("R omega_0 = {:.10e} rad/s, Omega = {w:.10e}", l0.sqrt());
+    println!(
+        "R z share of flap {:.6}, f_rot,h = {:.4e}",
+        share(&m, part.mass(), &phif, 2),
+        quad(part.spin_softening(), &phif) / quad(part.mass(), &phif)
+    );
+    let id = (lf - ll) / (w * w);
+    c.at_most("R1 |(w_flap^2 - w_lag^2)/Omega^2 - 1|", (id - 1.0).abs(), 1e-6);
+    let q = part.stiffening_quotient(&phi0);
+    let s = (lf - l0) / (w * w);
+    println!("R2 S = {s:.10}, Q_h = {q:.10}");
+    c.at_most("R2 |S/Q_h - 1|", (s / q - 1.0).abs(), 1e-2);
+    c.at_most("R3 |Q_h/1.193336 - 1|", (q / 1.193336 - 1.0).abs(), 2e-3);
+    let soft = RotatingPart::new(&m, AXIS, ORIGIN, &o.clone().spin_softening(false)).unwrap();
+    let (a, _, b) = flap_lag(&m, &soft, w);
+    c.below(
+        "N3 no softening |(w_flap^2 - w_lag^2)/Omega^2|",
+        ((a - b) / (w * w)).abs(),
+        1e-3,
+    );
+    let stiff = RotatingPart::new(&m, AXIS, ORIGIN, &o.stress_stiffening(false)).unwrap();
+    let (a, _, _) = flap_lag(&m, &stiff, w);
+    c.below("N4 no stiffening |S|", ((a - l0) / (w * w)).abs(), 1e-2);
+    c.finish();
 }
 
 #[test]

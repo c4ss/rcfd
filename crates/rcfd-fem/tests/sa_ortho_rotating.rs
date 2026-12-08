@@ -3,15 +3,17 @@
 //! 0457's R1), R3 (the copy of ADR 0457's R3 with its rows) and the negative controls NB1 to NB5 and NR1 of the registration.
 
 mod common;
-use common::rayleigh_from_ratio;
 use common::{dot, matvec};
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::assemble::stiffness;
 use rcfd_fem::buckling::{factors, BucklingOptions};
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::constraint::Prescribed;
+use rcfd_fem::cyclic::modal_analysis_harmonic;
+use rcfd_fem::damped::{damped_modes, DampedOptions};
 use rcfd_fem::geometric::{geometric_stiffness, prestressed_modes, Prestress};
-use rcfd_fem::hex20::upgrade_to_hex20;
+use rcfd_fem::harmonic_direct::{DirectHarmonic, DirectHarmonicOptions};
+use rcfd_fem::hex20::{upgrade_to_hex20, upgrade_to_hex20_mapped};
 use rcfd_fem::loads::NodalForceAt;
 use rcfd_fem::mass::consistent;
 use rcfd_fem::mat_ortho::FOLLOW_UP;
@@ -21,9 +23,9 @@ use rcfd_fem::modal::{modal_analysis, modal_analysis_with, ModalOptions, ModalRe
 use rcfd_fem::model::{ElasticSupport, LinearTerm};
 use rcfd_fem::mpc::{modal_analysis_mpc, solve_static_mpc};
 use rcfd_fem::nonlinear::{solve, NewtonOptions};
-use rcfd_fem::rotating::{RotatingOptions, RotatingPart, SpeedModes};
+use rcfd_fem::rotating::{RotatingOptions, RotatingPart, RotatingSector, SpeedModes};
 use rcfd_fem::solve::{solve_static, solve_static_with, CgPreconditioner, StaticOptions, StaticSolver};
-use rcfd_fem::transient::{Integrator, LoadHistory, LoadTable, Method, TransientOptions};
+use rcfd_fem::transient::{Integrator, LoadHistory, LoadTable, Method, Rayleigh, TransientOptions};
 use rcfd_fem::{BlockProperty, Constraint, ElementKind, FemError, Load, Material, SolidMesh, SolidModel};
 use rcfd_linalg::eigen::{ResidualTest, Shift};
 use rcfd_linalg::CsrMatrix;
@@ -582,6 +584,19 @@ fn rc2_rc2t_w1_isotropic_constants_rotating() {
         let t = tr_block(mat, Field::None, true, true);
         c.at_most(&format!("RC2t {tag}"), max_rel(&freqs_at(&t, wt), &ft_iso), 1e-12);
     }
+    // W1: the dense whirl modes.
+    let whirl = |m: &SolidModel| -> Vec<f64> {
+        let p = RotatingPart::new(m, AXIS_Z, O_B, &rot_opts(3).coriolis(true)).unwrap();
+        let r = p.whirl_modes(w).unwrap();
+        r.modes().expect("whirl modes").modes[..3]
+            .iter()
+            .map(|x| x.omega)
+            .collect()
+    };
+    let wi = whirl(&b_iso);
+    let wo = whirl(&block(iso_o(rot([1.0, 2.0, 3.0], 0.5)), Field::None));
+    println!("W1: whirl omegas {wi:?}");
+    c.at_most("W1 whirl, Fixed(rot) against ISO", max_rel(&wo, &wi), 1e-9);
     c.finish();
 }
 
@@ -844,7 +859,7 @@ fn transient_run(m: &SolidModel, set: &str) -> (Vec<f64>, Vec<f64>) {
     let history = LoadHistory::model_loads(&loaded, LoadTable::constant(1.0, 0.0, 1.0).unwrap()).unwrap();
     let options = TransientOptions::new(2.0e-4)
         .method(Method::average_acceleration())
-        .damping(rayleigh_from_ratio(0.02, 500.0, 5000.0));
+        .damping(Rayleigh::from_ratio(0.02, 500.0, 5000.0).unwrap());
     let mut it = Integrator::new(m, &[history], &options).unwrap();
     let n = m.dof_map().n_equations();
     it.start(0.0, &vec![0.0; n], &vec![0.0; n]).unwrap();
@@ -951,6 +966,12 @@ fn cantilever_with(mat: Material, temperature: bool) -> SolidModel {
 fn refusal(r: &rcfd_fem::Result<()>, variant: &str) -> bool {
     matches!(r, Err(FemError::NotYetSupported { item: "material", variant: v, location: l, package: p })
         if *v == variant && l == "material 0, element set 'all'" && *p == FOLLOW_UP)
+}
+
+fn cyclic_refusal(r: &rcfd_fem::Result<()>, variant: &str, j: usize) -> bool {
+    let want = format!("material 0, element set 'all', with the cyclic constraint {j}");
+    matches!(r, Err(FemError::NotYetSupported { item: "material", variant: v, location: l, package: p })
+        if *v == variant && *l == want && *p == FOLLOW_UP)
 }
 
 fn shell_plate(mat: Material) -> (SolidModel, Vec<Prescribed>) {
@@ -1072,5 +1093,342 @@ fn r1_r2_paths_after_f542() {
         ok,
         &format!("{:?}", r2.as_ref().err()),
     );
+    c.finish();
+}
+
+/// The disc sector D of ADR 0395 (`si_rotating_cyclic.rs`) with `ORTHO` in cylindrical axes about the cyclic axis (D7).
+fn sector_cyl() -> SolidModel {
+    let n = 12;
+    let alpha = 2.0 * PI / n as f64;
+    let b = hex_box([0.25, 0.0, -0.1], [0.75, alpha, 0.2], [3, 2, 1]).unwrap();
+    let mesh = upgrade_to_hex20_mapped(&b, |p| [p[0] * p[1].cos(), p[0] * p[1].sin(), p[2]])
+        .unwrap()
+        .0;
+    let mut m = SolidModel::new(mesh);
+    m.add_material("all", ortho(MaterialAxes::cylindrical([0.0; 3], AXIS_Z).unwrap()))
+        .unwrap();
+    for c in 0..3 {
+        m.add_constraint(Constraint::displacement("xmin", c, 0.0)).unwrap();
+    }
+    m.add_constraint(Constraint::cyclic("ymin", "ymax", AXIS_Z, [0.0; 3], n))
+        .unwrap();
+    m
+}
+
+/// The copy of `sa_ortho_modal::r3_paths_not_opened` after ADR 0459 (D6), with the rows of its R3.
+#[test]
+#[ignore = "record of ADR 0459: ADR 0462 (F-544) opened the cyclic harmonic paths and the rotating sector to cylindrical axes about the cyclic axis, retiring the sector rows and the cantilever's cyclic::modal_analysis_harmonic row; continued in r3_paths_not_opened_after_f544 (ADR 0291 pattern, maintainer standing decision)"]
+fn r3_paths_not_opened_after_f542() {
+    let mut c = Checks::new();
+    let steel = Material::isotropic_elastic(2.0e11, 0.3, 7850.0, 0.0).unwrap();
+    let twin = cantilever_with(steel.clone(), false);
+    let prestress = Prestress::uniform(&twin, [-1e6, 0.0, 0.0, 0.0, 0.0, 0.0]).unwrap();
+    let table = Material::tabulated(steel, vec![200.0, 600.0], vec![("e".to_string(), vec![2.0e11, 1.8e11])]).unwrap();
+    for (mat, name) in [(ortho(fixed(I3)), "Orthotropic"), (table, "Tabulated")] {
+        let m = cantilever_with(mat, true);
+        let refused: Vec<(&str, rcfd_fem::Result<()>)> = vec![
+            ("stiffness", stiffness(&m, None).map(|_| ())),
+            (
+                "geometric_stiffness",
+                geometric_stiffness(&m, &prestress, None).map(|_| ()),
+            ),
+            (
+                "nonlinear::solve",
+                solve(&m, &[], &[], &NewtonOptions::new(1)).map(|_| ()),
+            ),
+            ("damped_modes", damped_modes(&m, &DampedOptions::new(2)).map(|_| ())),
+            (
+                "DirectHarmonic::new",
+                DirectHarmonic::new(&m, &DirectHarmonicOptions::new()).map(|_| ()),
+            ),
+            (
+                "cyclic::modal_analysis_harmonic",
+                modal_analysis_harmonic(&m, &[], 0, &ModalOptions::new(2)).map(|_| ()),
+            ),
+        ];
+        for (entry, r) in refused {
+            c.holds(
+                &format!("R3 {name} {entry} refused"),
+                refusal(&r, name),
+                &format!("{:?}", r.err()),
+            );
+        }
+        let solved: Vec<(&str, rcfd_fem::Result<()>)> = vec![
+            (
+                "buckling::factors",
+                factors(&m, &prestress, &BucklingOptions::new(1)).map(|_| ()),
+            ),
+            (
+                "Integrator::new",
+                Integrator::new(&m, &[], &TransientOptions::new(1e-4)).map(|_| ()),
+            ),
+            (
+                "RotatingPart::new",
+                RotatingPart::new(&m, [1.0, 0.0, 0.0], [0.0; 3], &RotatingOptions::new(2)).map(|_| ()),
+            ),
+        ];
+        for (entry, r) in solved {
+            c.holds(
+                &format!("R3 {name} {entry} solves"),
+                r.is_ok(),
+                &format!("{:?}", r.err()),
+            );
+        }
+    }
+    let (s, pres) = shell_plate(ortho(fixed(I3)));
+    let rs = modal_analysis_with(&s, &pres, &ModalOptions::new(2));
+    let ok = matches!(&rs, Err(FemError::NotYetSupported { item: "material", variant: "Orthotropic", location, package })
+        if location.starts_with("element 0") && location.contains("Shell4") && *package == FOLLOW_UP);
+    c.holds(
+        "R3 Shell4 modal with Orthotropic refused",
+        ok,
+        &format!("{:?}", rs.as_ref().err()),
+    );
+    // A cyclic constraint with the orthotropic material.
+    let mut cy = tr_block(ortho(fixed(I3)), Field::None, false, false);
+    cy.add_constraint(Constraint::cyclic("ymin", "ymax", [0.0, 0.0, 1.0], [0.0; 3], 4))
+        .unwrap();
+    let j = cy.constraints().len() - 1;
+    let zero = uniform(&cy, 0.0);
+    let rows: Vec<(&str, rcfd_fem::Result<()>)> = vec![
+        (
+            "modal_analysis_with",
+            modal_analysis_with(&cy, &[], &ModalOptions::new(2)).map(|_| ()),
+        ),
+        (
+            "buckling::factors",
+            factors(&cy, &uniform(&cy, -1e6), &BucklingOptions::new(1)).map(|_| ()),
+        ),
+        (
+            "Integrator::new",
+            Integrator::new(&cy, &[], &TransientOptions::new(1e-4)).map(|_| ()),
+        ),
+        (
+            "RotatingPart::new",
+            RotatingPart::new(&cy, AXIS_Z, [0.0; 3], &RotatingOptions::new(2)).map(|_| ()),
+        ),
+        (
+            "RotatingPart::with_unit_prestress",
+            RotatingPart::with_unit_prestress(&cy, AXIS_Z, [0.0; 3], zero, &RotatingOptions::new(2)).map(|_| ()),
+        ),
+    ];
+    for (entry, r) in rows {
+        c.holds(
+            &format!("R3 cyclic constraint with Orthotropic: {entry} refused"),
+            cyclic_refusal(&r, "Orthotropic", j),
+            &format!("{:?}", r.err()),
+        );
+    }
+    // The sector with cylindrical axes about the cyclic axis (F-537's question 3, refused by D3).
+    let sec = sector_cyl();
+    let js = sec.constraints().len() - 1;
+    let rows: Vec<(&str, rcfd_fem::Result<()>)> = vec![
+        (
+            "RotatingSector::new",
+            RotatingSector::new(&sec, &RotatingOptions::new(2)).map(|_| ()),
+        ),
+        (
+            "RotatingSector::with_unit_prestress",
+            RotatingSector::with_unit_prestress(&sec, uniform(&sec, 0.0), &RotatingOptions::new(2)).map(|_| ()),
+        ),
+    ];
+    for (entry, r) in rows {
+        c.holds(
+            &format!("R3 sector with cylindrical axes about its axis: {entry} refused"),
+            cyclic_refusal(&r, "Orthotropic", js),
+            &format!("{:?}", r.err()),
+        );
+    }
+    let rh = modal_analysis_harmonic(&sec, &[], 1, &ModalOptions::new(2)).map(|_| ());
+    c.holds(
+        "R3 sector: cyclic::modal_analysis_harmonic refused",
+        refusal(&rh, "Orthotropic"),
+        &format!("{:?}", rh.err()),
+    );
+    // A tabulated material without a temperature field.
+    let nt = block(tab(), Field::None);
+    let iso_twin = block(iso_e(E_ISO), Field::None);
+    let rows: Vec<(&str, rcfd_fem::Result<()>)> = vec![
+        ("modal_analysis", modal_analysis(&nt, &ModalOptions::new(2)).map(|_| ())),
+        (
+            "RotatingPart::new",
+            RotatingPart::new(&nt, AXIS_Z, O_B, &RotatingOptions::new(2)).map(|_| ()),
+        ),
+        (
+            "buckling::factors",
+            factors(&nt, &uniform(&iso_twin, S_B), &BucklingOptions::new(1)).map(|_| ()),
+        ),
+        (
+            "Integrator::new",
+            Integrator::new(&nt, &[], &TransientOptions::new(1e-4)).map(|_| ()),
+        ),
+    ];
+    for (entry, r) in rows {
+        c.holds(
+            &format!("R3 Tabulated without a temperature field: {entry} refused (temperature)"),
+            matches!(&r, Err(FemError::InvalidValue { key: "temperature", .. })),
+            &format!("{:?}", r.as_ref().err()),
+        );
+    }
+    c.finish();
+}
+
+/// The copy of `r3_paths_not_opened_after_f542` after ADR 0462 (D7): the sector with cylindrical axes about its cyclic axis
+/// solves, and the cantilever without a cyclic constraint is refused by the cyclic count.
+#[test]
+fn r3_paths_not_opened_after_f544() {
+    let mut c = Checks::new();
+    let steel = Material::isotropic_elastic(2.0e11, 0.3, 7850.0, 0.0).unwrap();
+    let twin = cantilever_with(steel.clone(), false);
+    let prestress = Prestress::uniform(&twin, [-1e6, 0.0, 0.0, 0.0, 0.0, 0.0]).unwrap();
+    let table = Material::tabulated(steel, vec![200.0, 600.0], vec![("e".to_string(), vec![2.0e11, 1.8e11])]).unwrap();
+    for (mat, name) in [(ortho(fixed(I3)), "Orthotropic"), (table, "Tabulated")] {
+        let m = cantilever_with(mat, true);
+        let refused: Vec<(&str, rcfd_fem::Result<()>)> = vec![
+            ("stiffness", stiffness(&m, None).map(|_| ())),
+            (
+                "geometric_stiffness",
+                geometric_stiffness(&m, &prestress, None).map(|_| ()),
+            ),
+            (
+                "nonlinear::solve",
+                solve(&m, &[], &[], &NewtonOptions::new(1)).map(|_| ()),
+            ),
+            ("damped_modes", damped_modes(&m, &DampedOptions::new(2)).map(|_| ())),
+            (
+                "DirectHarmonic::new",
+                DirectHarmonic::new(&m, &DirectHarmonicOptions::new()).map(|_| ()),
+            ),
+        ];
+        for (entry, r) in refused {
+            c.holds(
+                &format!("R3 {name} {entry} refused"),
+                refusal(&r, name),
+                &format!("{:?}", r.err()),
+            );
+        }
+        // ADR 0462 D7: the material passes the entry check; the cantilever has no cyclic constraint.
+        let rh = modal_analysis_harmonic(&m, &[], 0, &ModalOptions::new(2)).map(|_| ());
+        c.holds(
+            &format!("R3 {name} cyclic::modal_analysis_harmonic refused (cyclic)"),
+            matches!(&rh, Err(FemError::InvalidValue { key: "cyclic", .. })),
+            &format!("{:?}", rh.as_ref().err()),
+        );
+        let solved: Vec<(&str, rcfd_fem::Result<()>)> = vec![
+            (
+                "buckling::factors",
+                factors(&m, &prestress, &BucklingOptions::new(1)).map(|_| ()),
+            ),
+            (
+                "Integrator::new",
+                Integrator::new(&m, &[], &TransientOptions::new(1e-4)).map(|_| ()),
+            ),
+            (
+                "RotatingPart::new",
+                RotatingPart::new(&m, [1.0, 0.0, 0.0], [0.0; 3], &RotatingOptions::new(2)).map(|_| ()),
+            ),
+        ];
+        for (entry, r) in solved {
+            c.holds(
+                &format!("R3 {name} {entry} solves"),
+                r.is_ok(),
+                &format!("{:?}", r.err()),
+            );
+        }
+    }
+    let (s, pres) = shell_plate(ortho(fixed(I3)));
+    let rs = modal_analysis_with(&s, &pres, &ModalOptions::new(2));
+    let ok = matches!(&rs, Err(FemError::NotYetSupported { item: "material", variant: "Orthotropic", location, package })
+        if location.starts_with("element 0") && location.contains("Shell4") && *package == FOLLOW_UP);
+    c.holds(
+        "R3 Shell4 modal with Orthotropic refused",
+        ok,
+        &format!("{:?}", rs.as_ref().err()),
+    );
+    // A cyclic constraint with the orthotropic material.
+    let mut cy = tr_block(ortho(fixed(I3)), Field::None, false, false);
+    cy.add_constraint(Constraint::cyclic("ymin", "ymax", [0.0, 0.0, 1.0], [0.0; 3], 4))
+        .unwrap();
+    let j = cy.constraints().len() - 1;
+    let zero = uniform(&cy, 0.0);
+    let rows: Vec<(&str, rcfd_fem::Result<()>)> = vec![
+        (
+            "modal_analysis_with",
+            modal_analysis_with(&cy, &[], &ModalOptions::new(2)).map(|_| ()),
+        ),
+        (
+            "buckling::factors",
+            factors(&cy, &uniform(&cy, -1e6), &BucklingOptions::new(1)).map(|_| ()),
+        ),
+        (
+            "Integrator::new",
+            Integrator::new(&cy, &[], &TransientOptions::new(1e-4)).map(|_| ()),
+        ),
+        (
+            "RotatingPart::new",
+            RotatingPart::new(&cy, AXIS_Z, [0.0; 3], &RotatingOptions::new(2)).map(|_| ()),
+        ),
+        (
+            "RotatingPart::with_unit_prestress",
+            RotatingPart::with_unit_prestress(&cy, AXIS_Z, [0.0; 3], zero, &RotatingOptions::new(2)).map(|_| ()),
+        ),
+    ];
+    for (entry, r) in rows {
+        c.holds(
+            &format!("R3 cyclic constraint with Orthotropic: {entry} refused"),
+            cyclic_refusal(&r, "Orthotropic", j),
+            &format!("{:?}", r.err()),
+        );
+    }
+    // The sector with cylindrical axes about the cyclic axis (F-537's question 3): opened by ADR 0462.
+    let sec = sector_cyl();
+    let rows: Vec<(&str, rcfd_fem::Result<()>)> = vec![
+        (
+            "RotatingSector::new",
+            RotatingSector::new(&sec, &RotatingOptions::new(2)).map(|_| ()),
+        ),
+        (
+            "RotatingSector::with_unit_prestress",
+            RotatingSector::with_unit_prestress(&sec, uniform(&sec, 0.0), &RotatingOptions::new(2)).map(|_| ()),
+        ),
+    ];
+    for (entry, r) in rows {
+        c.holds(
+            &format!("R3 sector with cylindrical axes about its axis: {entry} solves"),
+            r.is_ok(),
+            &format!("{:?}", r.err()),
+        );
+    }
+    let rh = modal_analysis_harmonic(&sec, &[], 1, &ModalOptions::new(2)).map(|_| ());
+    c.holds(
+        "R3 sector: cyclic::modal_analysis_harmonic solves",
+        rh.is_ok(),
+        &format!("{:?}", rh.err()),
+    );
+    // A tabulated material without a temperature field.
+    let nt = block(tab(), Field::None);
+    let iso_twin = block(iso_e(E_ISO), Field::None);
+    let rows: Vec<(&str, rcfd_fem::Result<()>)> = vec![
+        ("modal_analysis", modal_analysis(&nt, &ModalOptions::new(2)).map(|_| ())),
+        (
+            "RotatingPart::new",
+            RotatingPart::new(&nt, AXIS_Z, O_B, &RotatingOptions::new(2)).map(|_| ()),
+        ),
+        (
+            "buckling::factors",
+            factors(&nt, &uniform(&iso_twin, S_B), &BucklingOptions::new(1)).map(|_| ()),
+        ),
+        (
+            "Integrator::new",
+            Integrator::new(&nt, &[], &TransientOptions::new(1e-4)).map(|_| ()),
+        ),
+    ];
+    for (entry, r) in rows {
+        c.holds(
+            &format!("R3 Tabulated without a temperature field: {entry} refused (temperature)"),
+            matches!(&r, Err(FemError::InvalidValue { key: "temperature", .. })),
+            &format!("{:?}", r.as_ref().err()),
+        );
+    }
     c.finish();
 }

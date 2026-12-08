@@ -148,18 +148,8 @@ fn n1_default_bits_of_the_stress_of_the_base() {
     let tip = c.mesh().node_set("xmax").unwrap().to_vec();
     let o = DirectHarmonicOptions::new()
         .rayleigh(5.0, 2e-6)
-        .dashpot(Dashpot {
-            node: tip[0],
-            other: None,
-            component: 1,
-            c: 30.0,
-        })
-        .dashpot(Dashpot {
-            node: tip[1],
-            other: Some(tip[2]),
-            component: 2,
-            c: 12.0,
-        })
+        .dashpot(Dashpot::ground(tip[0], 1, 30.0))
+        .dashpot(Dashpot::between(tip[1], tip[2], 2, 12.0))
         .threads(2);
     let s = DirectHarmonic::new(&c, &o).unwrap();
     let cl = tip_load(&c, [0.3, 1.0, -0.5]);
