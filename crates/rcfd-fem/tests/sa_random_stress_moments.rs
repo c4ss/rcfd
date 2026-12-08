@@ -6,7 +6,8 @@ use rcfd_fem::builders::hex_box;
 use rcfd_fem::harmonic::{HarmonicOptions, ModalBasis, ModalDamping};
 use rcfd_fem::modal::{modal_analysis, ModalOptions};
 use rcfd_fem::random::{
-    Coherence, CrossSpectrum, Excitation, Moments, RandomRequest, RandomResponse, RandomSolver, RandomStress, Spectrum,
+    spectral_response, spectral_response_cross, ChannelResponse, Coherence, CrossSpectrum, Excitation, ModalChannels,
+    Moments, RandomRequest, RandomResponse, RandomSolver, RandomStress, SpectralOptions, Spectrum,
 };
 use rcfd_fem::recover::IntegrationPointField;
 use rcfd_fem::{Constraint, FemError, Material, SolidModel};
@@ -448,6 +449,115 @@ fn x2_complex_delay_through_the_solver() {
     let s0 = r0.stress.as_ref().unwrap();
     let w = worst((0..np).map(|p| (st.first_covariance[p][0][0] / s0.first_covariance[p][0][0] - 1.0).abs()));
     c.above("X2b: max |C_1(tau)/C_1(0) - 1|", w, 1e-3);
+    c.finish();
+}
+
+// ------------------------------------------------------------------------------------------------- the real route against the loop
+
+fn spectra() -> Vec<Spectrum> {
+    vec![
+        Spectrum::flat(10.0, 900.0, 2.0).unwrap(),
+        Spectrum::new(vec![20.0, 80.0, 400.0, 700.0], vec![1.0, 3.0, 3.0, 0.5]).unwrap(),
+        Spectrum::log_log(vec![30.0, 120.0, 600.0], vec![0.5, 4.0, 1.0]).unwrap(),
+    ]
+}
+
+fn channels() -> ModalChannels {
+    let freqs = [60.0_f64, 140.0, 310.0];
+    let eig: Vec<f64> = freqs.iter().map(|f| (2.0 * PI * f).powi(2)).collect();
+    let damp: Vec<f64> = freqs.iter().map(|f| 2.0 * 0.02 * 2.0 * PI * f).collect();
+    let gains: Vec<Vec<Vec<f64>>> = (0..3)
+        .map(|a| {
+            (0..6)
+                .map(|o| {
+                    (0..3)
+                        .map(|r| 1e3 * (0.3 + 0.1 * a as f64 - 0.2 * o as f64 + 0.35 * r as f64 * (a as f64 - 1.0)))
+                        .collect()
+                })
+                .collect()
+        })
+        .collect();
+    let res: Vec<Vec<f64>> = (0..3)
+        .map(|a| (0..6).map(|o| 1e-3 * (a as f64 + 0.5 * o as f64)).collect())
+        .collect();
+    ModalChannels::new(eig, damp, gains, res).unwrap()
+}
+
+fn flat_err(a: &[Vec<f64>], b: &[Vec<f64>]) -> f64 {
+    let mut num: f64 = 0.0;
+    let mut den: f64 = 0.0;
+    for (x, y) in a.iter().flatten().zip(b.iter().flatten()) {
+        let d = (x - y).abs();
+        if !d.is_finite() {
+            return f64::NAN;
+        }
+        num = num.max(d);
+        den = den.max(y.abs());
+    }
+    if num == 0.0 {
+        0.0
+    } else {
+        num / den
+    }
+}
+
+fn group_bits_equal_moments(r: &ChannelResponse) -> bool {
+    r.moments.iter().enumerate().all(|(k, m)| {
+        r.first_covariance[k][0].to_bits() == m.m1.to_bits() && r.fourth_covariance[k][0].to_bits() == m.m4.to_bits()
+    })
+}
+
+#[test]
+fn x1_b2_real_route_against_the_general_loop() {
+    let mut c = Checks::new();
+    let ch = channels();
+    let rho = vec![vec![1.0, 0.6, -0.3], vec![0.6, 1.0, 0.2], vec![-0.3, 0.2, 1.0]];
+    let cs = CrossSpectrum::coherent(spectra(), Coherence::constant(rho.clone()).unwrap()).unwrap();
+    for group in [3, 6] {
+        let fast = spectral_response_cross(&ch, &cs, &SpectralOptions::default().group(group)).unwrap();
+        let slow =
+            spectral_response_cross(&ch, &cs, &SpectralOptions::default().group(group).real_route(false)).unwrap();
+        let direct = spectral_response(&ch, &spectra(), Some(&rho), &SpectralOptions::default().group(group)).unwrap();
+        c.at_most(
+            &format!("X1 group {group}: Err of first_covariance, general loop against real route"),
+            flat_err(&slow.first_covariance, &fast.first_covariance),
+            1e-12,
+        );
+        c.at_most(
+            &format!("X1 group {group}: Err of fourth_covariance, general loop against real route"),
+            flat_err(&slow.fourth_covariance, &fast.fourth_covariance),
+            1e-12,
+        );
+        c.at_most(
+            &format!("X1 group {group}: Err of fourth_covariance, real route against spectral_response"),
+            flat_err(&fast.fourth_covariance, &direct.fourth_covariance),
+            1e-12,
+        );
+        // Both are non-trivial: the first covariance differs from the second by a factor of order f.
+        c.above(
+            &format!("X1 group {group}: C_1 resolved from C_0 (Err)"),
+            flat_err(&fast.first_covariance, &fast.covariance),
+            1e-3,
+        );
+    }
+    let real = spectral_response_cross(&ch, &cs, &SpectralOptions::default()).unwrap();
+    let general = spectral_response_cross(&ch, &cs, &SpectralOptions::default().real_route(false)).unwrap();
+    let direct = spectral_response(&ch, &spectra(), Some(&rho), &SpectralOptions::default()).unwrap();
+    c.holds(
+        "B2 group 1, real route",
+        group_bits_equal_moments(&real),
+        "C_1, C_4 bit-equal m1, m4",
+    );
+    c.holds(
+        "B2 group 1, general loop",
+        group_bits_equal_moments(&general),
+        "C_1, C_4 bit-equal m1, m4",
+    );
+    c.holds(
+        "B2 group 1, spectral_response",
+        group_bits_equal_moments(&direct),
+        "C_1, C_4 bit-equal m1, m4",
+    );
     c.finish();
 }
 

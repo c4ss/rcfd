@@ -8,12 +8,17 @@ mod common;
 use common::{boundary_nodes, element_coords, rebuild, with_formulation};
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::assemble::stiffness;
-use rcfd_fem::builders::hex_box;
+use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10};
 use rcfd_fem::constraint::Prescribed;
+use rcfd_fem::damped::{damped_modes, DampedOptions};
 use rcfd_fem::element::ElementState;
+use rcfd_fem::geometric::{geometric_stiffness, Prestress};
+use rcfd_fem::harmonic_direct::{DirectHarmonic, DirectHarmonicOptions};
 use rcfd_fem::hex20::upgrade_to_hex20;
 use rcfd_fem::hex8x::{element_stiffness, internal_modes};
-use rcfd_fem::material::{HyperelasticEnergy, Matrix6, PointContext};
+use rcfd_fem::loads::nodal_load_vector;
+use rcfd_fem::material::{HyperelasticEnergy, MaterialAxes, Matrix6, PointContext, PronyTerm};
+use rcfd_fem::modal::ModalOptions;
 use rcfd_fem::nl_incompatible::{enhanced_force_and_tangent, modes_and_strains};
 use rcfd_fem::nl_transient::{Integrator, NlTransientOptions, StepKind};
 use rcfd_fem::nonlinear::{
@@ -21,9 +26,13 @@ use rcfd_fem::nonlinear::{
     internal_force, internal_force_with_field, solve, solve_in_time, tangent, NewtonOptions, NonlinearResult,
     TimeSteppingOptions,
 };
+use rcfd_fem::recover::IntegrationPointField;
 use rcfd_fem::solve::{solve_static, StaticOptions};
 use rcfd_fem::transient::{LoadHistory, LoadTable};
-use rcfd_fem::{Constraint, ElementKind, FemError, Load, Material, SolidFormulation, SolidMesh, SolidModel};
+use rcfd_fem::{
+    BlockProperty, Constraint, ElementKind, FemError, Load, Material, SolidFormulation, SolidMesh, SolidModel,
+};
+use rcfd_linalg::eigen::ResidualTest;
 
 const INC: SolidFormulation = SolidFormulation::Incompatible;
 const FULL: SolidFormulation = SolidFormulation::Full;
@@ -1192,3 +1201,210 @@ fn rf1_incompatible_taken_after_f596_amended() {
 }
 
 // ---------------------- RF2: the copy of `si_hex8x_linear.rs::rf1_rf2_rf3_refusals_after_f588_amended` after F-596 (D6)
+
+const FORMS: [SolidFormulation; 2] = [SolidFormulation::BBar, SolidFormulation::Incompatible];
+
+fn is_formulation_refusal<T>(r: rcfd_fem::Result<T>, f: SolidFormulation) -> (bool, String) {
+    match r {
+        Ok(_) => (false, "taken".to_string()),
+        Err(e) => {
+            let mut inner = &e;
+            while let FemError::Element { source, .. } = inner {
+                inner = source;
+            }
+            let ok = matches!(inner, FemError::NotYetSupported { item: "formulation", variant, package, .. }
+                if *variant == f.name() && *package == rcfd_fem::hex8x::FOLLOW_UP);
+            (ok, format!("{e:?}"))
+        }
+    }
+}
+
+fn model_with(mesh: SolidMesh, material: Material) -> SolidModel {
+    let mut m = SolidModel::new(mesh);
+    m.add_material("all", material).unwrap();
+    m
+}
+
+fn rf_cantilever(f: SolidFormulation) -> SolidModel {
+    let mesh = with_formulation(hex_box([0.0; 3], [2.0, C_H, C_H], [20, 1, 1]).unwrap(), f);
+    let mut m = model_with(mesh, steel(0.3));
+    for c in 0..3 {
+        m.add_constraint(Constraint::displacement("xmin", c, 0.0)).unwrap();
+    }
+    m.add_load(Load::traction("xmax", [0.0, 0.0, -1000.0 / (C_H * C_H)]))
+        .unwrap();
+    m
+}
+
+fn strip_model(f: SolidFormulation, material: Material) -> SolidModel {
+    let mesh = with_formulation(hex_box([0.0; 3], [2.0, 0.1, 0.1], [10, 1, 1]).unwrap(), f);
+    let mut m = SolidModel::new(mesh);
+    m.add_material("all", material).unwrap();
+    for c in 0..3 {
+        m.add_constraint(Constraint::displacement("xmin", c, 0.0)).unwrap();
+    }
+    m.add_load(Load::traction("xmax", [0.0, 0.0, -1.0e5])).unwrap();
+    m
+}
+
+fn modal() -> ModalOptions {
+    ModalOptions::new(4)
+        .tolerance(1e-12)
+        .residual_test(ResidualTest::Backward)
+}
+
+fn visco(shear: f64, bulk: f64, tau: f64) -> Material {
+    Material::viscoelastic(steel(0.3), vec![PronyTerm::new(shear, bulk, tau).unwrap()], None).unwrap()
+}
+
+/// The orthotropic material "O" of ADR 0525.
+fn material_o(expansion: [f64; 3], axes: MaterialAxes) -> Material {
+    Material::orthotropic(
+        [1.4e11, 1.0e10, 1.0e10],
+        [0.3, 0.3, 0.4],
+        [5.0e9, 5.0e9, 3.5e9],
+        1600.0,
+        expansion,
+        axes,
+    )
+    .unwrap()
+}
+
+#[test]
+fn rf1_rf2_rf3_refusals_after_f596() {
+    let mut ch = Checks::new();
+    // RF1: the formulations are a Hex8 choice.
+    let tet4 = tet_box([0.0; 3], [1.0, 1.0, 1.0], [1, 1, 1]).unwrap();
+    let tet10 = upgrade_to_tet10(&tet4).unwrap().0;
+    let hex20 = upgrade_to_hex20(&hex_box([0.0; 3], [1.0; 3], [1, 1, 1]).unwrap())
+        .unwrap()
+        .0;
+    for (name, mesh) in [("Tet4", tet4.clone()), ("Tet10", tet10), ("Hex20", hex20)] {
+        for f in FORMS {
+            let mut m = mesh.clone();
+            let r = m.set_block_property(0, BlockProperty::solid(f));
+            let ok = matches!(
+                r,
+                Err(FemError::UnsupportedKind {
+                    operation: "a Hex8 formulation",
+                    ..
+                })
+            );
+            ch.holds(&format!("RF1 {} on {name} refused", f.name()), ok, &format!("{r:?}"));
+        }
+    }
+    let mut m = tet4;
+    let r = m.set_block_property(0, BlockProperty::solid(SolidFormulation::Full));
+    ch.holds("RF1 Full on Tet4 taken", r.is_ok(), &format!("{r:?}"));
+
+    // RF2: Incompatible with a viscoelastic material is refused on the damped modes and the direct solve; BBar takes both.
+    for f in FORMS {
+        let name = f.name();
+        let m = strip_model(f, visco(0.03, 0.01, 1.0e-2));
+        let r1 = damped_modes(
+            &m,
+            &DampedOptions::with_modal(modal()).viscoelastic_reference(100.0, None),
+        );
+        let r2 = DirectHarmonic::new(&m, &DirectHarmonicOptions::new());
+        if f == SolidFormulation::Incompatible {
+            let (ok, msg) = is_formulation_refusal(r1, f);
+            ch.holds(&format!("RF2 {name} viscoelastic damped_modes refused"), ok, &msg);
+            let (ok, msg) = is_formulation_refusal(r2, f);
+            ch.holds(
+                &format!("RF2 {name} viscoelastic DirectHarmonic::new refused"),
+                ok,
+                &msg,
+            );
+        } else {
+            ch.holds(
+                &format!("RF2 {name} viscoelastic damped_modes taken"),
+                r1.is_ok(),
+                &format!("{:?}", r1.err()),
+            );
+            ch.holds(
+                &format!("RF2 {name} viscoelastic DirectHarmonic::new taken"),
+                r2.is_ok(),
+                &format!("{:?}", r2.err()),
+            );
+        }
+    }
+
+    for f in FORMS {
+        let name = f.name();
+        // RF3: the paths lifted are taken.
+        let mut t = rf_cantilever(f);
+        let temps = vec![350.0; t.mesh().nodes().len()];
+        t.add_load(Load::temperature(temps, 293.0)).unwrap();
+        let n = t.dof_map().n_equations();
+        let mesh = with_formulation(hex_box([0.0; 3], [1.0, 0.25, 0.25], [4, 1, 1]).unwrap(), f);
+        let mut o = model_with(
+            mesh,
+            material_o(
+                [0.0; 3],
+                MaterialAxes::Fixed([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]),
+            ),
+        );
+        for c in 0..3 {
+            o.add_constraint(Constraint::displacement("xmin", c, 0.0)).unwrap();
+        }
+        o.add_load(Load::traction("xmax", [1e5, 0.0, 0.0])).unwrap();
+        let c = rf_cantilever(f);
+        let nc = c.dof_map().n_equations();
+        let pre = Prestress::uniform(&c, [1e6, 0.0, 0.0, 0.0, 0.0, 0.0]).unwrap();
+        let u = vec![0.0; nc];
+        let rows: Vec<(&str, bool, String)> = vec![
+            {
+                let r = solve_static(&t, &StaticOptions::default());
+                ("solve_static with a temperature", r.is_ok(), format!("{:?}", r.err()))
+            },
+            {
+                let r = nodal_load_vector(&t, &[]);
+                (
+                    "nodal_load_vector with a temperature",
+                    r.is_ok(),
+                    format!("{:?}", r.err()),
+                )
+            },
+            {
+                let r = IntegrationPointField::compute(&t, &vec![0.0; n]);
+                (
+                    "IntegrationPointField with a temperature",
+                    r.is_ok(),
+                    format!("{:?}", r.err()),
+                )
+            },
+            {
+                let r = solve_static(&o, &StaticOptions::default());
+                ("orthotropic solve_static", r.is_ok(), format!("{:?}", r.err()))
+            },
+            {
+                let r = geometric_stiffness(&c, &pre, None);
+                ("geometric_stiffness", r.is_ok(), format!("{:?}", r.err()))
+            },
+            {
+                let r = damped_modes(&c, &DampedOptions::new(2).rayleigh(1.0, 1.0e-6));
+                ("damped_modes (Rayleigh)", r.is_ok(), format!("{:?}", r.err()))
+            },
+            {
+                let r = DirectHarmonic::new(&c, &DirectHarmonicOptions::new());
+                ("DirectHarmonic::new", r.is_ok(), format!("{:?}", r.err()))
+            },
+        ];
+        for (path, ok, msg) in rows {
+            ch.holds(&format!("RF3 {name} {path} taken"), ok, &msg);
+        }
+        let states = initial_states(&c).unwrap();
+        for (path, r) in [
+            ("nonlinear::internal_force", internal_force(&c, &u, &states).map(|_| ())),
+            ("nonlinear::tangent", tangent(&c, &u, &states, None).map(|_| ())),
+        ] {
+            // ADR 0506 D7: the nonlinear rows of BBar are taken; ADR 0608 D6: those of Incompatible too.
+            ch.holds(
+                &format!("RF3 {name} {path} taken (ADR 0506, ADR 0608)"),
+                r.is_ok(),
+                &format!("{r:?}"),
+            );
+        }
+    }
+    ch.finish();
+}

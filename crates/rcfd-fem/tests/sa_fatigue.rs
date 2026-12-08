@@ -130,11 +130,31 @@ fn c1_to_c6_curves_and_corrections() {
         plain,
         "bit-equal",
     );
+    let cg = rel(
+        good.with_compressive_credit(true).equivalent_amplitude(sa, sm).unwrap(),
+        sa / (1.0 + 1.0 / 3.0),
+    );
+    let cs = rel(
+        sode.with_compressive_credit(true).equivalent_amplitude(sa, sm).unwrap(),
+        sa / 1.5,
+    );
+    let cr = rel(
+        gerb.with_compressive_credit(true).equivalent_amplitude(sa, sm).unwrap(),
+        sa / (1.0 - 1.0 / 9.0),
+    );
+    c.at_most("C2c with credit Goodman", cg, 1e-12);
+    c.at_most("C2c with credit Soderberg", cs, 1e-12);
+    c.at_most("C2c with credit Gerber", cr, 1e-12);
     // C3
     for (name, k, sm) in [
         ("Goodman at sigma_u", good, SU),
         ("Goodman at 1.1 sigma_u", good, 1.1 * SU),
         ("Gerber at sigma_u", gerb, SU),
+        (
+            "Gerber with credit at -sigma_u",
+            gerb.with_compressive_credit(true),
+            -SU,
+        ),
         ("Soderberg at sigma_y", sode, SY),
     ] {
         let (ok, msg) = refused_with(
@@ -146,6 +166,10 @@ fn c1_to_c6_curves_and_corrections() {
     }
     let accepted = good.equivalent_amplitude(100e6, 0.999 * SU).is_ok()
         && gerb.equivalent_amplitude(100e6, 0.999 * SU).is_ok()
+        && gerb
+            .with_compressive_credit(true)
+            .equivalent_amplitude(100e6, -0.999 * SU)
+            .is_ok()
         && sode.equivalent_amplitude(100e6, 0.999 * SY).is_ok();
     c.holds("C3 accepted at 0.999 of each strength", accepted, "");
     // C4

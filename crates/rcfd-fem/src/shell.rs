@@ -135,6 +135,71 @@ pub enum Shell4Membrane {
     AndesOpt,
 }
 
+/// The treatment of the transverse shear.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
+pub enum TransverseShear {
+    /// The MITC4 assumed strain (the element).
+    #[default]
+    AssumedStrain,
+    /// The displacement-based shear by the full 2 x 2 rule (the locking control).
+    FullIntegration,
+}
+
+/// Options of the element matrices. The default is the element; the other values exist for the controls and are not
+/// reachable from a model, except the membrane.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
+pub struct ShellOptions {
+    /// The transverse shear.
+    pub shear: TransverseShear,
+    /// The drilling factor `alpha`; the ANDES membrane does not use it.
+    pub drilling: f64,
+    /// The membrane.
+    pub membrane: Shell4Membrane,
+}
+
+impl Default for ShellOptions {
+    fn default() -> ShellOptions {
+        ShellOptions {
+            shear: TransverseShear::AssumedStrain,
+            drilling: DRILLING_FACTOR,
+            membrane: Shell4Membrane::Bilinear,
+        }
+    }
+}
+
+impl ShellOptions {
+    /// The same options with a transverse shear treatment.
+    pub fn shear(mut self, shear: TransverseShear) -> ShellOptions {
+        self.shear = shear;
+        self
+    }
+    /// The same options with a drilling factor.
+    pub fn drilling(mut self, drilling: f64) -> ShellOptions {
+        self.drilling = drilling;
+        self
+    }
+    /// The same options with a membrane.
+    pub fn membrane(mut self, membrane: Shell4Membrane) -> ShellOptions {
+        self.membrane = membrane;
+        self
+    }
+}
+
+/// The element (default options) with a membrane.
+impl From<Shell4Membrane> for ShellOptions {
+    fn from(membrane: Shell4Membrane) -> ShellOptions {
+        ShellOptions::default().membrane(membrane)
+    }
+}
+
+impl From<&ShellOptions> for ShellOptions {
+    fn from(options: &ShellOptions) -> ShellOptions {
+        *options
+    }
+}
+
 /// The two diagonal splits of a Shell4 facet into counter-clockwise triangles.
 const ANDES_TRIANGLES: [[usize; 3]; 4] = [[0, 1, 2], [0, 2, 3], [0, 1, 3], [1, 2, 3]];
 
@@ -334,17 +399,29 @@ fn covariant_row(local: &[[f64; 2]; 4], xi: f64, eta: f64, which: usize) -> [f64
 }
 
 /// The transverse shear rows `(gamma_xz, gamma_yz)` at a Gauss point.
-fn shear_rows(p: &Point, xi: f64, eta: f64, tying: &[[f64; 24]; 4]) -> [[f64; 24]; 2] {
+fn shear_rows(p: &Point, xi: f64, eta: f64, shear: TransverseShear, tying: &[[f64; 24]; 4]) -> [[f64; 24]; 2] {
     let mut out = [[0.0; 24]; 2];
-    let [a, c, d, b] = tying;
-    let mut cov = [[0.0; 24]; 2];
-    for q in 0..24 {
-        cov[0][q] = 0.5 * (1.0 - eta) * a[q] + 0.5 * (1.0 + eta) * c[q];
-        cov[1][q] = 0.5 * (1.0 - xi) * d[q] + 0.5 * (1.0 + xi) * b[q];
-    }
-    for q in 0..24 {
-        out[0][q] = p.inv[0][0] * cov[0][q] + p.inv[0][1] * cov[1][q];
-        out[1][q] = p.inv[1][0] * cov[0][q] + p.inv[1][1] * cov[1][q];
+    match shear {
+        TransverseShear::AssumedStrain => {
+            let [a, c, d, b] = tying;
+            let mut cov = [[0.0; 24]; 2];
+            for q in 0..24 {
+                cov[0][q] = 0.5 * (1.0 - eta) * a[q] + 0.5 * (1.0 + eta) * c[q];
+                cov[1][q] = 0.5 * (1.0 - xi) * d[q] + 0.5 * (1.0 + xi) * b[q];
+            }
+            for q in 0..24 {
+                out[0][q] = p.inv[0][0] * cov[0][q] + p.inv[0][1] * cov[1][q];
+                out[1][q] = p.inv[1][0] * cov[0][q] + p.inv[1][1] * cov[1][q];
+            }
+        }
+        TransverseShear::FullIntegration => {
+            for i in 0..4 {
+                out[0][6 * i + 2] = p.nx[i];
+                out[0][6 * i + 4] = p.n[i];
+                out[1][6 * i + 2] = p.ny[i];
+                out[1][6 * i + 3] = -p.n[i];
+            }
+        }
     }
     out
 }
@@ -476,17 +553,28 @@ fn add_coupling(k: &mut [f64], b1: &[[f64; 24]; 3], c: &[[f64; 3]; 3], b2: &[[f6
     }
 }
 
-/// The 24 x 24 local stiffness for a given section. With no coupling and an isotropic shear it is the element with the
-/// operations of [`local_stiffness`].
-pub fn local_stiffness_section(f: &Facet, section: &SectionStiffness, membrane: Shell4Membrane) -> ElementMatrix {
+/// The 24 x 24 stiffness in local axes at the projected nodes, unknowns `(u, v, w, theta_x, theta_y, theta_z)` node by
+/// node.
+pub fn local_stiffness(f: &Facet, thickness: f64, material: &Material, options: &ShellOptions) -> ElementMatrix {
+    local_stiffness_section(f, &homogeneous_section(material, thickness), options)
+}
+
+/// The 24 x 24 local stiffness for a given section and options (a membrane: the element with that membrane). With no
+/// coupling and an isotropic shear it is the element with the operations of [`local_stiffness`].
+pub fn local_stiffness_section(
+    f: &Facet,
+    section: &SectionStiffness,
+    options: impl Into<ShellOptions>,
+) -> ElementMatrix {
+    let options: ShellOptions = options.into();
     let dm = section.membrane;
     let db = section.bending;
     // The ANDES membrane takes neither the bilinear membrane nor the drilling penalty.
-    let andes = membrane == Shell4Membrane::AndesOpt;
+    let andes = options.membrane == Shell4Membrane::AndesOpt;
     let dr = if andes {
         0.0
     } else {
-        DRILLING_FACTOR * section.drilling[0] * section.drilling[1]
+        options.drilling * section.drilling[0] * section.drilling[1]
     };
     let tying = tying_rows(&f.local);
     let mut k = ElementMatrix::zeros(24);
@@ -504,7 +592,7 @@ pub fn local_stiffness_section(f: &Facet, section: &SectionStiffness, membrane: 
             if let Some(c) = &section.coupling {
                 add_coupling(v, &bm, c, &bb, w);
             }
-            let s = shear_rows(&p, xi, eta, &tying);
+            let s = shear_rows(&p, xi, eta, options.shear, &tying);
             let mut d = [0.0; 24];
             for i in 0..4 {
                 d[6 * i + 5] = p.n[i];
@@ -1030,15 +1118,35 @@ fn to_global(a: &ElementMatrix, t: &[f64]) -> ElementMatrix {
     out
 }
 
-/// The global stiffness for a given section.
-pub fn element_stiffness_section(
+/// The global stiffness of a shell element from its node coordinates, thickness and material (the element: default
+/// options).
+pub fn element_stiffness(coords: &[Vec3], thickness: f64, material: &Material) -> Result<ElementMatrix> {
+    element_stiffness_with(coords, thickness, material, &ShellOptions::default())
+}
+
+/// The global stiffness with given options (the controls).
+pub fn element_stiffness_with(
     coords: &[Vec3],
-    section: &SectionStiffness,
-    membrane: Shell4Membrane,
+    thickness: f64,
+    material: &Material,
+    options: &ShellOptions,
 ) -> Result<ElementMatrix> {
     let f = facet(coords)?;
     Ok(to_global(
-        &local_stiffness_section(&f, section, membrane),
+        &local_stiffness(&f, thickness, material, options),
+        &transformation(&f),
+    ))
+}
+
+/// The global stiffness for a given section and options (a membrane: the element with that membrane).
+pub fn element_stiffness_section(
+    coords: &[Vec3],
+    section: &SectionStiffness,
+    options: impl Into<ShellOptions>,
+) -> Result<ElementMatrix> {
+    let f = facet(coords)?;
+    Ok(to_global(
+        &local_stiffness_section(&f, section, options),
         &transformation(&f),
     ))
 }
@@ -1084,6 +1192,17 @@ pub fn pressure_load_vector(coords: &[Vec3], p: f64) -> Result<[f64; 24]> {
         *o = (0..24).map(|i| t[i * 24 + j] * fl[i]).sum();
     }
     Ok(out)
+}
+
+/// The consistent nodal load (forces and moments, global axes, the element's unknown order) of a body force per unit
+/// volume `b(x)` (global components, N/m^3) over the thickness: `F_i = t int N_i b(x) dA` by the 2 x 2 rule at the points
+/// `x = sum N_j p_j` of the projected facet, carried to the nodes by `T^T` (forces `F_i` and, on a warped facet, the moments
+/// `r_i x F_i`).
+pub fn body_load_vector<B>(coords: &[Vec3], thickness: f64, b: B) -> Result<[f64; 24]>
+where
+    B: Fn(Vec3) -> Result<Vec3>,
+{
+    body_load_vector_at(coords, thickness, |_, x| b(x))
 }
 
 /// [`body_load_vector`] with a body force given by the values of the facet's four shape functions at the point and the
@@ -1184,6 +1303,19 @@ where
         *o = (0..24).map(|i| t[i * 24 + j] * fl[i]).sum();
     }
     Ok(out)
+}
+
+/// The consistent nodal load (forces and moments, global axes, the element's unknown order) of the membrane thermal strain
+/// `eps_th = alpha dT (1, 1, 0)` in local axes, uniform through the thickness, of the temperature changes `delta_t_nodal`
+/// (`T_i - T_ref` of the four nodes, interpolated by the facet's functions), for the bilinear membrane. Refuses other than
+/// four temperatures and a material without a finite expansion coefficient.
+pub fn thermal_load_vector(
+    coords: &[Vec3],
+    thickness: f64,
+    material: &Material,
+    delta_t_nodal: &[f64],
+) -> Result<[f64; 24]> {
+    thermal_load_vector_with(coords, thickness, material, delta_t_nodal, Shell4Membrane::Bilinear)
 }
 
 /// The consistent membrane thermal load for a membrane: that of [`thermal_load_vector`] for the bilinear membrane; for
@@ -1802,7 +1934,7 @@ fn shell4_stresses(
         }
     }
     let tying = tying_rows(&f.local);
-    let s = shear_rows(&p, 0.0, 0.0, &tying);
+    let s = shear_rows(&p, 0.0, 0.0, TransverseShear::AssumedStrain, &tying);
     let g0 = s[0].iter().zip(&ul).map(|(a, x)| a * x).sum::<f64>();
     let g1 = s[1].iter().zip(&ul).map(|(a, x)| a * x).sum::<f64>();
     let shear = match section.shear {
@@ -1867,7 +1999,7 @@ fn layup_centre(
     let eps = strain(&membrane_rows(&p));
     let kappa = strain(&bending_rows(&p));
     let tying = tying_rows(&f.local);
-    let sr = shear_rows(&p, 0.0, 0.0, &tying);
+    let sr = shear_rows(&p, 0.0, 0.0, TransverseShear::AssumedStrain, &tying);
     let g0 = sr[0].iter().zip(&ul).map(|(a, x)| a * x).sum::<f64>();
     let g1 = sr[1].iter().zip(&ul).map(|(a, x)| a * x).sum::<f64>();
     let dt = match temperature {

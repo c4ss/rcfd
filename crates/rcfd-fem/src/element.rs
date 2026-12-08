@@ -109,6 +109,10 @@ pub struct ElementState {
 }
 
 impl ElementState {
+    /// A state with no history.
+    pub fn empty() -> ElementState {
+        ElementState { values: Vec::new() }
+    }
     /// A state with the given history values.
     pub fn new(values: Vec<f64>) -> ElementState {
         ElementState { values }

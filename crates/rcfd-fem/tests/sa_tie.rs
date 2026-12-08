@@ -6,16 +6,25 @@ mod common;
 use common::rel;
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10};
-use rcfd_fem::hex20::upgrade_to_hex20;
+use rcfd_fem::convert::project_mid_edge_nodes;
+use rcfd_fem::cyclic::{boundary, full_rotor, modal_analysis_harmonic};
+use rcfd_fem::hex20::{upgrade_to_hex20, upgrade_to_hex20_mapped};
 use rcfd_fem::loads::{nodal_load_vector, NodalForceAt};
-use rcfd_fem::mpc::{self};
+use rcfd_fem::modal::ModalOptions;
+use rcfd_fem::model::CyclicOptions;
+use rcfd_fem::mpc::{self, harmonic_transformation, transformation, Transformation};
 use rcfd_fem::recover::IntegrationPointField;
 use rcfd_fem::solve::StaticOptions;
 use rcfd_fem::tie::{self, TieMethod, TieOptions};
-use rcfd_fem::{BeamSection, BlockProperty, Constraint, ElementKind, FemError, Load, Material, SolidMesh, SolidModel};
+use rcfd_fem::{
+    BeamSection, BlockProperty, Constraint, ElementKind, FaceRef, FemError, Load, Material, SolidMesh, SolidModel,
+};
+use std::collections::BTreeMap;
+use std::f64::consts::PI;
 
 const E: f64 = 2.0e11;
 const RHO: f64 = 7850.0;
+const AXIS: Vec3 = [0.0, 0.0, 1.0];
 
 /// Records every measured value and its limit; asserts at the end so that one run records all numbers.
 struct Checks {
@@ -546,13 +555,590 @@ fn j2_shell_continuing_a_solid_plate_known_miss() {
 
 // ------------------------------------------------------------------------------------------------------------ cyclic ring
 
+const N_RING: usize = 12;
+const R_RING: f64 = 1.0;
+const T_RING: f64 = 0.05;
+const W_RING: f64 = 0.1;
+
+fn ring_part(phi0: f64, dphi: f64, div: [usize; 3]) -> SolidMesh {
+    let b = hex_box(
+        [R_RING - T_RING / 2.0, phi0, -W_RING / 2.0],
+        [T_RING, dphi, W_RING],
+        div,
+    )
+    .unwrap();
+    upgrade_to_hex20_mapped(&b, |p| [p[0] * p[1].cos(), p[0] * p[1].sin(), p[2]])
+        .unwrap()
+        .0
+}
+
+fn spoke_nodes(mesh: &SolidMesh, alpha: f64) -> Vec<usize> {
+    (0..mesh.nodes().len())
+        .filter(|&p| {
+            let x = mesh.nodes()[p];
+            ((x[0] * x[0] + x[1] * x[1]).sqrt() - (R_RING - T_RING / 2.0)).abs() < 1e-12
+                && (x[1].atan2(x[0]) - alpha / 2.0).abs() < 1e-12
+        })
+        .collect()
+}
+
+fn ring_matching() -> SolidModel {
+    let alpha = 2.0 * PI / N_RING as f64;
+    let mut mesh = ring_part(0.0, alpha, [1, 4, 3]);
+    let spoke = spoke_nodes(&mesh, alpha);
+    assert_eq!(spoke.len(), 7, "spoke nodes");
+    mesh.add_node_set("spoke", spoke).unwrap();
+    let mut m = SolidModel::new(mesh);
+    m.add_material("all", material(E, 0.0)).unwrap();
+    clamp(&mut m, "spoke", 3);
+    m.add_constraint(Constraint::cyclic("ymin", "ymax", AXIS, [0.0; 3], N_RING))
+        .unwrap();
+    m
+}
+
+fn ring_tied(interpolation: Option<TieMethod>) -> SolidModel {
+    let alpha = 2.0 * PI / N_RING as f64;
+    let a = ring_part(0.0, alpha / 2.0, [1, 2, 2]);
+    let b = ring_part(alpha / 2.0, alpha / 2.0, [1, 2, 3]);
+    let mut mesh = tie::assemble_parts(&[("A", &a), ("B", &b)]).unwrap();
+    let spoke = spoke_nodes(&mesh, alpha);
+    assert_eq!(spoke.len(), 5 + 7, "spoke nodes of both parts");
+    mesh.add_node_set("spoke", spoke).unwrap();
+    let mut m = SolidModel::new(mesh);
+    m.add_material("A.all", material(E, 0.0)).unwrap();
+    m.add_material("B.all", material(E, 0.0)).unwrap();
+    clamp(&mut m, "spoke", 3);
+    tie::add_tie(&mut m, "B.ymin", "A.ymax", &opts(TieMethod::Mortar)).unwrap();
+    let options = match interpolation {
+        Some(method) => CyclicOptions::new().interpolation(opts(method)),
+        None => CyclicOptions::new(),
+    };
+    m.add_constraint(Constraint::cyclic_with(
+        "A.ymin", "B.ymax", AXIS, [0.0; 3], N_RING, options,
+    ))
+    .unwrap();
+    m
+}
+
+fn ring_options() -> ModalOptions {
+    let mut o = ModalOptions::new(4).tolerance(1e-9);
+    o.max_iterations = 400;
+    o
+}
+
+#[test]
+fn c1_ring_sector_with_a_2_3_boundary() {
+    let mut c = Checks::new();
+    let reference = ring_matching();
+    let refs: Vec<Vec<f64>> = (0..=N_RING / 2)
+        .map(|k| {
+            modal_analysis_harmonic(&reference, &[], k, &ring_options())
+                .unwrap()
+                .values
+        })
+        .collect();
+    for (id, method) in [("C1", TieMethod::Mortar), ("C1b", TieMethod::NodeToSurface)] {
+        let m = ring_tied(Some(method));
+        let mut worst: f64 = 0.0;
+        for k in 0..=N_RING / 2 {
+            let h = modal_analysis_harmonic(&m, &[], k, &ring_options()).unwrap();
+            let devs: Vec<f64> = h
+                .values
+                .iter()
+                .zip(&refs[k])
+                .map(|(a, b)| (a / b).sqrt() - 1.0)
+                .collect();
+            let devs_e: Vec<String> = devs.iter().map(|d| format!("{d:+.3e}")).collect();
+            println!("{id} k = {k}: frequency deviations {devs_e:?}");
+            worst = devs.iter().fold(worst, |w, d| w.max(d.abs()));
+        }
+        c.le(&format!("{id} frequencies"), worst, 0.005);
+    }
+    // N1: without the interpolation the boundaries are refused.
+    let plain = ring_tied(None);
+    let ci = plain
+        .constraints()
+        .iter()
+        .position(|k| matches!(k, Constraint::Cyclic { .. }))
+        .unwrap();
+    match boundary(&plain, ci) {
+        Err(FemError::InvalidValue { key, reason }) => {
+            println!("N1: {key}: {reason}");
+            c.holds("N1 refused", key == "cyclic", &reason);
+        }
+        other => c.holds("N1 refused", false, &format!("{:?}", other.map(|b| b.pairs().len()))),
+    }
+    c.finish();
+}
+
 // ------------------------------------------------------------------------------------------------------------ axis
+
+/// A sector `[0, rmax] x [0, alpha] x [0, h]` of Tet10 from `tet_box` in `(r, phi, z)`, the `r = 0` nodes merged per level
+/// (degenerate tetrahedra dropped); surface sets `low` (phi = 0), `high` (phi = alpha); node sets `bottom` (z = 0), `pin`
+/// (`(rmax, 0, 0)`); mid-edge nodes of rim edges on the circle when `curved`.
+fn polar_tets(rmax: f64, alpha: f64, h: f64, div: [usize; 3], curved: bool) -> SolidMesh {
+    let lb = tet_box([0.0; 3], [rmax, alpha, h], div).unwrap();
+    let mut new_of = vec![usize::MAX; lb.nodes().len()];
+    let mut pos: Vec<Vec3> = Vec::new();
+    let mut axis_of: BTreeMap<u64, usize> = BTreeMap::new();
+    for (p, q) in lb.nodes().iter().enumerate() {
+        if q[0] == 0.0 {
+            let key = q[2].to_bits();
+            if let Some(&n) = axis_of.get(&key) {
+                new_of[p] = n;
+                continue;
+            }
+            axis_of.insert(key, pos.len());
+        }
+        new_of[p] = pos.len();
+        pos.push([q[0] * q[1].cos(), q[0] * q[1].sin(), q[2]]);
+    }
+    let mut conn = Vec::new();
+    for t in lb.blocks()[0].connectivity().chunks(4) {
+        let m: Vec<usize> = t.iter().map(|&p| new_of[p]).collect();
+        if (0..4).all(|i| !m[..i].contains(&m[i])) {
+            conn.extend(m);
+        }
+    }
+    let mut mesh = SolidMesh::new(pos).unwrap();
+    mesh.add_block(ElementKind::Tet4, conn).unwrap();
+    let ne = mesh.n_elements();
+    mesh.add_element_set("all", (0..ne).collect()).unwrap();
+    let (mesh, mids) = upgrade_to_tet10(&mesh).unwrap();
+    let mesh = if curved {
+        project_mid_edge_nodes(&mesh, &mids, |m, x| {
+            let r = |p: Vec3| (p[0] * p[0] + p[1] * p[1]).sqrt();
+            let on = m.ends.iter().all(|&e| (r(mesh.nodes()[e]) - rmax).abs() < 1e-12);
+            on.then(|| {
+                let rr = r(x);
+                [x[0] * rmax / rr, x[1] * rmax / rr, x[2]]
+            })
+        })
+        .unwrap()
+    } else {
+        mesh
+    };
+    let mut mesh = mesh;
+    let (s, co) = alpha.sin_cos();
+    let (mut low, mut high) = (Vec::new(), Vec::new());
+    for faces in mesh.face_incidence().values() {
+        if faces.len() != 1 {
+            continue;
+        }
+        let f: FaceRef = faces[0];
+        let xs: Vec<Vec3> = mesh.face_nodes(f).iter().map(|&n| mesh.nodes()[n]).collect();
+        if xs.iter().all(|x| x[1].abs() < 1e-12 && x[0] > -1e-12) {
+            low.push(f);
+        } else if xs
+            .iter()
+            .all(|x| (-s * x[0] + co * x[1]).abs() < 1e-12 && co * x[0] + s * x[1] > -1e-12)
+        {
+            high.push(f);
+        }
+    }
+    mesh.add_surface_set("low", low).unwrap();
+    mesh.add_surface_set("high", high).unwrap();
+    let n = mesh.nodes().len();
+    let bottom: Vec<usize> = (0..n).filter(|&p| mesh.nodes()[p][2] == 0.0).collect();
+    let pin: Vec<usize> = (0..n)
+        .filter(|&p| {
+            let x = mesh.nodes()[p];
+            (x[0] - rmax).abs() < 1e-12 && x[1].abs() < 1e-12 && x[2] == 0.0
+        })
+        .collect();
+    mesh.add_node_set("bottom", bottom).unwrap();
+    mesh.add_node_set("pin", pin).unwrap();
+    mesh
+}
+
+fn axis_nodes_of(mesh: &SolidMesh) -> Vec<usize> {
+    (0..mesh.nodes().len())
+        .filter(|&p| {
+            let x = mesh.nodes()[p];
+            x[0] == 0.0 && x[1] == 0.0
+        })
+        .collect()
+}
+
+fn on_axis() -> CyclicOptions {
+    CyclicOptions::new().axis_nodes(true)
+}
+
+const N_DISC: usize = 8;
+const NU_DISC: f64 = 0.3;
+const OMEGA: f64 = 100.0;
+
+fn disc(options: CyclicOptions) -> SolidModel {
+    let mesh = polar_tets(1.0, 2.0 * PI / N_DISC as f64, 0.025, [8, 3, 1], true);
+    let mut m = SolidModel::new(mesh);
+    m.add_material("all", material(E, NU_DISC)).unwrap();
+    m.add_constraint(Constraint::displacement("bottom", 2, 0.0)).unwrap();
+    m.add_constraint(Constraint::displacement("pin", 1, 0.0)).unwrap();
+    m.add_load(Load::centrifugal(AXIS, [0.0; 3], OMEGA)).unwrap();
+    m.add_constraint(Constraint::cyclic_with("low", "high", AXIS, [0.0; 3], N_DISC, options))
+        .unwrap();
+    m
+}
+
+fn empty_rows(tr: &Transformation, unknowns: &[usize]) -> bool {
+    let t = tr.t();
+    unknowns
+        .iter()
+        .all(|&i| t.row_ptr[i + 1] == t.row_ptr[i] && tr.g()[i] == 0.0)
+}
+
+#[test]
+fn c2_spinning_disc_with_nodes_on_the_axis() {
+    let mut c = Checks::new();
+    let m = disc(on_axis());
+    let sol = solve(&m, &[]);
+    let u = sol.result.displacement_values();
+    let field = IntegrationPointField::compute(&m, u).unwrap();
+    let axis = axis_nodes_of(m.mesh());
+    let k = RHO * OMEGA * OMEGA / 8.0;
+    let sc = (3.0 + NU_DISC) * k;
+    let mut worst: f64 = 0.0;
+    let mut count = 0;
+    for e in 0..m.mesh().n_elements() {
+        if !m.mesh().element_nodes(e).iter().any(|n| axis.contains(n)) {
+            continue;
+        }
+        for q in field.offsets()[e]..field.offsets()[e + 1] {
+            let x = field.positions()[q];
+            let r2 = x[0] * x[0] + x[1] * x[1];
+            let (sr, st) = (
+                (3.0 + NU_DISC) * k * (1.0 - r2),
+                k * ((3.0 + NU_DISC) - (1.0 + 3.0 * NU_DISC) * r2),
+            );
+            let (cs, sn) = if r2 > 0.0 {
+                (x[0] / r2.sqrt(), x[1] / r2.sqrt())
+            } else {
+                (1.0, 0.0)
+            };
+            let sxx = sr * cs * cs + st * sn * sn;
+            let syy = sr * sn * sn + st * cs * cs;
+            let s = field.stress()[q];
+            worst = worst.max((s[0] - sxx).abs().max((s[1] - syy).abs()) / sc);
+            count += 1;
+        }
+    }
+    println!("C2: {count} points of the elements on the axis, worst {worst:.4e}, centre stress {sc:e}");
+    c.le("C2 centre stress field", worst, 0.01);
+    let dofs = m.dof_map();
+    let tr = transformation(&m, &[]).unwrap();
+    let inplane: Vec<usize> = axis
+        .iter()
+        .flat_map(|&p| [0, 1].map(|k| dofs.equation(p, k).unwrap()))
+        .collect();
+    c.holds(
+        "C2b axis in-plane held",
+        empty_rows(&tr, &inplane),
+        &format!("{} axis nodes", axis.len()),
+    );
+    // N2: without the option the axis nodes are refused; N3: a node on both boundaries off the axis is refused; N6: no
+    // full rotor.
+    let plain = disc(CyclicOptions::new());
+    let r = boundary(&plain, 2);
+    c.holds(
+        "N2 refused",
+        matches!(&r, Err(FemError::InvalidValue { key: "cyclic", .. })),
+        &format!("{:?}", r.err()),
+    );
+    let mut both = SolidModel::new(m.mesh().clone());
+    both.add_material("all", material(E, NU_DISC)).unwrap();
+    both.add_constraint(Constraint::cyclic_with("low", "low", AXIS, [0.0; 3], N_DISC, on_axis()))
+        .unwrap();
+    match boundary(&both, 0) {
+        Err(FemError::InvalidValue { reason, .. }) => {
+            println!("N3: {reason}");
+            c.holds("N3 refused off the axis", reason.contains("from the axis"), &reason);
+        }
+        other => c.holds(
+            "N3 refused",
+            false,
+            &format!("{:?}", other.map(|b| b.axis_nodes().len())),
+        ),
+    }
+    let r = full_rotor(&m);
+    c.holds(
+        "N6 full rotor refused",
+        matches!(&r, Err(FemError::InvalidValue { key: "cyclic", .. })),
+        &format!("{:?}", r.err()),
+    );
+    c.finish();
+}
+
+const N_ROD: usize = 8;
+const A_ROD: f64 = 0.05;
+const L_ROD: f64 = 1.5;
+const NU_ROD: f64 = 0.3;
+
+fn rod() -> SolidModel {
+    let mesh = polar_tets(A_ROD, 2.0 * PI / N_ROD as f64, L_ROD, [2, 2, 30], false);
+    let mut m = SolidModel::new(mesh);
+    m.add_material("all", material(E, NU_ROD)).unwrap();
+    clamp(&mut m, "bottom", 3);
+    m.add_constraint(Constraint::cyclic_with("low", "high", AXIS, [0.0; 3], N_ROD, on_axis()))
+        .unwrap();
+    m
+}
+
+fn rod_beam() -> SolidModel {
+    let ms = (2 * N_ROD) as f64;
+    let area = ms / 2.0 * A_ROD * A_ROD * (2.0 * PI / ms).sin();
+    let inertia = area * A_ROD * A_ROD * (2.0 + (2.0 * PI / ms).cos()) / 12.0;
+    let kappa = 6.0 * (1.0 + NU_ROD) / (7.0 + 6.0 * NU_ROD);
+    let ne = 60;
+    let nodes: Vec<Vec3> = (0..=ne).map(|i| [0.0, 0.0, L_ROD * i as f64 / ne as f64]).collect();
+    let mut b = SolidMesh::new(nodes).unwrap();
+    let k = b
+        .add_block(ElementKind::Beam2, (0..ne).flat_map(|i| [i, i + 1]).collect())
+        .unwrap();
+    let section = BeamSection::new(area, inertia, inertia, 2.0 * inertia, kappa, kappa).unwrap();
+    b.set_block_property(k, BlockProperty::beam(section, [1.0, 0.0, 0.0]).unwrap())
+        .unwrap();
+    b.add_element_set("all", (0..ne).collect()).unwrap();
+    b.add_node_set("root", vec![0]).unwrap();
+    let mut m = SolidModel::new(b);
+    m.add_material("all", material(E, NU_ROD)).unwrap();
+    clamp(&mut m, "root", 6);
+    m
+}
+
+#[test]
+#[ignore = "record of the registered run of ADR 0456 (commit 11ec84f8): set-up stopped, the rod's subspace iteration at k = 1 did not reach the test's tolerance 1e-10 (residuals 1.1e-8); corrected by amendment 1 as c3b_c4b_rod_on_the_axis"]
+fn c3_c4_rod_on_the_axis() {
+    let mut c = Checks::new();
+    let m = rod();
+    let mut o = ModalOptions::new(2).tolerance(1e-10);
+    o.max_iterations = 400;
+    let h = modal_analysis_harmonic(&m, &[], 1, &o).unwrap();
+    let beam = mpc::modal_analysis_mpc(&rod_beam(), &[], &ModalOptions::new(2).tolerance(1e-10)).unwrap();
+    let (fr, fb) = (
+        h.values[0].sqrt() / (2.0 * PI),
+        beam.result.eigenvalues[0].sqrt() / (2.0 * PI),
+    );
+    println!(
+        "C3: rod k = 1 f {fr:.8} Hz (values {:?}), beam f {fb:.8} Hz (values {:?})",
+        h.values, beam.result.eigenvalues
+    );
+    println!("C3 signed: {:+.4e}", fr / fb - 1.0);
+    c.le("C3 bending frequency", rel(fr, fb), 0.01);
+    let dofs = m.dof_map();
+    let n = dofs.n_equations();
+    let axis = axis_nodes_of(m.mesh());
+    let t2 = harmonic_transformation(&m, &[], 2).unwrap();
+    let all: Vec<usize> = axis
+        .iter()
+        .flat_map(|&p| [0, 1, 2].map(|k| dofs.equation(p, k).unwrap()))
+        .flat_map(|e| [e, n + e])
+        .collect();
+    c.holds(
+        "C4 k = 2 axis nodes held",
+        empty_rows(&t2, &all),
+        &format!("{} axis nodes", axis.len()),
+    );
+    let t1 = harmonic_transformation(&m, &[], 1).unwrap();
+    let axial: Vec<usize> = axis
+        .iter()
+        .map(|&p| dofs.equation(p, 2).unwrap())
+        .flat_map(|e| [e, n + e])
+        .collect();
+    let free_count_ok = axis.iter().filter(|&&p| m.mesh().nodes()[p][2] > 0.0).all(|&p| {
+        let inplane = [0, 1].map(|k| dofs.equation(p, k).unwrap());
+        inplane
+            .iter()
+            .flat_map(|&e| [e, n + e])
+            .filter(|i| t1.independent().binary_search(i).is_ok())
+            .count()
+            == 2
+    });
+    c.holds(
+        "C4b k = 1 axial held",
+        empty_rows(&t1, &axial),
+        "axial unknowns of the axis nodes",
+    );
+    c.holds(
+        "C4b k = 1 two in-plane free",
+        free_count_ok,
+        "two of four in-plane unknowns per free axis node",
+    );
+    c.finish();
+}
 
 // ------------------------------------------------------------------------------------------------------------ set-up
 
+/// Not a check: builds every model of the registration and its transformation (no solve, no limit).
+#[test]
+fn setup_sanity() {
+    for (m, s) in [(2, 3), (3, 5)] {
+        for method in [TieMethod::NodeToSurface, TieMethod::Mortar] {
+            let md = p_bar(m, s, method);
+            transformation(&md, &[]).unwrap();
+        }
+    }
+    for method in [TieMethod::NodeToSurface, TieMethod::Mortar] {
+        transformation(&t3_model(method), &[]).unwrap();
+    }
+    transformation(&j1_model(true).0, &[]).unwrap();
+    let (mut m2, _, rows) = j2_model(0.0);
+    for cst in rows.unwrap() {
+        m2.add_constraint(cst).unwrap();
+    }
+    transformation(&m2, &[]).unwrap();
+    for k in [0, 1, 6] {
+        harmonic_or_static(&ring_tied(Some(TieMethod::Mortar)), k);
+        harmonic_or_static(&ring_tied(Some(TieMethod::NodeToSurface)), k);
+        harmonic_or_static(&ring_matching(), k);
+    }
+    let d = disc(on_axis());
+    transformation(&d, &[]).unwrap();
+    let r = rod();
+    for k in [0, 1, 2] {
+        harmonic_or_static(&r, k);
+    }
+    println!(
+        "set-up: disc {} nodes, rod {} nodes, rod axis nodes {}",
+        d.mesh().nodes().len(),
+        r.mesh().nodes().len(),
+        axis_nodes_of(r.mesh()).len()
+    );
+}
+
+fn harmonic_or_static(m: &SolidModel, k: usize) {
+    if k == 0 {
+        transformation(m, &[]).unwrap();
+    } else {
+        harmonic_transformation(m, &[], k).unwrap();
+    }
+}
+
 // Amendment 1: C3 and C4 with the modal tolerance 1e-8 and 600 iterations.
+#[test]
+#[ignore = "record of the run of ADR 0456 amendment 1 (commit d394fa73): set-up stopped, the residual of the first pair stays at 1.2e-8 above the tolerance 1e-8; corrected by amendment 2 as c3c_c4c_rod_on_the_axis"]
+fn c3b_c4b_rod_on_the_axis() {
+    let mut c = Checks::new();
+    let m = rod();
+    let mut o = ModalOptions::new(2).tolerance(1e-8);
+    o.max_iterations = 600;
+    let h = modal_analysis_harmonic(&m, &[], 1, &o).unwrap();
+    let mut ob = ModalOptions::new(2).tolerance(1e-8);
+    ob.max_iterations = 600;
+    let beam = mpc::modal_analysis_mpc(&rod_beam(), &[], &ob).unwrap();
+    let (fr, fb) = (
+        h.values[0].sqrt() / (2.0 * PI),
+        beam.result.eigenvalues[0].sqrt() / (2.0 * PI),
+    );
+    println!(
+        "C3: rod k = 1 f {fr:.8} Hz (values {:?}, residuals {:?}), beam f {fb:.8} Hz (values {:?})",
+        h.values, h.residuals, beam.result.eigenvalues
+    );
+    println!("C3 signed: {:+.4e}", fr / fb - 1.0);
+    c.le("C3 bending frequency", rel(fr, fb), 0.01);
+    let dofs = m.dof_map();
+    let n = dofs.n_equations();
+    let axis = axis_nodes_of(m.mesh());
+    let t2 = harmonic_transformation(&m, &[], 2).unwrap();
+    let all: Vec<usize> = axis
+        .iter()
+        .flat_map(|&p| [0, 1, 2].map(|k| dofs.equation(p, k).unwrap()))
+        .flat_map(|e| [e, n + e])
+        .collect();
+    c.holds(
+        "C4 k = 2 axis nodes held",
+        empty_rows(&t2, &all),
+        &format!("{} axis nodes", axis.len()),
+    );
+    let t1 = harmonic_transformation(&m, &[], 1).unwrap();
+    let axial: Vec<usize> = axis
+        .iter()
+        .map(|&p| dofs.equation(p, 2).unwrap())
+        .flat_map(|e| [e, n + e])
+        .collect();
+    let free_count_ok = axis.iter().filter(|&&p| m.mesh().nodes()[p][2] > 0.0).all(|&p| {
+        let inplane = [0, 1].map(|k| dofs.equation(p, k).unwrap());
+        inplane
+            .iter()
+            .flat_map(|&e| [e, n + e])
+            .filter(|i| t1.independent().binary_search(i).is_ok())
+            .count()
+            == 2
+    });
+    c.holds(
+        "C4b k = 1 axial held",
+        empty_rows(&t1, &axial),
+        "axial unknowns of the axis nodes",
+    );
+    c.holds(
+        "C4b k = 1 two in-plane free",
+        free_count_ok,
+        "two of four in-plane unknowns per free axis node",
+    );
+    c.finish();
+}
 
 // Amendment 2: C3 and C4 with the modal tolerance 1e-6.
+#[test]
+fn c3c_c4c_rod_on_the_axis() {
+    let mut c = Checks::new();
+    let m = rod();
+    let mut o = ModalOptions::new(2).tolerance(1e-6);
+    o.max_iterations = 600;
+    let h = modal_analysis_harmonic(&m, &[], 1, &o).unwrap();
+    let mut ob = ModalOptions::new(2).tolerance(1e-6);
+    ob.max_iterations = 600;
+    let beam = mpc::modal_analysis_mpc(&rod_beam(), &[], &ob).unwrap();
+    let (fr, fb) = (
+        h.values[0].sqrt() / (2.0 * PI),
+        beam.result.eigenvalues[0].sqrt() / (2.0 * PI),
+    );
+    println!(
+        "C3: rod k = 1 f {fr:.8} Hz (values {:?}, residuals {:?}), beam f {fb:.8} Hz (values {:?})",
+        h.values, h.residuals, beam.result.eigenvalues
+    );
+    println!("C3 signed: {:+.4e}", fr / fb - 1.0);
+    c.le("C3 bending frequency", rel(fr, fb), 0.01);
+    let dofs = m.dof_map();
+    let n = dofs.n_equations();
+    let axis = axis_nodes_of(m.mesh());
+    let t2 = harmonic_transformation(&m, &[], 2).unwrap();
+    let all: Vec<usize> = axis
+        .iter()
+        .flat_map(|&p| [0, 1, 2].map(|k| dofs.equation(p, k).unwrap()))
+        .flat_map(|e| [e, n + e])
+        .collect();
+    c.holds(
+        "C4 k = 2 axis nodes held",
+        empty_rows(&t2, &all),
+        &format!("{} axis nodes", axis.len()),
+    );
+    let t1 = harmonic_transformation(&m, &[], 1).unwrap();
+    let axial: Vec<usize> = axis
+        .iter()
+        .map(|&p| dofs.equation(p, 2).unwrap())
+        .flat_map(|e| [e, n + e])
+        .collect();
+    let free_count_ok = axis.iter().filter(|&&p| m.mesh().nodes()[p][2] > 0.0).all(|&p| {
+        let inplane = [0, 1].map(|k| dofs.equation(p, k).unwrap());
+        inplane
+            .iter()
+            .flat_map(|&e| [e, n + e])
+            .filter(|i| t1.independent().binary_search(i).is_ok())
+            .count()
+            == 2
+    });
+    c.holds(
+        "C4b k = 1 axial held",
+        empty_rows(&t1, &axial),
+        "axial unknowns of the axis nodes",
+    );
+    c.holds(
+        "C4b k = 1 two in-plane free",
+        free_count_ok,
+        "two of four in-plane unknowns per free axis node",
+    );
+    c.finish();
+}
 
 /// The rows of a rigid coupling: every node of `set` follows node `b` rigidly (diagnosis of J1, J2; not a design path).
 fn rigid_rows(m: &SolidModel, b: usize, set: &[usize]) -> Vec<Constraint> {

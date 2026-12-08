@@ -45,10 +45,21 @@ fn p1_p2_periodic_counts_ok_with_empty_residue() {
 }
 
 #[test]
-fn g2_refusal_message() {
+fn g1_g2_g3_gerber_message() {
     let gerb = MeanStressCorrection::new(MeanStress::Gerber { ultimate: SU });
     let good = MeanStressCorrection::new(MeanStress::Goodman { ultimate: SU });
     let sode = MeanStressCorrection::new(MeanStress::Soderberg { yield_strength: SY });
+    let cred = gerb.with_compressive_credit(true);
+    for sm in [-SU, -1.1 * SU] {
+        let e = cred.equivalent_amplitude(100e6, sm).expect_err("G1 must be refused");
+        let (key, msg) = parts(&e);
+        assert_eq!(key, "mean stress");
+        assert!(
+            msg.contains("in modulus") && msg.contains("at or above the strength"),
+            "G1 {msg}"
+        );
+        println!("G1 {sm:e}: met ({msg})");
+    }
     for (name, k, sm, strength) in [
         ("Goodman", good, SU, SU),
         ("Gerber", gerb, SU, SU),
@@ -63,4 +74,18 @@ fn g2_refusal_message() {
         assert!(msg.contains(&want), "G2 {msg} vs {want}");
         println!("G2 {name}: met");
     }
+    assert!(
+        good.with_compressive_credit(true)
+            .equivalent_amplitude(100e6, -SU)
+            .is_ok(),
+        "G3 Goodman"
+    );
+    assert!(
+        sode.with_compressive_credit(true)
+            .equivalent_amplitude(100e6, -SY)
+            .is_ok(),
+        "G3 Soderberg"
+    );
+    assert!(cred.equivalent_amplitude(100e6, -0.999 * SU).is_ok(), "G3 Gerber");
+    println!("G3: met");
 }

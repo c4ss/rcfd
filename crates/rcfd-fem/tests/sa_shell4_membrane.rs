@@ -4,13 +4,15 @@
 
 mod common;
 use common::rel;
-use rcfd_core::vec3::{dot, norm, Vec3};
-use rcfd_fem::constraint::Prescribed;
+use rcfd_core::vec3::{cross, dot, norm, Vec3};
+use rcfd_fem::assemble::{assemble_with, stiffness};
+use rcfd_fem::constraint::{prescribed_equations, reduce, Prescribed};
 use rcfd_fem::loads::NodalForceAt;
-use rcfd_fem::shell::{self, Shell4Membrane};
-use rcfd_fem::shell3::{Shell3Membrane, ANDES_ALPHA_B};
+use rcfd_fem::shell::{self, Shell4Membrane, ShellOptions};
+use rcfd_fem::shell3::{self, Shell3Membrane, Shell3Options, ANDES_ALPHA_B};
 use rcfd_fem::solve::{solve_static, solve_static_with, StaticOptions};
 use rcfd_fem::{BlockProperty, ElementKind, FemError, Load, Material, SolidMesh, SolidModel};
+use rcfd_linalg::skyline::SkylineLdlt;
 
 struct Checks(Vec<String>);
 
@@ -38,6 +40,16 @@ impl Checks {
             self.0.push(format!("{name} = {value:e} >= {limit:e}"));
         }
     }
+    fn above(&mut self, name: &str, value: f64, limit: f64) {
+        let ok = value > limit;
+        println!(
+            "{name}: {value:.6e} (limit > {limit:e}) {}",
+            if ok { "met" } else { "MISSED" }
+        );
+        if !ok {
+            self.0.push(format!("{name} = {value:e} <= {limit:e}"));
+        }
+    }
     fn holds(&mut self, name: &str, ok: bool, detail: &str) {
         println!("{name}: {detail} {}", if ok { "met" } else { "MISSED" });
         if !ok {
@@ -56,6 +68,10 @@ const ANDES: Shell3Membrane = Shell3Membrane::AndesOpt;
 
 fn material(nu: f64, rho: f64) -> Material {
     Material::isotropic_elastic(E, nu, rho, 0.0).unwrap()
+}
+
+fn opts(m: Shell4Membrane) -> ShellOptions {
+    ShellOptions::default().membrane(m)
 }
 
 /// A mesh of one Shell4 block with a membrane, element set "all", node set "all".
@@ -131,6 +147,16 @@ fn apply(q: &[[f64; 3]; 3], v: Vec3) -> Vec3 {
     [dot(q[0], v), dot(q[1], v), dot(q[2], v)]
 }
 
+fn transpose(q: &[[f64; 3]; 3]) -> [[f64; 3]; 3] {
+    let mut t = [[0.0; 3]; 3];
+    for i in 0..3 {
+        for j in 0..3 {
+            t[i][j] = q[j][i];
+        }
+    }
+    t
+}
+
 fn plane(e: f64, nu: f64, s: f64) -> [[f64; 3]; 3] {
     let c = e * s / (1.0 - nu * nu);
     [[c, nu * c, 0.0], [nu * c, c, 0.0], [0.0, 0.0, 0.5 * (1.0 - nu) * c]]
@@ -140,8 +166,36 @@ fn mul3(d: &[[f64; 3]; 3], v: [f64; 3]) -> [f64; 3] {
     [dot(d[0], v), dot(d[1], v), dot(d[2], v)]
 }
 
+/// A plane tensor `(xx, yy, xy)` in patch axes expressed in the in-plane axes `a`, `b` (patch coordinates).
+fn tensor_in(t: [f64; 3], a: [f64; 2], b: [f64; 2]) -> [f64; 3] {
+    let m = [[t[0], t[2]], [t[2], t[1]]];
+    let q = |u: [f64; 2], v: [f64; 2]| -> f64 {
+        let mut s = 0.0;
+        for i in 0..2 {
+            for j in 0..2 {
+                s += u[i] * m[i][j] * v[j];
+            }
+        }
+        s
+    };
+    [q(a, a), q(b, b), q(a, b)]
+}
+
 fn max_abs(v: &[f64]) -> f64 {
     v.iter().fold(0.0f64, |m, x| m.max(x.abs()))
+}
+
+/// Solves the model with a stiffness assembled element by element (the control N2), no load.
+fn solve_assembled<F>(m: &SolidModel, pres: &[Prescribed], f: F) -> Vec<f64>
+where
+    F: Fn(&rcfd_fem::assemble::ElementContext) -> rcfd_fem::Result<rcfd_fem::element::ElementMatrix> + Sync,
+{
+    let k = assemble_with(m, None, f).unwrap();
+    let load = vec![0.0; k.n];
+    let fixed = prescribed_equations(m, pres).unwrap();
+    let sys = reduce(&k, &load, &fixed).unwrap();
+    let ldlt = SkylineLdlt::factor(&sys.matrix).unwrap();
+    sys.expand(&ldlt.solve(&sys.rhs))
 }
 
 // ------------------------------------------------------------------------------------ CQ1, CQ2, P1, N1, O1 to O3
@@ -310,9 +364,354 @@ fn patch_model(q: &[[f64; 3]; 3], all_quads: bool, quad: Shell4Membrane, tri: Sh
     model_of(mesh, material(0.3, RHO))
 }
 
+#[test]
+fn mp_qp_patch_tests_with_the_andes_shell4() {
+    let mut c = Checks::new();
+    let q = rotation([1.0, -2.0, 2.0], 0.7);
+    let boundary: Vec<usize> = (0..16)
+        .filter(|&k| {
+            let p = PATCH[k];
+            p[0] == 0.0 || p[0] == 1.0 || p[1] == 0.0 || p[1] == 1.0
+        })
+        .collect();
+    let interior: Vec<usize> = (0..16).filter(|k| !boundary.contains(k)).collect();
+    let (a, b) = ([1e-3, 2e-3, -1.5e-3], [-5e-4, 1e-3, 2.5e-3]);
+    let omega = 0.5 * (b[1] - a[2]);
+    let membrane = |p: [f64; 2]| -> [f64; 6] {
+        let u = [a[0] + a[1] * p[0] + a[2] * p[1], b[0] + b[1] * p[0] + b[2] * p[1], 0.0];
+        let g = apply(&q, u);
+        let r = apply(&q, [0.0, 0.0, omega]);
+        [g[0], g[1], g[2], r[0], r[1], r[2]]
+    };
+    let (c1, c2, c3) = (2e-3, -1e-3, 1.5e-3);
+    let bending = |p: [f64; 2]| -> [f64; 6] {
+        let (x, y) = (p[0], p[1]);
+        let w = -(c1 * x * x + c2 * y * y + c3 * x * y) / 2.0 + 1e-4 + 2e-4 * x;
+        let bx = c1 * x + c3 * y / 2.0 - 2e-4;
+        let by = c2 * y + c3 * x / 2.0;
+        let g = apply(&q, [0.0, 0.0, w]);
+        let r = apply(&q, [-by, bx, 0.0]);
+        [g[0], g[1], g[2], r[0], r[1], r[2]]
+    };
+    let (t, nu) = (T_PATCH, 0.3);
+    let n_exact = mul3(&plane(E, nu, t), [a[1], b[2], a[2] + b[1]]);
+    let m_exact = mul3(&plane(E, nu, t * t * t / 12.0), [c1, c2, c3]);
+    let prescribed = |exact: &[[f64; 6]]| -> Vec<Prescribed> {
+        let mut pres = Vec::new();
+        for &k in &boundary {
+            for comp in 0..6 {
+                pres.push(Prescribed::new(k, comp, exact[k][comp]));
+            }
+        }
+        pres
+    };
+    let interior_error = |model: &SolidModel, u: &[f64], exact: &[[f64; 6]]| -> f64 {
+        let dofs = model.dof_map();
+        let mut err = 0.0f64;
+        for &k in &interior {
+            for comp in 0..6 {
+                let eq = dofs.equation(k, comp).unwrap();
+                err = err.max((u[eq] - exact[k][comp]).abs());
+            }
+        }
+        err
+    };
+    for (label, all_quads) in [("mixed", false), ("all Shell4", true)] {
+        let model = patch_model(&q, all_quads, QUAD, ANDES);
+        for (name, field, is_membrane) in [
+            ("membrane", &membrane as &dyn Fn([f64; 2]) -> [f64; 6], true),
+            ("bending", &bending as &dyn Fn([f64; 2]) -> [f64; 6], false),
+        ] {
+            let exact: Vec<[f64; 6]> = PATCH.iter().map(|&p| field(p)).collect();
+            let scale = exact.iter().flatten().fold(0.0f64, |m, v| m.max(v.abs()));
+            let r = solve_static_with(&model, &prescribed(&exact), &[], &StaticOptions::default());
+            if !all_quads && is_membrane {
+                c.holds(
+                    "RF1 (a) the mixed ANDES Shell3 + ANDES Shell4 patch is taken (no refusal)",
+                    r.is_ok(),
+                    &format!("{:?}", r.as_ref().err()),
+                );
+            }
+            let u = r.unwrap().displacement_values().to_vec();
+            let err = interior_error(&model, &u, &exact);
+            let id = match (all_quads, is_membrane) {
+                (false, true) => "MP1",
+                (false, false) => "MP3",
+                (true, true) => "QP1",
+                (true, false) => "QP2",
+            };
+            c.at_most(
+                &format!("{id} {label} {name} patch: interior unknowns"),
+                err / scale,
+                1e-8,
+            );
+            if all_quads {
+                continue;
+            }
+            let st = shell::stresses(&model, &u).unwrap();
+            let (mut e_main, mut e_other, mut big) = (0.0f64, 0.0f64, 0.0f64);
+            for (_, s) in &st {
+                let back = transpose(&q);
+                let pa = {
+                    let v = apply(&back, s.axes[0]);
+                    [v[0], v[1]]
+                };
+                let pb = {
+                    let v = apply(&back, s.axes[1]);
+                    [v[0], v[1]]
+                };
+                let (ex, main, other) = if is_membrane {
+                    (tensor_in(n_exact, pa, pb), s.membrane, s.bending)
+                } else {
+                    (tensor_in(m_exact, pa, pb), s.bending, s.membrane)
+                };
+                big = big.max(max_abs(&ex));
+                for k in 0..3 {
+                    e_main = e_main.max((main[k] - ex[k]).abs());
+                    e_other = e_other.max(other[k].abs());
+                }
+                for k in 0..2 {
+                    e_other = e_other.max(s.shear[k].abs());
+                }
+            }
+            if is_membrane {
+                c.at_most("MP2 mixed membrane patch: N against A_m eps", e_main / big, 1e-8);
+                c.at_most("MP2 mixed membrane patch: m and Q", e_other / big, 1e-8);
+            } else {
+                c.at_most("MP4 mixed bending patch: m against D_b kappa", e_main / big, 1e-8);
+                c.at_most("MP4 mixed bending patch: Q and N times the side", e_other / big, 1e-8);
+            }
+        }
+    }
+    // N2: the mixed membrane patch with the default Shell4 (ADR 0466 PT5), assembled element by element.
+    let model = patch_model(&q, false, Shell4Membrane::Bilinear, ANDES);
+    let exact: Vec<[f64; 6]> = PATCH.iter().map(|&p| membrane(p)).collect();
+    let scale = exact.iter().flatten().fold(0.0f64, |m, v| m.max(v.abs()));
+    let andes3 = Shell3Options::default().membrane(ANDES);
+    let u = solve_assembled(&model, &prescribed(&exact), |ctx| {
+        if ctx.kind == ElementKind::Shell3 {
+            shell3::element_stiffness_with(ctx.coords, t, ctx.material, &andes3)
+        } else {
+            shell::element_stiffness(ctx.coords, t, ctx.material)
+        }
+    });
+    c.above(
+        "N2 mixed membrane patch with the default Shell4 (ADR 0466 PT5): interior unknowns",
+        interior_error(&model, &u, &exact) / scale,
+        1e-2,
+    );
+    c.finish();
+}
+
 // ------------------------------------------------------------------------------------------------------------ BE1
 
+#[test]
+fn be_pure_bending_of_a_rectangle_is_exact() {
+    let mut c = Checks::new();
+    let t = 0.01;
+    let mut worst = 0.0f64;
+    for (a, b) in [(0.25, 1.0), (1.0, 1.0), (4.0, 1.0)] {
+        for nu in [0.0, 0.3] {
+            let mat = material(nu, RHO);
+            let (x0, y0) = (0.2, 0.1);
+            let x: Vec<Vec3> = vec![
+                [x0, y0, 0.0],
+                [x0 + a, y0, 0.0],
+                [x0 + a, y0 + b, 0.0],
+                [x0, y0 + b, 0.0],
+            ];
+            let k = shell::element_stiffness_with(&x, t, &mat, &opts(QUAD)).unwrap();
+            for along_x in [true, false] {
+                let kb = 1e-3;
+                let mut d = [0.0; 24];
+                for (i, p) in x.iter().enumerate() {
+                    let (px, py) = (p[0], p[1]);
+                    let f = if along_x {
+                        [-kb * px * py, kb * (px * px + nu * py * py) / 2.0, kb * px]
+                    } else {
+                        [kb * (py * py + nu * px * px) / 2.0, -kb * px * py, -kb * py]
+                    };
+                    d[6 * i] = f[0];
+                    d[6 * i + 1] = f[1];
+                    d[6 * i + 5] = f[2];
+                }
+                let mut u = 0.0;
+                for i in 0..24 {
+                    for j in 0..24 {
+                        u += 0.5 * d[i] * k.get(i, j) * d[j];
+                    }
+                }
+                let second = if along_x {
+                    a * ((y0 + b).powi(3) - y0.powi(3)) / 3.0
+                } else {
+                    b * ((x0 + a).powi(3) - x0.powi(3)) / 3.0
+                };
+                let exact = 0.5 * E * kb * kb * t * second;
+                worst = worst.max((u / exact - 1.0).abs());
+            }
+        }
+    }
+    c.at_most("BE1 rectangles in pure bending: max |U / U_exact - 1|", worst, 1e-10);
+    c.finish();
+}
+
 // ------------------------------------------------------------------------------------------- SE1, SE2, ISO1, D1, FR1
+
+/// The eigenvalues of a symmetric matrix by cyclic Jacobi rotations (test code, that of ADR 0466's test), ascending.
+fn jacobi_eigenvalues(a: &[f64], n: usize) -> Vec<f64> {
+    let mut m = a.to_vec();
+    for _sweep in 0..100 {
+        let off: f64 = (0..n)
+            .flat_map(|i| (0..n).filter(move |&j| j != i).map(move |j| (i, j)))
+            .map(|(i, j)| m[i * n + j] * m[i * n + j])
+            .sum();
+        let diag: f64 = (0..n).map(|i| m[i * n + i] * m[i * n + i]).sum();
+        if off <= 1e-34 * diag {
+            break;
+        }
+        for p in 0..n {
+            for q in p + 1..n {
+                let apq = m[p * n + q];
+                if apq == 0.0 {
+                    continue;
+                }
+                let theta = (m[q * n + q] - m[p * n + p]) / (2.0 * apq);
+                let t = theta.signum() / (theta.abs() + (theta * theta + 1.0).sqrt());
+                let t = if theta == 0.0 { 1.0 } else { t };
+                let cs = 1.0 / (t * t + 1.0).sqrt();
+                let sn = t * cs;
+                for k in 0..n {
+                    let (akp, akq) = (m[k * n + p], m[k * n + q]);
+                    m[k * n + p] = cs * akp - sn * akq;
+                    m[k * n + q] = sn * akp + cs * akq;
+                }
+                for k in 0..n {
+                    let (apk, aqk) = (m[p * n + k], m[q * n + k]);
+                    m[p * n + k] = cs * apk - sn * aqk;
+                    m[q * n + k] = sn * apk + cs * aqk;
+                }
+            }
+        }
+    }
+    let mut ev: Vec<f64> = (0..n).map(|i| m[i * n + i]).collect();
+    ev.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    ev
+}
+
+/// The count of `|lambda| <= 1e-10 lambda_max` and `lambda_7 / lambda_max`.
+fn zero_count(k: &[f64], n: usize) -> (usize, f64) {
+    let ev = jacobi_eigenvalues(k, n);
+    let lmax = ev[n - 1];
+    (ev.iter().filter(|l| l.abs() <= 1e-10 * lmax).count(), ev[6] / lmax)
+}
+
+/// The warped element of ADR 0470 arithmetic 3.
+fn element_in_space() -> Vec<Vec3> {
+    vec![
+        [0.3, -0.2, 0.5],
+        [1.4, 0.0, 0.52],
+        [1.2, 0.75, 0.47],
+        [0.4, 0.85, 0.515],
+    ]
+}
+
+#[test]
+fn se_iso_d_single_element_and_fr_free_plate() {
+    let mut c = Checks::new();
+    let x = element_in_space();
+    let mat = material(0.3, RHO);
+    let centre = {
+        let mut s = [0.0; 3];
+        for p in &x {
+            for k in 0..3 {
+                s[k] += 0.25 * p[k];
+            }
+        }
+        s
+    };
+    for t in [0.01, 0.1] {
+        let k = shell::element_stiffness_with(&x, t, &mat, &opts(QUAD)).unwrap();
+        let (zeros, l7) = zero_count(k.values(), 24);
+        c.holds(
+            &format!("SE1 t = {t}: six zero eigenvalues"),
+            zeros == 6,
+            &format!("{zeros}"),
+        );
+        c.above(&format!("SE1 t = {t}: lambda_7 / lambda_max"), l7, 1e-7);
+        let kmax = max_abs(k.values());
+        let mut res = 0.0f64;
+        for mode in 0..6 {
+            let mut r = [0.0; 24];
+            for (i, p) in x.iter().enumerate() {
+                if mode < 3 {
+                    r[6 * i + mode] = 1.0;
+                } else {
+                    let mut th = [0.0; 3];
+                    th[mode - 3] = 1.0;
+                    let d = [p[0] - centre[0], p[1] - centre[1], p[2] - centre[2]];
+                    let u = cross(th, d);
+                    r[6 * i..6 * i + 3].copy_from_slice(&u);
+                    r[6 * i + 3..6 * i + 6].copy_from_slice(&th);
+                }
+            }
+            let rmax = max_abs(&r);
+            for i in 0..24 {
+                let s: f64 = (0..24).map(|j| k.get(i, j) * r[j]).sum();
+                res = res.max(s.abs() / (kmax * rmax));
+            }
+        }
+        c.at_most(&format!("SE2 t = {t}: rigid motions |K r|"), res, 1e-11);
+        let mut sym = true;
+        for i in 0..24 {
+            for j in 0..24 {
+                sym &= k.get(i, j).to_bits() == k.get(j, i).to_bits();
+            }
+        }
+        c.holds(&format!("SE2 t = {t}: K symmetric bit for bit"), sym, "");
+        let mut worst = 0.0f64;
+        for p in [[1usize, 2, 3, 0], [2, 3, 0, 1]] {
+            let xp: Vec<Vec3> = p.iter().map(|&i| x[i]).collect();
+            let kp = shell::element_stiffness_with(&xp, t, &mat, &opts(QUAD)).unwrap();
+            for a in 0..4 {
+                for b in 0..4 {
+                    for ca in 0..6 {
+                        for cb in 0..6 {
+                            let v = kp.get(6 * a + ca, 6 * b + cb) - k.get(6 * p[a] + ca, 6 * p[b] + cb);
+                            worst = worst.max(v.abs() / kmax);
+                        }
+                    }
+                }
+            }
+        }
+        c.at_most(&format!("ISO1 t = {t}: relabelled against K"), worst, 1e-11);
+    }
+    // D1: the model takes the block's Shell4 membrane.
+    let m = model_of(quad_mesh(x.clone(), &[[0, 1, 2, 3]], 0.02, QUAD), mat.clone());
+    let kg = stiffness(&m, None).unwrap();
+    let ke = shell::element_stiffness_with(&x, 0.02, &mat, &opts(QUAD)).unwrap();
+    let mut same = true;
+    for i in 0..24 {
+        for p in kg.row_ptr[i]..kg.row_ptr[i + 1] {
+            same &= kg.val[p].to_bits() == ke.get(i, kg.col[p]).to_bits();
+        }
+    }
+    c.holds("D1 the model stiffness equals the element's bit for bit", same, "");
+    // FR1: the free 4 x 4 plate, all Shell4 with the new membrane.
+    let (nodes, quads) = grid(1.0, 0.8, 4, 4);
+    let m = model_of(quad_mesh(nodes, &quads, 0.1, QUAD), material(0.3, RHO));
+    let k = stiffness(&m, None).unwrap();
+    let n = k.n;
+    let mut dense = vec![0.0; n * n];
+    for i in 0..n {
+        for p in k.row_ptr[i]..k.row_ptr[i + 1] {
+            dense[i * n + k.col[p]] = k.val[p];
+        }
+    }
+    let (zeros, l7) = zero_count(&dense, n);
+    println!("FR1 lambda_7 / lambda_max = {l7:.3e}");
+    c.holds("FR1 free plate: six zero eigenvalues", zeros == 6, &format!("{zeros}"));
+    c.finish();
+}
 
 // ------------------------------------------------------------------------------------------------------- TH1, ST1
 

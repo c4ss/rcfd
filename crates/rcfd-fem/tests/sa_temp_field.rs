@@ -13,11 +13,11 @@ use common::{bits, dot};
 use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10};
 use rcfd_fem::constraint::Prescribed;
 use rcfd_fem::mat_visco::shift_factor;
-use rcfd_fem::material::{PronyTerm, TimeTemperatureShift};
+use rcfd_fem::material::{PointContext, PronyTerm, TimeTemperatureShift};
 use rcfd_fem::mesh::SolidFormulation;
 use rcfd_fem::modal::{modal_analysis, ModalOptions};
 use rcfd_fem::nl_transient::{Integrator as NlIntegrator, NlTransientOptions};
-use rcfd_fem::nonlinear::{solve_in_time_with, NewtonOptions, TimeHistory, TimeLoading, TimeSteppingOptions};
+use rcfd_fem::nonlinear::{self, solve_in_time_with, NewtonOptions, TimeHistory, TimeLoading, TimeSteppingOptions};
 use rcfd_fem::solve::{solve_static, StaticOptions};
 use rcfd_fem::thermal::TemperatureFieldHistory;
 use rcfd_fem::transient::{LoadTable, Rayleigh};
@@ -352,6 +352,52 @@ fn free_expansion_and_the_held_cube(c: &mut Checks, assert_fe1c: bool) {
 }
 
 // ------------------------------------------------------------------------------------------------- the tangent
+
+fn dense(k: &CsrMatrix) -> Vec<Vec<f64>> {
+    let mut d = vec![vec![0.0; k.n]; k.n];
+    for (row, dr) in d.iter_mut().enumerate() {
+        for p in k.row_ptr[row]..k.row_ptr[row + 1] {
+            dr[k.col[p]] += k.val[p];
+        }
+    }
+    d
+}
+
+#[test]
+fn tg1_the_consistent_tangent_with_a_field() {
+    let mut c = Checks::new();
+    let mut model = SolidModel::new(hex_box([0.0; 3], [2.0, 0.5, 0.5], [2, 1, 1]).unwrap());
+    model.add_material("all", steel(ALPHA)).unwrap();
+    let n = model.dof_map().n_equations();
+    let nn = model.mesh().nodes().len();
+    let temps: Vec<f64> = (0..nn).map(|b| REF + 60.0 + 40.0 * r(b)).collect();
+    let u: Vec<f64> = (0..n).map(|q| 1e-2 * ((q as f64) * 0.73 + 0.2).sin()).collect();
+    let states = nonlinear::initial_states(&model).unwrap();
+    let ctx = PointContext::default();
+    let k = dense(&nonlinear::tangent_with_field(&model, &u, &states, Some(1), &ctx, &temps, REF).unwrap());
+    let h = 1e-7;
+    let mut diff: f64 = 0.0;
+    let mut scale: f64 = 0.0;
+    for j in 0..n {
+        let mut up = u.clone();
+        let mut um = u.clone();
+        up[j] += h;
+        um[j] -= h;
+        let fp = nonlinear::internal_force_with_field(&model, &up, &states, &ctx, &temps, REF).unwrap();
+        let fm = nonlinear::internal_force_with_field(&model, &um, &states, &ctx, &temps, REF).unwrap();
+        for i in 0..n {
+            let fd = (fp[i] - fm[i]) / (2.0 * h);
+            worse(&mut diff, (k[i][j] - fd).abs());
+            worse(&mut scale, k[i][j].abs());
+        }
+    }
+    c.at_most(
+        "TG1 tangent with a field against the central difference",
+        diff / scale,
+        1e-6,
+    );
+    c.finish();
+}
 
 // ------------------------------------------------------------------------------------------------- the small-strain limit
 

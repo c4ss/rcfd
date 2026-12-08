@@ -98,8 +98,10 @@ fn twin_of(e: &HyperelasticEnergy) -> Material {
 /// The material of a model.
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Which {
-    /// The hyperelastic material.
+    /// The hyperelastic material by default: the setter is never called.
     Hyper,
+    /// The hyperelastic material with `set_hyperelastic_structures(true)` (D).
+    HyperSet,
     /// The isotropic twin.
     Twin,
     /// The twin of the perturbed energy (C).
@@ -108,16 +110,19 @@ enum Which {
 
 fn material(w: Which) -> Material {
     match w {
-        Which::Hyper => Material::hyperelastic(nhc(), RHO).unwrap(),
+        Which::Hyper | Which::HyperSet => Material::hyperelastic(nhc(), RHO).unwrap(),
         Which::Twin => twin_of(&nhc()),
         Which::Perturbed => twin_of(&nhc_perturbed()),
     }
 }
 
-/// A new model on `mesh` with the material on the element set `all`.
+/// A new model on `mesh` with the material on the element set `all`; the setter only for `HyperSet`.
 fn model_on(mesh: SolidMesh, w: Which) -> SolidModel {
     let mut m = SolidModel::new(mesh);
     m.add_material("all", material(w)).unwrap();
+    if w == Which::HyperSet {
+        m.set_hyperelastic_structures(true);
+    }
     m
 }
 
@@ -515,6 +520,10 @@ fn per_vector(a: &[Vec<f64>], b: &[Vec<f64>]) -> f64 {
         .zip(b)
         .map(|(x, y)| rel(x, y))
         .fold(0.0, |m, e| if e.is_nan() || m.is_nan() { f64::NAN } else { m.max(e) })
+}
+
+fn bits_equal(a: &[f64], b: &[f64]) -> bool {
+    a.len() == b.len() && !a.is_empty() && a.iter().zip(b).all(|(x, y)| x.to_bits() == y.to_bits())
 }
 
 // ----------------------------------------------------------------------------------------------- the rows
@@ -1088,5 +1097,63 @@ fn c_perturbed_twin_is_seen_on_the_open_paths() {
     // FR Q4, AS Beam B.
     fr_row(&mut c, Sector::Q4, Which::Perturbed);
     as_row(&mut c, Part::B, Which::Perturbed);
+    c.finish();
+}
+
+// ----------------------------------------------------------------------------------------------- D
+
+#[test]
+fn d_rotating_rs_no_longer_copies_the_setting() {
+    let mut c = Checks::new();
+    let source = include_str!("../src/rotating.rs");
+    c.holds(
+        "D rotating.rs names no hyperelastic_structures",
+        !source.contains("hyperelastic_structures"),
+        "",
+    );
+    let (h, s) = (beam_b(Which::Hyper), beam_b(Which::HyperSet));
+    let o = Part::B.options();
+    match (
+        RotatingPart::new(&h, [0.0, 0.0, 1.0], [0.0; 3], &o),
+        RotatingPart::new(&s, [0.0, 0.0, 1.0], [0.0; 3], &o),
+    ) {
+        (Ok(ph), Ok(ps)) => {
+            let Some(w) = part_speed(&mut c, "D", &ph) else {
+                return c.finish();
+            };
+            match (ph.whirl_modes(w), ps.whirl_modes(w)) {
+                (Ok(WhirlSpeedModes::Modes(a)), Ok(WhirlSpeedModes::Modes(b))) => {
+                    let flat = |m: &WhirlModes| -> Vec<f64> {
+                        m.modes
+                            .iter()
+                            .flat_map(|x| {
+                                [x.omega, x.whirl]
+                                    .into_iter()
+                                    .chain(x.re.iter().copied())
+                                    .chain(x.im.iter().copied())
+                            })
+                            .collect()
+                    };
+                    let (fa, fb) = (flat(&a), flat(&b));
+                    c.holds(
+                        "D whirl_modes bits",
+                        bits_equal(&fa, &fb),
+                        &format!("{} values", fa.len()),
+                    );
+                }
+                (a, b) => c.miss("D whirl_modes", &format!("{a:?} / {b:?}")),
+            }
+            match (ph.campbell(&speeds(w)), ps.campbell(&speeds(w))) {
+                (Ok(a), Ok(b)) => match table_places(&a, &b) {
+                    Some((la, lb, _, _)) => {
+                        c.holds("D campbell bits", bits_equal(&la, &lb), &format!("{} values", la.len()))
+                    }
+                    None => c.miss("D campbell", "the tables differ in their tracks"),
+                },
+                (a, b) => c.miss("D campbell", &format!("{:?} / {:?}", a.err(), b.err())),
+            }
+        }
+        (a, b) => c.miss("D", &format!("{:?} / {:?}", a.err(), b.err())),
+    }
     c.finish();
 }

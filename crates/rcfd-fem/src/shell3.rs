@@ -27,7 +27,9 @@ use crate::mesh::{BlockProperty, ElementKind, ShellMembrane, SolidMesh};
 use crate::model::Material;
 use crate::shell::sub;
 use crate::shell::symmetrise;
-use crate::shell::{homogeneous_section, SectionStiffness, ShearStiffness, ShellStresses, DRILLING_FACTOR};
+use crate::shell::{
+    homogeneous_section, SectionStiffness, ShearStiffness, ShellStresses, TransverseShear, DRILLING_FACTOR,
+};
 use rcfd_core::vec3::{cross, dot, norm, Vec3};
 
 /// The package named when a path that does not take shells is given a Shell3 model.
@@ -61,6 +63,68 @@ pub enum Shell3Membrane {
     /// [`ANDES_ALPHA_B`] plus the higher-order stiffness of the deviatoric corner rotations; no drilling penalty. Exact
     /// in in-plane pure bending of rectangles cut into two triangles.
     AndesOpt,
+}
+
+/// Options of the element matrices. The default is the element; the other values exist for the controls and are not
+/// reachable from a model, except the membrane.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
+pub struct Shell3Options {
+    /// The transverse shear: the MITC3 edge tying (the element) or the displacement shear at the mid-edge points.
+    pub shear: TransverseShear,
+    /// The drilling factor `alpha_d`.
+    pub drilling: f64,
+    /// The shear stabilisation factor `alpha`.
+    pub stabilisation: f64,
+    /// The membrane; the ANDES membrane does not use `drilling`.
+    pub membrane: Shell3Membrane,
+}
+
+impl Default for Shell3Options {
+    fn default() -> Shell3Options {
+        Shell3Options {
+            shear: TransverseShear::AssumedStrain,
+            drilling: DRILLING_FACTOR,
+            stabilisation: SHEAR_STABILISATION,
+            membrane: Shell3Membrane::ConstantStrain,
+        }
+    }
+}
+
+impl Shell3Options {
+    /// The same options with a transverse shear treatment.
+    pub fn shear(mut self, shear: TransverseShear) -> Shell3Options {
+        self.shear = shear;
+        self
+    }
+    /// The same options with a drilling factor.
+    pub fn drilling(mut self, drilling: f64) -> Shell3Options {
+        self.drilling = drilling;
+        self
+    }
+    /// The same options with a shear stabilisation factor.
+    pub fn stabilisation(mut self, stabilisation: f64) -> Shell3Options {
+        self.stabilisation = stabilisation;
+        self
+    }
+    /// The same options with a membrane.
+    pub fn membrane(mut self, membrane: Shell3Membrane) -> Shell3Options {
+        self.membrane = membrane;
+        self
+    }
+}
+
+/// The element (default options) with a membrane.
+impl From<Shell3Membrane> for Shell3Options {
+    fn from(membrane: Shell3Membrane) -> Shell3Options {
+        Shell3Options::default().membrane(membrane)
+    }
+}
+
+impl From<&Shell3Options> for Shell3Options {
+    fn from(options: &Shell3Options) -> Shell3Options {
+        *options
+    }
 }
 
 /// The factor `alpha_b` of the edge excess in the basic stiffness of the ANDES membrane.
@@ -421,12 +485,33 @@ fn invert3(a: &[[f64; 3]; 3]) -> [[f64; 3]; 3] {
     inv
 }
 
-/// The transverse shear rows `(gamma_x, gamma_y)` at local point `p` (the assumed strain).
-fn shear_rows(p: [f64; 2], coef: &[[f64; 18]; 3]) -> [[f64; 18]; 2] {
+/// The transverse shear rows `(gamma_x, gamma_y)` at local point `p` (the assumed strain) or at the mid-point of edge `e`
+/// (the displacement shear of the control).
+fn shear_rows(
+    p: [f64; 2],
+    e: usize,
+    shear: TransverseShear,
+    coef: &[[f64; 18]; 3],
+    nx: &[f64; 3],
+    ny: &[f64; 3],
+) -> [[f64; 18]; 2] {
     let mut out = [[0.0; 18]; 2];
-    for q in 0..18 {
-        out[0][q] = coef[0][q] - coef[2][q] * p[1];
-        out[1][q] = coef[1][q] + coef[2][q] * p[0];
+    match shear {
+        TransverseShear::AssumedStrain => {
+            for q in 0..18 {
+                out[0][q] = coef[0][q] - coef[2][q] * p[1];
+                out[1][q] = coef[1][q] + coef[2][q] * p[0];
+            }
+        }
+        TransverseShear::FullIntegration => {
+            let n = mid_edge_shapes(e);
+            for i in 0..3 {
+                out[0][6 * i + 2] = nx[i];
+                out[0][6 * i + 4] = n[i];
+                out[1][6 * i + 2] = ny[i];
+                out[1][6 * i + 3] = -n[i];
+            }
+        }
     }
     out
 }
@@ -474,8 +559,14 @@ fn transpose3(c: &[[f64; 3]; 3]) -> [[f64; 3]; 3] {
 }
 
 /// The 18 x 18 local stiffness for a section (ADR 0454 arithmetic 2 to 5), unknowns `(u, v, w, theta_x, theta_y,
-/// theta_z)` node by node.
-pub fn local_stiffness_section(f: &Facet3, section: &SectionStiffness, membrane: Shell3Membrane) -> ElementMatrix {
+/// theta_z)` node by node, with the options (a membrane: the element with that membrane).
+pub fn local_stiffness_section(
+    f: &Facet3,
+    section: &SectionStiffness,
+    options: impl Into<Shell3Options>,
+) -> ElementMatrix {
+    let options: Shell3Options = options.into();
+    let membrane = options.membrane;
     let (nx, ny) = derivatives(f);
     let bm = membrane_rows(&nx, &ny);
     let bb = bending_rows(&nx, &ny);
@@ -508,17 +599,17 @@ pub fn local_stiffness_section(f: &Facet3, section: &SectionStiffness, membrane:
         add_b1t_c_b2(v, &bb, &transpose3(c), &bc, a);
     }
     let coef = tying_coefficients(f);
-    let h = stabilised_shear(f, section, SHEAR_STABILISATION);
+    let h = stabilised_shear(f, section, options.stabilisation);
     let dr = match membrane {
         Shell3Membrane::AndesOpt => 0.0,
         Shell3Membrane::ConstantStrain | Shell3Membrane::Allman => {
-            DRILLING_FACTOR * section.drilling[0] * section.drilling[1]
+            options.drilling * section.drilling[0] * section.drilling[1]
         }
     };
     let w = a / 3.0;
     for e in 0..3 {
         let p = mid_edge_point(f, e);
-        let s = shear_rows(p, &coef);
+        let s = shear_rows(p, e, options.shear, &coef, &nx, &ny);
         let n = mid_edge_shapes(e);
         let mut d = [0.0; 18];
         for i in 0..3 {
@@ -778,15 +869,30 @@ fn to_global_vector(f: &Facet3, fl: &[f64; 18]) -> [f64; 18] {
     out
 }
 
-/// The global stiffness for a given section.
+/// The global stiffness of a Shell3 element from its node coordinates, thickness and material (the element).
+pub fn element_stiffness(coords: &[Vec3], thickness: f64, material: &Material) -> Result<ElementMatrix> {
+    element_stiffness_with(coords, thickness, material, &Shell3Options::default())
+}
+
+/// The global stiffness with given options (the controls).
+pub fn element_stiffness_with(
+    coords: &[Vec3],
+    thickness: f64,
+    material: &Material,
+    options: &Shell3Options,
+) -> Result<ElementMatrix> {
+    element_stiffness_section(coords, &homogeneous_section(material, thickness), options)
+}
+
+/// The global stiffness for a given section and options (a membrane: the element with that membrane).
 pub fn element_stiffness_section(
     coords: &[Vec3],
     section: &SectionStiffness,
-    membrane: Shell3Membrane,
+    options: impl Into<Shell3Options>,
 ) -> Result<ElementMatrix> {
     let f = facet(coords)?;
     Ok(to_global(
-        &local_stiffness_section(&f, section, membrane),
+        &local_stiffness_section(&f, section, options),
         &transformation(&f),
     ))
 }
@@ -1112,4 +1218,124 @@ pub(crate) fn element_stresses(
         top,
         bottom,
     }
+}
+
+/// The largest angle, in degrees, between the normals of two Shell3 facets sharing an edge above which the opt-in check of
+/// [`warped_membrane_report`] reports a block with the constant-strain membrane (ADR 0537 arithmetic 3: the 5e-3 level of the
+/// ADR 0483 records, interpolated between the largest facet angles 0.2946 and 0.5892 degrees of the twisted strip, 0.410,
+/// rounded to 0.4).
+pub const WARP_ANGLE_DEGREES: f64 = 0.4;
+
+/// A Shell3 block with the constant-strain membrane that has edges meeting above the threshold (ADR 0537 D3).
+#[derive(Debug, Clone, PartialEq)]
+pub struct WarpedBlock {
+    /// The block index.
+    pub block: usize,
+    /// The distinct edges of the block's elements, shared with exactly one other Shell3 element, with a facet angle above the
+    /// threshold.
+    pub n_edges: usize,
+    /// The largest facet angle of those edges of the block (all of them, not only those above the threshold), degrees.
+    pub max_angle: f64,
+}
+
+/// The result of [`warped_membrane_report`]: the threshold used and the blocks above it, in increasing block index.
+#[derive(Debug, Clone, PartialEq)]
+pub struct WarpReport {
+    /// The threshold, degrees.
+    pub threshold: f64,
+    /// The reported blocks.
+    pub blocks: Vec<WarpedBlock>,
+}
+
+impl WarpReport {
+    /// True when no block is reported.
+    pub fn is_empty(&self) -> bool {
+        self.blocks.is_empty()
+    }
+
+    /// One message per reported block (ADR 0537 D3), naming the ANDES membrane of ADR 0466.
+    pub fn messages(&self) -> Vec<String> {
+        self.blocks
+            .iter()
+            .map(|w| {
+                format!(
+                    "block {} (Shell3, constant-strain membrane): {} edges shared with another Shell3 facet meet at a normal \
+                     angle above {} degrees (largest {:.4} degrees); the constant-strain membrane follows a strain that varies \
+                     over a facet only with parasitic in-plane shear and may overstiffen a warped shell (ADR 0483: 4.05 percent \
+                     on the first torsion of the twisted strip of ADR 0473); the ANDES membrane of ADR 0466 \
+                     (BlockProperty::shell_with_membrane with Shell3Membrane::AndesOpt) removes it",
+                    w.block, w.n_edges, self.threshold, w.max_angle
+                )
+            })
+            .collect()
+    }
+}
+
+/// The opt-in model check of ADR 0537 (F-574): the Shell3 blocks with the constant-strain membrane that have an edge, shared
+/// with exactly one other Shell3 element, where the oriented facet normals meet at an angle strictly above
+/// `threshold_degrees` (use [`WARP_ANGLE_DEGREES`]). The constant-strain membrane overstiffens a warped shell (ADR 0483); the
+/// ANDES membrane (ADR 0466) does not. Reads the mesh only, refuses nothing but a threshold outside `(0, 180]` and a degenerate
+/// Shell3 facet, and is called by no solver or validator.
+pub fn warped_membrane_report(model: &crate::model::SolidModel, threshold_degrees: f64) -> Result<WarpReport> {
+    if !(threshold_degrees.is_finite() && threshold_degrees > 0.0 && threshold_degrees <= 180.0) {
+        return Err(FemError::InvalidValue {
+            key: "threshold",
+            reason: format!("the facet angle threshold {threshold_degrees} degrees must be finite and in (0, 180]"),
+        });
+    }
+    let mesh = model.mesh();
+    let mut normals: Vec<Option<Vec3>> = vec![None; mesh.n_elements()];
+    // Edge (low node, high node) -> the Shell3 elements with it and whether each traverses it from the low node.
+    let mut edges: std::collections::BTreeMap<(usize, usize), Vec<(usize, bool)>> = std::collections::BTreeMap::new();
+    for e in 0..mesh.n_elements() {
+        if mesh.element_kind(e) != ElementKind::Shell3 {
+            continue;
+        }
+        normals[e] = Some(model_facet(mesh, e)?.axes[2]);
+        let nodes = mesh.element_nodes(e);
+        for a in 0..3 {
+            let (p, q) = (nodes[a], nodes[(a + 1) % 3]);
+            edges.entry((p.min(q), p.max(q))).or_default().push((e, p < q));
+        }
+    }
+    let considered = |e: usize| model_membrane(mesh, e) == Shell3Membrane::ConstantStrain;
+    // Block -> (edges above the threshold, largest angle).
+    let mut found: std::collections::BTreeMap<usize, (usize, f64)> = std::collections::BTreeMap::new();
+    for owners in edges.values() {
+        let [(e, de), (f, df)] = owners[..] else { continue };
+        let (Some(ne), Some(nf)) = (normals[e], normals[f]) else {
+            continue;
+        };
+        let sign = if de == df { -1.0 } else { 1.0 };
+        let nf = [sign * nf[0], sign * nf[1], sign * nf[2]];
+        let phi = cross(ne, nf);
+        let phi = norm(phi).atan2(dot(ne, nf)).to_degrees();
+        let mut blocks = [mesh.block_of(e), mesh.block_of(f)];
+        if blocks[0] == blocks[1] {
+            blocks[1] = usize::MAX;
+        }
+        for (b, el) in blocks.into_iter().zip([e, f]) {
+            if b == usize::MAX || !considered(el) {
+                continue;
+            }
+            let entry = found.entry(b).or_insert((0, 0.0));
+            if phi > threshold_degrees {
+                entry.0 += 1;
+            }
+            entry.1 = entry.1.max(phi);
+        }
+    }
+    let blocks = found
+        .into_iter()
+        .filter(|(_, (n, _))| *n > 0)
+        .map(|(block, (n_edges, max_angle))| WarpedBlock {
+            block,
+            n_edges,
+            max_angle,
+        })
+        .collect();
+    Ok(WarpReport {
+        threshold: threshold_degrees,
+        blocks,
+    })
 }

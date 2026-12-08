@@ -4,7 +4,7 @@
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::material::{apply, PointContext};
 use rcfd_fem::mesh::{ElementKind, SolidMesh};
-use rcfd_fem::quadrature::{self};
+use rcfd_fem::quadrature::{self, Domain, QuadratureRule};
 use rcfd_fem::{FemError, Material};
 
 const SEED: u64 = 0xF372_0273;
@@ -308,6 +308,85 @@ fn a3_central_differences() {
 
 // ---------------------------------------------------------------------------------------------------------------------
 // A4, N1: monomials.
+
+fn fact(n: u32) -> f64 {
+    (1..=n).map(|k| k as f64).product()
+}
+
+fn exact_monomial(domain: Domain, e: [u32; 3]) -> f64 {
+    match domain {
+        Domain::Tetrahedron => fact(e[0]) * fact(e[1]) * fact(e[2]) / fact(e[0] + e[1] + e[2] + 3),
+        _ => e
+            .iter()
+            .map(|&k| if k % 2 == 0 { 2.0 / (k as f64 + 1.0) } else { 0.0 })
+            .product(),
+    }
+}
+
+fn rule_monomial(rule: &QuadratureRule, e: [u32; 3]) -> f64 {
+    rule.points()
+        .iter()
+        .zip(rule.weights())
+        .map(|(p, w)| w * p[0].powi(e[0] as i32) * p[1].powi(e[1] as i32) * p[2].powi(e[2] as i32))
+        .sum()
+}
+
+/// Monomials up to the degree `d` (total for the tetrahedron, per variable for the cube); `exact_degree` keeps only
+/// those of total degree exactly `d` (tetrahedron) or with a largest exponent exactly `d` (cube).
+fn monomials(domain: Domain, d: u32, exact_degree: bool) -> Vec<[u32; 3]> {
+    let mut out = Vec::new();
+    for a in 0..=d {
+        for b in 0..=d {
+            for c in 0..=d {
+                let keep = match domain {
+                    Domain::Tetrahedron => {
+                        if exact_degree {
+                            a + b + c == d
+                        } else {
+                            a + b + c <= d
+                        }
+                    }
+                    _ => !exact_degree || a.max(b).max(c) == d,
+                };
+                if keep {
+                    out.push([a, b, c]);
+                }
+            }
+        }
+    }
+    out
+}
+
+#[test]
+fn a4_quadrature_monomials() {
+    let mut fail = Vec::new();
+    for rule in quadrature::all_rules() {
+        let d = rule.degree();
+        let mono = monomials(rule.domain(), d, false);
+        let err = mono
+            .iter()
+            .map(|&e| (rule_monomial(rule, e) - exact_monomial(rule.domain(), e)).abs())
+            .fold(0.0f64, f64::max);
+        let err_above = monomials(rule.domain(), d + 1, true)
+            .iter()
+            .map(|&e| (rule_monomial(rule, e) - exact_monomial(rule.domain(), e)).abs())
+            .fold(0.0f64, f64::max);
+        println!(
+            "A4 {} ({} points, degree {d}, {} monomials): max error {err:.3e} (limit 1e-13); N1 at degree {}: max error {err_above:.3e} (must be > 1e-6)",
+            rule.name(),
+            rule.len(),
+            mono.len(),
+            d + 1
+        );
+        if !within(err, 1e-13) {
+            fail.push(format!("A4 {}", rule.name()));
+        }
+        if !above(err_above, 1e-6) {
+            fail.push(format!("N1 {}", rule.name()));
+        }
+    }
+    assert!(fail.is_empty(), "missed: {fail:?}");
+}
 
 // ---------------------------------------------------------------------------------------------------------------------
 // A5, A6, A7, N2, N3: the element stiffness.

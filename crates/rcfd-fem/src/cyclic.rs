@@ -166,7 +166,32 @@ pub(crate) fn shells_opted_in(model: &SolidModel) -> bool {
     })
 }
 
-/// ADR 0744 D2: Beam2 is taken by a cyclic constraint with the shells option, not with interpolated boundaries or nodes on the axis. A no-op for a model without a Beam2 block.
+/// ADR 0595 D1: the beams option qualifies the shells option and is not taken with interpolated boundaries or nodes on the
+/// axis. A no-op for a constraint without it.
+pub(crate) fn check_beams_option(model: &SolidModel) -> Result<()> {
+    for (i, c) in model.constraints().iter().enumerate() {
+        if let Constraint::Cyclic { options, .. } = c {
+            if !options.beams {
+                continue;
+            }
+            if !options.shells {
+                return Err(cyclic_error(format!(
+                    "constraint {i}: the beams option qualifies the shells option of the cyclic constraint (ADR 0595)"
+                )));
+            }
+            if options.interpolation.is_some() || options.axis_nodes {
+                return Err(cyclic_error(format!(
+                    "constraint {i}: Beam2 in the cyclic constraint (ADR 0595) is not taken with interpolated \
+                     boundaries or nodes on the axis"
+                )));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// ADR 0744 D2: Beam2 is taken by a cyclic constraint with the shells option alone, and, as with the beams option (ADR 0595
+/// D1), not with interpolated boundaries or nodes on the axis. A no-op for a model without a Beam2 block.
 pub(crate) fn check_cyclic_beam_boundaries(model: &SolidModel) -> Result<()> {
     if !model.mesh().blocks().iter().any(|b| b.kind() == ElementKind::Beam2) {
         return Ok(());
@@ -226,6 +251,9 @@ pub fn boundary(model: &SolidModel, constraint: usize) -> Result<CyclicBoundary>
             "sectors",
             format!("{sectors} sectors: a cyclic rotor has at least 2"),
         ));
+    }
+    if options.beams {
+        check_beams_option(model)?;
     }
     let mesh = model.mesh();
     // ADR 0556 D1: with shells the boundaries are node sets, and the extensions of ADR 0456 are not taken.
@@ -817,6 +845,7 @@ fn number_of_sectors(model: &SolidModel, ci: usize) -> usize {
 /// of a path that takes them on solid elements and [`crate::mat_ortho::check_cyclic_axes`], else
 /// [`SolidModel::check_supported`] as before. Returns whether the model has either material.
 fn check_cyclic_model(model: &SolidModel) -> Result<bool> {
+    check_beams_option(model)?;
     if crate::mat_ortho::uses_point_materials(model) {
         model.check_supported(crate::model::ElementScope::SolidsMaterials)?;
         crate::mat_ortho::check_cyclic_axes(model)?;
@@ -1198,7 +1227,7 @@ pub fn full_rotor(model: &SolidModel) -> Result<FullRotor> {
     }
     let mesh = model.mesh();
     let shells = shells_opted_in(model);
-    // ADR 0799 D2: with the shells option Beam2 blocks are taken and split.
+    // ADR 0799 D2: with the shells option Beam2 blocks are taken and split (the full_rotor_beams option has no effect).
     let split_beams = shells;
     for (b, block) in mesh.blocks().iter().enumerate() {
         let shell = matches!(block.kind(), ElementKind::Shell4 | ElementKind::Shell3);

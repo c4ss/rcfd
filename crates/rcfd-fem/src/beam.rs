@@ -1012,6 +1012,7 @@ fn element_line_load(model: &SolidModel, element: usize, section: &BeamSection, 
             | Load::NodalMoment { .. }
             | Load::ShellPressure { .. }
             | Load::ShellPressureAngleWeighted { .. }
+            | Load::ShellPressureCurvature { .. }
             | Load::Traction { .. }
             | Load::Pressure { .. }
             | Load::Centrifugal { .. }

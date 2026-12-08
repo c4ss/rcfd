@@ -6,6 +6,7 @@
 //! a non-finite value or a refused call is a miss.
 
 use rcfd_fem::builders::hex_box;
+use rcfd_fem::damped::{damped_modes, DampedOptions};
 use rcfd_fem::harmonic::HarmonicLoad;
 use rcfd_fem::harmonic_direct::{DirectHarmonic, DirectHarmonicOptions, LossFactor};
 use rcfd_fem::mat_hyper;
@@ -179,6 +180,14 @@ fn order_free(a: &[C64], b: &[C64]) -> f64 {
     f64::INFINITY
 }
 
+/// The positional measure of ADR 0555 L8m (a record here).
+fn positional(a: &[C64], b: &[C64]) -> f64 {
+    if a.len() != b.len() || a.is_empty() {
+        return f64::INFINITY;
+    }
+    a.iter().zip(b).map(|(x, y)| dist(x, y)).fold(0.0f64, f64::max)
+}
+
 /// Relative difference of two complex responses, `max_j |x_j - y_j| / max_j |y_j|`.
 fn response_rel(xre: &[f64], xim: &[f64], yre: &[f64], yim: &[f64]) -> f64 {
     if xre.len() != yre.len() || xre.is_empty() {
@@ -314,6 +323,48 @@ fn q0_the_order_free_measure_corrected() {
 }
 
 // ----------------------------------------------------------------------------------------------- D: damped modes
+
+fn damped_options(tip: f64) -> DampedOptions {
+    let mut d = DampedOptions::new(4);
+    d.loss_factors.push(("root".to_string(), LossFactor::Constant(0.02)));
+    d.loss_factors.push(("tip".to_string(), LossFactor::Constant(tip)));
+    d
+}
+
+#[test]
+fn d0_d1_d1n_d1r_two_material_damped_roots_order_free() {
+    let mut c = Checks::new();
+    let a = damped_modes(&hyper_pair(), &damped_options(0.05));
+    let b = damped_modes(&twin_pair(), &damped_options(0.05));
+    let ra = a.as_ref().map(|r| r.roots.clone()).unwrap_or_default();
+    let rb = b.as_ref().map(|r| r.roots.clone()).unwrap_or_default();
+    c.holds(
+        "D0 both Ok, equal non-zero root counts",
+        a.is_ok() && b.is_ok() && !ra.is_empty() && ra.len() == rb.len(),
+        &format!(
+            "{} / {} ({:?})",
+            ra.len(),
+            rb.len(),
+            a.as_ref().err().or(b.as_ref().err()).map(|e| e.to_string())
+        ),
+    );
+    for (k, (x, y)) in ra.iter().zip(&rb).enumerate() {
+        println!(
+            "D (record) root {k}: hyperelastic {:e} {:+e}i, twin {:e} {:+e}i",
+            x.re, x.im, y.re, y.im
+        );
+    }
+    c.at_most(
+        "D1 damped-mode roots, order-free worst relative",
+        order_free(&ra, &rb),
+        1e-10,
+    );
+    let n = damped_modes(&twin_pair(), &damped_options(0.06));
+    let rn = n.as_ref().map(|r| r.roots.clone()).unwrap_or_default();
+    c.at_least("D1n against the twin with tip at 0.06", order_free(&ra, &rn), 1e-6);
+    println!("D1r (record) positional measure: {:e}", positional(&ra, &rb));
+    c.finish();
+}
 
 // ----------------------------------------------------------------------------------------------- H: direct harmonic
 

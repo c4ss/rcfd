@@ -9,6 +9,7 @@ use rcfd_fem::assemble::stiffness;
 use rcfd_fem::buckling::{factors, BucklingOptions};
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::constraint::Prescribed;
+use rcfd_fem::element::ElementMatrix;
 use rcfd_fem::geometric::{prestressed_modes, Prestress};
 use rcfd_fem::material::{isotropic_elasticity, PointContext};
 use rcfd_fem::modal::{modal_analysis_with, ModalOptions};
@@ -17,7 +18,10 @@ use rcfd_fem::nonlinear::{
     add_triplets, initial_states, internal_force, solve, solve_with, tangent, Contribution, DriverExtensions, LoadStep,
     NewtonOptions, NonlinearResult, StepControl,
 };
-use rcfd_fem::shell::section_of;
+use rcfd_fem::shell::{
+    self, element_stiffness, element_stiffness_section, homogeneous_section, section_of, SectionStiffness,
+    ShearStiffness, ShellOptions,
+};
 use rcfd_fem::solve::{solve_static, solve_static_with, CgPreconditioner, StaticOptions, StaticSolver};
 use rcfd_fem::transient::{Integrator, TransientOptions};
 use rcfd_fem::{BlockProperty, Constraint, ElementKind, FemError, Load, Material, Ply, SolidMesh, SolidModel};
@@ -722,6 +726,91 @@ fn entries(
 }
 
 // ------------------------------------------------------------------------------------------------- H1 to H3
+
+fn kbits(k: &ElementMatrix) -> Vec<u64> {
+    bits(k.values())
+}
+
+#[test]
+fn h1_to_h3_section_hook() {
+    let mut c = Checks::new();
+    let mat = iso();
+    let t = 0.01;
+    let hs = homogeneous_section(&mat, t);
+    let via = section_of(&BlockProperty::shell(t).unwrap(), &mat).unwrap();
+    c.holds("H1 section_of(Shell) = homogeneous_section", via == hs, "");
+    let flat = [
+        [0.0, 0.0, 0.0],
+        [0.0625, 0.0, 0.0],
+        [0.0625, 0.0625, 0.0],
+        [0.0, 0.0625, 0.0],
+    ];
+    let warped = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.01], [1.0, 1.0, 0.0], [0.0, 1.0, 0.01]];
+    for (name, coords) in [("plate element 0", flat), ("warped facet", warped)] {
+        let a = element_stiffness(&coords, t, &mat).unwrap();
+        let b = element_stiffness_section(&coords, &hs, ShellOptions::default()).unwrap();
+        c.holds(&format!("H1 {name}"), kbits(&a) == kbits(&b), "bit-equal");
+    }
+    // H2: the coupling path on the unit square.
+    let square = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 1.0, 0.0], [0.0, 1.0, 0.0]];
+    let bmat = [[1.0, 2.0, 3.0], [2.0, 5.0, 4.0], [3.0, 4.0, 6.0]].map(|r| r.map(|v| v * 1e5));
+    let coupled = SectionStiffness::new(hs.membrane, Some(bmat), hs.bending, hs.shear, hs.drilling);
+    let k = element_stiffness_section(&square, &coupled, ShellOptions::default()).unwrap();
+    let kv = k.values();
+    let quad = |x: &[f64], y: &[f64]| -> f64 {
+        let mut s = 0.0;
+        for i in 0..24 {
+            for j in 0..24 {
+                s += x[i] * kv[i * 24 + j] * y[j];
+            }
+        }
+        s
+    };
+    let (eps, kappa) = (1e-3, 2e-3);
+    let mut ua = vec![0.0; 24];
+    let mut ua2 = vec![0.0; 24];
+    let mut ub = vec![0.0; 24];
+    for (i, x) in square.iter().enumerate() {
+        ua[6 * i] = eps * x[0];
+        ua2[6 * i + 1] = eps * x[1];
+        ub[6 * i + 4] = kappa * x[0];
+    }
+    for (name, u, expect) in [
+        ("B_00", &ua, eps * kappa * bmat[0][0]),
+        ("B_10", &ua2, eps * kappa * bmat[1][0]),
+    ] {
+        let got = quad(u, &ub);
+        c.at_most(
+            &format!("H2 u_A^T K u_B against area eps kappa {name}"),
+            (got / expect - 1.0).abs(),
+            1e-12,
+        );
+    }
+    // H3: the matrix shear path with H = ds I.
+    let ds = match hs.shear {
+        ShearStiffness::Isotropic(v) => v,
+        _ => unreachable!(),
+    };
+    let m = SectionStiffness::new(
+        hs.membrane,
+        None,
+        hs.bending,
+        ShearStiffness::Matrix([[ds, 0.0], [0.0, ds]]),
+        hs.drilling,
+    );
+    let k1 = element_stiffness_section(&warped, &m, ShellOptions::default()).unwrap();
+    let k2 = element_stiffness_section(&warped, &hs, ShellOptions::default()).unwrap();
+    let max2 = k2.values().iter().map(|v| v.abs()).fold(0.0, f64::max);
+    let diff = k1
+        .values()
+        .iter()
+        .zip(k2.values())
+        .map(|(a, b)| (a - b).abs())
+        .fold(0.0, f64::max);
+    c.at_most("H3 matrix shear = isotropic shear", diff / max2, 1e-14);
+    let _ = shell::DRILLING_FACTOR;
+    c.finish();
+}
 
 #[test]
 fn extra_contribution_called_once_per_iterate() {

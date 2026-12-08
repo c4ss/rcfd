@@ -1,16 +1,13 @@
 //! F-484 (ADR 0383): Hex20 face loads through the model path. Checks A1 to A7, K1, K2a, K2b and the negative controls N1 to
 //! N3 of the registration (A8 is `rcfd-api`'s `baseline_hashes`).
 
-use rcfd_core::vec3::{norm, Vec3};
+use rcfd_core::vec3::{cross, norm, sub, Vec3};
 use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10, BOX_FACES};
-use rcfd_fem::hex20::{upgrade_to_hex20, upgrade_to_hex20_mapped};
+use rcfd_fem::hex20::{self, pressure_loads, traction_loads, upgrade_to_hex20, upgrade_to_hex20_mapped};
 use rcfd_fem::loads::{face_rule, face_shape_functions, nodal_load_vector};
 use rcfd_fem::mesh::FaceRef;
 use rcfd_fem::{Load, Material, SolidMesh, SolidModel};
 use std::f64::consts::PI;
-mod common;
-use common::pressure_loads;
-use common::traction_loads;
 
 const P: f64 = 1.3e5;
 const T: Vec3 = [2.0e4, -3.5e4, 1.1e4];
@@ -78,6 +75,20 @@ fn mesh_c() -> SolidMesh {
     upgrade_to_hex20_mapped(&base, polar_warp).unwrap().0
 }
 
+/// Set-up F (every face a parallelogram).
+fn mesh_f() -> SolidMesh {
+    let base = hex_box([0.0; 3], [1.0; 3], [2, 1, 1]).unwrap();
+    upgrade_to_hex20_mapped(&base, |x| {
+        [
+            x[0] + 0.3 * x[1] + 0.1 * x[2],
+            0.9 * x[1] + 0.2 * x[2],
+            1.1 * x[2] + 0.05 * x[0],
+        ]
+    })
+    .unwrap()
+    .0
+}
+
 /// The same mesh with every node moved by `map`.
 fn rebuild(mesh: &SolidMesh, map: impl Fn(Vec3) -> Vec3) -> SolidMesh {
     let mut out = SolidMesh::new(mesh.nodes().iter().map(|&x| map(x)).collect()).unwrap();
@@ -128,6 +139,10 @@ fn all_faces(mesh: &SolidMesh) -> Vec<FaceRef> {
 
 fn coords(mesh: &SolidMesh, f: FaceRef) -> Vec<Vec3> {
     mesh.face_nodes(f).iter().map(|&n| mesh.nodes()[n]).collect()
+}
+
+fn rel(a: Vec3, b: Vec3) -> f64 {
+    norm(sub(a, b)) / norm(b)
 }
 
 /// Model path against the per-node forces of `hex20` (A1 or A2) for every box-face set; returns the vectors of the model.
@@ -214,6 +229,56 @@ fn a1_a2_k2_n1_n3_model_loads_equal_hex20_per_node_forces() {
     let i = g.iter().position(|&v| v != 0.0).unwrap();
     g[i] = f64::from_bits(g[i].to_bits() + 1);
     ch.equals("N1 one ulp seen", differing_bits(&f, &g), 1);
+    ch.finish();
+}
+
+#[test]
+fn a3_to_a5_k1_face_area_of_8_node_faces() {
+    let mut ch = Checks::new();
+    for (tag, mesh) in [("B", mesh_b()), ("C", mesh_c())] {
+        let (mut e3, mut e4) = (0.0f64, 0.0f64);
+        let faces = all_faces(&mesh);
+        for &f in &faces {
+            let x = coords(&mesh, f);
+            assert_eq!(x.len(), 8);
+            let a_h = hex20::face_area(&x).unwrap();
+            e3 = e3.max((mesh.face_area(f) - a_h).abs() / a_h);
+            let mut a_ref = [0.0; 3];
+            for (uv, w) in hex20::face_rule() {
+                let (_, d) = hex20::face_shape_functions(uv);
+                let (mut xu, mut xv) = ([0.0; 3], [0.0; 3]);
+                for (xa, da) in x.iter().zip(&d) {
+                    for i in 0..3 {
+                        xu[i] += xa[i] * da[0];
+                        xv[i] += xa[i] * da[1];
+                    }
+                }
+                let c = cross(xu, xv);
+                for i in 0..3 {
+                    a_ref[i] += w * c[i];
+                }
+            }
+            e4 = e4.max(rel(mesh.face_area_vector(f), a_ref));
+        }
+        ch.at_most(&format!("A3 {tag} face_area vs hex20::face_area"), e3, 1e-15);
+        ch.at_most(&format!("A4 {tag} face_area_vector vs 3 x 3 Gauss"), e4, 1e-15);
+        ch.holds(
+            &format!("A5 {tag} no panic"),
+            true,
+            &format!("{} faces of 8 nodes", faces.len()),
+        );
+    }
+    let mesh = mesh_f();
+    let (mut ev, mut ea) = (0.0f64, 0.0f64);
+    for f in all_faces(&mesh) {
+        let x = coords(&mesh, f);
+        let c = cross(sub(x[2], x[0]), sub(x[3], x[1]));
+        let exact = [c[0] / 2.0, c[1] / 2.0, c[2] / 2.0];
+        ev = ev.max(rel(mesh.face_area_vector(f), exact));
+        ea = ea.max((mesh.face_area(f) - norm(exact)).abs() / norm(exact));
+    }
+    ch.at_most("K1 F area vector vs diagonals", ev, 1e-14);
+    ch.at_most("K1 F area vs diagonals", ea, 1e-14);
     ch.finish();
 }
 
