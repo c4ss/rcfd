@@ -9,9 +9,11 @@
 
 use rcfd_api::case::Case;
 use rcfd_api::sim::Simulation;
+use rcfd_core::vec3::{self, Vec3};
 use rcfd_fv::convection::{ConvScheme, TvdLimiter};
 use serde_json::{json, Value};
 use std::f64::consts::PI;
+use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 const R_HUB: f64 = 0.124;
@@ -56,6 +58,7 @@ fn list(rows: &[Vec<f64>], f: impl Fn(&[f64]) -> f64) -> String {
 
 type Counts = (usize, usize, usize, usize, usize, usize, usize);
 const F3: Counts = (6, 12, 6, 8, 3, 10, 5);
+const F2: Counts = (8, 17, 8, 11, 4, 15, 7);
 
 fn mesh_toml(c: Counts, blade: bool) -> String {
     let rows = sections();
@@ -179,12 +182,45 @@ fn functionals(sim: &Simulation) -> (f64, f64) {
     )
 }
 
+fn speed_change(a: &[Vec3], b: &[Vec3]) -> Vec<f64> {
+    a.iter().zip(b).map(|(x, y)| vec3::norm(vec3::sub(*x, *y))).collect()
+}
+
+fn l2(v: &[f64]) -> f64 {
+    v.iter().map(|x| x * x).sum::<f64>().sqrt()
+}
+
+fn median(mut v: Vec<f64>) -> f64 {
+    v.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    if v.is_empty() {
+        f64::NAN
+    } else {
+        v[v.len() / 2]
+    }
+}
+
+fn rz(sim: &Simulation, c: usize) -> (f64, f64) {
+    let x = sim.geom.mesh.cell_centres()[c];
+    (x[0].hypot(x[1]), x[2])
+}
+
+/// The `n` cells with the largest values of `d`, largest first.
+fn top(d: &[f64], n: usize) -> Vec<usize> {
+    let mut idx: Vec<usize> = (0..d.len()).collect();
+    idx.sort_by(|a, b| d[*b].partial_cmp(&d[*a]).unwrap_or(std::cmp::Ordering::Equal));
+    idx.truncate(n);
+    idx
+}
+
 // ---------------------------------------------------------------- arms (ADR 0180, fixed before any run)
 
 const N0: usize = 1000;
 const N1: usize = 2000;
+const W: usize = 500;
 const FLOOR_T: f64 = 0.002;
 const FLOOR_P: f64 = 0.005;
+const T_MEAS: f64 = 2.142;
+const P_MEAS: f64 = 126.5;
 
 fn scheme_of(arm: &str) -> (ConvScheme, &'static str) {
     match arm {
@@ -195,10 +231,218 @@ fn scheme_of(arm: &str) -> (ConvScheme, &'static str) {
     }
 }
 
+type Captured = Arc<Mutex<Vec<(usize, Vec<f64>, Vec<Vec3>)>>>;
+
+/// Record K (report only): kappa_f = psi g_U . (x_f - x_U) / (phi_D - phi_U) of the Barth-Jespersen `linear_upwind` face
+/// value, from the limited gradients the kernel used in this iteration (captured by the hook, left unchanged).
+fn record_k(sim: &Simulation, flux: &[f64], cap: &[(usize, Vec<f64>, Vec<Vec3>)], hot: &[usize]) -> Value {
+    let g = &sim.geom;
+    let mesh = &g.mesh;
+    let (own, nei) = (mesh.owner(), mesh.neighbour());
+    let (cc, cf) = (mesh.cell_centres(), mesh.face_centres());
+    let mut is_hot = vec![false; mesh.n_cells()];
+    for &c in hot {
+        is_hot[c] = true;
+    }
+    // counts: [n, kappa > 1/2, kappa > 1, kappa < 0] over all faces and over the hot cells' faces
+    let (mut all, mut hotc) = ([0usize; 4], [0usize; 4]);
+    for (_k, cells, grad) in cap {
+        for f in 0..g.n_internal {
+            let (o, n) = (own[f], nei[f]);
+            let (u, d) = if flux[f] >= 0.0 { (o, n) } else { (n, o) };
+            let diff = cells[d] - cells[u];
+            if diff.abs() <= 1e-3 {
+                continue;
+            }
+            let kappa = vec3::dot(grad[u], vec3::sub(cf[f], cc[u])) / diff;
+            let flags = [true, kappa > 0.5, kappa > 1.0, kappa < 0.0];
+            for (i, fl) in flags.iter().enumerate() {
+                if *fl {
+                    all[i] += 1;
+                    if is_hot[o] || is_hot[n] {
+                        hotc[i] += 1;
+                    }
+                }
+            }
+        }
+    }
+    let share = |c: [usize; 4], i: usize| c[i] as f64 / c[0].max(1) as f64;
+    json!({
+        "components": cap.len(),
+        "all_faces": {"n": all[0], "gt_half": share(all, 1), "gt_one": share(all, 2), "lt_zero": share(all, 3)},
+        "top20_faces": {"n": hotc[0], "gt_half": share(hotc, 1), "gt_one": share(hotc, 2), "lt_zero": share(hotc, 3)},
+        "QK": share(hotc, 2) > share(all, 2),
+    })
+}
+
+fn arm_run(arm: &str, mesh_id: &str, budget_s: f64) -> Value {
+    let t0 = Instant::now();
+    let id = format!("{arm}-{mesh_id}");
+    let (scheme, case_value) = scheme_of(arm);
+    let mut sim = sim_for(if mesh_id == "B3" { F3 } else { F2 }, None);
+    let n = sim.geom.mesh.n_cells();
+    let mut hist: Vec<(f64, f64)> = Vec::new();
+    let mut f_ref: Vec<(f64, f64)> = Vec::new();
+    let mut prev = sim.velocity().values.clone();
+    let (mut du_switch, mut f_switch) = (f64::NAN, (f64::NAN, f64::NAN));
+    let mut k_rec = Value::Null;
+    let mut d_prev_switch: Vec<f64> = Vec::new();
+    let (mut reached, mut stopped, mut budget_hit) = (None, None, false);
+    for it in 1..=(N0 + N1) {
+        if it == N0 + 1 {
+            let d = speed_change(&sim.velocity().values, &prev);
+            du_switch = l2(&d);
+            d_prev_switch = d;
+            f_switch = functionals(&sim);
+            sim.simple_solver_mut().unwrap().settings.convection = scheme;
+        }
+        // record K: hook on in iteration N0 only (B3), reading the limited gradient without changing it
+        let cap: Captured = Arc::new(Mutex::new(Vec::new()));
+        let mut flux_k: Vec<f64> = Vec::new();
+        if it == N0 && mesh_id == "B3" {
+            let s = sim.simple_solver_mut().unwrap();
+            flux_k = match &s.conv_flux_offset {
+                Some(o) => s.phi.iter().zip(o).map(|(p, o)| p - o).collect(),
+                None => s.phi.clone(),
+            };
+            let c2 = cap.clone();
+            s.conv_gradient_hook = Some(Box::new(move |k, cells, _b, v| {
+                c2.lock().unwrap().push((k, cells.to_vec(), v.to_vec()));
+            }));
+        }
+        prev = sim.velocity().values.clone();
+        let st = sim.step();
+        if it == N0 && mesh_id == "B3" {
+            sim.simple_solver_mut().unwrap().conv_gradient_hook = None;
+            let d = speed_change(&sim.velocity().values, &prev);
+            let hot = top(&d, 20);
+            k_rec = record_k(&sim, &flux_k, &cap.lock().unwrap(), &hot);
+            println!("W49Q {id} record K {k_rec}");
+        }
+        hist.push((st.res_u, st.res_p));
+        if it > N0 - W && it <= N0 {
+            f_ref.push(functionals(&sim));
+        }
+        if it > N0 && reached.is_none() && st.res_u < 1e-5 && st.res_p < 1e-5 {
+            reached = Some(it);
+        }
+        if !(st.res_u.is_finite() && st.continuity.is_finite()) || sim.steady_divergence().is_some() {
+            stopped = Some(it);
+            println!("W49Q {id} STOP at {it}");
+            break;
+        }
+        if t0.elapsed().as_secs_f64() > budget_s {
+            budget_hit = true;
+            stopped = Some(it);
+            println!("W49Q {id} BUDGET HIT at {it}");
+            break;
+        }
+        if it % 250 == 0 {
+            let f = functionals(&sim);
+            println!(
+                "W49Q {id} it {it}: res_u {:.3e} res_p {:.3e} torque {:.4} dpts {:.3} ({:.1} s)",
+                st.res_u,
+                st.res_p,
+                f.0,
+                f.1,
+                t0.elapsed().as_secs_f64()
+            );
+        }
+    }
+    let nh = hist.len();
+    let win = |a: usize, b: usize| -> (f64, f64) {
+        let (a, b) = (a.min(nh), b.min(nh));
+        (
+            median(hist[a..b].iter().map(|h| h.0).collect()),
+            median(hist[a..b].iter().map(|h| h.1).collect()),
+        )
+    };
+    let ref_res = win(N0 - W, N0);
+    let arm_res = win(nh.saturating_sub(W).max(N0), nh);
+    let d_end = speed_change(&sim.velocity().values, &prev);
+    let du_end = l2(&d_end);
+    let rho_du = du_end / du_switch;
+    let rho_med = (arm_res.0 / ref_res.0).max(arm_res.1 / ref_res.1);
+    let f_end = functionals(&sim);
+    let t_mean = f_ref.iter().map(|f| f.0).sum::<f64>() / f_ref.len().max(1) as f64;
+    let p_mean = f_ref.iter().map(|f| f.1).sum::<f64>() / f_ref.len().max(1) as f64;
+    let d_t = (f_end.0 - t_mean).abs() / t_mean.abs();
+    let d_p = (f_end.1 - p_mean).abs() / p_mean.abs();
+    let converged = sim.is_converged();
+    let ok = stopped.is_none();
+    let top_end: Vec<Value> = top(&d_end, 5)
+        .into_iter()
+        .map(|c| {
+            let (r, z) = rz(&sim, c);
+            json!({"cell": c, "du": d_end[c], "r": r, "z": z})
+        })
+        .collect();
+    let top_switch: Vec<usize> = if d_prev_switch.is_empty() {
+        Vec::new()
+    } else {
+        top(&d_prev_switch, 5)
+    };
+    let last_res = hist.last().copied().unwrap_or((f64::NAN, f64::NAN));
+    let rec = json!({
+        "adr": "0180", "arm": arm, "id": id, "mesh": mesh_id, "n_cells": n, "case_value": case_value,
+        "ref_median_res_u": ref_res.0, "ref_median_res_p": ref_res.1,
+        "arm_median_res_u": arm_res.0, "arm_median_res_p": arm_res.1,
+        "end_res_u": last_res.0, "end_res_p": last_res.1,
+        "res_nut_end": sim.monitors.last("res_nut").unwrap_or(f64::NAN),
+        "rho_med": rho_med, "du_switch": du_switch, "du_end": du_end, "rho_du": rho_du,
+        "reached": reached, "stopped": stopped, "budget_hit": budget_hit, "is_converged_end": converged,
+        "torque_switch": f_switch.0, "dpts_switch": f_switch.1, "torque_end": f_end.0, "dpts_end": f_end.1,
+        "torque_ref_mean": t_mean, "dpts_ref_mean": p_mean, "d_torque": d_t, "d_dpts": d_p,
+        "torque_vs_nh3": (f_end.0 - 1.9144) / 1.9144, "dpts_vs_nh3": (f_end.1 - 45.753) / 45.753,
+        "torque_gap_measured": (f_end.0 - T_MEAS) / T_MEAS, "dpts_gap_measured": (f_end.1 - P_MEAS) / P_MEAS,
+        "top5_end": top_end, "top5_switch": top_switch, "record_k": k_rec,
+        "limits": {"C1": ok && reached.is_some(), "C2": ok && converged, "C3": ok && rho_du <= 0.01},
+        "seconds": t0.elapsed().as_secs_f64(),
+    });
+    println!("W49Q {id} RESULT {}", serde_json::to_string(&rec).unwrap());
+    println!(
+        "W49Q {id} reached {reached:?} conv {converged} rho_med {rho_med:.3e} rho_du {rho_du:.3e} torque {:.4} (ref mean {t_mean:.4}, D {d_t:.4}) dpts {:.3} (ref mean {p_mean:.3}, D {d_p:.4}); limits {}",
+        f_end.0,
+        f_end.1,
+        rec["limits"]
+    );
+    if let Ok(dir) = std::env::var("W49Q_OUT") {
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = std::path::Path::new(&dir).join(format!("{id}.json"));
+        std::fs::write(p, serde_json::to_string_pretty(&rec).unwrap()).unwrap();
+    }
+    if mesh_id == "B3" {
+        let (u, p, t) = (ref_res.0, ref_res.1, f_switch.0);
+        assert!(
+            n == 4920
+                && format!("{u:.3e}") == "1.089e-3"
+                && format!("{p:.2e}") == "4.87e-4"
+                && format!("{t:.4}") == "1.9177",
+            "V1 failed: n {n} median res_u {u:.3e} res_p {p:.2e} torque {t:.4}"
+        );
+    } else {
+        let (u, p) = (ref_res.0, ref_res.1);
+        assert!(
+            n == 13627
+                && format!("{u:.3e}") == "1.004e-3"
+                && format!("{p:.2e}") == "6.23e-4"
+                && format!("{t_mean:.4}") == "2.0308"
+                && format!("{p_mean:.3}") == "63.860",
+            "V2 failed: n {n} median res_u {u:.3e} res_p {p:.2e} torque mean {t_mean:.4} dpts mean {p_mean:.3}"
+        );
+    }
+    rec
+}
+
 fn read(id: &str) -> Value {
     let dir = std::env::var("W49Q_OUT").expect("W49Q_OUT");
     let p = std::path::Path::new(&dir).join(format!("{id}.json"));
     serde_json::from_str(&std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()))).unwrap()
+}
+
+fn assert_limits(r: &Value, keys: &[&str]) {
+    let missed: Vec<&&str> = keys.iter().filter(|k| r["limits"][**k] != json!(true)).collect();
+    assert!(missed.is_empty(), "{}: missed {missed:?}", r["id"]);
 }
 
 /// RN and RS of an arm from its B3 and B2 records (ADR 0180).
@@ -241,7 +485,55 @@ fn accepted(arm: &str) -> bool {
 
 // B3 arms (Q1, Q3 B3 part, Q4); budget 10 min each.
 
+#[test]
+#[ignore = "known miss (ADR 0180 Q1: C1, C2, C3): T-MM on B3 keeps a cycle at the hub cells r 0.125, z 0.13-0.17 (rho_med 2.20, rho_du 0.85, res_u 2.2e-3) (about 2 min in release; budget 10 min)"]
+fn t_mm_b3_known_miss() {
+    let r = arm_run("T-MM", "B3", 600.0);
+    assert_limits(&r, &["C1", "C2", "C3"]);
+}
+
+#[test]
+#[ignore = "known miss (ADR 0180 Q3: C1, C2, C3): T-VA on B3 falls to res_u 4.5e-4 and keeps a cycle at the shroud tip-layer cells z 0.12 (rho_med 0.52, rho_du 0.31) (about 2 min in release; budget 10 min)"]
+fn t_va_b3_known_miss() {
+    let r = arm_run("T-VA", "B3", 600.0);
+    assert_limits(&r, &["C1", "C2", "C3"]);
+}
+
+/// Q4 predicts that T-VL misses C3 on B3; the test asserts the acceptance limits of the arm, as for the others.
+#[test]
+#[ignore = "known miss (ADR 0180 C1, C2, C3; Q4 held): T-VL on B3 keeps a 3-5 m/s cycle at the hub cells r 0.126, z 0.10-0.12 (rho_med 4.88, rho_du 3.39) (about 2 min in release; budget 10 min)"]
+fn t_vl_b3_known_miss() {
+    let r = arm_run("T-VL", "B3", 600.0);
+    assert_limits(&r, &["C1", "C2", "C3"]);
+}
+
 // B2 arms (held out: run only after the three B3 records are committed); budget 30 min each. Each also checks RN.
+
+fn b2_arm(arm: &str) {
+    let r = arm_run(arm, "B2", 1800.0);
+    let (rn, rs, _) = refinement(arm);
+    println!("W49Q {arm} RN {rn} RS {rs:?}");
+    assert_limits(&r, &["C1", "C2", "C3"]);
+    assert!(rn, "{arm}: RN missed");
+}
+
+#[test]
+#[ignore = "known miss (ADR 0180 Q2: C1, C2, C3, RN): T-MM on B2 cycles at the hub cells z 0.17 (rho_du 1.41); D_T 0.0073 -> 0.0139 grows (about 5 min in release; budget 30 min; needs T-MM-B3 in W49Q_OUT)"]
+fn t_mm_b2_known_miss() {
+    b2_arm("T-MM");
+}
+
+#[test]
+#[ignore = "known miss (ADR 0180 Q3: C1, C2, C3, RN): T-VA on B2 cycles at the hub cells z 0.17 (rho_du 1.48); D_T 0.0035 -> 0.0117 grows (about 5 min in release; budget 30 min; needs T-VA-B3 in W49Q_OUT)"]
+fn t_va_b2_known_miss() {
+    b2_arm("T-VA");
+}
+
+#[test]
+#[ignore = "known miss (ADR 0180 C1, C2, C3; RN met on cycle samples): T-VL on B2 cycles at the hub cells z 0.17 (rho_du 1.39) (about 5 min in release; budget 30 min; needs T-VL-B3 in W49Q_OUT)"]
+fn t_vl_b2_known_miss() {
+    b2_arm("T-VL");
+}
 
 /// The choice rule: the least dissipative accepted arm, in the order T-VL, T-VA, T-MM.
 fn recommended() -> Option<&'static str> {
