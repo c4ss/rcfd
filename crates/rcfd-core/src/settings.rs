@@ -297,6 +297,18 @@ impl Schema {
         }
     }
 
+    fn type_name(&self) -> &'static str {
+        match &self.kind {
+            Kind::Bool { .. } => "boolean",
+            Kind::Int { .. } => "integer",
+            Kind::Float { .. } => "number",
+            Kind::Str { .. } | Kind::Enum { .. } => "string",
+            Kind::List(_) => "list",
+            Kind::Object(_) | Kind::Named(_) => "object",
+            Kind::Command(_) => "command",
+        }
+    }
+
     /// Export as a JSON Schema (draft 2020-12 subset) document.
     pub fn to_json_schema(&self) -> Value {
         let mut v = self.json_schema_node();
@@ -608,6 +620,11 @@ impl SettingsTree {
         }
         let pruned = hash_view(&self.schema, &self.data);
         fnv64(serde_json::to_string(&pruned).expect("serializable").as_bytes())
+    }
+
+    /// Short type name of the node at `path` (for UIs).
+    pub fn type_of(&self, path: &str) -> Result<&'static str> {
+        Ok(self.schema_at(path)?.type_name())
     }
 
     /// Schema node at `path` (named-object segments match any name).

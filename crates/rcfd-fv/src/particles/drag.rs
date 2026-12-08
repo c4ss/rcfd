@@ -138,3 +138,8 @@ pub fn step_particle(
 pub fn reflect(v: Vec3, n: Vec3, e: f64) -> Vec3 {
     sub(v, scale(n, (1.0 + e) * dot(v, n)))
 }
+
+/// Terminal velocity magnitude of the Stokes law in quiescent fluid, `d^2 (rho_p - rho_f) g / (18 mu)`.
+pub fn stokes_terminal_speed(d: f64, rho_p: f64, fl: Fluid, g: f64) -> f64 {
+    d * d * (rho_p - fl.rho) * g / (18.0 * fl.mu)
+}

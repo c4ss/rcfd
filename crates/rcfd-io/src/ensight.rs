@@ -347,6 +347,12 @@ fn variable_file(mesh: &Mesh, lay: &Layout, enc: Encoding, v: &Variable) -> Resu
     Ok(o.buf)
 }
 
+/// Number of cells written as `hexa8` and as `nfaced`.
+pub fn element_counts(mesh: &Mesh) -> (usize, usize) {
+    let l = layout(mesh);
+    (l.hexa.len(), l.poly.len())
+}
+
 /// Build all files in memory. `stem` names the files (`<stem>.case`, `<stem>.geo`, `<stem>.<variable>[.NNNN]`).
 pub fn build(mesh: &Mesh, stem: &str, enc: Encoding, steps: &[Step]) -> Result<Files> {
     safe_name("stem", stem)?;

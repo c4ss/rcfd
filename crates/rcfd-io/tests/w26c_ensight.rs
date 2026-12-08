@@ -242,6 +242,7 @@ fn x1_round_trip_hex_mesh_ascii_and_binary_transient() {
             ],
         })
         .collect();
+    assert_eq!(element_counts(&m), (nc, 0));
     for (enc, ascii, rel) in [(Encoding::Ascii, true, 1e-5), (Encoding::Binary, false, 1e-7)] {
         let f = build(&m, "run", enc, &steps).unwrap();
         let case = String::from_utf8(file(&f, "run.case").to_vec()).unwrap();
@@ -377,6 +378,7 @@ fn mixed_mesh() -> Mesh {
 #[test]
 fn x1_mixed_hex_and_polyhedral_mesh() {
     let m = mixed_mesh();
+    assert_eq!(element_counts(&m), (2, 1));
     let cs = [10.0, 20.0, 30.0];
     let cv = [[1.0, 2.0, 3.0], [4.0, 5.0, 6.0], [7.0, 8.0, 9.0]];
     let steps = [Step {

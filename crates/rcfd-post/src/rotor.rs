@@ -148,4 +148,9 @@ impl Rotor {
         let load = self.thrust * theta.cos() + self.torque * self.c0 / (self.omega * self.r_tip * self.r_tip);
         Ok(n as f64 * self.omega / (2.0 * std::f64::consts::PI * self.c0 * r) * j * load)
     }
+
+    /// Frequency of harmonic `m`, Hz.
+    pub fn harmonic_frequency(&self, m: usize) -> f64 {
+        (m * self.blades) as f64 * self.omega / (2.0 * std::f64::consts::PI)
+    }
 }

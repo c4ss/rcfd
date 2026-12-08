@@ -358,6 +358,86 @@ pub fn dataset_from_mesh(mesh: &Mesh, title: &str, fields: &[(&str, &[f64])]) ->
     })
 }
 
+/// Data set with the boundary faces of the named patches as one FETRIANGLE / FEQUADRILATERAL zone (faces with more
+/// than 4 nodes are refused). Face values are written cell-centred.
+pub fn dataset_from_patches(
+    mesh: &Mesh,
+    title: &str,
+    patches: &[&str],
+    face_fields: &[(&str, &[f64])],
+) -> Result<Dataset> {
+    let mut faces: Vec<usize> = Vec::new();
+    for pn in patches {
+        let p = mesh
+            .patch(pn)
+            .ok_or_else(|| Error::Mesh(format!("unknown patch '{pn}'")))?;
+        faces.extend(p.faces());
+    }
+    for (n, f) in face_fields {
+        if f.len() != mesh.n_faces() {
+            return Err(Error::Io(format!(
+                "face field '{n}' has {} values, the mesh has {} faces",
+                f.len(),
+                mesh.n_faces()
+            )));
+        }
+    }
+    if faces.is_empty() {
+        return Err(Error::Mesh("the selected patches have no faces".into()));
+    }
+    let max = faces.iter().map(|&f| mesh.face_points(f).len()).max().unwrap_or(0);
+    if max > 4 {
+        return Err(Error::Io(format!(
+            "a boundary face has {max} nodes; Tecplot FE surface zones hold triangles or quadrilaterals"
+        )));
+    }
+    let kind = if max == 3 {
+        ZoneKind::Triangle
+    } else {
+        ZoneKind::Quadrilateral
+    };
+    let mut remap: std::collections::HashMap<usize, usize> = std::collections::HashMap::new();
+    let mut pts: Vec<Vec3> = Vec::new();
+    let mut conn = Vec::new();
+    for &f in &faces {
+        let ids = mesh.face_points(f);
+        let mut row: Vec<usize> = ids
+            .iter()
+            .map(|&p| {
+                *remap.entry(p).or_insert_with(|| {
+                    pts.push(mesh.points()[p]);
+                    pts.len() - 1
+                })
+            })
+            .collect();
+        if kind == ZoneKind::Quadrilateral && row.len() == 3 {
+            row.push(row[2]);
+        }
+        conn.extend(row);
+    }
+    let mut variables = vec!["X".to_string(), "Y".to_string(), "Z".to_string()];
+    let mut data: Vec<Vec<f64>> = (0..3).map(|k| pts.iter().map(|p| p[k]).collect()).collect();
+    let mut locations = vec![Location::Nodal; 3];
+    for (n, f) in face_fields {
+        variables.push((*n).to_string());
+        data.push(faces.iter().map(|&i| f[i]).collect());
+        locations.push(Location::CellCentered);
+    }
+    Ok(Dataset {
+        title: title.to_string(),
+        variables,
+        zones: vec![Zone {
+            title: patches.join("+"),
+            kind,
+            n_nodes: pts.len(),
+            n_elems: faces.len(),
+            locations,
+            data,
+            connectivity: conn,
+        }],
+    })
+}
+
 /// Rebuild a mesh from a tetrahedron or brick zone whose first three variables are X, Y, Z (nodal). Degenerate
 /// bricks of the standard wedge and pyramid patterns are recognised; other degenerate bricks are errors.
 pub fn mesh_from_zone(ds: &Dataset, zone: usize) -> Result<Mesh> {
@@ -853,4 +933,25 @@ pub fn read_file(path: impl AsRef<std::path::Path>) -> Result<Dataset> {
     let path = path.as_ref();
     check_file_size(std::fs::metadata(path)?.len() as usize, "Tecplot")?;
     read(&std::fs::read(path)?).map_err(|e| Error::Io(format!("{}: {e}", path.display())))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rcfd_mesh::gen::{box_mesh, Grading};
+
+    #[test]
+    fn patch_zone_holds_the_patch_faces_and_their_values() {
+        let m = box_mesh([2, 2, 2], [1.0; 3], [Grading::Uniform; 3]).unwrap();
+        let fv: Vec<f64> = (0..m.n_faces()).map(|f| f as f64).collect();
+        let ds = dataset_from_patches(&m, "t", &["xmin"], &[("id", &fv)]).unwrap();
+        let z = &ds.zones[0];
+        let faces: Vec<usize> = m.patch("xmin").unwrap().faces().collect();
+        assert_eq!((z.kind, z.n_elems, z.n_nodes), (ZoneKind::Quadrilateral, 4, 9));
+        assert_eq!(z.data[3], faces.iter().map(|&f| f as f64).collect::<Vec<_>>());
+        assert!(z.data[0].iter().all(|&x| x == 0.0));
+        let back = read(write(&ds, Packing::Block).unwrap().as_bytes()).unwrap();
+        assert_eq!(back.zones[0].connectivity, z.connectivity);
+        assert!(dataset_from_patches(&m, "t", &["nope"], &[]).is_err());
+    }
 }

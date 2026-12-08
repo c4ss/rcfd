@@ -599,6 +599,11 @@ impl SpalartAllmaras {
         }
     }
 
+    /// Wall mode SaLaw: number of wall cells with a wall-normal first face (zero before the first sweep).
+    pub fn law_face_count(&self) -> usize {
+        self.law_faces.as_ref().map_or(0, Vec::len)
+    }
+
     /// Wall distance of every cell centre.
     pub fn wall_distance(&self) -> &[f64] {
         &self.wall_dist

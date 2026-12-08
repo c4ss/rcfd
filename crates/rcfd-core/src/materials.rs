@@ -55,6 +55,11 @@ impl PropertyLaw {
         }
     }
 
+    /// True when the value depends on temperature.
+    pub fn depends_on_temperature(&self) -> bool {
+        !matches!(self, PropertyLaw::Constant(_))
+    }
+
     /// Check that the law is usable: finite coefficients, positive reference data.
     pub fn validate(&self) -> Result<()> {
         let bad = |reason: &str| {
@@ -121,5 +126,7 @@ mod tests {
         let t = 2.0 * 273.15;
         let want = 1.716e-5 * 2f64.powf(1.5) * (273.15 + 110.4) / (t + 110.4);
         assert!((s.eval(t) - want).abs() < 1e-15 * want);
+        assert!(s.depends_on_temperature());
+        assert!(!PropertyLaw::Constant(1.0).depends_on_temperature());
     }
 }

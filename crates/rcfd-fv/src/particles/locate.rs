@@ -127,6 +127,11 @@ impl Locator {
         self.face_avg[f]
     }
 
+    /// Bounding box of a cell.
+    pub fn cell_bbox(&self, c: usize) -> (Vec3, Vec3) {
+        (self.lo[c], self.hi[c])
+    }
+
     /// Is `p` inside cell `c` (tetrahedral decomposition, relative tolerance `tol`)?
     pub fn contains(&self, c: usize, p: Vec3, tol: f64) -> bool {
         let m = &self.mesh;

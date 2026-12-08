@@ -257,6 +257,11 @@ impl AlgebraicSgs {
             wall,
         })
     }
+
+    /// Filter width of the cells.
+    pub fn filter_widths(&self) -> &[f64] {
+        &self.delta
+    }
 }
 
 /// Coefficient list of a subgrid model for the given values.

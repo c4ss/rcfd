@@ -849,6 +849,11 @@ impl PointCloud {
         Ok(PointCloud { points: pts })
     }
 
+    /// Cloud of the triangle centroids of a surface.
+    pub fn from_surface(s: &Surface) -> PointCloud {
+        PointCloud { points: s.centroids() }
+    }
+
     /// Sample a cell field with gradient reconstruction in the containing cell; `(values, inside)`, `NaN` outside.
     ///
     /// # Errors
