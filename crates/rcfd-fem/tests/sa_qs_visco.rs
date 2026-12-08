@@ -16,7 +16,10 @@ use rcfd_fem::mat_visco::shift_factor;
 use rcfd_fem::material::{PointContext, PronyTerm, TimeTemperatureShift};
 use rcfd_fem::modal::{modal_analysis, ModalOptions};
 use rcfd_fem::nl_transient::{Integrator as NlIntegrator, NlTransientOptions};
-use rcfd_fem::nonlinear::{solve_in_time_with, NewtonOptions, TimeHistory, TimeLoading, TimeSteppingOptions};
+use rcfd_fem::nonlinear::{
+    element_second_piola_kirchhoff, initial_states, solve_from_at, solve_in_time_with, NewtonOptions, TimeHistory,
+    TimeLoading, TimeSteppingOptions,
+};
 use rcfd_fem::transient::{LoadHistory, LoadTable, MotionHistory};
 use rcfd_fem::{Constraint, FemError, Material, SolidModel};
 use rcfd_linalg::CsrMatrix;
@@ -127,6 +130,10 @@ fn relaxation(w: &[f64], tau: &[f64], t: f64) -> f64 {
     einf + w.iter().zip(tau).map(|(wi, ti)| E0 * wi * (-t / ti).exp()).sum::<f64>()
 }
 
+fn ctx(t: f64, dt: f64) -> PointContext {
+    PointContext::new().with_time(t, dt).unwrap()
+}
+
 fn times(steps: usize, dt: f64) -> Vec<f64> {
     (1..=steps).map(|k| k as f64 * dt).collect()
 }
@@ -174,6 +181,20 @@ fn face_pattern(model: &SolidModel, total: f64) -> Vec<f64> {
 }
 
 /// The second Piola-Kirchhoff stresses at the points of element 0 (default context: the committed stress).
+fn stresses(model: &SolidModel, u: &[f64], state: &ElementState) -> Vec<[f64; 6]> {
+    let mesh = model.mesh();
+    let dofs = model.dof_map();
+    let nodes = mesh.element_nodes(0);
+    let coords: Vec<[f64; 3]> = nodes.iter().map(|&n| mesh.nodes()[n]).collect();
+    let ue: Vec<f64> = nodes
+        .iter()
+        .flat_map(|&n| (0..3).map(move |c| (n, c)))
+        .map(|(n, c)| u[dofs.equation(n, c).unwrap()])
+        .collect();
+    let material = &model.materials()[0].1;
+    element_second_piola_kirchhoff(mesh.element_kind(0), &coords, material, &ue, state).unwrap()
+}
+
 /// The committed `S_xx` of every point of the elements (ADR 0485 amendment 1, S1b): `Material::stress` at the committed
 /// strain with the committed state and the context `at` (no time increment).
 fn committed_sxx(material: &Material, states: &[ElementState], at: &PointContext) -> Vec<f64> {
@@ -219,11 +240,235 @@ fn flat_history(h: &TimeHistory) -> Vec<Vec<u64>> {
         .collect()
 }
 
+/// A loop of `solve_from_at` written here with the driver's time arithmetic: `with_time(0, 0)`, then `with_time(t_k, t_k -
+/// t_{k-1})`, the prescribed `u_x = value` at `xmax` written into the start, the load vector `load`.
+fn loop_of_solve_from_at(
+    model: &SolidModel,
+    value: f64,
+    load: &[f64],
+    ts: &[f64],
+    newton: &NewtonOptions,
+) -> Vec<Vec<u64>> {
+    let n = model.dof_map().n_equations();
+    let mut u = vec![0.0; n];
+    let pres: Vec<Prescribed> = if value != 0.0 {
+        set_x_equations(model, "xmax")
+            .into_iter()
+            .map(|(nd, _)| Prescribed::new(nd, 0, value))
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let eqs: Vec<usize> = set_x_equations(model, "xmax").into_iter().map(|(_, q)| q).collect();
+    let mut states = initial_states(model).unwrap();
+    let mut out = Vec::new();
+    let mut previous = 0.0;
+    for (k, &t) in std::iter::once(&0.0).chain(ts).enumerate() {
+        if value != 0.0 {
+            for &q in &eqs {
+                u[q] = value;
+            }
+        }
+        let p = if k == 0 { ctx(0.0, 0.0) } else { ctx(t, t - previous) };
+        let eq = solve_from_at(model, &pres, load, &u, &states, newton, &[], &p).unwrap();
+        u = eq.u;
+        states = eq.states;
+        out.push(flat(&u, &states, &eq.internal_force));
+        previous = t;
+    }
+    out
+}
+
 // ------------------------------------------------------------------------------------------------- R1t, C1t, C2t, Q2
 
 const EPS0: f64 = 1e-3;
+const W_SLS: f64 = 0.5;
+const TAU_SLS: f64 = 1.0;
+
+fn sls() -> Material {
+    equal(&[W_SLS], &[TAU_SLS], NU, None)
+}
+
+fn einf_sls() -> f64 {
+    E0 * (1.0 - W_SLS)
+}
+
+fn tauc_sls() -> f64 {
+    TAU_SLS * E0 / einf_sls()
+}
+
+fn creep_closed(sig0: f64, t: f64) -> f64 {
+    let einf = einf_sls();
+    sig0 * (1.0 / einf - (1.0 / einf - 1.0 / E0) * (-t / tauc_sls()).exp())
+}
+
+/// C1t: the largest relative error of `u_x(xmax)` over the step ends at `per` steps per `tau` to `5 tau_c`, one call.
+fn creep_by_driver(per: usize) -> f64 {
+    let model = cube(sls());
+    let sig0 = 1e-8 * einf_sls();
+    let loading = TimeLoading::default().load(LoadHistory::new(
+        face_pattern(&model, sig0),
+        LoadTable::constant(1.0, 0.0, 11.0).unwrap(),
+    ));
+    let dt = TAU_SLS / per as f64;
+    let steps = (5.0 * tauc_sls() / dt).round() as usize;
+    let h = solve_in_time_with(
+        &model,
+        &[],
+        &loading,
+        &times(steps, dt),
+        &TimeSteppingOptions::new(f64::INFINITY),
+    )
+    .unwrap();
+    let xmax = set_x_equations(&model, "xmax");
+    let mut worst: f64 = 0.0;
+    for s in &h.steps[1..] {
+        let eps = xmax.iter().map(|&(_, q)| s.u[q]).sum::<f64>() / 4.0;
+        let want = creep_closed(sig0, s.time);
+        worse(&mut worst, (eps - want).abs() / want);
+    }
+    worst
+}
+
+#[test]
+fn r1t_c1t_c2t_q2_relaxation_and_creep_by_one_call() {
+    let mut c = Checks::new();
+    // R1t: the strain step as a displacement history, 100 steps of 0.02 s, one call.
+    let model = cube(three());
+    let loading =
+        TimeLoading::default().motion(pull_history(&model, EPS0, LoadTable::constant(1.0, 0.0, 3.0).unwrap()));
+    let opts = TimeSteppingOptions::new(f64::INFINITY).newton(tight());
+    let h = solve_in_time_with(&model, &[], &loading, &times(100, 0.02), &opts).unwrap();
+    let mut worst: f64 = 0.0;
+    let mut count = 0;
+    for s in &h.steps {
+        let e = exx(&model, &s.u);
+        let want = e * relaxation(&W3, &TAU3, s.time);
+        for st in stresses(&model, &s.u, &s.states[0]) {
+            worse(&mut worst, (st[0] - want).abs() / (E0 * e));
+            count += 1;
+        }
+    }
+    c.holds("R1t set-up", count == 101 * 8, &format!("{count} point values"));
+    c.at_most(
+        "R1t relaxation of one element by the driver, three branches",
+        worst,
+        1e-10,
+    );
+
+    // C1t, C2t: the dead load as a load history.
+    let (e20, e40) = (creep_by_driver(20), creep_by_driver(40));
+    c.at_most("C1t creep of one element by the driver, 20 steps per tau", e20, 1e-3);
+    println!("C2t creep of one element by the driver, 40 steps per tau: {e40:.6e}");
+    c.at_least("C2t observed order", (e20 / e40).log2(), 1.9);
+
+    // Q2: the driver against a loop written here, the first 20 steps of R1t and C1t.
+    let ts = times(20, 0.02);
+    let h = solve_in_time_with(&model, &[], &loading, &ts, &opts).unwrap();
+    let n = model.dof_map().n_equations();
+    c.holds(
+        "Q2 R1t, 20 steps",
+        flat_history(&h) == loop_of_solve_from_at(&model, EPS0, &vec![0.0; n], &ts, &tight()),
+        "bits",
+    );
+    let cm = cube(sls());
+    let sig0 = 1e-8 * einf_sls();
+    let pattern = face_pattern(&cm, sig0);
+    let loading = TimeLoading::default().load(LoadHistory::new(
+        pattern.clone(),
+        LoadTable::constant(1.0, 0.0, 11.0).unwrap(),
+    ));
+    let ts = times(20, TAU_SLS / 20.0);
+    let h = solve_in_time_with(&cm, &[], &loading, &ts, &TimeSteppingOptions::new(f64::INFINITY)).unwrap();
+    c.holds(
+        "Q2 C1t, 20 steps",
+        flat_history(&h) == loop_of_solve_from_at(&cm, 0.0, &pattern, &ts, &NewtonOptions::new(1)),
+        "bits",
+    );
+    c.finish();
+}
 
 // ------------------------------------------------------------------------------------------------- R3, C3, C4
+
+/// The closed form of arithmetic 3 (i): `S_xx(t)` of the strain ramp `a = r t` with `E_xx = a + a^2/2`.
+fn ramp_closed(r: f64, t: f64) -> f64 {
+    let winf = 1.0 - W3.iter().sum::<f64>();
+    let g1 = winf * t
+        + W3.iter()
+            .zip(&TAU3)
+            .map(|(w, ta)| w * ta * (1.0 - (-t / ta).exp()))
+            .sum::<f64>();
+    let g2 = winf * t * t / 2.0
+        + W3.iter()
+            .zip(&TAU3)
+            .map(|(w, ta)| w * ta * (t - ta * (1.0 - (-t / ta).exp())))
+            .sum::<f64>();
+    E0 * (r * g1 + r * r * g2)
+}
+
+/// C3: the creep under the load ramp `sigma = s' t`, largest relative error over the step ends `k >= 1`.
+fn ramp_creep_by_driver(per: usize) -> f64 {
+    let model = cube(sls());
+    let t_end = 5.0 * tauc_sls();
+    let sig_end = 1e-8 * einf_sls();
+    let rate = sig_end / t_end;
+    // The factor (0, 0), (20, 2): s(t) = t/10 with t_end = 10 s.
+    let loading = TimeLoading::default().load(LoadHistory::new(
+        face_pattern(&model, sig_end),
+        LoadTable::new(vec![(0.0, 0.0), (20.0, 2.0)]).unwrap(),
+    ));
+    let dt = TAU_SLS / per as f64;
+    let steps = (t_end / dt).round() as usize;
+    let h = solve_in_time_with(
+        &model,
+        &[],
+        &loading,
+        &times(steps, dt),
+        &TimeSteppingOptions::new(f64::INFINITY),
+    )
+    .unwrap();
+    let xmax = set_x_equations(&model, "xmax");
+    let einf = einf_sls();
+    let tauc = tauc_sls();
+    let mut worst: f64 = 0.0;
+    for s in &h.steps[1..] {
+        let t = s.time;
+        let eps = xmax.iter().map(|&(_, q)| s.u[q]).sum::<f64>() / 4.0;
+        let want = rate * (t / einf - (1.0 / einf - 1.0 / E0) * tauc * (1.0 - (-t / tauc).exp()));
+        worse(&mut worst, (eps - want).abs() / want);
+    }
+    worst
+}
+
+#[test]
+fn r3_c3_c4_histories_that_change_in_time() {
+    let mut c = Checks::new();
+    // R3: the strain ramp u_x = 1e-3 t through a displacement history.
+    let model = cube(three());
+    let r = 1e-3;
+    let loading = TimeLoading::default().motion(pull_history(
+        &model,
+        r,
+        LoadTable::new(vec![(0.0, 0.0), (2.0, 2.0)]).unwrap(),
+    ));
+    let opts = TimeSteppingOptions::new(f64::INFINITY).newton(tight());
+    let h = solve_in_time_with(&model, &[], &loading, &times(100, 0.01), &opts).unwrap();
+    let scale = E0 * (r + 0.5 * r * r);
+    let mut worst: f64 = 0.0;
+    for s in &h.steps {
+        let want = ramp_closed(r, s.time);
+        for st in stresses(&model, &s.u, &s.states[0]) {
+            worse(&mut worst, (st[0] - want).abs() / scale);
+        }
+    }
+    c.at_most("R3 strain ramp through a displacement history", worst, 1e-7);
+    // C3, C4: the load ramp through a load history.
+    let (e20, e40) = (ramp_creep_by_driver(20), ramp_creep_by_driver(40));
+    c.at_most("C3 creep under a load ramp, 20 steps per tau", e20, 1e-3);
+    println!("C3 creep under a load ramp, 40 steps per tau: {e40:.6e}");
+    c.at_least("C4 observed order", (e20 / e40).log2(), 1.9);
+    c.finish();
+}
 
 // ------------------------------------------------------------------------------------------------- H1, H2
 

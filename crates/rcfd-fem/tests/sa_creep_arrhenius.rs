@@ -3,13 +3,16 @@
 //! registration. N1 is `sa_creep_arrhenius_default_bits.rs`; R1t, C1t, C2t are the test of ADR 0499 in `sa_qs_visco.rs`,
 //! re-run unchanged.
 
+use rcfd_core::vec3::Vec3;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::constraint::Prescribed;
+use rcfd_fem::element::ElementState;
 use rcfd_fem::loads::nodal_load_vector;
 use rcfd_fem::mat_creep::{arrhenius_factor, update};
 use rcfd_fem::material::PointContext;
 use rcfd_fem::nonlinear::{
-    solve_in_time, solve_in_time_with, NewtonOptions, TimeHistory, TimeLoading, TimeSteppingOptions,
+    element_second_piola_kirchhoff, solve_in_time, solve_in_time_with, NewtonOptions, TimeHistory, TimeLoading,
+    TimeSteppingOptions,
 };
 use rcfd_fem::transient::{LoadHistory, LoadTable, MotionHistory};
 use rcfd_fem::{Constraint, FemError, Load, Material, SolidModel};
@@ -355,6 +358,61 @@ fn ta_tangent_with_the_factor_central_differences() {
 }
 
 // ------------------------------------------------------------------------------------------------- RA
+
+fn stresses(model: &SolidModel, u: &[f64], states: &[ElementState], e: usize) -> Vec<[f64; 6]> {
+    let mesh = model.mesh();
+    let dofs = model.dof_map();
+    let nodes = mesh.element_nodes(e);
+    let coords: Vec<Vec3> = nodes.iter().map(|&n| mesh.nodes()[n]).collect();
+    let ue: Vec<f64> = nodes
+        .iter()
+        .flat_map(|&n| (0..3).map(move |c| (n, c)))
+        .map(|(n, c)| u[dofs.equation(n, c).unwrap()])
+        .collect();
+    let material = model.material_of(e).unwrap();
+    element_second_piola_kirchhoff(mesh.element_kind(e), &coords, material, &ue, &states[e]).unwrap()
+}
+
+#[test]
+fn ra_relaxation_with_the_factor_through_a_motion_history() {
+    let mut c = Checks::new();
+    let n = 3.0;
+    let a_eff = relax_a(n);
+    let mat = hot(a_eff, n, 0.0);
+    let a = pre(&mat);
+    let model = cube(mat);
+    let loading = TimeLoading::default().motion(hold(&model, 11.0));
+    let h = solve_in_time_with(
+        &model,
+        &[],
+        &loading,
+        &times(800, 10.0 / 800.0),
+        &TimeSteppingOptions::new(f64::INFINITY).temperature(T1),
+    )
+    .unwrap();
+    let s0: Vec<f64> = stresses(&model, &h.steps[0].u, &h.steps[0].states, 0)
+        .iter()
+        .map(|s| s[0])
+        .collect();
+    let mut worst: f64 = 0.0;
+    for s in &h.steps {
+        for (q, st) in stresses(&model, &s.u, &s.states, 0).iter().enumerate() {
+            let want = (s0[q].powf(1.0 - n) + (n - 1.0) * E * a * f(T1) * s.time).powf(1.0 / (1.0 - n));
+            let e = (st[0] - want).abs() / want;
+            worst = if e.is_finite() { worst.max(e) } else { f64::NAN };
+        }
+    }
+    println!(
+        "RA S_xx(10 s)/S_xx(0) = {:.6}",
+        stresses(&model, &h.steps[800].u, &h.steps[800].states, 0)[0][0] / s0[0]
+    );
+    c.at_most(
+        "RA relaxation with the factor, motion history, temperature(T1), n = 3, 800 steps",
+        worst,
+        5e-3,
+    );
+    c.finish();
+}
 
 // ------------------------------------------------------------------------------------------------- CH1
 

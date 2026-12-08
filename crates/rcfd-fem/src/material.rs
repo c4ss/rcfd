@@ -246,6 +246,12 @@ impl TimeTemperatureShift {
         positive_material("c2", c2)?;
         Ok(TimeTemperatureShift::Wlf { reference, c1, c2 })
     }
+    /// The Arrhenius shift; refuses a non-finite reference and an activation energy that is not positive and finite.
+    pub fn arrhenius(reference: f64, activation: f64) -> Result<TimeTemperatureShift> {
+        finite_material("reference", reference)?;
+        positive_material("activation", activation)?;
+        Ok(TimeTemperatureShift::Arrhenius { reference, activation })
+    }
 }
 
 /// The strain energy of a hyperelastic material. Plain data.
