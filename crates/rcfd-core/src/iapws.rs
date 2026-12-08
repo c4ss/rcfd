@@ -327,6 +327,40 @@ pub fn saturation_temperature(p: f64) -> Result<f64> {
     Ok(t)
 }
 
+/// IF97 region 1 (compressed liquid) evaluated at `(t, p)` without the region test; for saturated or metastable liquid.
+/// `t` must lie in `[200 K, 623.15 K]` and `p` in `(0, 100 MPa]`.
+#[allow(clippy::nonminimal_bool, reason = "the negated form also refuses a NaN pressure")]
+pub fn region1_state(t: f64, p: f64) -> Result<WaterState> {
+    if !(T_SATURATION_EXTENDED_MIN..=623.15).contains(&t) || !(p > 0.0 && p <= 100.0e6) {
+        return err(format!(
+            "region-1 evaluation needs 200 K <= T <= 623.15 K and 0 < p <= 100 MPa, got T = {t}, p = {p}"
+        ));
+    }
+    Ok(region1(t, p))
+}
+
+/// IF97 region 2 (vapour) evaluated at `(t, p)` without the region test; for saturated or metastable vapour (ADR 0217
+/// M3; IF97 extrapolates its region-2 equation into the metastable region). `t` in `[200 K, 1073.15 K]`, `p` in `(0, 100 MPa]`.
+#[allow(clippy::nonminimal_bool, reason = "the negated form also refuses a NaN pressure")]
+pub fn region2_state(t: f64, p: f64) -> Result<WaterState> {
+    if !(T_SATURATION_EXTENDED_MIN..=1073.15).contains(&t) || !(p > 0.0 && p <= 100.0e6) {
+        return err(format!(
+            "region-2 evaluation needs 200 K <= T <= 1073.15 K and 0 < p <= 100 MPa, got T = {t}, p = {p}"
+        ));
+    }
+    Ok(region2(t, p))
+}
+
+/// Saturated liquid at temperature `t`: region 1 at `(t, p_s(t))` with the extended saturation line.
+pub fn saturated_liquid(t: f64) -> Result<WaterState> {
+    region1_state(t, saturation_pressure_extended(t)?)
+}
+
+/// Saturated vapour at temperature `t`: region 2 at `(t, p_s(t))` with the extended saturation line.
+pub fn saturated_vapour(t: f64) -> Result<WaterState> {
+    region2_state(t, saturation_pressure_extended(t)?)
+}
+
 /// The IF97 Eq. 30 itself (no range test).
 fn saturation_eq30(t: f64) -> f64 {
     let n = &SAT_N;
@@ -470,6 +504,27 @@ pub fn conductivity(t: f64, rho: f64) -> f64 {
         s += (1.0 / tb - 1.0).powi(i as i32) * inner;
     }
     1.0e-3 * l0 * (rb * s).exp()
+}
+
+/// Transport and thermodynamic properties of water at `(t, p)` bundled for a flow solver.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct WaterProperties {
+    /// IF97 state.
+    pub state: WaterState,
+    /// Dynamic viscosity (Pa s).
+    pub viscosity: f64,
+    /// Thermal conductivity (W/(m K)).
+    pub conductivity: f64,
+}
+
+/// All properties at `(t, p)`.
+pub fn water_properties(t: f64, p: f64) -> Result<WaterProperties> {
+    let state = water_state(t, p)?;
+    Ok(WaterProperties {
+        state,
+        viscosity: viscosity(t, state.density),
+        conductivity: conductivity(t, state.density),
+    })
 }
 
 #[cfg(test)]
