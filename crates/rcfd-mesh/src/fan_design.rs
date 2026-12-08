@@ -360,6 +360,8 @@ impl Default for Limits {
 
 /// Points per section side in the geometric tests.
 const N_POLY: usize = 64;
+/// Blade surface resolution of the mass properties (chord points per side, spanwise strips).
+pub const MASS_RESOLUTION: (usize, usize) = (96, 48);
 
 type Pt = (f64, f64);
 
@@ -990,6 +992,44 @@ impl ComputerFan {
             }
         }
     }
+
+    /// Mass [kg] and centroid [m] of blade `k` (rotated to its azimuth `2 pi k / N`), from the triangulated blade at
+    /// [`MASS_RESOLUTION`] and the density times `1 + mass_rel`.
+    ///
+    /// # Errors
+    ///
+    /// The located problems of the blade surface.
+    pub fn blade_mass(&self, k: usize) -> Result<(f64, [f64; 3]), Vec<FanError>> {
+        let f = self.axial_fan(k, 0.0, 0.0);
+        let s = f.blade_surface(MASS_RESOLUTION.0, MASS_RESOLUTION.1)?;
+        let mrel = self
+            .deviation
+            .as_ref()
+            .and_then(|d| d.blades.get(k))
+            .map_or(0.0, |b| b.mass_rel);
+        let c = s.centroid();
+        let (sn, cs) = (TAU * k as f64 / self.n_blades as f64).sin_cos();
+        Ok((
+            self.density * s.volume() * (1.0 + mrel),
+            [cs * c[0] - sn * c[1], sn * c[0] + cs * c[1], c[2]],
+        ))
+    }
+
+    /// Static unbalance `sum_k m_k c_k` in the rotor plane [kg m] (blades only: the hub is taken as balanced and
+    /// axisymmetric; the eccentricity of the axis in the bore moves the gap, not the mass about the axis).
+    ///
+    /// # Errors
+    ///
+    /// The located problems of a blade surface.
+    pub fn static_unbalance(&self) -> Result<[f64; 2], Vec<FanError>> {
+        let mut u = [0.0; 2];
+        for k in 0..self.n_blades {
+            let (m, c) = self.blade_mass(k)?;
+            u[0] += m * c[0];
+            u[1] += m * c[1];
+        }
+        Ok(u)
+    }
 }
 
 /// Standard normal cumulative distribution `(1 + erf(x / sqrt 2)) / 2` (series for `|x| < 3`, continued fraction beyond).
@@ -1175,6 +1215,47 @@ impl Tolerances {
     #[must_use]
     pub fn validate(&self) -> Vec<FanError> {
         self.fields().iter().filter_map(|(k, d)| d.validate(k)).collect()
+    }
+}
+
+impl ComputerFan {
+    /// `n` perturbed specimens of this (nominal) fan, reproducible from `seed`. Draw order per specimen: common stagger,
+    /// tip-gap error, eccentricity, its direction, then per blade stagger, chord, thickness, mass, roughness. Specimens are
+    /// not checked: run [`ComputerFan::check`] on each.
+    ///
+    /// # Errors
+    ///
+    /// The located problems of the tolerance distributions.
+    pub fn ensemble(&self, tol: &Tolerances, n: usize, seed: u64) -> Result<Vec<ComputerFan>, Vec<FanError>> {
+        let e = tol.validate();
+        if !e.is_empty() {
+            return Err(e);
+        }
+        let mut rng = Rng::new(seed);
+        Ok((0..n)
+            .map(|_| {
+                let mut d = Deviation {
+                    stagger_common_deg: tol.stagger_common_deg.sample(&mut rng),
+                    tip_gap_delta: tol.tip_gap_delta.sample(&mut rng),
+                    eccentricity: tol.eccentricity.sample(&mut rng),
+                    eccentricity_angle_deg: rng.range(0.0, 360.0),
+                    blades: Vec::with_capacity(self.n_blades),
+                };
+                for _ in 0..self.n_blades {
+                    d.blades.push(BladeDeviation {
+                        stagger_deg: tol.stagger_blade_deg.sample(&mut rng),
+                        chord_rel: tol.chord_rel.sample(&mut rng),
+                        thickness_rel: tol.thickness_rel.sample(&mut rng),
+                        mass_rel: tol.mass_rel.sample(&mut rng),
+                        roughness_ks: tol.roughness_ks.sample(&mut rng),
+                    });
+                }
+                ComputerFan {
+                    deviation: Some(d),
+                    ..self.clone()
+                }
+            })
+            .collect())
     }
 }
 
