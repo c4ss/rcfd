@@ -102,6 +102,9 @@ export const SHORTCUTS: readonly Shortcut[] = [
   { keys: 'F5', scope: 'global', does: 'Run a case of the project (asks which)', command: 'project.run_case' },
   { keys: 'Ctrl+.', scope: 'global', does: 'Stop a project run (asks which, then confirms)', command: 'project.stop_run' },
 
+  // ---- provenance of the focused or pointed number (global)
+  { keys: 'Ctrl+I', scope: 'global', does: 'Show the provenance of the focused or pointed number (else of the selected run)', command: 'provenance.show' },
+
   // ---- the command palette
   { keys: 'ArrowDown', scope: 'palette', does: 'Next command or choice', command: null },
   { keys: 'ArrowUp', scope: 'palette', does: 'Previous command or choice', command: null },

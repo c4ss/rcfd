@@ -5,8 +5,9 @@
 import { useEffect, useRef } from 'react';
 import { LUT_SIZE, tickLabel, ticks } from './colormap.js';
 import { fmtGlance } from '../../shared/glance.js';
+import { SlotLabel, SlotUnit, type NoProse } from '../ui/slots.js';
 
-interface LegendProps {
+export interface LegendProps extends NoProse {
   readonly lut: Uint8Array;
   readonly quantity: string;
   readonly unit: string;
@@ -27,10 +28,10 @@ export function Legend({ lut, quantity, unit, lo, hi }: LegendProps) {
   return (
     <div className="fv-legend" role="group" aria-label={`Colour map viridis, ${title}, from ${tickLabel(lo)} to ${tickLabel(hi)}`}>
       <span className="fv-legend-title" data-words="data">
-        <span className="gl-label">{quantity}</span>
+        <SlotLabel label={quantity} />
         {unit ? (
           <>
-            , <span className="gl-unit">{unit}</span>
+            , <SlotUnit unit={unit} />
           </>
         ) : null}
       </span>

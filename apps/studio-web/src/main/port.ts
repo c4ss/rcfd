@@ -19,7 +19,7 @@ export interface PortLike {
 /** The port as one part sees it: its own requests in, its replies and pushes out. */
 export type PartPort = PortLike;
 
-const PARTS = ['app', 'service', 'project', 'data', 'case', 'run'] as const;
+const PARTS = ['app', 'service', 'project', 'data', 'case', 'run', 'provenance'] as const;
 export type Part = (typeof PARTS)[number];
 
 /** Makes the server of one part on its port; called once per page load. */

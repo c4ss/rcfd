@@ -106,6 +106,17 @@ const surfaceReason =
     return h ? (h.unavailable?.() ?? null) : (SURFACE_WHERE[id] ?? null);
   };
 
+const NO_PROVENANCE_SURFACE = 'Open Runs or the Workspace of the project first.';
+
+/** Run by the provenance module's handlers (provenance/registry.ts): a number of a service session (the settings, the
+ * plots) needs no project, a run's command does. */
+function provenanceReason(id: string, env: PaletteEnv): string | null {
+  if (id === 'provenance.copy_command' && !view(env)) return NO_PROJECT;
+  const h = commandHandler(id);
+  if (!h && !view(env)) return NO_PROJECT;
+  return h ? (h.unavailable?.() ?? null) : NO_PROVENANCE_SURFACE;
+}
+
 /** Why a Studio command cannot run now; a command not listed can always run. */
 const STUDIO_REASONS: Readonly<Record<string, Reason>> = {
   'go.home': needsProject,
@@ -123,6 +134,8 @@ const STUDIO_REASONS: Readonly<Record<string, Reason>> = {
     if (!v) return NO_PROJECT;
     return v.runs.items.length < 2 ? 'The project has fewer than two runs: there is nothing to compare yet. Run a case again (Run the case, F5).' : null;
   },
+  'provenance.show': (env) => provenanceReason('provenance.show', env),
+  'provenance.copy_command': (env) => provenanceReason('provenance.copy_command', env),
   ...Object.fromEntries(Object.keys(SURFACE_WHERE).map((id) => [id, surfaceReason(id)])),
 };
 
@@ -430,4 +443,16 @@ const STUDIO_RUNS: Readonly<Record<string, StudioRun>> = {
   'view.theme_system': themeRun,
   'runs.report': surfaceLinesRun,
   'field.save_png': surfaceLinesRun,
+  // the palette closes first, so the focus is back on the number it was opened from
+  'provenance.show': (e, values) => {
+    const h = commandHandler(e.id);
+    return h ? close(() => h.run(values)) : failed(e.title, [NO_PROVENANCE_SURFACE]);
+  },
+  'provenance.copy_command': async (e, values) => {
+    const h = commandHandler(e.id);
+    if (!h) return failed(e.title, [NO_PROVENANCE_SURFACE]);
+    const r = obj(await h.run(values));
+    const lines = arr(r['lines']).map((l) => str(l));
+    return r['ok'] === true ? done(e.title, lines) : failed(e.title, lines.length > 0 ? lines : ['The command could not be copied.']);
+  },
 };

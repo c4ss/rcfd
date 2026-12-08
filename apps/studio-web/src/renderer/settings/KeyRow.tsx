@@ -4,11 +4,12 @@
 // With the engine's UI metadata the row is named by the engine's label (the key's path stays
 // beside it), its tooltip is the engine's one line of help, and its focus detail adds the usual range with the source the
 // engine cites and the docs heading that explains it. None of these words is the Studio's.
-import { useId, useState, type KeyboardEvent } from 'react';
+import { useId, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { Button, Select, StatePictogram, Switch, TextField } from '../ui/index.js';
 import type { JsonValue } from '../../shared/actions/params.js';
 import { useSettings } from './context.js';
 import { encode, formatValue, isSet, rangeText, recommendedText, unitOf, valueAt, type Leaf } from './schema.js';
+import { openTrigger, Provenance, settingValue } from '../provenance/index.js';
 import '../history/history.css';
 
 interface KeyRowProps {
@@ -36,6 +37,9 @@ export function KeyRow({ leaf, path, label }: KeyRowProps) {
   const name = label ?? keyName(leaf, path);
   const describedBy = error ? `${descId} ${errId}` : descId;
   const hint = TEXT_HINT[leaf.control];
+  const shown = value ?? leaf.default;
+  const numeric = isNumeric(shown);
+  const pkey = `st:${path}`;
 
   return (
     <div
@@ -45,12 +49,13 @@ export function KeyRow({ leaf, path, label }: KeyRowProps) {
       data-control={leaf.control}
       data-set={set ? 'true' : 'false'}
       aria-busy={pending}
+      data-provenance={numeric ? pkey : undefined}
+      onClick={numeric ? openFromName : undefined}
     >
       <div className="st-key-head">
         {/* the tooltip: the engine's one line of help, else its description */}
         <span className="st-key-name" data-words="data" title={(leaf.help ?? leaf.description) || undefined}>
-          {name}
-          {unit ? `, ${unit}` : ''}
+          <KeyName leaf={leaf} path={path} name={name} unit={unit} shown={numeric ? shown : undefined} set={set} pkey={pkey} />
         </span>
         {label === undefined && (
           <span className="st-key-path" data-words="data">
@@ -60,7 +65,7 @@ export function KeyRow({ leaf, path, label }: KeyRowProps) {
         <KeyDescription leaf={leaf} id={descId} />
       </div>
       <div className="st-key-control" data-words="data">
-        <KeyControl leaf={leaf} path={path} shown={value ?? leaf.default} name={unit ? `${path}, ${unit}` : path} describedBy={describedBy} invalid={error !== null} />
+        <KeyControl leaf={leaf} path={path} shown={shown} name={unit ? `${path}, ${unit}` : path} describedBy={describedBy} invalid={error !== null} />
         <ConflictNote path={path} />
         {hint && <span className="st-key-hint st-key-detail" data-words="chrome">{hint}</span>}
         {error && (
@@ -73,6 +78,54 @@ export function KeyRow({ leaf, path, label }: KeyRowProps) {
       <KeyMeta leaf={leaf} />
       <KeyState leaf={leaf} path={path} pending={pending} set={set} />
     </div>
+  );
+}
+
+const isNumeric = (v: JsonValue | undefined): boolean => typeof v === 'number' || (Array.isArray(v) && v.length > 0 && v.every((x) => typeof x === 'number'));
+
+/** A click on a numeric key's name opens its provenance, with the focus put in the key's control. */
+function openFromName(e: MouseEvent<HTMLDivElement>): void {
+  if (!(e.target instanceof Element)) return;
+  const t = e.target.closest('[data-provenance-trigger]');
+  if (!t || !e.currentTarget.contains(t)) return;
+  e.currentTarget.querySelector<HTMLElement>('.st-key-control input')?.focus();
+  openTrigger(t);
+}
+
+/**
+ * The key's name with its unit. A number's name carries its provenance (the session, settings.get, the schema's unit, the
+ * engine): Show provenance (Ctrl+I, the palette) while its control has the focus, or a click on the name (which also puts
+ * the focus in the control); the name is not a tab stop of its own, so Tab and Enter stay the control's.
+ */
+function KeyName({ leaf, path, name, unit, shown, set, pkey }: { leaf: Leaf; path: string; name: string; unit: string | null; shown: JsonValue | undefined; set: boolean; pkey: string }) {
+  const c = useSettings();
+  const text = (
+    <>
+      {name}
+      {unit ? `, ${unit}` : ''}
+    </>
+  );
+  if (shown === undefined) return text;
+  const dimension = leaf.siDimension ?? leaf.item?.siDimension;
+  return (
+    <Provenance
+      tabStop={false}
+      pkey={pkey}
+      subject={() => ({
+        kind: 'session',
+        source: settingValue({
+          session: c.session,
+          path,
+          shown: formatValue(shown),
+          value: shown,
+          pattern: leaf.pattern,
+          unit: leaf.unit ? { unit: leaf.unit, kind: 'x-rcfd-unit' } : dimension ? { unit: dimension, kind: 'x-rcfd-si-dimension' } : null,
+          set,
+        }),
+      })}
+    >
+      {text}
+    </Provenance>
   );
 }
 

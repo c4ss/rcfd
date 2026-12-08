@@ -16,6 +16,7 @@ import { BUDGET_KEYS, BUDGET_KIND, type BudgetKey, type BudgetsOutcome, type Run
 import { Button, IconButton, NumberField, Quiet, StateMark } from '../ui/index.js';
 import { IconToggle } from '../ui/IconToggle.js';
 import { useCommandHandlers } from '../commands/host.js';
+import { Traced, residualValue } from '../provenance/index.js';
 import { openRunReport, runLog, runnerBudgets, setRunnerBudgets, undoRunnerBudgets } from '../workspace/door.js';
 import { draftOf, feedStep, typedIn, type Draft } from './budgetsFeed.js';
 import { clock } from './model.js';
@@ -40,7 +41,7 @@ export function ResidualValue({ row, equation }: { row: RunRow; equation: string
   return (
     <span className="rv-res" data-words="data" data-residual={equation} data-value={v} title={`${equation}: ${v} (the last line of runs/${row.id}/residuals.jsonl)`}>
       {/* No tab stop; the cell (or the row) opens it by Ctrl+I, a click selects the row */}
-      {residualText(v)}
+      <Traced subject={() => ({ kind: 'number', source: residualValue({ run: row.id, equation, shown: residualText(v), value: v }) })}>{residualText(v)}</Traced>
     </span>
   );
 }
