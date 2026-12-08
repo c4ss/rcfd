@@ -412,6 +412,15 @@ pub fn cut_plane(mesh: &Mesh, point: Vec3, normal: Vec3) -> Result<Surface> {
     cut_quadric(mesh, &Quadric::plane(point, normal)?)
 }
 
+/// Cylinder cut.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
+pub fn cut_cylinder(mesh: &Mesh, point: Vec3, axis: Vec3, radius: f64) -> Result<Surface> {
+    cut_quadric(mesh, &Quadric::cylinder(point, axis, radius)?)
+}
+
 /// A rigid transform `p -> R (p - origin) + origin + translation`.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Transform {
