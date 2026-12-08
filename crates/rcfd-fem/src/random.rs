@@ -561,6 +561,9 @@ pub struct SpectralOptions {
     pub refinement: usize,
     /// Whether the output densities at the nodes are kept (default true).
     pub keep_psd: bool,
+    /// Whether [`spectral_response_cross`] hands a real, constant coherence to [`spectral_response`] (default true);
+    /// `false` runs the general loop, which has the same arithmetic order for a real coherence.
+    pub real_route: bool,
 }
 
 impl Default for SpectralOptions {
@@ -570,6 +573,7 @@ impl Default for SpectralOptions {
             group: 1,
             refinement: 1,
             keep_psd: true,
+            real_route: true,
         }
     }
 }
@@ -593,6 +597,11 @@ impl SpectralOptions {
     /// The same options keeping the densities or not.
     pub fn keep_psd(mut self, on: bool) -> SpectralOptions {
         self.keep_psd = on;
+        self
+    }
+    /// The same options with the routing of a real constant coherence to [`spectral_response`] on or off.
+    pub fn real_route(mut self, on: bool) -> SpectralOptions {
+        self.real_route = on;
         self
     }
 }

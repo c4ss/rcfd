@@ -806,6 +806,19 @@ pub enum Load {
         /// Pressure on each element.
         pressure: f64,
     },
+    /// The uniform pressure of [`Load::ShellPressure`] on a set of Shell3 elements as the curvature-scaled area-gradient
+    /// load ([`crate::shell3_curvature::pressure_load_curvature`]): exact for the uniform membrane state on irregular
+    /// triangulations of a sphere and on cylinders of rectangle cells. Opt-in, Shell3 only, for curved surfaces.
+    #[non_exhaustive]
+    ShellPressureCurvature {
+        /// Element set name.
+        set: String,
+        /// Pressure on each element.
+        pressure: f64,
+        /// The curvature estimator at the boundary; [`crate::shell3_curvature::CurvatureBoundary::Quadric`] is the
+        /// quadric-fit load.
+        boundary: crate::shell3_curvature::CurvatureBoundary,
+    },
     /// A uniform traction on a surface set, Pa.
     #[non_exhaustive]
     Traction {
@@ -902,6 +915,26 @@ impl Load {
             pressure,
         }
     }
+    /// The uniform shell pressure as the curvature-scaled area-gradient load (Shell3 only).
+    pub fn shell_pressure_curvature(set: &str, pressure: f64) -> Load {
+        Load::ShellPressureCurvature {
+            set: set.to_string(),
+            pressure,
+            boundary: crate::shell3_curvature::CurvatureBoundary::Quadric,
+        }
+    }
+    /// The curvature shell pressure with the boundary curvature estimator `boundary` (Shell3 only).
+    pub fn shell_pressure_curvature_with(
+        set: &str,
+        pressure: f64,
+        boundary: crate::shell3_curvature::CurvatureBoundary,
+    ) -> Load {
+        Load::ShellPressureCurvature {
+            set: set.to_string(),
+            pressure,
+            boundary,
+        }
+    }
     /// A uniform traction on a surface set.
     pub fn traction(set: &str, traction: Vec3) -> Load {
         Load::Traction {
@@ -971,6 +1004,9 @@ pub struct SolidModel {
     constraints: Vec<Constraint>,
     loads: Vec<Load>,
     supports: Vec<ElasticSupport>,
+    /// The opt-in to a hyperelastic material on Beam2, Shell4 and Shell3 elements on the linear paths (default `false`);
+    /// stored and returned, read by no path (the linear paths take the material by default).
+    hyperelastic_structures: bool,
     /// The nonlinear driver evaluates an Incompatible Hex8 with the stabilisation of its modes (default `Off`); By the
     /// rule of its coefficient.
     incompatible_stabilisation: crate::nl_incompatible::IncompatibleStabilisation,
@@ -995,6 +1031,7 @@ impl SolidModel {
             constraints: Vec::new(),
             loads: Vec::new(),
             supports: Vec::new(),
+            hyperelastic_structures: false,
             incompatible_stabilisation: crate::nl_incompatible::IncompatibleStabilisation::Off,
             incompatible_mode_backtracking: false,
             incompatible_mode_decrease: false,
@@ -1081,6 +1118,19 @@ impl SolidModel {
     /// of the backtracking and decrease flags. Off (the default), the update of those flags unchanged.
     pub fn set_incompatible_mode_trust_region(&mut self, on: bool) {
         self.incompatible_mode_trust_region = on;
+    }
+
+    /// The value given to [`SolidModel::set_hyperelastic_structures`] (default `false`). No path reads it.
+    pub fn hyperelastic_structures(&self) -> bool {
+        self.hyperelastic_structures
+    }
+    /// Without effect: the linear paths take a hyperelastic material on Beam2, Shell4 and Shell3 elements by default, as
+    /// its linearised material, the isotropic element of the small-strain `E`, `nu`, whatever is set here. It was the
+    /// opt-in to that, the refusal being the default then. The value is stored and returned by
+    /// [`SolidModel::hyperelastic_structures`]. A temperature load with the material stays refused naming
+    /// [`crate::mat_hyper::LINEAR_FOLLOW_UP`].
+    pub fn set_hyperelastic_structures(&mut self, on: bool) {
+        self.hyperelastic_structures = on;
     }
 
     /// The mesh.
@@ -1459,6 +1509,19 @@ impl SolidModel {
                     ) {
                         return Err(invalid("shell pressure", format!(
                                 "element {e} of the set '{set}' is a {} element: a shell pressure acts on Shell4 and Shell3 elements",
+                                kind.name()
+                            )));
+                    }
+                }
+            }
+            Load::ShellPressureCurvature { set, pressure, .. } => {
+                self.need_set(SetKind::Element, set)?;
+                finite("pressure", *pressure)?;
+                for &e in self.mesh.element_set(set).or_broken("checked")? {
+                    let kind = self.mesh.element_kind(e);
+                    if kind != crate::mesh::ElementKind::Shell3 {
+                        return Err(invalid("shell pressure", format!(
+                                "element {e} of the set '{set}' is a {} element: the curvature shell pressure acts on Shell3 elements",
                                 kind.name()
                             )));
                     }

@@ -100,20 +100,28 @@ fn twin_perturbed() -> Material {
     twin_of(&nhc_perturbed())
 }
 
-/// The material of a row: the hyperelastic model, the twin, or the perturbed twin.
+/// The material of a row: the hyperelastic model (with the setting), the twin, or the perturbed twin (both without it).
 #[derive(Clone, Copy, PartialEq)]
 enum Which {
     Hyper,
     Twin,
     Perturbed,
+    /// The twin with the setting on (N2).
+    TwinOptedIn,
+    /// The hyperelastic material without the setting (N1).
+    HyperDefault,
 }
 
 fn material(w: Which) -> Material {
     match w {
-        Which::Hyper => hyper(),
-        Which::Twin => twin(),
+        Which::Hyper | Which::HyperDefault => hyper(),
+        Which::Twin | Which::TwinOptedIn => twin(),
         Which::Perturbed => twin_perturbed(),
     }
+}
+
+fn opted_in(w: Which) -> bool {
+    matches!(w, Which::Hyper | Which::TwinOptedIn)
 }
 
 fn modal_opts(n: usize) -> ModalOptions {
@@ -139,6 +147,7 @@ fn beam_b(w: Which, loads: bool) -> SolidModel {
     mesh.add_node_set("mid", vec![5]).unwrap();
     let mut m = SolidModel::new(mesh);
     m.add_material("all", material(w)).unwrap();
+    m.set_hyperelastic_structures(opted_in(w));
     for c in 0..6 {
         m.add_constraint(Constraint::displacement("x0", c, 0.0)).unwrap();
     }
@@ -189,6 +198,7 @@ fn plate(w: Which, tri: bool, loads: bool) -> SolidModel {
     mesh.add_node_set("c", vec![pidx(NX, NY)]).unwrap();
     let mut m = SolidModel::new(mesh);
     m.add_material("all", material(w)).unwrap();
+    m.set_hyperelastic_structures(opted_in(w));
     for c in 0..6 {
         m.add_constraint(Constraint::displacement("x0", c, 0.0)).unwrap();
     }
@@ -301,6 +311,7 @@ fn sector(w: Which, kind: ElementKind, loads: bool) -> SolidModel {
     }
     let mut m = SolidModel::new(mesh);
     m.add_material("all", material(w)).unwrap();
+    m.set_hyperelastic_structures(opted_in(w));
     for c in 0..6 {
         m.add_constraint(Constraint::displacement("clamp", c, 0.0)).unwrap();
     }
@@ -820,23 +831,23 @@ fn n1_refused_without_the_setting() {
     let mut c = Checks::new();
     let what = "a structural element";
     let r = modal_analysis_harmonic(
-        &sector(Which::Hyper, ElementKind::Shell4, false),
+        &sector(Which::HyperDefault, ElementKind::Shell4, false),
         &[],
         0,
         &modal_opts(3),
     );
     c.holds("N1 cyclic Q4", linear_refusal(&r, what), &format!("{:?}", r.err()));
-    let b = beam_b(Which::Hyper, false);
+    let b = beam_b(Which::HyperDefault, false);
     let r = RotatingPart::new(&b, [0.0, 0.0, 1.0], [0.0; 3], &RotatingOptions::new(6));
     c.holds(
         "N1 rotating B",
         linear_refusal(&r, what),
         &format!("{:?}", r.as_ref().err()),
     );
-    let r = reduce(&beam_b(Which::Hyper, true), "xl", &CmsOptions::new(4));
+    let r = reduce(&beam_b(Which::HyperDefault, true), "xl", &CmsOptions::new(4));
     c.holds("N1 cms B", linear_refusal(&r, what), &format!("{:?}", r.as_ref().err()));
     let r = solve_static_mpc(
-        &plate_mpc(Which::Hyper, false),
+        &plate_mpc(Which::HyperDefault, false),
         &[],
         &[],
         &[],
@@ -854,7 +865,7 @@ fn n1_refused_without_the_setting() {
 fn n2_setting_on_an_isotropic_model_changes_no_bit() {
     let mut c = Checks::new();
     let on = solve_static_mpc(
-        &sector(Which::Twin, ElementKind::Shell4, true),
+        &sector(Which::TwinOptedIn, ElementKind::Shell4, true),
         &[],
         &[],
         &[],
@@ -878,7 +889,7 @@ fn n2_setting_on_an_isotropic_model_changes_no_bit() {
     let r = rotating_row(
         &mut dummy,
         "N2 rotating B (setting on vs off)",
-        &beam_b(Which::Twin, false),
+        &beam_b(Which::TwinOptedIn, false),
         &beam_b(Which::Twin, false),
         false,
     );

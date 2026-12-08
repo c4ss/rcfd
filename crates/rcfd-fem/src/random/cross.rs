@@ -527,7 +527,7 @@ pub fn exponential_coherence(positions: &[Vec3], length: f64) -> Result<Vec<Vec<
 }
 
 /// The response of modal channels to a cross-spectrum, on the grid of [`frequency_grid`]. A real constant coherence is
-/// handed to [`spectral_response`].
+/// handed to [`spectral_response`] unless `options.real_route` is off.
 #[allow(clippy::too_many_lines)] // the steps of one method in order; a split would only move them
 pub fn spectral_response_cross(
     channels: &ModalChannels,
@@ -541,9 +541,11 @@ pub fn spectral_response_cross(
             format!("a cross-spectrum of {} patterns for {np} patterns", cross.n),
         ));
     }
-    if let CrossKind::Coherent { spectra, coherence } = &cross.kind {
-        if let Some(rho) = coherence.real_constant() {
-            return spectral_response(channels, spectra, Some(&rho), options);
+    if options.real_route {
+        if let CrossKind::Coherent { spectra, coherence } = &cross.kind {
+            if let Some(rho) = coherence.real_constant() {
+                return spectral_response(channels, spectra, Some(&rho), options);
+            }
         }
     }
     if options.refinement == 0 {

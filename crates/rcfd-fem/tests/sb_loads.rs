@@ -2,14 +2,13 @@
 //! X3 and the negative controls N1 to N3 of the registration (seed 0xF375_0276).
 
 mod common;
-use common::body_force_loads;
 use common::rebuild;
 use rcfd_core::vec3::{cross, dot, norm, sub, Vec3};
 use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10, BOX_FACES};
-use rcfd_fem::loads::{nodal_load_vector, NodalForceAt};
+use rcfd_fem::loads::{body_force_loads, face_shape_functions, nodal_load_vector, NodalForceAt};
 use rcfd_fem::mesh::{ElementKind, SolidMesh};
 use rcfd_fem::solve::{solve_static, solve_static_with, StaticOptions};
-use rcfd_fem::{Constraint, Load, Material, SolidModel, SolidResult};
+use rcfd_fem::{Constraint, FemError, Load, Material, SolidModel, SolidResult};
 use std::collections::BTreeSet;
 use std::f64::consts::FRAC_PI_2;
 
@@ -666,3 +665,28 @@ fn c4_thin_rotating_ring_e2_and_n3() {
 }
 
 // ---------------------------------------------------------------------------------------------------------- refusals
+
+#[test]
+fn x1_to_x3_refusals() {
+    let mesh = hex_box([0.0; 3], [1.0, 1.0, 1.0], [2, 1, 1]).unwrap();
+    // X1 (the thermal load refused) removed by the lead on 2026-11-12: ADR 0281 (F-380) builds it.
+    // X2: a body load needs a material.
+    let mut m = SolidModel::new(mesh.clone());
+    m.add_load(Load::gravity([0.0, 0.0, -9.81])).unwrap();
+    let e = nodal_load_vector(&m, &[]).unwrap_err();
+    println!("X2: {e}");
+    assert!(matches!(e, FemError::MaterialUnassigned { element: 0 }));
+    // A surface load does not.
+    let mut m = SolidModel::new(mesh.clone());
+    m.add_load(Load::pressure("xmax", 1.0)).unwrap();
+    assert!(nodal_load_vector(&m, &[]).is_ok());
+    // X3: a non-finite body force and an unknown face size.
+    let m = model_of(mesh, 0.3);
+    let e = body_force_loads(&m, |_| [f64::NAN, 0.0, 0.0]).unwrap_err();
+    println!("X3: {e}");
+    assert!(e.to_string().contains("body force"));
+    assert!(matches!(e, FemError::Element { element: 0, .. }));
+    let e = face_shape_functions(5, [0.0, 0.0]).unwrap_err();
+    println!("X3: {e}");
+    assert!(matches!(e, FemError::InvalidValue { key: "face nodes", .. }));
+}

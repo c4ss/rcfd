@@ -136,13 +136,14 @@ fn clamp(m: &mut SolidModel) {
 
 /// The wheel sector W of ADR 0595 with the cyclic constraint of `options`.
 fn sector(options: CyclicOptions) -> SolidModel {
-    sector_of(options, mat())
+    sector_of(options, mat(), false)
 }
 
 /// W with the material `material` and the setting `SolidModel::set_hyperelastic_structures(setting)` (H-D, H-T).
-fn sector_of(options: CyclicOptions, material: Material) -> SolidModel {
+fn sector_of(options: CyclicOptions, material: Material, setting: bool) -> SolidModel {
     let mut m = SolidModel::new(sector_mesh());
     m.add_material("all", material).unwrap();
+    m.set_hyperelastic_structures(setting);
     clamp(&mut m);
     m.add_constraint(Constraint::cyclic_with("low", "high", axis(), ORIGIN, N, options))
         .unwrap();
@@ -742,6 +743,7 @@ fn ab_a_h_d_h_t_hyperelastic_beams_on_the_cyclic_path() {
     mesh.add_node_set("xl", vec![n]).unwrap();
     let mut m = SolidModel::new(mesh);
     m.add_material("all", hyper()).unwrap();
+    m.set_hyperelastic_structures(true);
     for c in 0..6 {
         m.add_constraint(Constraint::displacement("x0", c, 0.0)).unwrap();
     }
@@ -765,14 +767,14 @@ fn ab_a_h_d_h_t_hyperelastic_beams_on_the_cyclic_path() {
         format!("{r:?}"),
     );
     // H-D: W, hyperelastic, without the setting: the material's own refusal.
-    let m = sector_of(default_options(), hyper());
+    let m = sector_of(default_options(), hyper(), false);
     let r = modal_analysis_harmonic(&m, &[], 0, &modal_options(4)).map(|_| ());
     let ok = matches!(&r, Err(FemError::NotYetSupported { variant, package, .. })
         if *variant == "Hyperelastic" && *package == mat_hyper::LINEAR_FOLLOW_UP);
     hold("H-D without the setting", ok, format!("{r:?}"));
     // H-T: W, hyperelastic with the setting, against the twin.
-    let h = sector_of(default_options(), hyper());
-    let t = sector_of(default_options(), twin());
+    let h = sector_of(default_options(), hyper(), true);
+    let t = sector_of(default_options(), twin(), false);
     let mut worst = 0.0f64;
     for k in 0..=1 {
         let a = modal_analysis_harmonic(&h, &[], k, &modal_options(4)).unwrap();

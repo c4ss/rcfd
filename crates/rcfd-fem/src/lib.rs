@@ -162,6 +162,15 @@ pub mod rotating;
 pub mod rotor;
 pub mod shell;
 pub mod shell3;
+#[allow(
+    clippy::pedantic,
+    clippy::expect_used,
+    clippy::wildcard_enum_match_arm,
+    clippy::match_wildcard_for_single_variants,
+    clippy::too_many_lines,
+    clippy::cognitive_complexity
+)] // restored library-first module, not yet reworked to the strict set
+pub mod shell3_curvature;
 pub mod shell_corot;
 pub mod solve;
 pub mod thermal;
