@@ -587,6 +587,7 @@ pub enum Constraint {
 
 /// The opt-in extensions of a cyclic constraint (ADR 0456 D4). The default (no interpolation, no axis nodes) is the
 /// node-for-node match of ADR 0386.
+#[allow(clippy::struct_excessive_bools)] // independent opt-in switches of the cyclic constraint, each off by default
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 #[non_exhaustive]
 pub struct CyclicOptions {

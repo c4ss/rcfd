@@ -748,14 +748,14 @@ fn h1_to_h3_section_hook() {
     let warped = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.01], [1.0, 1.0, 0.0], [0.0, 1.0, 0.01]];
     for (name, coords) in [("plate element 0", flat), ("warped facet", warped)] {
         let a = element_stiffness(&coords, t, &mat).unwrap();
-        let b = element_stiffness_section(&coords, &hs, &ShellOptions::default()).unwrap();
+        let b = element_stiffness_section(&coords, &hs, ShellOptions::default()).unwrap();
         c.holds(&format!("H1 {name}"), kbits(&a) == kbits(&b), "bit-equal");
     }
     // H2: the coupling path on the unit square.
     let square = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 1.0, 0.0], [0.0, 1.0, 0.0]];
     let bmat = [[1.0, 2.0, 3.0], [2.0, 5.0, 4.0], [3.0, 4.0, 6.0]].map(|r| r.map(|v| v * 1e5));
     let coupled = SectionStiffness::new(hs.membrane, Some(bmat), hs.bending, hs.shear, hs.drilling);
-    let k = element_stiffness_section(&square, &coupled, &ShellOptions::default()).unwrap();
+    let k = element_stiffness_section(&square, &coupled, ShellOptions::default()).unwrap();
     let kv = k.values();
     let quad = |x: &[f64], y: &[f64]| -> f64 {
         let mut s = 0.0;
@@ -798,8 +798,8 @@ fn h1_to_h3_section_hook() {
         ShearStiffness::Matrix([[ds, 0.0], [0.0, ds]]),
         hs.drilling,
     );
-    let k1 = element_stiffness_section(&warped, &m, &ShellOptions::default()).unwrap();
-    let k2 = element_stiffness_section(&warped, &hs, &ShellOptions::default()).unwrap();
+    let k1 = element_stiffness_section(&warped, &m, ShellOptions::default()).unwrap();
+    let k2 = element_stiffness_section(&warped, &hs, ShellOptions::default()).unwrap();
     let max2 = k2.values().iter().map(|v| v.abs()).fold(0.0, f64::max);
     let diff = k1
         .values()
