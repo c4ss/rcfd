@@ -4,7 +4,7 @@
 
 use rcfd_core::vec3::{dot, norm, Vec3};
 use rcfd_fem::builders::hex_box;
-use rcfd_fem::laminate::{rotated_expansion, rotated_stiffness};
+use rcfd_fem::laminate::{layup_response, rotated_expansion, rotated_stiffness};
 use rcfd_fem::loads::nodal_load_vector;
 use rcfd_fem::material::MaterialAxes;
 use rcfd_fem::nonlinear::{self, NewtonOptions};
@@ -29,6 +29,16 @@ impl Checks {
         );
         if !ok {
             self.0.push(format!("{name} = {value:e} > {limit:e}"));
+        }
+    }
+    fn above(&mut self, name: &str, value: f64, limit: f64) {
+        let ok = value > limit;
+        println!(
+            "{name}: {value:.6e} (limit > {limit:e}) {}",
+            if ok { "met" } else { "MISSED" }
+        );
+        if !ok {
+            self.0.push(format!("{name} = {value:e} <= {limit:e}"));
         }
     }
     fn holds(&mut self, name: &str, ok: bool, detail: &str) {
@@ -104,6 +114,8 @@ struct HPly {
     t: f64,
     qbar: M3,
     qa: [f64; 3],
+    q: M3,
+    a: [f64; 2],
 }
 
 fn iso_q(e: f64, nu: f64) -> M3 {
@@ -134,6 +146,8 @@ fn hand_ply(m: Mat, t: f64, deg: f64) -> HPly {
                 t,
                 qbar: q,
                 qa: [c, c, 0.0],
+                q,
+                a: [a, a],
             }
         }
         Mat::Cf => {
@@ -152,7 +166,13 @@ fn hand_ply(m: Mat, t: f64, deg: f64) -> HPly {
                 let ab = rotated_expansion([A1, A2], th);
                 (qb, mv(&qb, ab))
             };
-            HPly { t, qbar, qa }
+            HPly {
+                t,
+                qbar,
+                qa,
+                q,
+                a: [A1, A2],
+            }
         }
     }
 }
@@ -229,6 +249,9 @@ impl HLam {
     fn force_scale(&self, g: f64) -> f64 {
         g * 0.5 * self.t * self.plies.iter().map(|p| p.t * max_abs(p.qa)).sum::<f64>()
     }
+    fn face_scale(&self, g: f64) -> f64 {
+        self.plies.iter().map(|p| max_abs(p.qa)).fold(0.0, f64::max) * 0.5 * self.t * g
+    }
     /// The free strain and curvature under a uniform `g`: `[A B; B D] [eps0; kappa] = g [M_th; P_th]`.
     fn free(&self, g: f64) -> ([f64; 3], [f64; 3]) {
         let mut m = [[0.0; 7]; 6];
@@ -262,6 +285,21 @@ impl HLam {
 }
 
 // ------------------------------------------------------------------------------------------------ meshes and fields
+
+fn rotation(axis: Vec3, angle: f64) -> M3 {
+    let n = norm(axis);
+    let a = [axis[0] / n, axis[1] / n, axis[2] / n];
+    let (s, c) = angle.sin_cos();
+    let k = [[0.0, -a[2], a[1]], [a[2], 0.0, -a[0]], [-a[1], a[0], 0.0]];
+    let mut r = [[0.0; 3]; 3];
+    for i in 0..3 {
+        for j in 0..3 {
+            let kk: f64 = (0..3).map(|m| k[i][m] * k[m][j]).sum();
+            r[i][j] = f64::from(u8::from(i == j)) + s * k[i][j] + (1.0 - c) * kk;
+        }
+    }
+    r
+}
 
 struct Placement {
     q: M3,
@@ -786,6 +824,61 @@ fn c1_clamped_shell3_plate() {
 
 // ------------------------------------------------------------------------------------------------------ C2, C3, N11
 
+fn clamped_layup_rows(c: &mut Checks, name: &str, m: &SolidModel, l: &HLam) {
+    let u = solve_static(m, &StaticOptions::default())
+        .unwrap()
+        .displacement_values()
+        .to_vec();
+    let st = shell::stresses(m, &u).unwrap();
+    let (ms, ns, fs) = (l.moment_scale(GRAD), l.force_scale(GRAD), l.face_scale(GRAD));
+    let dm = worst(&st, |s| max_abs((0..3).map(|k| s.bending[k] + l.pth[k] * GRAD)));
+    let dn = worst(&st, |s| max_abs((0..3).map(|k| s.membrane[k] + l.mth[k] * GRAD)));
+    let (top, bot) = (&l.plies[l.plies.len() - 1], &l.plies[0]);
+    let h = 0.5 * l.t * GRAD;
+    let df = worst(&st, |s| {
+        max_abs((0..3).flat_map(|k| [s.top[k] + top.qa[k] * h, s.bottom[k] - bot.qa[k] * h]))
+    });
+    c.at_most(&format!("{name} centres |M - (-P_th g)| / M_s"), dm / ms, 1e-12);
+    c.at_most(&format!("{name} centres |N - (-M_th g)| / N_s"), dn / ns, 1e-12);
+    c.at_most(&format!("{name} faces against arithmetic 5, / S_s"), df / fs, 1e-12);
+    let mut dp = 0.0f64;
+    for r in layup_response(m, &u).unwrap() {
+        for ps in &r.plies {
+            let hp = &l.plies[ps.ply];
+            let qa = mv(&hp.q, [hp.a[0], hp.a[1], 0.0]);
+            for s in 0..2 {
+                let z = l.z[ps.ply + s];
+                dp = dp.max(max_abs((0..3).map(|k| ps.stress[s][k] + qa[k] * z * GRAD)));
+            }
+        }
+    }
+    c.at_most(
+        &format!("{name} ply stresses against -Q (alpha_1, alpha_2, 0) z g, / S_s"),
+        dp / fs,
+        1e-12,
+    );
+    if name == "C2 UNS" {
+        let nmax = worst(&st, |s| max_abs(s.membrane));
+        c.above("N11 UNS clamped max |N| / N_s (the coupling force)", nmax / ns, 0.1);
+    }
+}
+
+#[test]
+fn c2_c3_n11_clamped_layup_plates() {
+    let mut c = Checks::new();
+    let (p, el) = rg_plane();
+    for (name, spec) in [("C2 SYM", SYM), ("C2 UNS", UNS)] {
+        let mut m = layup_plate(&p, &el, &Placement::inclined(), spec, &boundary_nodes());
+        m.add_load(uniform(p.len())).unwrap();
+        clamped_layup_rows(&mut c, name, &m, &hand_laminate(spec));
+    }
+    let (p, el) = th_plane();
+    let mut m = layup_plate(&p, &el, &Placement::inclined(), BIM, &boundary_nodes());
+    m.add_load(uniform(p.len())).unwrap();
+    clamped_layup_rows(&mut c, "C3 BIM", &m, &hand_laminate(BIM));
+    c.finish();
+}
+
 // -------------------------------------------------------------------------------------------------------------- F1
 
 #[test]
@@ -868,6 +961,49 @@ fn f2_free_bimetal_plate() {
 }
 
 // -------------------------------------------------------------------------------------------------------------- F3
+
+#[test]
+fn f3_free_cross_ply_plate() {
+    let mut c = Checks::new();
+    let l = hand_laminate(UNS);
+    let (eps0, kappa) = l.free(GRAD);
+    let (ek, kk) = (max_abs(eps0), max_abs(kappa));
+    let (p, el) = rg_plane();
+    let mut m = layup_plate(&p, &el, &Placement::inclined(), UNS, &[0]);
+    m.add_load(uniform(p.len())).unwrap();
+    let u = solve_static(&m, &StaticOptions::default())
+        .unwrap()
+        .displacement_values()
+        .to_vec();
+    let resp = layup_response(&m, &u).unwrap();
+    let de = resp
+        .iter()
+        .map(|r| max_abs((0..3).map(|k| r.strain[k] - eps0[k])))
+        .fold(0.0, f64::max);
+    let dk = resp
+        .iter()
+        .map(|r| max_abs((0..3).map(|k| r.curvature[k] - kappa[k])))
+        .fold(0.0, f64::max);
+    c.at_most("F3 UNS centre strain against the closed form, / |eps0|", de / ek, 1e-10);
+    c.at_most(
+        "F3 UNS centre curvature against the closed form, / |kappa|",
+        dk / kk,
+        1e-10,
+    );
+    let st = shell::stresses(&m, &u).unwrap();
+    c.at_most(
+        "F3 UNS max |M| / M_s",
+        worst(&st, |s| max_abs(s.bending)) / l.moment_scale(GRAD),
+        1e-10,
+    );
+    c.at_most(
+        "F3 UNS max |N| / N_s",
+        worst(&st, |s| max_abs(s.membrane)) / l.force_scale(GRAD),
+        1e-10,
+    );
+    println!("F3 closed form: eps0 {eps0:?}, kappa {kappa:?}");
+    c.finish();
+}
 
 // -------------------------------------------------------------------------------------------------------------- X1
 
@@ -1089,19 +1225,4 @@ fn n9_to_n12_refusals_kept() {
         &format!("{:?}", r.as_ref().err()),
     );
     c.finish();
-}
-
-fn rotation(axis: Vec3, angle: f64) -> M3 {
-    let n = norm(axis);
-    let a = [axis[0] / n, axis[1] / n, axis[2] / n];
-    let (s, c) = angle.sin_cos();
-    let k = [[0.0, -a[2], a[1]], [a[2], 0.0, -a[0]], [-a[1], a[0], 0.0]];
-    let mut r = [[0.0; 3]; 3];
-    for i in 0..3 {
-        for j in 0..3 {
-            let kk: f64 = (0..3).map(|m| k[i][m] * k[m][j]).sum();
-            r[i][j] = f64::from(u8::from(i == j)) + s * k[i][j] + (1.0 - c) * kk;
-        }
-    }
-    r
 }

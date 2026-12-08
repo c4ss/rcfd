@@ -192,7 +192,7 @@ pub fn nodal_load_vector(model: &SolidModel, extra: &[NodalForceAt]) -> Result<V
                     mesh,
                     |e, _, _| Ok([rho[e] * g[0], rho[e] * g[1], rho[e] * g[2]]),
                     Some(&beam),
-                    Some(ShellBody::PerMass(&shell, rho)),
+                    Some(ShellBody::PerMass(&shell, rho, None)),
                 )?;
             }
             Load::Centrifugal { axis, origin, omega } => {
@@ -222,6 +222,19 @@ pub fn nodal_load_vector(model: &SolidModel, extra: &[NodalForceAt]) -> Result<V
                     let s = density * w2;
                     Ok([s * r[0], s * r[1], s * r[2]])
                 };
+                // On opt-in, the derivative of the acceleration along a direction, Omega^2 P v (density 1), for the
+                // force of a layup's first mass moment.
+                let along = |v: Vec3| -> Result<Vec3> {
+                    let len = norm(axis);
+                    let a = [axis[0] / len, axis[1] / len, axis[2] / len];
+                    let s = dot(v, a);
+                    Ok([w2 * (v[0] - s * a[0]), w2 * (v[1] - s * a[1]), w2 * (v[2] - s * a[2])])
+                };
+                let first_moment: Option<&ShellAlongRule> = if model.layup_first_moment_force() {
+                    Some(&along)
+                } else {
+                    None
+                };
                 add_body_load_with(
                     &mut f,
                     &dofs,
@@ -232,7 +245,7 @@ pub fn nodal_load_vector(model: &SolidModel, extra: &[NodalForceAt]) -> Result<V
                         Ok([s * r[0], s * r[1], s * r[2]])
                     },
                     Some(&beam),
-                    Some(ShellBody::PerMass(&shell, rho)),
+                    Some(ShellBody::PerMass(&shell, rho, first_moment)),
                 )?;
             }
             Load::BodyForceNodal { values } => {
@@ -488,11 +501,16 @@ type ShellRule<'a> = dyn Fn(usize, &[f64], Vec3) -> Result<Vec3> + 'a;
 /// shape functions there and the point (gravity, the centrifugal load).
 type ShellMassRule<'a> = dyn Fn(f64, &[f64], Vec3) -> Result<Vec3> + 'a;
 
+/// The derivative of the acceleration of a density-proportional body force along a direction (density 1).
+type ShellAlongRule<'a> = dyn Fn(Vec3) -> Result<Vec3> + 'a;
+
 /// The body load of a shell element: a force per unit volume (the nodal body-force field), or a force per unit volume
-/// proportional to the density, with the density of each element's block material.
+/// proportional to the density, with the density of each element's block material and, on the opt-in
+/// [`crate::model::SolidModel::set_layup_first_moment_force`], the derivative of its acceleration along a direction
+/// (the force of a layup's first mass moment).
 enum ShellBody<'a> {
     PerVolume(&'a ShellRule<'a>),
-    PerMass(&'a ShellMassRule<'a>, &'a [f64]),
+    PerMass(&'a ShellMassRule<'a>, &'a [f64], Option<&'a ShellAlongRule<'a>>),
 }
 
 /// The consistent nodal vector of the body load of shell element `e`: a `Shell` block (and Shell3) over its thickness
@@ -507,7 +525,7 @@ fn shell_body_vector(mesh: &SolidMesh, e: usize, coords: &[Vec3], body: &ShellBo
                 let density = ply.density();
                 return match body {
                     ShellBody::PerVolume(rule) => crate::shell::body_load_vector_at(coords, t, |n, x| rule(e, n, x)),
-                    ShellBody::PerMass(rule, _) => {
+                    ShellBody::PerMass(rule, _, _) => {
                         crate::shell::body_load_vector_at(coords, t, |n, x| rule(density, n, x))
                     }
                 }
@@ -518,9 +536,16 @@ fn shell_body_vector(mesh: &SolidMesh, e: usize, coords: &[Vec3], body: &ShellBo
                 ShellBody::PerVolume(rule) => {
                     crate::shell::body_load_vector_at(coords, l.thickness, |n, x| rule(e, n, x))
                 }
-                ShellBody::PerMass(rule, _) => {
+                ShellBody::PerMass(rule, _, None) => {
                     crate::shell::layup_body_load_vector_at(coords, l.mass[0], l.mass[1], |n, x| rule(1.0, n, x))
                 }
+                ShellBody::PerMass(rule, _, Some(along)) => crate::shell::layup_body_load_vector_affine_at(
+                    coords,
+                    l.mass[0],
+                    l.mass[1],
+                    |n, x| rule(1.0, n, x),
+                    along,
+                ),
             }
             .map(|v| v.to_vec());
         }
@@ -529,7 +554,7 @@ fn shell_body_vector(mesh: &SolidMesh, e: usize, coords: &[Vec3], body: &ShellBo
     let at = |n: &[f64], x: Vec3| -> Result<Vec3> {
         match body {
             ShellBody::PerVolume(rule) => rule(e, n, x),
-            ShellBody::PerMass(rule, rho) => rule(rho[e], n, x),
+            ShellBody::PerMass(rule, rho, _) => rule(rho[e], n, x),
         }
     };
     if mesh.element_kind(e) == crate::mesh::ElementKind::Shell3 {

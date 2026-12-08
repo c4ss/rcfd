@@ -1043,6 +1043,8 @@ pub struct SolidModel {
     incompatible_mode_warm_start: bool,
     /// The local iteration of the modes of an Incompatible Hex8 takes the trust-region step (default `false`).
     incompatible_mode_trust_region: bool,
+    /// The centrifugal load of a Shell4 layup takes the force of its first mass moment (default `false`).
+    layup_first_moment_force: bool,
 }
 
 impl SolidModel {
@@ -1060,7 +1062,21 @@ impl SolidModel {
             incompatible_mode_decrease: false,
             incompatible_mode_warm_start: false,
             incompatible_mode_trust_region: false,
+            layup_first_moment_force: false,
         }
+    }
+
+    /// Whether the centrifugal load of a Shell4 layup takes the force of its first mass moment.
+    pub fn layup_first_moment_force(&self) -> bool {
+        self.layup_first_moment_force
+    }
+    /// Opts in (`true`) to the force term `m1 Omega^2 P e_3` of the through-thickness integral of the centrifugal body
+    /// force on a Shell4 layup of more than one ply ([`crate::shell::layup_body_load_vector_affine_at`]), so that the
+    /// load has no torque about the axis on any flat facet. Off (the default), the load `m0 b` with the moment `m1 e_3
+    /// x b`, which has a torque about the axis on a facet without mirror symmetry about a meridian plane when `m1 !=
+    /// 0`. Loads of `Shell` blocks, one-ply layups, Shell3 and solids are the same either way (their `m1` is zero).
+    pub fn set_layup_first_moment_force(&mut self, on: bool) {
+        self.layup_first_moment_force = on;
     }
 
     /// Whether the nonlinear driver stabilises the modes of an Incompatible Hex8.
