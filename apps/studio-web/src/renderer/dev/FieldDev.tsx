@@ -1,15 +1,15 @@
 // The field viewport's development page, at #/dev/field: the viewport of src/renderer/field on a real store, for
 // the e2e tests, the maintainer's view-and-report (npm run field) and the P7 and P8 measurements (npm run bench:field).
 // Loaded on demand, so it costs the project home nothing. The store is named in the hash and read through the data door
-// like any surface (RCFD_STUDIO_DATA_ROOTS must hold it):
+// like any surface (route `local` needs RCFD_STUDIO_DATA_ROOTS to hold it):
 //
-//   #/dev/field?path=<folder of store.rts>&field=p&snapshot=0   (snapshot: 0-based)
+//   #/dev/field?route=local&path=<folder of store.rts>&field=p&snapshot=0   (snapshot: 0-based)
 //   ...&backend=webgl          three's WebGL 2 back end instead of WebGPU (the fallback, tested)
 // #/dev/field?bench=p8[&uncapped=1] P8: a synthetic surface of 1e6 triangles orbiting (measurement only;
 //                                       the result is written into the page as JSON, never shown as a solver result)
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { StoreRef } from '../../shared/data.js';
-import { Button, NumberField, TextField } from '../ui/index.js';
+import type { DataRoute, StoreRef } from '../../shared/data.js';
+import { Button, NumberField, Select, TextField } from '../ui/index.js';
 import { colourRange, finiteRange } from '../field/colormap.js';
 import { FieldCanvas, type Backend, type BenchResult, type FieldCanvasApi } from '../field/FieldCanvas.js';
 import { FieldViewport } from '../field/FieldViewport.js';
@@ -19,6 +19,7 @@ import './field-dev.css';
 const FIELD_DEV_HASH = '#/dev/field';
 
 interface Query {
+  readonly route: DataRoute;
   readonly path: string;
   readonly field: string;
   readonly snapshot: number;
@@ -31,6 +32,7 @@ function readQuery(hash: string): Query {
   const q = new URLSearchParams(hash.slice(hash.indexOf('?') + 1 || hash.length));
   const snapshot = Number(q.get('snapshot') ?? '0');
   return {
+    route: q.get('route') === 'service' ? 'service' : 'local',
     path: q.get('path') ?? '',
     field: q.get('field') ?? 'p',
     snapshot: Number.isInteger(snapshot) && snapshot >= 0 ? snapshot : 0,
@@ -41,24 +43,31 @@ function readQuery(hash: string): Query {
 }
 
 function writeQuery(q: Omit<Query, 'bench' | 'uncapped'>): string {
-  const p = new URLSearchParams({ path: q.path, field: q.field, snapshot: String(q.snapshot) });
+  const p = new URLSearchParams({ route: q.route, path: q.path, field: q.field, snapshot: String(q.snapshot) });
   if (q.webgl) p.set('backend', 'webgl');
   return `${FIELD_DEV_HASH}?${p.toString()}`;
 }
 
+const ROUTES = [
+  { id: 'local', label: 'local (this machine)' },
+  { id: 'service', label: 'service (data.*)' },
+] as const;
+
 export default function FieldDev({ hash }: { hash: string }) {
   const q = useMemo(() => readQuery(hash), [hash]);
+  const [route, setRoute] = useState<DataRoute>(q.route);
   const [path, setPath] = useState(q.path);
   const [field, setField] = useState(q.field);
   const [snapshot, setSnapshot] = useState(q.snapshot);
   useEffect(() => {
+    setRoute(q.route);
     setPath(q.path);
     setField(q.field);
     setSnapshot(q.snapshot);
   }, [q]);
-  const store = useMemo<StoreRef>(() => ({ path: q.path }), [q.path]);
+  const store = useMemo<StoreRef>(() => ({ route: q.route, path: q.path }), [q.route, q.path]);
   const show = () => {
-    location.hash = writeQuery({ path, field, snapshot, webgl: q.webgl });
+    location.hash = writeQuery({ route, path, field, snapshot, webgl: q.webgl });
   };
   return (
     <div className="fd-page">
@@ -79,6 +88,7 @@ export default function FieldDev({ hash }: { hash: string }) {
               show();
             }}
           >
+            <Select label="Route" options={ROUTES} selected={route} onChange={(id) => setRoute(id === 'service' ? 'service' : 'local')} />
             <TextField className="fd-path" label="Store folder (holds store.rts)" value={path} onChange={setPath} />
             <TextField label="Field" value={field} onChange={setField} />
             <NumberField label="Snapshot (from 0)" minValue={0} step={1} value={snapshot} onChange={(v) => setSnapshot(Number.isFinite(v) ? v : 0)} />

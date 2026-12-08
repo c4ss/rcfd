@@ -53,7 +53,7 @@ async function buildOnce(session: string, folder: string, adapt: 'base' | 'final
   if (!r.ok) return { failure: { code: r.error.code, message: r.error.message, tooLarge: r.error.code === 1004 && /pass force: true/.test(r.error.message) } };
   if (!isReply(r.result)) return { failure: { code: 'internal', message: 'the engine’s reply is not a mesh preview', tooLarge: false } };
   const reply = r.result;
-  const s = await abortable(loadPatchSurface({ path: reply.path }, { tag: `mesh-preview-${session}` }), signal);
+  const s = await abortable(loadPatchSurface({ route: 'local', path: reply.path }, { tag: `mesh-preview-${session}` }), signal);
   if (!s.ok) return { failure: { code: s.error.code, message: s.error.message, tooLarge: false } };
   if (s.result.meshHash !== reply.mesh_hash) return { failure: { code: 'store', message: `the store holds mesh ${s.result.meshHash}, not ${reply.mesh_hash}`, tooLarge: false } };
   return { shown: { reply, surface: s.result } };

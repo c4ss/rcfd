@@ -12,6 +12,7 @@ import { parseDataRequest } from '../../src/main/data/bridge.js';
 import { LocalData } from '../../src/main/data/local.js';
 import { DataFailure } from '../../src/main/data/queue.js';
 import { DataRoots } from '../../src/main/data/roots.js';
+import { StudioData } from '../../src/main/data/studio-data.js';
 import { Store } from '../../src/main/data/tsstore.js';
 import { parseRunRequest } from '../../src/main/run/bridge.js';
 import { readComparison, type Query } from '../../src/main/run/series.js';
@@ -259,8 +260,8 @@ test.describe('the difference through the reader worker', () => {
 });
 
 test('the data port takes a difference of exactly two stores, two snapshots and a field; the service route refuses it', async () => {
-  const local = { path: path.join(os.tmpdir(), 'a') } as const;
-  const other = { path: path.join(os.tmpdir(), 'b') } as const;
+  const local = { route: 'local', path: path.join(os.tmpdir(), 'a') } as const;
+  const other = { route: 'local', path: path.join(os.tmpdir(), 'b') } as const;
   const ok = { op: 'difference', id: 1, store: local, snapshot: 3, other, otherSnapshot: 4, field: 'p', tag: 'x' };
   expect(parseDataRequest(ok)).toEqual({ ok: true, request: ok });
   for (const bad of [
@@ -273,6 +274,14 @@ test('the data port takes a difference of exactly two stores, two snapshots and 
   ]) {
     const r = parseDataRequest(JSON.parse(JSON.stringify(bad)));
     expect(r.ok, JSON.stringify(bad)).toBe(false);
+  }
+  const data = new StudioData({ state: { address: null, instance: 0 }, call: async () => ({}) } as never, DataRoots.fromEnv({}), WORKER);
+  try {
+    const svc = { route: 'service', path: 'runs/a/fields' } as const;
+    await expect(data.run({ op: 'difference', id: 2, store: svc, snapshot: 0, other: svc, otherSnapshot: 0, field: 'p' }, 1000).promise).rejects.toMatchObject({ code: 'bad_request' });
+    await expect(data.run({ op: 'difference', id: 3, store: local, snapshot: 0, other: svc, otherSnapshot: 0, field: 'p' }, 1000).promise).rejects.toMatchObject({ code: 'bad_request' });
+  } finally {
+    await data.close();
   }
 });
 

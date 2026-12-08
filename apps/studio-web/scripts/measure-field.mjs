@@ -155,7 +155,7 @@ try {
       const warm = await firstPicture(page, fieldHash('local', storeDir('tiny')));
       result.backend = warm.backend;
       result.P7 = [];
-      for (const route of ['local']) {
+      for (const route of ports ? ['local', 'service'] : ['local']) {
         const big = route === 'local' ? storeDir(SIZE) : servicePath(SIZE);
         const small = route === 'local' ? storeDir('tiny') : servicePath('tiny');
         const ms = [];

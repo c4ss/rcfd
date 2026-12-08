@@ -1,7 +1,8 @@
 // No engine or data work on the renderer's main thread. In the packaged Studio at 1440 x 900, with a
 // PerformanceObserver on `longtask` and `long-animation-frame` installed before the measurement, the test opens a
 // project, opens a run of 1e5 cells in the run workspace, scrubs through its 20 snapshots (one stop at a time, each
-// drawn, then a held key), changes the field, and loads fields of the same store on the field viewport's own page.
+// drawn, then a held key), changes the field, and loads fields of the same store by the other bulk route (R1, the
+// service's data.* methods of `f447_bench serve`) and by R2 on the field viewport's own page.
 import { expect, test, type Page } from '@playwright/test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
@@ -182,16 +183,27 @@ async function onePass(n: number): Promise<PassReport> {
     await page.getByRole('option', { name: /^p/ }).click();
     await until(() => page.evaluate(() => ((document.querySelector('.fv-caption')?.textContent ?? '').includes(' · p') && document.querySelector('.fv-frame[data-ready]') ? true : null)), 60_000, 'p drawn');
 
-    const dev = (p: string, field: string, snap: number) =>
-      page.evaluate(([pp, f, s]) => (location.hash = `#/dev/field?path=${encodeURIComponent(pp)}&field=${f}&snapshot=${s}`), [p, field, String(snap)] as const);
+    // the other bulk route: the same store through the service's data.* methods (R1), on the viewport's page
+    await phase(page, 'field.service');
+    const servicePath = `project/runs/${RUN}/fields`;
+    const dev = (route: string, p: string, field: string, snap: number) =>
+      page.evaluate(([r, pp, f, s]) => (location.hash = `#/dev/field?route=${r}&path=${encodeURIComponent(pp!)}&field=${f}&snapshot=${s}`), [route, p, field, String(snap)] as const);
+    await dev('service', servicePath, 'p', 19);
+    await devDrawn(page, 19, 'p');
+    for (let i = 0; i < 20; i += 3) {
+      await dev('service', servicePath, 'p', i);
+      await devDrawn(page, i, 'p');
+    }
+    await dev('service', servicePath, 'uy', 18);
+    await devDrawn(page, 18, 'uy');
 
-    // the store on the viewport's page
+    // R2 on the same page
     await phase(page, 'field.local.dev');
     const localPath = path.join(root, 'project', 'runs', RUN, 'fields');
-    await dev(localPath, 'uz', 10);
+    await dev('local', localPath, 'uz', 10);
     await devDrawn(page, 10, 'uz');
     for (let i = 11; i < 20; i += 2) {
-      await dev(localPath, 'uz', i);
+      await dev('local', localPath, 'uz', i);
       await devDrawn(page, i, 'uz');
     }
     await phase(page, 'end');
@@ -226,7 +238,7 @@ const fmt = (e: LongEntry) =>
     e.scripts[0] ? ` (${e.scripts[0].invoker} ${e.scripts[0].source.split('/').pop()}:${e.scripts[0].fn} ${e.scripts[0].duration.toFixed(0)} ms)` : ''
   }`;
 
-test('no task over LONG_TASK_LIMIT_MS and no frame over LONG_FRAME_LIMIT_MS while a run opens, fields load and the line scrubs', async () => {
+test('no task over LONG_TASK_LIMIT_MS and no frame over LONG_FRAME_LIMIT_MS while a run opens, fields load (R2 and R1) and the line scrubs', async () => {
   test.setTimeout(PASSES * (SIZE === '1e6' ? 600_000 : 360_000));
   const passes: PassReport[] = [];
   for (let n = 1; n <= PASSES; n++) {

@@ -322,7 +322,7 @@ function StepChange({ s, hidden }: { s: ProcessStep; hidden: boolean }) {
 
 /** The field view of a run's store at a snapshot (default the last, from the store's own list). */
 function FieldPanel({ folder, run, field, snapshot, picture }: { folder: string; run: string; field: string; snapshot: number | undefined; picture?: ViewPicture | undefined }) {
-  const store = useMemo<StoreRef>(() => ({ path: storePath(folder, run) }), [folder, run]);
+  const store = useMemo<StoreRef>(() => ({ route: 'local', path: storePath(folder, run) }), [folder, run]);
   const [count, setCount] = useState<number | null>(null);
   useEffect(() => {
     const life = lifetime();
@@ -344,7 +344,7 @@ function FieldPanel({ folder, run, field, snapshot, picture }: { folder: string;
  */
 function useFollowedStore(view: ProjectView, run: string | null): { row: ReturnType<typeof runRows>[number] | null; store: StoreRef | null; info: StoreInfo | null } {
   const row = useMemo(() => (run === null ? null : (runRows(view.runs.items, view.runDetails, view.runDetailErrors).find((r) => r.id === run) ?? null)), [run, view.runs.items, view.runDetails, view.runDetailErrors]);
-  const store = useMemo<StoreRef | null>(() => (run === null ? null : { path: storePath(view.folder, run) }), [view.folder, run]);
+  const store = useMemo<StoreRef | null>(() => (run === null ? null : { route: 'local', path: storePath(view.folder, run) }), [view.folder, run]);
   const live = row ? `${row.state}/${row.step}` : '';
   const active = row ? isActiveRunState(row.state) : false;
   const [tick, setTick] = useState(0);

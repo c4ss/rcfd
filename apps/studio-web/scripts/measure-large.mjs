@@ -364,7 +364,7 @@ async function launch(extraArgs, size) {
 }
 
 // ---- first picture (as scripts/measure-field.mjs)
-const fieldHash = (p, snapshot) => `#/dev/field?path=${encodeURIComponent(p)}&field=p&snapshot=${snapshot}`;
+const fieldHash = (p, snapshot) => `#/dev/field?route=local&path=${encodeURIComponent(p)}&field=p&snapshot=${snapshot}`;
 async function firstPicture(page, hash) {
   await page.evaluate(() => performance.clearMeasures('rcfd:field:first-picture'));
   await page.evaluate((h) => (location.hash = h), hash);
