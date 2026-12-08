@@ -36,7 +36,7 @@ export function onCommandRequest(listener: (id: string) => void): () => void {
   return () => requests.delete(listener);
 }
 
-function registerCommand(id: string, h: CommandHandler): () => void {
+export function registerCommand(id: string, h: CommandHandler): () => void {
   const list = handlers.get(id) ?? [];
   list.push(h);
   handlers.set(id, list);

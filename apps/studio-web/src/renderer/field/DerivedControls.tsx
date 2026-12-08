@@ -13,7 +13,7 @@ import { Focusable, ToggleButton, TooltipTrigger } from 'react-aria-components';
 import type { DeriveArgs, StoreRef } from '../../shared/data.js';
 import { cancelLoads, loadDerived } from '../data/door.js';
 import { readGlb, type Glb } from './glb.js';
-import { AXIS_NAMES, type Axis, type Cut } from '../../shared/data.js';
+import { AXIS_NAMES, storeKeyOf, type Axis, type Cut } from '../../shared/data.js';
 import { fmtGlance } from '../../shared/glance.js';
 import { IconButton, SegmentedToggle, Slider, Tooltip } from '../ui/index.js';
 import {
@@ -155,7 +155,7 @@ export function pictureKey(storeKey: string, snapshot: number, args: DeriveArgs)
  */
 export function useDerived(store: StoreRef, snapshot: number | null, args: DeriveArgs | null, tagBase: string, what: string): DerivedPicture {
   const [state, setState] = useState<DerivedPicture>({ kind: 'off' });
-  const storeKey = store.path;
+  const storeKey = storeKeyOf(store);
   const argsKey = args ? JSON.stringify(args) : '';
   useEffect(() => {
     if (!args || snapshot === null) {

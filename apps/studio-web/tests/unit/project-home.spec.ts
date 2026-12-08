@@ -3,9 +3,11 @@
 // The home's own stylesheet is checked like the others of tests/unit/tokens.spec.ts.
 import { expect, test } from '@playwright/test';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { MessageChannel, type MessagePort } from 'node:worker_threads';
+import { cssCustomProperties } from '../../src/renderer/design/tokens.js';
 import { MAX_CHANGES, type ProjectState, type ProjectTool } from '../../src/shared/project.js';
 import { parseProjectRequest, ProjectPortBridge } from '../../src/main/project/bridge.js';
 import { engineConfig, recentFile } from '../../src/main/project/config.js';
@@ -17,6 +19,7 @@ import { StartFailure, toolResult, type ProjectServerLike } from '../../src/main
 import { ProjectSession, readLists } from '../../src/main/project/session.js';
 import { RpcError } from '../../src/main/service/rpc.js';
 import { until } from '../support/fake-service.js';
+import { appRoot } from '../support/rcfd.js';
 import type { PortLike } from '../../src/main/port.js';
 import type { PortMessage } from '../../src/shared/ipc.js';
 
@@ -566,5 +569,16 @@ test.describe('the engine answers', () => {
       expect((e as RpcError).message).toBe('read-only');
     }
   });
+});
+
+test('project/project.css uses only defined tokens and no colour literals', () => {
+  const css = readFileSync(path.join(appRoot, 'src', 'renderer', 'project', 'project.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const defined = new Set(cssCustomProperties().map(([k]) => k));
+  const used = [...css.matchAll(/var\((--[a-z0-9-]+)/g)].map((m) => m[1]!);
+  expect(used.length).toBeGreaterThan(0);
+  expect(used.filter((v) => !defined.has(v))).toEqual([]);
+  expect(css.match(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(|oklch\(/gi) ?? []).toEqual([]);
+  const radii = [...css.matchAll(/border-radius:\s*([^;]+)/g)].map((m) => m[1]!.trim());
+  expect(radii.filter((v) => v !== 'var(--radius-none)' && v !== '0')).toEqual([]);
 });
 

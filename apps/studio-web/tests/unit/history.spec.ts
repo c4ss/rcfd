@@ -11,19 +11,24 @@
 // - the recent list keeps another window's entries; history.css keeps DESIGN.md's rules.
 // The same history against the real `rcfd serve`: tests/e2e/undo-rcfd.spec.ts.
 import { expect, test } from '@playwright/test';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { ACTIONS, Dispatcher, History, lossOf, NO_INVERSE, isNoInverseAction, canonical, type ActionCall, type RecordOptions } from '../../src/shared/actions/index.js';
+import { CASE_TOOLS } from '../../src/shared/case.js';
+import { PROJECT_TOOLS, TRASH_WRITE_TOOLS } from '../../src/shared/project.js';
 import { ProjectHome } from '../../src/main/project/home.js';
 import type { StoredRecent } from '../../src/main/project/recent.js';
+import { cssCustomProperties } from '../../src/renderer/design/tokens.js';
 import { FakeCaseService } from '../support/fake-case-service.js';
-import { portTransport, RecordingDispatcher, type PortTransport } from '../support/action-transport.js';
+import { portTransport, type PortTransport } from '../support/action-transport.js';
+import { appRoot } from '../support/rcfd.js';
 
 interface Rig {
   fake: FakeCaseService;
   t: PortTransport;
-  d: RecordingDispatcher;
+  d: Dispatcher;
   h: History;
   /** An edit from the UI: dispatched, then recorded, as src/renderer/actions/index.ts does. */
   ui(action: string, params: Record<string, unknown>, undo?: RecordOptions): Promise<unknown>;
@@ -34,7 +39,7 @@ interface Rig {
 async function rig(): Promise<Rig> {
   const fake = await FakeCaseService.start();
   const t = await portTransport(fake.port);
-  const d = new RecordingDispatcher(t.transport);
+  const d = new Dispatcher(t.transport);
   const h = new History(d);
   return {
     fake,
@@ -73,7 +78,7 @@ test.describe('undo and redo of every edit through the action layer', () => {
       // undo twice more round trip: the inverse a redo computes is the engine's again
       expect(await r.h.undo(session)).toMatchObject({ kind: 'done' });
       expect(r.get(session, 'solver.alpha_u')).toBe(0.9);
-      const origins = r.d.entries.filter((e) => e.effect === 'change').map((e) => `${e.origin} ${e.action} ${String(e.params['value'] ?? '')}`);
+      const origins = r.d.log.entries().filter((e) => e.effect === 'change').map((e) => `${e.origin} ${e.action} ${String(e.params['value'] ?? '')}`);
       expect(origins).toEqual(['ui session.create ', 'ui settings.set 0.5', 'undo settings.set 0.9', 'redo settings.set 0.5', 'undo settings.set 0.9']);
       expect(r.fake.sets()).toEqual([
         ['solver.alpha_u', 0.5],
@@ -363,7 +368,60 @@ test.describe('a value another writer changed is never overwritten silently', ()
 });
 
 test.describe('deletes of runs, results and cases', () => {
+  test('the engine deletes a run, a result or a case only through its trash (ADR 0736), and the Studio reaches each of those tools', () => {
+    const inv = JSON.parse(readFileSync(path.join(appRoot, 'capabilities', 'inventory.json'), 'utf8')) as { capabilities: { id: string }[] };
+    const destructive = inv.capabilities
+      .map((c) => c.id)
+      .filter((id) => !id.startsWith('case:') && /(delete|remove|trash|purge|prune|discard|clean|archive|rm)/i.test(id));
+    // settings.remove removes a named entry of a session (undoable, compare-and-set since ADR 0736) and workflow.delete a
+    // task of a session workflow: neither touches a file. The trash tools and their CLI twins (ADR 0736) move to the
+    // project trash and back (Undo, Restore) and empty it behind the decision panel. When this list grows, the engine has
+    // another delete: offer it (recoverable or confirmed in words).
+    expect(destructive.filter((id) => !id.startsWith('cli:rcfd project ')).sort()).toEqual([
+      'mcp:empty_trash',
+      'mcp:list_trash',
+      'mcp:restore_trash',
+      'mcp:trash_case',
+      'mcp:trash_results',
+      'mcp:trash_run',
+      'service:settings.remove',
+      'service:workflow.delete',
+    ]);
+    expect([...TRASH_WRITE_TOOLS, ...PROJECT_TOOLS.filter((t) => t === 'list_trash')].sort()).toEqual(
+      destructive.filter((id) => id.startsWith('mcp:')).map((id) => id.slice(4)).sort(),
+    );
+    // the case port's write tools never replace or remove a file (new_case refuses a taken name; edit_case is hash guarded)
+    expect([...CASE_TOOLS].sort()).toEqual(['check_case_headless', 'edit_case', 'new_case', 'read_project_file']);
+  });
 
+  test('no Studio code removes a file or folder of a project', async () => {
+    const files: string[] = [];
+    const walk = async (d: string) => {
+      for (const e of await readdir(d, { withFileTypes: true })) {
+        const p = path.join(d, e.name);
+        if (e.isDirectory()) await walk(p);
+        else if (/\.(ts|tsx|cts|mts)$/.test(e.name)) files.push(p);
+      }
+    };
+    await walk(path.join(appRoot, 'src'));
+    const uses: string[] = [];
+    for (const f of files) {
+      const code = (await readFile(f, 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`\\])\/\/.*$/gm, '$1');
+      for (const m of code.matchAll(/\b(rm|rmSync|rmdir|rmdirSync|unlink|unlinkSync|rename|renameSync)\s*\(/g)) uses.push(`${path.relative(appRoot, f).split(path.sep).join('/')}: ${m[1]}`);
+    }
+    // the only removals and renames: the Studio's own record of a service it started (user data), the recent list's
+    // write-then-rename (user data), and the theme setting's write-then-rename; none of those is in a
+    // project folder (the Claude Code panel's renames, one of them in a project folder, went with the panel
+    // ). The field viewport's derive removes its own mkdtemp folder under the OS temp directory,
+    // never a project folder. The run sites' remembered choice per project is a write-then-rename in user data too
+    expect(uses.sort()).toEqual([
+      'src/main/data/derive.ts: rm',
+      'src/main/project/recent.ts: rename',
+      'src/main/project/sites.ts: rename',
+      'src/main/service/spawn.ts: rm',
+      'src/main/theme.ts: rename',
+    ]);
+  });
 });
 
 test.describe('other write paths', () => {
@@ -391,6 +449,17 @@ test.describe('other write paths', () => {
       await rm(dir, { recursive: true, force: true });
     }
   });
+});
+
+test('history.css uses only defined tokens, no colour literals, square corners, and only the popover lift', () => {
+  const css = readFileSync(path.join(appRoot, 'src', 'renderer', 'history', 'history.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const defined = new Set(cssCustomProperties().map(([k]) => k));
+  const used = [...css.matchAll(/var\((--[a-z0-9-]+)/g)].map((m) => m[1]!);
+  expect(used.length).toBeGreaterThan(30);
+  expect(used.filter((u) => !defined.has(u))).toEqual([]);
+  expect(css.match(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(|oklch\(/gi) ?? []).toEqual([]);
+  expect([...css.matchAll(/border-radius:\s*([^;]+)/g)].map((m) => m[1]!.trim()).filter((r) => r !== '0' && r !== 'var(--radius-none)')).toEqual([]);
+  expect([...css.matchAll(/box-shadow:\s*([^;]+)/g)].map((m) => m[1]!.trim())).toEqual(['var(--shadow-popover)']);
 });
 
 // a type check of the shapes the tests build

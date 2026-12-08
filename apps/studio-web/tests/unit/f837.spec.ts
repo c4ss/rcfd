@@ -3,7 +3,8 @@
 // src/main writing the file), the run port's new requests, the project argument, Save PNG's file, the
 // field view's range, domain and scale bar, the latest residuals of run_status, and the palette's new commands.
 import { expect, test } from '@playwright/test';
-import { mkdtemp, readFile, rm, writeFile, mkdir } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, writeFile, mkdir } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { BUDGET_KEYS, RUN_COMPARE_OPS, RUN_EXTRA_OPS, RUN_OPS } from '../../src/shared/run.js';
@@ -11,6 +12,7 @@ import { parseRunRequest } from '../../src/main/run/bridge.js';
 import { budgetsOf, eventLine, readRunLog, RunnerBudgetsEngine, savePng, wholeRect, type BudgetsEngine } from '../../src/main/run/extras.js';
 import type { Query } from '../../src/main/run/series.js';
 import { projectArgument } from '../../src/main/project/argv.js';
+import { appRoot } from '../support/rcfd.js';
 import { entriesOf } from '../../src/main/project/listing.js';
 import { runDetail } from '../../src/main/project/runs.js';
 import { cellsOutside, domainText, fixedRange, lengthText, lengthUnitOf, pngName, scaleBar, STORE_LENGTH_UNIT } from '../../src/renderer/field/viewExtras.js';
@@ -175,6 +177,26 @@ test.describe('the runner’s budgets (.rcfd/runner-config.json)', () => {
     expect(calls.at(-1)).toEqual({ set: all, base_hash: 'fnv64:0000000000000107', replace: true });
   });
 
+  test('nothing under src/main writes the runner’s budgets file: the runner does (ADR 0733)', async () => {
+    const root = path.join(appRoot, 'src', 'main');
+    const files: string[] = [];
+    const walk = async (d: string): Promise<void> => {
+      for (const e of await readdir(d, { withFileTypes: true })) {
+        const p = path.join(d, e.name);
+        if (e.isDirectory()) await walk(p);
+        else if (/\.(ts|cts|mts)$/.test(e.name)) files.push(p);
+      }
+    };
+    await walk(root);
+    expect(files.length).toBeGreaterThan(10);
+    const code = (t: string) => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+    const offenders: string[] = [];
+    for (const f of files) {
+      const c = code(await readFile(f, 'utf8'));
+      if (/runner-config\.json|runner-config/.test(c)) offenders.push(path.relative(root, f));
+    }
+    expect(offenders, 'src/main names the runner’s budgets file in code').toEqual([]);
+  });
 });
 
 test.describe('the run port’s F-837 requests', () => {
@@ -270,6 +292,9 @@ test.describe('the field view’s range, domain and scale bar', () => {
   });
 
   test('the length unit is the engine’s: data.open’s, else a derived picture’s, else the engine’s documented store unit', () => {
+    // crates/rcfd-io/src/tsstore.rs LENGTH_UNIT, named in replies as length_unit, not written in store.rts
+    const tsstore = readFileSync(path.join(appRoot, '..', '..', 'crates', 'rcfd-io', 'src', 'tsstore.rs'), 'utf8');
+    expect(tsstore).toContain(`pub const LENGTH_UNIT: &str = "${STORE_LENGTH_UNIT}";`);
     expect(lengthUnitOf('m', 'mm')).toMatchObject({ unit: 'm', from: 'data.open' });
     expect(lengthUnitOf(null, 'm')).toMatchObject({ unit: 'm', from: 'derive' });
     expect(lengthUnitOf(null, null)).toMatchObject({ unit: STORE_LENGTH_UNIT, from: 'documented' });

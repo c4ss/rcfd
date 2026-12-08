@@ -1,12 +1,13 @@
 // The main-process end of the data port (src/shared/data.ts): every message the renderer's preload script sends is
 // checked here before any file is read or any request reaches the service. A request must have exactly the fields of
-// its operation; a store is `{path}` with a bounded string path; a snapshot is a non-negative
+// its operation; a store is `{route, path}` with a known route and a bounded string path; a snapshot is a non-negative
 // integer; a field name a bounded string. Local paths are checked again against the data roots (roots.ts) by the
 // local route.
 //
 // No Electron import: the port is any object with postMessage and message and close callbacks, so the unit tests use
 // Node's MessageChannel; src/main/data/port.ts adapts Electron's MessagePortMain.
 import {
+  DATA_ROUTES,
   DERIVE_KINDS,
   type DeriveArgs,
   type DeriveKind,
@@ -29,18 +30,20 @@ import { exactKeys, isId, isPlainObject, need, readRequest, type PartPort } from
 
 /** What serves the requests: src/main/data/service.ts (the two routes). */
 export interface DataBackend {
-  run(request: Exclude<DataRequest, { op: 'cancel' }>): Job<DataWireResult>;
+  run(request: Exclude<DataRequest, { op: 'cancel' }>, timeoutMs: number): Job<DataWireResult>;
 }
 
-/** A store reference `{path}` with a bounded path without NUL, or why not. */
+/** A store reference `{route, path}` with a known route and a bounded path without NUL, or why not. */
 function parseStore(v: unknown): StoreRef | string {
-  if (!isPlainObject(v)) return 'store must be {path}';
-  const k = exactKeys(v, ['path'], []);
+  if (!isPlainObject(v)) return 'store must be {route, path}';
+  const k = exactKeys(v, ['route', 'path'], []);
   if (k) return `store: ${k}`;
+  const route = v['route'];
+  if (!isOneOf(DATA_ROUTES, route)) return `store: route must be one of ${DATA_ROUTES.join(', ')}`;
   const p = v['path'];
   if (typeof p !== 'string' || p.length === 0 || p.length > MAX_DATA_PATH) return `store: path must be a string of 1 to ${MAX_DATA_PATH} characters`;
   if (p.includes('\0')) return 'store: path holds a NUL character';
-  return { path: p };
+  return { route, path: p };
 }
 
 const isTag = (v: unknown): v is string | number => (typeof v === 'string' && v.length <= 64) || isId(v);
@@ -306,7 +309,7 @@ export class DataPortBridge {
     const timeoutMs = r.timeoutMs ?? DEFAULT_DATA_TIMEOUT_MS;
     let job: Job<DataWireResult>;
     try {
-      job = this.backend.run(r);
+      job = this.backend.run(r, timeoutMs);
     } catch (e) {
       this.reply(r.id, { ok: false, error: failure(e) });
       return;

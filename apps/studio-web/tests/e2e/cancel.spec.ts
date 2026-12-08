@@ -240,7 +240,7 @@ test.describe('the run workspace and the field viewport', () => {
     test.setTimeout(240_000);
     const store = path.join(root, 'project', 'runs', RUN, 'fields');
     const go = (snapshot: number) =>
-      page.evaluate(([p, s]) => (location.hash = `#/dev/field?path=${encodeURIComponent(p)}&field=ux&snapshot=${s}`), [store, String(snapshot)] as const);
+      page.evaluate(([p, s]) => (location.hash = `#/dev/field?route=local&path=${encodeURIComponent(p)}&field=ux&snapshot=${s}`), [store, String(snapshot)] as const);
     const frameAt = (s: number) =>
       until(() => page.evaluate((want) => (document.querySelector('.fv-frame')?.getAttribute('data-snapshot') === want && document.querySelector('.fv-frame[data-ready]') ? true : null), String(s)), DELAY_MS * 8 + 60_000, `snapshot ${s}`);
     await go(5);

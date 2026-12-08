@@ -2,10 +2,11 @@
 // project open (its reading server is the project's canvas, `--canvas`); the test is the MCP client Claude Code would be:
 // it spawns `rcfd-mcp --project <folder>` and calls show_view.
 import { expect, test, type Page } from '@playwright/test';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { type Studio } from '../support/studio.js';
 import { copyExample, findMcp, NO_MCP, scratch } from '../support/project.js';
+import { appRoot } from '../support/rcfd.js';
 import { FEED_POLL_MS } from '../../src/shared/project.js';
 import { closeWithClient, McpClient, openWithClient } from '../support/mcp-client.js';
 
@@ -106,4 +107,6 @@ test('E3: the canvas is drawn in the Studio theme', async () => {
   const home = await style('.ph-open');
   console.log(`E3: canvas ${JSON.stringify(canvas)}, open project ${JSON.stringify(home)}`);
   expect(canvas).toEqual(home);
+  const css = readFileSync(path.join(appRoot, 'src', 'renderer', 'canvas', 'canvas.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  expect(css.match(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(|oklch\(/gi)).toBeNull();
 });

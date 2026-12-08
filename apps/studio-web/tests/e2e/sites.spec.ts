@@ -12,6 +12,8 @@ import { appRoot, killPid } from '../support/rcfd.js';
 import { copyExample, findMcp, mcpPids, NO_MCP, projectState, stubDialog } from '../support/project.js';
 import { findRunner, NO_RUNNER, Runner } from '../support/runner.js';
 import { until } from '../support/fake-service.js';
+import { countWords } from '../support/word-count.js';
+import { WORD_BUDGETS } from '../../src/shared/word-budget.js';
 
 const SHOTS = path.join(appRoot, 'test-results-visual', 'f848');
 const mcp = findMcp();
@@ -150,6 +152,9 @@ test('start on a site: the Where choice, the site badge and its link state, and 
   await chooseCase(page, 'cavity-re100.toml');
   await chooseWhere(page, 'fake');
   await shot(page, '01-where');
+  // G22 with a sites file: the Where choice adds no chrome word to the Runs view (its value is data); reported, not held
+  const runsWords = await countWords(page, { root: '.rv', exclude: ['.rv-run'] });
+  console.log('F-848 runs words with sites:', runsWords.count, 'budget', WORD_BUDGETS['runs'], JSON.stringify(runsWords.words));
   await bar(page).getByRole('button', { name: 'Run cavity-re100.toml on fake' }).click();
   const id = await newestRun(page);
   started.push(id);
@@ -327,6 +332,8 @@ test('the Sites section of the Studio settings: the sites, Check, and Open the s
   await section.getByRole('button', { name: 'Open the sites file' }).click();
   await expect.poll(() => app.evaluate(() => (globalThis as unknown as { __opened?: string[] }).__opened)).toEqual([sitesFile]);
   await shot(page, '07-sites-section');
+  const ssWords = await countWords(page, { root: '.ss-page' });
+  console.log('F-848 studio-settings words with sites:', ssWords.count, 'budget', WORD_BUDGETS['studio-settings'], JSON.stringify(ssWords.words));
   await page.getByRole('button', { name: 'Close settings' }).click();
 });
 

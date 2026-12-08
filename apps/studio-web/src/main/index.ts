@@ -46,6 +46,7 @@ import { backgroundOf, preferencesFile, ThemePreference, type ThemeTargets } fro
 import { RunPortBridge } from './run/bridge.js';
 import { RunnerBudgetsEngine } from './run/extras.js';
 import { engineSwitches, projectArgument } from './project/argv.js';
+import { ProvenancePortBridge } from './provenance/bridge.js';
 import { CasePortBridge } from './case/bridge.js';
 import { CaseEditor } from './case/editor.js';
 import { ProjectServer } from './project/server.js';
@@ -98,10 +99,10 @@ const engineChoice = chooseEngine(process.env, switches, defaultEngine(process.e
 /** The solver service (src/main/service/config.ts names the switches and variables that choose it). */
 const serviceSetup = serviceConfig(process.env, path.join(app.getPath('userData'), 'service'), engineChoice, switches.service, isFile);
 const service = new ServiceClient(serviceSetup);
-/** Bulk field data: local stores inside the data roots (src/main/data/). */
+/** Bulk field data: R2 reads local stores inside the data roots, R1 goes through the service (src/main/data/). */
 const roots = DataRoots.fromEnv(process.env);
 // The engine's rcfd makes the derived pictures of a local store (src/main/data/derive.ts)
-const data = new StudioData(roots, undefined, deriveEngine(process.env, isFile, engineChoice));
+const data = new StudioData(service, roots, undefined, deriveEngine(process.env, isFile, engineChoice));
 /** P1 and P2 measurement only (scripts/measure-service.mjs): the client, reachable from Playwright's main-process evaluate. */
 if (process.env['RCFD_STUDIO_BENCH'] === '1') Object.assign(globalThis, { rcfdStudioBench: { service } });
 
@@ -392,6 +393,17 @@ function parts(contents: WebContents): Record<Part, PartMaker> {
             },
           },
         },
+      }),
+    provenance: (port) =>
+      new ProvenancePortBridge(port, {
+        project: () => {
+          const v = projects.state.project;
+          return v ? { query: (tool, args) => projects.query(tool, args), folder: v.folder, engine: { name: v.engine.name, version: v.engine.version } } : null;
+        },
+        copy: (text) => {
+          void clipboard.writeText(text);
+        },
+        now: () => new Date().toISOString(),
       }),
   };
 }

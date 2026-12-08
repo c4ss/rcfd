@@ -4,9 +4,11 @@
 // exactly one control. The real-engine test needs the rcfd binary and is skipped, with the reason, without it.
 import { expect, test } from '@playwright/test';
 import { spawnSync } from 'node:child_process';
-import { schemaLeaves } from '../support/schema.js';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { schemaLeaves, type Inventory } from '../support/capabilities.js';
 import { addKey, testSchema } from '../support/fake-case-service.js';
-import { findRcfd, NO_RCFD } from '../support/rcfd.js';
+import { appRoot, findRcfd, NO_RCFD } from '../support/rcfd.js';
 import { caseModel, encode, entrySeed, formatValue, isSet, rangeText, recommendedText, unitOf, type Leaf } from '../../src/renderer/settings/schema.js';
 import { COMMON_KEYS, instances, ownKeys, search, sections, setKeys } from '../../src/renderer/settings/disclosure.js';
 
@@ -218,7 +220,7 @@ test.describe('the engine’s UI metadata (F-826, ADR 0730)', () => {
 
 test.describe('the real engine', () => {
   const rcfd = findRcfd();
-  test('every case key of settings.schema gets exactly one control', () => {
+  test('every case key of settings.schema gets exactly one control, and each matches the F-824 inventory', () => {
     test.skip(rcfd === null, NO_RCFD);
     const r = spawnSync(rcfd!, ['serve', '--stdio'], { input: '{"jsonrpc":"2.0","id":1,"method":"settings.schema"}\n', encoding: 'utf8', timeout: 60_000, maxBuffer: 64 << 20 });
     const reply = JSON.parse(r.stdout.split('\n').find((l) => l.trim() !== '')!) as { result: { case: Record<string, unknown> } };
@@ -226,6 +228,9 @@ test.describe('the real engine', () => {
     const patterns = m.leaves.map((l) => l.pattern);
     expect(new Set(patterns).size).toBe(patterns.length);
     expect([...patterns].sort()).toEqual(schemaLeaves(reply.result.case).map((l) => l.path).sort());
+    const inv = JSON.parse(readFileSync(path.join(appRoot, 'capabilities', 'inventory.json'), 'utf8')) as Inventory;
+    const keys = inv.capabilities.filter((c) => c.kind === 'case_key').map((c) => c.id.slice('case:'.length));
+    expect([...patterns].sort()).toEqual([...keys].sort());
     // every key's control kind comes from its node
     for (const l of m.leaves) {
       const t = l.node['type'];

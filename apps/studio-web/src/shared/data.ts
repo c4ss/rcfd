@@ -2,21 +2,33 @@
 // the port. Shared by all three processes, so it uses
 // neither Node nor DOM types.
 //
-// The main process reads `store.rts` of a project on this machine itself, in a worker thread (src/main/data/tsstore.ts,
-// a port of the Rust reader of crates/rcfd-tsstore). No service is needed to look at a run.
+// Two routes, one shape of reply:
+// - `local` (R2): the main process reads `store.rts` of a project on this machine itself, in a worker thread
+//   (src/main/data/tsstore.ts, a port of the Rust reader of crates/rcfd-tsstore). No service is needed to look at a run.
+// - `service` (R1): the opt-in `data.*` methods of the connected service (`rcfd-data/1`, protocol 1.2): the call goes on
+//   the service client's call connection, the bytes come over the service's data connection (docs/service-protocol.md).
 //
 // Every value the page receives is the Rust reader's value cast to `f32`, bit for bit: the same
 // bytes, little-endian on both sides. The renderer never reads a file or opens a connection; the main process
 // checks every request (src/main/data/bridge.ts) and does all I/O off its own thread or asynchronously.
 import type { Reply } from './ipc.js';
 
+/** The two routes: R2 (`local`) and R1 (`service`). */
+export const DATA_ROUTES = ['local', 'service'] as const;
+export type DataRoute = (typeof DATA_ROUTES)[number];
+
 /**
- * A field store: the folder that holds `store.rts` (a run's `fields` folder, `runs/<id>/fields`), an absolute path on
- * this machine inside one of the Studio's data roots (src/main/data/roots.ts).
+ * A field store: the folder that holds `store.rts` (a run's `fields` folder, `runs/<id>/fields`).
+ * - `local`: an absolute path on this machine, inside one of the Studio's data roots (src/main/data/roots.ts).
+ * - `service`: the path as the service takes it: relative to its root, or absolute inside it (its own sandbox applies).
  */
 export interface StoreRef {
+  readonly route: DataRoute;
   readonly path: string;
 }
+
+/** A store's identity: its route and path (the same path on the other route is another store). */
+export const storeKeyOf = (s: StoreRef): string => `${s.route}\u0000${s.path}`;
 
 export interface FieldInfo {
   readonly name: string;
@@ -35,6 +47,7 @@ interface SnapshotInfo {
 
 /** What `open` returns (the members of `data.open`, in camel case). */
 export interface StoreInfo {
+  readonly route: DataRoute;
   readonly path: string;
   readonly nCells: number;
   readonly nPoints: number;

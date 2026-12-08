@@ -13,6 +13,7 @@ import type { SeriesData } from './series.js';
 import { isResidual, MONITOR_STYLE, type LineStyle } from './style.js';
 import type { RunStatus } from './useRunFeed.js';
 import { noSeriesSentence, pictogramOf, runName } from './words.js';
+import { Provenance, sessionSeriesValue } from '../provenance/index.js';
 
 interface MonitorPlotProps {
   readonly session: string;
@@ -54,7 +55,7 @@ export function MonitorPlot({ session, feed, status, height = 64 }: MonitorPlotP
       {names.length > 1 && (
         <Select aria-label="Monitor series" className="plot-select" options={names.map((n) => ({ id: n, label: n }))} selected={name} onChange={setChosen} />
       )}
-      <Readout data={data} label={label} xLabel={feed.xLabel} />
+      <Readout session={session} name={name} data={data} label={label} xLabel={feed.xLabel} />
       <PlotFrame series={series} version={feed.version} log={false} xCaption={xCaption} height={height}>
         {(d) => <MonitorCaption drawn={d} name={name} label={label} xCaption={xCaption} />}
       </PlotFrame>
@@ -77,13 +78,26 @@ function MonitorCaption({ drawn: d, name, label, xCaption }: { drawn: Drawn | nu
   );
 }
 
-/** The latest sample in the display size. */
-function Readout({ data, label, xLabel }: { data: SeriesData; label: string; xLabel: string | null }) {
+/** The latest sample in the display size; it opens its provenance (the session, monitors.get, the engine). */
+function Readout({ session, name, data, label, xLabel }: { session: string; name: string; data: SeriesData; label: string; xLabel: string | null }) {
   const last = data.length - 1;
   return (
     <div className="plot-readout">
       <small>{last >= 0 ? `${label} at ${atAbscissa(xLabel, data.xAt(last))}, the latest sample` : label}</small>
-      <div className="plot-readout-value">{last >= 0 ? fmt(data.yAt(last)) : 'no samples'}</div>
+      <div className="plot-readout-value">
+        {last >= 0 ? (
+          <Provenance
+            subject={{
+              kind: 'session',
+              source: sessionSeriesValue({ session, name, shown: fmt(data.yAt(last)), value: data.yAt(last), x: data.xAt(last), xLabel: xLabel ?? 'x', unit: data.unit, residual: false }),
+            }}
+          >
+            {fmt(data.yAt(last))}
+          </Provenance>
+        ) : (
+          'no samples'
+        )}
+      </div>
     </div>
   );
 }

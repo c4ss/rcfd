@@ -8,9 +8,11 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import path from 'node:path';
+import { WORD_BUDGETS } from '../../src/shared/word-budget.js';
 import { copyExample, findMcp, mcpPids, NO_MCP, repoRoot, scratch, stubDialog } from '../support/project.js';
 import { appRoot, findRcfd, killIfRcfd, killPid, NO_RCFD, startRcfd, type RunningRcfd } from '../support/rcfd.js';
 import { launchStudio, type Studio } from '../support/studio.js';
+import { countWords } from '../support/word-count.js';
 
 const rcfd = findRcfd();
 const mcp = findMcp();
@@ -121,6 +123,11 @@ test('a generator mesh is drawn before any run, from the store the engine wrote;
   await expect(canvas).toHaveAttribute('data-camera-forward', '0.00000 0.00000 -1.00000');
   await page.mouse.move(1439, 899);
   await shot('case-editor-preview-panned');
+  const c = await countWords(page, { root: '.st-page', exclude: ['.hi-controls', '.wk'] });
+  const budget = WORD_BUDGETS['case-editor'].budget;
+  console.log(`F-836: case editor with the preview drawn, ${c.count} chrome words (budget ${budget}): ${c.words.map((w) => w.word).join(' ')}`);
+  expect(c.found).toBe(true);
+  expect(c.count, c.words.map((w) => w.word).join(' ')).toBeLessThanOrEqual(budget);
   // hiding the front and back shows the walls and the lid only
   await patches().getByRole('checkbox', { name: /frontAndBack/ }).uncheck();
   await expect.poll(triangles).toBe(2 * (32 + 96));

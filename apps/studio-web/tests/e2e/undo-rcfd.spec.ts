@@ -1,8 +1,7 @@
 // Undo and redo against the real `rcfd serve`: the history of src/shared/actions/history.ts on the
 // dispatcher, through the main process's client and port bridge (tests/support/action-transport.ts), as in the Studio.
 import { expect, test } from '@playwright/test';
-import { History, type RecordOptions } from '../../src/shared/actions/index.js';
-import { RecordingDispatcher } from '../support/action-transport.js';
+import { Dispatcher, History, type RecordOptions } from '../../src/shared/actions/index.js';
 import { RpcConnection } from '../../src/main/service/rpc.js';
 import { portTransport, type PortTransport } from '../support/action-transport.js';
 import { boxToml, findRcfd, killIfRcfd, NO_RCFD, startRcfd, type RunningRcfd } from '../support/rcfd.js';
@@ -18,7 +17,7 @@ test.afterAll(() => {
 interface Rig {
   s: RunningRcfd;
   t: PortTransport;
-  d: RecordingDispatcher;
+  d: Dispatcher;
   h: History;
   /** Another writer: its own connection to the same service. */
   other: RpcConnection;
@@ -31,7 +30,7 @@ async function rig(): Promise<Rig> {
   const s = await startRcfd(rcfd!);
   leftovers.add(s.pid);
   const t = await portTransport(s.port);
-  const d = new RecordingDispatcher(t.transport);
+  const d = new Dispatcher(t.transport);
   const h = new History(d);
   const other = await RpcConnection.connectTcp('127.0.0.1', s.port);
   return {
@@ -100,7 +99,7 @@ test.describe('undo and redo on the real service', () => {
 
       const v = await r.d.dispatchCall({ action: 'settings.validate', params: { session } });
       expect(v.ok).toBe(true);
-      const changes = r.d.entries.filter((e) => e.effect === 'change' && e.origin !== 'ui').map((e) => `${e.origin} ${e.action}`);
+      const changes = r.d.log.entries().filter((e) => e.effect === 'change' && e.origin !== 'ui').map((e) => `${e.origin} ${e.action}`);
       expect(changes.filter((c) => c.startsWith('undo')).length).toBeGreaterThan(3);
       expect(changes.filter((c) => c.startsWith('redo')).length).toBe(3);
     } finally {

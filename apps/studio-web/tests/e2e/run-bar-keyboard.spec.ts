@@ -1,4 +1,16 @@
 // A choice in a select by keyboard, then Tab, where the animation frames come slowly.
+//
+// The quick-run test (run-control.spec.ts:192) received "inactive" on the Run button on the lead's machine: the
+// Tab after the choice of the case was sent before the frame in which the closed listbox gives the focus back to the
+// select, so it started from the body. Here every requestAnimationFrame callback of the page is delayed by 300 ms, which
+// makes that order certain on any machine, and the shared step (tests/support/keyboard.ts, chooseByKeyboard) must still
+// leave the focus on the select before the next key.
+//
+// - The primitives gallery, no engine needed (this one runs on CI, whose packaged Studio has no engine): Tab from the
+//   sample select reaches the same control after a choice as before it.
+// - The run bar of the Runs view on a copy of the quick-start project (skipped without the engine): the tab order of
+//   run-control.spec.ts:192, the case, Run, Queue…, Start the runner, the filter, and the focus ring on Run. No run and
+//   no runner is started.
 import { expect, test } from '@playwright/test';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -25,6 +37,35 @@ test.afterEach(async () => {
   if (dir) await rm(dir, { recursive: true, force: true }).catch(() => undefined);
   dir = '';
   quick = '';
+});
+
+test('the gallery’s select: after a choice by keyboard under slow frames, Tab goes on from the select', async () => {
+  studio = await launchStudio({});
+  const { page } = studio;
+  await page.evaluate(() => {
+    location.hash = '#/dev/primitives';
+  });
+  await expect(page.getByRole('heading', { name: 'Primitives gallery', level: 1 })).toBeVisible();
+  const select = page.getByRole('button', { name: /Sample state filter/ });
+  // where Tab goes from the select when no listbox was opened
+  await select.focus();
+  await expect(select).toBeFocused();
+  await page.keyboard.press('Tab');
+  const next = await page.evaluate(() => {
+    const a = document.activeElement as HTMLElement;
+    a.setAttribute('data-f888-next', '');
+    return a.tagName;
+  });
+  expect(next).not.toBe('BODY');
+  const after = page.locator('[data-f888-next]');
+  await expect(after).toBeFocused();
+  await expect(select).not.toBeFocused();
+
+  await delayFrames(page, FRAME_DELAY_MS);
+  await chooseByKeyboard(select, 'Running');
+  await page.keyboard.press('Tab');
+  await expect(after).toBeFocused();
+  await restoreFrames(page);
 });
 
 test('the run bar: the case chosen by keyboard under slow frames, then Tab to Run, Queue…, Start the runner and the filter', async () => {

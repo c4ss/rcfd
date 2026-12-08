@@ -167,10 +167,12 @@ try {
   // ---- P4 per route and codec
   const lines = [];
   for (const [route, codec] of [
+    ['service', 'raw'],
+    ['service', 'deflate'],
     ['local', 'raw'],
     ['local', 'deflate'],
   ]) {
-    const store = { path: storeDir(P4_SIZE, codec) };
+    const store = { route, path: route === 'local' ? storeDir(P4_SIZE, codec) : servicePath(P4_SIZE, codec) };
     await lagStart();
     const r = await page.evaluate(
       async ({ store, q }) => {
@@ -224,8 +226,10 @@ try {
       for (const [route, codec] of [
         ['local', 'raw'],
         ['local', 'deflate'],
+        ['service', 'raw'],
+        ['service', 'deflate'],
       ]) {
-        const store = { path: storeDir(size, codec) };
+        const store = { route, path: route === 'local' ? storeDir(size, codec) : servicePath(size, codec) };
         const got = await page.evaluate(
           async ({ store, fields, snapshots }) => {
             const hex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');

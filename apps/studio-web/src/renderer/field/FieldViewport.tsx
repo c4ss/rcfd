@@ -21,13 +21,13 @@
 // animation frame has passed.
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from 'react';
 import type { ViewPicture } from '../../shared/canvas.js';
-import { AXIS_NAMES, type Cut, type DataOptions, type DataReply, type DeriveArgs, type FieldInfo, type StoreInfo, type StoreRef, type SurfaceData } from '../../shared/data.js';
-import { cancelLoads, loadSurface, loadSurfaceField, openStore } from '../data/door.js';
+import { AXIS_NAMES, storeKeyOf, type Cut, type DataOptions, type DataReply, type DeriveArgs, type FieldInfo, type StoreInfo, type StoreRef, type SurfaceData } from '../../shared/data.js';
+import { cancelLoads, loadField, loadSurface, loadSurfaceField, openStore } from '../data/door.js';
 import { Button, IconButton, NumberField, Quiet, Toggle } from '../ui/index.js';
 import { IconToggle } from '../ui/IconToggle.js';
 import { useCommandHandlers } from '../commands/host.js';
 import { savePagePng } from '../workspace/door.js';
-import { rangeOf } from './surface.js';
+import { rangeOf, shownRange } from './surface.js';
 import { cellsOutside, cellsOutsideOf, domainExtents, domainGlance, domainText, fixedRange, lengthUnitOf, pngName, scaleBar, type RangeMode } from './viewExtras.js';
 import { colourRange, f32Text, lutBytes, type ColourRange } from './colormap.js';
 import { FieldCanvas, type Backend, type FieldCanvasApi, type Pick } from './FieldCanvas.js';
@@ -261,13 +261,20 @@ function valuesProblem(per: Shown['per'], result: { readonly values: Float32Arra
   return null;
 }
 
+/** The values of a snapshot's field: a local store's stored field as surface values, else whole (one per cell). */
+function readValues(store: StoreRef, snapshot: number, field: string, load: FieldLoad | undefined, tag: string) {
+  if (load) return load(snapshot, field, { tag });
+  return store.route === 'local' ? loadSurfaceField(store, snapshot, field, { tag }) : loadField(store, snapshot, field, { tag });
+}
+
 /**
  * Reads the field of a snapshot and makes its arrays; null when stopped or failed (the phase says why). A local store's
- * stored field comes as surface values (one per triangle); values that are not a stored field (`load`) come whole.
+ * stored field comes as surface values (one per triangle); values that are not a stored field (`load`), and a store read
+ * through the service, come whole.
  */
 async function loadShown(c: LoadCtx, o: Opened, fi: FieldInfo, snapshot: number, load: FieldLoad | undefined, key: string): Promise<Shown | null> {
-  const per: Shown['per'] = load ? 'cell' : 'triangle';
-  const r = load ? await load(snapshot, fi.name, { tag: c.tag }) : await loadSurfaceField(c.store, snapshot, fi.name, { tag: c.tag });
+  const per: Shown['per'] = !load && c.store.route === 'local' ? 'triangle' : 'cell';
+  const r = await readValues(c.store, snapshot, fi.name, load, c.tag);
   if (c.gone()) return null;
   if (!r.ok) {
     c.setPhase(failed(r.error.code === 'cancelled' ? 'Loading was cancelled.' : `The field could not be read: ${r.error.message}`, 'Try again to load it.'));
@@ -301,15 +308,17 @@ async function loadShown(c: LoadCtx, o: Opened, fi: FieldInfo, snapshot: number,
 async function findRunRange(store: StoreRef, o: Opened, field: string, tag: string, alive: () => boolean, work: WorkHandle): Promise<{ lo: number; hi: number } | { error: string } | 'stopped' | 'cancelled'> {
   let lo = Number.POSITIVE_INFINITY;
   let hi = Number.NEGATIVE_INFINITY;
+  // a local store's snapshots as surface values; a store read through the service, whole
+  const onSurface = store.route === 'local';
   for (let i = 0; i < o.info.snapshots.length; i++) {
-    const r = await loadSurfaceField(store, i, field, { tag });
+    const r = await readValues(store, i, field, undefined, tag);
     if (!alive()) return 'stopped';
     if (work.cancelled) return 'cancelled';
     if (!r.ok) return { error: `The whole run’s range was not found: snapshot ${i + 1} could not be read (${r.error.message}).` };
-    if (!(r.result.meshHash === o.info.meshHash && r.result.values.length === o.surface.cells.length)) {
+    if (onSurface && !('meshHash' in r.result && r.result.meshHash === o.info.meshHash && r.result.values.length === o.surface.cells.length)) {
       return { error: `The whole run’s range was not found: the store’s mesh is not the one its surface was read from.` };
     }
-    const span = rangeOf(r.result.values);
+    const span = onSurface ? rangeOf(r.result.values) : shownRange(o.surface.cells, r.result.values);
     if (span) {
       if (span.lo < lo) lo = span.lo;
       if (span.hi > hi) hi = span.hi;
@@ -323,7 +332,7 @@ type SetPhase = (p: Phase) => void;
 /** The store: open it and read its surface (once per store, again on `attempt`); `onOpen` clears what was shown. */
 function useOpenStore(store: StoreRef, tagBase: string, attempt: number, prep: FieldPrep, setPhase: SetPhase, onOpen: () => void) {
   const [opened, setOpened] = useState<Opened | null>(null);
-  const storeKey = store.path;
+  const storeKey = storeKeyOf(store);
   const latest = useRef({ store, onOpen });
   latest.current = { store, onOpen };
   useEffect(() => {
@@ -333,7 +342,7 @@ function useOpenStore(store: StoreRef, tagBase: string, attempt: number, prep: F
     // One work from the open to the surface's arrays
     const { ctx, work, stop } = startLoad(
       { store: latest.current.store, tag: `${tagBase}-store-${attempt}`, prep, setPhase },
-      { scope: tagBase, label: `Opening the stored fields of ${runName(storeKey)}`, word: 'Opening' },
+      { scope: tagBase, label: `Opening the stored fields of ${runName(latest.current.store.path)}`, word: 'Opening' },
       () => setPhase(failed('Opening was cancelled.', 'Nothing was drawn; try again to open the store.')),
     );
     void openSurface(ctx).then((o) => {
@@ -355,7 +364,7 @@ function useReopen(store: StoreRef, reopen: number, opened: Opened | null, setOp
   const reopening = useRef(false);
   const latest = useRef({ store, opened, retry });
   latest.current = { store, opened, retry };
-  const storeKey = store.path;
+  const storeKey = storeKeyOf(store);
   useEffect(() => {
     const was = latest.current.opened;
     if (reopen === reopened.current) return;
@@ -410,7 +419,7 @@ function useFieldLoad(a: FieldLoadArgs) {
   const latest = useRef(a);
   latest.current = a;
   const { opened, snapshot, field, attempt, tagBase } = a;
-  const storeKey = a.store.path;
+  const storeKey = storeKeyOf(a.store);
   useEffect(() => {
     const { store, prep, setPhase, waiting, reopen, parts } = latest.current;
     if (!opened || opened.key !== storeKey) return;
@@ -457,7 +466,7 @@ function useRunRange(store: StoreRef, opened: Opened | null, field: string, tagB
   const [error, setError] = useState<string | null>(null);
   const latest = useRef({ store, onCancel });
   latest.current = { store, onCancel };
-  const storeKey = store.path;
+  const storeKey = storeKeyOf(store);
   const runKey = opened ? `${opened.key}\u0000${field}\u0000${opened.info.snapshots.length}` : '';
   const fi = opened?.info.fields.find((f) => f.name === field);
   const wanted = on && opened !== null && opened.key === storeKey && runRange?.key !== runKey && fi?.location === 'cell';
@@ -563,7 +572,7 @@ function engineArgs(ctx: DerivedContext | null, on: Asked, field: string, pictur
     iso: isoLevel === null ? null : ({ kind: 'iso', field, level: isoLevel } satisfies DeriveArgs),
     stream: rake && layers ? ({ kind: 'streamlines', rake: { ...rakeEnds(layers, rake), n: rake.n }, direction: 'both', maxSteps: 2000 } satisfies DeriveArgs) : null,
     // The engine's slice a picture names
-    slice: picture?.kind === 'slice' && ctx?.storedField ? ({ kind: 'slice', field, axis: picture.axis, at: picture.at } satisfies DeriveArgs) : null,
+    slice: picture?.kind === 'slice' && ctx?.storedField && ctx.route !== 'service' ? ({ kind: 'slice', field, axis: picture.axis, at: picture.at } satisfies DeriveArgs) : null,
   };
   return args;
 }
@@ -851,8 +860,8 @@ function usePictures(p: FieldViewportProps, parts: ModeParts, tagBase: string, d
   const layers = opened?.prepared.layers ?? null;
   const choice = usePictureChoices(parts.choices, parts.picture, layers);
   const derivedCtx = useMemo(
-    () => (opened && layers ? { layers, fields: opened.info.fields, nCells: opened.info.nCells, storedField: parts.load ? null : field } : null),
-    [opened?.info.fields, opened?.info.nCells, layers, parts.load, field],
+    () => (opened && layers ? { layers, fields: opened.info.fields, nCells: opened.info.nCells, route: store.route, storedField: parts.load ? null : field } : null),
+    [opened?.info.fields, opened?.info.nCells, layers, store.route, parts.load, field],
   );
   const req = pictureRequests(derivedCtx, choice.asked, field, parts.picture);
   const shownSnapshot = shown?.snapshot ?? null;
@@ -860,7 +869,7 @@ function usePictures(p: FieldViewportProps, parts: ModeParts, tagBase: string, d
   // The snapshot the view has finished with (onSettled): its field drawn (data-ready) and the picture it was given drawn
   // for it (the frame's attribute of that picture), or refused by the engine; or the field refused
   const fieldDrawn = d.phase.kind === 'ready' && shown !== null && d.drawnValues === shown.values;
-  const settled = parts.choices ? choicesSettled(pics, store.path, shownSnapshot) : pictureSettled(parts.picture?.kind, pics, store.path, shownSnapshot);
+  const settled = parts.choices ? choicesSettled(pics, storeKeyOf(store), shownSnapshot) : pictureSettled(parts.picture?.kind, pics, storeKeyOf(store), shownSnapshot);
   const settledAt = d.phase.kind === 'error' ? p.snapshot : fieldDrawn && settled ? shown.snapshot : null;
   const settledCb = useRef(parts.onSettled);
   settledCb.current = parts.onSettled;
@@ -868,7 +877,7 @@ function usePictures(p: FieldViewportProps, parts: ModeParts, tagBase: string, d
     if (settledAt !== null) settledCb.current?.(settledAt);
   }, [settledAt]);
   const errors = Object.values(pics.asking).flatMap((a) => (a.pic.kind === 'error' ? [a.pic.message] : []));
-  return { layers, derivedCtx, choice, req, pics, errors, fieldDrawn, length: useLengthUnit(opened, store.path, pics) };
+  return { layers, derivedCtx, choice, req, pics, errors, fieldDrawn, length: useLengthUnit(opened, storeKeyOf(store), pics) };
 }
 
 type PictureState = ReturnType<typeof usePictures>;
@@ -1060,7 +1069,7 @@ function frameData(v: View) {
     'data-ready': pc.fieldDrawn ? '' : undefined,
     'data-snapshot': shown?.snapshot,
     'data-step': shown?.info.snapshots[shown.snapshot]?.step,
-    ...pictureData(pc.pics, pc.req, v.p.store.path, shown?.snapshot ?? null),
+    ...pictureData(pc.pics, pc.req, storeKeyOf(v.p.store), shown?.snapshot ?? null),
     'data-range': drawnRange ? `${drawnRange.lo} ${drawnRange.hi}` : undefined,
     'data-scale': bar?.length,
   };

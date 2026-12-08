@@ -6,6 +6,7 @@
 import type { CaseBinding, CaseDoorState, CaseRequest, CaseSources, CaseStatus, ConflictView, CreatedCase, FileCheck, PreparedCase, SaveOutcome } from './case.js';
 import type { DataRequest, DataWireResult } from './data.js';
 import type { ClaudeCodeOutcome, ClaudeCodeStatus, PickResult, ProjectRequest, ProjectState, RunActionResult, TrashOutcome } from './project.js';
+import type { ProvenanceRequest, RunProvenance } from './provenance.js';
 import type { BudgetsOutcome, RunComparison, RunLog, RunnerBudgets, RunRequest, RunSeries, RunValuesAt, SavedPng } from './run.js';
 import type { RunnerPlan } from './runner-lifetime.js';
 import type { ServiceEventBatch, ServiceState, PortRequest as ServiceRequest } from './service.js';
@@ -139,6 +140,8 @@ interface Ops {
   'run.undoBudgets': [A<RunRequest, 'undoBudgets'>, BudgetsOutcome];
   'run.savePng': [A<RunRequest, 'savePng'>, SavedPng];
 
+  'provenance.run': [A<ProvenanceRequest, 'run'>, RunProvenance];
+  'provenance.copy': [A<ProvenanceRequest, 'copy'>, { readonly chars: number }];
 }
 
 export type Op = keyof Ops;

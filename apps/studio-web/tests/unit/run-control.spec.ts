@@ -6,7 +6,7 @@
 // through the project door.
 import { expect, test } from '@playwright/test';
 import { findAction } from '../../src/shared/actions/all.js';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import {
   ACTIONS,
@@ -28,6 +28,7 @@ import { ProjectSession } from '../../src/main/project/session.js';
 import { StartFailure, type ProjectServerLike } from '../../src/main/project/server.js';
 import { RpcError } from '../../src/main/service/rpc.js';
 import { pendingByRun, requestWords, setEntries, withStartedRuns } from '../../src/renderer/runs/control-model.js';
+import { cssCustomProperties } from '../../src/renderer/design/tokens.js';
 import { until } from '../support/fake-service.js';
 import { appRoot } from '../support/rcfd.js';
 
@@ -105,6 +106,7 @@ test.describe('the run-control actions (G16)', () => {
       'project.stop_run',
       'project.cancel_run',
       'project.start_runner',
+      'first.run_example',
       'site.run_case',
     ]);
     expect(RUN_ACTIONS.flatMap((a) => engineProblems(a, e))).toEqual([]);
@@ -128,7 +130,7 @@ test.describe('the run-control actions (G16)', () => {
   test('ids, titles and descriptions for the palette and help; no title repeats a service action', () => {
     const titles = new Set(ACTIONS.map((a) => a.title));
     for (const a of RUN_ACTIONS) {
-      expect(a.id).toMatch(a.palette === false ? /^site\.[a-z_]+$/ : /^project\.[a-z_]+$/);
+      expect(a.id).toMatch(a.palette === false ? /^(first|site)\.[a-z_]+$/ : /^project\.[a-z_]+$/);
       expect(a.title).toMatch(/^[A-Z][^.]+$/);
       expect(titles.has(a.title), a.title).toBe(false);
       expect(a.description.endsWith('.')).toBe(true);
@@ -512,6 +514,10 @@ test.describe('run control in the main process', () => {
     await control.dispatch('project.resume_run', { run: 'r-a' }, view);
     expect(started).toBe(1);
     await control.close();
+    const server = readFileSync(path.join(appRoot, 'src', 'main', 'project', 'server.ts'), 'utf8');
+    expect(server).toContain("options.readOnly === false ? ['--project', folder] : ['--project', folder, '--read-only']");
+    const home = readFileSync(path.join(appRoot, 'src', 'main', 'project', 'home.ts'), 'utf8');
+    expect(home).toContain('{ readOnly: false }');
   });
 });
 
@@ -597,4 +603,25 @@ test.describe('the port and the renderer', () => {
     expect(refused({ op: 'action', id: 1, action: 'project.pause_run', params: { run: 'x'.repeat(70_000) } })).toContain('larger than');
   });
 
+  test('run controls dispatch named actions through the door', () => {
+    const renderer = path.join(appRoot, 'src', 'renderer');
+    const walk = (d: string): string[] =>
+      readdirSync(d, { withFileTypes: true }).flatMap((e) =>
+        e.isDirectory() ? walk(path.join(d, e.name)) : /\.(ts|tsx)$/.test(e.name) && !e.name.endsWith('.d.ts') ? [path.join(d, e.name)] : [],
+      );
+    const code = (t: string) => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`\\])\/\/.*$/gm, '$1');
+    const controls = code(readFileSync(path.join(renderer, 'runs', 'RunControls.tsx'), 'utf8'));
+    const ids = new Set([...controls.matchAll(/'(project\.[a-z_]+)'/g)].map((m) => m[1]!));
+    expect([...ids].sort()).toEqual(RUN_ACTIONS.filter((a) => a.palette !== false).map((a) => a.id).sort());
+    for (const id of ids) expect(findAction(id, 'run'), id).toBeDefined();
+  });
+
+  test('runs/control.css uses only defined tokens and no colour literals; corners stay square; no shadow', () => {
+    const css = readFileSync(path.join(appRoot, 'src', 'renderer', 'runs', 'control.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const defined = new Set(cssCustomProperties().map(([k]) => k));
+    const used = [...css.matchAll(/var\((--[a-z0-9-]+)/g)].map((m) => m[1]!);
+    expect(used.filter((u) => !defined.has(u))).toEqual([]);
+    expect(css.match(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(|oklch\(/gi) ?? []).toEqual([]);
+    expect(css).not.toMatch(/border-radius|box-shadow|opacity/);
+  });
 });
