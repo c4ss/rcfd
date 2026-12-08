@@ -1469,6 +1469,18 @@ mod tests {
 
     const POSES: [f64; 5] = [0.0, -0.37, -1.234, -3.9, -7.5];
 
+    /// A fixed linear congruential sequence in [0, 1).
+    struct Lcg(u64);
+    impl Lcg {
+        fn next(&mut self) -> f64 {
+            self.0 = self
+                .0
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            (self.0 >> 11) as f64 / (1u64 << 53) as f64
+        }
+    }
+
     #[test]
     fn k1_compose_keeps_both_parts() {
         let (bg, comp, ov) = tr();
@@ -1496,6 +1508,45 @@ mod tests {
             comp.n_cells(),
             names.iter().map(|n| n.0.as_str()).collect::<Vec<_>>()
         );
+    }
+
+    #[test]
+    fn k2_locator_finds_every_centre_and_agrees_with_a_full_search() {
+        let (_, _, ov) = tr();
+        let m = &ov.composite.mesh;
+        for (loc, range) in [
+            (ov.background_locator(), ov.composite.background_cells()),
+            (ov.component_locator(), ov.composite.component_cells()),
+        ] {
+            for c in range.clone() {
+                assert_eq!(loc.locate(m, m.cell_centres()[c]), Some(c), "centre of cell {c}");
+            }
+            let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+            for c in range.clone() {
+                for d in 0..3 {
+                    lo[d] = lo[d].min(m.cell_centres()[c][d]);
+                    hi[d] = hi[d].max(m.cell_centres()[c][d]);
+                }
+            }
+            let mut g = Lcg(0x5eed_f134);
+            let (mut inside, mut outside) = (0, 0);
+            for _ in 0..2000 {
+                let x = [
+                    lo[0] - 0.2 + (hi[0] - lo[0] + 0.4) * g.next(),
+                    lo[1] - 0.2 + (hi[1] - lo[1] + 0.4) * g.next(),
+                    0.05,
+                ];
+                let a = loc.locate(m, x);
+                let b = loc.locate_brute_force(m, x);
+                assert_eq!(a, b, "point {x:?}");
+                if a.is_some() {
+                    inside += 1;
+                } else {
+                    outside += 1;
+                }
+            }
+            println!("K2: cells {range:?}: every centre found; 2000 points, {inside} inside, {outside} outside, equal to the full search");
+        }
     }
 
     #[test]

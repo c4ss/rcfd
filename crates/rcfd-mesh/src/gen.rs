@@ -1349,6 +1349,33 @@ mod tests {
     }
 
     #[test]
+    fn graded_step_clusters_and_keeps_topology() {
+        let spec = StepSpec::from_expansion_ratio(1.125, 1.0, 5.0, 20.0, 0.1, [10, 40, 16, 6]).unwrap();
+        assert!((spec.h_in - 8.0).abs() < 1e-12 && (spec.expansion_ratio() - 1.125).abs() < 1e-12);
+        assert!(StepSpec::from_expansion_ratio(1.0, 1.0, 1.0, 1.0, 0.1, [1; 4]).is_err());
+        let g = StepGrading::clustered(8.0, 6.0);
+        let m = backward_step_graded(spec, g).unwrap();
+        let u = backward_step(spec).unwrap();
+        assert_eq!(m.n_cells(), u.n_cells());
+        assert_eq!(m.n_faces(), u.n_faces());
+        assert!((m.total_volume() - u.total_volume()).abs() < 1e-10);
+        assert_eq!(m.patch("walls").unwrap().size, u.patch("walls").unwrap().size);
+        assert!(check_mesh(&m).is_ok());
+        // smallest x cell at the step face (x = l_in) on the downstream side, ratio 8
+        let cc = m.cell_centres();
+        let mut xs: Vec<f64> = cc.iter().filter(|c| c[1] < 0.5).map(|c| c[0]).collect();
+        xs.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        xs.dedup_by(|a, b| (*a - *b).abs() < 1e-12);
+        let dx: Vec<f64> = xs.windows(2).map(|w| w[1] - w[0]).collect();
+        assert!(dx[0] < dx[dx.len() - 1] / 5.0, "{dx:?}");
+        // floor cell much thinner than mid-height cell in the step region
+        let mut ys: Vec<f64> = cc.iter().filter(|c| c[0] > 6.0).map(|c| c[1]).collect();
+        ys.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        ys.dedup_by(|a, b| (*a - *b).abs() < 1e-12);
+        assert!(ys[0] < 0.1 && ys[1] - ys[0] > 2.0 * ys[0], "{ys:?}");
+    }
+
+    #[test]
     fn cylinder_ogrid_area_matches_polygon_ring() {
         let (nt, nr, r0, r1) = (32, 10, 0.5, 5.0);
         let m = cylinder_ogrid(nt, nr, r0, r1, Grading::Expansion(10.0), 1.0).unwrap();

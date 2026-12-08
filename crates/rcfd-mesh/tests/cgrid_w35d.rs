@@ -1677,17 +1677,31 @@ fn c1_p2_fan01_h_quality_gates_known_miss() {
 #[test]
 #[ignore = "defective set-up under the rejected H5 range (ADR 0083 amendment 3); corrected in c5b"]
 fn c5_q1_gates_with_h() {
-    q1_h(&CGridOptions {
-        construction: Construction::CamberSeamH,
-        ..CGridOptions::default()
+    q1_h(
+        &CGridOptions {
+            construction: Construction::CamberSeamH,
+            ..CGridOptions::default()
+        }
+        .flags(),
+    );
+}
+
+/// ADR 0083 C5b: the Q1 gates of A' and B' with the mesh options of H and the range check off. KNOWN MISS: A' 66.18 / 0.888 / 394.4 (aspect),
+/// B' 80.93 / 8.894 / 8805.0 (all three).
+#[test]
+#[ignore = "known miss: A' with H meshes aspect 394.4 > 300, B' 80.93 deg / 8.89 / 8805 against 70 / 2.0 / 3000, ADR 0083 addendum"]
+fn c5b_q1_gates_with_h_meshes_known_miss() {
+    q1_h(&CGridFlags {
+        checked_range: false,
+        ..CGridFlags::camber_seam_h_construction()
     });
 }
 
-fn q1_h(h: &CGridOptions) {
+fn q1_h(h: &CGridFlags) {
     let h = *h;
     let mut miss = Vec::new();
     for (tag, spec, lim) in [("A'", spec_a(), 300.0), ("B'", spec_b(), 3000.0)] {
-        let m = build_cgrid_mesh(&blade_b(), &spec, &h).unwrap();
+        let m = build_cgrid_mesh_with(&blade_b(), &spec, &h).unwrap();
         let q = quality_summary(&m.mesh);
         summary(&format!("C5 Q1-H {tag} (step {})", m.construction_step), &q);
         if !(q.max_non_orthogonality <= 70.0 && q.max_skewness <= 2.0 && q.max_aspect_ratio <= lim) {

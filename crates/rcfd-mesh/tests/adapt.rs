@@ -338,6 +338,102 @@ fn a3b_gradient_ramp_exact_zero() {
 }
 
 #[test]
+fn a3c_curvature_quadratic_and_gaussian() {
+    let amr = slab(12, 2);
+    let mesh = amr.to_mesh().unwrap();
+    let (a, b, cxy) = (3.0, 2.0, 1.0);
+    let phi = field(&mesh, |p| 0.5 * a * p[0] * p[0] + b * p[1] * p[1] + cxy * p[0] * p[1]);
+    let ind = hessian_indicator(&mesh, &phi, AXES2, false).unwrap();
+    let exact = (a * a + (2.0 * b) * (2.0 * b) + 2.0 * cxy * cxy).sqrt();
+    let h = 1.0 / 12.0;
+    let mut n = 0;
+    for c in 0..mesh.n_cells() {
+        let p = mesh.cell_centres()[c];
+        let d = p[0].min(1.0 - p[0]).min(p[1]).min(1.0 - p[1]);
+        if d >= 2.0 * h - 1e-12 {
+            n += 1;
+            assert!(
+                (ind[c] - exact).abs() <= 1e-9 * exact,
+                "cell {c}: {} vs {exact}",
+                ind[c]
+            );
+        }
+    }
+    assert!(n > 0);
+    // Gaussian
+    let amr = slab(32, 2);
+    let mesh = amr.to_mesh().unwrap();
+    let sigma = 0.1;
+    let g = |p: Vec3| {
+        let r2 = (p[0] - 0.5).powi(2) + (p[1] - 0.5).powi(2);
+        (-r2 / (2.0 * sigma * sigma)).exp()
+    };
+    let hf = |p: Vec3| {
+        let (dx, dy) = (p[0] - 0.5, p[1] - 0.5);
+        let s2 = sigma * sigma;
+        let e = g(p);
+        let hxx = e * (dx * dx / (s2 * s2) - 1.0 / s2);
+        let hyy = e * (dy * dy / (s2 * s2) - 1.0 / s2);
+        let hxy = e * dx * dy / (s2 * s2);
+        (hxx * hxx + hyy * hyy + 2.0 * hxy * hxy).sqrt()
+    };
+    let phi = field(&mesh, g);
+    let ind = hessian_indicator(&mesh, &phi, AXES2, false).unwrap();
+    let peak = hf([0.5, 0.5, 0.0]);
+    let t = 0.5 * peak;
+    let marks = spec(t).marks(&ind, &amr.levels()).unwrap();
+    let (mut must, mut must_not) = (0, 0);
+    for c in 0..mesh.n_cells() {
+        let e = hf(mesh.cell_centres()[c]);
+        if e >= 1.3 * t {
+            must += 1;
+            assert_eq!(marks[c], Mark::Refine, "cell {c}: analytic {e}, discrete {}", ind[c]);
+        }
+        if e <= 0.7 * t {
+            must_not += 1;
+            assert_ne!(marks[c], Mark::Refine, "cell {c}: analytic {e}, discrete {}", ind[c]);
+        }
+    }
+    println!("A3c: Gaussian {must} must / {must_not} must-not");
+    assert!(must > 0 && must_not > 0);
+}
+
+#[test]
+fn a3d_zz_indicator() {
+    let amr = slab(40, 2);
+    let mesh = amr.to_mesh().unwrap();
+    let phi = field(&mesh, lin);
+    let eta = zz_indicator(&mesh, &phi, AXES2).unwrap();
+    assert!(
+        eta.iter().all(|&e| e <= 1e-12),
+        "linear field eta max {}",
+        eta.iter().cloned().fold(0.0, f64::max)
+    );
+    let w = 0.06;
+    let phi = field(&mesh, |p| ((p[0] - 0.5) / w).tanh());
+    let eta = zz_indicator(&mesh, &phi, AXES2).unwrap();
+    let h = 0.025;
+    let (imax, emax) = eta
+        .iter()
+        .cloned()
+        .enumerate()
+        .fold((0, 0.0), |a, (i, e)| if e > a.1 { (i, e) } else { a });
+    let xmax = mesh.cell_centres()[imax][0];
+    let far = (0..mesh.n_cells())
+        .filter(|&c| (mesh.cell_centres()[c][0] - 0.5).abs() > 6.0 * w)
+        .map(|c| eta[c])
+        .fold(0.0, f64::max);
+    println!("A3d: eta max {emax:.3e} at x = {xmax}, far-field max {far:.3e}");
+    assert!((xmax - 0.5).abs() <= 2.0 * h, "max at {xmax}");
+    assert!(emax >= 100.0 * far, "ratio {}", emax / far);
+    for c in 0..mesh.n_cells() {
+        if eta[c] >= 0.5 * emax {
+            assert!((mesh.cell_centres()[c][0] - 0.5).abs() <= 3.0 * w + 1e-12, "cell {c}");
+        }
+    }
+}
+
+#[test]
 fn a3e_region_indicators() {
     let amr = box3([10, 10, 10], [1.0; 3], [Grading::Uniform; 3], 2);
     let mesh = amr.to_mesh().unwrap();

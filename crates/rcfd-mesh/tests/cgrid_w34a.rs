@@ -442,6 +442,82 @@ fn g_diagnostics_of_the_33a_construction() {
     }
 }
 
+/// (max non-orthogonality of k-faces and hub/shroud boundary faces, max k-face skewness, max skewness of wake-stack j-faces and
+/// cut faces, overall summary).
+fn w_metrics(m: &CGridMesh) -> (f64, f64, f64, QualitySummary) {
+    let mesh = &m.mesh;
+    let met = compute_metrics(mesh);
+    let (mut no_k, mut sk_k, mut sk_w): (f64, f64, f64) = (0.0, 0.0, 0.0);
+    for f in 0..mesh.n_faces() {
+        let fam = family(m, f);
+        let reg = region(m, m.cell_tags[mesh.owner()[f]]);
+        if fam == "k" || fam == "bnd:hub" || fam == "bnd:shroud" {
+            no_k = no_k.max(met.non_orthogonality[f]);
+        }
+        if fam == "k" {
+            sk_k = sk_k.max(met.skewness[f]);
+        }
+        if reg == "wake/stack" && (fam == "j" || fam == "j(cut)") {
+            sk_w = sk_w.max(met.skewness[f]);
+        }
+    }
+    (no_k, sk_k, sk_w, quality_summary(mesh))
+}
+
+/// W1 / W2 falsifiers of ADR 0072 Amendment 2 on the development set-ups DS and DA: each mechanism as a single change of the 33A
+/// construction (and both together, reported).
+#[test]
+#[ignore = "falsifiers of ADR 0072 Amendment 2 (W1, W2), run by hand: cargo test --release -p rcfd-mesh --test cgrid_w34a w_falsifiers -- --ignored --nocapture"]
+fn w_falsifiers() {
+    let ds = CGridSpec {
+        first_cell: FirstCell::Height(7.31e-6),
+        n_bl: 3,
+        ..spec_s()
+    };
+    let da = CGridSpec {
+        first_cell: spec_b().first_cell,
+        ..spec_a()
+    };
+    for (tag, spec) in [("DS", ds), ("DA", da)] {
+        for (label, opts) in [
+            ("33A", CGridFlags::default()),
+            (
+                "W2 only",
+                CGridFlags {
+                    uniform_wake_stack: true,
+                    ..Default::default()
+                },
+            ),
+            (
+                "W1 only",
+                CGridFlags {
+                    radial_remap: true,
+                    ..Default::default()
+                },
+            ),
+            (
+                "W1 + W2",
+                CGridFlags {
+                    uniform_wake_stack: true,
+                    radial_remap: true,
+                    ..Default::default()
+                },
+            ),
+        ] {
+            match build_cgrid_mesh_with(&blade_b(), &spec, &opts) {
+                Ok(m) => {
+                    let (no_k, sk_k, sk_w, q) = w_metrics(&m);
+                    println!(
+                        "{tag} {label}: k-face/end-wall non-orth max {no_k:.2} deg; k-face skew max {sk_k:.3}; wake-stack skew max {sk_w:.3}; overall non-orth {:.2} skew {:.3} aspect {:.1}",
+                        q.max_non_orthogonality, q.max_skewness, q.max_aspect_ratio
+                    );
+                }
+                Err(e) => println!("{tag} {label}: build failed: {e:?}"),
+            }
+        }
+    }
+}
+
 #[test]
 fn cell_tags_cover_every_cell() {
     let m = build(&blade_b(), &spec_s()).unwrap();

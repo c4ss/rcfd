@@ -599,6 +599,9 @@ impl CGridOptions {
 #[allow(clippy::struct_excessive_bools)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct CGridFlags {
+    /// One first height `h1` and the full `n_bl` stack on every wake line (the algebraic grid: `max(h1, dz/300)`, and no stack
+    /// where it does not fit), so that neighbouring wake-stack lines have equal heights and the thin wake cells are not wedges.
+    pub uniform_wake_stack: bool,
     /// The nodes away from the blade take their angle and axial position from the in-plane grid built at a remapped
     /// radius whose increments are proportional to `Delta r^2` for layers thinner than the mean span cell (no rotation of the
     /// far grid between the thin end-wall layers); the blade wall, its stacks and the wake stacks keep the true section of every
@@ -1455,6 +1458,18 @@ fn build_layer(
     for i in 0..=n_i {
         let hh = i.min(n_i - i);
         if i >= nd && i <= n_i - nd {
+            stack_cells.push(nb);
+        } else if opts.uniform_wake_stack {
+            let dm = (w[i].1 - s_lo_at(w[i].0)).min(s_hi_at(w[i].0) - w[i].1);
+            if !(growth_sum(h1, nb) <= 0.25 * dm) {
+                return Err(err(
+                    "n_bl",
+                    format!(
+                        "the wake stack of line {i} (thickness {:.3e}) does not fit before the seam",
+                        growth_sum(h1, nb)
+                    ),
+                ));
+            }
             stack_cells.push(nb);
         } else {
             let p = nd - hh;

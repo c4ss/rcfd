@@ -1150,6 +1150,25 @@ impl Dist {
         }
     }
 
+    /// Cumulative distribution.
+    #[must_use]
+    pub fn cdf(&self, x: f64) -> f64 {
+        match *self {
+            Dist::Fixed { value } => {
+                if x >= value {
+                    1.0
+                } else {
+                    0.0
+                }
+            }
+            Dist::Uniform { lo, hi } => ((x - lo) / (hi - lo)).clamp(0.0, 1.0),
+            Dist::TruncatedNormal { mean, sd, lo, hi } => {
+                let (fa, fb) = (normal_cdf((lo - mean) / sd), normal_cdf((hi - mean) / sd));
+                ((normal_cdf((x.clamp(lo, hi) - mean) / sd) - fa) / (fb - fa)).clamp(0.0, 1.0)
+            }
+        }
+    }
+
     /// Mean (analytic).
     #[must_use]
     pub fn mean(&self) -> f64 {
