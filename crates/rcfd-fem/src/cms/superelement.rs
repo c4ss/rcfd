@@ -301,6 +301,11 @@ impl SuperelementModel {
         })
     }
 
+    /// The combined index of every reduced unknown of part `p`.
+    pub fn part_map(&self, p: usize) -> &[usize] {
+        &self.parts[p].map
+    }
+
     /// `K_q` (with the elastic supports), `M_q` and `f_q` of the host.
     fn host_matrices(&self, threads: Option<usize>) -> Result<(CsrMatrix, CsrMatrix, Vec<f64>)> {
         let mut k = stiffness_with_materials(&self.host, threads)?;

@@ -18,7 +18,6 @@ use rcfd_fem::transient::{LoadHistory, LoadTable, MotionHistory};
 use rcfd_fem::{Constraint, FemError, Load, Material, SolidModel};
 mod common;
 use common::motion_history;
-use common::Loading;
 
 const E: f64 = 2.0e9;
 const NU: f64 = 0.3;

@@ -274,6 +274,39 @@ fn t1_t5_stationary_column_against_the_full_rotor() {
         "stationary: shape of the table, Some where frequencies, bits of f + tau k Omega / (2 pi), f at rest and on k = 0, 3",
     );
 
+    // T2: the CSV.
+    let csv = c.stationary_csv();
+    let lines: Vec<&str> = csv.lines().collect();
+    let mut header = String::from("harmonic,speed_rad_s,speed_rpm");
+    for t in 0..8 {
+        header.push_str(&format!(",track_{t}_stationary_hz"));
+    }
+    let mut t2 = lines.len() == 1 + 4 * speeds.len() && lines[0] == header;
+    for (f, fam) in c.families.iter().enumerate() {
+        for j in 0..speeds.len() {
+            let Some(line) = lines.get(1 + f * speeds.len() + j) else {
+                t2 = false;
+                continue;
+            };
+            let fields: Vec<&str> = line.split(',').collect();
+            t2 &= fields.len() == 3 + 8;
+            t2 &= fields[0] == c.harmonics[f].to_string();
+            t2 &= fields[1].parse::<f64>().map(f64::to_bits) == Ok(fam.table.speeds[j].to_bits());
+            for t in 0..8 {
+                let want = c.stationary[f].get(t).and_then(|col| col[j]);
+                t2 &= match want {
+                    Some(s) => fields[3 + t].parse::<f64>().map(f64::to_bits) == Ok(s.to_bits()),
+                    None => fields[3 + t].is_empty(),
+                };
+            }
+        }
+    }
+    ch.holds(
+        "T2",
+        t2,
+        "stationary_csv: 21 lines, header, values round-trip, empty at None and padding",
+    );
+
     // The full rotor at speeds[2] and speeds[4].
     let (rotor, full) = full_of(&sector);
     let fdofs = full.dof_map();

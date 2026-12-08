@@ -83,6 +83,66 @@ fn norm2(v: &[f64]) -> f64 {
     v.iter().map(|t| t * t).sum::<f64>().sqrt()
 }
 
+/// Residual statistics of a solution `x` of `A x = b`. Norms are 2-norms.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ResidualStatistics {
+    /// `|b - A x| / |b|` with the residual in working precision (`CsrMatrix::residual`), as the static solve reports it.
+    pub rho_w: f64,
+    /// `|r_x| / |b|`, `r_x` the compensated residual ([`residual_compensated`]): the true relative residual.
+    pub rho_x: f64,
+    /// `eps || |A| |x| || / |b|`: the evaluation floor of `rho_w`.
+    pub phi_w: f64,
+    /// `(u / sqrt 3) || (sum_j a_ij^2 x_j^2)^(1/2) || / |b|`, `u = eps / 2`: the representability floor of `rho_x`.
+    pub phi_rep: f64,
+    /// `|r_x| / (|| |A| |x| || + |b|)`: a normwise backward-error statistic.
+    pub omega: f64,
+}
+
+/// The [`ResidualStatistics`] of `x`. A zero right-hand side gives zeros (and `omega` from the residual alone).
+pub fn residual_statistics(a: &CsrMatrix, b: &[f64], x: &[f64]) -> ResidualStatistics {
+    let bn = norm2(b);
+    let mut rw = vec![0.0; a.n];
+    a.residual(b, x, &mut rw);
+    let rx = residual_compensated(a, b, x);
+    let mut abs_sum = vec![0.0; a.n];
+    let mut rss = vec![0.0; a.n];
+    for i in 0..a.n {
+        let (mut t, mut q) = (0.0, 0.0);
+        for k in a.row_ptr[i]..a.row_ptr[i + 1] {
+            let v = a.val[k] * x[a.col[k]];
+            t += v.abs();
+            q += v * v;
+        }
+        abs_sum[i] = t;
+        rss[i] = q.sqrt();
+    }
+    let (rwn, rxn, an, sn) = (norm2(&rw), norm2(&rx), norm2(&abs_sum), norm2(&rss));
+    let rel = |v: f64| if bn > 0.0 { v / bn } else { 0.0 };
+    let u = f64::EPSILON / 2.0;
+    let den = an + bn;
+    ResidualStatistics {
+        rho_w: rel(rwn),
+        rho_x: rel(rxn),
+        phi_w: rel(f64::EPSILON * an),
+        phi_rep: rel(u / 3f64.sqrt() * sn),
+        omega: if den > 0.0 { rxn / den } else { 0.0 },
+    }
+}
+
+/// `|x^T A x - b^T x| / (b^T x) = |x . r_x| / (b . x)` by [`dot2`] and [`residual_compensated`]: the defect of "the strain
+/// energy `x^T A x / 2` equals half the work `b^T x`" of the reduced system. `b . x = 0` gives infinity
+/// unless the numerator is zero.
+pub fn energy_defect(a: &CsrMatrix, b: &[f64], x: &[f64]) -> f64 {
+    let r = residual_compensated(a, b, x);
+    let num = dot2(x, &r).abs();
+    let work = dot2(b, x);
+    if num == 0.0 {
+        0.0
+    } else {
+        num / work.abs()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

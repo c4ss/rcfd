@@ -21,8 +21,8 @@
 
 use crate::error::invalid;
 use crate::error::{FemError, Result};
-use crate::mesh::Ply;
-use crate::model::Material;
+use crate::mesh::{BlockProperty, ElementKind, Ply};
+use crate::model::{Material, SolidModel};
 use crate::shell::{homogeneous_section, SectionStiffness, ShearStiffness, SHEAR_FACTOR};
 
 /// The package named when a path that does not take a layup is given one.
@@ -284,4 +284,291 @@ pub fn section_stiffness(plies: &[Ply]) -> Result<SectionStiffness> {
         ShearStiffness::Matrix(l.h),
         [l.a[2][2] / l.thickness, l.thickness],
     ))
+}
+
+/// The strains and stresses at the bottom and top of a ply in its material axes.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
+pub struct PlyStress {
+    /// The ply, 0-based, bottom first.
+    pub ply: usize,
+    /// `z` of its bottom and top, m.
+    pub z: [f64; 2],
+    /// The mechanical strain `(eps1, eps2, gamma12)` at the bottom and the top.
+    pub strain: [[f64; 3]; 2],
+    /// The stress `(sigma1, sigma2, tau12)` at the bottom and the top, Pa.
+    pub stress: [[f64; 3]; 2],
+}
+
+/// The ply strains and stresses of a layup at the mid-plane strain `eps0`, curvature `kappa` (element axes, engineering
+/// shear) and a temperature change `dt` uniform through the thickness.
+pub fn ply_stresses_at(plies: &[Ply], eps0: [f64; 3], kappa: [f64; 3], dt: f64) -> Result<Vec<PlyStress>> {
+    let l = laminate(plies)?;
+    let mut out = Vec::with_capacity(plies.len());
+    for (k, ply) in plies.iter().enumerate() {
+        let pc = ply_constants(ply, k)?;
+        let ab = rotated_expansion(pc.alpha, ply.angle);
+        let te = strain_rotation(ply.angle);
+        let z = [l.z[k], l.z[k + 1]];
+        let mut strain = [[0.0; 3]; 2];
+        let mut stress = [[0.0; 3]; 2];
+        for s in 0..2 {
+            let e = [
+                eps0[0] + z[s] * kappa[0] - ab[0] * dt,
+                eps0[1] + z[s] * kappa[1] - ab[1] * dt,
+                eps0[2] + z[s] * kappa[2] - ab[2] * dt,
+            ];
+            strain[s] = mul3(&te, e);
+            stress[s] = mul3(&pc.q, strain[s]);
+        }
+        out.push(PlyStress {
+            ply: k,
+            z,
+            strain,
+            stress,
+        });
+    }
+    Ok(out)
+}
+
+/// The ply strains and stresses of a layup as [`ply_stresses_at`] with a through-thickness gradient `g` (K/m along `e_3`)
+/// at the centre: the free strain `alphabar (dt + z g)`.
+pub fn ply_stresses_with_gradient(
+    plies: &[Ply],
+    eps0: [f64; 3],
+    kappa: [f64; 3],
+    dt: f64,
+    g: f64,
+) -> Result<Vec<PlyStress>> {
+    let l = laminate(plies)?;
+    let mut out = Vec::with_capacity(plies.len());
+    for (k, ply) in plies.iter().enumerate() {
+        let pc = ply_constants(ply, k)?;
+        let ab = rotated_expansion(pc.alpha, ply.angle);
+        let te = strain_rotation(ply.angle);
+        let z = [l.z[k], l.z[k + 1]];
+        let mut strain = [[0.0; 3]; 2];
+        let mut stress = [[0.0; 3]; 2];
+        for s in 0..2 {
+            let th = dt + z[s] * g;
+            let e = [
+                eps0[0] + z[s] * kappa[0] - ab[0] * th,
+                eps0[1] + z[s] * kappa[1] - ab[1] * th,
+                eps0[2] + z[s] * kappa[2] - ab[2] * th,
+            ];
+            strain[s] = mul3(&te, e);
+            stress[s] = mul3(&pc.q, strain[s]);
+        }
+        out.push(PlyStress {
+            ply: k,
+            z,
+            strain,
+            stress,
+        });
+    }
+    Ok(out)
+}
+
+/// The response of a Shell4 element of a Layup block at its centre.
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub struct LayupResponse {
+    /// The element.
+    pub element: usize,
+    /// The mid-plane strain `(eps_xx, eps_yy, gamma_xy)` in the element's local axes.
+    pub strain: [f64; 3],
+    /// The curvature `(kappa_xx, kappa_yy, kappa_xy)` in the element's local axes, 1/m.
+    pub curvature: [f64; 3],
+    /// The temperature change at the centre, K (0 without a temperature field).
+    pub delta_t: f64,
+    /// The through-thickness gradient at the centre, K/m (0 without a gradient load; ADR 0626 D1).
+    pub gradient: f64,
+    /// The plies' strains and stresses.
+    pub plies: Vec<PlyStress>,
+}
+
+/// The centre strains, curvatures and ply stresses of every Shell4 element of a Layup block of a model for a displacement
+/// vector (one value per unknown of `model.dof_map()`), in element order.
+pub fn layup_response(model: &SolidModel, displacement: &[f64]) -> Result<Vec<LayupResponse>> {
+    let mesh = model.mesh();
+    let mut out = Vec::new();
+    for (e, eps, kappa, dt, gc) in crate::shell::centre_strains(model, displacement)? {
+        if mesh.element_kind(e) != ElementKind::Shell4 {
+            continue;
+        }
+        let Some(BlockProperty::Layup { plies }) = mesh.blocks()[mesh.block_of(e)].property() else {
+            continue;
+        };
+        // The plies turned by the angle of the block's orientation reference, if any.
+        let plies = crate::shell::oriented_plies(mesh, e, plies)?;
+        let plies = &plies[..];
+        // With a gradient load the ply stresses take its free strain.
+        let plies_out = match gc {
+            Some(g) => ply_stresses_with_gradient(plies, eps, kappa, dt, g),
+            None => ply_stresses_at(plies, eps, kappa, dt),
+        }
+        .map_err(|source| FemError::Element {
+            element: e,
+            source: Box::new(source),
+        })?;
+        out.push(LayupResponse {
+            element: e,
+            strain: eps,
+            curvature: kappa,
+            delta_t: dt,
+            gradient: gc.unwrap_or(0.0),
+            plies: plies_out,
+        });
+    }
+    Ok(out)
+}
+
+/// The strengths of a ply in its material axes, Pa, the compressive ones as magnitudes.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
+pub struct PlyStrengths {
+    /// Tensile strength along 1.
+    pub xt: f64,
+    /// Compressive strength along 1.
+    pub xc: f64,
+    /// Tensile strength along 2.
+    pub yt: f64,
+    /// Compressive strength along 2.
+    pub yc: f64,
+    /// In-plane shear strength.
+    pub s: f64,
+}
+
+impl PlyStrengths {
+    /// Strengths; refuses one that is not positive and finite (key `"strength"`).
+    pub fn new(xt: f64, xc: f64, yt: f64, yc: f64, s: f64) -> Result<PlyStrengths> {
+        for (name, v) in [("xt", xt), ("xc", xc), ("yt", yt), ("yc", yc), ("s", s)] {
+            if !(v > 0.0 && v.is_finite()) {
+                return Err(FemError::InvalidValue {
+                    key: "strength",
+                    reason: format!("{name} = {v} must be positive and finite"),
+                });
+            }
+        }
+        Ok(PlyStrengths { xt, xc, yt, yc, s })
+    }
+}
+
+/// A failure criterion.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
+pub enum Criterion {
+    /// The largest ratio of a stress component to its strength.
+    MaxStress,
+    /// The largest ratio of a strain component to its linear-elastic allowable (strength over modulus).
+    MaxStrain,
+    /// `(sigma1/X)^2 - sigma1 sigma2/X^2 + (sigma2/Y)^2 + (tau12/S)^2`, `X`, `Y` by the signs of the stresses.
+    TsaiHill,
+    /// Tsai-Wu with the interaction `F12 = f12_star sqrt(F11 F22)`.
+    #[non_exhaustive]
+    TsaiWu {
+        /// The normalised interaction, in `(-1, 1)`.
+        f12_star: f64,
+    },
+}
+
+impl Criterion {
+    /// Tsai-Wu with `f12_star = -1/2`.
+    pub fn tsai_wu() -> Criterion {
+        Criterion::TsaiWu { f12_star: -0.5 }
+    }
+    /// Tsai-Wu with a given `f12_star`; refuses one outside `(-1, 1)` (key `"f12_star"`).
+    pub fn tsai_wu_with(f12_star: f64) -> Result<Criterion> {
+        if !(f12_star > -1.0 && f12_star < 1.0) {
+            return Err(FemError::InvalidValue {
+                key: "f12_star",
+                reason: format!("{f12_star} must lie in (-1, 1) for a closed failure surface"),
+            });
+        }
+        Ok(Criterion::TsaiWu { f12_star })
+    }
+}
+
+/// The value of a criterion at a ply's stress (failure at 1) and the reserve factor on that stress at failure.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
+pub struct FailureIndex {
+    /// The criterion's value.
+    pub index: f64,
+    /// The factor on the stress at which the criterion reaches failure; infinite for a zero stress.
+    pub reserve: f64,
+}
+
+fn signed(v: f64, t: f64, c: f64) -> f64 {
+    if v >= 0.0 {
+        v / t
+    } else {
+        -v / c
+    }
+}
+
+/// The failure index of a criterion for the stress `(sigma1, sigma2, tau12)` and mechanical strain `(eps1, eps2, gamma12)` of
+/// a ply in its material axes. `constants` gives the moduli of the maximum-strain allowables.
+pub fn failure_index(
+    criterion: Criterion,
+    strengths: &PlyStrengths,
+    constants: &PlyConstants,
+    stress: [f64; 3],
+    strain: [f64; 3],
+) -> FailureIndex {
+    let st = strengths;
+    let linear = |index: f64| FailureIndex {
+        index,
+        reserve: 1.0 / index,
+    };
+    match criterion {
+        Criterion::MaxStress => linear(
+            signed(stress[0], st.xt, st.xc)
+                .max(signed(stress[1], st.yt, st.yc))
+                .max(stress[2].abs() / st.s),
+        ),
+        Criterion::MaxStrain => {
+            let (e1, e2, g12) = (constants.e[0], constants.e[1], constants.g[0]);
+            linear(
+                signed(strain[0], st.xt / e1, st.xc / e1)
+                    .max(signed(strain[1], st.yt / e2, st.yc / e2))
+                    .max(strain[2].abs() / (st.s / g12)),
+            )
+        }
+        Criterion::TsaiHill => {
+            let x = if stress[0] >= 0.0 { st.xt } else { st.xc };
+            let y = if stress[1] >= 0.0 { st.yt } else { st.yc };
+            let index = (stress[0] / x) * (stress[0] / x) - stress[0] * stress[1] / (x * x)
+                + (stress[1] / y) * (stress[1] / y)
+                + (stress[2] / st.s) * (stress[2] / st.s);
+            FailureIndex {
+                index,
+                reserve: 1.0 / index.sqrt(),
+            }
+        }
+        Criterion::TsaiWu { f12_star } => {
+            let f1 = 1.0 / st.xt - 1.0 / st.xc;
+            let f2 = 1.0 / st.yt - 1.0 / st.yc;
+            let f11 = 1.0 / (st.xt * st.xc);
+            let f22 = 1.0 / (st.yt * st.yc);
+            let f66 = 1.0 / (st.s * st.s);
+            let f12 = f12_star * (f11 * f22).sqrt();
+            let (s1, s2, s6) = (stress[0], stress[1], stress[2]);
+            let a = f11 * s1 * s1 + f22 * s2 * s2 + f66 * s6 * s6 + 2.0 * f12 * s1 * s2;
+            let b = f1 * s1 + f2 * s2;
+            let reserve = if a > 0.0 {
+                let sq = (b * b + 4.0 * a).sqrt();
+                if b >= 0.0 {
+                    2.0 / (b + sq)
+                } else {
+                    (sq - b) / (2.0 * a)
+                }
+            } else if b > 0.0 {
+                1.0 / b
+            } else {
+                f64::INFINITY
+            };
+            FailureIndex { index: a + b, reserve }
+        }
+    }
 }

@@ -304,6 +304,8 @@ fn unit_centrifugal_model(model: &SolidModel, axis: Vec3, origin: Vec3) -> Resul
     // And its warm start and trust-region step (default false, the copy of before).
     copy.set_incompatible_mode_warm_start(model.incompatible_mode_warm_start());
     copy.set_incompatible_mode_trust_region(model.incompatible_mode_trust_region());
+    // And the force of a layup's first mass moment (default false, the copy of before).
+    copy.set_layup_first_moment_force(model.layup_first_moment_force());
     let points = crate::mat_ortho::uses_point_materials(model);
     for (set, material) in model.materials() {
         if points {

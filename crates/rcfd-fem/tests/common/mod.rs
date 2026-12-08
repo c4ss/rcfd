@@ -451,23 +451,6 @@ pub fn symmetrise(a: &CsrMatrix) -> CsrMatrix {
     CsrMatrix::from_triplets(a.n, t)
 }
 
-/// The builders of a [`rcfd_fem::nonlinear::TimeLoading`] (plain data: its lists in the order added).
-pub trait Loading {
-    fn load(self, history: rcfd_fem::transient::LoadHistory) -> Self;
-    fn motion(self, history: rcfd_fem::transient::MotionHistory) -> Self;
-}
-
-impl Loading for rcfd_fem::nonlinear::TimeLoading {
-    fn load(mut self, history: rcfd_fem::transient::LoadHistory) -> Self {
-        self.loads.push(history);
-        self
-    }
-    fn motion(mut self, history: rcfd_fem::transient::MotionHistory) -> Self {
-        self.motions.push(history);
-        self
-    }
-}
-
 /// Node components with amplitudes scaled by a table.
 pub fn motion_history(
     prescribed: Vec<rcfd_fem::constraint::Prescribed>,
@@ -617,82 +600,5 @@ pub fn wrap_phase(x: f64) -> f64 {
         w - 2.0 * PI
     } else {
         w
-    }
-}
-
-fn norm2(v: &[f64]) -> f64 {
-    v.iter().map(|t| t * t).sum::<f64>().sqrt()
-}
-
-/// Residual statistics of a solution `x` of `A x = b`. Norms are 2-norms.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct ResidualStatistics {
-    /// `|b - A x| / |b|` with the residual in working precision (`CsrMatrix::residual`).
-    pub rho_w: f64,
-    /// `|r_x| / |b|`, `r_x` the compensated residual: the true relative residual.
-    pub rho_x: f64,
-    /// `eps || |A| |x| || / |b|`: the evaluation floor of `rho_w`.
-    pub phi_w: f64,
-    /// `(u / sqrt 3) || (sum_j a_ij^2 x_j^2)^(1/2) || / |b|`, `u = eps / 2`: the representability floor of `rho_x`.
-    pub phi_rep: f64,
-    /// `|r_x| / (|| |A| |x| || + |b|)`: a normwise backward-error statistic.
-    pub omega: f64,
-}
-
-/// The [`ResidualStatistics`] of `x`. A zero right-hand side gives zeros (and `omega` from the residual alone).
-pub fn residual_statistics(a: &CsrMatrix, b: &[f64], x: &[f64]) -> ResidualStatistics {
-    let bn = norm2(b);
-    let mut rw = vec![0.0; a.n];
-    a.residual(b, x, &mut rw);
-    let rx = rcfd_fem::refine::residual_compensated(a, b, x);
-    let mut abs_sum = vec![0.0; a.n];
-    let mut rss = vec![0.0; a.n];
-    for i in 0..a.n {
-        let (mut t, mut q) = (0.0, 0.0);
-        for k in a.row_ptr[i]..a.row_ptr[i + 1] {
-            let v = a.val[k] * x[a.col[k]];
-            t += v.abs();
-            q += v * v;
-        }
-        abs_sum[i] = t;
-        rss[i] = q.sqrt();
-    }
-    let (rwn, rxn, an, sn) = (norm2(&rw), norm2(&rx), norm2(&abs_sum), norm2(&rss));
-    let rel = |v: f64| if bn > 0.0 { v / bn } else { 0.0 };
-    let u = f64::EPSILON / 2.0;
-    let den = an + bn;
-    ResidualStatistics {
-        rho_w: rel(rwn),
-        rho_x: rel(rxn),
-        phi_w: rel(f64::EPSILON * an),
-        phi_rep: rel(u / 3f64.sqrt() * sn),
-        omega: if den > 0.0 { rxn / den } else { 0.0 },
-    }
-}
-
-/// The compensated dot product (`two_product` and `two_sum`, sequential).
-fn dot2(x: &[f64], y: &[f64]) -> f64 {
-    if x.is_empty() {
-        return 0.0;
-    }
-    let (mut p, mut s) = rcfd_fem::refine::two_product(x[0], y[0]);
-    for (&a, &b) in x.iter().zip(y).skip(1) {
-        let (h, r) = rcfd_fem::refine::two_product(a, b);
-        let (pn, q) = rcfd_fem::refine::two_sum(p, h);
-        p = pn;
-        s += q + r;
-    }
-    p + s
-}
-
-/// `|x^T r_x| / |b^T x|`, `r_x` the compensated residual: the energy defect of `x`.
-pub fn energy_defect(a: &CsrMatrix, b: &[f64], x: &[f64]) -> f64 {
-    let r = rcfd_fem::refine::residual_compensated(a, b, x);
-    let num = dot2(x, &r).abs();
-    let work = dot2(b, x);
-    if num == 0.0 {
-        0.0
-    } else {
-        num / work.abs()
     }
 }

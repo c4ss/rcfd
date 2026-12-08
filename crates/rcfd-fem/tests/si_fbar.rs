@@ -4,7 +4,6 @@
 
 mod common;
 use common::motion_history;
-use common::Loading;
 use common::{boundary_nodes, element_coords, rebuild, with_formulation};
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::assemble::stiffness;

@@ -3,8 +3,6 @@
 //! `sa_laminate_body_default_bits.rs`; RX4 is the copy in `sa_laminate.rs`, ADR 0502 D9). Each registered run is made once;
 //! every value is printed.
 
-mod common;
-use common::bits;
 use rcfd_core::vec3::{cross, dot, Vec3};
 use rcfd_fem::buckling::{factors, BucklingOptions};
 use rcfd_fem::geometric_struct::prestress_from_static;
@@ -15,6 +13,7 @@ use rcfd_fem::material::MaterialAxes;
 use rcfd_fem::modal::ModalOptions;
 use rcfd_fem::nonlinear::{solve, NewtonOptions};
 use rcfd_fem::rotating::{spin_softening_mass, RotatingOptions, RotatingPart, SpeedModes};
+use rcfd_fem::shell;
 use rcfd_fem::solve::{solve_static, StaticOptions};
 use rcfd_fem::{BlockProperty, Constraint, ElementKind, FemError, Load, Material, Ply, SolidMesh, SolidModel};
 use rcfd_linalg::eigen::ResidualTest;
@@ -72,6 +71,10 @@ fn max_finite(v: impl IntoIterator<Item = f64>) -> f64 {
     m
 }
 
+fn bits(v: &[f64]) -> Vec<u64> {
+    v.iter().map(|x| x.to_bits()).collect()
+}
+
 fn norm(v: Vec3) -> f64 {
     dot(v, v).sqrt()
 }
@@ -93,6 +96,9 @@ const ORIGIN: Vec3 = [0.1, 0.05, -0.1];
 const OMEGA: f64 = 50.0;
 const GRAV: Vec3 = [1.0, -2.0, -9.81];
 const BODY: Vec3 = [100.0, 200.0, -300.0];
+/// The Southwell coefficient of arithmetic 3.
+const SOUTHWELL: f64 = 1.1933364;
+const BETA1: f64 = 1.8751040687;
 
 fn ortho_with(density: f64) -> Material {
     let axes = MaterialAxes::fixed([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]).unwrap();
@@ -537,6 +543,145 @@ fn g1_g2_c1_c2_nb1_ng_layup_body_loads() {
 }
 
 // ------------------------------------------------------------------------------------------------ MF1, MF2, F0 to F2, NF1
+
+const L: f64 = 0.1;
+const W: f64 = 0.02;
+const T_STRIP: f64 = 0.002;
+const NX: usize = 40;
+const NY: usize = 4;
+
+/// The strip of arithmetic 2: `[0/90]s`, root clamped, `theta_x = 0` at every node; its root nodes.
+fn strip() -> (SolidModel, Vec<usize>) {
+    let (nodes, el) = grid_mapped(L, W, -0.5 * W, NX, NY, &|x| x);
+    let root: Vec<usize> = (0..=NY).map(|j| j * (NX + 1)).collect();
+    let mut m = shell_model(nodes, &el, BlockProperty::layup(cross_ply(T_STRIP)).unwrap(), steel());
+    let mut mesh = m.mesh().clone();
+    mesh.add_node_set("root", root.clone()).unwrap();
+    let mut s = SolidModel::new(mesh);
+    s.add_material("all", steel()).unwrap();
+    for comp in 0..6 {
+        s.add_constraint(Constraint::displacement("root", comp, 0.0)).unwrap();
+    }
+    s.add_constraint(Constraint::displacement("all", 3, 0.0)).unwrap();
+    m = s;
+    (m, root)
+}
+
+fn share(model: &SolidModel, m: &CsrMatrix, phi: &[f64], comp: usize) -> f64 {
+    let dofs = model.dof_map();
+    let y = matvec(m, phi);
+    let (mut part, mut all) = (0.0, 0.0);
+    for r in 0..m.n {
+        let v = phi[r] * y[r];
+        all += v;
+        if dofs.node_component(r).unwrap().1 == comp {
+            part += v;
+        }
+    }
+    part / all
+}
+
+/// The flap frequency (Hz) and mode of a speed: the mode of the four with the largest kinetic share in `u_z`.
+fn flap(part: &RotatingPart, model: &SolidModel, omega: f64) -> (f64, Vec<f64>) {
+    let r = match part.modes(omega).unwrap() {
+        SpeedModes::Modes(r) => r,
+        SpeedModes::LossOfStiffness(l) => panic!("loss of stiffness at {omega}: {l:?}"),
+    };
+    let mut best = (0usize, -1.0);
+    for (k, phi) in r.modes.iter().enumerate() {
+        let s = share(model, part.mass(), phi, 2);
+        if s > best.1 {
+            best = (k, s);
+        }
+    }
+    println!(
+        "  speed {omega:.4} rad/s: frequencies {:?}, flap mode {} (u_z share {:.6})",
+        r.frequencies, best.0, best.1
+    );
+    (r.frequencies[best.0], r.modes[best.0].clone())
+}
+
+fn strip_opts() -> RotatingOptions {
+    RotatingOptions::new(4).modal(
+        ModalOptions::new(4)
+            .residual_test(ResidualTest::Backward)
+            .tolerance(1e-12),
+    )
+}
+
+#[test]
+fn mf1_mf2_f0_f1_f2_nf1_rotating_cross_ply_strip() {
+    let mut c = Checks::new();
+    let (m, root) = strip();
+    let (m0, _, _) = moments(&cross_ply(T_STRIP));
+    let (d11, _, _, _) = d_cross(T_STRIP);
+    let omega0 = BETA1 * BETA1 * (d11 / (m0 * L.powi(4))).sqrt();
+    let f0 = omega0 / (2.0 * PI);
+    println!("strip m0 = {m0}, D11 = {d11:.8}, omega_0 = {omega0:.6} rad/s, f_0 = {f0:.6} Hz");
+    // MF1, MF2: the static centrifugal state at omega_0.
+    let mut s = m.clone();
+    s.add_load(Load::centrifugal([0.0, 0.0, 1.0], [0.0; 3], omega0))
+        .unwrap();
+    let r = solve_static(&s, &StaticOptions::default()).unwrap();
+    let st = shell::stresses(&s, r.displacement_values()).unwrap();
+    let h = L / NX as f64;
+    let w2 = omega0 * omega0;
+    let root_value = m0 * w2 * L * L / 2.0;
+    let mut errs = Vec::new();
+    for i in 0..NX {
+        let mean = (0..NY).map(|j| st[j * NX + i].1.membrane[0]).sum::<f64>() / NY as f64;
+        let rc = (i as f64 + 0.5) * h;
+        let want = m0 * w2 * (L * L - rc * rc - h * h / 12.0) / 2.0;
+        if i == 0 || i == NX - 1 || i == NX / 2 {
+            println!("  column {i}: mean N_xx {mean:.10e}, closed form {want:.10e}");
+        }
+        errs.push((mean - want).abs() / root_value);
+    }
+    c.at_most(
+        "MF1 column mean of N_xx against m0 Omega^2 (L^2 - r_c^2 - h^2/12)/2 (over the root value)",
+        max_finite(errs),
+        1e-8,
+    );
+    let dofs = s.dof_map();
+    let reac = r.reactions().unwrap();
+    let rx: f64 = root.iter().map(|&n| reac[dofs.equation(n, 0).unwrap()]).sum();
+    let want = -m0 * W * w2 * L * L / 2.0;
+    println!("MF2 reaction sum along x {rx:.10e}, expected {want:.10e}");
+    c.at_most(
+        "MF2 root reaction against -m0 W Omega^2 L^2/2",
+        (rx / want - 1.0).abs(),
+        1e-10,
+    );
+    // F0 to F2.
+    let part = RotatingPart::new(&m, [0.0, 0.0, 1.0], [0.0; 3], &strip_opts()).unwrap();
+    let (fr, phi0) = flap(&part, &m, 0.0);
+    println!("F0 rest flap {fr:.8} Hz against {f0:.8} Hz");
+    c.at_most("F0 rest flap frequency against f_0 (D11)", (fr / f0 - 1.0).abs(), 1e-2);
+    for ratio in [0.5, 1.0] {
+        let om = ratio * omega0;
+        let (f, _) = flap(&part, &m, om);
+        let fs = f0 * (1.0 + SOUTHWELL * ratio * ratio).sqrt();
+        println!("F1 Omega = {ratio} omega_0: flap {f:.8} Hz, Southwell {fs:.8} Hz");
+        c.at_most(
+            &format!("F1 flap at {ratio} omega_0 against the Southwell form"),
+            (f / fs - 1.0).abs(),
+            2e-2,
+        );
+    }
+    let slope = part.slope(&phi0);
+    println!("F2 slope {slope:.8} against S = {SOUTHWELL}");
+    c.at_most("F2 first-order slope against S", (slope / SOUTHWELL - 1.0).abs(), 1e-2);
+    // NF1.
+    let soft = RotatingPart::new(&m, [0.0, 0.0, 1.0], [0.0; 3], &strip_opts().stress_stiffening(false)).unwrap();
+    let (f, _) = flap(&soft, &m, omega0);
+    let fs = f0 * (1.0 + SOUTHWELL).sqrt();
+    c.above(
+        "NF1 no stress stiffening at omega_0 against the Southwell form",
+        (f / fs - 1.0).abs(),
+        0.2,
+    );
+    c.finish();
+}
 
 // ------------------------------------------------------------------------------------------------ SS1, SS2, NS
 

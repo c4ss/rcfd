@@ -6,7 +6,7 @@ use rcfd_api::solid_case::{run_solid_case_file, SolidCase, SolidOutcome, SolidRu
 use rcfd_fem::assemble::stiffness;
 use rcfd_fem::constraint::{prescribed_equations, reduce, ReducedSystem};
 use rcfd_fem::loads::nodal_load_vector;
-use rcfd_fem::refine::{refine_step, residual_compensated};
+use rcfd_fem::refine::{refine_step, residual_compensated, residual_statistics, ResidualStatistics};
 use rcfd_fem::solve::{solve_static_report, StaticOptions, StaticSolver};
 use rcfd_fem::SolidResult;
 use rcfd_linalg::skyline::SkylineLdlt;
@@ -453,50 +453,4 @@ fn nc1_f381_hex8_control() {
     print_stats("NC1 F-381 Hex8 u_d", &s);
     ch.at_most("NC1 rho_w(u_d) of the F-381 Hex8 file cantilever", s.rho_w, A14);
     ch.finish();
-}
-
-/// Residual statistics of a solution `x` of `A x = b`. Norms are 2-norms.
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct ResidualStatistics {
-    /// `|b - A x| / |b|` with the residual in working precision (`CsrMatrix::residual`).
-    rho_w: f64,
-    /// `|r_x| / |b|`, `r_x` the compensated residual: the true relative residual.
-    rho_x: f64,
-    /// `eps || |A| |x| || / |b|`: the evaluation floor of `rho_w`.
-    phi_w: f64,
-    /// `(u / sqrt 3) || (sum_j a_ij^2 x_j^2)^(1/2) || / |b|`, `u = eps / 2`: the representability floor of `rho_x`.
-    phi_rep: f64,
-    /// `|r_x| / (|| |A| |x| || + |b|)`: a normwise backward-error statistic.
-    omega: f64,
-}
-
-/// The [`ResidualStatistics`] of `x`. A zero right-hand side gives zeros (and `omega` from the residual alone).
-fn residual_statistics(a: &CsrMatrix, b: &[f64], x: &[f64]) -> ResidualStatistics {
-    let bn = norm2(b);
-    let mut rw = vec![0.0; a.n];
-    a.residual(b, x, &mut rw);
-    let rx = rcfd_fem::refine::residual_compensated(a, b, x);
-    let mut abs_sum = vec![0.0; a.n];
-    let mut rss = vec![0.0; a.n];
-    for i in 0..a.n {
-        let (mut t, mut q) = (0.0, 0.0);
-        for k in a.row_ptr[i]..a.row_ptr[i + 1] {
-            let v = a.val[k] * x[a.col[k]];
-            t += v.abs();
-            q += v * v;
-        }
-        abs_sum[i] = t;
-        rss[i] = q.sqrt();
-    }
-    let (rwn, rxn, an, sn) = (norm2(&rw), norm2(&rx), norm2(&abs_sum), norm2(&rss));
-    let rel = |v: f64| if bn > 0.0 { v / bn } else { 0.0 };
-    let u = f64::EPSILON / 2.0;
-    let den = an + bn;
-    ResidualStatistics {
-        rho_w: rel(rwn),
-        rho_x: rel(rxn),
-        phi_w: rel(f64::EPSILON * an),
-        phi_rep: rel(u / 3f64.sqrt() * sn),
-        omega: if den > 0.0 { rxn / den } else { 0.0 },
-    }
 }

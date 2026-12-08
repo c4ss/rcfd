@@ -11,17 +11,15 @@ use rcfd_fem::constraint::{prescribed_equations, reduce, ReducedSystem};
 use rcfd_fem::loads::nodal_load_vector;
 use rcfd_fem::mesh::ElementKind;
 use rcfd_fem::recover::IntegrationPointField;
-use rcfd_fem::refine::{dot2, residual_compensated, two_product, two_sum};
+use rcfd_fem::refine::{
+    dot2, energy_defect, residual_compensated, residual_statistics, two_product, two_sum, ResidualStatistics,
+};
 use rcfd_fem::solve::{solve_static, solve_static_report, CgPreconditioner, StaticOptions, StaticSolver, REFINED_NAME};
 use rcfd_fem::{Constraint, FemError, LinearTerm, Load, Material, SolidModel, SolidResult};
 use rcfd_linalg::precond::IcOptions;
 use rcfd_linalg::skyline::SkylineLdlt;
 use rcfd_linalg::CsrMatrix;
 use std::time::Instant;
-mod common;
-use common::energy_defect;
-use common::residual_statistics;
-use common::ResidualStatistics;
 
 const SEED: u64 = 0xF455_0397;
 const KINDS: [ElementKind; 3] = [ElementKind::Tet4, ElementKind::Hex8, ElementKind::Tet10];
