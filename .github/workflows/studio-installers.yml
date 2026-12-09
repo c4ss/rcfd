@@ -49,7 +49,7 @@ jobs:
       # No build cache: what ships is built from an empty target folder, as the gate is.
       - name: engine (release)
         run: cargo build --release --locked -p rcfd-cli -p rcfd-mcp -p rcfd-runner -p rcfd-workspace
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.STUDIO_NODE_VERSION }}
           cache: npm
