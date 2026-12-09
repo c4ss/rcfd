@@ -686,7 +686,7 @@ function ShortcutList({ onBack }: { onBack: () => void }) {
                         <Keys keys={s.keys} />
                       </th>
                       <td>{s.does}</td>
-                      <td className="cp-owner">{s.reserved ? `kept: ${s.owner ?? 'Studio'}` : 'Studio'}</td>
+                      <td className="cp-owner">{s.reserved ? `kept: ${s.owner}` : s.owner}</td>
                     </tr>
                   ))}
                 </tbody>
