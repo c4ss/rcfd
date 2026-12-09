@@ -1,4 +1,4 @@
-//! Exact geometric predicates (ADR 0030 part C).
+//! Exact geometric predicates.
 //!
 //! `orient3d` and `insphere` return the exact sign of the determinant for any finite `f64` input (barring over- and
 //! underflow). A floating-point evaluation with a conservative error bound decides almost all cases; the rest are
@@ -94,6 +94,7 @@ fn det3(m: &[[Exp; 3]; 3]) -> Exp {
 }
 
 /// Sign of `dot(cross(b - a, c - a), d - a)`: +1 when `d` lies on the side of plane `abc` its normal points to.
+#[must_use]
 pub fn orient3d(a: Vec3, b: Vec3, c: Vec3, d: Vec3) -> i32 {
     let (bx, by, bz) = (b[0] - a[0], b[1] - a[1], b[2] - a[2]);
     let (cx, cy, cz) = (c[0] - a[0], c[1] - a[1], c[2] - a[2]);
@@ -111,6 +112,7 @@ pub fn orient3d(a: Vec3, b: Vec3, c: Vec3, d: Vec3) -> i32 {
 
 /// Positive when `e` lies strictly inside the circumsphere of `abcd` (which must satisfy `orient3d(a,b,c,d) > 0`),
 /// negative when outside, zero when exactly on it.
+#[must_use]
 pub fn insphere(a: Vec3, b: Vec3, c: Vec3, d: Vec3, e: Vec3) -> i32 {
     let p = [a, b, c, d];
     let mut v = [[0.0f64; 4]; 4];
@@ -144,7 +146,7 @@ pub fn insphere(a: Vec3, b: Vec3, c: Vec3, d: Vec3, e: Vec3) -> i32 {
         return if det < 0.0 { 1 } else { -1 };
     }
     let mut ex: Vec<[Exp; 4]> = Vec::new();
-    for q in p.iter() {
+    for q in &p {
         let (x, y, z) = (diff(q[0], e[0]), diff(q[1], e[1]), diff(q[2], e[2]));
         let w = x.mul(&x).add(&y.mul(&y)).add(&z.mul(&z));
         ex.push([x, y, z, w]);

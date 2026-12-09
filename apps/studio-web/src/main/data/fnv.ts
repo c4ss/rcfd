@@ -1,13 +1,14 @@
-// FNV-1a 64, the checksum of every frame of the time-series store (ADR 0124; crates/rcfd-tsstore/src/lib.rs `fnv64`):
+// FNV-1a 64, the checksum of every frame of the time-series store:
 // offset basis cbf29ce484222325, prime 100000001b3, one byte at a time, h = (h ^ byte) * prime modulo 2^64.
 //
 // Two loops compute the same value. `fnv64UpdateJs` is the reference: 64 bits as two unsigned 32-bit halves, no BigInt.
-// `fnv64Update` runs a WebAssembly loop of 64-bit integers when the bytes are many (F-819b: the 773 MB mesh frame of a
+// `fnv64Update` runs a WebAssembly loop of 64-bit integers when the bytes are many (: the 773 MB mesh frame of a
 // 4e6-cell store took 1.6 s in the reference loop): eight bytes per load, then the eight byte steps in order, so the
 // only chain from byte to byte is one xor and one 64-bit multiply. The module is assembled below from its instructions
 // (no binary file, no dependency); where WebAssembly is missing or refuses it, the reference loop runs. FNV-1a has no
 // shortcut: every byte is still taken in order, so the result is the reference's by construction, and
 // tests/unit/data-fnv.spec.ts compares the two on lengths, offsets and chunk boundaries.
+import { isObj } from '../../shared/json.js';
 
 /** FNV-1a 64 state as two unsigned 32-bit halves [low, high]. */
 export type Fnv = [number, number];
@@ -18,8 +19,8 @@ export const FNV_BASIS: Readonly<Fnv> = [0x84222325, 0xcbf29ce4];
 export function fnv64UpdateJs(state: Readonly<Fnv>, bytes: Uint8Array): Fnv {
   let lo = state[0] | 0;
   let hi = state[1] | 0;
-  for (let i = 0; i < bytes.length; i++) {
-    lo ^= bytes[i]!;
+  for (const b of bytes) {
+    lo ^= b;
     // (hi, lo) * (2^40 + 0x1b3) modulo 2^64
     const p0 = (lo & 0xffff) * 0x1b3;
     const p1 = (lo >>> 16) * 0x1b3;
@@ -130,14 +131,20 @@ interface Wasm {
   readonly Instance: new (module: object, imports: object) => { readonly exports: Record<string, unknown> };
 }
 
+const isWasm = (v: unknown): v is Wasm => isObj(v) && typeof v['Module'] === 'function' && typeof v['Instance'] === 'function';
+/** The module's export `f`, whose type is declared in it (i32, i32, i64) -> i64. */
+const isLoopFn = (v: unknown): v is Loop['f'] => typeof v === 'function';
+
 function wasmLoop(): Loop | null {
   if (loop !== undefined) return loop;
   try {
-    const wa = (globalThis as { WebAssembly?: Wasm }).WebAssembly;
-    if (!wa) throw new Error('no WebAssembly');
+    const wa: unknown = Reflect.get(globalThis, 'WebAssembly');
+    if (!isWasm(wa)) throw new Error('no WebAssembly');
     const inst = new wa.Instance(new wa.Module(moduleBytes()), {});
-    const memory = new Uint8Array((inst.exports['m'] as { buffer: ArrayBuffer }).buffer);
-    loop = { memory, f: inst.exports['f'] as Loop['f'] };
+    const { m, f } = inst.exports;
+    const buffer: unknown = isObj(m) ? m['buffer'] : null;
+    if (!(buffer instanceof ArrayBuffer) || !isLoopFn(f)) throw new Error('not the module assembled here');
+    loop = { memory: new Uint8Array(buffer), f };
   } catch {
     loop = null;
   }

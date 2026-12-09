@@ -6,7 +6,7 @@
 mod common;
 
 use common::*;
-use rcfd_project::Project;
+use rcfd_workspace::project::Project;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -20,7 +20,7 @@ impl Drop for Runner {
     fn drop(&mut self) {
         let exe = Path::new(env!("CARGO_BIN_EXE_rcfd-mcp"))
             .with_file_name(format!("rcfd-runner{}", std::env::consts::EXE_SUFFIX));
-        let _ = rcfd_runner::client::Client::new(&self.0, exe).shutdown(Duration::from_secs(10));
+        let _ = rcfd_workspace::runner::client::Client::new(&self.0, exe).shutdown(Duration::from_secs(10));
     }
 }
 
@@ -45,9 +45,9 @@ fn settings_set(dir: &Path, run: &str) -> Vec<String> {
 fn snapshots(dir: &Path, run: &str) -> Option<usize> {
     let store = dir.join("runs").join(run).join("fields");
     store
-        .join(rcfd_tsstore::STORE_FILE)
+        .join(rcfd_io::tsstore::STORE_FILE)
         .is_file()
-        .then(|| rcfd_tsstore::Reader::open(&store).unwrap().snapshots().len())
+        .then(|| rcfd_io::tsstore::Reader::open(&store).unwrap().snapshots().len())
 }
 
 fn run_folders(dir: &Path) -> Vec<String> {

@@ -1,5 +1,5 @@
 //! Hard-walled duct modes, modal decomposition of a sampled section, axial split into the two directions and the
-//! `rcfd-duct-modes` JSON export (F-333, ADR 0351 DR5 to DR8).
+//! `rcfd-duct-modes` JSON export.
 //!
 //! Rectangular duct `0 <= y <= a`, `0 <= z <= b`: `psi_mn = sqrt(eps_m eps_n) cos(m pi y/a) cos(n pi z/b)`,
 //! `k_mn^2 = (m pi/a)^2 + (n pi/b)^2`. Circular duct of radius `R` (section coordinates relative to the axis):
@@ -9,7 +9,7 @@
 //! wave towards `+x` is `A e^{-i k_z x}`.
 //!
 //! Bessel functions from Bessel's integral by the trapezoidal rule (exponentially convergent for the periodic
-//! integrand); zeros by a scan and bisection (ADR 0351 DR6). Library only.
+//! integrand); zeros by a scan and bisection. Library only.
 
 use rcfd_core::{Error, Result};
 use serde_json::{json, Map, Value};
@@ -26,34 +26,42 @@ pub struct C64 {
 
 impl C64 {
     /// `re + i im`.
+    #[must_use]
     pub const fn new(re: f64, im: f64) -> Self {
         Self { re, im }
     }
     /// `e^{i theta}`.
+    #[must_use]
     pub fn cis(theta: f64) -> Self {
         Self::new(theta.cos(), theta.sin())
     }
     /// `e^{z}`.
+    #[must_use]
     pub fn exp(self) -> Self {
         Self::cis(self.im).scale(self.re.exp())
     }
     /// Complex conjugate.
+    #[must_use]
     pub fn conj(self) -> Self {
         Self::new(self.re, -self.im)
     }
     /// Modulus.
+    #[must_use]
     pub fn abs(self) -> f64 {
         self.re.hypot(self.im)
     }
     /// Squared modulus.
+    #[must_use]
     pub fn norm_sqr(self) -> f64 {
         self.re * self.re + self.im * self.im
     }
     /// Argument in `(-pi, pi]`.
+    #[must_use]
     pub fn arg(self) -> f64 {
         self.im.atan2(self.re)
     }
     /// Times a real number.
+    #[must_use]
     pub fn scale(self, s: f64) -> Self {
         Self::new(self.re * s, self.im * s)
     }
@@ -120,7 +128,8 @@ fn positive(path: &str, v: f64) -> Result<()> {
 // ---------------------------------------------------------------------------------------------------------------------
 
 /// `J_m(x)` for an integer order, from Bessel's integral `(1/2 pi) int_0^{2 pi} cos(m tau - x sin tau) d tau` by the
-/// trapezoidal rule on `2 (ceil(|x|) + |m| + 32)` points (ADR 0351 DR6).
+/// trapezoidal rule on `2 (ceil(|x|) + |m| + 32)` points.
+#[must_use]
 pub fn bessel_j(m: i32, x: f64) -> f64 {
     let n = 2 * (x.abs().ceil() as usize + m.unsigned_abs() as usize + 32);
     let mf = m as f64;
@@ -134,12 +143,14 @@ pub fn bessel_j(m: i32, x: f64) -> f64 {
 }
 
 /// `J'_m(x) = (J_{m-1}(x) - J_{m+1}(x))/2`.
+#[must_use]
 pub fn bessel_jp(m: i32, x: f64) -> f64 {
     0.5 * (bessel_j(m - 1, x) - bessel_j(m + 1, x))
 }
 
 /// The first `count` non-negative zeros of `J'_|m|`, increasing: for `m = 0` the first is 0 (the plane wave); for
 /// `m != 0` the zero at the origin is not counted. Scan in steps of 0.05, then bisection.
+#[must_use]
 pub fn bessel_jp_zeros(m: i32, count: usize) -> Vec<f64> {
     let m = m.abs();
     let mut out = Vec::with_capacity(count);
@@ -215,6 +226,7 @@ impl DuctShape {
     }
 
     /// Area of the section [m2].
+    #[must_use]
     pub fn area(&self) -> f64 {
         match *self {
             DuctShape::Rectangular { a, b } => a * b,
@@ -234,6 +246,7 @@ pub struct Mode {
 }
 
 /// Axial wavenumber of a mode: `sqrt(k^2 - k_cut^2)` when it propagates, `-i sqrt(k_cut^2 - k^2)` when cut off.
+#[must_use]
 pub fn axial_wavenumber(k: f64, k_cut: f64) -> C64 {
     let d = k * k - k_cut * k_cut;
     if d >= 0.0 {
@@ -260,6 +273,10 @@ pub struct ModeBasis {
 
 impl ModeBasis {
     /// The basis of the listed modes; an error for an invalid duct or index.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn new(shape: DuctShape, modes: &[Mode]) -> Result<Self> {
         shape.check()?;
         let mut k_cut = Vec::with_capacity(modes.len());
@@ -303,6 +320,10 @@ impl ModeBasis {
 
     /// Every mode with `k_mn <= k_max`, sorted by `k_mn`, then `m`, then `n` (rectangular: `m, n >= 0`; circular: both
     /// signs of `m`).
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn below(shape: DuctShape, k_max: f64) -> Result<Self> {
         shape.check()?;
         if !(k_max.is_finite() && k_max >= 0.0) {
@@ -343,7 +364,7 @@ impl ModeBasis {
         }
         list.sort_by(|x, y| {
             x.0.partial_cmp(&y.0)
-                .unwrap()
+                .unwrap_or(std::cmp::Ordering::Equal)
                 .then(x.1.m.cmp(&y.1.m))
                 .then(x.1.n.cmp(&y.1.n))
         });
@@ -352,17 +373,20 @@ impl ModeBasis {
     }
 
     /// Number of modes.
+    #[must_use]
     pub fn len(&self) -> usize {
         self.modes.len()
     }
 
     /// True when there is no mode.
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.modes.is_empty()
     }
 
     /// The normalised shape of mode `q` at the section point `x` (rectangular: `(y, z)` from the corner; circular:
     /// Cartesian coordinates from the axis).
+    #[must_use]
     pub fn eval(&self, q: usize, x: [f64; 2]) -> C64 {
         let md = self.modes[q];
         match self.shape {
@@ -391,9 +415,13 @@ impl ModeBasis {
 /// Solve the complex system `a x = b` (row-major `n x n`) by Gaussian elimination with partial pivoting.
 fn solve_complex(mut a: Vec<C64>, mut b: Vec<C64>, n: usize) -> Result<Vec<C64>> {
     for col in 0..n {
-        let piv = (col..n)
-            .max_by(|&i, &j| a[i * n + col].abs().partial_cmp(&a[j * n + col].abs()).unwrap())
-            .unwrap();
+        // the last of the largest pivots, as `Iterator::max_by`
+        let mut piv = col;
+        for i in col + 1..n {
+            if a[i * n + col].abs() >= a[piv * n + col].abs() {
+                piv = i;
+            }
+        }
         if a[piv * n + col].abs() == 0.0 || !a[piv * n + col].abs().is_finite() {
             return Err(Error::Numerical("modal fit: singular normal equations".into()));
         }
@@ -439,7 +467,11 @@ pub struct SectionFit {
 }
 
 /// The weighted least-squares modal amplitudes of the complex field `values` at the section points `points` with the
-/// weights `weights` (the cell areas) on `basis` (ADR 0351 DR7).
+/// weights `weights` (the cell areas) on `basis`.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn decompose_section(
     basis: &ModeBasis,
     points: &[[f64; 2]],
@@ -504,6 +536,10 @@ pub struct HarmonicDft {
 
 impl HarmonicDft {
     /// An accumulator for `len` series.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn new(omega: f64, len: usize) -> Result<Self> {
         positive("omega", omega)?;
         Ok(Self {
@@ -514,6 +550,10 @@ impl HarmonicDft {
     }
 
     /// Add the samples of all series at the time `t`.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn add(&mut self, t: f64, values: &[f64]) -> Result<()> {
         if values.len() != self.acc.len() {
             return invalid(
@@ -530,11 +570,16 @@ impl HarmonicDft {
     }
 
     /// Number of samples added.
+    #[must_use]
     pub fn count(&self) -> usize {
         self.count
     }
 
     /// The amplitudes; an error before the first sample.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn amplitudes(&self) -> Result<Vec<C64>> {
         if self.count == 0 {
             return invalid("dft", "no samples");
@@ -586,7 +631,11 @@ fn axial_ls(xs: &[f64], amps: &[C64], kz: C64, x_ref: f64) -> Result<(C64, C64, 
     Ok((s[0], s[1], (r / xs.len() as f64).sqrt()))
 }
 
-/// The axial split of one mode's station amplitudes `amps` at `xs` with a given wavenumber (ADR 0351 DR8).
+/// The axial split of one mode's station amplitudes `amps` at `xs` with a given wavenumber.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn split_axial(xs: &[f64], amps: &[C64], kz: C64, x_ref: f64) -> Result<AxialFit> {
     if xs.len() != amps.len() || xs.len() < 2 {
         return invalid(
@@ -628,19 +677,19 @@ fn golden(lo: f64, hi: f64, tol: f64, mut f: impl FnMut(f64) -> f64) -> f64 {
     0.5 * (a + b)
 }
 
-/// The axial split with a fitted complex wavenumber `kz = kr - i ki` (ADR 0351 DR9): the least-squares residual is
+/// The axial split with a fitted complex wavenumber `kz = kr - i ki`: the least-squares residual is
 /// minimised over `kr` in `[0.9, 1.1] guess` and, inside, over `ki` in `[-0.02, 0.05] guess` by golden-section searches.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn fit_axial(xs: &[f64], amps: &[C64], guess: f64, x_ref: f64) -> Result<AxialFit> {
     positive("guess", guess)?;
     split_axial(xs, amps, C64::new(guess, 0.0), x_ref)?;
     let (klo, khi) = (0.9 * guess, 1.1 * guess);
     let (ilo, ihi) = (-0.02 * guess, 0.05 * guess);
     let tol = 1e-12 * guess;
-    let resid = |kr: f64, ki: f64| {
-        axial_ls(xs, amps, C64::new(kr, -ki), x_ref)
-            .map(|r| r.2)
-            .unwrap_or(f64::INFINITY)
-    };
+    let resid = |kr: f64, ki: f64| axial_ls(xs, amps, C64::new(kr, -ki), x_ref).map_or(f64::INFINITY, |r| r.2);
     let best_ki = |kr: f64| golden(ilo, ihi, tol, |ki| resid(kr, ki));
     let kr = golden(klo, khi, tol, |kr| resid(kr, best_ki(kr)));
     let ki = best_ki(kr);
@@ -653,6 +702,10 @@ pub fn fit_axial(xs: &[f64], amps: &[C64], guess: f64, x_ref: f64) -> Result<Axi
 
 /// One decaying exponential `A(x) = A0 e^{-(alpha + i kr) x}` fitted to station amplitudes: straight lines through
 /// `ln|A|` and the unwrapped phase. Returns `(alpha, kr)`.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn fit_exponential(xs: &[f64], amps: &[C64]) -> Result<(f64, f64)> {
     if xs.len() != amps.len() || xs.len() < 2 {
         return invalid(
@@ -726,7 +779,7 @@ pub struct ModeRecord {
     pub values: ModeValues,
 }
 
-/// A modal export, format `rcfd-duct-modes` version 1 (ADR 0351 DR8).
+/// A modal export, format `rcfd-duct-modes` version 1.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ModalExport {
     /// The duct.
@@ -752,6 +805,10 @@ pub const VERSION: u64 = 1;
 
 impl ModalExport {
     /// A section export of the amplitudes of `basis` at the frequency `frequency`.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn section(
         basis: &ModeBasis,
         frequency: f64,
@@ -792,6 +849,10 @@ impl ModalExport {
 
     /// An axial export: per mode of `basis` the two waves `(plus, minus)` at `x_ref` and their powers
     /// `W = S |a|^2 Re(kz)/(2 rho0 omega)`.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn axial(
         basis: &ModeBasis,
         frequency: f64,
@@ -843,6 +904,7 @@ impl ModalExport {
     }
 
     /// The JSON value.
+    #[must_use]
     pub fn to_json(&self) -> Value {
         let c = |z: C64| json!([z.re, z.im]);
         let duct = match self.duct {
@@ -896,17 +958,26 @@ impl ModalExport {
     }
 
     /// The JSON text (pretty-printed).
+    #[must_use]
     pub fn to_json_string(&self) -> String {
-        serde_json::to_string_pretty(&self.to_json()).expect("a JSON value always serialises")
+        format!("{:#}", self.to_json())
     }
 
     /// Read an export; errors name the field.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn from_json_str(text: &str) -> Result<Self> {
         let v: Value = serde_json::from_str(text).map_err(|e| Error::Io(format!("rcfd-duct-modes: {e}")))?;
         Self::from_json(&v)
     }
 
     /// Read an export from a JSON value; errors name the field.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn from_json(v: &Value) -> Result<Self> {
         let num = |v: &Value, path: &str| -> Result<f64> {
             v.as_f64().ok_or_else(|| Error::InvalidValue {
@@ -923,16 +994,17 @@ impl ModalExport {
         let cpx = |o: &Value, key: &str, path: &str| -> Result<C64> {
             let p = format!("{path}{key}");
             match o.get(key).and_then(|x| x.as_array()) {
-                Some(a) if a.len() == 2 && a[0].is_number() && a[1].is_number() => {
-                    Ok(C64::new(a[0].as_f64().unwrap(), a[1].as_f64().unwrap()))
-                }
+                Some(a) if a.len() == 2 => match (a[0].as_f64(), a[1].as_f64()) {
+                    (Some(re), Some(im)) => Ok(C64::new(re, im)),
+                    _ => invalid(&p, "expected [re, im]"),
+                },
                 _ => invalid(&p, "expected [re, im]"),
             }
         };
         if v.get("format").and_then(|x| x.as_str()) != Some(FORMAT) {
             return invalid("format", format!("expected \"{FORMAT}\""));
         }
-        if v.get("version").and_then(|x| x.as_u64()) != Some(VERSION) {
+        if v.get("version").and_then(serde_json::Value::as_u64) != Some(VERSION) {
             return invalid("version", format!("expected {VERSION}"));
         }
         let axial = match v.get("kind").and_then(|x| x.as_str()) {
@@ -966,14 +1038,20 @@ impl ModalExport {
         let mut modes = Vec::with_capacity(list.len());
         for (i, r) in list.iter().enumerate() {
             let p = format!("modes[{i}].");
-            let m = r.get("m").and_then(|x| x.as_i64()).ok_or_else(|| Error::InvalidValue {
-                path: format!("{p}m"),
-                reason: "expected an integer".into(),
-            })?;
-            let n = r.get("n").and_then(|x| x.as_u64()).ok_or_else(|| Error::InvalidValue {
-                path: format!("{p}n"),
-                reason: "expected a non-negative integer".into(),
-            })?;
+            let m = r
+                .get("m")
+                .and_then(serde_json::Value::as_i64)
+                .ok_or_else(|| Error::InvalidValue {
+                    path: format!("{p}m"),
+                    reason: "expected an integer".into(),
+                })?;
+            let n = r
+                .get("n")
+                .and_then(serde_json::Value::as_u64)
+                .ok_or_else(|| Error::InvalidValue {
+                    path: format!("{p}n"),
+                    reason: "expected a non-negative integer".into(),
+                })?;
             let values = if axial {
                 ModeValues::Axial {
                     plus: cpx(r, "plus", &p)?,
@@ -1022,7 +1100,7 @@ mod tests {
         (1..=n).map(|k| k as f64).product()
     }
 
-    /// B1 (ADR 0351): Bessel's integral against the power series, m = 0..5, x in [0, 8], within 1e-12.
+    /// B1: Bessel's integral against the power series, m = 0..5, x in [0, 8], within 1e-12.
     #[test]
     fn b1_bessel_integral_against_series() {
         let mut worst: f64 = 0.0;
@@ -1044,7 +1122,7 @@ mod tests {
         assert!(worst <= 1e-12, "B1: {worst:e}");
     }
 
-    /// B2 (ADR 0351): zeros of J'_m, m = 0..6, n <= 4: |J'_m(j)| <= 1e-12, increasing, Bessel's equation holds there.
+    /// B2: zeros of J'_m, m = 0..6, n <= 4: |J'_m(j)| <= 1e-12, increasing, Bessel's equation holds there.
     #[test]
     fn b2_derivative_zeros() {
         let mut worst_jp: f64 = 0.0;
@@ -1077,7 +1155,7 @@ mod tests {
         assert!(worst_ode <= 1e-6, "B2 (difference quotient): {worst_ode:e}");
     }
 
-    /// B3 (ADR 0351): the area mean of |psi|^2 is 1 within 1e-5 by quadrature, rectangular and circular modes.
+    /// B3: the area mean of |psi|^2 is 1 within 1e-5 by quadrature, rectangular and circular modes.
     #[test]
     fn b3_normalisation_by_quadrature() {
         let rect = ModeBasis::new(
@@ -1126,7 +1204,7 @@ mod tests {
         assert!(worst <= 1e-5, "B3: {worst:e}");
     }
 
-    /// J1 (ADR 0351): read(write(e)) == e for both kinds; malformed inputs name the field.
+    /// J1: read(write(e)) == e for both kinds; malformed inputs name the field.
     #[test]
     fn j1_json_round_trip_and_errors() {
         let basis = ModeBasis::below(DuctShape::Circular { radius: 0.06 }, 4.5 / 0.06).unwrap();

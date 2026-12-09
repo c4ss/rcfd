@@ -1,4 +1,4 @@
-//! Thermal wall conditions for the temperature equation (F-051, ADR 0024 D3): convection to a free-stream
+//! Thermal wall conditions for the temperature equation: convection to a free-stream
 //! temperature, a thin wall of series layers, and radiation to an ambient temperature.
 //!
 //! The heat flux out of the domain through a boundary face follows a series chain from the owner cell centre: the
@@ -8,13 +8,13 @@
 //! linearisation about that solution, so the fixed point of the outer iteration solves the discrete nonlinear boundary
 //! equation exactly.
 
-use crate::bc::{Bc, BcCtx, FaceCoeffs};
+use crate::bc::{BcCtx, FaceCoeffs};
 
 /// Stefan-Boltzmann constant `2 pi^5 k_B^4 / (15 h^3 c^2)` from the exact SI values of `k_B`, `h` and `c` (W/m^2/K^4).
 pub const STEFAN_BOLTZMANN: f64 = {
     use std::f64::consts::PI;
-    const KB: f64 = 1.380649e-23;
-    const H: f64 = 6.62607015e-34;
+    const KB: f64 = 1.380_649e-23;
+    const H: f64 = 6.626_070_15e-34;
     const C: f64 = 299_792_458.0;
     2.0 * PI * PI * PI * PI * PI * KB * KB * KB * KB / (15.0 * H * H * H * C * C)
 };
@@ -73,12 +73,8 @@ impl ConvectiveWall {
     }
 }
 
-impl Bc for ConvectiveWall {
-    fn type_name(&self) -> &'static str {
-        "convectiveWall"
-    }
-
-    fn coeffs(&self, ctx: &BcCtx, _comp: usize) -> FaceCoeffs {
+impl ConvectiveWall {
+    pub(crate) fn coeffs(&self, ctx: &BcCtx) -> FaceCoeffs {
         let k = self.k[ctx.local_face];
         let t_p = ctx.cell_value[0];
         let (q, u) = self.flux_out(t_p, ctx.dn, k);
@@ -91,10 +87,6 @@ impl Bc for ConvectiveWall {
             d: -q0 / k,
         }
     }
-
-    fn clone_box(&self) -> Box<dyn Bc> {
-        Box::new(self.clone())
-    }
 }
 
 #[cfg(test)]
@@ -103,7 +95,7 @@ mod tests {
 
     #[test]
     fn stefan_boltzmann_value() {
-        assert!((STEFAN_BOLTZMANN - 5.670374419e-8).abs() < 1e-16);
+        assert!((STEFAN_BOLTZMANN - 5.670_374_419e-8).abs() < 1e-16);
     }
 
     #[test]

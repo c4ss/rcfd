@@ -1,13 +1,12 @@
-// The project home (F-805) in the packaged Studio, against the real engine project server (rcfd-mcp, built by
+// The project home in the packaged Studio, against the real engine project server (rcfd-mcp, built by
 // `cargo build --release -p rcfd-mcp`): a project folder opened through the main process's folder dialog (stubbed here),
 // its cases, meshes, runs and notes listed as the engine lists them, edits made outside the Studio shown within 2 s
-// without a reload, the empty and failure states, the port's refusals, and the folder left exactly as it was (G12).
-// Screenshots at 1440 by 900 go to test-results-visual/f805/ for the maintainer's view-and-report (G13).
+// without a reload, the empty and failure states, the port's refusals, and the folder left exactly as it was.
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { mkdir, readFile, rm, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { existsSync } from 'node:fs';
-import { launchStudio, packagedBin, type Studio } from '../support/studio.js';
+import { launchStudio, packagedBin, serviceState, type Studio } from '../support/studio.js';
 import { appRoot, killIfRcfd } from '../support/rcfd.js';
 import { until } from '../support/fake-service.js';
 import { exe } from '../../src/main/engine/locate.js';
@@ -75,19 +74,19 @@ test('first start: no project open, the next step, and an empty recent list', as
   await shot(page, '01-no-project');
 });
 
-test('the bridge is window.studioProject with exactly its functions, and refuses a path that is not in the recent list', async () => {
+test('the bridge is window.studio with exactly its functions, and refuses a path that is not in the recent list', async () => {
   const { page } = studio!;
   const shape = await page.evaluate(() => {
-    const p = window.studioProject as unknown as Record<string, unknown>;
-    return { keys: Object.keys(p).sort(), fns: Object.values(p).every((v) => typeof v === 'function'), frozen: Object.isFrozen(p) };
+    const s = window.studio as unknown as Record<string, unknown>;
+    return { keys: Object.keys(s).sort(), fns: Object.values(s).every((v) => typeof v === 'function'), frozen: Object.isFrozen(s) };
   });
-  expect(shape).toEqual({ keys: ['close', 'create', 'dismiss', 'forget', 'offState', 'onState', 'open', 'pick', 'refresh', 'runnerPlan', 'state'], fns: true, frozen: true });
-  const r = await page.evaluate((f) => window.studioProject.open(f), quick);
+  expect(shape).toEqual({ keys: ['offPush', 'onPush', 'request'], fns: true, frozen: true });
+  const r = await page.evaluate((f) => window.studio.request('project.open', { path: f }), quick);
   expect(r).toEqual({ ok: false, error: { code: 'not_recent', message: expect.stringContaining('recent list') } });
-  const odd = await page.evaluate(() => (window.studioProject.open as unknown as (p: unknown) => Promise<unknown>)({ toString: () => 'C:\\' }));
+  const odd = await page.evaluate(() => window.studio.request('project.open', { path: { toString: () => 'C:\\' } as never }));
   expect(odd).toMatchObject({ ok: false, error: { code: 'bad_request' } });
   expect((await projectState(page)).project).toBeNull();
-  // the shell's own channels are unchanged
+  // the shell has no IPC channel of its own: everything goes over the one port
   const names = await studio!.app.evaluate(({ ipcMain }) => {
     const handlers = (ipcMain as unknown as { _invokeHandlers?: Map<string, unknown> })._invokeHandlers;
     return {
@@ -95,8 +94,8 @@ test('the bridge is window.studioProject with exactly its functions, and refuses
       listeners: ipcMain.eventNames().map(String).filter((n) => n !== 'error'),
     };
   });
-  // F-818 and F-837: the shell's channels are app.info, app.ready, the close answer and the theme's two
-  expect(names).toEqual({ handlers: ['app.closeAnswer', 'app.info', 'app.ready', 'runner.keep.get', 'runner.keep.set', 'theme.get', 'theme.set'], listeners: [] });
+  // : the shell's channels are app.info, app.ready, the close answer and the theme's two
+  expect(names).toEqual({ handlers: [], listeners: [] });
 });
 
 test('opening a project lists its cases, meshes, runs and notes as the engine lists them, and writes nothing to it', async () => {
@@ -276,7 +275,7 @@ test('close: back to no project open, with the recent list; a folder that went a
   await expect.poll(() => mcpPids(quick).length, { timeout: 10_000 }).toBe(0);
 });
 
-// ADR 0801 Addendum 21: out/packaged has its engine now, so a Studio without one is asked for (--no-engine, the switch
+// Out/packaged has its engine now, so a Studio without one is asked for (--no-engine, the switch
 // a shortcut can carry); the window says it was started that way.
 test('without the engine: opening is unavailable, and the window says why', async () => {
   studio = await launch({ RCFD_STUDIO_RECENT: recentFile }, ['--no-engine']);
@@ -295,7 +294,7 @@ test('without the engine: opening is unavailable, and the window says why', asyn
   studio = null;
 });
 
-// ADR 0801 Addendum 21 ("Engine found without setup"): no RCFD_STUDIO_* variable and no switch, and the packaged Studio
+// ("Engine found without setup"): no RCFD_STUDIO_* variable and no switch, and the packaged Studio
 // opens a project with the engine beside it (out/packaged/resources/bin, as an installed Studio's <resources>/bin). Its
 // own user data folder (--user-data-dir, Chromium's switch, not one of the Studio's) keeps the recent list and the
 // service's record out of the one the packaged copy shares with an installed Studio.
@@ -308,12 +307,12 @@ test('with no variable set: the engine packaged beside the Studio opens a projec
   let servicePid: number | null = null;
   try {
     expect((await projectState(page)).engine).toEqual({ configured: true, path: path.join(bin, exe('rcfd-mcp')), from: 'bundled' });
-    expect(await page.evaluate(() => window.studioService.state())).toMatchObject({ status: 'waiting', mode: 'spawn', pid: null });
+    expect(await serviceState(page)).toMatchObject({ status: 'waiting', mode: 'spawn', pid: null });
     await openByDialog(app, page, quick, /Quick start/);
     await expect(page.locator('.ph-group[data-group="runs"] tr[data-run]').first()).toBeVisible({ timeout: 20_000 });
     // the rcfd beside it is started by the first project, and is the packaged one
     const svc = await until(async () => {
-      const st = await page.evaluate(() => window.studioService.state());
+      const st = await serviceState(page);
       return st.status === 'connected' ? st : null;
     }, 20_000, 'the service to connect');
     servicePid = svc.pid;

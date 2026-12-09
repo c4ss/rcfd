@@ -1,15 +1,6 @@
-// Comparing two runs (F-815) in the packaged Studio, against the real engine: the project server (rcfd-mcp, read-only)
+// Comparing two runs in the packaged Studio, against the real engine: the project server (rcfd-mcp, read-only)
 // and the project's runner (rcfd-runner). A copy of the quick-start project (its runs store f32 fields), plus two short
 // runs started here that store f64 fields (output.store_precision = "f64"), on the one cavity mesh.
-//
-// - Side by side: both views read the same snapshot time (the same iteration for steady runs), in one colour range that
-//   is exactly the union of the two views' ranges, with one legend; the scrubber moves both.
-// - A stop where the compared run has no snapshot: its view says so in words.
-// - The difference field: equal, bit for bit, to an independent f64 computation from the stored bytes (and the decode
-//   agrees with the engine's field_summary); drawn as f32, the readout the f32 of that value.
-// - Different meshes: the difference is refused, saying why.
-// - The residual plot overlays both runs; compare_runs' metrics; the keyboard; the palette's Compare runs.
-// Screenshots at 1440 by 900 go to test-results-visual/f815/ for the maintainer's view-and-report (G13).
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -100,7 +91,7 @@ async function settledSide(page: Page): Promise<{ a: number; b: number; step: nu
   );
 }
 
-/** The F-808 range of a stored field of a snapshot: min and max of its values over the cells that own surface triangles. */
+/** The range of a stored field of a snapshot: min and max of its values over the cells that own surface triangles. */
 function ownRange(dirOf: string, snapshot: number, field: string, values?: Float32Array): { lo: number; hi: number } {
   const s = new Store(dirOf);
   try {
@@ -157,7 +148,7 @@ test.afterAll(async () => {
 test('side by side: both views read the same snapshot time, in one colour range with one legend; the scrubber moves both', async () => {
   const { page } = studio!;
   await selectRun(page, RE100);
-  // at rest the comparison adds no visible words: its controls are pictograms (G22)
+  // at rest the comparison adds no visible words: its controls are pictograms
   const toggle = page.getByRole('button', { name: 'Compare runs', exact: true });
   await expect(toggle).toHaveAttribute('aria-pressed', 'false');
   expect((await toggle.innerText()).trim()).toBe('');
@@ -186,7 +177,7 @@ test('side by side: both views read the same snapshot time, in one colour range 
     sa.close();
     sb.close();
   }
-  // one range: exactly the union of the two views' F-808 ranges, drawn by both and shown by the one legend
+  // one range: exactly the union of the two views' ranges, drawn by both and shown by the one legend
   const ra = ownRange(fieldsOf(RE100), a, 'p');
   const rb = ownRange(fieldsOf(RE400), b, 'p');
   const lo = Math.min(ra.lo, rb.lo);
@@ -208,7 +199,7 @@ test('side by side: both views read the same snapshot time, in one colour range 
   const next = await settledSide(page);
   expect(next.step).toBeGreaterThan(step);
   await expect(frame(page, 'b')).toHaveAttribute('data-step', String(next.step));
-  // ADR 0801 Addendum 22: each view has its own camera (orthographic, the 2D cavities face on); one moves alone
+  // Each view has its own camera (orthographic, the 2D cavities face on); one moves alone
   const ca = frame(page, 'a').locator('canvas');
   const cb = frame(page, 'b').locator('canvas');
   for (const c of [ca, cb]) {
@@ -295,17 +286,17 @@ test('the difference field equals an independent f64 computation from the stored
   // what the Studio computed, through the real path (preload, data port, the reader's worker), every value
   const got = await page.evaluate(
     async ([a, b, jj]) => {
-      const r = await window.studioCompare.difference({ route: 'local', path: a }, 1, { route: 'local', path: b }, jj, 'p');
+      const r = await window.studio.request('data.difference', { store: { route: 'local', path: a }, snapshot: 1, other: { route: 'local', path: b }, otherSnapshot: jj, field: 'p' });
       if (!r.ok) return r.error.message;
-      const dv = new DataView(r.result.values.buffer);
+      const dv = new DataView(r.result.values);
       const out: string[] = [];
-      for (let i = 0; i < r.result.values.length; i++) out.push(dv.getBigUint64(8 * i, true).toString(16).padStart(16, '0'));
+      for (let i = 0; i < r.result.values.byteLength / 8; i++) out.push(dv.getBigUint64(8 * i, true).toString(16).padStart(16, '0'));
       return out;
     },
     [fieldsOf(f64a), fieldsOf(f64b), j] as const,
   );
   expect(got).toEqual(want.map(bits64));
-  // drawn as f32 with the F-808 range of the drawn values; the readout is the f32 of the cell's difference
+  // drawn as f32 with the range of the drawn values; the readout is the f32 of the cell's difference
   const drawn = Float32Array.from(want);
   const r = ownRange(fieldsOf(f64a), 1, 'p', drawn);
   await expect(diff).toHaveAttribute('data-range', `${r.lo} ${r.hi}`);

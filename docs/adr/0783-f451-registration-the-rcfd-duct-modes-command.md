@@ -7,7 +7,7 @@ test `docs_site` to check the links of this file. Results go in addenda at the e
 afterwards.
 
 It answers the brief `docs/adr/briefs/f451-duct-modes-command.md` ([the file](briefs/f451-duct-modes-command.md)) and
-follows [docs/process/agent-rules.md](../process/agent-rules.md), version 5. Branch `f451-duct-modes-command` from main
+follows docs/process/agent-rules.md, version 5. Branch `f451-duct-modes-command` from main
 fcc84a84, scratch `w49i-work/f451-duct-modes-command-scratch`.
 
 ## What is asked
@@ -35,7 +35,7 @@ surface, and the reference section); `crates/rcfd-post/src/surface_series.rs` (`
 [ADR 0372](0372-f452-registration-wave-solver-driven-by-a-sampled-cfd-surface.md) (D3 and D5: the refusals of a sampled
 section and their tolerances); `apps/studio-web/tests/support/capabilities.ts` (`helpCapabilities`, `commandNames`) and
 `apps/studio-web/scripts/write-capabilities.mjs` (the head); `scripts/process_report.py` (the checks of a registration);
-`scripts/roadmap_proposals.py` (the form); [docs/process/tolerances.md](../process/tolerances.md) (the table).
+`scripts/roadmap_proposals.py` (the form); docs/process/tolerances.md (the table).
 
 ## Findings of the reading
 

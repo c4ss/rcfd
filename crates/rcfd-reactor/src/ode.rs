@@ -1,7 +1,7 @@
 //! Stiff ODE integrator: 3-stage Radau IIA (order 5) with simplified Newton iteration, forward-difference Jacobian,
 //! dense LU, the embedded error estimate and step-size control of Hairer and Wanner (Solving ODEs II, section IV.8).
 //! Written for this repository. An earlier extrapolated linearly implicit Euler version needed about 70000 steps on a
-//! hydrogen ignition and was discarded (ADR 0013, tuning disclosure).
+//! hydrogen ignition and was discarded (tuning disclosure).
 
 use std::fmt;
 
@@ -206,6 +206,14 @@ fn radau_u1(a: &[[f64; 3]; 3]) -> f64 {
 /// Integrate `y' = f(t, y)` from `t0` to `t1` with the 3-stage Radau IIA method of order 5 (Hairer and Wanner,
 /// Solving ODEs II, section IV.8): simplified Newton iteration on the stage values with a forward-difference Jacobian
 /// and dense LU, the embedded error estimate of Radau5 and step-size control. The observer is called after every accepted step.
+#[allow(
+    clippy::cognitive_complexity,
+    reason = "one sequential numerical procedure whose phases share many locals"
+)]
+#[allow(
+    clippy::too_many_lines,
+    reason = "one sequential numerical procedure whose phases share many locals"
+)]
 pub fn integrate(
     rhs: &mut dyn FnMut(f64, &[f64], &mut [f64]),
     t0: f64,

@@ -5,7 +5,7 @@ nothing was changed, built or run but reading and searching. Results go in adden
 changed afterwards. Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead.
 
 It answers the brief `docs/adr/briefs/f987-show-view-description.md` ([the file](briefs/f987-show-view-description.md))
-and follows [docs/process/agent-rules.md](../process/agent-rules.md), version 5. Branch `f987-show-view-description`
+and follows docs/process/agent-rules.md, version 5. Branch `f987-show-view-description`
 from 476de79b (origin/main at the start of this work, also the merge base), scratch
 `w49i-work/f987-show-view-description-scratch`.
 

@@ -34,16 +34,13 @@ fn solver(cav: Option<Cavitation>) -> VofSolver {
     let mesh = Arc::new(warp(&mesh, |p| [p[0], p[1] * height(p[0]) / H, p[2]]).unwrap());
     let geom = Arc::new(FvGeometry::new(mesh).unwrap());
     let mut u = VectorField::uniform("U", &geom, [U_IN, 0.0, 0.0]);
-    u.set_bc(&geom, "xmin", Box::new(FixedValue::vector([U_IN, 0.0, 0.0])))
-        .unwrap();
+    u.set_bc(&geom, "xmin", FixedValue::vector([U_IN, 0.0, 0.0])).unwrap();
     for p in ["ymin", "ymax"] {
-        u.set_bc(&geom, p, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, p, FixedValue::vector([0.0; 3])).unwrap();
     }
-    u.set_bc(&geom, "xmax", Box::new(ZeroGradient)).unwrap();
+    u.set_bc(&geom, "xmax", ZeroGradient).unwrap();
     let mut p_rgh = ScalarField::uniform("p_rgh", &geom, P_OUT);
-    p_rgh
-        .set_bc(&geom, "xmax", Box::new(FixedValue::scalar(P_OUT)))
-        .unwrap();
+    p_rgh.set_bc(&geom, "xmax", FixedValue::scalar(P_OUT)).unwrap();
     let alpha = ScalarField::uniform("alpha", &geom, 1.0);
     let mut s = VofSettings::new([RHO_L, RHO_V], [1e-3, 1e-5]);
     s.n_correctors = 3;

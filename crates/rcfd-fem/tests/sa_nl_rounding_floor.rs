@@ -3,6 +3,8 @@
 //! looser tolerance) and P1 (the pendulum of ADR 0479 P0 to P2 with the driver defaults). Helpers copied from
 //! `sa_nl_transient.rs` (not edited).
 
+mod common;
+use common::{dot, near};
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::nl_transient::{Integrator as NlIntegrator, NlTransientOptions};
 use rcfd_fem::nonlinear::NewtonOptions;
@@ -52,20 +54,12 @@ fn inf_norm(x: &[f64]) -> f64 {
     x.iter().fold(0.0f64, |m, v| m.max(v.abs()))
 }
 
-fn dot(a: &[f64], b: &[f64]) -> f64 {
-    a.iter().zip(b).map(|(x, y)| x * y).sum()
-}
-
 fn norm3(a: [f64; 3]) -> f64 {
     (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt()
 }
 
 fn sub3(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-
-fn near(a: f64, b: f64) -> bool {
-    (a - b).abs() < 1e-9
 }
 
 const E_STEEL: f64 = 2.0e11;
@@ -120,7 +114,7 @@ fn s3_run(options: NlTransientOptions) -> S3Run {
         residual: 0.0,
     };
     for k in 0..50 {
-        match it.step() {
+        match it.run(1).map(|r| r[0]) {
             Ok(r) => {
                 run.halvings += r.halvings;
                 run.residual = run.residual.max(r.residual);
@@ -239,7 +233,7 @@ fn p1_pendulum_released_from_the_horizontal_with_the_driver_defaults() {
     let mut c = Checks::new();
     let mut failed = None;
     for k in 1..=steps {
-        match it.step() {
+        match it.run(1).map(|r| r[0]) {
             Ok(r) => {
                 halvings += r.halvings;
                 largest = largest.max(r.residual);

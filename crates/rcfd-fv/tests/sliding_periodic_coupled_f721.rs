@@ -7,29 +7,18 @@
 
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_fv::bc::{FixedValue, ZeroGradient};
-use rcfd_fv::convection::ConvScheme;
-use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
+use rcfd_fv::pimple::PimpleSolver;
 use rcfd_fv::sliding::sliding_step;
 use rcfd_fv::sliding_periodic::{periodic_sliding_step, periodic_sliding_step_coupled, PeriodicSlidingStep};
-use rcfd_fv::{FvGeometry, Profile, ScalarField, VectorField};
-use rcfd_linalg::SolveControl;
-use rcfd_mesh::gen::{annulus_3d_sector, annulus_sector, cylinder_ogrid, rectilinear_2d, Grading};
+use rcfd_fv::{FvGeometry, ScalarField, VectorField};
 use rcfd_mesh::sliding::{SlidingInterface, SlidingMesh};
 use rcfd_mesh::sliding_periodic::{PeriodicSlidingInterface, PeriodicSlidingMesh};
 use rcfd_mesh::{Mesh, PatchKind};
 use std::f64::consts::{FRAC_PI_3, PI};
 use std::sync::Arc;
 use std::time::Instant;
-
-const L: f64 = 0.1;
-const Z: Vec3 = [0.0, 0.0, 1.0];
-const TIGHT: SolveControl = SolveControl {
-    tol_abs: 1e-16,
-    tol_rel: 1e-13,
-    max_iter: 5000,
-};
-const U_IN: f64 = 1.0;
-const RI: f64 = 1.0;
+mod sliding_common;
+use sliding_common::*;
 
 /// LS: the rotor pitch of SS over 8 (a coincidence every 8th step), 400 steps.
 const LS_DT: f64 = PI / 576.0;
@@ -37,12 +26,6 @@ const LS_STEPS: usize = 400;
 /// PL: the coincidence spacing of PP over 8, 160 steps.
 const PL_DT: f64 = 1.0 / 640.0;
 const PL_STEPS: usize = 160;
-/// UC: F-720's CS and CP.
-const CS_DT: f64 = PI / 288.0;
-const CS_STEPS: usize = 200;
-const CP_DT: f64 = 1.0 / 640.0;
-const CP_STEPS: usize = 650;
-
 type StepFn = fn(
     &FvGeometry,
     &PeriodicSlidingMesh,
@@ -52,89 +35,11 @@ type StepFn = fn(
     f64,
 ) -> Result<PeriodicSlidingStep, String>;
 
-/// PS6 of ADR 0629.
-fn settings(nu: f64) -> PimpleSettings {
-    let mut s = PimpleSettings::piso(nu);
-    s.convection = ConvScheme::Central;
-    s.non_orth_correctors = 6;
-    s.momentum_solver = TIGHT;
-    s.pressure_solver = TIGHT;
-    s
-}
-
-fn uniform(n: usize, a: f64, b: f64) -> Vec<f64> {
-    (0..=n).map(|i| a + (b - a) * i as f64 / n as f64).collect()
-}
-
-fn periodic_x(mut m: Mesh) -> Mesh {
-    m.set_periodic("xmin", "xmax").unwrap();
-    m.set_periodic("xmax", "xmin").unwrap();
-    m
-}
-
-fn pair_pp() -> PeriodicSlidingInterface {
-    let a = periodic_x(rectilinear_2d(&uniform(20, 0.0, 1.0), &uniform(8, 0.5, 1.0), L).unwrap());
-    let b = periodic_x(rectilinear_2d(&uniform(16, 0.0, 1.0), &uniform(8, 0.0, 0.5), L).unwrap());
-    PeriodicSlidingInterface::planar(a, "ymin", b, "ymax", [1.0, 0.0, 0.0], 1e-8).unwrap()
-}
-
-fn pair_ss() -> PeriodicSlidingInterface {
-    let a = annulus_sector(24, 8, 1.0, 1.5, FRAC_PI_3, Grading::Uniform, L).unwrap();
-    let b = annulus_sector(20, 8, 1.5, 2.0, FRAC_PI_3, Grading::Uniform, L).unwrap();
-    PeriodicSlidingInterface::sector(a, "outer", b, "inner", vec3::ZERO, Z, FRAC_PI_3, 1e-8).unwrap()
-}
-
-fn pair_s3() -> PeriodicSlidingInterface {
-    let a = annulus_3d_sector(12, 4, 2, 1.0, 1.5, 0.4, FRAC_PI_3, Grading::Uniform).unwrap();
-    let b = annulus_3d_sector(10, 4, 3, 1.5, 2.0, 0.4, FRAC_PI_3, Grading::Uniform).unwrap();
-    PeriodicSlidingInterface::sector(a, "outer", b, "inner", vec3::ZERO, Z, FRAC_PI_3, 1e-8).unwrap()
-}
-
-/// ADR 0216's pair P (the full annulus).
-fn pair_p() -> SlidingInterface {
-    let a = cylinder_ogrid(144, 8, 1.0, 1.5, Grading::Uniform, L).unwrap();
-    let b = cylinder_ogrid(120, 8, 1.5, 2.0, Grading::Uniform, L).unwrap();
-    SlidingInterface::cylindrical(a, "farfield", b, "cylinder", vec3::ZERO, Z, 1e-8).unwrap()
-}
-
-fn geom_of(m: &Mesh) -> Arc<FvGeometry> {
-    Arc::new(FvGeometry::new(Arc::new(m.clone())).unwrap())
-}
-
-fn xhat(x: Vec3) -> Vec3 {
-    vec3::unit([x[0], x[1], 0.0])
-}
-
-fn per_face(g: &FvGeometry, patch: &str, f: impl Fn(Vec3) -> Vec3) -> Box<FixedValue> {
-    let cf = g.mesh.face_centres();
-    Box::new(FixedValue(Profile::PerFace(
-        g.mesh.patch(patch).unwrap().faces().map(|k| f(cf[k])).collect(),
-    )))
-}
-
-fn finite_or_inf(x: f64) -> f64 {
-    if x.is_nan() {
-        f64::INFINITY
-    } else {
-        x
-    }
-}
-
-type Fails = Vec<(&'static str, String)>;
-
 fn check(fails: &mut Fails, id: &'static str, ok: bool, what: String) {
     println!("{id}: {what} -> {}", if ok { "met" } else { "MISSED" });
     if !ok {
         fails.push((id, what));
     }
-}
-
-fn root(p: &mut [usize], mut i: usize) -> usize {
-    while p[i] != i {
-        p[i] = p[p[i]];
-        i = p[i];
-    }
-    i
 }
 
 /// The interface graph of `m` (direct faces, then wrap pairs) as cell edges, with the connected-part roots of every cell
@@ -217,9 +122,9 @@ fn ns_inlet(x: Vec3) -> Vec3 {
 fn ns_solver(g: Arc<FvGeometry>, inlet: &str, outlet: &str) -> PimpleSolver {
     let mut u = VectorField::from_fn("U", &g, |c| vec3::scale(xhat(c), U_IN * RI / c[0].hypot(c[1])));
     u.set_bc(&g, inlet, per_face(&g, inlet, ns_inlet)).unwrap();
-    u.set_bc(&g, outlet, Box::new(ZeroGradient)).unwrap();
+    u.set_bc(&g, outlet, ZeroGradient).unwrap();
     let mut p = ScalarField::uniform("p", &g, 0.0);
-    p.set_bc(&g, outlet, Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(&g, outlet, FixedValue::scalar(0.0)).unwrap();
     PimpleSolver::new(g, u, p, settings(0.1))
 }
 
@@ -331,20 +236,6 @@ fn match_faces(sector: &Mesh, annulus: &Mesh) -> (Vec<Option<(usize, f64)>>, f64
         })
         .collect();
     (m, worst)
-}
-
-/// The largest velocity difference of a sector solver against the annulus over the matched cells, and the volume-weighted
-/// rms.
-fn difference(sector: &PimpleSolver, annulus: &PimpleSolver, idx: &[usize]) -> (f64, f64) {
-    let vol = sector.geom.mesh.cell_volumes();
-    let (mut mx, mut s2, mut sv): (f64, f64, f64) = (0.0, 0.0, 0.0);
-    for (c, &j) in idx.iter().enumerate() {
-        let d = vec3::norm(vec3::sub(sector.u.values[c], annulus.u.values[j])) / U_IN;
-        mx = mx.max(finite_or_inf(d));
-        s2 += vol[c] * d * d;
-        sv += vol[c];
-    }
-    (mx, (s2 / sv).sqrt())
 }
 
 /// Q's measure: the largest difference of a sector face array against the annulus's on the matched faces, over
@@ -630,9 +521,9 @@ fn pf_solver(g: Arc<FvGeometry>) -> PimpleSolver {
     let inlet = |x: Vec3| [0.0, 0.5 * (1.0 + 0.5 * (2.0 * PI * x[0]).sin()), 0.0];
     let mut u = VectorField::uniform("U", &g, [0.0, 0.5, 0.0]);
     u.set_bc(&g, "ymin", per_face(&g, "ymin", inlet)).unwrap();
-    u.set_bc(&g, "ymax", Box::new(ZeroGradient)).unwrap();
+    u.set_bc(&g, "ymax", ZeroGradient).unwrap();
     let mut p = ScalarField::uniform("p", &g, 0.0);
-    p.set_bc(&g, "ymax", Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(&g, "ymax", FixedValue::scalar(0.0)).unwrap();
     PimpleSolver::new(g, u, p, settings(0.1))
 }
 
@@ -696,7 +587,7 @@ fn uniform_compare(sc: &PeriodicSlidingInterface, u0: Vec3, dt: f64, steps: usiz
     let g = geom_of(&cur.mesh);
     let mut u = VectorField::uniform("U", &g, u0);
     for n in &names {
-        u.set_bc(&g, n, Box::new(FixedValue::vector(u0))).unwrap();
+        u.set_bc(&g, n, FixedValue::vector(u0)).unwrap();
     }
     let p = ScalarField::uniform("p", &g, 0.0);
     let mut s = PimpleSolver::new(g, u, p, settings(0.1));

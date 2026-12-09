@@ -29,9 +29,9 @@ velocity = "fixed"
 "#;
     let mut c = Case::parse_toml(text).unwrap();
     for (n, d) in extra {
-        c.tree.add_named("reports", n).unwrap();
+        c.add_named("reports", n).unwrap();
         for (k, v) in d.as_object().unwrap() {
-            c.tree.set(&format!("reports.{n}.{k}"), v.clone()).unwrap();
+            c.set(&format!("reports.{n}.{k}"), v.clone()).unwrap();
         }
     }
     c

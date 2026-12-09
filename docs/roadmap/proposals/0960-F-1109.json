@@ -1,9 +1,0 @@
-{
-  "form": 1,
-  "adr": "0960",
-  "item": "F-1109",
-  "base": "475d98d0241b55c9b354754a3096d243b1c633ce",
-  "status": "done",
-  "note": "ADR 0960, 2026-11-30, done: switch_restore puts back the original line of a switch key (or clears a key the file did not hold), and ADR 0956's checks ran again with the round trip and its controls in that form: 400 of 400 on-and-off round trips byte-equal on 25 TOML flow case files (the compressible switch over piso among them), 6 of 6 negative controls, 236 of 236 seeds, hash tables and baseline_hashes unchanged, 7 of 7 mutations caught by tests that run.",
-  "follow_ups": []
-}

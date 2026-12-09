@@ -1,10 +1,11 @@
-// Unit tests of run sites in the Studio (F-848, ADR 0739 phase 1): the engine's answers as the Studio reads them (rcfd
+// Unit tests of run sites in the Studio: the engine's answers as the Studio reads them (rcfd
 // site list --json, rcfd site check), the Where choice and its store in the user data, the link state of a remote run
-// from its folder, the action that starts a run on a site (its engine entry point and CLI line, G16; the store plan
+// from its folder, the action that starts a run on a site (its engine entry point and CLI line; the store plan
 // from start_run's dry run; nothing sent when the engine refuses), the project port's `sites` operation, and that the
 // Studio does nothing while the user has no sites file. The real engine (target/release) answers the check of an exec
 // site when it is built.
 import { expect, test } from '@playwright/test';
+import { findAction } from '../../src/shared/actions/all.js';
 import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -12,8 +13,6 @@ import path from 'node:path';
 import {
   LOCAL,
   NO_SITES,
-  SITE_RUN_ACTIONS,
-  getSiteRunAction,
   isSiteName,
   parseSiteCheck,
   parseSiteList,
@@ -51,7 +50,7 @@ const view = (cases: string[] = ['cases/a.toml']): ProjectView =>
     openedAt: 't',
     readAt: 't',
     liveness: { live: true, since: 't' },
-  }) as ProjectView;
+  });
 
 test.describe('the engine’s answers', () => {
   test('rcfd site list --json: sites with valid names, local is never a site', () => {
@@ -214,8 +213,7 @@ const inventory = new Set(
 
 test.describe('the action that starts a run on a site (G16)', () => {
   test('a runner command and its options are the engine’s; no MCP equivalent from the Studio', () => {
-    expect(SITE_RUN_ACTIONS.map((a) => a.id)).toEqual(['site.run_case']);
-    const a = getSiteRunAction('site.run_case')!;
+    const a = findAction('site.run_case', 'run')!;
     expect(a.engine).toEqual({ kind: 'runner', command: 'start' });
     const eq = runEquivalents(a, { case: 'cases/a.toml', site: 'lab', threads: 4, set: ['x=1'] }, PROJECT);
     expect(eq.mcp).toBeNull();
@@ -229,7 +227,7 @@ test.describe('the action that starts a run on a site (G16)', () => {
   });
 
   test('availability: a case of the project, a site name, settings written path=value', () => {
-    const a = getSiteRunAction('site.run_case')!;
+    const a = findAction('site.run_case', 'run')!;
     const ctx = { project: true, cases: ['cases/a.toml'] };
     expect(runAvailability(a, ctx, { case: 'cases/a.toml', site: 'lab' })).toEqual({ available: true });
     expect(runAvailability(a, ctx, { case: 'cases/b.toml', site: 'lab' }).available).toBe(false);
@@ -310,7 +308,7 @@ test.describe('the action that starts a run on a site (G16)', () => {
   });
 });
 
-// ---- the real engine on an exec site (the fake remote of ADR 0739's tests)
+// ---- the real engine on an exec site
 
 const mcp = findMcp();
 const bin = mcp ? path.dirname(mcp) : null;

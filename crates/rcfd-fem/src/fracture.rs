@@ -23,7 +23,6 @@
 //!
 //! Linear elastic, isotropic, homogeneous material in the domain; no body force, no thermal strain; traction-free crack faces.
 
-use crate::element::element_for;
 use crate::error::{FemError, Result};
 use crate::hex20::upgrade_to_hex20;
 use crate::mesh::{ElementKind, FaceRef, SolidFormulation, SolidMesh};
@@ -1025,7 +1024,7 @@ pub fn j_integral(
         let lambda = young * nu / ((1.0 + nu) * (1.0 - 2.0 * nu));
         let mu = young / (2.0 * (1.0 + nu));
         let kind = mesh.element_kind(e);
-        let element = element_for(kind);
+        let element = kind;
         let nodes = mesh.element_nodes(e);
         let coords: Vec<Vec3> = nodes.iter().map(|&n| mesh.nodes()[n]).collect();
         let mut ue: Vec<Vec3> = Vec::with_capacity(nodes.len());
@@ -1322,7 +1321,7 @@ pub fn interaction_integral(
         let lambda = young * nu / ((1.0 + nu) * (1.0 - 2.0 * nu));
         let mu = young / (2.0 * (1.0 + nu));
         let kind = mesh.element_kind(el);
-        let element = element_for(kind);
+        let element = kind;
         let nodes = mesh.element_nodes(el);
         let coords: Vec<Vec3> = nodes.iter().map(|&a| mesh.nodes()[a]).collect();
         let mut ue: Vec<Vec3> = Vec::with_capacity(nodes.len());
@@ -2834,7 +2833,7 @@ pub fn interaction_integral_curved(
         let lambda = young * nu / ((1.0 + nu) * (1.0 - 2.0 * nu));
         let mu = young / (2.0 * (1.0 + nu));
         let kind = mesh.element_kind(el);
-        let element = element_for(kind);
+        let element = kind;
         let nodes = mesh.element_nodes(el);
         let coords: Vec<Vec3> = nodes.iter().map(|&a| mesh.nodes()[a]).collect();
         let mut ue: Vec<Vec3> = Vec::with_capacity(nodes.len());

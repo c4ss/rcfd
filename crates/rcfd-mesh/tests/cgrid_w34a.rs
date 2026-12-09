@@ -375,7 +375,7 @@ fn in_plane_max(m: &CGridMesh) -> (f64, String) {
 }
 
 fn build(fan: &AxialFan, spec: &CGridSpec) -> Result<CGridMesh, String> {
-    build_cgrid_mesh(fan, spec).map_err(|e| format!("{e:?}"))
+    build_cgrid_mesh(fan, spec, &CGridOptions::default()).map_err(|e| format!("{e:?}"))
 }
 
 /// G1-G3 on S, A', B'; G4 on S and A' counts; G5 on S. Measurements only (ADR 0072).
@@ -480,24 +480,24 @@ fn w_falsifiers() {
     };
     for (tag, spec) in [("DS", ds), ("DA", da)] {
         for (label, opts) in [
-            ("33A", CGridOptions::default()),
+            ("33A", CGridFlags::default()),
             (
                 "W2 only",
-                CGridOptions {
+                CGridFlags {
                     uniform_wake_stack: true,
                     ..Default::default()
                 },
             ),
             (
                 "W1 only",
-                CGridOptions {
+                CGridFlags {
                     radial_remap: true,
                     ..Default::default()
                 },
             ),
             (
                 "W1 + W2",
-                CGridOptions {
+                CGridFlags {
                     uniform_wake_stack: true,
                     radial_remap: true,
                     ..Default::default()

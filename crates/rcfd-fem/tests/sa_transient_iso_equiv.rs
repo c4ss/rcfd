@@ -7,8 +7,10 @@ use rcfd_fem::builders::hex_box;
 use rcfd_fem::hex20::upgrade_to_hex20;
 use rcfd_fem::material::MaterialAxes;
 use rcfd_fem::model::{ElasticSupport, LinearTerm};
-use rcfd_fem::transient::{Integrator, LoadHistory, LoadTable, Method, Rayleigh, TransientOptions};
+use rcfd_fem::transient::{Integrator, LoadHistory, LoadTable, Method, TransientOptions};
 use rcfd_fem::{Constraint, Load, Material, SolidModel};
+mod common;
+use common::rayleigh_from_ratio;
 
 type Axes = [[f64; 3]; 3];
 
@@ -89,7 +91,7 @@ fn run(m: &SolidModel) -> (Vec<f64>, Vec<f64>) {
     let history = LoadHistory::model_loads(&loaded, LoadTable::constant(1.0, 0.0, 1.0).unwrap()).unwrap();
     let options = TransientOptions::new(2.0e-4)
         .method(Method::average_acceleration())
-        .damping(Rayleigh::from_ratio(0.02, 500.0, 5000.0).unwrap());
+        .damping(rayleigh_from_ratio(0.02, 500.0, 5000.0));
     let mut it = Integrator::new(m, &[history], &options).unwrap();
     let n = m.dof_map().n_equations();
     it.start(0.0, &vec![0.0; n], &vec![0.0; n]).unwrap();

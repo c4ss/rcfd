@@ -1,5 +1,5 @@
-// F-1150 (ADR 1052): one camera shared by the field views of a following panel (Canvas.tsx's RunFieldPanel, whose two
-// views of ADR 1049 take turns being shown). Pure, with no three.js, DOM or React, so tests/unit/canvas-f1150.spec.ts
+// One camera shared by the field views of a following panel (Canvas.tsx's RunFieldPanel, whose two
+// views take turns being shown). Pure, with no three.js, DOM or React, so tests/unit/canvas-f1150.spec.ts
 // checks it without a window.
 //
 // The shared state is the pose of ./camera.ts's controller that the user's moves change: the eye, the orientation, the
@@ -13,7 +13,7 @@
 import type { Quat, Vec3, ViewCamera } from './camera.js';
 
 /** The part of a ViewCamera's state that the user's moves change. */
-export interface Pose {
+interface Pose {
   readonly eye: Vec3;
   readonly rot: Quat;
   readonly pivot: Vec3;
@@ -21,7 +21,7 @@ export interface Pose {
 }
 
 /** Told of a publication by another view: `from` is the controller that published. */
-export type Follower = (from: ViewCamera) => void;
+type Follower = (from: ViewCamera) => void;
 
 export class SharedCamera {
   private current: Pose | null = null;

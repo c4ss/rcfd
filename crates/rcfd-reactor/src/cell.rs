@@ -1,4 +1,4 @@
-//! Grid-free chemistry of one CFD cell (ADR 0027, F-054): finite-rate kinetics, the Magnussen-Hjertager eddy-dissipation
+//! Grid-free chemistry of one CFD cell: finite-rate kinetics, the Magnussen-Hjertager eddy-dissipation
 //! rate and the Eddy Dissipation Concept scales, on a constant-density cell with an optional constant-`cp` energy balance.
 //!
 //! State vector `[T, Y_1 .. Y_n]` (as everywhere in this crate). The cell has a constant mass density `rho`; with heat
@@ -83,7 +83,7 @@ pub struct CellModel<'a> {
     pub tol: Tol,
 }
 
-impl<'a> CellModel<'a> {
+impl CellModel<'_> {
     /// Net molar production rates (mol/m3/s) and rates of progress for the state `[T, Y...]`.
     pub fn production(&self, state: &[f64], wdot: &mut [f64], q: &mut [f64]) {
         let m = self.mech;

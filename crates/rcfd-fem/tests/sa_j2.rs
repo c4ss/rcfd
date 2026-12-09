@@ -2,11 +2,13 @@
 //! return and consistent tangent on the Newton driver. The checks T1, T2, U1 to U4, S1 to S4, C1, C2, P1, O1, H1, R1, N2
 //! and N3 of the registration (seed 0xF422_0475). N1 is `sa_j2_default_bits.rs`.
 
+mod common;
+use common::bits;
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::assemble::{element_dofs, stiffness};
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::constraint::Prescribed;
-use rcfd_fem::element::{element_for, ElementState};
+use rcfd_fem::element::ElementState;
 use rcfd_fem::hex20::{reference_nodes, upgrade_to_hex20, upgrade_to_hex20_mapped};
 use rcfd_fem::loads::nodal_load_vector;
 use rcfd_fem::mat_j2::{self, return_map, update};
@@ -94,10 +96,6 @@ fn base() -> Material {
 
 fn j2(h_iso: f64, h_kin: f64) -> Material {
     Material::j2(base(), SY, h_iso, h_kin).unwrap()
-}
-
-fn bits(v: &[f64]) -> Vec<u64> {
-    v.iter().map(|x| x.to_bits()).collect()
 }
 
 fn max_abs(v: impl Iterator<Item = f64>) -> f64 {
@@ -212,9 +210,9 @@ fn t2_element_tangent_central_differences() {
     let mut rng = Rng::new(2);
     let mat = j2(1.5e9, 1.0e9);
     for kind in [ElementKind::Hex8, ElementKind::Hex20] {
-        let el = element_for(kind);
+        let el = kind;
         let x = distorted(kind, &mut rng);
-        let n = 3 * el.n_nodes();
+        let n = 3 * el.nodes_per_element();
         let np = el.stiffness_rule().len();
         for (branch, scale, plastic) in [("elastic", 2e-4, false), ("plastic", 4e-3, true)] {
             let st = if plastic {
@@ -421,14 +419,7 @@ fn u4_n2_model_bar() {
     for steps in [1, 100] {
         let r = solve(&m, &[], &[], &NewtonOptions::new(steps)).unwrap();
         let (x, ue) = element_data(&m, &r, 0);
-        let s = element_second_piola_kirchhoff(
-            element_for(ElementKind::Hex8),
-            &x,
-            &m.materials()[0].1,
-            &ue,
-            &r.states[0],
-        )
-        .unwrap();
+        let s = element_second_piola_kirchhoff(ElementKind::Hex8, &x, &m.materials()[0].1, &ue, &r.states[0]).unwrap();
         let worst = s.iter().map(|p| (p[0] - want).abs() / want).fold(0.0, f64::max);
         let lateral = max_abs(s.iter().flat_map(|p| p[1..].to_vec())) / want;
         println!(
@@ -574,7 +565,7 @@ struct Point {
 
 fn sphere_points(model: &SolidModel, r: &NonlinearResult) -> Vec<Point> {
     let mat = &model.materials()[0].1;
-    let el = element_for(ElementKind::Hex20);
+    let el = ElementKind::Hex20;
     let mut out = Vec::new();
     for e in 0..model.mesh().n_elements() {
         let (x, ue) = element_data(model, r, e);
@@ -1022,7 +1013,7 @@ fn r1_n3_refusals() {
             "modal_analysis_with",
             modal_analysis_with(&m, &[], &ModalOptions::new(2)).map(|_| ()),
         ),
-        ("stiffness", stiffness(&m).map(|_| ())),
+        ("stiffness", stiffness(&m, None).map(|_| ())),
         (
             "Integrator::new",
             Integrator::new(&m, &[], &TransientOptions::new(1e-4)).map(|_| ()),
@@ -1061,9 +1052,9 @@ fn t2_element_tangent_met_rows() {
     let mut rng = Rng::new(2);
     let mat = j2(1.5e9, 1.0e9);
     for kind in [ElementKind::Hex8, ElementKind::Hex20] {
-        let el = element_for(kind);
+        let el = kind;
         let x = distorted(kind, &mut rng);
-        let n = 3 * el.n_nodes();
+        let n = 3 * el.nodes_per_element();
         let np = el.stiffness_rule().len();
         for (branch, scale, plastic) in [("elastic", 2e-4, false), ("plastic", 4e-3, true)] {
             let st = if plastic {
@@ -1098,7 +1089,7 @@ fn t2_row(
     u: &[f64],
     st: &ElementState,
 ) {
-    let el = element_for(kind);
+    let el = kind;
     let n = u.len();
     let np = el.stiffness_rule().len();
     let trial = element_trial_state(el, x, mat, u, st).unwrap();
@@ -1138,9 +1129,9 @@ fn t2b_hex20_elastic_tangent() {
     let mut c = Checks::new();
     let mut rng = Rng::new(3);
     let mat = j2(1.5e9, 1.0e9);
-    let el = element_for(ElementKind::Hex20);
+    let el = ElementKind::Hex20;
     let x = distorted(ElementKind::Hex20, &mut rng);
-    let n = 3 * el.n_nodes();
+    let n = 3 * el.nodes_per_element();
     let np = el.stiffness_rule().len();
     let st = ElementState::new(vec![0.0; np * mat_j2::STATE_SIZE]);
     let u: Vec<f64> = (0..n).map(|_| rng.sym(5e-5)).collect();

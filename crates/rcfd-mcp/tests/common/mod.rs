@@ -5,7 +5,7 @@ use rcfd_api::service::{Service, ServiceConfig};
 use rcfd_mcp::policy::Policy;
 use rcfd_mcp::project::ProjectTools;
 use rcfd_mcp::McpServer;
-use rcfd_project::Project;
+use rcfd_workspace::project::Project;
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
@@ -146,7 +146,7 @@ pub fn binaries() -> PathBuf {
         let p = mcp.with_file_name(format!("{b}{}", std::env::consts::EXE_SUFFIX));
         assert!(
             p.is_file(),
-            "{} missing: the project run tools need it next to rcfd-mcp (cargo build -p rcfd-cli -p rcfd-runner)",
+            "{} missing: the project run tools need it next to rcfd-mcp (cargo build -p rcfd-cli -p rcfd-workspace)",
             p.display()
         );
     }
@@ -245,7 +245,7 @@ pub fn service_store(root: &Path, n: usize, steps: u64) -> (std::sync::Arc<Servi
     (svc, s, store)
 }
 
-/// Copy a store folder into `runs/<id>/fields` of a run made with `rcfd-project` from `cases/cavity.toml`.
+/// Copy a store folder into `runs/<id>/fields` of a run made with `rcfd_workspace::project` from `cases/cavity.toml`.
 pub fn run_with_store(dir: &Path, store: &Path) -> String {
     let p = Project::open(dir).unwrap();
     let rec = p.create_run("cases/cavity.toml", None, "test", json!({})).unwrap();

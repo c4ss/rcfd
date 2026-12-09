@@ -1,12 +1,12 @@
-//! Symmetric eigensolvers (F-382, ADR 0283).
+//! Symmetric eigensolvers.
 //!
-//! * [`symmetric_eigen`]: all eigenpairs of a dense symmetric matrix by cyclic Jacobi rotations (ADR 0283 D1), and
+//! * [`symmetric_eigen`]: all eigenpairs of a dense symmetric matrix by cyclic Jacobi rotations, and
 //!   [`generalized_eigen_dense`] for a dense pair `(K, M)` with `M` positive definite, by Cholesky reduction (D2).
 //! * [`lowest_eigenpairs`]: the lowest eigenpairs of the sparse pencil `K x = lambda M x` (`K` symmetric, `M` symmetric
 //!   positive definite) by subspace iteration on the envelope factor of `K + sigma M` ([`crate::skyline`]) with a
 //!   Rayleigh-Ritz step (D3 to D7), verified by a Sturm count: [`count_below`] counts the eigenvalues below a value from
 //!   the signs of `D` in `K - s M = L D L^T` (Sylvester's law of inertia, D8). The convergence test is the relative
-//!   residual of D6 by default, or on request ([`ResidualTest::Backward`]) the normwise backward error of ADR 0354, whose
+//!   residual of D6 by default, or on request ([`ResidualTest::Backward`]) the normwise backward error, whose
 //!   rounding floor does not grow with `lambda_max / lambda_1`.
 //!
 //! Everything is sequential with a fixed operation order except the row-parallel [`CsrMatrix::matvec`], whose rows are
@@ -14,20 +14,20 @@
 
 use crate::matrix::CsrMatrix;
 use crate::skyline::{PivotRule, SkylineError, SkylineLdlt, SkylineOptions, SkylineOrdering};
-// ADR 0447 (F-431): the sparse L D L^T as the alternative factorisation.
+// the sparse L D L^T as the alternative factorisation.
 use crate::sparse_chol::{
     nested_dissection_order_with_points, SparseLdlt, SparseOptions, SparseOrdering, SupernodalLdlt,
 };
 use std::fmt;
 
-/// Cap on the number of Jacobi sweeps (ADR 0283 D1).
+/// Cap on the number of Jacobi sweeps.
 const MAX_SWEEPS: usize = 50;
 /// Relative gap below which two Ritz values belong to one cluster (D6).
 const CLUSTER_GAP: f64 = 1e-6;
 /// Smallest accepted pivot ratio `d_i / a_ii` of an automatic shift (D3).
 const AUTO_PIVOT_RATIO: f64 = 1e-8;
 /// Seed of the pseudo-random start vectors (D4).
-const START_SEED: u64 = 0xD1B54A32D192ED03;
+const START_SEED: u64 = 0xD1B5_4A32_D192_ED03;
 /// Relative symmetry tolerance of the sparse inputs (as ADR 0274 D6).
 const SYMMETRY_TOLERANCE: f64 = 1e-12;
 
@@ -379,7 +379,7 @@ fn jacobi(mut a: Vec<f64>, n: usize) -> Result<DenseEigen, EigenError> {
     })
 }
 
-/// All eigenpairs of the dense symmetric `n x n` matrix `a` (row-major) by cyclic Jacobi rotations (ADR 0283 D1).
+/// All eigenpairs of the dense symmetric `n x n` matrix `a` (row-major) by cyclic Jacobi rotations.
 /// Values ascending; vectors orthonormal, each with its entry of largest modulus positive.
 pub fn symmetric_eigen(a: &[f64], n: usize) -> Result<DenseEigen, EigenError> {
     validate_dense(a, n, "A")?;
@@ -432,7 +432,7 @@ fn generalized_unchecked(k: &[f64], m: &[f64], n: usize) -> Result<DenseEigen, E
     let cmat = forward(&wt);
     let mut e = jacobi(symmetrised(&cmat, n), n)?;
     // x = L^{-T} y
-    for v in e.vectors.iter_mut() {
+    for v in &mut e.vectors {
         for i in (0..n).rev() {
             let mut s = v[i];
             for kk in i + 1..n {
@@ -446,27 +446,27 @@ fn generalized_unchecked(k: &[f64], m: &[f64], n: usize) -> Result<DenseEigen, E
 }
 
 /// All eigenpairs of the dense pencil `K x = lambda M x` (`k` symmetric, `m` symmetric positive definite, both
-/// row-major `n x n`) by Cholesky reduction and Jacobi (ADR 0283 D2). Vectors are M-orthonormal.
+/// row-major `n x n`) by Cholesky reduction and Jacobi. Vectors are M-orthonormal.
 pub fn generalized_eigen_dense(k: &[f64], m: &[f64], n: usize) -> Result<DenseEigen, EigenError> {
     validate_dense(k, n, "K")?;
     validate_dense(m, n, "M")?;
     generalized_unchecked(&symmetrised(k, n), &symmetrised(m, n), n)
 }
 
-/// The direct factorisation of the eigensolvers (ADR 0447 D5).
+/// The direct factorisation of the eigensolvers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Factorisation {
-    /// The envelope `L D L^T` of ADR 0274 in the options' `ordering` (the default).
+    /// The envelope `L D L^T` in the options' `ordering` (the default).
     #[default]
     Envelope,
-    /// The sparse `L D L^T` after approximate minimum degree of ADR 0447 (the options' `ordering` is not used).
+    /// The sparse `L D L^T` after approximate minimum degree (the options' `ordering` is not used).
     Sparse,
-    /// The supernodal multifrontal `L D L^T` after nested dissection by level structures of ADR 0503 (ADR 0509 D3; the
+    /// The supernodal multifrontal `L D L^T` after nested dissection by level structures (the
     /// options' `ordering` is not used).
     Supernodal,
 }
 
-/// A factor of either kind (ADR 0447 D5).
+/// A factor of either kind.
 enum Factor {
     Envelope(SkylineLdlt),
     Sparse(SparseLdlt),
@@ -504,16 +504,15 @@ impl Factor {
     }
 }
 
-/// The points the supernodal factor orders by (ADR 0531 D1): `None` unless the factorisation is
+/// The points the supernodal factor orders by: `None` unless the factorisation is
 /// [`Factorisation::Supernodal`] and points are given; given points must be one finite point per unknown.
 fn checked_points(
     points: Option<&[[f64; 3]]>,
     factorisation: Factorisation,
     n: usize,
 ) -> Result<Option<&[[f64; 3]]>, EigenError> {
-    let p = match (factorisation, points) {
-        (Factorisation::Supernodal, Some(p)) => p,
-        _ => return Ok(None),
+    let (Factorisation::Supernodal, Some(p)) = (factorisation, points) else {
+        return Ok(None);
     };
     if p.len() != n {
         return Err(EigenError::DimensionMismatch {
@@ -533,7 +532,7 @@ fn checked_points(
 }
 
 /// The factor of `a` by the chosen factorisation with the pivot rule and symmetry tolerance of `opts`; the supernodal factor
-/// orders by the coordinates `points` of the unknowns when given (ADR 0531 D1), by level structures otherwise.
+/// orders by the coordinates `points` of the unknowns when given, by level structures otherwise.
 fn factor_by(
     a: &CsrMatrix,
     opts: &SkylineOptions,
@@ -566,7 +565,7 @@ fn factor_by(
     }
 }
 
-/// Shift `sigma` of the factorised matrix `K + sigma M` (ADR 0283 D3).
+/// Shift `sigma` of the factorised matrix `K + sigma M`.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub enum Shift {
     /// The first of `0, 1e-4 rho, 1e-3 rho, ..., 10 rho` (`rho = sum |k_ii| / sum m_ii`) whose factor is accepted with a
@@ -577,14 +576,14 @@ pub enum Shift {
     Value(f64),
 }
 
-/// Residual measure of the convergence test of [`lowest_eigenpairs`] (ADR 0283 D6, ADR 0354 D1 to D3).
+/// Residual measure of the convergence test of [`lowest_eigenpairs`] (ADR 0354 D1 to D3).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ResidualTest {
-    /// `||A x - mu M x|| / ||A x||` (ADR 0283 D6). Its rounding floor is about `c eps ||A|| / mu`, which a slender model
+    /// `||A x - mu M x|| / ||A x||`. Its rounding floor is about `c eps ||A|| / mu`, which a slender model
     /// with a large `lambda_max / lambda_1` may not reach below the tolerance.
     #[default]
     Relative,
-    /// The normwise backward error `||A x - mu M x|| / ((||A||_inf + |mu| ||M||_inf) ||x||)` (ADR 0354 D1, D2): the pair
+    /// The normwise backward error `||A x - mu M x|| / ((||A||_inf + |mu| ||M||_inf) ||x||)` (D2): the pair
     /// is exact for a pencil within that relative distance of `(A, M)`. Its floor is about `c eps` whatever the spectrum.
     Backward,
 }
@@ -607,10 +606,10 @@ pub struct SubspaceOptions {
     pub ordering: SkylineOrdering,
     /// Start vectors (q columns of length n) instead of the default ones.
     pub start: Option<Vec<Vec<f64>>>,
-    /// The factorisation of `K + sigma M` and of the Sturm counts (default [`Factorisation::Envelope`]; ADR 0447).
+    /// The factorisation of `K + sigma M` and of the Sturm counts (default [`Factorisation::Envelope`]).
     pub factorisation: Factorisation,
     /// The coordinates of each unknown (`points[i]` of row `i` of `K`) for the nested dissection of
-    /// [`Factorisation::Supernodal`] (ADR 0503 D1b, ADR 0531); `None` (the default): level structures. The other
+    /// [`Factorisation::Supernodal`]; `None` (the default): level structures. The other
     /// factorisations do not read them.
     pub points: Option<Vec<[f64; 3]>>,
 }
@@ -631,7 +630,7 @@ impl Default for SubspaceOptions {
     }
 }
 
-/// Record of the Sturm check of a result (ADR 0283 D8).
+/// Record of the Sturm check of a result.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SturmCheck {
     /// Value `s` of the count.
@@ -751,12 +750,16 @@ fn count_unchecked(
 }
 
 /// Number of eigenvalues of `K x = lambda M x` below `s`: the number of negative pivots of `K - s M = L D L^T`
-/// (Sylvester's law of inertia, ADR 0283 D8). A refused factorisation (`s` numerically at an eigenvalue) is an error.
+/// (Sylvester's law of inertia). A refused factorisation (`s` numerically at an eigenvalue) is an error.
 pub fn count_below(k: &CsrMatrix, m: &CsrMatrix, s: f64, ordering: &SkylineOrdering) -> Result<usize, EigenError> {
     validate_pair(k, m)?;
     count_unchecked(k, m, s, ordering, Factorisation::Envelope, None)
 }
 
+#[allow(
+    clippy::expect_used,
+    reason = "each expect states an invariant established earlier in this function"
+)]
 fn factor_shifted(
     k: &CsrMatrix,
     m: &CsrMatrix,
@@ -822,11 +825,13 @@ fn factor_shifted(
 }
 
 fn lcg(s: &mut u64) -> u64 {
-    *s = s.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+    *s = s
+        .wrapping_mul(6_364_136_223_846_793_005)
+        .wrapping_add(1_442_695_040_888_963_407);
     *s
 }
 
-/// `||a||_inf = max_i sum_j |a_ij|`, rows in order (ADR 0354 D2; for a symmetric matrix an upper bound of `||a||_2`).
+/// `||a||_inf = max_i sum_j |a_ij|`, rows in order (for a symmetric matrix an upper bound of `||a||_2`).
 fn inf_norm(a: &CsrMatrix) -> f64 {
     (0..a.n).fold(0.0f64, |w, r| {
         w.max(
@@ -847,6 +852,14 @@ fn matvec(a: &CsrMatrix, x: &[f64]) -> Vec<f64> {
 /// The lowest `count` eigenpairs of `K x = lambda M x` (`K` symmetric, `M` symmetric positive definite) by subspace
 /// iteration on the factor of `K + sigma M` with a Rayleigh-Ritz step, each pair converged to the residual tolerance,
 /// and verified by a Sturm count above the last converged cluster (ADR 0283 D3 to D8).
+#[allow(
+    clippy::expect_used,
+    reason = "each expect states an invariant established earlier in this function"
+)]
+#[allow(
+    clippy::too_many_lines,
+    reason = "one sequential numerical procedure whose phases share many locals"
+)]
 pub fn lowest_eigenpairs(
     k: &CsrMatrix,
     m: &CsrMatrix,
@@ -863,40 +876,37 @@ pub fn lowest_eigenpairs(
             subspace: q,
         });
     }
-    let mut x: Vec<Vec<f64>> = match &opts.start {
-        Some(cols) => {
-            if cols.len() != q {
-                return Err(EigenError::BadStart {
-                    reason: format!("{} columns for a subspace of {q}", cols.len()),
-                });
-            }
-            if let Some(j) = cols
-                .iter()
-                .position(|c| c.len() != n || c.iter().any(|v| !v.is_finite()))
-            {
-                return Err(EigenError::BadStart {
-                    reason: format!("column {j} has a wrong length or a non-finite entry"),
-                });
-            }
-            cols.clone()
+    let mut x: Vec<Vec<f64>> = if let Some(cols) = &opts.start {
+        if cols.len() != q {
+            return Err(EigenError::BadStart {
+                reason: format!("{} columns for a subspace of {q}", cols.len()),
+            });
         }
-        None => {
-            let mut cols = Vec::with_capacity(q);
-            cols.push(matvec(m, &vec![1.0; n]));
-            let mut s = START_SEED;
-            for _ in 1..q {
-                cols.push(
-                    (0..n)
-                        .map(|_| ((lcg(&mut s) >> 11) as f64 / (1u64 << 53) as f64) * 2.0 - 1.0)
-                        .collect(),
-                );
-            }
-            cols
+        if let Some(j) = cols
+            .iter()
+            .position(|c| c.len() != n || c.iter().any(|v| !v.is_finite()))
+        {
+            return Err(EigenError::BadStart {
+                reason: format!("column {j} has a wrong length or a non-finite entry"),
+            });
         }
+        cols.clone()
+    } else {
+        let mut cols = Vec::with_capacity(q);
+        cols.push(matvec(m, &vec![1.0; n]));
+        let mut s = START_SEED;
+        for _ in 1..q {
+            cols.push(
+                (0..n)
+                    .map(|_| ((lcg(&mut s) >> 11) as f64 / (1u64 << 53) as f64) * 2.0 - 1.0)
+                    .collect(),
+            );
+        }
+        cols
     };
     let points = checked_points(opts.points.as_deref(), opts.factorisation, n)?;
     let (fac, a, sigma) = factor_shifted(k, m, opts.shift, &opts.ordering, opts.factorisation, points)?;
-    // ADR 0354 D2: the norms of the backward error, computed only when it is asked for.
+    // the norms of the backward error, computed only when it is asked for.
     let scale = match opts.residual_test {
         ResidualTest::Relative => None,
         ResidualTest::Backward => Some((inf_norm(&a), inf_norm(m))),
@@ -914,13 +924,13 @@ pub fn lowest_eigenpairs(
                 return Err(EigenError::RankDeficient { iteration: it });
             }
             let inv = 1.0 / nm.sqrt();
-            for v in xb[j].iter_mut() {
+            for v in &mut xb[j] {
                 *v *= inv;
             }
-            for v in yb[j].iter_mut() {
+            for v in &mut yb[j] {
                 *v *= inv;
             }
-            for v in y[j].iter_mut() {
+            for v in &mut y[j] {
                 *v *= inv;
             }
         }
@@ -988,9 +998,8 @@ pub fn lowest_eigenpairs(
                     Err(e) => fail = Some(e),
                 }
             }
-            let (s, c) = match counted {
-                Some(v) => v,
-                None => return Err(fail.expect("a refusal")),
+            let Some((s, c)) = counted else {
+                return Err(fail.expect("a refusal"));
             };
             if c != mp {
                 return Err(EigenError::SturmMismatch {
@@ -1000,7 +1009,7 @@ pub fn lowest_eigenpairs(
                 });
             }
             let mut vectors: Vec<Vec<f64>> = x.into_iter().take(count).collect();
-            for v in vectors.iter_mut() {
+            for v in &mut vectors {
                 normalise_sign(v);
             }
             return Ok(GeneralizedEigen {
@@ -1027,17 +1036,17 @@ pub fn lowest_eigenpairs(
 
 // ------------------------------------------------------------------------------------------------------------ buckling
 
-/// Relative cut below which a Ritz value `theta = 1/lambda` of [`lowest_buckling_factors`] is not a factor (ADR 0390 D5).
+/// Relative cut below which a Ritz value `theta = 1/lambda` of [`lowest_buckling_factors`] is not a factor.
 const POSITIVE_CUT: f64 = 1e-8;
 
 /// Relative steps `delta` of the near Sturm shifts `lambda_mp (1 + delta)` of [`lowest_buckling_factors`] when the subspace
-/// holds no positive Ritz value beyond the wanted set and the count at the far bound differs (ADR 0559 D1).
+/// holds no positive Ritz value beyond the wanted set and the count at the far bound differs.
 const NEAR_COUNT_STEPS: [f64; 3] = [1e-2, 1e-3, 1e-4];
 
-/// The most doublings `R = lambda_mp 2^k` of the restart size of [`lowest_buckling_factors`] (ADR 0564 D1).
+/// The most doublings `R = lambda_mp 2^k` of the restart size of [`lowest_buckling_factors`].
 const RESTART_DOUBLINGS: i32 = 64;
 
-/// Options of [`lowest_buckling_factors`] (ADR 0390 D5).
+/// Options of [`lowest_buckling_factors`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct BucklingEigenOptions {
     /// Residual tolerance of each wanted pair.
@@ -1053,10 +1062,10 @@ pub struct BucklingEigenOptions {
     pub ordering: SkylineOrdering,
     /// Start vectors (q columns of length n) instead of the default pseudo-random ones.
     pub start: Option<Vec<Vec<f64>>>,
-    /// The factorisation of `K` and of the Sturm counts (default [`Factorisation::Envelope`]; ADR 0447).
+    /// The factorisation of `K` and of the Sturm counts (default [`Factorisation::Envelope`]).
     pub factorisation: Factorisation,
     /// The coordinates of each unknown (`points[i]` of row `i` of `K`) for the nested dissection of
-    /// [`Factorisation::Supernodal`] (ADR 0503 D1b, ADR 0531); `None` (the default): level structures. The other
+    /// [`Factorisation::Supernodal`]; `None` (the default): level structures. The other
     /// factorisations do not read them.
     pub points: Option<Vec<[f64; 3]>>,
 }
@@ -1076,7 +1085,7 @@ impl Default for BucklingEigenOptions {
     }
 }
 
-/// The lowest positive buckling factors of a sparse pair (ADR 0390 D5).
+/// The lowest positive buckling factors of a sparse pair.
 #[derive(Debug, Clone, PartialEq)]
 pub struct BucklingEigen {
     /// Factors `lambda` of `(K + lambda K_sigma) x = 0`, positive, ascending.
@@ -1129,7 +1138,7 @@ fn combine_columns(cols: &[Vec<f64>], z: &[f64], n: usize) -> Vec<f64> {
 
 /// The lowest `count` positive factors `lambda` of `(K + lambda K_sigma) x = 0` (`K` symmetric positive definite,
 /// `K_sigma` symmetric, indefinite in general) by subspace iteration on `K^{-1} (-K_sigma)` for `theta = 1/lambda` with a
-/// Rayleigh-Ritz step, verified by the Sturm count of `K + s K_sigma` (ADR 0390 D5). Fewer factors than asked (none if
+/// Rayleigh-Ritz step, verified by the Sturm count of `K + s K_sigma`. Fewer factors than asked (none if
 /// `K_sigma` has no negative direction) are returned with [`BucklingEigen::exhausted`] set, not refused.
 pub fn lowest_buckling_factors(
     k: &CsrMatrix,
@@ -1194,7 +1203,7 @@ pub fn lowest_buckling_factors(
                 iterations,
             } => (refusal, l_last, bound, iterations),
         };
-    // ADR 0564 D1: fewer positive Ritz values than asked and the count at the far bound differs (refused before). With at
+    // fewer positive Ritz values than asked and the count at the far bound differs (refused before). With at
     // least one positive value found, restart once with a subspace that holds every factor of |lambda| below a counted band.
     let Some(l_last) = l_last else {
         return Err(refusal);
@@ -1226,7 +1235,7 @@ fn buckling_default_start(q: usize, n: usize) -> Vec<Vec<f64>> {
         .collect()
 }
 
-/// The size of the restart of ADR 0564 D1: `R = lambda_mp 2^k` until `R` holds `count` positive factors (or reaches the far
+/// The size of the restart: `R = lambda_mp 2^k` until `R` holds `count` positive factors (or reaches the far
 /// bound `S`), then the number of factors of both signs with `|lambda| < B = min(2 R, S)`, by Sturm counts of
 /// `K + s K_sigma` at `s = B` and `s = -B`. `None` if a count is refused.
 fn buckling_restart_size(
@@ -1259,7 +1268,7 @@ fn buckling_restart_size(
 enum BucklingRun {
     Done(BucklingEigen),
     /// Fewer positive Ritz values than asked and the Sturm count at the far bound differs: the refusal, the largest
-    /// positive factor found (`None` if none), the far bound and the iterations made (ADR 0564 D1).
+    /// positive factor found (`None` if none), the far bound and the iterations made.
     Short {
         refusal: EigenError,
         l_last: Option<f64>,
@@ -1268,8 +1277,16 @@ enum BucklingRun {
     },
 }
 
-/// Steps 1 to 5 of ADR 0390 D5 with `q` columns from the start `x0`.
+/// Steps 1 to 5 with `q` columns from the start `x0`.
 #[allow(clippy::too_many_arguments)]
+#[allow(
+    clippy::expect_used,
+    reason = "each expect states an invariant established earlier in this function"
+)]
+#[allow(
+    clippy::too_many_lines,
+    reason = "one sequential numerical procedure whose phases share many locals"
+)]
 fn buckling_iterate(
     k: &CsrMatrix,
     kg: &CsrMatrix,
@@ -1296,10 +1313,10 @@ fn buckling_iterate(
                 return Err(EigenError::RankDeficient { iteration: it });
             }
             let inv = 1.0 / nk.sqrt();
-            for v in xb[j].iter_mut() {
+            for v in &mut xb[j] {
                 *v *= inv;
             }
-            for v in y[j].iter_mut() {
+            for v in &mut y[j] {
                 *v *= inv;
             }
         }
@@ -1387,12 +1404,11 @@ fn buckling_iterate(
                 Err(e) => fail = Some(e),
             }
         }
-        let (mut s, mut c) = match counted {
-            Some(v) => v,
-            None => return Err(fail.expect("a refusal")),
+        let Some((mut s, mut c)) = counted else {
+            return Err(fail.expect("a refusal"));
         };
         if c != mp && !exhausted && mp == positive {
-            // ADR 0559 D1: the subspace holds no positive Ritz value beyond the wanted set (its other values are negative),
+            // the subspace holds no positive Ritz value beyond the wanted set (its other values are negative),
             // so the count at the far bound also sees the factors above the wanted set. A count of exactly mp just above
             // lambda_mp shows that none is missing below it. Only reached on inputs that were refused before.
             let l_last = 1.0 / theta[mp - 1];
@@ -1424,7 +1440,7 @@ fn buckling_iterate(
         }
         let found = count.min(mp);
         let mut vectors: Vec<Vec<f64>> = x.into_iter().take(found).collect();
-        for v in vectors.iter_mut() {
+        for v in &mut vectors {
             normalise_sign(v);
         }
         return Ok(BucklingRun::Done(BucklingEigen {

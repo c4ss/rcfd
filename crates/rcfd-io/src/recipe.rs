@@ -1,10 +1,10 @@
-//! Mesh recipes (F-1027, ADR 0946; the recipe format of ADR 0173 D8 (b), scoped by ADR 0932): a JSON file
+//! Mesh recipes (the recipe format (b), scoped): a JSON file
 //! `<name>.recipe.json` that names a source mesh by path and hash and an ordered list of steps that define regions on it
 //! without editing the mesh file.
 //!
 //! Form 1: `{"form": 1, "source": {"path", "hash"}, "steps": [...]}`. `source.path` is relative to the recipe's folder,
 //! plain components only; `source.hash` is `fnv64:` of the file's bytes, or of a folder's sorted lines
-//! `<relative path>\0<file hash>\n` (the hash of `rcfd_project::filehash`). A step is
+//! `<relative path>\0<file hash>\n` (the hash of `rcfd_workspace::project::filehash`). A step is
 //!
 //! * `{"kind": "cell_zone", "name", "select"}` with `select.by` one of `cylinder` {`origin`, `axis`, `radius`, optional
 //!   `axial` [h0, h1]}, `radius_band` {`origin`, `axis`, `r_min`, `r_max`}, `box` {`min`, `max`} or `union` {`zones`},
@@ -179,7 +179,7 @@ pub fn source_file(recipe_path: &Path, recipe: &Recipe) -> PathBuf {
 }
 
 /// The hash of a file (`fnv64:` of its bytes) or a folder (`fnv64:` of its sorted lines `<relative path>\0<file
-/// hash>\n`, `/` between components): the value of `rcfd_project::filehash::hash_path`. Links are refused.
+/// hash>\n`, `/` between components): the value of `rcfd_workspace::project::filehash::hash_path`. Links are refused.
 pub fn source_hash(path: &Path) -> Result<String, String> {
     let file_hash = |p: &Path| -> Result<String, String> {
         let b = std::fs::read(p).map_err(|e| format!("{}: {e}", p.display()))?;

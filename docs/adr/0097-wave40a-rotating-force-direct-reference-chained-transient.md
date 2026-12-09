@@ -20,7 +20,7 @@ Rules:
 * The user decided both plans: F-136 is set done if the independent check passes, F-241 is set done if the chained transient
   matches the single transient run.
 
-Gaps re-checked before writing ([partials group 5](../audit/partials-group-5.md), [partials group 9](../audit/partials-group-9.md)):
+Gaps re-checked before writing (partials group 5, partials group 9):
 
 * F-136: W3 in crates/rcfd-post/tests/fwh_impermeable.rs compares the FW-H code with `Rotor::harmonic_amplitude`, a Gutin-type
   Bessel formula derived in this repository (ADR 0066) and never checked against Gutin (1936) or Lowson (1965). Both sides of

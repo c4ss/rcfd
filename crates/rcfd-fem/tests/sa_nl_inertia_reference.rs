@@ -197,7 +197,7 @@ fn ft1_nc1_a_step_at_the_zero_crossing() {
     let opts = NlTransientOptions::new(hf).residual_reference(ResidualReference::InertiaTerms);
     let mut it = NlIntegrator::new(&m, &[], &opts).unwrap();
     it.start(0.0, &vec![0.0; n], &v0).unwrap();
-    match it.step() {
+    match it.run(1).map(|r| r[0]) {
         Ok(rep) => {
             println!(
                 "FT1 step: {} halvings, {} iterations, residual {:e}",
@@ -220,7 +220,7 @@ fn ft1_nc1_a_step_at_the_zero_crossing() {
     // NC1.
     let mut it = NlIntegrator::new(&m, &[], &NlTransientOptions::new(hf)).unwrap();
     it.start(0.0, &vec![0.0; n], &v0).unwrap();
-    match it.step() {
+    match it.run(1).map(|r| r[0]) {
         Ok(rep) => c.holds(
             "NC1 Driver refused",
             false,
@@ -249,7 +249,7 @@ fn ft2_one_period_with_the_inertia_term_reference() {
     let mut energy_error = 0.0;
     let mut done = true;
     for _ in 0..40 {
-        match it.step() {
+        match it.run(1).map(|r| r[0]) {
             Ok(rep) => {
                 halvings += rep.halvings;
                 iterations += rep.iterations;
@@ -348,7 +348,7 @@ fn nt3_shell3_strip_100_periods_inertia_term_reference() {
     let (mut halvings, mut iterations, mut worst) = (0, 0, 0.0f64);
     let mut completed = 0u64;
     for step in 1..=40 * 100u64 {
-        let rep = match it.step() {
+        let rep = match it.run(1).map(|r| r[0]) {
             Ok(r) => r,
             Err(e) => {
                 println!("NT3 stopped at step {step}: {e}");

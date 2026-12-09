@@ -5,13 +5,13 @@
 //! required finite before it is compared; a failed solve is a non-finite measure. The helpers are copies of those of
 //! `si_eas_hg3.rs` (existing tests are not edited).
 
-use rcfd_core::vec3::Vec3;
-use rcfd_fem::builders::{hex_box, BOX_FACES};
-use rcfd_fem::element::element_for;
+mod common;
+use common::{boundary_nodes, element_coords, nodes_where, rebuild, rel, with_formulation};
+use rcfd_fem::builders::hex_box;
 use rcfd_fem::material::{HyperelasticEnergy, PointContext};
 use rcfd_fem::nl_incompatible::IncompatibleStabilisation;
 use rcfd_fem::nonlinear::{initial_states, solve, tangent, NewtonOptions, NonlinearResult};
-use rcfd_fem::{BlockProperty, Constraint, ElementKind, Material, SolidFormulation, SolidMesh, SolidModel};
+use rcfd_fem::{Constraint, ElementKind, Material, SolidFormulation, SolidMesh, SolidModel};
 use rcfd_linalg::eigen::{generalized_eigen_dense, symmetric_eigen};
 use std::collections::BTreeSet;
 
@@ -87,44 +87,6 @@ impl Rng {
     }
 }
 
-fn rebuild(mesh: &SolidMesh, nodes: Vec<Vec3>) -> SolidMesh {
-    let mut out = SolidMesh::new(nodes).unwrap();
-    for b in mesh.blocks() {
-        out.add_block(b.kind(), b.connectivity().to_vec()).unwrap();
-    }
-    for name in mesh.node_set_names() {
-        out.add_node_set(name, mesh.node_set(name).unwrap().to_vec()).unwrap();
-    }
-    for name in mesh.element_set_names() {
-        out.add_element_set(name, mesh.element_set(name).unwrap().to_vec())
-            .unwrap();
-    }
-    for name in mesh.surface_set_names() {
-        out.add_surface_set(name, mesh.surface_set(name).unwrap().to_vec())
-            .unwrap();
-    }
-    out
-}
-
-fn with_formulation(mut mesh: SolidMesh, f: SolidFormulation) -> SolidMesh {
-    if f != SolidFormulation::Full {
-        mesh.set_block_property(0, BlockProperty::solid(f)).unwrap();
-    }
-    mesh
-}
-
-fn element_coords(mesh: &SolidMesh, e: usize) -> Vec<Vec3> {
-    mesh.element_nodes(e).iter().map(|&n| mesh.nodes()[n]).collect()
-}
-
-fn boundary_nodes(mesh: &SolidMesh) -> BTreeSet<usize> {
-    let mut s = BTreeSet::new();
-    for f in BOX_FACES {
-        s.extend(mesh.node_set(f).unwrap().iter().copied());
-    }
-    s
-}
-
 // ============================================================================ the material and the elements
 
 const MU: f64 = 1.0e6;
@@ -188,16 +150,6 @@ fn model_of(mesh: SolidMesh, kind: Kind) -> SolidModel {
 
 fn newton() -> NewtonOptions {
     NewtonOptions::new(10).threads(4)
-}
-
-/// The nodes of a set whose coordinates pass a filter.
-fn nodes_where(mesh: &SolidMesh, set: &str, keep: impl Fn(&Vec3) -> bool) -> Vec<usize> {
-    mesh.node_set(set)
-        .unwrap()
-        .iter()
-        .copied()
-        .filter(|&n| keep(&mesh.nodes()[n]))
-        .collect()
 }
 
 /// The sum of the driver's reactions over a node set's component.
@@ -289,10 +241,6 @@ fn run_block(n: usize, kind: Kind, with_sl: bool) -> (f64, f64, usize, f64) {
             (f64::NAN, f64::NAN, 0, f64::NAN)
         }
     }
-}
-
-fn rel(a: f64, b: f64) -> f64 {
-    (a / b - 1.0).abs()
 }
 
 #[test]
@@ -534,7 +482,7 @@ fn laplacian(m: &SolidModel, free: &[usize]) -> Vec<f64> {
     for (i, &e) in free.iter().enumerate() {
         pos[e] = i;
     }
-    let el = element_for(ElementKind::Hex8);
+    let el = ElementKind::Hex8;
     let dofs = m.dof_map();
     let mut out = vec![0.0; nf * nf];
     for e in 0..m.mesh().n_elements() {

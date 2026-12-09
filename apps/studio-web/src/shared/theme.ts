@@ -1,7 +1,8 @@
-// The theme setting of the Studio (F-818): Light (DESIGN.md, the default), Dark, High contrast, or System, which follows
+// The theme setting of the Studio: Light (DESIGN.md, the default), Dark, High contrast, or System, which follows
 // the operating system (nativeTheme in the main process, prefers-color-scheme in the page). A preference of this Studio
-// kept in its user data beside the recent list, never project state (G12); it reaches the page only through the IPC
-// allow-list (src/shared/ipc.ts, G10). Shared by all three processes: no Node or DOM types.
+// kept in its user data beside the recent list, never project state; it reaches the page only through the IPC
+// allow-list. Shared by all three processes: no Node or DOM types.
+import { isOneOf } from './json.js';
 
 /** The values of the setting, in the order the control lists them. */
 export const THEME_SETTINGS = ['light', 'dark', 'contrast', 'system'] as const;
@@ -18,7 +19,7 @@ export const THEME_LABEL: Readonly<Record<ThemeSetting, string>> = {
   system: 'System',
 };
 
-export const isThemeSetting = (v: unknown): v is ThemeSetting => typeof v === 'string' && (THEME_SETTINGS as readonly string[]).includes(v);
+export const isThemeSetting = (v: unknown): v is ThemeSetting => isOneOf(THEME_SETTINGS, v);
 
 /** What `theme.get` and `theme.set` return: the setting, and whether the system asks for dark colours now. */
 export interface ThemeState {

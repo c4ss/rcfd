@@ -7,7 +7,7 @@ end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f633-shell3-pressure-unamended.md` ([the brief](briefs/f633-shell3-pressure-unamended.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 5. Branch `f633-shell3-pressure-unamended`,
+`docs/process/agent-rules.md` (the rules), version 5. Branch `f633-shell3-pressure-unamended`,
 at the brief's commit 5bc1acaa (equal to `origin/main` when this was written). Scratch folder
 `E:/projects/cfd/w49i-work/f633-shell3-pressure-unamended-scratch`. This is a further registration of roadmap item F-633;
 its parent is [ADR 0567](0567-f633-registration-shell3-pressure-load-exact-for-the-uniform-membrane-state.md), whose
@@ -39,7 +39,7 @@ in full (the form of this kind of registration); the test file on main `crates/r
 in full (750 lines, unchanged since ADR 0567's commit ae9a86a6); `crates/rcfd-fem/src/shell3_curvature.rs` in full (601
 lines); `crates/rcfd-fem/src/loads.rs` at the `Load::ShellPressureCurvature` arm (lines 150 to 160) and
 `add_shell_pressure_curvature` (lines 444 to 478); the head of ADR 0579 and of
-`crates/rcfd-fem/tests/sa_shell_pressure_curvature_torus.rs`; [the tolerance table](../process/tolerances.md) (rows
+`crates/rcfd-fem/tests/sa_shell_pressure_curvature_torus.rs`; the tolerance table (rows
 "Bit-identity of default output", "Same discrete problem by two routes", "Agreement with a closed form");
 `verify_patch` of `scripts/push_main.py`; the list of committed `*.mutation.patch` files under `crates/rcfd-fem/tests/` (none
 for this test file); the roadmap entry of F-633 (by a script).

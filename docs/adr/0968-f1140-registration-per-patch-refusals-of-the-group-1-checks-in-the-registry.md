@@ -6,7 +6,7 @@ at the end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1140-registry-per-patch-refusals.md` ([the brief](briefs/f1140-registry-per-patch-refusals.md)) and
-follows `docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch
+follows `docs/process/agent-rules.md` (the rules), version 6. Branch
 `f1140-registry-per-patch-refusals`, at the brief's commit 648874c9. Scratch folder
 `E:/projects/cfd/w49i-work/f1140-registry-per-patch-refusals-scratch`. Parents: group 1 in
 [ADR 0956](0956-f1109-registration-flow-model-requirements-and-conflicts-from-the-checks.md) (its "Not covered", first

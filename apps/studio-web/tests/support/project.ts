@@ -1,32 +1,20 @@
-// The project home's e2e support (F-805): the engine's project server (rcfd-mcp), copies of the example projects in a
+// The project home's e2e support: the engine's project server (rcfd-mcp), copies of the example projects in a
 // temporary folder, the folder dialog stubbed in the main process, and a snapshot of a folder to show the Studio wrote
-// nothing to it (G12).
+// nothing to it.
 import type { ElectronApplication, Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync } from 'node:fs';
 import { cp, mkdir, mkdtemp, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { ProjectState } from '../../src/shared/project.js';
 import { ProjectServer } from '../../src/main/project/server.js';
-import { checkoutRelease } from '../../src/main/engine/locate.js';
-import { appRoot } from './rcfd.js';
+import { appRoot, findEngineBin } from './rcfd.js';
+import { Store } from '../../src/main/data/tsstore.js';
 
-const exe = process.platform === 'win32' ? 'rcfd-mcp.exe' : 'rcfd-mcp';
 export const repoRoot = path.resolve(appRoot, '..', '..');
 
-/** rcfd-mcp: RCFD_MCP_BIN, then the checkout's engine folder (checkoutRelease, as the Studio), then target/release above. */
-export function findMcp(): string | null {
-  const candidates: string[] = [];
-  if (process.env['RCFD_MCP_BIN']) candidates.push(process.env['RCFD_MCP_BIN']);
-  candidates.push(path.join(checkoutRelease(process.env, appRoot), exe));
-  for (let dir = appRoot; ; dir = path.dirname(dir)) {
-    candidates.push(path.join(dir, 'target', 'release', exe));
-    if (path.dirname(dir) === dir) break;
-  }
-  return candidates.find((c) => existsSync(c)) ?? null;
-}
+export const findMcp = (): string | null => findEngineBin('rcfd-mcp', 'RCFD_MCP_BIN');
 
 export const NO_MCP = 'rcfd-mcp was not found: build it with `cargo build --release -p rcfd-mcp`, or set RCFD_MCP_BIN to its path';
 
@@ -58,7 +46,12 @@ export async function stubDialog(app: ElectronApplication, folder: string | null
   }, folder);
 }
 
-export const projectState = (page: Page): Promise<ProjectState> => page.evaluate(() => window.studioProject.state());
+export const projectState = (page: Page): Promise<ProjectState> =>
+  page.evaluate(async () => {
+    const r = await window.studio.request('project.state', {});
+    if (!r.ok) throw new Error(r.error.message);
+    return r.result;
+  });
 
 /** Every file below `root` with its size and a hash of its content (the folder as the Studio must leave it). */
 export async function snapshot(root: string): Promise<Record<string, string>> {
@@ -118,4 +111,16 @@ export async function copyRun(root: string, from: string, to: string): Promise<v
   const run = JSON.parse(await readFile(file, 'utf8')) as { id: string };
   run.id = to;
   await writeFile(file, JSON.stringify(run, null, 2) + '\n');
+}
+
+/** The number of snapshots of a run's store as the Studio's reader reads it now (0 while it cannot be read). */
+export function storeCount(project: string, run: string): number {
+  try {
+    const s = new Store(path.join(project, 'runs', run, 'fields'));
+    const n = s.snapshots.length;
+    s.close();
+    return n;
+  } catch {
+    return 0;
+  }
 }

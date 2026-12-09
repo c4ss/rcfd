@@ -5,7 +5,7 @@ this text no file of the repository was changed and nothing was run but reading:
 its scratch folder. Results go in amendments and addenda at the end; nothing above them is changed afterwards.
 
 It answers the brief `docs/adr/briefs/f823-error-walk-webgpu.md` (on main, issued 2026-11-26; not on this branch, so not
-linked) and follows [docs/process/agent-rules.md](../process/agent-rules.md), version 5, with [the Studio
+linked) and follows docs/process/agent-rules.md, version 5, with [the Studio
 guardrails](../studio-guardrails.md). It is a further registration of F-823 under rule 13, after
 [ADR 0802](0802-f823-registration-the-studio-web-job-builds-the-engine.md) and
 [ADR 0804](0804-f823-registration-the-four-linux-failures-and-a-skip-step.md), on the same branch `f823-studio-ci-engine`

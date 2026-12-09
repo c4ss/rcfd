@@ -1,5 +1,5 @@
-//! Coriolis coupling of a rotating part: the gyroscopic matrix, whirl modes, forward and backward whirl, the Campbell table
-//! with directions, on the whole part and on a cyclic sector (ADR 0411, F-499).
+//! Coriolis coupling of a rotating part: the gyroscopic matrix, the whirl direction of a mode and the Campbell table
+//! with directions.
 //!
 //! The kinetic energy of ADR 0403 D1 has the term `Omega u_t^T C u`, `C[(a, i), (b, j)] = int rho N_a N_b [a x]_ij`, skew; the
 //! free vibration about the pre-stressed state is `M u_tt + G u_t + K_eff u = 0`, `G = 2 Omega C` ([`coriolis_matrix`]),
@@ -19,7 +19,8 @@ use super::{
 };
 use crate::assemble::assemble_with;
 use crate::constraint::reduce;
-use crate::element::{element_for, ElementMatrix};
+use crate::element::ElementMatrix;
+use crate::error::OrBroken;
 use crate::error::{FemError, Result};
 use crate::mass::element_mass;
 use crate::mesh::ElementKind;
@@ -52,8 +53,8 @@ pub const MAX_WHIRL_UNKNOWNS: usize = 1500;
 /// Iterations of the implicit QL algorithm per eigenvalue before the solve is refused.
 const QL_ITERATIONS: usize = 30;
 
-/// The Coriolis matrix per unit speed `C[(a, i), (b, j)] = 1/2 (m_ab + m_ba) [a x]_ij` of a rotation about `axis` (ADR 0411
-/// D1), `m_ab` the scalar consistent mass of each element's mass rule, on the stiffness pattern; `G = 2 Omega C`. Skew bit
+/// The Coriolis matrix per unit speed `C[(a, i), (b, j)] = 1/2 (m_ab + m_ba) [a x]_ij` of a rotation about `axis`,
+/// `m_ab` the scalar consistent mass of each element's mass rule, on the stiffness pattern; `G = 2 Omega C`. Skew bit
 /// for bit; bit-identical for any thread count. A zero or non-finite axis is refused (key `"axis"`).
 pub fn coriolis_matrix(model: &SolidModel, axis: Vec3, threads: Option<usize>) -> Result<CsrMatrix> {
     coriolis_assembly(model, axis, threads, false, false)
@@ -93,10 +94,16 @@ fn coriolis_assembly(
                     let t = crate::shell::thickness_or_error(model.mesh(), ctx.element)?;
                     return crate::shell3::element_coriolis(ctx.coords, t, ctx.material.density(), a);
                 }
-                _ => {}
+                ElementKind::Tet4
+                | ElementKind::Hex8
+                | ElementKind::Tet10
+                | ElementKind::Hex20
+                | ElementKind::Beam2
+                | ElementKind::Wedge6
+                | ElementKind::Wedge15 => {}
             }
         }
-        let m = element_mass(element_for(ctx.kind), ctx.coords, ctx.material.density())?;
+        let m = element_mass(ctx.kind, ctx.coords, ctx.material.density())?;
         let size = m.size();
         let n = size / 3;
         let mut out = ElementMatrix::zeros(size);
@@ -116,7 +123,7 @@ fn coriolis_assembly(
     })
 }
 
-/// The direction of a whirl mode (ADR 0411 D3).
+/// The direction of a whirl mode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Whirl {
     /// `kappa > WHIRL_TOLERANCE`: the orbit turns in the sense of the rotation about the axis.
@@ -148,7 +155,7 @@ impl Whirl {
     }
 }
 
-/// One whirl mode `u = Re((re + i im) e^{i omega t})` (ADR 0411 D2, D3).
+/// One whirl mode `u = Re((re + i im) e^{i omega t})`.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct WhirlMode {
@@ -181,8 +188,8 @@ pub struct WhirlMode {
 pub struct WhirlModes {
     /// The lowest modes, ascending.
     pub modes: Vec<WhirlMode>,
-    /// Every positive frequency of the reduced problem, ascending, rad/s (at rest, and with the sparse solver of ADR 0427,
-    /// only those of the returned modes).
+    /// Every positive frequency of the reduced problem, ascending, rad/s (at rest, and with the sparse solver, only
+    /// those of the returned modes).
     pub frequencies_all: Vec<f64>,
     /// The number of reduced unknowns.
     pub unknowns: usize,
@@ -359,7 +366,7 @@ fn skew_tridiagonal(mut a: Vec<f64>, m: usize) -> (Vec<f64>, Vec<f64>) {
             continue;
         }
         let s = if a[(k + 1) * m + k] >= 0.0 { 1.0 } else { -1.0 };
-        v.iter_mut().for_each(|x| *x = 0.0);
+        v.fill(0.0);
         for i in k + 1..m {
             v[i] = a[i * m + k];
         }
@@ -682,6 +689,7 @@ fn speed_refused(omega: f64) -> FemError {
     }
 }
 
+#[allow(clippy::needless_pass_by_value)] // the reason is built by each caller and moved into the error
 fn mass_refused(what: String, d: f64) -> FemError {
     FemError::InvalidValue {
         key: "density",
@@ -690,6 +698,7 @@ fn mass_refused(what: String, d: f64) -> FemError {
 }
 
 /// The inertia test of ADR 0403 D3: `Ok(None)` if `kr` is positive definite, `Ok(Some(negative))` otherwise.
+#[allow(clippy::option_option)] // outer: indefinite or not; inner: the negative count when known
 fn inertia(kr: &CsrMatrix, mr: &CsrMatrix) -> Result<Option<Option<usize>>> {
     match count_below(kr, mr, 0.0, &SkylineOrdering::Rcm) {
         Ok(0) => Ok(None),
@@ -705,13 +714,8 @@ fn inertia(kr: &CsrMatrix, mr: &CsrMatrix) -> Result<Option<Option<usize>>> {
 // ------------------------------------------------------------------------------------------------------------------------
 // The whole part.
 
-impl<'a> RotatingPart<'a> {
+impl RotatingPart<'_> {
     /// The Coriolis matrix per unit speed `C` of the part ([`coriolis_matrix`] about its axis; `G = 2 Omega C`).
-    /// With [`crate::rotating::RotatingOptions::shells`] or a cyclic constraint with [`crate::model::CyclicOptions::shells`]
-    /// the shells take the matrix of their director ([`coriolis_matrix_with_shells`], ADR 0561 D1). With
-    /// [`crate::rotating::RotatingOptions::beams`] or a cyclic constraint with [`crate::model::CyclicOptions::shells`] the
-    /// Beam2 elements take the matrix of their section ([`crate::beam::element_coriolis`], ADR 0598 D1; a cyclic constraint
-    /// takes them without [`crate::model::CyclicOptions::beams`] since ADR 0799 D1).
     pub fn coriolis(&self) -> Result<CsrMatrix> {
         if self.options.beams || crate::cyclic::shells_opted_in(self.model) {
             let shells = self.options.shells || crate::cyclic::shells_opted_in(self.model);
@@ -736,6 +740,7 @@ impl<'a> RotatingPart<'a> {
         self.whirl_at(omega, &c)
     }
 
+    #[allow(clippy::too_many_lines)] // the steps of one method in order; a split would only move them
     fn whirl_at(&self, omega: f64, c: &CsrMatrix) -> Result<WhirlSpeedModes> {
         if omega == 0.0 {
             return match self.modes(0.0)? {
@@ -800,7 +805,7 @@ impl<'a> RotatingPart<'a> {
             if d.is_nan() || *d <= 0.0 {
                 let what = match (&self.path, &free) {
                     (Path::Elimination { .. }, Some(free)) => {
-                        let (node, component) = dofs.node_component(free[i]).expect("free equation exists");
+                        let (node, component) = dofs.node_component(free[i]).or_broken("free equation exists")?;
                         format!("node {node} component {component}")
                     }
                     (Path::Transformation(tr), _) => crate::mpc::unknown_name(tr, self.model, tr.independent()[i]),
@@ -900,7 +905,7 @@ fn doubled(a: &CsrMatrix) -> CsrMatrix {
     crate::cyclic::doubled_matrix(a)
 }
 
-impl<'a> RotatingSector<'a> {
+impl RotatingSector<'_> {
     /// The whirl modes of harmonic index `harmonic` at the speed `omega`, rad/s (ADR 0411 D5): `K_eff`, `M` and `G` of the
     /// sector, doubled for a pair, reduced by the rows of the index, solved by D2; `options.modal.modes x multiplicity`
     /// modes, each with its whirl number and, for a pair, its wave sense. At `omega = 0` the modes of
@@ -914,6 +919,7 @@ impl<'a> RotatingSector<'a> {
         self.whirl_at(harmonic, omega, &c)
     }
 
+    #[allow(clippy::too_many_lines)] // the steps of one method in order; a split would only move them
     fn whirl_at(&self, harmonic: usize, omega: f64, c: &CsrMatrix) -> Result<HarmonicWhirlSpeedModes> {
         let sectors = self.sectors;
         if 2 * harmonic > sectors {
@@ -1152,8 +1158,8 @@ fn complex_line(re: &[f64], im: &[f64]) -> Vec<Vec<f64>> {
     vec![a, b]
 }
 
-/// The tracked whirl branches over the speeds of a [`WhirlCampbell`]: the table of F-396 (ADR 0403 D4) with the whirl
-/// number, the direction and the wave sense of each track at each speed (ADR 0411 D4).
+/// The tracked whirl branches over the speeds of a [`WhirlCampbell`]: the table with the whirl number, the direction
+/// and the wave sense of each track at each speed.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct WhirlCampbell {
@@ -1169,6 +1175,7 @@ pub struct WhirlCampbell {
 }
 
 /// The tracks under construction.
+#[allow(clippy::struct_field_names)] // the tracks of the modes, named after the physics
 struct Tracks {
     ns: usize,
     tracks: Vec<ModeTrack>,
@@ -1248,7 +1255,7 @@ pub(crate) fn track_whirl(speeds: &[f64], entries: &[Entry], m: &CsrMatrix) -> W
             track_used[t] = true;
             mode_used[i] = true;
             tk.put(t, j, &res.modes[i], &lines[i][0], Some(value), speeds[j] == 0.0);
-            last[t] = groups[i].clone();
+            last[t].clone_from(&groups[i]);
         }
     }
     WhirlCampbell {
@@ -1263,9 +1270,9 @@ pub(crate) fn track_whirl(speeds: &[f64], entries: &[Entry], m: &CsrMatrix) -> W
     }
 }
 
-/// The speeds, rad/s, at which a whirl branch `omega(Omega)` (rad/s, `None` where it has no value) given at increasing speeds
-/// crosses the engine-order line `omega = order Omega`: on each interval with values at both ends, `omega` linear in
-/// `Omega`, the root of `omega - order Omega` (ADR 0411 D4). Exact for `omega_0 -/+ Omega`.
+/// The speeds, rad/s, at which a whirl branch `omega(Omega)` (rad/s, `None` where it has no value) given at increasing
+/// speeds crosses the engine-order line `omega = order Omega`: on each interval with values at both ends, `omega`
+/// linear in `Omega`, the root of `omega - order Omega`. Exact for `omega_0 -/+ Omega`.
 pub fn whirl_order_crossings(speeds: &[f64], omegas: &[Option<f64>], order: u32) -> Vec<f64> {
     let k = f64::from(order);
     let n = speeds.len().min(omegas.len());
@@ -1415,7 +1422,7 @@ pub struct CyclicWhirlCampbell {
 }
 
 impl CyclicWhirlCampbell {
-    /// The stationary-frame frequencies as CSV (ADR 0419 D4): `harmonic,speed_rad_s,speed_rpm` then `track_t_stationary_hz`
+    /// The stationary-frame frequencies as CSV: `harmonic,speed_rad_s,speed_rpm` then `track_t_stationary_hz`
     /// up to the widest family; one row per family and speed; empty where a track has no mode and in the padding of a
     /// narrower family.
     pub fn stationary_csv(&self) -> String {
@@ -1441,6 +1448,8 @@ impl CyclicWhirlCampbell {
     }
 }
 
+impl CyclicWhirlCampbell {}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1448,8 +1457,8 @@ mod tests {
     /// A deterministic pseudo-random number in [-1, 1).
     fn lcg(state: &mut u64) -> f64 {
         *state = state
-            .wrapping_mul(6364136223846793005)
-            .wrapping_add(1442695040888963407);
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
         ((*state >> 11) as f64 / (1u64 << 53) as f64) * 2.0 - 1.0
     }
 

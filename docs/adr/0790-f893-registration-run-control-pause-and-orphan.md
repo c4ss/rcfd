@@ -9,7 +9,7 @@ afterwards.
 
 It answers the brief `docs/adr/briefs/f893-studio-run-control-pause-and-orphan.md`
 ([the file](briefs/f893-studio-run-control-pause-and-orphan.md)) and follows
-[docs/process/agent-rules.md](../process/agent-rules.md), version 5, and
+docs/process/agent-rules.md, version 5, and
 [docs/studio-guardrails.md](../studio-guardrails.md). Branch `f893-studio-run-control-pause-and-orphan` from main
 0a268fea, scratch `w49i-work/f893-studio-run-control-pause-and-orphan-scratch`. Model: Claude Opus 5.5 (the brief's
 last line: issued on Opus after the agent first issued on Claude Fable 5.2 stopped at its usage limit before any work).

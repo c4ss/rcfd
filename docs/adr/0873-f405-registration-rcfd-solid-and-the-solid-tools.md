@@ -6,7 +6,7 @@ Results go in addenda at the end; nothing above them is changed afterwards. Writ
 as a background agent of the lead.
 
 It answers the brief `docs/adr/briefs/f405-solid-cli-and-mcp-tools.md` ([the file](briefs/f405-solid-cli-and-mcp-tools.md))
-and follows [docs/process/agent-rules.md](../process/agent-rules.md), version 6. Branch `f405-solid-cli-and-mcp-tools` from
+and follows docs/process/agent-rules.md, version 6. Branch `f405-solid-cli-and-mcp-tools` from
 5cae2569, scratch `w49i-work/f405-solid-cli-and-mcp-tools-scratch`. It carries out the stub
 [ADR 0308](0308-solid-cli-subcommand-and-mcp-tools.md) (SI-18 of [ADR 0290](0290-structural-solver-intermediate-tier-plan.md),
 decision N2) and the clause that [ADR 0780](0780-f842-registration-inertia-and-retry-in-the-solid-case-output.md) question 1,

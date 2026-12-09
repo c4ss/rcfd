@@ -1,9 +1,9 @@
-// Run sites in the window (F-848, ADR 0739 phase 1; src/shared/sites.ts): the Where choice of the run bar, the yes a
-// site needs before a run goes there (the shared decision panel, G18), and the site badge with the link state of a
+// Run sites in the window: the Where choice of the run bar, the yes a
+// site needs before a run goes there, and the site badge with the link state of a
 // remote run in the run list and the workspace.
 //
 // Nothing here shows while the user has no sites file: the Where choice is there only when the engine lists a site, and
-// a badge only on a run whose run.json names a site (G22, P9). Every answer is the engine's (rcfd site list and check,
+// a badge only on a run whose run.json names a site. Every answer is the engine's (rcfd site list and check,
 // rcfd-runner start --site) or the local runner's files, read in the main process.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { RunActionResult } from '../../shared/project.js';
@@ -12,18 +12,19 @@ import { Select } from '../ui/index.js';
 import { DecisionPanel } from '../history/DecisionPanel.js';
 import { checkSite, listSites, runOnSite } from '../project/door.js';
 import './sites.css';
+import { lifetime } from '../../shared/lifetime.js';
 
 /** The user's sites as the engine lists them, read when `key` changes (a project opened or closed). */
 export function useSites(key: string | null): { state: SitesState; reload: () => void } {
   const [state, setState] = useState<SitesState>(NO_SITES);
   const [n, setN] = useState(0);
   useEffect(() => {
-    let live = true;
+    const life = lifetime();
     void listSites().then((s) => {
-      if (live) setState(s);
+      if (life.alive()) setState(s);
     });
     return () => {
-      live = false;
+      life.end();
     };
   }, [key, n]);
   return { state, reload: () => setN((x) => x + 1) };
@@ -48,10 +49,10 @@ export function WhereSelect({ state, where, onChange }: { state: SitesState; whe
 export function useWhere(state: SitesState): [string, (w: string) => void] {
   const [picked, setPicked] = useState<string | null>(null);
   const listed = picked !== null && (picked === LOCAL || state.sites.some((s) => s.name === picked));
-  return [listed ? picked! : whereOf(state), setPicked];
+  return [listed ? picked : whereOf(state), setPicked];
 }
 
-export interface SiteRunParams {
+interface SiteRunParams {
   readonly case: string;
   readonly site: string;
   readonly priority?: number;
@@ -125,7 +126,7 @@ export function useSiteStart(onResult: (r: RunActionResult) => void) {
   return { start, busy: busy || asking !== null, panel };
 }
 
-export interface ConfirmSiteProps {
+interface ConfirmSiteProps {
   readonly check: SiteCheck;
   readonly site: string;
   /** The case a run would send (null: the Sites page, no run yet). */
@@ -136,24 +137,28 @@ export interface ConfirmSiteProps {
   readonly onCancel: () => void;
 }
 
-/** The yes a site needs (G10 as amended 2026-11-17, Q3, Q10): what it is, what goes there, and the engines. */
+function confirmTitle(c: SiteCheck, name: string, failure: string | null): string {
+  if (!c.protocolOk) return `Site ${name} cannot take runs`;
+  if (failure !== null) return `Failed to confirm site ${name}`;
+  return c.confirmed ? `Run on ${name} with another engine?` : `Confirm site ${name}?`;
+}
+
+function confirmWord(c: SiteCheck, what: string | null): string {
+  if (c.confirmed) return 'Yes, use this engine';
+  return what !== null ? 'Confirm and run' : 'Confirm';
+}
+
+/** The yes a site needs: what it is, what goes there, and the engines. */
 export function ConfirmSite({ check: c, site: name, what, failure, busy, onConfirm, onCancel }: ConfirmSiteProps) {
   const engineDiffers = !c.sameEngine;
-  const title = !c.protocolOk
-    ? `Site ${name} cannot take runs`
-    : failure !== null
-      ? `Failed to confirm site ${name}`
-      : !c.confirmed
-        ? `Confirm site ${name}?`
-        : `Run on ${name} with another engine?`;
   const choices = !c.protocolOk
     ? [{ label: 'Close', onPress: onCancel, safe: true }]
     : [
         { label: 'Keep it here', onPress: onCancel, safe: true },
-        { label: c.confirmed ? 'Yes, use this engine' : what !== null ? 'Confirm and run' : 'Confirm', onPress: onConfirm, isDisabled: busy },
+        { label: confirmWord(c, what), onPress: onConfirm, isDisabled: busy },
       ];
   return (
-    <DecisionPanel title={title} failed={!c.protocolOk || failure !== null} onCancel={onCancel} choices={choices}>
+    <DecisionPanel title={confirmTitle(c, name, failure)} failed={!c.protocolOk || failure !== null} onCancel={onCancel} choices={choices}>
       <p>
         {what !== null ? `A run there sends ${what} and the files it reads` : 'A run there sends its case and the files it reads'} to{' '}
         {c.host ?? `the ${c.kind} site`}; its results come back here. The Studio reaches another machine only through a site you confirmed once.

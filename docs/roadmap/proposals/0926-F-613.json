@@ -1,8 +1,0 @@
-{
-  "form": 1,
-  "adr": "0926",
-  "item": "F-613",
-  "base": "d34a29c994ceadd926aefd14ec22ab780725c9ec",
-  "status": "done",
-  "note": "ADR 0926, 2026-11-30, done: ADR 0534's checks run again on main as registered, with FE1c under the thermal predictor of F-617 registered from the start, no amendment and no change of library or test; free expansion of the 3-2-1 cube 3.5e-18 (limit 1e-12) and its full step with the predictor without halving (one correction per entry), the ramp 3.5e-18, the held cube's stress 7.7e-16, the tangent 4.2e-11, the small-strain limit 5.4e-7 and 1.2e-6 with order 2.000, a uniform field without expansion bit-equal to ADR 0526 on the driver and the integrator, the integrator at equilibrium 2.7e-18 and bit-equal to a restart under a field step, seventeen refusals; defaults bit-identical (12 and 9 digests, baseline hashes); 13 of 13 mutations caught."
-}

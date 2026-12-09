@@ -1,4 +1,4 @@
-//! Limits and small helpers shared by the interchange-format parsers (ADR 0011, rules H1-H5).
+//! Limits and small helpers shared by the interchange-format parsers (rules H1-H5).
 //!
 //! Every parser checks sizes read from a header against the bytes that remain, with checked
 //! arithmetic, before reserving memory; hard caps bound what a single file may declare.
@@ -68,7 +68,7 @@ impl XorShift {
     }
 }
 
-/// Run `parse` on every prefix of `valid` and on `n` deterministic mutations of it (ADR 0011, H1).
+/// Run `parse` on every prefix of `valid` and on `n` deterministic mutations of it (H1).
 /// The parse result is ignored; the point is that nothing panics.
 pub fn fuzz_no_panic(valid: &[u8], n: usize, mut parse: impl FnMut(&[u8])) {
     for len in 0..=valid.len() {

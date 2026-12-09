@@ -1,15 +1,15 @@
-//! Weights of an [`InterfaceMap`](super::InterfaceMap) built from the two interface meshes (F-362, ADR 0263): the
+//! Weights of an [`InterfaceMap`](super::InterfaceMap) built from the two interface meshes: the
 //! structure's nodes and elements, and the fluid's wall points.
 //!
 //! A map with one weight per (wall point, node) pair reproduces every rigid motion of the structure (translation and any
 //! rotation) exactly when every row sums to 1 and reproduces the point's own coordinates, `sum_i H_pi x_i = x_p`; and its
 //! transpose then conserves the resultant and the moment of the face forces, while it conserves their work for any
-//! weights (ADR 0263 D1, D2). Two builders:
+//! weights (D2). Two builders:
 //!
 //! - [`MapMethod::Projection`]: the barycentric coordinates of the wall point's nearest point on the nearest structural
 //!   element, plus (by default) the smallest correction on the element's ring of neighbours that removes the offset of
 //!   the point from the element (a curved wall);
-//! - [`MapMethod::BilinearProjection`] (opt-in, F-504, ADR 0414): as the projection, but on a quadrilateral the nearest
+//! - [`MapMethod::BilinearProjection`] (opt-in): as the projection, but on a quadrilateral the nearest
 //!   point of its bilinear patch and the bilinear shape functions there instead of the split into two triangles;
 //! - [`MapMethod::RadialBasis`]: interpolation with Wendland's compactly supported function `(1 - r)^4 (4 r + 1)` and a
 //!   degree-1 polynomial built from the nodes' own directions, solved densely by Cholesky factorisations.
@@ -31,7 +31,7 @@ pub enum MapMethod {
         correct_offset: bool,
     },
     /// Nearest-element projection that evaluates the bilinear shape functions on quadrilaterals at the nearest point of
-    /// the bilinear patch (ADR 0414); points, segments and triangles as [`MapMethod::Projection`]. The offset correction
+    /// the bilinear patch; points, segments and triangles as [`MapMethod::Projection`]. The offset correction
     /// as there.
     BilinearProjection {
         /// Apply the offset correction.
@@ -76,7 +76,7 @@ impl MapSettings {
         }
     }
 
-    /// Bilinear projection on quadrilaterals (ADR 0414) with the offset correction; points farther than `max_distance` are
+    /// Bilinear projection on quadrilaterals with the offset correction; points farther than `max_distance` are
     /// refused.
     pub fn bilinear_projection(max_distance: f64) -> Self {
         MapSettings {
@@ -131,7 +131,7 @@ pub struct MapReport {
 /// Rows of weights `(node, H_pi)`, one per wall point.
 pub type Rows = Vec<Vec<(usize, f64)>>;
 
-/// Directions whose spread is below this fraction of the largest are not counted (ADR 0263 D5).
+/// Directions whose spread is below this fraction of the largest are not counted.
 const RANK: f64 = 1e-6;
 /// Steps of the power and inverse iterations of the condition estimate.
 const POWER_STEPS: usize = 100;
@@ -205,8 +205,7 @@ pub fn interface_rows(
         }
         let row = match (&rbf, settings.method) {
             (Some(r), _) => r.row(if outside { near.foot } else { x }),
-            (None, MapMethod::Projection { correct_offset })
-            | (None, MapMethod::BilinearProjection { correct_offset }) => {
+            (None, MapMethod::Projection { correct_offset } | MapMethod::BilinearProjection { correct_offset }) => {
                 let mut row = near.weights.clone();
                 if correct_offset && !outside {
                     correct(&mut row, nodes, rings.ring(elements, near.element), x);
@@ -231,7 +230,7 @@ fn short(x: f64) -> f64 {
     format!("{x:.11e}").parse().unwrap_or(x)
 }
 
-// ---- nearest point on the structure (ADR 0263 D4) ------------------------------------------------------------------
+// ---- nearest point on the structure ------------------------------------------------------------------
 
 struct Near {
     distance: f64,
@@ -241,6 +240,10 @@ struct Near {
 }
 
 /// The nearest point of the first element at the smallest distance.
+#[allow(
+    clippy::expect_used,
+    reason = "each expect states an invariant established earlier in this function"
+)]
 fn nearest(nodes: &[Vec3], elements: &[Vec<usize>], x: Vec3, bilinear: bool) -> Near {
     let mut best: Option<Near> = None;
     for (e, el) in elements.iter().enumerate() {
@@ -292,14 +295,18 @@ fn nearest_on_element(nodes: &[Vec3], el: &[usize], x: Vec3) -> (Vec3, Vec<(usiz
     }
 }
 
-/// Largest number of Newton steps of the interior search on a bilinear patch (ADR 0414 D2).
+/// Largest number of Newton steps of the interior search on a bilinear patch.
 const BILINEAR_STEPS: usize = 50;
-/// Newton stops when the largest component of its step in `(s, t)` is at most this (ADR 0414 D2).
+/// Newton stops when the largest component of its step in `(s, t)` is at most this.
 const BILINEAR_STEP_TOL: f64 = 1e-14;
 
 /// Nearest point of the bilinear patch of the quadrilateral `el` to `x` and the bilinear shape functions there (ADR 0414
 /// D2): the interior stationary point found by Newton's method from the centre when it is a minimum inside the patch and
 /// no farther than the nearest point of the four edges, else that edge point.
+#[allow(
+    clippy::expect_used,
+    reason = "each expect states an invariant established earlier in this function"
+)]
 fn on_bilinear(nodes: &[Vec3], el: &[usize], x: Vec3) -> (Vec3, Vec<(usize, f64)>) {
     let c = [nodes[el[0]], nodes[el[1]], nodes[el[2]], nodes[el[3]]];
     let pick = |local: [f64; 4]| -> Vec<(usize, f64)> {
@@ -382,6 +389,10 @@ fn on_segment(a: Vec3, b: Vec3, x: Vec3) -> (Vec3, f64) {
 }
 
 /// Nearest point of the triangle `a b c` to `x` and its barycentric coordinates.
+#[allow(
+    clippy::expect_used,
+    reason = "each expect states an invariant established earlier in this function"
+)]
 fn on_triangle(a: Vec3, b: Vec3, c: Vec3, x: Vec3) -> (Vec3, [f64; 3]) {
     let n = vec3::cross(vec3::sub(b, a), vec3::sub(c, a));
     let nn = vec3::dot(n, n);
@@ -411,7 +422,7 @@ fn on_triangle(a: Vec3, b: Vec3, c: Vec3, x: Vec3) -> (Vec3, [f64; 3]) {
     (y, l)
 }
 
-// ---- the offset correction (ADR 0263 D5) ---------------------------------------------------------------------------
+// ---- the offset correction ---------------------------------------------------------------------------
 
 /// The nodes of every element that shares a node with an element, computed on demand.
 struct Rings {
@@ -515,7 +526,7 @@ fn symmetric_eigen(mut a: [[f64; 3]; 3]) -> ([f64; 3], [[f64; 3]; 3]) {
             let t = theta.signum() / (theta.abs() + (theta * theta + 1.0).sqrt());
             let c = 1.0 / (t * t + 1.0).sqrt();
             let s = t * c;
-            for row in a.iter_mut() {
+            for row in &mut a {
                 let (kp, kq) = (row[p], row[q]);
                 row[p] = c * kp - s * kq;
                 row[q] = s * kp + c * kq;
@@ -525,7 +536,7 @@ fn symmetric_eigen(mut a: [[f64; 3]; 3]) -> ([f64; 3], [[f64; 3]; 3]) {
                 a[p][k] = c * pk - s * qk;
                 a[q][k] = s * pk + c * qk;
             }
-            for row in v.iter_mut() {
+            for row in &mut v {
                 let (kp, kq) = (row[p], row[q]);
                 row[p] = c * kp - s * kq;
                 row[q] = s * kp + c * kq;
@@ -535,7 +546,7 @@ fn symmetric_eigen(mut a: [[f64; 3]; 3]) -> ([f64; 3], [[f64; 3]; 3]) {
     ([a[0][0], a[1][1], a[2][2]], v)
 }
 
-// ---- radial-basis interpolation (ADR 0263 D6) ----------------------------------------------------------------------
+// ---- radial-basis interpolation ----------------------------------------------------------------------
 
 /// Wendland's `C^2` function of `r` in units of the support.
 fn wendland(r: f64) -> f64 {
@@ -647,7 +658,7 @@ fn poly(centre: Vec3, axes: &[Vec3], x: Vec3) -> Vec<f64> {
 }
 
 /// Lower Cholesky factor of the symmetric `n x n` matrix `a` (row-major), or `None` at a pivot `d <= 2 n eps a_jj`: one
-/// that rounding cannot tell from zero (ADR 0263 amendment 1).
+/// that rounding cannot tell from zero.
 fn cholesky(a: &[f64], n: usize) -> Option<Vec<f64>> {
     let mut l = vec![0.0; n * n];
     for j in 0..n {

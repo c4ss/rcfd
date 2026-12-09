@@ -4,6 +4,8 @@
 //! run-1 record, the CB2 block (lines 496 to 509, the defective `to_bits` measure) left out: CB2 of the assembled matrices
 //! is `cb2_assembled_after_amendment_1` in that file. Nothing else is changed.
 
+mod common;
+use common::{cross, met};
 use rcfd_fem::cyclic::{modal_analysis_harmonic, rotation_matrix, Mat3};
 use rcfd_fem::modal::ModalOptions;
 use rcfd_fem::model::CyclicOptions;
@@ -30,14 +32,6 @@ const LOADED: [usize; 5] = [0, 1, 2, 3, 5];
 
 fn axis() -> Vec3 {
     [1.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0]
-}
-
-fn cross(a: Vec3, b: Vec3) -> Vec3 {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
 }
 
 fn ea() -> Vec3 {
@@ -187,14 +181,6 @@ fn ring(rotated: bool) -> SolidModel {
 
 fn opts(m: usize) -> RotatingOptions {
     RotatingOptions::new(m).modal(modal_options(m))
-}
-
-fn met(ok: bool) -> &'static str {
-    if ok {
-        "met"
-    } else {
-        "MISSED"
-    }
 }
 
 // ---------------------------------------------------------------------------------------------- MA, MB, MC, W, W0, SM

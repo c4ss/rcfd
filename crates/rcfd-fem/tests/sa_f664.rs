@@ -189,7 +189,7 @@ fn b1_to_b4_backward_error_on_beck() {
         .into_iter()
         .map(|(eq, _)| (eq, 0.0))
         .collect();
-    let mr = reduce(&consistent(&b.model).unwrap(), &zero, &fixed).unwrap();
+    let mr = reduce(&consistent(&b.model, None).unwrap(), &zero, &fixed).unwrap();
     let free = mr.free().to_vec();
     let mut bits = true;
     let mut b3: f64 = 0.0;
@@ -222,7 +222,7 @@ fn b1_to_b4_backward_error_on_beck() {
         ));
     }
     let fixed_d = prescribed_equations(&b.dead, &[]).unwrap();
-    let k = reduce(&stiffness(&b.dead).unwrap(), &zero, &fixed_d).unwrap();
+    let k = reduce(&stiffness(&b.dead, None).unwrap(), &zero, &fixed_d).unwrap();
     for (name, with, r) in [("F6 dead", false, &dead), ("F7 follower", true, &foll)] {
         let mut g = geometric_stiffness(&b.dead, &b.pre, None).unwrap();
         if with {

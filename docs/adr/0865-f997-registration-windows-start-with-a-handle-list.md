@@ -9,7 +9,7 @@ registry, and a release build of `rcfd-cli` into the scratch target (not a check
 
 It answers the brief `docs/adr/briefs/f997-windows-start-handle-list.md`
 ([the file](briefs/f997-windows-start-handle-list.md)) and follows
-[docs/process/agent-rules.md](../process/agent-rules.md), version 6. It is a further registration under F-997 (rule 13),
+docs/process/agent-rules.md, version 6. It is a further registration under F-997 (rule 13),
 after [ADR 0829](0829-f997-registration-a-runner-without-the-callers-handles-and-its-exit-when-its-folder-is-gone.md),
 whose question 1 the maintainer answered on 2026-11-29 with option (a): one reviewed unsafe module in `rcfd-runner`
 (rule 5 of version 6 names it). Branch `f997-windows-start-handle-list` from 85b95e70 (origin/main at the start of this

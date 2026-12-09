@@ -5,7 +5,7 @@ checks.** Results go in the addenda at the end; nothing above them is changed af
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1026-list-features-unamended.md` ([the brief](briefs/f1026-list-features-unamended.md)), and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch
+`docs/process/agent-rules.md` (the rules), version 6. Branch
 `f1026-list-features-unamended`, made by the lead at aa4afb998 (main, with `list_features` merged at ed94ac8f9). Scratch
 folder `E:/projects/cfd/w49i-work/f1026-list-features-unamended-scratch`, cargo target folder `target` in it, used by
 this work alone, `CARGO_BUILD_JOBS=8`. A further registration of roadmap item F-1026 under rule 13; its parent is

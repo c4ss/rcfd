@@ -1,4 +1,4 @@
-//! XDMF writer with raw binary heavy data (F-119, ADR 0011 section 2.4).
+//! XDMF writer with raw binary heavy data.
 //!
 //! The light data (`.xmf`, XML) describe a mixed-topology unstructured grid and cell attributes; the heavy data are
 //! plain little-endian `Float64` / `Int64` files next to it, referenced with `Format="Binary"`. HDF5 heavy data are

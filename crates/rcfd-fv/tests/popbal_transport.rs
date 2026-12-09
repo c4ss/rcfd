@@ -27,10 +27,9 @@ fn bins(geom: &Arc<FvGeometry>, n: usize, inlet: &[f64]) -> Vec<ScalarTransport>
     (0..n)
         .map(|i| {
             let mut f = ScalarField::uniform(&format!("N{i}"), geom, 0.0);
-            f.set_bc(geom, "inlet", Box::new(FixedValue(Profile::scalar(inlet[i]))))
-                .unwrap();
-            f.set_bc(geom, "outlet", Box::new(ZeroGradient)).unwrap();
-            f.set_bc(geom, "walls", Box::new(ZeroGradient)).unwrap();
+            f.set_bc(geom, "inlet", FixedValue(Profile::scalar(inlet[i]))).unwrap();
+            f.set_bc(geom, "outlet", ZeroGradient).unwrap();
+            f.set_bc(geom, "walls", ZeroGradient).unwrap();
             let mut t = ScalarTransport::new(geom.clone(), f, 0.0);
             t.convection = ConvScheme::LinearUpwind;
             t

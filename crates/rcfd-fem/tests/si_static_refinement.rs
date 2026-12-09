@@ -5,7 +5,7 @@
 //! record `a1_a4_to_a6_c1_to_c5_n1_n2_x1_cantilevers_known_miss`, the other checks in `a1_a4_a6_c1_to_c5_n1_n2_x1_met_clauses`. A7 (a) is in
 //! `si_static_refinement_defaults.rs`.
 
-use rcfd_fem::assemble::stiffness_with;
+use rcfd_fem::assemble::stiffness;
 use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10};
 use rcfd_fem::constraint::{prescribed_equations, reduce, ReducedSystem};
 use rcfd_fem::loads::nodal_load_vector;
@@ -69,7 +69,7 @@ fn cantilever(kind: ElementKind, s: usize) -> SolidModel {
 fn reduced(model: &SolidModel) -> ReducedSystem {
     let f = nodal_load_vector(model, &[]).unwrap();
     let fixed = prescribed_equations(model, &[]).unwrap();
-    let k = stiffness_with(model, None).unwrap();
+    let k = stiffness(model, None).unwrap();
     reduce(&k, &f, &fixed).unwrap()
 }
 

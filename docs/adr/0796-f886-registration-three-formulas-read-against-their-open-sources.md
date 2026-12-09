@@ -6,7 +6,7 @@ the checks.** Before this text no file of the repository was changed and no comp
 its links, as the brief asks. Results go in addenda at the end; nothing above them is changed afterwards.
 
 It answers the brief `docs/adr/briefs/f886-sources-read.md` ([the file](briefs/f886-sources-read.md)) and follows
-[docs/process/agent-rules.md](../process/agent-rules.md), version 5. Branch `f886-sources-read` from main 25311db5, scratch
+docs/process/agent-rules.md, version 5. Branch `f886-sources-read` from main 25311db5, scratch
 `w49i-work/f886-sources-read-scratch`. Model: Claude Opus 5.5.
 
 ## What is asked
@@ -30,8 +30,8 @@ sections D2, D3, the checks H and the status; of
 sections, and every line that names the GCI; of [ADR 0086](0086-wave37c-fan01-solution-verification.md) part G; of
 `0000-base.part` the sections and rows named below, the fragment `0762-F-870.part`, the README of the fragments; the three
 concept pages and the three source pages of the wiki that the brief names; the parts named below of the code;
-[lead-process.md](../process/lead-process.md) on the "Sources read" addendum, the
-[tolerance table](../process/tolerances.md), [citation-batches.md](../process/citation-batches.md); of
+lead-process.md on the "Sources read" addendum, the
+tolerance table, citation-batches.md; of
 `scripts/process_report.py` sections e and r and the generated pages; `crates/rcfd-cli/tests/docs_site.rs` in outline.
 
 The wiki pages quote forms and worked values of the three sources. They are not a source, and it is said here because two
@@ -142,7 +142,7 @@ This work has no test, so no mutation patch is committed beside one; the eight a
 
 Each of ADR 0039, 0056 and 0762 gets a dated addendum at its end with the columns of the lead's "Sources read" table
 (citation, status, where, finding) and the term-by-term table. The heading `Sources read (date)` closes an ADR for the count
-of citations from memory ([lead-process.md](../process/lead-process.md)) and asks for a row per citation the ADR makes so.
+of citations from memory (lead-process.md) and asks for a row per citation the ADR makes so.
 It is used in ADR 0762 and in this ADR, whose citations are then all in the table. ADR 0039 and 0056 cite more than this item
 reads (shell and tube; Manninen, Schiller-Naumann, Kynch, the vapour pressure): there the heading is an addendum's and the
 two ADRs stay open in that count. The fragment `docs/reference-data.d/0796-F-886.part` has one row per formula.

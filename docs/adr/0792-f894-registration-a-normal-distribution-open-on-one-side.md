@@ -7,7 +7,7 @@ plain form loses accuracy"; `pre.py` in the scratch folder), and the run of the 
 on this text. Results go in addenda at the end; nothing above them is changed afterwards.
 
 It answers the brief `docs/adr/briefs/f894-normal-one-open-side.md` ([the file](briefs/f894-normal-one-open-side.md)) and
-follows [docs/process/agent-rules.md](../process/agent-rules.md), version 5. Branch `f894-normal-one-open-side` from main
+follows docs/process/agent-rules.md, version 5. Branch `f894-normal-one-open-side` from main
 1889caad, scratch `w49i-work/f894-normal-one-open-side-scratch`. Model: Claude Opus 5.5.
 
 ## What is asked
@@ -33,7 +33,7 @@ closed form of the truncated inverse CDF within the registered limit, and every 
 `crates/rcfd-mesh/src/fan_design.rs`; `crates/rcfd-core/src/rng.rs`; `sampling::latin_hypercube`;
 `design_uq_sobol_args_f339.rs` (set-up, B1, G1, K1) and its mutation script; `crates/rcfd-mcp/tests/common/mod.rs`; the
 section on the two tools of [docs/mcp-tools.md](../mcp-tools.md) and of [docs/design-loop.md](../design-loop.md); the
-[tolerance table](../process/tolerances.md). The sentences of the documentation on the open side are right and are not
+tolerance table. The sentences of the documentation on the open side are right and are not
 changed.
 
 ## Every caller of erfc, and what it can pass
@@ -125,7 +125,7 @@ Files: `crates/rcfd-api/tests/f894_normal_one_open_side.rs` (A, B, C1, C2, D1), 
 | Id | Clause | Check | Limit | Source of the limit | Estimate | Margin | Kind |
 |---|---|---|---|---|---|---|---|
 | B1 | erfc at the infinities | `erfc(+inf)` is +0 and `erfc(-inf)` is 2, `erf(+-inf)` is +-1, `norm_cdf(+-inf)` is 1 and 0, by their bits; `erfc(NaN)` is not a number | exact | acceptance of F-894 | equal | exact | code verification |
-| A1 | closed form | `Dist::inv_cdf` on the grid against the reference table | `1e-12 sd + 4 v (abs(x_ref) + abs(mean))` | acceptance of F-894 (a limit registered before the run); [tolerances](../process/tolerances.md), closed form (tighter); ADR 0121 U7 | 1e-13 sd (bound 8e-13) | 10 | code verification |
+| A1 | closed form | `Dist::inv_cdf` on the grid against the reference table | `1e-12 sd + 4 v (abs(x_ref) + abs(mean))` | acceptance of F-894 (a limit registered before the run); tolerances, closed form (tighter); ADR 0121 U7 | 1e-13 sd (bound 8e-13) | 10 | code verification |
 | A2 | within the bound | the grid and 200 draws (seed 792002) of each of its distributions: finite, `lo <= x <= hi` | exact | acceptance of F-894 | inside | exact | code verification |
 | A3 | control of A1 | the plain form (written in the test from `norm_cdf` and `norm_inv`) misses the limit: for parent (0, 1), `lo` 7 and 7.034483685, and `hi` 8 and 30, the largest error over the `u` of the grid, each | at least 1e-9 | acceptance of F-894; row A1 | 1e-5 and more; 2e-2 | 1e4 | code verification |
 | D1 | the two drivers | samples of `uq::run` (Monte Carlo 2 x 5, Latin hypercube 2 x 5, seed 792001) and `sensitivity::run` (n 3, seed 792001) in their ledgers, on the analytic model `y = x`, for (0.1, 0.3) with `hi` 0.25 alone and `lo` -0.2 alone and (0, 1) with `lo` 7 alone and `hi` -7 alone: equal to the table, which draws its own `u`; inside the bound | as A1 | acceptance of F-894 | 1e-13 sd | 10 | code verification |

@@ -2,6 +2,8 @@
 //! triangulation of a sphere octant under internal pressure. The checks of the registration, in its order; every limit is the
 //! registered one and every prototype number is that of `f546-scratch/est2.log`, `est3_n64.log` and `mesh.log`.
 
+mod common;
+use common::{rel, sub};
 use rcfd_core::vec3::{cross, dot, norm, Vec3};
 use rcfd_fem::constraint::Prescribed;
 use rcfd_fem::loads::NodalForceAt;
@@ -61,14 +63,6 @@ const NU: f64 = 0.3;
 const T: f64 = 0.01;
 const P: f64 = 1e5;
 const R: f64 = 1.0;
-
-fn rel(a: f64, b: f64) -> f64 {
-    (a / b - 1.0).abs()
-}
-
-fn sub(a: Vec3, b: Vec3) -> Vec3 {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
 
 /// The 64-bit linear congruential generator of ADR 0550 design 2.
 struct Lcg(u64);

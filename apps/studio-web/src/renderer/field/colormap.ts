@@ -1,7 +1,7 @@
-// The field colour map (F-808; DESIGN.md, the Data Owns the Field Rule; guardrail G3): viridis as rcfd-render draws it,
+// The field colour map: viridis as rcfd-render draws it,
 // in a 256-entry table that colours the surface on the GPU and draws the legend.
 //
-// The source: rcfd-render's `ColorMap::viridis()` (crates/rcfd-render/src/lib.rs, removed by F-838) was the 9 integer stops of
+// The source: rcfd-render's `ColorMap::viridis` was the 9 integer stops of
 // `rcfd_post::render::colormap` (crates/rcfd-post/src/render.rs), evenly spaced, and `ColorMap::eval(t)` interpolates
 // them linearly and rounds to the nearest integer. Entry k of the table is `eval(k / 255)`, computed here the way the Rust
 // computes it (f64, the same operations in the same order). tests/unit/field-colormap.spec.ts reads the stops out of the
@@ -12,7 +12,7 @@
 // so a value takes the entry nearest to its place in the range, and the colour range is the same `(v - lo) / span` that
 // rcfd-render's shader uses.
 //
-// Tolerance (G3, stated here before the shader was written): the colour of a value is rcfd-render's colour at the
+// Tolerance: the colour of a value is rcfd-render's colour at the
 // nearest of the 256 table points t = k / 255. At those points, and at both ends of the range (and beyond them, clamped),
 // it equals rcfd-render's colour exactly. Between them it can differ from rcfd-render's colour of the same t by at most
 // 3 levels of 255 in one channel (on the steep last segment, 122 -> 253 in red): a table of 256 entries cannot hold the
@@ -44,10 +44,11 @@ function evalStops(stops: readonly (readonly [number, number, number])[], t: num
   const x = tt * (stops.length - 1);
   const i = Math.min(Math.floor(x), stops.length - 2);
   const f = x - i;
-  const a = stops[i]!;
-  const b = stops[i + 1]!;
+  const [a0, a1, a2] = stops[i] ?? [0, 0, 0];
+  const [b0, b1, b2] = stops[i + 1] ?? [0, 0, 0];
   // Rust's f64::round rounds half away from zero; the values are non-negative, where Math.round does the same
-  return [0, 1, 2].map((k) => Math.round(a[k]! * (1 - f) + b[k]! * f)) as [number, number, number];
+  const mix = (a: number, b: number) => Math.round(a * (1 - f) + b * f);
+  return [mix(a0, b0), mix(a1, b1), mix(a2, b2)];
 }
 
 /** The table: 256 RGBA entries (alpha 255), entry k = rcfd-render's viridis at k / 255. */
@@ -76,11 +77,10 @@ export function colourRange(lo: number, hi: number): ColourRange {
 }
 
 /** The min and max of the finite values (null when there is none). */
-export function finiteRange(values: ArrayLike<number>): { lo: number; hi: number } | null {
+export function finiteRange(values: Iterable<number>): { lo: number; hi: number } | null {
   let lo = Number.POSITIVE_INFINITY;
   let hi = Number.NEGATIVE_INFINITY;
-  for (let i = 0; i < values.length; i++) {
-    const v = values[i]!;
+  for (const v of values) {
     if (v < lo) lo = v;
     if (v > hi) hi = v;
   }
@@ -109,7 +109,7 @@ export function lutPlace(v: number, r: ColourRange): number {
 /** The colour the Studio draws for value `v`. */
 export function colourOf(lut: Uint8Array, v: number, r: ColourRange): [number, number, number] {
   const k = 4 * lutIndex(v, r);
-  return [lut[k]!, lut[k + 1]!, lut[k + 2]!];
+  return [lut[k] ?? 0, lut[k + 1] ?? 0, lut[k + 2] ?? 0];
 }
 
 /** A legend tick label as rcfd-studio's `tick_label` writes it (`{:.4e}`): "1.2345e-3", "0.0000e0". */
@@ -126,7 +126,7 @@ export function ticks(lo: number, hi: number, n = 5): number[] {
 
 /**
  * The shortest decimal text that reads back as the same f32 (`Math.fround(Number(text)) === v`), as Rust prints an f32
- * with `{}` up to the notation: the hover readout shows the stored value, not a rounded one (G3).
+ * with `{}` up to the notation: the hover readout shows the stored value, not a rounded one.
  */
 export function f32Text(v: number): string {
   if (!Number.isFinite(v)) return String(v);

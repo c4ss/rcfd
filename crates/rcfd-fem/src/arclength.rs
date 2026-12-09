@@ -333,7 +333,7 @@ pub fn trace(
 ) -> Result<ArcLengthPath> {
     model.validate()?;
     // ADR 0522 D4: Shell4 and Shell3 take the corotated element of ADR 0490.
-    model.check_supported_nonlinear_shells()?;
+    model.check_supported(crate::model::ElementScope::NonlinearShells)?;
     crate::nonlinear::check_driver_model(model)?;
     options.check()?;
     let dofs = model.dof_map();
@@ -408,7 +408,7 @@ pub fn trace_from(
 ) -> Result<ArcLengthPath> {
     model.validate()?;
     // ADR 0522 D4: Shell4 and Shell3 take the corotated element of ADR 0490.
-    model.check_supported_nonlinear_shells()?;
+    model.check_supported(crate::model::ElementScope::NonlinearShells)?;
     crate::nonlinear::check_driver_model(model)?;
     options.check()?;
     let dofs = model.dof_map();

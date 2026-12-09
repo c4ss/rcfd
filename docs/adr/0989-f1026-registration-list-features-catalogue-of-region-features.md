@@ -6,7 +6,7 @@ read. Results go in the addenda at the end; nothing above them is changed after 
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1026-list-features.md` ([the brief](briefs/f1026-list-features.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f1026-list-features`, at the
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f1026-list-features`, at the
 brief's commit d2bcbae8 (equal to `origin/main` when this was written). Scratch folder
 `E:/projects/cfd/w49i-work/f1026-list-features-scratch`. Roadmap item F-1026 (deps F-275, F-240, F-1108), scoped by
 [ADR 0932](0932-scoping-proposal-named-mesh-regions-and-region-setup-from-the-mcp-server.md) (key `list-features-tool`);

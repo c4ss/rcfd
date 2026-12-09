@@ -4,7 +4,7 @@
 //! was written.
 //!
 //! P: the skewed `wedge_2d` mesh W reaches 20 degrees of non-orthogonality. F: the default runs are finite and run to their end.
-//! G1: located errors (R1, R4 to R8) with a control per refusal. G2: the tree run equals the library run (`rcfd_fv`, `rcfd_turb`)
+//! G1: located errors (R1, R4 to R8) with a control per refusal. G2: the tree run equals the library run (`rcfd_fv`, `rcfd_fv::turb`)
 //! with the same options to 1e-12 of each field's scale. G3: every option set moves the tree result by more than 1e-9 of the
 //! scale, so G2 cannot pass unwired; G3-K: the K value reaches the limiter. G4 (i): the keys and the table written at their
 //! defaults change neither the settings hash nor a bit; G4 (iii): a new case writes no table; G4 (iv): the library runs with
@@ -16,14 +16,18 @@ use rcfd_fv::convection::ConvScheme;
 use rcfd_fv::ddt::TimeScheme;
 use rcfd_fv::diffusion::{BoundaryGradient, GradientOptions};
 use rcfd_fv::gradient::Limiter;
+use rcfd_fv::pimple::Algorithm;
 use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
 use rcfd_fv::simple::{Coupling, SimpleSettings, SimpleSolver};
+use rcfd_fv::turb::kepsilon::WallFunction;
+use rcfd_fv::turb::model::WallOptions;
+use rcfd_fv::turb::sst::{SstVariant, SstWallMode};
+use rcfd_fv::turb::{
+    DesDelta, DesMode, KEpsilonVariant, MixingProfile, ModelContext, ModelKind, SLimiter, SaCoefficients, SaWallMode,
+    TurbulenceModel, WallTreatment,
+};
 use rcfd_fv::{FixedValue, FvGeometry, ScalarField, VectorField, ZeroGradient};
 use rcfd_linalg::SolveControl;
-use rcfd_turb::kepsilon::WallFunction;
-use rcfd_turb::model::WallOptions;
-use rcfd_turb::sst::{SstVariant, SstWallMode};
-use rcfd_turb::{KEpsilonVariant, MixingProfile, ModelContext, SLimiter, SaWallMode, TurbulenceModel, WallTreatment};
 use std::sync::Arc;
 
 /// G2 limit (relative to each compared field's scale).
@@ -382,19 +386,17 @@ fn flow_fields(geom: &Arc<FvGeometry>, channel: bool) -> (VectorField, ScalarFie
     let mut u = VectorField::uniform("U", geom, [0.0; 3]);
     let mut p = ScalarField::uniform("p", geom, 0.0);
     if channel {
-        u.set_bc(geom, "xmin", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))
-            .unwrap();
-        u.set_bc(geom, "xmax", Box::new(ZeroGradient)).unwrap();
+        u.set_bc(geom, "xmin", FixedValue::vector([1.0, 0.0, 0.0])).unwrap();
+        u.set_bc(geom, "xmax", ZeroGradient).unwrap();
         for patch in ["ymin", "ymax"] {
-            u.set_bc(geom, patch, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+            u.set_bc(geom, patch, FixedValue::vector([0.0; 3])).unwrap();
         }
-        p.set_bc(geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+        p.set_bc(geom, "xmax", FixedValue::scalar(0.0)).unwrap();
     } else {
         for patch in ["xmin", "ymin", "xmax"] {
-            u.set_bc(geom, patch, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+            u.set_bc(geom, patch, FixedValue::vector([0.0; 3])).unwrap();
         }
-        u.set_bc(geom, "ymax", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))
-            .unwrap();
+        u.set_bc(geom, "ymax", FixedValue::vector([1.0, 0.0, 0.0])).unwrap();
     }
     (u, p)
 }
@@ -426,8 +428,11 @@ fn pimple_solver(geom: &Arc<FvGeometry>, channel: bool) -> PimpleSolver {
     s.convection = ConvScheme::LinearUpwind;
     s.n_correctors = 2;
     s.non_orth_correctors = usize::from(channel);
-    s.alpha_u = 0.9;
-    s.alpha_p = 1.0;
+    s.algorithm = Algorithm::Pimple {
+        n_outer: 1,
+        alpha_u: 0.9,
+        alpha_p: 1.0,
+    };
     s.ddt_correction = true;
     s.component_diagonal = false;
     s.time_scheme = TimeScheme::ImplicitEuler;
@@ -435,11 +440,11 @@ fn pimple_solver(geom: &Arc<FvGeometry>, channel: bool) -> PimpleSolver {
 }
 
 /// The turbulence model of T1 to T3 built as `TurbState::new` builds it from the case, with the options.
-fn turbulence_model(geom: &Arc<FvGeometry>, k: K, opts: Option<GradientOptions>) -> Box<dyn TurbulenceModel> {
-    let (key, k0, eps0, omega0) = match k {
-        K::T1 => ("k_omega_sst", 0.01, 0.0, 1.0),
-        K::T2 | K::T2b => ("k_epsilon", 0.01, 9e-4, 0.0),
-        _ => ("spalart_allmaras", 0.0, 0.0, 0.0),
+fn turbulence_model(geom: &Arc<FvGeometry>, k: K, opts: Option<GradientOptions>) -> TurbulenceModel {
+    let (kind, k0, eps0, omega0) = match k {
+        K::T1 => (ModelKind::KOmegaSst, 0.01, 0.0, 1.0),
+        K::T2 | K::T2b => (ModelKind::KEpsilon, 0.01, 9e-4, 0.0),
+        _ => (ModelKind::SpalartAllmaras, 0.0, 0.0, 0.0),
     };
     // the wall patches as `TurbState::new` lists them (the sorted boundary names with the wall role)
     let walls: &[&str] = if matches!(k, K::T2b | K::T3b) {
@@ -470,7 +475,7 @@ fn turbulence_model(geom: &Arc<FvGeometry>, k: K, opts: Option<GradientOptions>)
         mixing_profile: MixingProfile::Linear,
         time_accurate: false,
     };
-    let mut m = rcfd_turb::create_model(key, &ctx).unwrap();
+    let mut m = TurbulenceModel::new(kind, &ctx).unwrap();
     m.apply_wall_options(&WallOptions {
         wall_function: WallFunction::Standard,
         roughness_height: 0.0,
@@ -479,13 +484,9 @@ fn turbulence_model(geom: &Arc<FvGeometry>, k: K, opts: Option<GradientOptions>)
         sst_variant: SstVariant::Sst,
     })
     .unwrap();
-    if matches!(k, K::T3 | K::T3b) {
-        for c in m.coefficients() {
-            m.set_coefficient(c.name, c.default).unwrap();
-        }
-        for (name, value) in [("des", "off"), ("des_delta", "max_extent"), ("c_des", "0.65")] {
-            m.set_option(name, value).unwrap();
-        }
+    if let (K::T3 | K::T3b, TurbulenceModel::SpalartAllmaras(sa)) = (k, &mut m) {
+        sa.set_coefficients(SaCoefficients::default()).unwrap();
+        sa.set_des(DesMode::Off, DesDelta::MaxExtent, 0.65).unwrap();
     }
     m.set_gradient_options(opts).unwrap();
     m
@@ -536,8 +537,8 @@ fn library(geom: &Arc<FvGeometry>, k: K, opts: Option<GradientOptions>) -> Vec<V
         }
         K::E1 => {
             let mut phi = ScalarField::uniform("phi", geom, 0.0);
-            phi.set_bc(geom, "xmin", Box::new(FixedValue::scalar(1.0))).unwrap();
-            phi.set_bc(geom, "ymin", Box::new(FixedValue::scalar(0.0))).unwrap();
+            phi.set_bc(geom, "xmin", FixedValue::scalar(1.0)).unwrap();
+            phi.set_bc(geom, "ymin", FixedValue::scalar(0.0)).unwrap();
             let sigma = vec![1.0; geom.n_cells()];
             let ctl = SolveControl {
                 tol_abs: 1e-300,
@@ -545,7 +546,17 @@ fn library(geom: &Arc<FvGeometry>, k: K, opts: Option<GradientOptions>) -> Vec<V
                 max_iter: 5000,
             };
             for _ in 0..E_ITERS {
-                rcfd_fv::electric::solve_opt(geom, &mut phi, &sigma, &ctl, 20, opts);
+                rcfd_fv::electric::solve(
+                    geom,
+                    &mut phi,
+                    &sigma,
+                    &ctl,
+                    20,
+                    rcfd_fv::electric::ElectricTerms {
+                        gradient: opts,
+                        ..Default::default()
+                    },
+                );
             }
             vec![phi.values]
         }
@@ -695,7 +706,7 @@ const ALL: [K; 9] = [K::M1, K::M2, K::P1, K::P2, K::P3, K::T1, K::T2b, K::T3b, K
 fn g4_i_keys_and_table_at_their_defaults_change_nothing() {
     for k in ALL {
         let (a, b) = (k.text("", ""), k.text(DEFAULT_KEYS, DEFAULT_TABLE));
-        let (ha, hb) = (case(&a).tree.content_hash(), case(&b).tree.content_hash());
+        let (ha, hb) = (case(&a).tree().content_hash(), case(&b).tree().content_hash());
         assert_eq!(ha, hb, "G4 (i) {k:?}: settings hash");
         let (_, fa) = tree(k, &a);
         let (_, fb) = tree(k, &b);

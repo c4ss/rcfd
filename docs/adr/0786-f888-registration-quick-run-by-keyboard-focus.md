@@ -8,7 +8,7 @@ release build of `rcfd-cli`, `rcfd-mcp` and `rcfd-runner` into the scratch folde
 
 It answers the brief `docs/adr/briefs/f888-studio-quick-run-focus.md`
 ([the file](briefs/f888-studio-quick-run-focus.md)) and follows
-[docs/process/agent-rules.md](../process/agent-rules.md), version 5, and
+docs/process/agent-rules.md, version 5, and
 [docs/studio-guardrails.md](../studio-guardrails.md). Branch `f888-studio-quick-run-focus` from main a4d32bff, scratch
 `w49i-work/f888-studio-quick-run-focus-scratch`. One agent beyond the limit of 4 at once was allowed by the maintainer on
 2026-11-23 ("Yes, one over") for this item alone; that is the lead's record in the roadmap note of F-888 and in the

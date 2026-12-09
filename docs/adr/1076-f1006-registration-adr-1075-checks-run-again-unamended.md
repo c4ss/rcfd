@@ -10,7 +10,7 @@ rule 13 (a follow-up of F-1006 with no acceptance clause of its own, registered 
 [ADR 1040](1040-f1006-registration-pictures-mesh-pictures-and-case-field-panels-in-an-exported-page.md) as
 [ADR 1070](1070-f1006-registration-adr-1040-on-the-current-base.md) restated it, and runs the checks of
 [ADR 1075](1075-f1006-registration-u3-and-m3-with-a-second-run.md) as its amendment 1 corrected them. It follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f1006-export-page-pictures`, at
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f1006-export-page-pictures`, at
 d09697d4c007befea1a949cfc56cb38ec3e12ece (ADR 1075's addendum). The base of the roadmap proposal stays
 53edc37ed18da26c19975ddc4ec7da365bc39e5c. Scratch folder `E:/projects/cfd/w49i-work/f1006-export-page-pictures-scratch`.
 

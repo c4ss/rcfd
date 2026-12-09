@@ -7,7 +7,7 @@ base efce0cf1 (all eight apply), and the arithmetic of this page. Results go in 
 changed after a run.
 
 It answers the brief [`docs/adr/briefs/f885-order-case.md`](briefs/f885-order-case.md) and follows
-[`docs/process/agent-rules.md`](../process/agent-rules.md), version 5. A follow-up of F-885's miss under rule 13, on the
+`docs/process/agent-rules.md`, version 5. A follow-up of F-885's miss under rule 13, on the
 line that answer 1 of [ADR 0821](0821-f885-registration-the-frozen-convection-gradient-its-time-order-a-steady-case-and-check-h.md)
 named (a diagnosis of the first order, the wall-bounded mode `f2c` of `fractional_step.rs` as its control, then the order
 check again on a corrected set-up). Branch `f885-order-case` from efce0cf1; scratch `w49i-work/f885-order-case-scratch`.

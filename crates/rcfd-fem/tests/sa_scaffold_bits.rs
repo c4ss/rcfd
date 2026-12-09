@@ -5,11 +5,12 @@
 //! this file, no library line changed) before any library code of F-408, and the digests it printed are the constants of
 //! `MAIN`. After the change it runs unchanged and compares.
 
+mod common;
+use common::rayleigh_from_ratio;
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::assemble::{element_dofs, stiffness};
 use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10, BOX_FACES};
 use rcfd_fem::constraint::Prescribed;
-use rcfd_fem::element::element_for;
 use rcfd_fem::hex20::upgrade_to_hex20;
 use rcfd_fem::material::PointContext;
 use rcfd_fem::modal::{modal_analysis, modal_analysis_with, ModalOptions};
@@ -17,7 +18,7 @@ use rcfd_fem::nonlinear::{element_second_piola_kirchhoff, solve, NewtonOptions, 
 use rcfd_fem::recover::{nodal_average, IntegrationPointField};
 use rcfd_fem::shell;
 use rcfd_fem::solve::{solve_static_with, CgPreconditioner, StaticOptions, StaticSolver};
-use rcfd_fem::transient::{Integrator, Method, Rayleigh, TransientOptions};
+use rcfd_fem::transient::{Integrator, Method, TransientOptions};
 use rcfd_fem::{BlockProperty, Constraint, ElementKind, Load, Material, SolidMesh, SolidModel};
 
 /// FNV-1a 64 over the count and the `to_bits()` of each value, little-endian bytes (the digest of ADR 0291).
@@ -210,7 +211,7 @@ fn elastica_stress(m: &SolidModel, r: &NonlinearResult) -> Vec<f64> {
         let coords: Vec<Vec3> = nodes.iter().map(|&n| mesh.nodes()[n]).collect();
         let ue: Vec<f64> = element_dofs(&dofs, nodes).iter().map(|&q| u[q]).collect();
         let s = element_second_piola_kirchhoff(
-            element_for(mesh.element_kind(e)),
+            mesh.element_kind(e),
             &coords,
             m.material_of(e).unwrap(),
             &ue,
@@ -342,7 +343,7 @@ fn all_digests() -> Vec<(String, u64)> {
         );
         let field = IntegrationPointField::from_result(&model, &r).unwrap();
         push(format!("{name} stress"), digest(flat6(field.stress())));
-        let k = stiffness(&model).unwrap();
+        let k = stiffness(&model, None).unwrap();
         push(
             format!("K {name} pattern"),
             digest_usize(&k.row_ptr) ^ digest_usize(&k.col).rotate_left(1),
@@ -380,7 +381,7 @@ fn all_digests() -> Vec<(String, u64)> {
             digest(nodal.iter().flat_map(|s| s.unwrap_or([f64::NAN; 6]))),
         );
     }
-    let k = stiffness(&c).unwrap();
+    let k = stiffness(&c, None).unwrap();
     push(
         "K C pattern".into(),
         digest_usize(&k.row_ptr) ^ digest_usize(&k.col).rotate_left(1),
@@ -419,7 +420,7 @@ fn all_digests() -> Vec<(String, u64)> {
         &phi,
         &TransientOptions::new(dt)
             .method(Method::GeneralisedAlpha { rho_inf: 0.8 })
-            .damping(Rayleigh::from_ratio(0.02, omega, 5.0 * omega).unwrap()),
+            .damping(rayleigh_from_ratio(0.02, omega, 5.0 * omega)),
         100,
     );
     for (name, h) in [("F1", &f1), ("F2", &f2)] {
@@ -441,7 +442,7 @@ fn all_digests() -> Vec<(String, u64)> {
     push("S shear".into(), digest(st.iter().flat_map(|(_, s)| s.shear)));
     push("S top".into(), digest(st.iter().flat_map(|(_, s)| s.top)));
     push("S bottom".into(), digest(st.iter().flat_map(|(_, s)| s.bottom)));
-    let sk = stiffness(&sm).unwrap();
+    let sk = stiffness(&sm, None).unwrap();
     push("K S values".into(), digest(sk.val.iter().copied()));
     let smod = modal_analysis_with(&sm, &spres, &ModalOptions::new(4)).unwrap();
     push("S frequencies".into(), digest(smod.frequencies.iter().copied()));

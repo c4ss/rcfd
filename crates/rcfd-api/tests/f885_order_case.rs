@@ -13,7 +13,7 @@ use rcfd_core::vec3::Vec3;
 use rcfd_fv::bc::FixedValue;
 use rcfd_fv::convection::ConvScheme;
 use rcfd_fv::ddt::TimeScheme;
-use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
+use rcfd_fv::pimple::{Algorithm, OuterCriterion, PimpleSettings, PimpleSolver};
 use rcfd_fv::{FvGeometry, ScalarField, VectorField, ZeroGradient};
 use rcfd_mesh::gen::box_2d;
 use std::f64::consts::PI;
@@ -637,7 +637,10 @@ fn run_h(label: &str, dt: f64, steps: usize, record: bool) -> Series {
     assert_eq!(cells, 13627);
     if record {
         let s = &mut sim.pimple_solver_mut().expect("pimple").settings;
-        s.outer_pressure_tolerance = Some(-1.0);
+        s.outer_criterion = Some(OuterCriterion {
+            tolerance: -1.0,
+            scale_window: None,
+        });
         s.outer_velocity_record = true;
         // ADR 0821 section 5: the opt-ins by which check H departs from ADR 0767
         s.alpha_free_face_flux = true;
@@ -809,9 +812,9 @@ fn tight(s: &mut PimpleSettings, tol_abs: f64) {
 /// The settings of O (ADR 0821 section 2).
 fn o_settings(on: bool) -> PimpleSettings {
     let mut s = PimpleSettings::piso(TG_NU);
-    s.n_outer = 10;
-    s.alpha_u = 1.0;
-    s.alpha_p = 1.0;
+    set_outer(&mut s, Some(10), None, None);
+    set_outer(&mut s, None, Some(1.0), None);
+    set_outer(&mut s, None, None, Some(1.0));
     s.time_scheme = TimeScheme::Bdf2;
     s.convection = ConvScheme::LinearUpwind;
     s.linear_upwind_limiter = None;
@@ -939,7 +942,7 @@ fn f885_oc_diagnosis_record() {
         (
             "D-cp (coupled_ddt_correction, N 16)",
             16,
-            &|s| s.coupled_ddt_correction = true,
+            &|s| s.coupled.ddt_correction = true,
             false,
         ),
     ];
@@ -968,13 +971,13 @@ fn mode_run(dt: f64) -> Vec<Vec3> {
     let mesh = Arc::new(box_2d(32, 32, 1.0, 1.0, false, false).unwrap());
     let geom = Arc::new(FvGeometry::new(mesh).unwrap());
     let mut u = VectorField::from_fn("U", &geom, |c| [0.0, (PI * c[0]).sin(), 0.0]);
-    u.set_bc(&geom, "xmin", Box::new(FixedValue::vector([0.0; 3]))).unwrap();
-    u.set_bc(&geom, "xmax", Box::new(FixedValue::vector([0.0; 3]))).unwrap();
-    u.set_bc(&geom, "ymin", Box::new(ZeroGradient)).unwrap();
-    u.set_bc(&geom, "ymax", Box::new(ZeroGradient)).unwrap();
+    u.set_bc(&geom, "xmin", FixedValue::vector([0.0; 3])).unwrap();
+    u.set_bc(&geom, "xmax", FixedValue::vector([0.0; 3])).unwrap();
+    u.set_bc(&geom, "ymin", ZeroGradient).unwrap();
+    u.set_bc(&geom, "ymax", ZeroGradient).unwrap();
     let mut p = ScalarField::uniform("p", &geom, 0.0);
-    p.set_bc(&geom, "ymin", Box::new(FixedValue::scalar(0.0))).unwrap();
-    p.set_bc(&geom, "ymax", Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(&geom, "ymin", FixedValue::scalar(0.0)).unwrap();
+    p.set_bc(&geom, "ymax", FixedValue::scalar(0.0)).unwrap();
     let mut sol = PimpleSolver::new(geom, u, p, o_settings(false));
     for _ in 0..(1.0 / dt).round() as usize {
         sol.step(dt);
@@ -1220,4 +1223,22 @@ fn f885_oc_class_from_the_committed_records() {
             s.site
         );
     }
+}
+
+/// The outer iterations and the under-relaxation `(n_outer, alpha_u, alpha_p)` of the settings' algorithm.
+#[allow(dead_code)]
+fn outer_of(s: &PimpleSettings) -> (usize, f64, f64) {
+    let (au, ap) = s.algorithm.relaxation();
+    (s.algorithm.n_outer(), au, ap)
+}
+
+/// Set the PIMPLE algorithm with the values given and the settings' others.
+#[allow(dead_code)]
+fn set_outer(s: &mut PimpleSettings, n: Option<usize>, au: Option<f64>, ap: Option<f64>) {
+    let (n0, au0, ap0) = outer_of(s);
+    s.algorithm = Algorithm::Pimple {
+        n_outer: n.unwrap_or(n0),
+        alpha_u: au.unwrap_or(au0),
+        alpha_p: ap.unwrap_or(ap0),
+    };
 }

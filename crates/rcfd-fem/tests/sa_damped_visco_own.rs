@@ -7,7 +7,6 @@
 use rcfd_fem::assemble::assemble_with;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::damped::{damped_modes, DampedModes, DampedOptions, OwnFrequency};
-use rcfd_fem::element::element_for;
 use rcfd_fem::harmonic_direct::{Dashpot, LossFactor};
 use rcfd_fem::mat_visco::shift_factor;
 use rcfd_fem::material::{Matrix6, PronyTerm, TimeTemperatureShift};
@@ -461,10 +460,7 @@ fn dense(a: &CsrMatrix, free: &[usize]) -> Vec<f64> {
 }
 
 fn assemble_d(model: &SolidModel, d_of: &(dyn Fn(usize) -> Matrix6 + Sync), free: &[usize]) -> Vec<f64> {
-    let k = assemble_with(model, Some(1), |ctx| {
-        element_for(ctx.kind).stiffness(ctx.coords, &d_of(ctx.element))
-    })
-    .unwrap();
+    let k = assemble_with(model, Some(1), |ctx| ctx.kind.stiffness(ctx.coords, &d_of(ctx.element))).unwrap();
     dense(&k, free)
 }
 
@@ -516,7 +512,7 @@ fn dense_fixed_point(
 ) -> Vec<C64> {
     let free = free_equations(model);
     let nf = free.len();
-    let mass = dense(&rcfd_fem::mass::consistent(model).unwrap(), &free);
+    let mass = dense(&rcfd_fem::mass::consistent(model, None).unwrap(), &free);
     let d_al = d_of_young(E_AL, NU_AL);
     let mats = |w: f64| -> (Vec<f64>, Vec<f64>) {
         let (gs, ks) = v.moduli(w);

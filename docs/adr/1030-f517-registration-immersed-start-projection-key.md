@@ -6,7 +6,7 @@ addenda at the end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f517-immersed-start-projection-key.md` ([the brief](briefs/f517-immersed-start-projection-key.md)) and
-follows `docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch
+follows `docs/process/agent-rules.md` (the rules), version 6. Branch
 `f517-immersed-start-projection-key`, base a1c91a9171d724ba05756432573d501ce5f8ad49 (main plus the brief). Scratch folder
 `E:/projects/cfd/w49i-work/f517-immersed-start-projection-key-scratch`; `CARGO_TARGET_DIR` is its `target`, used by no
 other worktree; `CARGO_BUILD_JOBS=8`; `TMP` and `TEMP` its `tmp`. Before this text `df -h /e` gave 434 GB free on E: and

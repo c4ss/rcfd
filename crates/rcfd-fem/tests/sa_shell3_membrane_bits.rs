@@ -140,8 +140,8 @@ fn stresses_flat(m: &SolidModel, u: &[f64]) -> Vec<f64> {
 fn b1_default_shell3_and_shell4_give_their_former_bits() {
     let mut got: Vec<(&str, u64)> = Vec::new();
     let p = plate(&[], true);
-    got.push(("Shell3 stiffness", digest(&stiffness(&p).unwrap().val)));
-    got.push(("Shell3 mass", digest(&consistent(&p).unwrap().val)));
+    got.push(("Shell3 stiffness", digest(&stiffness(&p, None).unwrap().val)));
+    got.push(("Shell3 mass", digest(&consistent(&p, None).unwrap().val)));
     got.push(("Shell3 loads", digest(&nodal_load_vector(&p, &[]).unwrap())));
     let r = solve_static(&p, &StaticOptions::default()).unwrap();
     got.push(("Shell3 solution", digest(r.displacement_values())));
@@ -154,13 +154,13 @@ fn b1_default_shell3_and_shell4_give_their_former_bits() {
         digest(&modal_analysis(&p, &opts).unwrap().frequencies),
     ));
     let mx = plate(&[0, 5, 10, 11], true);
-    got.push(("mixed stiffness", digest(&stiffness(&mx).unwrap().val)));
+    got.push(("mixed stiffness", digest(&stiffness(&mx, None).unwrap().val)));
     let r = solve_static(&mx, &StaticOptions::default()).unwrap();
     got.push(("mixed solution", digest(r.displacement_values())));
     got.push(("mixed stresses", digest(&stresses_flat(&mx, r.displacement_values()))));
     let all4: Vec<usize> = (0..12).collect();
     let s4 = plate(&all4, false);
-    got.push(("Shell4 stiffness", digest(&stiffness(&s4).unwrap().val)));
+    got.push(("Shell4 stiffness", digest(&stiffness(&s4, None).unwrap().val)));
     let r = solve_static(&s4, &StaticOptions::default()).unwrap();
     got.push(("Shell4 solution", digest(r.displacement_values())));
     let x: [Vec3; 3] = [[0.3, -0.2, 0.5], [1.1, 0.25, 0.4], [0.45, 0.6, 0.9]];

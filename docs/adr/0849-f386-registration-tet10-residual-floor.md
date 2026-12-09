@@ -7,7 +7,7 @@ Results go in the addenda at the end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f386-tet10-residual-floor.md` ([the brief](briefs/f386-tet10-residual-floor.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 5. Branch `f386-tet10-residual-floor`, at the
+`docs/process/agent-rules.md` (the rules), version 5. Branch `f386-tet10-residual-floor`, at the
 brief's commit 1cd51d8a. Scratch folder `E:/projects/cfd/w49i-work/f386-tet10-residual-floor-scratch`. This is a further
 registration of roadmap item F-386; its parent is [ADR 0438](0438-f386-registration-solid-case-file.md), whose check A14 it
 answers.

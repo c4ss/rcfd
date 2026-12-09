@@ -4,7 +4,9 @@
 //! Model S: the clamped Hex8 cube `cube(11, 7850)` of `sa_sparse_solve.rs` (4 752 unknowns); the heavy cube `cube(46, 0)`
 //! (304 842 unknowns).
 
-use rcfd_fem::assemble::stiffness_with;
+mod common;
+use common::bits;
+use rcfd_fem::assemble::stiffness;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::constraint::{prescribed_equations, reduce};
 use rcfd_fem::loads::{nodal_load_vector, NodalForceAt};
@@ -32,10 +34,6 @@ fn model_s() -> SolidModel {
 
 fn supernodal() -> StaticOptions {
     StaticOptions::with_solver(StaticSolver::SupernodalDirect)
-}
-
-fn bits(v: &[f64]) -> Vec<u64> {
-    v.iter().map(|x| x.to_bits()).collect()
 }
 
 #[test]
@@ -177,7 +175,7 @@ fn h1_heavy_clamped_cube_solved_by_the_supernodal_factor() {
     // the count of the factor the solve built: the same reduced matrix, points and order (symbolic only)
     let f = nodal_load_vector(&model, &[]).unwrap();
     let fixed = prescribed_equations(&model, &[]).unwrap();
-    let k = stiffness_with(&model, None).unwrap();
+    let k = stiffness(&model, None).unwrap();
     let sys = reduce(&k, &f, &fixed).unwrap();
     drop(k);
     let dofs = model.dof_map();

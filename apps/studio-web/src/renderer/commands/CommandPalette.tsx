@@ -1,4 +1,4 @@
-// The command palette (F-831; G20, G8, G16, G18, G19): every action of the registries and every Studio command, found by
+// The command palette: every action of the registries and every Studio command, found by
 // its name or its id, with its shortcut and its CLI and Claude Code equivalents. Loaded on first use by ./PaletteHost.
 //
 // Steps, all inside one modal dialog (React Aria: the focus stays inside while it is open and goes back where it was
@@ -7,11 +7,11 @@
 //   pick       a value a command needs, chosen from what the engine or the main process lists (a session, a case, a
 //              run, a folder): never made up
 //   form       the other parameters, as the registry describes them (left empty: the engine's default)
-//   confirm    the words of an action that loses something, with the safe choice focused (G18)
+// confirm the words of an action that loses something, with the safe choice focused
 //   result     the engine's answer or its refusal in words, and the same request from the CLI and Claude Code
 //   detail     why a command cannot run now, and what to do
 //   shortcuts  the one shortcut table (src/shared/commands/shortcuts.ts), by where the keys work
-import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   Autocomplete,
   Dialog,
@@ -30,6 +30,9 @@ import {
 import type { ProjectState } from '../../shared/project.js';
 import type { ServiceState } from '../../shared/service.js';
 import type { Confirmation } from '../../shared/actions/runs.js';
+import type { JsonValue } from '../../shared/actions/params.js';
+import { isObj } from '../../shared/json.js';
+import { asJson } from '../actions/json.js';
 import {
   chordLabel,
   GROUP_ORDER,
@@ -96,6 +99,42 @@ const PARAM_WORD: Readonly<Record<string, string>> = {
 };
 
 export default function CommandPalette({ request }: { request: PaletteRequest }) {
+  const flow = usePaletteFlow(request);
+  return (
+    <ModalOverlay
+      isOpen={flow.open}
+      onOpenChange={(o) => {
+        if (!o) flow.setOpen(false);
+      }}
+      isDismissable
+      className="cp-overlay"
+    >
+      <Modal className="cp-modal">
+        <Dialog className="cp-dialog" aria-label="Command palette">
+          <StepBody flow={flow} />
+        </Dialog>
+      </Modal>
+    </ModalOverlay>
+  );
+}
+
+interface Flow {
+  readonly env: PaletteEnv;
+  readonly model: readonly PaletteEntry[];
+  readonly open: boolean;
+  readonly setOpen: (open: boolean) => void;
+  readonly step: Step;
+  readonly query: string;
+  readonly setQuery: (q: string) => void;
+  readonly toList: () => void;
+  readonly closeThen: (after?: () => unknown) => void;
+  readonly run: (e: PaletteEntry, values: Values) => Promise<void>;
+  readonly next: (e: PaletteEntry, values: Values, formDone?: boolean) => Promise<void>;
+  readonly startId: (id: string) => void;
+}
+
+/** The palette's steps: what each command needs next, and the window's state it is checked against. */
+function usePaletteFlow(request: PaletteRequest): Flow {
   const env = useEnv();
   const envRef = useRef(env);
   envRef.current = env;
@@ -106,14 +145,7 @@ export default function CommandPalette({ request }: { request: PaletteRequest })
   openRef.current = open;
   const [step, setStep] = useState<Step>({ kind: 'list' });
   const [query, setQuery] = useState('');
-
-  // the window's state arrives a moment after the first mount: a shortcut waits for it (or 400 ms) before it is read
-  const [waited, setWaited] = useState(false);
-  useEffect(() => {
-    const t = setTimeout(() => setWaited(true), 400);
-    return () => clearTimeout(t);
-  }, []);
-  const ready = env.project !== null || waited;
+  const ready = useReady(env);
 
   const show = (s: Step) => {
     setStep(s);
@@ -123,7 +155,7 @@ export default function CommandPalette({ request }: { request: PaletteRequest })
     setQuery('');
     show({ kind: 'list' });
   };
-  const closeThen = (after?: () => void | Promise<unknown>) => {
+  const closeThen = (after?: () => unknown) => {
     setOpen(false);
     if (after) afterFocusReturns(() => void after());
   };
@@ -145,72 +177,75 @@ export default function CommandPalette({ request }: { request: PaletteRequest })
       setStep((s) => (s.kind === 'pick' && s.entry === e && s.param === p ? { ...s, choices } : s));
       return;
     }
-    if (!formDone && formParams(e).length > 0) return show({ kind: 'form', entry: e, values });
-    const why = valuesReason(e, values, envRef.current);
-    if (why) return show({ kind: 'detail', entry: e, reason: why });
-    const confirmation = confirmationFor(e, values, envRef.current);
-    if (confirmation) return show({ kind: 'confirm', entry: e, values, confirmation });
-    await run(e, values);
+    const stop = nextStop(e, values, formDone, envRef.current);
+    if (stop) show(stop);
+    else await run(e, values);
   };
 
   const start = (e: PaletteEntry) => {
-    if (e.id === 'palette.open') return toList();
-    if (e.id === 'help.shortcuts') return show({ kind: 'shortcuts' });
+    if (e.id === 'palette.open') { toList(); return; }
+    if (e.id === 'help.shortcuts') { show({ kind: 'shortcuts' }); return; }
     const reason = unavailableReason(e, envRef.current);
-    if (reason) return show({ kind: 'detail', entry: e, reason });
+    if (reason) { show({ kind: 'detail', entry: e, reason }); return; }
     void next(e, {});
+  };
+  const startId = (id: string) => {
+    const e = byId.get(id);
+    if (e) start(e);
   };
 
   const handled = useRef(0);
   useEffect(() => {
     if (!ready || handled.current === request.n) return;
     handled.current = request.n;
-    const e = byId.get(request.id);
-    if (e) start(e);
+    startId(request.id);
   }, [request, ready]);
 
-  let body: ReactNode;
+  return { env, model, open, setOpen, step, query, setQuery, toList, closeThen, run, next, startId };
+}
+
+/** The window's state arrives a moment after the first mount: a shortcut waits for it (or 400 ms) before it is read. */
+function useReady(env: PaletteEnv): boolean {
+  const [waited, setWaited] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setWaited(true), 400);
+    return () => clearTimeout(t);
+  }, []);
+  return env.project !== null || waited;
+}
+
+/** The step a command stops at before it runs (the form, why not, a confirmation), or null to run it. */
+function nextStop(e: PaletteEntry, values: Values, formDone: boolean, env: PaletteEnv): Step | null {
+  if (!formDone && formParams(e).length > 0) return { kind: 'form', entry: e, values };
+  const why = valuesReason(e, values, env);
+  if (why) return { kind: 'detail', entry: e, reason: why };
+  const confirmation = confirmationFor(e, values, env);
+  return confirmation ? { kind: 'confirm', entry: e, values, confirmation } : null;
+}
+
+function StepBody({ flow }: { flow: Flow }): ReactNode {
+  const { step, query, setQuery, toList, closeThen } = flow;
   switch (step.kind) {
     case 'list':
-      body = <CommandList model={model} env={env} query={query} setQuery={setQuery} onRun={(id) => start(byId.get(id)!)} />;
-      break;
+      return <CommandList model={flow.model} env={flow.env} query={query} setQuery={setQuery} onRun={flow.startId} />;
     case 'shortcuts':
-      body = <ShortcutList onBack={toList} />;
-      break;
+      return <ShortcutList onBack={toList} />;
     case 'detail':
-      body = (
-        <>
-          <StepHead title={step.entry.title} sub={step.entry.id} />
-          <div className="cp-body">
-            <p className="cp-reason">
-              <span className="cp-unavailable-word">Unavailable.</span> {step.reason}
-            </p>
-            <Facts entry={step.entry} />
-          </div>
-          <div className="cp-actions">
-            <Button variant="primary" autoFocus onPress={toList}>
-              Back to commands
-            </Button>
-          </div>
-        </>
-      );
-      break;
+      return <DetailStep entry={step.entry} reason={step.reason} onBack={toList} />;
     case 'pick':
-      body = (
+      return (
         <ChoiceList
           step={step}
           query={query}
           setQuery={setQuery}
-          onChoose={(v) => void next(step.entry, { ...step.values, [step.param.name]: v })}
+          onChoose={(v) => void flow.next(step.entry, { ...step.values, [step.param.name]: v })}
           onBack={toList}
         />
       );
-      break;
     case 'form':
-      body = <ParamForm entry={step.entry} values={step.values} onSubmit={(v) => void next(step.entry, v, true)} onBack={toList} />;
-      break;
+      return <ParamForm entry={step.entry} values={step.values} onSubmit={(v) => void flow.next(step.entry, v, true)} onBack={toList} />;
     case 'confirm':
-      body = (
+      return (
         <>
           <StepHead title={step.confirmation.title} sub={step.entry.id} />
           <div className="cp-body">
@@ -220,13 +255,12 @@ export default function CommandPalette({ request }: { request: PaletteRequest })
             <Button variant="primary" autoFocus onPress={() => closeThen()}>
               {step.confirmation.keep}
             </Button>
-            <Button onPress={() => void run(step.entry, step.values)}>{step.confirmation.confirm}</Button>
+            <Button onPress={() => void flow.run(step.entry, step.values)}>{step.confirmation.confirm}</Button>
           </div>
         </>
       );
-      break;
     case 'busy':
-      body = (
+      return (
         <>
           <StepHead title={step.entry.title} sub={step.entry.id} />
           <div className="cp-body">
@@ -234,67 +268,66 @@ export default function CommandPalette({ request }: { request: PaletteRequest })
           </div>
         </>
       );
-      break;
-    case 'result': {
-      const o = step.outcome;
-      body = (
-        <>
-          <StepHead title={o.title} sub={step.entry.id} failed={!o.ok} />
-          <div className="cp-body" role={o.ok ? 'status' : 'alert'}>
-            {o.lines.map((l, i) => (
-              <p key={i}>{l}</p>
-            ))}
-            {o.reply !== null && (
-              <pre className="cp-reply" tabIndex={0} aria-label="The engine’s reply">
-                {o.reply}
-              </pre>
-            )}
-            {o.equivalents.length > 0 && (
-              <ul className="cp-equivalents" aria-label="The same request elsewhere">
-                {o.equivalents.map((l) => (
-                  <li key={l}>{l}</li>
-                ))}
-              </ul>
-            )}
-          </div>
-          <div className="cp-actions">
-            <Button variant="primary" autoFocus onPress={() => closeThen()}>
-              Done
-            </Button>
-            {o.run && (
-              <Button onPress={() => closeThen(() => followRun(o.run!))}>
-                Show run {o.run} in Runs
-              </Button>
-            )}
-            <Button onPress={toList}>Back to commands</Button>
-          </div>
-        </>
-      );
-      break;
-    }
+    case 'result':
+      return <ResultStep entry={step.entry} outcome={step.outcome} closeThen={closeThen} onBack={toList} />;
   }
+}
 
+function DetailStep({ entry, reason, onBack }: { entry: PaletteEntry; reason: string; onBack: () => void }) {
   return (
-    <ModalOverlay
-      isOpen={open}
-      onOpenChange={(o) => {
-        if (!o) setOpen(false);
-      }}
-      isDismissable
-      className="cp-overlay"
-    >
-      <Modal className="cp-modal">
-        <Dialog className="cp-dialog" aria-label="Command palette">
-          {body}
-        </Dialog>
-      </Modal>
-    </ModalOverlay>
+    <>
+      <StepHead title={entry.title} sub={entry.id} />
+      <div className="cp-body">
+        <p className="cp-reason">
+          <span className="cp-unavailable-word">Unavailable.</span> {reason}
+        </p>
+        <Facts entry={entry} />
+      </div>
+      <div className="cp-actions">
+        <Button variant="primary" autoFocus onPress={onBack}>
+          Back to commands
+        </Button>
+      </div>
+    </>
+  );
+}
+
+function ResultStep({ entry, outcome: o, closeThen, onBack }: { entry: PaletteEntry; outcome: Done; closeThen: Flow['closeThen']; onBack: () => void }) {
+  const run = o.run;
+  return (
+    <>
+      <StepHead title={o.title} sub={entry.id} failed={!o.ok} />
+      <div className="cp-body" role={o.ok ? 'status' : 'alert'}>
+        {o.lines.map((l, i) => (
+          <p key={i}>{l}</p>
+        ))}
+        {o.reply !== null && (
+          <pre className="cp-reply" tabIndex={0} aria-label="The engine’s reply">
+            {o.reply}
+          </pre>
+        )}
+        {o.equivalents.length > 0 && (
+          <ul className="cp-equivalents" aria-label="The same request elsewhere">
+            {o.equivalents.map((l) => (
+              <li key={l}>{l}</li>
+            ))}
+          </ul>
+        )}
+      </div>
+      <div className="cp-actions">
+        <Button variant="primary" autoFocus onPress={() => closeThen()}>
+          Done
+        </Button>
+        {run && <Button onPress={() => closeThen(() => followRun(run))}>Show run {run} in Runs</Button>}
+        <Button onPress={onBack}>Back to commands</Button>
+      </div>
+    </>
   );
 }
 
 // ---- parts
 
-/** A step's title, and its sub-line (`quietSub`: said to readers only, G22). */
+/** A step's title, and its sub-line. */
 function StepHead({ title, sub, failed, quietSub }: { title: string; sub?: string; failed?: boolean; quietSub?: boolean }) {
   return (
     <div className="cp-head">
@@ -312,7 +345,7 @@ export function Keys({ keys }: { keys: string }) {
   const parts = keys === '+' ? ['+'] : keys.endsWith('++') ? [...keys.slice(0, -2).split('+'), '+'] : keys.split('+');
   return (
     <span className="cp-keys" aria-label={keys}>
-      {/* the spaces between the keys are not drawn (flex items); they keep the keys apart as text (F-816) */}
+      {/* the spaces between the keys are not drawn (flex items); they keep the keys apart as text */}
       {parts.map((k, i) => (
         <Fragment key={i}>
           {i > 0 && ' '}
@@ -369,6 +402,55 @@ function FocusReport({ focused, id, report }: { focused: boolean; id: string; re
   return null;
 }
 
+/** A command of the list: its title, id, group and keys, and why it is unavailable. */
+function CommandRow({ entry: e, reason, query, report }: { entry: PaletteEntry; reason: string | null; query: string; report: (id: string) => void }) {
+  return (
+    <ListBoxItem id={e.id} textValue={e.title} className={reason ? 'cp-item cp-item--unavailable' : 'cp-item'}>
+      {({ isFocused }) => (
+        <>
+          <FocusReport focused={isFocused} id={e.id} report={report} />
+          {/* (axe label-content-name-mismatch): the option is named by all it shows, in the order shown (title,
+              id, group, keys, the reason it is unavailable), so no slot names it by its title alone; the spaces
+              between the parts are not drawn (flex items) but keep the words apart in the name */}
+          <span className="cp-item-line">
+            <span className="cp-item-title">{e.title}</span>{' '}
+            <span className="cp-item-id">{e.id}</span>{' '}
+            <span className="cp-item-side">
+              {query !== '' && <span className="cp-item-group">{e.group}</span>}
+              {query !== '' && e.shortcut && ' '}
+              {e.shortcut && <Keys keys={e.shortcut} />}
+            </span>
+          </span>{' '}
+          <span className="cp-item-reason">
+            {reason && (
+              <span data-words="exception">
+                <span className="cp-unavailable-word">Unavailable:</span> {reason}
+              </span>
+            )}
+          </span>
+        </>
+      )}
+    </ListBoxItem>
+  );
+}
+
+/** The words and equivalents of the command the list has the focus on. */
+function FocusedDetail({ entry }: { entry: PaletteEntry | null }) {
+  return (
+    <div className="cp-detail" aria-live="polite" data-words="help">
+      {entry && (
+        <>
+          <p className="cp-detail-text">{entry.description}</p>
+          <p className="cp-detail-eq">
+            <span>Command line: {entry.cli ?? 'none'}</span>
+            <span>Claude Code: {entry.mcp ?? 'none'}</span>
+          </p>
+        </>
+      )}
+    </div>
+  );
+}
+
 function CommandList({
   model,
   env,
@@ -385,45 +467,14 @@ function CommandList({
   const found = useMemo(() => searchPalette(model, query), [model, query]);
   const [focused, setFocused] = useState<string | null>(null);
   const focusedEntry = found.find((e) => e.id === focused) ?? found[0] ?? null;
-  const reasons = new Map(found.map((e) => [e.id, unavailableReason(e, env)]));
-  const row = (e: PaletteEntry) => {
-    const reason = reasons.get(e.id) ?? null;
-    return (
-      <ListBoxItem key={e.id} id={e.id} textValue={e.title} className={reason ? 'cp-item cp-item--unavailable' : 'cp-item'}>
-        {({ isFocused }) => (
-          <>
-            <FocusReport focused={isFocused} id={e.id} report={setFocused} />
-            {/* F-816 (axe label-content-name-mismatch): the option is named by all it shows, in the order shown (title,
-                id, group, keys, the reason it is unavailable), so no slot names it by its title alone; the spaces
-                between the parts are not drawn (flex items) but keep the words apart in the name */}
-            <span className="cp-item-line">
-              <span className="cp-item-title">{e.title}</span>{' '}
-              <span className="cp-item-id">{e.id}</span>{' '}
-              <span className="cp-item-side">
-                {query !== '' && <span className="cp-item-group">{e.group}</span>}
-                {query !== '' && e.shortcut && ' '}
-                {e.shortcut && <Keys keys={e.shortcut} />}
-              </span>
-            </span>{' '}
-            <span className="cp-item-reason">
-              {reason && (
-                <span data-words="exception">
-                  <span className="cp-unavailable-word">Unavailable:</span> {reason}
-                </span>
-              )}
-            </span>
-          </>
-        )}
-      </ListBoxItem>
-    );
-  };
+  const row = (e: PaletteEntry) => <CommandRow key={e.id} entry={e} reason={unavailableReason(e, env)} query={query} report={setFocused} />;
   return (
     <>
-      {/* G22: how to move and run is said to readers, and in the shortcut list (Ctrl+/) */}
+      {/* How to move and run is said to readers, and in the shortcut list (Ctrl+/) */}
       <StepHead title="Commands" sub={`${model.length} commands; ↑ ↓ to move, Enter to run, Esc to close`} quietSub />
       <Autocomplete inputValue={query} onInputChange={setQuery}>
         <AriaTextField aria-label="Find a command by its name or its id" className="cp-search" autoFocus>
-          {/* F-816 (axe scrollable-region-focusable): a field over a list it moves in is a combobox whose list is always
+          {/* (axe scrollable-region-focusable): a field over a list it moves in is a combobox whose list is always
               open; the list then needs no Tab stop of its own */}
           <Input className="ui-input cp-input" placeholder="Command or id" role="combobox" aria-expanded={true} />
         </AriaTextField>
@@ -447,17 +498,7 @@ function CommandList({
             : found.map(row)}
         </ListBox>
       </Autocomplete>
-      <div className="cp-detail" aria-live="polite" data-words="help">
-        {focusedEntry && (
-          <>
-            <p className="cp-detail-text">{focusedEntry.description}</p>
-            <p className="cp-detail-eq">
-              <span>Command line: {focusedEntry.cli ?? 'none'}</span>
-              <span>Claude Code: {focusedEntry.mcp ?? 'none'}</span>
-            </p>
-          </>
-        )}
-      </div>
+      <FocusedDetail entry={focusedEntry} />
       <Quiet>Ctrl+/ lists every shortcut. Unavailable commands stay listed with the reason.</Quiet>
     </>
   );
@@ -478,24 +519,25 @@ function ChoiceList({
 }) {
   const word = PARAM_WORD[step.param.kind] ?? step.param.name;
   const q = query.trim().toLowerCase();
-  const shown = (step.choices?.choices ?? []).filter((c) => q === '' || `${c.label} ${c.detail ?? ''} ${c.value}`.toLowerCase().includes(q));
+  const choices = step.choices;
+  const shown = (choices?.choices ?? []).filter((c) => q === '' || `${c.label} ${c.detail ?? ''} ${c.value}`.toLowerCase().includes(q));
   return (
     <>
       <StepHead title={step.entry.title} sub={`Choose ${word} (${step.param.name})`} />
-      {step.choices === null ? (
+      {choices === null ? (
         <div className="cp-body">
           <p role="status">Reading the list…</p>
         </div>
       ) : (
         <Autocomplete inputValue={query} onInputChange={setQuery}>
           <AriaTextField aria-label={`Find ${word}`} className="cp-search" autoFocus>
-            <Input className="ui-input cp-input" placeholder={`Type to narrow the list of ${step.choices.choices.length}`} role="combobox" aria-expanded={true} />
+            <Input className="ui-input cp-input" placeholder={`Type to narrow the list of ${choices.choices.length}`} role="combobox" aria-expanded={true} />
           </AriaTextField>
           <ListBox
             aria-label={`Choose ${word}`}
             className="cp-list"
             onAction={(k: Key) => onChoose(String(k))}
-            renderEmptyState={() => <p className="cp-empty">{step.choices!.choices.length === 0 ? step.choices!.empty : `Nothing matches “${query}”.`}</p>}
+            renderEmptyState={() => <p className="cp-empty">{choices.choices.length === 0 ? choices.empty : `Nothing matches “${query}”.`}</p>}
           >
             {shown.map((c) => (
               <ListBoxItem key={c.value} id={c.value} textValue={c.label} className={c.reason ? 'cp-item cp-item--unavailable' : 'cp-item'}>
@@ -524,37 +566,43 @@ function ChoiceList({
   );
 }
 
+type Parsed = { readonly ok: true; readonly value: JsonValue | undefined } | { readonly ok: false; readonly error: string };
+
+function parseNumber(p: PaletteParam, t: string): Parsed {
+  const n = Number(t);
+  if (!Number.isFinite(n) || (p.kind === 'integer' && !Number.isSafeInteger(n))) return { ok: false, error: `${p.name} must be ${p.kind === 'integer' ? 'a whole number' : 'a number'}.` };
+  if (p.minimum !== undefined && n < p.minimum) return { ok: false, error: `${p.name} must be at least ${p.minimum}.` };
+  if (p.maximum !== undefined && n > p.maximum) return { ok: false, error: `${p.name} must be at most ${p.maximum}.` };
+  return { ok: true, value: n };
+}
+
+function parseJson(p: PaletteParam, t: string): Parsed {
+  try {
+    const v: unknown = JSON.parse(t);
+    if (p.kind === 'object' && !isObj(v)) return { ok: false, error: `${p.name} must be a JSON object ({…}).` };
+    return { ok: true, value: asJson(v) };
+  } catch (err) {
+    return { ok: false, error: `${p.name} is not JSON: ${String(err).replace(/^SyntaxError: /, '')}` };
+  }
+}
+
+const PARSERS: Readonly<Record<string, (p: PaletteParam, t: string) => Parsed>> = {
+  integer: parseNumber,
+  number: parseNumber,
+  boolean: (p, t) => (t === 'true' || t === 'false' ? { ok: true, value: t === 'true' } : { ok: false, error: `${p.name} must be true or false.` }),
+  'string-array': (_p, t) => ({ ok: true, value: t.split(/\r?\n/).map((s) => s.trim()).filter(Boolean) }),
+  object: parseJson,
+  json: parseJson,
+};
+
 /** A typed value of a parameter from its text; empty and optional is left out (the engine's default applies). */
-function parseParam(p: PaletteParam, text: string): { ok: true; value: unknown } | { ok: false; error: string } {
+function parseParam(p: PaletteParam, text: string): Parsed {
   const t = text.trim();
   if (t === '') return p.optional ? { ok: true, value: undefined } : { ok: false, error: `${p.name} is needed: ${p.description}` };
-  switch (p.kind) {
-    case 'integer':
-    case 'number': {
-      const n = Number(t);
-      if (!Number.isFinite(n) || (p.kind === 'integer' && !Number.isSafeInteger(n))) return { ok: false, error: `${p.name} must be ${p.kind === 'integer' ? 'a whole number' : 'a number'}.` };
-      if (p.minimum !== undefined && n < p.minimum) return { ok: false, error: `${p.name} must be at least ${p.minimum}.` };
-      if (p.maximum !== undefined && n > p.maximum) return { ok: false, error: `${p.name} must be at most ${p.maximum}.` };
-      return { ok: true, value: n };
-    }
-    case 'boolean':
-      if (t === 'true' || t === 'false') return { ok: true, value: t === 'true' };
-      return { ok: false, error: `${p.name} must be true or false.` };
-    case 'string-array':
-      return { ok: true, value: t.split(/\r?\n/).map((s) => s.trim()).filter(Boolean) };
-    case 'object':
-    case 'json':
-      try {
-        const v: unknown = JSON.parse(t);
-        if (p.kind === 'object' && (typeof v !== 'object' || v === null || Array.isArray(v))) return { ok: false, error: `${p.name} must be a JSON object ({…}).` };
-        return { ok: true, value: v };
-      } catch (err) {
-        return { ok: false, error: `${p.name} is not JSON: ${String(err).replace(/^SyntaxError: /, '')}` };
-      }
-    default:
-      if (p.enum && !p.enum.includes(t)) return { ok: false, error: `${p.name} must be one of ${p.enum.join(', ')}.` };
-      return { ok: true, value: t };
-  }
+  const parse = PARSERS[p.kind];
+  if (parse) return parse(p, t);
+  if (p.enum && !p.enum.includes(t)) return { ok: false, error: `${p.name} must be one of ${p.enum.join(', ')}.` };
+  return { ok: true, value: t };
 }
 
 const KIND_HINT: Readonly<Record<string, string>> = {
@@ -568,9 +616,9 @@ function ParamForm({ entry, values, onSubmit, onBack }: { entry: PaletteEntry; v
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
   const chosen = Object.entries(values);
-  const submit = (ev?: FormEvent) => {
-    ev?.preventDefault();
-    const out: Record<string, unknown> = { ...values };
+  const submit = (ev: { preventDefault(): void }) => {
+    ev.preventDefault();
+    const out: Record<string, JsonValue> = { ...values };
     const errs: Record<string, string> = {};
     for (const p of params) {
       const r = parseParam(p, draft[p.name] ?? '');
@@ -588,7 +636,7 @@ function ParamForm({ entry, values, onSubmit, onBack }: { entry: PaletteEntry; v
           <p className="cp-chosen">
             {chosen.map(([k, v]) => (
               <span key={k}>
-                {k}: <strong>{String(v)}</strong>
+                {k}: <strong>{typeof v === 'string' ? v : JSON.stringify(v)}</strong>
               </span>
             ))}
           </p>

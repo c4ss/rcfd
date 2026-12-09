@@ -1,8 +1,0 @@
-{
-  "form": 1,
-  "adr": "0875",
-  "item": "F-383",
-  "base": "9fb2f0534664e08d45561f509298f6750eb254d3",
-  "status": "done",
-  "note": "ADR 0875, 2026-11-29, done: ADR 0284's checks run again on main as registered, with C5 registered from the start, no amendment and no change of library or test; mass, centre and inertia from rigid motions within 3.86e-15 (limit 1e-12), free-box rigid frequencies at most 6.47e-8 of the seventh, fixed-free bar Hex8 32 within 2.51e-3 at observed order 2.0001, Tet10 cantilever within 2.72e-3 and 2.94e-3 of the corrected Euler-Bernoulli value, Hex8 bending planes equal within 3.98e-11, modes M-orthonormal within 6.0e-15, defaults bit-identical (baseline_hashes pass), eight of eight required mutations caught (M8 by C5, committed as a patch)."
-}

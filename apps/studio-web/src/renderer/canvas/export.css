@@ -1,4 +1,4 @@
-/* A view exported as one self-contained HTML page (F-980, ADR 0823 D2; G22 four-layer quiet architecture): the page's
+/* A view exported as one self-contained HTML page: the page's
    own parts around the canvas grid of canvas.css, in the Studio's tokens only (no colour, size or font of its own).
    The engine (crates/rcfd-workspace, view.rs) puts this file, with tokens.css, base.css and canvas.css, into the
    page's one style element. */

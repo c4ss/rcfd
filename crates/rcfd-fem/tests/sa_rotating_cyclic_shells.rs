@@ -2,6 +2,8 @@
 //! X2, XF, XL, SM, B3 and the negative controls NC1 to NC4 of the registration (B1 and B2 are the existing tests and
 //! `baseline_hashes`; B4 is `sa_rotating_cyclic_shells_default_bits.rs`).
 
+mod common;
+use common::{cross, inf, matvec, met, sub};
 use rcfd_fem::cyclic::{full_rotor, modal_analysis_harmonic, rotation_matrix, solve_static_harmonic, FullRotor};
 use rcfd_fem::cyclic::{HarmonicLoad, Mat3};
 use rcfd_fem::modal::ModalOptions;
@@ -34,20 +36,8 @@ fn mat() -> Material {
     Material::isotropic_elastic(E, NU, RHO, 0.0).unwrap()
 }
 
-fn cross(a: Vec3, b: Vec3) -> Vec3 {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
-}
-
 fn dot(a: Vec3, b: Vec3) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-
-fn sub(a: Vec3, b: Vec3) -> Vec3 {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 }
 
 fn unit(a: Vec3) -> Vec3 {
@@ -78,14 +68,6 @@ fn modal_options(modes: usize) -> ModalOptions {
     o.tolerance = 1e-12;
     o.residual_test = ResidualTest::Backward;
     o
-}
-
-fn met(ok: bool) -> &'static str {
-    if ok {
-        "met"
-    } else {
-        "MISSED"
-    }
 }
 
 struct Record {
@@ -210,16 +192,6 @@ fn apply(r: &Mat3, v: Vec3) -> Vec3 {
 fn phase(k: usize, j: usize) -> (f64, f64) {
     let t = 2.0 * PI * ((j * k) % N) as f64 / N as f64;
     (t.cos(), t.sin())
-}
-
-fn matvec(a: &CsrMatrix, x: &[f64]) -> Vec<f64> {
-    let mut y = vec![0.0; a.n];
-    a.matvec(x, &mut y);
-    y
-}
-
-fn inf(v: &[f64]) -> f64 {
-    v.iter().fold(0.0f64, |m, x| m.max(x.abs()))
 }
 
 // ---------------------------------------------------------------------------------------------- F1

@@ -1,7 +1,8 @@
-// The pure part of Claude's live canvas (F-979, ADR 0807 D3; Canvas.tsx draws it): which run a panel of a case follows,
+// The pure part of Claude's live canvas: which run a panel of a case follows,
 // which change of the feed a panel shows, and who made it. No React, no DOM: tests/unit/canvas-f979.spec.ts imports it.
-// The canvas chooses among what the engine gave (the run list, the feed's entries); it computes no value (G16, G23).
-import type { CanvasPanel, ChangeEntry, RunEntry } from '../../shared/project.js';
+// The canvas chooses among what the engine gave (the run list, the feed's entries); it computes no value.
+import type { CanvasPanel, Follows } from '../../shared/canvas.js';
+import type { ChangeEntry, RunEntry } from '../../shared/project.js';
 import { fmtGlance } from '../../shared/glance.js';
 
 const norm = (p: string): string => p.replace(/\\/g, '/');
@@ -18,20 +19,19 @@ export function followedRun(runs: readonly RunEntry[], kase: string): RunEntry |
 }
 
 /** The run a monitor or plot panel shows: its own run, or the newest run of its case. */
-export function panelRun(panel: CanvasPanel, runs: readonly RunEntry[]): string | null {
-  if (typeof panel.run === 'string') return panel.run;
-  if (typeof panel.case === 'string') return followedRun(runs, panel.case)?.id ?? null;
-  return null;
+export function panelRun(panel: Follows, runs: readonly RunEntry[]): string | null {
+  if (panel.run !== undefined) return panel.run;
+  return followedRun(runs, panel.case)?.id ?? null;
 }
 
 /** Whether entry `e` is a change of what panel `p` shows (`run`: the run the panel shows now). */
-export function concerns(p: CanvasPanel, e: ChangeEntry, run: string | null): boolean {
+function concerns(p: CanvasPanel, e: ChangeEntry, run: string | null): boolean {
   const path = e.path === null ? null : norm(e.path);
   switch (p.kind) {
     case 'setting':
-      return path !== null && path === norm(p.case ?? '') && (!e.changes || e.changes.some((c) => c.path === p.setting));
+      return path !== null && path === norm(p.case) && (!e.changes || e.changes.some((c) => c.path === p.setting));
     case 'mesh':
-      if (typeof p.case !== 'string') return false;
+      if (p.case === undefined) return false;
       if (path !== null && path.startsWith('meshes/')) return true;
       return path === norm(p.case) && (!e.changes || e.changes.some((c) => c.path.startsWith('mesh.')));
     case 'monitor':
@@ -61,7 +61,7 @@ export function settingChange(e: ChangeEntry, setting: string): { readonly old: 
 }
 
 /**
- * F-1153 (ADR 1058 D1): the text a setting panel shows of a setting's value: a number through the one glance formatter
+ * The text a setting panel shows of a setting's value: a number through the one glance formatter
  * (3 or 4 significant digits; the exact value stays in the panel's data-value), a string or a boolean as it is, and
  * anything else (an array, a table) not shown (null: it is in the panel's provenance).
  */
@@ -73,13 +73,13 @@ export function settingGlance(v: unknown): string | null {
 }
 
 /** A part of a text as the canvas shows it: shown, or said to readers only (`hidden`). */
-export interface TextPart {
+interface TextPart {
   readonly text: string;
   readonly hidden: boolean;
 }
 
 /**
- * F-1153 (ADR 1063 R1): a text the engine wrote, split so that its run ids are said to readers only (G22 Layer 1): a run
+ * A text the engine wrote, split so that its run ids are said to readers only: a run
  * id (`r-` eight digits `T` six digits `-` four hex digits), with the parentheses round it when it stands in them and the
  * one space before those, is a hidden part; the rest are shown. The parts joined are the text unchanged.
  */
@@ -88,7 +88,7 @@ export function runIdParts(text: string): TextPart[] {
   const re = / ?\(r-\d{8}T\d{6}-[0-9a-f]{4}\)|r-\d{8}T\d{6}-[0-9a-f]{4}/g;
   let at = 0;
   for (const m of text.matchAll(re)) {
-    const i = m.index ?? 0;
+    const i = m.index;
     if (i > at) out.push({ text: text.slice(at, i), hidden: false });
     out.push({ text: m[0], hidden: true });
     at = i + m[0].length;

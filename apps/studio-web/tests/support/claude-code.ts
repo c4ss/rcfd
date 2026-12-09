@@ -1,4 +1,4 @@
-// Test support of "Use with Claude Code" and "Open Claude Code here" (ADR 0801 Addendum 23): the fake claude
+// Test support of "Use with Claude Code" and "Open Claude Code here": the fake claude
 // (./fake-claude-mcp.mjs) with its call log and registrations in a scratch folder, and the launch record the Studio
 // writes in test mode instead of opening a terminal (src/main/claudecode/terminal.ts).
 import { existsSync, readFileSync } from 'node:fs';

@@ -6,7 +6,7 @@ Results go in addenda at the end; nothing above them is changed afterwards. Writ
 as a background agent of the lead.
 
 It answers the brief `docs/adr/briefs/f990-structural-project-run.md` ([the file](briefs/f990-structural-project-run.md))
-and follows [docs/process/agent-rules.md](../process/agent-rules.md), version 5. Branch `f990-structural-project-run` from
+and follows docs/process/agent-rules.md, version 5. Branch `f990-structural-project-run` from
 d99e9283, scratch `w49i-work/f990-structural-project-run-scratch`. It closes E8 of
 [ADR 0817](0817-f977-registration-layouts-chosen-by-the-case-category.md) (F-977, question Q2, answered (a)).
 

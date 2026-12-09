@@ -1,4 +1,4 @@
-//! Reverse Cuthill-McKee reordering and bandwidth measures (F-236).
+//! Reverse Cuthill-McKee reordering and bandwidth measures.
 //!
 //! The graph is given as a face list (`lower[f]`, `upper[f]`) like [`crate::LduAddressing`]. An ordering is a
 //! vector `order` with `order[i]` = old index placed at new position `i`.
@@ -13,7 +13,7 @@ fn adjacency(n: usize, lower: &[usize], upper: &[usize]) -> Vec<Vec<usize>> {
             adj[b].push(a);
         }
     }
-    for l in adj.iter_mut() {
+    for l in &mut adj {
         l.sort_unstable();
         l.dedup();
     }
@@ -22,6 +22,10 @@ fn adjacency(n: usize, lower: &[usize], upper: &[usize]) -> Vec<Vec<usize>> {
 
 /// Breadth-first levels from `root` over the nodes not yet `seen` (a scratch copy is used): returns the
 /// level of every reached node as a list of levels.
+#[allow(
+    clippy::expect_used,
+    reason = "each expect states an invariant established earlier in this function"
+)]
 fn levels_from(adj: &[Vec<usize>], root: usize, mark: &mut [u32], stamp: u32) -> Vec<Vec<usize>> {
     let mut levels = vec![vec![root]];
     mark[root] = stamp;
@@ -49,9 +53,13 @@ fn levels_from(adj: &[Vec<usize>], root: usize, mark: &mut [u32], stamp: u32) ->
 /// minimum-degree node towards the minimum-degree node of the last level until the number of levels stops
 /// growing); nodes are numbered breadth-first with neighbours in ascending degree (ties by index); the
 /// complete sequence is reversed. Deterministic.
+#[allow(
+    clippy::expect_used,
+    reason = "each expect states an invariant established earlier in this function"
+)]
 pub fn rcm_order(n: usize, lower: &[usize], upper: &[usize]) -> Vec<usize> {
     let adj = adjacency(n, lower, upper);
-    let degree: Vec<usize> = adj.iter().map(|l| l.len()).collect();
+    let degree: Vec<usize> = adj.iter().map(std::vec::Vec::len).collect();
     let mut visited = vec![false; n];
     let mut mark = vec![0u32; n];
     let mut stamp = 0u32;
@@ -149,7 +157,7 @@ impl CsrMatrix {
     }
 }
 
-/// Reverse Cuthill-McKee by blocks (ADR 0357 D4): [`rcm_order`] of the graph whose vertices are the blocks of consecutive
+/// Reverse Cuthill-McKee by blocks: [`rcm_order`] of the graph whose vertices are the blocks of consecutive
 /// rows given by `block_ptr` (`0 = p_0 < p_1 < ... = n`, as for `BlockJacobi::new`), two blocks adjacent where a stored
 /// entry couples them; returns the row order, each block's rows consecutive and ascending.
 pub fn block_rcm_order(a: &CsrMatrix, block_ptr: &[usize]) -> Vec<usize> {

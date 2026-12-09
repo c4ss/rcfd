@@ -1,36 +1,18 @@
-# The full gate (docs/test-process.md): fmt, clippy, then every non-ignored test of the workspace in release, one process per
-# test, followed by the doc-tests. It takes hours, so it runs daily on main and on demand, not on pull requests (ADR 0653).
-# A scheduled run is skipped when the last green Windows gate on main tested the same commit.
-# What a green run does not prove is listed in docs/releasing.md.
+# The full gate: fmt, clippy with warnings as errors, then every non-ignored test of the workspace in release (cargo nextest,
+# one process per test, settings in .config/nextest.toml) and the doc-tests. It takes hours, so it runs daily on main and on
+# demand, not on pull requests. The tests are split over four jobs.
 name: Full gate
 
 on:
   schedule:
-    - cron: "0 2 * * *" # daily 02:00 UTC; a schedule runs on the default branch (main) only
+    - cron: "0 2 * * *" # daily 02:00 UTC, on main
   workflow_dispatch:
     inputs:
       os:
-        description: Runner (the maintainer's gate runs on Windows)
+        description: Runner
         type: choice
         options: [windows-latest, ubuntu-24.04]
         default: windows-latest
-      bisect:
-        description: On a failure, bisect over the candidate merges, re-running only the failed test (ADR 0653)
-        type: boolean
-        default: false
-      bisect_minutes:
-        description: Time budget of the bisect, minutes in all
-        type: number
-        default: 30
-      shards:
-        description: Parallel shards of the test step (ADR 0653 Amendment 3); 1 is a single job, a scheduled run uses 4 (Amendment 4)
-        type: choice
-        options: ["1", "2", "3", "4", "6", "8"]
-        default: "1"
-      open_issues:
-        description: Open one issue per non-flaky failed test (skipped when an open issue has the same title)
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -42,269 +24,64 @@ concurrency:
 env:
   CARGO_TERM_COLOR: never
   RUST_GATE_TOOLCHAIN: "1.99.0"
-  # Three tests at once, as in the maintainer's gate (ADR 0127).
-  RUST_TEST_THREADS: "3"
 
 jobs:
-  # Finds the last successful Windows gate on main (read-only API calls) and skips a scheduled run when it tested the same SHA.
-  # Any failure of the query runs the gate (fail open). For a sharded run (ADR 0653 Amendment 3) it also names the one earlier
-  # run whose test times every shard splits by; none found means every shard splits by count.
-  decide:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      actions: read
-      contents: read
-    outputs:
-      run: ${{ steps.d.outputs.run }}
-      last_green: ${{ steps.d.outputs.last_green }}
-      n: ${{ steps.d.outputs.n }}
-      shards: ${{ steps.d.outputs.shards }}
-      order_run: ${{ steps.d.outputs.order_run }}
-    steps:
-      - id: d
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          EVENT: ${{ github.event_name }}
-          REF: ${{ github.ref }}
-          SHA: ${{ github.sha }}
-          SHARDS: ${{ inputs.shards || '4' }}
-          OS: ${{ inputs.os || 'windows-latest' }}
-        run: |
-          last=""
-          ids=$(gh api "repos/$REPO/actions/workflows/gate.yml/runs?branch=main&status=success&per_page=20"                   --jq '.workflow_runs[].id') || ids=""
-          for id in $ids; do
-            ok=$(gh api "repos/$REPO/actions/runs/$id/jobs"                    --jq '[.jobs[] | select((.name | startswith("full gate, windows-latest")) and .conclusion == "success")] | length') || ok=0
-            if [ "$ok" != "0" ]; then
-              last=$(gh api "repos/$REPO/actions/runs/$id" --jq .head_sha) || last=""
-              break
-            fi
-          done
-          run=true
-          if [ "$EVENT" = "schedule" ]; then
-            if [ "$REF" != "refs/heads/main" ]; then
-              run=false
-            elif [ -n "$last" ] && [ "$last" = "$SHA" ]; then
-              run=false
-            fi
-          fi
-          echo "last green Windows gate on main: ${last:-none}; this run: $SHA ($EVENT, $REF); run: $run"
-          echo "run=$run" >> "$GITHUB_OUTPUT"
-          echo "last_green=$last" >> "$GITHUB_OUTPUT"
-          n="${SHARDS:-1}"
-          order_run=""
-          if [ "$n" != "1" ]; then
-            ids=$(gh api "repos/$REPO/actions/workflows/gate.yml/runs?branch=main&status=completed&per_page=10" --jq '.workflow_runs[].id') || ids=""
-            for id in $ids; do
-              rm -rf order
-              gh run download "$id" -R "$REPO" -p "gate-$OS-*" -D order > /dev/null 2>&1 || continue
-              if [ -n "$(find order -name times.tsv -size +0 2> /dev/null | head -n 1)" ]; then order_run=$id; break; fi
-            done
-          fi
-          echo "shards: $n; test times from run: ${order_run:-none}"
-          echo "n=$n" >> "$GITHUB_OUTPUT"
-          echo "shards=$(python3 -c 'import sys; print(list(range(1, int(sys.argv[1]) + 1)))' "$n")" >> "$GITHUB_OUTPUT"
-          echo "order_run=$order_run" >> "$GITHUB_OUTPUT"
-
   gate:
-    needs: decide
-    if: needs.decide.outputs.run == 'true'
-    # One job per shard; with one shard the name, the commands and the artifact names are those of the unsharded gate.
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON(needs.decide.outputs.shards) }}
-    name: full gate, ${{ inputs.os || 'windows-latest' }}${{ needs.decide.outputs.n != '1' && format(', shard {0}/{1}', matrix.shard, needs.decide.outputs.n) || '' }}
+        shard: [1, 2, 3, 4]
+    name: full gate, ${{ inputs.os || 'windows-latest' }}, shard ${{ matrix.shard }}/4
     runs-on: ${{ inputs.os || 'windows-latest' }}
     timeout-minutes: 340
-    permissions:
-      actions: read # the test times of an earlier run, for the split
-      contents: read
-    env:
-      SHARD: ${{ matrix.shard }}
-      SHARDS: ${{ needs.decide.outputs.n }}
-      ORDER_RUN: ${{ needs.decide.outputs.order_run }}
-      SUFFIX: ${{ needs.decide.outputs.n != '1' && format('-shard-{0}', matrix.shard) || '' }}
-      GATE_OS: ${{ inputs.os || 'windows-latest' }}
-      # SHA tested by the last successful Windows gate on main (empty if none); for the failure attribution (ADR 0653).
-      GATE_LAST_GREEN: ${{ needs.decide.outputs.last_green }}
     defaults:
       run:
         shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0 # the history since the last green gate, for the failure attribution
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
         with:
           toolchain: ${{ env.RUST_GATE_TOOLCHAIN }}
           components: rustfmt, clippy
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.x"
-      # No build cache: the gate starts from an empty target folder.
-      - name: fmt
-        # Per package: `cargo fmt --all` hands every target's root file to one rustfmt process, whose command line is above
-        # the Windows limit of 32767 characters (os error 206, ADR 0653). The members are the same set `--all` formats.
-        # The first line records the start of the job for the re-run budget of the failure attribution (ADR 0740).
+      - name: install cargo-nextest
         run: |
-          date +%s > "$RUNNER_TEMP/gate_job_start"
+          if [ "$RUNNER_OS" = "Windows" ]; then url=https://get.nexte.st/latest/windows-tar; else url=https://get.nexte.st/latest/linux; fi
+          curl -LsSf "$url" | tar zxf - -C "${CARGO_HOME:-$HOME/.cargo}/bin"
+          cargo nextest --version
+      - name: fmt
+        # Package by package: `cargo fmt --all` exceeds the Windows command-line limit.
+        run: |
           pkgs=$(cargo metadata --no-deps --format-version 1 --locked |
-                 python -c "import json,sys; sys.stdout.write(' '.join(p['name'] for p in json.load(sys.stdin)['packages']))")
+                 python -c "import json,sys; print(' '.join(p['name'] for p in json.load(sys.stdin)['packages']))")
           [ -n "$pkgs" ] || { echo "fmt: no packages listed"; exit 1; }
           rc=0
-          for p in $pkgs; do
-            echo "fmt $p"
-            cargo fmt -p "$p" -- --check || rc=1
-          done
+          for p in $pkgs; do cargo fmt -p "$p" -- --check || rc=1; done
           exit $rc
       - name: clippy
         timeout-minutes: 45
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      - name: feature isolation (test-hooks stays out of the workspace build, ADR 0681)
-        # The workspace step below must not build rcfd-project with its test-only feature (ADR 0676): the feature is
-        # enabled only by the separate step after it. If `cargo tree` of the workspace names it, a crate enabled it.
+      - name: test-hooks feature stays out of the workspace build
         run: |
-          # The forward tree names a feature only on a dependency edge; the inverted tree of rcfd-project also names one given on
-          # the command line or by the workspace (a forward tree with the feature switched on shows nothing, ADR 0681 amendment 1).
-          { cargo tree --workspace --locked -e features; cargo tree --workspace --locked -e features -i rcfd-project; } > "$RUNNER_TEMP/tree-features.txt"
-          if grep -n "test-hooks" "$RUNNER_TEMP/tree-features.txt"; then
-            echo "test-hooks is enabled in the workspace build"; exit 1
-          fi
-          echo "no test-hooks in cargo tree --workspace -e features"
-      - name: tests (scripts/gate_test.py)
+          { cargo tree --workspace --locked -e features; cargo tree --workspace --locked -e features -i rcfd-workspace; } > "$RUNNER_TEMP/tree.txt"
+          if grep -n "test-hooks" "$RUNNER_TEMP/tree.txt"; then echo "test-hooks is enabled in the workspace build"; exit 1; fi
+      - name: tests
         id: tests
-        # Shorter than the job, so the logs are still uploaded when this step runs out of time.
         timeout-minutes: 290
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          mkdir -p gate-out
-          # A sharded run: this shard's part of the split, dealt by the times of the run `decide` named. Every test keeps
-          # the 3600 s limit it has without an order file, except the tests of scripts/gate_limits.tsv, which have the
-          # limit of their row in a run of one job and in a shard alike (ADR 0740).
-          args=()
-          if [ "$SHARDS" != "1" ]; then
-            args=(--shard "$SHARD/$SHARDS" --timeout-min 3600)
-            if [ -n "$ORDER_RUN" ]; then
-              gh run download "$ORDER_RUN" -R "$GITHUB_REPOSITORY" -p "gate-$GATE_OS-*" -D "$RUNNER_TEMP/order" || true
-              cat "$RUNNER_TEMP"/order/*/times.tsv > "$RUNNER_TEMP/order.tsv" 2> /dev/null || true
-              if [ -s "$RUNNER_TEMP/order.tsv" ]; then args+=(--order "$RUNNER_TEMP/order.tsv"); fi
-            fi
-          fi
-          # stderr (cargo's build output, phase markers, one line per finished test, a heartbeat every 5 min) goes both to
-          # progress.log and to this step's live log, so a run can be followed while it goes; stdout stays in test.log.
-          export PYTHONUNBUFFERED=1
-          set -o pipefail
-          { python scripts/gate_test.py --limits scripts/gate_limits.tsv --tsv gate-out/times.tsv --heartbeat 300 "${args[@]}" > gate-out/test.log; } 2>&1 | tee gate-out/progress.log
-      - name: tests with the test-hooks feature (scripts/gate_test.py, ADR 0681)
-        id: hooks
-        # The feature-gated controls of the edit lock (ADR 0676, crates/rcfd-project/tests/edit_lock_f755.rs), built in this
-        # separate cargo invocation only: cargo test -p rcfd-project --release --features test-hooks --test edit_lock_f755.
-        # Runs also after a failed workspace step; not when an earlier step (fmt, clippy) stopped the job. No doc-tests here.
-        # In a sharded run, in shard 1 only.
+        run: cargo nextest run --workspace --release --locked --no-fail-fast --partition count:${{ matrix.shard }}/4
+      - name: doc-tests and test-hooks tests
         if: always() && steps.tests.outcome != 'skipped' && matrix.shard == 1
-        timeout-minutes: 30
+        timeout-minutes: 60
         run: |
-          mkdir -p gate-out
-          export PYTHONUNBUFFERED=1
-          set -o pipefail
-          { python scripts/gate_test.py --no-doc --tsv gate-out/times_hooks.tsv --heartbeat 300 -- -p rcfd-project --features test-hooks --test edit_lock_f755 > gate-out/test_hooks.log; } 2>&1 | tee -a gate-out/progress.log
-      - name: summary
-        if: always()
-        run: |
-          {
-            echo "### Full gate at ${GITHUB_SHA}${SUFFIX}"
-            grep "^test result" gate-out/test.log | awk '{p+=$4;f+=$6;i+=$8} END{print p" passed, "f" failed, "i" ignored"}'
-            grep -E "^test .* FAILED" gate-out/test.log || true
-            grep "^gate_test:" gate-out/test.log || true
-            if [ -f gate-out/test_hooks.log ]; then
-              echo "test-hooks step (edit_lock_f755):"
-              grep "^test result" gate-out/test_hooks.log | awk '{p+=$4;f+=$6;i+=$8} END{print p" passed, "f" failed, "i" ignored"}'
-              grep -E "^test .* FAILED" gate-out/test_hooks.log || true
-              grep "^gate_test:" gate-out/test_hooks.log || true
-            fi
-          } >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
-          # The process report with its registration lint, which reads git history (docs/process/README.md). It is uploaded
-          # with the logs and never changes the result of the gate, which is the result of the tests.
-          python scripts/process_report.py --check --history > gate-out/process_report.txt 2>&1 || true
-      - name: upload logs
+          cp target/nextest/default/junit.xml target/nextest/junit-tests.xml || true
+          rc=0
+          cargo test --workspace --release --locked --doc || rc=1
+          cargo nextest run --release --locked -p rcfd-workspace --features test-hooks --test edit_lock_f755 || rc=1
+          exit $rc
+      - name: upload test report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: gate-${{ inputs.os || 'windows-latest' }}-${{ github.sha }}${{ env.SUFFIX }}
-          path: gate-out/
+          name: gate-${{ inputs.os || 'windows-latest' }}-${{ github.sha }}-shard-${{ matrix.shard }}
+          path: target/nextest/**/*.xml
           if-no-files-found: warn
           retention-days: 90
-      # After the logs are uploaded, so a slow attribution cannot lose them (ADR 0653).
-      - name: failure attribution (scripts/gate_attribute.py)
-        if: failure() && (steps.tests.outcome == 'failure' || steps.hooks.outcome == 'failure')
-        # The re-runs have a budget: what the job's 340 min have left when this step starts, less a reserve, at most
-        # 12000 s (scripts/gate_attribute.py rerun_budget, ADR 0740). The step's limit is above that plus the bisect.
-        timeout-minutes: 240
-        env:
-          CARGO_TARGET_DIR: ${{ github.workspace }}/target
-          BISECT: ${{ inputs.bisect }}
-          BISECT_MINUTES: ${{ inputs.bisect_minutes || 30 }}
-        run: |
-          python scripts/adr_test_index.py --out gate-out/adr_test_index.json
-          extra=()
-          if [ "$BISECT" = "true" ]; then extra=(--bisect --bisect-minutes "$BISECT_MINUTES"); fi
-          python scripts/gate_attribute.py attribute --tsv gate-out/times.tsv gate-out/times_hooks.tsv --log gate-out/test.log gate-out/test_hooks.log --feature-binary edit_lock_f755=test-hooks             --index gate-out/adr_test_index.json --base "$GATE_LAST_GREEN" --head "$GITHUB_SHA" --rerun --limits scripts/gate_limits.tsv --job-start-file "$RUNNER_TEMP/gate_job_start" --job-minutes 340 "${extra[@]}"             --work "$RUNNER_TEMP/bisect" --json gate-out/attribution.json --summary gate-out/attribution.md
-          cat gate-out/attribution.md >> "$GITHUB_STEP_SUMMARY"
-      - name: upload attribution
-        if: always() && hashFiles('gate-out/attribution.json') != ''
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: gate-attribution-${{ inputs.os || 'windows-latest' }}-${{ github.sha }}${{ env.SUFFIX }}
-          path: |
-            gate-out/attribution.json
-            gate-out/attribution.md
-            gate-out/adr_test_index.json
-          retention-days: 90
-
-  # One issue per non-flaky failure, only when a dispatch asks for it; the only job that may write issues.
-  issues:
-    needs: gate
-    if: always() && needs.gate.result == 'failure' && inputs.open_issues
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      actions: read
-      contents: read
-      issues: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: open issues
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          NAME: gate-attribution-${{ inputs.os || 'windows-latest' }}-${{ github.sha }}
-        run: |
-          # one attribution per shard that failed (one in an unsharded run)
-          gh run download "${{ github.run_id }}" -p "$NAME*" -D gate-out
-          for f in gate-out/*/attribution.json; do
-            python3 scripts/gate_attribute.py issues --json "$f"
-          done
-
-  # A sharded run only: the shards together ran every test once (scripts/gate_shards_check.py, ADR 0653 Amendment 3).
-  complete:
-    needs: [decide, gate]
-    if: always() && needs.decide.outputs.n != '1' && needs.gate.result != 'skipped'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      actions: read
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: every test ran in exactly one shard
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          OS: ${{ inputs.os || 'windows-latest' }}
-        run: |
-          gh run download "${{ github.run_id }}" -p "gate-$OS-*" -D shards
-          python3 scripts/gate_shards_check.py shards/*/ | tee -a "$GITHUB_STEP_SUMMARY"

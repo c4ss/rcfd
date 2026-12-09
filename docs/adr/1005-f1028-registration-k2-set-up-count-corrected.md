@@ -8,7 +8,7 @@ Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lea
 2026-12-05 to open question 1 of [ADR 1001](1001-f1028-registration-adr-0949-checks-run-again-unamended.md) (option (a),
 taken on the maintainer's standing instruction of 2026-11-26, go with the recommended option always), within the brief
 `docs/adr/briefs/f1028-node-sets-unamended.md` ([the brief](briefs/f1028-node-sets-unamended.md)), and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f1028-node-sets-unamended`,
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f1028-node-sets-unamended`,
 at f2449b188. Scratch folder `E:/projects/cfd/w49i-work/f1028-node-sets-unamended-scratch`, `CARGO_TARGET_DIR` its
 `target`, `CARGO_BUILD_JOBS=8`. A further registration of F-1028 under rule 13; parents ADR 1001 and
 [ADR 0949](0949-f1028-registration-solid-node-sets-by-cylinder-radius-band-and-surface.md).

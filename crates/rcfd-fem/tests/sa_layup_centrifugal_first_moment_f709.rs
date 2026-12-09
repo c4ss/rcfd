@@ -460,7 +460,7 @@ fn fs_rx_rxc_or_gn_nt_nc1_nc0_the_free_hub_and_meridian_blade_layup_sector() {
     );
     ok &= gn;
     let f = load_vector(&m, 1.0);
-    let k = stiffness(&m).unwrap();
+    let k = stiffness(&m, None).unwrap();
     let rx = interior_residual(&m, &k, lib.result.displacement_values(), &f);
     println!(
         "RX HB on: |K u - f| at the interior nodes over max |f| = {rx:.2e} (limit 1e-10) {}",

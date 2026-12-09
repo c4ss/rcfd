@@ -6,7 +6,7 @@ read; nothing of rcfd was built or run. Results go in the addenda at the end; no
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1135-calculix-same-shape-names.md` ([the brief](briefs/f1135-calculix-same-shape-names.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f1135-calculix-same-shape-names`,
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f1135-calculix-same-shape-names`,
 at the brief's commit 475d98d0. Scratch folder `E:/projects/cfd/w49i-work/f1135-calculix-same-shape-names-scratch`.
 Parents: [ADR 0954](0954-f1037-registration-calculix-inp-reader.md) (F-1037, the reader; its open question 1, answered
 (a) by the lead on the maintainer's standing instruction of 2026-11-26, made this item) and
@@ -47,7 +47,7 @@ reading, sources, design E1 to E4 and the head of its table of checks) and its m
   at line 15 and `ELSET=right` at line 22), by their `*ELEMENT` lines.
 - `crates/rcfd-mesh/src/mesh.rs`: `node_sets` and `node_set` (lines 760 to 766).
 - `docs/mesh-import.md` lines 130 to 142 (the section "CalculiX input decks (F-1037)", which says `C3D8R` is refused).
-- `scripts/process_report.py`, section r; the [tolerance table](../process/tolerances.md), rows "Bit-identity of default
+- `scripts/process_report.py`, section r; the tolerance table, rows "Bit-identity of default
   output" and "Same discrete problem by two routes".
 
 A search of `crates/` for the six names (`C3D8R`, `C3D8I`, `F3D8`, `DC3D8`, `F3D4`, `DC3D4`) in `.rs`, `.py` and `.patch`

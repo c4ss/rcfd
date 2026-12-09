@@ -1,13 +1,16 @@
-//! Shared set-ups of the viscoelastic harmonic tests (ADR 0494 D2): the rods A, B and C of ADR 0491, their models, the
-//! closed forms and the discrete chain with every nodal value, and the list of checks. Factored from `sa_harmonic_visco.rs`
-//! (which keeps its own copies).
+//! Shared test helpers: the set-ups of the viscoelastic harmonic tests (ADR 0494 D2: the rods A, B and C of ADR 0491, their
+//! models, the closed forms and the discrete chain with every nodal value, and the list of checks), and the small helpers
+//! repeated byte for byte across the test files (materials, mesh rebuilds, vector arithmetic, FNV digests, refusal keys).
 #![allow(dead_code)]
 
-use rcfd_fem::builders::hex_box;
+use rcfd_core::vec3::Vec3;
+use rcfd_fem::builders::{hex_box, BOX_FACES};
 use rcfd_fem::harmonic::HarmonicLoad;
 use rcfd_fem::material::{PronyTerm, TimeTemperatureShift};
-use rcfd_fem::{Constraint, Material, SolidModel};
+use rcfd_fem::{BlockProperty, Constraint, FemError, Material, SolidFormulation, SolidMesh, SolidModel};
 use rcfd_linalg::complex::C64;
+use rcfd_linalg::CsrMatrix;
+use std::collections::BTreeSet;
 use std::f64::consts::PI;
 
 /// A list of measured values against their limits; every value is printed, the test fails at the end if any missed. A
@@ -289,4 +292,313 @@ pub fn chain_nodes(moduli: &[C64], w: f64) -> Vec<C64> {
 pub fn element_strains(u: &[C64]) -> Vec<C64> {
     let h = L / (u.len() - 1) as f64;
     (0..u.len() - 1).map(|e| (u[e + 1] - u[e]).scale(1.0 / h)).collect()
+}
+
+pub fn rebuild(mesh: &SolidMesh, nodes: Vec<Vec3>) -> SolidMesh {
+    let mut out = SolidMesh::new(nodes).unwrap();
+    for b in mesh.blocks() {
+        out.add_block(b.kind(), b.connectivity().to_vec()).unwrap();
+    }
+    for name in mesh.node_set_names() {
+        out.add_node_set(name, mesh.node_set(name).unwrap().to_vec()).unwrap();
+    }
+    for name in mesh.element_set_names() {
+        out.add_element_set(name, mesh.element_set(name).unwrap().to_vec())
+            .unwrap();
+    }
+    for name in mesh.surface_set_names() {
+        out.add_surface_set(name, mesh.surface_set(name).unwrap().to_vec())
+            .unwrap();
+    }
+    out
+}
+
+pub fn dot(a: &[f64], b: &[f64]) -> f64 {
+    a.iter().zip(b).map(|(x, y)| x * y).sum()
+}
+
+pub fn with_formulation(mut mesh: SolidMesh, f: SolidFormulation) -> SolidMesh {
+    if f != SolidFormulation::Full {
+        mesh.set_block_property(0, BlockProperty::solid(f)).unwrap();
+    }
+    mesh
+}
+
+pub fn digest_bytes<I: IntoIterator<Item = u8>>(bytes: I) -> u64 {
+    let mut h: u64 = 0xCBF2_9CE4_8422_2325;
+    for b in bytes {
+        h ^= u64::from(b);
+        h = h.wrapping_mul(0x0000_0100_0000_01B3);
+    }
+    h
+}
+
+pub fn boundary_nodes(mesh: &SolidMesh) -> BTreeSet<usize> {
+    let mut s = BTreeSet::new();
+    for f in BOX_FACES {
+        s.extend(mesh.node_set(f).unwrap().iter().copied());
+    }
+    s
+}
+
+pub fn cross(a: Vec3, b: Vec3) -> Vec3 {
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
+}
+
+pub fn rel(a: f64, b: f64) -> f64 {
+    (a / b - 1.0).abs()
+}
+
+pub fn digest(v: &[f64]) -> u64 {
+    digest_bytes(v.iter().flat_map(|x| x.to_bits().to_le_bytes()))
+}
+
+pub fn bits(v: &[f64]) -> Vec<u64> {
+    v.iter().map(|x| x.to_bits()).collect()
+}
+
+pub fn fnv(words: impl IntoIterator<Item = u64>) -> u64 {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for w in words {
+        for b in w.to_le_bytes() {
+            h ^= b as u64;
+            h = h.wrapping_mul(0x0000_0100_0000_01b3);
+        }
+    }
+    h
+}
+
+pub fn steel() -> Material {
+    Material::isotropic_elastic(2.0e11, 0.3, 7850.0, 0.0).unwrap()
+}
+
+pub fn element_coords(mesh: &SolidMesh, e: usize) -> Vec<Vec3> {
+    mesh.element_nodes(e).iter().map(|&n| mesh.nodes()[n]).collect()
+}
+
+pub fn met(ok: bool) -> &'static str {
+    if ok {
+        "met"
+    } else {
+        "MISSED"
+    }
+}
+
+pub fn nodes_where(mesh: &SolidMesh, set: &str, keep: impl Fn(&Vec3) -> bool) -> Vec<usize> {
+    mesh.node_set(set)
+        .unwrap()
+        .iter()
+        .copied()
+        .filter(|&n| keep(&mesh.nodes()[n]))
+        .collect()
+}
+
+pub fn mv(m: &CsrMatrix, x: &[f64]) -> Vec<f64> {
+    let mut y = vec![0.0; m.n];
+    m.matvec(x, &mut y);
+    y
+}
+
+pub fn key_of(e: &FemError) -> Option<&'static str> {
+    match e {
+        FemError::InvalidValue { key, .. } | FemError::FieldLength { key, .. } => Some(key),
+        _ => None,
+    }
+}
+
+pub fn refused_with<T>(r: rcfd_fem::Result<T>, key: &str) -> (bool, String) {
+    match r {
+        Ok(_) => (false, "accepted".to_string()),
+        Err(e) => (key_of(&e) == Some(key), format!("{e}")),
+    }
+}
+
+pub fn matvec(a: &CsrMatrix, x: &[f64]) -> Vec<f64> {
+    let mut y = vec![0.0; a.n];
+    a.matvec(x, &mut y);
+    y
+}
+
+pub fn same_bits(a: &[f64], b: &[f64]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.to_bits() == y.to_bits())
+}
+
+pub fn near(a: f64, b: f64) -> bool {
+    (a - b).abs() < 1e-9
+}
+
+pub fn sub(a: Vec3, b: Vec3) -> Vec3 {
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+
+pub fn inf(v: &[f64]) -> f64 {
+    v.iter().fold(0.0f64, |m, x| m.max(x.abs()))
+}
+
+pub fn symmetrise(a: &CsrMatrix) -> CsrMatrix {
+    let mut t = Vec::with_capacity(2 * a.val.len());
+    for r in 0..a.n {
+        for p in a.row_ptr[r]..a.row_ptr[r + 1] {
+            let c = a.col[p];
+            t.push((r, c, 0.5 * a.val[p]));
+            t.push((c, r, 0.5 * a.val[p]));
+        }
+    }
+    CsrMatrix::from_triplets(a.n, t)
+}
+
+/// Node components with amplitudes scaled by a table.
+pub fn motion_history(
+    prescribed: Vec<rcfd_fem::constraint::Prescribed>,
+    table: rcfd_fem::transient::LoadTable,
+) -> rcfd_fem::transient::MotionHistory {
+    rcfd_fem::transient::MotionHistory { prescribed, table }
+}
+
+/// Rayleigh damping of ratio `zeta` at `omega_1` and `omega_2`: `alpha = 2 zeta w1 w2/(w1 + w2)`, `beta = 2 zeta/(w1 + w2)`.
+pub fn rayleigh_from_ratio(zeta: f64, omega_1: f64, omega_2: f64) -> rcfd_fem::transient::Rayleigh {
+    let s = omega_1 + omega_2;
+    rcfd_fem::transient::Rayleigh {
+        mass: 2.0 * zeta * omega_1 * omega_2 / s,
+        stiffness: 2.0 * zeta / s,
+    }
+}
+
+/// The consistent nodal load `f_a = int N_a b(x) dV` of a body force per unit volume given by a function of position,
+/// with each element's mass rule; one entry per node, in node order.
+pub fn body_force_loads<F>(model: &SolidModel, b: F) -> rcfd_fem::Result<Vec<rcfd_fem::loads::NodalForceAt>>
+where
+    F: Fn(Vec3) -> Vec3,
+{
+    let mesh = model.mesh();
+    let mut f = vec![0.0; 3 * mesh.nodes().len()];
+    for e in 0..mesh.n_elements() {
+        let element = mesh.element_kind(e);
+        let nodes = mesh.element_nodes(e);
+        let coords: Vec<Vec3> = nodes.iter().map(|&n| mesh.nodes()[n]).collect();
+        let mut fe = vec![[0.0; 3]; nodes.len()];
+        for ip in element.integration_points(&coords, element.mass_rule()).unwrap() {
+            let bq = b(ip.geometry.x);
+            assert!(bq.iter().all(|c| c.is_finite()), "body force {bq:?} is not finite");
+            for (fa, na) in fe.iter_mut().zip(&ip.geometry.n) {
+                for i in 0..3 {
+                    fa[i] += ip.weight * na * bq[i];
+                }
+            }
+        }
+        for (&node, fa) in nodes.iter().zip(&fe) {
+            for k in 0..3 {
+                f[3 * node + k] += fa[k];
+            }
+        }
+    }
+    Ok(f.chunks(3)
+        .enumerate()
+        .map(|(node, c)| rcfd_fem::loads::NodalForceAt::new(node, [c[0], c[1], c[2]]))
+        .collect())
+}
+
+/// The consistent nodal forces of a load `t(x, x_u x x_v)` on the Hex20 faces of a surface set (3 x 3 Gauss), sorted by
+/// node.
+fn hex20_set_loads<T>(mesh: &SolidMesh, set: &str, t: T) -> Vec<rcfd_fem::loads::NodalForceAt>
+where
+    T: Fn(Vec3, Vec3) -> Vec3,
+{
+    let faces = mesh.surface_set(set).unwrap();
+    let mut acc: std::collections::BTreeMap<usize, Vec3> = std::collections::BTreeMap::new();
+    for &face in faces {
+        assert_eq!(mesh.element_kind(face.element), rcfd_fem::ElementKind::Hex20);
+        let nodes = mesh.face_nodes(face);
+        let coords: Vec<Vec3> = nodes.iter().map(|&n| mesh.nodes()[n]).collect();
+        let mut fe = [[0.0; 3]; 8];
+        for (uv, w) in rcfd_fem::hex20::face_rule() {
+            let (n, d) = rcfd_fem::hex20::face_shape_functions(uv);
+            let mut xu = [0.0; 3];
+            let mut xv = [0.0; 3];
+            let mut xq = [0.0; 3];
+            for ((xa, da), na) in coords.iter().zip(&d).zip(&n) {
+                for i in 0..3 {
+                    xu[i] += xa[i] * da[0];
+                    xv[i] += xa[i] * da[1];
+                    xq[i] += xa[i] * na;
+                }
+            }
+            let tq = t(xq, rcfd_core::vec3::cross(xu, xv));
+            assert!(tq.iter().all(|c| c.is_finite()), "face load {tq:?} is not finite");
+            for (fa, na) in fe.iter_mut().zip(&n) {
+                for i in 0..3 {
+                    fa[i] += w * na * tq[i];
+                }
+            }
+        }
+        for (&node, fa) in nodes.iter().zip(&fe) {
+            let e = acc.entry(node).or_insert([0.0; 3]);
+            for i in 0..3 {
+                e[i] += fa[i];
+            }
+        }
+    }
+    acc.into_iter()
+        .map(|(n, f)| rcfd_fem::loads::NodalForceAt::new(n, f))
+        .collect()
+}
+
+/// The consistent nodal forces of a uniform pressure `p` on the Hex20 faces of a surface set.
+pub fn pressure_loads(mesh: &SolidMesh, set: &str, p: f64) -> rcfd_fem::Result<Vec<rcfd_fem::loads::NodalForceAt>> {
+    Ok(hex20_set_loads(mesh, set, |_, a| [-p * a[0], -p * a[1], -p * a[2]]))
+}
+
+/// The consistent nodal forces of a uniform traction `t` (force per area) on the Hex20 faces of a surface set.
+pub fn traction_loads(mesh: &SolidMesh, set: &str, t: Vec3) -> rcfd_fem::Result<Vec<rcfd_fem::loads::NodalForceAt>> {
+    Ok(hex20_set_loads(mesh, set, |_, a| {
+        let s = rcfd_core::vec3::norm(a);
+        [t[0] * s, t[1] * s, t[2] * s]
+    }))
+}
+
+/// The consistent nodal forces of a traction given by a function of position on the Hex20 faces of a surface set.
+pub fn traction_field_loads<F>(
+    mesh: &SolidMesh,
+    set: &str,
+    t: F,
+) -> rcfd_fem::Result<Vec<rcfd_fem::loads::NodalForceAt>>
+where
+    F: Fn(Vec3) -> Vec3,
+{
+    Ok(hex20_set_loads(mesh, set, |x, a| {
+        let s = rcfd_core::vec3::norm(a);
+        let v = t(x);
+        [v[0] * s, v[1] * s, v[2] * s]
+    }))
+}
+
+/// The table of the storage modulus `E'` and the loss factor `E''/E'` of a viscoelastic material at the frequencies
+/// `frequencies` in Hz.
+pub fn modulus_table(
+    material: &Material,
+    frequencies: &[f64],
+    temperature: Option<f64>,
+) -> rcfd_fem::Result<rcfd_fem::harmonic_direct::ModulusTable> {
+    let mut storage = Vec::with_capacity(frequencies.len());
+    let mut loss = Vec::with_capacity(frequencies.len());
+    for &f in frequencies {
+        let y = rcfd_fem::mat_visco::complex_moduli(material, 2.0 * PI * f, temperature)?.young;
+        storage.push(y.re);
+        loss.push(y.im / y.re);
+    }
+    rcfd_fem::harmonic_direct::ModulusTable::new(frequencies.to_vec(), storage, loss)
+}
+
+/// The phase `x` wrapped to `(-pi, pi]`.
+pub fn wrap_phase(x: f64) -> f64 {
+    let w = x.rem_euclid(2.0 * PI);
+    if w > PI {
+        w - 2.0 * PI
+    } else {
+        w
+    }
 }

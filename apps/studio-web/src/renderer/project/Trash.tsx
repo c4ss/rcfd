@@ -1,11 +1,11 @@
-// The project trash on the project home (ADR 0736, F-829; G12, G18, G22): Move to the trash for an ended run, a run's
-// results and a case file, each confirmed in words that name what moves; Undo of a move as a step of the F-829 history
+// The project trash on the project home: Move to the trash for an ended run, a run's
+// results and a case file, each confirmed in words that name what moves; Undo of a move as a step of the history
 // (scope `project:<folder>`), which restores through the engine; and the trash itself, listed only when it holds
 // anything, with Restore and Empty trash behind the decision panel.
 //
 // The engine moves and removes (trash_run, trash_results, trash_case, restore_trash, empty_trash, through the main
-// process: ./door.ts); the Studio never moves or removes a file of the project itself (G12). At rest this adds no word to
-// the home: the move controls are icon buttons, their words their accessible names and tooltips (G22).
+// process: ./door.ts); the Studio never moves or removes a file of the project itself. At rest this adds no word to
+// the home: the move controls are icon buttons, their words their accessible names and tooltips.
 import { useState } from 'react';
 import type { ProjectView, TrashItem, TrashOutcome } from '../../shared/project.js';
 import { history } from '../actions/index.js';
@@ -13,13 +13,15 @@ import { DecisionPanel } from '../history/DecisionPanel.js';
 import { Button, IconButton } from '../ui/index.js';
 import { trashRequest } from './door.js';
 import { dateTime, kilobytes, plural } from './format.js';
+import { ListTable } from '../ui/ListTable.js';
 import { Count, MoreCount, TRASH_READ } from './HomeCounts.js';
+import { arr, obj } from '../../shared/json.js';
 
 /** The history scope of the project home's trash steps. */
 export const trashScope = (folder: string): string => `project:${folder}`;
 
 /** What one move takes: the engine operation, its arguments, and the words that name what moves. */
-export interface TrashTarget {
+interface TrashTarget {
   readonly what: 'run' | 'results' | 'case';
   readonly params: Readonly<Record<string, unknown>>;
   /** "run r-...", "the results of run r-...", "cases/a.toml". */
@@ -60,14 +62,14 @@ export function caseTarget(path: string, unsavedSession?: string): TrashTarget {
   };
 }
 
-/** The engine's refusal in words, with the way out (G19). */
-export function trashWords(r: Extract<TrashOutcome, { ok: false }>): string {
-  const data = (r.data ?? {}) as Record<string, unknown>;
+/** The engine's refusal in words, with the way out. */
+function trashWords(r: Extract<TrashOutcome, { ok: false }>): string {
+  const data = obj(r.data);
   switch (r.code) {
     case 1002:
       return `${r.message}. Only an ended run moves to the trash: stop it, or wait until it ends.`;
     case 1003: {
-      const runs = Array.isArray(data['runs']) ? (data['runs'] as unknown[]).map(String) : [];
+      const runs = arr(data['runs']).map(String);
       return `${r.message}.${runs.length ? ` Runs still going on from it: ${runs.join(', ')}.` : ''} Wait until they end, or cancel them.`;
     }
     case 1200:
@@ -87,7 +89,7 @@ const tokenOf = (r: TrashOutcome): string => (r.ok && typeof r.result['token'] =
  * Moves a target to the trash through the engine and records the move as a step of the project's history: undo
  * restores it (restore_trash), redo moves it again (under a new token).
  */
-export async function moveToTrash(folder: string, t: TrashTarget): Promise<TrashOutcome> {
+async function moveToTrash(folder: string, t: TrashTarget): Promise<TrashOutcome> {
   const r = await trashRequest(t.what, t.params);
   if (!r.ok) return r;
   let token = tokenOf(r);
@@ -179,6 +181,7 @@ export function TrashGroup({ view }: { view: ProjectView }) {
     if (r.ok) setSaid(`Removed ${plural(items.length, 'item')} from the trash for good.`);
     else setFailed(`Failed to empty the trash: ${trashWords(r)}`);
   };
+  const older = trash.total - items.length;
   return (
     <section className="ph-group" aria-labelledby="ph-g-trash" data-group="trash" data-words="exception">
       <h2 id="ph-g-trash" className="ph-group-head">
@@ -186,76 +189,21 @@ export function TrashGroup({ view }: { view: ProjectView }) {
         <span className="ph-group-count">
           <Count view={view} pkey="home:trash" quantity="items in the trash" value={trash.total} file=".rcfd/trash/" readBy={TRASH_READ} counted="by the engine: the items of the project trash" />
         </span>
-        <span className="ph-group-what">
-          {' '}
-          .rcfd/trash/, {kilobytes(trash.bytes)} kB
-        </span>
+        <span className="ph-group-what"> .rcfd/trash/, {kilobytes(trash.bytes)} kB</span>
       </h2>
       {trash.error !== null && (
         <div className="ph-group-error" role="alert">
           <span>The trash could not be read: {trash.error}</span>
         </div>
       )}
-      {items.length > 0 && (
-        <table className="ph-table" data-words="data">
-          <thead>
-            <tr>
-              <th scope="col">Item</th>
-              <th scope="col">Kind</th>
-              <th scope="col">Moved</th>
-              <th scope="col" className="ph-num">
-                Size, kB
-              </th>
-              <th scope="col">
-                <span className="sr-only">Restore</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((i) => (
-              <tr key={i.token} data-token={i.token}>
-                <th scope="row" className="ph-name-cell">
-                  {i.path}
-                  {i.parts.length > 0 && <span className="ph-run-id">{i.parts.join(', ')}</span>}
-                </th>
-                <td>{KIND_WORD[i.kind] ?? i.kind}</td>
-                <td>
-                  {dateTime(i.trashed)}
-                  {i.reason ? `, ${i.reason}` : ''}
-                </td>
-                <td className="ph-num">{kilobytes(i.bytes)}</td>
-                <td data-words="chrome">
-                  <Button variant="chip" onPress={() => void restore(i)} aria-label={`Restore ${i.path}`}>
-                    Restore
-                  </Button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-      {trash.total > items.length && (
+      {items.length > 0 && <TrashTable items={items} restore={(i) => void restore(i)} />}
+      {older > 0 && (
         <p className="ph-more">
           and <MoreCount view={view} pkey="home:trash:older" quantity="trash items not listed" total={trash.total} listed={items.length} file=".rcfd/trash/" readBy={`${TRASH_READ} and items`} /> older items
         </p>
       )}
       {items.length > 0 && <Button onPress={() => setEmptying(true)}>Empty trash</Button>}
-      {emptying && (
-        <DecisionPanel
-          title={`Remove ${plural(items.length, 'item')} in the trash for good?`}
-          onCancel={() => setEmptying(false)}
-          choices={[
-            { label: 'Keep the trash', onPress: () => setEmptying(false), safe: true },
-            { label: 'Remove for good', onPress: () => void empty() },
-          ]}
-        >
-          <p>
-            The engine removes {items.map((i) => i.path).join(', ')} ({kilobytes(items.reduce((n, i) => n + i.bytes, 0))} kB) from the disk. This cannot be undone: no
-            Undo and no Restore brings them back.
-          </p>
-          {trash.total > items.length && <p>The {trash.total - items.length} older items not listed here stay in the trash.</p>}
-        </DecisionPanel>
-      )}
+      {emptying && <EmptyQuestion items={items} older={older} onKeep={() => setEmptying(false)} onEmpty={() => void empty()} />}
       {failed !== null && (
         <DecisionPanel title="Failed: the trash was not changed" failed onCancel={() => setFailed(null)} choices={[{ label: 'Dismiss', onPress: () => setFailed(null), safe: true }]}>
           <p>{failed}</p>
@@ -265,5 +213,58 @@ export function TrashGroup({ view }: { view: ProjectView }) {
         {said}
       </span>
     </section>
+  );
+}
+
+function TrashTable({ items, restore }: { items: readonly TrashItem[]; restore: (i: TrashItem) => void }) {
+  return (
+    <ListTable
+      rows={items}
+      rowKey={(i) => i.token}
+      rowAttrs={(i) => ({ 'data-token': i.token })}
+      columns={[
+        {
+          head: 'Item',
+          cell: (i) => (
+            <>
+              {i.path}
+              {i.parts.length > 0 && <span className="ph-run-id">{i.parts.join(', ')}</span>}
+            </>
+          ),
+        },
+        { head: 'Kind', cell: (i) => KIND_WORD[i.kind] ?? i.kind },
+        { head: 'Moved', cell: (i) => `${dateTime(i.trashed)}${i.reason ? `, ${i.reason}` : ''}` },
+        { head: 'Size, kB', num: true, cell: (i) => kilobytes(i.bytes) },
+        {
+          head: 'Restore',
+          hidden: true,
+          words: () => 'chrome',
+          cell: (i) => (
+            <Button variant="chip" onPress={() => restore(i)} aria-label={`Restore ${i.path}`}>
+              Restore
+            </Button>
+          ),
+        },
+      ]}
+    />
+  );
+}
+
+function EmptyQuestion({ items, older, onKeep, onEmpty }: { items: readonly TrashItem[]; older: number; onKeep: () => void; onEmpty: () => void }) {
+  return (
+    <DecisionPanel
+      title={`Remove ${plural(items.length, 'item')} in the trash for good?`}
+      onCancel={onKeep}
+      choices={[
+        { label: 'Keep the trash', onPress: onKeep, safe: true },
+        { label: 'Remove for good', onPress: onEmpty },
+      ]}
+    >
+      <p>
+        The engine removes {items.map((i) => i.path).join(', ')} ({kilobytes(items.reduce((n, i) => n + i.bytes, 0))} kB) from the disk. This cannot be undone: no
+        Undo and no Restore brings them back.
+      </p>
+      {older > 0 && <p>The {older} older items not listed here stay in the trash.</p>}
+    </DecisionPanel>
   );
 }

@@ -5,10 +5,10 @@ use rcfd_api::schema::case_schema;
 use rcfd_api::service::{Service, ServiceConfig};
 use rcfd_api::sim::Simulation;
 use rcfd_fv::convection::ConvScheme;
+use rcfd_fv::turb::kepsilon::WallTreatment;
+use rcfd_fv::turb::{KEpsilonVariant, MixingProfile, ModelContext, ModelKind, SLimiter, SaWallMode, TurbulenceModel};
 use rcfd_fv::{FvGeometry, VectorField};
 use rcfd_mesh::gen::box_2d;
-use rcfd_turb::kepsilon::WallTreatment;
-use rcfd_turb::{create_model, KEpsilonVariant, MixingProfile, ModelContext, SLimiter, SaWallMode};
 use serde_json::{json, Value};
 use std::f64::consts::PI;
 use std::sync::Arc;
@@ -99,11 +99,12 @@ fn ctx(geom: &Arc<FvGeometry>) -> ModelContext {
 fn t1_tree_nut_equals_library_function() {
     let geom = Arc::new(FvGeometry::new(Arc::new(box_2d(16, 16, 2.0 * PI, 2.0 * PI, true, true).unwrap())).unwrap());
     let u = VectorField::from_fn("U", &geom, |c| [c[0].sin() * c[1].cos(), -c[0].cos() * c[1].sin(), 0.0]);
-    for key in ["smagorinsky", "wale"] {
+    for kind in [ModelKind::Smagorinsky, ModelKind::Wale] {
+        let key = kind.name();
         let s = steps(&case(&[("turbulence.model", json!(key))]), 1);
         let st = s.status_json();
         assert_eq!(st["turbulence"]["key"], key, "{st}");
-        let mut m = create_model(key, &ctx(&geom)).unwrap();
+        let mut m = TurbulenceModel::new(kind, &ctx(&geom)).unwrap();
         m.update(&u, &[]);
         let d = max_abs_diff(&s.field("nut").unwrap(), m.nut());
         println!("T1 {key}: tree nut against the library, max abs difference {d:.3e}");
@@ -280,7 +281,7 @@ fn t5_schema_lists_the_models_and_coefficients() {
             );
         }
     }
-    let keys: Vec<String> = rcfd_turb::model_keys().into_iter().map(|k| k.0).collect();
+    let keys: Vec<String> = ModelKind::ALL.iter().map(|k| k.name().to_string()).collect();
     for m in ["smagorinsky", "wale", "mixing_length"] {
         assert!(keys.iter().any(|k| k == m), "{m} not registered");
     }

@@ -7,7 +7,7 @@ measured again. Results go in the addenda at the end; nothing above them is chan
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1018-amended-from-start.md` ([the brief](briefs/f1018-amended-from-start.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f1018-amended-from-start`, at
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f1018-amended-from-start`, at
 the brief's commit 1eb376be (equal to `origin/main` as seen in the worktree when this was written). Scratch folder
 `E:/projects/cfd/w49i-work/f1018-amended-from-start-scratch`. This is a further registration of roadmap item F-1018; its
 parent is [ADR 0917](0917-f1018-registration-elastic-beside-visco-harmonic.md), whose checks it runs again. The form
@@ -42,7 +42,7 @@ file `crates/rcfd-fem/tests/si_harmonic_elastic_beside_visco.rs` in full (456 li
 `crates/rcfd-fem/tests/si_harmonic_elastic_beside_visco.mutation.patch`; `crates/rcfd-fem/src/harmonic_direct.rs` lines
 537 to 600 (`viscoelastic_parts`); ADR 0917's mutation script
 `w49i-work/f1018-elastic-beside-visco-harmonic-scratch/mutate.py` (for the exact texts of M1 and M2; read, not run) and
-its scripts and log `run2.sh`, `run2.log`; the classes of [the tolerance table](../process/tolerances.md); the
+its scripts and log `run2.sh`, `run2.log`; the classes of the tolerance table; the
 registration lint of `scripts/process_report.py` (`checks_table`, `sec_r`, `sec_s`). `git diff --stat fcfc1dbb 1eb376be --
 crates` is empty: no crate file changed since ADR 0917 was merged.
 

@@ -2,16 +2,18 @@
 //! (BM1a, BM3r, RF1), BM1 to BM4, Z1, Z2, T1, F1, the controls N1, N2 and the refusals RB1 to RB6. A4 (B0) is
 //! `sa_harmonic_direct_bm_default_bits.rs`.
 
-use rcfd_fem::assemble::stiffness_with;
+mod common;
+use common::key_of;
+use rcfd_fem::assemble::stiffness;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::geometric::{geometric_stiffness, Prestress};
 use rcfd_fem::harmonic::{HarmonicLoad, HarmonicResponse};
 use rcfd_fem::harmonic_direct::{
     BaseMotion, Dashpot, DirectHarmonic, DirectHarmonicOptions, DirectHarmonicSolution, LossFactor,
 };
-use rcfd_fem::mass::consistent_with;
+use rcfd_fem::mass::consistent;
 use rcfd_fem::mpc::{add_supports, transformation};
-use rcfd_fem::{Constraint, ElasticSupport, FemError, LinearTerm, Material, SolidMesh, SolidModel};
+use rcfd_fem::{Constraint, ElasticSupport, LinearTerm, Material, SolidMesh, SolidModel};
 use rcfd_linalg::complex::C64;
 use rcfd_linalg::eigen::generalized_eigen_dense;
 use rcfd_linalg::CsrMatrix;
@@ -67,13 +69,6 @@ impl Checks {
     }
     fn finish(self) {
         assert!(self.0.is_empty(), "missed: {:?}", self.0);
-    }
-}
-
-fn key_of(e: &FemError) -> Option<&'static str> {
-    match e {
-        FemError::InvalidValue { key, .. } | FemError::FieldLength { key, .. } => Some(key),
-        _ => None,
     }
 }
 
@@ -328,7 +323,7 @@ fn c_load(model: &SolidModel) -> HarmonicLoad {
 /// `sqrt(lambda_1)` of the dense pencil `T^T (K + K_s (+ K_sigma)) T, T^T M T`.
 fn first_omega(model: &SolidModel, prestress: Option<&Prestress>) -> f64 {
     let tr = transformation(model, &[]).unwrap();
-    let mut k = stiffness_with(model, Some(1)).unwrap();
+    let mut k = stiffness(model, Some(1)).unwrap();
     add_supports(&mut k, model).unwrap();
     if let Some(p) = prestress {
         let kg = geometric_stiffness(model, p, Some(1)).unwrap();
@@ -337,7 +332,7 @@ fn first_omega(model: &SolidModel, prestress: Option<&Prestress>) -> f64 {
             *a += b;
         }
     }
-    let m = consistent_with(model, Some(1)).unwrap();
+    let m = consistent(model, Some(1)).unwrap();
     let zero = vec![0.0; tr.n_unknowns()];
     let (kr, _) = tr.reduce(&k, &zero).unwrap();
     let (mr, _) = tr.reduce(&m, &zero).unwrap();
@@ -377,14 +372,14 @@ fn bm2_g() -> C64 {
 /// `F - A_ext G_full` of the relative-motion reference (ADR 0565 arithmetic), `G_full` the translation `g` along `y` of
 /// every node, `A_ext` formed here from the element matrices.
 fn relative_load(model: &SolidModel, load: &HarmonicLoad, wc: f64, w: f64, g: C64) -> HarmonicLoad {
-    let k0 = stiffness_with(model, Some(1)).unwrap();
+    let k0 = stiffness(model, Some(1)).unwrap();
     let mut ks = k0.clone();
     for v in ks.val.iter_mut() {
         *v = 0.0;
     }
     add_supports(&mut ks, model).unwrap();
     let kg = geometric_stiffness(model, &bm2_prestress(model), Some(1)).unwrap();
-    let m = consistent_with(model, Some(1)).unwrap();
+    let m = consistent(model, Some(1)).unwrap();
     for x in [&ks, &kg, &m] {
         assert!(x.row_ptr == k0.row_ptr && x.col == k0.col, "one pattern");
     }

@@ -1,8 +1,8 @@
-//! Derived pictures of a stored field as geometry (ADR 0738 P3, P4; F-809): the boundary surface of a stored mesh as the
+//! Derived pictures of a stored field as geometry (P4): the boundary surface of a stored mesh as the
 //! data channel hands it over, the Studio's cut of it by an axis plane, the vector arrows on it, a slice of the cells, and
 //! the GLB (glTF 2.0 binary) file these are written to.
 //!
-//! The rules were the Studio's (ADR 0801 Addendum 7, T1 to T3) and are the engine's now; the Studio draws this output:
+//! The rules were the Studio's (T1 to T3) and are the engine's now; the Studio draws this output:
 //!
 //! - **T1**, [`mesh_layers`]: a store is 2D when every cell owns a surface triangle with all three corners on the low bound
 //!   of the thinnest direction and one on its high bound (corners compared as the stored `f32`).
@@ -15,7 +15,7 @@
 //!   case only the triangles on the face the fitted view looks at (the high side of x, the low side of y, the high side
 //!   of z) carry arrows, of the two in-plane components. [`clip_segments`] cuts the arrows by the T2 plane.
 //!
-//! A GLB written here ([`GlbBuilder`]) has `POSITION` (`f32`, metres, `rcfd_tsstore::LENGTH_UNIT`), `_CELL` (`u32`, the
+//! A GLB written here ([`GlbBuilder`]) has `POSITION` (`f32`, metres, `rcfd_io::tsstore::LENGTH_UNIT`), `_CELL` (`u32`, the
 //! cell of each vertex) and, as the picture has them, `_VALUE` (`f32`), `_TRIANGLE` (`u32`, the triangle of the data
 //! channel's surface a vertex came from) and `_VECTOR` (`f32` VEC3). Every file passes
 //! [`crate::glb_check::validate_glb`]; [`read_primitives`] reads one back.
@@ -38,7 +38,7 @@ pub const VECTOR_HEAD_SIDE: f64 = 0.5;
 /// The side of the thinnest direction the Studio's fitted view looks from (the camera along (1, -1.6, 1.1)).
 pub const FRONT_SIGN: [f64; 3] = [1.0, -1.0, 1.0];
 
-/// The boundary surface of a stored mesh as `data.surface` hands it over (F-447): the boundary faces cut into triangles,
+/// The boundary surface of a stored mesh as `data.surface` hands it over: the boundary faces cut into triangles,
 /// a fan per face, points in first-use order and rounded to `f32`.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct StoreSurface {
@@ -52,11 +52,13 @@ pub struct StoreSurface {
 
 impl StoreSurface {
     /// Triangle count.
+    #[must_use]
     pub fn n_triangles(&self) -> usize {
         self.cells.len()
     }
 
     /// Corner `k` of triangle `t` (the stored `f32` coordinates).
+    #[must_use]
     pub fn corner(&self, t: usize, k: usize) -> [f32; 3] {
         let i = self.triangles[3 * t + k] as usize;
         [self.points[3 * i], self.points[3 * i + 1], self.points[3 * i + 2]]
@@ -65,6 +67,10 @@ impl StoreSurface {
 
 /// [`StoreSurface`] of a mesh (the data channel's `data.surface`). Fails when the mesh has `2^32 - 1` or more points or
 /// cells.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn store_surface(mesh: &Mesh) -> Result<StoreSurface> {
     let t = mesh.topology();
     if t.points.len() >= u32::MAX as usize || mesh.n_cells() >= u32::MAX as usize {
@@ -105,6 +111,7 @@ pub struct Layers {
 }
 
 /// Bounding box of the stored points (zero for none).
+#[must_use]
 pub fn surface_bounds(s: &StoreSurface) -> ([f64; 3], [f64; 3]) {
     let mut lo = [f64::INFINITY; 3];
     let mut hi = [f64::NEG_INFINITY; 3];
@@ -127,6 +134,9 @@ pub fn surface_bounds(s: &StoreSurface) -> ([f64; 3], [f64; 3]) {
 }
 
 /// T1 (see the module comment).
+// Exact comparison against a value that is assigned, never computed.
+#[allow(clippy::float_cmp)]
+#[must_use]
 pub fn mesh_layers(s: &StoreSurface, n_cells: usize) -> Layers {
     let (min, max) = surface_bounds(s);
     let ext = [max[0] - min[0], max[1] - min[1], max[2] - min[2]];
@@ -157,6 +167,7 @@ pub fn mesh_layers(s: &StoreSurface, n_cells: usize) -> Layers {
 }
 
 /// The velocity components a vector picture draws: the two in-plane ones on a 2D case, all three otherwise.
+#[must_use]
 pub fn vector_components(l: &Layers) -> Vec<usize> {
     if l.two_d {
         (0..3).filter(|&k| k != l.thin).collect()
@@ -178,6 +189,7 @@ pub struct Cut {
 
 impl Cut {
     /// Whether the rule keeps a point: `n . p <= d` (exact: `n` is an axis).
+    #[must_use]
     pub fn keeps(&self, p: [f32; 3]) -> bool {
         let x = p[self.axis] as f64;
         let at = self.at as f64;
@@ -218,11 +230,13 @@ pub struct Triangles {
 
 impl Triangles {
     /// Triangle count.
+    #[must_use]
     pub fn len(&self) -> usize {
         self.cells.len()
     }
 
     /// No triangle.
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.cells.is_empty()
     }
@@ -241,6 +255,7 @@ fn area2(a: [f32; 3], b: [f32; 3], c: [f32; 3]) -> f64 {
 
 /// T2: the surface's triangles on the kept side of `cut` (all of them for `None`), those across the plane clipped to it.
 /// A triangle kept whole keeps its corners bit for bit; a clipped piece of no area is dropped.
+#[must_use]
 pub fn clip_surface(s: &StoreSurface, cut: Option<&Cut>) -> Triangles {
     let mut out = Triangles::default();
     for t in 0..s.n_triangles() {
@@ -317,6 +332,9 @@ fn len3(a: [f64; 3]) -> f64 {
 
 /// T3 (see the module comment). `components[k]` is the stored cell field of velocity component k (as the `f32` the data
 /// channel hands over), or `None` for a component a 2D case does not draw.
+// Exact comparison against a value that is assigned, never computed.
+#[allow(clippy::float_cmp)]
+#[must_use]
 pub fn vector_glyphs(s: &StoreSurface, components: [Option<&[f32]>; 3], l: &Layers, n_cells: usize) -> Glyphs {
     let used = vector_components(l);
     let comp = |c: usize, k: usize| -> f64 {
@@ -414,6 +432,9 @@ pub struct Segments {
 
 /// T2 for the arrows: each stroke rounded to `f32`, then the part the cut keeps (a stroke across the plane ends on it
 /// exactly; a stroke of no length left is dropped). `None` keeps every stroke.
+// Exact comparison against a value that is assigned, never computed.
+#[allow(clippy::float_cmp)]
+#[must_use]
 pub fn clip_segments(g: &Glyphs, cut: Option<&Cut>) -> Segments {
     let mut out = Segments::default();
     for (i, seg) in g.segments.iter().enumerate() {
@@ -437,8 +458,12 @@ pub fn clip_segments(g: &Glyphs, cut: Option<&Cut>) -> Segments {
     out
 }
 
-/// A slice of the cells (ADR 0738 P3): the exact plane cut `p[axis] = at` of the mesh (`cut_plane`), each triangle with
+/// A slice of the cells: the exact plane cut `p[axis] = at` of the mesh (`cut_plane`), each triangle with
 /// its cell (the values are piecewise constant, as `render_scalar` colours a cell).
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn slice(mesh: &Mesh, axis: usize, at: f64) -> Result<Triangles> {
     if axis > 2 {
         return Err(Error::Other(format!("slice: axis {axis} is not 0, 1 or 2")));
@@ -483,6 +508,7 @@ fn f32_minmax(v: &[f32], comps: usize) -> (Value, Value) {
 
 impl GlbBuilder {
     /// An empty file.
+    #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
@@ -540,7 +566,8 @@ impl GlbBuilder {
     /// A primitive: `attributes` maps names to accessors, `mode` is glTF's (0 points, 1 lines, 3 line strip, 4
     /// triangles). Nothing is added for an empty `POSITION` accessor list.
     pub fn primitive(&mut self, attributes: &[(&str, usize)], indices: Option<usize>, mode: u64, extras: Value) {
-        let attrs: serde_json::Map<String, Value> = attributes.iter().map(|(k, a)| (k.to_string(), json!(a))).collect();
+        let attrs: serde_json::Map<String, Value> =
+            attributes.iter().map(|(k, a)| ((*k).to_string(), json!(a))).collect();
         let mut p = json!({"attributes": attrs, "mode": mode});
         if let Some(i) = indices {
             p["indices"] = json!(i);
@@ -552,11 +579,18 @@ impl GlbBuilder {
     }
 
     /// Primitives added so far.
+    #[must_use]
     pub fn n_primitives(&self) -> usize {
         self.prims.len()
     }
 
     /// The file; `extras` goes into `asset.extras` (a file without a primitive has no mesh and an empty scene).
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
+    // By-value argument of the existing signature.
+    #[allow(clippy::needless_pass_by_value)]
     pub fn finish(mut self, name: &str, extras: Value) -> Result<Vec<u8>> {
         while self.bin.len() % 4 != 0 {
             self.bin.push(0);
@@ -642,6 +676,10 @@ pub struct Primitive {
 }
 
 /// Reads a GLB written here: its JSON document and its primitives (validated first by `validate_glb`).
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn read_primitives(bytes: &[u8]) -> std::result::Result<(Value, Vec<Primitive>), String> {
     let doc = crate::glb_check::validate_glb(bytes).map_err(|e| e.to_string())?;
     let jl = u32::from_le_bytes([bytes[12], bytes[13], bytes[14], bytes[15]]) as usize;
@@ -661,7 +699,14 @@ pub fn read_primitives(bytes: &[u8]) -> std::result::Result<(Value, Vec<Primitiv
             _ => 4,
         };
         let n = a["count"].as_u64().ok_or("count")? as usize * comps;
-        let word = |k: usize| -> [u8; 4] { bin[o + 4 * k..o + 4 * k + 4].try_into().expect("4 bytes") };
+        let word = |k: usize| -> [u8; 4] {
+            [
+                bin[o + 4 * k],
+                bin[o + 4 * k + 1],
+                bin[o + 4 * k + 2],
+                bin[o + 4 * k + 3],
+            ]
+        };
         Ok(match a["componentType"].as_u64() {
             Some(5126) => Attribute::F32((0..n).map(|k| f32::from_le_bytes(word(k))).collect(), comps),
             Some(5125) => Attribute::U32((0..n).map(|k| u32::from_le_bytes(word(k))).collect()),

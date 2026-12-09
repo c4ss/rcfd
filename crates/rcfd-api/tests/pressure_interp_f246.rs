@@ -207,7 +207,7 @@ fn library(geom: &Arc<FvGeometry>, correctors: usize, v: PressureInterpolation) 
         ("xmax", [0.0; 3]),
         ("ymax", [1.0, 0.0, 0.0]),
     ] {
-        u.set_bc(geom, patch, Box::new(FixedValue::vector(value))).unwrap();
+        u.set_bc(geom, patch, FixedValue::vector(value)).unwrap();
     }
     let p = ScalarField::uniform("p", geom, 0.0);
     let mut s = SimpleSettings::new(NU, Coupling::Simplec);
@@ -297,7 +297,7 @@ fn t4_i_key_at_its_default_changes_nothing() {
             cavity_text(correctors, true, &steady(""), ""),
             cavity_text(correctors, true, &steady(DEFAULT_KEY), ""),
         );
-        let (ha, hb) = (case(&a).tree.content_hash(), case(&b).tree.content_hash());
+        let (ha, hb) = (case(&a).tree().content_hash(), case(&b).tree().content_hash());
         assert_eq!(ha, hb, "T4 (i) correctors {correctors}: settings hash");
         let (_, fa) = tree(&a);
         let (_, fb) = tree(&b);

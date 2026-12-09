@@ -1,8 +1,0 @@
-{
-  "form": 1,
-  "adr": "0915",
-  "item": "F-1015",
-  "base": "47f21af0148115e3def0dedbd00fa9a081b6c2ea",
-  "status": "done",
-  "note": "ADR 0915, 2026-11-30, done: ADR 0913's rows run again on main with no amendment, MU7 declared equivalent on the orthotropic row before the run (stiffness_with repeats its refusal with the same key, damped.rs line 687 to model.rs line 1518); RB, RO, RT and the controls met, MU7 caught by RB (3 roots) and RT (another key), MB, MO, MT caught, the defaults unchanged."
-}

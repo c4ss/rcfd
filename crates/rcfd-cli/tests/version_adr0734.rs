@@ -55,15 +55,15 @@ fn p4_project_hash() {
     let o = rcfd(&["project", "hash", d.join("a.msh").to_str().unwrap()]);
     assert!(o.status.success());
     let v: Value = serde_json::from_slice(&o.stdout).unwrap();
-    assert_eq!(v["hash"], rcfd_project::records::hash_bytes(b"abc"));
+    assert_eq!(v["hash"], rcfd_workspace::project::records::hash_bytes(b"abc"));
     assert_eq!(
         (v["kind"].as_str(), v["bytes"].as_u64(), v["files"].as_u64()),
         (Some("file"), Some(3), Some(1))
     );
     let o = rcfd(&["project", "hash", d.join("foam").to_str().unwrap()]);
     let v: Value = serde_json::from_slice(&o.stdout).unwrap();
-    let line = format!("points\0{}\n", rcfd_project::records::hash_bytes(b"()"));
-    assert_eq!(v["hash"], rcfd_project::records::hash_bytes(line.as_bytes()));
+    let line = format!("points\0{}\n", rcfd_workspace::project::records::hash_bytes(b"()"));
+    assert_eq!(v["hash"], rcfd_workspace::project::records::hash_bytes(line.as_bytes()));
     assert_eq!(v["kind"], "folder");
     let o = rcfd(&["project", "hash", d.join("none").to_str().unwrap()]);
     assert_eq!(o.status.code(), Some(1));

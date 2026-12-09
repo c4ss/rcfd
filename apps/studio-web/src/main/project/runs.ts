@@ -1,24 +1,20 @@
-// The runs of an open project as the engine answers them (F-806): the run list (`list_runs`, paged) and each run's
-// `run_status` (its status.json, its record and its last events). The runner owns every run (G7); the Studio only reads
-// what it wrote, through the engine's project server, and keeps no run state of its own (G12).
+// The runs of an open project as the engine answers them: the run list (`list_runs`, paged) and each run's
+// `run_status` (its status.json, its record and its last events). The runner owns every run; the Studio only reads
+// what it wrote, through the engine's project server, and keeps no run state of its own.
 //
 // No Electron import: the unit tests drive it with a fake server.
 import { RUN_EVENTS, type Listing, type RunDetail, type RunEntry, type RunFinish, type RunStateChange } from '../../shared/project.js';
 import type { ProjectServerLike } from './server.js';
+import { arr, obj, str, num, strOrNull } from '../../shared/json.js';
 
 /** Pages the Studio reads of a paged list (100 entries each): at most 2000 runs. */
-export const MAX_RUN_PAGES = 20;
+const MAX_RUN_PAGES = 20;
 const PAGE = 100;
 
-type Obj = Record<string, unknown>;
-const obj = (v: unknown): Obj => (typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Obj) : {});
-const str = (v: unknown, d = ''): string => (typeof v === 'string' ? v : d);
-const num = (v: unknown, d = 0): number => (typeof v === 'number' && Number.isFinite(v) ? v : d);
 /** A number the engine gave, or null when it gave none (JSON null is how it writes a NaN). */
 const finite = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
-const strOrNull = (v: unknown): string | null => (typeof v === 'string' ? v : null);
 
-/** The runs states after which nothing changes (rcfd-project's RunState::is_terminal). */
+/** The runs states after which nothing changes (rcfd_workspace::project's RunState::is_terminal). */
 export const TERMINAL_STATES: ReadonlySet<string> = new Set(['finished', 'failed', 'cancelled']);
 
 export const isActive = (state: string): boolean => !TERMINAL_STATES.has(state);
@@ -31,7 +27,7 @@ export function runEntry(x: unknown): RunEntry {
   return { id: str(o['id']), case: str(o['case']), created: str(o['created']), state: str(o['state']), step: num(o['step']), time: finite(o['time']), metrics };
 }
 
-export interface RunsRead {
+interface RunsRead {
   readonly runs: Listing<RunEntry>;
   readonly skippedRuns: readonly { readonly path: string; readonly message: string }[];
 }
@@ -45,8 +41,8 @@ export async function readRuns(server: ProjectServerLike): Promise<RunsRead> {
   for (let page = 0; page < MAX_RUN_PAGES && offset !== null; page++) {
     const r = obj(await server.call('list_runs', { offset, limit: PAGE }));
     total = num(r['total']);
-    for (const x of (r['runs'] as unknown[] | undefined) ?? []) items.push(runEntry(x));
-    if (page === 0) for (const s of (r['skipped'] as unknown[] | undefined) ?? []) skippedRuns.push({ path: str(obj(s)['path']), message: str(obj(s)['message']) });
+    for (const x of arr(r['runs'])) items.push(runEntry(x));
+    if (page === 0) for (const s of arr(r['skipped'])) skippedRuns.push({ path: str(obj(s)['path']), message: str(obj(s)['message']) });
     offset = typeof r['next_offset'] === 'number' ? r['next_offset'] : null;
   }
   return { runs: { items, total, error: null }, skippedRuns };
@@ -60,7 +56,7 @@ export function runDetail(id: string, answer: unknown, readAt: string): RunDetai
   let steady: boolean | null = null;
   let finish: RunFinish | null = null;
   const history: RunStateChange[] = [];
-  for (const e of (a['events'] as unknown[] | undefined) ?? []) {
+  for (const e of arr(a['events'])) {
     const ev = obj(e);
     const kind = str(ev['kind'], str(ev['event']));
     if (kind === 'state') {
@@ -92,7 +88,7 @@ export function runDetail(id: string, answer: unknown, readAt: string): RunDetai
   };
 }
 
-/** F-837: the finite residuals of run_status's `last_residual` (the last line of residuals.jsonl), when it has some. */
+/** The finite residuals of run_status's `last_residual` (the last line of residuals.jsonl), when it has some. */
 function lastResidualOf(v: unknown): { lastResidual?: Readonly<Record<string, number>> } {
   const r = obj(obj(v)['residuals']);
   const out: Record<string, number> = {};

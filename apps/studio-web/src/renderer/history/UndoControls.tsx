@@ -1,4 +1,4 @@
-// Undo and redo in the header band (F-829, G18, G8, G20): two ghost buttons that name the step ("Undo: set
+// Undo and redo in the header band: two ghost buttons that name the step ("Undo: set
 // solver.alpha_u", "Redo: remove boundaries.lid"), Ctrl+Z and Ctrl+Shift+Z (Ctrl+Y too) from anywhere on the page, and
 // the decisions undo will not take alone: a loss confirmed in words (undoing a new session closes it), a conflict with
 // another writer shown with both values and three choices, a refusal in the engine's words.
@@ -11,13 +11,14 @@ import type { HistoryOptions, HistoryOutcome, HistoryView } from '../../shared/a
 import { history } from '../actions/index.js';
 import { Button, Unavailable } from '../ui/index.js';
 import { formatValue } from '../settings/schema.js';
+import { asJson } from '../actions/json.js';
 import { DecisionPanel } from './DecisionPanel.js';
 import './history.css';
 
-export interface UndoControlsProps {
+interface UndoControlsProps {
   /** The session whose edits the controls undo; null: none (the controls say so). */
   readonly scope: string | null;
-  /** What the scope is, for the group's name (default `session <scope>`; ADR 0736: the project home's trash steps). */
+  /** What the scope is, for the group's name. */
   readonly label?: string;
   /** Redo made a session again under a new id (redo of "new session"): the page follows it. */
   readonly onRenamed?: (from: string, to: string) => void;
@@ -27,20 +28,18 @@ type Prompt = { id: number; outcome: Extract<HistoryOutcome, { kind: 'confirm' |
 
 const EMPTY: HistoryView = { scope: '', undo: null, redo: null, undoDepth: 0, redoDepth: 0, titles: [] };
 
-const shown = (v: unknown) => (v === null || v === undefined ? 'not set' : formatValue(v as never) || 'empty');
+const shown = (v: unknown) => (v === null || v === undefined ? 'not set' : formatValue(asJson(v)) || 'empty');
 
 /** A text field holding typing not yet sent: its Ctrl+Z is the field's. */
 function isEditing(el: Element | null, dirty: Element | null): boolean {
   return el !== null && el === dirty && el.matches('input, textarea');
 }
 
-export function UndoControls({ scope, onRenamed, label }: UndoControlsProps) {
+/** The history view of `scope`, read again on every change; a redo that made the session again under a new id is passed on. */
+function useHistoryView(scope: string | null, onRenamed: UndoControlsProps['onRenamed']): HistoryView {
   const [view, setView] = useState<HistoryView>(EMPTY);
-  const [prompt, setPrompt] = useState<Prompt | null>(null);
-  const [announce, setAnnounce] = useState('');
   const renamed = useRef(onRenamed);
   renamed.current = onRenamed;
-
   useEffect(() => {
     const h = history();
     const read = () => setView(scope ? h.view(scope) : EMPTY);
@@ -50,45 +49,55 @@ export function UndoControls({ scope, onRenamed, label }: UndoControlsProps) {
       read();
     });
   }, [scope]);
+  return view;
+}
 
+/** Undo or redo of `scope`, and what it leaves: a decision to take (the prompt) or words for readers. */
+function useStep(scope: string | null) {
+  const [prompt, setPrompt] = useState<Prompt | null>(null);
+  const [announce, setAnnounce] = useState('');
   useEffect(() => setPrompt(null), [scope]);
-
   const run = useCallback(
-    async (dir: 'undo' | 'redo', options: HistoryOptions = {}) => {
+    async (dir: Direction, options: HistoryOptions = {}) => {
       if (!scope) return;
       const h = history();
       const o = dir === 'undo' ? await h.undo(scope, options) : await h.redo(scope, options);
-      const Dir = dir === 'undo' ? 'Undone' : 'Redone';
-      switch (o.kind) {
-        case 'done':
-          setPrompt(null);
-          setAnnounce(`${Dir}: ${o.title}.`);
-          return;
-        case 'confirm':
-        case 'conflict':
-        case 'failed':
-          // a new panel each time (a conflict answered may lead to a loss to confirm): focus starts again
-          setPrompt((p) => ({ id: (p?.id ?? 0) + 1, outcome: o, options }));
-          return;
-        case 'unavailable':
-          setPrompt(null);
-          setAnnounce(`Cannot undo ${o.title}: ${o.reason}`);
-          return;
-        case 'nothing':
-          setAnnounce(dir === 'undo' ? 'Nothing to undo.' : 'Nothing to redo.');
-          return;
-        case 'busy':
-          return;
+      if (o.kind === 'confirm' || o.kind === 'conflict' || o.kind === 'failed') {
+        // a new panel each time (a conflict answered may lead to a loss to confirm): focus starts again
+        setPrompt((p) => ({ id: (p?.id ?? 0) + 1, outcome: o, options }));
+        return;
       }
+      if (o.kind === 'done' || o.kind === 'unavailable') setPrompt(null);
+      const words = announcement(dir, o);
+      if (words !== null) setAnnounce(words);
     },
     [scope],
   );
+  return { prompt, close: () => setPrompt(null), announce, run };
+}
 
-  // Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y (Cmd on macOS) from anywhere on the page
+type Direction = 'undo' | 'redo';
+
+/** What readers hear after an undo or redo that needs no decision; null: nothing. */
+function announcement(dir: Direction, o: Exclude<HistoryOutcome, { kind: 'confirm' | 'conflict' | 'failed' }>): string | null {
+  switch (o.kind) {
+    case 'done':
+      return `${dir === 'undo' ? 'Undone' : 'Redone'}: ${o.title}.`;
+    case 'unavailable':
+      return `Cannot undo ${o.title}: ${o.reason}`;
+    case 'nothing':
+      return dir === 'undo' ? 'Nothing to undo.' : 'Nothing to redo.';
+    case 'busy':
+      return null;
+  }
+}
+
+/** Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y (Cmd on macOS) from anywhere on the page, unless a decision is open. */
+function useUndoKeys(run: (dir: Direction) => Promise<void>, promptOpen: boolean): void {
   const runRef = useRef(run);
   runRef.current = run;
-  const promptOpen = useRef(false);
-  promptOpen.current = prompt !== null;
+  const openRef = useRef(false);
+  openRef.current = promptOpen;
   useEffect(() => {
     let dirty: Element | null = null;
     const onInput = (e: Event) => {
@@ -102,10 +111,8 @@ export function UndoControls({ scope, onRenamed, label }: UndoControlsProps) {
         dirty = null;
         return;
       }
-      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
-      const k = e.key.toLowerCase();
-      const dir = k === 'z' ? (e.shiftKey ? 'redo' : 'undo') : k === 'y' && !e.shiftKey ? 'redo' : null;
-      if (!dir || promptOpen.current || isEditing(document.activeElement, dirty)) return;
+      const dir = keyDirection(e);
+      if (!dir || openRef.current || isEditing(document.activeElement, dirty)) return;
       e.preventDefault();
       void runRef.current(dir);
     };
@@ -119,52 +126,39 @@ export function UndoControls({ scope, onRenamed, label }: UndoControlsProps) {
       window.removeEventListener('keydown', onKey, true);
     };
   }, []);
+}
 
+/** The step a key asks for: Ctrl+Z undo, Ctrl+Shift+Z and Ctrl+Y redo (Cmd for Ctrl); null for any other key. */
+function keyDirection(e: KeyboardEvent): Direction | null {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey) return null;
+  const k = e.key.toLowerCase();
+  if (k === 'z') return e.shiftKey ? 'redo' : 'undo';
+  return k === 'y' && !e.shiftKey ? 'redo' : null;
+}
+
+export function UndoControls({ scope, onRenamed, label }: UndoControlsProps) {
+  const view = useHistoryView(scope, onRenamed);
+  const { prompt, close, announce, run } = useStep(scope);
+  useUndoKeys(run, prompt !== null);
   const undoKeys = useId();
   const redoKeys = useId();
-  const undoLabel = view.undo ? `Undo: ${view.undo.title}` : 'Nothing to undo';
-  const redoLabel = view.redo ? `Redo: ${view.redo.title}` : 'Nothing to redo';
 
   return (
     <div className="hi-controls" role="group" aria-label={scope ? `Undo and redo, ${label ?? `session ${scope}`}` : 'Undo and redo'}>
       {view.undo && !view.undo.available ? (
         <Unavailable label={`Cannot undo: ${view.undo.title}`} reason={view.undo.reason ?? 'This step cannot be undone.'} />
       ) : (
-        // G22: nothing to undo is the normal state: the arrow alone, the words its name and tooltip
-        <Button
-          variant="ghost"
-          className="hi-button"
-          icon={view.undo ? undefined : 'back'}
-          onPress={() => void run('undo')}
-          isDisabled={!view.undo}
-          aria-describedby={undoKeys}
-          aria-label={undoLabel}
-        >
-          <span className={view.undo ? 'hi-label' : 'hi-label sr-only'} title={view.undo ? undefined : undoLabel}>
-            {undoLabel}
-          </span>
-        </Button>
+        // Nothing to undo is the normal state: the arrow alone, the words its name and tooltip
+        <StepButton dir="undo" step={view.undo} keys={undoKeys} run={run} />
       )}
-      <Button
-        variant="ghost"
-        className="hi-button"
-        icon={view.redo ? undefined : 'forward'}
-        onPress={() => void run('redo')}
-        isDisabled={!view.redo}
-        aria-describedby={redoKeys}
-        aria-label={redoLabel}
-      >
-        <span className={view.redo ? 'hi-label' : 'hi-label sr-only'} title={view.redo ? undefined : redoLabel}>
-          {redoLabel}
-        </span>
-      </Button>
+      <StepButton dir="redo" step={view.redo} keys={redoKeys} run={run} />
       <span id={undoKeys} className="sr-only">
         Ctrl+Z
       </span>
       <span id={redoKeys} className="sr-only">
         Ctrl+Shift+Z or Ctrl+Y
       </span>
-      {prompt && <PromptView key={prompt.id} prompt={prompt} scope={scope ?? ''} run={run} close={() => setPrompt(null)} />}
+      {prompt && <PromptView key={prompt.id} prompt={prompt} scope={scope ?? ''} run={run} close={close} />}
       <div className="sr-only" aria-live="polite">
         {announce}
       </div>
@@ -172,7 +166,27 @@ export function UndoControls({ scope, onRenamed, label }: UndoControlsProps) {
   );
 }
 
-function PromptView({ prompt, scope, run, close }: { prompt: Prompt; scope: string; run: (dir: 'undo' | 'redo', o?: HistoryOptions) => Promise<void>; close: () => void }) {
+/** Undo or redo as a ghost button that names its step; with no step, the arrow alone. */
+function StepButton({ dir, step, keys, run }: { dir: Direction; step: HistoryView['undo']; keys: string; run: (dir: Direction) => Promise<void> }) {
+  const label = step ? `${dir === 'undo' ? 'Undo' : 'Redo'}: ${step.title}` : `Nothing to ${dir}`;
+  return (
+    <Button
+      variant="ghost"
+      className="hi-button"
+      icon={step ? undefined : dir === 'undo' ? 'back' : 'forward'}
+      onPress={() => void run(dir)}
+      isDisabled={!step}
+      aria-describedby={keys}
+      aria-label={label}
+    >
+      <span className={step ? 'hi-label' : 'hi-label sr-only'} title={step ? undefined : label}>
+        {label}
+      </span>
+    </Button>
+  );
+}
+
+function PromptView({ prompt, scope, run, close }: { prompt: Prompt; scope: string; run: (dir: Direction, o?: HistoryOptions) => Promise<void>; close: () => void }) {
   const o = prompt.outcome;
   const dir = o.direction;
   const Verb = dir === 'undo' ? 'Undo' : 'Redo';

@@ -1,4 +1,4 @@
-//! Schnerr-Sauer cavitation mass transfer with a bubble-number density (F-127, ADR 0056 D).
+//! Schnerr-Sauer cavitation mass transfer with a bubble-number density.
 //!
 //! Uniform spherical bubbles, `n` per unit volume of LIQUID, `x = n (4/3) pi R^3`, `alpha_v = x/(1 + x)`. Inertia-controlled growth
 //! (Rayleigh-Plesset without surface tension and viscosity) gives the radius rate `R' = sign(p_sat - p) sqrt(2 |p_sat - p|/(3 rho_l))`

@@ -343,7 +343,7 @@ consumer, and creates, saves and starts through the workspace, which closes the 
 
 ## Roadmap items
 
-Added to [the roadmap](../ROADMAP.md) with this ADR. The maintainer set them as the current priority on 2026-11-04, ahead of the
+Added to the roadmap with this ADR. The maintainer set them as the current priority on 2026-11-04, ahead of the
 FAN-01 diagnosis, in this order:
 
 1. F-270: `rcfd-workspace` crate, with the MCP server and the Studio moved onto it (W1, W2, W5).

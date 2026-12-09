@@ -90,7 +90,7 @@ struct Compared {
 
 fn compare(deck: &str, twin: &str, labels: usize) -> Compared {
     let t = gmsh::read_file(data(twin)).unwrap_or_else(|e| panic!("{twin}: {e}"));
-    let (m, rep) = calculix::read_file_with_report(data(deck)).unwrap_or_else(|e| panic!("{deck}: {e}"));
+    let (m, rep) = calculix::read_file(data(deck)).unwrap_or_else(|e| panic!("{deck}: {e}"));
     let diffs = topology_differences(&m, &t);
     let names: Vec<String> = (1..=labels).map(|k| format!("S{k}")).collect();
     let sizes = names.iter().map(|n| size(&m, n)).collect();

@@ -13,6 +13,11 @@
 //!
 //! Closed-form references of the homogeneous flows are in [`steady_shear`] and [`oldroyd_b_startup`].
 
+#![allow(
+    clippy::wildcard_enum_match_arm,
+    reason = "the model matches pick the one model with an extra term; every other model takes the same arm"
+)]
+
 use crate::field::{ScalarField, VectorField};
 use crate::geometry::FvGeometry;
 use crate::gradient::green_gauss;
@@ -56,7 +61,7 @@ fn add(a: &M3, b: &M3) -> M3 {
 }
 fn scale(a: &M3, s: f64) -> M3 {
     let mut r = *a;
-    for row in r.iter_mut() {
+    for row in &mut r {
         for v in row.iter_mut() {
             *v *= s;
         }
@@ -538,7 +543,7 @@ impl ViscoelasticSolver {
                 eig_sym(&to_conformation(self.form, s))
                     .0
                     .iter()
-                    .cloned()
+                    .copied()
                     .fold(f64::INFINITY, f64::min)
             })
             .fold(f64::INFINITY, f64::min)
@@ -599,7 +604,10 @@ impl ViscoelasticSolver {
                 continue;
             }
             let o = own[f];
-            if partner[f] != usize::MAX {
+            if partner[f] == usize::MAX {
+                let du = [0, 1, 2].map(|k| bu[f - g.n_internal][k] - u.values[o][k]);
+                push(o, 1.0, &tau[o], sf[f], du, g.lap_coeff[f]);
+            } else {
                 let q = partner[f];
                 let mut tf = [[0.0; 3]; 3];
                 for i in 0..3 {
@@ -609,9 +617,6 @@ impl ViscoelasticSolver {
                 }
                 let du = [0, 1, 2].map(|k| u.values[q][k] - u.values[o][k]);
                 push(o, 1.0, &tf, sf[f], du, 0.5 * g.lap_coeff[f]);
-            } else {
-                let du = [0, 1, 2].map(|k| bu[f - g.n_internal][k] - u.values[o][k]);
-                push(o, 1.0, &tau[o], sf[f], du, g.lap_coeff[f]);
             }
         }
         for c in 0..n {

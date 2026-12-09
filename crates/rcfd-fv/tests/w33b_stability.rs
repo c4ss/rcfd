@@ -14,21 +14,15 @@ use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
 use rcfd_fv::{FixedValue, FvGeometry, ScalarField, VectorField};
 use rcfd_mesh::gen::{box_2d_graded, cavity_2d, Grading};
 use std::sync::Arc;
+mod consistent_common;
+use consistent_common::*;
+use rcfd_fv::pimple::Algorithm;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Mesh {
     Uniform,
     Graded,
 }
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Alg {
-    Piso,
-    Pimple2,
-    Pimple4,
-}
-
-const T_END: f64 = 10.0;
 
 type Tweak<'a> = &'a dyn Fn(&mut PimpleSettings);
 
@@ -52,16 +46,13 @@ fn setup(
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
     match mesh {
         Mesh::Uniform => {
-            u.set_bc(&geom, "lid", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))
-                .unwrap();
-            u.set_bc(&geom, "walls", Box::new(FixedValue::vector([0.0; 3])))
-                .unwrap();
+            u.set_bc(&geom, "lid", FixedValue::vector([1.0, 0.0, 0.0])).unwrap();
+            u.set_bc(&geom, "walls", FixedValue::vector([0.0; 3])).unwrap();
         }
         Mesh::Graded => {
-            u.set_bc(&geom, lid, Box::new(FixedValue::vector([1.0, 0.0, 0.0])))
-                .unwrap();
+            u.set_bc(&geom, lid, FixedValue::vector([1.0, 0.0, 0.0])).unwrap();
             for w in ["xmin", "xmax", "ymin"] {
-                u.set_bc(&geom, w, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+                u.set_bc(&geom, w, FixedValue::vector([0.0; 3])).unwrap();
             }
         }
     }
@@ -187,20 +178,6 @@ fn line(id: &str, mesh: Mesh, re: f64, alg: Alg, scheme: TimeScheme, co_t: f64, 
     );
 }
 
-fn required_co(alg: Alg) -> &'static [f64] {
-    match alg {
-        Alg::Piso => &[0.25, 0.5, 1.0],
-        _ => &[0.5, 1.0, 2.0, 4.0],
-    }
-}
-
-fn scan_co(alg: Alg) -> &'static [f64] {
-    match alg {
-        Alg::Piso => &[2.0, 4.0, 8.0],
-        _ => &[8.0, 16.0],
-    }
-}
-
 fn run_set(
     id: &str,
     mesh: Mesh,
@@ -315,7 +292,13 @@ fn s3_scan_above_required() {
 fn x8_pimple2_variants() {
     let variants: [(&str, Tweak); 2] = [
         ("a n_correctors=2", &|st: &mut PimpleSettings| st.n_correctors = 2),
-        ("b n_outer=3", &|st: &mut PimpleSettings| st.n_outer = 3),
+        ("b n_outer=3", &|st: &mut PimpleSettings| {
+            st.algorithm = Algorithm::Pimple {
+                n_outer: 3,
+                alpha_u: 0.8,
+                alpha_p: 0.5,
+            }
+        }),
     ];
     for (name, tweak) in variants {
         for mesh in [Mesh::Uniform, Mesh::Graded] {

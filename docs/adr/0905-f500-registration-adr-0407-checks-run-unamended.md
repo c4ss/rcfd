@@ -7,7 +7,7 @@ the addenda at the end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f500-rotating-cyclic-sector-unamended.md` ([the brief](briefs/f500-rotating-cyclic-sector-unamended.md))
-and follows `docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch
+and follows `docs/process/agent-rules.md` (the rules), version 6. Branch
 `f500-rotating-cyclic-sector-unamended`, at the brief's commit 874569a4 (equal to `origin/main` when this was written).
 Scratch folder `E:/projects/cfd/w49i-work/f500-rotating-cyclic-sector-unamended-scratch`. This is a further registration
 of roadmap item F-500; its parent is
@@ -47,7 +47,7 @@ script `w49i-work/f500-scratch/mutate.py` (the exact texts of M1 to M7, reused b
 `crates/rcfd-fem/src/gyro.rs` (lines 835 to 870) and `crates/rcfd-fem/src/rotating/whirl.rs` (its own `count_below` at line
 694), and the pair-count checks of `si_rotating_odd_index.rs` (lines 380 to 560) and `si_rotating_whirl_sector_state.rs`
 (lines 360 to 410), to see whether any test on main sees M3: none does (those tests count through the whirl path, not
-through `RotatingSector::modes`); the tolerance table [tolerances.md](../process/tolerances.md); ADR 0403 lines 37 to 43 and
+through `RotatingSector::modes`); the tolerance table tolerances.md; ADR 0403 lines 37 to 43 and
 291 (the tracking limit 0.9 of F-396's acceptance, the crossing limit `1e-2` of A7); the roadmap entry of F-500 (by a
 script). No `*.mutation.patch` is committed beside `si_rotating_cyclic.rs`, so one is committed by this work (rule 16).
 

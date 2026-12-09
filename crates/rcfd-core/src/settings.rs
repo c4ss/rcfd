@@ -84,12 +84,12 @@ pub struct Schema {
     pub kind: Kind,
     /// Human readable documentation.
     pub doc: String,
-    /// An optional object field (ADR 0155, [`Schema::optional`]): absent from the data until a value inside it is set.
+    /// An optional object field ([`Schema::optional`]): absent from the data until a value inside it is set.
     pub optional: bool,
     /// Display unit for clients (`x-rcfd-unit`, [`Schema::unit`]); never used to convert a value.
     pub unit: Option<String>,
     /// As a field of an object: left out of [`SettingsTree::content_hash`] while its value equals its default, so that adding
-    /// the field to a schema leaves the hash of all earlier data unchanged (ADR 0156 D6). Default `false`.
+    /// the field to a schema leaves the hash of all earlier data unchanged. Default `false`.
     pub hash_omit_default: bool,
 }
 
@@ -138,7 +138,7 @@ impl Schema {
         );
         Self::of(Kind::Enum {
             default: default.into(),
-            allowed: allowed.iter().map(|s| s.to_string()).collect(),
+            allowed: allowed.iter().map(|s| (*s).to_string()).collect(),
         })
     }
     /// List of items.
@@ -158,13 +158,23 @@ impl Schema {
         Self::of(Kind::Command(args))
     }
     /// Add a field to an object (or command) schema.
+    #[allow(
+        clippy::panic,
+        reason = "misuse of a schema builder in a static schema definition is a programming error"
+    )]
     pub fn field(mut self, name: &str, schema: Schema) -> Self {
         match &mut self.kind {
             Kind::Object(f) | Kind::Command(f) => f.push(Field {
                 name: name.into(),
                 schema,
             }),
-            _ => panic!("field() on non-object schema"),
+            Kind::Bool { .. }
+            | Kind::Int { .. }
+            | Kind::Float { .. }
+            | Kind::Str { .. }
+            | Kind::Enum { .. }
+            | Kind::List(_)
+            | Kind::Named(_) => panic!("field() on non-object schema"),
         }
         self
     }
@@ -173,13 +183,17 @@ impl Schema {
         self.doc = d.into();
         self
     }
-    /// Leave this field out of [`SettingsTree::content_hash`] while it holds its default value (ADR 0156 D6): for a key added
+    /// Leave this field out of [`SettingsTree::content_hash`] while it holds its default value: for a key added
     /// to an existing schema, so that every earlier case keeps its hash.
     pub fn hash_omit_default(mut self) -> Self {
         self.hash_omit_default = true;
         self
     }
     /// Set bounds (in SI for floats) on an int or float.
+    #[allow(
+        clippy::panic,
+        reason = "misuse of a schema builder in a static schema definition is a programming error"
+    )]
     pub fn range(mut self, lo: f64, hi: f64) -> Self {
         match &mut self.kind {
             Kind::Float { min, max, .. } => {
@@ -190,34 +204,61 @@ impl Schema {
                 *min = Some(lo as i64);
                 *max = Some(hi as i64);
             }
-            _ => panic!("range() on non-numeric schema"),
+            Kind::Bool { .. }
+            | Kind::Str { .. }
+            | Kind::Enum { .. }
+            | Kind::List(_)
+            | Kind::Object(_)
+            | Kind::Named(_)
+            | Kind::Command(_) => panic!("range() on non-numeric schema"),
         }
         self
     }
     /// Set only a lower bound.
+    #[allow(
+        clippy::panic,
+        reason = "misuse of a schema builder in a static schema definition is a programming error"
+    )]
     pub fn at_least(mut self, lo: f64) -> Self {
         match &mut self.kind {
             Kind::Float { min, .. } => *min = Some(lo),
             Kind::Int { min, .. } => *min = Some(lo as i64),
-            _ => panic!("at_least() on non-numeric schema"),
+            Kind::Bool { .. }
+            | Kind::Str { .. }
+            | Kind::Enum { .. }
+            | Kind::List(_)
+            | Kind::Object(_)
+            | Kind::Named(_)
+            | Kind::Command(_) => panic!("at_least() on non-numeric schema"),
         }
         self
     }
     /// Declare the physical dimension of a float setting (value stored in SI).
+    #[allow(
+        clippy::panic,
+        reason = "misuse of a schema builder in a static schema definition is a programming error"
+    )]
     pub fn dim(mut self, d: Dimension) -> Self {
         match &mut self.kind {
             Kind::Float { dim, .. } => *dim = Some(d),
-            _ => panic!("dim() on non-float schema"),
+            Kind::Bool { .. }
+            | Kind::Int { .. }
+            | Kind::Str { .. }
+            | Kind::Enum { .. }
+            | Kind::List(_)
+            | Kind::Object(_)
+            | Kind::Named(_)
+            | Kind::Command(_) => panic!("dim() on non-float schema"),
         }
         self
     }
 
-    /// Make an object an optional field of its parent object (ADR 0155): a parent left without it in the input keeps
+    /// Make an object an optional field of its parent object: a parent left without it in the input keeps
     /// it out of its data (so a schema that gains an optional field serialises and hashes every existing input as
     /// before); [`SettingsTree::get`] of a path into an absent optional object gives the schema defaults, and
     /// [`SettingsTree::set`] of a path into it creates the object with its defaults first. Exported to the JSON Schema
     /// as `"x-rcfd-optional": true`, left out of the parent's `required`. A collection of named objects may be optional
-    /// in the same way (F-1029, ADR 1021 D2): absent from the data until an entry is set, read as `{}` while absent.
+    /// in the same way: absent from the data until an entry is set, read as `{}` while absent.
     pub fn optional(mut self) -> Self {
         assert!(
             matches!(self.kind, Kind::Object(_) | Kind::Named(_)),
@@ -228,7 +269,7 @@ impl Schema {
     }
 
     /// A display unit for clients (`"x-rcfd-unit"` in the JSON Schema), for a value without an SI dimension (degrees)
-    /// or a list; the value is never converted by it (ADR 0155).
+    /// or a list; the value is never converted by it.
     pub fn unit(mut self, u: &str) -> Self {
         self.unit = Some(u.into());
         self
@@ -394,14 +435,16 @@ pub fn coerce(schema: &Schema, value: &Value, path: &str) -> Result<Value> {
     match &schema.kind {
         Kind::Bool { .. } => match value {
             Value::Bool(_) => Ok(value.clone()),
-            _ => Err(invalid(path, format!("expected boolean, got {}", value))),
+            Value::Null | Value::Number(_) | Value::String(_) | Value::Array(_) | Value::Object(_) => {
+                Err(invalid(path, format!("expected boolean, got {value}")))
+            }
         },
         Kind::Int { min, max, .. } => {
             let i = value
                 .as_i64()
-                .ok_or_else(|| invalid(path, format!("expected integer, got {}", value)))?;
+                .ok_or_else(|| invalid(path, format!("expected integer, got {value}")))?;
             if min.is_some_and(|m| i < m) || max.is_some_and(|m| i > m) {
-                return Err(invalid(path, format!("{i} outside [{:?}, {:?}]", min, max)));
+                return Err(invalid(path, format!("{i} outside [{min:?}, {max:?}]")));
             }
             Ok(json!(i))
         }
@@ -416,24 +459,26 @@ pub fn coerce(schema: &Schema, value: &Value, path: &str) -> Result<Value> {
                     let q = Quantity::parse(s).map_err(|e| invalid(path, e.to_string()))?;
                     q.expect(Dimension::NONE).map_err(|e| invalid(path, e.to_string()))?
                 }
-                _ => return Err(invalid(path, format!("expected number, got {}", value))),
+                _ => return Err(invalid(path, format!("expected number, got {value}"))),
             };
             if !x.is_finite() {
                 return Err(invalid(path, "value must be finite"));
             }
             if min.is_some_and(|m| x < m) || max.is_some_and(|m| x > m) {
-                return Err(invalid(path, format!("{x} outside [{:?}, {:?}]", min, max)));
+                return Err(invalid(path, format!("{x} outside [{min:?}, {max:?}]")));
             }
             Ok(json!(x))
         }
         Kind::Str { .. } => match value {
             Value::String(_) => Ok(value.clone()),
-            _ => Err(invalid(path, format!("expected string, got {}", value))),
+            Value::Null | Value::Bool(_) | Value::Number(_) | Value::Array(_) | Value::Object(_) => {
+                Err(invalid(path, format!("expected string, got {value}")))
+            }
         },
         Kind::Enum { allowed, .. } => match value.as_str() {
             Some(s) if allowed.iter().any(|a| a == s) => Ok(value.clone()),
-            Some(s) => Err(invalid(path, format!("'{s}' is not one of {:?}", allowed))),
-            None => Err(invalid(path, format!("expected one of {:?}", allowed))),
+            Some(s) => Err(invalid(path, format!("'{s}' is not one of {allowed:?}"))),
+            None => Err(invalid(path, format!("expected one of {allowed:?}"))),
         },
         Kind::List(item) => {
             let arr = value.as_array().ok_or_else(|| invalid(path, "expected list"))?;
@@ -477,12 +522,12 @@ pub fn coerce(schema: &Schema, value: &Value, path: &str) -> Result<Value> {
                     Some(v) => {
                         out.insert(f.name.clone(), coerce(&f.schema, v, &child)?);
                     }
-                    // an optional object the input leaves out stays out of the data (ADR 0155)
+                    // an optional object the input leaves out stays out of the data
                     None if f.schema.optional => {}
                     None => {
                         out.insert(f.name.clone(), f.schema.default_value());
                     }
-                };
+                }
             }
             Ok(Value::Object(out))
         }
@@ -510,7 +555,9 @@ pub struct SettingsTree {
 
 impl std::fmt::Debug for SettingsTree {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("SettingsTree").field("data", &self.data).finish()
+        f.debug_struct("SettingsTree")
+            .field("data", &self.data)
+            .finish_non_exhaustive()
     }
 }
 
@@ -552,19 +599,32 @@ impl SettingsTree {
     }
 
     /// Serialize to a pretty JSON string.
+    #[allow(
+        clippy::expect_used,
+        reason = "each expect states an invariant established earlier in this function"
+    )]
     pub fn to_json_string(&self) -> String {
         serde_json::to_string_pretty(&self.data).expect("settings data is always serializable")
     }
 
     /// Stable content hash of the data (FNV-1a over canonical, key-sorted JSON). Object fields whose schema has
-    /// [`Schema::hash_omit_default`] are left out while they hold their default (ADR 0156 D6); with no such field in the schema
+    /// [`Schema::hash_omit_default`] are left out while they hold their default; with no such field in the schema
     /// the hashed text is the serialised data itself.
+    #[allow(
+        clippy::expect_used,
+        reason = "each expect states an invariant established earlier in this function"
+    )]
     pub fn content_hash(&self) -> u64 {
         if !has_hash_omitted(&self.schema) {
             return fnv64(serde_json::to_string(&self.data).expect("serializable").as_bytes());
         }
         let pruned = hash_view(&self.schema, &self.data);
         fnv64(serde_json::to_string(&pruned).expect("serializable").as_bytes())
+    }
+
+    /// Short type name of the node at `path` (for UIs).
+    pub fn type_of(&self, path: &str) -> Result<&'static str> {
+        Ok(self.schema_at(path)?.type_name())
     }
 
     /// Schema node at `path` (named-object segments match any name).
@@ -577,7 +637,7 @@ impl SettingsTree {
     }
 
     /// Get the value at a dotted path (e.g. `"boundaries.inlet.velocity"`). A path into an optional object the data
-    /// does not hold reads the schema defaults (ADR 0155).
+    /// does not hold reads the schema defaults.
     pub fn get(&self, path: &str) -> Result<Value> {
         let segs = segments(path);
         let mut v = &self.data;
@@ -597,7 +657,11 @@ impl SettingsTree {
     }
 
     /// Set the value at a dotted path after validation and unit conversion. A path into an optional object the data
-    /// does not hold creates that object with its defaults first (ADR 0155).
+    /// does not hold creates that object with its defaults first.
+    #[allow(
+        clippy::needless_pass_by_value,
+        reason = "public signature kept: the caller hands the value over"
+    )]
     pub fn set(&mut self, path: &str, value: Value) -> Result<()> {
         let segs = segments(path);
         if segs.is_empty() {
@@ -630,20 +694,38 @@ impl SettingsTree {
     pub fn get_quantity(&self, path: &str) -> Result<Quantity> {
         let dim = match &self.schema_at(path)?.kind {
             Kind::Float { dim, .. } => dim.unwrap_or(Dimension::NONE),
-            _ => return Err(invalid(path, "not a float setting")),
+            Kind::Bool { .. }
+            | Kind::Int { .. }
+            | Kind::Str { .. }
+            | Kind::Enum { .. }
+            | Kind::List(_)
+            | Kind::Object(_)
+            | Kind::Named(_)
+            | Kind::Command(_) => return Err(invalid(path, "not a float setting")),
         };
         let x = self.get(path)?.as_f64().ok_or_else(|| invalid(path, "not a number"))?;
         Ok(Quantity::from_si(x, dim))
     }
 
     /// Create a named object (initialised with defaults) inside a named collection.
+    #[allow(
+        clippy::expect_used,
+        reason = "each expect states an invariant established earlier in this function"
+    )]
     pub fn add_named(&mut self, collection_path: &str, name: &str) -> Result<()> {
         if !valid_name(name) {
             return Err(invalid(collection_path, format!("invalid object name '{name}'")));
         }
         let item_default = match &self.schema_at(collection_path)?.kind {
             Kind::Named(item) => item.default_value(),
-            _ => return Err(invalid(collection_path, "not a named-object collection")),
+            Kind::Bool { .. }
+            | Kind::Int { .. }
+            | Kind::Float { .. }
+            | Kind::Str { .. }
+            | Kind::Enum { .. }
+            | Kind::List(_)
+            | Kind::Object(_)
+            | Kind::Command(_) => return Err(invalid(collection_path, "not a named-object collection")),
         };
         let mut coll = self.get(collection_path)?;
         let obj = coll.as_object_mut().expect("named collection is an object");
@@ -670,7 +752,9 @@ impl SettingsTree {
     pub fn names(&self, collection_path: &str) -> Result<Vec<String>> {
         match self.get(collection_path)? {
             Value::Object(m) => Ok(m.keys().cloned().collect()),
-            _ => Err(invalid(collection_path, "not a collection")),
+            Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) | Value::Array(_) => {
+                Err(invalid(collection_path, "not a collection"))
+            }
         }
     }
 
@@ -678,7 +762,14 @@ impl SettingsTree {
     pub fn allowed_values(&self, path: &str) -> Result<Vec<String>> {
         match &self.schema_at(path)?.kind {
             Kind::Enum { allowed, .. } => Ok(allowed.clone()),
-            _ => Err(invalid(path, "not an enum setting")),
+            Kind::Bool { .. }
+            | Kind::Int { .. }
+            | Kind::Float { .. }
+            | Kind::Str { .. }
+            | Kind::List(_)
+            | Kind::Object(_)
+            | Kind::Named(_)
+            | Kind::Command(_) => Err(invalid(path, "not an enum setting")),
         }
     }
 
@@ -687,13 +778,14 @@ impl SettingsTree {
         match &self.schema_at(path)?.kind {
             Kind::Object(f) => Ok(f.iter().map(|f| f.name.clone()).collect()),
             Kind::Named(_) => self.names(path),
-            _ => Ok(vec![]),
+            Kind::Bool { .. }
+            | Kind::Int { .. }
+            | Kind::Float { .. }
+            | Kind::Str { .. }
+            | Kind::Enum { .. }
+            | Kind::List(_)
+            | Kind::Command(_) => Ok(vec![]),
         }
-    }
-
-    /// Short type name of the node at `path` (for UIs).
-    pub fn type_of(&self, path: &str) -> Result<&'static str> {
-        Ok(self.schema_at(path)?.type_name())
     }
 
     /// Register a handler for the command at schema path `pattern`, where
@@ -721,7 +813,14 @@ impl SettingsTree {
         }
         let arg_fields = match &s.kind {
             Kind::Command(a) => a.clone(),
-            _ => return Err(invalid(path, "not a command")),
+            Kind::Bool { .. }
+            | Kind::Int { .. }
+            | Kind::Float { .. }
+            | Kind::Str { .. }
+            | Kind::Enum { .. }
+            | Kind::List(_)
+            | Kind::Object(_)
+            | Kind::Named(_) => return Err(invalid(path, "not a command")),
         };
         let arg_schema = Schema::of(Kind::Object(arg_fields));
         let empty = json!({});
@@ -756,14 +855,19 @@ fn defaults_at(s: &Schema, rest: &[&str], path: &str) -> Result<Value> {
     Ok(v)
 }
 
-/// True when a field anywhere below `s` has [`Schema::hash_omit_default`] (ADR 0156 D6).
+/// True when a field anywhere below `s` has [`Schema::hash_omit_default`].
 fn has_hash_omitted(s: &Schema) -> bool {
     match &s.kind {
         Kind::Object(fields) => fields
             .iter()
             .any(|f| f.schema.hash_omit_default || has_hash_omitted(&f.schema)),
         Kind::Named(item) | Kind::List(item) => has_hash_omitted(item),
-        _ => false,
+        Kind::Bool { .. }
+        | Kind::Int { .. }
+        | Kind::Float { .. }
+        | Kind::Str { .. }
+        | Kind::Enum { .. }
+        | Kind::Command(_) => false,
     }
 }
 
@@ -800,7 +904,12 @@ fn child_schema<'a>(s: &'a Schema, seg: &str) -> Option<&'a Schema> {
         Kind::Object(f) => f.iter().find(|f| f.name == seg).map(|f| &f.schema),
         Kind::Named(item) => Some(item),
         Kind::List(item) => seg.parse::<usize>().ok().map(|_| &**item),
-        _ => None,
+        Kind::Bool { .. }
+        | Kind::Int { .. }
+        | Kind::Float { .. }
+        | Kind::Str { .. }
+        | Kind::Enum { .. }
+        | Kind::Command(_) => None,
     }
 }
 
@@ -808,7 +917,7 @@ fn child_value<'a>(v: &'a Value, seg: &str) -> Option<&'a Value> {
     match v {
         Value::Object(m) => m.get(seg),
         Value::Array(a) => seg.parse::<usize>().ok().and_then(|i| a.get(i)),
-        _ => None,
+        Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => None,
     }
 }
 
@@ -816,7 +925,7 @@ fn child_value_mut<'a>(v: &'a mut Value, seg: &str) -> Option<&'a mut Value> {
     match v {
         Value::Object(m) => m.get_mut(seg),
         Value::Array(a) => seg.parse::<usize>().ok().and_then(|i| a.get_mut(i)),
-        _ => None,
+        Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => None,
     }
 }
 
@@ -1011,7 +1120,7 @@ mod tests {
         assert!(SettingsTree::from_json(sample_schema(), &bad).is_err());
     }
 
-    /// ADR 0156 D6: a field added with `hash_omit_default` leaves the hash of data without it unchanged while it holds its
+    /// a field added with `hash_omit_default` leaves the hash of data without it unchanged while it holds its
     /// default (also inside named objects), changes it at any other value, and is still a normal key everywhere else.
     #[test]
     fn hash_omitted_default_leaves_earlier_hashes_unchanged() {
@@ -1019,7 +1128,7 @@ mod tests {
             let Kind::Object(mut fields) = s.kind else {
                 unreachable!()
             };
-            for f in fields.iter_mut() {
+            for f in &mut fields {
                 if f.name == "solver" {
                     f.schema = f.schema.clone().field(
                         "mode",
@@ -1091,7 +1200,7 @@ mod tests {
         assert_eq!(errs.len(), 3, "{errs:?}");
     }
 
-    /// ADR 0155: an optional object stays out of the data until a value inside it is set, so a schema that gains one
+    /// an optional object stays out of the data until a value inside it is set, so a schema that gains one
     /// keeps the data, text and hash of every input without it; `get` reads its defaults; `set` creates it; the JSON
     /// Schema marks it and does not require it.
     #[test]

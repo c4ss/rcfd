@@ -104,7 +104,7 @@ fn d1_the_store_of_every_non_adaptive_shipped_case_is_unchanged() {
     let mut measured = Vec::new();
     for (i, (rel, path)) in f834::shipped("toml").iter().enumerate() {
         let (case, _) = planned(rel, path);
-        if case.tree.get("mesh").ok().is_some_and(|m| m.get("adapt").is_some()) {
+        if case.tree().get("mesh").ok().is_some_and(|m| m.get("adapt").is_some()) {
             continue;
         }
         let dir = tmp.join(format!("run{i}"));
@@ -117,8 +117,8 @@ fn d1_the_store_of_every_non_adaptive_shipped_case_is_unchanged() {
             ..Default::default()
         };
         drive(&Mutex::new(sim), &opts, &|| false, &mut |_| {});
-        let store = std::fs::read(dir.join("fields").join(rcfd_tsstore::STORE_FILE)).unwrap();
-        let index = std::fs::read(dir.join("fields").join(rcfd_tsstore::INDEX_FILE)).unwrap();
+        let store = std::fs::read(dir.join("fields").join(rcfd_io::tsstore::STORE_FILE)).unwrap();
+        let index = std::fs::read(dir.join("fields").join(rcfd_io::tsstore::INDEX_FILE)).unwrap();
         let (hs, hi) = (f834::fnv(&store), f834::fnv(&index));
         eprintln!("D1 (\"{rel}\", 0x{hs:016x}, 0x{hi:016x}),");
         measured.push((rel.clone(), hs, hi));
@@ -147,7 +147,7 @@ fn sf2_every_shipped_case_writes_a_readable_store() {
         let warns = store_warnings(&events);
         assert!(warns.is_empty(), "{rel}: {warns:?}");
         let store = dir.join("fields");
-        let mut r = rcfd_tsstore::Reader::open(&store).unwrap_or_else(|e| panic!("{rel}: {e}"));
+        let mut r = rcfd_io::tsstore::Reader::open(&store).unwrap_or_else(|e| panic!("{rel}: {e}"));
         let n = r.snapshots().len();
         let steps: Vec<u64> = r.snapshots().iter().map(|s| s.step).collect();
         let mut names = Vec::new();
@@ -196,6 +196,6 @@ fn sf2_every_shipped_case_writes_a_readable_store() {
         dir.join("fields/store.rts").exists()
     );
     assert!(warns.iter().any(|w| w.contains("field store disabled")));
-    assert!(!dir.join("fields").join(rcfd_tsstore::STORE_FILE).exists());
+    assert!(!dir.join("fields").join(rcfd_io::tsstore::STORE_FILE).exists());
     let _ = std::fs::remove_dir_all(&tmp);
 }

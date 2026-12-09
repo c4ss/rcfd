@@ -6,9 +6,11 @@
 //! variant. Uses only API that existed at 4abff5fe; the expected digests were printed by this file run on the unchanged base
 //! 4abff5fe (`f422-scratch/b0-base.log`) and written into `EXPECTED` before any library code of F-422.
 
+mod common;
+use common::{digest, digest_bytes, steel};
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10};
-use rcfd_fem::element::{element_for, ElementState};
+use rcfd_fem::element::ElementState;
 use rcfd_fem::hex20::upgrade_to_hex20;
 use rcfd_fem::material::PointContext;
 use rcfd_fem::material::PronyTerm;
@@ -34,24 +36,6 @@ const EXPECTED: Option<[(&str, u64); 11]> = Some([
     ("solve_static cantilever", 0xe157_f0b0_37ae_1575),
     ("Viscoelastic refusal", 0xb63a_b71d_2b5a_b342),
 ]);
-
-/// FNV-1a 64 over the little-endian bytes of the bits of each value.
-fn digest(v: &[f64]) -> u64 {
-    digest_bytes(v.iter().flat_map(|x| x.to_bits().to_le_bytes()))
-}
-
-fn digest_bytes<I: IntoIterator<Item = u8>>(bytes: I) -> u64 {
-    let mut h: u64 = 0xCBF2_9CE4_8422_2325;
-    for b in bytes {
-        h ^= u64::from(b);
-        h = h.wrapping_mul(0x0000_0100_0000_01B3);
-    }
-    h
-}
-
-fn steel() -> Material {
-    Material::isotropic_elastic(2.0e11, 0.3, 7850.0, 0.0).unwrap()
-}
 
 /// Every value of a nonlinear result, in a fixed order: displacement, reactions, then per increment the load factor, the
 /// halvings, the residuals and the energies, then the state values.
@@ -223,8 +207,8 @@ fn b0_default_bits() {
     })
     .collect();
     let ue: Vec<f64> = (0..24).map(|_| 2e-3 * (2.0 * uniform(&mut seed) - 1.0)).collect();
-    let el = element_for(ElementKind::Hex8);
-    let st = ElementState::empty();
+    let el = ElementKind::Hex8;
+    let st = ElementState::default();
     got.push((
         "Hex8 element_internal_force",
         digest(&element_internal_force(el, &x, &steel(), &ue, &st).unwrap()),
@@ -354,8 +338,8 @@ fn b0_default_bits_after_f410() {
     })
     .collect();
     let ue: Vec<f64> = (0..24).map(|_| 2e-3 * (2.0 * uniform(&mut seed) - 1.0)).collect();
-    let el = element_for(ElementKind::Hex8);
-    let st = ElementState::empty();
+    let el = ElementKind::Hex8;
+    let st = ElementState::default();
     got.push((
         "Hex8 element_internal_force",
         digest(&element_internal_force(el, &x, &steel(), &ue, &st).unwrap()),

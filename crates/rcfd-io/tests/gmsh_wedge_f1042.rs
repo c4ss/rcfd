@@ -6,7 +6,7 @@
 //! and `met` or `MISSED` per row before its one assertion.
 
 use rcfd_core::vec3::Vec3;
-use rcfd_fem::convert::{from_mesh_with, ConvertOptions};
+use rcfd_fem::convert::{from_mesh, ConvertOptions};
 use rcfd_fem::wedge::upgrade_to_wedge15;
 use rcfd_fem::{ElementKind, SolidMesh};
 use rcfd_io::gmsh;
@@ -64,7 +64,7 @@ fn r1_prism_files_read_as_wedge6() {
         "prism_v4.1_bin.msh",
     ] {
         let flow = gmsh::read_file(data(file)).unwrap();
-        let m = match from_mesh_with(&flow, &prisms()) {
+        let m = match from_mesh(&flow, &prisms()) {
             Ok(m) => m,
             Err(e) => {
                 c.holds(&format!("R1 {file}"), false, &format!("refused: {e}"));
@@ -151,7 +151,7 @@ fn r2_gmsh_wedge_files() {
     let none = SolidImportOptions::default();
     // The Wedge6 file against from_mesh_with of its flow mesh.
     let w6_file = data("gmsh_f1042_wedge6_v4.1.msh");
-    let old = from_mesh_with(&gmsh::read_file(&w6_file).unwrap(), &prisms()).unwrap();
+    let old = from_mesh(&gmsh::read_file(&w6_file).unwrap(), &prisms()).unwrap();
     let new = gmsh_solid::read_file_with_prisms(&w6_file, &none).map(|x| x.0);
     let ok = new.as_ref().is_ok_and(|n| equal(n, &old));
     c.holds(
@@ -386,7 +386,7 @@ fn r3_pyramids_refused_with_ids_and_count() {
     );
     // 2. A cube of 6 pyramids about its centre, from_mesh_with.
     let flow = gmsh::read_bytes(&pyramid_cube()).unwrap();
-    let got = from_mesh_with(&flow, &prisms()).map(|_| ());
+    let got = from_mesh(&flow, &prisms()).map(|_| ());
     let msg = got.as_ref().err().map(|e| e.to_string()).unwrap_or_default();
     c.holds(
         "R3 cube of 6 pyramids, from_mesh_with",
@@ -403,7 +403,7 @@ fn r3_pyramids_refused_with_ids_and_count() {
     );
     // 4. Negative control: a prism and a hexahedron in one mesh, the mixed refusal.
     let flow = gmsh::read_bytes(&prism_and_hexahedron()).unwrap();
-    let got = from_mesh_with(&flow, &prisms()).map(|_| ());
+    let got = from_mesh(&flow, &prisms()).map(|_| ());
     let msg = got.as_ref().err().map(|e| format!("{e:?}")).unwrap_or_default();
     c.holds(
         "R3 prism and hexahedron, from_mesh_with",

@@ -1,18 +1,18 @@
-// The line drawing of the residual and monitor plots (F-811) on three.js: WebGPURenderer, which falls back to WebGL2 by
-// itself where WebGPU is missing (PRODUCT.md, Stack; ADR 0801 addendum 4). One orthographic camera maps the plot range
+// The line drawing of the residual and monitor plots on three.js: WebGPURenderer, which falls back to WebGL2 by
+// itself where WebGPU is missing. One orthographic camera maps the plot range
 // onto the canvas; each series is one LineSegments2 of fat, optionally dashed segments whose instance buffers grow in
-// place, so an increment of a live run uploads only its new segments (G21). Text (ticks, names, values) is not drawn
+// place, so an increment of a live run uploads only its new segments. Text (ticks, names, values) is not drawn
 // here: it is HTML beside the canvas, in Archivo with tabular figures, and reaches assistive technology.
 //
 // What is drawn is exactly the samples: consecutive drawable samples are joined by a straight segment; a sample that
 // cannot be drawn (see range.ts) breaks the line there and is counted; a drawable sample between two that cannot is a
-// dot. Nothing is smoothed, thinned or clamped (G3).
+// dot. Nothing is smoothed, thinned or clamped.
 //
 // The GPU holds 32-bit floats. So that every finite f64 a plot draws lands where it belongs (a monitor value of 1e300, a
 // residual of 1e-320, an abscissa of 1e9 s with steps of 1e-3 s), the buffers hold coordinates in a frame: (v - origin)
 // / span, with the origin and span of what was drawn when the frame was set. When the data outgrows the frame a
 // thousandfold, the frame is set again and every segment is written again from the f64 samples.
-import { Color, InstancedInterleavedBuffer, InterleavedBufferAttribute, Line2NodeMaterial, OrthographicCamera, Scene, WebGPURenderer } from 'three/webgpu';
+import { Color, InstancedInterleavedBuffer, InterleavedBufferAttribute, Line2NodeMaterial, OrthographicCamera, Scene, WebGPUBackend, WebGPURenderer } from 'three/webgpu';
 import { LineSegments2 } from 'three/addons/lines/webgpu/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { Extent } from './range.js';
@@ -75,7 +75,7 @@ interface Track {
   distBuffer: InstancedInterleavedBuffer | null;
 }
 
-export interface PlotRange {
+interface PlotRange {
   readonly xlo: number;
   readonly xhi: number;
   readonly ylo: number;
@@ -94,7 +94,7 @@ export class LinePlot {
   private frame: Frame | null = null;
   private frameId = 0;
   private disposed = false;
-  /** F-818: stops following the theme. */
+  /** Stops following the theme. */
   private unTheme: (() => void) | null = null;
   /** Times the frame was set (for the dev route and the tests). */
   reframes = 0;
@@ -111,20 +111,20 @@ export class LinePlot {
     const r = new WebGPURenderer({ canvas: this.canvas, antialias: true, alpha: false });
     r.setClearColor(new Color(roleHex('ground')), 1);
     await r.init();
-    drawOnDemand(r); // F-817b: three's own frame loop stops at rest (a draw is asked for by requestDraw)
+    drawOnDemand(r); // Three's own frame loop stops at rest (a draw is asked for by requestDraw)
     if (this.disposed) {
-      r.dispose();
+      void r.dispose();
       throw new Error('disposed');
     }
     this.renderer = r;
-    // F-818: a theme change recolours the ground and every line, and draws once
+    // A theme change recolours the ground and every line, and draws once
     this.unTheme = onThemeChange(() => {
       r.setClearColor(new Color(roleHex('ground')), 1);
       for (const t of this.tracks.values()) t.material.color.set(roleHex(t.style.role));
       this.requestDraw();
     });
     this.resize(this.width, this.height, this.dpr);
-    return (r.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'WebGPU' : 'WebGL2';
+    return r.backend instanceof WebGPUBackend ? 'WebGPU' : 'WebGL2';
   }
 
   /** The canvas size in CSS pixels and the device pixel ratio. */
@@ -214,7 +214,7 @@ export class LinePlot {
     this.unTheme = null;
     if (this.frameId) cancelAnimationFrame(this.frameId);
     for (const name of [...this.tracks.keys()]) this.drop(name);
-    this.renderer?.dispose();
+    void this.renderer?.dispose();
     this.renderer = null;
   }
 
@@ -277,7 +277,7 @@ export class LinePlot {
 
   private track(name: string, data: SeriesData, style: LineStyle): Track {
     const dashed = style.dash.length === 2;
-    const material = new Line2NodeMaterial({ color: new Color(roleHex(style.role)), worldUnits: false, dashed } as ConstructorParameters<typeof Line2NodeMaterial>[0]);
+    const material = new Line2NodeMaterial({ color: new Color(roleHex(style.role)), worldUnits: false, dashed });
     this.styleMaterial(material, style);
     const geometry = new LineSegmentsGeometry();
     const t: Track = {
@@ -416,11 +416,13 @@ export class LinePlot {
       const rescaled = t.distSx !== sx || t.distSy !== sy;
       const start = rescaled ? 0 : t.distCount;
       if (start === t.count) continue;
-      const period = (t.style.dash[0]! + t.style.dash[1]!) * this.dpr;
-      let acc = start === 0 ? 0 : t.dist[start * 2 - 1]!;
+      const [on = 0, off = 0] = t.style.dash;
+      const period = (on + off) * this.dpr;
+      const seg = (i: number) => t.segs[i] ?? 0;
+      let acc = start === 0 ? 0 : (t.dist[start * 2 - 1] ?? 0);
       for (let k = start; k < t.count; k++) {
         const o = k * 6;
-        const len = Math.hypot((t.segs[o + 3]! - t.segs[o]!) * sx, (t.segs[o + 4]! - t.segs[o + 1]!) * sy);
+        const len = Math.hypot((seg(o + 3) - seg(o)) * sx, (seg(o + 4) - seg(o + 1)) * sy);
         // the pattern runs along the line in device pixels; a segment under half a pixel (a dot) starts a dash, so it
         // never falls into a gap
         if (len < 0.5) acc = Math.ceil(acc / period) * period;

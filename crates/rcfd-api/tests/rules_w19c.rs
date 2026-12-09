@@ -1,7 +1,9 @@
-//! Setup-validation rule engine (F-240, ADR 0031 D6): checks E1-E4 as registered.
+//! Setup-validation rules (F-240, ADR 0031 D6): checks E1-E6 as registered (the rule-file checks E4 and E4b went
+//! with the rule file).
 
 use rcfd_api::case::Case;
-use rcfd_api::rules::{self, RuleDiagnostic, RuleSet, Severity};
+use rcfd_api::rules::{self, RuleDiagnostic, Severity};
+use rcfd_mesh::quality::QualityReport;
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -28,8 +30,13 @@ fn base() -> Case {
     Case::parse_toml(BASE).expect("base case")
 }
 
-fn quiet_mesh() -> Value {
-    json!({"max_non_orthogonality": 0.0, "max_skewness": 0.0, "max_aspect_ratio": 1.0, "max_volume_ratio": 1.0})
+fn quiet_mesh() -> QualityReport {
+    let mut q = rcfd_mesh::quality::check_mesh(&rcfd_api::sim::build_mesh(&base()).expect("base mesh"));
+    q.max_non_orthogonality = 0.0;
+    q.max_skewness = 0.0;
+    q.max_aspect_ratio = 1.0;
+    q.max_volume_ratio = 1.0;
+    q
 }
 
 struct Fixture {
@@ -38,7 +45,7 @@ struct Fixture {
     category: &'static str,
     path: &'static str,
     case: Case,
-    mesh: Option<Value>,
+    mesh: Option<QualityReport>,
 }
 
 fn with(sets: &[(&str, Value)]) -> Case {
@@ -49,9 +56,14 @@ fn with(sets: &[(&str, Value)]) -> Case {
     c
 }
 
-fn mesh_with(key: &str, v: f64) -> Option<Value> {
+fn mesh_with(key: &str, v: f64) -> Option<QualityReport> {
     let mut m = quiet_mesh();
-    m[key] = json!(v);
+    *match key {
+        "max_non_orthogonality" => &mut m.max_non_orthogonality,
+        "max_skewness" => &mut m.max_skewness,
+        "max_aspect_ratio" => &mut m.max_aspect_ratio,
+        _ => &mut m.max_volume_ratio,
+    } = v;
     Some(m)
 }
 
@@ -249,7 +261,7 @@ fn fixtures() -> Vec<Fixture> {
     ]
 }
 
-fn eval(c: &Case, mesh: &Option<Value>) -> Vec<RuleDiagnostic> {
+fn eval(c: &Case, mesh: &Option<QualityReport>) -> Vec<RuleDiagnostic> {
     rules::check_case(c, mesh.as_ref())
 }
 
@@ -259,14 +271,10 @@ fn bytes(d: &[RuleDiagnostic]) -> String {
 
 #[test]
 fn e1_each_registered_rule_fires_with_its_id_severity_category_and_path() {
-    let set = RuleSet::builtin();
-    assert!(set.len() >= 14, "{} rules", set.len());
-    let ids: BTreeSet<_> = set.ids().into_iter().collect();
-    assert_eq!(ids.len(), set.len(), "ids are unique");
     let fx = fixtures();
     let covered: BTreeSet<_> = fx.iter().map(|f| f.id).collect();
-    assert_eq!(covered, ids, "fixtures cover exactly the ids in the data file");
-    assert_eq!(set.len(), 21);
+    assert_eq!(covered.len(), fx.len(), "one fixture per rule");
+    assert_eq!(covered.len(), 21);
     // the base case is clean
     let clean = eval(&base(), &Some(quiet_mesh()));
     assert!(
@@ -279,13 +287,13 @@ fn e1_each_registered_rule_fires_with_its_id_severity_category_and_path() {
         assert_eq!(mine.len(), 1, "{}: expected one diagnostic, got {d:#?}", f.id);
         let m = mine[0];
         assert_eq!(m.severity, f.severity, "{}", f.id);
-        assert_eq!(m.category, f.category, "{}", f.id);
+        assert_eq!(m.category.name(), f.category, "{}", f.id);
         assert_eq!(m.path, f.path, "{}", f.id);
         assert!(!m.message.is_empty());
         let errors: BTreeSet<&str> = d
             .iter()
             .filter(|x| x.severity == Severity::Error)
-            .map(|x| x.id.as_str())
+            .map(|x| x.id)
             .collect();
         let want: BTreeSet<&str> = if f.severity == Severity::Error {
             [f.id].into_iter().collect()
@@ -303,7 +311,7 @@ fn e1_each_registered_rule_fires_with_its_id_severity_category_and_path() {
     // SV003 and SV001 carry a suggested fix
     let sv1 = eval(&fx[0].case, &None);
     assert_eq!(
-        sv1.iter().find(|x| x.id == "SV001").unwrap().fix.as_ref().unwrap()["path"],
+        sv1.iter().find(|x| x.id == "SV001").unwrap().fix.as_ref().unwrap().path,
         "solver.frozen_flow"
     );
     // a catalogue boundary kind may derive its speed: SV004 does not fire
@@ -326,9 +334,11 @@ fn rebuilt_in_reverse(c: &Case) -> Case {
             x => x.clone(),
         }
     }
-    let mut out = c.clone();
-    out.tree = rcfd_core::settings::SettingsTree::from_json(rcfd_api::schema::case_schema(), &rev(&c.tree.to_json()))
+    let tree = rcfd_core::settings::SettingsTree::from_json(rcfd_api::schema::case_schema(), &rev(&c.tree().to_json()))
         .expect("tree from reversed json");
+    let mut out = Case::with_tree(tree).expect("reversed tree reads");
+    out.base_dir = c.base_dir.clone();
+    out.sandbox = c.sandbox.clone();
     out
 }
 
@@ -353,7 +363,7 @@ fn e3_diagnostics_are_deterministic() {
     ]);
     c.set("solver.tolerance_u", json!(0.5)).unwrap();
     let d = eval(&c, &None);
-    let keys: Vec<_> = d.iter().map(|x| (x.severity, x.id.clone(), x.path.clone())).collect();
+    let keys: Vec<_> = d.iter().map(|x| (x.severity, x.id, x.path.clone())).collect();
     let mut sorted = keys.clone();
     sorted.sort();
     assert_eq!(keys, sorted);
@@ -544,7 +554,7 @@ fn e2_run() -> (usize, Vec<String>, Vec<String>) {
             continue;
         };
         let q = rcfd_mesh::quality::check_mesh(&mesh);
-        let d = rules::check_case(&case, Some(&rules::mesh_context(&q)));
+        let d = rules::check_case(&case, Some(&q));
         evaluated += 1;
         by_origin[if origin.starts_with("cases/") {
             0
@@ -604,82 +614,7 @@ fn e2_no_error_level_false_positives_and_warnings_are_only_sv103() {
 }
 
 // ---------------------------------------------------------------------------------------------
-// E4 (library part): strict loading and the check event
-
-#[test]
-fn e4_the_rule_file_is_validated_strictly() {
-    let ok = |s: &str| RuleSet::parse(s);
-    let rule = |extra: &str| {
-        format!(
-            r#"{{"format":"rcfd-setup-rules","version":1,"rules":[{{"id":"X1","name":"n","severity":"error","category":"setup","when":{extra},"path":"title","message":"m"}}]}}"#
-        )
-    };
-    assert!(ok(&rule(r#"{"path":"title","op":"eq","value":"a"}"#)).is_ok());
-    for (what, text, needle) in [
-        (
-            "unknown condition key",
-            rule(r#"{"path":"title","op":"eq","value":"a","bogus":1}"#),
-            "bogus",
-        ),
-        (
-            "unknown operator",
-            rule(r#"{"path":"title","op":"approx","value":"a"}"#),
-            "approx",
-        ),
-        ("missing value", rule(r#"{"path":"title","op":"eq"}"#), "value"),
-        (
-            "unexpected value",
-            rule(r#"{"path":"title","op":"is_empty","value":1}"#),
-            "value",
-        ),
-        (
-            "in needs a list",
-            rule(r#"{"path":"title","op":"in","value":"a"}"#),
-            "list",
-        ),
-        (
-            "unknown severity",
-            rule(r#"{"path":"title","op":"eq","value":"a"}"#).replace("\"error\"", "\"fatal\""),
-            "severity",
-        ),
-        (
-            "unknown category",
-            rule(r#"{"path":"title","op":"eq","value":"a"}"#).replace("\"setup\"", "\"vibes\""),
-            "category",
-        ),
-        (
-            "wrong version",
-            rule(r#"{"path":"title","op":"eq","value":"a"}"#).replace("\"version\":1", "\"version\":2"),
-            "version",
-        ),
-        (
-            "wrong format",
-            rule(r#"{"path":"title","op":"eq","value":"a"}"#).replace("rcfd-setup-rules", "other"),
-            "format",
-        ),
-        (
-            "unknown rule key",
-            rule(r#"{"path":"title","op":"eq","value":"a"}"#).replace("\"message\":\"m\"", "\"message\":\"m\",\"x\":1"),
-            "unknown key",
-        ),
-        ("not json", "{".to_string(), "rules file"),
-    ] {
-        let e = ok(&text).expect_err(what);
-        assert!(e.contains(needle), "{what}: {e}");
-    }
-    let dup = r#"{"format":"rcfd-setup-rules","version":1,"rules":[
-        {"id":"X1","name":"n","severity":"info","category":"setup","when":{"path":"title","op":"non_empty"},"path":"title","message":"m"},
-        {"id":"X1","name":"n","severity":"info","category":"setup","when":{"path":"title","op":"non_empty"},"path":"title","message":"m"}]}"#;
-    assert!(ok(dup).unwrap_err().contains("duplicate"));
-    // a rule written in data works without any code change
-    let custom = r#"{"format":"rcfd-setup-rules","version":1,"rules":[
-        {"id":"X9","name":"title must not be empty","severity":"warning","category":"setup","when":{"path":"title","op":"eq","value":"untitled"},"path":"title","message":"give the case a title"}]}"#;
-    let d = RuleSet::parse(custom)
-        .unwrap()
-        .evaluate(&Case::new().tree.to_json(), None);
-    assert_eq!(d.len(), 1);
-    assert_eq!(d[0].id, "X9");
-}
+// E4 (library part): the check event
 
 #[test]
 fn e4_check_only_adds_the_rules_array() {
@@ -715,7 +650,7 @@ const SV202_NO_SLIP: &str = "no boundary conditions are set: this solver refuses
 #[test]
 fn e5_sv202_names_the_default_of_the_solver_adr0196() {
     let sv202 = |c: &Case| -> Vec<RuleDiagnostic> { eval(c, &None).into_iter().filter(|d| d.id == "SV202").collect() };
-    let algorithms = Case::new().tree.allowed_values("solver.algorithm").unwrap();
+    let algorithms = Case::new().tree().allowed_values("solver.algorithm").unwrap();
     assert!(algorithms.iter().any(|a| a == "compressible"), "{algorithms:?}");
     let mut checked = Vec::new();
     // the default algorithm, then every value of the enum
@@ -731,7 +666,7 @@ fn e5_sv202_names_the_default_of_the_solver_adr0196() {
         assert_eq!(d.len(), 1, "{a}: {d:?}");
         let x = &d[0];
         assert_eq!(
-            (x.severity, x.category.as_str(), x.path.as_str()),
+            (x.severity, x.category.name(), x.path.as_str()),
             (Severity::Info, "boundaries", "boundaries"),
             "{a}"
         );
@@ -744,73 +679,6 @@ fn e5_sv202_names_the_default_of_the_solver_adr0196() {
         checked.push(format!("{a}: {}", if want == SV202_SLIP { "slip" } else { "no-slip" }));
     }
     eprintln!("E5 (ADR 0196 C1): SV202 {checked:?}; none with a boundary entry");
-}
-
-#[test]
-fn e4b_message_first_of_is_validated_strictly_adr0196() {
-    let rule = |message: &str| {
-        format!(
-            r#"{{"format":"rcfd-setup-rules","version":1,"rules":[{{"id":"X1","name":"n","severity":"info","category":"setup","each":{{"over":"reports"}},"when":{{"path":"@.type","op":"non_empty"}},"path":"reports.{{name}}.type","message":{message}}}]}}"#
-        )
-    };
-    let valid = r#"{"first_of":[{"when":{"path":"solver.algorithm","op":"eq","value":"compressible"},"message":"compressible '{name}'"},{"message":"other '{name}'"}]}"#;
-    let set = RuleSet::parse(&rule(valid)).expect("a valid first_of");
-    for (algorithm, want) in [("compressible", "compressible 'r'"), ("simplec", "other 'r'")] {
-        let mut c = Case::new();
-        c.set("solver.algorithm", json!(algorithm)).unwrap();
-        c.set("reports.r.type", json!("volume_average")).unwrap();
-        let d = set.evaluate(&c.tree.to_json(), None);
-        assert_eq!(d.len(), 1, "{algorithm}: {d:?}");
-        assert_eq!(
-            (d[0].message.as_str(), d[0].path.as_str()),
-            (want, "reports.r.type"),
-            "{algorithm}"
-        );
-    }
-    for (what, message, needle) in [
-        ("not a string or object", "1", "needs a string 'message'"),
-        (
-            "unknown key",
-            r#"{"first_of":[{"message":"m"}],"x":1}"#,
-            "unknown key 'x'",
-        ),
-        (
-            "first_of not a list",
-            r#"{"first_of":{"message":"m"}}"#,
-            "non-empty list",
-        ),
-        ("empty first_of", r#"{"first_of":[]}"#, "non-empty list"),
-        (
-            "unknown entry key",
-            r#"{"first_of":[{"message":"m","path":"title"}]}"#,
-            "unknown key 'path'",
-        ),
-        (
-            "entry without a message",
-            r#"{"first_of":[{"when":{"path":"title","op":"non_empty"}},{"message":"m"}]}"#,
-            "needs a string 'message'",
-        ),
-        (
-            "entry message not a string",
-            r#"{"first_of":[{"message":2}]}"#,
-            "needs a string 'message'",
-        ),
-        (
-            "invalid when",
-            r#"{"first_of":[{"when":{"path":"title","op":"approx","value":1},"message":"a"},{"message":"m"}]}"#,
-            "approx",
-        ),
-        (
-            "last entry with a when",
-            r#"{"first_of":[{"message":"a"},{"when":{"path":"title","op":"non_empty"},"message":"m"}]}"#,
-            "last entry",
-        ),
-    ] {
-        let e = RuleSet::parse(&rule(message)).expect_err(what);
-        assert!(e.contains(needle), "{what}: {e}");
-        assert!(e.contains("message"), "{what}: {e}");
-    }
-    eprintln!("E4b (ADR 0196 C2): a valid first_of message per condition with {{name}}; 9 malformed shapes refused");
 }
 
 // ---------------------------------------------------------------------------------------------

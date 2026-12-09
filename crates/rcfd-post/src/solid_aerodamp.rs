@@ -40,6 +40,10 @@ fn finite_positive(what: &str, x: f64) -> Result<(), String> {
 impl Harmonic {
     /// Least-squares fit of `values` at `times` (at least three samples) by a mean, `sin(omega t)` and `cos(omega t)`.
     /// On uniform samples that cover one period the result is the discrete Fourier coefficients.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn fit(times: &[f64], values: &[f64], omega: f64) -> Result<Harmonic, String> {
         finite_positive("the frequency", omega)?;
         if times.len() != values.len() {
@@ -77,6 +81,7 @@ impl Harmonic {
     }
 
     /// Euclidean norm of the first harmonic `(in_phase, quadrature)`.
+    #[must_use]
     pub fn amplitude(&self) -> f64 {
         self.in_phase.hypot(self.quadrature)
     }
@@ -109,6 +114,7 @@ fn solve3(mut a: [[f64; 4]; 3]) -> Option<[f64; 3]> {
 /// The work of the force `values` along the motion `q0 sin(omega t)` by the periodic trapezoid rule, `sum_j Q_j q0 omega
 /// cos(omega t_j) dt` (uniform samples covering whole periods; exact for trigonometric polynomials of degree below the
 /// number of samples per period less one).
+#[must_use]
 pub fn trapezoid_work(times: &[f64], values: &[f64], q0: f64, omega: f64, dt: f64) -> f64 {
     times
         .iter()
@@ -134,32 +140,38 @@ pub struct PeriodicResponse {
 
 impl PeriodicResponse {
     /// The in-phase part read as a mass, `Q_p/(w^2 q0)`.
+    #[must_use]
     pub fn added_mass(&self) -> f64 {
         self.harmonic.in_phase / (self.omega * self.omega * self.amplitude)
     }
 
     /// The in-phase part read as a stiffness, `-Q_p/q0`.
+    #[must_use]
     pub fn added_stiffness(&self) -> f64 {
         -self.harmonic.in_phase / self.amplitude
     }
 
     /// The damping `c = -Q_q/(w q0)` (positive when the fluid takes energy from the mode).
+    #[must_use]
     pub fn damping(&self) -> f64 {
         -self.harmonic.quadrature / (self.omega * self.amplitude)
     }
 
     /// The impedance (force resisting the motion per velocity, `e^{i w t}` convention) `(c, w m_a)`: real and imaginary part.
+    #[must_use]
     pub fn impedance(&self) -> (f64, f64) {
         (self.damping(), self.omega * self.added_mass())
     }
 
     /// The work of the fluid on the mode per cycle, `pi q0 Q_q` (negative when the fluid damps the mode).
+    #[must_use]
     pub fn work_per_cycle(&self) -> f64 {
         PI * self.amplitude * self.harmonic.quadrature
     }
 
     /// The damping ratio of a mode of modal mass `modal_mass` (all the mass that moves with the mode), `-W/(2 pi w^2 q0^2
     /// m)`.
+    #[must_use]
     pub fn damping_ratio(&self, modal_mass: f64) -> f64 {
         -self.work_per_cycle() / (2.0 * PI * self.omega * self.omega * self.amplitude * self.amplitude * modal_mass)
     }
@@ -168,6 +180,10 @@ impl PeriodicResponse {
 /// The response of a history `values` sampled at `t_n = n dt`, `n = 1 ..= cycles steps_per_cycle`, `dt = 2 pi/(omega
 /// steps_per_cycle)`, against the motion `amplitude sin(omega t)`: every cycle fitted; refused unless the first harmonic of
 /// the last two cycles changes by at most `tolerance` relative, the error naming the change.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn periodic_response(
     values: &[f64],
     steps_per_cycle: usize,
@@ -233,11 +249,13 @@ pub struct ModeMotion {
 
 impl ModeMotion {
     /// The time step `2 pi/(w N)`.
+    #[must_use]
     pub fn dt(&self) -> f64 {
         2.0 * PI / (self.omega * self.steps_per_cycle as f64)
     }
 
     /// The mode coordinate at `t`.
+    #[must_use]
     pub fn q(&self, t: f64) -> f64 {
         self.amplitude * (self.omega * t).sin()
     }
@@ -258,6 +276,10 @@ pub struct ModeHistory {
 
 impl ModeHistory {
     /// The periodic response of the history (refused if not periodic within `tolerance`).
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn response(&self, tolerance: f64) -> Result<PeriodicResponse, String> {
         periodic_response(
             &self.generalised,
@@ -273,6 +295,10 @@ impl ModeHistory {
 /// the reference position (`q(0) = 0`). Refuses a shape of the wrong length or non-finite, fewer than 8 steps per cycle or
 /// 2 cycles, a non-positive or non-finite amplitude or frequency; an error of the fluid or the map stops the run naming the
 /// step.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn drive_mode(fluid: &mut dyn Fluid, map: &InterfaceMap, motion: &ModeMotion) -> Result<ModeHistory, String> {
     finite_positive("the amplitude", motion.amplitude)?;
     finite_positive("the frequency", motion.omega)?;

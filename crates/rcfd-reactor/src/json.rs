@@ -139,6 +139,14 @@ fn read_pairs(v: &Value, ns: usize, what: &str) -> Result<Vec<(usize, f64)>, Mec
 }
 
 /// Read a mechanism written by [`to_json`].
+#[allow(
+    clippy::too_many_lines,
+    reason = "one reader of the whole document; its parts share the species count"
+)]
+#[allow(
+    clippy::wildcard_enum_match_arm,
+    reason = "serde_json::Value: every variant not matched is the same input error"
+)]
 pub fn from_json(v: &Value) -> Result<Mechanism, MechError> {
     if get(v, "format")?.as_str() != Some("rcfd-mechanism") {
         return err("not an rcfd-mechanism document (key 'format')");

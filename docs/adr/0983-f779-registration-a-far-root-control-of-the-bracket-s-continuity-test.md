@@ -7,7 +7,7 @@ scratch folder (not the repository's code). Results go in addenda at the end; no
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f779-mu4-catcher.md` ([the brief](briefs/f779-mu4-catcher.md)) and follows `docs/process/agent-rules.md`
-([the rules](../process/agent-rules.md)), version 6. Branch `f779-mu4-catcher`, at the brief's commit 8af01e2c. Scratch
+(the rules), version 6. Branch `f779-mu4-catcher`, at the brief's commit 8af01e2c. Scratch
 folder `E:/projects/cfd/w49i-work/f779-mu4-catcher-scratch`. This is a further registration of roadmap item F-779 under
 rule 13; its parents are [ADR 0697](0697-f779-registration-where-rule-l-s-16-3-punch-path-loses-stability.md), whose
 checks and mutations it uses, and [ADR 0981](0981-f779-registration-adr-0697-checks-run-unamended.md), whose rows it

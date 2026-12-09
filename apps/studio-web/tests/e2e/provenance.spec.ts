@@ -253,6 +253,8 @@ test('Runs: the table’s numbers and the selected run’s numbers open their pr
   const { page } = studio!;
   const steps = aside(page).getByRole('button', { name: /^Provenance of (iterations|steps): / });
   await expect(steps).toHaveCount(1);
+  // the pointer the earlier tests left on the run's numbers goes away: at rest means not hovered
+  await page.mouse.move(2, 890);
   const status = JSON.parse(await readFile(path.join(quick, 'runs', runA, 'status.json'), 'utf8')) as { step: number };
   await quietAtRest(steps, String(status.step));
   await press(steps);

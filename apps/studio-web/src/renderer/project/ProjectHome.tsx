@@ -1,9 +1,9 @@
-// The project home (F-805; surface brief .impeccable/surfaces/web-src-renderer-project-projecthome-tsx-41df8cd1.md):
+// The project home:
 // the window with no project open (open a folder, the recent list) and the home of an open project folder: one ruled
 // index of what the folder holds, as the engine answers it, and a lane of every change the engine's feed reports.
 //
-// The renderer keeps no project state (G12): everything shown comes in the state the main process pushes on the
-// project port (window.studioProject through ./door.ts, src/shared/project.ts), and the page only filters it for display.
+// The renderer keeps no project state: everything shown comes in the state the main process pushes on the
+// project part of the port (through ./door.ts, src/shared/project.ts), and the page only filters it for display.
 import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type {
   CaseEntry,
@@ -23,25 +23,27 @@ import { RunsView } from '../runs/RunsView.js';
 import { runRows, shownState, timeIsQuiet, timeNote, timeText, unknownWord, type RunRow } from '../runs/model.js';
 import { cancelOpening, projectActions, watchProjectState } from './door.js';
 import { useWorkWhile, WorkProgress } from '../work/WorkProgress.js';
+import { ListTable, type ListColumn } from '../ui/ListTable.js';
 import { caseHash } from '../case/hash.js';
 import { closeProject } from '../case/closeGuard.js';
 import { CaseRunButton, RunFailure } from '../runs/RunControls.js';
 import { ClaudeActivity, ClaudeCodeIcons, ClaudeCodePanel } from './claudeCode.js';
 import { requestCommand, useCommandFact, useCommandHandlers } from '../commands/host.js';
-// F-835: a folder the engine refused as no project (the learner's first path that held it was retired by ADR 0808)
+// A folder the engine refused as no project
 import { NotAProjectYet } from './NotAProject.js';
 import { DataFiles, DesignsGroup, UnsavedMark, isCaseFile, useUnsavedCases } from './HomeExtras.js';
 import { STUDIO_SETTINGS_HASH } from '../studio-settings/hash.js';
 import { UndoControls } from '../history/UndoControls.js';
 import { isTerminalState } from '../../shared/actions/runs.js';
+import { TrashButton, TrashGroup, caseTarget, resultsTarget, runTarget, trashScope } from './Trash.js';
+import { isOneOf } from '../../shared/json.js';
 import { ALL_KEYS, AllCount, Count, EngineCount, FirstOf, ISSUES_READ, KindCount, MoreCount, ShownCount, countKeys, filesKey, runsKey } from './HomeCounts.js';
 import { openMember } from '../provenance/index.js';
-import { TrashButton, TrashGroup, caseTarget, resultsTarget, runTarget, trashScope } from './Trash.js';
 import './project.css';
 
-// F-810: the run workspace, loaded on demand (it brings three.js), so the project home costs nothing more at start
+// The run workspace, loaded on demand (it brings three.js), so the project home costs nothing more at start
 const RunWorkspace = lazy(() => import('../workspace/RunWorkspace.js'));
-// F-976 (ADR 0805): Claude's canvas, loaded on demand (its field and run panels bring three.js)
+// Claude's canvas, loaded on demand (its field and run panels bring three.js)
 const Canvas = lazy(() => import('../canvas/Canvas.js'));
 
 let reported = false;
@@ -51,7 +53,7 @@ function reportReady(): void {
   if (reported) return;
   reported = true;
   requestAnimationFrame(() => {
-    void window.studio.app.ready();
+    void window.studio.request('app.ready', {});
   });
 }
 
@@ -63,7 +65,7 @@ function useProjectState(): ProjectState | null {
 
 const actions = projectActions;
 
-/** F-832: the scope of the project home's works (opening a project) in the work tracker. */
+/** The scope of the project home's works (opening a project) in the work tracker. */
 const WORK_SCOPE = 'project-home';
 
 /** The Unavailable chips' reason when there is no engine; the notice below them says what was looked for and what is missing. */
@@ -73,14 +75,13 @@ export function ProjectHome() {
   useEffect(reportReady, []);
   const state = useProjectState();
   const project = state?.project ?? null;
-  // F-832 (G21): an opening shows its progress and Cancel after PROGRESS_AFTER_MS; Cancel keeps what was open before
+  // An opening shows its progress and Cancel after PROGRESS_AFTER_MS; Cancel keeps what was open before
   useWorkWhile(
     state?.opening != null,
     { kind: 'project.open', scope: WORK_SCOPE, label: `Opening project ${state?.opening ?? ''}`, word: 'Opening project', onCancel: cancelOpening },
     state?.opening ?? '',
   );
-  const canOpen = state === null || state.engine.configured;
-  // ADR 0801 Addendum 23: the "Use with Claude Code" panel, opened from its icon in the band or from the palette
+  // The "Use with Claude Code" panel, opened from its icon in the band or from the palette
   const [claudeOpen, setClaudeOpen] = useState(false);
   useCommandHandlers({ 'claude_code.show': { run: () => setClaudeOpen(true) } });
   return (
@@ -89,41 +90,12 @@ export function ProjectHome() {
         <div className="ph-brand">
           rcfd <span>Studio</span>
         </div>
-        {project && (
-          <div className="ph-ptab" title={project.folder} data-words="data">
-            {project.info?.name ?? baseName(project.folder)}
-          </div>
-        )}
-        {project && (
-          <div className="ph-top-actions">
-            <WorkProgress scope={WORK_SCOPE} placement="band" />
-            {canOpen ? (
-              <Button variant="ghost" icon="plus" onPress={actions.pick} isDisabled={state?.opening != null}>
-                Open project…
-              </Button>
-            ) : (
-              <Unavailable label="Open project…" reason={NOT_CONFIGURED_SHORT} />
-            )}
-            <Button variant="ghost" onPress={() => void (location.hash = '#/settings')}>
-              Case settings
-            </Button>
-            <Button variant="ghost" icon="plus" onPress={() => void (location.hash = caseHash.new)}>
-              New case
-            </Button>
-          </div>
-        )}
-        {project && (
-          <div className="ph-top-right">
-            <LiveWord view={project} />
-            <ClaudeCodeIcons open={claudeOpen} onOpenChange={setClaudeOpen} />
-            <IconButton variant="ghost" icon="close" label="Close project" onPress={() => void closeProject()} />
-          </div>
-        )}
-        {/* F-831: the command palette, also from the pointer */}
+        {project && <ProjectBand project={project} state={state} claudeOpen={claudeOpen} setClaudeOpen={setClaudeOpen} />}
+        {/* The command palette, also from the pointer */}
         <div className="ph-top-commands">
-          {/* F-818: the Studio's settings (the theme among them), an icon with no word at rest (G22) */}
+          {/* The Studio's settings (the theme among them), an icon with no word at rest */}
           <IconButton variant="ghost" icon="settings" label="Settings" onPress={() => void (location.hash = STUDIO_SETTINGS_HASH)} />
-          {/* G20, G22 (approved 2026-11-17): the shortcut is the button's description, not part of its name or text */}
+          {/* (approved 2026-11-17): the shortcut is the button's description, not part of its name or text */}
           <Button variant="ghost" onPress={() => requestCommand('palette.open')} aria-keyshortcuts="Control+K" aria-describedby="ph-commands-keys">
             Commands
           </Button>
@@ -134,20 +106,53 @@ export function ProjectHome() {
       </header>
       <main className="ph-main">
         {project && claudeOpen && <ClaudeCodePanel folder={project.folder} onClose={() => setClaudeOpen(false)} />}
-        {project ? <OpenProject view={project} state={state!} /> : <NoProject state={state} />}
+        {project && state ? <OpenProject view={project} state={state} /> : <NoProject state={state} />}
       </main>
       <footer className="ph-foot">
         <span data-words="disclaimer">Early-stage software. Not validated for engineering decisions or for safety-critical use. No warranty.</span>
-        {/* G22: the footer's normal facts are said to readers; the disclaimer is the only standing text */}
+        {/* The footer's normal facts are said to readers; the disclaimer is the only standing text */}
         <Quiet>{project ? 'Read through the engine, read-only; runs started through the runner' : 'rcfd Studio'}</Quiet>
       </footer>
     </div>
   );
 }
 
+/** The header band's part for an open project: its tab, its actions, and its live word, Claude Code icons and Close. */
+function ProjectBand({ project, state, claudeOpen, setClaudeOpen }: { project: ProjectView; state: ProjectState | null; claudeOpen: boolean; setClaudeOpen: (open: boolean) => void }) {
+  const canOpen = state === null || state.engine.configured;
+  return (
+    <>
+      <div className="ph-ptab" title={project.folder} data-words="data">
+        {project.info?.name ?? baseName(project.folder)}
+      </div>
+      <div className="ph-top-actions">
+        <WorkProgress scope={WORK_SCOPE} placement="band" />
+        {canOpen ? (
+          <Button variant="ghost" icon="plus" onPress={actions.pick} isDisabled={state?.opening != null}>
+            Open project…
+          </Button>
+        ) : (
+          <Unavailable label="Open project…" reason={NOT_CONFIGURED_SHORT} />
+        )}
+        <Button variant="ghost" onPress={() => void (location.hash = '#/settings')}>
+          Case settings
+        </Button>
+        <Button variant="ghost" icon="plus" onPress={() => void (location.hash = caseHash.new)}>
+          New case
+        </Button>
+      </div>
+      <div className="ph-top-right">
+        <LiveWord view={project} />
+        <ClaudeCodeIcons open={claudeOpen} onOpenChange={setClaudeOpen} />
+        <IconButton variant="ghost" icon="close" label="Close project" onPress={() => void closeProject()} />
+      </div>
+    </>
+  );
+}
+
 function LiveWord({ view }: { view: ProjectView }) {
   return view.liveness.live ? (
-    // G22: live is the normal state: the mark alone, the word its name and tooltip
+    // Live is the normal state: the mark alone, the word its name and tooltip
     <span className="ph-live" role="status" aria-label="Live" title="Live: what the folder holds is kept up to date as the engine reports changes">
       <span className="ph-live-mark" aria-hidden="true" />
     </span>
@@ -166,7 +171,7 @@ function NoProject({ state }: { state: ProjectState | null }) {
   return (
     <div className="ph-empty">
       <section className="ph-empty-main" aria-labelledby="ph-title">
-        {/* G22: no project open is the normal first state: the action carries it; what a project is, is said to readers */}
+        {/* No project open is the normal first state: the action carries it; what a project is, is said to readers */}
         <h1 id="ph-title" className="sr-only">
           No project open
         </h1>
@@ -181,7 +186,7 @@ function NoProject({ state }: { state: ProjectState | null }) {
               <Button variant="primary" icon="plus" onPress={actions.pick} isDisabled={state?.opening != null} aria-describedby="ph-what">
                 Open project folder…
               </Button>
-              {/* F-835: the engine makes the project (rcfd project init), then it opens. G22: an icon at rest, its name
+              {/* The engine makes the project (rcfd project init), then it opens.: an icon at rest, its name
                   and tooltip "New project…", so the empty home keeps its budget of six words */}
               <IconButton icon="new-project" label="New project…" onPress={actions.create} isDisabled={state?.opening != null} aria-describedby="ph-new-what" />
               <Quiet id="ph-new-what">Choose or make a folder; the engine makes it a project, and it opens.</Quiet>
@@ -300,7 +305,7 @@ function FailureNotice({ failure, recent }: { failure: OpenFailure; recent: read
           </Button>
         </div>
       </Notice>
-      {/* F-813: what the folder is missing and the next step, beside the failure */}
+      {/* What the folder is missing and the next step, beside the failure */}
       {failure.kind === 'not_a_project' && <NotAProjectYet failure={failure} />}
     </>
   );
@@ -319,37 +324,31 @@ const DESCRIBE: Record<Exclude<Kind, 'all'>, string> = {
 
 type View = 'home' | 'runs' | 'workspace' | 'canvas';
 
-/** F-831: puts the focus on the first element that matches, once the view has changed (G8: the focus follows a command). */
+/** Puts the focus on the first element that matches, once the view has changed. */
 function focusLater(...selectors: string[]): void {
   requestAnimationFrame(() =>
     requestAnimationFrame(() => {
       for (const sel of selectors) {
         const el = document.querySelector<HTMLElement>(sel);
-        if (el) return el.focus();
+        if (el) { el.focus(); return; }
       }
     }),
   );
 }
 
-/**
- * An open project: three views under the header band, Home (the index of the folder, F-805), Runs (F-806) and the run
- * workspace (F-810), which share the selected run. The header's Claude Code activity line (ADR 0801 Addendum 23) opens
- * a run in Runs or shows a file on Home through the handlers registered here (`go.runs`, `home.show_path`).
- */
-function OpenProject({ view, state }: { view: ProjectView; state: ProjectState }) {
+const KINDS: readonly Kind[] = ['all', 'cases', 'meshes', 'runs', 'notes'];
+const VIEWS: readonly View[] = ['home', 'runs', 'workspace', 'canvas'];
+
+/** The views' display state: the tab, the selected run, the file shown on Home and the palette's Compare runs, with the palette's commands of these views. */
+function useProjectViews(view: ProjectView) {
   const [tab, setTab] = useState<View>('home');
   // the selected run belongs to the project view, so it survives a switch of view; it is display state, not project state
   const [run, setRun] = useState<string | null>(null);
-  // F-807: a case run from the home is followed in the Runs view
-  const onStarted = (id: string) => {
-    setRun(id);
-    setTab('runs');
-  };
-  // ADR 0801 Addendum 23: a file the Claude Code activity line links, shown on Home (n changes on every request)
+  // A file the Claude Code activity line links, shown on Home (n changes on every request)
   const [focus, setFocus] = useState<{ path: string; n: number } | null>(null);
-  // F-815: the palette's Compare runs, handed to the run workspace (`n` changes on every request)
+  // The palette's Compare runs, handed to the run workspace (`n` changes on every request)
   const [compareReq, setCompareReq] = useState<{ run: string; n: number } | null>(null);
-  // F-976 (ADR 0805): a view a client shows (show_view) brings the canvas to the front, once per showing
+  // A view a client shows (show_view) brings the canvas to the front, once per showing
   const canvasId = view.canvas?.id ?? null;
   useEffect(() => {
     if (canvasId !== null) setTab('canvas');
@@ -358,11 +357,16 @@ function OpenProject({ view, state }: { view: ProjectView; state: ProjectState }
     setFocus((f) => ({ path: p, n: (f?.n ?? 0) + 1 }));
     setTab('home');
   };
-  // F-831: the command palette's commands of these views (src/shared/commands/studio.ts), and the run selected in Runs
+  // The command palette's commands of these views (src/shared/commands/studio.ts), and the run selected in Runs
   // for the palette to offer first
   useCommandFact('selectedRun', run);
   useCommandHandlers({
-    'go.home': { run: () => (setTab('home'), focusLater('.ph-views [role="tab"][aria-selected="true"]')) },
+    'go.home': {
+      run: () => {
+        setTab('home');
+        focusLater('.ph-views [role="tab"][aria-selected="true"]');
+      },
+    },
     'go.runs': {
       run: (a) => {
         if (typeof a['run'] === 'string') setRun(a['run']);
@@ -380,23 +384,41 @@ function OpenProject({ view, state }: { view: ProjectView; state: ProjectState }
       },
     },
   });
+  // A case run from the home is followed in the Runs view
+  const onStarted = (id: string) => {
+    setRun(id);
+    setTab('runs');
+  };
+  return { tab, setTab, run, setRun, focus, compareReq, onStarted };
+}
+
+/**
+ * An open project: three views under the header band, Home, Runs and the run
+ * workspace, which share the selected run. The header's Claude Code activity line opens
+ * a run in Runs or shows a file on Home through the handlers registered here (`go.runs`, `home.show_path`).
+ */
+function OpenProject({ view, state }: { view: ProjectView; state: ProjectState }) {
+  const v = useProjectViews(view);
+  const notLive = !view.liveness.live && <NotLive view={view} />;
   return (
     <div className="ph-open">
       <Tabs
         aria-label="Project views"
         className="ph-views"
-        selected={tab}
-        onChange={(t) => setTab(t as View)}
+        selected={v.tab}
+        onChange={(t) => {
+          if (isOneOf(VIEWS, t)) v.setTab(t);
+        }}
         items={[
-          { id: 'home', label: 'Home', panel: <HomeBody view={view} state={state} onStarted={onStarted} focus={focus} /> },
+          { id: 'home', label: 'Home', panel: <HomeBody view={view} state={state} onStarted={v.onStarted} focus={v.focus} /> },
           {
             id: 'runs',
             label: 'Runs',
             panel: (
               <div className="ph-runs">
                 {state.failure && <FailureNotice failure={state.failure} recent={state.recent} />}
-                {!view.liveness.live && <NotLive view={view} />}
-                <RunsView view={view} selected={run} onSelect={setRun} onOpenWorkspace={() => setTab('workspace')} />
+                {notLive}
+                <RunsView view={view} selected={v.run} onSelect={v.setRun} onOpenWorkspace={() => v.setTab('workspace')} />
               </div>
             ),
           },
@@ -405,34 +427,62 @@ function OpenProject({ view, state }: { view: ProjectView; state: ProjectState }
             label: 'Workspace',
             panel: (
               <div className="ph-runs">
-                {!view.liveness.live && <NotLive view={view} />}
+                {notLive}
                 <Suspense fallback={<p className="ph-empty-line">Opening the run workspace…</p>}>
-                  <RunWorkspace view={view} selected={run} onSelect={setRun} compareRequest={compareReq} />
+                  <RunWorkspace view={view} selected={v.run} onSelect={v.setRun} compareRequest={v.compareReq} />
                 </Suspense>
               </div>
             ),
           },
-          ...(view.canvas
-            ? [
-                {
-                  id: 'canvas',
-                  label: 'Canvas',
-                  panel: (
-                    <div className="ph-runs">
-                      {!view.liveness.live && <NotLive view={view} />}
-                      <Suspense fallback={<p className="ph-empty-line">Opening the canvas…</p>}>
-                        <Canvas view={view} canvas={view.canvas} />
-                      </Suspense>
-                    </div>
-                  ),
-                },
-              ]
-            : []),
+          ...canvasItem(view, notLive),
         ]}
       />
     </div>
   );
 }
+
+/** The Canvas view, when a client shows one. */
+function canvasItem(view: ProjectView, notLive: ReactNode) {
+  if (!view.canvas) return [];
+  return [
+    {
+      id: 'canvas',
+      label: 'Canvas',
+      panel: (
+        <div className="ph-runs">
+          {notLive}
+          <Suspense fallback={<p className="ph-empty-line">Opening the canvas…</p>}>
+            <Canvas view={view} canvas={view.canvas} />
+          </Suspense>
+        </div>
+      ),
+    },
+  ];
+}
+
+/** Home's filter by name and by kind; a file the Claude Code activity line links is shown by filtering the index to it. */
+function useHomeFilter(view: ProjectView, focus: { path: string; n: number } | null | undefined) {
+  const [kind, setKind] = useState<Kind>('all');
+  const [filter, setFilter] = useState('');
+  useEffect(() => {
+    if (!focus) return;
+    setKind('all');
+    setFilter(focus.path);
+  }, [focus]);
+  const q = filter.trim().toLowerCase();
+  const match = (...texts: string[]) => q === '' || texts.some((t) => t.toLowerCase().includes(q));
+  const lists = {
+    cases: view.cases.items.filter((c) => match(c.path)),
+    meshes: view.meshes.items.filter((m) => match(m.path, ...m.used_by)),
+    runs: view.runs.items.filter((r) => match(r.id, r.case, r.state)),
+    notes: view.notes.items.filter((n) => match(n.path)),
+  };
+  const shown = (k: Exclude<Kind, 'all'>) => kind === 'all' || kind === k;
+  const nothing = q !== '' && (['cases', 'meshes', 'runs', 'notes'] as const).every((k) => !shown(k) || lists[k].length === 0);
+  return { kind, setKind, filter, setFilter, q, match, lists, shown, nothing };
+}
+
+type HomeFilter = ReturnType<typeof useHomeFilter>;
 
 function HomeBody({
   view,
@@ -445,80 +495,15 @@ function HomeBody({
   onStarted: (run: string) => void;
   focus?: { path: string; n: number } | null;
 }) {
-  const [kind, setKind] = useState<Kind>('all');
   const [runFailure, setRunFailure] = useState<RunActionResult | null>(null);
   const onRunResult = (r: RunActionResult) => {
     if (r.ok && r.request.run) onStarted(r.request.run);
     else setRunFailure(r);
   };
-  const [filter, setFilter] = useState('');
-  // ADR 0801 Addendum 23: a file the Claude Code activity line links is shown by filtering the index to it
-  useEffect(() => {
-    if (!focus) return;
-    setKind('all');
-    setFilter(focus.path);
-  }, [focus]);
-  const info = view.info;
-  const changed = useMemo(() => changedAt(view.changes), [view.changes]);
-  const q = filter.trim().toLowerCase();
-  const match = (...texts: string[]) => q === '' || texts.some((t) => t.toLowerCase().includes(q));
-  const cases = view.cases.items.filter((c) => match(c.path));
-  const meshes = view.meshes.items.filter((m) => match(m.path, ...m.used_by));
-  const runs = view.runs.items.filter((r) => match(r.id, r.case, r.state));
-  const notes = view.notes.items.filter((n) => match(n.path));
-  // F-837: the files of cases/ that are not case files are listed apart; the case editor's unsaved files are marked
-  const caseFiles = cases.filter((c) => isCaseFile(c.path));
-  const dataFiles = cases.filter((c) => !isCaseFile(c.path));
-  const unsaved = useUnsavedCases(view.folder);
-  const shown = (k: Exclude<Kind, 'all'>) => kind === 'all' || kind === k;
-  const nothing =
-    q !== '' &&
-    (!shown('cases') || cases.length === 0) &&
-    (!shown('meshes') || meshes.length === 0) &&
-    (!shown('runs') || runs.length === 0) &&
-    (!shown('notes') || notes.length === 0);
-  const total = view.cases.total + view.meshes.total + view.runs.total + view.notes.total;
-  // ADR 0795: the counts' provenance: a segment names those of its kind, a click opens one outside a button
-  const counted = (k: Exclude<Kind, 'all'>) => ({ count: view[k].total, counted: <KindCount view={view} kind={k} pkey={`home:seg:${k}`} value={view[k].total} />, provenance: countKeys(view, k) });
+  const f = useHomeFilter(view, focus);
   return (
     <div className="ph-home" onClick={openMember}>
-      <section className="ph-strip" aria-labelledby="ph-name">
-        <h1 id="ph-name" className="ph-name" data-words="data">
-          {info?.name ?? baseName(view.folder)}
-        </h1>
-        <dl className="ph-facts">
-          <Fact caption="Folder" plain>
-            {view.folder}
-          </Fact>
-          {/* G22: the folder's normal facts are said to readers; issues and a migrated format speak */}
-          {info && (
-            <Fact caption="Created" quiet>
-              {dateTime(info.created)}
-            </Fact>
-          )}
-          {info && (
-            <Fact caption="Created with" quiet>
-              {info.solver_version_created}
-            </Fact>
-          )}
-          {info && (
-            <Fact caption="Folder format" quiet={info.migrated_from === null}>
-              {info.schema_version}
-              {info.migrated_from !== null ? ` (read from ${info.migrated_from})` : ''}
-            </Fact>
-          )}
-          {info && (
-            <Fact caption="Issues" quiet={info.issues_total === 0}>
-              {info.issues_total === 0 ? 'none' : info.issues_total}
-            </Fact>
-          )}
-          <Fact caption="Read by" quiet>
-            {view.engine.name} {view.engine.version}, read-only
-          </Fact>
-        </dl>
-        {/* ADR 0801 Addendum 23: what Claude Code changed last, one quiet line at the strip's end */}
-        <ClaudeActivity view={view} />
-      </section>
+      <HomeStrip view={view} />
       {view.infoError && (
         <Notice title="Failed to read the project's description" failed>
           <p>{view.infoError}</p>
@@ -527,96 +512,173 @@ function HomeBody({
       {state.failure && <FailureNotice failure={state.failure} recent={state.recent} />}
       {!view.liveness.live && <NotLive view={view} />}
       {runFailure && !runFailure.ok && <RunFailure failure={runFailure.failure} onDismiss={() => setRunFailure(null)} />}
-      <div className="ph-tools">
-        <TextField
-          aria-label="Filter by name"
-          placeholder="Filter"
-          value={filter}
-          onChange={setFilter}
-          className="ph-filter"
-        />
-        <SegmentedToggle
-          aria-label="Show"
-          options={[
-            { id: 'all', label: 'All', count: total, counted: <AllCount view={view} value={total} />, provenance: ALL_KEYS },
-            { id: 'cases', label: 'Cases', ...counted('cases') },
-            { id: 'meshes', label: 'Meshes', ...counted('meshes') },
-            { id: 'runs', label: 'Runs', ...counted('runs') },
-            { id: 'notes', label: 'Notes', ...counted('notes') },
-          ]}
-          selected={kind}
-          onChange={(k) => setKind(k as Kind)}
-        />
-        {state.opening ? (
-          <span className="ph-read">
-            Opening <span data-words="data">{state.opening}</span>…
-          </span>
-        ) : (
-          <Quiet id="ph-read">Read {clock(view.readAt)}</Quiet>
-        )}
-        {view.liveness.live && (
-          <Button onPress={actions.refresh} aria-describedby="ph-read">
-            Read again
-          </Button>
-        )}
-        {/* ADR 0736: undo of a move to the project trash (an F-829 step that restores through the engine) */}
-        <UndoControls scope={trashScope(view.folder)} label="moves to the project trash" />
-      </div>
+      <HomeTools view={view} state={state} f={f} />
       <div className="ph-work">
-        <div className="ph-index" role="region" aria-label="What the project folder holds">
-          {info && info.issues_total > 0 && <Issues info={info} view={view} />}
-          {nothing && (
-            <div className="ph-nomatch" data-words="exception">
-              <p>No entry matches “{filter.trim()}”.</p>
-              <Button variant="ghost" onPress={() => setFilter('')}>
-                Clear the filter
-              </Button>
-            </div>
-          )}
-          {shown('cases') && (
-            <Group id="cases" title="Cases" view={view} listing={view.cases} engineCount={info?.counts.cases} shown={cases.length} filter={q}>
-              {caseFiles.length > 0 && <CasesTable cases={caseFiles} changed={changed} view={view} onRunResult={onRunResult} unsaved={unsaved} />}
-              <DataFiles files={dataFiles} changed={changed} />
-              {view.cases.total === 0 && !view.cases.error && (
-                <Empty text="No cases yet. A case is a settings file (.toml or .json) in cases/. Ask Claude Code to make one (its new_case tool), or copy a case file into the folder; it appears here." />
-              )}
-            </Group>
-          )}
-          {shown('meshes') && (
-            <Group id="meshes" title="Meshes" view={view} listing={view.meshes} engineCount={info?.counts.meshes} shown={meshes.length} filter={q}>
-              {meshes.length > 0 && <MeshesTable meshes={meshes} changed={changed} view={view} />}
-              {view.meshes.total === 0 && !view.meshes.error && (
-                <Empty text="No mesh files. A case can build its own mesh from its settings, so this is often fine. To use a mesh file (Gmsh, Fluent or OpenFOAM), ask Claude Code to bring it in with import_mesh." />
-              )}
-            </Group>
-          )}
-          {shown('runs') && (
-            <Group id="runs" title="Runs" view={view} listing={view.runs} engineCount={info?.counts.runs} shown={runs.length} filter={q}>
-              {runs.length > 0 && <RunsTable runs={runRows(runs, view.runDetails, view.runDetailErrors)} changed={changed} folder={view.folder} />}
-              {view.runs.total === 0 && !view.runs.error && (
-                <Empty text="No runs yet. A run solves one case and keeps its results in runs/. Run a case from the list above; Claude Code (start_run) and the CLI start the same runs, and theirs appear here as they start." />
-              )}
-              {view.skippedRuns.length > 0 && <SkippedRuns skipped={view.skippedRuns} />}
-            </Group>
-          )}
-          {kind === 'all' && view.designs && <DesignsGroup view={view} listing={view.designs} engineCount={info?.counts.designs} filter={(p) => match(p)} />}
-          {shown('notes') && (
-            <Group id="notes" title="Notes" view={view} listing={view.notes} engineCount={info?.counts.notes} shown={notes.length} filter={q}>
-              {notes.length > 0 && <NotesTable notes={notes} changed={changed} />}
-              {view.notes.total === 0 && !view.notes.error && (
-                <Empty text="No notes. Notes are free text in notes/, written by you or by Claude Code (write_note)." />
-              )}
-            </Group>
-          )}
-          {kind === 'all' && <TrashGroup view={view} />}
-        </div>
+        <HomeIndex view={view} f={f} onRunResult={onRunResult} />
         <ChangesLane view={view} />
       </div>
     </div>
   );
 }
 
-/** A fact of the folder: `quiet` when it is normal (said to readers only, G22); `plain` when the value says what it is. */
+/** The project's name and the folder's facts, and what Claude Code changed last. */
+function HomeStrip({ view }: { view: ProjectView }) {
+  const info = view.info;
+  return (
+    <section className="ph-strip" aria-labelledby="ph-name">
+      <h1 id="ph-name" className="ph-name" data-words="data">
+        {info?.name ?? baseName(view.folder)}
+      </h1>
+      <dl className="ph-facts">
+        <Fact caption="Folder" plain>
+          {view.folder}
+        </Fact>
+        {/* The folder's normal facts are said to readers; issues and a migrated format speak */}
+        {info && <InfoFacts info={info} />}
+        <Fact caption="Read by" quiet>
+          {view.engine.name} {view.engine.version}, read-only
+        </Fact>
+      </dl>
+      {/* What Claude Code changed last, one quiet line at the strip's end */}
+      <ClaudeActivity view={view} />
+    </section>
+  );
+}
+
+function InfoFacts({ info }: { info: NonNullable<ProjectView['info']> }) {
+  return (
+    <>
+      <Fact caption="Created" quiet>
+        {dateTime(info.created)}
+      </Fact>
+      <Fact caption="Created with" quiet>
+        {info.solver_version_created}
+      </Fact>
+      <Fact caption="Folder format" quiet={info.migrated_from === null}>
+        {info.schema_version}
+        {info.migrated_from !== null ? ` (read from ${info.migrated_from})` : ''}
+      </Fact>
+      <Fact caption="Issues" quiet={info.issues_total === 0}>
+        {info.issues_total === 0 ? 'none' : info.issues_total}
+      </Fact>
+    </>
+  );
+}
+
+function HomeTools({ view, state, f }: { view: ProjectView; state: ProjectState; f: HomeFilter }) {
+  const total = view.cases.total + view.meshes.total + view.runs.total + view.notes.total;
+  // the counts' provenance: a segment names those of its kind, a click opens one outside a button
+  const counted = (k: Exclude<Kind, 'all'>) => ({ count: view[k].total, counted: <KindCount view={view} kind={k} pkey={`home:seg:${k}`} value={view[k].total} />, provenance: countKeys(view, k) });
+  return (
+    <div className="ph-tools">
+      <TextField aria-label="Filter by name" placeholder="Filter" value={f.filter} onChange={f.setFilter} className="ph-filter" />
+      <SegmentedToggle
+        aria-label="Show"
+        options={[
+          { id: 'all', label: 'All', count: total, counted: <AllCount view={view} value={total} />, provenance: ALL_KEYS },
+          { id: 'cases', label: 'Cases', ...counted('cases') },
+          { id: 'meshes', label: 'Meshes', ...counted('meshes') },
+          { id: 'runs', label: 'Runs', ...counted('runs') },
+          { id: 'notes', label: 'Notes', ...counted('notes') },
+        ]}
+        selected={f.kind}
+        onChange={(k) => {
+          if (isOneOf(KINDS, k)) f.setKind(k);
+        }}
+      />
+      {state.opening ? (
+        <span className="ph-read">
+          Opening <span data-words="data">{state.opening}</span>…
+        </span>
+      ) : (
+        <Quiet id="ph-read">Read {clock(view.readAt)}</Quiet>
+      )}
+      {view.liveness.live && (
+        <Button onPress={actions.refresh} aria-describedby="ph-read">
+          Read again
+        </Button>
+      )}
+      {/* Undo of a move to the project trash */}
+      <UndoControls scope={trashScope(view.folder)} label="moves to the project trash" />
+    </div>
+  );
+}
+
+/** One ruled index of what the folder holds, filtered. */
+function HomeIndex({ view, f, onRunResult }: { view: ProjectView; f: HomeFilter; onRunResult: (r: RunActionResult) => void }) {
+  const info = view.info;
+  const changed = useMemo(() => changedAt(view.changes), [view.changes]);
+  const all = f.kind === 'all';
+  return (
+    <div className="ph-index" role="region" aria-label="What the project folder holds">
+      {info && info.issues_total > 0 && <Issues info={info} view={view} />}
+      {f.nothing && (
+        <div className="ph-nomatch" data-words="exception">
+          <p>No entry matches “{f.filter.trim()}”.</p>
+          <Button variant="ghost" onPress={() => f.setFilter('')}>
+            Clear the filter
+          </Button>
+        </div>
+      )}
+      {f.shown('cases') && <CasesGroup view={view} cases={f.lists.cases} q={f.q} changed={changed} onRunResult={onRunResult} />}
+      {f.shown('meshes') && <MeshesGroup view={view} meshes={f.lists.meshes} q={f.q} changed={changed} />}
+      {f.shown('runs') && <RunsGroup view={view} runs={f.lists.runs} q={f.q} changed={changed} />}
+      {all && view.designs && <DesignsGroup view={view} listing={view.designs} engineCount={info?.counts.designs} filter={(p) => f.match(p)} />}
+      {f.shown('notes') && <NotesGroup view={view} notes={f.lists.notes} q={f.q} changed={changed} />}
+      {all && <TrashGroup view={view} />}
+    </div>
+  );
+}
+
+function CasesGroup({ view, cases, q, changed, onRunResult }: { view: ProjectView; cases: CaseEntry[]; q: string; changed: Map<string, string>; onRunResult: (r: RunActionResult) => void }) {
+  // The files of cases/ that are not case files are listed apart; the case editor's unsaved files are marked
+  const caseFiles = cases.filter((c) => isCaseFile(c.path));
+  const dataFiles = cases.filter((c) => !isCaseFile(c.path));
+  const unsaved = useUnsavedCases(view.folder);
+  return (
+    <Group view={view} id="cases" title="Cases" listing={view.cases} engineCount={view.info?.counts.cases} shown={cases.length} filter={q}>
+      {caseFiles.length > 0 && <CasesTable cases={caseFiles} changed={changed} view={view} onRunResult={onRunResult} unsaved={unsaved} />}
+      <DataFiles files={dataFiles} changed={changed} />
+      {view.cases.total === 0 && !view.cases.error && (
+        <Empty text="No cases yet. A case is a settings file (.toml or .json) in cases/. Ask Claude Code to make one (its new_case tool), or copy a case file into the folder; it appears here." />
+      )}
+    </Group>
+  );
+}
+
+function MeshesGroup({ view, meshes, q, changed }: { view: ProjectView; meshes: MeshEntry[]; q: string; changed: Map<string, string> }) {
+  return (
+    <Group view={view} id="meshes" title="Meshes" listing={view.meshes} engineCount={view.info?.counts.meshes} shown={meshes.length} filter={q}>
+      {meshes.length > 0 && <MeshesTable meshes={meshes} changed={changed} view={view} />}
+      {view.meshes.total === 0 && !view.meshes.error && (
+        <Empty text="No mesh files. A case can build its own mesh from its settings, so this is often fine. To use a mesh file (Gmsh, Fluent or OpenFOAM), ask Claude Code to bring it in with import_mesh." />
+      )}
+    </Group>
+  );
+}
+
+function NotesGroup({ view, notes, q, changed }: { view: ProjectView; notes: NoteEntry[]; q: string; changed: Map<string, string> }) {
+  return (
+    <Group view={view} id="notes" title="Notes" listing={view.notes} engineCount={view.info?.counts.notes} shown={notes.length} filter={q}>
+      {notes.length > 0 && <NotesTable notes={notes} changed={changed} />}
+      {view.notes.total === 0 && !view.notes.error && <Empty text="No notes. Notes are free text in notes/, written by you or by Claude Code (write_note)." />}
+    </Group>
+  );
+}
+
+function RunsGroup({ view, runs, q, changed }: { view: ProjectView; runs: ProjectView['runs']['items']; q: string; changed: Map<string, string> }) {
+  return (
+    <Group view={view} id="runs" title="Runs" listing={view.runs} engineCount={view.info?.counts.runs} shown={runs.length} filter={q}>
+      {runs.length > 0 && <RunsTable runs={runRows(runs, view.runDetails, view.runDetailErrors)} changed={changed} folder={view.folder} />}
+      {view.runs.total === 0 && !view.runs.error && (
+        <Empty text="No runs yet. A run solves one case and keeps its results in runs/. Run a case from the list above; Claude Code (start_run) and the CLI start the same runs, and theirs appear here as they start." />
+      )}
+      {view.skippedRuns.length > 0 && <SkippedRuns skipped={view.skippedRuns} />}
+    </Group>
+  );
+}
+
+/** A fact of the folder: `quiet` when it is normal; `plain` when the value says what it is. */
 function Fact({ caption, children, quiet, plain }: { caption: string; children: ReactNode; quiet?: boolean; plain?: boolean }) {
   return (
     <div className={quiet ? 'ph-fact sr-only' : 'ph-fact'}>
@@ -670,18 +732,18 @@ function Issues({ info, view }: { info: NonNullable<ProjectView['info']>; view: 
 }
 
 function Group<T>({
+  view,
   id,
   title,
-  view,
   listing,
   engineCount,
   shown,
   filter,
   children,
 }: {
+  view: ProjectView;
   id: Exclude<Kind, 'all'>;
   title: string;
-  view: ProjectView;
   listing: Listing<T>;
   engineCount: number | undefined;
   shown: number;
@@ -697,7 +759,7 @@ function Group<T>({
         <span className="ph-group-count" data-words="data">
           <KindCount view={view} kind={id} pkey={`home:${id}`} value={listing.total} />
         </span>
-        {/* G22: what the folder is for is said to readers; a filter's count and a disagreement are shown */}
+        {/* What the folder is for is said to readers; a filter's count and a disagreement are shown */}
         <Quiet>
           {id}/ {DESCRIBE[id]}
         </Quiet>
@@ -740,7 +802,7 @@ function Group<T>({
   );
 }
 
-/** An empty group at rest (G22): the hatch, its sentence the name and tooltip. */
+/** An empty group at rest: the hatch, its sentence the name and tooltip. */
 function Empty({ text }: { text: string }) {
   return <EmptyMark text={text} className="ph-empty-line--group" />;
 }
@@ -755,7 +817,7 @@ function Changed({ at }: { at: string | undefined }) {
   );
 }
 
-/** F-976: also a canvas panel's view of a case (src/renderer/canvas/Canvas.tsx). */
+/** Also a canvas panel's view of a case (src/renderer/canvas/Canvas.tsx). */
 export function CasesTable({
   cases,
   changed,
@@ -769,74 +831,64 @@ export function CasesTable({
   onRunResult: (r: RunActionResult) => void;
   unsaved: ReadonlyMap<string, string>;
 }) {
-  return (
-    <table className="ph-table">
-      <thead>
-        <tr>
-          <th scope="col">Case file</th>
-          <th scope="col">Mesh file</th>
-          <th scope="col" className="ph-num">
-            Runs
-          </th>
-          <th scope="col">
-            <span className="sr-only">Last change</span>
-          </th>
-          <th scope="col">
-            <span className="sr-only">Edit</span>
-          </th>
-          <th scope="col">
-            <span className="sr-only">Run</span>
-          </th>
-          <th scope="col">
-            <span className="sr-only">Trash</span>
-          </th>
-        </tr>
-      </thead>
-      <tbody data-words="data">
-        {cases.map((c) => (
-          <tr key={c.path} data-path={c.path} data-provenance={runsKey(c.path)}>
-            <th scope="row" className="ph-name-cell">
-              {inFolder(c.path, 'cases')}
-              {unsaved.has(c.path) && <UnsavedMark path={c.path} session={unsaved.get(c.path)!} />}
-              {c.unread && (
-                <span className="ph-unread" data-words="exception">
-                  <StateMark state="failed" label="failed to read" />
-                  <span>{c.unread}</span>
-                </span>
-              )}
-            </th>
-            <td>{c.meshes.length > 0 ? c.meshes.map((m) => inFolder(m, 'meshes')).join(', ') : <Dash words="none in meshes/" />}</td>
-            <td className="ph-num">
-              <Count
-                view={view}
-                pkey={runsKey(c.path)}
-                quantity={`runs of ${c.path}`}
-                value={c.runs}
-                file="runs/"
-                readBy="list_runs (rcfd-mcp, read-only), case of each run"
-                counted={`by the Studio: the runs of the list whose case is ${c.path}`}
-              />
-            </td>
-            <td className="ph-change-cell">
-              <Changed at={changed.get(c.path)} />
-            </td>
-            <td className="ph-edit-cell" data-words="chrome">
-              {/* F-812: the case editor opens the file into a service session through the engine */}
-              <Button variant="chip" onPress={() => void (location.hash = caseHash.open(c.path))} aria-label={`Edit ${c.path}`}>
-                Edit
-              </Button>
-            </td>
-            <td className="rc-case-run" data-words="chrome">
-              <CaseRunButton view={view} casePath={c.path} onResult={onRunResult} />
-            </td>
-            <td className="ph-trash-cell" data-words="chrome">
-              <TrashButton folder={view.folder} target={caseTarget(c.path, unsaved.get(c.path))} />
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
+  const columns: ListColumn<CaseEntry>[] = [
+    {
+      head: 'Case file',
+      cell: (c) => {
+        const session = unsaved.get(c.path);
+        return (
+          <>
+            {inFolder(c.path, 'cases')}
+            {session !== undefined && <UnsavedMark path={c.path} session={session} />}
+            {c.unread && (
+              <span className="ph-unread" data-words="exception">
+                <StateMark state="failed" label="failed to read" />
+                <span>{c.unread}</span>
+              </span>
+            )}
+          </>
+        );
+      },
+    },
+    { head: 'Mesh file', cell: (c) => (c.meshes.length > 0 ? c.meshes.map((m) => inFolder(m, 'meshes')).join(', ') : <Dash words="none in meshes/" />) },
+    {
+      head: 'Runs',
+      num: true,
+      cell: (c) => (
+        <Count
+          view={view}
+          pkey={runsKey(c.path)}
+          quantity={`runs of ${c.path}`}
+          value={c.runs}
+          file="runs/"
+          readBy="list_runs (rcfd-mcp, read-only), case of each run"
+          counted={`by the Studio: the runs of the list whose case is ${c.path}`}
+        />
+      ),
+    },
+    { head: 'Last change', hidden: true, className: 'ph-change-cell', cell: (c) => <Changed at={changed.get(c.path)} /> },
+    {
+      head: 'Edit',
+      hidden: true,
+      className: 'ph-edit-cell',
+      words: () => 'chrome',
+      // The case editor opens the file into a service session through the engine
+      cell: (c) => (
+        <Button variant="chip" onPress={() => void (location.hash = caseHash.open(c.path))} aria-label={`Edit ${c.path}`}>
+          Edit
+        </Button>
+      ),
+    },
+    { head: 'Run', hidden: true, className: 'rc-case-run', words: () => 'chrome', cell: (c) => <CaseRunButton view={view} casePath={c.path} onResult={onRunResult} /> },
+    {
+      head: 'Trash',
+      hidden: true,
+      className: 'ph-trash-cell',
+      words: () => 'chrome',
+      cell: (c) => <TrashButton folder={view.folder} target={caseTarget(c.path, unsaved.get(c.path))} />,
+    },
+  ];
+  return <ListTable rows={cases} columns={columns} rowKey={(c) => c.path} rowAttrs={(c) => ({ 'data-path': c.path, 'data-provenance': runsKey(c.path) })} />;
 }
 
 /** The files of a mesh of several files, as list_meshes counts them. */
@@ -849,133 +901,88 @@ function MeshFiles({ view, mesh }: { view: ProjectView; mesh: MeshEntry }) {
   );
 }
 
-/** F-976: also a canvas panel's view of a mesh. */
+/** Also a canvas panel's view of a mesh. */
 export function MeshesTable({ meshes, changed, view }: { meshes: readonly MeshEntry[]; changed: Map<string, string>; view: ProjectView }) {
-  return (
-    <table className="ph-table">
-      <thead>
-        <tr>
-          <th scope="col">Mesh</th>
-          <th scope="col">Kind</th>
-          <th scope="col" className="ph-num">
-            Size, kB
-          </th>
-          <th scope="col">Used by</th>
-          <th scope="col">
-            <span className="sr-only">Last change</span>
-          </th>
-        </tr>
-      </thead>
-      <tbody data-words="data">
-        {meshes.map((m) => (
-          <tr key={m.path} data-path={m.path}>
-            <th scope="row" className="ph-name-cell">
-              {inFolder(m.path, 'meshes')}
-            </th>
-            <td>
-              {m.kind === 'openfoam' ? 'OpenFOAM folder, ' : ''}
-              {m.kind === 'openfoam' || m.files > 1 ? <MeshFiles view={view} mesh={m} /> : 'file'}
-            </td>
-            <td className="ph-num">{kilobytes(m.bytes)}</td>
-            <td>
-              {m.used_by.length > 0 ? m.used_by.map((c) => inFolder(c, 'cases')).join(', ') : <Dash words="no case names it" />}
-            </td>
-            <td className="ph-change-cell">
-              <Changed at={changed.get(m.path)} />
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
+  const columns: ListColumn<MeshEntry>[] = [
+    { head: 'Mesh', cell: (m) => inFolder(m.path, 'meshes') },
+    {
+      head: 'Kind',
+      cell: (m) => (
+        <>
+          {m.kind === 'openfoam' ? 'OpenFOAM folder, ' : ''}
+          {m.kind === 'openfoam' || m.files > 1 ? <MeshFiles view={view} mesh={m} /> : 'file'}
+        </>
+      ),
+    },
+    { head: 'Size, kB', num: true, cell: (m) => kilobytes(m.bytes) },
+    { head: 'Used by', cell: (m) => (m.used_by.length > 0 ? m.used_by.map((c) => inFolder(c, 'cases')).join(', ') : <Dash words="no case names it" />) },
+    { head: 'Last change', hidden: true, className: 'ph-change-cell', cell: (m) => <Changed at={changed.get(m.path)} /> },
+  ];
+  return <ListTable rows={meshes} columns={columns} rowKey={(m) => m.path} rowAttrs={(m) => ({ 'data-path': m.path })} />;
 }
 
-/** F-976: also a canvas table's view of runs. */
+/** Also a canvas table's view of runs. */
 export function RunsTable({ runs, changed, folder }: { runs: readonly RunRow[]; changed: Map<string, string>; folder: string }) {
+  const columns: ListColumn<RunRow>[] = [
+    {
+      head: 'Case and run',
+      cell: (r) => (
+        <>
+          <span className="ph-run-case">{inFolder(r.case.replace(/\\/g, '/'), 'cases') || 'case not recorded'}</span>
+          <span className="ph-run-id">{r.id}</span>
+        </>
+      ),
+    },
+    {
+      head: 'State',
+      words: (r) => (r.state === 'failed' ? 'exception' : 'chrome'),
+      cell: (r) => {
+        const picto = shownState(r);
+        return picto ? <StateMark state={picto} quiet /> : <span className="ui-state ph-state-word">{unknownWord(r.state)}</span>;
+      },
+    },
+    { head: 'Step', num: true, cell: (r) => r.step },
+    // A steady run's solver reports time 0, which is no simulated time; words where the engine has no number
+    {
+      head: 'Time, s',
+      num: true,
+      words: (r) => (timeNote(r) === null ? 'data' : timeIsQuiet(timeNote(r)) ? 'chrome' : 'exception'),
+      cell: (r) => (timeIsQuiet(timeNote(r)) ? <Dash words={timeText(r)} /> : timeText(r)),
+    },
+    { head: 'Created', cell: (r) => dateTime(r.created) },
+    { head: 'Last change', hidden: true, className: 'ph-change-cell', cell: (r) => <Changed at={changed.get(`run:${r.id}`)} /> },
+    // An ended run, or its results, moves to the project trash (the engine refuses one still going)
+    {
+      head: 'Trash',
+      hidden: true,
+      className: 'ph-trash-cell',
+      words: () => 'chrome',
+      cell: (r) =>
+        isTerminalState(r.state) && (
+          <>
+            <TrashButton folder={folder} target={resultsTarget(r.id)} />
+            <TrashButton folder={folder} target={runTarget(r.id)} />
+          </>
+        ),
+    },
+  ];
   return (
-    <table className="ph-table ph-table--runs">
-      <thead>
-        <tr>
-          <th scope="col">Case and run</th>
-          <th scope="col">State</th>
-          <th scope="col" className="ph-num">
-            Step
-          </th>
-          <th scope="col" className="ph-num">
-            Time, s
-          </th>
-          <th scope="col">Created</th>
-          <th scope="col">
-            <span className="sr-only">Last change</span>
-          </th>
-          <th scope="col">
-            <span className="sr-only">Trash</span>
-          </th>
-        </tr>
-      </thead>
-      <tbody data-words="data">
-        {runs.map((r) => {
-          const picto = shownState(r);
-          return (
-            <tr key={r.id} data-run={r.id} className={r.state === 'failed' ? 'ph-row--failed' : undefined}>
-              <th scope="row" className="ph-name-cell">
-                <span className="ph-run-case">{inFolder(r.case.replace(/\\/g, '/'), 'cases') || 'case not recorded'}</span>
-                <span className="ph-run-id">{r.id}</span>
-              </th>
-              <td data-words={r.state === 'failed' ? 'exception' : 'chrome'}>
-                {picto ? <StateMark state={picto} quiet /> : <span className="ui-state ph-state-word">{unknownWord(r.state)}</span>}
-              </td>
-              <td className="ph-num">{r.step}</td>
-              {/* F-806: a steady run's solver reports time 0, which is no simulated time; words where the engine has no number (G3) */}
-              <td className="ph-num" data-words={timeNote(r) === null ? 'data' : timeIsQuiet(timeNote(r)) ? 'chrome' : 'exception'}>
-                {timeIsQuiet(timeNote(r)) ? <Dash words={timeText(r)} /> : timeText(r)}
-              </td>
-              <td>{dateTime(r.created)}</td>
-              <td className="ph-change-cell">
-                <Changed at={changed.get(`run:${r.id}`)} />
-              </td>
-              {/* ADR 0736: an ended run, or its results, moves to the project trash (the engine refuses one still going) */}
-              <td className="ph-trash-cell" data-words="chrome">
-                {isTerminalState(r.state) && (
-                  <>
-                    <TrashButton folder={folder} target={resultsTarget(r.id)} />
-                    <TrashButton folder={folder} target={runTarget(r.id)} />
-                  </>
-                )}
-              </td>
-            </tr>
-          );
-        })}
-      </tbody>
-    </table>
+    <ListTable
+      className="ph-table ph-table--runs"
+      rows={runs}
+      columns={columns}
+      rowKey={(r) => r.id}
+      rowAttrs={(r) => ({ 'data-run': r.id, className: r.state === 'failed' ? 'ph-row--failed' : undefined })}
+    />
   );
 }
 
 function NotesTable({ notes, changed }: { notes: readonly NoteEntry[]; changed: Map<string, string> }) {
-  return (
-    <table className="ph-table">
-      <thead>
-        <tr>
-          <th scope="col">Note</th>
-          <th scope="col">
-            <span className="sr-only">Last change</span>
-          </th>
-        </tr>
-      </thead>
-      <tbody data-words="data">
-        {notes.map((n) => (
-          <tr key={n.path} data-path={n.path}>
-            <th scope="row" className="ph-name-cell">
-              {inFolder(n.path, 'notes')}
-            </th>
-            <td className="ph-change-cell">
-              <Changed at={changed.get(n.path)} />
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
+  const columns: ListColumn<NoteEntry>[] = [
+    { head: 'Note', cell: (n) => inFolder(n.path, 'notes') },
+    { head: 'Last change', hidden: true, className: 'ph-change-cell', cell: (n) => <Changed at={changed.get(n.path)} /> },
+  ];
+  return <ListTable rows={notes} columns={columns} rowKey={(n) => n.path} rowAttrs={(n) => ({ 'data-path': n.path })} />;
 }
 
 function SkippedRuns({ skipped }: { skipped: ProjectView['skippedRuns'] }) {
@@ -993,7 +1000,7 @@ function SkippedRuns({ skipped }: { skipped: ProjectView['skippedRuns'] }) {
 }
 
 /** The latest change of each path (`cases/a.toml`) and run (`run:<id>`), from the feed entries (newest first). */
-/** When each path and run last changed, from the feed entries kept (F-976: the canvas's tables too). */
+/** When each path and run last changed, from the feed entries kept. */
 export function changedAt(changes: readonly ChangeEntry[]): Map<string, string> {
   const m = new Map<string, string>();
   for (const c of changes) {

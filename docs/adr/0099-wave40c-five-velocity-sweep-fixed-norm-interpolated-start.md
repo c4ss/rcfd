@@ -17,7 +17,7 @@ Rules:
   principles).
 * The acceptance text of both items is unchanged.
 
-The residual gaps are those of [partials group 8](../audit/partials-group-8.md). I re-checked them before writing:
+The residual gaps are those of partials group 8. I re-checked them before writing:
 
 * F-095: no non-ignored test in crates/rcfd-cli/tests/study_w20c.rs runs the five-velocity sweep (only the ignored S7 does).
 * F-115: the residual check in crates/rcfd-api/tests/interpolate.rs compares residuals that are each divided by their own

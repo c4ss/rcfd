@@ -41,6 +41,10 @@ impl DynamicSolid {
     /// for [`Integrator::new`]) and the integrator `options`; one coupling step is `sub_steps` steps of the integrator. It
     /// starts at rest at time 0. Refuses a model or options the integrator refuses, an unknown set and `sub_steps = 0`,
     /// each message naming the participant.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn new(
         name: &str,
         model: &SolidModel,
@@ -79,6 +83,10 @@ impl DynamicSolid {
 
     /// Restarts at `t0` from the full displacement and velocity ([`Integrator::start`]; the initial acceleration solves
     /// `M a0 = f(t0) - C v0 - K u0`, with no interface force); the held forces are reset to zero and the checkpoint dropped.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn start(&mut self, t0: f64, u0: &[f64], v0: &[f64]) -> Result<(), String> {
         self.integrator
             .start(t0, u0, v0)
@@ -89,31 +97,39 @@ impl DynamicSolid {
     }
 
     /// The interface.
+    #[must_use]
     pub fn interface(&self) -> &SolidInterface {
         &self.interface
     }
 
     /// The integrator.
+    #[must_use]
     pub fn integrator(&self) -> &Integrator {
         &self.integrator
     }
 
     /// Integrator steps per coupling step.
+    #[must_use]
     pub fn n_sub_steps(&self) -> usize {
         self.sub_steps as usize
     }
 
     /// The coupling step this participant takes: `sub_steps` times the integrator's step [s].
+    #[must_use]
     pub fn coupling_step(&self) -> f64 {
         self.sub_steps as f64 * self.integrator.time_step()
     }
 
     /// The integrator's state (a clone).
+    #[must_use]
+    #[allow(clippy::expect_used, clippy::missing_panics_doc)] // the expect holds by construction; the invariant holds by construction
     pub fn state(&self) -> TransientState {
         self.integrator.state().expect("a dynamic solid always has a state")
     }
 
     /// Displacement of every unknown [m] ([`Integrator::displacement`]).
+    #[must_use]
+    #[allow(clippy::expect_used, clippy::missing_panics_doc)] // the expect holds by construction; the invariant holds by construction
     pub fn displacement(&self) -> Vec<f64> {
         self.integrator
             .displacement()
@@ -121,11 +137,15 @@ impl DynamicSolid {
     }
 
     /// Velocity of every unknown [m/s].
+    #[must_use]
+    #[allow(clippy::expect_used, clippy::missing_panics_doc)] // the expect holds by construction; the invariant holds by construction
     pub fn velocity(&self) -> Vec<f64> {
         self.integrator.velocity().expect("a dynamic solid always has a state")
     }
 
     /// Acceleration of every unknown [m/s^2].
+    #[must_use]
+    #[allow(clippy::expect_used, clippy::missing_panics_doc)] // the expect holds by construction; the invariant holds by construction
     pub fn acceleration(&self) -> Vec<f64> {
         self.integrator
             .acceleration()
@@ -133,6 +153,7 @@ impl DynamicSolid {
     }
 
     /// The interface forces held over the last advance [N] (zero before the first).
+    #[must_use]
     pub fn forces(&self) -> &[Vec3] {
         &self.forces
     }
@@ -154,6 +175,7 @@ impl Participant for DynamicSolid {
         &self.name
     }
 
+    #[allow(clippy::expect_used)] // the invariant holds by construction
     fn time(&self) -> f64 {
         self.integrator.time().expect("a dynamic solid always has a state")
     }

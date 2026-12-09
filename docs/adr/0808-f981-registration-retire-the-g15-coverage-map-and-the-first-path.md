@@ -8,7 +8,7 @@ tree, and, on the unchanged tree, a release build of `rcfd`, `rcfd-mcp` and `rcf
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead.
 
 It answers the brief `docs/adr/briefs/f981-retire-hand-navigation.md` ([the file](briefs/f981-retire-hand-navigation.md))
-and follows [docs/process/agent-rules.md](../process/agent-rules.md), version 5. Branch `f981-retire-hand-navigation`
+and follows docs/process/agent-rules.md, version 5. Branch `f981-retire-hand-navigation`
 from main 5bf77c58, scratch `E:/projects/cfd/w49i-work/f981-retire-hand-navigation-scratch`. The decision it carries out
 is the maintainer's answer 1 of 2026-11-26 in [ADR 0803](0803-the-studio-as-claudes-canvas-record.md): the views stay
 and hand navigation goes; G15 and its coverage test are retired with the menus, editors and navigation built for it.

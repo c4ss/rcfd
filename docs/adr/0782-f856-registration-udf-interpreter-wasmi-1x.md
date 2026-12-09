@@ -6,7 +6,7 @@ query of the crates.io index, and a throwaway project in the scratch folder that
 source could be read. Results go in addenda at the end; nothing above them is changed afterwards.
 
 It answers the brief `docs/adr/briefs/f856-wasmi-1x.md` ([the file](briefs/f856-wasmi-1x.md)) and follows
-[docs/process/agent-rules.md](../process/agent-rules.md), version 5. Branch `f856-wasmi-1x` from main e2fe571b, scratch
+docs/process/agent-rules.md, version 5. Branch `f856-wasmi-1x` from main e2fe571b, scratch
 `w49i-work/f856-wasmi-1x-scratch`.
 
 ## What is asked

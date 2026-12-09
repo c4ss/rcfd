@@ -1,4 +1,4 @@
-//! A start field without flow through the immersed bodies (F-515, ADR 0425 D1; the algorithm of ADR 0421 D1).
+//! A start field without flow through the immersed bodies (the algorithm).
 //!
 //! The start velocity is set to zero in the solid cells, its face flux is closed on every face with a solid side, and the
 //! result is projected onto the fluid region by a discrete Helmholtz-Hodge projection on the cell faces (the idea after
@@ -22,7 +22,7 @@ pub const PROJECTION_TOL: f64 = 1e-13;
 /// Largest number of conjugate-gradient iterations of the projection.
 pub const PROJECTION_MAX_ITERATIONS: usize = 50_000;
 
-/// What the projection measured (ADR 0425 D1).
+/// What the projection measured.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct StartProjection {
     /// Number of solid cells (centre inside a body).
@@ -81,7 +81,7 @@ fn divergence(geom: &FvGeometry, phi: &[f64]) -> Vec<f64> {
     d
 }
 
-/// `max_P abs(sum_f phi_f) / max_P sum_f abs(phi_f)` (ADR 0421 S1).
+/// `max_P abs(sum_f phi_f) / max_P sum_f abs(phi_f)`.
 pub fn divergence_ratio(geom: &FvGeometry, phi: &[f64]) -> f64 {
     let mesh = &geom.mesh;
     let (own, nei) = (mesh.owner(), mesh.neighbour());
@@ -98,9 +98,17 @@ pub fn divergence_ratio(geom: &FvGeometry, phi: &[f64]) -> f64 {
     dmax / smax
 }
 
-/// Project the start velocity `u` (with its boundary conditions) onto the fluid region of the forcing `ib` (ADR 0425 D1). `p`
+/// Project the start velocity `u` (with its boundary conditions) onto the fluid region of the forcing `ib`. `p`
 /// gives the pressure conditions: its fixed-value boundary faces (where the velocity is not prescribed) are the open boundary
 /// faces. Fails for a forcing built for another mesh, a domain without such a face, or a solve that does not converge.
+#[allow(
+    clippy::cognitive_complexity,
+    reason = "one sequential numerical procedure whose phases share many locals"
+)]
+#[allow(
+    clippy::too_many_lines,
+    reason = "one sequential numerical procedure whose phases share many locals"
+)]
 pub fn project_start(
     geom: &FvGeometry,
     u: &VectorField,
@@ -174,7 +182,7 @@ pub fn project_start(
         diag[o] += a;
     }
     // Cells without an open face (the solid ones) are decoupled: psi = 0.
-    for d in diag.iter_mut() {
+    for d in &mut diag {
         if *d == 0.0 {
             *d = 1.0;
         }

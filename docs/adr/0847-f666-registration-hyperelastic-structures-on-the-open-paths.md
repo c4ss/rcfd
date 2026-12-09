@@ -7,7 +7,7 @@ end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f666-hyper-structures-open-paths.md` ([the brief](briefs/f666-hyper-structures-open-paths.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 5. Branch
+`docs/process/agent-rules.md` (the rules), version 5. Branch
 `f666-hyper-structures-open-paths`, at the brief's commit f9e2d16f. Scratch folder
 `E:/projects/cfd/w49i-work/f666-hyper-structures-open-paths-scratch`. This is a further registration of roadmap item
 F-666; its parents are [ADR 0593](0593-f666-registration-hyperelastic-structural-elements-on-the-cyclic-rotating-cms-and-mpc-paths.md)
@@ -166,7 +166,7 @@ its builders copied as listed, one test per row group below, and the committed m
 ## Checks
 
 Limits `1e-10` are the acceptance of F-666; exact limits are the tolerance table's row "Bit-identity of default output"
-([tolerances](../process/tolerances.md)); the control limit `1e-8` is that of ADR 0593 (its controls C). Margins as ADR
+(tolerances); the control limit `1e-8` is that of ADR 0593 (its controls C). Margins as ADR
 0746 wrote them: the limit over the bound `1e-13`.
 
 | # | Check | Limit | Source of the limit | Estimate | Margin | Kind |

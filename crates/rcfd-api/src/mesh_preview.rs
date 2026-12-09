@@ -15,6 +15,7 @@
 
 use crate::case::{Case, Diagnostic};
 use crate::service::{code, Rpc, RpcError};
+use crate::sim::get_s;
 use crate::sim::{self, Simulation};
 use rcfd_mesh::{Mesh, PatchKind};
 use serde_json::{json, Value};
@@ -91,18 +92,11 @@ fn int(case: &Case, path: &str) -> u64 {
     case.get(path).ok().and_then(|v| v.as_i64()).unwrap_or(0).max(0) as u64
 }
 
-fn text(case: &Case, path: &str) -> String {
-    case.get(path)
-        .ok()
-        .and_then(|v| v.as_str().map(String::from))
-        .unwrap_or_default()
-}
-
 /// The cells of the case's generator mesh before it is built: the product of its `mesh.n*` counts for the generators
 /// whose count is that product (the rule of the egui preview, ADR 0138; checked against the built mesh by a test). None
 /// for a mesh file and for a generator counted otherwise.
 pub fn estimate(case: &Case) -> Option<u64> {
-    if text(case, "mesh.source") == "file" {
+    if get_s(case, "mesh.source") == "file" {
         return None;
     }
     // F-1147, ADR 1048 E: the planar pair of [mesh.sliding] on box_2d counts the run's slider and stator
@@ -120,7 +114,7 @@ pub fn estimate(case: &Case) -> Option<u64> {
         right("mesh.nz_right", nz),
     );
     let m = |a: u64, b: u64, c: u64| a.saturating_mul(b).saturating_mul(c);
-    Some(match text(case, "mesh.generator").as_str() {
+    Some(match get_s(case, "mesh.generator").as_str() {
         "cavity_2d" | "box_2d" | "channel_2d" | "wedge_2d" | "nozzle_2d" => m(nx, ny, 1),
         "channel_2d_interface" => m(nx, ny, 1).saturating_add(m(nxr, nyr, 1)),
         "annulus_3d" | "annulus_3d_sector" => m(nx, ny, nz),
@@ -136,8 +130,8 @@ pub fn estimate(case: &Case) -> Option<u64> {
 /// from their parameters. None where the count is not sure (a file the reader would refuse, an unknown generator): the
 /// caller then builds. `case.facts` refuses by it; `mesh.preview` keeps [`estimate`].
 pub fn cell_estimate(case: &Case) -> Option<u64> {
-    if text(case, "mesh.source") == "file" {
-        let file = text(case, "mesh.file");
+    if get_s(case, "mesh.source") == "file" {
+        let file = get_s(case, "mesh.file");
         let path = if Path::new(&file).is_absolute() {
             PathBuf::from(&file)
         } else {
@@ -156,10 +150,10 @@ fn other_generator_cells(case: &Case) -> Option<u64> {
         0 => same,
         n => n,
     };
-    Some(match text(case, "mesh.generator").as_str() {
+    Some(match get_s(case, "mesh.generator").as_str() {
         "cylinder_ogrid" => m(nx, ny, 1),
         "pipe_sweep" => m(nx, nx, 1).saturating_add(m(4, nx, ny)).saturating_mul(nz),
-        "box_3d" => match text(case, crate::dynmesh::SECTION).as_str() {
+        "box_3d" => match get_s(case, crate::dynmesh::SECTION).as_str() {
             "rectangles" => m(nx, ny.max(1), nz.max(1)),
             "triangles" => m(nx, ny.max(1), nz.max(1)).saturating_mul(2),
             _ => m(nx, ny, nz.max(1)),
@@ -187,7 +181,7 @@ fn fan_cells(case: &Case) -> u64 {
         .unwrap_or(true);
     let m = |a: u64, b: u64| a.saturating_mul(b);
     let n_k = f("n_span").saturating_add(f("n_gap"));
-    if text(case, "mesh.fan.topology") == "c_grid" {
+    if get_s(case, "mesh.fan.topology") == "c_grid" {
         let c = m(2 * f("n_down").saturating_add(f("n_chord")), f("n_side"));
         let fe = m(2 * f("n_nose"), f("n_up"));
         let k0 = if blade { f("n_span") } else { 0 };
@@ -747,7 +741,7 @@ fn internal(message: String) -> RpcError {
 
 /// True when `dir` holds a store of `mesh` (same hash, cells and points).
 fn holds(dir: &Path, mesh: &Mesh) -> bool {
-    rcfd_tsstore::Reader::open(dir).is_ok_and(|r| {
+    rcfd_io::tsstore::Reader::open(dir).is_ok_and(|r| {
         r.mesh_hash() == mesh.content_hash() && r.n_cells() == mesh.n_cells() && r.n_points() == mesh.n_points()
     })
 }
@@ -767,7 +761,7 @@ fn write_store(dir: &Path, mesh: &Mesh) -> Rpc<(PathBuf, bool)> {
         TMP.fetch_add(1, Ordering::Relaxed)
     ));
     let written = (|| -> Result<(), String> {
-        let w = rcfd_tsstore::Writer::create(&tmp, mesh, rcfd_tsstore::WriteOptions::default())
+        let w = rcfd_io::tsstore::Writer::create(&tmp, mesh, rcfd_io::tsstore::WriteOptions::default())
             .map_err(|e| e.to_string())?;
         w.finish().map_err(|e| e.to_string())?;
         if path.exists() {
@@ -799,7 +793,7 @@ pub fn preview(case: &Case, dir: &Path, req: &Request, max_cells: usize) -> Rpc 
                     format!(
                         "about {n} cells (from the mesh.n* counts of generator \"{}\"), more than the preview limit of \
                          {ESTIMATE_LIMIT}; pass force: true to build it anyway",
-                        text(case, "mesh.generator")
+                        get_s(case, "mesh.generator")
                     ),
                 ));
             }

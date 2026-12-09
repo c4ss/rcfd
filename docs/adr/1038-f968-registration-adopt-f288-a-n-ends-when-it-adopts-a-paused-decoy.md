@@ -9,7 +9,7 @@ changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f968-adopt-paused-decoy-ends.md` ([the brief](briefs/f968-adopt-paused-decoy-ends.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f968-adopt-paused-decoy-ends`,
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f968-adopt-paused-decoy-ends`,
 at the brief's commit 871fdc9de53f8c2b196e293765616a42b639570a (main plus the briefs; the fixed base of every comparison
 below, never origin/main). Scratch folder `E:/projects/cfd/w49i-work/f968-adopt-paused-decoy-ends-scratch`.
 

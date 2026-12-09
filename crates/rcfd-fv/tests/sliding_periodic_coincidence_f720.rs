@@ -7,84 +7,18 @@
 
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_fv::bc::{FixedValue, ZeroGradient};
-use rcfd_fv::convection::ConvScheme;
-use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
+use rcfd_fv::pimple::PimpleSolver;
 use rcfd_fv::sliding_periodic::{periodic_sliding_step, PeriodicSlidingStep};
-use rcfd_fv::{FvGeometry, Profile, ScalarField, VectorField};
-use rcfd_linalg::SolveControl;
-use rcfd_mesh::gen::{annulus_3d_sector, annulus_sector, rectilinear_2d, Grading};
+use rcfd_fv::{ScalarField, VectorField};
 use rcfd_mesh::sliding_periodic::{PeriodicSlidingInterface, PeriodicSlidingMesh};
-use rcfd_mesh::{Mesh, PatchKind};
-use std::f64::consts::{FRAC_PI_3, PI};
-use std::sync::Arc;
+use rcfd_mesh::PatchKind;
+use std::f64::consts::PI;
+mod sliding_common;
+use sliding_common::*;
 
-const L: f64 = 0.1;
-const Z: Vec3 = [0.0, 0.0, 1.0];
-const TIGHT: SolveControl = SolveControl {
-    tol_abs: 1e-16,
-    tol_rel: 1e-13,
-    max_iter: 5000,
-};
-
-/// CS: the rotor pitch of S3 over 8 (a coincidence every 8th step), 200 steps.
-const CS_DT: f64 = PI / 288.0;
-const CS_STEPS: usize = 200;
-/// CP: the coincidence spacing of PP over 8, 650 steps.
-const CP_DT: f64 = 1.0 / 640.0;
-const CP_STEPS: usize = 650;
 /// CN: the rotor pitch of SS over 8, 40 steps.
 const CN_DT: f64 = PI / 576.0;
 const CN_STEPS: usize = 40;
-
-/// PS6 of ADR 0629.
-fn settings(nu: f64) -> PimpleSettings {
-    let mut s = PimpleSettings::piso(nu);
-    s.convection = ConvScheme::Central;
-    s.non_orth_correctors = 6;
-    s.momentum_solver = TIGHT;
-    s.pressure_solver = TIGHT;
-    s
-}
-
-fn uniform(n: usize, a: f64, b: f64) -> Vec<f64> {
-    (0..=n).map(|i| a + (b - a) * i as f64 / n as f64).collect()
-}
-
-fn periodic_x(mut m: Mesh) -> Mesh {
-    m.set_periodic("xmin", "xmax").unwrap();
-    m.set_periodic("xmax", "xmin").unwrap();
-    m
-}
-
-fn pair_pp() -> PeriodicSlidingInterface {
-    let a = periodic_x(rectilinear_2d(&uniform(20, 0.0, 1.0), &uniform(8, 0.5, 1.0), L).unwrap());
-    let b = periodic_x(rectilinear_2d(&uniform(16, 0.0, 1.0), &uniform(8, 0.0, 0.5), L).unwrap());
-    PeriodicSlidingInterface::planar(a, "ymin", b, "ymax", [1.0, 0.0, 0.0], 1e-8).unwrap()
-}
-
-fn pair_ss() -> PeriodicSlidingInterface {
-    let a = annulus_sector(24, 8, 1.0, 1.5, FRAC_PI_3, Grading::Uniform, L).unwrap();
-    let b = annulus_sector(20, 8, 1.5, 2.0, FRAC_PI_3, Grading::Uniform, L).unwrap();
-    PeriodicSlidingInterface::sector(a, "outer", b, "inner", vec3::ZERO, Z, FRAC_PI_3, 1e-8).unwrap()
-}
-
-fn pair_s3() -> PeriodicSlidingInterface {
-    let a = annulus_3d_sector(12, 4, 2, 1.0, 1.5, 0.4, FRAC_PI_3, Grading::Uniform).unwrap();
-    let b = annulus_3d_sector(10, 4, 3, 1.5, 2.0, 0.4, FRAC_PI_3, Grading::Uniform).unwrap();
-    PeriodicSlidingInterface::sector(a, "outer", b, "inner", vec3::ZERO, Z, FRAC_PI_3, 1e-8).unwrap()
-}
-
-fn geom_of(m: &Mesh) -> Arc<FvGeometry> {
-    Arc::new(FvGeometry::new(Arc::new(m.clone())).unwrap())
-}
-
-fn root(p: &mut [usize], mut i: usize) -> usize {
-    while p[i] != i {
-        p[i] = p[p[i]];
-        i = p[i];
-    }
-    i
-}
 
 /// Connected parts of the interface graph of `m` (edges: direct faces, then wrap pairs; nodes: the cells they touch).
 fn parts(m: &PeriodicSlidingMesh) -> usize {
@@ -117,17 +51,6 @@ fn parts(m: &PeriodicSlidingMesh) -> usize {
     roots.len()
 }
 
-fn xhat(x: Vec3) -> Vec3 {
-    vec3::unit([x[0], x[1], 0.0])
-}
-
-fn per_face(g: &FvGeometry, patch: &str, f: impl Fn(Vec3) -> Vec3) -> Box<FixedValue> {
-    let cf = g.mesh.face_centres();
-    Box::new(FixedValue(Profile::PerFace(
-        g.mesh.patch(patch).unwrap().faces().map(|k| f(cf[k])).collect(),
-    )))
-}
-
 /// What one step of a run records.
 #[derive(Debug, Clone, Copy)]
 struct StepRecord {
@@ -139,14 +62,6 @@ struct StepRecord {
     gcl_residual: f64,
     eu: f64,
     ep: f64,
-}
-
-fn finite_or_inf(x: f64) -> f64 {
-    if x.is_nan() {
-        f64::INFINITY
-    } else {
-        x
-    }
 }
 
 /// ADR 0634's turned loop with a uniform flow `u0` fixed on every non-empty non-cyclic patch; `alter` may change the step
@@ -171,7 +86,7 @@ fn uniform_run(
     let g = geom_of(&cur.mesh);
     let mut u = VectorField::uniform("U", &g, u0);
     for n in &names {
-        u.set_bc(&g, n, Box::new(FixedValue::vector(u0))).unwrap();
+        u.set_bc(&g, n, FixedValue::vector(u0)).unwrap();
     }
     let p = ScalarField::uniform("p", &g, 0.0);
     let mut s = PimpleSolver::new(g, u, p, settings(0.1));
@@ -219,8 +134,6 @@ fn uniform_run(
 fn max_of(r: &[StepRecord], sel: impl Fn(&StepRecord) -> bool, val: impl Fn(&StepRecord) -> f64) -> f64 {
     r.iter().filter(|x| sel(x)).map(val).fold(0.0, f64::max)
 }
-
-type Fails = Vec<(&'static str, String)>;
 
 fn check(fails: &mut Fails, id: &'static str, ok: bool, what: String) {
     println!("{id}: {what} -> {}", if ok { "met" } else { "MISSED" });
@@ -351,9 +264,9 @@ fn n1_non_symmetric_source_flow_leaves_the_part_means_at_coincidences() {
     let g = geom_of(&cur.mesh);
     let mut u = VectorField::from_fn("U", &g, |c| vec3::scale(xhat(c), 1.0 / c[0].hypot(c[1])));
     u.set_bc(&g, "inner", per_face(&g, "inner", inlet)).unwrap();
-    u.set_bc(&g, "outer", Box::new(ZeroGradient)).unwrap();
+    u.set_bc(&g, "outer", ZeroGradient).unwrap();
     let mut p = ScalarField::uniform("p", &g, 0.0);
-    p.set_bc(&g, "outer", Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(&g, "outer", FixedValue::scalar(0.0)).unwrap();
     let mut s = PimpleSolver::new(g, u, p, settings(0.1));
     let mut coinc = Vec::new();
     let mut other: f64 = 0.0;

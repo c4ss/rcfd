@@ -7,7 +7,7 @@ the end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1063-connectors-unamended.md` ([the brief](briefs/f1063-connectors-unamended.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f1063-connectors-unamended`,
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f1063-connectors-unamended`,
 at the brief's commit 0a3a3f4e, which holds F-1063's code with ADR 0950's amendment 1 (code commits eb9c7554 and
 e5492283, merged at be650ae6). Scratch folder `E:/projects/cfd/w49i-work/f1063-connectors-unamended-scratch`. This is a
 further registration of roadmap item F-1063 under rule 13; its parent is
@@ -58,7 +58,7 @@ script: lines 803, 1171, 1594, 1157, 1129, 1222 and 921 for M1 to M7). `git log`
 (last change e5492283, ADR 0950's amendment 1). `git diff --stat 1bfbc820 0a3a3f4e` of F-1062's test file and patch:
 empty. The sibling registration [ADR 0945](0945-f1023-registration-adr-0938-checks-run-unamended.md) for the form; the
 rows "Bit-identity of default output", "Same discrete problem by two routes" and "Agreement with a closed form" of
-[the tolerance table](../process/tolerances.md); `scripts/process_report.py` (its sections c and r); the roadmap entry of
+the tolerance table; `scripts/process_report.py` (its sections c and r); the roadmap entry of
 F-1063 (by a script) and the proposal `docs/roadmap/proposals/0950-F-1063.json`.
 
 No arithmetic was done for this registration beyond the margins of the table of checks (limit over ADR 0950's measured

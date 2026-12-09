@@ -1,9 +1,0 @@
-{
-  "form": 1,
-  "adr": "1089",
-  "item": "F-1033",
-  "base": "fdaf9a50cad7c527a122427fdc05b2ebf5966a4f",
-  "status": "done",
-  "note": "ADR 1089, 2026-12-05, done: under rule 13 ADR 1083's missed mutation MU4 is caught: seed T4 (\"3000 rad/s\", 300 and 31.4 m/s, in RP103's range only if the written unit is ignored) gives no RP103 and fires under MU4 (check R3b); R1 to R6 met again, validate_case tests, lib tests and baseline_hashes 0 failed, no library change; with ADR 1083 8 of 8 mutations caught.",
-  "follow_ups": []
-}

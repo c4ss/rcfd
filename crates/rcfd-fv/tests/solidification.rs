@@ -122,8 +122,8 @@ fn stefan_run_x(
             };
         }
     }
-    t.set_bc(&geom, "xmin", Box::new(FixedValue::scalar(t_w))).unwrap();
-    t.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(t_i))).unwrap();
+    t.set_bc(&geom, "xmin", FixedValue::scalar(t_w)).unwrap();
+    t.set_bc(&geom, "xmax", FixedValue::scalar(t_i)).unwrap();
     let law = PhaseLaw {
         solidus: -EPS,
         liquidus: EPS,
@@ -275,8 +275,8 @@ fn p3_sensible_limit_matches_erf() {
     for (c, x) in geom.mesh.cell_centres().iter().enumerate() {
         t.values[c] = ex(x[0], T0);
     }
-    t.set_bc(&geom, "xmin", Box::new(FixedValue::scalar(1.0))).unwrap();
-    t.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+    t.set_bc(&geom, "xmin", FixedValue::scalar(1.0)).unwrap();
+    t.set_bc(&geom, "xmax", FixedValue::scalar(0.0)).unwrap();
     let law = PhaseLaw {
         solidus: -EPS,
         liquidus: EPS,
@@ -330,14 +330,15 @@ fn brinkman_run(ny: usize) -> (f64, f64, f64) {
     let geom: Arc<FvGeometry> = Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
     for w in ["ymin", "ymax"] {
-        u.set_bc(&geom, w, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, w, FixedValue::vector([0.0; 3])).unwrap();
     }
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut s = SimpleSettings::new(nu, Coupling::Simplec);
     s.alpha_u = 0.9;
     let mut solver = SimpleSolver::new(geom.clone(), u, p, s);
     solver.body_force = Some(BodyForce::uniform(&solver.geom, [g, 0.0, 0.0]));
-    let sink = momentum_sink(&vec![0.5; geom.n_cells()], c, b, 1.0);
+    // the Carman-Kozeny sink A(f)/rho = C (1 - f)^2 / (f^3 + b) at f = 0.5, rho = 1
+    let sink: Vec<f64> = vec![c * 0.5 * 0.5 / (0.5 * 0.5 * 0.5 + b); geom.n_cells()];
     assert!((sink[0] - kappa).abs() <= 1e-12);
     solver.sink = Some(sink);
     let mut last = solver.iterate();

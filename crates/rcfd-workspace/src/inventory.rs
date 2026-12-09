@@ -18,6 +18,7 @@
 
 use crate::create::invalid;
 use crate::meshes::resolve_mesh_file;
+use crate::project::atomic;
 use crate::{
     err, project_error as perr, text_len, RpcError, Workspace, NOT_FOUND, PARAMS, REFUSED, TEXT_BUDGET, VALIDATION,
 };
@@ -26,7 +27,6 @@ use rcfd_fem::SolidMesh;
 use rcfd_io::native_mesh::{self, LayerStackRecord, NativeMesh};
 use rcfd_io::region_roles::guess_kind_assignment;
 use rcfd_mesh::{Mesh, PatchKind};
-use rcfd_project::atomic;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -1081,7 +1081,9 @@ impl Workspace {
                     )
                 })
                 .and_then(|t| {
-                    rcfd_io::calculix::read_str(t).map_err(|e| err(VALIDATION, format!("inspect_mesh: {rel}: {e}")))
+                    rcfd_io::calculix::read_str(t)
+                        .map(|(m, _)| m)
+                        .map_err(|e| err(VALIDATION, format!("inspect_mesh: {rel}: {e}")))
                 })?;
             return Ok((
                 Some(mesh),

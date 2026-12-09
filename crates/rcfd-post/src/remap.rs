@@ -1,4 +1,4 @@
-//! Cell-field transfer between meshes (F-115, wave 19C, ADR 0031 D2).
+//! Cell-field transfer between meshes.
 //!
 //! Methods ([`RemapMethod`]):
 //!
@@ -60,6 +60,7 @@ impl RemapMethod {
     ];
 
     /// Parse a method name (`nonconservative` is accepted for `gradient`).
+    #[must_use]
     pub fn parse(s: &str) -> Option<Self> {
         match s.to_ascii_lowercase().replace('-', "_").as_str() {
             "gradient" | "nonconservative" | "non_conservative" | "linear" => Some(Self::Gradient),
@@ -73,6 +74,7 @@ impl RemapMethod {
     }
 
     /// The name used in the case tree and the CLI.
+    #[must_use]
     pub fn name(self) -> &'static str {
         match self {
             Self::Gradient => "gradient",
@@ -104,7 +106,7 @@ impl Grid {
             }
         }
         let ext: Vec<f64> = (0..3).map(|k| hi[k] - lo[k]).collect();
-        let maxe = ext.iter().cloned().fold(0.0, f64::max).max(1e-300);
+        let maxe = ext.iter().copied().fold(0.0, f64::max).max(1e-300);
         let live: Vec<usize> = (0..3).filter(|&k| ext[k] > 1e-9 * maxe).collect();
         let vol: f64 = live.iter().map(|&k| ext[k]).product::<f64>().max(1e-300);
         let h = (vol / (pts.len().max(1) as f64 / 2.0))
@@ -315,6 +317,10 @@ pub struct Remapper<'a> {
 
 impl<'a> Remapper<'a> {
     /// Build the map. `conservative_overlap` fails for meshes that are not made of box cells.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn new(src: &'a Mesh, tgt: &'a Mesh, method: RemapMethod) -> Result<Self> {
         if src.n_cells() == 0 || tgt.n_cells() == 0 {
             return Err(Error::Mesh("field transfer needs non-empty meshes".into()));
@@ -430,11 +436,13 @@ impl<'a> Remapper<'a> {
     }
 
     /// The method this map was built with.
+    #[must_use]
     pub fn method(&self) -> RemapMethod {
         self.method
     }
 
     /// True when the two meshes are identical and the map is a copy.
+    #[must_use]
     pub fn is_identity(&self) -> bool {
         matches!(self.plan, Plan::Identity)
     }
@@ -443,12 +451,16 @@ impl<'a> Remapper<'a> {
     /// `conservative_overlap`, whose value it reports).
     pub fn min_coverage(&self) -> f64 {
         match &self.plan {
-            Plan::Overlap(o) => o.covered.iter().cloned().fold(1.0, f64::min),
-            _ => 1.0,
+            Plan::Overlap(o) => o.covered.iter().copied().fold(1.0, f64::min),
+            Plan::Identity | Plan::Stencil(_) | Plan::Interp(..) => 1.0,
         }
     }
 
     /// Transfer one cell field.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn scalar(&self, values: &[f64]) -> Result<Vec<f64>> {
         if values.len() != self.src.n_cells() {
             return Err(Error::Mesh(format!(
@@ -469,6 +481,10 @@ impl<'a> Remapper<'a> {
     }
 
     /// Transfer a vector field component by component.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn vector(&self, values: &[Vec3]) -> Result<Vec<Vec3>> {
         let mut comps = Vec::with_capacity(3);
         for k in 0..3 {

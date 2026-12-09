@@ -1,7 +1,7 @@
-// The theme of the page (F-818): <html data-theme> names the theme drawn (light, dark or contrast), and
+// The theme of the page: <html data-theme> names the theme drawn (light, dark or contrast), and
 // design/tokens.css sets that theme's values of the DESIGN.md tokens under it, so a change applies at once, with no
 // reload. The setting (Light, Dark, High contrast, System) is the main process's (src/main/theme.ts, through the theme
-// channels of the IPC allow-list, G10); System follows the page's prefers-color-scheme, which the main process's
+// channels of the IPC allow-list); System follows the page's prefers-color-scheme, which the main process's
 // nativeTheme drives. Until the main process answers, data-theme is not set and tokens.css follows prefers-color-scheme,
 // so a dark start is dark from its first frame.
 //
@@ -21,7 +21,7 @@ const media = (): MediaQueryList | null => (typeof matchMedia === 'function' ? m
 const systemDark = (): boolean => media()?.matches ?? false;
 
 /** The theme drawn now: data-theme once set, otherwise what tokens.css draws without it. */
-export function currentTheme(): ThemeName {
+function currentTheme(): ThemeName {
   const t = document.documentElement.dataset['theme'];
   if (t === 'light' || t === 'dark' || t === 'contrast') return t;
   return systemDark() ? 'dark' : 'light';
@@ -48,24 +48,17 @@ export function initTheme(): void {
   media()?.addEventListener('change', () => {
     if (setting === 'system') draw();
   });
-  void window.studio?.theme
-    ?.get()
-    .then(adopt)
-    .catch(() => adopt({ setting: DEFAULT_THEME, systemDark: systemDark() }));
+  void window.studio.request('app.theme', {}).then((r) => adopt(r.ok ? r.result : { setting: DEFAULT_THEME, systemDark: systemDark() }));
 }
 
 /** Changes the setting: drawn at once, then kept by the main process (which sets the native theme). */
 export async function setTheme(next: ThemeSetting): Promise<void> {
   adopt({ setting: next, systemDark: systemDark() });
-  try {
-    adopt(await window.studio.theme.set(next));
-  } catch {
-    // the main process refused or is gone: the window shows what it holds
-    await window.studio.theme
-      .get()
-      .then(adopt)
-      .catch(() => undefined);
-  }
+  const r = await window.studio.request('app.setTheme', { setting: next });
+  if (r.ok) { adopt(r.result); return; }
+  // the main process refused or is gone: the window shows what it holds
+  const now = await window.studio.request('app.theme', {});
+  if (now.ok) adopt(now.result);
 }
 
 /** The setting, for the control and the palette (re-rendered when it changes). */

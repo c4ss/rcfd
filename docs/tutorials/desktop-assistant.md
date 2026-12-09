@@ -74,7 +74,7 @@ The Studio starts `rcfd serve` and `rcfd-mcp` from the folder of the `rcfd` you 
 `rcfd-mcp`. It never looks for them on `PATH`. Build the three in release, then build the Studio:
 
 ```console not-executed
-cargo build --release -p rcfd-cli -p rcfd-runner -p rcfd-mcp
+cargo build --release -p rcfd-cli -p rcfd-workspace -p rcfd-mcp
 cd apps/studio-web
 npm ci
 npm run build

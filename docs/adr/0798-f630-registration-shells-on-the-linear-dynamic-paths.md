@@ -6,7 +6,7 @@ estimate (a script that does not use rcfd; "Arithmetic"), and a build (no run) o
 text before its commit for its links, as the brief asks. Results go in addenda at the end; nothing above them is changed.
 
 It answers the brief `docs/adr/briefs/f630-shells-linear-dynamics.md` ([the file](briefs/f630-shells-linear-dynamics.md)) and
-follows [docs/process/agent-rules.md](../process/agent-rules.md), version 5. Branch `f630-shells-linear-dynamics` from main
+follows docs/process/agent-rules.md, version 5. Branch `f630-shells-linear-dynamics` from main
 2d125d55, scratch `w49i-work/f630-shells-linear-dynamics-scratch`. Model: Claude Opus 5.5.
 
 ## What is asked
@@ -32,7 +32,7 @@ error; a path that takes shells already gets its check and no option.
 In full: `AGENTS.md`, `docs/process/agent-rules.md` (version 5), the brief,
 [ADR 0545](0545-f541-registration-shell3-on-the-remaining-paths.md),
 [ADR 0556](0556-f628-registration-shells-in-the-cyclic-constraint.md), the
-[tolerance table](../process/tolerances.md); of [ADR 0744](0744-f672-registration-beam2-in-the-cyclic-constraint-by-default.md) the
+tolerance table; of [ADR 0744](0744-f672-registration-beam2-in-the-cyclic-constraint-by-default.md) the
 design; the items F-630, F-541, F-628, F-629 (by a script); lines 2125 and 2126 of `docs/reference-data.d/0000-base.part`. Of
 `crates/rcfd-fem/src`: `transient.rs`, `harmonic.rs`, `modal.rs`, `mass.rs`, `assemble.rs` in full; of `harmonic_direct.rs`,
 `damped.rs`, `model.rs`, `mpc.rs`, `cyclic.rs`, `shell.rs`, `shell3.rs`, `recover.rs`, `geometric.rs`, `random.rs`, `hex8x.rs`, `mat_ortho.rs`

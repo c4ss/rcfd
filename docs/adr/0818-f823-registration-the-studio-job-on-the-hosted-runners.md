@@ -4,7 +4,7 @@ REGISTERED 2026-11-26, written before any code of F-823 under this registration 
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f823-hosted-runners.md` ([briefs/f823-hosted-runners.md](briefs/f823-hosted-runners.md)) and follows
-`docs/process/agent-rules.md` ([agent-rules.md](../process/agent-rules.md)), version 5. A further registration of F-823
+`docs/process/agent-rules.md` (agent-rules.md), version 5. A further registration of F-823
 by rule 13: it adds no acceptance clause of its own; it serves the clause "the job fails the workflow on any test
 failure" on GitHub's hosted runners, as the lead's read of ADR 0809's question 2 asks. Branch `f823-hosted-runners`, at
 the brief's commit e2908a03 (equal to `origin/main`). Scratch folder `E:/projects/cfd/w49i-work/f823-hosted-runners-scratch`.
@@ -34,7 +34,7 @@ lines 1 to 120 and 380 to 459, `tests/e2e/a11y.spec.ts` lines 1 to 120 and 403 t
 changes), `src/renderer/workspace/model.ts` `counterText`, `src/renderer/field/FieldCanvas.tsx` lines 905 to 940 and
 `FieldViewport.tsx` lines 750 to 751 (the label "Drawn by WebGL 2 (fallback: no WebGPU adapter or device)", visible only
 on the fallback), `src/shared/work.ts` (`LONG_TASK_LIMIT_MS` 100, `LONG_FRAME_LIMIT_MS` 150, G9's P5). G9 of
-[studio-guardrails.md](../studio-guardrails.md) and the [tolerance table](../process/tolerances.md).
+[studio-guardrails.md](../studio-guardrails.md) and the tolerance table.
 
 The logs of the three runs (`gh run view <id> --log-failed`) and their artifacts (`gh run download`: each job's
 `playwright-results.json`, `playwright-report/`, the error contexts; no traces: `retries: 0` and no trace option), read by

@@ -156,7 +156,7 @@ fn s1_s2_s3_a_solid_case_file_runs_in_a_project_and_shows_the_structural_layout(
         serde_json::from_str(&std::fs::read_to_string(run_dir.join("output/cantilever_hex8.json")).unwrap()).unwrap();
     assert_eq!(bare(report), want, "S1 the report equals the case's own entry's");
     assert!(run_dir.join("output/cantilever_hex8.vtu").is_file(), "S1 vtu");
-    let mut store = rcfd_tsstore::Reader::open(&run_dir.join("fields")).unwrap();
+    let mut store = rcfd_io::tsstore::Reader::open(&run_dir.join("fields")).unwrap();
     let names: Vec<String> = store.fields(0).unwrap().into_iter().map(|f| f.name).collect();
     assert_eq!(names, FIELDS, "S1 stored fields");
     let metrics: Value = serde_json::from_slice(&std::fs::read(run_dir.join("metrics.json")).unwrap()).unwrap();

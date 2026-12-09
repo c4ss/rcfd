@@ -13,7 +13,7 @@ use rcfd_api::sim::Simulation;
 use rcfd_mcp::policy::Policy;
 use rcfd_mcp::McpServer;
 use rcfd_mesh::{Mesh, PatchKind};
-use rcfd_project::Project;
+use rcfd_workspace::project::Project;
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -438,7 +438,7 @@ fn a3_pairs_are_carried_in_the_file() {
             ok_pair &= good;
         }
         let kf = k_file(&reg_case(i), &file);
-        let no_key = !has_key(&kf.tree.to_json(), "periodic");
+        let no_key = !has_key(&kf.tree().to_json(), "periodic");
         let starts = Simulation::new(&kf).is_ok();
         println!(
             "A3 R{i}: the K_file case holds no periodic key: {}; Simulation::new is a result: {}",
@@ -467,8 +467,8 @@ fn strip_keys(v: &Value, word: &str) -> Value {
 
 /// ADR 1008 amendment 1: the case's data equals that of the same case with every `periodic` key deleted and read again.
 fn sets_no_periodic(k: &Case) -> bool {
-    let v = k.tree.to_json();
-    Case::from_json_in(&strip_keys(&v, "periodic"), &k.base_dir).is_ok_and(|c| c.tree.to_json() == v)
+    let v = k.tree().to_json();
+    Case::from_json_in(&strip_keys(&v, "periodic"), &k.base_dir).is_ok_and(|c| c.tree().to_json() == v)
 }
 
 /// A3b (ADR 1008 amendment 1): A3 with the key part corrected.
@@ -553,7 +553,7 @@ fn a4_mixing_plane_on_the_built_stage_mesh() {
     let starts = started.is_ok();
     println!(
         "A4: Simulation::new of R4's K_file (mixing_plane {}): {}{}",
-        kf.tree.to_json()["mixing_plane"],
+        kf.tree().to_json()["mixing_plane"],
         met(starts),
         started.err().map(|d| format!(" {d:?}")).unwrap_or_default()
     );
@@ -709,7 +709,7 @@ fn inventory() -> Vec<(String, Case)> {
 
 /// The case's JSON with `edit` applied to its `mesh` table, read again against the case's folder.
 fn with_mesh(c: &Case, edit: impl FnOnce(&mut Map<String, Value>)) -> Case {
-    let mut v = c.tree.to_json();
+    let mut v = c.tree().to_json();
     if let Some(m) = v.get_mut("mesh").and_then(Value::as_object_mut) {
         edit(m);
     }

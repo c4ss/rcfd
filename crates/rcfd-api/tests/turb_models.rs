@@ -6,8 +6,8 @@ use rcfd_api::case::Case;
 use rcfd_api::schema::case_schema;
 use rcfd_api::service::{Service, ServiceConfig};
 use rcfd_api::sim::Simulation;
+use rcfd_fv::turb::{CoefficientInfo, ModelContext, PluginModel, TurbulenceModel};
 use rcfd_fv::ScalarField;
-use rcfd_turb::{CoefficientInfo, ModelContext, TurbulenceModel};
 use serde_json::{json, Value};
 use std::sync::Arc;
 
@@ -436,7 +436,7 @@ struct ConstNut {
     n_faces: usize,
 }
 
-impl TurbulenceModel for ConstNut {
+impl PluginModel for ConstNut {
     fn key(&self) -> &str {
         "const_nut"
     }
@@ -487,18 +487,18 @@ impl TurbulenceModel for ConstNut {
 }
 
 fn register_const_nut() {
-    rcfd_turb::register_model(
+    rcfd_fv::turb::register_model(
         "const_nut",
         "constant eddy viscosity (test plugin)",
         Arc::new(|ctx: &ModelContext| {
             let n = ctx.geom.n_cells();
-            Ok(Box::new(ConstNut {
+            Ok(TurbulenceModel::Plugin(Box::new(ConstNut {
                 nu: ctx.nu,
                 ratio: 1.0,
                 nut: vec![ctx.nu; n],
                 dist: vec![1.0; n],
                 n_faces: ctx.geom.mesh.n_faces(),
-            }) as Box<dyn TurbulenceModel>)
+            })))
         }),
     );
 }
@@ -516,17 +516,13 @@ fn r4_plugin_model_with_coefficient_override() {
     );
     let mut with_coef = plugin.clone();
     with_coef
-        .tree
         .add_named("turbulence.plugin_coefficients", "nut_ratio")
         .unwrap();
     with_coef
         .set("turbulence.plugin_coefficients.nut_ratio.value", json!(9.0))
         .unwrap();
     let mut unknown = plugin.clone();
-    unknown
-        .tree
-        .add_named("turbulence.plugin_coefficients", "bogus")
-        .unwrap();
+    unknown.add_named("turbulence.plugin_coefficients", "bogus").unwrap();
     let d = diags(&unknown);
     assert!(d.iter().any(|e| e.0 == "turbulence.plugin_coefficients.bogus"), "{d:?}");
     let s = steps(&with_coef, 3000);

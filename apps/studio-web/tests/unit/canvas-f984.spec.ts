@@ -1,7 +1,7 @@
-// F-984 (ADR 0854, U3): the data port takes the engine's slice, the derived picture a canvas `picture` panel draws in
+// The data port takes the engine's slice, the derived picture a canvas `picture` panel draws in
 // the field view's iso-surface layer: `parseDeriveArgs` accepts {kind: slice, field, axis, at} as given and refuses a
 // slice that lacks any of the three or has a key beyond them; `deriveFlags` makes the `rcfd post derive` flags of it;
-// the refusal of an unknown kind names slice after the three kinds of ADR 0738.
+// the refusal of an unknown kind names slice after the three kinds.
 import { expect, test } from '@playwright/test';
 import { parseDeriveArgs } from '../../src/main/data/bridge.js';
 import { deriveFlags } from '../../src/main/data/derive.js';

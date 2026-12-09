@@ -74,11 +74,11 @@ fn small_solver(lid: bool) -> PimpleSolver {
     u.set_bc(
         &geom,
         "ymax",
-        Box::new(FixedValue::vector([if lid { 1.0 } else { 0.0 }, 0.0, 0.0])),
+        FixedValue::vector([if lid { 1.0 } else { 0.0 }, 0.0, 0.0]),
     )
     .unwrap();
     for w in ["xmin", "xmax", "ymin"] {
-        u.set_bc(&geom, w, Box::new(FixedValue::vector(vec3::ZERO))).unwrap();
+        u.set_bc(&geom, w, FixedValue::vector(vec3::ZERO)).unwrap();
     }
     let p = ScalarField::uniform("p", &geom, 0.0);
     PimpleSolver::new(geom, u, p, PimpleSettings::piso(SMALL_NU))
@@ -530,7 +530,7 @@ fn run_ib(label: &str, h: f64, periods: usize, velocity_in_forcing: bool) -> Run
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap());
     let mut u = VectorField::uniform("U", &geom, vec3::ZERO);
     for w in ["xmin", "xmax", "ymin", "ymax"] {
-        u.set_bc(&geom, w, Box::new(FixedValue::vector(vec3::ZERO))).unwrap();
+        u.set_bc(&geom, w, FixedValue::vector(vec3::ZERO)).unwrap();
     }
     let p = ScalarField::uniform("p", &geom, 0.0);
     let cyl = ImmersedBody::fixed(
@@ -630,7 +630,7 @@ fn run_bf(label: &str, n_theta: usize, n_r: usize, periods: usize) -> Run {
     let cells = geom.n_cells();
     let mut u = VectorField::uniform("U", &geom, vec3::ZERO);
     for name in ["cylinder", "farfield"] {
-        u.set_bc(&geom, name, Box::new(FixedValue::vector(vec3::ZERO))).unwrap();
+        u.set_bc(&geom, name, FixedValue::vector(vec3::ZERO)).unwrap();
     }
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut s = PimpleSolver::new(geom, u, p, heavy_settings());
@@ -710,7 +710,7 @@ fn run_bf_corrected(label: &str, n_theta: usize, n_r: usize, periods: usize) -> 
     let cells = geom.n_cells();
     let mut u = VectorField::uniform("U", &geom, vec3::ZERO);
     for name in ["cylinder", "farfield"] {
-        u.set_bc(&geom, name, Box::new(FixedValue::vector(vec3::ZERO))).unwrap();
+        u.set_bc(&geom, name, FixedValue::vector(vec3::ZERO)).unwrap();
     }
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut s = PimpleSolver::new(geom, u, p, heavy_settings());

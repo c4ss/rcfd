@@ -1,4 +1,4 @@
-//! Temperature-dependent property laws (F-053), the base of the material library (F-111).
+//! Temperature-dependent property laws, the base of the material library.
 //!
 //! * `Constant(v)`
 //! * `Polynomial(c)`: `p(T) = c0 + c1 T + c2 T^2 + ...` evaluated by Horner's rule (T in kelvin)
@@ -27,11 +27,11 @@ pub enum PropertyLaw {
         /// Sutherland constant S (K).
         constant: f64,
     },
-    /// Piecewise-linear table in T (F-220).
+    /// Piecewise-linear table in T.
     PiecewiseLinear(PiecewiseLinear),
-    /// Piecewise polynomial in T (F-220).
+    /// Piecewise polynomial in T.
     PiecewisePolynomial(PiecewisePoly),
-    /// `a exp(b / (T - c))` (F-220).
+    /// `a exp(b / (T - c))`.
     Vogel(Vogel),
 }
 
@@ -81,7 +81,11 @@ impl PropertyLaw {
                 bad("Sutherland's law needs a positive reference value and temperature and S > -T_ref")
             }
             PropertyLaw::Vogel(v) => v.validate(),
-            _ => Ok(()),
+            PropertyLaw::Constant(_)
+            | PropertyLaw::Polynomial(_)
+            | PropertyLaw::Sutherland { .. }
+            | PropertyLaw::PiecewiseLinear(_)
+            | PropertyLaw::PiecewisePolynomial(_) => Ok(()),
         }
     }
 }
@@ -98,6 +102,19 @@ mod tests {
     }
 
     #[test]
+    fn invalid_laws_are_rejected() {
+        assert!(PropertyLaw::Polynomial(vec![]).validate().is_err());
+        assert!(PropertyLaw::Polynomial(vec![f64::NAN]).validate().is_err());
+        assert!(PropertyLaw::Sutherland {
+            reference_value: 0.0,
+            reference_temperature: 300.0,
+            constant: 100.0
+        }
+        .validate()
+        .is_err());
+    }
+
+    #[test]
     fn sutherland_returns_the_reference_value_and_the_closed_form() {
         let s = PropertyLaw::Sutherland {
             reference_value: 1.716e-5,
@@ -111,18 +128,5 @@ mod tests {
         assert!((s.eval(t) - want).abs() < 1e-15 * want);
         assert!(s.depends_on_temperature());
         assert!(!PropertyLaw::Constant(1.0).depends_on_temperature());
-    }
-
-    #[test]
-    fn invalid_laws_are_rejected() {
-        assert!(PropertyLaw::Polynomial(vec![]).validate().is_err());
-        assert!(PropertyLaw::Polynomial(vec![f64::NAN]).validate().is_err());
-        assert!(PropertyLaw::Sutherland {
-            reference_value: 0.0,
-            reference_temperature: 300.0,
-            constant: 100.0
-        }
-        .validate()
-        .is_err());
     }
 }

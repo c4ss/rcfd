@@ -382,7 +382,8 @@ fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
     for p in es {
         let name = p.file_name().unwrap().to_string_lossy().into_owned();
         if p.is_dir() {
-            if name != "runs" && name != "target" {
+            // the seeded broken cases of F-1116 (ADR 1078) violate the registry on purpose
+            if name != "runs" && name != "target" && name != "validate_case_feature_rules_f1116" {
                 walk(&p, out);
             }
         } else if name.ends_with(".toml") {
@@ -797,7 +798,7 @@ fn attachment_kinds(reg: &FeatureRegistry, only: &[&str]) -> Vec<Attached> {
                     Ok(d) => d.iter().find_map(|m| kind_named(m)),
                     Err(_) => None,
                 };
-                let in_registered = kind.is_some_and(|k| a.kinds.iter().any(|r| r == k));
+                let in_registered = kind.is_some_and(|k| a.kinds.iter().any(|r| r.name() == k));
                 stated += usize::from(in_registered);
                 println!(
                     "Z5 {label} ({vl}) nosuch: {missing:?}: kind {kind:?}, registered {:?}",
@@ -816,7 +817,7 @@ fn attachment_kinds(reg: &FeatureRegistry, only: &[&str]) -> Vec<Attached> {
                     println!("Z5 {label} ({vl}): no kind named, the present build not made");
                 }
             }
-            let registered: BTreeSet<String> = a.kinds.iter().cloned().collect();
+            let registered: BTreeSet<String> = a.kinds.iter().map(|k| k.name().to_string()).collect();
             let equal = !vs.is_empty() && named == registered;
             out.push(Attached {
                 label,
@@ -944,7 +945,7 @@ fn n1_wrong_inputs_are_refused() {
 
     let mut wrong = FeatureRegistry::builtin();
     if let Some(f) = wrong.features.iter_mut().find(|f| f.name == "constraints") {
-        f.attachments[0].kinds = vec!["surface_set".to_string()];
+        f.attachments[0].kinds = vec![rcfd_api::features::RegionKind::SurfaceSet];
     }
     let res = attachment_kinds(&wrong, &["constraints"]);
     let unequal = res.len() == 1 && !res[0].equal;

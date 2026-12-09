@@ -14,6 +14,7 @@
 //! A step contributes if it ends after the start time.
 
 use crate::case::{Case, Diagnostic};
+use crate::spec::Algorithm;
 
 /// Fields that can be accumulated.
 pub const FIELDS: [&str; 5] = ["ux", "uy", "uz", "speed", "p"];
@@ -34,18 +35,10 @@ pub struct Statistics {
     max: Vec<Vec<f64>>,
 }
 
-fn gs(c: &Case, p: &str) -> String {
-    c.tree
-        .get(p)
-        .ok()
-        .and_then(|v| v.as_str().map(String::from))
-        .unwrap_or_default()
-}
-
 /// Names selected by `statistics.fields` (default `ux, uy, uz, p`).
 pub fn selected(case: &Case) -> Vec<String> {
     let v: Vec<String> = case
-        .tree
+        .tree()
         .get("statistics.fields")
         .ok()
         .and_then(|v| v.as_array().cloned())
@@ -62,7 +55,7 @@ pub fn selected(case: &Case) -> Vec<String> {
 
 /// Is statistics collection requested?
 pub fn enabled(case: &Case) -> bool {
-    case.tree
+    case.tree()
         .get("statistics.enabled")
         .ok()
         .and_then(|v| v.as_bool())
@@ -85,8 +78,8 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
         }
     }
     if matches!(
-        gs(case, "solver.algorithm").as_str(),
-        "simple" | "simplec" | "compressible"
+        case.spec().algorithm,
+        Algorithm::Simple | Algorithm::Simplec | Algorithm::Compressible
     ) {
         out.push(Diagnostic {
             path: "statistics.enabled".into(),
@@ -115,7 +108,7 @@ pub const OUTPUT_FIELDS: [&str; 12] = [
 
 /// Variables selected by `output.fields` (empty = all).
 pub fn output_selection(case: &Case) -> Vec<String> {
-    case.tree
+    case.tree()
         .get("output.fields")
         .ok()
         .and_then(|v| v.as_array().cloned())
@@ -167,7 +160,7 @@ impl Statistics {
         let zero = || vec![vec![0.0; n_cells]; k];
         Some(Statistics {
             start: case
-                .tree
+                .tree()
                 .get("statistics.start_time")
                 .ok()
                 .and_then(|v| v.as_f64())

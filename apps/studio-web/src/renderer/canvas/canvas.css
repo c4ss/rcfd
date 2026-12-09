@@ -1,4 +1,4 @@
-/* Claude's canvas (F-976, ADR 0805): the grid of a view specification, in the Studio's tokens only (no colour,
+/* Claude's canvas: the grid of a view specification, in the Studio's tokens only (no colour,
    size or font of its own). */
 .cv {
   flex: 1;
@@ -38,7 +38,7 @@
   border-top: var(--line-rule);
   padding-top: var(--space-sm);
 }
-/* F-1148 (ADR 1049): a panel that follows a live run holds a second field view, which makes the picture of a newer
+/* A panel that follows a live run holds a second field view, which makes the picture of a newer
    snapshot out of sight, laid over the panel, until it is drawn and takes the first one's place (Canvas.tsx). */
 .cv-panel:has(> section.fv + section.fv) {
   position: relative;
@@ -49,7 +49,7 @@
   visibility: hidden;
   pointer-events: none;
 }
-/* F-1149 (ADR 1051): the same for a field panel naming a case, whose field views are in its wrapper. */
+/* The same for a field panel naming a case, whose field views are in its wrapper. */
 .cv-follow:has(> section.fv + section.fv) {
   position: relative;
 }
@@ -59,7 +59,7 @@
   visibility: hidden;
   pointer-events: none;
 }
-/* F-979 (ADR 0807): the live panels and the line naming a panel's latest change, in the Studio's tokens only. */
+/* The live panels and the line naming a panel's latest change, in the Studio's tokens only. */
 .cv-mesh,
 .cv-setting,
 .cv-series {
@@ -80,7 +80,7 @@
   font-size: var(--type-label-size);
   color: var(--role-text-2);
 }
-/* F-978 (ADR 0826): the steps of a case's process, and the view a picked step opens, in the Studio's tokens only. */
+/* The steps of a case's process, and the view a picked step opens, in the Studio's tokens only. */
 .cv-process {
   margin: 0;
   padding: 0 0 0 var(--space-lg);
@@ -123,7 +123,7 @@
   padding-left: var(--space-md);
   border-left: var(--line-rule);
 }
-/* F-1153 (ADR 1058 D2): the button that shows a panel's or a step's audit layer (its change line, its facts), in the
+/* The button that shows a panel's or a step's audit layer (its change line, its facts), in the
    Studio's tokens only. */
 .cv-audit {
   align-self: flex-start;

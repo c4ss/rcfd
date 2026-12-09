@@ -98,13 +98,13 @@ fn c1_solid_slab_in_pressure_driven_channel() {
     let mask: Vec<bool> = cc.iter().map(|c| c[1] < 0.5).collect();
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
     for pch in ["ymin", "ymax"] {
-        u.set_bc(&geom, pch, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, pch, FixedValue::vector([0.0; 3])).unwrap();
     }
-    u.set_bc(&geom, "xmin", Box::new(ZeroGradient)).unwrap();
-    u.set_bc(&geom, "xmax", Box::new(ZeroGradient)).unwrap();
+    u.set_bc(&geom, "xmin", ZeroGradient).unwrap();
+    u.set_bc(&geom, "xmax", ZeroGradient).unwrap();
     let mut p = ScalarField::uniform("p", &geom, 0.0);
-    p.set_bc(&geom, "xmin", Box::new(FixedValue::scalar(g * lx))).unwrap();
-    p.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(&geom, "xmin", FixedValue::scalar(g * lx)).unwrap();
+    p.set_bc(&geom, "xmax", FixedValue::scalar(0.0)).unwrap();
     let sol = solve(&geom, u, p, nu, mask.clone(), 1e-10);
     let umax = g * hf * hf / (8.0 * nu);
     // (i) solid velocity exactly zero
@@ -164,13 +164,13 @@ fn obstacle(rel: f64) -> (CoupledSolver, Arc<FvGeometry>, Vec<bool>) {
         .collect();
     let mut u = VectorField::uniform("U", &geom, [1.0, 0.0, 0.0]);
     for pch in ["ymin", "ymax"] {
-        u.set_bc(&geom, pch, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, pch, FixedValue::vector([0.0; 3])).unwrap();
     }
-    u.set_bc(&geom, "xmin", Box::new(FixedValue(Profile::Uniform([1.0, 0.0, 0.0]))))
+    u.set_bc(&geom, "xmin", FixedValue(Profile::Uniform([1.0, 0.0, 0.0])))
         .unwrap();
-    u.set_bc(&geom, "xmax", Box::new(ZeroGradient)).unwrap();
+    u.set_bc(&geom, "xmax", ZeroGradient).unwrap();
     let mut p = ScalarField::uniform("p", &geom, 0.0);
-    p.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(&geom, "xmax", FixedValue::scalar(0.0)).unwrap();
     (solve(&geom, u, p, 0.05, mask.clone(), rel), geom, mask)
 }
 

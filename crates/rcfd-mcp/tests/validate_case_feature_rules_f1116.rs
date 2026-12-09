@@ -128,7 +128,7 @@ fn run() -> &'static Run {
     static RUN: OnceLock<Run> = OnceLock::new();
     RUN.get_or_init(|| {
         let dir = scratch("f1116").join("proj");
-        rcfd_project::Project::create(&dir, "f1116", "test").unwrap();
+        rcfd_workspace::project::Project::create(&dir, "f1116", "test").unwrap();
         let roles = here().join("../rcfd-io/tests/data/region_roles");
         let meshes = dir.join("meshes");
         std::fs::create_dir_all(&meshes).unwrap();
@@ -197,7 +197,7 @@ fn settings_of(a: &Answer) -> Option<(Value, Option<Case>)> {
     }
     let json = a.file.extension().is_some_and(|x| x == "json");
     let c = rcfd_api::validate_case::read_flow(&text, json, a.file.parent()?, None).ok()?;
-    Some((c.tree.to_json(), Some(c)))
+    Some((c.tree().to_json(), Some(c)))
 }
 
 /// R1: a switched-on feature whose requirement fails is VC240 at its switch path.
@@ -430,15 +430,11 @@ fn r7_the_tool_agrees_with_the_registry() {
         n += 1;
         let kind = a.first["kind"].as_str().unwrap_or_default().to_string();
         let mine = FeatureRegistry {
-            features: reg.features.iter().filter(|f| f.case == kind).cloned().collect(),
+            features: reg.features.iter().filter(|f| f.case.name() == kind).cloned().collect(),
             not_features: Vec::new(),
         };
         let needs_mesh = mine.features.iter().any(|f| {
-            FeatureRegistry::is_on(f, &settings)
-                && f.requires
-                    .iter()
-                    .chain(&f.conflicts)
-                    .any(|c| c.when.to_string().contains("$mesh."))
+            FeatureRegistry::is_on(f, &settings) && f.requires.iter().chain(&f.conflicts).any(|c| c.when.uses_mesh())
         });
         let mesh = match (&case, needs_mesh) {
             (Some(c), true) => rcfd_api::sim::build_mesh(c).ok().and_then(|m| {

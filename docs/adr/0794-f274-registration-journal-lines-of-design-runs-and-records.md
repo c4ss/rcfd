@@ -7,7 +7,7 @@ which the tests need beside them; after the text was written, the link check `do
 go in addenda at the end; nothing above them is changed afterwards.
 
 It answers the brief `docs/adr/briefs/f274-design-journal.md` ([the file](briefs/f274-design-journal.md)) and follows
-[docs/process/agent-rules.md](../process/agent-rules.md), version 5. Branch `f274-design-journal` from main 25311db5, scratch
+docs/process/agent-rules.md, version 5. Branch `f274-design-journal` from main 25311db5, scratch
 `w49i-work/f274-design-journal-scratch`. Model: Claude Opus 5.5.
 
 ## What is asked
@@ -34,7 +34,7 @@ of `crates/rcfd-api/src/design` the store, the map writer of `opmap.rs`, `Study:
 the `dispatch` of `crates/rcfd-mcp/src/lib.rs`; the submissions of `crates/rcfd-runner/src/client.rs`; the tests
 `design_runner_f274.rs` (whole), `adopt_f288.rs`, `design_runner_f287.rs`, `design_f274.rs` (in part), the test helpers, every
 place of the test trees that reads `.rcfd/edits.jsonl`; of the Electron Studio `session.ts`, `format.ts` and `project.ts` where they
-read the feed; `docs/mcp-tools.md` where it speaks of design runs and the journal; the [tolerance table](../process/tolerances.md).
+read the feed; `docs/mcp-tools.md` where it speaks of design runs and the journal; the tolerance table.
 
 ## Findings of the reading (before any run)
 
@@ -155,7 +155,7 @@ is not measured; what happens inside a call is held by the order of the lines (r
 | F2 | outside writes | in the same project: `designs/nu3/evaluations.jsonl` with one byte more, `study.json` rewritten with one space more, `designs/new.txt` | one `external` each within 4 polls of 250 ms, path only | brief, task 1; ADR 0188 C3-F (2) | 3 external | exact | code verification |
 | F3 | temporary name | workspace: a feed has seen `designs/s/study.tmp`; it is renamed to `study.json` and the `design_created` line appended; polls for 1.2 s; control: another `.tmp` made and removed with no line | no `external` entry; control one `external` | D7 (brief, task 1) | 0, and 1 | exact | code verification |
 | S | two servers | two binaries in one project, each running its own study `nu3` at the same time (both calls sent before either reply is read), actors by pid | 2 `design_created`, 6 `R`, 6 `D`, each server's pid on its own 7; every `seq` written once and increasing in file order; lines without `seq` counted, no limit on them (ADR 0188 addendum 2) | brief, task 1; ADR 0188 J2 | no `seq` twice | exact | code verification |
-| B | bytes of main | binary: the items of "Main" above, compared with the record of main | every hash equal, the same number of items | brief, task 1; [tolerance table](../process/tolerances.md), bit-identity | equal | exact | unchanged default output |
+| B | bytes of main | binary: the items of "Main" above, compared with the record of main | every hash equal, the same number of items | brief, task 1; tolerance table, bit-identity | equal | exact | unchanged default output |
 | N | without `--project` | a server without a project, its sandbox a project folder: create, run of `nu3`, evaluate, record, map, variant | no file under `.rcfd` made or changed, no `run`; the replies have no `evaluator` | brief, task 1 | as stated | exact | unchanged default output |
 | X | existing tests | unedited: every test file of `rcfd-workspace` and `rcfd-mcp` whose name holds f273, f274, f287 or f288, `project_list_f270`, `tool_list_f275`, `tool_list_adr0730` and `default_f1` (the tool list), `cargo test -p rcfd-project --release --lib`, `cargo test -p rcfd-workspace --release --lib`, `cargo test -p rcfd-mcp --release --lib` | pass, no file edited | brief, task 4; rules 3 and 7 | pass | exact | unchanged default output |
 

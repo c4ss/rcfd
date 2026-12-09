@@ -15,7 +15,7 @@ use rcfd_fv::bc::FixedValue;
 use rcfd_fv::convection::ConvScheme;
 use rcfd_fv::ddt::TimeScheme;
 use rcfd_fv::gradient::Limiter;
-use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
+use rcfd_fv::pimple::{Algorithm, OuterCriterion, PimpleSettings, PimpleSolver};
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
 use rcfd_mesh::gen::box_2d;
 use std::f64::consts::PI;
@@ -639,7 +639,10 @@ fn run_h(label: &str, dt: f64, steps: usize, record: bool) -> Series {
     assert_eq!(cells, 13627);
     if record {
         let s = &mut sim.pimple_solver_mut().expect("pimple").settings;
-        s.outer_pressure_tolerance = Some(-1.0);
+        s.outer_criterion = Some(OuterCriterion {
+            tolerance: -1.0,
+            scale_window: None,
+        });
         s.outer_velocity_record = true;
         // ADR 0821 section 5: the opt-ins by which check H departs from ADR 0767
         s.alpha_free_face_flux = true;
@@ -810,9 +813,9 @@ fn tg_run(on: bool, dt: f64) -> Vec<Vec3> {
 /// As `tg_run`, with `set` applied to the settings last (the diagnosis of ADR 0821 amendment 1).
 fn tg_run_with(on: bool, dt: f64, set: &dyn Fn(&mut PimpleSettings)) -> Vec<Vec3> {
     let mut s = PimpleSettings::piso(TG_NU);
-    s.n_outer = 10;
-    s.alpha_u = 1.0;
-    s.alpha_p = 1.0;
+    set_outer(&mut s, Some(10), None, None);
+    set_outer(&mut s, None, Some(1.0), None);
+    set_outer(&mut s, None, None, Some(1.0));
     s.time_scheme = TimeScheme::Bdf2;
     s.convection = ConvScheme::LinearUpwind;
     s.linear_upwind_limiter = None;
@@ -886,9 +889,9 @@ type SetFn<'a> = &'a dyn Fn(&mut PimpleSettings);
 fn f885_fc_order_diagnosis_record() {
     let cases: [(&str, SetFn); 4] = [
         ("D-a central", &|s| s.convection = ConvScheme::Central),
-        ("D-b linear upwind, n_outer 20", &|s| s.n_outer = 20),
+        ("D-b linear upwind, n_outer 20", &|s| set_outer(s, Some(20), None, None)),
         ("D-c linear upwind, periodic_partner_extrapolated", &|s| {
-            s.periodic_partner_extrapolated = true
+            s.coupled.partner_extrapolated = true
         }),
         ("D-d linear upwind, implicit Euler", &|s| {
             s.time_scheme = TimeScheme::ImplicitEuler
@@ -928,10 +931,9 @@ fn cavity(s: PimpleSettings) -> PimpleSolver {
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
     for name in ["xmin", "xmax", "ymin"] {
-        u.set_bc(&geom, name, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, name, FixedValue::vector([0.0; 3])).unwrap();
     }
-    u.set_bc(&geom, "ymax", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))
-        .unwrap();
+    u.set_bc(&geom, "ymax", FixedValue::vector([1.0, 0.0, 0.0])).unwrap();
     let p = ScalarField::uniform("p", &geom, 0.0);
     PimpleSolver::new(geom, u, p, s)
 }
@@ -1262,4 +1264,22 @@ fn f885_fc_class_from_the_committed_records() {
             s.site
         );
     }
+}
+
+/// The outer iterations and the under-relaxation `(n_outer, alpha_u, alpha_p)` of the settings' algorithm.
+#[allow(dead_code)]
+fn outer_of(s: &PimpleSettings) -> (usize, f64, f64) {
+    let (au, ap) = s.algorithm.relaxation();
+    (s.algorithm.n_outer(), au, ap)
+}
+
+/// Set the PIMPLE algorithm with the values given and the settings' others.
+#[allow(dead_code)]
+fn set_outer(s: &mut PimpleSettings, n: Option<usize>, au: Option<f64>, ap: Option<f64>) {
+    let (n0, au0, ap0) = outer_of(s);
+    s.algorithm = Algorithm::Pimple {
+        n_outer: n.unwrap_or(n0),
+        alpha_u: au.unwrap_or(au0),
+        alpha_p: ap.unwrap_or(ap0),
+    };
 }

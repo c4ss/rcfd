@@ -1,29 +1,27 @@
-//! Orthotropic elasticity with material axes and orthotropic expansion. Declared by ADR 0440 (F-408, the scaffold of ADR 0311); filled by ADR 0312 (F-409).
+//! Orthotropic elasticity with material axes and orthotropic expansion.
 //!
-//! ADR 0452 (F-409): the compliance of nine engineering constants in material axes (F1), its positive definiteness (F2), the
-//! stiffness as its inverse (F3), the rotation of the stiffness and of the thermal strain between material and global axes
-//! (F4, F6), cylindrical axes, and the per-point element paths of the static solve (stiffness, thermal load; D4, D5). Voigt
-//! order xx, yy, zz, xy, yz, zx (material 11, 22, 33, 12, 23, 31) with engineering shear strains.
+//! The compliance of nine engineering constants in material axes (F1), its positive definiteness (F2), the stiffness as
+//! its inverse (F3), the rotation of the stiffness and of the thermal strain between material and global axes (F4, F6),
+//! cylindrical axes, and the per-point element paths of the static solve (stiffness, thermal load; D4, D5). Voigt order
+//! xx, yy, zz, xy, yz, zx (material 11, 22, 33, 12, 23, 31) with engineering shear strains.
 
 use crate::assemble::ElementContext;
-use crate::element::{b_matrix, element_for, ElementMatrix};
+use crate::element::{b_matrix, ElementMatrix};
+use crate::error::invalid;
 use crate::error::{FemError, Result};
 use crate::material::{apply, Axes, MaterialAxes, Matrix6, PointContext};
 use crate::mesh::ElementKind;
 use crate::model::{Material, SolidModel};
 use rcfd_core::vec3::Vec3;
 
-/// The work package that fills this module; `None` once it has landed.
-pub const PENDING: Option<&'static str> = None;
-
-/// The package named when a path that does not take the orthotropic or tabulated material is given one (ADR 0452 D6).
+/// The package named when a path that does not take the orthotropic or tabulated material is given one.
 pub const FOLLOW_UP: &str = "a follow-up of ADR 0452";
 
 /// The Voigt pairs of indices, in Voigt order.
 const PAIRS: [(usize, usize); 6] = [(0, 0), (1, 1), (2, 2), (0, 1), (1, 2), (2, 0)];
 
-/// The compliance in material axes (ADR 0452 F1): `e = (E_1, E_2, E_3)`, `nu = (nu_12, nu_13, nu_23)`, `g = (G_12, G_13,
-/// G_23)`; symmetric by construction.
+/// The compliance in material axes (ADR 0452 F1): `e = (E_1, E_2, E_3)`, `nu = (nu_12, nu_13, nu_23)`, `g = (G_12,
+/// G_13, G_23)`; symmetric by construction.
 pub fn compliance(e: [f64; 3], nu: [f64; 3], g: [f64; 3]) -> Matrix6 {
     let mut s = [[0.0; 6]; 6];
     s[0][0] = 1.0 / e[0];
@@ -41,8 +39,8 @@ pub fn compliance(e: [f64; 3], nu: [f64; 3], g: [f64; 3]) -> Matrix6 {
     s
 }
 
-/// Refuses constants whose compliance is not positive definite (ADR 0452 F2), naming the ratio of the first failing 2 x 2
-/// minor (`nu_12`, `nu_13`, `nu_23`) or, for the determinant, all three. The moduli must be positive (checked first).
+/// Refuses constants whose compliance is not positive definite (ADR 0452 F2), naming the ratio of the first failing 2 x
+/// 2 minor (`nu_12`, `nu_13`, `nu_23`) or, for the determinant, all three. The moduli must be positive (checked first).
 pub fn check_positive_definite(e: [f64; 3], nu: [f64; 3], g: [f64; 3]) -> Result<()> {
     for (key, v) in [
         ("e_1", e[0]),
@@ -154,8 +152,8 @@ pub fn rotate_elasticity(c: &Matrix6, axes: &Axes) -> Matrix6 {
     d
 }
 
-/// The global engineering thermal strain of the material-axes normal strains `m` (ADR 0452 F6):
-/// `eps_ij = sum_a R_ai R_aj m_a`, shears doubled.
+/// The global engineering thermal strain of the material-axes normal strains `m` (ADR 0452 F6): `eps_ij = sum_a R_ai
+/// R_aj m_a`, shears doubled.
 pub fn global_thermal_strain(axes: &Axes, m: [f64; 3]) -> [f64; 6] {
     let mut out = [0.0; 6];
     for (k, &(i, j)) in PAIRS.iter().enumerate() {
@@ -176,10 +174,10 @@ pub fn cylindrical_axes(origin: Vec3, axis: Vec3, x: Vec3) -> Result<Axes> {
     let rn = (r[0] * r[0] + r[1] * r[1] + r[2] * r[2]).sqrt();
     let scale = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt().max(1.0);
     if rn.is_nan() || rn <= 1e-12 * scale {
-        return Err(FemError::InvalidValue {
-            key: "axes",
-            reason: format!("the point {x:?} is on the axis of the cylindrical material axes"),
-        });
+        return Err(invalid(
+            "axes",
+            format!("the point {x:?} is on the axis of the cylindrical material axes"),
+        ));
     }
     let e1 = [r[0] / rn, r[1] / rn, r[2] / rn];
     let e2 = [
@@ -190,7 +188,7 @@ pub fn cylindrical_axes(origin: Vec3, axis: Vec3, x: Vec3) -> Result<Axes> {
     Ok([e1, e2, e3])
 }
 
-/// Whether a material is one of the per-point variants of ADR 0452 (`Orthotropic`, `Tabulated`).
+/// Whether a material is one of the per-point variants (`Orthotropic`, `Tabulated`).
 pub fn is_point_material(m: &Material) -> bool {
     matches!(m, Material::Orthotropic { .. } | Material::Tabulated { .. })
 }
@@ -205,11 +203,15 @@ fn axes_rule(m: &Material) -> Option<&MaterialAxes> {
     match m {
         Material::Orthotropic { axes, .. } => Some(axes),
         Material::Tabulated { base, .. } => axes_rule(base),
-        _ => None,
+        Material::IsotropicElastic { .. }
+        | Material::Viscoelastic { .. }
+        | Material::Creep { .. }
+        | Material::J2 { .. }
+        | Material::Hyperelastic { .. } => None,
     }
 }
 
-/// The global elasticity of an orthotropic material at a point (ADR 0452 D3): the point's axes, else the `Fixed` triad.
+/// The global elasticity of an orthotropic material at a point: the point's axes, else the `Fixed` triad.
 pub(crate) fn orthotropic_elasticity(
     e: [f64; 3],
     nu: [f64; 3],
@@ -227,15 +229,15 @@ fn resolve_axes(axes: &MaterialAxes, point: &PointContext) -> Result<Axes> {
     }
     match axes {
         MaterialAxes::Fixed(r) => Ok(*r),
-        _ => Err(FemError::InvalidValue {
-            key: "axes",
-            reason: "cylindrical or per-element material axes need the axes of the point".to_string(),
-        }),
+        MaterialAxes::Cylindrical { .. } | MaterialAxes::PerElement(_) => Err(invalid(
+            "axes",
+            "cylindrical or per-element material axes need the axes of the point".to_string(),
+        )),
     }
 }
 
-/// The global thermal strain of a material at a point for the temperature change `delta_t` from `reference` (ADR 0452 D5):
-/// isotropic `alpha dT (1, 1, 1, 0, 0, 0)`; orthotropic [`global_thermal_strain`] of `alpha_a dT`; tabulated the strains of
+/// The global thermal strain of a material at a point for the temperature change `delta_t` from `reference`: isotropic
+/// `alpha dT (1, 1, 1, 0, 0, 0)`; orthotropic [`global_thermal_strain`] of `alpha_a dT`; tabulated the strains of
 /// [`crate::mat_table::expansion_strain`] (isotropic base: the same in every direction).
 pub fn thermal_strain(material: &Material, point: &PointContext, reference: f64, delta_t: f64) -> Result<[f64; 6]> {
     match material {
@@ -253,10 +255,18 @@ pub fn thermal_strain(material: &Material, point: &PointContext, reference: f64,
                     let r = resolve_axes(axes, point)?;
                     Ok(global_thermal_strain(&r, m))
                 }
-                _ => Ok([m[0], m[0], m[0], 0.0, 0.0, 0.0]),
+                Material::IsotropicElastic { .. }
+                | Material::Tabulated { .. }
+                | Material::Viscoelastic { .. }
+                | Material::Creep { .. }
+                | Material::J2 { .. }
+                | Material::Hyperelastic { .. } => Ok([m[0], m[0], m[0], 0.0, 0.0, 0.0]),
             }
         }
-        _ => Err(FemError::NotYetSupported {
+        Material::Viscoelastic { .. }
+        | Material::Creep { .. }
+        | Material::J2 { .. }
+        | Material::Hyperelastic { .. } => Err(FemError::NotYetSupported {
             item: "material",
             variant: material.name(),
             location: "the thermal strain".to_string(),
@@ -266,14 +276,14 @@ pub fn thermal_strain(material: &Material, point: &PointContext, reference: f64,
 }
 
 pub(crate) fn needs_temperature() -> FemError {
-    FemError::InvalidValue {
-        key: "temperature",
-        reason: "a Tabulated material needs the temperature at the point".to_string(),
-    }
+    invalid(
+        "temperature",
+        "a Tabulated material needs the temperature at the point".to_string(),
+    )
 }
 
-/// What the per-point paths need of a model (ADR 0452 D4): its temperature field and each element's index in its
-/// material's element set.
+/// What the per-point paths need of a model: its temperature field and each element's index in its material's element
+/// set.
 #[derive(Debug, Clone)]
 pub struct MaterialPoints<'a> {
     model: &'a SolidModel,
@@ -313,12 +323,14 @@ impl<'a> MaterialPoints<'a> {
             let r = match rule {
                 MaterialAxes::Fixed(r) => *r,
                 MaterialAxes::Cylindrical { origin, axis } => cylindrical_axes(*origin, *axis, x)?,
-                MaterialAxes::PerElement(list) => *list.get(self.local[e]).ok_or_else(|| FemError::InvalidValue {
-                    key: "axes",
-                    reason: format!(
-                        "no per-element axes for the element at index {} of its set",
-                        self.local[e]
-                    ),
+                MaterialAxes::PerElement(list) => *list.get(self.local[e]).ok_or_else(|| {
+                    invalid(
+                        "axes",
+                        format!(
+                            "no per-element axes for the element at index {} of its set",
+                            self.local[e]
+                        ),
+                    )
                 })?,
             };
             point.axes = Some(r);
@@ -334,11 +346,11 @@ impl<'a> MaterialPoints<'a> {
     }
 }
 
-/// The element stiffness with the elasticity evaluated at each point of the kind's stiffness rule (ADR 0452 D5): the loops
-/// of [`crate::element::Element::stiffness_with_rule`] with `D_q`.
+/// The element stiffness with the elasticity evaluated at each point of the kind's stiffness rule: the loops of
+/// [`crate::mesh::ElementKind::stiffness_with_rule`] with `D_q`.
 pub fn element_stiffness(points: &MaterialPoints, ctx: &ElementContext) -> Result<ElementMatrix> {
-    let element = element_for(ctx.kind);
-    let size = 3 * element.n_nodes();
+    let element = ctx.kind;
+    let size = 3 * element.nodes_per_element();
     let mut k = ElementMatrix::zeros(size);
     let mut db = vec![0.0; 6 * size];
     for ip in element.integration_points(ctx.coords, element.stiffness_rule())? {
@@ -377,12 +389,14 @@ pub fn element_thermal_load(
     coords: &[Vec3],
     material: &Material,
 ) -> Result<Vec<f64>> {
-    let reference = points.reference().ok_or_else(|| FemError::InvalidValue {
-        key: "temperature",
-        reason: "a thermal load needs the model's temperature field".to_string(),
+    let reference = points.reference().ok_or_else(|| {
+        invalid(
+            "temperature",
+            "a thermal load needs the model's temperature field".to_string(),
+        )
     })?;
-    let element = element_for(kind);
-    let size = 3 * element.n_nodes();
+    let element = kind;
+    let size = 3 * element.nodes_per_element();
     let mut fe = vec![0.0; size];
     for ip in element.integration_points(coords, element.stiffness_rule())? {
         let (point, dt) = points.context(e, material, ip.geometry.x, &ip.geometry.n)?;
@@ -400,9 +414,9 @@ pub fn element_thermal_load(
     Ok(fe)
 }
 
-/// The model checks of the per-point variants on the static path (ADR 0452 D6): a `PerElement` list of the wrong length,
-/// the table columns, a table without the model's temperature field, the reference temperature outside a table with an
-/// expansion column, and a beam or shell element of either variant.
+/// The model checks of the per-point variants on the static path: a `PerElement` list of the wrong length, the table
+/// columns, a table without the model's temperature field, the reference temperature outside a table with an expansion
+/// column, and a beam or shell element of either variant.
 pub fn check_model(model: &SolidModel) -> Result<()> {
     if !uses_point_materials(model) {
         return Ok(());
@@ -415,25 +429,25 @@ pub fn check_model(model: &SolidModel) -> Result<()> {
         let elements = model.mesh().element_set(set).unwrap_or(&[]);
         if let Some(MaterialAxes::PerElement(list)) = axes_rule(m) {
             if list.len() != elements.len() {
-                return Err(FemError::InvalidValue {
-                    key: "axes",
-                    reason: format!(
+                return Err(invalid(
+                    "axes",
+                    format!(
                         "material {i}, element set '{set}': {} per-element axes for {} elements",
                         list.len(),
                         elements.len()
                     ),
-                });
+                ));
             }
         }
         if let Material::Tabulated { .. } = m {
             crate::mat_table::check_columns(m)?;
             let Some((_, reference)) = temperature else {
-                return Err(FemError::InvalidValue {
-                    key: "temperature",
-                    reason: format!(
+                return Err(invalid(
+                    "temperature",
+                    format!(
                         "material {i}, element set '{set}': a Tabulated material needs the model's temperature field"
                     ),
-                });
+                ));
             };
             crate::mat_table::check_reference(m, reference)?;
         }
@@ -452,10 +466,10 @@ pub fn check_model(model: &SolidModel) -> Result<()> {
     Ok(())
 }
 
-/// Refuses a model with a cyclic constraint and a material of either per-point variant (ADR 0457 D3, ADR 0459 D3: the cyclic
-/// rows rotate translations; a material with its own axes is not opened with them, also with cylindrical axes about the
-/// constraint's axis), naming the variant, its set and the constraint. A model without either is accepted. ADR 0462 D6: the
-/// check of buckling and the transient integrator; the cyclic paths take [`check_cyclic_axes`].
+/// Refuses a model with a cyclic constraint and a material of either per-point variant (the cyclic rows rotate
+/// translations; a material with its own axes is not opened with them, also with cylindrical axes about the
+/// constraint's axis), naming the variant, its set and the constraint. A model without either is accepted. The check of
+/// buckling and the transient integrator; the cyclic paths take [`check_cyclic_axes`].
 pub(crate) fn refuse_with_cyclic(model: &SolidModel) -> Result<()> {
     let Some(j) = model
         .constraints()
@@ -480,13 +494,13 @@ pub(crate) fn refuse_with_cyclic(model: &SolidModel) -> Result<()> {
     }
 }
 
-/// The tolerance of the coincidence of cylindrical material axes with a cyclic constraint's axis (ADR 0462 D1): the sine of
-/// the angle between the two axes, and the distance of the material origin from the cyclic line relative to the largest
-/// distance of a mesh node from that line.
+/// The tolerance of the coincidence of cylindrical material axes with a cyclic constraint's axis: the sine of the angle
+/// between the two axes, and the distance of the material origin from the cyclic line relative to the largest distance
+/// of a mesh node from that line.
 pub const CYCLIC_AXES_TOLERANCE: f64 = 1e-10;
 
-/// Whether the axes rule `rule` is cylindrical about the line through `origin` along the unit `n` (either sense), within
-/// [`CYCLIC_AXES_TOLERANCE`] of the length `scale` (ADR 0462 D1).
+/// Whether the axes rule `rule` is cylindrical about the line through `origin` along the unit `n` (either sense),
+/// within [`CYCLIC_AXES_TOLERANCE`] of the length `scale`.
 fn coaxial(rule: &MaterialAxes, origin: Vec3, n: Vec3, scale: f64) -> bool {
     let MaterialAxes::Cylindrical { origin: o, axis } = rule else {
         return false;
@@ -506,9 +520,9 @@ fn coaxial(rule: &MaterialAxes, origin: Vec3, n: Vec3, scale: f64) -> bool {
     sine <= CYCLIC_AXES_TOLERANCE && off <= CYCLIC_AXES_TOLERANCE * scale
 }
 
-/// The check of the cyclic paths that take the per-point variants (ADR 0462 D1, D2): a model without a cyclic constraint or
-/// without either variant is accepted; otherwise every material of either variant with its own axes (an orthotropic one,
-/// a table on an orthotropic base) must have cylindrical axes about the axis and origin of every cyclic constraint, which
+/// The check of the cyclic paths that take the per-point variants: a model without a cyclic constraint or without
+/// either variant is accepted; otherwise every material of either variant with its own axes (an orthotropic one, a
+/// table on an orthotropic base) must have cylindrical axes about the axis and origin of every cyclic constraint, which
 /// makes the material the same in every sector. The first that has not is refused with the error of
 /// [`refuse_with_cyclic`], naming the variant, its set and the constraint.
 pub(crate) fn check_cyclic_axes(model: &SolidModel) -> Result<()> {
@@ -549,8 +563,8 @@ pub(crate) fn check_cyclic_axes(model: &SolidModel) -> Result<()> {
     Ok(())
 }
 
-/// The material with its thermal expansion set to zero (ADR 0459 D2): an isotropic or orthotropic material with the expansion
-/// 0, a table with its base so and its `expansion*` columns removed; any other material unchanged.
+/// The material with its thermal expansion set to zero: an isotropic or orthotropic material with the expansion 0, a
+/// table with its base so and its `expansion*` columns removed; any other material unchanged.
 pub(crate) fn without_expansion(material: &Material) -> Material {
     let mut out = material.clone();
     match &mut out {
@@ -560,7 +574,10 @@ pub(crate) fn without_expansion(material: &Material) -> Material {
             **base = without_expansion(base);
             columns.retain(|(name, _)| !name.starts_with("expansion"));
         }
-        _ => {}
+        Material::Viscoelastic { .. }
+        | Material::Creep { .. }
+        | Material::J2 { .. }
+        | Material::Hyperelastic { .. } => {}
     }
     out
 }

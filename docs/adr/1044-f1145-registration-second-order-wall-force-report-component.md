@@ -9,7 +9,7 @@ Results go in the addenda at the end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1145-wall-force-report-component.md` ([the brief](briefs/f1145-wall-force-report-component.md)) and
-follows `docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch
+follows `docs/process/agent-rules.md` (the rules), version 6. Branch
 `f1145-wall-force-report-component`, based on e3270639. Scratch folder
 `E:/projects/cfd/w49i-work/f1145-wall-force-report-component-scratch`, with `CARGO_TARGET_DIR` its `target`,
 `CARGO_BUILD_JOBS=8` and `TMP`/`TEMP` its `tmp`.

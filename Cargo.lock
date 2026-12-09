@@ -245,17 +245,11 @@ dependencies = [
  "rcfd-dist",
  "rcfd-fem",
  "rcfd-fv",
- "rcfd-gpu",
  "rcfd-io",
  "rcfd-linalg",
  "rcfd-mesh",
- "rcfd-particles",
  "rcfd-post",
- "rcfd-project",
  "rcfd-reactor",
- "rcfd-runner",
- "rcfd-tsstore",
- "rcfd-turb",
  "serde",
  "serde_json",
  "toml",
@@ -273,9 +267,7 @@ dependencies = [
  "rcfd-io",
  "rcfd-mesh",
  "rcfd-post",
- "rcfd-project",
  "rcfd-reactor",
- "rcfd-runner",
  "rcfd-workspace",
  "serde_json",
  "wat",
@@ -286,7 +278,7 @@ name = "rcfd-core"
 version = "0.1.0"
 dependencies = [
  "serde_json",
- "thiserror",
+ "thiserror 1.0.69",
 ]
 
 [[package]]
@@ -315,24 +307,15 @@ version = "0.1.0"
 dependencies = [
  "rayon",
  "rcfd-core",
- "rcfd-gpu",
  "rcfd-linalg",
  "rcfd-mesh",
-]
-
-[[package]]
-name = "rcfd-gpu"
-version = "0.1.0"
-dependencies = [
- "cudarc",
- "rayon",
- "rcfd-linalg",
 ]
 
 [[package]]
 name = "rcfd-io"
 version = "0.1.0"
 dependencies = [
+ "miniz_oxide 0.9.1",
  "rcfd-core",
  "rcfd-fem",
  "rcfd-mesh",
@@ -344,6 +327,7 @@ dependencies = [
 name = "rcfd-linalg"
 version = "0.1.0"
 dependencies = [
+ "cudarc",
  "rayon",
  "rcfd-core",
 ]
@@ -357,10 +341,8 @@ dependencies = [
  "rcfd-io",
  "rcfd-mesh",
  "rcfd-post",
- "rcfd-project",
- "rcfd-runner",
- "rcfd-tsstore",
  "rcfd-workspace",
+ "serde",
  "serde_json",
 ]
 
@@ -371,14 +353,6 @@ dependencies = [
  "rcfd-core",
  "serde",
  "serde_json",
-]
-
-[[package]]
-name = "rcfd-particles"
-version = "0.1.0"
-dependencies = [
- "rcfd-core",
- "rcfd-mesh",
 ]
 
 [[package]]
@@ -395,16 +369,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "rcfd-project"
-version = "0.1.0"
-dependencies = [
- "rcfd-core",
- "serde",
- "serde_json",
- "thiserror",
-]
-
-[[package]]
 name = "rcfd-reactor"
 version = "0.1.0"
 dependencies = [
@@ -412,51 +376,21 @@ dependencies = [
 ]
 
 [[package]]
-name = "rcfd-runner"
-version = "0.1.0"
-dependencies = [
- "rcfd-project",
- "serde",
- "serde_json",
- "toml",
-]
-
-[[package]]
-name = "rcfd-tsstore"
-version = "0.1.0"
-dependencies = [
- "miniz_oxide 0.9.1",
- "rcfd-core",
- "rcfd-io",
- "rcfd-mesh",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "rcfd-turb"
-version = "0.1.0"
-dependencies = [
- "rcfd-core",
- "rcfd-fv",
- "rcfd-linalg",
- "rcfd-mesh",
-]
-
-[[package]]
 name = "rcfd-workspace"
 version = "0.1.0"
 dependencies = [
  "rcfd-api",
+ "rcfd-core",
  "rcfd-fem",
  "rcfd-io",
  "rcfd-mesh",
  "rcfd-post",
- "rcfd-project",
- "rcfd-runner",
- "rcfd-tsstore",
+ "serde",
  "serde_json",
+ "serde_path_to_error",
+ "thiserror 1.0.69",
  "toml",
+ "ts-rs",
 ]
 
 [[package]]
@@ -506,6 +440,17 @@ dependencies = [
  "serde",
  "serde_core",
  "zmij",
+]
+
+[[package]]
+name = "serde_path_to_error"
+version = "0.1.20"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "10a9ff822e371bb5403e391ecd83e182e0e77ba7f6fe0160b795797109d1b457"
+dependencies = [
+ "itoa",
+ "serde",
+ "serde_core",
 ]
 
 [[package]]
@@ -562,12 +507,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "termcolor"
+version = "1.4.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "06794f8f6c5c898b3275aebefa6b8a1cb24cd2c6c79397ab15774837a0bc5755"
+dependencies = [
+ "winapi-util",
+]
+
+[[package]]
 name = "thiserror"
 version = "1.0.69"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b6aaf5339b578ea85b50e080feb250a3e8ae8cfcdff9a461c9ec2904bc923f52"
 dependencies = [
- "thiserror-impl",
+ "thiserror-impl 1.0.69",
+]
+
+[[package]]
+name = "thiserror"
+version = "2.0.21"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "09e52cb86a36cede5cb101bf8908837b3e4c6e5e59fe7fd85c23fb56200d189e"
+dependencies = [
+ "thiserror-impl 2.0.21",
 ]
 
 [[package]]
@@ -579,6 +542,17 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "thiserror-impl"
+version = "2.0.21"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fe5197923287db20a58125f0bc85c062f7f2c892de97b18c356f9efb14b28524"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.9",
 ]
 
 [[package]]
@@ -618,6 +592,28 @@ name = "toml_writer"
 version = "1.2.0+spec-1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
+
+[[package]]
+name = "ts-rs"
+version = "11.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4994acea2522cd2b3b85c1d9529a55991e3ad5e25cdcd3de9d505972c4379424"
+dependencies = [
+ "thiserror 2.0.21",
+ "ts-rs-macros",
+]
+
+[[package]]
+name = "ts-rs-macros"
+version = "11.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ee6ff59666c9cbaec3533964505d39154dc4e0a56151fdea30a09ed0301f62e2"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+ "termcolor",
+]
 
 [[package]]
 name = "unicode-ident"
@@ -725,10 +721,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "winapi-util"
+version = "0.1.11"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
+dependencies = [
+ "windows-sys",
+]
+
+[[package]]
 name = "windows-link"
 version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f0805222e57f7521d6a62e36fa9163bc891acd422f971defe97d64e70d0a4fe5"
+
+[[package]]
+name = "windows-sys"
+version = "0.61.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ae137229bcbd6cdf0f7b80a31df61766145077ddf49416a728b02cb3921ff3fc"
+dependencies = [
+ "windows-link",
+]
 
 [[package]]
 name = "winnow"

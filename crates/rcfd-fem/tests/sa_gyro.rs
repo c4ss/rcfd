@@ -2,6 +2,8 @@
 //! flag. Checks G1 to G3, B1, Z1, P1 to P4, R1, R2, L1 to L3, T1, U1, U2, C1, X1, X2 and the controls N1 to N4 of the
 //! registration; B2 is in `sa_gyro_default_bits.rs`.
 
+mod common;
+use common::matvec;
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::cyclic::full_rotor;
@@ -76,12 +78,6 @@ fn key_of(e: FemError) -> &'static str {
         FemError::InvalidValue { key, .. } => key,
         other => panic!("unexpected error {other:?}"),
     }
-}
-
-fn matvec(a: &CsrMatrix, x: &[f64]) -> Vec<f64> {
-    let mut y = vec![0.0; a.n];
-    a.matvec(x, &mut y);
-    y
 }
 
 fn dot(x: &[f64], y: &[f64]) -> f64 {

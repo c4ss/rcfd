@@ -1,4 +1,4 @@
-//! Population balance for a dispersed population of particles of volume `v` (F-228, ADR 0041).
+//! Population balance for a dispersed population of particles of volume `v`.
 //!
 //! Library scope: a well-mixed (0-D) population with coalescence and breakup, solved by
 //!
@@ -149,8 +149,8 @@ impl Daughters {
         }
     }
 
-    fn order(&self) -> Option<u32> {
-        match *self {
+    fn order(self) -> Option<u32> {
+        match self {
             Daughters::BinaryEqual => None,
             Daughters::Uniform => Some(0),
             Daughters::SymBeta(q) => Some(q),
@@ -289,7 +289,7 @@ struct Pair {
     w1: f64,
 }
 
-/// Fixed-pivot discrete-bin population balance of a well-mixed cell (ADR 0041 D2).
+/// Fixed-pivot discrete-bin population balance of a well-mixed cell.
 #[derive(Debug, Clone)]
 pub struct BinModel {
     grid: BinGrid,
@@ -357,7 +357,7 @@ impl BinModel {
                 let mut row = vec![0.0; m];
                 match b.daughters {
                     Daughters::BinaryEqual => grid.deposit(0.5 * grid.x[k], 2.0, &mut row),
-                    d => {
+                    d @ (Daughters::Uniform | Daughters::SymBeta(_)) => {
                         let xk = grid.x[k];
                         let mut lo = 0.0;
                         for &hi in &grid.x[..=k] {
@@ -403,7 +403,9 @@ impl BinModel {
 
     /// Time derivative of the bin number densities.
     pub fn rhs(&self, n: &[f64], out: &mut [f64]) {
-        out.iter_mut().for_each(|o| *o = 0.0);
+        for o in out.iter_mut() {
+            *o = 0.0;
+        }
         for p in &self.pairs {
             let (j, k) = (p.j as usize, p.k as usize);
             if n[j] == 0.0 || n[k] == 0.0 {
@@ -458,8 +460,8 @@ impl BinModel {
         let mut worst = f64::INFINITY;
         for _ in 0..steps {
             self.rk4_step(n, h);
-            let mx = n.iter().cloned().fold(0.0, f64::max);
-            let mn = n.iter().cloned().fold(f64::INFINITY, f64::min);
+            let mx = n.iter().copied().fold(0.0, f64::max);
+            let mn = n.iter().copied().fold(f64::INFINITY, f64::min);
             if mx > 0.0 {
                 worst = worst.min(mn / mx);
             }
@@ -650,6 +652,8 @@ pub fn invert_moments(m: &[f64], n_nodes: usize) -> Result<Quadrature> {
         .collect();
     tridiagonal_ql(&mut d, &mut e, &mut z)?;
     let mut idx: Vec<usize> = (0..ne).collect();
+    // Kept as written: another comparison could reorder equal eigenvalues and change the nodes; a NaN eigenvalue panics.
+    #[allow(clippy::unwrap_used)]
     idx.sort_by(|&a, &b| d[a].partial_cmp(&d[b]).unwrap());
     let nodes: Vec<f64> = idx.iter().map(|&i| d[i] * scale).collect();
     if nodes.iter().any(|&x| x.is_nan() || x <= 0.0) {
@@ -662,7 +666,7 @@ pub fn invert_moments(m: &[f64], n_nodes: usize) -> Result<Quadrature> {
     Ok(Quadrature { nodes, weights })
 }
 
-/// Moment-method population balance of a well-mixed cell: `2 N` moments evolved with the QMOM closure (ADR 0041 D3).
+/// Moment-method population balance of a well-mixed cell: `2 N` moments evolved with the QMOM closure.
 #[derive(Debug, Clone, Copy)]
 pub struct MomentModel {
     /// Number of quadrature nodes `N` (moments `0..2N`).
@@ -711,9 +715,9 @@ impl MomentModel {
             let at = |e: PopBalError, stage: usize| match e {
                 PopBalError::NotRealizable { index, detail } => PopBalError::NotRealizable {
                     index,
-                    detail: format!("{detail} (time {:.6e}, Runge-Kutta stage {stage})", t0),
+                    detail: format!("{detail} (time {t0:.6e}, Runge-Kutta stage {stage})"),
                 },
-                o => o,
+                o @ PopBalError::Invalid(_) => o,
             };
             let k1 = self.rhs(m).map_err(|e| at(e, 1))?;
             let tmp: Vec<f64> = (0..nm).map(|i| m[i] + 0.5 * h * k1[i]).collect();

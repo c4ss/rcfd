@@ -4,6 +4,9 @@
 //! (save and restore), T1e (threads), H1e (halving) and F1e (refusals) of the registration. Every aggregated value is
 //! required finite before it enters a maximum.
 
+mod common;
+use common::rayleigh_from_ratio;
+use common::{dot, key_of, mv, near};
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::constraint::Prescribed;
 use rcfd_fem::mass::consistent;
@@ -61,13 +64,6 @@ fn worst(acc: &mut f64, value: f64, what: &str) {
     *acc = acc.max(value);
 }
 
-fn key_of(e: &FemError) -> Option<&'static str> {
-    match e {
-        FemError::InvalidValue { key, .. } | FemError::FieldLength { key, .. } => Some(key),
-        _ => None,
-    }
-}
-
 fn refused_with<T>(r: rcfd_fem::Result<T>, key: &str, text: &str) -> (bool, String) {
     match r {
         Ok(_) => (false, "accepted".to_string()),
@@ -78,26 +74,12 @@ fn refused_with<T>(r: rcfd_fem::Result<T>, key: &str, text: &str) -> (bool, Stri
     }
 }
 
-fn mv(m: &CsrMatrix, x: &[f64]) -> Vec<f64> {
-    let mut y = vec![0.0; m.n];
-    m.matvec(x, &mut y);
-    y
-}
-
-fn dot(a: &[f64], b: &[f64]) -> f64 {
-    a.iter().zip(b).map(|(x, y)| x * y).sum()
-}
-
 fn norm3(a: [f64; 3]) -> f64 {
     (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt()
 }
 
 fn sub3(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-
-fn near(a: f64, b: f64) -> bool {
-    (a - b).abs() < 1e-9
 }
 
 fn inf_norm(x: &[f64]) -> f64 {
@@ -214,7 +196,7 @@ fn spin() -> Spin {
         }
     }
     let spin = Centrifugal {
-        m: consistent(&model).unwrap(),
+        m: consistent(&model, None).unwrap(),
         offset,
         omega,
     };
@@ -278,7 +260,7 @@ fn run_spin(s: &Spin, options: &NlTransientOptions, steps: u64) -> SpinRun {
         halvings: 0,
     };
     for _ in 0..steps {
-        match it.step() {
+        match it.run(1).map(|r| r[0]) {
             Ok(rep) => {
                 worst(&mut r.residual, rep.residual, "final residual");
                 r.halvings += rep.halvings;
@@ -425,7 +407,7 @@ fn h1e_halvings_and_the_error() {
     let mut it = spin_integrator(&s, &emc_options(bar_newton().max_iterations(1)));
     let before = it.state().unwrap().to_bytes();
     let mut c = Checks::new();
-    match it.step() {
+    match it.run(1).map(|r| r[0]) {
         Ok(r) => c.holds("H1e the step is refused", false, &format!("accepted: {r:?}")),
         Err(e) => {
             let text = e.to_string();
@@ -488,7 +470,7 @@ fn f1e_refusals() {
     let s = spin();
     let mut it = spin_integrator(&s, &emc_options(bar_newton()));
     let before = it.state().unwrap().to_bytes();
-    let (ok, d) = refused_with(it.step_with(&[&Zero]), "nl_transient", "ADR 0514");
+    let (ok, d) = refused_with(it.run_with(1, &[&Zero]).map(|r| r[0]), "nl_transient", "ADR 0514");
     c.holds("F1e a contribution refused", ok, &d);
     c.holds(
         "F1e the state is unchanged by the refusal",
@@ -561,7 +543,7 @@ fn p1e_p2e_pendulum() {
     let mut crossings = Vec::new();
     let (mut e_dev, mut res) = (0.0f64, 0.0f64);
     for k in 1..=400 {
-        let r = it.step().unwrap();
+        let r = it.run(1).map(|r| r[0]).unwrap();
         worst(&mut res, r.residual, "final residual");
         let psi = angle(&it);
         assert!(psi.is_finite());
@@ -612,7 +594,7 @@ fn d1e_d2e_damped_pendulum() {
     let mut dev = 0.0f64;
     for _ in 0..400 {
         let v0 = it.velocity().unwrap();
-        it.step().unwrap();
+        it.run(1).map(|r| r[0]).unwrap();
         let v1 = it.velocity().unwrap();
         let vm: Vec<f64> = v0.iter().zip(&v1).map(|(a, b)| 0.5 * (a + b)).collect();
         dissipated += h * alpha * dot(&vm, &mv(&m, &vm));
@@ -638,8 +620,8 @@ fn l1e_linear_limit_against_f398() {
     model.add_constraint(Constraint::displacement("xmin", 0, 0.0)).unwrap();
     let modal = modal_analysis(&model, &ModalOptions::new(2)).unwrap();
     let phi = modal.modes[0].clone();
-    let mass = consistent(&model).unwrap();
-    let k = rcfd_fem::assemble::stiffness(&model).unwrap();
+    let mass = consistent(&model, None).unwrap();
+    let k = rcfd_fem::assemble::stiffness(&model, None).unwrap();
     let omega = (dot(&phi, &mv(&k, &phi)) / dot(&phi, &mv(&mass, &phi))).sqrt();
     let period = 2.0 * PI / omega;
     let dt = period / 40.0;
@@ -648,7 +630,7 @@ fn l1e_linear_limit_against_f398() {
         pattern,
         LoadTable::new(vec![(0.0, 1.0), (10.0 * period, 1.0)]).unwrap(),
     )];
-    let damping = Rayleigh::from_ratio(0.02, omega, omega).unwrap();
+    let damping = rayleigh_from_ratio(0.02, omega, omega);
     let zero = vec![0.0; phi.len()];
     let mut c = Checks::new();
     for (name, damped) in [("undamped", false), ("damped", true)] {
@@ -665,7 +647,7 @@ fn l1e_linear_limit_against_f398() {
         let (mut num, mut den) = (0.0f64, 0.0f64);
         for _ in 0..80 {
             lin.step().unwrap();
-            nl.step().unwrap();
+            nl.run(1).map(|r| r[0]).unwrap();
             let ul = lin.displacement().unwrap();
             let un = nl.displacement().unwrap();
             let d: Vec<f64> = ul.iter().zip(&un).map(|(a, b)| a - b).collect();
@@ -729,7 +711,7 @@ fn f1ec_refusals() {
     let s = spin();
     let mut it = spin_integrator(&s, &emc_options(bar_newton()));
     let before = it.state().unwrap().to_bytes();
-    let (ok, d) = refused_with(it.step_with(&[&Zero]), "nl_transient", "ADR 0514");
+    let (ok, d) = refused_with(it.run_with(1, &[&Zero]).map(|r| r[0]), "nl_transient", "ADR 0514");
     c.holds("F1ec a contribution refused", ok, &d);
     c.holds(
         "F1ec the state is unchanged by the refusal",
@@ -753,8 +735,8 @@ fn l2e_ramp_load_against_f398() {
     model.add_constraint(Constraint::displacement("xmin", 0, 0.0)).unwrap();
     let modal = modal_analysis(&model, &ModalOptions::new(2)).unwrap();
     let phi = modal.modes[0].clone();
-    let mass = consistent(&model).unwrap();
-    let k = rcfd_fem::assemble::stiffness(&model).unwrap();
+    let mass = consistent(&model, None).unwrap();
+    let k = rcfd_fem::assemble::stiffness(&model, None).unwrap();
     let omega = (dot(&phi, &mv(&k, &phi)) / dot(&phi, &mv(&mass, &phi))).sqrt();
     let period = 2.0 * PI / omega;
     let dt = period / 40.0;
@@ -776,7 +758,7 @@ fn l2e_ramp_load_against_f398() {
     let (mut num, mut den) = (0.0f64, 0.0f64);
     for _ in 0..80 {
         lin.step().unwrap();
-        nl.step().unwrap();
+        nl.run(1).map(|r| r[0]).unwrap();
         let ul = lin.displacement().unwrap();
         let un = nl.displacement().unwrap();
         let d: Vec<f64> = ul.iter().zip(&un).map(|(a, b)| a - b).collect();

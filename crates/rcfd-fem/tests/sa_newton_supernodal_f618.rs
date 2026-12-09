@@ -7,6 +7,8 @@
 
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::arclength::{trace, ArcLengthOptions};
+mod common;
+use common::bits;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::contact::{solve, ContactOptions, ContactPair, ContactResult, Kinematics, Target};
 use rcfd_fem::error::FemError;
@@ -473,10 +475,6 @@ fn rel_vec(x: &[f64], y: &[f64]) -> f64 {
     d / m
 }
 
-fn bits(v: &[f64]) -> Vec<u64> {
-    v.iter().map(|x| x.to_bits()).collect()
-}
-
 /// FNV-1a 64 over the little-endian bytes of the bits of each value.
 fn digest(v: &[f64]) -> u64 {
     let mut h: u64 = 0xCBF2_9CE4_8422_2325;
@@ -747,7 +745,7 @@ fn f618_h_halvings_cantilever() {
     let (m, eq) = cantilever();
     let plain = nl_solve(&m, &[], &[], &NewtonOptions::new(2)).unwrap();
     let tau = 0.35 * plain.result.displacement_values()[eq];
-    let kick = 10.0 * rcfd_fem::assemble::stiffness(&m).unwrap().diag()[eq];
+    let kick = 10.0 * rcfd_fem::assemble::stiffness(&m, None).unwrap().diag()[eq];
     println!(
         "H: tip deflection {:e}, tau {tau:e}, kick {kick:e}",
         plain.result.displacement_values()[eq]

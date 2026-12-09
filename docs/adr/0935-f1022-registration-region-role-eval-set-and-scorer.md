@@ -6,7 +6,7 @@ Results go in the addenda at the end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1022-region-role-eval-set.md` ([the brief](briefs/f1022-region-role-eval-set.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f1022-region-role-eval-set`, at
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f1022-region-role-eval-set`, at
 the brief's commit e2943556 (equal to `origin/main` when this was written). Scratch folder
 `E:/projects/cfd/w49i-work/f1022-region-role-eval-set-scratch`. Roadmap item F-1022 (deps F-272), scoped by
 [ADR 0932](0932-scoping-proposal-named-mesh-regions-and-region-setup-from-the-mcp-server.md) (key `region-role-eval-set`).
@@ -50,8 +50,8 @@ zones kept with offset ids) and 565 to 616 (`merge_patches`, which needs two nam
 (lines 132 to 149, public fields), `Patch` (lines 29 to 44) and the list of public methods. `crates/rcfd-mesh/tests/fan.rs`
 lines 1 to 110 (blade B of ADR 0065, `spec_small`). `crates/rcfd-api/src/sim.rs` lines 490 to 600 (the rotor and stator
 blocks of `annulus_3d_cylindrical_interface`: two `annulus_3d` blocks, rotor `outer` against stator `inner`, cell zone
-`rotor`). `.gitattributes` (text files are stored with LF). The class rows of [the tolerance
-table](../process/tolerances.md); `sec_r` of `scripts/process_report.py`; the registration ADR 0920 and the proposal file
+`rotor`). `.gitattributes` (text files are stored with LF). The class rows of the tolerance
+table; `sec_r` of `scripts/process_report.py`; the registration ADR 0920 and the proposal file
 `docs/roadmap/proposals/0920-F-1016.json` for form.
 
 No published source exists for the task (ADR 0932: no study measures how well a client labels mesh regions from text), so

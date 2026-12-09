@@ -216,10 +216,10 @@ fn finite(v: &[f64]) -> bool {
 /// The library field of E2 with the tree's potential.
 fn field(geom: &std::sync::Arc<FvGeometry>, values: &[f64]) -> ScalarField {
     let mut phi = ScalarField::uniform("phi", geom, 0.0);
-    phi.set_bc(geom, "xmin", Box::new(FixedValue::scalar(1.0))).unwrap();
-    phi.set_bc(geom, "ymin", Box::new(FixedValue::scalar(0.0))).unwrap();
+    phi.set_bc(geom, "xmin", FixedValue::scalar(1.0)).unwrap();
+    phi.set_bc(geom, "ymin", FixedValue::scalar(0.0)).unwrap();
     for patch in ["xmax", "ymax"] {
-        phi.set_bc(geom, patch, Box::new(ZeroGradient)).unwrap();
+        phi.set_bc(geom, patch, ZeroGradient).unwrap();
     }
     phi.values = values.to_vec();
     phi
@@ -522,7 +522,7 @@ fn e2_current_and_power_balances_with_every_option_set() {
 fn d1_defaults_change_no_hash_and_no_bit() {
     let a = text("", "");
     let b = text(DEFAULT_KEYS, DEFAULT_TABLE);
-    let (ha, hb) = (case(&a).tree.content_hash(), case(&b).tree.content_hash());
+    let (ha, hb) = (case(&a).tree().content_hash(), case(&b).tree().content_hash());
     let (ra, rb) = (run(&a), run(&b));
     let bits = |x: &[f64], y: &[f64]| x.iter().zip(y).filter(|(p, q)| p.to_bits() != q.to_bits()).count();
     let n = bits(&ra.phi, &rb.phi) + bits(&ra.q, &rb.q) + bits(&ra.t, &rb.t) + bits(&ra.j, &rb.j);

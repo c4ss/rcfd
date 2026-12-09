@@ -248,8 +248,8 @@ fn cavity_settings() -> SimpleSettings {
 
 fn cavity_setup(geom: &Arc<FvGeometry>) -> Result<(VectorField, ScalarField, SimpleSettings)> {
     let mut u = VectorField::uniform("U", geom, [0.0; 3]);
-    u.set_bc(geom, "lid", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))?;
-    u.set_bc(geom, "walls", Box::new(FixedValue::vector([0.0; 3])))?;
+    u.set_bc(geom, "lid", FixedValue::vector([1.0, 0.0, 0.0]))?;
+    u.set_bc(geom, "walls", FixedValue::vector([0.0; 3]))?;
     let p = ScalarField::uniform("p", geom, 0.0);
     Ok((u, p, cavity_settings()))
 }
@@ -327,10 +327,10 @@ fn s1_a_case_without_the_table_keeps_its_text_hash_and_mesh() {
     assert!(c1.to_toml().contains("adapt") && c1.to_json_string().contains("adapt"));
     println!(
         "S1: settings hash without {:016x}, with {:016x}",
-        c0.tree.content_hash(),
-        c1.tree.content_hash()
+        c0.tree().content_hash(),
+        c1.tree().content_hash()
     );
-    assert_ne!(c0.tree.content_hash(), c1.tree.content_hash());
+    assert_ne!(c0.tree().content_hash(), c1.tree().content_hash());
 }
 
 /// S1b (ADR 0262 amendment 1): S1 with the table looked for as a table, not as a substring.
@@ -345,21 +345,21 @@ fn s1b_a_case_without_the_table_keeps_its_text_hash_and_mesh() {
         let v: serde_json::Value = serde_json::from_str(t).unwrap();
         v["mesh"].get("adapt").is_some()
     };
-    assert!(c0.tree.to_json().pointer("/mesh/adapt").is_none(), "S1b data");
+    assert!(c0.tree().to_json().pointer("/mesh/adapt").is_none(), "S1b data");
     assert!(!has_line(&c0.to_toml()), "S1b toml");
     assert!(!json_has(&c0.to_json_string()), "S1b json");
     assert_eq!(c0.get("mesh.adapt.cycles").unwrap(), serde_json::json!(2));
     let sim = Simulation::new(&c0).unwrap();
     assert_eq!(sim.geom.mesh.content_hash(), build_mesh(&c0).unwrap().content_hash());
     assert!(sim.adaptive_cycles().is_none());
-    assert!(c1.tree.to_json().pointer("/mesh/adapt").is_some(), "S1b data with");
+    assert!(c1.tree().to_json().pointer("/mesh/adapt").is_some(), "S1b data with");
     assert!(has_line(&c1.to_toml()), "S1b toml with");
     println!(
         "S1b: settings hash without {:016x}, with {:016x}",
-        c0.tree.content_hash(),
-        c1.tree.content_hash()
+        c0.tree().content_hash(),
+        c1.tree().content_hash()
     );
-    assert_ne!(c0.tree.content_hash(), c1.tree.content_hash());
+    assert_ne!(c0.tree().content_hash(), c1.tree().content_hash());
 }
 
 // ------------------------------------------------------------------------------------------------ E1, E1n, Z
@@ -499,12 +499,12 @@ fn e2_a_box_2d_channel_and_a_box_3d_cube_bit_for_bit() {
     .unwrap();
     let setup = |geom: &Arc<FvGeometry>| -> Result<(VectorField, ScalarField, SimpleSettings)> {
         let mut u = VectorField::uniform("U", geom, [0.0; 3]);
-        u.set_bc(geom, "xmin", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))?;
-        u.set_bc(geom, "xmax", Box::new(ZeroGradient))?;
-        u.set_bc(geom, "ymin", Box::new(FixedValue::vector([0.0; 3])))?;
-        u.set_bc(geom, "ymax", Box::new(FixedValue::vector([0.0; 3])))?;
+        u.set_bc(geom, "xmin", FixedValue::vector([1.0, 0.0, 0.0]))?;
+        u.set_bc(geom, "xmax", ZeroGradient)?;
+        u.set_bc(geom, "ymin", FixedValue::vector([0.0; 3]))?;
+        u.set_bc(geom, "ymax", FixedValue::vector([0.0; 3]))?;
         let mut p = ScalarField::uniform("p", geom, 0.0);
-        p.set_bc(geom, "xmax", Box::new(FixedValue::scalar(0.0)))?;
+        p.set_bc(geom, "xmax", FixedValue::scalar(0.0))?;
         let mut s = SimpleSettings::new(0.01, Coupling::Simple);
         s.convection = ConvScheme::LinearUpwind;
         Ok((u, p, s))
@@ -527,9 +527,9 @@ fn e2_a_box_2d_channel_and_a_box_3d_cube_bit_for_bit() {
     let setup = |geom: &Arc<FvGeometry>| -> Result<(VectorField, ScalarField, SimpleSettings)> {
         let mut u = VectorField::uniform("U", geom, [0.0; 3]);
         for n in ["xmin", "xmax", "ymin", "zmin", "zmax"] {
-            u.set_bc(geom, n, Box::new(FixedValue::vector([0.0; 3])))?;
+            u.set_bc(geom, n, FixedValue::vector([0.0; 3]))?;
         }
-        u.set_bc(geom, "ymax", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))?;
+        u.set_bc(geom, "ymax", FixedValue::vector([1.0, 0.0, 0.0]))?;
         Ok((u, ScalarField::uniform("p", geom, 0.0), cavity_settings()))
     };
     let mut set = adaptive_settings(1, 20);

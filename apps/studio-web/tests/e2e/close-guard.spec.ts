@@ -1,4 +1,4 @@
-// F-837: save or discard before a close, in the packaged Studio against the real engine (rcfd serve for the case
+// Save or discard before a close, in the packaged Studio against the real engine (rcfd serve for the case
 // editor's sessions, rcfd-mcp for the project). A close that would lose case changes not saved asks with the decision
 // panel (src/renderer/case/closeGuard.tsx): Close the session, Close project, and the window's own close (what its close
 // button and Alt+F4 do: BrowserWindow.close() in the main process, a round trip to the page). The panel names each file
@@ -229,7 +229,9 @@ test('nothing unsaved, the window closes at once; a page that does not answer ca
   // the page's listener removed: no answer, the window closes after the main process's wait
   const b = await launch();
   extra.push(b);
-  await b.page.evaluate(() => window.studio.app.onCloseRequest(null));
+  await b.page.evaluate(() => {
+    for (let id = 0; id < 1000; id++) window.studio.offPush(id);
+  });
   const closedB = b.app.waitForEvent('close', { timeout: 30_000 });
   await closeWindow(b);
   await closedB;

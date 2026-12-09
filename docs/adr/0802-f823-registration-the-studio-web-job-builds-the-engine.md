@@ -8,7 +8,7 @@ and one in the Ubuntu 24.04 container on this work's own volumes. Results go in 
 changed afterwards.
 
 It answers the brief `docs/adr/briefs/f823-studio-ci-engine.md` ([the file](briefs/f823-studio-ci-engine.md)) and follows
-[docs/process/agent-rules.md](../process/agent-rules.md), version 5, with [the Studio guardrails](../studio-guardrails.md).
+docs/process/agent-rules.md, version 5, with [the Studio guardrails](../studio-guardrails.md).
 Branch `f823-studio-ci-engine` from main dcb4a1df, scratch `w49i-work/f823-studio-ci-engine-scratch`. Model: Claude Opus 5.5.
 
 ## What is asked
@@ -25,7 +25,7 @@ cache are argued here from measured times; no test is skipped, removed or loosen
 ## What was read
 
 `AGENTS.md`, `docs/process/agent-rules.md` (version 5) and the brief, each whole; `docs/studio-guardrails.md` and
-`.github/workflows/ci.yml`, whole; section 8 of [docs/test-process.md](../test-process.md) (the job's section) and 7.4; of
+`.github/workflows/ci.yml`, whole; section 8 of docs/test-process.md (the job's section) and 7.4; of
 [ADR 0801](0801-studio-web-dependencies-and-layout.md) the parts of addendum 19 on Linux (WebGL, the GPU, the container)
 and the lines of addenda 13 and 14 that give the times of a whole `npm test`; [ADR 0150](0150-job48p-linux-example-stores.md),
 its head and the name of its image; `apps/studio-web/package.json`, `playwright.config.ts`, `scripts/package-dir.mjs`,

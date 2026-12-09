@@ -155,7 +155,7 @@ fn modes(m: &SolidModel, with_eta: bool) -> DampedModes {
 fn modal_sum(m: &SolidModel, d: &DampedModes) -> Cv {
     let f = HarmonicLoad::from_model(m).unwrap();
     let f = f.re();
-    let mass = consistent(m).unwrap();
+    let mass = consistent(m, None).unwrap();
     let n = f.len();
     let (mut xr, mut xi) = (vec![0.0; n], vec![0.0; n]);
     for mode in &d.modes {
@@ -300,7 +300,7 @@ fn storage_model(f: SolidFormulation) -> SolidModel {
 fn loss_stiffness(f: SolidFormulation, eta_e: f64) -> rcfd_linalg::CsrMatrix {
     let c = complex_moduli(&visco(), OMEGA, None).unwrap();
     let e = Material::isotropic_elastic(E_MOD * eta_e, 0.3, 7850.0, 1.2e-5).unwrap();
-    stiffness(&aux_model(f, e, elastic_gk(c.shear.im, c.bulk.im))).unwrap()
+    stiffness(&aux_model(f, e, elastic_gk(c.shear.im, c.bulk.im)), None).unwrap()
 }
 
 /// `Phi^T A Phi` of a real matrix on the full `DofMap`.

@@ -8,6 +8,7 @@
 use crate::case::{Case, Diagnostic};
 use crate::dynmesh::DynMesh;
 use crate::sim::{conv_scheme, get_b, get_f, get_i, get_s, get_v};
+use crate::spec::{Algorithm, Turbulence};
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_fv::compressible::{to_prim, CompBc, CompSettings, CompressibleSolver, Gas, Prim, RiemannSolver, RkScheme};
 use rcfd_fv::compressible_bc::TotalInlet;
@@ -18,7 +19,7 @@ use std::sync::Arc;
 
 /// Is the compressible solver selected?
 pub fn enabled(case: &Case) -> bool {
-    get_s(case, "solver.algorithm") == "compressible"
+    matches!(case.spec().algorithm, Algorithm::Compressible)
 }
 
 fn diag(path: &str, message: impl Into<String>) -> Diagnostic {
@@ -85,7 +86,7 @@ pub fn boundary_state(case: &Case, patch: &str) -> Prim {
 /// Semantic checks of the compressible settings and of combinations the solver does not support.
 pub fn check(case: &Case) -> Vec<Diagnostic> {
     let mut out = Vec::new();
-    let names = case.tree.names("boundaries").unwrap_or_default();
+    let names = case.tree().names("boundaries").unwrap_or_default();
     if !enabled(case) {
         for n in &names {
             let p = format!("boundaries.{n}.compressible_bc");
@@ -95,7 +96,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
         }
         return out;
     }
-    if get_s(case, "turbulence.model") != "laminar" {
+    if !matches!(case.spec().turbulence, Turbulence::Laminar) {
         out.push(diag(
             "turbulence.model",
             "turbulence models are not available with the compressible solver (inviscid Euler equations)",
@@ -178,7 +179,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
             }
         }
     }
-    for r in case.tree.names("reports").unwrap_or_default() {
+    for r in case.tree().names("reports").unwrap_or_default() {
         let ty = get_s(case, &format!("reports.{r}.type"));
         if matches!(
             ty.as_str(),
@@ -295,7 +296,7 @@ fn characteristic_bc(case: &Case, geom: &FvGeometry, patch: &str) -> Option<Comp
 }
 
 fn get_v_ok(case: &Case, path: &str) -> bool {
-    case.tree
+    case.tree()
         .get(path)
         .ok()
         .and_then(|v| v.as_array().map(|a| a.is_empty() || a.len() == 3))
@@ -361,7 +362,7 @@ impl CompState {
                 )]);
             }
         }
-        for n in case.tree.names("boundaries").unwrap_or_default() {
+        for n in case.tree().names("boundaries").unwrap_or_default() {
             let b = format!("boundaries.{n}");
             let bc = match get_s(case, &format!("{b}.compressible_bc")).as_str() {
                 "slip" => CompBc::Slip,

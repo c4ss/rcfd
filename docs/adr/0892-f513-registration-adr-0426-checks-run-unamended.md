@@ -7,7 +7,7 @@ again. Results go in the addenda at the end; nothing above them is changed after
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f513-beams-transformation-unamended.md` ([the brief](briefs/f513-beams-transformation-unamended.md)) and
-follows `docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch
+follows `docs/process/agent-rules.md` (the rules), version 6. Branch
 `f513-beams-transformation-unamended`, at the brief's commit 6c5afecb (equal to `origin/main` when this was written).
 Scratch folder `E:/projects/cfd/w49i-work/f513-beams-transformation-unamended-scratch`. This is a further registration of
 roadmap item F-513; its parent is [ADR 0426](0426-f513-registration-beams-on-the-transformation.md), whose checks it runs
@@ -62,7 +62,7 @@ assembly) and 1748 to 1780 (`modal_analysis_mpc` to its assembly); `crates/rcfd-
 (`field_at`, `rigid_field`) and 240 to 290 (the rigid-set rows, D3); `crates/rcfd-fem/src/model.rs` lines 1376 to 1381
 (`check_elements_supported_with_materials`, which calls `beam::check_beam_model`), 1408 to 1450 (`check_elements`) and 1539
 to 1555; `crates/rcfd-fem/src/assemble.rs` lines 187 to 199 (`stiffness_with_materials` repeats the element check); the
-tolerance table [tolerances.md](../process/tolerances.md); the list of committed `*.mutation.patch` files under
+tolerance table tolerances.md; the list of committed `*.mutation.patch` files under
 `crates/rcfd-fem/tests/` (none for `si_beam_transformation`, `si_beam_entry_refusal` or `si_beam`); the F-513 and F-518
 entries of the roadmap (by a script).
 

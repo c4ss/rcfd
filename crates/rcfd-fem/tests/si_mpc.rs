@@ -2,11 +2,12 @@
 //! Y1, W1, S1, Q1, Q2, R1 to R3, K1, F1, C1 to C4, T1, T2, E1 and the negative controls N1 to N6 of the registration (A2 is
 //! `si_scaffold_bits` and `baseline_hashes`).
 
+mod common;
+use common::inf;
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::assemble::stiffness;
 use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10, BOX_FACES};
 use rcfd_fem::constraint::{prescribed_equations, reduce, Prescribed};
-use rcfd_fem::element::element_for;
 use rcfd_fem::modal::{modal_analysis, ModalOptions};
 use rcfd_fem::mpc::{self, solve_static_mpc, MpcSolution, ReferenceLoad, RowOrigin};
 use rcfd_fem::solve::{solve_static, solve_static_with, CgPreconditioner, StaticOptions, StaticSolver};
@@ -66,10 +67,6 @@ fn remap<F: FnMut(usize, Vec3) -> Vec3>(mesh: &SolidMesh, mut f: F) -> SolidMesh
         out.add_surface_set(&n, mesh.surface_set(&n).unwrap().to_vec()).unwrap();
     }
     out
-}
-
-fn inf(v: &[f64]) -> f64 {
-    v.iter().fold(0.0f64, |m, x| m.max(x.abs()))
 }
 
 fn norm2(v: &[f64]) -> f64 {
@@ -168,7 +165,7 @@ fn a1_prescribed_only_keeps_the_basic_tier() {
             assert!(!mpc::uses_transformation(&m), "{name}");
             let r = solve_static_with(&m, &pres, &[], &StaticOptions::default().threads(1)).unwrap();
             let fixed = prescribed_equations(&m, &pres).unwrap();
-            let k = stiffness(&m).unwrap();
+            let k = stiffness(&m, None).unwrap();
             let f = rcfd_fem::loads::nodal_load_vector(&m, &[]).unwrap();
             let sys = reduce(&k, &f, &fixed).unwrap();
             let uf = SkylineLdlt::factor(&sys.matrix).unwrap().solve(&sys.rhs);
@@ -412,7 +409,7 @@ fn q1_q2_periodic_box() {
     let mut de: f64 = 0.0;
     let mesh = m.mesh();
     for e in 0..mesh.n_elements() {
-        let el = element_for(mesh.element_kind(e));
+        let el = mesh.element_kind(e);
         let nodes = mesh.element_nodes(e);
         let coords: Vec<Vec3> = nodes.iter().map(|&a| mesh.nodes()[a]).collect();
         let ue: Vec<f64> = nodes.iter().flat_map(|&a| s.result.displacement(a).to_vec()).collect();
@@ -561,7 +558,7 @@ fn e1_fill_of_the_rigid_set() {
     let mut c = model_of(rigid_mesh(), 0.0);
     clamp(&mut c, "xmin");
     let fixed = prescribed_equations(&c, &[]).unwrap();
-    let k = stiffness(&c).unwrap();
+    let k = stiffness(&c, None).unwrap();
     let f = vec![0.0; k.n];
     let kff = reduce(&k, &f, &fixed).unwrap().matrix;
     let env_r = SkylineLdlt::factor(&s.reduced_matrix).unwrap().envelope_size();

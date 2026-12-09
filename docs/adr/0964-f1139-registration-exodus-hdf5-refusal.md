@@ -6,7 +6,7 @@ in the addenda at the end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1139-exodus-hdf5-refusal.md` ([the brief](briefs/f1139-exodus-hdf5-refusal.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f1139-exodus-hdf5-refusal`, at
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f1139-exodus-hdf5-refusal`, at
 the brief's commit 092e5b32. Scratch folder `E:/projects/cfd/w49i-work/f1139-exodus-hdf5-refusal-scratch`. Parent:
 [ADR 0958](0958-f1127-registration-exodus-flow-case.md), its question 2 answered (b).
 
@@ -29,7 +29,7 @@ AGENTS.md, the rules (version 6) and the brief, in full, before any other work; 
 0951 lines 118 to 135 (source S6, the HDF5 signature `\211HDF\r\n\032\n` of the HDF5 File Format Specification, section
 II.A, read and located there; D2: a file with that signature at byte 0, 512, 1024, ... is refused naming ADR 0048 D7) and
 lines 200 to 210 (the sample `exodus_netcdf4_signature.exo`: the 8-byte signature followed by 56 zero bytes); the
-[tolerance table](../process/tolerances.md) rows "Bit-identity of default output" and "Same discrete problem by two
+tolerance table rows "Bit-identity of default output" and "Same discrete problem by two
 routes". Code, at 092e5b32:
 
 - `crates/rcfd-api/src/sim.rs` lines 680 to 740: `starts_with_netcdf_magic` and `build_untransformed_mesh` (a folder as

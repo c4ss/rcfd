@@ -6,15 +6,17 @@
 //! before it is compared; a failed solve is a non-finite measure. The helpers are copies of those of `si_eas_hg4.rs` (existing
 //! tests are not edited).
 
+mod common;
+use common::{boundary_nodes, element_coords, nodes_where, rebuild, rel, with_formulation};
 use rcfd_core::vec3::Vec3;
-use rcfd_fem::builders::{hex_box, BOX_FACES};
+use rcfd_fem::builders::hex_box;
 use rcfd_fem::element::ElementState;
 use rcfd_fem::material::{HyperelasticEnergy, PointContext};
 use rcfd_fem::nl_incompatible::IncompatibleStabilisation;
 use rcfd_fem::nonlinear::{
     hex8_force_and_tangent_at, hex8_internal_force_at, solve, tangent, NewtonOptions, NonlinearResult,
 };
-use rcfd_fem::{BlockProperty, Constraint, Material, SolidFormulation, SolidMesh, SolidModel};
+use rcfd_fem::{Constraint, Material, SolidFormulation, SolidMesh, SolidModel};
 use rcfd_linalg::eigen::{count_below, lowest_eigenpairs, symmetric_eigen, SubspaceOptions};
 use rcfd_linalg::skyline::SkylineOrdering;
 use rcfd_linalg::CsrMatrix;
@@ -138,44 +140,6 @@ impl Rng {
     }
 }
 
-fn rebuild(mesh: &SolidMesh, nodes: Vec<Vec3>) -> SolidMesh {
-    let mut out = SolidMesh::new(nodes).unwrap();
-    for b in mesh.blocks() {
-        out.add_block(b.kind(), b.connectivity().to_vec()).unwrap();
-    }
-    for name in mesh.node_set_names() {
-        out.add_node_set(name, mesh.node_set(name).unwrap().to_vec()).unwrap();
-    }
-    for name in mesh.element_set_names() {
-        out.add_element_set(name, mesh.element_set(name).unwrap().to_vec())
-            .unwrap();
-    }
-    for name in mesh.surface_set_names() {
-        out.add_surface_set(name, mesh.surface_set(name).unwrap().to_vec())
-            .unwrap();
-    }
-    out
-}
-
-fn with_formulation(mut mesh: SolidMesh, f: SolidFormulation) -> SolidMesh {
-    if f != SolidFormulation::Full {
-        mesh.set_block_property(0, BlockProperty::solid(f)).unwrap();
-    }
-    mesh
-}
-
-fn element_coords(mesh: &SolidMesh, e: usize) -> Vec<Vec3> {
-    mesh.element_nodes(e).iter().map(|&n| mesh.nodes()[n]).collect()
-}
-
-fn boundary_nodes(mesh: &SolidMesh) -> BTreeSet<usize> {
-    let mut s = BTreeSet::new();
-    for f in BOX_FACES {
-        s.extend(mesh.node_set(f).unwrap().iter().copied());
-    }
-    s
-}
-
 // ============================================================================ the distorted meshes (ADR 0649 D2)
 
 /// The interior nodes (on none of the six box faces) moved by `amp h_c (2U - 1)` per component, `h_c = lengths[c] / div[c]`,
@@ -294,16 +258,6 @@ fn model_of(mesh: SolidMesh, kind: Kind) -> SolidModel {
 
 fn newton() -> NewtonOptions {
     NewtonOptions::new(10).threads(4)
-}
-
-/// The nodes of a set whose coordinates pass a filter.
-fn nodes_where(mesh: &SolidMesh, set: &str, keep: impl Fn(&Vec3) -> bool) -> Vec<usize> {
-    mesh.node_set(set)
-        .unwrap()
-        .iter()
-        .copied()
-        .filter(|&n| keep(&mesh.nodes()[n]))
-        .collect()
 }
 
 /// The sum of the driver's reactions over a node set's component.
@@ -441,10 +395,6 @@ fn tangent_mismatch(run: &Run, offered: SolidFormulation) -> Vec<f64> {
         out.push(d / scale);
     }
     out
-}
-
-fn rel(a: f64, b: f64) -> f64 {
-    (a / b - 1.0).abs()
 }
 
 // ============================================================================ DB: the punch block (ADR 0636 reading c1)

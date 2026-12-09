@@ -12,8 +12,7 @@ use rcfd_fv::bc::FixedValue;
 use rcfd_fv::convection::ConvScheme;
 use rcfd_fv::overset::{MassMode, OversetCoupling, OversetSolver};
 use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
-use rcfd_fv::{FvGeometry, Profile, ScalarField, VectorField};
-use rcfd_linalg::SolveControl;
+use rcfd_fv::{FvGeometry, ScalarField, VectorField};
 use rcfd_mesh::gen::{cylinder_ogrid, rectilinear_2d, Grading};
 use rcfd_mesh::motion::{moved_mesh, Pose};
 use rcfd_mesh::overset::{compose, CellKind, Overset, OversetSpec};
@@ -22,13 +21,11 @@ use std::f64::consts::PI;
 use std::sync::Arc;
 use std::time::Instant;
 
-const DEPTH: f64 = 0.1;
-/// Solver controls of every set-up (ADR 0219 PS).
-const SOLVE: SolveControl = SolveControl {
-    tol_abs: 1e-15,
-    tol_rel: 1e-12,
-    max_iter: 3000,
-};
+mod common;
+use common::{tg_conditions, tg_pose, tg_u, u_pose, uniform, NU_TG};
+mod overset_common;
+use overset_common::*;
+use rcfd_fv::pimple::Algorithm;
 
 /// ADR 0219 PS.
 fn settings(nu: f64) -> PimpleSettings {
@@ -69,14 +66,13 @@ fn opt_in(s: &mut OversetSolver, o: Option<Outer>) {
 /// PS with the outer iterations `o` (for the library's solver).
 fn settings_with(nu: f64, o: Outer) -> PimpleSettings {
     let mut s = settings(nu);
-    s.n_outer = o.n;
-    s.alpha_u = o.alpha_u;
-    s.alpha_p = o.alpha_p;
+    s.algorithm = Algorithm::Pimple {
+        n_outer: o.n,
+        alpha_u: o.alpha_u,
+        alpha_p: o.alpha_p,
+    };
     s
 }
-
-/// Records the failed checks and prints every check.
-struct Checks(Vec<String>);
 
 impl Checks {
     fn new() -> Self {
@@ -126,10 +122,6 @@ impl Checks {
     }
 }
 
-fn uniform(x0: f64, len: f64, n: usize) -> Vec<f64> {
-    (0..=n).map(|i| x0 + len * i as f64 / n as f64).collect()
-}
-
 fn geometry_at(ov: &Overset, pose: &Pose) -> Arc<FvGeometry> {
     let mesh = moved_mesh(&ov.composite.mesh, ov.composite.points_at(pose)).unwrap();
     Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap())
@@ -151,14 +143,6 @@ fn box_overset(bg: Mesh, half: f64, n: usize, hole: f64) -> Overset {
 const NU_BF: f64 = 0.025;
 const DT_BF: f64 = 0.02;
 
-fn displacement(t: f64) -> f64 {
-    if t <= 1.0 {
-        -(0.5 * t - (PI * t).sin() / (2.0 * PI))
-    } else {
-        -(0.5 + (t - 1.0))
-    }
-}
-
 fn bf_mesh() -> Mesh {
     let q: f64 = 1.08;
     let r_out = 0.5 + 0.01 * (q.powi(66) - 1.0) / (q - 1.0);
@@ -172,7 +156,7 @@ fn bf_pair(lib: Outer, ov: Option<Outer>) -> (PimpleSolver, OversetSolver) {
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh0.clone())).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
     for name in ["cylinder", "farfield"] {
-        u.set_bc(&geom, name, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, name, FixedValue::vector([0.0; 3])).unwrap();
     }
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut a = PimpleSolver::new(geom, u, p, settings_with(NU_BF, lib));
@@ -246,18 +230,6 @@ fn q0_outer_iterations_with_every_cell_calculated_equal_the_library_ale_step() {
 
 // ---- U of ADR 0219 -----------------------------------------------------------------------------------------------------
 
-const U_FLOW: Vec3 = [1.0, 0.5, 0.0];
-const DT_U: f64 = 0.01;
-
-fn u_pose(t: f64) -> Pose {
-    Pose {
-        origin: [0.0; 3],
-        axis: [0.0, 0.0, 1.0],
-        angle: t,
-        translation: [t, 0.5 * t, 0.0],
-    }
-}
-
 fn u_new() -> OversetSolver {
     let bs = uniform(-2.5, 5.0, 50);
     let ov = box_overset(rectilinear_2d(&bs, &bs, DEPTH).unwrap(), 0.6, 16, 0.25);
@@ -265,10 +237,10 @@ fn u_new() -> OversetSolver {
     let geom = geometry_at(&ov, &pose);
     let mut u = VectorField::uniform("U", &geom, U_FLOW);
     for name in ["xmin", "ymin", "ymax"] {
-        u.set_bc(&geom, name, Box::new(FixedValue::vector(U_FLOW))).unwrap();
+        u.set_bc(&geom, name, FixedValue::vector(U_FLOW)).unwrap();
     }
     let mut p = ScalarField::uniform("p", &geom, 0.0);
-    p.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(&geom, "xmax", FixedValue::scalar(0.0)).unwrap();
     OversetSolver::new(
         geom,
         u,
@@ -339,7 +311,7 @@ fn n2o_uniform_flow_negative_control_perturbed_weights() {
 fn e_refusals_of_the_outer_iterations() {
     let mut c = Checks::new();
     let mut s = u_new();
-    let before = (s.settings.n_outer, s.settings.alpha_u, s.settings.alpha_p);
+    let before = s.settings.algorithm;
     for (what, n, au, ap) in [
         ("n_outer 0", 0, 1.0, 1.0),
         ("alpha_u 0", 3, 0.0, 1.0),
@@ -350,7 +322,7 @@ fn e_refusals_of_the_outer_iterations() {
     ] {
         let r = s.set_outer_iterations(n, au, ap);
         let msg = r.as_ref().err().cloned().unwrap_or_default();
-        let same = (s.settings.n_outer, s.settings.alpha_u, s.settings.alpha_p) == before;
+        let same = s.settings.algorithm == before;
         c.holds(
             "E4",
             r.is_err() && same,
@@ -359,7 +331,11 @@ fn e_refusals_of_the_outer_iterations() {
     }
     // E5: no opt-in, the setting written directly
     let mut s = u_new();
-    s.settings.n_outer = 3;
+    s.settings.algorithm = Algorithm::Pimple {
+        n_outer: 3,
+        alpha_u: 1.0,
+        alpha_p: 1.0,
+    };
     let state = (s.u.values.clone(), s.p.values.clone(), s.phi.clone(), s.time);
     let st = s.prepare(DT_U, u_pose(DT_U), &[]).unwrap();
     let r = s.advance(DT_U, st);
@@ -372,7 +348,11 @@ fn e_refusals_of_the_outer_iterations() {
     // E6: opted in, a factor written directly
     let mut s = u_new();
     s.set_outer_iterations(3, 1.0, 1.0).unwrap();
-    s.settings.alpha_u = 0.0;
+    s.settings.algorithm = Algorithm::Pimple {
+        n_outer: 3,
+        alpha_u: 0.0,
+        alpha_p: 1.0,
+    };
     let state = (s.u.values.clone(), s.p.values.clone(), s.phi.clone(), s.time);
     let st = s.prepare(DT_U, u_pose(DT_U), &[]).unwrap();
     let r = s.advance(DT_U, st);
@@ -391,43 +371,13 @@ fn e_refusals_of_the_outer_iterations() {
 
 // ---- TG_L and TGB_L of ADR 0219 ------------------------------------------------------------------------------------------
 
-const NU_TG: f64 = 0.1;
-const T_END: f64 = 0.5;
-
-fn tg_u(x: Vec3, t: f64) -> Vec3 {
-    let e = (-2.0 * NU_TG * t).exp();
-    [-x[0].cos() * x[1].sin() * e, x[0].sin() * x[1].cos() * e, 0.0]
-}
-
 fn tg_p(x: Vec3, t: f64) -> f64 {
     -((2.0 * x[0]).cos() + (2.0 * x[1]).cos()) * (-4.0 * NU_TG * t).exp() / 4.0
-}
-
-fn tg_pose(t: f64) -> Pose {
-    Pose {
-        origin: [0.0; 3],
-        axis: [0.0, 0.0, 1.0],
-        angle: t,
-        translation: [PI / 2.0 - 0.3 + 0.5 * t, PI / 2.0 - 0.2 + 0.3 * t, 0.0],
-    }
 }
 
 fn tg_background(level: usize) -> Mesh {
     let bs = uniform(0.0, PI, 40 * level);
     rectilinear_2d(&bs, &bs, DEPTH).unwrap()
-}
-
-fn tg_conditions(geom: &FvGeometry, u: &mut VectorField, t: f64) {
-    for name in ["xmin", "xmax", "ymin", "ymax"] {
-        let v: Vec<Vec3> = geom
-            .mesh
-            .patch(name)
-            .unwrap()
-            .faces()
-            .map(|f| tg_u(geom.mesh.face_centres()[f], t))
-            .collect();
-        u.set_bc(geom, name, Box::new(FixedValue(Profile::PerFace(v)))).unwrap();
-    }
 }
 
 /// TGB_L: the background alone with the library step and `n_outer` outer iterations (no under-relaxation), `steps` steps
@@ -439,7 +389,11 @@ fn tg_reference(level: usize, steps: usize, n_outer: usize) -> f64 {
     tg_conditions(&geom, &mut u, 0.0);
     let p = ScalarField::from_fn("p", &geom, |x| tg_p(x, 0.0));
     let mut set = settings(NU_TG);
-    set.n_outer = n_outer;
+    set.algorithm = Algorithm::Pimple {
+        n_outer,
+        alpha_u: 1.0,
+        alpha_p: 1.0,
+    };
     let mut s = PimpleSolver::new(geom.clone(), u, p, set);
     for k in 1..=steps {
         tg_conditions(&geom, &mut s.u, k as f64 * dt);

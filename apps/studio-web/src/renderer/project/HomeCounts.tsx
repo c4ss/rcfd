@@ -1,4 +1,4 @@
-// F-828 (ADR 0795): the counts of the project home with their provenance: what was counted, by whom (the engine's answer,
+// The counts of the project home with their provenance: what was counted, by whom (the engine's answer,
 // or the Studio over the names in a folder or over the engine's list) and the engine's own count where project_info gives
 // one. A count is no tab stop: the Show segment of its kind opens it by Ctrl+I (data-provenance, `countKeys`), then the
 // other counts of the kind; a click opens those that are not in a button.

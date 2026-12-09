@@ -7,7 +7,7 @@ in the addenda at the end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f403-solid-case-cyclic-harmonic-transient.md` ([the brief](briefs/f403-solid-case-cyclic-harmonic-transient.md))
-and follows `docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch
+and follows `docs/process/agent-rules.md` (the rules), version 6. Branch
 `f403-solid-case-cyclic-harmonic-transient`, at the brief's commit 15c8e938. Scratch folder
 `E:/projects/cfd/w49i-work/f403-solid-case-cyclic-harmonic-transient-scratch`. It is the second registration under F-403
 (rule 13), as the lead's answer to question 1 of [ADR 0863](0863-f403-registration-solid-case-buckling-prestress-rotating.md)

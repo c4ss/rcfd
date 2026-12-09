@@ -1,12 +1,12 @@
-// The worker thread of route R2 (F-804): runs the synchronous reader of tsstore.ts so that no file read, checksum,
-// inflate or triangulation runs on the main process's thread (G21). One task at a time, sent by local.ts; results go
+// The worker thread of route R2: runs the synchronous reader of tsstore.ts so that no file read, checksum,
+// inflate or triangulation runs on the main process's thread. One task at a time, sent by local.ts; results go
 // back with their ArrayBuffers transferred (zero copy between the threads).
 //
 // The worker keeps the stores it has opened (at most MAX_OPEN, least recently used closed first). Before each task it
 // looks at the file again: a store that grew is refreshed (a scanned index picks up the snapshots a live run committed),
 // a store that was replaced or changed otherwise is opened anew.
 //
-// F-819b: with a store it keeps the owner cells of its surface's triangles, the first time the surface is made, so a
+// With a store it keeps the owner cells of its surface's triangles, the first time the surface is made, so a
 // field asked for on the surface (`surfaceField`) is gathered here, where the whole field was read, and only the
 // surface's values cross to the renderer. A store opened anew makes its surface anew.
 import fs from 'node:fs';
@@ -16,6 +16,7 @@ import { Store, StoreError, STORE_FILE } from './tsstore.js';
 import { difference, fieldsMatch, meshMatch } from '../../shared/compare.js';
 import { gatherSurface } from '../../shared/surface-values.js';
 import path from 'node:path';
+import { errorCode, errorText } from '../errors.js';
 
 /** main -> worker */
 export type WorkerTask =
@@ -40,7 +41,7 @@ export type WorkerReply =
   | { readonly id: number; readonly ok: true; readonly result: WorkerResult }
   | { readonly id: number; readonly ok: false; readonly store: boolean; readonly message: string };
 
-export type WorkerResult =
+type WorkerResult =
   | { readonly kind: 'open'; readonly info: StoreInfo }
   | { readonly kind: 'field'; readonly snapshot: number; readonly field: string; readonly values: ArrayBuffer }
   | { readonly kind: 'surface'; readonly points: ArrayBuffer; readonly triangles: ArrayBuffer; readonly cells: ArrayBuffer }
@@ -55,7 +56,7 @@ interface Open {
   readonly store: Store;
   readonly ino: number;
   readonly birth: number;
-  /** F-819b: the owner cell of each triangle of this store's surface, once the surface was made. */
+  /** The owner cell of each triangle of this store's surface, once the surface was made. */
   cells: Uint32Array | null;
 }
 
@@ -82,7 +83,7 @@ function openFor(dir: string): Open {
     st = fs.statSync(path.join(dir, STORE_FILE));
   } catch (e) {
     closeOne(dir);
-    throw new StoreError(`cannot open ${path.join(dir, STORE_FILE)}: ${(e as NodeJS.ErrnoException).code ?? (e as Error).message}`);
+    throw new StoreError(`cannot open ${path.join(dir, STORE_FILE)}: ${errorCode(e) ?? errorText(e)}`);
   }
   let o = open.get(dir);
   if (o && (o.ino !== st.ino || o.birth !== st.birthtimeMs || st.size < o.store.length)) {
@@ -105,16 +106,20 @@ function openFor(dir: string): Open {
   if (!o) {
     const store = new Store(dir);
     o = { store, ino: st.ino, birth: st.birthtimeMs, cells: null };
-    while (open.size >= MAX_OPEN) closeOne(open.keys().next().value as string);
+    for (const oldest of open.keys()) {
+      if (open.size < MAX_OPEN) break;
+      closeOne(oldest);
+    }
   } else open.delete(dir);
   open.set(dir, o); // most recently used last
   o.store.hooks = { wrongStride };
   return o;
 }
 
-/** F-819b: the surface's owner cells of an open store, kept (a copy: the surface's own arrays go to the renderer). */
-function keepCells(o: Open, cells: ArrayBuffer): void {
+/** The surface's owner cells of an open store, kept (a copy: the surface's own arrays go to the renderer). */
+function keepCells(o: Open, cells: ArrayBuffer): Uint32Array {
   o.cells = new Uint32Array(cells.slice(0));
+  return o.cells;
 }
 
 function info(s: Store, p: string): StoreInfo {
@@ -131,16 +136,16 @@ function info(s: Store, p: string): StoreInfo {
     snapshots: s.snapshots.map((x) => ({ step: x.step, time: x.time })),
     fields,
     index: s.indexSource.kind,
-    // store.rts names no length unit (ADR 0738 Q5); the engine's replies do
+    // store.rts names no length unit; the engine's replies do
     lengthUnit: null,
   };
 }
 
 /**
- * F-815: B's field at snapshot j minus A's at snapshot i, in f64 (ADR 0801, addendum F-815: C2, the same mesh; C3, the
+ * B's field at snapshot j minus A's at snapshot i, in f64 (: C2, the same mesh; C3, the
  * difference of the stored values, refused where rcfd_post's `difference` refuses or a unit would need converting).
  */
-/** F-815: a difference the rules refuse (reported like a store error, with its reason as the message). */
+/** A difference the rules refuse (reported like a store error, with its reason as the message). */
 class Refusal extends Error {}
 
 function differenceOf(a: Store, i: number, b: Store, j: number, field: string): ArrayBuffer {
@@ -170,11 +175,11 @@ function run(t: WorkerTask): { result: WorkerResult; transfer: ArrayBuffer[] } {
       return { result: { kind: 'surface', ...s }, transfer: [s.points, s.triangles, s.cells] };
     }
     case 'patchSurface': {
-      // F-836: the surface with the patch of each triangle (the mesh preview's colours)
+      // The surface with the patch of each triangle (the mesh preview's colours)
       const o = openFor(t.dir);
       const s = o.store.surface(true);
       keepCells(o, s.cells);
-      const patch = s.patch!;
+      const patch = s.patch;
       return {
         result: { kind: 'patchSurface', points: s.points, triangles: s.triangles, cells: s.cells, patch, meshHash: o.store.meshHash },
         transfer: [s.points, s.triangles, s.cells, patch],
@@ -185,8 +190,8 @@ function run(t: WorkerTask): { result: WorkerResult; transfer: ArrayBuffer[] } {
       if (o.store.fieldInfo(t.snapshot, t.field).location !== 'cell') {
         throw new StoreError(`field '${t.field}' is a point field; the surface's values are the values of its triangles' cells`);
       }
-      if (!o.cells) keepCells(o, o.store.surface().cells);
-      const values = gatherSurface(o.cells!, new Float32Array(o.store.field(t.snapshot, t.field))).buffer;
+      const cells = o.cells ?? keepCells(o, o.store.surface().cells);
+      const values = gatherSurface(cells, new Float32Array(o.store.field(t.snapshot, t.field))).buffer;
       return { result: { kind: 'surfaceField', snapshot: t.snapshot, field: t.field, meshHash: o.store.meshHash, values }, transfer: [values] };
     }
     case 'difference': {

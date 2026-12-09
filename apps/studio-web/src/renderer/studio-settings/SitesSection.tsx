@@ -1,15 +1,15 @@
-// The Sites section of the Studio's settings (F-848, ADR 0739 phase 1): the run sites of the user's sites file as the
+// The Sites section of the Studio's settings: the run sites of the user's sites file as the
 // engine lists them (rcfd site list --json), each with whether the user confirmed it; Check starts the site's agent once
 // (rcfd site check, no project data goes there) and says whether a run may go there now; a site that needs a yes asks
 // in the shared decision panel, and yes is rcfd site check --confirm, which the engine records in the file. The file is
 // opened in the system's editor: the Studio does not edit it (no editor here).
 //
-// G22, P9: the section is not there while the user has no sites file, so the page at rest is the page before F-848.
-// G22 (the maintainer's answer of 2026-11-17, ADR 0801 Q-RL-1): the section has its own budget, its heading plus one
+// P9: the section is not there while the user has no sites file, so the page at rest is the page before.
+// The section has its own budget, its heading plus one
 // line per site (`studio-settings-sites`, src/shared/word-budget.ts). Site names, hosts and states are data; a site's
 // line has one chrome word, Check. The sites file's line is its path, as data, and the path is the Open button.
 import { useState } from 'react';
-import type { SiteCheck, SiteCheckResult } from '../../shared/sites.js';
+import type { SiteCheck, SiteCheckResult, SitesState } from '../../shared/sites.js';
 import { TooltipTrigger } from 'react-aria-components';
 import { Button, StateMark, Tooltip } from '../ui/index.js';
 import { checkSite, openSitesFile } from '../project/door.js';
@@ -19,14 +19,13 @@ const OPEN_SITES_FILE = 'Open the sites file';
 
 type Checked = { readonly name: string; readonly result: SiteCheckResult };
 
-export function SitesSection() {
-  const { state, reload } = useSites(null);
+type Asking = { name: string; check: SiteCheck; failure: string | null; busy: boolean };
+
+/** Check of a site, and the yes a site that needs one asks for. */
+function useSiteChecks(reload: () => void) {
   const [busy, setBusy] = useState<string | null>(null);
   const [checked, setChecked] = useState<Checked | null>(null);
-  const [asking, setAsking] = useState<{ name: string; check: SiteCheck; failure: string | null; busy: boolean } | null>(null);
-  const [openError, setOpenError] = useState<string | null>(null);
-  if (!state.exists) return null;
-
+  const [asking, setAsking] = useState<Asking | null>(null);
   const check = async (name: string) => {
     setBusy(name);
     try {
@@ -50,7 +49,13 @@ export function SitesSection() {
     setChecked({ name: a.name, result: r });
     reload();
   };
+  return { busy, checked, asking, check, confirm, cancel: () => setAsking(null) };
+}
 
+export function SitesSection() {
+  const { state, reload } = useSites(null);
+  const c = useSiteChecks(reload);
+  if (!state.exists) return null;
   return (
     <section className="ss-section ss-sites" aria-labelledby="ss-sites">
       <h2 className="ss-section-title" id="ss-sites">
@@ -63,68 +68,80 @@ export function SitesSection() {
           </p>
         ) : (
           <ul className="ss-sites-list" aria-label="Run sites">
-            {state.sites.map((s) => {
-              const c = checked?.name === s.name ? checked.result : null;
-              return (
-                <li key={s.name} className="ss-site" data-site={s.name} data-confirmed={s.confirmed ? 'true' : 'false'}>
-                  <span className="ss-site-name" data-words="data">
-                    {s.name}
-                  </span>
-                  <span className="ss-site-where" data-words="data">
-                    {s.host ?? s.kind}
-                  </span>
-                  <span className="ss-site-state" data-words={s.confirmed ? 'data' : 'exception'}>
-                    {s.confirmed ? 'confirmed' : 'not confirmed'}
-                  </span>
-                  <Button onPress={() => void check(s.name)} isDisabled={busy !== null} aria-label={`Check ${s.name}`}>
-                    {busy === s.name ? 'Check…' : 'Check'}
-                  </Button>
-                  {c && (
-                    <span className="ss-site-check" role="status" data-words={c.ok && c.check.admitted ? 'data' : 'exception'} data-admitted={c.ok && c.check.admitted ? 'true' : 'false'}>
-                      {c.ok ? (c.check.admitted ? `ready: ${c.check.engine}` : (c.check.reason ?? 'a run may not go there now')) : c.message}
-                    </span>
-                  )}
-                </li>
-              );
-            })}
+            {state.sites.map((s) => (
+              <SiteLine key={s.name} site={s} result={c.checked?.name === s.name ? c.checked.result : null} busy={c.busy} onCheck={() => void c.check(s.name)} />
+            ))}
           </ul>
         )}
-        <div className="ss-sites-file">
-          {/* G22 (Q-RL-1's answer): the file's path is the button, so the line is data; its name and tooltip say what it does */}
-          <TooltipTrigger delay={600}>
-            <Button
-              variant="ghost"
-              className="ss-sites-open"
-              aria-label={`${OPEN_SITES_FILE} ${state.file}`}
-              onPress={async () => {
-                const m = await openSitesFile();
-                setOpenError(m || null);
-              }}
-            >
-              <span className="ss-sites-path" data-words="data">
-                {state.file}
-              </span>
-            </Button>
-            <Tooltip>{OPEN_SITES_FILE}</Tooltip>
-          </TooltipTrigger>
-          {openError && (
-            <span role="alert" data-words="exception">
-              {openError}
-            </span>
-          )}
-        </div>
+        <SitesFile file={state.file} />
       </div>
-      {asking && (
+      {c.asking && (
         <ConfirmSite
-          check={asking.check}
-          site={asking.name}
+          check={c.asking.check}
+          site={c.asking.name}
           what={null}
-          failure={asking.failure}
-          busy={asking.busy}
-          onConfirm={() => void confirm()}
-          onCancel={() => setAsking(null)}
+          failure={c.asking.failure}
+          busy={c.asking.busy}
+          onConfirm={() => void c.confirm()}
+          onCancel={c.cancel}
         />
       )}
     </section>
+  );
+}
+
+function SiteLine({ site: s, result: c, busy, onCheck }: { site: SitesState['sites'][number]; result: SiteCheckResult | null; busy: string | null; onCheck: () => void }) {
+  return (
+    <li className="ss-site" data-site={s.name} data-confirmed={s.confirmed ? 'true' : 'false'}>
+      <span className="ss-site-name" data-words="data">
+        {s.name}
+      </span>
+      <span className="ss-site-where" data-words="data">
+        {s.host ?? s.kind}
+      </span>
+      <span className="ss-site-state" data-words={s.confirmed ? 'data' : 'exception'}>
+        {s.confirmed ? 'confirmed' : 'not confirmed'}
+      </span>
+      <Button onPress={onCheck} isDisabled={busy !== null} aria-label={`Check ${s.name}`}>
+        {busy === s.name ? 'Check…' : 'Check'}
+      </Button>
+      {c && <CheckWords result={c} />}
+    </li>
+  );
+}
+
+function CheckWords({ result: c }: { result: SiteCheckResult }) {
+  const admitted = c.ok && c.check.admitted;
+  const words = c.ok ? (c.check.admitted ? `ready: ${c.check.engine}` : (c.check.reason ?? 'a run may not go there now')) : c.message;
+  return (
+    <span className="ss-site-check" role="status" data-words={admitted ? 'data' : 'exception'} data-admitted={admitted ? 'true' : 'false'}>
+      {words}
+    </span>
+  );
+}
+
+/** The sites file's path is the button, so the line is data; its name and tooltip say what it does. */
+function SitesFile({ file }: { file: string | null }) {
+  const [openError, setOpenError] = useState<string | null>(null);
+  const open = async () => {
+    const m = await openSitesFile();
+    setOpenError(m || null);
+  };
+  return (
+    <div className="ss-sites-file">
+      <TooltipTrigger delay={600}>
+        <Button variant="ghost" className="ss-sites-open" aria-label={`${OPEN_SITES_FILE} ${file}`} onPress={() => void open()}>
+          <span className="ss-sites-path" data-words="data">
+            {file}
+          </span>
+        </Button>
+        <Tooltip>{OPEN_SITES_FILE}</Tooltip>
+      </TooltipTrigger>
+      {openError && (
+        <span role="alert" data-words="exception">
+          {openError}
+        </span>
+      )}
+    </div>
   );
 }

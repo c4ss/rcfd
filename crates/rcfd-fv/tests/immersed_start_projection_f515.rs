@@ -17,20 +17,18 @@ use rcfd_fv::immersed::{ImmersedBody, ImmersedForcing, ImmersedSettings, SolidSh
 use rcfd_fv::immersed_start::project_start;
 use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
 use rcfd_fv::{FixedValue, FvGeometry, Profile, ScalarField, VectorField, ZeroGradient};
-use rcfd_mesh::gen::{axis_coords, box_2d_coords, expansion_for_end_cell, Grading};
+use rcfd_mesh::gen::box_2d_coords;
 use std::sync::Arc;
 use std::time::Instant;
+
+mod dfg_mesh;
+use dfg_mesh::dfg_family;
+mod immersed_common;
+use immersed_common::*;
 
 // ---------------------------------------------------------------------------------------------------------------------------
 // DFG channel (ADR 0218), copied from immersed_single_corrector_f363.rs
 // ---------------------------------------------------------------------------------------------------------------------------
-
-const H: f64 = 0.41;
-const NU: f64 = 1e-3;
-const DIAM: f64 = 0.1;
-const CENTRE: Vec3 = [0.2, 0.2, 0.0];
-const DZ: f64 = 0.01;
-const K_DFG: f64 = 1e7;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Forcing {
@@ -55,74 +53,6 @@ fn forcing(geom: &FvGeometry, bodies: &[ImmersedBody], f: Forcing, check: bool) 
     .unwrap();
     ib.flux_weight_check = check;
     ib
-}
-
-fn geo_end(n: usize, len: f64, h: f64) -> Vec<f64> {
-    let r = expansion_for_end_cell(n, len, h).unwrap();
-    axis_coords(n, len, Grading::Expansion(r)).unwrap()
-}
-
-fn geo_start(n: usize, len: f64, h: f64) -> Vec<f64> {
-    let r = expansion_for_end_cell(n, len, h).unwrap();
-    axis_coords(n, len, Grading::Expansion(1.0 / r)).unwrap()
-}
-
-fn uniform(a: f64, b: f64, n: usize, centre: f64) -> Vec<f64> {
-    let h = (b - a) / n as f64;
-    let i0 = ((centre - a) / h).round() as i64;
-    (0..=n).map(|i| centre + (i as i64 - i0) as f64 * h).collect()
-}
-
-fn join(parts: &[Vec<f64>], offsets: &[f64]) -> Vec<f64> {
-    let mut out: Vec<f64> = Vec::new();
-    for (p, &o) in parts.iter().zip(offsets) {
-        let start = usize::from(!out.is_empty());
-        out.extend(p[start..].iter().map(|x| x + o));
-    }
-    out
-}
-
-fn bisect(xs: &[f64]) -> Vec<f64> {
-    let mut out = vec![xs[0]];
-    for w in xs.windows(2) {
-        out.push(0.5 * (w[0] + w[1]));
-        out.push(w[1]);
-    }
-    out
-}
-
-fn dfg_family(level: usize) -> (Vec<f64>, Vec<f64>) {
-    let h = 0.005;
-    let mut xs = join(
-        &[
-            geo_end(10, 0.12, h),
-            uniform(0.12, 0.32, 40, 0.2),
-            geo_start(38, 1.88, h),
-        ],
-        &[0.0, 0.0, 0.32],
-    );
-    let mut ys = join(
-        &[
-            geo_end(10, 0.12, h),
-            uniform(0.12, 0.28, 32, 0.2),
-            geo_start(10, 0.13, h),
-        ],
-        &[0.0, 0.0, 0.28],
-    );
-    for _ in 1..level {
-        xs = bisect(&xs);
-        ys = bisect(&ys);
-    }
-    (xs, ys)
-}
-
-fn inflow_mean(um: f64, y1: f64, y2: f64) -> f64 {
-    let prim = |y: f64| H * y * y / 2.0 - y * y * y / 3.0;
-    4.0 * um / (H * H) * (prim(y2) - prim(y1)) / (y2 - y1)
-}
-
-fn inflow_point(um: f64, y: f64) -> f64 {
-    4.0 * um * y * (H - y) / (H * H)
 }
 
 fn dfg_body() -> ImmersedBody {
@@ -151,23 +81,14 @@ fn dfg_fields(xs: &[f64], ys: &[f64], um: f64) -> (Arc<FvGeometry>, VectorField,
             [inflow_mean(um, ys[j], ys[j + 1]), 0.0, 0.0]
         })
         .collect();
-    u.set_bc(&geom, "xmin", Box::new(FixedValue(Profile::PerFace(prof))))
-        .unwrap();
+    u.set_bc(&geom, "xmin", FixedValue(Profile::PerFace(prof))).unwrap();
     for w in ["ymin", "ymax"] {
-        u.set_bc(&geom, w, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, w, FixedValue::vector([0.0; 3])).unwrap();
     }
-    u.set_bc(&geom, "xmax", Box::new(ZeroGradient)).unwrap();
+    u.set_bc(&geom, "xmax", ZeroGradient).unwrap();
     let mut p = ScalarField::uniform("p", &geom, 0.0);
-    p.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(&geom, "xmax", FixedValue::scalar(0.0)).unwrap();
     (geom, u, p)
-}
-
-fn two_d_two_start(geom: &FvGeometry, u: &mut VectorField, um: f64) {
-    let cc = geom.mesh.cell_centres();
-    for (c, x) in cc.iter().enumerate() {
-        let blob = 0.2 * (-((x[0] - 0.35).powi(2) + (x[1] - 0.2).powi(2)) / (0.05 * 0.05)).exp();
-        u.values[c] = [inflow_point(um, x[1]), blob, 0.0];
-    }
 }
 
 /// The set-up R of ADR 0374 on `dfg_family(level)` with `n_correctors` correctors, the forcing `f` and `flux_weight_check`
@@ -193,86 +114,9 @@ fn max_abs_u(s: &PimpleSolver) -> f64 {
     s.u.values.iter().map(|v| v[0].hypot(v[1])).fold(0.0, f64::max)
 }
 
-fn dot(a: &[f64], b: &[f64]) -> f64 {
-    a.iter().zip(b).map(|(x, y)| x * y).sum()
-}
-
-fn norm(a: &[f64]) -> f64 {
-    dot(a, a).sqrt()
-}
-
 // ---------------------------------------------------------------------------------------------------------------------------
 // The reference: ADR 0421 D1 as test code, copied from immersed_early_state_start_f501.rs
 // ---------------------------------------------------------------------------------------------------------------------------
-
-/// Per cell: solid (the forcing's body holds the cell centre).
-fn solid_cells(ib: &ImmersedForcing) -> Vec<bool> {
-    ib.body_of_cell.iter().map(|b| b.is_some()).collect()
-}
-
-/// The faces of the projection (D1 3): the open internal faces `(face, owner, neighbour, a_f)` and the outlet faces
-/// `(face, owner, a_f)`; every other face is closed.
-struct OpenFaces {
-    internal: Vec<(usize, usize, usize, f64)>,
-    outlet: Vec<(usize, usize, f64)>,
-}
-
-fn open_faces(geom: &FvGeometry, solid: &[bool]) -> OpenFaces {
-    let mesh = &geom.mesh;
-    let (own, nei) = (mesh.owner(), mesh.neighbour());
-    let cc = mesh.cell_centres();
-    let fc = mesh.face_centres();
-    let closed = |f: usize| solid[own[f]] || solid[nei[f]];
-    let mut internal = Vec::new();
-    for f in 0..geom.n_internal {
-        if closed(f) {
-            continue;
-        }
-        let (o, n) = (own[f], nei[f]);
-        let d = [cc[n][0] - cc[o][0], cc[n][1] - cc[o][1], cc[n][2] - cc[o][2]];
-        let dist = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
-        internal.push((f, o, n, mesh.face_area(f) / dist));
-    }
-    let mut outlet = Vec::new();
-    for f in mesh.patch("xmax").unwrap().faces() {
-        let o = own[f];
-        let d = [fc[f][0] - cc[o][0], fc[f][1] - cc[o][1], fc[f][2] - cc[o][2]];
-        let dist = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
-        outlet.push((f, o, mesh.face_area(f) / dist));
-    }
-    OpenFaces { internal, outlet }
-}
-
-/// Per cell `sum_f phi_f` out of the cell (empty faces carry zero flux).
-fn divergence(geom: &FvGeometry, phi: &[f64]) -> Vec<f64> {
-    let mesh = &geom.mesh;
-    let (own, nei) = (mesh.owner(), mesh.neighbour());
-    let mut d = vec![0.0; geom.n_cells()];
-    for f in 0..mesh.n_faces() {
-        d[own[f]] += phi[f];
-        if f < geom.n_internal {
-            d[nei[f]] -= phi[f];
-        }
-    }
-    d
-}
-
-/// S1: `max_P abs(sum_f phi_f) / max_P sum_f abs(phi_f)`.
-fn divergence_ratio(geom: &FvGeometry, phi: &[f64]) -> f64 {
-    let mesh = &geom.mesh;
-    let (own, nei) = (mesh.owner(), mesh.neighbour());
-    let mut scale = vec![0.0; geom.n_cells()];
-    for f in 0..mesh.n_faces() {
-        scale[own[f]] += phi[f].abs();
-        if f < geom.n_internal {
-            scale[nei[f]] += phi[f].abs();
-        }
-    }
-    let d = divergence(geom, phi);
-    let dmax = d.iter().fold(0.0f64, |a, x| a.max(x.abs()));
-    let smax = scale.iter().fold(0.0f64, |a, x| a.max(*x));
-    dmax / smax
-}
 
 /// D1 3: the projection of a face flux onto the fluid region (closed faces kept), by Jacobi-preconditioned CG on
 /// `sum_f a_f (psi_P - psi_N) = -sum_f phi*_f`. Returns the corrected flux, `psi` and the CG iterations.
@@ -343,17 +187,6 @@ fn project_flux(geom: &FvGeometry, open: &OpenFaces, phi_star: &[f64]) -> (Vec<f
         phi[f] += a * psi[o];
     }
     (phi, psi, iters)
-}
-
-/// The projected start of D1 and what was measured on the way.
-struct Start {
-    u: Vec<Vec3>,
-    phi: Vec<f64>,
-    solid: Vec<bool>,
-    open: OpenFaces,
-    /// `sum abs(phi*)` over the fluid-solid faces before they are closed (the flow into the body of the old start).
-    into_solid: f64,
-    iters: usize,
 }
 
 /// D1 1 to 4 for the solver `s` of set-up R (its start velocity, boundary conditions and forcing).
@@ -433,14 +266,6 @@ fn projected_start(geom: &FvGeometry, s: &PimpleSolver) -> Start {
         into_solid,
         iters,
     }
-}
-
-/// S2: `u` zero in every solid cell and `phi` zero on every face with a solid cell on either side (exactly).
-fn solid_is_closed(geom: &FvGeometry, st: &Start) -> bool {
-    let (own, nei) = (geom.mesh.owner(), geom.mesh.neighbour());
-    let cells = (0..geom.n_cells()).all(|c| !st.solid[c] || st.u[c] == [0.0; 3]);
-    let faces = (0..geom.n_internal).all(|f| !(st.solid[own[f]] || st.solid[nei[f]]) || st.phi[f] == 0.0);
-    cells && faces
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------
@@ -557,7 +382,7 @@ fn e1_errors() {
     assert!(e.is_err() && !s.start_projected(), "E1 (b)");
     // (c) no boundary face of fixed pressure
     let (geom, mut s) = r_solver(1, Forcing::B, 2, true);
-    s.p.set_bc(&geom, "xmax", Box::new(ZeroGradient)).unwrap();
+    s.p.set_bc(&geom, "xmax", ZeroGradient).unwrap();
     let e = s.project_immersed_start();
     println!("E1 (c): {e:?}");
     assert!(e.is_err() && !s.start_projected(), "E1 (c)");

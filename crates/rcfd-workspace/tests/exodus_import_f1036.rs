@@ -3,7 +3,7 @@
 //! Row W1 of the registration. The samples are those of `crates/rcfd-io/tests/data` written by `gen_exodus_samples.py`
 //! (ADR 0951 D9). The test prints its numbers and `met` or `MISSED` per part before its one assertion.
 
-use rcfd_project::Project;
+use rcfd_workspace::project::Project;
 use rcfd_workspace::{Answer, RpcError, Workspace};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};

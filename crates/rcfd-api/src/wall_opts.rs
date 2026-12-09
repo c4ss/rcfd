@@ -5,21 +5,22 @@
 //!
 //! [`check`] validates the keys (called from `Case::validate`); [`WallOptions::from_case`] reads them and
 //! [`apply_kepsilon`] / [`apply_sst`] put them on a library model. The turbulence model of a running simulation is a
-//! `Box<dyn TurbulenceModel>` built in `turb.rs`; `TurbState::new` hands the options to it through
+//! `TurbulenceModel` built in `turb.rs`; `TurbState::new` hands the options to it through
 //! `TurbulenceModel::apply_wall_options` (see [`BUILD_HOOK_INSTALLED`]).
 
 use crate::case::{Case, Diagnostic};
 use crate::sim::{get_f, get_s};
-use rcfd_turb::kepsilon::WallFunction;
-use rcfd_turb::sst::{SstVariant, SstWallMode};
+use crate::spec::Turbulence;
+use rcfd_fv::turb::kepsilon::WallFunction;
+use rcfd_fv::turb::sst::{SstVariant, SstWallMode};
 
 /// Whether the simulation build path applies [`WallOptions`] to the model it constructs: it does, through
-/// `TurbulenceModel::apply_wall_options`, called once in `TurbState::new` after `create_model`.
+/// `TurbulenceModel::apply_wall_options`, called once in `TurbState::new` after `TurbulenceModel::new`.
 pub const BUILD_HOOK_INSTALLED: bool = true;
 
-pub use rcfd_turb::model::{apply_kepsilon, apply_sst, WallOptions};
+pub use rcfd_fv::turb::model::{apply_kepsilon, apply_sst, WallOptions};
 
-/// Reading the wall options from a case (the struct itself lives in `rcfd-turb`, which `rcfd-api` depends on).
+/// Reading the wall options from a case (the struct itself lives in `rcfd_fv::turb`).
 pub trait WallOptionsFromCase {
     /// Read the options (schema defaults when absent).
     fn from_case(case: &Case) -> Self;
@@ -58,8 +59,11 @@ fn diag(path: &str, message: impl Into<String>) -> Diagnostic {
 /// Validation of the wall options (located errors).
 pub fn check(case: &Case) -> Vec<Diagnostic> {
     let mut out = Vec::new();
-    let model = get_s(case, "turbulence.model");
-    let (ke, sst) = (model == "k_epsilon", model == "k_omega_sst");
+    let model = &case.spec().turbulence;
+    let (ke, sst) = (
+        matches!(model, Turbulence::KEpsilon(_)),
+        *model == Turbulence::KOmegaSst,
+    );
     let o = WallOptions::from_case(case);
     let non_default = |k: &str, label: &str, default: &str, out: &mut Vec<Diagnostic>, ok: bool, only: &str| {
         let v = get_s(case, &format!("turbulence.{k}"));

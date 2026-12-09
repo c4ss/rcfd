@@ -7,7 +7,7 @@ agent of the lead.
 
 It answers the brief `docs/adr/briefs/f1007-mcp-tools-show-view-section.md`
 ([the file](briefs/f1007-mcp-tools-show-view-section.md)) and follows
-[docs/process/agent-rules.md](../process/agent-rules.md), version 5. Branch `f1007-mcp-tools-show-view-section` from
+docs/process/agent-rules.md, version 5. Branch `f1007-mcp-tools-show-view-section` from
 343292c8 (origin/main at the start of this work, also the merge base), scratch
 `w49i-work/f1007-mcp-tools-show-view-section-scratch`. The base of every diff below is 343292c8.
 

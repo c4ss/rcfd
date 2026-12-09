@@ -2,11 +2,12 @@
 //! U1, U2, R1, R2, F1 to F5, the extensions E1 to E8 and the negative controls N1, N2 of the registration (seed
 //! 0xF374_0275).
 
+mod common;
+use common::{boundary_nodes, rebuild};
 use rcfd_core::vec3::Vec3;
-use rcfd_fem::assemble::{assemble_with, stiffness_with};
-use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10, BOX_FACES};
+use rcfd_fem::assemble::{assemble_with, stiffness};
+use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10};
 use rcfd_fem::constraint::{prescribed_equations, rigid_gram_ratios, Prescribed};
-use rcfd_fem::element::element_for;
 use rcfd_fem::loads::{nodal_load_vector, NodalForceAt};
 use rcfd_fem::mesh::{ElementKind, SolidMesh};
 use rcfd_fem::solve::{solve_static, solve_static_with, StaticOptions, StaticSolver};
@@ -51,34 +52,6 @@ fn kind_index(kind: ElementKind) -> u64 {
 
 fn material() -> Material {
     Material::isotropic_elastic(E_MOD, NU, 7850.0, 0.0).unwrap()
-}
-
-/// The same blocks and sets on a new node list (which may be longer than the old one).
-fn rebuild(mesh: &SolidMesh, nodes: Vec<Vec3>) -> SolidMesh {
-    let mut out = SolidMesh::new(nodes).unwrap();
-    for b in mesh.blocks() {
-        out.add_block(b.kind(), b.connectivity().to_vec()).unwrap();
-    }
-    for name in mesh.node_set_names() {
-        out.add_node_set(name, mesh.node_set(name).unwrap().to_vec()).unwrap();
-    }
-    for name in mesh.element_set_names() {
-        out.add_element_set(name, mesh.element_set(name).unwrap().to_vec())
-            .unwrap();
-    }
-    for name in mesh.surface_set_names() {
-        out.add_surface_set(name, mesh.surface_set(name).unwrap().to_vec())
-            .unwrap();
-    }
-    out
-}
-
-fn boundary_nodes(mesh: &SolidMesh) -> BTreeSet<usize> {
-    let mut s = BTreeSet::new();
-    for f in BOX_FACES {
-        s.extend(mesh.node_set(f).unwrap().iter().copied());
-    }
-    s
 }
 
 /// A box of the kind; for Tet10 the Tet4 box upgraded (straight edges). With `perturb`, the interior grid nodes move by
@@ -524,14 +497,14 @@ fn s1_d1_symmetry_and_thread_identity() {
     let mut worst: f64 = 0.0;
     for kind in KINDS {
         let pm = model_of(patch_mesh(kind));
-        let k1 = stiffness_with(&pm, Some(1)).unwrap();
-        let k8 = stiffness_with(&pm, Some(8)).unwrap();
+        let k1 = stiffness(&pm, Some(1)).unwrap();
+        let k8 = stiffness(&pm, Some(8)).unwrap();
         let same = k1.row_ptr == k8.row_ptr
             && k1.col == k8.col
             && k1.val.iter().zip(&k8.val).all(|(a, b)| a.to_bits() == b.to_bits());
         let s_p = symmetry(&k1);
-        let s_u = symmetry(&stiffness_with(&model_of(uniaxial_mesh(kind)), None).unwrap());
-        let s_r = symmetry(&stiffness_with(&reaction_case(kind).0, None).unwrap());
+        let s_u = symmetry(&stiffness(&model_of(uniaxial_mesh(kind)), None).unwrap());
+        let s_r = symmetry(&stiffness(&reaction_case(kind).0, None).unwrap());
         println!(
             "S1/D1 {:?}: patch K {} x {} ({} entries), 1 and 8 threads bit-equal {}; symmetry patch {:.3e}, uniaxial {:.3e}, \
              reactions {:.3e} (limit 1e-13)",
@@ -711,7 +684,7 @@ fn e1_to_e4_free_node_conflicts_loads_element_errors() {
                 reason: "forced failure".into(),
             })
         } else {
-            element_for(ctx.kind).stiffness(ctx.coords, &ctx.material.elasticity_matrix()?)
+            ctx.kind.stiffness(ctx.coords, &ctx.material.elasticity_matrix()?)
         }
     })
     .unwrap_err();

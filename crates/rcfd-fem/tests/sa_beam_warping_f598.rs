@@ -895,16 +895,5 @@ fn r1_to_r9_refusals() {
             "warping",
         );
     }
-    // RF9.
-    check(
-        "R9 coordinate order",
-        run(
-            &base,
-            &pre,
-            &Warping::new().block(0, ws),
-            &BucklingOptions::new(3).coordinate_order(true),
-        ),
-        "factorisation",
-    );
     c.finish();
 }

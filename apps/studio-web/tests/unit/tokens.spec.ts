@@ -1,5 +1,5 @@
-// The design tokens (F-802): tokens.css is exactly what tokens.ts generates, every stylesheet uses only defined tokens
-// and no colour literals, and tokens.ts holds DESIGN.md's values (its frontmatter and .impeccable/design.json), with no
+// The design tokens: tokens.css is exactly what tokens.ts generates, every stylesheet uses only defined tokens
+// and no colour literals, and tokens.ts holds DESIGN.md's values, with no
 // deviations; where DESIGN.md is silent (text selection, scrollbar) the values are the prototype's.
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
@@ -8,7 +8,6 @@ import { fileURLToPath } from 'node:url';
 import {
   breakpoint,
   cssCustomProperties,
-  fade,
   focus,
   font,
   line,
@@ -75,7 +74,7 @@ const sidecar = JSON.parse(read(repo, '.impeccable', 'design.json')) as {
 };
 const ext = sidecar.extensions;
 /** The colour roles DESIGN.md names in its frontmatter beside the palette (role: the palette colour it is). */
-// none since ADR 0801 Addendum 23 removed the Claude Code panel and its claude-head role; kept for the next one
+// none removed the Claude Code panel and its claude-head role; kept for the next one
 const FRONTMATTER_ROLES: Readonly<Record<string, keyof typeof palette>> = {};
 const named = <T extends { name: string }>(list: T[], name: string): T => {
   const hit = list.find((x) => x.name === name);
@@ -90,7 +89,7 @@ test.describe('tokens.css and tokens.ts', () => {
   });
 
   test('tokens.css declares each custom property once, and every one is a token of tokens.ts', () => {
-    // the :root block (DESIGN.md's light theme); the theme blocks after it are tests/unit/theme.spec.ts's (F-818)
+    // the:root block (DESIGN.md's light theme); the theme blocks after it are tests/unit/theme.spec.ts's
     const file = read(renderer, 'design', 'tokens.css').split('\n}\n')[0]!;
     const declared = [...file.matchAll(/^\s*(--[a-z0-9-]+):\s*(.+);$/gm)].map((m) => [m[1]!, m[2]!] as const);
     expect(declared).toEqual(cssCustomProperties());
@@ -253,7 +252,6 @@ test.describe('tokens.ts holds the values of DESIGN.md', () => {
 });
 
 test.describe('focus, caret, fields, tabs, selection and pictograms are what DESIGN.md says', () => {
-  const prototype = read(repo, 'apps', 'studio-prototype', 'src', 'styles.css');
   const css = (name: string): string => named(sidecar.components, name).css;
 
   test('focus: a 2px orange outline at a 1px offset; project tabs -3px', () => {
@@ -264,7 +262,6 @@ test.describe('focus, caret, fields, tabs, selection and pictograms are what DES
     expect(css('Header Band with Project Tabs')).toContain(
       `.ds-ptab:focus-visible{outline:${focus.width}px solid var(--orange, ${palette.orange});outline-offset:${focus['inset-project-tab']}px;}`,
     );
-    expect(prototype).toContain(`.sub-tabs .react-aria-Tab[data-focus-visible] { outline: 2px solid var(--orange); outline-offset: ${focus.inset}px; }`);
   });
 
   test('inputs: silver hairline border, ink-2 on hover, ink on focus, ink-2 placeholder, orange caret', () => {
@@ -281,19 +278,12 @@ test.describe('focus, caret, fields, tabs, selection and pictograms are what DES
     expect(role['sub-tab-selected']).toBe('meadow');
     expect(role['project-tab-selected']).toBe('white');
     expect(css('Header Band with Project Tabs')).toContain('.ds-ptab.on{background:var(--white, #fff);font-weight:700;}');
-    expect(prototype).toContain('.sub-tabs .react-aria-Tab[data-selected] { background: var(--meadow); font-weight: 700; }');
   });
 
   test('pictograms: the running mark orange-deep, a faded mark half-filled', () => {
     expect(css('State Pictogram with Word')).toContain(`.ds-state-running svg{color:${palette[role['state-running']]};`);
     expect(css('State Pictogram with Word')).toContain(`.ds-state-converged svg{color:${palette[role['state-converged']]};}`);
     expect(designMd).toContain('pictograms half-filled');
-    expect(prototype).toContain(`.run-row.faded .picto { opacity: ${fade.pictogram}; }`);
-  });
-
-  test('selection and scrollbar, where DESIGN.md is silent: the prototype', () => {
-    expect(prototype).toContain(`::selection { background: var(--${role['selection-bg']}); color: var(--${role['selection-text']}); }`);
-    expect(prototype).toContain(`scrollbar-color: var(--${role.scrollbar}) transparent;`);
   });
 
   test('every role keeps the job DESIGN.md gives its colour', () => {

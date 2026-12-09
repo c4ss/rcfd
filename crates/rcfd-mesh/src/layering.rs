@@ -1,11 +1,11 @@
-//! Dynamic mesh layering (F-230, ADR 0090): a stack of planar cell layers along x whose last plane (the piston) moves.
+//! Dynamic mesh layering: a stack of planar cell layers along x whose last plane (the piston) moves.
 //! Only the layer next to the piston deforms; when its height falls below `a_min h0` it is merged with its neighbour, and
 //! when it exceeds `a_max h0` it is split into a layer of the ideal height `h0` next to the static stack and the rest.
 //! Every change comes with a cell source map, so cell totals (mass, momentum, energy, volume) are carried over exactly.
 //!
-//! shortcut: one moving x plane per stack, planar layers only. [`LayerStack`] is a structured box stack (ADR 0090);
+//! shortcut: one moving x plane per stack, planar layers only. [`LayerStack`] is a structured box stack;
 //! [`ExtrudedStack`] stacks prisms over any planar [`Section`] (for example triangles) and maps the face flux through an
-//! event for the incompressible solver (F-257, ADR 0213). Local remeshing is not implemented.
+//! event for the incompressible solver. Local remeshing is not implemented.
 
 use crate::gen::{axis_coords, box_mesh, warp, Grading};
 use crate::{BoundarySpec, Mesh, PatchKind};
@@ -50,6 +50,10 @@ pub struct LayerStack {
 
 impl LayerStack {
     /// `n` uniform layers of height `h0 = length / n`. Requires `1 + a_min <= a_max` so that one event cannot undo another.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn uniform(n: usize, length: f64, cross: [usize; 2], size: [f64; 2], a_min: f64, a_max: f64) -> Result<Self> {
         if n < 2 || length <= 0.0 || !(a_min > 0.0 && 1.0 + a_min <= a_max) {
             return Err(Error::Mesh(
@@ -67,17 +71,23 @@ impl LayerStack {
     }
 
     /// Number of layers.
+    #[must_use]
     pub fn n_layers(&self) -> usize {
         self.xs.len() - 1
     }
 
     /// Height of the piston layer.
+    #[must_use]
     pub fn piston_height(&self) -> f64 {
         let n = self.n_layers();
         self.xs[n] - self.xs[n - 1]
     }
 
     /// The hexahedral mesh; cell `(i, j, k)` (layer `i`) has index `i + n (j + ny k)`.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn mesh(&self) -> Result<Mesh> {
         let n = self.n_layers();
         // integer x coordinates on the generator, so that the plane index is exact
@@ -90,6 +100,10 @@ impl LayerStack {
     }
 
     /// Move the piston plane; it must stay beyond the last static plane.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn set_piston(&mut self, x: f64) -> Result<()> {
         let n = self.n_layers();
         if x <= self.xs[n - 1] {
@@ -116,7 +130,7 @@ impl LayerStack {
 
 /// ADR 0090 D3 on the plane coordinates `xs` of a stack with `ncol` cells per layer (cell `i + n col`): apply the
 /// thresholds once and return the event with its cell source map, or `None` when the piston layer is within them. The
-/// events of [`LayerStack`] and [`ExtrudedStack`] are this function (ADR 0213 S1).
+/// events of [`LayerStack`] and [`ExtrudedStack`] are this function.
 fn apply_thresholds(xs: &mut Vec<f64>, h0: f64, a_min: f64, a_max: f64, ncol: usize) -> Option<LayerChange> {
     let n = xs.len() - 1;
     let h = xs[n] - xs[n - 1];
@@ -135,7 +149,7 @@ fn apply_thresholds(xs: &mut Vec<f64>, h0: f64, a_min: f64, a_max: f64, ncol: us
                 LayerEvent::Removed if i == n - 2 => vec![(old(n - 2), 1.0), (old(n - 1), 1.0)],
                 LayerEvent::Added if i == n - 1 => vec![(old(n - 1), h0 / h)],
                 LayerEvent::Added if i == n => vec![(old(n - 1), (h - h0) / h)],
-                _ => vec![(old(i), 1.0)],
+                LayerEvent::Removed | LayerEvent::Added => vec![(old(i), 1.0)],
             };
         }
     }
@@ -151,7 +165,7 @@ fn apply_thresholds(xs: &mut Vec<f64>, h0: f64, a_min: f64, a_max: f64, ncol: us
     Some(LayerChange { event, sources })
 }
 
-/// A planar cross-section of an [`ExtrudedStack`] in the `(y, z)` plane (F-257, ADR 0213 M1): points, cells as point
+/// A planar cross-section of an [`ExtrudedStack`] in the `(y, z)` plane: points, cells as point
 /// loops (triangles, quadrilaterals or other convex polygons, any orientation) and the boundary edges of every named patch.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Section {
@@ -166,6 +180,10 @@ pub struct Section {
 impl Section {
     /// `ny x nz` rectangles on `[0, ly] x [0, lz]`: point `(j, k)` is `j + (ny + 1) k`, cell `(j, k)` is `j + ny k`;
     /// patches `ymin`, `ymax`, `zmin`, `zmax`.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn rect(cross: [usize; 2], size: [f64; 2]) -> Result<Self> {
         let (points, patches) = rect_grid(cross, size)?;
         let [ny, nz] = cross;
@@ -181,6 +199,10 @@ impl Section {
 
     /// [`rect`](Self::rect) with every rectangle `q = j + ny k` cut into the triangles `2q` and `2q + 1`: by the diagonal
     /// from `(j, k)` to `(j + 1, k + 1)` when `j + k` is even, from `(j + 1, k)` to `(j, k + 1)` otherwise.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn rect_triangles(cross: [usize; 2], size: [f64; 2]) -> Result<Self> {
         let (points, patches) = rect_grid(cross, size)?;
         let [ny, nz] = cross;
@@ -237,10 +259,10 @@ fn rect_grid(cross: [usize; 2], size: [f64; 2]) -> Result<Grid> {
     Ok((points, patches))
 }
 
-/// A layer stack whose cells are prisms over the cells of a [`Section`] (F-257, ADR 0213 M1): planes `x = xs[k]`, point
+/// A layer stack whose cells are prisms over the cells of a [`Section`]: planes `x = xs[k]`, point
 /// `j + np k` at `(xs[k], section point j)` (`np` section points), cell `i + n c` over section cell `c` between planes `i`
 /// and `i + 1`; patches `xmin` (plane 0), `xmax` (plane `n`, the piston), then the section's patches, all walls. The
-/// piston and the events are those of [`LayerStack`] (ADR 0090 D3).
+/// piston and the events are those of [`LayerStack`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct ExtrudedStack {
     /// Plane x coordinates (increasing); the last one is the piston.
@@ -255,7 +277,7 @@ pub struct ExtrudedStack {
     pub section: Section,
 }
 
-/// Where the value of a face of the mesh after a layer event comes from (ADR 0213 M3).
+/// Where the value of a face of the mesh after a layer event comes from.
 #[derive(Debug, Clone, PartialEq)]
 pub enum FaceSource {
     /// The weighted sum of old face values `(old face, weight)`; the old faces have the orientation of the new one.
@@ -264,7 +286,7 @@ pub enum FaceSource {
     Closure,
 }
 
-/// Identity of a face of an extruded stack (ADR 0213 M2).
+/// Identity of a face of an extruded stack.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum FaceTag {
     /// Plane index and section cell.
@@ -275,6 +297,10 @@ enum FaceTag {
 
 impl ExtrudedStack {
     /// `n` uniform layers of height `h0 = length / n` over `section`; the requirements of [`LayerStack::uniform`].
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn uniform(section: Section, n: usize, length: f64, a_min: f64, a_max: f64) -> Result<Self> {
         if n < 2 || length <= 0.0 || !(a_min > 0.0 && 1.0 + a_min <= a_max) {
             return Err(Error::Mesh(
@@ -307,17 +333,23 @@ impl ExtrudedStack {
     }
 
     /// Number of layers.
+    #[must_use]
     pub fn n_layers(&self) -> usize {
         self.xs.len() - 1
     }
 
     /// Height of the piston layer.
+    #[must_use]
     pub fn piston_height(&self) -> f64 {
         let n = self.n_layers();
         self.xs[n] - self.xs[n - 1]
     }
 
     /// Move the piston plane; it must stay beyond the last static plane.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn set_piston(&mut self, x: f64) -> Result<()> {
         let n = self.n_layers();
         if x <= self.xs[n - 1] {
@@ -330,13 +362,14 @@ impl ExtrudedStack {
         Ok(())
     }
 
-    /// Apply the thresholds once (ADR 0090 D3); `None` when the piston layer is within them.
+    /// Apply the thresholds once; `None` when the piston layer is within them.
     pub fn adjust(&mut self) -> Option<LayerChange> {
         let ncol = self.section.cells.len();
         apply_thresholds(&mut self.xs, self.h0, self.a_min, self.a_max, ncol)
     }
 
     /// Point coordinates of the current planes (point `j + np k`).
+    #[must_use]
     pub fn points(&self) -> Vec<Vec3> {
         let mut out = Vec::with_capacity(self.xs.len() * self.section.points.len());
         for x in &self.xs {
@@ -348,6 +381,10 @@ impl ExtrudedStack {
     }
 
     /// The mesh of the current planes.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn mesh(&self) -> Result<Mesh> {
         let n = self.n_layers();
         let np = self.section.points.len();
@@ -399,7 +436,7 @@ impl ExtrudedStack {
         Ok(mesh)
     }
 
-    /// The identity of every face of `mesh`, a mesh of this stack with `n` layers (ADR 0213 M2).
+    /// The identity of every face of `mesh`, a mesh of this stack with `n` layers.
     fn tags(&self, mesh: &Mesh, n: usize) -> Result<Vec<FaceTag>> {
         let np = self.section.points.len();
         (0..mesh.n_faces())
@@ -423,6 +460,10 @@ impl ExtrudedStack {
 
     /// The source of every face of `new` (the mesh after the event `change`, of this stack as it is after
     /// [`adjust`](Self::adjust)) in `old` (the mesh before it): ADR 0213 M3.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn face_sources(&self, change: &LayerChange, old: &Mesh, new: &Mesh) -> Result<Vec<FaceSource>> {
         let n_new = self.n_layers();
         let n_old = match change.event {
@@ -465,7 +506,7 @@ impl ExtrudedStack {
                 (LayerEvent::Added, FaceTag::Plane(_, c)) => one(FaceTag::Plane(n_old, c))?,
                 (LayerEvent::Added, FaceTag::Side(i, e)) if i + 1 < n_old => one(FaceTag::Side(i, e))?,
                 (LayerEvent::Added, FaceTag::Side(_, e)) => {
-                    // a child of the split layer: the cell fraction of its owner (ADR 0213 M3)
+                    // a child of the split layer: the cell fraction of its owner
                     let w = match change.sources[new.owner()[f]].as_slice() {
                         [(_, w)] => *w,
                         _ => return Err(Error::Mesh("layering: a split cell has not one source".into())),
@@ -478,8 +519,9 @@ impl ExtrudedStack {
     }
 }
 
-/// Carry a face flux (positive out of the owner) through a layer event (ADR 0213 M3): every [`FaceSource::Sum`] face
+/// Carry a face flux (positive out of the owner) through a layer event: every [`FaceSource::Sum`] face
 /// takes its weighted sum, then every [`FaceSource::Closure`] face closes the balance of its owner cell in `new`.
+#[must_use]
 pub fn remap_face_flux(sources: &[FaceSource], phi_old: &[f64], new: &Mesh) -> Vec<f64> {
     let mut phi: Vec<f64> = sources
         .iter()
@@ -506,6 +548,7 @@ pub fn remap_face_flux(sources: &[FaceSource], phi_old: &[f64], new: &Mesh) -> V
 
 /// Carry cell densities `u` (per unit volume) through a change: new total `= sum fraction * old total`, divided by the new
 /// cell volume. Cell totals are conserved to round-off.
+#[must_use]
 pub fn remap<const N: usize>(change: &LayerChange, u: &[[f64; N]], old_vol: &[f64], new_vol: &[f64]) -> Vec<[f64; N]> {
     change
         .sources
@@ -572,7 +615,7 @@ mod tests {
         assert!((s.piston_height() - (1.2 - 0.6 - 0.2)).abs() < 1e-14);
     }
 
-    // ---- F-257 (ADR 0213): checks F1, F2, F1n, K1, K2 ----------------------------------------------------------
+    // ---- F-257: checks F1, F2, F1n, K1, K2 ----------------------------------------------------------
 
     use rcfd_core::vec3;
 
@@ -598,7 +641,9 @@ mod tests {
         let mut x = seed;
         (0..n)
             .map(|_| {
-                x = x.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                x = x
+                    .wrapping_mul(6_364_136_223_846_793_005)
+                    .wrapping_add(1_442_695_040_888_963_407);
                 (x >> 11) as f64 / (1u64 << 53) as f64 * 2.0 - 1.0
             })
             .collect()
@@ -681,7 +726,7 @@ mod tests {
                         .iter()
                         .map(|s| match s {
                             FaceSource::Sum(v) if v.len() == 2 => FaceSource::Sum(vec![v[0]]),
-                            other => other.clone(),
+                            other @ (FaceSource::Sum(_) | FaceSource::Closure) => other.clone(),
                         })
                         .collect();
                     let bad = remap_face_flux(&dropped, &phi_old, &ev.after);

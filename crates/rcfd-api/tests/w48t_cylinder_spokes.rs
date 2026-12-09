@@ -20,6 +20,7 @@
 use rcfd_api::case::Case;
 use rcfd_api::sim::Simulation;
 use rcfd_fv::convection::ConvScheme;
+use rcfd_fv::pimple::Algorithm;
 use rcfd_fv::pimple::{LagAction, LagCheck, PimpleSettings, PimpleSolver};
 use rcfd_fv::{FixedValue, Freestream, ScalarField, VectorField};
 use serde_json::{json, Value};
@@ -35,7 +36,7 @@ fn case_with(overrides: &[(&str, Value)]) -> Case {
     let mut case = Case::parse_toml(&std::fs::read_to_string(path).expect("example case readable"))
         .unwrap_or_else(|e| panic!("{e:?}"));
     for (k, v) in overrides {
-        case.tree.set(k, v.clone()).unwrap_or_else(|e| panic!("{k}: {e:?}"));
+        case.set(k, v.clone()).unwrap_or_else(|e| panic!("{k}: {e:?}"));
     }
     case
 }
@@ -73,16 +74,15 @@ fn harness(case: &Case, c: Coupling, lag: Option<LagCheck>) -> (PimpleSolver, f6
     let mut u = VectorField::from_fn("U", &geom, |_| [0.0; 3]);
     u.values = (0..n).map(|i| [ux[i], uy[i], 0.0]).collect();
     let uinf = [1.0, 0.0, 0.0];
-    u.set_bc(&geom, "cylinder", Box::new(FixedValue::vector([0.0; 3])))
-        .unwrap();
+    u.set_bc(&geom, "cylinder", FixedValue::vector([0.0; 3])).unwrap();
     u.set_bc(
         &geom,
         "farfield",
-        Box::new(Freestream {
+        Freestream {
             u_ref: uinf,
             value: uinf,
             fixed_on_inflow: true,
-        }),
+        },
     )
     .unwrap();
     let mut p = ScalarField::uniform("p", &geom, 0.0);
@@ -90,26 +90,26 @@ fn harness(case: &Case, c: Coupling, lag: Option<LagCheck>) -> (PimpleSolver, f6
     p.set_bc(
         &geom,
         "farfield",
-        Box::new(Freestream {
+        Freestream {
             u_ref: uinf,
             value: [0.0; 3],
             fixed_on_inflow: false,
-        }),
+        },
     )
     .unwrap();
-    let mut s = match c.pimple {
-        Some((n_outer, _, _)) => PimpleSettings::pimple(0.01, n_outer),
-        None => PimpleSettings::piso(0.01),
-    };
+    let mut s = PimpleSettings::piso(0.01);
+    if let Some((n_outer, alpha_u, alpha_p)) = c.pimple {
+        s.algorithm = Algorithm::Pimple {
+            n_outer,
+            alpha_u,
+            alpha_p,
+        };
+    }
     s.convection = ConvScheme::LinearUpwind;
     s.n_correctors = c.n_correctors;
-    (s.alpha_u, s.alpha_p) = match c.pimple {
-        Some((_, au, ap)) => (au, ap),
-        None => (0.9, 1.0),
-    };
     s.amg_pressure = n > 2000;
     s.pressure_lag_check = lag;
-    let dt = case.tree.get("solver.dt").unwrap().as_f64().unwrap();
+    let dt = case.tree().get("solver.dt").unwrap().as_f64().unwrap();
     (PimpleSolver::new(geom, u, p, s), dt)
 }
 

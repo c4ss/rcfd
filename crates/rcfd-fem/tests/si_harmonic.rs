@@ -1,6 +1,8 @@
 //! F-399 (ADR 0391): harmonic response by mode superposition, modal damping, static correction, effective mass, force
 //! harmonics. Checks A1 to A10, C1 to C8 and the negative controls N1 to N4 of the registration.
 
+mod common;
+use common::{dot, mv, refused_with};
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::constraint::prescribed_equations;
 use rcfd_fem::harmonic::{
@@ -13,7 +15,7 @@ use rcfd_fem::modal::{modal_analysis, ModalOptions};
 use rcfd_fem::recover::IntegrationPointField;
 use rcfd_fem::solve::{solve_static_with, StaticOptions};
 use rcfd_fem::transient::{Integrator, LoadHistory, LoadTable, Rayleigh, TransientOptions};
-use rcfd_fem::{Constraint, ElasticSupport, FemError, Material, SolidMesh, SolidModel};
+use rcfd_fem::{Constraint, ElasticSupport, Material, SolidMesh, SolidModel};
 use rcfd_linalg::eigen::ResidualTest;
 use rcfd_linalg::CsrMatrix;
 use std::f64::consts::PI;
@@ -58,30 +60,6 @@ impl Checks {
     fn finish(self) {
         assert!(self.0.is_empty(), "missed: {:?}", self.0);
     }
-}
-
-fn key_of(e: &FemError) -> Option<&'static str> {
-    match e {
-        FemError::InvalidValue { key, .. } | FemError::FieldLength { key, .. } => Some(key),
-        _ => None,
-    }
-}
-
-fn refused_with<T>(r: rcfd_fem::Result<T>, key: &str) -> (bool, String) {
-    match r {
-        Ok(_) => (false, "accepted".to_string()),
-        Err(e) => (key_of(&e) == Some(key), format!("{e}")),
-    }
-}
-
-fn mv(m: &CsrMatrix, x: &[f64]) -> Vec<f64> {
-    let mut y = vec![0.0; m.n];
-    m.matvec(x, &mut y);
-    y
-}
-
-fn dot(a: &[f64], b: &[f64]) -> f64 {
-    a.iter().zip(b).map(|(x, y)| x * y).sum()
 }
 
 fn inf_norm(x: &[f64]) -> f64 {
@@ -183,7 +161,7 @@ fn a1_a2_a3_resonance_of_the_first_mode() {
     let zeta = 0.01;
     let omega1 = bar.lambda1.sqrt();
     println!("B40: omega_1 = {omega1:.10e} rad/s, {} free unknowns", bar.basis.len());
-    let m = consistent(&bar.model).unwrap();
+    let m = consistent(&bar.model, None).unwrap();
     let f = mv(&m, &bar.basis.modes()[0]);
     let xs = static_of(&bar.model, &f);
     let solver = HarmonicSolver::new(
@@ -471,7 +449,7 @@ fn a8_sum_over_all_modes_of_a_small_model() {
     }
     let clamped = small_model(true);
     let basis = ModalBasis::all_modes(&clamped, None).unwrap();
-    let m = consistent(&clamped).unwrap();
+    let m = consistent(&clamped, None).unwrap();
     let fixed = prescribed_equations(&clamped, &[]).unwrap();
     let n = m.n;
     let free: Vec<usize> = (0..n).filter(|e| !fixed.iter().any(|&(f, _)| f == *e)).collect();

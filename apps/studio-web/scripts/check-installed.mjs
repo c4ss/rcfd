@@ -60,23 +60,23 @@ let servicePid = null;
 try {
   const page = await app.firstWindow();
   await page.waitForFunction(() => document.querySelector('h1')?.textContent === 'No project open', null, { timeout: 30_000 });
-  const info = await page.evaluate(() => window.studio.app.info()).catch(() => null);
+  const info = await page.evaluate(() => window.studio.request('app.info', {})).catch(() => null);
   if (info) console.log(`app: ${JSON.stringify(info)}`);
-  const engine = (await page.evaluate(() => window.studioProject.state())).engine;
+  const engine = (await page.evaluate(() => window.studio.request('project.state', {}).then((r) => r.result))).engine;
   check(engine.configured === true && engine.from === 'bundled' && same(engine.path, shippedMcp), `the project server is the shipped rcfd-mcp (${JSON.stringify(engine)})`);
   await new Promise((r) => setTimeout(r, 1000));
-  const before = await page.evaluate(() => window.studioService.state());
+  const before = await page.evaluate(() => window.studio.request('service.state', {}).then((r) => r.result));
   check(before.status === 'waiting' && before.pid === null, `no service at launch, it waits for a project (status ${before.status})`);
   check(!existsSync(path.join(stateDir, 'service.json')), 'nothing was started at launch (no service.json)');
 
   await app.evaluate(({ dialog }, f) => {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [f] });
   }, project);
-  await page.evaluate(() => window.studioProject.pick());
-  const opened = await until(async () => (await page.evaluate(() => window.studioProject.state())).project, 60_000, 'the project to open');
+  await page.evaluate(() => window.studio.request('project.pick', {}));
+  const opened = await until(async () => (await page.evaluate(() => window.studio.request('project.state', {}).then((r) => r.result))).project, 60_000, 'the project to open');
   check(same(opened.folder, project), `the project opened (${opened.folder})`);
   const connected = await until(async () => {
-    const s = await page.evaluate(() => window.studioService.state());
+    const s = await page.evaluate(() => window.studio.request('service.state', {}).then((r) => r.result));
     return s.status === 'connected' ? s : null;
   }, 30_000, 'the service to connect');
   servicePid = connected.pid;

@@ -6,11 +6,14 @@
 //! `mass::consistent` of bar B. Uses only API that existed at 23d6b8e6; the expected digests were printed by this file run
 //! on the unchanged base 23d6b8e6 (`f423-scratch/b0-base.log`) and written into `EXPECTED` before any library code of F-423.
 
+mod common;
+use common::rayleigh_from_ratio;
+use common::{digest, digest_bytes, steel};
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::mass::consistent;
 use rcfd_fem::modal::{modal_analysis, ModalOptions};
 use rcfd_fem::nonlinear::{solve, solve_with, Contribution, DriverExtensions, NewtonOptions, NonlinearResult};
-use rcfd_fem::transient::{Integrator, LoadHistory, LoadTable, Method, Rayleigh, TransientOptions};
+use rcfd_fem::transient::{Integrator, LoadHistory, LoadTable, Method, TransientOptions};
 use rcfd_fem::{Constraint, FemError, Load, Material, SolidModel};
 use rcfd_linalg::CsrMatrix;
 use std::cell::Cell;
@@ -25,24 +28,6 @@ const EXPECTED: Option<[(&str, u64); 7]> = Some([
     ("transient generalised-alpha damped", 0x6047_3cd7_5d1f_61bb),
     ("consistent mass bar B", 0x808f_f368_b7e2_560c),
 ]);
-
-/// FNV-1a 64 over the little-endian bytes of the bits of each value.
-fn digest(v: &[f64]) -> u64 {
-    digest_bytes(v.iter().flat_map(|x| x.to_bits().to_le_bytes()))
-}
-
-fn digest_bytes<I: IntoIterator<Item = u8>>(bytes: I) -> u64 {
-    let mut h: u64 = 0xCBF2_9CE4_8422_2325;
-    for b in bytes {
-        h ^= u64::from(b);
-        h = h.wrapping_mul(0x0000_0100_0000_01B3);
-    }
-    h
-}
-
-fn steel() -> Material {
-    Material::isotropic_elastic(2.0e11, 0.3, 7850.0, 0.0).unwrap()
-}
 
 /// Every value of a nonlinear result, in a fixed order: displacement, reactions, then per increment the load factor, the
 /// step, the halvings, the residuals and the energies, then the state values.
@@ -142,7 +127,7 @@ fn bar_b() -> (SolidModel, Vec<f64>, f64) {
     m.add_constraint(Constraint::displacement("xmin", 0, 0.0)).unwrap();
     let modal = modal_analysis(&m, &ModalOptions::new(2)).unwrap();
     let phi = modal.modes[0].clone();
-    let mass = consistent(&m).unwrap();
+    let mass = consistent(&m, None).unwrap();
     let mut pattern = vec![0.0; phi.len()];
     mass.matvec(&phi, &mut pattern);
     let omega = modal.eigenvalues[0].sqrt();
@@ -154,7 +139,7 @@ fn transient_bytes(model: &SolidModel, pattern: &[f64], omega: f64, method: Meth
     let table = LoadTable::new(vec![(0.0, 1.0), (10.0 * period, 1.0)]).unwrap();
     let mut o = TransientOptions::new(period / 40.0).method(method);
     if damped {
-        o = o.damping(Rayleigh::from_ratio(0.02, omega, omega).unwrap());
+        o = o.damping(rayleigh_from_ratio(0.02, omega, omega));
     }
     let mut it = Integrator::new(model, &[LoadHistory::new(pattern.to_vec(), table)], &o).unwrap();
     let zero = vec![0.0; pattern.len()];
@@ -222,7 +207,10 @@ fn b1_default_bits_of_the_base() {
     got.push(("transient Newmark", digest_bytes(bytes)));
     let bytes = transient_bytes(&b, &pattern, omega, Method::GeneralisedAlpha { rho_inf: 0.8 }, true);
     got.push(("transient generalised-alpha damped", digest_bytes(bytes)));
-    got.push(("consistent mass bar B", digest(&csr_values(&consistent(&b).unwrap()))));
+    got.push((
+        "consistent mass bar B",
+        digest(&csr_values(&consistent(&b, None).unwrap())),
+    ));
 
     for (name, d) in &got {
         println!("B0 {name}: 0x{d:016x}");

@@ -6,7 +6,7 @@ the arithmetic below was done by hand. Results go in the addenda at the end; not
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1010-elastic-bbar-key.md` ([the brief](briefs/f1010-elastic-bbar-key.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f1010-elastic-bbar-key`, at the
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f1010-elastic-bbar-key`, at the
 brief's commit 6a36a373 (`6a36a3733444056fb643ff2239f2c3d6d6963859`), the fixed base of every comparison below. Scratch
 folder `E:/projects/cfd/w49i-work/f1010-elastic-bbar-key-scratch`, with its own `CARGO_TARGET_DIR` (`target`) and
 `CARGO_BUILD_JOBS=8`. Roadmap item F-1010 (deps F-621, F-973), entered on question 2 of

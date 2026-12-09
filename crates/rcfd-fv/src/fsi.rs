@@ -1,7 +1,7 @@
-//! Strong (implicit) coupling of a rigid body with the moving-mesh flow step (F-251, ADR 0250). Opt-in: nothing in the library
-//! calls it, and the loose coupling of ADR 0033 D7 is unchanged.
+//! Strong (implicit) coupling of a rigid body with the moving-mesh flow step. Opt-in: nothing in the library
+//! calls it, and the loose coupling is unchanged.
 //!
-//! One time step iterates on the fluid force and moment held over the body's step (ADR 0250 D4):
+//! One time step iterates on the fluid force and moment held over the body's step:
 //!
 //! ```text
 //! F^1      = force of the flow at t_n                           (the force of the loose coupling)
@@ -24,7 +24,7 @@ use rcfd_core::vec3::{self, Vec3};
 pub enum Relaxation {
     /// The same factor in every iteration, `0 < w < 2`.
     Fixed(f64),
-    /// Aitken's dynamic factor (ADR 0250 D6): `w_k = -w_{k-1} r_{k-1} . (r_k - r_{k-1}) / |r_k - r_{k-1}|^2`, started from
+    /// Aitken's dynamic factor: `w_k = -w_{k-1} r_{k-1} . (r_k - r_{k-1}) / |r_k - r_{k-1}|^2`, started from
     /// `initial` in every time step, its magnitude capped at `max`.
     Aitken {
         /// Factor of the first update of a time step, `0 < initial < 2`.
@@ -32,7 +32,7 @@ pub enum Relaxation {
         /// Cap of the magnitude of the factor, `>= initial`.
         max: f64,
     },
-    /// The least-squares (interface quasi-Newton) update of ADR 0261 from the differences of the residuals and outputs of the
+    /// The least-squares (interface quasi-Newton) update from the differences of the residuals and outputs of the
     /// step, available in [`crate::cosim::coupled_step`] only: [`StrongCoupling::validate`] rejects it, and [`Relaxer`]
     /// treats it as the fixed factor `initial`.
     LeastSquares {
@@ -87,7 +87,7 @@ impl Relaxer {
     }
 }
 
-/// The fixed relaxation factor (and the Aitken start) from an estimate of the added mass, `2M/(2M + m_a)` (ADR 0250 D5): the
+/// The fixed relaxation factor (and the Aitken start) from an estimate of the added mass, `2M/(2M + m_a)`: the
 /// factor that makes the sub-iteration converge in one update on the linear piston-column model, for a body advanced with a
 /// constant force and a flow step whose wall velocity is the body's displacement over the step.
 pub fn relaxation_from_added_mass(mass: f64, added_mass: f64) -> f64 {
@@ -164,7 +164,7 @@ impl StrongCoupling {
     }
 }
 
-/// What the coupling loop of ADR 0033 D7 needs to know about the body's surface.
+/// What the coupling loop needs to know about the body's surface.
 #[derive(Debug, Clone)]
 pub struct BodyCoupling {
     /// Fluid density (the flow solver's pressure is kinematic).
@@ -213,10 +213,10 @@ fn ratio(r: Vec3, value: Vec3, scale: f64) -> f64 {
     }
 }
 
-/// One time step of size `dt` of the body `body` and the flow `flow`, strongly coupled (ADR 0250 D4, D7). `points` gives the
+/// One time step of size `dt` of the body `body` and the flow `flow`, strongly coupled (D7). `points` gives the
 /// mesh points for a pose of the body (the caller's smoothing), as in the loose loop.
 ///
-/// With `max_iterations = 1` this is the loose step of ADR 0033 D7, operation for operation. When the cap is reached the step
+/// With `max_iterations = 1` this is the loose step, operation for operation. When the cap is reached the step
 /// is kept (body, mesh and flow of the last iterate) and `converged` is false.
 ///
 /// Fails, leaving the flow and the body as they were, for invalid settings, a set `corrector_control` (its schedule would be
@@ -242,7 +242,7 @@ pub fn strong_step(
     )
 }
 
-/// How the wall pressure of the body force is evaluated in [`strong_step_with`] (F-351, ADR 0252).
+/// How the wall pressure of the body force is evaluated in [`strong_step_with`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum WallPressure {
     /// The cell value extrapolated with the cell gradient (`sixdof::patch_force_moment`): the default, and what
@@ -253,7 +253,7 @@ pub enum WallPressure {
     PrescribedGradient,
 }
 
-/// [`strong_step`] with the evaluation of the wall pressure chosen (F-351, ADR 0252; opt-in).
+/// [`strong_step`] with the evaluation of the wall pressure chosen (opt-in).
 ///
 /// `wall_dpdn` carries the fixed-flux pressure gradient of the walls (the vector of `ale::set_follow_conditions`) from one step
 /// to the next: on entry the one of the flow's last step, or empty when there is none (the first step); after a successful
@@ -264,6 +264,10 @@ pub enum WallPressure {
 ///
 /// Fails as [`strong_step`], and for a non-empty `wall_dpdn` that does not have one entry per boundary face.
 #[allow(clippy::too_many_arguments)]
+#[allow(
+    clippy::too_many_lines,
+    reason = "one sequential numerical procedure whose phases share many locals"
+)]
 pub fn strong_step_with(
     flow: &mut PimpleSolver,
     body: &mut Body,
@@ -358,7 +362,7 @@ pub fn strong_step_with(
             let st = move_mesh(&flow.geom, pts, dt)?;
             let walls = set_follow_conditions(&mut flow.u, &st, &geom0.mesh, &coupling.follow_patches, dt)?;
             out.min_volume_ratio = st.min_volume_ratio;
-            out.mesh_flux = st.mesh_flux.clone();
+            out.mesh_flux.clone_from(&st.mesh_flux);
             last_walls.clone_from(&walls);
             out.flow = flow.step_ale_with_walls(dt, st.geom, st.mesh_flux, walls)?;
             if !flow.u.values.iter().flatten().all(|x| x.is_finite()) {

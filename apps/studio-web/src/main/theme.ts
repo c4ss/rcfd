@@ -1,7 +1,7 @@
-// The theme setting in the main process (F-818): kept in the Studio's user data (studio-preferences.json, or the file
+// The theme setting in the main process: kept in the Studio's user data (studio-preferences.json, or the file
 // RCFD_STUDIO_PREFERENCES names), applied to the native parts (nativeTheme.themeSource) and to each window's
-// background colour, and handed to the page through the theme.get and theme.set channels of the IPC allow-list (G10).
-// A preference of this Studio, never project state (G12). Pure parts are exported for the unit tests; the Electron
+// background colour, and handed to the page through the theme.get and theme.set channels of the IPC allow-list.
+// A preference of this Studio, never project state. Pure parts are exported for the unit tests; the Electron
 // parts are passed in.
 import { readFileSync } from 'node:fs';
 import { mkdir, rename, writeFile } from 'node:fs/promises';
@@ -15,6 +15,7 @@ import {
   type ThemeSetting,
   type ThemeState,
 } from '../shared/theme.js';
+import { obj } from '../shared/json.js';
 
 const FORMAT = 'rcfd-studio-preferences';
 
@@ -26,21 +27,21 @@ export function preferencesFile(env: Readonly<Record<string, string | undefined>
 /** Reads the setting from the file's text; anything unexpected is the default (Light). */
 export function parsePreferences(text: string): ThemeSetting {
   try {
-    const v = JSON.parse(text) as { format?: unknown; theme?: unknown };
-    return v?.format === FORMAT && isThemeSetting(v.theme) ? v.theme : DEFAULT_THEME;
+    const v = obj(JSON.parse(text));
+    return v['format'] === FORMAT && isThemeSetting(v['theme']) ? v['theme'] : DEFAULT_THEME;
   } catch {
     return DEFAULT_THEME;
   }
 }
 
 /**
- * G7 as amended 2026-11-17: "Keep the runner going after the Studio closes", kept in the same file; off unless the file
+ * "Keep the runner going after the Studio closes", kept in the same file; off unless the file
  * says `keepRunner: true`.
  */
 export function parseKeepRunner(text: string): boolean {
   try {
-    const v = JSON.parse(text) as { format?: unknown; keepRunner?: unknown };
-    return v?.format === FORMAT && v.keepRunner === true;
+    const v = obj(JSON.parse(text));
+    return v['format'] === FORMAT && v['keepRunner'] === true;
   } catch {
     return false;
   }
@@ -77,7 +78,7 @@ export class ThemePreference {
     this.keep = text ? parseKeepRunner(text) : false;
   }
 
-  /** G7 as amended 2026-11-17: the setting "Keep the runner going after the Studio closes". */
+  /** The setting "Keep the runner going after the Studio closes". */
   get keepRunner(): boolean {
     return this.keep;
   }

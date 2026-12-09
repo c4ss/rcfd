@@ -15,20 +15,16 @@ use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
 use rcfd_fv::sixdof::{patch_force_moment, Body, BodySpec, BodyState, Integrator};
 use rcfd_fv::smoothing::{smooth_displacement, PatchClass, SmoothingMethod};
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
-use rcfd_linalg::SolveControl;
 use rcfd_mesh::gen::{box_mesh, Grading};
 use rcfd_mesh::motion::{cell_swept_sum, moved_mesh, patch_points};
 use rcfd_mesh::{BoundarySpec, Mesh, PatchKind};
 use std::f64::consts::{PI, TAU};
 use std::sync::Arc;
 
-fn tight(max_iter: usize) -> SolveControl {
-    SolveControl {
-        tol_abs: 1e-16,
-        tol_rel: 1e-13,
-        max_iter,
-    }
-}
+mod common;
+use common::tight;
+mod consistent_common;
+use consistent_common::*;
 
 /// Discrete GCL residual of one mesh step: `max_c |sum_f sigma_f W_f - (V^{n+1} - V^n)|` (ADR 0033 G1).
 fn gcl_residual(old: &Mesh, st: &MeshStep, dt: f64) -> f64 {
@@ -72,21 +68,6 @@ fn gauss_legendre(n: usize) -> Vec<(f64, f64)> {
 // =================================================================================================================
 // (a) Falling block (set-up FB of ADR 0211)
 // =================================================================================================================
-
-const H: f64 = 0.01; // gap width
-const WB: f64 = 0.04; // block width
-const HB: f64 = 5.0; // block height
-const YB: f64 = 0.1; // fluid below the block (and above it)
-const DZ: f64 = 0.01; // depth (one cell, empty front and back)
-const RHO: f64 = 1.0;
-const NU: f64 = 0.01;
-const MASS: f64 = 0.03;
-const GRAV: f64 = 27.0;
-const N_GAP: usize = 16;
-
-fn width() -> f64 {
-    WB + 2.0 * H
-}
 
 /// Closed forms of ADR 0211 M1 to M3 and the end-layer quantities of M4 for the numbers of FB.
 #[derive(Debug, Clone, Copy)]
@@ -204,53 +185,6 @@ fn fb_bound() -> (f64, f64, f64) {
     let eps2 = 4.0 * vm.powi(4) * (width() / (PI * H)).powi(2) * re * re / (2.0 * (HB / H) * lub);
     let eps3 = (-8.0f64).exp() + 1e-5;
     (eps1, eps2, eps3)
-}
-
-/// Cell sizes growing from `first` by `growth` while below `cap`, starting at the fine end.
-fn ramp(first: f64, growth: f64, cap: f64) -> Vec<f64> {
-    let mut out = Vec::new();
-    let mut s = first;
-    while s < cap {
-        out.push(s);
-        s *= growth;
-    }
-    out
-}
-
-/// One-sided distribution of `len`: the ramp, then equal cells of at most `cap`. Sizes from the fine end.
-fn one_sided(len: f64, first: f64, growth: f64, cap: f64) -> Vec<f64> {
-    let mut sizes = ramp(first, growth, cap);
-    let rest = len - sizes.iter().sum::<f64>();
-    assert!(rest > 0.0, "ramp longer than the segment");
-    let n = (rest / cap).ceil() as usize;
-    let len = sizes.len();
-    sizes.resize(len + n, rest / n as f64);
-    sizes
-}
-
-/// Two-sided distribution of `len`: the ramp at both ends, equal cells of at most `cap` in the middle.
-fn two_sided(len: f64, first: f64, growth: f64, cap: f64) -> Vec<f64> {
-    let r = ramp(first, growth, cap);
-    let mid = len - 2.0 * r.iter().sum::<f64>();
-    assert!(mid > 0.0, "ramps longer than the segment");
-    let n = (mid / cap).ceil() as usize;
-    let mut sizes = r.clone();
-    let len = sizes.len();
-    sizes.resize(len + n, mid / n as f64);
-    sizes.extend(r.iter().rev());
-    sizes
-}
-
-/// Append the coordinates of a segment `[start, end]` with the given sizes (the first coordinate is already present).
-fn push_segment(coords: &mut Vec<f64>, sizes: &[f64], end: f64) {
-    for (k, s) in sizes.iter().enumerate() {
-        let next = if k + 1 == sizes.len() {
-            end
-        } else {
-            coords.last().unwrap() + s
-        };
-        coords.push(next);
-    }
 }
 
 /// The mesh of FB: a masked structured grid (one cell in z) with the block removed. Returns the mesh and
@@ -433,27 +367,13 @@ impl Fb {
     }
 }
 
-/// Result of one coupled FB run.
-#[derive(Debug, Clone)]
-struct FbRun {
-    /// `(t, U)` after every step, `U = -v_y`.
-    history: Vec<(f64, f64)>,
-    cont: f64,
-    gcl: f64,
-    vol: f64,
-    min_ratio: f64,
-    travel: f64,
-    p_iters: usize,
-}
-
 fn fb_run(fb: &Fb, steps_per_tau: usize) -> FbRun {
     let forms = fb_forms();
     let dt = forms.tau / steps_per_tau as f64;
     let geom = fb.g0.clone();
     let mut u = VectorField::uniform("U", &geom, vec3::ZERO);
     for name in fb.walls() {
-        u.set_bc(&geom, &name, Box::new(FixedValue::vector(vec3::ZERO)))
-            .unwrap();
+        u.set_bc(&geom, &name, FixedValue::vector(vec3::ZERO)).unwrap();
     }
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut flow = PimpleSolver::new(geom, u, p, fb_settings());
@@ -563,8 +483,7 @@ fn fb_setup_smoke() {
     let geom = fb.g0.clone();
     let mut u = VectorField::uniform("U", &geom, vec3::ZERO);
     for name in fb.walls() {
-        u.set_bc(&geom, &name, Box::new(FixedValue::vector(vec3::ZERO)))
-            .unwrap();
+        u.set_bc(&geom, &name, FixedValue::vector(vec3::ZERO)).unwrap();
     }
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut flow = PimpleSolver::new(geom, u, p, fb_settings());
@@ -680,7 +599,7 @@ fn a4u_falling_block_mesh_keeps_a_uniform_flow() {
     let geom = fb.g0.clone();
     let mut u = VectorField::uniform("U", &geom, u0);
     for name in fb.walls() {
-        u.set_bc(&geom, &name, Box::new(FixedValue::vector(u0))).unwrap();
+        u.set_bc(&geom, &name, FixedValue::vector(u0)).unwrap();
     }
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut flow = PimpleSolver::new(geom, u, p, fb_settings());
@@ -808,10 +727,10 @@ fn sp_run(sp: &Sp, steps_per_period: usize, fluid_on: bool) -> SpRun {
     let geom = sp.geom_at(SP_X);
     let mut u = VectorField::uniform("U", &geom, vec3::ZERO);
     for name in ["ymin", "ymax", "zmin", "zmax"] {
-        u.set_bc(&geom, name, Box::new(ZeroGradient)).unwrap();
+        u.set_bc(&geom, name, ZeroGradient).unwrap();
     }
     let mut p = ScalarField::uniform("p", &geom, 0.0);
-    p.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(&geom, "xmax", FixedValue::scalar(0.0)).unwrap();
     let mut flow = PimpleSolver::new(geom, u, p, sp_settings());
     let mut spec = BodySpec::new(SP_M, [1.0, 1.0, 1.0]);
     spec.translation_locked = [false, true, true];
@@ -991,7 +910,7 @@ fn b4u_spring_piston_mesh_keeps_a_uniform_flow() {
     let geom = sp.geom_at(SP_X);
     let mut u = VectorField::uniform("U", &geom, u0);
     for pt in sp.mesh0.patches() {
-        u.set_bc(&geom, &pt.name, Box::new(FixedValue::vector(u0))).unwrap();
+        u.set_bc(&geom, &pt.name, FixedValue::vector(u0)).unwrap();
     }
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut flow = PimpleSolver::new(geom, u, p, sp_settings());

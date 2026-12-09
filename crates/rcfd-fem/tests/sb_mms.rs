@@ -9,8 +9,7 @@
 use rcfd_core::vec3::{cross, norm, Vec3};
 use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10, MidEdgeNode, BOX_FACES};
 use rcfd_fem::constraint::Prescribed;
-use rcfd_fem::element::element_for;
-use rcfd_fem::loads::{body_force_loads, face_rule, face_shape_functions, nodal_load_vector, NodalForceAt};
+use rcfd_fem::loads::{face_rule, face_shape_functions, nodal_load_vector, NodalForceAt};
 use rcfd_fem::material::{isotropic_elasticity, Matrix6};
 use rcfd_fem::mesh::{ElementKind, SolidMesh};
 use rcfd_fem::solve::{solve_static_with, StaticOptions};
@@ -18,6 +17,8 @@ use rcfd_fem::{Load, Material, SolidModel, SolidResult};
 use std::collections::BTreeSet;
 use std::f64::consts::PI;
 use std::time::Instant;
+mod common;
+use common::body_force_loads;
 
 const SEED: u64 = 0xF378_0279;
 const E_MOD: f64 = 1.0;
@@ -494,7 +495,7 @@ fn errors(field: &dyn Field, model: &SolidModel, result: &SolidResult) -> [f64; 
     let mut acc = [0.0; 4];
     for e in 0..mesh.n_elements() {
         let kind = mesh.element_kind(e);
-        let element = element_for(kind);
+        let element = kind;
         let nodes = mesh.element_nodes(e);
         let coords: Vec<Vec3> = nodes.iter().map(|&a| mesh.nodes()[a]).collect();
         let ue: Vec<&[f64]> = nodes.iter().map(|&a| result.displacement(a)).collect();
@@ -896,7 +897,7 @@ fn split_l2(field: &dyn Field, model: &SolidModel, result: &SolidResult) -> (f64
     let (mut near, mut rest) = (0.0, 0.0);
     for e in 0..mesh.n_elements() {
         let kind = mesh.element_kind(e);
-        let element = element_for(kind);
+        let element = kind;
         let nodes = mesh.element_nodes(e);
         let coords: Vec<Vec3> = nodes.iter().map(|&a| mesh.nodes()[a]).collect();
         let rule = if kind == ElementKind::Hex8 {

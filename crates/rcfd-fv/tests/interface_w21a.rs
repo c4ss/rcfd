@@ -30,8 +30,8 @@ fn g3_layered_interface_equals_resolved_layers() {
         let mut mats = labelled_materials(&label, &[k1, k2], &[1.0, 1.0], 1.0);
         mats.contacts = contact_faces(&geom, &label, 0, 1, r);
         let mut t = ScalarField::uniform("T", &geom, 350.0);
-        t.set_bc(&geom, "xmin", Box::new(FixedValue::scalar(400.0))).unwrap();
-        t.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(300.0))).unwrap();
+        t.set_bc(&geom, "xmin", FixedValue::scalar(400.0)).unwrap();
+        t.set_bc(&geom, "xmax", FixedValue::scalar(300.0)).unwrap();
         let mut en = cht_solver(&geom, t, &mats, ConvScheme::Upwind);
         let phi = vec![0.0; geom.mesh.n_faces()];
         converge(&mut en, &phi, 1e-11, 100);
@@ -80,8 +80,8 @@ fn g3_layered_interface_equals_resolved_layers() {
             .collect();
         let mats = labelled_materials(&label, &[k1, layers[0].1, layers[1].1, k2], &[1.0; 4], 1.0);
         let mut t = ScalarField::uniform("T", &geom, 350.0);
-        t.set_bc(&geom, "xmin", Box::new(FixedValue::scalar(400.0))).unwrap();
-        t.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(300.0))).unwrap();
+        t.set_bc(&geom, "xmin", FixedValue::scalar(400.0)).unwrap();
+        t.set_bc(&geom, "xmax", FixedValue::scalar(300.0)).unwrap();
         let mut en = cht_solver(&geom, t, &mats, ConvScheme::Upwind);
         let phi = vec![0.0; geom.mesh.n_faces()];
         converge(&mut en, &phi, 1e-11, 100);

@@ -6,13 +6,15 @@
 //! Shell3 plate under uniaxial compression; the element matrices of the three kinds, the assembled geometric stiffness, the
 //! buckling factors and the pre-stressed modes.
 
+mod common;
+use common::steel;
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::buckling::{factors, BucklingOptions};
 use rcfd_fem::geometric::{geometric_stiffness, prestressed_modes, Prestress};
 use rcfd_fem::geometric_struct::element_geometric_stiffness;
 use rcfd_fem::modal::ModalOptions;
 use rcfd_fem::solve::{solve_static, StaticOptions};
-use rcfd_fem::{beam, BlockProperty, Constraint, ElementKind, Load, Material, SolidMesh, SolidModel};
+use rcfd_fem::{beam, BlockProperty, Constraint, ElementKind, Load, SolidMesh, SolidModel};
 use rcfd_linalg::eigen::ResidualTest;
 
 /// FNV-1a 64 over the count and the `to_bits()` of each value, little-endian bytes (the digest of ADR 0291).
@@ -35,10 +37,6 @@ fn digest<I: IntoIterator<Item = f64>>(values: I) -> u64 {
         eat(b);
     }
     h
-}
-
-fn steel() -> Material {
-    Material::isotropic_elastic(2.0e11, 0.3, 7850.0, 0.0).unwrap()
 }
 
 /// A beam along `x`, 8 elements, `L = 3`, section `0.01 x 0.2`, fork supports, torsion held at both ends.

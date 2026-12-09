@@ -2,6 +2,8 @@
 //! of the registration, in its order; every limit is the registered one and every prototype number is that of
 //! `f549-scratch/est*.log`.
 
+mod common;
+use common::rel;
 use rcfd_core::vec3::{cross, dot, norm, Vec3};
 use rcfd_fem::assemble::{assemble_with, stiffness};
 use rcfd_fem::constraint::{prescribed_equations, reduce, Prescribed};
@@ -66,10 +68,6 @@ const ANDES: Shell3Membrane = Shell3Membrane::AndesOpt;
 
 fn material(nu: f64, rho: f64) -> Material {
     Material::isotropic_elastic(E, nu, rho, 0.0).unwrap()
-}
-
-fn rel(a: f64, b: f64) -> f64 {
-    (a / b - 1.0).abs()
 }
 
 fn opts(m: Shell4Membrane) -> ShellOptions {
@@ -689,7 +687,7 @@ fn se_iso_d_single_element_and_fr_free_plate() {
     }
     // D1: the model takes the block's Shell4 membrane.
     let m = model_of(quad_mesh(x.clone(), &[[0, 1, 2, 3]], 0.02, QUAD), mat.clone());
-    let kg = stiffness(&m).unwrap();
+    let kg = stiffness(&m, None).unwrap();
     let ke = shell::element_stiffness_with(&x, 0.02, &mat, &opts(QUAD)).unwrap();
     let mut same = true;
     for i in 0..24 {
@@ -701,7 +699,7 @@ fn se_iso_d_single_element_and_fr_free_plate() {
     // FR1: the free 4 x 4 plate, all Shell4 with the new membrane.
     let (nodes, quads) = grid(1.0, 0.8, 4, 4);
     let m = model_of(quad_mesh(nodes, &quads, 0.1, QUAD), material(0.3, RHO));
-    let k = stiffness(&m).unwrap();
+    let k = stiffness(&m, None).unwrap();
     let n = k.n;
     let mut dense = vec![0.0; n * n];
     for i in 0..n {

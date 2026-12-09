@@ -5,7 +5,6 @@
 
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::assemble::element_dofs;
-use rcfd_fem::element::element_for;
 use rcfd_fem::hex20::upgrade_to_hex20_mapped;
 use rcfd_fem::loads::nodal_load_vector;
 use rcfd_fem::mat_j2;
@@ -182,7 +181,7 @@ struct Point {
 /// The stresses of the integration points (27 per Hex20 element) of the elements `< elements`, in element order.
 fn sphere_points(model: &SolidModel, r: &NonlinearResult, elements: usize) -> Vec<Point> {
     let mat = &model.materials()[0].1;
-    let el = element_for(ElementKind::Hex20);
+    let el = ElementKind::Hex20;
     let mut out = Vec::new();
     for e in 0..elements {
         let (x, ue) = element_data(model, r, e);
@@ -350,7 +349,7 @@ fn s_run(n: usize, c: f64, steps: usize) -> (f64, usize, usize) {
 }
 
 fn volume(model: &SolidModel) -> f64 {
-    let el = element_for(ElementKind::Hex20);
+    let el = ElementKind::Hex20;
     let mut v = 0.0;
     for e in 0..model.mesh().n_elements() {
         let x: Vec<Vec3> = model

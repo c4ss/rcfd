@@ -7,7 +7,7 @@ the addenda at the end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f654-no-coriolis-limit.md` ([the brief](briefs/f654-no-coriolis-limit.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f654-no-coriolis-limit`, at
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f654-no-coriolis-limit`, at
 the brief's commit 06fe2c50. Scratch folder `E:/projects/cfd/w49i-work/f654-no-coriolis-limit-scratch`. This is a
 further registration of roadmap item F-654 under rule 13, on the answer to question 1 of
 [ADR 0908](0908-f654-registration-adr-0569-checks-run-unamended.md) (option (a)); the parent is

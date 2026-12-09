@@ -1,44 +1,43 @@
-//! Node-to-surface search, tied non-matching meshes, shell and beam joints. Declared by ADR 0440 (F-408, the scaffold of ADR
-//! 0311); filled by ADR 0456 (F-426, the package of ADR 0329).
+//! Node-to-surface search, tied non-matching meshes, shell and beam joints.
 //!
-//! A tie joins a slave surface set to a master surface set of parts meshed apart ([`assemble_parts`]). Every row it makes
-//! is a [`Constraint::Linear`] of the transformation `x = T q + g` (ADR 0296): nothing in the elimination changes.
+//! A tie joins a slave surface set to a master surface set of parts meshed apart ([`assemble_parts`]). Every row it
+//! makes is a [`Constraint::Linear`] of the transformation `x = T q + g`: nothing in the elimination changes.
 //!
 //! - [`TieMethod::NodeToSurface`]: each slave node is projected onto the nearest master face (a bucket grid of the master
 //!   faces, Gauss-Newton on the face map) and its displacement is the master interpolation there, `u_s = sum N_a u_a`. It
-//!   does not pass the patch test on non-matching meshes (ADR 0456 arithmetic 1).
+//!   does not pass the patch test on non-matching meshes.
 //! - [`TieMethod::Mortar`]: `int N_j (u_s - u_m) dA = 0` for each slave node `j` with the standard multiplier space (the
 //!   slave face functions), integrated on the segments of each slave face cut by the master faces (Sutherland-Hodgman
 //!   clipping in the slave face plane, a collapsed 4 x 4 Gauss rule per triangle); `D u_s = M u_m` is solved for the slave
 //!   unknowns, `u_s = D^-1 M u_m`, per component with the prescribed slave components moved to the right side. It passes the
-//!   patch test on flat interfaces with straight-edged faces (ADR 0456 arithmetic 2).
+//!   patch test on flat interfaces with straight-edged faces.
 //!
 //! A slave node farther than the tolerance from every master face is refused ([`FemError::TieGap`]).
 //!
-//! Joints ([`beam_to_solid`], [`shell_to_solid`]): a node with six unknowns follows the least-squares rigid motion of a set
-//! of solid nodes (unit weights; ADR 0456 arithmetic 4), with the rows in solved form; for a set on one line (the column
-//! of a shell node) the rotation about the line stays free. [`beam_to_solid_with`] and [`shell_to_solid_with`] (ADR 0460,
-//! F-543) couple to the faces instead: by the L2 projection of the face field onto the reference motions
-//! ([`JointCoupling::Consistent`]: the consistent nodal forces of a linear traction; a shell edge through its interpolation)
-//! or rigidly ([`JointCoupling::Rigid`]).
+//! Joints ([`beam_to_solid`], [`shell_to_solid`]): a node with six unknowns follows the least-squares rigid motion of a
+//! set of solid nodes (unit weights), with the rows in solved form; for a set on one line (the column of a shell node)
+//! the rotation about the line stays free. [`beam_to_solid_with`] and [`shell_to_solid_with`] couple to the faces
+//! instead: by the L2 projection of the face field onto the reference motions ([`JointCoupling::Consistent`]: the
+//! consistent nodal forces of a linear traction; a shell edge through its interpolation) or rigidly
+//! ([`JointCoupling::Rigid`]).
 
+use crate::cyclic::distance;
+use crate::error::invalid;
 use crate::error::{FemError, Result, SetKind};
 use crate::loads::face_shape_functions;
 use crate::mesh::{FaceRef, SolidMesh};
 use crate::model::{Constraint, LinearTerm, SolidModel};
+use crate::shell::sub;
 use rcfd_core::vec3::{cross, dot, norm, Vec3};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// The work package that fills this module; `None` once it has landed.
-pub const PENDING: Option<&'static str> = None;
-
-/// The default gap tolerance, a fraction of the mean master face size `mean sqrt(area)` (ADR 0456 arithmetic 8).
+/// The default gap tolerance, a fraction of the mean master face size `mean sqrt(area)`.
 pub const GAP_FACTOR: f64 = 0.05;
 
-/// Slack of the inside test in face coordinates (ADR 0456 D1).
+/// Slack of the inside test in face coordinates.
 pub const INSIDE_SLACK: f64 = 1e-8;
 
-/// Relative threshold of the null space of a coupling (ADR 0456 D3).
+/// Relative threshold of the null space of a coupling.
 pub const COUPLING_NULL_TOLERANCE: f64 = 1e-10;
 
 /// How the slave side follows the master side.
@@ -115,7 +114,7 @@ impl TieReport {
 }
 
 fn tie_error(reason: String) -> FemError {
-    FemError::InvalidValue { key: "tie", reason }
+    invalid("tie", reason)
 }
 
 // ------------------------------------------------------------------------------------------------------------ faces
@@ -257,14 +256,6 @@ impl Face {
     }
 }
 
-fn distance(a: Vec3, b: Vec3) -> f64 {
-    ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt()
-}
-
-fn sub(a: Vec3, b: Vec3) -> Vec3 {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-
 fn unit(a: Vec3) -> Vec3 {
     let n = norm(a);
     [a[0] / n, a[1] / n, a[2] / n]
@@ -389,10 +380,10 @@ pub(crate) fn weights(
     let tolerance = match options.tolerance {
         Some(t) if t > 0.0 && t.is_finite() => t,
         Some(t) => {
-            return Err(FemError::InvalidValue {
-                key: "tolerance",
-                reason: format!("tie tolerance {t} must be positive and finite"),
-            })
+            return Err(invalid(
+                "tolerance",
+                format!("tie tolerance {t} must be positive and finite"),
+            ))
         }
         None => GAP_FACTOR * face_size,
     };
@@ -747,10 +738,10 @@ pub(crate) fn prescribed_pairs(model: &SolidModel) -> BTreeSet<(usize, usize)> {
     out
 }
 
-/// The rows of a tie of the slave surface set `slave` to the master surface set `master` of `model` (ADR 0456 D1, D2).
-/// A slave component prescribed by a `Displacement` constraint of the model gets no row of its own (add the tie after
-/// the displacement constraints). Refuses a slave node farther than the tolerance from every master face
-/// ([`FemError::TieGap`]) and a node on both surfaces.
+/// The rows of a tie of the slave surface set `slave` to the master surface set `master` of `model`. A slave component
+/// prescribed by a `Displacement` constraint of the model gets no row of its own (add the tie after the displacement
+/// constraints). Refuses a slave node farther than the tolerance from every master face ([`FemError::TieGap`]) and a
+/// node on both surfaces.
 pub fn tie(model: &SolidModel, slave: &str, master: &str, options: &TieOptions) -> Result<TieReport> {
     let prescribed = prescribed_pairs(model);
     let w = weights(
@@ -801,7 +792,7 @@ pub fn add_tie(model: &mut SolidModel, slave: &str, master: &str, options: &TieO
 }
 
 /// The meshes side by side without merging any node: nodes and elements numbered part after part, every set renamed
-/// `name.set`, block properties kept (ADR 0456 D1).
+/// `name.set`, block properties kept.
 pub fn assemble_parts(parts: &[(&str, &SolidMesh)]) -> Result<SolidMesh> {
     let mut nodes = Vec::new();
     for (_, m) in parts {
@@ -845,8 +836,8 @@ pub fn assemble_parts(parts: &[(&str, &SolidMesh)]) -> Result<SolidMesh> {
 
 // ------------------------------------------------------------------------------------------------------------ joints
 
-/// The rows making node `b` (six unknowns) follow the least-squares rigid motion of the solid nodes `set` (unit weights;
-/// ADR 0456 arithmetic 4), in solved form.
+/// The rows making node `b` (six unknowns) follow the least-squares rigid motion of the solid nodes `set` (unit
+/// weights), in solved form.
 pub fn coupling(model: &SolidModel, b: usize, set: &[usize]) -> Result<Vec<Constraint>> {
     let dofs = model.dof_map();
     let mesh = model.mesh();
@@ -982,17 +973,16 @@ pub fn coupling(model: &SolidModel, b: usize, set: &[usize]) -> Result<Vec<Const
     Ok(out)
 }
 
-/// A beam node continuing a solid: the node follows the least-squares rigid motion of every node of the surface set
-/// (ADR 0456 D3).
+/// A beam node continuing a solid: the node follows the least-squares rigid motion of every node of the surface set.
 pub fn beam_to_solid(model: &SolidModel, beam_node: usize, surface: &str) -> Result<Vec<Constraint>> {
     let set = model.mesh().surface_set_nodes(surface)?;
     coupling(model, beam_node, &set)
 }
 
 /// The shell nodes of the node set `shell_nodes` continuing a solid: each follows the least-squares rigid motion of the
-/// column of nodes of the surface set within `tolerance` of the line through it along its normal (the mean unit normal of
-/// its shell elements), the rotation about the line left free (ADR 0456 D3). A node with fewer than two column nodes is
-/// refused naming it.
+/// column of nodes of the surface set within `tolerance` of the line through it along its normal (the mean unit normal
+/// of its shell elements), the rotation about the line left free. A node with fewer than two column nodes is refused
+/// naming it.
 pub fn shell_to_solid(model: &SolidModel, shell_nodes: &str, surface: &str, tolerance: f64) -> Result<Vec<Constraint>> {
     let mesh = model.mesh();
     let nodes = mesh.node_set(shell_nodes).ok_or_else(|| FemError::UnknownSet {
@@ -1053,16 +1043,16 @@ pub fn shell_to_solid(model: &SolidModel, shell_nodes: &str, surface: &str, tole
 
 // ------------------------------------------------------------------------------------------------------------ consistent joints
 
-/// How a joint couples its reference nodes to the faces of a solid (ADR 0460 D1).
+/// How a joint couples its reference nodes to the faces of a solid.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum JointCoupling {
-    /// The face field projected in L2 onto the reference motions (`min int |u_h - C y|^2 dA`): the solid nodes receive the
-    /// consistent nodal forces of a traction in the space of the reference motions, a linear traction for a beam node
-    /// (ADR 0460 arithmetic 2).
+    /// The face field projected in L2 onto the reference motions (`min int |u_h - C y|^2 dA`): the solid nodes receive
+    /// the consistent nodal forces of a traction in the space of the reference motions, a linear traction for a beam
+    /// node.
     Consistent,
-    /// Every face node follows the reference motion at its own position (ADR 0460 arithmetic 3); holds the face's Poisson
-    /// contraction when `nu > 0`.
+    /// Every face node follows the reference motion at its own position; holds the face's Poisson contraction when `nu >
+    /// 0`.
     Rigid,
 }
 
@@ -1088,7 +1078,7 @@ fn check_reference(model: &SolidModel, node: usize) -> Result<()> {
     Ok(())
 }
 
-/// The integration points of a face: position, face functions, weight times `|x_u x x_v|` (ADR 0460 arithmetic 4).
+/// The integration points of a face: position, face functions, weight times `|x_u x x_v|`.
 fn face_points(face: &Face) -> Result<Vec<(Vec3, Vec<f64>, f64)>> {
     let mut out = Vec::with_capacity(16);
     for (&s, &ws) in G4_X.iter().zip(&G4_W) {
@@ -1108,8 +1098,8 @@ fn face_points(face: &Face) -> Result<Vec<(Vec3, Vec<f64>, f64)>> {
 /// One integration point of a joint: its face, the face functions, the weight, the frame weights and the fibre offset.
 type JointPoint<'a> = (&'a Face, Vec<f64>, f64, Vec<(usize, f64)>, Vec3);
 
-/// The rows of a joint between the reference nodes `refs` (six unknowns each) and the faces `faces`, the reference motion
-/// at a point given by `frame` (ADR 0460 arithmetic 2 and 3), in solved form.
+/// The rows of a joint between the reference nodes `refs` (six unknowns each) and the faces `faces`, the reference
+/// motion at a point given by `frame` (ADR 0460 arithmetic 2 and 3), in solved form.
 fn joint_rows(
     model: &SolidModel,
     refs: &[usize],
@@ -1305,8 +1295,8 @@ fn joint_rows(
     Ok(out)
 }
 
-/// A beam node continuing a solid, coupled to the faces of the surface set by `coupling` (ADR 0460 D1): the reference
-/// motion at a face point `x` is `u_b + theta_b x (x - x_b)`.
+/// A beam node continuing a solid, coupled to the faces of the surface set by `coupling`: the reference motion at a
+/// face point `x` is `u_b + theta_b x (x - x_b)`.
 pub fn beam_to_solid_with(
     model: &SolidModel,
     beam_node: usize,
@@ -1319,11 +1309,11 @@ pub fn beam_to_solid_with(
     joint_rows(model, &[beam_node], &faces, &|_| (vec![(0, 1.0)], xb), coupling)
 }
 
-/// The edge of the shell nodes of the node set `shell_nodes` (the segments of the Shell4 and Shell3 element edges with both
-/// nodes in the set) continuing a solid, coupled to the faces of the surface set by `coupling` (ADR 0460 D1): the reference
-/// motion at a face point `x` with its foot `p` on the nearest segment `(k, l)` is the edge interpolation
-/// `sum_j L_j (u_j + theta_j x (x - p))`. Every face node takes part; the drilling rotations left undetermined by the face
-/// stay free.
+/// The edge of the shell nodes of the node set `shell_nodes` (the segments of the Shell4 and Shell3 element edges with
+/// both nodes in the set) continuing a solid, coupled to the faces of the surface set by `coupling`: the reference
+/// motion at a face point `x` with its foot `p` on the nearest segment `(k, l)` is the edge interpolation `sum_j L_j
+/// (u_j + theta_j x (x - p))`. Every face node takes part; the drilling rotations left undetermined by the face stay
+/// free.
 pub fn shell_to_solid_with(
     model: &SolidModel,
     shell_nodes: &str,

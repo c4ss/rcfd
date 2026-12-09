@@ -1,5 +1,5 @@
 //! ADR 0739 S10: `rcfd check <case> --inputs --json` lists every file a case reads, each existing, with the hash and
-//! size `rcfd_project::filehash` gives it (the names of the site's content-addressed objects). Every shipped case under
+//! size `rcfd_workspace::project::filehash` gives it (the names of the site's content-addressed objects). Every shipped case under
 //! `cases/`, a case with a table, a `.wasm` user function and a mesh file, and a case whose input is missing (exit 3,
 //! naming it).
 
@@ -47,13 +47,13 @@ fn check_listed(case: &Path, v: &Value) -> usize {
     for i in list {
         let p = PathBuf::from(i["path"].as_str().unwrap());
         assert!(p.exists(), "{}: {} is listed but missing", case.display(), p.display());
-        let h = rcfd_project::filehash::hash_path(&p).unwrap();
+        let h = rcfd_workspace::project::filehash::hash_path(&p).unwrap();
         assert_eq!(i["hash"], h.hash.as_str(), "{}: {}", case.display(), i["key"]);
         assert_eq!(i["bytes"], h.bytes, "{}: {}", case.display(), i["key"]);
         for f in i["files"].as_array().unwrap() {
             let rel = f["path"].as_str().unwrap();
             let fp = if rel.is_empty() { p.clone() } else { p.join(rel) };
-            let fh = rcfd_project::filehash::hash_path(&fp).unwrap();
+            let fh = rcfd_workspace::project::filehash::hash_path(&fp).unwrap();
             assert_eq!(f["hash"], fh.hash.as_str(), "{}", fp.display());
             assert_eq!(f["bytes"], fh.bytes, "{}", fp.display());
         }

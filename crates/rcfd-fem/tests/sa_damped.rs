@@ -174,7 +174,7 @@ fn r1_r2_rayleigh_on_a_solid_model() {
         err = err.max((d.modes[best.0].damping_ratio - (a / wj + b * wj) / 2.0).abs());
     }
     c.at_most("R1 max |zeta_j - (a/w_j + b w_j)/2|", err, 1e-8);
-    let mass = consistent(&model).unwrap();
+    let mass = consistent(&model, None).unwrap();
     let reported_once = d.modes.len() == 12
         && d.non_oscillating == 0
         && d.modes.iter().all(|m| {

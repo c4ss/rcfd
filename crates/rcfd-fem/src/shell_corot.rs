@@ -1,35 +1,37 @@
-//! Geometrically nonlinear Shell4 and Shell3: the corotated facet element of the Newton driver (ADR 0490, F-578).
+//! Geometrically nonlinear Shell4 and Shell3: the corotated facet element of the Newton driver.
 //!
-//! * Unknowns (ADR 0490 D1): per node `(u_x, u_y, u_z, theta_x, theta_y, theta_z)`, the last three the total rotation
+//! * Unknowns: per node `(u_x, u_y, u_z, theta_x, theta_y, theta_z)`, the last three the total rotation
 //!   pseudo-vector of the node, updated additively by the driver; the nodal triad is `R(theta) = exp([theta]_x)` times its
 //!   reference (Rodrigues). The map is singular at `|theta| = 2 pi k`, `k >= 1`.
-//! * Kinematics (D2): the reference facet of the linear element ([`crate::shell::facet`], [`crate::shell3::facet`]), the
+//! * Kinematics: the reference facet of the linear element ([`crate::shell::facet`], [`crate::shell3::facet`]), the
 //!   current projected points `p_a = X_a + u_a + R(theta_a) r_a` (the rigid offset link of the warped Shell4 turned with its
 //!   node), the current frame from the projected points by the rule of the facet, the local deformational translations
 //!   `d_a = Lambda (p_a - c) - Y_a` and rotations `phi_a = log(Lambda R(theta_a) Lambda_0^T)`.
-//! * Energy (D2): `Pi = (1/2) d^T K_r d + Pi_m`. For the default membranes (the bilinear Shell4 membrane, the constant-strain
+//! * Energy: `Pi = (1/2) d^T K_r d + Pi_m`. For the default membranes (the bilinear Shell4 membrane, the constant-strain
 //!   Shell3 membrane) `K_r` is the linear local stiffness with the membrane matrix of the section set to zero (bending,
 //!   transverse shear, drilling penalty) and `Pi_m` the total Lagrangian Green-strain membrane of the same interpolation and
 //!   rule (St. Venant-Kirchhoff); for the drilling membranes (ANDES, Allman) `K_r` is the whole linear local stiffness and
 //!   `Pi_m = 0` (the corotated linear membrane).
-//! * Force and tangent (D2): `f = dPi/dq` and `K = d^2 Pi/dq^2` by forward differentiation of second order over the element
+//! * Force and tangent: `f = dPi/dq` and `K = d^2 Pi/dq^2` by forward differentiation of second order over the element
 //!   unknowns; the tangent is formed on its upper triangle and mirrored, so it is symmetric bit for bit.
 //!
 //! [`crate::nonlinear`] evaluates Shell4 and Shell3 elements through [`model_force_and_tangent`] and
 //! [`model_internal_force`]; [`element_force_and_tangent`] gives one element of a model (for checks).
 
 use crate::element::ElementMatrix;
+use crate::error::invalid;
+use crate::error::OrBroken;
 use crate::error::{FemError, Result};
 use crate::mesh::{ElementKind, SolidMesh};
 use crate::model::{Material, SolidModel};
-use crate::shell::{SectionStiffness, Shell4Membrane, ShellOptions};
-use crate::shell3::{Shell3Membrane, Shell3Options};
+use crate::shell::{SectionStiffness, Shell4Membrane};
+use crate::shell3::Shell3Membrane;
 use rcfd_core::vec3::Vec3;
 
-/// Below this value of `t^2` the Rodrigues coefficients take their Taylor series (ADR 0490 arithmetic 1).
+/// Below this value of `t^2` the Rodrigues coefficients take their Taylor series.
 pub const RODRIGUES_SERIES_BELOW: f64 = 1e-2;
 
-/// Below this value of `sin^2 t` the factor `t / sin t` of the logarithm takes its Taylor series (ADR 0490 arithmetic 1).
+/// Below this value of `sin^2 t` the factor `t / sin t` of the logarithm takes its Taylor series.
 pub const LOG_SERIES_BELOW: f64 = 1e-2;
 
 // ------------------------------------------------------------------------------------------ second-order forward values
@@ -155,8 +157,9 @@ impl Hd {
     }
     /// The polynomial `sum_k c_k self^k` by Horner's rule.
     fn polynomial(&self, c: &[f64]) -> Hd {
-        let mut acc = Hd::constant(self.n(), *c.last().expect("one coefficient at least"));
-        for &ck in c.iter().rev().skip(1) {
+        let (&last, rest) = c.split_last().unwrap_or((&0.0, &[]));
+        let mut acc = Hd::constant(self.n(), last);
+        for &ck in rest.iter().rev() {
             acc = acc.mul(self).add_f(ck);
         }
         acc
@@ -190,15 +193,15 @@ fn v_scale(a: &V3, s: &Hd) -> V3 {
 fn v_unit(a: &V3, what: &str) -> Result<V3> {
     let l2 = v_dot(a, a);
     if !(l2.v > 0.0 && l2.v.is_finite()) {
-        return Err(FemError::InvalidValue {
-            key: "geometry",
-            reason: format!("the current {what} of the shell element has length^2 {:e}", l2.v),
-        });
+        return Err(invalid(
+            "geometry",
+            format!("the current {what} of the shell element has length^2 {:e}", l2.v),
+        ));
     }
     Ok(v_scale(a, &l2.sqrt().recip()))
 }
 
-/// `sum_k (-s)^k / (2k + 1)!`, `k <= 5` (ADR 0490 arithmetic 1).
+/// `sum_k (-s)^k / (2k + 1)!`, `k <= 5`.
 const SERIES_A: [f64; 6] = [
     1.0,
     -1.0 / 6.0,
@@ -248,20 +251,15 @@ fn rodrigues(theta: &V3) -> M3 {
         [theta[2].clone(), zero.clone(), theta[0].scale(-1.0)],
         [theta[1].scale(-1.0), theta[0].clone(), zero],
     ];
-    let mut r: Vec<[Hd; 3]> = Vec::with_capacity(3);
-    for i in 0..3 {
-        let row: Vec<Hd> = (0..3)
-            .map(|j| {
-                let mut x = a.mul(&skew[i][j]).add(&b.mul(&theta[i].mul(&theta[j])));
-                if i == j {
-                    x = x.add(&diag);
-                }
-                x
-            })
-            .collect();
-        r.push(row.try_into().expect("three columns"));
-    }
-    r.try_into().expect("three rows")
+    std::array::from_fn(|i| {
+        std::array::from_fn(|j| {
+            let mut x = a.mul(&skew[i][j]).add(&b.mul(&theta[i].mul(&theta[j])));
+            if i == j {
+                x = x.add(&diag);
+            }
+            x
+        })
+    })
 }
 
 /// `log R` for a rotation of less than 90 degrees: `(t / sin t) v`, `v` the axial vector of the skew part (D2 step 3).
@@ -273,14 +271,14 @@ fn logarithm(r: &M3) -> Result<V3> {
     ];
     let c = r[0][0].add(&r[1][1]).add(&r[2][2]).add_f(-1.0).scale(0.5);
     if c.v.is_nan() || c.v <= 0.0 {
-        return Err(FemError::InvalidValue {
-            key: "rotation",
-            reason: format!(
+        return Err(invalid(
+            "rotation",
+            format!(
                 "a deformational rotation of the shell element reaches 90 degrees or more (cos = {:e}): the element is \
                  too coarse for the rotation (ADR 0490 D2)",
                 c.v
             ),
-        });
+        ));
     }
     let sigma = v_dot(&v, &v);
     let g = if sigma.v < LOG_SERIES_BELOW {
@@ -365,25 +363,24 @@ fn corotated(mesh: &SolidMesh, element: usize, coords: &[Vec3], material: &Mater
     let kind = mesh.element_kind(element);
     let section = crate::shell::model_section(mesh, element, material)?;
     if section.coupling.is_some() {
-        return Err(FemError::InvalidValue {
-            key: "nonlinear",
-            reason: format!(
+        return Err(invalid(
+            "nonlinear",
+            format!(
                 "the section of the {} element {element} couples membrane and bending (a layup): the corotated shell \
                  takes uncoupled sections only (ADR 0490 D2)",
                 kind.name()
             ),
-        });
+        ));
     }
     match kind {
         ElementKind::Shell4 => {
             let f = crate::shell::facet(coords)?;
             let membrane = crate::shell::model_membrane(mesh, element);
-            let options = ShellOptions::default().membrane(membrane);
             let green = membrane == Shell4Membrane::Bilinear;
             let k = if green {
-                crate::shell::local_stiffness_section(&f, &without_membrane(&section), &options)
+                crate::shell::local_stiffness_section(&f, &without_membrane(&section), membrane)
             } else {
-                crate::shell::local_stiffness_section(&f, &section, &options)
+                crate::shell::local_stiffness_section(&f, &section, membrane)
             };
             let e3 = f.axes[2];
             Ok(Corotated {
@@ -398,12 +395,11 @@ fn corotated(mesh: &SolidMesh, element: usize, coords: &[Vec3], material: &Mater
         ElementKind::Shell3 => {
             let f = crate::shell3::facet(coords)?;
             let membrane = crate::shell3::model_membrane(mesh, element);
-            let options = Shell3Options::default().membrane(membrane);
             let green = membrane == Shell3Membrane::ConstantStrain;
             let k = if green {
-                crate::shell3::local_stiffness_section(&f, &without_membrane(&section), &options)
+                crate::shell3::local_stiffness_section(&f, &without_membrane(&section), membrane)
             } else {
-                crate::shell3::local_stiffness_section(&f, &section, &options)
+                crate::shell3::local_stiffness_section(&f, &section, membrane)
             };
             Ok(Corotated {
                 reference: coords.to_vec(),
@@ -414,13 +410,19 @@ fn corotated(mesh: &SolidMesh, element: usize, coords: &[Vec3], material: &Mater
                 membrane: green.then(|| (section.membrane, triangle_point(&f.local, f.area))),
             })
         }
-        other => Err(FemError::InvalidValue {
-            key: "element kind",
-            reason: format!(
+        other @ (ElementKind::Tet4
+        | ElementKind::Hex8
+        | ElementKind::Tet10
+        | ElementKind::Hex20
+        | ElementKind::Beam2
+        | ElementKind::Wedge6
+        | ElementKind::Wedge15) => Err(invalid(
+            "element kind",
+            format!(
                 "the corotated shell takes Shell4 and Shell3 elements, not {}",
                 other.name()
             ),
-        }),
+        )),
     }
 }
 
@@ -437,7 +439,7 @@ fn evaluate(c: &Corotated, ue: &[f64], want_tangent: bool) -> Result<(Vec<f64>, 
 enum Want {
     Force,
     Tangent,
-    /// The energy only (ADR 0522 D4): every value with the derivative dimension zero.
+    /// The energy only: every value with the derivative dimension zero.
     Energy,
 }
 
@@ -446,6 +448,7 @@ enum Evaluated {
     Energy(f64),
 }
 
+#[allow(clippy::too_many_lines)] // one pass over the steps of the method; a split would only move them
 fn evaluate_in(c: &Corotated, ue: &[f64], want: Want) -> Result<Evaluated> {
     let want_tangent = want == Want::Tangent;
     let nn = c.reference.len();
@@ -458,12 +461,9 @@ fn evaluate_in(c: &Corotated, ue: &[f64], want: Want) -> Result<Evaluated> {
         });
     }
     if let Some(i) = ue.iter().position(|v| !v.is_finite()) {
-        return Err(FemError::InvalidValue {
-            key: "displacement",
-            reason: format!("element unknown {i} is not finite"),
-        });
+        return Err(invalid("displacement", format!("element unknown {i} is not finite")));
     }
-    // ADR 0522 D4: the energy alone carries no derivatives (the value parts are the same arithmetic).
+    // The energy alone carries no derivatives (the value parts are the same arithmetic).
     let energy_only = want == Want::Energy;
     let nd = if energy_only { 0 } else { m };
     let q: Vec<Hd> = ue
@@ -497,21 +497,18 @@ fn evaluate_in(c: &Corotated, ue: &[f64], want: Want) -> Result<Evaluated> {
                 x
             })
             .collect();
-        w.push(wa.try_into().expect("three components"));
+        w.push(wa.try_into().or_broken("three components")?);
         rot.push(r);
     }
-    // ADR 0490 amendment 2: the positions relative to the first projected point, each a difference of displacements plus
-    // a difference of reference points, so that the rounding is relative to the element and not to the coordinates.
+    // The positions relative to the first projected point, each a difference of displacements plus a difference of
+    // reference points, so that the rounding is relative to the element and not to the coordinates.
     let w_rel: Vec<V3> = w.iter().map(|wa| v_sub(wa, &w[0])).collect();
     let p: Vec<V3> = (0..nn)
         .map(|a| {
-            let pa: Vec<Hd> = (0..3)
-                .map(|i| {
-                    let dx = (c.reference[a][i] - c.reference[0][i]) + (c.links[a][i] - c.links[0][i]);
-                    w_rel[a][i].add_f(dx)
-                })
-                .collect();
-            pa.try_into().expect("three components")
+            std::array::from_fn(|i| {
+                let dx = (c.reference[a][i] - c.reference[0][i]) + (c.links[a][i] - c.links[0][i]);
+                w_rel[a][i].add_f(dx)
+            })
         })
         .collect();
     // The current frame (D2 step 2).
@@ -532,7 +529,7 @@ fn evaluate_in(c: &Corotated, ue: &[f64], want: Want) -> Result<Evaluated> {
             centre[k].axpy(1.0 / nn as f64, &pa[k]);
         }
     }
-    let centre: V3 = centre.try_into().expect("three components");
+    let centre: V3 = centre.try_into().or_broken("three components")?;
     // The local deformational unknowns (D2 step 3).
     let mut d: Vec<Hd> = Vec::with_capacity(m);
     for a in 0..nn {
@@ -546,23 +543,20 @@ fn evaluate_in(c: &Corotated, ue: &[f64], want: Want) -> Result<Evaluated> {
         let mut rdef: Vec<[Hd; 3]> = Vec::with_capacity(3);
         let mcols: Vec<V3> = (0..3)
             .map(|jj| {
-                let col: Vec<Hd> = (0..3)
-                    .map(|i| {
-                        let mut x = Hd::constant(nd, 0.0);
-                        for l in 0..3 {
-                            x.axpy(c.axes0[jj][l], &r[i][l]);
-                        }
-                        x
-                    })
-                    .collect();
-                col.try_into().expect("three components")
+                std::array::from_fn(|i| {
+                    let mut x = Hd::constant(nd, 0.0);
+                    for l in 0..3 {
+                        x.axpy(c.axes0[jj][l], &r[i][l]);
+                    }
+                    x
+                })
             })
             .collect();
         for ek in &frame {
             let row: Vec<Hd> = mcols.iter().map(|col| v_dot(ek, col)).collect();
-            rdef.push(row.try_into().expect("three columns"));
+            rdef.push(row.try_into().or_broken("three columns")?);
         }
-        let rdef: M3 = rdef.try_into().expect("three rows");
+        let rdef: M3 = rdef.try_into().or_broken("three rows")?;
         let phi = logarithm(&rdef)?;
         d.extend(phi);
     }
@@ -574,13 +568,13 @@ fn evaluate_in(c: &Corotated, ue: &[f64], want: Want) -> Result<Evaluated> {
     for (si, di) in s.iter().zip(&d) {
         acc.axpy(*si, di);
     }
-    // ADR 0522 D4: `Pi = (1/2) s . d + Pi_m`, the membrane part summed separately.
+    // `Pi = (1/2) s. d + Pi_m`, the membrane part summed separately.
     let bending = acc.v;
     let mut membrane_energy = 0.0;
     if let Some((a, points)) = &c.membrane {
         for pt in points {
-            // ADR 0490 amendment 2: the Green strain from the displacement gradients `h_X = sum N_a,X w_a` (the reference
-            // tangents are `e_1`, `e_2` of the facet), without forming `g . g - 1`.
+            // The Green strain from the displacement gradients `h_X = sum N_a,X w_a` (the reference tangents are `e_1`,
+            // `e_2` of the facet), without forming `g. g - 1`.
             let mut hx: Vec<Hd> = (0..3).map(|_| Hd::constant(nd, 0.0)).collect();
             let mut hy: Vec<Hd> = (0..3).map(|_| Hd::constant(nd, 0.0)).collect();
             for (b, wb) in w_rel.iter().enumerate() {
@@ -589,8 +583,8 @@ fn evaluate_in(c: &Corotated, ue: &[f64], want: Want) -> Result<Evaluated> {
                     hy[k].axpy(pt.ny[b], &wb[k]);
                 }
             }
-            let hx: V3 = hx.try_into().expect("three components");
-            let hy: V3 = hy.try_into().expect("three components");
+            let hx: V3 = hx.try_into().or_broken("three components")?;
+            let hy: V3 = hy.try_into().or_broken("three components")?;
             let along = |e: &Vec3, h: &V3| {
                 let mut x = Hd::constant(nd, 0.0);
                 for k in 0..3 {
@@ -654,18 +648,8 @@ fn evaluate_in(c: &Corotated, ue: &[f64], want: Want) -> Result<Evaluated> {
     Ok(Evaluated::Derivatives(force, Some(k)))
 }
 
-fn locate(element: usize) -> impl Fn(FemError) -> FemError {
-    move |source| match source {
-        e @ FemError::Element { .. } => e,
-        other => FemError::Element {
-            element,
-            source: Box::new(other),
-        },
-    }
-}
-
-/// The internal force and the tangent of the shell element `element` of a mesh with the node coordinates `coords` and its
-/// material, at the element unknowns `ue` (node-major, six per node) (ADR 0490 D2).
+/// The internal force and the tangent of the shell element `element` of a mesh with the node coordinates `coords` and
+/// its material, at the element unknowns `ue` (node-major, six per node).
 pub fn model_force_and_tangent(
     mesh: &SolidMesh,
     element: usize,
@@ -677,7 +661,7 @@ pub fn model_force_and_tangent(
     let (f, k) = evaluate(&c, ue, true)?;
     let n = f.len();
     let mut out = ElementMatrix::zeros(n);
-    out.values_mut().copy_from_slice(&k.expect("tangent requested"));
+    out.values_mut().copy_from_slice(&k.or_broken("tangent requested")?);
     Ok((f, out))
 }
 
@@ -694,7 +678,7 @@ pub fn model_internal_force(
 }
 
 /// The strain energy `Pi = (1/2) d^T K_r d + Pi_m` (ADR 0490 D2 step 4) of the shell element `element` of a mesh at the
-/// element unknowns `ue` (as [`model_force_and_tangent`]), the potential whose gradient is the internal force (ADR 0522 D4).
+/// element unknowns `ue` (as [`model_force_and_tangent`]), the potential whose gradient is the internal force.
 pub fn model_strain_energy(
     mesh: &SolidMesh,
     element: usize,
@@ -709,15 +693,26 @@ pub fn model_strain_energy(
     }
 }
 
+#[allow(clippy::wildcard_enum_match_arm)] // a non-exhaustive error enum passes its other variants through
+fn locate(element: usize) -> impl Fn(FemError) -> FemError {
+    move |source| match source {
+        e @ FemError::Element { .. } => e,
+        other => FemError::Element {
+            element,
+            source: Box::new(other),
+        },
+    }
+}
+
 /// The internal force and the tangent of the shell element `element` of `model` at the element unknowns `ue`; errors are
 /// located (`FemError::Element`).
 pub fn element_force_and_tangent(model: &SolidModel, element: usize, ue: &[f64]) -> Result<(Vec<f64>, ElementMatrix)> {
     let mesh = model.mesh();
     if element >= mesh.n_elements() {
-        return Err(FemError::InvalidValue {
-            key: "element",
-            reason: format!("element {element} of {}", mesh.n_elements()),
-        });
+        return Err(invalid(
+            "element",
+            format!("element {element} of {}", mesh.n_elements()),
+        ));
     }
     let materials = model.material_indices()?;
     let coords: Vec<Vec3> = mesh.element_nodes(element).iter().map(|&n| mesh.nodes()[n]).collect();
@@ -725,12 +720,13 @@ pub fn element_force_and_tangent(model: &SolidModel, element: usize, ue: &[f64])
         .map_err(locate(element))
 }
 
-/// The refusals of the Newton driver for a model with shells (ADR 0490 D3): the shell checks of the linear path
-/// ([`crate::shell::check_shell_model`]) and a shell element whose material is not `IsotropicElastic` (key `"nonlinear"`).
+/// The refusals of the Newton driver for a model with shells: the shell checks of the linear path
+/// ([`crate::shell::check_shell_model`]) and a shell element whose material is not `IsotropicElastic` (key
+/// `"nonlinear"`).
 pub(crate) fn check_model(model: &SolidModel) -> Result<()> {
     crate::shell::check_shell_model(model)?;
     let mesh = model.mesh();
-    // ADR 0496 D7: the corotated shell does not take a layup.
+    // The corotated shell does not take a layup.
     for (b, block) in mesh.blocks().iter().enumerate() {
         if let Some(crate::mesh::BlockProperty::Layup { .. }) = block.property() {
             return Err(FemError::NotYetSupported {
@@ -744,20 +740,20 @@ pub(crate) fn check_model(model: &SolidModel) -> Result<()> {
     let materials = model.material_indices()?;
     for e in 0..mesh.n_elements() {
         let kind = mesh.element_kind(e);
-        if !matches!(kind, ElementKind::Shell4 | ElementKind::Shell3) {
+        if !kind.is_shell() {
             continue;
         }
         let (set, m) = &model.materials()[materials[e]];
         if !matches!(m, Material::IsotropicElastic { .. }) {
-            return Err(FemError::InvalidValue {
-                key: "nonlinear",
-                reason: format!(
+            return Err(invalid(
+                "nonlinear",
+                format!(
                     "element {e} ({}) has the {} material of element set '{set}': the corotated shell (ADR 0490) takes \
                      the isotropic elastic material only",
                     kind.name(),
                     m.name()
                 ),
-            });
+            ));
         }
     }
     Ok(())

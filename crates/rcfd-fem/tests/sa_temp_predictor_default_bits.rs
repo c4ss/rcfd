@@ -31,7 +31,7 @@ fn driver(model: &SolidModel, field: TemperatureFieldHistory, times: &[f64]) -> 
     let opts = TimeSteppingOptions::new(f64::INFINITY)
         .newton(tight())
         .temperature_field(field);
-    solve_in_time_with(model, &[], &TimeLoading::new(), times, &opts).map(|h| flat_history(&h))
+    solve_in_time_with(model, &[], &TimeLoading::default(), times, &opts).map(|h| flat_history(&h))
 }
 
 #[test]

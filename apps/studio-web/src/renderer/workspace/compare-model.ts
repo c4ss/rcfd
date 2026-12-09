@@ -1,4 +1,4 @@
-// The comparison's pictograms and names (F-815), pure so that the unit tests import them (Compare.tsx draws them; the
+// The comparison's pictograms and names, pure so that the unit tests import them (Compare.tsx draws them; the
 // rules themselves are src/shared/compare.ts).
 
 export type CompareMode = 'side' | 'difference';
@@ -12,7 +12,7 @@ export const COMPARE_ICON = {
   difference: 'M2 10L7 5L12 10Z',
 } as const;
 
-/** The names of the controls (their accessible names and tooltips; G22: no standing words). */
+/** The names of the controls. */
 export const COMPARE_NAME = {
   compare: 'Compare runs',
   other: 'Compared run',

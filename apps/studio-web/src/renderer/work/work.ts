@@ -1,7 +1,7 @@
-// The Studio's one mechanism for long operations (F-832, guardrail G21): every operation that may take long (opening a
+// The Studio's one mechanism for long operations: every operation that may take long (opening a
 // project, opening a run, loading a field, checking or saving a case, checking a mesh) begins a work here and ends it
 // when it is done, failed or cancelled. A work that is still going after PROGRESS_AFTER_MS is shown, by WorkProgress
-// in its own surface (`scope`), as progress with a Cancel; a shorter one is never shown (G22: the normal state carries
+// in its own surface (`scope`), as progress with a Cancel; a shorter one is never shown (: the normal state carries
 // no words). Cancel aborts the work's AbortSignal, which the operation hands through its door (the data door's tag
 // cancel, the case and project ports' cancel requests), and runs the work's own `onCancel` (dropping a result, going
 // back to the run selected before).
@@ -15,7 +15,7 @@ export interface WorkSpec {
   readonly scope: string;
   /** The accessible name of its progress: what is being done, to what ("Opening run r-20261116T000000-1e05"). */
   readonly label: string;
-  /** The few visible words while it is shown ("Opening run"); G22: brief. */
+  /** The few visible words while it is shown ("Opening run"): brief. */
   readonly word: string;
   /** Called once when the user cancels, after the signal aborted. */
   readonly onCancel?: () => void;
@@ -40,7 +40,7 @@ export interface WorkHandle {
   cancel(): void;
 }
 
-export interface TrackerOptions {
+interface TrackerOptions {
   readonly afterMs?: number;
   readonly now?: () => number;
   readonly setTimer?: (fn: () => void, ms: number) => unknown;
@@ -70,7 +70,7 @@ export class WorkTracker {
     this.afterMs = options.afterMs ?? PROGRESS_AFTER_MS;
     this.now = options.now ?? (() => Date.now());
     this.setTimer = options.setTimer ?? ((fn, ms) => setTimeout(fn, ms));
-    this.clearTimer = options.clearTimer ?? ((t) => clearTimeout(t as ReturnType<typeof setTimeout>));
+    this.clearTimer = options.clearTimer ?? ((t) => clearTimeout(isTimer(t) ? t : undefined));
   }
 
   /** Begins a work; it is shown once it has lasted `afterMs`. */
@@ -152,6 +152,11 @@ export class WorkTracker {
   }
 }
 
+/** A handle setTimeout returns: a number in the browser, an object under Node. */
+function isTimer(t: unknown): t is ReturnType<typeof setTimeout> {
+  return typeof t === 'number' || (typeof t === 'object' && t !== null);
+}
+
 /** The Studio's one tracker. */
 export const work = new WorkTracker();
 
@@ -162,23 +167,16 @@ export const beginWork = (spec: WorkSpec): WorkHandle => work.begin(spec);
 export function abortable<T>(p: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
   if (!signal) return p;
   if (signal.aborted) return Promise.reject(abortError());
-  return new Promise<T>((resolve, reject) => {
-    const onAbort = () => reject(abortError());
+  let onAbort = (): void => undefined;
+  const aborted = new Promise<never>((_, reject) => {
+    onAbort = () => reject(abortError());
     signal.addEventListener('abort', onAbort, { once: true });
-    p.then(
-      (v) => {
-        signal.removeEventListener('abort', onAbort);
-        resolve(v);
-      },
-      (e: unknown) => {
-        signal.removeEventListener('abort', onAbort);
-        reject(e);
-      },
-    );
   });
+  // p's own result or rejection passes through as it is
+  return Promise.race([p, aborted]).finally(() => signal.removeEventListener('abort', onAbort));
 }
 
-export function abortError(): Error {
+function abortError(): Error {
   const e = new Error('cancelled');
   e.name = 'AbortError';
   return e;

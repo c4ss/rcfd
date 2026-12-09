@@ -1,10 +1,10 @@
-//! The linear static solve (solver choice: ADR 0282). Declared by ADR 0271; filled by ADR 0275.
+//! The linear static solve (solver choice: ADR 0282).
 //!
-//! Steps (ADR 0275 D6): the load vector ([`crate::loads::nodal_load_vector`]), the prescribed equations and the check of
-//! free rigid-body motions ([`crate::constraint`]), the stiffness ([`crate::assemble::stiffness_with`]), the symmetric
-//! elimination ([`crate::constraint::reduce`]), the solve of `K_FF u_F = f_F - K_FP g` by the envelope `L D L^T` of ADR 0274
-//! (default) or by CG with Jacobi, and the reactions `K u - f`. A pivot `d_i <= 1e-10 a_ii` of the direct solve is refused
-//! as a singular stiffness (a mechanism the constraint check cannot see; ADR 0275 arithmetic 4).
+//! Steps: the load vector ([`crate::loads::nodal_load_vector`]), the prescribed equations and the check of free
+//! rigid-body motions ([`crate::constraint`]), the stiffness ([`crate::assemble::stiffness`]), the symmetric
+//! elimination ([`crate::constraint::reduce`]), the solve of `K_FF u_F = f_F - K_FP g` by the envelope `L D L^T`
+//! (default) or by CG with Jacobi, and the reactions `K u - f`. A pivot `d_i <= 1e-10 a_ii` of the direct solve is
+//! refused as a singular stiffness (a mechanism the constraint check cannot see).
 
 use crate::constraint::{check_rigid_body_motions, prescribed_equations, reactions, reduce, Prescribed};
 use crate::error::{FemError, Result};
@@ -13,27 +13,27 @@ use crate::model::DofMap;
 use crate::model::{SolidModel, SolidResult, SolverStats};
 use rcfd_linalg::precond::{BlockJacobi, IcBreakdown, IcOptions, IncompleteCholesky, PrecondError};
 use rcfd_linalg::skyline::{SkylineError, SkylineLdlt};
-// ADR 0447 (F-431): the sparse L D L^T after approximate minimum degree.
+// The sparse L D L^T after approximate minimum degree.
 use rcfd_linalg::sparse_chol::SparseLdlt;
-// ADR 0503 (F-529): nested dissection and the supernodal L D L^T.
+// Nested dissection and the supernodal L D L^T.
 use rcfd_linalg::sparse_chol::{nested_dissection_order_with_points, SparseOptions, SparseOrdering, SupernodalLdlt};
 use rcfd_linalg::vecops::norm2;
 use rcfd_linalg::{cg, CsrMatrix, Jacobi, Preconditioner, SolveControl};
-// ADR 0357 (F-460): fill levels and the node-wise ordering of the incomplete Cholesky.
+// Fill levels and the node-wise ordering of the incomplete Cholesky.
 use rcfd_linalg::precond::Permuted;
 use rcfd_linalg::reorder::block_rcm_order;
-// ADR 0305 (F-402): smoothed-aggregation multigrid with the rigid-body modes.
+// Smoothed-aggregation multigrid with the rigid-body modes.
 use rcfd_linalg::amg_elastic::Aggregation;
 use rcfd_linalg::amg_elastic::{rigid_body_modes, ElasticAmg, ElasticAmgSettings};
 
-/// Relative pivot threshold of the direct solve: a pivot `d_i <= PIVOT_TOLERANCE a_ii` is refused (ADR 0275 arithmetic 4).
+/// Relative pivot threshold of the direct solve: a pivot `d_i <= PIVOT_TOLERANCE a_ii` is refused.
 pub const PIVOT_TOLERANCE: f64 = 1e-10;
 
 /// The linear solver of the static solve.
 #[derive(Debug, Clone, PartialEq, Default)]
 #[non_exhaustive]
 pub enum StaticSolver {
-    /// Envelope `L D L^T` after reverse Cuthill-McKee (ADR 0274), the default.
+    /// Envelope `L D L^T` after reverse Cuthill-McKee, the default.
     #[default]
     Direct,
     /// Conjugate gradients with the Jacobi preconditioner, to a relative residual.
@@ -43,8 +43,8 @@ pub enum StaticSolver {
         /// Iteration cap.
         max_iterations: usize,
     },
-    /// Conjugate gradients with block Jacobi or incomplete Cholesky (ADR 0282), to a true relative residual
-    /// `|b - K u| <= tolerance |b|`.
+    /// Conjugate gradients with block Jacobi or incomplete Cholesky, to a true relative residual `|b - K u| <=
+    /// tolerance |b|`.
     PreconditionedCg {
         /// The preconditioner.
         preconditioner: CgPreconditioner,
@@ -53,28 +53,28 @@ pub enum StaticSolver {
         /// Iteration cap (summed over restarts).
         max_iterations: usize,
     },
-    /// Sparse `L D L^T` after approximate minimum degree (ADR 0447), with the pivot checks of `Direct`. Not on the
-    /// transformation path, the cyclic solve or with refinement.
+    /// Sparse `L D L^T` after approximate minimum degree, with the pivot checks of `Direct`. Not on the transformation
+    /// path, the cyclic solve or with refinement.
     SparseDirect,
-    /// Supernodal multifrontal `L D L^T` after nested dissection of the free equations' node coordinates (ADR 0503), with
-    /// the pivot checks of `Direct`; on the transformation path after nested dissection of the graph of `T^T K T` (ADR
-    /// 0509 D5). Not in the cyclic solve or with refinement.
+    /// Supernodal multifrontal `L D L^T` after nested dissection of the free equations' node coordinates, with the
+    /// pivot checks of `Direct`; on the transformation path after nested dissection of the graph of `T^T K T`. Not in
+    /// the cyclic solve or with refinement.
     SupernodalDirect,
 }
 
-/// The direct factor a static solve built (ADR 0503 D5), reported in [`SolveReport::factor`].
+/// The direct factor a static solve built, reported in [`SolveReport::factor`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum DirectFactor {
-    /// The envelope `L D L^T` after reverse Cuthill-McKee (ADR 0274).
+    /// The envelope `L D L^T` after reverse Cuthill-McKee.
     Envelope,
-    /// The up-looking sparse `L D L^T` after approximate minimum degree (ADR 0447).
+    /// The up-looking sparse `L D L^T` after approximate minimum degree.
     SparseMinimumDegree,
-    /// The supernodal multifrontal `L D L^T` after nested dissection by the node coordinates (ADR 0503).
+    /// The supernodal multifrontal `L D L^T` after nested dissection by the node coordinates.
     SupernodalNestedDissection,
 }
 
-/// The preconditioner of [`StaticSolver::PreconditionedCg`] (ADR 0282).
+/// The preconditioner of [`StaticSolver::PreconditionedCg`].
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub enum CgPreconditioner {
@@ -82,7 +82,7 @@ pub enum CgPreconditioner {
     BlockJacobi,
     /// Incomplete Cholesky with zero fill, the diagonal shifted on breakdown.
     IncompleteCholesky(IcOptions),
-    /// Incomplete Cholesky with fill up to `level` and an ordering, the shift strategy of `IncompleteCholesky` (ADR 0357).
+    /// Incomplete Cholesky with fill up to `level` and an ordering, the shift strategy of `IncompleteCholesky`.
     IncompleteCholeskyFill {
         /// The shift strategy.
         options: IcOptions,
@@ -91,16 +91,16 @@ pub enum CgPreconditioner {
         /// The ordering of the factor.
         ordering: IcOrdering,
     },
-    /// One V-cycle of smoothed-aggregation multigrid with the six rigid-body modes of the free nodes as near-null space
-    /// (ADR 0305).
+    /// One V-cycle of smoothed-aggregation multigrid with the six rigid-body modes of the free nodes as near-null
+    /// space.
     SmoothedAggregation(ElasticAmgSettings),
-    /// [`CgPreconditioner::SmoothedAggregation`] with the six rigid fields carrying their rotation components at the nodes of
-    /// Beam2, Shell4 and Shell3 elements ([`structural_rigid_body_modes`], ADR 0552); takes those kinds. On a solid-only model
-    /// it gives the bits of `SmoothedAggregation`.
+    /// [`CgPreconditioner::SmoothedAggregation`] with the six rigid fields carrying their rotation components at the
+    /// nodes of Beam2, Shell4 and Shell3 elements ([`structural_rigid_body_modes`]); takes those kinds. On a solid-only
+    /// model it gives the bits of `SmoothedAggregation`.
     SmoothedAggregationStructural(ElasticAmgSettings),
 }
 
-/// The ordering of the incomplete Cholesky factor of [`CgPreconditioner::IncompleteCholeskyFill`] (ADR 0357).
+/// The ordering of the incomplete Cholesky factor of [`CgPreconditioner::IncompleteCholeskyFill`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum IcOrdering {
@@ -111,7 +111,7 @@ pub enum IcOrdering {
     NodeReverseCuthillMcKee,
 }
 
-/// The static solver name of a fill level and an ordering (ADR 0357 D5).
+/// The static solver name of a fill level and an ordering.
 fn ic_fill_name(level: usize, ordering: IcOrdering) -> &'static str {
     let rcm = ordering == IcOrdering::NodeReverseCuthillMcKee;
     match (level, rcm) {
@@ -124,7 +124,7 @@ fn ic_fill_name(level: usize, ordering: IcOrdering) -> &'static str {
     }
 }
 
-/// What a static solve did, beside its result (ADR 0282 D4).
+/// What a static solve did, beside its result.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SolveReport {
     /// The solver name, as in [`SolverStats`].
@@ -139,12 +139,12 @@ pub struct SolveReport {
     pub shift: Option<f64>,
     /// The breakdowns of the incomplete Cholesky factorisation, with the node and component of the failing row.
     pub breakdowns: Vec<(usize, usize, IcBreakdown)>,
-    /// The direct factor the solve built, as returned by the function that built it (`None` for CG and when no equation is
-    /// free; ADR 0503 D5).
+    /// The direct factor the solve built, as returned by the function that built it (`None` for CG and when no equation
+    /// is free).
     pub factor: Option<DirectFactor>,
 }
 
-/// Restarts of the preconditioned CG from the true residual (ADR 0282 D5).
+/// Restarts of the preconditioned CG from the true residual.
 pub const MAX_RESTARTS: usize = 3;
 
 /// Options of the static solve.
@@ -155,8 +155,8 @@ pub struct StaticOptions {
     pub solver: StaticSolver,
     /// Worker threads of the assembly (`None`: the available parallelism); the result does not depend on it.
     pub threads: Option<usize>,
-    /// Steps of iterative refinement of the direct solve with the residual in compensated arithmetic (ADR 0397; 0, the
-    /// default, solves as before). Refused with another solver and on the transformation path.
+    /// Steps of iterative refinement of the direct solve with the residual in compensated arithmetic (0, the default,
+    /// solves as before). Refused with another solver and on the transformation path.
     pub refinement: usize,
 }
 
@@ -174,7 +174,7 @@ impl StaticOptions {
         self.threads = Some(threads);
         self
     }
-    /// The same options with `steps` steps of iterative refinement of the direct solve (ADR 0397).
+    /// The same options with `steps` steps of iterative refinement of the direct solve.
     pub fn refinement(mut self, steps: usize) -> StaticOptions {
         self.refinement = steps;
         self
@@ -197,6 +197,7 @@ pub fn solve_static_with(
 }
 
 /// As [`solve_static_with`], also returning what the solver did (iterations, restarts, shift and breakdowns).
+#[allow(clippy::too_many_lines)] // one pass over the steps of the method; a split would only move them
 pub fn solve_static_report(
     model: &SolidModel,
     prescribed: &[Prescribed],
@@ -204,13 +205,13 @@ pub fn solve_static_report(
     options: &StaticOptions,
 ) -> Result<(SolidResult, SolveReport)> {
     model.validate()?;
-    // ADR 0417 D4, ADR 0432 D3, ADR 0435 D1: the elimination path and the transformation path take beams and shells (the
-    // transformation has its own check). ADR 0452 D6: the elimination path also takes the per-point materials.
-    model.check_supported_with_materials()?;
+    // The elimination path and the transformation path take beams and shells (the transformation has its own check).
+    // The elimination path also takes the per-point materials.
+    model.check_supported(crate::model::ElementScope::Materials)?;
     if options.refinement > 0 {
         check_refinement(model, options)?;
     }
-    // ADR 0296 D6: a linear constraint, a rigid set or an elastic support takes the transformation u = T q + g.
+    // A linear constraint, a rigid set or an elastic support takes the transformation u = T q + g.
     if crate::mpc::uses_transformation(model) {
         return crate::mpc::solve_static_mpc(model, prescribed, forces, &[], options).map(|s| (s.result, s.report));
     }
@@ -220,7 +221,7 @@ pub fn solve_static_report(
         ..
     } = &options.solver
     {
-        // ADR 0417 D4, ADR 0432 D3: the rigid-body modes of the multigrid are those of three-unknown nodes.
+        // The rigid-body modes of the multigrid are those of three-unknown nodes.
         use crate::mesh::ElementKind::{Beam2, Shell3, Shell4};
         if let Some(b) = model
             .mesh()
@@ -345,11 +346,11 @@ fn solver_name(s: &StaticSolver) -> &'static str {
     }
 }
 
-/// The solver name of [`CgPreconditioner::SmoothedAggregationStructural`] (ADR 0552).
+/// The solver name of [`CgPreconditioner::SmoothedAggregationStructural`].
 pub const STRUCTURAL_AMG_NAME: &str = "cg-amg-rbm-structural";
 
 /// The block partition of the reduced rows by node: `block_ptr` with one block per run of consecutive free equations of
-/// the same node (ADR 0282 D2).
+/// the same node.
 pub fn node_blocks(free: &[usize], dofs: &DofMap) -> Vec<usize> {
     let mut ptr = vec![0];
     for r in 1..free.len() {
@@ -365,8 +366,8 @@ pub fn node_blocks(free: &[usize], dofs: &DofMap) -> Vec<usize> {
     ptr
 }
 
-/// The multigrid of [`CgPreconditioner::SmoothedAggregation`] for the reduced stiffness `a` (ADR 0305 D7): the node
-/// blocks of the free equations and the six rigid-body modes of their nodes, from the coordinates `nodes`.
+/// The multigrid of [`CgPreconditioner::SmoothedAggregation`] for the reduced stiffness `a`: the node blocks of the
+/// free equations and the six rigid-body modes of their nodes, from the coordinates `nodes`.
 pub fn smoothed_aggregation(
     a: &CsrMatrix,
     free: &[usize],
@@ -377,12 +378,12 @@ pub fn smoothed_aggregation(
     let (points, components): (Vec<[f64; 3]>, Vec<usize>) = free
         .iter()
         .map(|&q| {
-            let (n, c) = dofs.node_component(q).expect("free equation exists");
+            let (n, c) = dofs.node_component_of(q);
             (nodes[n], c)
         })
         .unzip();
     let modes = rigid_body_modes(&points, &components);
-    // ADR 0370 D2: the geometric aggregation takes the point of each node block.
+    // The geometric aggregation takes the point of each node block.
     if settings.aggregation != Aggregation::Greedy {
         let bp = node_blocks(free, dofs);
         let block_points: Vec<[f64; 3]> = bp[..bp.len().saturating_sub(1)].iter().map(|&s| points[s]).collect();
@@ -391,10 +392,11 @@ pub fn smoothed_aggregation(
     ElasticAmg::new(a, &node_blocks(free, dofs), &modes, settings)
 }
 
-/// The six rigid fields of rows with a point and a component `0..6` (ADR 0552 D1): a small rigid motion `u = t + w x (x - x_0)`,
-/// `theta = w`. Columns 0 to 2 the translations `t = e_j`, 3 to 5 the rotations `w = e_a`; a row of component `c < 3` gets the
-/// entries of `rcfd_linalg::amg_elastic::rigid_body_modes` by the same operations (`x_0` the mean of all rows' points), a row of
-/// component `c >= 3` (a rotation unknown) gets `1` in column `c` and `0` in the others. Panics on a component `>= 6`.
+/// The six rigid fields of rows with a point and a component `0..6`: a small rigid motion `u = t + w x (x - x_0)`,
+/// `theta = w`. Columns 0 to 2 the translations `t = e_j`, 3 to 5 the rotations `w = e_a`; a row of component `c < 3`
+/// gets the entries of `rcfd_linalg::amg_elastic::rigid_body_modes` by the same operations (`x_0` the mean of all rows'
+/// points), a row of component `c >= 3` (a rotation unknown) gets `1` in column `c` and `0` in the others. Panics on a
+/// component `>= 6`.
 pub fn structural_rigid_body_modes(points: &[[f64; 3]], components: &[usize]) -> Vec<Vec<f64>> {
     let n = points.len();
     let mut x0 = [0.0; 3];
@@ -404,7 +406,7 @@ pub fn structural_rigid_body_modes(points: &[[f64; 3]], components: &[usize]) ->
         }
     }
     if n > 0 {
-        for v in x0.iter_mut() {
+        for v in &mut x0 {
             *v /= n as f64;
         }
     }
@@ -425,8 +427,8 @@ pub fn structural_rigid_body_modes(points: &[[f64; 3]], components: &[usize]) ->
     modes
 }
 
-/// The multigrid of [`CgPreconditioner::SmoothedAggregationStructural`] (ADR 0552 D2): [`smoothed_aggregation`] with the
-/// near-null space of [`structural_rigid_body_modes`].
+/// The multigrid of [`CgPreconditioner::SmoothedAggregationStructural`]: [`smoothed_aggregation`] with the near-null
+/// space of [`structural_rigid_body_modes`].
 pub fn smoothed_aggregation_structural(
     a: &CsrMatrix,
     free: &[usize],
@@ -437,7 +439,7 @@ pub fn smoothed_aggregation_structural(
     let (points, components): (Vec<[f64; 3]>, Vec<usize>) = free
         .iter()
         .map(|&q| {
-            let (n, c) = dofs.node_component(q).expect("free equation exists");
+            let (n, c) = dofs.node_component_of(q);
             (nodes[n], c)
         })
         .unzip();
@@ -450,6 +452,7 @@ pub fn smoothed_aggregation_structural(
     ElasticAmg::new(a, &node_blocks(free, dofs), &modes, settings)
 }
 
+#[allow(clippy::wildcard_enum_match_arm)] // a non-exhaustive error enum of rcfd-linalg
 fn precond_reason(e: &PrecondError, free: &[usize], dofs: &DofMap) -> String {
     let at = |row: usize| match free.get(row).and_then(|&q| dofs.node_component(q)) {
         Some((n, c)) => format!(" (node {n} component {c})"),
@@ -467,6 +470,7 @@ fn precond_reason(e: &PrecondError, free: &[usize], dofs: &DofMap) -> String {
 }
 
 #[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_lines)] // one pass over the steps of the method; a split would only move them
 fn preconditioned_cg(
     a: &CsrMatrix,
     b: &[f64],
@@ -502,7 +506,7 @@ fn preconditioned_cg(
                 .breakdowns()
                 .iter()
                 .map(|bd| {
-                    let (n, c) = dofs.node_component(free[bd.row]).expect("free equation exists");
+                    let (n, c) = dofs.node_component_of(free[bd.row]);
                     (n, c, *bd)
                 })
                 .collect();
@@ -520,10 +524,10 @@ fn preconditioned_cg(
             level,
             ordering,
         } => {
-            // ADR 0357 D5: rows of the factor are mapped to free equations through the ordering.
+            // Rows of the factor are mapped to free equations through the ordering.
             let order = match ordering {
                 IcOrdering::NodeReverseCuthillMcKee => Some(block_rcm_order(a, &node_blocks(free, dofs))),
-                _ => None,
+                IcOrdering::Natural => None,
             };
             let free_p: Vec<usize> = match &order {
                 Some(o) => o.iter().map(|&r| free[r]).collect(),
@@ -542,7 +546,7 @@ fn preconditioned_cg(
                 .breakdowns()
                 .iter()
                 .map(|bd| {
-                    let (n, c) = dofs.node_component(free_p[bd.row]).expect("free equation exists");
+                    let (n, c) = dofs.node_component_of(free_p[bd.row]);
                     (n, c, *bd)
                 })
                 .collect();
@@ -591,7 +595,8 @@ fn preconditioned_cg(
             cg(a, b, &mut x, m.as_ref(), &control)
         } else {
             // ADR 0282 amendment 2 (D5'): a restart is a step of iterative refinement; the correction of the true
-            // residual `r` is iterated from zero, so its roundings are those of the correction, and `x` is rounded once.
+            // residual `r` is iterated from zero, so its roundings are those of the correction, and `x` is rounded
+            // once.
             let mut delta = vec![0.0; b.len()];
             let s = cg(a, &r, &mut delta, m.as_ref(), &control);
             for (xi, di) in x.iter_mut().zip(&delta) {
@@ -625,10 +630,10 @@ fn preconditioned_cg(
     }
 }
 
-/// The solver name of the direct solve with iterative refinement (ADR 0397).
+/// The solver name of the direct solve with iterative refinement.
 pub const REFINED_NAME: &str = "skyline-ldlt-refined";
 
-/// The refusals of ADR 0397 D3: refinement only with the direct solver and not on the transformation path.
+/// The refusals: refinement only with the direct solver and not on the transformation path.
 fn check_refinement(model: &SolidModel, options: &StaticOptions) -> Result<()> {
     if options.solver != StaticSolver::Direct {
         return Err(FemError::Solver {
@@ -645,7 +650,7 @@ fn check_refinement(model: &SolidModel, options: &StaticOptions) -> Result<()> {
     Ok(())
 }
 
-/// The direct solve followed by `steps` steps of [`crate::refine::refine_step`] with the same factor (ADR 0397 D3).
+/// The direct solve followed by `steps` steps of [`crate::refine::refine_step`] with the same factor.
 fn direct_refined(
     a: &CsrMatrix,
     b: &[f64],
@@ -665,10 +670,11 @@ fn direct(a: &CsrMatrix, b: &[f64], free: &[usize], dofs: &crate::model::DofMap)
     Ok((direct_factor(a, free, dofs)?.solve(b), DirectFactor::Envelope))
 }
 
-/// The `L D L^T` factor of the direct solve with its pivot checks (ADR 0275 arithmetic 4).
+/// The `L D L^T` factor of the direct solve with its pivot checks.
+#[allow(clippy::wildcard_enum_match_arm)] // a non-exhaustive error enum passes its other variants through
 fn direct_factor(a: &CsrMatrix, free: &[usize], dofs: &crate::model::DofMap) -> Result<SkylineLdlt> {
     let diag = a.diag();
-    let at = |reduced: usize| dofs.node_component(free[reduced]).expect("free equation exists");
+    let at = |reduced: usize| dofs.node_component_of(free[reduced]);
     let ldlt = SkylineLdlt::factor(a).map_err(|e| match e {
         SkylineError::Pivot { row, pivot, .. } => {
             let (node, component) = at(row);
@@ -698,13 +704,14 @@ fn direct_factor(a: &CsrMatrix, free: &[usize], dofs: &crate::model::DofMap) -> 
     Ok(ldlt)
 }
 
-/// The solver name of [`StaticSolver::SparseDirect`] (ADR 0447).
+/// The solver name of [`StaticSolver::SparseDirect`].
 pub const SPARSE_NAME: &str = "sparse-ldlt";
 
-/// The sparse `L D L^T` solve with the pivot checks of [`direct_factor`] (ADR 0447 D5).
+/// The sparse `L D L^T` solve with the pivot checks of [`direct_factor`].
+#[allow(clippy::wildcard_enum_match_arm)] // a non-exhaustive error enum passes its other variants through
 fn sparse_direct(a: &CsrMatrix, b: &[f64], free: &[usize], dofs: &DofMap) -> Result<(Vec<f64>, DirectFactor)> {
     let diag = a.diag();
-    let at = |reduced: usize| dofs.node_component(free[reduced]).expect("free equation exists");
+    let at = |reduced: usize| dofs.node_component_of(free[reduced]);
     let ldlt = SparseLdlt::factor(a).map_err(|e| match e {
         SkylineError::Pivot { row, pivot, .. } => {
             let (node, component) = at(row);
@@ -734,11 +741,12 @@ fn sparse_direct(a: &CsrMatrix, b: &[f64], free: &[usize], dofs: &DofMap) -> Res
     Ok((ldlt.solve(b), DirectFactor::SparseMinimumDegree))
 }
 
-/// The solver name of [`StaticSolver::SupernodalDirect`] (ADR 0503).
+/// The solver name of [`StaticSolver::SupernodalDirect`].
 pub const SUPERNODAL_NAME: &str = "sparse-ldlt-supernodal";
 
-/// The supernodal `L D L^T` solve after nested dissection by the coordinates of each free equation's node, with the pivot
-/// checks of [`direct_factor`] (ADR 0503 D5).
+/// The supernodal `L D L^T` solve after nested dissection by the coordinates of each free equation's node, with the
+/// pivot checks of [`direct_factor`].
+#[allow(clippy::wildcard_enum_match_arm)] // a non-exhaustive error enum passes its other variants through
 fn supernodal_direct(
     a: &CsrMatrix,
     b: &[f64],
@@ -747,7 +755,7 @@ fn supernodal_direct(
     nodes: &[rcfd_core::vec3::Vec3],
 ) -> Result<(Vec<f64>, DirectFactor)> {
     let diag = a.diag();
-    let at = |reduced: usize| dofs.node_component(free[reduced]).expect("free equation exists");
+    let at = |reduced: usize| dofs.node_component_of(free[reduced]);
     let points: Vec<[f64; 3]> = (0..a.n).map(|r| nodes[at(r).0]).collect();
     let options = SparseOptions {
         ordering: SparseOrdering::Given(nested_dissection_order_with_points(a, &points)),
@@ -782,7 +790,12 @@ fn supernodal_direct(
     Ok((ldlt.solve(b), DirectFactor::SupernodalNestedDissection))
 }
 
-fn conjugate_gradient(a: &CsrMatrix, b: &[f64], tolerance: f64, max_iterations: usize) -> Result<(Vec<f64>, usize)> {
+pub(crate) fn conjugate_gradient(
+    a: &CsrMatrix,
+    b: &[f64],
+    tolerance: f64,
+    max_iterations: usize,
+) -> Result<(Vec<f64>, usize)> {
     let mut x = vec![0.0; b.len()];
     let m = Jacobi::new(&a.diag());
     let control = SolveControl {
@@ -803,7 +816,7 @@ fn conjugate_gradient(a: &CsrMatrix, b: &[f64], tolerance: f64, max_iterations: 
     Ok((x, s.iterations))
 }
 
-fn residual_norm(a: &CsrMatrix, b: &[f64], x: &[f64]) -> f64 {
+pub(crate) fn residual_norm(a: &CsrMatrix, b: &[f64], x: &[f64]) -> f64 {
     let bn = b.iter().map(|v| v * v).sum::<f64>().sqrt();
     if bn == 0.0 || x.is_empty() {
         return 0.0;

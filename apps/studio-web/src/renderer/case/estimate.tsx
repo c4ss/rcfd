@@ -1,28 +1,30 @@
-// ADR 0737 (F-837): the case editor's "estimate before you run" line and Refine x2, both the engine's. `case.facts`
+// The case editor's "estimate before you run" line and Refine x2, both the engine's. `case.facts`
 // gives the cells, the thinnest cell, the speed at the start, the time step and step count the engine would set (the
-// run-time rule of ADR 0153, which the engine owns: the Studio computes none of it), its Courant estimate and warning,
+// run-time rule, which the engine owns: the Studio computes none of it), its Courant estimate and warning,
 // and the runner's memory estimate; `mesh.refine {apply: true}` doubles the generator's cell counts in the session, or
-// says why it cannot (a mesh file, a generator without counts). Both go through the F-827 dispatcher (rcfd serve --ui).
-// A failure shows the engine's message and, under it, the error catalogue's line for its code (F-830, G19): a mesh-file
-// case's refusal is 1009 MESH_FILE (ADR 0737, change of 2026-11-17).
+// says why it cannot (a mesh file, a generator without counts). Both go through the dispatcher (rcfd serve --ui).
+// A failure shows the engine's message and, under it, the error catalogue's line for its code: a mesh-file
+// case's refusal is 1009 MESH_FILE.
 import { useEffect, useState } from 'react';
 import { dispatch } from '../actions/index.js';
 import { EngineRecovery } from '../help/Recovery.js';
 import { StatePictogram } from '../ui/index.js';
-import { estimateOf, estimateParts, estimateWords, num, obj, type Estimate } from './estimateModel.js';
+import { estimateOf, estimateParts, estimateWords, type Estimate } from './estimateModel.js';
+import { numOrNull as num, obj } from '../../shared/json.js';
+import { lifetime } from '../../shared/lifetime.js';
 
 
 /** The estimate line: asked again whenever the session's changes change. */
 export function RunEstimate({ session, changes }: { session: string; changes: number }) {
   const [est, setEst] = useState<Estimate | { failed: string; code: unknown } | null>(null);
   useEffect(() => {
-    let live = true;
+    const life = lifetime();
     void dispatch('case.facts', { session }).then((r) => {
-      if (!live) return;
+      if (!life.alive()) return;
       setEst(r.ok ? estimateOf(r.result) : { failed: r.error.message, code: r.error.code });
     });
     return () => {
-      live = false;
+      life.end();
     };
   }, [session, changes]);
   if (est === null) return null;

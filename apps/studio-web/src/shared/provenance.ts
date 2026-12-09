@@ -9,9 +9,9 @@
 //
 // A fifth MessagePort (`studio.provenance-port`, after the service, project, case and run ports): the renderer asks for
 // a run by its id, or hands over text to copy; the main process checks every message (src/main/provenance/bridge.ts).
+import type { Reply } from './ipc.js';
+import { obj, strOrNull } from './json.js';
 
-/** The one IPC channel main uses to hand the preload script the provenance port (main -> renderer only). */
-export const PROVENANCE_PORT_CHANNEL = 'studio.provenance-port';
 
 /** Largest run.json or case file the Studio reads for a run's provenance (the engine pages files at 32 000 bytes). */
 export const RECORD_MAX_BYTES = 1_000_000;
@@ -124,7 +124,7 @@ export interface RunProvenance {
   readonly units: Readonly<Record<string, string>>;
   readonly unitsNote: string | null;
   readonly reproduce: Reproduce;
-  /** ADR 0734: the run's latest launch record (null: not launched yet, launched before the runner recorded it, or not read). */
+  /** The run's latest launch record (null: not launched yet, launched before the runner recorded it, or not read). */
   readonly launch: LaunchFacts | null;
   /** Why there is no launch record, in words, when there is none. */
   readonly launchNote: string | null;
@@ -143,7 +143,7 @@ export interface ProvenanceError {
   readonly message: string;
 }
 
-export type ProvenanceReply<T = unknown> = { readonly ok: true; readonly result: T } | { readonly ok: false; readonly error: ProvenanceError };
+export type ProvenanceReply<T = unknown> = Reply<T>;
 
 /** Preload -> main. */
 export type ProvenanceRequest =
@@ -152,17 +152,6 @@ export type ProvenanceRequest =
 
 export type ProvenanceOp = ProvenanceRequest['op'];
 export const PROVENANCE_OPS = ['run', 'copy'] as const satisfies readonly ProvenanceOp[];
-
-/** Main -> preload. */
-export type ProvenancePortMessage = { readonly type: 'reply'; readonly id: number; readonly reply: ProvenanceReply };
-
-/** What the preload script puts on `window.studioProvenance`. Each function's arguments are checked again in main. */
-export interface ProvenanceBridge {
-  /** The provenance of a run of the open project: its record, the checks, the units and the reproduce command. */
-  run(run: string): Promise<ProvenanceReply<RunProvenance>>;
-  /** Puts text on the system clipboard (the main process's clipboard; the page has no clipboard permission, G10). */
-  copy(text: string): Promise<ProvenanceReply<{ readonly chars: number }>>;
-}
 
 // ---- the reproduce command
 
@@ -182,7 +171,7 @@ export function sameHash(a: string, b: string): boolean {
 /** `rcfd 0.1.0` as `rcfd --version` prints it, from an MCP serverInfo or a service.info `{name, version}`. */
 export const versionLine = (e: { readonly name: string; readonly version: string }): string => `${e.name} ${e.version}`;
 
-const json = (v: unknown): string => JSON.stringify(v) ?? String(v);
+const json = (v: unknown): string => (v === undefined ? 'undefined' : JSON.stringify(v));
 const isWhole = (v: unknown, min: number): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= min;
 
 export interface ReproduceInput {
@@ -197,7 +186,7 @@ export interface ReproduceInput {
   readonly meshCheck?: HashCheck | null;
 }
 
-/** The gaps a recorded mesh leaves (ADR 0734 P4, P5): none when the engine's hash of it now is the recorded one. */
+/** The gaps a recorded mesh leaves: none when the engine's hash of it now is the recorded one. */
 function meshGaps(record: RunRecordFacts, meshCheck: HashCheck | null | undefined): string[] {
   const m = record.mesh;
   if (!m) return [];
@@ -218,7 +207,7 @@ function engineGaps(record: RunRecordFacts, engineNow: { readonly name: string; 
 }
 
 /**
- * `rcfd-runner rerun <id> --project <folder>` (ADR 0734 P3): a new run of the run's own case.snapshot with its recorded
+ * `rcfd-runner rerun <id> --project <folder>`: a new run of the run's own case.snapshot with its recorded
  * settings and case folder, so a case file changed since does not matter. The gaps say what still would.
  */
 export function rerunCommand(input: { readonly run: string; readonly folder: string; readonly record: RunRecordFacts; readonly snapshotCheck: HashCheck | null; readonly meshCheck?: HashCheck | null; readonly engineNow: { readonly name: string; readonly version: string } | null }): Reproduce {
@@ -242,54 +231,65 @@ export function rerunCommand(input: { readonly run: string; readonly folder: str
  */
 export function reproduceCommand(input: ReproduceInput): Reproduce {
   const { record, casePath, folder, caseCheck, snapshotCheck, engineNow } = input;
-  const gaps: string[] = [];
   const leftOut: string[] = [];
-  const s = record.settings;
-  const argv: string[] = ['rcfd-runner', 'start', casePath, '--project', folder];
+  const opts = settingOptions(record.settings);
+  const argv: string[] = ['rcfd-runner', 'start', casePath, '--project', folder, ...opts.argv];
+  const gaps: string[] = [...opts.gaps, ...meshGaps(record, input.meshCheck)];
+  if (snapshotCheck && snapshotCheck.matches === false) {
+    gaps.push(`${snapshotCheck.path} does not match the hash in run.json (${snapshotCheck.hash} now, ${snapshotCheck.recorded} recorded).`);
+  }
+  gaps.push(...caseGaps(record, caseCheck), ...engineGaps(record, engineNow));
+  for (const k of RECORD_LABELS) if (record.labels[k] !== undefined) leftOut.push(`${k} ${record.labels[k]}`);
+  return { argv, text: shellLine(argv), gaps, leftOut };
+}
+
+/** The options of rcfd-runner start a record's settings name: key, flag, the check of a value, the words of one refused. */
+const START_OPTIONS: readonly (readonly [key: string, flag: string, ok: (v: unknown) => boolean, what: string, dflt: unknown])[] = [
   // threads and priority: the runner's defaults (1 and 0) when the record has none, as RunSettings reads it
-  const threads = s['threads'] ?? 1;
-  if (isWhole(threads, 1)) argv.push('--threads', String(threads));
-  else gaps.push(`run.json settings.threads is ${json(threads)}, not a number of threads rcfd-runner start takes.`);
-  const priority = s['priority'] ?? 0;
-  if (typeof priority === 'number' && Number.isSafeInteger(priority)) argv.push('--priority', String(priority));
-  else gaps.push(`run.json settings.priority is ${json(priority)}, not a priority rcfd-runner start takes.`);
-  const mem = s['mem_mb'] ?? null;
-  if (mem !== null) {
-    if (isWhole(mem, 0)) argv.push('--mem-mb', String(mem));
-    else gaps.push(`run.json settings.mem_mb is ${json(mem)}, not a size rcfd-runner start takes.`);
-  }
-  const set = s['set'] ?? [];
-  if (Array.isArray(set) && set.every((x) => typeof x === 'string')) for (const x of set as string[]) argv.push('--set', x);
-  else gaps.push(`run.json settings.set is ${json(set)}, not a list of path=value lines.`);
-  // ADR 0734 P3: the launch settings of ADR 0200, options of rcfd-runner start since
-  const from = s['continue_from'] ?? null;
-  if (from !== null) {
-    if (typeof from === 'string') argv.push('--continue-from', from);
-    else gaps.push(`run.json settings.continue_from is ${json(from)}, not a run id rcfd-runner start takes.`);
-  }
-  const cap = s['max_steps'] ?? null;
-  if (cap !== null) {
-    if (isWhole(cap, 1)) argv.push('--max-steps', String(cap));
-    else gaps.push(`run.json settings.max_steps is ${json(cap)}, not a step count rcfd-runner start takes.`);
-  }
+  ['threads', '--threads', (v) => isWhole(v, 1), 'a number of threads', 1],
+  ['priority', '--priority', (v) => typeof v === 'number' && Number.isSafeInteger(v), 'a priority', 0],
+  ['mem_mb', '--mem-mb', (v) => isWhole(v, 0), 'a size', null],
+  // the launch settings, options of rcfd-runner start since
+  ['continue_from', '--continue-from', (v) => typeof v === 'string', 'a run id', null],
+  ['max_steps', '--max-steps', (v) => isWhole(v, 1), 'a step count', null],
+];
+
+/** The options of rcfd-runner start from a record's settings, and what none of them carries. */
+function settingOptions(s: RunRecordFacts['settings']): { argv: string[]; gaps: string[] } {
+  const argv: string[] = [];
+  const gaps: string[] = [];
+  const option = ([key, flag, ok, what, dflt]: (typeof START_OPTIONS)[number]) => {
+    const v = s[key] ?? dflt;
+    if (v === null) return;
+    if (ok(v)) argv.push(flag, typeof v === 'string' ? v : json(v));
+    else gaps.push(`run.json settings.${key} is ${json(v)}, not ${what} rcfd-runner start takes.`);
+  };
+  // --set comes after --mem-mb, as before the launch settings were options
+  START_OPTIONS.slice(0, 3).forEach(option);
+  argv.push(...setOptions(s['set'] ?? [], gaps));
+  START_OPTIONS.slice(3).forEach(option);
   for (const [k, v] of Object.entries(s)) {
     if (k in RUNNER_START_OPTIONS || v === null || v === undefined) continue;
     gaps.push(`run.json settings.${k} is ${json(v)}; rcfd-runner start has no option for it, so the command runs without it.`);
   }
-  gaps.push(...meshGaps(record, input.meshCheck));
-  if (snapshotCheck && snapshotCheck.matches === false) {
-    gaps.push(`${snapshotCheck.path} does not match the hash in run.json (${snapshotCheck.hash} now, ${snapshotCheck.recorded} recorded).`);
+  return { argv, gaps };
+}
+
+/** `--set path=value` for each line of the record's settings.set. */
+function setOptions(set: unknown, gaps: string[]): string[] {
+  if (Array.isArray(set) && set.every((x) => typeof x === 'string')) return set.flatMap((x) => ['--set', x]);
+  gaps.push(`run.json settings.set is ${json(set)}, not a list of path=value lines.`);
+  return [];
+}
+
+/** What the case file now says about a run's case. */
+function caseGaps(record: RunRecordFacts, caseCheck: HashCheck | null): string[] {
+  if (caseCheck === null) return [`The case ${record.case} is outside the project folder, so the Studio cannot check that it is unchanged since the run.`];
+  if (caseCheck.matches === false) {
+    return [`${caseCheck.path} changed since the run (hash ${caseCheck.hash} now, ${caseCheck.recorded} when the run was made); the command runs the case as it is now.`];
   }
-  if (caseCheck === null) {
-    gaps.push(`The case ${record.case} is outside the project folder, so the Studio cannot check that it is unchanged since the run.`);
-  } else if (caseCheck.matches === false) {
-    gaps.push(`${caseCheck.path} changed since the run (hash ${caseCheck.hash} now, ${caseCheck.recorded} when the run was made); the command runs the case as it is now.`);
-  } else if (caseCheck.matches === null) {
-    gaps.push(`${caseCheck.path} cannot be read now (${caseCheck.error ?? 'no reason given'}); the command needs it.`);
-  }
-  gaps.push(...engineGaps(record, engineNow));
-  for (const k of RECORD_LABELS) if (record.labels[k] !== undefined) leftOut.push(`${k} ${record.labels[k]}`);
-  return { argv, text: shellLine(argv), gaps, leftOut };
+  if (caseCheck.matches === null) return [`${caseCheck.path} cannot be read now (${caseCheck.error ?? 'no reason given'}); the command needs it.`];
+  return [];
 }
 
 // ---- a number's provenance
@@ -397,12 +397,23 @@ export interface ProjectNumberSource {
 /** Why no command is shown for a project number. */
 export const PROJECT_NO_REPRODUCE = 'Not recorded: the number belongs to no run, so no command reproduces it.';
 
+/** The words of a project number's unit. */
+function projectUnit(u: ProjectNumberSource['unit']): string {
+  switch (u.kind) {
+    case 'none':
+      return `none: ${u.why}`;
+    case 'unrecorded':
+      return `not recorded: ${u.why}`;
+    case 'engine':
+      return `${u.unit}, ${u.from}`;
+  }
+}
+
 /** The rows of a project number's provenance. */
 export function projectFacts(src: ProjectNumberSource): Fact[] {
-  const u = src.unit;
   const rows: Fact[] = [
     ['Value', src.exact !== null && src.exact !== src.shown ? `${src.shown} (${src.exact})` : src.shown],
-    ['Unit', u.kind === 'none' ? `none: ${u.why}` : u.kind === 'unrecorded' ? `not recorded: ${u.why}` : `${u.unit}, ${u.from}`],
+    ['Unit', projectUnit(src.unit)],
     ['Run', 'none: a number of the project, not of a run'],
     ['Snapshot', 'none: a number of the project, not of a snapshot'],
     ['Project', src.folder],
@@ -434,34 +445,44 @@ export function runFacts(p: RunProvenance): Fact[] {
 
 /** Why a run has no launch record to show (run_status gave `launch: null`). */
 export const NO_LAUNCH_RECORD =
-  'Not recorded: the runner writes runs/<id>/launch.json when it launches a run (ADR 0734); this run has not been launched, or was launched before.';
+  'Not recorded: the runner writes runs/<id>/launch.json when it launches a run; this run has not been launched, or was launched before.';
 
 /**
- * "How this ran" (ADR 0734 P5): the solver's command line, its build and the mesh, as the runner recorded them, and the
- * rerun command. A fact not recorded is said, never filled in (G6).
+ * "How this ran": the solver's command line, its build and the mesh, as the runner recorded them, and the
+ * rerun command. A fact not recorded is said, never filled in.
  */
 export function howItRanFacts(p: RunProvenance): Fact[] {
-  const rows: Fact[] = [];
-  const l = p.launch;
-  if (l) {
-    rows.push(['Command', shellLine(l.argv)]);
-    if (l.cwd !== null) rows.push(['Folder', l.cwd]);
-    rows.push(['Solver', [l.solverVersion ?? 'version not given', l.solverPath].filter((x) => x !== null).join(', ')]);
-    rows.push(['Build', `${l.exeHash ?? 'no executable hash'}, ${l.gitRev !== null ? `git ${l.gitRev}` : 'no git revision (the build set none)'}`]);
-    if (l.started !== null) rows.push(['Launched', l.started]);
-  } else {
-    rows.push(['Command', p.launchNote ?? NO_LAUNCH_RECORD]);
-  }
-  const m = p.record?.mesh ?? null;
-  if (!m) rows.push(['Mesh', 'no mesh file recorded: the case makes its mesh, or the run was made before the runner recorded one']);
-  else {
-    const c = p.meshCheck;
-    const now = m.hash === null ? 'no hash recorded' : !c ? 'not checked: outside the project' : c.matches === true ? 'unchanged' : c.matches === false ? `changed: ${c.hash} now` : `not checked: ${c.error ?? 'not read'}`;
-    rows.push(['Mesh', `${m.path}, ${m.hash ?? 'no hash'}; ${now}`]);
-  }
+  const rows: Fact[] = launchFacts(p.launch, p.launchNote);
+  rows.push(['Mesh', meshFact(p)]);
   if (p.record?.rerunOf) rows.push(['Rerun of', p.record.rerunOf]);
   if (p.rerun.text) rows.push(['Rerun', p.rerun.text]);
   return rows;
+}
+
+/** The launch record's rows: the command, its folder, the solver and its build, the time; or why there is none. */
+function launchFacts(l: LaunchFacts | null, note: string | null): Fact[] {
+  if (!l) return [['Command', note ?? NO_LAUNCH_RECORD]];
+  const rows: Fact[] = [['Command', shellLine(l.argv)]];
+  if (l.cwd !== null) rows.push(['Folder', l.cwd]);
+  rows.push(['Solver', [l.solverVersion ?? 'version not given', l.solverPath].filter((x) => x !== null).join(', ')]);
+  rows.push(['Build', `${l.exeHash ?? 'no executable hash'}, ${l.gitRev !== null ? `git ${l.gitRev}` : 'no git revision (the build set none)'}`]);
+  if (l.started !== null) rows.push(['Launched', l.started]);
+  return rows;
+}
+
+/** The recorded mesh, its hash, and what the engine's hash of it says now. */
+function meshFact(p: RunProvenance): string {
+  const m = p.record?.mesh ?? null;
+  if (!m) return 'no mesh file recorded: the case makes its mesh, or the run was made before the runner recorded one';
+  return `${m.path}, ${m.hash ?? 'no hash'}; ${meshNow(m.hash, p.meshCheck)}`;
+}
+
+function meshNow(hash: string | null, c: HashCheck | null): string {
+  if (hash === null) return 'no hash recorded';
+  if (!c) return 'not checked: outside the project';
+  if (c.matches === true) return 'unchanged';
+  if (c.matches === false) return `changed: ${c.hash ?? 'not read'} now`;
+  return `not checked: ${c.error ?? 'not read'}`;
 }
 
 /** The provenance as text, for Copy: the facts, then the reproduce command and its gaps. */
@@ -518,15 +539,17 @@ export interface SessionJournal {
 
 /** The session's journal from a journal.get reply, or why it cannot be read. */
 export function sessionJournal(reply: unknown): SessionJournal | { readonly error: string } {
-  const o = (reply ?? {}) as { entries?: unknown; case_hash?: unknown; source?: unknown; file?: unknown };
-  if (!Array.isArray(o.entries) || typeof o.case_hash !== 'string') return { error: 'journal.get answered without entries or case_hash' };
-  const src = o.source as { kind?: unknown; path?: unknown; hash?: unknown } | null | undefined;
-  const str = (v: unknown) => (typeof v === 'string' ? v : null);
+  const o = obj(reply);
+  const entries = o['entries'];
+  const caseHash = o['case_hash'];
+  if (!Array.isArray(entries) || typeof caseHash !== 'string') return { error: 'journal.get answered without entries or case_hash' };
+  const src = obj(o['source']);
+  const kind = src['kind'];
   return {
-    entries: o.entries.length,
-    caseHash: o.case_hash,
-    ...(src && typeof src.kind === 'string' ? { source: { kind: src.kind, path: str(src.path), hash: str(src.hash) } } : {}),
-    ...(o.file === undefined ? {} : { file: str(o.file) }),
+    entries: entries.length,
+    caseHash,
+    ...(typeof kind === 'string' ? { source: { kind, path: strOrNull(src['path']), hash: strOrNull(src['hash']) } } : {}),
+    ...(o['file'] === undefined ? {} : { file: strOrNull(o['file']) }),
   };
 }
 

@@ -12,7 +12,7 @@ addenda at the end; nothing above them is changed after a run.
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f776-lessons-verifier-checks-unamended.md`
 ([the brief](briefs/f776-lessons-verifier-checks-unamended.md)) and follows `docs/process/agent-rules.md`
-([the rules](../process/agent-rules.md)), version 6. Branch `f776-lessons-verifier-checks-unamended`, at fbf865b4.
+(the rules), version 6. Branch `f776-lessons-verifier-checks-unamended`, at fbf865b4.
 Scratch folder `E:/projects/cfd/w49i-work/f776-lessons-verifier-checks-unamended-scratch`, with `CARGO_TARGET_DIR` its
 `target` and `CARGO_BUILD_JOBS=8`. This is a further registration of F-776 under rule 13; its parent is
 [ADR 0695](0695-f776-registration-lessons-read-the-verifier-drawn-checks.md), whose checks it runs again.
@@ -51,7 +51,7 @@ consistent record older than evidence of its row; `lessons` and the mutation sit
 left them); [ADR 1001](1001-f1028-registration-adr-0949-checks-run-again-unamended.md) and
 [ADR 0874](0874-f528-registration-adr-0543-checks-run-unamended.md) for the form; `verify_patch` of `scripts/push_main.py`;
 the list of committed `*.mutation.patch` files under `crates/rcfd-api/tests/` (none for `f776_lessons_drawn`);
-[the tolerance table](../process/tolerances.md); the roadmap entry of F-776 (by a script).
+the tolerance table; the roadmap entry of F-776 (by a script).
 
 No arithmetic was done beyond the margins: limit over ADR 0695's measured number, or for a lower bound the measured
 number over the limit.

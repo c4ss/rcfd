@@ -1,21 +1,12 @@
-// ADR 0736 in the Studio (F-829; G12, G16, G18): the project trash and compare-and-set for the settings writes.
-// - the main process: every trash operation goes to the engine's run-control server under the tool TRASH_OPS names,
-//   with only the arguments that operation takes; a case is sent with the engine's hash read just before as its base, a
-//   run's results with the parts the run holds; the engine's refusal comes back in its words; the trash is read on the
-//   read-only server (list_trash) and is in the view; the project port checks the request's shape;
-// - the history: a move to the trash is an outside step whose undo restores and whose redo moves again, both through
-//   the engine; an undo or redo of a settings write carries the value it expects as its base (base_value), so a value
-//   another writer set between the history's read and its write is the engine's 1007, shown as the same conflict;
-//   a forced undo sends no base;
-// - the service: a settings.set whose base is stale is refused with 1007 and changes nothing (the fake service models
-//   the engine's answer; crates/rcfd-api/tests/settings_cas_adr0736.rs holds the engine to it).
+// in the Studio: the project trash and compare-and-set for the settings writes.
 import { expect, test } from '@playwright/test';
 import { mkdtempSync, mkdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { TRASH_OPS, TRASH_WRITE_TOOLS, PROJECT_TOOLS, type ProjectTool } from '../../src/shared/project.js';
 import { Dispatcher, History, withBase, type ActionCall } from '../../src/shared/actions/index.js';
-import { SETTINGS_CONFLICT, equivalents, getAction } from '../../src/shared/actions/registry.js';
+import { SETTINGS_CONFLICT, equivalents } from '../../src/shared/actions/registry.js';
+import { findAction } from '../../src/shared/actions/all.js';
 import { ProjectSession } from '../../src/main/project/session.js';
 import { parseProjectRequest } from '../../src/main/project/bridge.js';
 import type { ProjectServerLike } from '../../src/main/project/server.js';
@@ -219,7 +210,7 @@ test.describe('compare-and-set of the settings writes (ADR 0736 P2)', () => {
       expect(fresh.ok && fresh.result).toEqual({ path: 'solver.alpha_u', value: 0.5 });
       expect(plain.ok && plain.result).toEqual({ path: 'solver.alpha_u', value: 0.6 });
       // a call with a base has no MCP equivalent (set_setting takes none); one without keeps set_setting
-      const set = getAction('settings.set')!;
+      const set = findAction('settings.set', 'service')!;
       expect(equivalents(set, { session, path: 'solver.alpha_u', value: 0.5, base_value: 0.9 }).mcp).toBeNull();
       expect(equivalents(set, { session, path: 'solver.alpha_u', value: 0.6 }).mcp).toEqual({ tool: 'set_setting', arguments: { session, path: 'solver.alpha_u', value: 0.6 } });
     } finally {

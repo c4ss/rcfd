@@ -1,4 +1,4 @@
-// The residual plot (F-811; DESIGN.md Time panel; the prototype's ResidualPlot for the look): every residual series of
+// The residual plot: every residual series of
 // one run on a log scale, drawn by three.js, with its decades, its legend (each line's own dash and name, and its last
 // value) and its range in words. A run without residuals says so with its pictogram; it never shows another run's lines.
 import { useMemo } from 'react';
@@ -10,10 +10,10 @@ import type { SeriesData } from './series.js';
 import { isResidual, residualOrder, residualStyles, type LineStyle } from './style.js';
 import type { RunStatus } from './useRunFeed.js';
 import { noSeriesSentence, pictogramOf, runName } from './words.js';
-// F-828: the latest value of each line opens its provenance (the session, monitors.get, the engine)
+// the latest value of each line opens its provenance (the session, monitors.get, the engine)
 import { Provenance, sessionSeriesValue } from '../provenance/index.js';
 
-export interface ResidualPlotProps {
+interface ResidualPlotProps {
   readonly session: string;
   readonly feed: FeedSnapshot | null;
   readonly status: RunStatus | null;
@@ -27,31 +27,35 @@ export function ResidualPlot({ session, feed, status, height = 120 }: ResidualPl
     if (!feed || feed.status !== 'ready') return out;
     const names = residualOrder([...feed.series.keys()].filter(isResidual));
     const styles = residualStyles(names);
-    for (const n of names) out.set(n, { data: feed.series.get(n)!, style: styles.get(n)! });
+    for (const n of names) {
+      const data = feed.series.get(n);
+      const style = styles.get(n);
+      if (data && style) out.set(n, { data, style });
+    }
     return out;
     // the names change only with the feed's version
   }, [feed, feed?.version]);
 
   const sentence = noSeriesSentence(feed, status, session, 'residuals', series.size > 0);
   const title = `Residuals · ${runName(session)}`;
-  if (sentence !== null) {
+  if (sentence !== null || !feed) {
     return (
       <section className="plot plot--residuals" aria-label={title} data-run={session}>
         <h3 className="plot-head">{title}</h3>
-        <NoSeries picto={pictogramOf(status)} sentence={sentence} height={height} />
+        <NoSeries picto={pictogramOf(status)} sentence={sentence ?? 'No residuals.'} height={height} />
       </section>
     );
   }
-  const xCaption = xCaptionOf(feed!.xLabel);
+  const xCaption = xCaptionOf(feed.xLabel);
   return (
     <section className="plot plot--residuals" aria-label={title} data-run={session}>
       <h3 className="plot-head">
         {title} <small>log scale</small>
       </h3>
-      <PlotFrame series={series} version={feed!.version} log xCaption={xCaption} height={height}>
-        {(d) => <ResidualLegend session={session} xLabel={feed!.xLabel} drawn={d} series={series} xCaption={xCaption} />}
+      <PlotFrame series={series} version={feed.version} log xCaption={xCaption} height={height}>
+        {(d) => <ResidualLegend session={session} xLabel={feed.xLabel} drawn={d} series={series} xCaption={xCaption} />}
       </PlotFrame>
-      {feed!.lastError && <p className="plot-note">The last update failed and the lines show what was read before: {feed!.lastError}</p>}
+      {feed.lastError && <p className="plot-note">The last update failed and the lines show what was read before: {feed.lastError}</p>}
     </section>
   );
 }

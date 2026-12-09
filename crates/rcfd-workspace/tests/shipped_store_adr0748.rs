@@ -91,8 +91,8 @@ fn store_hashes(case: &Case, dir: &Path, old_order: bool) -> (u64, u64) {
         ..Default::default()
     };
     drive(&Mutex::new(sim), &opts, &|| false, &mut |_| {});
-    let store = std::fs::read(dir.join("fields").join(rcfd_tsstore::STORE_FILE)).unwrap();
-    let index = std::fs::read(dir.join("fields").join(rcfd_tsstore::INDEX_FILE)).unwrap();
+    let store = std::fs::read(dir.join("fields").join(rcfd_io::tsstore::STORE_FILE)).unwrap();
+    let index = std::fs::read(dir.join("fields").join(rcfd_io::tsstore::INDEX_FILE)).unwrap();
     (f834::fnv(&store), f834::fnv(&index))
 }
 
@@ -103,7 +103,7 @@ fn d1_restated_under_the_default() {
     let mut measured = Vec::new();
     for (i, (rel, path)) in f834::shipped("toml").iter().enumerate() {
         let (case, _) = planned(rel, path);
-        if case.tree.get("mesh").ok().is_some_and(|m| m.get("adapt").is_some()) {
+        if case.tree().get("mesh").ok().is_some_and(|m| m.get("adapt").is_some()) {
             continue;
         }
         let (hs, hi) = store_hashes(&case, &tmp.join(format!("run{i}")), false);

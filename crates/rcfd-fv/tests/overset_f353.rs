@@ -15,29 +15,24 @@ use rcfd_fv::overset::{MassMode, OversetCoupling, OversetInfo, OversetSolver};
 use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
 use rcfd_fv::sixdof::patch_force_moment;
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
-use rcfd_linalg::SolveControl;
-use rcfd_mesh::gen::{axis_coords, cylinder_ogrid, expansion_for_end_cell, rectilinear_2d, Grading};
+use rcfd_mesh::gen::{cylinder_ogrid, rectilinear_2d};
 use rcfd_mesh::motion::{moved_mesh, Pose};
 use rcfd_mesh::overset::{compose, CellKind, DonorInterpolation, Overset, OversetSpec};
 use rcfd_mesh::Mesh;
-use std::f64::consts::PI;
 use std::sync::Arc;
 use std::time::Instant;
+
+mod common;
+use common::uniform;
+mod overset_common;
+use overset_common::*;
 
 /// Kinematic viscosity of TR and BF: Re = U D / nu = 40 with U = 1, D = 1.
 const NU: f64 = 0.025;
 /// Time step of TR and BF.
 const DT: f64 = 0.02;
-/// Depth of every 2-D mesh.
-const DEPTH: f64 = 0.1;
 /// `U D L` of TR.
 const UDL: f64 = 0.1;
-/// Solver controls of every set-up (ADR 0219 PS).
-const SOLVE: SolveControl = SolveControl {
-    tol_abs: 1e-15,
-    tol_rel: 1e-12,
-    max_iter: 3000,
-};
 
 /// ADR 0219 PS.
 fn settings(nu: f64) -> PimpleSettings {
@@ -47,9 +42,6 @@ fn settings(nu: f64) -> PimpleSettings {
     s.pressure_solver = SOLVE;
     s
 }
-
-/// Records the failed checks and prints every check.
-struct Checks(Vec<String>);
 
 impl Checks {
     fn new() -> Self {
@@ -90,38 +82,6 @@ impl Checks {
 
 // ---- set-ups (copied from overset_f134.rs) ---------------------------------------------------------------------------
 
-/// Displacement of the cylinder along x (ADR 0219 M10).
-fn displacement(t: f64) -> f64 {
-    if t <= 1.0 {
-        -(0.5 * t - (PI * t).sin() / (2.0 * PI))
-    } else {
-        -(0.5 + (t - 1.0))
-    }
-}
-
-/// Outer radius and grading of an O-grid of `n` radial cells from `r = 0.5` whose cells grow by 1.08 from 0.01 at the wall.
-fn radial(n: usize) -> (f64, Grading) {
-    let q: f64 = 1.08;
-    let len = 0.01 * (q.powi(n as i32) - 1.0) / (q - 1.0);
-    (0.5 + len, Grading::Expansion(q.powi(n as i32 - 1)))
-}
-
-fn bf_mesh() -> Mesh {
-    let (r_out, g) = radial(66);
-    cylinder_ogrid(96, 66, 0.5, r_out, g, DEPTH).unwrap()
-}
-
-/// Nodes from `x0` over `len` in `n` cells, the cell at the far end (`toward_end`) or at `x0` of size `h`.
-fn graded(x0: f64, len: f64, n: usize, h: f64, toward_end: bool) -> Vec<f64> {
-    let r = expansion_for_end_cell(n, len, h).unwrap();
-    let r = if toward_end { r } else { 1.0 / r };
-    axis_coords(n, len, Grading::Expansion(r))
-        .unwrap()
-        .into_iter()
-        .map(|x| x0 + x)
-        .collect()
-}
-
 fn join(parts: &[Vec<f64>]) -> Vec<f64> {
     let mut out: Vec<f64> = Vec::new();
     for p in parts {
@@ -129,10 +89,6 @@ fn join(parts: &[Vec<f64>]) -> Vec<f64> {
         out.extend_from_slice(&p[skip..]);
     }
     out
-}
-
-fn uniform(x0: f64, len: f64, n: usize) -> Vec<f64> {
-    (0..=n).map(|i| x0 + len * i as f64 / n as f64).collect()
 }
 
 /// TR's background (20,350 cells) and component (the inner 30 layers of BF, 2880 cells) as an overset.
@@ -174,10 +130,10 @@ fn tr_new_on(ov: Overset) -> OversetSolver {
     let geom = geometry_at(&ov, &pose);
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
     for name in ["xmin", "ymin", "ymax", "c_cylinder"] {
-        u.set_bc(&geom, name, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, name, FixedValue::vector([0.0; 3])).unwrap();
     }
     let mut p = ScalarField::uniform("p", &geom, 0.0);
-    p.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(&geom, "xmax", FixedValue::scalar(0.0)).unwrap();
     OversetSolver::new(
         geom,
         u,
@@ -201,15 +157,6 @@ fn tr_quadratic() -> OversetSolver {
     tr_new_on(ov)
 }
 
-fn walls_tr() -> Vec<String> {
-    vec!["c_cylinder".to_string()]
-}
-
-/// Net flux through a patch.
-fn patch_flux(geom: &FvGeometry, phi: &[f64], patch: &str) -> f64 {
-    geom.mesh.patch(patch).unwrap().faces().map(|f| phi[f]).sum()
-}
-
 fn force_x(geom: &FvGeometry, u: &VectorField, p: &ScalarField, patch: &str, centre: Vec3) -> f64 {
     patch_force_moment(geom, u, p, 1.0, NU, &[patch.to_string()], centre)
         .unwrap()
@@ -222,7 +169,7 @@ fn bf_new() -> (PimpleSolver, Mesh) {
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh0.clone())).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
     for name in ["cylinder", "farfield"] {
-        u.set_bc(&geom, name, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, name, FixedValue::vector([0.0; 3])).unwrap();
     }
     let p = ScalarField::uniform("p", &geom, 0.0);
     (PimpleSolver::new(geom, u, p, settings(NU)), mesh0)

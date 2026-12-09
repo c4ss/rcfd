@@ -1,15 +1,7 @@
-// F-817: the item of this spec, by the commit that added it (853ebddd, 2026-11-17).
-// F-817b (G9, power): the Studio draws on demand. At rest (after a key, a scrub, data or an animation has settled) the
+// The item of this spec, by the commit that added it (853ebddd, 2026-11-17).
+// The Studio draws on demand. At rest (after a key, a scrub, data or an animation has settled) the
 // page asks for no animation frames, or only a few; while the user interacts, frames are drawn as before (P7 and P8
 // are the bench's, scripts/measure-field.mjs).
-//
-// The counter wraps the page's requestAnimationFrame and counts the callbacks that run (a request cancelled before its
-// frame does not count). The limit is registered before anything is measured. Surfaces at rest: the start page, the
-// project home, the Runs view, and the run workspace with a field shown after one orbit key and after one scrub step.
-// The counts, the callers of the requests and the limit go to test-results-visual/f817b/idle-frames.json.
-//
-// Before F-817b three.js's WebGPURenderer ran its own frame loop for ever once it had drawn (three's `Animation`,
-// started by `render()`): one loop per field canvas and per plot, at the display's rate.
 import { expect, test, type Page } from '@playwright/test';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';

@@ -1,4 +1,4 @@
-/* The command palette (F-831): a floating overlay of the system, so it takes the one lift DESIGN.md gives overlays (the
+/* The command palette: a floating overlay of the system, so it takes the one lift DESIGN.md gives overlays (the
    popover lift with a 1px ink edge) and nothing else. Square, white ground, ink rules for structure and silver hairlines
    inside, Archivo with tabular figures; the focused command is the selected-row wash boxed by an inset orange focus
    line. No scrim: the workspace stays as it is behind it. Every value is a token (design/tokens.css). */

@@ -7,7 +7,7 @@ library, server or test code of F-339 was written and no file of the repository 
 the end; nothing above them is changed afterwards.
 
 It answers the brief `docs/adr/briefs/f339-mcp-uq-sobol-tools.md` ([the file](briefs/f339-mcp-uq-sobol-tools.md)) and
-follows [docs/process/agent-rules.md](../process/agent-rules.md), version 5. Branch `f339-mcp-uq-sobol-tools` from main
+follows docs/process/agent-rules.md, version 5. Branch `f339-mcp-uq-sobol-tools` from main
 fcc84a84, scratch `w49i-work/f339-mcp-uq-sobol-tools-scratch`.
 
 ## What is asked
@@ -22,7 +22,7 @@ first; **a2** inside the sandbox; **a3** with the ledger; **a4** the tools-list 
 The item comes from question 2 of [ADR 0240](0240-f268-registration-sobol-sensitivity-indices.md). The maintainer's answer
 of 2026-11-18 (written into ADR 0240 by the lead) puts the golden edit under the class rule of rule 3: an edit that only
 adds entries is reported by the agent as an "additive golden edit" with its diff and re-recorded by the lead
-([docs/process/lead-process.md](../process/lead-process.md), "Golden files"). This branch edits no golden.
+(docs/process/lead-process.md, "Golden files"). This branch edits no golden.
 
 ## What was read
 

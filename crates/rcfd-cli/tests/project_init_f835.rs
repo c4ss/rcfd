@@ -1,7 +1,7 @@
 //! ADR 0731 P2 (F-835): `rcfd project init <dir> [--name <name>]`. P-T1 a new folder, P-T2 a folder that already holds a
 //! manifest, P-T3 a file and bad names, P-T4 the default name, and Q3 (a) a folder that holds other files.
 
-use rcfd_project::Project;
+use rcfd_workspace::project::Project;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -53,7 +53,7 @@ fn p_t1_init_makes_a_project_like_project_create() {
     assert_eq!(out.lines().count(), 1, "one JSON line: {out}");
     let v: Value = serde_json::from_str(out.trim()).unwrap();
     let p = Project::open(&dir).unwrap();
-    for d in rcfd_project::project::DIRS {
+    for d in rcfd_workspace::project::project::DIRS {
         assert!(dir.join(d).is_dir(), "{d} missing");
     }
     let m = p.manifest();

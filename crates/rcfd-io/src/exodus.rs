@@ -1,4 +1,4 @@
-//! Exodus II reader for files in netCDF classic and 64-bit-offset form (F-1036, ADR 0951).
+//! Exodus II reader for files in netCDF classic and 64-bit-offset form.
 //!
 //! The netCDF layer follows the netCDF classic format specification (Unidata, "File Format Specifications", "The Format in
 //! Detail" and "Notes on Computing File Offsets"; the 64-bit offset form differs only in the version byte and the width
@@ -92,7 +92,7 @@ pub fn read_bytes(data: &[u8]) -> Result<Mesh> {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// netCDF classic and 64-bit offset (ADR 0951 D1).
+// netCDF classic and 64-bit offset.
 
 const NC_DIMENSION: u32 = 0x0A;
 const NC_VARIABLE: u32 = 0x0B;
@@ -418,7 +418,7 @@ fn att_text(v: &Var, name: &str) -> Option<String> {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// The Exodus II mapping (ADR 0951 D2 to D5).
+// The Exodus II mapping.
 
 // The HDF5 signature at byte 0, 512, 1024, 2048, ... (HDF5 File Format Specification, section II.A).
 fn has_hdf5_signature(data: &[u8]) -> bool {
@@ -432,7 +432,7 @@ fn has_hdf5_signature(data: &[u8]) -> bool {
     false
 }
 
-/// The linear element of an `elem_type` and a node count (ADR 0951 D4), or `None`.
+/// The linear element of an `elem_type` and a node count, or `None`.
 pub fn element_shape(elem_type: &str, nodes: usize) -> Option<&'static str> {
     let head: String = elem_type.chars().take(3).collect::<String>().to_ascii_uppercase();
     match (head.as_str(), nodes) {
@@ -490,7 +490,7 @@ struct Element {
     nodes: Vec<usize>,
 }
 
-/// Read an Exodus II file from its bytes, with the report (ADR 0951).
+/// Read an Exodus II file from its bytes, with the report.
 pub fn read_bytes_with_report(data: &[u8]) -> Result<(Mesh, ExodusReport)> {
     if has_hdf5_signature(data) {
         return bad(
@@ -616,7 +616,7 @@ pub fn read_bytes_with_report(data: &[u8]) -> Result<(Mesh, ExodusReport)> {
         return bad("no elements in any block");
     }
 
-    // points renumbered in order of first use by the elements, as the Gmsh reader does (ADR 0951 D5)
+    // points renumbered in order of first use by the elements, as the Gmsh reader does
     let mut remap = vec![usize::MAX; num_nodes];
     let mut points: Vec<Vec3> = Vec::new();
     let mut cells = Vec::with_capacity(elements.len());
@@ -764,7 +764,7 @@ pub fn read_bytes_with_report(data: &[u8]) -> Result<(Mesh, ExodusReport)> {
 mod tests {
     use super::*;
 
-    /// ADR 0951 U1: each side of Table 4.2 (TETRA 4, HEX 6) is, as a node set, one face of `cell_face_template`, one to
+    /// Each side of Table 4.2 (TETRA 4, HEX 6) is, as a node set, one face of `cell_face_template`, one to
     /// one.
     #[test]
     fn side_table_is_the_cell_faces() {

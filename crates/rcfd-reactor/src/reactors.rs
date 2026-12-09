@@ -96,6 +96,10 @@ impl Trajectory {
     }
 
     /// Final state.
+    #[allow(
+        clippy::expect_used,
+        reason = "each expect states an invariant established earlier in this function"
+    )]
     pub fn last(&self) -> &[f64] {
         self.state.last().expect("non-empty trajectory")
     }
@@ -446,18 +450,11 @@ pub fn run_plug_flow(
     let mut state0 = y0.to_vec();
     state0.push(0.0);
     let mut rhs = |_x: f64, y: &[f64], f: &mut [f64]| {
-        batch_rhs(
-            mech,
-            BatchKind::ConstantPressure,
-            energy,
-            p,
-            &y[..ns + 1],
-            &mut f[..ns + 1],
-        );
+        batch_rhs(mech, BatchKind::ConstantPressure, energy, p, &y[..=ns], &mut f[..=ns]);
         let yk: Vec<f64> = y[1..=ns].iter().map(|v| clip(*v)).collect();
         let rho = p * mech.mean_w(&yk) / (R_GAS * y[0]);
         let dtdx = rho / mdot_flux; // dt/dx = 1/u
-        for v in f[..ns + 1].iter_mut() {
+        for v in &mut f[..=ns] {
             *v *= dtdx;
         }
         f[ns + 1] = dtdx;

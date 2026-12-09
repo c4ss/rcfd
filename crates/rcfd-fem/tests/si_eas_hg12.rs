@@ -7,10 +7,12 @@
 //! NC-L) and the plain element as the positive control (PC1). The helpers are copies of those of `si_eas_hg11.rs` and
 //! `si_eas_hg3.rs` (existing tests are not edited). Every aggregated value is required finite before it is compared.
 
+mod common;
+use common::{element_coords, nodes_where, with_formulation};
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::constraint::{prescribed_equations, reduce};
-use rcfd_fem::element::{element_for, ElementState};
+use rcfd_fem::element::ElementState;
 use rcfd_fem::material::{HyperelasticEnergy, PointContext};
 use rcfd_fem::nl_incompatible::{
     condensed_force_and_tangent, enhanced_force_and_tangent_with, modes_and_strains_with, IncompatibleStabilisation,
@@ -20,7 +22,7 @@ use rcfd_fem::nonlinear::{
     NonlinearResult, StepControl,
 };
 use rcfd_fem::solve::DirectFactor;
-use rcfd_fem::{BlockProperty, Constraint, ElementKind, Material, SolidFormulation, SolidMesh, SolidModel};
+use rcfd_fem::{Constraint, ElementKind, Material, SolidFormulation, SolidMesh, SolidModel};
 use rcfd_linalg::eigen::{lowest_eigenpairs, symmetric_eigen, Factorisation, GeneralizedEigen, Shift, SubspaceOptions};
 use rcfd_linalg::skyline::{PivotRule, SkylineError};
 use rcfd_linalg::sparse_chol::{SparseOptions, SparseOrdering, SupernodalAnalysis, SupernodalLdlt};
@@ -84,10 +86,6 @@ impl Checks {
     fn finish(self) {
         assert!(self.0.is_empty(), "missed: {:#?}", self.0);
     }
-}
-
-fn element_coords(mesh: &SolidMesh, e: usize) -> Vec<Vec3> {
-    mesh.element_nodes(e).iter().map(|&n| mesh.nodes()[n]).collect()
 }
 
 /// The element unknowns of `u` (node-major, three per node).
@@ -193,13 +191,6 @@ const W: Opts = Opts {
 
 const SUPERNODAL: DirectFactor = DirectFactor::SupernodalNestedDissection;
 
-fn with_formulation(mut mesh: SolidMesh, f: SolidFormulation) -> SolidMesh {
-    if f != SolidFormulation::Full {
-        mesh.set_block_property(0, BlockProperty::solid(f)).unwrap();
-    }
-    mesh
-}
-
 fn model_of(mesh: SolidMesh, kind: Kind, opts: Opts) -> SolidModel {
     let mut m = SolidModel::new(with_formulation(mesh, kind.formulation));
     m.set_incompatible_stabilisation(kind.rule);
@@ -214,15 +205,6 @@ fn model_of(mesh: SolidMesh, kind: Kind, opts: Opts) -> SolidModel {
 
 const DELTA: f64 = 0.1;
 const TOL: f64 = 1e-9;
-
-fn nodes_where(mesh: &SolidMesh, set: &str, keep: impl Fn(&Vec3) -> bool) -> Vec<usize> {
-    mesh.node_set(set)
-        .unwrap()
-        .iter()
-        .copied()
-        .filter(|&n| keep(&mesh.nodes()[n]))
-        .collect()
-}
 
 /// The punch, corner and edge-row sets (by coordinates).
 fn add_sets(mesh: &mut SolidMesh) {
@@ -617,7 +599,7 @@ fn laplacian_sparse(m: &SolidModel, free: &[usize]) -> CsrMatrix {
     for (i, &e) in free.iter().enumerate() {
         pos[e] = i;
     }
-    let el = element_for(ElementKind::Hex8);
+    let el = ElementKind::Hex8;
     let dofs = m.dof_map();
     let mut t = Vec::new();
     for e in 0..m.mesh().n_elements() {

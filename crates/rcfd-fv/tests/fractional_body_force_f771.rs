@@ -11,7 +11,7 @@ use rcfd_fv::bc::FixedValue;
 use rcfd_fv::convection::{face_flux, ConvScheme};
 use rcfd_fv::gradient::green_gauss;
 use rcfd_fv::pimple::fractional::FractionalSettings;
-use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
+use rcfd_fv::pimple::{Algorithm, PimpleSettings, PimpleSolver};
 use rcfd_fv::pressure::{apply_body_force_wall_gradient, boundary_values_pbc, divergence, pressure_bc};
 use rcfd_fv::simple::BodyForce;
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
@@ -192,24 +192,24 @@ struct Frac {
 fn frac_settings(o: Frac) -> PimpleSettings {
     let mut s = PimpleSettings::piso(NU);
     s.convection = ConvScheme::Central;
-    s.n_outer = 1;
+    set_n_outer(&mut s, 1);
     s.n_correctors = 2;
     s.momentum_solver = TIGHT;
     s.pressure_solver = TIGHT;
     s.ddt_correction = true;
     s.non_orth_correctors = 0;
-    s.fractional = Some(FractionalSettings::default());
-    s.fractional_step_consistent = o.twin;
-    s.fractional_periodic_implicit = o.twin;
-    s.coupled_ddt_correction = o.opt;
-    s.fractional_body_force = o.body;
+    s.algorithm = Algorithm::Fractional(FractionalSettings::default());
+    s.fractional_options.step_consistent = o.twin;
+    s.fractional_options.periodic_implicit = o.twin;
+    s.coupled.ddt_correction = o.opt;
+    s.fractional_options.body_force = o.body;
     s
 }
 
 fn walled_u(g: &Arc<FvGeometry>, f: impl Fn(Vec3) -> Vec3) -> VectorField {
     let mut u = VectorField::from_fn("U", g, f);
     for w in WALLS {
-        u.set_bc(g, w, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(g, w, FixedValue::vector([0.0; 3])).unwrap();
     }
     u
 }
@@ -657,7 +657,7 @@ fn fractional_start_up_channel_with_the_implicit_partner() {
         twin: false,
         body: true,
     });
-    s.fractional_periodic_implicit = true;
+    s.fractional_options.periodic_implicit = true;
     s.p_ref = (0, p0(g.mesh.cell_centres()[0]));
     let mut sa = PimpleSolver::new(g.clone(), u, p, s);
     sa.body_force = Some(BodyForce::uniform(&g, [FX, GY, 0.0]));
@@ -772,9 +772,19 @@ fn fractional_body_force_no_ops() {
 fn fractional_body_force_refuses_the_chorin_form() {
     let g = geom_of(mesh(0.0));
     let mut sv = noop_solver(&g, true, true);
-    sv.settings.fractional = Some(FractionalSettings {
+    sv.settings.algorithm = Algorithm::Fractional(FractionalSettings {
         incremental: false,
         kim_moin: true,
     });
     sv.step(DT);
+}
+
+/// `n` outer iterations per step with the relaxation of the settings (`n = 1` is the PISO step).
+fn set_n_outer(s: &mut PimpleSettings, n: usize) {
+    let (alpha_u, alpha_p) = s.algorithm.relaxation();
+    s.algorithm = Algorithm::Pimple {
+        n_outer: n,
+        alpha_u,
+        alpha_p,
+    };
 }

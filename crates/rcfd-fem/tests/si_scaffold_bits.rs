@@ -3,6 +3,8 @@
 //! This file uses only the API of main ee449e26: it was run on a `git archive` copy of that commit before any library code
 //! of F-388, and the digests it printed are the constants of `MAIN`. After the change it runs in the tree and compares.
 
+mod common;
+use common::steel;
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::assemble::stiffness;
 use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10, BOX_FACES};
@@ -10,7 +12,7 @@ use rcfd_fem::constraint::Prescribed;
 use rcfd_fem::modal::{modal_analysis, ModalOptions};
 use rcfd_fem::recover::{nodal_average, IntegrationPointField};
 use rcfd_fem::solve::{solve_static_with, CgPreconditioner, StaticOptions, StaticSolver};
-use rcfd_fem::{Constraint, Load, Material, SolidMesh, SolidModel};
+use rcfd_fem::{Constraint, Load, SolidMesh, SolidModel};
 
 /// FNV-1a 64 over the count and the `to_bits()` of each value, little-endian bytes.
 fn digest<I: IntoIterator<Item = f64>>(values: I) -> u64 {
@@ -36,10 +38,6 @@ fn digest<I: IntoIterator<Item = f64>>(values: I) -> u64 {
 
 fn digest_usize(values: &[usize]) -> u64 {
     digest(values.iter().map(|&v| f64::from_bits(v as u64)))
-}
-
-fn steel() -> Material {
-    Material::isotropic_elastic(2.0e11, 0.3, 7850.0, 0.0).unwrap()
 }
 
 fn model_of(mesh: SolidMesh) -> SolidModel {
@@ -142,7 +140,7 @@ fn all_digests() -> Vec<(String, u64)> {
         );
         let field = IntegrationPointField::from_result(&model, &r).unwrap();
         push(format!("{name} stress"), digest(flat6(field.stress())));
-        let k = stiffness(&model).unwrap();
+        let k = stiffness(&model, None).unwrap();
         push(
             format!("K {name} pattern"),
             digest_usize(&k.row_ptr) ^ digest_usize(&k.col).rotate_left(1),
@@ -179,7 +177,7 @@ fn all_digests() -> Vec<(String, u64)> {
             digest(nodal.iter().flat_map(|s| s.unwrap_or([f64::NAN; 6]))),
         );
     }
-    let k = stiffness(&c).unwrap();
+    let k = stiffness(&c, None).unwrap();
     push(
         "K C pattern".into(),
         digest_usize(&k.row_ptr) ^ digest_usize(&k.col).rotate_left(1),

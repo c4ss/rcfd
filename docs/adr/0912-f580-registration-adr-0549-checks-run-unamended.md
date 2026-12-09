@@ -7,7 +7,7 @@ the addenda at the end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f580-creep-bbar-unamended.md` ([the brief](briefs/f580-creep-bbar-unamended.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f580-creep-bbar-unamended`, at
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f580-creep-bbar-unamended`, at
 the brief's commit 8c1ff2d9 (equal to `origin/main` as seen in the worktree when this was written). Scratch folder
 `E:/projects/cfd/w49i-work/f580-creep-bbar-unamended-scratch`. This is a further registration of roadmap item F-580; its
 parent is [ADR 0549](0549-f580-registration-creep-on-the-b-bar-hex8-against-a-finite-strain-reference.md), whose checks it
@@ -54,7 +54,7 @@ and the F-580 section (lines 1550 to 1898); in `crates/rcfd-fem/tests/si_fbar_bo
 `point_time_factor` at line 115 from `update` at line 328) and `return_map` (from line 197, the residual and its derivative
 at lines 248 and 249, reached from `update` at lines 330 to 342); the mutation scripts of ADR 0549 and ADR 0563
 (`w49i-work/f580-scratch/mutate.py`, `w49i-work/f636-scratch/mutate.py`, for the texts of the mutations; read, not run);
-the classes of [the tolerance table](../process/tolerances.md); the check of registrations in `scripts/process_report.py`
+the classes of the tolerance table; the check of registrations in `scripts/process_report.py`
 (`sec_r`); the list of committed `*.mutation.patch` files under `crates/rcfd-fem/tests/` (none for `si_fbar.rs` or
 `si_fbar_bore.rs`).
 

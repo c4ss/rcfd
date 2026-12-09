@@ -1,4 +1,4 @@
-//! Transfer of cell-centred fields from one mesh to another (F-115).
+//! Transfer of cell-centred fields from one mesh to another.
 //!
 //! Each target cell takes the nearest source cell centre (bucket search) and extrapolates with
 //! the least-squares gradient of that source cell, `phi = phi_c + grad(phi)_c . (x - x_c)`; the
@@ -29,6 +29,7 @@ pub enum InterpMode {
 
 impl InterpMode {
     /// Parse `conservative` / `nonconservative` (also `non-conservative`).
+    #[must_use]
     pub fn parse(s: &str) -> Option<Self> {
         match s.to_ascii_lowercase().replace(['-', '_'], "").as_str() {
             "conservative" => Some(InterpMode::Conservative),
@@ -56,7 +57,7 @@ impl Buckets {
             }
         }
         let ext: Vec<f64> = (0..3).map(|k| hi[k] - lo[k]).collect();
-        let maxe = ext.iter().cloned().fold(0.0, f64::max).max(1e-300);
+        let maxe = ext.iter().copied().fold(0.0, f64::max).max(1e-300);
         // dimension count: axes whose extent is non-negligible
         let live: Vec<usize> = (0..3).filter(|&k| ext[k] > 1e-9 * maxe).collect();
         let vol: f64 = live.iter().map(|&k| ext[k]).product::<f64>().max(1e-300);
@@ -175,6 +176,10 @@ fn inv3(m: [[f64; 3]; 3]) -> [[f64; 3]; 3] {
 
 impl<'a> Interpolator<'a> {
     /// Build the mapping from `src` cells to `tgt` cells.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn new(src: &'a Mesh, tgt: &'a Mesh) -> Result<Self> {
         if src.n_cells() == 0 || tgt.n_cells() == 0 {
             return Err(Error::Mesh("interpolation needs non-empty meshes".into()));
@@ -212,11 +217,16 @@ impl<'a> Interpolator<'a> {
     }
 
     /// Source cell used for each target cell.
+    #[must_use]
     pub fn nearest_cells(&self) -> &[usize] {
         &self.nearest
     }
 
     /// Interpolate one cell field.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn scalar(&self, values: &[f64], mode: InterpMode) -> Result<Vec<f64>> {
         if values.len() != self.src.n_cells() {
             return Err(Error::Mesh(format!(
@@ -267,6 +277,10 @@ impl<'a> Interpolator<'a> {
     }
 
     /// Interpolate a vector field component by component.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn vector(&self, values: &[Vec3], mode: InterpMode) -> Result<Vec<Vec3>> {
         let mut comps = Vec::with_capacity(3);
         for k in 0..3 {

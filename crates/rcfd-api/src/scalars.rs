@@ -15,6 +15,8 @@
 
 use crate::case::{Case, Diagnostic};
 use crate::exprs;
+use crate::sim::{get_b, get_f, get_s};
+use crate::spec::Algorithm;
 use crate::zone_sources::{ZoneSources, ZoneTerms};
 use rcfd_core::expr::Compiled;
 use rcfd_core::{Dimension, Error, Result};
@@ -50,7 +52,7 @@ pub(crate) fn balance_of(case: &Case) -> String {
     let names = section_names(case, "species");
     names
         .iter()
-        .find(|n| gb(case, &format!("species.{n}.remainder")))
+        .find(|n| get_b(case, &format!("species.{n}.remainder")))
         .cloned()
         .or_else(|| names.last().cloned())
         .unwrap_or_default()
@@ -58,24 +60,8 @@ pub(crate) fn balance_of(case: &Case) -> String {
 
 const SECTIONS: [&str; 2] = ["scalars", "species"];
 
-fn gf(c: &Case, p: &str) -> f64 {
-    c.tree.get(p).ok().and_then(|v| v.as_f64()).unwrap_or(0.0)
-}
-
-fn gs(c: &Case, p: &str) -> String {
-    c.tree
-        .get(p)
-        .ok()
-        .and_then(|v| v.as_str().map(String::from))
-        .unwrap_or_default()
-}
-
-fn gb(c: &Case, p: &str) -> bool {
-    c.tree.get(p).ok().and_then(|v| v.as_bool()).unwrap_or(false)
-}
-
 fn section_names(case: &Case, section: &str) -> Vec<String> {
-    case.tree.names(section).unwrap_or_default()
+    case.tree().names(section).unwrap_or_default()
 }
 
 /// Is any passive scalar or species configured?
@@ -96,11 +82,11 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     if !enabled(case) {
         return out;
     }
-    let alg = gs(case, "solver.algorithm");
-    let steady = matches!(alg.as_str(), "simple" | "simplec" | "coupled");
-    let transient = matches!(alg.as_str(), "piso" | "pimple");
+    let alg = case.spec().algorithm;
+    let steady = matches!(alg, Algorithm::Simple | Algorithm::Simplec | Algorithm::Coupled);
+    let transient = matches!(alg, Algorithm::Piso | Algorithm::Pimple);
     let mut extra: Vec<Diagnostic> = Vec::new();
-    let nu = gf(case, "physics.nu");
+    let nu = get_f(case, "physics.nu");
     let mut seen: Vec<String> = Vec::new();
     for section in SECTIONS {
         let names = section_names(case, section);
@@ -119,7 +105,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
                 );
             }
             seen.push(n.clone());
-            let (d, sc) = (gf(case, &p("diffusivity")), gf(case, &p("schmidt")));
+            let (d, sc) = (get_f(case, &p("diffusivity")), get_f(case, &p("schmidt")));
             if section == "species" && *n == balance_of(case) {
                 // the balance species is closed by difference and needs no transport data
                 continue;
@@ -128,7 +114,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
             if section == "scalars" {
                 extra.extend(check_user_equation(case, n, &eq));
             }
-            let has_dexpr = !gs(case, &p("diffusivity_expression")).trim().is_empty();
+            let has_dexpr = !get_s(case, &p("diffusivity_expression")).trim().is_empty();
             if eq != "algebraic" {
                 if has_dexpr {
                     if sc > 0.0 {
@@ -154,20 +140,20 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
                     bad(p("schmidt"), "must not be negative".into());
                 }
             }
-            let relax = gf(case, &p("relax"));
+            let relax = get_f(case, &p("relax"));
             if !(relax > 0.0 && relax <= 1.0) {
                 bad(p("relax"), "the relaxation factor must be in (0, 1]".into());
             }
             if eq == "algebraic" {
-                for b in case.tree.names(&p("boundaries")).unwrap_or_default() {
+                for b in case.tree().names(&p("boundaries")).unwrap_or_default() {
                     bad(
                         p(&format!("boundaries.{b}")),
                         "an algebraic variable is evaluated from its expression and has no boundary conditions".into(),
                     );
                 }
             }
-            for b in case.tree.names(&p("boundaries")).unwrap_or_default() {
-                let t = gs(case, &p(&format!("boundaries.{b}.type")));
+            for b in case.tree().names(&p("boundaries")).unwrap_or_default() {
+                let t = get_s(case, &p(&format!("boundaries.{b}.type")));
                 if !matches!(t.as_str(), "zero_gradient" | "fixed" | "gradient") {
                     bad(
                         p(&format!("boundaries.{b}.type")),
@@ -188,7 +174,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
         }
         let flagged: Vec<&String> = names
             .iter()
-            .filter(|n| gb(case, &format!("species.{n}.remainder")))
+            .filter(|n| get_b(case, &format!("species.{n}.remainder")))
             .collect();
         if flagged.len() > 1 {
             bad(
@@ -202,7 +188,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
             .unwrap_or_else(|| names.last().cloned().unwrap_or_default());
         let transported: Vec<&String> = names.iter().filter(|n| **n != balance).collect();
         for b in case
-            .tree
+            .tree()
             .names(&format!("species.{balance}.boundaries"))
             .unwrap_or_default()
         {
@@ -211,7 +197,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
                 "the balance species is closed by difference; set the boundary conditions of the other species".into(),
             );
         }
-        let init: f64 = names.iter().map(|n| gf(case, &format!("species.{n}.initial"))).sum();
+        let init: f64 = names.iter().map(|n| get_f(case, &format!("species.{n}.initial"))).sum();
         if (init - 1.0).abs() > 1e-9 {
             bad(
                 format!("species.{balance}.initial"),
@@ -221,7 +207,11 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
         // patches where every transported species is fixed: the balance species is 1 - sum
         let mut patches: Vec<String> = Vec::new();
         for t in &transported {
-            for b in case.tree.names(&format!("species.{t}.boundaries")).unwrap_or_default() {
+            for b in case
+                .tree()
+                .names(&format!("species.{t}.boundaries"))
+                .unwrap_or_default()
+            {
                 if !patches.contains(&b) {
                     patches.push(b);
                 }
@@ -230,11 +220,11 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
         for b in patches {
             let fixed: Vec<f64> = transported
                 .iter()
-                .filter(|t| gs(case, &format!("species.{t}.boundaries.{b}.type")) == "fixed")
-                .map(|t| gf(case, &format!("species.{t}.boundaries.{b}.value")))
+                .filter(|t| get_s(case, &format!("species.{t}.boundaries.{b}.type")) == "fixed")
+                .map(|t| get_f(case, &format!("species.{t}.boundaries.{b}.value")))
                 .collect();
             let has_expr = transported.iter().any(|t| {
-                !gs(case, &format!("species.{t}.boundaries.{b}.value_expression"))
+                !get_s(case, &format!("species.{t}.boundaries.{b}.value_expression"))
                     .trim()
                     .is_empty()
             });
@@ -266,7 +256,7 @@ fn equation_of(case: &Case, section: &str, name: &str) -> String {
     if section != "scalars" {
         return "transport".into();
     }
-    let e = gs(case, &format!("scalars.{name}.equation"));
+    let e = get_s(case, &format!("scalars.{name}.equation"));
     if e.is_empty() {
         "transport".into()
     } else {
@@ -286,7 +276,7 @@ fn algebraic_context(case: &Case, name: &str) -> (rcfd_core::expr::Context, Vec<
     let mut ctx = exprs::spatial_context(case);
     let mut syms = Vec::new();
     if case
-        .tree
+        .tree()
         .get("energy.enabled")
         .ok()
         .and_then(|v| v.as_bool())
@@ -329,7 +319,7 @@ fn check_user_equation(case: &Case, name: &str, eq: &str) -> Vec<Diagnostic> {
             out.extend(e);
         }
     }
-    let expr = gs(case, &p("expression"));
+    let expr = get_s(case, &p("expression"));
     if eq == "algebraic" {
         if expr.trim().is_empty() {
             out.push(Diagnostic {
@@ -397,22 +387,16 @@ pub struct ScalarState {
     balance: String,
 }
 
-fn boundary_condition(
-    case: &Case,
-    geom: &FvGeometry,
-    patch: &str,
-    path: &str,
-    errs: &mut Vec<Diagnostic>,
-) -> Box<dyn Bc> {
-    let v = gf(case, &format!("{path}.value"));
-    match gs(case, &format!("{path}.type")).as_str() {
+fn boundary_condition(case: &Case, geom: &FvGeometry, patch: &str, path: &str, errs: &mut Vec<Diagnostic>) -> Bc {
+    let v = get_f(case, &format!("{path}.value"));
+    match get_s(case, &format!("{path}.type")).as_str() {
         "fixed" => {
             let ctx = exprs::spatial_context(case);
             let expr_path = format!("{path}.value_expression");
             match exprs::compile_bc(case, &expr_path, Dimension::NONE, &ctx) {
                 Ok(Some(c)) => {
                     let Some(p) = geom.mesh.patch(patch) else {
-                        return Box::new(ZeroGradient);
+                        return ZeroGradient.into();
                     };
                     let cf = geom.mesh.face_centres();
                     let vals: Vec<[f64; 3]> = p
@@ -426,17 +410,17 @@ fn boundary_condition(
                             message: exprs::NONFINITE_BC.into(),
                         });
                     }
-                    Box::new(FixedValue(Profile::PerFace(vals)))
+                    FixedValue(Profile::PerFace(vals)).into()
                 }
-                Ok(None) => Box::new(FixedValue::scalar(v)),
+                Ok(None) => FixedValue::scalar(v).into(),
                 Err(e) => {
                     errs.extend(e);
-                    Box::new(ZeroGradient)
+                    ZeroGradient.into()
                 }
             }
         }
-        "gradient" => Box::new(FixedGradient(Profile::scalar(v))),
-        _ => Box::new(ZeroGradient),
+        "gradient" => FixedGradient(Profile::scalar(v)).into(),
+        _ => ZeroGradient.into(),
     }
 }
 
@@ -455,7 +439,7 @@ fn make(
     let ctx = exprs::spatial_context(case);
     let n_cells = geom.n_cells();
     let cc = geom.mesh.cell_centres();
-    let mut field = ScalarField::uniform(name, geom, gf(case, &p("initial")));
+    let mut field = ScalarField::uniform(name, geom, get_f(case, &p("initial")));
     if section == "scalars" {
         match crate::zone_sources::compile_any(case, &p("initial_expression"), &[Dimension::NONE], &ctx) {
             Ok(Some(c)) => {
@@ -475,7 +459,7 @@ fn make(
         }
     }
     if with_bcs && eq != "algebraic" {
-        for b in case.tree.names(&p("boundaries")).unwrap_or_default() {
+        for b in case.tree().names(&p("boundaries")).unwrap_or_default() {
             if geom.mesh.patch(&b).is_none() {
                 let known: Vec<&str> = geom.mesh.patches().iter().map(|q| q.name.as_str()).collect();
                 errs.push(Diagnostic {
@@ -489,18 +473,18 @@ fn make(
             let _ = field.set_bc(geom, &b, bc);
         }
     }
-    let schmidt = gf(case, &p("schmidt"));
+    let schmidt = get_f(case, &p("schmidt"));
     let d = if schmidt > 0.0 {
         nu / schmidt
     } else {
-        gf(case, &p("diffusivity"))
+        get_f(case, &p("diffusivity"))
     };
     let mut t = ScalarTransport::new(geom.clone(), field, d);
     t.convection = scheme;
     // ADR 0190 K4: the gradient options of the diffusion term (None without the keys)
     t.gradient = crate::sim::gradient_options(case);
-    t.relax = gf(case, &p("relax"));
-    let src = gf(case, &p("source"));
+    t.relax = get_f(case, &p("relax"));
+    let src = get_f(case, &p("source"));
     if src != 0.0 {
         t.source = Some(vec![src; n_cells]);
     }
@@ -651,7 +635,7 @@ impl ScalarState {
         let names = section_names(case, "species");
         let balance = names
             .iter()
-            .find(|n| gb(case, &format!("species.{n}.remainder")))
+            .find(|n| get_b(case, &format!("species.{n}.remainder")))
             .cloned()
             .or_else(|| names.last().cloned())
             .unwrap_or_default();

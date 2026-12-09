@@ -1,6 +1,6 @@
 //! ADR 0225 (F-300), case-tree checks of the transient RANS follow-ups of F-294.
 //!
-//! Part A: T1 `rcfd_turb::supports_transient` against what the case tree accepts on `pimple` (with the precondition T1-0 and the
+//! Part A: T1 `rcfd_fv::turb::supports_transient` against what the case tree accepts on `pimple` (with the precondition T1-0 and the
 //! negative control T1N, main's answer), T1p the `piso` statement of its doc, S1c the corrected scope of ADR 0210 S1 (its cases
 //! with `periodic_seam.diffusivity = "pair"` accepted, ADR 0212 R1'). Part B (ADR 0199 amendment 4): S3' the time order of
 //! transient SST from the start that meets the walls, and its negative control S3'N. Part C: T3 the smooth wall eddy viscosity
@@ -10,12 +10,12 @@
 
 use rcfd_api::case::Case;
 use rcfd_api::sim::Simulation;
+use rcfd_fv::turb::{
+    DesMode, KEpsilonVariant, MixingProfile, ModelContext, ModelKind, SLimiter, SaWallMode, TurbulenceModel,
+    WallConstants, WallNutLaw, WallTreatment,
+};
 use rcfd_fv::FvGeometry;
 use rcfd_mesh::gen::box_2d;
-use rcfd_turb::{
-    create_model, KEpsilonVariant, MixingProfile, ModelContext, SLimiter, SaWallMode, TurbulenceModel, WallConstants,
-    WallTreatment,
-};
 use std::sync::Arc;
 
 /// Paths of the diagnostics of a case: parse errors, then static errors, then the errors of `Simulation::new`.
@@ -234,10 +234,14 @@ epsilon_initial = 1.0
 const PLUGIN: &str = "f300_plugin";
 
 fn register_plugin() {
-    rcfd_turb::register_model(
+    rcfd_fv::turb::register_model(
         PLUGIN,
         "ADR 0225 T1: a test plug-in (the k-epsilon model behind a plug-in key)",
-        Arc::new(|c| Ok(Box::new(rcfd_turb::model::KEpsilonModel::new(c)?) as Box<dyn TurbulenceModel>)),
+        Arc::new(|c| {
+            Ok(TurbulenceModel::KEpsilon(Box::new(rcfd_fv::turb::KEpsilonModel::new(
+                c,
+            )?)))
+        }),
     );
 }
 
@@ -279,7 +283,7 @@ fn main_answer(key: &str) -> bool {
 #[test]
 fn t1_supports_transient_matches_the_case_tree_on_pimple() {
     register_plugin();
-    let keys: Vec<String> = rcfd_turb::model_keys().into_iter().map(|k| k.0).collect();
+    let keys: Vec<String> = rcfd_fv::turb::model_keys().into_iter().map(|k| k.0).collect();
     println!("T1: registry keys {keys:?}");
     assert!(
         keys.iter().any(|k| k == PLUGIN),
@@ -299,7 +303,7 @@ fn t1_supports_transient_matches_the_case_tree_on_pimple() {
     for key in &keys {
         let p = paths(&base(key, &pimple_euler));
         let accepted = p.is_empty();
-        let answer = rcfd_turb::supports_transient(key);
+        let answer = rcfd_fv::turb::supports_transient(key);
         println!("T1 {key}: supports_transient {answer}; pimple diagnostics {p:?}");
         if answer {
             assert!(accepted, "T1 {key}: supports_transient is true but pimple gives {p:?}");
@@ -317,7 +321,7 @@ fn t1_supports_transient_matches_the_case_tree_on_pimple() {
         let t = ch_with(SA_LINES, UNIFORM, des, &pimple_euler);
         ok(&t);
     }
-    assert!(rcfd_turb::supports_transient("spalart_allmaras"));
+    assert!(rcfd_fv::turb::supports_transient("spalart_allmaras"));
     println!(
         "T1: SA-DES and SA-DDES accepted on pimple (supports_transient(spalart_allmaras) true for every DES mode)"
     );
@@ -361,7 +365,7 @@ fn t1p_the_piso_statement_of_the_doc() {
 // ---------------------------------------------------------------------------------------------------------------
 
 /// A model of the registry on a small channel, for the dispatch answers of S1c.
-fn registry_model(key: &str) -> Box<dyn TurbulenceModel> {
+fn registry_model(kind: ModelKind) -> TurbulenceModel {
     let mesh = box_2d(4, 4, 1.0, 1.0, true, false).unwrap();
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap());
     let ctx = ModelContext {
@@ -387,7 +391,7 @@ fn registry_model(key: &str) -> Box<dyn TurbulenceModel> {
         mixing_profile: MixingProfile::Linear,
         time_accurate: true,
     };
-    create_model(key, &ctx).unwrap()
+    TurbulenceModel::new(kind, &ctx).unwrap()
 }
 
 /// S1c: the scope of ADR 0210 S1 (with its amendment 1) after F-296: `pair` is accepted with both models on pimple.
@@ -468,12 +472,15 @@ fn s1c_scope_of_transient_kepsilon_and_sa_after_f296() {
     has(&sector(K, true), "boundaries.outer.velocity");
     println!("S1c: located at turbulence.model (piso, naming pimple and steady; energy), dynamic_mesh.enabled, solver.error_tolerance, solver.time_advance (pimple with the fractional step, no drive), boundaries.outer.velocity (the moving wall)");
     // the dispatch of ADR 0210 D3
-    assert!(registry_model("k_epsilon").updates_in_outer_iterations());
-    let mut sa = registry_model("spalart_allmaras");
+    assert!(registry_model(ModelKind::KEpsilon).updates_in_outer_iterations());
+    let mut sa = registry_model(ModelKind::SpalartAllmaras);
     assert!(sa.updates_in_outer_iterations());
-    for (des, want) in [("des", false), ("ddes", false), ("off", true)] {
-        sa.set_option("des", des).unwrap();
-        assert_eq!(sa.updates_in_outer_iterations(), want, "SA des = {des}");
+    for (des, want) in [(DesMode::Des, false), (DesMode::Ddes, false), (DesMode::Off, true)] {
+        let TurbulenceModel::SpalartAllmaras(m) = &mut sa else {
+            unreachable!()
+        };
+        m.des = des;
+        assert_eq!(sa.updates_in_outer_iterations(), want, "SA des = {des:?}");
     }
     println!("S1c: updates_in_outer_iterations: k_epsilon true; spalart_allmaras off true, des false, ddes false");
 }
@@ -528,9 +535,10 @@ end_time = {S3_T:?}
 
 /// Set `wall_nut_law = spalding` on the model of a k-epsilon run (ADR 0225 D5), before its first step.
 fn set_spalding(sim: &mut Simulation) {
-    sim.turbulence_model_mut()
-        .expect("a turbulence model")
-        .set_option("wall_nut_law", "spalding")
+    let Some(TurbulenceModel::KEpsilon(m)) = sim.turbulence_model_mut() else {
+        panic!("a k-epsilon model")
+    };
+    m.set_wall_nut_law(WallNutLaw::Spalding)
         .expect("wall_nut_law = spalding");
 }
 
@@ -708,25 +716,17 @@ fn t3_spalding_wall_nut_reaches_the_wall_faces() {
     );
     assert_eq!(off_n, 0, "T3N: {got_n:?} against {want_n:?}");
     assert!(diff >= 1e-3, "T3N: {diff:e}");
-    // refusals
-    let mut sim = sim_of(&ch_with(KE_LINES, PARABOLA, "", &s3_solver("bdf2", 20, 80)));
-    let e = sim
-        .turbulence_model_mut()
-        .unwrap()
-        .set_option("wall_nut_law", "kader")
-        .unwrap_err();
-    println!("T3: wall_nut_law = kader: {e}");
+    // refusal
     let mut sim = sim_of(&ch_with(
         KE_LINES,
         PARABOLA,
         "wall_function = \"scalable\"\n",
         &s3_solver("bdf2", 20, 80),
     ));
-    let e = sim
-        .turbulence_model_mut()
-        .unwrap()
-        .set_option("wall_nut_law", "spalding")
-        .unwrap_err();
+    let Some(TurbulenceModel::KEpsilon(m)) = sim.turbulence_model_mut() else {
+        panic!("a k-epsilon model")
+    };
+    let e = m.set_wall_nut_law(WallNutLaw::Spalding).unwrap_err();
     println!("T3: wall_nut_law = spalding with the scalable wall function: {e}");
 }
 

@@ -1,4 +1,4 @@
-//! Frames and frozen-rotor interfaces of turbomachinery (F-126, ADR 0055).
+//! Frames and frozen-rotor interfaces of turbomachinery.
 //!
 //! A [`RotorFrame`] is a reference frame rotating with angular velocity `omega` (rad/s, right-handed) about the line through
 //! `origin` along the unit `axis`. Its frame velocity is `u_f(x) = omega axis x (x - origin)`. A velocity relative to the
@@ -8,7 +8,7 @@
 //! A frozen-rotor interface is the set of internal faces between a rotating and another cell zone (the planar non-conformal
 //! join of `rcfd-mesh::non_conformal` makes ordinary internal faces). [`FrozenRotorInterface`] stores them with the frame-flux
 //! jump `(u_fa - u_fb) . S`, which is zero when the interface is a surface of revolution about the axis, and evaluates flux
-//! closure in the absolute and in the relative form. The steady solver (`sources.mrf`, ADR 0008) works in the absolute
+//! closure in the absolute and in the relative form. The steady solver (`sources.mrf`) works in the absolute
 //! velocity, where the frame change at the interface is the identity for the solved variable; this module is the library for
 //! reporting in relative frames, for checking the interface, and for the mixing plane ([`crate::mixing_plane`]).
 
@@ -253,8 +253,8 @@ mod tests {
         fn next(&mut self) -> f64 {
             self.0 = self
                 .0
-                .wrapping_mul(6364136223846793005)
-                .wrapping_add(1442695040888963407);
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
             ((self.0 >> 11) as f64 / (1u64 << 53) as f64) * 2.0 - 1.0
         }
         fn vec(&mut self) -> Vec3 {

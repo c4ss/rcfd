@@ -9,7 +9,7 @@ after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1006-export-page-pictures.md` ([the brief](briefs/f1006-export-page-pictures.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f1006-export-page-pictures`,
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f1006-export-page-pictures`,
 at the brief's commit bdc173b1c18fb16e2bcefdb2c538a44424e3bed1 (main plus the briefs; the fixed base of every comparison
 below, never origin/main). Scratch folder `E:/projects/cfd/w49i-work/f1006-export-page-pictures-scratch`.
 
@@ -60,7 +60,7 @@ the `export` hits of `export-view-f996.spec.ts`. Of the Studio's sources: `Field
 803 (the hooks `data-ready`, `data-arrows`, `data-cut`, `data-iso`, `data-streamlines`, `data-slice`, `data-range`),
 `derived.ts` `rakeEnds`, `startRake`, `middleCut` (lines 149 to 199), `MeshPreview.tsx` line 128 and 155. Of
 `docs/mcp-tools.md` the row of `export_view` (line 289) and the show_view section (line 302). The tolerance table
-([tolerances.md](../process/tolerances.md)) row "Same discrete problem by two routes"; guardrail G3 of
+(tolerances.md) row "Same discrete problem by two routes"; guardrail G3 of
 [studio-guardrails.md](../studio-guardrails.md). The entry of F-1006 in `docs/roadmap.json` by a script. Bytes read:
 about 150 000.
 

@@ -7,7 +7,7 @@ Results go in the addenda at the end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f680-cyclic-sector-prestress-unamended.md` ([the brief](briefs/f680-cyclic-sector-prestress-unamended.md))
-and follows `docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch
+and follows `docs/process/agent-rules.md` (the rules), version 6. Branch
 `f680-cyclic-sector-prestress-unamended`, at the brief's commit a6577eba (equal to `origin/main` when this was written).
 Scratch folder `E:/projects/cfd/w49i-work/f680-cyclic-sector-prestress-unamended-scratch`. This is a further registration
 of roadmap item F-680; its parent is
@@ -46,7 +46,7 @@ the test T3 below); the sites of the mutations in `crates/rcfd-fem/src/rotating.
 1262; the file was last changed by f37dd535, F-666, after ADR 0606, and the mutated texts are still there, each once, to
 be checked by the script); the test list of `sa_ring_whirl_beams_f679.rs` (NC0 at line 731) and
 `sa_rotating_cyclic_beams_f675.rs`; ADR 0606's mutation script `w49i-work/f680-scratch/mutate.py` (the exact texts of M1 to
-M9, reused below); the tolerance table [tolerances.md](../process/tolerances.md); the committed `*.mutation.patch` files
+M9, reused below); the tolerance table tolerances.md; the committed `*.mutation.patch` files
 of `crates/rcfd-fem/tests/` (none beside `sa_free_sector_prestress_f680.rs`; M9 is committed beside the F-683 file); the
 roadmap entry of F-680 (by a script).
 

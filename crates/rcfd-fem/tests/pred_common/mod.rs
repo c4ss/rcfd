@@ -254,7 +254,7 @@ pub struct Run {
 
 pub fn advance(it: &mut NlIntegrator, steps: usize, run: &mut Run) {
     for _ in 0..steps {
-        let r = it.step().unwrap();
+        let r = it.run(1).map(|r| r[0]).unwrap();
         run.halvings = run.halvings.max(r.halvings);
         run.corrections.push(r.iterations);
         let st = it.state().unwrap();

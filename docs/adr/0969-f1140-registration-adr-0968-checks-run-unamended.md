@@ -7,7 +7,7 @@ the addenda at the end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1140-per-patch-unamended.md` ([the brief](briefs/f1140-per-patch-unamended.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f1140-per-patch-unamended`,
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f1140-per-patch-unamended`,
 at the brief's commit f5555604 (equal to `origin/main` when this was written). Scratch folder
 `E:/projects/cfd/w49i-work/f1140-per-patch-unamended-scratch`. This is a further registration of roadmap item F-1140
 under rule 13; its parent is
@@ -53,7 +53,7 @@ filtered out) and the ends of `y3_role_predicates_agree_with_turb_role` (limit 9
 `crates/rcfd-api/tests/feature_registry_f1140.mutation.patch`. ADR 0968's mutation script
 `E:/projects/cfd/w49i-work/f1140-registry-per-patch-refusals-scratch/mutate.py` and its driver `runmut.sh` (read only),
 whose six line edits are the ones run here. The row "Bit-identity of default output" of
-[the tolerance table](../process/tolerances.md).
+the tolerance table.
 
 Commands run before this text, none a registered check: `git fetch` and `git log -1 origin/main` (f5555604, equal to the
 head); `git apply --check` of the committed patch on f5555604 (it applies); `git diff --stat 648874c9 HEAD -- crates`,

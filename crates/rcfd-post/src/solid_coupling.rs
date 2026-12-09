@@ -32,6 +32,11 @@ pub struct SolidInterface {
 impl SolidInterface {
     /// The interface of `surface_set` of `model`. Refuses an unknown set, naming it. The mid-edge nodes of a quadratic face
     /// are interface nodes but not corners of an interface element.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
+    #[allow(clippy::expect_used, clippy::missing_panics_doc)] // the expect holds by construction; the invariant holds by construction
     pub fn new(model: &SolidModel, surface_set: &str) -> Result<Self, String> {
         let mesh = model.mesh();
         let faces = mesh
@@ -58,31 +63,40 @@ impl SolidInterface {
     }
 
     /// The surface set's name.
+    #[must_use]
     pub fn surface_set(&self) -> &str {
         &self.set
     }
 
     /// Number of interface nodes.
+    #[must_use]
     pub fn n_nodes(&self) -> usize {
         self.nodes.len()
     }
 
     /// Mesh node of every interface node, ascending.
+    #[must_use]
     pub fn nodes(&self) -> &[usize] {
         &self.nodes
     }
 
     /// Coordinates of the interface nodes (reference configuration) [m].
+    #[must_use]
     pub fn coordinates(&self) -> &[Vec3] {
         &self.coordinates
     }
 
     /// The corner nodes of each face of the set, in interface numbering (elements of [`InterfaceMap::build`]).
+    #[must_use]
     pub fn elements(&self) -> &[Vec<usize>] {
         &self.elements
     }
 
     /// [`InterfaceMap::build`] from these nodes and elements to a fluid's wall `points` and the points of its wall faces.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn build_map(
         &self,
         points: &[Vec3],
@@ -93,6 +107,10 @@ impl SolidInterface {
     }
 
     /// One force per interface node [N] as nodal loads on the mesh nodes. Refuses a wrong count.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn nodal_forces(&self, forces: &[Vec3]) -> Result<Vec<NodalForceAt>, String> {
         if forces.len() != self.nodes.len() {
             return Err(format!(
@@ -111,6 +129,7 @@ impl SolidInterface {
     }
 
     /// The displacement of every interface node [m] from a result of the model.
+    #[must_use]
     pub fn displacements(&self, result: &SolidResult) -> Vec<Vec3> {
         self.nodes
             .iter()
@@ -124,6 +143,10 @@ impl SolidInterface {
 
 /// Nodal forces on the interface nodes from the fluid's face forces [N], through `map` (its nodes are the interface
 /// nodes, in their order).
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn face_forces_to_nodes(
     interface: &SolidInterface,
     map: &InterfaceMap,
@@ -142,6 +165,10 @@ pub fn face_forces_to_nodes(
 
 /// The static solve of `model` (its own constraints and loads) with, in addition, the fluid's face forces mapped to the
 /// interface nodes by `map`.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn solve_face_forces(
     model: &SolidModel,
     interface: &SolidInterface,
@@ -178,6 +205,10 @@ pub struct StaticSolid {
 impl StaticSolid {
     /// The participant `name` for `model` with the interface `surface_set`, at rest (zero displacement) at time 0.
     /// Refuses a model that does not validate and an unknown set.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn new(name: &str, model: SolidModel, surface_set: &str, options: StaticOptions) -> Result<Self, String> {
         model.validate().map_err(|e| format!("static solid '{name}': {e}"))?;
         let interface = SolidInterface::new(&model, surface_set).map_err(|e| format!("static solid '{name}': {e}"))?;
@@ -198,21 +229,25 @@ impl StaticSolid {
     }
 
     /// The model.
+    #[must_use]
     pub fn model(&self) -> &SolidModel {
         &self.model
     }
 
     /// The interface.
+    #[must_use]
     pub fn interface(&self) -> &SolidInterface {
         &self.interface
     }
 
     /// Displacement of every unknown of the model [m] at the participant's time.
+    #[must_use]
     pub fn displacement(&self) -> &[f64] {
         &self.state.displacement
     }
 
     /// The interface forces of the last advance [N] (zero before the first).
+    #[must_use]
     pub fn forces(&self) -> &[Vec3] {
         &self.state.forces
     }

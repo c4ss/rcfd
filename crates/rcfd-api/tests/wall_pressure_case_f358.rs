@@ -357,12 +357,12 @@ fn t0_a_case_without_the_table_keeps_its_text() {
     let (tw, jw) = (without.to_toml(), without.to_json_string());
     println!(
         "T0: settings hash without {:016x}, with {:016x}",
-        without.tree.content_hash(),
-        with.tree.content_hash()
+        without.tree().content_hash(),
+        with.tree().content_hash()
     );
     assert!(!tw.contains("wall_pressure") && !jw.contains("wall_pressure"));
     assert!(without
-        .tree
+        .tree()
         .to_json()
         .pointer("/dynamic_mesh/six_dof/coupling")
         .is_none());
@@ -370,7 +370,7 @@ fn t0_a_case_without_the_table_keeps_its_text() {
     assert_eq!(with.get(KEY).unwrap(), "prescribed_gradient");
     assert!(with.to_toml().contains("wall_pressure = \"prescribed_gradient\""));
     assert!(with.to_json_string().contains("\"wall_pressure\""));
-    assert_ne!(without.tree.content_hash(), with.tree.content_hash());
+    assert_ne!(without.tree().content_hash(), with.tree().content_hash());
 }
 
 /// ADR 0269 Z0: a table with only the default value of `wall_pressure` equals no table, bit for bit (loose). ADR 0346:
@@ -605,7 +605,7 @@ fn sk_errors(g: &FvGeometry, p: &dyn Fn(Vec3) -> f64) -> (f64, f64) {
             .faces()
             .map(|f| [p(cf[f]), 0.0, 0.0])
             .collect();
-        pf.set_bc(g, name, Box::new(FixedValue(Profile::PerFace(v)))).unwrap();
+        pf.set_bc(g, name, FixedValue(Profile::PerFace(v))).unwrap();
     }
     let u = VectorField::uniform("U", g, vec3::ZERO);
     let (ni, nb) = (g.n_internal, g.mesh.n_boundary_faces());
@@ -922,7 +922,7 @@ fn au2_rotor_wall_of_the_sliding_step() {
             .faces()
             .map(|f| rigid(omega, cf[f]))
             .collect();
-        u.set_bc(&g, name, Box::new(FixedValue(Profile::PerFace(v)))).unwrap();
+        u.set_bc(&g, name, FixedValue(Profile::PerFace(v))).unwrap();
     }
     let p = ScalarField::from_fn("p", &g, |c| 0.5 * omega * omega * (c[0] * c[0] + c[1] * c[1]));
     let mut set = PimpleSettings::piso(nu);

@@ -1,5 +1,5 @@
-// F-837: save or discard before a close (the egui Studio asked on exit; ADR 0801 Addendum 13). A close that would end
-// a case-editor session holding changes not saved asks first, with the F-829 decision panel: the panel names each
+// Save or discard before a close. A close that would end
+// a case-editor session holding changes not saved asks first, with the decision panel: the panel names each
 // file and its changes (what a close without saving loses) and offers Save and close, Close and lose them, and Keep
 // editing (the safe choice, and Escape). The closes that ask:
 //
@@ -14,7 +14,7 @@
 // changes with them; on the window's close the editor's bindings end with the Studio. The panel takes the focus and
 // holds Tab (DecisionPanel), and Keep editing gives the focus back where it was, a text field included.
 //
-// G7 as amended 2026-11-17 (src/shared/runner-lifetime.ts): Close project and the window's close also ask when the
+// (src/shared/runner-lifetime.ts): Close project and the window's close also ask when the
 // project's runner is the Studio's own and holds runs queued, running or paused. The panel names each run (case, state,
 // step or time) and offers Stop runs and close (each run is cancelled through the engine, its records stay; then the
 // runner is shut down), Keep them running and close (the runner stays; the next start adopts it), and Cancel (the safe
@@ -22,6 +22,7 @@
 // (Keep them running, until Stop them is chosen), and the choices are Save and close, Close and lose them, and Cancel.
 import { lazy, Suspense, useEffect, useState } from 'react';
 import type { CaseBinding, SaveOutcome } from '../../shared/case.js';
+import type { CloseAnswer } from '../../shared/ipc.js';
 import { closeTitle, NO_PLAN, runLine, runnerNeedsAsk, type ActiveRun } from '../../shared/runner-lifetime.js';
 import { caseDoor } from './door.js';
 import { closeProjectWith, runnerPlan } from '../project/door.js';
@@ -30,15 +31,15 @@ import { SegmentedToggle } from '../ui/index.js';
 const DecisionPanel = lazy(() => import('../history/DecisionPanel.js').then((m) => ({ default: m.DecisionPanel })));
 
 /** What closes: one session of the case editor, the open project, or the window (the Studio). */
-export type CloseScope = { readonly kind: 'session'; readonly session: string } | { readonly kind: 'project' } | { readonly kind: 'window' };
+type CloseScope = { readonly kind: 'session'; readonly session: string } | { readonly kind: 'project' } | { readonly kind: 'window' };
 
 /** How the close may go on: nothing was unsaved, the changes were saved or discarded; or the user kept editing. */
-export type CloseOutcome = 'clean' | 'saved' | 'discarded' | 'cancel';
+type CloseOutcome = 'clean' | 'saved' | 'discarded' | 'cancel';
 
 /** The runs' answer: stop them, keep them running, or not asked (no active run of a runner the Studio owns). */
-export type RunsAnswer = 'stop' | 'keep' | null;
+type RunsAnswer = 'stop' | 'keep' | null;
 
-export interface CloseDecision {
+interface CloseDecision {
   readonly outcome: CloseOutcome;
   readonly runs: RunsAnswer;
   /** Hides the panel when it was kept up while the close goes on (Stop runs and close: "Stopping the runs."). */
@@ -46,7 +47,7 @@ export interface CloseDecision {
 }
 
 /** A session holding changes not saved. */
-export interface UnsavedCase {
+interface UnsavedCase {
   readonly session: string;
   readonly path: string;
   readonly count: number;
@@ -77,8 +78,8 @@ const baseName = (p: string): string => p.replace(/[\\/]+$/, '').split(/[\\/]/).
 
 /** A value typed but not committed (Enter or leaving the field commits it) is committed first, as Save does. */
 async function commitTyping(): Promise<HTMLElement | null> {
-  const active = document.activeElement as HTMLElement | null;
-  if (active && active.closest('.st-key') && active.matches('input, textarea')) {
+  const active = document.activeElement;
+  if (active instanceof HTMLElement && active.closest('.st-key') && active.matches('input, textarea')) {
     active.blur();
     await new Promise((r) => setTimeout(r, 150));
     return active;
@@ -87,7 +88,7 @@ async function commitTyping(): Promise<HTMLElement | null> {
 }
 
 /** The sessions of the scope that hold changes not saved, oldest first (the counts Save writes). */
-export async function unsavedCases(scope: CloseScope): Promise<{ unsaved: UnsavedCase[]; project: string | null }> {
+async function unsavedCases(scope: CloseScope): Promise<{ unsaved: UnsavedCase[]; project: string | null }> {
   const s = await caseDoor.state();
   if (!s.ok) return { unsaved: [], project: null };
   const folder = s.result.project?.folder ?? null;
@@ -108,7 +109,7 @@ const nothing = (): void => undefined;
  * Studio owns holds active runs; resolves when the close may go on (or not), with the runs' answer. A second request
  * while one is shown cancels the first.
  */
-export async function confirmCloseDecision(scope: CloseScope): Promise<CloseDecision> {
+async function confirmCloseDecision(scope: CloseScope): Promise<CloseDecision> {
   const before = await commitTyping();
   const [{ unsaved, project }, plan] = await Promise.all([unsavedCases(scope), scope.kind === 'session' ? Promise.resolve(NO_PLAN) : runnerPlan()]);
   const runs = runnerNeedsAsk(plan) ? plan.runs : [];
@@ -149,19 +150,20 @@ export async function closeProject(): Promise<boolean> {
 
 /** The window's close requests (src/main/index.ts), answered through the shell's bridge. */
 function listenForWindowClose(): () => void {
-  const app = window.studio?.app;
-  if (!app?.onCloseRequest) return () => undefined;
-  app.onCloseRequest((request) => {
-    void app.closeAnswer(request, 'asking').catch(() => undefined);
+  const closeAnswer = (request: number, answer: CloseAnswer) => window.studio.request('app.closeAnswer', { request, answer });
+  const id = window.studio.onPush((p) => {
+    if (p.kind !== 'close') return;
+    const request = p.request;
+    void closeAnswer(request, 'asking');
     void confirmCloseDecision({ kind: 'window' })
       .catch((): CloseDecision => ({ outcome: 'clean', runs: null, done: nothing }))
       .then((d) => {
         const answer = d.outcome === 'cancel' ? 'cancel' : d.runs === 'stop' ? 'stop-runs' : d.runs === 'keep' ? 'keep-runs' : 'close';
-        return app.closeAnswer(request, answer);
+        return closeAnswer(request, answer);
       })
       .catch(() => undefined);
   });
-  return () => app.onCloseRequest(null);
+  return () => window.studio.offPush(id);
 }
 
 /** One save of the close: the editor's Save of that session onto the file as it was opened. */
@@ -186,7 +188,7 @@ async function discard(unsaved: readonly UnsavedCase[]): Promise<void> {
 
 function titleOf(a: Ask): string {
   const n = a.unsaved.reduce((t, u) => t + u.count, 0);
-  if (a.scope.kind === 'session') return `Close ${a.unsaved[0]!.path} with ${plural(n, 'change', 'changes')} not saved?`;
+  if (a.scope.kind === 'session') return `Close ${a.unsaved[0]?.path ?? 'the case'} with ${plural(n, 'change', 'changes')} not saved?`;
   return closeTitle(a.scope.kind === 'project' ? (a.project ?? 'the project') : 'rcfd Studio', n, a.runs.length);
 }
 
@@ -196,9 +198,10 @@ const RUNS_OPTIONS = [
 ] as const;
 
 /** The panel, mounted once beside every route (main.tsx); it loads on the first close that asks. */
-export function CloseGuardHost() {
+/** The question shown, and the panel's state, reset on each new question. */
+function useAsk() {
   const [ask, setAsk] = useState<Ask | null>(current);
-  const [busy, setBusy] = useState<'save' | 'lose' | 'stop' | 'keep' | null>(null);
+  const [busy, setBusy] = useState<keyof typeof BUSY_WORDS | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   // the runs' answer when the panel asks about changes as well (the toggle); the non-destructive one until chosen
   const [runsChoice, setRunsChoice] = useState<'keep' | 'stop'>('keep');
@@ -216,6 +219,11 @@ export function CloseGuardHost() {
       off();
     };
   }, []);
+  return { ask, busy, setBusy, failure, setFailure, runsChoice, setRunsChoice };
+}
+
+export function CloseGuardHost() {
+  const { ask, busy, setBusy, failure, setFailure, runsChoice, setRunsChoice } = useAsk();
   if (ask === null) return null;
 
   const hasRuns = ask.runs.length > 0;
@@ -268,53 +276,59 @@ export function CloseGuardHost() {
         { label: 'Keep them running and close', onPress: () => finish('clean', 'keep'), isDisabled: busy !== null },
         { label: 'Cancel', onPress: () => finish('cancel'), safe: true, isDisabled: busy === 'stop' },
       ];
-  const said =
-    busy === 'save'
-      ? 'Saving through the engine.'
-      : busy === 'lose'
-        ? 'Closing the sessions.'
-        : busy === 'stop'
-          ? 'Stopping the runs through the engine; then the runner is shut down.'
-          : hasUnsaved
-            ? 'Closing without saving loses them:'
-            : 'The runner the Studio started holds these runs:';
-
   return (
     <Suspense fallback={null}>
       <DecisionPanel title={failure ?? titleOf(ask)} failed={failure !== null} onCancel={() => (busy === 'stop' ? undefined : finish('cancel'))} choices={choices}>
-        <p>{said}</p>
-        {hasUnsaved && (
-          <ul className="hi-losses" aria-label="Changes not saved">
-            {ask.unsaved.map((u) => (
-              <li key={u.session} data-unsaved-session={u.session}>
-                {u.path}: {plural(u.count, 'change', 'changes')}
-                {u.paths.length > 0 ? ` (${u.paths.slice(0, 4).join(', ')}${u.paths.length > 4 ? ', …' : ''})` : ''}
-              </li>
-            ))}
-          </ul>
-        )}
-        {hasRuns && hasUnsaved && <p>The runner the Studio started holds these runs:</p>}
-        {hasRuns && (
-          <ul className="hi-losses" aria-label="Runs going">
-            {ask.runs.map((r) => (
-              <li key={r.id} data-close-run={r.id} data-state={r.state}>
-                {runLine(r)}
-              </li>
-            ))}
-          </ul>
-        )}
-        {hasRuns && (
-          <p>Stopped runs keep their records; a run with a restart file can go on later with --continue-from.</p>
-        )}
-        {hasRuns && hasUnsaved && (
-          <SegmentedToggle
-            aria-label="The runs"
-            options={RUNS_OPTIONS}
-            selected={runsChoice}
-            onChange={(id) => setRunsChoice(id === 'stop' ? 'stop' : 'keep')}
-          />
-        )}
+        <p>{busy ? BUSY_WORDS[busy] : hasUnsaved ? 'Closing without saving loses them:' : 'The runner the Studio started holds these runs:'}</p>
+        <AskLists ask={ask} runsChoice={runsChoice} setRunsChoice={setRunsChoice} />
       </DecisionPanel>
     </Suspense>
+  );
+}
+
+const BUSY_WORDS = {
+  save: 'Saving through the engine.',
+  lose: 'Closing the sessions.',
+  stop: 'Stopping the runs through the engine; then the runner is shut down.',
+} as const;
+
+/** What the close loses: the cases with changes not saved, the runs going, and the runs' answer when both are asked. */
+function AskLists({ ask, runsChoice, setRunsChoice }: { ask: Ask; runsChoice: 'keep' | 'stop'; setRunsChoice: (c: 'keep' | 'stop') => void }) {
+  const hasRuns = ask.runs.length > 0;
+  const hasUnsaved = ask.unsaved.length > 0;
+  return (
+    <>
+      {hasUnsaved && (
+        <ul className="hi-losses" aria-label="Changes not saved">
+          {ask.unsaved.map((u) => (
+            <li key={u.session} data-unsaved-session={u.session}>
+              {u.path}: {plural(u.count, 'change', 'changes')}
+              {u.paths.length > 0 ? ` (${u.paths.slice(0, 4).join(', ')}${u.paths.length > 4 ? ', …' : ''})` : ''}
+            </li>
+          ))}
+        </ul>
+      )}
+      {hasRuns && hasUnsaved && <p>The runner the Studio started holds these runs:</p>}
+      {hasRuns && (
+        <ul className="hi-losses" aria-label="Runs going">
+          {ask.runs.map((r) => (
+            <li key={r.id} data-close-run={r.id} data-state={r.state}>
+              {runLine(r)}
+            </li>
+          ))}
+        </ul>
+      )}
+      {hasRuns && (
+        <p>Stopped runs keep their records; a run with a restart file can go on later with --continue-from.</p>
+      )}
+      {hasRuns && hasUnsaved && (
+        <SegmentedToggle
+          aria-label="The runs"
+          options={RUNS_OPTIONS}
+          selected={runsChoice}
+          onChange={(id) => setRunsChoice(id === 'stop' ? 'stop' : 'keep')}
+        />
+      )}
+    </>
   );
 }

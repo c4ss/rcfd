@@ -4,12 +4,14 @@
 //! DM2c, DH1, DH2, DH3a to DH3c and RF1 to RF3 of the registration (B1 is in `si_hex8x_linear_bits.rs`). Every aggregated error
 //! is required finite before it is compared. The helpers are copies of those of `si_hex8x.rs` (existing tests are not edited).
 
+mod common;
+use common::{boundary_nodes, element_coords, rebuild, with_formulation};
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::buckling::{factors, BucklingOptions};
-use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10, BOX_FACES};
+use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10};
 use rcfd_fem::constraint::Prescribed;
 use rcfd_fem::damped::{damped_modes, DampedModes, DampedOptions, OwnFrequency};
-use rcfd_fem::element::{b_matrix, element_for};
+use rcfd_fem::element::b_matrix;
 use rcfd_fem::estimate::{energy_error, recover as patch_recover, PatchOptions};
 use rcfd_fem::geometric::{geometric_stiffness, Prestress};
 use rcfd_fem::harmonic::HarmonicLoad;
@@ -30,7 +32,6 @@ use rcfd_fem::{
     SolidResult,
 };
 use rcfd_linalg::eigen::ResidualTest;
-use std::collections::BTreeSet;
 
 const E_MOD: f64 = 2.0e11;
 const FORMS: [SolidFormulation; 2] = [SolidFormulation::BBar, SolidFormulation::Incompatible];
@@ -141,40 +142,10 @@ fn tabulated() -> Material {
     .unwrap()
 }
 
-fn rebuild(mesh: &SolidMesh, nodes: Vec<Vec3>) -> SolidMesh {
-    let mut out = SolidMesh::new(nodes).unwrap();
-    for b in mesh.blocks() {
-        out.add_block(b.kind(), b.connectivity().to_vec()).unwrap();
-    }
-    for name in mesh.node_set_names() {
-        out.add_node_set(name, mesh.node_set(name).unwrap().to_vec()).unwrap();
-    }
-    for name in mesh.element_set_names() {
-        out.add_element_set(name, mesh.element_set(name).unwrap().to_vec())
-            .unwrap();
-    }
-    for name in mesh.surface_set_names() {
-        out.add_surface_set(name, mesh.surface_set(name).unwrap().to_vec())
-            .unwrap();
-    }
-    out
-}
-
-fn with_formulation(mut mesh: SolidMesh, f: SolidFormulation) -> SolidMesh {
-    if f != SolidFormulation::Full {
-        mesh.set_block_property(0, BlockProperty::solid(f)).unwrap();
-    }
-    mesh
-}
-
 fn model_with(mesh: SolidMesh, material: Material) -> SolidModel {
     let mut m = SolidModel::new(mesh);
     m.add_material("all", material).unwrap();
     m
-}
-
-fn element_coords(mesh: &SolidMesh, e: usize) -> Vec<Vec3> {
-    mesh.element_nodes(e).iter().map(|&n| mesh.nodes()[n]).collect()
 }
 
 fn element_u(res: &SolidResult, mesh: &SolidMesh, e: usize) -> Vec<f64> {
@@ -238,14 +209,6 @@ fn field_strain() -> [f64; 6] {
         a[1][2] + a[2][1],
         a[2][0] + a[0][2],
     ]
-}
-
-fn boundary_nodes(mesh: &SolidMesh) -> BTreeSet<usize> {
-    let mut s = BTreeSet::new();
-    for f in BOX_FACES {
-        s.extend(mesh.node_set(f).unwrap().iter().copied());
-    }
-    s
 }
 
 /// The patch box of ADR 0493 reading (a2), interior nodes moved by `amp h_k (2U - 1)`.
@@ -376,7 +339,7 @@ fn th1_to_th3_free_thermal_expansion_of_the_distorted_patch() {
 
 /// `B_q` (6 x 24), `G_q` (6 x 9) and `w det J_q` at the points of `gauss_2`, the modes' gradients corrected (Taylor).
 fn test_modes(coords: &[Vec3]) -> Vec<(Vec<f64>, Vec<f64>, f64)> {
-    let el = element_for(ElementKind::Hex8);
+    let el = ElementKind::Hex8;
     let c = el.point(coords, [0.0; 3]).unwrap();
     let rule = quadrature::gauss_2();
     rule.points()
@@ -405,7 +368,7 @@ fn test_modes(coords: &[Vec3]) -> Vec<(Vec<f64>, Vec<f64>, f64)> {
 
 /// The B-bar matrices `Bbar_q` (6 x 24) and the weights `w det J_q`, from the element means of the gradients.
 fn test_bbar(coords: &[Vec3]) -> Vec<(Vec<f64>, f64)> {
-    let el = element_for(ElementKind::Hex8);
+    let el = ElementKind::Hex8;
     let rule = quadrature::gauss_2();
     let pts: Vec<_> = rule
         .points()
@@ -541,7 +504,7 @@ fn th4a_th4b_element_identities_with_a_non_uniform_temperature() {
             .collect();
         let res = solve_static_with(&m, &pres, &[], &StaticOptions::default()).unwrap();
         let field = IntegrationPointField::compute(&m, res.displacement_values()).unwrap();
-        let el = element_for(ElementKind::Hex8);
+        let el = ElementKind::Hex8;
         let mesh = m.mesh();
         let (mut id1, mut id2) = (Vec::new(), Vec::new());
         for e in 0..mesh.n_elements() {
@@ -730,7 +693,7 @@ fn reduced_solve(k: &[f64], f: &[f64]) -> Vec<f64> {
 /// The test's `D_q` and (with a temperature) `eps_th,q` of the single element at the points of the rule.
 fn point_data(model: &SolidModel, material: &Material, coords: &[Vec3]) -> (Vec<Matrix6>, Option<Vec<[f64; 6]>>) {
     let points = MaterialPoints::new(model).unwrap();
-    let el = element_for(ElementKind::Hex8);
+    let el = ElementKind::Hex8;
     let mut ds = Vec::new();
     let mut eth = points.reference().map(|_| Vec::new());
     for &xi in quadrature::gauss_2().points() {

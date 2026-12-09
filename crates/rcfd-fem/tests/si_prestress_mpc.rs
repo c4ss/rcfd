@@ -2,6 +2,8 @@
 //! sets, elastic supports). Checks A1 to A3, C1 to C13 and the negative controls N1 to N3 of the registration (N2 as amendment 1), on the
 //! knife-edge Hex20 beam of ADR 0390 D7.
 
+mod common;
+use common::bits;
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::assemble::stiffness;
 use rcfd_fem::buckling::{factors, BucklingOptions, BucklingResult};
@@ -279,10 +281,6 @@ fn modes(name: &str, kind: Kind, s: f64) -> (SolidModel, Prestress, ModalResult)
     (m, p, r)
 }
 
-fn bits(v: &[f64]) -> Vec<u64> {
-    v.iter().map(|x| x.to_bits()).collect()
-}
-
 fn max_rel(a: &[f64], b: &[f64]) -> f64 {
     assert_eq!(a.len(), b.len(), "lengths");
     a.iter().zip(b).fold(0.0f64, |w, (x, y)| w.max((x / y - 1.0).abs()))
@@ -349,7 +347,7 @@ fn zero_shift(c: &mut Checks, name: &str, r: &ModalResult) {
 /// A1: `buckling::factors` against `T^T K_ext T`, `T^T K_sigma T` and the buckling eigensolver called here.
 fn buckling_in_test(m: &SolidModel, p: &Prestress, r: &BucklingResult) -> bool {
     let tr = mpc::transformation(m, &[]).unwrap();
-    let mut k = stiffness(m).unwrap();
+    let mut k = stiffness(m, None).unwrap();
     mpc::add_supports(&mut k, m).unwrap();
     let kg = geometric_stiffness(m, p, None).unwrap();
     let zero = vec![0.0; tr.n_unknowns()];
@@ -373,14 +371,14 @@ fn buckling_in_test(m: &SolidModel, p: &Prestress, r: &BucklingResult) -> bool {
 /// A1: `prestressed_modes` against `T^T (K_ext + K_sigma) T`, `T^T M T` and the eigensolver called here.
 fn modes_in_test(m: &SolidModel, p: &Prestress, r: &ModalResult) -> bool {
     let tr = mpc::transformation(m, &[]).unwrap();
-    let mut k = stiffness(m).unwrap();
+    let mut k = stiffness(m, None).unwrap();
     mpc::add_supports(&mut k, m).unwrap();
     let kg = geometric_stiffness(m, p, None).unwrap();
     assert!(k.row_ptr == kg.row_ptr && k.col == kg.col, "one pattern");
     for (v, g) in k.val.iter_mut().zip(&kg.val) {
         *v += g;
     }
-    let mm = consistent(m).unwrap();
+    let mm = consistent(m, None).unwrap();
     let zero = vec![0.0; tr.n_unknowns()];
     let (kr, _) = tr.reduce(&k, &zero).unwrap();
     let (mr, _) = tr.reduce(&mm, &zero).unwrap();

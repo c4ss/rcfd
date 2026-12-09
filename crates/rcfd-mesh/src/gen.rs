@@ -1,4 +1,4 @@
-//! Structured/block mesh generators for simple geometries (F-012): box,
+//! Structured/block mesh generators for simple geometries: box,
 //! channel, backward-facing step and cylinder O-grid. All produce hexahedral
 //! cells in a canonical [`Mesh`] with named patches.
 
@@ -16,7 +16,7 @@ pub enum Grading {
     /// Cells clustered at both ends: mirrored geometric progression where the
     /// ratio is (largest, central cell size) / (smallest, end cell size).
     Symmetric(f64),
-    /// Prismatic wall layers (F-108): `layers` cells of height `first * growth^i` starting at
+    /// Prismatic wall layers: `layers` cells of height `first * growth^i` starting at
     /// coordinate 0 (and mirrored at `len` when `both`), followed by bulk cells whose sizes grow
     /// geometrically from the last layer to fill the rest of the axis (see
     /// [`crate::layers::wall_segment_sizes`]). `both` needs an even cell count.
@@ -42,15 +42,20 @@ fn geometric(n: usize, len: f64, ratio: f64) -> Vec<f64> {
     let mut x = vec![0.0];
     let mut s = s0;
     for _ in 0..n {
-        x.push(x.last().expect("non-empty") + s);
+        x.push(x[x.len() - 1] + s);
         s *= r;
     }
-    *x.last_mut().expect("non-empty") = len;
+    let last = x.len() - 1;
+    x[last] = len;
     x
 }
 
 /// The [`Grading::Expansion`] ratio (last / first) whose last cell of `n` on a length `len` has the size `h` (ADR 0112;
 /// use the reciprocal for a first cell of size `h`). With one cell the cell is the whole length, accepted when `len >= h`.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn expansion_for_end_cell(n: usize, len: f64, h: f64) -> Result<f64> {
     let last = |ln_ratio: f64| {
         let x = geometric(n, len, ln_ratio.exp());
@@ -78,6 +83,10 @@ pub fn expansion_for_end_cell(n: usize, len: f64, h: f64) -> Result<f64> {
 }
 
 /// Coordinates (length `n + 1`) from 0 to `len` with the requested grading.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn axis_coords(n: usize, len: f64, g: Grading) -> Result<Vec<f64>> {
     if n == 0 || len <= 0.0 {
         return Err(Error::Mesh("axis needs n >= 1 and positive length".into()));
@@ -100,9 +109,10 @@ pub fn axis_coords(n: usize, len: f64, g: Grading) -> Result<Vec<f64>> {
             let total: f64 = sizes.iter().sum();
             let mut x = vec![0.0];
             for s in &sizes {
-                x.push(x.last().expect("non-empty") + s * len / total);
+                x.push(x[x.len() - 1] + s * len / total);
             }
-            *x.last_mut().expect("non-empty") = len;
+            let last = x.len() - 1;
+            x[last] = len;
             Ok(x)
         }
         Grading::WallLayers {
@@ -114,12 +124,13 @@ pub fn axis_coords(n: usize, len: f64, g: Grading) -> Result<Vec<f64>> {
             let sizes = crate::layers::wall_layer_axis_sizes(n, len, first, growth, layers, both)?;
             let mut x = vec![0.0];
             for s in &sizes {
-                x.push(x.last().expect("non-empty") + s);
+                x.push(x[x.len() - 1] + s);
             }
-            *x.last_mut().expect("non-empty") = len;
+            let last = x.len() - 1;
+            x[last] = len;
             Ok(x)
         }
-        _ => Err(Error::Mesh("grading ratio must be positive".into())),
+        Grading::Expansion(_) | Grading::Symmetric(_) => Err(Error::Mesh("grading ratio must be positive".into())),
     }
 }
 
@@ -147,6 +158,8 @@ struct MaskedGrid<'a> {
     kinds: &'a [(&'static str, PatchKind)],
 }
 
+// By-value argument of the existing signature.
+#[allow(clippy::needless_pass_by_value)]
 fn build_masked(g: MaskedGrid<'_>) -> Result<Mesh> {
     let (nx, ny, nz) = (g.xs.len() - 1, g.ys.len() - 1, g.zs.len() - 1);
     let pid = |i: usize, j: usize, k: usize| i + (nx + 1) * (j + (ny + 1) * k);
@@ -221,6 +234,10 @@ const BOX_NAMES: [&str; 6] = ["xmin", "xmax", "ymin", "ymax", "zmin", "zmax"];
 
 /// Axis-aligned box `[0,lx]x[0,ly]x[0,lz]` with `n = [nx, ny, nz]` hexes and
 /// patches `xmin, xmax, ymin, ymax, zmin, zmax` (all walls).
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn box_mesh(n: [usize; 3], l: [f64; 3], g: [Grading; 3]) -> Result<Mesh> {
     let xs = axis_coords(n[0], l[0], g[0])?;
     let ys = axis_coords(n[1], l[1], g[1])?;
@@ -237,12 +254,20 @@ pub fn box_mesh(n: [usize; 3], l: [f64; 3], g: [Grading; 3]) -> Result<Mesh> {
 
 /// 2D (one cell thick, `empty` front/back) lid-driven-cavity style square.
 /// Patches: `lid` (ymax), `walls` (xmin, xmax, ymin), `frontAndBack` (empty).
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn cavity_2d(n: usize, size: f64) -> Result<Mesh> {
     cavity_2d_rect(n, n, size, size)
 }
 
 /// Rectangular cavity `[0,lx]x[0,ly]` of `nx` x `ny` uniform cells, patches `lid` (ymax),
 /// `walls` and `frontAndBack`; [`cavity_2d`] is the square case.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn cavity_2d_rect(nx: usize, ny: usize, lx: f64, ly: f64) -> Result<Mesh> {
     let xs = axis_coords(nx, lx, Grading::Uniform)?;
     let ys = axis_coords(ny, ly, Grading::Uniform)?;
@@ -268,12 +293,20 @@ pub fn cavity_2d_rect(nx: usize, ny: usize, lx: f64, ly: f64) -> Result<Mesh> {
 /// 2D rectangle `[0,lx]x[0,ly]` (one cell in z, `empty` front/back) with patches
 /// `xmin, xmax, ymin, ymax, frontAndBack`. With `periodic_x` / `periodic_y` the
 /// opposite patch pairs are made cyclic.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn box_2d(nx: usize, ny: usize, lx: f64, ly: f64, periodic_x: bool, periodic_y: bool) -> Result<Mesh> {
     box_2d_graded(nx, ny, lx, ly, [Grading::Uniform; 2], periodic_x, periodic_y)
 }
 
 /// [`box_2d`] with a grading per direction (for example [`Grading::Symmetric`]
 /// to cluster cells at both walls of a cavity).
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn box_2d_graded(
     nx: usize,
     ny: usize,
@@ -317,9 +350,13 @@ pub fn box_2d_graded(
     Ok(m)
 }
 
-/// [`box_2d`] on given coordinates (ADR 0218 D5): the tensor mesh of the strictly increasing lines `xs` and `ys` (at least two
+/// [`box_2d`] on given coordinates: the tensor mesh of the strictly increasing lines `xs` and `ys` (at least two
 /// each), one cell of thickness `dz` in z, patches `xmin, xmax, ymin, ymax` (walls) and `frontAndBack` (empty). Cell `i + nx j`
 /// lies between `xs[i], xs[i + 1]` and `ys[j], ys[j + 1]`.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn box_2d_coords(xs: &[f64], ys: &[f64], dz: f64) -> Result<Mesh> {
     for (name, v) in [("xs", xs), ("ys", ys)] {
         if v.len() < 2 || v.iter().any(|x| !x.is_finite()) || v.windows(2).any(|w| w[1] <= w[0]) {
@@ -354,8 +391,12 @@ pub fn box_2d_coords(xs: &[f64], ys: &[f64], dz: f64) -> Result<Mesh> {
 }
 
 /// 2D rectilinear grid (one cell in z, `empty` front/back) through the node coordinates `xs` and `ys` (strictly
-/// increasing, at least two each) with the depth `depth` (z from 0), F-134 (ADR 0219 S1). Patches `xmin`, `xmax`, `ymin`,
+/// increasing, at least two each) with the depth `depth` (z from 0), F-134. Patches `xmin`, `xmax`, `ymin`,
 /// `ymax` (walls) and `frontAndBack` (empty), as [`box_2d`].
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn rectilinear_2d(xs: &[f64], ys: &[f64], depth: f64) -> Result<Mesh> {
     let increasing = |v: &[f64]| v.len() >= 2 && v.windows(2).all(|w| w[1] > w[0]) && v.iter().all(|x| x.is_finite());
     if !increasing(xs) || !increasing(ys) || depth <= 0.0 || !depth.is_finite() {
@@ -389,6 +430,10 @@ pub fn rectilinear_2d(xs: &[f64], ys: &[f64], depth: f64) -> Result<Mesh> {
 /// Channel of length `l`, height `h`, width `w` with patches `inlet` (xmin),
 /// `outlet` (xmax), `walls` (ymin, ymax) and `sides` (zmin, zmax; symmetry).
 /// `nz == 1` with `two_d = true` makes the sides `empty` instead.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn channel(n: [usize; 3], l: [f64; 3], g: [Grading; 3], two_d: bool) -> Result<Mesh> {
     let xs = axis_coords(n[0], l[0], g[0])?;
     let ys = axis_coords(n[1], l[1], g[1])?;
@@ -432,9 +477,19 @@ pub struct StepSpec {
 }
 
 impl StepSpec {
+    /// Expansion ratio `(h_in + step) / h_in`.
+    #[must_use]
+    pub fn expansion_ratio(&self) -> f64 {
+        (self.h_in + self.step) / self.h_in
+    }
+
     /// Step geometry from the expansion ratio `ER = (h_in + step) / h_in` (downstream height over
     /// inlet height), e.g. `ER = 1.125` for Driver and Seegmiller (1985) where the inlet channel is
     /// eight step heights high. Fails for `ER <= 1` or non-positive lengths.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn from_expansion_ratio(er: f64, step: f64, l_in: f64, l_out: f64, depth: f64, n: [usize; 4]) -> Result<Self> {
         if er <= 1.0 || step <= 0.0 || l_in <= 0.0 || l_out <= 0.0 || depth <= 0.0 {
             return Err(Error::Mesh(
@@ -449,11 +504,6 @@ impl StepSpec {
             depth,
             n,
         })
-    }
-
-    /// Expansion ratio `(h_in + step) / h_in`.
-    pub fn expansion_ratio(&self) -> f64 {
-        (self.h_in + self.step) / self.h_in
     }
 }
 
@@ -474,6 +524,7 @@ pub struct StepGrading {
 
 impl StepGrading {
     /// Uniform spacing everywhere.
+    #[must_use]
     pub fn uniform() -> Self {
         StepGrading {
             x_up: Grading::Uniform,
@@ -486,6 +537,7 @@ impl StepGrading {
     /// Cells clustered toward the walls and the step: ratio `rx` (largest / smallest x cell, small
     /// cells at the step face) and ratio `ry` (largest / smallest y cell, small cells at the floor,
     /// the shear-layer lip `y = step` and the upper wall).
+    #[must_use]
     pub fn clustered(rx: f64, ry: f64) -> Self {
         StepGrading {
             x_up: Grading::Expansion(1.0 / rx),
@@ -498,12 +550,20 @@ impl StepGrading {
 
 /// 2D backward-facing step (one cell in z). Patches: `inlet`, `outlet`,
 /// `walls` (floor, step face, upper wall), `frontAndBack` (empty).
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn backward_step(s: StepSpec) -> Result<Mesh> {
     backward_step_graded(s, StepGrading::uniform())
 }
 
 /// [`backward_step`] with graded (stretched) cell spacing, for wall-resolved or
 /// wall-function meshes with clustering toward the walls and the step.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn backward_step_graded(s: StepSpec, g: StepGrading) -> Result<Mesh> {
     let [nxu, nxd, nyi, nys] = s.n;
     if s.step <= 0.0 || s.h_in <= 0.0 {
@@ -543,6 +603,10 @@ pub fn backward_step_graded(s: StepSpec, g: StepGrading) -> Result<Mesh> {
 /// O-grid around a cylinder (2D, one cell in z): `n_theta` cells around,
 /// `n_r` radial cells from `r_in` to `r_out` with radial grading.
 /// Patches: `cylinder` (inner wall), `farfield`, `frontAndBack` (empty).
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn cylinder_ogrid(n_theta: usize, n_r: usize, r_in: f64, r_out: f64, grading: Grading, depth: f64) -> Result<Mesh> {
     if n_theta < 3 || r_in <= 0.0 || r_out <= r_in {
         return Err(Error::Mesh(
@@ -611,6 +675,10 @@ pub fn cylinder_ogrid(n_theta: usize, n_r: usize, r_in: f64, r_out: f64, grading
 /// (radial, theta, z), a right-handed triple. Patches: `inner`, `outer`, `zmin`, `zmax` (all walls by default). The
 /// outer and inner polygons depend on `n_theta` only, so two blocks with equal `n_theta` and different `n_r` / `n_z`
 /// cover each other at a z plane (non-conformal join, [`crate::non_conformal`]).
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 #[allow(clippy::too_many_arguments)]
 pub fn annulus_3d(
     n_theta: usize,
@@ -682,11 +750,15 @@ pub fn annulus_3d(
     Mesh::from_cell_faces(points, &cells, &specs)
 }
 
-/// 3-D annular sector `r_in <= r <= r_out`, `0 <= theta <= angle`, `0 <= z <= height` about the z axis (ADR 0116): the
+/// 3-D annular sector `r_in <= r <= r_out`, `0 <= theta <= angle`, `0 <= z <= height` about the z axis: the
 /// hexahedra of [`annulus_3d`] (axes radial, theta, z) over `n_theta` chords of `angle / n_theta`, cut open at theta = 0 and
 /// theta = angle. Every face is planar (chord rectangles on the walls), so an MRF zone's frame flux closes per cell to
 /// round-off. Patches: `inner`, `outer`, `zmin`, `zmax` (walls) and `theta_min` / `theta_max`, a rotationally cyclic pair
 /// (rotation `angle` about z).
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 #[allow(clippy::too_many_arguments)]
 pub fn annulus_3d_sector(
     n_theta: usize,
@@ -819,6 +891,10 @@ fn annulus_block(
 /// `(n_theta_up, n_r_up, n_z_up)` cells over `height/2 <= z <= height`, with the radial grading `grading` in both. Patches:
 /// `inner` and `outer` (both blocks), `zmin` (lower bottom), `plane_out` (lower top), `plane_in` (upper bottom), `zmax`
 /// (upper top); no face joins the blocks. A mixing plane (or nothing at all) has to couple `plane_out` and `plane_in`.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 #[allow(clippy::too_many_arguments)]
 pub fn annulus_3d_stage(
     n_theta: usize,
@@ -891,6 +967,10 @@ pub fn annulus_3d_stage(
 /// (2D, one cell in z) for rotational-periodicity work. Patches: `inner`,
 /// `outer` (walls), `theta_min` / `theta_max` (a rotationally cyclic pair, the
 /// rotation being `angle` about z) and `frontAndBack` (empty).
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn annulus_sector(
     n_theta: usize,
     n_r: usize,
@@ -964,15 +1044,19 @@ pub fn annulus_sector(
 
 /// Returns a copy of `mesh` with every point moved by `map` (topology unchanged).
 /// Useful for building smoothly distorted meshes for convergence studies.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn warp(mesh: &Mesh, map: impl Fn(Vec3) -> Vec3) -> Result<Mesh> {
     let mut topo = mesh.topology().clone();
-    for p in topo.points.iter_mut() {
+    for p in &mut topo.points {
         *p = map(*p);
     }
     Mesh::from_topology(topo)
 }
 
-/// O-grid ("butterfly") mesh of a circular duct of radius `radius` along `z`, `0 <= z <= length` (F-453, ADR 0366 D1):
+/// O-grid ("butterfly") mesh of a circular duct of radius `radius` along `z`, `0 <= z <= length`:
 /// a Cartesian core square `[-a, a]^2`, `a = core * radius`, of `n x n` cells and four ring blocks of `n` (around) x `n_r`
 /// (radial) cells between the core's boundary and the circle, extruded in `n_z` uniform layers. The `4 n` points of the
 /// core's boundary, counter-clockwise from the corner `(a, -a)`, are joined by straight lines to the points of the circle at
@@ -980,6 +1064,10 @@ pub fn warp(mesh: &Mesh, map: impl Fn(Vec3) -> Vec3) -> Result<Mesh> {
 /// `4 n` sides; every face is planar. Patches: `wall` (the chords, [`PatchKind::Wall`]), `inlet` (`z = 0`,
 /// [`PatchKind::Inlet`]), `outlet` (`z = length`, [`PatchKind::Outlet`]). Needs `n >= 2`, `n_r >= 1`, `n_z >= 1`, a finite
 /// positive radius and length and `0 < core < 1/sqrt(2)` (the core's corner inside the circle).
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn circular_duct_ogrid(n: usize, n_r: usize, n_z: usize, radius: f64, core: f64, length: f64) -> Result<Mesh> {
     let pos = |v: f64| v.is_finite() && v > 0.0;
     if n < 2
@@ -1119,7 +1207,7 @@ mod tests {
         }
     }
 
-    /// ADR 0116 G1: volume and patch areas of `annulus_3d_sector` against the closed forms of the polygonal (chord) sector,
+    /// Volume and patch areas of `annulus_3d_sector` against the closed forms of the polygonal (chord) sector,
     /// relative error <= 1e-12 each, uniform and radially graded.
     #[test]
     fn annulus_3d_sector_g1_polygonal_volume_and_areas() {

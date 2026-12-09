@@ -1,4 +1,4 @@
-// The field viewport's camera (F-808; ADR 0801 Addendum 22, the maintainer's choice of 2026-11-17: Unity's scene-view
+// The field viewport's camera (: Unity's scene-view
 // scheme), as pure maths with no three.js, DOM or React, so tests/unit/field-camera.spec.ts checks it without a window.
 // FieldCanvas.tsx turns pointer and key events into these calls and copies the state onto its three.js camera.
 //
@@ -23,15 +23,21 @@
 // A 2D case (one cell thick along `thin`) is drawn orthographic, looking straight along the thin axis, and only pans and
 // zooms: look, orbit and fly do nothing there.
 
+import type { Axis } from '../../shared/data.js';
+
 export type Vec3 = readonly [number, number, number];
 /** A unit quaternion x, y, z, w. */
 export type Quat = readonly [number, number, number, number];
-export type Axis = 0 | 1 | 2;
 
-export interface Bounds {
-  readonly min: readonly number[];
-  readonly max: readonly number[];
+interface Bounds {
+  readonly min: Vec3;
+  readonly max: Vec3;
 }
+
+const AXES = [0, 1, 2] as const;
+
+/** The first three numbers of `a` (0 for a missing one). */
+const vec3 = (a: readonly number[]): Vec3 => [a[0] ?? 0, a[1] ?? 0, a[2] ?? 0];
 
 // ---- vector and quaternion maths
 
@@ -47,7 +53,7 @@ export const normalize = (a: Vec3): Vec3 => {
 };
 const unit = (axis: Axis, sign = 1): Vec3 => [axis === 0 ? sign : 0, axis === 1 ? sign : 0, axis === 2 ? sign : 0];
 
-export function axisAngle(axis: Vec3, angle: number): Quat {
+function axisAngle(axis: Vec3, angle: number): Quat {
   const n = normalize(axis);
   const s = Math.sin(angle / 2);
   return [n[0] * s, n[1] * s, n[2] * s, Math.cos(angle / 2)];
@@ -107,15 +113,14 @@ export function lookRotation(forward: Vec3, up: Vec3): Quat {
 // ---- the domain
 
 /** The box's centre, its bounding sphere's radius, and its flat axis (an extent below 1e-6 of the largest), if any. */
-export function domainOf(b: Bounds): { readonly centre: Vec3; readonly radius: number; readonly extent: Vec3; readonly flat: Axis | null } {
-  const extent: Vec3 = [b.max[0]! - b.min[0]!, b.max[1]! - b.min[1]!, b.max[2]! - b.min[2]!];
+function domainOf(b: Bounds): { readonly centre: Vec3; readonly radius: number; readonly extent: Vec3; readonly flat: Axis | null } {
+  const extent = sub(b.max, b.min);
   const big = Math.max(...extent) || 1;
-  const f = extent.findIndex((e) => e < 1e-6 * big);
   return {
-    centre: [(b.min[0]! + b.max[0]!) / 2, (b.min[1]! + b.max[1]!) / 2, (b.min[2]! + b.max[2]!) / 2],
+    centre: scale(add(b.min, b.max), 0.5),
     radius: 0.5 * Math.hypot(extent[0], extent[1], extent[2]) || 1,
     extent,
-    flat: f < 0 ? null : (f as Axis),
+    flat: AXES.find((a) => extent[a] < 1e-6 * big) ?? null,
   };
 }
 
@@ -134,26 +139,26 @@ export function faceOnRotation(axis: Axis): Quat {
   }
 }
 
-/** The three-quarter view of a 3D domain (z up), as the view was fitted before Addendum 22. */
+/** The three-quarter view of a 3D domain (z up), as the view was fitted before. */
 export const THREE_QUARTER: Vec3 = normalize([-1, 1.6, -1.1]);
 
 // ---- the controller
 
 /** Radians per pixel of a mouse-look drag, and of an orbit drag (and of one arrow key: ORBIT_KEY_RAD). */
-export const LOOK_RAD_PER_PX = 0.004;
-export const ORBIT_RAD_PER_PX = 0.008;
+const LOOK_RAD_PER_PX = 0.004;
+const ORBIT_RAD_PER_PX = 0.008;
 export const ORBIT_KEY_RAD = (5 * Math.PI) / 180;
 /** Fly speed: this fraction of the domain's diagonal per second; Shift multiplies it by FLY_FAST. */
 export const FLY_DIAGONALS_PER_S = 0.5;
 export const FLY_FAST = 4;
 /** One wheel pixel (deltaY) scales the distance to the point (or the orthographic height) by this. */
-export const WHEEL_BASE = 1.0015;
+const WHEEL_BASE = 1.0015;
 /** The + and - keys scale it by this (in by its inverse). */
 export const ZOOM_KEY = 1.1;
-/** The frame's margin around the domain (the fitted view of F-808). */
+/** The frame's margin around the domain. */
 export const FRAME_MARGIN = 1.08;
 
-export interface CameraState {
+interface CameraState {
   readonly eye: Vec3;
   readonly rot: Quat;
   readonly pivot: Vec3;
@@ -165,7 +170,7 @@ export interface CameraState {
   readonly aspect: number;
 }
 
-export interface Ray {
+interface Ray {
   readonly origin: Vec3;
   readonly dir: Vec3;
 }
@@ -228,8 +233,8 @@ export class ViewCamera {
   }
 
   /** A new domain, and whether it is a 2D case (its thin axis): the view is reset to it. */
-  setDomain(box: Bounds, thin: Axis | null): void {
-    this.box = box;
+  setDomain(box: { readonly min: readonly number[]; readonly max: readonly number[] }, thin: Axis | null): void {
+    this.box = { min: vec3(box.min), max: vec3(box.max) };
     this.thinAxis = thin;
     this.reset();
   }
@@ -380,12 +385,12 @@ export class ViewCamera {
     if (this.thinAxis !== null) this.rot = faceOnRotation(this.thinAxis);
     else {
       const f = this.forward;
-      const k = [0, 1, 2].reduce((a, b) => (Math.abs(f[b]!) > Math.abs(f[a]!) ? b : a), 0) as Axis;
+      const k = AXES.reduce<Axis>((a, b) => (Math.abs(f[b]) > Math.abs(f[a]) ? b : a), 0);
       const nf = unit(k, Math.sign(f[k]) || 1);
       const u = this.up;
       let best: Vec3 = [0, 0, 1];
       let bestDot = -Infinity;
-      for (const a of [0, 1, 2] as const) {
+      for (const a of AXES) {
         if (a === k) continue;
         for (const s of [1, -1]) {
           const e = unit(a, s);
@@ -408,10 +413,10 @@ export class ViewCamera {
   faceScale(heightPx: number): { readonly axis: Axis; readonly perPixel: number } | null {
     if (!this.box || heightPx <= 0) return null;
     const look = this.forward;
-    for (const axis of [0, 1, 2] as const) {
+    for (const axis of AXES) {
       if (Math.abs(look[axis]) < Math.cos((0.1 * Math.PI) / 180)) continue;
       if (this.ortho) return { axis, perPixel: this.height / heightPx };
-      const face = look[axis] < 0 ? this.box.max[axis]! : this.box.min[axis]!;
+      const face = look[axis] < 0 ? this.box.max[axis] : this.box.min[axis];
       const d = Math.abs(this.eye[axis] - face);
       return { axis, perPixel: (2 * d * Math.tan((this.fov * Math.PI) / 360)) / heightPx };
     }

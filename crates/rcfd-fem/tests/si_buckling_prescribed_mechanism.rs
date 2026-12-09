@@ -233,7 +233,7 @@ struct InTest {
 
 fn in_test(m: &SolidModel) -> InTest {
     let fixed = prescribed_equations(m, &[]).unwrap();
-    let k = stiffness(m).unwrap();
+    let k = stiffness(m, None).unwrap();
     let zero = vec![0.0; k.n];
     let kr = reduce(&k, &zero, &fixed).unwrap();
     let d = kr.matrix.diag();

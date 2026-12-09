@@ -7,7 +7,7 @@ the check table was done. Results go in the addenda at the end; nothing above th
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1019-shell3-sources-read.md` ([the brief](briefs/f1019-shell3-sources-read.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f1019-shell3-sources-read`, at
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f1019-shell3-sources-read`, at
 the brief's commit 024216e7 (equal to `origin/main` as fetched in the worktree when this was written). Scratch folder
 `E:/projects/cfd/w49i-work/f1019-shell3-sources-read-scratch`. Parents: [ADR 0454](0454-f419-registration-three-node-flat-shell.md)
 (F-419, the element) and [ADR 0911](0911-f419-registration-adr-0454-checks-run-unamended.md) (its question 1, answered (b)).
@@ -34,7 +34,7 @@ In the repository: AGENTS.md, the rules (version 6, in full) and the brief (in f
 `shear_rows`, `stabilised_shear`, `local_stiffness_section`); `crates/rcfd-fem/src/shell.rs` (`TransverseShear`,
 `SectionStiffness`, `ShearStiffness`, `homogeneous_section`, `SHEAR_FACTOR`); the heads of
 `crates/rcfd-fem/tests/sa_shell3.rs` and its patch; the rows of `docs/reference-data.md` that name these sources (lines
-1680, 1681, 1975, all marked NOT read); [the tolerance table](../process/tolerances.md); ADR 0918 and ADR 0588 (the
+1680, 1681, 1975, all marked NOT read); the tolerance table; ADR 0918 and ADR 0588 (the
 form of a registration and of a Sources read section); `scripts/process_report.py` (`checks_table`, `sec_r`).
 
 Open publications fetched and read in this conversation (copies in the scratch folder, `src1`, `src2`, `src3`):

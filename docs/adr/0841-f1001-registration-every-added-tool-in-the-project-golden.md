@@ -5,7 +5,7 @@ nothing was changed, built or run but reading and searching. Results go in adden
 changed afterwards. Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead.
 
 It answers the brief `docs/adr/briefs/f1001-golden-every-tool.md` ([the file](briefs/f1001-golden-every-tool.md)) and
-follows [docs/process/agent-rules.md](../process/agent-rules.md), version 5. Branch `f1001-golden-every-tool` from
+follows docs/process/agent-rules.md, version 5. Branch `f1001-golden-every-tool` from
 d99e9283 (origin/main at the start of this work, also the merge base); scratch `w49i-work/f1001-golden-every-tool-scratch`.
 The base of every diff below is d99e9283.
 

@@ -1,4 +1,4 @@
-//! glTF 2.0 surface reader, `.gltf` and `.glb` (F-280, ADR 0184 D6).
+//! glTF 2.0 surface reader, `.gltf` and `.glb`.
 //!
 //! Written from the public Khronos glTF 2.0 specification. Only what describes the surface is read:
 //!
@@ -15,7 +15,7 @@
 //!
 //! Each node with a mesh is one patch, named by the node's `name`, else the mesh's `name`, else `mesh<i>`; equal names
 //! merge. Materials, textures, images, cameras, animations, skins and morph targets are ignored with a note. Every entry
-//! of `extensionsRequired` is refused. The length unit is required (ADR 0184 D3; the specification's metre is not
+//! of `extensionsRequired` is refused. The length unit is required (the specification's metre is not
 //! assumed), and the result is welded as described in [`crate::common::finish_import`]. Positions are `f32` in the file.
 
 use crate::common::{finish_import, length_factor, SurfaceImport};

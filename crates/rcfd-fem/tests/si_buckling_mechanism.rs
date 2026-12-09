@@ -3,6 +3,8 @@
 //! negative controls N1 (on H, amendment 1), N2 and the records O1 of the registration (A4 and O2 are runs of `si_prestress_mpc.rs`), on the
 //! knife-edge Hex20 beam of ADR 0398 D5 and a two-block Hex8 hinge.
 
+mod common;
+use common::bits;
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::assemble::stiffness;
 use rcfd_fem::buckling::{factors, BucklingOptions, BucklingResult};
@@ -246,7 +248,7 @@ struct InTest {
 
 fn in_test(m: &SolidModel) -> InTest {
     let tr = mpc::transformation(m, &[]).unwrap();
-    let mut k = stiffness(m).unwrap();
+    let mut k = stiffness(m, None).unwrap();
     mpc::add_supports(&mut k, m).unwrap();
     let zero = vec![0.0; tr.n_unknowns()];
     let (kr, _) = tr.reduce(&k, &zero).unwrap();
@@ -319,10 +321,6 @@ fn refused_as_registered(
         z,
     );
     t
-}
-
-fn bits(v: &[f64]) -> Vec<u64> {
-    v.iter().map(|x| x.to_bits()).collect()
 }
 
 /// `|lambda |S_REF| A / p - 1|`.
@@ -436,7 +434,7 @@ fn a3_c1_c5_soft_spring_solved() {
     );
     // C5: bit-equal to the reduction in the test.
     let tr = mpc::transformation(&m, &[]).unwrap();
-    let mut kk = stiffness(&m).unwrap();
+    let mut kk = stiffness(&m, None).unwrap();
     mpc::add_supports(&mut kk, &m).unwrap();
     let kg = geometric_stiffness(&m, &p, None).unwrap();
     let zero = vec![0.0; tr.n_unknowns()];

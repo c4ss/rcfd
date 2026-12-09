@@ -2,7 +2,7 @@
 
 Status: **ACCEPTED 2026-10-26** (goals registered before the first run of the new runner). Written at main 8ca5c5b on branch `weff`,
 worktree `<scratch dir>`, target `<target dir>`. Measurements and the full option list are in
-[`docs/test-process.md`](../test-process.md).
+`docs/test-process.md`.
 
 Running the test binaries takes 92 % to 95 % of the gate's test stage, and a binary with one long test keeps two of its three threads
 idle. The new script `scripts/gate_test.py` replaces the `cargo test` line and runs each non-ignored test as its own process, from one
@@ -76,7 +76,7 @@ A missed goal is reported as missed in the addendum with the measured value; the
 ## Addendum 2026-10-27: measured against the registered goals
 
 Run 1 on `git archive 8f04030` (`<scratch dir>`), `--jobs 3`, slot 1 from 23:25 to 00:32, another agent's gate in the
-other slot. Details and logs: [`docs/test-process.md`](../test-process.md) section 5.
+other slot. Details and logs: `docs/test-process.md` section 5.
 
 | Id | Goal | Measured | Verdict |
 |---|---|---|---|

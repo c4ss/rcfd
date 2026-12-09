@@ -45,10 +45,8 @@ fn controller(law: PseudoLaw) -> PseudoController {
 fn cavity(pseudo: PseudoTransient, control: Option<PseudoLaw>, max_iter: usize) -> Out {
     let geom = Arc::new(FvGeometry::new(Arc::new(cavity_2d(32, 1.0).unwrap())).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
-    u.set_bc(&geom, "lid", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))
-        .unwrap();
-    u.set_bc(&geom, "walls", Box::new(FixedValue::vector([0.0; 3])))
-        .unwrap();
+    u.set_bc(&geom, "lid", FixedValue::vector([1.0, 0.0, 0.0])).unwrap();
+    u.set_bc(&geom, "walls", FixedValue::vector([0.0; 3])).unwrap();
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut st = SimpleSettings::new(1.0 / 1000.0, Coupling::Simplec);
     st.alpha_u = 1.0;
@@ -144,10 +142,8 @@ fn p1_body(law: PseudoLaw) {
 fn p1_scaled_residual_does_not_hide_an_unconverged_state() {
     let geom = Arc::new(FvGeometry::new(Arc::new(cavity_2d(32, 1.0).unwrap())).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
-    u.set_bc(&geom, "lid", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))
-        .unwrap();
-    u.set_bc(&geom, "walls", Box::new(FixedValue::vector([0.0; 3])))
-        .unwrap();
+    u.set_bc(&geom, "lid", FixedValue::vector([1.0, 0.0, 0.0])).unwrap();
+    u.set_bc(&geom, "walls", FixedValue::vector([0.0; 3])).unwrap();
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut st = SimpleSettings::new(1.0 / 1000.0, Coupling::Simplec);
     st.alpha_u = 1.0;
@@ -286,13 +282,11 @@ fn step_re400_cfl(cfl: f64, control: Option<PseudoLaw>, max_iter: usize) -> (usi
             [6.0 * s * (1.0 - s), 0.0, 0.0]
         })
         .collect();
-    u.set_bc(&geom, "inlet", Box::new(FixedValue(Profile::PerFace(prof))))
-        .unwrap();
-    u.set_bc(&geom, "walls", Box::new(FixedValue::vector([0.0; 3])))
-        .unwrap();
-    u.set_bc(&geom, "outlet", Box::new(ZeroGradient)).unwrap();
+    u.set_bc(&geom, "inlet", FixedValue(Profile::PerFace(prof))).unwrap();
+    u.set_bc(&geom, "walls", FixedValue::vector([0.0; 3])).unwrap();
+    u.set_bc(&geom, "outlet", ZeroGradient).unwrap();
     let mut p = ScalarField::uniform("p", &geom, 0.0);
-    p.set_bc(&geom, "outlet", Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(&geom, "outlet", FixedValue::scalar(0.0)).unwrap();
     let mut st = SimpleSettings::new(spec.step / 400.0, Coupling::Simplec);
     st.alpha_u = 1.0;
     st.alpha_p = 1.0;

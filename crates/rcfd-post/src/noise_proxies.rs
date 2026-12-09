@@ -1,4 +1,4 @@
-//! Steady-RANS broadband noise SOURCE PROXIES (ADR 0066).
+//! Steady-RANS broadband noise SOURCE PROXIES.
 //!
 //! **These are not predictive of absolute sound levels.** They map quantities a steady RANS solution can supply
 //! (k, epsilon, wall shear, surface pressure statistics modelled from them) onto the scaling laws of three source
@@ -43,6 +43,10 @@ pub const POWER_DENSITY_REF: f64 = 1e-12;
 
 /// Proudman acoustic power per unit volume of isotropic turbulence, `alpha rho0 eps M_t^5`, `M_t = sqrt(2k)/c0`.
 /// Valid in the derivation for high Reynolds number, low Mach number, isotropic turbulence, no mean flow.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn proudman_power_density(k: f64, eps: f64, rho0: f64, c0: f64, alpha: f64) -> Result<f64, ProxyError> {
     nonneg("k", k)?;
     nonneg("eps", eps)?;
@@ -54,6 +58,7 @@ pub fn proudman_power_density(k: f64, eps: f64, rho0: f64, c0: f64, alpha: f64) 
 }
 
 /// Level of a power density in dB re 1e-12 W/m^3; `None` for zero.
+#[must_use]
 pub fn power_density_level_db(p: f64) -> Option<f64> {
     if p > 0.0 && p.is_finite() {
         Some(10.0 * (p / POWER_DENSITY_REF).log10())
@@ -63,6 +68,10 @@ pub fn power_density_level_db(p: f64) -> Option<f64> {
 }
 
 /// Total Proudman power of cells `(k, eps, volume)`.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn proudman_total_power(cells: &[(f64, f64, f64)], rho0: f64, c0: f64, alpha: f64) -> Result<f64, ProxyError> {
     let mut w = 0.0;
     for (i, &(k, eps, vol)) in cells.iter().enumerate() {
@@ -74,6 +83,10 @@ pub fn proudman_total_power(cells: &[(f64, f64, f64)], rho0: f64, c0: f64, alpha
 }
 
 /// Velocity and length scale of a k-epsilon pair, `u = sqrt(2k/3)`, `l = k^{3/2}/eps` (dimensional estimates).
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn turbulence_scales(k: f64, eps: f64) -> Result<(f64, f64), ProxyError> {
     nonneg("k", k)?;
     pos("eps", eps)?;
@@ -94,6 +107,10 @@ pub struct DipoleFace {
 }
 
 /// RMS pressure rate from an rms pressure and a characteristic frequency, `2 pi f_c p'_rms`.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn dpdt_from_frequency(p_rms: f64, f_c: f64) -> Result<f64, ProxyError> {
     nonneg("p_rms", p_rms)?;
     nonneg("f_c", f_c)?;
@@ -118,6 +135,10 @@ fn check_faces(faces: &[DipoleFace]) -> Result<(), ProxyError> {
 
 /// Curle-type dipole power, `W = sum <p_dot^2> A_c S / (12 pi rho0 c0^3)` (independent patches of correlation area
 /// `A_c`; derivation in `docs/acoustics.md`).
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn curle_power(faces: &[DipoleFace], rho0: f64, c0: f64) -> Result<f64, ProxyError> {
     pos("rho0", rho0)?;
     pos("c0", c0)?;
@@ -131,6 +152,10 @@ pub fn curle_power(faces: &[DipoleFace], rho0: f64, c0: f64) -> Result<f64, Prox
 
 /// Far-field mean-square pressure of the Curle proxy at distance `r` in the unit direction `rhat`:
 /// `sum <p_dot^2> A_c S (n . rhat)^2 / (16 pi^2 c0^2 r^2)`.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn curle_far_field_ms(faces: &[DipoleFace], c0: f64, r: f64, rhat: [f64; 3]) -> Result<f64, ProxyError> {
     pos("c0", c0)?;
     pos("r", r)?;
@@ -151,6 +176,10 @@ pub fn curle_far_field_ms(faces: &[DipoleFace], c0: f64, r: f64, rhat: [f64; 3])
 
 /// Trailing-edge scaling, `W = K rho0 u_t^5 L_e l_t / c0^2` (power ~ U^5, Ffowcs Williams and Hall 1970 exponent from a
 /// secondary source; the constant `k_te` is uncalibrated and defaults to 1 so that only ratios are meaningful).
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn trailing_edge_power(k_te: f64, rho0: f64, u_t: f64, l_edge: f64, l_t: f64, c0: f64) -> Result<f64, ProxyError> {
     nonneg("k_te", k_te)?;
     pos("rho0", rho0)?;

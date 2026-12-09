@@ -4,7 +4,7 @@ Status: **REGISTERED 2026-12-05, written before any run of its checks.** No code
 text only a dry run of the mutation guards was made (below, "What was done before"); nothing was compiled or run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. A follow-up of a miss, registered under
-its item by rule 13 of `docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. It answers the
+its item by rule 13 of `docs/process/agent-rules.md` (the rules), version 6. It answers the
 brief `docs/adr/briefs/f1147-planar-pair-in-preview.md` ([the brief](briefs/f1147-planar-pair-in-preview.md)) and the
 lead's instruction of 2026-12-05 that took [ADR 1048](1048-f1147-registration-planar-pair-in-the-mesh-tools.md)'s
 questions Q1 (b) and Q2 (b) on the maintainer's standing instruction of 2026-11-26 (go with the recommended option

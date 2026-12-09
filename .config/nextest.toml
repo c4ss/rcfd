@@ -1,0 +1,19 @@
+# cargo-nextest settings for the full gate (.github/workflows/gate.yml). Every test runs in its own process.
+
+[profile.default]
+test-threads = 3
+fail-fast = false
+# A test is killed after 6 x 600 s = 1 hour.
+slow-timeout = { period = "600s", terminate-after = 6 }
+
+# Two long unsteady cases get 3 hours.
+[[profile.default.overrides]]
+filter = "binary(immersed_solid_f219) & test(a3_two_d_two_strouhal_number)"
+slow-timeout = { period = "600s", terminate-after = 18 }
+
+[[profile.default.overrides]]
+filter = "binary(immersed_unsteady_force_f346) & test(a2t_c1_two_d_two_on_t)"
+slow-timeout = { period = "600s", terminate-after = 18 }
+
+[profile.default.junit]
+path = "junit.xml"

@@ -1,4 +1,4 @@
-// Unit tests of F-832 (G21): the work tracker every long operation goes through (shown only after PROGRESS_AFTER_MS,
+// Unit tests: the work tracker every long operation goes through (shown only after PROGRESS_AFTER_MS,
 // Cancel aborts and runs the work's own undo), the helpers that drop a result or hand a cancel through a door, the
 // tests' delay hook, the cancel requests of the project and case ports (what a cancel can still stop, and that a save
 // cancelled before the engine was asked writes nothing), and the field worker's arrays
@@ -51,7 +51,7 @@ function clock() {
 test.describe('the budget', () => {
   test('the registered limits and the kinds of work', () => {
     expect([LONG_TASK_LIMIT_MS, LONG_FRAME_LIMIT_MS, PROGRESS_AFTER_MS]).toEqual([100, 150, 300]);
-    // F-836 (ADR 0732): the mesh preview's build joined the list
+    // The mesh preview's build joined the list
     expect([...WORK_KINDS]).toEqual(['project.open', 'run.open', 'field.load', 'case.check', 'case.save', 'mesh.check', 'mesh.preview']);
   });
 });

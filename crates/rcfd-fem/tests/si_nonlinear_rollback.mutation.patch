@@ -1,9 +1,9 @@
 # expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test si_nonlinear_rollback r1_to_r4_n1_n2_corrected
 diff --git a/crates/rcfd-fem/src/nonlinear.rs b/crates/rcfd-fem/src/nonlinear.rs
-index 902cf09..6aa7e0d 100644
+index 5c5992f7b..baa3c9e9a 100644
 --- a/crates/rcfd-fem/src/nonlinear.rs
 +++ b/crates/rcfd-fem/src/nonlinear.rs
-@@ -1839,6 +1839,10 @@ impl StateLayout {
+@@ -1709,6 +1709,10 @@ impl StateLayout {
      }
  }
  
@@ -14,16 +14,16 @@ index 902cf09..6aa7e0d 100644
  /// What the driver works with.
  struct Problem<'a> {
      model: &'a SolidModel,
-@@ -1901,7 +1905,7 @@ impl Problem<'_> {
+@@ -1735,7 +1739,7 @@ impl Problem<'_> {
+         states_c: &[ElementState],
      ) -> std::result::Result<Attempt, Failure> {
          let o = self.options;
-         let mut lt = lt;
 -        let mut u = u_c.to_vec();
 +        let mut u = CARRY.with(|c| c.borrow_mut().take()).unwrap_or_else(|| u_c.to_vec());
          let mut residuals = Vec::new();
          let mut energies = Vec::new();
-         let (mut yielded, mut set_changed) = (Vec::new(), Vec::new());
-@@ -2048,6 +2052,7 @@ impl Problem<'_> {
+         let (mut e_first, mut e_last) = (0.0, 0.0);
+@@ -1840,6 +1844,7 @@ impl Problem<'_> {
                  });
              }
              if k == o.max_iterations {
@@ -31,7 +31,7 @@ index 902cf09..6aa7e0d 100644
                  return Err(Failure::Other(format!(
                      "not converged in {} iterations (relative residual {r:e}, energy ratio {:e})",
                      o.max_iterations,
-@@ -2964,6 +2969,7 @@ pub fn solve_with(
+@@ -2304,6 +2309,7 @@ pub fn solve_with(
          context: PointContext::default(),
          field: None,
      });

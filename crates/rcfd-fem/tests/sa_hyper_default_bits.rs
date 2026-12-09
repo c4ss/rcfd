@@ -5,6 +5,8 @@
 //! 8fcf5b40; the expected digests were printed by this file run on the unchanged base 8fcf5b40 (`f425-scratch/b0-base.log`)
 //! and written into `EXPECTED` before any library line of F-425.
 
+mod common;
+use common::digest_bytes;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::constraint::Prescribed;
 use rcfd_fem::material::{HyperelasticEnergy, MaterialAxes, PointContext, PronyTerm};
@@ -24,16 +26,6 @@ const EXPECTED: Option<[(&str, u64); 7]> = Some([
     ("nl_transient energy-momentum neo-Hookean", 0xd3bd_3291_5583_3c5d),
     ("materials again (determinism)", 0xe9ca_b374_fcf0_e485),
 ]);
-
-/// FNV-1a 64 over bytes.
-fn digest_bytes<I: IntoIterator<Item = u8>>(bytes: I) -> u64 {
-    let mut h: u64 = 0xCBF2_9CE4_8422_2325;
-    for b in bytes {
-        h ^= u64::from(b);
-        h = h.wrapping_mul(0x0000_0100_0000_01B3);
-    }
-    h
-}
 
 fn push_f64(out: &mut Vec<u8>, xs: &[f64]) {
     for x in xs {

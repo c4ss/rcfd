@@ -3,7 +3,7 @@
 //! A TOML file describes a linear solid model of `rcfd-fem`: the mesh (the box generator of `rcfd_fem::builders` or a Gmsh
 //! `.msh` file read by `rcfd_io::gmsh`), node sets selected by a box, materials, displacement constraints and loads on named
 //! sets, a static or modal analysis, the linear solver and the outputs. [`run_solid_case_file`] reads, builds and runs it and
-//! writes the `.vtu` (`rcfd_post::solid_output::write_solid_vtu`; for a modal analysis [`modal_vtu_string`]) and a JSON
+//! writes the `.vtu` (`rcfd_post::solid_output::solid_vtu_string`; for a modal analysis [`modal_vtu_string`]) and a JSON
 //! report (displacement and stress extremes, reactions per constraint, frequencies, solver statistics).
 //!
 //! The file has its own schema ([`schema`]), separate from the flow case schema: nothing here changes a flow case, its schema,
@@ -1303,14 +1303,15 @@ impl SolidCase {
                 return Err(diag(t, "mesh.file", format!("'{file}': only Gmsh .msh files are read")));
             }
             let fv = if is_inp {
-                rcfd_io::calculix::read_file(&path)
+                rcfd_io::calculix::read_file(&path).map(|(m, _)| m)
             } else if is_exodus {
                 rcfd_io::exodus::read_file(&path)
             } else {
                 rcfd_io::gmsh::read_file(&path)
             }
             .map_err(|e| diag(t, "mesh.file", format!("{}: {e}", path.display())))?;
-            let mesh = rcfd_fem::convert::from_mesh(&fv).map_err(|e| diag(t, "mesh.file", e.to_string()))?;
+            let mesh = rcfd_fem::convert::from_mesh(&fv, &rcfd_fem::convert::ConvertOptions::default())
+                .map_err(|e| diag(t, "mesh.file", e.to_string()))?;
             if m["quadratic"].as_bool().unwrap_or(false) {
                 return upgrade_to_tet10(&mesh)
                     .map(|(m, _)| m)
@@ -4275,7 +4276,7 @@ pub fn run_dynamic(setup: SolidSetup) -> Result<DynamicRun, Vec<Diagnostic>> {
                         .modes()
                         .get(m - 1)
                         .ok_or_else(|| vec![diag(t, "harmonic.mode", "above the modes found")])?;
-                    HarmonicLoad::real(matvec(&consistent(model).map_err(err)?, phi)).map_err(err)?
+                    HarmonicLoad::real(matvec(&consistent(model, None).map_err(err)?, phi)).map_err(err)?
                 }
             };
             let options =
@@ -4359,7 +4360,7 @@ fn run_transient(
         omega.get_or_insert(w);
         let phi = result.as_ref().and_then(|r| r.modes.get(m - 1)).ok_or(Err(missing))?;
         u0 = phi.iter().map(|x| amplitude * x).collect();
-        mphi = Some(matvec(&consistent(model).map_err(Ok)?, phi));
+        mphi = Some(matvec(&consistent(model, None).map_err(Ok)?, phi));
     }
     let loads = if model.loads().is_empty() {
         Vec::new()

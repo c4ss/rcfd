@@ -2,6 +2,8 @@
 //! the transient integrator. Checks RB1 to RB4, RC2, RC2t, RQ1, RP1, RP1t, W1, BK1 to BK4, TR1 to TR3, R1 (the copy of ADR
 //! 0457's R1), R3 (the copy of ADR 0457's R3 with its rows) and the negative controls NB1 to NB5 and NR1 of the registration.
 
+mod common;
+use common::{dot, matvec};
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::assemble::stiffness;
 use rcfd_fem::buckling::{factors, BucklingOptions};
@@ -193,16 +195,6 @@ fn max_rel(a: &[f64], b: &[f64]) -> f64 {
 fn dev(a: &[f64], b: &[f64]) -> f64 {
     assert_eq!(a.len(), b.len());
     a.iter().zip(b).map(|(x, y)| (x - y).abs()).fold(0.0, f64::max) / b.iter().map(|y| y.abs()).fold(0.0, f64::max)
-}
-
-fn matvec(a: &CsrMatrix, x: &[f64]) -> Vec<f64> {
-    let mut y = vec![0.0; a.n];
-    a.matvec(x, &mut y);
-    y
-}
-
-fn dot(a: &[f64], b: &[f64]) -> f64 {
-    a.iter().zip(b).map(|(x, y)| x * y).sum()
 }
 
 fn modes_of(s: SpeedModes) -> ModalResult {
@@ -846,7 +838,7 @@ fn transient_identity(m: &SolidModel) -> f64 {
     let w1 = r.eigenvalues[0].sqrt();
     let dt = 2.0 * PI / (20.0 * w1);
     let theta = 2.0 * (0.5 * w1 * dt).atan();
-    let mphi = matvec(&consistent(m).unwrap(), phi);
+    let mphi = matvec(&consistent(m, None).unwrap(), phi);
     let den = dot(phi, &mphi);
     let options = TransientOptions::new(dt).method(Method::average_acceleration());
     let mut it = Integrator::new(m, &[], &options).unwrap();
@@ -1076,7 +1068,7 @@ fn r1_r2_paths_after_f542() {
             );
         }
         let refused: Vec<(&str, rcfd_fem::Result<()>)> = vec![
-            ("E4 stiffness", stiffness(&m).map(|_| ())),
+            ("E4 stiffness", stiffness(&m, None).map(|_| ())),
             (
                 "E5 nonlinear::solve",
                 solve(&m, &[], &[], &NewtonOptions::new(1)).map(|_| ()),
@@ -1135,7 +1127,7 @@ fn r3_paths_not_opened_after_f542() {
     for (mat, name) in [(ortho(fixed(I3)), "Orthotropic"), (table, "Tabulated")] {
         let m = cantilever_with(mat, true);
         let refused: Vec<(&str, rcfd_fem::Result<()>)> = vec![
-            ("stiffness", stiffness(&m).map(|_| ())),
+            ("stiffness", stiffness(&m, None).map(|_| ())),
             (
                 "geometric_stiffness",
                 geometric_stiffness(&m, &prestress, None).map(|_| ()),
@@ -1293,7 +1285,7 @@ fn r3_paths_not_opened_after_f544() {
     for (mat, name) in [(ortho(fixed(I3)), "Orthotropic"), (table, "Tabulated")] {
         let m = cantilever_with(mat, true);
         let refused: Vec<(&str, rcfd_fem::Result<()>)> = vec![
-            ("stiffness", stiffness(&m).map(|_| ())),
+            ("stiffness", stiffness(&m, None).map(|_| ())),
             (
                 "geometric_stiffness",
                 geometric_stiffness(&m, &prestress, None).map(|_| ()),

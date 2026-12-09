@@ -1,4 +1,4 @@
-// F-995 (ADR 1056, G22 Layers 1 and 3): the one compact number formatter of the glance layer. A visible number is shown
+// The one compact number formatter of the glance layer. A visible number is shown
 // with 3 or 4 significant digits; the exact value stays in the audit layer (a data-* attribute, a collapsed <details> or
 // the provenance popover). The rule is fmt_glance of crates/rcfd-workspace/src/view.rs (the exported page's), decade by
 // decade, except from 1000 to 10000, where it shows no decimal (4 digits, where fmt_glance shows one: 5 digits).
@@ -26,10 +26,4 @@ export function fmtGlance(v: number): string {
     return trimmed === '-0' ? '0' : trimmed;
   }
   return v.toExponential(2).replace('e+', 'e');
-}
-
-/** A value with its unit for the glance layer (`1.23 m/s`; no unit, the number alone). */
-export function fmtGlanceUnit(v: number, unit: string | null | undefined): string {
-  const n = fmtGlance(v);
-  return unit ? `${n} ${unit}` : n;
 }

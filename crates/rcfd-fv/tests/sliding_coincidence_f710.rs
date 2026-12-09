@@ -11,12 +11,13 @@ use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
 use rcfd_fv::sliding::{interface_balance, sliding_step, SlidingStep};
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
 use rcfd_linalg::SolveControl;
-use rcfd_mesh::gen::{annulus_3d, cylinder_ogrid, Grading};
+use rcfd_mesh::gen::{cylinder_ogrid, Grading};
 use rcfd_mesh::sliding::{SlidingInterface, SlidingMesh};
 use std::f64::consts::TAU;
 use std::sync::Arc;
+mod sliding_common;
+use sliding_common::*;
 
-const Z: Vec3 = [0.0, 0.0, 1.0];
 /// UC's step: the rotor pitch over 8.
 const DT_UC: f64 = TAU / 144.0 / 8.0;
 const STEPS_UC: usize = 50;
@@ -26,20 +27,6 @@ fn pair_p() -> SlidingInterface {
     let a = cylinder_ogrid(144, 8, 1.0, 1.5, Grading::Uniform, 0.1).unwrap();
     let b = cylinder_ogrid(120, 8, 1.5, 2.0, Grading::Uniform, 0.1).unwrap();
     SlidingInterface::cylindrical(a, "farfield", b, "cylinder", vec3::ZERO, Z, 1e-8).unwrap()
-}
-
-/// P3 of ADR 0216.
-fn pair_p3() -> SlidingInterface {
-    let a = annulus_3d(48, 4, 2, 1.0, 1.5, 0.4, 0.0, Grading::Uniform).unwrap();
-    let b = annulus_3d(40, 4, 3, 1.5, 2.0, 0.4, 0.0, Grading::Uniform).unwrap();
-    SlidingInterface::cylindrical(a, "outer", b, "inner", vec3::ZERO, Z, 1e-8).unwrap()
-}
-
-/// LP of ADR 0638 (equal axial layers).
-fn pair_lp() -> SlidingInterface {
-    let a = annulus_3d(48, 4, 2, 1.0, 1.5, 0.4, 0.0, Grading::Uniform).unwrap();
-    let b = annulus_3d(40, 4, 2, 1.5, 2.0, 0.4, 0.0, Grading::Uniform).unwrap();
-    SlidingInterface::cylindrical(a, "outer", b, "inner", vec3::ZERO, Z, 1e-8).unwrap()
 }
 
 /// R of ADR 0638: the M3/M4 part of the base `sliding_step` (76661520), the same operations in the same order, returning
@@ -192,7 +179,7 @@ fn uniform_run(sc: &SlidingInterface, u0: Vec3, dt: f64, steps: usize, use_repli
         .collect();
     let mut u = VectorField::uniform("U", &g, u0);
     for n in &names {
-        u.set_bc(&g, n, Box::new(FixedValue::vector(u0))).unwrap();
+        u.set_bc(&g, n, FixedValue::vector(u0)).unwrap();
     }
     let p = ScalarField::uniform("p", &g, 0.0);
     let mut s = PimpleSolver::new(g, u, p, settings());
@@ -233,18 +220,11 @@ fn uniform_run(sc: &SlidingInterface, u0: Vec3, dt: f64, steps: usize, use_repli
     out
 }
 
-type Fails = Vec<(&'static str, String)>;
-
 fn check(fails: &mut Fails, id: &'static str, ok: bool, what: String) {
     println!("{id}: {what} -> {}", if ok { "met" } else { "MISSED" });
     if !ok {
         fails.push((id, what));
     }
-}
-
-fn require(fails: &Fails, ids: &[&str]) {
-    let bad: Vec<_> = fails.iter().filter(|x| ids.contains(&x.0)).collect();
-    assert!(bad.is_empty(), "{bad:?}");
 }
 
 /// A1, A1c, B1, S1, S2 on UC.

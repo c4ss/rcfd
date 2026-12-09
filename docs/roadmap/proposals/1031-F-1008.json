@@ -1,8 +1,0 @@
-{
-  "form": 1,
-  "adr": "1031",
-  "item": "F-1008",
-  "base": "076c902e10bd636c334d4981136b98d981c35831",
-  "status": "done",
-  "note": "ADR 1031, 2026-12-05, done: a field panel naming a run and no snapshot follows that run's latest snapshot while it is live (the follow of F-986 moved into a hook, no wrapper); in the e2e from the rcfd-mcp binary every new snapshot of a 600-step live run is drawn within 409 ms of being written (limit 1.6 s) with field_summary's step and range, the end within 76 ms; a panel naming snapshot 0 kept it in 81 of 81 samples; the fixed run's panel unchanged; 28 existing canvas specs and baseline_hashes pass; M1 to M3 caught, M1 committed."
-}

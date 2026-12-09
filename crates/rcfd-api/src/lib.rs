@@ -56,6 +56,7 @@ pub mod sim;
 pub mod solid_case;
 pub mod solid_parallel;
 pub mod sources;
+pub mod spec;
 pub mod stats;
 pub mod study;
 pub mod timectl;

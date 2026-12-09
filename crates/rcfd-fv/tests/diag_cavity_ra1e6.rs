@@ -76,14 +76,14 @@ fn grading(ratio: f64) -> Grading {
 fn bcs(geom: &Arc<FvGeometry>) -> (VectorField, ScalarField, ScalarField) {
     let mut u = VectorField::uniform("U", geom, [0.0; 3]);
     for p in ["xmin", "xmax", "ymin", "ymax"] {
-        u.set_bc(geom, p, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(geom, p, FixedValue::vector([0.0; 3])).unwrap();
     }
     let p = ScalarField::uniform("p", geom, 0.0);
     let mut t = ScalarField::uniform("T", geom, 0.5);
-    t.set_bc(geom, "xmin", Box::new(FixedValue::scalar(1.0))).unwrap();
-    t.set_bc(geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
-    t.set_bc(geom, "ymin", Box::new(ZeroGradient)).unwrap();
-    t.set_bc(geom, "ymax", Box::new(ZeroGradient)).unwrap();
+    t.set_bc(geom, "xmin", FixedValue::scalar(1.0)).unwrap();
+    t.set_bc(geom, "xmax", FixedValue::scalar(0.0)).unwrap();
+    t.set_bc(geom, "ymin", ZeroGradient).unwrap();
+    t.set_bc(geom, "ymax", ZeroGradient).unwrap();
     (u, p, t)
 }
 

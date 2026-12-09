@@ -1,7 +1,7 @@
-// Route R2 of ADR 0350 (F-804): a reader of the time-series field store of ADR 0124 (`store.rts`) for Node, ported from
+// Route R2: a reader of the time-series field store (`store.rts`) for Node, ported from
 // the spike's bench/electron/io/tsstore.js and brought to the checks of the Rust reader (crates/rcfd-tsstore/src/lib.rs,
 // `Reader`). It is synchronous and seek-based; the Studio runs it in a worker thread (worker.ts), never on the main
-// process's thread (G21). No Electron import: the unit tests run it in Node.
+// process's thread. No Electron import: the unit tests run it in Node.
 //
 // Layout (crates/rcfd-tsstore/src/lib.rs):
 //   header   "RCFDTSS\0" | u32 version | u64 fnv64(previous 12 bytes)                      20 bytes
@@ -16,32 +16,34 @@
 // FOOT and DATA frame; the footer index when it is valid, else a lenient scan of the frame heads (a live or interrupted
 // run; `refresh` picks up snapshots committed since), with the same consistency checks of the footer and of each
 // snapshot directory; the same size limits of JSON and data frames. Beyond the spike: the scan of an unfinished store,
-// and the payload checksum of the MESH frame before `surface` uses it (ADR 0350 addendum 1 named both as missing).
+// and the payload checksum of the MESH frame before `surface` uses it.
 // `surface` decodes the mesh frame's arrays only as far as the boundary faces need them; it does not rebuild the mesh's
 // content hash (`Reader::mesh` does: the bytes are covered by the checksum, the hash would need the mesh code of Rust).
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { FNV_BASIS, fnv64, fnv64Update, type Fnv } from './fnv.js';
+import { isObj, isOneOf, type Obj } from '../../shared/json.js';
+import { errorCode, errorText } from '../errors.js';
 
 export const STORE_FILE = 'store.rts';
-export const VERSION = 1;
-export const HEADER_LEN = 20;
-export const FRAME_HEAD_LEN = 28;
-export const TRAILER_LEN = 20;
+const VERSION = 1;
+const HEADER_LEN = 20;
+const FRAME_HEAD_LEN = 28;
+const TRAILER_LEN = 20;
 const MAX_BLOCK_VALUES = 1 << 24;
 const MAX_JSON_FRAME = 2 ** 28;
 /** Chunk of the streamed MESH checksum. */
 const MESH_CHUNK = 1 << 24;
 
 /**
- * F-819b: the mesh frames verified in this process (the store reader's worker lives as long as the Studio's launch):
+ * The mesh frames verified in this process (the store reader's worker lives as long as the Studio's launch):
  * file path -> the identity it had when its checksum matched (`Store.identity`). Never written to disk: a file not
  * verified in this launch is verified, and a file that changed since is verified again.
  */
 const verifiedMeshes = new Map<string, string>();
 
-/** F-819b: how often `verifyMesh` hashed a mesh frame and how often it found it verified already (for the tests). */
+/** How often `verifyMesh` hashed a mesh frame and how often it found it verified already (for the tests). */
 export const meshChecks = { hashed: 0, remembered: 0 };
 
 export class StoreError extends Error {
@@ -53,10 +55,13 @@ export class StoreError extends Error {
 
 const bad = (msg: string): StoreError => new StoreError(msg);
 
-// FNV-1a 64 (./fnv.ts, F-819b: a WebAssembly loop for many bytes, the reference loop for few)
+// FNV-1a 64
 export { FNV_BASIS, fnv64, fnv64Update, type Fnv } from './fnv.js';
 
-const u32 = (b: Uint8Array, off: number): number => (b[off]! | (b[off + 1]! << 8) | (b[off + 2]! << 16) | (b[off + 3]! << 24)) >>> 0;
+/** Element `i` of a typed array, 0 past its end (the reads below stay in range). */
+const at = (a: ArrayLike<number>, i: number): number => a[i] ?? 0;
+
+const u32 = (b: Uint8Array, off: number): number => (at(b, off) | (at(b, off + 1) << 8) | (at(b, off + 2) << 16) | (at(b, off + 3) << 24)) >>> 0;
 
 /** A little-endian u64 that must fit a JavaScript number exactly (below 2^53; offsets and counts always do). */
 function u64(b: Uint8Array, off: number): number {
@@ -69,7 +74,7 @@ const sumIs = (b: Uint8Array, off: number, s: Readonly<Fnv>): boolean => u32(b, 
 const latin1 = (b: Uint8Array): string => Buffer.from(b.buffer, b.byteOffset, b.byteLength).toString('latin1');
 const hex16 = (b: Uint8Array, off: number): string => {
   let s = '';
-  for (let i = 7; i >= 0; i--) s += b[off + i]!.toString(16).padStart(2, '0');
+  for (let i = 7; i >= 0; i--) s += at(b, off + i).toString(16).padStart(2, '0');
   return s;
 };
 
@@ -81,7 +86,7 @@ interface Head {
 
 type Found = { readonly t: 'head'; readonly head: Head } | { readonly t: 'short' } | { readonly t: 'damaged' };
 
-export interface StoreFieldInfo {
+interface StoreFieldInfo {
   readonly name: string;
   readonly unit: string;
   readonly location: 'cell' | 'point';
@@ -98,7 +103,7 @@ interface SnapDir {
   readonly fields: readonly StoreFieldInfo[];
 }
 
-export interface SnapInfo {
+interface SnapInfo {
   readonly step: number;
   readonly time: number;
   readonly offset: number;
@@ -112,43 +117,53 @@ interface MeshPrefix {
   readonly nPoints: number;
 }
 
-export type IndexSource = { readonly kind: 'footer' } | { readonly kind: 'scanned'; readonly reason: string; readonly tailBytes: number };
+type IndexSource = { readonly kind: 'footer' } | { readonly kind: 'scanned'; readonly reason: string; readonly tailBytes: number };
 
-/** Test hooks (mutations of ADR 0350 A1.4); never set by the Studio. */
-export interface ReaderHooks {
+/** Test hooks; never set by the Studio. */
+interface ReaderHooks {
   /** M3: the unshuffle of a deflated block uses the wrong stride. */
   wrongStride?: boolean;
 }
 
-const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
-const isCount = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0;
+const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
+
+const LOCATIONS = ['cell', 'point'] as const;
+const PRECISIONS = ['f32', 'f64'] as const;
+const CODECS = ['raw', 'shuffle_deflate'] as const;
+
+/** Field `i` of a snapshot directory as serde would accept it, else why not. */
+function parseField(f: unknown, i: number): StoreFieldInfo | string {
+  if (!isObj(f)) return `field ${i} is not an object`;
+  const { name, unit, location, precision, codec, n, block_values, blocks } = f;
+  if (typeof name !== 'string' || typeof unit !== 'string') return `field ${i} has no name or unit`;
+  if (!isOneOf(LOCATIONS, location)) return `field ${i} has an unknown location`;
+  if (!isOneOf(PRECISIONS, precision)) return `field ${i} has an unknown precision`;
+  if (!isOneOf(CODECS, codec)) return `field ${i} has an unknown codec`;
+  if (!isCount(n) || !isCount(block_values)) return `field ${i} has a bad size`;
+  if (!Array.isArray(blocks) || !blocks.every(isCount)) return `field ${i} has a bad block list`;
+  return { name, unit, location, n, precision, codec, block_values, blocks };
+}
 
 /** A snapshot directory as serde would accept it into `SnapDir` (types and enum names), else a StoreError. */
 function parseDir(text: string, where: string): SnapDir {
+  const fail = (what: string): StoreError => bad(`${where}: ${what}`);
   let v: unknown;
   try {
     v = JSON.parse(text);
   } catch (e) {
-    throw bad(`${where}: ${(e as Error).message}`);
+    throw fail(errorText(e));
   }
-  const fail = (what: string): never => {
-    throw bad(`${where}: ${what}`);
-  };
-  if (!isObj(v)) return fail('not an object');
-  if (!isCount(v['step'])) fail('step is not an unsigned integer');
-  if (typeof v['time'] !== 'number') fail('time is not a number');
-  if (!Array.isArray(v['fields'])) fail('fields is not a list');
-  const fields = (v['fields'] as unknown[]).map((f, i): StoreFieldInfo => {
-    if (!isObj(f)) return fail(`field ${i} is not an object`);
-    if (typeof f['name'] !== 'string' || typeof f['unit'] !== 'string') fail(`field ${i} has no name or unit`);
-    if (f['location'] !== 'cell' && f['location'] !== 'point') fail(`field ${i} has an unknown location`);
-    if (f['precision'] !== 'f32' && f['precision'] !== 'f64') fail(`field ${i} has an unknown precision`);
-    if (f['codec'] !== 'raw' && f['codec'] !== 'shuffle_deflate') fail(`field ${i} has an unknown codec`);
-    if (!isCount(f['n']) || !isCount(f['block_values'])) fail(`field ${i} has a bad size`);
-    if (!Array.isArray(f['blocks']) || !(f['blocks'] as unknown[]).every(isCount)) fail(`field ${i} has a bad block list`);
-    return f as unknown as StoreFieldInfo;
+  if (!isObj(v)) throw fail('not an object');
+  const { step, time } = v;
+  if (!isCount(step)) throw fail('step is not an unsigned integer');
+  if (typeof time !== 'number') throw fail('time is not a number');
+  if (!Array.isArray(v['fields'])) throw fail('fields is not a list');
+  const fields = v['fields'].map((f: unknown, i): StoreFieldInfo => {
+    const r = parseField(f, i);
+    if (typeof r === 'string') throw fail(r);
+    return r;
   });
-  return { step: v['step'] as number, time: v['time'] as number, fields };
+  return { step, time, fields };
 }
 
 /** Random-access reader of one `store.rts` (seek-based; holds no field data between calls). */
@@ -158,7 +173,7 @@ export class Store {
   private fd: number;
   private len: number;
   private readonly mesh: MeshPrefix;
-  private snaps: SnapInfo[];
+  private readonly snaps: SnapInfo[];
   private source: IndexSource;
   private readonly footerReason: string;
   private meshVerified = false;
@@ -172,7 +187,7 @@ export class Store {
     try {
       fd = fs.openSync(this.file, 'r');
     } catch (e) {
-      throw bad(`cannot open ${this.file}: ${(e as NodeJS.ErrnoException).code ?? (e as Error).message}`);
+      throw bad(`cannot open ${this.file}: ${errorCode(e) ?? errorText(e)}`);
     }
     this.fd = fd;
     try {
@@ -346,11 +361,10 @@ export class Store {
     return out;
   }
 
-  /** The footer index, or why it cannot be used (as `read_footer`). */
-  private readFooter(): SnapInfo[] | string {
-    const m = this.mesh;
+  /** The offset of the FOOT frame the trailer names, or why there is none. */
+  private trailerOffset(): number | string {
     const len = this.len;
-    if (len < m.end + FRAME_HEAD_LEN + TRAILER_LEN) return 'no footer (the writer has not finished: live or interrupted run)';
+    if (len < this.mesh.end + FRAME_HEAD_LEN + TRAILER_LEN) return 'no footer (the writer has not finished: live or interrupted run)';
     const t = this.read(len - TRAILER_LEN, TRAILER_LEN);
     if (latin1(t.subarray(8, 12)) !== 'RTSE' || !sumIs(t, 12, fnv64(t.subarray(0, 12)))) {
       return 'no valid trailer (the writer has not finished: live or interrupted run, or a damaged trailer)';
@@ -361,37 +375,30 @@ export class Store {
     } catch {
       return 'trailer points outside the file';
     }
-    if (off < m.end || off > len - TRAILER_LEN - FRAME_HEAD_LEN) return 'trailer points outside the file';
-    const bodyLen = len - TRAILER_LEN;
+    return off < this.mesh.end || off > len - TRAILER_LEN - FRAME_HEAD_LEN ? 'trailer points outside the file' : off;
+  }
+
+  /** The footer index, or why it cannot be used (as `read_footer`). */
+  private readFooter(): SnapInfo[] | string {
+    const off = this.trailerOffset();
+    if (typeof off === 'string') return off;
+    const bodyLen = this.len - TRAILER_LEN;
     let p: Uint8Array;
     try {
       p = this.payloadAt(off, bodyLen, 'FOOT', MAX_JSON_FRAME);
     } catch (e) {
-      return (e as Error).message;
+      return errorText(e);
     }
     if (off + FRAME_HEAD_LEN + p.length !== bodyLen) return 'footer frame does not end at the trailer';
     let foot: unknown;
     try {
       foot = JSON.parse(Buffer.from(p).toString('utf8'));
     } catch (e) {
-      return `footer: ${(e as Error).message}`;
+      return `footer: ${errorText(e)}`;
     }
     if (!isObj(foot) || !isCount(foot['mesh']) || !Array.isArray(foot['snapshots'])) return 'footer: not a footer';
     if (foot['mesh'] !== HEADER_LEN) return 'footer names a different mesh frame';
-    const snaps: SnapInfo[] = [];
-    for (const s of foot['snapshots'] as unknown[]) {
-      if (!Array.isArray(s) || s.length !== 4 || !isCount(s[0]) || typeof s[1] !== 'number' || !isCount(s[2]) || !isCount(s[3])) {
-        return 'footer: a snapshot entry is not (step, time, offset, end)';
-      }
-      const [step, time, offset, end] = s as [number, number, number, number];
-      const last = snaps[snaps.length - 1];
-      const lo = last ? last.end : m.end;
-      if (!Number.isFinite(time) || !monotone(last ?? null, step, time) || offset < lo || end <= offset || end > off) {
-        return 'footer index is not consistent';
-      }
-      snaps.push({ step, time, offset, end });
-    }
-    return snaps;
+    return footerSnaps(foot['snapshots'], this.mesh.end, off);
   }
 
   // ------------------------------------------------------------ snapshots and fields
@@ -425,71 +432,49 @@ export class Store {
    */
   field(i: number, name: string): ArrayBuffer {
     const f = this.info(i, name);
-    const w = f.precision === 'f32' ? 4 : 8;
     const out = new Float32Array(f.n);
-    const outBytes = new Uint8Array(out.buffer);
-    for (let b = 0; b < f.blocks.length; b++) {
-      const count = Math.min(f.block_values, f.n - b * f.block_values);
-      const max = count * 16 + 1024;
-      let p = this.payloadAt(f.blocks[b]!, this.len, 'DATA', max);
-      if (f.codec === 'shuffle_deflate') {
-        let s: Buffer;
-        try {
-          s = zlib.inflateRawSync(p, { maxOutputLength: count * w });
-        } catch (e) {
-          throw bad(`deflate block: ${(e as Error).message}`);
-        }
-        if (s.length !== count * w) throw bad('deflate block has the wrong length');
-        p = unshuffle(s, count, w, this.hooks.wrongStride === true);
-      }
-      if (p.length !== count * w) throw bad('data block has the wrong length');
-      if (w === 4) outBytes.set(p, 4 * b * f.block_values);
-      else {
-        // `p` is a fresh array (offset 0), so the f64 view is aligned
-        const v = p.byteOffset % 8 === 0 ? new Float64Array(p.buffer, p.byteOffset, count) : new Float64Array(p.slice().buffer);
-        out.set(v, b * f.block_values);
-      }
-    }
+    f.blocks.forEach((_, b) => out.set(this.block(f, b), b * f.block_values));
     return out.buffer;
   }
 
-  /** F-815: the stored information of field `name` of snapshot `i` (unit, location, count, precision). */
+  /** The values of block `b` of field `f`, checked and decoded, as a view in its own precision. */
+  private block(f: StoreFieldInfo, b: number): Float32Array | Float64Array {
+    const w = f.precision === 'f32' ? 4 : 8;
+    const count = Math.min(f.block_values, f.n - b * f.block_values);
+    let p = this.payloadAt(at(f.blocks, b), this.len, 'DATA', count * 16 + 1024);
+    if (f.codec === 'shuffle_deflate') {
+      let s: Buffer;
+      try {
+        s = zlib.inflateRawSync(p, { maxOutputLength: count * w });
+      } catch (e) {
+        throw bad(`deflate block: ${errorText(e)}`);
+      }
+      if (s.length !== count * w) throw bad('deflate block has the wrong length');
+      p = unshuffle(s, count, w, this.hooks.wrongStride === true);
+    }
+    if (p.length !== count * w) throw bad('data block has the wrong length');
+    const bytes = p.byteOffset % w === 0 ? p : p.slice();
+    return w === 4 ? new Float32Array(bytes.buffer, bytes.byteOffset, count) : new Float64Array(bytes.buffer, bytes.byteOffset, count);
+  }
+
+  /** The stored information of field `name` of snapshot `i` (unit, location, count, precision). */
   fieldInfo(i: number, name: string): StoreFieldInfo {
     return this.info(i, name);
   }
 
   /**
-   * F-815: all values of field `name` of snapshot `i` as `f64` bytes, little-endian: `Reader::read_field` itself (an
+   * All values of field `name` of snapshot `i` as `f64` bytes, little-endian: `Reader::read_field` itself (an
    * `f64` field's bits unchanged; an `f32` field widened, which is exact). The same blocks and checks as `field`.
    */
   field64(i: number, name: string): ArrayBuffer {
     const f = this.info(i, name);
-    const w = f.precision === 'f32' ? 4 : 8;
     const out = new Float64Array(f.n);
-    for (let b = 0; b < f.blocks.length; b++) {
-      const count = Math.min(f.block_values, f.n - b * f.block_values);
-      const max = count * 16 + 1024;
-      let p = this.payloadAt(f.blocks[b]!, this.len, 'DATA', max);
-      if (f.codec === 'shuffle_deflate') {
-        let s: Buffer;
-        try {
-          s = zlib.inflateRawSync(p, { maxOutputLength: count * w });
-        } catch (e) {
-          throw bad(`deflate block: ${(e as Error).message}`);
-        }
-        if (s.length !== count * w) throw bad('deflate block has the wrong length');
-        p = unshuffle(s, count, w, this.hooks.wrongStride === true);
-      }
-      if (p.length !== count * w) throw bad('data block has the wrong length');
-      const bytes = p.byteOffset % w === 0 ? p : p.slice();
-      const v = w === 4 ? new Float32Array(bytes.buffer, bytes.byteOffset, count) : new Float64Array(bytes.buffer, bytes.byteOffset, count);
-      out.set(v, b * f.block_values);
-    }
+    f.blocks.forEach((_, b) => out.set(this.block(f, b), b * f.block_values));
     return out.buffer;
   }
 
   /**
-   * Verifies the payload checksum of the MESH frame (streamed; once per open store). F-819b: a file whose mesh frame was
+   * Verifies the payload checksum of the MESH frame (streamed; once per open store).: a file whose mesh frame was
    * verified earlier in this process, and which is still the same file unchanged (`identity`), is not hashed again;
    * any other file is.
    */
@@ -523,7 +508,7 @@ export class Store {
   }
 
   /**
-   * F-819b: what names this file's mesh frame for `verifyMesh`'s memory: the open file's device, file index, size, and
+   * What names this file's mesh frame for `verifyMesh`'s memory: the open file's device, file index, size, and
    * times of modification, change and creation (nanoseconds), and the mesh frame's length, recorded checksum, hash and
    * counts. A write to the file moves its modification and change times, a replacement its file index or creation time.
    */
@@ -550,110 +535,189 @@ export class Store {
    * faces + 1) | face_points (u64) | owner (u64, faces) | neighbour (u64, internal faces). Boundary faces come after the
    * internal ones. The MESH frame's checksum is verified first.
    *
-   * F-836: with `withPatches`, also the patch of each triangle (`u32`, its index in the metadata's `patches`, which hold
+   * With `withPatches`, also the patch of each triangle (`u32`, its index in the metadata's `patches`, which hold
    * contiguous face ranges `start`, `size`); a boundary face no patch holds is refused.
    */
-  surface(withPatches = false): { points: ArrayBuffer; triangles: ArrayBuffer; cells: ArrayBuffer; patch?: ArrayBuffer } {
+  surface(withPatches: true): Surface & { readonly patch: ArrayBuffer };
+  surface(withPatches?: false): Surface;
+  surface(withPatches = false): Surface {
     this.verifyMesh();
-    const frameEnd = this.mesh.end;
-    const base = HEADER_LEN + FRAME_HEAD_LEN + 24;
+    const m = this.boundary();
+    return triangulate(m, withPatches ? patchRanges(m.meta['patches']) : null);
+  }
+
+  /** The mesh metadata, as `surface` reads it past the frame's 24-byte prefix. */
+  private meshMeta(base: number): { readonly meta: Obj; readonly sizes: MeshSizes; readonly end: number } {
     const jl = u64(this.read(base, 8), 0);
-    if (base + 8 + jl > frameEnd) throw bad('truncated mesh section');
-    let meta: Record<string, unknown>;
+    if (base + 8 + jl > this.mesh.end) throw bad('truncated mesh section');
+    let meta: unknown;
     try {
-      meta = JSON.parse(Buffer.from(this.read(base + 8, jl)).toString('utf8')) as Record<string, unknown>;
+      meta = JSON.parse(Buffer.from(this.read(base + 8, jl)).toString('utf8'));
     } catch (e) {
-      throw bad(`mesh metadata: ${(e as Error).message}`);
+      throw bad(`mesh metadata: ${errorText(e)}`);
     }
-    const nPoints = meta['n_points'];
-    const nFaces = meta['n_faces'];
-    const nNeighbour = meta['n_neighbour'];
-    const nFacePoints = meta['n_face_points'];
-    if (!isCount(nPoints) || !isCount(nFaces) || !isCount(nNeighbour) || !isCount(nFacePoints) || nNeighbour > nFaces) {
-      throw bad('mesh metadata: bad sizes');
-    }
-    if (nPoints >= 0xffffffff || this.mesh.nCells >= 0xffffffff) throw bad('the mesh has more than 2^32 - 1 points or cells');
-    const pointsAt = base + 8 + jl;
+    if (!isObj(meta)) throw bad('mesh metadata: bad sizes');
+    const sizes = meshSizes(meta);
+    if (sizes.nPoints >= 0xffffffff || this.mesh.nCells >= 0xffffffff) throw bad('the mesh has more than 2^32 - 1 points or cells');
+    return { meta, sizes, end: base + 8 + jl };
+  }
+
+  /** The boundary faces' arrays of the mesh frame, checked against the mesh's sizes. */
+  private boundary(): Boundary {
+    const { meta, sizes, end: pointsAt } = this.meshMeta(HEADER_LEN + FRAME_HEAD_LEN + 24);
+    const { nPoints, nFaces, nNeighbour: first, nFacePoints } = sizes;
     const offsetsAt = pointsAt + 24 * nPoints;
     const facePointsAt = offsetsAt + 8 * (nFaces + 1);
     const ownerAt = facePointsAt + 8 * nFacePoints;
-    if (ownerAt + 8 * nFaces + 8 * nNeighbour > frameEnd) throw bad('truncated mesh section');
-    const first = nNeighbour;
+    if (ownerAt + 8 * nFaces + 8 * first > this.mesh.end) throw bad('truncated mesh section');
     const nb = nFaces - first;
-    /** the low words of little-endian u64 values (the high words must be zero) */
-    const words = (at: number, n: number): Uint32Array => {
-      const w = new Uint32Array(this.read(at, 8 * n).buffer);
-      const out = new Uint32Array(n);
-      for (let i = 0; i < n; i++) {
-        if (w[2 * i + 1] !== 0) throw bad('index beyond 2^32');
-        out[i] = w[2 * i]!;
-      }
-      return out;
-    };
-    const xyz = new Float64Array(this.read(pointsAt, 24 * nPoints).buffer);
+    const words = (off: number, n: number): Uint32Array => lowWords(this.read(off, 8 * n), n);
     const offsets = words(offsetsAt + 8 * first, nb + 1);
-    for (let f = 0; f < nb; f++) if (offsets[f + 1]! < offsets[f]!) throw bad('face offsets are not increasing');
-    if (offsets[nb]! > nFacePoints) throw bad('face offsets point past the face points');
-    const facePoints = words(facePointsAt + 8 * offsets[0]!, offsets[nb]! - offsets[0]!);
+    let prev = 0;
+    for (const o of offsets) {
+      if (o < prev) throw bad('face offsets are not increasing');
+      prev = o;
+    }
+    if (prev > nFacePoints) throw bad('face offsets point past the face points');
+    const facePoints = words(facePointsAt + 8 * at(offsets, 0), prev - at(offsets, 0));
     const owner = words(ownerAt + 8 * first, nb);
-    for (let k = 0; k < facePoints.length; k++) if (facePoints[k]! >= nPoints) throw bad('a face names a point that does not exist');
-    for (let k = 0; k < owner.length; k++) if (owner[k]! >= this.mesh.nCells) throw bad('a face names a cell that does not exist');
-    const newId = new Uint32Array(nPoints).fill(0xffffffff);
-    let nTri = 0;
-    for (let f = 0; f < nb; f++) nTri += Math.max(0, offsets[f + 1]! - offsets[f]! - 2);
-    const triangles = new Uint32Array(3 * nTri);
-    const cells = new Uint32Array(nTri);
-    const patchOf = withPatches ? new Uint32Array(nTri) : null;
-    const ranges = withPatches ? patchRanges(meta['patches']) : [];
-    let pi = 0;
-    const used: number[] = [];
-    let t = 0;
-    for (let f = 0; f < nb; f++) {
-      const a = offsets[f]! - offsets[0]!;
-      const n = offsets[f + 1]! - offsets[f]!;
-      for (let k = 0; k < n; k++) {
-        const c = facePoints[a + k]!;
-        if (newId[c] === 0xffffffff) {
-          newId[c] = used.length;
-          used.push(c);
-        }
-      }
-      if (patchOf) {
-        const gf = first + f;
-        while (pi < ranges.length && gf >= ranges[pi]![0] + ranges[pi]![1]) pi++;
-        if (pi >= ranges.length || gf < ranges[pi]![0]) throw bad(`boundary face ${gf} is in no patch`);
-      }
-      for (let k = 1; k + 1 < n; k++) {
-        if (patchOf) patchOf[t] = ranges[pi]![2];
-        triangles[3 * t] = newId[facePoints[a]!]!;
-        triangles[3 * t + 1] = newId[facePoints[a + k]!]!;
-        triangles[3 * t + 2] = newId[facePoints[a + k + 1]!]!;
-        cells[t] = owner[f]!;
-        t++;
-      }
-    }
-    const points = new Float32Array(3 * used.length);
-    for (let i = 0; i < used.length; i++) {
-      const u = used[i]!;
-      points[3 * i] = xyz[3 * u]!;
-      points[3 * i + 1] = xyz[3 * u + 1]!;
-      points[3 * i + 2] = xyz[3 * u + 2]!;
-    }
-    return { points: points.buffer, triangles: triangles.buffer, cells: cells.buffer, ...(patchOf ? { patch: patchOf.buffer } : {}) };
+    for (const p of facePoints) if (p >= nPoints) throw bad('a face names a point that does not exist');
+    for (const c of owner) if (c >= this.mesh.nCells) throw bad('a face names a cell that does not exist');
+    const xyz = new Float64Array(this.read(pointsAt, 24 * nPoints).buffer);
+    return { meta, xyz, offsets, facePoints, owner, first, nPoints };
   }
 }
 
-/** F-836: the patches of the mesh metadata as `[start, size, index]`, sorted by start (the writer stores them so). */
-function patchRanges(v: unknown): [number, number, number][] {
+export interface Surface {
+  points: ArrayBuffer;
+  triangles: ArrayBuffer;
+  cells: ArrayBuffer;
+  patch?: ArrayBuffer;
+}
+
+interface MeshSizes {
+  readonly nPoints: number;
+  readonly nFaces: number;
+  readonly nNeighbour: number;
+  readonly nFacePoints: number;
+}
+
+interface Boundary {
+  readonly meta: Obj;
+  /** All points, 3 f64 each. */
+  readonly xyz: Float64Array;
+  /** Offsets of the boundary faces into the face points (one more than faces; not rebased). */
+  readonly offsets: Uint32Array;
+  /** The face points of the boundary faces. */
+  readonly facePoints: Uint32Array;
+  /** The owner cell of each boundary face. */
+  readonly owner: Uint32Array;
+  /** The global index of the first boundary face. */
+  readonly first: number;
+  readonly nPoints: number;
+}
+
+function meshSizes(meta: Obj): MeshSizes {
+  const { n_points: nPoints, n_faces: nFaces, n_neighbour: nNeighbour, n_face_points: nFacePoints } = meta;
+  if (!isCount(nPoints) || !isCount(nFaces) || !isCount(nNeighbour) || !isCount(nFacePoints) || nNeighbour > nFaces) {
+    throw bad('mesh metadata: bad sizes');
+  }
+  return { nPoints, nFaces, nNeighbour, nFacePoints };
+}
+
+/** The low words of `n` little-endian u64 values in `bytes` (a fresh array; the high words must be zero). */
+function lowWords(bytes: Uint8Array, n: number): Uint32Array {
+  const w = new Uint32Array(bytes.buffer, bytes.byteOffset, 2 * n);
+  const out = new Uint32Array(n);
+  for (let i = 0; i < n; i++) {
+    if (w[2 * i + 1] !== 0) throw bad('index beyond 2^32');
+    out[i] = at(w, 2 * i);
+  }
+  return out;
+}
+
+const NO_ID = 0xffffffff;
+
+/** The boundary faces as triangles (a fan per face) over the points they use; the patch of each with `ranges`. */
+function triangulate(m: Boundary, ranges: readonly PatchRange[] | null): Surface {
+  const { offsets, facePoints, owner } = m;
+  const o0 = at(offsets, 0);
+  let nTri = 0;
+  for (let f = 0; f < owner.length; f++) nTri += Math.max(0, at(offsets, f + 1) - at(offsets, f) - 2);
+  const triangles = new Uint32Array(3 * nTri);
+  const cells = new Uint32Array(nTri);
+  const patchOf = ranges ? new Uint32Array(nTri) : null;
+  const newId = new Uint32Array(m.nPoints).fill(NO_ID);
+  const used: number[] = [];
+  const id = (k: number): number => at(newId, at(facePoints, k));
+  let pi = 0;
+  let t = 0;
+  for (let f = 0; f < owner.length; f++) {
+    const a = at(offsets, f) - o0;
+    const n = at(offsets, f + 1) - at(offsets, f);
+    for (const c of facePoints.subarray(a, a + n)) {
+      if (newId[c] === NO_ID) {
+        newId[c] = used.length;
+        used.push(c);
+      }
+    }
+    if (ranges) pi = patchAt(ranges, pi, m.first + f);
+    const patch = ranges?.[pi]?.[2] ?? 0;
+    for (let k = 1; k + 1 < n; k++) {
+      if (patchOf) patchOf[t] = patch;
+      triangles[3 * t] = id(a);
+      triangles[3 * t + 1] = id(a + k);
+      triangles[3 * t + 2] = id(a + k + 1);
+      cells[t] = at(owner, f);
+      t++;
+    }
+  }
+  const points = new Float32Array(3 * used.length);
+  used.forEach((u, i) => points.set(m.xyz.subarray(3 * u, 3 * u + 3), 3 * i));
+  return { points: points.buffer, triangles: triangles.buffer, cells: cells.buffer, ...(patchOf ? { patch: patchOf.buffer } : {}) };
+}
+
+/** `[start, size, index]` of a patch. */
+type PatchRange = readonly [number, number, number];
+
+/** The index in `ranges` of the patch that holds global face `gf`, searching on from `pi` (faces come in order). */
+function patchAt(ranges: readonly PatchRange[], pi: number, gf: number): number {
+  let i = pi;
+  for (let r = ranges[i]; r && gf >= r[0] + r[1]; r = ranges[i]) i++;
+  const r = ranges[i];
+  if (!r || gf < r[0]) throw bad(`boundary face ${gf} is in no patch`);
+  return i;
+}
+
+/** The patches of the mesh metadata as `[start, size, index]`, sorted by start (the writer stores them so). */
+function patchRanges(v: unknown): PatchRange[] {
   if (!Array.isArray(v)) throw bad('mesh metadata: no patches');
-  const out = v.map((p, i): [number, number, number] => {
-    const start = (p as Record<string, unknown> | null)?.['start'];
-    const size = (p as Record<string, unknown> | null)?.['size'];
+  const out = v.map((p: unknown, i): PatchRange => {
+    const { start, size } = isObj(p) ? p : {};
     if (!isCount(start) || !isCount(size)) throw bad('mesh metadata: a patch without start and size');
     return [start, size, i];
   });
   return out.sort((a, b) => a[0] - b[0]);
 }
+
+/** The snapshot entries of a footer, checked against each other, the mesh frame's end and the footer's offset. */
+function footerSnaps(entries: readonly unknown[], meshEnd: number, footOff: number): SnapInfo[] | string {
+  const snaps: SnapInfo[] = [];
+  for (const s of entries) {
+    if (!isEntry(s)) return 'footer: a snapshot entry is not (step, time, offset, end)';
+    const [step, time, offset, end] = s;
+    const last = snaps.at(-1) ?? null;
+    const lo = last ? last.end : meshEnd;
+    if (!Number.isFinite(time) || !monotone(last, step, time) || offset < lo || end <= offset || end > footOff) {
+      return 'footer index is not consistent';
+    }
+    snaps.push({ step, time, offset, end });
+  }
+  return snaps;
+}
+
+const isEntry = (s: unknown): s is readonly [number, number, number, number] =>
+  Array.isArray(s) && s.length === 4 && isCount(s[0]) && typeof s[1] === 'number' && isCount(s[2]) && isCount(s[3]);
 
 interface ScanOut {
   snaps: SnapInfo[];
@@ -673,7 +737,7 @@ export function unshuffle(s: Uint8Array, count: number, w: number, wrongStride =
   const stride = wrongStride ? count + 1 : count;
   for (let j = 0; j < w; j++) {
     const base = j * stride;
-    for (let k = 0; k < count; k++) r[k * w + j] = s[base + k]!;
+    for (let k = 0; k < count; k++) r[k * w + j] = at(s, base + k);
   }
   return r;
 }

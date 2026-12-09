@@ -2,15 +2,17 @@
 //! RY1, P1 to P3, Z1, T1, F1, the controls N1 to N3, the refusals RT1 to RT5 and the copy R1 to R11' of the refusals of
 //! ADR 0448 (amendment 2) with R9 superseded.
 
-use rcfd_fem::assemble::stiffness_with;
+mod common;
+use common::key_of;
+use rcfd_fem::assemble::stiffness as stiffness_with;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::geometric::{geometric_stiffness, Prestress};
 use rcfd_fem::harmonic::{HarmonicLoad, HarmonicOptions, HarmonicResponse, HarmonicSolver, ModalBasis, ModalDamping};
 use rcfd_fem::harmonic_direct::{BaseMotion, Dashpot, DirectHarmonic, DirectHarmonicOptions, LossFactor, ModulusTable};
-use rcfd_fem::mass::consistent_with;
+use rcfd_fem::mass::consistent as consistent_with;
 use rcfd_fem::mpc::{add_supports, transformation};
 use rcfd_fem::solve::DirectFactor;
-use rcfd_fem::{Constraint, ElasticSupport, ElementKind, FemError, LinearTerm, Material, SolidMesh, SolidModel};
+use rcfd_fem::{Constraint, ElasticSupport, ElementKind, LinearTerm, Material, SolidMesh, SolidModel};
 use rcfd_linalg::complex::C64;
 use rcfd_linalg::eigen::generalized_eigen_dense;
 use rcfd_linalg::CsrMatrix;
@@ -63,13 +65,6 @@ impl Checks {
     }
     fn finish(self) {
         assert!(self.0.is_empty(), "missed: {:?}", self.0);
-    }
-}
-
-fn key_of(e: &FemError) -> Option<&'static str> {
-    match e {
-        FemError::InvalidValue { key, .. } | FemError::FieldLength { key, .. } => Some(key),
-        _ => None,
     }
 }
 

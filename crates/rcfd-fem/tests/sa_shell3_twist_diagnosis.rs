@@ -4,6 +4,8 @@
 //! diagnostic predictions P1 to P7 and Q2 to Q4 are printed and classified (the decision rule of ADR 0483). Each registered run
 //! is made once; every value is printed.
 
+mod common;
+use common::rel;
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::hex20::upgrade_to_hex20_mapped;
@@ -425,12 +427,12 @@ fn partition(g: &Geo, kind: Shell, r: &ModalResult, k: usize) -> ([f64; 4], f64)
         for (p, sec) in parts.iter().enumerate() {
             let ke = match kind {
                 Shell::Tri(mem) => {
-                    shell3::element_stiffness_section(&xs, sec, &Shell3Options::default().membrane(mem)).unwrap()
+                    shell3::element_stiffness_section(&xs, sec, Shell3Options::default().membrane(mem)).unwrap()
                 }
                 Shell::Quad(mem) => {
                     let mut o = ShellOptions::default();
                     o.membrane = mem;
-                    shell::element_stiffness_section(&xs, sec, &o).unwrap()
+                    shell::element_stiffness_section(&xs, sec, o).unwrap()
                 }
             };
             let v = ke.values();
@@ -444,10 +446,6 @@ fn partition(g: &Geo, kind: Shell, r: &ModalResult, k: usize) -> ([f64; 4], f64)
         }
     }
     ([e[0], e[1], e[2], e[3]], e[4])
-}
-
-fn rel(a: f64, b: f64) -> f64 {
-    (a / b - 1.0).abs()
 }
 
 fn max_rel(a: &[f64], b: &[f64]) -> f64 {

@@ -11,8 +11,8 @@ const NX: usize = 4;
 
 fn no_slip(geom: &FvGeometry) -> VectorField {
     let mut u = VectorField::uniform("U", geom, [0.0; 3]);
-    u.set_bc(geom, "ymin", Box::new(FixedValue::vector([0.0; 3]))).unwrap();
-    u.set_bc(geom, "ymax", Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+    u.set_bc(geom, "ymin", FixedValue::vector([0.0; 3])).unwrap();
+    u.set_bc(geom, "ymax", FixedValue::vector([0.0; 3])).unwrap();
     u
 }
 

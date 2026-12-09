@@ -1,4 +1,4 @@
-//! Body-fitted C-grid periodic single-passage hexahedral mesh of an [`AxialFan`] (wave 33A, ADR 0068 with its amendments).
+//! Body-fitted C-grid periodic single-passage hexahedral mesh of an [`AxialFan`] (ADR 0068 with its amendments).
 //!
 //! Every radial node layer carries the same 2-D multi-block grid in the unrolled plane `(z, s = r theta)`:
 //!
@@ -20,8 +20,8 @@
 //! thin wake-stack and end-wall cells, is in ADR 0072, diagnostics G and W) are in the ADR 0068 and 0072 addenda and
 //! `docs/meshing.md`. A specification whose line family folds is rejected with a located error.
 //!
-//! [`build_cgrid_mesh_with`] with [`CGridOptions`] selects the wave 34A construction (ADR 0072): in-plane elliptic smoothing with
-//! periodic seams and a radial remap of the far grid of the thin end-wall layers; [`build_cgrid_mesh`] keeps the construction above.
+//! [`build_cgrid_mesh`] builds it with one of the constructions of [`CGridOptions`]; [`build_cgrid_mesh_with`] takes the
+//! single changes of [`CGridFlags`], among them the construction S chain for strongly staggered blades (no case value).
 
 #![allow(clippy::neg_cmp_op_on_partial_ord)]
 
@@ -63,6 +63,8 @@ pub struct CGridSpec {
 }
 
 /// Index arithmetic of the node layout of one layer (C block, F block, interior core nodes).
+// Field names follow the layout terms.
+#[allow(clippy::struct_field_names)]
 #[derive(Debug, Clone, Copy)]
 struct Layout {
     n_down: usize,
@@ -142,7 +144,7 @@ pub struct CGridMesh {
     pub growth: f64,
     /// First cell height used.
     pub h1: f64,
-    /// First cell height of the tip-gap stacks (`h1` unless `CGridOptions::gap_fit` lowers it, ADR 0079).
+    /// First cell height of the tip-gap stacks (`h1` unless the camber-seam constructions lower it).
     pub h_gap: f64,
     /// Radius of each node layer.
     pub radii: Vec<f64>,
@@ -153,13 +155,13 @@ pub struct CGridMesh {
     /// Per mesh cell: `(block, a, b, k)` with block 0 = C block `(i, j)`, 1 = F block `(a, b)`, 2 = core block `(m, t)`, and the
     /// radial cell layer `k` (the trailing-edge wedge of the core carries the tag of its first part).
     pub cell_tags: Vec<(u8, usize, usize, usize)>,
-    /// Step of the construction chain that built the mesh (ADR 0072): 0 for the 33A construction and for the full smoothing; with
+    /// Step of the construction chain that built the mesh: 0 for the 33A construction and for the full smoothing; with
     /// smoothing 1 = one-dimensional controls, 2 = first quarter of the outer rows kept algebraic, 3 / 4 / 5 = smoothing displacement
     /// scaled by 0.5 / 0.25 / 0.
     pub construction_step: usize,
-    /// ADR 0702: the ramp length `L` [m] of the wake-stack remap with [`CGridOptions::wake_ramp_from_spacing`], `None` without it.
+    /// The ramp length `L` [m] of the wake-stack remap with [`CGridFlags::wake_ramp_from_spacing`], `None` without it.
     pub wake_ramp_length: Option<f64>,
-    /// ADR 0713: with [`CGridOptions::free_row_hub_ratio`], the growth ratio of the free cells of every C line `i` in the hub layer's
+    /// With [`CGridFlags::free_row_hub_ratio`], the growth ratio of the free cells of every C line `i` in the hub layer's
     /// true section, used in every layer (`NaN` where the hub line has fewer than two free cells; such a line keeps its own
     /// distribution), `None` without it.
     pub free_row_ratios: Option<Vec<f64>>,
@@ -167,52 +169,67 @@ pub struct CGridMesh {
 
 impl CGridMesh {
     /// Cells around the C block.
+    #[must_use]
     pub fn n_i(&self) -> usize {
         self.lay.n_i()
     }
     /// Cells from the wall to the seam.
+    #[must_use]
     pub fn n_side(&self) -> usize {
         self.lay.n_side
     }
     /// Wake cells per side.
+    #[must_use]
     pub fn n_down(&self) -> usize {
         self.lay.n_down
     }
     /// Cells per side along the blade.
+    #[must_use]
     pub fn n_chord(&self) -> usize {
         self.lay.n_c
     }
     /// Front-edge cells per side.
+    #[must_use]
     pub fn n_nose(&self) -> usize {
         self.lay.n_nose
     }
     /// Axial cells of the F block.
+    #[must_use]
     pub fn n_up(&self) -> usize {
         self.lay.n_up
     }
     /// Cells across the thickness of the core block.
+    #[must_use]
     pub fn n_core(&self) -> usize {
         self.lay.n_core
     }
     /// C-block node `(i, j, k)` as an index into [`CGridMesh::grid`].
+    #[must_use]
     pub fn c_node(&self, i: usize, j: usize, k: usize) -> usize {
         self.lay.c(i, j, k)
     }
     /// F-block node `(a, b, k)`.
+    #[must_use]
     pub fn f_node(&self, a: usize, b: usize, k: usize) -> usize {
         self.lay.f(a, b, k)
     }
+
     /// Core-block node `(m, t, k)`.
+    #[must_use]
     pub fn core_node(&self, m: usize, t: usize, k: usize) -> usize {
         self.lay.core(m, t, k)
     }
+
     /// Wall node `ch` (0 = trailing edge on the suction side, `n_chord` = leading edge, `2 n_chord` = trailing edge on the
     /// pressure side) of layer `k`.
+    #[must_use]
     pub fn wall_node(&self, ch: usize, k: usize) -> usize {
         self.lay.c(self.lay.n_down + ch, 0, k)
     }
+
     /// Node ids of the lower seam (`seam_lo`) of layer `k`, ordered from the outlet to the inlet, and of the upper seam in the
     /// same order (equal length): the upper seam node `x` is the lower seam node `x` rotated by `2 pi / N`.
+    #[must_use]
     pub fn seam_nodes(&self, k: usize) -> (Vec<usize>, Vec<usize>) {
         let l = &self.lay;
         let (mut lo, mut hi) = (Vec::new(), Vec::new());
@@ -226,7 +243,9 @@ impl CGridMesh {
         }
         (lo, hi)
     }
+
     /// Quality distribution of the mesh.
+    #[must_use]
     pub fn quality(&self) -> QualitySummary {
         quality_summary(&self.mesh)
     }
@@ -382,7 +401,7 @@ fn offsets(len: f64, h: &[f64]) -> Vec<f64> {
     x
 }
 
-/// ADR 0181 M-W: `n + 1` offsets `0 .. len` of cells `first rho^m` with one ratio solved to fill the length (no cap). When `n`
+/// `n + 1` offsets `0 .. len` of cells `first rho^m` with one ratio solved to fill the length (no cap). When `n`
 /// cells of size `first` already fill the length the cells are uniform.
 fn geometric_cells(len: f64, n: usize, first: f64) -> Result<Vec<f64>, String> {
     if n == 0 || !(len > 0.0) || !(first > 0.0) {
@@ -399,7 +418,7 @@ fn geometric_cells(len: f64, n: usize, first: f64) -> Result<Vec<f64>, String> {
     Ok(offsets(len, &h))
 }
 
-/// ADR 0181 M-R: `n + 1` offsets `0 .. len` of cells `h1 rho^min(m, n - 1 - m)` (symmetric, first and last cell `h1`) with one
+/// `n + 1` offsets `0 .. len` of cells `h1 rho^min(m, n - 1 - m)` (symmetric, first and last cell `h1`) with one
 /// ratio solved to fill the length: for a given count and end cell, the distribution with the smallest largest neighbour ratio.
 fn geometric_two_sided(len: f64, n: usize, h1: f64) -> Result<Vec<f64>, String> {
     if n == 0 || !(len > 0.0) || !(h1 > 0.0) {
@@ -422,7 +441,7 @@ fn geometric_two_sided(len: f64, n: usize, h1: f64) -> Result<Vec<f64>, String> 
     Ok(x)
 }
 
-/// ADR 0713: `n + 1` offsets `0 .. len` of cells `min(first rho^m, C)` with the ratio `rho` given and the cap `C` solved by
+/// `n + 1` offsets `0 .. len` of cells `min(first rho^m, C)` with the ratio `rho` given and the cap `C` solved by
 /// bisection to fill the length, then scaled to end exactly at `len` (as [`capped_cells`]). `None` when `rho` is not at least 1,
 /// the inputs are not positive or the uncapped cells do not reach `len` (the caller keeps [`capped_cells`]).
 fn hub_ratio_cells(len: f64, n: usize, first: f64, rho: f64) -> Option<Vec<f64>> {
@@ -450,26 +469,26 @@ fn hub_ratio_cells(len: f64, n: usize, first: f64, rho: f64) -> Option<Vec<f64>>
 /// Largest cell as a multiple of the mean cell in the outer parts of a line (see [`capped_cells`]).
 const CAP_FACTOR: f64 = 1.5;
 
-/// The exact controls of the algebraic grid fade out over 1 / EXACT_DIV of the outer cells of a line (ADR 0072).
+/// The exact controls of the algebraic grid fade out over 1 / `EXACT_DIV` of the outer cells of a line.
 const EXACT_DIV: usize = 4;
 
-/// Pass cap of the local untangling that precedes the smoothing (ADR 0072).
+/// Pass cap of the local untangling that precedes the smoothing.
 const UNTANGLE_PASSES: usize = 500;
 
-/// Laplace passes of the start grid of the last camber-seam fallback steps (ADR 0079 part 3).
+/// Laplace passes of the start grid of the last camber-seam fallback steps.
 const LAPLACE_PASSES: usize = 400;
 
-/// Iteration cap of the in-plane smoothing (ADR 0072).
+/// Iteration cap of the in-plane smoothing.
 const SMOOTH_ITER: usize = 4000;
 
 /// Target aspect ratio of the wake stack rows (axial spacing over the first height).
 const WAKE_ASPECT: f64 = 300.0;
 
-/// Chord samples of the camber line that carries the camber seam (ADR 0079).
+/// Chord samples of the camber line that carries the camber seam.
 const CAMBER_SAMPLES: usize = 256;
 
-/// ADR 0702: the largest rotation [deg] that the ramp of the wake-stack remap may add to an in-plane edge of a wake cell
-/// ([`CGridOptions::wake_ramp_from_spacing`]).
+/// The largest rotation [deg] that the ramp of the wake-stack remap may add to an in-plane edge of a wake cell
+/// ([`CGridFlags::wake_ramp_from_spacing`]).
 const WAKE_RAMP_TILT_DEG: f64 = 1.0;
 
 /// Union of faces that share edges (each shared edge is traversed in opposite directions): the outline polygon.
@@ -504,160 +523,240 @@ fn norm2(a: (f64, f64)) -> f64 {
     a.0.hypot(a.1)
 }
 
-/// Construction options of the C-grid generator (ADR 0072). `Default` is the construction of ADR 0068 (wave 33A), unchanged.
-#[derive(Debug, Clone, Copy, PartialEq, Default)]
+/// The C-grid construction (case value `c_grid_construction`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Construction {
+    /// The algebraic grid described above.
+    #[default]
+    Algebraic,
+    /// `"smoothed"`: in-plane elliptic smoothing of every layer (Winslow's equations with control functions from the algebraic
+    /// grid; the stacks, outlet lines and inlet row held; the seams periodic interior lines; a folded algebraic grid untangled
+    /// locally first; a fixed chain of weaker settings tried if the result folds), and a radial remap of the far grid of the thin
+    /// end-wall layers (the nodes away from the blade take their position from the grid built at a radius whose increments are
+    /// proportional to `Delta r^2` for layers thinner than the mean span cell; the tip gap a radial extrusion of the tip layer).
+    Smoothed,
+    /// `"camber_seam"`: `Smoothed` with the periodic seams on the passage centre line (the camber line inside the chord, the wake
+    /// curve downstream, a C1 extension of the leading-edge camber slope upstream) at half a pitch on either side, the tip-gap
+    /// first height `min(h1, L_gap / (2 S + (n_gap - 2 n_bl) g^n_bl))`, a radial filter of the far nodes across the layers
+    /// ([`radial_filter`]) and a specification outside the control range ([`control_range_problems`]) refused.
+    CamberSeam,
+    /// `"camber_seam_h"`: `CamberSeam` with the local untangling applied once more to each smoothed layer, and the blade wall
+    /// stacks built with the in-plane offsets divided by the cosine of the lean angle (wall-normal thickness `h1 g^q` in every
+    /// layer; the wake lines take the trailing-edge factor faded to 1 over the first quarter of the wake lines).
+    CamberSeamH,
+}
+
+/// The grading of the span layers and the wake cells (case value `c_grid_grading`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Grading {
+    /// Exact stacks and a capped middle in the span; wake cells growing to 1.5 times the mean wake cell.
+    #[default]
+    Capped,
+    /// `"radial_geometric"`: span layers `h1 rho^min(k, n_span - 1 - k)` with one ratio `rho` solved to fill the span
+    /// ([`geometric_two_sided`]).
+    Radial,
+    /// `"wake_geometric"`: wake cells `dz_te rho^m` with one ratio solved to fill the wake ([`geometric_cells`]).
+    Wake,
+    /// `"radial_wake_geometric"`: both.
+    RadialWake,
+}
+
+/// Construction options of the C-grid generator. `Default` is the algebraic construction.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct CGridOptions {
-    /// W2 of ADR 0072: one first height `h1` and the full `n_bl` stack on every wake line (33A: `max(h1, dz/300)`, and no stack
+    /// The construction.
+    pub construction: Construction,
+    /// The grading.
+    pub grading: Grading,
+}
+
+impl CGridOptions {
+    /// The single changes of the construction and grading.
+    #[must_use]
+    pub fn flags(self) -> CGridFlags {
+        let base = match self.construction {
+            Construction::Algebraic => CGridFlags::default(),
+            Construction::Smoothed => CGridFlags {
+                radial_remap: true,
+                smoothing: true,
+                ..CGridFlags::default()
+            },
+            Construction::CamberSeam => CGridFlags::camber_seam_construction(),
+            Construction::CamberSeamH => CGridFlags::camber_seam_h_construction(),
+        };
+        CGridFlags {
+            radial_geometric: matches!(self.grading, Grading::Radial | Grading::RadialWake),
+            wake_geometric: matches!(self.grading, Grading::Wake | Grading::RadialWake),
+            ..base
+        }
+    }
+}
+
+/// The single changes of the C-grid construction, each off by default (`Default` is the algebraic construction). The case
+/// constructions are [`CGridOptions`]; the construction S chain ([`CGridFlags::camber_seam_s_construction`] and its
+/// successors) for strongly staggered blades has no case value.
+// One flag per change of the construction chain; the chain is defined by which flags are set.
+#[allow(clippy::struct_excessive_bools)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct CGridFlags {
+    /// One first height `h1` and the full `n_bl` stack on every wake line (the algebraic grid: `max(h1, dz/300)`, and no stack
     /// where it does not fit), so that neighbouring wake-stack lines have equal heights and the thin wake cells are not wedges.
     pub uniform_wake_stack: bool,
-    /// W1 of ADR 0072: the nodes away from the blade take their angle and axial position from the in-plane grid built at a remapped
+    /// The nodes away from the blade take their angle and axial position from the in-plane grid built at a remapped
     /// radius whose increments are proportional to `Delta r^2` for layers thinner than the mean span cell (no rotation of the
     /// far grid between the thin end-wall layers); the blade wall, its stacks and the wake stacks keep the true section of every
     /// layer and the outer nodes blend from one to the other over a length set by their difference. The tip gap is a radial
     /// extrusion of the tip layer.
     pub radial_remap: bool,
-    /// In-plane elliptic smoothing of every layer (ADR 0072): Winslow's equations with control functions from the algebraic grid,
+    /// In-plane elliptic smoothing of every layer: Winslow's equations with control functions from the algebraic grid,
     /// the boundary-layer and wake stacks, the outlet lines and the inlet row held, the seams treated as periodic interior lines
     /// (both copies move together, the pair stays an exact rotation image) and the front edge as an interior interface between
     /// the C and F blocks. A folded algebraic grid is untangled locally first. If the result folds anywhere, a fixed chain of
     /// weaker settings is tried (the same setting in every layer): plain spacing controls, the first quarter of the outer rows
     /// kept algebraic, the smoothing displacement scaled by 0.5, 0.25, 0.
     pub smoothing: bool,
-    /// ADR 0079 part 1: the periodic seams follow the passage centre line (the camber line inside the chord, the wake curve
+    /// The periodic seams follow the passage centre line (the camber line inside the chord, the wake curve
     /// downstream, a C1 extension of the leading-edge camber slope that turns axial over 0.2 chord upstream) at half a pitch on either
     /// side, instead of two straight axial lines; the front edge is centred on the centre line and the F block follows it.
     pub camber_seam: bool,
-    /// ADR 0079 part 1: the tip-gap first height is `min(h1, L_gap / (2 S + (n_gap - 2 n_bl) g^n_bl))` (`S` the stack sum), the largest
+    /// The tip-gap first height is `min(h1, L_gap / (2 S + (n_gap - 2 n_bl) g^n_bl))` (`S` the stack sum), the largest
     /// height for which both gap stacks and a middle of continuous growth fit; the span keeps `h1`.
     pub gap_fit: bool,
-    /// ADR 0079 part 1 (F3): a radial filter of the far in-plane node positions across the layers ([`radial_filter`]).
+    /// A radial filter of the far in-plane node positions across the layers ([`radial_filter`]).
     pub radial_filter: bool,
-    /// ADR 0079 part 3: a specification outside the documented control range ([`control_range_problems`]) is refused with
+    /// A specification outside the documented control range ([`control_range_problems`]) is refused with
     /// located errors before any construction.
     pub checked_range: bool,
-    /// ADR 0083 H1: the local untangling that precedes the in-plane smoothing of a layer is applied once more to the smoothed layer (it
+    /// The local untangling that precedes the in-plane smoothing of a layer is applied once more to the smoothed layer (it
     /// moves nodes only around folded quads, so a layer without a fold is unchanged).
     pub post_untangle: bool,
-    /// ADR 0083 H3: the blade wall stacks are built with the in-plane offsets divided by the cosine of the lean angle between the in-plane
+    /// The blade wall stacks are built with the in-plane offsets divided by the cosine of the lean angle between the in-plane
     /// wall normal and the 3-D surface normal, so that the wall-normal thickness of every stack cell is `h1 g^q` in every layer; the wake
     /// lines take the trailing-edge factor faded to 1 over the first quarter of the wake lines.
     pub lean_stack: bool,
-    /// ADR 0181 arm M-R (opt-in, experimental): the span layers from hub to tip are `h1 rho^min(k, n_span - 1 - k)` with one ratio
+    /// The span layers from hub to tip are `h1 rho^min(k, n_span - 1 - k)` with one ratio
     /// `rho` solved to fill the span ([`geometric_two_sided`]): no exact stack and no capped middle, so there is no
     /// stack-to-middle jump. The first layer at each end stays `h1`; the tip gap is unchanged.
     pub radial_geometric: bool,
-    /// ADR 0181 arm M-W (opt-in, experimental): the wake axial cells of every layer are `dz_te rho^m` with one ratio `rho` solved to
+    /// The wake axial cells of every layer are `dz_te rho^m` with one ratio `rho` solved to
     /// fill the wake ([`geometric_cells`]) instead of the growth capped at 1.5 times the mean wake cell.
     pub wake_geometric: bool,
-    /// ADR 0692 S1 (opt-in, with `camber_seam`): the front edge lies `front_gap` chords from the leading edge along the extended
+    /// (With `camber_seam`) the front edge lies `front_gap` chords from the leading edge along the extended
     /// leading-edge camber line (`z_f = z_le - front_gap c cos(gamma_le)`), the passage centre line runs straight along that
     /// line from the leading edge to the front edge and turns axial upstream of it over a third of the distance to the inlet, and
     /// the nose target of the front edge is the centre line at `z_f`. So every front-edge target of a suction-side nose line lies
     /// on the suction side of the extended camber line, at every stagger below 90 deg (without it the suction-side nose lines of a
     /// strongly staggered blade wrap around the leading edge).
     pub camber_front: bool,
-    /// ADR 0692 S2 (opt-in): every C line runs straight from its stack edge to its target (no pursuit turn), and its first cell
+    /// Every C line runs straight from its stack edge to its target (no pursuit turn), and its first cell
     /// along the segment is the next stack height divided by the cosine between the segment and the wall normal (at least 0.1),
     /// so that the wall-normal height continues the stack growth.
     pub straight_lines: bool,
-    /// ADR 0696 (opt-in, with `straight_lines`): the first cell along every straight segment is the next stack height `d1 g^nb`
+    /// (With `straight_lines`) the first cell along every straight segment is the next stack height `d1 g^nb`
     /// itself (no division by the cosine), so that the first free row continues the stack's geometric series along every line.
     pub unstretched_first_cell: bool,
-    /// ADR 0699 (opt-in, with `radial_remap`): in the span layers that have a remapped grid, the nodes of the wake lines (stack rows
+    /// (With `radial_remap`) in the span layers that have a remapped grid, the nodes of the wake lines (stack rows
     /// included) move from the true section towards the remapped grid by a weight that is 0 on the trailing-edge line and rises
     /// with a smooth step to 1 over a quarter of the wake lines, so that the wake stacks of the thin end-wall layers are near radial
     /// extrusions of the end layer instead of following the true section of every thin layer.
     pub wake_stack_remap: bool,
-    /// ADR 0702 (opt-in, with `wake_stack_remap`): the weight of the wake-stack remap is `1 - fade(x / L)` with `x` the distance
+    /// (With `wake_stack_remap`) the weight of the wake-stack remap is `1 - fade(x / L)` with `x` the distance
     /// along the wake from the trailing edge in the layer's true section and `L = 1.5 D / tan(1 deg)`, `D` the largest shift
     /// `|b - a|` of a wake-stack node over the span layers, so that the ramp adds at most 1 deg of rotation to an in-plane edge
-    /// of any wake cell whatever the wake line spacing (instead of the ADR 0699 ramp over a quarter of the wake lines, which put
+    /// of any wake cell whatever the wake line spacing (instead of the ramp over a quarter of the wake lines, which put
     /// its first step on the shortest wake cell).
     pub wake_ramp_from_spacing: bool,
-    /// ADR 0713 (opt-in): the free cells of every C line grow by one ratio in every layer, the ratio of that line in the hub
+    /// The free cells of every C line grow by one ratio in every layer, the ratio of that line in the hub
     /// layer's true section, and only the cap that ends the growth is solved per layer to fill the line ([`hub_ratio_cells`]), so
-    /// that the near-wall free rows have the same sizes in every span layer; ADR 0713 located the non-orthogonality maximum of S'''
-    /// at the first free rows of the thick span layers, whose cells change size from one node layer to the next.
+    /// that the near-wall free rows have the same sizes in every span layer (the non-orthogonality maximum of S''' is at the
+    /// first free rows of the thick span layers, whose cells change size from one node layer to the next).
     pub free_row_hub_ratio: bool,
 }
 
-impl CGridOptions {
-    /// Construction G of ADR 0079 (case value `c_grid_construction = "camber_seam"`): construction E of ADR 0072 with the seams
-    /// following the blade where straight seams leave no margin, the fitted tip gap, the ADR 0079 part 2 changes accepted by its
-    /// registered rule, and the checked control range.
+impl CGridFlags {
+    /// Construction G (case value `c_grid_construction = "camber_seam"`): the smoothed construction with the seams
+    /// following the blade where straight seams leave no margin, the fitted tip gap, the radial filter and the checked control
+    /// range.
+    #[must_use]
     pub fn camber_seam_construction() -> Self {
-        CGridOptions {
+        CGridFlags {
             radial_remap: true,
             smoothing: true,
             camber_seam: true,
             gap_fit: true,
             radial_filter: true,
             checked_range: true,
-            ..CGridOptions::default()
+            ..CGridFlags::default()
         }
     }
 
-    /// Construction H of ADR 0083 (case value `c_grid_construction = "camber_seam_h"`): construction G with the changes accepted by the
-    /// ADR 0083 decision rule; the checked control range is that of G (the narrower range H5 was rejected).
+    /// Construction H (case value `c_grid_construction = "camber_seam_h"`): construction G with the post-untangling and the
+    /// lean-corrected wall stacks; the checked control range is that of G.
+    #[must_use]
     pub fn camber_seam_h_construction() -> Self {
-        CGridOptions {
+        CGridFlags {
             post_untangle: true,
             lean_stack: true,
-            ..CGridOptions::camber_seam_construction()
+            ..CGridFlags::camber_seam_construction()
         }
     }
 
-    /// Construction S of ADR 0692 (no case value): construction H with the front edge on the extended leading-edge camber line
-    /// ([`CGridOptions::camber_front`]), straight lines beyond the stacks ([`CGridOptions::straight_lines`]) and without the radial
-    /// filter (ADR 0692 amendment 1: across a kink of the station distribution the filter moves the first free rows by more than
-    /// their height), for strongly staggered blades. The seam topology is H's, so the cells between blade and seam keep the shear
-    /// of `90 deg - stagger`.
+    /// Construction S (no case value): construction H with the front edge on the extended leading-edge camber line
+    /// ([`CGridFlags::camber_front`]), straight lines beyond the stacks ([`CGridFlags::straight_lines`]) and without the radial
+    /// filter (across a kink of the station distribution the filter moves the first free rows by more than their height), for
+    /// strongly staggered blades. The seam topology is H's, so the cells between blade and seam keep the shear of
+    /// `90 deg - stagger`.
+    #[must_use]
     pub fn camber_seam_s_construction() -> Self {
-        CGridOptions {
+        CGridFlags {
             camber_front: true,
             straight_lines: true,
             radial_filter: false,
-            ..CGridOptions::camber_seam_h_construction()
+            ..CGridFlags::camber_seam_h_construction()
         }
     }
 
-    /// Construction S' of ADR 0696 (no case value): construction S with the first free cell of every straight line at the next
-    /// stack height ([`CGridOptions::unstretched_first_cell`]); ADR 0692 located its non-orthogonality and skewness maxima at the
+    /// Construction S' (no case value): construction S with the first free cell of every straight line at the next
+    /// stack height ([`CGridFlags::unstretched_first_cell`]); S has its non-orthogonality and skewness maxima at the
     /// stretched first cells of the wake lines next to the trailing edge.
+    #[must_use]
     pub fn camber_seam_s_unstretched_construction() -> Self {
-        CGridOptions {
+        CGridFlags {
             unstretched_first_cell: true,
-            ..CGridOptions::camber_seam_s_construction()
+            ..CGridFlags::camber_seam_s_construction()
         }
     }
 
-    /// Construction S'' of ADR 0699 (no case value): construction S' with the wake stacks of the span layers taken from the remapped
-    /// grid away from the trailing edge ([`CGridOptions::wake_stack_remap`]); ADR 0696 located the skewness maximum of S' at the
+    /// Construction S'' (no case value): construction S' with the wake stacks of the span layers taken from the remapped
+    /// grid away from the trailing edge ([`CGridFlags::wake_stack_remap`]); S' has its skewness maximum at the
     /// spanwise faces of the long wake-stack cells between the thin end-wall layers.
+    #[must_use]
     pub fn camber_seam_s_wake_remap_construction() -> Self {
-        CGridOptions {
+        CGridFlags {
             wake_stack_remap: true,
-            ..CGridOptions::camber_seam_s_unstretched_construction()
+            ..CGridFlags::camber_seam_s_unstretched_construction()
         }
     }
 
-    /// Construction S''' of ADR 0702 (no case value): construction S'' with the ramp length of the wake-stack remap set from the
-    /// wake line spacing ([`CGridOptions::wake_ramp_from_spacing`]); ADR 0699 located the non-orthogonality maximum of S'' at the
-    /// first wake cell, where its ramp rose by 0.5 over the shortest wake cell.
+    /// Construction S''' (no case value): construction S'' with the ramp length of the wake-stack remap set from the
+    /// wake line spacing ([`CGridFlags::wake_ramp_from_spacing`]); S'' has its non-orthogonality maximum at the
+    /// first wake cell, where its ramp rises by 0.5 over the shortest wake cell.
+    #[must_use]
     pub fn camber_seam_s_wake_ramp_construction() -> Self {
-        CGridOptions {
+        CGridFlags {
             wake_ramp_from_spacing: true,
-            ..CGridOptions::camber_seam_s_wake_remap_construction()
+            ..CGridFlags::camber_seam_s_wake_remap_construction()
         }
     }
 
-    /// Construction S'''' of ADR 0713 (no case value): construction S''' with the free cells of every C line grown by the hub
-    /// layer's ratio of that line in every layer ([`CGridOptions::free_row_hub_ratio`]); ADR 0713 located the non-orthogonality
-    /// maximum of S''' at the faces between the first and second free cells of the blade lines in the thick span layers.
+    /// Construction S'''' (no case value): construction S''' with the free cells of every C line grown by the hub
+    /// layer's ratio of that line in every layer ([`CGridFlags::free_row_hub_ratio`]); S''' has its non-orthogonality
+    /// maximum at the faces between the first and second free cells of the blade lines in the thick span layers.
+    #[must_use]
     pub fn camber_seam_s_free_rows_construction() -> Self {
-        CGridOptions {
+        CGridFlags {
             free_row_hub_ratio: true,
-            ..CGridOptions::camber_seam_s_wake_ramp_construction()
+            ..CGridFlags::camber_seam_s_wake_ramp_construction()
         }
     }
 }
@@ -665,7 +764,7 @@ impl CGridOptions {
 /// Reference to a node of the smoothing graph: canonical id and the pitchwise offset of this copy.
 type NodeRef = (usize, f64);
 
-/// Elliptic (Winslow) smoothing of a layer grid in place (ADR 0072). Equations (Thompson, Warsi & Mastin, Numerical Grid
+/// Elliptic (Winslow) smoothing of a layer grid in place. Equations (Thompson, Warsi & Mastin, Numerical Grid
 /// Generation, 1985, ch. on elliptic systems; recalled, UNVERIFIED): `alpha (x_xixi + phi x_xi) - 2 beta x_xieta + gamma
 /// (x_etaeta + psi x_eta) = 0` with `alpha = |x_eta|^2`, `beta = x_xi . x_eta`, `gamma = |x_xi|^2`; the control functions
 /// `phi = -(x_xi . x_xixi)/|x_xi|^2`, `psi = -(x_eta . x_etaeta)/|x_eta|^2` are taken pointwise from the algebraic grid so that
@@ -673,6 +772,8 @@ type NodeRef = (usize, f64);
 /// controls for which the algebraic grid is an exact solution. Picard iteration: line-implicit along the C-block j-lines,
 /// pointwise elsewhere. The irregular seam corner (six cells in the periodic plane) is placed at the mean of its neighbours.
 /// `freeze` keeps the first quarter of the outer rows of every C line algebraic.
+// One staged algorithm, not yet split.
+#[allow(clippy::cognitive_complexity, clippy::too_many_lines)]
 #[allow(clippy::too_many_arguments)]
 fn smooth_layer(
     l: &mut Layer2d,
@@ -870,7 +971,7 @@ fn smooth_layer(
             })
             .collect()
     };
-    // ADR 0079 part 3: the last steps of the camber-seam fallback chain start from a Laplace-smoothed grid (every free node at the
+    // The last steps of the camber-seam fallback chain start from a Laplace-smoothed grid (every free node at the
     // mean of its four neighbours, Jacobi) instead of the algebraic one, which folds at high stagger beyond what the local
     // untangling below repairs
     for _ in 0..laplace_passes {
@@ -1089,11 +1190,18 @@ struct Layer2d {
     stack_cells: Vec<usize>,
     /// Local chord.
     chord: f64,
-    /// ADR 0713: per line `i`, the ratio of the second to the first free cell (`NaN` with fewer than two free cells).
+    /// Per line `i`, the ratio of the second to the first free cell (`NaN` with fewer than two free cells).
     ratios: Vec<f64>,
 }
 
 /// Geometry of one layer in the unrolled plane of radius `r` (`k` only names the layer in error messages).
+// One staged algorithm, not yet split; the negated form makes NaN fail the check; reference argument of the existing signature.
+#[allow(
+    clippy::cognitive_complexity,
+    clippy::nonminimal_bool,
+    clippy::too_many_lines,
+    clippy::trivially_copy_pass_by_ref
+)]
 #[allow(clippy::too_many_arguments)]
 fn build_layer(
     fan: &AxialFan,
@@ -1102,7 +1210,7 @@ fn build_layer(
     k: usize,
     r: f64,
     h1: f64,
-    opts: &CGridOptions,
+    opts: &CGridFlags,
     hub_ratios: Option<&[f64]>,
 ) -> Result<Layer2d, FanError> {
     let ctx = format!("layer k={k} (r = {r:.5})");
@@ -1129,7 +1237,7 @@ fn build_layer(
     let s_te = sp[nc].1;
     let s_le = sp[0].1;
     let z_min = sp.iter().chain(pp.iter()).map(|p| p.0).fold(f64::INFINITY, f64::min);
-    // ADR 0692 S1: the front edge `front_gap` chords from the leading edge along the extended leading-edge camber line
+    // The front edge `front_gap` chords from the leading edge along the extended leading-edge camber line
     let cf = opts.camber_front && opts.camber_seam;
     let z_f = if cf {
         let (a, b) = (fan.camber_zs(&st, 0.0), fan.camber_zs(&st, 1e-6));
@@ -1180,7 +1288,7 @@ fn build_layer(
             ),
         )
     };
-    // ADR 0079: with `camber_seam` the check is made below, once it is known whether the seams follow the centre line
+    // With `camber_seam` the check is made below, once it is known whether the seams follow the centre line
     if !opts.camber_seam && !(s_wmin - s_lo > 0.0 && s_hi - s_wmax > 0.0) {
         return Err(straight_misfit());
     }
@@ -1198,7 +1306,7 @@ fn build_layer(
     let lam_w = 0.2 * chord;
     let s_wake = |z: f64| s_te + sigma0 * lam_w * (1.0 - (-(z - z_te) / lam_w).exp());
     let s_inf = s_te + sigma0 * lam_w;
-    // passage centre line of the camber seam (ADR 0079): camber line inside the chord (sampled, linear in z), the wake curve
+    // passage centre line of the camber seam: camber line inside the chord (sampled, linear in z), the wake curve
     // downstream, the leading-edge camber slope turning axial over `lam_w` upstream
     let cam: Vec<(f64, f64)> = if opts.camber_seam {
         (0..=CAMBER_SAMPLES)
@@ -1222,7 +1330,7 @@ fn build_layer(
     // upstream the centre line turns axial over a third of the front gap, so that the seams meet the front edge within
     // atan(sigma_le e^-3) of the axial direction (a seam parallel to the front edge folds the corner at high stagger)
     let lam_u = spec.front_gap * chord / 3.0;
-    // ADR 0692 S1: upstream of the front edge the centre line turns axial over a third of the distance to the inlet
+    // Upstream of the front edge the centre line turns axial over a third of the distance to the inlet
     let lam_f = z_f / 3.0;
     let centre = |z: f64| -> f64 {
         let (z_le, s_le0) = cam[0];
@@ -1243,10 +1351,9 @@ fn build_layer(
         }
     };
     let follow = opts.camber_seam;
-    let centre_blend = centre;
     let s_lo_at = |z: f64| -> f64 {
         if follow {
-            centre_blend(z) - 0.5 * pitch
+            centre(z) - 0.5 * pitch
         } else {
             s_lo
         }
@@ -1258,9 +1365,6 @@ fn build_layer(
             s_hi
         }
     };
-    if opts.camber_seam && !follow && !(s_wmin - s_lo > 0.0 && s_hi - s_wmax > 0.0) {
-        return Err(straight_misfit());
-    }
     if follow {
         if let Some(p) = sp
             .iter()
@@ -1381,7 +1485,7 @@ fn build_layer(
         }
     }
     if opts.lean_stack {
-        // ADR 0083 H3: wall-normal stack thickness h1 g^q in every layer (C5 of ADR 0079 with the wake factor faded)
+        // Wall-normal stack thickness h1 g^q in every layer (C5 of ADR 0079 with the wake factor faded)
         let cos_lean = |i: usize| -> f64 {
             let (x, side) = if i <= h {
                 (xs[nc - (i - nd)], Side::Suction)
@@ -1471,8 +1575,8 @@ fn build_layer(
     let d_nose = 3.0 * norm2((sp[1].0 - sp[0].0, sp[1].1 - sp[0].1));
     // the nose target of the front edge: straight ahead of the leading edge (straight seams) or on the centre line (camber seam)
     let (s_n, s_lo_f, s_hi_f) = if follow && cf {
-        // ADR 0692 S1: the nose target on the extended camber line, the front edge centred on it
-        (centre_blend(z_f), s_lo_at(z_f), s_hi_at(z_f))
+        // The nose target on the extended camber line, the front edge centred on it
+        (centre(z_f), s_lo_at(z_f), s_hi_at(z_f))
     } else if follow {
         (s_le, s_lo_at(z_f), s_hi_at(z_f))
     } else {
@@ -1510,8 +1614,8 @@ fn build_layer(
         let e = edge[i];
         let len = norm2((o.0 - e.0, o.1 - e.1));
         let first = d1s[i] * g.powi(nbi as i32);
-        // ADR 0692 S2: the first cell along the straight segment continues the stack growth in the wall-normal direction
-        // ADR 0696: with `unstretched_first_cell` the first cell is the next stack height along every segment
+        // The first cell along the straight segment continues the stack growth in the wall-normal direction
+        // With `unstretched_first_cell` the first cell is the next stack height along every segment
         let first = if opts.straight_lines && !opts.unstretched_first_cell {
             let cos_t = ((o.0 - e.0) * normals[i][0] + (o.1 - e.1) * normals[i][1]) / len;
             first / cos_t.max(0.1)
@@ -1524,7 +1628,7 @@ fn build_layer(
                 format!("needs more than the {nbi} stack cells on line {i}"),
             ));
         }
-        // ADR 0713: with the hub ratios the free cells grow by the hub layer's ratio of this line and only the cap is solved
+        // With the hub ratios the free cells grow by the hub layer's ratio of this line and only the cap is solved
         let hub = hub_ratios.and_then(|r| hub_ratio_cells(len, ns - nbi, first, r[i]));
         let rest = match hub {
             Some(x) => x,
@@ -1595,7 +1699,7 @@ fn build_layer(
     let fp: Vec<Vec<(f64, f64)>> = (0..spec.n_up)
         .map(|a| {
             let shift = if follow {
-                centre_blend(z_f_nodes[a]) - centre_blend(z_f)
+                centre(z_f_nodes[a]) - centre(z_f)
             } else {
                 0.0
             };
@@ -1636,7 +1740,7 @@ fn fade(t: f64) -> f64 {
     1.0 - t * t * (3.0 - 2.0 * t)
 }
 
-/// Remapped radii of the span layers (ADR 0072 W1): increments `Delta r_k min(1, Delta r_k / mean)` scaled to span the blade; the
+/// Remapped radii of the span layers: increments `Delta r_k min(1, Delta r_k / mean)` scaled to span the blade; the
 /// tip-gap layers stay at the tip radius.
 fn remapped_radii(radii: &[f64], n_span: usize) -> Vec<f64> {
     let (r0, r1) = (radii[0], radii[n_span]);
@@ -1662,8 +1766,8 @@ fn remapped_radii(radii: &[f64], n_span: usize) -> Vec<f64> {
     out
 }
 
-/// The ramp of the wake-stack remap in [`write_layer`]: none, ADR 0699's (over a quarter of the wake lines) or ADR 0702's (over the
-/// length `L` along the wake).
+/// The ramp of the wake-stack remap in [`write_layer`]: none, over a quarter of the wake lines, or over the
+/// length `L` along the wake.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum WakeRamp {
     Off,
@@ -1671,7 +1775,7 @@ enum WakeRamp {
     Length(f64),
 }
 
-/// ADR 0702: the largest shift `|b - a|` of a wake-stack node (C wake lines `p >= 1`, rows `j <= nb`) of a span layer in the
+/// The largest shift `|b - a|` of a wake-stack node (C wake lines `p >= 1`, rows `j <= nb`) of a span layer in the
 /// layer's physical in-plane coordinates `(z, rk theta)`.
 fn wake_shift_max(lay: &Layout, rk: f64, a: &Layer2d, b: &Layer2d, nb: usize) -> f64 {
     let (n_i, nd) = (lay.n_i(), lay.n_down);
@@ -1727,7 +1831,7 @@ fn write_layer(
                 dmax = dmax.max(norm2((pa.0 - pb.0, pa.1 - pb.1)));
             }
             let ell = (0.05 * a.chord).max(4.0 * dmax);
-            // ADR 0702: distance along the wake from the trailing edge to wake line `p`, on the shared wake cut of `a`
+            // Distance along the wake from the trailing edge to wake line `p`, on the shared wake cut of `a`
             let xw: Vec<f64> = if let WakeRamp::Length(_) = wake_remap {
                 let nd = lay.n_down;
                 let mut x = vec![0.0; nd + 1];
@@ -1747,7 +1851,7 @@ fn write_layer(
                     arc[j] = arc[j - 1] + norm2((pa[j].0 - pa[j - 1].0, pa[j].1 - pa[j - 1].1));
                 }
                 let len = ell.min(0.5 * arc[ns]).max(1e-300);
-                // ADR 0699: on the wake lines the true section `a` is replaced by `a' = a + omega (b - a)`, omega 0 on the
+                // On the wake lines the true section `a` is replaced by `a' = a + omega (b - a)`, omega 0 on the
                 // trailing-edge line and 1 from a quarter of the wake lines on
                 let nd = lay.n_down;
                 let omega = if wake_remap != WakeRamp::Off && (i < nd || i > n_i - nd) {
@@ -1795,7 +1899,7 @@ fn write_layer(
     }
 }
 
-/// Radial filter of the in-plane node positions (ADR 0079 part 1, F3): every layer is smoothed in the plane independently, and a
+/// Radial filter of the in-plane node positions (F3): every layer is smoothed in the plane independently, and a
 /// discrete step of the smoothing (how many untangling passes a layer needs) can move a far node of one layer by several layer
 /// thicknesses against its neighbours. Two Jacobi passes move every interior layer's `(z, theta)` half-way towards the linear
 /// interpolation of its two neighbours in `r`. Untouched: the hub and shroud layers, the wall and stack nodes, the outlet lines and the
@@ -1904,6 +2008,7 @@ fn folded_quad(
 /// The documented control range of the camber-seam construction (ADR 0079 amendment 5, chosen from a development scan on test blade B
 /// of ADR 0065): `0.15 <= n_nose / n_chord <= 0.375`, `max(8, n_bl + 6) <= n_side <= 2 n_chord`, `0.15 <= front_gap <= 1.0`. Inside
 /// it every scanned blade-B-like combination built; it does not make strongly staggered blades (FAN-01 tip, 70 deg) robust.
+#[must_use]
 pub fn control_range_problems(spec: &CGridSpec) -> Vec<FanError> {
     let mut e = Vec::new();
     let nc = spec.n_chord as f64;
@@ -1943,17 +2048,23 @@ pub fn control_range_problems(spec: &CGridSpec) -> Vec<FanError> {
     e
 }
 
-/// Build the periodic single-passage C-grid mesh with the construction of ADR 0068 (wave 33A).
-pub fn build_cgrid_mesh(fan: &AxialFan, spec: &CGridSpec) -> Result<CGridMesh, Vec<FanError>> {
-    build_cgrid_mesh_with(fan, spec, &CGridOptions::default())
+/// Build the periodic single-passage C-grid mesh with the given construction options.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
+pub fn build_cgrid_mesh(fan: &AxialFan, spec: &CGridSpec, opts: &CGridOptions) -> Result<CGridMesh, Vec<FanError>> {
+    build_cgrid_mesh_with(fan, spec, &opts.flags())
 }
 
-/// Build the periodic single-passage C-grid mesh with the given construction options (ADR 0072).
-pub fn build_cgrid_mesh_with(
-    fan: &AxialFan,
-    spec: &CGridSpec,
-    opts: &CGridOptions,
-) -> Result<CGridMesh, Vec<FanError>> {
+/// Build the periodic single-passage C-grid mesh with the given single changes of the construction.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
+// One staged algorithm, not yet split; exact comparison against a value that is assigned, never computed.
+#[allow(clippy::cognitive_complexity, clippy::float_cmp, clippy::too_many_lines)]
+pub fn build_cgrid_mesh_with(fan: &AxialFan, spec: &CGridSpec, opts: &CGridFlags) -> Result<CGridMesh, Vec<FanError>> {
     let mut errs = fan.validate();
     let mut bad = |p: &str, m: String| errs.push(FanError::new(p, m));
     for (name, v) in [
@@ -1990,12 +2101,12 @@ pub fn build_cgrid_mesh_with(
     let h1 = match spec.first_cell {
         FirstCell::Height(h) => h,
         FirstCell::YPlus { y_plus, speed, nu } => {
-            if !(y_plus > 0.0 && speed > 0.0 && nu > 0.0) {
-                bad("first_cell", "y_plus, speed and nu must be positive".into());
-                1.0
-            } else {
+            if y_plus > 0.0 && speed > 0.0 && nu > 0.0 {
                 let mid = fan.station_at(0.5 * (fan.r_hub + fan.r_tip));
                 first_cell_height_from_yplus(y_plus, speed, nu, mid.chord)
+            } else {
+                bad("first_cell", "y_plus, speed and nu must be positive".into());
+                1.0
             }
         }
     };
@@ -2026,7 +2137,7 @@ pub fn build_cgrid_mesh_with(
         graded_two_sided(fan.r_tip - fan.r_hub, spec.n_span, h1, g, nb)
     }
     .map_err(|e| one(e, "n_span"))?;
-    // ADR 0079: with `gap_fit` the gap stacks start at the largest height for which both stacks and a middle of continuous growth fit
+    // With `gap_fit` the gap stacks start at the largest height for which both stacks and a middle of continuous growth fit
     let h_gap = if opts.gap_fit && spec.n_gap >= 2 * nb {
         let stack: f64 = (0..nb).map(|q| g.powi(q as i32)).sum();
         h1.min(fan.tip_clearance / (2.0 * stack + (spec.n_gap - 2 * nb) as f64 * g.powi(nb as i32)))
@@ -2037,7 +2148,8 @@ pub fn build_cgrid_mesh_with(
     let mut radii: Vec<f64> = rs_span.iter().map(|x| fan.r_hub + x).collect();
     radii[spec.n_span] = fan.r_tip;
     radii.extend(rs_gap[1..].iter().map(|x| fan.r_tip + x));
-    *radii.last_mut().expect("layers") = fan.r_shroud();
+    let last = radii.len() - 1;
+    radii[last] = fan.r_shroud();
 
     let rho = remapped_radii(&radii, spec.n_span);
     // The smoothed construction tries (blend factor of the smoothing, rows beyond the stack kept algebraic) in this order until
@@ -2076,7 +2188,7 @@ pub fn build_cgrid_mesh_with(
         let mut normals = Vec::with_capacity(n_k + 1);
         let mut stacks = Vec::with_capacity(n_k + 1);
         let mut cache: Vec<(f64, Layer2d)> = Vec::new();
-        // ADR 0713: the growth ratio of every line in the hub layer's true section (the algebraic grid)
+        // The growth ratio of every line in the hub layer's true section (the algebraic grid)
         let hub_ratios: Option<Vec<f64>> = if opts.free_row_hub_ratio {
             let r0 = if opts.radial_remap {
                 radii[0].min(fan.r_tip)
@@ -2091,7 +2203,7 @@ pub fn build_cgrid_mesh_with(
         } else {
             None
         };
-        // ADR 0702: with the ramp from the wake line spacing the layers are written after all are built (one ramp length)
+        // With the ramp from the wake line spacing the layers are written after all are built (one ramp length)
         let spacing_ramp = opts.wake_stack_remap && opts.wake_ramp_from_spacing;
         let mut deferred: Vec<(usize, f64, Layer2d, Option<Layer2d>)> = Vec::new();
         for (k, &r) in radii.iter().enumerate() {

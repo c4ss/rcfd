@@ -1,8 +1,9 @@
-// F-835: a new project, made by the engine (ADR 0731): `rcfd project init <folder>`, which calls rcfd_project's
+// A new project, made by the engine: `rcfd project init <folder>`, which calls rcfd_workspace::project's
 // Project::create unchanged (the MCP equivalent is `create_project`). The Studio never writes rcfd-project.json itself
-// (G4, G12): it only runs the command and reads its answer.
+// It only runs the command and reads its answer.
 //
 // The `rcfd` is the one beside the engine's project server (as the runner is, home.ts), never one from PATH.
+import { isObj } from '../../shared/json.js';
 import { existsSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import path from 'node:path';
@@ -16,7 +17,7 @@ export const rcfdBeside = (mcp: string): string => path.join(path.dirname(mcp), 
 export type InitResult = { readonly ok: true; readonly result: Readonly<Record<string, unknown>> } | { readonly ok: false; readonly message: string };
 
 /** The arguments the Studio runs `rcfd` with. */
-export const initArgv = (folder: string): string[] => ['project', 'init', folder];
+const initArgv = (folder: string): string[] => ['project', 'init', folder];
 
 /** Runs `<rcfd> project init <folder>` and resolves with its answer (never rejects). */
 export function initProjectCli(rcfd: string, folder: string, timeoutMs = 20_000): Promise<InitResult> {
@@ -34,10 +35,10 @@ export function initProjectCli(rcfd: string, folder: string, timeoutMs = 20_000)
       resolve(r);
     };
     const child = spawn(rcfd, initArgv(folder), { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
-    child.stdout!.on('data', (d: Buffer) => {
+    child.stdout.on('data', (d: Buffer) => {
       out = (out + d.toString('utf8')).slice(-65_536);
     });
-    child.stderr!.on('data', (d: Buffer) => {
+    child.stderr.on('data', (d: Buffer) => {
       err = (err + d.toString('utf8')).slice(-4096);
     });
     child.once('error', (e) => finish({ ok: false, message: `${rcfd} could not be started (${e.message}); build it with cargo build --release -p rcfd-cli` }));
@@ -47,10 +48,10 @@ export function initProjectCli(rcfd: string, folder: string, timeoutMs = 20_000)
         return;
       }
       try {
-        const v = JSON.parse(out.trim()) as unknown;
+        const v: unknown = JSON.parse(out.trim());
         finish(
-          v !== null && typeof v === 'object' && !Array.isArray(v)
-            ? { ok: true, result: v as Record<string, unknown> }
+          isObj(v)
+            ? { ok: true, result: v }
             : { ok: false, message: 'rcfd project init printed no result object' },
         );
       } catch {

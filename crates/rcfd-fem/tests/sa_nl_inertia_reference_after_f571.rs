@@ -134,7 +134,7 @@ fn ft1_nc1b_a_step_at_the_zero_crossing_after_f571() {
     let opts = NlTransientOptions::new(hf).residual_reference(ResidualReference::InertiaTerms);
     let mut it = NlIntegrator::new(&m, &[], &opts).unwrap();
     it.start(0.0, &vec![0.0; n], &v0).unwrap();
-    match it.step() {
+    match it.run(1).map(|r| r[0]) {
         Ok(rep) => {
             println!(
                 "FT1 step: {} halvings, {} iterations, residual {:e}",
@@ -159,7 +159,7 @@ fn ft1_nc1b_a_step_at_the_zero_crossing_after_f571() {
     let max_iterations = opts.newton.max_iterations;
     let mut it = NlIntegrator::new(&m, &[], &opts).unwrap();
     it.start(0.0, &vec![0.0; n], &v0).unwrap();
-    match it.step() {
+    match it.run(1).map(|r| r[0]) {
         Ok(rep) => {
             println!(
                 "NC1b step: {} halvings, {} iterations, residual {:e}",

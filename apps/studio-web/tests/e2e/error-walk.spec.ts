@@ -1,14 +1,8 @@
-// F-830 (G19): a walk through the Studio's real surfaces, against the real engine (`rcfd serve --ui` for the sessions,
+// A walk through the Studio's real surfaces, against the real engine (`rcfd serve --ui` for the sessions,
 // `rcfd-mcp --project` for a copy of the quick-start project), that provokes every error of the engine's error
 // catalogue (`help.errors`) a Studio user can reach, and checks that each shows the catalogue's recovery line for its
 // code, as the engine wrote it. Another writer (a second connection to the same service, as Claude Code or `rcfd call`
 // would be, or a file written beside the Studio) sets up the state where a user's action gets the error.
-//
-// The catalogue's other rows are listed below, each with why the walk does not provoke it; the test fails when the
-// catalogue gains a row that is in neither list, so the walk is kept up with the engine. Screenshots at 1440 by 900 to
-// test-results-visual/f830-errors/.
-//
-// Needs rcfd and rcfd-mcp (tests/support/rcfd.ts, tests/support/project.ts); without them the tests are skipped.
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { mkdir, readFile, rm, unlink, writeFile } from 'node:fs/promises';
@@ -103,7 +97,7 @@ async function openCase(rel: string): Promise<string> {
   return sessionOfHash();
 }
 
-/** FNV-1a 64 of a string, as `rcfd_core::hash::fnv64` (the name of a file's edit lock, rcfd-project atomic.rs). */
+/** FNV-1a 64 of a string, as `rcfd_core::hash::fnv64` (the name of a file's edit lock, rcfd-workspace src/project/atomic.rs). */
 function fnv64(s: string): string {
   let h = 0xcbf29ce484222325n;
   for (const b of new TextEncoder().encode(s)) h = BigInt.asUintN(64, (h ^ BigInt(b)) * 0x100000001b3n);

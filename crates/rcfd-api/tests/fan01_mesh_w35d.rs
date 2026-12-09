@@ -6,7 +6,7 @@
 #![allow(clippy::neg_cmp_op_on_partial_ord)] // a NaN must fail the limits
 
 use rcfd_api::case::Case;
-use rcfd_api::rules::{check_case, has_errors, mesh_context, Severity};
+use rcfd_api::rules::{check_case, has_errors, Severity};
 use rcfd_api::sim::{build_mesh, Simulation};
 use rcfd_fv::FvGeometry;
 use rcfd_mesh::quality::check_mesh;
@@ -127,7 +127,7 @@ fn p9(construction: &str) {
     let case = Case::parse_toml(&text).unwrap_or_else(|e| panic!("{e:?}"));
     let mesh = build_mesh(&case).unwrap_or_else(|e| panic!("P1 FAN-01 not built: {e:?}"));
     let q = check_mesh(&mesh);
-    let rules = check_case(&case, Some(&mesh_context(&q)));
+    let rules = check_case(&case, Some(&q));
     println!(
         "P9 FAN-01 ({construction}): {} cells; check_mesh ok {} (errors {:?}); non-orthogonality {:.2}, skewness {:.3}, aspect {:.1}; {} rule findings",
         q.n_cells,

@@ -5,6 +5,8 @@
 import { spawn } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { numOrNull, obj, strOrNull } from '../../shared/json.js';
+import { errorCode } from '../errors.js';
 import {
   isActiveRunState,
   NOT_LOOKED,
@@ -24,25 +26,44 @@ import {
 /**
  * The environment of a process the Studio starts that may start the project's runner (`rcfd-runner ensure`, its own
  * rcfd-mcp): the Studio's, with RCFD_RUNNER_STARTED_BY=studio:<this pid>, so the runner's record says this Studio started
- * it (Q-RL-2). Only those processes get it: Claude Code and the CLI the user runs do not.
+ * it. Only those processes get it: Claude Code and the CLI the user runs do not.
  */
 export function runnerStarterEnv(env: NodeJS.ProcessEnv = process.env, pid: number = process.pid): NodeJS.ProcessEnv {
   return { ...env, [STARTED_BY_ENV]: studioStartedBy(pid) };
 }
 
 /** How often the open project's runner is looked at. */
-export const RUNNER_LOOK_MS = 1000;
+const RUNNER_LOOK_MS = 1000;
 /** The longest the close waits for cancelled runs to end (a solver has cancel_grace_ms, 10 s by default, to stop). */
-export const STOP_WAIT_S = 30;
+const STOP_WAIT_S = 30;
 
 const processAlive = (pid: number): boolean => {
   try {
     process.kill(pid, 0);
     return true;
   } catch (e) {
-    return (e as NodeJS.ErrnoException).code === 'EPERM';
+    return errorCode(e) === 'EPERM';
   }
 };
+
+const isSafeInt = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v);
+const isPid = (v: unknown): v is number => isSafeInt(v) && v > 0;
+
+/** One line of `rcfd-runner list` as the close prompt needs it, null when the run is not active or the line is not a run. */
+async function activeRun(folder: string, line: string): Promise<ActiveRun | null> {
+  const j = obj(JSON.parse(line));
+  const status = obj(j['status']);
+  const state = typeof status['state'] === 'string' ? status['state'] : '';
+  const id = j['id'];
+  if (typeof id !== 'string' || !isActiveRunState(state)) return null;
+  let kase: string | null = null;
+  try {
+    kase = strOrNull(obj(JSON.parse(await readFile(path.join(folder, 'runs', id, 'run.json'), 'utf8')))['case']);
+  } catch {
+    // no record yet: the prompt says the case is not known
+  }
+  return { id, case: kase, state, step: typeof status['step'] === 'number' ? status['step'] : 0, time: numOrNull(status['time']) };
+}
 
 /**
  * The runner holding `folder`, from .rcfd/runner.json (written once it holds the lock, removed at a clean shutdown), if
@@ -54,18 +75,18 @@ export async function readRunnerSeen(folder: string, alive: (pid: number) => boo
   try {
     text = await readFile(path.join(folder, '.rcfd', 'runner.json'), 'utf8');
   } catch (e) {
-    return (e as NodeJS.ErrnoException).code === 'ENOENT' ? null : undefined;
+    return errorCode(e) === 'ENOENT' ? null : undefined;
   }
   try {
-    const j = JSON.parse(text) as { pid?: unknown; started?: unknown; started_by?: unknown; studio_pid?: unknown };
-    if (!Number.isSafeInteger(j.pid) || (j.pid as number) <= 0 || typeof j.started !== 'string') return undefined;
-    if (!alive(j.pid as number)) return null;
-    // Q-RL-2: who started it (additive; an older runner's record has neither field)
+    const { pid, started, started_by: startedBy, studio_pid: studioPid } = obj(JSON.parse(text));
+    if (!isPid(pid) || typeof started !== 'string') return undefined;
+    if (!alive(pid)) return null;
+    // Who started it (additive; an older runner's record has neither field)
     return {
-      pid: j.pid as number,
-      started: j.started,
-      ...(typeof j.started_by === 'string' ? { startedBy: j.started_by } : {}),
-      ...(Number.isSafeInteger(j.studio_pid) ? { studioPid: j.studio_pid as number } : {}),
+      pid,
+      started,
+      ...(typeof startedBy === 'string' ? { startedBy } : {}),
+      ...(isSafeInt(studioPid) ? { studioPid } : {}),
     };
   } catch {
     return undefined;
@@ -73,7 +94,7 @@ export async function readRunnerSeen(folder: string, alive: (pid: number) => boo
 }
 
 /** One rcfd-runner command for `folder`; resolves with its exit code and standard output. Nothing is inherited. */
-export function runnerCommand(exe: string, folder: string, args: readonly string[], timeoutMs: number): Promise<{ code: number | null; out: string }> {
+function runnerCommand(exe: string, folder: string, args: readonly string[], timeoutMs: number): Promise<{ code: number | null; out: string }> {
   return new Promise((resolve) => {
     let out = '';
     let done = false;
@@ -84,7 +105,7 @@ export function runnerCommand(exe: string, folder: string, args: readonly string
       clearTimeout(timer);
       resolve({ code, out });
     };
-    child.stdout!.on('data', (d: Buffer) => {
+    child.stdout.on('data', (d: Buffer) => {
       out += d.toString('utf8');
     });
     child.once('error', () => finish(null));
@@ -120,23 +141,8 @@ export function cliRunnerEngine(exe: string, cancelRun?: (run: string) => Promis
       for (const line of r.out.split(/\r?\n/)) {
         if (!line.trim()) continue;
         try {
-          const j = JSON.parse(line) as { id?: unknown; status?: { state?: unknown; step?: unknown; time?: unknown } };
-          const state = typeof j.status?.state === 'string' ? j.status.state : '';
-          if (typeof j.id !== 'string' || !isActiveRunState(state)) continue;
-          let kase: string | null = null;
-          try {
-            const run = JSON.parse(await readFile(path.join(folder, 'runs', j.id, 'run.json'), 'utf8')) as { case?: unknown };
-            kase = typeof run.case === 'string' ? run.case : null;
-          } catch {
-            // no record yet: the prompt says the case is not known
-          }
-          out.push({
-            id: j.id,
-            case: kase,
-            state,
-            step: typeof j.status?.step === 'number' ? j.status.step : 0,
-            time: typeof j.status?.time === 'number' ? j.status.time : null,
-          });
+          const run = await activeRun(folder, line);
+          if (run) out.push(run);
         } catch {
           // not a line of the list
         }
@@ -174,7 +180,7 @@ export class RunnerWatch {
     void this.look();
     if (lookMs > 0) {
       this.timer = setInterval(() => void this.look(), lookMs);
-      this.timer.unref?.();
+      this.timer.unref();
     }
   }
 

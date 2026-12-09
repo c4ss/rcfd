@@ -6,6 +6,8 @@
 //! 4c422025; the expected digests were printed by this file run on the unchanged base 4c422025
 //! (`f424-scratch/n1-base.log`) and written into `EXPECTED` before any library code of F-424.
 
+mod common;
+use common::{digest, digest_bytes, steel};
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::buckling::{factors, BucklingOptions};
 use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10};
@@ -16,7 +18,7 @@ use rcfd_fem::nonlinear::{
     NewtonOptions, NonlinearResult, StepControl,
 };
 use rcfd_fem::solve::{solve_static, StaticOptions};
-use rcfd_fem::{Constraint, FemError, Load, Material, SolidModel};
+use rcfd_fem::{Constraint, FemError, Load, SolidModel};
 use std::cell::Cell;
 
 /// Digests of 4c422025 in the order of the run, from the base run (`f424-scratch/n1-base.log`).
@@ -31,24 +33,6 @@ const EXPECTED: Option<[(&str, u64); 9]> = Some([
     ("halvings exhausted", 0xf081_6095_8677_f427),
     ("count", 0x0000_0000_0000_0008),
 ]);
-
-/// FNV-1a 64 over the little-endian bytes of the bits of each value.
-fn digest(v: &[f64]) -> u64 {
-    digest_bytes(v.iter().flat_map(|x| x.to_bits().to_le_bytes()))
-}
-
-fn digest_bytes<I: IntoIterator<Item = u8>>(bytes: I) -> u64 {
-    let mut h: u64 = 0xCBF2_9CE4_8422_2325;
-    for b in bytes {
-        h ^= u64::from(b);
-        h = h.wrapping_mul(0x0000_0100_0000_01B3);
-    }
-    h
-}
-
-fn steel() -> Material {
-    Material::isotropic_elastic(2.0e11, 0.3, 7850.0, 0.0).unwrap()
-}
 
 /// Every value of a nonlinear result, in a fixed order.
 fn flat(r: &NonlinearResult) -> Vec<f64> {

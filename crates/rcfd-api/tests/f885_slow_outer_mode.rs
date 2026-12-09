@@ -17,7 +17,7 @@ use rcfd_fv::bc::FixedValue;
 use rcfd_fv::convection::ConvScheme;
 use rcfd_fv::ddt::TimeScheme;
 use rcfd_fv::gradient::{least_squares, Limiter};
-use rcfd_fv::pimple::{OuterField, PimpleSettings, PimpleSolver};
+use rcfd_fv::pimple::{Algorithm, OuterCriterion, OuterField, PimpleSettings, PimpleSolver};
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
 use rcfd_mesh::gen::box_2d;
 use rcfd_mesh::Mesh;
@@ -572,10 +572,9 @@ fn cavity(s: PimpleSettings, sheared: bool) -> PimpleSolver {
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
     for name in ["xmin", "xmax", "ymin"] {
-        u.set_bc(&geom, name, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, name, FixedValue::vector([0.0; 3])).unwrap();
     }
-    u.set_bc(&geom, "ymax", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))
-        .unwrap();
+    u.set_bc(&geom, "ymax", FixedValue::vector([1.0, 0.0, 0.0])).unwrap();
     let p = ScalarField::uniform("p", &geom, 0.0);
     PimpleSolver::new(geom, u, p, s)
 }
@@ -775,8 +774,8 @@ fn l_settings(gf: bool, gd: bool, gn: bool) -> PimpleSettings {
     s.convection = ConvScheme::LinearUpwind;
     s.linear_upwind_limiter = Some(Limiter::BarthJespersen);
     s.outer_frozen_limiter = true;
-    s.alpha_u = 1.0;
-    s.alpha_p = 1.0;
+    set_outer(&mut s, None, Some(1.0), None);
+    set_outer(&mut s, None, None, Some(1.0));
     s.n_correctors = 60;
     s.momentum_solver.tol_rel = 1e-12;
     s.pressure_solver.tol_rel = 1e-12;
@@ -898,15 +897,18 @@ fn fan_run(name: &str, gf: bool, gd: bool, gn: bool, hook: bool) -> FanRun {
     {
         let s = &mut sim.pimple_solver_mut().expect("pimple").settings;
         assert_eq!(
-            (s.alpha_u, s.alpha_p, s.n_outer, s.n_correctors),
+            (outer_of(s).1, outer_of(s).2, outer_of(s).0, s.n_correctors),
             (0.9, 1.0, 5, 2),
             "the case's settings"
         );
-        assert!(s.linear_upwind_limiter.is_some() && !s.rotational_periodic_implicit);
-        s.outer_pressure_tolerance = Some(-1.0);
+        assert!(s.linear_upwind_limiter.is_some() && !s.coupled.rotational_implicit);
+        s.outer_criterion = Some(OuterCriterion {
+            tolerance: -1.0,
+            scale_window: None,
+        });
         s.outer_velocity_record = true;
         s.alpha_free_face_flux = true;
-        s.n_outer = N_OUT;
+        set_outer(s, Some(N_OUT), None, None);
         s.outer_frozen_limiter = true;
         s.outer_frozen_convecting_flux = gf;
         s.outer_frozen_convection_gradient = gd;
@@ -1165,4 +1167,22 @@ fn f885_so_fan_from_the_committed_record() {
         miss.push(format!("FD {}", o.result));
     }
     assert!(miss.is_empty(), "missed: {miss:?}");
+}
+
+/// The outer iterations and the under-relaxation `(n_outer, alpha_u, alpha_p)` of the settings' algorithm.
+#[allow(dead_code)]
+fn outer_of(s: &PimpleSettings) -> (usize, f64, f64) {
+    let (au, ap) = s.algorithm.relaxation();
+    (s.algorithm.n_outer(), au, ap)
+}
+
+/// Set the PIMPLE algorithm with the values given and the settings' others.
+#[allow(dead_code)]
+fn set_outer(s: &mut PimpleSettings, n: Option<usize>, au: Option<f64>, ap: Option<f64>) {
+    let (n0, au0, ap0) = outer_of(s);
+    s.algorithm = Algorithm::Pimple {
+        n_outer: n.unwrap_or(n0),
+        alpha_u: au.unwrap_or(au0),
+        alpha_p: ap.unwrap_or(ap0),
+    };
 }

@@ -220,7 +220,7 @@ fn run_row(c: &mut Checks, row: &str, energy: HyperelasticEnergy, n2: bool) {
     let model = bar(energy);
     let n = model.dof_map().n_equations();
     let options = ModalOptions::new(MODES);
-    let mass = dense(&consistent(&model).unwrap());
+    let mass = dense(&consistent(&model, None).unwrap());
 
     // S0.
     let solved = match solve(&model, &[], &[], &NewtonOptions::new(10)) {
@@ -384,7 +384,7 @@ fn ke_full_difference_record() {
         .collect();
     let zero = vec![0.0; n];
     let kr = reduce(&k, &zero, &fixed).unwrap();
-    let mr = reduce(&consistent(&model).unwrap(), &zero, &fixed).unwrap();
+    let mr = reduce(&consistent(&model, None).unwrap(), &zero, &fixed).unwrap();
     let opts = SubspaceOptions {
         shift: Shift::Value(0.0),
         ..SubspaceOptions::default()

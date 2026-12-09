@@ -16,19 +16,18 @@ use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
 use rcfd_fv::sixdof::patch_force_moment;
 use rcfd_fv::sliding::SlidingStep;
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
-use rcfd_linalg::SolveControl;
-use rcfd_mesh::gen::{
-    axis_coords, box_mesh, cavity_2d_rect, cylinder_ogrid, expansion_for_end_cell, rectilinear_2d, Grading,
-};
+use rcfd_mesh::gen::{cavity_2d_rect, cylinder_ogrid, rectilinear_2d, Grading};
 use rcfd_mesh::motion::{moved_mesh, Pose};
 use rcfd_mesh::overset::{compose, CellKind, Overset, OversetSpec};
 use rcfd_mesh::Mesh;
-use std::f64::consts::PI;
 use std::sync::Arc;
 use std::time::Instant;
 
-/// Records the failed checks and prints every check.
-struct Checks(Vec<String>);
+mod common;
+use common::uniform;
+mod overset_common;
+use overset_common::*;
+use rcfd_fv::pimple::Algorithm;
 
 impl Checks {
     fn new() -> Self {
@@ -110,12 +109,6 @@ fn same_state(a: &PimpleSolver, b: &PimpleSolver) -> bool {
 
 // ---- the G2 set-up of ADR 0033 (ale_gcl.rs) -----------------------------------------------------------------------------
 
-const TIGHT: SolveControl = SolveControl {
-    tol_abs: 1e-16,
-    tol_rel: 1e-13,
-    max_iter: 5000,
-};
-
 fn g2_settings(nu: f64) -> PimpleSettings {
     let mut s = PimpleSettings::piso(nu);
     s.convection = ConvScheme::Central;
@@ -123,17 +116,6 @@ fn g2_settings(nu: f64) -> PimpleSettings {
     s.pressure_solver = TIGHT;
     s
 }
-
-fn mesh_a() -> Mesh {
-    box_mesh(
-        [5, 4, 3],
-        [1.0, 0.8, 0.6],
-        [Grading::Expansion(2.0), Grading::Symmetric(2.0), Grading::Uniform],
-    )
-    .unwrap()
-}
-
-type Motion = Box<dyn Fn(&Mesh, f64) -> Vec<Vec3>>;
 
 /// The four motions of ADR 0033 G2.
 fn g2_motions() -> Vec<(&'static str, Motion)> {
@@ -190,7 +172,7 @@ fn g2_run(motion: &Motion, dts: &[f64], rest_first: bool, scale: f64) -> (f64, f
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh.clone())).unwrap());
     let mut u = VectorField::uniform("U", &geom, U0);
     for p in mesh.patches() {
-        u.set_bc(&geom, &p.name, Box::new(FixedValue::vector(U0))).unwrap();
+        u.set_bc(&geom, &p.name, FixedValue::vector(U0)).unwrap();
     }
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut s = PimpleSolver::new(geom, u, p, g2_settings(0.01));
@@ -270,9 +252,9 @@ fn cavity(n: usize) -> (PimpleSolver, Mesh) {
     let mesh = cavity_2d_rect(n, n, 1.0, 1.0).unwrap();
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh.clone())).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
-    u.set_bc(&geom, "walls", Box::new(FixedValue(Profile::Uniform([0.0; 3]))))
+    u.set_bc(&geom, "walls", FixedValue(Profile::Uniform([0.0; 3])))
         .unwrap();
-    u.set_bc(&geom, "lid", Box::new(FixedValue(Profile::Uniform([1.0, 0.0, 0.0]))))
+    u.set_bc(&geom, "lid", FixedValue(Profile::Uniform([1.0, 0.0, 0.0])))
         .unwrap();
     let p = ScalarField::uniform("p", &geom, 0.0);
     (PimpleSolver::new(geom, u, p, g2_settings(0.05)), mesh)
@@ -369,7 +351,7 @@ fn e1_e4_refusals() {
         let geom = Arc::new(FvGeometry::new(Arc::new(mesh0.clone())).unwrap());
         let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
         for name in ["cylinder", "farfield"] {
-            u.set_bc(&geom, name, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+            u.set_bc(&geom, name, FixedValue::vector([0.0; 3])).unwrap();
         }
         let ms0 = move_mesh(&geom, shifted(&mesh0, [0.01, 0.0, 0.0]), 0.01).unwrap();
         let ms1 = move_mesh(&ms0.geom, shifted(&mesh0, [0.03, 0.0, 0.0]), 0.01).unwrap();
@@ -465,13 +447,6 @@ fn qr_library_bdf2_moving_step_at_rest_equals_the_bdf2_step() {
 
 const NU: f64 = 0.025;
 const DT: f64 = 0.02;
-const DEPTH: f64 = 0.1;
-const SOLVE: SolveControl = SolveControl {
-    tol_abs: 1e-15,
-    tol_rel: 1e-12,
-    max_iter: 3000,
-};
-
 /// ADR 0219 PS.
 fn settings(nu: f64) -> PimpleSettings {
     let mut s = PimpleSettings::piso(nu);
@@ -481,35 +456,6 @@ fn settings(nu: f64) -> PimpleSettings {
     s
 }
 
-fn displacement(t: f64) -> f64 {
-    if t <= 1.0 {
-        -(0.5 * t - (PI * t).sin() / (2.0 * PI))
-    } else {
-        -(0.5 + (t - 1.0))
-    }
-}
-
-fn radial(n: usize) -> (f64, Grading) {
-    let q: f64 = 1.08;
-    let len = 0.01 * (q.powi(n as i32) - 1.0) / (q - 1.0);
-    (0.5 + len, Grading::Expansion(q.powi(n as i32 - 1)))
-}
-
-fn bf_mesh() -> Mesh {
-    let (r_out, g) = radial(66);
-    cylinder_ogrid(96, 66, 0.5, r_out, g, DEPTH).unwrap()
-}
-
-fn graded(x0: f64, len: f64, n: usize, h: f64, toward_end: bool) -> Vec<f64> {
-    let r = expansion_for_end_cell(n, len, h).unwrap();
-    let r = if toward_end { r } else { 1.0 / r };
-    axis_coords(n, len, Grading::Expansion(r))
-        .unwrap()
-        .into_iter()
-        .map(|x| x0 + x)
-        .collect()
-}
-
 fn join(parts: &[Vec<f64>]) -> Vec<f64> {
     let mut out: Vec<f64> = Vec::new();
     for p in parts {
@@ -517,10 +463,6 @@ fn join(parts: &[Vec<f64>]) -> Vec<f64> {
         out.extend_from_slice(&p[skip..]);
     }
     out
-}
-
-fn uniform(x0: f64, len: f64, n: usize) -> Vec<f64> {
-    (0..=n).map(|i| x0 + len * i as f64 / n as f64).collect()
 }
 
 fn tr_overset() -> Overset {
@@ -561,10 +503,10 @@ fn tr_new(set: PimpleSettings) -> OversetSolver {
     let geom = geometry_at(&ov, &pose);
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
     for name in ["xmin", "ymin", "ymax", "c_cylinder"] {
-        u.set_bc(&geom, name, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, name, FixedValue::vector([0.0; 3])).unwrap();
     }
     let mut p = ScalarField::uniform("p", &geom, 0.0);
-    p.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(&geom, "xmax", FixedValue::scalar(0.0)).unwrap();
     OversetSolver::new(
         geom,
         u,
@@ -582,7 +524,7 @@ fn bf_new(set: PimpleSettings) -> (PimpleSolver, Mesh) {
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh0.clone())).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
     for name in ["cylinder", "farfield"] {
-        u.set_bc(&geom, name, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, name, FixedValue::vector([0.0; 3])).unwrap();
     }
     let p = ScalarField::uniform("p", &geom, 0.0);
     (PimpleSolver::new(geom, u, p, set), mesh0)
@@ -604,7 +546,11 @@ fn qb_pair(n_outer: usize, rc: bool, overset_bdf2: bool) -> (PimpleSolver, Overs
     let mut set = settings(NU);
     set.rhie_chow_step_consistent = rc;
     let mut lib_set = set.clone();
-    lib_set.n_outer = n_outer;
+    lib_set.algorithm = Algorithm::Pimple {
+        n_outer,
+        alpha_u: 1.0,
+        alpha_p: 1.0,
+    };
     let (mut a, mesh0) = bf_new(lib_set);
     a.set_moving_mesh_time_scheme(bdf2()).unwrap();
     let mut b = OversetSolver::new(
@@ -695,7 +641,7 @@ fn follow_run(points: &dyn Fn(&Mesh, f64) -> Vec<Vec3>, dts: &[f64]) -> Vec<Foll
     let mut geom = Arc::new(FvGeometry::new(Arc::new(mesh0.clone())).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
     for name in ["cylinder", "farfield"] {
-        u.set_bc(&geom, name, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, name, FixedValue::vector([0.0; 3])).unwrap();
     }
     let w = walls("cylinder");
     let mut h = FollowHistory::new();
@@ -801,7 +747,7 @@ fn f1_f4_three_level_wall_velocity_and_acceleration() {
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh0.clone())).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
     for name in ["cylinder", "farfield"] {
-        u.set_bc(&geom, name, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, name, FixedValue::vector([0.0; 3])).unwrap();
     }
     let st = move_mesh(&geom, x3(&mesh0, 0.01), 0.01).unwrap();
     let mut u2 = u.clone();
@@ -876,7 +822,11 @@ fn order_settings(rc: bool) -> PimpleSettings {
 /// BF to `T_A` with step `dt`: the velocity at `T_A`, the largest continuity, `F_x` of the cylinder at `T_A`.
 fn bf_order_run(bdf: bool, three_level: bool, rc: bool, dt: f64) -> (Vec<Vec3>, f64, f64) {
     let mut set = order_settings(rc);
-    set.n_outer = 3;
+    set.algorithm = Algorithm::Pimple {
+        n_outer: 3,
+        alpha_u: 1.0,
+        alpha_p: 1.0,
+    };
     let (mut s, mesh0) = bf_new(set);
     if bdf {
         s.set_moving_mesh_time_scheme(bdf2()).unwrap();

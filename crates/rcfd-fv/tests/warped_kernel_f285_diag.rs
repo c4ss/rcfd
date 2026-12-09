@@ -17,8 +17,8 @@ use rcfd_fv::convection::{face_flux, ConvScheme};
 use rcfd_fv::diffusion::laplacian;
 use rcfd_fv::gradient::{green_gauss, least_squares};
 use rcfd_fv::pressure::{
-    boundary_values_pbc, corrected_flux, pressure_bc, solve_pressure, solve_pressure_implicit_non_orth, PressureBc,
-    PressureControls,
+    boundary_values_pbc, corrected_flux, pressure_bc, solve_pressure, solve_pressure_implicit_non_orth, NonOrthFlux,
+    PressureBc, PressureControls, PressureTerms,
 };
 use rcfd_fv::simple::{BodyForce, Coupling, SimpleSettings, SimpleSolver};
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
@@ -140,8 +140,7 @@ fn kernel(kind: MeshKind, n: usize, au: f64, ap: f64, cand: Candidate) -> (Arc<F
     let mut u = VectorField::from_fn("U", &geom, exact_u);
     for p in mesh.patches() {
         let vals: Vec<Vec3> = p.faces().map(ub).collect();
-        u.set_bc(&geom, &p.name, Box::new(FixedValue(Profile::PerFace(vals))))
-            .unwrap();
+        u.set_bc(&geom, &p.name, FixedValue(Profile::PerFace(vals))).unwrap();
     }
     let p = ScalarField::from_fn("p", &geom, exact_p);
     let cell: Vec<Vec3> = cc.iter().map(|&x| source(x)).collect();
@@ -304,8 +303,7 @@ impl SubMap {
     fn new(geom: Arc<FvGeometry>) -> Self {
         let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
         for p in geom.mesh.patches() {
-            u.set_bc(&geom, &p.name, Box::new(FixedValue::vector([0.0; 3])))
-                .unwrap();
+            u.set_bc(&geom, &p.name, FixedValue::vector([0.0; 3])).unwrap();
         }
         let p = ScalarField::uniform("p", &geom, 0.0);
         let pbc = pressure_bc(&geom, &u, &p);
@@ -331,7 +329,7 @@ impl SubMap {
             linear: LinearOptions::default(),
         };
         let mut q = vec![0.0; v.len()];
-        solve_pressure(g, &self.gamma, &self.pbc, &phi, &mut q, &ctl);
+        solve_pressure(g, &self.gamma, &self.pbc, &phi, &mut q, &ctl, PressureTerms::default());
         let bq = boundary_values_pbc(g, &self.pbc, &q);
         let corr: Vec<Vec3> = match op {
             Op::Gg | Op::Gg1 => green_gauss(g, &q, &bq, 0),
@@ -621,7 +619,7 @@ impl SubMap {
         ctl.non_orth_correctors = 1;
         match op {
             Op4::R1 => {
-                solve_pressure(g, &self.gamma, &self.pbc, &phi, &mut q, &ctl);
+                solve_pressure(g, &self.gamma, &self.pbc, &phi, &mut q, &ctl, PressureTerms::default());
             }
             Op4::GgImp(_) | Op4::RImp => {
                 solve_pressure_implicit_non_orth(g, &self.gamma, &self.pbc, &phi, &mut q, &ctl, None);
@@ -639,7 +637,16 @@ impl SubMap {
             Op4::R1 | Op4::RImp => {
                 // the flux change -(Lambda q + N_f q) on the internal faces, zero on the fixed-velocity boundary
                 let zero_phi = vec![0.0; mesh.n_faces()];
-                let dphi = corrected_flux(g, &self.gamma, &self.pbc, &zero_phi, &q, &zero_b, true);
+                let dphi = corrected_flux(
+                    g,
+                    &self.gamma,
+                    &self.pbc,
+                    &zero_phi,
+                    &q,
+                    &zero_b,
+                    NonOrthFlux::LeastSquares,
+                    None,
+                );
                 let r = reconstruct(g, &dphi);
                 v.iter().zip(&r).map(|(a, x)| vec3::add(*a, *x)).collect()
             }
@@ -687,7 +694,7 @@ fn x_map(geom: &FvGeometry, momentum: bool) -> impl Fn(&[Vec3]) -> Vec<Vec3> + '
     let coeffs = if momentum {
         let mut f = ScalarField::uniform("u", geom, 0.0);
         for p in geom.mesh.patches() {
-            f.set_bc(geom, &p.name, Box::new(FixedValue::scalar(0.0))).unwrap();
+            f.set_bc(geom, &p.name, FixedValue::scalar(0.0)).unwrap();
         }
         f.boundary_coeffs(geom)
     } else {

@@ -7,7 +7,7 @@ end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f675-beam-rotating-sector-unamended.md` ([the brief](briefs/f675-beam-rotating-sector-unamended.md))
-and follows `docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 5. Branch
+and follows `docs/process/agent-rules.md` (the rules), version 5. Branch
 `f675-beam-rotating-sector-unamended`, at the brief's commit 5bc1acaa (equal to `origin/main` when this was written).
 Scratch folder `E:/projects/cfd/w49i-work/f675-beam-rotating-sector-unamended-scratch`. This is a further registration
 of roadmap item F-675; its parent is
@@ -50,7 +50,7 @@ line 337; `local_coriolis`, lines 836 to 861; `element_coriolis`, lines 865 to 8
 `RotatingPart::coriolis`, lines 715 to 724); [ADR 0799](0799-f672-registration-whirl-and-full-rotor-of-a-beam-sector-by-default.md)
 D1 (it changed the guard of `RotatingPart::coriolis` from `options.beams || beams_opted_in(model)` to `options.beams ||
 shells_opted_in(model)` after ADR 0598, with the same call for W, whose cyclic constraint has `shells` and `beams`, by its
-case 1); [the tolerance table](../process/tolerances.md); the head and the patch handling of `scripts/push_main.py`
+case 1); the tolerance table; the head and the patch handling of `scripts/push_main.py`
 (`verify_patch`, the `# expect-fail:` line); the list of committed `*.mutation.patch` files (none for
 `sa_rotating_cyclic_beams_f675`); the roadmap entry of F-675 (by a script). The test files of B1 were listed, not read.
 

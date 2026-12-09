@@ -13,6 +13,7 @@ use super::{
 };
 use super::{whirl_number, Whirl};
 use crate::constraint::reduce;
+use crate::error::OrBroken;
 use crate::error::{FemError, Result};
 use crate::rotating::{check_speeds, LossOfStiffness, Path, RotatingPart};
 use rcfd_linalg::CsrMatrix;
@@ -175,7 +176,7 @@ fn hessenberg(a: &mut [f64], m: usize) {
             continue;
         }
         let sg = if a[(k + 1) * m + k] >= 0.0 { 1.0 } else { -1.0 };
-        v.iter_mut().for_each(|x| *x = 0.0);
+        v.fill(0.0);
         for i in k + 1..m {
             v[i] = a[i * m + k];
         }
@@ -311,6 +312,7 @@ fn eig2(a: f64, b: f64, c: f64, d: f64) -> [[f64; 2]; 2] {
 /// `tau = m eps ||h||_F` (ADR 0806 D1): a double semisimple eigenvalue, such as every eigenvalue of a pair index at rest,
 /// leaves subdiagonals of rounding size `eps ||h||` that the local test refuses. A call whose first iteration converges
 /// performs exactly the arithmetic it did before (ADR 0806 D2).
+#[allow(clippy::used_underscore_binding)] // the failed sweep is recorded only in a test build
 fn hessenberg_eigenvalues(h: Vec<f64>, m: usize) -> Result<Vec<[f64; 2]>> {
     let h0 = h.clone();
     let mut h = h;
@@ -372,7 +374,7 @@ fn record_failure(h: &[f64], m: usize, window: (usize, usize), fro: f64, tau: f6
             fro,
             tau,
             fallback_ok,
-        })
+        });
     });
 }
 
@@ -723,7 +725,7 @@ pub fn gyroscopic_state_eigen_dense(k: &[f64], m: &[f64], g: &[f64], n: usize) -
 // ------------------------------------------------------------------------------------------------------------------------
 // The whole part.
 
-impl<'a> RotatingPart<'a> {
+impl RotatingPart<'_> {
     /// The whirl analysis at the speed `omega`, rad/s, by the state matrix (ADR 0416): valid at any speed, also where
     /// `K_eff` is not positive definite (then `loss` is set and the speed may still be stable, gyroscopically stabilised).
     /// `G` is the Coriolis matrix if `options.coriolis` and 0 otherwise (as [`RotatingPart::whirl_modes`]). Refuses a negative
@@ -787,7 +789,7 @@ impl<'a> RotatingPart<'a> {
             if d.is_nan() || *d <= 0.0 {
                 let what = match (&self.path, &free) {
                     (Path::Elimination { .. }, Some(free)) => {
-                        let (node, component) = dofs.node_component(free[i]).expect("free equation exists");
+                        let (node, component) = dofs.node_component(free[i]).or_broken("free equation exists")?;
                         format!("node {node} component {component}")
                     }
                     (Path::Transformation(tr), _) => crate::mpc::unknown_name(tr, self.model, tr.independent()[i]),

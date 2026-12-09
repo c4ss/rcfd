@@ -1,4 +1,4 @@
-//! Material library (F-111): ideal-gas species thermodynamics, mixture rules, air, and open equations of state.
+//! Material library: ideal-gas species thermodynamics, mixture rules, air, and open equations of state.
 //!
 //! Everything here is built from published literature and public data:
 //!
@@ -105,6 +105,10 @@ fn nasa(range: [f64; 3], low: [f64; 7], high: [f64; 7]) -> Nasa7 {
 }
 
 /// Built-in species: N2, O2, AR, H2O, CO2, CH4, H2 (names case-insensitive).
+#[allow(
+    clippy::too_many_lines,
+    reason = "one sequential numerical procedure whose phases share many locals"
+)]
 pub fn species(name: &str) -> Option<Species> {
     let r = [200.0, 1000.0, 6000.0];
     Some(match name.to_ascii_uppercase().as_str() {
@@ -114,22 +118,22 @@ pub fn species(name: &str) -> Option<Species> {
             nasa: nasa(
                 r,
                 [
-                    3.53100528,
-                    -1.23660987e-04,
-                    -5.02999437e-07,
-                    2.43530612e-09,
-                    -1.40881235e-12,
+                    3.531_005_28,
+                    -1.236_609_87e-04,
+                    -5.029_994_37e-07,
+                    2.435_306_12e-09,
+                    -1.408_812_35e-12,
                     -1046.97628,
-                    2.96747468,
+                    2.967_474_68,
                 ],
                 [
-                    2.95257626,
-                    1.39690057e-03,
-                    -4.92631691e-07,
-                    7.86010367e-11,
-                    -4.60755321e-15,
-                    -923.948645,
-                    5.87189252,
+                    2.952_576_26,
+                    1.396_900_57e-03,
+                    -4.926_316_91e-07,
+                    7.860_103_67e-11,
+                    -4.607_553_21e-15,
+                    -923.948_645,
+                    5.871_892_52,
                 ],
             ),
         },
@@ -139,27 +143,27 @@ pub fn species(name: &str) -> Option<Species> {
             nasa: nasa(
                 r,
                 [
-                    3.78245636,
-                    -2.99673415e-03,
-                    9.847302e-06,
-                    -9.68129508e-09,
-                    3.24372836e-12,
+                    3.782_456_36,
+                    -2.996_734_15e-03,
+                    9.847_302e-06,
+                    -9.681_295_08e-09,
+                    3.243_728_36e-12,
                     -1063.94356,
-                    3.65767573,
+                    3.657_675_73,
                 ],
                 [
-                    3.66096083,
-                    6.56365523e-04,
-                    -1.41149485e-07,
-                    2.05797658e-11,
-                    -1.29913248e-15,
+                    3.660_960_83,
+                    6.563_655_23e-04,
+                    -1.411_494_85e-07,
+                    2.057_976_58e-11,
+                    -1.299_132_48e-15,
                     -1215.97725,
-                    3.41536184,
+                    3.415_361_84,
                 ],
             ),
         },
         "AR" => {
-            let c = [2.5, 0.0, 0.0, 0.0, 0.0, -745.375, 4.37967491];
+            let c = [2.5, 0.0, 0.0, 0.0, 0.0, -745.375, 4.379_674_91];
             Species {
                 name: "AR",
                 molar_mass: 39.948e-3,
@@ -172,22 +176,22 @@ pub fn species(name: &str) -> Option<Species> {
             nasa: nasa(
                 r,
                 [
-                    4.19864056,
-                    -2.0364341e-03,
-                    6.52040211e-06,
-                    -5.48797062e-09,
-                    1.77197817e-12,
-                    -3.02937267e+04,
-                    -0.849032208,
+                    4.198_640_56,
+                    -2.036_434_1e-03,
+                    6.520_402_11e-06,
+                    -5.487_970_62e-09,
+                    1.771_978_17e-12,
+                    -3.029_372_67e+04,
+                    -0.849_032_208,
                 ],
                 [
-                    2.67703787,
-                    2.97318329e-03,
-                    -7.7376969e-07,
-                    9.44336689e-11,
-                    -4.26900959e-15,
-                    -2.98858938e+04,
-                    6.88255571,
+                    2.677_037_87,
+                    2.973_183_29e-03,
+                    -7.737_696_9e-07,
+                    9.443_366_89e-11,
+                    -4.269_009_59e-15,
+                    -2.988_589_38e+04,
+                    6.882_555_71,
                 ],
             ),
         },
@@ -197,22 +201,22 @@ pub fn species(name: &str) -> Option<Species> {
             nasa: nasa(
                 r,
                 [
-                    2.35677352,
-                    8.98459677e-03,
-                    -7.12356269e-06,
-                    2.45919022e-09,
-                    -1.43699548e-13,
-                    -4.83719697e+04,
-                    9.90105222,
+                    2.356_773_52,
+                    8.984_596_77e-03,
+                    -7.123_562_69e-06,
+                    2.459_190_22e-09,
+                    -1.436_995_48e-13,
+                    -4.837_196_97e+04,
+                    9.901_052_22,
                 ],
                 [
-                    4.63659493,
-                    2.74131991e-03,
-                    -9.95828531e-07,
-                    1.60373011e-10,
-                    -9.16103468e-15,
-                    -4.90249341e+04,
-                    -1.93534855,
+                    4.636_594_93,
+                    2.741_319_91e-03,
+                    -9.958_285_31e-07,
+                    1.603_730_11e-10,
+                    -9.161_034_68e-15,
+                    -4.902_493_41e+04,
+                    -1.935_348_55,
                 ],
             ),
         },
@@ -222,22 +226,22 @@ pub fn species(name: &str) -> Option<Species> {
             nasa: nasa(
                 r,
                 [
-                    5.14987613,
-                    -0.0136709788,
-                    4.91800599e-05,
-                    -4.84743026e-08,
-                    1.66693956e-11,
-                    -1.02466476e+04,
-                    -4.64130376,
+                    5.149_876_13,
+                    -0.013_670_978_8,
+                    4.918_005_99e-05,
+                    -4.847_430_26e-08,
+                    1.666_939_56e-11,
+                    -1.024_664_76e+04,
+                    -4.641_303_76,
                 ],
                 [
-                    1.63552643,
-                    0.0100842795,
-                    -3.36916254e-06,
-                    5.34958667e-10,
-                    -3.15518833e-14,
-                    -1.00056455e+04,
-                    9.99313326,
+                    1.635_526_43,
+                    0.010_084_279_5,
+                    -3.369_162_54e-06,
+                    5.349_586_67e-10,
+                    -3.155_188_33e-14,
+                    -1.000_564_55e+04,
+                    9.993_133_26,
                 ],
             ),
         },
@@ -247,22 +251,22 @@ pub fn species(name: &str) -> Option<Species> {
             nasa: nasa(
                 r,
                 [
-                    2.34433112,
-                    7.98052075e-03,
-                    -1.9478151e-05,
-                    2.01572094e-08,
-                    -7.37611761e-12,
-                    -917.935173,
-                    0.683010238,
+                    2.344_331_12,
+                    7.980_520_75e-03,
+                    -1.947_815_1e-05,
+                    2.015_720_94e-08,
+                    -7.376_117_61e-12,
+                    -917.935_173,
+                    0.683_010_238,
                 ],
                 [
-                    2.93286579,
-                    8.26607967e-04,
-                    -1.46402335e-07,
-                    1.54100359e-11,
-                    -6.88804432e-16,
-                    -813.065597,
-                    -1.02432887,
+                    2.932_865_79,
+                    8.266_079_67e-04,
+                    -1.464_023_35e-07,
+                    1.541_003_59e-11,
+                    -6.888_044_32e-16,
+                    -813.065_597,
+                    -1.024_328_87,
                 ],
             ),
         },
@@ -368,9 +372,11 @@ impl GasMixture {
 
     /// Dry air from the mole fractions of N2, O2 and argon (0.780848, 0.209390, 0.009332, the CIPM-2007 values,
     /// renormalised; carbon dioxide and trace gases neglected).
+    #[allow(clippy::expect_used, reason = "constant composition, valid by construction")]
+    #[must_use]
     pub fn dry_air() -> GasMixture {
         let m = [28.014e-3, 31.998e-3, 39.948e-3];
-        let y = mass_fractions(&[0.780848, 0.209390, 0.009332], &m);
+        let y = mass_fractions(&[0.780_848, 0.209_390, 0.009_332], &m);
         GasMixture::new(&["N2", "O2", "AR"], &y).expect("valid air composition")
     }
 
@@ -426,6 +432,10 @@ pub fn air_conductivity_law() -> PropertyLaw {
 /// M. L. Huber's table (CRC Handbook, NIST): 13.3, 18.5, 23.1, 27.1, 30.8 uPa s. Valid 200-600 K only. This is an
 /// in-sample fit of a 3-digit table (maximum residual 0.11 %); the one independent check available is the
 /// leave-one-out prediction of the 400 K entry from the other four (-0.22 %).
+#[allow(
+    clippy::unreadable_literal,
+    reason = "least-squares coefficients as printed by the fit, all digits kept"
+)]
 pub fn air_viscosity_fit_law() -> PropertyLaw {
     PropertyLaw::Polynomial(vec![
         2.6e-7,
@@ -438,6 +448,10 @@ pub fn air_viscosity_fit_law() -> PropertyLaw {
 /// Cubic least-squares fit of the thermal conductivity of air at 100 kPa (W/(m K)) to the 200-600 K entries of
 /// the CRC Handbook table of M. L. Huber (NIST): 18.5, 26.4, 33.5, 39.9, 46.0 mW/(m K). Valid 200-600 K only
 /// (maximum residual 0.08 %, leave-one-out prediction of the 400 K entry -0.15 %).
+#[allow(
+    clippy::unreadable_literal,
+    reason = "least-squares coefficients as printed by the fit, all digits kept"
+)]
 pub fn air_conductivity_fit_law() -> PropertyLaw {
     PropertyLaw::Polynomial(vec![
         -9.4e-4,
@@ -564,12 +578,12 @@ impl CubicEos {
             }
         } else {
             let aa = -r.signum() * (r.abs() + (r * r - q * q * q).sqrt()).cbrt();
-            let bb = if aa != 0.0 { q / aa } else { 0.0 };
+            let bb = if aa == 0.0 { 0.0 } else { q / aa };
             roots.push(aa + bb - c2 / 3.0);
         }
         let f = |z: f64| ((z + c2) * z + c1) * z + c0;
         let df = |z: f64| (3.0 * z + 2.0 * c2) * z + c1;
-        for z in roots.iter_mut() {
+        for z in &mut roots {
             for _ in 0..3 {
                 let d = df(*z);
                 if d != 0.0 {
@@ -578,7 +592,7 @@ impl CubicEos {
             }
         }
         roots.retain(|&z| z > b);
-        roots.sort_by(|a, b| a.total_cmp(b));
+        roots.sort_by(f64::total_cmp);
         roots
     }
 
@@ -772,13 +786,13 @@ mod tests {
         let m = air.molar_mass();
         assert!((m - 28.96e-3).abs() < 0.03e-3, "{m}");
         assert!(close(
-            air.density(300.0, 101325.0),
-            101325.0 * m / (R_UNIVERSAL * 300.0),
+            air.density(300.0, 101_325.0),
+            101_325.0 * m / (R_UNIVERSAL * 300.0),
             1e-14
         ));
     }
 
-    /// KNOWN MISS (F-111). The registered criterion: Sutherland air viscosity within 1 % of the Huber (CRC/NIST) table
+    /// KNOWN MISS. The registered criterion: Sutherland air viscosity within 1 % of the Huber (CRC/NIST) table
     /// at 300, 400, 500 K (18.5, 23.1, 27.1 uPa s). Measured: -0.22, -1.08, -1.46 %, so 400 K and 500 K miss. The
     /// threshold is the registered 1 % and is not loosened; the test is ignored because it fails by design.
     #[test]

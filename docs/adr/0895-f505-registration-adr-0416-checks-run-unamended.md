@@ -8,7 +8,7 @@ end; nothing above them is changed after a run.
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f505-gyroscopic-stabilisation-unamended.md`
 ([the brief](briefs/f505-gyroscopic-stabilisation-unamended.md)) and follows `docs/process/agent-rules.md`
-([the rules](../process/agent-rules.md)), version 6. Branch `f505-gyroscopic-stabilisation-unamended`, at the brief's
+(the rules), version 6. Branch `f505-gyroscopic-stabilisation-unamended`, at the brief's
 commit e0a28835 (an ancestor of `origin/main` 40a78412 when this was written, which adds no file under `crates/`). Scratch
 folder `E:/projects/cfd/w49i-work/f505-gyroscopic-stabilisation-unamended-scratch`. This is a further registration of
 roadmap item F-505; its parent is [ADR 0416](0416-f505-registration-gyroscopic-stabilisation.md), whose checks it runs
@@ -53,7 +53,7 @@ library on main `crates/rcfd-fem/src/rotating/whirl/state.rs` lines 160 to 908 (
 since ADR 0416 also carries the widened deflation fallback of ADR 0806 (F-975), run only where the first QR sweep stalls;
 the list of tests of `crates/rcfd-fem/tests/si_rotating_whirl.rs`; ADR 0416's mutation script
 `w49i-work/f505-scratch/mutate.py` and its summary `mutations.log` (read, not run; the texts of the mutations are taken from
-it); the classes of [the tolerance table](../process/tolerances.md); the check of registrations in
+it); the classes of the tolerance table; the check of registrations in
 `scripts/process_report.py` (`sec_r`); the list of committed `*.mutation.patch` files under `crates/rcfd-fem/tests/`
 (none for `si_rotating_whirl_state.rs`); the roadmap entry of F-505 (by a script).
 

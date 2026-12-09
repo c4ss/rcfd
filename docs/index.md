@@ -3,8 +3,8 @@
 rcfd is a clean-room, open source (AGPL-3.0) finite-volume CFD suite in Rust: a command-line solver, a solver service, an
 MCP server for AI assistants and a desktop Studio, in development, that works with Claude Code.
 
-rcfd is early-stage software and has not been validated for engineering decisions: read the
-[roadmap overview](roadmap-overview.md) first to see what works today and what does not. If you are new, then work through the
+rcfd is early-stage software and has not been validated for engineering decisions: the [roadmap](roadmap.md) lists what is
+still open. If you are new, then work through the
 [first tutorial](tutorials/quick-start-cli.md). To build from source or to contribute, see the README and the contribution guide in
 the repository root.
 
@@ -59,13 +59,12 @@ Most task steps live in the reference pages below for now.
 * [GPU](gpu.md): build and run the optional GPU backend for the linear solvers.
 * [The design loop](design-loop.md): operating maps, DOE and optimisation, and the assistant tools that drive them.
 * Findings: [backward-step convergence](bfs-convergence-findings.md), [component-diagonal default](component-diagonal-default.md).
-* The decision records in `docs/adr/` (for example
-  [ADR 0089, this documentation](adr/0089-wave38b-docs-site-tutorials-gallery.md)).
+* [Design docs](design/README.md): one page per part of rcfd, how it works and why.
+* The frozen decision records in `docs/adr/` (see the [ADR index](adr/index.md)).
 
 ## Project status, plans and reports
 
-* [Roadmap overview](roadmap-overview.md): the short status, what works, what does not and what comes next.
-* [Detailed roadmap](ROADMAP.md): every item with its acceptance criteria and status.
+* [Roadmap](roadmap.md): the open items, one line each.
 * [Fan milestone](milestone-fan.md): the assistant-driven fan design goal and its current state.
 * [Fan project breakdown](fan-project-breakdown.md): the plan for the computer-fan target, split into parts, with its limits.
 * [Studio plan](ui-restart-plan.md): the plan for the new desktop application.
@@ -75,14 +74,7 @@ Most task steps live in the reference pages below for now.
 * [Verification report](verification-report.md): reference values that were marked unverified, re-checked against their sources.
 * [Product suites](product-suites.md): a log of capabilities outside CFD; not a plan.
 * [Audit report](audit-report.md): an independent model-run audit of the repository, not reviewed by a human.
-* [ADR index](adr/index.md): every record of `docs/adr` by line of work, with its item and that item's status (generated).
-* [Process](process/README.md): how work is issued, recorded, checked and merged. [Agent rules](process/agent-rules.md),
-  [the lead's process](process/lead-process.md), [tolerances](process/tolerances.md) (a draft) and
-  [briefs](adr/briefs/README.md).
-* [Documentation process review](process/documentation-process-review.md): a model-run review of how the project records plans,
-  decisions, evidence and status, adapted for a project built by many agents; not reviewed by a human. Its proposals are being
-  put in place, starting with the process pages above.
-* [Test process](test-process.md): what the gate runs, how long it takes, and the options to make it faster.
+* [How to contribute](process.md): branch, checks, and the fixed rules.
 * [Releasing](releasing.md): what a version number means, what each automatic check proves, and the steps to cut a release.
 
 ## About these pages

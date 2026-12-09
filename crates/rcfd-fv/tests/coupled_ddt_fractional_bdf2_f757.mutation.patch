@@ -1,14 +1,14 @@
 # expect-fail: cargo test --release -p rcfd-fv --target-dir target/mutation --test coupled_ddt_fractional_bdf2_f757 bdf2_piso_extrapolated_partner_against_the_twin
 diff --git a/crates/rcfd-fv/src/pimple.rs b/crates/rcfd-fv/src/pimple.rs
-index 1f686e5..efe2166 100644
+index c33f9790c..bcc2bb49f 100644
 --- a/crates/rcfd-fv/src/pimple.rs
 +++ b/crates/rcfd-fv/src/pimple.rs
-@@ -2170,7 +2170,7 @@ impl PimpleSolver {
-             let mut deferred: Vec<Option<FvMatrix>> = vec![None, None, None];
-             // F-757 (ADR 0687 amendment 1, opt-in): the translational coupled faces' partner values of the extrapolated field
-             let bc_extrapolated: Vec<Vec<crate::bc::FaceCoeffs>> = match extrap {
--                Some(r) if s.periodic_partner_extrapolated && g.coupled_face.iter().any(|&c| c) => {
-+                Some(r) if false && g.coupled_face.iter().any(|&c| c) => {
-                     let mut ue = self.u.clone();
-                     for c in 0..n {
-                         for j in 0..3 {
+@@ -2908,7 +2908,7 @@ impl PimpleSolver {
+         let mut deferred: Vec<Option<FvMatrix>> = vec![None, None, None];
+         // the translational coupled faces' partner values of the extrapolated field (opt-in)
+         let bc_extrapolated: Vec<Vec<crate::bc::FaceCoeffs>> = match extrap {
+-            Some(r) if s.coupled.partner_extrapolated && g.coupled_face.iter().any(|&c| c) => {
++            Some(r) if false && g.coupled_face.iter().any(|&c| c) => {
+                 let mut ue = self.u.clone();
+                 for c in 0..n {
+                     for j in 0..3 {

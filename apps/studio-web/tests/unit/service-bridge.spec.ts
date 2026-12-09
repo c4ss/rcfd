@@ -1,4 +1,4 @@
-// F-803: the item of this spec, by the commit that added it (afee363a, 2026-11-16).
+// The item of this spec, by the commit that added it (afee363a, 2026-11-16).
 // Unit tests of the service port's checks (src/main/service/bridge.ts) and of the allow-list (src/shared/service.ts),
 // with Node's MessageChannel standing in for Electron's and a recording client standing in for the service.
 import { expect, test } from '@playwright/test';
@@ -7,13 +7,14 @@ import {
   SERVICE_CONTROL_METHODS,
   SERVICE_METHODS,
   SERVICE_READ_METHODS,
-  type PortMessage,
   type ServiceState,
 } from '../../src/shared/service.js';
-import { jsonProblem, parseRequest, PortBridge, type BridgeClient, type PortLike } from '../../src/main/service/bridge.js';
+import { jsonProblem, parseRequest, PortBridge, type BridgeClient } from '../../src/main/service/bridge.js';
 import type { ClientEventBatch } from '../../src/main/service/client.js';
 import { RpcError } from '../../src/main/service/rpc.js';
 import { until } from '../support/fake-service.js';
+import type { PortLike } from '../../src/main/port.js';
+import type { PortMessage } from '../../src/shared/ipc.js';
 
 test.describe('the allow-list', () => {
   test('is the read methods and the control methods, without duplicates or the excluded ones', () => {
@@ -168,13 +169,14 @@ function rig() {
   const got: PortMessage[] = [];
   port2.on('message', (m: PortMessage) => got.push(m));
   const replyTo = (id: number) => until(() => got.find((m) => m.type === 'reply' && m.id === id), 2000, `reply ${id}`) as Promise<PortMessage & { type: 'reply' }>;
-  return { port2, client, bridge, got, replyTo };
+  const events = () => got.flatMap((m) => (m.type === 'push' && m.push.kind === 'service.events' ? [m.push] : []));
+  return { port2, client, bridge, got, replyTo, events };
 }
 
 test.describe('PortBridge', () => {
   test('sends the state at once, forwards allowed calls with their time limit, and returns errors as values', async () => {
     const { port2, client, got, replyTo, bridge } = rig();
-    await until(() => got.find((m) => m.type === 'state'), 2000, 'the first state');
+    await until(() => got.find((m) => m.type === 'push' && m.push.kind === 'service.state'), 2000, 'the first state');
     port2.postMessage({ op: 'call', id: 1, method: 'run.status', params: { session: 's1' } });
     port2.postMessage({ op: 'call', id: 2, method: 'settings.validate', params: { session: 's1' }, timeoutMs: 1234 });
     expect((await replyTo(1)).reply).toEqual({ ok: true, result: { method: 'run.status', params: { session: 's1' } } });
@@ -205,7 +207,7 @@ test.describe('PortBridge', () => {
   });
 
   test('subscriptions get the events of their session, missed counts, and nothing after unsubscribing', async () => {
-    const { port2, client, got, replyTo, bridge } = rig();
+    const { port2, client, got, replyTo, bridge, events } = rig();
     port2.postMessage({ op: 'subscribe', id: 1, subscription: 10 });
     port2.postMessage({ op: 'subscribe', id: 2, subscription: 11, session: 'b' });
     expect((await replyTo(1)).reply).toEqual({ ok: true, result: 10 });
@@ -213,8 +215,8 @@ test.describe('PortBridge', () => {
     const ev = (seq: number, session: string) => ({ seq, session, kind: 'iteration', data: {} });
     client.push({ instance: 1, events: [ev(1, 'a'), ev(2, 'b')], missed: 0 });
     client.push({ instance: 1, events: [ev(3, 'a')], missed: 2 });
-    await until(() => got.filter((m) => m.type === 'events').length === 4, 2000, 'four batches');
-    const batches = got.filter((m): m is PortMessage & { type: 'events' } => m.type === 'events');
+    await until(() => events().length === 4, 2000, 'four batches');
+    const batches = events();
     expect(batches.map((b) => [b.subscription, b.events.map((e) => e.seq), b.missed])).toEqual([
       [10, [1, 2], 0],
       [11, [2], 0],
@@ -224,10 +226,10 @@ test.describe('PortBridge', () => {
     port2.postMessage({ op: 'unsubscribe', id: 3, subscription: 10 });
     await replyTo(3);
     client.push({ instance: 2, events: [ev(1, 'b')], missed: 0 });
-    await until(() => got.filter((m) => m.type === 'events').length === 5, 2000, 'one more batch');
-    expect(got.at(-1)).toMatchObject({ type: 'events', subscription: 11, instance: 2 });
+    await until(() => events().length === 5, 2000, 'one more batch');
+    expect(events().at(-1)).toMatchObject({ kind: 'service.events', subscription: 11, instance: 2 });
     client.setState({ status: 'disconnected' });
-    await until(() => got.some((m) => m.type === 'state' && m.state.status === 'disconnected'), 2000, 'the state change');
+    await until(() => got.some((m) => m.type === 'push' && m.push.kind === 'service.state' && m.push.state.status === 'disconnected'), 2000, 'the state change');
     bridge.dispose();
     expect(client.listeners).toBe(0);
     port2.close();

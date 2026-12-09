@@ -16,9 +16,9 @@ use rcfd_api::service::{Service, ServiceConfig};
 use rcfd_mcp::policy::Policy;
 use rcfd_mcp::project::ProjectTools;
 use rcfd_mcp::McpServer;
-use rcfd_project::Project;
-use rcfd_runner::records::{LaunchSettings, RunSettings, RunState};
-use rcfd_runner::store::RunTags;
+use rcfd_workspace::project::Project;
+use rcfd_workspace::runner::records::{LaunchSettings, RunSettings, RunState};
+use rcfd_workspace::runner::store::RunTags;
 use rcfd_workspace::runs::RunService;
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Write};
@@ -38,7 +38,7 @@ struct Runner(PathBuf);
 
 impl Drop for Runner {
     fn drop(&mut self) {
-        let _ = rcfd_runner::client::Client::new(&self.0, runner_exe()).shutdown(Duration::from_secs(10));
+        let _ = rcfd_workspace::runner::client::Client::new(&self.0, runner_exe()).shutdown(Duration::from_secs(10));
     }
 }
 
@@ -544,12 +544,13 @@ fn a_n(how: DecoyH) {
     match how {
         DecoyH::Replaced => {
             hr["solver_version"] = json!("rcfd 0.0.0-decoy");
-            rcfd_project::atomic::atomic_write(&hp, serde_json::to_string_pretty(&hr).unwrap().as_bytes()).unwrap();
+            rcfd_workspace::project::atomic::atomic_write(&hp, serde_json::to_string_pretty(&hr).unwrap().as_bytes())
+                .unwrap();
         }
         DecoyH::WrittenOnce => {
             assert_eq!(
                 hr["solver_version"],
-                json!(rcfd_project::records::UNKNOWN_SOLVER_VERSION),
+                json!(rcfd_workspace::project::records::UNKNOWN_SOLVER_VERSION),
                 "{hr}"
             );
             // (a), submitted by `rs`, records the version the key has
@@ -636,7 +637,7 @@ fn a_n(how: DecoyH) {
     }
     let worst = same_record(&v, &reference, "A-N against in process");
     // (k) the positive control: a queued run with the full key of designs/pos, adopted and waited for
-    rcfd_runner::client::Client::new(&dir, runner_exe())
+    rcfd_workspace::runner::client::Client::new(&dir, runner_exe())
         .shutdown(Duration::from_secs(10))
         .unwrap();
     let k = rs

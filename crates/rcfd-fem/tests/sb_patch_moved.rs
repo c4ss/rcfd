@@ -8,8 +8,6 @@
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::builders::{hex_box, BOX_FACES};
 use rcfd_fem::constraint::Prescribed;
-use rcfd_fem::element::element_for;
-use rcfd_fem::loads::body_force_loads;
 use rcfd_fem::material::{isotropic_elasticity, Matrix6};
 use rcfd_fem::mesh::{ElementKind, SolidMesh};
 use rcfd_fem::solve::{solve_static_with, StaticOptions};
@@ -17,6 +15,8 @@ use rcfd_fem::{Material, SolidModel, SolidResult};
 use std::collections::BTreeSet;
 use std::f64::consts::PI;
 use std::time::Instant;
+mod common;
+use common::body_force_loads;
 
 const SEED: u64 = 0xF461_0358;
 const E_MOD: f64 = 1.0;
@@ -78,10 +78,6 @@ impl Checks {
     fn finish(self) {
         assert!(self.0.is_empty(), "missed: {:#?}", self.0);
     }
-}
-
-fn lame(nu: f64) -> (f64, f64) {
-    (E_MOD * nu / ((1.0 + nu) * (1.0 - 2.0 * nu)), E_MOD / (2.0 * (1.0 + nu)))
 }
 
 fn d_matrix() -> Matrix6 {
@@ -337,7 +333,7 @@ fn relative_errors(field: &Poly, model: &SolidModel, result: &SolidResult) -> (f
     let mesh = model.mesh();
     let d = d_matrix();
     let rule = error_rule();
-    let element = element_for(ElementKind::Hex8);
+    let element = ElementKind::Hex8;
     let mut acc = [0.0; 4];
     for e in 0..mesh.n_elements() {
         let nodes = mesh.element_nodes(e);
@@ -461,4 +457,8 @@ fn n1_quadratic_field_not_reproduced_on_moved_hex8() {
         checks.at_least(&format!("N1 {tag}: relative energy error"), en, QUADRATIC_FLOOR);
     }
     checks.finish();
+}
+
+fn lame(nu: f64) -> (f64, f64) {
+    (E_MOD * nu / ((1.0 + nu) * (1.0 - 2.0 * nu)), E_MOD / (2.0 * (1.0 + nu)))
 }

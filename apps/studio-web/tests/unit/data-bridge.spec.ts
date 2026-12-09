@@ -1,4 +1,4 @@
-// F-804: the item of this spec, by the commit that added it (ba7e7de8, 2026-11-16).
+// The item of this spec, by the commit that added it (ba7e7de8, 2026-11-16).
 // Unit tests of the data port's checks (src/main/data/bridge.ts), the data roots (roots.ts) and the cancellable queue
 // (queue.ts), with Node's MessageChannel standing in for Electron's and a scripted backend standing in for the readers.
 // The readers themselves are tested against the Rust reader in data-routes.spec.ts.
@@ -7,12 +7,14 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node
 import os from 'node:os';
 import path from 'node:path';
 import { MessageChannel, type MessagePort } from 'node:worker_threads';
-import { DataPortBridge, parseDataRequest, type DataBackend, type DataPortLike } from '../../src/main/data/bridge.js';
+import { DataPortBridge, parseDataRequest, type DataBackend } from '../../src/main/data/bridge.js';
 import { DataFailure, SerialQueue, type Job } from '../../src/main/data/queue.js';
 import { splitAddress } from '../../src/main/data/remote.js';
 import { DataRoots, isInside, pathProblem } from '../../src/main/data/roots.js';
-import { MAX_DATA_PENDING, type DataPortMessage, type DataRequest, type DataWireResult } from '../../src/shared/data.js';
+import { MAX_DATA_PENDING, type DataRequest, type DataWireResult } from '../../src/shared/data.js';
 import { until } from '../support/fake-service.js';
+import type { PortLike } from '../../src/main/port.js';
+import type { PortMessage } from '../../src/shared/ipc.js';
 
 const abs = process.platform === 'win32' ? 'C:\\runs\\a\\fields' : '/runs/a/fields';
 const local = { route: 'local', path: abs };
@@ -126,7 +128,7 @@ test.describe('data roots', () => {
     expect(out).toEqual({ ok: false, message: expect.stringMatching(/outside/) });
     // no roots at all: nothing local is read
     expect((await DataRoots.fromEnv({}).resolve(path.join(dir, 'project'))).ok).toBe(false);
-    // F-805 adds a project folder as a root
+    // adds a project folder as a root
     const later = DataRoots.fromEnv({});
     later.allow(path.join(dir, 'elsewhere'));
     expect((await later.resolve(path.join(dir, 'elsewhere', 'fields'))).ok).toBe(true);
@@ -189,7 +191,7 @@ class Scripted implements DataBackend {
 
 function harness() {
   const { port1, port2 } = new MessageChannel();
-  const wrap = (p: MessagePort): DataPortLike => ({
+  const wrap = (p: MessagePort): PortLike => ({
     postMessage: (m) => p.postMessage(m),
     onMessage: (l) => p.on('message', l),
     onClose: (l) => p.on('close', l),
@@ -197,8 +199,8 @@ function harness() {
   });
   const backend = new Scripted();
   const bridge = new DataPortBridge(wrap(port1), backend);
-  const got: DataPortMessage[] = [];
-  port2.on('message', (m: DataPortMessage) => got.push(m));
+  const got: Extract<PortMessage, { type: 'reply' }>[] = [];
+  port2.on('message', (m: Extract<PortMessage, { type: 'reply' }>) => got.push(m));
   const reply = (id: number) => until(async () => got.find((m) => m.id === id) ?? null, 5000, `reply ${id}`);
   return { port2, bridge, backend, got, reply, close: () => port2.close() };
 }
@@ -214,8 +216,9 @@ test.describe('DataPortBridge', () => {
     h.backend.runs[0]!.resolve({ kind: 'field', snapshot: 3, field: 'p', values });
     const m = await h.reply(1);
     expect(m.reply.ok).toBe(true);
-    if (m.reply.ok && m.reply.result.kind === 'field') {
-      expect([...new Uint32Array(m.reply.result.values)]).toEqual([...new Uint32Array(new Float32Array([1, -0, Number.NaN, 3.5]).buffer)]);
+    const result = m.reply.ok ? (m.reply.result as DataWireResult) : null;
+    if (result?.kind === 'field') {
+      expect([...new Uint32Array(result.values)]).toEqual([...new Uint32Array(new Float32Array([1, -0, Number.NaN, 3.5]).buffer)]);
     }
     h.close();
   });

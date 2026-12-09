@@ -4,20 +4,14 @@ members = [
     "crates/rcfd-core",
     "crates/rcfd-mesh",
     "crates/rcfd-linalg",
-    "crates/rcfd-gpu",
     "crates/rcfd-dist",
     "crates/rcfd-fv",
-    "crates/rcfd-turb",
     "crates/rcfd-io",
     "crates/rcfd-post",
     "crates/rcfd-reactor",
-    "crates/rcfd-particles",
     "crates/rcfd-cli",
     "crates/rcfd-api",
     "crates/rcfd-mcp",
-    "crates/rcfd-project",
-    "crates/rcfd-runner",
-    "crates/rcfd-tsstore",
     "crates/rcfd-workspace",
     "crates/rcfd-fem",
 ]
@@ -33,6 +27,10 @@ rust-version = "1.75"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 thiserror = "1"
+# The Studio's TypeScript of the view specification is generated from its Rust types (rcfd-workspace view/spec.rs).
+ts-rs = { version = "11", default-features = false, features = ["serde-compat", "no-serde-warnings"] }
+# The located key of a view specification serde does not read (rcfd-workspace view.rs).
+serde_path_to_error = "0.1"
 toml = { version = "1", default-features = false, features = ["parse", "display", "serde"] }
 png = "0.18"
 rayon = "1"
@@ -41,18 +39,13 @@ wasmi = { version = "1.1", default-features = false, features = ["std"] }
 rcfd-core = { path = "crates/rcfd-core" }
 rcfd-mesh = { path = "crates/rcfd-mesh" }
 rcfd-linalg = { path = "crates/rcfd-linalg" }
-rcfd-gpu = { path = "crates/rcfd-gpu" }
 rcfd-dist = { path = "crates/rcfd-dist" }
 rcfd-fv = { path = "crates/rcfd-fv" }
-rcfd-turb = { path = "crates/rcfd-turb" }
 rcfd-io = { path = "crates/rcfd-io" }
 rcfd-post = { path = "crates/rcfd-post" }
 rcfd-reactor = { path = "crates/rcfd-reactor" }
-rcfd-particles = { path = "crates/rcfd-particles" }
 rcfd-api = { path = "crates/rcfd-api" }
 rcfd-mcp = { path = "crates/rcfd-mcp" }
-rcfd-tsstore = { path = "crates/rcfd-tsstore" }
-rcfd-project = { path = "crates/rcfd-project" }
 rcfd-workspace = { path = "crates/rcfd-workspace" }
 rcfd-fem = { path = "crates/rcfd-fem" }
 

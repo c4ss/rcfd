@@ -19,12 +19,17 @@ use rcfd_linalg::SolveControl;
 use rcfd_mesh::gen::{box_2d, box_2d_graded, cavity_2d, Grading};
 use std::f64::consts::PI;
 use std::sync::{Arc, Mutex, OnceLock};
+mod consistent_common;
+use consistent_common::*;
+use rcfd_fv::pimple::{Algorithm, ConsistentCorrectors, PressureCorrector};
 
 /// The option C of ADR 0223 on a settings value.
 fn option_c(s: &mut PimpleSettings) {
-    s.consistent_correctors = true;
-    s.consistent_periodic = true;
-    s.consistent_body_force = true;
+    s.corrector = PressureCorrector::Consistent(ConsistentCorrectors {
+        periodic: true,
+        body_force: true,
+        ..Default::default()
+    });
 }
 
 /// Run `jobs` on three worker threads, results in the order of `jobs`.
@@ -81,39 +86,6 @@ fn nu_of(p: Prob) -> f64 {
     }
 }
 
-fn g_of(t: f64) -> f64 {
-    80.0 * (1.0 + 0.5 * (2.0 * t + 0.3).sin())
-}
-fn gdot_of(t: f64) -> f64 {
-    80.0 * (2.0 * t + 0.3).cos()
-}
-fn xs(x: f64) -> [f64; 4] {
-    [
-        x * x * (1.0 - x) * (1.0 - x),
-        2.0 * x - 6.0 * x * x + 4.0 * x * x * x,
-        2.0 - 12.0 * x + 12.0 * x * x,
-        -12.0 + 24.0 * x,
-    ]
-}
-fn p_amp(t: f64) -> f64 {
-    0.5 * (g_of(t) / 80.0).powi(2)
-}
-fn mms_pressure(x: Vec3, t: f64) -> f64 {
-    p_amp(t) * (PI * x[0]).cos() * (PI * x[1]).cos()
-}
-fn mms_grad_p(x: Vec3, t: f64) -> Vec3 {
-    let a = p_amp(t);
-    [
-        -a * PI * (PI * x[0]).sin() * (PI * x[1]).cos(),
-        -a * PI * (PI * x[0]).cos() * (PI * x[1]).sin(),
-        0.0,
-    ]
-}
-fn mms_velocity(x: Vec3, t: f64) -> Vec3 {
-    let (a, b) = (xs(x[0]), xs(x[1]));
-    let g = g_of(t);
-    [g * a[0] * b[1], -g * a[1] * b[0], 0.0]
-}
 fn mms_source(x: Vec3, t: f64) -> Vec3 {
     let nu = nu_of(Prob::Mms);
     let (a, b) = (xs(x[0]), xs(x[1]));
@@ -179,11 +151,19 @@ fn settings(cfg: &Cfg) -> PimpleSettings {
     match cfg.path {
         Path::Piso => {}
         Path::PimpleC => {
-            s.n_outer = 2;
-            s.alpha_u = 0.9;
-            s.alpha_p = 0.9;
+            s.algorithm = Algorithm::Pimple {
+                n_outer: 2,
+                alpha_u: 0.9,
+                alpha_p: 0.9,
+            };
         }
-        Path::Pimple4 => s.n_outer = 4,
+        Path::Pimple4 => {
+            s.algorithm = Algorithm::Pimple {
+                n_outer: 4,
+                alpha_u: 1.0,
+                alpha_p: 1.0,
+            };
+        }
     }
     s.momentum_solver = SolveControl {
         tol_abs: 1e-14,
@@ -217,13 +197,13 @@ fn make(cfg: &Cfg, n: usize) -> PimpleSolver {
             let mesh = Arc::new(box_2d(n, n, 1.0, 1.0, false, false).unwrap());
             let geom = Arc::new(FvGeometry::new(mesh).unwrap());
             let mut u = VectorField::from_fn("U", &geom, |c| exact_u(prob, c, 0.0));
-            u.set_bc(&geom, "xmin", Box::new(FixedValue::vector([0.0; 3]))).unwrap();
-            u.set_bc(&geom, "xmax", Box::new(FixedValue::vector([0.0; 3]))).unwrap();
-            u.set_bc(&geom, "ymin", Box::new(ZeroGradient)).unwrap();
-            u.set_bc(&geom, "ymax", Box::new(ZeroGradient)).unwrap();
+            u.set_bc(&geom, "xmin", FixedValue::vector([0.0; 3])).unwrap();
+            u.set_bc(&geom, "xmax", FixedValue::vector([0.0; 3])).unwrap();
+            u.set_bc(&geom, "ymin", ZeroGradient).unwrap();
+            u.set_bc(&geom, "ymax", ZeroGradient).unwrap();
             let mut p = ScalarField::uniform("p", &geom, 0.0);
-            p.set_bc(&geom, "ymin", Box::new(FixedValue::scalar(0.0))).unwrap();
-            p.set_bc(&geom, "ymax", Box::new(FixedValue::scalar(0.0))).unwrap();
+            p.set_bc(&geom, "ymin", FixedValue::scalar(0.0)).unwrap();
+            p.set_bc(&geom, "ymax", FixedValue::scalar(0.0)).unwrap();
             PimpleSolver::new(geom, u, p, st)
         }
         Prob::Mms => {
@@ -231,7 +211,7 @@ fn make(cfg: &Cfg, n: usize) -> PimpleSolver {
             let geom = Arc::new(FvGeometry::new(mesh).unwrap());
             let mut u = VectorField::from_fn("U", &geom, |c| exact_u(prob, c, 0.0));
             for patch in ["xmin", "xmax", "ymin", "ymax"] {
-                u.set_bc(&geom, patch, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+                u.set_bc(&geom, patch, FixedValue::vector([0.0; 3])).unwrap();
             }
             let p = ScalarField::from_fn("p", &geom, |c| exact_p(prob, c, 0.0));
             PimpleSolver::new(geom, u, p, st)
@@ -258,28 +238,6 @@ fn run_seq(cfg: &Cfg, n: usize, dts: &[f64]) -> Result<PimpleSolver, String> {
         }
     }
     Ok(s)
-}
-
-fn const_seq(dt: f64) -> Vec<f64> {
-    vec![dt; (1.0 / dt).round() as usize]
-}
-
-fn var_seq(dt: f64) -> Vec<f64> {
-    let pairs = (1.0 / (2.0 * dt)).round() as usize;
-    (0..2 * pairs)
-        .map(|i| if i % 2 == 0 { 1.25 * dt } else { 0.75 * dt })
-        .collect()
-}
-
-const DT_REF: f64 = 1.0 / 1280.0;
-
-fn rel_l2(a: &[Vec3], b: &[Vec3]) -> f64 {
-    let (mut num, mut den) = (0.0, 0.0);
-    for (x, y) in a.iter().zip(b) {
-        num += (x[0] - y[0]).powi(2) + (x[1] - y[1]).powi(2);
-        den += y[0] * y[0] + y[1] * y[1];
-    }
-    (num / den).sqrt()
 }
 
 fn exact_error(s: &PimpleSolver, prob: Prob) -> f64 {
@@ -362,11 +320,6 @@ impl Row {
         a.order >= self.lo && a.order <= self.hi
     }
 }
-
-const FINE: f64 = 0.025;
-const COARSE: f64 = 0.1;
-const BDF2: TimeScheme = TimeScheme::Bdf2;
-const EULER: TimeScheme = TimeScheme::ImplicitEuler;
 
 /// The BO rows of ADR 0223: (id, problem, path, scheme, pairs, variable, band).
 #[allow(clippy::type_complexity)]
@@ -646,15 +599,6 @@ enum Mesh {
     Graded,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Alg {
-    Piso,
-    Pimple2,
-    Pimple4,
-}
-
-const T_END: f64 = 10.0;
-
 fn setup(
     mesh: Mesh,
     nu: f64,
@@ -675,16 +619,13 @@ fn setup(
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
     match mesh {
         Mesh::Uniform => {
-            u.set_bc(&geom, "lid", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))
-                .unwrap();
-            u.set_bc(&geom, "walls", Box::new(FixedValue::vector([0.0; 3])))
-                .unwrap();
+            u.set_bc(&geom, "lid", FixedValue::vector([1.0, 0.0, 0.0])).unwrap();
+            u.set_bc(&geom, "walls", FixedValue::vector([0.0; 3])).unwrap();
         }
         Mesh::Graded => {
-            u.set_bc(&geom, lid, Box::new(FixedValue::vector([1.0, 0.0, 0.0])))
-                .unwrap();
+            u.set_bc(&geom, lid, FixedValue::vector([1.0, 0.0, 0.0])).unwrap();
             for w in ["xmin", "xmax", "ymin"] {
-                u.set_bc(&geom, w, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+                u.set_bc(&geom, w, FixedValue::vector([0.0; 3])).unwrap();
             }
         }
     }
@@ -793,20 +734,6 @@ fn run_case(
         fail(&mut o, "t_end not reached".into());
     }
     o
-}
-
-fn required_co(alg: Alg) -> &'static [f64] {
-    match alg {
-        Alg::Piso => &[0.25, 0.5, 1.0],
-        _ => &[0.5, 1.0, 2.0, 4.0],
-    }
-}
-
-fn scan_co(alg: Alg) -> &'static [f64] {
-    match alg {
-        Alg::Piso => &[2.0, 4.0, 8.0],
-        _ => &[8.0, 16.0],
-    }
 }
 
 const BOTH: [TimeScheme; 2] = [EULER, BDF2];

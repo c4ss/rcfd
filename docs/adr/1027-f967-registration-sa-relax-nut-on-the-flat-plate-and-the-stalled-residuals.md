@@ -44,7 +44,7 @@ degrees in ADR 0772 are diagnosed by a registered control that shows where and w
   helpers and fast tests); `crates/rcfd-mcp/tests/example_projects_w48h.rs` (what pins the example trees: lines 27 to 45,
   120 to 200, and the names of S7, S8 and T1); `crates/rcfd-api/tests/case_schema_page.rs` lines 1 to 30; the `turbulence`
   section of `docs/case-schema.md` (lines 73 to 200); `example-projects/wind-tunnel/notes/naca0012.md` lines 1 to 80 and
-  one example case; [tolerances.md](../process/tolerances.md) rows of its table.
+  one example case; tolerances.md rows of its table.
 - `git diff --stat d6e44b27 e24e19c2` over the solver sources: `rcfd-fv` (`convection.rs`, `diffusion.rs`, `simple.rs`)
   and `rcfd-linalg` changed since ADR 0772's build. The default outputs are held by `baseline_hashes`; whether ADR 0772's
   runs reproduce bit for bit on this build is checked (D13, D16) and not assumed.
@@ -181,15 +181,15 @@ Margin is the limit divided by the expected value where both are numbers.
 | P-S4 | ADR 0014 S4: converged, and within 5 % of each TMR theory curve at x = 0.97 | converged; < 0.05 each | ADR 0014, S4 | 3.36 % at most | 1.5 | validation |
 | P-S5 | ADR 0014 S5, y+ 30 mesh: converged, first-cell y+ at 0.97 in 20 to 60, abs(Cf(0.97) / 2.70565e-3 - 1) | converged; y+ in band; < 0.10 | ADR 0014, S5 | +5.81 %, y+ 31.7 | 1.7 | validation |
 | P-S6 | ADR 0014 S6, `resolved` mode: converged, abs(Cf(0.97) / 2.70565e-3 - 1) | converged; < 0.05 | ADR 0014, S6 | +2.97 % | 1.7 | validation |
-| D13, D16 | R reproduces ADR 0772's RN-a13, RN-a16: 8000 iterations without meeting the targets, and cl_eff at 8000 equal to the record's final value | equal bits | [tolerances.md](../process/tolerances.md), row "Bit-identity of default output", for the same case body | equal, unless the solver changes since d6e44b27 move the last bits (then reported, not a stop) | n/a | code verification |
+| D13, D16 | R reproduces ADR 0772's RN-a13, RN-a16: 8000 iterations without meeting the targets, and cl_eff at 8000 equal to the record's final value | equal bits | tolerances.md, row "Bit-identity of default output", for the same case body | equal, unless the solver changes since d6e44b27 move the last bits (then reported, not a stop) | n/a | code verification |
 | DT13, DT16 | T reproduces ADR 0760's SA-a13, SA-a16: the iteration of meeting the targets (777, 2008) and cl_eff final | equal; equal bits | the same row | equal | n/a | code verification |
-| M | in R13, R16, T13, T16 and FT2: the recomputed measure against `nut_change`, every iteration | relative difference <= 1e-12 | [tolerances.md](../process/tolerances.md), row "Same discrete problem by two routes" (only rounding between them) | 0 | n/a | code verification |
+| M | in R13, R16, T13, T16 and FT2: the recomputed measure against `nut_change`, every iteration | relative difference <= 1e-12 | tolerances.md, row "Same discrete problem by two routes" (only rounding between them) | 0 | n/a | code verification |
 | Q13, Q16 | acceptance, clause 4 (which): over R's window, the share in which each target holds; at least one target holds at no iteration of the window | one named | acceptance of F-967 (shows where the residual targets are not reached); the targets of the steady route (1e-6) | res_nut 0 %, res_u and res_p 100 % (arithmetic 2) | n/a | solution verification |
 | L13, L16 | acceptance, clause 4 (where): the dominant cell holds the largest change in at least half of R's window; its region by the fixed rule | share >= 0.5 | acceptance of F-967 (where); half is the majority: the cell then holds it more often than all others together | not known | n/a | solution verification |
 | Y13, Y16 | the class of the dominant cell's increments by the fixed rule | one class named | acceptance of F-967 (why) | not known | n/a | solution verification |
 | X13, X16 | acceptance, clause 4 (the control, why): after the switch to 0.5 at R's state the targets are met within 3000 iterations, and cl_eff then within 0.018 of R's at 8000 | met within 3000; <= 0.018 | ADR 0760's record (the default met the targets from the free stream in 777 and 2008 iterations); ADR 0772 row A (acceptance of F-887) | met, below 2008 iterations; difference below 1e-6 | n/a; 18000 | solution verification |
 | Z13, Z16 | the reverse control: after the switch to 1.0 at T's converged state the targets are not met in 3000 iterations, and cl_eff stays within 0.018 of T's | not met in 3000; <= 0.018 | ADR 0772's record (RN-a13 and RN-a16 did not meet them in 8000); ADR 0772 row A | not met; below 1e-6 | n/a; 18000 | solution verification |
-| FT1 | coarse plate, relax_nut 1.0: `nut` equals its nuTilda's value after every update but the first | relative <= 1e-12, every cell and update | [tolerances.md](../process/tolerances.md), "Same discrete problem by two routes" | 0 | n/a | code verification |
+| FT1 | coarse plate, relax_nut 1.0: `nut` equals its nuTilda's value after every update but the first | relative <= 1e-12, every cell and update | tolerances.md, "Same discrete problem by two routes" | 0 | n/a | code verification |
 | NC1 | negative control: the same with 0.5 | at least one cell fails | FT1, the other way round | most cells | n/a | code verification |
 | FT2 | coarse aerofoil: the recomputed measure equals `nut_change` (row M on the fast path) | relative <= 1e-12 | as M | 0 | n/a | code verification |
 | NC2 | negative control: the measure of the iteration before | above 1e-12 | FT2, the other way round | far above | n/a | code verification |

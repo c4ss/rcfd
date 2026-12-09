@@ -8,7 +8,7 @@ end; nothing above them is changed after a run.
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f557-mixed-prestress-unamended.md`
 ([the brief](briefs/f557-mixed-prestress-unamended.md)) and follows `docs/process/agent-rules.md`
-([the rules](../process/agent-rules.md)), version 6. Branch `f557-mixed-prestress-unamended`, at the brief's commit
+(the rules), version 6. Branch `f557-mixed-prestress-unamended`, at the brief's commit
 519cfb3c (equal to `origin/main` when this was written). Scratch folder
 `E:/projects/cfd/w49i-work/f557-mixed-prestress-unamended-scratch`. This is a further registration of roadmap item F-557;
 its parent is [ADR 0486](0486-f557-registration-prestress-of-mixed-solid-and-structural-models.md), whose checks it runs
@@ -58,7 +58,7 @@ the callers of `IntegrationPointField::compute` in `crates/rcfd-fem/src` (`harmo
 `si_shell_thermal.rs`, row N3 of [ADR 0445](0445-f525-registration-shell-nodal-body-force-and-thermal-loads.md) at lines
 419, 553, 698 and 841; the test of line 716, `th1_th3_n3_n5_free_plate_met_rows`, is not ignored); `verify_patch` of
 `scripts/push_main.py`; the check of registrations in `scripts/process_report.py` (`sec_r`); the classes of
-[the tolerance table](../process/tolerances.md); the list of committed `*.mutation.patch` files under
+the tolerance table; the list of committed `*.mutation.patch` files under
 `crates/rcfd-fem/tests/` (none for `sa_prestress_mixed.rs`); the roadmap entry of F-557 (by a script).
 
 No arithmetic was done for this registration beyond the margins of the check table (limit over ADR 0486's measured

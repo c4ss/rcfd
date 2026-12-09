@@ -1,6 +1,8 @@
 //! F-564 (ADR 0501): damped critical speeds as unbalance-response peaks and checked Campbell crossings of the flexible rotor of
 //! ADR 0476. Checks P1 to P5, N1 to N3, K1 to K5, X1 of the registration (B1 is in `sa_rotor_peaks_default_bits.rs`).
 
+mod common;
+use common::rel;
 use rcfd_fem::beam;
 use rcfd_fem::rotating::Whirl;
 use rcfd_fem::rotor::{Bearing, Disc, RotorCrossing, RotorModel, Unbalance, C64};
@@ -54,10 +56,6 @@ const M: f64 = 20.0;
 const B0: f64 = 2.0e6;
 const AMOUNT: f64 = 0.01;
 const ZETAS: [f64; 4] = [0.05, 0.1, 0.2, 0.3];
-
-fn rel(a: f64, b: f64) -> f64 {
-    (a / b - 1.0).abs()
-}
 
 fn steel(rho: f64) -> Material {
     Material::isotropic_elastic(E, NU, rho, 0.0).unwrap()

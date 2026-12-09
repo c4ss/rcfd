@@ -10,6 +10,8 @@
 //! additionally refer to other reports by name.
 
 use crate::case::{Case, Diagnostic};
+use crate::sim::{get_f, get_s};
+use crate::spec::Algorithm;
 use rcfd_core::expr::{Compiled, Context, Expr, ExprError};
 use rcfd_core::table::{CsvSpec, Extrapolation, Table};
 use rcfd_core::units::{Dimension, Quantity};
@@ -44,7 +46,7 @@ const RESERVED: [&str; 31] = [
 pub fn load_tables(case: &Case) -> (BTreeMap<String, Arc<Table>>, Vec<Diagnostic>) {
     let mut out = BTreeMap::new();
     let mut diags = Vec::new();
-    for n in case.tree.names("tables").unwrap_or_default() {
+    for n in case.tree().names("tables").unwrap_or_default() {
         let p = |f: &str| format!("tables.{n}.{f}");
         let bad = |path: String, message: String| Diagnostic {
             path,
@@ -64,7 +66,7 @@ pub fn load_tables(case: &Case) -> (BTreeMap<String, Arc<Table>>, Vec<Diagnostic
             continue;
         }
         let strings = |f: &str| -> Vec<String> {
-            case.tree
+            case.tree()
                 .get(&p(f))
                 .ok()
                 .and_then(|v| v.as_array().cloned())
@@ -177,18 +179,6 @@ pub fn bc_source(case: &Case, path: &str, ctx: &Context) -> String {
     }
 }
 
-fn get_s(c: &Case, path: &str) -> String {
-    c.tree
-        .get(path)
-        .ok()
-        .and_then(|v| v.as_str().map(String::from))
-        .unwrap_or_default()
-}
-
-fn get_f(c: &Case, path: &str) -> f64 {
-    c.tree.get(path).ok().and_then(|v| v.as_f64()).unwrap_or(0.0)
-}
-
 fn diag(path: &str, e: &ExprError, src: &str) -> Diagnostic {
     Diagnostic {
         path: path.into(),
@@ -263,7 +253,7 @@ pub fn constants_context(case: &Case) -> Context {
         ),
     );
     let g = case
-        .tree
+        .tree()
         .get("physics.gravity")
         .ok()
         .and_then(|v| v.as_array().cloned())
@@ -278,7 +268,7 @@ pub fn constants_context(case: &Case) -> Context {
             ctx.add_table(&format!("{n}_{}", c.name), t.clone(), i);
         }
     }
-    if let Ok(names) = case.tree.names("expressions") {
+    if let Ok(names) = case.tree().names("expressions") {
         for n in names {
             let src = get_s(case, &format!("expressions.{n}.definition"));
             if let Ok(e) = Expr::parse(&src) {
@@ -330,7 +320,7 @@ pub fn compile_bc(
 /// Names and dimensions of the reports a report expression may refer to
 /// (every non-expression report of the case).
 pub fn report_symbols(case: &Case) -> Vec<(String, Dimension)> {
-    case.tree
+    case.tree()
         .names("reports")
         .unwrap_or_default()
         .into_iter()
@@ -339,7 +329,7 @@ pub fn report_symbols(case: &Case) -> Vec<(String, Dimension)> {
             let field = get_s(case, &format!("reports.{n}.field"));
             let kind = get_s(case, &format!("reports.{n}.type"));
             let mut d = report_dimension(&kind, &field);
-            if get_s(case, "solver.algorithm") == "compressible"
+            if matches!(case.spec().algorithm, Algorithm::Compressible)
                 && field == "p"
                 && matches!(
                     kind.as_str(),
@@ -385,7 +375,7 @@ pub fn check_case_expressions(case: &Case) -> Vec<Diagnostic> {
         all.add_var(n, Dimension::LENGTH);
     }
     all.add_var("t", Dimension::TIME);
-    for n in case.tree.names("expressions").unwrap_or_default() {
+    for n in case.tree().names("expressions").unwrap_or_default() {
         let p = format!("expressions.{n}.definition");
         let src = get_s(case, &p);
         if src.trim().is_empty() {
@@ -406,7 +396,7 @@ pub fn check_case_expressions(case: &Case) -> Vec<Diagnostic> {
         }
     }
     let ctx = spatial_context(case);
-    for n in case.tree.names("boundaries").unwrap_or_default() {
+    for n in case.tree().names("boundaries").unwrap_or_default() {
         let prof = get_s(case, &format!("boundaries.{n}.profile"));
         if !prof.is_empty() && !load_failed.iter().any(|p| p.starts_with(&format!("tables.{prof}"))) {
             let pp = format!("boundaries.{n}.profile");
@@ -481,7 +471,7 @@ pub fn check_case_expressions(case: &Case) -> Vec<Diagnostic> {
         }
     }
     let (rctx, _) = report_context(case);
-    for n in case.tree.names("reports").unwrap_or_default() {
+    for n in case.tree().names("reports").unwrap_or_default() {
         if get_s(case, &format!("reports.{n}.type")) != "expression" {
             continue;
         }

@@ -14,20 +14,17 @@ use rcfd_fv::immersed::{ImmersedBody, ImmersedForcing, ImmersedSettings, SolidSh
 use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
 use rcfd_fv::simple::{Coupling, SimpleSettings, SimpleSolver};
 use rcfd_fv::{FixedValue, FvGeometry, Profile, ScalarField, VectorField, ZeroGradient};
-use rcfd_mesh::gen::{axis_coords, box_2d, box_2d_coords, expansion_for_end_cell, Grading};
+use rcfd_mesh::gen::{box_2d, box_2d_coords};
 use std::sync::Arc;
 use std::time::Instant;
 
-fn fnv(words: impl Iterator<Item = u64>) -> u64 {
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for w in words {
-        for b in w.to_le_bytes() {
-            h ^= b as u64;
-            h = h.wrapping_mul(0x0100_0000_01b3);
-        }
-    }
-    h
-}
+mod dfg_mesh;
+use dfg_mesh::dfg_family;
+
+mod common;
+use common::fnv;
+mod immersed_common;
+use immersed_common::*;
 
 fn state_hash(u: &[Vec3], p: &[f64]) -> u64 {
     fnv(u
@@ -39,11 +36,6 @@ fn state_hash(u: &[Vec3], p: &[f64]) -> u64 {
 // ---------------------------------------------------------------------------------------------------------------------------
 // Circular Couette (CC), the set-up of ADR 0218
 // ---------------------------------------------------------------------------------------------------------------------------
-
-const CC_C: Vec3 = [1.2, 1.2, 0.0];
-const R1: f64 = 0.5;
-const R2: f64 = 1.0;
-const OMEGA: f64 = 1.0;
 
 /// Which forcing a run uses.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -77,16 +69,6 @@ fn cc_bodies() -> Vec<ImmersedBody> {
     vec![inner, outer]
 }
 
-/// The exact Couette profile `A r + B/r`, at any radius (the smooth extension on either side of a surface).
-fn cc_exact(x: Vec3) -> Vec3 {
-    let (dx, dy) = (x[0] - CC_C[0], x[1] - CC_C[1]);
-    let r = (dx * dx + dy * dy).sqrt();
-    let a = -OMEGA * R1 * R1 / (R2 * R2 - R1 * R1);
-    let b = OMEGA * R1 * R1 * R2 * R2 / (R2 * R2 - R1 * R1);
-    let ut = a * r + b / r;
-    [-ut * dy / r, ut * dx / r, 0.0]
-}
-
 fn cc_fields_with(
     n: usize,
     forcing: Forcing,
@@ -95,7 +77,7 @@ fn cc_fields_with(
     let geom = Arc::new(FvGeometry::new(Arc::new(box_2d(n, n, 2.4, 2.4, false, false).unwrap())).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
     for w in ["xmin", "xmax", "ymin", "ymax"] {
-        u.set_bc(&geom, w, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, w, FixedValue::vector([0.0; 3])).unwrap();
     }
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut st = ImmersedSettings::new(1e8);
@@ -354,13 +336,6 @@ fn v3_circular_couette_with_piso() {
 // U1 to U3, B1, N1, R1
 // ---------------------------------------------------------------------------------------------------------------------------
 
-fn lcg(seed: &mut u64) -> f64 {
-    *seed = seed
-        .wrapping_mul(6_364_136_223_846_793_005)
-        .wrapping_add(1_442_695_040_888_963_407);
-    ((*seed >> 11) as f64) / ((1u64 << 53) as f64)
-}
-
 /// `(max, rms)` over the flux faces of `|phi_f/|S_f| - u_ext(x_f) . n_f|` after the reconstruction of the exact field.
 fn u1_errors(n: usize) -> (f64, f64) {
     let (geom, _, _, ib) = cc_fields_with(n, Forcing::Second, 1e-9);
@@ -531,84 +506,6 @@ fn r1_pimple_refuses_the_gradient_options() {
 // V4: DFG 2D-1 on M1 and M2 (the set-up of ADR 0218) with the second-order forcing
 // ---------------------------------------------------------------------------------------------------------------------------
 
-const H: f64 = 0.41;
-const NU: f64 = 1e-3;
-const DIAM: f64 = 0.1;
-const CENTRE: Vec3 = [0.2, 0.2, 0.0];
-const DZ: f64 = 0.01;
-const K_DFG: f64 = 1e7;
-const CD_REF: f64 = 5.579_535_233_84;
-const CL_REF: f64 = 0.010_618_948_146;
-
-fn geo_end(n: usize, len: f64, h: f64) -> Vec<f64> {
-    let r = expansion_for_end_cell(n, len, h).unwrap();
-    axis_coords(n, len, Grading::Expansion(r)).unwrap()
-}
-
-fn geo_start(n: usize, len: f64, h: f64) -> Vec<f64> {
-    let r = expansion_for_end_cell(n, len, h).unwrap();
-    axis_coords(n, len, Grading::Expansion(1.0 / r)).unwrap()
-}
-
-fn uniform(a: f64, b: f64, n: usize, centre: f64) -> Vec<f64> {
-    let h = (b - a) / n as f64;
-    let i0 = ((centre - a) / h).round() as i64;
-    (0..=n).map(|i| centre + (i as i64 - i0) as f64 * h).collect()
-}
-
-fn join(parts: &[Vec<f64>], offsets: &[f64]) -> Vec<f64> {
-    let mut out: Vec<f64> = Vec::new();
-    for (p, &o) in parts.iter().zip(offsets) {
-        let start = usize::from(!out.is_empty());
-        out.extend(p[start..].iter().map(|x| x + o));
-    }
-    out
-}
-
-fn bisect(xs: &[f64]) -> Vec<f64> {
-    let mut out = vec![xs[0]];
-    for w in xs.windows(2) {
-        out.push(0.5 * (w[0] + w[1]));
-        out.push(w[1]);
-    }
-    out
-}
-
-/// ADR 0218 set-up: M1 coordinates, bisected `level - 1` times.
-fn dfg_family(level: usize) -> (Vec<f64>, Vec<f64>) {
-    let h = 0.005;
-    let mut xs = join(
-        &[
-            geo_end(10, 0.12, h),
-            uniform(0.12, 0.32, 40, 0.2),
-            geo_start(38, 1.88, h),
-        ],
-        &[0.0, 0.0, 0.32],
-    );
-    let mut ys = join(
-        &[
-            geo_end(10, 0.12, h),
-            uniform(0.12, 0.28, 32, 0.2),
-            geo_start(10, 0.13, h),
-        ],
-        &[0.0, 0.0, 0.28],
-    );
-    for _ in 1..level {
-        xs = bisect(&xs);
-        ys = bisect(&ys);
-    }
-    (xs, ys)
-}
-
-fn inflow_mean(um: f64, y1: f64, y2: f64) -> f64 {
-    let prim = |y: f64| H * y * y / 2.0 - y * y * y / 3.0;
-    4.0 * um / (H * H) * (prim(y2) - prim(y1)) / (y2 - y1)
-}
-
-fn inflow_point(um: f64, y: f64) -> f64 {
-    4.0 * um * y * (H - y) / (H * H)
-}
-
 fn coefficients(ib: &ImmersedForcing, u: &[Vec3], ubar: f64) -> (f64, f64) {
     let (f, _) = ib.force_moment(0, u, 1.0, CENTRE);
     let q = 0.5 * ubar * ubar * DIAM * DZ;
@@ -642,14 +539,13 @@ fn run_2d1(level: usize, init: Option<&Steady>, cap: usize) -> Steady {
             [inflow_mean(um, ys[j], ys[j + 1]), 0.0, 0.0]
         })
         .collect();
-    u.set_bc(&geom, "xmin", Box::new(FixedValue(Profile::PerFace(prof))))
-        .unwrap();
+    u.set_bc(&geom, "xmin", FixedValue(Profile::PerFace(prof))).unwrap();
     for w in ["ymin", "ymax"] {
-        u.set_bc(&geom, w, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, w, FixedValue::vector([0.0; 3])).unwrap();
     }
-    u.set_bc(&geom, "xmax", Box::new(ZeroGradient)).unwrap();
+    u.set_bc(&geom, "xmax", ZeroGradient).unwrap();
     let mut p = ScalarField::uniform("p", &geom, 0.0);
-    p.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(&geom, "xmax", FixedValue::scalar(0.0)).unwrap();
     let body = ImmersedBody::fixed(
         "cylinder",
         SolidShape::Cylinder {

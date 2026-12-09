@@ -7,7 +7,7 @@ nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f593-fan-blade-case-file.md` ([the brief](briefs/f593-fan-blade-case-file.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 5. Branch `f593-fan-blade-case-file`, at the
+`docs/process/agent-rules.md` (the rules), version 5. Branch `f593-fan-blade-case-file`, at the
 brief's commit 2a6d4435. Scratch folder `E:/projects/cfd/w49i-work/f593-fan-blade-case-file-scratch`. This is a further
 registration of roadmap item F-593; its parent is
 [ADR 0505](0505-f593-registration-library-fan-blade-mesher-in-rcfd-fem-builders.md), whose open question 1 (the case-file

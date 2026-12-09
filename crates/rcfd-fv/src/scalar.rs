@@ -1,5 +1,5 @@
-//! Scalar transport `div(phi s) - div(D grad s) = S` (steady iterations or transient steps) shared by the temperature equation
-//! (F-050), passive scalars and multicomponent species (F-053).
+//! Scalar transport `div(phi s) - div(D grad s) = S` (steady iterations or transient steps) shared by the temperature equation,
+//! passive scalars and multicomponent species.
 //!
 //! [`sweep`] is the one implicit sweep (convection and diffusion operators of momentum, optional
 //! volumetric source, under-relaxation, linear solve); [`EnergySolver`](crate::energy::EnergySolver)
@@ -42,7 +42,7 @@ pub struct SweepInputs<'a> {
     pub ddt: Option<(TimeScheme, f64, &'a History)>,
 }
 
-/// Optional additions of [`sweep_ext`] (zone sources, ADR 0019 D2): an implicit linear sink and fixed-value cells.
+/// Optional additions of [`sweep_ext`] (zone sources): an implicit linear sink and fixed-value cells.
 #[derive(Default, Clone, Copy)]
 pub struct SweepExtras<'a> {
     /// Linear sink coefficient `k` per cell (1/s): `k * V` is added to the diagonal (`S = -k phi + ...`).
@@ -53,7 +53,7 @@ pub struct SweepExtras<'a> {
     /// Capacity weight per cell multiplying the cell volume in the time derivative (conjugate heat transfer, ADR 0024
     /// D1: `(rho cp)_c / (rho cp)_ref`); `None` is the plain derivative and leaves the existing path untouched.
     pub ddt_weight: Option<&'a [f64]>,
-    /// Options of the explicit non-orthogonal flux of the diffusion term (ADR 0016 D2, ADR 0190 K3); `None` assembles the
+    /// Options of the explicit non-orthogonal flux of the diffusion term; `None` assembles the
     /// plain [`crate::diffusion::laplacian`] as before. They act only where the scheme computes a cell gradient.
     pub gradient: Option<GradientOptions>,
 }

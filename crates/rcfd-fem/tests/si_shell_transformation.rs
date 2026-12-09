@@ -2,6 +2,8 @@
 //! H3, H3r, K1, K2, Z1 to Z7, C1, C1b, C2, S3, S3c and the negative controls N1 to N4 of the registration (R1 to R3 are the
 //! retired-row copy in `si_shell.rs`; B1 to B3 are the existing tests).
 
+mod common;
+use common::sub;
 use rcfd_core::vec3::{cross, dot, norm, Vec3};
 use rcfd_fem::assemble::stiffness;
 use rcfd_fem::builders::{hex_box, BOX_FACES};
@@ -63,10 +65,6 @@ fn mat(nu: f64) -> Material {
 
 fn add(a: Vec3, b: Vec3) -> Vec3 {
     [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
-}
-
-fn sub(a: Vec3, b: Vec3) -> Vec3 {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 }
 
 fn scale(s: f64, a: Vec3) -> Vec3 {
@@ -591,7 +589,11 @@ fn h1_to_h3_a_plate_held_by_a_rigid_set_on_an_edge() {
         &m,
         &[],
         &[],
-        &[ReferenceLoad::new(6, force, moment)],
+        &[ReferenceLoad {
+            constraint: 6,
+            force,
+            moment,
+        }],
         &StaticOptions::default(),
     )
     .unwrap();
@@ -755,7 +757,7 @@ fn z1_to_z7_free_rigid_motions_with_shell_nodes() {
     c.holds("Z6 the H2 model", z6b == 0, &format!("{z6b}"));
     // Z7: the free fields of Z1 are in the null space of the shell stiffness.
     let frm = free_rigid_motions(&free, &[]).unwrap();
-    let k = stiffness(&free).unwrap();
+    let k = stiffness(&free, None).unwrap();
     let kmax = max_abs(k.val.iter().copied());
     let mut worst = 0.0f64;
     for x in frm.fields(&free) {
@@ -964,7 +966,7 @@ fn s3_n2_to_n4_refusals() {
         .unwrap();
     clamp(&mut h1, "corner");
     let follow_up = |r: &Result<(), FemError>| matches!(r, Err(FemError::NotYetSupported { variant: "Shell4", package, .. }) if *package == shell::FOLLOW_UP);
-    let r = h1.check_supported();
+    let r = h1.check_supported(rcfd_fem::model::ElementScope::Solids);
     c.holds("N3 check_supported (the other paths)", follow_up(&r), &format!("{r:?}"));
     let r = rcfd_fem::nonlinear::initial_states(&h1).map(|_| ());
     c.holds("N3 nonlinear initial states", follow_up(&r), &format!("{r:?}"));
@@ -1128,7 +1130,7 @@ fn s3_n2_to_n4_refusals_after_f420() {
         .unwrap();
     clamp(&mut h1, "corner");
     let follow_up = |r: &Result<(), FemError>| matches!(r, Err(FemError::NotYetSupported { variant: "Shell4", package, .. }) if *package == shell::FOLLOW_UP);
-    let r = h1.check_supported();
+    let r = h1.check_supported(rcfd_fem::model::ElementScope::Solids);
     c.holds("N3 check_supported (the other paths)", follow_up(&r), &format!("{r:?}"));
     let r = rcfd_fem::nonlinear::initial_states(&h1).map(|_| ());
     c.holds("N3 nonlinear initial states", follow_up(&r), &format!("{r:?}"));
@@ -1297,7 +1299,7 @@ fn s3_n2_to_n4_refusals_after_f420_after_f578() {
         .unwrap();
     clamp(&mut h1, "corner");
     let follow_up = |r: &Result<(), FemError>| matches!(r, Err(FemError::NotYetSupported { variant: "Shell4", package, .. }) if *package == shell::FOLLOW_UP);
-    let r = h1.check_supported();
+    let r = h1.check_supported(rcfd_fem::model::ElementScope::Solids);
     c.holds("N3 check_supported (the other paths)", follow_up(&r), &format!("{r:?}"));
     let r = rcfd_fem::nonlinear::initial_states(&h1).map(|_| ());
     c.holds(

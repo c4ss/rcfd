@@ -1,8 +1,0 @@
-{
-  "form": 1,
-  "adr": "0886",
-  "item": "F-548",
-  "base": "0c7b21525218daf8b10ba87ac6a950b415847684",
-  "status": "done",
-  "note": "ADR 0886, 2026-11-30, done: ADR 0467's checks run again on main as registered, with D3b (option-on numbers without the notes) registered from the start and no amendment, no change of library or test; the share agrees with the one recomputed from the public shapes within 2.2e-15; on the bar of F-532 with 20 modes and the residual vectors the target roots are not flagged (shares at most 1.70e-4, limit 1e-2) and every other real root is (6 and 7 roots, smallest share 0.682, limit 0.3); the largest unflagged oscillating share is 1.50e-2 (limit 5e-2); defaults bit-identical (9 of 9 and 2 of 2 digests, baseline_hashes pass); seven of seven mutations caught (MU1 committed as a patch)."
-}

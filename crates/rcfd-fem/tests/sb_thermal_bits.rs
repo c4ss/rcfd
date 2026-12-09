@@ -2,10 +2,13 @@
 //! added. Uses only API that existed at d4bde1e0; the expected digests were printed by this file run on a copy of
 //! d4bde1e0 (ADR 0281 D4) and written into `EXPECTED` before any library code of F-380.
 
+mod common;
+use common::body_force_loads;
+use common::rebuild;
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10, BOX_FACES};
 use rcfd_fem::constraint::Prescribed;
-use rcfd_fem::loads::{body_force_loads, nodal_load_vector, NodalForceAt};
+use rcfd_fem::loads::{nodal_load_vector, NodalForceAt};
 use rcfd_fem::mesh::{ElementKind, SolidMesh};
 use rcfd_fem::recover::{nodal_average, IntegrationPointField};
 use rcfd_fem::solve::{solve_static_with, StaticOptions};
@@ -52,25 +55,6 @@ fn kind_index(kind: ElementKind) -> u64 {
         ElementKind::Hex8 => 1,
         _ => 2,
     }
-}
-
-fn rebuild(mesh: &SolidMesh, nodes: Vec<Vec3>) -> SolidMesh {
-    let mut out = SolidMesh::new(nodes).unwrap();
-    for b in mesh.blocks() {
-        out.add_block(b.kind(), b.connectivity().to_vec()).unwrap();
-    }
-    for name in mesh.node_set_names() {
-        out.add_node_set(name, mesh.node_set(name).unwrap().to_vec()).unwrap();
-    }
-    for name in mesh.element_set_names() {
-        out.add_element_set(name, mesh.element_set(name).unwrap().to_vec())
-            .unwrap();
-    }
-    for name in mesh.surface_set_names() {
-        out.add_surface_set(name, mesh.surface_set(name).unwrap().to_vec())
-            .unwrap();
-    }
-    out
 }
 
 fn box_of(kind: ElementKind, origin: Vec3, lengths: Vec3, div: [usize; 3], perturb: Option<u64>) -> SolidMesh {

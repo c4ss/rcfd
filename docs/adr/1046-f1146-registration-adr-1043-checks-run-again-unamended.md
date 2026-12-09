@@ -6,7 +6,7 @@ work; the code is that of def97d21. Results go in addenda at the end; nothing ab
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead, on the lead's word of 2026-12-05 under
 rule 13 (a follow-up of F-1146 with no acceptance clause of its own, registered under that item). It answers the brief
 `docs/adr/briefs/f1146-picture-panel-follows-run.md` ([the brief](briefs/f1146-picture-panel-follows-run.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f1146-picture-panel-follows-run`,
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f1146-picture-panel-follows-run`,
 at def97d21 (`def97d21dbfbb84d6371a0e87dbd6a9012f7843e`), the base of every comparison below. Scratch folder
 `E:/projects/cfd/w49i-work/f1146-picture-panel-follows-run-scratch`.
 

@@ -2,8 +2,8 @@
 // together), none takes a key the Electron menu, Chromium, Windows or another Studio item (F-829 undo and redo, F-810
 // the time panel) holds, the keys the surfaces bind are the ones the table lists, and chords are read the same way on
 // every keyboard layout. The running Electron menu is checked against the table by tests/e2e/commands.spec.ts.
-import { FLY_KEYS } from '../../src/renderer/field/camera.js';
 import { expect, test } from '@playwright/test';
+import { FLY_KEYS } from '../../src/renderer/field/camera.js';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import {
@@ -116,12 +116,18 @@ test.describe('the table is the one the window uses', () => {
   });
 
   test('the case editor saves on Ctrl+S, the field view has the keys the table lists', () => {
-    const editor = readFileSync(path.join(renderer, 'case', 'CaseEditorPage.tsx'), 'utf8');
+    const editor = readFileSync(path.join(renderer, 'case', 'CasePanel.tsx'), 'utf8');
     expect(editor).toMatch(/\(e\.ctrlKey \|\| e\.metaKey\) && !e\.altKey && !e\.shiftKey && e\.key\.toLowerCase\(\) === 's'/);
     const canvas = readFileSync(path.join(renderer, 'field', 'FieldCanvas.tsx'), 'utf8');
-    const block = canvas.slice(canvas.indexOf('key(key) {'), canvas.indexOf('default:', canvas.indexOf('key(key) {')));
-    const cases = [...block.matchAll(/case '([^']+)':/g)].map((m) => chord(m[1]!));
-    // ADR 0801 Addendum 22: and the fly keys, live while the right button is held (FLY_KEYS of field/camera.ts)
+    // the keys the view takes: those of key(key) itself, the arrows (ARROW_KEYS) and the moves (the `moves` table)
+    const body = (from: string, to: string) => canvas.slice(canvas.indexOf(from), canvas.indexOf(to, canvas.indexOf(from)));
+    const named = (t: string) => [...t.matchAll(/^\s*'?([^'\s:]+)'?: /gm)].map((m) => m[1]!);
+    const cases = [
+      ...[...body('key(key) {', 'const d =').matchAll(/k === '([^']+)'/g)].map((m) => m[1]!),
+      ...[...body('const ARROW_KEYS', ';').matchAll(/(Arrow[A-Za-z]+):/g)].map((m) => m[1]!),
+      ...named(body('const moves', '};')),
+    ].map((k) => chord(k));
+    // And the fly keys, live while the right button is held (FLY_KEYS of field/camera.ts)
     const fly = [...FLY_KEYS].map((code) => chord(code.replace(/^Key/, '')));
     const listed = SHORTCUTS.filter((s) => s.scope === 'field-view').map((s) => s.keys).sort();
     expect([...cases, ...fly].sort()).toEqual(listed);

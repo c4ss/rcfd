@@ -6,7 +6,7 @@ and searches of the source tree. Results go in addenda at the end; nothing above
 
 It answers the brief `docs/adr/briefs/f842-solid-inertia-in-output.md`
 ([the file](briefs/f842-solid-inertia-in-output.md)) and follows
-[docs/process/agent-rules.md](../process/agent-rules.md), version 5. Branch `f842-solid-inertia-in-output` from main
+docs/process/agent-rules.md, version 5. Branch `f842-solid-inertia-in-output` from main
 19debd2d, scratch `w49i-work/f842-solid-inertia-in-output-scratch`.
 
 ## What is asked

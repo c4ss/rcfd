@@ -14,6 +14,7 @@
 use super::super::{dot, doubled, inertia, mass_refused, speed_refused, Whirl};
 use super::{cdiv, cmul, hessenberg_eigenvalues, null_vector, Stability, StateWhirlMode, STABILITY_TOLERANCE};
 use crate::constraint::reduce;
+use crate::error::OrBroken;
 use crate::error::{FemError, Result};
 use crate::mpc::Transformation;
 use crate::rotating::{LossOfStiffness, Path, RotatingPart, RotatingSector};
@@ -208,7 +209,9 @@ fn start_vector(len: usize) -> Vec<f64> {
     let mut s = SEED;
     (0..len)
         .map(|_| {
-            s = s.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            s = s
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
             (s >> 11) as f64 / (1u64 << 53) as f64 - 0.5
         })
         .collect()
@@ -301,7 +304,9 @@ fn arnoldi(op: &Op, opts: &SparseStateOptions) -> Result<Run> {
     let first = (2 * count + 2).min(max_steps);
     let mut q0 = start_vector(len);
     let nq = norm(&q0);
-    q0.iter_mut().for_each(|x| *x /= nq);
+    for x in &mut q0 {
+        *x /= nq;
+    }
     let mut q: Vec<Vec<f64>> = vec![q0];
     let mut y: Vec<Vec<f64>> = Vec::new();
     let mut h: Vec<Vec<f64>> = Vec::new();
@@ -316,7 +321,9 @@ fn arnoldi(op: &Op, opts: &SparseStateOptions) -> Result<Run> {
         }
         let zn2 = norm(&z);
         if zn2 > 1e-12 * zn && zn2.is_finite() {
-            z.iter_mut().for_each(|v| *v /= zn2);
+            for v in &mut z {
+                *v /= zn2;
+            }
             y.push(z);
         }
         // The Arnoldi vector, both passes' coefficients against Q kept.
@@ -360,7 +367,9 @@ fn arnoldi(op: &Op, opts: &SparseStateOptions) -> Result<Run> {
                 )));
             }
         }
-        w.iter_mut().for_each(|x| *x /= beta);
+        for x in &mut w {
+            *x /= beta;
+        }
         q.push(w);
     }
 }
@@ -446,6 +455,7 @@ struct Core {
 }
 
 /// The solve on validated matrices; `G = scale (g - g^T)` (ADR 0428 D1 to D4).
+#[allow(clippy::too_many_lines)] // the steps of one method in order; a split would only move them
 fn solve(k: &CsrMatrix, m: &CsrMatrix, g: &CsrMatrix, scale: f64, opts: &SparseStateOptions) -> Result<Core> {
     let n = k.n;
     let sigma = opts.shift;
@@ -641,7 +651,7 @@ fn sparse_kappa(cr: &CsrMatrix, mr: &CsrMatrix, re: &[f64], im: &[f64]) -> f64 {
     num / den
 }
 
-impl<'a> RotatingPart<'a> {
+impl RotatingPart<'_> {
     /// The whirl state at the speed `omega`, rad/s, by the sparse solver of ADR 0428: the eigenvalues of the state matrix of
     /// ADR 0416 nearest `+/- i sqrt(opts.shift)`, the flag of ADR 0416 D3 on them and their modes, without the dense cap
     /// (also where `K_eff` is not positive definite; then `loss` is set). `G` is the Coriolis matrix if `options.coriolis` and
@@ -676,7 +686,7 @@ impl<'a> RotatingPart<'a> {
             if d.is_nan() || *d <= 0.0 {
                 let what = match (&self.path, &free) {
                     (Path::Elimination { .. }, Some(free)) => {
-                        let (node, component) = dofs.node_component(free[i]).expect("free equation exists");
+                        let (node, component) = dofs.node_component(free[i]).or_broken("free equation exists")?;
                         format!("node {node} component {component}")
                     }
                     (Path::Transformation(tr), _) => crate::mpc::unknown_name(tr, self.model, tr.independent()[i]),
@@ -733,7 +743,7 @@ impl<'a> RotatingPart<'a> {
     }
 }
 
-impl<'a> RotatingSector<'a> {
+impl RotatingSector<'_> {
     /// The whirl state of harmonic index `harmonic` at the speed `omega`, rad/s, by the sparse solver of ADR 0428 on the
     /// index's real reduced problem (doubled for a pair, as [`RotatingSector::whirl_state`]); modes on the sector's equations
     /// (cosine then sine part for a pair), no wave sense. Refuses a harmonic above `N / 2` (`"harmonic"`), a negative or
@@ -823,7 +833,7 @@ mod tests {
     use super::*;
 
     fn lcg(s: &mut u64) -> f64 {
-        *s = s.wrapping_mul(2862933555777941757).wrapping_add(3037000493);
+        *s = s.wrapping_mul(2_862_933_555_777_941_757).wrapping_add(3_037_000_493);
         (*s >> 11) as f64 / (1u64 << 53) as f64 - 0.5
     }
 

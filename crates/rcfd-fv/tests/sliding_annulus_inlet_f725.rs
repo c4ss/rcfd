@@ -12,24 +12,16 @@ use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
 use rcfd_fv::sliding::sliding_step;
 use rcfd_fv::sliding_periodic::periodic_sliding_step_coupled;
 use rcfd_fv::{FvGeometry, Profile, ScalarField, VectorField};
-use rcfd_linalg::SolveControl;
-use rcfd_mesh::gen::{annulus_sector, cylinder_ogrid, Grading};
 use rcfd_mesh::sliding::{SlidingInterface, SlidingMesh};
 use rcfd_mesh::sliding_periodic::{PeriodicSlidingInterface, PeriodicSlidingMesh};
 use rcfd_mesh::Mesh;
 use std::f64::consts::{FRAC_PI_3, PI};
 use std::sync::Arc;
 use std::time::Instant;
+mod sliding_common;
+use rcfd_fv::pimple::Algorithm;
+use sliding_common::*;
 
-const L: f64 = 0.1;
-const Z: Vec3 = [0.0, 0.0, 1.0];
-const TIGHT: SolveControl = SolveControl {
-    tol_abs: 1e-16,
-    tol_rel: 1e-13,
-    max_iter: 5000,
-};
-const U_IN: f64 = 1.0;
-const RI: f64 = 1.0;
 /// ADR 0641's LS: the rotor pitch over 8, 400 steps.
 const DT: f64 = PI / 576.0;
 const STEPS: usize = 400;
@@ -38,36 +30,19 @@ const J_STEPS: usize = 16;
 /// G1's limit (ADR 0661).
 const G1_LIMIT: f64 = 3e-2;
 
-fn pair_ss() -> PeriodicSlidingInterface {
-    let a = annulus_sector(24, 8, 1.0, 1.5, FRAC_PI_3, Grading::Uniform, L).unwrap();
-    let b = annulus_sector(20, 8, 1.5, 2.0, FRAC_PI_3, Grading::Uniform, L).unwrap();
-    PeriodicSlidingInterface::sector(a, "outer", b, "inner", vec3::ZERO, Z, FRAC_PI_3, 1e-8).unwrap()
-}
-
-/// ADR 0216's pair P (the full annulus).
-fn pair_p() -> SlidingInterface {
-    let a = cylinder_ogrid(144, 8, 1.0, 1.5, Grading::Uniform, L).unwrap();
-    let b = cylinder_ogrid(120, 8, 1.5, 2.0, Grading::Uniform, L).unwrap();
-    SlidingInterface::cylindrical(a, "farfield", b, "cylinder", vec3::ZERO, Z, 1e-8).unwrap()
-}
-
 /// PS6 of ADR 0629 with `n_outer = k`, `non_orth_correctors = n`.
 fn settings(k: usize, n: usize) -> PimpleSettings {
     let mut s = PimpleSettings::piso(0.1);
     s.convection = ConvScheme::Central;
     s.non_orth_correctors = n;
-    s.n_outer = k;
+    s.algorithm = Algorithm::Pimple {
+        n_outer: k,
+        alpha_u: 1.0,
+        alpha_p: 1.0,
+    };
     s.momentum_solver = TIGHT;
     s.pressure_solver = TIGHT;
     s
-}
-
-fn geom_of(m: &Mesh) -> Arc<FvGeometry> {
-    Arc::new(FvGeometry::new(Arc::new(m.clone())).unwrap())
-}
-
-fn xhat(x: Vec3) -> Vec3 {
-    vec3::unit([x[0], x[1], 0.0])
 }
 
 /// The inlet of ADR 0641, `U_in (1 + 0.5 sin 6 theta) x_hat`.
@@ -86,31 +61,21 @@ fn start(x: Vec3, consistent: bool) -> Vec3 {
     vec3::scale(xhat(x), U_IN * m * RI / x[0].hypot(x[1]))
 }
 
-fn per_face(g: &FvGeometry, patch: &str) -> Box<FixedValue> {
+fn per_face(g: &FvGeometry, patch: &str) -> FixedValue {
     let cf = g.mesh.face_centres();
-    Box::new(FixedValue(Profile::PerFace(
+    FixedValue(Profile::PerFace(
         g.mesh.patch(patch).unwrap().faces().map(|k| inlet(cf[k])).collect(),
-    )))
+    ))
 }
 
 fn solver(g: Arc<FvGeometry>, inlet_patch: &str, outlet: &str, consistent: bool, s: PimpleSettings) -> PimpleSolver {
     let mut u = VectorField::from_fn("U", &g, |c| start(c, consistent));
     u.set_bc(&g, inlet_patch, per_face(&g, inlet_patch)).unwrap();
-    u.set_bc(&g, outlet, Box::new(ZeroGradient)).unwrap();
+    u.set_bc(&g, outlet, ZeroGradient).unwrap();
     let mut p = ScalarField::uniform("p", &g, 0.0);
-    p.set_bc(&g, outlet, Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(&g, outlet, FixedValue::scalar(0.0)).unwrap();
     PimpleSolver::new(g, u, p, s)
 }
-
-fn finite_or_inf(x: f64) -> f64 {
-    if x.is_nan() {
-        f64::INFINITY
-    } else {
-        x
-    }
-}
-
-type Fails = Vec<(&'static str, String)>;
 
 fn check(fails: &mut Fails, id: &'static str, ok: bool, what: String) {
     println!("{id}: {what} -> {}", if ok { "met" } else { "MISSED" });

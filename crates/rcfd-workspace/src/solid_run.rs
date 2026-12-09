@@ -1,5 +1,5 @@
 //! The solid driver of a project run (F-990, ADR 0840 D2, D3): what the runner launches instead of `rcfd` for a run whose
-//! `case.snapshot` is a solid case file (`rcfd_runner::mesh::solid_case`, ADR 0840 D1), with the arguments it gives
+//! `case.snapshot` is a solid case file (`crate::runner::mesh::solid_case`, ADR 0840 D1), with the arguments it gives
 //! `rcfd run`. It solves the case with the library entry of `rcfd_api::solid_case` (the solver unchanged), writes the
 //! `.vtu` and the report into `--out` as `run_solid_case_file` writes them, the displacement and stress of a static result
 //! as cell fields into the run's field store (`--store-dir`), and its status stream (`--status-file`, `rcfd-status`
@@ -8,8 +8,8 @@
 use rcfd_api::case::Diagnostic;
 use rcfd_api::runctl::make_event;
 use rcfd_api::solid_case::{modal_vtu_string, run, SolidCase, SolidOutcome, SolidRun};
+use rcfd_io::tsstore::{Location, Precision, WriteOptions, Writer};
 use rcfd_post::solid_output::{solid_fields, solid_vtu_string};
-use rcfd_tsstore::{Location, Precision, WriteOptions, Writer};
 use serde_json::{json, Map, Value};
 use std::io::Write;
 use std::path::{Path, PathBuf};

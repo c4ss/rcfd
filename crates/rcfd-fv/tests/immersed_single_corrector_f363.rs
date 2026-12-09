@@ -14,8 +14,16 @@ use rcfd_fv::diffusion::uniform_gamma;
 use rcfd_fv::immersed::{ImmersedBody, ImmersedForcing, ImmersedSettings, SolidShape};
 use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
 use rcfd_fv::{FixedValue, FvGeometry, Profile, ScalarField, VectorField, ZeroGradient};
-use rcfd_mesh::gen::{axis_coords, box_2d, box_2d_coords, expansion_for_end_cell, Grading};
+use rcfd_mesh::gen::box_2d_coords;
 use std::sync::Arc;
+
+mod dfg_mesh;
+use dfg_mesh::dfg_family;
+
+mod common;
+use common::fnv;
+mod immersed_common;
+use immersed_common::*;
 
 // ---------------------------------------------------------------------------------------------------------------------------
 // The forcings of ADR 0374 (the table "The runs")
@@ -59,83 +67,6 @@ fn forcing(geom: &FvGeometry, bodies: &[ImmersedBody], k: f64, nu: f64, f: Forci
 // DFG channel (ADR 0218), copied from immersed_piso_stop_f355.rs
 // ---------------------------------------------------------------------------------------------------------------------------
 
-const H: f64 = 0.41;
-const NU: f64 = 1e-3;
-const DIAM: f64 = 0.1;
-const CENTRE: Vec3 = [0.2, 0.2, 0.0];
-const DZ: f64 = 0.01;
-const K_DFG: f64 = 1e7;
-const DT: f64 = 1e-3;
-
-fn geo_end(n: usize, len: f64, h: f64) -> Vec<f64> {
-    let r = expansion_for_end_cell(n, len, h).unwrap();
-    axis_coords(n, len, Grading::Expansion(r)).unwrap()
-}
-
-fn geo_start(n: usize, len: f64, h: f64) -> Vec<f64> {
-    let r = expansion_for_end_cell(n, len, h).unwrap();
-    axis_coords(n, len, Grading::Expansion(1.0 / r)).unwrap()
-}
-
-fn uniform(a: f64, b: f64, n: usize, centre: f64) -> Vec<f64> {
-    let h = (b - a) / n as f64;
-    let i0 = ((centre - a) / h).round() as i64;
-    (0..=n).map(|i| centre + (i as i64 - i0) as f64 * h).collect()
-}
-
-fn join(parts: &[Vec<f64>], offsets: &[f64]) -> Vec<f64> {
-    let mut out: Vec<f64> = Vec::new();
-    for (p, &o) in parts.iter().zip(offsets) {
-        let start = usize::from(!out.is_empty());
-        out.extend(p[start..].iter().map(|x| x + o));
-    }
-    out
-}
-
-fn bisect(xs: &[f64]) -> Vec<f64> {
-    let mut out = vec![xs[0]];
-    for w in xs.windows(2) {
-        out.push(0.5 * (w[0] + w[1]));
-        out.push(w[1]);
-    }
-    out
-}
-
-/// ADR 0218 set-up: M1 coordinates, bisected `level - 1` times.
-fn dfg_family(level: usize) -> (Vec<f64>, Vec<f64>) {
-    let h = 0.005;
-    let mut xs = join(
-        &[
-            geo_end(10, 0.12, h),
-            uniform(0.12, 0.32, 40, 0.2),
-            geo_start(38, 1.88, h),
-        ],
-        &[0.0, 0.0, 0.32],
-    );
-    let mut ys = join(
-        &[
-            geo_end(10, 0.12, h),
-            uniform(0.12, 0.28, 32, 0.2),
-            geo_start(10, 0.13, h),
-        ],
-        &[0.0, 0.0, 0.28],
-    );
-    for _ in 1..level {
-        xs = bisect(&xs);
-        ys = bisect(&ys);
-    }
-    (xs, ys)
-}
-
-fn inflow_mean(um: f64, y1: f64, y2: f64) -> f64 {
-    let prim = |y: f64| H * y * y / 2.0 - y * y * y / 3.0;
-    4.0 * um / (H * H) * (prim(y2) - prim(y1)) / (y2 - y1)
-}
-
-fn inflow_point(um: f64, y: f64) -> f64 {
-    4.0 * um * y * (H - y) / (H * H)
-}
-
 fn dfg_body() -> ImmersedBody {
     ImmersedBody::fixed(
         "cylinder",
@@ -163,24 +94,14 @@ fn dfg_fields(xs: &[f64], ys: &[f64], um: f64) -> (Arc<FvGeometry>, VectorField,
             [inflow_mean(um, ys[j], ys[j + 1]), 0.0, 0.0]
         })
         .collect();
-    u.set_bc(&geom, "xmin", Box::new(FixedValue(Profile::PerFace(prof))))
-        .unwrap();
+    u.set_bc(&geom, "xmin", FixedValue(Profile::PerFace(prof))).unwrap();
     for w in ["ymin", "ymax"] {
-        u.set_bc(&geom, w, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, w, FixedValue::vector([0.0; 3])).unwrap();
     }
-    u.set_bc(&geom, "xmax", Box::new(ZeroGradient)).unwrap();
+    u.set_bc(&geom, "xmax", ZeroGradient).unwrap();
     let mut p = ScalarField::uniform("p", &geom, 0.0);
-    p.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(&geom, "xmax", FixedValue::scalar(0.0)).unwrap();
     (geom, u, p)
-}
-
-/// The start field of the 2D-2 runs of ADR 0218 and 0249: the inflow profile everywhere plus a transverse blob.
-fn two_d_two_start(geom: &FvGeometry, u: &mut VectorField, um: f64) {
-    let cc = geom.mesh.cell_centres();
-    for (c, x) in cc.iter().enumerate() {
-        let blob = 0.2 * (-((x[0] - 0.35).powi(2) + (x[1] - 0.2).powi(2)) / (0.05 * 0.05)).exp();
-        u.values[c] = [inflow_point(um, x[1]), blob, 0.0];
-    }
 }
 
 /// The set-up R of ADR 0254 on M2 with `n_correctors` correctors and the forcing `f` (`check` = `flux_weight_check`).
@@ -203,17 +124,6 @@ fn r_solver_with(f: Forcing, mut st: PimpleSettings, check: bool) -> (Arc<FvGeom
     let mut s = PimpleSolver::new(geom.clone(), u, p, st);
     s.immersed = Some(forcing(&geom, &[dfg_body()], K_DFG, NU, f, check));
     (geom, s)
-}
-
-fn fnv(words: impl Iterator<Item = u64>) -> u64 {
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for w in words {
-        for b in w.to_le_bytes() {
-            h ^= b as u64;
-            h = h.wrapping_mul(0x0100_0000_01b3);
-        }
-    }
-    h
 }
 
 fn state_hash(u: &[Vec3], p: &[f64]) -> u64 {
@@ -277,8 +187,6 @@ fn n0_fingerprints_of_the_defaults() {
 // Circular Couette flow (ADR 0218, 0234), copied from immersed_piso_stop_f355.rs: U1 and U2
 // ---------------------------------------------------------------------------------------------------------------------------
 
-const CC_C: Vec3 = [1.2, 1.2, 0.0];
-
 fn cc_bodies() -> Vec<ImmersedBody> {
     let mut inner = ImmersedBody::fixed(
         "inner",
@@ -300,16 +208,6 @@ fn cc_bodies() -> Vec<ImmersedBody> {
     );
     outer.inverted = true;
     vec![inner, outer]
-}
-
-fn cc_geom(n: usize) -> (Arc<FvGeometry>, VectorField, ScalarField) {
-    let geom = Arc::new(FvGeometry::new(Arc::new(box_2d(n, n, 2.4, 2.4, false, false).unwrap())).unwrap());
-    let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
-    for w in ["xmin", "xmax", "ymin", "ymax"] {
-        u.set_bc(&geom, w, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
-    }
-    let p = ScalarField::uniform("p", &geom, 0.0);
-    (geom, u, p)
 }
 
 /// The forcing of circular Couette flow (`K = 1e8`, `nu = 1`), `theta_min` given, `check` = `flux_weight_check`.
@@ -527,11 +425,6 @@ fn surface_distance(x: Vec3) -> f64 {
 
 fn runs(r: &Record) -> bool {
     r.stop.is_none() && r.max_all <= 10.0
-}
-
-/// `a <= b`, false for a NaN.
-fn le(a: f64, b: f64) -> bool {
-    a <= b
 }
 
 /// `a > b`, false for a NaN.

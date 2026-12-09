@@ -4,6 +4,10 @@
 //! integrator under a temperature step), RT1 (the damping tangent at the temperature), NT4 and RF3 (refusals) of the
 //! registration. Every aggregated error is required finite.
 
+mod common;
+use common::motion_history;
+use common::rayleigh_from_ratio;
+use common::{bits, dot};
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::constraint::Prescribed;
 use rcfd_fem::element::ElementState;
@@ -13,7 +17,7 @@ use rcfd_fem::material::{PointContext, PronyTerm, TimeTemperatureShift};
 use rcfd_fem::modal::{modal_analysis, ModalOptions};
 use rcfd_fem::nl_transient::{Integrator as NlIntegrator, NlTransientOptions};
 use rcfd_fem::nonlinear::{solve_in_time_with, NewtonOptions, TimeHistory, TimeLoading, TimeSteppingOptions};
-use rcfd_fem::transient::{LoadTable, MotionHistory, Rayleigh};
+use rcfd_fem::transient::{LoadTable, Rayleigh};
 use rcfd_fem::{Constraint, FemError, Material, SolidModel};
 use rcfd_linalg::CsrMatrix;
 use std::f64::consts::PI;
@@ -91,18 +95,10 @@ fn refused_with<T>(r: rcfd_fem::Result<T>, key: &str) -> (bool, String) {
     }
 }
 
-fn bits(v: &[f64]) -> Vec<u64> {
-    v.iter().map(|x| x.to_bits()).collect()
-}
-
 fn mv(m: &CsrMatrix, x: &[f64]) -> Vec<f64> {
     let mut y = vec![0.0; x.len()];
     m.matvec(x, &mut y);
     y
-}
-
-fn dot(a: &[f64], b: &[f64]) -> f64 {
-    a.iter().zip(b).map(|(x, y)| x * y).sum()
 }
 
 // ------------------------------------------------------------------------------------------------- materials
@@ -171,7 +167,7 @@ fn strain_step(model: &SolidModel, t_far: f64) -> TimeLoading {
         .iter()
         .map(|&n| Prescribed::new(n, 0, EPS0))
         .collect();
-    TimeLoading::new().motion(MotionHistory::new(list, LoadTable::constant(1.0, 0.0, t_far).unwrap()))
+    TimeLoading::default().motion(motion_history(list, LoadTable::constant(1.0, 0.0, t_far).unwrap()))
 }
 
 /// The committed `S_xx` of every point of the elements (ADR 0485 amendment 1, S1b): `Material::stress` at the committed
@@ -339,7 +335,7 @@ fn s2_nc1_s4_s3d_the_quasi_static_driver() {
     // S3d: the S1d set-up of ADR 0499 with a constant table against the constant temperature.
     let a = wlf_formula(T1);
     let times_d: Vec<f64> = (1..=100).map(|k| k as f64 * (0.02 * a)).collect();
-    let ld = TimeLoading::new().motion(MotionHistory::new(
+    let ld = TimeLoading::default().motion(motion_history(
         model
             .mesh()
             .node_set("xmax")
@@ -396,7 +392,7 @@ struct Rod {
 fn rod_modes() -> Rod {
     let m = rod(base(0.0));
     let modal = modal_analysis(&m, &ModalOptions::new(2)).unwrap();
-    let mass = consistent(&m).unwrap();
+    let mass = consistent(&m, None).unwrap();
     let mut phi = modal.modes[0].clone();
     let norm = dot(&phi, &mv(&mass, &phi)).sqrt();
     for x in phi.iter_mut() {
@@ -425,7 +421,7 @@ struct Run {
 fn advance(it: &mut NlIntegrator, model: &SolidModel, at: &PointContext, steps: usize, run: &mut Run) {
     let material = &model.materials()[0].1;
     for _ in 0..steps {
-        let r = it.step().unwrap();
+        let r = it.run(1).map(|r| r[0]).unwrap();
         run.halvings = run.halvings.max(r.halvings);
         let st = it.state().unwrap();
         // ADR 0526 amendment 1: no stress for a material without state (S3e).
@@ -485,7 +481,7 @@ fn v2t_nc2_rt1_s3i_s3e_the_nonlinear_transient_integrator() {
     let tau_t: Vec<f64> = TAU3.iter().map(|t| t / (0.1 * omega)).collect();
     let tau_ref: Vec<f64> = tau_t.iter().map(|t| t / a1).collect();
     let shifted = rod(equal(&W3, &tau_ref, 0.0, Some(wlf())));
-    let damping = Rayleigh::from_ratio(0.02, omega, omega).unwrap();
+    let damping = rayleigh_from_ratio(0.02, omega, omega);
     let o = NlTransientOptions::new(dt).damping(damping);
 
     // V2T: the table step against the constant T_1 restored into the constant T_2.
@@ -611,7 +607,7 @@ fn nt4_rf3_refusals() {
     let dt = 2.0 * PI / omega / 200.0;
     let n = r.v0.len();
     let shifted = rod(equal(&W3, &TAU3, 0.0, Some(wlf())));
-    let damping = Rayleigh::from_ratio(0.02, omega, omega).unwrap();
+    let damping = rayleigh_from_ratio(0.02, omega, omega);
     let constant = LoadTable::constant(T1, 0.0, 1.0).unwrap();
 
     // NT4: the shifted rod with stiffness damping and no temperature.

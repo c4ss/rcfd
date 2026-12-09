@@ -1,9 +1,0 @@
-{
-  "form": 1,
-  "adr": "0977",
-  "item": "F-426",
-  "base": "1377d2c6a66abb1eefe149cb2f670f4498104942",
-  "status": "done",
-  "note": "ADR 0977, 2026-12-04, done: ADR 0456's checks run again on main with F-543's consistent joint couplings, every clause met with no amendment (beam joint 5.4e-6, shell joint 5.6e-4, mortar interface stress 5.1e-10, node-to-surface far-end order 1.014 and 1.012), defaults bit-identical and all eleven mutations caught.",
-  "follow_ups": []
-}

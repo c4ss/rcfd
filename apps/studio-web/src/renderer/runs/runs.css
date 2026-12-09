@@ -1,4 +1,4 @@
-/* The run list and run state (runs/RunsView.tsx, F-806). The runs table of DESIGN.md on the Table primitive (48px rows,
+/* The run list and run state. The runs table of DESIGN.md on the Table primitive (48px rows,
    silver hairlines, the selected row in sky-wash boxed in ink, a failed row in fail-wash), and the selected run's number
    grid beside it, divided by a 1px ink rule. Tokens only (tests/unit/runs.spec.ts). */
 
@@ -297,12 +297,12 @@
   color: var(--role-text-2);
 }
 
-/* F-810: the selected run's way to the run workspace, under its head. */
+/* The selected run's way to the run workspace, under its head. */
 .rv-open-workspace {
   padding: var(--space-md) var(--space-xl) 0;
 }
 
-/* F-837: the latest residual columns (numbers, right-aligned), the selected run's tools (pictograms only), its warnings
+/* The latest residual columns (numbers, right-aligned), the selected run's tools (pictograms only), its warnings
    at rest, its log and events when opened, and the runner's budgets under the run bar */
 .rv-col-res {
   width: 88px;
@@ -394,7 +394,7 @@
   padding: 0;
   justify-content: center;
 }
-/* F-828 (ADR 0734): How this ran, the selected run's launch record, build and mesh */
+/* How this ran, the selected run's launch record, build and mesh */
 .rv-how-facts dd {
   font-size: var(--type-label-size);
 }

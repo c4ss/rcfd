@@ -1,4 +1,4 @@
-//! F-777 (ADR 0696): construction S' of the camber-seam C-grid (`CGridOptions::camber_seam_s_unstretched_construction`,
+//! F-777 (ADR 0696): construction S' of the camber-seam C-grid (`CGridFlags::camber_seam_s_unstretched_construction`,
 //! construction S of ADR 0692 with the first free cell of every straight line at the next stack height) on the strongly staggered
 //! reference fan `ComputerFan::rom_reference()` and on a second strongly staggered blade (the reference with a per-blade deviation of
 //! -1 deg stagger and +20 % chord, outer stagger 76.6 deg) at the ADR 0118 s4 specs: no folded cell within 85 deg, skewness 4.0
@@ -86,13 +86,13 @@ fn second_blade() -> AxialFan {
     .axial_fan(0, 0.03, 0.04)
 }
 
-fn s_prime() -> CGridOptions {
-    CGridOptions::camber_seam_s_unstretched_construction()
+fn s_prime() -> CGridFlags {
+    CGridFlags::camber_seam_s_unstretched_construction()
 }
 
 /// The algebraic grid of a construction (the fallback chain's step-5 grid): the same options without the smoothing.
-fn algebraic(opts: CGridOptions) -> CGridOptions {
-    CGridOptions {
+fn algebraic(opts: CGridFlags) -> CGridFlags {
+    CGridFlags {
         smoothing: false,
         ..opts
     }
@@ -485,7 +485,7 @@ fn nc_a6_the_stretch_of_s_is_seen() {
     let m = build_cgrid_mesh_with(
         &reference(),
         &s4(),
-        &algebraic(CGridOptions::camber_seam_s_construction()),
+        &algebraic(CGridFlags::camber_seam_s_construction()),
     )
     .expect("the algebraic grid of S builds");
     let (dev, k, i, nb) = stack_growth(&m, 1.2);
@@ -496,7 +496,7 @@ fn nc_a6_the_stretch_of_s_is_seen() {
 /// NC1' (ADR 0696): camber_seam_h refuses the second blade at s4 (ADR 0692 mechanism M-a, pencil in ADR 0696).
 #[test]
 fn nc1_camber_seam_h_refuses_the_second_blade() {
-    let r = build_cgrid_mesh_with(&second_blade(), &s4(), &CGridOptions::camber_seam_h_construction());
+    let r = build_cgrid_mesh_with(&second_blade(), &s4(), &CGridFlags::camber_seam_h_construction());
     match r {
         Ok(m) => panic!("camber_seam_h builds the second blade ({} cells)", m.mesh.n_cells()),
         Err(e) => println!("NC1' refused: {e:?}"),
@@ -506,7 +506,7 @@ fn nc1_camber_seam_h_refuses_the_second_blade() {
 /// NC2' (ADR 0696, reported): S (with the first-cell stretch) on the second blade.
 #[test]
 fn nc2_construction_s_on_the_second_blade_reported() {
-    match build_cgrid_mesh_with(&second_blade(), &s4(), &CGridOptions::camber_seam_s_construction()) {
+    match build_cgrid_mesh_with(&second_blade(), &s4(), &CGridFlags::camber_seam_s_construction()) {
         Ok(m) => {
             let q = m.quality();
             println!(
@@ -527,7 +527,7 @@ fn nc2_construction_s_on_the_second_blade_reported() {
 /// (`f777-scratch/base_bs.log`, Windows). Other platforms print the hash and skip.
 #[test]
 fn bs_construction_s_is_bit_identical() {
-    let m = build_cgrid_mesh_with(&reference(), &s4(), &CGridOptions::camber_seam_s_construction()).unwrap();
+    let m = build_cgrid_mesh_with(&reference(), &s4(), &CGridFlags::camber_seam_s_construction()).unwrap();
     let got = mesh_hash(&m.mesh);
     println!("BS camber_seam_s reference s4: {got:#018x}");
     if cfg!(windows) {

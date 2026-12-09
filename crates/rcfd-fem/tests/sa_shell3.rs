@@ -1,6 +1,8 @@
 //! F-419 (ADR 0454): the three-node flat shell Shell3. The checks of the registration, in its order; every limit is the
 //! registered one and every prototype number is that of `f419-scratch/estimate*.log`.
 
+mod common;
+use common::rel;
 use rcfd_core::vec3::{cross, dot, norm, Vec3};
 use rcfd_fem::assemble::{assemble_with, stiffness};
 use rcfd_fem::builders::hex_box;
@@ -71,10 +73,6 @@ const RHO: f64 = 7850.0;
 
 fn material(nu: f64, rho: f64) -> Material {
     Material::isotropic_elastic(E, nu, rho, 0.0).unwrap()
-}
-
-fn rel(a: f64, b: f64) -> f64 {
-    (a / b - 1.0).abs()
 }
 
 /// A mesh of one Shell3 block, element set "all", node set "all".
@@ -690,8 +688,8 @@ fn fr_free_plate_six_zero_frequencies() {
         c.at_most(&format!("P6 {id} f_7 against the prototype"), rel(f[6], p7), 1e-5);
         c.at_most(&format!("P6 {id} f_8 against the prototype"), rel(f[7], p8), 1e-5);
         let lambda7 = r.eigenvalues[6];
-        let k = stiffness(&m).unwrap();
-        let mm = consistent(&m).unwrap();
+        let k = stiffness(&m, None).unwrap();
+        let mm = consistent(&m, None).unwrap();
         let n6 = count_below(&k, &mm, lambda7 / 4.0, &SkylineOrdering::Rcm).unwrap();
         c.holds(
             &format!("FR3 {id} Sturm count below lambda_7 / 4 is 6"),
@@ -874,7 +872,7 @@ fn an_small_angle_refused_with_the_element() {
     c.holds("AN1 solve_static_with refuses element 1", ok, &msg);
     let (ok, msg) = is_angle(&modal_analysis_with(&m, &pres, &ModalOptions::new(2)).map(|_| ()));
     c.holds("AN1 modal_analysis_with refuses element 1", ok, &msg);
-    let (ok, msg) = is_angle(&stiffness(&m).map(|_| ()));
+    let (ok, msg) = is_angle(&stiffness(&m, None).map(|_| ()));
     c.holds("AN1 stiffness refuses element 1", ok, &msg);
     let (m, pres) = angle_model(0.5 * 1.1f64.to_radians().tan());
     let r = solve_static_with(&m, &pres, &[], &StaticOptions::default());
@@ -886,7 +884,7 @@ fn an_small_angle_refused_with_the_element() {
     );
     mesh.add_node_set("x", vec![0]).unwrap();
     let m = model_of(mesh, material(0.3, RHO));
-    let r = stiffness(&m).map(|_| ());
+    let r = stiffness(&m, None).map(|_| ());
     c.holds(
         "AN3 collinear triangle refused (geometry) naming element 1",
         matches!(&r, Err(FemError::Element { element: 1, source }) if matches!(source.as_ref(), FemError::InvalidValue { key: "geometry", .. })),
@@ -953,7 +951,7 @@ fn s1_n2_n3_refusals() {
     c.holds("S1 solve_static", ok, &msg);
     let (ok, msg) = shared(modal_analysis(&m, &ModalOptions::new(2)).map(|_| ()));
     c.holds("S1 modal_analysis", ok, &msg);
-    let (ok, msg) = shared(stiffness(&m).map(|_| ()));
+    let (ok, msg) = shared(stiffness(&m, None).map(|_| ()));
     c.holds("S1 stiffness", ok, &msg);
     // N2: a valid Shell3 model on the other paths.
     let base = cantilever_model();
@@ -980,7 +978,7 @@ fn s1_n2_n3_refusals() {
     });
     let r = solve_static(&base, &amg);
     c.holds("N2 smoothed-aggregation CG", follow_up(&r), &format!("{r:?}"));
-    let r = base.check_supported();
+    let r = base.check_supported(rcfd_fem::model::ElementScope::Solids);
     c.holds("N2 check_supported (the other paths)", follow_up(&r), &format!("{r:?}"));
     // N2: a cyclic constraint on a model with a Hex8 box and a separate Shell3 element.
     let hex = hex_box([0.0; 3], [1.0, 1.0, 1.0], [1, 1, 1]).unwrap();
@@ -1086,7 +1084,7 @@ fn s1_n2_n3_refusals_after_f578() {
     c.holds("S1 solve_static", ok, &msg);
     let (ok, msg) = shared(modal_analysis(&m, &ModalOptions::new(2)).map(|_| ()));
     c.holds("S1 modal_analysis", ok, &msg);
-    let (ok, msg) = shared(stiffness(&m).map(|_| ()));
+    let (ok, msg) = shared(stiffness(&m, None).map(|_| ()));
     c.holds("S1 stiffness", ok, &msg);
     // N2: a valid Shell3 model on the other paths.
     let base = cantilever_model();
@@ -1117,7 +1115,7 @@ fn s1_n2_n3_refusals_after_f578() {
     });
     let r = solve_static(&base, &amg);
     c.holds("N2 smoothed-aggregation CG", follow_up(&r), &format!("{r:?}"));
-    let r = base.check_supported();
+    let r = base.check_supported(rcfd_fem::model::ElementScope::Solids);
     c.holds("N2 check_supported (the other paths)", follow_up(&r), &format!("{r:?}"));
     // N2: a cyclic constraint on a model with a Hex8 box and a separate Shell3 element.
     let hex = hex_box([0.0; 3], [1.0, 1.0, 1.0], [1, 1, 1]).unwrap();
@@ -1344,7 +1342,7 @@ fn ld_m1_loads_thermal_and_mass() {
     };
     let x: Vec<Vec3> = tri.iter().map(|&p| place(p)).collect();
     let m = model_of(tri_mesh(x, &[[0, 1, 2]], t), material(0.3, RHO));
-    let mp = mass_properties(&m, &consistent(&m).unwrap()).unwrap();
+    let mp = mass_properties(&m, &consistent(&m, None).unwrap()).unwrap();
     let area =
         0.5 * ((tri[1][0] - tri[0][0]) * (tri[2][1] - tri[0][1]) - (tri[2][0] - tri[0][0]) * (tri[1][1] - tri[0][1]));
     c.at_most("M1 mass", rel(mp.mass, RHO * t * area), 1e-12);

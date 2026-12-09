@@ -1,27 +1,17 @@
-// F-1006 (ADR 1070, which carries ADR 1040): export_view writes the panel kinds picture and mesh_picture and a field
+// Export_view writes the panel kinds picture and mesh_picture and a field
 // panel that names a case into its page, read against the open Studio. The packaged Studio has the f1006 project open
 // (a copy of quick-start with the axial fan's case and run, meshes/hex.msh and cases/norun.toml). The test is the MCP
 // client (`rcfd-mcp --project`): it calls show_view of the view Y, waits until every panel is drawn, reads the Studio's
 // hooks, calls export_view {}, opens the page in a window of the Studio's Electron in a session of its own where every
 // request other than the page's own file: URL is cancelled and counted (as export-view-f980.spec.ts does), and reads the
 // page's hooks.
-//
-// - E1: equal: the pictures' data-iso, data-slice, data-cut, data-arrows, data-streamlines; the mesh picture's
-//   data-triangles and cell count; the case field panels' follow run, data-snapshot, data-step, and lo and hi within
-//   1e-12 relative of the Studio's data-range.
-// - E2: no request of the offline window other than the page's own file: URL.
-// - E3: the canvas root holds Y's id and 8 panels within 30 s of show_view; each panel drawn within 300 s (recorded).
-//
-// Needs rcfd-mcp, with rcfd-runner and rcfd beside it (tests/support/project.ts); without rcfd-mcp the tests are skipped.
 import { expect, test, type Page } from '@playwright/test';
-import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { copyFileSync } from 'node:fs';
-import { cp, rm } from 'node:fs/promises';
-import readline from 'node:readline';
+import { cp } from 'node:fs/promises';
 import path from 'node:path';
-import { launchStudio, type Studio } from '../support/studio.js';
-import { copyExample, findMcp, mcpPids, NO_MCP, repoRoot, scratch, stubDialog } from '../support/project.js';
-import { killPid } from '../support/rcfd.js';
+import { type Studio } from '../support/studio.js';
+import { copyExample, findMcp, NO_MCP, repoRoot, scratch } from '../support/project.js';
+import { closeWithClient, McpClient, openWithClient } from '../support/mcp-client.js';
 
 const mcp = findMcp();
 test.skip(!mcp, NO_MCP);
@@ -37,7 +27,7 @@ const REL = 1e-12;
 const ROOT_MS = 30_000;
 const DRAWN_MS = 300_000;
 
-/** The view Y of ADR 1070. */
+/** The view Y. */
 const Y = {
   version: 1,
   layout: { columns: 2 },
@@ -52,7 +42,7 @@ const Y = {
     { kind: 'picture', run: RUN, field: 'p', picture: 'cut_surface', vectors: true },
   ],
 };
-/** The hooks each picture panel of Y carries (ADR 1070 D2). */
+/** The hooks each picture panel of Y carries. */
 const PICTURE_HOOKS: Record<number, string[]> = {
   0: ['data-iso'],
   1: ['data-slice'],
@@ -69,55 +59,13 @@ let client: McpClient | null = null;
 let inStudio: Record<string, string | null>[] = [];
 let others: string[] | null = null;
 
-/** A minimal MCP client over stdio (as in export-view-f980.spec.ts). */
-class McpClient {
-  private n = 0;
-  private readonly waiting = new Map<number, (m: Record<string, unknown>) => void>();
-  private constructor(readonly child: ChildProcessWithoutNullStreams) {
-    readline.createInterface({ input: child.stdout }).on('line', (l) => {
-      const m = JSON.parse(l) as Record<string, unknown>;
-      const w = this.waiting.get(m['id'] as number);
-      if (w) {
-        this.waiting.delete(m['id'] as number);
-        w(m);
-      }
-    });
-  }
-  static async start(exe: string, folder: string): Promise<McpClient> {
-    const c = new McpClient(spawn(exe, ['--project', folder], { cwd: folder, windowsHide: true }));
-    await c.request('initialize', { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'claude-code-stand-in', version: '0' } });
-    c.child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' })}\n`);
-    return c;
-  }
-  request(method: string, params: unknown): Promise<Record<string, unknown>> {
-    const id = ++this.n;
-    return new Promise((resolve, reject) => {
-      const t = setTimeout(() => reject(new Error(`${method}: no answer in 300 s`)), 300_000);
-      this.waiting.set(id, (m) => {
-        clearTimeout(t);
-        resolve(m);
-      });
-      this.child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`);
-    });
-  }
-  async ok(name: string, args: Record<string, unknown>): Promise<Record<string, unknown>> {
-    const m = await this.request('tools/call', { name, arguments: args });
-    const r = m['result'] as { isError?: boolean; structuredContent?: Record<string, unknown> } | undefined;
-    if (!r || r.isError === true) throw new Error(`${name}: ${JSON.stringify(m).slice(0, 800)}`);
-    return r.structuredContent ?? {};
-  }
-  close(): void {
-    this.child.stdin.end();
-    if (this.child.pid) killPid(this.child.pid);
-  }
-}
 
 /** Panel `i`'s values in the open Studio, or null while it is not drawn (run in the page). */
 function studioPanel(a: { i: number; hooks: string[] | null }): Record<string, string | null> | null {
   const p = document.querySelector(`[data-canvas-panel="${a.i}"]`);
   if (!p) return null;
   const kind = p.getAttribute('data-canvas-kind') ?? '';
-  // the field view shown: the visible section.fv of the panel (ADR 1049: a following panel's two views take turns)
+  // the field view shown: the visible section.fv of the panel
   const frame = (): Element | null => {
     const fvs = Array.from(p.querySelectorAll('section.fv'));
     const shown = fvs.find((e) => getComputedStyle(e).visibility === 'visible') ?? fvs[0];
@@ -199,20 +147,11 @@ test.beforeAll(async () => {
   await cp(path.join(fan, 'runs', FAN), path.join(project, 'runs', FAN), { recursive: true });
   copyFileSync(path.join(repoRoot, 'crates', 'rcfd-io', 'tests', 'data', 'hex_v2.2_ascii.msh'), path.join(project, 'meshes', 'hex.msh'));
   copyFileSync(path.join(project, RE100), path.join(project, 'cases', 'norun.toml'));
-  studio = await launchStudio({ RCFD_STUDIO_MCP: mcp!, RCFD_STUDIO_RECENT: path.join(dir, 'recent.json') });
-  page = studio.page;
-  await studio.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1440, 900));
-  await stubDialog(studio.app, project);
-  await page.getByRole('button', { name: 'Open project folder…' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /Quick start/ })).toBeVisible({ timeout: 30_000 });
-  client = await McpClient.start(mcp!, project);
+  ({ studio, page, client } = await openWithClient(mcp!, dir, project));
 });
 
 test.afterAll(async () => {
-  client?.close();
-  await studio?.app.close();
-  for (const p of mcpPids(project)) killPid(p);
-  await rm(dir, { recursive: true, force: true }).catch(() => undefined);
+  await closeWithClient(client, studio, project, dir);
 });
 
 test("E1: the page's pictures are the Studio's (with E3's waits)", async () => {

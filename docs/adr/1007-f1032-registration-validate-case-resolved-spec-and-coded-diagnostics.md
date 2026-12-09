@@ -6,7 +6,7 @@ read. Results go in the addenda at the end; nothing above them is changed after 
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1032-validate-case.md` ([the brief](briefs/f1032-validate-case.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f1032-validate-case`, at the
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f1032-validate-case`, at the
 brief's commit 562bc154 (the fixed base of every comparison below; never `origin/main`). Scratch folder
 `E:/projects/cfd/w49i-work/f1032-validate-case-scratch`, with its own `CARGO_TARGET_DIR` (`target`) and
 `CARGO_BUILD_JOBS=8`. Roadmap item F-1032 (deps F-240, F-275, F-1023, F-1026), scoped by

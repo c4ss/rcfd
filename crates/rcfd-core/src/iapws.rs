@@ -1,5 +1,5 @@
 //! Water and steam from the IAPWS Industrial Formulation 1997 (IAPWS-IF97), with the IAPWS viscosity and
-//! thermal-conductivity correlations (F-111).
+//! thermal-conductivity correlations.
 //!
 //! Sources (public IAPWS releases, no third-party licensed data):
 //!
@@ -64,40 +64,40 @@ const R1_J: [i32; 34] = [
     -39, -40, -41,
 ];
 const R1_N: [f64; 34] = [
-    0.14632971213167,
-    -0.84548187169114,
-    -0.37563603672040e1,
-    0.33855169168385e1,
-    -0.95791963387872,
-    0.15772038513228,
-    -0.16616417199501e-1,
-    0.81214629983568e-3,
-    0.28319080123804e-3,
-    -0.60706301565874e-3,
-    -0.18990068218419e-1,
-    -0.32529748770505e-1,
-    -0.21841717175414e-1,
-    -0.52838357969930e-4,
-    -0.47184321073267e-3,
-    -0.30001780793026e-3,
-    0.47661393906987e-4,
-    -0.44141845330846e-5,
-    -0.72694996297594e-15,
-    -0.31679644845054e-4,
-    -0.28270797985312e-5,
-    -0.85205128120103e-9,
-    -0.22425281908000e-5,
-    -0.65171222895601e-6,
-    -0.14341729937924e-12,
-    -0.40516996860117e-6,
-    -0.12734301741641e-8,
-    -0.17424871230634e-9,
-    -0.68762131295531e-18,
-    0.14478307828521e-19,
-    0.26335781662795e-22,
-    -0.11947622640071e-22,
-    0.18228094581404e-23,
-    -0.93537087292458e-25,
+    0.146_329_712_131_67,
+    -0.845_481_871_691_14,
+    -0.375_636_036_720_40e1,
+    0.338_551_691_683_85e1,
+    -0.957_919_633_878_72,
+    0.157_720_385_132_28,
+    -0.166_164_171_995_01e-1,
+    0.812_146_299_835_68e-3,
+    0.283_190_801_238_04e-3,
+    -0.607_063_015_658_74e-3,
+    -0.189_900_682_184_19e-1,
+    -0.325_297_487_705_05e-1,
+    -0.218_417_171_754_14e-1,
+    -0.528_383_579_699_30e-4,
+    -0.471_843_210_732_67e-3,
+    -0.300_017_807_930_26e-3,
+    0.476_613_939_069_87e-4,
+    -0.441_418_453_308_46e-5,
+    -0.726_949_962_975_94e-15,
+    -0.316_796_448_450_54e-4,
+    -0.282_707_979_853_12e-5,
+    -0.852_051_281_201_03e-9,
+    -0.224_252_819_080_00e-5,
+    -0.651_712_228_956_01e-6,
+    -0.143_417_299_379_24e-12,
+    -0.405_169_968_601_17e-6,
+    -0.127_343_017_416_41e-8,
+    -0.174_248_712_306_34e-9,
+    -0.687_621_312_955_31e-18,
+    0.144_783_078_285_21e-19,
+    0.263_357_816_627_95e-22,
+    -0.119_476_226_400_71e-22,
+    0.182_280_945_814_04e-23,
+    -0.935_370_872_924_58e-25,
 ];
 
 /// Dimensionless Gibbs energy of region 1 and its derivatives `[g, g_pi, g_pipi, g_tau, g_tautau, g_pitau]`.
@@ -138,15 +138,15 @@ fn region1(t: f64, p: f64) -> WaterState {
 
 const R2_J0: [i32; 9] = [0, 1, -5, -4, -3, -2, -1, 2, 3];
 const R2_N0: [f64; 9] = [
-    -0.96927686500217e1,
-    0.10086655968018e2,
-    -0.56087911283020e-2,
-    0.71452738081455e-1,
-    -0.40710498223928,
-    0.14240819171444e1,
-    -0.43839511319450e1,
-    -0.28408632460772,
-    0.21268463753307e-1,
+    -0.969_276_865_002_17e1,
+    0.100_866_559_680_18e2,
+    -0.560_879_112_830_20e-2,
+    0.714_527_380_814_55e-1,
+    -0.407_104_982_239_28,
+    0.142_408_191_714_44e1,
+    -0.438_395_113_194_50e1,
+    -0.284_086_324_607_72,
+    0.212_684_637_533_07e-1,
 ];
 const R2_I: [i32; 43] = [
     1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 4, 4, 4, 5, 6, 6, 6, 7, 7, 7, 8, 8, 9, 10, 10, 10, 16, 16, 18, 20, 20,
@@ -157,49 +157,49 @@ const R2_J: [i32; 43] = [
     20, 35, 48, 21, 53, 39, 26, 40, 58,
 ];
 const R2_N: [f64; 43] = [
-    -0.17731742473213e-2,
-    -0.17834862292358e-1,
-    -0.45996013696365e-1,
-    -0.57581259083432e-1,
-    -0.50325278727930e-1,
-    -0.33032641670203e-4,
-    -0.18948987516315e-3,
-    -0.39392777243355e-2,
-    -0.43797295650573e-1,
-    -0.26674547914087e-4,
-    0.20481737692309e-7,
-    0.43870667284435e-6,
-    -0.32277677238570e-4,
-    -0.15033924542148e-2,
-    -0.40668253562649e-1,
-    -0.78847309559367e-9,
-    0.12790717852285e-7,
-    0.48225372718507e-6,
-    0.22922076337661e-5,
-    -0.16714766451061e-10,
-    -0.21171472321355e-2,
-    -0.23895741934104e2,
-    -0.59059564324270e-17,
-    -0.12621808899101e-5,
-    -0.38946842435739e-1,
-    0.11256211360459e-10,
-    -0.82311340897998e1,
-    0.19809712802088e-7,
-    0.10406965210174e-18,
-    -0.10234747095929e-12,
-    -0.10018179379511e-8,
-    -0.80882908646985e-10,
-    0.10693031879409,
-    -0.33662250574171,
-    0.89185845355421e-24,
-    0.30629316876232e-12,
-    -0.42002467698208e-5,
-    -0.59056029685639e-25,
-    0.37826947613457e-5,
-    -0.12768608934681e-14,
-    0.73087610595061e-28,
-    0.55414715350778e-16,
-    -0.94369707241210e-6,
+    -0.177_317_424_732_13e-2,
+    -0.178_348_622_923_58e-1,
+    -0.459_960_136_963_65e-1,
+    -0.575_812_590_834_32e-1,
+    -0.503_252_787_279_30e-1,
+    -0.330_326_416_702_03e-4,
+    -0.189_489_875_163_15e-3,
+    -0.393_927_772_433_55e-2,
+    -0.437_972_956_505_73e-1,
+    -0.266_745_479_140_87e-4,
+    0.204_817_376_923_09e-7,
+    0.438_706_672_844_35e-6,
+    -0.322_776_772_385_70e-4,
+    -0.150_339_245_421_48e-2,
+    -0.406_682_535_626_49e-1,
+    -0.788_473_095_593_67e-9,
+    0.127_907_178_522_85e-7,
+    0.482_253_727_185_07e-6,
+    0.229_220_763_376_61e-5,
+    -0.167_147_664_510_61e-10,
+    -0.211_714_723_213_55e-2,
+    -0.238_957_419_341_04e2,
+    -0.590_595_643_242_70e-17,
+    -0.126_218_088_991_01e-5,
+    -0.389_468_424_357_39e-1,
+    0.112_562_113_604_59e-10,
+    -0.823_113_408_979_98e1,
+    0.198_097_128_020_88e-7,
+    0.104_069_652_101_74e-18,
+    -0.102_347_470_959_29e-12,
+    -0.100_181_793_795_11e-8,
+    -0.808_829_086_469_85e-10,
+    0.106_930_318_794_09,
+    -0.336_622_505_741_71,
+    0.891_858_453_554_21e-24,
+    0.306_293_168_762_32e-12,
+    -0.420_024_676_982_08e-5,
+    -0.590_560_296_856_39e-25,
+    0.378_269_476_134_57e-5,
+    -0.127_686_089_346_81e-14,
+    0.730_876_105_950_61e-28,
+    0.554_147_153_507_78e-16,
+    -0.943_697_072_412_10e-6,
 ];
 
 /// Ideal-gas part `[g0, g0_pi, g0_pipi, g0_tau, g0_tautau]` and residual part `[gr, gr_pi, gr_pipi, gr_tau,
@@ -251,16 +251,16 @@ fn region2(t: f64, p: f64) -> WaterState {
 // ---- boundaries and saturation -------------------------------------------------------------------------------
 
 const SAT_N: [f64; 10] = [
-    0.11670521452767e4,
-    -0.72421316703206e6,
-    -0.17073846940092e2,
-    0.12020824702470e5,
-    -0.32325550322333e7,
-    0.14915108613530e2,
-    -0.48232657361591e4,
-    0.40511340542057e6,
-    -0.23855557567849,
-    0.65017534844798e3,
+    0.116_705_214_527_67e4,
+    -0.724_213_167_032_06e6,
+    -0.170_738_469_400_92e2,
+    0.120_208_247_024_70e5,
+    -0.323_255_503_223_33e7,
+    0.149_151_086_135_30e2,
+    -0.482_326_573_615_91e4,
+    0.405_113_405_420_57e6,
+    -0.238_555_575_678_49,
+    0.650_175_348_447_98e3,
 ];
 
 /// Saturation pressure (Pa) from the IF97 Eq. 30, valid 273.15 K to the critical temperature.
@@ -273,10 +273,10 @@ pub fn saturation_pressure(t: f64) -> Result<f64> {
     Ok(saturation_eq30(t))
 }
 
-/// Lowest temperature (K) of the extrapolated saturation line of [`saturation_pressure_extended`] (F-221, ADR 0217 M3).
+/// Lowest temperature (K) of the extrapolated saturation line of [`saturation_pressure_extended`].
 pub const T_SATURATION_EXTENDED_MIN: f64 = 200.0;
 
-/// Saturation pressure (Pa) from the IF97 Eq. 30 for 200 K to the critical temperature (F-221, ADR 0217 M3). Above 273.15 K
+/// Saturation pressure (Pa) from the IF97 Eq. 30 for 200 K to the critical temperature. Above 273.15 K
 /// this is [`saturation_pressure`] bit for bit; below it the equation is extrapolated (metastable, supercooled vapour in a
 /// condensing-flow transient), which IF97 does not cover.
 pub fn saturation_pressure_extended(t: f64) -> Result<f64> {
@@ -290,7 +290,7 @@ pub fn saturation_pressure_extended(t: f64) -> Result<f64> {
 
 /// Saturation temperature (K) at pressure `p` (Pa): the inverse of [`saturation_pressure_extended`] by a safeguarded Newton
 /// iteration on `ln p_s(T)`, stopped when the step is at most `1e-15 T` (to the last bits, so that `T_s(p)` is smooth at the
-/// level of round-off; ADR 0217 amendment 1), for `p_s(200 K) <= p <= p_s(T_c)` (F-221, ADR 0217 M3).
+/// level of round-off), for `p_s(200 K) <= p <= p_s(T_c)`.
 pub fn saturation_temperature(p: f64) -> Result<f64> {
     let (t_lo, t_hi) = (T_SATURATION_EXTENDED_MIN, T_CRITICAL);
     let (p_lo, p_hi) = (saturation_eq30(t_lo), saturation_eq30(t_hi));
@@ -316,7 +316,7 @@ pub fn saturation_temperature(p: f64) -> Result<f64> {
         let h = 1e-6 * t;
         let d = (saturation_eq30(t + h).ln() - saturation_eq30(t - h).ln()) / (2.0 * h);
         let mut next = t - f / d;
-        if !(next > lo && next < hi) || !next.is_finite() {
+        if !(next > lo && next < hi && next.is_finite()) {
             next = 0.5 * (lo + hi);
         }
         if (next - t).abs() <= 1e-15 * t {
@@ -327,8 +327,9 @@ pub fn saturation_temperature(p: f64) -> Result<f64> {
     Ok(t)
 }
 
-/// IF97 region 1 (compressed liquid) evaluated at `(t, p)` without the region test; for saturated or metastable liquid
-/// (F-221, ADR 0217 M3). `t` must lie in `[200 K, 623.15 K]` and `p` in `(0, 100 MPa]`.
+/// IF97 region 1 (compressed liquid) evaluated at `(t, p)` without the region test; for saturated or metastable liquid.
+/// `t` must lie in `[200 K, 623.15 K]` and `p` in `(0, 100 MPa]`.
+#[allow(clippy::nonminimal_bool, reason = "the negated form also refuses a NaN pressure")]
 pub fn region1_state(t: f64, p: f64) -> Result<WaterState> {
     if !(T_SATURATION_EXTENDED_MIN..=623.15).contains(&t) || !(p > 0.0 && p <= 100.0e6) {
         return err(format!(
@@ -338,8 +339,9 @@ pub fn region1_state(t: f64, p: f64) -> Result<WaterState> {
     Ok(region1(t, p))
 }
 
-/// IF97 region 2 (vapour) evaluated at `(t, p)` without the region test; for saturated or metastable vapour (F-221, ADR 0217
+/// IF97 region 2 (vapour) evaluated at `(t, p)` without the region test; for saturated or metastable vapour (ADR 0217
 /// M3; IF97 extrapolates its region-2 equation into the metastable region). `t` in `[200 K, 1073.15 K]`, `p` in `(0, 100 MPa]`.
+#[allow(clippy::nonminimal_bool, reason = "the negated form also refuses a NaN pressure")]
 pub fn region2_state(t: f64, p: f64) -> Result<WaterState> {
     if !(T_SATURATION_EXTENDED_MIN..=1073.15).contains(&t) || !(p > 0.0 && p <= 100.0e6) {
         return err(format!(
@@ -349,12 +351,12 @@ pub fn region2_state(t: f64, p: f64) -> Result<WaterState> {
     Ok(region2(t, p))
 }
 
-/// Saturated liquid at temperature `t`: region 1 at `(t, p_s(t))` with the extended saturation line (F-221, ADR 0217 M3).
+/// Saturated liquid at temperature `t`: region 1 at `(t, p_s(t))` with the extended saturation line.
 pub fn saturated_liquid(t: f64) -> Result<WaterState> {
     region1_state(t, saturation_pressure_extended(t)?)
 }
 
-/// Saturated vapour at temperature `t`: region 2 at `(t, p_s(t))` with the extended saturation line (F-221, ADR 0217 M3).
+/// Saturated vapour at temperature `t`: region 2 at `(t, p_s(t))` with the extended saturation line.
 pub fn saturated_vapour(t: f64) -> Result<WaterState> {
     region2_state(t, saturation_pressure_extended(t)?)
 }
@@ -372,7 +374,7 @@ fn saturation_eq30(t: f64) -> f64 {
 
 /// Pressure (Pa) of the B23 boundary between regions 2 and 3 at temperature `t` (R7-97 Eq. 5, 623.15-863.15 K).
 pub fn boundary_b23_pressure(t: f64) -> f64 {
-    (0.34805185628969e3 - 0.11671859879975e1 * t + 0.10192970039326e-2 * t * t) * 1.0e6
+    (0.348_051_856_289_69e3 - 0.116_718_598_799_75e1 * t + 0.101_929_700_393_26e-2 * t * t) * 1.0e6
 }
 
 /// Which IF97 region contains the state, or an error when it is outside the implemented regions.
@@ -414,7 +416,7 @@ pub fn water_state(t: f64, p: f64) -> Result<WaterState> {
 
 // ---- transport properties ------------------------------------------------------------------------------------
 
-const MU_H: [f64; 4] = [1.67752, 2.20462, 0.6366564, -0.241605];
+const MU_H: [f64; 4] = [1.67752, 2.20462, 0.636_656_4, -0.241_605];
 /// `(i, j, H_ij)` of R12-08 Table 2; all other coefficients are zero.
 const MU_HIJ: [(i32, i32, f64); 21] = [
     (0, 0, 5.20094e-1),
@@ -453,34 +455,41 @@ pub fn viscosity(t: f64, rho: f64) -> f64 {
     mu0 * (rb * s).exp() * 1.0e-6
 }
 
-const LAM_L: [f64; 5] = [2.443221e-3, 1.323095e-2, 6.770357e-3, -3.454586e-3, 4.096266e-4];
+const LAM_L: [f64; 5] = [2.443_221e-3, 1.323_095e-2, 6.770_357e-3, -3.454_586e-3, 4.096_266e-4];
 const LAM_LIJ: [[f64; 6]; 5] = [
     [
-        1.60397357,
-        -0.646013523,
-        0.111443906,
-        0.102997357,
-        -0.0504123634,
-        0.00609859258,
+        1.603_973_57,
+        -0.646_013_523,
+        0.111_443_906,
+        0.102_997_357,
+        -0.050_412_363_4,
+        0.006_098_592_58,
     ],
     [
-        2.33771842,
-        -2.78843778,
-        1.53616167,
-        -0.463045512,
-        0.0832827019,
-        -0.00719201245,
+        2.337_718_42,
+        -2.788_437_78,
+        1.536_161_67,
+        -0.463_045_512,
+        0.083_282_701_9,
+        -0.007_192_012_45,
     ],
     [
-        2.19650529,
-        -4.54580785,
-        3.55777244,
-        -1.40944978,
-        0.275418278,
-        -0.0205938816,
+        2.196_505_29,
+        -4.545_807_85,
+        3.557_772_44,
+        -1.409_449_78,
+        0.275_418_278,
+        -0.020_593_881_6,
     ],
-    [-1.21051378, 1.60812989, -0.621178141, 0.0716373224, 0.0, 0.0],
-    [-2.7203370, 4.57586331, -3.18369245, 1.1168348, -0.19268305, 0.012913842],
+    [-1.210_513_78, 1.608_129_89, -0.621_178_141, 0.071_637_322_4, 0.0, 0.0],
+    [
+        -2.720_337_0,
+        4.575_863_31,
+        -3.183_692_45,
+        1.116_834_8,
+        -0.192_683_05,
+        0.012_913_842,
+    ],
 ];
 
 /// Thermal conductivity (W/(m K)) at temperature `t` (K) and density `rho` (kg/m^3), IAPWS R15-11 without the
@@ -534,32 +543,32 @@ mod tests {
             (
                 300.0,
                 3.0e6,
-                0.100215168e-2,
-                0.115331273e3,
-                0.112324818e3,
-                0.392294792,
-                0.417301218e1,
-                0.150773921e4,
+                0.100_215_168e-2,
+                0.115_331_273e3,
+                0.112_324_818e3,
+                0.392_294_792,
+                0.417_301_218e1,
+                0.150_773_921e4,
             ),
             (
                 300.0,
                 80.0e6,
-                0.971180894e-3,
-                0.184142828e3,
-                0.106448356e3,
-                0.368563852,
-                0.401008987e1,
-                0.163469054e4,
+                0.971_180_894e-3,
+                0.184_142_828e3,
+                0.106_448_356e3,
+                0.368_563_852,
+                0.401_008_987e1,
+                0.163_469_054e4,
             ),
             (
                 500.0,
                 3.0e6,
-                0.120241800e-2,
-                0.975542239e3,
-                0.971934985e3,
-                0.258041912e1,
-                0.465580682e1,
-                0.124071337e4,
+                0.120_241_800e-2,
+                0.975_542_239e3,
+                0.971_934_985e3,
+                0.258_041_912e1,
+                0.465_580_682e1,
+                0.124_071_337e4,
             ),
         ];
         for (t, p, v, h, u, s, cp, w) in cases {
@@ -580,32 +589,32 @@ mod tests {
             (
                 300.0,
                 0.0035e6,
-                0.394913866e2,
-                0.254991145e4,
-                0.241169160e4,
-                0.852238967e1,
-                0.191300162e1,
-                0.427920172e3,
+                0.394_913_866e2,
+                0.254_991_145e4,
+                0.241_169_160e4,
+                0.852_238_967e1,
+                0.191_300_162e1,
+                0.427_920_172e3,
             ),
             (
                 700.0,
                 0.0035e6,
-                0.923015898e2,
-                0.333568375e4,
-                0.301262819e4,
-                0.101749996e2,
-                0.208141274e1,
-                0.644289068e3,
+                0.923_015_898e2,
+                0.333_568_375e4,
+                0.301_262_819e4,
+                0.101_749_996e2,
+                0.208_141_274e1,
+                0.644_289_068e3,
             ),
             (
                 700.0,
                 30.0e6,
-                0.542946619e-2,
-                0.263149474e4,
-                0.246861076e4,
-                0.517540298e1,
-                0.103505092e2,
-                0.480386523e3,
+                0.542_946_619e-2,
+                0.263_149_474e4,
+                0.246_861_076e4,
+                0.517_540_298e1,
+                0.103_505_092e2,
+                0.480_386_523e3,
             ),
         ];
         for (t, p, v, h, u, s, cp, w) in cases {
@@ -622,14 +631,18 @@ mod tests {
 
     #[test]
     fn saturation_pressure_and_b23_match_the_release() {
-        for (t, p) in [(300.0, 0.353658941e-2), (500.0, 0.263889776e1), (600.0, 0.123443146e2)] {
+        for (t, p) in [
+            (300.0, 0.353_658_941e-2),
+            (500.0, 0.263_889_776e1),
+            (600.0, 0.123_443_146e2),
+        ] {
             let ps = saturation_pressure(t).unwrap() / 1e6;
             assert!(close(ps, p, 1e-8), "{t}: {ps} vs {p}");
         }
         // B23 (Eq. 5) passes through 623.15 K, 16.5291643 MPa (Table 2 of the release)
-        assert!(close(boundary_b23_pressure(623.15) / 1e6, 0.165291643e2, 1e-8));
+        assert!(close(boundary_b23_pressure(623.15) / 1e6, 0.165_291_643e2, 1e-8));
         // the release states that Eq. 30 reproduces the normal boiling point: 101.325 kPa near 373.124 K
-        assert!(close(saturation_pressure(373.124).unwrap(), 101325.0, 1e-4));
+        assert!(close(saturation_pressure(373.124).unwrap(), 101_325.0, 1e-4));
     }
 
     // R12-08 Table 4 (critical enhancement 1) and R15-11 Table 4 (lambda_2 = 0); the tables carry 7 to 9 digits, so the tolerance
@@ -637,27 +650,27 @@ mod tests {
     #[test]
     fn transport_correlations_match_the_release_verification_tables() {
         let mu = [
-            (298.15, 998.0, 889.735100),
-            (298.15, 1200.0, 1437.649467),
-            (373.15, 1000.0, 307.883622),
-            (433.15, 1.0, 14.538324),
-            (433.15, 1000.0, 217.685358),
-            (873.15, 1.0, 32.619287),
-            (873.15, 100.0, 35.802262),
-            (873.15, 600.0, 77.430195),
-            (1173.15, 1.0, 44.217245),
-            (1173.15, 100.0, 47.640433),
-            (1173.15, 400.0, 64.154608),
+            (298.15, 998.0, 889.735_100),
+            (298.15, 1200.0, 1_437.649_467),
+            (373.15, 1000.0, 307.883_622),
+            (433.15, 1.0, 14.538_324),
+            (433.15, 1000.0, 217.685_358),
+            (873.15, 1.0, 32.619_287),
+            (873.15, 100.0, 35.802_262),
+            (873.15, 600.0, 77.430_195),
+            (1173.15, 1.0, 44.217_245),
+            (1173.15, 100.0, 47.640_433),
+            (1173.15, 400.0, 64.154_608),
         ];
         for (t, rho, v) in mu {
             let got = viscosity(t, rho) * 1e6;
             assert!(close(got, v, 1e-7), "mu({t},{rho}) = {got} vs {v}");
         }
         let lam = [
-            (298.15, 0.0, 18.4341883),
-            (298.15, 998.0, 607.712868),
-            (298.15, 1200.0, 799.038144),
-            (873.15, 0.0, 79.1034659),
+            (298.15, 0.0, 18.434_188_3),
+            (298.15, 998.0, 607.712_868),
+            (298.15, 1200.0, 799.038_144),
+            (873.15, 0.0, 79.103_465_9),
         ];
         for (t, rho, v) in lam {
             let got = conductivity(t, rho) * 1e3;

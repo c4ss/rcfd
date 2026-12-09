@@ -9,7 +9,7 @@ the end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1006-export-page-pictures.md` ([the brief](briefs/f1006-export-page-pictures.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. It carries
+`docs/process/agent-rules.md` (the rules), version 6. It carries
 [ADR 1040](1040-f1006-registration-pictures-mesh-pictures-and-case-field-panels-in-an-exported-page.md) onto the current
 base under the maintainer's answer to its question Q1. Branch `f1006-export-page-pictures`, at the merge commit
 53edc37ed18da26c19975ddc4ec7da365bc39e5c (ADR 1040's commit c533fd0d with origin/main merged; the fixed base of every

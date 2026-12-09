@@ -5,6 +5,10 @@
 //! NCU, UB2 (a uniform field gives the bits of ADR 0526 without expansion), FEi, V3T, NC3 (the integrator) and RF4
 //! (refusals) of the registration. Every aggregated error is required finite.
 
+mod common;
+use common::motion_history;
+use common::rayleigh_from_ratio;
+use common::{bits, dot};
 use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10};
 use rcfd_fem::constraint::Prescribed;
 use rcfd_fem::mat_visco::shift_factor;
@@ -15,7 +19,7 @@ use rcfd_fem::nl_transient::{Integrator as NlIntegrator, NlTransientOptions};
 use rcfd_fem::nonlinear::{self, solve_in_time_with, NewtonOptions, TimeHistory, TimeLoading, TimeSteppingOptions};
 use rcfd_fem::solve::{solve_static, StaticOptions};
 use rcfd_fem::thermal::TemperatureFieldHistory;
-use rcfd_fem::transient::{LoadTable, MotionHistory, Rayleigh};
+use rcfd_fem::transient::{LoadTable, Rayleigh};
 use rcfd_fem::{BlockProperty, Constraint, FemError, Load, Material, SolidMesh, SolidModel};
 use rcfd_linalg::CsrMatrix;
 use std::f64::consts::PI;
@@ -93,18 +97,10 @@ fn refused_with<T>(r: rcfd_fem::Result<T>, key: &str) -> (bool, String) {
     }
 }
 
-fn bits(v: &[f64]) -> Vec<u64> {
-    v.iter().map(|x| x.to_bits()).collect()
-}
-
 fn mv(m: &CsrMatrix, x: &[f64]) -> Vec<f64> {
     let mut y = vec![0.0; x.len()];
     m.matvec(x, &mut y);
     y
-}
-
-fn dot(a: &[f64], b: &[f64]) -> f64 {
-    a.iter().zip(b).map(|(x, y)| x * y).sum()
 }
 
 fn tight() -> NewtonOptions {
@@ -241,7 +237,7 @@ fn free_expansion_and_the_held_cube(c: &mut Checks, assert_fe1c: bool) {
     let opts = TimeSteppingOptions::new(f64::INFINITY)
         .newton(tight())
         .temperature_field(field);
-    let run = solve_in_time_with(&model, &[], &TimeLoading::new(), &[1.0, 2.0, 3.0], &opts).unwrap();
+    let run = solve_in_time_with(&model, &[], &TimeLoading::default(), &[1.0, 2.0, 3.0], &opts).unwrap();
     let mut fe1: f64 = 0.0;
     let mut fe1s: f64 = 0.0;
     let mut halvings = 0;
@@ -285,7 +281,7 @@ fn free_expansion_and_the_held_cube(c: &mut Checks, assert_fe1c: bool) {
     let run = solve_in_time_with(
         &model,
         &[],
-        &TimeLoading::new(),
+        &TimeLoading::default(),
         &[1.0, 2.0, 3.0, 4.0],
         &TimeSteppingOptions::new(f64::INFINITY)
             .newton(tight())
@@ -324,7 +320,7 @@ fn free_expansion_and_the_held_cube(c: &mut Checks, assert_fe1c: bool) {
     let run = solve_in_time_with(
         &held,
         &[],
-        &TimeLoading::new(),
+        &TimeLoading::default(),
         &[1.0, 2.0, 3.0],
         &TimeSteppingOptions::new(f64::INFINITY)
             .newton(tight())
@@ -415,7 +411,7 @@ fn lin_error(model: &SolidModel, amp: f64) -> f64 {
     let run = solve_in_time_with(
         model,
         &[],
-        &TimeLoading::new(),
+        &TimeLoading::default(),
         &[1.0],
         &TimeSteppingOptions::new(f64::INFINITY)
             .newton(tight())
@@ -510,7 +506,7 @@ fn strain_step(model: &SolidModel, t_far: f64) -> TimeLoading {
         .iter()
         .map(|&n| Prescribed::new(n, 0, EPS0))
         .collect();
-    TimeLoading::new().motion(MotionHistory::new(list, LoadTable::constant(1.0, 0.0, t_far).unwrap()))
+    TimeLoading::default().motion(motion_history(list, LoadTable::constant(1.0, 0.0, t_far).unwrap()))
 }
 
 /// The uniform field of the values of a table at its times.
@@ -625,7 +621,7 @@ struct Rod {
 fn rod_modes() -> Rod {
     let m = rod(base(0.0, 0.0));
     let modal = modal_analysis(&m, &ModalOptions::new(2)).unwrap();
-    let mass = rcfd_fem::mass::consistent(&m).unwrap();
+    let mass = rcfd_fem::mass::consistent(&m, None).unwrap();
     let mut phi = modal.modes[0].clone();
     let norm = dot(&phi, &mv(&mass, &phi)).sqrt();
     for x in phi.iter_mut() {
@@ -651,7 +647,7 @@ struct Run {
 
 fn advance(it: &mut NlIntegrator, steps: usize, run: &mut Run) {
     for _ in 0..steps {
-        let r = it.step().unwrap();
+        let r = it.run(1).map(|r| r[0]).unwrap();
         run.halvings = run.halvings.max(r.halvings);
         let st = it.state().unwrap();
         let mut v = st.u.clone();
@@ -682,7 +678,7 @@ fn ub2_a_uniform_field_on_the_integrator() {
     let tau_t: Vec<f64> = TAU3.iter().map(|t| t / (0.1 * omega)).collect();
     let tau_ref: Vec<f64> = tau_t.iter().map(|t| t / a1).collect();
     let shifted = rod(equal(&W3, &tau_ref, 0.0, 0.0, Some(wlf())));
-    let damping = Rayleigh::from_ratio(0.02, omega, omega).unwrap();
+    let damping = rayleigh_from_ratio(0.02, omega, omega);
     let o = NlTransientOptions::new(dt).damping(damping);
     let table = LoadTable::new(vec![(0.0, T1), (400.0 * dt, T1), (401.0 * dt, T2), (1600.0 * dt, T2)]).unwrap();
     let zero = vec![0.0; r.v0.len()];
@@ -859,7 +855,7 @@ fn rf4_refusals() {
     let field = TemperatureFieldHistory::constant(REF, uniform(&model, REF + DT), 0.0, 2.0).unwrap();
     let table = LoadTable::constant(REF, 0.0, 2.0).unwrap();
     let base_opts = TimeSteppingOptions::new(f64::INFINITY).newton(tight());
-    let none = TimeLoading::new();
+    let none = TimeLoading::default();
 
     // The driver.
     let cases: Vec<(&str, SolidModel, TimeSteppingOptions, &str)> = vec![

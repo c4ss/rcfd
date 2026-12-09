@@ -7,7 +7,7 @@ end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f555-split-campbell-unamended.md` ([the brief](briefs/f555-split-campbell-unamended.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f555-split-campbell-unamended`,
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f555-split-campbell-unamended`,
 at the brief's commit b89125d0 (equal to `origin/main` when this was written). Scratch folder
 `E:/projects/cfd/w49i-work/f555-split-campbell-unamended-scratch`. This is a further registration of roadmap item F-555;
 its parent is [ADR 0481](0481-f555-registration-split-campbell-of-a-cyclic-sector-on-the-modal-subspace.md), whose checks
@@ -53,7 +53,7 @@ line 927, the speed at lines 928 and 931), `project_and_solve_with` (470); in `c
 `crates/rcfd-fem/src/mpc.rs` `check_transformation_model` (its call at line 1365); the defaults `split_correction: false` and
 `free_sector_prestress: false` of `RotatingOptions` (rotating.rs lines 219, 224); ADR 0481's mutation script
 `w49i-work/f555-scratch/mutate.py` (for the texts of the mutations; read, not run); the classes of
-[the tolerance table](../process/tolerances.md); the check of registrations in `scripts/process_report.py` (`sec_r`); the
+the tolerance table; the check of registrations in `scripts/process_report.py` (`sec_r`); the
 list of committed `*.mutation.patch` files under `crates/rcfd-fem/tests/` (none for the test files above); the roadmap
 entry of F-555 (by a script).
 

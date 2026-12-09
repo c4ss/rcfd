@@ -1,11 +1,11 @@
-// Undo, redo, losses and conflicts (F-829, guardrail G18) against the fake service through the main process's client
+// Undo, redo, losses and conflicts against the fake service through the main process's client
 // and port bridge (tests/support/action-transport.ts), as the renderer's dispatcher reaches it:
 // - every edit through the action layer (settings.set, settings.remove, a named entry made from its first key, a new
 //   session) undoes and redoes, logged with origins undo and redo;
 // - an action without an inverse names what it loses before it runs (the loss table covers every change action);
 // - a value another writer changed since the edit is a conflict with both values, and nothing is overwritten until the
 //   user chooses;
-// - a run, its results or a case leave the project only through the engine's trash (ADR 0736: trash_run, trash_results,
+// - a run, its results or a case leave the project only through the engine's trash (: trash_run, trash_results,
 //   trash_case, restored by restore_trash, removed for good only by empty_trash); the test fails when the engine gains
 //   another destructive entry point, so the Studio offers it through the engine too (tests/unit/trash.spec.ts);
 // - the recent list keeps another window's entries; history.css keeps DESIGN.md's rules.
@@ -160,7 +160,7 @@ test.describe('undo and redo of every edit through the action layer', () => {
 test.describe('an action without an inverse asks first and names what is lost', () => {
   test('every change action has an inverse or words for what it loses', () => {
     const change = ACTIONS.filter((a) => a.effect === 'change').map((a) => a.id);
-    // mesh.refine {apply: true} (ADR 0737) is undone by a settings.set of each count back to its `before` (its reply's edits)
+    // mesh.refine {apply: true} is undone by a settings.set of each count back to its `before` (its reply's edits)
     const invertible = ['session.create', 'settings.set', 'settings.remove', 'mesh.refine'];
     expect(change.filter((id) => !invertible.includes(id) && !isNoInverseAction(id))).toEqual([]);
     expect(Object.keys(NO_INVERSE).sort()).toEqual(change.filter((id) => !invertible.includes(id)).sort());
@@ -410,11 +410,10 @@ test.describe('deletes of runs, results and cases', () => {
       for (const m of code.matchAll(/\b(rm|rmSync|rmdir|rmdirSync|unlink|unlinkSync|rename|renameSync)\s*\(/g)) uses.push(`${path.relative(appRoot, f).split(path.sep).join('/')}: ${m[1]}`);
     }
     // the only removals and renames: the Studio's own record of a service it started (user data), the recent list's
-    // write-then-rename (user data), and the theme setting's write-then-rename (F-818, user data); none of those is in a
-    // project folder (the Claude Code panel's renames, one of them in a project folder, went with the panel, ADR 0801
-    // Addendum 23). The field viewport's derive (ADR 0738) removes its own mkdtemp folder under the OS temp directory,
+    // write-then-rename (user data), and the theme setting's write-then-rename; none of those is in a
+    // project folder (the Claude Code panel's renames, one of them in a project folder, went with the panel
+    // ). The field viewport's derive removes its own mkdtemp folder under the OS temp directory,
     // never a project folder. The run sites' remembered choice per project is a write-then-rename in user data too
-    // (F-848, site-choices.json beside the recent list)
     expect(uses.sort()).toEqual([
       'src/main/data/derive.ts: rm',
       'src/main/project/recent.ts: rename',

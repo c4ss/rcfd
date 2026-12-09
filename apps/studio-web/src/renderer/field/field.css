@@ -1,4 +1,4 @@
-/* The field viewport (field/FieldViewport.tsx, F-808; DESIGN.md Field view). The canvas sits on the silver-wash viewport
+/* The field viewport. The canvas sits on the silver-wash viewport
    ground inside ink rules; the chrome around it stays ink and white (the Data Owns the Field Rule). Tokens only, no
    colour literals (tests/unit/field-colormap.spec.ts checks this sheet as tokens.spec.ts checks the others). */
 
@@ -29,7 +29,7 @@
   font-size: var(--type-label-size);
   color: var(--role-text-2);
   /* the fallback's reason is long: in a half-width view (compare, side by side) it ran out of the row and over the
-     other view's controls, taking their clicks (found on Linux, where WebGL 2 is the renderer; ADR 0801 Addendum 19) */
+     other view's controls, taking their clicks */
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -57,8 +57,8 @@
   inset: 0;
 }
 
-/* Reset view: an icon button in the top right corner once the view has been moved (DESIGN.md Field view; ADR 0801
-   Addendum 22: the full reset, orientation, framing and pivot). */
+/* Reset view: an icon button in the top right corner once the view has been moved (DESIGN.md Field view
+   The full reset, orientation, framing and pivot). */
 .fv-reset.ui-button {
   position: absolute;
   top: var(--space-lg);
@@ -95,7 +95,7 @@
   margin: 0;
   max-width: 60ch;
 }
-/* F-1153 (ADR 1058): the error's lines are not paragraphs (G22), each on its own line */
+/* The error's lines are not paragraphs, each on its own line */
 .fv-status-line {
   display: block;
 }
@@ -175,8 +175,8 @@
   color: var(--role-text-2);
 }
 
-/* F-809: the derived-picture controls in the tool row: pictograms only, the name in the accessible name and tooltip
-   (G22). An unavailable one is the dashed chip of DESIGN.md (Segmented toggles), its reason in the same places. */
+/* The derived-picture controls in the tool row: pictograms only, the name in the accessible name and tooltip
+   . An unavailable one is the dashed chip of DESIGN.md (Segmented toggles), its reason in the same places. */
 .fv-derived {
   display: inline-flex;
   align-items: center;
@@ -208,7 +208,7 @@
 .fv-cut-slider.ui-slider {
   width: 200px;
 }
-/* F-1153 (ADR 1058 D6): a slider's value is shown through the glance formatter beside it (.fv-cut-value), not by the
+/* A slider's value is shown through the glance formatter beside it (.fv-cut-value), not by the
    slider's own output */
 .fv-cut .ui-slider-output {
   display: none;
@@ -217,7 +217,7 @@
   font-variant-numeric: tabular-nums;
   font-size: var(--type-label-size);
 }
-/* ADR 0738: the panels of the derived pictures (cut plane, iso-surface, streamlines) stack in the top left corner */
+/* The panels of the derived pictures (cut plane, iso-surface, streamlines) stack in the top left corner */
 .fv-panels {
   position: absolute;
   top: var(--space-lg);
@@ -231,8 +231,8 @@
   position: static;
 }
 
-/* F-837: the colour range modes, the face-on view and Save PNG in the tool row: pictograms only, as the derived
-   controls (G22); the fixed range's two ends in the frame's top right corner, as the cut plane's panel; the scale bar of
+/* The colour range modes, the face-on view and Save PNG in the tool row: pictograms only, as the derived
+   controls; the fixed range's two ends in the frame's top right corner, as the cut plane's panel; the scale bar of
    a face-on 2D view in the frame's bottom left corner, deep ink on white. */
 .fv-range {
   display: inline-flex;
@@ -271,7 +271,7 @@
   font-size: var(--type-label-size);
   pointer-events: none;
 }
-/* ADR 0795: the length opens its provenance on a click; the rest of the bar stays the orbit's */
+/* The length opens its provenance on a click; the rest of the bar stays the orbit's */
 .fv-scalebar .pv-num {
   pointer-events: auto;
 }

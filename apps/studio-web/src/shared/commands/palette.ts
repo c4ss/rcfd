@@ -1,32 +1,23 @@
-// The command palette's model (F-831; G20, G16, G19): one entry per registered action and Studio command, generated from
-// the registries themselves, so nothing is left out (tests/unit/commands-palette.spec.ts fails when one is):
-//
-//   ACTIONS          src/shared/actions/registry.ts  one per service method (F-827)
-//   RUN_ACTIONS      src/shared/actions/runs.ts      run control of a project (F-807)
-//   CASE_ACTIONS     src/shared/case.ts              the case files of a project (F-812)
-//   STUDIO_COMMANDS  ./studio.ts                     views, the project folder, Claude Code (F-805, F-814)
-//
-// Each entry carries what the palette shows (title, id, description, group, the shortcut from ./shortcuts.ts, the CLI
-// and Claude Code equivalents the registry gives) and the parameters it asks for. `searchPalette` ranks the entries for
-// what was typed, by title and by id: exact, then prefix, then word prefixes, then contained, then a fuzzy subsequence.
-// Availability is not here: it depends on the window's state, and the renderer asks the registries (src/renderer/commands).
+// The command palette's model: one entry per action of the one list (src/shared/actions/all.ts), so nothing is left
+// out (tests/unit/commands-palette.spec.ts fails when one is). Each entry carries what the palette shows (title, id,
+// description, group, the shortcut from ./shortcuts.ts, the CLI and Claude Code equivalents) and the parameters it
+// asks for. `searchPalette` ranks the entries for what was typed, by title and by id: exact, then prefix, then word
+// prefixes, then contained, then a fuzzy subsequence. Availability is not here: it depends on the window's state
+// (src/renderer/commands/run.ts).
 //
 // Shared by the renderer and the tests: no Node or DOM types.
-import { ACTIONS, type RegisteredAction } from '../actions/registry.js';
-import { describeRunAction, RUN_ACTIONS, type RegisteredRunAction } from '../actions/runs.js';
+import { ALL_ACTIONS, type Action, type ActionKind } from '../actions/all.js';
+import type { RegisteredAction } from '../actions/registry.js';
 import type { ParamSpec, ParamsSpec } from '../actions/params.js';
-import { CASE_ACTIONS, type CaseAction } from '../case.js';
-import { GROUP_ORDER, STUDIO_COMMANDS, type PaletteGroup, type PaletteParam, type ParamKind, type StudioCommand } from './studio.js';
+import { GROUP_ORDER, type PaletteGroup, type PaletteParam, type ParamKind } from './studio.js';
 import { globalShortcutOf, shortcutsOf, type ShortcutScope } from './shortcuts.js';
-
-export type CommandSource = 'service' | 'run' | 'case' | 'studio';
 
 export interface PaletteEntry {
   /** The registry id (`run.start`, `project.run_case`, `case.save`, `go.runs`). */
   readonly id: string;
   readonly title: string;
   readonly description: string;
-  readonly source: CommandSource;
+  readonly kind: ActionKind;
   readonly group: PaletteGroup;
   readonly effect: 'read' | 'change' | 'navigate';
   /** What the palette asks for before it runs the command, in order. */
@@ -43,7 +34,7 @@ export interface PaletteEntry {
   readonly mcp: string | null;
   /** Why an equivalent is missing, or what differs. */
   readonly note: string | null;
-  /** Asks for a confirmation in words before it is dispatched (G18). */
+  /** Asks for a confirmation in words before it is dispatched. */
   readonly confirms: boolean;
 }
 
@@ -64,115 +55,80 @@ function paramOf(name: string, s: ParamSpec, choice?: ParamKind): PaletteParam {
     kind,
     optional: s.optional === true,
     description: s.description,
-    ...('minimum' in s && s.minimum !== undefined ? { minimum: s.minimum } : {}),
-    ...('maximum' in s && s.maximum !== undefined ? { maximum: s.maximum } : {}),
-    ...('enum' in s && s.enum !== undefined ? { enum: s.enum } : {}),
+    ...('minimum' in s ? { minimum: s.minimum } : {}),
+    ...('maximum' in s ? { maximum: s.maximum } : {}),
+    ...('enum' in s ? { enum: s.enum } : {}),
   };
 }
 
 const paramsOf = (spec: ParamsSpec, choices: Readonly<Record<string, ParamKind>> = {}): PaletteParam[] =>
   Object.entries(spec).map(([k, s]) => paramOf(k, s, choices[k]));
 
-function shortcutFields(id: string) {
-  return {
-    shortcut: globalShortcutOf(id)?.keys ?? null,
-    shortcuts: shortcutsOf(id).map((s) => ({ keys: s.keys, scope: s.scope })),
-  };
-}
-
-function fromService(a: RegisteredAction): PaletteEntry {
-  return {
-    id: a.id,
-    title: a.title,
-    description: a.description,
-    source: 'service',
-    group: 'Service session',
-    effect: a.effect,
-    params: paramsOf(a.params),
-    ...shortcutFields(a.id),
-    engine: `service method ${a.engine.service} (${SERVICE_GROUP_WORDS[a.group]})`,
-    cli: `rcfd call ${a.engine.service} '<json-params>'`,
-    mcp: a.mcp.tool,
-    note: a.mcp.note ?? null,
-    confirms: false,
-  };
-}
-
-function fromRun(a: RegisteredRunAction): PaletteEntry {
-  const d = describeRunAction(a);
-  return {
-    id: a.id,
-    title: a.title,
-    description: a.description,
-    source: 'run',
-    group: 'Project runs',
-    effect: 'change',
-    params: paramsOf(a.params, { case: 'case', run: 'run' }),
-    ...shortcutFields(a.id),
-    engine: d.engine,
-    cli: d.cli,
-    mcp: d.mcp,
-    note: [d.mcpNote, a.cliNote].filter(Boolean).join(' ') || null,
-    confirms: d.confirms,
-  };
-}
-
 /** The case file a case action is about: chosen from the project's cases when the palette opens it. */
 const CASE_PARAMS: Readonly<Record<string, readonly PaletteParam[]>> = {
   'case.open': [{ name: 'case', kind: 'case', optional: false, description: 'A case file of the project (cases/...).' }],
 };
 
-function fromCase(a: CaseAction): PaletteEntry {
-  const none = a.mcp.startsWith('none') || a.cli.startsWith('none');
-  return {
-    id: a.id,
-    title: a.title,
-    description: a.description,
-    source: 'case',
-    group: 'Case file',
-    effect: 'change',
-    params: CASE_PARAMS[a.id] ?? [],
-    ...shortcutFields(a.id),
-    engine: a.engine.join(', '),
-    cli: a.cli.startsWith('none') ? null : a.cli,
-    mcp: a.mcp.startsWith('none') ? null : a.mcp,
-    note: none ? [a.mcp.startsWith('none') ? `MCP: ${a.mcp}` : null, a.cli.startsWith('none') ? `CLI: ${a.cli}` : null].filter(Boolean).join('. ') : null,
-    confirms: a.id === 'case.close',
-  };
+const none = (s: string): boolean => s.startsWith('none');
+
+/** What differs per kind: group, effect, parameters, the equivalents and the confirmation. */
+function kindFields(a: Action): Omit<PaletteEntry, 'id' | 'title' | 'description' | 'kind' | 'shortcut' | 'shortcuts'> {
+  switch (a.kind) {
+    case 'service':
+      return {
+        group: 'Service session',
+        effect: a.effect,
+        params: paramsOf(a.params),
+        engine: `service method ${a.id} (${SERVICE_GROUP_WORDS[a.group]})`,
+        cli: `rcfd call ${a.id} '<json-params>'`,
+        mcp: a.mcp.tool,
+        note: a.mcp.note ?? null,
+        confirms: false,
+      };
+    case 'run':
+      return {
+        group: 'Project runs',
+        effect: 'change',
+        params: paramsOf(a.params, { case: 'case', run: 'run' }),
+        engine: a.engine.kind === 'mcp' ? `mcp:${a.engine.tool}` : `cli:rcfd-runner ${a.engine.command}`,
+        cli: `rcfd-runner ${a.cli({ case: '<case>', run: '<run>' }, '<project>').slice(1).join(' ')}`,
+        mcp: a.engine.kind === 'mcp' ? a.engine.tool : null,
+        note: [a.mcpNote, a.cliNote].filter(Boolean).join(' ') || null,
+        confirms: a.confirm !== undefined,
+      };
+    case 'case':
+      return {
+        group: 'Case file',
+        effect: 'change',
+        params: CASE_PARAMS[a.id] ?? [],
+        engine: a.engine.join(', '),
+        cli: none(a.cli) ? null : a.cli,
+        mcp: none(a.mcp) ? null : a.mcp,
+        note: [none(a.mcp) ? `MCP: ${a.mcp}` : null, none(a.cli) ? `CLI: ${a.cli}` : null].filter(Boolean).join('. ') || null,
+        confirms: a.id === 'case.close',
+      };
+    case 'studio':
+      return { group: a.group, effect: a.effect, params: a.params, engine: a.engine, cli: a.cli, mcp: a.mcp, note: a.note, confirms: false };
+  }
 }
 
-function fromStudio(c: StudioCommand): PaletteEntry {
-  return {
-    id: c.id,
-    title: c.title,
-    description: c.description,
-    source: 'studio',
-    group: c.group,
-    effect: c.effect,
-    params: c.params,
-    ...shortcutFields(c.id),
-    engine: c.engine,
-    cli: c.cli,
-    mcp: c.mcp,
-    note: c.note,
-    confirms: false,
-  };
-}
+/** Whether the palette lists an action (the first path's and the site start are run from their own surfaces). */
+export const inPalette = (a: Action): boolean => !(a.kind === 'run' && a.palette === false);
 
-/** Every command of the palette: each registry entry once, in the order of GROUP_ORDER, then registry order. */
+/** Every command of the palette: each action once, in the order of GROUP_ORDER, then list order. */
 export function paletteModel(): PaletteEntry[] {
-  const all = [
-    ...STUDIO_COMMANDS.map(fromStudio),
-    ...RUN_ACTIONS.map(fromRun),
-    ...CASE_ACTIONS.map(fromCase),
-    ...ACTIONS.map(fromService),
-  ];
+  const all = ALL_ACTIONS.filter(inPalette).map(
+    (a): PaletteEntry => ({
+      id: a.id,
+      title: a.title,
+      description: a.description,
+      kind: a.kind,
+      shortcut: globalShortcutOf(a.id)?.keys ?? null,
+      shortcuts: shortcutsOf(a.id).map((x) => ({ keys: x.keys, scope: x.scope })),
+      ...kindFields(a),
+    }),
+  );
   return GROUP_ORDER.flatMap((g) => all.filter((e) => e.group === g));
-}
-
-/** The ids of every registered action and command the palette must hold (the coverage test's list, G20). */
-export function registeredIds(): string[] {
-  return [...ACTIONS.map((a) => a.id), ...RUN_ACTIONS.map((a) => a.id), ...CASE_ACTIONS.map((a) => a.id), ...STUDIO_COMMANDS.map((c) => c.id)];
 }
 
 // ---- search

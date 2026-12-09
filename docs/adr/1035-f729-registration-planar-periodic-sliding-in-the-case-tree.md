@@ -8,7 +8,7 @@ solver). Results go in the addenda at the end; nothing above them is changed aft
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f729-planar-periodic-sliding-case.md` ([the brief](briefs/f729-planar-periodic-sliding-case.md)) and
-follows `docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch
+follows `docs/process/agent-rules.md` (the rules), version 6. Branch
 `f729-planar-periodic-sliding-case`, at the brief's commit 5099686e (`5099686e3aeee7d39030edefe141d69d03eec33c`), the
 base of every comparison below. Scratch folder `E:/projects/cfd/w49i-work/f729-planar-periodic-sliding-case-scratch`.
 

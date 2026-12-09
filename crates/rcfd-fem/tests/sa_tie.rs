@@ -2,6 +2,8 @@
 //! cyclic boundaries and nodes on the axis. Checks T1 to T5, G1, J1, J2, C1 to C4 and the negative controls N1 to N6 of the
 //! registration.
 
+mod common;
+use common::rel;
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10};
 use rcfd_fem::convert::project_mid_edge_nodes;
@@ -66,10 +68,6 @@ impl Checks {
 
 fn material(e: f64, nu: f64) -> Material {
     Material::isotropic_elastic(e, nu, RHO, 0.0).unwrap()
-}
-
-fn rel(a: f64, b: f64) -> f64 {
-    (a / b - 1.0).abs()
 }
 
 fn opts(method: TieMethod) -> TieOptions {

@@ -99,13 +99,11 @@ fn channel_b(deg: f64, nu: f64, v: Var) -> SimpleSolver {
         deg,
     );
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
-    u.set_bc(&geom, "inlet", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))
-        .unwrap();
-    u.set_bc(&geom, "walls", Box::new(FixedValue::vector([0.0; 3])))
-        .unwrap();
-    u.set_bc(&geom, "outlet", Box::new(ZeroGradient)).unwrap();
+    u.set_bc(&geom, "inlet", FixedValue::vector([1.0, 0.0, 0.0])).unwrap();
+    u.set_bc(&geom, "walls", FixedValue::vector([0.0; 3])).unwrap();
+    u.set_bc(&geom, "outlet", ZeroGradient).unwrap();
     let mut p = ScalarField::uniform("p", &geom, 0.0);
-    p.set_bc(&geom, "outlet", Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(&geom, "outlet", FixedValue::scalar(0.0)).unwrap();
     let mut s = SimpleSolver::new(geom, u, p, settings(nu, v));
     s.reconstructed_correction = v.face_flux;
     s

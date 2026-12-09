@@ -5,8 +5,7 @@
 /// Construction E of ADR 0072 Amendment 4.
 fn construction_e() -> CGridOptions {
     CGridOptions {
-        radial_remap: true,
-        smoothing: true,
+        construction: Construction::Smoothed,
         ..CGridOptions::default()
     }
 }
@@ -113,7 +112,7 @@ fn spec_s() -> CGridSpec {
 }
 
 fn build(fan: &AxialFan, spec: &CGridSpec) -> CGridMesh {
-    build_cgrid_mesh_with(fan, spec, &construction_e()).unwrap_or_else(|e| panic!("{e:?}"))
+    build_cgrid_mesh(fan, spec, &construction_e()).unwrap_or_else(|e| panic!("{e:?}"))
 }
 
 fn rel(a: f64, b: f64) -> f64 {
@@ -565,7 +564,7 @@ fn q4a_prime(opts: &CGridOptions, tag: &str) -> Vec<f64> {
             include_blade: false,
             ..spec_s()
         };
-        let m = build_cgrid_mesh_with(&fan, &spec, opts)
+        let m = build_cgrid_mesh(&fan, &spec, opts)
             .unwrap_or_else(|err| panic!("Q4a' {tag} level ({nu}, {nc}, {nd}, {ns}, {nn}): {err:?}"));
         let er = rel(m.mesh.total_volume(), analytic);
         println!("Q4a' {tag} ({nu}, {nc}, {nd}, {ns}, {nn}): envelope rel error {er:.4e}");
@@ -700,7 +699,7 @@ fn run_scan(opts: &CGridOptions, tag: &str) -> (usize, usize, Vec<String>) {
     let list = scan_list();
     let (mut ok, mut fails) = (0, Vec::new());
     for (label, spec) in &list {
-        match build_cgrid_mesh_with(&blade_b(), spec, opts) {
+        match build_cgrid_mesh(&blade_b(), spec, opts) {
             Ok(m) => {
                 let valid = m.mesh.validate().is_ok() && m.mesh.cell_volumes().iter().all(|&v| v > 0.0);
                 let q = m.quality();

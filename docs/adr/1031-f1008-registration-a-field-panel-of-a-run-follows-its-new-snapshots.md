@@ -9,7 +9,7 @@ applied (each compiled). No test was run. Results go in addenda at the end; noth
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1008-field-panel-follows-run.md` ([the brief](briefs/f1008-field-panel-follows-run.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f1008-field-panel-follows-run`,
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f1008-field-panel-follows-run`,
 at the brief's commit 076c902e (`076c902e10bd636c334d4981136b98d981c35831`), the base of every comparison below. Scratch
 folder `E:/projects/cfd/w49i-work/f1008-field-panel-follows-run-scratch`.
 

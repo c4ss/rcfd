@@ -5,7 +5,9 @@
 
 use rcfd_core::vec3;
 use rcfd_fv::bc::FixedValue;
-use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
+use rcfd_fv::pimple::{
+    Algorithm, ConsistentCorrectors, OuterCriterion, PimpleSettings, PimpleSolver, PressureCorrector,
+};
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
 use rcfd_mesh::gen::{box_mesh, Grading};
 use std::f64::consts::PI;
@@ -26,10 +28,10 @@ fn solver(s: PimpleSettings) -> PimpleSolver {
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap());
     let mut u = VectorField::uniform("U", &geom, vec3::ZERO);
     for name in ["ymin", "ymax", "xmin"] {
-        u.set_bc(&geom, name, Box::new(FixedValue::vector(vec3::ZERO))).unwrap();
+        u.set_bc(&geom, name, FixedValue::vector(vec3::ZERO)).unwrap();
     }
     let mut p = ScalarField::uniform("p", &geom, 0.0);
-    p.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(&geom, "xmax", FixedValue::scalar(0.0)).unwrap();
     PimpleSolver::new(geom, u, p, s)
 }
 
@@ -39,8 +41,7 @@ fn run(mut fl: PimpleSolver, driven: bool) -> PimpleSolver {
         if driven {
             let g = fl.geom.clone();
             let v = (PI * k as f64 * DT).sin();
-            fl.u.set_bc(&g, "xmin", Box::new(FixedValue::vector([v, 0.0, 0.0])))
-                .unwrap();
+            fl.u.set_bc(&g, "xmin", FixedValue::vector([v, 0.0, 0.0])).unwrap();
         }
         fl.step(DT);
         assert!(fl.diverged.is_none(), "step {k} stopped");
@@ -50,9 +51,12 @@ fn run(mut fl: PimpleSolver, driven: bool) -> PimpleSolver {
 
 fn settings(n_outer: usize, tol: Option<f64>, consistent: bool) -> PimpleSettings {
     let mut s = PimpleSettings::piso(NU);
-    s.n_outer = n_outer;
-    s.outer_pressure_tolerance = tol;
-    s.consistent_correctors = consistent;
+    s.algorithm = outer_algorithm(n_outer);
+    s.outer_criterion = tol.map(|tolerance| OuterCriterion {
+        tolerance,
+        scale_window: None,
+    });
+    s.corrector = consistent_corrector(consistent);
     s
 }
 
@@ -103,5 +107,27 @@ fn e4_driven_flow_meets_before_the_cap() {
         assert!(r.met, "E4: met");
         assert!(r.used < 30, "E4: used {}", r.used);
         assert!(r.ratio <= 1e-2, "E4: ratio {}", r.ratio);
+    }
+}
+
+/// The PISO step (one outer iteration) or `n` unrelaxed outer iterations.
+fn outer_algorithm(n: usize) -> Algorithm {
+    if n == 1 {
+        Algorithm::Piso
+    } else {
+        Algorithm::Pimple {
+            n_outer: n,
+            alpha_u: 1.0,
+            alpha_p: 1.0,
+        }
+    }
+}
+
+/// The consistent correctors (`true`) or the standard ones.
+fn consistent_corrector(on: bool) -> PressureCorrector {
+    if on {
+        PressureCorrector::Consistent(ConsistentCorrectors::default())
+    } else {
+        PressureCorrector::Standard
     }
 }

@@ -1,13 +1,5 @@
-// F-890 (ADR 0787, amendment 3): holding the GPU process's main thread for a known time, to test that nothing on the
+// Holding the GPU process's main thread for a known time, to test that nothing on the
 // page's main thread waits for the GPU process meanwhile.
-//
-// The first use of a 2D canvas in a page makes Chromium create the renderer's shared GPU context by a synchronous call
-// to the GPU process, and the call is answered only when the task the GPU process's main thread is running has ended.
-// A test cannot choose what the Studio's own WebGPU work is doing at that moment, so this makes the state itself: a
-// WebGPU device of the test's own, and a compute pipeline whose shader is long enough that the GPU process takes at
-// least `minMs` to make it (a chain of arithmetic statements with a random constant, so no shader cache holds it; the
-// length is found by doubling). `startGpuHold` starts one such pipeline; an observer records when the element matching
-// `selector` enters the document, so the test can check that it did so while the hold was running.
 import type { Page } from '@playwright/test';
 
 export interface GpuHold {
@@ -78,7 +70,7 @@ export async function armGpuHold(page: Page, selector: string, minMs: number): P
       };
       (window as unknown as { __gpuHold: HoldState }).__gpuHold = state;
       const observer = new MutationObserver(() => {
-        if (document.querySelector(sel!) === null) return;
+        if (document.querySelector(sel) === null) return;
         observer.disconnect();
         state.seenAt = performance.now();
       });

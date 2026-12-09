@@ -1,7 +1,7 @@
-// The parameter schema of a Studio action (F-827): a small, typed description of each parameter that gives the action's
-// TypeScript parameter type, a JSON Schema for the command palette (F-831) and in-place help (G19), and the shape check
+// The parameter schema of a Studio action: a small, typed description of each parameter that gives the action's
+// TypeScript parameter type, a JSON Schema for the command palette and in-place help, and the shape check
 // the dispatcher runs before anything is sent. It checks shapes only (a string, an integer at least 1); what a value
-// means for a case is the engine's to decide (G2), which is why there is no case knowledge here.
+// means for a case is the engine's to decide, which is why there is no case knowledge here.
 //
 // Shared by the renderer, the main process and the tests: no Node or DOM types.
 
@@ -10,7 +10,7 @@ export type JsonValue = null | boolean | number | string | readonly JsonValue[] 
 export type JsonObject = { readonly [key: string]: JsonValue };
 
 interface Common {
-  /** One sentence for the palette and for help on the spot (G19). */
+  /** One sentence for the palette and for help on the spot. */
   readonly description: string;
   /** True when the parameter may be left out (the engine's default applies). */
   readonly optional?: boolean;
@@ -52,12 +52,22 @@ export type ParamsOf<P extends ParamsSpec> = { [K in RequiredKeys<P>]: ValueOf<P
 
 const isPlainObject = (v: unknown): v is Record<string, unknown> => {
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return false;
-  const proto = Object.getPrototypeOf(v);
+  const proto: unknown = Object.getPrototypeOf(v);
   return proto === Object.prototype || proto === null;
 };
 
+/** Whether `v` is a plain object of JSON values. */
+export const isJsonObject = (v: unknown): v is JsonObject => isPlainObject(v) && isJsonValue(v);
+
+/** `v` when it is a JSON value, else null. */
+const isJsonValue = (v: unknown): v is JsonValue => jsonValueProblem(v, '') === null;
+/** The members of `o` that are JSON values (an undefined member is left out). */
+export const jsonMembers = (o: Readonly<Record<string, unknown>>): JsonObject =>
+  Object.fromEntries(Object.entries(o).flatMap(([k, v]): [string, JsonValue][] => (isJsonValue(v) ? [[k, v]] : [])));
+export const jsonOrNull = (v: unknown): JsonValue => (isJsonValue(v) ? v : null);
+
 /** Null when `v` is made of JSON values only. */
-export function jsonValueProblem(v: unknown, where: string, depth = 0): string | null {
+function jsonValueProblem(v: unknown, where: string, depth = 0): string | null {
   if (depth > 64) return `${where} is nested deeper than 64`;
   if (v === null || typeof v === 'boolean' || typeof v === 'string') return null;
   if (typeof v === 'number') return Number.isFinite(v) ? null : `${where} is not a finite number`;
@@ -79,22 +89,28 @@ export function jsonValueProblem(v: unknown, where: string, depth = 0): string |
   return `${where} is not a JSON value`;
 }
 
+function stringProblem(name: string, spec: Extract<ParamSpec, { readonly type: 'session' | 'string' }>, v: unknown): string | null {
+  if (spec.type === 'session') return typeof v === 'string' && v.length > 0 ? null : `${name} must be a session id (a non-empty string)`;
+  if (typeof v !== 'string') return `${name} must be a string`;
+  return spec.enum && !spec.enum.includes(v) ? `${name} must be one of ${spec.enum.join(', ')}` : null;
+}
+
+function numberProblem(name: string, spec: Extract<ParamSpec, { readonly type: 'integer' | 'number' }>, v: unknown): string | null {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return `${name} must be a number`;
+  if (spec.type === 'integer' && !Number.isSafeInteger(v)) return `${name} must be an integer`;
+  if (spec.minimum !== undefined && v < spec.minimum) return `${name} must be at least ${spec.minimum}`;
+  if (spec.maximum !== undefined && v > spec.maximum) return `${name} must be at most ${spec.maximum}`;
+  return null;
+}
+
 function valueProblem(name: string, spec: ParamSpec, v: unknown): string | null {
   switch (spec.type) {
     case 'session':
-      return typeof v === 'string' && v.length > 0 ? null : `${name} must be a session id (a non-empty string)`;
     case 'string':
-      if (typeof v !== 'string') return `${name} must be a string`;
-      if (spec.enum && !spec.enum.includes(v)) return `${name} must be one of ${spec.enum.join(', ')}`;
-      return null;
+      return stringProblem(name, spec, v);
     case 'integer':
-    case 'number': {
-      if (typeof v !== 'number' || !Number.isFinite(v)) return `${name} must be a number`;
-      if (spec.type === 'integer' && !Number.isSafeInteger(v)) return `${name} must be an integer`;
-      if (spec.minimum !== undefined && v < spec.minimum) return `${name} must be at least ${spec.minimum}`;
-      if (spec.maximum !== undefined && v > spec.maximum) return `${name} must be at most ${spec.maximum}`;
-      return null;
-    }
+    case 'number':
+      return numberProblem(name, spec, v);
     case 'boolean':
       return typeof v === 'boolean' ? null : `${name} must be true or false`;
     case 'string-array':
@@ -105,6 +121,9 @@ function valueProblem(name: string, spec: ParamSpec, v: unknown): string | null 
       return jsonValueProblem(v, name);
   }
 }
+
+/** Whether `params` has the shape `spec` describes. */
+export const fitsParams = <P extends ParamsSpec>(spec: P, params: unknown): params is ParamsOf<P> => paramsProblem(spec, params) === null;
 
 /** Null when `params` has the shape `spec` describes: no unknown name, every required one, each of its kind. */
 export function paramsProblem(spec: ParamsSpec, params: unknown): string | null {
@@ -174,3 +193,5 @@ export function toJsonSchema(spec: ParamsSpec): JsonObject {
     .map(([k]) => k);
   return { type: 'object', properties, required, additionalProperties: false };
 }
+
+export type Availability = { readonly available: true } | { readonly available: false; readonly reason: string };

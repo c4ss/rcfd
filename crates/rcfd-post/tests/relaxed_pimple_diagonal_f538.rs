@@ -13,7 +13,7 @@ use rcfd_core::vec3::{self, Vec3};
 use rcfd_fv::bc::{FixedValue, Symmetry};
 use rcfd_fv::convection::ConvScheme;
 use rcfd_fv::cosim::{FlowWall, Fluid, InterfaceMap};
-use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
+use rcfd_fv::pimple::{Algorithm, PimpleSettings, PimpleSolver};
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
 use rcfd_mesh::gen::{box_mesh, Grading};
 use rcfd_mesh::motion::moved_mesh;
@@ -162,7 +162,9 @@ fn settings(relaxed: Option<f64>, corrected: bool) -> PimpleSettings {
     let mut s = match relaxed {
         Some(a) => {
             let mut s = PimpleSettings::pimple(nu(), 10);
-            s.alpha_u = a;
+            if let Algorithm::Pimple { alpha_u, .. } = &mut s.algorithm {
+                *alpha_u = a;
+            }
             s
         }
         None => PimpleSettings::piso(nu()),
@@ -183,13 +185,13 @@ fn flow(mesh0: &Mesh, points: Vec<Vec3>, s: PimpleSettings, walls: &[&str], slip
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap());
     let mut u = VectorField::uniform("U", &geom, vec3::ZERO);
     for name in slips {
-        u.set_bc(&geom, name, Box::new(Symmetry)).unwrap();
+        u.set_bc(&geom, name, Symmetry).unwrap();
     }
     for name in walls {
-        u.set_bc(&geom, name, Box::new(FixedValue::vector(vec3::ZERO))).unwrap();
+        u.set_bc(&geom, name, FixedValue::vector(vec3::ZERO)).unwrap();
     }
     let mut pr = ScalarField::uniform("p", &geom, 0.0);
-    pr.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+    pr.set_bc(&geom, "xmax", FixedValue::scalar(0.0)).unwrap();
     PimpleSolver::new(geom, u, pr, s)
 }
 

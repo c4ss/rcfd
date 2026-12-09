@@ -140,8 +140,7 @@ fn h4_conservation_against_the_solver_heat_flow() {
             ]
         })
         .collect();
-    t.set_bc(&g, "outer", Box::new(FixedValue(Profile::PerFace(vals))))
-        .unwrap();
+    t.set_bc(&g, "outer", FixedValue(Profile::PerFace(vals))).unwrap();
     let k = 0.6;
     let solver = conductive_heat_flow(&g, "outer", &t, k).unwrap();
     let q = wall_heat_flux(&g, "outer", &t, k).unwrap();

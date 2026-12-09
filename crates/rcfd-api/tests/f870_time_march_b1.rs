@@ -10,6 +10,7 @@
 use rcfd_api::case::Case;
 use rcfd_api::sim::Simulation;
 use rcfd_core::vec3::Vec3;
+use rcfd_fv::pimple::OuterCriterion;
 use rcfd_mesh::Mesh;
 use std::f64::consts::PI;
 use std::fmt::Write as _;
@@ -737,7 +738,10 @@ fn run_march(label: &str, dt: f64, steps: usize, samples: &[usize]) -> (Vec<Row>
     assert_eq!(sim.geom.mesh.n_cells(), CELLS);
     {
         let s = &mut sim.pimple_solver_mut().expect("pimple").settings;
-        s.outer_pressure_tolerance = Some(-1.0);
+        s.outer_criterion = Some(OuterCriterion {
+            tolerance: -1.0,
+            scale_window: None,
+        });
         s.outer_velocity_record = true;
         s.alpha_free_face_flux = true;
         s.outer_frozen_limiter = true;

@@ -8,7 +8,7 @@ nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f732-backtracking-catchers.md` ([the brief](briefs/f732-backtracking-catchers.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f732-backtracking-catchers`, at
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f732-backtracking-catchers`, at
 the brief's commit 094bc854 (equal to `origin/main` when this was written). Scratch folder
 `E:/projects/cfd/w49i-work/f732-backtracking-catchers-scratch`, with `CARGO_TARGET_DIR` its `target` and
 `CARGO_BUILD_JOBS=8`. This is a further registration of roadmap item F-732 under rule 13; its parent is
@@ -53,7 +53,7 @@ Incompatible Hex8 in `internal_force_field` and `force_and_tangent`, lines 1036 
 `crates/rcfd-fem/src/model.rs` (the flags and `incompatible_mode_update`, lines 1060 to 1115); ADR 0655's diff of commit
 5ae69e54 for those files; ADR 0655's mutation script `w49i-work/f732-scratch/mutate.py` (its exact texts of MB1 to MB5);
 the head of an existing committed patch (`crates/rcfd-fem/tests/si_eas_hg5.mutation.patch`) for the form; the rows of
-[the tolerance table](../process/tolerances.md); the roadmap entry of F-732 (by a script). No source outside the
+the tolerance table; the roadmap entry of F-732 (by a script). No source outside the
 repository; no vendor's.
 
 **Main against what ADR 0655 measured.** ADR 0655's registered run was on its test commit 5ae69e54 and its met rows on

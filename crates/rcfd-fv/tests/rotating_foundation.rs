@@ -45,18 +45,10 @@ fn sector_run(n_theta: usize, n_r: usize, omega_f: f64, max_iter: usize) -> Sect
             .map(|f| [-w * cf[f][1], w * cf[f][0], 0.0])
             .collect::<Vec<_>>()
     };
-    u.set_bc(
-        &geom,
-        "inner",
-        Box::new(FixedValue(Profile::PerFace(wall("inner", W_I)))),
-    )
-    .unwrap();
-    u.set_bc(
-        &geom,
-        "outer",
-        Box::new(FixedValue(Profile::PerFace(wall("outer", 0.0)))),
-    )
-    .unwrap();
+    u.set_bc(&geom, "inner", FixedValue(Profile::PerFace(wall("inner", W_I))))
+        .unwrap();
+    u.set_bc(&geom, "outer", FixedValue(Profile::PerFace(wall("outer", 0.0))))
+        .unwrap();
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut s = SimpleSettings::new(NU, Coupling::Simplec);
     s.alpha_u = 0.8;
@@ -169,9 +161,8 @@ fn ekman(n: usize, du_criterion: bool) -> (f64, f64, bool, rcfd_fv::simple::Iter
     }
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap());
     let mut u = VectorField::uniform("U", &geom, [EK_UG, 0.0, 0.0]);
-    u.set_bc(&geom, "ymin", Box::new(FixedValue::vector([0.0; 3]))).unwrap();
-    u.set_bc(&geom, "ymax", Box::new(FixedValue::vector([EK_UG, 0.0, 0.0])))
-        .unwrap();
+    u.set_bc(&geom, "ymin", FixedValue::vector([0.0; 3])).unwrap();
+    u.set_bc(&geom, "ymax", FixedValue::vector([EK_UG, 0.0, 0.0])).unwrap();
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut s = SimpleSettings::new(EK_NU, Coupling::Simplec);
     s.alpha_u = 0.8;

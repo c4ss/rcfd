@@ -1,23 +1,7 @@
-// F-816 (G8): the keyboard and assistive-technology pass over every built surface of the packaged Studio, against the
+// The keyboard and assistive-technology pass over every built surface of the packaged Studio, against the
 // real engine (rcfd serve, rcfd-mcp, the fake claude of Use with Claude Code), at 1440 by 900. Every surface is reached
 // and operated with the keyboard alone (Tab, Shift+Tab, the arrow keys, Enter, Space, Escape and the Studio's
 // shortcuts); the folder dialog is the only thing stubbed, as the other e2e tests do. On each surface:
-//
-// - the Tab walk goes round the whole window and comes back to where it started (no trap); Shift+Tab goes round the
-//   same stops in the opposite order;
-// - every stop shows a focus indicator on the screen (an outline, shadow or border it has only while focused; no colour
-//   or contrast rule, by the maintainer's decision of 2026-11-16);
-// - every interactive element of the surface is a Tab stop or a member of a composite that is one, and the arrow keys
-//   reach every member of each composite;
-// - no element has a click or pointer handler that no key reaches;
-// - every node of Chromium's accessibility tree with an interactive role has a name, and every Tab stop has a role;
-// - a dialog (the command palette, the provenance popover, a select's list, the decision panel) keeps the focus inside
-//   while open, closes on Escape and gives the focus back to what opened it.
-//
-// The reduced-motion and colour-alone checks are the last tests of the file. Screenshots of focus states go to
-// test-results-visual/f816/, with report.json (every stop and finding) for the maintainer's view-and-report (G13).
-//
-// Needs rcfd and rcfd-mcp (tests/support/rcfd.ts, tests/support/project.ts); without them the tests are skipped.
 import { expect, test, type CDPSession, type Locator, type Page } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
@@ -66,7 +50,7 @@ interface SurfaceReport {
   indicators: Record<string, number>;
 }
 const report: Record<string, SurfaceReport | Record<string, unknown>> = {};
-/** axe-core on each surface (F-816, the maintainer's word of 2026-11-17): serious and critical violations fail. */
+/** axe-core on each surface: serious and critical violations fail. */
 const axeReport: Record<string, AxeReport> = {};
 const checkedComposites = new Set<string>();
 
@@ -142,7 +126,7 @@ const seenUnnamed = new Set<string>();
  * names and roles. `root` is the surface's root element; the walk covers the whole window (the header band, the
  * footer), the reach is held for the surface.
  */
-async function surface(id: string, root: string, opts: { exclude?: string[]; modal?: boolean; composites?: boolean } = {}): Promise<SurfaceReport> {
+async function surface(id: string, root: string, opts: { exclude?: string[]; modal?: boolean; composites?: boolean | undefined } = {}): Promise<SurfaceReport> {
   await page.mouse.move(1439, 899);
   await expect(page.locator(root).first()).toBeVisible();
   // axe-core on the whole window as this surface shows it, before the walk moves the focus
@@ -284,7 +268,7 @@ test('the project home of an open project, and Use with Claude Code opened from 
   await expect(page.getByRole('heading', { level: 1, name: /Quick start/ })).toBeVisible({ timeout: 30_000 });
   await expect(page.locator('.ph-group[data-group="runs"] tr[data-run]').first()).toBeVisible({ timeout: 20_000 });
   await surface('home-open', '.ph-page');
-  // ADR 0801 Addendum 23: the registration panel under the band, from its icon by keys; Escape closes it
+  // The registration panel under the band, from its icon by keys; Escape closes it
   const icon = page.getByRole('button', { name: 'Use with Claude Code' });
   await tabTo(icon);
   await page.keyboard.press('Enter');
@@ -297,7 +281,7 @@ test('the project home of an open project, and Use with Claude Code opened from 
 });
 
 test('the Runs view, a run selected from the keyboard, and the provenance popover of its step count', async () => {
-  // ADR 0808 Addendum 7: the state this case starts from, made explicit. The run workspace selects the newest run when
+  // The state this case starts from, made explicit. The run workspace selects the newest run when
   // nothing is selected; on the base tree the previous case's walk of the project tabs showed it for long enough only
   // when its code loaded in time. The case shows it from the keyboard and waits for that selection.
   const views = page.getByRole('tablist', { name: 'Project views' });
@@ -339,7 +323,7 @@ test('the run workspace on a converged run, the field view’s keys, its derived
   await surface('workspace', '.ws', { exclude: ['.fv-derived', '.wk'] });
   await surface('derived-controls', '.fv-derived');
 
-  // the run bands' names (F-816): one Tab stop, the arrows between them, Enter selects
+  // the run bands' names: one Tab stop, the arrows between them, Enter selects
   const names = page.getByRole('toolbar', { name: /^Run bands of / });
   await tabTo(names);
   await arrowTo(names.locator(`[data-band="${RE400}"]`), 'ArrowDown');
@@ -425,7 +409,7 @@ test('case settings from the palette, a session from the engine’s defaults, an
 // ---- reduced motion ---------------------------------------------------------------------------------------------------
 
 test('reduced motion: no CSS animation or transition runs, Play steps at most twice a second, the camera moves at once', async () => {
-  // ADR 0808 Addendum 5 (S1): the step the retired first-path case gave this case, without its surface: the home, and
+  // (S1): the step the retired first-path case gave this case, without its surface: the home, and
   // the empty project opened from it
   await page.keyboard.press('Control+1');
   await expect(page.getByRole('heading', { level: 1, name: /Quick start/ })).toBeVisible({ timeout: 20_000 });
@@ -633,7 +617,7 @@ test('every surface was walked', () => {
   // axe-core ran on every walked surface: home, case editor, runs, run workspace, compare, provenance, the palette and
   // the decision panel among them
   expect(Object.keys(axeReport).sort()).toEqual(walked.sort());
-  // F-816 (the maintainer, 2026-11-17): a readers-only h1 on the run workspace, compare, the case editor and undo
+  // A readers-only h1 on the run workspace, compare, the case editor and undo
   for (const id of ['workspace', 'compare', 'case-editor', 'undo']) {
     expect(axeReport[id]!.other.map((f) => f.rule), id).not.toContain('page-has-heading-one');
   }

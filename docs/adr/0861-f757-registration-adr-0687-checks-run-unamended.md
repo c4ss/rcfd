@@ -7,7 +7,7 @@ end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f757-coupled-ddt-unamended.md` ([the brief](briefs/f757-coupled-ddt-unamended.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 5. Branch `f757-coupled-ddt-unamended`,
+`docs/process/agent-rules.md` (the rules), version 5. Branch `f757-coupled-ddt-unamended`,
 at the brief's commit 44dfba15 (equal to `origin/main` when this was written). Scratch folder
 `E:/projects/cfd/w49i-work/f757-coupled-ddt-unamended-scratch`. This is a further registration of roadmap item F-757; its
 parent is [ADR 0687](0687-f757-registration-rhie-chow-ddt-correction-on-coupled-faces-in-the-fractional-step-and-with-bdf2.md),
@@ -43,7 +43,7 @@ and their defaults 1208 to 1210; `bc_extrapolated`, lines 2171 to 2184, 2208 to 
 `coupled_ddt_defect`, lines 3729 to 3790; `ddt_history_weights`, 3794 to 3800); the test
 `fractional_channel_with_body_force_against_the_twin` of `crates/rcfd-fv/tests/fractional_body_force_f771.rs` (lines 186
 to 366, F-771, [ADR 0691](0691-f771-registration-body-force-in-the-fractional-step.md)) and the roadmap entry of F-771 (by
-a script), for question Q2; [the tolerance table](../process/tolerances.md); `verify_patch` of `scripts/push_main.py`;
+a script), for question Q2; the tolerance table; `verify_patch` of `scripts/push_main.py`;
 the head of `scripts/fmt_check.py`; the list of committed `*.mutation.patch` files under `crates/rcfd-fv/tests/` (three,
 none for this test file). [ADR 0672](0672-f752-registration-pressure-part-of-the-non-orthogonal-correction-on-coupled-faces.md)
 and [ADR 0675](0675-f754-registration-rhie-chow-ddt-correction-on-coupled-faces.md) were not read again: ADR 0687 restates

@@ -45,11 +45,7 @@ fn merge(a: &Value, b: &Value) -> Value {
 fn case_of(seed: &Value) -> Case {
     let tree = SettingsTree::from_json(rcfd_api::schema::case_schema(), seed)
         .unwrap_or_else(|e| panic!("seed {seed} is not valid settings: {e}"));
-    Case {
-        tree,
-        base_dir: PathBuf::from("."),
-        sandbox: None,
-    }
+    Case::with_tree(tree).expect("the seed reads")
 }
 
 /// The enforcing function of a condition (a private helper is reached through its module's `check`).
@@ -981,7 +977,7 @@ fn compare(reg: &FeatureRegistry, s: &Seed) -> (usize, String) {
     let mut detail = Vec::new();
     for (name, seed) in [("violating", &s.fire), ("holding", &s.hold)] {
         let case = case_of(seed);
-        let settings = case.tree.to_json();
+        let settings = case.tree().to_json();
         let on = FeatureRegistry::is_on(f, &settings);
         let reg_fires = on && registry_fires(f, kind, c, &settings);
         let refuses = enforcing(&c.enforced_by, &case)
@@ -1117,7 +1113,7 @@ fn flow_cases() -> Vec<(PathBuf, String, bool, Value)> {
             Case::parse_json_in(&text, &dir)
         };
         if let Ok(c) = parsed {
-            out.push((p, text, toml, c.tree.to_json()));
+            out.push((p, text, toml, c.tree().to_json()));
         }
     }
     out

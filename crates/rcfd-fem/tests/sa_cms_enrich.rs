@@ -3,13 +3,15 @@
 //! registered limits (and Amendment 1); every measured number is printed. Every aggregated error is required finite before it
 //! is compared.
 
-use rcfd_fem::assemble::stiffness_with;
+mod common;
+use common::same_bits;
+use rcfd_fem::assemble::stiffness;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::cms::{self, reduce, Assembly, CmsOptions, ReducedPart};
 use rcfd_fem::harmonic::HarmonicLoad;
 use rcfd_fem::harmonic_direct::{DirectHarmonic, DirectHarmonicOptions, LossFactor};
 use rcfd_fem::loads::nodal_load_vector;
-use rcfd_fem::mass::consistent_with;
+use rcfd_fem::mass::consistent;
 use rcfd_fem::modal::{modal_analysis, ModalOptions};
 use rcfd_fem::solve::{solve_static, StaticOptions};
 use rcfd_fem::{Constraint, Load, Material, SolidMesh, SolidModel};
@@ -212,10 +214,6 @@ fn max_abs(v: &[f64]) -> f64 {
     v.iter().fold(0.0f64, |s, x| s.max(x.abs()))
 }
 
-fn same_bits(a: &[f64], b: &[f64]) -> bool {
-    a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.to_bits() == y.to_bits())
-}
-
 /// Half the lowest omitted fixed-interface frequency of the parts of `asm`.
 fn half_of(asm: &Assembly) -> f64 {
     0.5 * asm
@@ -386,8 +384,8 @@ struct Interior {
 
 impl Interior {
     fn of(model: &SolidModel, p: &ReducedPart) -> Interior {
-        let k = stiffness_with(model, Some(1)).unwrap();
-        let m = consistent_with(model, Some(1)).unwrap();
+        let k = stiffness(model, Some(1)).unwrap();
+        let m = consistent(model, Some(1)).unwrap();
         let ii = interior_equations(model, p);
         let dofs = model.dof_map();
         let bb: Vec<usize> = p

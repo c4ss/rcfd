@@ -1,26 +1,23 @@
 // Finding and starting the real `rcfd` binary for the tests that use the service itself. Built by
-// `cargo build --release -p rcfd-cli`; looked for in RCFD_BIN, then where the Studio itself finds the engine of its
-// checkout (checkoutRelease of src/main/engine/locate.ts: $CARGO_TARGET_DIR/release, else <repo>/target/release), then
-// target/release of any folder above the app (a git worktree inside the main checkout can share its target folder).
+// `cargo build --release -p rcfd-cli`; looked for in RCFD_BIN, else where the Studio itself finds the engine of its
+// checkout (checkoutRelease of src/main/engine/locate.ts: $CARGO_TARGET_DIR/release, else <repo>/target/release). Only
+// this checkout's target folder: a stale binary of an enclosing checkout must never be picked up.
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkoutRelease } from '../../src/main/engine/locate.js';
 
-const exe = process.platform === 'win32' ? 'rcfd.exe' : 'rcfd';
 export const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
-export function findRcfd(): string | null {
-  const candidates: string[] = [];
-  if (process.env['RCFD_BIN']) candidates.push(process.env['RCFD_BIN']);
-  candidates.push(path.join(checkoutRelease(process.env, appRoot), exe));
-  for (let dir = appRoot; ; dir = path.dirname(dir)) {
-    candidates.push(path.join(dir, 'target', 'release', exe));
-    if (path.dirname(dir) === dir) break;
-  }
-  return candidates.find((c) => existsSync(c)) ?? null;
+/** `name` (no extension) from the variable `envVar`, else this checkout's release folder (`sub`: e.g. `examples`). */
+export function findEngineBin(name: string, envVar: string, sub = ''): string | null {
+  const exe = process.platform === 'win32' ? `${name}.exe` : name;
+  const candidates = [process.env[envVar], path.join(checkoutRelease(process.env, appRoot), sub, exe)];
+  return candidates.find((c): c is string => c !== undefined && c !== '' && existsSync(c)) ?? null;
 }
+
+export const findRcfd = (): string | null => findEngineBin('rcfd', 'RCFD_BIN');
 
 export const NO_RCFD =
   'the rcfd binary was not found: build it with `cargo build --release -p rcfd-cli`, or set RCFD_BIN to its path';
@@ -41,7 +38,7 @@ export function startRcfd(rcfd: string, port = 0, extra: string[] = []): Promise
       out += d.toString('utf8');
       const m = /listening on 127\.0\.0\.1:(\d+)/.exec(out);
       if (m) {
-        child.stdout!.off('data', onData);
+        child.stdout.off('data', onData);
         resolve({
           child,
           port: Number(m[1]),
@@ -50,8 +47,8 @@ export function startRcfd(rcfd: string, port = 0, extra: string[] = []): Promise
         });
       }
     };
-    child.stdout!.on('data', onData);
-    child.stderr!.on('data', (d: Buffer) => (out += d.toString('utf8')));
+    child.stdout.on('data', onData);
+    child.stderr.on('data', (d: Buffer) => (out += d.toString('utf8')));
     child.once('error', reject);
     child.once('exit', (code) => reject(new Error(`rcfd serve ended with ${code}: ${out}`)));
   });
@@ -97,7 +94,7 @@ export function alive(pid: number): boolean {
   } catch (e) {
     return (e as NodeJS.ErrnoException).code === 'EPERM';
   }
-  // ADR 0804: on Linux a process that has ended but is not yet reaped (state Z of /proc/<pid>/stat) still answers signal 0
+  // On Linux a process that has ended but is not yet reaped (state Z of /proc/<pid>/stat) still answers signal 0
   if (process.platform === 'linux') {
     try {
       const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
@@ -109,7 +106,7 @@ export function alive(pid: number): boolean {
   return true;
 }
 
-/** A lid-driven box case (the case of ADR 0350's spike, written here): `n` cells per direction. */
+/** A lid-driven box case: `n` cells per direction. */
 export function boxToml(n: [number, number, number]): string {
   const walls = ['xmin', 'xmax', 'ymin', 'zmin', 'zmax'].map((p) => `[boundaries.${p}]\nvelocity = "fixed"\n`).join('');
   return `title = "F-803 lid-driven box"

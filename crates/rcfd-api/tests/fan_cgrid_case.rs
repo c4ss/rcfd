@@ -5,7 +5,7 @@
 //! performance validation.
 
 use rcfd_api::case::Case;
-use rcfd_api::rules::{check_case, has_errors, mesh_context, Severity};
+use rcfd_api::rules::{check_case, has_errors, Severity};
 use rcfd_api::sim::{build_mesh, Simulation};
 use rcfd_fv::FvGeometry;
 use rcfd_mesh::quality::check_mesh;
@@ -148,7 +148,7 @@ fn r1_rules_raise_no_error_on_the_example_case() {
     let case = Case::parse_toml(text).unwrap_or_else(|e| panic!("{e:?}"));
     let mesh = build_mesh(&case).unwrap_or_else(|e| panic!("{e:?}"));
     let q = check_mesh(&mesh);
-    let rules = check_case(&case, Some(&mesh_context(&q)));
+    let rules = check_case(&case, Some(&q));
     println!(
         "R1 {} cells; mesh check ok {}; non-orthogonality max {:.2} deg; {} rule findings",
         q.n_cells,

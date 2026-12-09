@@ -12,7 +12,6 @@ import {
   TRASH_OPS,
   type CreateWhere,
   type ProjectError,
-  type ProjectPortMessage,
   type ProjectReply,
   type ProjectRequest,
   type ProjectState,
@@ -23,18 +22,15 @@ import {
 import { NO_PLAN, type RunnerChoice, type RunnerPlan } from '../../shared/runner-lifetime.js';
 import { HomeRefusal } from './home.js';
 import { isSiteName, LOCAL, SITE_OPS, type SiteOp } from '../../shared/sites.js';
+import { isId, isPlainObject, type PartPort } from '../port.js';
+import { isOneOf, type Obj } from '../../shared/json.js';
+import { errorText } from '../errors.js';
+import type { PortMessage } from '../../shared/ipc.js';
 
 export const MAX_PATH_CHARS = 4096;
 
-export interface ProjectPortLike {
-  postMessage(message: ProjectPortMessage): void;
-  onMessage(listener: (data: unknown) => void): void;
-  onClose(listener: () => void): void;
-  close(): void;
-}
-
 /** The part of ProjectHome the bridge uses. */
-export interface BridgeHome {
+interface BridgeHome {
   readonly state: ProjectState;
   onState(listener: (s: ProjectState) => void): () => void;
   pick(): Promise<unknown>;
@@ -46,26 +42,26 @@ export interface BridgeHome {
   /** What a close means for the open project's runner (optional so that a home without it answers NO_PLAN). */
   runnerPlan?(): Promise<RunnerPlan>;
   dismiss(): void;
-  /** F-807: a run-control action (the home answers it; optional so that a home without run control refuses it). */
+  /** A run-control action (the home answers it; optional so that a home without run control refuses it). */
   action?(id: string, params: Readonly<Record<string, unknown>>): Promise<RunActionResult>;
-  /** F-832: cancels the opening that is going; true when there was one. */
+  /** Cancels the opening that is going; true when there was one. */
   cancelOpen?(): boolean;
-  /** F-835: makes a project with the engine and opens it (optional so that a home without it refuses it). */
+  /** Makes a project with the engine and opens it (optional so that a home without it refuses it). */
   create?(where: CreateWhere): Promise<unknown>;
-  /** ADR 0736: a trash operation of the engine on the open project (optional so that a home without it refuses it). */
+  /** A trash operation of the engine on the open project (optional so that a home without it refuses it). */
   trash?(what: TrashWhat, params: Readonly<Record<string, unknown>>): Promise<TrashOutcome>;
-  /** F-848: the user's run sites (optional so that a home without it answers that there are none). */
+  /** The user's run sites (optional so that a home without it answers that there are none). */
   sites?(what: SiteOp, name?: string): Promise<unknown>;
 }
 
-/** ADR 0801 Addendum 23: Claude Code's registration and launch (src/main/claudecode/register.ts). */
-export interface BridgeClaudeCode {
+/** Claude Code's registration and launch (src/main/claudecode/register.ts). */
+interface BridgeClaudeCode {
   do(what: ClaudeCodeWhat): Promise<unknown>;
 }
 
-/** F-807: the longest action id the port accepts, and the most bytes of an action's parameters as JSON. */
-export const MAX_ACTION_CHARS = 64;
-export const MAX_ACTION_PARAMS_BYTES = 64 * 1024;
+/** The longest action id the port accepts, and the most bytes of an action's parameters as JSON. */
+const MAX_ACTION_CHARS = 64;
+const MAX_ACTION_PARAMS_BYTES = 64 * 1024;
 
 /** Null when `v` is a plain object of JSON values (no functions, no class instances, nothing nested deeper than 8). */
 function jsonObjectProblem(v: unknown, depth = 0): string | null {
@@ -89,101 +85,120 @@ function jsonObjectProblem(v: unknown, depth = 0): string | null {
   return 'not a JSON value';
 }
 
-const isPlainObject = (v: unknown): v is Record<string, unknown> => {
-  if (typeof v !== 'object' || v === null || Array.isArray(v)) return false;
-  const proto = Object.getPrototypeOf(v);
-  return proto === Object.prototype || proto === null;
-};
-
-const isId = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0;
-
-export type ParsedProject =
+type ParsedProject =
   | { readonly ok: true; readonly request: ProjectRequest }
   | { readonly ok: false; readonly id: number | null; readonly error: ProjectError };
+
+/** The operations without arguments. */
+const NO_ARGS = ['state', 'pick', 'runnerPlan', 'refresh', 'dismiss', 'cancel'] as const;
+
+const isTrashWhat = (v: unknown): v is TrashWhat => typeof v === 'string' && Object.hasOwn(TRASH_OPS, v);
+
+/** The parameters of an action or a trash operation: a plain object of JSON values of bounded size, or why not. */
+function parseParams(op: 'action' | 'trash', params: unknown): Obj | string {
+  if (!isPlainObject(params)) return `${op}: params must be a plain object`;
+  const problem = jsonObjectProblem(params);
+  if (problem) return `${op}: params: ${problem}`;
+  if (JSON.stringify(params).length > MAX_ACTION_PARAMS_BYTES) return `${op}: params are larger than ${MAX_ACTION_PARAMS_BYTES} bytes`;
+  return params;
+}
+
+function parseClose(raw: Obj, id: number, keys: string): ProjectRequest | string {
+  if (keys === 'id,op') return { op: 'close', id };
+  const runs = raw['runs'];
+  if (keys !== 'id,op,runs' || (runs !== 'stop' && runs !== 'keep')) return "close: takes nothing, or runs: 'stop' or 'keep'";
+  return { op: 'close', id, runs };
+}
+
+function parsePath(op: 'open' | 'forget', raw: Obj, id: number, keys: string): ProjectRequest | string {
+  if (keys !== 'id,op,path') return `${op}: takes exactly a path`;
+  const path = raw['path'];
+  if (typeof path !== 'string' || path.length === 0 || path.length > MAX_PATH_CHARS || path.includes('\0')) {
+    return `${op}: the path must be a non-empty string of at most ${MAX_PATH_CHARS} characters`;
+  }
+  return { op, id, path };
+}
+
+function parseAction(raw: Obj, id: number, keys: string): ProjectRequest | string {
+  if (keys !== 'action,id,op,params') return 'action: takes exactly an action and its params';
+  const action = raw['action'];
+  if (typeof action !== 'string' || !/^[a-z]+(\.[a-z_]+)+$/.test(action) || action.length > MAX_ACTION_CHARS) {
+    return `action: the action must be an action id of at most ${MAX_ACTION_CHARS} characters`;
+  }
+  const params = parseParams('action', raw['params']);
+  return typeof params === 'string' ? params : { op: 'action', id, action, params };
+}
+
+function parseTrash(raw: Obj, id: number, keys: string): ProjectRequest | string {
+  if (keys !== 'id,op,params,what') return 'trash: takes exactly what and its params';
+  const what = raw['what'];
+  if (!isTrashWhat(what)) return `trash: what must be one of ${Object.keys(TRASH_OPS).join(', ')}`;
+  const params = parseParams('trash', raw['params']);
+  return typeof params === 'string' ? params : { op: 'trash', id, what, params };
+}
+
+function parseSites(raw: Obj, id: number, keys: string): ProjectRequest | string {
+  const { what, name } = raw;
+  if (!isOneOf(SITE_OPS, what)) return `sites: what must be one of ${SITE_OPS.join(', ')}`;
+  if (what === 'check' || what === 'confirm') {
+    if (keys !== 'id,name,op,what') return `sites: ${what} takes exactly what and a site name`;
+    if (!isSiteName(name) || name === LOCAL) return `sites: ${what}: the name must be a site name (letters, digits, _ and -, at most 64)`;
+    return { op: 'sites', id, what, name };
+  }
+  return keys === 'id,op,what' ? { op: 'sites', id, what } : `sites: ${what} takes exactly what`;
+}
+
+function parseOp(raw: Obj, id: number): ProjectRequest | string {
+  const op = raw['op'];
+  const keys = Object.keys(raw).sort().join(',');
+  if (isOneOf(NO_ARGS, op)) return keys === 'id,op' ? { op, id } : `${op}: takes no arguments`;
+  switch (op) {
+    case 'close':
+      return parseClose(raw, id, keys);
+    case 'open':
+    case 'forget':
+      return parsePath(op, raw, id, keys);
+    case 'create': {
+      if (keys !== 'id,op,where') return 'create: takes exactly where';
+      const where = raw['where'];
+      return isOneOf(CREATE_WHERE, where) ? { op, id, where } : `create: where must be one of ${CREATE_WHERE.join(', ')}`;
+    }
+    case 'action':
+      return parseAction(raw, id, keys);
+    case 'trash':
+      return parseTrash(raw, id, keys);
+    case 'claudeCode': {
+      if (keys !== 'id,op,what') return 'claudeCode: takes exactly what';
+      const what = raw['what'];
+      return isOneOf(CLAUDE_CODE_OPS, what) ? { op, id, what } : `claudeCode: what must be one of ${CLAUDE_CODE_OPS.join(', ')}`;
+    }
+    case 'sites':
+      return parseSites(raw, id, keys);
+    default:
+      return `unknown op '${String(op).slice(0, 40)}'`;
+  }
+}
 
 /** Checks one message from the port. Anything not exactly a ProjectRequest is refused, with the reason. */
 export function parseProjectRequest(raw: unknown): ParsedProject {
   if (!isPlainObject(raw)) return { ok: false, id: null, error: { code: 'bad_request', message: 'a request is a plain object' } };
   const id = isId(raw['id']) ? raw['id'] : null;
-  const bad = (message: string): ParsedProject => ({ ok: false, id, error: { code: 'bad_request', message } });
-  if (id === null) return bad("'id' must be a non-negative integer");
-  const op = raw['op'];
-  const keys = Object.keys(raw).sort().join(',');
-  switch (op) {
-    case 'close': {
-      if (keys === 'id,op') return { ok: true, request: { op, id } };
-      const runs = raw['runs'];
-      if (keys !== 'id,op,runs' || (runs !== 'stop' && runs !== 'keep')) return bad("close: takes nothing, or runs: 'stop' or 'keep'");
-      return { ok: true, request: { op, id, runs } };
-    }
-    case 'state':
-    case 'pick':
-    case 'runnerPlan':
-    case 'refresh':
-    case 'dismiss':
-    case 'cancel':
-      if (keys !== 'id,op') return bad(`${op}: takes no arguments`);
-      return { ok: true, request: { op, id } };
-    case 'open':
-    case 'forget': {
-      if (keys !== 'id,op,path') return bad(`${op}: takes exactly a path`);
-      const path = raw['path'];
-      if (typeof path !== 'string' || path.length === 0 || path.length > MAX_PATH_CHARS || path.includes('\0')) {
-        return bad(`${op}: the path must be a non-empty string of at most ${MAX_PATH_CHARS} characters`);
-      }
-      return { ok: true, request: { op, id, path } };
-    }
-    case 'create': {
-      if (keys !== 'id,op,where') return bad('create: takes exactly where');
-      const where = raw['where'];
-      if (typeof where !== 'string' || !(CREATE_WHERE as readonly string[]).includes(where)) return bad(`create: where must be one of ${CREATE_WHERE.join(', ')}`);
-      return { ok: true, request: { op, id, where: where as CreateWhere } };
-    }
-    case 'action': {
-      if (keys !== 'action,id,op,params') return bad('action: takes exactly an action and its params');
-      const action = raw['action'];
-      const params = raw['params'];
-      if (typeof action !== 'string' || !/^[a-z]+(\.[a-z_]+)+$/.test(action) || action.length > MAX_ACTION_CHARS) {
-        return bad(`action: the action must be an action id of at most ${MAX_ACTION_CHARS} characters`);
-      }
-      if (!isPlainObject(params)) return bad('action: params must be a plain object');
-      const problem = jsonObjectProblem(params);
-      if (problem) return bad(`action: params: ${problem}`);
-      if (JSON.stringify(params).length > MAX_ACTION_PARAMS_BYTES) return bad(`action: params are larger than ${MAX_ACTION_PARAMS_BYTES} bytes`);
-      return { ok: true, request: { op, id, action, params } };
-    }
-    case 'trash': {
-      if (keys !== 'id,op,params,what') return bad('trash: takes exactly what and its params');
-      const what = raw['what'];
-      const params = raw['params'];
-      if (typeof what !== 'string' || !Object.hasOwn(TRASH_OPS, what)) return bad(`trash: what must be one of ${Object.keys(TRASH_OPS).join(', ')}`);
-      if (!isPlainObject(params)) return bad('trash: params must be a plain object');
-      const problem = jsonObjectProblem(params);
-      if (problem) return bad(`trash: params: ${problem}`);
-      if (JSON.stringify(params).length > MAX_ACTION_PARAMS_BYTES) return bad(`trash: params are larger than ${MAX_ACTION_PARAMS_BYTES} bytes`);
-      return { ok: true, request: { op, id, what: what as TrashWhat, params } };
-    }
-    case 'claudeCode': {
-      if (keys !== 'id,op,what') return bad('claudeCode: takes exactly what');
-      const what = raw['what'];
-      if (typeof what !== 'string' || !(CLAUDE_CODE_OPS as readonly string[]).includes(what)) return bad(`claudeCode: what must be one of ${CLAUDE_CODE_OPS.join(', ')}`);
-      return { ok: true, request: { op, id, what: what as ClaudeCodeWhat } };
-    }
-    case 'sites': {
-      const what = raw['what'];
-      if (typeof what !== 'string' || !(SITE_OPS as readonly string[]).includes(what)) return bad(`sites: what must be one of ${SITE_OPS.join(', ')}`);
-      if (what === 'check' || what === 'confirm') {
-        const name = raw['name'];
-        if (keys !== 'id,name,op,what') return bad(`sites: ${what} takes exactly what and a site name`);
-        if (!isSiteName(name) || name === LOCAL) return bad(`sites: ${what}: the name must be a site name (letters, digits, _ and -, at most 64)`);
-        return { ok: true, request: { op, id, what, name } };
-      }
-      if (keys !== 'id,op,what') return bad(`sites: ${what} takes exactly what`);
-      return { ok: true, request: { op, id, what: what as SiteOp } };
-    }
-    default:
-      return bad(`unknown op '${String(op).slice(0, 40)}'`);
-  }
+  if (id === null) return { ok: false, id, error: { code: 'bad_request', message: "'id' must be a non-negative integer" } };
+  const r = parseOp(raw, id);
+  return typeof r === 'string' ? { ok: false, id, error: { code: 'bad_request', message: r } } : { ok: true, request: r };
+}
+
+/** The answer of a home without run control to an action. */
+const NO_RUN_CONTROL: RunActionResult = {
+  ok: false,
+  request: null,
+  failure: { code: 'engine', problem: 'This Studio has no run control.', recovery: 'Start a newer Studio.', engine: null },
+};
+
+/** The answer of a home without run sites. */
+function noSites(what: SiteOp): unknown {
+  if (what === 'list') return { file: null, exists: false, sites: [], error: null, choice: LOCAL };
+  return what === 'open' ? { message: 'This Studio has no run sites.' } : { ok: false, message: 'This Studio has no run sites.' };
 }
 
 /** Serves one port: requests in, replies and state out. Ends when the port closes. */
@@ -194,14 +209,14 @@ export class ProjectPortBridge {
   refused = 0;
 
   constructor(
-    private readonly port: ProjectPortLike,
+    private readonly port: PartPort,
     private readonly home: BridgeHome,
     private readonly claudeCode: BridgeClaudeCode | null = null,
   ) {
     port.onMessage((data) => void this.onMessage(data));
     port.onClose(() => this.dispose());
-    this.offState = home.onState((state) => this.post({ type: 'state', state }));
-    this.post({ type: 'state', state: home.state });
+    this.offState = home.onState((state) => this.post({ type: 'push', push: { kind: 'project.state', state } }));
+    this.post({ type: 'push', push: { kind: 'project.state', state: home.state } });
   }
 
   dispose(): void {
@@ -215,7 +230,7 @@ export class ProjectPortBridge {
     }
   }
 
-  private post(m: ProjectPortMessage): void {
+  private post(m: PortMessage): void {
     if (this.disposed) return;
     try {
       this.port.postMessage(m);
@@ -237,70 +252,60 @@ export class ProjectPortBridge {
     }
     const r = parsed.request;
     try {
-      let result: unknown = null;
-      switch (r.op) {
-        case 'state':
-          result = this.home.state;
-          break;
-        case 'pick':
-          result = await this.home.pick();
-          break;
-        case 'open':
-          await this.home.openRecent(r.path);
-          break;
-        case 'forget':
-          await this.home.forget(r.path);
-          break;
-        case 'close':
-          await this.home.close(r.runs ?? 'unasked');
-          break;
-        case 'runnerPlan':
-          result = this.home.runnerPlan ? await this.home.runnerPlan() : NO_PLAN;
-          break;
-        case 'refresh':
-          await this.home.refresh();
-          break;
-        case 'dismiss':
-          this.home.dismiss();
-          break;
-        case 'cancel':
-          result = { cancelled: this.home.cancelOpen?.() ?? false };
-          break;
-        case 'create':
-          if (!this.home.create) throw new Error('this Studio cannot make a project');
-          result = await this.home.create(r.where);
-          break;
-        case 'action':
-          result = this.home.action
-            ? await this.home.action(r.action, r.params)
-            : ({
-                ok: false,
-                request: null,
-                failure: { code: 'engine', problem: 'This Studio has no run control.', recovery: 'Start a Studio built with F-807 or later.', engine: null },
-              } satisfies RunActionResult);
-          break;
-        case 'sites':
-          result = this.home.sites ? await this.home.sites(r.what, r.name) : r.what === 'list'
-              ? { file: null, exists: false, sites: [], error: null, choice: LOCAL }
-              : r.what === 'open'
-                ? { message: 'This Studio has no run sites.' }
-                : { ok: false, message: 'This Studio has no run sites.' };
-          break;
-        case 'trash':
-          result = this.home.trash
-            ? await this.home.trash(r.what, r.params)
-            : ({ ok: false, code: 'unavailable', message: 'This Studio has no project trash.', data: null } satisfies TrashOutcome);
-          break;
-        case 'claudeCode':
-          if (!this.claudeCode) throw new Error('this Studio cannot register or open Claude Code');
-          result = await this.claudeCode.do(r.what);
-          break;
-      }
-      this.reply(r.id, { ok: true, result });
+      this.reply(r.id, { ok: true, result: await this.answer(r) });
     } catch (e) {
-      const error: ProjectError =
-        e instanceof HomeRefusal ? { code: e.code, message: e.message } : { code: 'bad_request', message: e instanceof Error ? e.message : String(e) };
+      const error: ProjectError = e instanceof HomeRefusal ? { code: e.code, message: e.message } : { code: 'bad_request', message: errorText(e) };
       this.reply(r.id, { ok: false, error });
+    }
+  }
+
+  /** What the home answers to `r` (null for an operation without a result). */
+  private async answer(r: ProjectRequest): Promise<unknown> {
+    const h = this.home;
+    switch (r.op) {
+      case 'state':
+        return h.state;
+      case 'pick':
+        return h.pick();
+      case 'open':
+        await h.openRecent(r.path);
+        return null;
+      case 'forget':
+        await h.forget(r.path);
+        return null;
+      case 'close':
+        await h.close(r.runs ?? 'unasked');
+        return null;
+      case 'runnerPlan':
+        return h.runnerPlan ? h.runnerPlan() : NO_PLAN;
+      case 'refresh':
+        await h.refresh();
+        return null;
+      case 'dismiss':
+        h.dismiss();
+        return null;
+      default:
+        return this.answerMore(r);
+    }
+  }
+
+  private async answerMore(r: Extract<ProjectRequest, { op: 'cancel' | 'create' | 'action' | 'sites' | 'trash' | 'claudeCode' }>): Promise<unknown> {
+    const h = this.home;
+    switch (r.op) {
+      case 'cancel':
+        return { cancelled: h.cancelOpen?.() ?? false };
+      case 'create':
+        if (!h.create) throw new Error('this Studio cannot make a project');
+        return h.create(r.where);
+      case 'action':
+        return h.action ? h.action(r.action, r.params) : NO_RUN_CONTROL;
+      case 'sites':
+        return h.sites ? h.sites(r.what, r.name) : noSites(r.what);
+      case 'trash':
+        return h.trash ? h.trash(r.what, r.params) : ({ ok: false, code: 'unavailable', message: 'This Studio has no project trash.', data: null } satisfies TrashOutcome);
+      case 'claudeCode':
+        if (!this.claudeCode) throw new Error('this Studio cannot register or open Claude Code');
+        return this.claudeCode.do(r.what);
     }
   }
 }

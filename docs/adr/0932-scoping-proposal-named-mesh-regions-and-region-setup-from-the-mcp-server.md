@@ -4,7 +4,7 @@ Status: **proposed 2026-11-30** (scoping only; no code, no test and no check is 
 branch `scope-0932-region-setup-mcp`. The items are proposed in
 `docs/roadmap/scope/0932.json`; the lead gives them F ids and enters them. Each item's
 registration fixes its limits and checks before its code (rules 1, 14 and 15 of
-[agent-rules.md](../process/agent-rules.md), version 6).
+agent-rules.md, version 6).
 
 Sources: the research report `E:/projects/cfd/reports/Flexible mesh import for MCP.md` (outside the repository) and its notes
 `research_notes/Flexible mesh import for MCP/`, read in full; the code and documents cited below, read at d4770c33. The report's

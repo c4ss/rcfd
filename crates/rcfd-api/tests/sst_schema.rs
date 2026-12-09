@@ -5,9 +5,9 @@ use rcfd_api::case::Case;
 use rcfd_api::sim::Simulation;
 use rcfd_fv::bc::FixedValue;
 use rcfd_fv::simple::{BodyForce, Coupling, SimpleSettings, SimpleSolver};
+use rcfd_fv::turb::KOmegaSst;
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
 use rcfd_mesh::gen::{box_2d_graded, Grading};
-use rcfd_turb::KOmegaSst;
 use std::sync::Arc;
 
 const EXAMPLE: &str = include_str!("../../../cases/channel/sst_channel.toml");
@@ -42,7 +42,7 @@ fn sst_channel_from_the_tree_equals_the_library_run() {
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap());
     let mut u = VectorField::uniform("U", &geom, [17.0, 0.0, 0.0]);
     for w in ["ymin", "ymax"] {
-        u.set_bc(&geom, w, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, w, FixedValue::vector([0.0; 3])).unwrap();
     }
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut s = SimpleSettings::new(nu, Coupling::Simplec);

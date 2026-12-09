@@ -7,7 +7,7 @@ registration"). Results go in the addenda at the end; nothing above them is chan
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1013-dirlik-source-read.md` ([the brief](briefs/f1013-dirlik-source-read.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f1013-dirlik-source-read`, at
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f1013-dirlik-source-read`, at
 the brief's commit 1eb376be (equal to `origin/main` when this was written). Scratch folder
 `E:/projects/cfd/w49i-work/f1013-dirlik-source-read-scratch`. The formula under check is that of F-566,
 [ADR 0497](0497-f566-registration-broadband-fatigue-dirlik-from-spectral-moments.md), whose checks were run again
@@ -31,7 +31,7 @@ ADR 0882 (its registration, design, checks, mutations, size, decision rule and t
 `crates/rcfd-fem/src/fatigue.rs` lines 1 to 152 (the module head and the broadband section: `DirlikCoefficients`,
 `amplitude_moment`, `density`, `dirlik_coefficients`, `broadband_damage_rate`, `broadband_damage_rate_curve`) and 1000 to
 1016 (`ln_gamma`, `gamma`); the test file `crates/rcfd-fem/tests/sa_broadband_gamma_refusal_f566.rs` and its mutation
-patch (for the form); rows 15 to 17 of [the tolerance table](../process/tolerances.md); the fragment
+patch (for the form); rows 15 to 17 of the tolerance table; the fragment
 `docs/reference-data.d/0796-F-886.part` and the folder's `README.txt` (for the form of a fragment); the proposal file of
 ADR 0882 (for the form).
 

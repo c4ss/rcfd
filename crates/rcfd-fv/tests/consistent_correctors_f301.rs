@@ -23,63 +23,21 @@ use rcfd_fv::simple::BodyForce;
 use rcfd_fv::sixdof::{patch_force_moment, Body, BodySpec, BodyState, Integrator};
 use rcfd_fv::smoothing::{smooth_displacement, PatchClass, SmoothingMethod};
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
-use rcfd_linalg::SolveControl;
 use rcfd_mesh::gen::{box_2d, box_2d_graded, Grading};
 use rcfd_mesh::motion::patch_points;
 use rcfd_mesh::{BoundarySpec, Mesh, PatchKind};
 use std::f64::consts::PI;
 use std::sync::Arc;
 
-fn tight(max_iter: usize) -> SolveControl {
-    SolveControl {
-        tol_abs: 1e-16,
-        tol_rel: 1e-13,
-        max_iter,
-    }
-}
-
-fn ubits(v: &[Vec3]) -> Vec<u64> {
-    v.iter().flat_map(|x| x.iter().map(|y| y.to_bits())).collect()
-}
-
-fn bits(v: &[f64]) -> Vec<u64> {
-    v.iter().map(|x| x.to_bits()).collect()
-}
-
-fn max_du(a: &[Vec3], b: &[Vec3]) -> f64 {
-    a.iter()
-        .zip(b)
-        .fold(0.0f64, |m, (x, y)| m.max(vec3::norm(vec3::sub(*x, *y))))
-}
-
-fn max_dp(a: &[f64], b: &[f64]) -> f64 {
-    a.iter().zip(b).fold(0.0f64, |m, (x, y)| m.max((x - y).abs()))
-}
-
-fn range(p: &[f64]) -> f64 {
-    let hi = p.iter().fold(f64::NEG_INFINITY, |m, x| m.max(*x));
-    let lo = p.iter().fold(f64::INFINITY, |m, x| m.min(*x));
-    hi - lo
-}
+mod common;
+use common::tight;
+mod consistent_common;
+use consistent_common::*;
+use rcfd_fv::pimple::{Algorithm, ConsistentCorrectors, PressureCorrector};
 
 // =================================================================================================================
 // The FB set-up of ADR 0211 (copied from piso_thin_gap_f299.rs, unchanged)
 // =================================================================================================================
-
-const H: f64 = 0.01; // gap width
-const WB: f64 = 0.04; // block width
-const HB: f64 = 5.0; // block height
-const YB: f64 = 0.1; // fluid below the block (and above it)
-const DZ: f64 = 0.01; // depth (one cell, empty front and back)
-const RHO: f64 = 1.0;
-const NU: f64 = 0.01;
-const MASS: f64 = 0.03;
-const GRAV: f64 = 27.0;
-const N_GAP: usize = 16;
-
-fn width() -> f64 {
-    WB + 2.0 * H
-}
 
 /// Closed forms of ADR 0211 M1 to M3 for the numbers of FB.
 #[derive(Debug, Clone, Copy)]
@@ -99,49 +57,6 @@ fn fb_forms() -> FbForms {
         v_b,
         tau: (MASS + m_a) / c,
         u_t: (MASS - RHO * v_b) * GRAV / c,
-    }
-}
-
-fn ramp(first: f64, growth: f64, cap: f64) -> Vec<f64> {
-    let mut out = Vec::new();
-    let mut s = first;
-    while s < cap {
-        out.push(s);
-        s *= growth;
-    }
-    out
-}
-
-fn one_sided(len: f64, first: f64, growth: f64, cap: f64) -> Vec<f64> {
-    let mut sizes = ramp(first, growth, cap);
-    let rest = len - sizes.iter().sum::<f64>();
-    assert!(rest > 0.0, "ramp longer than the segment");
-    let n = (rest / cap).ceil() as usize;
-    let len = sizes.len();
-    sizes.resize(len + n, rest / n as f64);
-    sizes
-}
-
-fn two_sided(len: f64, first: f64, growth: f64, cap: f64) -> Vec<f64> {
-    let r = ramp(first, growth, cap);
-    let mid = len - 2.0 * r.iter().sum::<f64>();
-    assert!(mid > 0.0, "ramps longer than the segment");
-    let n = (mid / cap).ceil() as usize;
-    let mut sizes = r.clone();
-    let len = sizes.len();
-    sizes.resize(len + n, mid / n as f64);
-    sizes.extend(r.iter().rev());
-    sizes
-}
-
-fn push_segment(coords: &mut Vec<f64>, sizes: &[f64], end: f64) {
-    for (k, s) in sizes.iter().enumerate() {
-        let next = if k + 1 == sizes.len() {
-            end
-        } else {
-            coords.last().unwrap() + s
-        };
-        coords.push(next);
     }
 }
 
@@ -321,8 +236,7 @@ impl Fb {
         let geom = self.g0.clone();
         let mut u = VectorField::uniform("U", &geom, vec3::ZERO);
         for name in self.walls() {
-            u.set_bc(&geom, &name, Box::new(FixedValue::vector(vec3::ZERO)))
-                .unwrap();
+            u.set_bc(&geom, &name, FixedValue::vector(vec3::ZERO)).unwrap();
         }
         let p = ScalarField::uniform("p", &geom, 0.0);
         PimpleSolver::new(geom, u, p, settings)
@@ -337,7 +251,7 @@ impl Fb {
     fn set_block(&self, flow: &mut PimpleSolver, t: f64) {
         let g = flow.geom.clone();
         flow.u
-            .set_bc(&g, "block", Box::new(FixedValue::vector([0.0, -self.speed(t), 0.0])))
+            .set_bc(&g, "block", FixedValue::vector([0.0, -self.speed(t), 0.0]))
             .unwrap();
     }
 }
@@ -408,7 +322,7 @@ fn warn_at(step: usize) -> Option<LagCheck> {
 
 fn consistent() -> PimpleSettings {
     let mut s = fb_settings();
-    s.consistent_correctors = true;
+    s.corrector = PressureCorrector::Consistent(ConsistentCorrectors::default());
     s
 }
 
@@ -769,10 +683,6 @@ fn ma4_the_pre_run_estimate_of_a_moving_step() {
 // S: the steady-state identities of the extensions (Q5)
 // =================================================================================================================
 
-const U0: f64 = 0.1;
-const V0: f64 = 0.02;
-const LP: f64 = 0.3;
-
 /// SPC and SPX (ADR 0223): the channel periodic in x of `periods` periods of length 0.3, `ymin` at rest, `ymax` with the velocity
 /// `(U0, V0 sin(2 pi x / 0.3), 0)` per face.
 fn spc_solver(periods: usize, settings: PimpleSettings) -> PimpleSolver {
@@ -788,8 +698,7 @@ fn spc_solver(periods: usize, settings: PimpleSettings) -> PimpleSolver {
     .unwrap();
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap());
     let mut u = VectorField::uniform("U", &geom, vec3::ZERO);
-    u.set_bc(&geom, "ymin", Box::new(FixedValue::vector(vec3::ZERO)))
-        .unwrap();
+    u.set_bc(&geom, "ymin", FixedValue::vector(vec3::ZERO)).unwrap();
     let fc = geom.mesh.face_centres();
     let top = geom
         .mesh
@@ -801,8 +710,7 @@ fn spc_solver(periods: usize, settings: PimpleSettings) -> PimpleSolver {
         .faces()
         .map(|f| [U0, V0 * (2.0 * PI * fc[f][0] / LP).sin(), 0.0])
         .collect();
-    u.set_bc(&geom, "ymax", Box::new(FixedValue(Profile::PerFace(profile))))
-        .unwrap();
+    u.set_bc(&geom, "ymax", FixedValue(Profile::PerFace(profile))).unwrap();
     let p = ScalarField::uniform("p", &geom, 0.0);
     PimpleSolver::new(geom, u, p, settings)
 }
@@ -841,8 +749,10 @@ fn s0p_sps_s1p_steady_state_on_periodic_faces_defective_setup() {
     }
     let (u_a, p_a) = (flow.u.values.clone(), flow.p.values.clone());
     flow.restore(&s0).unwrap();
-    flow.settings.consistent_correctors = true;
-    flow.settings.consistent_periodic = true;
+    flow.settings.corrector = PressureCorrector::Consistent(ConsistentCorrectors {
+        periodic: true,
+        ..Default::default()
+    });
     let (mut du_b, mut dp_b) = (0.0f64, 0.0f64);
     for _ in 0..50 {
         flow.step(dt);
@@ -911,8 +821,10 @@ fn spx_arm(settings: &PimpleSettings) -> (f64, f64) {
 fn spx_seam_cells_behave_as_interior_cells() {
     let d = spx_arm(&fb_settings());
     let mut s = fb_settings();
-    s.consistent_correctors = true;
-    s.consistent_periodic = true;
+    s.corrector = PressureCorrector::Consistent(ConsistentCorrectors {
+        periodic: true,
+        ..Default::default()
+    });
     let c = spx_arm(&s);
     println!(
         "SPx: default max|du| {:.2e} U0, max|dp| {:.2e} of the range; consistent max|du| {:.2e} U0 (limit max(1e-10, 10 x the \
@@ -970,7 +882,7 @@ fn sbc_solver_a(settings: PimpleSettings, a: f64) -> PimpleSolver {
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap());
     let mut u = VectorField::uniform("U", &geom, vec3::ZERO);
     for name in ["xmin", "xmax", "ymin", "ymax"] {
-        u.set_bc(&geom, name, Box::new(FixedValue::vector(vec3::ZERO))).unwrap();
+        u.set_bc(&geom, name, FixedValue::vector(vec3::ZERO)).unwrap();
     }
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut flow = PimpleSolver::new(geom.clone(), u, p, settings);
@@ -1004,8 +916,10 @@ fn s0b_sbs_s1b_s1bh_steady_state_with_a_body_force_defective_setup() {
     let (u_a, p_a) = (flow.u.values.clone(), flow.p.values.clone());
     // B: the static body force with the consistent correctors
     flow.restore(&s0).unwrap();
-    flow.settings.consistent_correctors = true;
-    flow.settings.consistent_body_force = true;
+    flow.settings.corrector = PressureCorrector::Consistent(ConsistentCorrectors {
+        body_force: true,
+        ..Default::default()
+    });
     let (mut du_b, mut dp_b) = (0.0f64, 0.0f64);
     for _ in 0..50 {
         flow.step(dt);
@@ -1118,8 +1032,10 @@ fn s_p3_steady_state_on_periodic_faces_without_the_pressure_level_known_miss() {
         .fold(0.0f64, f64::max);
     let p_s0 = mean_removed(&a);
     let mut s = fb_settings();
-    s.consistent_correctors = true;
-    s.consistent_periodic = true;
+    s.corrector = PressureCorrector::Consistent(ConsistentCorrectors {
+        periodic: true,
+        ..Default::default()
+    });
     let mut b = spc_solver(1, s);
     b.restore(&s0).unwrap();
     let (mut du_a, mut dp_a) = (0.0f64, 0.0f64);
@@ -1184,8 +1100,10 @@ fn s_p2_steady_state_on_periodic_faces_against_the_default_branch_defective_setu
         .filter_map(|(i, q)| q.map(|q| (s0.p[own[q]] - s0.p[own[ni + i]]).abs()))
         .fold(0.0f64, f64::max);
     let mut s = fb_settings();
-    s.consistent_correctors = true;
-    s.consistent_periodic = true;
+    s.corrector = PressureCorrector::Consistent(ConsistentCorrectors {
+        periodic: true,
+        ..Default::default()
+    });
     let mut b = spc_solver(1, s);
     b.restore(&s0).unwrap();
     let mut others = vec![(b, None)];
@@ -1224,8 +1142,10 @@ fn s_b2_steady_state_with_a_body_force_against_the_default_branch() {
     let rg = range(&s0.p);
     let us = s0.u.iter().fold(0.0f64, |m, v| m.max(vec3::norm(*v)));
     let mut s = fb_settings();
-    s.consistent_correctors = true;
-    s.consistent_body_force = true;
+    s.corrector = PressureCorrector::Consistent(ConsistentCorrectors {
+        body_force: true,
+        ..Default::default()
+    });
     let mut b = sbc_solver_a(s.clone(), A_SB2);
     b.restore(&s0).unwrap();
     let mut bh = sbc_solver_a(s, A_SB2);
@@ -1260,8 +1180,10 @@ fn spx2_seam_cells_behave_as_interior_cells_without_the_carry_over() {
     let mut s = fb_settings();
     s.ddt_correction = false;
     let d = spx_arm(&s);
-    s.consistent_correctors = true;
-    s.consistent_periodic = true;
+    s.corrector = PressureCorrector::Consistent(ConsistentCorrectors {
+        periodic: true,
+        ..Default::default()
+    });
     let c = spx_arm(&s);
     println!(
         "SPx2: default max|du| {:.2e} U0, max|dp| {:.2e} of the range; consistent max|du| {:.2e} U0 (limit max(1e-10, 10 x the \
@@ -1290,17 +1212,19 @@ fn box_solver(periodic: bool, settings: PimpleSettings) -> PimpleSolver {
         &["xmin", "xmax", "ymin", "ymax"]
     };
     for name in walls {
-        u.set_bc(&geom, name, Box::new(FixedValue::vector(vec3::ZERO))).unwrap();
+        u.set_bc(&geom, name, FixedValue::vector(vec3::ZERO)).unwrap();
     }
     let p = ScalarField::uniform("p", &geom, 0.0);
     PimpleSolver::new(geom, u, p, settings)
 }
 
-fn with_flags(consistent: bool, periodic: bool, body: bool) -> PimpleSettings {
+fn with_flags(periodic: bool, body: bool) -> PimpleSettings {
     let mut s = PimpleSettings::piso(0.01);
-    s.consistent_correctors = consistent;
-    s.consistent_periodic = periodic;
-    s.consistent_body_force = body;
+    s.corrector = PressureCorrector::Consistent(ConsistentCorrectors {
+        periodic,
+        body_force: body,
+        ..Default::default()
+    });
     s
 }
 
@@ -1341,7 +1265,7 @@ fn body(mut f: PimpleSolver) -> PimpleSolver {
 #[test]
 fn r2_refusals_with_the_extension_flags() {
     // (i) the consistent correctors alone: as ADR 0214 R1
-    let on = with_flags(true, false, false);
+    let on = with_flags(false, false);
     assert_eq!(
         refusal("(i) periodic", box_solver(true, on.clone()), false),
         Some("periodic faces")
@@ -1356,20 +1280,20 @@ fn r2_refusals_with_the_extension_flags() {
     );
     // (ii) with consistent_periodic: the periodic box is accepted
     assert_eq!(
-        refusal("(ii) periodic", box_solver(true, with_flags(true, true, false)), false),
+        refusal("(ii) periodic", box_solver(true, with_flags(true, false)), false),
         None
     );
     // (iii) with consistent_body_force: the static and the hook body force are accepted
-    let b = with_flags(true, false, true);
+    let b = with_flags(false, true);
     assert_eq!(
         refusal("(iii) body force", body(box_solver(false, b.clone())), false),
         None
     );
     assert_eq!(refusal("(iii) body force (hook)", box_solver(false, b), true), None);
     // (iv) with both flags the other refusals stay
-    let all = with_flags(true, true, true);
+    let all = with_flags(true, true);
     let mut s = all.clone();
-    s.fractional = Some(FractionalSettings::default());
+    s.algorithm = Algorithm::Fractional(FractionalSettings::default());
     assert_eq!(
         refusal("(iv) fractional", box_solver(false, s), false),
         Some("fractional step")
@@ -1389,20 +1313,6 @@ fn r2_refusals_with_the_extension_flags() {
     let mut f = box_solver(false, all);
     f.face_jump = Some(FaceJump::zeros(f.geom.mesh.n_faces()));
     assert_eq!(refusal("(iv) face jump", f, false), Some("face jump"));
-    // (v) the two flags without the consistent correctors are inert
-    let run = |s: PimpleSettings| {
-        let mut f = body(box_solver(true, s));
-        for _ in 0..3 {
-            f.step(0.01);
-            assert!(f.diverged.is_none(), "R2 (v) stopped");
-        }
-        (ubits(&f.u.values), bits(&f.p.values), bits(&f.phi))
-    };
-    assert_eq!(
-        run(with_flags(false, true, true)),
-        run(PimpleSettings::piso(0.01)),
-        "R2 (v): the flags without the consistent correctors changed the run"
-    );
 }
 
 // =================================================================================================================
@@ -1445,6 +1355,6 @@ fn msg1_the_raise_message_names_the_short_waves_and_the_consistent_correctors() 
 #[test]
 fn n1_the_new_options_are_off_by_default() {
     for s in [PimpleSettings::piso(0.01), PimpleSettings::pimple(0.01, 3)] {
-        assert!(!s.consistent_correctors && !s.consistent_periodic && !s.consistent_body_force && !s.moving_mesh_lag);
+        assert_eq!(s.corrector, PressureCorrector::Standard);
     }
 }

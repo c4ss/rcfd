@@ -1,9 +1,9 @@
-// Small pieces the residual and monitor plots share (F-811): the no-series sentence with its pictogram, a legend swatch
+// Small pieces the residual and monitor plots share: the no-series sentence with its pictogram, a legend swatch
 // that draws the line's own dash pattern, and number formatting.
 import { StatePictogram, type RunState } from '../ui/index.js';
 import type { LineStyle } from './style.js';
 
-/** A run without a series of this kind: the run's pictogram and the reason in words (G6, G8). */
+/** A run without a series of this kind: the run's pictogram and the reason in words. */
 export function NoSeries({ picto, sentence, height }: { picto: RunState; sentence: string; height?: number }) {
   return (
     <p className="plot-empty" role="status" style={height !== undefined ? { minHeight: height } : undefined}>

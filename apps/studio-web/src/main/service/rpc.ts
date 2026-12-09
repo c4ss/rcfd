@@ -6,9 +6,10 @@
 import net from 'node:net';
 import type { Readable, Writable } from 'node:stream';
 import type { ServiceError } from '../../shared/service.js';
+import { isObj, obj } from '../../shared/json.js';
 
 /** Longest reply line accepted. A service that sends more without a newline is cut off as broken. */
-export const MAX_LINE_BYTES = 512 * 1024 * 1024;
+const MAX_LINE_BYTES = 512 * 1024 * 1024;
 
 /** A failed request: a JSON-RPC error of the service, or one of the client's own codes. */
 export class RpcError extends Error {
@@ -76,7 +77,7 @@ interface Pending {
   readonly timer: NodeJS.Timeout;
 }
 
-export interface RpcConnectionOptions {
+interface RpcConnectionOptions {
   /** Default time limit of a request in milliseconds. */
   readonly timeoutMs?: number;
   /** Called once when the connection ends, for whatever reason (the pending requests are rejected first). */
@@ -189,31 +190,31 @@ export class RpcConnection {
       this.close('the service sent a line that is not JSON');
       return;
     }
-    if (typeof msg !== 'object' || msg === null || Array.isArray(msg)) {
+    if (!isObj(msg)) {
       this.close('the service sent a reply that is not a JSON-RPC object');
       return;
     }
-    const m = msg as { id?: unknown; result?: unknown; error?: unknown };
-    if (typeof m.id !== 'number') {
+    const { id, error } = msg;
+    if (typeof id !== 'number') {
       // A reply with id null answers a line the service could not read (-32700). This client only sends valid lines,
       // so it cannot be paired with a request; it is counted, not guessed at.
       this.stray++;
       return;
     }
-    const p = this.pending.get(m.id);
+    const p = this.pending.get(id);
     if (!p) {
       this.stray++;
       return;
     }
-    this.pending.delete(m.id);
+    this.pending.delete(id);
     clearTimeout(p.timer);
-    if (m.error !== undefined) {
-      const e = (typeof m.error === 'object' && m.error !== null ? m.error : {}) as { code?: unknown; message?: unknown; data?: unknown };
-      const code = typeof e.code === 'number' ? e.code : 'protocol';
-      const message = typeof e.message === 'string' ? e.message : 'error without a message';
-      p.reject(new RpcError(code, message, e.data));
-    } else if ('result' in m) {
-      p.resolve(m.result);
+    if (error !== undefined) {
+      const e = obj(error);
+      const code = typeof e['code'] === 'number' ? e['code'] : 'protocol';
+      const message = typeof e['message'] === 'string' ? e['message'] : 'error without a message';
+      p.reject(new RpcError(code, message, e['data']));
+    } else if ('result' in msg) {
+      p.resolve(msg['result']);
     } else {
       p.reject(new RpcError('protocol', `${p.method}: a reply with neither result nor error`));
     }

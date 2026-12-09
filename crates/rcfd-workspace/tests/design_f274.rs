@@ -78,10 +78,10 @@ fn c4u_entries_give_the_tree_of_the_in_process_evaluator() {
         apply_value(&mut a, path, &v).unwrap();
         let mut b = base.clone();
         apply_set(&mut b, &set_entry(path, &v)).unwrap();
-        assert_eq!(a.tree.to_json(), b.tree.to_json(), "{path}");
+        assert_eq!(a.tree().to_json(), b.tree().to_json(), "{path}");
         assert_ne!(
-            a.tree.to_json(),
-            base.tree.to_json(),
+            a.tree().to_json(),
+            base.tree().to_json(),
             "{path}: the value did not change the case"
         );
     }
@@ -92,7 +92,11 @@ fn c4u_entries_give_the_tree_of_the_in_process_evaluator() {
     match apply_set(&mut c, "mesh.nx=20.0") {
         Err(e) => eprintln!("C4-U control: mesh.nx=20.0 refused: {e}"),
         Ok(()) => {
-            assert_ne!(c.tree.to_json(), a.tree.to_json(), "mesh.nx=20.0 gave the integer tree");
+            assert_ne!(
+                c.tree().to_json(),
+                a.tree().to_json(),
+                "mesh.nx=20.0 gave the integer tree"
+            );
             eprintln!("C4-U control: mesh.nx=20.0 gives another tree");
         }
     }
@@ -120,7 +124,7 @@ fn c4u_entries_give_the_tree_of_the_in_process_evaluator() {
     for s in &e {
         apply_set(&mut got, s).unwrap();
     }
-    assert_eq!(want.tree.to_json(), got.tree.to_json());
+    assert_eq!(want.tree().to_json(), got.tree().to_json());
 }
 
 fn finish(state: &str, exit_code: u64, iterations: u64, reports: Value) -> Value {

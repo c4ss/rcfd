@@ -1,12 +1,12 @@
-// Run sites in the main process (F-848, ADR 0739 phase 1; src/shared/sites.ts): the engine's `rcfd site list --json`
+// Run sites in the main process: the engine's `rcfd site list --json`
 // and `rcfd site check <name> [--confirm]`, the remote start (`rcfd-runner start ... --site <name> --no-runner`), the
 // Where choice the Studio remembers per project in its user data, and the link state of each remote run read from the
 // files the local runner writes into its folder.
 //
 // While the sites file is absent no engine program runs and no file is written: the Studio at rest with no sites file
-// looks and acts as before F-848 (P9, G22). The one read it adds is each listed run's run.json `site`, once per run and
+// looks and acts as before. The one read it adds is each listed run's run.json `site`, once per run and
 // session, so that a remote run keeps its badge when its site, or the whole file, is gone (P7); a local run adds nothing
-// to the view. The `rcfd` and `rcfd-runner` are the ones beside the engine's project server, never from PATH (F-805
+// to the view. The `rcfd` and `rcfd-runner` are the ones beside the engine's project server, never from PATH (
 // D3). No Electron import: the unit tests drive it with fakes.
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -25,11 +25,12 @@ import {
   type SitesState,
 } from '../../shared/sites.js';
 import { TERMINAL_STATES } from './runs.js';
+import { isObj, obj, str, type Obj } from '../../shared/json.js';
 
 type Env = Readonly<Record<string, string | undefined>>;
 
 /**
- * The sites file the engine reads (crates/rcfd-runner/src/site/sites.rs sites_path): RCFD_SITES_FILE, else
+ * The sites file the engine reads (crates/rcfd-workspace/src/runner/site/sites.rs sites_path): RCFD_SITES_FILE, else
  * %APPDATA%\rcfd\sites.toml on Windows, $XDG_CONFIG_HOME/rcfd/sites.toml or ~/.config/rcfd/sites.toml elsewhere; null
  * without a home.
  */
@@ -44,7 +45,7 @@ export function sitesFilePath(env: Env = process.env, platform: NodeJS.Platform 
 }
 
 /** One engine command's answer: its exit code (null when it did not end or start), standard output and error. */
-export interface CliAnswer {
+interface CliAnswer {
   readonly code: number | null;
   readonly out: string;
   readonly err: string;
@@ -54,9 +55,9 @@ export interface CliAnswer {
 
 /**
  * Runs `exe args` with the null device as its standard input and resolves with its answer (never rejects). A program
- * that leaves a child holding its streams (Windows handle inheritance, ADR 0146) is answered 2 s after its exit.
+ * that leaves a child holding its streams is answered 2 s after its exit.
  */
-export function engineCommand(exe: string, args: readonly string[], cwd: string | undefined, timeoutMs: number): Promise<CliAnswer> {
+function engineCommand(exe: string, args: readonly string[], cwd: string | undefined, timeoutMs: number): Promise<CliAnswer> {
   return new Promise((resolve) => {
     let out = '';
     let err = '';
@@ -68,15 +69,15 @@ export function engineCommand(exe: string, args: readonly string[], cwd: string 
       done = true;
       clearTimeout(timer);
       if (afterExit) clearTimeout(afterExit);
-      child.stdout?.destroy();
-      child.stderr?.destroy();
+      child.stdout.destroy();
+      child.stderr.destroy();
       resolve({ code: exitCode, out, err, failure });
     };
     const child = spawn(exe, [...args], { ...(cwd ? { cwd } : {}), stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
-    child.stdout!.on('data', (d: Buffer) => {
+    child.stdout.on('data', (d: Buffer) => {
       out = (out + d.toString('utf8')).slice(-1_048_576);
     });
-    child.stderr!.on('data', (d: Buffer) => {
+    child.stderr.on('data', (d: Buffer) => {
       err = (err + d.toString('utf8')).slice(-8192);
     });
     child.once('error', (e) => finish(`${exe} could not be started (${e.message})`));
@@ -96,7 +97,7 @@ export function engineCommand(exe: string, args: readonly string[], cwd: string 
 }
 
 /** The engine's own message: the last lines of standard error, without its `error: ` prefix. */
-export const engineWords = (a: CliAnswer, what: string): string =>
+const engineWords = (a: CliAnswer, what: string): string =>
   a.failure ??
   (a.err
     .trim()
@@ -122,10 +123,10 @@ export class SiteChoices {
 
   private async load(): Promise<Record<string, string>> {
     try {
-      const v = JSON.parse(await readFile(this.file, 'utf8')) as { format?: unknown; projects?: unknown };
-      if (v?.format !== CHOICES_FORMAT || typeof v.projects !== 'object' || v.projects === null) return {};
+      const v = obj(JSON.parse(await readFile(this.file, 'utf8')));
+      if (v['format'] !== CHOICES_FORMAT || !isObj(v['projects'])) return {};
       const out: Record<string, string> = {};
-      for (const [k, s] of Object.entries(v.projects as Record<string, unknown>)) if (isSiteName(s)) out[k] = s;
+      for (const [k, s] of Object.entries(v['projects'])) if (isSiteName(s)) out[k] = s;
       return out;
     } catch {
       return {};
@@ -144,23 +145,18 @@ export class SiteChoices {
   async set(folder: string, site: string): Promise<void> {
     const all = await this.load();
     const key = folderKey(folder);
-    if (site === LOCAL) {
-      if (!(key in all)) return;
-      delete all[key];
-    } else {
-      if (!isSiteName(site) || all[key] === site) return;
-      all[key] = site;
-    }
+    if (site === LOCAL ? !(key in all) : !isSiteName(site) || all[key] === site) return;
+    const projects = site === LOCAL ? Object.fromEntries(Object.entries(all).filter(([k]) => k !== key)) : { ...all, [key]: site };
     await mkdir(path.dirname(this.file), { recursive: true });
     const tmp = `${this.file}.${process.pid}.tmp`;
-    await writeFile(tmp, JSON.stringify({ format: CHOICES_FORMAT, version: 1, projects: all }, null, 2) + '\n');
+    await writeFile(tmp, JSON.stringify({ format: CHOICES_FORMAT, version: 1, projects }, null, 2) + '\n');
     await rename(tmp, this.file);
   }
 }
 
 // ---- the engine's site commands
 
-export interface SitesDeps {
+interface SitesDeps {
   /** The engine's `rcfd` (beside the project server). */
   readonly rcfd: string;
   /** The engine's `rcfd-runner` (beside the project server). */
@@ -207,7 +203,7 @@ export class Sites {
     const a = await engineCommand(this.deps.rcfd, ['site', 'check', name, ...(confirm ? ['--confirm'] : [])], undefined, this.deps.checkTimeoutMs ?? 120_000);
     if (a.code === 0 || a.code === 1) {
       try {
-        const v = JSON.parse(a.out) as unknown;
+        const v: unknown = JSON.parse(a.out);
         if (typeof v === 'object' && v !== null) return { ok: true, check: parseSiteCheck(v) };
       } catch {
         // no report: the engine's message
@@ -274,13 +270,13 @@ async function tail(file: string, bytes: number): Promise<string | null> {
   }
 }
 
-const lines = (text: string | null): Record<string, unknown>[] => {
-  const out: Record<string, unknown>[] = [];
+const lines = (text: string | null): Obj[] => {
+  const out: Obj[] = [];
   for (const l of (text ?? '').split(/\r?\n/)) {
     if (!l.trim()) continue;
     try {
-      const v = JSON.parse(l) as unknown;
-      if (typeof v === 'object' && v !== null && !Array.isArray(v)) out.push(v as Record<string, unknown>);
+      const v: unknown = JSON.parse(l);
+      if (isObj(v)) out.push(v);
     } catch {
       // a line being written
     }
@@ -288,10 +284,10 @@ const lines = (text: string | null): Record<string, unknown>[] => {
   return out;
 };
 
-const readJson = async (file: string): Promise<Record<string, unknown> | null> => {
+const readJson = async (file: string): Promise<Obj | null> => {
   try {
-    const v = JSON.parse(await readFile(file, 'utf8')) as unknown;
-    return typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+    const v: unknown = JSON.parse(await readFile(file, 'utf8'));
+    return isObj(v) ? v : null;
   } catch {
     return null;
   }
@@ -300,7 +296,7 @@ const readJson = async (file: string): Promise<Record<string, unknown> | null> =
 /** run.json's `site` of a run (null for a local run, or a record that does not read). */
 export async function recordedSite(folder: string, run: string): Promise<string | null> {
   const j = await readJson(path.join(folder, 'runs', run, 'run.json'));
-  return j && isSiteName(j['site']) ? (j['site'] as string) : null;
+  return j && isSiteName(j['site']) ? (j['site']) : null;
 }
 
 /** The link state of one remote run, from site.json, site.jsonl, the tail of events.jsonl and status.json. */
@@ -312,8 +308,8 @@ export async function readRunSite(folder: string, run: string, site: string): Pr
     tail(path.join(dir, 'events.jsonl'), EVENTS_TAIL),
     readJson(path.join(dir, 'status.json')),
   ]);
-  const endedOnSite = lines(events).some((e) => (e['kind'] ?? e['event']) === 'state' && TERMINAL_STATES.has(String(e['to'] ?? e['state'] ?? '')));
-  const endedHere = TERMINAL_STATES.has(String(status?.['state'] ?? ''));
+  const endedOnSite = lines(events).some((e) => (e['kind'] ?? e['event']) === 'state' && TERMINAL_STATES.has(str(e['to'] ?? e['state'])));
+  const endedHere = TERMINAL_STATES.has(str(status?.['state']));
   return runSiteOf({ site, siteJson, events: lines(siteLog), endedOnSite, endedHere });
 }
 
@@ -323,7 +319,7 @@ export async function readRunSite(folder: string, run: string, site: string): Pr
  */
 export class RunSites {
   /** run.json's `site` by run id (null: a local run). */
-  private recorded = new Map<string, string | null>();
+  private readonly recorded = new Map<string, string | null>();
   private last: Readonly<Record<string, RunSite>> = {};
 
   constructor(

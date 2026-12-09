@@ -1,4 +1,4 @@
-//! Lookup tables and profile data (F-105).
+//! Lookup tables and profile data.
 //!
 //! A [`Table`] maps one to three input coordinates to one or more output
 //! columns. It is read from a small CSV text:
@@ -141,6 +141,10 @@ fn split_header(cell: &str) -> (String, Option<String>) {
 
 impl Table {
     /// Read a table from CSV text. `name` is used in error messages.
+    #[allow(
+        clippy::too_many_lines,
+        reason = "one sequential numerical procedure whose phases share many locals"
+    )]
     pub fn from_csv(name: &str, text: &str, spec: &CsvSpec) -> Result<Table, TableError> {
         let w = |m: String| TableError(format!("table '{name}': {m}"));
         if spec.inputs.is_empty() || spec.inputs.len() > 3 {
@@ -166,15 +170,14 @@ impl Table {
         let idx_of = |n: &str| cols.iter().position(|(c, _)| c == n);
         let mut in_idx = Vec::new();
         for n in &spec.inputs {
-            match idx_of(n) {
-                Some(i) => in_idx.push(i),
-                None => {
-                    let have: Vec<&str> = cols.iter().map(|c| c.0.as_str()).collect();
-                    return Err(w(format!(
-                        "input column '{n}' not found (columns: {})",
-                        have.join(", ")
-                    )));
-                }
+            if let Some(i) = idx_of(n) {
+                in_idx.push(i);
+            } else {
+                let have: Vec<&str> = cols.iter().map(|c| c.0.as_str()).collect();
+                return Err(w(format!(
+                    "input column '{n}' not found (columns: {})",
+                    have.join(", ")
+                )));
             }
         }
         let out_names: Vec<String> = if spec.outputs.is_empty() {
@@ -255,7 +258,7 @@ impl Table {
             return Err(w(format!("at least 2 data rows are required, found {}", rows.len())));
         }
         let nout = out_idx.len();
-        let data = build_data(name, nin, nout, rows)?;
+        let data = build_data(name, nin, nout, &rows)?;
         Ok(Table {
             name: name.to_string(),
             inputs: spec
@@ -343,7 +346,11 @@ impl Table {
     }
 }
 
-fn build_data(name: &str, nin: usize, nout: usize, rows: Vec<(Vec<f64>, Vec<f64>)>) -> Result<Data, TableError> {
+#[allow(
+    clippy::expect_used,
+    reason = "each expect states an invariant established earlier in this function"
+)]
+fn build_data(name: &str, nin: usize, nout: usize, rows: &[(Vec<f64>, Vec<f64>)]) -> Result<Data, TableError> {
     let w = |m: String| TableError(format!("table '{name}': {m}"));
     // distinct sorted axes
     let mut axes: Vec<Vec<f64>> = (0..nin)
@@ -369,7 +376,7 @@ fn build_data(name: &str, nin: usize, nout: usize, rows: Vec<(Vec<f64>, Vec<f64>
     if is_grid {
         let mut vals = vec![vec![f64::NAN; cells]; nout];
         let mut seen = vec![false; cells];
-        for (x, y) in &rows {
+        for (x, y) in rows {
             let mut flat = 0usize;
             for k in 0..nin {
                 let i = axes[k]
@@ -470,10 +477,11 @@ fn scatter_eval(pts: &[Vec<f64>], vals: &[f64], q: &[f64]) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fmt::Write as _;
 
     fn spec(inputs: &[&str]) -> CsvSpec {
         CsvSpec {
-            inputs: inputs.iter().map(|s| s.to_string()).collect(),
+            inputs: inputs.iter().map(|s| (*s).to_string()).collect(),
             ..Default::default()
         }
     }
@@ -522,7 +530,7 @@ mod tests {
         // f = 1 + 2x + 3y + 4xy, rows in scrambled order
         let mut csv = String::from("x,y,f\n");
         for &(x, y) in &[(1.0, 1.0), (0.0, 0.0), (0.0, 1.0), (1.0, 0.0), (2.0, 0.0), (2.0, 1.0)] {
-            csv.push_str(&format!("{x},{y},{}\n", 1.0 + 2.0 * x + 3.0 * y + 4.0 * x * y));
+            let _ = writeln!(csv, "{x},{y},{}", 1.0 + 2.0 * x + 3.0 * y + 4.0 * x * y);
         }
         let t = Table::from_csv("g", &csv, &spec(&["x", "y"])).unwrap();
         assert!(t.is_grid());
@@ -538,7 +546,7 @@ mod tests {
         for x in [0.0, 1.0] {
             for y in [0.0, 2.0] {
                 for z in [0.0, 4.0] {
-                    csv.push_str(&format!("{x},{y},{z},{}\n", x + 2.0 * y + 3.0 * z));
+                    let _ = writeln!(csv, "{x},{y},{z},{}", x + 2.0 * y + 3.0 * z);
                 }
             }
         }

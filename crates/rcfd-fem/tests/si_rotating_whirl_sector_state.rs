@@ -3,6 +3,8 @@
 //! rotor of the disc sector of ADR 0411 at a speed above its first loss of stiffness. Checks D to R1 and the controls N1, N2
 //! of the registration (U2 is the unit test of `rotating::whirl::state::sector`).
 
+mod common;
+use common::matvec;
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::constraint::prescribed_equations;
@@ -14,7 +16,6 @@ use rcfd_fem::rotating::{
     STABILITY_TOLERANCE,
 };
 use rcfd_fem::{Constraint, FemError, Material, SolidMesh, SolidModel};
-use rcfd_linalg::CsrMatrix;
 use std::f64::consts::PI;
 
 struct Checks {
@@ -65,12 +66,6 @@ const N: usize = 6;
 
 fn material() -> Material {
     Material::isotropic_elastic(E, NU, RHO, 0.0).unwrap()
-}
-
-fn matvec(a: &CsrMatrix, x: &[f64]) -> Vec<f64> {
-    let mut y = vec![0.0; a.n];
-    a.matvec(x, &mut y);
-    y
 }
 
 // ------------------------------------------------------------------------------------------------------ DS (ADR 0411)

@@ -1,11 +1,13 @@
 //! F-380 (ADR 0281): thermal strain. Checks T1a to T4b, Q1, S1, the extensions E1, E2, B2, X1, X2 and the negative
 //! controls N1 to N3 of the registration (seed 0xF380_0281). Check B1 is in `sb_thermal_bits.rs`.
 
+mod common;
+use common::rebuild;
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::assemble::element_dofs;
 use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10, BOX_FACES};
 use rcfd_fem::constraint::Prescribed;
-use rcfd_fem::element::{b_matrix, element_for};
+use rcfd_fem::element::b_matrix;
 use rcfd_fem::loads::nodal_load_vector;
 use rcfd_fem::material::apply;
 use rcfd_fem::mesh::{ElementKind, SolidMesh};
@@ -79,25 +81,6 @@ fn kind_index(kind: ElementKind) -> u64 {
         ElementKind::Hex8 => 1,
         _ => 2,
     }
-}
-
-fn rebuild(mesh: &SolidMesh, nodes: Vec<Vec3>) -> SolidMesh {
-    let mut out = SolidMesh::new(nodes).unwrap();
-    for b in mesh.blocks() {
-        out.add_block(b.kind(), b.connectivity().to_vec()).unwrap();
-    }
-    for name in mesh.node_set_names() {
-        out.add_node_set(name, mesh.node_set(name).unwrap().to_vec()).unwrap();
-    }
-    for name in mesh.element_set_names() {
-        out.add_element_set(name, mesh.element_set(name).unwrap().to_vec())
-            .unwrap();
-    }
-    for name in mesh.surface_set_names() {
-        out.add_surface_set(name, mesh.surface_set(name).unwrap().to_vec())
-            .unwrap();
-    }
-    out
 }
 
 /// A box of the kind; for Tet10 the Tet4 box upgraded (straight edges). With `perturb`, the interior grid nodes move by
@@ -474,7 +457,7 @@ fn q1_recovered_stress_is_in_discrete_equilibrium() {
         let dofs = m.dof_map();
         let mut rint = vec![0.0; dofs.n_equations()];
         for e in 0..mesh.n_elements() {
-            let el = element_for(mesh.element_kind(e));
+            let el = mesh.element_kind(e);
             let nodes = mesh.element_nodes(e);
             let coords: Vec<Vec3> = nodes.iter().map(|&i| mesh.nodes()[i]).collect();
             let eqs = element_dofs(&dofs, nodes);

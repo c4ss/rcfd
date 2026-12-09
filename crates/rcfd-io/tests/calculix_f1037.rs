@@ -26,7 +26,7 @@ fn read_msh(name: &str) -> Mesh {
 }
 
 fn read_inp(name: &str) -> (Mesh, calculix::CalculixReport) {
-    calculix::read_file_with_report(data(name)).unwrap_or_else(|e| panic!("{name}: {e}"))
+    calculix::read_file(data(name)).unwrap_or_else(|e| panic!("{name}: {e}"))
 }
 
 /// The differences between two meshes' topologies (coordinates by their bits, unless `coords` is false), as a list.
@@ -391,7 +391,8 @@ fn r1_other_types_and_bad_decks_are_refused() {
 #[test]
 fn c1_convert_passes_the_sets_on() {
     let (m, _) = read_inp("calculix_cantilever_hex8.inp");
-    let s = rcfd_fem::convert::from_mesh(&m).unwrap_or_else(|e| panic!("from_mesh: {e}"));
+    let s = rcfd_fem::convert::from_mesh(&m, &rcfd_fem::convert::ConvertOptions::default())
+        .unwrap_or_else(|e| panic!("from_mesh: {e}"));
     let mut ok = true;
     for name in ["Nall", "root_n0", "root_n1"] {
         let mine = m.node_set(name).map(|z| z.ids.clone());

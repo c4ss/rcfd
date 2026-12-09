@@ -12,7 +12,6 @@ use rcfd_fv::convection::ConvScheme;
 use rcfd_fv::overset::{FringeFlux, MassMode, OversetCoupling, OversetSolver};
 use rcfd_fv::pimple::PimpleSettings;
 use rcfd_fv::{FvGeometry, Profile, ScalarField, VectorField};
-use rcfd_linalg::SolveControl;
 use rcfd_mesh::gen::rectilinear_2d;
 use rcfd_mesh::motion::{moved_mesh, Pose};
 use rcfd_mesh::overset::{compose, CellKind, DonorInterpolation, Overset, OversetSpec};
@@ -21,20 +20,12 @@ use std::f64::consts::PI;
 use std::sync::Arc;
 use std::time::Instant;
 
-const DEPTH: f64 = 0.1;
-const NU_TG: f64 = 0.1;
-const T_END: f64 = 0.5;
-/// ADR 0219 PS.
-const SOLVE: SolveControl = SolveControl {
-    tol_abs: 1e-15,
-    tol_rel: 1e-12,
-    max_iter: 3000,
-};
-const G: FringeFlux = FringeFlux::PrescribedOwnGradient;
-const DEFAULT: FringeFlux = FringeFlux::PressureEquation;
-const Q: DonorInterpolation = DonorInterpolation::Quadratic;
+mod common;
+use common::{tg_pose, tg_u, uniform, NU_TG};
+mod overset_common;
+use overset_common::*;
+
 const L: DonorInterpolation = DonorInterpolation::Linear;
-const SIDES: [&str; 4] = ["xmin", "xmax", "ymin", "ymax"];
 
 fn settings(nu: f64) -> PimpleSettings {
     let mut s = PimpleSettings::piso(nu);
@@ -43,9 +34,6 @@ fn settings(nu: f64) -> PimpleSettings {
     s.pressure_solver = SOLVE;
     s
 }
-
-/// Records the failed checks and prints every check.
-struct Checks(Vec<String>);
 
 impl Checks {
     fn new() -> Self {
@@ -84,10 +72,6 @@ impl Checks {
 
 // ---- set-up (ADR 0219 TG_L, helpers of overset_f336.rs) --------------------------------------------------------------------
 
-fn uniform(x0: f64, len: f64, n: usize) -> Vec<f64> {
-    (0..=n).map(|i| x0 + len * i as f64 / n as f64).collect()
-}
-
 /// TG_L of ADR 0219 with the donor interpolation `mode`.
 fn tg_overset(level: usize, mode: DonorInterpolation) -> Overset {
     let bs = uniform(0.0, PI, 40 * level);
@@ -104,20 +88,6 @@ fn tg_overset(level: usize, mode: DonorInterpolation) -> Overset {
         ov.set_donor_interpolation(mode);
     }
     ov
-}
-
-fn tg_pose(t: f64) -> Pose {
-    Pose {
-        origin: [0.0; 3],
-        axis: [0.0, 0.0, 1.0],
-        angle: t,
-        translation: [PI / 2.0 - 0.3 + 0.5 * t, PI / 2.0 - 0.2 + 0.3 * t, 0.0],
-    }
-}
-
-fn tg_u(x: Vec3, t: f64) -> Vec3 {
-    let e = (-2.0 * NU_TG * t).exp();
-    [-x[0].cos() * x[1].sin() * e, x[0].sin() * x[1].cos() * e, 0.0]
 }
 
 fn tg_p(x: Vec3, t: f64) -> f64 {
@@ -139,20 +109,8 @@ fn tg_conditions(geom: &FvGeometry, u: &mut VectorField, t: f64) {
             .faces()
             .map(|f| tg_u(geom.mesh.face_centres()[f], t))
             .collect();
-        u.set_bc(geom, name, Box::new(FixedValue(Profile::PerFace(v)))).unwrap();
+        u.set_bc(geom, name, FixedValue(Profile::PerFace(v))).unwrap();
     }
-}
-
-fn area_max(geom: &FvGeometry) -> f64 {
-    geom.mesh
-        .face_area_vectors()
-        .iter()
-        .map(|s| vec3::norm(*s))
-        .fold(0.0, f64::max)
-}
-
-fn patch_flux(geom: &FvGeometry, phi: &[f64], patch: &str) -> f64 {
-    geom.mesh.patch(patch).unwrap().faces().map(|f| phi[f]).sum()
 }
 
 /// `state_hash` of `overset_f445.rs`.
@@ -527,10 +485,6 @@ fn b1_defaults_bit_identical() {
     assert_eq!(q, B1_QUADRATIC, "quadratic stencils");
     assert_eq!(l, B1_LINEAR, "linear stencils");
 }
-
-/// Measured once on the registration commit 4407610a (the library of main 56a14aa5) before any other run.
-const B1_QUADRATIC: u64 = 0xe43a026a778e83b3;
-const B1_LINEAR: u64 = 0x9c5ab1e5b21d5368;
 
 // ---- S1: the order between the two test processes ----------------------------------------------------------------------------
 

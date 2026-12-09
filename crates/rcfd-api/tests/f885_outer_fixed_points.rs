@@ -12,7 +12,7 @@ use rcfd_api::sim::Simulation;
 use rcfd_core::vec3::Vec3;
 use rcfd_fv::bc::FixedValue;
 use rcfd_fv::ddt::TimeScheme;
-use rcfd_fv::pimple::{OuterHook, OuterUpdate, PimpleSettings, PimpleSolver};
+use rcfd_fv::pimple::{Algorithm, OuterCriterion, OuterHook, OuterUpdate, PimpleSettings, PimpleSolver};
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
 use rcfd_mesh::gen::box_2d;
 use std::f64::consts::PI;
@@ -291,10 +291,9 @@ fn cavity(n_outer: usize, record: bool, set: impl Fn(&mut PimpleSettings)) -> Pi
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
     for name in ["xmin", "xmax", "ymin"] {
-        u.set_bc(&geom, name, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, name, FixedValue::vector([0.0; 3])).unwrap();
     }
-    u.set_bc(&geom, "ymax", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))
-        .unwrap();
+    u.set_bc(&geom, "ymax", FixedValue::vector([1.0, 0.0, 0.0])).unwrap();
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut s = PimpleSettings::pimple(0.01, n_outer);
     s.time_scheme = TimeScheme::Bdf2;
@@ -413,24 +412,24 @@ fn print_cells(run: &Run, from: usize, centre: &dyn Fn(usize) -> String) {
 
 /// The cavity controls K0 to K6b, classed; with the outcome list for the record.
 fn cavity_controls(print: bool) -> (CavityOut, Vec<(String, &'static str, f64)>, Run) {
-    let ap1 = |s: &mut PimpleSettings| s.alpha_p = 1.0;
+    let ap1 = |s: &mut PimpleSettings| set_outer(s, None, None, Some(1.0));
     let runs: Vec<(Run, PimpleSolver)> = vec![
         cavity_run("K0", 5, k0),
         cavity_run("K1", 5, |s| {
-            s.alpha_u = 1.0;
-            s.alpha_p = 1.0;
+            set_outer(s, None, Some(1.0), None);
+            set_outer(s, None, None, Some(1.0));
         }),
         cavity_run("K2", 5, ap1),
-        cavity_run("K3", 5, |s| s.alpha_u = 1.0),
+        cavity_run("K3", 5, |s| set_outer(s, None, Some(1.0), None)),
         cavity_run("K4", 20, k0),
         cavity_run("K5", 5, |s| s.ddt_correction = false),
         cavity_run("K6a", 20, |s| {
-            s.alpha_p = 1.0;
-            s.alpha_u = 0.9;
+            set_outer(s, None, None, Some(1.0));
+            set_outer(s, None, Some(0.9), None);
         }),
         cavity_run("K6b", 20, |s| {
-            s.alpha_p = 1.0;
-            s.alpha_u = 0.95;
+            set_outer(s, None, None, Some(1.0));
+            set_outer(s, None, Some(0.95), None);
         }),
     ];
     let mut out = Vec::new();
@@ -772,7 +771,7 @@ type FanControl = (&'static str, usize, fn(&mut PimpleSettings));
 fn fan_controls() -> Vec<FanControl> {
     vec![
         ("F0", 5, |_| {}),
-        ("F1", 5, |s| s.alpha_u = 1.0),
+        ("F1", 5, |s| set_outer(s, None, Some(1.0), None)),
         ("F2", 20, |_| {}),
         ("F3", 5, |s| s.component_diagonal = true),
         ("F4", 5, |s| s.ddt_correction = false),
@@ -785,10 +784,17 @@ fn fan_run(name: &str, n_outer: usize, set: fn(&mut PimpleSettings)) -> (Run, Ve
     assert_eq!(sim.geom.mesh.n_cells(), 13627);
     {
         let s = &mut sim.pimple_solver_mut().expect("pimple").settings;
-        assert_eq!((s.alpha_u, s.alpha_p, s.n_outer), (0.9, 1.0, 5), "the case's settings");
-        s.outer_pressure_tolerance = Some(-1.0);
+        assert_eq!(
+            (outer_of(s).1, outer_of(s).2, outer_of(s).0),
+            (0.9, 1.0, 5),
+            "the case's settings"
+        );
+        s.outer_criterion = Some(OuterCriterion {
+            tolerance: -1.0,
+            scale_window: None,
+        });
         s.outer_velocity_record = true;
-        s.n_outer = n_outer;
+        set_outer(s, Some(n_outer), None, None);
         set(s);
     }
     let cc: Vec<[f64; 3]> = sim.geom.mesh.cell_centres().to_vec();
@@ -978,4 +984,22 @@ fn f885_fp_fan_from_the_committed_record() {
     check_record(&out, want);
     assert_eq!(rows.join(","), want_rows);
     assert_eq!(res, want_res);
+}
+
+/// The outer iterations and the under-relaxation `(n_outer, alpha_u, alpha_p)` of the settings' algorithm.
+#[allow(dead_code)]
+fn outer_of(s: &PimpleSettings) -> (usize, f64, f64) {
+    let (au, ap) = s.algorithm.relaxation();
+    (s.algorithm.n_outer(), au, ap)
+}
+
+/// Set the PIMPLE algorithm with the values given and the settings' others.
+#[allow(dead_code)]
+fn set_outer(s: &mut PimpleSettings, n: Option<usize>, au: Option<f64>, ap: Option<f64>) {
+    let (n0, au0, ap0) = outer_of(s);
+    s.algorithm = Algorithm::Pimple {
+        n_outer: n.unwrap_or(n0),
+        alpha_u: au.unwrap_or(au0),
+        alpha_p: ap.unwrap_or(ap0),
+    };
 }

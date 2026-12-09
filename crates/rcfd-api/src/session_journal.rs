@@ -2,7 +2,7 @@
 //!
 //! - The create entry of a session made from a file records the file it read: `source.resolved` (the absolute path
 //!   after the sandbox resolved it) and `source.hash` (`fnv64:` of its bytes, the spelling of
-//!   `rcfd_project::records::hash_bytes`). `journal.get` and `session.list` give `source: {kind, path, hash}` (Q1 (a),
+//!   `rcfd_workspace::project::records::hash_bytes`). `journal.get` and `session.list` give `source: {kind, path, hash}` (Q1 (a),
 //!   always on; additive members).
 //! - With `rcfd serve --journal-dir <dir>` (Q5 (a)) the service keeps one file per session,
 //!   `<dir>/<session>-<created yyyymmddThhmmss>.journal.json`, replaced by write-then-rename at `session.create` and
@@ -19,8 +19,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 /// files on (`Service::enable_journal_files`), which then lists it at the end of `service.info` `methods`.
 pub const JOURNAL_SAVE: &str = "journal.save";
 
-/// `fnv64:<16 hex>` of the bytes: the same string as `rcfd_project::records::hash_bytes` (this crate does not depend on
-/// rcfd-project).
+/// `fnv64:<16 hex>` of the bytes: the same string as `rcfd_workspace::project::records::hash_bytes` (this crate does
+/// not depend on rcfd-workspace).
 pub fn hash_bytes(bytes: &[u8]) -> String {
     format!("fnv64:{:016x}", rcfd_core::hash::fnv64(bytes))
 }
@@ -90,15 +90,9 @@ pub fn source_summary(create_entry: &Value) -> Value {
 
 /// Write a JSON document to `path` by writing `<path>.tmp` and renaming it over `path`.
 pub fn write_atomic(path: &Path, doc: &Value) -> std::io::Result<()> {
-    let mut tmp = path.as_os_str().to_owned();
-    tmp.push(".tmp");
-    let tmp = PathBuf::from(tmp);
     let mut text = serde_json::to_string_pretty(doc).map_err(std::io::Error::other)?;
     text.push('\n');
-    std::fs::write(&tmp, text)?;
-    std::fs::rename(&tmp, path).inspect_err(|_| {
-        let _ = std::fs::remove_file(&tmp);
-    })
+    crate::case_save::write_atomic(path, text.as_bytes())
 }
 
 /// The case file a journal's `path` source names, read relative to `base_dir` (the journal file's folder), as

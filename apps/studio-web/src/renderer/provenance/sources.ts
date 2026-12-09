@@ -1,4 +1,4 @@
-// The provenance of each kind of number the Studio shows (F-828), as pure functions of what the surface already holds:
+// The provenance of each kind of number the Studio shows, as pure functions of what the surface already holds:
 // the engine's answer it read the number from. Nothing here reads a file or computes a value; a unit is the engine's
 // string or the reason there is none (G2), and the reader named is the one that read the number.
 import type { Fact, NumberSource, ProjectNumberSource, SessionNumberSource } from '../../shared/provenance.js';
@@ -239,7 +239,7 @@ export function snapshotFactValue(o: {
     unit:
       o.quantity === 'step'
         ? { kind: 'none', why: 'a count of the solver’s steps' }
-        : // ADR 0734 P2: store.rts keeps its bytes; the engine names the unit of a snapshot's time in its replies
+        : // store.rts keeps its bytes; the engine names the unit of a snapshot's time in its replies
           { kind: 'time' },
     run: o.run,
     snapshot: { index: o.snapshot, of: o.of, step: o.step, time: o.time },
@@ -249,7 +249,7 @@ export function snapshotFactValue(o: {
   };
 }
 
-// ---- ADR 0795: the rest of the numbers on screen
+// ---- the rest of the numbers on screen
 
 /** The latest residual of an equation in the runs table (run_status, the last line of residuals.jsonl). */
 export function residualValue(o: { run: string; equation: string; shown: string; value: number }): NumberSource {

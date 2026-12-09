@@ -10,7 +10,7 @@ Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lea
 `docs/adr/briefs/f968-adopt-paused-decoy-ends.md` ([the brief](briefs/f968-adopt-paused-decoy-ends.md)) and the
 maintainer's answer of 2026-12-05 to question 1 of
 [ADR 1038](1038-f968-registration-adopt-f288-a-n-ends-when-it-adopts-a-paused-decoy.md), and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f968-adopt-paused-decoy-ends`,
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f968-adopt-paused-decoy-ends`,
 at 53edc37ed18da26c19975ddc4ec7da365bc39e5c after the merge of `origin/main` (a fast-forward from ADR 1038's head
 8672dc328): the fixed base of every comparison below, never origin/main. Scratch folder
 `E:/projects/cfd/w49i-work/f968-adopt-paused-decoy-ends-scratch`.

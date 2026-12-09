@@ -1,5 +1,7 @@
 //! F-532, ADR 0464: static residual vectors for the damped modes (checks B1, B1n, B2, B2n, B2b, D2, O1, S1, S2, H1, T1, N1).
 
+mod common;
+use common::dot;
 use rcfd_fem::assemble::stiffness;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::damped::{damped_modes, DampedModes, DampedOptions};
@@ -198,10 +200,6 @@ fn bits(d: &DampedModes) -> Vec<u64> {
     v.into_iter().map(f64::to_bits).collect()
 }
 
-fn dot(a: &[f64], b: &[f64]) -> f64 {
-    a.iter().zip(b).map(|(x, y)| x * y).sum()
-}
-
 fn apply(a: &CsrMatrix, x: &[f64]) -> Vec<f64> {
     let mut y = vec![0.0; a.n];
     a.matvec(x, &mut y);
@@ -328,8 +326,8 @@ fn o1_s1_h1_t1_the_residual_vectors() {
     let model = bar();
     let d = tip(0.9 * z, 20, true, 4);
     let modes = modal_analysis(&model, &modal(20)).unwrap().modes;
-    let mass = consistent(&model).unwrap();
-    let k = stiffness(&model).unwrap();
+    let mass = consistent(&model, None).unwrap();
+    let k = stiffness(&model, None).unwrap();
     let r = &d.residual_vectors;
     c.holds(
         "O1 4 residual vectors kept, basis 24",
@@ -403,7 +401,7 @@ fn s2_dashpots_between_two_nodes() {
     let model = bar();
     let mut o = DampedOptions::with_modal(modal(20)).residual_vectors(true);
     let dofs = model.dof_map();
-    let k = stiffness(&model).unwrap();
+    let k = stiffness(&model, None).unwrap();
     let mut f = vec![0.0; k.n];
     let mut x_mid = 0.0;
     for a in tips(&model) {

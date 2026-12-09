@@ -104,7 +104,7 @@ impl CyclicWhirlStability {
     }
 }
 
-impl<'a> RotatingSector<'a> {
+impl RotatingSector<'_> {
     /// The whirl analysis of harmonic index `harmonic` at the speed `omega`, rad/s, by the state matrix (ADR 0420): valid
     /// at any speed, also where the index's reduced `K_eff` is not positive definite (then `state.loss` is set and the index
     /// may still be stable). `K_eff`, `M` and the Coriolis matrix of the sector, doubled for a pair, reduced by the rows of

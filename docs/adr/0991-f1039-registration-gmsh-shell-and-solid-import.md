@@ -7,7 +7,7 @@ them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1039-gmsh-shell-solid-import.md` ([the brief](briefs/f1039-gmsh-shell-solid-import.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f1039-gmsh-shell-solid-import`,
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f1039-gmsh-shell-solid-import`,
 at the brief's commit d2bcbae8. Scratch folder `E:/projects/cfd/w49i-work/f1039-gmsh-shell-solid-import-scratch`, cargo
 target folder `target` in it, used by this work alone. Parent: [ADR 0931](0931-three-solver-gaps-of-a-rotating-turbine-on-an-imported-mesh-scoping-record.md)
 (the scoping record; key `gmsh-shell-and-solid-import`; its D3, D4 and the answer Q2 (a)).
@@ -75,7 +75,7 @@ Code, at d2bcbae8:
   nodal loads and `solve_static`; a shell that shares a node with a solid is refused by the solver, which is F-426's and
   F-1040's matter, not this item's).
 - `crates/rcfd-io/tests/gmsh_samples.rs` lines 1 to 60; the list of the 32 `.msh` files of the repository (`git ls-files
-  '*.msh'`: all in `crates/rcfd-io/tests/data`); `docs/mesh-import.md` in full; the [tolerance table](../process/tolerances.md);
+  '*.msh'`: all in `crates/rcfd-io/tests/data`); `docs/mesh-import.md` in full; the tolerance table;
   `scripts/process_report.py` sections c, r and s.
 
 ## Sources

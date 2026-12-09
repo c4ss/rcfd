@@ -8,7 +8,7 @@ afterwards.
 
 It answers the brief `docs/adr/briefs/f852-studio-close-session-timeout.md`
 ([the file](briefs/f852-studio-close-session-timeout.md)) and follows
-[docs/process/agent-rules.md](../process/agent-rules.md), version 5, and
+docs/process/agent-rules.md, version 5, and
 [docs/studio-guardrails.md](../studio-guardrails.md). Branch `f852-studio-close-session-timeout` from main e2fe571b,
 scratch `w49i-work/f852-studio-close-session-timeout-scratch`.
 

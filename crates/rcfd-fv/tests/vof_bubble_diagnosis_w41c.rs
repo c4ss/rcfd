@@ -7,9 +7,8 @@ use rcfd_fv::vof::{indicator_fraction, AlphaTransport, VofSettings, VofSolver};
 use rcfd_fv::{FixedValue, FvGeometry, ScalarField, Symmetry, VectorField};
 use rcfd_mesh::gen::box_2d;
 use std::sync::Arc;
-
-const YC_REF: f64 = 1.0813;
-const V_REF: f64 = 0.2417;
+mod vof_common;
+use vof_common::*;
 
 /// The w40d bubble on `n` x `2n` cells with `edit` applied to the settings.
 fn bubble(n: usize, edit: &dyn Fn(&mut VofSettings)) -> VofSolver {
@@ -17,10 +16,10 @@ fn bubble(n: usize, edit: &dyn Fn(&mut VofSettings)) -> VofSolver {
     let geom = Arc::new(FvGeometry::new(mesh).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
     for p in ["ymin", "ymax"] {
-        u.set_bc(&geom, p, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, p, FixedValue::vector([0.0; 3])).unwrap();
     }
     for p in ["xmin", "xmax"] {
-        u.set_bc(&geom, p, Box::new(Symmetry)).unwrap();
+        u.set_bc(&geom, p, Symmetry).unwrap();
     }
     let p_rgh = ScalarField::uniform("p_rgh", &geom, 0.0);
     let mut alpha = ScalarField::uniform("alpha", &geom, 1.0);
@@ -144,7 +143,7 @@ fn static_bubble(n: usize, rho: [f64; 2], t_end: f64) -> (f64, f64, f64) {
     let geom = Arc::new(FvGeometry::new(mesh).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
     for p in ["xmin", "xmax", "ymin", "ymax"] {
-        u.set_bc(&geom, p, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, p, FixedValue::vector([0.0; 3])).unwrap();
     }
     let p_rgh = ScalarField::uniform("p_rgh", &geom, 0.0);
     let mut alpha = ScalarField::uniform("alpha", &geom, 1.0);
@@ -333,7 +332,7 @@ fn added_mass(n_per_unit: usize) -> f64 {
     let geom = Arc::new(FvGeometry::new(mesh).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
     for p in ["xmin", "xmax", "ymin", "ymax"] {
-        u.set_bc(&geom, p, Box::new(Symmetry)).unwrap();
+        u.set_bc(&geom, p, Symmetry).unwrap();
     }
     let p_rgh = ScalarField::uniform("p_rgh", &geom, 0.0);
     let mut alpha = ScalarField::uniform("alpha", &geom, 1.0);
@@ -375,13 +374,12 @@ fn uniform_channel(component_diagonal: bool) -> f64 {
     let mesh = Arc::new(box_2d(n, 2 * n, 1.0, 2.0, false, false).unwrap());
     let geom = Arc::new(FvGeometry::new(mesh).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0, 0.2, 0.0]);
-    u.set_bc(&geom, "ymin", Box::new(FixedValue::vector([0.0, 0.2, 0.0])))
-        .unwrap();
+    u.set_bc(&geom, "ymin", FixedValue::vector([0.0, 0.2, 0.0])).unwrap();
     for p in ["xmin", "xmax"] {
-        u.set_bc(&geom, p, Box::new(Symmetry)).unwrap();
+        u.set_bc(&geom, p, Symmetry).unwrap();
     }
     let mut p_rgh = ScalarField::uniform("p_rgh", &geom, 0.0);
-    p_rgh.set_bc(&geom, "ymax", Box::new(FixedValue::scalar(0.0))).unwrap();
+    p_rgh.set_bc(&geom, "ymax", FixedValue::scalar(0.0)).unwrap();
     let alpha = ScalarField::uniform("alpha", &geom, 1.0);
     let mut st = VofSettings::new([1000.0, 1000.0], [10.0, 10.0]);
     st.n_correctors = 3;
@@ -436,8 +434,7 @@ fn c2_component_diagonal() {
 fn c3_no_slip_side_walls() {
     let mut s = bubble(40, &|_| {});
     for p in ["xmin", "xmax"] {
-        s.u.set_bc(&s.geom.clone(), p, Box::new(FixedValue::vector([0.0; 3])))
-            .unwrap();
+        s.u.set_bc(&s.geom.clone(), p, FixedValue::vector([0.0; 3])).unwrap();
     }
     let vol = s.geom.mesh.cell_volumes().to_vec();
     let cc = s.geom.mesh.cell_centres().to_vec();

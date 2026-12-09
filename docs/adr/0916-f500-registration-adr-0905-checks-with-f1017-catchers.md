@@ -7,7 +7,7 @@ in the addenda at the end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f500-with-f1017-catchers.md` ([the brief](briefs/f500-with-f1017-catchers.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f500-with-f1017-catchers`, at
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f500-with-f1017-catchers`, at
 the brief's commit 47f21af0 (equal to `origin/main` when this was written). Scratch folder
 `E:/projects/cfd/w49i-work/f500-with-f1017-catchers-scratch`. This is a further registration of roadmap item F-500; its
 earlier registrations are [ADR 0407](0407-f500-registration-rotating-modes-of-a-cyclic-sector.md) and

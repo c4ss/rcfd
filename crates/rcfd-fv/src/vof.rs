@@ -1,4 +1,4 @@
-//! Volume-of-fluid free-surface flow of two incompressible immiscible fluids (ADR 0049).
+//! Volume-of-fluid free-surface flow of two incompressible immiscible fluids.
 //!
 //! * [`AlphaTransport`] advances the phase fraction `alpha` with the conservative flux
 //!   `alpha phi + alpha (1 - alpha) phi_r` (interface-compression flux, `phi_r = c |phi| n_f . S / |S|`) limited by a
@@ -11,13 +11,13 @@
 //!   and the cell velocity is reconstructed from the very same face quantities, so a still stratified pool has a velocity
 //!   of the order of the linear-solver tolerance.
 //!
-//! Defaults (ADR 0114, user decision 2026-10-24): [`VofSettings::new`] turns on the component-diagonal `HbyA`
+//! Defaults (user decision 2026-10-24): [`VofSettings::new`] turns on the component-diagonal `HbyA`
 //! (`component_diagonal`, ADR 0103: a symmetry plane is free slip), the transposed viscous stress at the viscosity jump
-//! (`full_viscous_stress`, ADR 0103) and the height-function curvature (`height_function`, ADR 0106) with the CSF fallback
-//! (`height_function_csf_fallback`, ADR 0108): the height function is used on a uniform axis-aligned Cartesian grid with
+//! (`full_viscous_stress`) and the height-function curvature (`height_function`) with the CSF fallback
+//! (`height_function_csf_fallback`): the height function is used on a uniform axis-aligned Cartesian grid with
 //! `sigma > 0`; on any other mesh and without surface tension the curvature is the CSF estimator of Brackbill et al. after
 //! `n_smooth` smoothing passes, as before. Set the four fields to `false` for the solver before ADR 0114. With these defaults
-//! the Hysing et al. (2009) case-1 bubble on 160 x 320 gives y_c(3) 1.0795 and V_c,max 0.2416 (ADR 0108).
+//! the Hysing et al. (2009) case-1 bubble on 160 x 320 gives y_c(3) 1.0795 and V_c,max 0.2416.
 
 use crate::bc::{FixedValue, Profile};
 use crate::cavitation::Cavitation;
@@ -30,8 +30,8 @@ use crate::gradient::{green_gauss, least_squares};
 use crate::masstransfer::{HertzKnudsen, R_UNIVERSAL};
 use crate::mixture::{MixtureSettings, SlipTransport};
 use crate::pressure::{
-    boundary_hby_a, boundary_values_pbc, corrected_flux, divergence, face_interpolate, pressure_bc,
-    solve_pressure_parts_src, solve_pressure_parts_src_k, PressureBc, PressureControls,
+    boundary_hby_a, corrected_flux, divergence, face_interpolate, pressure_bc, solve_pressure, NonOrthFlux, PressureBc,
+    PressureControls, PressureTerms, VolumeSource,
 };
 use crate::waves::{liquid_fraction, ramp, relax, zone_chi, Blend, Wave};
 use rcfd_core::vec3::{self, Vec3};
@@ -143,7 +143,7 @@ pub struct AlphaTransport {
     pub slip: Option<SlipTransport>,
     /// Advective (non-conservative) form for a flux with a volume source, `alpha_t + div(alpha phi) - alpha div(phi)`: set by the
     /// cavitation coupling, whose lagged `div phi = S_v` would otherwise compress the liquid fraction above 1 when a cavity collapses
-    /// within one step (ADR 0056 addendum). `false` = the conservative form, bit-identical to the plain path.
+    /// within one step. `false` = the conservative form, bit-identical to the plain path.
     pub advective: bool,
     dilation: Option<Vec<f64>>,
     delta: f64,
@@ -250,6 +250,10 @@ impl AlphaTransport {
         dt * out.iter().zip(vol).map(|(o, v)| o / v).fold(0.0, f64::max)
     }
 
+    #[allow(
+        clippy::too_many_lines,
+        reason = "one sequential numerical procedure whose phases share many locals"
+    )]
     fn substep(&mut self, phi: &[f64], dts: f64, weight: f64, acc: &mut [f64]) {
         let g = self.geom.clone();
         let mesh = &g.mesh;
@@ -380,7 +384,7 @@ impl AlphaTransport {
     }
 }
 
-/// Interfacial mass-transfer model (ADR 0052 B; closures of [`crate::masstransfer`]).
+/// Interfacial mass-transfer model (closures of [`crate::masstransfer`]).
 #[derive(Debug, Clone, Copy)]
 pub enum MassTransferModel {
     /// Temperature-driven Lee form: evaporation `c_evap alpha_l rho_l theta`, condensation `c_cond alpha_v rho_v theta`
@@ -407,7 +411,7 @@ pub enum MassTransferModel {
     },
 }
 
-/// Evaporation-condensation sources of the phase-fraction equation and the continuity equation (ADR 0052 B). The temperature
+/// Evaporation-condensation sources of the phase-fraction equation and the continuity equation. The temperature
 /// is a PRESCRIBED per-cell field: the multiphase path has no energy equation, so no latent-heat feedback exists.
 #[derive(Debug, Clone)]
 pub struct MassTransfer {
@@ -423,7 +427,7 @@ pub struct MassTransfer {
     pub temperature: Vec<f64>,
 }
 
-/// Wave-inlet boundary (ADR 0052 C1): per-face velocity and phase fraction from the wave kinematics.
+/// Wave-inlet boundary: per-face velocity and phase fraction from the wave kinematics.
 #[derive(Debug, Clone)]
 pub struct WaveInlet {
     /// Boundary patch name (the patch is at the smallest `x`, propagation along +x).
@@ -443,7 +447,7 @@ pub enum RelaxTarget {
     Wave(Wave, f64),
 }
 
-/// Relaxation zone / numerical beach (ADR 0052 C2): blend of `alpha` and `u` toward the target with the weights of
+/// Relaxation zone / numerical beach: blend of `alpha` and `u` toward the target with the weights of
 /// [`crate::waves::Blend`] (weight 1 = computed solution at `x_inner`, 0 = target at `x_outer`).
 #[derive(Debug, Clone, Copy)]
 pub struct RelaxZone {
@@ -470,6 +474,10 @@ pub struct WaveSettings {
 
 /// Settings of [`VofSolver`].
 #[derive(Debug, Clone)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "independent on/off switches set by the case reader; the public shape is fixed"
+)]
 pub struct VofSettings {
     /// Density of phase 1 (`alpha = 1`) and phase 2.
     pub rho: [f64; 2],
@@ -515,27 +523,27 @@ pub struct VofSettings {
     pub mass_transfer: Option<MassTransfer>,
     /// Mixture model with algebraic slip (drift flux, ADR 0056; `None` = none).
     pub mixture: Option<MixtureSettings>,
-    /// Schnerr-Sauer cavitation (ADR 0056; `None` = none; exclusive with `mass_transfer`).
+    /// Schnerr-Sauer cavitation (`None` = none; exclusive with `mass_transfer`).
     pub cavitation: Option<Cavitation>,
     /// Wave inlet and relaxation zones (`None` = none).
     pub waves: Option<WaveSettings>,
-    /// Add the transposed part `div(mu (grad u)^T)` of the viscous stress as an explicit source from the previous iterate
-    /// (ADR 0103); it is non-zero at a viscosity jump. Default `true` since ADR 0114; `false` = Laplacian form only (the
+    /// Add the transposed part `div(mu (grad u)^T)` of the viscous stress as an explicit source from the previous iterate;
+    /// it is non-zero at a viscosity jump. Default `true` since ADR 0114; `false` = Laplacian form only (the
     /// behaviour before ADR 0114).
     pub full_viscous_stress: bool,
-    /// Cell mixture viscosity harmonic in alpha, `1/mu = alpha/mu_1 + (1 - alpha)/mu_2` (ADR 0103 diagnostic). Default `false`:
+    /// Cell mixture viscosity harmonic in alpha, `1/mu = alpha/mu_1 + (1 - alpha)/mu_2` (diagnostic). Default `false`:
     /// linear in alpha.
     pub harmonic_viscosity: bool,
     /// Make `HbyA` consistent with the component-averaged diagonal, `HbyA_k = (H_k + (a_p - a_kk) u_k) / a_p` (ADR 0010 in the
     /// single-phase kernels, ADR 0103 here): with the averaged diagonal a symmetry plane acts partly like a no-slip wall. Default
     /// `true` since ADR 0114; `false` = averaged (the behaviour before ADR 0114).
     pub component_diagonal: bool,
-    /// Height-function curvature on uniform Cartesian grids instead of the CSF estimator (ADR 0106); must be set before
+    /// Height-function curvature on uniform Cartesian grids instead of the CSF estimator; must be set before
     /// [`VofSolver::new`]. Default `true` since ADR 0114 (with `height_function_csf_fallback`); `false` = CSF everywhere (the
     /// behaviour before ADR 0114).
     pub height_function: bool,
     /// With `height_function`: keep the CSF estimator instead of refusing when the mesh is not a uniform Cartesian grid, and
-    /// skip the lattice when `sigma <= 0` (ADR 0108); must be set before [`VofSolver::new`]. Default `true` since ADR 0114;
+    /// skip the lattice when `sigma <= 0`; must be set before [`VofSolver::new`]. Default `true` since ADR 0114;
     /// `false` with `height_function` = strict mode, other meshes are refused.
     pub height_function_csf_fallback: bool,
 }
@@ -585,7 +593,7 @@ impl VofSettings {
     }
 }
 
-/// Uniform axis-aligned lattice of the cells (height-function curvature, ADR 0106).
+/// Uniform axis-aligned lattice of the cells (height-function curvature).
 #[derive(Debug, Clone)]
 struct HfGrid {
     n: [usize; 3],
@@ -745,8 +753,6 @@ pub struct VofStepInfo {
     pub alpha_min: f64,
     /// `max alpha`.
     pub alpha_max: f64,
-    /// True when `dt` exceeded the capillary time-step limit.
-    pub capillary_exceeded: bool,
     /// Phase-1 volume leaving through the boundary, m^3/s (step average of the alpha flux).
     pub alpha_outflow: f64,
     /// Phase-1 volume added by the relaxation zones in this step, m^3.
@@ -787,7 +793,7 @@ const CAV_TOL: f64 = 1e-9;
 /// Half-width (Pa) of the pressure band around saturation in which the chord slope is regularised.
 const CAV_D_REG: f64 = 1e-3;
 
-/// Implicit (pressure-coupled) Schnerr-Sauer source of one step (ADR 0056 D). The exact source `S(p)` of a cell is the exact
+/// Implicit (pressure-coupled) Schnerr-Sauer source of one step. The exact source `S(p)` of a cell is the exact
 /// radius update of [`Cavitation::advance`] at the pressure `p`, converted to the volume source `S_v V` of the host. It is
 /// linearised by the chord to the saturation point, `S_lin(p) = S_k (p - p_sat)/(p_k - p_sat)` (slope `K <= 0`, `S(p_sat) = 0`
 /// exactly), anchored at the latest pressure estimate `p_k`; the slope goes on the diagonal of the pressure equation. Re-anchoring
@@ -886,8 +892,18 @@ impl CavIter {
             // S_lin(p) = S_0 + K (p - p_a) = (S_0 - K p_a) + K p
             let src: Vec<f64> = (0..n).map(|c| sk[c] - k[c] * pa[c]).collect();
             p_new.copy_from_slice(&est);
-            let (r0, li, _) =
-                solve_pressure_parts_src_k(g, gamma_p, pbc, phi_hby_a, p_new, ctl, false, Some(&src), Some(&k));
+            let (r0, li, _) = solve_pressure(
+                g,
+                gamma_p,
+                pbc,
+                phi_hby_a,
+                p_new,
+                ctl,
+                PressureTerms {
+                    source: VolumeSource::Linear { src: &src, slope: &k },
+                    ..Default::default()
+                },
+            );
             if it == 0 {
                 res0 = r0;
             }
@@ -958,7 +974,7 @@ impl VofSolver {
         alpha: ScalarField,
         settings: VofSettings,
     ) -> Result<Self> {
-        if geom.periodic_partner.iter().any(|p| p.is_some()) {
+        if geom.periodic_partner.iter().any(std::option::Option::is_some) {
             return Err(Error::InvalidValue {
                 path: "mesh".into(),
                 reason: "the VOF solver does not support periodic patches".into(),
@@ -1007,6 +1023,10 @@ impl VofSolver {
     }
 
     /// Settings checks of the mass-transfer and wave extensions; fills the cell extents used by the wave zones.
+    #[allow(
+        clippy::too_many_lines,
+        reason = "one sequential numerical procedure whose phases share many locals"
+    )]
     fn validate_extensions(&mut self) -> Result<()> {
         let bad = |path: &str, reason: String| Error::InvalidValue {
             path: path.into(),
@@ -1058,7 +1078,7 @@ impl VofSolver {
             }
             // vapour nuclei exist everywhere in the liquid: the seed of inception
             let floor = cv.alpha_floor();
-            for a in self.transport.alpha.values.iter_mut() {
+            for a in &mut self.transport.alpha.values {
                 if cv.liquid_phase == 1 {
                     *a = a.min(1.0 - floor);
                 } else {
@@ -1176,7 +1196,7 @@ impl VofSolver {
         Ok(())
     }
 
-    /// Cell force density `-div(j (x) J + T)` (N/m^3) of the drift mass flux and drift stress of the mixture model (ADR 0056 A),
+    /// Cell force density `-div(j (x) J + T)` (N/m^3) of the drift mass flux and drift stress of the mixture model,
     /// from the current phase fraction and flux; `None` when the mixture model is off or its slip is zero everywhere.
     pub fn drift_force(&self) -> Option<Vec<Vec3>> {
         let sl = self.transport.slip.as_ref()?;
@@ -1237,7 +1257,7 @@ impl VofSolver {
             .collect()
     }
 
-    /// Finish the implicit Schnerr-Sauer coupling after the pressure iterations (ADR 0056 D): the source the last pressure solve
+    /// Finish the implicit Schnerr-Sauer coupling after the pressure iterations: the source the last pressure solve
     /// enforced, `S` (m^3/s), is converted to the delivered mass source `mdot = S/((1/rho_v - 1/rho_l) V)` and the vapour fraction
     /// grows by the material rate `D alpha_v/Dt = mdot rho_m/(rho_v rho_l)` (the Schnerr-Sauer identity).
     fn finish_cavitation(&mut self, ci: &CavIter, dt: f64) -> PhaseChange {
@@ -1270,6 +1290,10 @@ impl VofSolver {
     }
 
     /// Replace the velocity and phase-fraction conditions of the wave-inlet patch by the wave values at time `t`.
+    #[allow(
+        clippy::expect_used,
+        reason = "each expect states an invariant established earlier in this function"
+    )]
     fn update_wave_inlet(&mut self, t: f64) {
         let Some(w) = self.settings.waves.clone() else { return };
         let Some(inl) = w.inlet else { return };
@@ -1293,11 +1317,11 @@ impl VofSolver {
             alp.push([a, 0.0, 0.0]);
         }
         self.u
-            .set_bc(&g, &inl.patch, Box::new(FixedValue(Profile::PerFace(vel))))
+            .set_bc(&g, &inl.patch, FixedValue(Profile::PerFace(vel)))
             .expect("patch checked at construction");
         self.transport
             .alpha
-            .set_bc(&g, &inl.patch, Box::new(FixedValue(Profile::PerFace(alp))))
+            .set_bc(&g, &inl.patch, FixedValue(Profile::PerFace(alp)))
             .expect("patch checked at construction");
     }
 
@@ -1343,8 +1367,12 @@ impl VofSolver {
         added
     }
 
-    /// Apply the phase-change source to the transported `alpha` (ADR 0052 B2); `alpha_start` is the phase fraction before the
+    /// Apply the phase-change source to the transported `alpha`; `alpha_start` is the phase fraction before the
     /// transport (area density of the Hertz-Knudsen form).
+    #[allow(
+        clippy::expect_used,
+        reason = "each expect states an invariant established earlier in this function"
+    )]
     pub fn apply_mass_transfer(&mut self, dt: f64, alpha_start: &[f64]) -> PhaseChange {
         let mt = self.settings.mass_transfer.clone().expect("checked by the caller");
         let g = self.geom.clone();
@@ -1361,7 +1389,7 @@ impl VofSolver {
                     .collect();
                 Some(green_gauss(&g, alpha_start, &bv, 0))
             }
-            _ => None,
+            MassTransferModel::Lee { .. } => None,
         };
         let mut mdot = vec![0.0; n];
         let (mut volume, mut rate, mut requested) = (0.0, 0.0, 0.0);
@@ -1457,8 +1485,8 @@ impl VofSolver {
         ((s.rho[0] + s.rho[1]) * dx.powi(3) / (8.0 * std::f64::consts::PI * s.sigma)).sqrt()
     }
 
-    /// Cell curvature `kappa = -div(n)` of the interface: the height-function estimate when `settings.height_function` is on
-    /// (ADR 0106), the CSF estimate otherwise.
+    /// Cell curvature `kappa = -div(n)` of the interface: the height-function estimate when `settings.height_function` is on,
+    /// the CSF estimate otherwise.
     pub fn curvature(&self) -> Vec<f64> {
         match (&self.hf, self.settings.height_function) {
             (Some(grid), true) => self.hf_curvature(grid).0,
@@ -1475,7 +1503,7 @@ impl VofSolver {
         }
     }
 
-    /// Height-function curvature (ADR 0106) of the active cells; inactive cells get 0 (their faces carry `|d alpha| <= 1e-6`).
+    /// Height-function curvature of the active cells; inactive cells get 0 (their faces carry `|d alpha| <= 1e-6`).
     /// Fallback near under-resolved interfaces: an active cell without a bracketing column takes the mean of its face
     /// neighbours that have a value (up to 3 passes), then the CSF value.
     fn hf_curvature(&self, grid: &HfGrid) -> (Vec<f64>, [usize; 2]) {
@@ -1633,6 +1661,14 @@ impl VofSolver {
     }
 
     /// Advance one time step of size `dt`.
+    #[allow(
+        clippy::cognitive_complexity,
+        reason = "one sequential numerical procedure whose phases share many locals"
+    )]
+    #[allow(
+        clippy::too_many_lines,
+        reason = "one sequential numerical procedure whose phases share many locals"
+    )]
     pub fn step(&mut self, dt: f64) -> Result<VofStepInfo> {
         let g = self.geom.clone();
         let mesh = &g.mesh;
@@ -1795,7 +1831,7 @@ impl VofSolver {
                 }
                 mats[k] = Some(m);
             }
-            for x in a_p.iter_mut() {
+            for x in &mut a_p {
                 *x /= n_active;
             }
             let r_au: Vec<f64> = (0..n).map(|c| vol[c] / a_p[c]).collect();
@@ -1846,15 +1882,34 @@ impl VofSolver {
                     ci.solve(&g, &gamma_p, &pbc, &phi_hby_a, &p_old, &mut p_new, &controls)
                 } else {
                     let vol_src = transfer.as_ref().map(|t| t.vol_src.as_slice());
-                    let (r0, it, _) =
-                        solve_pressure_parts_src(&g, &gamma_p, &pbc, &phi_hby_a, &mut p_new, &controls, false, vol_src);
+                    let (r0, it, _) = solve_pressure(
+                        &g,
+                        &gamma_p,
+                        &pbc,
+                        &phi_hby_a,
+                        &mut p_new,
+                        &controls,
+                        PressureTerms {
+                            source: VolumeSource::fixed(vol_src),
+                            ..Default::default()
+                        },
+                    );
                     (r0, it)
                 };
                 p_iters += it;
                 if corr == 0 {
                     res_p = r0;
                 }
-                self.phi = corrected_flux(&g, &gamma_p, &pbc, &phi_hby_a, &p_new, &ub, s.non_orth_correctors > 0);
+                self.phi = corrected_flux(
+                    &g,
+                    &gamma_p,
+                    &pbc,
+                    &phi_hby_a,
+                    &p_new,
+                    &ub,
+                    NonOrthFlux::least_squares(s.non_orth_correctors > 0),
+                    None,
+                );
                 let mut q = vec![0.0; nf];
                 for f in 0..nf {
                     if g.empty[f] || (f >= n_int && pbc.fixed_u[f - n_int]) {
@@ -1909,7 +1964,6 @@ impl VofSolver {
             p_iters,
             alpha_min: amin,
             alpha_max: amax,
-            capillary_exceeded: dt > self.capillary_dt(),
             alpha_outflow: (n_int..nf).map(|f| ainfo.alpha_phi[f]).sum(),
             relax_volume,
             transfer_volume: transfer.as_ref().map_or(0.0, |t| t.volume),
@@ -1937,12 +1991,6 @@ impl VofSolver {
     /// Volume of phase 1.
     pub fn phase_volume(&self) -> f64 {
         self.transport.phase_volume()
-    }
-
-    /// Boundary-face values of `p_rgh` under the pressure conditions (diagnostic).
-    pub fn boundary_p_rgh(&self) -> Vec<f64> {
-        let pbc = pressure_bc(&self.geom, &self.u, &self.p_rgh);
-        boundary_values_pbc(&self.geom, &pbc, &self.p_rgh.values)
     }
 }
 

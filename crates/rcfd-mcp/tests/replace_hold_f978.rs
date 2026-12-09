@@ -360,7 +360,7 @@ fn s1_the_arms_place_and_create_as_registered() {
     let temps: Vec<_> = std::fs::read_dir(dir.join("cases"))
         .unwrap()
         .flatten()
-        .filter(|e| rcfd_project::atomic::is_temp_name(&e.file_name().to_string_lossy()))
+        .filter(|e| rcfd_workspace::project::atomic::is_temp_name(&e.file_name().to_string_lossy()))
         .collect();
     assert!(temps.is_empty(), "S1: temp files left: {temps:?}");
     std::fs::remove_file(dir.join("cases/arm-0.toml")).unwrap();

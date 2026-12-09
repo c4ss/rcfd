@@ -7,7 +7,7 @@ build of the unchanged library into the scratch folder's own target folder. No s
 computed. Results go in addenda at the end; nothing above them is changed afterwards.
 
 It answers the brief `docs/adr/briefs/f339-uq-sobol-test-gaps.md` ([the file](briefs/f339-uq-sobol-test-gaps.md)) and
-follows [docs/process/agent-rules.md](../process/agent-rules.md), version 5. Branch `f339-uq-sobol-test-gaps` from main
+follows docs/process/agent-rules.md, version 5. Branch `f339-uq-sobol-test-gaps` from main
 c49eff4b, scratch `w49i-work/f339-uq-sobol-test-gaps-scratch`. Model: Claude Opus 5.5.
 
 ## What is asked
@@ -135,7 +135,7 @@ below 1) and `eta_s <= 2` never. For a Latin hypercube one replicate gives no st
 
 | Id | Clause | Check | Limit | Source of the limit | Estimate | Margin | Kind |
 |---|---|---|---|---|---|---|---|
-| B1 | 1-1 | row B1 of the table above | equal (18 calls), controls differ | acceptance of F-339 (the tools run `uq::run` and `sensitivity::run`); [tolerances](../process/tolerances.md), bit-identity | equal | exact | code verification |
+| B1 | 1-1 | row B1 of the table above | equal (18 calls), controls differ | acceptance of F-339 (the tools run `uq::run` and `sensitivity::run`); tolerances, bit-identity | equal | exact | code verification |
 | B2 | 1-1 | row B2 | code and key as stated, no file | ADR 0784, table of errors (a malformed `dist`); acceptance of F-339 | refused | exact | code verification |
 | B3 | 1-1 | row B3 | code and key as stated, no file | ADR 0784, table of errors (`validate` of the spec); acceptance of F-339 | refused | exact | code verification |
 | B4 | 1-1 | row B4 | code and key as stated, no file | ADR 0784, arguments (`lo` and `hi` optional for the normal only); acceptance of F-339 | refused | exact | code verification |

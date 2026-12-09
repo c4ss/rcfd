@@ -5,7 +5,7 @@
 
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::assemble::element_dofs;
-use rcfd_fem::element::{element_for, ElementState};
+use rcfd_fem::element::ElementState;
 use rcfd_fem::hex20::upgrade_to_hex20_mapped;
 use rcfd_fem::loads::nodal_load_vector;
 use rcfd_fem::mesh::FaceRef;
@@ -216,7 +216,7 @@ fn s4(steps: usize, record: bool) -> (NonlinearResult, Vec<(Vec<f64>, f64)>, Sol
 /// The trial states of every element at the displacement `u` from the committed states.
 fn trial(model: &SolidModel, u: &[f64], committed: &[ElementState]) -> Vec<ElementState> {
     let mat = &model.materials()[0].1;
-    let el = element_for(ElementKind::Hex20);
+    let el = ElementKind::Hex20;
     let dofs = model.dof_map();
     let mesh = model.mesh();
     (0..mesh.n_elements())

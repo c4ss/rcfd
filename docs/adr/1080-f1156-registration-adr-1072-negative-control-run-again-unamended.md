@@ -9,7 +9,7 @@ Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lea
 remedies a miss of F-1156 and adds no clause of its own). It answers the brief
 `docs/adr/briefs/f1156-push-main-docs-tests.md` ([the brief](briefs/f1156-push-main-docs-tests.md)), the lead's
 dispatch of 2026-12-05 that orders this re-run, and follows `docs/process/agent-rules.md`
-([the rules](../process/agent-rules.md)), version 6. It re-runs checks of
+(the rules), version 6. It re-runs checks of
 [ADR 1072](1072-f1156-registration-push-main-runs-the-tests-that-read-an-edited-docs-page.md). Branch
 `f1156-push-main-docs-tests`; the base of the file comparisons is 7622ebfb (`7622ebfb93e7d8cd49d8c71505f8611f7d917302`),
 as in ADR 1072.

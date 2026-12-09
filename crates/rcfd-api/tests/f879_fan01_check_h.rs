@@ -8,6 +8,7 @@
 
 use rcfd_api::case::Case;
 use rcfd_api::sim::Simulation;
+use rcfd_fv::pimple::OuterCriterion;
 use std::f64::consts::PI;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -568,10 +569,10 @@ fn run_h(label: &str, dt: f64, steps: usize, record: bool) -> Series {
     let cells = sim.geom.mesh.n_cells();
     assert_eq!(cells, 13627);
     if record {
-        sim.pimple_solver_mut()
-            .expect("pimple")
-            .settings
-            .outer_pressure_tolerance = Some(-1.0);
+        sim.pimple_solver_mut().expect("pimple").settings.outer_criterion = Some(OuterCriterion {
+            tolerance: -1.0,
+            scale_window: None,
+        });
     }
     let u_in = Q_DESIGN / annulus_area();
     let window = steps == H_STEPS || steps == 2 * H_STEPS;

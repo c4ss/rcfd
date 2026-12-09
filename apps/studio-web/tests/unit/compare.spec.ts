@@ -1,4 +1,4 @@
-// Comparing two runs (F-815) without a window: the rules of ADR 0801, addendum F-815 (src/shared/compare.ts) on the
+// Comparing two runs without a window: the rules (src/shared/compare.ts) on the
 // stores of the example projects; the mesh rule read from rcfd-post's source; the difference through the main
 // process's reader worker against an independent f64 decode of the stored bytes (tests/support/rts-decode.ts); the
 // data and run ports' new requests; compare_runs through the real project server; the palette's Compare runs; the
@@ -71,8 +71,8 @@ test('C2 is rcfd-post’s identity rule: equal cell counts and equal content has
   expect(compare).toContain('identical meshes (equal content hash) are copied bit for bit');
   expect(compare).toContain('let d: Vec<f64> = values.iter().zip(&m).map(|(a, b)| a - b).collect();');
   expect(compare).toContain('is not finite');
-  // the hash the stores record is Mesh::content_hash (rcfd-tsstore's MESH frame)
-  const store = readFileSync(path.join(repoRoot, 'crates', 'rcfd-tsstore', 'src', 'lib.rs'), 'utf8');
+  // the hash the stores record is Mesh::content_hash (rcfd-io tsstore's MESH frame)
+  const store = readFileSync(path.join(repoRoot, 'crates', 'rcfd-io', 'src', 'tsstore.rs'), 'utf8');
   expect(store).toContain('MESH  u64 mesh_hash');
 });
 
@@ -201,7 +201,7 @@ test.describe('the difference through the reader worker', () => {
       }
     }
     expect(n).toBeGreaterThan(60);
-    // the stores hold f32: the widened values are the f32 the Studio draws elsewhere (F-804), exactly
+    // the stores hold f32: the widened values are the f32 the Studio draws elsewhere, exactly
     const s = open(RE100);
     try {
       const f32 = new Float32Array(s.field(3, 'p'));
@@ -346,7 +346,7 @@ test('the palette has Compare runs, found first by its title and its id; the pro
   expect(searchPalette(palette, 'workspace.compare')[0]!.id).toBe('workspace.compare');
   const renderer = path.join(appRoot, 'src', 'renderer');
   expect(readFileSync(path.join(renderer, 'project', 'ProjectHome.tsx'), 'utf8')).toContain(`'workspace.compare':`);
-  expect(readFileSync(path.join(renderer, 'commands', 'run.ts'), 'utf8')).toContain(`case 'workspace.compare':`);
+  expect(readFileSync(path.join(renderer, 'commands', 'run.ts'), 'utf8')).toContain(`  'workspace.compare': `);
 });
 
 test('the comparison’s pictograms are on the 14-unit grid at 0, 45 and 90 degrees; every control has a name', () => {

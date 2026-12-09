@@ -197,7 +197,9 @@ fn start_vector(len: usize, run: usize) -> Vec<f64> {
     let mut s = SEED.wrapping_add(run as u64);
     (0..len)
         .map(|_| {
-            s = s.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            s = s
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
             (s >> 11) as f64 / (1u64 << 53) as f64 - 0.5
         })
         .collect()
@@ -222,7 +224,9 @@ fn run(op: &Op, z: &[Vec<f64>], count: usize, tol: f64, index: usize) -> (Vec<Ri
     if !(nq > 0.0 && nq.is_finite()) {
         return (Vec::new(), 0);
     }
-    q0.iter_mut().for_each(|x| *x /= nq);
+    for x in &mut q0 {
+        *x /= nq;
+    }
     let mut q: Vec<Vec<f64>> = vec![q0];
     let mut betas: Vec<f64> = Vec::new();
     let mut maxb: f64 = 0.0;
@@ -288,7 +292,9 @@ fn run(op: &Op, z: &[Vec<f64>], count: usize, tol: f64, index: usize) -> (Vec<Ri
             }
         }
         debug_assert!(!breakdown, "a breakdown always ends the run");
-        v.iter_mut().for_each(|x| *x /= beta);
+        for x in &mut v {
+            *x /= beta;
+        }
         betas.push(beta);
         q.push(v);
     }
@@ -326,7 +332,9 @@ fn lanczos(op: &Op, count: usize, opts: &LanczosOptions) -> (Vec<(f64, Vec<f64>,
                 orthogonalise(op, &mut v, &[&z]);
                 let nv = op.norm(&v);
                 if nv > 0.0 && nv.is_finite() && z.len() < 2 * n {
-                    v.iter_mut().for_each(|t| *t /= nv);
+                    for t in &mut v {
+                        *t /= nv;
+                    }
                     z.push(v);
                 }
             }
@@ -533,7 +541,7 @@ mod tests {
     use super::*;
 
     fn lcg(s: &mut u64) -> f64 {
-        *s = s.wrapping_mul(2862933555777941757).wrapping_add(3037000493);
+        *s = s.wrapping_mul(2_862_933_555_777_941_757).wrapping_add(3_037_000_493);
         (*s >> 11) as f64 / (1u64 << 53) as f64 - 0.5
     }
 

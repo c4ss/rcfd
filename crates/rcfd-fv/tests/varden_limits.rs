@@ -25,15 +25,13 @@ fn lid_cavity_new(mode: DensityMode) -> (Vec<[f64; 3]>, usize) {
     let t_air = 293.0;
     let rho = P0 / (R * t_air);
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
-    u.set_bc(&geom, "lid", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))
-        .unwrap();
-    u.set_bc(&geom, "walls", Box::new(FixedValue::vector([0.0; 3])))
-        .unwrap();
+    u.set_bc(&geom, "lid", FixedValue::vector([1.0, 0.0, 0.0])).unwrap();
+    u.set_bc(&geom, "walls", FixedValue::vector([0.0; 3])).unwrap();
     let p0 = if mode == DensityMode::Compressible { P0 } else { 0.0 };
     let p = ScalarField::uniform("p", &geom, p0);
     let mut t = ScalarField::uniform("T", &geom, t_air);
-    t.set_bc(&geom, "lid", Box::new(ZeroGradient)).unwrap();
-    t.set_bc(&geom, "walls", Box::new(ZeroGradient)).unwrap();
+    t.set_bc(&geom, "lid", ZeroGradient).unwrap();
+    t.set_bc(&geom, "walls", ZeroGradient).unwrap();
     let gas = IdealGas {
         r: R,
         cp: GAMMA * R / (GAMMA - 1.0),
@@ -67,10 +65,8 @@ fn lid_cavity_new(mode: DensityMode) -> (Vec<[f64; 3]>, usize) {
 fn lid_cavity_old() -> Vec<[f64; 3]> {
     let geom = Arc::new(FvGeometry::new(Arc::new(cavity_2d(20, 1.0).unwrap())).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
-    u.set_bc(&geom, "lid", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))
-        .unwrap();
-    u.set_bc(&geom, "walls", Box::new(FixedValue::vector([0.0; 3])))
-        .unwrap();
+    u.set_bc(&geom, "lid", FixedValue::vector([1.0, 0.0, 0.0])).unwrap();
+    u.set_bc(&geom, "walls", FixedValue::vector([0.0; 3])).unwrap();
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut s = SimpleSettings::new(0.01, Coupling::Simplec);
     s.convection = ConvScheme::LinearUpwind;
@@ -132,14 +128,14 @@ fn boussinesq_old() -> f64 {
     let geom = Arc::new(FvGeometry::new(mesh).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
     for p in ["xmin", "xmax", "ymin", "ymax"] {
-        u.set_bc(&geom, p, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, p, FixedValue::vector([0.0; 3])).unwrap();
     }
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut t = ScalarField::uniform("T", &geom, 0.5);
-    t.set_bc(&geom, "xmin", Box::new(FixedValue::scalar(1.0))).unwrap();
-    t.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
-    t.set_bc(&geom, "ymin", Box::new(ZeroGradient)).unwrap();
-    t.set_bc(&geom, "ymax", Box::new(ZeroGradient)).unwrap();
+    t.set_bc(&geom, "xmin", FixedValue::scalar(1.0)).unwrap();
+    t.set_bc(&geom, "xmax", FixedValue::scalar(0.0)).unwrap();
+    t.set_bc(&geom, "ymin", ZeroGradient).unwrap();
+    t.set_bc(&geom, "ymax", ZeroGradient).unwrap();
     let mut s = SimpleSettings::new(PR, Coupling::Simplec);
     s.convection = ConvScheme::LinearUpwind;
     s.alpha_u = 0.8;
@@ -178,14 +174,14 @@ fn d3_boussinesq_limit_nusselt_matches_the_old_kernel() {
     let (th, tc) = (T_MEAN + 0.5 * DT, T_MEAN - 0.5 * DT);
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
     for p in ["xmin", "xmax", "ymin", "ymax"] {
-        u.set_bc(&geom, p, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, p, FixedValue::vector([0.0; 3])).unwrap();
     }
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut t = ScalarField::uniform("T", &geom, T_MEAN);
-    t.set_bc(&geom, "xmin", Box::new(FixedValue::scalar(th))).unwrap();
-    t.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(tc))).unwrap();
-    t.set_bc(&geom, "ymin", Box::new(ZeroGradient)).unwrap();
-    t.set_bc(&geom, "ymax", Box::new(ZeroGradient)).unwrap();
+    t.set_bc(&geom, "xmin", FixedValue::scalar(th)).unwrap();
+    t.set_bc(&geom, "xmax", FixedValue::scalar(tc)).unwrap();
+    t.set_bc(&geom, "ymin", ZeroGradient).unwrap();
+    t.set_bc(&geom, "ymax", ZeroGradient).unwrap();
     let gas = IdealGas { r: R, cp };
     let mut s = VdSettings::new(gas, Property::Constant(mu0), Property::Constant(k0), Coupling::Simplec);
     s.mode = DensityMode::LowMach;

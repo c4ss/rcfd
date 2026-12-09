@@ -2,11 +2,11 @@
 //! project folder.
 
 use rcfd_api::design::ledger::{repository_marker, Ledger, PROJECT_MARKER};
-use rcfd_project::Project;
+use rcfd_workspace::project::Project;
 
 #[test]
 fn b3w_private_ledger_refused_in_a_project_folder() {
-    assert_eq!(PROJECT_MARKER, rcfd_project::project::MANIFEST);
+    assert_eq!(PROJECT_MARKER, rcfd_workspace::project::project::MANIFEST);
     let t = std::env::temp_dir().join(format!("rcfd_f706_b3w_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&t);
     std::fs::create_dir_all(&t).unwrap();

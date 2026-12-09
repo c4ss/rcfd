@@ -1,4 +1,4 @@
-//! Case comparison and difference fields (F-238, ADR 0048 D4).
+//! Case comparison and difference fields.
 //!
 //! `difference(reference, field, ...)` is `field - remap(reference)` on the mesh of `field`. The transfer is
 //! [`crate::remap::Remapper`], so identical meshes (equal content hash) are copied bit for bit and the difference of
@@ -51,6 +51,10 @@ fn norms(mesh: &Mesh, values: Vec<f64>) -> Difference {
 }
 
 /// Difference of a scalar cell field against a reference solution on a (possibly different) mesh.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn difference(
     ref_mesh: &Mesh,
     ref_values: &[f64],
@@ -68,6 +72,10 @@ pub fn difference(
 
 /// Difference of a vector field; returns one [`Difference`] per component and the magnitude difference norms
 /// (`values` of the last entry hold `|d|`).
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn difference_vector(
     ref_mesh: &Mesh,
     ref_values: &[Vec3],
@@ -76,16 +84,6 @@ pub fn difference_vector(
     method: RemapMethod,
 ) -> Result<[Difference; 3]> {
     let comp = |v: &[Vec3], k: usize| v.iter().map(|x| x[k]).collect::<Vec<f64>>();
-    let mut out = Vec::new();
-    for k in 0..3 {
-        out.push(difference(
-            ref_mesh,
-            &comp(ref_values, k),
-            mesh,
-            &comp(values, k),
-            method,
-        )?);
-    }
-    let mut it = out.into_iter();
-    Ok([it.next().expect("3"), it.next().expect("3"), it.next().expect("3")])
+    let component = |k: usize| difference(ref_mesh, &comp(ref_values, k), mesh, &comp(values, k), method);
+    Ok([component(0)?, component(1)?, component(2)?])
 }

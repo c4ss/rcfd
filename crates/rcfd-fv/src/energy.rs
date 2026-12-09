@@ -1,5 +1,5 @@
 //! Energy (temperature) transport and Boussinesq buoyancy for steady
-//! incompressible flow (F-050).
+//! incompressible flow.
 //!
 //! The temperature equation `div(phi T) - div(alpha grad T) = S` is discretised
 //! with the same convection and diffusion operators as momentum. Buoyancy uses
@@ -48,7 +48,7 @@ pub struct EnergySolver {
     /// Capacity weight `(rho cp)_c / (rho cp)_ref` per cell of the time derivative (conjugate heat transfer), see
     /// [`SweepExtras::ddt_weight`]; `None` for a single material.
     pub ddt_weight: Option<Vec<f64>>,
-    /// Gradient options of the diffusion term (ADR 0190 K3), see [`SweepExtras::gradient`]; `None` from
+    /// Gradient options of the diffusion term, see [`SweepExtras::gradient`]; `None` from
     /// [`EnergySolver::new`] assembles the plain Laplacian.
     pub gradient: Option<crate::diffusion::GradientOptions>,
 }
@@ -141,6 +141,10 @@ impl EnergySolver {
     }
 
     /// Outward-normal temperature gradient at the faces of `patch` (one value per patch face).
+    #[allow(
+        clippy::expect_used,
+        reason = "each expect states an invariant established earlier in this function"
+    )]
     pub fn wall_gradient(&self, patch: &str) -> Vec<f64> {
         let g = &self.geom;
         let p = g.mesh.patch(patch).expect("known patch");
@@ -153,6 +157,10 @@ impl EnergySolver {
 
     /// Conductive heat flow out of the domain through `patch` with a temperature-dependent
     /// conductivity `k(T_b)` evaluated at the boundary face value: `-sum k(T_b) dT/dn |S|`.
+    #[allow(
+        clippy::expect_used,
+        reason = "each expect states an invariant established earlier in this function"
+    )]
     pub fn heat_flow_out_var(&self, patch: &str, k_of_t: &dyn Fn(f64) -> f64) -> f64 {
         let g = &self.geom;
         let p = g.mesh.patch(patch).expect("known patch");
@@ -169,6 +177,10 @@ impl EnergySolver {
 
     /// Conductive heat flow out of the domain through `patch` for conductivity `k`:
     /// `-k * sum(dT/dn * |S|)`.
+    #[allow(
+        clippy::expect_used,
+        reason = "each expect states an invariant established earlier in this function"
+    )]
     pub fn heat_flow_out(&self, patch: &str, k: f64) -> f64 {
         let g = &self.geom;
         let p = g.mesh.patch(patch).expect("known patch");

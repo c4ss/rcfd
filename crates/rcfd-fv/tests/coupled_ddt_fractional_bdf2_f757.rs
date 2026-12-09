@@ -12,7 +12,7 @@ use rcfd_fv::bc::FixedValue;
 use rcfd_fv::convection::{face_flux, ConvScheme};
 use rcfd_fv::ddt::TimeScheme;
 use rcfd_fv::pimple::fractional::FractionalSettings;
-use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
+use rcfd_fv::pimple::{Algorithm, CoupledNonOrthMode, PimpleSettings, PimpleSolver};
 use rcfd_fv::pressure::divergence;
 use rcfd_fv::simple::BodyForce;
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
@@ -179,7 +179,7 @@ fn sdiff(a: &[f64], b: &[f64], m: &[usize]) -> f64 {
 fn base_settings(bdf2: bool) -> PimpleSettings {
     let mut s = PimpleSettings::piso(NU);
     s.convection = ConvScheme::Central;
-    s.n_outer = 1;
+    set_n_outer(&mut s, 1);
     s.n_correctors = 2;
     s.momentum_solver = TIGHT;
     s.pressure_solver = TIGHT;
@@ -199,15 +199,15 @@ fn piso_solver(g: &Arc<FvGeometry>, opt: bool, bdf2: bool, ref_cell: usize) -> P
 fn piso_solver_x(g: &Arc<FvGeometry>, opt: bool, bdf2: bool, ext: bool, ref_cell: usize) -> PimpleSolver {
     let mut u = VectorField::uniform("U", g, [0.0; 3]);
     for w in ["ymin", "ymax"] {
-        u.set_bc(g, w, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(g, w, FixedValue::vector([0.0; 3])).unwrap();
     }
     let p = ScalarField::from_fn("p", g, p0);
     let mut s = base_settings(bdf2);
     s.non_orth_correctors = PASSES;
     s.coupled_body_pair_mean = true;
-    s.coupled_non_orth = true;
-    s.coupled_ddt_correction = opt;
-    s.periodic_partner_extrapolated = ext;
+    s.coupled.non_orth = coupled_non_orth_mode(true, false);
+    s.coupled.ddt_correction = opt;
+    s.coupled.partner_extrapolated = ext;
     s.p_ref = (ref_cell, p0(g.mesh.cell_centres()[ref_cell]));
     let mut sv = PimpleSolver::new(g.clone(), u, p, s);
     sv.body_force = Some(BodyForce::uniform(g, [FX, GY, 0.0]));
@@ -236,15 +236,15 @@ struct Frac {
 fn frac_solver(g: &Arc<FvGeometry>, shift: f64, o: Frac, ref_cell: usize, walls: &[&str]) -> PimpleSolver {
     let mut u = VectorField::from_fn("U", g, |x| u_init(x, shift));
     for w in walls {
-        u.set_bc(g, w, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(g, w, FixedValue::vector([0.0; 3])).unwrap();
     }
     let p = ScalarField::uniform("p", g, 0.0);
     let mut s = base_settings(o.bdf2);
     s.non_orth_correctors = 0;
-    s.fractional = Some(FractionalSettings::default());
-    s.fractional_step_consistent = o.sc;
-    s.fractional_periodic_implicit = o.links;
-    s.coupled_ddt_correction = o.opt;
+    s.algorithm = Algorithm::Fractional(FractionalSettings::default());
+    s.fractional_options.step_consistent = o.sc;
+    s.fractional_options.periodic_implicit = o.links;
+    s.coupled.ddt_correction = o.opt;
     s.p_ref = (ref_cell, 0.0);
     PimpleSolver::new(g.clone(), u, p, s)
 }
@@ -628,15 +628,15 @@ fn periodic_partner_extrapolated_is_a_no_op_without_extrapolation_or_pairs() {
     let mk = |ext| {
         let mut u = VectorField::from_fn("U", &g, |x| u_init(x, 0.0));
         for w in ["xmin", "xmax", "ymin", "ymax"] {
-            u.set_bc(&g, w, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+            u.set_bc(&g, w, FixedValue::vector([0.0; 3])).unwrap();
         }
         let p = ScalarField::uniform("p", &g, 0.0);
         let mut s = base_settings(true);
         s.non_orth_correctors = PASSES;
         s.coupled_body_pair_mean = true;
-        s.coupled_non_orth = true;
-        s.coupled_ddt_correction = true;
-        s.periodic_partner_extrapolated = ext;
+        s.coupled.non_orth = coupled_non_orth_mode(true, false);
+        s.coupled.ddt_correction = true;
+        s.coupled.partner_extrapolated = ext;
         s.p_ref = (0, 0.0);
         PimpleSolver::new(g.clone(), u, p, s)
     };
@@ -661,4 +661,23 @@ fn periodic_partner_extrapolated_is_a_no_op_without_extrapolation_or_pairs() {
         format!("periodic_partner_extrapolated on against off, BDF2 without pairs, 20 steps bit for bit: {d8}"),
     );
     assert!(fails.is_empty(), "{fails:?}");
+}
+
+/// `n` outer iterations per step with the relaxation of the settings (`n = 1` is the PISO step).
+fn set_n_outer(s: &mut PimpleSettings, n: usize) {
+    let (alpha_u, alpha_p) = s.algorithm.relaxation();
+    s.algorithm = Algorithm::Pimple {
+        n_outer: n,
+        alpha_u,
+        alpha_p,
+    };
+}
+
+/// The coupled faces' non-orthogonal correction: off, or on with or without its pressure part.
+fn coupled_non_orth_mode(on: bool, without_pressure: bool) -> CoupledNonOrthMode {
+    match (on, without_pressure) {
+        (false, _) => CoupledNonOrthMode::Off,
+        (true, false) => CoupledNonOrthMode::Full,
+        (true, true) => CoupledNonOrthMode::WithoutPressure,
+    }
 }

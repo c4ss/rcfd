@@ -6,6 +6,7 @@
 
 use super::super::INVERSE_ITERATIONS;
 use super::{cdiv, cmul, dot, matvec, normalise, not_converged, residual_of, SparseMode};
+use crate::error::OrBroken;
 use crate::error::Result;
 use rcfd_linalg::{rcm_order, CsrMatrix};
 
@@ -236,7 +237,7 @@ pub(super) fn refine(k: &CsrMatrix, m: &CsrMatrix, g: &CsrMatrix, modes: &mut [S
             let mut y = lu.solve(&x);
             for _ in 0..2 {
                 for &j in &prior {
-                    let (pr, pi, mpr, mpi) = done[j].as_ref().expect("an earlier member is refined");
+                    let (pr, pi, mpr, mpi) = done[j].as_ref().or_broken("an earlier member is refined")?;
                     let yr: Vec<f64> = y.iter().map(|z| z[0]).collect();
                     let yi: Vec<f64> = y.iter().map(|z| z[1]).collect();
                     // phi^H M y.
@@ -281,7 +282,7 @@ mod tests {
     use super::*;
 
     fn lcg(s: &mut u64) -> f64 {
-        *s = s.wrapping_mul(2862933555777941757).wrapping_add(3037000493);
+        *s = s.wrapping_mul(2_862_933_555_777_941_757).wrapping_add(3_037_000_493);
         (*s >> 11) as f64 / (1u64 << 53) as f64 - 0.5
     }
 

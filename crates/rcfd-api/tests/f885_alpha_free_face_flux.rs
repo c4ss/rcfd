@@ -13,7 +13,7 @@ use rcfd_api::sim::Simulation;
 use rcfd_core::vec3::Vec3;
 use rcfd_fv::bc::FixedValue;
 use rcfd_fv::ddt::TimeScheme;
-use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
+use rcfd_fv::pimple::{Algorithm, OuterCriterion, PimpleSettings, PimpleSolver};
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
 use rcfd_mesh::gen::box_2d;
 use std::f64::consts::PI;
@@ -682,7 +682,10 @@ fn run_h(label: &str, dt: f64, steps: usize, record: bool) -> Series {
     assert_eq!(cells, 13627);
     if record {
         let s = &mut sim.pimple_solver_mut().expect("pimple").settings;
-        s.outer_pressure_tolerance = Some(-1.0);
+        s.outer_criterion = Some(OuterCriterion {
+            tolerance: -1.0,
+            scale_window: None,
+        });
         s.outer_velocity_record = true;
         // ADR 0811 section 4: the one line by which check H departs from ADR 0767
         s.alpha_free_face_flux = true;
@@ -914,10 +917,9 @@ fn cavity(n_outer: usize, af: bool, set: impl Fn(&mut PimpleSettings)) -> Pimple
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
     for name in ["xmin", "xmax", "ymin"] {
-        u.set_bc(&geom, name, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, name, FixedValue::vector([0.0; 3])).unwrap();
     }
-    u.set_bc(&geom, "ymax", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))
-        .unwrap();
+    u.set_bc(&geom, "ymax", FixedValue::vector([1.0, 0.0, 0.0])).unwrap();
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut s = PimpleSettings::pimple(0.01, n_outer);
     s.time_scheme = TimeScheme::Bdf2;
@@ -963,8 +965,8 @@ fn cavity_run(name: &str, n_outer: usize, af: bool, set: impl Fn(&mut PimpleSett
 #[test]
 fn f885_af_defaults_and_bits() {
     let one = |s: &mut PimpleSettings| {
-        s.alpha_u = 1.0;
-        s.alpha_p = 1.0;
+        set_outer(s, None, Some(1.0), None);
+        set_outer(s, None, None, Some(1.0));
     };
     let (mut on, mut off) = (cavity(5, true, one), cavity(5, false, one));
     for _ in 0..CAV_STEPS {
@@ -1007,8 +1009,8 @@ fn f885_af_defaults_and_bits() {
 fn two_routes(af: bool) -> f64 {
     let set = |au: f64| {
         move |s: &mut PimpleSettings| {
-            s.alpha_p = 1.0;
-            s.alpha_u = au;
+            set_outer(s, None, None, Some(1.0));
+            set_outer(s, None, Some(au), None);
         }
     };
     let (mut a, mut b) = (cavity(30, af, set(0.8)), cavity(30, af, set(0.9)));
@@ -1084,11 +1086,18 @@ fn fan_run(name: &str, n_outer: usize) -> (Run, Vec<[f64; 3]>) {
     assert_eq!(sim.geom.mesh.n_cells(), 13627);
     {
         let s = &mut sim.pimple_solver_mut().expect("pimple").settings;
-        assert_eq!((s.alpha_u, s.alpha_p, s.n_outer), (0.9, 1.0, 5), "the case's settings");
-        s.outer_pressure_tolerance = Some(-1.0);
+        assert_eq!(
+            (outer_of(s).1, outer_of(s).2, outer_of(s).0),
+            (0.9, 1.0, 5),
+            "the case's settings"
+        );
+        s.outer_criterion = Some(OuterCriterion {
+            tolerance: -1.0,
+            scale_window: None,
+        });
         s.outer_velocity_record = true;
         s.alpha_free_face_flux = true;
-        s.n_outer = n_outer;
+        set_outer(s, Some(n_outer), None, None);
     }
     let cc: Vec<[f64; 3]> = sim.geom.mesh.cell_centres().to_vec();
     let mut run = Run {
@@ -1396,4 +1405,22 @@ fn f885_af_class_from_the_committed_records() {
             s.site
         );
     }
+}
+
+/// The outer iterations and the under-relaxation `(n_outer, alpha_u, alpha_p)` of the settings' algorithm.
+#[allow(dead_code)]
+fn outer_of(s: &PimpleSettings) -> (usize, f64, f64) {
+    let (au, ap) = s.algorithm.relaxation();
+    (s.algorithm.n_outer(), au, ap)
+}
+
+/// Set the PIMPLE algorithm with the values given and the settings' others.
+#[allow(dead_code)]
+fn set_outer(s: &mut PimpleSettings, n: Option<usize>, au: Option<f64>, ap: Option<f64>) {
+    let (n0, au0, ap0) = outer_of(s);
+    s.algorithm = Algorithm::Pimple {
+        n_outer: n.unwrap_or(n0),
+        alpha_u: au.unwrap_or(au0),
+        alpha_p: ap.unwrap_or(ap0),
+    };
 }

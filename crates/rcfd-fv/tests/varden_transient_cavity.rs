@@ -51,14 +51,14 @@ fn t4_cavity_transient_approaches_steady_le_quere() {
     let geom = Arc::new(FvGeometry::new(mesh).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
     for p in ["xmin", "xmax", "ymin", "ymax"] {
-        u.set_bc(&geom, p, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, p, FixedValue::vector([0.0; 3])).unwrap();
     }
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut t = ScalarField::uniform("T", &geom, T0);
-    t.set_bc(&geom, "xmin", Box::new(FixedValue::scalar(th))).unwrap();
-    t.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(tc))).unwrap();
-    t.set_bc(&geom, "ymin", Box::new(ZeroGradient)).unwrap();
-    t.set_bc(&geom, "ymax", Box::new(ZeroGradient)).unwrap();
+    t.set_bc(&geom, "xmin", FixedValue::scalar(th)).unwrap();
+    t.set_bc(&geom, "xmax", FixedValue::scalar(tc)).unwrap();
+    t.set_bc(&geom, "ymin", ZeroGradient).unwrap();
+    t.set_bc(&geom, "ymax", ZeroGradient).unwrap();
     let mut s = VdSettings::new(
         IdealGas { r: R, cp },
         Property::Constant(mu0),

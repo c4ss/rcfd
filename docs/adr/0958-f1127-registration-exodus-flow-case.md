@@ -6,7 +6,7 @@ in the addenda at the end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1127-exodus-flow-case.md` ([the brief](briefs/f1127-exodus-flow-case.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f1127-exodus-flow-case`, at the
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f1127-exodus-flow-case`, at the
 brief's commit 136935a8 (equal to `origin/main` when this was written). Scratch folder
 `E:/projects/cfd/w49i-work/f1127-exodus-flow-case-scratch`. Parent: [ADR 0951](0951-f1036-registration-exodus-classic-reader.md),
 its question 1 answered (a).
@@ -28,7 +28,7 @@ and the case and mesh hash tables pass unedited.
 ## What was read
 
 AGENTS.md, the rules (version 6) and the brief, in full, before any other work; ADR 0951 in full (the reading list); the
-[tolerance table](../process/tolerances.md) rows "Bit-identity of default output" and "Same discrete problem by two
+tolerance table rows "Bit-identity of default output" and "Same discrete problem by two
 routes". Code, at 136935a8:
 
 - `crates/rcfd-io/src/exodus.rs` lines 1 to 95 (`claims`: true for a file starting with `CDF` or with the extension `.exo`

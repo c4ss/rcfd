@@ -7,8 +7,9 @@
 //! changed. The census of every driver solve of the 34 test binaries of the element under the switched default (instrument A)
 //! is made on scratch copies and reported in the ADR.
 
-use rcfd_core::vec3::Vec3;
-use rcfd_fem::builders::{hex_box, BOX_FACES};
+mod common;
+use common::{boundary_nodes, rebuild};
+use rcfd_fem::builders::hex_box;
 use rcfd_fem::constraint::prescribed_equations;
 use rcfd_fem::element::ElementState;
 use rcfd_fem::material::{HyperelasticEnergy, PointContext};
@@ -16,7 +17,6 @@ use rcfd_fem::nl_transient::{Integrator, NlTransientOptions, NlTransientState};
 use rcfd_fem::nonlinear::{initial_states, internal_force, solve, solve_increment, tangent, NewtonOptions};
 use rcfd_fem::transient::{LoadHistory, LoadTable};
 use rcfd_fem::{BlockProperty, Constraint, Load, Material, SolidFormulation, SolidMesh, SolidModel};
-use std::collections::BTreeSet;
 
 const INC: SolidFormulation = SolidFormulation::Incompatible;
 /// The registered tolerance of a relative change (ADR 0727 reading c5).
@@ -118,36 +118,9 @@ fn steel(nu: f64) -> Material {
     Material::isotropic_elastic(2.0e11, nu, 7850.0, 1.2e-5).unwrap()
 }
 
-fn rebuild(mesh: &SolidMesh, nodes: Vec<Vec3>) -> SolidMesh {
-    let mut out = SolidMesh::new(nodes).unwrap();
-    for b in mesh.blocks() {
-        out.add_block(b.kind(), b.connectivity().to_vec()).unwrap();
-    }
-    for name in mesh.node_set_names() {
-        out.add_node_set(name, mesh.node_set(name).unwrap().to_vec()).unwrap();
-    }
-    for name in mesh.element_set_names() {
-        out.add_element_set(name, mesh.element_set(name).unwrap().to_vec())
-            .unwrap();
-    }
-    for name in mesh.surface_set_names() {
-        out.add_surface_set(name, mesh.surface_set(name).unwrap().to_vec())
-            .unwrap();
-    }
-    out
-}
-
 fn with_formulation(mut mesh: SolidMesh, f: SolidFormulation) -> SolidMesh {
     mesh.set_block_property(0, BlockProperty::solid(f)).unwrap();
     mesh
-}
-
-fn boundary_nodes(mesh: &SolidMesh) -> BTreeSet<usize> {
-    let mut s = BTreeSet::new();
-    for f in BOX_FACES {
-        s.extend(mesh.node_set(f).unwrap().iter().copied());
-    }
-    s
 }
 
 const MU: f64 = 1.0e6;

@@ -5,7 +5,7 @@ library or test code of F-616 was written, no file of the repository was changed
 done is reading (below). Results go in addenda at the end; nothing above them is changed afterwards.
 
 It answers the brief `docs/adr/briefs/f616-superelement-case-keys.md` ([the file](briefs/f616-superelement-case-keys.md))
-and follows [docs/process/agent-rules.md](../process/agent-rules.md), version 5. Branch `f616-superelement-case-keys`
+and follows docs/process/agent-rules.md, version 5. Branch `f616-superelement-case-keys`
 from main fcc84a84, scratch `w49i-work/f616-superelement-case-keys-scratch`.
 
 ## What is asked
@@ -36,7 +36,7 @@ set-ups: lines 1 to 200) and `sa_superelement_default_bits.rs` (the digest patte
 (the helpers and how the tests match `SolidOutcome`); three case files of `crates/rcfd-api/tests/solid_cases/`; the heads of
 `crates/rcfd-api/tests/baseline_hashes.rs`, `case_hashes_w48u.rs`, `w48v_case_hashes.rs` and `case_schema_page.rs`;
 `docs/process/lead-process.md` (the section on golden files); `scripts/push_main.py` (the mutation patch) and a committed
-patch; the rows of [the tolerance table](../process/tolerances.md) on bit-identity.
+patch; the rows of the tolerance table on bit-identity.
 
 No published source is used: nothing numerical is added. The reduction, the enrichment and the superelement are those of
 ADRs 0469, 0532 and 0536, called as they are; this work is the reading of keys and the calls.
@@ -181,7 +181,7 @@ fcc84a84 and committed with its digests before any library line) and `crates/rcf
 | R2 | c2 | the same case without the key, and with `interface_enrichment = 0`: both files equal the library part's text without the option, and differ from R1's file | equal bytes; R1's differs | acceptance of F-616; ADR 0532 D7 | equal | exact | code verification |
 | R3 | c2, c3 | arrangement I with the enriched part of R1 from its file: static `coordinates` and the eight modal `eigenvalues` and `vectors` against the library with the enriched part | equal in bits | acceptance of F-616 | equal | exact | code verification |
 | R4 | c2 | each error of D7 on the reduction side, one case text each: `interface` missing, `interface` unknown, `[analysis]` given, `[solver]` given, `[superelements.x]` given, `output.vtu` given, `modes = 100000` (above the range), `modes = 500` (above the interior size of A, 189: the library's refusal) | each refused with the key registered in D7 and its line | acceptance of F-386 (located errors, ADR 0438) | refused | exact | code verification |
-| D1 | c5 | digests recorded on main fcc84a84 before any library line, of six case files of `tests/solid_cases/` run by `run_solid_case_file` (`bar_hex8`, `cantilever_hex8`, `cantilever_tet10`, `cantilever_tet10_amg`, `gmsh_uniaxial`, `box_exact_bounds`): the bytes of the `.vtu`, the report without its `outputs`, and the bits of the displacements or eigenvalues and modes; equal after the change | equal | rule 3; [tolerance table](../process/tolerances.md), bit-identity of default output | equal | exact | unchanged default output |
+| D1 | c5 | digests recorded on main fcc84a84 before any library line, of six case files of `tests/solid_cases/` run by `run_solid_case_file` (`bar_hex8`, `cantilever_hex8`, `cantilever_tet10`, `cantilever_tet10_amg`, `gmsh_uniaxial`, `box_exact_bounds`): the bytes of the `.vtu`, the report without its `outputs`, and the bits of the displacements or eigenvalues and modes; equal after the change | equal | rule 3; tolerance table, bit-identity of default output | equal | exact | unchanged default output |
 | S1 | c4, c5 | the digest, recorded on main fcc84a84, of the JSON schema of `solid_case::schema()` with the top-level properties `superelements` and `reduction` removed (a removal that does nothing on main); equal after the change: every entry of main is unchanged and the diff is the two added tables | equal | rule 3, the class of additive edits | equal | exact | unchanged default output |
 | D2 | c5 | `sb_solid_case` and `sb_solid_case_iterative`, unedited | pass | rule 3 | pass | exact | unchanged default output |
 | D3 | c5 | `baseline_hashes`, `case_hashes_w48u` and `w48v_case_hashes`, unedited | pass | rule 3 | pass | exact | unchanged default output |

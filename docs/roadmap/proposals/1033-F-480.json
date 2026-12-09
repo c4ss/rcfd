@@ -1,8 +1,0 @@
-{
-  "form": 1,
-  "adr": "1033",
-  "item": "F-480",
-  "base": "b654c2a0401f4ec2acb080db774b48bf90456f36",
-  "status": "done",
-  "note": "ADR 1033, 2026-12-05, done: an rcfd-surface-series face may carry \"un\", the normal velocity on the pressure clock (SeriesSpec::to_json_with_velocity, normal_velocity_from_json; from_json ignores it), and SurfaceDrive::from_section_with_velocity splits one section into entering and returning waves per harmonic and mode, P = (a + Z b)/2, M = (a - Z b)/2, Z = rho0 omega / kz, refused at a mode's cut-on; on the ADR 0378 two-way channel field sampled on one 24-face section the split agrees with the closed form within 9.4e-15 (limit 1e-2) and with the two-section split within 9.9e-15, its run equals the closed-form-driven run within 1.7e-15; files without velocity read and drive bit-identically (only lines added, existing tests pass, baseline_hashes unchanged); MU1 to MU6 caught (MU1 committed)."
-}

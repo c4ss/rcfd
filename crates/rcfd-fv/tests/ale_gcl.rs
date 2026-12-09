@@ -8,26 +8,12 @@ use rcfd_fv::bc::{FixedValue, Profile};
 use rcfd_fv::convection::ConvScheme;
 use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
-use rcfd_linalg::SolveControl;
-use rcfd_mesh::gen::{box_mesh, cavity_2d_rect, Grading};
+use rcfd_mesh::gen::cavity_2d_rect;
 use rcfd_mesh::motion::{cell_swept_sum, moved_mesh, swept_volumes, swept_volumes_about, Pose};
 use rcfd_mesh::Mesh;
 use std::sync::Arc;
-
-const TIGHT: SolveControl = SolveControl {
-    tol_abs: 1e-16,
-    tol_rel: 1e-13,
-    max_iter: 5000,
-};
-
-fn mesh_a() -> Mesh {
-    box_mesh(
-        [5, 4, 3],
-        [1.0, 0.8, 0.6],
-        [Grading::Expansion(2.0), Grading::Symmetric(2.0), Grading::Uniform],
-    )
-    .unwrap()
-}
+mod overset_common;
+use overset_common::*;
 
 /// Mesh (a) with every interior point displaced so that the faces are warped.
 fn mesh_b() -> Mesh {
@@ -51,8 +37,6 @@ fn mesh_b() -> Mesh {
     }
     moved_mesh(&a, pts).unwrap()
 }
-
-type Motion = Box<dyn Fn(&Mesh, f64) -> Vec<Vec3>>;
 
 /// Point positions at time `t` for the four motions of the registered checks (functions of the initial points);
 /// each entry carries its step size and the number of steps.
@@ -226,7 +210,7 @@ fn g2_uniform_flow_is_preserved_on_moving_meshes() {
         let geom = Arc::new(FvGeometry::new(Arc::new(mesh.clone())).unwrap());
         let mut u = VectorField::uniform("U", &geom, u0);
         for p in mesh.patches() {
-            u.set_bc(&geom, &p.name, Box::new(FixedValue::vector(u0))).unwrap();
+            u.set_bc(&geom, &p.name, FixedValue::vector(u0)).unwrap();
         }
         let p = ScalarField::uniform("p", &geom, 0.0);
         let mut s = PimpleSolver::new(geom, u, p, settings(0.01));
@@ -250,12 +234,11 @@ fn cavity_run(v: Vec3, steps: usize, dt: f64) -> (PimpleSolver, Vec<Vec3>) {
     let mesh = cavity_2d_rect(8, 8, 1.0, 1.0).unwrap();
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh.clone())).unwrap());
     let mut u = VectorField::uniform("U", &geom, v);
-    u.set_bc(&geom, "walls", Box::new(FixedValue(Profile::Uniform(v))))
-        .unwrap();
+    u.set_bc(&geom, "walls", FixedValue(Profile::Uniform(v))).unwrap();
     u.set_bc(
         &geom,
         "lid",
-        Box::new(FixedValue(Profile::Uniform(vec3::add(v, [1.0, 0.0, 0.0])))),
+        FixedValue(Profile::Uniform(vec3::add(v, [1.0, 0.0, 0.0]))),
     )
     .unwrap();
     let p = ScalarField::uniform("p", &geom, 0.0);
@@ -311,16 +294,12 @@ fn g3_steady_couette_profile_is_preserved_on_a_translating_mesh() {
             .map(|f| exact(g.mesh.face_centres()[f][1] - y0))
             .collect()
     };
-    u.set_bc(
-        &geom,
-        "walls",
-        Box::new(FixedValue(Profile::PerFace(profile(&geom, 0.0)))),
-    )
-    .unwrap();
+    u.set_bc(&geom, "walls", FixedValue(Profile::PerFace(profile(&geom, 0.0))))
+        .unwrap();
     u.set_bc(
         &geom,
         "lid",
-        Box::new(FixedValue(Profile::Uniform(vec3::add(v, [1.0, 0.0, 0.0])))),
+        FixedValue(Profile::Uniform(vec3::add(v, [1.0, 0.0, 0.0]))),
     )
     .unwrap();
     let p = ScalarField::uniform("p", &geom, 0.0);
@@ -332,12 +311,8 @@ fn g3_steady_couette_profile_is_preserved_on_a_translating_mesh() {
         let pts: Vec<Vec3> = mesh.points().iter().map(|&q| vec3::add(q, vec3::scale(v, t))).collect();
         let st = move_mesh(&s.geom, pts, dt).unwrap();
         y0 = v[1] * t;
-        s.u.set_bc(
-            &st.geom,
-            "walls",
-            Box::new(FixedValue(Profile::PerFace(profile(&st.geom, y0)))),
-        )
-        .unwrap();
+        s.u.set_bc(&st.geom, "walls", FixedValue(Profile::PerFace(profile(&st.geom, y0))))
+            .unwrap();
         s.step_ale(dt, st.geom, st.mesh_flux).unwrap();
     }
     let err =

@@ -9,7 +9,7 @@ Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lea
 adds no acceptance clause and makes no change to the rule file, the code or any limit. It answers the brief
 `docs/adr/briefs/f1033-rotor-plausibility-rules.md` ([the brief](briefs/f1033-rotor-plausibility-rules.md)), with the
 lead's instruction of 2026-12-05 for this record. It follows `docs/process/agent-rules.md`
-([the rules](../process/agent-rules.md)), version 6, and continues
+(the rules), version 6, and continues
 [ADR 1083](1083-f1033-registration-rotor-plausibility-rules.md). Branch `f1033-rotor-plausibility-rules`, fixed base
 fdaf9a50cad7c527a122427fdc05b2ebf5966a4f (fdaf9a50c, ADR 1083's results commit; never `origin/main`). Scratch folder,
 `CARGO_TARGET_DIR`, `CARGO_BUILD_JOBS=8` and `TMP`/`TEMP` as ADR 1083.

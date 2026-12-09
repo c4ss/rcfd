@@ -5,7 +5,7 @@ nothing was changed, built or run but reading and searching. Results go in adden
 changed afterwards. Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead.
 
 It answers the brief `docs/adr/briefs/f999-canvas-tools-in-golden.md` ([the file](briefs/f999-canvas-tools-in-golden.md))
-and follows [docs/process/agent-rules.md](../process/agent-rules.md), version 5. Branch `f999-canvas-tools-in-golden`
+and follows docs/process/agent-rules.md, version 5. Branch `f999-canvas-tools-in-golden`
 from f5480237 (origin/main at the start of this work, also the merge base), scratch
 `w49i-work/f999-canvas-tools-in-golden-scratch`. The base of every diff below is f5480237.
 

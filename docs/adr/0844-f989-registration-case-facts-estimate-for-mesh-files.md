@@ -4,7 +4,7 @@ REGISTERED 2026-11-28, written before any code of F-989 and before any run of it
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f989-facts-estimate-mesh-files.md` ([the brief](briefs/f989-facts-estimate-mesh-files.md)) and follows
-`docs/process/agent-rules.md`, version 5 ([the rules](../process/agent-rules.md)). Branch `f989-facts-estimate-mesh-files`
+`docs/process/agent-rules.md`, version 5 (the rules). Branch `f989-facts-estimate-mesh-files`
 at the brief's commit 8e5e7bb0 (equal to `origin/main`). Scratch folder `E:/projects/cfd/w49i-work/f989-facts-estimate-mesh-files-scratch`.
 
 ## The item
@@ -37,7 +37,7 @@ schema counts (`crates/rcfd-api/src/fan_case.rs` 54 to 77, 228 to 317), `build_s
 (`crates/rcfd-mesh/src/fan_cgrid.rs` 66 to 100, 2005 to 2275). The tests `case_facts_estimate_adr0812.rs` (helpers, `e6b_`
 lines 311 to 330, which asserts `estimate(&file) == None`) and `mesh_preview_adr0732.rs` lines 140 to 165. The record of the
 Fluent layout in [reference-data.md](../reference-data.md), "Fluent mesh format details (F-118)". The
-[tolerance table](../process/tolerances.md). About 170,000 bytes.
+tolerance table. About 170,000 bytes.
 
 The Gmsh reference manual (gmsh.info, section 10.1 "MSH file format" and 10.3.1 "MSH file format version 2 (Legacy)" by
 its table of contents) was fetched, but the fetch returned the page cut off before those sections, so it was not read. The

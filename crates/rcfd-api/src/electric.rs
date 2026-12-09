@@ -7,7 +7,8 @@
 
 use crate::case::{Case, Diagnostic};
 use crate::cht::ChtModel;
-use crate::sources::{gf, gs};
+use crate::sim::{get_f, get_s};
+
 use rcfd_core::settings::Schema;
 use rcfd_fv::bc::{FixedGradient, FixedValue, Profile};
 use rcfd_fv::electric as lib;
@@ -28,7 +29,7 @@ fn d(path: impl Into<String>, message: impl Into<String>) -> Diagnostic {
 }
 
 fn flag(case: &Case, path: &str) -> bool {
-    case.tree.get(path).ok().and_then(|v| v.as_bool()).unwrap_or(false)
+    case.tree().get(path).ok().and_then(|v| v.as_bool()).unwrap_or(false)
 }
 
 /// Is the electric potential solved?
@@ -79,11 +80,11 @@ pub fn boundary_fields(b: Schema) -> Schema {
 pub fn check(case: &Case) -> Vec<Diagnostic> {
     let mut out = Vec::new();
     let on = enabled(case);
-    let patches = case.tree.names("boundaries").unwrap_or_default();
+    let patches = case.tree().names("boundaries").unwrap_or_default();
     let solids = crate::cht::solid_names(case);
     for s in &solids {
         let p = format!("solids.{s}.electrical_conductivity");
-        let v = gf(case, &p);
+        let v = get_f(case, &p);
         if v != UNSET_POS && !(v >= 0.0 && v.is_finite()) {
             out.push(d(
                 p,
@@ -96,8 +97,11 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     let mut n_potential = 0;
     for b in &patches {
         let p = |f: &str| format!("boundaries.{b}.{f}");
-        let kind = gs(case, &p("electric"));
-        let (v, i) = (gf(case, &p("electric_potential")), gf(case, &p("electric_current")));
+        let kind = get_s(case, &p("electric"));
+        let (v, i) = (
+            get_f(case, &p("electric_potential")),
+            get_f(case, &p("electric_current")),
+        );
         if !on && !crate::sources::lorentz_potential(case) && kind != "insulated" {
             out.push(d(p("electric"), "only used with electric.enabled = true"));
         }
@@ -140,15 +144,15 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     if !on {
         return out;
     }
-    let sigma0 = gf(case, "electric.conductivity");
+    let sigma0 = get_f(case, "electric.conductivity");
     if !(sigma0 > 0.0 && sigma0.is_finite()) {
         out.push(d(
             "electric.conductivity",
             format!("set the electrical conductivity [S/m] (> 0); found {sigma0} (-1 means unset)"),
         ));
     }
-    let a = gf(case, "electric.temperature_coefficient");
-    let tref = gf(case, "electric.reference_temperature");
+    let a = get_f(case, "electric.temperature_coefficient");
+    let tref = get_f(case, "electric.reference_temperature");
     if !a.is_finite() {
         out.push(d("electric.temperature_coefficient", "must be finite"));
     }
@@ -216,12 +220,12 @@ impl ElectricState {
         }
         let geom: &FvGeometry = arc;
         let n = geom.n_cells();
-        let sigma_fluid = gf(case, "electric.conductivity");
+        let sigma_fluid = get_f(case, "electric.conductivity");
         let mut sigma0 = vec![sigma_fluid; n];
         if let Some(m) = cht {
             for (c, &l) in m.label.iter().enumerate() {
                 if l > 0 {
-                    let v = gf(case, &format!("solids.{}.electrical_conductivity", m.names[l - 1]));
+                    let v = get_f(case, &format!("solids.{}.electrical_conductivity", m.names[l - 1]));
                     if v != UNSET_POS {
                         sigma0[c] = v;
                     }
@@ -234,13 +238,13 @@ impl ElectricState {
         let sf = geom.mesh.face_area_vectors();
         for patch in geom.mesh.patches() {
             let b = format!("boundaries.{}", patch.name);
-            match gs(case, &format!("{b}.electric")).as_str() {
+            match get_s(case, &format!("{b}.electric")).as_str() {
                 "potential" => {
-                    let v = gf(case, &format!("{b}.electric_potential"));
-                    let _ = phi.set_bc(arc, &patch.name, Box::new(FixedValue::scalar(v)));
+                    let v = get_f(case, &format!("{b}.electric_potential"));
+                    let _ = phi.set_bc(arc, &patch.name, FixedValue::scalar(v));
                 }
                 "current" => {
-                    let i = gf(case, &format!("{b}.electric_current"));
+                    let i = get_f(case, &format!("{b}.electric_current"));
                     let area: f64 = patch.faces().map(|f| rcfd_core::vec3::norm(sf[f])).sum();
                     if area.is_nan() || area <= 0.0 {
                         errs.push(d(format!("{b}.electric_current"), "the patch has no area"));
@@ -257,10 +261,10 @@ impl ElectricState {
         Ok(Some(ElectricState {
             phi,
             sigma0,
-            a: gf(case, "electric.temperature_coefficient"),
-            t_ref: gf(case, "electric.reference_temperature"),
+            a: get_f(case, "electric.temperature_coefficient"),
+            t_ref: get_f(case, "electric.reference_temperature"),
             joule: flag(case, "electric.joule_heating"),
-            rho_cp: gf(case, "physics.rho") * gf(case, "physics.cp"),
+            rho_cp: get_f(case, "physics.rho") * get_f(case, "physics.cp"),
             current,
             sigma_face: vec![0.0; geom.mesh.n_faces()],
             heat: vec![0.0; n],
@@ -302,9 +306,19 @@ impl ElectricState {
                     .map(|f| [if sigma[own[f]] > 0.0 { j / sigma[own[f]] } else { 0.0 }, 0.0, 0.0])
                     .collect(),
             );
-            let _ = self.phi.set_bc(geom, name, Box::new(FixedGradient(prof)));
+            let _ = self.phi.set_bc(geom, name, FixedGradient(prof));
         }
-        let (sf, _) = lib::solve_opt(geom, &mut self.phi, &sigma, &self.ctl, 20, self.gradient);
+        let (sf, _) = lib::solve(
+            geom,
+            &mut self.phi,
+            &sigma,
+            &self.ctl,
+            20,
+            lib::ElectricTerms {
+                gradient: self.gradient,
+                ..Default::default()
+            },
+        );
         self.sigma_face = sf;
         // ADR 0221 D2: the heat of the solved operator's currents (`None`: `joule_heat`)
         self.heat = lib::joule_heat_opt(geom, &self.phi, &self.sigma_face, true, self.gradient);

@@ -37,6 +37,10 @@ pub struct TurboAxis {
 
 impl TurboAxis {
     /// Axis through `origin` along `axis`; `ref_dir` is orthogonalised against the axis. Errors: zero or parallel vectors.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn new(origin: Vec3, axis: Vec3, ref_dir: Vec3) -> Result<TurboAxis> {
         if !origin
             .iter()
@@ -62,6 +66,7 @@ impl TurboAxis {
     }
 
     /// `(z, r, theta)` of a point, `theta` in `(-pi, pi]`.
+    #[must_use]
     pub fn cylindrical(&self, p: Vec3) -> (f64, f64, f64) {
         let d = vec3::sub(p, self.origin);
         let z = vec3::dot(d, self.axis);
@@ -71,6 +76,7 @@ impl TurboAxis {
     }
 
     /// Point from `(z, r, theta)`.
+    #[must_use]
     pub fn point(&self, z: f64, r: f64, theta: f64) -> Vec3 {
         let e2 = vec3::cross(self.axis, self.ref_dir);
         let radial = vec3::add(vec3::scale(self.ref_dir, theta.cos()), vec3::scale(e2, theta.sin()));
@@ -95,6 +101,10 @@ pub struct Meridional {
 
 impl Meridional {
     /// At least two finite points with `r >= 0` and no repeated consecutive point.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn new(pts: Vec<(f64, f64)>) -> Result<Meridional> {
         if pts.len() < 2 {
             return Err(bad("Meridional::new: at least two points are needed".into()));
@@ -111,11 +121,13 @@ impl Meridional {
     }
 
     /// Whether `z` is strictly increasing (required by [`span_surface`]).
+    #[must_use]
     pub fn is_z_monotone(&self) -> bool {
         self.pts.windows(2).all(|w| w[1].0 > w[0].0)
     }
 
     /// Linear interpolation `r(z)`, constant beyond the end points (needs a monotone `z`).
+    #[must_use]
     pub fn r_at(&self, z: f64) -> f64 {
         let p = &self.pts;
         if z <= p[0].0 {
@@ -130,6 +142,7 @@ impl Meridional {
     }
 
     /// Total arc length.
+    #[must_use]
     pub fn length(&self) -> f64 {
         self.pts
             .windows(2)
@@ -138,6 +151,7 @@ impl Meridional {
     }
 
     /// Point at the normalised arc length `m in [0, 1]`.
+    #[must_use]
     pub fn point_at(&self, m: f64) -> (f64, f64) {
         let target = m.clamp(0.0, 1.0) * self.length();
         let mut acc = 0.0;
@@ -184,6 +198,10 @@ fn snap_radial(s: &mut Surface, axis: &TurboAxis, radius_of_z: impl Fn(f64) -> f
 /// Constant-span surface at span fraction `span` (`0` hub, `1` shroud; ignored for [`SpanFamily::Cylinder`]): the marching-tet
 /// cut of `r - R_s(z)` with every vertex then moved radially to `r = R_s(z)` (exact radius; area converges as the inscribed
 /// polygon). The facet normal points to larger radius.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn span_surface(mesh: &Mesh, axis: &TurboAxis, family: &SpanFamily, span: f64) -> Result<Surface> {
     if !span.is_finite() || !(0.0..=1.0).contains(&span) {
         return Err(bad(format!("span_surface: span = {span} must lie in [0, 1]")));
@@ -220,11 +238,19 @@ pub fn span_surface(mesh: &Mesh, axis: &TurboAxis, family: &SpanFamily, span: f6
 }
 
 /// Cylinder `r = radius` with the same snapping (shortcut for [`SpanFamily::Cylinder`]).
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn span_surface_cylinder(mesh: &Mesh, axis: &TurboAxis, radius: f64) -> Result<Surface> {
     span_surface(mesh, axis, &SpanFamily::Cylinder { radius }, 0.0)
 }
 
 /// Unsnapped quadric cut `r = radius` (second order in the mesh size), for comparison.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn unsnapped_cylinder(mesh: &Mesh, axis: &TurboAxis, radius: f64) -> Result<Surface> {
     cut_cylinder(mesh, axis.origin, axis.axis, radius)
 }
@@ -255,6 +281,10 @@ fn station_frame(h: Pair, s: Pair, downstream: Pair) -> Result<(Pair, Pair, f64)
 /// Constant-streamwise surface at normalised arc length `m` of the hub and shroud contours: the revolution of the segment from the
 /// hub point to the shroud point (plane, cone or cylinder), cut from the mesh, clipped between hub and shroud, then moved in the
 /// meridional plane onto the exact segment. The facet normal points downstream (along the mean hub-to-outlet direction).
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn streamwise_surface(
     mesh: &Mesh,
     axis: &TurboAxis,
@@ -310,6 +340,10 @@ pub fn streamwise_surface(
 }
 
 /// 360-degree reconstruction of a one-passage surface from `n_passages` rotated copies.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn reconstruct_360(surface: &Surface, n_passages: usize, axis: &TurboAxis) -> Result<Surface> {
     let parts = surface.rotational_copies(n_passages, axis.axis, axis.origin)?;
     Ok(Surface::merged(&parts))
@@ -318,6 +352,11 @@ pub fn reconstruct_360(surface: &Surface, n_passages: usize, axis: &TurboAxis) -
 /// Mean of `sample` over `n_theta` equispaced angles `theta0 + k pitch / n_theta` at `(z, r)`; `pitch = None` is the full circle.
 /// For `A + B cos(N theta)` the mean is `A` to round-off when `N pitch / (2 pi)` is an integer and `n_theta` does not divide `N`
 /// times that integer (otherwise the harmonic aliases to `A + B`).
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
+#[allow(clippy::nonminimal_bool)] // the negated form also rejects NaN
 pub fn circumferential_mean(
     axis: &TurboAxis,
     z: f64,
@@ -369,6 +408,11 @@ pub struct StationGrid {
 impl StationGrid {
     /// Station from `hub = (z, r)` to `shroud = (z, r)`, `n_span` Simpson intervals (even, at least 2), `n_theta` angles over
     /// `pitch` (`None`: full circle) starting at `theta0`; `downstream` orients the normals.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
+    #[allow(clippy::nonminimal_bool)] // the negated form also rejects NaN
     pub fn new(
         axis: &TurboAxis,
         hub: (f64, f64),
@@ -431,6 +475,10 @@ impl StationGrid {
     }
 
     /// Averages of a field `f` and the mass-flux density `mf = rho (u . n)` sampled at [`StationGrid::points`].
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn average(&self, f: &[f64], mass_flux: &[f64]) -> Result<StationAverages> {
         let n = self.points.len();
         if f.len() != n || mass_flux.len() != n {
@@ -456,7 +504,7 @@ impl StationGrid {
                 am += mass_flux[i].abs();
             }
             area_profile.push(sf / nt);
-            mass_profile.push(if sm != 0.0 { smf_j / sm } else { f64::NAN });
+            mass_profile.push(if sm == 0.0 { f64::NAN } else { smf_j / sm });
             let w = self.weights[j];
             sw += w;
             swf += w * sf / nt;
@@ -534,6 +582,10 @@ pub struct PumpPerformance {
 /// Pump head and hydraulic efficiency from mass-flow-averaged total pressures `p0_in`, `p0_out` (Pa), volume flow `q` (m3/s),
 /// shaft torque on the fluid `torque` (N m) and angular speed `omega` (rad/s). Errors: non-positive `rho`, `g`, `q`, `torque`,
 /// `omega`, non-finite pressures.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn pump_performance(
     rho: f64,
     g: f64,
@@ -578,6 +630,10 @@ pub struct CompressorPerformance {
 }
 
 /// Compressor total-to-total ratios and efficiencies. Errors: `gamma <= 1`, non-positive totals, `PR <= 1` or `tau <= 1`.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn compressor_performance(
     gamma: f64,
     p0_in: f64,
@@ -609,6 +665,10 @@ pub fn compressor_performance(
 }
 
 /// Head coefficient `g H / u_t^2`, `u_t = omega r_ref`.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn head_coefficient(g: f64, head: f64, omega: f64, r_ref: f64) -> Result<f64> {
     pos("head_coefficient", "g", g)?;
     pos("head_coefficient", "omega", omega)?;
@@ -620,6 +680,10 @@ pub fn head_coefficient(g: f64, head: f64, omega: f64, r_ref: f64) -> Result<f64
 }
 
 /// Flow coefficient `Q / (u_t A_ref)`, `u_t = omega r_ref`.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn flow_coefficient(q: f64, omega: f64, r_ref: f64, a_ref: f64) -> Result<f64> {
     pos("flow_coefficient", "omega", omega)?;
     pos("flow_coefficient", "r_ref", r_ref)?;
@@ -632,6 +696,10 @@ pub fn flow_coefficient(q: f64, omega: f64, r_ref: f64, a_ref: f64) -> Result<f6
 
 /// Torque delivered to the fluid about the axis from the walls of the rotor: `-(sum M_wall) . a`, where `M_wall` is the moment
 /// of the fluid on the patches about `axis.origin` ([`wall_force_and_moment`]). Dynamic units (`rho` given).
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 #[allow(clippy::too_many_arguments)]
 pub fn torque_on_fluid(
     geom: &FvGeometry,
@@ -664,6 +732,7 @@ pub struct PerformanceReport {
 
 impl PerformanceReport {
     /// Empty report.
+    #[must_use]
     pub fn new(title: &str) -> PerformanceReport {
         PerformanceReport {
             title: title.to_string(),
@@ -672,6 +741,10 @@ impl PerformanceReport {
     }
 
     /// Append a row; the value must be finite.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn push(&mut self, name: &str, value: f64, unit: &str) -> Result<()> {
         if !value.is_finite() {
             return Err(bad(format!("PerformanceReport::push: value of '{name}' is not finite")));
@@ -681,6 +754,10 @@ impl PerformanceReport {
     }
 
     /// Report of a pump.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn from_pump(p: &PumpPerformance, q: f64) -> Result<PerformanceReport> {
         let mut r = PerformanceReport::new("Pump performance");
         r.push("total_pressure_rise", p.dp0, "Pa")?;
@@ -693,6 +770,10 @@ impl PerformanceReport {
     }
 
     /// Report of a compressor stage.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn from_compressor(c: &CompressorPerformance) -> Result<PerformanceReport> {
         let mut r = PerformanceReport::new("Compressor stage performance");
         r.push("total_pressure_ratio", c.pressure_ratio, "1")?;
@@ -704,6 +785,8 @@ impl PerformanceReport {
 
     /// `name,value,unit` lines with 17 significant digits (round-trips every value); names and units with commas, quotes or
     /// newlines are quoted.
+    #[must_use]
+    #[allow(clippy::format_push_string)] // one formatted row per line, as written
     pub fn to_csv(&self) -> String {
         fn q(s: &str) -> String {
             if s.contains([',', '"', '\n', '\r']) {
@@ -720,6 +803,8 @@ impl PerformanceReport {
     }
 
     /// Self-contained HTML page with an escaped table.
+    #[must_use]
+    #[allow(clippy::format_push_string)] // one formatted row per line, as written
     pub fn to_html(&self) -> String {
         fn esc(s: &str) -> String {
             s.replace('&', "&amp;")

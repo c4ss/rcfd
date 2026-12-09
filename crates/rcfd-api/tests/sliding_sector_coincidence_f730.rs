@@ -636,8 +636,8 @@ fn ft_coupled_and_default_sector_steps_at_two_coincidences() {
     let (tc, tb) = (fs(SECTOR, DT_TEXT, true), fs(SECTOR, DT_TEXT, false));
     // K0c
     let (cc, cb) = (case(&tc), case(&tb));
-    let data_c = cc.tree.to_json();
-    let data_b = cb.tree.to_json();
+    let data_c = cc.tree().to_json();
+    let data_b = cb.tree().to_json();
     let k0 = data_b.pointer("/mesh/sliding/coincidences").is_none()
         && !cb.to_toml().contains("coincidences")
         && data_b.pointer("/mesh/sliding").is_some()

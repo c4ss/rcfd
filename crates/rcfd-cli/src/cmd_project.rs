@@ -1,6 +1,6 @@
 //! `rcfd project init <dir> [--name <name>]` (ADR 0731 P2): make a project folder with
-//! `rcfd_workspace::create_project`, which calls `rcfd_project::Project::create` unchanged. `rcfd project hash <path>`
-//! (ADR 0734 P4): the hash of a mesh file or folder by `rcfd_project::filehash` (re-exported by the workspace), the rule
+//! `rcfd_workspace::create_project`, which calls `rcfd_workspace::project::Project::create` unchanged. `rcfd project hash <path>`
+//! (ADR 0734 P4): the hash of a mesh file or folder by `rcfd_workspace::project::filehash` (re-exported by the workspace), the rule
 //! of `hash_project_file`.
 //!
 //! `rcfd project trash|trash-list|restore|empty-trash <dir> ...` (ADR 0736 P1, G16): the CLI twins of the MCP project

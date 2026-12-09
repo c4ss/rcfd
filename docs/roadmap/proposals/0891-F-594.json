@@ -1,8 +1,0 @@
-{
-  "form": 1,
-  "adr": "0891",
-  "item": "F-594",
-  "base": "58e66d1c0a8954331f8b309bc6e93813bfadcb98",
-  "status": "done",
-  "note": "ADR 0891, 2026-11-30, done: ADR 0509's checks run again on main as registered, with L4 (b) registered from the start as the catcher of mutation M5 and no amendment, no change of library or test; on the clamped Hex8 cube of 4 752 unknowns the supernodal modal frequencies are 1.5e-15 and buckling factors 1.8e-15 from the envelope's (limit 1e-9), the harmonic response 1.9e-13 at most (limit 1e-8), the transformation-path solve with a rigid set 4.1e-15 (limit 1e-10); the 104 544-unknown modal analysis completes in 94 s at a peak working set of 2.9 GB; results bit-identical for 1 and 8 threads; 22 of 22 default digests equal and baseline_hashes passes; eleven of eleven mutations caught (M5 by L4 (b), committed as a patch)."
-}

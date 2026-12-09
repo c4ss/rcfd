@@ -7,7 +7,7 @@ none is a check). Results go in addenda at the end; nothing above them is change
 (`claude-opus-5-5`), as a background agent of the lead.
 
 It answers the brief `docs/adr/briefs/f1005-show-view-description.md` ([the file](briefs/f1005-show-view-description.md))
-and follows [docs/process/agent-rules.md](../process/agent-rules.md), version 5. Branch `f1005-show-view-description`
+and follows docs/process/agent-rules.md, version 5. Branch `f1005-show-view-description`
 from 44dfba15 (origin/main at the start of this work, also the merge base), scratch
 `w49i-work/f1005-show-view-description-scratch`. The base of every diff below is 44dfba15.
 

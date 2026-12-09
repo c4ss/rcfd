@@ -1,10 +1,10 @@
-// Claude Code for the open project (ADR 0801 Addendum 23): the Studio embeds no Claude Code. This module is the page's
-// door to it (window.studioClaudeCode, over the project port): "Use with Claude Code" registers the engine's project
+// Claude Code for the open project: the Studio embeds no Claude Code. This module is the page's
+// door to it (the project part of window.studio): "Use with Claude Code" registers the engine's project
 // server for this folder with Claude Code itself (or shows the command to run), "Open Claude Code here" opens a terminal
 // in the folder running `claude`, and one quiet line in the header names the latest change an MCP client (Claude Code)
 // made, as the engine's change feed reports it (the journal line's actor), with a link to what it changed. The view
 // never moves on its own: only the link does, when pressed.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { ClaudeCodeOutcome, ClaudeCodeStatus, ProjectView } from '../../shared/project.js';
 import { Button, IconButton } from '../ui/index.js';
 import { IconToggle } from '../ui/IconToggle.js';
@@ -12,28 +12,35 @@ import { caseHash } from '../case/hash.js';
 import { commandHandler } from '../commands/host.js';
 import { clock } from './format.js';
 import { activityOf, latestByClaude, registrationWords, whyOf, type ActivityTarget } from './activity.js';
+import { lifetime } from '../../shared/lifetime.js';
 
 export { registrationWords } from './activity.js';
 
-const bridge = () => window.studioClaudeCode;
-
 // ---- the door
 
-const unreachable = (): ClaudeCodeStatus => ({
-  claude: { found: false, reason: 'This window has no way to the Studio’s main process.' },
+const unreachable = (message: string): ClaudeCodeStatus => ({
+  claude: { found: false, reason: `The request did not reach the Studio's main process: ${message}` },
   folder: null,
   command: null,
   registration: 'unknown',
   registeredAs: null,
-  detail: null,
+  detail: `The request did not reach the Studio's main process: ${message}`,
   readAt: new Date().toISOString(),
 });
 
+const status = async (what: 'status' | 'register' | 'copy'): Promise<ClaudeCodeStatus> => {
+  const r = await window.studio.request(`project.claudeCode.${what}`, {});
+  return r.ok ? r.result : unreachable(r.error.message);
+};
+
 export const claudeCodeActions = {
-  status: (): Promise<ClaudeCodeStatus> => bridge()?.status() ?? Promise.resolve(unreachable()),
-  register: (): Promise<ClaudeCodeStatus> => bridge()?.register() ?? Promise.resolve(unreachable()),
-  copy: (): Promise<ClaudeCodeStatus> => bridge()?.copy() ?? Promise.resolve(unreachable()),
-  open: (): Promise<ClaudeCodeOutcome> => bridge()?.open() ?? Promise.resolve({ ok: false, message: 'This window has no way to the Studio’s main process.' }),
+  status: () => status('status'),
+  register: () => status('register'),
+  copy: () => status('copy'),
+  open: async (): Promise<ClaudeCodeOutcome> => {
+    const r = await window.studio.request('project.claudeCode.open', {});
+    return r.ok ? r.result : { ok: false, message: `The request did not reach the Studio's main process: ${r.error.message}` };
+  },
 };
 
 function follow(t: ActivityTarget): void {
@@ -58,19 +65,20 @@ export function ClaudeActivity({ view }: { view: ProjectView }) {
   const c = latestByClaude(view.changes);
   if (!c) return null;
   const a = activityOf(c);
-  // F-273 (ADR 0837 D5): who (the actor), what (verb and thing) and why, the reason only as text (D3)
+  const target = a.target;
+  // Who (the actor), what (verb and thing) and why, the reason only as text (D3)
   const why = whyOf(c.reason);
   return (
-    // G22: the line reports the change feed's latest entry, as the Changes list does: data, not chrome
+    // The line reports the change feed's latest entry, as the Changes list does: data, not chrome
     <span className="ph-activity" role="status" title={c.text} data-words="data" data-actor={c.actor?.client} data-pid={c.actor?.pid ?? undefined}>
       <span className="ph-activity-text">
         Claude Code {a.verb}{' '}
-        {a.target && a.thing ? (
-          <button type="button" className="ph-activity-link" data-words="data" onClick={() => follow(a.target!)}>
+        {target && a.thing ? (
+          <button type="button" className="ph-activity-link" data-words="data" onClick={() => follow(target)}>
             {a.thing}
           </button>
-        ) : a.target ? (
-          <button type="button" className="ph-activity-link" onClick={() => follow(a.target!)}>
+        ) : target ? (
+          <button type="button" className="ph-activity-link" onClick={() => follow(target)}>
             Runs
           </button>
         ) : (
@@ -89,7 +97,7 @@ export function ClaudeActivity({ view }: { view: ProjectView }) {
 
 // ---- the header's two icons and the registration panel
 
-/** "Use with Claude Code" (opens the registration panel) and "Open Claude Code here", icons with no word at rest (G22). */
+/** "Use with Claude Code" (opens the registration panel) and "Open Claude Code here", icons with no word at rest. */
 export function ClaudeCodeIcons({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const [said, setSaid] = useState<ClaudeCodeOutcome | null>(null);
   return (
@@ -107,24 +115,22 @@ export function ClaudeCodeIcons({ open, onOpenChange }: { open: boolean; onOpenC
   );
 }
 
-/** The registration of this folder with Claude Code: its state, the command to run, Copy, and Register. */
-export function ClaudeCodePanel({ folder, onClose }: { folder: string; onClose: () => void }) {
+/** The registration's state, read when the panel opens and again after Register or Copy. */
+function useRegistration(folder: string, ref: RefObject<HTMLElement | null>) {
   const [s, setS] = useState<ClaudeCodeStatus | null>(null);
   const [busy, setBusy] = useState<'status' | 'register' | 'copy' | null>('status');
-  const ref = useRef<HTMLElement>(null);
   useEffect(() => {
-    let live = true;
+    const life = lifetime();
     setBusy('status');
     void claudeCodeActions.status().then((r) => {
-      if (!live) return;
+      if (!life.alive()) return;
       setS(r);
       setBusy(null);
     });
     return () => {
-      live = false;
+      life.end();
     };
   }, [folder]);
-  useEffect(() => ref.current?.focus(), []);
   const act = (what: 'register' | 'copy') => {
     setBusy(what);
     void claudeCodeActions[what]().then((r) => {
@@ -137,8 +143,14 @@ export function ClaudeCodePanel({ folder, onClose }: { folder: string; onClose: 
       });
     });
   };
-  const state = s?.registration;
-  const canRegister = s !== null && s.claude.found && s.command !== null && state !== 'registered' && state !== 'none';
+  return { s, busy, act };
+}
+
+/** The registration of this folder with Claude Code: its state, the command to run, Copy, and Register. */
+export function ClaudeCodePanel({ folder, onClose }: { folder: string; onClose: () => void }) {
+  const ref = useRef<HTMLElement>(null);
+  const { s, busy, act } = useRegistration(folder, ref);
+  useEffect(() => ref.current?.focus(), []);
   return (
     <section
       className="ph-claude"
@@ -158,6 +170,25 @@ export function ClaudeCodePanel({ folder, onClose }: { folder: string; onClose: 
         </h2>
         <IconButton variant="ghost" icon="close" label="Close Use with Claude Code" onPress={onClose} />
       </div>
+      <RegistrationState s={s} />
+      {s?.command && (
+        <div className="ph-claude-command">
+          <code data-words="data">{s.command}</code>
+          <Button onPress={() => act('copy')} isDisabled={busy !== null}>
+            Copy
+          </Button>
+        </div>
+      )}
+      <p className="st-small">Run in the project folder. Claude Code asks before each tool.</p>
+      <RegisterRow s={s} busy={busy} onRegister={() => act('register')} />
+    </section>
+  );
+}
+
+function RegistrationState({ s }: { s: ClaudeCodeStatus | null }) {
+  const state = s?.registration;
+  return (
+    <>
       <p className="ph-claude-state" role="status" data-state={state ?? 'reading'} data-words={state === 'registered' || state === undefined ? undefined : 'exception'}>
         {s === null ? 'Reading the registration…' : registrationWords(s)}
         {s?.registeredAs && (
@@ -172,25 +203,23 @@ export function ClaudeCodePanel({ folder, onClose }: { folder: string; onClose: 
           {s.claude.reason}
         </p>
       )}
-      {s?.command && (
-        <div className="ph-claude-command">
-          <code data-words="data">{s.command}</code>
-          <Button onPress={() => act('copy')} isDisabled={busy !== null}>
-            Copy
-          </Button>
-        </div>
+    </>
+  );
+}
+
+function RegisterRow({ s, busy, onRegister }: { s: ClaudeCodeStatus | null; busy: string | null; onRegister: () => void }) {
+  const state = s?.registration;
+  const canRegister = s !== null && s.claude.found && s.command !== null && state !== 'registered' && state !== 'none';
+  return (
+    <div className="ph-claude-actions">
+      <Button variant="primary" onPress={onRegister} isDisabled={!canRegister || busy !== null}>
+        {busy === 'register' ? 'Registering…' : state === 'other' ? 'Re-register' : 'Register'}
+      </Button>
+      {s?.detail && s.claude.found && (
+        <span className="ph-claude-detail" role="status" data-words="data">
+          {s.detail}
+        </span>
       )}
-      <p className="st-small">Run in the project folder. Claude Code asks before each tool.</p>
-      <div className="ph-claude-actions">
-        <Button variant="primary" onPress={() => act('register')} isDisabled={!canRegister || busy !== null}>
-          {busy === 'register' ? 'Registering…' : state === 'other' ? 'Re-register' : 'Register'}
-        </Button>
-        {s?.detail && s.claude.found && (
-          <span className="ph-claude-detail" role="status" data-words="data">
-            {s.detail}
-          </span>
-        )}
-      </div>
-    </section>
+    </div>
   );
 }

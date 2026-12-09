@@ -1,12 +1,18 @@
 // The engine's project server for one folder: `rcfd-mcp --project <folder> --read-only`, spoken to over its standard
 // streams (MCP: newline-delimited JSON-RPC 2.0, docs/mcp-tools.md). The tools are the queries of the project workspace
-// (crates/rcfd-workspace, ADR 0173): the same code Claude Code's project tools run, so the Studio and Claude Code see one
+// The same code Claude Code's project tools run, so the Studio and Claude Code see one
 // folder the same way. `--read-only` makes the server refuse every tool that writes; the home only reads.
-// F-807: run control starts a second server for the same folder without `--read-only` (`{ readOnly: false }`), and
+// Run control starts a second server for the same folder without `--read-only` (`{ readOnly: false }`), and
 // calls only the run-control tools on it (src/main/project/control.ts); the reading server stays read-only.
 //
 // No Electron import: the unit tests drive it with a stand-in executable.
-import { spawn, type ChildProcess } from 'node:child_process';
+import { spawn, type ChildProcessByStdio } from 'node:child_process';
+import type { Readable, Writable } from 'node:stream';
+import { arr, obj } from '../../shared/json.js';
+import { errorText } from '../errors.js';
+
+/** The server process, its three standard streams piped. */
+type Child = ChildProcessByStdio<Writable, Readable, Readable>;
 import { RpcConnection, RpcError } from '../service/rpc.js';
 import { runnerStarterEnv } from './runner-lifetime.js';
 import type { BudgetsWriteTool, ProjectTool, TrashWriteTool } from '../../shared/project.js';
@@ -14,17 +20,17 @@ import type { RunControlTool } from '../../shared/actions/runs.js';
 
 /** Time limits (ms). */
 export const START_TIMEOUT_MS = 15_000;
-export const CALL_TIMEOUT_MS = 30_000;
+const CALL_TIMEOUT_MS = 30_000;
 /** Bytes of the server's standard error kept for messages. */
 const STDERR_KEEP = 4096;
 
 /** The actor client the Studio's project servers name in the project journal (`rcfd-mcp --client`). */
-export const STUDIO_CLIENT = 'studio';
+const STUDIO_CLIENT = 'studio';
 
 /** The MCP protocol version the Studio asks for; rcfd-mcp answers with the version it was asked for. */
-export const MCP_PROTOCOL_VERSION = '2025-03-26';
+const MCP_PROTOCOL_VERSION = '2025-03-26';
 
-export type StartFailureKind = 'not_a_project' | 'engine';
+type StartFailureKind = 'not_a_project' | 'engine';
 
 export class StartFailure extends Error {
   constructor(
@@ -37,16 +43,16 @@ export class StartFailure extends Error {
 }
 
 /**
- * How the server is started. `readOnly` (default true) passes `--read-only`; only the case editor (F-812,
+ * How the server is started. `readOnly` (default true) passes `--read-only`; only the case editor (
  * src/main/case/server.ts) starts one without it, and calls the few tools of its own allow-list on it.
  */
-export interface StartOptions {
+interface StartOptions {
   readonly readOnly?: boolean;
-  /** F-976 (ADR 0805 D3): `--canvas`, the server registers as this Studio's canvas of the project (the session's reading server only). */
+  /** `--canvas`, the server registers as this Studio's canvas of the project (the session's reading server only). */
   readonly canvas?: boolean;
 }
 
-export interface ServerInfo {
+interface ServerInfo {
   readonly name: string;
   readonly version: string;
 }
@@ -64,13 +70,13 @@ const tail = (s: string): string => s.trim().split(/\r?\n/).slice(-6).join('\n')
 
 /** A tool's result, or its error as an RpcError with the engine's code (1004 refused path, 1202 not found, ...). */
 export function toolResult(tool: string, result: unknown): unknown {
-  const r = (result ?? {}) as { isError?: unknown; structuredContent?: unknown };
-  if (r.isError === true) {
-    const e = ((r.structuredContent as { error?: unknown } | undefined)?.error ?? {}) as { code?: unknown; message?: unknown; data?: unknown };
-    throw new RpcError(typeof e.code === 'number' ? e.code : 'protocol', typeof e.message === 'string' ? e.message : `${tool} failed`, e.data);
+  const r = obj(result);
+  if (r['isError'] === true) {
+    const { code, message, data } = obj(obj(r['structuredContent'])['error']);
+    throw new RpcError(typeof code === 'number' ? code : 'protocol', typeof message === 'string' ? message : `${tool} failed`, data);
   }
-  if (r.structuredContent === undefined) throw new RpcError('protocol', `${tool}: a result without structuredContent`);
-  return r.structuredContent;
+  if (r['structuredContent'] === undefined) throw new RpcError('protocol', `${tool}: a result without structuredContent`);
+  return r['structuredContent'];
 }
 
 export class ProjectServer implements ProjectServerLike {
@@ -79,7 +85,7 @@ export class ProjectServer implements ProjectServerLike {
   private exitWhy: string | null = null;
 
   private constructor(
-    private readonly child: ChildProcess,
+    private readonly child: Child,
     private readonly rpc: RpcConnection,
     readonly info: ServerInfo,
   ) {}
@@ -94,11 +100,11 @@ export class ProjectServer implements ProjectServerLike {
    */
   static start(exe: string, folder: string, timeoutMs = START_TIMEOUT_MS, options: StartOptions = {}): Promise<ProjectServer> {
     return new Promise((resolve, reject) => {
-      let child: ChildProcess;
-      // ADR 0801 Addendum 23: `--client studio`, so the journal lines of the Studio's writes name the Studio, not `mcp`
+      let child: Child;
+      // `--client studio`, so the journal lines of the Studio's writes name the Studio, not `mcp`
       const args = [...(options.readOnly === false ? ['--project', folder] : ['--project', folder, '--read-only']), '--client', STUDIO_CLIENT, ...(options.canvas ? ['--canvas'] : [])];
       try {
-        // Q-RL-2: a runner this server starts (the Studio's Run, through start_run) records this Studio as its starter
+        // A runner this server starts (the Studio's Run, through start_run) records this Studio as its starter
         child = spawn(exe, args, { env: runnerStarterEnv(), stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
       } catch (e) {
         reject(new StartFailure('engine', `The engine's project server ${exe} could not be started: ${String(e)}`, null));
@@ -114,7 +120,7 @@ export class ProjectServer implements ProjectServerLike {
         if (child.exitCode === null) child.kill();
         reject(f);
       };
-      child.stderr!.on('data', (d: Buffer) => {
+      child.stderr.on('data', (d: Buffer) => {
         stderr = (stderr + d.toString('utf8')).slice(-STDERR_KEEP);
       });
       child.once('error', (e) => fail(new StartFailure('engine', `The engine's project server ${exe} could not be started: ${e.message}`, null)));
@@ -124,7 +130,7 @@ export class ProjectServer implements ProjectServerLike {
         if (/is not an rcfd project folder/.test(text)) fail(new StartFailure('not_a_project', 'not an rcfd project', text));
         else fail(new StartFailure('engine', `The engine's project server ended at start (exit code ${code ?? 'none'}).`, text || null));
       });
-      const rpc = new RpcConnection(child.stdout!, child.stdin!, { timeoutMs: CALL_TIMEOUT_MS }, () => undefined);
+      const rpc = new RpcConnection(child.stdout, child.stdin, { timeoutMs: CALL_TIMEOUT_MS }, () => undefined);
       const timer = setTimeout(
         () => fail(new StartFailure('engine', `The engine's project server did not answer within ${timeoutMs / 1000} s.`, tail(stderr) || null)),
         timeoutMs,
@@ -133,28 +139,28 @@ export class ProjectServer implements ProjectServerLike {
         .request('initialize', { protocolVersion: MCP_PROTOCOL_VERSION, capabilities: {}, clientInfo: { name: 'rcfd-studio', version: '0' } }, timeoutMs)
         .then((r) => {
           if (settled) return;
-          const si = ((r ?? {}) as { serverInfo?: { name?: unknown; version?: unknown } }).serverInfo ?? {};
-          const info = { name: typeof si.name === 'string' ? si.name : 'rcfd', version: typeof si.version === 'string' ? si.version : '?' };
+          const si = obj(obj(r)['serverInfo']);
+          const info = { name: typeof si['name'] === 'string' ? si['name'] : 'rcfd', version: typeof si['version'] === 'string' ? si['version'] : '?' };
           settled = true;
           clearTimeout(timer);
           child.removeAllListeners('exit');
           child.removeAllListeners('error');
           const server = new ProjectServer(child, rpc, info);
           server.stderr = stderr;
-          child.stderr!.removeAllListeners('data');
-          child.stderr!.on('data', (d: Buffer) => {
+          child.stderr.removeAllListeners('data');
+          child.stderr.on('data', (d: Buffer) => {
             server.stderr = (server.stderr + d.toString('utf8')).slice(-STDERR_KEEP);
           });
           child.once('exit', (code, signal) => server.ended(`exit code ${code ?? signal ?? 'none'}`));
           child.once('error', (e) => server.ended(e.message));
           // the MCP handshake's notification; rcfd-mcp answers no notification
-          child.stdin!.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n');
+          child.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n');
           resolve(server);
         })
         .catch((e: unknown) => {
           // the exit handler names the cause when the process ended; this covers a reply that is not MCP
           if (child.exitCode === null && !(e instanceof RpcError && e.code === 'disconnected')) {
-            fail(new StartFailure('engine', `The engine's project server did not complete the MCP handshake: ${e instanceof Error ? e.message : String(e)}`, null));
+            fail(new StartFailure('engine', `The engine's project server did not complete the MCP handshake: ${errorText(e)}`, null));
           }
         });
     });
@@ -185,8 +191,7 @@ export class ProjectServer implements ProjectServerLike {
 
   /** The server's `tools/list`: each tool's name, description and input schema, as the engine declares them. */
   async listTools(): Promise<readonly unknown[]> {
-    const r = (await this.rpc.request('tools/list', {})) as { tools?: unknown } | null;
-    return Array.isArray(r?.tools) ? r.tools : [];
+    return arr(obj(await this.rpc.request('tools/list', {}))['tools']);
   }
 
   /** Ends the server: its input is closed (it exits at end of input), and it is killed if it is still there after 2 s. */
@@ -203,7 +208,7 @@ export class ProjectServer implements ProjectServerLike {
         setTimeout(resolve, 500);
       }, 2000);
       this.exitListeners = [];
-      this.child.stdin!.end();
+      this.child.stdin.end();
     });
   }
 }

@@ -273,7 +273,7 @@ impl LagWatch {
         self.fired = true;
         let mut w = crate::rules::warnings_json(std::slice::from_ref(&d));
         let mut body = w.as_array_mut().and_then(|a| a.pop())?;
-        body["fix"] = d.fix.unwrap_or(Value::Null);
+        body["fix"] = d.fix.map_or(Value::Null, |f| json!(f));
         Some(body)
     }
 }
@@ -302,7 +302,7 @@ pub fn drive(
             json!({
                 "cells": g.geom.n_cells(), "algorithm": g.case.get("solver.algorithm").unwrap_or(Value::Null),
                 "steady": g.is_steady(), "start_iteration": g.iteration(), "info": opts.info,
-                "case_hash": format!("{:016x}", g.case.tree.content_hash()),
+                "case_hash": format!("{:016x}", g.case.tree().content_hash()),
             }),
         ));
     }
@@ -713,8 +713,7 @@ pub fn case_from_journal(journal: &Value, base_dir: &Path, sandbox: Option<&Path
                 .map_err(|err| vec![diag(format!("journal entry set {path}: {err}"))])?,
             Some("remove") => {
                 let (coll, name) = path.rsplit_once('.').unwrap_or(("", path));
-                case.tree
-                    .remove_named(coll, name)
+                case.remove_named(coll, name)
                     .map_err(|err| vec![diag(format!("journal entry remove {path}: {err}"))])?;
             }
             _ => {}

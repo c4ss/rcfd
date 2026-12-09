@@ -15,27 +15,13 @@ use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
 use rcfd_fv::simple::BodyForce;
 use rcfd_fv::sliding::sliding_step;
 use rcfd_fv::{FvGeometry, Profile, ScalarField, VectorField};
-use rcfd_linalg::SolveControl;
 use rcfd_mesh::gen::{box_2d, box_2d_graded, cavity_2d, cylinder_ogrid, Grading};
 use rcfd_mesh::sliding::SlidingInterface;
 use rcfd_mesh::Mesh;
 use std::sync::Arc;
-
-/// Solver controls of every set-up (ADR 0219 PS).
-const SOLVE: SolveControl = SolveControl {
-    tol_abs: 1e-15,
-    tol_rel: 1e-12,
-    max_iter: 3000,
-};
-
-/// ADR 0219 PS (as `bdf2_remainder_f344.rs`).
-fn settings(nu: f64) -> PimpleSettings {
-    let mut s = PimpleSettings::piso(nu);
-    s.convection = ConvScheme::Central;
-    s.momentum_solver = SOLVE;
-    s.pressure_solver = SOLVE;
-    s
-}
+mod consistent_common;
+use consistent_common::*;
+use rcfd_fv::pimple::{Algorithm, ConsistentCorrectors, PressureCorrector};
 
 /// The options of a run: C (`rhie_chow_step_consistent`) and CC (the consistent correctors, with their body-force flag).
 #[derive(Debug, Clone, Copy)]
@@ -52,8 +38,10 @@ const DEFAULT: Opt = Opt { c: false, cc: false };
 fn apply(s: &mut PimpleSettings, o: Opt) {
     s.rhie_chow_step_consistent = o.c;
     if o.cc {
-        s.consistent_correctors = true;
-        s.consistent_body_force = true;
+        s.corrector = PressureCorrector::Consistent(ConsistentCorrectors {
+            body_force: true,
+            ..Default::default()
+        });
     }
 }
 
@@ -121,14 +109,16 @@ struct Steady {
 fn cavity_solver(scheme: TimeScheme, o: Opt) -> PimpleSolver {
     let geom = Arc::new(FvGeometry::new(Arc::new(cavity_2d(20, 1.0).unwrap())).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
-    u.set_bc(&geom, "lid", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))
-        .unwrap();
-    u.set_bc(&geom, "walls", Box::new(FixedValue::vector([0.0; 3])))
-        .unwrap();
+    u.set_bc(&geom, "lid", FixedValue::vector([1.0, 0.0, 0.0])).unwrap();
+    u.set_bc(&geom, "walls", FixedValue::vector([0.0; 3])).unwrap();
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut set = settings(0.1);
     set.time_scheme = scheme;
-    set.n_outer = 3;
+    set.algorithm = Algorithm::Pimple {
+        n_outer: 3,
+        alpha_u: 1.0,
+        alpha_p: 1.0,
+    };
     apply(&mut set, o);
     PimpleSolver::new(geom, u, p, set)
 }
@@ -200,18 +190,21 @@ fn translating_run(dt: f64, o: Opt) -> Steady {
     let mesh: Mesh = cavity_2d(20, 1.0).unwrap();
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh.clone())).unwrap());
     let mut u = VectorField::uniform("U", &geom, V);
-    u.set_bc(&geom, "walls", Box::new(FixedValue(Profile::Uniform(V))))
-        .unwrap();
+    u.set_bc(&geom, "walls", FixedValue(Profile::Uniform(V))).unwrap();
     u.set_bc(
         &geom,
         "lid",
-        Box::new(FixedValue(Profile::Uniform(vec3::add(V, [1.0, 0.0, 0.0])))),
+        FixedValue(Profile::Uniform(vec3::add(V, [1.0, 0.0, 0.0]))),
     )
     .unwrap();
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut set = settings(0.1);
     set.time_scheme = TimeScheme::ImplicitEuler;
-    set.n_outer = 3;
+    set.algorithm = Algorithm::Pimple {
+        n_outer: 3,
+        alpha_u: 1.0,
+        alpha_p: 1.0,
+    };
     apply(&mut set, o);
     let mut s = PimpleSolver::new(geom, u, p, set);
     let names = vec!["walls".to_string()];
@@ -291,7 +284,7 @@ fn column_run(hydrostatic_start: bool, o: Opt) -> (f64, f64) {
     let geom = Arc::new(FvGeometry::new(Arc::new(box_2d(10, 20, 1.0, 2.0, false, false).unwrap())).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
     for p in ["xmin", "xmax", "ymin", "ymax"] {
-        u.set_bc(&geom, p, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, p, FixedValue::vector([0.0; 3])).unwrap();
     }
     let p = if hydrostatic_start {
         ScalarField::from_fn("p", &geom, |x| vec3::dot(GRAVITY, x))
@@ -300,7 +293,11 @@ fn column_run(hydrostatic_start: bool, o: Opt) -> (f64, f64) {
     };
     let mut set = settings(0.1);
     set.time_scheme = TimeScheme::Bdf2;
-    set.n_outer = 3;
+    set.algorithm = Algorithm::Pimple {
+        n_outer: 3,
+        alpha_u: 1.0,
+        alpha_p: 1.0,
+    };
     apply(&mut set, o);
     let mut s = PimpleSolver::new(geom.clone(), u, p, set);
     s.body_force = Some(BodyForce::uniform(&geom, GRAVITY));
@@ -354,17 +351,21 @@ fn buoyant_run(dt: f64, o: Opt) -> (Steady, Vec<f64>, f64) {
     let geom = Arc::new(FvGeometry::new(mesh).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
     for p in ["xmin", "xmax", "ymin", "ymax"] {
-        u.set_bc(&geom, p, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, p, FixedValue::vector([0.0; 3])).unwrap();
     }
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut t = ScalarField::uniform("T", &geom, 0.5);
-    t.set_bc(&geom, "xmin", Box::new(FixedValue::scalar(1.0))).unwrap();
-    t.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
-    t.set_bc(&geom, "ymin", Box::new(ZeroGradient)).unwrap();
-    t.set_bc(&geom, "ymax", Box::new(ZeroGradient)).unwrap();
+    t.set_bc(&geom, "xmin", FixedValue::scalar(1.0)).unwrap();
+    t.set_bc(&geom, "xmax", FixedValue::scalar(0.0)).unwrap();
+    t.set_bc(&geom, "ymin", ZeroGradient).unwrap();
+    t.set_bc(&geom, "ymax", ZeroGradient).unwrap();
     let mut set = settings(PR);
     set.time_scheme = TimeScheme::Bdf2;
-    set.n_outer = 3;
+    set.algorithm = Algorithm::Pimple {
+        n_outer: 3,
+        alpha_u: 1.0,
+        alpha_p: 1.0,
+    };
     apply(&mut set, o);
     let flow = PimpleSolver::new(geom.clone(), u, p, set);
     let mut energy = EnergySolver::new(geom.clone(), t, 1.0);
@@ -460,15 +461,9 @@ fn b2_steady_buoyant_cavity_with_c_and_the_consistent_correctors() {
 
 fn fractional_solver(flag: bool) -> PimpleSolver {
     let mut s = cavity_solver(TimeScheme::ImplicitEuler, DEFAULT);
-    s.settings.fractional = Some(FractionalSettings::default());
+    s.settings.algorithm = Algorithm::Fractional(FractionalSettings::default());
     s.settings.rhie_chow_step_consistent = flag;
     s
-}
-
-fn state_bits(s: &PimpleSolver) -> Vec<u64> {
-    let mut v: Vec<u64> = s.u.values.iter().flatten().map(|x| x.to_bits()).collect();
-    v.extend(s.p.values.iter().chain(&s.phi).map(|x| x.to_bits()));
-    v
 }
 
 /// ADR 0352 F1 and F0: the fractional step does not read the flag; its own step dependence, printed.
@@ -510,11 +505,6 @@ const RI: f64 = 1.0;
 const RM: f64 = 1.5;
 const RO: f64 = 2.0;
 const Z: Vec3 = [0.0, 0.0, 1.0];
-const TIGHT: SolveControl = SolveControl {
-    tol_abs: 1e-16,
-    tol_rel: 1e-13,
-    max_iter: 5000,
-};
 
 fn pair(n_stator: usize) -> SlidingInterface {
     let a = cylinder_ogrid(144, 8, RI, RM, Grading::Uniform, L).unwrap();
@@ -532,10 +522,8 @@ fn tc_solver(g: Arc<FvGeometry>, nu: f64, nonorth: usize, flag: bool) -> PimpleS
         .faces()
         .map(|k| vec3::cross(Z, cf[k]))
         .collect();
-    u.set_bc(&g, "cylinder", Box::new(FixedValue(Profile::PerFace(wall))))
-        .unwrap();
-    u.set_bc(&g, "farfield", Box::new(FixedValue::vector(vec3::ZERO)))
-        .unwrap();
+    u.set_bc(&g, "cylinder", FixedValue(Profile::PerFace(wall))).unwrap();
+    u.set_bc(&g, "farfield", FixedValue::vector(vec3::ZERO)).unwrap();
     let p = ScalarField::uniform("p", &g, 0.0);
     let mut s = PimpleSettings::piso(nu);
     s.convection = ConvScheme::Central;

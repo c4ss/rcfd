@@ -1,4 +1,4 @@
-//! Real-gas thermodynamics for the variable-density kernel (ADR 0007): a cubic equation of state
+//! Real-gas thermodynamics for the variable-density kernel: a cubic equation of state
 //! (`rcfd_core::fluids::CubicEos`, Peng-Robinson 1976 or Redlich-Kwong 1949) for the density, an ideal-gas part with
 //! constant `cp0` plus the EOS departure functions for enthalpy and entropy.
 //!
@@ -173,7 +173,7 @@ mod tests {
 
     fn co2(kind: CubicKind) -> RealGas {
         RealGas {
-            eos: CubicEos::new(kind, 304.1282, 7.3773e6, 0.22394, 0.0440098).unwrap(),
+            eos: CubicEos::new(kind, 304.1282, 7.3773e6, 0.22394, 0.044_009_8).unwrap(),
             cp0: 940.0,
         }
     }

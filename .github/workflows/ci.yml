@@ -101,7 +101,7 @@ jobs:
           command: check licenses bans sources
 
   scripts:
-    name: gate and release script self-tests
+    name: script self-tests
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -109,12 +109,9 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.x"
-      # Every scripts/test_*.py, so a new test file needs no edit here (docs/process/documentation-process-review.md, I1).
       - run: python -m unittest discover -s scripts -p "test_*.py"
-      # The generated pages are current, and the lints of the process report hold (sections a, b, e, k, l; no git history).
-      - run: python scripts/process_report.py --check
 
-  # The Electron Studio (apps/studio-web, ADR 0800 Q3: its npm tests run here, not in scripts/gate_test.py). npm ci installs
+  # The Electron Studio (apps/studio-web, its npm tests run here, not in the full gate). npm ci installs
   # the committed lock file exactly; npm test builds, packages the app into out/packaged/ and runs every Playwright test
   # (unit and e2e on the packaged app, ADR 0801 addendum 1). Any failed step or test fails the workflow.
   # The engine (rcfd, rcfd-runner, rcfd-mcp) and the f447_bench example are built first, in release, so the tests that need
@@ -137,7 +134,6 @@ jobs:
         working-directory: apps/studio-web
     env:
       # The Node release the Studio was verified on (ADR 0801 sections 5 and addendum 1); package.json asks for >=22.12.0.
-      # Change it together with docs/test-process.md section 7.
       STUDIO_NODE_VERSION: "22.19.0"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -151,16 +147,25 @@ jobs:
       - name: build the engine (rcfd, rcfd-runner, rcfd-mcp, rcfd-solid-run) and the f447_bench example, release
         working-directory: .
         run: |
-          cargo build --release --locked -p rcfd-cli -p rcfd-runner -p rcfd-mcp -p rcfd-workspace
+          cargo build --release --locked -p rcfd-cli -p rcfd-mcp -p rcfd-workspace
           cargo build --release --locked -p rcfd-api --example f447_bench
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: ${{ env.STUDIO_NODE_VERSION }}
           # npm's download cache only, keyed on the lock file; node_modules, builds and test results are never cached.
           cache: npm
-          cache-dependency-path: apps/studio-web/package-lock.json
+          cache-dependency-path: |
+            apps/studio-web/package-lock.json
+            apps/studio-web/lint/package-lock.json
       - run: npm ci
       - run: npm run typecheck
+      # ESLint on src (eslint.config.mjs); its own package, lint/, because typescript-eslint needs TypeScript 6. The tests
+      # are not held to it. Once: the result does not depend on the system.
+      - name: lint (src)
+        if: runner.os == 'Linux'
+        run: |
+          npm run lint:install
+          npm run lint
       - run: npm run build
       - name: let Chromium use its user-namespace sandbox (Ubuntu 24.04 AppArmor)
         if: runner.os == 'Linux'

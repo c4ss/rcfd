@@ -7,7 +7,7 @@ the end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1021-mcp-doc-counts.md` ([the brief](briefs/f1021-mcp-doc-counts.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f1021-mcp-doc-counts`, at the
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f1021-mcp-doc-counts`, at the
 brief's commit e2943556 (equal to `origin/main` when this was written). Scratch folder
 `E:/projects/cfd/w49i-work/f1021-mcp-doc-counts-scratch`. The item was scoped by
 [ADR 0932](0932-scoping-proposal-named-mesh-regions-and-region-setup-from-the-mcp-server.md) (key

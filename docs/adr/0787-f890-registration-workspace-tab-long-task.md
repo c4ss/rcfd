@@ -8,7 +8,7 @@ example `f447_bench` into the scratch folder's own target folder (started, not y
 
 It answers the brief `docs/adr/briefs/f890-studio-responsiveness-long-task.md`
 ([the file](briefs/f890-studio-responsiveness-long-task.md)) and follows
-[docs/process/agent-rules.md](../process/agent-rules.md), version 5, and
+docs/process/agent-rules.md, version 5, and
 [docs/studio-guardrails.md](../studio-guardrails.md) (G9, G21, G13). Branch `f890-studio-responsiveness-long-task` from
 main c4bd79f3, scratch `w49i-work/f890-studio-responsiveness-long-task-scratch`. Three agents beyond the limit of 4 at
 once were allowed by the maintainer on 2026-11-23 ("Yes, three over") for F-890, F-891 and F-892 alone; that is the

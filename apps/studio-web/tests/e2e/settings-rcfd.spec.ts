@@ -1,10 +1,8 @@
-// The case settings surface (F-825) against the real `rcfd serve`: a session made from the engine's defaults in the
+// The case settings surface against the real `rcfd serve`: a session made from the engine's defaults in the
 // Studio; the engine's own problems from the check, each leading to its key; an entry the check asks for added from
 // there; the engine's words for a refused value; a value with a unit converted by the engine, not the Studio; and, with
-// one entry in every named collection, every case key of settings.schema (the F-824 inventory) with exactly one control
+// one entry in every named collection, every case key of settings.schema with exactly one control
 // in the window. Screenshots at 1440 by 900 to test-results-visual/f825/ (real-*.png) for the view-and-report.
-//
-// Needs the rcfd binary (tests/support/rcfd.ts); without it the tests are skipped and say why.
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';

@@ -1,4 +1,4 @@
-// F-892, ADR 0789 (T1): the service client's shutdown ends the service it is starting. The real ServiceClient and the
+// (T1): the service client's shutdown ends the service it is starting. The real ServiceClient and the
 // real spawning function of src/main/service/spawn.ts (startProcess), with a Node process standing in for `rcfd serve`:
 // one that prints the listening line only after a wait (W1: spawned, not yet listening), and one that listens at once
 // and never answers (W2: listening, not yet connected). A Studio that quit in either window left the service running,

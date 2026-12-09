@@ -1,9 +1,0 @@
-{
-  "form": 1,
-  "adr": "0866",
-  "item": "F-403",
-  "base": "15c8e9387d37f73a57fba02c8807b67a536533a1",
-  "status": "done",
-  "note": "ADR 0866, 2026-11-29, done: the solid case file gains [cyclic_modal], [harmonic] and [transient] with the model data [mesh_map] (polar and turned boxes, Hex20), [linear_constraints], [rigid_sets], [supports], [cyclic] and [properties] (in intermediate_schema(); schema() and its digests unchanged), each bit-identical to the library run; from files the ring at harmonic index 2 is 4.4e-4 from the thin-ring formula (limit 0.02), the resonance peak 0 (1e-8) with its phase 5.8e-15 rad (1e-6), the bar tip 1.2e-5 and 9.2e-4 (0.005), the free vibration of the bar 2.9e-15 in amplitude (1e-9) and 1.6e-14 in energy (1e-10) with period order 1.997, the skew roller 7.2e-16 (1e-10) and the spring bar 1.5e-14 (1e-10); a harmonic index above N/2 and a property naming a missing set are refused with key and line; the fifteen earlier files give the same report, .vtu and CSV digests; 9 of 9 mutations caught.",
-  "follow_ups": []
-}

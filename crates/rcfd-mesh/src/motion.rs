@@ -1,4 +1,4 @@
-//! Mesh motion kernels (F-063, ADR 0033): rebuild a mesh with moved points, rigid poses, and the swept volume of
+//! Mesh motion kernels: rebuild a mesh with moved points, rigid poses, and the swept volume of
 //! every face that satisfies the discrete geometric conservation law (GCL).
 //!
 //! # Swept volume
@@ -38,6 +38,7 @@ pub struct Pose {
 
 impl Pose {
     /// The identity.
+    #[must_use]
     pub fn identity() -> Self {
         Pose {
             origin: vec3::ZERO,
@@ -48,6 +49,7 @@ impl Pose {
     }
 
     /// Pure translation.
+    #[must_use]
     pub fn translation(d: Vec3) -> Self {
         Pose {
             translation: d,
@@ -56,6 +58,7 @@ impl Pose {
     }
 
     /// Image of a point.
+    #[must_use]
     pub fn apply(&self, p: Vec3) -> Vec3 {
         let r = rotation_matrix(self.axis, self.angle);
         let q = mat_vec(&r, vec3::sub(p, self.origin));
@@ -64,6 +67,7 @@ impl Pose {
 }
 
 /// Rotation matrix (row-major) about `axis` by `angle` (Rodrigues); the identity for a zero angle or axis.
+#[must_use]
 pub fn rotation_matrix(axis: Vec3, angle: f64) -> [[f64; 3]; 3] {
     let n = vec3::norm(axis);
     if angle == 0.0 || n < 1e-300 {
@@ -92,12 +96,17 @@ pub fn rotation_matrix(axis: Vec3, angle: f64) -> [[f64; 3]; 3] {
 }
 
 /// Row-major 3x3 matrix times a vector.
+#[must_use]
 pub fn mat_vec(m: &[[f64; 3]; 3], v: Vec3) -> Vec3 {
     [0, 1, 2].map(|i| m[i][0] * v[0] + m[i][1] * v[1] + m[i][2] * v[2])
 }
 
 /// The mesh with the same topology and zones but the given point positions. The result is validated like any
 /// mesh, so inverted cells (non-positive volume) and broken closure are reported as errors.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn moved_mesh(mesh: &Mesh, points: Vec<Vec3>) -> Result<Mesh> {
     let mut topo = mesh.topology().clone();
     if points.len() != topo.points.len() {
@@ -112,6 +121,7 @@ pub fn moved_mesh(mesh: &Mesh, points: Vec<Vec3>) -> Result<Mesh> {
 }
 
 /// Sorted unique point indices of the faces of a patch.
+#[must_use]
 pub fn patch_points(mesh: &Mesh, patch: &str) -> Option<Vec<usize>> {
     let p = mesh.patch(patch)?;
     let mut ids: Vec<usize> = p.faces().flat_map(|f| mesh.face_points(f).iter().copied()).collect();
@@ -122,6 +132,11 @@ pub fn patch_points(mesh: &Mesh, patch: &str) -> Option<Vec<usize>> {
 
 /// Volume swept by every face of `mesh` when its points move to `new_points` (see the module docs). The origin of
 /// the cone volumes is the old face centre unless `origin` is given.
+///
+/// # Panics
+///
+/// If `new_points` and the mesh have different point counts.
+#[must_use]
 pub fn swept_volumes_about(mesh: &Mesh, new_points: &[Vec3], origin: Option<Vec3>) -> Vec<f64> {
     let old = mesh.points();
     assert_eq!(old.len(), new_points.len(), "swept_volumes: point count mismatch");
@@ -151,11 +166,13 @@ pub fn swept_volumes_about(mesh: &Mesh, new_points: &[Vec3], origin: Option<Vec3
 }
 
 /// [`swept_volumes_about`] with the old face centre as the origin.
+#[must_use]
 pub fn swept_volumes(mesh: &Mesh, new_points: &[Vec3]) -> Vec<f64> {
     swept_volumes_about(mesh, new_points, None)
 }
 
 /// Per-cell sum of the swept volumes (owner `+`, neighbour `-`); equals `V1 - V0` (the GCL).
+#[must_use]
 pub fn cell_swept_sum(mesh: &Mesh, w: &[f64]) -> Vec<f64> {
     let mut out = vec![0.0; mesh.n_cells()];
     let ni = mesh.n_internal_faces();

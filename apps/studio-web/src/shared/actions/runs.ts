@@ -1,39 +1,40 @@
-// The run-control actions of an open project (F-807; docs/studio-guardrails.md G2, G7, G16, G18, G19): quick run,
+// The run-control actions of an open project: quick run,
 // queue, pause, resume, stop, cancel and start the runner. They are named actions like the service actions of
-// registry.ts (F-827), with a second kind of engine entry point: not a method of the solver service but a tool of the
+// registry.ts, with a second kind of engine entry point: not a method of the solver service but a tool of the
 // engine's project server (`rcfd-mcp --project <folder>`, the project-mode tools of docs/mcp-tools.md that Claude Code
-// uses) or a command of the project's runner (`rcfd-runner`). The runner owns every run (G7); these actions only ask it.
+// uses) or a command of the project's runner (`rcfd-runner`). The runner owns every run; these actions only ask it.
 //
 // Each action names its engine entry point, its MCP equivalent (the same tool with the same arguments) and its CLI
 // equivalent (the `rcfd-runner` command that does the same from the project folder), a predicate that says when it is
-// unavailable and why in words with the way out (G19), and, for the actions that lose something, the words of the
-// confirmation (G18). tests/unit/run-control.spec.ts checks every action against the engine's sources and its inventory
-// (G16); tests/e2e/run-control.spec.ts runs each one against the real engine.
+// unavailable and why in words with the way out, and, for the actions that lose something, the words of the
+// confirmation. tests/unit/run-control.spec.ts checks every action against the engine's sources and its inventory
+// Tests/e2e/run-control.spec.ts runs each one against the real engine.
 //
-// They live beside the service registry rather than in ACTIONS: ACTIONS is the one action per service method of the
-// allow-list (tests/unit/actions-registry.spec.ts), and these call no service method. RUN_ACTIONS is the list a command
-// palette (F-831) adds to ACTIONS.
+// The first path's `first.run_example` and the site start `site.run_case` are run actions too, kept out of the palette
+// (`palette: false`).
 //
 // Shared by the renderer, the main process and the tests: no Node or DOM types.
-import { paramsProblem, toJsonSchema, type JsonObject, type JsonValue, type ParamsOf, type ParamsSpec } from './params.js';
+import { jsonMembers, paramsProblem, type JsonObject, type JsonValue, type ParamsOf, type ParamsSpec } from './params.js';
 import type { ProjectView } from '../project.js';
+import { isSiteName, LOCAL } from '../sites.js';
+import type { Availability } from './params.js';
 
 /** The tools of the engine's project server that run control calls; all of them have the access class `execute`. */
 export const RUN_CONTROL_TOOLS = ['start_run', 'pause_run', 'resume_run', 'cancel_run'] as const;
 export type RunControlTool = (typeof RUN_CONTROL_TOOLS)[number];
 
 /** The engine entry point of a run-control action. */
-export type RunEngine =
+type RunEngine =
   /** A tool of `rcfd-mcp --project <folder>` (not read-only), called with the action's arguments. */
   | { readonly kind: 'mcp'; readonly tool: RunControlTool }
   /**
-   * A command of the project's runner, `rcfd-runner <command> --project <folder>`. F-848: `start` is the remote start
+   * A command of the project's runner, `rcfd-runner <command> --project <folder>`.: `start` is the remote start
    * of a run on a site (src/shared/sites.ts), the one start the project server's start_run does not give the Studio.
    */
   | { readonly kind: 'runner'; readonly command: 'ensure' | 'start' };
 
 /** What the caller knows of the run an action is about (the run list's answer); anything left out counts as unknown. */
-export interface RunFacts {
+interface RunFacts {
   readonly id: string;
   /** The runner's state word (status.json). */
   readonly state: string;
@@ -51,7 +52,7 @@ export interface RunActionContext {
   readonly cases?: readonly string[];
 }
 
-/** The words of a confirmation for an action that loses something (G18): what is lost, named. */
+/** The words of a confirmation for an action that loses something: what is lost, named. */
 export interface Confirmation {
   readonly title: string;
   readonly body: string;
@@ -62,10 +63,10 @@ export interface Confirmation {
 }
 
 /** How the action shows in the run list once the engine accepted it: what the runner is expected to do next. */
-export type RunExpect = 'new_run' | 'paused' | 'resumed' | 'ended' | 'runner';
+type RunExpect = 'new_run' | 'paused' | 'resumed' | 'ended' | 'runner';
 
 /** A CLI equivalent: the argv (program first) and the folder it is run from. */
-export interface CliEquivalent {
+interface CliEquivalent {
   readonly argv: readonly string[];
   /** The folder the command is run from: the project folder (a case path is relative to it). */
   readonly cwd: string;
@@ -88,9 +89,12 @@ export interface RunActionSpec<P extends ParamsSpec> {
   unavailable?(ctx: RunActionContext, p: Partial<ParamsOf<P>>): string | null;
   confirm?(ctx: RunActionContext, p: ParamsOf<P>): Confirmation;
   readonly expect: RunExpect;
+  /** False: not a palette command (the first path's and the site start, run from their own surfaces). */
+  readonly palette?: false;
 }
 
 export interface RegisteredRunAction extends RunActionSpec<ParamsSpec> {
+  readonly kind: 'run';
   readonly id: RunActionId;
   readonly effect: 'change';
 }
@@ -99,7 +103,7 @@ function action<const P extends ParamsSpec>(spec: RunActionSpec<P>): RunActionSp
   return spec;
 }
 
-/** The runner's states after which nothing changes (rcfd-project's RunState::is_terminal). */
+/** The runner's states after which nothing changes (rcfd_workspace::project's RunState::is_terminal). */
 const TERMINAL: ReadonlySet<string> = new Set(['finished', 'failed', 'cancelled']);
 export const isTerminalState = (s: string): boolean => TERMINAL.has(s);
 
@@ -133,6 +137,19 @@ const caseProblem = (ctx: RunActionContext, c: string | undefined): string | nul
 
 const runner = (...args: string[]) => ['rcfd-runner', ...args];
 
+/** The queue options of `rcfd-runner start`. */
+const queueFlags = (p: { priority?: number; threads?: number; mem_mb?: number; set?: readonly string[] }): string[] => [
+  ...(p.priority !== undefined ? ['--priority', String(p.priority)] : []),
+  ...(p.threads !== undefined ? ['--threads', String(p.threads)] : []),
+  ...(p.mem_mb !== undefined ? ['--mem-mb', String(p.mem_mb)] : []),
+  ...(p.set ?? []).flatMap((s) => ['--set', s]),
+];
+
+const setProblem = (set: readonly string[] | undefined): string | null => {
+  const bad = (set ?? []).find((s) => !s.includes('='));
+  return bad !== undefined ? `“${bad}” is not a setting for the run: write each one as path=value (solver.max_iterations=500).` : null;
+};
+
 const SPECS = {
   'project.run_case': action({
     title: 'Run the case',
@@ -141,8 +158,8 @@ const SPECS = {
     group: 'run',
     params: { case: caseParam },
     engine: { kind: 'mcp', tool: 'start_run' },
-    // ADR 0737 (the maintainer's report, 2026-11-17: a transient case without [output] ran and stored no field, a dead
-    // end in the Studio): the Studio's Run is start_run's store plan (ADR 0140, about 100 f32 snapshots), unless the case
+    // (the maintainer's report, 2026-11-17: a transient case without [output] ran and stored no field, a dead
+    // end in the Studio): the Studio's Run is start_run's store plan, unless the case
     // or a set entry gives the store. The case file is not changed; start_run's own default (none) and the CLI's stay.
     mcpArgs: (p) => ({ case: p.case, store: 'plan' }),
     cli: (p, project) => runner('start', p.case, '--project', project),
@@ -162,12 +179,12 @@ const SPECS = {
       threads: { type: 'integer', optional: true, minimum: 1, maximum: 256, description: 'Solver threads of the run (default 1).' },
       mem_mb: { type: 'integer', optional: true, minimum: 1, description: 'Memory the runner books for the run, MB (default: its estimate).' },
       set: { type: 'string-array', optional: true, description: 'Settings for this run only, each path=value (rcfd run --set), in order.' },
-      // F-837: the egui Studio's "Re-run with fields stored"; start_run's own store plan (ADR 0140), not the Studio's
+      // The egui Studio's "Re-run with fields stored"; start_run's own store plan, not the Studio's
       store: {
         type: 'string',
         optional: true,
         enum: ['none', 'plan'],
-        description: 'plan (default, ADR 0737): the engine’s start plan stores the run’s fields (about 100 snapshots) unless the case or set gives the store; none: only what the case asks for.',
+        description: 'plan: the engine’s start plan stores the run’s fields (about 100 snapshots) unless the case or set gives the store; none: only what the case asks for.',
       },
     },
     engine: { kind: 'mcp', tool: 'start_run' },
@@ -179,28 +196,13 @@ const SPECS = {
       if (p.set !== undefined && p.set.length > 0) out['set'] = [...p.set];
       return out;
     },
-    cli: (p, project) =>
-      runner(
-        'start',
-        p.case,
-        ...(p.priority !== undefined ? ['--priority', String(p.priority)] : []),
-        ...(p.threads !== undefined ? ['--threads', String(p.threads)] : []),
-        ...(p.mem_mb !== undefined ? ['--mem-mb', String(p.mem_mb)] : []),
-        ...(p.set ?? []).flatMap((s) => ['--set', s]),
-        '--project',
-        project,
-      ),
+    cli: (p, project) => runner('start', p.case, ...queueFlags(p), '--project', project),
     cliNote:
       'rcfd-runner start writes no line in the project journal; start_run does (who: start_run). rcfd-runner start has no store plan: with store plan, the settings the plan added are in start_run’s answer (store.set) and in the run’s run.json, to pass as --set.',
-    unavailable: (ctx, p) => {
-      const c = caseProblem(ctx, p.case);
-      if (c) return c;
-      const bad = (p.set ?? []).find((s) => !s.includes('='));
-      return bad !== undefined ? `“${bad}” is not a setting for the run: write each one as path=value (solver.max_iterations=500).` : null;
-    },
+    unavailable: (ctx, p) => caseProblem(ctx, p.case) ?? setProblem(p.set),
     expect: 'new_run',
   }),
-  // F-828 (ADR 0734 P3): the run again as it ran, from its own case snapshot, through the engine
+  // The run again as it ran, from its own case snapshot, through the engine
   'project.rerun_run': action({
     title: 'Rerun the project run',
     description:
@@ -320,41 +322,84 @@ const SPECS = {
     unavailable: (ctx) => (ctx.project === false ? NO_PROJECT : null),
     expect: 'runner',
   }),
+  'first.run_example': action({
+    title: 'Run the first example',
+    description:
+      "Start a run of a project case with the engine's start plan: the run is queued with the project's runner (started if none is alive), and the plan stores its fields (about 100 pictures over the run) so that the result can be shown, not only its numbers.",
+    group: 'run',
+    params: { case: { type: 'string', description: 'The case file, project-relative (cases/first-cavity.toml).' } },
+    engine: { kind: 'mcp', tool: 'start_run' },
+    mcpArgs: (p) => ({ case: p.case, store: 'plan' }),
+    cli: (p, project) => runner('start', p.case, '--project', project),
+    cliNote:
+      'rcfd-runner start has no start plan: add the --set entries the engine answered with (store.set, shown under the result) for the same run. It writes no line in the project journal; start_run does.',
+    unavailable: (ctx, p) => {
+      if (ctx.project === false) return NO_PROJECT;
+      if (p.case !== undefined && ctx.cases !== undefined && !ctx.cases.includes(p.case)) {
+        return `${p.case} is not in the project's cases/ folder: it may have been moved or deleted. Make the example again.`;
+      }
+      return null;
+    },
+    expect: 'new_run',
+    palette: false,
+  }),
+  'site.run_case': action({
+    title: 'Run the case on a site',
+    description:
+      'Start a run of a project case on a remote site of the user’s sites file: the run is queued here, its inputs are sent to the site, the site runs it, and its folder here is kept up to date from the site; outputs and fields are copied back when it ends.',
+    group: 'run',
+    params: {
+      case: caseParam,
+      site: { type: 'string', description: 'A site of the user’s sites file (rcfd site list), confirmed once.' },
+      priority: { type: 'integer', optional: true, description: 'Higher runs first among the queued runs (default 0).' },
+      threads: { type: 'integer', optional: true, minimum: 1, maximum: 256, description: 'Solver threads of the run (default 1).' },
+      mem_mb: { type: 'integer', optional: true, minimum: 1, description: 'Memory the site’s runner books for the run, MB (default: its estimate).' },
+      set: { type: 'string-array', optional: true, description: 'Settings for this run only, each path=value (rcfd run --set), in order.' },
+    },
+    engine: { kind: 'runner', command: 'start' },
+    mcpNote:
+      'start_run takes site only for a site with assistant = true in the sites file; the Studio starts the run with rcfd-runner start --site, a direct action of the user, after the dry run of start_run gives the store plan’s settings.',
+    cli: (p, project) => runner('start', p.case, ...queueFlags(p), '--site', p.site, '--project', project),
+    cliNote:
+      'The Studio adds the store plan’s settings (from start_run’s dry run) as --set entries before the run’s own, so the line it shows after the run is the one it ran. rcfd-runner start writes no line in the project journal.',
+    unavailable: (ctx, p) => {
+      const c = caseProblem(ctx, p.case);
+      if (c) return c;
+      if (p.site !== undefined && (!isSiteName(p.site) || p.site === LOCAL)) return `“${p.site}” is not a site name of the sites file (letters, digits, _ and -).`;
+      return setProblem(p.set);
+    },
+    expect: 'new_run',
+    palette: false,
+  }),
 } satisfies Record<string, RunActionSpec<ParamsSpec>>;
 
 export type RunActionId = keyof typeof SPECS;
 export type RunActionParams<Id extends RunActionId> = ParamsOf<(typeof SPECS)[Id]['params']>;
 
-export const RUN_ACTIONS: readonly RegisteredRunAction[] = Object.entries(SPECS).map(([id, spec]) =>
-  Object.freeze({ ...(spec as RunActionSpec<ParamsSpec>), id: id as RunActionId, effect: 'change' as const }),
+const isRunActionId = (id: string): id is RunActionId => Object.hasOwn(SPECS, id);
+
+export const RUN_ACTIONS: readonly RegisteredRunAction[] = Object.entries(SPECS).flatMap(([id, spec]: [string, RunActionSpec<ParamsSpec>]) =>
+  isRunActionId(id) ? [Object.freeze({ ...spec, kind: 'run' as const, id, effect: 'change' as const })] : [],
 );
-
-const BY_ID = new Map(RUN_ACTIONS.map((a) => [a.id as string, a]));
-
-export function getRunAction(id: string): RegisteredRunAction | undefined {
-  return BY_ID.get(id);
-}
 
 /** Null when `params` fits the action's schema. */
 export function runParamsProblem(a: RegisteredRunAction, params: unknown): string | null {
   return paramsProblem(a.params, params);
 }
 
-export type RunAvailability = { readonly available: true } | { readonly available: false; readonly reason: string };
-
 /** Whether the action can be dispatched in this context, and why not (in words, with the way out). */
-export function runAvailability(a: RegisteredRunAction, ctx: RunActionContext = {}, params: Record<string, unknown> = {}): RunAvailability {
-  const reason = a.unavailable?.(ctx, params as never) ?? null;
+export function runAvailability(a: RegisteredRunAction, ctx: RunActionContext = {}, params: Record<string, unknown> = {}): Availability {
+  const reason = a.unavailable?.(ctx, jsonMembers(params)) ?? null;
   return reason ? { available: false, reason } : { available: true };
 }
 
-/** The confirmation an action asks for before it is dispatched (G18), or null when it needs none. */
+/** The confirmation an action asks for before it is dispatched, or null when it needs none. */
 export function runConfirmation(a: RegisteredRunAction, ctx: RunActionContext, params: Record<string, unknown>): Confirmation | null {
-  return a.confirm ? a.confirm(ctx, params as never) : null;
+  return a.confirm?.(ctx, jsonMembers(params)) ?? null;
 }
 
-/** The equivalents of one call (G16, G17): the MCP tool call and the CLI command. */
-export interface RunEquivalents {
+/** The equivalents of one call: the MCP tool call and the CLI command. */
+interface RunEquivalents {
   readonly mcp: { readonly tool: string; readonly arguments: JsonObject } | null;
   readonly mcpNote: string | null;
   readonly cli: CliEquivalent;
@@ -363,30 +408,13 @@ export interface RunEquivalents {
 
 export function runEquivalents(a: RegisteredRunAction, params: JsonObject, project: string): RunEquivalents {
   const mcp =
-    a.engine.kind === 'mcp' ? { tool: a.engine.tool, arguments: a.mcpArgs ? a.mcpArgs(params as never) : params } : null;
-  return { mcp, mcpNote: a.mcpNote ?? null, cli: { argv: a.cli(params as never, project), cwd: project }, cliNote: a.cliNote ?? null };
+    a.engine.kind === 'mcp' ? { tool: a.engine.tool, arguments: a.mcpArgs ? a.mcpArgs(params) : params } : null;
+  return { mcp, mcpNote: a.mcpNote ?? null, cli: { argv: a.cli(params, project), cwd: project }, cliNote: a.cliNote ?? null };
 }
 
 /** A command line for display: each word quoted when it needs it (POSIX shell rules). */
 export function commandLine(argv: readonly string[]): string {
   return argv.map((w) => (/^[A-Za-z0-9_./:=@+,-]+$/.test(w) ? w : `'${w.replaceAll("'", `'\\''`)}'`)).join(' ');
-}
-
-/** The palette and help view of a run action. */
-export function describeRunAction(a: RegisteredRunAction) {
-  return {
-    id: a.id,
-    title: a.title,
-    description: a.description,
-    group: a.group,
-    effect: a.effect,
-    params: toJsonSchema(a.params),
-    engine: a.engine.kind === 'mcp' ? `mcp:${a.engine.tool}` : `cli:rcfd-runner ${a.engine.command}`,
-    mcp: a.engine.kind === 'mcp' ? a.engine.tool : null,
-    mcpNote: a.mcpNote ?? null,
-    cli: `rcfd-runner ${a.cli({ case: '<case>', run: '<run>' } as never, '<project>').slice(1).join(' ')}`,
-    confirms: a.confirm !== undefined,
-  };
 }
 
 // ---- the context from the project view (main process and renderer alike)
@@ -395,11 +423,12 @@ export function describeRunAction(a: RegisteredRunAction) {
 export function runFacts(view: ProjectView, id: string): RunFacts | null {
   const entry = view.runs.items.find((r) => r.id === id);
   const detail = view.runDetails[id];
-  if (!entry && !detail) return null;
+  const last = entry ?? detail;
+  if (!last) return null;
   return {
     id,
-    state: entry?.state ?? detail!.state,
-    step: entry?.step ?? detail!.step,
+    state: last.state,
+    step: last.step,
     pid: detail && detail.state === (entry?.state ?? detail.state) ? detail.pid : null,
   };
 }

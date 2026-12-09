@@ -7,7 +7,7 @@ in the addenda at the end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f613-temperature-nonlinear-unamended.md` ([the brief](briefs/f613-temperature-nonlinear-unamended.md))
-and follows `docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch
+and follows `docs/process/agent-rules.md` (the rules), version 6. Branch
 `f613-temperature-nonlinear-unamended`, at the brief's commit d34a29c9 (equal to `origin/main` when this was written).
 Scratch folder `E:/projects/cfd/w49i-work/f613-temperature-nonlinear-unamended-scratch`. This is a further registration of
 roadmap item F-613; its parent is
@@ -51,7 +51,7 @@ update), 1930 to 1942 (amendment 1), 3655 to 3670 (the driver's coverage of the 
 with `field_at(t1)` and ADR 0539's `thermal_start`); `nl_transient.rs` lines 835 to 842 (`check_coverage`) and 1280 to
 1310 (`substep`); `thermal.rs` lines 405 to 430 (`point_temperature`, the head of `check_field_model`); ADR 0534's mutation
 script `w49i-work/f613-scratch/mutate.py` (the texts of MU1 to MU13 and E1) and its log `mutations.log`; `verify_patch`
-of `scripts/push_main.py`; the tolerance table [tolerances.md](../process/tolerances.md); the list of committed
+of `scripts/push_main.py`; the tolerance table tolerances.md; the list of committed
 `*.mutation.patch` files of `rcfd-fem` (none beside `sa_temp_field.rs` or `sa_temp_predictor.rs`); the roadmap entry of
 F-613 (by a script).
 

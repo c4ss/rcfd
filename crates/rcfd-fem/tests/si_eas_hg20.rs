@@ -8,6 +8,8 @@
 //! root classifier (RC). The helpers are copies of those of `si_eas_hg18.rs` (existing tests are not edited). Every
 //! aggregated value is required finite before it is compared.
 
+mod common;
+use common::{dot, nodes_where, symmetrise, with_formulation};
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::constraint::{prescribed_equations, reduce, Prescribed};
@@ -22,7 +24,7 @@ use rcfd_fem::nonlinear::{
     LoadStep, NewtonOptions, StepControl,
 };
 use rcfd_fem::solve::DirectFactor;
-use rcfd_fem::{BlockProperty, Constraint, Material, SolidFormulation, SolidMesh, SolidModel};
+use rcfd_fem::{Constraint, Material, SolidFormulation, SolidMesh, SolidModel};
 use rcfd_linalg::eigen::{
     lowest_eigenpairs, symmetric_eigen, Factorisation, GeneralizedEigen, ResidualTest, Shift, SubspaceOptions,
 };
@@ -76,10 +78,6 @@ fn norm(v: impl Iterator<Item = f64>) -> f64 {
     v.map(|x| x * x).sum::<f64>().sqrt()
 }
 
-fn dot(a: &[f64], b: &[f64]) -> f64 {
-    a.iter().zip(b).map(|(x, y)| x * y).sum()
-}
-
 fn max_abs(v: impl Iterator<Item = f64>) -> f64 {
     v.fold(0.0f64, |w, x| if x.is_finite() { w.max(x.abs()) } else { f64::NAN })
 }
@@ -114,13 +112,6 @@ const K_L: Kind = Kind {
 };
 const SUPERNODAL: DirectFactor = DirectFactor::SupernodalNestedDissection;
 
-fn with_formulation(mut mesh: SolidMesh, f: SolidFormulation) -> SolidMesh {
-    if f != SolidFormulation::Full {
-        mesh.set_block_property(0, BlockProperty::solid(f)).unwrap();
-    }
-    mesh
-}
-
 fn model_of(mesh: SolidMesh, kind: Kind) -> SolidModel {
     let mut m = SolidModel::new(with_formulation(mesh, kind.formulation));
     m.set_incompatible_stabilisation(kind.rule);
@@ -130,15 +121,6 @@ fn model_of(mesh: SolidMesh, kind: Kind) -> SolidModel {
 
 const DELTA: f64 = 0.1;
 const TOL: f64 = 1e-9;
-
-fn nodes_where(mesh: &SolidMesh, set: &str, keep: impl Fn(&Vec3) -> bool) -> Vec<usize> {
-    mesh.node_set(set)
-        .unwrap()
-        .iter()
-        .copied()
-        .filter(|&n| keep(&mesh.nodes()[n]))
-        .collect()
-}
 
 /// The punch and corner sets (by coordinates).
 fn add_sets(mesh: &mut SolidMesh) {
@@ -307,19 +289,6 @@ fn solve_observed(mesh: &SolidMesh, tag: &str, kind: Kind, o: &NewtonOptions) ->
 }
 
 // ============================================================================ the tangent, its inertia and its lowest pairs
-
-/// SY: the symmetric part `(K + K^T) / 2` (ADR 0694 `symmetrise`).
-fn symmetrise(a: &CsrMatrix) -> CsrMatrix {
-    let mut t = Vec::with_capacity(2 * a.val.len());
-    for r in 0..a.n {
-        for p in a.row_ptr[r]..a.row_ptr[r + 1] {
-            let c = a.col[p];
-            t.push((r, c, 0.5 * a.val[p]));
-            t.push((c, r, 0.5 * a.val[p]));
-        }
-    }
-    CsrMatrix::from_triplets(a.n, t)
-}
 
 /// The supernodal `L D L^T` with the `NonZero` rule (ADR 0694 `inertia`).
 fn factor_nonzero(a: &CsrMatrix) -> Option<SupernodalLdlt> {

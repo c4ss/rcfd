@@ -4,7 +4,7 @@ REGISTERED 2026-11-29, written before any code of F-1004 under this registration
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1004-kk3-remedy-unamended.md` ([the brief](briefs/f1004-kk3-remedy-unamended.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f1004-kk3-remedy-unamended`,
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f1004-kk3-remedy-unamended`,
 made by the lead at the brief's commit 519cfb3c (equal to `origin/main` when this was written). Scratch folder
 `E:/projects/cfd/w49i-work/f1004-kk3-remedy-unamended-scratch`. This is a further registration of F-1004 under rule 13;
 its parent is [ADR 0871](0871-f1004-registration-kk3-escape-with-the-focus-lost.md), whose rows it runs again. No product

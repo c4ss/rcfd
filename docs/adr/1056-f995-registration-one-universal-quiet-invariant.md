@@ -15,7 +15,7 @@ nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f995-studio-quiet-architecture.md` ([the brief](briefs/f995-studio-quiet-architecture.md)) and
-follows `docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6, and G22 and G23 of
+follows `docs/process/agent-rules.md` (the rules), version 6, and G22 and G23 of
 `docs/studio-guardrails.md` ([the guardrails](../studio-guardrails.md)). Branch `f995-studio-quiet-architecture`, at the
 brief's commit a57f6fb7 (`a57f6fb795e88a752b6a9de85ba87b513041f846`), the base of every comparison below. Scratch folder
 `E:/projects/cfd/w49i-work/f995-studio-quiet-architecture-scratch`.

@@ -4,7 +4,7 @@ REGISTERED 2026-11-28, written before any code of F-989 under this registration 
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f989-cgrid-over-limit.md` ([the brief](briefs/f989-cgrid-over-limit.md)) and follows
-`docs/process/agent-rules.md`, version 5 ([the rules](../process/agent-rules.md)). Branch `f989-cgrid-over-limit` at the
+`docs/process/agent-rules.md`, version 5 (the rules). Branch `f989-cgrid-over-limit` at the
 brief's commit ecac9eec (equal to `origin/main`). Scratch folder `E:/projects/cfd/w49i-work/f989-cgrid-over-limit-scratch`.
 It is a further registration under F-989 (rule 13): it adds no acceptance clause; it decides the case
 [ADR 0844](0844-f989-registration-case-facts-estimate-for-mesh-files.md) left not decided (its Q2, answered (a) by the lead
@@ -35,7 +35,7 @@ refusal by `cell_estimate` at 388 to 392, the build at 393). `crates/rcfd-api/sr
 (266 to 356), `build_layer`'s head (1098 to 1130), `folded_quad` (1850 to 1903), `build_cgrid_mesh_with` (1952 to 2200:
 the input checks, the radii, the construction configs, the per-layer build and the fold check at 2175 to 2183), the
 assembly's tangle and volume checks (2366 to 2400). `cases/axial_fan_cgrid/axial_fan_cgrid.toml` in full. The
-[tolerance table](../process/tolerances.md), rows "Same discrete problem by two routes", "Run time or memory, as a budget",
+tolerance table, rows "Same discrete problem by two routes", "Run time or memory, as a budget",
 "Bit-identity of default output". About 130,000 bytes.
 
 ## Why H11 and H11b folded, and why raising only `n_span` and `n_gap` should not (first principles, from the code read)

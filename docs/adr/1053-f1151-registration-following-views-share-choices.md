@@ -17,7 +17,7 @@ them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1151-following-views-share-choices.md` ([the brief](briefs/f1151-following-views-share-choices.md))
-and follows `docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch
+and follows `docs/process/agent-rules.md` (the rules), version 6. Branch
 `f1151-following-views-share-choices`, at the brief's commit 64944c72 (`64944c7298446812820eb6fba8cf5e1a28fb7393`), the
 base of every comparison below. Scratch folder `E:/projects/cfd/w49i-work/f1151-following-views-share-choices-scratch`.
 

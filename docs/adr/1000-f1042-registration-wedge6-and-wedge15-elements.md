@@ -12,7 +12,7 @@ of F-1042 is written until the maintainer answers question 1; the checks below a
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1042-wedge-elements.md` ([the brief](briefs/f1042-wedge-elements.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f1042-wedge-elements`, at the
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f1042-wedge-elements`, at the
 brief's commit aa4afb99. Scratch folder `E:/projects/cfd/w49i-work/f1042-wedge-elements-scratch`, cargo target folder
 `target` in it, used by this work alone. Parent: [ADR 0931](0931-three-solver-gaps-of-a-rotating-turbine-on-an-imported-mesh-scoping-record.md)
 (key `fem-wedge-elements`, its answer Q1 (c)); the importer is that of [ADR 0991](0991-f1039-registration-gmsh-shell-and-solid-import.md)
@@ -55,7 +55,7 @@ script. Code, at aa4afb99:
   volume part through `from_mesh`).
 - The existing tests named in the next section, at the lines given there, and the header of
   `crates/rcfd-io/tests/calculix_f1037.rs`.
-- The [tolerance table](../process/tolerances.md).
+- The tolerance table.
 
 ## Existing tests that refuse prisms
 

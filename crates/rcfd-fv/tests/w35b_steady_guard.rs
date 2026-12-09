@@ -12,10 +12,8 @@ use std::time::Instant;
 fn cavity(nu: f64) -> SimpleSolver {
     let geom = Arc::new(FvGeometry::new(Arc::new(cavity_2d(12, 1.0).unwrap())).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
-    u.set_bc(&geom, "lid", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))
-        .unwrap();
-    u.set_bc(&geom, "walls", Box::new(FixedValue::vector([0.0; 3])))
-        .unwrap();
+    u.set_bc(&geom, "lid", FixedValue::vector([1.0, 0.0, 0.0])).unwrap();
+    u.set_bc(&geom, "walls", FixedValue::vector([0.0; 3])).unwrap();
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut st = SimpleSettings::new(nu, Coupling::Simple);
     st.convection = ConvScheme::Upwind;
@@ -31,13 +29,11 @@ fn sheared(deg: f64) -> SimpleSolver {
     let m = warp(&m, |p| [p[0] + t * p[1], p[1], p[2]]).unwrap();
     let geom = Arc::new(FvGeometry::new(Arc::new(m)).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
-    u.set_bc(&geom, "inlet", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))
-        .unwrap();
-    u.set_bc(&geom, "walls", Box::new(FixedValue::vector([0.0; 3])))
-        .unwrap();
-    u.set_bc(&geom, "outlet", Box::new(ZeroGradient)).unwrap();
+    u.set_bc(&geom, "inlet", FixedValue::vector([1.0, 0.0, 0.0])).unwrap();
+    u.set_bc(&geom, "walls", FixedValue::vector([0.0; 3])).unwrap();
+    u.set_bc(&geom, "outlet", ZeroGradient).unwrap();
     let mut p = ScalarField::uniform("p", &geom, 0.0);
-    p.set_bc(&geom, "outlet", Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(&geom, "outlet", FixedValue::scalar(0.0)).unwrap();
     let mut st = SimpleSettings::new(0.01, Coupling::Simplec);
     st.convection = ConvScheme::Upwind;
     SimpleSolver::new(geom, u, p, st)

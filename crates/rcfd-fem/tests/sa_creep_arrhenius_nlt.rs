@@ -189,7 +189,7 @@ fn np1_np2_np3_ni1_pc1_refusals_at_every_non_positive_temperature() {
     // NP2 and NP3: the drivers with a constant temperature and with a history point.
     let fc = pulled(factor());
     let loads = [step_load(10.0)];
-    let loading = TimeLoading::new();
+    let loading = TimeLoading::default();
     for t in S_D {
         let history = LoadTable::new(vec![(0.0, 700.0), (1.0, 700.0), (2.0, t)]).unwrap();
         for (what, nl, ts) in [
@@ -303,7 +303,7 @@ fn creep_run(material: &Material, a: f64, omega: f64, temp: f64) -> Rate {
     let (mut u_a, mut t_a, mut c_a) = (0.0, 0.0, Vec::new());
     let mut dv: f64 = 0.0;
     for k in 1..=steps {
-        it.step().unwrap();
+        it.run(1).map(|r| r[0]).unwrap();
         if k < 640 {
             continue;
         }

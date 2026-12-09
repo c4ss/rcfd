@@ -1,9 +1,8 @@
 # expect-fail: cargo test -p rcfd-api --release --test feature_registry_f1109_restore -- g4_on_and_off_restores_the_case_text
 diff --git a/crates/rcfd-api/src/features.rs b/crates/rcfd-api/src/features.rs
-index 6f107f92..cc60f743 100644
 --- a/crates/rcfd-api/src/features.rs
 +++ b/crates/rcfd-api/src/features.rs
-@@ -817,6 +817,7 @@ pub fn switch_set(text: &str, feature: &Feature, value: &Value) -> Option<String
+@@ -1121,6 +1121,7 @@ pub fn switch_set(text: &str, feature: &Feature, value: &Value) -> Option<String
  /// under its path, each with one blank line before it. The key then holds its schema default, the off value. TOML only;
  /// `None` when there is nothing to clear.
  pub fn switch_clear(text: &str, feature: &Feature) -> Option<String> {

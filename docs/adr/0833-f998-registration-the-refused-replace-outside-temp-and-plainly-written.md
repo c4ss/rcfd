@@ -6,7 +6,7 @@ Results go in addenda at the end; nothing above them is changed afterwards. Writ
 (`claude-opus-5-5`), as a background agent of the lead.
 
 It answers the brief `docs/adr/briefs/f998-replace-outside-temp.md` ([the file](briefs/f998-replace-outside-temp.md))
-and follows [docs/process/agent-rules.md](../process/agent-rules.md), version 5. Branch `f998-replace-outside-temp` from
+and follows docs/process/agent-rules.md, version 5. Branch `f998-replace-outside-temp` from
 091c5ff1, scratch `w49i-work/f998-replace-outside-temp-scratch`. It answers Q1 (a) of
 [ADR 0832](0832-f978-registration-the-hold-of-a-refused-file.md) as the lead took it.
 

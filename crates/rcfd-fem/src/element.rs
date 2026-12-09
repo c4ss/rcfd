@@ -1,15 +1,14 @@
-//! Element library: shape functions, strain-displacement matrices and element matrices of Tet4, Hex8, Tet10 (ADR 0273
-//! D1, D2, D4). Declared by ADR 0271; filled by ADR 0273.
+//! Element library: shape functions, strain-displacement matrices and element matrices of Tet4, Hex8, Tet10.
 //!
-//! Reference coordinates and node orders are those of [`crate::mesh`] (ADR 0271 D2). Element unknowns are node-major,
-//! `(u_x, u_y, u_z)` of node 0, then node 1, and so on; strains are in the Voigt order xx, yy, zz, xy, yz, zx with
-//! engineering shear (ADR 0270 section 2.2).
+//! Reference coordinates and node orders are those of [`crate::mesh`]. Element unknowns are node-major, `(u_x, u_y,
+//! u_z)` of node 0, then node 1, and so on; strains are in the Voigt order xx, yy, zz, xy, yz, zx with engineering
+//! shear (ADR 0270 section 2.2).
 //!
-//! The trait leaves room for the later packages without an edit of this file: the mass matrix (ADR 0284) and body loads
-//! (ADR 0276) are sums over [`Element::integration_points`] with [`Element::mass_rule`] or the stiffness rule; stresses at
-//! the integration points (ADR 0277) come from [`Element::strain_at`] at the rule's points. The intermediate tier adds
-//! provided methods that refuse by default (ADR 0291).
+//! The routines are methods of [`ElementKind`], one exhaustive match per operation: the mass matrix and body loads are
+//! sums over [`ElementKind::integration_points`] with [`ElementKind::mass_rule`] or the stiffness rule; stresses at the
+//! integration points come from [`ElementKind::strain_at`] at the rule's points.
 
+use crate::error::invalid;
 use crate::error::{FemError, Result};
 use crate::material::Matrix6;
 use crate::mesh::{ElementKind, TET_EDGES};
@@ -83,13 +82,13 @@ impl ElementMatrix {
     }
 }
 
-fn det3(j: &[[f64; 3]; 3]) -> f64 {
+pub(crate) fn det3(j: &[[f64; 3]; 3]) -> f64 {
     j[0][0] * (j[1][1] * j[2][2] - j[1][2] * j[2][1]) - j[0][1] * (j[1][0] * j[2][2] - j[1][2] * j[2][0])
         + j[0][2] * (j[1][0] * j[2][1] - j[1][1] * j[2][0])
 }
 
 /// Inverse of a 3 x 3 matrix by the adjugate, given its determinant.
-fn inverse3(j: &[[f64; 3]; 3], det: f64) -> [[f64; 3]; 3] {
+pub(crate) fn inverse3(j: &[[f64; 3]; 3], det: f64) -> [[f64; 3]; 3] {
     let mut inv = [[0.0; 3]; 3];
     for (r, row) in inv.iter_mut().enumerate() {
         for (c, v) in row.iter_mut().enumerate() {
@@ -102,8 +101,8 @@ fn inverse3(j: &[[f64; 3]; 3], det: f64) -> [[f64; 3]; 3] {
     inv
 }
 
-/// The history of an element for the nonlinear entry points (ADR 0291 D4; ADR 0300 gives it its layout): plain values,
-/// committed or rolled back per load step by the Newton driver.
+/// The history of an element for the nonlinear entry points (ADR 0300 gives it its layout): plain values, committed or
+/// rolled back per load step by the Newton driver.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ElementState {
     values: Vec<f64>,
@@ -124,16 +123,7 @@ impl ElementState {
     }
 }
 
-fn entry_point_refusal(kind: ElementKind, entry: &'static str, package: &'static str) -> FemError {
-    FemError::NotYetSupported {
-        item: "element entry point",
-        variant: entry,
-        location: format!("element kind {}", kind.name()),
-        package,
-    }
-}
-
-/// The strain-displacement matrix (6 x 3n, row-major) from physical gradients (ADR 0273 D2).
+/// The strain-displacement matrix (6 x 3n, row-major) from physical gradients.
 pub fn b_matrix(grad: &[[f64; 3]]) -> Vec<f64> {
     let cols = 3 * grad.len();
     let mut b = vec![0.0; 6 * cols];
@@ -152,28 +142,90 @@ pub fn b_matrix(grad: &[[f64; 3]]) -> Vec<f64> {
     b
 }
 
-/// A finite element: shape functions, rules, and the element matrices built from them.
-pub trait Element: Sync {
-    /// The element kind.
-    fn kind(&self) -> ElementKind;
-    /// Shape function values at `xi`, in the node order of the kind.
-    fn shape_functions(&self, xi: [f64; 3]) -> Vec<f64>;
-    /// Derivatives of the shape functions with respect to the reference coordinates at `xi`.
-    fn shape_derivatives(&self, xi: [f64; 3]) -> Vec<[f64; 3]>;
-    /// The rule of the stiffness matrix.
-    fn stiffness_rule(&self) -> &'static QuadratureRule;
-    /// The rule proposed for the consistent mass matrix (ADR 0284 confirms or replaces it).
-    fn mass_rule(&self) -> &'static QuadratureRule;
-
-    /// Number of nodes.
-    fn n_nodes(&self) -> usize {
-        self.kind().nodes_per_element()
+/// The element routines of a kind (one exhaustive match per operation). Beam2, Shell4 and Shell3 have no volume map:
+/// [`ElementKind::point`], through which every fallible routine goes, refuses them naming the package of their own
+/// matrices.
+impl ElementKind {
+    /// Shape function values at `xi`, in the node order of the kind (empty for a structural kind).
+    pub fn shape_functions(self, xi: [f64; 3]) -> Vec<f64> {
+        match self {
+            ElementKind::Tet4 => vec![1.0 - xi[0] - xi[1] - xi[2], xi[0], xi[1], xi[2]],
+            ElementKind::Hex8 => ElementKind::Hex8
+                .reference_nodes()
+                .iter()
+                .map(|a| (1.0 + xi[0] * a[0]) * (1.0 + xi[1] * a[1]) * (1.0 + xi[2] * a[2]) / 8.0)
+                .collect(),
+            ElementKind::Tet10 => {
+                let l = [1.0 - xi[0] - xi[1] - xi[2], xi[0], xi[1], xi[2]];
+                let mut n = Vec::with_capacity(10);
+                for li in l {
+                    n.push(li * (2.0 * li - 1.0));
+                }
+                for [i, j] in TET_EDGES {
+                    n.push(4.0 * l[i] * l[j]);
+                }
+                n
+            }
+            ElementKind::Hex20 => crate::hex20::shape_functions(xi),
+            ElementKind::Wedge6 => crate::wedge::shape_functions6(xi),
+            ElementKind::Wedge15 => crate::wedge::shape_functions15(xi),
+            ElementKind::Beam2 | ElementKind::Shell4 | ElementKind::Shell3 => Vec::new(),
+        }
     }
 
-    /// The isoparametric map at `xi` for the given node coordinates. Refuses a coordinate list of the wrong length and a
-    /// point with `det J <= 0` or not finite.
-    fn point(&self, coords: &[Vec3], xi: [f64; 3]) -> Result<PointGeometry> {
-        let n_nodes = self.n_nodes();
+    /// The rule of the stiffness matrix (a structural kind never reads it: its routines refuse first).
+    pub fn stiffness_rule(self) -> &'static QuadratureRule {
+        match self {
+            ElementKind::Tet4 => quadrature::tet_1(),
+            ElementKind::Hex8 => quadrature::gauss_2(),
+            ElementKind::Tet10 => quadrature::tet_4(),
+            ElementKind::Hex20 => quadrature::gauss_3(),
+            ElementKind::Wedge6 => quadrature::wedge_2(),
+            ElementKind::Wedge15 => quadrature::wedge_3(),
+            ElementKind::Beam2 | ElementKind::Shell4 | ElementKind::Shell3 => quadrature::gauss_1(),
+        }
+    }
+
+    /// The rule of the consistent mass matrix (a structural kind never reads it: its routines refuse first).
+    pub fn mass_rule(self) -> &'static QuadratureRule {
+        match self {
+            ElementKind::Tet4 => quadrature::tet_4(),
+            ElementKind::Hex8 => quadrature::gauss_3(),
+            ElementKind::Tet10 => quadrature::tet_14(),
+            ElementKind::Hex20 => quadrature::gauss_3(),
+            ElementKind::Wedge6 => quadrature::wedge_2(),
+            ElementKind::Wedge15 => quadrature::wedge_3(),
+            ElementKind::Beam2 | ElementKind::Shell4 | ElementKind::Shell3 => quadrature::gauss_1(),
+        }
+    }
+
+    /// The package of the matrices of a structural kind, named by the refusal of the solid routines.
+    fn structural_package(self) -> Option<&'static str> {
+        match self {
+            ElementKind::Beam2 => Some(crate::beam::SOLID_ROUTINES),
+            ElementKind::Shell4 => Some(crate::shell::SOLID_ROUTINES),
+            ElementKind::Shell3 => Some(crate::shell3::SOLID_ROUTINES),
+            ElementKind::Tet4
+            | ElementKind::Hex8
+            | ElementKind::Tet10
+            | ElementKind::Hex20
+            | ElementKind::Wedge6
+            | ElementKind::Wedge15 => None,
+        }
+    }
+
+    /// The isoparametric map at `xi` for the given node coordinates. Refuses a structural kind, a coordinate list of the
+    /// wrong length and a point with `det J <= 0` or not finite.
+    pub fn point(self, coords: &[Vec3], xi: [f64; 3]) -> Result<PointGeometry> {
+        if let Some(package) = self.structural_package() {
+            return Err(FemError::NotYetSupported {
+                item: "element kind",
+                variant: self.name(),
+                location: "element routines".into(),
+                package,
+            });
+        }
+        let n_nodes = self.nodes_per_element();
         if coords.len() != n_nodes {
             return Err(FemError::FieldLength {
                 key: "coordinates",
@@ -195,16 +247,16 @@ pub trait Element: Sync {
         }
         let det_j = det3(&jac);
         if det_j.is_nan() || det_j <= 0.0 || det_j.is_infinite() {
-            return Err(FemError::InvalidValue {
-                key: "jacobian",
-                reason: format!(
+            return Err(invalid(
+                "jacobian",
+                format!(
                     "det J = {det_j:e} at the point ({}, {}, {}) of a {} element",
                     xi[0],
                     xi[1],
                     xi[2],
-                    self.kind().name()
+                    self.name()
                 ),
-            });
+            ));
         }
         let inv = inverse3(&jac, det_j);
         // dN/dx_k = sum_j (J^{-1})_{jk} dN/dxi_j, i.e. grad N = J^{-T} dN/dxi.
@@ -229,7 +281,7 @@ pub trait Element: Sync {
     }
 
     /// The points of `rule` mapped to the element, in the rule's order, each with its weight `w det J`.
-    fn integration_points(&self, coords: &[Vec3], rule: &QuadratureRule) -> Result<Vec<IntegrationPoint>> {
+    pub fn integration_points(self, coords: &[Vec3], rule: &QuadratureRule) -> Result<Vec<IntegrationPoint>> {
         rule.points()
             .iter()
             .zip(rule.weights())
@@ -242,13 +294,13 @@ pub trait Element: Sync {
     }
 
     /// The element stiffness `sum_q w_q det J_q B_q^T D B_q` with the element's stiffness rule.
-    fn stiffness(&self, coords: &[Vec3], d: &Matrix6) -> Result<ElementMatrix> {
+    pub fn stiffness(self, coords: &[Vec3], d: &Matrix6) -> Result<ElementMatrix> {
         self.stiffness_with_rule(coords, d, self.stiffness_rule())
     }
 
     /// The element stiffness with a given rule (reduced integration and checks). Both triangles are computed.
-    fn stiffness_with_rule(&self, coords: &[Vec3], d: &Matrix6, rule: &QuadratureRule) -> Result<ElementMatrix> {
-        let size = 3 * self.n_nodes();
+    pub fn stiffness_with_rule(self, coords: &[Vec3], d: &Matrix6, rule: &QuadratureRule) -> Result<ElementMatrix> {
+        let size = 3 * self.nodes_per_element();
         let mut k = ElementMatrix::zeros(size);
         let mut db = vec![0.0; 6 * size];
         for ip in self.integration_points(coords, rule)? {
@@ -277,8 +329,8 @@ pub trait Element: Sync {
     }
 
     /// The strain `B u` at `xi` (Voigt, engineering shear) for element unknowns `u` (node-major, three per node).
-    fn strain_at(&self, coords: &[Vec3], u: &[f64], xi: [f64; 3]) -> Result<[f64; 6]> {
-        let size = 3 * self.n_nodes();
+    pub fn strain_at(self, coords: &[Vec3], u: &[f64], xi: [f64; 3]) -> Result<[f64; 6]> {
+        let size = 3 * self.nodes_per_element();
         if u.len() != size {
             return Err(FemError::FieldLength {
                 key: "displacement",
@@ -295,17 +347,24 @@ pub trait Element: Sync {
         Ok(eps)
     }
 
-    /// The geometric (initial-stress) stiffness for the stress at the points of the stiffness rule (ADR 0298). Refuses by
-    /// default (ADR 0291 D4).
-    fn geometric_stiffness(&self, coords: &[Vec3], stress: &[[f64; 6]]) -> Result<ElementMatrix> {
-        let _ = (coords, stress);
-        Err(entry_point_refusal(self.kind(), "geometric_stiffness", "ADR 0298"))
+    /// The geometric (initial-stress) stiffness for the stress at the points of the stiffness rule
+    /// ([`crate::geometric::element_geometric_stiffness`]); a structural kind refuses naming ADR 0298.
+    pub fn geometric_stiffness(self, coords: &[Vec3], stress: &[[f64; 6]]) -> Result<ElementMatrix> {
+        if self.structural_package().is_some() {
+            return Err(FemError::NotYetSupported {
+                item: "element entry point",
+                variant: "geometric_stiffness",
+                location: format!("element kind {}", self.name()),
+                package: "ADR 0298",
+            });
+        }
+        crate::geometric::element_geometric_stiffness(self, coords, stress)
     }
 
-    /// The internal force of the element for a displacement and a state (total Lagrangian, ADR 0300; filled by ADR 0404:
-    /// [`crate::nonlinear::element_internal_force`]). A placeholder kind refuses through [`Element::point`].
-    fn internal_force(
-        &self,
+    /// The internal force of the element for a displacement and a state (total Lagrangian, ADR 0300); a structural kind
+    /// refuses through [`ElementKind::point`].
+    pub fn internal_force(
+        self,
         coords: &[Vec3],
         material: &Material,
         displacement: &[f64],
@@ -314,162 +373,15 @@ pub trait Element: Sync {
         crate::nonlinear::element_internal_force(self, coords, material, displacement, state)
     }
 
-    /// The tangent stiffness of the element for a displacement and a state (ADR 0300; filled by ADR 0404:
-    /// [`crate::nonlinear::element_tangent`]). A placeholder kind refuses through [`Element::point`].
-    fn tangent(
-        &self,
+    /// The tangent stiffness of the element for a displacement and a state; a structural kind refuses through
+    /// [`ElementKind::point`].
+    pub fn tangent(
+        self,
         coords: &[Vec3],
         material: &Material,
         displacement: &[f64],
         state: &ElementState,
     ) -> Result<ElementMatrix> {
         crate::nonlinear::element_tangent(self, coords, material, displacement, state)
-    }
-}
-
-/// The placeholder element of a kind whose work package has not landed (ADR 0291 D4): it has no shape functions, and its
-/// [`Element::point`], through which every fallible entry point goes, refuses naming the kind and the package.
-#[derive(Debug, Clone, Copy)]
-pub struct Pending {
-    kind: ElementKind,
-    package: &'static str,
-}
-
-impl Pending {
-    /// The placeholder of `kind`, added by `package`.
-    pub const fn new(kind: ElementKind, package: &'static str) -> Pending {
-        Pending { kind, package }
-    }
-    /// The work package that adds the kind.
-    pub fn package(&self) -> &'static str {
-        self.package
-    }
-}
-
-impl Element for Pending {
-    fn kind(&self) -> ElementKind {
-        self.kind
-    }
-    fn shape_functions(&self, _xi: [f64; 3]) -> Vec<f64> {
-        Vec::new()
-    }
-    fn shape_derivatives(&self, _xi: [f64; 3]) -> Vec<[f64; 3]> {
-        Vec::new()
-    }
-    /// Never used: every entry point that would read it refuses.
-    fn stiffness_rule(&self) -> &'static QuadratureRule {
-        quadrature::gauss_1()
-    }
-    /// Never used: every entry point that would read it refuses.
-    fn mass_rule(&self) -> &'static QuadratureRule {
-        quadrature::gauss_1()
-    }
-    fn point(&self, _coords: &[Vec3], _xi: [f64; 3]) -> Result<PointGeometry> {
-        Err(FemError::NotYetSupported {
-            item: "element kind",
-            variant: self.kind.name(),
-            location: "element routines".into(),
-            package: self.package,
-        })
-    }
-}
-
-/// The linear tetrahedron.
-#[derive(Debug, Clone, Copy, Default)]
-pub struct Tet4;
-/// The trilinear hexahedron, fully integrated (2 x 2 x 2 Gauss).
-#[derive(Debug, Clone, Copy, Default)]
-pub struct Hex8;
-/// The quadratic tetrahedron.
-#[derive(Debug, Clone, Copy, Default)]
-pub struct Tet10;
-
-impl Element for Tet4 {
-    fn kind(&self) -> ElementKind {
-        ElementKind::Tet4
-    }
-    fn shape_functions(&self, xi: [f64; 3]) -> Vec<f64> {
-        vec![1.0 - xi[0] - xi[1] - xi[2], xi[0], xi[1], xi[2]]
-    }
-    fn shape_derivatives(&self, xi: [f64; 3]) -> Vec<[f64; 3]> {
-        ElementKind::Tet4.shape_gradients(xi)
-    }
-    fn stiffness_rule(&self) -> &'static QuadratureRule {
-        quadrature::tet_1()
-    }
-    fn mass_rule(&self) -> &'static QuadratureRule {
-        quadrature::tet_4()
-    }
-    fn geometric_stiffness(&self, coords: &[Vec3], stress: &[[f64; 6]]) -> Result<ElementMatrix> {
-        crate::geometric::element_geometric_stiffness(self, coords, stress)
-    }
-}
-
-impl Element for Hex8 {
-    fn kind(&self) -> ElementKind {
-        ElementKind::Hex8
-    }
-    fn shape_functions(&self, xi: [f64; 3]) -> Vec<f64> {
-        ElementKind::Hex8
-            .reference_nodes()
-            .iter()
-            .map(|a| (1.0 + xi[0] * a[0]) * (1.0 + xi[1] * a[1]) * (1.0 + xi[2] * a[2]) / 8.0)
-            .collect()
-    }
-    fn shape_derivatives(&self, xi: [f64; 3]) -> Vec<[f64; 3]> {
-        ElementKind::Hex8.shape_gradients(xi)
-    }
-    fn stiffness_rule(&self) -> &'static QuadratureRule {
-        quadrature::gauss_2()
-    }
-    fn mass_rule(&self) -> &'static QuadratureRule {
-        quadrature::gauss_3()
-    }
-    fn geometric_stiffness(&self, coords: &[Vec3], stress: &[[f64; 6]]) -> Result<ElementMatrix> {
-        crate::geometric::element_geometric_stiffness(self, coords, stress)
-    }
-}
-
-impl Element for Tet10 {
-    fn kind(&self) -> ElementKind {
-        ElementKind::Tet10
-    }
-    fn shape_functions(&self, xi: [f64; 3]) -> Vec<f64> {
-        let l = [1.0 - xi[0] - xi[1] - xi[2], xi[0], xi[1], xi[2]];
-        let mut n = Vec::with_capacity(10);
-        for li in l {
-            n.push(li * (2.0 * li - 1.0));
-        }
-        for [i, j] in TET_EDGES {
-            n.push(4.0 * l[i] * l[j]);
-        }
-        n
-    }
-    fn shape_derivatives(&self, xi: [f64; 3]) -> Vec<[f64; 3]> {
-        ElementKind::Tet10.shape_gradients(xi)
-    }
-    fn stiffness_rule(&self) -> &'static QuadratureRule {
-        quadrature::tet_4()
-    }
-    fn mass_rule(&self) -> &'static QuadratureRule {
-        quadrature::tet_14()
-    }
-    fn geometric_stiffness(&self, coords: &[Vec3], stress: &[[f64; 6]]) -> Result<ElementMatrix> {
-        crate::geometric::element_geometric_stiffness(self, coords, stress)
-    }
-}
-
-/// The element of a kind (a [`Pending`] placeholder for a kind whose package has not landed).
-pub fn element_for(kind: ElementKind) -> &'static dyn Element {
-    match kind {
-        ElementKind::Tet4 => &Tet4,
-        ElementKind::Hex8 => &Hex8,
-        ElementKind::Tet10 => &Tet10,
-        ElementKind::Hex20 => crate::hex20::element(),
-        ElementKind::Beam2 => crate::beam::element(),
-        ElementKind::Shell4 => crate::shell::element(),
-        ElementKind::Shell3 => crate::shell3::element(),
-        ElementKind::Wedge6 => crate::wedge::element6(),
-        ElementKind::Wedge15 => crate::wedge::element15(),
     }
 }

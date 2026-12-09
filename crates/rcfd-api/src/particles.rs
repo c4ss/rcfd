@@ -1,6 +1,6 @@
 //! Lagrangian particle tracking in the settings tree (F-056, ADR 0028 D9).
 //!
-//! The numerics live in `rcfd-particles`; this module reads and checks the `particles` section, builds the tracker on the
+//! The numerics live in `rcfd_fv::particles`; this module reads and checks the `particles` section, builds the tracker on the
 //! simulation mesh and runs it on a frozen (converged or prescribed) velocity field or alongside a transient flow. The flow
 //! is never modified (one-way coupling). Every numeric key has an explicit unset sentinel (`-1`) with a located error when it
 //! is needed and unset.
@@ -9,10 +9,12 @@
 
 use crate::case::{Case, Diagnostic};
 use crate::sim::Simulation;
+use crate::sim::{get_b, get_f, get_i, get_s};
+use crate::spec::{Algorithm, Turbulence};
 use rcfd_core::settings::Schema;
 use rcfd_core::vec3::Vec3;
-use rcfd_particles::vtp::write_vtp;
-use rcfd_particles::{
+use rcfd_fv::particles::vtp::write_vtp;
+use rcfd_fv::particles::{
     ConeSpec, Dispersion, DragLaw, ErosionSpec, FilmGas, Flow, InjKind, InjectorExt, InjectorSpec, Interp, Options,
     RoughSpec, Scheme, SizeDist, Tracker, VelMode, WallAction,
 };
@@ -28,29 +30,9 @@ fn d(path: impl Into<String>, message: impl Into<String>) -> Diagnostic {
     }
 }
 
-fn gf(c: &Case, p: &str) -> f64 {
-    c.tree.get(p).ok().and_then(|v| v.as_f64()).unwrap_or(0.0)
-}
-
-fn gs(c: &Case, p: &str) -> String {
-    c.tree
-        .get(p)
-        .ok()
-        .and_then(|v| v.as_str().map(String::from))
-        .unwrap_or_default()
-}
-
-fn gb(c: &Case, p: &str) -> bool {
-    c.tree.get(p).ok().and_then(|v| v.as_bool()).unwrap_or(false)
-}
-
-fn gi(c: &Case, p: &str) -> i64 {
-    c.tree.get(p).ok().and_then(|v| v.as_i64()).unwrap_or(0)
-}
-
 /// A list setting: `None` when the list is empty, `Err(len)` for a wrong length.
 fn vec3_of(c: &Case, p: &str) -> std::result::Result<Option<Vec3>, usize> {
-    let v = c.tree.get(p).ok();
+    let v = c.tree().get(p).ok();
     let a = v.as_ref().and_then(|v| v.as_array()).cloned().unwrap_or_default();
     match a.len() {
         0 => Ok(None),
@@ -65,23 +47,23 @@ fn vec3_of(c: &Case, p: &str) -> std::result::Result<Option<Vec3>, usize> {
 
 /// Is the particle section enabled?
 pub fn enabled(case: &Case) -> bool {
-    gb(case, "particles.enabled")
+    get_b(case, "particles.enabled")
 }
 
 /// Names of the configured injections.
 pub fn injection_names(case: &Case) -> Vec<String> {
-    case.tree.names("particles.injection").unwrap_or_default()
+    case.tree().names("particles.injection").unwrap_or_default()
 }
 
 /// The value of `particles.erosion.material` that names no preset.
 pub const NO_PRESET: &str = "none";
 
 /// Schema of `particles.erosion.material` (ADR 0197 P1): `"none"` or the name of a preset of
-/// [`rcfd_particles::EROSION_PRESETS`]; left out of the settings hash at its default.
+/// [`rcfd_fv::particles::EROSION_PRESETS`]; left out of the settings hash at its default.
 fn erosion_material_schema() -> Schema {
     let mut names = vec![NO_PRESET];
-    names.extend(rcfd_particles::EROSION_PRESETS.iter().map(|p| p.name));
-    let rows: Vec<String> = rcfd_particles::EROSION_PRESETS
+    names.extend(rcfd_fv::particles::EROSION_PRESETS.iter().map(|p| p.name));
+    let rows: Vec<String> = rcfd_fv::particles::EROSION_PRESETS
         .iter()
         .map(|p| {
             format!(
@@ -93,7 +75,7 @@ fn erosion_material_schema() -> Schema {
     let doc = format!(
         "Preset of k, n and density (ADR 0197): none = no preset (k, n and density must be set); {}. With a preset, k, n and density written with a value other than -1 override it, and k and n are overridden together or not at all; the report and particle_erosion.csv record the preset and the values used. {}",
         rows.join("; "),
-        rcfd_particles::PRESET_PROVENANCE
+        rcfd_fv::particles::PRESET_PROVENANCE
     );
     Schema::enumeration(NO_PRESET, &names).doc(&doc).hash_omit_default()
 }
@@ -361,12 +343,12 @@ fn breakup_schema() -> Schema {
 
 /// Is droplet evaporation requested (ADR 0348)?
 pub fn evaporation(case: &Case) -> bool {
-    enabled(case) && gb(case, "particles.evaporation.enabled")
+    enabled(case) && get_b(case, "particles.evaporation.enabled")
 }
 
 /// Is droplet breakup requested (ADR 0348)?
 pub fn breakup(case: &Case) -> bool {
-    enabled(case) && gb(case, "particles.breakup.enabled")
+    enabled(case) && get_b(case, "particles.breakup.enabled")
 }
 
 /// Is the record with the droplet terms needed (evaporation or breakup, ADR 0348 D3)?
@@ -376,13 +358,13 @@ pub fn droplet_exchange(case: &Case) -> bool {
 
 /// The name of the species that receives the vapour (ADR 0348 D1).
 pub fn vapour_species(case: &Case) -> String {
-    gs(case, "particles.evaporation.species")
+    get_s(case, "particles.evaporation.species")
 }
 
 /// The evaporation spec of the case table (ADR 0348 D1).
-pub fn evaporation_spec(case: &Case) -> rcfd_particles::EvaporationSpec {
-    let p = |k: &str| gf(case, &format!("particles.evaporation.{k}"));
-    rcfd_particles::EvaporationSpec {
+pub fn evaporation_spec(case: &Case) -> rcfd_fv::particles::EvaporationSpec {
+    let p = |k: &str| get_f(case, &format!("particles.evaporation.{k}"));
+    rcfd_fv::particles::EvaporationSpec {
         latent_heat: p("latent_heat"),
         boiling_temperature: p("boiling_temperature"),
         boiling_pressure: p("boiling_pressure"),
@@ -397,9 +379,9 @@ pub fn evaporation_spec(case: &Case) -> rcfd_particles::EvaporationSpec {
 }
 
 /// The breakup spec of the case table (ADR 0348 D1).
-pub fn breakup_spec(case: &Case) -> rcfd_particles::BreakupSpec {
-    let p = |k: &str| gf(case, &format!("particles.breakup.{k}"));
-    rcfd_particles::BreakupSpec {
+pub fn breakup_spec(case: &Case) -> rcfd_fv::particles::BreakupSpec {
+    let p = |k: &str| get_f(case, &format!("particles.breakup.{k}"));
+    rcfd_fv::particles::BreakupSpec {
         surface_tension: p("surface_tension"),
         liquid_viscosity: p("liquid_viscosity"),
         c_f: p("c_f"),
@@ -408,16 +390,16 @@ pub fn breakup_spec(case: &Case) -> rcfd_particles::BreakupSpec {
         c_b: p("c_b"),
         k: p("k"),
         c_v: p("c_v"),
-        seed: gi(case, "particles.breakup.seed").max(0) as u64,
+        seed: get_i(case, "particles.breakup.seed").max(0) as u64,
     }
 }
 
 /// Located errors of the droplet tables (ADR 0348 D2, S1 to S6; with particles.enabled).
 fn check_droplets(case: &Case, out: &mut Vec<Diagnostic>) {
-    let evap = gb(case, "particles.evaporation.enabled");
-    let bu = gb(case, "particles.breakup.enabled");
-    let alg = gs(case, "solver.algorithm");
-    let transient = matches!(alg.as_str(), "piso" | "pimple");
+    let evap = get_b(case, "particles.evaporation.enabled");
+    let bu = get_b(case, "particles.breakup.enabled");
+    let alg = case.spec().algorithm;
+    let transient = matches!(alg, Algorithm::Piso | Algorithm::Pimple);
     for (on, key) in [
         (evap, "particles.evaporation.enabled"),
         (bu, "particles.breakup.enabled"),
@@ -425,7 +407,7 @@ fn check_droplets(case: &Case, out: &mut Vec<Diagnostic>) {
         if !on {
             continue;
         }
-        if !gb(case, "particles.two_way") {
+        if !get_b(case, "particles.two_way") {
             out.push(d(
                 key,
                 "the droplet models need particles.two_way = true (their vapour, momentum and heat are given to the carrier; ADR 0348)",
@@ -439,14 +421,14 @@ fn check_droplets(case: &Case, out: &mut Vec<Diagnostic>) {
         }
     }
     if evap {
-        if !gb(case, "particles.heat_transfer") {
+        if !get_b(case, "particles.heat_transfer") {
             out.push(d(
                 "particles.evaporation.enabled",
                 "evaporation needs particles.heat_transfer = true (ADR 0224 E8, ADR 0348)",
             ));
         }
         let name = vapour_species(case);
-        let species = case.tree.names("species").unwrap_or_default();
+        let species = case.tree().names("species").unwrap_or_default();
         let balance = crate::scalars::balance_of(case);
         if name.is_empty() {
             out.push(d(
@@ -481,20 +463,20 @@ fn check_droplets(case: &Case, out: &mut Vec<Diagnostic>) {
             "vapour_cp",
             "min_diameter",
         ] {
-            let v = gf(case, &p(k));
+            let v = get_f(case, &p(k));
             if !(v.is_finite() && v > 0.0) {
                 out.push(d(p(k), format!("{k} must be set and positive; -1 means unset")));
             }
         }
-        let f = gf(case, &p("max_step_fraction"));
+        let f = get_f(case, &p("max_step_fraction"));
         if !(f > 0.0 && f <= 1.0) {
             out.push(d(p("max_step_fraction"), "max_step_fraction must be in (0, 1]"));
         }
     }
     if bu {
         let p = |k: &str| format!("particles.breakup.{k}");
-        let s = gf(case, &p("surface_tension"));
-        let mu = gf(case, &p("liquid_viscosity"));
+        let s = get_f(case, &p("surface_tension"));
+        let mu = get_f(case, &p("liquid_viscosity"));
         let mut ok = true;
         if !(s.is_finite() && s > 0.0) {
             out.push(d(
@@ -520,7 +502,9 @@ fn check_droplets(case: &Case, out: &mut Vec<Diagnostic>) {
 
 /// Does the random walk take `k` and `epsilon` from the turbulence model (ADR 0208 D2, amendment 2)?
 pub fn dispersion_from_model(case: &Case) -> bool {
-    enabled(case) && gs(case, "particles.dispersion") == "drw" && gb(case, "particles.dispersion_from_model.enabled")
+    enabled(case)
+        && get_s(case, "particles.dispersion") == "drw"
+        && get_b(case, "particles.dispersion_from_model.enabled")
 }
 
 /// `k` and `epsilon` per cell of the turbulence state (ADR 0208 D2): the transported `epsilon` of k-epsilon, or
@@ -543,19 +527,19 @@ pub(crate) fn model_k_epsilon(
     let eps = k
         .iter()
         .zip(&w.values)
-        .map(|(k, w)| rcfd_turb::sst::BETA_STAR * k * w)
+        .map(|(k, w)| rcfd_fv::turb::sst::BETA_STAR * k * w)
         .collect();
     Ok((k, eps))
 }
 
 /// Is the wall film requested (ADR 0192)?
 pub fn film(case: &Case) -> bool {
-    enabled(case) && gb(case, "particles.film.enabled")
+    enabled(case) && get_b(case, "particles.film.enabled")
 }
 
 /// A patch list as written (non-strings read as empty names).
 fn patch_list(case: &Case, key: &str) -> Vec<String> {
-    case.tree
+    case.tree()
         .get(key)
         .ok()
         .and_then(|v| v.as_array().cloned())
@@ -572,12 +556,12 @@ fn film_patches(case: &Case) -> Vec<String> {
 
 /// Is erosion requested (ADR 0194)?
 pub fn erosion(case: &Case) -> bool {
-    enabled(case) && gb(case, "particles.erosion.enabled")
+    enabled(case) && get_b(case, "particles.erosion.enabled")
 }
 
 /// Is the rough wall requested (ADR 0194)?
 pub fn rough_wall(case: &Case) -> bool {
-    enabled(case) && gb(case, "particles.rough_wall.enabled")
+    enabled(case) && get_b(case, "particles.rough_wall.enabled")
 }
 
 /// The names of a patch list with its located errors (empty list, empty or repeated name); the first occurrence of each
@@ -602,7 +586,7 @@ fn checked_patches(case: &Case, key: &str, what: &str, out: &mut Vec<Diagnostic>
 
 /// Located errors for the patches of `key` that also carry an enabled wall film (ADR 0194).
 fn check_not_film(case: &Case, key: &str, names: &[String], out: &mut Vec<Diagnostic>) {
-    if !gb(case, "particles.film.enabled") {
+    if !get_b(case, "particles.film.enabled") {
         return;
     }
     let film = film_patches(case);
@@ -626,7 +610,7 @@ pub struct ErosionConstants {
     /// Density of the wall material [kg/m^3].
     pub density: f64,
     /// The preset named by `particles.erosion.material`, if any.
-    pub preset: Option<rcfd_particles::ErosionPreset>,
+    pub preset: Option<rcfd_fv::particles::ErosionPreset>,
     /// For `k`, `n` and `density`: true when the value is the preset's (the case leaves the key at -1).
     pub from_preset: [bool; 3],
 }
@@ -637,8 +621,8 @@ const EROSION_KEYS: [&str; 3] = ["k", "n", "density"];
 /// The constants of the erosion model (ADR 0197 P3): with a preset, each key the case leaves at -1 takes the preset value
 /// and a written value overrides it; without one, the values as written.
 pub fn erosion_constants(case: &Case) -> ErosionConstants {
-    let preset = rcfd_particles::erosion_preset(&gs(case, "particles.erosion.material")).copied();
-    let written = EROSION_KEYS.map(|k| gf(case, &format!("particles.erosion.{k}")));
+    let preset = rcfd_fv::particles::erosion_preset(&get_s(case, "particles.erosion.material")).copied();
+    let written = EROSION_KEYS.map(|k| get_f(case, &format!("particles.erosion.{k}")));
     let Some(p) = preset else {
         let [k, n, density] = written;
         return ErosionConstants {
@@ -662,7 +646,7 @@ pub fn erosion_constants(case: &Case) -> ErosionConstants {
 
 /// Checks of the erosion keys (ADR 0194 S2, ADR 0197 P5), located; mesh-dependent ones are made by [`build_tracker`].
 fn check_erosion(case: &Case, out: &mut Vec<Diagnostic>) {
-    if !gb(case, "particles.erosion.enabled") {
+    if !get_b(case, "particles.erosion.enabled") {
         return;
     }
     let names = checked_patches(case, "particles.erosion.patches", "erosion", out);
@@ -675,7 +659,7 @@ fn check_erosion(case: &Case, out: &mut Vec<Diagnostic>) {
     let c = erosion_constants(case);
     let Some(p) = c.preset else {
         for (k, what) in EROSION_KEYS.iter().zip(what) {
-            if !(gf(case, &format!("particles.erosion.{k}")) > 0.0) {
+            if !(get_f(case, &format!("particles.erosion.{k}")) > 0.0) {
                 out.push(d(
                     format!("particles.erosion.{k}"),
                     format!("{what} must be set (> 0); -1 means unset"),
@@ -685,7 +669,7 @@ fn check_erosion(case: &Case, out: &mut Vec<Diagnostic>) {
         return;
     };
     for (i, (k, what)) in EROSION_KEYS.iter().zip(what).enumerate() {
-        let x = gf(case, &format!("particles.erosion.{k}"));
+        let x = get_f(case, &format!("particles.erosion.{k}"));
         if !c.from_preset[i] && !(x > 0.0) {
             out.push(d(
                 format!("particles.erosion.{k}"),
@@ -711,21 +695,21 @@ fn check_erosion(case: &Case, out: &mut Vec<Diagnostic>) {
 /// The action a wall patch gets from `particles.walls`, `wall_interaction` and `restitution` as [`build_tracker`] sets it:
 /// `Some(e)` for a reflection with restitution `e`, `None` for stick or escape.
 fn wall_reflection(case: &Case, n: &str) -> Option<f64> {
-    let walls = case.tree.names("particles.walls").unwrap_or_default();
-    let global = || match gs(case, "particles.wall_interaction").as_str() {
+    let walls = case.tree().names("particles.walls").unwrap_or_default();
+    let global = || match get_s(case, "particles.wall_interaction").as_str() {
         "stick" | "escape" => None,
-        _ => Some(gf(case, "particles.restitution")),
+        _ => Some(get_f(case, "particles.restitution")),
     };
     if !walls.iter().any(|w| w == n) {
         return global();
     }
-    let r = gf(case, &format!("particles.walls.{n}.restitution"));
+    let r = get_f(case, &format!("particles.walls.{n}.restitution"));
     let e = if r == UNSET {
-        gf(case, "particles.restitution")
+        get_f(case, "particles.restitution")
     } else {
         r
     };
-    match gs(case, &format!("particles.walls.{n}.interaction")).as_str() {
+    match get_s(case, &format!("particles.walls.{n}.interaction")).as_str() {
         "reflect" => Some(e),
         "stick" | "escape" => None,
         _ if r != UNSET => Some(r),
@@ -735,7 +719,7 @@ fn wall_reflection(case: &Case, n: &str) -> Option<f64> {
 
 /// Checks of the rough-wall keys (ADR 0194 S2), located; mesh-dependent ones are made by [`build_tracker`].
 fn check_rough_wall(case: &Case, out: &mut Vec<Diagnostic>) {
-    if !gb(case, "particles.rough_wall.enabled") {
+    if !get_b(case, "particles.rough_wall.enabled") {
         return;
     }
     let key = "particles.rough_wall.patches";
@@ -754,8 +738,8 @@ fn check_rough_wall(case: &Case, out: &mut Vec<Diagnostic>) {
             Some(_) => {}
         }
     }
-    let s = gf(case, "particles.rough_wall.angle_std");
-    if !(s > 0.0 && s <= rcfd_particles::rough::MAX_ANGLE_STD_DEG) {
+    let s = get_f(case, "particles.rough_wall.angle_std");
+    if !(s > 0.0 && s <= rcfd_fv::particles::rough::MAX_ANGLE_STD_DEG) {
         out.push(d(
             "particles.rough_wall.angle_std",
             "the standard deviation of the roughness angle [degrees] must be set in (0, 30]; -1 means unset",
@@ -765,11 +749,11 @@ fn check_rough_wall(case: &Case, out: &mut Vec<Diagnostic>) {
 
 /// Checks of the wall-film keys (ADR 0192 S2), located; mesh-dependent ones are made by [`build_tracker`].
 fn check_film(case: &Case, out: &mut Vec<Diagnostic>) {
-    if !gb(case, "particles.film.enabled") {
+    if !get_b(case, "particles.film.enabled") {
         return;
     }
     for k in ["two_way", "heat_transfer"] {
-        if gb(case, &format!("particles.{k}")) {
+        if get_b(case, &format!("particles.{k}")) {
             out.push(d(
                 "particles.film.enabled",
                 format!("the wall film is not available with particles.{k} (ADR 0192)"),
@@ -777,7 +761,7 @@ fn check_film(case: &Case, out: &mut Vec<Diagnostic>) {
         }
     }
     let names = film_patches(case);
-    let walls = case.tree.names("particles.walls").unwrap_or_default();
+    let walls = case.tree().names("particles.walls").unwrap_or_default();
     if names.is_empty() {
         out.push(d(
             "particles.film.patches",
@@ -796,13 +780,13 @@ fn check_film(case: &Case, out: &mut Vec<Diagnostic>) {
             ));
         }
     }
-    if !(gf(case, "particles.film.viscosity") > 0.0) {
+    if !(get_f(case, "particles.film.viscosity") > 0.0) {
         out.push(d(
             "particles.film.viscosity",
             "the film liquid viscosity [Pa s] must be set (> 0); -1 means unset",
         ));
     }
-    if !gb(case, "particles.gravity") {
+    if !get_b(case, "particles.gravity") {
         out.push(d(
             "particles.gravity",
             "the wall film is driven by gravity alone: particles.gravity must be true",
@@ -821,32 +805,32 @@ fn check_film(case: &Case, out: &mut Vec<Diagnostic>) {
 
 /// Checks of the gas drives of the wall film (ADR 0206 S2, E1 to E5), with the film enabled.
 fn check_film_gas(case: &Case, names: &[String], out: &mut Vec<Diagnostic>) {
-    let (rho_g, rho_l) = (gf(case, "physics.rho"), gf(case, "particles.density"));
-    if gb(case, "particles.film.gas_buoyancy") && rho_l > 0.0 && !(rho_g < rho_l) {
+    let (rho_g, rho_l) = (get_f(case, "physics.rho"), get_f(case, "particles.density"));
+    if get_b(case, "particles.film.gas_buoyancy") && rho_l > 0.0 && !(rho_g < rho_l) {
         out.push(d(
             "particles.film.gas_buoyancy",
             format!("gas buoyancy needs a carrier density physics.rho ({rho_g}) below the liquid density particles.density ({rho_l}) (ADR 0206)"),
         ));
     }
-    if !gb(case, "particles.film.gas_shear") {
+    if !get_b(case, "particles.film.gas_shear") {
         return;
     }
     let key = "particles.film.gas_shear";
-    let model = gs(case, "turbulence.model");
-    if !matches!(model.as_str(), "" | "laminar") {
+    let model = &case.spec().turbulence;
+    if model.enabled() {
         out.push(d(
             key,
             format!("the gas shear of the film is the laminar wall stress of the carrier; it is not available with turbulence.model = \"{model}\" (ADR 0206)"),
         ));
     }
-    if gb(case, "dynamic_mesh.enabled") {
+    if get_b(case, "dynamic_mesh.enabled") {
         out.push(d(
             key,
             "the gas shear of the film needs walls at rest; it is not available with dynamic_mesh.enabled (ADR 0206)",
         ));
     }
-    for n in case.tree.names("sources").unwrap_or_default() {
-        let t = gs(case, &format!("sources.{n}.type"));
+    for n in case.tree().names("sources").unwrap_or_default() {
+        let t = get_s(case, &format!("sources.{n}.type"));
         if matches!(t.as_str(), "rotating_frame" | "mrf") {
             out.push(d(
                 key,
@@ -856,7 +840,7 @@ fn check_film_gas(case: &Case, names: &[String], out: &mut Vec<Diagnostic>) {
     }
     for n in names.iter().filter(|n| !n.is_empty()) {
         let b = |f: &str| format!("boundaries.{n}.{f}");
-        let kind = gs(case, &b("velocity"));
+        let kind = get_s(case, &b("velocity"));
         if kind.is_empty() {
             // no boundaries entry: Simulation::new reports the missing condition
             continue;
@@ -867,8 +851,8 @@ fn check_film_gas(case: &Case, names: &[String], out: &mut Vec<Diagnostic>) {
             .is_some_and(|v| v.iter().any(|x| *x != 0.0));
         let expr = ["x", "y", "z"]
             .iter()
-            .any(|c| !gs(case, &b(&format!("velocity_expression_{c}"))).is_empty());
-        if kind != "fixed" || moving || expr || !gs(case, &b("velocity_udf")).is_empty() {
+            .any(|c| !get_s(case, &b(&format!("velocity_expression_{c}"))).is_empty());
+        if kind != "fixed" || moving || expr || !get_s(case, &b("velocity_udf")).is_empty() {
             out.push(d(
                 key,
                 format!("the gas shear of the film needs the film patch '{n}' to be a no-slip wall at rest (boundaries.{n}: velocity = \"fixed\" with velocity_value [0, 0, 0], no velocity_expression or velocity_udf) (ADR 0206)"),
@@ -879,60 +863,63 @@ fn check_film_gas(case: &Case, names: &[String], out: &mut Vec<Diagnostic>) {
 
 /// Is two-way coupling requested (ADR 0059)?
 pub fn two_way(case: &Case) -> bool {
-    enabled(case) && gb(case, "particles.two_way")
+    enabled(case) && get_b(case, "particles.two_way")
 }
 
 /// Is the lumped heat transfer requested (ADR 0059)?
 pub fn heat_transfer(case: &Case) -> bool {
-    enabled(case) && gb(case, "particles.heat_transfer")
+    enabled(case) && get_b(case, "particles.heat_transfer")
 }
 
 /// Checks of the two-way coupling and heat-transfer keys (ADR 0059 D1-D9), located.
 fn check_coupling(case: &Case, out: &mut Vec<Diagnostic>) {
-    let two = gb(case, "particles.two_way");
-    let heat = gb(case, "particles.heat_transfer");
+    let two = get_b(case, "particles.two_way");
+    let heat = get_b(case, "particles.heat_transfer");
     let names = injection_names(case);
     if two {
-        let alg = gs(case, "solver.algorithm");
-        let steady = matches!(alg.as_str(), "simple" | "simplec");
-        if !matches!(alg.as_str(), "simple" | "simplec" | "piso" | "pimple") {
+        let alg = case.spec().algorithm;
+        let steady = matches!(alg, Algorithm::Simple | Algorithm::Simplec);
+        if !matches!(
+            alg,
+            Algorithm::Simple | Algorithm::Simplec | Algorithm::Piso | Algorithm::Pimple
+        ) {
             out.push(d(
                 "particles.two_way",
                 format!("two-way coupling is available with the simple, simplec, piso and pimple algorithms, not \"{alg}\" (ADR 0059)"),
             ));
         }
-        if gb(case, "solver.frozen_flow") {
+        if get_b(case, "solver.frozen_flow") {
             out.push(d(
                 "particles.two_way",
                 "two-way coupling needs a solved flow; it is not available with solver.frozen_flow",
             ));
         }
-        if gb(case, "dynamic_mesh.enabled") {
+        if get_b(case, "dynamic_mesh.enabled") {
             out.push(d(
                 "particles.two_way",
                 "two-way coupling is not available with dynamic_mesh.enabled",
             ));
         }
-        if gf(case, "solver.error_tolerance") > 0.0 {
+        if get_f(case, "solver.error_tolerance") > 0.0 {
             out.push(d(
                 "particles.two_way",
                 "two-way coupling is not available with solver.error_tolerance > 0 (the step is not known before the flow step)",
             ));
         }
-        if gs(case, "solver.time_advance") == "fractional_step" {
+        if get_s(case, "solver.time_advance") == "fractional_step" {
             out.push(d(
                 "particles.two_way",
                 "two-way coupling is not available with solver.time_advance = fractional_step",
             ));
         }
-        let r = gf(case, "particles.two_way_relax");
+        let r = get_f(case, "particles.two_way_relax");
         if !(r > 0.0 && r <= 1.0) {
             out.push(d(
                 "particles.two_way_relax",
                 "the coupling relaxation must be in (0, 1]",
             ));
         }
-        if !(gf(case, "particles.two_way_tolerance") > 0.0) {
+        if !(get_f(case, "particles.two_way_tolerance") > 0.0) {
             out.push(d(
                 "particles.two_way_tolerance",
                 "the coupling tolerance must be positive",
@@ -940,14 +927,14 @@ fn check_coupling(case: &Case, out: &mut Vec<Diagnostic>) {
         }
         if steady && names.len() > 1 {
             // one normalisation window for all injections
-            let end = gf(case, "particles.end_time");
+            let end = get_f(case, "particles.end_time");
             let key = |n: &String| {
                 let p = |f: &str| format!("particles.injection.{n}.{f}");
-                let e = match gf(case, &p("end_time")) {
+                let e = match get_f(case, &p("end_time")) {
                     t if t == UNSET => end,
                     t => t,
                 };
-                (gf(case, &p("rate")), gf(case, &p("start_time")), e)
+                (get_f(case, &p("rate")), get_f(case, &p("start_time")), e)
             };
             let k0 = key(&names[0]);
             for n in &names[1..] {
@@ -970,22 +957,22 @@ fn check_coupling(case: &Case, out: &mut Vec<Diagnostic>) {
                 "heat transfer needs particles.two_way = true (the temperature of the parcels is tracked with the carrier temperature fed back)",
             ));
         }
-        if !gb(case, "energy.enabled") {
+        if !get_b(case, "energy.enabled") {
             out.push(d(
                 "particles.heat_transfer",
                 "heat transfer needs energy.enabled = true",
             ));
         }
-        if !(gf(case, "physics.cp") > 0.0) {
+        if !(get_f(case, "physics.cp") > 0.0) {
             out.push(d("physics.cp", "heat transfer needs physics.cp > 0"));
         }
-        if !(gf(case, "physics.conductivity") > 0.0) {
+        if !(get_f(case, "physics.conductivity") > 0.0) {
             out.push(d(
                 "physics.conductivity",
                 "heat transfer needs physics.conductivity > 0",
             ));
         }
-        if !(gf(case, "particles.particle_cp") > 0.0) {
+        if !(get_f(case, "particles.particle_cp") > 0.0) {
             out.push(d(
                 "particles.particle_cp",
                 "heat transfer needs the particle specific heat (> 0); -1 means unset",
@@ -993,7 +980,7 @@ fn check_coupling(case: &Case, out: &mut Vec<Diagnostic>) {
         }
         for n in &names {
             let k = format!("particles.injection.{n}.temperature");
-            if !(gf(case, &k) > 0.0) {
+            if !(get_f(case, &k) > 0.0) {
                 out.push(d(
                     k,
                     "heat transfer needs the injection temperature [K] (> 0); -1 means unset",
@@ -1008,15 +995,15 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     let mut out = Vec::new();
     if !enabled(case) {
         for k in ["two_way", "heat_transfer"] {
-            if gb(case, &format!("particles.{k}")) {
+            if get_b(case, &format!("particles.{k}")) {
                 out.push(d(format!("particles.{k}"), "needs particles.enabled = true (ADR 0059)"));
             }
         }
-        if gb(case, "particles.film.enabled") {
+        if get_b(case, "particles.film.enabled") {
             out.push(d("particles.film.enabled", "needs particles.enabled = true (ADR 0192)"));
         }
         for k in ["erosion", "rough_wall"] {
-            if gb(case, &format!("particles.{k}.enabled")) {
+            if get_b(case, &format!("particles.{k}.enabled")) {
                 out.push(d(
                     format!("particles.{k}.enabled"),
                     "needs particles.enabled = true (ADR 0194)",
@@ -1024,7 +1011,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
             }
         }
         for k in ["evaporation", "breakup"] {
-            if gb(case, &format!("particles.{k}.enabled")) {
+            if get_b(case, &format!("particles.{k}.enabled")) {
                 out.push(d(
                     format!("particles.{k}.enabled"),
                     "needs particles.enabled = true (ADR 0348)",
@@ -1038,26 +1025,26 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     check_film(case, &mut out);
     check_erosion(case, &mut out);
     check_rough_wall(case, &mut out);
-    if gf(case, "particles.density") <= 0.0 {
+    if get_f(case, "particles.density") <= 0.0 {
         out.push(d(
             "particles.density",
             "particle density must be set (> 0); -1 means unset",
         ));
     }
-    if gf(case, "particles.end_time") <= 0.0 {
+    if get_f(case, "particles.end_time") <= 0.0 {
         out.push(d(
             "particles.end_time",
             "end of tracking must be set (> 0); -1 means unset",
         ));
     }
-    let dt = gf(case, "particles.dt");
+    let dt = get_f(case, "particles.dt");
     if dt != UNSET && dt <= 0.0 {
         out.push(d(
             "particles.dt",
             "the tracking step must be positive (or -1 for solver.dt)",
         ));
     }
-    if gf(case, "physics.rho") <= 0.0 || gf(case, "physics.nu") <= 0.0 {
+    if get_f(case, "physics.rho") <= 0.0 || get_f(case, "physics.nu") <= 0.0 {
         out.push(d(
             "physics.nu",
             "particles need positive physics.rho and physics.nu (constant fluid properties)",
@@ -1076,9 +1063,9 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
             "at least one injection is needed (particles.injection.<name>)",
         ));
     }
-    if let Ok(w) = case.tree.names("particles.walls") {
+    if let Ok(w) = case.tree().names("particles.walls") {
         for n in w {
-            let r = gf(case, &format!("particles.walls.{n}.restitution"));
+            let r = get_f(case, &format!("particles.walls.{n}.restitution"));
             if r != UNSET && !(0.0..=1.0).contains(&r) {
                 out.push(d(
                     format!("particles.walls.{n}.restitution"),
@@ -1089,7 +1076,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     }
     for n in &names {
         let p = |f: &str| format!("particles.injection.{n}.{f}");
-        let kind = gs(case, &p("kind"));
+        let kind = get_s(case, &p("kind"));
         match kind.as_str() {
             "point" => match vec3_of(case, &p("position")) {
                 Ok(Some(v)) if v.iter().all(|x| x.is_finite()) => {}
@@ -1097,41 +1084,41 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
                 Err(k) => out.push(d(p("position"), format!("expected 3 components [x, y, z], got {k}"))),
             },
             "surface" => {
-                if gs(case, &p("patch")).is_empty() {
+                if get_s(case, &p("patch")).is_empty() {
                     out.push(d(p("patch"), "a surface injection needs the name of a boundary patch"));
                 }
             }
             _ => out.push(d(p("kind"), "injection kind must be set: \"point\" or \"surface\"")),
         }
-        let rate = gf(case, &p("rate"));
+        let rate = get_f(case, &p("rate"));
         if !(rate > 0.0) {
             out.push(d(
                 p("rate"),
                 "injection rate [parcels/s] must be set (> 0); -1 means unset",
             ));
         }
-        let t0 = gf(case, &p("start_time"));
-        let t1 = gf(case, &p("end_time"));
+        let t0 = get_f(case, &p("start_time"));
+        let t1 = get_f(case, &p("end_time"));
         if t1 != UNSET && t1 < t0 {
             out.push(d(p("end_time"), format!("end_time {t1} is before start_time {t0}")));
         }
-        if gf(case, &p("parcel_count")) <= 0.0 {
+        if get_f(case, &p("parcel_count")) <= 0.0 {
             out.push(d(p("parcel_count"), "parcel_count must be positive"));
         }
-        if gs(case, &p("velocity_mode")) == "given" {
+        if get_s(case, &p("velocity_mode")) == "given" {
             if let Err(k) = vec3_of(case, &p("velocity")) {
                 out.push(d(p("velocity"), format!("expected 3 components [x, y, z], got {k}")));
             }
         }
-        match gs(case, &p("distribution")).as_str() {
+        match get_s(case, &p("distribution")).as_str() {
             "rosin_rammler" => {
-                if gf(case, &p("rr_d_bar")) <= 0.0 {
+                if get_f(case, &p("rr_d_bar")) <= 0.0 {
                     out.push(d(p("rr_d_bar"), "Rosin-Rammler size constant must be set (> 0)"));
                 }
-                if gf(case, &p("rr_n")) <= 0.0 {
+                if get_f(case, &p("rr_n")) <= 0.0 {
                     out.push(d(p("rr_n"), "Rosin-Rammler spread parameter must be set (> 0)"));
                 }
-                let (lo, hi) = (gf(case, &p("d_min")), gf(case, &p("d_max")));
+                let (lo, hi) = (get_f(case, &p("d_min")), get_f(case, &p("d_max")));
                 if lo != UNSET && lo <= 0.0 {
                     out.push(d(p("d_min"), "d_min must be positive (or -1 for none)"));
                 }
@@ -1143,7 +1130,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
                 }
             }
             "uniform" => {
-                let (lo, hi) = (gf(case, &p("d_min")), gf(case, &p("d_max")));
+                let (lo, hi) = (get_f(case, &p("d_min")), get_f(case, &p("d_max")));
                 if !(lo > 0.0) {
                     out.push(d(p("d_min"), "a uniform distribution needs d_min > 0"));
                 }
@@ -1154,19 +1141,19 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
                 }
             }
             _ => {
-                if gf(case, &p("diameter")) <= 0.0 {
+                if get_f(case, &p("diameter")) <= 0.0 {
                     out.push(d(p("diameter"), "particle diameter must be set (> 0); -1 means unset"));
                 }
             }
         }
-        let mf = gf(case, &p("mass_flow"));
+        let mf = get_f(case, &p("mass_flow"));
         if mf != UNSET && !(mf > 0.0) {
             out.push(d(
                 p("mass_flow"),
                 "mass_flow must be positive (or -1 for parcel_count weighting)",
             ));
         }
-        let ha = gf(case, &p("cone_half_angle"));
+        let ha = get_f(case, &p("cone_half_angle"));
         if ha != UNSET {
             if !(ha > 0.0 && ha <= 180.0) {
                 out.push(d(
@@ -1174,7 +1161,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
                     "cone_half_angle must be in (0, 180] degrees (or -1 for no cone)",
                 ));
             } else {
-                let hi = gf(case, &p("cone_inner_half_angle"));
+                let hi = get_f(case, &p("cone_inner_half_angle"));
                 if !(hi >= 0.0 && hi < ha) {
                     out.push(d(
                         p("cone_inner_half_angle"),
@@ -1190,7 +1177,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
                 )),
                 Err(k) => out.push(d(p("cone_axis"), format!("expected 3 components [x, y, z], got {k}"))),
             }
-            if !(gf(case, &p("cone_speed")) > 0.0) {
+            if !(get_f(case, &p("cone_speed")) > 0.0) {
                 out.push(d(
                     p("cone_speed"),
                     "a cone injection needs cone_speed > 0; -1 means unset",
@@ -1198,26 +1185,26 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
             }
         }
     }
-    let model_fields = gb(case, "particles.dispersion_from_model.enabled");
+    let model_fields = get_b(case, "particles.dispersion_from_model.enabled");
     if model_fields {
         check_dispersion_from_model(case, &mut out);
     }
-    if gs(case, "particles.dispersion") == "drw" {
+    if get_s(case, "particles.dispersion") == "drw" {
         if !model_fields {
-            if !(gf(case, "particles.dispersion_k") > 0.0) {
+            if !(get_f(case, "particles.dispersion_k") > 0.0) {
                 out.push(d(
                     "particles.dispersion_k",
                     "dispersion = drw needs dispersion_k > 0; -1 means unset",
                 ));
             }
-            if !(gf(case, "particles.dispersion_epsilon") > 0.0) {
+            if !(get_f(case, "particles.dispersion_epsilon") > 0.0) {
                 out.push(d(
                     "particles.dispersion_epsilon",
                     "dispersion = drw needs dispersion_epsilon > 0; -1 means unset",
                 ));
             }
         }
-        if !(gf(case, "particles.dispersion_cl") > 0.0) {
+        if !(get_f(case, "particles.dispersion_cl") > 0.0) {
             out.push(d("particles.dispersion_cl", "dispersion_cl must be positive"));
         }
     }
@@ -1226,21 +1213,21 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
 
 /// The located errors of `particles.dispersion_from_model.enabled` (ADR 0208 S2 as amended, DE1 to DE3).
 fn check_dispersion_from_model(case: &Case, out: &mut Vec<Diagnostic>) {
-    if gs(case, "particles.dispersion") != "drw" {
+    if get_s(case, "particles.dispersion") != "drw" {
         out.push(d(
             "particles.dispersion_from_model.enabled",
             "dispersion_from_model needs particles.dispersion = \"drw\" (ADR 0208)",
         ));
     }
-    let tm = gs(case, "turbulence.model");
-    if !matches!(tm.as_str(), "k_epsilon" | "k_omega_sst") {
+    let tm = &case.spec().turbulence;
+    if !matches!(tm, Turbulence::KEpsilon(_) | Turbulence::KOmegaSst) {
         out.push(d(
             "particles.dispersion_from_model.enabled",
             format!("dispersion_from_model needs the turbulence fields k and epsilon (turbulence.model = \"k_epsilon\" or \"k_omega_sst\"), not \"{tm}\" (ADR 0208)"),
         ));
     }
     for k in ["dispersion_k", "dispersion_epsilon"] {
-        if gf(case, &format!("particles.{k}")) != UNSET {
+        if get_f(case, &format!("particles.{k}")) != UNSET {
             out.push(d(
                 format!("particles.{k}"),
                 format!("{k} is not used with dispersion_from_model (the turbulence model gives k and epsilon); leave it -1 (ADR 0208)"),
@@ -1250,29 +1237,29 @@ fn check_dispersion_from_model(case: &Case, out: &mut Vec<Diagnostic>) {
 }
 
 fn options(case: &Case) -> Options {
-    let g = if gb(case, "particles.gravity") {
+    let g = if get_b(case, "particles.gravity") {
         vec3_of(case, "physics.gravity").ok().flatten().unwrap_or([0.0; 3])
     } else {
         [0.0; 3]
     };
-    let wall = match gs(case, "particles.wall_interaction").as_str() {
+    let wall = match get_s(case, "particles.wall_interaction").as_str() {
         "stick" => WallAction::Stick,
         "escape" => WallAction::Escape,
-        _ => WallAction::Reflect(gf(case, "particles.restitution")),
+        _ => WallAction::Reflect(get_f(case, "particles.restitution")),
     };
     Options {
-        drag: match gs(case, "particles.drag").as_str() {
+        drag: match get_s(case, "particles.drag").as_str() {
             "stokes" => DragLaw::Stokes,
             "none" => DragLaw::None,
             _ => DragLaw::SchillerNaumann,
         },
-        scheme: match gs(case, "particles.integration").as_str() {
+        scheme: match get_s(case, "particles.integration").as_str() {
             "euler" => Scheme::Euler,
             "rk2" => Scheme::Rk2,
             "rk4" => Scheme::Rk4,
             _ => Scheme::Analytic,
         },
-        interp: match gs(case, "particles.interpolation").as_str() {
+        interp: match get_s(case, "particles.interpolation").as_str() {
             "cell_centre" => Interp::CellCentre,
             _ => Interp::Gradient,
         },
@@ -1292,13 +1279,13 @@ pub fn build_tracker(case: &Case, sim: &Simulation) -> std::result::Result<Track
     let mesh = sim.geom.mesh.clone();
     let opts = options(case);
     let mut overrides = Vec::new();
-    for n in case.tree.names("particles.walls").unwrap_or_default() {
+    for n in case.tree().names("particles.walls").unwrap_or_default() {
         let p = |f: &str| format!("particles.walls.{n}.{f}");
-        let e = match gf(case, &p("restitution")) {
-            r if r == UNSET => gf(case, "particles.restitution"),
+        let e = match get_f(case, &p("restitution")) {
+            r if r == UNSET => get_f(case, "particles.restitution"),
             r => r,
         };
-        let a = match gs(case, &p("interaction")).as_str() {
+        let a = match get_s(case, &p("interaction")).as_str() {
             "reflect" => Some(WallAction::Reflect(e)),
             "stick" => Some(WallAction::Stick),
             "escape" => Some(WallAction::Escape),
@@ -1311,7 +1298,7 @@ pub fn build_tracker(case: &Case, sim: &Simulation) -> std::result::Result<Track
             ));
         } else if let Some(a) = a {
             overrides.push((n.clone(), a));
-        } else if gf(case, &p("restitution")) != UNSET {
+        } else if get_f(case, &p("restitution")) != UNSET {
             // default interaction with a restitution: reflect with that value
             overrides.push((n.clone(), WallAction::Reflect(e)));
         }
@@ -1320,92 +1307,92 @@ pub fn build_tracker(case: &Case, sim: &Simulation) -> std::result::Result<Track
         return Err(errs);
     }
     let mut tr = Tracker::new(mesh, opts, &overrides).map_err(|e| vec![d("particles", e.to_string())])?;
-    let density = gf(case, "particles.density");
-    let seed = gi(case, "particles.seed").max(0) as u64;
-    let end = gf(case, "particles.end_time");
+    let density = get_f(case, "particles.density");
+    let seed = get_i(case, "particles.seed").max(0) as u64;
+    let end = get_f(case, "particles.end_time");
     for (k, n) in injection_names(case).iter().enumerate() {
         let p = |f: &str| format!("particles.injection.{n}.{f}");
-        let kind = if gs(case, &p("kind")) == "point" {
+        let kind = if get_s(case, &p("kind")) == "point" {
             InjKind::Point(vec3_of(case, &p("position")).ok().flatten().unwrap_or([0.0; 3]))
         } else {
-            InjKind::Surface(gs(case, &p("patch")))
+            InjKind::Surface(get_s(case, &p("patch")))
         };
-        let velocity = if gs(case, &p("velocity_mode")) == "fluid" {
+        let velocity = if get_s(case, &p("velocity_mode")) == "fluid" {
             VelMode::Fluid
         } else {
             VelMode::Given(vec3_of(case, &p("velocity")).ok().flatten().unwrap_or([0.0; 3]))
         };
         let opt = |v: f64| if v == UNSET { None } else { Some(v) };
-        let dist = if gs(case, &p("distribution")) == "rosin_rammler" {
+        let dist = if get_s(case, &p("distribution")) == "rosin_rammler" {
             SizeDist::RosinRammler {
-                d_bar: gf(case, &p("rr_d_bar")),
-                n: gf(case, &p("rr_n")),
-                d_min: opt(gf(case, &p("d_min"))),
-                d_max: opt(gf(case, &p("d_max"))),
+                d_bar: get_f(case, &p("rr_d_bar")),
+                n: get_f(case, &p("rr_n")),
+                d_min: opt(get_f(case, &p("d_min"))),
+                d_max: opt(get_f(case, &p("d_max"))),
             }
-        } else if gs(case, &p("distribution")) == "uniform" {
+        } else if get_s(case, &p("distribution")) == "uniform" {
             SizeDist::Uniform {
-                d_min: gf(case, &p("d_min")),
-                d_max: gf(case, &p("d_max")),
+                d_min: get_f(case, &p("d_min")),
+                d_max: get_f(case, &p("d_max")),
             }
         } else {
-            SizeDist::Constant(gf(case, &p("diameter")))
+            SizeDist::Constant(get_f(case, &p("diameter")))
         };
-        let t_end = match gf(case, &p("end_time")) {
+        let t_end = match get_f(case, &p("end_time")) {
             t if t == UNSET => end,
             t => t,
         };
         let spec = InjectorSpec {
             name: n.clone(),
             kind,
-            rate: gf(case, &p("rate")),
-            t_start: gf(case, &p("start_time")),
+            rate: get_f(case, &p("rate")),
+            t_start: get_f(case, &p("start_time")),
             t_end,
             velocity,
             dist,
             density,
-            parcel_count: gf(case, &p("parcel_count")),
+            parcel_count: get_f(case, &p("parcel_count")),
             seed: seed.wrapping_mul(1_000_003).wrapping_add(k as u64),
         };
         tr.add_injector(spec).map_err(|e| {
-            let field = match gs(case, &p("kind")).as_str() {
+            let field = match get_s(case, &p("kind")).as_str() {
                 "point" => "position",
                 _ => "patch",
             };
             vec![d(p(field), e.to_string())]
         })?;
-        let mf = gf(case, &p("mass_flow"));
-        let ha = gf(case, &p("cone_half_angle"));
+        let mf = get_f(case, &p("mass_flow"));
+        let ha = get_f(case, &p("cone_half_angle"));
         let ext = InjectorExt {
             mass_flow: (mf != UNSET).then_some(mf),
             cone: (ha != UNSET).then(|| ConeSpec {
                 axis: vec3_of(case, &p("cone_axis")).ok().flatten().unwrap_or([0.0, 0.0, 1.0]),
                 half_angle: ha.to_radians(),
-                inner_half_angle: gf(case, &p("cone_inner_half_angle")).to_radians(),
-                speed: gf(case, &p("cone_speed")),
+                inner_half_angle: get_f(case, &p("cone_inner_half_angle")).to_radians(),
+                speed: get_f(case, &p("cone_speed")),
             }),
-            temperature: (heat_transfer(case) && gf(case, &p("temperature")) != UNSET)
-                .then(|| gf(case, &p("temperature"))),
+            temperature: (heat_transfer(case) && get_f(case, &p("temperature")) != UNSET)
+                .then(|| get_f(case, &p("temperature"))),
         };
         if ext != InjectorExt::default() {
             tr.set_injector_ext(n, ext)
                 .map_err(|e| vec![d(format!("particles.injection.{n}"), e.to_string())])?;
         }
     }
-    if gs(case, "particles.dispersion") == "drw" {
+    if get_s(case, "particles.dispersion") == "drw" {
         let nc = sim.geom.mesh.n_cells();
         let model = Dispersion {
-            c_l: gf(case, "particles.dispersion_cl"),
-            crossing: gb(case, "particles.dispersion_crossing"),
+            c_l: get_f(case, "particles.dispersion_cl"),
+            crossing: get_b(case, "particles.dispersion_crossing"),
         };
-        let dseed = (gi(case, "particles.dispersion_seed").max(0) as u64).wrapping_add(0x5EED_D15B);
+        let dseed = (get_i(case, "particles.dispersion_seed").max(0) as u64).wrapping_add(0x5EED_D15B);
         let (k, eps) = if dispersion_from_model(case) {
             // ADR 0208 D2: the turbulence model's fields of the current state
             model_k_epsilon(sim.turb_state()).map_err(|e| vec![d("particles.dispersion_from_model.enabled", e)])?
         } else {
             (
-                vec![gf(case, "particles.dispersion_k"); nc],
-                vec![gf(case, "particles.dispersion_epsilon"); nc],
+                vec![get_f(case, "particles.dispersion_k"); nc],
+                vec![get_f(case, "particles.dispersion_epsilon"); nc],
             )
         };
         tr.set_dispersion(model, k, eps, dseed)
@@ -1416,10 +1403,10 @@ pub fn build_tracker(case: &Case, sim: &Simulation) -> std::result::Result<Track
         let t_fluid = sim
             .field("T")
             .map_err(|e| vec![d("particles.heat_transfer", format!("carrier temperature: {e}"))])?;
-        tr.set_thermal(rcfd_particles::Thermal {
-            cp_p: gf(case, "particles.particle_cp"),
-            k_f: gf(case, "physics.conductivity"),
-            cp_f: gf(case, "physics.cp"),
+        tr.set_thermal(rcfd_fv::particles::Thermal {
+            cp_p: get_f(case, "particles.particle_cp"),
+            k_f: get_f(case, "physics.conductivity"),
+            cp_f: get_f(case, "physics.cp"),
             t_fluid,
         })
         .map_err(|e| vec![d("particles.heat_transfer", e.to_string())])?;
@@ -1439,17 +1426,17 @@ pub fn build_tracker(case: &Case, sim: &Simulation) -> std::result::Result<Track
             .map_err(|e| vec![d("particles.breakup", e.to_string())])?;
     }
     if film(case) {
-        let spec = rcfd_particles::FilmSpec {
+        let spec = rcfd_fv::particles::FilmSpec {
             patches: film_patches(case),
             density,
-            viscosity: gf(case, "particles.film.viscosity"),
+            viscosity: get_f(case, "particles.film.viscosity"),
             gravity: tr.opts.gravity,
         };
         tr.set_film(spec)
             .map_err(|e| vec![d("particles.film.patches", e.to_string())])?;
         let gas = FilmGas {
-            buoyancy: gb(case, "particles.film.gas_buoyancy"),
-            shear: gb(case, "particles.film.gas_shear"),
+            buoyancy: get_b(case, "particles.film.gas_buoyancy"),
+            shear: get_b(case, "particles.film.gas_shear"),
         };
         if gas != FilmGas::default() {
             // ADR 0206 S2: only with a gas drive
@@ -1472,8 +1459,8 @@ pub fn build_tracker(case: &Case, sim: &Simulation) -> std::result::Result<Track
     if rough_wall(case) {
         let spec = RoughSpec {
             patches: patch_list(case, "particles.rough_wall.patches"),
-            angle_std: gf(case, "particles.rough_wall.angle_std").to_radians(),
-            seed: gi(case, "particles.rough_wall.seed").max(0) as u64,
+            angle_std: get_f(case, "particles.rough_wall.angle_std").to_radians(),
+            seed: get_i(case, "particles.rough_wall.seed").max(0) as u64,
         };
         tr.set_rough_wall(spec)
             .map_err(|e| vec![d("particles.rough_wall.patches", e.to_string())])?;
@@ -1507,12 +1494,12 @@ pub(crate) fn flow_data_from(case: &Case, geom: &rcfd_fv::FvGeometry, u: &rcfd_f
             grad[c][k] = g[c];
         }
     }
-    let rho = gf(case, "physics.rho");
+    let rho = get_f(case, "physics.rho");
     FlowData {
         u: u.values.clone(),
         grad,
         rho,
-        mu: rho * gf(case, "physics.nu"),
+        mu: rho * get_f(case, "physics.nu"),
     }
 }
 
@@ -1532,7 +1519,7 @@ fn io_diag(e: std::io::Error, path: &str) -> Vec<Diagnostic> {
 }
 
 fn write_series(case: &Case, tr: &Tracker, index: Option<usize>) -> std::result::Result<(), Vec<Diagnostic>> {
-    let base = gs(case, "particles.output_file");
+    let base = get_s(case, "particles.output_file");
     if base.is_empty() {
         return Ok(());
     }
@@ -1550,9 +1537,9 @@ fn write_series(case: &Case, tr: &Tracker, index: Option<usize>) -> std::result:
 /// converged steady solution), from time 0 to `particles.end_time` in steps of `particles.dt`.
 pub fn track_frozen(case: &Case, sim: &Simulation) -> std::result::Result<Tracker, Vec<Diagnostic>> {
     let mut tr = build_tracker(case, sim)?;
-    let mut dt = gf(case, "particles.dt");
+    let mut dt = get_f(case, "particles.dt");
     if dt == UNSET {
-        dt = gf(case, "solver.dt");
+        dt = get_f(case, "solver.dt");
     }
     if !(dt > 0.0) {
         return Err(vec![d(
@@ -1560,8 +1547,8 @@ pub fn track_frozen(case: &Case, sim: &Simulation) -> std::result::Result<Tracke
             "set the tracking step (solver.dt is not positive either)",
         )]);
     }
-    let end = gf(case, "particles.end_time");
-    let every = gi(case, "particles.output_every").max(0) as usize;
+    let end = get_f(case, "particles.end_time");
+    let every = get_i(case, "particles.output_every").max(0) as usize;
     let fd = flow_data(case, sim);
     let flow = fd.flow();
     let mut step = 0usize;
@@ -1594,8 +1581,8 @@ pub fn track_transient(case: &Case, sim: &mut Simulation) -> std::result::Result
             "transient tracking needs a transient algorithm (piso or pimple); use track_frozen for steady flows",
         )]);
     }
-    let end = gf(case, "particles.end_time");
-    let every = gi(case, "particles.output_every").max(0) as usize;
+    let end = get_f(case, "particles.end_time");
+    let every = get_i(case, "particles.output_every").max(0) as usize;
     let mut step = 0usize;
     // the solver's own time: the flow's steps exactly, not the end time a fixed-step run reports (ADR 0160 D2)
     let mut t_prev = sim.solver_time();

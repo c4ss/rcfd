@@ -7,7 +7,7 @@ above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1091-build-recipes-annulus-pipe.md` ([the brief](briefs/f1091-build-recipes-annulus-pipe.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f1091-build-recipes-annulus-pipe`,
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f1091-build-recipes-annulus-pipe`,
 based on 562bc154. Scratch folder `E:/projects/cfd/w49i-work/f1091-build-recipes-annulus-pipe-scratch`, with
 `CARGO_TARGET_DIR` its `target` and `CARGO_BUILD_JOBS=8`.
 

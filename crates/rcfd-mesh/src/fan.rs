@@ -1,11 +1,11 @@
-//! Parametric axial-fan blade geometry and a closed blade surface triangulation (wave 32A, ADR 0065).
+//! Parametric axial-fan blade geometry and a closed blade surface triangulation.
 //!
 //! Sections lie on cylinders and are described in the unrolled plane `(z, s)` with `s = r theta`. The chord frame of a
 //! station with stagger `g` is `e_c = (cos g, -sin g)` (leading to trailing edge) and `e_v = (-sin g, -cos g)` (`v > 0` is
 //! the suction side, at smaller `theta`). A positive stagger therefore turns the trailing edge toward `-theta`: the blade
 //! pushes fluid along `+z` when the rotor turns about `+z`.
 //!
-//! Section families (published forms, ADR 0065): NACA 4-digit (thickness with the closed-trailing-edge coefficient
+//! Section families (published forms): NACA 4-digit (thickness with the closed-trailing-edge coefficient
 //! `-0.1036`, two-piece parabolic camber, normal offset by `theta = atan(yc')`) and a double circular arc (circular camber
 //! arc, circular thickness arc, same normal offset).
 #![allow(clippy::neg_cmp_op_on_partial_ord)]
@@ -103,6 +103,7 @@ pub enum Side {
 
 impl Side {
     /// `+1` for the suction side, `-1` for the pressure side.
+    #[must_use]
     pub fn sign(self) -> f64 {
         match self {
             Side::Suction => 1.0,
@@ -112,6 +113,7 @@ impl Side {
 }
 
 /// Camber `yc` and slope `dyc/dx` of a unit-chord section.
+#[must_use]
 pub fn camber_line(family: SectionFamily, m: f64, p: f64, x: f64) -> (f64, f64) {
     match family {
         SectionFamily::Naca4 => {
@@ -139,6 +141,7 @@ pub fn camber_line(family: SectionFamily, m: f64, p: f64, x: f64) -> (f64, f64) 
 }
 
 /// Half thickness of a unit-chord section.
+#[must_use]
 pub fn half_thickness(family: SectionFamily, t: f64, x: f64) -> f64 {
     match family {
         SectionFamily::Naca4 => {
@@ -153,6 +156,7 @@ pub fn half_thickness(family: SectionFamily, t: f64, x: f64) -> f64 {
 }
 
 /// Unit-chord surface point `(u, v)` at chord parameter `x` (normal offset of the camber line by the half thickness).
+#[must_use]
 pub fn section_uv(family: SectionFamily, m: f64, p: f64, t: f64, x: f64, side: Side) -> (f64, f64) {
     let (yc, dyc) = camber_line(family, m, p, x);
     let th = dyc.atan();
@@ -162,6 +166,7 @@ pub fn section_uv(family: SectionFamily, m: f64, p: f64, t: f64, x: f64, side: S
 }
 
 /// Gauss-Legendre nodes and weights on `[-1, 1]`.
+#[must_use]
 pub fn gauss_legendre(n: usize) -> (Vec<f64>, Vec<f64>) {
     let mut xs = vec![0.0; n];
     let mut ws = vec![0.0; n];
@@ -196,6 +201,7 @@ pub fn gauss_legendre(n: usize) -> (Vec<f64>, Vec<f64>) {
 
 /// Area of the unit-chord section by Gauss-Legendre quadrature of `int 2 yt sqrt(1 + yc'^2) dx` (exact for the
 /// normal-offset construction, `dA = (1 - kappa v) ds dv`), with `x = (1 - cos b) / 2`.
+#[must_use]
 pub fn unit_section_area(family: SectionFamily, m: f64, p: f64, t: f64) -> f64 {
     let (gx, gw) = gauss_legendre(16);
     let panels = 16;
@@ -219,17 +225,20 @@ fn lerp(a: f64, b: f64, w: f64) -> f64 {
 
 impl AxialFan {
     /// Shroud radius.
+    #[must_use]
     pub fn r_shroud(&self) -> f64 {
         self.r_tip + self.tip_clearance
     }
 
     /// Sector angle `2 pi / N`.
+    #[must_use]
     pub fn sector_angle(&self) -> f64 {
         TAU / self.n_blades as f64
     }
 
     /// Two-station convenience constructor (linear hub-to-tip variation) with a third mid station left implicit.
     #[allow(clippy::too_many_arguments)]
+    #[must_use]
     pub fn linear(
         n_blades: usize,
         r_hub: f64,
@@ -258,6 +267,7 @@ impl AxialFan {
     }
 
     /// Validate the parameters; every problem is reported with its path.
+    #[must_use]
     pub fn validate(&self) -> Vec<FanError> {
         let mut e = Vec::new();
         let mut bad = |p: String, m: &str| e.push(FanError::new(p, m));
@@ -336,6 +346,7 @@ impl AxialFan {
     }
 
     /// Station interpolated linearly in `r` (clamped to the blade span).
+    #[must_use]
     pub fn station_at(&self, r: f64) -> Station {
         let st = &self.stations;
         if r <= st[0].radius {
@@ -364,6 +375,7 @@ impl AxialFan {
     }
 
     /// Unrolled `(z, s)` position of the unit-chord point `(u, v)` of a station.
+    #[must_use]
     pub fn place(&self, st: &Station, u: f64, v: f64) -> (f64, f64) {
         let (sg, cg) = st.stagger.sin_cos();
         let z0 = self.z_le_root + st.sweep;
@@ -374,18 +386,21 @@ impl AxialFan {
     }
 
     /// Unrolled `(z, s)` of a surface point at chord parameter `x`.
+    #[must_use]
     pub fn surface_zs(&self, st: &Station, x: f64, side: Side) -> (f64, f64) {
         let (u, v) = section_uv(self.family, st.camber, st.camber_pos, st.thickness, x, side);
         self.place(st, u, v)
     }
 
     /// Unrolled `(z, s)` of the camber line at chord parameter `x`.
+    #[must_use]
     pub fn camber_zs(&self, st: &Station, x: f64) -> (f64, f64) {
         let (yc, _) = camber_line(self.family, st.camber, st.camber_pos, x);
         self.place(st, x, yc)
     }
 
     /// 3-D point of the exact blade surface at radius `r`, chord parameter `x`.
+    #[must_use]
     pub fn surface_point(&self, r: f64, x: f64, side: Side) -> Vec3 {
         let st = self.station_at(r);
         let (z, s) = self.surface_zs(&st, x, side);
@@ -394,12 +409,17 @@ impl AxialFan {
     }
 
     /// Exact section area [m^2] at radius `r` (area in the unrolled plane).
+    #[must_use]
     pub fn section_area(&self, r: f64) -> f64 {
         let st = self.station_at(r);
         st.chord * st.chord * unit_section_area(self.family, st.camber, st.camber_pos, st.thickness)
     }
 
     /// Closed, oriented, watertight triangulation of the blade (`n_chord` points per side, `n_span` spanwise strips).
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn blade_surface(&self, n_chord: usize, n_span: usize) -> Result<BladeSurface, Vec<FanError>> {
         let e = self.validate();
         if !e.is_empty() {
@@ -487,7 +507,7 @@ impl AxialFan {
         }
         let mut s = BladeSurface { points, triangles: tri };
         if s.volume() < 0.0 {
-            for t in s.triangles.iter_mut() {
+            for t in &mut s.triangles {
                 t.swap(1, 2);
             }
         }
@@ -506,6 +526,7 @@ pub struct BladeSurface {
 
 impl BladeSurface {
     /// Total surface area.
+    #[must_use]
     pub fn area(&self) -> f64 {
         self.triangles
             .iter()
@@ -517,6 +538,7 @@ impl BladeSurface {
     }
 
     /// Enclosed volume (divergence theorem; positive when outward oriented).
+    #[must_use]
     pub fn volume(&self) -> f64 {
         self.triangles
             .iter()
@@ -527,7 +549,8 @@ impl BladeSurface {
             .sum()
     }
 
-    /// Centroid of the enclosed solid (first moment of the tetrahedra on the origin over the volume; ADR 0118).
+    /// Centroid of the enclosed solid (first moment of the tetrahedra on the origin over the volume).
+    #[must_use]
     pub fn centroid(&self) -> Vec3 {
         let mut m = [0.0; 3];
         for t in &self.triangles {
@@ -541,6 +564,10 @@ impl BladeSurface {
     }
 
     /// Watertightness: every directed edge once and its reverse once, Euler characteristic 2.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn check_watertight(&self) -> Result<(), String> {
         let mut dir: HashMap<(usize, usize), usize> = HashMap::new();
         for t in &self.triangles {

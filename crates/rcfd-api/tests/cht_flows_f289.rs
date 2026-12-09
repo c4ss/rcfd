@@ -213,10 +213,10 @@ struct Rebuilt {
 
 fn rebuild(geom: &FvGeometry, values: Vec<f64>) -> Rebuilt {
     let mut t = ScalarField::uniform("T", geom, 0.5);
-    t.set_bc(geom, "xmin", Box::new(FixedValue::scalar(1.0))).unwrap();
-    t.set_bc(geom, "ymin", Box::new(FixedValue::scalar(0.0))).unwrap();
+    t.set_bc(geom, "xmin", FixedValue::scalar(1.0)).unwrap();
+    t.set_bc(geom, "ymin", FixedValue::scalar(0.0)).unwrap();
     for p in ["xmax", "ymax"] {
-        t.set_bc(geom, p, Box::new(ZeroGradient)).unwrap();
+        t.set_bc(geom, p, ZeroGradient).unwrap();
     }
     t.values = values;
     let label: Vec<usize> = geom
@@ -434,7 +434,7 @@ fn balance_of_the_reported_flows_for_every_option_set() {
 #[test]
 fn d2_keys_at_their_defaults_change_nothing() {
     let (a, b) = (text("linear_upwind", ""), text("linear_upwind", DEFAULT_KEYS));
-    let (ha, hb) = (case(&a).tree.content_hash(), case(&b).tree.content_hash());
+    let (ha, hb) = (case(&a).tree().content_hash(), case(&b).tree().content_hash());
     let (sa, na, ra) = tree(&a);
     let (sb, nb, rb) = tree(&b);
     let (ta, tb) = (sa.field("T").unwrap(), sb.field("T").unwrap());

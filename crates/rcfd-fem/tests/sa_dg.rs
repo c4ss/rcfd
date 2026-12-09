@@ -4,6 +4,8 @@
 //! restore), T1h (threads) and F1h (refusals) of the registration, with amendment 1 (the neo-Hookean material with
 //! `AlgorithmicStress::DiscreteGradient`). Every aggregated value is required finite before it enters a maximum.
 
+mod common;
+use common::{key_of, mv, near};
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::constraint::Prescribed;
 use rcfd_fem::mass::consistent;
@@ -59,13 +61,6 @@ fn worst(acc: &mut f64, value: f64, what: &str) {
     *acc = acc.max(value);
 }
 
-fn key_of(e: &FemError) -> Option<&'static str> {
-    match e {
-        FemError::InvalidValue { key, .. } | FemError::FieldLength { key, .. } => Some(key),
-        _ => None,
-    }
-}
-
 fn refused_with<T>(r: rcfd_fem::Result<T>, key: &str, text: &str) -> (bool, String) {
     match r {
         Ok(_) => (false, "accepted".to_string()),
@@ -76,22 +71,12 @@ fn refused_with<T>(r: rcfd_fem::Result<T>, key: &str, text: &str) -> (bool, Stri
     }
 }
 
-fn mv(m: &CsrMatrix, x: &[f64]) -> Vec<f64> {
-    let mut y = vec![0.0; m.n];
-    m.matvec(x, &mut y);
-    y
-}
-
 fn norm3(a: [f64; 3]) -> f64 {
     (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt()
 }
 
 fn sub3(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-
-fn near(a: f64, b: f64) -> bool {
-    (a - b).abs() < 1e-9
 }
 
 fn inf_norm(x: &[f64]) -> f64 {
@@ -206,7 +191,7 @@ fn spin(material: Material) -> Start {
         }
     }
     let spin = Centrifugal {
-        m: consistent(&svk).unwrap(),
+        m: consistent(&svk, None).unwrap(),
         offset,
         omega,
     };
@@ -272,7 +257,7 @@ fn run(s: &Start, options: &NlTransientOptions, steps: u64) -> Run {
         halvings: 0,
     };
     for _ in 0..steps {
-        match it.step() {
+        match it.run(1).map(|r| r[0]) {
             Ok(rep) => {
                 worst(&mut r.residual, rep.residual, "final residual");
                 r.halvings += rep.halvings;
@@ -345,10 +330,10 @@ fn per_step(reference: &mut NlIntegrator, other: &mut NlIntegrator, steps: u64) 
         let state = reference.state().unwrap();
         let u_n = reference.displacement().unwrap();
         other.restore(state).unwrap();
-        if let Err(e) = reference.step() {
+        if let Err(e) = reference.run(1).map(|r| r[0]) {
             return (d, n, Some(format!("reference: {e}")));
         }
-        if let Err(e) = other.step() {
+        if let Err(e) = other.run(1).map(|r| r[0]) {
             return (d, n, Some(format!("discrete gradient: {e}")));
         }
         let (du, dv) = step_difference(&u_n, other, reference);
@@ -380,8 +365,8 @@ fn i1r_isotropic_bar_whole_runs_record() {
     let mut b = integrator(&s, &bar_options(AlgorithmicStress::DiscreteGradient));
     let mut d = 0.0;
     for _ in 0..1000 {
-        a.step().unwrap();
-        b.step().unwrap();
+        a.run(1).map(|r| r[0]).unwrap();
+        b.run(1).map(|r| r[0]).unwrap();
         let (ua, ub) = (a.displacement().unwrap(), b.displacement().unwrap());
         let diff: Vec<f64> = ua.iter().zip(&ub).map(|(x, y)| x - y).collect();
         worst(&mut d, inf_norm(&diff) / inf_norm(&ua), "I1r");

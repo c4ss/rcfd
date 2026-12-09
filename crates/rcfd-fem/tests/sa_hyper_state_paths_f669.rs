@@ -425,7 +425,7 @@ fn harmonic_row(c: &mut Checks, row: &str, energy: HyperelasticEnergy, negatives
         hl_b.unwrap(),
     );
 
-    let mass = dense(&consistent(&model).unwrap());
+    let mass = dense(&consistent(&model, None).unwrap());
     let mut free = vec![true; n];
     for (eq, _) in prescribed_equations(&model, &[]).unwrap() {
         free[eq] = false;
@@ -575,7 +575,7 @@ fn bbar_modes_about_the_stretched_bar() {
         return;
     }
     let (ts, tr, ma) = (ts.unwrap(), tr.unwrap(), ma.unwrap());
-    let mass = dense(&consistent(&model).unwrap());
+    let mass = dense(&consistent(&model, None).unwrap());
     let st = State {
         model: &model,
         u: u.clone(),

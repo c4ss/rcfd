@@ -37,7 +37,7 @@ struct Level {
 
 fn level(k: usize, project: bool) -> Level {
     let fv = annulus_3d_sector(4 * k, k, k, A, B, H, PI / 2.0, Grading::Uniform).unwrap();
-    let h8 = from_mesh(&fv).unwrap();
+    let h8 = from_mesh(&fv, &rcfd_fem::convert::ConvertOptions::default()).unwrap();
     let n_points = h8.nodes().len();
     let (q, mids) = upgrade_to_hex20(&h8).unwrap();
     let inner: BTreeSet<usize> = q.node_set("inner").unwrap().iter().copied().collect();

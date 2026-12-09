@@ -5,15 +5,15 @@ use rcfd_fv::vof::{indicator_fraction, VofSettings, VofSolver};
 use rcfd_fv::{FixedValue, FvGeometry, ScalarField, VectorField};
 use rcfd_mesh::gen::box_2d;
 use std::sync::Arc;
-
-const G: f64 = 9.81;
+mod vof_common;
+use vof_common::*;
 
 fn pool(water_top: f64, sigma: f64) -> VofSolver {
     let mesh = Arc::new(box_2d(10, 20, 0.5, 1.0, false, false).unwrap());
     let geom = Arc::new(FvGeometry::new(mesh).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
     for p in ["xmin", "xmax", "ymin", "ymax"] {
-        u.set_bc(&geom, p, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, p, FixedValue::vector([0.0; 3])).unwrap();
     }
     let p_rgh = ScalarField::uniform("p_rgh", &geom, 0.0);
     let mut alpha = ScalarField::uniform("alpha", &geom, 0.0);

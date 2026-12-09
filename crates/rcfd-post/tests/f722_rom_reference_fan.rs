@@ -330,8 +330,11 @@ fn a5_checks(with_a5b: bool) {
         ),
         Err(e) => ch.holds("A5a h_slit builds", false, &format!("{e:?}")),
     }
-    let h_opts = CGridOptions::camber_seam_h_construction();
-    match build_cgrid_mesh_with(&af, &cs, &h_opts) {
+    let h_opts = CGridOptions {
+        construction: Construction::CamberSeamH,
+        grading: Grading::Capped,
+    };
+    match build_cgrid_mesh(&af, &cs, &h_opts) {
         Ok(c) if !with_a5b => println!("A5b (record only) builds: {} cells", c.mesh.n_cells()),
         Err(e) if !with_a5b => println!("A5b (record only) refused: {e:?}"),
         Ok(c) => ch.holds(
@@ -341,7 +344,7 @@ fn a5_checks(with_a5b: bool) {
         ),
         Err(e) => ch.holds("A5b c_grid camber_seam_h builds", false, &format!("{e:?}")),
     }
-    match build_cgrid_mesh_with(&af, &cs, &CGridOptions::default()) {
+    match build_cgrid_mesh(&af, &cs, &CGridOptions::default()) {
         Ok(m) => println!(
             "A5c c_grid pursuit (reported): {} cells, {:?}",
             m.mesh.n_cells(),
@@ -349,7 +352,7 @@ fn a5_checks(with_a5b: bool) {
         ),
         Err(e) => println!("A5c c_grid pursuit (reported): rejected {e:?}"),
     }
-    let p = build_cgrid_mesh_with(&fan_p().axial_fan(0, 0.03, 0.04), &cs, &h_opts);
+    let p = build_cgrid_mesh(&fan_p().axial_fan(0, 0.03, 0.04), &cs, &h_opts);
     ch.holds(
         "NC5 P through camber_seam_h refused",
         p.is_err(),

@@ -5,7 +5,7 @@
 //                                       [--version=X.Y.Z] [--out=<folder>]
 //
 // After npm run build. The engine is taken from --engine, else $CARGO_TARGET_DIR/release, else target/release here or
-// above (cargo build --release -p rcfd-mcp -p rcfd-cli -p rcfd-runner -p rcfd-workspace: ENGINE_BINARIES of
+// above (cargo build --release -p rcfd-mcp -p rcfd-cli -p rcfd-workspace: ENGINE_BINARIES of
 // installer-config.mjs, with the runner's solid driver rcfd-solid-run since F-1003, ADR 0868). It is looked for before
 // out/stage is touched, so a refusal leaves the stage as it was. Installers land in out/installers/.
 //

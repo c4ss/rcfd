@@ -6,7 +6,7 @@ Before this text no library code, test, harness or solver run of this work was w
 the end; nothing above them is changed after a run.
 
 It answers the brief [`docs/adr/briefs/f885-alpha-free-face-flux.md`](briefs/f885-alpha-free-face-flux.md) and follows
-[`docs/process/agent-rules.md`](../process/agent-rules.md), version 5. A further registration of F-885 under rule 13 (the
+`docs/process/agent-rules.md`, version 5. A further registration of F-885 under rule 13 (the
 remedy of the miss of [ADR 0767](0767-f885-registration-check-h-by-the-velocity-change-of-the-outer-iterations.md), whose
 cause [ADR 0810](0810-f885-registration-the-fixed-points-of-the-relaxed-and-unrelaxed-outer-iterations.md) named), taken as
 option (a) of ADR 0810's question 1 by the lead's decision of 2026-11-26. Branch `f885-alpha-free-face-flux` from main

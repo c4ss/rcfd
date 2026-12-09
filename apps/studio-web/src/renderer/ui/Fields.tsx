@@ -20,27 +20,27 @@ import { Icon } from './Pictogram.js';
 interface FieldChrome {
   /** The visible label. Omit only together with aria-label. */
   label?: ReactNode;
-  /** Help under the field (G19: explain in place). */
+  /** Help under the field. */
   description?: ReactNode;
-  /** Shown when the field is invalid; it names the problem and the way to recover (G19). */
-  errorMessage?: string;
+  /** Shown when the field is invalid; it names the problem and the way to recover. */
+  errorMessage?: string | undefined;
   className?: string;
 }
 
 export interface TextFieldProps extends Omit<AriaTextFieldProps, 'className' | 'style' | 'children'>, FieldChrome {
-  placeholder?: string;
+  placeholder?: string | undefined;
 }
 
 export function TextField({ label, description, errorMessage, placeholder, className, ...rest }: TextFieldProps) {
   return (
     <AriaTextField {...rest} className={cx('ui-field', className)}>
-      {/* a label is chrome even in a field whose value and placeholder are data (F-833 word budget) */}
+      {/* a label is chrome even in a field whose value and placeholder are data */}
       {label && (
         <Label className="ui-label" data-words="chrome">
           {label}
         </Label>
       )}
-      <Input className="ui-input" placeholder={placeholder} />
+      <Input className="ui-input" {...(placeholder === undefined ? {} : { placeholder })} />
       {description && (
         <Text slot="description" className="ui-description">
           {description}

@@ -6,10 +6,11 @@
 
 use rcfd_api::solid_case::{run_solid_case_any, CaseRun, Part2Analysis, Part2Outcome, SolidCase};
 use rcfd_fem::builders::hex_box;
+use rcfd_fem::cyclic::modal_analysis_harmonic;
 use rcfd_fem::gyro::SectorSplitCampbell;
 use rcfd_fem::hex20::upgrade_to_hex20_mapped;
 use rcfd_fem::modal::ModalOptions;
-use rcfd_fem::rotating::{HarmonicWhirlSpeedModes, RotatingOptions, RotatingSector};
+use rcfd_fem::rotating::{RotatingOptions, RotatingSector};
 use rcfd_fem::{Constraint, Material, SolidMesh, SolidModel};
 use std::f64::consts::PI;
 use std::path::{Path, PathBuf};
@@ -79,12 +80,10 @@ fn options(coriolis: bool) -> RotatingOptions {
 }
 
 /// ADR 0481's `omega_ref`: the lowest rest whirl frequency over `k = 0 .. 3`.
-fn omega_ref(rs: &RotatingSector) -> f64 {
+fn omega_ref(model: &SolidModel) -> f64 {
+    let o = options(true).modal;
     (0..=N / 2)
-        .map(|k| match rs.whirl_modes(k, 0.0).unwrap() {
-            HarmonicWhirlSpeedModes::Modes { modes, .. } => modes.modes[0].omega,
-            _ => panic!("defective set-up: loss of stiffness at rest, k = {k}"),
-        })
+        .map(|k| modal_analysis_harmonic(model, &[], k, &o).unwrap().eigenvalues[0].sqrt())
         .fold(f64::INFINITY, f64::min)
 }
 
@@ -158,7 +157,7 @@ fn c1_n1_n2_case_selects_sector_split_campbell() {
     let mut ch = Checks::new();
     let model = ds();
     let rs = RotatingSector::new(&model, &options(true)).unwrap();
-    let w_ref = omega_ref(&rs);
+    let w_ref = omega_ref(&model);
     let speeds: Vec<f64> = [0.0, 0.2, 0.4, 0.6, 0.8].iter().map(|f| f * w_ref).collect();
     println!("record omega_ref = {w_ref:?} rad/s; speeds {speeds:?}");
     let lib = rs.split_campbell(&[0, 1, 2, 3], &speeds).unwrap();

@@ -7,9 +7,9 @@
 mod common;
 
 use common::*;
-use rcfd_project::records::hash_bytes;
-use rcfd_project::Project;
 use rcfd_workspace::feed::{Change, Feed};
+use rcfd_workspace::project::records::hash_bytes;
+use rcfd_workspace::project::Project;
 use serde_json::{json, Map, Value};
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
@@ -22,7 +22,7 @@ struct Runner(PathBuf);
 impl Drop for Runner {
     fn drop(&mut self) {
         let exe = binaries().with_file_name(format!("rcfd-runner{}", std::env::consts::EXE_SUFFIX));
-        let _ = rcfd_runner::client::Client::new(&self.0, exe).shutdown(Duration::from_secs(10));
+        let _ = rcfd_workspace::runner::client::Client::new(&self.0, exe).shutdown(Duration::from_secs(10));
     }
 }
 

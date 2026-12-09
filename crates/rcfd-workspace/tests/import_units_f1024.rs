@@ -7,9 +7,9 @@
 
 use rcfd_api::case::Case;
 use rcfd_mesh::Mesh;
-use rcfd_project::records::hash_bytes;
-use rcfd_project::Project;
 use rcfd_workspace::import_report::census;
+use rcfd_workspace::project::records::hash_bytes;
+use rcfd_workspace::project::Project;
 use rcfd_workspace::{filehash, Answer, RpcError, Workspace};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};

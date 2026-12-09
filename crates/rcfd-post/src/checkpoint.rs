@@ -1,4 +1,4 @@
-//! Checkpoint / restart of steady SIMPLE runs (F-030).
+//! Checkpoint / restart of steady SIMPLE runs.
 //!
 //! A checkpoint stores velocity, pressure and face flux bit-exactly in the
 //! versioned, checksummed `rcfd-io` container together with the iteration
@@ -15,6 +15,10 @@ fn flatten(v: &[[f64; 3]]) -> Vec<f64> {
 }
 
 /// Write a checkpoint of `solver` to `path`.
+///
+/// # Errors
+///
+/// When the file cannot be written.
 pub fn save_simple(path: impl AsRef<Path>, solver: &SimpleSolver) -> Result<()> {
     let st = solver.snapshot();
     let mut c = Container::new();
@@ -33,6 +37,10 @@ pub fn save_simple(path: impl AsRef<Path>, solver: &SimpleSolver) -> Result<()> 
 }
 
 /// Restore `solver` from a checkpoint written by [`save_simple`]; the mesh must be identical.
+///
+/// # Errors
+///
+/// When the file cannot be read, is not a SIMPLE checkpoint, was written for another mesh or does not fit the solver.
 pub fn load_simple(path: impl AsRef<Path>, solver: &mut SimpleSolver) -> Result<()> {
     let c = Container::read_file(path)?;
     let meta: serde_json::Value = serde_json::from_slice(
@@ -68,10 +76,8 @@ mod tests {
     fn cavity(n: usize) -> SimpleSolver {
         let geom = Arc::new(FvGeometry::new(Arc::new(cavity_2d(n, 1.0).unwrap())).unwrap());
         let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
-        u.set_bc(&geom, "lid", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))
-            .unwrap();
-        u.set_bc(&geom, "walls", Box::new(FixedValue::vector([0.0; 3])))
-            .unwrap();
+        u.set_bc(&geom, "lid", FixedValue::vector([1.0, 0.0, 0.0])).unwrap();
+        u.set_bc(&geom, "walls", FixedValue::vector([0.0; 3])).unwrap();
         let p = ScalarField::uniform("p", &geom, 0.0);
         SimpleSolver::new(geom, u, p, SimpleSettings::new(0.01, Coupling::Simplec))
     }

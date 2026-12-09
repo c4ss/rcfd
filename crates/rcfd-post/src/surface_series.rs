@@ -1,6 +1,6 @@
 //! Surface-data input for the impermeable FW-H solver: the `rcfd-surface-series` v1 format (JSON geometry plus a
 //! pressure time series per face, inline or as a CSV table), a builder to a moving [`crate::fwh::Surface`], and an
-//! adapter from the post-processing surface sampling (ADR 0066).
+//! adapter from the post-processing surface sampling.
 //!
 //! ```json
 //! {"format": "rcfd-surface-series", "version": 1, "rho0": 1.2, "c0": 340.0, "t0": 0.0, "dt": 1e-4,
@@ -21,6 +21,7 @@
 
 use crate::fwh::{Face, SourceMode, Surface};
 use serde_json::{json, Value};
+use std::fmt::Write as _;
 
 /// Error of the surface-series reader; messages carry the JSON path or CSV row.
 #[derive(Debug, Clone, PartialEq)]
@@ -106,6 +107,12 @@ pub struct SeriesCase {
 
 impl SeriesCase {
     /// The surface in the frame where the medium is at rest (identity for zero flow).
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
+    // Exact comparison against a value that is assigned, never computed.
+    #[allow(clippy::float_cmp)]
     pub fn medium_frame(&self) -> Result<Surface, crate::fwh::FwhError> {
         if self.flow == [0.0; 3] {
             Ok(self.surface.clone())
@@ -137,12 +144,17 @@ fn rotate(axis: V3, angle: f64, p: V3) -> V3 {
 
 impl SeriesSpec {
     /// Number of samples.
+    #[must_use]
     pub fn samples(&self) -> usize {
         self.faces.first().map_or(0, |f| f.p.len())
     }
 
     /// Check values (finite, positive, unit normals, equal series lengths, subsonic motion is checked by the FW-H
     /// validation). Messages carry the JSON path.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn validate(&self) -> Res<()> {
         for (name, v) in [("rho0", self.rho0), ("c0", self.c0), ("dt", self.dt)] {
             if !(v.is_finite() && v > 0.0) {
@@ -204,6 +216,10 @@ impl SeriesSpec {
     }
 
     /// Build the body-frame impermeable surface.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn build(&self) -> Res<SeriesCase> {
         self.validate()?;
         let ns = self.samples();
@@ -259,6 +275,7 @@ impl SeriesSpec {
     }
 
     /// Serialise (inline pressure series).
+    #[must_use]
     pub fn to_json(&self) -> Value {
         let motion = match &self.motion {
             Motion::Static => json!({"type": "static"}),
@@ -283,16 +300,17 @@ impl SeriesSpec {
     }
 
     /// Pressure table as CSV (`t,f0,f1,...`), full precision.
+    #[must_use]
     pub fn pressure_csv(&self) -> String {
         let mut s = String::from("t");
         for k in 0..self.faces.len() {
-            s.push_str(&format!(",f{k}"));
+            _ = write!(s, ",f{k}");
         }
         s.push('\n');
         for i in 0..self.samples() {
-            s.push_str(&format!("{:e}", self.t0 + i as f64 * self.dt));
+            _ = write!(s, "{:e}", self.t0 + i as f64 * self.dt);
             for f in &self.faces {
-                s.push_str(&format!(",{:e}", f.p[i]));
+                _ = write!(s, ",{:e}", f.p[i]);
             }
             s.push('\n');
         }
@@ -301,6 +319,10 @@ impl SeriesSpec {
 
     /// Parse the JSON document. `csv` supplies the text of the pressure table when the document names a
     /// `pressure_csv` (the caller resolves the path, see [`pressure_csv_path`]).
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn from_json(doc: &Value, csv: Option<&str>) -> Res<SeriesSpec> {
         let obj = doc
             .as_object()
@@ -446,9 +468,13 @@ impl SeriesSpec {
 }
 
 impl SeriesSpec {
-    /// Serialise with the normal-velocity series of every face (F-480, ADR 1033 D2): the value of
-    /// [`SeriesSpec::to_json`] with `"un"` (the velocity component along the face normal `n`, on the pressure clock)
-    /// inserted into each face. Refused when the number of series or a length differs.
+    /// Serialise with the normal-velocity series of every face: the value of [`SeriesSpec::to_json`] with `"un"` (the
+    /// velocity component along the face normal `n`, on the pressure clock) inserted into each face. Refused when the
+    /// number of series or a length differs.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn to_json_with_velocity(&self, un: &[Vec<f64>]) -> Res<Value> {
         if un.len() != self.faces.len() {
             return err(format!(
@@ -473,13 +499,16 @@ impl SeriesSpec {
     }
 }
 
-/// The optional normal-velocity series of a document (F-480, ADR 1033 D2): `None` when no face carries `"un"`, else
-/// `un[face][sample]`, the velocity component along the face normal on the pressure clock of `spec` (the document's
-/// parsed pressure). Either every face carries it or none does; lengths equal the pressure's; values finite.
+/// The optional normal-velocity series of a document: `None` when no face carries `"un"`, else `un[face][sample]`, the
+/// velocity component along the face normal on the pressure clock of `spec` (the document's parsed pressure). Either every
+/// face carries it or none does; lengths equal the pressure's; values finite.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn normal_velocity_from_json(doc: &Value, spec: &SeriesSpec) -> Res<Option<Vec<Vec<f64>>>> {
-    let els = match doc.get("faces").and_then(Value::as_array) {
-        Some(e) => e,
-        None => return err("$.faces: missing or not an array".into()),
+    let Some(els) = doc.get("faces").and_then(Value::as_array) else {
+        return err("$.faces: missing or not an array".into());
     };
     if !els.iter().any(|e| e.get("un").is_some()) {
         return Ok(None);
@@ -522,6 +551,10 @@ pub fn pressure_csv_path(doc: &Value) -> Option<&str> {
 }
 
 /// Parse a pressure table: header `t,f0,f1,...`, rows of numbers, uniform time column. Returns `(t0, dt, columns)`.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn parse_pressure_csv(text: &str) -> Res<(f64, f64, Vec<Vec<f64>>)> {
     let mut lines = text.lines().enumerate().filter(|(_, l)| !l.trim().is_empty());
     let (_, header) = lines
@@ -583,6 +616,10 @@ pub fn parse_pressure_csv(text: &str) -> Res<(f64, f64, Vec<Vec<f64>>)> {
 /// Geometry of the facets of a post-processing [`crate::surfaces::Surface`]: `(area, centroid, unit normal)` per
 /// triangle. `flip` reverses the normal (the cut normal points to increasing level-set value; FW-H needs the normal
 /// pointing out of the body into the fluid). Degenerate triangles are an error naming the index.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn faces_from_post_surface(surf: &crate::surfaces::Surface, flip: bool) -> Res<Vec<(f64, V3, V3)>> {
     let av = surf.area_vectors();
     let cen = surf.centroids();
@@ -599,6 +636,10 @@ pub fn faces_from_post_surface(surf: &crate::surfaces::Surface, flip: bool) -> R
 }
 
 /// Combine adapter geometry and per-facet pressure series (`p[face][sample]`) into face specs.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn face_specs(geom: &[(f64, V3, V3)], p: &[Vec<f64>]) -> Res<Vec<FaceSpec>> {
     if geom.len() != p.len() {
         return err(format!("p: {} series for {} facets", p.len(), geom.len()));

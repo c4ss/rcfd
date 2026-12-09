@@ -9,17 +9,13 @@ use rcfd_fv::convection::ConvScheme;
 use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
 use rcfd_fv::smoothing::{smooth_displacement, PatchClass, SmoothingMethod};
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
-use rcfd_linalg::SolveControl;
 use rcfd_mesh::gen::{annulus_3d, box_2d, box_mesh, cylinder_ogrid, Grading};
 use rcfd_mesh::motion::{cell_swept_sum, Pose};
 use rcfd_mesh::Mesh;
 use std::sync::Arc;
-
-const TIGHT: SolveControl = SolveControl {
-    tol_abs: 1e-16,
-    tol_rel: 1e-13,
-    max_iter: 5000,
-};
+mod overset_common;
+use overset_common::*;
+use rcfd_fv::pimple::Algorithm;
 
 fn settings(nu: f64) -> PimpleSettings {
     let mut s = PimpleSettings::piso(nu);
@@ -69,17 +65,20 @@ fn stokes_run(
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh.clone())).unwrap());
     let vy = if moving { V_MESH } else { 0.0 };
     let mut u = VectorField::from_fn("U", &geom, |c| [stokes_exact(c[1], 0.0), vy, 0.0]);
-    u.set_bc(&geom, "ymax", Box::new(FixedValue::vector([0.0, vy, 0.0])))
-        .unwrap();
+    u.set_bc(&geom, "ymax", FixedValue::vector([0.0, vy, 0.0])).unwrap();
     // the initial flux of the solver comes from the boundary values at construction: with `consistent_start` the plate
     // already carries the normal velocity of the moving mesh, otherwise it is the fixed-mesh datum (a set-up error: the
     // wall flux then contradicts the uniform vertical motion of the fluid and a start-up pressure transient follows)
     let vy_wall = if consistent_start { vy } else { 0.0 };
-    u.set_bc(&geom, "ymin", Box::new(FixedValue::vector([1.0, vy_wall, 0.0])))
+    u.set_bc(&geom, "ymin", FixedValue::vector([1.0, vy_wall, 0.0]))
         .unwrap();
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut st = settings(NU);
-    st.n_outer = n_outer;
+    st.algorithm = Algorithm::Pimple {
+        n_outer,
+        alpha_u: 1.0,
+        alpha_p: 1.0,
+    };
     let mut s = PimpleSolver::new(geom, u, p, st);
     let dt = 1.0 / steps_per_period as f64;
     let n_steps = periods * steps_per_period;
@@ -97,7 +96,7 @@ fn stokes_run(
             s.step_ale_with_walls(dt, st.geom, st.mesh_flux, walls).unwrap();
         } else {
             let wall = (plate_x(t1) - plate_x(t0)) / dt;
-            s.u.set_bc(&s.geom.clone(), "ymin", Box::new(FixedValue::vector([wall, 0.0, 0.0])))
+            s.u.set_bc(&s.geom.clone(), "ymin", FixedValue::vector([wall, 0.0, 0.0]))
                 .unwrap();
             s.step(dt);
         }
@@ -187,13 +186,13 @@ impl Piston {
         let mut u = VectorField::uniform("U", &geom, vec3::ZERO);
         for name in ["ymin", "ymax", "zmin", "zmax"] {
             if symmetric_sides {
-                u.set_bc(&geom, name, Box::new(Symmetry)).unwrap();
+                u.set_bc(&geom, name, Symmetry).unwrap();
             } else {
-                u.set_bc(&geom, name, Box::new(ZeroGradient)).unwrap();
+                u.set_bc(&geom, name, ZeroGradient).unwrap();
             }
         }
         let mut p = ScalarField::uniform("p", &geom, 0.0);
-        p.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+        p.set_bc(&geom, "xmax", FixedValue::scalar(0.0)).unwrap();
         let mut classes = Vec::new();
         for pt in mesh0.patches() {
             classes.push(match pt.name.as_str() {
@@ -377,8 +376,7 @@ fn g6_rigidly_rotating_mesh_with_the_fluid() {
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh.clone())).unwrap());
     let mut u = VectorField::from_fn("U", &geom, |c| [-w * c[1], w * c[0], 0.0]);
     // walls follow the mesh (installed before the first step by the loop below)
-    u.set_bc(&geom, "inner", Box::new(FixedValue::vector(vec3::ZERO)))
-        .unwrap();
+    u.set_bc(&geom, "inner", FixedValue::vector(vec3::ZERO)).unwrap();
     let p = ScalarField::from_fn("p", &geom, |c| 0.5 * w * w * (c[0] * c[0] + c[1] * c[1]));
     let mut s = PimpleSolver::new(geom, u, p, settings(0.01));
     let dt = 0.02;
@@ -455,7 +453,7 @@ fn oscillating_cylinder(amp: f64, steps_per_period: usize, periods: usize) -> (f
     let geom = Arc::new(g0.clone());
     let mut u = VectorField::uniform("U", &geom, vec3::ZERO);
     for name in ["cylinder", "farfield"] {
-        u.set_bc(&geom, name, Box::new(FixedValue::vector(vec3::ZERO))).unwrap();
+        u.set_bc(&geom, name, FixedValue::vector(vec3::ZERO)).unwrap();
     }
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut s = PimpleSolver::new(geom, u, p, settings(0.01));

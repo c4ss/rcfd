@@ -7,7 +7,7 @@ addenda at the end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f412-direct-harmonic-ldlt-unamended.md` ([the brief](briefs/f412-direct-harmonic-ldlt-unamended.md)) and
-follows `docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch
+follows `docs/process/agent-rules.md` (the rules), version 6. Branch
 `f412-direct-harmonic-ldlt-unamended`, at the brief's commit dc65b63b (equal to `origin/main` when this was written).
 Scratch folder `E:/projects/cfd/w49i-work/f412-direct-harmonic-ldlt-unamended-scratch`. This is a further registration of
 roadmap item F-412; its parent is [ADR 0448](0448-f412-registration-direct-harmonic-complex-ldlt.md), whose checks it runs
@@ -46,7 +46,7 @@ at line 3710 with the rows `harmonic_direct` and `cskyline` at lines 3717 and 37
 (the dot product `cdot4`, lines 268 to 287; `factor_with`, lines 389 to 496; `solve_into`, lines 532 to 557);
 `crates/rcfd-fem/src/harmonic_direct.rs` at the mutation sites (`ModulusTable::at`, lines 136 to 152; `coefficients`,
 lines 1119 to 1148; `value`, lines 1150 to 1173; `stress`, lines 1194 to 1229; `solve`, lines 1302 to 1420); the
-[tolerance table](../process/tolerances.md); `verify_patch` of `scripts/push_main.py`; the list of committed
+tolerance table; `verify_patch` of `scripts/push_main.py`; the list of committed
 `*.mutation.patch` files (none beside `sa_harmonic_direct.rs` or `sa_cskyline.rs`); the roadmap entry of F-412 (by a
 script).
 

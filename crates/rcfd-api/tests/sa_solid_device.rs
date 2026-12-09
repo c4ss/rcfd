@@ -36,8 +36,8 @@ fn rel_diff(a: &SolidResult, b: &SolidResult) -> f64 {
 }
 
 fn no_device(tag: &str) -> bool {
-    match rcfd_gpu::probe() {
-        rcfd_gpu::DeviceStatus::Available(_) => false,
+    match rcfd_linalg::gpu::probe() {
+        rcfd_linalg::gpu::DeviceStatus::Available(_) => false,
         s => {
             println!("{tag} NOT RUN: {}", s.describe());
             true

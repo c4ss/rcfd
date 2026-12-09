@@ -5,6 +5,7 @@ use rcfd_api::case::Case;
 use rcfd_api::sim::Simulation;
 use rcfd_fv::convection::ConvScheme;
 use rcfd_fv::pimple::fractional::FractionalSettings;
+use rcfd_fv::pimple::Algorithm;
 use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
 use rcfd_mesh::gen::box_2d;
@@ -65,7 +66,7 @@ fn f11_tree_equals_library() {
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut st = PimpleSettings::piso(0.05);
     st.convection = ConvScheme::Central;
-    st.fractional = Some(FractionalSettings::default());
+    st.algorithm = Algorithm::Fractional(FractionalSettings::default());
     let mut lib = PimpleSolver::new(geom, u, p, st);
     lib.run_fixed(0.4, 0.02);
     let a = fields(&s);

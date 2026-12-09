@@ -1,17 +1,19 @@
 //! F-409 (ADR 0452): orthotropic elasticity with material axes and orthotropic expansion. Checks O1 to O9, K1, P1, R1 to R3
 //! and the negative controls N1, N2, N4 of the registration.
 
+mod common;
+use common::pressure_loads;
+use common::rebuild;
+use common::traction_loads;
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::assemble::stiffness;
 use rcfd_fem::buckling::{factors, BucklingOptions};
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::constraint::Prescribed;
 use rcfd_fem::geometric::{prestressed_modes, Prestress};
-use rcfd_fem::hex20::{pressure_loads, traction_loads, upgrade_to_hex20, upgrade_to_hex20_mapped};
+use rcfd_fem::hex20::{upgrade_to_hex20, upgrade_to_hex20_mapped};
 use rcfd_fem::loads::NodalForceAt;
-use rcfd_fem::mat_ortho::{
-    compliance, cylindrical_axes, material_elasticity, rotate_elasticity, FOLLOW_UP, PENDING as ORTHO_PENDING,
-};
+use rcfd_fem::mat_ortho::{compliance, cylindrical_axes, material_elasticity, rotate_elasticity, FOLLOW_UP};
 use rcfd_fem::material::{isotropic_elasticity, MaterialAxes, Matrix6, PointContext};
 use rcfd_fem::modal::{modal_analysis_with, ModalOptions};
 use rcfd_fem::mpc::{modal_analysis_mpc, solve_static_mpc};
@@ -285,7 +287,6 @@ const SIGMA: f64 = 1e6;
 #[test]
 fn o1_to_o3_constants() {
     let mut c = Checks::new();
-    c.holds("X mat_ortho landed", ORTHO_PENDING.is_none(), "");
     // O1.
     let e = 2.0e11;
     for nu in [0.0, 0.3, 0.45, -0.2] {
@@ -400,7 +401,7 @@ fn o4_n4_p1_off_axis_tension() {
     let r = about_z(30.0);
     let a = solve_static(&off_axis_block(ortho(fixed(r))), &StaticOptions::default()).unwrap();
     let b = solve_static(
-        &off_axis_block(ortho(MaterialAxes::per_element(vec![r]).unwrap())),
+        &off_axis_block(ortho(MaterialAxes::PerElement(vec![r]))),
         &StaticOptions::default(),
     )
     .unwrap();
@@ -411,7 +412,7 @@ fn o4_n4_p1_off_axis_tension() {
         .all(|(x, y)| x.to_bits() == y.to_bits());
     c.holds("P1 PerElement([R]) bits of Fixed(R)", same, "");
     let two = solve_static(
-        &off_axis_block(ortho(MaterialAxes::per_element(vec![r, r]).unwrap())),
+        &off_axis_block(ortho(MaterialAxes::PerElement(vec![r, r]))),
         &StaticOptions::default(),
     );
     c.holds(
@@ -442,25 +443,6 @@ fn energy_model(mesh: SolidMesh, r: Axes, forces: &[Vec3]) -> (SolidModel, Vec<N
         m.add_constraint(Constraint::displacement("xmin", c, 0.0)).unwrap();
     }
     (m, loads)
-}
-
-fn rebuild(mesh: &SolidMesh, nodes: Vec<Vec3>) -> SolidMesh {
-    let mut out = SolidMesh::new(nodes).unwrap();
-    for b in mesh.blocks() {
-        out.add_block(b.kind(), b.connectivity().to_vec()).unwrap();
-    }
-    for name in mesh.node_set_names() {
-        out.add_node_set(name, mesh.node_set(name).unwrap().to_vec()).unwrap();
-    }
-    for name in mesh.element_set_names() {
-        out.add_element_set(name, mesh.element_set(name).unwrap().to_vec())
-            .unwrap();
-    }
-    for name in mesh.surface_set_names() {
-        out.add_surface_set(name, mesh.surface_set(name).unwrap().to_vec())
-            .unwrap();
-    }
-    out
 }
 
 #[test]
@@ -768,7 +750,7 @@ fn r1_r2_paths() {
                 "E3 modal_analysis_with",
                 modal_analysis_with(&m, &[], &ModalOptions::new(2)).map(|_| ()),
             ),
-            ("E4 stiffness", stiffness(&m).map(|_| ())),
+            ("E4 stiffness", stiffness(&m, None).map(|_| ())),
             (
                 "E5 nonlinear::solve",
                 solve(&m, &[], &[], &NewtonOptions::new(1)).map(|_| ()),

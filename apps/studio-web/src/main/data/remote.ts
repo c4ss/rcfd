@@ -1,7 +1,7 @@
-// Route R1 in the main process (F-804): the opt-in `data.*` methods of the connected service (`rcfd-data/1`, protocol
+// Route R1 in the main process: the opt-in `data.*` methods of the connected service (`rcfd-data/1`, protocol
 // 1.2; docs/service-protocol.md, Bulk data methods). The call goes on the service client's call connection; the bytes
 // come over one more TCP connection to the service's data port: write the ticket as 8 bytes little-endian, read per
-// section the byte length as u64 little-endian and then the values. Everything is asynchronous (G21).
+// section the byte length as u64 little-endian and then the values. Everything is asynchronous.
 //
 // One request at a time: the service keeps at most 8 tickets and drops the oldest, so a ticket is redeemed before the
 // next call. The data port is asked for (`data.info`) once per service instance; a restart of the service (a new
@@ -11,6 +11,11 @@ import net from 'node:net';
 import type { DataWireResult, FieldInfo, StoreInfo } from '../../shared/data.js';
 import type { ServiceState } from '../../shared/service.js';
 import { DataFailure, SerialQueue, type Job } from './queue.js';
+import { arr, isObj, isOneOf } from '../../shared/json.js';
+
+const LOCATIONS = ['cell', 'point'] as const;
+const PRECISIONS = ['f32', 'f64'] as const;
+const CODECS = ['raw', 'shuffle_deflate'] as const;
 
 /** The part of ServiceClient this route uses. */
 export interface RemoteService {
@@ -37,14 +42,16 @@ export function splitAddress(a: string): { host: string; port: number } | null {
   return Number.isInteger(port) && port > 0 && port < 65536 ? { host, port } : null;
 }
 
+/** The service client's own codes: a subset of the data codes. */
+const CLIENT_CODES = ['disconnected', 'timeout', 'not_configured', 'protocol', 'bad_request'] as const;
+
 const toFailure = (e: unknown): DataFailure => {
   if (e instanceof DataFailure) return e;
-  const x = e as { code?: unknown; message?: unknown; data?: unknown };
-  const code = typeof x?.code === 'number' || typeof x?.code === 'string' ? (x.code as DataFailure['code']) : 'protocol';
-  // the service client's own codes are a subset of the data codes ('disconnected', 'timeout', 'not_configured', 'protocol')
-  const known = ['disconnected', 'timeout', 'not_configured', 'protocol', 'bad_request'];
-  const c = typeof code === 'number' || known.includes(code) ? code : 'protocol';
-  return new DataFailure(c, typeof x?.message === 'string' ? x.message : String(e), x?.data);
+  const x = isObj(e) ? e : {};
+  const code = x['code'];
+  const c = typeof code === 'number' || isOneOf(CLIENT_CODES, code) ? code : 'protocol';
+  const message = x['message'];
+  return new DataFailure(c, typeof message === 'string' ? message : String(e), x['data']);
 };
 
 /** One TCP connection to the data port; one redemption at a time (the queue in RemoteData sees to it). */
@@ -154,11 +161,12 @@ export class DataConnection {
     const w = this.wanted;
     if (!w || this.have < w.n) return;
     let buf: Buffer;
-    if (this.chunks.length === 1 && this.chunks[0]!.length === w.n) {
-      buf = this.chunks[0]!;
+    const first = this.chunks.length === 1 ? this.chunks[0] : undefined;
+    if (first?.length === w.n) {
+      buf = first;
       this.chunks = [];
     } else {
-      const all = this.chunks.length === 1 ? this.chunks[0]! : Buffer.concat(this.chunks, this.have);
+      const all = first ?? Buffer.concat(this.chunks, this.have);
       buf = all.subarray(0, w.n);
       const rest = all.subarray(w.n);
       this.chunks = rest.length > 0 ? [rest] : [];
@@ -169,47 +177,41 @@ export class DataConnection {
   }
 }
 
-const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
-const isCount = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0;
+const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
 
 /** The `{ticket, sections}` reply of `data.field` or `data.surface`, checked against the sections expected. */
 function ticketReply(r: unknown, expect: readonly { name: string; dtype: string; width: number }[]): { ticket: number; sections: Section[] } {
   if (!isObj(r) || !isCount(r['ticket']) || !Array.isArray(r['sections'])) throw new DataFailure('protocol', 'the reply is not {ticket, sections}');
-  const list = r['sections'] as unknown[];
+  const list = arr(r['sections']);
   if (list.length !== expect.length) throw new DataFailure('protocol', `expected ${expect.length} sections, the service announced ${list.length}`);
-  const sections = list.map((s, i): Section => {
-    const e = expect[i]!;
+  const sections = expect.map((e, i): Section => {
+    const s = list[i];
     if (!isObj(s) || s['name'] !== e.name || s['dtype'] !== e.dtype || !isCount(s['count']) || !isCount(s['bytes'])) {
       throw new DataFailure('protocol', `section ${i} is not '${e.name}' of ${e.dtype}`);
     }
-    if (s['bytes'] !== e.width * (s['count'] as number)) throw new DataFailure('protocol', `section '${e.name}' has a byte length that does not match its count`);
-    return { name: e.name, dtype: e.dtype, count: s['count'] as number, bytes: s['bytes'] as number };
+    if (s['bytes'] !== e.width * (s['count'])) throw new DataFailure('protocol', `section '${e.name}' has a byte length that does not match its count`);
+    return { name: e.name, dtype: e.dtype, count: s['count'], bytes: s['bytes'] };
   });
-  return { ticket: r['ticket'] as number, sections };
+  return { ticket: r['ticket'], sections };
 }
 
 function storeInfo(r: unknown, path: string): StoreInfo {
   if (!isObj(r) || !isCount(r['n_cells']) || !isCount(r['n_points']) || typeof r['mesh_hash'] !== 'string' || !Array.isArray(r['snapshots']) || !Array.isArray(r['fields'])) {
     throw new DataFailure('protocol', 'the reply of data.open does not have its members');
   }
-  const snapshots = (r['snapshots'] as unknown[]).map((s) => {
+  const snapshots = arr(r['snapshots']).map((s) => {
     if (!isObj(s) || !isCount(s['step']) || typeof s['time'] !== 'number') throw new DataFailure('protocol', 'a snapshot of data.open is not {step, time}');
-    return { step: s['step'] as number, time: s['time'] as number };
+    return { step: s['step'], time: s['time'] };
   });
-  const fields = (r['fields'] as unknown[]).map((f): FieldInfo => {
+  const fields = arr(r['fields']).map((f): FieldInfo => {
     if (!isObj(f) || typeof f['name'] !== 'string' || typeof f['unit'] !== 'string' || !isCount(f['n'])) throw new DataFailure('protocol', 'a field of data.open is not {name, unit, n, ...}');
-    return {
-      name: f['name'] as string,
-      unit: f['unit'] as string,
-      location: f['location'] as FieldInfo['location'],
-      n: f['n'] as number,
-      precision: f['precision'] as FieldInfo['precision'],
-      codec: f['codec'] as FieldInfo['codec'],
-    };
+    const { location, precision, codec } = f;
+    if (!isOneOf(LOCATIONS, location) || !isOneOf(PRECISIONS, precision) || !isOneOf(CODECS, codec)) throw new DataFailure('protocol', `field ${f['name']} of data.open has no known location, precision or codec`);
+    return { name: f['name'], unit: f['unit'], location, n: f['n'], precision, codec };
   });
-  // ADR 0738 P5: the engine names the unit of the stored mesh's coordinates; an engine before it says none
+  // The engine names the unit of the stored mesh's coordinates; an engine before it says none
   const lengthUnit = typeof r['length_unit'] === 'string' ? r['length_unit'] : null;
-  return { route: 'service', path, nCells: r['n_cells'] as number, nPoints: r['n_points'] as number, meshHash: r['mesh_hash'] as string, snapshots, fields, index: null, lengthUnit };
+  return { route: 'service', path, nCells: r['n_cells'], nPoints: r['n_points'], meshHash: r['mesh_hash'], snapshots, fields, index: null, lengthUnit };
 }
 
 export class RemoteData {
@@ -235,7 +237,8 @@ export class RemoteData {
       const c = await this.connection(timeoutMs);
       const r = ticketReply(await this.call('data.field', { path, snapshot, field }, timeoutMs), [{ name: 'values', dtype: 'f32', width: 4 }]);
       const [values] = await c.redeem(r.ticket, r.sections, timeoutMs);
-      return { kind: 'field', snapshot, field, values: values! };
+      if (!values) throw new DataFailure('protocol', 'data.field gave no values');
+      return { kind: 'field', snapshot, field, values };
     });
   }
 
@@ -248,7 +251,8 @@ export class RemoteData {
         { name: 'cells', dtype: 'u32', width: 4 },
       ]);
       const [points, triangles, cells] = await c.redeem(r.ticket, r.sections, timeoutMs);
-      return { kind: 'surface', points: points!, triangles: triangles!, cells: cells! };
+      if (!points || !triangles || !cells) throw new DataFailure('protocol', 'data.surface gave fewer than three sections');
+      return { kind: 'surface', points, triangles, cells };
     });
   }
 
@@ -263,7 +267,7 @@ export class RemoteData {
       return await this.service.call(method, params, timeoutMs);
     } catch (e) {
       const f = toFailure(e);
-      if (f.code === -32601) throw new DataFailure('no_data', `the service has no data.* methods (${f.message}); rcfd serve does not switch them on (ADR 0350 QA4)`);
+      if (f.code === -32601) throw new DataFailure('no_data', `the service has no data.* methods (${f.message}); rcfd serve does not switch them on`);
       throw f;
     }
   }
@@ -279,7 +283,7 @@ export class RemoteData {
     if (!isObj(info) || info['protocol'] !== 'rcfd-data/1' || !isCount(info['port'])) throw new DataFailure('protocol', 'data.info is not rcfd-data/1');
     const a = st.address ? splitAddress(st.address) : null;
     if (!a) throw new DataFailure('disconnected', 'the service has no address');
-    this.conn = await DataConnection.connect(a.host, info['port'] as number, this.connectTimeoutMs);
+    this.conn = await DataConnection.connect(a.host, info['port'], this.connectTimeoutMs);
     this.connInstance = this.service.state.instance;
     return this.conn;
   }

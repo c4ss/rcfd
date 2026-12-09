@@ -343,7 +343,7 @@ fn n1_default_reader_refuses_the_wedge_decks() {
             + 1;
         let ty = if deck.contains("wedge15") { "C3D15" } else { "C3D6" };
         let words = [format!("*ELEMENT TYPE={ty} is not read"), format!("line {key}:")];
-        let (ok, detail) = match calculix::read_file_with_report(data(deck)) {
+        let (ok, detail) = match calculix::read_file(data(deck)) {
             Ok(_) => (false, "read".to_string()),
             Err(e) => {
                 let t = text(&e);
@@ -377,7 +377,7 @@ fn d1_default_reader_keeps_its_output() {
     let mut same = 0;
     for l in table.lines().filter(|l| !l.is_empty()) {
         let (name, want) = l.split_once('\t').unwrap();
-        let r = calculix::read_file_with_report(data(name));
+        let r = calculix::read_file(data(name));
         let got = format!("{:016x}", fnv1a64(&format!("{r:?}")));
         n += 1;
         same += usize::from(got == want);

@@ -27,6 +27,10 @@ impl ChannelMotion {
     /// `axis` (0, 1 or 2) follow the wall point with the same transverse coordinates (within `tolerance`) with the weight
     /// `max(0, 1 - |x_a - x_wall|/length)`. Refuses an unknown or empty patch, an axis above 2, a `length` or `tolerance`
     /// that is not positive and finite, and a mesh point with no wall point on its line.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn new(mesh: &Mesh, patch: &str, axis: usize, length: f64, tolerance: f64) -> Result<Self, String> {
         if axis > 2 {
             return Err(format!("channel motion: the axis must be 0, 1 or 2, got {axis}"));
@@ -70,17 +74,23 @@ impl ChannelMotion {
     }
 
     /// Number of wall points.
+    #[must_use]
     pub fn n_wall_points(&self) -> usize {
         self.n_wall
     }
 
     /// The weight of every mesh point.
+    #[must_use]
     pub fn weights(&self) -> Vec<f64> {
         self.lines.iter().map(|l| l.1).collect()
     }
 
     /// The position of every mesh point for the wall points displaced by `displacements` (one per wall point, from the
     /// reference configuration). Refuses a wrong count and a non-finite value.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn positions(&self, displacements: &[Vec3]) -> Result<Vec<Vec3>, String> {
         if displacements.len() != self.n_wall {
             return Err(format!(

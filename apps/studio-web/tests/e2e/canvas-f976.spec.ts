@@ -1,30 +1,20 @@
-// F-976 (ADR 0805): Claude's canvas, driven from the rcfd-mcp binary. The packaged Studio has a copy of the quick-start
+// Claude's canvas, driven from the rcfd-mcp binary. The packaged Studio has a copy of the quick-start
 // project open (its reading server is the project's canvas, `--canvas`); the test is the MCP client Claude Code would be:
 // it spawns `rcfd-mcp --project <folder>` and calls show_view.
-//
-// - E1: a view of the seven kinds is shown in the open Studio within 1.6 s of the tool's result (4 periods of the feed
-//   poll, FEED_POLL_MS 400 ms: ADR 0188 C3-St), each panel holding its kind's existing view.
-// - E2: an invalid view is refused with the key and the reason, and 1.6 s later the canvas still shows the first view.
-// - E3: the canvas is drawn in the Studio's theme: the same font, ink and ground as the open project's view, and its
-//   style sheet names tokens only.
-//
-// Needs rcfd-mcp (tests/support/project.ts); without it the tests are skipped.
 import { expect, test, type Page } from '@playwright/test';
-import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { rm } from 'node:fs/promises';
-import readline from 'node:readline';
 import path from 'node:path';
-import { launchStudio, type Studio } from '../support/studio.js';
-import { copyExample, findMcp, mcpPids, NO_MCP, scratch, stubDialog } from '../support/project.js';
-import { appRoot, killPid } from '../support/rcfd.js';
+import { type Studio } from '../support/studio.js';
+import { copyExample, findMcp, NO_MCP, scratch } from '../support/project.js';
+import { appRoot } from '../support/rcfd.js';
 import { FEED_POLL_MS } from '../../src/shared/project.js';
+import { closeWithClient, McpClient, openWithClient } from '../support/mcp-client.js';
 
 const mcp = findMcp();
 test.skip(!mcp, NO_MCP);
 test.describe.configure({ mode: 'serial' });
 
-/** ADR 0805 D5: 4 periods of the Studio's feed poll. */
+/** 4 periods of the Studio's feed poll. */
 const LIMIT_MS = 4 * FEED_POLL_MS;
 const RUN = 'r-20261028T152641-3900';
 const OTHER = 'r-20261028T152641-5cc1';
@@ -50,49 +40,6 @@ let page: Page;
 let client: McpClient | null = null;
 let firstId = '';
 
-/** A minimal MCP client over stdio (as in claude-code.spec.ts): the part of Claude Code this test stands in for. */
-class McpClient {
-  private n = 0;
-  private readonly waiting = new Map<number, (m: Record<string, unknown>) => void>();
-  private constructor(readonly child: ChildProcessWithoutNullStreams) {
-    readline.createInterface({ input: child.stdout }).on('line', (l) => {
-      const m = JSON.parse(l) as Record<string, unknown>;
-      const w = this.waiting.get(m['id'] as number);
-      if (w) {
-        this.waiting.delete(m['id'] as number);
-        w(m);
-      }
-    });
-  }
-  static async start(exe: string, folder: string): Promise<McpClient> {
-    const c = new McpClient(spawn(exe, ['--project', folder], { cwd: folder, windowsHide: true }));
-    await c.request('initialize', { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'claude-code-stand-in', version: '0' } });
-    c.child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' })}\n`);
-    return c;
-  }
-  request(method: string, params: unknown): Promise<Record<string, unknown>> {
-    const id = ++this.n;
-    return new Promise((resolve, reject) => {
-      const t = setTimeout(() => reject(new Error(`${method}: no answer in 60 s`)), 60_000);
-      this.waiting.set(id, (m) => {
-        clearTimeout(t);
-        resolve(m);
-      });
-      this.child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`);
-    });
-  }
-  /** The tool's result: `{isError, structuredContent}`. */
-  async call(name: string, args: Record<string, unknown>): Promise<{ isError: boolean; content: Record<string, unknown> }> {
-    const m = await this.request('tools/call', { name, arguments: args });
-    const r = m['result'] as { isError?: boolean; structuredContent?: Record<string, unknown> } | undefined;
-    if (!r) throw new Error(`${name}: ${JSON.stringify(m).slice(0, 500)}`);
-    return { isError: r.isError === true, content: r.structuredContent ?? {} };
-  }
-  close(): void {
-    this.child.stdin.end();
-    if (this.child.pid) killPid(this.child.pid);
-  }
-}
 
 /** Whether the canvas shows view `id` with every panel's existing view in the document. */
 function shownInPage(a: { id: string; run: string; other: string }): boolean {
@@ -116,20 +63,11 @@ test.beforeAll(async () => {
   quick = await copyExample('quick-start', dir);
   // a mesh entry of meshes/ (list_meshes lists the file; nothing reads it)
   writeFileSync(path.join(quick, 'meshes', 'box.msh'), '$MeshFormat\n2.2 0 8\n$EndMeshFormat\n');
-  studio = await launchStudio({ RCFD_STUDIO_MCP: mcp!, RCFD_STUDIO_RECENT: path.join(dir, 'recent.json') });
-  page = studio.page;
-  await studio.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1440, 900));
-  await stubDialog(studio.app, quick);
-  await page.getByRole('button', { name: 'Open project folder…' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /Quick start/ })).toBeVisible({ timeout: 30_000 });
-  client = await McpClient.start(mcp!, quick);
+  ({ studio, page, client } = await openWithClient(mcp!, dir, quick));
 });
 
 test.afterAll(async () => {
-  client?.close();
-  await studio?.app.close();
-  for (const p of mcpPids(quick)) killPid(p);
-  await rm(dir, { recursive: true, force: true }).catch(() => undefined);
+  await closeWithClient(client, studio, quick, dir);
 });
 
 test('E1: show_view from the rcfd-mcp binary is shown by the open Studio with its existing views within 1.6 s', async () => {

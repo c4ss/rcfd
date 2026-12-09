@@ -1,4 +1,4 @@
-// Unit tests of the action registry (F-827, src/shared/actions/): every action has an engine equivalent (G16), the
+// Unit tests of the action registry: every action has an engine equivalent, the
 // allow-list has no method without an action, the parameter schemas and their types, the availability rules, and the
 // CLI and MCP equivalents. The engine side is read from the engine's own sources (the method list of service.info, the
 // CLI's `call` command, the MCP server's tools); tests/e2e/actions-rcfd.spec.ts checks the method list against the real
@@ -10,15 +10,13 @@ import {
   ACTIONS,
   actionParamsProblem,
   availability,
-  describeAction,
   equivalents,
-  getAction,
-  methodsWithoutAction,
   paramsProblem,
   toJsonSchema,
   type ActionParams,
   type RegisteredAction,
 } from '../../src/shared/actions/index.js';
+import { findAction } from '../../src/shared/actions/all.js';
 import { SERVICE_CONTROL_METHODS, SERVICE_METHODS, SERVICE_READ_METHODS } from '../../src/shared/service.js';
 import { appRoot } from '../support/rcfd.js';
 
@@ -34,7 +32,7 @@ function rustList(src: string, name: string): string[] {
 
 /** What the engine offers, from its sources. */
 function engine() {
-  // the opt-in families: data.* (protocol 1.2) and help.* (rcfd serve --ui, ADR 0730)
+  // the opt-in families: data.* (protocol 1.2) and help.*
   const methods = new Set([
     ...rustList(rust('crates/rcfd-api/src/service.rs'), 'METHODS'),
     ...rustList(rust('crates/rcfd-api/src/data_service.rs'), 'DATA_METHODS'),
@@ -43,30 +41,19 @@ function engine() {
   const cli = rust('crates/rcfd-cli/src/main.rs');
   const hasCall = cli.includes('"call" => cmd_call(rest)') && /\n {4}call \[--addr <host:port>\] <method> \[<json-params>\]/.test(cli);
   const mcp = rust('crates/rcfd-mcp/src/lib.rs');
-  const dispatchAt = mcp.indexOf('fn dispatch(');
-  /** The service methods the MCP tool's arm calls, or null when the server has no such tool. */
-  const mcpCalls = (tool: string): string[] | null => {
-    if (!mcp.includes(`name: "${tool}",`)) return null;
-    const at = mcp.indexOf(`\n            "${tool}" =>`, dispatchAt);
-    if (at < 0) return null;
-    const rest = mcp.slice(at + 1);
-    const next = rest.slice(1).search(/\n {12}"[a-z_]+" =>/);
-    const arm = next < 0 ? rest : rest.slice(0, next + 1);
-    return [...arm.matchAll(/svc\.call\("([^"]+)"/g)].map((x) => x[1]!);
-  };
-  return { methods, hasCall, mcpCalls };
+  /** Whether the MCP server lists the tool (dispatch is a typed `Command` enum, so arms are no longer read). */
+  const mcpHas = (tool: string): boolean => mcp.includes(`name: "${tool}",`);
+  return { methods, hasCall, mcpHas };
 }
 
-/** Why an action has no engine equivalent (G16), or an empty list. */
+/** Why an action has no engine equivalent, or an empty list. */
 function engineProblems(a: RegisteredAction, e: ReturnType<typeof engine>): string[] {
   const out: string[] = [];
-  if (!(SERVICE_METHODS as readonly string[]).includes(a.engine.service)) out.push(`${a.id}: ${a.engine.service} is not on the service allow-list`);
-  if (!e.methods.has(a.engine.service)) out.push(`${a.id}: the service has no method ${a.engine.service}`);
+  if (!(SERVICE_METHODS as readonly string[]).includes(a.id)) out.push(`${a.id}: ${a.id} is not on the service allow-list`);
+  if (!e.methods.has(a.id)) out.push(`${a.id}: the service has no method ${a.id}`);
   if (!e.hasCall) out.push(`${a.id}: the CLI has no \`rcfd call\``);
   if (a.mcp.tool !== null) {
-    const calls = e.mcpCalls(a.mcp.tool);
-    if (calls === null) out.push(`${a.id}: the MCP server has no tool ${a.mcp.tool}`);
-    else if (!calls.includes(a.engine.service)) out.push(`${a.id}: MCP tool ${a.mcp.tool} does not call ${a.engine.service} (it calls ${calls.join(', ')})`);
+    if (!e.mcpHas(a.mcp.tool)) out.push(`${a.id}: the MCP server has no tool ${a.mcp.tool}`);
   } else if (!a.mcp.note) out.push(`${a.id}: no MCP tool and no note saying so`);
   return out;
 }
@@ -78,22 +65,9 @@ test.describe('the registry', () => {
     expect(ACTIONS.flatMap((a) => engineProblems(a, e))).toEqual([]);
   });
 
-  test('the G16 check fails on an action without an engine equivalent', () => {
-    const e = engine();
-    const base = getAction('run.start')!;
-    const noMethod = { ...base, id: 'x.nothing', engine: { service: 'run.wait' } } as unknown as RegisteredAction;
-    const wrongTool = { ...base, id: 'x.tool', mcp: { tool: 'check_mesh' } } as RegisteredAction;
-    const noTool = { ...base, id: 'x.mcp', mcp: { tool: 'no_such_tool' } } as RegisteredAction;
-    expect(engineProblems(noMethod, e)).toEqual(['x.nothing: run.wait is not on the service allow-list']);
-    expect(engineProblems(wrongTool, e)).toEqual(['x.tool: MCP tool check_mesh does not call run.start (it calls mesh.check)']);
-    expect(engineProblems(noTool, e)).toEqual(['x.mcp: the MCP server has no tool no_such_tool']);
-    expect(engineProblems({ ...base, id: 'x.gone', engine: { service: 'no.such' } } as unknown as RegisteredAction, { ...e, methods: new Set() })).toHaveLength(3);
-  });
-
   test('every method of the allow-list is called by an action, and each action is the one entry of its id', () => {
-    expect(methodsWithoutAction()).toEqual([]);
     expect(new Set(ACTIONS.map((a) => a.id)).size).toBe(ACTIONS.length);
-    expect(ACTIONS.map((a) => a.engine.service).sort()).toEqual([...SERVICE_METHODS].sort());
+    expect(ACTIONS.map((a) => a.id).sort()).toEqual([...SERVICE_METHODS].sort());
   });
 
   test('ids, titles and descriptions are there for the palette and help (G19, G20); the effect follows the method', () => {
@@ -105,33 +79,31 @@ test.describe('the registry', () => {
       expect(a.description.length, a.id).toBeGreaterThan(20);
       expect(a.description.endsWith('.'), a.id).toBe(true);
       for (const [k, s] of Object.entries(a.params)) expect(s.description.length, `${a.id}.${k}`).toBeGreaterThan(5);
-      expect(a.effect, a.id).toBe((SERVICE_CONTROL_METHODS as readonly string[]).includes(a.engine.service) ? 'change' : 'read');
-      if (a.effect === 'read') expect((SERVICE_READ_METHODS as readonly string[]).includes(a.engine.service)).toBe(true);
-      const d = describeAction(a);
-      expect(JSON.parse(JSON.stringify(d))).toEqual(d);
+      expect(a.effect, a.id).toBe((SERVICE_CONTROL_METHODS as readonly string[]).includes(a.id) ? 'change' : 'read');
+      if (a.effect === 'read') expect((SERVICE_READ_METHODS as readonly string[]).includes(a.id)).toBe(true);
     }
     expect(new Set(ACTIONS.map((a) => a.title)).size).toBe(ACTIONS.length);
   });
 
   test('the actions that F-829 can undo, and how', () => {
-    // restated for ADR 0737: mesh.refine {apply: true} is undone by setting each count back (its reply's edits)
+    // restated for: mesh.refine {apply: true} is undone by setting each count back (its reply's edits)
     expect(ACTIONS.filter((a) => a.undo).map((a) => a.id)).toEqual(['session.create', 'session.close', 'settings.set', 'settings.remove', 'mesh.refine']);
-    const refine = getAction('mesh.refine')!;
+    const refine = findAction('mesh.refine', 'service')!;
     const edits = { edits: [{ path: 'mesh.nx', before: 8, after: 16 }, { path: 'mesh.ny', before: 8, after: 16 }] };
-    expect(refine.undo!.inverse({ session: 's1', factor: 2, apply: true } as never, edits, null)).toEqual([
+    expect(refine.undo!.inverse({ session: 's1', factor: 2, apply: true }, edits, null)).toEqual([
       { action: 'settings.set', params: { session: 's1', path: 'mesh.nx', value: 8 } },
       { action: 'settings.set', params: { session: 's1', path: 'mesh.ny', value: 8 } },
     ]);
-    expect(refine.undo!.inverse({ session: 's1', factor: 2 } as never, edits, null)).toBeNull();
-    const create = getAction('session.create')!;
-    expect(create.undo!.inverse({} as never, { session: 's7' }, null)).toEqual([{ action: 'session.close', params: { session: 's7' } }]);
-    const set = getAction('settings.set')!;
+    expect(refine.undo!.inverse({ session: 's1', factor: 2 }, edits, null)).toBeNull();
+    const create = findAction('session.create', 'service')!;
+    expect(create.undo!.inverse({}, { session: 's7' }, null)).toEqual([{ action: 'session.close', params: { session: 's7' } }]);
+    const set = findAction('settings.set', 'service')!;
     const p = { session: 's1', path: 'physics.nu', value: 0.02 };
     expect(set.undo!.before!(p as never)).toEqual({ action: 'settings.get', params: { session: 's1', path: 'physics.nu' } });
     expect(set.undo!.inverse(p as never, {}, { ok: true, result: { value: 0.01 } })).toEqual([{ action: 'settings.set', params: { session: 's1', path: 'physics.nu', value: 0.01 } }]);
-    const remove = getAction('settings.remove')!;
+    const remove = findAction('settings.remove', 'service')!;
     const entry = { velocity: 'fixed', velocity_value: [1, 0, 0], profile: { kind: 'parabolic', peak: 2 }, extra: {} };
-    expect(remove.undo!.inverse({ session: 's1', path: 'boundaries.lid' } as never, {}, { ok: true, result: { value: entry } })).toEqual(
+    expect(remove.undo!.inverse({ session: 's1', path: 'boundaries.lid' }, {}, { ok: true, result: { value: entry } })).toEqual(
       (
         [
           ['boundaries.lid.velocity', 'fixed'],
@@ -143,13 +115,13 @@ test.describe('the registry', () => {
       ).map(([path, value]) => ({ action: 'settings.set', params: { session: 's1', path, value } })),
     );
     expect(set.undo!.inverse(p as never, {}, { ok: false, error: { code: -32602, message: 'no such setting' } })).toBeNull();
-    expect(getAction('session.close')!.undo!.inverse({} as never, {}, null)).toBeNull();
+    expect(findAction('session.close', 'service')!.undo!.inverse({}, {}, null)).toBeNull();
   });
 });
 
 test.describe('parameters', () => {
   test('the schema check: unknown, missing, and wrong kinds', () => {
-    const step = getAction('run.step')!;
+    const step = findAction('run.step', 'service')!;
     expect(actionParamsProblem(step, { session: 's1' })).toBeNull();
     expect(actionParamsProblem(step, { session: 's1', count: 3 })).toBeNull();
     expect(actionParamsProblem(step, {})).toBe("missing parameter 'session': The session (run.status, session.list).");
@@ -158,17 +130,17 @@ test.describe('parameters', () => {
     expect(actionParamsProblem(step, { session: 's1', count: 1.5 })).toBe('count must be an integer');
     expect(actionParamsProblem(step, { session: 's1', count: '2' })).toBe('count must be a number');
     expect(actionParamsProblem(step, { session: 's1', steps: 2 })).toBe("unknown parameter 'steps' (expected session, count)");
-    expect(actionParamsProblem(getAction('service.info')!, { x: 1 })).toBe("unknown parameter 'x' (this action takes none)");
+    expect(actionParamsProblem(findAction('service.info', 'service')!, { x: 1 })).toBe("unknown parameter 'x' (this action takes none)");
     expect(actionParamsProblem(step, [])).toBe('the parameters must be an object');
-    const set = getAction('settings.set')!;
+    const set = findAction('settings.set', 'service')!;
     expect(actionParamsProblem(set, { session: 's1', path: 'a', value: { b: [1, null, 'x'] } })).toBeNull();
     expect(actionParamsProblem(set, { session: 's1', path: 'a', value: Number.NaN })).toBe('value is not a finite number');
     expect(actionParamsProblem(set, { session: 's1', path: 'a', value: new Date() })).toBe('value is not a JSON value');
-    expect(actionParamsProblem(getAction('monitors.get')!, { session: 's', names: ['a', 2] })).toBe('names must be a list of strings');
+    expect(actionParamsProblem(findAction('monitors.get', 'service')!, { session: 's', names: ['a', 2] })).toBe('names must be a list of strings');
   });
 
   test("session.create's own check: at most one source, base_dir only with text", () => {
-    const c = getAction('session.create')!;
+    const c = findAction('session.create', 'service')!;
     expect(actionParamsProblem(c, {})).toBeNull();
     expect(actionParamsProblem(c, { toml: 'x', base_dir: 'cases' })).toBeNull();
     expect(actionParamsProblem(c, { toml: 'x', path: 'a.toml' })).toBe('give at most one of toml, settings and path (got toml, path)');
@@ -177,7 +149,7 @@ test.describe('parameters', () => {
   });
 
   test('the JSON Schema of the palette and the inventory', () => {
-    expect(toJsonSchema(getAction('run.step')!.params)).toEqual({
+    expect(toJsonSchema(findAction('run.step', 'service')!.params)).toEqual({
       type: 'object',
       properties: {
         session: { description: 'The session (run.status, session.list).', type: 'string', minLength: 1, 'x-rcfd-kind': 'session' },
@@ -207,11 +179,11 @@ test.describe('parameters', () => {
 test.describe('availability', () => {
   const connected = { status: 'connected', lastError: null } as const;
   const at = (state: string | undefined) => ({ service: connected, session: { id: 's1', ...(state ? { state } : {}) } });
-  const av = (id: string, ctx: Parameters<typeof availability>[1], params: Record<string, unknown> = { session: 's1' }) => availability(getAction(id)!, ctx, params);
+  const av = (id: string, ctx: Parameters<typeof availability>[1], params: Record<string, unknown> = { session: 's1' }) => availability(findAction(id, 'service')!, ctx, params);
 
   test('no service or no connection: nothing is available, and the reason says why (G19)', () => {
     for (const a of ACTIONS) {
-      // ADR 0801 Addendum 21: the reason is the service's own (what was looked for and what is missing)
+      // The reason is the service's own (what was looked for and what is missing)
       expect(availability(a, { service: { status: 'off', lastError: 'The Studio was started without an engine (--no-engine).' } }, { session: 's1' })).toEqual({
         available: false,
         reason: 'No rcfd service: The Studio was started without an engine (--no-engine).',
@@ -260,7 +232,7 @@ test.describe('availability', () => {
 
 test.describe('equivalents (G16, G17)', () => {
   test('the CLI command is `rcfd call` with the same method and parameters', () => {
-    const a = getAction('settings.set')!;
+    const a = findAction('settings.set', 'service')!;
     const p = { session: 's1', path: 'physics.nu', value: 0.02 };
     expect(equivalents(a, p)).toEqual({
       service: { method: 'settings.set', params: p },
@@ -268,7 +240,7 @@ test.describe('equivalents (G16, G17)', () => {
       mcp: { tool: 'set_setting', arguments: p },
       mcpNote: null,
     });
-    expect(equivalents(getAction('run.pause')!, { session: 's2' }, '127.0.0.1:5000')).toEqual({
+    expect(equivalents(findAction('run.pause', 'service')!, { session: 's2' }, '127.0.0.1:5000')).toEqual({
       service: { method: 'run.pause', params: { session: 's2' } },
       cli: ['rcfd', 'call', '--addr', '127.0.0.1:5000', 'run.pause', '{"session":"s2"}'],
       mcp: null,
@@ -277,9 +249,9 @@ test.describe('equivalents (G16, G17)', () => {
   });
 
   test('MCP arguments where the tool differs', () => {
-    expect(equivalents(getAction('run.start')!, { session: 's1', max_steps: 5 }).mcp).toEqual({ tool: 'run', arguments: { session: 's1', max_steps: 5, wait_seconds: 0 } });
-    expect(equivalents(getAction('session.create')!, { toml: 'x' }).mcp).toEqual({ tool: 'create_case', arguments: { toml: 'x' } });
-    const withBase = equivalents(getAction('session.create')!, { toml: 'x', base_dir: 'cases' });
+    expect(equivalents(findAction('run.start', 'service')!, { session: 's1', max_steps: 5 }).mcp).toEqual({ tool: 'run', arguments: { session: 's1', max_steps: 5, wait_seconds: 0 } });
+    expect(equivalents(findAction('session.create', 'service')!, { toml: 'x' }).mcp).toEqual({ tool: 'create_case', arguments: { toml: 'x' } });
+    const withBase = equivalents(findAction('session.create', 'service')!, { toml: 'x', base_dir: 'cases' });
     expect(withBase.mcp).toBeNull();
     expect(withBase.mcpNote).toContain('create_case cannot express these parameters');
   });

@@ -3,7 +3,7 @@
 //!
 //! The steady algorithms have no time axis for the parcels to live on, so the coupling is a fixed-point iteration of the
 //! particle-source-in-cell kind: every `particles.two_way_every` iterations from `particles.two_way_start` a FRESH tracker is
-//! built, set to record the exchange ([`rcfd_particles::Coupling`]) and run from 0 to `particles.end_time` on the current
+//! built, set to record the exchange ([`rcfd_fv::particles::Coupling`]) and run from 0 to `particles.end_time` on the current
 //! velocity (and temperature) field. The recorded momentum given to the carrier, divided by `rho V W`, is the new body
 //! acceleration of every cell; `W = N/R` is the injection window (N parcels emitted by one injection at the rate R
 //! parcels/s, the same for all injections: checked). The source used by the flow is under-relaxed,
@@ -19,11 +19,11 @@ use crate::case::Case;
 use crate::particles;
 use crate::sim::Simulation;
 use rcfd_core::vec3::Vec3;
+use rcfd_fv::particles::{State, Tracker};
 use rcfd_fv::simple::BodyForce;
-use rcfd_particles::{State, Tracker};
 
 fn num(case: &Case, key: &str, default: f64) -> f64 {
-    case.tree.get(key).ok().and_then(|v| v.as_f64()).unwrap_or(default)
+    case.tree().get(key).ok().and_then(|v| v.as_f64()).unwrap_or(default)
 }
 
 /// State of the steady two-way coupling.

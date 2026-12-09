@@ -8,7 +8,7 @@ end; nothing above them is changed after a run.
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f548-damped-pseudo-mode-unamended.md`
 ([the brief](briefs/f548-damped-pseudo-mode-unamended.md)) and follows `docs/process/agent-rules.md`
-([the rules](../process/agent-rules.md)), version 6. Branch `f548-damped-pseudo-mode-unamended`, at the brief's commit
+(the rules), version 6. Branch `f548-damped-pseudo-mode-unamended`, at the brief's commit
 0c7b2152 (equal to `origin/main` when this was written). Scratch folder
 `E:/projects/cfd/w49i-work/f548-damped-pseudo-mode-unamended-scratch`. This is a further registration of roadmap item F-548;
 its parent is [ADR 0467](0467-f548-registration-damped-modes-pseudo-mode-flag.md), whose checks it runs again. The file
@@ -47,7 +47,7 @@ existing files `sa_damped.rs` (7 tests), `sa_damped_residual.rs` (5), `sa_damped
 `PSEUDO_SHARE` (line 68), `coordinate_share` (lines 319 to 335, its quotient at line 332), the share of a mode (line 437),
 its flag (line 448), the count `pseudo_modes` (line 906) and the note (lines 935 to 939); `verify_patch` of
 `scripts/push_main.py`; the check of registrations in `scripts/process_report.py` (`sec_r`); the classes of
-[the tolerance table](../process/tolerances.md); the list of committed `*.mutation.patch` files under
+the tolerance table; the list of committed `*.mutation.patch` files under
 `crates/rcfd-fem/tests/` (none for `sa_damped_flag.rs` or `sa_damped_flag_default_bits.rs`); the roadmap entry of F-548
 (by a script).
 

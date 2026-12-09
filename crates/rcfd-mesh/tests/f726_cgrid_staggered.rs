@@ -1,4 +1,4 @@
-//! F-726 (ADR 0692): construction S of the camber-seam C-grid (`CGridOptions::camber_seam_s_construction`, camber_seam_h with the
+//! F-726 (ADR 0692): construction S of the camber-seam C-grid (`CGridFlags::camber_seam_s_construction`, camber_seam_h with the
 //! front edge on the extended leading-edge camber line, straight lines beyond the stacks and no radial filter) on the strongly
 //! staggered reference fan `ComputerFan::rom_reference()` at the ADR 0118 s4 specs: no folded cell and the registered
 //! non-orthogonality, skewness and aspect limits; the h_slit mesh of the reference against the same limits; camber_seam_h
@@ -266,7 +266,7 @@ fn a1_a4_construction_s_meshes_the_reference_met_limits() {
 fn a1_a4(with_a2_a3: bool) {
     let mut ch = Checks::new();
     let (_, cs) = smoke_specs();
-    let m = match build_cgrid_mesh_with(&reference(), &cs, &CGridOptions::camber_seam_s_construction()) {
+    let m = match build_cgrid_mesh_with(&reference(), &cs, &CGridFlags::camber_seam_s_construction()) {
         Ok(m) => m,
         Err(e) => {
             ch.holds("A1a construction S builds", false, &format!("{e:?}"));
@@ -330,7 +330,7 @@ fn a5_h_slit_of_the_reference_against_the_same_limits() {
 #[test]
 fn nc1_camber_seam_h_refuses_the_reference() {
     let (_, cs) = smoke_specs();
-    let e = build_cgrid_mesh_with(&reference(), &cs, &CGridOptions::camber_seam_h_construction()).unwrap_err();
+    let e = build_cgrid_mesh_with(&reference(), &cs, &CGridFlags::camber_seam_h_construction()).unwrap_err();
     println!("NC1: {e:?}");
     assert_eq!(e.len(), 1);
     assert_eq!(e[0].path, "front_gap");
@@ -347,16 +347,16 @@ fn nc2_nc3_one_field_only_reported() {
     for (tag, opts) in [
         (
             "NC2 H + straight_lines",
-            CGridOptions {
+            CGridFlags {
                 straight_lines: true,
-                ..CGridOptions::camber_seam_h_construction()
+                ..CGridFlags::camber_seam_h_construction()
             },
         ),
         (
             "NC3 H + camber_front",
-            CGridOptions {
+            CGridFlags {
                 camber_front: true,
-                ..CGridOptions::camber_seam_h_construction()
+                ..CGridFlags::camber_seam_h_construction()
             },
         ),
     ] {
@@ -393,7 +393,7 @@ fn nc4_corner_jacobians_detect_a_pushed_corner() {
 fn b2_camber_seam_h_on_the_default_computer_fan_is_bit_identical() {
     let (_, cs) = smoke_specs();
     let af = ComputerFan::default().axial_fan(0, 0.03, 0.04);
-    let m = build_cgrid_mesh_with(&af, &cs, &CGridOptions::camber_seam_h_construction()).unwrap();
+    let m = build_cgrid_mesh_with(&af, &cs, &CGridFlags::camber_seam_h_construction()).unwrap();
     let got = mesh_hash(&m.mesh);
     println!("B2 camber_seam_h default ComputerFan s4: {got:#018x}");
     if cfg!(windows) {
@@ -522,7 +522,7 @@ fn r2_construction_s_on_the_existing_cases_reported() {
         ("blade B S", blade_b(), spec_s()),
         ("FAN-01-C", fan01(), spec_fan01()),
     ] {
-        match build_cgrid_mesh_with(&fan, &spec, &CGridOptions::camber_seam_s_construction()) {
+        match build_cgrid_mesh_with(&fan, &spec, &CGridFlags::camber_seam_s_construction()) {
             Ok(m) => println!(
                 "R2 S {tag}: builds, {} cells, step {}, {:?}",
                 m.mesh.n_cells(),

@@ -17,293 +17,26 @@ use rcfd_fv::diffusion::uniform_gamma;
 use rcfd_fv::immersed::{ImmersedBody, ImmersedForcing, ImmersedSettings, SolidShape};
 use rcfd_fv::pimple::{PimpleSettings, PimpleSolver, PimpleState};
 use rcfd_fv::{FixedValue, FvGeometry, Profile, ScalarField, VectorField, ZeroGradient};
-use rcfd_mesh::gen::{axis_coords, box_2d_coords, expansion_for_end_cell, Grading};
+use rcfd_mesh::gen::box_2d_coords;
 use std::sync::Arc;
 use std::time::Instant;
+
+mod dfg_mesh;
+use dfg_mesh::dfg_family;
+mod immersed_common;
+use immersed_common::*;
 
 // ---------------------------------------------------------------------------------------------------------------------------
 // Complex numbers (ADR 0392 D4)
 // ---------------------------------------------------------------------------------------------------------------------------
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct C {
-    re: f64,
-    im: f64,
-}
-
-impl C {
-    const ZERO: C = C { re: 0.0, im: 0.0 };
-    fn new(re: f64, im: f64) -> C {
-        C { re, im }
-    }
-    fn abs(self) -> f64 {
-        self.re.hypot(self.im)
-    }
-    fn conj(self) -> C {
-        C::new(self.re, -self.im)
-    }
-    fn scale(self, a: f64) -> C {
-        C::new(self.re * a, self.im * a)
-    }
-    fn div(self, o: C) -> C {
-        let d = o.re * o.re + o.im * o.im;
-        C::new(
-            (self.re * o.re + self.im * o.im) / d,
-            (self.im * o.re - self.re * o.im) / d,
-        )
-    }
-    fn sqrt(self) -> C {
-        let r = self.abs();
-        if r == 0.0 {
-            return C::ZERO;
-        }
-        let re = (0.5 * (r + self.re)).sqrt();
-        let im = (0.5 * (r - self.re)).sqrt();
-        C::new(re, if self.im < 0.0 { -im } else { im })
-    }
-}
-
-impl std::ops::Add for C {
-    type Output = C;
-    fn add(self, o: C) -> C {
-        C::new(self.re + o.re, self.im + o.im)
-    }
-}
-
-impl std::ops::Sub for C {
-    type Output = C;
-    fn sub(self, o: C) -> C {
-        C::new(self.re - o.re, self.im - o.im)
-    }
-}
-
-impl std::ops::Mul for C {
-    type Output = C;
-    fn mul(self, o: C) -> C {
-        C::new(self.re * o.re - self.im * o.im, self.re * o.im + self.im * o.re)
-    }
-}
-
 // ---------------------------------------------------------------------------------------------------------------------------
 // Eigenvalues of a small Hessenberg matrix: single-shift complex QR (ADR 0392 D4)
 // ---------------------------------------------------------------------------------------------------------------------------
 
-/// The eigenvalue of `[[a, b], [c, d]]` nearest `d` (the Wilkinson shift).
-fn wilkinson(a: C, b: C, c: C, d: C) -> C {
-    let half = (a + d).scale(0.5);
-    let q = (a - d).scale(0.5);
-    let disc = (q * q + b * c).sqrt();
-    let (l1, l2) = (half + disc, half - disc);
-    if (l1 - d).abs() <= (l2 - d).abs() {
-        l1
-    } else {
-        l2
-    }
-}
-
-/// Eigenvalues of the real upper Hessenberg matrix `h` (`n x n`, row-major `h[i][j]`).
-fn hess_eigs(h: &[Vec<f64>]) -> Vec<C> {
-    let n = h.len();
-    let mut a: Vec<Vec<C>> = h.iter().map(|r| r.iter().map(|&x| C::new(x, 0.0)).collect()).collect();
-    let mut eig = Vec::with_capacity(n);
-    let mut hi = n;
-    let mut since = 0usize;
-    let mut iters = 0usize;
-    while hi > 0 {
-        if hi == 1 {
-            eig.push(a[0][0]);
-            break;
-        }
-        // The start of the unreduced block that ends at hi - 1.
-        let mut l = hi - 1;
-        while l > 0 {
-            let s = a[l - 1][l - 1].abs() + a[l][l].abs();
-            if a[l][l - 1].abs() <= 1e-14 * s.max(f64::MIN_POSITIVE) {
-                a[l][l - 1] = C::ZERO;
-                break;
-            }
-            l -= 1;
-        }
-        if l == hi - 1 {
-            eig.push(a[hi - 1][hi - 1]);
-            hi -= 1;
-            since = 0;
-            continue;
-        }
-        iters += 1;
-        assert!(iters < 100 * n.max(1), "hess_eigs: no convergence");
-        since += 1;
-        let mu = if since % 10 == 0 {
-            a[hi - 1][hi - 1] + C::new(0.75 * a[hi - 1][hi - 2].abs(), 0.0)
-        } else {
-            wilkinson(
-                a[hi - 2][hi - 2],
-                a[hi - 2][hi - 1],
-                a[hi - 1][hi - 2],
-                a[hi - 1][hi - 1],
-            )
-        };
-        for (i, row) in a.iter_mut().enumerate().take(hi).skip(l) {
-            row[i] = row[i] - mu;
-        }
-        // QR of the block by Givens rotations G_k = [[conj c, conj s], [-s, c]] from the left ...
-        let mut rots: Vec<(C, C)> = Vec::with_capacity(hi - l);
-        for k in l..hi - 1 {
-            let (x, y) = (a[k][k], a[k + 1][k]);
-            let r = x.abs().hypot(y.abs());
-            let (c, s) = if r == 0.0 {
-                (C::new(1.0, 0.0), C::ZERO)
-            } else {
-                (x.scale(1.0 / r), y.scale(1.0 / r))
-            };
-            for j in k..hi {
-                let (ak, ak1) = (a[k][j], a[k + 1][j]);
-                a[k][j] = c.conj() * ak + s.conj() * ak1;
-                a[k + 1][j] = c * ak1 - s * ak;
-            }
-            rots.push((c, s));
-        }
-        // ... then R Q: the conjugate transposes from the right.
-        for (idx, k) in (l..hi - 1).enumerate() {
-            let (c, s) = rots[idx];
-            for row in a.iter_mut().take((k + 2).min(hi)).skip(l) {
-                let (ak, ak1) = (row[k], row[k + 1]);
-                row[k] = ak * c + ak1 * s;
-                row[k + 1] = ak1 * c.conj() - ak * s.conj();
-            }
-        }
-        for (i, row) in a.iter_mut().enumerate().take(hi).skip(l) {
-            row[i] = row[i] + mu;
-        }
-    }
-    eig
-}
-
-/// Solve the complex system `m y = b` by Gaussian elimination with partial pivoting (`m` consumed).
-fn csolve(mut m: Vec<Vec<C>>, mut b: Vec<C>) -> Vec<C> {
-    let n = b.len();
-    for k in 0..n {
-        let p = (k..n).max_by(|&i, &j| m[i][k].abs().total_cmp(&m[j][k].abs())).unwrap();
-        m.swap(k, p);
-        b.swap(k, p);
-        let piv = if m[k][k].abs() == 0.0 {
-            C::new(1e-300, 0.0)
-        } else {
-            m[k][k]
-        };
-        for i in k + 1..n {
-            let f = m[i][k].div(piv);
-            if f.abs() == 0.0 {
-                continue;
-            }
-            for j in k..n {
-                let t = m[k][j];
-                m[i][j] = m[i][j] - f * t;
-            }
-            let t = b[k];
-            b[i] = b[i] - f * t;
-        }
-    }
-    let mut y = vec![C::ZERO; n];
-    for k in (0..n).rev() {
-        let mut s = b[k];
-        for j in k + 1..n {
-            s = s - m[k][j] * y[j];
-        }
-        let piv = if m[k][k].abs() == 0.0 {
-            C::new(1e-300, 0.0)
-        } else {
-            m[k][k]
-        };
-        y[k] = s.div(piv);
-    }
-    y
-}
-
-fn cnormalise(y: &mut [C]) {
-    let n = y.iter().map(|v| v.abs().powi(2)).sum::<f64>().sqrt();
-    for v in y.iter_mut() {
-        *v = v.scale(1.0 / n);
-    }
-}
-
-/// The eigenvector of `h` (`m x m`) for the eigenvalue `theta` by two steps of inverse iteration (ADR 0392 D4).
-fn inverse_iteration(h: &[Vec<f64>], theta: C) -> Vec<C> {
-    let m = h.len();
-    let shift = theta - C::new(1e-10 * theta.abs().max(1e-300), 0.0);
-    let mat = || -> Vec<Vec<C>> {
-        (0..m)
-            .map(|i| {
-                (0..m)
-                    .map(|j| {
-                        let v = C::new(h[i][j], 0.0);
-                        if i == j {
-                            v - shift
-                        } else {
-                            v
-                        }
-                    })
-                    .collect()
-            })
-            .collect()
-    };
-    let mut y = csolve(mat(), vec![C::new(1.0, 0.0); m]);
-    cnormalise(&mut y);
-    let mut y = csolve(mat(), y);
-    cnormalise(&mut y);
-    y
-}
-
 // ---------------------------------------------------------------------------------------------------------------------------
 // Arnoldi (ADR 0392 D3)
 // ---------------------------------------------------------------------------------------------------------------------------
-
-fn dot(a: &[f64], b: &[f64]) -> f64 {
-    a.iter().zip(b).map(|(x, y)| x * y).sum()
-}
-
-fn norm(a: &[f64]) -> f64 {
-    dot(a, a).sqrt()
-}
-
-/// A fixed start vector: a linear congruential sequence with the given seed, entries uniform in `[-1, 1]`, normalised.
-fn lcg_vector(n: usize, seed: u64) -> Vec<f64> {
-    let mut s = seed;
-    let mut v: Vec<f64> = (0..n)
-        .map(|_| {
-            s = s
-                .wrapping_mul(6_364_136_223_846_793_005)
-                .wrapping_add(1_442_695_040_888_963_407);
-            ((s >> 11) as f64 / (1u64 << 53) as f64) * 2.0 - 1.0
-        })
-        .collect();
-    let nv = norm(&v);
-    v.iter_mut().for_each(|x| *x /= nv);
-    v
-}
-
-/// The Arnoldi basis `V` (`m + 1` vectors) and the Hessenberg matrix `H` (`(m + 1) x m`) of `apply` from `v1`.
-fn arnoldi(apply: &mut dyn FnMut(&[f64]) -> Vec<f64>, v1: Vec<f64>, m: usize) -> (Vec<Vec<f64>>, Vec<Vec<f64>>) {
-    let mut v = vec![v1];
-    let mut h = vec![vec![0.0; m]; m + 1];
-    for j in 0..m {
-        let mut w = apply(&v[j]);
-        for _pass in 0..2 {
-            for (i, vi) in v.iter().enumerate() {
-                let c = dot(vi, &w);
-                h[i][j] += c;
-                w.iter_mut().zip(vi).for_each(|(x, y)| *x -= c * y);
-            }
-        }
-        let nw = norm(&w);
-        h[j + 1][j] = nw;
-        if nw > 1e-300 {
-            w.iter_mut().for_each(|x| *x /= nw);
-        }
-        v.push(w);
-    }
-    (v, h)
-}
 
 /// A Ritz value, its coefficients in the basis and its estimated residual `|h_{m+1,m}| |y_m| / |y|`.
 #[derive(Clone, Debug)]
@@ -323,11 +56,6 @@ fn ritz(h: &[Vec<f64>], m: usize) -> Vec<Ritz> {
             Ritz { theta, y, est }
         })
         .collect()
-}
-
-/// ADR 0392 D3: a Ritz value is real when `|Im theta| <= 1e-3 |theta|`.
-fn is_real(theta: C) -> bool {
-    theta.im.abs() <= 1e-3 * theta.abs()
 }
 
 /// The Ritz value of smallest real part.
@@ -366,69 +94,9 @@ fn ritz_vector(v: &[Vec<f64>], r: &Ritz) -> (Vec<f64>, Option<Vec<f64>>) {
     }
 }
 
-/// The true residual `|J z - theta z| / (|theta| |z|)` of a Ritz pair; returns it with `J Re z`.
-fn true_residual(
-    apply: &mut dyn FnMut(&[f64]) -> Vec<f64>,
-    theta: C,
-    zr: &[f64],
-    zi: Option<&[f64]>,
-) -> (f64, Vec<f64>) {
-    let jr = apply(zr);
-    let (num, den) = match zi {
-        None => {
-            let r: f64 = jr.iter().zip(zr).map(|(a, b)| (a - theta.re * b).powi(2)).sum();
-            (r, dot(zr, zr))
-        }
-        Some(zi) => {
-            let ji = apply(zi);
-            let mut r = 0.0;
-            for i in 0..zr.len() {
-                let re = jr[i] - (theta.re * zr[i] - theta.im * zi[i]);
-                let im = ji[i] - (theta.re * zi[i] + theta.im * zr[i]);
-                r += re * re + im * im;
-            }
-            (r, dot(zr, zr) + dot(zi, zi))
-        }
-    };
-    ((num / den).sqrt() / theta.abs(), jr)
-}
-
 // ---------------------------------------------------------------------------------------------------------------------------
 // U1, U2: the tools on matrices with known spectra
 // ---------------------------------------------------------------------------------------------------------------------------
-
-/// `x - 2 w (w . x) / (w . w)` with `w = (1, 2, ..., n)`.
-fn householder(x: &[f64]) -> Vec<f64> {
-    let w: Vec<f64> = (1..=x.len()).map(|i| i as f64).collect();
-    let c = 2.0 * dot(&w, x) / dot(&w, &w);
-    x.iter().zip(&w).map(|(a, b)| a - c * b).collect()
-}
-
-fn matvec(t: &[Vec<f64>], x: &[f64]) -> Vec<f64> {
-    t.iter().map(|r| dot(r, x)).collect()
-}
-
-/// Every expected eigenvalue matched by a distinct computed one; returns the largest distance.
-fn match_eigs(expected: &[C], got: &[C]) -> f64 {
-    assert_eq!(expected.len(), got.len());
-    let mut used = vec![false; got.len()];
-    let mut worst: f64 = 0.0;
-    for e in expected {
-        let (k, d) = got
-            .iter()
-            .enumerate()
-            .filter(|(i, _)| !used[*i])
-            .map(|(i, g)| (i, (*g - *e).abs()))
-            .min_by(|a, b| a.1.total_cmp(&b.1))
-            .unwrap();
-        used[k] = true;
-        worst = worst.max(d);
-    }
-    worst
-}
-
-/// An entry `(row, column, value)` of a test matrix.
-type Entry = (usize, usize, f64);
 
 /// ADR 0392 U1: the Hessenberg eigenvalues of two 6 x 6 matrices `Q T Q` with known spectra.
 #[test]
@@ -559,13 +227,6 @@ fn u2_arnoldi_separates_a_real_outlier_from_a_complex_pair() {
 // DFG channel (ADR 0218), copied from immersed_single_corrector_f363.rs
 // ---------------------------------------------------------------------------------------------------------------------------
 
-const H: f64 = 0.41;
-const NU: f64 = 1e-3;
-const DIAM: f64 = 0.1;
-const CENTRE: Vec3 = [0.2, 0.2, 0.0];
-const DZ: f64 = 0.01;
-const K_DFG: f64 = 1e7;
-
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Forcing {
     /// `build`, `theta_min = 0.01`.
@@ -585,74 +246,6 @@ fn forcing(geom: &FvGeometry, bodies: &[ImmersedBody], f: Forcing) -> ImmersedFo
     .unwrap();
     ib.flux_weight_check = false;
     ib
-}
-
-fn geo_end(n: usize, len: f64, h: f64) -> Vec<f64> {
-    let r = expansion_for_end_cell(n, len, h).unwrap();
-    axis_coords(n, len, Grading::Expansion(r)).unwrap()
-}
-
-fn geo_start(n: usize, len: f64, h: f64) -> Vec<f64> {
-    let r = expansion_for_end_cell(n, len, h).unwrap();
-    axis_coords(n, len, Grading::Expansion(1.0 / r)).unwrap()
-}
-
-fn uniform(a: f64, b: f64, n: usize, centre: f64) -> Vec<f64> {
-    let h = (b - a) / n as f64;
-    let i0 = ((centre - a) / h).round() as i64;
-    (0..=n).map(|i| centre + (i as i64 - i0) as f64 * h).collect()
-}
-
-fn join(parts: &[Vec<f64>], offsets: &[f64]) -> Vec<f64> {
-    let mut out: Vec<f64> = Vec::new();
-    for (p, &o) in parts.iter().zip(offsets) {
-        let start = usize::from(!out.is_empty());
-        out.extend(p[start..].iter().map(|x| x + o));
-    }
-    out
-}
-
-fn bisect(xs: &[f64]) -> Vec<f64> {
-    let mut out = vec![xs[0]];
-    for w in xs.windows(2) {
-        out.push(0.5 * (w[0] + w[1]));
-        out.push(w[1]);
-    }
-    out
-}
-
-fn dfg_family(level: usize) -> (Vec<f64>, Vec<f64>) {
-    let h = 0.005;
-    let mut xs = join(
-        &[
-            geo_end(10, 0.12, h),
-            uniform(0.12, 0.32, 40, 0.2),
-            geo_start(38, 1.88, h),
-        ],
-        &[0.0, 0.0, 0.32],
-    );
-    let mut ys = join(
-        &[
-            geo_end(10, 0.12, h),
-            uniform(0.12, 0.28, 32, 0.2),
-            geo_start(10, 0.13, h),
-        ],
-        &[0.0, 0.0, 0.28],
-    );
-    for _ in 1..level {
-        xs = bisect(&xs);
-        ys = bisect(&ys);
-    }
-    (xs, ys)
-}
-
-fn inflow_mean(um: f64, y1: f64, y2: f64) -> f64 {
-    let prim = |y: f64| H * y * y / 2.0 - y * y * y / 3.0;
-    4.0 * um / (H * H) * (prim(y2) - prim(y1)) / (y2 - y1)
-}
-
-fn inflow_point(um: f64, y: f64) -> f64 {
-    4.0 * um * y * (H - y) / (H * H)
 }
 
 fn dfg_body() -> ImmersedBody {
@@ -681,23 +274,14 @@ fn dfg_fields(xs: &[f64], ys: &[f64], um: f64) -> (Arc<FvGeometry>, VectorField,
             [inflow_mean(um, ys[j], ys[j + 1]), 0.0, 0.0]
         })
         .collect();
-    u.set_bc(&geom, "xmin", Box::new(FixedValue(Profile::PerFace(prof))))
-        .unwrap();
+    u.set_bc(&geom, "xmin", FixedValue(Profile::PerFace(prof))).unwrap();
     for w in ["ymin", "ymax"] {
-        u.set_bc(&geom, w, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, w, FixedValue::vector([0.0; 3])).unwrap();
     }
-    u.set_bc(&geom, "xmax", Box::new(ZeroGradient)).unwrap();
+    u.set_bc(&geom, "xmax", ZeroGradient).unwrap();
     let mut p = ScalarField::uniform("p", &geom, 0.0);
-    p.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(&geom, "xmax", FixedValue::scalar(0.0)).unwrap();
     (geom, u, p)
-}
-
-fn two_d_two_start(geom: &FvGeometry, u: &mut VectorField, um: f64) {
-    let cc = geom.mesh.cell_centres();
-    for (c, x) in cc.iter().enumerate() {
-        let blob = 0.2 * (-((x[0] - 0.35).powi(2) + (x[1] - 0.2).powi(2)) / (0.05 * 0.05)).exp();
-        u.values[c] = [inflow_point(um, x[1]), blob, 0.0];
-    }
 }
 
 /// The set-up R of ADR 0374 on `dfg_family(level)` with `n_correctors` correctors and the forcing `f` (check off).
@@ -726,141 +310,9 @@ fn max_abs_u(s: &PimpleSolver) -> f64 {
 // The state vector, the step map and its linearisation (ADR 0392 D1, D2)
 // ---------------------------------------------------------------------------------------------------------------------------
 
-/// The layout of D1: `u_n` (active components per cell), `u_{n-1}`, `p_n`, `phi_n / |S|`, `phi_{n-1} / |S|` (non-empty faces).
-struct Layout {
-    comps: Vec<usize>,
-    nc: usize,
-    faces: Vec<usize>,
-    area: Vec<f64>,
-}
-
-impl Layout {
-    fn new(geom: &FvGeometry) -> Layout {
-        let comps: Vec<usize> = (0..3).filter(|&k| geom.active[k]).collect();
-        let faces: Vec<usize> = (0..geom.mesh.n_faces()).filter(|&f| !geom.empty[f]).collect();
-        let area = faces.iter().map(|&f| geom.mesh.face_area(f)).collect();
-        Layout {
-            comps,
-            nc: geom.n_cells(),
-            faces,
-            area,
-        }
-    }
-    fn nu(&self) -> usize {
-        self.comps.len() * self.nc
-    }
-    /// Block ranges: `u_n`, `u_{n-1}`, `p`, `phi_n`, `phi_{n-1}`.
-    fn blocks(&self) -> [std::ops::Range<usize>; 5] {
-        let (nu, nc, nf) = (self.nu(), self.nc, self.faces.len());
-        [
-            0..nu,
-            nu..2 * nu,
-            2 * nu..2 * nu + nc,
-            2 * nu + nc..2 * nu + nc + nf,
-            2 * nu + nc + nf..2 * nu + nc + 2 * nf,
-        ]
-    }
-    fn len(&self) -> usize {
-        2 * self.nu() + self.nc + 2 * self.faces.len()
-    }
-    fn pack(&self, st: &PimpleState) -> Vec<f64> {
-        let nk = self.comps.len();
-        let mut x = Vec::with_capacity(self.len());
-        for c in 0..self.nc {
-            for &k in &self.comps {
-                x.push(st.u[c][k]);
-            }
-        }
-        for c in 0..self.nc {
-            for &k in &self.comps {
-                x.push(st.hist_u[k].older.as_ref().expect("pack: no older level")[c]);
-            }
-        }
-        debug_assert_eq!(x.len(), 2 * nk * self.nc);
-        x.extend_from_slice(&st.p);
-        for (i, &f) in self.faces.iter().enumerate() {
-            x.push(st.phi[f] / self.area[i]);
-        }
-        let older = st.phi_hist.older.as_ref().expect("pack: no older flux");
-        for (i, &f) in self.faces.iter().enumerate() {
-            x.push(older[f] / self.area[i]);
-        }
-        x
-    }
-    /// `base + scale * dx` (D1): `u` and `hist_u[k].old` together, `phi` and `phi_hist.old` together.
-    fn perturbed(&self, base: &PimpleState, dx: &[f64]) -> PimpleState {
-        let mut st = base.clone();
-        let nk = self.comps.len();
-        let [bu, bo, bp, bf, bfo] = self.blocks();
-        for c in 0..self.nc {
-            for (j, &k) in self.comps.iter().enumerate() {
-                let d = dx[bu.start + c * nk + j];
-                st.u[c][k] += d;
-                st.hist_u[k].old[c] += d;
-                st.hist_u[k].older.as_mut().unwrap()[c] += dx[bo.start + c * nk + j];
-            }
-        }
-        for c in 0..self.nc {
-            st.p[c] += dx[bp.start + c];
-        }
-        for (i, &f) in self.faces.iter().enumerate() {
-            let d = dx[bf.start + i] * self.area[i];
-            st.phi[f] += d;
-            st.phi_hist.old[f] += d;
-            st.phi_hist.older.as_mut().unwrap()[f] += dx[bfo.start + i] * self.area[i];
-        }
-        st
-    }
-}
-
-/// The step of the solver from a state, packed (D2). A stop panics.
-fn step_map(s: &mut PimpleSolver, lay: &Layout, st: &PimpleState, dt: f64) -> Vec<f64> {
-    s.restore(st).unwrap();
-    s.step(dt);
-    assert!(s.diverged.is_none(), "step map: the step stopped: {:?}", s.diverged);
-    lay.pack(&s.snapshot())
-}
-
-/// `J v = (S(e v) - S(-e v)) / (2 e)` about `base` (D2).
-fn jv(s: &mut PimpleSolver, lay: &Layout, base: &PimpleState, dt: f64, v: &[f64], e: f64) -> Vec<f64> {
-    let plus: Vec<f64> = v.iter().map(|x| e * x).collect();
-    let minus: Vec<f64> = v.iter().map(|x| -e * x).collect();
-    let sp = step_map(s, lay, &lay.perturbed(base, &plus), dt);
-    let sm = step_map(s, lay, &lay.perturbed(base, &minus), dt);
-    sp.iter().zip(&sm).map(|(a, b)| (a - b) / (2.0 * e)).collect()
-}
-
-/// The linear solves of the map (D2): momentum and pressure `tol_rel = 1e-12`, `tol_abs = 0`.
-fn tighten(s: &mut PimpleSolver) {
-    s.settings.momentum_solver.tol_rel = 1e-12;
-    s.settings.momentum_solver.tol_abs = 0.0;
-    s.settings.pressure_solver.tol_rel = 1e-12;
-    s.settings.pressure_solver.tol_abs = 0.0;
-}
-
-const EPS: f64 = 1e-4;
-const M_ARNOLDI: usize = 40;
-
 // ---------------------------------------------------------------------------------------------------------------------------
 // The geometry of the body
 // ---------------------------------------------------------------------------------------------------------------------------
-
-/// Per cell: fluid, and first fluid (a fluid cell with an interior face to a cell that is not fluid).
-fn fluid_cells(geom: &FvGeometry, ib: &ImmersedForcing) -> (Vec<bool>, Vec<bool>) {
-    let fluid: Vec<bool> = ib.body_of_cell.iter().map(|b| b.is_none()).collect();
-    let mut first = vec![false; fluid.len()];
-    let (own, nei) = (geom.mesh.owner(), geom.mesh.neighbour());
-    for f in 0..geom.n_internal {
-        let (a, b) = (own[f], nei[f]);
-        if fluid[a] && !fluid[b] {
-            first[a] = true;
-        }
-        if fluid[b] && !fluid[a] {
-            first[b] = true;
-        }
-    }
-    (fluid, first)
-}
 
 fn surface_distance(x: Vec3) -> f64 {
     ((x[0] - CENTRE[0]).hypot(x[1] - CENTRE[1]) - 0.5 * DIAM).abs()

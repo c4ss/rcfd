@@ -7,7 +7,7 @@ end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f529-supernodal-ldlt-unamended.md` ([the brief](briefs/f529-supernodal-ldlt-unamended.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch
+`docs/process/agent-rules.md` (the rules), version 6. Branch
 `f529-supernodal-ldlt-unamended`, at the brief's commit 58e66d1c (equal to `origin/main` when this was written). Scratch
 folder `E:/projects/cfd/w49i-work/f529-supernodal-ldlt-unamended-scratch`. This is a further registration of roadmap item
 F-529; its parent is [ADR 0503](0503-f529-registration-nested-dissection-and-supernodal-ldlt.md), whose checks it runs
@@ -61,7 +61,7 @@ complex values by ADR 0509, given a cached analysis by
 used in the eigensolvers by ADR 0509 and
 [ADR 0531](0531-f595-registration-coordinate-nested-dissection-in-the-eigensolvers.md)); `verify_patch` of
 `scripts/push_main.py`; the check of registrations in `scripts/process_report.py` (`sec_r`); the classes of
-[the tolerance table](../process/tolerances.md); the list of committed `*.mutation.patch` files under `crates/*/tests/`
+the tolerance table; the list of committed `*.mutation.patch` files under `crates/*/tests/`
 (none for `sa_supernodal.rs`, `sa_supernodal_solve.rs` or `sa_nd_bits.rs`); the roadmap entry of F-529 (by a script).
 
 ADR 0503 lists its literature under "What was read" item 4, marked unverified there, and states that none of it is a

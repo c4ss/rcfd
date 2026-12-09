@@ -1,8 +1,8 @@
-//! Free-surface wave generation and absorption closures (F-227, ADR 0040): linear (Airy) and second-order Stokes kinematics for
+//! Free-surface wave generation and absorption closures: linear (Airy) and second-order Stokes kinematics for
 //! wave-inlet values, irregular waves from Pierson-Moskowitz and JONSWAP spectra, relaxation-zone / numerical-beach weights, and
 //! a 1-D linear shallow-water tank for reflection estimates.
 //!
-//! Library only: the free-surface solver (F-055) does not exist yet. Coordinates: `x` along propagation, `z` vertical with
+//! Library only: the free-surface solver does not exist yet. Coordinates: `x` along propagation, `z` vertical with
 //! `z = 0` the still-water level and the bed at `z = -h` (`h = f64::INFINITY` is deep water); `theta = k x - omega t + phi`.
 
 use std::f64::consts::PI;

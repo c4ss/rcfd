@@ -35,24 +35,29 @@ pub struct C64 {
 
 impl C64 {
     /// `re + i im`.
+    #[must_use]
     pub const fn new(re: f64, im: f64) -> Self {
         C64 { re, im }
     }
     /// The imaginary unit.
     pub const I: C64 = C64::new(0.0, 1.0);
     /// Complex conjugate.
+    #[must_use]
     pub fn conj(self) -> Self {
         C64::new(self.re, -self.im)
     }
     /// Modulus.
+    #[must_use]
     pub fn abs(self) -> f64 {
         self.re.hypot(self.im)
     }
     /// `r exp(i phi)`.
+    #[must_use]
     pub fn polar(r: f64, phi: f64) -> Self {
         C64::new(r * phi.cos(), r * phi.sin())
     }
     /// Multiply by a real number.
+    #[must_use]
     pub fn scale(self, s: f64) -> Self {
         C64::new(self.re * s, self.im * s)
     }
@@ -129,6 +134,7 @@ pub struct Rotor {
 impl Rotor {
     /// Jeffcott (Laval) rotor: point mass `m` between two equal bearings at `z = -1, +1` m sharing stiffness `k` and damping `c`
     /// (each bearing `k/2`, `c/2`), no tilt inertia; its translation is `m w'' + c w' + k w = F`.
+    #[must_use]
     pub fn jeffcott(m: f64, k: f64, c: f64) -> Rotor {
         let b = |z| Bearing {
             z,
@@ -145,6 +151,11 @@ impl Rotor {
     }
 
     /// Check the data; the error names the offending field.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
+    #[allow(clippy::float_cmp)] // exact comparisons of input values are deliberate
     pub fn validate(&self) -> Result<(), String> {
         let pos = |v: f64, name: &str| -> Result<(), String> {
             if v > 0.0 && v.is_finite() {
@@ -235,6 +246,10 @@ fn check_speed(v: f64, name: &str, positive: bool) -> Result<(), String> {
 /// Undamped synchronous (forward) critical speeds [rad/s], ascending: the positive roots `s = spin^2` of
 /// `(kt - m s)(kr - (It - Ip) s) = kc^2`. A mode with `Ip >= It` (disc-like) has no synchronous crossing (its forward whirl stays
 /// above the spin speed), so the list can hold one value or (`It = Ip` with `kc = 0` aside) two; it is never padded with NaN.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn critical_speeds(rotor: &Rotor) -> Result<Vec<f64>, String> {
     rotor.validate()?;
     let (mut kt, mut kc, mut kr) = (0.0, 0.0, 0.0);
@@ -259,7 +274,7 @@ pub fn critical_speeds(rotor: &Rotor) -> Result<Vec<f64>, String> {
         .filter(|v| *v > 0.0 && v.is_finite())
         .map(f64::sqrt)
         .collect();
-    w.sort_by(|p, q| p.total_cmp(q));
+    w.sort_by(f64::total_cmp);
     Ok(w)
 }
 
@@ -326,7 +341,7 @@ fn poly_roots(p: &[C64]) -> Result<Vec<C64>, String> {
         return Err("natural_frequencies: the root iteration did not converge".into());
     }
     let dp: Vec<C64> = (1..=n).map(|k| a[k].scale(k as f64)).collect();
-    for r in z.iter_mut() {
+    for r in &mut z {
         for _ in 0..3 {
             let d = peval(&dp, *r);
             if d.abs() > 0.0 {
@@ -343,6 +358,10 @@ fn poly_roots(p: &[C64]) -> Result<Vec<C64>, String> {
 /// Complex natural frequencies `lam` [rad/s] at spin speed `spin` (viscous damping included, hysteretic damping ignored): the roots
 /// of `det D(lam) = 0`, motion `exp(i lam t)`. `re > 0` is forward whirl, `re < 0` backward whirl; `im > 0` is the decay rate
 /// (damping ratio `im / |lam|`). Sorted by real part. Undamped: four real roots (fewer if `It = 0`).
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn natural_frequencies(rotor: &Rotor, spin: f64) -> Result<Vec<C64>, String> {
     rotor.validate()?;
     check_speed(spin, "natural_frequencies: spin", false)?;
@@ -419,6 +438,10 @@ fn solve2(a: [[C64; 2]; 2], b: [C64; 2], scale: f64, omega: f64) -> Result<[C64;
 
 /// Steady response of `rotor` at spin speed `spin` to harmonic loads (E3 interface: unsteady blade-load harmonics at multiples of
 /// the blade-passing frequency, or an unbalance from [`unbalance_load`]). One output per load, in the same order.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn response(rotor: &Rotor, spin: f64, loads: &[HarmonicLoad]) -> Result<Vec<HarmonicResponse>, String> {
     rotor.validate()?;
     check_speed(spin, "response: spin", false)?;
@@ -479,6 +502,7 @@ pub fn response(rotor: &Rotor, spin: f64, loads: &[HarmonicLoad]) -> Result<Vec<
 }
 
 /// Semi-major axis of the ellipse traced by the planar phasor pair `(X, Y)`: the peak amplitude of an orbit or a force.
+#[must_use]
 pub fn ellipse_major(x: C64, y: C64) -> f64 {
     let i = C64::I;
     0.5 * ((x + i * y).abs() + (x.conj() + i * y.conj()).abs())
@@ -502,6 +526,11 @@ pub struct PointUnbalance {
 /// moment of these forces about the centre of mass. A static unbalance is one mass (or masses) in the centre-of-mass plane; a
 /// couple unbalance is two equal unbalances 180 degrees apart at different `z`. Amplitudes: `|force[0]|` = static force,
 /// `max |moment|` = couple moment (circular, so `|Fx| = |Fy|`).
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
+#[allow(clippy::nonminimal_bool)] // the negated form also rejects NaN
 pub fn unbalance_load(u: &[PointUnbalance], spin: f64) -> Result<HarmonicLoad, String> {
     check_speed(spin, "unbalance_load: spin", true)?;
     let mut f = C64::default();
@@ -534,6 +563,10 @@ pub fn unbalance_load(u: &[PointUnbalance], spin: f64) -> Result<HarmonicLoad, S
 pub const ISO1940_GRADES_UNVERIFIED: [f64; 11] = [0.4, 1.0, 2.5, 6.3, 16.0, 40.0, 100.0, 250.0, 630.0, 1600.0, 4000.0];
 
 /// Balance grade `G = e spin` [mm/s] from the specific unbalance `e = U / m` [m] (the centre-of-mass offset) at spin [rad/s].
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn balance_grade(e: f64, spin: f64) -> Result<f64, String> {
     if !(e >= 0.0 && e.is_finite()) {
         return Err(format!(
@@ -546,6 +579,10 @@ pub fn balance_grade(e: f64, spin: f64) -> Result<f64, String> {
 
 /// Permissible residual unbalance `U_per = G m / spin` [kg m] (times 1e6 for g mm) for grade `grade` [mm/s], rotor mass [kg]
 /// and maximum service speed `spin` [rad/s].
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn permissible_unbalance(grade: f64, mass: f64, spin: f64) -> Result<f64, String> {
     if !(grade > 0.0 && grade.is_finite()) {
         return Err(format!(
@@ -566,6 +603,10 @@ pub fn permissible_unbalance(grade: f64, mass: f64, spin: f64) -> Result<f64, St
 /// set `sid0 + 2n` (real part) and `sid0 + 2n + 1` (imaginary part); the time load is `L(t) = L_re cos(omega t) - L_im sin(omega t)`.
 /// Bearing `thrust_bearing` carries the passed-through axial force and torque. The deck resultant of each set equals
 /// [`HarmonicResponse::mount_force`] / `mount_moment` (real or imaginary part).
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn load_deck(
     rotor: &Rotor,
     responses: &[HarmonicResponse],

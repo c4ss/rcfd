@@ -1,5 +1,5 @@
 //! ADR 0736 P1 (F-829 E-829a): the project trash tools `trash_run`, `trash_results`, `trash_case`, `list_trash`,
-//! `restore_trash` and `empty_trash`, on run folders made with `rcfd-project` (no runner). T1 trash and restore give the
+//! `restore_trash` and `empty_trash`, on run folders made with `rcfd_workspace::project` (no runner). T1 trash and restore give the
 //! same files and the project validates before, between and after; T2 a run that has not ended is 1002, a run an
 //! unfinished run continues from is 1003 naming it, allowed once that run has ended (Q2 (a)); T3 a stale case base is
 //! 1200 and moves nothing, a run of the case keeps its snapshot; T4 a restore onto an occupied path is 1200 with
@@ -11,8 +11,8 @@ mod common;
 
 use common::*;
 use rcfd_mcp::policy::{Access, Policy};
-use rcfd_project::records::{hash_bytes, RunState, RunStatus};
-use rcfd_project::Project;
+use rcfd_workspace::project::records::{hash_bytes, RunState, RunStatus};
+use rcfd_workspace::project::Project;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -88,7 +88,7 @@ fn t1_trash_and_restore_a_run_and_its_results() {
     valid(&dir);
     let r = ok(&call(&s, "trash_run", json!({"run": id, "reason": "an old try"})));
     let token = r["token"].as_str().unwrap().to_string();
-    assert!(rcfd_project::trash::is_token(&token), "{r}");
+    assert!(rcfd_workspace::project::trash::is_token(&token), "{r}");
     assert_eq!(r["kind"], "run");
     assert_eq!(r["path"], format!("runs/{id}"));
     assert!(r["bytes"].as_u64().unwrap() > 0);

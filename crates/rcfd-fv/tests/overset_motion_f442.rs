@@ -9,13 +9,11 @@
 //! Slow tests are ignored: `cargo test --release -p rcfd-fv --test overset_motion_f442 -- --ignored --nocapture`.
 
 use rcfd_core::vec3::{self, Vec3};
-use rcfd_fv::bc::FixedValue;
 use rcfd_fv::convection::ConvScheme;
 use rcfd_fv::ddt::TimeScheme;
 use rcfd_fv::overset::{MassMode, OversetCoupling, OversetSolver};
 use rcfd_fv::pimple::PimpleSettings;
-use rcfd_fv::{FvGeometry, Profile, ScalarField, VectorField};
-use rcfd_linalg::SolveControl;
+use rcfd_fv::{FvGeometry, ScalarField, VectorField};
 use rcfd_mesh::gen::rectilinear_2d;
 use rcfd_mesh::motion::{moved_mesh, Pose};
 use rcfd_mesh::overset::{
@@ -25,18 +23,13 @@ use rcfd_mesh::Mesh;
 use std::f64::consts::PI;
 use std::sync::Arc;
 
-const DEPTH: f64 = 0.1;
-const NU_TG: f64 = 0.1;
-const T_END: f64 = 0.5;
+mod common;
+use common::{tg_conditions, tg_pose, tg_u, uniform, NU_TG};
+mod overset_common;
+use overset_common::*;
+
 /// Half the side of the component square.
 const HALF: f64 = 0.6;
-
-/// Solver controls of every set-up (ADR 0219 PS).
-const SOLVE: SolveControl = SolveControl {
-    tol_abs: 1e-15,
-    tol_rel: 1e-12,
-    max_iter: 3000,
-};
 
 /// ADR 0219 PS.
 fn settings(nu: f64) -> PimpleSettings {
@@ -46,9 +39,6 @@ fn settings(nu: f64) -> PimpleSettings {
     s.pressure_solver = SOLVE;
     s
 }
-
-/// Records the failed checks and prints every check.
-struct Checks(Vec<String>);
 
 impl Checks {
     fn new() -> Self {
@@ -81,44 +71,12 @@ impl Checks {
     }
 }
 
-fn uniform(x0: f64, len: f64, n: usize) -> Vec<f64> {
-    (0..=n).map(|i| x0 + len * i as f64 / n as f64).collect()
-}
-
-fn tg_u(x: Vec3, t: f64) -> Vec3 {
-    let e = (-2.0 * NU_TG * t).exp();
-    [-x[0].cos() * x[1].sin() * e, x[0].sin() * x[1].cos() * e, 0.0]
-}
-
 fn tg_p(x: Vec3, t: f64) -> f64 {
     -((2.0 * x[0]).cos() + (2.0 * x[1]).cos()) * (-4.0 * NU_TG * t).exp() / 4.0
 }
 
-/// The exact velocity at `t` on the four sides.
-fn tg_conditions(geom: &FvGeometry, u: &mut VectorField, t: f64) {
-    for name in ["xmin", "xmax", "ymin", "ymax"] {
-        let v: Vec<Vec3> = geom
-            .mesh
-            .patch(name)
-            .unwrap()
-            .faces()
-            .map(|f| tg_u(geom.mesh.face_centres()[f], t))
-            .collect();
-        u.set_bc(geom, name, Box::new(FixedValue(Profile::PerFace(v)))).unwrap();
-    }
-}
-
 fn decay() -> f64 {
     (-2.0 * NU_TG * T_END).exp()
-}
-
-fn tg_pose(t: f64) -> Pose {
-    Pose {
-        origin: [0.0; 3],
-        axis: [0.0, 0.0, 1.0],
-        angle: t,
-        translation: [PI / 2.0 - 0.3 + 0.5 * t, PI / 2.0 - 0.2 + 0.3 * t, 0.0],
-    }
 }
 
 fn tg_background(level: usize) -> Mesh {

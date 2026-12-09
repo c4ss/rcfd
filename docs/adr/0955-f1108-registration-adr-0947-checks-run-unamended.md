@@ -7,7 +7,7 @@ the addenda at the end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1108-feature-registry-unamended.md` ([the brief](briefs/f1108-feature-registry-unamended.md)) and
-follows `docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch
+follows `docs/process/agent-rules.md` (the rules), version 6. Branch
 `f1108-feature-registry-unamended`, at the brief's commit f3c4a578 (equal to `origin/main` when this was written).
 Scratch folder `E:/projects/cfd/w49i-work/f1108-feature-registry-unamended-scratch`. This is a further registration of
 roadmap item F-1108 under rule 13; its parent is
@@ -47,7 +47,7 @@ and lines of the functions of `crates/rcfd-api/src/features.rs` (713 lines) and 
 `# expect-fail:` line names `a1_switches_and_attachments_match_the_schemas`, which exists and is not ignored). The
 mutation script of ADR 0947 in its scratch folder (`E:/projects/cfd/w49i-work/f1108-feature-registry-scratch/mutate.py`,
 read only), whose seven replacements are the ones run here. ADR 0874's head, for the form. The row "Bit-identity of
-default output" of [the tolerance table](../process/tolerances.md).
+default output" of the tolerance table.
 
 Two commands were run before this text, neither a registered check: `git apply --check` of the committed patch on
 f3c4a578 (it applies), and `git diff --stat 5b96221e HEAD` over `crates/rcfd-api/src`, `crates/rcfd-core/src` and

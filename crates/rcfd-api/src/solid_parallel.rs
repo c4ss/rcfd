@@ -7,7 +7,7 @@
 //!   a rank-local incomplete Cholesky of F-381, in the outer loop of ADR 0282 (true residual, refinement restarts). With
 //!   one rank the arithmetic is that of `rcfd_fem::solve::solve_static_report`, bit for bit (ADR 0431 arithmetic 2).
 //! * [`solve_static_device`]: the reduced system solved by `rcfd-gpu` (Jacobi or Chebyshev) through
-//!   `rcfd_gpu::resolve`, with the CPU backend for `cpu`, for `auto` below the threshold and for `auto` without a device.
+//!   `rcfd_linalg::gpu::resolve`, with the CPU backend for `cpu`, for `auto` below the threshold and for `auto` without a device.
 //!
 //! Assembly stays serial in both. Models on the transformation path are refused.
 
@@ -15,7 +15,7 @@ use rcfd_core::vec3::Vec3;
 use rcfd_dist::comm::{CommError, Communicator, Tag, DEFAULT_TIMEOUT};
 use rcfd_dist::krylov::{self, gnorm2};
 use rcfd_dist::{run_ranks_with_timeout, DistCsr, DistOperator, HaloPlan};
-use rcfd_fem::assemble::stiffness_with;
+use rcfd_fem::assemble::stiffness;
 use rcfd_fem::constraint::{check_rigid_body_motions, prescribed_equations, reactions, reduce, Prescribed};
 use rcfd_fem::loads::{nodal_load_vector, NodalForceAt};
 use rcfd_fem::solve::MAX_RESTARTS;
@@ -55,7 +55,7 @@ fn prepare(
 ) -> Result<Prepared> {
     let t0 = Instant::now();
     model.validate()?;
-    model.check_supported_with_beams()?;
+    model.check_supported(rcfd_fem::model::ElementScope::Beams)?;
     if rcfd_fem::mpc::uses_transformation(model) {
         return Err(FemError::Solver {
             solver,
@@ -68,7 +68,7 @@ fn prepare(
     let f = nodal_load_vector(model, forces)?;
     let fixed = prescribed_equations(model, prescribed)?;
     check_rigid_body_motions(model, &fixed)?;
-    let k = stiffness_with(model, threads)?;
+    let k = stiffness(model, threads)?;
     let sys = reduce(&k, &f, &fixed)?;
     Ok(Prepared {
         dofs,
@@ -654,7 +654,7 @@ pub enum DevicePreconditioner {
 /// Options of [`solve_static_device`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct DeviceOptions {
-    /// `cpu`, `cuda` or `auto` (threshold `rcfd_gpu::AUTO_MIN_UNKNOWNS` on the free unknowns).
+    /// `cpu`, `cuda` or `auto` (threshold `rcfd_linalg::gpu::AUTO_MIN_UNKNOWNS` on the free unknowns).
     pub device: LinearDevice,
     /// The preconditioner.
     pub preconditioner: DevicePreconditioner,
@@ -686,7 +686,7 @@ pub struct DeviceReport {
     pub solver: String,
     /// The backend that produced the result: `"cuda"` or `"cpu"`.
     pub backend: String,
-    /// Why that backend (the reason of `rcfd_gpu::resolve`, and of a fall-back).
+    /// Why that backend (the reason of `rcfd_linalg::gpu::resolve`, and of a fall-back).
     pub reason: String,
     /// Iterations summed over restarts.
     pub iterations: usize,
@@ -772,7 +772,7 @@ pub fn solve_static_device(
         chebyshev_degree: degree,
         ..LinearOptions::default()
     };
-    let resolution = rcfd_gpu::resolve(options.device, nf).map_err(|e| FemError::Solver {
+    let resolution = rcfd_linalg::gpu::resolve(options.device, nf).map_err(|e| FemError::Solver {
         solver: DEVICE_SOLVER,
         reason: e.message,
     })?;
@@ -796,7 +796,7 @@ pub fn solve_static_device(
         Some(dev) if nf > 0 => match backend_loop(dev, a, b, &lo, options.tolerance, options.max_iterations) {
             Ok((x, it, rs)) => (x, it, rs, "cuda", reason),
             Err(e) if options.device == LinearDevice::Auto => {
-                rcfd_gpu::note_fallback(&e);
+                rcfd_linalg::gpu::note_fallback(&e);
                 reason = format!("{reason}; the device solve failed ({e}), falling back to cpu");
                 cpu(reason)?
             }

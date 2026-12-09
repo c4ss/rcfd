@@ -278,15 +278,15 @@ fn pb3_rest_patches_hash_and_text() {
     let empty =
         Case::parse_toml(&pb1_case(false).replace("enabled = true\n", "enabled = true\nrest_patches = []\n")).unwrap();
     let set = Case::parse_toml(&pb1_case(true)).unwrap();
-    assert_eq!(absent.tree.to_json(), empty.tree.to_json(), "PB-3 settings value");
+    assert_eq!(absent.tree().to_json(), empty.tree().to_json(), "PB-3 settings value");
     assert_eq!(
-        absent.tree.content_hash(),
-        empty.tree.content_hash(),
+        absent.tree().content_hash(),
+        empty.tree().content_hash(),
         "PB-3 hash at the default"
     );
     assert_ne!(
-        absent.tree.content_hash(),
-        set.tree.content_hash(),
+        absent.tree().content_hash(),
+        set.tree().content_hash(),
         "PB-3 hash of a non-default value"
     );
     let text = set.to_toml();
@@ -295,15 +295,15 @@ fn pb3_rest_patches_hash_and_text() {
         "PB-3 written text:\n{text}"
     );
     let back = Case::parse_toml(&text).unwrap();
-    assert_eq!(back.tree.to_json(), set.tree.to_json(), "PB-3 round trip value");
+    assert_eq!(back.tree().to_json(), set.tree().to_json(), "PB-3 round trip value");
     assert_eq!(
-        back.tree.content_hash(),
-        set.tree.content_hash(),
+        back.tree().content_hash(),
+        set.tree().content_hash(),
         "PB-3 round trip hash"
     );
     println!(
         "PB-3: absent / [] hash {:016x}, [\"inner\", \"outer\"] {:016x}, round trip equal",
-        absent.tree.content_hash(),
-        set.tree.content_hash()
+        absent.tree().content_hash(),
+        set.tree().content_hash()
     );
 }

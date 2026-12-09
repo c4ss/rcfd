@@ -129,19 +129,25 @@ fn freqs(m: &SolidModel) -> Vec<f64> {
 fn b1_twisted_strip_defaults_keep_their_bits() {
     let mut got: Vec<(&str, u64)> = Vec::new();
     let s3 = strip_shell(ElementKind::Shell3, BlockProperty::shell(THICK).unwrap());
-    got.push(("Shell3 strip stiffness", digest(&stiffness(&s3).unwrap().val)));
-    got.push(("Shell3 strip mass", digest(&consistent(&s3).unwrap().val)));
+    got.push(("Shell3 strip stiffness", digest(&stiffness(&s3, None).unwrap().val)));
+    got.push(("Shell3 strip mass", digest(&consistent(&s3, None).unwrap().val)));
     got.push(("Shell3 strip frequencies", digest(&freqs(&s3))));
     let a3 = strip_shell(
         ElementKind::Shell3,
         BlockProperty::shell_with_membrane(THICK, Shell3Membrane::AndesOpt).unwrap(),
     );
-    got.push(("ANDES Shell3 strip stiffness", digest(&stiffness(&a3).unwrap().val)));
+    got.push((
+        "ANDES Shell3 strip stiffness",
+        digest(&stiffness(&a3, None).unwrap().val),
+    ));
     got.push(("ANDES Shell3 strip frequencies", digest(&freqs(&a3))));
     let s4 = strip_shell(ElementKind::Shell4, BlockProperty::shell(THICK).unwrap());
-    got.push(("Shell4 strip stiffness", digest(&stiffness(&s4).unwrap().val)));
+    got.push(("Shell4 strip stiffness", digest(&stiffness(&s4, None).unwrap().val)));
     got.push(("Shell4 strip frequencies", digest(&freqs(&s4))));
-    got.push(("Hex20 strip stiffness", digest(&stiffness(&strip_solid()).unwrap().val)));
+    got.push((
+        "Hex20 strip stiffness",
+        digest(&stiffness(&strip_solid(), None).unwrap().val),
+    ));
     let x: [Vec3; 3] = [surface(0.1, -0.01).0, surface(0.1, 0.004).0, surface(0.11, 0.004).0];
     let mat = steel();
     got.push((

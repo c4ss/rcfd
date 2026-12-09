@@ -1,12 +1,10 @@
-// Bulk field data in the packaged Studio (F-804; guardrails G2, G3 (P12), G10, G21): the page asks `window.studioData`
-// for every field of every snapshot of the ADR 0350 data set of 1e5 cells (raw and deflated, made afresh by the Rust
+// Bulk field data in the packaged Studio (P12): the page asks the data part of `window.studio`
+// for every field of every snapshot of the data set of 1e5 cells (raw and deflated, made afresh by the Rust
 // example `f447_bench gen`) by route R2 (`local`: the main process's worker reads `store.rts`) and route R1 (`service`:
 // the `data.*` methods of `f447_bench serve`, the same Service and serve_tcp as `rcfd serve` with data.* on), and every
 // value it receives equals the Rust reader's, bit for bit: SHA-256 of every field computed in the page against the
-// reference bytes, and the differing bits counted in the page (XOR and population count, as ADR 0350 did) for all
+// reference bytes, and the differing bits counted in the page (XOR and population count) for all
 // snapshots of `p`, with the negative control NC2. Also: the bridge's shape, the refusals, cancellation, a reload.
-//
-// Needs `f447_bench` (tests/support/f447.ts); without it these tests are skipped and say why.
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';
@@ -45,33 +43,18 @@ test.afterAll(async () => {
   if (root) rmSync(root, { recursive: true, force: true });
 });
 
-test('the data bridge is window.studioData with exactly its four functions, frozen; the shell bridge is unchanged', async () => {
-  const shape = await page.evaluate(() => {
-    const s = window.studioData as unknown as Record<string, unknown>;
-    return {
-      keys: Object.keys(s).sort(),
-      types: [...new Set(Object.values(s).map((v) => typeof v))],
-      frozen: Object.isFrozen(s),
-      studio: Object.keys(window.studio).sort(),
-      service: Object.keys(window.studioService).sort(),
-    };
-  });
-  expect(shape).toEqual({
-    keys: ['cancel', 'field', 'open', 'surface'],
-    types: ['function'],
-    frozen: true,
-    studio: ['app', 'runner', 'theme'], // F-818: the theme's two channels; G7 (2026-11-17): the runner setting's two
-    service: ['call', 'info', 'offState', 'onState', 'state', 'subscribe', 'unsubscribe'],
-  });
+test('the page has one bridge, window.studio, and the shell has no IPC handler', async () => {
+  const bridges = await page.evaluate(() => Object.keys(window).filter((k) => k.startsWith('studio')));
+  expect(bridges).toEqual(['studio']);
   const names = await app.evaluate(({ ipcMain }) => {
     const handlers = (ipcMain as unknown as { _invokeHandlers?: Map<string, unknown> })._invokeHandlers;
     return handlers ? [...handlers.keys()].filter((n) => !/^[A-Z0-9_]+$/.test(n)).sort() : null;
   });
-  expect(names).toEqual(['app.closeAnswer', 'app.info', 'app.ready', 'runner.keep.get', 'runner.keep.set', 'theme.get', 'theme.set']);
+  expect(names).toEqual([]);
 });
 
 test('open: both routes describe the same store', async () => {
-  const infos = await page.evaluate(async (list) => Promise.all(list.map((x) => window.studioData.open(x.store))), stores('1e5'));
+  const infos = await page.evaluate(async (list) => Promise.all(list.map((x) => window.studio.request('data.open', { store: x.store }).then((r) => (r.ok ? { ok: true as const, result: r.result.info } : r)))), stores('1e5'));
   for (const r of infos) expect(r.ok).toBe(true);
   const plain = infos.map((r) => (r.ok ? { ...r.result, route: '', path: '', index: null, lengthUnit: null } : null));
   // ADR 0738 P5: data.open names the stored mesh's length unit; store.rts does not, so the local reader says none
@@ -99,15 +82,15 @@ test('P12 in the renderer: every value of every field of the 1e5 box, by R2 and 
         out[name] = [];
         for (let i = 0; i < snapshots; i++) {
           for (const f of fields) {
-            const r = await window.studioData.field(store, i, f);
+            const r = await window.studio.request('data.field', { store, snapshot: i, field: f });
             if (!r.ok) {
               problems.push(`${name} ${i}-${f}: ${r.error.code} ${r.error.message}`);
-              out[name]!.push('');
+              out[name].push('');
               continue;
             }
             const v = r.result.values;
-            if (!(v instanceof Float32Array) || r.result.snapshot !== i || r.result.field !== f) problems.push(`${name} ${i}-${f}: not a Float32Array of that field`);
-            out[name]!.push(hex(await crypto.subtle.digest('SHA-256', v)));
+            if (!(v instanceof ArrayBuffer) || r.result.snapshot !== i || r.result.field !== f) problems.push(`${name} ${i}-${f}: not the bytes of that field`);
+            out[name].push(hex(await crypto.subtle.digest('SHA-256', v)));
           }
         }
       }
@@ -151,9 +134,9 @@ test('P12 counted in bits in the renderer for every snapshot of p (both routes, 
       let nc2 = 0;
       for (const { store } of list) {
         for (let i = 0; i < ref.length; i++) {
-          const got = await window.studioData.field(store, i, 'p');
+          const got = await window.studio.request('data.field', { store, snapshot: i, field: 'p' });
           if (!got.ok) return { error: got.error.message };
-          const v = new Uint32Array(got.result.values.buffer);
+          const v = new Uint32Array(got.result.values);
           bits += popcount(v, ref[i]!);
           values += v.length;
           if (i === 3) {
@@ -169,30 +152,31 @@ test('P12 counted in bits in the renderer for every snapshot of p (both routes, 
     },
     { list: stores('1e5'), refs },
   );
-  expect(r).toMatchObject({ bits: 0, values: 4 * SNAPSHOTS * 100_000 });
+  expect(r).toMatchObject({ bits: 0, values: stores('1e5').length * SNAPSHOTS * 100_000 });
   expect((r as { nc2: number }).nc2).toBeGreaterThan(0);
 });
 
 test('the surface: R2 and R1 give the page the same bits (the Rust triangulation)', async () => {
   const r = await page.evaluate(async (list) => {
-    const all = await Promise.all(list.map((x) => window.studioData.surface(x.store)));
+    const all = await Promise.all(list.map((x) => window.studio.request('data.surface', { store: x.store })));
     const bad = all.find((x) => !x.ok);
     if (bad && !bad.ok) return { error: bad.error.message };
-    const s = all.map((x) => (x.ok ? x.result : null)!);
+    const wire = all.map((x) => (x.ok ? x.result : null)!);
+    const s = wire.map((x) => ({ points: new Float32Array(x.points), triangles: new Uint32Array(x.triangles), cells: new Uint32Array(x.cells) }));
     const same = (a: ArrayBufferView, b: ArrayBufferView) => {
       const x = new Uint8Array(a.buffer, a.byteOffset, a.byteLength);
       const y = new Uint8Array(b.buffer, b.byteOffset, b.byteLength);
       return x.length === y.length && x.every((v, i) => v === y[i]);
     };
     return {
-      types: s.map((x) => [x.points.constructor.name, x.triangles.constructor.name, x.cells.constructor.name]),
+      types: wire.map((x) => [x.points.constructor.name, x.triangles.constructor.name, x.cells.constructor.name]),
       sizes: s.map((x) => [x.points.length, x.triangles.length, x.cells.length]),
       same: s.slice(1).map((x) => same(x.points, s[0]!.points) && same(x.triangles, s[0]!.triangles) && same(x.cells, s[0]!.cells)),
     };
   }, stores('1e5'));
   expect(r).toMatchObject({ same: [true, true, true] });
   const ok = r as { types: string[][]; sizes: number[][] };
-  for (const t of ok.types) expect(t).toEqual(['Float32Array', 'Uint32Array', 'Uint32Array']);
+  for (const t of ok.types) expect(t).toEqual(['ArrayBuffer', 'ArrayBuffer', 'ArrayBuffer']);
   // the box of 50 x 50 x 40 cells: 2 (50*50 + 50*40 + 50*40) boundary quadrilaterals, two triangles each
   const quads = 2 * (50 * 50 + 50 * 40 + 50 * 40);
   expect(ok.sizes[0]).toEqual([3 * (51 * 51 * 2 + 51 * 39 * 2 + 49 * 39 * 2), 3 * 2 * quads, 2 * quads]);
@@ -202,9 +186,10 @@ test('refusals: a route or argument out of shape, a local path outside the data 
   const outside = path.join(os.tmpdir(), 'not-a-root', 'fields');
   const r = await page.evaluate(
     async ({ outside, rootStore }) => {
-      const d = window.studioData as unknown as {
-        open(s: unknown, o?: unknown): Promise<{ ok: boolean; error?: { code: unknown; message: string } }>;
-        field(s: unknown, i: unknown, f: unknown, o?: unknown): Promise<{ ok: boolean; error?: { code: unknown; message: string } }>;
+      type R = Promise<{ ok: boolean; error?: { code: unknown; message: string } }>;
+      const d = {
+        open: (store: unknown, o?: object): R => window.studio.request('data.open', { store, ...o } as never),
+        field: (store: unknown, snapshot: unknown, field: unknown, o?: object): R => window.studio.request('data.field', { store, snapshot, field, ...o } as never),
       };
       const code = (x: { ok: boolean; error?: { code: unknown } }) => (x.ok ? 'ok' : x.error!.code);
       return {
@@ -246,16 +231,16 @@ test('refusals: a route or argument out of shape, a local path outside the data 
 
 test('cancel(tag): waiting loads answer cancelled at once (G21), the others still arrive', async () => {
   const r = await page.evaluate(async (store) => {
-    const loads = Array.from({ length: 8 }, (_, i) => window.studioData.field(store, i, 'p', { tag: 'scrub' }));
-    const keep = window.studioData.field(store, 19, 'uz', { tag: 7 });
-    const c = await window.studioData.cancel('scrub');
+    const loads = Array.from({ length: 8 }, (_, i) => window.studio.request('data.field', { store, snapshot: i, field: 'p', tag: 'scrub' }));
+    const keep = window.studio.request('data.field', { store, snapshot: 19, field: 'uz', tag: 7 });
+    const c = await window.studio.request('data.cancel', { tag: 'scrub' });
     const done = await Promise.all(loads);
     const k = await keep;
     return {
-      cancelled: c.ok ? c.result : -1,
+      cancelled: c.ok ? c.result.cancelled : -1,
       codes: done.map((x) => (x.ok ? 'ok' : x.error.code)),
-      keep: k.ok ? k.result.values.length : k.error.code,
-      after: await window.studioData.cancel('scrub'),
+      keep: k.ok ? k.result.values.byteLength / 4 : k.error.code,
+      after: await window.studio.request('data.cancel', { tag: 'scrub' }),
     };
   }, stores('1e5')[0]!.store);
   // the first load may already be done before the cancel arrives; every one not done answers cancelled
@@ -263,7 +248,7 @@ test('cancel(tag): waiting loads answer cancelled at once (G21), the others stil
   expect(r.codes.filter((c) => c === 'cancelled').length).toBe(r.cancelled);
   expect(r.codes.every((c) => c === 'ok' || c === 'cancelled')).toBe(true);
   expect(r.keep).toBe(100_000);
-  expect(r.after).toEqual({ ok: true, result: 0 });
+  expect(r.after).toEqual({ ok: true, result: { kind: 'cancel', cancelled: 0 } });
 });
 
 test('after a reload the page gets a new data port it never sees, and the loads work as before', async () => {
@@ -275,9 +260,9 @@ test('after a reload the page gets a new data port it never sees, and the loads 
   await page.reload();
   await page.waitForFunction(() => document.querySelector('h1')?.textContent === 'No project open');
   const r = await page.evaluate(async (store) => {
-    const f = await window.studioData.field(store, 0, 'p');
+    const f = await window.studio.request('data.field', { store, snapshot: 0, field: 'p' });
     await new Promise((done) => setTimeout(done, 200));
-    return { ok: f.ok, n: f.ok ? f.result.values.length : 0, ports: (window as unknown as { __portsSeen: number }).__portsSeen };
+    return { ok: f.ok, n: f.ok ? f.result.values.byteLength / 4 : 0, ports: (window as unknown as { __portsSeen: number }).__portsSeen };
   }, stores('tiny')[1]!.store);
   expect(r).toEqual({ ok: true, n: 120, ports: 0 });
 });

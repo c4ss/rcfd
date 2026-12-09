@@ -3,7 +3,7 @@
 //! was written.
 //!
 //! P: mesh K (ADR 0016) reaches 25 degrees of non-orthogonality. P-lib: on the closed box K the flux correction with the options
-//! (`corrected_flux_opt`) carries the face flux of the pressure operator assembled with the same options (`laplacian_opt`), per
+//! (`corrected_flux`) carries the face flux of the pressure operator assembled with the same options (`laplacian_opt`), per
 //! cell to 1e-12 of the cell's flux scale. P-lib-T: the flux correction without the options misses that identity for every set
 //! that changes internal faces. P-lib-D: `None` and `Some(GradientOptions::default())` give the bits of the existing functions.
 //! P-lib-B (reported, Q3): with a fixed-pressure patch, the identity on the cells beside it and on the others.
@@ -11,88 +11,17 @@
 use rcfd_core::vec3::Vec3;
 use rcfd_fv::bc::FixedValue;
 use rcfd_fv::convection::face_flux;
-use rcfd_fv::diffusion::{laplacian_opt, BoundaryGradient, GradientOptions};
-use rcfd_fv::gradient::{least_squares, Limiter};
+use rcfd_fv::diffusion::{laplacian_opt, GradientOptions};
+use rcfd_fv::gradient::least_squares;
 use rcfd_fv::pressure::{
-    boundary_values_pbc, corrected_flux_opt, corrected_flux_with, divergence, pressure_bc, solve_pressure_parts,
-    solve_pressure_parts_opt, PressureBc, PressureControls,
+    boundary_values_pbc, corrected_flux, divergence, pressure_bc, solve_pressure, NonOrthFlux, PressureBc,
+    PressureControls, PressureTerms,
 };
 use rcfd_fv::{FvGeometry, ScalarField, VectorField, ZeroGradient};
 use rcfd_linalg::{LinearOptions, SolveControl};
-use rcfd_mesh::gen::{box_mesh, warp, Grading};
 use std::sync::Arc;
-
-/// P-lib limit, relative to the flux scale `S`.
-const IDENTITY: f64 = 1e-12;
-/// P-lib-T limit: the smallest miss of the flux without the options.
-const TEETH: f64 = 1e-9;
-
-/// ADR 0016 mesh K at `n`: `x' = x + 0.7 y + 0.3 z`, `y' = y + 0.3 z`.
-fn mesh_k(n: usize) -> Arc<FvGeometry> {
-    let m = warp(&box_mesh([n; 3], [1.0; 3], [Grading::Uniform; 3]).unwrap(), |p| {
-        [p[0] + 0.7 * p[1] + 0.3 * p[2], p[1] + 0.3 * p[2], p[2]]
-    })
-    .unwrap();
-    Arc::new(FvGeometry::new(Arc::new(m)).unwrap())
-}
-
-/// ADR 0190's option sets O1 to O6 and C2.
-fn sets() -> Vec<(&'static str, GradientOptions)> {
-    let d = GradientOptions::default();
-    let venk = |k| Some(Limiter::Venkatakrishnan(k));
-    vec![
-        (
-            "O1",
-            GradientOptions {
-                face_correction: true,
-                ..d
-            },
-        ),
-        (
-            "O2",
-            GradientOptions {
-                boundary: BoundaryGradient::Corrected,
-                ..d
-            },
-        ),
-        (
-            "O3",
-            GradientOptions {
-                boundary: BoundaryGradient::Dropped,
-                ..d
-            },
-        ),
-        (
-            "O4",
-            GradientOptions {
-                secondary_limiter: Some(Limiter::BarthJespersen),
-                ..d
-            },
-        ),
-        (
-            "O5",
-            GradientOptions {
-                secondary_limiter: venk(5.0),
-                ..d
-            },
-        ),
-        (
-            "O6",
-            GradientOptions {
-                secondary_limiter: venk(0.5),
-                ..d
-            },
-        ),
-        (
-            "C2",
-            GradientOptions {
-                face_correction: true,
-                secondary_limiter: venk(5.0),
-                boundary: BoundaryGradient::Corrected,
-            },
-        ),
-    ]
-}
+mod fluxopt_common;
+use fluxopt_common::*;
 
 /// The set-up K (closed box, every face Neumann for the pressure) or K-B (`xmax` also at a fixed pressure 0): the pressure
 /// conditions, the cell pressures and the face diffusivity.
@@ -101,11 +30,10 @@ fn setup(geom: &Arc<FvGeometry>, open_xmax: bool) -> (PressureBc, Vec<f64>, Vec<
     let mut p = ScalarField::uniform("p", geom, 0.0);
     for patch in geom.mesh.patches() {
         if open_xmax && patch.name == "xmax" {
-            u.set_bc(geom, &patch.name, Box::new(ZeroGradient)).unwrap();
-            p.set_bc(geom, &patch.name, Box::new(FixedValue::scalar(0.0))).unwrap();
+            u.set_bc(geom, &patch.name, ZeroGradient).unwrap();
+            p.set_bc(geom, &patch.name, FixedValue::scalar(0.0)).unwrap();
         } else {
-            u.set_bc(geom, &patch.name, Box::new(FixedValue::vector([0.0; 3])))
-                .unwrap();
+            u.set_bc(geom, &patch.name, FixedValue::vector([0.0; 3])).unwrap();
         }
     }
     let pbc = pressure_bc(geom, &u, &p);
@@ -127,7 +55,7 @@ fn setup(geom: &Arc<FvGeometry>, open_xmax: bool) -> (PressureBc, Vec<f64>, Vec<
 }
 
 /// Per cell `abs(div(phi)_c - ((A p)_c - b_c))` with `(A, b)` the pressure operator with `op` and `phi` the flux correction
-/// (`phi_hby_a = 0`, `ub = 0`) with `flux` (`None`: `corrected_flux_with`, no options; `Some(o)`: `corrected_flux_opt` with
+/// (`phi_hby_a = 0`, `ub = 0`) with `flux` (`None`: `corrected_flux`, no options; `Some(o)`: `corrected_flux` with
 /// `o`); returns the per-cell misses and the flux scale `S` of that flux.
 fn identity(
     geom: &FvGeometry,
@@ -144,8 +72,17 @@ fn identity(
     let zero_f = vec![0.0; geom.mesh.n_faces()];
     let zero_ub: Vec<Vec3> = vec![[0.0; 3]; geom.mesh.n_boundary_faces()];
     let phi = match flux {
-        None => corrected_flux_with(geom, gamma, pbc, &zero_f, pv, &zero_ub, Some(&grad)),
-        Some(o) => corrected_flux_opt(geom, gamma, pbc, &zero_f, pv, &zero_ub, Some(&grad), o),
+        None => corrected_flux(
+            geom,
+            gamma,
+            pbc,
+            &zero_f,
+            pv,
+            &zero_ub,
+            NonOrthFlux::Gradient(&grad),
+            None,
+        ),
+        Some(o) => corrected_flux(geom, gamma, pbc, &zero_f, pv, &zero_ub, NonOrthFlux::Gradient(&grad), o),
     };
     let div = divergence(geom, &phi);
     let mesh = &geom.mesh;
@@ -231,12 +168,30 @@ fn p_lib_d_no_options_and_default_options_change_no_bit() {
         .collect();
     let phi_hby_a = face_flux(&geom, &uc, &zero_ub);
     let bits = |a: &[f64], b: &[f64]| a.iter().zip(b).filter(|(x, y)| x.to_bits() != y.to_bits()).count();
-    let base = corrected_flux_with(&geom, &gamma, &pbc, &phi_hby_a, &pv, &zero_ub, Some(&grad));
+    let base = corrected_flux(
+        &geom,
+        &gamma,
+        &pbc,
+        &phi_hby_a,
+        &pv,
+        &zero_ub,
+        NonOrthFlux::Gradient(&grad),
+        None,
+    );
     for (label, o) in [("None", None), ("default", Some(GradientOptions::default()))] {
-        let f = corrected_flux_opt(&geom, &gamma, &pbc, &phi_hby_a, &pv, &zero_ub, Some(&grad), o);
+        let f = corrected_flux(
+            &geom,
+            &gamma,
+            &pbc,
+            &phi_hby_a,
+            &pv,
+            &zero_ub,
+            NonOrthFlux::Gradient(&grad),
+            o,
+        );
         let n = bits(&base, &f);
         println!(
-            "P-lib-D corrected_flux_opt {label}: {n} of {} faces differ in a bit (limit 0)",
+            "P-lib-D corrected_flux {label}: {n} of {} faces differ in a bit (limit 0)",
             f.len()
         );
         assert_eq!(n, 0, "P-lib-D flux {label}");
@@ -253,10 +208,21 @@ fn p_lib_d_no_options_and_default_options_change_no_bit() {
         linear: LinearOptions::default(),
     };
     let mut p0 = vec![0.0; geom.n_cells()];
-    let (r0, _, _) = solve_pressure_parts(&geom, &gamma, &pbc, &phi_hby_a, &mut p0, &ctl, false);
+    let (r0, _, _) = solve_pressure(&geom, &gamma, &pbc, &phi_hby_a, &mut p0, &ctl, PressureTerms::default());
     for (label, o) in [("None", None), ("default", Some(GradientOptions::default()))] {
         let mut p1 = vec![0.0; geom.n_cells()];
-        let (r1, _, _) = solve_pressure_parts_opt(&geom, &gamma, &pbc, &phi_hby_a, &mut p1, &ctl, false, None, o);
+        let (r1, _, _) = solve_pressure(
+            &geom,
+            &gamma,
+            &pbc,
+            &phi_hby_a,
+            &mut p1,
+            &ctl,
+            PressureTerms {
+                opts: o,
+                ..Default::default()
+            },
+        );
         let n = bits(&p0, &p1);
         println!(
             "P-lib-D solve_pressure_parts_opt {label}: {n} of {} cells differ in a bit (limit 0); residuals {r0:e} {r1:e}",
@@ -268,7 +234,11 @@ fn p_lib_d_no_options_and_default_options_change_no_bit() {
     // control: C2 changes the solve, so the bit comparisons above can fail
     let (_, c2) = sets().pop().unwrap();
     let mut p2 = vec![0.0; geom.n_cells()];
-    solve_pressure_parts_opt(&geom, &gamma, &pbc, &phi_hby_a, &mut p2, &ctl, false, None, Some(c2));
+    let terms = PressureTerms {
+        opts: Some(c2),
+        ..Default::default()
+    };
+    solve_pressure(&geom, &gamma, &pbc, &phi_hby_a, &mut p2, &ctl, terms);
     let d = p0.iter().zip(&p2).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max);
     println!("P-lib-D control: C2 moves the pressure by {d:.3e}");
     assert!(d > 0.0, "P-lib-D control");

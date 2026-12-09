@@ -1,10 +1,10 @@
-// Comparing two runs in the run workspace (F-815; ADR 0801, addendum F-815; guardrails G2, G3, G6, G8, G16, G21, G22):
+// Comparing two runs in the run workspace:
 // the selected run (the baseline, A) and a compared run (B) at the same time (C1), side by side in one colour range
 // with one legend (C4), or the difference B - A where the meshes match (C2, C3) and a short refusal in words where they
 // do not. The scrubber of the time panel drives both: B's snapshot is found from A's stop, never interpolated.
 //
-// The Quiet Rule (G22): at rest the controls are pictograms whose names are their accessible names and tooltips; the
-// two views carry no words of their own beyond F-808's caption and readout. Visible words appear only for an exception:
+// The Quiet Rule: at rest the controls are pictograms whose names are their accessible names and tooltips; the
+// two views carry no words of their own beyond's caption and readout. Visible words appear only for an exception:
 // no snapshot at that time, no common time, no difference (the meshes differ), a field that cannot be read.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Focusable, ToggleButton, ToggleButtonGroup, TooltipTrigger } from 'react-aria-components';
@@ -22,6 +22,7 @@ import { Select, StatePictogram, Tooltip } from '../ui/index.js';
 import { runComparison } from './door.js';
 import { COMPARE_ICON, COMPARE_NAME, type CompareMode } from './compare-model.js';
 import './compare.css';
+import { lifetime } from '../../shared/lifetime.js';
 
 export type { CompareMode } from './compare-model.js';
 
@@ -118,7 +119,7 @@ export function CompareControls({
 }
 
 /** C1: B's snapshot at A's snapshot `aSnapshot`; null while either store is not read. */
-export function useCounterpart(a: StoreInfo | null, aSteady: boolean | null, aSnapshot: number | null, b: StoreInfo | null, bSteady: boolean | null): Counterpart | null {
+function useCounterpart(a: StoreInfo | null, aSteady: boolean | null, aSnapshot: number | null, b: StoreInfo | null, bSteady: boolean | null): Counterpart | null {
   return useMemo(() => {
     if (!a || !b || aSnapshot === null) return null;
     const at = a.snapshots[aSnapshot];
@@ -127,7 +128,7 @@ export function useCounterpart(a: StoreInfo | null, aSteady: boolean | null, aSn
   }, [a, aSteady, aSnapshot, b, bSteady]);
 }
 
-/** A short exception in a view's place: a pictogram and its words (G22: shown because it is an exception). */
+/** A short exception in a view's place: a pictogram and its words. */
 function Refusal({ words, view }: { words: string; view: string }) {
   return (
     <div className="cmp-refusal" role="status" data-view={view} data-refusal="" data-words="exception">
@@ -137,7 +138,7 @@ function Refusal({ words, view }: { words: string; view: string }) {
   );
 }
 
-export interface CompareFieldsProps {
+interface CompareFieldsProps {
   readonly mode: CompareMode;
   readonly a: { readonly row: RunRow; readonly ref: StoreRef; readonly info: StoreInfo };
   readonly b: { readonly row: RunRow; readonly ref: StoreRef | null; readonly info: StoreInfo | null; readonly error: string | null };
@@ -150,35 +151,65 @@ export interface CompareFieldsProps {
   readonly onDrawn: (snapshot: number) => void;
 }
 
-/** The fields of a comparison: side by side in one range, or the difference, at the same time (C1 to C4). */
-export function CompareFields({ mode, a, b, field, snapshot, reopenA, reopenB, onDrawn }: CompareFieldsProps) {
-  const c = useCounterpart(a.info, a.row.detail?.steady ?? null, snapshot, b.info, b.row.detail?.steady ?? null);
-  const unit = a.info.fields.find((f) => f.name === field)?.unit ?? '';
-  const bHas = b.info?.fields.some((f) => f.name === field && f.location === 'cell') ?? false;
-  const bSnapshot = c?.kind === 'match' ? c.snapshot : null;
-  const bWords =
-    b.error !== null
-      ? `No stored field: ${b.error}`
-      : !b.info
-        ? null
-        : b.info.snapshots.length === 0
-          ? 'No snapshot stored yet'
-          : !bHas
-            ? `No field ${field}`
-            : c && c.kind !== 'match'
-              ? counterpartWords(c)
-              : null;
+/** Why B shows no field at A's stop, in words; null when it shows one (or is still read). */
+function bWordsOf(b: CompareFieldsProps['b'], field: string, c: Counterpart | null): string | null {
+  if (b.error !== null) return `No stored field: ${b.error}`;
+  if (!b.info) return null;
+  if (b.info.snapshots.length === 0) return 'No snapshot stored yet';
+  if (!b.info.fields.some((f) => f.name === field && f.location === 'cell')) return `No field ${field}`;
+  return c && c.kind !== 'match' ? counterpartWords(c) : null;
+}
 
-  // C4: each view's own range, as it reports it in the render that shows its values; one range from both
-  const [spans, setSpans] = useState<{ a: Span | null; b: Span | null; bRun: string }>({ a: null, b: null, bRun: b.row.id });
-  const own = spans.bRun === b.row.id ? spans : { a: spans.a, b: null, bRun: b.row.id };
-  const bShown = bWords === null && bSnapshot !== null && b.ref !== null && b.info !== null;
+/** Why there is no difference B - A, in words; null when there is one. */
+function refusalOf(a: StoreInfo, b: StoreInfo | null, field: string, bWords: string | null): string | null {
+  const mesh = b ? meshMatch(a, b) : null;
+  if (mesh && !mesh.ok) return `No difference: ${mesh.reason}`;
+  if (bWords !== null) return bWords;
+  const fit = b ? fieldsMatch(field, a.fields.find((f) => f.name === field), b.fields.find((f) => f.name === field), a.nCells) : null;
+  return fit && !fit.ok ? `No difference: ${fit.reason}` : null;
+}
+
+/** C4: each view's own range, as it reports it in the render that shows its values; one range from both. */
+function useOneRange(bRun: string, bShown: boolean) {
+  const [spans, setSpans] = useState<{ a: Span | null; b: Span | null; bRun: string }>({ a: null, b: null, bRun });
+  const own = spans.bRun === bRun ? spans : { a: spans.a, b: null, bRun };
   const union = unionSpan(own.a, bShown ? own.b : null);
   const range = useMemo(() => (union ? colourRange(union.lo, union.hi) : undefined), [union?.lo, union?.hi]);
   const onShownA = useCallback((s: { lo: number; hi: number }) => setSpans((p) => ({ ...p, a: { lo: s.lo, hi: s.hi } })), []);
-  const bRun = b.row.id;
   const onShownB = useCallback((s: { lo: number; hi: number }) => setSpans((p) => ({ a: p.a, b: { lo: s.lo, hi: s.hi }, bRun })), [bRun]);
+  return { range, onShownA, onShownB };
+}
+
+/** The fields of a comparison: side by side in one range, or the difference, at the same time (C1 to C4). */
+export function CompareFields(props: CompareFieldsProps) {
+  const { mode, a, b, field, snapshot, onDrawn } = props;
+  const c = useCounterpart(a.info, a.row.detail?.steady ?? null, snapshot, b.info, b.row.detail?.steady ?? null);
+  const bSnapshot = c?.kind === 'match' ? c.snapshot : null;
+  const bWords = bWordsOf(b, field, c);
+  if (mode === 'difference') {
+    const refusal = refusalOf(a.info, b.info, field, bWords);
+    return (
+      <div className="cmp cmp--difference" data-mode="difference" data-a-snapshot={snapshot} data-b-snapshot={bSnapshot ?? undefined}>
+        {refusal !== null ? (
+          <Refusal words={refusal} view="difference" />
+        ) : b.ref && bSnapshot !== null ? (
+          <DifferenceView a={a} bRef={b.ref} bRow={b.row} bSnapshot={bSnapshot} bOf={b.info?.snapshots.length ?? 0} field={field} snapshot={snapshot} reopen={props.reopenA} onDrawn={onDrawn} />
+        ) : (
+          <p className="cmp-reading" role="status">
+            Reading the stored fields of {b.row.id}…
+          </p>
+        )}
+      </div>
+    );
+  }
+  return <SideBySide {...props} bSnapshot={bSnapshot} bWords={bWords} />;
+}
+
+function SideBySide({ a, b, field, snapshot, reopenA, reopenB, onDrawn, bSnapshot, bWords }: CompareFieldsProps & { bSnapshot: number | null; bWords: string | null }) {
+  const bShown = bWords === null && bSnapshot !== null && b.ref !== null && b.info !== null;
+  const { range, onShownA, onShownB } = useOneRange(b.row.id, bShown);
   const lut = useMemo(lutBytes, []);
+  const unit = a.info.fields.find((f) => f.name === field)?.unit ?? '';
 
   // Play waits until both views have drawn the stop (or B says why it has nothing)
   const drawn = useRef<{ a: number | null; b: string | null }>({ a: null, b: null });
@@ -193,46 +224,9 @@ export function CompareFields({ mode, a, b, field, snapshot, reopenA, reopenB, o
     }
   }, [bShown, bWords, bKey, report]);
 
-  // ADR 0795: the one legend's ticks, named by both views
-  const legendFact = (t: Tick): ProvenanceSubject | null => {
-    const at = a.info.snapshots[snapshot];
-    if (!at) return null;
-    const of = a.info.snapshots.length;
-    return {
-      kind: 'number',
-      source: legendTick({
-        ...t,
-        run: a.row.id,
-        quantity: field,
-        unit,
-        range: bShown && b.info && bSnapshot !== null ? { kind: 'shared', other: b.row.id, snapshot: bSnapshot, of: b.info.snapshots.length } : { kind: 'snapshot' },
-        snapshot,
-        of,
-        step: at.step,
-        time: at.time ?? null,
-      }),
-    };
-  };
-  const aTitle = a.row.id;
-  if (mode === 'difference') {
-    const mesh = b.info ? meshMatch(a.info, b.info) : null;
-    const fit = b.info ? fieldsMatch(field, a.info.fields.find((f) => f.name === field), b.info.fields.find((f) => f.name === field), a.info.nCells) : null;
-    const refusal =
-      mesh && !mesh.ok ? `No difference: ${mesh.reason}` : bWords !== null ? bWords : fit && !fit.ok ? `No difference: ${fit.reason}` : null;
-    return (
-      <div className="cmp cmp--difference" data-mode="difference" data-a-snapshot={snapshot} data-b-snapshot={bSnapshot ?? undefined}>
-        {refusal !== null ? (
-          <Refusal words={refusal} view="difference" />
-        ) : b.ref && bSnapshot !== null ? (
-          <DifferenceView a={a} bRef={b.ref} bRow={b.row} bSnapshot={bSnapshot} bOf={b.info?.snapshots.length ?? 0} field={field} snapshot={snapshot} reopen={reopenA} onDrawn={onDrawn} />
-        ) : (
-          <p className="cmp-reading" role="status">
-            Reading the stored fields of {b.row.id}…
-          </p>
-        )}
-      </div>
-    );
-  }
+  // the one legend's ticks, named by both views
+  const legendFact = (t: Tick) => sideLegendFact(t, { a, field, unit, snapshot, other: bShown ? { run: b.row.id, snapshot: bSnapshot, of: b.info.snapshots.length } : null });
+
   return (
     <div className="cmp cmp--side" onClick={openMember} data-mode="side" data-a-snapshot={snapshot} data-b-snapshot={bSnapshot ?? undefined} data-range={range ? `${range.lo} ${range.hi}` : undefined}>
       <div className="cmp-views">
@@ -242,11 +236,7 @@ export function CompareFields({ mode, a, b, field, snapshot, reopenA, reopenB, o
             snapshot={snapshot}
             field={field}
             reopen={reopenA}
-            legend={false}
-            range={range}
-            onShown={onShownA}
-            names={tickKeys('cmp')}
-            title={aTitle}
+            mode={{ kind: 'side', title: a.row.id, range, onShown: onShownA, names: tickKeys('cmp') }}
             onDrawn={(s) => {
               drawn.current.a = s;
               report();
@@ -257,15 +247,11 @@ export function CompareFields({ mode, a, b, field, snapshot, reopenA, reopenB, o
           {bShown ? (
             <FieldViewport
               key={b.row.id}
-              store={b.ref!}
+              store={b.ref}
               snapshot={bSnapshot}
               field={field}
               reopen={reopenB}
-              legend={false}
-              range={range}
-              onShown={onShownB}
-              names={tickKeys('cmp')}
-              title={b.row.id}
+              mode={{ kind: 'side', title: b.row.id, range, onShown: onShownB, names: tickKeys('cmp') }}
               onDrawn={(s) => {
                 drawn.current.b = `${b.row.id}/${s}`;
                 report();
@@ -283,6 +269,29 @@ export function CompareFields({ mode, a, b, field, snapshot, reopenA, reopenB, o
       <div className="cmp-legend">{range && <Legend lut={lut} quantity={field} unit={unit} lo={range.lo} hi={range.hi} provenance={{ prefix: 'cmp', of: legendFact }} />}</div>
     </div>
   );
+}
+
+/** A tick of the one legend of two views side by side: its range is of both runs when B is shown. */
+function sideLegendFact(
+  t: Tick,
+  o: { a: CompareFieldsProps['a']; field: string; unit: string; snapshot: number; other: { run: string; snapshot: number; of: number } | null },
+): ProvenanceSubject | null {
+  const at = o.a.info.snapshots[o.snapshot];
+  if (!at) return null;
+  return {
+    kind: 'number',
+    source: legendTick({
+      ...t,
+      run: o.a.row.id,
+      quantity: o.field,
+      unit: o.unit,
+      range: o.other ? { kind: 'shared', other: o.other.run, snapshot: o.other.snapshot, of: o.other.of } : { kind: 'snapshot' },
+      snapshot: o.snapshot,
+      of: o.a.info.snapshots.length,
+      step: at.step,
+      time: at.time,
+    }),
+  };
 }
 
 /** The difference B - A on A's surface: C3's values from the reader's worker, drawn as f32 with their own range. */
@@ -322,12 +331,7 @@ function DifferenceView({
         snapshot={snapshot}
         field={field}
         reopen={reopen}
-        load={load}
-        loadKey={`${bRow.id}/${bSnapshot}`}
-        quantity={`Δ${field}`}
-        title={`${bRow.id} − ${a.row.id}`}
-        difference={{ run: bRow.id, snapshot: bSnapshot, of: bOf, baseline: a.row.id }}
-        derived={false}
+        mode={{ kind: 'difference', load, loadKey: `${bRow.id}/${bSnapshot}`, quantity: `Δ${field}`, title: `${bRow.id} − ${a.row.id}`, of: { run: bRow.id, snapshot: bSnapshot, of: bOf, baseline: a.row.id } }}
         onDrawn={onDrawn}
       />
     </div>
@@ -341,12 +345,12 @@ export function useComparison(a: RunRow | null, b: RunRow | null): { comparison:
   const live = a && b ? `${a.state}/${a.step}/${b.state}/${b.step}` : '';
   useEffect(() => {
     if (!a || !b) return;
-    let alive = true;
+    const life = lifetime();
     void runComparison(a.id, b.id).then((r) => {
-      if (alive) setGot({ key, comparison: r.ok ? r.result : null, error: r.ok ? null : r.error.message });
+      if (life.alive()) setGot({ key, comparison: r.ok ? r.result : null, error: r.ok ? null : r.error.message });
     });
     return () => {
-      alive = false;
+      life.end();
     };
     // the runs are named by `key`; `live` changes with their state and step
   }, [key, live]);

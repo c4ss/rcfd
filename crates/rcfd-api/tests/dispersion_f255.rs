@@ -126,7 +126,7 @@ const R9: u64 = 0x9897_7560_c22d_623c;
 /// only.
 #[test]
 fn d2_dispersion_case_settings_hash_matches_the_base_record() {
-    let h = parse(TC_CASE).tree.content_hash();
+    let h = parse(TC_CASE).tree().content_hash();
     println!("R8 {h:016x}");
     if std::env::var("RCFD_F255_RECORD").as_deref() == Ok("1") {
         return;
@@ -154,11 +154,11 @@ fn d3_dispersion_run_outputs_match_the_base_record() {
 
 use rcfd_api::case::Diagnostic;
 use rcfd_api::{particle_run, particles};
-use rcfd_particles::{
+use rcfd_fv::particles::{
     drw_msd, taylor_msd, Dispersion, DragLaw, Flow, InjKind, InjectorSpec, Interp, Options, Scheme, SizeDist, State,
     Tracker, VelMode, WallAction,
 };
-use rcfd_turb::sst::BETA_STAR;
+use rcfd_fv::turb::sst::BETA_STAR;
 
 const X0: [f64; 3] = [200.0, 200.0, 200.0];
 /// Viscosity of the carrier, `rho nu`, as `flow_data` forms it.
@@ -651,7 +651,10 @@ fn ct8_two_way_refresh_uses_the_old_level() {
 #[test]
 fn d2_written_default_keeps_the_hash() {
     let explicit = with_table(TC_CASE, FROM_MODEL_OFF);
-    let (a, b) = (parse(TC_CASE).tree.content_hash(), parse(&explicit).tree.content_hash());
+    let (a, b) = (
+        parse(TC_CASE).tree().content_hash(),
+        parse(&explicit).tree().content_hash(),
+    );
     println!("D2 TC {a:016x}, TC with the table off {b:016x}");
     assert_eq!(a, R8, "D2 TC");
     assert_eq!(b, R8, "D2 TC with the default written");

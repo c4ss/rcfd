@@ -1,14 +1,12 @@
-//! Elastic properties against temperature from tables. Declared by ADR 0440 (F-408, the scaffold of ADR 0311); filled by ADR 0312 (F-409).
+//! Elastic properties against temperature from tables.
 //!
-//! ADR 0452 (F-409) D2: the columns of a [`Material::Tabulated`] (named properties of its isotropic or orthotropic base),
-//! piecewise-linear interpolation inside the table (a temperature outside it is refused, nothing is extrapolated), and the
-//! thermal strain as the integral of the tabulated expansion coefficient from the reference temperature (F9).
+//! The columns of a [`Material::Tabulated`] (named properties of its isotropic or orthotropic base), piecewise-linear
+//! interpolation inside the table (a temperature outside it is refused, nothing is extrapolated), and the thermal
+//! strain as the integral of the tabulated expansion coefficient from the reference temperature (F9).
 
+use crate::error::invalid;
 use crate::error::{FemError, Result};
 use crate::model::Material;
-
-/// The work package that fills this module; `None` once it has landed.
-pub const PENDING: Option<&'static str> = None;
 
 /// The column names of a table on an isotropic base.
 pub const ISOTROPIC_COLUMNS: [&str; 3] = ["e", "nu", "expansion"];
@@ -30,14 +28,14 @@ pub const ORTHOTROPIC_COLUMNS: [&str; 12] = [
 ];
 
 fn outside(t: f64, temperatures: &[f64]) -> FemError {
-    FemError::InvalidValue {
-        key: "temperature",
-        reason: format!(
+    invalid(
+        "temperature",
+        format!(
             "temperature {t:.6} K is outside the table [{:.6}, {:.6}] K",
             temperatures[0],
             temperatures[temperatures.len() - 1]
         ),
-    }
+    )
 }
 
 fn segment(temperatures: &[f64], t: f64) -> Result<usize> {
@@ -90,7 +88,12 @@ fn parts(material: &Material) -> Option<Parts<'_>> {
             temperatures,
             columns,
         } => Some((base, temperatures, columns)),
-        _ => None,
+        Material::IsotropicElastic { .. }
+        | Material::Orthotropic { .. }
+        | Material::Viscoelastic { .. }
+        | Material::Creep { .. }
+        | Material::J2 { .. }
+        | Material::Hyperelastic { .. } => None,
     }
 }
 
@@ -98,30 +101,32 @@ fn column<'a>(columns: &'a [(String, Vec<f64>)], name: &str) -> Option<&'a [f64]
     columns.iter().find(|(n, _)| n == name).map(|(_, v)| v.as_slice())
 }
 
-/// Refuses a column whose name is not a property of the base and a repeated column (key `"columns"`; ADR 0452 D2).
+/// Refuses a column whose name is not a property of the base and a repeated column (key `"columns"`).
 pub fn check_columns(material: &Material) -> Result<()> {
     let Some((base, _, columns)) = parts(material) else {
         return Ok(());
     };
     let allowed: &[&str] = match base {
         Material::Orthotropic { .. } => &ORTHOTROPIC_COLUMNS,
-        _ => &ISOTROPIC_COLUMNS,
+        Material::IsotropicElastic { .. }
+        | Material::Tabulated { .. }
+        | Material::Viscoelastic { .. }
+        | Material::Creep { .. }
+        | Material::J2 { .. }
+        | Material::Hyperelastic { .. } => &ISOTROPIC_COLUMNS,
     };
     for (k, (name, _)) in columns.iter().enumerate() {
         if !allowed.contains(&name.as_str()) {
-            return Err(FemError::InvalidValue {
-                key: "columns",
-                reason: format!(
+            return Err(invalid(
+                "columns",
+                format!(
                     "column '{name}' is not a property of a {} base (one of {allowed:?})",
                     base.name()
                 ),
-            });
+            ));
         }
         if columns[..k].iter().any(|(n, _)| n == name) {
-            return Err(FemError::InvalidValue {
-                key: "columns",
-                reason: format!("column '{name}' is given twice"),
-            });
+            return Err(invalid("columns", format!("column '{name}' is given twice")));
         }
     }
     Ok(())
@@ -133,19 +138,16 @@ pub fn check_reference(material: &Material, reference: f64) -> Result<()> {
         return Ok(());
     };
     if columns.iter().any(|(n, _)| n.starts_with("expansion")) {
-        segment(temperatures, reference).map_err(|_| FemError::InvalidValue {
-            key: "temperature",
-            reason: format!(
+        segment(temperatures, reference).map_err(|_| invalid("temperature", format!(
                 "the reference temperature {reference:.6} K is outside the table [{:.6}, {:.6}] K of an expansion column",
                 temperatures[0],
                 temperatures[temperatures.len() - 1]
-            ),
-        })?;
+            )))?;
     }
     Ok(())
 }
 
-/// The elastic constants of a material at a temperature (ADR 0452 D2, D3).
+/// The elastic constants of a material at a temperature.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) enum Constants {
     /// `E`, `nu`.
@@ -165,10 +167,7 @@ fn value(temperatures: &[f64], columns: &[(String, Vec<f64>)], name: &str, base:
 /// [`crate::mat_ortho::check_positive_definite`] do. Refuses `t` outside the table.
 pub(crate) fn constants_at(material: &Material, t: f64) -> Result<Constants> {
     let Some((base, temperatures, columns)) = parts(material) else {
-        return Err(FemError::InvalidValue {
-            key: "base",
-            reason: format!("a {} material has no table", material.name()),
-        });
+        return Err(invalid("base", format!("a {} material has no table", material.name())));
     };
     segment(temperatures, t)?;
     match base {
@@ -203,23 +202,21 @@ pub(crate) fn constants_at(material: &Material, t: f64) -> Result<Constants> {
             crate::mat_ortho::check_positive_definite(ev, nuv, gv)?;
             Ok(Constants::Orthotropic(ev, nuv, gv))
         }
-        other => Err(FemError::InvalidValue {
-            key: "base",
-            reason: format!("a {} base", other.name()),
-        }),
+        other @ (Material::Tabulated { .. }
+        | Material::Viscoelastic { .. }
+        | Material::Creep { .. }
+        | Material::J2 { .. }
+        | Material::Hyperelastic { .. }) => Err(invalid("base", format!("a {} base", other.name()))),
     }
 }
 
 /// The thermal strains along the material directions of a table at the temperature `t` with the change `delta_t` from
-/// `reference` (ADR 0452 D2, F9): per direction the base's `alpha delta_t` without a column, `v delta_t` for a column whose
-/// entries are all bit-equal to `v`, else the integral of the column from `reference` to `t`. An isotropic base gives the same
+/// `reference` (F9): per direction the base's `alpha delta_t` without a column, `v delta_t` for a column whose entries
+/// are all bit-equal to `v`, else the integral of the column from `reference` to `t`. An isotropic base gives the same
 /// value in the three entries.
 pub fn expansion_strain(material: &Material, reference: f64, t: f64, delta_t: f64) -> Result<[f64; 3]> {
     let Some((base, temperatures, columns)) = parts(material) else {
-        return Err(FemError::InvalidValue {
-            key: "base",
-            reason: format!("a {} material has no table", material.name()),
-        });
+        return Err(invalid("base", format!("a {} material has no table", material.name())));
     };
     let one = |name: &str, alpha: f64| -> Result<f64> {
         match column(columns, name) {
@@ -238,9 +235,10 @@ pub fn expansion_strain(material: &Material, reference: f64, t: f64, delta_t: f6
             one("expansion_2", expansion[1])?,
             one("expansion_3", expansion[2])?,
         ]),
-        other => Err(FemError::InvalidValue {
-            key: "base",
-            reason: format!("a {} base", other.name()),
-        }),
+        other @ (Material::Tabulated { .. }
+        | Material::Viscoelastic { .. }
+        | Material::Creep { .. }
+        | Material::J2 { .. }
+        | Material::Hyperelastic { .. }) => Err(invalid("base", format!("a {} base", other.name()))),
     }
 }

@@ -1,10 +1,11 @@
-// Route R2 in the main process (F-804): local requests go, one at a time, to the reader's worker thread (worker.ts);
+// Route R2 in the main process: local requests go, one at a time, to the reader's worker thread (worker.ts);
 // this side only checks the path against the data roots (asynchronously) and passes messages, so the main process's
-// thread never reads a store (G21). A worker that fails is replaced; the task it held fails with `internal`.
+// thread never reads a store. A worker that fails is replaced; the task it held fails with `internal`.
 import { Worker } from 'node:worker_threads';
 import type { DataWireResult, StoreInfo } from '../../shared/data.js';
 import { DataFailure, SerialQueue, type Job } from './queue.js';
 import type { DataRoots } from './roots.js';
+import { errorText } from '../errors.js';
 import type { WorkerReply, WorkerTask } from './worker.js';
 
 type TaskBody = WorkerTask extends infer T ? (T extends { id: number } ? Omit<T, 'id'> : never) : never;
@@ -36,17 +37,17 @@ export class LocalData {
     return this.job(p, (dir) => ({ op: 'surface', dir }));
   }
 
-  /** F-836: the surface with the patch of each triangle. */
+  /** The surface with the patch of each triangle. */
   patchSurface(p: string): Job<DataWireResult> {
     return this.job(p, (dir) => ({ op: 'patchSurface', dir }));
   }
 
-  /** F-819b: field `field` of snapshot `snapshot` on the store's surface, one value per triangle, gathered in the worker. */
+  /** Field `field` of snapshot `snapshot` on the store's surface, one value per triangle, gathered in the worker. */
   surfaceField(p: string, snapshot: number, field: string): Job<DataWireResult> {
     return this.job(p, (dir) => ({ op: 'surfaceField', dir, snapshot, field }));
   }
 
-  /** F-815: `other`'s field minus `p`'s, in f64, on the same mesh; both folders are checked against the data roots. */
+  /** `other`'s field minus `p`'s, in f64, on the same mesh; both folders are checked against the data roots. */
   difference(p: string, snapshot: number, other: string, otherSnapshot: number, field: string): Job<DataWireResult> {
     return this.queue.push(async () => {
       const a = await this.roots.resolve(p);
@@ -60,7 +61,7 @@ export class LocalData {
     });
   }
 
-  /** Test hook (mutation M3 of ADR 0350): the worker's unshuffle uses the wrong stride. Never called by the Studio. */
+  /** Test hook: the worker's unshuffle uses the wrong stride. Never called by the Studio. */
   setWrongStrideForTest(on: boolean): Promise<unknown> {
     return this.queue.push(() => this.send({ op: 'hooks', wrongStride: on })).promise;
   }
@@ -112,7 +113,7 @@ export class LocalData {
         p.reject(new DataFailure('internal', `the store reader's worker ${why}`));
       }
     };
-    w.on('error', (e) => fail(`failed: ${e.message}`));
+    w.on('error', (e: unknown) => fail(`failed: ${errorText(e)}`));
     w.on('exit', (code) => fail(`ended (code ${code})`));
     this.worker = w;
     return w;
@@ -123,7 +124,7 @@ export class LocalData {
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
       this.waiting.set(id, { resolve, reject });
-      w.postMessage({ ...body, id } as WorkerTask);
+      w.postMessage({ ...body, id });
     });
   }
 }

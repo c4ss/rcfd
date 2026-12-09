@@ -1,13 +1,14 @@
-// Which folders route R2 may read (F-804, G10): the data roots. A local request names an absolute folder; it is read
+// Which folders route R2 may read: the data roots. A local request names an absolute folder; it is read
 // only when its real path (symbolic links and junctions resolved) lies inside one of the roots. Pure apart from the
 // file system's realpath; no Electron import.
 //
 //   RCFD_STUDIO_DATA_ROOTS=<dir>[;<dir>...]   (the platform's path delimiter: ';' on Windows, ':' elsewhere)
 //
-// Until the project folder exists (F-805), the roots come from the environment only; opening a project adds its folder
+// Until the project folder exists, the roots come from the environment only; opening a project adds its folder
 // with `allow`.
 import { realpath } from 'node:fs/promises';
 import path from 'node:path';
+import { errorCode, errorText } from '../errors.js';
 
 const fold = (p: string): string => (process.platform === 'win32' ? p.toLowerCase() : p);
 
@@ -42,7 +43,7 @@ export class DataRoots {
     return r;
   }
 
-  /** Adds a root (an absolute folder); F-805 calls this when a project is opened. */
+  /** Adds a root (an absolute folder) calls this when a project is opened. */
   allow(dir: string): void {
     const problem = pathProblem(dir);
     if (problem) throw new Error(`data root '${dir}': ${problem}`);
@@ -66,7 +67,7 @@ export class DataRoots {
     try {
       real = await realpath(p);
     } catch (e) {
-      return { ok: false, message: `cannot resolve the path: ${(e as NodeJS.ErrnoException).code ?? (e as Error).message}` };
+      return { ok: false, message: `cannot resolve the path: ${errorCode(e) ?? errorText(e)}` };
     }
     for (const r of this.roots) {
       let rr: string;

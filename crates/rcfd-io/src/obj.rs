@@ -1,4 +1,4 @@
-//! Wavefront OBJ surface reader (F-280, ADR 0184 D5).
+//! Wavefront OBJ surface reader.
 //!
 //! Written from the public description of the OBJ format (polygonal subset): `v x y z [w]` vertices, `f` faces whose
 //! references are `v`, `v/vt`, `v//vn` or `v/vt/vn`, 1-based, or negative to count back from the last vertex defined so
@@ -11,7 +11,7 @@
 //!   first vertex, with a note.
 //! * Texture, normal, smoothing, material, line, point and curve statements are ignored with a note; free-form surfaces
 //!   (`surf`) are refused. Vertex colours after `x y z` are accepted and ignored.
-//! * The length unit is required (ADR 0184 D3); the result is welded as described in [`crate::common::finish_import`].
+//! * The length unit is required; the result is welded as described in [`crate::common::finish_import`].
 
 use crate::common::{finish_import, length_factor, SurfaceImport};
 use crate::guard::{check_file_size, finite, MAX_ITEMS};
@@ -22,7 +22,7 @@ use std::collections::{BTreeMap, HashMap};
 /// Which OBJ statement makes a patch.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ObjPatches {
-    /// One patch per `o` object (the default, ADR 0184 D5).
+    /// One patch per `o` object (the default).
     #[default]
     Objects,
     /// One patch per `g` group (first name of the `g` line), for exporters that write only groups.

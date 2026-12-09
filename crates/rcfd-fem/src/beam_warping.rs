@@ -879,7 +879,7 @@ pub struct WarpingMatrices {
 
 fn entry_checks(model: &SolidModel) -> Result<()> {
     model.validate()?;
-    model.check_supported_with_materials()?;
+    model.check_supported(crate::model::ElementScope::Materials)?;
     crate::mat_ortho::refuse_with_cyclic(model)?;
     // RF4.
     if crate::mpc::uses_transformation(model) {
@@ -1226,7 +1226,7 @@ pub struct WarpingBucklingResult {
 /// (ADR 0546 D5): `(K_aug + lambda K_sigma,aug) x = 0` of [`matrices`], the model's zero prescribed displacements and the
 /// restrained warping unknowns eliminated, the zero-shift pivot rule of ADR 0402, the eigensolver of
 /// [`crate::buckling::factors`] with the options. Refuses RF1 to RF9 of ADR 0546 D4 (a nonzero prescribed value with key
-/// `"constraint"`, `coordinate_order` with key `"factorisation"`).
+/// `"constraint"`).
 pub fn buckling_factors(
     model: &SolidModel,
     prestress: &Prestress,
@@ -1244,13 +1244,6 @@ fn buckling_impl(
     options: &BucklingOptions,
     check_torque: bool,
 ) -> Result<WarpingBucklingResult> {
-    // RF9.
-    if options.coordinate_order {
-        return Err(FemError::InvalidValue {
-            key: "factorisation",
-            reason: "the coordinate order is not offered on the warping path (ADR 0546)".to_string(),
-        });
-    }
     entry_checks(model)?;
     let base_dofs = model.dof_map();
     let fixed = prescribed_equations(model, &[])?;
@@ -1473,7 +1466,7 @@ fn stiffness_aug(model: &SolidModel, lay: &Layout, threads: Option<usize>) -> Re
 }
 
 fn mass_aug(model: &SolidModel, lay: &Layout, threads: Option<usize>) -> Result<CsrMatrix> {
-    let m = crate::mass::consistent_with(model, threads)?;
+    let m = crate::mass::consistent(model, threads)?;
     augmented(&m, model, lay, |w, mat| {
         (
             local_mass(w.length, &w.section, mat),
@@ -1791,7 +1784,7 @@ pub struct WarpingModalResult {
 
 /// The modes of `model` with the warping unknowns of `warping` (ADR 0548 D5): `K_aug x = omega^2 M_aug x` (the mass of D4), the
 /// steps of [`crate::geometric::prestressed_modes`] on the elimination path. Refuses RF1 to RF4, RF6, a nonzero prescribed
-/// value (key `"constraint"`), `coordinate_order` (key `"factorisation"`), an unknown without mass (key `"density"`).
+/// value (key `"constraint"`), an unknown without mass (key `"density"`).
 pub fn modal_analysis(
     model: &SolidModel,
     warping: &Warping,
@@ -1818,12 +1811,6 @@ fn modes_impl(
     options: &crate::modal::ModalOptions,
 ) -> Result<WarpingModalResult> {
     use rcfd_linalg::eigen::{lowest_eigenpairs, Shift, SubspaceOptions};
-    if options.coordinate_order {
-        return Err(FemError::InvalidValue {
-            key: "factorisation",
-            reason: "the coordinate order is not offered on the warping path (ADR 0548)".to_string(),
-        });
-    }
     entry_checks(model)?;
     let lay = layout(model, warping)?;
     let base_dofs = model.dof_map();

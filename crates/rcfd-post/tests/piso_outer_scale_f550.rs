@@ -9,7 +9,10 @@
 use rcfd_core::vec3;
 use rcfd_fv::bc::FixedValue;
 use rcfd_fv::convection::ConvScheme;
-use rcfd_fv::pimple::{LagAction, LagCheck, OuterRecord, PimpleSettings, PimpleSolver};
+use rcfd_fv::pimple::{
+    Algorithm, ConsistentCorrectors, LagAction, LagCheck, OuterCriterion, OuterRecord, PimpleSettings, PimpleSolver,
+    PressureCorrector,
+};
 use rcfd_fv::sixdof::patch_face_forces;
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
 use rcfd_mesh::gen::{box_mesh, Grading};
@@ -197,29 +200,42 @@ fn settings() -> PimpleSettings {
         c.tol_rel = 1e-13;
         c.max_iter = 5000;
     }
-    s.consistent_correctors = true;
+    s.corrector = PressureCorrector::Consistent(ConsistentCorrectors::default());
     s
 }
 
 /// ADR 0451's `outer_settings()` (the fixed 8), used for the cycle rule only (ADR 0458 "Periods").
 fn outer_settings() -> PimpleSettings {
     let mut s = settings();
-    s.n_outer = 8;
+    s.algorithm = Algorithm::Pimple {
+        n_outer: 8,
+        alpha_u: 1.0,
+        alpha_p: 1.0,
+    };
     s
 }
 
 /// The settings K of ADR 0458: the cap 50 and the criterion `tol`.
 fn k_settings(tol: f64) -> PimpleSettings {
     let mut s = settings();
-    s.n_outer = CAP;
-    s.outer_pressure_tolerance = Some(tol);
+    s.algorithm = Algorithm::Pimple {
+        n_outer: CAP,
+        alpha_u: 1.0,
+        alpha_p: 1.0,
+    };
+    s.outer_criterion = Some(OuterCriterion {
+        tolerance: tol,
+        scale_window: None,
+    });
     s
 }
 
 /// The settings KW of ADR 0617: K with the window `WINDOW`.
 fn kw_settings(tol: f64) -> PimpleSettings {
     let mut s = k_settings(tol);
-    s.outer_scale_window = Some(WINDOW);
+    if let Some(c) = s.outer_criterion.as_mut() {
+        c.scale_window = Some(WINDOW);
+    }
     s
 }
 
@@ -228,10 +244,10 @@ fn solver(mesh: Mesh, s: PimpleSettings) -> PimpleSolver {
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap());
     let mut u = VectorField::uniform("U", &geom, vec3::ZERO);
     for name in ["ymin", "ymax"] {
-        u.set_bc(&geom, name, Box::new(FixedValue::vector(vec3::ZERO))).unwrap();
+        u.set_bc(&geom, name, FixedValue::vector(vec3::ZERO)).unwrap();
     }
     let mut pr = ScalarField::uniform("p", &geom, 0.0);
-    pr.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+    pr.set_bc(&geom, "xmax", FixedValue::scalar(0.0)).unwrap();
     PimpleSolver::new(geom, u, pr, s)
 }
 
@@ -244,7 +260,7 @@ fn inflow(n: usize, dt: f64) -> f64 {
 /// One step of the fixed-mesh channel with the inflow of step `n`.
 fn step(fl: &mut PimpleSolver, n: usize, dt: f64) {
     let g = fl.geom.clone();
-    fl.u.set_bc(&g, INFLOW, Box::new(FixedValue::vector([inflow(n, dt), 0.0, 0.0])))
+    fl.u.set_bc(&g, INFLOW, FixedValue::vector([inflow(n, dt), 0.0, 0.0]))
         .unwrap();
     fl.step(dt);
 }

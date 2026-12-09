@@ -7,7 +7,7 @@ measured again. Results go in the addenda at the end; nothing above them is chan
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f429-fracture-domain-integral-unamended.md` ([the brief](briefs/f429-fracture-domain-integral-unamended.md))
-and follows `docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch
+and follows `docs/process/agent-rules.md` (the rules), version 6. Branch
 `f429-fracture-domain-integral-unamended`, at the brief's commit 4a77d6a9. Scratch folder
 `E:/projects/cfd/w49i-work/f429-fracture-domain-integral-unamended-scratch`. This is a further registration of roadmap
 item F-429; its parent is [ADR 0547](0547-f429-registration-fracture-parameters-domain-integral-stress-intensity-and-growth-life.md),
@@ -51,7 +51,7 @@ of `crates/rcfd-fem/tests/sa_scaffold.rs` (line 3710, the row `fracture` expecti
 848; `check_boundary`, line 863; `j_integral`, lines 990 to 1145 (the call of `check_boundary` at line 1009); `plane_strain_k`, lines 1150 to 1162; `opening_k`, lines
 1560 to 1581; `paris_cycles`, lines 1641 to 1695); the heads of `sa_fracture_closed.rs` and `sa_fracture_curved.rs` (later
 items on the same module, not F-429's checks); `verify_patch` of `scripts/push_main.py`; the list of committed
-`*.mutation.patch` files (100; none beside a `sa_fracture*.rs`); the [tolerance table](../process/tolerances.md); the
+`*.mutation.patch` files (100; none beside a `sa_fracture*.rs`); the tolerance table; the
 roadmap entry of F-429 (by a script). `rcfd-api`, `rcfd-cli` and `rcfd-mcp` do not call `rcfd_fem::fracture` (grep at
 4a77d6a9).
 

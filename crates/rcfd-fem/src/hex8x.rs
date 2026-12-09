@@ -1,28 +1,29 @@
 //! Hex8 without locking: mean-dilatation (B-bar) and incompatible-mode formulations, selected per element block by
-//! [`crate::mesh::SolidFormulation`]. Declared by ADR 0291; filled by ADR 0493 (F-390, the stub ADR 0293).
+//! [`crate::mesh::SolidFormulation`].
 //!
-//! * `BBar` (ADR 0493 arithmetic 1; the mean dilatation of Nagtegaal, Parks and Rice in Hughes's B-bar form): at each point of
+//! * `BBar` (the mean dilatation of Nagtegaal, Parks and Rice in Hughes's B-bar form): at each point of
 //!   the 2 x 2 x 2 rule the dilatation rows of `B` are replaced by the element mean of the shape-function gradients,
 //!   `Bbar[i][3a + c] = B[i][3a + c] + (bbar_a[c] - grad_c N_a) / 3` for the normal rows `i = 0, 1, 2`, with `bbar_a = sum_q w_q
 //!   det J_q grad N_a(q) / V`; `K = sum_q w_q det J_q Bbar_q^T D Bbar_q`, the strain `Bbar_q u`.
-//! * `Incompatible` (ADR 0493 arithmetic 2; Wilson, Taylor, Doherty and Ghaboussi's modes `1 - xi_k^2` with the correction of
+//! * `Incompatible` (Wilson, Taylor, Doherty and Ghaboussi's modes `1 - xi_k^2` with the correction of
 //!   Taylor, Beresford and Wilson): nine internal unknowns, the mode gradients `G_k(q) = (det J_0 / det J_q) J_0^{-T}
 //!   dP_k/dxi(q)` with the Jacobian at the centre, so that the enhanced strain integrates to zero over any element (the patch
 //!   test holds on distorted elements); the modes are condensed, `K = K_uu - K_ua K_aa^{-1} K_au`, and recovered from the
 //!   displacement, `alpha = -K_aa^{-1} K_au u`, the strain `B_q u + B_alpha,q alpha`.
 //!
-//! Only the linear-elastic paths take them (ADR 0493 D4). ADR 0525 (F-588) lifts the refusals of ADR 0493 D5: the elasticity is
-//! taken at each of the eight points (`*_at` functions: per-point materials), a thermal strain at each point gives the load and
-//! the recovered strain (`Bbar^T D eps_th`; for `Incompatible` the condensed load `f_u - K_ua K_aa^{-1} f_a` and the modes
-//! `alpha = K_aa^{-1} (f_a - K_au u)`), the geometric stiffness takes the formulation's stress, the damped modes and the direct
-//! harmonic solve its stiffness, the patch recovery its strain ([`strain_at`]). `Incompatible` with a viscoelastic material is
-//! refused on the damped modes and the direct solve (the condensed stiffness is not linear in `D`).
-//! The nonlinear driver takes `BBar` as the variational F-bar element of ADR 0506 ([`crate::nonlinear`], the element mean of
-//! `det F` in place of the dilatation, the B-bar stiffness of this module at `u = 0`) and `Incompatible` as the enhanced
-//! deformation gradient of ADR 0608 ([`crate::nl_incompatible`]: the modes of this module added to `F`, condensed by a local
-//! Newton iteration at every evaluation, the condensed stiffness of this module at `u = 0`).
+//! Only the linear-elastic paths take them. ADR 0525 lifts the refusals: the elasticity is taken at each of the eight
+//! points (`*_at` functions: per-point materials), a thermal strain at each point gives the load and the recovered
+//! strain (`Bbar^T D eps_th`; for `Incompatible` the condensed load `f_u - K_ua K_aa^{-1} f_a` and the modes `alpha =
+//! K_aa^{-1} (f_a - K_au u)`), the geometric stiffness takes the formulation's stress, the damped modes and the direct
+//! harmonic solve its stiffness, the patch recovery its strain ([`strain_at`]). `Incompatible` with a viscoelastic
+//! material is refused on the damped modes and the direct solve (the condensed stiffness is not linear in `D`). The
+//! nonlinear driver takes `BBar` as the variational F-bar element ([`crate::nonlinear`], the element mean of `det F` in
+//! place of the dilatation, the B-bar stiffness of this module at `u = 0`) and `Incompatible` as the enhanced
+//! deformation gradient ([`crate::nl_incompatible`]: the modes of this module added to `F`, condensed by a local Newton
+//! iteration at every evaluation, the condensed stiffness of this module at `u = 0`).
 
-use crate::element::{b_matrix, element_for, Element, ElementMatrix, Hex8, PointGeometry};
+use crate::element::{b_matrix, ElementMatrix, PointGeometry};
+use crate::error::invalid;
 use crate::error::{FemError, Result};
 use crate::material::Matrix6;
 use crate::mesh::{ElementKind, SolidFormulation, SolidMesh};
@@ -30,10 +31,7 @@ use crate::model::{Material, SolidModel};
 use crate::quadrature;
 use rcfd_core::vec3::Vec3;
 
-/// The work package that adds the formulations `BBar` and `Incompatible`; `None` once it has landed.
-pub const PENDING: Option<&'static str> = None;
-
-/// The package named by the refusals of the paths that do not take the formulations (ADR 0493 D5).
+/// The package named by the refusals of the paths that do not take the formulations.
 pub const FOLLOW_UP: &str = "a follow-up of ADR 0493";
 
 /// The package named by the nonlinear driver's refusal of the `Incompatible` formulation (ADR 0506 D2). The refusal was
@@ -64,8 +62,8 @@ fn refusal(block: usize, formulation: SolidFormulation, what: String) -> FemErro
 }
 
 /// Refuses a model with an `Incompatible` block whose element has a viscoelastic material, on a path that splits the
-/// stiffness by modulus (the damped modes, the direct harmonic solve): the condensed stiffness is not linear in `D` (ADR 0525
-/// D2). Returns at once for a model without an `Incompatible` block.
+/// stiffness by modulus (the damped modes, the direct harmonic solve): the condensed stiffness is not linear in `D`.
+/// Returns at once for a model without an `Incompatible` block.
 pub(crate) fn refuse_incompatible_viscoelastic(model: &SolidModel, path: &str) -> Result<()> {
     let mesh = model.mesh();
     if !mesh
@@ -92,8 +90,8 @@ pub(crate) fn refuse_incompatible_viscoelastic(model: &SolidModel, path: &str) -
     Ok(())
 }
 
-/// The element stiffness for an elasticity matrix `d`: the formulation's for a Hex8 of an opted block, the kind's otherwise
-/// (the closures of the damped modes and the direct harmonic solve, ADR 0525 D2).
+/// The element stiffness for an elasticity matrix `d`: the formulation's for a Hex8 of an opted block, the kind's
+/// otherwise (the closures of the damped modes and the direct harmonic solve).
 pub(crate) fn element_stiffness_for(
     mesh: &SolidMesh,
     element: usize,
@@ -103,16 +101,17 @@ pub(crate) fn element_stiffness_for(
 ) -> Result<ElementMatrix> {
     match opted(mesh, element) {
         Some(f) => element_stiffness(f, coords, d),
-        None => element_for(kind).stiffness(coords, d),
+        None => kind.stiffness(coords, d),
     }
 }
 
 /// The elasticity matrices and the optional thermal strains of [`element_data`].
 pub(crate) type ElementData = (Vec<Matrix6>, Option<Vec<[f64; 6]>>);
 
-/// The elasticity matrices and, with a temperature, the thermal strains at the eight points of the stiffness rule of a Hex8
-/// element (ADR 0525 D1). A per-point material (orthotropic, tabulated) takes the context of `points`; every other material its
-/// constant matrix and the thermal strain of the interpolated temperature change `dte` (nodal `T - T_ref` of the element).
+/// The elasticity matrices and, with a temperature, the thermal strains at the eight points of the stiffness rule of a
+/// Hex8 element. A per-point material (orthotropic, tabulated) takes the context of `points`; every other material its
+/// constant matrix and the thermal strain of the interpolated temperature change `dte` (nodal `T - T_ref` of the
+/// element).
 pub(crate) fn element_data(
     material: &Material,
     mpoints: Option<&crate::mat_ortho::MaterialPoints>,
@@ -143,10 +142,10 @@ pub(crate) fn element_data(
     }
     if let Some(v) = &eths {
         if v.len() != ds.len() {
-            return Err(FemError::InvalidValue {
-                key: "temperature",
-                reason: "a thermal strain at each point needs the model's temperature field".into(),
-            });
+            return Err(invalid(
+                "temperature",
+                "a thermal strain at each point needs the model's temperature field".into(),
+            ));
         }
     }
     Ok((ds, eths))
@@ -166,7 +165,7 @@ fn check_coords(coords: &[Vec3]) -> Result<()> {
 /// The points of the stiffness rule mapped to the element (geometry and weight `w det J`).
 fn points(coords: &[Vec3]) -> Result<Vec<(PointGeometry, f64)>> {
     check_coords(coords)?;
-    Ok(Hex8
+    Ok(ElementKind::Hex8
         .integration_points(coords, quadrature::gauss_2())?
         .into_iter()
         .map(|ip| (ip.geometry, ip.weight))
@@ -174,7 +173,7 @@ fn points(coords: &[Vec3]) -> Result<Vec<(PointGeometry, f64)>> {
 }
 
 /// `k += w B1^T D B2` for row-major `6 x n1` and `6 x n2` matrices into an `n1 x n2` row-major `k`, in the loop order of
-/// `Element::stiffness_with_rule`.
+/// `ElementKind::stiffness_with_rule`.
 fn add_btdb(k: &mut [f64], b1: &[f64], n1: usize, d: &Matrix6, b2: &[f64], n2: usize, w: f64) {
     let mut db = vec![0.0; 6 * n2];
     for r in 0..6 {
@@ -271,7 +270,7 @@ fn mode_gradients(j0inv: &[[f64; 3]; 3], det0: f64, xi: &[f64; 3], det_j: f64) -
 
 fn modes(coords: &[Vec3]) -> Result<Modes> {
     let pts = points(coords)?;
-    let centre = Hex8.point(coords, [0.0; 3])?;
+    let centre = ElementKind::Hex8.point(coords, [0.0; 3])?;
     let j0inv = inverse3(&centre.jacobian, centre.det_j);
     let mut out = Modes {
         b: Vec::with_capacity(8),
@@ -287,19 +286,19 @@ fn modes(coords: &[Vec3]) -> Result<Modes> {
     Ok(out)
 }
 
-/// One point of the stiffness rule of an incompatible Hex8 for the finite-strain element of ADR 0608 D1: the reference
-/// gradients of the shape functions, the three mode gradients of [`mode_gradients`] (Taylor's correction with the centre
-/// Jacobian) and the weight `w det J`.
+/// One point of the stiffness rule of an incompatible Hex8 for the finite-strain element: the reference gradients of
+/// the shape functions, the three mode gradients of [`mode_gradients`] (Taylor's correction with the centre Jacobian)
+/// and the weight `w det J`.
 pub(crate) struct ModePoint {
     pub(crate) grad: Vec<[f64; 3]>,
     pub(crate) modes: Vec<[f64; 3]>,
     pub(crate) weight: f64,
 }
 
-/// The [`ModePoint`]s of a Hex8 in the order of the stiffness rule (ADR 0608 D1).
+/// The [`ModePoint`]s of a Hex8 in the order of the stiffness rule.
 pub(crate) fn mode_points(coords: &[Vec3]) -> Result<Vec<ModePoint>> {
     let pts = points(coords)?;
-    let centre = Hex8.point(coords, [0.0; 3])?;
+    let centre = ElementKind::Hex8.point(coords, [0.0; 3])?;
     let j0inv = inverse3(&centre.jacobian, centre.det_j);
     Ok(pts
         .into_iter()
@@ -334,10 +333,10 @@ fn cholesky(a: &[f64]) -> Result<Vec<f64>> {
             s -= l[j * n + k] * l[j * n + k];
         }
         if s.is_nan() || s <= 0.0 || s.is_infinite() {
-            return Err(FemError::InvalidValue {
-                key: "internal modes",
-                reason: format!("the matrix of the incompatible modes has the pivot {s:e} at row {j}"),
-            });
+            return Err(invalid(
+                "internal modes",
+                format!("the matrix of the incompatible modes has the pivot {s:e} at row {j}"),
+            ));
         }
         let ljj = s.sqrt();
         l[j * n + j] = ljj;
@@ -447,19 +446,19 @@ fn mode_load(m: &Modes, ds: &[Matrix6], eth: &[[f64; 6]]) -> [f64; MODES] {
     fa
 }
 
-/// The element stiffness of a Hex8 with a formulation (ADR 0493 D1): `Full` is the element of the basic tier
-/// (`element_for(Hex8).stiffness`, the same bits), `BBar` the mean-dilatation element, `Incompatible` the condensed element
-/// with the nine modes, symmetric bit for bit. Refuses a coordinate list that is not of eight nodes and a point with `det J
-/// <= 0`.
+/// The element stiffness of a Hex8 with a formulation: `Full` is the element of the basic tier
+/// (`ElementKind::Hex8.stiffness`, the same bits), `BBar` the mean-dilatation element, `Incompatible` the condensed
+/// element with the nine modes, symmetric bit for bit. Refuses a coordinate list that is not of eight nodes and a point
+/// with `det J <= 0`.
 pub fn element_stiffness(formulation: SolidFormulation, coords: &[Vec3], d: &Matrix6) -> Result<ElementMatrix> {
     match formulation {
-        SolidFormulation::Full => element_for(ElementKind::Hex8).stiffness(coords, d),
+        SolidFormulation::Full => ElementKind::Hex8.stiffness(coords, d),
         f => element_stiffness_at(f, coords, &[*d; 8]),
     }
 }
 
-/// [`element_stiffness`] with the elasticity matrix of each of the eight points of the 2 x 2 x 2 rule, in its order (ADR 0525
-/// D1: per-point materials). Refuses a list that is not of eight.
+/// [`element_stiffness`] with the elasticity matrix of each of the eight points of the 2 x 2 x 2 rule, in its order
+/// (per-point materials). Refuses a list that is not of eight.
 pub fn element_stiffness_at(formulation: SolidFormulation, coords: &[Vec3], ds: &[Matrix6]) -> Result<ElementMatrix> {
     check_ds(ds)?;
     match formulation {
@@ -507,8 +506,8 @@ pub fn element_stiffness_at(formulation: SolidFormulation, coords: &[Vec3], ds: 
     }
 }
 
-/// The equivalent nodal load (24 values, node-major) of a thermal strain `eth[q]` at each of the eight points (ADR 0525 D1):
-/// `Full` and `BBar` `sum_q w_q B_q^T D_q eps_th,q` with the standard or the B-bar matrix, `Incompatible` the condensed load
+/// The equivalent nodal load (24 values, node-major) of a thermal strain `eth[q]` at each of the eight points: `Full`
+/// and `BBar` `sum_q w_q B_q^T D_q eps_th,q` with the standard or the B-bar matrix, `Incompatible` the condensed load
 /// `f_u - K_ua K_aa^{-1} f_a`. Refuses lists that are not of eight.
 pub fn element_thermal_load(
     formulation: SolidFormulation,
@@ -564,8 +563,8 @@ pub fn internal_modes(coords: &[Vec3], d: &Matrix6, u: &[f64]) -> Result<[f64; 9
     internal_modes_at(coords, &[*d; 8], None, u)
 }
 
-/// [`internal_modes`] with the elasticity of each point and, with a thermal strain at each point, `alpha = K_aa^{-1} (f_a - K_au
-/// u_e)` (ADR 0525 D1).
+/// [`internal_modes`] with the elasticity of each point and, with a thermal strain at each point, `alpha = K_aa^{-1}
+/// (f_a - K_au u_e)`.
 pub fn internal_modes_at(coords: &[Vec3], ds: &[Matrix6], eth: Option<&[[f64; 6]]>, u: &[f64]) -> Result<[f64; 9]> {
     check_u(u)?;
     check_ds(ds)?;
@@ -577,15 +576,15 @@ pub fn internal_modes_at(coords: &[Vec3], ds: &[Matrix6], eth: Option<&[[f64; 6]
     Ok(alpha_of(&kua, &l, u, fa.as_ref()))
 }
 
-/// The strain (Voigt, engineering shear) at the eight points of the stiffness rule, in the rule's order, of a Hex8 with a
-/// formulation for its displacement: `Full` `Element::strain_at` (the recovery's call), `BBar` `Bbar_q u`, `Incompatible`
-/// `B_q u + B_alpha,q alpha` with the recovered modes (ADR 0493 D1).
+/// The strain (Voigt, engineering shear) at the eight points of the stiffness rule, in the rule's order, of a Hex8 with
+/// a formulation for its displacement: `Full` `ElementKind::strain_at` (the recovery's call), `BBar` `Bbar_q u`,
+/// `Incompatible` `B_q u + B_alpha,q alpha` with the recovered modes.
 pub fn point_strains(formulation: SolidFormulation, coords: &[Vec3], d: &Matrix6, u: &[f64]) -> Result<Vec<[f64; 6]>> {
     point_strains_at(formulation, coords, &[*d; 8], None, u)
 }
 
 /// [`point_strains`] with the elasticity of each point and, with a thermal strain at each point, the modes of
-/// [`internal_modes_at`] (ADR 0525 D1). The strain is the total strain: the thermal strain is not subtracted.
+/// [`internal_modes_at`]. The strain is the total strain: the thermal strain is not subtracted.
 pub fn point_strains_at(
     formulation: SolidFormulation,
     coords: &[Vec3],
@@ -598,7 +597,7 @@ pub fn point_strains_at(
     check_eth(eth)?;
     match formulation {
         SolidFormulation::Full => {
-            let el = element_for(ElementKind::Hex8);
+            let el = ElementKind::Hex8;
             quadrature::gauss_2()
                 .points()
                 .iter()
@@ -623,9 +622,9 @@ pub fn point_strains_at(
     }
 }
 
-/// The strain at any point `xi` of the reference cube of a Hex8 with a formulation, constant elasticity `d`, no thermal strain
-/// (ADR 0525 D1, the patch recovery): `Full` `Element::strain_at`, `BBar` the B-bar matrix at `xi` (element means of the rule,
-/// the point's own gradients), `Incompatible` `B(xi) u + B_alpha(xi) alpha` with the modes of the rule.
+/// The strain at any point `xi` of the reference cube of a Hex8 with a formulation, constant elasticity `d`, no thermal
+/// strain (the patch recovery): `Full` `ElementKind::strain_at`, `BBar` the B-bar matrix at `xi` (element means of the
+/// rule, the point's own gradients), `Incompatible` `B(xi) u + B_alpha(xi) alpha` with the modes of the rule.
 pub fn strain_at(
     formulation: SolidFormulation,
     coords: &[Vec3],
@@ -636,17 +635,17 @@ pub fn strain_at(
     check_u(u)?;
     check_coords(coords)?;
     match formulation {
-        SolidFormulation::Full => element_for(ElementKind::Hex8).strain_at(coords, u, xi),
+        SolidFormulation::Full => ElementKind::Hex8.strain_at(coords, u, xi),
         SolidFormulation::BBar => {
             let mean = mean_gradients(&points(coords)?);
-            let g = Hex8.point(coords, xi)?;
+            let g = ElementKind::Hex8.point(coords, xi)?;
             Ok(mul(&bbar_at(&g.grad, &mean), SIZE, u))
         }
         SolidFormulation::Incompatible => {
             let alpha = internal_modes(coords, d, u)?;
-            let centre = Hex8.point(coords, [0.0; 3])?;
+            let centre = ElementKind::Hex8.point(coords, [0.0; 3])?;
             let j0inv = inverse3(&centre.jacobian, centre.det_j);
-            let g = Hex8.point(coords, xi)?;
+            let g = ElementKind::Hex8.point(coords, xi)?;
             let grads = mode_gradients(&j0inv, centre.det_j, &xi, g.det_j);
             let a = mul(&b_matrix(&g.grad), SIZE, u);
             let b = mul(&b_matrix(&grads), MODES, &alpha);

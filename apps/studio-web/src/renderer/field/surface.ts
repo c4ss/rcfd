@@ -1,4 +1,4 @@
-// The arrays the field viewport draws, made from F-804's surface and field (F-808). Pure: typed arrays in, typed arrays
+// The arrays the field viewport draws, made from's surface and field. Pure: typed arrays in, typed arrays
 // out, no three.js and no DOM, so the unit tests import it and the mesh-grid worker runs it.
 //
 // The surface is `data.surface`'s: the boundary faces of the stored mesh cut into triangles (a fan per face), the points
@@ -18,11 +18,12 @@ export function cornerPositions(s: Pick<SurfaceArrays, 'points' | 'triangles'>):
   const t = s.triangles;
   const p = s.points;
   const out = new Float32Array(3 * t.length);
-  for (let c = 0; c < t.length; c++) {
-    const i = 3 * t[c]!;
-    out[3 * c] = p[i]!;
-    out[3 * c + 1] = p[i + 1]!;
-    out[3 * c + 2] = p[i + 2]!;
+  let c = 0;
+  for (const v of t) {
+    const i = 3 * v;
+    out[c++] = p[i] ?? 0;
+    out[c++] = p[i + 1] ?? 0;
+    out[c++] = p[i + 2] ?? 0;
   }
   return out;
 }
@@ -33,11 +34,12 @@ export function cornerPositions(s: Pick<SurfaceArrays, 'points' | 'triangles'>):
  */
 export function cornerScalars(cells: Uint32Array, values: Float32Array, into?: Float32Array<ArrayBuffer>): Float32Array<ArrayBuffer> {
   const out = into && into.length === 3 * cells.length ? into : new Float32Array(3 * cells.length);
-  for (let t = 0; t < cells.length; t++) {
-    const v = values[cells[t]!]!;
-    out[3 * t] = v;
-    out[3 * t + 1] = v;
-    out[3 * t + 2] = v;
+  let c = 0;
+  for (const cell of cells) {
+    const v = values[cell] ?? 0;
+    out[c++] = v;
+    out[c++] = v;
+    out[c++] = v;
   }
   return out;
 }
@@ -46,8 +48,8 @@ export function cornerScalars(cells: Uint32Array, values: Float32Array, into?: F
 export function shownRange(cells: Uint32Array, values: Float32Array): { lo: number; hi: number } | null {
   let lo = Number.POSITIVE_INFINITY;
   let hi = Number.NEGATIVE_INFINITY;
-  for (let t = 0; t < cells.length; t++) {
-    const v = values[cells[t]!]!;
+  for (const cell of cells) {
+    const v = values[cell] ?? 0;
     if (v < lo) lo = v;
     if (v > hi) hi = v;
   }
@@ -55,26 +57,25 @@ export function shownRange(cells: Uint32Array, values: Float32Array): { lo: numb
 }
 
 /**
- * F-819b: `cornerScalars` of surface values (one per triangle, `values[t]` the owner cell's value, as
+ * `cornerScalars` of surface values (one per triangle, `values[t]` the owner cell's value, as
  * src/shared/surface-values.ts gathers them): the same arrays, from the same values in the same order.
  */
 export function cornerScalarsOf(values: Float32Array, into?: Float32Array<ArrayBuffer>): Float32Array<ArrayBuffer> {
   const out = into && into.length === 3 * values.length ? into : new Float32Array(3 * values.length);
-  for (let t = 0; t < values.length; t++) {
-    const v = values[t]!;
-    out[3 * t] = v;
-    out[3 * t + 1] = v;
-    out[3 * t + 2] = v;
+  let c = 0;
+  for (const v of values) {
+    out[c++] = v;
+    out[c++] = v;
+    out[c++] = v;
   }
   return out;
 }
 
-/** F-819b: `shownRange` of surface values (one per triangle): the same comparisons over the same values in the same order. */
+/** `shownRange` of surface values (one per triangle): the same comparisons over the same values in the same order. */
 export function rangeOf(values: Float32Array): { lo: number; hi: number } | null {
   let lo = Number.POSITIVE_INFINITY;
   let hi = Number.NEGATIVE_INFINITY;
-  for (let t = 0; t < values.length; t++) {
-    const v = values[t]!;
+  for (const v of values) {
     if (v < lo) lo = v;
     if (v > hi) hi = v;
   }
@@ -82,24 +83,46 @@ export function rangeOf(values: Float32Array): { lo: number; hi: number } | null
 }
 
 /** A surface's bounding box. */
-export function bounds(points: Float32Array): { min: [number, number, number]; max: [number, number, number] } {
-  const min: [number, number, number] = [Infinity, Infinity, Infinity];
-  const max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
-  for (let i = 0; i + 2 < points.length; i += 3) {
-    for (let k = 0; k < 3; k++) {
-      const v = points[i + k]!;
-      if (v < min[k]!) min[k] = v;
-      if (v > max[k]!) max[k] = v;
-    }
+export function bounds(points: Float32Array): { min: Vec3; max: Vec3 } {
+  const lo = [Infinity, Infinity, Infinity];
+  const hi = [-Infinity, -Infinity, -Infinity];
+  let k = 0;
+  for (const v of points.subarray(0, points.length - (points.length % 3))) {
+    if (v < (lo[k] ?? 0)) lo[k] = v;
+    if (v > (hi[k] ?? 0)) hi[k] = v;
+    k = k === 2 ? 0 : k + 1;
   }
-  if (!(min[0] <= max[0])) return { min: [0, 0, 0], max: [0, 0, 0] };
-  return { min, max };
+  const [x0 = 0, y0 = 0, z0 = 0] = lo;
+  const [x1 = 0, y1 = 0, z1 = 0] = hi;
+  if (!(x0 <= x1)) return { min: [0, 0, 0], max: [0, 0, 0] };
+  return { min: [x0, y0, z0], max: [x1, y1, z1] };
+}
+
+type Vec3 = [number, number, number];
+
+/**
+ * The drawn surface's frame: its bounding box, the box's centre and the farthest drawn corner from it (as three's
+ * computeBoundingSphere), from the points and the corner positions (cornerPositions).
+ */
+export function surfaceFrame(points: Float32Array, positions: Float32Array): { min: Vec3; max: Vec3; centre: Vec3; radius: number } {
+  const { min, max } = bounds(points);
+  const centre: Vec3 = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2];
+  let r2 = 0;
+  for (let i = 0; i + 2 < positions.length; i += 3) {
+    const dx = (positions[i] ?? 0) - centre[0];
+    const dy = (positions[i + 1] ?? 0) - centre[1];
+    const dz = (positions[i + 2] ?? 0) - centre[2];
+    const d = dx * dx + dy * dy + dz * dz;
+    if (d > r2) r2 = d;
+  }
+  return { min, max, centre, radius: Math.sqrt(r2) };
 }
 
 function unitNormal(p: Float32Array, a: number, b: number, c: number): [number, number, number] {
-  const ax = p[3 * a]!, ay = p[3 * a + 1]!, az = p[3 * a + 2]!;
-  const ux = p[3 * b]! - ax, uy = p[3 * b + 1]! - ay, uz = p[3 * b + 2]! - az;
-  const vx = p[3 * c]! - ax, vy = p[3 * c + 1]! - ay, vz = p[3 * c + 2]! - az;
+  const at = (i: number) => p[i] ?? 0;
+  const ax = at(3 * a), ay = at(3 * a + 1), az = at(3 * a + 2);
+  const ux = at(3 * b) - ax, uy = at(3 * b + 1) - ay, uz = at(3 * b + 2) - az;
+  const vx = at(3 * c) - ax, vy = at(3 * c + 1) - ay, vz = at(3 * c + 2) - az;
   const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
   const l = Math.hypot(nx, ny, nz) || 1;
   return [nx / l, ny / l, nz / l];
@@ -119,16 +142,18 @@ export function gridEdges(s: SurfaceArrays): Float32Array<ArrayBuffer> {
   const first = new Map<number, number>();
   const keep: number[] = [];
   const normals = new Float32Array(3 * nT);
+  const corner = (t: number, e: number) => tri[3 * t + (e % 3)] ?? 0;
+  const nrm = (i: number) => normals[i] ?? 0;
   for (let t = 0; t < nT; t++) {
-    const n = unitNormal(p, tri[3 * t]!, tri[3 * t + 1]!, tri[3 * t + 2]!);
+    const n = unitNormal(p, corner(t, 0), corner(t, 1), corner(t, 2));
     normals.set(n, 3 * t);
   }
   const interior = (t: number, u: number) =>
-    cells[t] === cells[u] && normals[3 * t]! * normals[3 * u]! + normals[3 * t + 1]! * normals[3 * u + 1]! + normals[3 * t + 2]! * normals[3 * u + 2]! > 1 - 1e-6;
+    cells[t] === cells[u] && nrm(3 * t) * nrm(3 * u) + nrm(3 * t + 1) * nrm(3 * u + 1) + nrm(3 * t + 2) * nrm(3 * u + 2) > 1 - 1e-6;
   for (let t = 0; t < nT; t++) {
     for (let e = 0; e < 3; e++) {
-      const a = tri[3 * t + e]!;
-      const b = tri[3 * t + ((e + 1) % 3)]!;
+      const a = corner(t, e);
+      const b = corner(t, e + 1);
       const key = a < b ? a * nP + b : b * nP + a;
       const seen = first.get(key);
       if (seen === undefined) first.set(key, t);
@@ -150,7 +175,7 @@ export function gridEdges(s: SurfaceArrays): Float32Array<ArrayBuffer> {
 }
 
 /**
- * The P8 surface of ADR 0350 (measurement only, `#/dev/field?bench=p8`): a 1000 x 500 grid of quads in two triangles each,
+ * The P8 surface (measurement only, `#/dev/field?bench=p8`): a 1000 x 500 grid of quads in two triangles each,
  * 1e6 triangles, on a height field; each triangle's value is its height. Synthetic: never shown as a result.
  */
 export function benchSoup(nx = 1000, ny = 500): { surface: SurfaceData; values: Float32Array<ArrayBuffer> } {

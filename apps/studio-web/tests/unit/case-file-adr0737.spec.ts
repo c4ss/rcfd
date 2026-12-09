@@ -1,4 +1,4 @@
-// ADR 0737 (F-837) in the Studio, without the engine: a case file outside a project bound with the hash the service's
+// in the Studio, without the engine: a case file outside a project bound with the hash the service's
 // journal recorded and saved by the service's `case.save` (the changed lines, the hash compared; 1008 is the conflict,
 // never an overwrite), only files the open dialog gave; the case port's two new operations; the #/case/file route; the
 // estimate line read from a `case.facts` reply (the Studio computes no part of the run-time rule); the new methods on
@@ -9,7 +9,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { CASE_ACTIONS, CASE_OPS } from '../../src/shared/case.js';
 import { SERVICE_CONTROL_METHODS, SERVICE_READ_METHODS } from '../../src/shared/service.js';
-import { getAction } from '../../src/shared/actions/registry.js';
+import { findAction } from '../../src/shared/actions/all.js';
 import { parseCaseRequest } from '../../src/main/case/bridge.js';
 import { CaseEditor } from '../../src/main/case/editor.js';
 import { RpcError } from '../../src/main/service/rpc.js';
@@ -188,7 +188,7 @@ test.describe('the estimate line and Refine x2 (ADR 0737)', () => {
     walk(src);
     for (const f of files) {
       const t = readFileSync(f, 'utf8');
-      // ADR 0153's constants, by value and by name
+      // 's constants, by value and by name
       expect(t, f).not.toMatch(/4\.7e-6|COURANT_TARGET|CELL_STEP_SECONDS|MIN_STEPS/);
     }
   });
@@ -197,7 +197,7 @@ test.describe('the estimate line and Refine x2 (ADR 0737)', () => {
     expect(SERVICE_READ_METHODS).toContain('case.facts');
     expect(SERVICE_CONTROL_METHODS).toContain('mesh.refine');
     expect([...SERVICE_READ_METHODS, ...SERVICE_CONTROL_METHODS]).not.toContain('case.save');
-    expect(getAction('case.facts')?.engine.service).toBe('case.facts');
-    expect(getAction('mesh.refine')?.engine.service).toBe('mesh.refine');
+    expect(findAction('case.facts', 'service')?.id).toBe('case.facts');
+    expect(findAction('mesh.refine', 'service')?.id).toBe('mesh.refine');
   });
 });

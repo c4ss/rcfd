@@ -688,9 +688,9 @@ pub struct Ledger {
     private: bool,
 }
 
-/// Name of the project-mode marker of ADR 0185 / ADR 0135 (`rcfd_project::project::MANIFEST`; a test in `rcfd-workspace`
-/// keeps the two equal).
-pub const PROJECT_MARKER: &str = "rcfd-project.json";
+/// Name of the project-mode marker of ADR 0185 / ADR 0135 (`rcfd_workspace::project::project::MANIFEST`; a test in
+/// `rcfd-workspace` keeps the two equal).
+pub const PROJECT_MARKER: &str = crate::case_save::PROJECT_MANIFEST;
 
 /// Test of one directory for one repository marker.
 type MarkerTest = fn(&Path) -> bool;

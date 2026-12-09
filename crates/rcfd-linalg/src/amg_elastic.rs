@@ -1,8 +1,8 @@
-//! Smoothed-aggregation multigrid for elasticity (ADR 0305, F-402): the near-null space is given as vectors (for solids
+//! Smoothed-aggregation multigrid for elasticity: the near-null space is given as vectors (for solids
 //! the six rigid-body modes from the node coordinates, [`rigid_body_modes`]); the tentative prolongator carries them on each
 //! aggregate by a local QR with a column-drop rule; the prolongator is smoothed by one damped block-Jacobi step; the
 //! cycle is a V(1,1)-cycle with forward / backward block Gauss-Seidel and a dense LU on the coarsest level. Method:
-//! Vanek, Mandel and Brezina, Computing 56 (1996) 179 (cited from memory; every step is derived in ADR 0305).
+//! Vanek, Mandel and Brezina, Computing 56 (1996) 179 (cited from memory; every step is derived).
 //!
 //! Separate from the scalar AMG of [`crate::amg`] (which is not used or changed here). Setup and cycle are sequential
 //! except the deterministic per-row `matmul` and `matvec`, so the result does not depend on the thread count.
@@ -11,7 +11,7 @@ use crate::matrix::CsrMatrix;
 use crate::precond::Preconditioner;
 use crate::vecops::norm2;
 
-/// Settings of [`ElasticAmg`] (ADR 0305 D5).
+/// Settings of [`ElasticAmg`].
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ElasticAmgSettings {
     /// Strength threshold on the block graph (halved on each coarser level); 0 makes every stored neighbour strong.
@@ -27,9 +27,9 @@ pub struct ElasticAmgSettings {
     /// A near-null column is dropped from an aggregate when its norm after orthogonalisation is at most this fraction of
     /// its norm before.
     pub drop_tolerance: f64,
-    /// The aggregation rule (ADR 0370); [`Aggregation::Greedy`] is the rule of ADR 0305.
+    /// The aggregation rule; [`Aggregation::Greedy`] is the rule.
     pub aggregation: Aggregation,
-    /// The smoother of the levels above the coarsest (ADR 0572); [`Smoother::BlockGaussSeidel`] is the smoother of ADR 0305.
+    /// The smoother of the levels above the coarsest; [`Smoother::BlockGaussSeidel`] is the smoother.
     pub smoother: Smoother,
 }
 
@@ -48,13 +48,13 @@ impl Default for ElasticAmgSettings {
     }
 }
 
-/// The smoother of [`ElasticAmg`] (ADR 0572 D2).
+/// The smoother of [`ElasticAmg`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Smoother {
-    /// ADR 0305: forward block Gauss-Seidel before and backward after the coarse correction, one block per node.
+    /// forward block Gauss-Seidel before and backward after the coarse correction, one block per node.
     BlockGaussSeidel,
-    /// ADR 0572 D2: multiplicative Schwarz on vertex patches with exact local solves; the patch of a block is the block and
+    /// multiplicative Schwarz on vertex patches with exact local solves; the patch of a block is the block and
     /// every block coupled to it by a stored entry of the level's matrix; patches visited in increasing order before and in
     /// decreasing order after the coarse correction. For thin plates and shells, where the transverse shear dominates the
     /// stiffness of the node blocks; it stores a dense inverse per patch and is not meant for solids.
@@ -65,9 +65,9 @@ pub enum Smoother {
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
 pub enum Aggregation {
-    /// ADR 0305 D2: strength by the threshold `theta` on the block norms, blocks visited in index order.
+    /// strength by the threshold `theta` on the block norms, blocks visited in index order.
     Greedy,
-    /// ADR 0370 D1: a coupled block is a candidate when its point lies within `ratio` times the distance to the nearest
+    /// a coupled block is a candidate when its point lies within `ratio` times the distance to the nearest
     /// coupled block; blocks visited in the lexicographic order `(z, y, x)` of their points; coarse points are the
     /// centroids of the aggregates. Needs [`ElasticAmg::with_points`].
     Geometric {
@@ -81,7 +81,7 @@ pub enum Aggregation {
 pub const QUADRATIC_RATIO: f64 = 1.866_025_403_784_438_6;
 
 impl ElasticAmgSettings {
-    /// The default settings with the geometric aggregation of ADR 0370 (for meshes of quadratic elements).
+    /// The default settings with the geometric aggregation (for meshes of quadratic elements).
     pub fn quadratic() -> Self {
         ElasticAmgSettings {
             aggregation: Aggregation::Geometric { ratio: QUADRATIC_RATIO },
@@ -90,7 +90,7 @@ impl ElasticAmgSettings {
     }
 
     /// [`ElasticAmgSettings::quadratic`] with [`QUADRATIC_SWEEPS`] forward block Gauss-Seidel sweeps before and as many
-    /// backward sweeps after the coarse correction (ADR 0375; equal counts keep the cycle symmetric).
+    /// backward sweeps after the coarse correction (equal counts keep the cycle symmetric).
     pub fn quadratic_smoothed() -> Self {
         ElasticAmgSettings {
             pre_sweeps: QUADRATIC_SWEEPS,
@@ -180,7 +180,7 @@ impl std::fmt::Display for ElasticAmgError {
 
 impl std::error::Error for ElasticAmgError {}
 
-/// The six rigid-body modes of rows with a point and a component `0..3` (ADR 0305 D1): columns 0 to 2 the translations,
+/// The six rigid-body modes of rows with a point and a component `0..3`: columns 0 to 2 the translations,
 /// 3 to 5 the rotations `e_a x (x - x_0)` about the axes, `x_0` the mean of the rows' points.
 pub fn rigid_body_modes(points: &[[f64; 3]], components: &[usize]) -> Vec<Vec<f64>> {
     let n = points.len();
@@ -191,7 +191,7 @@ pub fn rigid_body_modes(points: &[[f64; 3]], components: &[usize]) -> Vec<Vec<f6
         }
     }
     if n > 0 {
-        for v in x0.iter_mut() {
+        for v in &mut x0 {
             *v /= n as f64;
         }
     }
@@ -209,7 +209,7 @@ pub fn rigid_body_modes(points: &[[f64; 3]], components: &[usize]) -> Vec<Vec<f6
     modes
 }
 
-/// The local QR of ADR 0305 D3: `b` is `m x k` row-major; modified Gram-Schmidt with one reorthogonalisation pass, a
+/// The local QR: `b` is `m x k` row-major; modified Gram-Schmidt with one reorthogonalisation pass, a
 /// column dropped when its norm after is `<= tolerance x` its norm before (or that norm is 0). Returns `Q` (`m x k_a`,
 /// row-major, orthonormal columns) and `k_a`.
 pub fn tentative_block(b: &[f64], m: usize, k: usize, tolerance: f64) -> (Vec<f64>, usize) {
@@ -232,7 +232,9 @@ pub fn tentative_block(b: &[f64], m: usize, k: usize, tolerance: f64) -> (Vec<f6
         if after <= tolerance * before {
             continue;
         }
-        v.iter_mut().for_each(|x| *x /= after);
+        for x in &mut v {
+            *x /= after;
+        }
         cols.push(v);
     }
     let ka = cols.len();
@@ -261,13 +263,13 @@ struct Level {
     patches: Vec<Patch>,
 }
 
-/// A vertex patch: its rows in increasing order and the dense inverse of the matrix on them, row-major (ADR 0572 D2).
+/// A vertex patch: its rows in increasing order and the dense inverse of the matrix on them, row-major.
 struct Patch {
     rows: Vec<usize>,
     inv: Vec<f64>,
 }
 
-/// The vertex patches of a level (ADR 0572 D2): block `b` and the blocks coupled to it by a stored entry.
+/// The vertex patches of a level: block `b` and the blocks coupled to it by a stored entry.
 fn build_patches(a: &CsrMatrix, bp: &[usize], level: usize) -> Result<Vec<Patch>, ElasticAmgError> {
     let nb = bp.len() - 1;
     let of = block_of_rows(bp, a.n);
@@ -305,7 +307,7 @@ fn build_patches(a: &CsrMatrix, bp: &[usize], level: usize) -> Result<Vec<Patch>
     Ok(out)
 }
 
-/// One multiplicative Schwarz sweep over the patches (ADR 0572 D2): `x_P += A_PP^{-1} (b - A x)_P`, patches in increasing
+/// One multiplicative Schwarz sweep over the patches: `x_P += A_PP^{-1} (b - A x)_P`, patches in increasing
 /// order when `forward`, in decreasing order otherwise.
 fn patch_sweep(a: &CsrMatrix, patches: &[Patch], b: &[f64], x: &mut [f64], forward: bool) {
     let mut res: Vec<f64> = Vec::new();
@@ -392,7 +394,7 @@ impl DenseLu {
     fn solve(&self, b: &[f64], x: &mut [f64]) {
         let n = self.n;
         x.copy_from_slice(b);
-        // ADR 0305 amendment 1: the factorisation swaps whole rows (the multipliers move with them), so every
+        // the factorisation swaps whole rows (the multipliers move with them), so every
         // interchange is applied before the forward substitution.
         for k in 0..n {
             x.swap(k, self.piv[k]);
@@ -496,7 +498,7 @@ fn block_of_rows(bp: &[usize], n: usize) -> Vec<usize> {
     of
 }
 
-/// Greedy aggregation on the block graph (ADR 0305 D2). Returns the aggregate of each block and the count.
+/// Greedy aggregation on the block graph. Returns the aggregate of each block and the count.
 fn aggregate_blocks(a: &CsrMatrix, bp: &[usize], theta: f64) -> (Vec<usize>, usize) {
     const NONE: usize = usize::MAX;
     let nb = bp.len() - 1;
@@ -572,7 +574,7 @@ fn aggregate_blocks(a: &CsrMatrix, bp: &[usize], theta: f64) -> (Vec<usize>, usi
         }
     }
     // pass 3: singletons
-    for slot in agg.iter_mut() {
+    for slot in &mut agg {
         if *slot == NONE {
             *slot = count;
             count += 1;
@@ -581,8 +583,8 @@ fn aggregate_blocks(a: &CsrMatrix, bp: &[usize], theta: f64) -> (Vec<usize>, usi
     (agg, count)
 }
 
-/// Geometric aggregation on the block graph (ADR 0370 D1): candidates of `I` are the coupled blocks within `ratio` times
-/// the distance to the nearest coupled block; the three greedy passes of ADR 0305 D2 visit the blocks in the
+/// Geometric aggregation on the block graph: candidates of `I` are the coupled blocks within `ratio` times
+/// the distance to the nearest coupled block; the three greedy passes visit the blocks in the
 /// lexicographic order `(z, y, x)` of their points. Returns the aggregate of each block and the count.
 fn aggregate_geometric(a: &CsrMatrix, bp: &[usize], points: &[[f64; 3]], ratio: f64) -> (Vec<usize>, usize) {
     const NONE: usize = usize::MAX;
@@ -672,7 +674,7 @@ fn aggregate_geometric(a: &CsrMatrix, bp: &[usize], points: &[[f64; 3]], ratio: 
 }
 
 /// The points of the coarse blocks: the centroid of the member blocks of each aggregate that has coarse unknowns, in
-/// coarse block order (ADR 0370 D1).
+/// coarse block order.
 fn coarse_points(pt: &CsrMatrix, bp: &[usize], agg: &[usize], n_agg: usize, points: &[[f64; 3]]) -> Vec<[f64; 3]> {
     let mut sum = vec![[0.0f64; 3]; n_agg];
     let mut cnt = vec![0usize; n_agg];
@@ -695,13 +697,15 @@ fn coarse_points(pt: &CsrMatrix, bp: &[usize], agg: &[usize], n_agg: usize, poin
 fn spectral_radius(a: &CsrMatrix, bp: &[usize], inv: &[f64], off: &[usize]) -> f64 {
     let n = a.n;
     let mut x: Vec<f64> = (0..n)
-        .map(|i| 1.0 + ((i * 2654435761usize) % 1000) as f64 * 1e-3)
+        .map(|i| 1.0 + ((i * 2_654_435_761_usize) % 1000) as f64 * 1e-3)
         .collect();
     let mut y = vec![0.0; n];
     let mut rho = 1.0;
     for _ in 0..15 {
         let nx = norm2(&x);
-        x.iter_mut().for_each(|v| *v /= nx);
+        for v in &mut x {
+            *v /= nx;
+        }
         a.matvec(&x, &mut y);
         apply_block_inverse(bp, inv, off, &mut y);
         rho = norm2(&y);
@@ -710,7 +714,7 @@ fn spectral_radius(a: &CsrMatrix, bp: &[usize], inv: &[f64], off: &[usize]) -> f
     rho * 1.1
 }
 
-/// `P = P_t - omega D^{-1} (A P_t)` (ADR 0305 D4).
+/// `P = P_t - omega D^{-1} (A P_t)`.
 fn smooth_prolongator(
     a: &CsrMatrix,
     pt: &CsrMatrix,
@@ -771,7 +775,7 @@ fn smooth_prolongator(
     CsrMatrix::rect(a.n, nc, row_ptr, cols, vals)
 }
 
-/// The tentative prolongator, the coarse near-null space and the coarse block partition (ADR 0305 D3).
+/// The tentative prolongator, the coarse near-null space and the coarse block partition.
 fn tentative(
     n: usize,
     bp: &[usize],
@@ -851,7 +855,7 @@ impl ElasticAmg {
         Self::build(a, block_ptr, near_null, None, settings)
     }
 
-    /// As [`ElasticAmg::new`], with one point per block of `block_ptr` for [`Aggregation::Geometric`] (ADR 0370); with
+    /// As [`ElasticAmg::new`], with one point per block of `block_ptr` for [`Aggregation::Geometric`]; with
     /// [`Aggregation::Greedy`] the points are not used.
     pub fn with_points(
         a: &CsrMatrix,
@@ -870,6 +874,10 @@ impl ElasticAmg {
         Self::build(a, block_ptr, near_null, Some(points.to_vec()), settings)
     }
 
+    #[allow(
+        clippy::expect_used,
+        reason = "each expect states an invariant established earlier in this function"
+    )]
     fn build(
         a: &CsrMatrix,
         block_ptr: &[usize],
@@ -1093,7 +1101,9 @@ impl ElasticAmg {
 
 impl Preconditioner for ElasticAmg {
     fn apply(&self, r: &[f64], z: &mut [f64]) {
-        z.iter_mut().for_each(|v| *v = 0.0);
+        for v in z.iter_mut() {
+            *v = 0.0;
+        }
         if !r.is_empty() {
             self.vcycle(r, z);
         }

@@ -473,7 +473,7 @@ fn r1_r2_r3_g1_r4_the_process_pages_of_the_registered_set() {
                     let bytes = journal(&dir);
                     let body = &bytes[..bytes.len() - 1];
                     let cut = body.iter().rposition(|b| *b == b'\n').map_or(0, |i| i + 1);
-                    json!(rcfd_project::records::hash_bytes(&bytes[..cut]))
+                    json!(rcfd_workspace::project::records::hash_bytes(&bytes[..cut]))
                 } else {
                     ok(&c.call("hash_project_file", json!({"path": s})))["hash"].clone()
                 };
@@ -639,7 +639,7 @@ fn r1_r2_r3_g1_r4_a2_the_process_pages_of_the_registered_set() {
                     let bytes = journal(&dir);
                     let body = &bytes[..bytes.len() - 1];
                     let cut = body.iter().rposition(|b| *b == b'\n').map_or(0, |i| i + 1);
-                    json!(rcfd_project::records::hash_bytes(&bytes[..cut]))
+                    json!(rcfd_workspace::project::records::hash_bytes(&bytes[..cut]))
                 } else {
                     ok(&c.call("hash_project_file", json!({"path": s})))["hash"].clone()
                 };

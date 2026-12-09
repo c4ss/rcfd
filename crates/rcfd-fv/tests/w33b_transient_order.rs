@@ -15,6 +15,9 @@ use rcfd_linalg::SolveControl;
 use rcfd_mesh::gen::box_2d;
 use std::f64::consts::PI;
 use std::sync::Arc;
+mod consistent_common;
+use consistent_common::*;
+use rcfd_fv::pimple::Algorithm;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Prob {
@@ -70,40 +73,6 @@ fn nu_of(p: Prob) -> f64 {
 }
 
 // ---- manufactured wall-bounded solution -------------------------------------------------------------------------------------
-fn g_of(t: f64) -> f64 {
-    80.0 * (1.0 + 0.5 * (2.0 * t + 0.3).sin())
-}
-fn gdot_of(t: f64) -> f64 {
-    80.0 * (2.0 * t + 0.3).cos()
-}
-/// X, X', X'', X''' of X = x^2 (1 - x)^2.
-fn xs(x: f64) -> [f64; 4] {
-    [
-        x * x * (1.0 - x) * (1.0 - x),
-        2.0 * x - 6.0 * x * x + 4.0 * x * x * x,
-        2.0 - 12.0 * x + 12.0 * x * x,
-        -12.0 + 24.0 * x,
-    ]
-}
-fn p_amp(t: f64) -> f64 {
-    0.5 * (g_of(t) / 80.0).powi(2)
-}
-fn mms_pressure(x: Vec3, t: f64) -> f64 {
-    p_amp(t) * (PI * x[0]).cos() * (PI * x[1]).cos()
-}
-fn mms_grad_p(x: Vec3, t: f64) -> Vec3 {
-    let a = p_amp(t);
-    [
-        -a * PI * (PI * x[0]).sin() * (PI * x[1]).cos(),
-        -a * PI * (PI * x[0]).cos() * (PI * x[1]).sin(),
-        0.0,
-    ]
-}
-fn mms_velocity(x: Vec3, t: f64) -> Vec3 {
-    let (a, b) = (xs(x[0]), xs(x[1]));
-    let g = g_of(t);
-    [g * a[0] * b[1], -g * a[1] * b[0], 0.0]
-}
 /// Source acceleration `f = u_t + u.grad u + grad p_ex - nu lap u`.
 fn mms_source(x: Vec3, t: f64) -> Vec3 {
     let nu = nu_of(Prob::Mms);
@@ -166,12 +135,20 @@ fn settings(cfg: &Cfg) -> PimpleSettings {
     match cfg.path {
         Path::Piso => {}
         Path::PimpleC => {
-            s.n_outer = 2;
-            s.alpha_u = 0.9;
-            s.alpha_p = 0.9;
+            s.algorithm = Algorithm::Pimple {
+                n_outer: 2,
+                alpha_u: 0.9,
+                alpha_p: 0.9,
+            };
         }
-        Path::Pimple4 => s.n_outer = 4,
-        Path::Frac => s.fractional = Some(FractionalSettings::default()),
+        Path::Pimple4 => {
+            s.algorithm = Algorithm::Pimple {
+                n_outer: 4,
+                alpha_u: 1.0,
+                alpha_p: 1.0,
+            };
+        }
+        Path::Frac => s.algorithm = Algorithm::Fractional(FractionalSettings::default()),
     }
     s.ddt_correction = cfg.ddt_corr;
     s.component_diagonal = cfg.f3;
@@ -179,7 +156,12 @@ fn settings(cfg: &Cfg) -> PimpleSettings {
         s.n_correctors = n;
     }
     if let Some(n) = cfg.n_outer {
-        s.n_outer = n;
+        let (alpha_u, alpha_p) = s.algorithm.relaxation();
+        s.algorithm = Algorithm::Pimple {
+            n_outer: n,
+            alpha_u,
+            alpha_p,
+        };
     }
     s.momentum_solver = SolveControl {
         tol_abs: 1e-14,
@@ -210,13 +192,13 @@ fn make(cfg: &Cfg, n: usize) -> PimpleSolver {
             let mesh = Arc::new(box_2d(n, n, 1.0, 1.0, false, false).unwrap());
             let geom = Arc::new(FvGeometry::new(mesh).unwrap());
             let mut u = VectorField::from_fn("U", &geom, |c| exact_u(prob, c, 0.0));
-            u.set_bc(&geom, "xmin", Box::new(FixedValue::vector([0.0; 3]))).unwrap();
-            u.set_bc(&geom, "xmax", Box::new(FixedValue::vector([0.0; 3]))).unwrap();
-            u.set_bc(&geom, "ymin", Box::new(ZeroGradient)).unwrap();
-            u.set_bc(&geom, "ymax", Box::new(ZeroGradient)).unwrap();
+            u.set_bc(&geom, "xmin", FixedValue::vector([0.0; 3])).unwrap();
+            u.set_bc(&geom, "xmax", FixedValue::vector([0.0; 3])).unwrap();
+            u.set_bc(&geom, "ymin", ZeroGradient).unwrap();
+            u.set_bc(&geom, "ymax", ZeroGradient).unwrap();
             let mut p = ScalarField::uniform("p", &geom, 0.0);
-            p.set_bc(&geom, "ymin", Box::new(FixedValue::scalar(0.0))).unwrap();
-            p.set_bc(&geom, "ymax", Box::new(FixedValue::scalar(0.0))).unwrap();
+            p.set_bc(&geom, "ymin", FixedValue::scalar(0.0)).unwrap();
+            p.set_bc(&geom, "ymax", FixedValue::scalar(0.0)).unwrap();
             PimpleSolver::new(geom, u, p, st)
         }
         Prob::Mms => {
@@ -224,7 +206,7 @@ fn make(cfg: &Cfg, n: usize) -> PimpleSolver {
             let geom = Arc::new(FvGeometry::new(mesh).unwrap());
             let mut u = VectorField::from_fn("U", &geom, |c| exact_u(prob, c, 0.0));
             for patch in ["xmin", "xmax", "ymin", "ymax"] {
-                u.set_bc(&geom, patch, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+                u.set_bc(&geom, patch, FixedValue::vector([0.0; 3])).unwrap();
             }
             let p = ScalarField::from_fn("p", &geom, |c| exact_p(prob, c, 0.0));
             PimpleSolver::new(geom, u, p, st)
@@ -286,29 +268,6 @@ fn run_seq(cfg: &Cfg, n: usize, dts: &[f64]) -> PimpleSolver {
         assert!(s.diverged.is_none(), "{:?}: diverged", cfg);
     }
     s
-}
-
-fn const_seq(dt: f64) -> Vec<f64> {
-    vec![dt; (1.0 / dt).round() as usize]
-}
-
-/// Alternating dt (1.25), dt (0.75), ending at t = 1.
-fn var_seq(dt: f64) -> Vec<f64> {
-    let pairs = (1.0 / (2.0 * dt)).round() as usize;
-    (0..2 * pairs)
-        .map(|i| if i % 2 == 0 { 1.25 * dt } else { 0.75 * dt })
-        .collect()
-}
-
-const DT_REF: f64 = 1.0 / 1280.0;
-
-fn rel_l2(a: &[Vec3], b: &[Vec3]) -> f64 {
-    let (mut num, mut den) = (0.0, 0.0);
-    for (x, y) in a.iter().zip(b) {
-        num += (x[0] - y[0]).powi(2) + (x[1] - y[1]).powi(2);
-        den += y[0] * y[0] + y[1] * y[1];
-    }
-    (num / den).sqrt()
 }
 
 fn exact_error(s: &PimpleSolver, prob: Prob) -> f64 {
@@ -385,11 +344,6 @@ fn check(id: &str, cfg: &Cfg, n: usize, pairs: &[f64], variable: bool, lo: f64, 
         })
         .collect()
 }
-
-const FINE: f64 = 0.025;
-const COARSE: f64 = 0.1;
-const BDF2: TimeScheme = TimeScheme::Bdf2;
-const EULER: TimeScheme = TimeScheme::ImplicitEuler;
 
 fn assert_band(id: &str, orders: &[f64], lo: f64, hi: f64) {
     for &o in orders {

@@ -5,11 +5,12 @@
 //! `si_fbar_bore.rs`, which copied them from `si_fbar.rs` (a test binary cannot import another's functions; neither file is
 //! edited); the ones not used here are left out. Every measure is required finite before it is compared.
 
-use rcfd_core::vec3::Vec3;
+mod common;
+use common::{element_coords, rebuild, with_formulation};
 use rcfd_fem::builders::hex_box;
-use rcfd_fem::element::{element_for, ElementState};
+use rcfd_fem::element::ElementState;
 use rcfd_fem::nonlinear::{hex8_second_piola_kirchhoff, solve_in_time, NewtonOptions, TimeSteppingOptions};
-use rcfd_fem::{BlockProperty, Constraint, ElementKind, Load, Material, SolidFormulation, SolidMesh, SolidModel};
+use rcfd_fem::{Constraint, ElementKind, Load, Material, SolidFormulation, SolidModel};
 use std::f64::consts::PI;
 
 const BBAR: SolidFormulation = SolidFormulation::BBar;
@@ -69,36 +70,6 @@ fn max_abs(v: &[f64]) -> f64 {
     worst(v.iter().map(|x| x.abs()))
 }
 
-fn rebuild(mesh: &SolidMesh, nodes: Vec<Vec3>) -> SolidMesh {
-    let mut out = SolidMesh::new(nodes).unwrap();
-    for b in mesh.blocks() {
-        out.add_block(b.kind(), b.connectivity().to_vec()).unwrap();
-    }
-    for name in mesh.node_set_names() {
-        out.add_node_set(name, mesh.node_set(name).unwrap().to_vec()).unwrap();
-    }
-    for name in mesh.element_set_names() {
-        out.add_element_set(name, mesh.element_set(name).unwrap().to_vec())
-            .unwrap();
-    }
-    for name in mesh.surface_set_names() {
-        out.add_surface_set(name, mesh.surface_set(name).unwrap().to_vec())
-            .unwrap();
-    }
-    out
-}
-
-fn with_formulation(mut mesh: SolidMesh, f: SolidFormulation) -> SolidMesh {
-    if f != SolidFormulation::Full {
-        mesh.set_block_property(0, BlockProperty::solid(f)).unwrap();
-    }
-    mesh
-}
-
-fn element_coords(mesh: &SolidMesh, e: usize) -> Vec<Vec3> {
-    mesh.element_nodes(e).iter().map(|&n| mesh.nodes()[n]).collect()
-}
-
 /// The element unknowns of `u` (one per equation; every node of a solid has three).
 fn element_u(model: &SolidModel, u: &[f64], e: usize) -> Vec<f64> {
     let dofs = model.dof_map();
@@ -156,7 +127,7 @@ struct PolarPoint {
 fn polar_points(model: &SolidModel, f: SolidFormulation, u: &[f64], states: &[ElementState]) -> Vec<PolarPoint> {
     let mesh = model.mesh();
     let material = &model.materials()[0].1;
-    let el = element_for(ElementKind::Hex8);
+    let el = ElementKind::Hex8;
     let ns = material.state_size();
     let mut out = Vec::new();
     for e in 0..mesh.n_elements() {

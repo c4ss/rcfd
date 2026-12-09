@@ -1,4 +1,4 @@
-/* Run control (runs/RunControls.tsx, F-807): the run bar above the runs table, the queue form, the controls of the
+/* Run control: the run bar above the runs table, the queue form, the controls of the
    selected run, the confirmation strip and the refusals. Flat and ruled like the rest of the Runs view: no shadows, square
    corners, tokens only (tests/unit/run-control.spec.ts). */
 

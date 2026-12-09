@@ -11,7 +11,7 @@ use rcfd_api::solid_case::{
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::cyclic::{modal_analysis_harmonic, HarmonicModes};
-use rcfd_fem::harmonic::{wrap_phase, HarmonicLoad, HarmonicOptions, HarmonicSolver, ModalBasis, ModalDamping};
+use rcfd_fem::harmonic::{HarmonicLoad, HarmonicOptions, HarmonicSolver, ModalBasis, ModalDamping};
 use rcfd_fem::hex20::upgrade_to_hex20_mapped;
 use rcfd_fem::loads::NodalForceAt;
 use rcfd_fem::mass::consistent;
@@ -308,7 +308,7 @@ fn b2_h1_h2_h3_n2_harmonic_response() {
     let lib = axial_bar(0.04, 40);
     let basis = ModalBasis::from_result(&modal_analysis(&lib, &b40_modal()).unwrap()).unwrap();
     let omega1 = basis.eigenvalues()[0].sqrt();
-    let f = mv(&consistent(&lib).unwrap(), &basis.modes()[0]);
+    let f = mv(&consistent(&lib, None).unwrap(), &basis.modes()[0]);
     let solver = HarmonicSolver::new(
         &lib,
         basis.clone(),
@@ -425,7 +425,7 @@ fn b3_t1_to_t4_free_vibration_of_the_bar() {
             let mut it = Integrator::new(&lib, &[], &o).unwrap();
             let u0: Vec<f64> = phi.iter().map(|x| 1.0 * x).collect();
             it.start(0.0, &u0, &vec![0.0; phi.len()]).unwrap();
-            let mp = mv(&consistent(&lib).unwrap(), &phi);
+            let mp = mv(&consistent(&lib, None).unwrap(), &phi);
             let (mut ke, mut se, mut q, mut p) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
             for s in 0..=steps {
                 if s > 0 {
@@ -874,4 +874,14 @@ fn r5_other_refusals() {
         Ok(_) => ck.holds("R5 run_solid_case_file of a transient", false, "accepted"),
     }
     ck.finish();
+}
+
+/// The phase `x` wrapped to `(-pi, pi]`.
+fn wrap_phase(x: f64) -> f64 {
+    let w = x.rem_euclid(2.0 * PI);
+    if w > PI {
+        w - 2.0 * PI
+    } else {
+        w
+    }
 }

@@ -1,4 +1,4 @@
-//! Boundary-layer inflation for block meshes (F-108): prismatic (here hexahedral) wall layers
+//! Boundary-layer inflation for block meshes: prismatic (here hexahedral) wall layers
 //! from a first-cell height or a target `y+`, with a growth ratio, plus the layer report.
 //!
 //! The first-cell height follows from the friction velocity: the wall-adjacent cell centre sits at
@@ -11,7 +11,8 @@ use rcfd_core::{Error, Result};
 use serde::{Deserialize, Serialize};
 
 /// Local skin-friction coefficient of a turbulent flat plate, `Cf = 0.455 / ln^2(0.06 Re_x)`
-/// (White's fit to the Karman-Schoenberg law; about 2 percent accurate for 1e5 < Re_x < 1e9).
+/// (White's fit to the Karman-Schoenberg law; about 2 percent accurate for 1e5 < `Re_x` < 1e9).
+#[must_use]
 pub fn flat_plate_cf(re_x: f64) -> f64 {
     let l = (0.06 * re_x).ln();
     0.455 / (l * l)
@@ -19,16 +20,19 @@ pub fn flat_plate_cf(re_x: f64) -> f64 {
 
 /// Friction velocity of a flat plate at distance `x` from the leading edge, free-stream speed `u`
 /// and kinematic viscosity `nu`.
+#[must_use]
 pub fn flat_plate_u_tau(u: f64, nu: f64, x: f64) -> f64 {
     u * (0.5 * flat_plate_cf(u * x / nu)).sqrt()
 }
 
 /// Height `h_1` of the wall-adjacent cell whose centre (at `h_1 / 2`) has the given `y+`.
+#[must_use]
 pub fn first_cell_height_from_y_plus(y_plus: f64, u_tau: f64, nu: f64) -> f64 {
     2.0 * y_plus * nu / u_tau
 }
 
 /// `y+` of the centre of a wall-adjacent cell of height `h_1`.
+#[must_use]
 pub fn y_plus_of_first_cell(h1: f64, u_tau: f64, nu: f64) -> f64 {
     0.5 * h1 * u_tau / nu
 }
@@ -36,6 +40,10 @@ pub fn y_plus_of_first_cell(h1: f64, u_tau: f64, nu: f64) -> f64 {
 /// Cell sizes of one wall segment of `n` cells and length `len` starting at the wall:
 /// `layers` cells `first * growth^i`, then `n - layers` bulk cells `h_L r^j` (`j = 1..`), with `r`
 /// solved so that the sizes add up to `len` (`r` is the bulk growth ratio, returned too).
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn wall_segment_sizes(n: usize, len: f64, first: f64, growth: f64, layers: usize) -> Result<(Vec<f64>, f64)> {
     if !(first > 0.0 && growth > 0.0 && len > 0.0) {
         return Err(Error::Mesh(
@@ -55,7 +63,7 @@ pub fn wall_segment_sizes(n: usize, len: f64, first: f64, growth: f64, layers: u
             "wall layers: the {layers} layers are {thick:.4e} thick, not less than the axis length {len:.4e}"
         )));
     }
-    let h_l = *sizes.last().expect("layers >= 1");
+    let h_l = sizes[sizes.len() - 1];
     let m = n - layers;
     let total = |r: f64| -> f64 {
         let (mut s, mut h) = (0.0, h_l);
@@ -84,11 +92,17 @@ pub fn wall_segment_sizes(n: usize, len: f64, first: f64, growth: f64, layers: u
     // absorb the bisection residual
     let sum: f64 = sizes.iter().sum();
     let k = len / sum;
-    sizes.iter_mut().for_each(|s| *s *= k);
+    for s in &mut sizes {
+        *s *= k;
+    }
     Ok((sizes, r))
 }
 
 /// Cell sizes of a whole axis for [`crate::gen::Grading::WallLayers`].
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn wall_layer_axis_sizes(
     n: usize,
     len: f64,

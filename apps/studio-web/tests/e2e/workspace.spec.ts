@@ -1,15 +1,6 @@
-// The run workspace (F-810) in the packaged Studio, against the real engine: the project server (rcfd-mcp, read-only)
+// The run workspace in the packaged Studio, against the real engine: the project server (rcfd-mcp, read-only)
 // and the project's runner (rcfd-runner). A copy of the quick-start project, whose runs are real runner runs with saved
 // fields (runs/<id>/fields/store.rts, a snapshot every 5 iterations), plus runs started here from the runner's CLI.
-//
-// - One snapshot: at a scrub position the field (its stored values, read back with the Studio's reader and summarised
-//   by the engine's field_summary), the residual cursor and the monitor readout (the line of residuals.jsonl at that
-//   snapshot's step) and the snapshot counter all belong to the same snapshot.
-// - The run bands: every run on one axis, each end with its pictogram and word; One Live Thing.
-// - Follow live: a running run's line stays on its newest snapshot as the runner writes them, and stops following when
-//   moved; Follow live brings it back.
-// - The keyboard: the scrubber is a slider (arrow keys, Page Up and Down, Home and End), focus visible.
-// Screenshots at 1440 by 900 go to test-results-visual/f810/ for the maintainer's view-and-report (G13).
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -119,7 +110,7 @@ test('the run bands: every run on one axis, each end with its pictogram and word
   const rows = page.locator('.tp-band-row');
   await expect(rows).toHaveCount(5);
   // the converged quick-start runs end with the converged pictogram and "it <last iteration>"; the state word is the end's
-  // name and tooltip, "converged · it <last iteration>" (G22, F-833)
+  // name and tooltip, "converged · it <last iteration>"
   const status = JSON.parse(await readFile(path.join(quick, 'runs', CAVITY, 'status.json'), 'utf8')) as { step: number };
   const cavity = page.locator(`.tp-band-row[data-run="${CAVITY}"]`);
   await expect(cavity.locator('.tp-end')).toHaveText(`it ${status.step}`);
@@ -187,7 +178,7 @@ test('one snapshot: field values, residual cursor, monitor readout and counter a
     expect(Number(await readout.getAttribute('data-value'))).toBe(line.monitors['lid_drag']);
     await expect(page.locator('.tp-readout small')).toContainText('lid_drag, N · at it');
     // the field: the value under the view's centre is the stored value of snapshot 7 (the Studio's reader of store.rts,
-    // bit for bit the Rust reader's, F-804), and it is not the value of the snapshots before and after
+    // bit for bit the Rust reader's), and it is not the value of the snapshots before and after
     const frame = page.locator('.fv-frame');
     await frame.focus();
     await page.keyboard.press('+');
@@ -341,7 +332,7 @@ test('ADR 0801 Addendum 22: Play steps one stored snapshot a second; the 2D cavi
   }
   await expect(slider).toHaveAttribute('aria-valuenow', '4');
 
-  // Q-A22-3: the speed menu beside Play (a pictogram; its name says the speed), remembered per run
+  // The speed menu beside Play (a pictogram; its name says the speed), remembered per run
   const speedButton = page.locator('.tp-speed');
   await expect(speedButton).toHaveAccessibleName('Play speed 1×, one snapshot a second');
   expect((await speedButton.innerText()).trim(), 'no word at rest').toBe('');
@@ -386,67 +377,6 @@ test('ADR 0801 Addendum 22: Play steps one stored snapshot a second; the 2D cavi
   await expect(speedButton).toHaveAttribute('data-speed', '1');
 });
 
-test('Follow live: the line stays on the running run’s newest snapshot; moving it stops following; Follow live brings it back', async () => {
-  test.skip(true, 'ADR 0818: the record of the race of reading the line and the count apart; see the corrected test after it');
-  test.setTimeout(120_000);
-  const { page } = studio!;
-  longRun = runner!.submit('cases/cavity-re100.toml', LONG);
-  await until(() => (runner!.status(longRun!).state === 'running' && runner!.status(longRun!).step > 30 ? true : null), 60_000, 'the long run to run');
-  await expect(page.locator(`.ws-item-case[data-run="${longRun}"]`)).toBeVisible({ timeout: 20_000 });
-  await selectRun(page, longRun);
-  const follow = page.getByRole('button', { name: 'Follow live' });
-  await expect(follow).toHaveAttribute('aria-pressed', 'true');
-  // One Live Thing: one orange segment, the running run's
-  await expect(page.locator('.tp-seg--live')).toHaveCount(1);
-  await expect(page.locator(`.tp-band-row[data-run="${longRun}"] .tp-seg--live`)).toHaveCount(1);
-  await expect(page.locator(`.tp-band-row[data-run="${longRun}"] .tp-end`)).toHaveAccessibleName(/^running · it \d+$/);
-  await expect(page.locator(`.tp-band-row[data-run="${longRun}"] .tp-end`)).toHaveText(/^it \d+$/);
-  const ws = page.locator('.ws');
-  const counter = page.locator('.tp-counter');
-  // following: the line is on the newest snapshot, and moves on as the runner writes more
-  const first = await settled(page);
-  // on the newest snapshot: "N of N" (the run may have written more since `first` when the renderer is slow, as with
-  // software WebGL on Linux, so N is not pinned to first.snapshot + 1)
-  await expect(counter).toHaveText(/^snapshot (\d+) of \1 computed so far$/);
-  expect(Number((await counter.textContent())!.match(/of (\d+)/)![1])).toBeGreaterThanOrEqual(first.snapshot + 1);
-  await until(async () => ((await attr(ws, 'data-snapshot')) > first.snapshot + 2 ? true : null), 30_000, 'the line to follow new snapshots');
-  const later = await settled(page);
-  expect(later.snapshot).toBeGreaterThan(first.snapshot);
-  const n = Number((await counter.textContent())!.match(/of (\d+)/)![1]);
-  expect(later.snapshot).toBe(n - 1);
-  await shot(page, '04-follow-live');
-  // moving the line stops following: it stays where it was put while the run goes on
-  await scrubber(page).focus();
-  await page.keyboard.press('ArrowLeft');
-  await expect(follow).toHaveAttribute('aria-pressed', 'false');
-  const held = await attr(ws, 'data-snapshot');
-  await until(async () => (Number((await counter.textContent())!.match(/of (\d+)/)![1]) > held + 3 ? true : null), 30_000, 'more snapshots');
-  expect(await attr(ws, 'data-snapshot')).toBe(held);
-  // held on the live run, the cursor reads the solver's values at that step, also past the last read of its histories
-  const heldStep = await attr(ws, 'data-step');
-  const line = (await residualLines(longRun)).get(heldStep)!;
-  const cont = page.locator('.tp-resid-values li[data-name="continuity"]');
-  await expect(cont).toHaveAttribute('data-step', String(heldStep));
-  await expect(cont).toHaveAttribute('data-value', String(line.residuals['continuity']));
-  await expect(page.locator('.tp-readout-value')).toHaveAttribute('data-value', String(line.monitors['lid_drag']));
-  // Follow live brings it to the newest again
-  await follow.click();
-  await expect(follow).toHaveAttribute('aria-pressed', 'true');
-  await until(
-    async () => {
-      const m = (await counter.textContent())!.match(/^snapshot (\d+) of (\d+)/);
-      return m && m[1] === m[2] ? true : null;
-    },
-    15_000,
-    'the line on the newest snapshot',
-  );
-  runner!.cli('cancel', longRun);
-  await until(() => (runner!.status(longRun!).state === 'cancelled' ? true : null), 30_000, 'the cancel');
-  await expect(page.locator(`.tp-band-row[data-run="${longRun}"] .tp-end`)).toHaveText(/^cancelled · it \d+$/, { timeout: 15_000 });
-  await expect(page.locator('.tp-seg--live')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Follow live' })).toHaveCount(0);
-});
-
 test('Follow live (ADR 0818, the line and the count read together): the line stays on the running run’s newest snapshot; moving it stops following; Follow live brings it back', async () => {
   test.setTimeout(120_000);
   const { page } = studio!;
@@ -472,7 +402,7 @@ test('Follow live (ADR 0818, the line and the count read together): the line sta
   await until(async () => ((await attr(ws, 'data-snapshot')) > first.snapshot + 2 ? true : null), 30_000, 'the line to follow new snapshots');
   const later = await settled(page);
   expect(later.snapshot).toBeGreaterThan(first.snapshot);
-  // ADR 0818: the line and the count in one task of the page (one DOM state), until the line is on the newest; read
+  // The line and the count in one task of the page (one DOM state), until the line is on the newest; read
   // apart, the run wrote more snapshots between the two reads (the race of the record above)
   await until(
     () =>

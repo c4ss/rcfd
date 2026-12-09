@@ -1,35 +1,15 @@
-// The data sets of ADR 0350 (amendment 1, A1.2) for the bulk data tests (F-804), made by the existing Rust example
+// The data sets (amendment 1, A1.2) for the bulk data tests, made by the existing Rust example
 // `crates/rcfd-api/examples/f447_bench.rs`:
-//
-//   gen <folder> <sizes>   the lid-driven box run through the run path (raw store), its deflated copy written by the Rust
-//                          writer, and the reference bytes ref/<size>/<snapshot>-<field>.f32: `Reader::read_field` cast
-//                          to f32, little-endian (what P12 compares against)
-//   serve <folder>         a solver service confined to <folder> with the data.* methods on (route R1)
-//
-// Built by `cargo build --release -p rcfd-api --example f447_bench`; looked for in RCFD_F447_BENCH, then
-// $CARGO_TARGET_DIR/release/examples, then target/release/examples of this checkout or of any folder above it. The tests
-// generate their data afresh in a temporary folder on every run (nothing is cached between runs).
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { appRoot } from './rcfd.js';
-
-const exe = process.platform === 'win32' ? 'f447_bench.exe' : 'f447_bench';
+import { findEngineBin } from './rcfd.js';
 
 export const FIELDS = ['p', 'ux', 'uy', 'uz'] as const;
 export const SNAPSHOTS = 20;
 
-export function findBench(): string | null {
-  const candidates: string[] = [];
-  if (process.env['RCFD_F447_BENCH']) candidates.push(process.env['RCFD_F447_BENCH']);
-  if (process.env['CARGO_TARGET_DIR']) candidates.push(path.join(process.env['CARGO_TARGET_DIR'], 'release', 'examples', exe));
-  for (let dir = appRoot; ; dir = path.dirname(dir)) {
-    candidates.push(path.join(dir, 'target', 'release', 'examples', exe));
-    if (path.dirname(dir) === dir) break;
-  }
-  return candidates.find((c) => existsSync(c)) ?? null;
-}
+export const findBench = (): string | null => findEngineBin('f447_bench', 'RCFD_F447_BENCH', 'examples');
 
 export const NO_BENCH =
   'the f447_bench example was not found: build it with `cargo build --release -p rcfd-api --example f447_bench`, or set RCFD_F447_BENCH to its path';
@@ -39,7 +19,7 @@ export function generate(bench: string, root: string, sizes: readonly string[], 
   return new Promise((resolve, reject) => {
     const child = spawn(bench, ['gen', root, ...sizes], { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true });
     let err = '';
-    child.stderr!.on('data', (d: Buffer) => (err += d.toString('utf8')));
+    child.stderr.on('data', (d: Buffer) => (err += d.toString('utf8')));
     const timer = setTimeout(() => {
       child.kill();
       reject(new Error(`f447_bench gen took longer than ${timeoutMs} ms: ${err}`));
@@ -70,8 +50,8 @@ export function startBenchServer(bench: string, root: string): Promise<BenchServ
     const child = spawn(bench, ['serve', root], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
     let out = '';
     let err = '';
-    child.stderr!.on('data', (d: Buffer) => (err += d.toString('utf8')));
-    child.stdout!.on('data', (d: Buffer) => {
+    child.stderr.on('data', (d: Buffer) => (err += d.toString('utf8')));
+    child.stdout.on('data', (d: Buffer) => {
       out += d.toString('utf8');
       const nl = out.indexOf('\n');
       if (nl < 0) return;
@@ -82,7 +62,7 @@ export function startBenchServer(bench: string, root: string): Promise<BenchServ
         data: p.data,
         root: p.root,
         stop: async () => {
-          child.stdin!.end();
+          child.stdin.end();
           const t = setTimeout(() => child.kill(), 5000);
           await stopChildGently(child);
           clearTimeout(t);
@@ -112,7 +92,7 @@ export function refBytes(root: string, size: string, i: number, f: string): Buff
 
 export const sha256 = (b: Uint8Array): string => createHash('sha256').update(b).digest('hex');
 
-/** Number of bits in which two byte arrays differ (XOR and population count over 32-bit words; ADR 0350 P12). */
+/** Number of bits in which two byte arrays differ. */
 export function differingBits(a: Uint8Array, b: Uint8Array): number {
   if (a.byteLength !== b.byteLength) return Number.POSITIVE_INFINITY;
   let n = 0;

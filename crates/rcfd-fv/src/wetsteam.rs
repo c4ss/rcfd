@@ -33,7 +33,7 @@ use rcfd_mesh::PatchKind;
 use std::f64::consts::PI;
 
 /// Boltzmann constant (J/K), exact SI value (NIST CODATA).
-pub const BOLTZMANN: f64 = 1.380649e-23;
+pub const BOLTZMANN: f64 = 1.380_649e-23;
 /// Lowest admissible temperature of a state (K), ADR 0217 M8.
 pub const T_MIN: f64 = 200.0;
 /// Highest admissible temperature of a state (K), ADR 0217 M8.
@@ -258,6 +258,7 @@ impl WetSteamModel {
     }
 
     /// The validity guard of ADR 0217 M8: `None` for an admissible state, else the reason.
+    #[allow(clippy::nonminimal_bool, reason = "the negated forms also refuse NaN")]
     pub fn check(&self, w: &WetPrim) -> Option<String> {
         if !(w.rho > 0.0 && w.p > 0.0 && w.rho.is_finite() && w.p.is_finite()) {
             return Some(format!(
@@ -473,7 +474,12 @@ impl WetSteamSolver {
             .iter()
             .map(|p| match p.kind {
                 PatchKind::Outlet => WetBc::Extrapolate,
-                _ => WetBc::Slip,
+                PatchKind::Generic
+                | PatchKind::Wall
+                | PatchKind::Inlet
+                | PatchKind::Symmetry
+                | PatchKind::Empty
+                | PatchKind::Cyclic => WetBc::Slip,
             })
             .collect();
         let ls_inv = ls_inverse(&geom);
@@ -597,6 +603,7 @@ impl WetSteamSolver {
     }
 
     /// Undivided flux residual `-sum_f F_f |S_f|` of the state `u`.
+    #[allow(clippy::too_many_lines, reason = "one face loop whose stages share many locals")]
     fn flux_sum(&self, u: &[WetCons]) -> Result<Vec<WetCons>> {
         let mesh = &self.geom.mesh;
         let n_cells = mesh.n_cells();

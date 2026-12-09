@@ -1,57 +1,32 @@
-//! Cyclic symmetry: sector constraints ([`crate::model::Constraint::Cyclic`]), modes by harmonic index, expansion to the
-//! full rotor. Declared by ADR 0291; filled by ADR 0386 (the registration of F-394; plan ADR 0297).
+//! Cyclic symmetry: sector constraints ([`crate::model::Constraint::Cyclic`]), modes by harmonic index, expansion to
+//! the full rotor.
 //!
-//! A rotor of `N` identical sectors is solved on one sector. The high boundary of the sector is its low boundary rotated by
-//! `alpha = 2 pi / N` about the axis (right-hand sense): [`boundary`] matches the two node for node within
-//! [`MATCH_TOLERANCE`] and refuses the first unmatched node. With the cosine part `a` and the sine part `b` of the complex
-//! sector amplitude of harmonic index `k` (`theta = k alpha`) the condition between the sectors is the real pair of rows
-//! `a_H = R (cos theta a_L - sin theta b_L)`, `b_H = R (sin theta a_L + cos theta b_L)` (ADR 0386, derived there). They are
-//! rows of the transformation `x = T q` of ADR 0296: for `k = 0` the rows `u_H = R u_L` are part of
-//! [`crate::mpc::transformation`] (statics with a load that repeats in every sector, and the `k = 0` modes); for `0 < 2 k <
-//! N` the problem over `(a, b)` has twice the size and every eigenvalue twice (a pair of full modes); for `2 k = N` the rows
-//! `a_H = -R a_L` act on `a` alone ([`crate::mpc::harmonic_transformation`], [`modal_analysis_harmonic`]). [`full_rotor`]
-//! copies the sector mesh to the full rotor and [`FullRotor::expand`] expands a sector mode to it, M-orthonormal.
+//! A rotor of `N` identical sectors is solved on one sector. The high boundary of the sector is its low boundary
+//! rotated by `alpha = 2 pi / N` about the axis (right-hand sense): [`boundary`] matches the two node for node within
+//! [`MATCH_TOLERANCE`] and refuses the first unmatched node. With the cosine part `a` and the sine part `b` of the
+//! complex sector amplitude of harmonic index `k` (`theta = k alpha`) the condition between the sectors is the real
+//! pair of rows `a_H = R (cos theta a_L - sin theta b_L)`, `b_H = R (sin theta a_L + cos theta b_L)` (derived there).
+//! They are rows of the transformation `x = T q`: for `k = 0` the rows `u_H = R u_L` are part of
+//! [`crate::mpc::transformation`] (statics with a load that repeats in every sector, and the `k = 0` modes); for `0 < 2
+//! k < N` the problem over `(a, b)` has twice the size and every eigenvalue twice (a pair of full modes); for `2 k = N`
+//! the rows `a_H = -R a_L` act on `a` alone ([`crate::mpc::harmonic_transformation`], [`modal_analysis_harmonic`]).
+//! [`full_rotor`] copies the sector mesh to the full rotor and [`FullRotor::expand`] expands a sector mode to it,
+//! M-orthonormal.
 //!
-//! ADR 0395 (F-489): a static load of harmonic index `k` (a cosine and a sine part per sector) is solved on the sector by the
-//! same rows ([`solve_static_harmonic`]; [`FullRotor::expand_load`] and [`FullRotor::expand_field`] give the full load and
-//! the full solution), and a rigid set acts at `k > 0` with its six reference unknowns doubled (one block per part).
+//! A static load of harmonic index `k` (a cosine and a sine part per sector) is solved on the sector by the same rows
+//! ([`solve_static_harmonic`]; [`FullRotor::expand_load`] and [`FullRotor::expand_field`] give the full load and the
+//! full solution), and a rigid set acts at `k > 0` with its six reference unknowns doubled (one block per part).
 //!
-//! ADR 0462 (F-544): the modal and the static harmonic paths take the orthotropic and the tabulated material of ADR 0452 when
-//! every material with its own axes has cylindrical axes about the cyclic axis and origin (the material is then the same in
-//! every sector); other axes are refused by name ([`crate::mat_ortho::check_cyclic_axes`]).
-//!
-//! ADR 0556 (F-628): with [`crate::model::CyclicOptions::shells`] the boundaries are node sets, the static and the modal
-//! paths (on the transformation and harmonic) take Shell4 and Shell3, and the rotation unknowns of the matched six-unknown
-//! nodes are rotated by `R` as the translations.
-//!
-//! ADR 0561 (F-647): with the same option [`full_rotor`] copies Shell4 and Shell3 blocks, and [`FullRotor::expand`],
-//! [`FullRotor::expand_field`] and [`FullRotor::expand_load`] expand the rotations of a six-unknown node by the same `R^j` as
-//! its translations; the rotating sector's whirl paths take the shells' Coriolis matrix ([`crate::rotating`]).
-//!
-//! ADR 0575 (F-648): with [`crate::model::CyclicOptions::shell_extensions`] as well, the shells option takes the extensions of
-//! ADR 0456 D4: interpolated high nodes follow the low shell edges rotated by `R` (node to edge, linear weights), and the
-//! rotation unknowns of interpolated and axis nodes get the rows of the translations.
-//!
-//! ADR 0583 (F-662): on such a boundary the low nodes the high ties leave undetermined (the support of the null space of
-//! the weight matrix) follow the high shell edges rotated back by `R^T`, and the high nodes whose weights lie wholly on them
-//! are released as masters ([`CyclicBoundary::two_sided`]): where the low side is the finer, it is the dependent side.
-//!
-//! ADR 0595 (F-672): with [`crate::model::CyclicOptions::beams`] as well, the static and the modal paths take Beam2 elements
-//! (the rows of ADR 0556 D2 on their six-unknown nodes; the sector stands for the ring of its beams rotated by `R^j`,
-//! orientation vectors included). ADR 0744: the shells option alone takes them (the maintainer's approval of 2026-11-18);
-//! a beam end on an interpolated boundary or on the axis stays refused.
-//!
-//! ADR 0601 (F-674): [`full_rotor`] takes Beam2 blocks: each becomes `N` consecutive blocks of the full mesh, copy `j` with
-//! the orientation `R^j v` ([`FullRotor::block`]). ADR 0799: the whirl paths (the beam Coriolis route of ADR 0598) and
-//! [`full_rotor`] take Beam2 with the shells option alone (the maintainer's answer of 2026-11-21);
-//! [`crate::model::CyclicOptions::beams`] and [`crate::model::CyclicOptions::full_rotor_beams`] are accepted and have no
-//! effect.
-
-use crate::assemble::{point_stiffness, stiffness_with};
+//! The modal and the static harmonic paths take the orthotropic and the tabulated material when every material with its
+//! own axes has cylindrical axes about the cyclic axis and origin (the material is then the same in every sector);
+//! other axes are refused by name ([`crate::mat_ortho::check_cyclic_axes`]).
+use crate::assemble::{point_stiffness, stiffness};
 use crate::constraint::Prescribed;
+use crate::error::invalid;
+use crate::error::OrBroken;
 use crate::error::{FemError, Result, SetKind};
 use crate::loads::NodalForceAt;
-use crate::mass::consistent_with;
+use crate::mass::consistent;
 use crate::mesh::{BlockProperty, ElementKind, FaceRef, SolidMesh};
 use crate::modal::{frequency, ModalOptions};
 use crate::model::{Constraint, DofMap, SolidModel};
@@ -63,11 +38,8 @@ use rcfd_linalg::skyline::{SkylineError, SkylineLdlt};
 use rcfd_linalg::CsrMatrix;
 use std::f64::consts::PI;
 
-/// The work package that adds cyclic symmetry; `None` once it has landed.
-pub const PENDING: Option<&'static str> = None;
-
-/// Relative tolerance of the boundary match (ADR 0386 D1): the image of a low node must lie within `MATCH_TOLERANCE L` of a
-/// high node, `L` the largest distance of a node of the two boundaries from the axis.
+/// Relative tolerance of the boundary match: the image of a low node must lie within `MATCH_TOLERANCE L` of a high
+/// node, `L` the largest distance of a node of the two boundaries from the axis.
 pub const MATCH_TOLERANCE: f64 = 1e-8;
 
 /// A 3 x 3 matrix, rows first.
@@ -100,12 +72,12 @@ fn rotate_point(r: &Mat3, origin: Vec3, x: Vec3) -> Vec3 {
     [origin[0] + y[0], origin[1] + y[1], origin[2] + y[2]]
 }
 
-fn distance(a: Vec3, b: Vec3) -> f64 {
+pub(crate) fn distance(a: Vec3, b: Vec3) -> f64 {
     ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt()
 }
 
 fn cyclic_error(reason: String) -> FemError {
-    FemError::InvalidValue { key: "cyclic", reason }
+    invalid("cyclic", reason)
 }
 
 /// The matched boundaries of a cyclic constraint.
@@ -255,10 +227,11 @@ pub fn the_cyclic_constraint(model: &SolidModel) -> Result<usize> {
     }
 }
 
-/// Matches the boundaries of cyclic constraint `constraint` (ADR 0386 D1): each low node's image under the rotation by `2 pi
-/// / N` must lie within `MATCH_TOLERANCE L` of exactly one high node, and every high node must be such an image. Refuses a
-/// node on both boundaries, the first low node without a partner (naming it, its image and the nearest high node), a high
-/// node taken twice and the first high node left without a partner.
+/// Matches the boundaries of cyclic constraint `constraint`: each low node's image under the rotation by `2 pi / N`
+/// must lie within `MATCH_TOLERANCE L` of exactly one high node, and every high node must be such an image. Refuses a
+/// node on both boundaries, the first low node without a partner (naming it, its image and the nearest high node), a
+/// high node taken twice and the first high node left without a partner.
+#[allow(clippy::too_many_lines)] // the steps of one method in order; a split would only move them
 pub fn boundary(model: &SolidModel, constraint: usize) -> Result<CyclicBoundary> {
     let Some(Constraint::Cyclic {
         low,
@@ -274,10 +247,10 @@ pub fn boundary(model: &SolidModel, constraint: usize) -> Result<CyclicBoundary>
         )));
     };
     if *sectors < 2 {
-        return Err(FemError::InvalidValue {
-            key: "sectors",
-            reason: format!("{sectors} sectors: a cyclic rotor has at least 2"),
-        });
+        return Err(invalid(
+            "sectors",
+            format!("{sectors} sectors: a cyclic rotor has at least 2"),
+        ));
     }
     if options.beams {
         check_beams_option(model)?;
@@ -381,7 +354,15 @@ pub fn boundary(model: &SolidModel, constraint: usize) -> Result<CyclicBoundary>
             )?
         } else {
             let exclude: std::collections::BTreeSet<usize> = axis_nodes.iter().copied().collect();
-            let w = crate::tie::weights(mesh, high, low, &map, &interp, &Default::default(), &exclude)?;
+            let w = crate::tie::weights(
+                mesh,
+                high,
+                low,
+                &map,
+                &interp,
+                &std::collections::BTreeSet::new(),
+                &exclude,
+            )?;
             (
                 w.rows.into_iter().filter(|r| r.1 == 0).map(|r| (r.0, r.2)).collect(),
                 Vec::new(),
@@ -483,6 +464,14 @@ type InterpolatedNode = (usize, Vec<(usize, f64)>);
 /// or the high set for the two-sided tie of ADR 0583) mapped by `map`, weights
 /// `(A, 1 - t), (B, t)` at the projection parameter `t` (a zero weight dropped); above the tolerance (that of `options`, else
 /// [`crate::tie::GAP_FACTOR`] times the mean mapped edge length) refused with [`FemError::TieGap`].
+#[allow(
+    clippy::too_many_lines,
+    clippy::cognitive_complexity,
+    clippy::expect_used,
+    clippy::wildcard_enum_match_arm,
+    clippy::explicit_iter_loop,
+    clippy::default_trait_access
+)] // restored library-first code, not yet reworked to the strict set
 fn shell_edge_weights(
     mesh: &SolidMesh,
     constraint: usize,
@@ -566,6 +555,14 @@ const TWO_SIDED_TAU: f64 = 1e-10;
 /// each node of `F`, its weights over low nodes and released high nodes after the kept high ties are substituted and the
 /// coupling within `F` solved. With `F` empty the high ties are returned as they came and the list is empty.
 #[allow(clippy::too_many_arguments)]
+#[allow(
+    clippy::too_many_lines,
+    clippy::cognitive_complexity,
+    clippy::expect_used,
+    clippy::wildcard_enum_match_arm,
+    clippy::explicit_iter_loop,
+    clippy::default_trait_access
+)] // restored library-first code, not yet reworked to the strict set
 fn two_sided_ties(
     model: &SolidModel,
     constraint: usize,
@@ -778,7 +775,7 @@ pub struct SectorMode {
     pub sin: Vec<f64>,
 }
 
-/// The modes of one harmonic index of a sector (ADR 0386 D1).
+/// The modes of one harmonic index of a sector.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct HarmonicModes {
@@ -838,46 +835,49 @@ pub(crate) fn doubled_matrix(a: &CsrMatrix) -> CsrMatrix {
 fn number_of_sectors(model: &SolidModel, ci: usize) -> usize {
     match &model.constraints()[ci] {
         Constraint::Cyclic { sectors, .. } => *sectors,
-        _ => unreachable!("the cyclic constraint"),
+        Constraint::Displacement { .. } | Constraint::Linear { .. } | Constraint::RigidSet { .. } => {
+            unreachable!("the cyclic constraint")
+        }
     }
 }
 
-/// The entry check of the cyclic harmonic paths: for a model with the orthotropic or the tabulated material (ADR 0462 D2)
-/// the checks of a path that takes them on solid elements and [`crate::mat_ortho::check_cyclic_axes`], else
+/// The entry check of the cyclic harmonic paths: for a model with the orthotropic or the tabulated material the checks
+/// of a path that takes them on solid elements and [`crate::mat_ortho::check_cyclic_axes`], else
 /// [`SolidModel::check_supported`] as before. Returns whether the model has either material.
 fn check_cyclic_model(model: &SolidModel) -> Result<bool> {
     check_beams_option(model)?;
     if crate::mat_ortho::uses_point_materials(model) {
-        model.check_supported_solids_with_materials()?;
+        model.check_supported(crate::model::ElementScope::SolidsMaterials)?;
         crate::mat_ortho::check_cyclic_axes(model)?;
         Ok(true)
     } else if shells_opted_in(model) {
         // ADR 0556 D1: Shell4 and Shell3 are taken (a shell node shared with a solid stays refused). ADR 0595 D1, ADR 0744
         // D1: and Beam2, on matched boundaries (ADR 0744 D2).
-        model.check_supported_with_structures()?;
+        model.check_supported(crate::model::ElementScope::Structures)?;
         check_cyclic_beam_boundaries(model)?;
         Ok(false)
     } else {
-        model.check_supported()?;
+        model.check_supported(crate::model::ElementScope::Solids)?;
         Ok(false)
     }
 }
 
-/// The sector stiffness: the per-point stiffness for a model with either material (ADR 0462 D2), else [`stiffness_with`].
+/// The sector stiffness: the per-point stiffness for a model with either material, else [`stiffness`].
 fn cyclic_stiffness(model: &SolidModel, points: bool, threads: Option<usize>) -> Result<CsrMatrix> {
     if points {
         point_stiffness(model, threads)
     } else {
-        stiffness_with(model, threads)
+        stiffness(model, threads)
     }
 }
 
-/// The modal analysis of harmonic index `harmonic` of a sector with one cyclic constraint (ADR 0386 D1): `options.modes`
-/// sector frequencies (a pair counted once), with the per-node prescribed values `extra` (all zero). `k = 0` runs
-/// [`mpc::modal_analysis_mpc`] (its rows are in the transformation); `0 < 2 k < N` the doubled real problem over the cosine and
-/// sine parts, `2 k = N` the single one ([`mpc::harmonic_transformation`]; a rigid set with its reference unknowns doubled,
-/// ADR 0395). Refuses a harmonic index above `N / 2`, a model without exactly one cyclic constraint and a non-zero
-/// constraint value.
+/// The modal analysis of harmonic index `harmonic` of a sector with one cyclic constraint: `options.modes` sector
+/// frequencies (a pair counted once), with the per-node prescribed values `extra` (all zero). `k = 0` runs
+/// [`mpc::modal_analysis_mpc`] (its rows are in the transformation); `0 < 2 k < N` the doubled real problem over the
+/// cosine and sine parts, `2 k = N` the single one ([`mpc::harmonic_transformation`]; a rigid set with its reference
+/// unknowns doubled). Refuses a harmonic index above `N / 2`, a model without exactly one cyclic constraint and a
+/// non-zero constraint value.
+#[allow(clippy::too_many_lines)] // one pass over the steps of the method; a split would only move them
 pub fn modal_analysis_harmonic(
     model: &SolidModel,
     extra: &[Prescribed],
@@ -889,13 +889,13 @@ pub fn modal_analysis_harmonic(
     let ci = the_cyclic_constraint(model)?;
     let sectors = number_of_sectors(model, ci);
     if 2 * harmonic > sectors {
-        return Err(FemError::InvalidValue {
-            key: "harmonic",
-            reason: format!(
+        return Err(invalid(
+            "harmonic",
+            format!(
                 "harmonic index {harmonic} is above N/2 for a rotor of {sectors} sectors (the largest is {})",
                 sectors / 2
             ),
-        });
+        ));
     }
     let dofs = model.dof_map();
     let n = dofs.n_equations();
@@ -934,7 +934,7 @@ pub fn modal_analysis_harmonic(
     let multiplicity = if 2 * harmonic < sectors { 2 } else { 1 };
     let mut k = cyclic_stiffness(model, points, options.threads)?;
     mpc::add_supports(&mut k, model)?;
-    let m = consistent_with(model, options.threads)?;
+    let m = consistent(model, options.threads)?;
     let (k2, m2) = if multiplicity == 2 {
         (doubled_matrix(&k), doubled_matrix(&m))
     } else {
@@ -946,22 +946,22 @@ pub fn modal_analysis_harmonic(
     let nq = kr.n;
     let count = options.modes * multiplicity;
     if options.modes == 0 || count >= nq {
-        return Err(FemError::InvalidValue {
-            key: "modes",
-            reason: format!(
+        return Err(invalid(
+            "modes",
+            format!(
                 "{} modes ({count} eigenvalues of the real problem) requested of harmonic {harmonic} with {nq} free \
                  unknowns (at least 1 and fewer than the unknowns)",
                 options.modes
             ),
-        });
+        ));
     }
     for (a, d) in mr.diag().iter().enumerate() {
         if d.is_nan() || *d <= 0.0 {
             let i = tr.independent()[a];
-            return Err(FemError::InvalidValue {
-                key: "density",
-                reason: format!("{} has no mass (diagonal {d:e})", unknown_label(&tr, model, i)),
-            });
+            return Err(invalid(
+                "density",
+                format!("{} has no mass (diagonal {d:e})", unknown_label(&tr, model, i)),
+            ));
         }
     }
     let opts = SubspaceOptions {
@@ -1033,8 +1033,8 @@ pub fn modal_analysis_harmonic(
     })
 }
 
-/// The full rotor built from a sector mesh (ADR 0386 D1): `N` rotated copies, each high node of sector `j` the low node of
-/// sector `j + 1`.
+/// The full rotor built from a sector mesh: `N` rotated copies, each high node of sector `j` the low node of sector `j +
+/// 1`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct FullRotor {
     mesh: SolidMesh,
@@ -1059,16 +1059,17 @@ impl FullRotor {
         self.node_of[sector][node]
     }
     /// The block of the full mesh that holds copy `sector` of block `block` of the sector mesh: `block` itself, except
-    /// where a Beam2 block was split into one block per copy (ADR 0601 D2).
+    /// where a Beam2 block was split into one block per copy.
     pub fn block(&self, sector: usize, block: usize) -> usize {
         self.block_of[sector][block]
     }
 
-    /// The full mode of a sector mode of harmonic index `harmonic` (ADR 0386): at node `p` of sector `j`, `s R^j (cos(j
-    /// theta) a_p - sin(j theta) b_p)`, `theta = 2 pi k / N`, `s = sqrt(2 / N)` for a pair and `sqrt(1 / N)` for a single
-    /// harmonic, so that an M-orthonormal sector mode gives an M-orthonormal full mode. `sector_dofs` and `full_dofs` are the
+    /// The full mode of a sector mode of harmonic index `harmonic`: at node `p` of sector `j`, `s R^j (cos(j theta) a_p -
+    /// sin(j theta) b_p)`, `theta = 2 pi k / N`, `s = sqrt(2 / N)` for a pair and `sqrt(1 / N)` for a single harmonic,
+    /// so that an M-orthonormal sector mode gives an M-orthonormal full mode. `sector_dofs` and `full_dofs` are the
     /// numberings of the sector model and of the full model (three components per node; a six-unknown node also its
-    /// rotations by `R^j`, ADR 0561).
+    /// rotations by `R^j`).
+    #[allow(clippy::expect_used)] // every node of the sector map has the unknowns of its kind in both maps
     pub fn expand(&self, sector_dofs: &DofMap, full_dofs: &DofMap, harmonic: usize, mode: &SectorMode) -> Vec<f64> {
         let nsec = self.sectors;
         let single = harmonic % nsec == 0 || 2 * (harmonic % nsec) == nsec;
@@ -1093,7 +1094,7 @@ impl FullRotor {
                 if self.is_high[p] {
                     continue;
                 }
-                // ADR 0561 D1: a six-unknown node also takes its rotations by the same R^j.
+                // A six-unknown node also takes its rotations by the same R^j.
                 for base in triplets(sector_dofs, p) {
                     let mut v = [0.0; 3];
                     for (i, vi) in v.iter_mut().enumerate() {
@@ -1125,8 +1126,9 @@ impl FullRotor {
         }
     }
 
-    /// The full field of a harmonic static solution (ADR 0395): at node `p` of sector `j`, `R^j (cos(j theta) a_p - sin(j
-    /// theta) b_p)`, scale 1, each full node written once from the sector in which it is not a high node.
+    /// The full field of a harmonic static solution: at node `p` of sector `j`, `R^j (cos(j theta) a_p - sin(j theta)
+    /// b_p)`, scale 1, each full node written once from the sector in which it is not a high node.
+    #[allow(clippy::expect_used)] // every node of the sector map has the unknowns of its kind in both maps
     pub fn expand_field(
         &self,
         sector_dofs: &DofMap,
@@ -1160,9 +1162,10 @@ impl FullRotor {
         out
     }
 
-    /// The expanded load of a harmonic load (ADR 0395): the assembly over the sectors of `R^j (cos(j theta) f_a - sin(j
-    /// theta) f_b)` at every node of sector `j` (high nodes included: a shared node sums the contributions of its two
+    /// The expanded load of a harmonic load: the assembly over the sectors of `R^j (cos(j theta) f_a - sin(j theta)
+    /// f_b)` at every node of sector `j` (high nodes included: a shared node sums the contributions of its two
     /// sectors).
+    #[allow(clippy::expect_used)] // every node of the sector map has the unknowns of its kind in both maps
     pub fn expand_load(
         &self,
         sector_dofs: &DofMap,
@@ -1211,8 +1214,9 @@ fn triplets(dofs: &DofMap, p: usize) -> &'static [usize] {
 /// their copies. Refuses a block of a structural kind; with [`crate::model::CyclicOptions::shells`] Shell4 and Shell3 blocks
 /// are copied as the solid blocks are (ADR 0561 D1), and a Beam2 block becomes `N` consecutive blocks, copy `j` with the
 /// orientation `R^j v` (ADR 0601 D2: the element numbering is unchanged, the block indices after a split block shift;
-/// [`FullRotor::block`]). Since ADR 0799 the shells option alone takes Beam2 here; [`crate::model::CyclicOptions::beams`]
-/// and [`crate::model::CyclicOptions::full_rotor_beams`] have no effect. Without the shells option Beam2 stays refused.
+/// [`FullRotor::block`]). Since ADR 0799 the shells option takes Beam2 here; without it Beam2 stays
+/// refused.
+#[allow(clippy::too_many_lines)] // the steps of one method in order; a split would only move them
 pub fn full_rotor(model: &SolidModel) -> Result<FullRotor> {
     let ci = the_cyclic_constraint(model)?;
     let bd = boundary(model, ci)?;
@@ -1228,7 +1232,7 @@ pub fn full_rotor(model: &SolidModel) -> Result<FullRotor> {
     for (b, block) in mesh.blocks().iter().enumerate() {
         let shell = matches!(block.kind(), ElementKind::Shell4 | ElementKind::Shell3);
         let beam = split_beams && block.kind() == ElementKind::Beam2;
-        if !block.kind().is_solid() && !(shells && shell) && !beam {
+        if !(block.kind().is_solid() || (shells && shell) || beam) {
             return Err(FemError::UnsupportedKind {
                 block: b,
                 kind: block.kind().name(),
@@ -1292,7 +1296,7 @@ pub fn full_rotor(model: &SolidModel) -> Result<FullRotor> {
             }
             let fb = full.add_block(block.kind(), conn)?;
             debug_assert!(split_beams || fb == b);
-            for row in block_of.iter_mut() {
+            for row in &mut block_of {
                 row[b] = fb;
             }
             if let Some(prop) = block.property() {
@@ -1311,14 +1315,14 @@ pub fn full_rotor(model: &SolidModel) -> Result<FullRotor> {
         full_start[b] + j * ne + (e - sector_start[b])
     };
     for name in mesh.node_set_names() {
-        let set = mesh.node_set(name).expect("listed");
+        let set = mesh.node_set(name).or_broken("listed")?;
         let mut v: Vec<usize> = node_of.iter().flat_map(|map| set.iter().map(|&p| map[p])).collect();
         v.sort_unstable();
         v.dedup();
         full.add_node_set(name, v)?;
     }
     for name in mesh.element_set_names() {
-        let set = mesh.element_set(name).expect("listed");
+        let set = mesh.element_set(name).or_broken("listed")?;
         let mut v: Vec<usize> = (0..nsec)
             .flat_map(|j| set.iter().map(move |&e| (j, e)))
             .map(|(j, e)| element_of(j, e))
@@ -1352,8 +1356,8 @@ pub fn full_rotor(model: &SolidModel) -> Result<FullRotor> {
     })
 }
 
-/// A static load of harmonic index `harmonic` on a sector (ADR 0395): the cosine part `cos` and the sine part `sin`, each a
-/// load vector over the model's [`DofMap`]; the load of sector `j` in its own components is `cos(j theta) f_a - sin(j theta)
+/// A static load of harmonic index `harmonic` on a sector: the cosine part `cos` and the sine part `sin`, each a load
+/// vector over the model's [`DofMap`]; the load of sector `j` in its own components is `cos(j theta) f_a - sin(j theta)
 /// f_b`. Reference loads on rigid sets likewise, one list per part.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
@@ -1389,7 +1393,7 @@ impl HarmonicLoad {
     }
 }
 
-/// The solution of a harmonic static load on a sector (ADR 0395).
+/// The solution of a harmonic static load on a sector.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct HarmonicStatic {
@@ -1416,10 +1420,7 @@ pub struct HarmonicStatic {
 }
 
 fn harmonic_load_error(reason: String) -> FemError {
-    FemError::InvalidValue {
-        key: "harmonic load",
-        reason,
-    }
+    invalid("harmonic load", reason)
 }
 
 /// The name of unknown `i` of a (harmonic) transformation: "node 4 component 1", "node 4 component 1 (sine part)" or "the
@@ -1427,7 +1428,7 @@ fn harmonic_load_error(reason: String) -> FemError {
 pub(crate) fn unknown_label(tr: &Transformation, model: &SolidModel, i: usize) -> String {
     let n = model.dof_map().n_equations();
     if i < tr.n_mesh() {
-        let (node, component) = model.dof_map().node_component(i % n).expect("mesh unknown");
+        let (node, component) = model.dof_map().node_component_of(i % n);
         let part = if i >= n { " (sine part)" } else { "" };
         return format!("node {node} component {component}{part}");
     }
@@ -1451,15 +1452,16 @@ pub(crate) fn unknown_label(tr: &Transformation, model: &SolidModel, i: usize) -
     format!("the reference {what} of constraint {constraint} (RigidSet{part})")
 }
 
-/// The static solve of a harmonic load on a sector with one cyclic constraint (ADR 0395): `k = 0` on
-/// [`mpc::transformation`] (any prescribed values), `0 < 2 k < N` on the doubled problem over the cosine and sine parts and
-/// `2 k = N` on the single one ([`mpc::harmonic_transformation`], zero values only), rigid sets with their reference
-/// unknowns per part; the direct solver only. The full solution is [`FullRotor::expand_field`] of the result under the load
-/// [`FullRotor::expand_load`]. ADR 0462 D2: the temperature field of a model with a `Tabulated` material gives the table's
-/// stiffness and no thermal load (add [`crate::loads::nodal_load_vector`] of the model to the cosine part at `k = 0`).
-/// Refuses a harmonic above `N / 2`, a model with its own loads (give the parts as vectors), a
-/// part of the wrong length, a non-finite entry, a non-zero sine part at `k = 0` or `2 k = N`, a reference load on a
-/// constraint that is not a rigid set and a solver other than `Direct`.
+/// The static solve of a harmonic load on a sector with one cyclic constraint: `k = 0` on [`mpc::transformation`] (any
+/// prescribed values), `0 < 2 k < N` on the doubled problem over the cosine and sine parts and `2 k = N` on the single
+/// one ([`mpc::harmonic_transformation`], zero values only), rigid sets with their reference unknowns per part; the
+/// direct solver only. The full solution is [`FullRotor::expand_field`] of the result under the load
+/// [`FullRotor::expand_load`]. The temperature field of a model with a `Tabulated` material gives the table's stiffness
+/// and no thermal load (add [`crate::loads::nodal_load_vector`] of the model to the cosine part at `k = 0`). Refuses a
+/// harmonic above `N / 2`, a model with its own loads (give the parts as vectors), a part of the wrong length, a
+/// non-finite entry, a non-zero sine part at `k = 0` or `2 k = N`, a reference load on a constraint that is not a rigid
+/// set and a solver other than `Direct`.
+#[allow(clippy::too_many_lines)] // the steps of one method in order; a split would only move them
 pub fn solve_static_harmonic(
     model: &SolidModel,
     extra: &[Prescribed],
@@ -1472,21 +1474,21 @@ pub fn solve_static_harmonic(
     let sectors = number_of_sectors(model, ci);
     let harmonic = load.harmonic;
     if 2 * harmonic > sectors {
-        return Err(FemError::InvalidValue {
-            key: "harmonic",
-            reason: format!(
+        return Err(invalid(
+            "harmonic",
+            format!(
                 "harmonic index {harmonic} is above N/2 for a rotor of {sectors} sectors (the largest is {})",
                 sectors / 2
             ),
-        });
+        ));
     }
     if !matches!(options.solver, StaticSolver::Direct) {
-        return Err(FemError::InvalidValue {
-            key: "solver",
-            reason: "a harmonic static solve takes the Direct solver only (ADR 0395)".into(),
-        });
+        return Err(invalid(
+            "solver",
+            "a harmonic static solve takes the Direct solver only (ADR 0395)".into(),
+        ));
     }
-    // ADR 0462 D2: the temperature field of a model with a Tabulated material is the table's state, not a load.
+    // The temperature field of a model with a Tabulated material is the table's state, not a load.
     let table = points
         && model
             .materials()
@@ -1498,13 +1500,13 @@ pub fn solve_static_harmonic(
         .filter(|l| !(table && matches!(l, crate::model::Load::Temperature { .. })))
         .count();
     if own > 0 {
-        return Err(FemError::InvalidValue {
-            key: "loads",
-            reason: format!(
+        return Err(invalid(
+            "loads",
+            format!(
                 "the model has {own} loads of its own; a harmonic static solve takes its load as the cosine and sine \
                  vectors (loads::nodal_load_vector of a model with the loads builds them)"
             ),
-        });
+        ));
     }
     let dofs = model.dof_map();
     let n = dofs.n_equations();
@@ -1557,22 +1559,24 @@ pub fn solve_static_harmonic(
         &[&load.reference_cos]
     };
     for (part, list) in parts.iter().enumerate() {
-        for l in list.iter() {
+        for l in *list {
             let r0 = tr
                 .references()
                 .iter()
                 .filter(|&&(c, _)| c == l.constraint)
                 .nth(part)
                 .map(|&(_, o)| o)
-                .ok_or_else(|| FemError::InvalidValue {
-                    key: "reference load",
-                    reason: format!("constraint {} is not a rigid set", l.constraint),
+                .ok_or_else(|| {
+                    invalid(
+                        "reference load",
+                        format!("constraint {} is not a rigid set", l.constraint),
+                    )
                 })?;
             if l.force.iter().chain(&l.moment).any(|v| !v.is_finite()) {
-                return Err(FemError::InvalidValue {
-                    key: "reference load",
-                    reason: format!("force {:?} or moment {:?} is not finite", l.force, l.moment),
-                });
+                return Err(invalid(
+                    "reference load",
+                    format!("force {:?} or moment {:?} is not finite", l.force, l.moment),
+                ));
             }
             for i in 0..3 {
                 f[r0 + i] += l.force[i];
@@ -1596,6 +1600,7 @@ pub fn solve_static_harmonic(
                 diag[row]
             ),
         };
+        #[allow(clippy::wildcard_enum_match_arm)] // a non-exhaustive error enum passes its other variants through
         let ldlt = SkylineLdlt::factor(&kr).map_err(|e| match e {
             SkylineError::Pivot { row, pivot, .. } => singular(row, pivot),
             other => FemError::Solver {
@@ -1657,7 +1662,7 @@ pub fn solve_static_harmonic(
 }
 
 /// A load vector over `dofs` as nodal forces (one per node with a non-zero force, ascending), for
-/// [`mpc::solve_static_mpc`] of the full model under an expanded load (ADR 0395).
+/// [`mpc::solve_static_mpc`] of the full model under an expanded load.
 pub fn nodal_forces_of(dofs: &DofMap, f: &[f64]) -> Vec<NodalForceAt> {
     let mut out = Vec::new();
     for node in 0..dofs.n_nodes() {

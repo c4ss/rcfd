@@ -18,6 +18,8 @@
 
 use crate::case::{Case, Diagnostic};
 use crate::scalars::ScalarState;
+use crate::sim::{get_b, get_f, get_s};
+use crate::spec::{Algorithm, Turbulence};
 use rcfd_core::settings::Schema;
 use rcfd_fv::energy::EnergySolver;
 use rcfd_reactor::cell::{edc_scales, relax_towards, CellModel, Closure, EdParams};
@@ -106,25 +108,9 @@ pub fn schema() -> Schema {
         )
 }
 
-fn gf(c: &Case, p: &str) -> f64 {
-    c.tree.get(p).ok().and_then(|v| v.as_f64()).unwrap_or(0.0)
-}
-
-fn gs(c: &Case, p: &str) -> String {
-    c.tree
-        .get(p)
-        .ok()
-        .and_then(|v| v.as_str().map(String::from))
-        .unwrap_or_default()
-}
-
-fn gb(c: &Case, p: &str) -> bool {
-    c.tree.get(p).ok().and_then(|v| v.as_bool()).unwrap_or(false)
-}
-
 /// Is a chemistry model selected?
 pub fn enabled(case: &Case) -> bool {
-    gs(case, "chemistry.model") != "off"
+    get_s(case, "chemistry.model") != "off"
 }
 
 fn diag(path: &str, message: impl Into<String>) -> Diagnostic {
@@ -137,8 +123,8 @@ fn diag(path: &str, message: impl Into<String>) -> Diagnostic {
 
 /// Read a text given as a file (confined to the sandbox when there is one) or inline.
 fn text_of(case: &Case, file_key: &str, text_key: &str) -> Result<Option<(String, String)>, Diagnostic> {
-    let file = gs(case, &format!("chemistry.{file_key}"));
-    let inline = gs(case, &format!("chemistry.{text_key}"));
+    let file = get_s(case, &format!("chemistry.{file_key}"));
+    let inline = get_s(case, &format!("chemistry.{text_key}"));
     if !file.is_empty() && !inline.is_empty() {
         return Err(diag(
             &format!("chemistry.{text_key}"),
@@ -197,7 +183,7 @@ fn load_mechanism(case: &Case) -> Result<(Mechanism, String), Diagnostic> {
 }
 
 fn species_names(case: &Case) -> Vec<String> {
-    case.tree.names("species").unwrap_or_default()
+    case.tree().names("species").unwrap_or_default()
 }
 
 /// Settings checks.
@@ -206,9 +192,12 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     if !enabled(case) {
         return out;
     }
-    let model = gs(case, "chemistry.model");
-    let alg = gs(case, "solver.algorithm");
-    if !matches!(alg.as_str(), "simple" | "simplec" | "coupled" | "piso" | "pimple") {
+    let model = get_s(case, "chemistry.model");
+    let alg = case.spec().algorithm;
+    if !matches!(
+        alg,
+        Algorithm::Simple | Algorithm::Simplec | Algorithm::Coupled | Algorithm::Piso | Algorithm::Pimple
+    ) {
         out.push(diag(
             "chemistry.model",
             format!(
@@ -216,7 +205,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
             ),
         ));
     }
-    if gb(case, "solver.frozen_flow") {
+    if get_b(case, "solver.frozen_flow") {
         out.push(diag(
             "chemistry.model",
             "chemistry needs the species transport, which is not iterated with solver.frozen_flow",
@@ -266,7 +255,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
         }
     }
     // density
-    let (rho, phys_rho) = (gf(case, "chemistry.density"), gf(case, "physics.rho"));
+    let (rho, phys_rho) = (get_f(case, "chemistry.density"), get_f(case, "physics.rho"));
     if rho <= 0.0 {
         out.push(diag(
             "chemistry.density",
@@ -279,8 +268,8 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
         ));
     }
     // temperature and heat release
-    let energy = gb(case, "energy.enabled");
-    let temp = gf(case, "chemistry.temperature");
+    let energy = get_b(case, "energy.enabled");
+    let temp = get_f(case, "chemistry.temperature");
     if energy {
         if temp > 0.0 {
             out.push(diag(
@@ -294,8 +283,8 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
             "without energy.enabled the chemistry is isothermal: set chemistry.temperature [K] (unset = -1)",
         ));
     }
-    let heat = gb(case, "chemistry.heat_release");
-    let cp = gf(case, "chemistry.heat_capacity");
+    let heat = get_b(case, "chemistry.heat_release");
+    let cp = get_f(case, "chemistry.heat_capacity");
     if heat {
         if !energy {
             out.push(diag(
@@ -303,7 +292,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
                 "heat release needs energy.enabled = true",
             ));
         }
-        let phys_cp = gf(case, "physics.cp");
+        let phys_cp = get_f(case, "physics.cp");
         if cp <= 0.0 {
             out.push(diag(
                 "chemistry.heat_capacity",
@@ -322,8 +311,8 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
         ));
     }
     // acceleration (F-223)
-    let accel = gs(case, "chemistry.acceleration");
-    let atol = gf(case, "chemistry.accel_tolerance");
+    let accel = get_s(case, "chemistry.acceleration");
+    let atol = get_f(case, "chemistry.accel_tolerance");
     if accel == "off" {
         if atol >= 0.0 {
             out.push(diag(
@@ -338,7 +327,10 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
                 format!("chemistry.acceleration = \"{accel}\" is implemented for the finite_rate closure only, not \"{model}\" (the turbulence closures depend on k and epsilon of the cell)"),
             ));
         }
-        if matches!(gs(case, "solver.algorithm").as_str(), "simple" | "simplec" | "coupled") {
+        if matches!(
+            case.spec().algorithm,
+            Algorithm::Simple | Algorithm::Simplec | Algorithm::Coupled
+        ) {
             out.push(diag(
                 "chemistry.acceleration",
                 "chemistry.acceleration applies to the transient operator-split step; the steady algorithms use the source-term path, which is not accelerated",
@@ -362,37 +354,37 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
         "eddy_dissipation" | "finite_rate_eddy_dissipation" | "edc"
     );
     if turbulent {
-        let tm = gs(case, "turbulence.model");
-        if !matches!(tm.as_str(), "k_epsilon" | "k_omega_sst") {
+        let tm = &case.spec().turbulence;
+        if !matches!(tm, Turbulence::KEpsilon(_) | Turbulence::KOmegaSst) {
             out.push(diag(
                 "chemistry.model",
                 format!("the model \"{model}\" needs the turbulence fields k and epsilon (turbulence.model = \"k_epsilon\" or \"k_omega_sst\"), not \"{tm}\""),
             ));
         }
     }
-    if model == "edc" && gf(case, "physics.nu") <= 0.0 {
+    if model == "edc" && get_f(case, "physics.nu") <= 0.0 {
         out.push(diag("physics.nu", "the EDC scales need a positive physics.nu"));
     }
     for (p, bad) in [
         (
             "chemistry.eddy_dissipation_a",
-            gf(case, "chemistry.eddy_dissipation_a") <= 0.0,
+            get_f(case, "chemistry.eddy_dissipation_a") <= 0.0,
         ),
         (
             "chemistry.eddy_dissipation_b",
-            gf(case, "chemistry.eddy_dissipation_b") < 0.0,
+            get_f(case, "chemistry.eddy_dissipation_b") < 0.0,
         ),
-        ("chemistry.edc_c_xi", gf(case, "chemistry.edc_c_xi") <= 0.0),
-        ("chemistry.edc_c_tau", gf(case, "chemistry.edc_c_tau") <= 0.0),
-        ("chemistry.rtol", gf(case, "chemistry.rtol") <= 0.0),
-        ("chemistry.atol_species", gf(case, "chemistry.atol_species") < 0.0),
+        ("chemistry.edc_c_xi", get_f(case, "chemistry.edc_c_xi") <= 0.0),
+        ("chemistry.edc_c_tau", get_f(case, "chemistry.edc_c_tau") <= 0.0),
+        ("chemistry.rtol", get_f(case, "chemistry.rtol") <= 0.0),
+        ("chemistry.atol_species", get_f(case, "chemistry.atol_species") < 0.0),
         (
             "chemistry.atol_temperature",
-            gf(case, "chemistry.atol_temperature") < 0.0,
+            get_f(case, "chemistry.atol_temperature") < 0.0,
         ),
         (
             "chemistry.minimum_temperature",
-            gf(case, "chemistry.minimum_temperature") < 0.0,
+            get_f(case, "chemistry.minimum_temperature") < 0.0,
         ),
     ] {
         if bad {
@@ -485,7 +477,7 @@ impl ChemState {
             return Err(errs);
         }
         let (mech, _) = load_mechanism(case).map_err(|d| vec![d])?;
-        let kind = match gs(case, "chemistry.model").as_str() {
+        let kind = match get_s(case, "chemistry.model").as_str() {
             "eddy_dissipation" => Kind::EddyDissipation,
             "finite_rate_eddy_dissipation" => Kind::Limited,
             "edc" => Kind::Edc,
@@ -494,24 +486,24 @@ impl ChemState {
         Ok(Some(ChemState {
             mech,
             kind,
-            rho: gf(case, "chemistry.density"),
-            cp: gb(case, "chemistry.heat_release").then(|| gf(case, "chemistry.heat_capacity")),
-            temperature: gf(case, "chemistry.temperature"),
-            min_temperature: gf(case, "chemistry.minimum_temperature"),
+            rho: get_f(case, "chemistry.density"),
+            cp: get_b(case, "chemistry.heat_release").then(|| get_f(case, "chemistry.heat_capacity")),
+            temperature: get_f(case, "chemistry.temperature"),
+            min_temperature: get_f(case, "chemistry.minimum_temperature"),
             tol: Tol {
-                rtol: gf(case, "chemistry.rtol"),
-                atol_t: gf(case, "chemistry.atol_temperature"),
-                atol_y: gf(case, "chemistry.atol_species"),
+                rtol: get_f(case, "chemistry.rtol"),
+                atol_t: get_f(case, "chemistry.atol_temperature"),
+                atol_y: get_f(case, "chemistry.atol_species"),
             },
-            a: gf(case, "chemistry.eddy_dissipation_a"),
-            b: gf(case, "chemistry.eddy_dissipation_b"),
-            product_limit: gb(case, "chemistry.eddy_dissipation_product_limit"),
-            c_xi: gf(case, "chemistry.edc_c_xi"),
-            c_tau: gf(case, "chemistry.edc_c_tau"),
-            nu: gf(case, "physics.nu"),
-            accel: match gs(case, "chemistry.acceleration").as_str() {
-                "cluster" => Accel::Cluster(gf(case, "chemistry.accel_tolerance")),
-                "isat" => Accel::Isat(gf(case, "chemistry.accel_tolerance")),
+            a: get_f(case, "chemistry.eddy_dissipation_a"),
+            b: get_f(case, "chemistry.eddy_dissipation_b"),
+            product_limit: get_b(case, "chemistry.eddy_dissipation_product_limit"),
+            c_xi: get_f(case, "chemistry.edc_c_xi"),
+            c_tau: get_f(case, "chemistry.edc_c_tau"),
+            nu: get_f(case, "physics.nu"),
+            accel: match get_s(case, "chemistry.acceleration").as_str() {
+                "cluster" => Accel::Cluster(get_f(case, "chemistry.accel_tolerance")),
+                "isat" => Accel::Isat(get_f(case, "chemistry.accel_tolerance")),
                 _ => Accel::Off,
             },
             cache: Mutex::new(AccelCache::default()),

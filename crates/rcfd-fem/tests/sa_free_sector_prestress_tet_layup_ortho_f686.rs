@@ -3,6 +3,8 @@
 //! the diagnostic OL of the registration (B2, B3 are the existing tests and the diff). The models follow ADR 0611 (helpers
 //! copied from `sa_free_sector_prestress_solids_shells_f683.rs`, not edited) in its oblique frame.
 
+mod common;
+use common::{cross, met, steel, sub};
 use rcfd_fem::assemble::stiffness;
 use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10};
 use rcfd_fem::geometric::Prestress;
@@ -30,32 +32,12 @@ const K: usize = 2;
 /// The ply thickness of L2 (two plies, total 0.05 as the frustum of ADR 0561).
 const T_PLY: f64 = 0.025;
 
-fn met(ok: bool) -> &'static str {
-    if ok {
-        "met"
-    } else {
-        "MISSED"
-    }
-}
-
 fn axis() -> Vec3 {
     [1.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0]
 }
 
-fn cross(a: Vec3, b: Vec3) -> Vec3 {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
-}
-
 fn dot(a: Vec3, b: Vec3) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-
-fn sub(a: Vec3, b: Vec3) -> Vec3 {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 }
 
 fn ea() -> Vec3 {
@@ -65,10 +47,6 @@ fn ea() -> Vec3 {
 
 fn eb() -> Vec3 {
     cross(axis(), ea())
-}
-
-fn steel() -> Material {
-    Material::isotropic_elastic(2.0e11, 0.3, 7850.0, 0.0).unwrap()
 }
 
 /// The orthotropic material of ADR 0465 with cylindrical axes about the cyclic axis (D2, O20).
@@ -329,7 +307,7 @@ fn residual_stiffness(case: &Case) -> CsrMatrix {
         let rs = RotatingSector::new(&case.model, &RotatingOptions::new(3).stress_stiffening(false)).unwrap();
         rs.part().operator(0.0)
     } else {
-        stiffness(&case.model).unwrap()
+        stiffness(&case.model, None).unwrap()
     }
 }
 

@@ -7,7 +7,7 @@ Results go in the addenda at the end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f384-deck-loads-unamended.md` ([the brief](briefs/f384-deck-loads-unamended.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f384-deck-loads-unamended`, at
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f384-deck-loads-unamended`, at
 the brief's commit 6c5afecb (equal to `origin/main` when this was written). Scratch folder
 `E:/projects/cfd/w49i-work/f384-deck-loads-unamended-scratch`. This is a further registration of roadmap item F-384; its
 parent is [ADR 0436](0436-f384-registration-one-way-deck-loads.md), whose checks it runs again, and it takes the check of
@@ -42,7 +42,7 @@ ADR 0884 in full, for the form. On main (6c5afecb): `crates/rcfd-post/tests/sb_d
 changed by bae5849d, ADR 0436 amendment 1), `crates/rcfd-post/tests/sb_deck_loads_np.rs` (188 lines, in full; last
 changed by 7f7cc2c1, ADR 0441), `crates/rcfd-post/src/solid_loads.rs` (348 lines, in full; last changed by f779af3c, ADR
 0436). ADR 0436's mutation script `w49i-work/f384-scratch/mutate.py` (the exact texts of MU1 to MU6, reused below). The
-tolerance table [tolerances.md](../process/tolerances.md); `verify_patch` of `scripts/push_main.py`; the list of committed
+tolerance table tolerances.md; `verify_patch` of `scripts/push_main.py`; the list of committed
 `*.mutation.patch` files (107; none beside `sb_deck_loads.rs` or `sb_deck_loads_np.rs`); the roadmap entries of F-384 and
 F-523 (by a script).
 

@@ -5,8 +5,7 @@ rcfd is licensed under the AGPL-3.0 (see [LICENSE](LICENSE)) and is also offered
 maintainer a perpetual, worldwide, royalty-free right to distribute it under the AGPL-3.0 and under commercial licences,
 including future versions of either.
 
-For what rcfd is and its current limits, read [README.md](README.md). To find work, see "How you can help" in
-[the roadmap overview](docs/roadmap-overview.md).
+For what rcfd is and its current limits, read [README.md](README.md). To find work, see [the roadmap](docs/roadmap.md).
 
 ## Clean-room rule
 
@@ -26,12 +25,6 @@ Run these commands:
 * `cargo test --workspace --release --lib --bins` (what CI runs)
 * `cargo test --release -p <crate>` for each crate you changed, to run its integration tests
 
-The maintainer runs the full suite (`python scripts/gate_test.py`, see [docs/test-process.md](docs/test-process.md)), which
-takes over an hour.
-
-Work on a roadmap item starts with a registration: a page in `docs/adr/` that fixes the checks and their numeric limits
-before any code is written, committed alone as the first commit. The rules for this, which the project's agents follow
-and which apply to any contributor, are in [docs/process/agent-rules.md](docs/process/agent-rules.md).
-
-Roadmap items need unit tests for their acceptance criteria. The crate dependency graph must stay acyclic (see
-[docs/architecture.md](docs/architecture.md)).
+The full gate runs daily on main (`cargo nextest run --workspace --release`, over an hour). The rest of the process (fixed
+rules on defaults, baseline hashes and existing tests) is in [docs/process.md](docs/process.md). The crate dependency graph
+must stay acyclic (see [docs/architecture.md](docs/architecture.md)).

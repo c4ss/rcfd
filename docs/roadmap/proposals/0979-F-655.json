@@ -1,9 +1,0 @@
-{
-  "form": 1,
-  "adr": "0979",
-  "item": "F-655",
-  "base": "f1d500b848c9129d56b6edc85962b358a2017235",
-  "status": "done",
-  "note": "ADR 0979, 2026-12-01, done: ADR 0566's heavy record f624_tl_hub_n16_reuse_against_present_heavy run once, unchanged, on main, with no cargo or rustc process at any of its 39 tasklist samples (5 s marks, before the start and after the exit): min(t_s)/min(t_p) = 5.97 s / 27.58 s = 0.216 against 1/3 (every pair 0.214 to 0.220, ratio of medians 0.217), ADR 0542's digests kept by the five supernodal and five present solves and by the one-thread solve (14.27 s); two of two mutations caught (MU1 committed as a patch).",
-  "follow_ups": []
-}

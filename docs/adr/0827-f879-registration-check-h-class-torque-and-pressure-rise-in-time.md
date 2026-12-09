@@ -6,7 +6,7 @@ Before this text no test or script of this work was written or run. What was don
 the arithmetic of this page. Results go in addenda at the end; nothing above them is changed after a run.
 
 It answers the brief [`docs/adr/briefs/f879-check-h-class.md`](briefs/f879-check-h-class.md) and follows
-[`docs/process/agent-rules.md`](../process/agent-rules.md), version 5. Branch `f879-check-h-class` from 2cbdfa5f; scratch
+`docs/process/agent-rules.md`, version 5. Branch `f879-check-h-class` from 2cbdfa5f; scratch
 `w49i-work/f879-check-h-class-scratch`. Written by the model Claude Opus 5.5. No solver source is changed; no new run of
 the solver is made (the records decide every row, below).
 

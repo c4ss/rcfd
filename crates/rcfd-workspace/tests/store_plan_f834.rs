@@ -424,7 +424,7 @@ fn sf9_l_the_case_s_own_fields_are_stored() {
             }
         },
     );
-    let mut r = rcfd_tsstore::Reader::open(&dir.join("fields")).unwrap();
+    let mut r = rcfd_io::tsstore::Reader::open(&dir.join("fields")).unwrap();
     let n = r.snapshots().len();
     let f = r.fields(n - 1).unwrap();
     let names: Vec<&str> = f.iter().map(|x| x.name.as_str()).collect();
@@ -434,7 +434,7 @@ fn sf9_l_the_case_s_own_fields_are_stored() {
     );
     assert!(warnings.is_empty(), "{warnings:?}");
     assert_eq!(names, ["p"]);
-    assert_eq!(f[0].precision, rcfd_tsstore::Precision::F32);
+    assert_eq!(f[0].precision, rcfd_io::tsstore::Precision::F32);
     assert_eq!(p.every, Some(Every::Steps(4)));
     let _ = std::fs::remove_dir_all(&dir);
 }

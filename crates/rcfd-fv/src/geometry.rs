@@ -152,7 +152,7 @@ impl FvGeometry {
             .filter(|&(_, f)| !self.empty[f])
     }
 
-    /// The periodic face pairs (F-295, ADR 0205 D5): every face of every periodic patch in exactly one pair `f < g`, each the
+    /// The periodic face pairs: every face of every periodic patch in exactly one pair `f < g`, each the
     /// other's partner, with the weight `w = dn_g / (dn_f + dn_g)` of the owner of `f`. An error when the partner maps are not
     /// a pairing: a face whose partner lies on a patch without a map, or whose partner's partner is not the face.
     pub fn periodic_pairs(&self) -> Result<Vec<PeriodicPair>> {
@@ -201,7 +201,7 @@ impl FvGeometry {
     }
 }
 
-/// One pair of periodic faces (F-295, ADR 0205): `f < g`, each the other's partner; `w = dn_g / (dn_f + dn_g)` is the linear
+/// One pair of periodic faces: `f < g`, each the other's partner; `w = dn_g / (dn_f + dn_g)` is the linear
 /// interpolation weight of the owner of `f` across the seam (the weight of the periodic condition's face value).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PeriodicPair {
@@ -295,7 +295,7 @@ mod tests {
         }
         // boundary normal distance on a unit-width uniform direction: half a cell
         assert!(g.dn.iter().all(|&d| d > 0.0));
-        assert!(g.active == [true; 3]);
+        assert_eq!(g.active, [true; 3]);
     }
 
     #[test]
@@ -314,7 +314,7 @@ mod tests {
         assert!(names.len() >= 6, "{names:?}");
         let lo = names
             .iter()
-            .find(|n| n.contains("x") && (n.contains("min") || n.contains("0") || n.contains("left")))
+            .find(|n| n.contains('x') && (n.contains("min") || n.contains('0') || n.contains("left")))
             .cloned();
         let _ = lo;
         // find the two patches whose face normals point -x and +x

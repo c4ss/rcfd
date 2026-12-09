@@ -1,24 +1,7 @@
-// The derived pictures of the field viewport (F-809; guardrails G3, G6), in Node, against the engine, on real stores:
+// The derived pictures of the field viewport, in Node, against the engine, on real stores:
 // the f447 boxes made afresh by the Rust example `f447_bench gen` (3D, with the Rust reader's reference bytes), the
 // quick-start cavity (2D) and the axial-fan passage (3D) of example-projects, read by the TypeScript reader of
-// store.rts (route R2, bit for bit the Rust reader's, F-804).
-//
-// - T1: the Studio's 2D verdict equals the engine's (`render_field` of the project server draws 2D cases only and
-//   refuses a 3D one), on the quick-start and axial-fan runs;
-// - availability: a cut plane and an iso-surface on a 2D case, vectors and streamlines without their components, and
-//   every derived picture of a store read through the service (the engine makes them of a local store, ADR 0738) are
-//   unavailable, each with its reason in words (G6); the rest are available;
-// - T2: the cut-plane rule of the removed rcfd-render (n . p <= d; F-838 removed the crate and the check of its shader
-//   text), and the Studio's statement of it (the mesh grid's mask; the cut surface is the engine's, G2 below);
-// - T3: the constants of overlay_vectors and render.png read from the Rust source; every arrow against an independent
-//   f64 recomputation (the same arrows, each point within 2^-20 of the largest extent) and the stored components bit
-//   for bit (the Rust reader's reference bytes);
-// - the controls' pictograms are on the 14-unit grid;
-// - G2 (ADR 0738): the engine's `cut_surface` (`rcfd post derive`) is the Studio's T2 and T3 sets: the surface
-//   triangles, the triangles the cut keeps whole, and the arrows, on the quick-start cavity and the axial-fan passage.
-//
-// The tolerances are the ones registered in ADR 0801, addendum F-809, before the code. Needs `f447_bench` for the boxes
-// and `rcfd-mcp` for the engine's verdict; without them those tests are skipped and say why.
+// store.rts.
 import { expect, test } from '@playwright/test';
 import { cpSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import os from 'node:os';
@@ -76,7 +59,7 @@ function open(dir: string): Opened {
   const raw = s.surface();
   const surface = { points: new Float32Array(raw.points), triangles: new Uint32Array(raw.triangles), cells: new Uint32Array(raw.cells) };
   const last = s.snapshots.length - 1;
-  const fields: FieldInfo[] = s.fields(last).map((f) => ({ name: f.name, unit: f.unit, location: f.location, n: f.n, precision: f.precision, codec: f.codec }) as FieldInfo);
+  const fields: FieldInfo[] = s.fields(last).map((f) => ({ name: f.name, unit: f.unit, location: f.location, n: f.n, precision: f.precision, codec: f.codec }));
   return { surface, nCells: s.nCells, fields, field: (name, snapshot = last) => new Float32Array(s.field(snapshot, name)), last };
 }
 
@@ -138,7 +121,7 @@ test('T1: the f447 boxes are 3D', () => {
   }
 });
 
-// ---- availability (G6) -----------------------------------------------------------------------------------------------
+// ---- availability -----------------------------------------------------------------------------------------------
 
 test('a cut plane and an iso-surface on a 2D case, vectors and streamlines without components, and the service route are unavailable, with the reason', () => {
   const qs = open(exampleRun('quick-start').dir);
@@ -148,7 +131,7 @@ test('a cut plane and an iso-surface on a 2D case, vectors and streamlines witho
   const cut2 = availability('cut', ctx2);
   expect(cut2.ok).toBe(false);
   if (!cut2.ok) expect(cut2.reason).toMatch(/2D case \(one cell layer, thinnest along z\)/);
-  // the quick-start store holds ux, uy, p: the in-plane arrows and the streamlines (ADR 0738) apply
+  // the quick-start store holds ux, uy, p: the in-plane arrows and the streamlines apply
   expect(availability('vectors', ctx2)).toEqual({ ok: true });
   expect(availability('streamlines', ctx2)).toEqual({ ok: true });
   const iso2 = availability('iso', ctx2);
@@ -181,7 +164,7 @@ test('on a 3D store the cut plane and the arrows apply; without uz the arrows do
   const noUz = availability('vectors', { ...ctx, fields: b.fields.filter((f) => f.name !== 'uz') });
   expect(noUz.ok).toBe(false);
   if (!noUz.ok) expect(noUz.reason).toMatch(/no cell field uz.*arrows of a 3D case need ux, uy, uz/);
-  // ADR 0738: the engine's iso-surface and streamlines apply; an iso-surface of values that are not one stored field
+  // The engine's iso-surface and streamlines apply; an iso-surface of values that are not one stored field
   // (a difference of two runs) does not, nor any picture on the service route
   expect(availability('iso', ctx)).toEqual({ ok: true });
   expect(availability('streamlines', ctx)).toEqual({ ok: true });
@@ -194,7 +177,7 @@ test('on a 3D store the cut plane and the arrows apply; without uz the arrows do
 // ---- T2 ------------------------------------------------------------------------------------------------------------
 
 test('T2: the cut plane is rcfd-render’s rule, only points with n . p <= d are drawn', () => {
-  // the reference was rcfd-render's shader (discard where dot(n, p) > d); the crate was removed (F-838), the rule stays
+  // the reference was rcfd-render's shader (discard where dot(n, p) > d); the crate was removed, the rule stays
   // the Studio's shader mask says the same (FieldCanvas.tsx)
   expect(rust('apps/studio-web/src/renderer/field/FieldCanvas.tsx')).toContain('dot(vec3(n), positionWorld).lessThanEqual(d)');
   // the planes: n = e_a keeps p[a] <= d; n = -e_a keeps p[a] >= d; d is the f32 of the position
@@ -356,7 +339,7 @@ test('the derived-picture pictograms are on the 14-unit grid, at 0, 45 and 90 de
   }
 });
 
-// ---- G2 (ADR 0738): the engine's cut and arrows are the Studio's ------------------------------------------------------
+// ----: the engine's cut and arrows are the Studio's ------------------------------------------------------
 
 interface GlbPrimitive {
   readonly mode: number;
@@ -446,7 +429,7 @@ test('G2: the engine’s cut_surface is the Studio’s surface, cut (T2) and arr
     // a cut through the middle of the longest axis: the triangles T2 keeps whole are the engine's, unchanged; the engine
     // has no triangle T2 drops whole; every corner it draws keeps n . p <= d
     const axis = ext.indexOf(Math.max(...ext)) as 0 | 1 | 2;
-    const at = Math.fround(0.5 * (layers.min[axis]! + layers.max[axis]!));
+    const at = Math.fround(0.5 * (layers.min[axis] + layers.max[axis]));
     for (const keep of ['below', 'above'] as const) {
       const cut = { axis, at, keep };
       const c = engineCut(dir, ['--axis', 'xyz'[axis]!, '--at', String(at), '--keep', keep]).primitives.find((p) => p.mode === 4)!;
@@ -483,7 +466,7 @@ test('ADR 0738: the viewport reads the engine’s iso-surface and streamlines of
       const out = path.join(scratch, 'p.glb');
       const reply = JSON.parse(execFileSync(rcfd!, ['post', 'derive', dir, ...flags, '--out', out]).toString('utf8'));
       const b = readFileSync(out);
-      return { reply, glb: readStudioGlb(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer) };
+      return { reply, glb: readStudioGlb(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)) };
     };
     const fan = exampleRun('axial-fan').dir;
     const o = open(fan);
@@ -517,8 +500,8 @@ test('ADR 0738: the viewport reads the engine’s iso-surface and streamlines of
     const ends = [0, 1, 2].map((k) => 0.5 * (ql.min[k]! + ql.max[k]!));
     const p0 = [...ends];
     const p1 = [...ends];
-    p0[1] = ql.min[1]! + 0.02 * (ql.max[1]! - ql.min[1]!);
-    p1[1] = ql.max[1]! - 0.02 * (ql.max[1]! - ql.min[1]!);
+    p0[1] = ql.min[1] + 0.02 * (ql.max[1] - ql.min[1]);
+    p1[1] = ql.max[1] - 0.02 * (ql.max[1] - ql.min[1]);
     const st = run(qs, ['--kind', 'streamlines', '--rake', [...p0, ...p1, rake.n].join(','), '--direction', 'both', '--max-steps', '2000']);
     const lines = linesOf(st.glb);
     expect(lines.lines).toBe(st.reply.lines_drawn);

@@ -44,11 +44,13 @@
 //! ADR 0798 (F-630): with [`DampedOptions::shells`] Shell4 and Shell3 (not with a viscoelastic material); without it they are
 //! refused.
 
-use crate::assemble::{assemble_with, stiffness_with};
+use crate::assemble::{assemble_with, stiffness};
 use crate::constraint::{check_rigid_body_motions, prescribed_equations, reduce};
-use crate::error::{FemError, Result};
+use crate::error::{invalid, FemError, Result};
+use crate::gyro::{m_orthonormalise, project};
+pub use crate::gyro::{REAL_TOLERANCE, RESIDUAL_DROP};
 use crate::harmonic_direct::{Dashpot, LossFactor};
-use crate::mass::consistent_with;
+use crate::mass::consistent;
 use crate::material::Matrix6;
 use crate::modal::{modal_analysis, ModalOptions};
 use crate::model::{DofMap, Material, SolidModel};
@@ -57,22 +59,9 @@ use rcfd_linalg::eigen_general::{quadratic_eigen_with, Defect, GeneralEigenOptio
 use rcfd_linalg::sparse_chol::SparseLdlt;
 use rcfd_linalg::CsrMatrix;
 
-/// The work package that fills this module; `None` once it has landed.
-pub const PENDING: Option<&'static str> = None;
-
-/// `|Im lambda| <= REAL_TOLERANCE |lambda|` is a real (non-oscillating) root (ADR 0450 D3.4).
-pub const REAL_TOLERANCE: f64 = 1e-6;
-
 /// A root whose shape carries a share above `PSEUDO_SHARE` in the residual-vector coordinates is flagged as a pseudo-mode of
 /// the truncation (ADR 0467).
 pub const PSEUDO_SHARE: f64 = 0.1;
-
-/// A residual vector whose M-norm after the orthogonalisation is at most `RESIDUAL_DROP` times its own is dropped (ADR 0464).
-pub const RESIDUAL_DROP: f64 = 1e-8;
-
-fn invalid(key: &'static str, reason: String) -> FemError {
-    FemError::InvalidValue { key, reason }
-}
 
 /// The fixed point of each root of a viscoelastic material on its own frequency (ADR 0520 D1).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -294,26 +283,6 @@ fn finite_nonneg(key: &'static str, what: &str, v: f64) -> Result<()> {
     Ok(())
 }
 
-/// `Phi^T A Phi` (dense `m x m`, row-major).
-fn project(a: &CsrMatrix, phi: &[Vec<f64>]) -> Vec<f64> {
-    let m = phi.len();
-    let mut out = vec![0.0; m * m];
-    let mut y = vec![0.0; a.n];
-    for j in 0..m {
-        a.matvec(&phi[j], &mut y);
-        for i in 0..m {
-            out[i * m + j] = phi[i].iter().zip(&y).map(|(p, q)| p * q).sum();
-        }
-    }
-    out
-}
-
-/// `sqrt(x^T M x)`, with `y` as work space.
-fn m_norm(mass: &CsrMatrix, x: &[f64], y: &mut [f64]) -> f64 {
-    mass.matvec(x, y);
-    x.iter().zip(y.iter()).map(|(a, b)| a * b).sum::<f64>().sqrt()
-}
-
 /// The M-weighted share of the Ritz vector `x` (coordinates on the basis, projected mass `mr` of order `m`) carried by the
 /// last `r` coordinates: `x_R^H (M_r)_RR x_R / x^H M_r x` (ADR 0467).
 fn coordinate_share(mr: &[f64], m: usize, r: usize, x: &[C64]) -> f64 {
@@ -376,36 +345,6 @@ fn residual_vectors(
         }
     }
     Ok((kept, dropped))
-}
-
-/// `r` M-orthogonalised against `basis` (classical Gram-Schmidt in the inner product `x^T M y`, made twice) and
-/// M-normalised (ADR 0464 D1 step 3, shared with the residual vectors of ADR 0474). `false` (the vector dropped) when its
-/// M-norm before is zero or not finite, or after is at most [`RESIDUAL_DROP`] times before. `y` is work space of `r`'s size.
-pub(crate) fn m_orthonormalise(mass: &CsrMatrix, r: &mut [f64], basis: &[&[f64]], y: &mut [f64]) -> bool {
-    let own = m_norm(mass, r, y);
-    if own == 0.0 || !own.is_finite() {
-        return false;
-    }
-    for _pass in 0..2 {
-        mass.matvec(r, y);
-        let coefs: Vec<f64> = basis
-            .iter()
-            .map(|p| p.iter().zip(y.iter()).map(|(a, b)| a * b).sum())
-            .collect();
-        for (p, a) in basis.iter().zip(coefs) {
-            for (ri, pi) in r.iter_mut().zip(p.iter()) {
-                *ri -= a * pi;
-            }
-        }
-    }
-    let after = m_norm(mass, r, y);
-    if after <= RESIDUAL_DROP * own {
-        return false;
-    }
-    for v in r.iter_mut() {
-        *v /= after;
-    }
-    true
 }
 
 /// The reported mode of the root `lam` with Ritz vector `x` (ADR 0450 D3.4), `None` for a root that is not reported.
@@ -570,6 +509,7 @@ fn viscoelastic_reference(model: &SolidModel, options: &DampedOptions) -> Result
 
 /// The damped modes of a model with Rayleigh damping, dashpots and constant loss factors, on its lowest undamped modes. A
 /// viscoelastic material is taken at the reference frequency of the options (ADR 0495).
+#[allow(clippy::too_many_lines, clippy::cognitive_complexity)] // the steps of the damped-mode method in order; a split would only move them
 pub fn damped_modes(model: &SolidModel, options: &DampedOptions) -> Result<DampedModes> {
     model.validate()?;
     check_own_frequency(options)?;
@@ -581,9 +521,9 @@ pub fn damped_modes(model: &SolidModel, options: &DampedOptions) -> Result<Dampe
     };
     // ADR 0798 D1, D3: shells by the option; not together with a viscoelastic material.
     if options.shells && visco.is_none() {
-        model.check_supported_shells()?;
+        model.check_supported(crate::model::ElementScope::Shells)?;
     } else {
-        model.check_supported()?;
+        model.check_supported(crate::model::ElementScope::Solids)?;
     }
     // ADR 0525 D2: the damped modes take the formulations; Incompatible with a viscoelastic material is refused.
     crate::hex8x::refuse_incompatible_viscoelastic(original, "the damped modes")?;
@@ -684,8 +624,8 @@ pub fn damped_modes(model: &SolidModel, options: &DampedOptions) -> Result<Dampe
 
     let modal = modal_analysis(model, &options.modal)?;
     let threads = options.modal.threads;
-    let k = stiffness_with(model, threads)?;
-    let mass = consistent_with(model, threads)?;
+    let k = stiffness(model, threads)?;
+    let mass = consistent(model, threads)?;
     let (rvs, dropped) = if residual {
         residual_vectors(&k, &mass, &fixed, &modal.modes, &pots)?
     } else {
@@ -713,7 +653,7 @@ pub fn damped_modes(model: &SolidModel, options: &DampedOptions) -> Result<Dampe
             }
         }
     }
-    let mut hr = if eta.iter().any(|e| e.is_some()) {
+    let mut hr = if eta.iter().any(std::option::Option::is_some) {
         let mut h = vec![0.0; m * m];
         if materials.len() == 1 {
             let e = eta[0].unwrap_or(0.0);
@@ -1001,7 +941,7 @@ impl<'a> OwnSetup<'a> {
                 visco.push((&original.materials()[mi].1, pg, pk));
             }
         }
-        let k_rest = if v.loss.iter().any(|l| l.is_none()) {
+        let k_rest = if v.loss.iter().any(std::option::Option::is_none) {
             Some(part(&|i| v.loss[i].is_none(), None)?)
         } else {
             None

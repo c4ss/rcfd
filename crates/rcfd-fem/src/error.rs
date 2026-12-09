@@ -1,5 +1,5 @@
 //! The error type of the crate: every refusal names the element, node, block, set or key it concerns (ADR 0270 section
-//! 2.2, ADR 0271 D6).
+//! 2.2).
 
 use std::fmt;
 
@@ -75,7 +75,7 @@ pub enum FemError {
         /// The value of `det J` there.
         jacobian: f64,
     },
-    /// A slave node of a tie lies farther than the tolerance from every master face (ADR 0456 D5).
+    /// A slave node of a tie lies farther than the tolerance from every master face.
     TieGap {
         /// The slave node.
         node: usize,
@@ -196,14 +196,14 @@ pub enum FemError {
         /// The operation.
         operation: &'static str,
     },
-    /// An error of the element routines, located at the element by the assembly (ADR 0275 D1, D7).
+    /// An error of the element routines, located at the element by the assembly.
     Element {
         /// Global element index.
         element: usize,
         /// The error of the element routine.
         source: Box<FemError>,
     },
-    /// A per-node constraint or load names a node that does not exist (ADR 0275 D3, D4).
+    /// A per-node constraint or load names a node that does not exist.
     MissingNode {
         /// What names the node (`constraint`, `nodal force`).
         role: &'static str,
@@ -234,7 +234,7 @@ pub enum FemError {
         /// The second value.
         second: f64,
     },
-    /// The constraints leave a rigid-body motion of a connected part free (ADR 0275 D5).
+    /// The constraints leave a rigid-body motion of a connected part free.
     RigidBodyMotionFree {
         /// The smallest node of the part.
         part_node: usize,
@@ -252,7 +252,7 @@ pub enum FemError {
         /// The component.
         component: usize,
     },
-    /// The reduced stiffness has a pivot that fails the test of the static solve (ADR 0275 D6).
+    /// The reduced stiffness has a pivot that fails the test of the static solve.
     SingularStiffness {
         /// Node of the unknown.
         node: usize,
@@ -270,6 +270,11 @@ pub enum FemError {
         /// Why.
         reason: String,
     },
+    /// An internal invariant does not hold (a defect of this crate, never a property of the input).
+    Invariant {
+        /// The invariant.
+        what: &'static str,
+    },
     /// A load variant the static solve does not support yet.
     UnsupportedLoad {
         /// The variant.
@@ -278,7 +283,7 @@ pub enum FemError {
         package: &'static str,
     },
     /// An element kind, formulation, constraint, support or element entry point of the intermediate tier whose work
-    /// package has not landed (ADR 0291 D6): refused, never ignored.
+    /// package has not landed: refused, never ignored.
     NotYetSupported {
         /// What it is (`element kind`, `formulation`, `constraint`, `support`, `element entry point`).
         item: &'static str,
@@ -289,8 +294,8 @@ pub enum FemError {
         /// The work package that adds it.
         package: &'static str,
     },
-    /// A cell of a finite-volume mesh that the conversion to a solid mesh does not take (ADR 0413 D2): a prism, a
-    /// pyramid, a general polyhedron, or a cell of the other shape in a mesh of tetrahedra or of hexahedra.
+    /// A cell of a finite-volume mesh that the conversion to a solid mesh does not take: a prism, a pyramid, a general
+    /// polyhedron, or a cell of the other shape in a mesh of tetrahedra or of hexahedra.
     UnsupportedCell {
         /// The cell index of the source mesh.
         cell: usize,
@@ -299,8 +304,8 @@ pub enum FemError {
         /// Number of faces of the cell.
         faces: usize,
     },
-    /// A node of a beam element is also a node of a solid element (ADR 0417 D5): a solid element gives no stiffness to the
-    /// rotations of the node.
+    /// A node of a beam element is also a node of a solid element: a solid element gives no stiffness to the rotations
+    /// of the node.
     BeamSolidNode {
         /// The node.
         node: usize,
@@ -312,8 +317,16 @@ pub enum FemError {
 }
 
 impl fmt::Display for FemError {
+    #[allow(clippy::too_many_lines)] // one pass over the steps of the method; a split would only move them
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        use FemError::*;
+        use FemError::{
+            BeamSolidNode, ComponentOutOfRange, ConflictingConstraint, ConnectivityLength, DuplicateSet,
+            DuplicateSetMember, Element, EmptyBlock, EmptySet, EmptySetName, FaceOutOfRange, FieldLength, FreeNode,
+            InvalidMaterial, InvalidValue, Invariant, InvertedElement, MaterialOverlap, MaterialUnassigned,
+            MissingComponent, MissingNode, NodeOutOfRange, NonFiniteNode, NotYetSupported, RepeatedNode,
+            RigidBodyMotionFree, SetMemberOutOfRange, SingularStiffness, Solver, TieGap, UnknownSet, UnsupportedCell,
+            UnsupportedKind, UnsupportedLoad,
+        };
         match self {
             NonFiniteNode { node } => write!(f, "node {node}: coordinate is not finite"),
             EmptyBlock { block } => write!(f, "block {block}: has no element"),
@@ -437,6 +450,7 @@ impl fmt::Display for FemError {
                 pivot / diagonal
             ),
             Solver { solver, reason } => write!(f, "solver {solver}: {reason}"),
+            Invariant { what } => write!(f, "internal invariant broken: {what}"),
             UnsupportedLoad { load, package } => write!(
                 f,
                 "load {load} is not supported by the static solve yet (it is added by {package})"
@@ -467,6 +481,7 @@ impl fmt::Display for FemError {
 impl std::error::Error for FemError {}
 
 impl From<FemError> for rcfd_core::Error {
+    #[allow(clippy::wildcard_enum_match_arm)] // a non-exhaustive error enum passes its other variants through
     fn from(e: FemError) -> Self {
         match &e {
             FemError::InvalidMaterial { key, .. }
@@ -478,4 +493,27 @@ impl From<FemError> for rcfd_core::Error {
             _ => rcfd_core::Error::Mesh(e.to_string()),
         }
     }
+}
+
+/// The refusal of a value: [`FemError::InvalidValue`].
+/// Turns a value that an invariant guarantees into a [`FemError::Invariant`] when the invariant does not hold.
+pub(crate) trait OrBroken<T> {
+    /// The value, or the error naming the invariant.
+    fn or_broken(self, what: &'static str) -> Result<T>;
+}
+
+impl<T> OrBroken<T> for Option<T> {
+    fn or_broken(self, what: &'static str) -> Result<T> {
+        self.ok_or(FemError::Invariant { what })
+    }
+}
+
+impl<T, E> OrBroken<T> for std::result::Result<T, E> {
+    fn or_broken(self, what: &'static str) -> Result<T> {
+        self.map_err(|_| FemError::Invariant { what })
+    }
+}
+
+pub(crate) fn invalid(key: &'static str, reason: String) -> FemError {
+    FemError::InvalidValue { key, reason }
 }

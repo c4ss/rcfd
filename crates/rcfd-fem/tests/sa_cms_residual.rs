@@ -2,11 +2,13 @@
 //! reduction of ADR 0469 (`rcfd_fem::cms`). The checks of ADR 0474 with their registered limits; every measured number is
 //! printed.
 
+mod common;
+use common::same_bits;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::cms::{self, condense, reduce, Assembly, CmsOptions, ReducedPart};
 use rcfd_fem::harmonic::HarmonicLoad;
 use rcfd_fem::harmonic_direct::{DirectHarmonic, DirectHarmonicOptions, LossFactor};
-use rcfd_fem::mass::consistent_with;
+use rcfd_fem::mass::consistent;
 use rcfd_fem::modal::{modal_analysis, ModalOptions};
 use rcfd_fem::solve::{solve_static, StaticOptions};
 use rcfd_fem::{Constraint, FemError, Load, Material, SolidMesh, SolidModel};
@@ -163,10 +165,6 @@ fn max_abs(v: &[f64]) -> f64 {
     v.iter().fold(0.0f64, |s, x| s.max(x.abs()))
 }
 
-fn same_bits(a: &[f64], b: &[f64]) -> bool {
-    a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.to_bits() == y.to_bits())
-}
-
 /// The bar: F, the part models and, for every equation of F, the part and its equation there.
 struct Bar {
     full: SolidModel,
@@ -318,7 +316,7 @@ fn d3_option_inert() {
 fn o_sp2_t2_the_residual_vector() {
     let mut c = Checks::new();
     let bm = part_b_model();
-    let mass = consistent_with(&bm, Some(1)).unwrap();
+    let mass = consistent(&bm, Some(1)).unwrap();
     let dofs = bm.dof_map();
     for (name, o) in [("option", option()), ("m = 5 with the vectors", m5_vectors())] {
         let p = reduce(&bm, "xmin", &o).unwrap();

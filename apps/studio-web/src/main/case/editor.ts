@@ -1,9 +1,9 @@
-// The case editor of the main process (F-812; src/shared/case.ts says how a case is opened, saved and created). It
+// The case editor of the main process. It
 // binds service sessions to case files of the open project and writes them back through the engine's project server;
-// it never reads or writes the case text itself (G2), and it never writes over a file another writer changed since it
-// was read (G18): the engine's `edit_case` compares the hash under the project's edit lock.
+// it never reads or writes the case text itself, and it never writes over a file another writer changed since it
+// was read: the engine's `edit_case` compares the hash under the project's edit lock.
 //
-// ADR 0737: a case file outside any project (Open a case file) is bound the same way, with the hash the service's journal
+// A case file outside any project (Open a case file) is bound the same way, with the hash the service's journal
 // recorded when it read the file, and saved by the service's `case.save` (the changed lines, compared with that hash
 // under a `<file>.rcfd-lock` beside the file; a file inside a project is refused there and goes through edit_case).
 //
@@ -21,7 +21,7 @@ import {
   type ConflictRow,
   type ConflictView,
   type CreatedCase,
-  type Diagnostic,
+  diagnosticsOf,
   type FileCheck,
   type FileNow,
   type NewCaseSource,
@@ -30,15 +30,16 @@ import {
 } from '../../shared/case.js';
 import type { EngineStatus } from '../../shared/project.js';
 import { RpcError } from '../service/rpc.js';
+import { num, obj, str, strOrNull, type Obj } from '../../shared/json.js';
 import { journalEntries, pendingChanges, realRemovals, type JournalEntry } from './plan.js';
 import { CaseServer, type ToolServerLike } from './server.js';
 import { testDelay } from '../work/delay.js';
 
-/** F-832: the refusal of a save or check cancelled before it reached the engine (or, for a check, while it ran). */
+/** The refusal of a save or check cancelled before it reached the engine (or, for a check, while it ran). */
 const cancelledBefore = (what: string): CaseRefusal => new CaseRefusal('cancelled', `The ${what} was cancelled before the engine was asked; nothing was written.`);
 
 /** Engine error codes the editor tells apart (docs/mcp-tools.md, docs/service-protocol.md). */
-export const CODE = { UNKNOWN_SESSION: 1001, INVALID: 1003, REFUSED: 1004, CONFLICT: 1200, NOT_FOUND: 1202, SAVE_CONFLICT: 1008 } as const;
+const CODE = { UNKNOWN_SESSION: 1001, INVALID: 1003, REFUSED: 1004, CONFLICT: 1200, NOT_FOUND: 1202, SAVE_CONFLICT: 1008 } as const;
 
 /** A request the editor refuses before or after asking the engine; bridge.ts turns it into the reply's error. */
 export class CaseRefusal extends Error {
@@ -51,21 +52,21 @@ export class CaseRefusal extends Error {
   }
 }
 
-export interface ServiceLike {
+interface ServiceLike {
   call(method: string, params?: Record<string, unknown>, timeoutMs?: number): Promise<unknown>;
 }
 
-export interface EditorDeps {
+interface EditorDeps {
   /** The open project's folder, or null. */
-  project(): { readonly folder: string } | null;
+  readonly project: () => { readonly folder: string } | null;
   /** Where the engine's project server is (src/main/project/config.ts). */
   readonly engine: EngineStatus;
   readonly service: ServiceLike;
   /** Starts the project server for `folder` without `--read-only` (the default: ProjectServer.start). */
-  startServer(exe: string, folder: string): Promise<ToolServerLike>;
-  /** ADR 0737: the open dialog for one case file outside a project (absolute path), or null when cancelled. */
-  pickFile?(): Promise<string | null>;
-  now?(): string;
+  readonly startServer: (exe: string, folder: string) => Promise<ToolServerLike>;
+  /** The open dialog for one case file outside a project (absolute path), or null when cancelled. */
+  readonly pickFile?: () => Promise<string | null>;
+  readonly now?: () => string;
 }
 
 interface Bound extends CaseBinding {
@@ -93,18 +94,8 @@ export function caseRelPath(p: string): string | null {
   const parts = p.replace(/\\/g, '/').split('/');
   if (parts.length < 2 || parts[0] !== 'cases') return null;
   if (parts.some((x) => x === '' || x === '.' || x === '..' || x.includes(':'))) return null;
-  if (!/\.(toml|json)$/i.test(parts[parts.length - 1]!)) return null;
+  if (!/\.(toml|json)$/i.test(parts.at(-1) ?? '')) return null;
   return parts.join('/');
-}
-
-function diagnostics(data: unknown): Diagnostic[] {
-  const d = (data as { diagnostics?: unknown } | null)?.diagnostics;
-  if (!Array.isArray(d)) return [];
-  return d.map((x: { path?: unknown; line?: unknown; message?: unknown }) => ({
-    path: typeof x?.path === 'string' ? x.path : '',
-    line: typeof x?.line === 'number' ? x.line : null,
-    message: typeof x?.message === 'string' ? x.message : String(x?.message ?? ''),
-  }));
 }
 
 /** An engine failure as the port's error: the engine's code and message unchanged. */
@@ -114,6 +105,17 @@ function engineError(e: unknown): CaseRefusal {
   return new CaseRefusal('engine', message(e));
 }
 
+/** A failed save's outcome: a conflict (the file changed; `conflictCode` is the engine's code of it), a refused value, or the failure thrown on. */
+function saveRefusal(e: unknown, conflictCode: number): SaveOutcome {
+  const x = engineError(e);
+  if (x.code === conflictCode) {
+    const cur = obj(x.data)['current_hash'];
+    return { kind: 'conflict', currentHash: typeof cur === 'string' ? cur : null, message: x.message };
+  }
+  if (x.code === CODE.INVALID) return { kind: 'refused', message: x.message, diagnostics: diagnosticsOf(x.data) };
+  throw x;
+}
+
 export class CaseEditor {
   private readonly bindings = new Map<string, Bound>();
   private server: { folder: string; started: Promise<CaseServer> } | null = null;
@@ -121,7 +123,7 @@ export class CaseEditor {
   /** One operation at a time per session (a save and a status must not interleave). */
   private readonly queues = new Map<string, Promise<unknown>>();
   private readonly now: () => string;
-  /** ADR 0737: the files the open dialog gave; attachFile binds only these. */
+  /** The files the open dialog gave; attachFile binds only these. */
   private readonly picked = new Set<string>();
 
   constructor(private readonly deps: EditorDeps) {
@@ -185,10 +187,15 @@ export class CaseEditor {
     try {
       return await started;
     } catch (e) {
-      if (this.server?.started === started) this.server = null;
+      this.forgetServer(started);
       throw new CaseRefusal('engine', `The engine's project server could not be started for ${folder}: ${message(e)}`);
     }
   }
+  /** Forgets a server start that failed, unless another start replaced it meanwhile. */
+  private forgetServer(started: Promise<CaseServer>): void {
+    if (this.server?.started === started) this.server = null;
+  }
+
 
   private serial<T>(key: string, fn: () => Promise<T>): Promise<T> {
     const before = this.queues.get(key) ?? Promise.resolve();
@@ -209,9 +216,10 @@ export class CaseEditor {
 
   /** The file's hash as the engine reads it now (`read_project_file`, one byte of text). */
   private async hashOf(server: CaseServer, rel: string): Promise<{ path: string; hash: string; size: number }> {
-    const r = (await server.call('read_project_file', { path: rel, limit: 1 })) as { path?: unknown; hash?: unknown; size?: unknown };
-    if (typeof r?.hash !== 'string') throw new CaseRefusal('engine', `read_project_file ${rel}: the reply has no hash`);
-    return { path: typeof r.path === 'string' ? r.path : rel, hash: r.hash, size: typeof r.size === 'number' ? r.size : 0 };
+    const r = obj(await server.call('read_project_file', { path: rel, limit: 1 }));
+    const hash = strOrNull(r['hash']);
+    if (hash === null) throw new CaseRefusal('engine', `read_project_file ${rel}: the reply has no hash`);
+    return { path: str(r['path'], rel), hash, size: num(r['size']) };
   }
 
   private async journal(session: string): Promise<JournalEntry[]> {
@@ -321,10 +329,9 @@ export class CaseEditor {
     let tmp: string | null = null;
     let error: string | null = null;
     try {
-      const r = (await this.deps.service.call('session.create', { path: file })) as { session?: unknown };
-      tmp = typeof r?.session === 'string' ? r.session : null;
+      tmp = strOrNull(obj(await this.deps.service.call('session.create', { path: file }))['session']);
     } catch (e) {
-      const d = e instanceof RpcError ? diagnostics(e.data) : [];
+      const d = e instanceof RpcError ? diagnosticsOf(e.data) : [];
       error = d.length ? d.map((x) => `${x.path}: ${x.message}`).join('; ') : message(e);
     }
     try {
@@ -336,8 +343,7 @@ export class CaseEditor {
 
   private async valueIn(session: string, p: string): Promise<{ found: true; value: unknown } | { found: false }> {
     try {
-      const r = (await this.deps.service.call('settings.get', { session, path: p })) as { value?: unknown };
-      return { found: true, value: r?.value ?? null };
+      return { found: true, value: obj(await this.deps.service.call('settings.get', { session, path: p }))['value'] ?? null };
     } catch (e) {
       if (codeOf(e) === CODE.INVALID || codeOf(e) === -32602) return { found: false };
       throw engineError(e);
@@ -362,10 +368,13 @@ export class CaseEditor {
       }
       if (current === b.hash) return { changed: false };
       const pending = pendingChanges(entries, b.savedIndex);
-      const mine = async (p: string) => (await this.valueIn(session, p)) as { found: boolean; value?: unknown };
+      const mine = async (p: string) => {
+        const v = await this.valueIn(session, p);
+        return v.found ? v.value : null;
+      };
       if (current === null) {
         const rows: ConflictRow[] = [];
-        for (const p of pending.paths) rows.push({ path: p, mine: (await mine(p)).value ?? null, file: null, inFile: false });
+        for (const p of pending.paths) rows.push({ path: p, mine: await mine(p), file: null, inFile: false });
         return { changed: true, currentHash: null, rows, removals: pending.removals, fileError: b.outside ? `${b.path} cannot be read now.` : `${b.path} is no longer in the project.` };
       }
       return this.fileSession(b.file, async (tmp, error) => {
@@ -373,7 +382,7 @@ export class CaseEditor {
         for (const p of pending.paths) {
           const m = await mine(p);
           const f = tmp === null ? { found: false as const } : await this.valueIn(tmp, p);
-          rows.push({ path: p, mine: m.value ?? null, file: f.found ? f.value : null, inFile: f.found });
+          rows.push({ path: p, mine: m, file: f.found ? f.value : null, inFile: f.found });
         }
         return { changed: true, currentHash: current, rows, removals: pending.removals, fileError: error === null ? null : `The engine does not read ${b.path} as a case now: ${error}` };
       });
@@ -388,7 +397,7 @@ export class CaseEditor {
   }
 
   /**
-   * F-832: `signal` cancels the save while nothing has been sent to the engine's `edit_case` (the refusal `cancelled`);
+   * `signal` cancels the save while nothing has been sent to the engine's `edit_case` (the refusal `cancelled`);
    * once it has, the save completes: the engine writes the file whole or not at all.
    */
   save(session: string, onto: 'opened' | 'current', signal?: AbortSignal): Promise<SaveOutcome> {
@@ -408,61 +417,66 @@ export class CaseEditor {
           throw engineError(e);
         }
       }
-      if (pending.removals.length > 0) {
-        const real = await this.fileSession(b.file, (tmp, error) => {
-          if (tmp === null) throw new CaseRefusal('engine', `The engine does not read ${b.path} as a case now: ${error ?? 'no session'}`);
-          return realRemovals(pending.removals, async (p) => (await this.valueIn(tmp, p)).found);
-        });
-        if (real.length > 0) {
-          return {
-            kind: 'cannot',
-            removals: real,
-            message: `${b.path} holds ${real.join(', ')}, which this session removed. The engine's edit of a case file (edit_case) sets settings but cannot remove an entry, so nothing was written. Remove the entry's table from the file in a text editor (or ask Claude Code), then open the case again; or add the entry back here and save.`,
-          };
-        }
-      }
+      const cannot = await this.cannotRemove(b, pending.removals);
+      if (cannot) return cannot;
       if (pending.paths.length === 0) {
         // only entries added and removed again in this session: the file already holds what the session holds
         this.bindings.set(session, { ...b, savedIndex: entries.length, savedAt: this.now() });
         return { kind: 'nothing' };
       }
-      const set: Record<string, unknown> = {};
-      for (const p of pending.paths) {
-        const v = await this.valueIn(session, p);
-        if (!v.found) throw new CaseRefusal('engine', `The session holds no setting ${p} any more; open the case again.`);
-        set[p] = v.value;
-      }
-      // F-832: the tests' delay (none outside them), then the last moment a cancel stops the save: after it, the engine writes
+      const set = await this.valuesOf(session, pending.paths);
+      // The tests' delay (none outside them), then the last moment a cancel stops the save: after it, the engine writes
       await testDelay('caseSave', signal);
       if (signal?.aborted) throw cancelledBefore('save');
-      let r: { path?: unknown; old_hash?: unknown; new_hash?: unknown; form?: unknown; values?: unknown; mesh?: { ok?: unknown } };
+      let r: Obj;
       try {
-        r = (await server.call('edit_case', { path: b.path, base_hash: base, set, reason: SAVE_REASON })) as typeof r;
+        r = obj(await server.call('edit_case', { path: b.path, base_hash: base, set, reason: SAVE_REASON }));
       } catch (e) {
-        const x = engineError(e);
-        if (x.code === CODE.CONFLICT) {
-          const cur = (x.data as { current_hash?: unknown } | undefined)?.current_hash;
-          return { kind: 'conflict', currentHash: typeof cur === 'string' ? cur : null, message: x.message };
-        }
-        if (x.code === CODE.INVALID) return { kind: 'refused', message: x.message, diagnostics: diagnostics(x.data) };
-        throw x;
+        return saveRefusal(e, CODE.CONFLICT);
       }
-      const newHash = typeof r.new_hash === 'string' ? r.new_hash : '';
+      const newHash = str(r['new_hash']);
       this.bindings.set(session, { ...b, hash: newHash, savedIndex: entries.length, savedAt: this.now() });
+      const mesh = r['mesh'];
       return {
         kind: 'saved',
-        path: typeof r.path === 'string' ? r.path : b.path,
-        oldHash: typeof r.old_hash === 'string' ? r.old_hash : base,
+        path: str(r['path'], b.path),
+        oldHash: str(r['old_hash'], base),
         newHash,
-        form: typeof r.form === 'string' ? r.form : '',
-        values: (r.values ?? {}) as Record<string, unknown>,
-        mesh: r.mesh && typeof r.mesh === 'object' ? { ok: r.mesh.ok === true } : null,
+        form: str(r['form']),
+        values: obj(r['values']),
+        mesh: typeof mesh === 'object' && mesh !== null ? { ok: obj(mesh)['ok'] === true } : null,
         reopen: base !== b.hash,
       };
     });
   }
 
-  // ---- ADR 0737: one case file outside a project
+  /** The session's values of `paths`, every one of which it must hold. */
+  private async valuesOf(session: string, paths: readonly string[]): Promise<Record<string, unknown>> {
+    const set: Record<string, unknown> = {};
+    for (const p of paths) {
+      const v = await this.valueIn(session, p);
+      if (!v.found) throw new CaseRefusal('engine', `The session holds no setting ${p} any more; open the case again.`);
+      set[p] = v.value;
+    }
+    return set;
+  }
+
+  /** The save's refusal when the file holds entries this session removed (edit_case cannot remove one); else null. */
+  private async cannotRemove(b: Bound, removals: readonly string[]): Promise<SaveOutcome | null> {
+    if (removals.length === 0) return null;
+    const real = await this.fileSession(b.file, (tmp, error) => {
+      if (tmp === null) throw new CaseRefusal('engine', `The engine does not read ${b.path} as a case now: ${error ?? 'no session'}`);
+      return realRemovals(removals, async (p) => (await this.valueIn(tmp, p)).found);
+    });
+    if (real.length === 0) return null;
+    return {
+      kind: 'cannot',
+      removals: real,
+      message: `${b.path} holds ${real.join(', ')}, which this session removed. The engine's edit of a case file (edit_case) sets settings but cannot remove an entry, so nothing was written. Remove the entry's table from the file in a text editor (or ask Claude Code), then open the case again; or add the entry back here and save.`,
+    };
+  }
+
+  // ----: one case file outside a project
 
   /** The open dialog (the main process's); the file it gives may be bound by attachFile. */
   async pickFile(): Promise<{ file: string } | null> {
@@ -498,7 +512,7 @@ export class CaseEditor {
     });
   }
 
-  /** The service's `case.save` of the session, the changed lines only, compared with the hash read (ADR 0737). */
+  /** The service's `case.save` of the session, the changed lines only, compared with the hash read. */
   private async saveOutside(b: Bound, entries: readonly JournalEntry[], onto: 'opened' | 'current', signal?: AbortSignal): Promise<SaveOutcome> {
     const pending = pendingChanges(entries, b.savedIndex);
     if (pending.count === 0) return { kind: 'nothing' };
@@ -508,14 +522,14 @@ export class CaseEditor {
       if (v.found) values[p] = v.value;
     }
     // case.save writes a session's whole case: onto the file as it is now, that is a session made from the file now
-    // with this session's changes set in it, so the other writer's other changes stay (G18), as edit_case keeps them
+    // with this session's changes set in it, so the other writer's other changes stay, as edit_case keeps them
     const write = async (session: string, base: string) => {
       await testDelay('caseSave', signal);
       if (signal?.aborted) throw cancelledBefore('save');
-      return (await this.deps.service.call('case.save', { session, path: b.file, base_hash: base, form: 'lines' })) as { old_hash?: unknown; new_hash?: unknown; form?: unknown };
+      return obj(await this.deps.service.call('case.save', { session, path: b.file, base_hash: base, form: 'lines' }));
     };
     let base = b.hash;
-    let r: { old_hash?: unknown; new_hash?: unknown; form?: unknown };
+    let r: Obj;
     try {
       if (onto === 'current') {
         r = await this.fileSession(b.file, async (tmp, error) => {
@@ -529,23 +543,17 @@ export class CaseEditor {
         });
       } else r = await write(b.session, base);
     } catch (e) {
-      const x = engineError(e);
-      if (x.code === CODE.SAVE_CONFLICT) {
-        const cur = (x.data as { current_hash?: unknown } | undefined)?.current_hash;
-        return { kind: 'conflict', currentHash: typeof cur === 'string' ? cur : null, message: x.message };
-      }
-      if (x.code === CODE.INVALID) return { kind: 'refused', message: x.message, diagnostics: diagnostics(x.data) };
-      throw x;
+      return saveRefusal(e, CODE.SAVE_CONFLICT);
     }
-    const newHash = typeof r.new_hash === 'string' ? r.new_hash : '';
+    const newHash = str(r['new_hash']);
     this.bindings.set(b.session, { ...b, hash: newHash, savedIndex: entries.length, savedAt: this.now() });
     return {
       kind: 'saved',
       path: b.path,
-      oldHash: typeof r.old_hash === 'string' ? r.old_hash : base,
+      oldHash: str(r['old_hash'], base),
       newHash,
       // the service's `lines` form is edit_case's `minimal`: the changed lines in place, comments kept
-      form: r.form === 'lines' ? 'minimal' : typeof r.form === 'string' ? r.form : '',
+      form: r['form'] === 'lines' ? 'minimal' : str(r['form']),
       values,
       mesh: null,
       reopen: base !== b.hash,
@@ -563,10 +571,12 @@ export class CaseEditor {
     } catch (e) {
       throw engineError(e);
     }
-    const nc = tools.find((t) => (t as { name?: unknown })?.name === 'new_case') as { inputSchema?: { properties?: Record<string, { enum?: unknown; description?: unknown }> } } | undefined;
-    const props = nc?.inputSchema?.properties ?? {};
-    const list = (k: string) => (Array.isArray(props[k]?.enum) ? (props[k]!.enum as unknown[]).filter((x): x is string => typeof x === 'string') : []);
-    const help = (k: string) => (typeof props[k]?.description === 'string' ? (props[k]!.description as string) : '');
+    const props = obj(obj(obj(tools.find((t) => obj(t)['name'] === 'new_case'))['inputSchema'])['properties']);
+    const list = (k: string): string[] => {
+      const e = obj(props[k])['enum'];
+      return Array.isArray(e) ? e.filter((x): x is string => typeof x === 'string') : [];
+    };
+    const help = (k: string) => str(obj(props[k])['description']);
     const sources: CaseSources = {
       templates: list('template'),
       examples: list('example'),
@@ -595,16 +605,16 @@ export class CaseEditor {
   private async newCase(args: Record<string, unknown>): Promise<CreatedCase> {
     const server = await this.caseServer();
     try {
-      const r = (await server.call('new_case', args)) as { path?: unknown; hash?: unknown; from?: unknown; data_files?: unknown };
-      const files = Array.isArray(r?.data_files) ? (r.data_files as { path?: unknown }[]).map((f) => String(f?.path ?? '')).filter((x) => x !== '') : [];
-      return { path: String(r?.path ?? ''), hash: String(r?.hash ?? ''), from: String(r?.from ?? ''), dataFiles: files };
+      const r = obj(await server.call('new_case', args));
+      const files = Array.isArray(r['data_files']) ? r['data_files'].map((f) => str(obj(f)['path'])).filter((x) => x !== '') : [];
+      return { path: str(r['path']), hash: str(r['hash']), from: str(r['from']), dataFiles: files };
     } catch (e) {
       throw engineError(e);
     }
   }
 
   /**
-   * F-832: `signal` cancels the check: before the engine is asked nothing is sent; while it runs, the result is dropped
+   * `signal` cancels the check: before the engine is asked nothing is sent; while it runs, the result is dropped
    * (the project server has no way to stop a tool call; it finishes the check, which writes nothing).
    */
   async check(p: string, signal?: AbortSignal): Promise<FileCheck> {
@@ -612,29 +622,30 @@ export class CaseEditor {
     const server = await this.caseServer();
     await testDelay('caseCheck', signal);
     if (signal?.aborted) throw cancelledBefore('check');
-    let r: { ok?: unknown; exit_code?: unknown; event?: { diagnostics?: unknown; cells?: unknown; mesh?: { errors?: unknown; warnings?: unknown } } };
+    let r: Obj;
     try {
       const call = server.call('check_case_headless', { path: rel });
-      r = (await (signal
+      r = obj(await (signal
         ? Promise.race([
             call,
             new Promise<never>((_, reject) => signal.addEventListener('abort', () => reject(new CaseRefusal('cancelled', 'The check was cancelled; its result is not shown.')), { once: true })),
           ])
-        : call)) as typeof r;
+        : call));
     } catch (e) {
       if (e instanceof CaseRefusal) throw e;
       throw engineError(e);
     }
-    const ev = r?.event ?? {};
+    const ev = obj(r['event']);
+    const mesh = obj(ev['mesh']);
     const strings = (v: unknown) => (Array.isArray(v) ? v.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))) : []);
     return {
       path: rel,
-      ok: r?.ok === true,
-      exitCode: typeof r?.exit_code === 'number' ? r.exit_code : null,
-      diagnostics: diagnostics(ev),
-      cells: typeof ev.cells === 'number' ? ev.cells : null,
-      meshErrors: strings(ev.mesh?.errors),
-      meshWarnings: strings(ev.mesh?.warnings),
+      ok: r['ok'] === true,
+      exitCode: typeof r['exit_code'] === 'number' ? r['exit_code'] : null,
+      diagnostics: diagnosticsOf(ev),
+      cells: typeof ev['cells'] === 'number' ? ev['cells'] : null,
+      meshErrors: strings(mesh['errors']),
+      meshWarnings: strings(mesh['warnings']),
     };
   }
 }

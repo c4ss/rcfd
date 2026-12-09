@@ -28,12 +28,12 @@ fn column(t_top: f64) -> (VarDensitySolver, Arc<FvGeometry>) {
     let geom = Arc::new(FvGeometry::new(Arc::new(box_2d(1, N, 1.0, H, false, false).unwrap())).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
     for patch in ["xmin", "xmax", "ymin", "ymax"] {
-        u.set_bc(&geom, patch, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, patch, FixedValue::vector([0.0; 3])).unwrap();
     }
     let p = ScalarField::uniform("p", &geom, 101_325.0);
     let mut t = ScalarField::uniform("T", &geom, 300.0);
-    t.set_bc(&geom, "ymin", Box::new(FixedValue::scalar(300.0))).unwrap();
-    t.set_bc(&geom, "ymax", Box::new(FixedValue::scalar(t_top))).unwrap();
+    t.set_bc(&geom, "ymin", FixedValue::scalar(300.0)).unwrap();
+    t.set_bc(&geom, "ymax", FixedValue::scalar(t_top)).unwrap();
     let gas = IdealGas { r: R, cp: 3.5 * R };
     let mut s = VdSettings::new(
         gas,

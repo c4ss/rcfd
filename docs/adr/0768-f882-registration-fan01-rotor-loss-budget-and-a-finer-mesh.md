@@ -196,7 +196,7 @@ The extrapolation is **valid** only if both hold:
 
 * (a) the sequence is monotone, `(f1 - f2)(f2 - f3) > 0`, and the bisection has a root;
 * (b) the observed order is in **[1.5, 2.5]**, within 0.5 of the formal order 2 of the scheme (row "Observed order of
-  accuracy" of the [tolerance table](../process/tolerances.md)). The formal order is that of limited `linear_upwind`
+  accuracy" of the tolerance table). The formal order is that of limited `linear_upwind`
   with central diffusion away from the limiter; the limiter and the wall functions can lower it, and that is what (b)
   tests.
 

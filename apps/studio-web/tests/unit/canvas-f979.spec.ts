@@ -1,12 +1,7 @@
-// F-979 (ADR 0807): the live canvas's pure parts and its session, without Electron.
-//
-// - U1: a ProjectSession on a fake project server, with a shown view holding a setting panel of cases/a.toml: a feed
-//   entry of cases/a.toml makes the session read read_view again, so the view's canvas.settings is the engine's new
-//   value as the change arrives; an entry of cases/b.toml reads nothing; the change entries keep the feed's reason and
-//   changes.
-// - U2: followedRun (the newest run of a case), changeOf (the change each panel shows) and actorOf (who made it).
+// The live canvas's pure parts and its session, without Electron.
 import { expect, test } from '@playwright/test';
-import type { CanvasPanel, ChangeEntry, ProjectTool, RunEntry } from '../../src/shared/project.js';
+import type { CanvasPanel } from '../../src/shared/canvas.js';
+import type { ChangeEntry, ProjectTool, RunEntry } from '../../src/shared/project.js';
 import { ProjectSession } from '../../src/main/project/session.js';
 import type { ProjectServerLike } from '../../src/main/project/server.js';
 import { actorOf, changeOf, followedRun, panelRun, settingChange } from '../../src/renderer/canvas/model.js';
@@ -103,7 +98,7 @@ test('U1: an entry of a setting panel’s case reads read_view again; an entry o
   }
 });
 
-const run = (id: string, kase: string, created: string): RunEntry => ({ id, case: kase, created, state: 'finished', step: 1, time: 0, metrics: {} }) as RunEntry;
+const run = (id: string, kase: string, created: string): RunEntry => ({ id, case: kase, created, state: 'finished', step: 1, time: 0, metrics: {} });
 const change = (o: Partial<ChangeEntry> & { n: number }): ChangeEntry => ({ source: 'journal', kind: 'edit', text: '', path: null, run: null, t: null, seen: '', who: null, actor: null, ...o });
 
 test('U2: the run a case panel follows, the change each panel shows, and who made it', () => {
@@ -116,9 +111,9 @@ test('U2: the run a case panel follows, the change each panel shows, and who mad
   expect(followedRun(runs, 'cases/a.toml')?.id).toBe('r-3');
   expect(followedRun(runs, 'cases\\b.toml')?.id).toBe('r-9');
   expect(followedRun(runs, 'cases/c.toml')).toBeNull();
-  const monitorOfCase: CanvasPanel = { kind: 'monitor', case: 'cases/a.toml', monitor: 'lid_drag' };
+  const monitorOfCase = { kind: 'monitor', case: 'cases/a.toml', monitor: 'lid_drag' } as const;
   expect(panelRun(monitorOfCase, runs)).toBe('r-3');
-  expect(panelRun({ kind: 'monitor', run: 'r-1', monitor: 'lid_drag' }, runs)).toBe('r-1');
+  expect(panelRun({ run: 'r-1' }, runs)).toBe('r-1');
 
   // newest first, as the view keeps them
   const changes = [
@@ -139,7 +134,7 @@ test('U2: the run a case panel follows, the change each panel shows, and who mad
   expect(changeOf(mesh, changes)?.n).toBe(4);
   expect(changeOf(mesh, changes.filter((c) => c.n !== 4))?.n).toBe(2);
   expect(changeOf(mesh, changes.filter((c) => c.n < 2))?.n).toBe(1);
-  // the F-976 mesh panel of a file shows no change; a monitor panel the entries of its run
+  // the mesh panel of a file shows no change; a monitor panel the entries of its run
   expect(changeOf({ kind: 'mesh', mesh: 'meshes/m.msh' }, changes)).toBeNull();
   expect(changeOf(monitorOfCase, changes, 'r-3')?.n).toBe(6);
   expect(changeOf(monitorOfCase, changes, 'r-1')).toBeNull();

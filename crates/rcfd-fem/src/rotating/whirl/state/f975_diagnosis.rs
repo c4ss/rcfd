@@ -347,6 +347,7 @@ fn perturbed(h0: &[f64], mm: usize, j: u64) -> Vec<f64> {
 
 /// C1 to C4 of ADR 0814: asserts C1 and C2 (bits within this platform); prints C3 and C4, compared across platforms.
 #[test]
+#[allow(clippy::nonminimal_bool)] // the statement of the check as registered
 fn dg1_controls_library_order_threshold_f975_0814() {
     let m = wheel();
     let sec = RotatingSector::new(&m, &options(None)).unwrap();

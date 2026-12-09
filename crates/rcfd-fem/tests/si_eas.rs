@@ -4,13 +4,14 @@
 //! error is required finite before it is compared. The helpers are copies of those of `si_fbar.rs`, `si_nonlinear.rs` and
 //! `si_hex8x_linear.rs` (existing tests are not edited).
 
+mod common;
+use common::{boundary_nodes, element_coords, rebuild, with_formulation};
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::assemble::stiffness;
-use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10, BOX_FACES};
+use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10};
 use rcfd_fem::constraint::Prescribed;
 use rcfd_fem::damped::{damped_modes, DampedOptions};
-use rcfd_fem::element::{element_for, ElementState};
-use rcfd_fem::estimate::{recover as patch_recover, PatchOptions};
+use rcfd_fem::element::ElementState;
 use rcfd_fem::geometric::{geometric_stiffness, Prestress};
 use rcfd_fem::harmonic_direct::{DirectHarmonic, DirectHarmonicOptions};
 use rcfd_fem::hex20::upgrade_to_hex20;
@@ -32,7 +33,6 @@ use rcfd_fem::{
     BlockProperty, Constraint, ElementKind, FemError, Load, Material, SolidFormulation, SolidMesh, SolidModel,
 };
 use rcfd_linalg::eigen::ResidualTest;
-use std::collections::BTreeSet;
 
 const INC: SolidFormulation = SolidFormulation::Incompatible;
 const FULL: SolidFormulation = SolidFormulation::Full;
@@ -116,36 +116,6 @@ const E_MOD: f64 = 2.0e11;
 
 fn steel(nu: f64) -> Material {
     Material::isotropic_elastic(E_MOD, nu, 7850.0, 1.2e-5).unwrap()
-}
-
-fn rebuild(mesh: &SolidMesh, nodes: Vec<Vec3>) -> SolidMesh {
-    let mut out = SolidMesh::new(nodes).unwrap();
-    for b in mesh.blocks() {
-        out.add_block(b.kind(), b.connectivity().to_vec()).unwrap();
-    }
-    for name in mesh.node_set_names() {
-        out.add_node_set(name, mesh.node_set(name).unwrap().to_vec()).unwrap();
-    }
-    for name in mesh.element_set_names() {
-        out.add_element_set(name, mesh.element_set(name).unwrap().to_vec())
-            .unwrap();
-    }
-    for name in mesh.surface_set_names() {
-        out.add_surface_set(name, mesh.surface_set(name).unwrap().to_vec())
-            .unwrap();
-    }
-    out
-}
-
-fn with_formulation(mut mesh: SolidMesh, f: SolidFormulation) -> SolidMesh {
-    if f != SolidFormulation::Full {
-        mesh.set_block_property(0, BlockProperty::solid(f)).unwrap();
-    }
-    mesh
-}
-
-fn element_coords(mesh: &SolidMesh, e: usize) -> Vec<Vec3> {
-    mesh.element_nodes(e).iter().map(|&n| mesh.nodes()[n]).collect()
 }
 
 /// The element unknowns of `u` (one per equation; every node of a solid has three).
@@ -261,14 +231,6 @@ fn linear_field(x: Vec3, g: &[[f64; 3]; 3]) -> Vec3 {
         }
     }
     u
-}
-
-fn boundary_nodes(mesh: &SolidMesh) -> BTreeSet<usize> {
-    let mut s = BTreeSet::new();
-    for f in BOX_FACES {
-        s.extend(mesh.node_set(f).unwrap().iter().copied());
-    }
-    s
 }
 
 /// The patch box of ADR 0493 reading (a2), interior nodes moved by `amp h_k (2U - 1)`.
@@ -437,20 +399,20 @@ fn ss1_ss2_ss3_n3_small_strain_limit() {
     };
     ch.at_most(
         "SS1 patch: nonlinear::tangent(0) against assemble::stiffness",
-        csr_rel_diff(&zero_tangent(&patch), &stiffness(&patch).unwrap()),
+        csr_rel_diff(&zero_tangent(&patch), &stiffness(&patch, None).unwrap()),
         1e-13,
     );
     let cant = small_cantilever(1.0);
     ch.at_most(
         "SS1 cantilever: nonlinear::tangent(0) against assemble::stiffness",
-        csr_rel_diff(&zero_tangent(&cant), &stiffness(&cant).unwrap()),
+        csr_rel_diff(&zero_tangent(&cant), &stiffness(&cant, None).unwrap()),
         1e-13,
     );
     // N3: the Full patch's tangent at 0 against the Incompatible stiffness.
     let full = patch_model(mat.clone(), FULL);
     ch.at_least(
         "N3 Full patch tangent(0) against the Incompatible stiffness",
-        csr_rel_diff(&zero_tangent(&full), &stiffness(&patch).unwrap()),
+        csr_rel_diff(&zero_tangent(&full), &stiffness(&patch, None).unwrap()),
         1e-3,
     );
 
@@ -692,7 +654,7 @@ fn t1_t2_t3_t4_x1_consistency() {
         }
         // X1: the strain against the test's own enhanced deformation gradient.
         if name.starts_with("(b)") {
-            let el = element_for(ElementKind::Hex8);
+            let el = ElementKind::Hex8;
             let centre = el.point(&x, [0.0; 3]).unwrap();
             let j0inv = inverse3(&centre.jacobian);
             let mut errs = Vec::new();
@@ -1038,7 +1000,7 @@ fn nt1_strain_energy_of_an_incompatible_bar() {
     let w = it.strain_energy().unwrap();
     let u = it.displacement().unwrap();
     let d = mat.elasticity_matrix().unwrap();
-    let el = element_for(ElementKind::Hex8);
+    let el = ElementKind::Hex8;
     let mut w_ref = 0.0;
     for e in 0..m.mesh().n_elements() {
         let coords = element_coords(m.mesh(), e);
@@ -1426,16 +1388,6 @@ fn rf1_rf2_rf3_refusals_after_f596() {
             {
                 let r = DirectHarmonic::new(&c, &DirectHarmonicOptions::new());
                 ("DirectHarmonic::new", r.is_ok(), format!("{:?}", r.err()))
-            },
-            {
-                // ADR 0525 amendment 2: a box with interior nodes (the strip has none).
-                let b = model_with(
-                    with_formulation(hex_box([0.0; 3], [1.0, 0.5, 0.5], [4, 2, 2]).unwrap(), f),
-                    steel(0.3),
-                );
-                let nb = b.dof_map().n_equations();
-                let r = patch_recover(&b, &vec![0.0; nb], &PatchOptions::new());
-                ("estimate::recover", r.is_ok(), format!("{:?}", r.err()))
             },
         ];
         for (path, ok, msg) in rows {

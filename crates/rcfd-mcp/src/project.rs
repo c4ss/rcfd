@@ -761,7 +761,7 @@ impl ProjectTools {
         let input = rcfd_api::validate_case::Input {
             text,
             is_json,
-            solid: !is_json && rcfd_runner::mesh::solid_case(&bytes, &path),
+            solid: !is_json && rcfd_workspace::runner::mesh::solid_case(&bytes, &path),
             base_dir: &base,
             root,
             confine: &confine,

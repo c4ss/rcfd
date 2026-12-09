@@ -93,7 +93,7 @@ pub fn apply_overrides(case: &mut Case, args: &[String], label: &str) -> Result<
 pub fn print_settings(case: &Case) -> u8 {
     println!(
         "{}",
-        serde_json::to_string_pretty(&case.tree.to_json()).unwrap_or_default()
+        serde_json::to_string_pretty(&case.tree().to_json()).unwrap_or_default()
     );
     OK
 }
@@ -107,7 +107,7 @@ fn print_rules(label: &str, d: &[RuleDiagnostic]) {
 /// Evaluate the setup rules for `case` with the mesh quality `q`; print them to stderr. Returns the
 /// warning objects for the status stream, or the exit code 3 when a rule reports an error.
 pub fn rules_gate(case: &Case, q: &QualityReport, label: &str) -> Result<Value, u8> {
-    let d = rules::check_case(case, Some(&rules::mesh_context(q)));
+    let d = rules::check_case(case, Some(q));
     print_rules(label, &d);
     if rules::has_errors(&d) {
         return Err(INVALID);
@@ -118,9 +118,7 @@ pub fn rules_gate(case: &Case, q: &QualityReport, label: &str) -> Result<Value, 
 /// Rules without a built simulation, for `rcfd validate`: errors give exit 3.
 pub fn validate_rules(case: &Case, label: &str) -> u8 {
     let mesh = rcfd_api::sim::build_mesh(case).ok();
-    let ctx = mesh
-        .as_ref()
-        .map(|m| rules::mesh_context(&rcfd_mesh::quality::check_mesh(m)));
+    let ctx = mesh.as_ref().map(rcfd_mesh::quality::check_mesh);
     let d = rules::check_case(case, ctx.as_ref());
     print_rules(label, &d);
     if rules::has_errors(&d) {
@@ -152,7 +150,7 @@ pub fn cmd_restart(args: &[String]) -> u8 {
 /// One file of an input: a file input is itself (`path` empty); a folder input (an OpenFOAM mesh) lists every file
 /// below it, `/` between path components, sorted.
 fn input_files(path: &Path) -> Result<Vec<Value>, String> {
-    let hash = |p: &Path| rcfd_project::filehash::hash_path(p).map_err(|e| format!("{}: {e}", p.display()));
+    let hash = |p: &Path| rcfd_workspace::project::filehash::hash_path(p).map_err(|e| format!("{}: {e}", p.display()));
     if !path.is_dir() {
         let h = hash(path)?;
         return Ok(vec![json!({"path": "", "hash": h.hash, "bytes": h.bytes})]);
@@ -178,7 +176,7 @@ fn input_files(path: &Path) -> Result<Vec<Value>, String> {
 }
 
 /// `rcfd check <case> --inputs [--json] [--case-dir <dir>] [--set path=value]...` (ADR 0739 P4): every file the case
-/// reads (`rcfd_api::inputs::case_inputs`) with its `fnv64` hash and size (`rcfd_project::filehash`); exit 3 when one
+/// reads (`rcfd_api::inputs::case_inputs`) with its `fnv64` hash and size (`rcfd_workspace::project::filehash`); exit 3 when one
 /// is missing or unreadable, naming it.
 fn check_inputs(path: &str, args: &[String]) -> u8 {
     let loaded = match opt(args, "--case-dir") {
@@ -203,7 +201,7 @@ fn check_inputs(path: &str, args: &[String]) -> u8 {
         let mut v = json!({"key": i.key, "file": i.file, "path": i.path.display().to_string()});
         match input_files(&i.path) {
             Ok(files) => {
-                let h = rcfd_project::filehash::hash_path(&i.path).ok();
+                let h = rcfd_workspace::project::filehash::hash_path(&i.path).ok();
                 v["kind"] = json!(if i.path.is_dir() { "folder" } else { "file" });
                 v["hash"] = json!(h.as_ref().map(|h| h.hash.clone()));
                 v["bytes"] = json!(h.as_ref().map(|h| h.bytes));

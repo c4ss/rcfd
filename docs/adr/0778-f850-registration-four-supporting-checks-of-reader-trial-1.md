@@ -28,12 +28,12 @@ HS20m-M and HS10m-M of ADR 0570 against a limit of 0.08, with a uniform pressure
 that the limit must refuse (0.118); (4) the Gerber message of ADR 0453 G2 asserted by equality."
 
 The source of the four clauses is the check of the 16 agreed findings of
-[reader trial 1](../process/trials/reader-trial-1/registration.md); none changes a result or a status.
+reader trial 1; none changes a result or a status.
 
 ## What was read
 
 - `AGENTS.md`; `docs/process/agent-rules.md` (version 5) whole; the brief whole; the entry F-850 of `docs/roadmap.json`
-  (by script); `docs/process/trials/reader-trial-1/registration.md` whole; [`docs/process/tolerances.md`](../process/tolerances.md)
+  (by script); `docs/process/trials/reader-trial-1/registration.md` whole; `docs/process/tolerances.md`
   whole; section 7.4 of `docs/test-process.md`; the head and the table of checks of ADR 0771 (style).
 - ADR 0553: the acceptance and readings, D3, the arithmetic, the table of checks, amendments 1 to 3, the results table
   of addendum 1 and addendum 2. **Not read whole** (D1, D2, D4 to D8, the mutations and the questions were not read).

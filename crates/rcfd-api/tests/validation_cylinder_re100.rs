@@ -8,6 +8,7 @@ mod validation_common;
 
 use rcfd_core::vec3;
 use rcfd_fv::convection::ConvScheme;
+use rcfd_fv::pimple::Algorithm;
 use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
 use rcfd_fv::pressure::{boundary_values, pressure_bc};
 use rcfd_fv::{FixedValue, Freestream, FvGeometry, ScalarField, VectorField};
@@ -36,35 +37,36 @@ fn setup(n_theta: usize, n_r: usize, r_out: f64) -> PimpleSolver {
         let blob = 0.1 * (-((c[0] - 2.0).powi(2) + (c[1] - 0.3).powi(2))).exp();
         [1.0, blob, 0.0]
     });
-    u.set_bc(&geom, "cylinder", Box::new(FixedValue::vector([0.0; 3])))
-        .unwrap();
+    u.set_bc(&geom, "cylinder", FixedValue::vector([0.0; 3])).unwrap();
     u.set_bc(
         &geom,
         "farfield",
-        Box::new(Freestream {
+        Freestream {
             u_ref: uinf,
             value: uinf,
             fixed_on_inflow: true,
-        }),
+        },
     )
     .unwrap();
     let mut p = ScalarField::uniform("p", &geom, 0.0);
     p.set_bc(
         &geom,
         "farfield",
-        Box::new(Freestream {
+        Freestream {
             u_ref: uinf,
             value: [0.0; 3],
             fixed_on_inflow: false,
-        }),
+        },
     )
     .unwrap();
     let mut st = PimpleSettings::piso(NU);
     st.convection = ConvScheme::LinearUpwind;
-    st.n_outer = 2;
+    st.algorithm = Algorithm::Pimple {
+        n_outer: 2,
+        alpha_u: 0.9,
+        alpha_p: 0.9,
+    };
     st.amg_pressure = true;
-    st.alpha_u = 0.9;
-    st.alpha_p = 0.9;
     PimpleSolver::new(geom, u, p, st)
 }
 

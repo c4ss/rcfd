@@ -1,4 +1,4 @@
-// The field viewport's camera (ADR 0801 Addendum 22; src/renderer/field/camera.ts) as pure maths, without a window: look,
+// The field viewport's camera as pure maths, without a window: look,
 // fly, orbit about a pivot with no pole flip, dolly toward a point, pan, face on (the distance and the centre kept),
 // frame and reset (the whole domain in the view), the orthographic 2D case (pan and zoom only), and Play's pace
 // (src/renderer/workspace/model.ts, one stored snapshot per second).

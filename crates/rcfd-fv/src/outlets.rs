@@ -1,4 +1,4 @@
-//! Pure helper functions of the boundary-condition catalogue (ADR 0022): outflow scaling with reverse-flow
+//! Pure helper functions of the boundary-condition catalogue: outflow scaling with reverse-flow
 //! prevention, area-mean pressure shift, radial-equilibrium integration and the target-mass-flow pressure updates.
 //! No mesh is involved; the settings-tree layer (`rcfd-api::bc_cat`) feeds them with patch data.
 
@@ -71,7 +71,7 @@ pub enum PressureUpdate {
     Secant,
     /// Secant slope accepted only when the last mass-flow change is not dominated by the spin-up transient
     /// (`|dm| <= 0.5 |e|`) and the slope lies within `[0.1, 10]` times the dynamic-head estimate; otherwise the dynamic-head
-    /// slope (ADR 0055 D5).
+    /// slope.
     GuardedSecant,
 }
 
@@ -96,7 +96,7 @@ impl PressureUpdater {
     }
 
     /// Next kinematic pressure from the present pressure `p`, the outward mass flow `m`, the target, density and the
-    /// patch area (ADR 0022 D6).
+    /// patch area.
     pub fn step(&mut self, p: f64, m: f64, target: f64, rho: f64, area: f64) -> f64 {
         let e = m - target;
         let u_ref = m.abs().max(target.abs()) / (rho * area);

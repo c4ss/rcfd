@@ -1,4 +1,4 @@
-//! Envelope `L D U` factorisation of an unsymmetric matrix without pivoting (F-572, ADR 0560 D4).
+//! Envelope `L D U` factorisation of an unsymmetric matrix without pivoting.
 //!
 //! Crout's form of Gaussian elimination on the envelope of the symmetrised pattern after the ordering of
 //! [`crate::skyline`] (reverse Cuthill-McKee by default): `L` unit lower, stored by rows on columns `first[i] .. i`, `U` unit
@@ -94,12 +94,10 @@ impl EnvelopeLu {
             let i = inv[r];
             for k in a.row_ptr[r]..a.row_ptr[r + 1] {
                 let j = inv[a.col[k]];
-                if j < i {
-                    lower[ptr[i] + j - first[i]] = a.val[k];
-                } else if j > i {
-                    upper[ptr[j] + i - first[j]] = a.val[k];
-                } else {
-                    d[i] = a.val[k];
+                match j.cmp(&i) {
+                    std::cmp::Ordering::Less => lower[ptr[i] + j - first[i]] = a.val[k],
+                    std::cmp::Ordering::Greater => upper[ptr[j] + i - first[j]] = a.val[k],
+                    std::cmp::Ordering::Equal => d[i] = a.val[k],
                 }
             }
         }

@@ -1,4 +1,4 @@
-//! F-782 (ADR 0699): construction S'' of the camber-seam C-grid (`CGridOptions::camber_seam_s_wake_remap_construction`, construction
+//! F-782 (ADR 0699): construction S'' of the camber-seam C-grid (`CGridFlags::camber_seam_s_wake_remap_construction`, construction
 //! S' of ADR 0696 with the wake-line nodes of the span layers taken from the remapped grid away from the trailing edge) on the
 //! reference fan `ComputerFan::rom_reference()` blade 0 and on the ADR 0696 second blade at the ADR 0118 s4 specs: the spanwise
 //! faces of the wake stack within skewness 4.0, no folded cell within 85 deg and aspect 1000; the drift of the wake stacks between
@@ -88,17 +88,17 @@ fn second_blade() -> AxialFan {
     .axial_fan(0, 0.03, 0.04)
 }
 
-fn s_prime() -> CGridOptions {
-    CGridOptions::camber_seam_s_unstretched_construction()
+fn s_prime() -> CGridFlags {
+    CGridFlags::camber_seam_s_unstretched_construction()
 }
 
-fn s_second() -> CGridOptions {
-    CGridOptions::camber_seam_s_wake_remap_construction()
+fn s_second() -> CGridFlags {
+    CGridFlags::camber_seam_s_wake_remap_construction()
 }
 
 /// The algebraic grid of a construction (the fallback chain's step-5 grid): the same options without the smoothing.
-fn algebraic(opts: CGridOptions) -> CGridOptions {
-    CGridOptions {
+fn algebraic(opts: CGridFlags) -> CGridFlags {
+    CGridFlags {
         smoothing: false,
         ..opts
     }
@@ -485,7 +485,7 @@ fn w7_the_change_is_local_to_the_wake_lines_of_the_span_layers() {
 /// HS (ADR 0699, c6): construction S on the reference at s4 keeps the ADR 0696 BS hash (Windows; other platforms print it).
 #[test]
 fn hs_construction_s_is_bit_identical() {
-    let m = build_cgrid_mesh_with(&reference(), &s4(), &CGridOptions::camber_seam_s_construction()).unwrap();
+    let m = build_cgrid_mesh_with(&reference(), &s4(), &CGridFlags::camber_seam_s_construction()).unwrap();
     let got = mesh_hash(&m.mesh);
     println!("HS camber_seam_s reference s4: {got:#018x}");
     if cfg!(windows) {

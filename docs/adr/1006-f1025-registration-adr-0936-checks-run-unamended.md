@@ -8,7 +8,7 @@ tested by building the test targets on main and listing their tests (`cargo test
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1025-gmsh-periodic-unamended.md` ([the brief](briefs/f1025-gmsh-periodic-unamended.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f1025-gmsh-periodic-unamended`,
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f1025-gmsh-periodic-unamended`,
 at the brief's commit 4633a035 (equal to `origin/main` when this was written). Scratch folder
 `E:/projects/cfd/w49i-work/f1025-gmsh-periodic-unamended-scratch`. This is a further registration of roadmap item F-1025
 under rule 13; its parent is

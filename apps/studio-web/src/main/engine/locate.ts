@@ -1,4 +1,4 @@
-// Where the Studio finds its engine (rcfd, rcfd-mcp, rcfd-runner), with no setup (ADR 0801 Addendum 21, "Engine found
+// Where the Studio finds its engine (rcfd, rcfd-mcp, rcfd-runner), with no setup ("Engine found
 // without setup"). Pure, no Electron import: src/main/index.ts, scripts/package-dir.mjs (through dist/) and the tests
 // (tests/support/rcfd.ts, tests/support/project.ts, tests/unit/engine-locate.spec.ts) share it.
 //
@@ -7,7 +7,7 @@
 //   1. --no-engine                    no engine: no project server, and no service started by the Studio
 //   2. --engine-dir <folder>          the engine in that folder
 //   3. RCFD_STUDIO_MCP, RCFD_STUDIO_RCFD   the engine the variables name (src/main/project/config.ts and
-//                                     src/main/service/config.ts read them, as before Addendum 21)
+// src/main/service/config.ts read them, as before)
 //   4. the default folder             packaged (an installed Studio, out/packaged): <resources>/bin, which the
 //                                     installers and scripts/package-dir.mjs fill; not packaged (`electron .` from the
 //                                     checkout): $CARGO_TARGET_DIR/release when that is set, else <repo>/target/release
@@ -17,7 +17,7 @@
 // folder gives all three programs: RCFD_STUDIO_MCP alone gives the project server and the rcfd beside it (started with
 // the first project), RCFD_STUDIO_RCFD alone the rcfd (started at launch) and the rcfd-mcp beside it.
 //
-// The runner's lifetime is a separate choice too (G7 as amended 2026-11-17, src/shared/runner-lifetime.ts): the runner
+// The runner's lifetime is a separate choice too: the runner
 // the Studio started closes with it, unless --keep-runner or the Studio setting "Keep the runner going after the Studio
 // closes" is on (either one keeps it; the switch, parsed with the others in src/main/project/argv.ts, cannot be turned
 // off from the page). A runner alive before the Studio opened the project, and a service attached to with --service or
@@ -26,9 +26,9 @@
 // Attaching to a service someone else started is a separate choice (--service > RCFD_STUDIO_SERVICE): it replaces the
 // service the Studio would start, whatever the engine is, and it still applies with --no-engine (attaching starts
 // nothing). That attach is where engines on other machines (a cloud or a cluster) will plug in later; today it is
-// loopback only (G10).
+// loopback only.
 //
-// Claude Code (ADR 0801 Addendum 23), which the Studio registers the project server with and opens in a terminal, is
+// Claude Code, which the Studio registers the project server with and opens in a terminal, is
 // found the same way, first match wins (locateClaude below):
 //
 //   1. RCFD_STUDIO_CLAUDE             the claude program the variable names
@@ -38,11 +38,11 @@
 //
 // Not found, the Studio shows the command to run and says Claude Code was not found where its installer puts it.
 //
-// Nothing is looked for on PATH (F-805 decision D3, ADR 0801 Addendum 19, Q-F820-2 answer (a)): the default folder is
+// Nothing is looked for on PATH ( decision D3 answer (a)): the default folder is
 // one known place inside the installed Studio or inside the checkout, never a search.
 import path from 'node:path';
 
-export interface EnginePart {
+interface EnginePart {
   /** The program's name without .exe. */
   readonly name: 'rcfd' | 'rcfd-mcp' | 'rcfd-runner';
   /** The cargo package that builds it. */
@@ -52,15 +52,15 @@ export interface EnginePart {
 export const ENGINE_PARTS: readonly EnginePart[] = [
   { name: 'rcfd-mcp', pkg: 'rcfd-mcp' },
   { name: 'rcfd', pkg: 'rcfd-cli' },
-  { name: 'rcfd-runner', pkg: 'rcfd-runner' },
+  { name: 'rcfd-runner', pkg: 'rcfd-workspace' },
 ];
 
 /** The file name of a program on this platform. */
 export const exe = (name: string, platform: NodeJS.Platform = process.platform): string => (platform === 'win32' ? `${name}.exe` : name);
 
-/** The one cargo command that builds these parts (all three when none are given). */
+/** The one cargo command that builds these parts (all three when none are given); each package once. */
 export function buildCommand(parts: readonly EnginePart[] = ENGINE_PARTS): string {
-  return `cargo build --release ${(parts.length ? parts : ENGINE_PARTS).map((p) => `-p ${p.pkg}`).join(' ')}`;
+  return `cargo build --release ${[...new Set((parts.length ? parts : ENGINE_PARTS).map((p) => p.pkg))].map((p) => `-p ${p}`).join(' ')}`;
 }
 
 /** The engine built in this checkout: $CARGO_TARGET_DIR/release, else <app folder>/../../target/release. */
@@ -140,7 +140,7 @@ export function missingReason(choice: EngineChoice, platform: NodeJS.Platform = 
   return `--engine-dir names ${choice.dir}, but ${files} ${what} not there.`;
 }
 
-/** Where the Studio found `claude` (ADR 0801 Addendum 23), or why not, in words. */
+/** Where the Studio found `claude`, or why not, in words. */
 export type ClaudeLocation =
   | { readonly found: true; readonly path: string; readonly from: 'RCFD_STUDIO_CLAUDE' | '--claude' | 'installer' }
   | { readonly found: false; readonly reason: string };

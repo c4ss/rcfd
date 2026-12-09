@@ -101,11 +101,11 @@ fn channel(
     let xs: Vec<f64> = (0..=4).map(|i| 0.25 * i as f64).collect();
     let geom = geom_of(mesh_2d(&xs, ys, true));
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
-    u.set_bc(&geom, "ymin", Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+    u.set_bc(&geom, "ymin", FixedValue::vector([0.0; 3])).unwrap();
     if half {
-        u.set_bc(&geom, "ymax", Box::new(Symmetry)).unwrap();
+        u.set_bc(&geom, "ymax", Symmetry).unwrap();
     } else {
-        u.set_bc(&geom, "ymax", Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, "ymax", FixedValue::vector([0.0; 3])).unwrap();
     }
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut s = SimpleSettings::new(NU, Coupling::Simplec);
@@ -191,12 +191,11 @@ fn a1_symmetry_momentum_coefficients_match_zero_gradient_and_zero_value() {
     let geom = geom_of(box_2d(5, 6, 1.0, 1.0, false, false).unwrap());
     let init = |c: Vec3| [1.0 + c[1] * c[1] + 0.3 * c[0], 0.2 * c[0] - 0.1 * c[1], 0.0];
     let mut sym = VectorField::from_fn("U", &geom, init);
-    sym.set_bc(&geom, "ymax", Box::new(Symmetry)).unwrap();
+    sym.set_bc(&geom, "ymax", Symmetry).unwrap();
     let mut zg = VectorField::from_fn("U", &geom, init);
-    zg.set_bc(&geom, "ymax", Box::new(ZeroGradient)).unwrap();
+    zg.set_bc(&geom, "ymax", ZeroGradient).unwrap();
     let mut fv = VectorField::from_fn("U", &geom, init);
-    fv.set_bc(&geom, "ymax", Box::new(FixedValue::vector([0.0; 3])))
-        .unwrap();
+    fv.set_bc(&geom, "ymax", FixedValue::vector([0.0; 3])).unwrap();
     let gamma: Vec<f64> = (0..geom.mesh.n_faces()).map(|f| 0.01 + 1e-3 * f as f64).collect();
     let bu = sym.boundary_values(&geom);
     let phi = rcfd_fv::convection::face_flux(&geom, &sym.values, &bu);
@@ -228,9 +227,9 @@ fn a2_symmetry_on_a_scalar_is_zero_gradient() {
     let geom = geom_of(box_2d(5, 6, 1.0, 1.0, false, false).unwrap());
     let init = |c: Vec3| 1.0 + c[1] * c[1] + 0.3 * c[0];
     let mut a = ScalarField::from_fn("k", &geom, init);
-    a.set_bc(&geom, "ymax", Box::new(Symmetry)).unwrap();
+    a.set_bc(&geom, "ymax", Symmetry).unwrap();
     let mut b = ScalarField::from_fn("k", &geom, init);
-    b.set_bc(&geom, "ymax", Box::new(ZeroGradient)).unwrap();
+    b.set_bc(&geom, "ymax", ZeroGradient).unwrap();
     let (ca, cb) = (a.boundary_coeffs(&geom), b.boundary_coeffs(&geom));
     let gamma = uniform_gamma(&geom, 0.02);
     let (ma, mb) = (laplacian(&geom, &gamma, &ca, None), laplacian(&geom, &gamma, &cb, None));
@@ -374,9 +373,8 @@ fn a6_mirror_equivalence_graded() {
 fn plug(corrected: bool) -> (f64, usize) {
     let geom = geom_of(box_2d(4, 20, 1.0, 1.0, true, false).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
-    u.set_bc(&geom, "ymin", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))
-        .unwrap();
-    u.set_bc(&geom, "ymax", Box::new(Symmetry)).unwrap();
+    u.set_bc(&geom, "ymin", FixedValue::vector([1.0, 0.0, 0.0])).unwrap();
+    u.set_bc(&geom, "ymax", Symmetry).unwrap();
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut s = SimpleSolver::new(geom.clone(), u, p, SimpleSettings::new(NU, Coupling::Simplec));
     s.component_diag_correction = corrected;
@@ -415,11 +413,10 @@ fn couette_3d(corrected: bool) -> (f64, f64, usize) {
     m.set_periodic("xmax", "xmin").unwrap();
     let geom = geom_of(m);
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
-    u.set_bc(&geom, "ymin", Box::new(FixedValue::vector([0.0; 3]))).unwrap();
-    u.set_bc(&geom, "ymax", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))
-        .unwrap();
-    u.set_bc(&geom, "zmin", Box::new(Symmetry)).unwrap();
-    u.set_bc(&geom, "zmax", Box::new(Symmetry)).unwrap();
+    u.set_bc(&geom, "ymin", FixedValue::vector([0.0; 3])).unwrap();
+    u.set_bc(&geom, "ymax", FixedValue::vector([1.0, 0.0, 0.0])).unwrap();
+    u.set_bc(&geom, "zmin", Symmetry).unwrap();
+    u.set_bc(&geom, "zmax", Symmetry).unwrap();
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut s = SimpleSolver::new(geom.clone(), u, p, SimpleSettings::new(NU, Coupling::Simplec));
     s.component_diag_correction = corrected;
@@ -452,9 +449,8 @@ fn a8_couette_with_symmetry_side_planes() {
 fn plug_piso(corrected: bool) -> f64 {
     let geom = geom_of(box_2d(4, 20, 1.0, 1.0, true, false).unwrap());
     let mut u = VectorField::uniform("U", &geom, [1.0, 0.0, 0.0]);
-    u.set_bc(&geom, "ymin", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))
-        .unwrap();
-    u.set_bc(&geom, "ymax", Box::new(Symmetry)).unwrap();
+    u.set_bc(&geom, "ymin", FixedValue::vector([1.0, 0.0, 0.0])).unwrap();
+    u.set_bc(&geom, "ymax", Symmetry).unwrap();
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut s = PimpleSettings::piso(NU);
     s.component_diagonal = corrected;

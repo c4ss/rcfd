@@ -116,9 +116,9 @@ fn s2_text_and_hash() {
     let owner = parse(&ch("", &seam("owner"), SIMPLEC));
     let pair = parse(&ch("", &seam("pair"), SIMPLEC));
     let (h0, h1, h2) = (
-        plain.tree.content_hash(),
-        owner.tree.content_hash(),
-        pair.tree.content_hash(),
+        plain.tree().content_hash(),
+        owner.tree().content_hash(),
+        pair.tree().content_hash(),
     );
     let text = plain.to_toml();
     println!(

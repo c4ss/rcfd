@@ -16,76 +16,19 @@ use rcfd_fv::sliding::{
 use rcfd_fv::sliding_periodic::{
     periodic_sliding_step, periodic_sliding_step_coupled, periodic_sliding_step_with, PeriodicSlidingStep,
 };
-use rcfd_fv::{FvGeometry, Profile, ScalarField, VectorField};
-use rcfd_linalg::SolveControl;
-use rcfd_mesh::gen::{annulus_3d, annulus_3d_sector, annulus_sector, cylinder_ogrid, rectilinear_2d, Grading};
+use rcfd_fv::{FvGeometry, ScalarField, VectorField};
 use rcfd_mesh::sliding::{SlidingInterface, SlidingMesh};
 use rcfd_mesh::sliding_periodic::PeriodicSlidingInterface;
 use rcfd_mesh::{Mesh, PatchKind};
-use std::f64::consts::{FRAC_PI_3, PI, TAU};
+use std::f64::consts::{PI, TAU};
 use std::sync::Arc;
 use std::time::Instant;
-
-const Z: Vec3 = [0.0, 0.0, 1.0];
-const L: f64 = 0.1;
-const TIGHT: SolveControl = SolveControl {
-    tol_abs: 1e-16,
-    tol_rel: 1e-13,
-    max_iter: 5000,
-};
+mod sliding_common;
+use sliding_common::*;
 
 // -------------------------------------------------------------------------------------------------------------------
 // pairs and settings (as registered in ADR 0638, 0640, 0641)
 // -------------------------------------------------------------------------------------------------------------------
-
-/// P of ADR 0216.
-fn pair_p() -> SlidingInterface {
-    let a = cylinder_ogrid(144, 8, 1.0, 1.5, Grading::Uniform, L).unwrap();
-    let b = cylinder_ogrid(120, 8, 1.5, 2.0, Grading::Uniform, L).unwrap();
-    SlidingInterface::cylindrical(a, "farfield", b, "cylinder", vec3::ZERO, Z, 1e-8).unwrap()
-}
-
-/// P3 of ADR 0216.
-fn pair_p3() -> SlidingInterface {
-    let a = annulus_3d(48, 4, 2, 1.0, 1.5, 0.4, 0.0, Grading::Uniform).unwrap();
-    let b = annulus_3d(40, 4, 3, 1.5, 2.0, 0.4, 0.0, Grading::Uniform).unwrap();
-    SlidingInterface::cylindrical(a, "outer", b, "inner", vec3::ZERO, Z, 1e-8).unwrap()
-}
-
-/// LP of ADR 0638 (equal axial layers).
-fn pair_lp() -> SlidingInterface {
-    let a = annulus_3d(48, 4, 2, 1.0, 1.5, 0.4, 0.0, Grading::Uniform).unwrap();
-    let b = annulus_3d(40, 4, 2, 1.5, 2.0, 0.4, 0.0, Grading::Uniform).unwrap();
-    SlidingInterface::cylindrical(a, "outer", b, "inner", vec3::ZERO, Z, 1e-8).unwrap()
-}
-
-fn uniform(n: usize, a: f64, b: f64) -> Vec<f64> {
-    (0..=n).map(|i| a + (b - a) * i as f64 / n as f64).collect()
-}
-
-fn periodic_x(mut m: Mesh) -> Mesh {
-    m.set_periodic("xmin", "xmax").unwrap();
-    m.set_periodic("xmax", "xmin").unwrap();
-    m
-}
-
-fn pair_pp() -> PeriodicSlidingInterface {
-    let a = periodic_x(rectilinear_2d(&uniform(20, 0.0, 1.0), &uniform(8, 0.5, 1.0), L).unwrap());
-    let b = periodic_x(rectilinear_2d(&uniform(16, 0.0, 1.0), &uniform(8, 0.0, 0.5), L).unwrap());
-    PeriodicSlidingInterface::planar(a, "ymin", b, "ymax", [1.0, 0.0, 0.0], 1e-8).unwrap()
-}
-
-fn pair_ss() -> PeriodicSlidingInterface {
-    let a = annulus_sector(24, 8, 1.0, 1.5, FRAC_PI_3, Grading::Uniform, L).unwrap();
-    let b = annulus_sector(20, 8, 1.5, 2.0, FRAC_PI_3, Grading::Uniform, L).unwrap();
-    PeriodicSlidingInterface::sector(a, "outer", b, "inner", vec3::ZERO, Z, FRAC_PI_3, 1e-8).unwrap()
-}
-
-fn pair_s3() -> PeriodicSlidingInterface {
-    let a = annulus_3d_sector(12, 4, 2, 1.0, 1.5, 0.4, FRAC_PI_3, Grading::Uniform).unwrap();
-    let b = annulus_3d_sector(10, 4, 3, 1.5, 2.0, 0.4, FRAC_PI_3, Grading::Uniform).unwrap();
-    PeriodicSlidingInterface::sector(a, "outer", b, "inner", vec3::ZERO, Z, FRAC_PI_3, 1e-8).unwrap()
-}
 
 /// PS of ADR 0216 with `nu = 0.1` (ADR 0638's `uniform_run`).
 fn settings_ps() -> PimpleSettings {
@@ -106,20 +49,6 @@ fn settings_ps6() -> PimpleSettings {
     s.pressure_solver = TIGHT;
     s
 }
-
-fn geom_of(m: &Mesh) -> Arc<FvGeometry> {
-    Arc::new(FvGeometry::new(Arc::new(m.clone())).unwrap())
-}
-
-fn finite_or_inf(x: f64) -> f64 {
-    if x.is_nan() {
-        f64::INFINITY
-    } else {
-        x
-    }
-}
-
-type Fails = Vec<(&'static str, String)>;
 
 fn check(fails: &mut Fails, id: &'static str, ok: bool, what: String) {
     println!("{id}: {what} -> {}", if ok { "met" } else { "MISSED" });
@@ -155,14 +84,6 @@ fn same_periodic(a: &PeriodicSlidingStep, b: &PeriodicSlidingStep) -> bool {
         && a.wrap_pairs == b.wrap_pairs
         && a.images == b.images
         && a.reimage == b.reimage
-}
-
-fn root(p: &mut [usize], mut i: usize) -> usize {
-    while p[i] != i {
-        p[i] = p[p[i]];
-        i = p[i];
-    }
-    i
 }
 
 /// The number of connected parts of a graph given by its cell edges.
@@ -234,7 +155,7 @@ fn uniform_full_by(
         .collect();
     let mut u = VectorField::uniform("U", &g, u0);
     for n in &names {
-        u.set_bc(&g, n, Box::new(FixedValue::vector(u0))).unwrap();
+        u.set_bc(&g, n, FixedValue::vector(u0)).unwrap();
     }
     let p = ScalarField::uniform("p", &g, 0.0);
     let mut s = PimpleSolver::new(g, u, p, settings_ps());
@@ -425,7 +346,7 @@ fn uniform_periodic(sc: &PeriodicSlidingInterface, u0: Vec3, dt: f64, steps: usi
     let g = geom_of(&cur.mesh);
     let mut u = VectorField::uniform("U", &g, u0);
     for n in &names {
-        u.set_bc(&g, n, Box::new(FixedValue::vector(u0))).unwrap();
+        u.set_bc(&g, n, FixedValue::vector(u0)).unwrap();
     }
     let p = ScalarField::uniform("p", &g, 0.0);
     let mut s = PimpleSolver::new(g, u, p, settings_ps6());
@@ -488,17 +409,6 @@ fn e2_uniform_flows_of_adr0640_coupled_equals_base() {
 // -------------------------------------------------------------------------------------------------------------------
 // K1, K2: ADR 0641's flows without the parts' symmetry
 // -------------------------------------------------------------------------------------------------------------------
-
-fn xhat(x: Vec3) -> Vec3 {
-    vec3::unit([x[0], x[1], 0.0])
-}
-
-fn per_face(g: &FvGeometry, patch: &str, f: impl Fn(Vec3) -> Vec3) -> Box<FixedValue> {
-    let cf = g.mesh.face_centres();
-    Box::new(FixedValue(Profile::PerFace(
-        g.mesh.patch(patch).unwrap().faces().map(|k| f(cf[k])).collect(),
-    )))
-}
 
 /// NS's inlet `(1 + 0.5 sin 6 theta) x_hat` (ADR 0641).
 fn ns_inlet(x: Vec3) -> Vec3 {
@@ -566,9 +476,9 @@ fn k1_non_symmetric_sector_flow_of_adr0641_coupled_equals_f721() {
     let g = geom_of(&cur.mesh);
     let mut u = VectorField::from_fn("U", &g, |c| vec3::scale(xhat(c), 1.0 / c[0].hypot(c[1])));
     u.set_bc(&g, "inner", per_face(&g, "inner", ns_inlet)).unwrap();
-    u.set_bc(&g, "outer", Box::new(ZeroGradient)).unwrap();
+    u.set_bc(&g, "outer", ZeroGradient).unwrap();
     let mut p = ScalarField::uniform("p", &g, 0.0);
-    p.set_bc(&g, "outer", Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(&g, "outer", FixedValue::scalar(0.0)).unwrap();
     let mut s = PimpleSolver::new(g, u, p, settings_ps6());
     let mut recs = Vec::new();
     for n in 1..=steps {
@@ -616,9 +526,9 @@ fn k2_known_miss_planar_through_flow_of_adr0641_coupled_equals_f721() {
     let inlet = |x: Vec3| [0.0, 0.5 * (1.0 + 0.5 * (2.0 * PI * x[0]).sin()), 0.0];
     let mut u = VectorField::uniform("U", &g, [0.0, 0.5, 0.0]);
     u.set_bc(&g, "ymin", per_face(&g, "ymin", inlet)).unwrap();
-    u.set_bc(&g, "ymax", Box::new(ZeroGradient)).unwrap();
+    u.set_bc(&g, "ymax", ZeroGradient).unwrap();
     let mut p = ScalarField::uniform("p", &g, 0.0);
-    p.set_bc(&g, "ymax", Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(&g, "ymax", FixedValue::scalar(0.0)).unwrap();
     let mut s = PimpleSolver::new(g, u, p, settings_ps6());
     let mut recs = Vec::new();
     for n in 1..=steps {

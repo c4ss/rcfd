@@ -1,10 +1,10 @@
-//! Actuator-disk (virtual rotor) momentum source and momentum-theory helpers (F-218, ADR 0036).
+//! Actuator-disk (virtual rotor) momentum source and momentum-theory helpers.
 //!
 //! The disk is a cell zone. A thrust `T` along `n` and an optional torque `Q` about an axis are distributed over the zone cells with
 //! the weights `w_c = V_c g(r_c)` (`g = 1`, uniform, or `g = r`, the distance from the axis), so the cell forces sum to `T n` and
 //! `Q` exactly. The solver sees the kinematic acceleration `F_c / (rho V_c)`.
 //!
-//! Momentum theory (Rankine-Froude; incompressible, uniform, steady, no swirl, see ADR 0036 D3): `u_d = (u0 + u_w)/2`,
+//! Momentum theory (Rankine-Froude; incompressible, uniform, steady, no swirl): `u_d = (u0 + u_w)/2`,
 //! `T = rho A u_d (u_w - u0)`, `P = T u_d`; hover `u_d = sqrt(T/(2 rho A))`; Betz `C_P = 4a(1-a)^2`, maximum 16/27 at `a = 1/3`.
 
 use crate::geometry::FvGeometry;
@@ -41,7 +41,7 @@ pub struct ActuatorDisk {
     /// Face-consistent smoothing (default in the case layer): face values are the mean of the two cell values (zone edge faces
     /// get half), the cell values are reconstructed from the face fluxes, and thrust and torque are renormalised. A sharp
     /// top-hat of cell forces is not balanced by the discrete pressure gradient in the edge cells (a residual of half the force
-    /// density, ADR 0036 addendum); smoothing spreads the force over one extra cell layer and removes it.
+    /// density); smoothing spreads the force over one extra cell layer and removes it.
     pub smooth: bool,
 }
 

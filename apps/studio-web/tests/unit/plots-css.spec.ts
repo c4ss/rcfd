@@ -1,5 +1,5 @@
-// The plots' stylesheets (F-811) keep the rule of the design tokens (F-802, tests/unit/tokens.spec.ts): only defined
-// tokens, no colour literals, square corners. A new file, so the F-802 test is not edited (house rule 2).
+// The plots' stylesheets keep the rule of the design tokens: only defined
+// tokens, no colour literals, square corners. A new file, so the test is not edited.
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';

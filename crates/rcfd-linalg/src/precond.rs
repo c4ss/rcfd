@@ -27,7 +27,7 @@ impl Jacobi {
     /// Build from a diagonal (zero entries are treated as 1).
     pub fn new(diag: &[f64]) -> Self {
         Jacobi {
-            inv: diag.iter().map(|&d| if d != 0.0 { 1.0 / d } else { 1.0 }).collect(),
+            inv: diag.iter().map(|&d| if d == 0.0 { 1.0 } else { 1.0 / d }).collect(),
         }
     }
 }
@@ -46,7 +46,7 @@ pub struct Ic0 {
     r_d: Vec<f64>,
     lower: Vec<usize>,
     upper_idx: Vec<usize>,
-    /// `r_d[upper[f]] * a_f`, the factor of the forward sweep (ADR 0943 D2b: the product the sweep formed first, so the
+    /// `r_d[upper[f]] * a_f`, the factor of the forward sweep (the product the sweep formed first, so the
     /// bits are those of before).
     fwd: Vec<f64>,
     /// `r_d[lower[f]] * a_f`, the factor of the backward sweep.
@@ -61,7 +61,7 @@ impl Ic0 {
             let (l, u) = (m.addr.lower[f], m.addr.upper[f]);
             r_d[u] -= m.upper[f] * m.upper[f] / r_d[l];
         }
-        for d in r_d.iter_mut() {
+        for d in &mut r_d {
             *d = 1.0 / *d;
         }
         let fwd = (0..m.upper.len()).map(|f| r_d[m.addr.upper[f]] * m.upper[f]).collect();
@@ -103,6 +103,10 @@ pub struct Ilu0 {
 
 impl Ilu0 {
     /// Factorise `a` (every row must contain its diagonal).
+    #[allow(
+        clippy::expect_used,
+        reason = "each expect states an invariant established earlier in this function"
+    )]
     pub fn new(a: &CsrMatrix) -> Self {
         let n = a.n;
         let mut lu = a.val.clone();
@@ -183,7 +187,7 @@ impl ChebyshevCoeffs {
     pub fn new(a: &CsrMatrix, degree: usize) -> Option<Self> {
         let degree = degree.max(1);
         let diag = a.diag();
-        let dinv: Vec<f64> = diag.iter().map(|&d| if d != 0.0 { 1.0 / d } else { 1.0 }).collect();
+        let dinv: Vec<f64> = diag.iter().map(|&d| if d == 0.0 { 1.0 } else { 1.0 / d }).collect();
         let mut lmax = 0.0f64;
         for i in 0..a.n {
             let s: f64 = (a.row_ptr[i]..a.row_ptr[i + 1]).map(|k| a.val[k].abs()).sum();
@@ -237,7 +241,9 @@ impl Preconditioner for Chebyshev {
         let mut rc: Vec<f64> = (0..n).map(|i| c.dinv[i] * r[i]).collect();
         let mut d: Vec<f64> = rc.iter().map(|v| v / c.theta).collect();
         let mut t = vec![0.0; n];
-        z.iter_mut().for_each(|v| *v = 0.0);
+        for v in z.iter_mut() {
+            *v = 0.0;
+        }
         for i in 0..c.degree {
             for k in 0..n {
                 z[k] += d[k];
@@ -254,7 +260,7 @@ impl Preconditioner for Chebyshev {
     }
 }
 
-/// Refusal of a preconditioner of ADR 0282 (block Jacobi, incomplete Cholesky).
+/// Refusal of a preconditioner (block Jacobi, incomplete Cholesky).
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub enum PrecondError {
@@ -343,7 +349,7 @@ impl std::fmt::Display for PrecondError {
 
 impl std::error::Error for PrecondError {}
 
-/// Block Jacobi: the inverse of the diagonal blocks of a CSR matrix, each factored by Cholesky (ADR 0282 D2).
+/// Block Jacobi: the inverse of the diagonal blocks of a CSR matrix, each factored by Cholesky.
 #[derive(Debug, Clone)]
 pub struct BlockJacobi {
     block_ptr: Vec<usize>,
@@ -379,9 +385,9 @@ impl BlockJacobi {
                 reason: format!("must start at 0 and end at {n}"),
             });
         }
-        if let Some(w) = block_ptr.windows(2).find(|w| w[1] <= w[0]) {
+        if let Some([w_0, w_1, ..]) = block_ptr.windows(2).find(|w| w[1] <= w[0]) {
             return Err(PrecondError::InvalidBlocks {
-                reason: format!("not strictly increasing at {} -> {}", w[0], w[1]),
+                reason: format!("not strictly increasing at {w_0} -> {w_1}"),
             });
         }
         let mut factor = Vec::new();
@@ -461,7 +467,7 @@ impl Preconditioner for BlockJacobi {
     }
 }
 
-/// Options of the shifted incomplete Cholesky factorisation (ADR 0282 D3).
+/// Options of the shifted incomplete Cholesky factorisation.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct IcOptions {
     /// Shift of the first attempt (the diagonal is `(1 + shift) a_ii`).
@@ -499,7 +505,7 @@ pub struct IcBreakdown {
 }
 
 /// Incomplete Cholesky `L D L^T` with zero fill on the lower triangle of a symmetric CSR matrix, with the diagonal shift
-/// `A + alpha diag(A)` raised on breakdown (ADR 0282 D3; Meijerink and van der Vorst 1977, Manteuffel 1980).
+/// `A + alpha diag(A)` raised on breakdown (Meijerink and van der Vorst 1977, Manteuffel 1980).
 #[derive(Debug, Clone)]
 pub struct IncompleteCholesky {
     n: usize,
@@ -692,7 +698,7 @@ impl Preconditioner for IncompleteCholesky {
 }
 
 /// The strictly lower pattern (row pointers, sorted columns) of the incomplete Cholesky factor of `a` with fill up to
-/// `level` (ADR 0357 D1): the stored entries of the lower triangle have level 0; eliminating `k` gives `(i, j)`, `i, j >
+/// `level`: the stored entries of the lower triangle have level 0; eliminating `k` gives `(i, j)`, `i, j >
 /// k`, the level `lev(i, k) + lev(k, j) + 1`, the minimum over `k` is kept, and positions of level `<= level` are kept
 /// (ILU(p) of Watts 1981, Saad section 10.3.3, on the symmetric pattern). `level = 0` is the stored lower pattern.
 pub fn ic_fill_pattern(a: &CsrMatrix, level: usize) -> (Vec<usize>, Vec<usize>) {
@@ -738,8 +744,8 @@ pub fn ic_fill_pattern(a: &CsrMatrix, level: usize) -> (Vec<usize>, Vec<usize>) 
 }
 
 impl IncompleteCholesky {
-    /// Incomplete Cholesky with fill up to `level` ([`ic_fill_pattern`]) and the shift strategy of [`IncompleteCholesky::new`]
-    /// (ADR 0357 D2). The refusals are those of `new`; `level = 0` gives the factor of `new` bit for bit.
+    /// Incomplete Cholesky with fill up to `level` ([`ic_fill_pattern`]) and the shift strategy of [`IncompleteCholesky::new`].
+    /// The refusals are those of `new`; `level = 0` gives the factor of `new` bit for bit.
     pub fn with_fill(a: &CsrMatrix, level: usize, options: &IcOptions) -> Result<Self, PrecondError> {
         if a.n != a.ncols {
             return Err(PrecondError::NotSquare {
@@ -841,7 +847,7 @@ impl IncompleteCholesky {
     }
 }
 
-/// A preconditioner of a symmetrically permuted matrix used for the original one (ADR 0357 D3): with `B = P A P^T`,
+/// A preconditioner of a symmetrically permuted matrix used for the original one: with `B = P A P^T`,
 /// `B[i][j] = A[order[i]][order[j]]` (as [`CsrMatrix::permute_symmetric`]) and `inner ~ B`, applies `P^T inner^-1 P`.
 #[derive(Debug, Clone)]
 pub struct Permuted<P> {

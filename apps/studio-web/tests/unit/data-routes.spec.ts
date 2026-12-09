@@ -1,13 +1,9 @@
-// P12 of ADR 0350 for the product's two bulk routes (F-804, guardrail G3), in Node: every value that route R2 (the
+// P12 for the product's two bulk routes, in Node: every value that route R2 (the
 // TypeScript reader of `store.rts`, in its worker thread, src/main/data/local.ts) and route R1 (the `data.*` methods
 // of a real service, src/main/data/remote.ts) return equals the Rust reader's value bit for bit, on data sets made by
-// the existing Rust example `f447_bench gen` (the 1e5-cell box of ADR 0350 and a tiny one, raw and deflated, 20
+// the existing Rust example `f447_bench gen` (the 1e5-cell box and a tiny one, raw and deflated, 20
 // snapshots, four fields). The reader's own checks are the Rust reader's: damaged checksums are refused, an unfinished
-// store is scanned to the same snapshots as Rust scans it, and the negative controls NC2 and M3 of ADR 0350 are caught.
-// The Electron path to the page is tests/e2e/data.spec.ts.
-//
-// Needs `f447_bench` (tests/support/f447.ts says where it is looked for) and the built worker (dist/, `npm run build`);
-// without the example these tests are skipped and say why.
+// store is scanned to the same snapshots as Rust scans it, and the negative controls NC2 and M3 are caught.
 import { expect, test } from '@playwright/test';
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, closeSync, readFileSync, readSync, rmSync, statSync, utimesSync, writeFileSync, writeSync } from 'node:fs';
 import os from 'node:os';
@@ -99,7 +95,7 @@ for (const size of SIZES) {
       // the same store seen by both routes; only `route`, `path`, `index` and `lengthUnit` differ
       expect({ ...a, route: 'x', path: 'x', index: null, lengthUnit: null }).toEqual({ ...b, route: 'x', path: 'x', index: null, lengthUnit: null });
       expect(a.index).toBe('footer');
-      // ADR 0738 P5: data.open names the stored mesh's length unit; store.rts does not
+      // Data.open names the stored mesh's length unit; store.rts does not
       expect([a.lengthUnit, b.lengthUnit]).toEqual([null, 'm']);
       expect(a.snapshots.length).toBe(SNAPSHOTS);
       expect(a.fields.map((f) => [f.name, f.precision, f.codec])).toEqual(FIELDS.map((f) => [f, 'f32', codec === 'raw' ? 'raw' : 'shuffle_deflate']));
@@ -339,7 +335,7 @@ for (const size of SIZES) {
           const got = new Float32Array(r.values);
           expect(got.length, `${i}-${f}`).toBe(cells.length);
           bits += differingBits(bytes(r.values), new Uint8Array(want.buffer));
-          // what the viewport makes of them: the corner scalars and F-808's range of the whole field
+          // what the viewport makes of them: the corner scalars and's range of the whole field
           if (i === SNAPSHOTS - 1) {
             expect(Buffer.from(cornerScalarsOf(got).buffer).equals(Buffer.from(cornerScalars(cells, whole).buffer)), `${f} scalars`).toBe(true);
             expect(rangeOf(got), `${f} range`).toEqual(shownRange(cells, whole));
@@ -405,7 +401,7 @@ test('F-819b: a mesh frame verified in this process is not hashed again while it
   const was = statSync(file, { bigint: true });
   const poke = (b: (x: number) => number) => {
     // Linux stamps a file's times from a coarse clock (a kernel tick, a few ms): a write within the tick of the last
-    // change keeps the change time. Wait past it, so that each poke is a change the memo can see (ADR 0801 Addendum 19).
+    // change keeps the change time. Wait past it, so that each poke is a change the memo can see.
     if (process.platform !== 'win32') Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
     const fd = openSync(file, 'r+');
     const one = Buffer.alloc(1);

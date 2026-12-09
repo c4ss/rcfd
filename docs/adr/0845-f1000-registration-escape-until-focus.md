@@ -4,7 +4,7 @@ REGISTERED 2026-11-28, written before any code of F-1000 under this ADR and befo
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1000-escape-until-focus.md` ([the brief](briefs/f1000-escape-until-focus.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 5. It is a follow-up of a miss registered
+`docs/process/agent-rules.md` (the rules), version 5. It is a follow-up of a miss registered
 under F-1000 by rule 13, after [ADR 0843](0843-f1000-registration-kk2-under-load.md). Branch `f1000-escape-until-focus`;
 the base of this work is 064ef99c, ADR 0843's branch head b5fceafa with `origin/main` ecac9eec merged into it by the lead,
 so ADR 0843's remedies RA and RC and its specs KK3 and KK4 are in the tree. Scratch folder

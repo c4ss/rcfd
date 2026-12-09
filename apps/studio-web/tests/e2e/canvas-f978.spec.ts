@@ -1,35 +1,20 @@
-// F-978 (ADR 0826): the process view of a case on Claude's canvas, driven from the rcfd-mcp binary. The packaged Studio
+// The process view of a case on Claude's canvas, driven from the rcfd-mcp binary. The packaged Studio
 // has a copy of the quick-start project open; the test is the MCP client Claude Code would be: it spawns
 // `rcfd-mcp --project <folder>`, builds a case from new to a finished run (new_case, a mesh edit, a set-up edit,
 // start_run and wait_run, a set-up edit after the run), and shows the case's process.
-//
-// - E1: within 1.6 s of show_view's result the list is shown; its journal steps' data-seq equal, in order, the seq of
-//   the lines of .rcfd/edits.jsonl that concern the case (read here by rules (a) to (c) of ADR 0826 D2); its steps equal
-//   read_view's process steps one for one; its times never decrease; the residuals step's values are read_residuals'
-//   last points.
-// - E2: each step picked in turn opens the view of its state: as many panels as its `opens`, each of its kind with that
-//   kind's existing view in it.
-// - E3: one more edit_case with a reason: within 1.6 s a new last step `setup` with that line's seq and reason.
-//
-// Each time limit is 4 periods of the Studio's feed poll (FEED_POLL_MS 400 ms): ADR 0188 C3-St, as ADR 0826 registers it.
-// Needs rcfd-mcp, with rcfd-runner and rcfd beside it (tests/support/project.ts); without rcfd-mcp the tests are skipped.
 import { expect, test, type Page } from '@playwright/test';
-import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { rm } from 'node:fs/promises';
-import readline from 'node:readline';
 import path from 'node:path';
-import { launchStudio, type Studio } from '../support/studio.js';
-import { copyExample, findMcp, mcpPids, NO_MCP, scratch, stubDialog } from '../support/project.js';
-import { killPid } from '../support/rcfd.js';
-import { endProjectRunner } from '../support/runner.js';
+import { type Studio } from '../support/studio.js';
+import { copyExample, findMcp, NO_MCP, scratch } from '../support/project.js';
 import { FEED_POLL_MS } from '../../src/shared/project.js';
+import { closeWithClient, McpClient, openWithClient } from '../support/mcp-client.js';
 
 const mcp = findMcp();
 test.skip(!mcp, NO_MCP);
 test.describe.configure({ mode: 'serial' });
 
-/** ADR 0826: 4 periods of the Studio's feed poll. */
+/** 4 periods of the Studio's feed poll. */
 const LIMIT_MS = 4 * FEED_POLL_MS;
 const CASE = 'cases/process-cavity.toml';
 const VIEW = { version: 1, title: 'Process of the cavity', panels: [{ kind: 'process', case: CASE }] };
@@ -57,55 +42,13 @@ let client: McpClient | null = null;
 let run = '';
 let steps: Step[] = [];
 
-/** A minimal MCP client over stdio (as in canvas-f979-a1.spec.ts): the part of Claude Code this test stands in for. */
-class McpClient {
-  private n = 0;
-  private readonly waiting = new Map<number, (m: Json) => void>();
-  private constructor(readonly child: ChildProcessWithoutNullStreams) {
-    readline.createInterface({ input: child.stdout }).on('line', (l) => {
-      const m = JSON.parse(l) as Json;
-      const w = this.waiting.get(m['id'] as number);
-      if (w) {
-        this.waiting.delete(m['id'] as number);
-        w(m);
-      }
-    });
-  }
-  static async start(exe: string, folder: string): Promise<McpClient> {
-    const c = new McpClient(spawn(exe, ['--project', folder], { cwd: folder, windowsHide: true }));
-    await c.request('initialize', { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'claude-code-stand-in', version: '0' } });
-    c.child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' })}\n`);
-    return c;
-  }
-  request(method: string, params: unknown): Promise<Json> {
-    const id = ++this.n;
-    return new Promise((resolve, reject) => {
-      const t = setTimeout(() => reject(new Error(`${method}: no answer in 90 s`)), 90_000);
-      this.waiting.set(id, (m) => {
-        clearTimeout(t);
-        resolve(m);
-      });
-      this.child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`);
-    });
-  }
-  async ok(name: string, args: Json): Promise<Json> {
-    const m = await this.request('tools/call', { name, arguments: args });
-    const r = m['result'] as { isError?: boolean; structuredContent?: Json } | undefined;
-    if (!r || r.isError) throw new Error(`${name}: ${JSON.stringify(m).slice(0, 800)}`);
-    return r.structuredContent ?? {};
-  }
-  close(): void {
-    this.child.stdin.end();
-    if (this.child.pid) killPid(this.child.pid);
-  }
-}
 
 async function edit(set: Json, reason: string): Promise<void> {
   const hash = (await client!.ok('read_project_file', { path: CASE }))['hash'];
   await client!.ok('edit_case', { path: CASE, base_hash: hash, set, reason });
 }
 
-/** The journal, read here: the lines of the case by rules (a) to (c) of ADR 0826 D2. */
+/** The journal, read here: the lines of the case by rules (a) to (c). */
 function journalSeqs(): number[] {
   const text = readFileSync(path.join(quick, '.rcfd', 'edits.jsonl'), 'utf8');
   const lines = text.split('\n').flatMap((l) => {
@@ -146,25 +89,11 @@ function listed(p: Page): Promise<{ i: number; kind: string; phase: string; sour
 test.beforeAll(async () => {
   dir = await scratch('canvas-f978');
   quick = await copyExample('quick-start', dir);
-  studio = await launchStudio({ RCFD_STUDIO_MCP: mcp!, RCFD_STUDIO_RECENT: path.join(dir, 'recent.json') });
-  page = studio.page;
-  await studio.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1440, 900));
-  await stubDialog(studio.app, quick);
-  await page.getByRole('button', { name: 'Open project folder…' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /Quick start/ })).toBeVisible({ timeout: 30_000 });
-  client = await McpClient.start(mcp!, quick);
+  ({ studio, page, client } = await openWithClient(mcp!, dir, quick));
 });
 
 test.afterAll(async () => {
-  try {
-    client?.close();
-    await studio?.app.close();
-    for (const p of mcpPids(quick)) killPid(p);
-  } finally {
-    // ADR 0828: the runner start_run started (detached, no idle exit), ended before the folder is removed
-    await endProjectRunner(quick);
-    await rm(dir, { recursive: true, force: true }).catch(() => undefined);
-  }
+  await closeWithClient(client, studio, quick, dir);
 });
 
 test('E1: a case built from new to a finished run lists every journaled step in order, none missing', async () => {

@@ -4,6 +4,8 @@
 //! the record of the known miss KM1 (D3). Each registered run is made once; every value is printed. Every aggregated error
 //! uses a NaN-propagating maximum, and a NaN misses its check.
 
+mod common;
+use common::sub;
 use rcfd_core::vec3::{cross, norm, Vec3};
 use rcfd_fem::arclength::{trace, ArcLengthOptions, PathPoint};
 use rcfd_fem::assemble::stiffness;
@@ -79,10 +81,6 @@ fn rel(meas: f64, exact: f64) -> f64 {
 
 fn add(a: Vec3, b: Vec3) -> Vec3 {
     [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
-}
-
-fn sub(a: Vec3, b: Vec3) -> Vec3 {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 }
 
 // ------------------------------------------------------------------------------------ TR1 to TR6 (ADR 0435, D2)
@@ -276,7 +274,11 @@ fn tr1_to_tr3_a_shell3_plate_held_by_a_rigid_set() {
         &m,
         &[],
         &[],
-        &[ReferenceLoad::new(6, force, moment)],
+        &[ReferenceLoad {
+            constraint: 6,
+            force,
+            moment,
+        }],
         &StaticOptions::default(),
     )
     .unwrap();
@@ -466,7 +468,7 @@ fn tr6_free_rigid_motions_with_shell3_nodes() {
     let z6b = count(&h2);
     c.holds("TR6 (Z6) the H2 model", z6b == 0, &format!("{z6b}"));
     let frm = free_rigid_motions(&free, &[]).unwrap();
-    let k = stiffness(&free).unwrap();
+    let k = stiffness(&free, None).unwrap();
     let kmax = max_abs(k.val.iter().copied());
     let mut worst = 0.0f64;
     for x in frm.fields(&free) {
@@ -555,7 +557,11 @@ fn paths() -> Vec<EntryPath> {
             false,
             Box::new(|m| solve_static(m, &amg()).map(|_| ())),
         ),
-        ("check_supported", false, Box::new(|m| m.check_supported())),
+        (
+            "check_supported",
+            false,
+            Box::new(|m| m.check_supported(rcfd_fem::model::ElementScope::Solids)),
+        ),
         (
             "transient::Integrator::new",
             false,
@@ -698,7 +704,7 @@ fn km1_n2_rows_taken_known_miss() {
     let m = held_strip(true);
     let r = solve_static(&m, &amg()).map(|_| ());
     c.holds("KM1 smoothed-aggregation CG takes Shell3", r.is_ok(), &format!("{r:?}"));
-    let r = m.check_supported();
+    let r = m.check_supported(rcfd_fem::model::ElementScope::Solids);
     c.holds("KM1 check_supported takes Shell3", r.is_ok(), &format!("{r:?}"));
     let mc = cyclic_model(true);
     let r = solve_static_mpc(&mc, &[], &[], &[], &StaticOptions::default()).map(|_| ());
@@ -796,7 +802,7 @@ fn nt1_shell3_strip_100_periods_known_miss() {
     let mut cross_t = vec![0.0];
     let (mut halvings, mut iterations) = (0, 0);
     for step in 1..=40 * 100u64 {
-        let rep = it.step().unwrap();
+        let rep = it.run(1).map(|r| r[0]).unwrap();
         halvings += rep.halvings;
         iterations += rep.iterations;
         let t = step as f64 * h;
@@ -1014,7 +1020,7 @@ fn nt1b_shell3_strip_100_periods_corrected() {
     let mut cross_t = vec![0.0];
     let (mut halvings, mut iterations) = (0, 0);
     for step in 1..=40 * 100u64 {
-        let rep = it.step().unwrap();
+        let rep = it.run(1).map(|r| r[0]).unwrap();
         halvings += rep.halvings;
         iterations += rep.iterations;
         let t = step as f64 * h;

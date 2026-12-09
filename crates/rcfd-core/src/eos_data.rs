@@ -1,4 +1,4 @@
-//! Critical constants and acentric factors for the cubic equations of state (ADR 0007).
+//! Critical constants and acentric factors for the cubic equations of state.
 //!
 //! Published critical-point data of the common gases (NIST Chemistry WebBook fluid pages / Reid, Prausnitz and Poling).
 //! The numbers were first written from memory; each one was re-read against the NIST WebBook fluid pages and the
@@ -60,6 +60,6 @@ mod tests {
         }
         assert_eq!(critical_data("co2").unwrap().name, "CO2");
         assert!(critical_data("unobtainium").is_none());
-        assert!((critical_data("CO2").unwrap().molar_mass - 0.0440098).abs() < 1e-4);
+        assert!((critical_data("CO2").unwrap().molar_mass - 0.044_009_8).abs() < 1e-4);
     }
 }

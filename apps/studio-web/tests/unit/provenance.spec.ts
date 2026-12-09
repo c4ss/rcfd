@@ -1,10 +1,10 @@
-// The provenance inspector (F-828) without a window: the reproduce command built from a run record alone
+// The provenance inspector without a window: the reproduce command built from a run record alone
 // (src/shared/provenance.ts), with every gap said in words; the reading of a run's record, its case.snapshot and its
 // case file through the engine's read_project_file (src/main/provenance/record.ts); the provenance port's checks; a
 // number's facts and its unit as the engine gave it; the palette commands and the shortcut; the one renderer module
 // that names window.studioProvenance; the stylesheet's tokens.
 import { expect, test } from '@playwright/test';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { MessageChannel } from 'node:worker_threads';
 import path from 'node:path';
 import {
@@ -25,12 +25,11 @@ import {
   unitText,
   type HashCheck,
   type NumberSource,
-  type ProvenancePortMessage,
   type RunRecordFacts,
 } from '../../src/shared/provenance.js';
 import { commandLine } from '../../src/shared/actions/runs.js';
 import { sessionSeriesValue, settingValue, snapshotFactValue } from '../../src/renderer/provenance/sources.js';
-import { parseProvenanceRequest, ProvenancePortBridge, type ProvenancePortLike } from '../../src/main/provenance/bridge.js';
+import { parseProvenanceRequest, ProvenancePortBridge } from '../../src/main/provenance/bridge.js';
 import { launchFacts, readRunProvenance, recordFacts } from '../../src/main/provenance/record.js';
 import type { Query } from '../../src/main/run/series.js';
 import { STUDIO_COMMANDS } from '../../src/shared/commands/studio.js';
@@ -39,6 +38,8 @@ import { globalCommandFor, SHORTCUTS } from '../../src/shared/commands/shortcuts
 import { cssCustomProperties } from '../../src/renderer/design/tokens.js';
 import { appRoot } from '../support/rcfd.js';
 import { until } from '../support/fake-service.js';
+import type { PortLike } from '../../src/main/port.js';
+import type { PortMessage } from '../../src/shared/ipc.js';
 
 const record = (o: Partial<RunRecordFacts> = {}): RunRecordFacts => ({
   id: 'r-20261116T100000-abcd',
@@ -271,7 +272,7 @@ test('the provenance port takes exactly a run id, or a text to copy of at most C
 
 test('the bridge answers on its port, copies through the clipboard it is given, and says when no project is open', async () => {
   const ch = new MessageChannel();
-  const adapt = (p: typeof ch.port1): ProvenancePortLike => ({
+  const adapt = (p: typeof ch.port1): PortLike => ({
     postMessage: (m) => p.postMessage(m),
     onMessage: (l) => p.on('message', l),
     onClose: (l) => p.on('close', l),
@@ -285,8 +286,8 @@ test('the bridge answers on its port, copies through the clipboard it is given, 
     copy: (t) => copied.push(t),
     now: () => 'now',
   });
-  const got: ProvenancePortMessage[] = [];
-  ch.port2.on('message', (m: ProvenancePortMessage) => got.push(m));
+  const got: Extract<PortMessage, { type: 'reply' }>[] = [];
+  ch.port2.on('message', (m: Extract<PortMessage, { type: 'reply' }>) => got.push(m));
   ch.port2.postMessage({ id: 1, op: 'run', run: RUN });
   ch.port2.postMessage({ id: 2, op: 'copy', text: 'hello' });
   ch.port2.postMessage({ id: 3, op: 'run', run: '../x' });
@@ -352,24 +353,12 @@ test('Show provenance and Copy reproduce command are commands of the palette; Ct
     expect(ids.has(id), id).toBe(true);
     expect(STUDIO_COMMANDS.find((c) => c.id === id)!.cli).toContain('rcfd-runner start');
   }
-  expect(SHORTCUTS.find((s) => s.owner === 'F-828')).toMatchObject({ keys: 'Ctrl+I', scope: 'global', command: 'provenance.show' });
+  expect(SHORTCUTS.find((s) => s.command === 'provenance.show')).toMatchObject({ keys: 'Ctrl+I', scope: 'global', command: 'provenance.show' });
   expect(globalCommandFor({ key: 'i', code: 'KeyI', ctrlKey: true, metaKey: false, altKey: false, shiftKey: false })).toBe('provenance.show');
 });
 
 const renderer = path.join(appRoot, 'src', 'renderer');
-function sources(dir: string): { file: string; text: string }[] {
-  return readdirSync(dir, { withFileTypes: true }).flatMap((d) => {
-    const p = path.join(dir, d.name);
-    if (d.isDirectory()) return sources(p);
-    if (!/\.(ts|tsx|js|jsx|mts|cts)$/.test(d.name) || d.name.endsWith('.d.ts')) return [];
-    return [{ file: path.relative(renderer, p).split(path.sep).join('/'), text: readFileSync(p, 'utf8') }];
-  });
-}
 const code = (t: string) => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`\\])\/\/.*$/gm, '$1');
-
-test('only provenance/door.ts of the renderer names window.studioProvenance', () => {
-  expect(sources(renderer).filter((f) => /\bstudioProvenance\b/.test(code(f.text))).map((f) => f.file)).toEqual(['provenance/door.ts']);
-});
 
 test('the numbers of the time panel, the workspace, Runs and the field readout are wrapped in a provenance trigger', () => {
   const read = (f: string) => code(readFileSync(path.join(renderer, f), 'utf8'));
@@ -381,9 +370,9 @@ test('the numbers of the time panel, the workspace, Runs and the field readout a
   expect(count(read('workspace/RunWorkspace.tsx'))).toBe(5);
   // the table's result, the selected run's id, steps, time, solver time, process, exit code, report values
   expect(count(read('runs/RunsView.tsx'))).toBe(8);
-  // the readout; the caption's step and time, and the learner caption's round (F-813)
-  expect(count(read('field/FieldViewport.tsx'))).toBe(4);
-  // F-828: the numbers of a service session (no run behind them): a setting, the plots' latest values, the iteration
+  // the readout; the caption's step and time (the learner caption is retired)
+  expect(count(read('field/FieldViewport.tsx'))).toBe(3);
+  // the numbers of a service session (no run behind them): a setting, the plots' latest values, the iteration
   expect(count(read('settings/KeyRow.tsx'))).toBe(1);
   expect(read('settings/KeyRow.tsx')).toContain("kind: 'session'");
   expect(count(read('plots/ResidualPlot.tsx'))).toBe(1);
@@ -485,11 +474,4 @@ test('provenance.css uses only defined tokens and no colour literals; corners sq
   expect(css).not.toMatch(/border-radius|box-shadow/);
   // the trigger at rest is the text it wraps: no border, fill or padding of its own (G22)
   expect(css).toMatch(/\.pv-num\s*\{\s*all: unset;/);
-});
-
-test('the README names the comparison of the reproduce test before its code (registered exclusions)', () => {
-  const readme = readFileSync(path.join(appRoot, 'README.md'), 'utf8');
-  const section = readme.slice(readme.indexOf('## Provenance and reproduce from the CLI (F-828)'));
-  expect(section.length).toBeGreaterThan(100);
-  for (const f of ['fields/store.rts', 'residuals.jsonl', 'output/monitors.json', 'metrics.json', 'log.txt', 'events.jsonl']) expect(section).toContain(f);
 });

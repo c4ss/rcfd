@@ -8,7 +8,7 @@ the addenda at the end; nothing above them is changed after a run.
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f708-incompatible-hex8-load-unamended.md`
 ([the brief](briefs/f708-incompatible-hex8-load-unamended.md)) and follows `docs/process/agent-rules.md`
-([the rules](../process/agent-rules.md)), version 6. Branch `f708-incompatible-hex8-load-unamended`, at the brief's
+(the rules), version 6. Branch `f708-incompatible-hex8-load-unamended`, at the brief's
 commit b89125d0 (an ancestor of `origin/main` 493a5136 when this was written, which adds no file under `crates/`). Scratch
 folder `E:/projects/cfd/w49i-work/f708-incompatible-hex8-load-unamended-scratch`. This is a further registration of
 roadmap item F-708; its parent is
@@ -60,7 +60,7 @@ tangent (line 347); in `crates/rcfd-fem/src/nonlinear.rs` `fbar_kinematics` (lin
 ADR 0636's mutation script `w49i-work/f708-scratch/mutate.py` (for the texts of the mutations; read, not run) and its
 `mutations.log`; the commits on `crates/rcfd-fem/src/nl_incompatible.rs` and `nonlinear.rs` since ADR 0636's test commit
 00d3351e (ten, each an opt-in of F-732 to F-847, none on rule L's coefficient or `fbar_kinematics`) and on the test files
-above (only `si_eas_hg5.rs`, added by F-719); the classes of [the tolerance table](../process/tolerances.md); the check of
+above (only `si_eas_hg5.rs`, added by F-719); the classes of the tolerance table; the check of
 registrations in `scripts/process_report.py` (`sec_r`); the list of committed `*.mutation.patch` files under
 `crates/rcfd-fem/tests/` (none for the test files above); the roadmap entry of F-708 (by a script).
 

@@ -202,7 +202,7 @@ fn preview_differs(reply: &Value, mesh: &Mesh) -> Vec<String> {
     if reply["patches"] != json!(want) {
         out.push(format!("patches {} against {}", reply["patches"], json!(want)));
     }
-    match rcfd_tsstore::Reader::open(&PathBuf::from(reply["path"].as_str().unwrap_or(""))) {
+    match rcfd_io::tsstore::Reader::open(&PathBuf::from(reply["path"].as_str().unwrap_or(""))) {
         Ok(mut r) => match r.mesh() {
             Ok(m) if m.content_hash() == mesh.content_hash() => {}
             Ok(m) => out.push(format!("stored hash {:016x}", m.content_hash())),
@@ -430,7 +430,7 @@ fn ca_catalogue_names_the_generators_the_run_accepts() {
         .filter_map(|n| n["need"].as_str().map(String::from))
         .collect();
     let need = needs.join(" ");
-    let generators: Vec<String> = match &Case::new().tree.schema_at("mesh.generator").unwrap().kind {
+    let generators: Vec<String> = match &Case::new().tree().schema_at("mesh.generator").unwrap().kind {
         Kind::Enum { allowed, .. } => allowed.clone(),
         k => panic!("mesh.generator is {k:?}"),
     };
@@ -551,7 +551,7 @@ fn cab_catalogue_names_the_generators_the_run_accepts() {
         .filter_map(|n| n["need"].as_str().map(String::from))
         .collect();
     let need = needs.join(" ");
-    let generators: Vec<String> = match &Case::new().tree.schema_at("mesh.generator").unwrap().kind {
+    let generators: Vec<String> = match &Case::new().tree().schema_at("mesh.generator").unwrap().kind {
         Kind::Enum { allowed, .. } => allowed.clone(),
         k => panic!("mesh.generator is {k:?}"),
     };

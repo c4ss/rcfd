@@ -8,7 +8,7 @@ addenda at the end; nothing above them is changed after a run.
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f512-beam-results-output-unamended.md`
 ([the brief](briefs/f512-beam-results-output-unamended.md)) and follows `docs/process/agent-rules.md`
-([the rules](../process/agent-rules.md)), version 6. Branch `f512-beam-results-output-unamended`, at the brief's commit
+(the rules), version 6. Branch `f512-beam-results-output-unamended`, at the brief's commit
 0c7b2152 (equal to `origin/main` when this was written). Scratch folder
 `E:/projects/cfd/w49i-work/f512-beam-results-output-unamended-scratch`. This is a further registration of roadmap item
 F-512; its parent is [ADR 0423](0423-f512-registration-beam-results-in-solid-output.md), whose checks it runs again. The
@@ -48,7 +48,7 @@ its length test at line 94 and its component test at lines 101 to 111), `has_bea
 to 220: the length test at line 189, and the layout tests ADR 0430 added at line 198, node count, and line 208, the first
 node whose count differs), `beam_fields` (lines 224 to 293), `vtk_connectivity` (lines 433 to 446), `beam_vtu_string`
 (line 450), `solid_vtu_string` (line 522, the beam branch at line 526); `verify_patch` of `scripts/push_main.py`; the check
-of registrations in `scripts/process_report.py` (`sec_r`); the classes of [the tolerance table](../process/tolerances.md);
+of registrations in `scripts/process_report.py` (`sec_r`); the classes of the tolerance table;
 the list of committed `*.mutation.patch` files under `crates/rcfd-post/tests/` (one, `monitors_store_increment_adr0750`,
 none for the beam output); the roadmap entry of F-512 (by a script).
 

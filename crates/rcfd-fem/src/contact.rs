@@ -2305,7 +2305,7 @@ pub fn solve_with(
             }
         }
     }
-    let k_lin = if tl { None } else { Some(stiffness(model)?) };
+    let k_lin = if tl { None } else { Some(stiffness(model, None)?) };
     let mut states = if tl {
         initial_states(model)?
     } else {

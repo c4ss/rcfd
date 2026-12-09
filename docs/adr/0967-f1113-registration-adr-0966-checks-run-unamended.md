@@ -7,7 +7,7 @@ the addenda at the end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1113-model-data-unamended.md` ([the brief](briefs/f1113-model-data-unamended.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch
+`docs/process/agent-rules.md` (the rules), version 6. Branch
 `f1113-model-data-unamended`, at the brief's commit a374ea6c (equal to `origin/main` when this was written). Scratch
 folder `E:/projects/cfd/w49i-work/f1113-model-data-unamended-scratch`. This is a further registration of roadmap item
 F-1113 under rule 13; its parent is
@@ -52,7 +52,7 @@ assertion already holds the limit 13). In `crates/rcfd-api/rules/feature_registr
 of the committed patch `crates/rcfd-api/tests/feature_registry_f1113.mutation.patch`. ADR 0966's mutation script
 `E:/projects/cfd/w49i-work/f1113-registry-solid-model-data-scratch/mutate.py` (read only), whose six line edits are the
 ones run here; its M5 selector is the corrected one (the attachment's line, 614 on main). The row "Bit-identity of
-default output" of [the tolerance table](../process/tolerances.md).
+default output" of the tolerance table.
 
 Three commands were run before this text, none a registered check: `git apply --check` of the committed patch on
 a374ea6c (it applies); `git fetch` and `git log -1 origin/main` (a374ea6c, equal to the head); and `git diff --stat

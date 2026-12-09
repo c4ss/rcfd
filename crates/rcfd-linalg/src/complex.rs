@@ -1,4 +1,4 @@
-//! Complex numbers for the advanced tier of the structural solver (ADR 0310 section 2.3, filled by ADR 0440, F-408):
+//! Complex numbers for the advanced tier of the structural solver (ADR 0310 section 2.3, filled):
 //! [`C64`] with the field operations, Smith's division, a lossless text form, and two vector helpers.
 //!
 //! The text form is `{re}+{im}i` or `{re}-{|im|}i`, each part written by Rust's `Debug` of `f64` (the shortest decimal that
@@ -98,7 +98,7 @@ impl Mul for C64 {
 
 impl Div for C64 {
     type Output = C64;
-    /// Smith's method (Comm. ACM 5 (1962) 435, from memory; ADR 0440 D9): with `(a + i b) / (c + i d)`, for `|c| >= |d|`
+    /// Smith's method (Comm. ACM 5 (1962) 435, from memory): with `(a + i b) / (c + i d)`, for `|c| >= |d|`
     /// `r = d / c`, `den = c + d r`, the quotient `((a + b r) + i (b - a r)) / den`; otherwise `r = c / d`, `den = c r + d`,
     /// `((a r + b) + i (b r - a)) / den`. It never forms `c^2 + d^2`.
     fn div(self, o: C64) -> C64 {

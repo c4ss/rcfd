@@ -13,7 +13,7 @@ addenda at the end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1153-canvas-panels-quiet-slots.md` ([the brief](briefs/f1153-canvas-panels-quiet-slots.md)) and
-follows `docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6, and G3, G17, G22 and G23 of
+follows `docs/process/agent-rules.md` (the rules), version 6, and G3, G17, G22 and G23 of
 `docs/studio-guardrails.md` ([the guardrails](../studio-guardrails.md)). Branch `f1153-canvas-panels-quiet-slots`, at the
 brief's commit ed53264a (`ed53264a332ce7316303bc904ddfef514af252f1`), the base of every comparison below. Scratch folder `E:/projects/cfd/w49i-work/f1153-canvas-panels-quiet-slots-scratch`.
 

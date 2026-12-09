@@ -6,6 +6,7 @@ use rcfd_core::vec3::{self, Vec3};
 use rcfd_fv::bc::FixedValue;
 use rcfd_fv::convection::ConvScheme;
 use rcfd_fv::pimple::fractional::FractionalSettings;
+use rcfd_fv::pimple::Algorithm;
 use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
 use rcfd_mesh::gen::{box_mesh, cavity_2d, Grading};
@@ -44,10 +45,10 @@ fn fq(s: PimpleSettings) -> PimpleSolver {
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap());
     let mut u = VectorField::uniform("U", &geom, vec3::ZERO);
     for name in ["ymin", "ymax"] {
-        u.set_bc(&geom, name, Box::new(FixedValue::vector(vec3::ZERO))).unwrap();
+        u.set_bc(&geom, name, FixedValue::vector(vec3::ZERO)).unwrap();
     }
     let mut pr = ScalarField::uniform("p", &geom, 0.0);
-    pr.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+    pr.set_bc(&geom, "xmax", FixedValue::scalar(0.0)).unwrap();
     PimpleSolver::new(geom, u, pr, s)
 }
 
@@ -58,7 +59,7 @@ fn inflow(n: usize, dt: f64) -> f64 {
 
 fn step(fl: &mut PimpleSolver, n: usize, dt: f64) {
     let g = fl.geom.clone();
-    fl.u.set_bc(&g, "xmin", Box::new(FixedValue::vector([inflow(n, dt), 0.0, 0.0])))
+    fl.u.set_bc(&g, "xmin", FixedValue::vector([inflow(n, dt), 0.0, 0.0]))
         .unwrap();
     fl.step(dt);
 }
@@ -157,7 +158,7 @@ fn l4_fractional_step_is_not_refused() {
     let n = 16;
     let dt = 1.0 / n as f64;
     let mut s = settings();
-    s.fractional = Some(FractionalSettings::default());
+    s.algorithm = Algorithm::Fractional(FractionalSettings::default());
     let mut t = s.clone();
     t.lag_onset_refusal = Some(20);
     let (mut a, mut b) = (fq(t), fq(s));

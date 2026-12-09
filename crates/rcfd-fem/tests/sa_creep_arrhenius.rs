@@ -6,7 +6,7 @@
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::constraint::Prescribed;
-use rcfd_fem::element::{element_for, ElementState};
+use rcfd_fem::element::ElementState;
 use rcfd_fem::loads::nodal_load_vector;
 use rcfd_fem::mat_creep::{arrhenius_factor, update};
 use rcfd_fem::material::PointContext;
@@ -16,6 +16,8 @@ use rcfd_fem::nonlinear::{
 };
 use rcfd_fem::transient::{LoadHistory, LoadTable, MotionHistory};
 use rcfd_fem::{Constraint, FemError, Load, Material, SolidModel};
+mod common;
+use common::motion_history;
 
 const E: f64 = 2.0e9;
 const NU: f64 = 0.3;
@@ -160,7 +162,7 @@ fn hold(model: &SolidModel, t_end: f64) -> MotionHistory {
         .iter()
         .map(|&n| Prescribed::new(n, 0, EPS0))
         .collect();
-    MotionHistory::new(list, LoadTable::constant(1.0, 0.0, t_end).unwrap())
+    motion_history(list, LoadTable::constant(1.0, 0.0, t_end).unwrap())
 }
 
 fn relax_a(n: f64) -> f64 {
@@ -367,7 +369,7 @@ fn stresses(model: &SolidModel, u: &[f64], states: &[ElementState], e: usize) ->
         .map(|(n, c)| u[dofs.equation(n, c).unwrap()])
         .collect();
     let material = model.material_of(e).unwrap();
-    element_second_piola_kirchhoff(element_for(mesh.element_kind(e)), &coords, material, &ue, &states[e]).unwrap()
+    element_second_piola_kirchhoff(mesh.element_kind(e), &coords, material, &ue, &states[e]).unwrap()
 }
 
 #[test]
@@ -378,7 +380,7 @@ fn ra_relaxation_with_the_factor_through_a_motion_history() {
     let mat = hot(a_eff, n, 0.0);
     let a = pre(&mat);
     let model = cube(mat);
-    let loading = TimeLoading::new().motion(hold(&model, 11.0));
+    let loading = TimeLoading::default().motion(hold(&model, 11.0));
     let h = solve_in_time_with(
         &model,
         &[],
@@ -435,7 +437,8 @@ fn ch1_constant_histories_give_the_bits_of_adr_0489() {
         let ts = times(20, 0.1);
         let a = solve_in_time(&with_load, &[], &ts, &opts).unwrap();
         let pattern = nodal_load_vector(&with_load, &[]).unwrap();
-        let loading = TimeLoading::new().load(LoadHistory::new(pattern, LoadTable::constant(1.0, 0.0, 3.0).unwrap()));
+        let loading =
+            TimeLoading::default().load(LoadHistory::new(pattern, LoadTable::constant(1.0, 0.0, 3.0).unwrap()));
         let b = solve_in_time_with(&cube(mat), &[], &loading, &ts, &opts).unwrap();
         c.holds(name, flat_history(&a) == flat_history(&b), "");
     }
@@ -445,7 +448,7 @@ fn ch1_constant_histories_give_the_bits_of_adr_0489() {
     let ts = times(20, 0.0125);
     let a = solve_in_time(&stretched(mat.clone()), &[], &ts, &inf()).unwrap();
     let free = cube(mat.clone());
-    let loading = TimeLoading::new().motion(hold(&free, 1.0));
+    let loading = TimeLoading::default().motion(hold(&free, 1.0));
     let b = solve_in_time_with(&free, &[], &loading, &ts, &inf()).unwrap();
     c.holds(
         "CH1 (ii) held strain as a motion history",

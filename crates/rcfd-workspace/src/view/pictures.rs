@@ -157,27 +157,23 @@ fn rake_ends(l: &Layers, axis: usize) -> ([f64; 3], [f64; 3]) {
     (p0, p1)
 }
 
-fn axis_of(p: &Value) -> Option<usize> {
-    p["axis"].as_str().and_then(|a| AXES.iter().position(|x| *x == a))
-}
-
 /// The `derive` arguments of a picture panel (ADR 1070 D2), as the Studio asks for its picture; `None` when the Studio
 /// asks for none (a `cut_surface` with no cut and no arrows).
-pub(super) fn derive_args(p: &Value, l: &Layers) -> Option<Value> {
-    let field = p["field"].clone();
-    match p["picture"].as_str().unwrap_or_default() {
-        "iso" => Some(json!({"kind": "iso", "field": field, "level": p["level"]})),
-        "slice" => Some(json!({
-            "kind": "slice", "field": field, "axis": AXES[axis_of(p).unwrap_or(0)],
-            "at": p["at"].as_f64().unwrap_or(0.0)
+pub(super) fn derive_args(p: &PicturePanel, l: &Layers) -> Option<Value> {
+    let field = &p.field;
+    let at = p.at.unwrap_or(0.0);
+    match p.picture {
+        PictureKind::Iso => Some(json!({"kind": "iso", "field": field, "level": p.level})),
+        PictureKind::Slice => Some(json!({
+            "kind": "slice", "field": field, "axis": AXES[p.axis.map_or(0, |a| a as usize)], "at": at
         })),
-        "cut_surface" => {
-            let vectors = p["vectors"] == json!(true);
+        PictureKind::CutSurface => {
+            let vectors = p.vectors == Some(true);
             let mut a = json!({"kind": "cut_surface", "field": field});
-            if let Some(k) = axis_of(p) {
-                a["axis"] = json!(AXES[k]);
-                a["at"] = json!(f64::from(p["at"].as_f64().unwrap_or(0.0) as f32));
-                a["keep"] = json!(p["keep"].as_str().unwrap_or("below"));
+            if let Some(k) = p.axis {
+                a["axis"] = json!(AXES[k as usize]);
+                a["at"] = json!(f64::from(at as f32));
+                a["keep"] = json!(p.keep.unwrap_or(Keep::Below).name());
             } else if !vectors {
                 return None;
             }
@@ -186,10 +182,10 @@ pub(super) fn derive_args(p: &Value, l: &Layers) -> Option<Value> {
             }
             Some(a)
         }
-        _ => {
-            let axis = axis_of(p).unwrap_or_else(|| start_axis(l));
+        PictureKind::Streamlines => {
+            let axis = p.axis.map_or_else(|| start_axis(l), |a| a as usize);
             let (p0, p1) = rake_ends(l, axis);
-            let n = p["seeds"].as_u64().unwrap_or(SEEDS);
+            let n = p.seeds.unwrap_or(SEEDS);
             Some(json!({
                 "kind": "streamlines", "field": field,
                 "seeds": {"rake": {"p0": p0, "p1": p1, "n": n}},
@@ -201,23 +197,18 @@ pub(super) fn derive_args(p: &Value, l: &Layers) -> Option<Value> {
 
 impl Workspace {
     /// ADR 1070 D2: a `picture` panel, the engine's picture of the run's snapshot drawn over the store's surface.
-    pub(super) fn picture_html(&self, p: &Value) -> Result<PanelOutput, RpcError> {
-        let run = p["run"].as_str().unwrap_or_default().to_string();
-        let field = p["field"].as_str().unwrap_or_default().to_string();
-        let kind = p["picture"].as_str().unwrap_or_default().to_string();
+    pub(super) fn picture_html(&self, p: &PicturePanel) -> Result<PanelOutput, RpcError> {
+        let (run, field, kind) = (&p.run, &p.field, p.picture.name());
         let rel = format!("runs/{run}/fields");
         let tserr = |x: &dyn std::fmt::Display| err(INTERNAL, format!("{rel}: {x}"));
-        let mut r = rcfd_tsstore::Reader::open(&self.project.root().join(&rel)).map_err(|x| tserr(&x))?;
+        let mut r = rcfd_io::tsstore::Reader::open(&self.project.root().join(&rel)).map_err(|x| tserr(&x))?;
         let n = r.snapshots().len();
-        let snap = p["snapshot"]
-            .as_u64()
-            .map(|x| x as usize)
-            .unwrap_or(n.saturating_sub(1));
+        let snap = p.snapshot.map_or(n.saturating_sub(1), |x| x as usize);
         let mesh = r.mesh().map_err(|x| tserr(&x))?;
         let surf = store_surface(&mesh).map_err(|x| err(INTERNAL, x.to_string()))?;
         let layers = mesh_layers(&surf, mesh.n_cells());
         let values: Vec<f32> = r
-            .read_field(snap, &field)
+            .read_field(snap, field)
             .map_err(|x| tserr(&x))?
             .iter()
             .map(|&v| v as f32)
@@ -240,9 +231,9 @@ impl Workspace {
             "<svg class=\"xv-picture\" viewBox=\"0 0 {:.1} {:.1}\" role=\"img\" aria-label=\"{} of {} of {} at snapshot {snap}\">",
             o.width,
             o.height,
-            esc(&kind),
-            esc(&field),
-            esc(&run)
+            esc(kind),
+            esc(field),
+            esc(run)
         );
         for t in 0..surf.n_triangles() {
             let c = [0, 1, 2].map(|k| surf.corner(t, k).map(f64::from));
@@ -331,15 +322,15 @@ impl Workspace {
         Ok(PanelOutput {
             glance: format!(
                 "<div class=\"xv-derived\" data-picture=\"{}\" data-run=\"{}\" data-field=\"{}\" data-snapshot=\"{snap}\"{hooks}>{svg}</div>\n",
-                esc(&kind),
-                esc(&run),
-                esc(&field)
+                esc(kind),
+                esc(run),
+                esc(field)
             ),
             audit_facts: Some(format!(
                 "The {} picture of {} of {} at snapshot {snap}, by derive with {}.",
-                esc(&kind),
-                esc(&field),
-                esc(&run),
+                esc(kind),
+                esc(field),
+                esc(run),
                 esc(&args_text)
             )),
             sources: vec![format!("{rel}/store.rts")],
@@ -348,8 +339,8 @@ impl Workspace {
 
     /// ADR 1070 D3: a `mesh_picture` panel, the mesh of the case `{mesh: {source: "file", file}}` drawn as the `mesh`
     /// arm of a case draws it.
-    pub(super) fn mesh_picture_html(&self, p: &Value) -> Result<PanelOutput, RpcError> {
-        let m = p["mesh"].as_str().unwrap_or_default().replace('\\', "/");
+    pub(super) fn mesh_picture_html(&self, mesh: &str) -> Result<PanelOutput, RpcError> {
+        let m = mesh.replace('\\', "/");
         let case =
             Case::from_json_in(&json!({"mesh": {"source": "file", "file": m}}), self.project.root()).map_err(|d| {
                 err(
@@ -399,16 +390,28 @@ impl Workspace {
     /// ADR 1070 D4: a `field` panel of a case, the `field` panel of the case's newest run, or "no run yet".
     pub(super) fn case_field_html(
         &self,
-        p: &Value,
+        kase: &str,
+        field: &str,
         i: usize,
         runs: &[Value],
         settings: &[Value],
     ) -> Result<PanelOutput, RpcError> {
-        let kase = p["case"].as_str().unwrap_or_default().replace('\\', "/");
+        let kase = kase.replace('\\', "/");
         match followed_run(runs, &kase) {
             Some(run) => {
                 let inner =
-                    self.panel_html(&json!({"kind": "field", "run": run, "field": p["field"]}), i, runs, settings)?;
+                    self.panel_html(
+                    &ViewPanel::Field {
+                        title: None,
+                        run: Some(run.clone()),
+                        case: None,
+                        field: field.to_string(),
+                        snapshot: None,
+                    },
+                    i,
+                    runs,
+                    settings,
+                )?;
                 Ok(PanelOutput {
                     glance: format!(
                         "<div class=\"xv-follow\" data-case=\"{}\" data-follow-run=\"{}\">{}</div>\n",
@@ -495,7 +498,7 @@ mod tests {
     }
 
     fn layers_of(ws: &Workspace, run: &str) -> Layers {
-        let mut r = rcfd_tsstore::Reader::open(&ws.project.root().join(format!("runs/{run}/fields"))).unwrap();
+        let mut r = rcfd_io::tsstore::Reader::open(&ws.project.root().join(format!("runs/{run}/fields"))).unwrap();
         let mesh = r.mesh().unwrap();
         mesh_layers(&store_surface(&mesh).unwrap(), mesh.n_cells())
     }
@@ -504,15 +507,17 @@ mod tests {
     #[test]
     fn u1_f1006_picture_panels_are_drawn() {
         let (dir, ws) = f1006_project("u1");
-        let y = view_y();
+        let panels = parse_view(&view_y()).unwrap().panels.unwrap();
         let mut got = Vec::new();
         for i in [0usize, 1, 2, 3, 7] {
-            let p = &y["panels"][i];
-            let run = p["run"].as_str().unwrap();
+            let ViewPanel::Picture(p) = &panels[i] else {
+                panic!("panel {i} is a picture panel")
+            };
+            let run = p.run.as_str();
             let out = ws.picture_html(p).unwrap();
             let mut a = derive_args(p, &layers_of(&ws, run)).unwrap();
             a["snapshot"] = json!(
-                rcfd_tsstore::Reader::open(&dir.join(format!("runs/{run}/fields")))
+                rcfd_io::tsstore::Reader::open(&dir.join(format!("runs/{run}/fields")))
                     .unwrap()
                     .snapshots()
                     .len()
@@ -569,7 +574,7 @@ mod tests {
     #[test]
     fn u2_f1006_a_mesh_picture_is_drawn() {
         let (dir, ws) = f1006_project("u2");
-        let out = ws.mesh_picture_html(&view_y()["panels"][4]).unwrap();
+        let out = ws.mesh_picture_html("meshes/hex.msh").unwrap();
         let case = Case::from_json_in(&json!({"mesh": {"source": "file", "file": "meshes/hex.msh"}}), &dir).unwrap();
         let (mesh, _) = ws.build_case_mesh("meshes/hex.msh", &case).unwrap();
         let n = store_surface(&mesh).unwrap().n_triangles();
@@ -596,21 +601,20 @@ mod tests {
         let mut got = Vec::new();
         for i in [5usize, 6] {
             let p = &y["panels"][i];
-            let out = ws.case_field_html(p, i, &runs, &[]).unwrap();
-            let want = followed_run(&runs, p["case"].as_str().unwrap()).unwrap();
-            let inner = ws
-                .panel_html(&json!({"kind": "field", "run": want, "field": "p"}), i, &runs, &[])
-                .unwrap();
+            let kase = p["case"].as_str().unwrap();
+            let out = ws.case_field_html(kase, "p", i, &runs, &[]).unwrap();
+            let want = followed_run(&runs, kase).unwrap();
+            let field = ViewPanel::Field {
+                title: None,
+                run: Some(want.clone()),
+                case: None,
+                field: "p".into(),
+                snapshot: None,
+            };
+            let inner = ws.panel_html(&field, i, &runs, &[]).unwrap();
             got.push((i, out.glance, want, inner.glance));
         }
-        let none = ws
-            .case_field_html(
-                &json!({"kind": "field", "case": "cases/norun.toml", "field": "p"}),
-                8,
-                &runs,
-                &[],
-            )
-            .unwrap();
+        let none = ws.case_field_html("cases/norun.toml", "p", 8, &runs, &[]).unwrap();
         let _ = std::fs::remove_dir_all(&dir);
         for (i, g, want, inner) in &got {
             eprintln!(

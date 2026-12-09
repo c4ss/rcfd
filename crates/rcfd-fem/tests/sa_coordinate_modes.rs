@@ -4,12 +4,12 @@
 //! Model S: the clamped Hex8 cube `cube(11, 7850)` of `sa_supernodal_modes.rs` (4 752 unknowns); model R: S with a rigid set
 //! on `xmax` (the transformation path); the heavy cube C `cube(32, 7850)` (104 544 unknowns).
 
-use rcfd_fem::assemble::stiffness_with;
+use rcfd_fem::assemble::stiffness;
 use rcfd_fem::buckling::{factors, BucklingOptions, BucklingResult};
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::constraint::{prescribed_equations, reduce};
 use rcfd_fem::geometric::{geometric_stiffness, Prestress};
-use rcfd_fem::mass::consistent_with;
+use rcfd_fem::mass::consistent;
 use rcfd_fem::modal::{modal_analysis, ModalOptions, ModalResult};
 use rcfd_fem::{Constraint, FemError, Load, Material, SolidModel};
 use rcfd_linalg::eigen::{
@@ -130,13 +130,13 @@ fn e2_buckling_coordinates_against_levels_and_n2() {
 fn e3_the_points_passed_are_those_of_the_free_unknowns() {
     let s = model_s();
     let fixed = prescribed_equations(&s, &[]).unwrap();
-    let k = stiffness_with(&s, None).unwrap();
+    let k = stiffness(&s, None).unwrap();
     let zero = vec![0.0; k.n];
     let kr = reduce(&k, &zero, &fixed).unwrap();
     let free = kr.free().to_vec();
     let points = free_points(&s, &free);
     // modal
-    let m = consistent_with(&s, None).unwrap();
+    let m = consistent(&s, None).unwrap();
     let mr = reduce(&m, &zero, &fixed).unwrap();
     let opts = SubspaceOptions {
         shift: Shift::Value(0.0),
@@ -257,7 +257,7 @@ fn h1_heavy_coordinate_order_on_the_large_cube() {
     drop(c);
     // the counts of the factor of K_FF (symbolic) by the two orders
     let fixed = prescribed_equations(&model, &[]).unwrap();
-    let k = stiffness_with(&model, None).unwrap();
+    let k = stiffness(&model, None).unwrap();
     let zero = vec![0.0; k.n];
     let sys = reduce(&k, &zero, &fixed).unwrap();
     drop(k);

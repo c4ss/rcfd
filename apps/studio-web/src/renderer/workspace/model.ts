@@ -1,7 +1,7 @@
-// What the run workspace shows (F-810), as pure functions of the engine's answers, so the unit tests check them without
+// What the run workspace shows, as pure functions of the engine's answers, so the unit tests check them without
 // a window: the positions the scrubber stops at (the store's snapshots, or the residual samples of a run without
 // fields), the shared axis, the run bands of DESIGN.md (segments by phase, the end's pictogram and word) and the value of
-// a series at a step. Every number is the engine's; nothing is interpolated or smoothed (G3).
+// a series at a step. Every number is the engine's; nothing is interpolated or smoothed.
 import type { StoreInfo } from '../../shared/data.js';
 import type { RunSeries, RunSeriesEntry } from '../../shared/run.js';
 import { linearAxis, type Axis } from '../plots/range.js';
@@ -25,7 +25,7 @@ export function simulatedTime(time: number, steady: boolean | null): number | nu
 }
 
 /** The series whose steps stand for the run when it saved no fields: the first residual, else the first series. */
-export function stepSeries(series: RunSeries | null): RunSeriesEntry | null {
+function stepSeries(series: RunSeries | null): RunSeriesEntry | null {
   if (!series) return null;
   return series.series.find((s) => s.kind === 'residual') ?? series.series[0] ?? null;
 }
@@ -44,14 +44,15 @@ export function positionsOf(store: StoreInfo | null, series: RunSeries | null, s
 /** The index of the stop nearest `step` (the first of two equally near); -1 when there are none. */
 export function nearestPosition(positions: readonly Position[], step: number): number {
   if (positions.length === 0) return -1;
+  const stepAt = (i: number) => positions[i]?.step ?? 0;
   let lo = 0;
   let hi = positions.length - 1;
   while (lo < hi) {
     const mid = (lo + hi) >>> 1;
-    if (positions[mid]!.step < step) lo = mid + 1;
+    if (stepAt(mid) < step) lo = mid + 1;
     else hi = mid;
   }
-  if (lo > 0 && Math.abs(positions[lo - 1]!.step - step) <= Math.abs(positions[lo]!.step - step)) return lo - 1;
+  if (lo > 0 && Math.abs(stepAt(lo - 1) - step) <= Math.abs(stepAt(lo) - step)) return lo - 1;
   return lo;
 }
 
@@ -61,21 +62,21 @@ export function sampleAt(x: readonly number[], y: readonly number[], step: numbe
   let hi = x.length;
   while (lo < hi) {
     const mid = (lo + hi) >>> 1;
-    if (x[mid]! < step) lo = mid + 1;
+    if ((x[mid] ?? 0) < step) lo = mid + 1;
     else hi = mid;
   }
-  return lo < x.length && x[lo] === step ? y[lo]! : null;
+  return x[lo] === step ? (y[lo] ?? null) : null;
 }
 
 /**
- * Play's pace (ADR 0801 Addendum 22, the maintainer's choice of 2026-11-17): at 1x one stored snapshot per wall-clock
+ * Play's pace: at 1x one stored snapshot per wall-clock
  * second. The alternative offered was one second of simulated time per second. A run without fields steps through its
  * residual samples every PLAY_SAMPLE_MS at 1x, as before.
  */
 export const PLAY_SNAPSHOT_MS = 1000;
 export const PLAY_SAMPLE_MS = 150;
 
-/** The Play speeds of the menu beside Play (the maintainer, 2026-11-17); 1 is the default. */
+/** The Play speeds of the menu beside Play; 1 is the default. */
 export const PLAY_SPEEDS = [0.25, 0.5, 1, 2, 4] as const;
 export type PlaySpeed = (typeof PLAY_SPEEDS)[number];
 
@@ -100,8 +101,7 @@ export function playWait(snapshot: boolean, sinceMs: number, reduceMotion: boole
 
 /** The last step a run reached, as the runner recorded it (status.json), and its stored or sampled steps. */
 export function lastStep(row: Pick<RunRow, 'step'>, positions: readonly Position[]): number {
-  const p = positions.length > 0 ? positions[positions.length - 1]!.step : 0;
-  return Math.max(row.step, p);
+  return Math.max(row.step, positions.at(-1)?.step ?? 0);
 }
 
 /** The shared axis of the time panel: steps from 0 to past the furthest step of any run, on a 1-2-5 grid. */
@@ -118,13 +118,13 @@ export function liveRun(rows: readonly Pick<RunRow, 'id' | 'state' | 'created'>[
   const running = rows.filter((r) => r.state === 'running');
   if (running.length === 0) return null;
   if (selected !== null && running.some((r) => r.id === selected)) return selected;
-  return [...running].sort((a, b) => (a.created < b.created ? 1 : a.created > b.created ? -1 : 0))[0]!.id;
+  return [...running].sort((a, b) => (a.created < b.created ? 1 : a.created > b.created ? -1 : 0))[0]?.id ?? null;
 }
 
-export type SegmentKind = 'iterating' | 'converged' | 'live' | 'failed' | 'queued' | 'pending';
+type SegmentKind = 'iterating' | 'converged' | 'live' | 'failed' | 'queued' | 'pending';
 
 /** A part of a band on the shared axis (steps). A `cap` is the end mark of a phase: drawn a fixed width inside `to`. */
-export interface Segment {
+interface Segment {
   readonly kind: SegmentKind;
   readonly from: number;
   readonly to: number;
@@ -187,16 +187,16 @@ export function flagText(p: Position): string {
 
 /** The snapshot counter: "snapshot 3 of 20", or for a run without fields "sample 3 of 158 · no field saved". */
 export function counterText(index: number, positions: readonly Position[], running: boolean): string {
-  if (positions.length === 0) return running ? 'nothing computed yet' : 'no snapshot and no sample';
-  const p = positions[index]!;
+  const p = positions[index];
+  if (!p) return running ? 'nothing computed yet' : 'no snapshot and no sample';
   const so = running ? ' computed so far' : '';
   return p.snapshot !== null ? `snapshot ${p.snapshot + 1} of ${positions.length}${so}` : `sample ${index + 1} of ${positions.length}${so} · no field saved`;
 }
 
 /** The text a screen reader reads for the scrubber's value. */
 export function valueText(index: number, positions: readonly Position[], running: boolean): string {
-  if (positions.length === 0) return counterText(index, positions, running);
-  return `${counterText(index, positions, running)}, ${flagText(positions[index]!)}`;
+  const p = positions[index];
+  return p ? `${counterText(index, positions, running)}, ${flagText(p)}` : counterText(index, positions, running);
 }
 
 /** A store field to show first: p when the store has it as a cell field, else its first cell field. */

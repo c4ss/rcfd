@@ -1,7 +1,7 @@
 //! ADR 1007 (F-1032): the project tool `validate_case`. V1 a read tool; V2 the resolved spec and its sources; V3 the
 //! existing checks coded and located; V4 a missing region with the valid names and the nearest three; V5 regions no
 //! feature names, dimension mismatches and pairs that do not overlap; V6 the seeded broken cases of the evaluation set;
-//! V7 the shipped examples against `rcfd validate`; V8 the F-240 mesh context gains the region names only; V9 nothing is
+//! V7 the shipped examples against `rcfd validate`; V9 nothing is
 //! written; V10 pages under the budget. Every case is called once (the calls are made once and shared by the tests).
 
 mod common;
@@ -154,7 +154,7 @@ fn run() -> &'static Run {
     static RUN: OnceLock<Run> = OnceLock::new();
     RUN.get_or_init(|| {
         let dir = scratch("f1032").join("proj");
-        rcfd_project::Project::create(&dir, "f1032", "test").unwrap();
+        rcfd_workspace::project::Project::create(&dir, "f1032", "test").unwrap();
         let roles = here().join("../rcfd-io/tests/data/region_roles");
         let meshes = dir.join("meshes");
         std::fs::create_dir_all(&meshes).unwrap();
@@ -297,10 +297,10 @@ fn resolved(a: &Answer) -> Option<(BTreeMap<String, Value>, DefaultOf)> {
         ))
     } else {
         let c = Case::load(&a.file).ok()?;
-        flatten(&c.tree.to_json(), "", &mut leaves);
+        flatten(&c.tree().to_json(), "", &mut leaves);
         Some((
             leaves,
-            Box::new(move |p| c.tree.schema_at(p).ok().map(|s| s.default_value())),
+            Box::new(move |p| c.tree().schema_at(p).ok().map(|s| s.default_value())),
         ))
     }
 }
@@ -541,7 +541,7 @@ fn v3_existing_checks_are_coded_and_located_known_miss() {
         if let Some((case, mesh)) = flow_mesh(a) {
             with_mesh += 1;
             let q = rcfd_mesh::quality::check_mesh(&mesh);
-            let expected: Vec<Value> = rcfd_api::rules::check_case(&case, Some(&rcfd_api::rules::mesh_context(&q)))
+            let expected: Vec<Value> = rcfd_api::rules::check_case(&case, Some(&q))
                 .iter()
                 .map(|r| json!([r.id, r.severity.name(), r.path, r.message]))
                 .collect();
@@ -721,45 +721,6 @@ fn v7_shipped_examples_raise_no_error_rcfd_validate_does_not() {
         verdict(extra.is_empty())
     );
     assert!(r.examples.len() == 13 && extra.is_empty());
-}
-
-/// V8: the new context is the old one with `regions` added, and the rules give the same diagnostics on both.
-#[test]
-fn v8_the_mesh_context_gains_region_names_only() {
-    let mut diffs = Vec::new();
-    let mut n = 0;
-    for a in all_answers() {
-        let Some((case, mesh)) = flow_mesh(a) else { continue };
-        n += 1;
-        let q = rcfd_mesh::quality::check_mesh(&mesh);
-        let old = rcfd_api::rules::mesh_context(&q);
-        let new = rcfd_api::rules::mesh_context_regions(&q, &mesh);
-        let mut stripped = new.clone();
-        let regions = stripped.as_object_mut().and_then(|o| o.remove("regions"));
-        let names = json!({
-            "patches": mesh.patches().iter().map(|p| p.name.clone()).collect::<Vec<_>>(),
-            "cell_zones": mesh.cell_zones().iter().map(|z| z.name.clone()).collect::<Vec<_>>(),
-            "face_zones": mesh.face_zones().iter().map(|z| z.name.clone()).collect::<Vec<_>>(),
-        });
-        if old.get("regions").is_some() || stripped != old || regions != Some(names) {
-            diffs.push(format!("{}: context", a.name));
-        }
-        let settings = case.tree.to_json();
-        let set = rcfd_api::rules::RuleSet::builtin();
-        let (d_old, d_new) = (
-            rcfd_api::rules::to_json(&set.evaluate(&settings, Some(&old))),
-            rcfd_api::rules::to_json(&set.evaluate(&settings, Some(&new))),
-        );
-        if d_old != d_new {
-            diffs.push(format!("{}: rules {d_old} against {d_new}", a.name));
-        }
-    }
-    println!(
-        "V8: {n} cases with a mesh; differences {} {diffs:?}: {}",
-        diffs.len(),
-        verdict(diffs.is_empty())
-    );
-    assert!(n > 0 && diffs.is_empty());
 }
 
 /// V9: the project's files are unchanged by every call, the refused one included.

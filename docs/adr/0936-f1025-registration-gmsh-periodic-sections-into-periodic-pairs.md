@@ -8,7 +8,7 @@ at the end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1025-gmsh-periodic-import.md` ([the brief](briefs/f1025-gmsh-periodic-import.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f1025-gmsh-periodic-import`, at
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f1025-gmsh-periodic-import`, at
 the brief's commit e2943556 (equal to `origin/main` when this was written). Scratch folder
 `E:/projects/cfd/w49i-work/f1025-gmsh-periodic-import-scratch`. Parent: the scoping
 [ADR 0932](0932-scoping-proposal-named-mesh-regions-and-region-setup-from-the-mcp-server.md) (key `gmsh-periodic-import`).
@@ -45,7 +45,7 @@ matched by the shift of the patches' mean face centres, a rotation pair by the p
 `crates/rcfd-mesh/src/gen.rs` lines 305 to 316 (a translational pair is set from both sides); the callers of the reader
 (`crates/rcfd-api/src/sim.rs:706`, `crates/rcfd-cli/src/main.rs:818`, `crates/rcfd-workspace/src/meshes.rs:409`);
 `crates/rcfd-io/tests/gmsh_samples.rs` lines 1 to 60 and `scripts/gen_gmsh_samples.py`; the
-[tolerance table](../process/tolerances.md); ADR 0930 for the form; the registration lint of `scripts/process_report.py`
+tolerance table; ADR 0930 for the form; the registration lint of `scripts/process_report.py`
 (`checks_table`, `sec_r`). A search of the repository for `$Periodic` in `.msh`, `.rs`, `.py` and `.md` files found it in
 no sample and no code, only in ADR 0932, the brief and `docs/ROADMAP.md`: no existing sample or case carries the section.
 

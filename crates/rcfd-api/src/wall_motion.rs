@@ -61,7 +61,7 @@ pub fn maxwell_slip_length(specularity: f64, mean_free_path: f64) -> Option<f64>
 
 /// Boundary condition of one `moving_wall`, `shear`, `partial_slip` or `marangoni` entry. `mu` is the dynamic
 /// viscosity `rho nu` used to turn a traction into a velocity gradient.
-pub fn build(case: &Case, geom: &FvGeometry, patch: &str, b: &str, mu: f64) -> Result<Box<dyn Bc>, Vec<Diagnostic>> {
+pub fn build(case: &Case, geom: &FvGeometry, patch: &str, b: &str, mu: f64) -> Result<Bc, Vec<Diagnostic>> {
     let kind = get_s(case, &format!("{b}.velocity"));
     let mut uw = wall_velocity(case, geom, patch, b)?;
     let faces: Vec<usize> = geom.mesh.patch(patch).map(|p| p.faces().collect()).unwrap_or_default();
@@ -91,7 +91,7 @@ pub fn build(case: &Case, geom: &FvGeometry, patch: &str, b: &str, mu: f64) -> R
         }
     }
     match kind.as_str() {
-        "moving_wall" => Ok(Box::new(FixedValue(Profile::PerFace(uw)))),
+        "moving_wall" => Ok(FixedValue(Profile::PerFace(uw)).into()),
         "shear" => {
             if mu <= 0.0 {
                 return Err(diag(
@@ -100,11 +100,12 @@ pub fn build(case: &Case, geom: &FvGeometry, patch: &str, b: &str, mu: f64) -> R
                 ));
             }
             let tau = get_v(case, &format!("{b}.shear_stress"), [0.0; 3]);
-            Ok(Box::new(SlipWall {
+            Ok(SlipWall {
                 law: SlipLaw::Shear,
                 wall_velocity: Profile::Uniform([0.0; 3]),
                 stress: Profile::Uniform(vec3::scale(tau, 1.0 / mu)),
-            }))
+            }
+            .into())
         }
         "partial_slip" => {
             let (l0, s, lambda) = (
@@ -128,11 +129,12 @@ pub fn build(case: &Case, geom: &FvGeometry, patch: &str, b: &str, mu: f64) -> R
             } else {
                 l0
             };
-            Ok(Box::new(SlipWall {
+            Ok(SlipWall {
                 law: SlipLaw::Navier(l),
                 wall_velocity: Profile::PerFace(uw),
                 stress: Profile::Uniform([0.0; 3]),
-            }))
+            }
+            .into())
         }
         "marangoni" => {
             if !get_b(case, "energy.enabled") {
@@ -148,11 +150,12 @@ pub fn build(case: &Case, geom: &FvGeometry, patch: &str, b: &str, mu: f64) -> R
                 ));
             }
             // the stress follows the temperature field; it starts at zero and is refreshed every iteration or step
-            Ok(Box::new(SlipWall {
+            Ok(SlipWall {
                 law: SlipLaw::Shear,
                 wall_velocity: Profile::Uniform([0.0; 3]),
                 stress: Profile::Uniform([0.0; 3]),
-            }))
+            }
+            .into())
         }
         other => Err(diag(
             &format!("{b}.velocity"),
@@ -179,10 +182,11 @@ pub fn marangoni_stress(geom: &FvGeometry, patch: &str, grad_t: &[Vec3], coeffic
 }
 
 /// The boundary condition carrying a refreshed thermocapillary stress.
-pub fn marangoni_bc(stress: Profile) -> Box<dyn Bc> {
-    Box::new(SlipWall {
+pub fn marangoni_bc(stress: Profile) -> Bc {
+    SlipWall {
         law: SlipLaw::Shear,
         wall_velocity: Profile::Uniform([0.0; 3]),
         stress,
-    })
+    }
+    .into()
 }

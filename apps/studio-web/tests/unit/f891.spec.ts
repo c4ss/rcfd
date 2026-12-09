@@ -1,4 +1,4 @@
-// F-891, ADR 0788 (check U1): what the runner-budgets panel does with a change-feed entry about its file, without a
+// (check U1): what the runner-budgets panel does with a change-feed entry about its file, without a
 // window. An entry is a reason to look at the file, not a change: the journal line of this window's own write gives one
 // too, up to a feed poll later. The panel acts only when the file read has another hash than the file it holds, and it
 // calls values typed only when a field differs from the value read (src/renderer/runs/budgetsFeed.ts).

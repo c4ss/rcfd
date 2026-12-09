@@ -1,8 +1,8 @@
-//! Interfacial mass-transfer closures (F-226, ADR 0040): evaporation-condensation (temperature driven Lee form, kinetic
+//! Interfacial mass-transfer closures: evaporation-condensation (temperature driven Lee form, kinetic
 //! Hertz-Knudsen-Schrage, pressure driven bubble-dynamics form), species equilibrium transfer (Raoult, Henry with van 't Hoff
 //! temperature dependence) and Nusselt-film wall condensation.
 //!
-//! Library only: the multiphase host (F-055, F-127) does not exist yet. Every closure is a per-cell evaluator that takes phase
+//! Library only: the multiphase host does not exist yet. Every closure is a per-cell evaluator that takes phase
 //! fractions, temperatures and pressures as inputs. Sign convention: `mdot` (kg/(m^3 s)) is positive for evaporation
 //! (liquid to vapour); a [`PhaseSource`] carries `liquid = -mdot`, `vapour = +mdot`, `energy = -mdot h_fg`.
 

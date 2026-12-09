@@ -6,7 +6,7 @@ Before this text no library code, test, harness or solver run of this work was w
 of this page. Results go in addenda at the end; nothing above them is changed after a run.
 
 It answers the brief [`docs/adr/briefs/f885-two-outer-modes.md`](briefs/f885-two-outer-modes.md) and follows
-[`docs/process/agent-rules.md`](../process/agent-rules.md), version 5. A further registration of F-885 under rule 13 (a
+`docs/process/agent-rules.md`, version 5. A further registration of F-885 under rule 13 (a
 diagnosis of the miss of check H in [ADR 0811](0811-f885-registration-a-face-flux-independent-of-alpha-u-then-check-h.md)),
 taken as option (a) of question 1 of [ADR 0815](0815-f885-registration-the-fans-outer-stall-by-controls.md) by the lead's
 decision of 2026-11-26. Branch `f885-two-outer-modes` from main d8b506d8; scratch `w49i-work/f885-two-outer-modes-scratch`.

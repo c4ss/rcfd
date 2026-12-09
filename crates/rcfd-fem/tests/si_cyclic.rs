@@ -1,11 +1,13 @@
 //! F-394 (ADR 0386): cyclic symmetry, one sector of a rotor for statics and for modal analysis by harmonic index. Checks E1
 //! to E6, C1 to C3, S1, S2, X1 and the negative controls R1 to R6 of the registration.
 
+mod common;
+use common::{dot, inf, mv};
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::assemble::stiffness;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::constraint::{prescribed_equations, Prescribed};
-use rcfd_fem::cyclic::{self, boundary, full_rotor, modal_analysis_harmonic, HarmonicModes};
+use rcfd_fem::cyclic::{boundary, full_rotor, modal_analysis_harmonic, HarmonicModes};
 use rcfd_fem::hex20::upgrade_to_hex20_mapped;
 use rcfd_fem::mass::consistent;
 use rcfd_fem::modal::{modal_analysis, ModalOptions};
@@ -13,7 +15,6 @@ use rcfd_fem::mpc;
 use rcfd_fem::solve::{solve_static, StaticOptions};
 use rcfd_fem::{Constraint, FaceRef, FemError, Load, Material, SolidMesh, SolidModel};
 use rcfd_linalg::eigen::ResidualTest;
-use rcfd_linalg::CsrMatrix;
 use std::f64::consts::PI;
 
 const E: f64 = 2.0e11;
@@ -112,20 +113,6 @@ fn clamp(m: &mut SolidModel, set: &str) {
 
 fn cyclic_of(sectors: usize) -> Constraint {
     Constraint::cyclic("ymin", "ymax", AXIS, [0.0; 3], sectors)
-}
-
-fn mv(m: &CsrMatrix, x: &[f64]) -> Vec<f64> {
-    let mut y = vec![0.0; m.n];
-    m.matvec(x, &mut y);
-    y
-}
-
-fn dot(a: &[f64], b: &[f64]) -> f64 {
-    a.iter().zip(b).map(|(x, y)| x * y).sum()
-}
-
-fn inf(v: &[f64]) -> f64 {
-    v.iter().fold(0.0f64, |m, x| m.max(x.abs()))
 }
 
 fn invalid(r: Result<impl std::fmt::Debug, FemError>, what: &str) -> (&'static str, String) {
@@ -270,8 +257,8 @@ fn equivalence(name: &str, e_id: &str, model: &SolidModel, nu: f64, clamp_set: &
     // E4, E5: the expanded modes.
     let sdofs = model.dof_map();
     let fdofs = full.dof_map();
-    let k = stiffness(&full).unwrap();
-    let m = consistent(&full).unwrap();
+    let k = stiffness(&full, None).unwrap();
+    let m = consistent(&full, None).unwrap();
     let fixed = prescribed_equations(&full, &[]).unwrap();
     let mut free = vec![true; fdofs.n_equations()];
     for &(e, _) in &fixed {
@@ -334,7 +321,7 @@ fn c1_to_c3_thin_ring_in_plane_bending() {
     let mut ch = Checks::new();
     let mut rf = model_on(polar_sector(R - T / 2.0, T, -W / 2.0, W, alpha_of(N), [1, 6, 1]), 0.0);
     rf.add_constraint(cyclic_of(N)).unwrap();
-    let m = consistent(&rf).unwrap();
+    let m = consistent(&rf, None).unwrap();
     let dofs = rf.dof_map();
     let opts = ModalOptions::new(2)
         .residual_test(ResidualTest::Backward)
@@ -464,11 +451,6 @@ fn s1_s2_spinning_disc() {
 #[test]
 fn x1_landed_and_dispatched() {
     let mut ch = Checks::new();
-    ch.holds(
-        "X1 PENDING",
-        cyclic::PENDING.is_none(),
-        &format!("{:?}", cyclic::PENDING),
-    );
     ch.holds(
         "X1 dispatch",
         mpc::uses_transformation(&rs_sector()),

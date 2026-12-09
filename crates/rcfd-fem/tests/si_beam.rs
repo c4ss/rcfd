@@ -1,6 +1,8 @@
 //! F-391 (ADR 0417): six unknowns per node and the two-node Timoshenko beam Beam2. Checks D1, C1 to C9, R1, A1, A2, F1 to
 //! F4, S1, K1, K2, M1 and the negative controls N1 to N4 of the registration (B1 to B3 are the existing tests).
 
+mod common;
+use common::{steel, sub};
 use rcfd_core::vec3::{cross, dot, norm, Vec3};
 use rcfd_fem::assemble::stiffness;
 use rcfd_fem::beam::{self, SectionForces};
@@ -82,10 +84,6 @@ fn scale(a: f64, v: Vec3) -> Vec3 {
 
 fn add(a: Vec3, b: Vec3) -> Vec3 {
     [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
-}
-
-fn sub(a: Vec3, b: Vec3) -> Vec3 {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 }
 
 fn max_abs(v: impl IntoIterator<Item = f64>) -> f64 {
@@ -354,7 +352,7 @@ fn k1_k2_m1_element_matrices() {
     c.at_most("K2 max |K r| / (max |K| max |r|)", worst, 1e-12);
     // M1: mass properties of the seeded element.
     let model = beam_model(vec![x0, x1], &[[0, 1]], s, v, mat);
-    let m = consistent(&model).unwrap();
+    let m = consistent(&model, None).unwrap();
     let p = mass_properties(&model, &m).unwrap();
     let mass = RHO * s.area() * L1;
     c.at_most("M1 mass", rel(p.mass, mass), 1e-12);
@@ -692,10 +690,6 @@ fn f2_f3_f4_n1_pinned_pinned_frequencies() {
 
 // ------------------------------------------------------------------------------------------------- S1, N2, N3
 
-fn steel() -> Material {
-    Material::isotropic_elastic(2.0e11, 0.3, 7850.0, 0.0).unwrap()
-}
-
 /// A Hex8 box `[2, 1, 1]` with a beam block from `p` to `q` (positions; a position not on the box adds a node).
 fn box_with_beam(p: Vec3, q: Vec3) -> (SolidModel, Vec<usize>) {
     let hex = hex_box([0.0; 3], [2.0, 1.0, 1.0], [2, 1, 1]).unwrap();
@@ -759,7 +753,7 @@ fn s1_beam_node_shared_with_a_solid_is_refused() {
             names_node(&rm, node),
             &format!("node {node}"),
         );
-        let rk = stiffness(&m);
+        let rk = stiffness(&m, None);
         c.holds(
             &format!("S1 {name}: stiffness"),
             names_node(&rk, node),

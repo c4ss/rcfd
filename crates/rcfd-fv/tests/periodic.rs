@@ -14,7 +14,7 @@ fn channel_solver(ny: usize, nu: f64) -> SimpleSolver {
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
     for w in ["ymin", "ymax"] {
-        u.set_bc(&geom, w, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, w, FixedValue::vector([0.0; 3])).unwrap();
     }
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut s = SimpleSettings::new(nu, Coupling::Simplec);
@@ -96,9 +96,9 @@ fn rotating_solver(mesh: rcfd_mesh::Mesh, inner: &str, outer: &str, omega: f64) 
         .faces()
         .map(|f| [-omega * cf[f][1], omega * cf[f][0], 0.0])
         .collect();
-    u.set_bc(&geom, inner, Box::new(FixedValue(rcfd_fv::Profile::PerFace(wall))))
+    u.set_bc(&geom, inner, FixedValue(rcfd_fv::Profile::PerFace(wall)))
         .unwrap();
-    u.set_bc(&geom, outer, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+    u.set_bc(&geom, outer, FixedValue::vector([0.0; 3])).unwrap();
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut s = SimpleSettings::new(0.1, Coupling::Simplec);
     s.alpha_u = 0.8;

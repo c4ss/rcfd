@@ -11,7 +11,7 @@
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_fv::bc::FixedValue;
 use rcfd_fv::convection::ConvScheme;
-use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
+use rcfd_fv::pimple::{Algorithm, CoupledNonOrthMode, PimpleSettings, PimpleSolver};
 use rcfd_fv::pressure::{divergence, CoupledNonOrth};
 use rcfd_fv::simple::BodyForce;
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
@@ -152,16 +152,19 @@ enum Mode {
 fn settings(mode: Mode, passes: usize) -> PimpleSettings {
     let mut s = PimpleSettings::piso(NU);
     s.convection = ConvScheme::Central;
-    s.n_outer = 1;
+    set_n_outer(&mut s, 1);
     s.n_correctors = 2;
     s.non_orth_correctors = passes;
     s.momentum_solver = TIGHT;
     s.pressure_solver = TIGHT;
     s.ddt_correction = false;
     s.coupled_body_pair_mean = true;
-    s.rotational_periodic_implicit = true;
-    s.coupled_non_orth = matches!(mode, Mode::F | Mode::M);
-    s.coupled_non_orth_without_pressure = matches!(mode, Mode::M | Mode::X);
+    s.coupled.rotational_implicit = true;
+    s.coupled.non_orth = coupled_non_orth_mode(matches!(mode, Mode::F | Mode::M), false);
+    s.coupled.non_orth = coupled_non_orth_mode(
+        s.coupled.non_orth != CoupledNonOrthMode::Off,
+        matches!(mode, Mode::M | Mode::X),
+    );
     s
 }
 
@@ -177,7 +180,7 @@ fn walls(g: &FvGeometry) -> [&'static str; 2] {
 fn fields(g: &FvGeometry) -> (VectorField, ScalarField) {
     let mut u = VectorField::uniform("U", g, [0.0; 3]);
     for w in walls(g) {
-        u.set_bc(g, w, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(g, w, FixedValue::vector([0.0; 3])).unwrap();
     }
     (u, ScalarField::from_fn("p", g, phi))
 }
@@ -626,4 +629,23 @@ fn h1_h3_wrap_faces_are_the_annulus_faces_and_the_rotation_matters() {
         ),
     );
     assert!(fails.is_empty(), "{fails:?}");
+}
+
+/// `n` outer iterations per step with the relaxation of the settings (`n = 1` is the PISO step).
+fn set_n_outer(s: &mut PimpleSettings, n: usize) {
+    let (alpha_u, alpha_p) = s.algorithm.relaxation();
+    s.algorithm = Algorithm::Pimple {
+        n_outer: n,
+        alpha_u,
+        alpha_p,
+    };
+}
+
+/// The coupled faces' non-orthogonal correction: off, or on with or without its pressure part.
+fn coupled_non_orth_mode(on: bool, without_pressure: bool) -> CoupledNonOrthMode {
+    match (on, without_pressure) {
+        (false, _) => CoupledNonOrthMode::Off,
+        (true, false) => CoupledNonOrthMode::Full,
+        (true, true) => CoupledNonOrthMode::WithoutPressure,
+    }
 }

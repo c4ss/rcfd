@@ -1,5 +1,5 @@
 //! Rotor tonal noise: Gutin-type steady-loading harmonics of a rotating compact force (closed form) and the Bessel
-//! functions it needs (ADR 0066, derivation in `docs/acoustics.md`).
+//! functions it needs (derivation in `docs/acoustics.md`).
 //!
 //! The formula is derived from the far field of a moving point force, not copied from Gutin (1936) or Lowson (1965),
 //! whose papers were not read. It is an independent check of the time-domain FW-H code, not a design tool by itself.
@@ -18,6 +18,10 @@ impl std::error::Error for RotorError {}
 
 /// Bessel function of the first kind `J_n(x)` for integer `n >= 0` and `0 <= x <= 1000`, by Miller's backward
 /// recurrence normalised with `J_0 + 2 sum J_{2k} = 1` (stable for `n > x`, where forward recurrence is not).
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn bessel_j(n: usize, x: f64) -> Result<f64, RotorError> {
     if !x.is_finite() || !(0.0..=1000.0).contains(&x) {
         return Err(RotorError(format!("x: must be finite and in [0, 1000] (got {x})")));
@@ -57,7 +61,7 @@ pub fn bessel_j(n: usize, x: f64) -> Result<f64, RotorError> {
     Ok(result / norm)
 }
 
-/// Geometry and loading of a rotor for the Gutin-type formula. Conventions (ADR 0066): `theta` is measured from the
+/// Geometry and loading of a rotor for the Gutin-type formula. Conventions: `theta` is measured from the
 /// rotor axis towards the direction in which the thrust force acts on the fluid; `thrust` is the total axial force on
 /// the fluid, `torque` the magnitude of the total torque, i.e. the total tangential force on the fluid (in the direction
 /// of rotation) times `r_tip`; the loading is a compact force acting at radius `r_tip`.
@@ -104,6 +108,7 @@ impl Rotor {
     }
 
     /// Tip Mach number `omega r_tip / c0`.
+    #[must_use]
     pub fn tip_mach(&self) -> f64 {
         self.omega * self.r_tip / self.c0
     }
@@ -112,12 +117,20 @@ impl Rotor {
     /// `theta` (rad), far field and no flow:
     /// `|p_m| = (m B Omega/(2 pi c r)) |J_{mB}(m B M_t sin theta)| |T cos theta + Q c/(Omega R_t^2)|`.
     /// The rms value is this divided by `sqrt 2`.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn harmonic_amplitude(&self, m: usize, r: f64, theta: f64) -> Result<f64, RotorError> {
         Ok(self.harmonic_pressure(m, r, theta)?.abs())
     }
 
     /// Signed form of [`Rotor::harmonic_amplitude`], `(m B Omega/(2 pi c r)) J_{mB}(...) (T cos theta + Q c/(Omega R_t^2))`:
-    /// the contributions of rings at different radii that share one blade azimuth add with these signs (ADR 0119).
+    /// the contributions of rings at different radii that share one blade azimuth add with these signs.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn harmonic_pressure(&self, m: usize, r: f64, theta: f64) -> Result<f64, RotorError> {
         self.check()?;
         if m == 0 {
@@ -137,6 +150,7 @@ impl Rotor {
     }
 
     /// Frequency of harmonic `m`, Hz.
+    #[must_use]
     pub fn harmonic_frequency(&self, m: usize) -> f64 {
         (m * self.blades) as f64 * self.omega / (2.0 * std::f64::consts::PI)
     }

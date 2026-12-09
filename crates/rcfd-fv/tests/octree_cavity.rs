@@ -11,20 +11,9 @@ use rcfd_fv::{FixedValue, FvGeometry, ScalarField, VectorField};
 use rcfd_mesh::octree::{fill, FillSpec, Region};
 use rcfd_mesh::surface::box_surface;
 use rcfd_mesh::PatchKind;
-use std::path::Path;
 use std::sync::Arc;
-
-fn read_csv(name: &str) -> Vec<Vec<f64>> {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../cases/cavity/reference")
-        .join(name);
-    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-    text.lines()
-        .skip(1)
-        .filter(|l| !l.trim().is_empty())
-        .map(|l| l.split(',').map(|v| v.trim().parse().unwrap()).collect())
-        .collect()
-}
+mod adapt_common;
+use adapt_common::*;
 
 fn cavity_mesh(n: usize) -> rcfd_mesh::Mesh {
     let h = 1.0 / n as f64;
@@ -95,10 +84,8 @@ fn o9_lid_driven_cavity_on_the_generated_mesh_matches_ghia() {
     assert!((mesh.total_volume() - 1.0 / n as f64).abs() < 1e-12);
     let geom = Arc::new(FvGeometry::new(mesh).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
-    u.set_bc(&geom, "lid", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))
-        .unwrap();
-    u.set_bc(&geom, "walls", Box::new(FixedValue::vector([0.0; 3])))
-        .unwrap();
+    u.set_bc(&geom, "lid", FixedValue::vector([1.0, 0.0, 0.0])).unwrap();
+    u.set_bc(&geom, "walls", FixedValue::vector([0.0; 3])).unwrap();
     let p = ScalarField::uniform("p", &geom, 0.0);
     let re = 100.0;
     let mut s = SimpleSettings::new(1.0 / re, Coupling::Simplec);

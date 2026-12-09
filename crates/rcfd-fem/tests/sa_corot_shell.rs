@@ -348,7 +348,7 @@ fn l1_l1f_l2_linear_limit_and_rigid_motions() {
         let n = model.dof_map().n_equations();
         let zero = vec![0.0; n];
         let k0 = dense(&tangent(model, &zero, &states, Some(1)).unwrap());
-        let klin = dense(&stiffness(model).unwrap());
+        let klin = dense(&stiffness(model, None).unwrap());
         let mut d = 0.0;
         for (a, b) in k0.iter().zip(&klin) {
             d = nmax(d, (a - b).abs());

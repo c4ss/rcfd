@@ -1,4 +1,4 @@
-// ADR 0801 Addendum 23: Claude Code registered with Claude Code itself and opened in its own terminal. Where `claude` is
+// Claude Code registered with Claude Code itself and opened in its own terminal. Where `claude` is
 // found (src/main/engine/locate.ts, src/main/project/argv.ts), how `claude mcp get` is read and the registration made
 // (src/main/claudecode/register.ts, against outputs of the real CLI 2.1.326 and against the fake claude), the terminal
 // each platform opens (src/main/claudecode/terminal.ts, never opened here), the project port's `claudeCode` request,

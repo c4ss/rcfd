@@ -7,7 +7,7 @@ in the addenda at the end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead, on the lead's instruction of
 2026-12-05 to the agent of ADR 1008 (rule 13: a further registration of F-1091 that runs ADR 1008's checks once with A3b
-from the start and no amendment). It follows `docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)),
+from the start and no amendment). It follows `docs/process/agent-rules.md` (the rules),
 version 6, and the brief of F-1091 ([the brief](briefs/f1091-build-recipes-annulus-pipe.md)). Branch
 `f1091-build-recipes-annulus-pipe`, scratch folder `E:/projects/cfd/w49i-work/f1091-build-recipes-annulus-pipe-scratch`,
 `CARGO_TARGET_DIR` its `target`, `CARGO_BUILD_JOBS=8`. Its parent is

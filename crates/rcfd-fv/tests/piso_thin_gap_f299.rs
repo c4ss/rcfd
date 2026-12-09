@@ -21,38 +21,20 @@ use rcfd_fv::simple::BodyForce;
 use rcfd_fv::sixdof::{patch_force_moment, Body, BodySpec, BodyState, Integrator};
 use rcfd_fv::smoothing::{smooth_displacement, PatchClass, SmoothingMethod};
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
-use rcfd_linalg::SolveControl;
 use rcfd_mesh::gen::{box_2d, box_2d_graded, Grading};
 use rcfd_mesh::motion::{cell_swept_sum, patch_points};
 use rcfd_mesh::{BoundarySpec, Mesh, PatchKind};
 use std::sync::Arc;
 
-fn tight(max_iter: usize) -> SolveControl {
-    SolveControl {
-        tol_abs: 1e-16,
-        tol_rel: 1e-13,
-        max_iter,
-    }
-}
+mod common;
+use common::tight;
+mod consistent_common;
+use consistent_common::*;
+use rcfd_fv::pimple::{Algorithm, ConsistentCorrectors, PressureCorrector};
 
 // =================================================================================================================
 // The FB set-up of ADR 0211 (copied from sixdof_flow_f244.rs, unchanged)
 // =================================================================================================================
-
-const H: f64 = 0.01; // gap width
-const WB: f64 = 0.04; // block width
-const HB: f64 = 5.0; // block height
-const YB: f64 = 0.1; // fluid below the block (and above it)
-const DZ: f64 = 0.01; // depth (one cell, empty front and back)
-const RHO: f64 = 1.0;
-const NU: f64 = 0.01;
-const MASS: f64 = 0.03;
-const GRAV: f64 = 27.0;
-const N_GAP: usize = 16;
-
-fn width() -> f64 {
-    WB + 2.0 * H
-}
 
 /// Closed forms of ADR 0211 M1 to M3 for the numbers of FB.
 #[derive(Debug, Clone, Copy)]
@@ -82,53 +64,6 @@ fn fb_forms() -> FbForms {
         v_b,
         tau: (MASS + m_a) / c,
         u_t: (MASS - RHO * v_b) * GRAV / c,
-    }
-}
-
-/// Cell sizes growing from `first` by `growth` while below `cap`, starting at the fine end.
-fn ramp(first: f64, growth: f64, cap: f64) -> Vec<f64> {
-    let mut out = Vec::new();
-    let mut s = first;
-    while s < cap {
-        out.push(s);
-        s *= growth;
-    }
-    out
-}
-
-/// One-sided distribution of `len`: the ramp, then equal cells of at most `cap`. Sizes from the fine end.
-fn one_sided(len: f64, first: f64, growth: f64, cap: f64) -> Vec<f64> {
-    let mut sizes = ramp(first, growth, cap);
-    let rest = len - sizes.iter().sum::<f64>();
-    assert!(rest > 0.0, "ramp longer than the segment");
-    let n = (rest / cap).ceil() as usize;
-    let len = sizes.len();
-    sizes.resize(len + n, rest / n as f64);
-    sizes
-}
-
-/// Two-sided distribution of `len`: the ramp at both ends, equal cells of at most `cap` in the middle.
-fn two_sided(len: f64, first: f64, growth: f64, cap: f64) -> Vec<f64> {
-    let r = ramp(first, growth, cap);
-    let mid = len - 2.0 * r.iter().sum::<f64>();
-    assert!(mid > 0.0, "ramps longer than the segment");
-    let n = (mid / cap).ceil() as usize;
-    let mut sizes = r.clone();
-    let len = sizes.len();
-    sizes.resize(len + n, mid / n as f64);
-    sizes.extend(r.iter().rev());
-    sizes
-}
-
-/// Append the coordinates of a segment `[start, end]` with the given sizes (the first coordinate is already present).
-fn push_segment(coords: &mut Vec<f64>, sizes: &[f64], end: f64) {
-    for (k, s) in sizes.iter().enumerate() {
-        let next = if k + 1 == sizes.len() {
-            end
-        } else {
-            coords.last().unwrap() + s
-        };
-        coords.push(next);
     }
 }
 
@@ -251,18 +186,6 @@ fn fb_settings() -> PimpleSettings {
 // FX: the fixed-mesh reproduction of ADR 0211 amendment 1 (ADR 0214 set-up FX)
 // =================================================================================================================
 
-/// FNV-1a over 64-bit words (ADR 0214 N2: the record of a default-path state).
-fn fnv(words: impl IntoIterator<Item = u64>) -> u64 {
-    let mut h: u64 = 0xcbf29ce484222325;
-    for w in words {
-        for b in w.to_le_bytes() {
-            h ^= b as u64;
-            h = h.wrapping_mul(0x100000001b3);
-        }
-    }
-    h
-}
-
 fn state_hash(flow: &PimpleSolver) -> u64 {
     fnv(flow
         .u
@@ -332,8 +255,7 @@ impl Fx {
     fn solver(&self, settings: PimpleSettings) -> PimpleSolver {
         let mut u = VectorField::uniform("U", &self.geom, vec3::ZERO);
         for name in self.walls() {
-            u.set_bc(&self.geom, &name, Box::new(FixedValue::vector(vec3::ZERO)))
-                .unwrap();
+            u.set_bc(&self.geom, &name, FixedValue::vector(vec3::ZERO)).unwrap();
         }
         let p = ScalarField::uniform("p", &self.geom, 0.0);
         PimpleSolver::new(self.geom.clone(), u, p, settings)
@@ -348,7 +270,7 @@ impl Fx {
     fn set_block(&self, flow: &mut PimpleSolver, t: f64) {
         let g = flow.geom.clone();
         flow.u
-            .set_bc(&g, "block", Box::new(FixedValue::vector([0.0, -self.speed(t), 0.0])))
+            .set_bc(&g, "block", FixedValue::vector([0.0, -self.speed(t), 0.0]))
             .unwrap();
     }
 
@@ -845,27 +767,13 @@ impl Fb {
     }
 }
 
-/// Result of one coupled FB run.
-#[derive(Debug, Clone)]
-struct FbRun {
-    /// `(t, U)` after every step, `U = -v_y`.
-    history: Vec<(f64, f64)>,
-    cont: f64,
-    gcl: f64,
-    vol: f64,
-    min_ratio: f64,
-    travel: f64,
-    p_iters: usize,
-}
-
 fn fb_run(fb: &Fb, steps_per_tau: usize, settings: &PimpleSettings) -> FbRun {
     let forms = fb_forms();
     let dt = forms.tau / steps_per_tau as f64;
     let geom = fb.g0.clone();
     let mut u = VectorField::uniform("U", &geom, vec3::ZERO);
     for name in fb.walls() {
-        u.set_bc(&geom, &name, Box::new(FixedValue::vector(vec3::ZERO)))
-            .unwrap();
+        u.set_bc(&geom, &name, FixedValue::vector(vec3::ZERO)).unwrap();
     }
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut flow = PimpleSolver::new(geom, u, p, settings.clone());
@@ -992,7 +900,7 @@ fn falling_block_terminal_velocity(spt: usize, settings: &PimpleSettings) {
 
 fn consistent() -> PimpleSettings {
     let mut s = fb_settings();
-    s.consistent_correctors = true;
+    s.corrector = PressureCorrector::Consistent(ConsistentCorrectors::default());
     s
 }
 
@@ -1089,14 +997,13 @@ fn sc_solver(u0: f64) -> PimpleSolver {
     .unwrap();
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap());
     let mut u = VectorField::uniform("U", &geom, vec3::ZERO);
-    u.set_bc(&geom, "xmin", Box::new(FixedValue::vector([u0, 0.0, 0.0])))
-        .unwrap();
-    u.set_bc(&geom, "xmax", Box::new(ZeroGradient)).unwrap();
+    u.set_bc(&geom, "xmin", FixedValue::vector([u0, 0.0, 0.0])).unwrap();
+    u.set_bc(&geom, "xmax", ZeroGradient).unwrap();
     for name in ["ymin", "ymax"] {
-        u.set_bc(&geom, name, Box::new(FixedValue::vector(vec3::ZERO))).unwrap();
+        u.set_bc(&geom, name, FixedValue::vector(vec3::ZERO)).unwrap();
     }
     let mut p = ScalarField::uniform("p", &geom, 0.0);
-    p.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(&geom, "xmax", FixedValue::scalar(0.0)).unwrap();
     PimpleSolver::new(geom, u, p, fb_settings())
 }
 
@@ -1144,7 +1051,7 @@ fn s0b_s1b_steady_state_of_the_consistent_correctors_is_the_default_one() {
     let (u_a, p_a) = (flow.u.values.clone(), flow.p.values.clone());
     // branch B: the consistent correctors from the same state
     flow.restore(&s0).unwrap();
-    flow.settings.consistent_correctors = true;
+    flow.settings.corrector = PressureCorrector::Consistent(ConsistentCorrectors::default());
     let (mut du_b, mut dp_b): (f64, f64) = (0.0, 0.0);
     for _ in 0..50 {
         flow.step(dt);
@@ -1200,14 +1107,13 @@ fn s0_s1_steady_state_of_the_consistent_correctors_is_the_default_one_defective_
     .unwrap();
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap());
     let mut u = VectorField::uniform("U", &geom, vec3::ZERO);
-    u.set_bc(&geom, "xmin", Box::new(FixedValue::vector([U0, 0.0, 0.0])))
-        .unwrap();
-    u.set_bc(&geom, "xmax", Box::new(ZeroGradient)).unwrap();
+    u.set_bc(&geom, "xmin", FixedValue::vector([U0, 0.0, 0.0])).unwrap();
+    u.set_bc(&geom, "xmax", ZeroGradient).unwrap();
     for name in ["ymin", "ymax"] {
-        u.set_bc(&geom, name, Box::new(FixedValue::vector(vec3::ZERO))).unwrap();
+        u.set_bc(&geom, name, FixedValue::vector(vec3::ZERO)).unwrap();
     }
     let mut p = ScalarField::uniform("p", &geom, 0.0);
-    p.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(&geom, "xmax", FixedValue::scalar(0.0)).unwrap();
     let mut flow = PimpleSolver::new(geom, u, p, fb_settings());
     let dt = 0.002;
     let mut last = 0.0f64;
@@ -1226,7 +1132,7 @@ fn s0_s1_steady_state_of_the_consistent_correctors_is_the_default_one_defective_
     let hi = p_s0.iter().fold(f64::NEG_INFINITY, |m, x| m.max(*x));
     let lo = p_s0.iter().fold(f64::INFINITY, |m, x| m.min(*x));
     let range = hi - lo;
-    flow.settings.consistent_correctors = true;
+    flow.settings.corrector = PressureCorrector::Consistent(ConsistentCorrectors::default());
     let (mut du, mut dp): (f64, f64) = (0.0, 0.0);
     for _ in 0..50 {
         flow.step(dt);
@@ -1270,7 +1176,7 @@ fn a4u_c_falling_block_mesh_keeps_a_uniform_flow_with_consistent_correctors() {
     let geom = fb.g0.clone();
     let mut u = VectorField::uniform("U", &geom, u0);
     for name in fb.walls() {
-        u.set_bc(&geom, &name, Box::new(FixedValue::vector(u0))).unwrap();
+        u.set_bc(&geom, &name, FixedValue::vector(u0)).unwrap();
     }
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut flow = PimpleSolver::new(geom, u, p, consistent());
@@ -1310,7 +1216,7 @@ fn box_solver(periodic: bool, settings: PimpleSettings) -> PimpleSolver {
         &["xmin", "xmax", "ymin", "ymax"]
     };
     for name in walls {
-        u.set_bc(&geom, name, Box::new(FixedValue::vector(vec3::ZERO))).unwrap();
+        u.set_bc(&geom, name, FixedValue::vector(vec3::ZERO)).unwrap();
     }
     let p = ScalarField::uniform("p", &geom, 0.0);
     PimpleSolver::new(geom, u, p, settings)
@@ -1321,12 +1227,12 @@ fn box_solver(periodic: bool, settings: PimpleSettings) -> PimpleSolver {
 fn r1_refusals_of_the_consistent_correctors() {
     let on = || {
         let mut s = PimpleSettings::piso(0.01);
-        s.consistent_correctors = true;
+        s.corrector = PressureCorrector::Consistent(ConsistentCorrectors::default());
         s
     };
     let mut cases: Vec<(&str, PimpleSolver, bool)> = Vec::new();
     let mut s = on();
-    s.fractional = Some(FractionalSettings::default());
+    s.algorithm = Algorithm::Fractional(FractionalSettings::default());
     cases.push(("fractional step", box_solver(false, s), false));
     let mut s = on();
     s.non_orth_correctors = 1;
@@ -1376,6 +1282,6 @@ fn r1_refusals_of_the_consistent_correctors() {
 /// ADR 0214 N1: the consistent correctors are off by default.
 #[test]
 fn n1_the_consistent_correctors_are_off_by_default() {
-    assert!(!PimpleSettings::piso(0.01).consistent_correctors);
-    assert!(!PimpleSettings::pimple(0.01, 3).consistent_correctors);
+    assert_eq!(PimpleSettings::piso(0.01).corrector, PressureCorrector::Standard);
+    assert_eq!(PimpleSettings::pimple(0.01, 3).corrector, PressureCorrector::Standard);
 }

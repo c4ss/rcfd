@@ -1,20 +1,20 @@
-// F-837: what the removed egui Studio showed of a run and of the runner beside the run list, rebuilt on the run port
-// (src/shared/run.ts); the runner's budgets through the engine commands of ADR 0733.
+// What the removed egui Studio showed of a run and of the runner beside the run list, rebuilt on the run port
+// (src/shared/run.ts); the runner's budgets through the engine commands.
 //
 // - A run's log and events: the end of runs/<id>/log.txt (`read_project_file`, one page from the end) and the last lines
 //   of its events.jsonl (`run_status {events}`), through the open project's read-only project server, the tools Claude
-//   Code uses. A warning of the runner or of the solver is named as one (the egui Studio's event text, ADR 0147
+// Code uses. A warning of the runner or of the solver is named as one (the egui Studio's event text
 //   amendment 3).
 // - A run's report: runs/<id>/output/report.html, which the solver writes with its standard result files
 //   (rcfd-api runctl `write_results`); whether it is there is asked of the engine, and Open hands the file to the
-//   system's program for HTML (outside the Studio's window: G10 keeps remote content out of the window, not out of the
+// system's program for HTML (outside the Studio's window: keeps remote content out of the window, not out of the
 //   user's browser).
-// - The runner's budgets: `.rcfd/runner-config.json`, owned by rcfd-runner (its `Config`, ADR 0123 section 6: every key
-//   optional, unknown keys refused, read when the runner starts). The runner reads and writes it itself (ADR 0733):
+// - The runner's budgets: `.rcfd/runner-config.json`, owned by rcfd-runner (its `Config` section 6: every key
+// optional, unknown keys refused, read when the runner starts). The runner reads and writes it itself:
 //   `runner_config` on the read-only project server reads it, `set_runner_config` on the run-control server (not
 //   read-only) writes it with the runner's own checks, atomically, and never over a file another writer changed since it
-//   was read (G18, error 1200). The last write of this window can be undone: the keys it set are sent back with their
-//   values before it (ADR 0733 Q2 (a)). The Studio writes nothing into .rcfd/ itself.
+// was read. The last write of this window can be undone: the keys it set are sent back with their
+// values before it ( (a)). The Studio writes nothing into .rcfd/ itself.
 // - Save PNG: the main process captures a rectangle of the page (the field view with its legend and caption: DESIGN.md,
 //   a field is never shown without them) and writes it where the user says in the save dialog.
 //
@@ -34,14 +34,11 @@ import {
   type SavedPng,
 } from '../../shared/run.js';
 import type { Query } from './series.js';
+import { arr, obj, str, num, type Obj } from '../../shared/json.js';
 
-type Obj = Record<string, unknown>;
-const obj = (v: unknown): Obj => (typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Obj) : {});
-const str = (v: unknown, d = ''): string => (typeof v === 'string' ? v : d);
-const num = (v: unknown, d = 0): number => (typeof v === 'number' && Number.isFinite(v) ? v : d);
 const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 /** The engine's "no such file" (1202), or a path that is not there. */
-const notFound = (e: unknown): boolean => (e as { code?: unknown })?.code === 1202 || /not found|no such file|cannot find/i.test(message(e));
+const notFound = (e: unknown): boolean => obj(e)['code'] === 1202 || /not found|no such file|cannot find/i.test(message(e));
 
 // ---- events and log
 
@@ -50,7 +47,7 @@ function cut(s: string): string {
   return s.length > 160 ? `${s.slice(0, 160)}...` : s;
 }
 
-/** One line of events.jsonl in words (the egui Studio's `event_text`, ADR 0147 amendment 3): warnings in full. */
+/** One line of events.jsonl in words: warnings in full. */
 export function eventLine(e: unknown): RunEventLine {
   const o = obj(e);
   const kind = str(o['kind'], str(o['event'], 'event'));
@@ -88,7 +85,7 @@ async function tail(query: Query, file: string, bytes: number): Promise<{ size: 
   let start = Math.max(0, size - bytes);
   let text = '';
   let offset: number | null = null;
-  // a start inside a character is refused by the engine: the next byte, at most three times (UTF-8 is at most 4 bytes)
+  // a start inside a character is refused by the engine: the next byte, at most three times
   for (let k = 0; k < 4 && offset === null; k++) {
     try {
       const r = obj(await query('read_project_file', { path: file, offset: start }));
@@ -129,7 +126,7 @@ export async function readRunLog(query: Query, run: string, now: () => string): 
   let eventsError: string | null = null;
   try {
     const st = obj(await query('run_status', { run, events: LOG_EVENTS }));
-    events = ((st['events'] as unknown[] | undefined) ?? []).map(eventLine);
+    events = arr(st['events']).map(eventLine);
   } catch (e) {
     eventsError = `run_status of ${run} failed: ${message(e)}`;
   }
@@ -154,20 +151,20 @@ const CONFLICT = 1200;
 /** The engine's error codes of a refusal: the runner's checks (1003), an argument it does not take (-32602). */
 const REFUSED = [1003, -32602];
 
-const codeOf = (e: unknown): unknown => (e as { code?: unknown })?.code;
+const codeOf = (e: unknown): unknown => obj(e)['code'];
 
 /** The engine's answer of `runner_config` (or `set_runner_config`) as the panel shows it. */
 export function budgetsOf(state: unknown, undo: boolean): RunnerBudgets {
   const o = obj(state);
   const values: Partial<Record<BudgetKey, number>> = {};
   const v = obj(o['values']);
-  for (const k of BUDGET_KEYS) if (typeof v[k] === 'number') values[k] = v[k] as number;
+  for (const k of BUDGET_KEYS) if (typeof v[k] === 'number') values[k] = v[k];
   const u = o['in_use'];
   let inUse: RunnerBudgets['inUse'] = null;
   if (typeof u === 'object' && u !== null) {
     const used: Partial<Record<BudgetKey, number>> = {};
     const c = obj(obj(u)['values']);
-    for (const k of BUDGET_KEYS) if (typeof c[k] === 'number') used[k] = c[k] as number;
+    for (const k of BUDGET_KEYS) if (typeof c[k] === 'number') used[k] = c[k];
     inUse = { values: used, source: str(obj(u)['source']), started: str(obj(u)['started']) };
   }
   return {
@@ -214,7 +211,8 @@ export class RunnerBudgetsEngine {
       return { outcome: { kind: 'written', budgets: budgetsOf(state, true) }, state };
     } catch (e) {
       if (codeOf(e) === CONFLICT) return { outcome: { kind: 'conflict', budgets: await this.read(folder) }, state: null };
-      if (REFUSED.includes(codeOf(e) as number)) return { outcome: { kind: 'refused', message: message(e) }, state: null };
+      const code = codeOf(e);
+      if (typeof code === 'number' && REFUSED.includes(code)) return { outcome: { kind: 'refused', message: message(e) }, state: null };
       throw e;
     }
   }
@@ -232,7 +230,7 @@ export class RunnerBudgetsEngine {
       if (before.needsReplace) this.last = null;
       else {
         const restore: BudgetSet = {};
-        for (const k of Object.keys(set) as BudgetKey[]) restore[k] = before.values[k] ?? null;
+        for (const k of BUDGET_KEYS) if (Object.hasOwn(set, k)) restore[k] = before.values[k] ?? null;
         this.last = { folder, restore, after: str(obj(state)['hash']) };
       }
       return { kind: 'written', budgets: { ...outcome.budgets, undo: this.undoable(folder) } };

@@ -1,17 +1,17 @@
-// F-837: what the removed egui Studio showed of runs beside its run list, rebuilt for this one (src/main/run/extras.ts
+// What the removed egui Studio showed of runs beside its run list, rebuilt for this one (src/main/run/extras.ts
 // says where each comes from):
 //
 // - the latest residuals of each run, in two columns headed by the engine's own equation names (u, p), from
 //   run_status's `last_residual` (the last line of residuals.jsonl);
 // - the selected run's report (runs/<id>/output/report.html, opened in the system's program for HTML) and its log
 //   (the end of log.txt) with its events, the runner's and the solver's warnings named as warnings and shown at rest;
-// - the runner's budgets (.rcfd/runner-config.json, owned by rcfd-runner): read and written by the runner itself (ADR 0733,
-//   its checks and its messages), never over another writer's change (G18), and the last write undone by sending the
+// - the runner's budgets (.rcfd/runner-config.json, owned by rcfd-runner): read and written by the runner itself (
+// its checks and its messages), never over another writer's change, and the last write undone by sending the
 //   keys it set back with their values before it.
 //
-// G22: every control is an icon with its name as tooltip and accessible name; at rest the surfaces gain no chrome word
+// Every control is an icon with its name as tooltip and accessible name; at rest the surfaces gain no chrome word
 // (a column head is the engine's equation name, a warning speaks as an exception).
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { BUDGET_KEYS, BUDGET_KIND, type BudgetKey, type BudgetsOutcome, type RunLog, type RunnerBudgets } from '../../shared/run.js';
 import { Button, IconButton, NumberField, Quiet, StateMark } from '../ui/index.js';
 import { IconToggle } from '../ui/IconToggle.js';
@@ -25,7 +25,7 @@ import type { RunRow } from './model.js';
 // ---- residual columns
 
 /** The equations whose latest residual the run list shows (the egui Studio's two columns), in this order. */
-export const RESIDUAL_EQUATIONS = ['u', 'p'] as const;
+const RESIDUAL_EQUATIONS = ['u', 'p'] as const;
 
 /** The equations some run of the list has a latest residual for. */
 export function residualColumns(rows: readonly RunRow[]): string[] {
@@ -33,14 +33,14 @@ export function residualColumns(rows: readonly RunRow[]): string[] {
 }
 
 /** A residual in three significant figures (1.23e-6); the engine's full value is the tooltip. */
-export const residualText = (v: number): string => v.toExponential(2);
+const residualText = (v: number): string => v.toExponential(2);
 
 export function ResidualValue({ row, equation }: { row: RunRow; equation: string }) {
   const v = row.detail?.lastResidual?.[equation];
   if (v === undefined) return <span className="rv-res rv-res--none" aria-label={`No residual of ${equation} yet`} />;
   return (
     <span className="rv-res" data-words="data" data-residual={equation} data-value={v} title={`${equation}: ${v} (the last line of runs/${row.id}/residuals.jsonl)`}>
-      {/* ADR 0795: no tab stop; the cell (or the row) opens it by Ctrl+I, a click selects the row */}
+      {/* No tab stop; the cell (or the row) opens it by Ctrl+I, a click selects the row */}
       <Traced subject={() => ({ kind: 'number', source: residualValue({ run: row.id, equation, shown: residualText(v), value: v }) })}>{residualText(v)}</Traced>
     </span>
   );
@@ -54,7 +54,8 @@ const LOG_POLL_MS = 2000;
 /** Warnings shown at rest (the latest ones). */
 const WARNINGS_AT_REST = 3;
 
-export function RunLogTools({ row, extra }: { row: RunRow; extra?: ReactNode }) {
+/** The log and events of the selected run: read on selection and on every change of state or step, polled while open and active. */
+function useRunLog(row: RunRow) {
   const [open, setOpen] = useState(false);
   const [log, setLog] = useState<RunLog | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -83,7 +84,6 @@ export function RunLogTools({ row, extra }: { row: RunRow; extra?: ReactNode }) 
     const t = setInterval(read, LOG_POLL_MS);
     return () => clearInterval(t);
   }, [open, row.state, read]);
-  const report = log?.report ?? null;
   const openReport = async (): Promise<string[]> => {
     setReportError(null);
     const r = await openRunReport(row.id);
@@ -91,6 +91,12 @@ export function RunLogTools({ row, extra }: { row: RunRow; extra?: ReactNode }) 
     setReportError(r.error.message);
     throw new Error(r.error.message);
   };
+  return { open, setOpen, log, error, reportError, read, openReport };
+}
+
+export function RunLogTools({ row, extra }: { row: RunRow; extra?: ReactNode }) {
+  const { open, setOpen, log, error, reportError, read, openReport } = useRunLog(row);
+  const report = log?.report ?? null;
   useCommandHandlers({
     'runs.log': {
       unavailable: () => null,
@@ -104,7 +110,6 @@ export function RunLogTools({ row, extra }: { row: RunRow; extra?: ReactNode }) 
       run: openReport,
     },
   });
-  const warnings = (log?.events ?? []).filter((e) => e.warning);
   return (
     <>
       <div className="rv-run-tools" data-log-open={open ? 'true' : 'false'}>
@@ -126,19 +131,25 @@ export function RunLogTools({ row, extra }: { row: RunRow; extra?: ReactNode }) 
           {reportError}
         </p>
       )}
-      {/* G22: a warning speaks at rest (the egui Studio's "warning: ..." lines) */}
-      {!open && warnings.length > 0 && (
-        <ul className="rv-warnings" data-words="exception" aria-label={`Warnings of ${row.id}`}>
-          {warnings.slice(-WARNINGS_AT_REST).map((w, i) => (
-            <li key={`${w.t}-${i}`} data-kind={w.kind}>
-              {w.text}
-            </li>
-          ))}
-          {warnings.length > WARNINGS_AT_REST && <li>{`and ${warnings.length - WARNINGS_AT_REST} more in the events`}</li>}
-        </ul>
-      )}
+      {/* A warning speaks at rest (the egui Studio's "warning:..." lines) */}
+      {!open && <Warnings run={row.id} log={log} />}
       {open && <RunLogBlock row={row} log={log} error={error} />}
     </>
+  );
+}
+
+function Warnings({ run, log }: { run: string; log: RunLog | null }) {
+  const warnings = (log?.events ?? []).filter((e) => e.warning);
+  if (warnings.length === 0) return null;
+  return (
+    <ul className="rv-warnings" data-words="exception" aria-label={`Warnings of ${run}`}>
+      {warnings.slice(-WARNINGS_AT_REST).map((w, i) => (
+        <li key={`${w.t}-${i}`} data-kind={w.kind}>
+          {w.text}
+        </li>
+      ))}
+      {warnings.length > WARNINGS_AT_REST && <li>{`and ${warnings.length - WARNINGS_AT_REST} more in the events`}</li>}
+    </ul>
   );
 }
 
@@ -210,18 +221,41 @@ export function BudgetsButton({ open, onChange }: { open: boolean; onChange: (v:
 /** The runner's budgets file, project-relative, as the engine's change feed names it. */
 export const BUDGETS_FILE = '.rcfd/runner-config.json';
 
-/**
- * The runner's budgets. `fileChange` (ADR 0801 Addendum 23): the number of the change feed's latest entry about the
- * budgets file. When it moves on while the panel is open, the file is read again and compared with the file the panel
- * holds (F-891, ADR 0788; ./budgetsFeed.ts): the same file, nothing (the entry was this window's own write, or a change
- * already read); another file, its values are shown (with nothing typed), or the panel says another writer changed it
- * (with values typed, which are kept). `data-file-change` is the number of the entry the panel has finished with.
- */
-export function BudgetsPanel({ onClose, fileChange = 0, project }: { onClose: () => void; fileChange?: number; project: { readonly folder: string; readonly engine: { readonly name: string; readonly version: string } } }) {
-  const { folder, engine } = project;
+type Note = { kind: 'done' | 'conflict' | 'refused' | 'undo-conflict'; text: string };
+type Changes = Partial<Record<BudgetKey, number | null>>;
+
+/** The keys a Write sends: the fields that differ from the file read (null: back to the runner's default). */
+function changesOf(b: RunnerBudgets | null, draft: Draft | null): Changes {
+  const out: Changes = {};
+  if (!b || !draft) return out;
+  // a file the runner cannot read is replaced whole: every key, empty ones at the runner's default
+  if (b.needsReplace) {
+    for (const k of BUDGET_KEYS) out[k] = Number.isNaN(draft[k]) ? null : draft[k];
+    return out;
+  }
+  for (const k of BUDGET_KEYS) {
+    const now = draft[k];
+    const was = b.values[k];
+    if (Number.isNaN(now)) {
+      if (was !== undefined) out[k] = null;
+    } else if (now !== was) out[k] = now;
+  }
+  return out;
+}
+
+/** The note of a write's or an undo's answer. */
+function outcomeNote(o: BudgetsOutcome, undo: boolean): Note {
+  if (o.kind === 'written') return { kind: 'done', text: undo ? `${o.budgets.path} is as it was.` : `Written to ${o.budgets.path}; applies at the next runner start.` };
+  if (o.kind !== 'conflict') return { kind: 'refused', text: o.message };
+  return undo
+    ? { kind: 'undo-conflict', text: `${o.budgets.path} was changed by another writer after this window wrote it. Undo anyway sets the keys this window wrote back to their values before it.` }
+    : { kind: 'conflict', text: `${o.budgets.path} was changed by another writer since it was read: nothing was written. Read it again, then set your values.` };
+}
+
+/** The file the panel holds and the fields typed over it; `held` is readable at once by an answer that comes back before the next render. */
+function useHeldBudgets(setNote: (n: Note | null) => void) {
   const [b, setBState] = useState<RunnerBudgets | null>(null);
   const [draft, setDraftState] = useState<Draft | null>(null);
-  // what the panel holds, readable at once by an answer that comes back before the next render
   const held = useRef<{ b: RunnerBudgets | null; draft: Draft | null }>({ b: null, draft: null });
   const setB = useCallback((v: RunnerBudgets) => {
     held.current = { ...held.current, b: v };
@@ -231,31 +265,31 @@ export function BudgetsPanel({ onClose, fileChange = 0, project }: { onClose: ()
     held.current = { ...held.current, draft: v };
     setDraftState(v);
   }, []);
-  const [note, setNote] = useState<{ kind: 'done' | 'conflict' | 'refused' | 'undo-conflict'; text: string } | null>(null);
-  const [busy, setBusy] = useState(false);
-  const panelRef = useRef<HTMLElement>(null);
-  const noteRef = useRef<HTMLParagraphElement>(null);
-  // a button that went with a note (Undo anyway, Keep it, Read again) leaves the focus nowhere: it goes to the note, or
-  // to the panel, so Escape and Tab still work from the keyboard
-  useEffect(() => {
-    if (document.activeElement && document.activeElement !== document.body) return;
-    (noteRef.current ?? panelRef.current)?.focus();
-  }, [note, busy]);
+  const take = useCallback(
+    (v: RunnerBudgets) => {
+      setB(v);
+      setDraft(draftOf(v));
+    },
+    [setB, setDraft],
+  );
   const load = useCallback(async () => {
     const r = await runnerBudgets();
-    if (!r.ok) {
-      setNote({ kind: 'refused', text: r.error.message });
-      return;
-    }
-    setB(r.result);
-    setDraft(draftOf(r.result));
-  }, [setB, setDraft]);
+    if (!r.ok) setNote({ kind: 'refused', text: r.error.message });
+    else take(r.result);
+  }, [take, setNote]);
   useEffect(() => {
     void load();
   }, [load]);
-  // a feed entry about the file: look at the file, and act only if it is not the file held (F-891). Not while a write of
-  // this window is on its way: its answer brings the file, and the entry is looked at after it.
+  return { b, draft, held, setB, setDraft, take, load };
+}
+
+/**
+ * A feed entry about the file: look at the file, and act only if it is not the file held. Not while a write of this
+ * window is on its way: its answer brings the file, and the entry is looked at after it. Returns the entry finished with.
+ */
+function useFeedEntry(fileChange: number, busy: boolean, h: ReturnType<typeof useHeldBudgets>, setNote: (n: Note | null) => void): number {
   const [handled, setHandled] = useState(fileChange);
+  const { held, take } = h;
   useEffect(() => {
     if (busy || fileChange === handled) return;
     let stale = false;
@@ -264,10 +298,8 @@ export function BudgetsPanel({ onClose, fileChange = 0, project }: { onClose: ()
       if (!r.ok) setNote({ kind: 'refused', text: r.error.message });
       else {
         const step = feedStep(held.current.b, r.result, typedIn(held.current.draft, held.current.b));
-        if (step === 'take') {
-          setB(r.result);
-          setDraft(draftOf(r.result));
-        } else if (step === 'say') {
+        if (step === 'take') take(r.result);
+        else if (step === 'say') {
           setNote({ kind: 'conflict', text: `${BUDGETS_FILE} was changed by another writer; the values typed here are kept. Read it again to see its values.` });
         }
       }
@@ -276,55 +308,58 @@ export function BudgetsPanel({ onClose, fileChange = 0, project }: { onClose: ()
     return () => {
       stale = true;
     };
-  }, [fileChange, handled, busy, setB, setDraft]);
-  const outcome = (o: BudgetsOutcome, undo: boolean) => {
-    if (o.kind === 'written') {
-      setB(o.budgets);
-      setDraft(draftOf(o.budgets));
-      setNote({ kind: 'done', text: undo ? `${o.budgets.path} is as it was.` : `Written to ${o.budgets.path}; applies at the next runner start.` });
-    } else if (o.kind === 'conflict') {
-      setB(o.budgets);
-      setNote(
-        undo
-          ? { kind: 'undo-conflict', text: `${o.budgets.path} was changed by another writer after this window wrote it. Undo anyway sets the keys this window wrote back to their values before it.` }
-          : { kind: 'conflict', text: `${o.budgets.path} was changed by another writer since it was read: nothing was written. Read it again, then set your values.` },
-      );
-    } else setNote({ kind: 'refused', text: o.message });
-  };
-  const changes = (): Partial<Record<BudgetKey, number | null>> => {
-    const out: Partial<Record<BudgetKey, number | null>> = {};
-    if (!b || !draft) return out;
-    // a file the runner cannot read is replaced whole: every key, empty ones at the runner's default
-    if (b.needsReplace) {
-      for (const k of BUDGET_KEYS) out[k] = Number.isNaN(draft[k]) ? null : draft[k];
-      return out;
+  }, [fileChange, handled, busy, held, take, setNote]);
+  return handled;
+}
+
+/**
+ * The runner's budgets. `fileChange`: the number of the change feed's latest entry about the
+ * budgets file. When it moves on while the panel is open, the file is read again and compared with the file the panel
+ * holds: the same file, nothing (the entry was this window's own write, or a change
+ * already read); another file, its values are shown (with nothing typed), or the panel says another writer changed it
+ * (with values typed, which are kept). `data-file-change` is the number of the entry the panel has finished with.
+ */
+/** The project the budgets belong to: its folder and the engine's project server that answered, for their provenance. */
+export interface BudgetsProject {
+  readonly folder: string;
+  readonly engine: { readonly name: string; readonly version: string } | null;
+}
+
+export function BudgetsPanel({ onClose, fileChange = 0, project }: { onClose: () => void; fileChange?: number; project: BudgetsProject }) {
+  const [note, setNote] = useState<Note | null>(null);
+  const [busy, setBusy] = useState(false);
+  const h = useHeldBudgets(setNote);
+  const { b, draft } = h;
+  const handled = useFeedEntry(fileChange, busy, h, setNote);
+  const panelRef = useRef<HTMLElement>(null);
+  const noteRef = useRef<HTMLParagraphElement>(null);
+  // a button that went with a note (Undo anyway, Keep it, Read again) leaves the focus nowhere: it goes to the note, or
+  // to the panel, so Escape and Tab still work from the keyboard
+  useEffect(() => {
+    if (document.activeElement && document.activeElement !== document.body) return;
+    (noteRef.current ?? panelRef.current)?.focus();
+  }, [note, busy]);
+  const answered = (r: Awaited<ReturnType<typeof undoRunnerBudgets>>, undo: boolean) => {
+    setBusy(false);
+    if (!r.ok) {
+      setNote({ kind: 'refused', text: r.error.message });
+      return;
     }
-    for (const k of BUDGET_KEYS) {
-      const now = draft[k];
-      const was = b.values[k];
-      if (Number.isNaN(now)) {
-        if (was !== undefined) out[k] = null;
-      } else if (now !== was) out[k] = now;
-    }
-    return out;
+    const o = r.result;
+    if (o.kind === 'written') h.take(o.budgets);
+    else if (o.kind === 'conflict') h.setB(o.budgets);
+    setNote(outcomeNote(o, undo));
   };
   const save = async () => {
     if (!b) return;
     setBusy(true);
-    const r = await setRunnerBudgets(changes(), b.hash, b.needsReplace);
-    setBusy(false);
-    if (!r.ok) setNote({ kind: 'refused', text: r.error.message });
-    else outcome(r.result, false);
+    answered(await setRunnerBudgets(changesOf(b, draft), b.hash, b.needsReplace), false);
   };
   const undo = async (force: boolean) => {
     setBusy(true);
-    const r = await undoRunnerBudgets(force);
-    setBusy(false);
-    if (!r.ok) setNote({ kind: 'refused', text: r.error.message });
-    else outcome(r.result, true);
+    answered(await undoRunnerBudgets(force), true);
   };
-  const changed = Object.keys(changes()).length > 0;
-  const differs = b?.inUse ? BUDGET_KEYS.filter((k) => b.values[k] !== undefined && b.inUse!.values[k] !== b.values[k]) : [];
+  const changed = Object.keys(changesOf(b, draft)).length > 0;
   return (
     <section
       className="rv-budgets"
@@ -341,6 +376,58 @@ export function BudgetsPanel({ onClose, fileChange = 0, project }: { onClose: ()
       }}
     >
       <h2 className="rv-block-title sr-only">Runner budgets</h2>
+      <BudgetsFile b={b} />
+      {draft && b && <BudgetFields b={b} draft={draft} onChange={h.setDraft} project={project} />}
+      {note && <BudgetsNote note={note} noteRef={noteRef} />}
+      <div className="rv-budgets-actions">
+        <Button variant="primary" onPress={() => void save()} isDisabled={busy || !changed || !b} data-budgets="write">
+          {b?.needsReplace ? 'Replace the file' : 'Write'}
+        </Button>
+        {note?.kind === 'conflict' && <Button onPress={() => void h.load().then(() => setNote(null))}>Read again</Button>}
+        <UndoButtons note={note} canUndo={!!b?.undo} busy={busy} undo={(force) => void undo(force)} keep={() => setNote(null)} />
+        <Button variant="ghost" onPress={onClose}>
+          Close
+        </Button>
+      </div>
+    </section>
+  );
+}
+
+function BudgetsNote({ note, noteRef }: { note: Note; noteRef: RefObject<HTMLParagraphElement | null> }) {
+  const done = note.kind === 'done';
+  return (
+    <p ref={noteRef} tabIndex={-1} className={done ? 'rv-why' : 'rv-why rv-why--failed'} role={done ? 'status' : 'alert'} data-words={done ? 'data' : 'exception'} data-note={note.kind}>
+      {!done && <StateMark state="failed" label="Not written" />} {note.text}
+    </p>
+  );
+}
+
+function UndoButtons({ note, canUndo, busy, undo, keep }: { note: Note | null; canUndo: boolean; busy: boolean; undo: (force: boolean) => void; keep: () => void }) {
+  if (note?.kind === 'undo-conflict') {
+    return (
+      <>
+        <Button onPress={() => undo(true)} isDisabled={busy}>
+          Undo anyway
+        </Button>
+        <Button variant="ghost" onPress={keep}>
+          Keep it
+        </Button>
+      </>
+    );
+  }
+  return canUndo ? (
+    <Button onPress={() => undo(false)} isDisabled={busy} data-budgets="undo">
+      Undo the write
+    </Button>
+  ) : null;
+}
+
+/** The file's path, whether it exists, why the runner would refuse it, and what the running runner started with. */
+function BudgetsFile({ b }: { b: RunnerBudgets | null }) {
+  const inUse = b?.inUse;
+  const differs = b && inUse ? BUDGET_KEYS.filter((k) => b.values[k] !== undefined && inUse.values[k] !== b.values[k]) : [];
+  return (
+    <>
       <p className="rv-budgets-file" data-words="data">
         {b ? b.path : '.rcfd/runner-config.json'}
         {b && !b.exists && <Quiet>{' · no file: the runner uses its defaults'}</Quiet>}
@@ -350,85 +437,66 @@ export function BudgetsPanel({ onClose, fileChange = 0, project }: { onClose: ()
           {`The runner would refuse this file: ${b.problem}`}
         </p>
       )}
-      {differs.length > 0 && (
+      {inUse && differs.length > 0 && (
         <p className="rv-why" data-words="exception" data-differs={differs.join(',')}>
-          {`The runner running since ${clock(b!.inUse!.started)} started with other values of ${differs.join(', ')}; it reads the file when it starts again.`}
+          {`The runner running since ${clock(inUse.started)} started with other values of ${differs.join(', ')}; it reads the file when it starts again.`}
         </p>
       )}
-      {draft && b && (
-        <div className="rv-budgets-fields">
-          {BUDGET_KEYS.map((k) => (
-            <NumberField
-              key={k}
-              // ADR 0795: the key's name opens its number's provenance, the field by Ctrl+I (the number in use after it)
-              data-provenance={`budget:${k} budget-in-use:${k}`}
-              label={
-                <span data-words="data">
-                  <Traced pkey={`budget:${k}`} subject={() => ({ kind: 'project', source: budgetValue({ folder, engine, key: k, path: b.path, hash: b.hash, exists: b.exists, inFile: b.values[k], typed: draft[k] }) })}>
-                    {k}
-                  </Traced>
-                </span>
-              }
-              aria-label={k}
-              value={draft[k]}
-              onChange={(v) => setDraft({ ...draft, [k]: v })}
-              minValue={BUDGET_KIND[k] === 'positive' ? 1 : 0}
-              step={BUDGET_KIND[k] === 'real' ? 0.5 : 1}
-              formatOptions={{ useGrouping: false, maximumFractionDigits: BUDGET_KIND[k] === 'real' ? 6 : 0 }}
-              description={
+    </>
+  );
+}
+
+function BudgetFields({ b, draft, onChange, project }: { b: RunnerBudgets; draft: Draft; onChange: (d: Draft) => void; project: BudgetsProject }) {
+  const { folder, engine } = project;
+  return (
+    <div className="rv-budgets-fields">
+      {BUDGET_KEYS.map((k) => (
+        <NumberField
+          key={k}
+          // the key's name opens its number's provenance, the field by Ctrl+I (the number in use after it)
+          data-provenance={`budget:${k} budget-in-use:${k}`}
+          label={
+            <span data-words="data">
+              <Traced pkey={`budget:${k}`} subject={() => ({ kind: 'project', source: budgetValue({ folder, engine, key: k, path: b.path, hash: b.hash, exists: b.exists, inFile: b.values[k], typed: draft[k] }) })}>
+                {k}
+              </Traced>
+            </span>
+          }
+          aria-label={k}
+          value={draft[k]}
+          onChange={(v) => onChange({ ...draft, [k]: v })}
+          minValue={BUDGET_KIND[k] === 'positive' ? 1 : 0}
+          step={BUDGET_KIND[k] === 'real' ? 0.5 : 1}
+          formatOptions={{ useGrouping: false, maximumFractionDigits: BUDGET_KIND[k] === 'real' ? 6 : 0 }}
+          description={
+            <>
+              {kindWords[BUDGET_KIND[k]]}
+              {b.inUse?.values[k] !== undefined && (
                 <>
-                  {kindWords[BUDGET_KIND[k]]}
-                  {b.inUse?.values[k] !== undefined && (
-                    <>
-                      {'; in use '}
-                      <span data-words="data">
-                        <Traced
-                          pkey={`budget-in-use:${k}`}
-                          subject={() => ({ kind: 'project', source: budgetInUse({ folder, engine, key: k, value: b.inUse!.values[k]!, source: b.inUse!.source, started: b.inUse!.started }) })}
-                        >
-                          {b.inUse.values[k]}
-                        </Traced>
-                      </span>
-                    </>
-                  )}
-                  {'; empty: the runner’s default'}
+                  {'; in use '}
+                  <span data-words="data">
+                    <InUse b={b} k={k} project={project} />
+                  </span>
                 </>
-              }
-              className="rv-budget"
-            />
-          ))}
-        </div>
-      )}
-      {note && (
-        <p ref={noteRef} tabIndex={-1} className={note.kind === 'done' ? 'rv-why' : 'rv-why rv-why--failed'} role={note.kind === 'done' ? 'status' : 'alert'} data-words={note.kind === 'done' ? 'data' : 'exception'} data-note={note.kind}>
-          {note.kind !== 'done' && <StateMark state="failed" label="Not written" />} {note.text}
-        </p>
-      )}
-      <div className="rv-budgets-actions">
-        <Button variant="primary" onPress={() => void save()} isDisabled={busy || !changed || !b} data-budgets="write">
-          {b?.needsReplace ? 'Replace the file' : 'Write'}
-        </Button>
-        {note?.kind === 'conflict' && <Button onPress={() => void load().then(() => setNote(null))}>Read again</Button>}
-        {note?.kind === 'undo-conflict' ? (
-          <>
-            <Button onPress={() => void undo(true)} isDisabled={busy}>
-              Undo anyway
-            </Button>
-            <Button variant="ghost" onPress={() => setNote(null)}>
-              Keep it
-            </Button>
-          </>
-        ) : (
-          b?.undo && (
-            <Button onPress={() => void undo(false)} isDisabled={busy} data-budgets="undo">
-              Undo the write
-            </Button>
-          )
-        )}
-        <Button variant="ghost" onPress={onClose}>
-          Close
-        </Button>
-      </div>
-    </section>
+              )}
+              {'; empty: the runner’s default'}
+            </>
+          }
+          className="rv-budget"
+        />
+      ))}
+    </div>
+  );
+}
+
+/** A budget the running runner uses, with its provenance (the runner's own record of it). */
+function InUse({ b, k, project }: { b: RunnerBudgets; k: BudgetKey; project: BudgetsProject }) {
+  const inUse = b.inUse;
+  const value = inUse?.values[k];
+  if (!inUse || value === undefined) return null;
+  return (
+    <Traced pkey={`budget-in-use:${k}`} subject={() => ({ kind: 'project', source: budgetInUse({ ...project, key: k, value, source: inUse.source, started: inUse.started }) })}>
+      {value}
+    </Traced>
   );
 }

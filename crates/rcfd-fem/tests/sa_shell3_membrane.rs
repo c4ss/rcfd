@@ -2,6 +2,8 @@
 //! checks of the registration, in its order; every limit is the registered one and every prototype number is that of
 //! `f539-scratch/est*.log`.
 
+mod common;
+use common::rel;
 use rcfd_core::vec3::{cross, dot, norm, Vec3};
 use rcfd_fem::assemble::{assemble_with, stiffness};
 use rcfd_fem::constraint::{prescribed_equations, reduce, Prescribed};
@@ -69,10 +71,6 @@ const ALLMAN: Shell3Membrane = Shell3Membrane::Allman;
 
 fn material(nu: f64, rho: f64) -> Material {
     Material::isotropic_elastic(E, nu, rho, 0.0).unwrap()
-}
-
-fn rel(a: f64, b: f64) -> f64 {
-    (a / b - 1.0).abs()
 }
 
 fn opts(m: Shell3Membrane) -> Shell3Options {
@@ -721,7 +719,7 @@ fn se_iso_single_element_and_the_spurious_mode() {
     // D1: the model takes the block's membrane.
     for mem in [ANDES, ALLMAN] {
         let m = model_of(tri_mesh(x.clone(), &[[0, 1, 2]], 0.02, mem), mat.clone());
-        let kg = stiffness(&m).unwrap();
+        let kg = stiffness(&m, None).unwrap();
         let ke = shell3::element_stiffness_with(&x, 0.02, &mat, &opts(mem)).unwrap();
         let mut same = true;
         for i in 0..18 {
@@ -753,8 +751,8 @@ fn fr_free_plate_six_zero_modes() {
     let r = modal_analysis(&m, &o).unwrap();
     println!("FR ANDES frequencies {:?} Hz", r.frequencies);
     let lambda7 = r.eigenvalues[6];
-    let k = stiffness(&m).unwrap();
-    let mm = consistent(&m).unwrap();
+    let k = stiffness(&m, None).unwrap();
+    let mm = consistent(&m, None).unwrap();
     let n6 = count_below(&k, &mm, lambda7 / 4.0, &SkylineOrdering::Rcm).unwrap();
     c.holds(
         "FR1 ANDES free plate: Sturm count below lambda_7 / 4 is 6",

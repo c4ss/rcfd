@@ -1,4 +1,4 @@
-// F-828, ADR 0795 (row U): the provenance of the numbers that had none, without a window: the facts of a project number
+// The provenance of the numbers that had none, without a window: the facts of a project number
 // (a count, a budget) and of the new run numbers (a residual of the runs table, a legend's tick, the domain, the scale
 // bar); the order in which Ctrl+I steps through the numbers of a focused element (src/renderer/provenance/registry.ts);
 // the static rules: no tab stop in the passive form, no new port operation, no unit made or converted by the new code.
@@ -205,7 +205,8 @@ test('the new form adds no tab stop and no old trigger; no port operation; no un
   expect(traced).toContain('data-provenance-member');
   // the old trigger's places, as tests/unit/provenance.spec.ts counts them
   const old = (f: string) => (code(f).match(/<Provenance\b/g) ?? []).length;
-  expect([old('runs/RunsView.tsx'), old('workspace/RunWorkspace.tsx'), old('field/FieldViewport.tsx')]).toEqual([8, 5, 4]);
+  // (the field view's learner caption, with its round, is retired)
+  expect([old('runs/RunsView.tsx'), old('workspace/RunWorkspace.tsx'), old('field/FieldViewport.tsx')]).toEqual([8, 5, 3]);
   const traceds = (f: string) => (code(f).match(/<Traced\b/g) ?? []).length;
   expect(traceds('runs/RunExtras.tsx')).toBe(3);
   expect(traceds('field/FieldViewport.tsx')).toBe(2);

@@ -12,6 +12,8 @@ use rcfd_fv::{FixedValue, FvGeometry, ScalarField, VectorField};
 use rcfd_mesh::gen::cavity_2d;
 use std::path::Path;
 use std::sync::Arc;
+mod cavity_common;
+use cavity_common::*;
 
 fn read_csv(name: &str) -> Vec<Vec<f64>> {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -25,25 +27,6 @@ fn read_csv(name: &str) -> Vec<Vec<f64>> {
         .collect()
 }
 
-/// 4-point Lagrange interpolation on sorted abscissae.
-fn lagrange(xs: &[f64], ys: &[f64], x: f64) -> f64 {
-    let n = xs.len();
-    let mut j = xs.partition_point(|&v| v < x).clamp(1, n - 1);
-    j = j.saturating_sub(2).min(n - 4);
-    let (px, py) = (&xs[j..j + 4], &ys[j..j + 4]);
-    let mut s = 0.0;
-    for a in 0..4 {
-        let mut l = py[a];
-        for b in 0..4 {
-            if a != b {
-                l *= (x - px[b]) / (px[a] - px[b]);
-            }
-        }
-        s += l;
-    }
-    s
-}
-
 struct Result {
     solver: SimpleSolver,
     iterations: usize,
@@ -54,10 +37,8 @@ fn solve_cavity(re: f64, n: usize, coupling: Coupling, scheme: ConvScheme, max_i
     let mesh = Arc::new(cavity_2d(n, 1.0).unwrap());
     let geom = Arc::new(FvGeometry::new(mesh).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
-    u.set_bc(&geom, "lid", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))
-        .unwrap();
-    u.set_bc(&geom, "walls", Box::new(FixedValue::vector([0.0; 3])))
-        .unwrap();
+    u.set_bc(&geom, "lid", FixedValue::vector([1.0, 0.0, 0.0])).unwrap();
+    u.set_bc(&geom, "walls", FixedValue::vector([0.0; 3])).unwrap();
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut s = SimpleSettings::new(1.0 / re, coupling);
     s.convection = scheme;

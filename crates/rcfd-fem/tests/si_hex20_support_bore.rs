@@ -4,12 +4,15 @@
 
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::builders::hex_box;
-use rcfd_fem::hex20::{pressure_loads, traction_loads, upgrade_to_hex20, upgrade_to_hex20_mapped};
+use rcfd_fem::hex20::{upgrade_to_hex20, upgrade_to_hex20_mapped};
 use rcfd_fem::loads::NodalForceAt;
 use rcfd_fem::recover::{nodal_average, IntegrationPointField};
 use rcfd_fem::solve::{solve_static_with, StaticOptions};
 use rcfd_fem::{Constraint, FemError, Material, SolidMesh, SolidModel, SolidResult};
 use std::f64::consts::PI;
+mod common;
+use common::pressure_loads;
+use common::traction_loads;
 
 const E_MOD: f64 = 2.0e11;
 const NU: f64 = 0.3;

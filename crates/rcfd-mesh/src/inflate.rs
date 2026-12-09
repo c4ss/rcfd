@@ -1,4 +1,4 @@
-//! Prismatic inflation layers on arbitrary (unstructured) boundary patches (F-108, ADR 0020 part B).
+//! Prismatic inflation layers on arbitrary (unstructured) boundary patches.
 //!
 //! The far cap of the extrusion is the new wall (it keeps the patch name and kind): layer 1 of the sizing is the
 //! layer against the cap, the last layer lies against the original surface.
@@ -11,7 +11,7 @@
 //! hexahedron per layer. This builds the layer shell only; merging it with a bulk volume mesh is
 //! not part of this module.
 
-use crate::edit::{extrude_core, Displacement};
+use crate::edit::extrude_core;
 use crate::mesh::Mesh;
 use crate::quality::{check_mesh, QualityReport};
 use rcfd_core::{Error, Result};
@@ -60,6 +60,7 @@ pub enum LayerSizing {
 
 impl LayerSizing {
     /// Number of layers.
+    #[must_use]
     pub fn layers(&self) -> usize {
         match *self {
             LayerSizing::Uniform { layers, .. }
@@ -70,6 +71,10 @@ impl LayerSizing {
     }
 
     /// Check the parameters.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn validate(&self) -> Result<()> {
         let pos = |name: &str, v: f64| -> Result<()> {
             if v.is_finite() && v > 0.0 {
@@ -107,6 +112,7 @@ impl LayerSizing {
     }
 
     /// Layer heights at a point of local surface size `s`.
+    #[must_use]
     pub fn heights(&self, s: f64) -> Vec<f64> {
         match *self {
             LayerSizing::Uniform { total, layers } => vec![total / layers as f64; layers],
@@ -156,13 +162,17 @@ pub struct InflateReport {
 /// Add prismatic layers to the outward side of boundary patch `patch`. The patch is replaced by the far
 /// cap (same name and kind) and a `Generic` patch `<patch>_side` with the lateral faces (see
 /// [`crate::edit::extrude_patch`]).
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn inflate_patch(mesh: &Mesh, patch: &str, sizing: LayerSizing) -> Result<(Mesh, InflateReport)> {
     sizing.validate()?;
     let layers = sizing.layers();
     // The far cap keeps the patch name and kind (it is the wall), so the thinnest layer must lie against the
     // cap: layer k counted from the original surface is the (layers - k + 1)-th layer counted from the wall.
     let cum = |s: f64, k: usize| -> f64 { sizing.heights(s).iter().rev().take(k).sum() };
-    let (out, sizes) = extrude_core(mesh, patch, layers, Displacement::Layered(&cum))?;
+    let (out, sizes) = extrude_core(mesh, patch, layers, &cum)?;
     let mut rep = InflateReport {
         layers,
         first_height_min: f64::INFINITY,

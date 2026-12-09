@@ -6,10 +6,10 @@ use rcfd_core::Error;
 use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10, BOX_FACES};
 use rcfd_fem::constraint::Prescribed;
 use rcfd_fem::mesh::{ElementKind, SolidMesh};
-use rcfd_fem::recover::{nodal_average, principal, tensor_norm, von_mises, IntegrationPointField};
+use rcfd_fem::recover::{nodal_average, principal, von_mises, IntegrationPointField};
 use rcfd_fem::solve::{solve_static_with, StaticOptions};
 use rcfd_fem::{Material, SolidModel, SolidResult};
-use rcfd_post::solid_output::{solid_fields, solid_vtu_string, write_solid_vtu};
+use rcfd_post::solid_output::{solid_fields, solid_vtu_string};
 use std::collections::BTreeSet;
 
 const KINDS: [ElementKind; 3] = [ElementKind::Hex8, ElementKind::Tet4, ElementKind::Tet10];
@@ -491,7 +491,7 @@ fn e1_stresses_read_back_equal_d_eps_and_the_file_is_written() {
     for kind in KINDS {
         let (model, res, _) = case(kind);
         let path = dir.join(format!("{kind:?}.vtu"));
-        write_solid_vtu(&path, &model, &res).unwrap();
+        std::fs::write(&path, solid_vtu_string(&model, &res).unwrap()).unwrap();
         let text = std::fs::read_to_string(&path).unwrap();
         assert_eq!(text, solid_vtu_string(&model, &res).unwrap(), "file equals the string");
         let r = parse(&text);
@@ -507,4 +507,9 @@ fn e1_stresses_read_back_equal_d_eps_and_the_file_is_written() {
         assert!(e_vm <= 1e-10 && e_es <= 1e-10, "E1 {kind:?}");
     }
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The norm `sqrt(s : s)` of a symmetric tensor in Voigt order (the shear components count twice).
+fn tensor_norm(s: &[f64; 6]) -> f64 {
+    (s[0] * s[0] + s[1] * s[1] + s[2] * s[2] + 2.0 * (s[3] * s[3] + s[4] * s[4] + s[5] * s[5])).sqrt()
 }

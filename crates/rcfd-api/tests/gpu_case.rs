@@ -257,7 +257,7 @@ chebyshev_degree = 4
 #[test]
 #[ignore = "set-up defect: the steady case diverges with default relaxation; superseded by c1_full_case_cuda_matches_cpu"]
 fn c1_full_case_cuda_matches_cpu_diverged_setup() {
-    if rcfd_gpu::skip_without_device("c1_full_case_diverged_setup") {
+    if rcfd_linalg::gpu::skip_without_device("c1_full_case_diverged_setup") {
         return;
     }
     c1_body("");
@@ -267,7 +267,7 @@ fn c1_full_case_cuda_matches_cpu_diverged_setup() {
 #[cfg(feature = "cuda")]
 #[test]
 fn c1_full_case_cuda_matches_cpu() {
-    if rcfd_gpu::skip_without_device("c1_full_case") {
+    if rcfd_linalg::gpu::skip_without_device("c1_full_case") {
         return;
     }
     c1_body(

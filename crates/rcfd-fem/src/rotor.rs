@@ -1,25 +1,27 @@
-//! Flexible rotor on bearings in the stationary frame: shaft, discs, bearings; whirl, critical speeds, stability, unbalance
-//! response. Declared by ADR 0440 (F-408, the scaffold of ADR 0311); filled by ADR 0476 (F-416, design stub ADR 0319).
+//! Flexible rotor on bearings in the stationary frame: shaft, discs, bearings; whirl, critical speeds, stability,
+//! unbalance response.
 //!
-//! A [`RotorModel`] is a list of stations along the spin axis `z` with four unknowns each in stationary axes, `(u_x, u_y,
-//! theta_x, theta_y)`, spinning at `Omega >= 0` about `+z` (ADR 0476 D1). Shaft elements are the F-391 Timoshenko element of one
+//! A [`RotorModel`] is a list of stations along the spin axis `z` with four unknowns each in stationary axes, `(u_x,
+//! u_y, theta_x, theta_y)`, spinning at `Omega >= 0` about `+z`. Shaft elements are the F-391 Timoshenko element of one
 //! bending plane in each of the planes `X = (u_x, theta_y)` and `Y = (u_y, -theta_x)` (`beam::plane_stiffness`,
-//! `beam::plane_mass`), with the gyroscopic matrix `G = [[0, P], [-P, 0]]`, `P = int rho I_p N_psi^T N_psi` from the same
-//! section-rotation functions (D2); rigid discs (mass, transverse and polar inertia); bearings with 2 x 2 stiffness and damping
-//! matrices (cross-coupling allowed); pins and clamps. The equations are `M q_tt + (C + Omega G) q_t + K q = f`.
+//! `beam::plane_mass`), with the gyroscopic matrix `G = [[0, P], [-P, 0]]`, `P = int rho I_p N_psi^T N_psi` from the
+//! same section-rotation functions; rigid discs (mass, transverse and polar inertia); bearings with 2 x 2 stiffness and
+//! damping matrices (cross-coupling allowed); pins and clamps. The equations are `M q_tt + (C + Omega G) q_t + K q =
+//! f`.
 //!
-//! Massless undamped unknowns are condensed statically (D3). [`RotorModel::whirl`] solves the quadratic problem by the solver
-//! of ADR 0450 in the scaled time of ADR 0472 D3 (D4) and labels each mode forward or backward by the sense of its orbit, the
-//! mass-weighted whirl number of D5 (`Whirl` of ADR 0411); degenerate roots are resolved into circular orbits. The speed is
-//! flagged unstable by the rule of ADR 0472 D4 and no unstable mode is dropped. [`RotorModel::critical_speeds`] solves the
-//! undamped synchronous problem `K z = Omega^2 (M - i G) z` by a Hermitian Jacobi method (D6, D7);
-//! [`RotorModel::harmonic_response`] and [`RotorModel::unbalance_response`] the complex dynamic stiffness (D8);
-//! [`RotorModel::campbell`] tracks the modes over the speeds by the complex-line tracker of ADR 0411 D4 into the split Campbell
-//! table of ADR 0472 (D9).
+//! Massless undamped unknowns are condensed statically. [`RotorModel::whirl`] solves the quadratic problem by the
+//! solver in the scaled time and labels each mode forward or backward by the sense of its orbit, the mass-weighted
+//! whirl number of D5 (`Whirl`); degenerate roots are resolved into circular orbits. The speed is flagged unstable by
+//! the rule and no unstable mode is dropped. [`RotorModel::critical_speeds`] solves the undamped synchronous problem `K
+//! z = Omega^2 (M - i G) z` by a Hermitian Jacobi method; [`RotorModel::harmonic_response`] and
+//! [`RotorModel::unbalance_response`] the complex dynamic stiffness; [`RotorModel::campbell`] tracks the modes over the
+//! speeds by the complex-line tracker into the split Campbell table.
 
 use crate::beam::{plane_mass, plane_stiffness};
 use crate::damped::REAL_TOLERANCE;
+use crate::error::invalid;
 use crate::error::{FemError, Result};
+use crate::gyro::check_speed;
 use crate::gyro::{SplitCampbell, SplitSpeed};
 use crate::mesh::BeamSection;
 use crate::model::Material;
@@ -29,31 +31,16 @@ use rcfd_linalg::eigen_general::{general_eigen_with, quadratic_eigen_with, Gener
 use rcfd_linalg::CsrMatrix;
 use std::f64::consts::PI;
 
-/// The work package that fills this module; `None` once it has landed.
-pub const PENDING: Option<&'static str> = None;
-
-/// Roots (or critical-speed eigenvalues) within this relative distance form a degenerate cluster (ADR 0476 D5, D6).
+/// Roots (or critical-speed eigenvalues) within this relative distance form a degenerate cluster.
 pub const CLUSTER_TOLERANCE: f64 = 1e-8;
 
-/// The off-diagonal Frobenius norm at which the Hermitian Jacobi method stops, relative to the whole (ADR 0476 D7).
+/// The off-diagonal Frobenius norm at which the Hermitian Jacobi method stops, relative to the whole.
 const JACOBI_TOLERANCE: f64 = 1e-15;
 
 /// Sweeps of the Hermitian Jacobi method before the solve is refused.
 const JACOBI_SWEEPS: usize = 100;
 
-fn invalid(key: &'static str, reason: String) -> FemError {
-    FemError::InvalidValue { key, reason }
-}
-
-fn check_spin(omega: f64) -> Result<()> {
-    if omega.is_finite() && omega >= 0.0 {
-        Ok(())
-    } else {
-        Err(invalid("speed", format!("{omega} rad/s is not a finite speed >= 0")))
-    }
-}
-
-/// A rigid disc at a station (ADR 0476 D1).
+/// A rigid disc at a station.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Disc {
     /// Mass, kg.
@@ -64,8 +51,8 @@ pub struct Disc {
     pub polar: f64,
 }
 
-/// A bearing at a station: the force on the rotor is `f = -k u - c u_t` on `(u_x, u_y)` (ADR 0476 D1). `k[0][1] != k[1][0]` is
-/// a cross-coupled stiffness; `k = 0` is an external damper.
+/// A bearing at a station: the force on the rotor is `f = -k u - c u_t` on `(u_x, u_y)`. `k[0][1] != k[1][0]` is a
+/// cross-coupled stiffness; `k = 0` is an external damper.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Bearing {
     /// Stiffness `[[kxx, kxy], [kyx, kyy]]`, N/m.
@@ -88,8 +75,8 @@ impl Bearing {
     }
 }
 
-/// A bearing whose coefficients are a table in the spin (ADR 0498 D1): knots `speeds` (finite, `>= 0`, strictly increasing)
-/// with one [`Bearing`] per knot, interpolated linearly in the spin, entry by entry, and held at the end values outside
+/// A bearing whose coefficients are a table in the spin: knots `speeds` (finite, `>= 0`, strictly increasing) with one
+/// [`Bearing`] per knot, interpolated linearly in the spin, entry by entry, and held at the end values outside
 /// `[speeds[0], speeds[last]]` (clamped). A one-knot table is a constant bearing.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SpeedBearing {
@@ -151,7 +138,7 @@ impl SpeedBearing {
         speed >= self.speeds[0] && speed <= self.speeds[self.speeds.len() - 1]
     }
 
-    /// The bearing at `speed` (ADR 0498 D1): a knot gives the stored bearing unchanged, identical neighbours give the first,
+    /// The bearing at `speed`: a knot gives the stored bearing unchanged, identical neighbours give the first,
     /// otherwise linear interpolation; outside the table the end bearing.
     pub fn at(&self, speed: f64) -> Bearing {
         let n = self.speeds.len();
@@ -214,7 +201,7 @@ pub struct ShaftElement {
     pub material: Material,
 }
 
-/// A flexible rotor on bearings (ADR 0476 D1).
+/// A flexible rotor on bearings.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RotorModel {
     z: Vec<f64>,
@@ -243,7 +230,7 @@ pub struct RotorMatrices {
     pub fixed: Vec<bool>,
 }
 
-/// One whirl mode `u = Re(x e^{lambda t})`, `lambda = growth + i omega` (ADR 0476 D4, D5).
+/// One whirl mode `u = Re(x e^{lambda t})`, `lambda = growth + i omega`.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct RotorWhirlMode {
@@ -263,7 +250,7 @@ pub struct RotorWhirlMode {
     pub residual: f64,
 }
 
-/// The whirl at one speed (ADR 0476 D4).
+/// The whirl at one speed.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct RotorWhirl {
@@ -275,7 +262,7 @@ pub struct RotorWhirl {
     pub roots: Vec<C64>,
     /// The real parts of the non-oscillating roots.
     pub real_roots: Vec<f64>,
-    /// The stability flag (ADR 0472 D4).
+    /// The stability flag.
     pub stability: Stability,
     /// The number of unknowns after the condensation.
     pub unknowns: usize,
@@ -283,7 +270,7 @@ pub struct RotorWhirl {
     free_vectors: Vec<Vec<C64>>,
 }
 
-/// An undamped critical speed (ADR 0476 D6).
+/// An undamped critical speed.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct CriticalSpeed {
@@ -297,7 +284,7 @@ pub struct CriticalSpeed {
     pub shape: Vec<[C64; 4]>,
 }
 
-/// The orbit of a station (ADR 0476 D8).
+/// The orbit of a station.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
 pub struct Orbit {
@@ -313,7 +300,7 @@ pub struct Orbit {
     pub direction: Whirl,
 }
 
-/// A steady harmonic response (ADR 0476 D8).
+/// A steady harmonic response.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct RotorResponse {
@@ -327,7 +314,7 @@ pub struct RotorResponse {
     pub orbits: Vec<Orbit>,
 }
 
-/// A peak of the unbalance response over the spin (ADR 0501 D2).
+/// A peak of the unbalance response over the spin.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
 pub struct ResponsePeak {
@@ -339,7 +326,7 @@ pub struct ResponsePeak {
     pub direction: Whirl,
 }
 
-/// A crossing of a Campbell track with an engine-order line, refined on the frozen problem (ADR 0501 D3).
+/// A crossing of a Campbell track with an engine-order line, refined on the frozen problem.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
 pub struct RotorCrossing {
@@ -423,8 +410,8 @@ impl RotorModel {
         &self.bearings
     }
 
-    /// A shaft element between stations `a` and `b` (ADR 0476 D1, D2): the section must be axisymmetric (`I_y == I_z`,
-    /// `shear_y == shear_z`; key `"section"`), the material isotropic elastic (key `"material"`).
+    /// A shaft element between stations `a` and `b`: the section must be axisymmetric (`I_y == I_z`, `shear_y ==
+    /// shear_z`; key `"section"`), the material isotropic elastic (key `"material"`).
     pub fn add_shaft(&mut self, a: usize, b: usize, section: BeamSection, material: &Material) -> Result<()> {
         self.check_node(a)?;
         self.check_node(b)?;
@@ -491,13 +478,13 @@ impl RotorModel {
         Ok(())
     }
 
-    /// The speed-dependent bearings (ADR 0498).
+    /// The speed-dependent bearings.
     pub fn speed_bearings(&self) -> &[(usize, SpeedBearing)] {
         &self.speed_bearings
     }
 
-    /// A speed-dependent bearing at a station (ADR 0498 D2; key `"node"` for a station out of range). Its coefficients are
-    /// taken from the table at the spin of every whirl, Campbell, harmonic and unbalance evaluation.
+    /// A speed-dependent bearing at a station (key `"node"` for a station out of range). Its coefficients are taken
+    /// from the table at the spin of every whirl, Campbell, harmonic and unbalance evaluation.
     pub fn add_speed_bearing(&mut self, node: usize, table: SpeedBearing) -> Result<()> {
         self.check_node(node)?;
         self.speed_bearings.push((node, table));
@@ -521,15 +508,15 @@ impl RotorModel {
         Ok(())
     }
 
-    /// The dense matrices on all station unknowns (ADR 0476 D1, D2).
+    /// The dense matrices on all station unknowns.
     ///
     /// With speed-dependent bearings these are the matrices at spin 0 ([`matrices_at`](Self::matrices_at)).
     pub fn matrices(&self) -> RotorMatrices {
         self.matrices_at(0.0)
     }
 
-    /// The dense matrices at the spin `spin`, rad/s: the speed-dependent bearings are evaluated there (ADR 0498 D2). Without
-    /// speed bearings this is [`matrices`](Self::matrices) for every `spin`.
+    /// The dense matrices at the spin `spin`, rad/s: the speed-dependent bearings are evaluated there. Without speed
+    /// bearings this is [`matrices`](Self::matrices) for every `spin`.
     pub fn matrices_at(&self, spin: f64) -> RotorMatrices {
         let n = 4 * self.z.len();
         let mut m = vec![0.0; n * n];
@@ -601,11 +588,10 @@ impl RotorModel {
         (0..self.fixed.len()).filter(|&i| !self.fixed[i]).collect()
     }
 
-    /// The whirl modes at the spin `omega`, rad/s (ADR 0476 D3 to D5). Refuses a negative or non-finite speed (`"speed"`), a
-    /// singular block of massless unknowns (`"stiffness"`) and a mass that is not positive definite after the condensation
-    /// (`"mass"`).
+    /// The whirl modes at the spin `omega`, rad/s. Refuses a negative or non-finite speed (`"speed"`), a singular block
+    /// of massless unknowns (`"stiffness"`) and a mass that is not positive definite after the condensation (`"mass"`).
     pub fn whirl(&self, omega: f64) -> Result<RotorWhirl> {
-        check_spin(omega)?;
+        check_speed(omega)?;
         let mats = self.matrices_at(omega);
         let free = self.free();
         let sense = sense_matrix(&mats);
@@ -620,7 +606,7 @@ impl RotorModel {
     /// partly massless or a model with no mass at all (`"mass"`), a singular damping block of the massless unknowns
     /// (`"damping"`) and the refusals of `whirl` otherwise.
     pub fn whirl_first_order(&self, omega: f64) -> Result<RotorWhirl> {
-        check_spin(omega)?;
+        check_speed(omega)?;
         let mats = self.matrices_at(omega);
         let free = self.free();
         let sense = sense_matrix(&mats);
@@ -713,7 +699,9 @@ impl RotorModel {
         let q =
             quadratic_eigen_with(&ma, &ds, &ks, None, na, &GeneralEigenOptions::default()).map_err(|e| match e {
                 GeneralEigenError::MassNotPositiveDefinite { .. } => invalid("mass", e.to_string()),
-                other => FemError::Solver {
+                other @ (GeneralEigenError::DimensionMismatch { .. }
+                | GeneralEigenError::NonFinite { .. }
+                | GeneralEigenError::NotConverged { .. }) => FemError::Solver {
                     solver: "quadratic_eigen",
                     reason: other.to_string(),
                 },
@@ -725,6 +713,7 @@ impl RotorModel {
     /// The modes, the clusters, the stability flag from the roots `roots` and their vectors on the kept unknowns (the common
     /// tail of `whirl` and `whirl_first_order`).
     #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::unused_self)] // a method of the model like its callers, kept for a later bearing-dependent assembly
     fn assemble(
         &self,
         omega: f64,
@@ -799,12 +788,13 @@ impl RotorModel {
         }
     }
 
-    /// The undamped critical speeds, ascending, each with its direction (ADR 0476 D6). Refuses a stiffness that is not
-    /// symmetric (`"cross_coupling"`) or not positive definite (`"stiffness"`).
+    /// The undamped critical speeds, ascending, each with its direction. Refuses a stiffness that is not symmetric
+    /// (`"cross_coupling"`) or not positive definite (`"stiffness"`).
     pub fn critical_speeds(&self) -> Result<Vec<CriticalSpeed>> {
         self.critical_speeds_with(&self.matrices())
     }
 
+    #[allow(clippy::too_many_lines)] // one pass over the steps of the method; a split would only move them
     fn critical_speeds_with(&self, mats: &RotorMatrices) -> Result<Vec<CriticalSpeed>> {
         let free = self.free();
         let nf = free.len();
@@ -928,14 +918,14 @@ impl RotorModel {
         Ok(out)
     }
 
-    /// The self-consistent synchronous critical speeds of a model with speed-dependent bearings in `[lo, hi]` (ADR 0498 D3):
-    /// the roots of `crit_j(Omega) - Omega`, `crit_j` the `j`-th undamped critical speed of the model frozen at the spin
-    /// `Omega` ([`critical_speeds`](Self::critical_speeds) on [`matrices_at`](Self::matrices_at)). The interval is sampled at
-    /// `samples + 1` equally spaced speeds and every sign change of a rank is refined by bisection to the last bit; the roots
-    /// are returned by speed ascending, each with the whirl number and shape of the frozen problem at the root. A root where
-    /// `crit_j - Omega` touches zero without changing sign is not found. Refuses `lo`, `hi` that are not finite with `0 <= lo
-    /// < hi` (`"range"`), `samples = 0` (`"samples"`), and whatever the frozen problem refuses (a cross-coupled table:
-    /// `"cross_coupling"`).
+    /// The self-consistent synchronous critical speeds of a model with speed-dependent bearings in `[lo, hi]`: the
+    /// roots of `crit_j(Omega) - Omega`, `crit_j` the `j`-th undamped critical speed of the model frozen at the spin
+    /// `Omega` ([`critical_speeds`](Self::critical_speeds) on [`matrices_at`](Self::matrices_at)). The interval is
+    /// sampled at `samples + 1` equally spaced speeds and every sign change of a rank is refined by bisection to the
+    /// last bit; the roots are returned by speed ascending, each with the whirl number and shape of the frozen problem
+    /// at the root. A root where `crit_j - Omega` touches zero without changing sign is not found. Refuses `lo`, `hi`
+    /// that are not finite with `0 <= lo < hi` (`"range"`), `samples = 0` (`"samples"`), and whatever the frozen
+    /// problem refuses (a cross-coupled table: `"cross_coupling"`).
     pub fn critical_speeds_over(&self, lo: f64, hi: f64, samples: usize) -> Result<Vec<CriticalSpeed>> {
         if !(lo.is_finite() && hi.is_finite() && lo >= 0.0 && lo < hi) {
             return Err(invalid(
@@ -1009,11 +999,12 @@ impl RotorModel {
         Ok(out)
     }
 
-    /// The steady response at the spin `spin` to station loads `[F_x, F_y, M_x, M_y]` at the frequency `omega > 0` (ADR 0476
-    /// D8). A load on a fixed unknown is taken by the support. Refuses a negative speed (`"speed"`), a frequency that is not
-    /// positive and finite (`"frequency"`), a non-finite load (`"load"`) and a singular dynamic stiffness (`"singular"`).
+    /// The steady response at the spin `spin` to station loads `[F_x, F_y, M_x, M_y]` at the frequency `omega > 0`. A
+    /// load on a fixed unknown is taken by the support. Refuses a negative speed (`"speed"`), a frequency that is not
+    /// positive and finite (`"frequency"`), a non-finite load (`"load"`) and a singular dynamic stiffness
+    /// (`"singular"`).
     pub fn harmonic_response(&self, spin: f64, omega: f64, loads: &[(usize, [C64; 4])]) -> Result<RotorResponse> {
-        check_spin(spin)?;
+        check_speed(spin)?;
         if !(omega.is_finite() && omega > 0.0) {
             return Err(invalid(
                 "frequency",
@@ -1068,8 +1059,8 @@ impl RotorModel {
         })
     }
 
-    /// The steady response to point unbalances at the spin `spin > 0` (ADR 0476 D8): the force `F_x = amount spin^2 e^{i
-    /// angle}`, `F_y = -i F_x` rotating with the rotor. Refuses a negative or non-finite amount or a non-finite angle
+    /// The steady response to point unbalances at the spin `spin > 0`: the force `F_x = amount spin^2 e^{i angle}`,
+    /// `F_y = -i F_x` rotating with the rotor. Refuses a negative or non-finite amount or a non-finite angle
     /// (`"unbalance"`).
     pub fn unbalance_response(&self, spin: f64, unbalances: &[Unbalance]) -> Result<RotorResponse> {
         let mut loads = Vec::with_capacity(unbalances.len());
@@ -1086,9 +1077,8 @@ impl RotorModel {
         self.harmonic_response(spin, spin, &loads)
     }
 
-    /// The Campbell table over a list of speeds (finite, `>= 0`, strictly increasing; key `"speeds"`) (ADR 0476 D9): the whirl
-    /// modes of every speed tracked by the complex-line tracker of ADR 0411 D4, the growth per track and speed, the stability per
-    /// speed.
+    /// The Campbell table over a list of speeds (finite, `>= 0`, strictly increasing; key `"speeds"`): the whirl modes
+    /// of every speed tracked by the complex-line tracker, the growth per track and speed, the stability per speed.
     pub fn campbell(&self, speeds: &[f64]) -> Result<SplitCampbell> {
         check_speeds(speeds)?;
         let mats = self.matrices();
@@ -1177,12 +1167,13 @@ impl RotorModel {
         })
     }
 
-    /// The peaks of the unbalance response of the station `node` over the spin `[lo, hi]` (ADR 0501 D2): the amplitude is the
-    /// semi-major axis of the orbit from [`unbalance_response`](Self::unbalance_response), sampled at `samples + 1` equally
-    /// spaced spins; every interior sample larger than its left and not smaller than its right neighbour brackets a peak, which
-    /// is refined by golden-section search to `4 eps` relative width. A maximum at an end of the interval is not reported and
-    /// unimodality inside a bracket is assumed. Refuses `lo`, `hi` not finite or `0 < lo < hi` violated (`"range"`),
-    /// `samples < 3` (`"samples"`), a station that does not exist (`"node"`), and whatever `unbalance_response` refuses.
+    /// The peaks of the unbalance response of the station `node` over the spin `[lo, hi]`: the amplitude is the
+    /// semi-major axis of the orbit from [`unbalance_response`](Self::unbalance_response), sampled at `samples + 1`
+    /// equally spaced spins; every interior sample larger than its left and not smaller than its right neighbour
+    /// brackets a peak, which is refined by golden-section search to `4 eps` relative width. A maximum at an end of the
+    /// interval is not reported and unimodality inside a bracket is assumed. Refuses `lo`, `hi` not finite or `0 < lo <
+    /// hi` violated (`"range"`), `samples < 3` (`"samples"`), a station that does not exist (`"node"`), and whatever
+    /// `unbalance_response` refuses.
     pub fn unbalance_peaks(
         &self,
         node: usize,
@@ -1256,12 +1247,13 @@ impl RotorModel {
         Ok(out)
     }
 
-    /// The crossings of the Campbell tracks over `speeds` with the engine-order line `omega = order Omega`, each refined by
-    /// bisection on the frozen problem (ADR 0501 D3). The tracks are those of [`campbell`](Self::campbell); on every interval
-    /// with a sign change of `omega - order Omega`, [`whirl`](Self::whirl) is solved at the midpoint and the mode taken is the one
-    /// nearest to the straight line through the two end values, among the modes of the direction the track has at the ends.
-    /// The result carries the frequency and direction of that mode and `residual = |omega - order Omega| / Omega`. Sorted by
-    /// speed, then track. Refuses `order = 0` (`"order"`) and whatever `campbell` refuses.
+    /// The crossings of the Campbell tracks over `speeds` with the engine-order line `omega = order Omega`, each
+    /// refined by bisection on the frozen problem. The tracks are those of [`campbell`](Self::campbell); on every
+    /// interval with a sign change of `omega - order Omega`, [`whirl`](Self::whirl) is solved at the midpoint and the
+    /// mode taken is the one nearest to the straight line through the two end values, among the modes of the direction
+    /// the track has at the ends. The result carries the frequency and direction of that mode and `residual = |omega -
+    /// order Omega| / Omega`. Sorted by speed, then track. Refuses `order = 0` (`"order"`) and whatever `campbell`
+    /// refuses.
     pub fn campbell_crossings(&self, speeds: &[f64], order: u32) -> Result<Vec<RotorCrossing>> {
         if order == 0 {
             return Err(invalid("order", "the engine order must be at least 1".to_string()));
@@ -1338,6 +1330,7 @@ impl RotorModel {
         Ok(out)
     }
 
+    #[allow(clippy::unused_self)] // a method of the model like the other Campbell helpers
     fn crossing_at(&self, track: usize, order: u32, speed: f64, omega: f64, direction: Whirl) -> RotorCrossing {
         RotorCrossing {
             track,
@@ -1355,7 +1348,7 @@ impl RotorModel {
     }
 }
 
-/// The orbit of the phasors `(X, Y)` (ADR 0476 D8).
+/// The orbit of the phasors `(X, Y)`.
 pub fn orbit(x: C64, y: C64) -> Orbit {
     let i = C64::I;
     let rf = 0.5 * (x + i * y).abs();
@@ -1383,9 +1376,9 @@ fn to_full(x: &[C64], free: &[usize], nt: usize) -> Vec<C64> {
     o
 }
 
-/// The skew sense matrix `S` of ADR 0476 D5 on all station unknowns (dense, row-major): `S[(i, cx), (j, dy)] = -t P_m`,
-/// `S[(i, cy), (j, dx)] = s P_m`, `P_m = (M_X + M_Y)/2` between the plane-`X` unknowns, `(cx, cy, s)` in `{(u_x, u_y, 1),
-/// (theta_y, theta_x, -1)}`.
+/// The skew sense matrix `S` on all station unknowns (dense, row-major): `S[(i, cx), (j, dy)] = -t P_m`, `S[(i, cy),
+/// (j, dx)] = s P_m`, `P_m = (M_X + M_Y)/2` between the plane-`X` unknowns, `(cx, cy, s)` in `{(u_x, u_y, 1), (theta_y,
+/// theta_x, -1)}`.
 fn sense_matrix(mats: &RotorMatrices) -> Vec<f64> {
     let n = mats.n;
     let ns = n / 4;
@@ -1426,7 +1419,7 @@ fn form(x: &[C64], a: &[f64], y: &[C64], n: usize) -> C64 {
     s
 }
 
-/// The whirl number `2 Re(x)^T S Im(x) / x^H M x` (ADR 0476 D5).
+/// The whirl number `2 Re(x)^T S Im(x) / x^H M x`.
 fn whirl_number(x: &[C64], m: &[f64], s: &[f64], n: usize) -> f64 {
     let den = form(x, m, x, n).re;
     // x^H (-i S) x = 2 Re^T S Im for a real skew S.
@@ -1438,7 +1431,7 @@ fn whirl_number(x: &[C64], m: &[f64], s: &[f64], n: usize) -> f64 {
     }
 }
 
-/// Resolves a degenerate cluster: the eigenvectors of the Hermitian pencil `(Z^H (-i S) Z, Z^H M Z)` (ADR 0476 D5).
+/// Resolves a degenerate cluster: the eigenvectors of the Hermitian pencil `(Z^H (-i S) Z, Z^H M Z)`.
 fn resolve_cluster(z: &mut [Vec<C64>], m: &[f64], s: &[f64], n: usize) {
     let p = z.len();
     let mut hm = vec![C64::ZERO; p * p];
@@ -1512,7 +1505,7 @@ fn resolve_cluster(z: &mut [Vec<C64>], m: &[f64], s: &[f64], n: usize) {
     }
 }
 
-/// The static condensation of the flagged unknowns (ADR 0476 D3).
+/// The static condensation of the flagged unknowns.
 struct Condensation {
     n: usize,
     kept: Vec<usize>,
@@ -1611,6 +1604,7 @@ type FirstOrderEigen = (Vec<C64>, Vec<Vec<C64>>, Vec<f64>);
 /// vectors on the `na` unknowns (`x^H M x = 1`, the entry of largest modulus real and positive) and the relative residuals of
 /// the first-order problem. Refuses `"mass"` (no unknown with mass, a nonpositive mass diagonal) and `"damping"` (singular
 /// `D_00`).
+#[allow(clippy::too_many_lines)] // the steps of one method in order; a split would only move them
 fn first_order_eigen(m: &[f64], d: &[f64], k: &[f64], na: usize, massless: &[bool]) -> Result<FirstOrderEigen> {
     let mi: Vec<usize> = (0..na).filter(|&i| !massless[i]).collect();
     let zi: Vec<usize> = (0..na).filter(|&i| massless[i]).collect();
@@ -1731,13 +1725,13 @@ fn first_order_eigen(m: &[f64], d: &[f64], k: &[f64], na: usize, massless: &[boo
         let top = xa[kmx];
         if top.abs() > 0.0 {
             let phase = top.conj().scale(1.0 / top.abs());
-            for v in xa.iter_mut() {
+            for v in &mut xa {
                 *v *= phase;
             }
             let xmx = form(&xa, m, &xa, na).re;
             if xmx > 0.0 {
                 let f = 1.0 / xmx.sqrt();
-                for v in xa.iter_mut() {
+                for v in &mut xa {
                     *v = v.scale(f);
                 }
             }
@@ -1940,7 +1934,7 @@ fn lower_inverse(l: &[C64], n: usize) -> Vec<C64> {
     inv
 }
 
-/// The cyclic Jacobi method for a Hermitian matrix (ADR 0476 D7): the eigenvalues (unsorted) and the unitary matrix of the
+/// The cyclic Jacobi method for a Hermitian matrix: the eigenvalues (unsorted) and the unitary matrix of the
 /// eigenvectors (columns, row-major).
 fn hermitian_jacobi(a: &[C64], n: usize) -> Result<(Vec<f64>, Vec<C64>)> {
     let mut a = a.to_vec();

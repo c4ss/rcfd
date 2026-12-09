@@ -44,10 +44,10 @@ fn l1_g5b_piston_channel_record() {
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh0.clone())).unwrap());
     let mut u = VectorField::uniform("U", &geom, vec3::ZERO);
     for name in ["ymin", "ymax", "zmin", "zmax"] {
-        u.set_bc(&geom, name, Box::new(ZeroGradient)).unwrap();
+        u.set_bc(&geom, name, ZeroGradient).unwrap();
     }
     let mut p = ScalarField::uniform("p", &geom, 0.0);
-    p.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(&geom, "xmax", FixedValue::scalar(0.0)).unwrap();
     let classes: Vec<PatchClass> = mesh0
         .patches()
         .iter()

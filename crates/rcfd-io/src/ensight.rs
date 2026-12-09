@@ -1,4 +1,4 @@
-//! EnSight Gold export: case, geometry and variable files, ASCII and C Binary (F-103, ADR 0048 D6).
+//! EnSight Gold export: case, geometry and variable files, ASCII and C Binary.
 //!
 //! Written from the public description of the Gold file formats (layouts read from the vendor's public user manual page:
 //! case file sections, geometry and per-node / per-element variable files, `nfaced` and `hexa8` element sections,
@@ -347,6 +347,12 @@ fn variable_file(mesh: &Mesh, lay: &Layout, enc: Encoding, v: &Variable) -> Resu
     Ok(o.buf)
 }
 
+/// Number of cells written as `hexa8` and as `nfaced`.
+pub fn element_counts(mesh: &Mesh) -> (usize, usize) {
+    let l = layout(mesh);
+    (l.hexa.len(), l.poly.len())
+}
+
 /// Build all files in memory. `stem` names the files (`<stem>.case`, `<stem>.geo`, `<stem>.<variable>[.NNNN]`).
 pub fn build(mesh: &Mesh, stem: &str, enc: Encoding, steps: &[Step]) -> Result<Files> {
     safe_name("stem", stem)?;
@@ -437,10 +443,4 @@ pub fn write(dir: impl AsRef<Path>, stem: &str, mesh: &Mesh, enc: Encoding, step
         out.push(p);
     }
     Ok(out)
-}
-
-/// Number of cells written as `hexa8` and as `nfaced`.
-pub fn element_counts(mesh: &Mesh) -> (usize, usize) {
-    let l = layout(mesh);
-    (l.hexa.len(), l.poly.len())
 }

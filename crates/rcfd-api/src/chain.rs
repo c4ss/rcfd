@@ -132,7 +132,7 @@ fn diag(path: String, message: String) -> Diagnostic {
 pub fn check(case: &Case) -> Vec<Diagnostic> {
     let mut out = Vec::new();
     let seq = sequence(case);
-    let stages = case.tree.names("chain.stages").unwrap_or_default();
+    let stages = case.tree().names("chain.stages").unwrap_or_default();
     if seq.is_empty() {
         return out;
     }
@@ -326,7 +326,7 @@ fn run_stage(
     if !q.is_ok() {
         return fail(extra, exit::BAD_MESH, format!("mesh error: {}", q.errors.join("; ")));
     }
-    let rd = crate::rules::check_case(scase, Some(&crate::rules::mesh_context(&q)));
+    let rd = crate::rules::check_case(scase, Some(&q));
     if crate::rules::has_errors(&rd) {
         for d in rd.iter().filter(|d| d.severity == crate::rules::Severity::Error) {
             extra(

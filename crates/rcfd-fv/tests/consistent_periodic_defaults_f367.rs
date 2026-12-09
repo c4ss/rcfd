@@ -9,26 +9,15 @@ use rcfd_fv::convection::ConvScheme;
 use rcfd_fv::lumped::FaceJump;
 use rcfd_fv::pimple::{ConsistentCorrectors, PimpleSettings, PimpleSolver};
 use rcfd_fv::{FvGeometry, ScalarField, Symmetry, VectorField};
-use rcfd_linalg::SolveControl;
 use rcfd_mesh::gen::{box_2d_graded, warp, Grading};
 use std::f64::consts::PI;
 use std::sync::Arc;
 
-const NU: f64 = 0.01;
-const U0: f64 = 0.1;
-const V0: f64 = 0.02;
-const LP: f64 = 0.3;
-const DT: f64 = 0.002;
-const SHEAR: f64 = 0.5;
-const R0: f64 = 0.2;
-
-fn tight(max_iter: usize) -> SolveControl {
-    SolveControl {
-        tol_abs: 1e-16,
-        tol_rel: 1e-13,
-        max_iter,
-    }
-}
+mod common;
+use common::tight;
+mod consistent_common;
+use consistent_common::*;
+use rcfd_fv::pimple::PressureCorrector;
 
 /// ADR 0211's `fb_settings` (copied).
 fn fb_settings() -> PimpleSettings {
@@ -114,14 +103,11 @@ fn channel(sheared: bool, moving_bottom: bool, with_jump: bool, settings: Pimple
     let geom = geom(true, sheared);
     let mut u = VectorField::uniform("U", &geom, vec3::ZERO);
     if moving_bottom {
-        u.set_bc(&geom, "ymin", Box::new(FixedValue(profile(&geom, "ymin"))))
-            .unwrap();
-        u.set_bc(&geom, "ymax", Box::new(Symmetry)).unwrap();
+        u.set_bc(&geom, "ymin", FixedValue(profile(&geom, "ymin"))).unwrap();
+        u.set_bc(&geom, "ymax", Symmetry).unwrap();
     } else {
-        u.set_bc(&geom, "ymin", Box::new(FixedValue::vector(vec3::ZERO)))
-            .unwrap();
-        u.set_bc(&geom, "ymax", Box::new(FixedValue(profile(&geom, "ymax"))))
-            .unwrap();
+        u.set_bc(&geom, "ymin", FixedValue::vector(vec3::ZERO)).unwrap();
+        u.set_bc(&geom, "ymax", FixedValue(profile(&geom, "ymax"))).unwrap();
     }
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut flow = PimpleSolver::new(geom.clone(), u, p, settings);
@@ -135,14 +121,11 @@ fn channel(sheared: bool, moving_bottom: bool, with_jump: bool, settings: Pimple
 fn duct(sheared: bool, with_jump: bool, settings: PimpleSettings) -> PimpleSolver {
     let geom = geom(false, sheared);
     let mut u = VectorField::uniform("U", &geom, vec3::ZERO);
-    u.set_bc(&geom, "xmin", Box::new(FixedValue::vector([U0, 0.0, 0.0])))
-        .unwrap();
-    u.set_bc(&geom, "ymin", Box::new(FixedValue::vector(vec3::ZERO)))
-        .unwrap();
-    u.set_bc(&geom, "ymax", Box::new(FixedValue::vector(vec3::ZERO)))
-        .unwrap();
+    u.set_bc(&geom, "xmin", FixedValue::vector([U0, 0.0, 0.0])).unwrap();
+    u.set_bc(&geom, "ymin", FixedValue::vector(vec3::ZERO)).unwrap();
+    u.set_bc(&geom, "ymax", FixedValue::vector(vec3::ZERO)).unwrap();
     let mut p = ScalarField::uniform("p", &geom, 0.0);
-    p.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(&geom, "xmax", FixedValue::scalar(0.0)).unwrap();
     let mut flow = PimpleSolver::new(geom.clone(), u, p, settings);
     if with_jump {
         flow.face_jump = Some(jump(&geom, sheared));
@@ -184,26 +167,26 @@ fn nf_fingerprints_of_the_runs_left_bit_for_bit() {
     };
     let e2 = || {
         let mut s = fb_settings();
-        s.consistent_correctors = true;
-        s.consistent_periodic = true;
+        s.corrector = PressureCorrector::Consistent(ConsistentCorrectors {
+            periodic: true,
+            ..Default::default()
+        });
         s
     };
     let x1 = || {
         let mut s = non_orth();
-        s.consistent = ConsistentCorrectors {
-            enabled: true,
+        s.corrector = PressureCorrector::Consistent(ConsistentCorrectors {
             non_orthogonal: true,
             ..Default::default()
-        };
+        });
         s
     };
     let x3 = || {
         let mut s = fb_settings();
-        s.consistent = ConsistentCorrectors {
-            enabled: true,
+        s.corrector = PressureCorrector::Consistent(ConsistentCorrectors {
             face_jump: true,
             ..Default::default()
-        };
+        });
         s
     };
     let got = [

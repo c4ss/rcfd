@@ -93,7 +93,7 @@ export function collectQuiet(rootSel: string): Collected {
     }
     return false;
   };
-  const shown = (e: Element): boolean => e.checkVisibility({ visibilityProperty: true, opacityProperty: true } as CheckVisibilityOptions);
+  const shown = (e: Element): boolean => e.checkVisibility({ visibilityProperty: true, opacityProperty: true });
   const clipped = (e: Element): boolean => {
     for (let a: Element | null = e; a && a !== document.documentElement; a = a.parentElement) {
       const r = a.getBoundingClientRect();

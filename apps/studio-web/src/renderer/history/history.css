@@ -1,4 +1,4 @@
-/* Undo, redo and the decisions around them (F-829). DESIGN.md's world: ghost buttons on the sky header band, a floating
+/* Undo, redo and the decisions around them. DESIGN.md's world: ghost buttons on the sky header band, a floating
    panel that is white, ruled in ink and lifted with the popover shadow (the Flat Field Rule allows it on floating
    overlays only), square corners, words carrying every state. Tokens only (tests/unit/history.spec.ts). */
 
@@ -11,7 +11,7 @@
 .hi-button {
   max-width: 260px;
 }
-/* nothing to undo or redo: the arrow alone, the words its name (G22); the button stays a ghost on the band (above
+/* nothing to undo or redo: the arrow alone, the words its name; the button stays a ghost on the band (above
    primitives.css's .ui-button[data-disabled] by specificity: this file can be linked before it, see the panel's focus) */
 .hi-controls .hi-button[data-disabled] {
   background: transparent;
@@ -58,7 +58,7 @@
 /* The panel moves focus itself (to the safe choice, or to the title); Enter acts on what has it, so its focus shows
    however the panel was opened, Ctrl+Z included (a modifier key does not count as keyboard use for focus-visible).
    Both selectors outrank base.css's :focus:not(:focus-visible) {outline: none} by specificity, not by stylesheet order:
-   since the project home imports the undo controls (ADR 0736), this file is a shared chunk linked before base.css. */
+   since the project home imports the undo controls, this file is a shared chunk linked before base.css. */
 .hi-panel .hi-panel-title:focus,
 .hi-panel .ui-button[data-focused] {
   outline: var(--focus-width) solid var(--role-focus-ring);
@@ -76,7 +76,7 @@
 .hi-panel-body p {
   margin: 0;
 }
-/* F-837: the files and changes a close without saving loses */
+/* The files and changes a close without saving loses */
 .hi-losses {
   margin: 0;
   padding-left: var(--space-lg);

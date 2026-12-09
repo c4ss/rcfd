@@ -10,13 +10,15 @@ use rcfd_core::vec3::Vec3;
 use rcfd_fem::assemble::stiffness;
 use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10};
 use rcfd_fem::constraint::Prescribed;
-use rcfd_fem::hex20::{pressure_loads, upgrade_to_hex20_mapped};
+use rcfd_fem::hex20::upgrade_to_hex20_mapped;
 use rcfd_fem::mesh::ElementKind;
 use rcfd_fem::recover::{nodal_average, IntegrationPointField};
 use rcfd_fem::solve::{solve_static, solve_static_with, StaticOptions};
 use rcfd_fem::thermal::element_thermal_load;
 use rcfd_fem::{BlockProperty, Constraint, Load, Material, SolidMesh, SolidModel};
 use std::f64::consts::PI;
+mod common;
+use common::pressure_loads;
 
 /// FNV-1a 64 over the count and the `to_bits()` of each value, little-endian bytes (the digest of ADR 0291).
 fn digest<I: IntoIterator<Item = f64>>(values: I) -> u64 {
@@ -118,7 +120,7 @@ fn all_digests() -> Vec<(String, u64)> {
     c.add_material("all", steel(0.0)).unwrap();
     out.push((
         "hex8 stiffness".into(),
-        digest(stiffness(&c).unwrap().val.iter().copied()),
+        digest(stiffness(&c, None).unwrap().val.iter().copied()),
     ));
     // The element thermal load of one distorted Hex8.
     let coords: Vec<Vec3> = vec![

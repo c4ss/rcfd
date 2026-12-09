@@ -8,7 +8,7 @@ use rcfd_api::case::{Case, Diagnostic};
 use rcfd_api::runctl::{self, RunOptions};
 use rcfd_api::sim::Simulation;
 use rcfd_api::{particle_run, particles};
-use rcfd_particles::{Tracker, PRESET_PROVENANCE};
+use rcfd_fv::particles::{Tracker, PRESET_PROVENANCE};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -355,7 +355,7 @@ fn g6_records_of_the_preset() {
         "G6: the header first without a preset"
     );
     let case = parse(&tp);
-    let doc = &case.tree.schema_at("particles.erosion.material").unwrap().doc;
+    let doc = &case.tree().schema_at("particles.erosion.material").unwrap().doc;
     println!("G6 schema doc: {doc}");
     assert!(doc.contains(PRESET_PROVENANCE), "G6 schema doc");
 }
@@ -461,7 +461,7 @@ const R5_R4: u64 = 0x4b83_0c0b_b797_6b35;
 /// G8 (iii): the settings hashes of R5 are unchanged, and writing `material = "none"` keeps them.
 #[test]
 fn g8_settings_hashes_without_a_preset_are_unchanged() {
-    let h = |t: &str| parse(t).tree.content_hash();
+    let h = |t: &str| parse(t).tree().content_hash();
     let inert = format!("{R4_CASE}\n[particles.erosion]\nenabled = false\n");
     let inert_none = format!("{inert}material = \"none\"\n");
     let d_none = d_case(&format!("{EXPLICIT}material = \"none\"\n"));
@@ -475,13 +475,15 @@ fn g8_settings_hashes_without_a_preset_are_unchanged() {
     for (what, v, want) in got {
         println!("G8 {what}: {v:016x} (R5 {want:016x})");
     }
-    let data = parse(&d_case(EXPLICIT)).tree.to_json();
+    let data = parse(&d_case(EXPLICIT)).tree().to_json();
     println!(
         "G8 case D data: particles.erosion.material = {}",
         data["particles"]["erosion"]["material"]
     );
     assert!(
-        parse(&inert_none).tree.to_json()["particles"].get("erosion").is_some(),
+        parse(&inert_none).tree().to_json()["particles"]
+            .get("erosion")
+            .is_some(),
         "G8 set-up: the table was not read"
     );
     for (what, v, want) in got {

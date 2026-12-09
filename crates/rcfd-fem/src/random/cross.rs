@@ -1,32 +1,36 @@
-//! Complex cross-spectral matrices and frequency-dependent coherence of random loads (ADR 0510, F-567).
+//! Complex cross-spectral matrices and frequency-dependent coherence of random loads.
 //!
-//! The cross-spectral density of the load spectra `F_a(omega)` is `G_ab(f) = E[conj(F_a) F_b]` per Hz: Hermitian
-//! (`G_ba = conj(G_ab)`) and positive semi-definite at every frequency ([`check_cross_matrix`], refused with the frequency
-//! otherwise). The output cross-density between outputs `i` and `j` is `S_ij = Re sum_ab conj(Y_ia) Y_jb G_ab`; its real part
-//! `Gr (yr yr + yi yi)` is the term of ADR 0477, the imaginary part adds `- Gi (yr_ia yi_jb - yi_ia yr_jb)`.
+//! The cross-spectral density of the load spectra `F_a(omega)` is `G_ab(f) = E[conj(F_a) F_b]` per Hz: Hermitian (`G_ba
+//! = conj(G_ab)`) and positive semi-definite at every frequency ([`check_cross_matrix`], refused with the frequency
+//! otherwise). The output cross-density between outputs `i` and `j` is `S_ij = Re sum_ab conj(Y_ia) Y_jb G_ab`; its
+//! real part `Gr (yr yr + yi yi)` is the term, the imaginary part adds `- Gi (yr_ia yi_jb - yi_ia yr_jb)`.
 //!
 //! * [`CrossSpectrum::table`]: the table `G_ab(f_k)` with real and imaginary parts, linear interpolation of every entry.
 //! * [`CrossSpectrum::coherent`]: spectra `G_a` and a [`Coherence`] `gamma_ab(f)` (Hermitian, unit diagonal), `G_ab = gamma_ab
-//!   sqrt(G_a G_b)`; the coherence is a real constant matrix ([`Coherence::constant`], the correlation of ADR 0477), a table, or
+//!   sqrt(G_a G_b)`; the coherence is a real constant matrix ([`Coherence::constant`], the correlation), a table, or
 //!   a function of the frequency ([`Coherence::function`]).
 //! * [`exponential_coherence`]: the matrix `exp(-|x_a - x_b|/L)` of a field of points.
-//! * [`spectral_response_cross`]: the integral on the grid of ADR 0477 D3; a real constant coherence is handed to
-//!   [`spectral_response`] (ADR 0510 D3), so its result is the F-417 result bit for bit.
+//! * [`spectral_response_cross`]: the integral on the grid; a real constant coherence is handed to
+//!   [`spectral_response`], so its result is the F-417 result bit for bit.
 
-use super::*;
+use super::{
+    check_correlation, grid_from_breaks, spectral_response, ChannelResponse, ModalChannels, Moments, Quantity, Result,
+    SpectralOptions, Spectrum, Vec3, PI, RANDOM,
+};
+use crate::error::invalid;
 use std::sync::Arc;
 
-/// The tolerance of [`check_cross_matrix`] (ADR 0510 D1), relative to the largest diagonal entry (symmetry) and to the trace
+/// The tolerance of [`check_cross_matrix`], relative to the largest diagonal entry (symmetry) and to the trace
 /// (positive semi-definiteness).
 pub const CROSS_TOLERANCE: f64 = 1e-12;
 
 const CROSS: &str = "cross spectrum";
 
-/// Checks a cross-spectral matrix `G = re + i im` (`n x n`) at the frequency `f`, Hz (ADR 0510 D1): finite, real non-negative
-/// diagonal, Hermitian to [`CROSS_TOLERANCE`] times the largest diagonal entry, and positive semi-definite in the sense that
-/// the smallest eigenvalue of the Hermitian part is at least `-CROSS_TOLERANCE` times the trace (the complex Cholesky
-/// factorisation of the part plus that shift has positive pivots). An all-zero matrix is accepted. Every refusal names the
-/// frequency.
+/// Checks a cross-spectral matrix `G = re + i im` (`n x n`) at the frequency `f`, Hz: finite, real non-negative
+/// diagonal, Hermitian to [`CROSS_TOLERANCE`] times the largest diagonal entry, and positive semi-definite in the sense
+/// that the smallest eigenvalue of the Hermitian part is at least `-CROSS_TOLERANCE` times the trace (the complex
+/// Cholesky factorisation of the part plus that shift has positive pivots). An all-zero matrix is accepted. Every
+/// refusal names the frequency.
 pub fn check_cross_matrix(f: f64, re: &[Vec<f64>], im: &[Vec<f64>]) -> Result<()> {
     let n = re.len();
     if n == 0 || im.len() != n || re.iter().chain(im).any(|r| r.len() != n) {
@@ -131,7 +135,7 @@ enum CoherenceKind {
     Function(Fun),
 }
 
-/// A coherence `gamma_ab(f)`: Hermitian, unit diagonal, positive semi-definite (ADR 0510 D2).
+/// A coherence `gamma_ab(f)`: Hermitian, unit diagonal, positive semi-definite.
 #[derive(Clone)]
 pub struct Coherence {
     n: usize,
@@ -223,13 +227,13 @@ fn check_table_shape(
     Ok(n)
 }
 
-/// The linear interpolation `g0 + (f - f0)/(f1 - f0) (g1 - g0)` of ADR 0477 D1, at the table row `i` and the frequency `f`.
+/// The linear interpolation `g0 + (f - f0)/(f1 - f0) (g1 - g0)`, at the table row `i` and the frequency `f`.
 fn lerp(f: f64, f0: f64, f1: f64, g0: f64, g1: f64) -> f64 {
     g0 + (f - f0) / (f1 - f0) * (g1 - g0)
 }
 
 impl Coherence {
-    /// A real constant coherence (the correlation matrix of ADR 0477 D4: unit diagonal, symmetric, positive semi-definite).
+    /// A real constant coherence (the correlation matrix: unit diagonal, symmetric, positive semi-definite).
     pub fn constant(rho: Vec<Vec<f64>>) -> Result<Coherence> {
         let n = rho.len();
         check_correlation(&rho, n)?;
@@ -338,8 +342,8 @@ impl Coherence {
         }
     }
 
-    /// The real constant matrix of this coherence if it is one: a constant, or a table with every imaginary entry exactly 0
-    /// and the same real matrix at every frequency (ADR 0510 D3.1), which also passes [`check_correlation`].
+    /// The real constant matrix of this coherence if it is one: a constant, or a table with every imaginary entry
+    /// exactly 0 and the same real matrix at every frequency, which also passes [`check_correlation`].
     fn real_constant(&self) -> Option<Vec<Vec<f64>>> {
         let rho = match &self.kind {
             CoherenceKind::Constant(rho) => rho.clone(),
@@ -369,7 +373,7 @@ enum CrossKind {
     },
 }
 
-/// The cross-spectral densities of several load patterns (ADR 0510 D2).
+/// The cross-spectral densities of several load patterns.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CrossSpectrum {
     n: usize,
@@ -489,8 +493,8 @@ struct Work {
     gv: Vec<f64>,
 }
 
-/// The matrix `exp(-|x_a - x_b|/L)` of points `x` (unit diagonal; `L` finite and positive): the coherence of a field with the
-/// correlation length `L` (ADR 0510).
+/// The matrix `exp(-|x_a - x_b|/L)` of points `x` (unit diagonal; `L` finite and positive): the coherence of a field
+/// with the correlation length `L`.
 pub fn exponential_coherence(positions: &[Vec3], length: f64) -> Result<Vec<Vec<f64>>> {
     if !(length.is_finite() && length > 0.0) {
         return Err(invalid(
@@ -522,8 +526,9 @@ pub fn exponential_coherence(positions: &[Vec3], length: f64) -> Result<Vec<Vec<
     Ok(m)
 }
 
-/// The response of modal channels to a cross-spectrum, on the grid of [`frequency_grid`] (ADR 0510). A real constant coherence
-/// is handed to [`spectral_response`] unless `options.real_route` is off.
+/// The response of modal channels to a cross-spectrum, on the grid of [`frequency_grid`]. A real constant coherence is
+/// handed to [`spectral_response`] unless `options.real_route` is off.
+#[allow(clippy::too_many_lines)] // the steps of one method in order; a split would only move them
 pub fn spectral_response_cross(
     channels: &ModalChannels,
     cross: &CrossSpectrum,
@@ -584,7 +589,7 @@ pub fn spectral_response_cross(
     };
     let absolute = match options.quantity {
         Quantity::Acceleration => channels.absolute.as_deref(),
-        _ => None,
+        Quantity::Displacement | Quantity::Velocity => None,
     };
     for (&f, &w) in nodes.iter().zip(&weights) {
         let omega = 2.0 * PI * f;

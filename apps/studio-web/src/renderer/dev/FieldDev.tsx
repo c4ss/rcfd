@@ -1,11 +1,11 @@
-// The field viewport's development page (F-808), at #/dev/field: the viewport of src/renderer/field on a real store, for
+// The field viewport's development page, at #/dev/field: the viewport of src/renderer/field on a real store, for
 // the e2e tests, the maintainer's view-and-report (npm run field) and the P7 and P8 measurements (npm run bench:field).
 // Loaded on demand, so it costs the project home nothing. The store is named in the hash and read through the data door
 // like any surface (route `local` needs RCFD_STUDIO_DATA_ROOTS to hold it):
 //
 //   #/dev/field?route=local&path=<folder of store.rts>&field=p&snapshot=0   (snapshot: 0-based)
 //   ...&backend=webgl          three's WebGL 2 back end instead of WebGPU (the fallback, tested)
-//   #/dev/field?bench=p8[&uncapped=1]   P8 of ADR 0350: a synthetic surface of 1e6 triangles orbiting (measurement only;
+// #/dev/field?bench=p8[&uncapped=1] P8: a synthetic surface of 1e6 triangles orbiting (measurement only;
 //                                       the result is written into the page as JSON, never shown as a solver result)
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { DataRoute, StoreRef } from '../../shared/data.js';
@@ -16,7 +16,7 @@ import { FieldViewport } from '../field/FieldViewport.js';
 import { benchSoup } from '../field/surface.js';
 import './field-dev.css';
 
-export const FIELD_DEV_HASH = '#/dev/field';
+const FIELD_DEV_HASH = '#/dev/field';
 
 interface Query {
   readonly route: DataRoute;
@@ -49,8 +49,8 @@ function writeQuery(q: Omit<Query, 'bench' | 'uncapped'>): string {
 }
 
 const ROUTES = [
-  { id: 'local', label: 'local (R2, this machine)' },
-  { id: 'service', label: 'service (R1, data.*)' },
+  { id: 'local', label: 'local (this machine)' },
+  { id: 'service', label: 'service (data.*)' },
 ] as const;
 
 export default function FieldDev({ hash }: { hash: string }) {
@@ -88,7 +88,7 @@ export default function FieldDev({ hash }: { hash: string }) {
               show();
             }}
           >
-            <Select label="Route" options={ROUTES} selected={route} onChange={(id) => setRoute(id as DataRoute)} />
+            <Select label="Route" options={ROUTES} selected={route} onChange={(id) => setRoute(id === 'service' ? 'service' : 'local')} />
             <TextField className="fd-path" label="Store folder (holds store.rts)" value={path} onChange={setPath} />
             <TextField label="Field" value={field} onChange={setField} />
             <NumberField label="Snapshot (from 0)" minValue={0} step={1} value={snapshot} onChange={(v) => setSnapshot(Number.isFinite(v) ? v : 0)} />
@@ -98,7 +98,7 @@ export default function FieldDev({ hash }: { hash: string }) {
           </form>
           {q.path ? (
             <div className="fd-view">
-              <FieldViewport key={q.webgl ? 'webgl' : 'webgpu'} store={store} snapshot={q.snapshot} field={q.field} forceWebGL={q.webgl} />
+              <FieldViewport key={q.webgl ? 'webgl' : 'webgpu'} store={store} snapshot={q.snapshot} field={q.field} mode={{ kind: 'run', forceWebGL: q.webgl }} />
             </div>
           ) : (
             <p className="fd-empty">Name a store folder to show one of its fields. A local folder must be inside RCFD_STUDIO_DATA_ROOTS.</p>
@@ -110,12 +110,12 @@ export default function FieldDev({ hash }: { hash: string }) {
   );
 }
 
-/** P8 (ADR 0350): the canvas of the field viewport on 1e6 synthetic triangles, orbiting; the result as JSON in the page. */
+/** P8: the canvas of the field viewport on 1e6 synthetic triangles, orbiting; the result as JSON in the page. */
 function BenchP8({ uncapped }: { uncapped: boolean }) {
   const soup = useMemo(() => benchSoup(), []);
   const range = useMemo(() => {
-    const r = finiteRange(soup.values)!;
-    return colourRange(r.lo, r.hi);
+    const r = finiteRange(soup.values);
+    return colourRange(r?.lo ?? 0, r?.hi ?? 1);
   }, [soup]);
   const api = useRef<FieldCanvasApi>(null);
   const [backend, setBackend] = useState<Backend | null>(null);
@@ -131,7 +131,7 @@ function BenchP8({ uncapped }: { uncapped: boolean }) {
   return (
     <main className="fd-main">
       <p className="fd-empty">
-        P8 of ADR 0350: a synthetic surface of {soup.surface.cells.length} triangles, orbiting one turn per 600 frames
+        P8: a synthetic surface of {soup.surface.cells.length} triangles, orbiting one turn per 600 frames
         {uncapped ? ', each frame waiting for the GPU' : ''}. Measurement only; not a result.
         {backend && ` Drawn by ${backend.kind === 'webgpu' ? 'WebGPU' : `WebGL 2 (${backend.reason})`}.`}
       </p>

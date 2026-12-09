@@ -409,11 +409,11 @@ fn k_the_pair_and_the_keys() {
     );
     // K0p (i): box_2d without the table
     let plain = case(&text("", "velocity = [0.3, 0.5, 0.0]", UNIFORM, UNIFORM));
-    let (j0, t0) = (plain.tree.to_json(), plain.to_toml());
+    let (j0, t0) = (plain.tree().to_json(), plain.to_toml());
     let k0a = j0.pointer("/mesh/sliding").is_none() && !t0.contains("sliding");
     // K0p (ii): ADR 0646's sector case FS (the table without [mesh.sliding.planar])
     let fs = case(&fs_text());
-    let (j1, t1) = (fs.tree.to_json(), fs.to_toml());
+    let (j1, t1) = (fs.tree().to_json(), fs.to_toml());
     let k0b =
         j1.pointer("/mesh/sliding").is_some() && j1.pointer("/mesh/sliding/planar").is_none() && !t1.contains("planar");
     check(
@@ -498,9 +498,8 @@ fn wp(a: f64, b: f64) -> (f64, f64, usize, bool, i64) {
     for (c, x) in og.mesh.cell_centres().iter().enumerate() {
         u.values[c] = [x[0], -x[1], 0.0];
     }
-    u.set_bc(&og, "ymax", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))
-        .unwrap();
-    u.set_bc(&og, "ymin", Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+    u.set_bc(&og, "ymax", FixedValue::vector([1.0, 0.0, 0.0])).unwrap();
+    u.set_bc(&og, "ymin", FixedValue::vector([0.0; 3])).unwrap();
     let phi = face_flux(&og, &u.values, &u.boundary_values(&og));
     let st = periodic_sliding_step(&og, &old, &new, &phi, &u.values, dt).unwrap();
     let walls = vec!["ymax".to_string(), "ymin".to_string()];

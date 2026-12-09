@@ -1,7 +1,7 @@
-// A run's provenance, read through the engine (F-828): runs/<id>/run.json as the runner wrote it, the engine's hash of
+// A run's provenance, read through the engine: runs/<id>/run.json as the runner wrote it, the engine's hash of
 // runs/<id>/case.snapshot and of the project's case file now, and the units of runs/<id>/output/monitors.json, all with
 // `read_project_file` of the open project's read-only project server (crates/rcfd-workspace, the tool Claude Code uses);
-// ADR 0734: the run's launch record and time unit (`run_status` launch and time_unit) and the engine's hash of the mesh
+// The run's launch record and time unit (`run_status` launch and time_unit) and the engine's hash of the mesh
 // the record names (`hash_project_file`, against run.json mesh_hash).
 // The reproduce command is built from the record alone (src/shared/provenance.ts reproduceCommand); the Studio reads no
 // file itself and writes none (G2, G12).
@@ -21,11 +21,10 @@ import {
   type RunProvenance,
   type RunRecordFacts,
 } from '../../shared/provenance.js';
+import { isObj, obj, strOrNull, type Obj } from '../../shared/json.js';
 import { readUnits, type Query } from '../run/series.js';
 
-type Obj = Record<string, unknown>;
-const obj = (v: unknown): Obj => (typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Obj) : {});
-const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
+const str = strOrNull;
 const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 /** A whole project file and the engine's hash of it, page by page (read_project_file pages at 32 000 bytes). */
@@ -98,11 +97,11 @@ export function recordFacts(text: string, run: string): RunRecordFacts {
   };
 }
 
-/** run_status's `launch` (ADR 0734 P1) as the Studio shows it; null for anything that is not a launch record. */
+/** `launch` of run_status as the Studio shows it; null for anything that is not a launch record. */
 export function launchFacts(v: unknown): LaunchFacts | null {
-  if (typeof v !== 'object' || v === null || Array.isArray(v)) return null;
-  const l = v as Obj;
-  const argv = Array.isArray(l['argv']) && l['argv'].every((a) => typeof a === 'string') ? (l['argv'] as string[]) : null;
+  if (!isObj(v)) return null;
+  const l = v;
+  const argv = Array.isArray(l['argv']) && l['argv'].every((a) => typeof a === 'string') ? (l['argv']) : null;
   if (argv === null || argv.length === 0) return null;
   const solver = obj(l['solver']);
   const build = obj(solver['build']);

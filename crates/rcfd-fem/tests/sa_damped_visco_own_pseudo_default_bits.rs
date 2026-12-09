@@ -4,6 +4,8 @@
 //! existed at 1f142196; the expected digests were printed by this file run on the unchanged base 1f142196
 //! (`f609-scratch/n1-base.log`) and written into `EXPECTED` before any library code of F-609.
 
+mod common;
+use common::{digest, digest_bytes};
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::damped::{damped_modes, DampedModes, DampedOptions, OwnFrequency};
 use rcfd_fem::harmonic_direct::Dashpot;
@@ -20,20 +22,6 @@ const EXPECTED: Option<[(&str, u64); 6]> = Some([
     ("rod B residual vectors 500 notes", 0xcc73_bf32_113a_44e6),
     ("refusal at 50 iterations", 0x807b_c396_1a72_e260),
 ]);
-
-/// FNV-1a 64 over the little-endian bytes of the bits of each value.
-fn digest(v: &[f64]) -> u64 {
-    digest_bytes(v.iter().flat_map(|x| x.to_bits().to_le_bytes()))
-}
-
-fn digest_bytes<I: IntoIterator<Item = u8>>(bytes: I) -> u64 {
-    let mut h: u64 = 0xCBF2_9CE4_8422_2325;
-    for b in bytes {
-        h ^= u64::from(b);
-        h = h.wrapping_mul(0x0000_0100_0000_01B3);
-    }
-    h
-}
 
 const L: f64 = 1.0;
 const B: f64 = 0.05;

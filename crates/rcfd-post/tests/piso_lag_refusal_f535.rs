@@ -6,7 +6,9 @@
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_fv::bc::FixedValue;
 use rcfd_fv::convection::ConvScheme;
-use rcfd_fv::pimple::{LagAction, LagCheck, PimpleSettings, PimpleSolver};
+use rcfd_fv::pimple::{
+    Algorithm, ConsistentCorrectors, LagAction, LagCheck, PimpleSettings, PimpleSolver, PressureCorrector,
+};
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
 use rcfd_mesh::gen::{box_mesh, Grading};
 use rcfd_mesh::Mesh;
@@ -99,13 +101,19 @@ fn settings(consistent: bool) -> PimpleSettings {
         c.tol_rel = 1e-13;
         c.max_iter = 5000;
     }
-    s.consistent_correctors = consistent;
+    if consistent {
+        s.corrector = PressureCorrector::Consistent(ConsistentCorrectors::default());
+    }
     s
 }
 
 fn outer_settings() -> PimpleSettings {
     let mut s = settings(true);
-    s.n_outer = 8;
+    s.algorithm = Algorithm::Pimple {
+        n_outer: 8,
+        alpha_u: 1.0,
+        alpha_p: 1.0,
+    };
     s
 }
 
@@ -118,10 +126,10 @@ fn solver(s: PimpleSettings) -> PimpleSolver {
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh())).unwrap());
     let mut u = VectorField::uniform("U", &geom, vec3::ZERO);
     for name in ["ymin", "ymax"] {
-        u.set_bc(&geom, name, Box::new(FixedValue::vector(vec3::ZERO))).unwrap();
+        u.set_bc(&geom, name, FixedValue::vector(vec3::ZERO)).unwrap();
     }
     let mut pr = ScalarField::uniform("p", &geom, 0.0);
-    pr.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+    pr.set_bc(&geom, "xmax", FixedValue::scalar(0.0)).unwrap();
     PimpleSolver::new(geom, u, pr, s)
 }
 
@@ -132,7 +140,7 @@ fn inflow(n: usize, dt: f64) -> f64 {
 
 fn step(fl: &mut PimpleSolver, n: usize, dt: f64) {
     let g = fl.geom.clone();
-    fl.u.set_bc(&g, INFLOW, Box::new(FixedValue::vector([inflow(n, dt), 0.0, 0.0])))
+    fl.u.set_bc(&g, INFLOW, FixedValue::vector([inflow(n, dt), 0.0, 0.0]))
         .unwrap();
     fl.step(dt);
 }
@@ -274,7 +282,7 @@ fn r7_r10_fc_runs_at_2_5_and_is_bit_identical() {
     let g = probe.geom.clone();
     probe
         .u
-        .set_bc(&g, INFLOW, Box::new(FixedValue::vector([inflow(1, dt), 0.0, 0.0])))
+        .set_bc(&g, INFLOW, FixedValue::vector([inflow(1, dt), 0.0, 0.0]))
         .unwrap();
     let rho = probe.lag_preflight(dt, 20).map_or(f64::NAN, |w| w.rho);
     c.below("R7 estimate at D = 2.51", rho, 1.0);

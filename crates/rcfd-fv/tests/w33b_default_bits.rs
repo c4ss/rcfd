@@ -4,6 +4,7 @@
 use rcfd_fv::convection::ConvScheme;
 use rcfd_fv::ddt::TimeScheme;
 use rcfd_fv::pimple::fractional::FractionalSettings;
+use rcfd_fv::pimple::Algorithm;
 use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
 use rcfd_fv::{FixedValue, FvGeometry, ScalarField, VectorField};
 use rcfd_mesh::gen::{box_2d, cavity_2d};
@@ -46,10 +47,8 @@ fn cavity(f: impl FnOnce(&mut PimpleSettings)) -> PimpleSolver {
     let mesh = Arc::new(cavity_2d(16, 1.0).unwrap());
     let geom = Arc::new(FvGeometry::new(mesh).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
-    u.set_bc(&geom, "lid", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))
-        .unwrap();
-    u.set_bc(&geom, "walls", Box::new(FixedValue::vector([0.0; 3])))
-        .unwrap();
+    u.set_bc(&geom, "lid", FixedValue::vector([1.0, 0.0, 0.0])).unwrap();
+    u.set_bc(&geom, "walls", FixedValue::vector([0.0; 3])).unwrap();
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut st = PimpleSettings::piso(0.01);
     st.convection = ConvScheme::LinearUpwind;
@@ -65,16 +64,18 @@ fn cases() -> Vec<(&'static str, PimpleSolver)> {
         (
             "tg pimple2 euler",
             tg(|s| {
-                s.n_outer = 2;
-                s.alpha_u = 0.9;
-                s.alpha_p = 0.9;
+                s.algorithm = Algorithm::Pimple {
+                    n_outer: 2,
+                    alpha_u: 0.9,
+                    alpha_p: 0.9,
+                };
             }),
         ),
         (
             "tg frac bdf2",
             tg(|s| {
                 s.time_scheme = TimeScheme::Bdf2;
-                s.fractional = Some(FractionalSettings::default());
+                s.algorithm = Algorithm::Fractional(FractionalSettings::default());
             }),
         ),
         (
@@ -85,9 +86,11 @@ fn cases() -> Vec<(&'static str, PimpleSolver)> {
             "cavity pimple2 bdf2",
             cavity(|s| {
                 s.time_scheme = TimeScheme::Bdf2;
-                s.n_outer = 2;
-                s.alpha_u = 0.9;
-                s.alpha_p = 0.9;
+                s.algorithm = Algorithm::Pimple {
+                    n_outer: 2,
+                    alpha_u: 0.9,
+                    alpha_p: 0.9,
+                };
             }),
         ),
     ]

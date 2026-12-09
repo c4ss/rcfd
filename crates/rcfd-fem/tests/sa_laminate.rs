@@ -217,8 +217,8 @@ fn warped_plate(property: BlockProperty, material: Material, loads: bool) -> Sol
 /// Everything BT2 and BT3 compare, as named bit vectors.
 fn record(m: &SolidModel, free: &SolidModel) -> Vec<(&'static str, Vec<u64>)> {
     let mut out = Vec::new();
-    out.push(("stiffness", bits(&stiffness(m).unwrap().val)));
-    out.push(("mass", bits(&consistent(m).unwrap().val)));
+    out.push(("stiffness", bits(&stiffness(m, None).unwrap().val)));
+    out.push(("mass", bits(&consistent(m, None).unwrap().val)));
     out.push(("load vector", bits(&nodal_load_vector(m, &[]).unwrap())));
     let s = solve_static(m, &StaticOptions::default()).unwrap();
     let mut v = s.displacement_values().to_vec();
@@ -882,7 +882,7 @@ fn ms1_layup_mass() {
     ];
     let (nodes, el) = grid(2.0, 1.0, 4, 2);
     let m = shell_model(nodes, &el, BlockProperty::layup(plies).unwrap(), steel());
-    let mm = consistent(&m).unwrap();
+    let mm = consistent(&m, None).unwrap();
     let p = mass_properties(&m, &mm).unwrap();
     let total = 2.0 * (rho0 + rho1) * t / 2.0;
     c.at_most(

@@ -1,5 +1,5 @@
 //! Small seeded random number generator (xoshiro256** seeded through SplitMix64), so that every study is reproducible
-//! bit for bit on every platform (ADR 0067; moved here from `rcfd_api::design::rng` by ADR 0118 so the mesh crate can use it).
+//! bit for bit on every platform (moved here from `rcfd_api::design::rng` so the mesh crate can use it).
 //! Not cryptographic.
 
 /// xoshiro256** generator.

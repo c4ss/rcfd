@@ -8,6 +8,7 @@ use crate::reactors::{
     Trajectory,
 };
 use serde_json::{json, Map, Value};
+use std::fmt::Write as _;
 use std::path::Path;
 
 /// Result of a reactor case.
@@ -41,8 +42,8 @@ impl<'a> Rd<'a> {
     }
 
     fn num(&mut self, path: &str, m: &Map<String, Value>, key: &str, positive: bool, required: bool) -> Option<f64> {
-        match m.get(key) {
-            Some(v) => match v.as_f64() {
+        if let Some(v) = m.get(key) {
+            match v.as_f64() {
                 Some(x) if !positive || x > 0.0 => Some(x),
                 Some(x) => {
                     self.errs
@@ -53,13 +54,12 @@ impl<'a> Rd<'a> {
                     self.errs.push(format!("{path}.{key}: must be a number"));
                     None
                 }
-            },
-            None => {
-                if required {
-                    self.errs.push(format!("{path}.{key}: missing"));
-                }
-                None
             }
+        } else {
+            if required {
+                self.errs.push(format!("{path}.{key}: missing"));
+            }
+            None
         }
     }
 
@@ -82,13 +82,14 @@ impl<'a> Rd<'a> {
                 self.errs.push(format!("{path}.{key}: must be a string"));
                 None
             }
-            None => match default {
-                Some(d) => Some(d.to_string()),
-                None => {
+            None => {
+                if let Some(d) = default {
+                    Some(d.to_string())
+                } else {
                     self.errs.push(format!("{path}.{key}: missing"));
                     None
                 }
-            },
+            }
         }
     }
 }
@@ -111,6 +112,18 @@ const REACTOR_KEYS: &[&str] = &[
 ];
 
 /// Run a reactor case. `base` is the directory that relative mechanism paths are resolved against.
+#[allow(
+    clippy::cognitive_complexity,
+    reason = "one sequential numerical procedure whose phases share many locals"
+)]
+#[allow(
+    clippy::too_many_lines,
+    reason = "one sequential numerical procedure whose phases share many locals"
+)]
+#[allow(
+    clippy::unwrap_used,
+    reason = "the values were validated above; a None here is a bug"
+)]
 pub fn run_case(doc: &Value, base: &Path) -> Result<CaseResult, Vec<String>> {
     let mut rd = Rd {
         errs: Vec::new(),
@@ -277,7 +290,7 @@ pub fn run_case(doc: &Value, base: &Path) -> Result<CaseResult, Vec<String>> {
     let table = |tr: &Trajectory, tname: &str, extra: bool| -> String {
         let mut s = format!("{tname},T");
         for n in &names {
-            s.push_str(&format!(",Y_{n}"));
+            let _ = write!(s, ",Y_{n}");
         }
         if extra {
             s.push_str(",residence_time");
@@ -289,12 +302,12 @@ pub fn run_case(doc: &Value, base: &Path) -> Result<CaseResult, Vec<String>> {
             .step_by(stride)
             .chain(if (n - 1) % stride != 0 { Some(n - 1) } else { None })
         {
-            s.push_str(&format!("{:e},{:e}", tr.t[i], tr.state[i][0]));
+            let _ = write!(s, "{:e},{:e}", tr.t[i], tr.state[i][0]);
             for k in 0..names.len() {
-                s.push_str(&format!(",{:e}", tr.state[i][1 + k]));
+                let _ = write!(s, ",{:e}", tr.state[i][1 + k]);
             }
             if extra {
-                s.push_str(&format!(",{:e}", tr.state[i][names.len() + 1]));
+                let _ = write!(s, ",{:e}", tr.state[i][names.len() + 1]);
             }
             s.push('\n');
         }

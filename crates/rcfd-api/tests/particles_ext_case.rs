@@ -150,7 +150,7 @@ fn parcels_text(extra_particles: &str) -> String {
         .replace("rate = 1000.0", "rate = 200000.0")
 }
 
-fn final_state(text: &str) -> rcfd_particles::Tracker {
+fn final_state(text: &str) -> rcfd_fv::particles::Tracker {
     let c = Case::parse_toml(text).unwrap_or_else(|e| panic!("{e:?}"));
     assert!(c.semantic_errors().is_empty(), "{:?}", c.semantic_errors());
     let sim = Simulation::new(&c).unwrap_or_else(|e| panic!("{e:?}"));
@@ -167,7 +167,7 @@ fn l15_dispersion_through_the_tree() {
         none2.fingerprint(),
         "explicit none equals the default"
     );
-    let spread = |t: &rcfd_particles::Tracker| {
+    let spread = |t: &rcfd_fv::particles::Tracker| {
         let n = t.particles.len() as f64;
         let m = t.particles.iter().map(|p| p.x[1]).sum::<f64>() / n;
         (t.particles.iter().map(|p| (p.x[1] - m).powi(2)).sum::<f64>() / n).sqrt()

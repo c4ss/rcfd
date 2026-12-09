@@ -197,21 +197,21 @@ fn far_field(geom: &FvGeometry, u: &mut VectorField, p: &mut ScalarField, patche
         u.set_bc(
             geom,
             name,
-            Box::new(Freestream {
+            Freestream {
                 u_ref: U_INF,
                 value: U_INF,
                 fixed_on_inflow: true,
-            }),
+            },
         )
         .unwrap();
         p.set_bc(
             geom,
             name,
-            Box::new(Freestream {
+            Freestream {
                 u_ref: U_INF,
                 value: [0.0; 3],
                 fixed_on_inflow: false,
-            }),
+            },
         )
         .unwrap();
     }
@@ -385,8 +385,7 @@ fn bf_setup(n_theta: usize, n_r: usize, spec: Spec) -> BfCase {
     let start = rcfd_mesh::motion::moved_mesh(&mesh0, posed(&x0, &w, spec.yc(0.0))).unwrap();
     let geom = Arc::new(FvGeometry::new(Arc::new(start)).unwrap());
     let mut u = initial_u(&geom, &spec);
-    u.set_bc(&geom, "cylinder", Box::new(FixedValue::vector(vec3::ZERO)))
-        .unwrap();
+    u.set_bc(&geom, "cylinder", FixedValue::vector(vec3::ZERO)).unwrap();
     let mut p = ScalarField::uniform("p", &geom, 0.0);
     far_field(&geom, &mut u, &mut p, &["farfield"]);
     BfCase {

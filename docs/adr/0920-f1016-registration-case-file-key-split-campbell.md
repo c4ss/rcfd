@@ -6,7 +6,7 @@ Results go in the addenda at the end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1016-split-campbell-key.md` ([the brief](briefs/f1016-split-campbell-key.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f1016-split-campbell-key`, at
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f1016-split-campbell-key`, at
 the brief's commit 1eb376be (equal to `origin/main` when this was written). Scratch folder
 `E:/projects/cfd/w49i-work/f1016-split-campbell-key-scratch`. Roadmap item F-1016 (deps F-555), entered by the lead on
 the open question of [ADR 0901](0901-f555-registration-adr-0481-checks-run-unamended.md), option (a), which repeats the
@@ -60,7 +60,7 @@ lines 618 to 632), `StaticOptions` and `StaticSolver` defaults (`solve.rs` lines
 `crates/rcfd-api/tests/solid_cases_si/cyclic_ring.toml` and `coriolis_block.toml`; the use of `Part2Analysis` in
 `crates/rcfd-mcp/src/solid.rs` (lines 185 to 214, `Coriolis { table, .. }`); the `[rotating]`, `[cyclic]` and Coriolis
 paragraphs of [the solid case file page](../solid-case-file.md) (lines 35, 41, 496 to 500, 525); the classes of
-[the tolerance table](../process/tolerances.md); `sec_r` of `scripts/process_report.py`; the form of the proposal file
+the tolerance table; `sec_r` of `scripts/process_report.py`; the form of the proposal file
 `docs/roadmap/proposals/0901-F-555.json`.
 
 Arithmetic beforehand: `2 pi / 6` as an IEEE double is `1.0471975511965976` (the shortest repeating form, the same

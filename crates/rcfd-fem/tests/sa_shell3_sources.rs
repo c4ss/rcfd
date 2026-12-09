@@ -94,8 +94,8 @@ fn source_shear(p: &[[f64; 2]; 3], t: f64, alpha: f64, hk: H) -> Vec<f64> {
 fn main_difference(coords: &[Vec3], t: f64, base: Shell3Options) -> (Vec<f64>, [[f64; 2]; 3]) {
     let f = shell3::facet(coords).unwrap();
     let sec = shell::homogeneous_section(&material(), t);
-    let ka = shell3::local_stiffness_section(&f, &sec, &base.stabilisation(ALPHA));
-    let k0 = shell3::local_stiffness_section(&f, &sec, &base.stabilisation(0.0));
+    let ka = shell3::local_stiffness_section(&f, &sec, base.stabilisation(ALPHA));
+    let k0 = shell3::local_stiffness_section(&f, &sec, base.stabilisation(0.0));
     let d = ka.values().iter().zip(k0.values()).map(|(a, b)| a - b).collect();
     (d, f.local)
 }

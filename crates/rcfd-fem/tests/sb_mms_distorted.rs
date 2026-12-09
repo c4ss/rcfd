@@ -7,8 +7,6 @@
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10, BOX_FACES};
 use rcfd_fem::constraint::Prescribed;
-use rcfd_fem::element::element_for;
-use rcfd_fem::loads::body_force_loads;
 use rcfd_fem::material::{isotropic_elasticity, Matrix6};
 use rcfd_fem::mesh::{ElementKind, SolidMesh};
 use rcfd_fem::solve::{solve_static_with, StaticOptions};
@@ -16,6 +14,8 @@ use rcfd_fem::{Material, SolidModel, SolidResult};
 use std::collections::BTreeSet;
 use std::f64::consts::PI;
 use std::time::Instant;
+mod common;
+use common::body_force_loads;
 
 const SEED: u64 = 0xF459_0355;
 const E_MOD: f64 = 1.0;
@@ -468,7 +468,7 @@ fn min_jacobian_ratio(c: &Cube) -> f64 {
 /// J2: Hex8, the minimum of `det J` over the 125 error points of every element, relative to `h^3/8`.
 fn min_error_point_jacobian_ratio(c: &Cube) -> f64 {
     let rule = error_rule(ElementKind::Hex8);
-    let element = element_for(ElementKind::Hex8);
+    let element = ElementKind::Hex8;
     let r = regular_det(ElementKind::Hex8, c.n);
     let mut min = f64::INFINITY;
     for e in 0..c.mesh.n_elements() {
@@ -524,7 +524,7 @@ fn errors(field: &dyn Field, model: &SolidModel, result: &SolidResult, at: &Soli
     let mut acc = [0.0; 4];
     for e in 0..mesh.n_elements() {
         let kind = mesh.element_kind(e);
-        let element = element_for(kind);
+        let element = kind;
         let nodes = mesh.element_nodes(e);
         let coords: Vec<Vec3> = nodes.iter().map(|&a| mesh.nodes()[a]).collect();
         let at_coords: Vec<Vec3> = nodes.iter().map(|&a| at.nodes()[a]).collect();

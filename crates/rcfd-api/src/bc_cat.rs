@@ -9,6 +9,7 @@
 use crate::case::{Case, Diagnostic};
 use crate::exprs;
 use crate::sim::{get_f, get_s, get_v};
+use crate::spec::Algorithm;
 use crate::turb::Role;
 use rcfd_core::units::Dimension;
 use rcfd_core::vec3::{self, Vec3};
@@ -94,7 +95,7 @@ pub fn kind(case: &Case, patch: &str) -> String {
 
 /// True when any boundary entry has a `bc_kind` other than `none`.
 pub fn any_active(case: &Case) -> bool {
-    case.tree
+    case.tree()
         .names("boundaries")
         .unwrap_or_default()
         .iter()
@@ -141,7 +142,7 @@ pub fn nominal_speed(case: &Case, geom: Option<&FvGeometry>, patch: &str) -> Opt
 }
 
 fn is_default(case: &Case, path: &str) -> bool {
-    match (case.tree.get(path), case.tree.schema_at(path)) {
+    match (case.tree().get(path), case.tree().schema_at(path)) {
         (Ok(v), Ok(s)) => v == s.default_value(),
         _ => true,
     }
@@ -150,8 +151,8 @@ fn is_default(case: &Case, path: &str) -> bool {
 /// Settings checks that need no mesh (ADR 0022 V1, V2, V4, V5, V8, V9, V10, V11, V14).
 pub fn check(case: &Case) -> Vec<Diagnostic> {
     let mut out = Vec::new();
-    let names = case.tree.names("boundaries").unwrap_or_default();
-    let alg = get_s(case, "solver.algorithm");
+    let names = case.tree().names("boundaries").unwrap_or_default();
+    let alg = case.spec().algorithm;
     let potential = get_s(case, "initial.method") == "potential";
     for n in &names {
         let k = kind(case, n);
@@ -160,7 +161,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
         }
         let b = format!("boundaries.{n}");
         let p = |key: &str| format!("{b}.{key}");
-        if alg == "compressible" || alg == "coupled" || crate::vd::enabled(case) {
+        if alg == Algorithm::Compressible || alg == Algorithm::Coupled || crate::vd::enabled(case) {
             out.push(d(
                 &p("bc_kind"),
                 format!(
@@ -269,7 +270,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
                             cur = next;
                         }
                     }
-                    if crate::turb::enabled(case)
+                    if case.spec().turbulence.enabled()
                         && role(case, n) == Some(Role::Inlet)
                         && get_s(case, &p("turbulence")) == "auto"
                         && get_s(case, &p("turbulence_spec")) != "values"
@@ -296,7 +297,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
                 }
             }
             "total_pressure_inlet" => {
-                if crate::turb::enabled(case)
+                if case.spec().turbulence.enabled()
                     && get_s(case, &p("turbulence")) == "auto"
                     && get_s(case, &p("turbulence_spec")) != "values"
                 {
@@ -677,10 +678,8 @@ impl Catalogue {
                 vec3::dot(v, v)
             };
             let un = |i: usize| vec3::dot(uf[data.faces[i] - n_int], data.normal[i]);
-            let per_face = |v: Vec<f64>| -> Box<dyn Bc> {
-                Box::new(FixedValue(Profile::PerFace(
-                    v.into_iter().map(|x| [x, 0.0, 0.0]).collect(),
-                )))
+            let per_face = |v: Vec<f64>| -> Bc {
+                FixedValue(Profile::PerFace(v.into_iter().map(|x| [x, 0.0, 0.0]).collect())).into()
             };
             match &mut e.spec {
                 Spec::MassFlow {
@@ -702,8 +701,8 @@ impl Catalogue {
                     let vel: Vec<Vec3> = (0..nf)
                         .map(|i| [0, 1, 2].map(|k| c * dir_shape[i][k] + swirl[i][k]))
                         .collect();
-                    let _ = u.set_bc(geom, &data.name, Box::new(FixedValue(Profile::PerFace(vel))));
-                    let _ = p.set_bc(geom, &data.name, Box::new(ZeroGradient));
+                    let _ = u.set_bc(geom, &data.name, FixedValue(Profile::PerFace(vel)));
+                    let _ = p.set_bc(geom, &data.name, ZeroGradient);
                 }
                 Spec::Outflow { weight, prevent } => {
                     let target_flux = inflow_total * *weight / weight_sum / rho;
@@ -717,8 +716,8 @@ impl Catalogue {
                             [0, 1, 2].map(|k| q[i] * data.normal[i][k] + ut[k])
                         })
                         .collect();
-                    let _ = u.set_bc(geom, &data.name, Box::new(FixedValue(Profile::PerFace(vel))));
-                    let _ = p.set_bc(geom, &data.name, Box::new(ZeroGradient));
+                    let _ = u.set_bc(geom, &data.name, FixedValue(Profile::PerFace(vel)));
+                    let _ = p.set_bc(geom, &data.name, ZeroGradient);
                 }
                 Spec::Pressure {
                     p_set,
@@ -752,24 +751,25 @@ impl Catalogue {
                             }
                         })
                         .collect();
-                    let on: Box<dyn Bc> = if *prevent {
-                        Box::new(FixedValue::vector([0.0; 3]))
+                    let on: Bc = if *prevent {
+                        FixedValue::vector([0.0; 3]).into()
                     } else if *normal {
-                        Box::new(Directed {
+                        Directed {
                             dir: None,
                             tangential: Profile::Uniform([0.0; 3]),
-                        })
+                        }
+                        .into()
                     } else {
-                        Box::new(ZeroGradient)
+                        ZeroGradient.into()
                     };
                     let _ = u.set_bc(
                         geom,
                         &data.name,
-                        Box::new(Switched {
+                        Switched {
                             mask: mask.clone(),
-                            on,
-                            off: Box::new(ZeroGradient),
-                        }),
+                            on: Box::new(on),
+                            off: Box::new(ZeroGradient.into()),
+                        },
                     );
                     let _ = p.set_bc(geom, &data.name, per_face(vals));
                 }
@@ -781,7 +781,7 @@ impl Catalogue {
                         })
                         .collect();
                     let vals = relax_lag(p_old, new);
-                    let _ = u.set_bc(geom, &data.name, Box::new(ZeroGradient));
+                    let _ = u.set_bc(geom, &data.name, ZeroGradient);
                     let _ = p.set_bc(geom, &data.name, per_face(vals));
                 }
                 Spec::TotalIn { p0, dir, swirl, p_old } => {
@@ -801,10 +801,10 @@ impl Catalogue {
                         let _ = u.set_bc(
                             geom,
                             &data.name,
-                            Box::new(Directed {
+                            Directed {
                                 dir: *dir,
                                 tangential: Profile::PerFace(swirl.clone()),
-                            }),
+                            },
                         );
                     }
                 }
@@ -834,7 +834,7 @@ impl Catalogue {
                     };
                     let new = radial_equilibrium(&r, &w, &data.area, reference);
                     let vals = relax_lag(p_old, new);
-                    let _ = u.set_bc(geom, &data.name, Box::new(ZeroGradient));
+                    let _ = u.set_bc(geom, &data.name, ZeroGradient);
                     let _ = p.set_bc(geom, &data.name, per_face(vals));
                 }
                 Spec::Target { target, p_t, updater } => {
@@ -842,8 +842,8 @@ impl Catalogue {
                         let area: f64 = data.area.iter().sum();
                         *p_t = updater.step(*p_t, rho * flux, *target, rho, area);
                     }
-                    let _ = u.set_bc(geom, &data.name, Box::new(ZeroGradient));
-                    let _ = p.set_bc(geom, &data.name, Box::new(FixedValue::scalar(*p_t)));
+                    let _ = u.set_bc(geom, &data.name, ZeroGradient);
+                    let _ = p.set_bc(geom, &data.name, FixedValue::scalar(*p_t));
                 }
             }
         }

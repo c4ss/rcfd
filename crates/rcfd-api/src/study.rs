@@ -15,7 +15,7 @@
 
 use crate::case::{Case, Diagnostic};
 use crate::runctl::{self, exit, RunOptions};
-use crate::sim::Simulation;
+use crate::sim::{get_f, Simulation};
 use rcfd_core::settings::Schema;
 use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
@@ -115,10 +115,6 @@ fn diag(path: impl Into<String>, message: impl Into<String>) -> Diagnostic {
     }
 }
 
-fn get_f64(case: &Case, p: &str) -> f64 {
-    case.get(p).ok().and_then(|v| v.as_f64()).unwrap_or(0.0)
-}
-
 fn get_strs(case: &Case, p: &str) -> Vec<String> {
     case.get(p)
         .ok()
@@ -211,8 +207,8 @@ fn expand(case: &Case, name: &str, errs: &mut Vec<Diagnostic>) -> Vec<Value> {
                 return Vec::new();
             }
             let (a, b) = (
-                get_f64(case, &format!("{base}.start")),
-                get_f64(case, &format!("{base}.stop")),
+                get_f(case, &format!("{base}.start")),
+                get_f(case, &format!("{base}.stop")),
             );
             if !a.is_finite() || !b.is_finite() {
                 errs.push(diag(format!("{base}.start"), "start and stop must be finite"));
@@ -279,7 +275,7 @@ pub fn apply_value(case: &mut Case, path: &str, v: &Value) -> Result<(), String>
 /// `rcfd study`); the static check of a plain case passes `false`.
 pub fn plan(case: &Case, require: bool) -> Result<Plan, Vec<Diagnostic>> {
     let mut errs = Vec::new();
-    let mut names = case.tree.names("study.parameters").unwrap_or_default();
+    let mut names = case.tree().names("study.parameters").unwrap_or_default();
     names.sort();
     if names.is_empty() {
         if require {
@@ -385,7 +381,7 @@ pub fn plan(case: &Case, require: bool) -> Result<Plan, Vec<Diagnostic>> {
             });
         }
     }
-    let all = case.tree.names("reports").map(|mut v| {
+    let all = case.tree().names("reports").map(|mut v| {
         v.sort();
         v
     });
@@ -487,7 +483,7 @@ impl Plan {
 
 /// 64-bit FNV-1a of the resolved settings of a point without the `study` section.
 pub fn fingerprint(case: &Case) -> String {
-    let mut j = case.tree.to_json();
+    let mut j = case.tree().to_json();
     if let Some(o) = j.as_object_mut() {
         o.remove("study");
     }
@@ -631,9 +627,7 @@ pub fn render_table(plan: &Plan, rows: &[Row]) -> (String, String) {
 }
 
 fn write_atomic(path: &Path, text: &str) -> std::io::Result<()> {
-    let tmp = path.with_extension("tmp");
-    std::fs::write(&tmp, text)?;
-    std::fs::rename(&tmp, path)
+    crate::case_save::write_atomic(path, text.as_bytes())
 }
 
 /// Options of a study run.
@@ -735,7 +729,7 @@ fn run_point_inner(base: &Case, plan: &Plan, point: &Point, dir: Option<&Path>, 
         row.message = format!("mesh error: {}", q.errors.join("; "));
         return;
     }
-    let rd = crate::rules::check_case(&case, Some(&crate::rules::mesh_context(&q)));
+    let rd = crate::rules::check_case(&case, Some(&q));
     if crate::rules::has_errors(&rd) {
         row.exit_code = exit::INVALID;
         row.message = rd

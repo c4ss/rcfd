@@ -14,7 +14,7 @@
 
 * **AI-native by design:** One shared workspace layer (`rcfd-workspace`) backs the CLI, the MCP server (`rcfd-mcp`) and the Studio desktop canvas. Agents edit cases with compare-and-set conflict checks, run background jobs via `rcfd-runner`, log every action in a project journal, and render live views (`show_view`) or self-contained HTML reports (`export_view`).
 * **Pure safe Rust:** Single native binaries with no `unsafe` code, no shell-sourced runtime environment, and deterministic replay from case files.
-* **Pre-registered verification:** Every feature registers its checks and numeric limits in `docs/adr/` *before* code is written; misses stay in the test suite as recorded `known_miss` cases.
+* **Recorded verification:** Validation cases keep their published limits in the test suite; misses stay there as recorded `known_miss` cases.
 * **Clean-room:** Algorithms come from published literature or first principles, never proprietary code, binaries or manuals ([provenance record](docs/provenance.md), [CONTRIBUTING.md](CONTRIBUTING.md)).
 
 ## What works today
@@ -32,7 +32,7 @@
 
 ### Simulation milestones
 
-Each milestone tracks the roadmap items needed to set up, run and trust a named simulation. **Headline result** is **met** only when every comparison against its published reference passes its pre-registered limit ([full details and citations](docs/roadmap-overview.md#simulation-milestones)):
+Each milestone tracks the roadmap items needed to set up, run and trust a named simulation. **Headline result** is **met** only when every comparison against its published reference passes its recorded limit (counts as of 2026-12-07):
 
 | Milestone | Roadmap items landed | Headline result (rcfd vs published reference) |
 | :--- | :---: | :--- |
@@ -50,14 +50,6 @@ Each milestone tracks the roadmap items needed to set up, run and trust a named 
 ![NACA 0012 lift curve comparing rcfd Spalart-Allmaras and k-omega SST runs against Ladson 1988 wind-tunnel data and NASA CFL3D](docs/images/naca0012-lift-validation.svg)
 
 ***rcfd simulation vs published reference:** solid blue (`rcfd` Spalart-Allmaras) and dashed orange (`rcfd` k-ω SST) curves are simulation outputs from this solver at Re = 6×10⁶ (vertical bars past 16° show the unsteady RANS oscillation range); open squares (Ladson 1988 wind-tunnel experiment) and stars (NASA TMR CFL3D) are external reference datasets ([full job record](docs/investigations/job49d-aoa-sweep-fixed/README.md)).*
-
-### Roadmap progress
-
-The charts below count planned items in `docs/roadmap.json`. **Item counts measure how many planned items have landed, not how accurate the solver is** (see [docs/roadmap-overview.md](docs/roadmap-overview.md) and [docs/ROADMAP.md](docs/ROADMAP.md)).
-
-![Roadmap progress: done, partly done and not started items](docs/roadmap-progress.svg)
-
-![Roadmap progress by area](docs/roadmap-categories.svg)
 
 ### Main gaps today
 
@@ -115,7 +107,7 @@ For a full walkthrough, follow the [CLI quick-start tutorial](docs/tutorials/qui
 Build the three engine binaries first:
 
 ```sh
-cargo build --release -p rcfd-cli -p rcfd-mcp -p rcfd-runner
+cargo build --release -p rcfd-cli -p rcfd-mcp -p rcfd-workspace
 ```
 
 `rcfd-mcp` runs in two modes:
@@ -167,7 +159,7 @@ See the [MCP design-loop tutorial](docs/tutorials/mcp-design-loop.md) and the fu
 The Electron desktop app in `apps/studio-web/` renders real solver fields (three.js WebGPU with WebGL 2 fallback), residual/monitor plots and project runs, and acts as a live visual canvas for MCP clients (`show_view`). It runs from a checkout (no installer yet):
 
 ```sh
-cargo build --release -p rcfd-cli -p rcfd-runner -p rcfd-mcp
+cargo build --release -p rcfd-cli -p rcfd-workspace -p rcfd-mcp
 cd apps/studio-web && npm ci && npm run build
 npm start
 ```
@@ -229,7 +221,7 @@ These are demonstrations, not validations.
 
 * **Rust 1.90 or later** (CI type-checks on 1.90 and builds/tests on 1.99).
 * **Node.js 22.12+ with npm** — only needed for the desktop Studio (`apps/studio-web/`).
-* **Python 3.9+** — optional (for `python/rcfd`, validation data fetch scripts and the gate runner).
+* **Python 3.9+** — optional (for `python/rcfd` and the validation data fetch scripts).
 
 **Build and test the full workspace:**
 
@@ -239,7 +231,7 @@ cargo test --workspace --release --lib --bins   # fast unit tests (what CI runs 
 cargo test --workspace --release                # full suite (~1 hour on 16 threads)
 ```
 
-The project's release gate runs `python scripts/gate_test.py` on `main` in CI; merge checks run targeted tests for the changed crates ([docs/test-process.md](docs/test-process.md), [docs/process/](docs/process/README.md)).
+The full gate (`cargo nextest run --workspace --release`) runs daily on `main` in CI; see [docs/process.md](docs/process.md).
 
 ## Clean-room policy and how you can help
 
@@ -248,12 +240,13 @@ Every algorithm in rcfd comes from published literature or first principles, wit
 **Ways to contribute:**
 
 * **Measure a real computer fan:** Open benchmark data for a 40–140 mm computer fan (geometry, fan curve, impedance curve, sound level) is the single highest-value contribution right now — see [docs/fan-measurement-protocol.md](docs/fan-measurement-protocol.md).
-* **Pick up a roadmap item or review a known miss:** Read [CONTRIBUTING.md](CONTRIBUTING.md) first (the clean-room and registration-before-code rules apply to all contributors), then check [docs/ROADMAP.md](docs/ROADMAP.md).
+* **Pick up a roadmap item or review a known miss:** Read [CONTRIBUTING.md](CONTRIBUTING.md) first (the clean-room rule applies to all contributors), then check [docs/roadmap.md](docs/roadmap.md).
 
 ## Documentation map
 
 * [docs/index.md](docs/index.md) — full documentation map, tutorials (executed by the test suite) and reference pages.
-* [docs/roadmap-overview.md](docs/roadmap-overview.md) and [docs/ROADMAP.md](docs/ROADMAP.md) — plain-language status, milestones and itemised plan.
+* [docs/roadmap.md](docs/roadmap.md) — open items.
+* [docs/design/](docs/design/README.md) — how each part works and why.
 * [docs/case-schema.md](docs/case-schema.md) — complete case file reference.
 * [docs/mcp-tools.md](docs/mcp-tools.md) and [docs/service-protocol.md](docs/service-protocol.md) — MCP tools and JSON-RPC service protocol.
 * [docs/architecture.md](docs/architecture.md) — crate layout and dependency rules.

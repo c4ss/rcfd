@@ -1,6 +1,6 @@
-// F-819b: a field gathered on the surface (one value per triangle, src/shared/surface-values.ts) draws, ranges, counts
+// A field gathered on the surface (one value per triangle, src/shared/surface-values.ts) draws, ranges, counts
 // and reads out exactly what the whole field did. On fields with repeated owner cells, negative zero, infinities and
-// NaNs with payloads: the gathered words are the cells' words; the corner scalars, the range (F-808's, the min and max
+// NaNs with payloads: the gathered words are the cells' words; the corner scalars, the range ('s, the min and max
 // over the cells that own a surface triangle), the count of cells outside a fixed range and the value at each triangle
 // equal those taken from the whole field; and the field worker's `surfaceField` answer equals its `field` answer.
 import { expect, test } from '@playwright/test';

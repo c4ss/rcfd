@@ -9,7 +9,7 @@
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_fv::bc::{FixedValue, ZeroGradient};
 use rcfd_fv::convection::ConvScheme;
-use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
+use rcfd_fv::pimple::{Algorithm, CoupledNonOrthMode, PimpleSettings, PimpleSolver};
 use rcfd_fv::pressure::CoupledNonOrth;
 use rcfd_fv::sliding::sliding_step;
 use rcfd_fv::sliding_periodic::periodic_sliding_step_coupled;
@@ -56,11 +56,11 @@ fn pair_p() -> SlidingInterface {
 /// PS6 of ADR 0629 with `n_outer = k`, `non_orth_correctors = n`, ADR 0664's opt-in `implicit` and ADR 0667's `coupled`.
 fn settings(k: usize, n: usize, implicit: bool, coupled: bool) -> PimpleSettings {
     let mut s = PimpleSettings::piso(0.1);
-    s.rotational_periodic_implicit = implicit;
-    s.coupled_non_orth = coupled;
+    s.coupled.rotational_implicit = implicit;
+    s.coupled.non_orth = coupled_non_orth_mode(coupled, false);
     s.convection = ConvScheme::Central;
     s.non_orth_correctors = n;
-    s.n_outer = k;
+    set_n_outer(&mut s, k);
     s.momentum_solver = TIGHT;
     s.pressure_solver = TIGHT;
     s
@@ -88,19 +88,19 @@ fn start(x: Vec3) -> Vec3 {
     vec3::scale(xhat(x), U_IN * modulation(x) * RI / x[0].hypot(x[1]))
 }
 
-fn per_face(g: &FvGeometry, patch: &str) -> Box<FixedValue> {
+fn per_face(g: &FvGeometry, patch: &str) -> FixedValue {
     let cf = g.mesh.face_centres();
-    Box::new(FixedValue(Profile::PerFace(
+    FixedValue(Profile::PerFace(
         g.mesh.patch(patch).unwrap().faces().map(|k| inlet(cf[k])).collect(),
-    )))
+    ))
 }
 
 fn solver(g: Arc<FvGeometry>, inlet_patch: &str, outlet: &str, s: PimpleSettings) -> PimpleSolver {
     let mut u = VectorField::from_fn("U", &g, start);
     u.set_bc(&g, inlet_patch, per_face(&g, inlet_patch)).unwrap();
-    u.set_bc(&g, outlet, Box::new(ZeroGradient)).unwrap();
+    u.set_bc(&g, outlet, ZeroGradient).unwrap();
     let mut p = ScalarField::uniform("p", &g, 0.0);
-    p.set_bc(&g, outlet, Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(&g, outlet, FixedValue::scalar(0.0)).unwrap();
     PimpleSolver::new(g, u, p, s)
 }
 
@@ -534,4 +534,23 @@ fn coupled_correction_against_v60_from_u0() {
         ),
     );
     assert!(fails.is_empty(), "{fails:?}");
+}
+
+/// `n` outer iterations per step with the relaxation of the settings (`n = 1` is the PISO step).
+fn set_n_outer(s: &mut PimpleSettings, n: usize) {
+    let (alpha_u, alpha_p) = s.algorithm.relaxation();
+    s.algorithm = Algorithm::Pimple {
+        n_outer: n,
+        alpha_u,
+        alpha_p,
+    };
+}
+
+/// The coupled faces' non-orthogonal correction: off, or on with or without its pressure part.
+fn coupled_non_orth_mode(on: bool, without_pressure: bool) -> CoupledNonOrthMode {
+    match (on, without_pressure) {
+        (false, _) => CoupledNonOrthMode::Off,
+        (true, false) => CoupledNonOrthMode::Full,
+        (true, true) => CoupledNonOrthMode::WithoutPressure,
+    }
 }

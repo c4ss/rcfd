@@ -27,24 +27,24 @@ pub enum CompBc {
     Extrapolate,
     /// Fixed free-stream / inflow state (the Riemann problem against it is solved).
     Fixed(Prim),
-    /// Subsonic total pressure / total temperature inlet (ADR 0006).
+    /// Subsonic total pressure / total temperature inlet.
     TotalInlet(TotalInlet),
-    /// Static-pressure outlet with supersonic switching (ADR 0006).
+    /// Static-pressure outlet with supersonic switching.
     PressureOutlet {
         /// Static pressure.
         p: f64,
     },
     /// Partially non-reflecting pressure outlet: `sigma = 1` is [`CompBc::PressureOutlet`],
-    /// `sigma = 0` imposes no pressure (ADR 0006).
+    /// `sigma = 0` imposes no pressure.
     NonReflecting {
         /// Target static pressure.
         p: f64,
         /// Relaxation weight in `[0, 1]`.
         sigma: f64,
     },
-    /// Riemann-invariant far field for the given free-stream state (ADR 0006).
+    /// Riemann-invariant far field for the given free-stream state.
     FarField(Prim),
-    /// Locally reacting wall with a real specific acoustic impedance (F-243, ADR 0233): `p_face - p = z u_n`, with `u_n`
+    /// Locally reacting wall with a real specific acoustic impedance: `p_face - p = z u_n`, with `u_n`
     /// relative to the face. `z = 0` is [`CompBc::PressureOutlet`]; `z = rho c` of the ambient state is a quiet boundary
     /// that holds `p`; a rigid wall is [`CompBc::Slip`]. Normal incidence reflects `(z - rho c)/(z + rho c)`.
     Impedance {
@@ -109,24 +109,24 @@ pub struct CompressibleSolver {
     pub time: f64,
     /// Number of steps taken.
     pub steps: usize,
-    /// The step count after the last [`Self::step_ale`] and the normal mesh speed of every face in it (F-258, ADR 0207 M2).
+    /// The step count after the last [`Self::step_ale`] and the normal mesh speed of every face in it.
     ale_speeds: Option<(usize, Vec<f64>)>,
-    /// The opt-in sponge layer (F-331, ADR 0237); `None` by default.
+    /// The opt-in sponge layer; `None` by default.
     sponge: Option<Sponge>,
     /// The memory `Q` of the matched sponge form, one value per cell while a sponge is set.
     sponge_q: Vec<f64>,
-    /// The further memories of the shifted matched form (F-340, ADR 0248): `r`, the momentum memory and the rates of
+    /// The further memories of the shifted matched form: `r`, the momentum memory and the rates of
     /// the second layer; empty unless that form is set.
     sponge_r: Vec<f64>,
     sponge_m: Vec<Vec3>,
     sponge_rate2: Vec<f64>,
-    /// The frame of the sponge on a moving mesh (F-341, ADR 0265 E1); `StaticMesh` by default.
+    /// The frame of the sponge on a moving mesh; `StaticMesh` by default.
     sponge_frame: SpongeFrame,
-    /// The opt-in mass-spring-damper walls and their state (F-332, ADR 0243); `None` by default.
+    /// The opt-in mass-spring-damper walls and their state; `None` by default.
     msd: Option<MsdState>,
 }
 
-/// The mass-spring-damper walls of a solver (F-332, ADR 0243 D1, D2).
+/// The mass-spring-damper walls of a solver (D2).
 #[derive(Debug, Clone)]
 struct MsdState {
     /// The wall of every mesh patch, if it has one.
@@ -157,7 +157,12 @@ impl CompressibleSolver {
             .iter()
             .map(|p| match p.kind {
                 PatchKind::Outlet => CompBc::Extrapolate,
-                _ => CompBc::Slip,
+                PatchKind::Generic
+                | PatchKind::Wall
+                | PatchKind::Inlet
+                | PatchKind::Symmetry
+                | PatchKind::Empty
+                | PatchKind::Cyclic => CompBc::Slip,
             })
             .collect();
         let ls_inv = ls_inverse(&geom);
@@ -204,10 +209,10 @@ impl CompressibleSolver {
         Ok(())
     }
 
-    /// Set or clear the sponge layer (F-331, ADR 0237; [`crate::sponge`]). The sponge is checked against the mesh
+    /// Set or clear the sponge layer ([`crate::sponge`]). The sponge is checked against the mesh
     /// ([`Sponge::validate`]) and its memory starts at zero. Without a sponge [`Self::step`] is unchanged. While a sponge
     /// is set, [`Self::replace_mesh`] returns an error, [`Self::step_ale`] returns one unless the sponge is attached to the
-    /// mesh ([`Self::set_sponge_frame`], F-341, ADR 0265), and [`Self::max_dt`] does not know the
+    /// mesh ([`Self::set_sponge_frame`]), and [`Self::max_dt`] does not know the
     /// sponge: `rate dt` must stay well below 2.5.
     pub fn set_sponge(&mut self, sponge: Option<Sponge>) -> Result<()> {
         if sponge.is_some() && self.msd.is_some() {
@@ -219,7 +224,7 @@ impl CompressibleSolver {
         if let Some(s) = &sponge {
             s.validate(self.u.len())?;
         }
-        // F-340 (ADR 0248): the shifted matched form carries two more memories and the rates of its second layer
+        // the shifted matched form carries two more memories and the rates of its second layer
         let shifted = match &sponge {
             Some(s) if matches!(s.form, SpongeForm::MatchedShifted(_)) => Some(s.second_rates(&self.geom)?),
             _ => None,
@@ -228,23 +233,20 @@ impl CompressibleSolver {
             Some(_) => vec![0.0; self.u.len()],
             None => Vec::new(),
         };
-        match shifted {
-            Some(rate2) => {
-                self.sponge_r = vec![0.0; self.u.len()];
-                self.sponge_m = vec![[0.0; 3]; self.u.len()];
-                self.sponge_rate2 = rate2;
-            }
-            None => {
-                self.sponge_r = Vec::new();
-                self.sponge_m = Vec::new();
-                self.sponge_rate2 = Vec::new();
-            }
+        if let Some(rate2) = shifted {
+            self.sponge_r = vec![0.0; self.u.len()];
+            self.sponge_m = vec![[0.0; 3]; self.u.len()];
+            self.sponge_rate2 = rate2;
+        } else {
+            self.sponge_r = Vec::new();
+            self.sponge_m = Vec::new();
+            self.sponge_rate2 = Vec::new();
         }
         self.sponge = sponge;
         Ok(())
     }
 
-    /// The memories of the shifted matched form (F-340, ADR 0248): `q`, `r` and the momentum memory per cell. For the
+    /// The memories of the shifted matched form: `q`, `r` and the momentum memory per cell. For the
     /// other forms `r` and `m` are empty and `q` is [`Self::sponge_memory`].
     pub fn sponge_memories(&self) -> SpongeMemories {
         SpongeMemories {
@@ -275,9 +277,9 @@ impl CompressibleSolver {
                     .into(),
             });
         }
-        self.sponge_q = mem.q.clone();
-        self.sponge_r = mem.r.clone();
-        self.sponge_m = mem.m.clone();
+        self.sponge_q.clone_from(&mem.q);
+        self.sponge_r.clone_from(&mem.r);
+        self.sponge_m.clone_from(&mem.m);
         Ok(())
     }
 
@@ -286,9 +288,9 @@ impl CompressibleSolver {
         self.sponge.as_ref()
     }
 
-    /// Set the frame of the sponge on a moving mesh (F-341, ADR 0265 E1). With [`SpongeFrame::StaticMesh`] (the default)
+    /// Set the frame of the sponge on a moving mesh. With [`SpongeFrame::StaticMesh`] (the default)
     /// [`Self::step_ale`] refuses a sponge; with [`SpongeFrame::AttachedToMesh`] it takes the sponged ALE step, the rates
-    /// and the memories moving with the cells; with [`SpongeFrame::AttachedWithLabMemory`] (F-407, ADR 0344) the rates move
+    /// and the memories moving with the cells; with [`SpongeFrame::AttachedWithLabMemory`] the rates move
     /// with the cells and the memories are those of the lab frame. The setting is kept across [`Self::set_sponge`].
     /// [`Self::replace_mesh`] refuses a sponge in every frame.
     pub fn set_sponge_frame(&mut self, frame: SpongeFrame) {
@@ -300,7 +302,7 @@ impl CompressibleSolver {
         self.sponge_frame
     }
 
-    /// Set the memory `Q` of the matched sponge form (ADR 0237 amendment 1), for a restart or for a start from a state in
+    /// Set the memory `Q` of the matched sponge form, for a restart or for a start from a state in
     /// which a wave is already inside the layer: one finite value per cell; an error without a sponge.
     pub fn set_sponge_memory(&mut self, q: &[f64]) -> Result<()> {
         if self.sponge.is_none() || q.len() != self.u.len() || q.iter().any(|x| !x.is_finite()) {
@@ -328,7 +330,7 @@ impl CompressibleSolver {
             .ok_or_else(|| Error::PathNotFound(format!("patch {patch}")))
     }
 
-    /// Set or clear the mass-spring-damper wall of a patch (F-332, ADR 0243; [`MsdWall`]). While a wall is set it
+    /// Set or clear the mass-spring-damper wall of a patch ([`MsdWall`]). While a wall is set it
     /// replaces the patch's [`CompBc`]; its state (displacement and velocity per face) starts at zero and is advanced with
     /// the Runge-Kutta stages of [`Self::step`]. Without any wall [`Self::step`] and [`Self::max_dt`] are unchanged. With
     /// a wall, [`Self::max_dt`] is also limited by [`Self::msd_dt_limit`], [`Self::step`] refuses a larger step, and
@@ -342,7 +344,13 @@ impl CompressibleSolver {
                     path: format!("patch {patch}"),
                     reason,
                 },
-                other => other,
+                other @ (Error::UnitParse(_)
+                | Error::DimensionMismatch { .. }
+                | Error::PathNotFound(_)
+                | Error::Mesh(_)
+                | Error::Io(_)
+                | Error::Numerical(_)
+                | Error::Other(_)) => other,
             })?;
             if self.sponge.is_some() {
                 return Err(Error::Numerical(
@@ -371,7 +379,7 @@ impl CompressibleSolver {
             st.xi[f - n_int] = 0.0;
             st.v[f - n_int] = 0.0;
         }
-        if st.walls.iter().all(|w| w.is_none()) {
+        if st.walls.iter().all(std::option::Option::is_none) {
             self.msd = None;
         }
         Ok(())
@@ -426,7 +434,7 @@ impl CompressibleSolver {
     }
 
     /// The largest step for which the explicit integration of every mass-spring-damper wall is stable
-    /// ([`MsdWall::dt_limit`] with `rho a` of the cell at each wall face, ADR 0243 DR5); infinite without a wall.
+    /// ([`MsdWall::dt_limit`] with `rho a` of the cell at each wall face); infinite without a wall.
     pub fn msd_dt_limit(&self) -> f64 {
         let Some(st) = &self.msd else {
             return f64::INFINITY;
@@ -448,7 +456,7 @@ impl CompressibleSolver {
     }
 
     /// The face states of the mass-spring-damper walls for the state `u` and the wall state `(xi, v)`, per boundary face
-    /// (`None` on a face without a wall), and the rates of `xi` and `v` (ADR 0243 DR2, DR3).
+    /// (`None` on a face without a wall), and the rates of `xi` and `v` (DR3).
     #[allow(clippy::type_complexity)]
     fn msd_faces(&self, u: &[Cons], xi: &[f64], v: &[f64]) -> Result<(Vec<Option<Prim>>, Vec<f64>, Vec<f64>)> {
         let mesh = &self.geom.mesh;
@@ -521,7 +529,7 @@ impl CompressibleSolver {
             .map(|c| 2.0 * vol[c] / sum[c])
             .fold(f64::INFINITY, f64::min)
             * self.settings.cfl;
-        // F-332 (ADR 0243 D5): a mass-spring-damper wall limits the step as well
+        // a mass-spring-damper wall limits the step as well
         if self.msd.is_some() {
             dt.min(self.msd_dt_limit())
         } else {
@@ -529,7 +537,7 @@ impl CompressibleSolver {
         }
     }
 
-    /// Largest stable explicit step on a moving mesh (F-258, ADR 0207 M1): [`Self::max_dt`] with the signal speed of a face
+    /// Largest stable explicit step on a moving mesh: [`Self::max_dt`] with the signal speed of a face
     /// taken relative to the face, `cfl` times `V / (sum_f (|u.n - w_n| + a)|S| / 2)` on the current geometry. `wn` is the
     /// normal mesh speed of every face, along the owner's outward normal as [`Self::step_ale`] takes it; with every value
     /// zero this is `max_dt` operation for operation. An error when `wn` has not one finite value per face.
@@ -566,7 +574,7 @@ impl CompressibleSolver {
     }
 
     /// The normal mesh speed of every face in the last [`Self::step_ale`] (`W_f / (dt |S_f|)`), while no [`Self::step`] and
-    /// no [`Self::replace_mesh`] came after it (F-258, ADR 0207 M2).
+    /// no [`Self::replace_mesh`] came after it.
     pub fn mesh_speeds(&self) -> Option<&[f64]> {
         match &self.ale_speeds {
             Some((step, w)) if *step == self.steps => Some(w),
@@ -574,7 +582,7 @@ impl CompressibleSolver {
         }
     }
 
-    /// The step of a moving mesh with a lagged mesh speed (F-258, ADR 0207 M2): [`Self::max_dt_moving`] with the speeds of
+    /// The step of a moving mesh with a lagged mesh speed: [`Self::max_dt_moving`] with the speeds of
     /// the last ALE step ([`Self::mesh_speeds`]), which stand in for those of the next one; [`Self::max_dt`] when there are
     /// none.
     pub fn max_dt_ale(&self) -> f64 {
@@ -589,7 +597,11 @@ impl CompressibleSolver {
             CompBc::Slip => interior.mirrored(n),
             CompBc::Extrapolate => *interior,
             CompBc::Fixed(p) => p,
-            _ => *interior,
+            CompBc::TotalInlet(_)
+            | CompBc::PressureOutlet { .. }
+            | CompBc::NonReflecting { .. }
+            | CompBc::FarField(_)
+            | CompBc::Impedance { .. } => *interior,
         }
     }
 
@@ -655,7 +667,7 @@ impl CompressibleSolver {
     }
 
     /// Numerical flux through face normal `n`; with a face normal mesh speed `vn != 0` the ALE flux `F.n - vn U`, computed
-    /// in the frame moving with the face (ADR 0090 D2).
+    /// in the frame moving with the face.
     fn face_flux(&self, l: &Prim, r: &Prim, n: Vec3, vn: f64) -> Cons {
         if vn == 0.0 {
             return self.settings.solver.flux(self.gas, l, r, n);
@@ -670,6 +682,10 @@ impl CompressibleSolver {
 
     /// Undivided residual `-sum_f F_f |S_f|`; `wn` (per face, ALE only) is the normal mesh speed; `wall` (per boundary
     /// face, F-332 only) is the face state of a mass-spring-damper wall, which replaces the patch's condition.
+    #[allow(
+        clippy::too_many_lines,
+        reason = "one sequential numerical procedure whose phases share many locals"
+    )]
     fn flux_sum(&self, u: &[Cons], wn: Option<&[f64]>, wall: Option<&[Option<Prim>]>) -> Result<Vec<Cons>> {
         let mesh = &self.geom.mesh;
         let n_cells = mesh.n_cells();
@@ -720,9 +736,9 @@ impl CompressibleSolver {
             };
             ghost[f - n_int] = g;
             let pr = &prim[own[f]];
-            // F-258 (ADR 0207 M3): a characteristic condition on a moving face is evaluated in the frame of the face
+            // a characteristic condition on a moving face is evaluated in the frame of the face
             let fs = if let Some(q) = wall.and_then(|w| w[f - n_int]) {
-                // F-332 (ADR 0243 D3): the face of a mass-spring-damper wall
+                // the face of a mass-spring-damper wall
                 Some(q)
             } else if vn != 0.0 {
                 characteristic_face_state(gas, &self.bcs[pi], pr, n, vn)
@@ -743,7 +759,11 @@ impl CompressibleSolver {
                 },
                 CompBc::Extrapolate => *pr,
                 CompBc::Fixed(p) => p,
-                _ => *pr,
+                CompBc::TotalInlet(_)
+                | CompBc::PressureOutlet { .. }
+                | CompBc::NonReflecting { .. }
+                | CompBc::FarField(_)
+                | CompBc::Impedance { .. } => *pr,
             };
             if vn != 0.0 && self.bcs[pi] == CompBc::Slip {
                 bface[f - n_int].u = vec3::add(bface[f - n_int].u, vec3::scale(n, vn));
@@ -806,7 +826,6 @@ impl CompressibleSolver {
                     ghost[f - n_int].flux(gas, n)
                 } else {
                     // the ALE flux F(q).n - w_n U(q): the physical flux of the state seen from the face, transformed back
-                    // (ADR 0207 M3)
                     let v = vec3::scale(n, vn);
                     let q = &ghost[f - n_int];
                     lab_flux(
@@ -832,9 +851,9 @@ impl CompressibleSolver {
     }
 
     /// One step of size `dt` while the mesh moves from the current geometry to `new_geom` (same topology), ALE form of
-    /// ADR 0090 D2: `d(V U)/dt = -sum_f (F.n - w_n U)|S_f|` with `w_n = W_f / (dt |S_f|)` from the swept volumes, so a uniform
+    /// `d(V U)/dt = -sum_f (F.n - w_n U)|S_f|` with `w_n = W_f / (dt |S_f|)` from the swept volumes, so a uniform
     /// state stays uniform to round-off (discrete GCL) and the moving slip walls carry no mass. A characteristic condition on
-    /// a moving face is evaluated in the frame of the face ([`characteristic_face_state`], F-258, ADR 0207 M3). The step
+    /// a moving face is evaluated in the frame of the face ([`characteristic_face_state`]). The step
     /// keeps its `w_n` for [`Self::mesh_speeds`] and [`Self::max_dt_ale`].
     pub fn step_ale(&mut self, new_geom: FvGeometry, dt: f64) -> Result<()> {
         if self.msd.is_some() {
@@ -895,15 +914,19 @@ impl CompressibleSolver {
         };
         self.time += dt;
         self.steps += 1;
-        // F-258 (ADR 0207 M2): the speeds of this step stand in for those of the next one in `max_dt_ale`
+        // the speeds of this step stand in for those of the next one in `max_dt_ale`
         self.ale_speeds = Some((self.steps, wn));
         Ok(())
     }
 
-    /// [`Self::step_ale`] with a sponge attached to the mesh (F-341, ADR 0265 E2): the geometric statements of `step_ale`;
+    /// [`Self::step_ale`] with a sponge attached to the mesh: the geometric statements of `step_ale`;
     /// every stage adds `V_p S(U_p, Q_p)` to the undivided residual of the cells in the layer, with `V_p = V^n + c_p dv` the
     /// volume of the stage state `U_p` (DR4), and the memories advance per cell with the stage weights of the state (DR3).
     /// Cells outside the layer are not touched, so a sponge whose rates are all zero gives the bits of `step_ale`.
+    #[allow(
+        clippy::too_many_lines,
+        reason = "one sequential numerical procedure whose phases share many locals"
+    )]
     fn step_ale_sponged(&mut self, new_geom: FvGeometry, dt: f64) -> Result<()> {
         let Some(sp) = self.sponge.clone() else {
             return Err(Error::Numerical("step_ale_sponged: no sponge is set".into()));
@@ -917,7 +940,7 @@ impl CompressibleSolver {
         let w = swept_volumes(old, new_geom.mesh.points());
         let v0 = old.cell_volumes().to_vec();
         let dv = cell_swept_sum(old, &w);
-        // F-407 (ADR 0344 DR4): the velocity of each cell centre over the step, for the memories of the lab frame
+        // the velocity of each cell centre over the step, for the memories of the lab frame
         let wc: Option<Vec<Vec3>> =
             if self.sponge_frame == SpongeFrame::AttachedWithLabMemory && sp.form != SpongeForm::Plain {
                 let (c_old, c_new) = (old.cell_centres(), new_geom.mesh.cell_centres());
@@ -938,7 +961,7 @@ impl CompressibleSolver {
         let n = self.u.len();
         let shifted = match sp.form {
             SpongeForm::MatchedShifted(o) => Some(o),
-            _ => None,
+            SpongeForm::Plain | SpongeForm::Matched { .. } => None,
         };
         let rate2 = &self.sponge_rate2;
         let active: Vec<bool> = (0..n)
@@ -1026,7 +1049,7 @@ impl CompressibleSolver {
         Ok(())
     }
 
-    /// Replace the mesh (any topology) and the conserved state, e.g. after a layer change (ADR 0090 D3). The mesh speeds of
+    /// Replace the mesh (any topology) and the conserved state, e.g. after a layer change. The mesh speeds of
     /// the last ALE step are dropped ([`Self::mesh_speeds`]).
     pub fn replace_mesh(&mut self, geom: FvGeometry, u: Vec<Cons>) -> Result<()> {
         if self.msd.is_some() {
@@ -1094,7 +1117,7 @@ impl CompressibleSolver {
         Ok(())
     }
 
-    /// [`Self::step`] with a sponge layer (F-331, ADR 0237 D2): the sponge source joins the residual of every stage and
+    /// [`Self::step`] with a sponge layer: the sponge source joins the residual of every stage and
     /// the memory `Q` of the matched form is advanced with the same stage weights as the state.
     fn step_sponged(&mut self, dt: f64) -> Result<()> {
         let Some(sp) = self.sponge.as_ref() else {
@@ -1154,7 +1177,7 @@ impl CompressibleSolver {
         Ok(())
     }
 
-    /// [`Self::step`] with the shifted matched sponge form (F-340, ADR 0248 E2): the source of DR14 joins the residual of
+    /// [`Self::step`] with the shifted matched sponge form: the source of DR14 joins the residual of
     /// every stage and the memories `q`, `r` and the momentum memory advance with the stage weights of the state. With
     /// one layer and without shift and damping along the layer this is `step_sponged` of the matched form, operation
     /// for operation, on the state and on `q`.
@@ -1228,7 +1251,7 @@ impl CompressibleSolver {
         Ok(())
     }
 
-    /// [`Self::step`] with mass-spring-damper walls (F-332, ADR 0243 DR4): the wall faces take the face state of the
+    /// [`Self::step`] with mass-spring-damper walls: the wall faces take the face state of the
     /// stage's wall state, and the wall state `(xi, v)` is advanced with the same stage weights as the conserved state.
     /// A step above [`Self::msd_dt_limit`] is refused.
     fn step_walled(&mut self, dt: f64) -> Result<()> {
@@ -1354,7 +1377,7 @@ impl CompressibleSolver {
     }
 }
 
-/// The lab-frame flux of a flux `f` computed in the frame moving with the velocity `v` (ADR 0090 D2): `F_rho = F'_rho`,
+/// The lab-frame flux of a flux `f` computed in the frame moving with the velocity `v`: `F_rho = F'_rho`,
 /// `F_m = F'_m + v F'_rho`, `F_E = F'_E + v.F'_m + |v|^2/2 F'_rho`.
 fn lab_flux(f: Cons, v: Vec3) -> Cons {
     [
@@ -1366,7 +1389,7 @@ fn lab_flux(f: Cons, v: Vec3) -> Cons {
     ]
 }
 
-/// Face state of a characteristic condition on a static face (ADR 0006); `None` for the ghost-state conditions.
+/// Face state of a characteristic condition on a static face; `None` for the ghost-state conditions.
 fn static_face_state(gas: Gas, bc: &CompBc, interior: &Prim, n: Vec3) -> Option<Prim> {
     match *bc {
         CompBc::TotalInlet(t) => Some(compressible_bc::total_inlet(gas, &t, interior, n)),
@@ -1374,12 +1397,12 @@ fn static_face_state(gas: Gas, bc: &CompBc, interior: &Prim, n: Vec3) -> Option<
         CompBc::NonReflecting { p, sigma } => Some(compressible_bc::pressure_outlet(gas, p, sigma, interior, n)),
         CompBc::FarField(fs) => Some(compressible_bc::far_field(gas, &fs, interior, n)),
         CompBc::Impedance { p, z } => Some(compressible_bc::impedance_wall(gas, p, z, interior, n)),
-        _ => None,
+        CompBc::Slip | CompBc::Extrapolate | CompBc::Fixed(_) => None,
     }
 }
 
-/// The lab-frame face state of a characteristic condition (ADR 0006) on a face moving with the normal mesh speed `wn`
-/// along the outward unit normal `n` (F-258, ADR 0207 M3). The condition is evaluated in the frame of the face,
+/// The lab-frame face state of a characteristic condition on a face moving with the normal mesh speed `wn`
+/// along the outward unit normal `n`. The condition is evaluated in the frame of the face,
 /// `v = wn n`: the pressure outlet, the non-reflecting outlet and the far field see the interior state and the free stream
 /// (a lab-frame state) with `v` removed, and their result is shifted back by `v`, so their switches read the normal velocity
 /// relative to the face. The total inlet's total conditions and direction are lab-frame data; `wn` cancels in its outgoing
@@ -1404,7 +1427,7 @@ pub fn characteristic_face_state(gas: Gas, bc: &CompBc, interior: &Prim, n: Vec3
         CompBc::NonReflecting { p, sigma } => back(compressible_bc::pressure_outlet(gas, p, sigma, &rel(interior), n)),
         CompBc::FarField(fs) => back(compressible_bc::far_field(gas, &rel(&fs), &rel(interior), n)),
         CompBc::Impedance { p, z } => back(compressible_bc::impedance_wall(gas, p, z, &rel(interior), n)),
-        _ => return None,
+        CompBc::Slip | CompBc::Extrapolate | CompBc::Fixed(_) => return None,
     })
 }
 
@@ -1623,7 +1646,7 @@ mod tests {
         let p2 = fs.p * (1.0 + 2.0 * 1.4 / 2.4 * (4.0 * beta.sin().powi(2) - 1.0));
         let mid = 0.5 * (fs.p + p2);
         // shock position per column: first crossing of the mid pressure scanning down from the top
-        let mut cols: std::collections::BTreeMap<i64, Vec<(f64, f64)>> = Default::default();
+        let mut cols: std::collections::BTreeMap<i64, Vec<(f64, f64)>> = std::collections::BTreeMap::default();
         for (c, x) in cc.iter().enumerate() {
             cols.entry((x[0] * 1e9).round() as i64)
                 .or_default()

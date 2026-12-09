@@ -1,56 +1,100 @@
 //! The feature registry (F-1108, ADR 0947; ADR 0942 A5).
 //!
-//! The registry is data (`rules/feature_registry.json`, format `rcfd-feature-registry` version 1), in the form of the setup
-//! rules of F-240 (`rules/setup_rules.json`). It lists every feature of the flow and the solid case: its switch (an existing
-//! key, and the value or absence that means off, equal to the schema default), the keys that name the regions it attaches
-//! to and the region kinds they take, its requirements and conflicts as F-240 conditions with the existing check that
-//! enforces each, and its validation status with roadmap ids. It also lists the tables that are not features.
+//! The registry is data (`rules/feature_registry.json`, format `rcfd-feature-registry` version 1), read by serde into the
+//! typed [`FeatureRegistry`]. It lists every feature of the flow and the solid case: its switch (an existing key, and the
+//! value or absence that means off, equal to the schema default), the keys that name the regions it attaches to and the
+//! region kinds they take, its requirements and conflicts as conditions ([`Cond`]) with the existing check that enforces
+//! each, and its validation status with roadmap ids. It also lists the tables that are not features.
 //!
-//! The registry refuses nothing: the code's checks stay the authority. This module parses it strictly and offers pure checks
-//! of it against the schemas ([`FeatureRegistry::schema_problems`], [`FeatureRegistry::coverage_problems`],
-//! [`FeatureRegistry::reference_problems`]) and an evaluation of the requirements and conflicts by the F-240 engine
-//! ([`FeatureRegistry::violations`]). Nothing in a case or a run reads it.
+//! The registry refuses nothing: the code's checks stay the authority. This module offers pure checks of it against the
+//! schemas ([`FeatureRegistry::schema_problems`], [`FeatureRegistry::coverage_problems`],
+//! [`FeatureRegistry::reference_problems`]) and an evaluation of the requirements and conflicts
+//! ([`FeatureRegistry::violations`]), which `validate_case` reports.
+//!
+//! The registry stays JSON, not a Rust table: its 329 conditions are quoted verbatim in the VC240 and VC250 messages, so a
+//! Rust table would carry each condition twice (as code and as its quoted text).
 
-use crate::rules::RuleSet;
 use rcfd_core::settings::{Kind, Schema};
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::path::Path;
 
 /// The built-in registry.
 pub const BUILTIN_REGISTRY: &str = include_str!("../rules/feature_registry.json");
 
-/// The case kinds of a feature.
-pub const CASE_KINDS: &[&str] = &["flow", "solid", "setup"];
+/// The registry's format name.
+pub const FORMAT: &str = "rcfd-feature-registry";
+
+/// The registry's format version.
+pub const VERSION: u32 = 1;
+
+/// The case kind of a feature.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CaseKind {
+    /// The flow case.
+    Flow,
+    /// The solid case.
+    Solid,
+}
+
+impl CaseKind {
+    /// The name (`flow`, `solid`).
+    pub fn name(self) -> &'static str {
+        match self {
+            CaseKind::Flow => "flow",
+            CaseKind::Solid => "solid",
+        }
+    }
+}
 
 /// The region kinds an attachment may take.
-pub const REGION_KINDS: &[&str] = &[
-    "cell_zone",
-    "patch",
-    "face_zone",
-    "node_set",
-    "element_set",
-    "surface_set",
-];
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RegionKind {
+    /// A cell zone of the mesh.
+    CellZone,
+    /// A boundary patch.
+    Patch,
+    /// A face zone.
+    FaceZone,
+    /// A solid node set.
+    NodeSet,
+    /// A solid element set.
+    ElementSet,
+    /// A solid surface set.
+    SurfaceSet,
+}
 
-/// The top-level keys of the registry file (`conditions_f1110`: group 2, ADR 0963 D3).
-const TOP_LEVEL_KEYS: &[&str] = &[
-    "format",
-    "version",
-    "comment",
-    "features",
-    "not_features",
-    "conditions",
-    "conditions_f1110",
-    "conditions_f1112",
-    "conditions_f1113",
-    "conditions_f1140",
-];
+impl RegionKind {
+    /// The name.
+    pub fn name(self) -> &'static str {
+        match self {
+            RegionKind::CellZone => "cell_zone",
+            RegionKind::Patch => "patch",
+            RegionKind::FaceZone => "face_zone",
+            RegionKind::NodeSet => "node_set",
+            RegionKind::ElementSet => "element_set",
+            RegionKind::SurfaceSet => "surface_set",
+        }
+    }
+}
 
-/// The validation statuses (the roadmap's).
-pub const STATUSES: &[&str] = &["done", "partial", "todo"];
+/// The validation status (the roadmap's).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Status {
+    /// Validated.
+    Done,
+    /// Partly validated.
+    Partial,
+    /// Not validated.
+    Todo,
+}
 
 /// What means off.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(try_from = "Value")]
 pub enum Off {
     /// The (optional) table is not in the case.
     Absent,
@@ -60,47 +104,532 @@ pub enum Off {
     Value(Value),
 }
 
+impl TryFrom<Value> for Off {
+    type Error = String;
+    fn try_from(v: Value) -> Result<Self, String> {
+        match v {
+            Value::String(s) if s == "absent" => Ok(Off::Absent),
+            Value::String(s) if s == "empty" => Ok(Off::Empty),
+            Value::Null | Value::Array(_) | Value::Object(_) => {
+                Err("'off' must be \"absent\", \"empty\" or a value".into())
+            }
+            x => Ok(Off::Value(x)),
+        }
+    }
+}
+
+impl Off {
+    /// `"absent"`, `"empty"` or the value.
+    pub fn to_json(&self) -> Value {
+        match self {
+            Off::Absent => json!("absent"),
+            Off::Empty => json!("empty"),
+            Off::Value(v) => v.clone(),
+        }
+    }
+}
+
+/// For a collection switch: the key of an entry and the value it must hold.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Variant {
+    /// The entry's key.
+    pub key: String,
+    /// Its value.
+    pub value: Value,
+}
+
 /// The key that turns a feature on.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Switch {
     /// Dotted path of the key or table.
     pub path: String,
     /// What means off.
     pub off: Off,
     /// The value that turns it on, for an enumeration whose other values are other features.
+    #[serde(default)]
     pub on: Option<Value>,
-    /// For a collection: the key of an entry and the value it must hold.
-    pub variant: Option<(String, Value)>,
+    /// For a collection: the entry that turns it on.
+    #[serde(default)]
+    pub variant: Option<Variant>,
 }
 
 /// A key that names the region a feature attaches to (`{name}`: the entry's name is the region).
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Attachment {
     /// Dotted path of the key.
     pub path: String,
     /// The region kinds it takes.
-    pub kinds: Vec<String>,
+    pub kinds: Vec<RegionKind>,
 }
 
-/// A requirement or a conflict: an F-240 condition and the existing check that enforces it.
+/// A path a condition reads: in the settings, in the item a count binds (`@`), or in the mesh context (`$mesh.`).
 #[derive(Debug, Clone, PartialEq)]
+pub enum CondPath {
+    /// A settings path.
+    Settings(String),
+    /// The bound item (`@`, empty) or a path under it (`@.<rest>`).
+    Item(String),
+    /// A path of the mesh context.
+    Mesh(String),
+}
+
+impl CondPath {
+    fn parse(p: &str) -> CondPath {
+        if p == "@" {
+            CondPath::Item(String::new())
+        } else if let Some(r) = p.strip_prefix("@.") {
+            CondPath::Item(r.into())
+        } else if let Some(r) = p.strip_prefix("$mesh.") {
+            CondPath::Mesh(r.into())
+        } else {
+            CondPath::Settings(p.into())
+        }
+    }
+}
+
+/// A comparison.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Cmp {
+    /// Equal (numbers as `f64`).
+    Eq,
+    /// Not equal.
+    Ne,
+    /// Greater.
+    Gt,
+    /// Greater or equal.
+    Ge,
+    /// Less.
+    Lt,
+    /// Less or equal.
+    Le,
+}
+
+/// The right side of a comparison: a value or the value at a path.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Operand {
+    /// A literal.
+    Value(Value),
+    /// The value at a path (`{"path": P}`).
+    Path(CondPath),
+}
+
+/// What a test asks of the value at its path.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Test {
+    /// A comparison.
+    Cmp(Cmp, Operand),
+    /// Equal to one of the values.
+    In(Vec<Value>),
+    /// Equal to none of the values.
+    NotIn(Vec<Value>),
+    /// A list of zeros.
+    VecZero,
+    /// A list with a non-zero entry.
+    VecNonzero,
+    /// An empty string, list or table, or null.
+    IsEmpty,
+    /// A non-empty string, list or table.
+    NonEmpty,
+    /// A string that names an entry of the table at the path.
+    NameIn(CondPath),
+}
+
+/// The typed condition grammar of F-240 (ADR 0031): `{"all": [..]}`, `{"any": [..]}`, `{"not": c}`,
+/// `{"path": P, "op": OP, "value": V}` and `{"count": P, "op": OP, "value": N, "where": c}`.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Node {
+    /// Every one holds.
+    All(Vec<Node>),
+    /// One holds.
+    Any(Vec<Node>),
+    /// It does not hold.
+    Not(Box<Node>),
+    /// The number of entries of the collection at `of` (those `filter` holds for) compares with `value`.
+    Count {
+        /// The collection.
+        of: CondPath,
+        /// The comparison.
+        cmp: Cmp,
+        /// Its right side.
+        value: Operand,
+        /// The entries counted (`@` bound to each).
+        filter: Option<Box<Node>>,
+    },
+    /// The value at `path` passes `test` (a missing value passes none).
+    Test {
+        /// The path.
+        path: CondPath,
+        /// The test.
+        test: Test,
+    },
+}
+
+fn keys_in(o: &serde_json::Map<String, Value>, allowed: &[&str]) -> Result<(), String> {
+    match o.keys().find(|k| !allowed.contains(&k.as_str())) {
+        Some(k) => Err(format!("unknown key '{k}'")),
+        None => Ok(()),
+    }
+}
+
+impl Node {
+    fn parse(c: &Value) -> Result<Node, String> {
+        let o = c.as_object().ok_or("a condition must be an object")?;
+        let list = |l: &Value| -> Result<Vec<Node>, String> {
+            l.as_array()
+                .ok_or("'all'/'any' need a list")?
+                .iter()
+                .map(Node::parse)
+                .collect()
+        };
+        if let Some(l) = o.get("all") {
+            keys_in(o, &["all"])?;
+            return Ok(Node::All(list(l)?));
+        }
+        if let Some(l) = o.get("any") {
+            keys_in(o, &["any"])?;
+            return Ok(Node::Any(list(l)?));
+        }
+        if let Some(n) = o.get("not") {
+            keys_in(o, &["not"])?;
+            return Ok(Node::Not(Box::new(Node::parse(n)?)));
+        }
+        let op = o.get("op").and_then(Value::as_str).ok_or("needs an 'op'")?;
+        let operand = || -> Result<Operand, String> {
+            let v = o.get("value").ok_or(format!("operator '{op}' needs a 'value'"))?;
+            Ok(
+                match v.as_object().and_then(|p| p.get("path").filter(|_| p.len() == 1)) {
+                    Some(Value::String(p)) => Operand::Path(CondPath::parse(p)),
+                    _ => Operand::Value(v.clone()),
+                },
+            )
+        };
+        let cmp = match op {
+            "eq" => Some(Cmp::Eq),
+            "ne" => Some(Cmp::Ne),
+            "gt" => Some(Cmp::Gt),
+            "ge" => Some(Cmp::Ge),
+            "lt" => Some(Cmp::Lt),
+            "le" => Some(Cmp::Le),
+            _ => None,
+        };
+        if let Some(p) = o.get("count") {
+            keys_in(o, &["count", "op", "value", "where"])?;
+            return Ok(Node::Count {
+                of: CondPath::parse(p.as_str().ok_or("needs a string 'count'")?),
+                cmp: cmp.ok_or("'count' takes a numeric comparison")?,
+                value: operand()?,
+                filter: o.get("where").map(Node::parse).transpose()?.map(Box::new),
+            });
+        }
+        keys_in(o, &["path", "op", "value"])?;
+        let path = CondPath::parse(
+            o.get("path")
+                .and_then(Value::as_str)
+                .ok_or("needs a string 'path' (or all/any/not/count)")?,
+        );
+        let values = || -> Result<Vec<Value>, String> {
+            o.get("value")
+                .and_then(Value::as_array)
+                .cloned()
+                .ok_or(format!("'{op}' needs a list"))
+        };
+        let unary = |t: Test| -> Result<Test, String> {
+            match o.contains_key("value") {
+                true => Err(format!("operator '{op}' takes no 'value'")),
+                false => Ok(t),
+            }
+        };
+        let test = match (op, cmp) {
+            (_, Some(c)) => Test::Cmp(c, operand()?),
+            ("in", _) => Test::In(values()?),
+            ("not_in", _) => Test::NotIn(values()?),
+            ("vec_zero", _) => unary(Test::VecZero)?,
+            ("vec_nonzero", _) => unary(Test::VecNonzero)?,
+            ("is_empty", _) => unary(Test::IsEmpty)?,
+            ("non_empty", _) => unary(Test::NonEmpty)?,
+            ("name_in", _) => Test::NameIn(CondPath::parse(
+                o.get("value")
+                    .and_then(Value::as_str)
+                    .ok_or("'name_in' needs a string path")?,
+            )),
+            _ => return Err(format!("unknown operator '{op}'")),
+        };
+        Ok(Node::Test { path, test })
+    }
+
+    fn eval(&self, ctx: &Ctx) -> bool {
+        match self {
+            Node::All(l) => l.iter().all(|x| x.eval(ctx)),
+            Node::Any(l) => l.iter().any(|x| x.eval(ctx)),
+            Node::Not(n) => !n.eval(ctx),
+            Node::Count { of, cmp, value, filter } => {
+                let items: Vec<&Value> = match ctx.lookup(of) {
+                    Some(Value::Object(o)) => o.values().collect(),
+                    Some(Value::Array(a)) => a.iter().collect(),
+                    _ => Vec::new(),
+                };
+                let n = items
+                    .into_iter()
+                    .filter(|it| filter.as_ref().is_none_or(|w| w.eval(&Ctx { item: Some(it), ..*ctx })))
+                    .count();
+                ctx.operand(value).is_some_and(|b| cmp.holds(&json!(n as f64), &b))
+            }
+            Node::Test { path, test } => {
+                let Some(v) = ctx.lookup(path) else { return false };
+                match test {
+                    Test::Cmp(c, b) => ctx.operand(b).is_some_and(|b| c.holds(v, &b)),
+                    Test::In(l) => l.iter().any(|x| equal(v, x)),
+                    Test::NotIn(l) => !l.iter().any(|x| equal(v, x)),
+                    Test::VecZero => v.as_array().is_some_and(|a| a.iter().all(|x| x.as_f64() == Some(0.0))),
+                    Test::VecNonzero => v
+                        .as_array()
+                        .is_some_and(|a| a.iter().any(|x| x.as_f64().is_some_and(|y| y != 0.0))),
+                    Test::IsEmpty => match v {
+                        Value::String(s) => s.is_empty(),
+                        Value::Array(a) => a.is_empty(),
+                        Value::Object(o) => o.is_empty(),
+                        Value::Null => true,
+                        _ => false,
+                    },
+                    Test::NonEmpty => match v {
+                        Value::String(s) => !s.is_empty(),
+                        Value::Array(a) => !a.is_empty(),
+                        Value::Object(o) => !o.is_empty(),
+                        _ => false,
+                    },
+                    Test::NameIn(p) => match (v.as_str(), ctx.lookup(p)) {
+                        (Some(name), Some(Value::Object(o))) => o.contains_key(name),
+                        _ => false,
+                    },
+                }
+            }
+        }
+    }
+
+    /// Every path read, in order: `@` paths under a count as `<collection>.{name}.<rest>`, mesh paths as `$mesh.<rest>`.
+    fn paths(&self, base: Option<&str>, out: &mut Vec<String>) {
+        let mut push = |p: &CondPath| {
+            out.push(match (p, base) {
+                (CondPath::Settings(s), _) => s.clone(),
+                (CondPath::Mesh(s), _) => format!("$mesh.{s}"),
+                (CondPath::Item(r), Some(b)) if r.is_empty() => format!("{b}.{{name}}"),
+                (CondPath::Item(r), Some(b)) => format!("{b}.{{name}}.{r}"),
+                (CondPath::Item(r), None) if r.is_empty() => "@".into(),
+                (CondPath::Item(r), None) => format!("@.{r}"),
+            })
+        };
+        match self {
+            Node::All(l) | Node::Any(l) => l.iter().for_each(|x| x.paths(base, out)),
+            Node::Not(n) => n.paths(base, out),
+            Node::Count { of, value, filter, .. } => {
+                push(of);
+                if let Operand::Path(p) = value {
+                    push(p);
+                }
+                if let (Some(w), CondPath::Settings(b)) = (filter, of) {
+                    let b = b.clone();
+                    w.paths(Some(&b), out);
+                }
+            }
+            Node::Test { path, test } => {
+                push(path);
+                if let Test::Cmp(_, Operand::Path(p)) = test {
+                    push(p);
+                }
+            }
+        }
+    }
+
+    fn uses_mesh(&self) -> bool {
+        let m = |p: &CondPath| matches!(p, CondPath::Mesh(_));
+        let o = |v: &Operand| matches!(v, Operand::Path(CondPath::Mesh(_)));
+        match self {
+            Node::All(l) | Node::Any(l) => l.iter().any(Node::uses_mesh),
+            Node::Not(n) => n.uses_mesh(),
+            Node::Count { of, value, filter, .. } => {
+                m(of) || o(value) || filter.as_ref().is_some_and(|f| f.uses_mesh())
+            }
+            Node::Test { path, test } => {
+                m(path)
+                    || match test {
+                        Test::Cmp(_, v) => o(v),
+                        Test::NameIn(p) => m(p),
+                        _ => false,
+                    }
+            }
+        }
+    }
+}
+
+impl Cmp {
+    fn holds(self, a: &Value, b: &Value) -> bool {
+        let num = || Some((a.as_f64()?, b.as_f64()?));
+        match self {
+            Cmp::Eq => equal(a, b),
+            Cmp::Ne => !equal(a, b),
+            Cmp::Gt => num().is_some_and(|(x, y)| x > y),
+            Cmp::Ge => num().is_some_and(|(x, y)| x >= y),
+            Cmp::Lt => num().is_some_and(|(x, y)| x < y),
+            Cmp::Le => num().is_some_and(|(x, y)| x <= y),
+        }
+    }
+}
+
+/// Values equal, numbers compared as `f64`.
+fn equal(a: &Value, b: &Value) -> bool {
+    match (a.as_f64(), b.as_f64()) {
+        (Some(x), Some(y)) => x == y,
+        _ => a == b,
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Ctx<'a> {
+    settings: &'a Value,
+    mesh: Option<&'a Value>,
+    item: Option<&'a Value>,
+}
+
+fn walk<'a>(v: &'a Value, path: &str) -> Option<&'a Value> {
+    if path.is_empty() {
+        return Some(v);
+    }
+    path.split('.').try_fold(v, |v, seg| match v {
+        Value::Object(o) => o.get(seg),
+        Value::Array(a) => a.get(seg.parse::<usize>().ok()?),
+        _ => None,
+    })
+}
+
+impl<'a> Ctx<'a> {
+    fn lookup(&self, p: &CondPath) -> Option<&'a Value> {
+        match p {
+            CondPath::Settings(s) => walk(self.settings, s),
+            CondPath::Item(r) => walk(self.item?, r),
+            CondPath::Mesh(r) => walk(self.mesh?, r),
+        }
+    }
+    fn operand(&self, o: &Operand) -> Option<Value> {
+        match o {
+            Operand::Value(v) => Some(v.clone()),
+            Operand::Path(p) => self.lookup(p).cloned(),
+        }
+    }
+}
+
+/// A condition of the registry: the typed [`Node`] and the JSON it was read from, which the VC240 and VC250 messages
+/// quote (its `Display`).
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(try_from = "Value")]
+pub struct Cond {
+    /// The condition.
+    pub node: Node,
+    json: Value,
+}
+
+impl TryFrom<Value> for Cond {
+    type Error = String;
+    fn try_from(json: Value) -> Result<Self, String> {
+        Ok(Cond {
+            node: Node::parse(&json)?,
+            json,
+        })
+    }
+}
+
+impl std::fmt::Display for Cond {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.json.fmt(f)
+    }
+}
+
+impl Cond {
+    /// The value of the condition on the settings, `None` when it reads the mesh context and none is given.
+    pub fn eval(&self, settings: &Value, mesh: Option<&Value>) -> Option<bool> {
+        if mesh.is_none() && self.uses_mesh() {
+            return None;
+        }
+        Some(self.node.eval(&Ctx {
+            settings,
+            mesh,
+            item: None,
+        }))
+    }
+
+    /// The JSON it was read from.
+    pub fn json(&self) -> &Value {
+        &self.json
+    }
+
+    /// It reads the mesh context.
+    pub fn uses_mesh(&self) -> bool {
+        self.node.uses_mesh()
+    }
+
+    /// The paths it reads, `@` paths of a count's `where` resolved under the counted collection (`<path>.{name}.<rest>`),
+    /// mesh paths as `$mesh.<rest>`.
+    pub fn paths(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        self.node.paths(None, &mut out);
+        out
+    }
+}
+
+/// Requires or conflicts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CondKind {
+    /// Must hold while the feature is on.
+    Requires,
+    /// Must not hold while the feature is on.
+    Conflicts,
+}
+
+impl std::fmt::Display for CondKind {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            CondKind::Requires => "requires",
+            CondKind::Conflicts => "conflicts",
+        })
+    }
+}
+
+/// A requirement or a conflict: a condition and the existing check that enforces it.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Condition {
-    /// The id of a condition of the top-level `conditions` list (ADR 0956 D3); none for one written inside a feature.
+    /// The id of a condition of the top-level lists (ADR 0956 D3); none for one written inside a feature.
+    #[serde(default)]
     pub id: Option<String>,
-    /// The condition (F-240 grammar).
-    pub when: Value,
-    /// A rule id of `setup_rules.json` or `<file under crates/rcfd-api/src>::<fn>`.
+    /// The condition.
+    pub when: Cond,
+    /// A rule id of [`crate::rules`] or `<file under crates/rcfd-api/src>::<fn>`.
     pub enforced_by: String,
 }
 
+/// The validation of a feature.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Validation {
+    /// Roadmap status when written.
+    pub status: Status,
+    /// Roadmap items of its validation.
+    pub items: Vec<String>,
+}
+
 /// One feature.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Feature {
     /// Unique name.
     pub name: String,
-    /// `flow`, `solid` or `setup`.
-    pub case: String,
+    /// Its case kind.
+    pub case: CaseKind,
     /// The roadmap item that completes its rules, if any.
+    #[serde(default)]
     pub group: Option<String>,
     /// Its switch.
     pub switch: Switch,
@@ -114,19 +643,18 @@ pub struct Feature {
     pub requires: Vec<Condition>,
     /// Conditions that must not hold while it is on.
     pub conflicts: Vec<Condition>,
-    /// Roadmap status when written.
-    pub status: String,
-    /// Roadmap items of its validation.
-    pub items: Vec<String>,
+    /// Its validation.
+    pub validation: Validation,
 }
 
 /// A table that is not a feature.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct NotFeature {
     /// Dotted path of the table.
     pub path: String,
-    /// `flow` or `solid`.
-    pub case: String,
+    /// Its case kind.
+    pub case: CaseKind,
     /// Why it is not a feature.
     pub reason: String,
 }
@@ -136,10 +664,39 @@ pub struct NotFeature {
 pub struct Violation {
     /// The feature.
     pub feature: String,
-    /// `requires` or `conflicts`.
-    pub kind: &'static str,
+    /// Requires or conflicts.
+    pub kind: CondKind,
     /// The check that enforces it.
     pub enforced_by: String,
+}
+
+/// A condition of a top-level list, attached to the named feature.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Listed {
+    id: String,
+    feature: String,
+    kind: CondKind,
+    when: Cond,
+    enforced_by: String,
+}
+
+/// The registry file. The condition lists of the group items (`conditions_f1110` ..., ADR 0963 D3) are appended after
+/// `conditions`, in this order.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct File {
+    format: String,
+    version: u32,
+    #[serde(rename = "comment")]
+    _comment: String,
+    features: Vec<Feature>,
+    not_features: Vec<NotFeature>,
+    conditions: Vec<Listed>,
+    conditions_f1110: Vec<Listed>,
+    conditions_f1112: Vec<Listed>,
+    conditions_f1113: Vec<Listed>,
+    conditions_f1140: Vec<Listed>,
 }
 
 /// The parsed registry.
@@ -151,303 +708,59 @@ pub struct FeatureRegistry {
     pub not_features: Vec<NotFeature>,
 }
 
-fn check_keys(v: &Value, allowed: &[&str], required: &[&str], what: &str) -> Result<(), String> {
-    let Some(o) = v.as_object() else {
-        return Err(format!("{what}: expected an object"));
-    };
-    for k in o.keys() {
-        if !allowed.contains(&k.as_str()) {
-            return Err(format!("{what}: unknown key '{k}'"));
+impl FeatureRegistry {
+    /// Parse a registry text: unknown keys, an unknown case kind, region kind, status or operator, a duplicate feature
+    /// name or condition id, a condition naming no feature and a group list's condition on a feature of another group are
+    /// errors.
+    pub fn parse(text: &str) -> Result<FeatureRegistry, String> {
+        let file: File = serde_json::from_str(text).map_err(|e| format!("registry file: {e}"))?;
+        if file.format != FORMAT || file.version != VERSION {
+            return Err(format!("registry file: format must be \"{FORMAT}\" version {VERSION}"));
         }
-    }
-    for k in required {
-        if !o.contains_key(*k) {
-            return Err(format!("{what}: needs '{k}'"));
+        let mut features = file.features;
+        let mut names = std::collections::BTreeSet::new();
+        if let Some(f) = features.iter().find(|f| !names.insert(f.name.clone())) {
+            return Err(format!("registry file: duplicate name {}", f.name));
         }
-    }
-    Ok(())
-}
-
-fn string(v: &Value, key: &str, what: &str) -> Result<String, String> {
-    v.get(key)
-        .and_then(Value::as_str)
-        .map(String::from)
-        .ok_or(format!("{what}: needs a string '{key}'"))
-}
-
-fn strings(v: &Value, key: &str, what: &str) -> Result<Vec<String>, String> {
-    let l = v
-        .get(key)
-        .and_then(Value::as_array)
-        .ok_or(format!("{what}: '{key}' must be a list"))?;
-    l.iter()
-        .map(|x| {
-            x.as_str()
-                .map(String::from)
-                .ok_or(format!("{what}: '{key}' must hold strings"))
-        })
-        .collect()
-}
-
-/// A rule set holding one rule whose condition is `when` (the F-240 parser checks the grammar).
-fn one_rule(when: &Value) -> Result<RuleSet, String> {
-    let doc = json!({
-        "format": "rcfd-setup-rules", "version": 1,
-        "rules": [{"id": "FR", "name": "registry condition", "severity": "info", "category": "setup",
-                   "when": when, "path": "registry", "message": "registry condition"}]
-    });
-    RuleSet::parse(&doc.to_string())
-}
-
-fn conditions(v: &Value, key: &str, what: &str) -> Result<Vec<Condition>, String> {
-    let l = v
-        .get(key)
-        .and_then(Value::as_array)
-        .ok_or(format!("{what}: '{key}' must be a list"))?;
-    let mut out = Vec::new();
-    for (i, c) in l.iter().enumerate() {
-        let at = format!("{what}.{key}[{i}]");
-        check_keys(c, &["when", "enforced_by"], &["when", "enforced_by"], &at)?;
-        let enforced_by = string(c, "enforced_by", &at)?;
-        if enforced_by.is_empty() {
-            return Err(format!("{at}: 'enforced_by' is empty"));
-        }
-        one_rule(&c["when"]).map_err(|e| format!("{at}.when: {e}"))?;
-        out.push(Condition {
-            id: None,
-            when: c["when"].clone(),
-            enforced_by,
-        });
-    }
-    Ok(out)
-}
-
-/// Append the entries of the optional top-level list `conditions` (ADR 0956 D3), each `{"id", "feature", "kind", "when",
-/// "enforced_by"}`, to the named feature's requirements or conflicts.
-fn merge_conditions(doc: &Value, features: &mut [Feature]) -> Result<(), String> {
-    let Some(v) = doc.get("conditions") else {
-        return Ok(());
-    };
-    let list = v.as_array().ok_or("registry file: 'conditions' must be a list")?;
-    let mut seen = std::collections::BTreeSet::new();
-    for (i, c) in list.iter().enumerate() {
-        let mut at = format!("conditions[{i}]");
-        if let Some(id) = c.get("id").and_then(Value::as_str) {
-            at = format!("conditions[{i}] ({id})");
-        }
-        let keys = ["id", "feature", "kind", "when", "enforced_by"];
-        check_keys(c, &keys, &keys, &at)?;
-        let id = string(c, "id", &at)?;
-        if id.is_empty()
-            || !id
-                .chars()
-                .all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '_')
-        {
-            return Err(format!("{at}: an id is [a-z0-9_]+"));
-        }
-        if !seen.insert(id.clone()) {
-            return Err(format!("{at}: duplicate id {id}"));
-        }
-        let name = string(c, "feature", &at)?;
-        let kind = string(c, "kind", &at)?;
-        let enforced_by = string(c, "enforced_by", &at)?;
-        if enforced_by.is_empty() {
-            return Err(format!("{at}: 'enforced_by' is empty"));
-        }
-        one_rule(&c["when"]).map_err(|e| format!("{at}.when: {e}"))?;
-        let f = features
-            .iter_mut()
-            .find(|f| f.name == name)
-            .ok_or(format!("{at}: no feature named '{name}'"))?;
-        let cond = Condition {
-            id: Some(id),
-            when: c["when"].clone(),
-            enforced_by,
-        };
-        match kind.as_str() {
-            "requires" => f.requires.push(cond),
-            "conflicts" => f.conflicts.push(cond),
-            _ => return Err(format!("{at}: unknown kind '{kind}' (requires or conflicts)")),
-        }
-    }
-    Ok(())
-}
-
-fn parse_switch(v: &Value, what: &str) -> Result<Switch, String> {
-    let at = format!("{what}.switch");
-    check_keys(v, &["path", "off", "on", "variant"], &["path", "off"], &at)?;
-    let path = string(v, "path", &at)?;
-    let off = match &v["off"] {
-        Value::String(s) if s == "absent" => Off::Absent,
-        Value::String(s) if s == "empty" => Off::Empty,
-        Value::Null | Value::Array(_) | Value::Object(_) => {
-            return Err(format!("{at}: 'off' must be \"absent\", \"empty\" or a value"))
-        }
-        x => Off::Value(x.clone()),
-    };
-    let variant = match v.get("variant") {
-        None => None,
-        Some(x) => {
-            check_keys(x, &["key", "value"], &["key", "value"], &format!("{at}.variant"))?;
-            if off != Off::Empty {
+        let mut ids = std::collections::BTreeSet::new();
+        // a group list's conditions belong to the features of its group (ADR 0963 D3)
+        let lists = [
+            (None, file.conditions),
+            (Some("F-1110"), file.conditions_f1110),
+            (Some("F-1112"), file.conditions_f1112),
+            (Some("F-1113"), file.conditions_f1113),
+            (Some("F-1110"), file.conditions_f1140),
+        ];
+        for (group, c) in lists.into_iter().flat_map(|(g, l)| l.into_iter().map(move |c| (g, c))) {
+            if !ids.insert(c.id.clone()) {
+                return Err(format!("registry file: duplicate id {}", c.id));
+            }
+            let f = features.iter_mut().find(|f| f.name == c.feature).ok_or(format!(
+                "registry file: condition {}: no feature named '{}'",
+                c.id, c.feature
+            ))?;
+            if let Some(g) = group.filter(|g| f.group.as_deref() != Some(*g)) {
                 return Err(format!(
-                    "{at}: a variant belongs to a collection that is off when empty"
+                    "registry file: condition {}: feature '{}' is of group {}, not {g}",
+                    c.id,
+                    c.feature,
+                    f.group.as_deref().unwrap_or("none")
                 ));
             }
-            Some((string(x, "key", &format!("{at}.variant"))?, x["value"].clone()))
-        }
-    };
-    let on = v.get("on").cloned();
-    if on.is_some() && !matches!(off, Off::Value(_)) {
-        return Err(format!("{at}: 'on' belongs to a switch that is off at a value"));
-    }
-    Ok(Switch { path, off, on, variant })
-}
-
-impl FeatureRegistry {
-    /// Parse and strictly validate a registry text. Unknown keys, a duplicate name, an unknown case or region kind, an off
-    /// form outside the three, a requirement without `enforced_by` and a condition the F-240 grammar refuses are errors.
-    pub fn parse(text: &str) -> Result<FeatureRegistry, String> {
-        let doc: Value = serde_json::from_str(text).map_err(|e| format!("registry file: {e}"))?;
-        check_keys(
-            &doc,
-            TOP_LEVEL_KEYS,
-            &["format", "version", "features", "not_features"],
-            "registry file",
-        )?;
-        if doc["format"] != "rcfd-feature-registry" {
-            return Err("registry file: format must be \"rcfd-feature-registry\"".into());
-        }
-        if doc["version"] != 1 {
-            return Err("registry file: unsupported version (expected 1)".into());
-        }
-        let list = doc["features"]
-            .as_array()
-            .ok_or("registry file: 'features' must be a list")?;
-        let mut features = Vec::new();
-        let mut seen = std::collections::BTreeSet::new();
-        for (i, f) in list.iter().enumerate() {
-            let mut what = format!("features[{i}]");
-            if let Some(n) = f.get("name").and_then(Value::as_str) {
-                what = format!("features[{i}] ({n})");
-            }
-            check_keys(
-                f,
-                &[
-                    "name",
-                    "case",
-                    "group",
-                    "switch",
-                    "attachments",
-                    "settings",
-                    "checked_by",
-                    "requires",
-                    "conflicts",
-                    "validation",
-                ],
-                &[
-                    "name",
-                    "case",
-                    "switch",
-                    "attachments",
-                    "settings",
-                    "checked_by",
-                    "requires",
-                    "conflicts",
-                    "validation",
-                ],
-                &what,
-            )?;
-            let name = string(f, "name", &what)?;
-            if name.is_empty()
-                || !name
-                    .chars()
-                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
-            {
-                return Err(format!("{what}: a name is [a-z0-9_]+"));
-            }
-            if !seen.insert(name.clone()) {
-                return Err(format!("{what}: duplicate name {name}"));
-            }
-            let case = string(f, "case", &what)?;
-            if !CASE_KINDS.contains(&case.as_str()) {
-                return Err(format!("{what}: unknown case kind '{case}'"));
-            }
-            let group = match f.get("group") {
-                None | Some(Value::Null) => None,
-                Some(Value::String(s)) => Some(s.clone()),
-                Some(_) => return Err(format!("{what}: 'group' must be a string or null")),
+            let cond = Condition {
+                id: Some(c.id),
+                when: c.when,
+                enforced_by: c.enforced_by,
             };
-            let switch = parse_switch(&f["switch"], &what)?;
-            let al = f["attachments"]
-                .as_array()
-                .ok_or(format!("{what}: 'attachments' must be a list"))?;
-            let mut attachments = Vec::new();
-            for (k, a) in al.iter().enumerate() {
-                let at = format!("{what}.attachments[{k}]");
-                check_keys(a, &["path", "kinds"], &["path", "kinds"], &at)?;
-                let kinds = strings(a, "kinds", &at)?;
-                if kinds.is_empty() {
-                    return Err(format!("{at}: 'kinds' is empty"));
-                }
-                for kd in &kinds {
-                    if !REGION_KINDS.contains(&kd.as_str()) {
-                        return Err(format!("{at}: unknown region kind '{kd}'"));
-                    }
-                }
-                attachments.push(Attachment {
-                    path: string(a, "path", &at)?,
-                    kinds,
-                });
+            match c.kind {
+                CondKind::Requires => f.requires.push(cond),
+                CondKind::Conflicts => f.conflicts.push(cond),
             }
-            let v = &f["validation"];
-            let at = format!("{what}.validation");
-            check_keys(v, &["status", "items"], &["status", "items"], &at)?;
-            let status = string(v, "status", &at)?;
-            if !STATUSES.contains(&status.as_str()) {
-                return Err(format!("{at}: unknown status '{status}'"));
-            }
-            features.push(Feature {
-                name,
-                case,
-                group,
-                switch,
-                attachments,
-                settings: strings(f, "settings", &what)?,
-                checked_by: strings(f, "checked_by", &what)?,
-                requires: conditions(f, "requires", &what)?,
-                conflicts: conditions(f, "conflicts", &what)?,
-                status,
-                items: strings(v, "items", &at)?,
-            });
         }
-        let list = doc["not_features"]
-            .as_array()
-            .ok_or("registry file: 'not_features' must be a list")?;
-        let mut not_features = Vec::new();
-        let mut seen = std::collections::BTreeSet::new();
-        for (i, n) in list.iter().enumerate() {
-            let what = format!("not_features[{i}]");
-            check_keys(n, &["path", "case", "reason"], &["path", "case", "reason"], &what)?;
-            let nf = NotFeature {
-                path: string(n, "path", &what)?,
-                case: string(n, "case", &what)?,
-                reason: string(n, "reason", &what)?,
-            };
-            if !CASE_KINDS.contains(&nf.case.as_str()) {
-                return Err(format!("{what}: unknown case kind '{}'", nf.case));
-            }
-            if !seen.insert((nf.case.clone(), nf.path.clone())) {
-                return Err(format!("{what}: duplicate {} table {}", nf.case, nf.path));
-            }
-            not_features.push(nf);
-        }
-        merge_conditions(&doc, &mut features)?;
-        merge_group_conditions(&doc, "conditions_f1110", "F-1110", &mut features)?;
-        merge_group_conditions(&doc, "conditions_f1112", "F-1112", &mut features)?;
-        merge_group_conditions(&doc, "conditions_f1113", "F-1113", &mut features)?;
-        merge_group_conditions(&doc, "conditions_f1140", "F-1110", &mut features)?;
-        Ok(FeatureRegistry { features, not_features })
+        Ok(FeatureRegistry {
+            features,
+            not_features: file.not_features,
+        })
     }
 
     /// The built-in registry (`rules/feature_registry.json`).
@@ -466,11 +779,8 @@ impl FeatureRegistry {
     pub fn schema_problems(&self) -> Vec<String> {
         let mut out = Vec::new();
         for f in &self.features {
-            let Some(roots) = roots(&f.case) else {
-                out.push(format!("{}: no {} schema yet", f.name, f.case));
-                continue;
-            };
-            let at = |p: &str| format!("{} ({}): {p}", f.name, f.case);
+            let roots = roots(f.case);
+            let at = |p: &str| format!("{} ({}): {p}", f.name, f.case.name());
             let sw = &f.switch;
             match resolve(&roots, &sw.path) {
                 None => out.push(format!("{}: switch path not in the schema", at(&sw.path))),
@@ -478,13 +788,17 @@ impl FeatureRegistry {
                     let ok = match &sw.off {
                         Off::Absent => node.optional || ext_top,
                         Off::Empty => matches!(node.kind, Kind::Named(_) | Kind::List(_)),
-                        Off::Value(v) => json_eq(v, &node.default_value()),
+                        Off::Value(v) => equal(v, &node.default_value()),
                     };
                     if !ok {
                         out.push(format!(
                             "{}: off value {} differs from the schema default {}",
                             at(&sw.path),
-                            off_text(&sw.off),
+                            match &sw.off {
+                                Off::Value(v) => v.to_string(),
+                                Off::Absent => "absent".into(),
+                                Off::Empty => "empty".into(),
+                            },
                             if ext_top {
                                 "absent".to_string()
                             } else {
@@ -497,12 +811,12 @@ impl FeatureRegistry {
                             out.push(format!("{}: on value {on} is not an allowed value", at(&sw.path)));
                         }
                     }
-                    if let Some((key, value)) = &sw.variant {
-                        let p = format!("{}.{{name}}.{key}", sw.path);
+                    if let Some(v) = &sw.variant {
+                        let p = format!("{}.{{name}}.{}", sw.path, v.key);
                         match resolve(&roots, &p) {
                             None => out.push(format!("{}: variant path not in the schema", at(&p))),
-                            Some((n, _)) if !allowed(n, value) => {
-                                out.push(format!("{}: variant value {value} is not an allowed value", at(&p)))
+                            Some((n, _)) if !allowed(n, &v.value) => {
+                                out.push(format!("{}: variant value {} is not an allowed value", at(&p), v.value))
                             }
                             _ => {}
                         }
@@ -520,9 +834,7 @@ impl FeatureRegistry {
                 }
             }
             for c in f.requires.iter().chain(&f.conflicts) {
-                let mut paths = Vec::new();
-                condition_paths(&c.when, None, &mut paths);
-                for p in paths {
+                for p in c.when.paths().into_iter().filter(|p| !p.starts_with("$mesh.")) {
                     if p.starts_with('@') {
                         out.push(format!("{}: '@' outside a count", at(&p)));
                     } else if resolve(&roots, &p).is_none() {
@@ -532,13 +844,12 @@ impl FeatureRegistry {
             }
         }
         for n in &self.not_features {
-            match roots(&n.case) {
-                None => out.push(format!("not-feature {}: no {} schema yet", n.path, n.case)),
-                Some(r) if !is_table(&r, &n.path) => out.push(format!(
+            if !is_table(&roots(n.case), &n.path) {
+                out.push(format!(
                     "not-feature {} ({}): not a table of the schema",
-                    n.path, n.case
-                )),
-                _ => {}
+                    n.path,
+                    n.case.name()
+                ));
             }
         }
         out
@@ -548,11 +859,12 @@ impl FeatureRegistry {
     /// feature. Empty when every table is accounted for.
     pub fn coverage_problems(&self) -> Vec<String> {
         let mut out = Vec::new();
-        for case in ["flow", "solid"] {
+        for case in [CaseKind::Flow, CaseKind::Solid] {
             for t in schema_tables(case) {
                 if !self.covers(case, &t) {
                     out.push(format!(
-                        "{case} table {t} is neither a feature nor listed as not a feature"
+                        "{} table {t} is neither a feature nor listed as not a feature",
+                        case.name()
                     ));
                 }
             }
@@ -560,7 +872,7 @@ impl FeatureRegistry {
         out
     }
 
-    fn covers(&self, case: &str, t: &str) -> bool {
+    fn covers(&self, case: CaseKind, t: &str) -> bool {
         let under = |p: &str, t: &str| p == t || p.starts_with(&format!("{t}."));
         let by_feature = self.features.iter().filter(|f| f.case == case).any(|f| {
             under(&f.switch.path, t)
@@ -570,11 +882,10 @@ impl FeatureRegistry {
         by_feature || self.not_features.iter().any(|n| n.case == case && under(t, &n.path))
     }
 
-    /// Every `enforced_by` rule id that is not a rule of `setup_rules.json`, and every function reference (`enforced_by`,
-    /// `checked_by`) whose file under `<repo_root>/crates/rcfd-api/src` does not exist or holds no `fn <name>(`.
+    /// Every `enforced_by` rule id that is not a setup rule of [`crate::rules`], and every function reference
+    /// (`enforced_by`, `checked_by`) whose file under `<repo_root>/crates/rcfd-api/src` does not exist or holds no
+    /// `fn <name>(`.
     pub fn reference_problems(&self, repo_root: &Path) -> Vec<String> {
-        let rules = RuleSet::builtin();
-        let ids = rules.ids();
         let mut out = Vec::new();
         for f in &self.features {
             let refs = f
@@ -591,43 +902,44 @@ impl FeatureRegistry {
                         Ok(_) => out.push(format!("{}: {r}: no fn {name} in {file}", f.name)),
                         Err(e) => out.push(format!("{}: {r}: {file}: {e}", f.name)),
                     }
-                } else if !ids.contains(&r.as_str()) {
-                    out.push(format!("{}: {r}: not a rule of setup_rules.json", f.name));
+                } else if !RULES_SRC.contains(&format!("\"{r}\",")) {
+                    out.push(format!("{}: {r}: not a setup rule of rules.rs", f.name));
                 }
             }
         }
         out
     }
 
-    /// Whether the feature is on in the resolved settings (`case.tree.to_json()` for a flow case).
+    /// Whether the feature is on in the resolved settings (`case.tree().to_json()` for a flow case).
     pub fn is_on(feature: &Feature, settings: &Value) -> bool {
-        let v = walk(settings, &feature.switch.path);
-        match (&feature.switch.off, v) {
+        let sw = &feature.switch;
+        match (&sw.off, walk(settings, &sw.path)) {
             (_, None) => false,
             (Off::Absent, Some(_)) => true,
-            (Off::Empty, Some(x)) => match (&feature.switch.variant, x) {
+            (Off::Empty, Some(x)) => match (&sw.variant, x) {
                 (None, Value::Object(o)) => !o.is_empty(),
                 (None, Value::Array(a)) => !a.is_empty(),
-                (Some((key, value)), Value::Object(o)) => {
-                    o.values().any(|e| e.get(key).is_some_and(|k| json_eq(k, value)))
-                }
+                (Some(v), Value::Object(o)) => o.values().any(|e| e.get(&v.key).is_some_and(|k| equal(k, &v.value))),
                 _ => false,
             },
-            (Off::Value(off), Some(x)) => match &feature.switch.on {
-                Some(on) => json_eq(x, on),
-                None => !json_eq(x, off),
+            (Off::Value(off), Some(x)) => match &sw.on {
+                Some(on) => equal(x, on),
+                None => !equal(x, off),
             },
         }
     }
 
-    /// The requirements that do not hold and the conflicts that hold, for the features that are on, evaluated by the F-240
-    /// engine. A condition that needs the mesh context is not evaluated without one.
+    /// The requirements that do not hold and the conflicts that hold, for the features that are on. A condition that
+    /// needs the mesh context is not evaluated without one.
     pub fn violations(&self, settings: &Value, mesh: Option<&Value>) -> Vec<Violation> {
         let mut out = Vec::new();
         for f in self.features.iter().filter(|f| Self::is_on(f, settings)) {
-            for (kind, list, fires_when) in [("requires", &f.requires, false), ("conflicts", &f.conflicts, true)] {
+            for (kind, list, fires_when) in [
+                (CondKind::Requires, &f.requires, false),
+                (CondKind::Conflicts, &f.conflicts, true),
+            ] {
                 for c in list {
-                    if eval(&c.when, settings, mesh) == Some(fires_when) {
+                    if c.when.eval(settings, mesh) == Some(fires_when) {
                         out.push(Violation {
                             feature: f.name.clone(),
                             kind,
@@ -641,29 +953,8 @@ impl FeatureRegistry {
     }
 }
 
-/// The value of an F-240 condition on the settings, `None` when it needs a mesh context that is not given.
-pub fn eval(when: &Value, settings: &Value, mesh: Option<&Value>) -> Option<bool> {
-    if mesh.is_none() && when.to_string().contains("$mesh.") {
-        return None;
-    }
-    let rules = one_rule(when).ok()?;
-    Some(!rules.evaluate(settings, mesh).is_empty())
-}
-
-fn off_text(off: &Off) -> String {
-    match off {
-        Off::Absent => "absent".into(),
-        Off::Empty => "empty".into(),
-        Off::Value(v) => v.to_string(),
-    }
-}
-
-fn json_eq(a: &Value, b: &Value) -> bool {
-    match (a.as_f64(), b.as_f64()) {
-        (Some(x), Some(y)) => x == y,
-        _ => a == b,
-    }
-}
+/// The setup rules' source, where a rule id an `enforced_by` cites must appear (as `"SVnnn",`).
+const RULES_SRC: &str = include_str!("rules.rs");
 
 fn allowed(node: &Schema, v: &Value) -> bool {
     match &node.kind {
@@ -672,25 +963,16 @@ fn allowed(node: &Schema, v: &Value) -> bool {
     }
 }
 
-fn walk<'a>(v: &'a Value, path: &str) -> Option<&'a Value> {
-    let mut v = v;
-    for seg in path.split('.') {
-        v = v.get(seg)?;
-    }
-    Some(v)
-}
-
 /// The schemas of a case kind, each with whether its top-level tables are taken out of the file before the main schema
 /// checks it (the solid case's `intermediate_schema` and `nonlinear_schema`, ADR 0947 D3).
-fn roots(case: &str) -> Option<Vec<(Schema, bool)>> {
+pub(crate) fn roots(case: CaseKind) -> Vec<(Schema, bool)> {
     match case {
-        "flow" => Some(vec![(crate::schema::case_schema(), false)]),
-        "solid" => Some(vec![
+        CaseKind::Flow => vec![(crate::schema::case_schema(), false)],
+        CaseKind::Solid => vec![
             (crate::solid_case::schema(), false),
             (crate::solid_case::intermediate_schema(), true),
             (crate::solid_case::nonlinear_schema(), true),
-        ]),
-        _ => None,
+        ],
     }
 }
 
@@ -703,7 +985,7 @@ fn field<'a>(s: &'a Schema, name: &str) -> Option<&'a Schema> {
 
 /// The schema node at a dotted path (a segment inside a named collection matches any name), and whether it is a
 /// top-level table of a schema whose tables are taken out of the file.
-fn resolve<'a>(roots: &'a [(Schema, bool)], path: &str) -> Option<(&'a Schema, bool)> {
+pub(crate) fn resolve<'a>(roots: &'a [(Schema, bool)], path: &str) -> Option<(&'a Schema, bool)> {
     let segs: Vec<&str> = path.split('.').collect();
     let (root, ext) = roots.iter().find(|(r, _)| field(r, segs[0]).is_some())?;
     let mut s = root;
@@ -724,49 +1006,11 @@ fn is_table(roots: &[(Schema, bool)], path: &str) -> bool {
     resolve(roots, path).is_some_and(|(s, _)| matches!(s.kind, Kind::Object(_) | Kind::Named(_)))
 }
 
-/// The paths a condition reads, `@` paths of a count's `where` resolved under the counted collection; `$mesh.` paths left
-/// out.
-fn condition_paths(c: &Value, item: Option<&str>, out: &mut Vec<String>) {
-    let Some(o) = c.as_object() else { return };
-    if let Some(l) = o.get("all").or_else(|| o.get("any")).and_then(Value::as_array) {
-        for x in l {
-            condition_paths(x, item, out);
-        }
-        return;
-    }
-    if let Some(n) = o.get("not") {
-        condition_paths(n, item, out);
-        return;
-    }
-    let mut push = |p: &str| {
-        if p.starts_with("$mesh.") {
-            return;
-        }
-        match (p.strip_prefix('@'), item) {
-            (Some(rest), Some(base)) => out.push(format!("{base}.{{name}}{rest}")),
-            _ => out.push(p.to_string()),
-        }
-    };
-    if let Some(p) = o.get("path").and_then(Value::as_str) {
-        push(p);
-    }
-    if let Some(p) = o.get("value").and_then(|v| v.get("path")).and_then(Value::as_str) {
-        push(p);
-    }
-    if let Some(p) = o.get("count").and_then(Value::as_str) {
-        push(p);
-        if let Some(w) = o.get("where") {
-            let base = p.to_string();
-            condition_paths(w, Some(&base), out);
-        }
-    }
-}
-
 /// The tables of a case kind (ADR 0947 D4): the fields of kind Object or Named at depth 1 and 2 of its schemas, outside
 /// named items, in schema order.
-pub fn schema_tables(case: &str) -> Vec<String> {
+pub fn schema_tables(case: CaseKind) -> Vec<String> {
     let mut out = Vec::new();
-    for (root, _) in roots(case).unwrap_or_default() {
+    for (root, _) in roots(case) {
         let Kind::Object(fields) = &root.kind else { continue };
         for f in fields {
             if !matches!(f.schema.kind, Kind::Object(_) | Kind::Named(_)) {
@@ -784,6 +1028,48 @@ pub fn schema_tables(case: &str) -> Vec<String> {
     }
     out
 }
+
+/// The mesh context of the registry's mesh conditions (ADR 0963 D4): `{"mrf_non_axisymmetry": w}`, `w` the largest
+/// [`rcfd_fv::sources::MrfZone::worst_non_axisymmetry`] over the `sources` entries of type `mrf`, each zone and MRF
+/// zone built as [`crate::sources::Sources::from_case`] builds them; an entry whose zone cannot be built is left out, and `w`
+/// is 0 without an MRF entry. Nothing in a case or a run calls it.
+pub fn mesh_properties(case: &crate::case::Case, geom: &rcfd_fv::FvGeometry) -> Value {
+    use crate::sim::{get_f, get_s};
+    use crate::sources::gv;
+    let mut worst = 0.0_f64;
+    for n in crate::sources::names(case) {
+        let prefix = format!("sources.{n}");
+        let p = |f: &str| format!("{prefix}.{f}");
+        if get_s(case, &p("type")) != "mrf" {
+            continue;
+        }
+        let Ok(zone) = crate::sources::zone_cells(case, &prefix, geom, None) else {
+            continue;
+        };
+        let m = rcfd_fv::sources::MrfZone {
+            origin: gv(case, &p("rotation_origin")).flatten().unwrap_or([0.0; 3]),
+            axis: rcfd_core::vec3::unit(gv(case, &p("rotation_axis")).flatten().unwrap_or([0.0, 0.0, 1.0])),
+            omega: get_f(case, &p("angular_velocity")),
+            cyclic_seams: case
+                .tree()
+                .get(&p("cyclic_seams"))
+                .ok()
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false),
+        };
+        worst = worst.max(m.worst_non_axisymmetry(geom, &zone).0);
+    }
+    json!({ "mrf_non_axisymmetry": worst })
+}
+
+/// The settings a solid condition is evaluated on (ADR 0965 D1'): the file as parsed by TOML, as JSON, with no default
+/// filled in, because the solid case's checks read presence by `SolidCase::given` on the raw file. Nothing in a case or a run
+/// calls it.
+pub fn solid_settings(text: &str) -> Result<Value, String> {
+    toml::from_str::<Value>(text).map_err(|e| format!("does not parse: {e}"))
+}
+
+// ---------------------------------------------------------------- switches in a TOML case text (ADR 0956 D4, ADR 0960 D1, ADR 0965 D4)
 
 /// The table path a TOML header line opens (`[a."b"]` -> `a.b`), `None` for any other line and for an array of tables.
 fn toml_header(line: &str) -> Option<String> {
@@ -961,108 +1247,6 @@ pub fn switch_restore(text: &str, original: &str, feature: &Feature) -> Option<S
         }
         Off::Absent => None,
     }
-}
-
-/// Append the entries of the optional top-level list `key` (ADR 0963 D3: `conditions_f1110`, group 2), each `{"id",
-/// "feature", "kind", "when", "enforced_by"}`, to the named feature's requirements or conflicts. As [`merge_conditions`],
-/// and besides: an id already used by a condition of the registry is a duplicate, and a feature whose `group` is not
-/// `group` is refused.
-fn merge_group_conditions(doc: &Value, key: &str, group: &str, features: &mut [Feature]) -> Result<(), String> {
-    let Some(v) = doc.get(key) else {
-        return Ok(());
-    };
-    let list = v.as_array().ok_or(format!("registry file: '{key}' must be a list"))?;
-    let mut seen: std::collections::BTreeSet<String> = features
-        .iter()
-        .flat_map(|f| f.requires.iter().chain(&f.conflicts))
-        .filter_map(|c| c.id.clone())
-        .collect();
-    for (i, c) in list.iter().enumerate() {
-        let mut at = format!("{key}[{i}]");
-        if let Some(id) = c.get("id").and_then(Value::as_str) {
-            at = format!("{key}[{i}] ({id})");
-        }
-        let keys = ["id", "feature", "kind", "when", "enforced_by"];
-        check_keys(c, &keys, &keys, &at)?;
-        let id = string(c, "id", &at)?;
-        if id.is_empty()
-            || !id
-                .chars()
-                .all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '_')
-        {
-            return Err(format!("{at}: an id is [a-z0-9_]+"));
-        }
-        if !seen.insert(id.clone()) {
-            return Err(format!("{at}: duplicate id {id}"));
-        }
-        let name = string(c, "feature", &at)?;
-        let kind = string(c, "kind", &at)?;
-        let enforced_by = string(c, "enforced_by", &at)?;
-        if enforced_by.is_empty() {
-            return Err(format!("{at}: 'enforced_by' is empty"));
-        }
-        one_rule(&c["when"]).map_err(|e| format!("{at}.when: {e}"))?;
-        let f = features
-            .iter_mut()
-            .find(|f| f.name == name)
-            .ok_or(format!("{at}: no feature named '{name}'"))?;
-        if f.group.as_deref() != Some(group) {
-            return Err(format!(
-                "{at}: feature '{name}' is of group {}, not {group}",
-                f.group.as_deref().unwrap_or("none")
-            ));
-        }
-        let cond = Condition {
-            id: Some(id),
-            when: c["when"].clone(),
-            enforced_by,
-        };
-        match kind.as_str() {
-            "requires" => f.requires.push(cond),
-            "conflicts" => f.conflicts.push(cond),
-            _ => return Err(format!("{at}: unknown kind '{kind}' (requires or conflicts)")),
-        }
-    }
-    Ok(())
-}
-
-/// The mesh context of the registry's mesh conditions (ADR 0963 D4): `{"mrf_non_axisymmetry": w}`, `w` the largest
-/// [`rcfd_fv::sources::MrfZone::worst_non_axisymmetry`] over the `sources` entries of type `mrf`, each zone and MRF
-/// zone built as [`crate::sources::Sources::from_case`] builds them; an entry whose zone cannot be built is left out, and `w`
-/// is 0 without an MRF entry. Nothing in a case or a run calls it.
-pub fn mesh_properties(case: &crate::case::Case, geom: &rcfd_fv::FvGeometry) -> Value {
-    use crate::sources::{gf, gs, gv};
-    let mut worst = 0.0_f64;
-    for n in crate::sources::names(case) {
-        let prefix = format!("sources.{n}");
-        let p = |f: &str| format!("{prefix}.{f}");
-        if gs(case, &p("type")) != "mrf" {
-            continue;
-        }
-        let Ok(zone) = crate::sources::zone_cells(case, &prefix, geom, None) else {
-            continue;
-        };
-        let m = rcfd_fv::sources::MrfZone {
-            origin: gv(case, &p("rotation_origin")).flatten().unwrap_or([0.0; 3]),
-            axis: rcfd_core::vec3::unit(gv(case, &p("rotation_axis")).flatten().unwrap_or([0.0, 0.0, 1.0])),
-            omega: gf(case, &p("angular_velocity")),
-            cyclic_seams: case
-                .tree
-                .get(&p("cyclic_seams"))
-                .ok()
-                .and_then(|v| v.as_bool())
-                .unwrap_or(false),
-        };
-        worst = worst.max(m.worst_non_axisymmetry(geom, &zone).0);
-    }
-    json!({ "mrf_non_axisymmetry": worst })
-}
-
-/// The settings a solid condition is evaluated on (ADR 0965 D1'): the file as parsed by TOML, as JSON, with no default
-/// filled in, because the solid case's checks read presence by `SolidCase::given` on the raw file. Nothing in a case or a run
-/// calls it.
-pub fn solid_settings(text: &str) -> Result<Value, String> {
-    toml::from_str::<Value>(text).map_err(|e| format!("does not parse: {e}"))
 }
 
 /// The case text with an `absent` switch turned on (ADR 0965 D4): each key of the object `value` set under the switch's

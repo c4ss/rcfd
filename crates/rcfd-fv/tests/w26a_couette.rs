@@ -2,6 +2,7 @@
 //! diffusion numbers d = nu dt / dy^2 (ADR 0046). Prints the maximum |u| after a fixed number of steps; the exact solution is
 //! bounded by the wall speed 1.
 use rcfd_fv::bc::FixedValue;
+use rcfd_fv::pimple::Algorithm;
 use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
 use rcfd_mesh::gen::box_2d;
@@ -11,9 +12,8 @@ fn couette(nx: usize, ny: usize, per_x: bool, set: impl FnOnce(&mut PimpleSettin
     let mesh = box_2d(nx, ny, 1.0, 1.0, per_x, false).unwrap();
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
-    u.set_bc(&geom, "ymin", Box::new(FixedValue::vector([0.0; 3]))).unwrap();
-    u.set_bc(&geom, "ymax", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))
-        .unwrap();
+    u.set_bc(&geom, "ymin", FixedValue::vector([0.0; 3])).unwrap();
+    u.set_bc(&geom, "ymax", FixedValue::vector([1.0, 0.0, 0.0])).unwrap();
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut s = PimpleSettings::piso(1.0);
     s.momentum_solver.tol_rel = 1e-12;
@@ -85,10 +85,12 @@ fn c2_case(nx: usize, d: f64, pimple: bool) -> (f64, f64, f64) {
     let dt = d / (ny * ny) as f64;
     let mut s = couette(nx, ny, true, |st| {
         if pimple {
-            st.n_outer = 3;
+            st.algorithm = Algorithm::Pimple {
+                n_outer: 3,
+                alpha_u: 0.8,
+                alpha_p: 0.5,
+            };
             st.n_correctors = 1;
-            st.alpha_u = 0.8;
-            st.alpha_p = 0.5;
         }
     });
     let (mut peak, mut vmax, mut xvar) = (0.0f64, 0.0f64, 0.0f64);
@@ -145,10 +147,9 @@ fn closed_box(lid: f64, d: f64, label: &str, set: impl FnOnce(&mut PimpleSetting
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
     for w in ["xmin", "xmax", "ymin"] {
-        u.set_bc(&geom, w, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, w, FixedValue::vector([0.0; 3])).unwrap();
     }
-    u.set_bc(&geom, "ymax", Box::new(FixedValue::vector([lid, 0.0, 0.0])))
-        .unwrap();
+    u.set_bc(&geom, "ymax", FixedValue::vector([lid, 0.0, 0.0])).unwrap();
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut st = PimpleSettings::piso(1.0);
     st.momentum_solver.tol_rel = 1e-12;
@@ -183,22 +184,28 @@ fn closed_box_scan() {
         closed_box(lid, d, "piso 4 corr", |s| s.n_correctors = 4);
         closed_box(lid, d, "piso 20 corr", |s| s.n_correctors = 20);
         closed_box(lid, d, "pimple 3 .8/.5", |s| {
-            s.n_outer = 3;
+            s.algorithm = Algorithm::Pimple {
+                n_outer: 3,
+                alpha_u: 0.8,
+                alpha_p: 0.5,
+            };
             s.n_correctors = 1;
-            s.alpha_u = 0.8;
-            s.alpha_p = 0.5;
         });
         closed_box(lid, d, "pimple 40 .7/.3 1corr", |s| {
-            s.n_outer = 40;
+            s.algorithm = Algorithm::Pimple {
+                n_outer: 40,
+                alpha_u: 0.7,
+                alpha_p: 0.3,
+            };
             s.n_correctors = 1;
-            s.alpha_u = 0.7;
-            s.alpha_p = 0.3;
         });
         closed_box(lid, d, "pimple 40 .7/.3 2corr", |s| {
-            s.n_outer = 40;
+            s.algorithm = Algorithm::Pimple {
+                n_outer: 40,
+                alpha_u: 0.7,
+                alpha_p: 0.3,
+            };
             s.n_correctors = 2;
-            s.alpha_u = 0.7;
-            s.alpha_p = 0.3;
         });
     }
 }
@@ -211,16 +218,12 @@ fn closed_box_locate() {
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
     for w in ["xmin", "xmax", "ymin"] {
-        u.set_bc(&geom, w, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, w, FixedValue::vector([0.0; 3])).unwrap();
     }
     u.set_bc(
         &geom,
         "ymax",
-        Box::new(FixedValue::vector([
-            std::env::var("LID").map_or(1e-3, |v| v.parse().unwrap()),
-            0.0,
-            0.0,
-        ])),
+        FixedValue::vector([std::env::var("LID").map_or(1e-3, |v| v.parse().unwrap()), 0.0, 0.0]),
     )
     .unwrap();
     let p = ScalarField::uniform("p", &geom, 0.0);

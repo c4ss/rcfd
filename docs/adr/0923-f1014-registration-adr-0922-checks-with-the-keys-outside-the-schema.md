@@ -6,7 +6,7 @@ end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1014-arrhenius-creep-key.md` ([the brief](briefs/f1014-arrhenius-creep-key.md)) with the lead's message
-of 2026-11-30 after ADR 0922, and follows `docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version
+of 2026-11-30 after ADR 0922, and follows `docs/process/agent-rules.md` (the rules), version
 6. Branch `f1014-arrhenius-creep-key`, at fcbdf39f (ADR 0922 with its Addendum 1). Scratch folder
 `E:/projects/cfd/w49i-work/f1014-arrhenius-creep-key-scratch`. It is a further registration of F-1014 under rule 13; its
 parent is [ADR 0922](0922-f1014-registration-arrhenius-creep-case-key.md).

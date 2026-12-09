@@ -3,10 +3,12 @@
 //! modulus, table), D1, D2 (dissipation), S1, S1m, S2 (shift), V1, V2 (free vibration), B1 (no branches), H1 (save and
 //! restore), RF1 (refusals), T1 (tangent), N2, N3 (negative controls) of the registration.
 
+mod common;
+use common::{bits, dot};
 use rcfd_fem::assemble::stiffness;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::constraint::Prescribed;
-use rcfd_fem::element::{element_for, ElementState};
+use rcfd_fem::element::ElementState;
 use rcfd_fem::harmonic_direct::ModulusTable;
 use rcfd_fem::mass::consistent;
 use rcfd_fem::mat_visco::{self, complex_moduli, modulus_table, shift_factor, GAS_CONSTANT};
@@ -98,18 +100,10 @@ fn not_yet<T>(r: &rcfd_fem::Result<T>, location: &str) -> (bool, String) {
     }
 }
 
-fn bits(v: &[f64]) -> Vec<u64> {
-    v.iter().map(|x| x.to_bits()).collect()
-}
-
 fn mv(m: &CsrMatrix, x: &[f64]) -> Vec<f64> {
     let mut y = vec![0.0; x.len()];
     m.matvec(x, &mut y);
     y
-}
-
-fn dot(a: &[f64], b: &[f64]) -> f64 {
-    a.iter().zip(b).map(|(x, y)| x * y).sum()
 }
 
 // ------------------------------------------------------------------------------------------------- materials
@@ -213,7 +207,7 @@ fn stresses(model: &SolidModel, u: &[f64], state: &ElementState) -> Vec<[f64; 6]
         .map(|(n, c)| u[dofs.equation(n, c).unwrap()])
         .collect();
     let material = &model.materials()[0].1;
-    element_second_piola_kirchhoff(element_for(mesh.element_kind(0)), &coords, material, &ue, state).unwrap()
+    element_second_piola_kirchhoff(mesh.element_kind(0), &coords, material, &ue, state).unwrap()
 }
 
 /// The Green-Lagrange `E_xx` of the homogeneous stretch of the unit cube.
@@ -891,7 +885,7 @@ struct Rod {
 fn rod_modes() -> Rod {
     let m = rod(base(0.0));
     let modal = modal_analysis(&m, &ModalOptions::new(2)).unwrap();
-    let mass = consistent(&m).unwrap();
+    let mass = consistent(&m, None).unwrap();
     let mut phi = modal.modes[0].clone();
     let norm = dot(&phi, &mv(&mass, &phi)).sqrt();
     for x in phi.iter_mut() {
@@ -927,7 +921,7 @@ fn v1_v2_free_vibration_of_a_bar() {
     let mphi = mv(&r.mass, &r.phi);
     let mut q = vec![0.0];
     for _ in 0..1600 {
-        it.step().unwrap();
+        it.run(1).map(|r| r[0]).unwrap();
         q.push(dot(&mphi, &it.displacement().unwrap()));
     }
     let mut peaks = Vec::new();
@@ -1024,7 +1018,7 @@ fn b1_no_branches_gives_the_elastic_bits() {
         it.start(0.0, &vec![0.0; r.phi.len()], &r.v0).unwrap();
         let mut v = Vec::new();
         for _ in 0..100 {
-            it.step().unwrap();
+            it.run(1).map(|r| r[0]).unwrap();
             let s = it.state().unwrap();
             v.extend_from_slice(&s.u);
             v.extend_from_slice(&s.v);
@@ -1182,7 +1176,7 @@ fn rf1_t1_n2_refusals_tangent_and_negative_controls() {
                 "element set 'all'",
             ),
         ),
-        ("stiffness", not_yet(&stiffness(&vm), "element set 'all'")),
+        ("stiffness", not_yet(&stiffness(&vm, None), "element set 'all'")),
         (
             "elasticity_matrix",
             not_yet(&three().elasticity_matrix(), "the element-constant elasticity matrix"),

@@ -3,8 +3,8 @@
 //! way. A creation leaves one `case_created` line in the project journal ([`create_by`], ADR 0188 J5).
 
 use crate::journal::{append, Origin};
-use rcfd_project::records::hash_bytes;
-use rcfd_project::Project;
+use crate::project::records::hash_bytes;
+use crate::project::Project;
 use serde_json::{json, Map};
 use std::path::Path;
 
@@ -139,7 +139,7 @@ fn create_files(
         std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     }
     if companions.is_empty() {
-        rcfd_project::atomic::write_new_case(&path, bytes).map_err(|e| e.to_string())?;
+        crate::project::atomic::write_new_case(&path, bytes).map_err(|e| e.to_string())?;
         return Ok(Vec::new());
     }
     // checked before anything is written: the case file is new, every data file new or equal
@@ -177,14 +177,14 @@ fn create_files(
     };
     for ((crel, cpath, new), (_, cbytes)) in plan.iter().zip(companions) {
         if *new {
-            if let Err(e) = rcfd_project::atomic::write_new(cpath, cbytes) {
+            if let Err(e) = crate::project::atomic::write_new(cpath, cbytes) {
                 undo(&written);
                 return Err(format!("{crel}: {e}"));
             }
             written.push(cpath.as_path());
         }
     }
-    if let Err(e) = rcfd_project::atomic::write_new_case(&path, bytes) {
+    if let Err(e) = crate::project::atomic::write_new_case(&path, bytes) {
         undo(&written);
         return Err(e.to_string());
     }

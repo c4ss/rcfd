@@ -1,9 +1,8 @@
 # expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test si_prestress_mpc a2_c1_c8_c10_c12_n2_n3_linear_knife_edges_corrected
 diff --git a/crates/rcfd-fem/src/buckling.rs b/crates/rcfd-fem/src/buckling.rs
-index ece3e1ad..089b9dc7 100644
 --- a/crates/rcfd-fem/src/buckling.rs
 +++ b/crates/rcfd-fem/src/buckling.rs
-@@ -289,7 +289,10 @@ fn factors_on_transformation(
+@@ -246,7 +246,10 @@
      let kg = assemble_geometric(model, prestress, options.threads)?;
      let zero = vec![0.0; tr.n_unknowns()];
      let (kr, _) = tr.reduce(&k, &zero)?;
@@ -14,4 +13,4 @@ index ece3e1ad..089b9dc7 100644
 +    }
      let nq = kr.n;
      if options.factors == 0 || options.factors >= nq {
-         return Err(FemError::InvalidValue {
+         return Err(invalid(

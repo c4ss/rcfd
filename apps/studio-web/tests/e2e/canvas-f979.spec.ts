@@ -1,40 +1,20 @@
-// F-979 (ADR 0807): Claude's canvas, live, driven from the rcfd-mcp binary. The packaged Studio has a copy of the
+// Claude's canvas, live, driven from the rcfd-mcp binary. The packaged Studio has a copy of the
 // quick-start project open (its reading server is the project's canvas); the test is the MCP client Claude Code would be:
 // it spawns `rcfd-mcp --project <folder>`, shows a view of a mesh, two settings and two monitors, then refines the mesh,
 // edits a setting with a reason and runs a short case, and reads each change in the open Studio.
-//
-// - E0: the view is shown: the mesh of cases/cavity-re100.toml drawn (1,024 cells), its physics.nu 0.01 and that of
-//   cavity-re400 0.0025, and the lid_drag monitor of the newest run of the case and of a fixed run, each equal to the
-//   engine's last point (read_residuals).
-// - E1: refine_case_mesh with a reason: within 1.6 s the mesh is drawn again (another mesh hash, 4,096 cells) and its
-//   change line names edit_case, the client mcp with its pid, and the reason.
-// - E2: edit_case of physics.nu with a reason: within 1.6 s the setting shows 0.005 with its change (old and new, actor,
-//   reason); the other case's setting and the mesh are unchanged.
-// - E3: start_run with max_steps 300: (a) within 1.6 s the monitor follows the new run; (b) it shows a step of the run
-//   while it runs; (c) within 1.6 s of the client reading the run's end, its final step and value equal the engine's,
-//   with the runner and the reason of its last state change; the fixed run's monitor is unchanged.
-//
-// Every limit is 4 periods of the Studio's feed poll (FEED_POLL_MS 400 ms): ADR 0188 C3-St, as ADR 0807 D4 registers it.
-// Needs rcfd-mcp, with rcfd-runner and rcfd beside it (tests/support/project.ts); without rcfd-mcp the tests are skipped.
 import { expect, test, type Page } from '@playwright/test';
-import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
-import { rm } from 'node:fs/promises';
-import readline from 'node:readline';
 import path from 'node:path';
-import { launchStudio, type Studio } from '../support/studio.js';
-import { copyExample, findMcp, mcpPids, NO_MCP, scratch, stubDialog } from '../support/project.js';
-import { killPid } from '../support/rcfd.js';
+import { type Studio } from '../support/studio.js';
+import { copyExample, findMcp, NO_MCP, scratch } from '../support/project.js';
 import { FEED_POLL_MS } from '../../src/shared/project.js';
+import { closeWithClient, McpClient, openWithClient } from '../support/mcp-client.js';
 
 const mcp = findMcp();
 test.skip(!mcp, NO_MCP);
-// ADR 0807 amendment 1: the record of the first set-up, whose refine_case_mesh call left out `factor` (error -32602);
-// canvas-f979-a1.spec.ts is the corrected test.
-test.skip(true, 'ADR 0807 amendment 1: the defective set-up of E1 (no factor); see canvas-f979-a1.spec.ts');
 test.describe.configure({ mode: 'serial' });
 
-/** ADR 0807 D4: 4 periods of the Studio's feed poll. */
+/** 4 periods of the Studio's feed poll. */
 const LIMIT_MS = 4 * FEED_POLL_MS;
 const RE100 = 'cases/cavity-re100.toml';
 const RE400 = 'cases/cavity-re400.toml';
@@ -63,49 +43,6 @@ let meshBuild = '';
 let fixedLast = '';
 const refineReason = 'F-979 e2e: refine the cavity x2';
 
-/** A minimal MCP client over stdio (as in canvas-f976.spec.ts): the part of Claude Code this test stands in for. */
-class McpClient {
-  private n = 0;
-  private readonly waiting = new Map<number, (m: Record<string, unknown>) => void>();
-  private constructor(readonly child: ChildProcessWithoutNullStreams) {
-    readline.createInterface({ input: child.stdout }).on('line', (l) => {
-      const m = JSON.parse(l) as Record<string, unknown>;
-      const w = this.waiting.get(m['id'] as number);
-      if (w) {
-        this.waiting.delete(m['id'] as number);
-        w(m);
-      }
-    });
-  }
-  static async start(exe: string, folder: string): Promise<McpClient> {
-    const c = new McpClient(spawn(exe, ['--project', folder], { cwd: folder, windowsHide: true }));
-    await c.request('initialize', { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'claude-code-stand-in', version: '0' } });
-    c.child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' })}\n`);
-    return c;
-  }
-  request(method: string, params: unknown): Promise<Record<string, unknown>> {
-    const id = ++this.n;
-    return new Promise((resolve, reject) => {
-      const t = setTimeout(() => reject(new Error(`${method}: no answer in 90 s`)), 90_000);
-      this.waiting.set(id, (m) => {
-        clearTimeout(t);
-        resolve(m);
-      });
-      this.child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`);
-    });
-  }
-  /** The tool's structured result; an error result fails the test with the engine's words. */
-  async ok(name: string, args: Record<string, unknown>): Promise<Record<string, unknown>> {
-    const m = await this.request('tools/call', { name, arguments: args });
-    const r = m['result'] as { isError?: boolean; structuredContent?: Record<string, unknown> } | undefined;
-    if (!r || r.isError) throw new Error(`${name}: ${JSON.stringify(m).slice(0, 800)}`);
-    return r.structuredContent ?? {};
-  }
-  close(): void {
-    this.child.stdin.end();
-    if (this.child.pid) killPid(this.child.pid);
-  }
-}
 
 /** The engine's last point of a run's monitor, as read_residuals gives it. */
 async function lastPoint(run: string, monitor: string): Promise<{ step: number; value: string }> {
@@ -142,21 +79,12 @@ test.beforeAll(async () => {
   dir = await scratch('canvas-f979');
   quick = await copyExample('quick-start', dir);
   writeFileSync(path.join(quick, 'meshes', 'box.msh'), '$MeshFormat\n2.2 0 8\n$EndMeshFormat\n');
-  studio = await launchStudio({ RCFD_STUDIO_MCP: mcp!, RCFD_STUDIO_RECENT: path.join(dir, 'recent.json') });
-  page = studio.page;
-  await studio.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1440, 900));
-  await stubDialog(studio.app, quick);
-  await page.getByRole('button', { name: 'Open project folder…' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /Quick start/ })).toBeVisible({ timeout: 30_000 });
-  client = await McpClient.start(mcp!, quick);
+  ({ studio, page, client } = await openWithClient(mcp!, dir, quick));
   pid = client.child.pid!;
 });
 
 test.afterAll(async () => {
-  client?.close();
-  await studio?.app.close();
-  for (const p of mcpPids(quick)) killPid(p);
-  await rm(dir, { recursive: true, force: true }).catch(() => undefined);
+  await closeWithClient(client, studio, quick, dir);
 });
 
 test('E0: the live view is shown with the mesh drawn, the settings and the monitors as the engine gives them', async () => {
@@ -174,7 +102,7 @@ test('E0: the live view is shown with the mesh drawn, the settings and the monit
 
 test('E1: a mesh refined by an MCP tool is drawn again within 1.6 s, with its actor and reason', async () => {
   const hash = (await client!.ok('read_project_file', { path: RE100 }))['hash'];
-  const r = await client!.ok('refine_case_mesh', { case: RE100, base_hash: hash, reason: refineReason });
+  const r = await client!.ok('refine_case_mesh', { case: RE100, factor: 2, base_hash: hash, reason: refineReason });
   const t0 = Date.now();
   const cells = r['cells_after'] as number;
   expect(cells).toBe(4096);

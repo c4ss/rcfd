@@ -7,7 +7,7 @@
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::constraint::Prescribed;
-use rcfd_fem::element::{element_for, ElementState};
+use rcfd_fem::element::ElementState;
 use rcfd_fem::material::{PointContext, PronyTerm};
 use rcfd_fem::nl_transient::{Integrator, NlTransientOptions};
 use rcfd_fem::nonlinear::{
@@ -332,7 +332,7 @@ fn digests() -> Vec<(&'static str, u64)> {
     // The element entry points of a distorted Hex8 with J2 and with creep.
     {
         let mut rng = Rng::new(11);
-        let el = element_for(ElementKind::Hex8);
+        let el = ElementKind::Hex8;
         let x = distorted_hex8(&mut rng);
         let u: Vec<f64> = (0..24).map(|_| rng.sym(3e-3)).collect();
         let zero = ElementState::new(vec![0.0; 8 * rcfd_fem::mat_j2::STATE_SIZE]);

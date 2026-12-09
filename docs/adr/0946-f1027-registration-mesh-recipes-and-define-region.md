@@ -6,7 +6,7 @@ read. Results go in the addenda at the end; nothing above them is changed after 
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1027-mesh-recipes-define-region.md` ([the brief](briefs/f1027-mesh-recipes-define-region.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f1027-mesh-recipes-define-region`,
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f1027-mesh-recipes-define-region`,
 at the brief's commit 5b96221e (equal to `origin/main` when this was written). Scratch folder
 `E:/projects/cfd/w49i-work/f1027-mesh-recipes-define-region-scratch`. Roadmap item F-1027 (deps F-272, F-273, F-1023),
 scoped by [ADR 0932](0932-scoping-proposal-named-mesh-regions-and-region-setup-from-the-mcp-server.md) (key

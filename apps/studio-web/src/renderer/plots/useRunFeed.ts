@@ -1,4 +1,4 @@
-// The React side of a run's monitor feed (F-811): one MonitorFeed per run, fed by `monitors.get` through the action
+// The React side of a run's monitor feed: one MonitorFeed per run, fed by `monitors.get` through the action
 // door (once, then by increments) and woken by the service's events for that session, so a live run's plots follow it
 // and a finished run costs one fetch. The run's state comes from `run.status`, read again on every event that is not an
 // iteration. Components get a snapshot that belongs to the run they asked for, or null, never another run's.
@@ -6,6 +6,8 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { dispatch, watchEvents } from '../actions/index.js';
 import type { ServiceEventBatch } from '../../shared/service.js';
 import { MonitorFeed, runKey, type FeedSnapshot, type RunRef } from './feed.js';
+import { lifetime } from '../../shared/lifetime.js';
+import { isObj, numOrNull, obj, str } from '../../shared/json.js';
 
 /** The members of a `run.status` reply the plots use (docs/service-protocol.md). */
 export interface RunStatus {
@@ -25,6 +27,21 @@ export interface RunView {
   readonly statusError: string | null;
 }
 
+/** A `run.status` reply as the plots read it: the members of the wrong type are left out. */
+function readRunStatus(v: unknown): RunStatus {
+  const o = obj(v);
+  const sim = obj(o['simulation']);
+  const iteration = numOrNull(sim['iteration']);
+  const time = numOrNull(sim['time']);
+  return {
+    session: str(o['session']),
+    state: str(o['state']),
+    ...(typeof o['converged'] === 'boolean' && { converged: o['converged'] }),
+    ...(typeof o['error'] === 'string' && { error: o['error'] }),
+    ...(isObj(o['simulation']) && { simulation: { ...(iteration !== null && { iteration }), ...(time !== null && { time }) } }),
+  };
+}
+
 const noSubscribe = () => () => undefined;
 const noSnapshot = () => null;
 
@@ -41,12 +58,12 @@ export function useRunFeed(run: RunRef | null): RunView {
     const k = runKey(run);
     const f = new MonitorFeed(run, (p) => dispatch('monitors.get', p));
     setFeed(f);
-    let alive = true;
+    const life = lifetime();
     let stop: (() => void) | null = null;
     const readStatus = async () => {
       const r = await dispatch('run.status', { session: run.session });
-      if (!alive) return;
-      setStatus(r.ok ? { key: k, status: r.result as RunStatus, error: null } : { key: k, status: null, error: r.error.message });
+      if (!life.alive()) return;
+      setStatus(r.ok ? { key: k, status: readRunStatus(r.result), error: null } : { key: k, status: null, error: r.error.message });
     };
     const onEvents = (b: ServiceEventBatch) => {
       if (b.instance !== run.instance) return;
@@ -55,7 +72,7 @@ export function useRunFeed(run: RunRef | null): RunView {
     };
     // subscribe before the first fetch, so no sample between the two is missed (increments are by abscissa anyway)
     void watchEvents(onEvents, run.session).then((r) => {
-      if (!alive) {
+      if (!life.alive()) {
         if (r.ok) r.result();
         return;
       }
@@ -64,12 +81,11 @@ export function useRunFeed(run: RunRef | null): RunView {
       void readStatus();
     });
     return () => {
-      alive = false;
+      life.end();
       stop?.();
       f.dispose();
     };
     // the run's identity is its key
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
   const snap = useSyncExternalStore(feed ? feed.subscribe : noSubscribe, feed ? feed.snapshot : noSnapshot);

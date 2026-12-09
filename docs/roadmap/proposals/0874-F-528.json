@@ -1,8 +1,0 @@
-{
-  "form": 1,
-  "adr": "0874",
-  "item": "F-528",
-  "base": "e2b749c002d05197a92bc14b0a5bc389ac10c56e",
-  "status": "done",
-  "note": "ADR 0874, 2026-11-29, done: ADR 0543's checks run again on main as registered, with RY2 registered from the start, no amendment and no change of library or test; the bar on a tip spring equals the 1-D chain within 3.89e-13 (limit 1e-8), the split models with a rigid set equal the merged ones within 1.10e-12, the pre-stressed undamped direct solve equals F-399 with all modes within 8.21e-12 (5.85e-12 with rigid set and spring), the load on a dependent node (RY2) within 4.08e-12, the defaults bit-identical (B0 9 digests, baseline_hashes pass), ten of ten mutations caught (M2 by RY2, committed as a patch)."
-}

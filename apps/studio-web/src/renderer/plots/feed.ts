@@ -1,5 +1,5 @@
-// The monitor feed of one run (F-811): the run's residual and monitor histories fetched once with `monitors.get` and then
-// by increments (ADR 0353: `since` is applied before the reply is built, so an increment of 100 samples costs 0.3 ms
+// The monitor feed of one run: the run's residual and monitor histories fetched once with `monitors.get` and then
+// by increments (: `since` is applied before the reply is built, so an increment of 100 samples costs 0.3 ms
 // where the whole history of 1e5 samples costs 80 ms). Pure code: the engine call is handed in (in the Studio it is
 // `dispatch('monitors.get', ...)` from ../actions), so the unit tests run the same code against the fake service.
 //
@@ -22,14 +22,21 @@ export interface RunRef {
 
 export const runKey = (r: RunRef): string => `${r.instance}/${r.session}`;
 
-export interface MonitorsGetParams {
+/** One series of a reply. */
+interface Series {
+  readonly unit: string;
+  readonly x: Float64Array;
+  readonly y: Float64Array;
+}
+
+interface MonitorsGetParams {
   readonly session: string;
   readonly names?: string[];
   readonly since?: number;
 }
 
 /** The shape of an action reply (src/shared/actions/dispatcher.ts ActionReply), reduced to what the feed reads. */
-export type GetReply = { readonly ok: true; readonly result: unknown } | { readonly ok: false; readonly error: { readonly code: number | string; readonly message: string } };
+type GetReply = { readonly ok: true; readonly result: unknown } | { readonly ok: false; readonly error: { readonly code: number | string; readonly message: string } };
 
 export type MonitorsGet = (params: MonitorsGetParams) => Promise<GetReply>;
 
@@ -79,7 +86,7 @@ const UNAVAILABLE_CODES = new Set<number | string>([1001, 1002]);
 /** A since value no abscissa exceeds: the reply names every series and holds no sample (a cheap list of names). */
 const NAMES_ONLY_SINCE = Number.MAX_VALUE;
 
-export interface FeedOptions {
+interface FeedOptions {
   /** Least time between the start of two polls requested by `refresh` (live runs send many events), ms. */
   readonly minIntervalMs?: number;
   readonly now?: () => number;
@@ -99,7 +106,11 @@ export class MonitorFeed {
   private again = false;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private lastStart = -Infinity;
-  private disposed = false;
+  private disposedNow = false;
+  /** A method, not a field: it changes while a fetch awaits. */
+  private disposed(): boolean {
+    return this.disposedNow;
+  }
   private readonly minIntervalMs: number;
   private readonly now: () => number;
 
@@ -137,7 +148,7 @@ export class MonitorFeed {
    * poll runs collapse into one poll after it. Never blocks and never throws.
    */
   refresh(): void {
-    if (this.disposed) return;
+    if (this.disposed()) return;
     if (this.running) {
       this.again = true;
       return;
@@ -153,11 +164,11 @@ export class MonitorFeed {
   /** Runs one poll now (after the one in flight, if any) and resolves when its replies are applied. */
   async poll(): Promise<void> {
     while (this.running) await this.running;
-    if (this.disposed) return;
+    if (this.disposed()) return;
     this.lastStart = this.now();
     this.running = this.pollOnce().finally(() => {
       this.running = null;
-      if (this.again && !this.disposed) {
+      if (this.again && !this.disposed()) {
         this.again = false;
         this.refresh();
       }
@@ -166,7 +177,7 @@ export class MonitorFeed {
   }
 
   dispose(): void {
-    this.disposed = true;
+    this.disposedNow = true;
     if (this.timer !== null) clearTimeout(this.timer);
     this.timer = null;
     this.listeners.clear();
@@ -189,7 +200,7 @@ export class MonitorFeed {
         this.lastError = null;
       }
     } catch (e) {
-      if (this.disposed) return;
+      if (this.disposed()) return;
       const why = e instanceof FeedError ? e.message : `the monitor histories could not be read: ${String(e)}`;
       if (this.status === 'ready') this.lastError = why;
       else {
@@ -197,7 +208,7 @@ export class MonitorFeed {
         this.message = why;
       }
     }
-    if (this.disposed) return;
+    if (this.disposed()) return;
     this.stats = { ...this.stats, lastPollMs: this.now() - t0, lastAdded: added };
     this.changed();
   }
@@ -217,7 +228,7 @@ export class MonitorFeed {
     const t0 = this.now();
     const got = await this.fetch('full', { session: this.run.session });
     this.stats = { ...this.stats, firstFetchMs: this.now() - t0 };
-    if (this.disposed) return 0;
+    if (this.disposed()) return 0;
     let added = 0;
     for (const [name, s] of got) {
       this.take(name).replace(s.unit, s.x, s.y);
@@ -237,60 +248,70 @@ export class MonitorFeed {
     return s;
   }
 
-  private async increment(): Promise<number> {
-    // the cursor of each series: just below its last abscissa (the samples at that abscissa come back as the check)
+  /** The cursor of each series: just below its last abscissa (the samples at that abscissa come back as the check). */
+  private cursors(): { groups: Map<number, string[]>; whole: string[] } {
     const groups = new Map<number, string[]>();
     const whole: string[] = [];
     for (const [name, s] of this.series) {
       const last = s.length > 0 ? s.xAt(s.length - 1) : Number.NaN;
       const c = Number.isFinite(last) ? nextDown(last) : Number.NaN;
       if (!Number.isFinite(c)) whole.push(name);
-      else {
-        const g = groups.get(c);
-        if (g) g.push(name);
-        else groups.set(c, [name]);
-      }
+      else groups.set(c, [...(groups.get(c) ?? []), name]);
     }
+    return { groups, whole };
+  }
+
+  /** Extends `names` by the reply `got` to `since`; a series the reply lacks goes to `whole`. The samples added. */
+  private extendAll(got: ReadonlyMap<string, Series>, since: number, names: readonly string[], whole: string[]): number {
+    let added = 0;
+    for (const name of names) {
+      const s = got.get(name);
+      if (s) added += this.extend(name, since, s, whole);
+      else whole.push(name);
+    }
+    return added;
+  }
+
+  private async increment(): Promise<number> {
+    const { groups, whole } = this.cursors();
     let added = 0;
     const unknown = new Set<string>();
-    if (groups.size === 1 && whole.length === 0) {
+    const [only] = groups;
+    if (only && groups.size === 1 && whole.length === 0) {
       // the usual case: one cursor for every series, so one request without names also lists new series
-      const [since, names] = [...groups][0]!;
+      const [since, names] = only;
       const got = await this.fetch('increments', { session: this.run.session, since });
-      if (this.disposed) return 0;
-      for (const name of names) {
-        const s = got.get(name);
-        if (s) added += this.extend(name, since, s, whole);
-        else whole.push(name);
-      }
+      if (this.disposed()) return 0;
+      added += this.extendAll(got, since, names, whole);
       for (const name of got.keys()) if (!this.series.has(name)) unknown.add(name);
     } else {
       for (const [since, names] of groups) {
         const got = await this.fetch('increments', { session: this.run.session, names, since });
-        if (this.disposed) return 0;
-        for (const name of names) {
-          const s = got.get(name);
-          if (s) added += this.extend(name, since, s, whole);
-          else whole.push(name);
-        }
+        if (this.disposed()) return 0;
+        added += this.extendAll(got, since, names, whole);
       }
       const listed = await this.fetch('discovery', { session: this.run.session, since: NAMES_ONLY_SINCE });
-      if (this.disposed) return 0;
+      if (this.disposed()) return 0;
       for (const name of listed.keys()) if (!this.series.has(name)) unknown.add(name);
     }
-    const fetchWhole = [...whole, ...unknown];
-    if (fetchWhole.length > 0) {
-      const got = await this.fetch('full', { session: this.run.session, names: fetchWhole });
-      if (this.disposed) return 0;
-      for (const name of fetchWhole) {
-        const s = got.get(name);
-        if (s) {
-          this.take(name).replace(s.unit, s.x, s.y);
-          added += s.x.length;
-        } else {
-          // the run no longer has this series (the simulation was built again): keep nothing of it
-          this.series.delete(name);
-        }
+    const fetched = await this.fetchWhole([...whole, ...unknown]);
+    return this.disposed() ? 0 : added + fetched;
+  }
+
+  /** Fetches `names` whole and replaces them; a series the run no longer has is dropped. The samples read. */
+  private async fetchWhole(names: readonly string[]): Promise<number> {
+    if (names.length === 0) return 0;
+    const got = await this.fetch('full', { session: this.run.session, names: [...names] });
+    if (this.disposed()) return 0;
+    let added = 0;
+    for (const name of names) {
+      const s = got.get(name);
+      if (s) {
+        this.take(name).replace(s.unit, s.x, s.y);
+        added += s.x.length;
+      } else {
+        // the run no longer has this series (the simulation was built again): keep nothing of it
+        this.series.delete(name);
       }
     }
     return added;
@@ -300,13 +321,13 @@ export class MonitorFeed {
    * Applies an increment asked with `since`: the reply must begin with the held samples after `since` (found the way
    * the service finds them); the samples after those are appended. Otherwise the series is marked for a whole fetch.
    */
-  private extend(name: string, since: number, s: { unit: string; x: Float64Array; y: Float64Array }, whole: string[]): number {
-    const held = this.series.get(name)!;
+  private extend(name: string, since: number, s: Series, whole: string[]): number {
+    const held = this.take(name);
     const from = partitionPoint(held.x, since);
     const repeat = held.length - from;
     let lines = s.unit === held.unit && s.x.length >= repeat && repeat > 0;
     for (let i = 0; lines && i < repeat; i++) {
-      lines = sameValue(s.x[i]!, held.xAt(from + i)) && sameValue(s.y[i]!, held.yAt(from + i));
+      lines = sameValue(s.x[i] ?? Number.NaN, held.xAt(from + i)) && sameValue(s.y[i] ?? Number.NaN, held.yAt(from + i));
     }
     if (!lines) {
       this.stats = { ...this.stats, resyncs: this.stats.resyncs + 1 };

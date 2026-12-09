@@ -5,7 +5,7 @@
 use rcfd_api::case::Case;
 use rcfd_api::runctl::{self, RunOptions};
 use rcfd_api::sim::Simulation;
-use rcfd_tsstore::{f32_error_bound, Precision, Reader};
+use rcfd_io::tsstore::{f32_error_bound, Precision, Reader};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 

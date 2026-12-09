@@ -87,6 +87,7 @@ pub struct Signal {
 
 impl Signal {
     /// Total acoustic pressure.
+    #[must_use]
     pub fn total(&self) -> f64 {
         self.p_thickness + self.p_loading
     }
@@ -167,11 +168,16 @@ fn interp3(s: &[V3], i: usize, w: &[f64; 4]) -> V3 {
 
 impl Surface {
     /// Number of time samples (0 if there are no elements).
+    #[must_use]
     pub fn samples(&self) -> usize {
         self.elements.first().map_or(0, |e| e.p.len())
     }
 
     /// Check the data layout and the subsonic condition. Messages carry the element index and field.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn validate(&self) -> Result<(), FwhError> {
         let bad = |m: String| Err(FwhError(m));
         if !(self.rho0 > 0.0) || !(self.c0 > 0.0) {
@@ -257,6 +263,10 @@ impl Surface {
 
     /// Observer times for which every element's retarded time lies in the usable part of the data
     /// (three samples away from either end). Returns `(t_min, t_max)`.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn valid_window(&self, obs: V3) -> Result<(f64, f64), FwhError> {
         self.validate()?;
         let ns = self.samples();
@@ -287,6 +297,10 @@ impl Surface {
     }
 
     /// Acoustic pressure at `obs` for each observer time in `times`.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn signal(&self, obs: V3, times: &[f64]) -> Result<Vec<Signal>, FwhError> {
         let (lo, hi) = self.valid_window(obs)?;
         for &t in times {
@@ -368,6 +382,7 @@ impl Surface {
     }
 
     /// Serialise as the `rcfd-fwh-surface` v1 JSON document.
+    #[must_use]
     pub fn to_json(&self) -> Value {
         let v3 = |s: &[V3]| Value::Array(s.iter().map(|a| json!([a[0], a[1], a[2]])).collect());
         let els: Vec<Value> = self
@@ -383,6 +398,10 @@ impl Surface {
     /// Parse the `rcfd-fwh-surface` v1 JSON document. Stationary shortcuts: `x0` (a single point) instead of `x`,
     /// `n0` instead of `n`; `v` may be omitted (zero), `rho` may be omitted (zero), `u` may be omitted (zero).
     /// Errors name the JSON path.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn from_json(doc: &Value) -> Result<Surface, FwhError> {
         let err = |m: String| FwhError(m);
         let obj = doc.as_object().ok_or_else(|| err("$: expected an object".into()))?;
@@ -495,7 +514,7 @@ impl Surface {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Wave 32B (ADR 0066): impermeable surfaces, uniform mean flow through the medium frame, moving observers.
+// Impermeable surfaces, uniform mean flow through the medium frame, moving observers.
 // Everything above this line is unchanged from ADR 0013.
 // ---------------------------------------------------------------------------------------------------------------
 
@@ -520,12 +539,13 @@ pub struct Face {
     pub n: Vec<[f64; 3]>,
     /// Surface velocity per sample (medium-at-rest frame).
     pub v: Vec<[f64; 3]>,
-    /// Acoustic pressure p' = p - p_ref per sample.
+    /// Acoustic pressure p' = p - `p_ref` per sample.
     pub p: Vec<f64>,
 }
 
 impl Surface {
     /// Build an impermeable (or loading-only) surface from faces.
+    #[must_use]
     pub fn impermeable(rho0: f64, c0: f64, t0: f64, dt: f64, faces: Vec<Face>, mode: SourceMode) -> Surface {
         let elements = faces
             .into_iter()
@@ -558,6 +578,10 @@ impl Surface {
     /// Transform a surface given in the body frame (medium streaming past with the uniform velocity `flow`) into the
     /// frame in which the medium is at rest: `x_m = x_b - flow t`, `v_m = v_b - flow`, `u_m = u_b - flow`
     /// (p', rho', n and areas are unchanged). Use [`medium_frame_observer`] for body-fixed observers.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn into_medium_frame(&self, flow: V3) -> Result<Surface, FwhError> {
         if flow.iter().any(|c| !c.is_finite()) {
             return Err(FwhError(format!("flow: components must be finite (got {flow:?})")));
@@ -612,6 +636,10 @@ impl Surface {
 
     /// Largest contiguous run of reception times `t_lo + k step` (in `[t_lo, t_hi]`) for which every element's retarded
     /// time lies in the usable part of the record, for an observer on the path `obs(t)`. Errors if none does.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn valid_window_moving(
         &self,
         obs: &dyn Fn(f64) -> V3,
@@ -663,6 +691,10 @@ impl Surface {
 
     /// Acoustic pressure for an observer on the path `obs(t)` (position at reception time `t`). Same arithmetic as
     /// [`Surface::signal`]; errors name the element and time when the retarded time leaves the usable record.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn signal_moving(&self, obs: &dyn Fn(f64) -> V3, times: &[f64]) -> Result<Vec<Signal>, FwhError> {
         self.validate()?;
         let prep = self.prepare();

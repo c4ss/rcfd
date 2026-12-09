@@ -1,11 +1,7 @@
-// F-891, ADR 0788 (check E1) in the packaged Studio, against the real engine: the runner-budgets panel and the
+// (check E1) in the packaged Studio, against the real engine: the runner-budgets panel and the
 // project's change feed. The feed has an entry for every journal line that names .rcfd/runner-config.json, this window's
 // own writes among them, and the entry reaches the panel up to a feed poll after the write. The panel looks at the file
 // then and acts only if it is not the file it holds; it calls values typed only when a field differs from the file.
-//
-// The tests make an entry arrive when they choose: they append to the project copy's journal (.rcfd/edits.jsonl) a copy
-// of the line of this window's own write (a fixture), wait until the project state has the entry and the panel's
-// data-file-change has its number, and only then assert. Nothing here waits for time.
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { appendFile, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';

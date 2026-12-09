@@ -1,13 +1,13 @@
-// F-995 (ADR 1056, G22 Layer 3): the typed visual slots of a panel or figure. A renderer gives a panel its chrome only
-// through these slots: a noun label, a unit, a range of ticks, a key value (kpi), an exception and the provenance. Every
-// visible number goes through the one glance formatter (src/shared/glance.ts); the exact value is kept in data-*
-// attributes and in the collapsed provenance block (Layer 1). There is no slot for a caption, a note or any other prose:
-// the props types refuse them (`caption?: never`), so a renderer cannot pass a standing sentence. An exception is the one
-// slot that speaks (G6, G22). No state, no engine call: tests/unit/quiet-f995.spec.ts renders it to markup.
+// The typed visual slots of a panel or figure. A renderer gives a panel its chrome only through these slots: a noun
+// label, a unit, a range of ticks, a key value (kpi), an exception and the audit block. Every visible number goes through
+// the one glance formatter (src/shared/glance.ts); the exact value is kept in data-* attributes and in the collapsed
+// audit block. There is no slot for a caption, a note or any other prose: the props types refuse them
+// (`caption?: never`), so a renderer cannot pass a standing sentence. An exception is the one slot that speaks. No state,
+// no engine call.
 import type { ReactNode } from 'react';
 import { fmtGlance } from '../../shared/glance.js';
 
-/** Prose parameters that no slot accepts (G22 Layer 3): each is typed `never`, so passing one does not compile. */
+/** Prose parameters that no slot accepts: each is typed `never`, so passing one does not compile. */
 export interface NoProse {
   readonly caption?: never;
   readonly note?: never;

@@ -1,4 +1,4 @@
-// F-837 without a window: the run's log and events (warnings named), the runner's budgets through the engine (ADR 0733:
+// without a window: the run's log and events (warnings named), the runner's budgets through the engine (:
 // the engine's answers as the panel shows them, a conflict, a refusal, undo by the values before, and nothing under
 // src/main writing the file), the run port's new requests, the project argument, Save PNG's file, the
 // field view's range, domain and scale bar, the latest residuals of run_status, and the palette's new commands.
@@ -18,7 +18,8 @@ import { runDetail } from '../../src/main/project/runs.js';
 import { cellsOutside, domainText, fixedRange, lengthText, lengthUnitOf, pngName, scaleBar, STORE_LENGTH_UNIT } from '../../src/renderer/field/viewExtras.js';
 import { ICON_NAMES } from '../../src/renderer/ui/pictogramPaths.js';
 import { STUDIO_COMMANDS, GROUP_ORDER } from '../../src/shared/commands/studio.js';
-import { getRunAction, runEquivalents } from '../../src/shared/actions/runs.js';
+import { runEquivalents } from '../../src/shared/actions/runs.js';
+import { findAction } from '../../src/shared/actions/all.js';
 
 test.describe('a run’s log and events', () => {
   test('events in words: state changes, the runner’s and the solver’s warnings, stops, other events cut', () => {
@@ -75,7 +76,7 @@ test.describe('a run’s log and events', () => {
 });
 
 test.describe('the runner’s budgets (.rcfd/runner-config.json)', () => {
-  /** An engine answer of runner_config / set_runner_config (crates/rcfd-runner/src/config.rs). */
+  /** An engine answer of runner_config / set_runner_config (crates/rcfd-workspace/src/runner/config.rs). */
   const state = (values: Record<string, unknown> | null, hash: string | null, more: Record<string, unknown> = {}) => ({
     path: '.rcfd/runner-config.json',
     exists: values !== null,
@@ -291,14 +292,14 @@ test.describe('the field view’s range, domain and scale bar', () => {
   });
 
   test('the length unit is the engine’s: data.open’s, else a derived picture’s, else the engine’s documented store unit', () => {
-    // ADR 0738 P5: crates/rcfd-tsstore/src/lib.rs LENGTH_UNIT, named in replies as length_unit, not written in store.rts
-    const tsstore = readFileSync(path.join(appRoot, '..', '..', 'crates', 'rcfd-tsstore', 'src', 'lib.rs'), 'utf8');
+    // crates/rcfd-io/src/tsstore.rs LENGTH_UNIT, named in replies as length_unit, not written in store.rts
+    const tsstore = readFileSync(path.join(appRoot, '..', '..', 'crates', 'rcfd-io', 'src', 'tsstore.rs'), 'utf8');
     expect(tsstore).toContain(`pub const LENGTH_UNIT: &str = "${STORE_LENGTH_UNIT}";`);
     expect(lengthUnitOf('m', 'mm')).toMatchObject({ unit: 'm', from: 'data.open' });
     expect(lengthUnitOf(null, 'm')).toMatchObject({ unit: 'm', from: 'derive' });
     expect(lengthUnitOf(null, null)).toMatchObject({ unit: STORE_LENGTH_UNIT, from: 'documented' });
     expect(lengthUnitOf('m', null).why).toBe('Lengths in m, the unit the engine names for the stored mesh (data.open, length_unit).');
-    expect(lengthUnitOf(null, null).why).toMatch(/after mesh\.scale and \[mesh\.transform\] \(ADR 0738\); store\.rts does not write the unit\.$/);
+    expect(lengthUnitOf(null, null).why).toMatch(/after mesh\.scale and \[mesh\.transform\]; store\.rts does not write the unit\.$/);
   });
 
   test('a fixed range needs two ends, the top above the bottom; the cells outside it are counted once each', () => {
@@ -325,11 +326,11 @@ test.describe('the palette and the run action', () => {
     for (const n of ['log', 'report', 'image', 'budgets', 'range-snapshot', 'range-run', 'range-fixed', 'face-on', 'log-scale', 'stored']) expect(ICON_NAMES).toContain(n);
   });
 
-  // restated for ADR 0737: the Studio's own start is the store plan by default now; none stays an explicit choice
+  // restated for: the Studio's own start is the store plan by default now; none stays an explicit choice
   test('Run again with fields stored is start_run’s store plan; the default is store plan (ADR 0737)', () => {
-    const q = getRunAction('project.queue_case')!;
-    expect(runEquivalents(q, { case: 'cases/a.toml', store: 'plan' } as never, '/p').mcp).toEqual({ tool: 'start_run', arguments: { case: 'cases/a.toml', store: 'plan' } });
-    expect(runEquivalents(q, { case: 'cases/a.toml' } as never, '/p').mcp).toEqual({ tool: 'start_run', arguments: { case: 'cases/a.toml', store: 'plan' } });
-    expect(runEquivalents(q, { case: 'cases/a.toml', store: 'none' } as never, '/p').mcp).toEqual({ tool: 'start_run', arguments: { case: 'cases/a.toml', store: 'none' } });
+    const q = findAction('project.queue_case', 'run')!;
+    expect(runEquivalents(q, { case: 'cases/a.toml', store: 'plan' }, '/p').mcp).toEqual({ tool: 'start_run', arguments: { case: 'cases/a.toml', store: 'plan' } });
+    expect(runEquivalents(q, { case: 'cases/a.toml' }, '/p').mcp).toEqual({ tool: 'start_run', arguments: { case: 'cases/a.toml', store: 'plan' } });
+    expect(runEquivalents(q, { case: 'cases/a.toml', store: 'none' }, '/p').mcp).toEqual({ tool: 'start_run', arguments: { case: 'cases/a.toml', store: 'none' } });
   });
 });

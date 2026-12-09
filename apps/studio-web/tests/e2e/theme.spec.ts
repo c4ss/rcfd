@@ -1,4 +1,4 @@
-// F-818, the theme setting in the packaged Studio: Light by default (DESIGN.md's tokens, the light native theme and a
+// The theme setting in the packaged Studio: Light by default (DESIGN.md's tokens, the light native theme and a
 // white window), the Settings page (from the header's icon, the palette and Ctrl+,) and the palette's Theme commands switch the tokens at once with no reload,
 // the native theme and the window background follow, the setting persists across a restart (and a dark start opens on
 // the dark ground), and System follows the emulated colour scheme. The setting is kept in a scratch file
@@ -91,7 +91,7 @@ test.afterAll(async () => {
 test('Light is the default: DESIGN.md’s tokens, the light native theme and a white window', async () => {
   await expect.poll(drawn).toEqual(expected('light'));
   expect(await native()).toEqual({ source: 'light', background: themes.light.white });
-  expect(await page.evaluate(() => window.studio.theme.get())).toMatchObject({ setting: 'light' });
+  expect(await page.evaluate(() => window.studio.request('app.theme', {}))).toMatchObject({ ok: true, result: { setting: 'light' } });
 });
 
 test('Settings, from the header’s one icon: Theme is its first section, and a choice switches the tokens at once, with no reload; the native theme and the window follow', async () => {
@@ -183,12 +183,7 @@ test('System follows the colour scheme: dark when it is dark, light when it is l
 });
 
 test('the main process refuses a value that is not a setting (G10: the renderer is not trusted)', async () => {
-  const r = await page.evaluate(() =>
-    window.studio.theme.set('sepia' as never).then(
-      () => 'taken',
-      (e: unknown) => String(e),
-    ),
-  );
-  expect(r).toContain('not a theme setting');
-  expect(await page.evaluate(() => window.studio.theme.get())).toMatchObject({ setting: 'light' });
+  const r = await page.evaluate(() => window.studio.request('app.setTheme', { setting: 'sepia' as never }));
+  expect(r).toMatchObject({ ok: false, error: { code: 'bad_request', message: expect.stringContaining('takes setting, one of') } });
+  expect(await page.evaluate(() => window.studio.request('app.theme', {}))).toMatchObject({ ok: true, result: { setting: 'light' } });
 });

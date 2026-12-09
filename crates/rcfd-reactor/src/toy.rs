@@ -1,14 +1,15 @@
-//! Hand-written toy mechanisms with constant-heat-capacity thermodynamics, for tests and examples (ADR 0027). Nothing here
+//! Hand-written toy mechanisms with constant-heat-capacity thermodynamics, for tests and examples. Nothing here
 //! is data of a published mechanism.
 
 use crate::mech::Mechanism;
+use std::fmt::Write as _;
 
 /// A fixed-column CHEMKIN thermodynamic record for `name` with atoms `atoms` and the two coefficient sets.
 pub fn thermo_record(name: &str, atoms: &[(&str, f64)], low: [f64; 7], high: [f64; 7]) -> String {
     let mut el = String::new();
     for i in 0..4 {
         if let Some((n, c)) = atoms.get(i) {
-            el.push_str(&format!("{:<2}{:>3}", n, *c as i64));
+            let _ = write!(el, "{:<2}{:>3}", n, *c as i64);
         } else {
             el.push_str("     ");
         }
@@ -59,12 +60,16 @@ pub fn isomer_texts(a_pre: f64, ea_cal: f64, h0_b: f64, with_inert: bool) -> (St
 }
 
 /// The isomerisation mechanism built from [`isomer_texts`].
+#[allow(
+    clippy::expect_used,
+    reason = "each expect states an invariant established earlier in this function"
+)]
 pub fn isomer(a_pre: f64, ea_cal: f64, h0_b: f64, with_inert: bool) -> Mechanism {
     let (m, t) = isomer_texts(a_pre, ea_cal, h0_b, with_inert);
     Mechanism::from_chemkin(&m, Some(&t)).expect("toy isomer mechanism")
 }
 
-/// M3 of ADR 0027: elements X (20 g/mol), Y (30), Z (14); `X2 + Y2 <=> 2 XY`, inert I = Z2.
+/// M3: elements X (20 g/mol), Y (30), Z (14); `X2 + Y2 <=> 2 XY`, inert I = Z2.
 pub fn exchange_texts() -> (String, String) {
     let mech = "ELEMENTS X/20.0/ Y/30.0/ Z/14.0/ END\nSPECIES X2 Y2 XY I END\nREACTIONS\nX2 + Y2 <=> 2XY  1.0E9 0.0 0.0\nEND\n".to_string();
     let e = vec![
@@ -76,7 +81,7 @@ pub fn exchange_texts() -> (String, String) {
     (mech, thermo_text(&e))
 }
 
-/// M4 of ADR 0027 (eddy dissipation): FU = X2, OX = Y2, PR = XY3, inert DI; `FU + 3 OX => 2 PR`.
+/// M4 (eddy dissipation): FU = X2, OX = Y2, PR = XY3, inert DI; `FU + 3 OX => 2 PR`.
 pub fn burner_texts() -> (String, String) {
     let mech = "ELEMENTS X/12.0/ Y/16.0/ Z/14.0/ END\nSPECIES FU OX PR DI END\nREACTIONS\nFU + 3OX => 2PR  1.0E3 0.0 0.0\nEND\n".to_string();
     let e = vec![

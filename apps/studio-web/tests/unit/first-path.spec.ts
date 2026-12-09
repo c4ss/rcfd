@@ -1,6 +1,6 @@
-// Unit tests of what stays of a learner's first path (F-813) after ADR 0808 (F-981) retired its surface (the maintainer's
-// answer of 2026-11-26, ADR 0803): the path's run action first.run_example against the engine's own sources and inventory
-// (G16) and through run control with a fake project server (start_run with the engine's start plan); the home's watch of
+// Unit tests of what stays of a learner's first path after retired its surface (the maintainer's
+// answer of 2026-11-26): the path's run action first.run_example against the engine's own sources and inventory
+// and through run control with a fake project server (start_run with the engine's start plan); the home's watch of
 // a folder that is not a project yet (it says what the folder holds, opens it once its project file appears, and stops on
 // dismiss). The tests of the surface (the step a project is at, the words of the path, its stylesheet) went with it.
 import { expect, test } from '@playwright/test';
@@ -11,12 +11,11 @@ import path from 'node:path';
 import {
   FIRST_CASE,
   FIRST_FIELD,
-  FIRST_RUN_ACTIONS,
   FIRST_RUN_EXAMPLE,
   FIRST_TEMPLATE,
-  getFirstRunAction,
 } from '../../src/shared/actions/first.js';
-import { RUN_ACTIONS, getRunAction, runEquivalents, runParamsProblem } from '../../src/shared/actions/runs.js';
+import { runEquivalents, runParamsProblem } from '../../src/shared/actions/runs.js';
+import { findAction } from '../../src/shared/actions/all.js';
 import type { ProjectTool, ProjectView, RunEntry } from '../../src/shared/project.js';
 import { RunControl, settle } from '../../src/main/project/control.js';
 import { countEntries, PROJECT_FILE, ProjectHome, type RecentLike } from '../../src/main/project/home.js';
@@ -54,12 +53,10 @@ function view(cases: string[], runs: Partial<RunEntry>[] = [], extra: Partial<Pr
 }
 
 test.describe('first.run_example (G16)', () => {
-  const a = getFirstRunAction(FIRST_RUN_EXAMPLE)!;
+  const a = findAction(FIRST_RUN_EXAMPLE, 'run')!;
 
   test('it is start_run with the engine’s start plan, an execute tool the workspace dispatches; its CLI equivalent is rcfd-runner start', () => {
-    expect(FIRST_RUN_ACTIONS.map((x) => x.id)).toEqual([FIRST_RUN_EXAMPLE]);
-    expect(getRunAction(FIRST_RUN_EXAMPLE)).toBeUndefined();
-    expect(RUN_ACTIONS.some((x) => (x.id as string) === FIRST_RUN_EXAMPLE)).toBe(false);
+    expect(a.palette).toBe(false);
     expect(runParamsProblem(a, { case: FIRST_CASE })).toBeNull();
     expect(runParamsProblem(a, {})).not.toBeNull();
     const eq = runEquivalents(a, { case: FIRST_CASE }, '/p');
@@ -103,14 +100,14 @@ test.describe('first.run_example (G16)', () => {
       },
       onExit() {},
       async close() {},
-    } as unknown as ProjectServerLike;
+    };
     const rc = new RunControl('/p', { startControlServer: async () => server, ensureRunner: async () => ({ ok: true }), now: () => '2026-11-16T12:00:00Z' });
     const r = await rc.dispatch(FIRST_RUN_EXAMPLE, { case: FIRST_CASE }, view([FIRST_CASE]));
     expect(r.ok).toBe(true);
     expect(calls).toEqual([{ tool: 'start_run', args: { case: FIRST_CASE, store: 'plan' } }]);
     expect(r.ok && r.request.run).toBe('r-20261116T120000-abcd');
     expect(r.ok && (r.result['store'] as { set: string[] }).set).toEqual(['output.store_interval=6', 'output.store_precision=f32']);
-    // settled once the list holds the run (the F-807 rule, found through the joined lookup)
+    // settled once the list holds the run
     const listed = view([FIRST_CASE], [{ state: 'queued' }]);
     const asked = { ...(r.ok ? r.request : null)!, run: listed.runs.items[0]!.id };
     expect(settle([asked], listed, asked.answeredAt + 10)[0]!.settled).toBe(true);

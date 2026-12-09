@@ -3,6 +3,7 @@
 
 use rcfd_fv::convection::ConvScheme;
 use rcfd_fv::ddt::TimeScheme;
+use rcfd_fv::pimple::Algorithm;
 use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
 use rcfd_fv::{FixedValue, FvGeometry, ScalarField, VectorField};
 use rcfd_mesh::gen::cavity_2d;
@@ -13,10 +14,8 @@ fn cavity(n: usize, settings: PimpleSettings) -> PimpleSolver {
     let mesh = Arc::new(cavity_2d(n, 1.0).unwrap());
     let geom = Arc::new(FvGeometry::new(mesh).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
-    u.set_bc(&geom, "lid", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))
-        .unwrap();
-    u.set_bc(&geom, "walls", Box::new(FixedValue::vector([0.0; 3])))
-        .unwrap();
+    u.set_bc(&geom, "lid", FixedValue::vector([1.0, 0.0, 0.0])).unwrap();
+    u.set_bc(&geom, "walls", FixedValue::vector([0.0; 3])).unwrap();
     let p = ScalarField::uniform("p", &geom, 0.0);
     PimpleSolver::new(geom, u, p, settings)
 }
@@ -28,8 +27,11 @@ fn candidates() -> Vec<(&'static str, PimpleSettings, f64)> {
     a.ddt_correction = true;
     let mut b = PimpleSettings::pimple(1e-5, 4);
     b.convection = ConvScheme::Central;
-    b.alpha_u = 1.9;
-    b.alpha_p = 1.5;
+    b.algorithm = Algorithm::Pimple {
+        n_outer: 4,
+        alpha_u: 1.9,
+        alpha_p: 1.5,
+    };
     let mut c = a.clone();
     c.time_scheme = TimeScheme::Bdf2;
     vec![("A", a, 2.0), ("B", b, 2.0), ("C", c, 5.0)]

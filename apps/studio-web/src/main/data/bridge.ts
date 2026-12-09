@@ -18,166 +18,220 @@ import {
   MAX_FIELD_NAME,
   MIN_DATA_TIMEOUT_MS,
   type DataError,
-  type DataPortMessage,
   type DataReply,
   type DataRequest,
   type DataWireResult,
   type StoreRef,
+  type Axis,
 } from '../../shared/data.js';
+import { isOneOf, type Obj } from '../../shared/json.js';
 import { DataFailure, type Job } from './queue.js';
-
-export interface DataPortLike {
-  postMessage(message: DataPortMessage): void;
-  onMessage(listener: (data: unknown) => void): void;
-  onClose(listener: () => void): void;
-  close(): void;
-}
+import { exactKeys, isId, isPlainObject, need, readRequest, type PartPort } from '../port.js';
 
 /** What serves the requests: src/main/data/service.ts (the two routes). */
 export interface DataBackend {
   run(request: Exclude<DataRequest, { op: 'cancel' }>, timeoutMs: number): Job<DataWireResult>;
 }
 
-const isPlainObject = (v: unknown): v is Record<string, unknown> => {
-  if (typeof v !== 'object' || v === null || Array.isArray(v)) return false;
-  const proto = Object.getPrototypeOf(v);
-  return proto === Object.prototype || proto === null;
-};
-
-const isId = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0;
-const isTag = (v: unknown): v is string | number => (typeof v === 'string' && v.length <= 64) || isId(v);
-
-const exactKeys = (o: Record<string, unknown>, required: readonly string[], optional: readonly string[]): string | null => {
-  for (const k of required) if (!Object.hasOwn(o, k)) return `missing '${k}'`;
-  for (const k of Object.keys(o)) if (!required.includes(k) && !optional.includes(k)) return `unexpected '${k}'`;
-  return null;
-};
-
-function storeProblem(v: unknown): string | null {
+/** A store reference `{route, path}` with a known route and a bounded path without NUL, or why not. */
+function parseStore(v: unknown): StoreRef | string {
   if (!isPlainObject(v)) return 'store must be {route, path}';
   const k = exactKeys(v, ['route', 'path'], []);
   if (k) return `store: ${k}`;
-  if (!(DATA_ROUTES as readonly unknown[]).includes(v['route'])) return `store: route must be one of ${DATA_ROUTES.join(', ')}`;
+  const route = v['route'];
+  if (!isOneOf(DATA_ROUTES, route)) return `store: route must be one of ${DATA_ROUTES.join(', ')}`;
   const p = v['path'];
   if (typeof p !== 'string' || p.length === 0 || p.length > MAX_DATA_PATH) return `store: path must be a string of 1 to ${MAX_DATA_PATH} characters`;
   if (p.includes('\0')) return 'store: path holds a NUL character';
-  return null;
+  return { route, path: p };
 }
 
-/** Most seeds of a rake and steps of a streamline the Studio asks for (the engine's limits, ADR 0738 Q7). */
-export const MAX_RAKE_SEEDS = 1000;
-export const MAX_STREAM_STEPS = 10_000;
+const isTag = (v: unknown): v is string | number => (typeof v === 'string' && v.length <= 64) || isId(v);
+
+/** Most seeds of a rake and steps of a streamline the Studio asks for. */
+const MAX_RAKE_SEEDS = 1000;
+const MAX_STREAM_STEPS = 10_000;
 
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const isIntIn = (v: unknown, lo: number, hi: number): v is number => typeof v === 'number' && Number.isInteger(v) && v >= lo && v <= hi;
 const isPoint = (v: unknown): v is [number, number, number] => Array.isArray(v) && v.length === 3 && v.every(isNum);
+const isAxis = (v: unknown): v is Axis => v === 0 || v === 1 || v === 2;
+const isFieldName = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= MAX_FIELD_NAME;
+const DIRECTIONS = ['forward', 'backward', 'both'] as const;
+const KEEPS = ['below', 'above'] as const;
 
-/** ADR 0738: checks the arguments of a derived picture; the reason as a string when they are not exactly DeriveArgs. */
+/** The optional field name of derive arguments (a name, never a flag). */
+function optField(v: Obj): string | undefined {
+  const f = v['field'];
+  need(f === undefined || (isFieldName(f) && !f.startsWith('-')), `args.field must be a field name of 1 to ${MAX_FIELD_NAME} characters`);
+  return f;
+}
+
+/** The optional plane of a cut: both axis and at, or neither. */
+function cutPlane(v: Obj): { readonly axis: Axis; readonly at: number } | null {
+  const { axis, at } = v;
+  need(axis === undefined || isAxis(axis), 'args.axis must be 0, 1 or 2');
+  need(at === undefined || isNum(at), 'args.at must be a finite number');
+  if (axis === undefined || at === undefined) {
+    need(axis === at, 'args: a cut needs both axis and at');
+    return null;
+  }
+  return { axis, at };
+}
+
+function parseRake(r: unknown): { readonly p0: [number, number, number]; readonly p1: [number, number, number]; readonly n: number } {
+  need(isPlainObject(r), 'args.rake must be {p0, p1, n}');
+  const k = exactKeys(r, ['p0', 'p1', 'n'], []);
+  if (k) need(false, `args.rake: ${k}`);
+  const { p0, p1, n } = r;
+  need(isPoint(p0) && isPoint(p1), 'args.rake: p0 and p1 must be three finite numbers');
+  need(isIntIn(n, 1, MAX_RAKE_SEEDS), `args.rake.n must be an integer from 1 to ${MAX_RAKE_SEEDS}`);
+  return { p0, p1, n };
+}
+
+/** The members each kind of derived picture may have, and how its arguments are read (refusing with `need`). */
+const DERIVE: { readonly [K in DeriveKind]: { readonly keys: readonly string[]; readonly parse: (v: Obj) => DeriveArgs } } = {
+  cut_surface: {
+    keys: ['axis', 'at', 'keep', 'vectors'],
+    parse: (v) => {
+      const plane = cutPlane(v);
+      const { keep, vectors } = v;
+      need(keep === undefined || isOneOf(KEEPS, keep), 'args.keep must be below or above');
+      need(vectors === undefined || typeof vectors === 'boolean', 'args.vectors must be a boolean');
+      const base = vectors === undefined ? { kind: 'cut_surface' as const } : { kind: 'cut_surface' as const, vectors };
+      if (!plane) {
+        need(keep === undefined, 'args: keep needs both axis and at');
+        return base;
+      }
+      return keep === undefined ? { ...base, ...plane } : { ...base, ...plane, keep };
+    },
+  },
+  iso: {
+    keys: ['field', 'level'],
+    parse: (v) => {
+      const field = optField(v);
+      const level = v['level'];
+      need(field !== undefined && isNum(level), 'args: an iso-surface needs field and a finite level');
+      return { kind: 'iso', field, level };
+    },
+  },
+  streamlines: {
+    keys: ['rake', 'direction', 'maxSteps'],
+    parse: (v) => {
+      const rake = parseRake(v['rake']);
+      const { direction, maxSteps } = v;
+      need(direction === undefined || isOneOf(DIRECTIONS, direction), 'args.direction must be forward, backward or both');
+      need(maxSteps === undefined || isIntIn(maxSteps, 1, MAX_STREAM_STEPS), `args.maxSteps must be an integer from 1 to ${MAX_STREAM_STEPS}`);
+      return { kind: 'streamlines', rake, ...(direction === undefined ? {} : { direction }), ...(maxSteps === undefined ? {} : { maxSteps }) };
+    },
+  },
+  // A slice names its field and its plane, all three required
+  slice: {
+    keys: ['field', 'axis', 'at'],
+    parse: (v) => {
+      const field = optField(v);
+      const plane = field === undefined ? null : cutPlane(v);
+      need(field !== undefined && plane !== null, 'args: a slice needs field, axis and at');
+      return { kind: 'slice', field, ...plane };
+    },
+  },
+};
+
+/** Checks the arguments of a derived picture; the reason as a string when they are not exactly DeriveArgs. */
 export function parseDeriveArgs(v: unknown): DeriveArgs | string {
   if (!isPlainObject(v)) return 'args must be a plain object';
   const kind = v['kind'];
-  if (!(DERIVE_KINDS as readonly unknown[]).includes(kind)) return `args.kind must be one of ${DERIVE_KINDS.join(', ')}`;
-  const allowed: Record<DeriveKind, readonly string[]> = {
-    cut_surface: ['axis', 'at', 'keep', 'vectors'],
-    iso: ['field', 'level'],
-    streamlines: ['rake', 'direction', 'maxSteps'],
-    // ADR 0854 D2 (F-984): a slice names its field and its plane, all three required
-    slice: ['field', 'axis', 'at'],
-  };
-  const k = exactKeys(v, ['kind'], allowed[kind as DeriveKind]);
+  if (!isOneOf(DERIVE_KINDS, kind)) return `args.kind must be one of ${DERIVE_KINDS.join(', ')}`;
+  const k = exactKeys(v, ['kind'], DERIVE[kind].keys);
   if (k) return `args: ${k}`;
-  const field = v['field'];
-  if (field !== undefined && (typeof field !== 'string' || field.length === 0 || field.length > MAX_FIELD_NAME || field.startsWith('-'))) return `args.field must be a field name of 1 to ${MAX_FIELD_NAME} characters`;
-  if (kind === 'iso' && (field === undefined || !isNum(v['level']))) return 'args: an iso-surface needs field and a finite level';
-  if (kind === 'slice' && (field === undefined || v['axis'] === undefined || v['at'] === undefined)) return 'args: a slice needs field, axis and at';
-  const axis = v['axis'];
-  if (axis !== undefined && axis !== 0 && axis !== 1 && axis !== 2) return 'args.axis must be 0, 1 or 2';
-  if (v['at'] !== undefined && !isNum(v['at'])) return 'args.at must be a finite number';
-  if ((axis === undefined) !== (v['at'] === undefined)) return 'args: a cut needs both axis and at';
-  if (v['keep'] !== undefined && v['keep'] !== 'below' && v['keep'] !== 'above') return 'args.keep must be below or above';
-  if (v['vectors'] !== undefined && typeof v['vectors'] !== 'boolean') return 'args.vectors must be a boolean';
-  const rake = v['rake'];
-  if (kind === 'streamlines') {
-    if (!isPlainObject(rake)) return 'args.rake must be {p0, p1, n}';
-    const rk = exactKeys(rake, ['p0', 'p1', 'n'], []);
-    if (rk) return `args.rake: ${rk}`;
-    if (!isPoint(rake['p0']) || !isPoint(rake['p1'])) return 'args.rake: p0 and p1 must be three finite numbers';
-    const n = rake['n'];
-    if (!Number.isInteger(n) || (n as number) < 1 || (n as number) > MAX_RAKE_SEEDS) return `args.rake.n must be an integer from 1 to ${MAX_RAKE_SEEDS}`;
-  }
-  const d = v['direction'];
-  if (d !== undefined && d !== 'forward' && d !== 'backward' && d !== 'both') return 'args.direction must be forward, backward or both';
-  const m = v['maxSteps'];
-  if (m !== undefined && !(Number.isInteger(m) && (m as number) >= 1 && (m as number) <= MAX_STREAM_STEPS)) return `args.maxSteps must be an integer from 1 to ${MAX_STREAM_STEPS}`;
-  return v as unknown as DeriveArgs;
+  const r = readRequest(() => DERIVE[kind].parse(v));
+  return r.ok ? r.value : r.message;
 }
 
-export type ParsedData = { readonly ok: true; readonly request: DataRequest } | { readonly ok: false; readonly id: number | null; readonly error: DataError };
+type ParsedData = { readonly ok: true; readonly request: DataRequest } | { readonly ok: false; readonly id: number | null; readonly error: DataError };
+
+const DATA_OPS = ['open', 'field', 'surface', 'surfaceField', 'patchSurface', 'difference', 'derive'] as const;
+type DataOp = (typeof DATA_OPS)[number];
+
+/** The members of each operation besides op, id and store. */
+const OP_KEYS: Readonly<Record<DataOp, readonly string[]>> = {
+  open: [],
+  surface: [],
+  patchSurface: [],
+  field: ['snapshot', 'field'],
+  surfaceField: ['snapshot', 'field'],
+  difference: ['snapshot', 'other', 'otherSnapshot', 'field'],
+  derive: ['snapshot', 'args'],
+};
+
+type Common = { readonly id: number; readonly store: StoreRef; readonly tag?: string | number; readonly timeoutMs?: number };
+
+const fieldProblem = (op: string): string => `${op}: the field name must be a string of 1 to ${MAX_FIELD_NAME} characters`;
+
+/** The request of `op` from its checked common part and its own members, or why not. */
+function opRequest(op: DataOp, raw: Obj, common: Common): DataRequest | string {
+  const { snapshot, field } = raw;
+  switch (op) {
+    case 'open':
+    case 'surface':
+    case 'patchSurface':
+      return { op, ...common };
+    case 'field':
+    case 'surfaceField':
+      // SurfaceField has the arguments of field (the values come gathered on the store's surface)
+      if (!isId(snapshot)) return `${op}: snapshot must be a non-negative integer`;
+      return isFieldName(field) ? { op, snapshot, field, ...common } : fieldProblem(op);
+    case 'difference':
+      return differenceRequest(raw, common);
+    case 'derive': {
+      // The arguments of one `rcfd post derive`, member by member (parseDeriveArgs)
+      if (!isId(snapshot)) return 'derive: snapshot must be a non-negative integer';
+      const args = parseDeriveArgs(raw['args']);
+      return typeof args === 'string' ? `derive: ${args}` : { op, snapshot, args, ...common };
+    }
+  }
+}
+
+/** Two stores, two snapshots, one field. */
+function differenceRequest(raw: Obj, common: Common): DataRequest | string {
+  const { snapshot, otherSnapshot, field } = raw;
+  const other = parseStore(raw['other']);
+  if (typeof other === 'string') return `difference: other ${other}`;
+  if (!isId(snapshot) || !isId(otherSnapshot)) return 'difference: snapshot and otherSnapshot must be non-negative integers';
+  return isFieldName(field) ? { op: 'difference', snapshot, other, otherSnapshot, field, ...common } : fieldProblem('difference');
+}
+
+function parseCancel(raw: Obj, id: number): DataRequest | string {
+  const k = exactKeys(raw, ['op', 'id', 'tag'], []);
+  if (k) return `cancel: ${k}`;
+  const tag = raw['tag'];
+  return isTag(tag) ? { op: 'cancel', id, tag } : 'cancel: tag must be a string of at most 64 characters or a non-negative integer';
+}
+
+/** The request of a message whose id is `id`, or why it is refused. */
+function parseOp(raw: Obj, id: number): DataRequest | string {
+  const op = raw['op'];
+  if (op === 'cancel') return parseCancel(raw, id);
+  if (!isOneOf(DATA_OPS, op)) return `unknown op '${String(op).slice(0, 40)}'`;
+  const k = exactKeys(raw, ['op', 'id', 'store', ...OP_KEYS[op]], ['tag', 'timeoutMs']);
+  if (k) return `${op}: ${k}`;
+  const store = parseStore(raw['store']);
+  if (typeof store === 'string') return `${op}: ${store}`;
+  const { tag, timeoutMs: t } = raw;
+  if (tag !== undefined && !isTag(tag)) return `${op}: tag must be a string of at most 64 characters or a non-negative integer`;
+  if (t !== undefined && !isIntIn(t, MIN_DATA_TIMEOUT_MS, MAX_DATA_TIMEOUT_MS)) {
+    return `${op}: timeoutMs must be an integer from ${MIN_DATA_TIMEOUT_MS} to ${MAX_DATA_TIMEOUT_MS}`;
+  }
+  return opRequest(op, raw, { id, store, ...(tag === undefined ? {} : { tag }), ...(t === undefined ? {} : { timeoutMs: t }) });
+}
 
 /** Checks one message from the port. Anything not exactly a DataRequest is refused, with the reason. */
 export function parseDataRequest(raw: unknown): ParsedData {
   if (!isPlainObject(raw)) return { ok: false, id: null, error: { code: 'bad_request', message: 'a request is a plain object' } };
   const id = isId(raw['id']) ? raw['id'] : null;
-  const bad = (message: string): ParsedData => ({ ok: false, id, error: { code: 'bad_request', message } });
-  if (id === null) return bad("'id' must be a non-negative integer");
-  const op = raw['op'];
-  if (op === 'cancel') {
-    const k = exactKeys(raw, ['op', 'id', 'tag'], []);
-    if (k) return bad(`cancel: ${k}`);
-    if (!isTag(raw['tag'])) return bad('cancel: tag must be a string of at most 64 characters or a non-negative integer');
-    return { ok: true, request: { op: 'cancel', id, tag: raw['tag'] } };
-  }
-  if (op !== 'open' && op !== 'field' && op !== 'surface' && op !== 'surfaceField' && op !== 'patchSurface' && op !== 'difference' && op !== 'derive') return bad(`unknown op '${String(op).slice(0, 40)}'`);
-  const required =
-    op === 'field' || op === 'surfaceField'
-      ? ['op', 'id', 'store', 'snapshot', 'field']
-      : op === 'difference'
-        ? ['op', 'id', 'store', 'snapshot', 'other', 'otherSnapshot', 'field']
-        : op === 'derive'
-          ? ['op', 'id', 'store', 'snapshot', 'args']
-          : ['op', 'id', 'store'];
-  const k = exactKeys(raw, required, ['tag', 'timeoutMs']);
-  if (k) return bad(`${op}: ${k}`);
-  const sp = storeProblem(raw['store']);
-  if (sp) return bad(`${op}: ${sp}`);
-  const tag = raw['tag'];
-  if (tag !== undefined && !isTag(tag)) return bad(`${op}: tag must be a string of at most 64 characters or a non-negative integer`);
-  const t = raw['timeoutMs'];
-  if (t !== undefined && !(Number.isInteger(t) && (t as number) >= MIN_DATA_TIMEOUT_MS && (t as number) <= MAX_DATA_TIMEOUT_MS)) {
-    return bad(`${op}: timeoutMs must be an integer from ${MIN_DATA_TIMEOUT_MS} to ${MAX_DATA_TIMEOUT_MS}`);
-  }
-  const s = raw['store'] as Record<string, unknown>;
-  const store: StoreRef = { route: s['route'] as StoreRef['route'], path: s['path'] as string };
-  const common = { id, ...(tag !== undefined ? { tag } : {}), ...(t !== undefined ? { timeoutMs: t as number } : {}) };
-  if (op === 'difference') {
-    // F-815: two stores, two snapshots, one field (ADR 0801, addendum F-815)
-    const op2 = storeProblem(raw['other']);
-    if (op2) return bad(`difference: other ${op2}`);
-    const o = raw['other'] as Record<string, unknown>;
-    const other: StoreRef = { route: o['route'] as StoreRef['route'], path: o['path'] as string };
-    const snapshot = raw['snapshot'];
-    const otherSnapshot = raw['otherSnapshot'];
-    const field = raw['field'];
-    if (!isId(snapshot) || !isId(otherSnapshot)) return bad('difference: snapshot and otherSnapshot must be non-negative integers');
-    if (typeof field !== 'string' || field.length === 0 || field.length > MAX_FIELD_NAME) return bad(`difference: the field name must be a string of 1 to ${MAX_FIELD_NAME} characters`);
-    return { ok: true, request: { op, store, snapshot, other, otherSnapshot, field, ...common } };
-  }
-  if (op === 'derive') {
-    // ADR 0738: the arguments of one `rcfd post derive`, member by member (parseDeriveArgs)
-    const snapshot = raw['snapshot'];
-    if (!isId(snapshot)) return bad('derive: snapshot must be a non-negative integer');
-    const a = parseDeriveArgs(raw['args']);
-    if (typeof a === 'string') return bad(`derive: ${a}`);
-    return { ok: true, request: { op, store, snapshot, args: a, ...common } };
-  }
-  if (op === 'field' || op === 'surfaceField') {
-    // F-819b: surfaceField has the arguments of field (the values come gathered on the store's surface)
-    const snapshot = raw['snapshot'];
-    const field = raw['field'];
-    if (!isId(snapshot)) return bad(`${op}: snapshot must be a non-negative integer`);
-    if (typeof field !== 'string' || field.length === 0 || field.length > MAX_FIELD_NAME) return bad(`${op}: the field name must be a string of 1 to ${MAX_FIELD_NAME} characters`);
-    return { ok: true, request: { op, store, snapshot, field, ...common } };
-  }
-  return { ok: true, request: { op, store, ...common } };
+  if (id === null) return { ok: false, id, error: { code: 'bad_request', message: "'id' must be a non-negative integer" } };
+  const r = parseOp(raw, id);
+  return typeof r === 'string' ? { ok: false, id, error: { code: 'bad_request', message: r } } : { ok: true, request: r };
 }
 
 interface Pending {
@@ -194,7 +248,7 @@ export class DataPortBridge {
   refused = 0;
 
   constructor(
-    private readonly port: DataPortLike,
+    private readonly port: PartPort,
     private readonly backend: DataBackend,
   ) {
     port.onMessage((data) => this.onMessage(data));

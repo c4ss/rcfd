@@ -112,8 +112,7 @@ fn spec_b() -> CGridSpec {
 /// Construction E of ADR 0072 Amendment 4.
 fn construction_e() -> CGridOptions {
     CGridOptions {
-        radial_remap: true,
-        smoothing: true,
+        construction: Construction::Smoothed,
         ..CGridOptions::default()
     }
 }
@@ -258,13 +257,13 @@ fn b1_existing_constructions_are_bit_identical() {
         } else {
             CGridOptions::default()
         };
-        let m = build_cgrid_mesh_with(&blade_b(), &spec, &opts).unwrap();
+        let m = build_cgrid_mesh(&blade_b(), &spec, &opts).unwrap();
         let got = mesh_hash(&m.mesh);
         println!("B1 {tag} {ct}: {got:#018x}");
         check_hash(got, h, &format!("{tag} {ct}"));
     }
     for opts in [CGridOptions::default(), construction_e()] {
-        let e = build_cgrid_mesh_with(&fan01(), &spec_fan01(), &opts).unwrap_err();
+        let e = build_cgrid_mesh(&fan01(), &spec_fan01(), &opts).unwrap_err();
         assert_eq!(e.len(), 1);
         assert_eq!(e[0].path, "n_down");
         assert_eq!(
@@ -553,7 +552,7 @@ fn attribution(tag: &str, m: &CGridMesh) {
 #[ignore = "diagnostic D1 of ADR 0079, run by hand: cargo test --release -p rcfd-mesh --test cgrid_w35d d1 -- --ignored --nocapture"]
 fn d1_attribution_of_construction_e() {
     for (tag, spec) in [("A'", spec_a()), ("B'", spec_b())] {
-        let m = build_cgrid_mesh_with(&blade_b(), &spec, &construction_e()).unwrap();
+        let m = build_cgrid_mesh(&blade_b(), &spec, &construction_e()).unwrap();
         attribution(tag, &m);
     }
 }
@@ -562,7 +561,10 @@ fn d1_attribution_of_construction_e() {
 
 /// The construction of the case value `camber_seam` (ADR 0079 F3 with the checked range, G).
 fn construction_f() -> CGridOptions {
-    CGridOptions::camber_seam_construction()
+    CGridOptions {
+        construction: Construction::CamberSeam,
+        ..CGridOptions::default()
+    }
 }
 
 /// Development counts FD of ADR 0079 (FAN-01 geometry, y+ = 30 rule).
@@ -660,7 +662,7 @@ fn hub_diagnostic(tag: &str, m: &CGridMesh) {
 #[ignore = "development of ADR 0079 part 1, run by hand: cargo test --release -p rcfd-mesh --test cgrid_w35d part1_development -- --ignored --nocapture"]
 fn part1_development() {
     for (tag, fan, spec) in [("FD", fan01(), spec_fd()), ("S blade B", blade_b(), spec_s())] {
-        match build_cgrid_mesh_with(&fan, &spec, &construction_f()) {
+        match build_cgrid_mesh(&fan, &spec, &construction_f()) {
             Ok(m) => {
                 let q = quality_summary(&m.mesh);
                 summary(
@@ -925,7 +927,7 @@ fn r_e_list() -> Vec<CGridSpec> {
 fn r_e_count(opts: &CGridOptions) -> (usize, usize) {
     let list = r_e_list();
     let builds = |sp: &CGridSpec| {
-        build_cgrid_mesh_with(&blade_b(), sp, opts)
+        build_cgrid_mesh(&blade_b(), sp, opts)
             .map(|m| m.mesh.validate().is_ok() && m.mesh.cell_volumes().iter().all(|&v| v > 0.0))
             .unwrap_or(false)
     };
@@ -943,7 +945,7 @@ fn r_e_count(opts: &CGridOptions) -> (usize, usize) {
 /// harness in the record commit 5348934 (all four rejected, ADR 0079 amendment 2); the options were removed afterwards.
 fn part2_measure(tag: &str, opts: &CGridOptions) -> Result<(bool, usize), String> {
     let fan = blade_b();
-    let bld = |sp: &CGridSpec| build_cgrid_mesh_with(&fan, sp, opts).map_err(|e| format!("{tag}: {e:?}"));
+    let bld = |sp: &CGridSpec| build_cgrid_mesh(&fan, sp, opts).map_err(|e| format!("{tag}: {e:?}"));
     let s = bld(&spec_s())?;
     let a = bld(&spec_a())?;
     let b = bld(&spec_b())?;
@@ -989,7 +991,7 @@ fn part2_harness_smoke_on_e() {
 #[ignore = "harness smoke of ADR 0079 part 2 (Q7): cargo test --release -p rcfd-mesh --test cgrid_w35d q7_harness_smoke -- --ignored --nocapture"]
 fn q7_harness_smoke_on_e() {
     for spec in [spec_a(), spec_b()] {
-        let m = build_cgrid_mesh_with(&blade_b(), &spec, &construction_e()).unwrap();
+        let m = build_cgrid_mesh(&blade_b(), &spec, &construction_e()).unwrap();
         println!("Q7 harness on E: {:?}", stack_deviation(&m));
     }
 }
@@ -997,11 +999,17 @@ fn q7_harness_smoke_on_e() {
 // ---------------------------------------------------------------- part 1: the registered FAN-01 checks (P1-P8)
 
 fn build_fan01(spec: &CGridSpec) -> CGridMesh {
-    build_fan01_with(spec, &CGridOptions::camber_seam_construction())
+    build_fan01_with(
+        spec,
+        &CGridOptions {
+            construction: Construction::CamberSeam,
+            ..CGridOptions::default()
+        },
+    )
 }
 
 fn build_fan01_with(spec: &CGridSpec, opts: &CGridOptions) -> CGridMesh {
-    let m = build_cgrid_mesh_with(&fan01(), spec, opts).unwrap_or_else(|e| panic!("P1 FAN-01 not built: {e:?}"));
+    let m = build_cgrid_mesh(&fan01(), spec, opts).unwrap_or_else(|e| panic!("P1 FAN-01 not built: {e:?}"));
     println!(
         "FAN-01-C: {} cells, construction step {}, h1 {:.4e}, h_gap {:.4e}",
         m.mesh.n_cells(),
@@ -1055,7 +1063,13 @@ fn p_checks_smoke_on_fd() {
 }
 
 fn p_checks(spec: &CGridSpec) {
-    p_checks_with(spec, &CGridOptions::camber_seam_construction());
+    p_checks_with(
+        spec,
+        &CGridOptions {
+            construction: Construction::CamberSeam,
+            ..CGridOptions::default()
+        },
+    );
 }
 
 /// P1, P3-P8 with the given construction; with `lean_stack` the wall stacks (P5) are measured along the 3-D surface normal (ADR 0083 H3).
@@ -1077,7 +1091,7 @@ fn p_checks_with(spec: &CGridSpec, opts: &CGridOptions) {
     assert!(per.is_some_and(|x| x <= 1e-12));
     // P5
     let (radial, wall_ip) = stack_deviation(&m);
-    let wall = if opts.lean_stack {
+    let wall = if opts.construction == Construction::CamberSeamH {
         wall_stack_deviation_3d(&fan, &m)
     } else {
         wall_ip
@@ -1085,7 +1099,7 @@ fn p_checks_with(spec: &CGridSpec, opts: &CGridOptions) {
     println!("P5 stacks: radial {radial:.2e}, wall {wall:.2e} (in-plane form {wall_ip:.2e})");
     assert!(radial <= 1e-12 && wall <= 1e-12);
     // P6
-    let empty = build_cgrid_mesh_with(
+    let empty = build_cgrid_mesh(
         &fan,
         &CGridSpec {
             include_blade: false,
@@ -1180,7 +1194,7 @@ type ScanCase = (String, AxialFan, CGridSpec);
 /// Builds a scan list with two threads (the wave's limit); prints one line per combination and returns
 /// (label, built and valid, construction step, meets the A' gates 70 / 2.0 / 300, non-orthogonality, error path).
 fn run_scan_g(tag: &str, list: &[ScanCase], opts: &CGridOptions) -> Vec<(String, bool, usize, bool, f64, String)> {
-    let one = |(label, fan, spec): &ScanCase| match build_cgrid_mesh_with(fan, spec, opts) {
+    let one = |(label, fan, spec): &ScanCase| match build_cgrid_mesh(fan, spec, opts) {
         Ok(m) => {
             let valid = m.mesh.validate().is_ok() && m.mesh.cell_volumes().iter().all(|&v| v > 0.0);
             let q = quality_summary(&m.mesh);
@@ -1262,7 +1276,14 @@ fn part3_development_scan() {
             ));
         }
     }
-    let res = run_scan_g("DEV", &list, &CGridOptions::camber_seam_construction());
+    let res = run_scan_g(
+        "DEV",
+        &list,
+        &CGridOptions {
+            construction: Construction::CamberSeam,
+            ..CGridOptions::default()
+        },
+    );
     println!(
         "DEV: {} of {} build, {} meet the A' gates",
         res.iter().filter(|r| r.1).count(),
@@ -1274,7 +1295,10 @@ fn part3_development_scan() {
 /// Located errors of the control range (ADR 0079 amendment 5): only with `checked_range`; one error per offending control.
 #[test]
 fn control_range_is_checked_only_by_the_camber_seam_construction() {
-    let g = CGridOptions::camber_seam_construction();
+    let g = CGridOptions {
+        construction: Construction::CamberSeam,
+        ..CGridOptions::default()
+    };
     for (spec, path) in [
         (CGridSpec { n_nose: 2, ..spec_s() }, "n_nose"),
         (CGridSpec { n_nose: 7, ..spec_s() }, "n_nose"),
@@ -1288,12 +1312,12 @@ fn control_range_is_checked_only_by_the_camber_seam_construction() {
             "front_gap",
         ),
     ] {
-        let e = build_cgrid_mesh_with(&blade_b(), &spec, &g).unwrap_err();
+        let e = build_cgrid_mesh(&blade_b(), &spec, &g).unwrap_err();
         assert_eq!(e.len(), 1, "{e:?}");
         assert_eq!(e[0].path, path);
         assert!(e[0].message.contains("documented range"), "{}", e[0].message);
         // the other constructions do not check the range
-        if let Err(e) = build_cgrid_mesh_with(&blade_b(), &spec, &construction_e()) {
+        if let Err(e) = build_cgrid_mesh(&blade_b(), &spec, &construction_e()) {
             assert!(e.iter().all(|x| !x.message.contains("documented range")), "{e:?}");
         }
     }
@@ -1346,7 +1370,14 @@ fn r_g_out_of_range_combinations_are_located_errors() {
         .into_iter()
         .filter(|(_, _, sp)| !control_range_problems(sp).is_empty())
         .collect();
-    let res = run_scan_g("R-G out", &out, &CGridOptions::camber_seam_construction());
+    let res = run_scan_g(
+        "R-G out",
+        &out,
+        &CGridOptions {
+            construction: Construction::CamberSeam,
+            ..CGridOptions::default()
+        },
+    );
     let bad: Vec<String> = res
         .iter()
         .filter(|r| {
@@ -1373,7 +1404,14 @@ fn r_g_in_range_combinations_build_known_miss() {
         .into_iter()
         .filter(|(_, _, sp)| control_range_problems(sp).is_empty())
         .collect();
-    let res = run_scan_g("R-G in", &inr, &CGridOptions::camber_seam_construction());
+    let res = run_scan_g(
+        "R-G in",
+        &inr,
+        &CGridOptions {
+            construction: Construction::CamberSeam,
+            ..CGridOptions::default()
+        },
+    );
     let mut fails = Vec::new();
     for fname in ["B", "FAN-01"] {
         let mine: Vec<_> = res.iter().filter(|r| r.0.starts_with(&format!("{fname} "))).collect();
@@ -1399,7 +1437,15 @@ fn r_g_in_range_combinations_build_known_miss() {
 
 /// ADR 0079 part 2 (registered): the Q1-E gates of A' and B' for construction G itself (blade B).
 fn q1_g(spec: CGridSpec, aspect_limit: f64, tag: &str) {
-    let m = build_cgrid_mesh_with(&blade_b(), &spec, &CGridOptions::camber_seam_construction()).unwrap();
+    let m = build_cgrid_mesh(
+        &blade_b(),
+        &spec,
+        &CGridOptions {
+            construction: Construction::CamberSeam,
+            ..CGridOptions::default()
+        },
+    )
+    .unwrap();
     let q = quality_summary(&m.mesh);
     summary(&format!("Q1-G {tag} (step {})", m.construction_step), &q);
     assert!(
@@ -1481,10 +1527,16 @@ fn wall_stack_deviation_3d(fan: &AxialFan, m: &CGridMesh) -> f64 {
 /// Construction G plus the ADR 0083 changes named by letters: U = H1 `post_untangle`, L = H3 `lean_stack` (H4 `nose_blend`, letter N, was
 /// rejected and removed: with H1 + H3 + H4 set-up S did not build).
 fn g_plus(letters: &str) -> CGridOptions {
-    CGridOptions {
-        post_untangle: letters.contains('U'),
-        lean_stack: letters.contains('L'),
-        ..CGridOptions::camber_seam_construction()
+    match letters {
+        "" => CGridOptions {
+            construction: Construction::CamberSeam,
+            ..CGridOptions::default()
+        },
+        "UL" | "LU" => CGridOptions {
+            construction: Construction::CamberSeamH,
+            ..CGridOptions::default()
+        },
+        _ => panic!("only G and G+UL remain"),
     }
 }
 
@@ -1512,10 +1564,10 @@ fn part_b_step() {
     let opts = g_plus(&letters);
     let tag = format!("G+{letters}");
     let (fb, ff) = (blade_b(), fan01());
-    let s = build_cgrid_mesh_with(&fb, &spec_s(), &opts).unwrap();
-    let a = build_cgrid_mesh_with(&fb, &spec_a(), &opts).unwrap();
-    let b = build_cgrid_mesh_with(&fb, &spec_b(), &opts).unwrap();
-    let c = build_cgrid_mesh_with(&ff, &spec_fan01(), &opts).unwrap();
+    let s = build_cgrid_mesh(&fb, &spec_s(), &opts).unwrap();
+    let a = build_cgrid_mesh(&fb, &spec_a(), &opts).unwrap();
+    let b = build_cgrid_mesh(&fb, &spec_b(), &opts).unwrap();
+    let c = build_cgrid_mesh(&ff, &spec_fan01(), &opts).unwrap();
     for (t, m) in [("S", &s), ("A'", &a), ("B'", &b), ("FAN-01-C", &c)] {
         summary(
             &format!(
@@ -1560,7 +1612,10 @@ fn part_b_step() {
 /// B1 of ADR 0083: construction G (case value `camber_seam`) is bit-identical to the HEAD of the ADR 0083 registration (c89495f).
 #[test]
 fn b1_construction_g_is_bit_identical() {
-    let g = CGridOptions::camber_seam_construction();
+    let g = CGridOptions {
+        construction: Construction::CamberSeam,
+        ..CGridOptions::default()
+    };
     for (tag, fan, spec, want) in [
         (
             "S",
@@ -1575,7 +1630,7 @@ fn b1_construction_g_is_bit_identical() {
             on_platform(0x00b3e9673d470e52, 0xcbed3848e92d676a),
         ),
     ] {
-        let got = mesh_hash(&build_cgrid_mesh_with(&fan, &spec, &g).unwrap().mesh);
+        let got = mesh_hash(&build_cgrid_mesh(&fan, &spec, &g).unwrap().mesh);
         println!("B1 G {tag}: {got:#018x}");
         check_hash(got, want, tag);
     }
@@ -1584,7 +1639,13 @@ fn b1_construction_g_is_bit_identical() {
 /// ADR 0083 C1: P1, P3-P8 of ADR 0079 on FAN-01-C with construction H.
 #[test]
 fn c1_fan01_h_mesh_builds_closes_is_periodic_and_exact() {
-    p_checks_with(&spec_fan01(), &CGridOptions::camber_seam_h_construction());
+    p_checks_with(
+        &spec_fan01(),
+        &CGridOptions {
+            construction: Construction::CamberSeamH,
+            ..CGridOptions::default()
+        },
+    );
 }
 
 /// ADR 0083 C1, P2: the quality target 70 deg / 2.0 / 300 on FAN-01-C with construction H. KNOWN MISS: 83.26 deg, skewness 3.978 (aspect 227.2
@@ -1592,7 +1653,13 @@ fn c1_fan01_h_mesh_builds_closes_is_periodic_and_exact() {
 #[test]
 #[ignore = "known miss: FAN-01-C with H 83.26 deg and skewness 3.98 against 70 / 2.0 (aspect 227 met), ADR 0083 addendum"]
 fn c1_p2_fan01_h_quality_gates_known_miss() {
-    let m = build_fan01_with(&spec_fan01(), &CGridOptions::camber_seam_h_construction());
+    let m = build_fan01_with(
+        &spec_fan01(),
+        &CGridOptions {
+            construction: Construction::CamberSeamH,
+            ..CGridOptions::default()
+        },
+    );
     let q = quality_summary(&m.mesh);
     summary("C1 P2 FAN-01-C H", &q);
     assert!(
@@ -1610,7 +1677,13 @@ fn c1_p2_fan01_h_quality_gates_known_miss() {
 #[test]
 #[ignore = "defective set-up under the rejected H5 range (ADR 0083 amendment 3); corrected in c5b"]
 fn c5_q1_gates_with_h() {
-    q1_h(&CGridOptions::camber_seam_h_construction());
+    q1_h(
+        &CGridOptions {
+            construction: Construction::CamberSeamH,
+            ..CGridOptions::default()
+        }
+        .flags(),
+    );
 }
 
 /// ADR 0083 C5b: the Q1 gates of A' and B' with the mesh options of H and the range check off. KNOWN MISS: A' 66.18 / 0.888 / 394.4 (aspect),
@@ -1618,13 +1691,13 @@ fn c5_q1_gates_with_h() {
 #[test]
 #[ignore = "known miss: A' with H meshes aspect 394.4 > 300, B' 80.93 deg / 8.89 / 8805 against 70 / 2.0 / 3000, ADR 0083 addendum"]
 fn c5b_q1_gates_with_h_meshes_known_miss() {
-    q1_h(&CGridOptions {
+    q1_h(&CGridFlags {
         checked_range: false,
-        ..CGridOptions::camber_seam_h_construction()
+        ..CGridFlags::camber_seam_h_construction()
     });
 }
 
-fn q1_h(h: &CGridOptions) {
+fn q1_h(h: &CGridFlags) {
     let h = *h;
     let mut miss = Vec::new();
     for (tag, spec, lim) in [("A'", spec_a(), 300.0), ("B'", spec_b(), 3000.0)] {
@@ -1644,7 +1717,10 @@ fn q1_h(h: &CGridOptions) {
 /// B1 of ADR 0087: construction H (case value `camber_seam_h`) is bit-identical to the HEAD of the ADR 0087 registration (6f97dcb).
 #[test]
 fn b1_construction_h_is_bit_identical() {
-    let h = CGridOptions::camber_seam_h_construction();
+    let h = CGridOptions {
+        construction: Construction::CamberSeamH,
+        ..CGridOptions::default()
+    };
     for (tag, fan, spec, want) in [
         (
             "S",
@@ -1659,7 +1735,7 @@ fn b1_construction_h_is_bit_identical() {
             on_platform(0x21104bbbdd9b9129, 0xa8bb6d7c50d384e1),
         ),
     ] {
-        let got = mesh_hash(&build_cgrid_mesh_with(&fan, &spec, &h).unwrap().mesh);
+        let got = mesh_hash(&build_cgrid_mesh(&fan, &spec, &h).unwrap().mesh);
         println!("B1 H {tag}: {got:#018x}");
         check_hash(got, want, tag);
     }

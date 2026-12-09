@@ -2,6 +2,8 @@
 //! negative controls N1, N3, N4 of the registration (R1 is the retired-row copy in `si_beam.rs`; B1 to B3 are the existing
 //! tests).
 
+mod common;
+use common::sub;
 use rcfd_core::vec3::{cross, norm, Vec3};
 use rcfd_fem::assemble::stiffness;
 use rcfd_fem::beam::{self, rectangle_section};
@@ -56,10 +58,6 @@ impl Checks {
 
 fn add(a: Vec3, b: Vec3) -> Vec3 {
     [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
-}
-
-fn sub(a: Vec3, b: Vec3) -> Vec3 {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 }
 
 fn max_abs(v: impl IntoIterator<Item = f64>) -> f64 {
@@ -214,7 +212,14 @@ fn j1_to_j4_n1_beam_joined_to_a_block_by_a_rigid_set() {
     solid.add_constraint(Constraint::rigid_set("xmax", X_ROOT)).unwrap();
     let x_tip = [0.2 + L, 0.0, 0.0];
     let m_root = add(M_TIP, cross(sub(x_tip, X_ROOT), F_TIP));
-    let alone = mpc(&solid, &[ReferenceLoad::new(3, F_TIP, m_root)]);
+    let alone = mpc(
+        &solid,
+        &[ReferenceLoad {
+            constraint: 3,
+            force: F_TIP,
+            moment: m_root,
+        }],
+    );
     let (t, w) = (alone.references[0].translation, alone.references[0].rotation);
     let (u_cant, th_cant) = cantilever();
     let u_pred = add(add(t, cross(w, sub(x_tip, X_ROOT))), u_cant);
@@ -604,7 +609,7 @@ fn z1_to_z6_free_rigid_motions_with_rotations() {
     c.holds("Z5 joined model", z5 == 0, &format!("{z5}"));
     // Z6: the free fields of Z1 are in the null space of the beam stiffness.
     let frm = free_rigid_motions(&free, &[]).unwrap();
-    let k = stiffness(&free).unwrap();
+    let k = stiffness(&free, None).unwrap();
     let kmax = max_abs(k.val.iter().copied());
     let mut worst = 0.0f64;
     for x in frm.fields(&free) {

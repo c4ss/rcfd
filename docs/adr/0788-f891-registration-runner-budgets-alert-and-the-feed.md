@@ -8,7 +8,7 @@ source tree, and two preparations that run no check, started while this text was
 
 It answers the brief `docs/adr/briefs/f891-studio-runner-budgets-alert.md`
 ([the file](briefs/f891-studio-runner-budgets-alert.md)) and follows
-[docs/process/agent-rules.md](../process/agent-rules.md), version 5, and
+docs/process/agent-rules.md, version 5, and
 [docs/studio-guardrails.md](../studio-guardrails.md). Branch `f891-studio-runner-budgets-alert` from main c4bd79f3,
 scratch `w49i-work/f891-studio-runner-budgets-alert-scratch`. Three agents beyond the limit of 4 at once were allowed by
 the maintainer on 2026-11-23 ("Yes, three over") for F-890, F-891 and F-892 alone; that is the lead's record in the brief,

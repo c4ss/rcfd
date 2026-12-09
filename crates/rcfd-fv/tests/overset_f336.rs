@@ -13,8 +13,7 @@ use rcfd_fv::bc::FixedValue;
 use rcfd_fv::convection::ConvScheme;
 use rcfd_fv::overset::{MassMode, OversetCoupling, OversetSolver};
 use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
-use rcfd_fv::{FvGeometry, Profile, ScalarField, VectorField};
-use rcfd_linalg::SolveControl;
+use rcfd_fv::{FvGeometry, ScalarField, VectorField};
 use rcfd_mesh::gen::rectilinear_2d;
 use rcfd_mesh::motion::{moved_mesh, Pose};
 use rcfd_mesh::overset::{compose, CellKind, DonorInterpolation, Overset, OversetSpec, Stencil};
@@ -23,17 +22,10 @@ use std::f64::consts::PI;
 use std::sync::Arc;
 use std::time::Instant;
 
-const DEPTH: f64 = 0.1;
-const NU_TG: f64 = 0.1;
-const T_END: f64 = 0.5;
-/// Background cell size of level 1.
-const H1: f64 = PI / 40.0;
-/// ADR 0219 PS.
-const SOLVE: SolveControl = SolveControl {
-    tol_abs: 1e-15,
-    tol_rel: 1e-12,
-    max_iter: 3000,
-};
+mod common;
+use common::{tg_conditions, tg_pose, tg_u, u_pose, uniform, NU_TG};
+mod overset_common;
+use overset_common::*;
 
 fn settings(nu: f64) -> PimpleSettings {
     let mut s = PimpleSettings::piso(nu);
@@ -42,9 +34,6 @@ fn settings(nu: f64) -> PimpleSettings {
     s.pressure_solver = SOLVE;
     s
 }
-
-/// Records the failed checks and prints every check.
-struct Checks(Vec<String>);
 
 impl Checks {
     fn new() -> Self {
@@ -83,10 +72,6 @@ impl Checks {
 
 // ---- set-ups ---------------------------------------------------------------------------------------------------------------
 
-fn uniform(x0: f64, len: f64, n: usize) -> Vec<f64> {
-    (0..=n).map(|i| x0 + len * i as f64 / n as f64).collect()
-}
-
 /// A square component of half width `half` with `n` cells per side over `bg`, the hole `max(|x_ref|, |y_ref|) < hole`,
 /// with the donor interpolation `mode`.
 fn box_overset(bg: Mesh, half: f64, n: usize, hole: f64, mode: DonorInterpolation) -> Overset {
@@ -114,15 +99,6 @@ fn tg_overset(level: usize, mode: DonorInterpolation) -> Overset {
     box_overset(tg_background(level), 0.6, 20 * level, 0.25, mode)
 }
 
-fn tg_pose(t: f64) -> Pose {
-    Pose {
-        origin: [0.0; 3],
-        axis: [0.0, 0.0, 1.0],
-        angle: t,
-        translation: [PI / 2.0 - 0.3 + 0.5 * t, PI / 2.0 - 0.2 + 0.3 * t, 0.0],
-    }
-}
-
 /// RL of ADR 0232 amendment 3.
 fn rl_overset(level: usize, mode: DonorInterpolation) -> Overset {
     box_overset(tg_background(level), 7.5 * H1, 20 * level, 3.1 * H1, mode)
@@ -145,11 +121,6 @@ fn cm_pose() -> Pose {
     diagonal(16.0 * H1)
 }
 
-fn tg_u(x: Vec3, t: f64) -> Vec3 {
-    let e = (-2.0 * NU_TG * t).exp();
-    [-x[0].cos() * x[1].sin() * e, x[0].sin() * x[1].cos() * e, 0.0]
-}
-
 fn tg_p(x: Vec3, t: f64) -> f64 {
     -((2.0 * x[0]).cos() + (2.0 * x[1]).cos()) * (-4.0 * NU_TG * t).exp() / 4.0
 }
@@ -157,20 +128,6 @@ fn tg_p(x: Vec3, t: f64) -> f64 {
 fn geometry_at(ov: &Overset, pose: &Pose) -> Arc<FvGeometry> {
     let mesh = moved_mesh(&ov.composite.mesh, ov.composite.points_at(pose)).unwrap();
     Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap())
-}
-
-/// Set the exact velocity at time `t` on the four background sides.
-fn tg_conditions(geom: &FvGeometry, u: &mut VectorField, t: f64) {
-    for name in ["xmin", "xmax", "ymin", "ymax"] {
-        let v: Vec<Vec3> = geom
-            .mesh
-            .patch(name)
-            .unwrap()
-            .faces()
-            .map(|f| tg_u(geom.mesh.face_centres()[f], t))
-            .collect();
-        u.set_bc(geom, name, Box::new(FixedValue(Profile::PerFace(v)))).unwrap();
-    }
 }
 
 /// Observed order between two errors on meshes whose spacings have the ratio `ratio` (coarse over fine).
@@ -325,7 +282,6 @@ fn check_run(c: &mut Checks, name: &str, r: &Run, quadratic: bool) {
     }
 }
 
-const Q: DonorInterpolation = DonorInterpolation::Quadratic;
 const L: DonorInterpolation = DonorInterpolation::Linear;
 
 /// RL at level `level` (`200 level` steps) with the donor interpolation `mode`.
@@ -539,22 +495,6 @@ fn cm_coincident_meshes_give_the_background_alone() {
 
 // ---- A3 --------------------------------------------------------------------------------------------------------------------
 
-const U_FLOW: Vec3 = [1.0, 0.5, 0.0];
-const DT_U: f64 = 0.01;
-
-fn u_pose(t: f64) -> Pose {
-    Pose {
-        origin: [0.0; 3],
-        axis: [0.0, 0.0, 1.0],
-        angle: t,
-        translation: [t, 0.5 * t, 0.0],
-    }
-}
-
-fn patch_flux(geom: &FvGeometry, phi: &[f64], patch: &str) -> f64 {
-    geom.mesh.patch(patch).unwrap().faces().map(|f| phi[f]).sum()
-}
-
 /// ADR 0251 A3: the uniform flow U of ADR 0219 (U1 and U3) through a component that moves and turns, with the quadratic
 /// donor interpolation.
 #[test]
@@ -565,10 +505,10 @@ fn a3_uniform_flow_through_a_moving_rotating_component() {
     let geom = geometry_at(&ov, &pose);
     let mut u = VectorField::uniform("U", &geom, U_FLOW);
     for name in ["xmin", "ymin", "ymax"] {
-        u.set_bc(&geom, name, Box::new(FixedValue::vector(U_FLOW))).unwrap();
+        u.set_bc(&geom, name, FixedValue::vector(U_FLOW)).unwrap();
     }
     let mut p = ScalarField::uniform("p", &geom, 0.0);
-    p.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(&geom, "xmax", FixedValue::scalar(0.0)).unwrap();
     let mut s = OversetSolver::new(
         geom,
         u,

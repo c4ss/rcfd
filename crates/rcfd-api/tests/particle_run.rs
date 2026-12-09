@@ -7,7 +7,7 @@ use rcfd_api::particles;
 use rcfd_api::runctl::{self, RunOptions};
 use rcfd_api::service::{Service, ServiceConfig};
 use rcfd_api::sim::Simulation;
-use rcfd_particles::State;
+use rcfd_fv::particles::State;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;

@@ -21,35 +21,35 @@ export interface SelectOption {
   label: string;
   /** Shown before the label (a state pictogram, for example). Decorative. */
   lead?: ReactNode;
-  isDisabled?: boolean;
+  isDisabled?: boolean | undefined;
 }
 
 export interface SelectProps {
   label?: string;
-  'aria-label'?: string;
+  'aria-label'?: string | undefined;
   description?: ReactNode;
   options: readonly SelectOption[];
   selected: string | null;
   onChange: (id: string) => void;
-  placeholder?: string;
+  placeholder?: string | undefined;
   onBand?: boolean;
-  isDisabled?: boolean;
+  isDisabled?: boolean | undefined;
   className?: string;
-  /** F-833: what the shown value's words are (src/shared/word-budget.ts): `data` for a case, a run or a field. */
+  /** What the shown value's words are (src/shared/word-budget.ts): `data` for a case, a run or a field. */
   valueWords?: 'data' | 'chrome';
 }
 
 export function Select({ label, description, options, selected, onChange, placeholder, onBand, isDisabled, className, valueWords, ...aria }: SelectProps) {
   return (
     <AriaSelect
-      aria-label={aria['aria-label']}
+      {...(aria['aria-label'] === undefined ? {} : { 'aria-label': aria['aria-label'] })}
       className={cx('ui-field', 'ui-select', onBand && 'ui-select--band', className)}
       value={selected}
       onChange={(k: Key | null) => {
         if (k !== null) onChange(String(k));
       }}
-      placeholder={placeholder}
-      isDisabled={isDisabled}
+      {...(placeholder === undefined ? {} : { placeholder })}
+      isDisabled={isDisabled ?? false}
       disabledKeys={options.filter((o) => o.isDisabled).map((o) => o.id)}
     >
       {label && <Label className="ui-label">{label}</Label>}

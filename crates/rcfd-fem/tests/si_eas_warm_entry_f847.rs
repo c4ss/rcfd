@@ -6,8 +6,10 @@
 //! calls (DB, compared across two copies). The helpers are copies of those of `si_eas.rs`, `si_eas_hg.rs` and
 //! `si_eas_warm_default_f846.rs` (existing tests are not edited).
 
+mod common;
+use common::{boundary_nodes, element_coords, rebuild, with_formulation};
 use rcfd_core::vec3::Vec3;
-use rcfd_fem::builders::{hex_box, BOX_FACES};
+use rcfd_fem::builders::hex_box;
 use rcfd_fem::constraint::Prescribed;
 use rcfd_fem::element::ElementState;
 use rcfd_fem::material::{HyperelasticEnergy, Matrix6, PointContext};
@@ -22,8 +24,7 @@ use rcfd_fem::nonlinear::{
     hex8_force_and_tangent_at, hex8_internal_force_at, hex8_second_piola_kirchhoff, solve, NewtonOptions,
 };
 use rcfd_fem::transient::{LoadHistory, LoadTable};
-use rcfd_fem::{BlockProperty, Constraint, FemError, Material, SolidFormulation, SolidMesh, SolidModel};
-use std::collections::BTreeSet;
+use rcfd_fem::{Constraint, FemError, Material, SolidFormulation, SolidMesh, SolidModel};
 
 const INC: SolidFormulation = SolidFormulation::Incompatible;
 /// The nine modes of an Incompatible Hex8.
@@ -168,36 +169,6 @@ fn steel(nu: f64) -> Material {
     Material::isotropic_elastic(E_MOD, nu, 7850.0, 1.2e-5).unwrap()
 }
 
-fn rebuild(mesh: &SolidMesh, nodes: Vec<Vec3>) -> SolidMesh {
-    let mut out = SolidMesh::new(nodes).unwrap();
-    for b in mesh.blocks() {
-        out.add_block(b.kind(), b.connectivity().to_vec()).unwrap();
-    }
-    for name in mesh.node_set_names() {
-        out.add_node_set(name, mesh.node_set(name).unwrap().to_vec()).unwrap();
-    }
-    for name in mesh.element_set_names() {
-        out.add_element_set(name, mesh.element_set(name).unwrap().to_vec())
-            .unwrap();
-    }
-    for name in mesh.surface_set_names() {
-        out.add_surface_set(name, mesh.surface_set(name).unwrap().to_vec())
-            .unwrap();
-    }
-    out
-}
-
-fn with_formulation(mut mesh: SolidMesh, f: SolidFormulation) -> SolidMesh {
-    if f != SolidFormulation::Full {
-        mesh.set_block_property(0, BlockProperty::solid(f)).unwrap();
-    }
-    mesh
-}
-
-fn element_coords(mesh: &SolidMesh, e: usize) -> Vec<Vec3> {
-    mesh.element_nodes(e).iter().map(|&n| mesh.nodes()[n]).collect()
-}
-
 fn element_u(model: &SolidModel, u: &[f64], e: usize) -> Vec<f64> {
     let dofs = model.dof_map();
     model
@@ -288,14 +259,6 @@ fn linear_field(x: Vec3, g: &[[f64; 3]; 3]) -> Vec3 {
         }
     }
     u
-}
-
-fn boundary_nodes(mesh: &SolidMesh) -> BTreeSet<usize> {
-    let mut s = BTreeSet::new();
-    for f in BOX_FACES {
-        s.extend(mesh.node_set(f).unwrap().iter().copied());
-    }
-    s
 }
 
 fn patch_mesh(amp: f64, tag: u64) -> SolidMesh {

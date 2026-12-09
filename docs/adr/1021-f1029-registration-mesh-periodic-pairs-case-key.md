@@ -7,7 +7,7 @@ commit: main with the done F-1091 and F-1097 branches merged locally, the fixed 
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1029-periodic-pairs-case-key.md` ([the brief](briefs/f1029-periodic-pairs-case-key.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f1029-periodic-pairs-case-key`,
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f1029-periodic-pairs-case-key`,
 based on e772fb1f. Scratch folder `E:/projects/cfd/w49i-work/f1029-periodic-pairs-case-key-scratch`, with
 `CARGO_TARGET_DIR` its `target`, `CARGO_BUILD_JOBS=8`, and `TMP` and `TEMP` its folder `tmp`.
 

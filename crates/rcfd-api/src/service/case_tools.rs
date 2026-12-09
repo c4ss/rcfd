@@ -57,7 +57,7 @@ impl Service {
         let f = facts::case_facts(&case, InText::NotDefault, Some(self.cfg.max_cells as u64)).map_err(facts_error)?;
         let mut out = f.to_json();
         out["run_time"] = facts::plan_json(&case_name(&s), &f, &rt);
-        out["memory"] = facts::memory_json(f.cells, &rcfd_runner::runner::Config::default(), "runner_defaults");
+        out["memory"] = facts::memory_json(f.cells, &facts::Budgets::default(), "runner_defaults");
         Ok(out)
     }
 
@@ -91,11 +91,7 @@ impl Service {
             return Err(RpcError::new(code::BAD_STATE, "stop the run before changing settings"));
         }
         let mut out = r.to_json();
-        out["memory_after"] = facts::memory_json(
-            r.cells_after,
-            &rcfd_runner::runner::Config::default(),
-            "runner_defaults",
-        );
+        out["memory_after"] = facts::memory_json(r.cells_after, &facts::Budgets::default(), "runner_defaults");
         out["over_limit"] = json!((r.cells_after > self.cfg.max_cells as u64).then_some(self.cfg.max_cells));
         if apply {
             // ADR 0736 P2: each count is set with its value as read (`base_value`), so a writer that changed one in

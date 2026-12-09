@@ -1,6 +1,6 @@
-// The arrays the field viewport draws (F-808, src/renderer/field/surface.ts), on a box surface built here the way
+// The arrays the field viewport draws, on a box surface built here the way
 // `data.surface` builds one (each boundary quadrilateral a fan of two triangles, its owner cell per triangle): every
-// corner carries its owner cell's stored value unchanged (G3), the range is that of the shown values, and the mesh grid
+// corner carries its owner cell's stored value unchanged, the range is that of the shown values, and the mesh grid
 // is exactly the edges of the boundary faces (no fan diagonal, every face edge once).
 import { expect, test } from '@playwright/test';
 import { benchSoup, bounds, cornerPositions, cornerScalars, gridEdges, shownRange } from '../../src/renderer/field/surface.js';

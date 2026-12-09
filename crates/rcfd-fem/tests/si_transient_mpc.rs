@@ -1,6 +1,8 @@
 //! F-490 (ADR 0393): the transient integrator on the transformation path (elastic supports, rigid sets) and with prescribed
 //! motion histories. Checks B1 to B4, R1, R2, X1 to X7, D1, Q1, Q2 and the negative controls N1 to N3 of the registration.
 
+mod common;
+use common::{dot, mv, refused_with};
 use rcfd_fem::assemble::stiffness;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::constraint::Prescribed;
@@ -9,7 +11,7 @@ use rcfd_fem::modal::{modal_analysis, ModalOptions};
 use rcfd_fem::transient::{
     Integrator, LoadHistory, LoadTable, Method, MotionHistory, Rayleigh, TransientOptions, TransientState,
 };
-use rcfd_fem::{Constraint, ElasticSupport, FemError, LinearTerm, Material, SolidModel};
+use rcfd_fem::{Constraint, ElasticSupport, LinearTerm, Material, SolidModel};
 use rcfd_linalg::CsrMatrix;
 use std::f64::consts::PI;
 
@@ -18,16 +20,6 @@ const RHO: f64 = 7850.0;
 
 /// The digest of the three ADR 0389 runs of D1, recorded from the unchanged library (ADR 0393 amendment 1).
 const REF_DIGEST: u64 = 0xabb6_faeb_ad69_662b;
-
-fn mv(m: &CsrMatrix, x: &[f64]) -> Vec<f64> {
-    let mut y = vec![0.0; m.n];
-    m.matvec(x, &mut y);
-    y
-}
-
-fn dot(a: &[f64], b: &[f64]) -> f64 {
-    a.iter().zip(b).map(|(x, y)| x * y).sum()
-}
 
 /// FNV-1a 64.
 struct Digest(u64);
@@ -74,8 +66,8 @@ fn bar() -> Bar {
     let model = bar_b();
     let modal = modal_analysis(&model, &ModalOptions::new(2)).unwrap();
     let phi = modal.modes[0].clone();
-    let k = stiffness(&model).unwrap();
-    let m = consistent(&model).unwrap();
+    let k = stiffness(&model, None).unwrap();
+    let m = consistent(&model, None).unwrap();
     let omega = (dot(&phi, &mv(&k, &phi)) / dot(&phi, &mv(&m, &phi))).sqrt();
     Bar {
         period: 2.0 * PI / omega,
@@ -198,20 +190,6 @@ impl Checks {
     }
 }
 
-fn key_of(e: &FemError) -> Option<&'static str> {
-    match e {
-        FemError::InvalidValue { key, .. } | FemError::FieldLength { key, .. } => Some(key),
-        _ => None,
-    }
-}
-
-fn refused_with<T>(r: rcfd_fem::Result<T>, key: &str) -> (bool, String) {
-    match r {
-        Ok(_) => (false, "accepted".to_string()),
-        Err(e) => (key_of(&e) == Some(key), format!("{e}")),
-    }
-}
-
 fn inf_norm(x: &[f64]) -> f64 {
     x.iter().fold(0.0, |m, v| m.max(v.abs()))
 }
@@ -284,7 +262,7 @@ fn b1_to_b4_n3_spring_bar_free_vibration() {
     let phi = modal.modes[0].clone();
     let omega = modal.eigenvalues[0].sqrt();
     let period = 2.0 * PI / omega;
-    let m = consistent(&model).unwrap();
+    let m = consistent(&model, None).unwrap();
     let mp = mv(&m, &phi);
     println!("KB: omega_1 = {omega:.9e} rad/s, f_1 = {:.6} Hz", modal.frequencies[0]);
     let mut ch = Checks::new();
@@ -583,7 +561,7 @@ fn x6_x7_start_residual_save_restore_threads() {
     let dt = it.time_step();
     let s2 = (table.value(dt).unwrap() - 2.0 * table.value(0.0).unwrap() + table.value(-dt).unwrap()) / (dt * dt);
     let tr = it.transformation().unwrap();
-    let m = consistent(&x.model).unwrap();
+    let m = consistent(&x.model, None).unwrap();
     let mut g = vec![0.0; tr.n_mesh()];
     for &nd in &x.moved {
         g[x.model.dof_map().equation(nd, 0).unwrap()] = Y_AMP;

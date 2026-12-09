@@ -6,7 +6,7 @@ beforehand is arithmetic 1. Results go in the addenda at the end; nothing above 
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1014-arrhenius-creep-key.md` ([the brief](briefs/f1014-arrhenius-creep-key.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f1014-arrhenius-creep-key`, at
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f1014-arrhenius-creep-key`, at
 the brief's commit 024216e7 (equal to `origin/main` when this was written). Scratch folder
 `E:/projects/cfd/w49i-work/f1014-arrhenius-creep-key-scratch`. The library it reads is that of F-581
 ([ADR 0558](0558-f581-registration-arrhenius-temperature-factor-for-creep-on-the-time-stepping-driver.md), run again

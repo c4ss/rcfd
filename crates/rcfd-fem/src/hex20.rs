@@ -1,12 +1,12 @@
 //! Quadratic hexahedron (Hex20): shape functions, the 3 x 3 x 3 rule, its 8-node faces, stiffness, mass and the
-//! quadratic upgrade of a hexahedron box. Declared by ADR 0291; filled by ADR 0292.
+//! quadratic upgrade of a hexahedron box.
 //!
-//! Node order (ADR 0292 D1, the order of VTK type 25): corners 0 to 7 as Hex8 on `[-1, 1]^3`, then the mid-edge node `8 + k`
-//! on edge `k` of (0,1), (1,2), (2,3), (3,0), (4,5), (5,6), (6,7), (7,4), (0,4), (1,5), (2,6), (3,7). The functions are the
-//! serendipity family (Zienkiewicz and Taylor, The Finite Element Method, vol. 1; derived in ADR 0292 D2): at a corner
-//! `(1 + xi xi_a)(1 + eta eta_a)(1 + zeta zeta_a)(xi xi_a + eta eta_a + zeta zeta_a - 2) / 8`, at a mid-edge node with
-//! `xi_a = 0` `(1 - xi^2)(1 + eta eta_a)(1 + zeta zeta_a) / 4` and its permutations. Stiffness and mass use the 3 x 3 x 3
-//! Gauss rule (D3); the stress recovery fits the 27 triquadratic monomials to the 27 points (D4).
+//! Node order (the order of VTK type 25): corners 0 to 7 as Hex8 on `[-1, 1]^3`, then the mid-edge node `8 + k` on edge
+//! `k` of (0,1), (1,2), (2,3), (3,0), (4,5), (5,6), (6,7), (7,4), (0,4), (1,5), (2,6), (3,7). The functions are the
+//! serendipity family (Zienkiewicz and Taylor, The Finite Element Method, vol. 1; derived): at a corner `(1 + xi
+//! xi_a)(1 + eta eta_a)(1 + zeta zeta_a)(xi xi_a + eta eta_a + zeta zeta_a - 2) / 8`, at a mid-edge node with `xi_a =
+//! 0` `(1 - xi^2)(1 + eta eta_a)(1 + zeta zeta_a) / 4` and its permutations. Stiffness and mass use the 3 x 3 x 3 Gauss
+//! rule; the stress recovery fits the 27 triquadratic monomials to the 27 points.
 //!
 //! Faces have 8 nodes (corners, then the mid-edge nodes of the face edges in order). Their consistent loads are given here
 //! as per-node forces ([`pressure_loads`], [`traction_loads`], [`traction_field_loads`]) for
@@ -15,27 +15,14 @@
 //! mesh of Hex8 into Hex20 with one node per edge (D6).
 
 use crate::builders::MidEdgeNode;
-use crate::element::{Element, ElementMatrix};
+use crate::error::invalid;
+use crate::error::OrBroken;
 use crate::error::{FemError, Result, SetKind};
 use crate::loads::NodalForceAt;
 use crate::mesh::{ElementKind, SolidMesh};
-use crate::quadrature::{self, QuadratureRule};
+use crate::quadrature;
 use rcfd_core::vec3::{cross, norm, Vec3};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-
-/// The work package that adds Hex20; `None` once it has landed.
-pub const PENDING: Option<&'static str> = None;
-
-/// The 20-node serendipity hexahedron, fully integrated (3 x 3 x 3 Gauss).
-#[derive(Debug, Clone, Copy, Default)]
-pub struct Hex20;
-
-static ELEMENT: Hex20 = Hex20;
-
-/// The element of the kind.
-pub fn element() -> &'static dyn Element {
-    &ELEMENT
-}
 
 const REF: [[f64; 3]; 20] = [
     [-1.0, -1.0, -1.0],
@@ -138,8 +125,8 @@ pub fn shape_gradients(xi: [f64; 3]) -> Vec<[f64; 3]> {
         .collect()
 }
 
-/// The fitted polynomial space of the stress recovery at `xi`: the 27 monomials `xi^i eta^j zeta^k`, `i, j, k <= 2`, with
-/// `i` fastest (ADR 0292 D4). Unisolvent on the 3 x 3 x 3 Gauss points.
+/// The fitted polynomial space of the stress recovery at `xi`: the 27 monomials `xi^i eta^j zeta^k`, `i, j, k <= 2`,
+/// with `i` fastest. Unisolvent on the 3 x 3 x 3 Gauss points.
 pub fn fit_basis(xi: [f64; 3]) -> Vec<f64> {
     let p = |t: f64| [1.0, t, t * t];
     let (px, py, pz) = (p(xi[0]), p(xi[1]), p(xi[2]));
@@ -154,8 +141,8 @@ pub fn fit_basis(xi: [f64; 3]) -> Vec<f64> {
     v
 }
 
-/// The volume of an element, `sum_q w_q det J(xi_q)` over the 3 x 3 x 3 rule: exact for every Hex20 geometry (`det J` has
-/// degree <= 5 per direction; ADR 0292 D3).
+/// The volume of an element, `sum_q w_q det J(xi_q)` over the 3 x 3 x 3 rule: exact for every Hex20 geometry (`det J`
+/// has degree <= 5 per direction).
 pub fn volume(jacobian_at: &dyn Fn([f64; 3]) -> f64) -> f64 {
     let rule = quadrature::gauss_3();
     rule.points()
@@ -163,27 +150,6 @@ pub fn volume(jacobian_at: &dyn Fn([f64; 3]) -> f64) -> f64 {
         .zip(rule.weights())
         .map(|(&xi, &w)| w * jacobian_at(xi))
         .sum()
-}
-
-impl Element for Hex20 {
-    fn kind(&self) -> ElementKind {
-        ElementKind::Hex20
-    }
-    fn shape_functions(&self, xi: [f64; 3]) -> Vec<f64> {
-        shape_functions(xi)
-    }
-    fn shape_derivatives(&self, xi: [f64; 3]) -> Vec<[f64; 3]> {
-        shape_gradients(xi)
-    }
-    fn stiffness_rule(&self) -> &'static QuadratureRule {
-        quadrature::gauss_3()
-    }
-    fn mass_rule(&self) -> &'static QuadratureRule {
-        quadrature::gauss_3()
-    }
-    fn geometric_stiffness(&self, coords: &[Vec3], stress: &[[f64; 6]]) -> Result<ElementMatrix> {
-        crate::geometric::element_geometric_stiffness(self, coords, stress)
-    }
 }
 
 // ------------------------------------------------------------------------------------------------------------------ faces
@@ -247,10 +213,7 @@ fn face_coords(coords: &[Vec3]) -> Result<()> {
         });
     }
     if coords.iter().flatten().any(|c| !c.is_finite()) {
-        return Err(FemError::InvalidValue {
-            key: "face coordinates",
-            reason: format!("{coords:?} is not finite"),
-        });
+        return Err(invalid("face coordinates", format!("{coords:?} is not finite")));
     }
     Ok(())
 }
@@ -278,10 +241,7 @@ where
         }
         let tq = t(xq, cross(xu, xv));
         if tq.iter().any(|c| !c.is_finite()) {
-            return Err(FemError::InvalidValue {
-                key: "face load",
-                reason: format!("{tq:?} at {xq:?} is not finite"),
-            });
+            return Err(invalid("face load", format!("{tq:?} at {xq:?} is not finite")));
         }
         for (fa, na) in fe.iter_mut().zip(&n) {
             for i in 0..3 {
@@ -346,10 +306,7 @@ fn finite(key: &'static str, v: &[f64]) -> Result<()> {
     if v.iter().all(|c| c.is_finite()) {
         Ok(())
     } else {
-        Err(FemError::InvalidValue {
-            key,
-            reason: format!("{v:?} is not finite"),
-        })
+        Err(invalid(key, format!("{v:?} is not finite")))
     }
 }
 
@@ -388,12 +345,12 @@ pub fn upgrade_to_hex20(mesh: &SolidMesh) -> Result<(SolidMesh, Vec<MidEdgeNode>
     upgrade_to_hex20_mapped(mesh, |x| x)
 }
 
-/// Upgrades a mesh of Hex8 to Hex20 (ADR 0292 D6): one new node per edge, numbered after the existing nodes in the order of
-/// first appearance (element order, then local edge order). The input positions are parameters: every output node is
-/// `map(p)`, the corners `map(p_a)` and the mid-edge node of an edge `map(0.5 (p_a + p_b))`, so that a curved map puts the
-/// mid-edge nodes on the curved edges. Elements keep their numbers, element and surface sets their members; a node set
-/// gains the mid-edge node of each edge whose two ends it contains. A block of another kind and a non-finite mapped node
-/// are refused.
+/// Upgrades a mesh of Hex8 to Hex20: one new node per edge, numbered after the existing nodes in the order of first
+/// appearance (element order, then local edge order). The input positions are parameters: every output node is
+/// `map(p)`, the corners `map(p_a)` and the mid-edge node of an edge `map(0.5 (p_a + p_b))`, so that a curved map puts
+/// the mid-edge nodes on the curved edges. Elements keep their numbers, element and surface sets their members; a node
+/// set gains the mid-edge node of each edge whose two ends it contains. A block of another kind and a non-finite mapped
+/// node are refused.
 pub fn upgrade_to_hex20_mapped<F>(mesh: &SolidMesh, map: F) -> Result<(SolidMesh, Vec<MidEdgeNode>)>
 where
     F: Fn(Vec3) -> Vec3,
@@ -442,10 +399,10 @@ where
     }
     for (i, p) in nodes.iter().enumerate() {
         if p.iter().any(|c| !c.is_finite()) {
-            return Err(FemError::InvalidValue {
-                key: "mapped node",
-                reason: format!("node {i} maps to {p:?}, which is not finite"),
-            });
+            return Err(invalid(
+                "mapped node",
+                format!("node {i} maps to {p:?}, which is not finite"),
+            ));
         }
     }
     let mut out = SolidMesh::new(nodes)?;
@@ -453,7 +410,7 @@ where
         out.add_block(ElementKind::Hex20, conn20)?;
     }
     for name in mesh.node_set_names() {
-        let set = mesh.node_set(name).expect("listed");
+        let set = mesh.node_set(name).or_broken("listed")?;
         let members: BTreeSet<usize> = set.iter().copied().collect();
         let mut v = set.to_vec();
         v.extend(
@@ -464,10 +421,10 @@ where
         out.add_node_set(name, v)?;
     }
     for name in mesh.element_set_names() {
-        out.add_element_set(name, mesh.element_set(name).expect("listed").to_vec())?;
+        out.add_element_set(name, mesh.element_set(name).or_broken("listed")?.to_vec())?;
     }
     for name in mesh.surface_set_names() {
-        out.add_surface_set(name, mesh.surface_set(name).expect("listed").to_vec())?;
+        out.add_surface_set(name, mesh.surface_set(name).or_broken("listed")?.to_vec())?;
     }
     Ok((out, mids))
 }

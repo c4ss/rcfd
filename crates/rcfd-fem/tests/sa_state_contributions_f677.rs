@@ -584,7 +584,7 @@ fn tube_harmonic_about_the_pressurised_state() {
     }
     let [hs_a, hs_b, hz_a, hz_b, h0_a, h0_b, hl_a, hl_b, hn_a] =
         [hs_a, hs_b, hz_a, hz_b, h0_a, h0_b, hl_a, hl_b, hn_a].map(|r| r.unwrap());
-    let mass = dense(&consistent(&tube).unwrap());
+    let mass = dense(&consistent(&tube, None).unwrap());
     let st = State {
         model: &tube,
         u: u.clone(),

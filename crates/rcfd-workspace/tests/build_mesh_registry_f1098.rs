@@ -11,7 +11,7 @@ use rcfd_io::cases::{CaseDef, Registry};
 use rcfd_io::native_mesh::{mesh_differences, read_file};
 use rcfd_mesh::gen::{self, Grading, StepSpec};
 use rcfd_mesh::Mesh;
-use rcfd_project::Project;
+use rcfd_workspace::project::Project;
 use rcfd_workspace::{RpcError, Workspace};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;

@@ -4,7 +4,7 @@ REGISTERED 2026-11-29, written before any code of F-1000 under this ADR and befo
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1000-kk3-trace-under-load.md` ([the brief](briefs/f1000-kk3-trace-under-load.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 5. It is a follow-up of a miss registered
+`docs/process/agent-rules.md` (the rules), version 5. It is a follow-up of a miss registered
 under F-1000 by rule 13, after [ADR 0851](0851-f1000-registration-kk3-whole-run-trace.md), whose question the lead
 answered with option (a) on the maintainer's standing instruction of 2026-11-26. Branch `f1000-kk3-trace-under-load`,
 made by the lead at the brief's commit 5c543260. Scratch folder `E:/projects/cfd/w49i-work/f1000-kk3-trace-under-load-scratch`.

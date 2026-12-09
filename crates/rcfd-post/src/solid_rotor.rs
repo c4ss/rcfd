@@ -52,6 +52,11 @@ fn c64(v: rotordyn::C64) -> C64 {
 /// with a bearing at the same position), the disc `(mass, it, ip)` at the centre, the isotropic bearings `(k, c)`, shaft
 /// elements of `shaft` between consecutive stations. Refuses a rotor that `rotordyn` refuses (`"rotor"`), a bearing with a
 /// hysteretic loss factor (`"eta"`) and the shaft's refusals.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
+#[allow(clippy::expect_used, clippy::float_cmp, clippy::missing_panics_doc)] // exact comparisons of input values are deliberate; the expect holds by construction; the invariant holds by construction
 pub fn flexible_from_rigid(rotor: &rotordyn::Rotor, shaft: &Shaft) -> Result<RotorModel> {
     rotor.validate().map_err(|e| invalid("rotor", e))?;
     for (j, b) in rotor.bearings.iter().enumerate() {
@@ -66,7 +71,7 @@ pub fn flexible_from_rigid(rotor: &rotordyn::Rotor, shaft: &Shaft) -> Result<Rot
         }
     }
     let mut z = vec![rotor.bearings[0].z, rotor.bearings[1].z, 0.0];
-    z.sort_by(|a, b| a.total_cmp(b));
+    z.sort_by(f64::total_cmp);
     z.dedup();
     let at = |v: f64| z.iter().position(|w| *w == v).expect("a station");
     let mut model = RotorModel::new(z.clone())?;
@@ -87,6 +92,7 @@ pub fn flexible_from_rigid(rotor: &rotordyn::Rotor, shaft: &Shaft) -> Result<Rot
     Ok(model)
 }
 
+#[allow(clippy::float_cmp)] // exact comparisons of input values are deliberate
 fn isotropic(m: &[[f64; 2]; 2]) -> Option<f64> {
     (m[0][0] == m[1][1] && m[0][1] == 0.0 && m[1][0] == 0.0).then_some(m[0][0])
 }
@@ -95,6 +101,10 @@ fn isotropic(m: &[[f64; 2]; 2]) -> Option<f64> {
 /// shaft elements (each element a rigid uniform rod with rotary inertia), the two bearings with positions from the centre.
 /// Refuses a model without exactly two bearings, or with a bearing that is not isotropic (`"bearing"`), and a rotor `rotordyn`
 /// refuses (`"rotor"`).
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn rigid_from_flexible(model: &RotorModel) -> Result<rotordyn::Rotor> {
     let z = model.stations();
     let mut mass = 0.0;
@@ -175,6 +185,7 @@ pub fn rigid_from_flexible(model: &RotorModel) -> Result<rotordyn::Rotor> {
 
 /// The station phasors `[F_x, F_y, M_x, M_y]` of a `rotordyn` harmonic load (the axial force and the torque are not part of the
 /// lateral model).
+#[must_use]
 pub fn nodal_load(load: &HarmonicLoad) -> [C64; 4] {
     [
         c64(load.force[0]),
@@ -187,8 +198,12 @@ pub fn nodal_load(load: &HarmonicLoad) -> [C64; 4] {
 /// A rigid disc from the consistent mass of a solid part (ADR 0476 D10; the mass properties of ADR 0284). Refuses a centre of
 /// mass off the `z` axis by more than [`AXISYMMETRY_TOLERANCE`] of the part's size (`"centre"`) and inertias that are not
 /// axisymmetric within that tolerance of `I_xx + I_yy` (`"inertia"`).
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn disc_from_solid(model: &SolidModel) -> Result<SolidDisc> {
-    let m = consistent(model)?;
+    let m = consistent(model, None)?;
     let p = mass_properties(model, &m)?;
     let nodes = model.mesh().nodes();
     let mut lo = [f64::INFINITY; 3];

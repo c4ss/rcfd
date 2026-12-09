@@ -1,4 +1,4 @@
-/* The provenance inspector (F-828). At rest a number keeps the look of the text around it (G22, The Quiet Rule): the
+/* The provenance inspector. At rest a number keeps the look of the text around it (G22, The Quiet Rule): the
    trigger takes the font, size, weight and colour it sits in, with no border, fill or padding. Hover and focus add only
    a dotted ink underline (focus keeps the product's orange outline). The popover is DESIGN.md's one lifted surface:
    white, a 1px ink edge and the popover lift (.ui-popover), square. Tokens only, no colour literal. */

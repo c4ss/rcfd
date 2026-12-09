@@ -10,18 +10,15 @@ use rcfd_fv::vof::{indicator_fraction, VofSettings, VofSolver};
 use rcfd_fv::{FixedValue, FvGeometry, ScalarField, VectorField};
 use rcfd_mesh::gen::box_2d;
 use std::sync::Arc;
-
-const A: f64 = 0.05715;
-const G: f64 = 9.81;
-const NX: usize = 120;
-const NY: usize = 40;
+mod vof_common;
+use vof_common::*;
 
 fn dam(amg: bool) -> VofSolver {
     let mesh = Arc::new(box_2d(NX, NY, 12.0 * A, 4.0 * A, false, false).unwrap());
     let geom = Arc::new(FvGeometry::new(mesh).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
     for p in ["xmin", "xmax", "ymin", "ymax"] {
-        u.set_bc(&geom, p, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, p, FixedValue::vector([0.0; 3])).unwrap();
     }
     let p_rgh = ScalarField::uniform("p_rgh", &geom, 0.0);
     let mut alpha = ScalarField::uniform("alpha", &geom, 0.0);
@@ -31,21 +28,6 @@ fn dam(amg: bool) -> VofSolver {
     s.n_correctors = 3;
     s.amg_pressure = amg;
     VofSolver::new(geom, u, p_rgh, alpha, s).unwrap()
-}
-
-fn front(s: &VofSolver) -> f64 {
-    let dx = 12.0 * A / NX as f64;
-    let a = &s.transport.alpha.values;
-    let mut i = NX - 1;
-    while i > 0 && a[i] <= 0.5 {
-        i -= 1;
-    }
-    let xc = (i as f64 + 0.5) * dx;
-    if i + 1 < NX && a[i] > a[i + 1] {
-        xc + dx * (a[i] - 0.5) / (a[i] - a[i + 1])
-    } else {
-        xc
-    }
 }
 
 struct Run {

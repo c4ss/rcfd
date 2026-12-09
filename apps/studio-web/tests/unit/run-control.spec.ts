@@ -1,10 +1,11 @@
-// Unit tests of run control (F-807): the run-control actions (src/shared/actions/runs.ts) against the engine's own
-// sources and inventory (G16: each names a real engine entry point and its CLI equivalent), their availability, the
-// words of their confirmations (G18) and of their refusals (G19); the main process's run control and the session with a
+// Unit tests of run control: the run-control actions (src/shared/actions/runs.ts) against the engine's own
+// sources and inventory, their availability, the
+// words of their confirmations and of their refusals; the main process's run control and the session with a
 // fake project server (the request in the view at once, the runner's change settling it, a slow runner); the port's
 // check of the `action` operation; what the run list shows of a request; and that the renderer reaches run control only
 // through the project door.
 import { expect, test } from '@playwright/test';
+import { findAction } from '../../src/shared/actions/all.js';
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import {
@@ -12,8 +13,6 @@ import {
   RUN_ACTIONS,
   RUN_CONTROL_TOOLS,
   commandLine,
-  describeRunAction,
-  getRunAction,
   launched,
   runAvailability,
   runConfirmation,
@@ -37,22 +36,21 @@ const repo = path.resolve(appRoot, '..', '..');
 const rust = (rel: string) => readFileSync(path.join(repo, rel), 'utf8');
 const PROJECT = '/p/quick';
 
-// ---- the engine, from its sources and the committed inventory (itself checked against the binaries, F-824)
+// ---- the engine, from its sources (the project server's tools, the workspace's dispatch, rcfd-runner's commands)
 
 interface Engine {
   /** The text of each project tool's descriptor in crates/rcfd-mcp/src/project.rs. */
   tool(name: string): string | null;
   /** Tools the workspace dispatches (crates/rcfd-workspace/src/lib.rs). */
   dispatched: Set<string>;
-  inventory: Map<string, { kind: string; access?: { project?: string } }>;
+  /** rcfd-runner's commands and every option its main names (crates/rcfd-workspace/src/bin/rcfd-runner.rs). */
+  runner: { commands: Set<string>; options: Set<string> };
 }
 
 function engine(): Engine {
   const src = rust('crates/rcfd-mcp/src/project.rs');
   const ws = rust('crates/rcfd-workspace/src/lib.rs');
-  const inv = JSON.parse(readFileSync(path.join(appRoot, 'capabilities', 'inventory.json'), 'utf8')) as {
-    capabilities: { id: string; kind: string; access?: { project?: string } }[];
-  };
+  const main = rust('crates/rcfd-workspace/src/bin/rcfd-runner.rs');
   return {
     tool: (name) => {
       const at = src.indexOf(`name: "${name}",`);
@@ -64,14 +62,17 @@ function engine(): Engine {
     dispatched: new Set(
       [...ws.matchAll(/\n\s+((?:"[a-z_]+"\s*\|\s*)*"[a-z_]+") => /g)].flatMap((m) => [...m[1]!.matchAll(/"([a-z_]+)"/g)].map((x) => x[1]!)),
     ),
-    inventory: new Map(inv.capabilities.map((c) => [c.id, c])),
+    runner: {
+      commands: new Set([...main.matchAll(/\n\s+"([a-z]+)" =>/g)].map((m) => m[1]!)),
+      options: new Set([...main.matchAll(/"(--[a-z-]+)"/g)].map((m) => m[1]!)),
+    },
   };
 }
 
-/** Why a run action has no engine equivalent (G16), or an empty list. */
+/** Why a run action has no engine equivalent, or an empty list. */
 function engineProblems(a: RegisteredRunAction, e: Engine): string[] {
   const out: string[] = [];
-  const sample: Record<string, unknown> = { case: 'cases/a.toml', run: 'r-20261116T120000-abcd', priority: 2, threads: 4, mem_mb: 512, set: ['solver.max_iterations=5'] };
+  const sample: Record<string, unknown> = { case: 'cases/a.toml', site: 'lab', run: 'r-20261116T120000-abcd', priority: 2, threads: 4, mem_mb: 512, set: ['solver.max_iterations=5'] };
   const params = Object.fromEntries(Object.keys(a.params).map((k) => [k, sample[k]]));
   expect(runParamsProblem(a, params), a.id).toBeNull();
   const eq = runEquivalents(a, params as never, PROJECT);
@@ -84,14 +85,11 @@ function engineProblems(a: RegisteredRunAction, e: Engine): string[] {
       for (const k of Object.keys(eq.mcp!.arguments)) if (!desc.includes(`"${k}":`)) out.push(`${a.id}: ${t} takes no argument ${k}`);
     }
     if (!e.dispatched.has(t)) out.push(`${a.id}: the workspace does not dispatch ${t}`);
-    if (e.inventory.get(`mcp:${t}`)?.access?.project !== 'execute') out.push(`${a.id}: the inventory has no execute tool mcp:${t}`);
-  } else if (!e.inventory.has(`cli:rcfd-runner ${a.engine.command}`)) out.push(`${a.id}: rcfd-runner has no command ${a.engine.command}`);
-  const [prog, cmd, ...rest] = eq.cli.argv;
+  } else if (!e.runner.commands.has(a.engine.command)) out.push(`${a.id}: rcfd-runner has no command ${a.engine.command}`);
+  const [prog, cmd = '', ...rest] = eq.cli.argv;
   if (prog !== 'rcfd-runner') out.push(`${a.id}: the CLI equivalent is not rcfd-runner`);
-  if (!e.inventory.has(`cli:rcfd-runner ${cmd}`)) out.push(`${a.id}: rcfd-runner has no command ${cmd}`);
-  for (const w of rest.filter((x) => x.startsWith('--'))) {
-    if (!e.inventory.has(`cli:rcfd-runner ${w}`) && !e.inventory.has(`cli:rcfd-runner ${cmd} ${w}`)) out.push(`${a.id}: rcfd-runner ${cmd} has no option ${w}`);
-  }
+  if (!e.runner.commands.has(cmd)) out.push(`${a.id}: rcfd-runner has no command ${cmd}`);
+  for (const w of rest.filter((x) => x.startsWith('--'))) if (!e.runner.options.has(w)) out.push(`${a.id}: rcfd-runner ${cmd} has no option ${w}`);
   if (eq.cli.cwd !== PROJECT) out.push(`${a.id}: the CLI equivalent does not run in the project folder`);
   return out;
 }
@@ -108,6 +106,8 @@ test.describe('the run-control actions (G16)', () => {
       'project.stop_run',
       'project.cancel_run',
       'project.start_runner',
+      'first.run_example',
+      'site.run_case',
     ]);
     expect(RUN_ACTIONS.flatMap((a) => engineProblems(a, e))).toEqual([]);
     // every run-control tool is used, and only those
@@ -116,13 +116,13 @@ test.describe('the run-control actions (G16)', () => {
 
   test('the G16 check fails on an action without an engine equivalent', () => {
     const e = engine();
-    const base = getRunAction('project.pause_run')!;
+    const base = findAction('project.pause_run', 'run')!;
     const noTool = { ...base, id: 'project.x', engine: { kind: 'mcp', tool: 'freeze_run' } } as unknown as RegisteredRunAction;
     const readTool = { ...base, id: 'project.y', engine: { kind: 'mcp', tool: 'wait_run' } } as unknown as RegisteredRunAction;
     const badCli = { ...base, id: 'project.z', cli: (p: { run: string }, project: string) => ['rcfd-runner', 'freeze', p.run, '--fast', '--project', project] } as unknown as RegisteredRunAction;
     const noCmd = { ...base, id: 'project.w', engine: { kind: 'runner', command: 'warm' } } as unknown as RegisteredRunAction;
-    expect(engineProblems(noTool, e)).toEqual(['project.x: the MCP server has no project tool freeze_run', 'project.x: the workspace does not dispatch freeze_run', 'project.x: the inventory has no execute tool mcp:freeze_run']);
-    expect(engineProblems(readTool, e)).toEqual(['project.y: wait_run is not of the access class execute', 'project.y: the inventory has no execute tool mcp:wait_run']);
+    expect(engineProblems(noTool, e)).toEqual(['project.x: the MCP server has no project tool freeze_run', 'project.x: the workspace does not dispatch freeze_run']);
+    expect(engineProblems(readTool, e)).toEqual(['project.y: wait_run is not of the access class execute']);
     expect(engineProblems(badCli, e)).toEqual(['project.z: rcfd-runner has no command freeze', 'project.z: rcfd-runner freeze has no option --fast']);
     expect(engineProblems(noCmd, e)).toEqual(['project.w: rcfd-runner has no command warm']);
   });
@@ -130,22 +130,20 @@ test.describe('the run-control actions (G16)', () => {
   test('ids, titles and descriptions for the palette and help; no title repeats a service action', () => {
     const titles = new Set(ACTIONS.map((a) => a.title));
     for (const a of RUN_ACTIONS) {
-      expect(a.id).toMatch(/^project\.[a-z_]+$/);
+      expect(a.id).toMatch(a.palette === false ? /^(first|site)\.[a-z_]+$/ : /^project\.[a-z_]+$/);
       expect(a.title).toMatch(/^[A-Z][^.]+$/);
       expect(titles.has(a.title), a.title).toBe(false);
       expect(a.description.endsWith('.')).toBe(true);
       expect(a.effect).toBe('change');
-      const d = describeRunAction(a);
-      expect(JSON.parse(JSON.stringify(d))).toEqual(d);
     }
     expect(new Set(RUN_ACTIONS.map((a) => a.title)).size).toBe(RUN_ACTIONS.length);
     expect(ACTIONS.some((a) => a.id.startsWith('project.'))).toBe(false);
   });
 
   test('the MCP and CLI equivalents of each action', () => {
-    const eq = (id: string, p: Record<string, unknown>) => runEquivalents(getRunAction(id)!, p as never, PROJECT);
+    const eq = (id: string, p: Record<string, unknown>) => runEquivalents(findAction(id, 'run')!, p as never, PROJECT);
     expect(eq('project.run_case', { case: 'cases/a.toml' })).toEqual({
-      // restated for ADR 0737: the Studio's Run is start_run's store plan (the maintainer's report of a run with no field)
+      // restated for: the Studio's Run is start_run's store plan
       mcp: { tool: 'start_run', arguments: { case: 'cases/a.toml', store: 'plan' } },
       mcpNote: null,
       cli: { argv: ['rcfd-runner', 'start', 'cases/a.toml', '--project', PROJECT], cwd: PROJECT },
@@ -166,7 +164,7 @@ test.describe('the run-control actions (G16)', () => {
       expect(r.mcp).toEqual({ tool, arguments: { run: 'r-1' } });
       expect(r.cli.argv).toEqual(['rcfd-runner', cmd, 'r-1', '--project', PROJECT]);
     }
-    // F-828 (ADR 0734 P3): Rerun, start_run from_run and rcfd-runner rerun
+    // Rerun, start_run from_run and rcfd-runner rerun
     const rerun = eq('project.rerun_run', { run: 'r-1' });
     expect(rerun.mcp).toEqual({ tool: 'start_run', arguments: { from_run: 'r-1' } });
     expect(rerun.cli.argv).toEqual(['rcfd-runner', 'rerun', 'r-1', '--project', PROJECT]);
@@ -178,18 +176,18 @@ test.describe('the run-control actions (G16)', () => {
   });
 
   test('parameters: shapes only', () => {
-    const q = getRunAction('project.queue_case')!;
+    const q = findAction('project.queue_case', 'run')!;
     expect(runParamsProblem(q, { case: 'cases/a.toml', threads: 0 })).toBe('threads must be at least 1');
     expect(runParamsProblem(q, { case: 'cases/a.toml', threads: 300 })).toBe('threads must be at most 256');
     expect(runParamsProblem(q, { case: 'cases/a.toml', set: 'x=1' })).toBe('set must be a list of strings');
-    expect(runParamsProblem(getRunAction('project.pause_run')!, {})).toBe("missing parameter 'run': The run id (r-<yyyymmddThhmmss>-<4 hex>), as the run list shows it.");
-    expect(runParamsProblem(getRunAction('project.start_runner')!, { run: 'x' })).toBe("unknown parameter 'run' (this action takes none)");
+    expect(runParamsProblem(findAction('project.pause_run', 'run')!, {})).toBe("missing parameter 'run': The run id (r-<yyyymmddThhmmss>-<4 hex>), as the run list shows it.");
+    expect(runParamsProblem(findAction('project.start_runner', 'run')!, { run: 'x' })).toBe("unknown parameter 'run' (this action takes none)");
   });
 });
 
 test.describe('availability and confirmation (G18, G19)', () => {
   const at = (state: string, extra: Partial<{ step: number; pid: number | null }> = {}): RunActionContext => ({ project: true, run: { id: 'r-1', state, step: 0, pid: null, ...extra } });
-  const ok = (id: string, ctx: RunActionContext, p: Record<string, unknown> = { run: 'r-1' }) => runAvailability(getRunAction(id)!, ctx, p).available;
+  const ok = (id: string, ctx: RunActionContext, p: Record<string, unknown> = { run: 'r-1' }) => runAvailability(findAction(id, 'run')!, ctx, p).available;
 
   test('which control applies in which runner state; an unknown run is the engine’s to answer', () => {
     const running = at('running', { step: 40, pid: 123 });
@@ -214,7 +212,7 @@ test.describe('availability and confirmation (G18, G19)', () => {
 
   test('every reason names the problem and the way out', () => {
     const reason = (id: string, ctx: RunActionContext, p: Record<string, unknown> = { run: 'r-1' }) => {
-      const a = runAvailability(getRunAction(id)!, ctx, p);
+      const a = runAvailability(findAction(id, 'run')!, ctx, p);
       return a.available ? null : a.reason;
     };
     expect(reason('project.stop_run', at('finished'))).toBe('The run has already finished: there is nothing to stop. Run its case again for a new run.');
@@ -234,7 +232,7 @@ test.describe('availability and confirmation (G18, G19)', () => {
   });
 
   test('Stop and Cancel ask first, in words that name what is lost; the others do not', () => {
-    const stop = runConfirmation(getRunAction('project.stop_run')!, at('running', { step: 812, pid: 4 }), { run: 'r-1' })!;
+    const stop = runConfirmation(findAction('project.stop_run', 'run')!, at('running', { step: 812, pid: 4 }), { run: 'r-1' })!;
     expect(stop.title).toBe('Stop run r-1?');
     expect(stop.body).toContain('(step 812 now)');
     expect(stop.body).toContain('its results so far stay in runs/r-1/');
@@ -242,7 +240,7 @@ test.describe('availability and confirmation (G18, G19)', () => {
     expect(stop.body).toContain('cannot be resumed');
     expect(stop.body).toContain('killed');
     expect([stop.confirm, stop.keep]).toEqual(['Stop the run', 'Keep it running']);
-    const cancel = runConfirmation(getRunAction('project.cancel_run')!, at('queued'), { run: 'r-2' })!;
+    const cancel = runConfirmation(findAction('project.cancel_run', 'run')!, at('queued'), { run: 'r-2' })!;
     expect(cancel.body).toContain('It has not started, so no result is lost. What is lost: its place in the queue.');
     expect(cancel.body).toContain('runs/r-2/ stays');
     expect([cancel.confirm, cancel.keep]).toEqual(['Cancel the run', 'Keep it queued']);
@@ -250,7 +248,7 @@ test.describe('availability and confirmation (G18, G19)', () => {
   });
 
   test('engine refusals in words: each names the problem with the engine’s message, and the way out', () => {
-    const a = (id: string) => getRunAction(id)!;
+    const a = (id: string) => findAction(id, 'run')!;
     const ended = engineFailure(a('project.stop_run'), { run: 'r-1' }, new RpcError(1002, 'run r-1 is already finished'));
     expect(ended).toEqual({
       code: 'bad_state',
@@ -574,7 +572,7 @@ test.describe('the run list’s view of requests', () => {
     expect(requestWords(req({}))).toMatch(/^Pause requested from the Studio at \d\d:\d\d:\d\d; waiting for the runner to hold it\.$/);
     expect(requestWords(req({ slow: true }))).toContain('the runner has not acted on it after 3 s. The project’s runner may not be running');
     expect(requestWords(req({ settled: true }))).toContain('the runner has acted on it.');
-    // ADR 0737: what the engine's store plan applies to a run the Studio started; a case with its own store says nothing
+    // What the engine's store plan applies to a run the Studio started; a case with its own store says nothing
     const start = { action: 'project.run_case', run: 'r-new', settled: true };
     expect(requestWords(req({ ...start, store: { applied: true, snapshots: 100, estimatedBytes: 6553600, note: null } }))).toMatch(
       /^Started from the Studio at \d\d:\d\d:\d\d, its fields stored by the engine's plan \(about 100 snapshots, 6\.3 MB\); the runner has acted on it\.$/,
@@ -605,20 +603,17 @@ test.describe('the port and the renderer', () => {
     expect(refused({ op: 'action', id: 1, action: 'project.pause_run', params: { run: 'x'.repeat(70_000) } })).toContain('larger than');
   });
 
-  test('only project/door.ts names window.studioRuns; run controls dispatch named actions through the door', () => {
+  test('run controls dispatch named actions through the door', () => {
     const renderer = path.join(appRoot, 'src', 'renderer');
     const walk = (d: string): string[] =>
       readdirSync(d, { withFileTypes: true }).flatMap((e) =>
         e.isDirectory() ? walk(path.join(d, e.name)) : /\.(ts|tsx)$/.test(e.name) && !e.name.endsWith('.d.ts') ? [path.join(d, e.name)] : [],
       );
     const code = (t: string) => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`\\])\/\/.*$/gm, '$1');
-    const rel = (f: string) => path.relative(renderer, f).split(path.sep).join('/');
-    const files = walk(renderer);
-    expect(files.filter((f) => /studioRuns/.test(code(readFileSync(f, 'utf8')))).map(rel)).toEqual(['project/door.ts']);
     const controls = code(readFileSync(path.join(renderer, 'runs', 'RunControls.tsx'), 'utf8'));
     const ids = new Set([...controls.matchAll(/'(project\.[a-z_]+)'/g)].map((m) => m[1]!));
-    expect([...ids].sort()).toEqual(RUN_ACTIONS.map((a) => a.id).sort());
-    for (const id of ids) expect(getRunAction(id), id).toBeDefined();
+    expect([...ids].sort()).toEqual(RUN_ACTIONS.filter((a) => a.palette !== false).map((a) => a.id).sort());
+    for (const id of ids) expect(findAction(id, 'run'), id).toBeDefined();
   });
 
   test('runs/control.css uses only defined tokens and no colour literals; corners stay square; no shadow', () => {

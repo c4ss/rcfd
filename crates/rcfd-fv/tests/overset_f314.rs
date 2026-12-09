@@ -12,7 +12,6 @@ use rcfd_fv::convection::ConvScheme;
 use rcfd_fv::overset::{MassMode, OversetCoupling, OversetSolver};
 use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
 use rcfd_fv::{FvGeometry, Profile, ScalarField, VectorField};
-use rcfd_linalg::SolveControl;
 use rcfd_mesh::gen::rectilinear_2d;
 use rcfd_mesh::motion::{moved_mesh, Pose};
 use rcfd_mesh::overset::{compose, containment_margin, CellKind, Connectivity, Overset, OversetSpec, Stencil};
@@ -21,15 +20,11 @@ use std::f64::consts::PI;
 use std::sync::Arc;
 use std::time::Instant;
 
-const DEPTH: f64 = 0.1;
-const NU_TG: f64 = 0.1;
-const T_END: f64 = 0.5;
-/// ADR 0219 PS.
-const SOLVE: SolveControl = SolveControl {
-    tol_abs: 1e-15,
-    tol_rel: 1e-12,
-    max_iter: 3000,
-};
+mod common;
+use common::{tg_conditions, tg_pose, tg_u, uniform, NU_TG};
+mod overset_common;
+use overset_common::*;
+use rcfd_fv::pimple::Algorithm;
 
 fn settings() -> PimpleSettings {
     let mut s = PimpleSettings::piso(NU_TG);
@@ -38,9 +33,6 @@ fn settings() -> PimpleSettings {
     s.pressure_solver = SOLVE;
     s
 }
-
-/// Records the failed checks and prints every check.
-struct Checks(Vec<String>);
 
 impl Checks {
     fn new() -> Self {
@@ -79,10 +71,6 @@ impl Checks {
 
 // ---- the set-up TG_L of ADR 0219 ---------------------------------------------------------------------------------------
 
-fn uniform(x0: f64, len: f64, n: usize) -> Vec<f64> {
-    (0..=n).map(|i| x0 + len * i as f64 / n as f64).collect()
-}
-
 fn tg_overset_mesh(level: usize) -> Overset {
     overset_mesh(level, 0.6, 0.25)
 }
@@ -101,22 +89,8 @@ fn overset_mesh(level: usize, half: f64, hole: f64) -> Overset {
     Overset::new(composite, spec).unwrap()
 }
 
-fn tg_u(x: Vec3, t: f64) -> Vec3 {
-    let e = (-2.0 * NU_TG * t).exp();
-    [-x[0].cos() * x[1].sin() * e, x[0].sin() * x[1].cos() * e, 0.0]
-}
-
 fn tg_p(x: Vec3, t: f64) -> f64 {
     -((2.0 * x[0]).cos() + (2.0 * x[1]).cos()) * (-4.0 * NU_TG * t).exp() / 4.0
-}
-
-fn tg_pose(t: f64) -> Pose {
-    Pose {
-        origin: [0.0; 3],
-        axis: [0.0, 0.0, 1.0],
-        angle: t,
-        translation: [PI / 2.0 - 0.3 + 0.5 * t, PI / 2.0 - 0.2 + 0.3 * t, 0.0],
-    }
 }
 
 /// The motion of the component: as registered by ADR 0219, at half its speed, or held at the start pose.
@@ -137,19 +111,6 @@ fn pose_of(m: Motion, t: f64) -> Pose {
 
 fn mesh_at(ov: &Overset, pose: &Pose) -> Mesh {
     moved_mesh(&ov.composite.mesh, ov.composite.points_at(pose)).unwrap()
-}
-
-fn tg_conditions(geom: &FvGeometry, u: &mut VectorField, t: f64) {
-    for name in ["xmin", "xmax", "ymin", "ymax"] {
-        let v: Vec<Vec3> = geom
-            .mesh
-            .patch(name)
-            .unwrap()
-            .faces()
-            .map(|f| tg_u(geom.mesh.face_centres()[f], t))
-            .collect();
-        u.set_bc(geom, name, Box::new(FixedValue(Profile::PerFace(v)))).unwrap();
-    }
 }
 
 /// Observed order between two errors on meshes whose spacings have the ratio `ratio` (coarse over fine).
@@ -938,7 +899,11 @@ fn sm_run(steps: usize, speed: f64, n_outer: usize, corrected: bool) -> (Vec<Vec
     tg_conditions(&geom, &mut u, 0.0);
     let p = ScalarField::from_fn("p", &geom, |x| tg_p(x, 0.0));
     let mut set = settings();
-    set.n_outer = n_outer;
+    set.algorithm = Algorithm::Pimple {
+        n_outer,
+        alpha_u: 1.0,
+        alpha_p: 1.0,
+    };
     let mut s = PimpleSolver::new(geom, u, p, set);
     let (mut cont, mut corr) = (0.0f64, 0.0f64);
     for k in 1..=steps {
@@ -982,7 +947,7 @@ fn sm_conditions(geom: &FvGeometry, u: &mut VectorField, t: f64) -> f64 {
             .faces()
             .map(|f| vec3::sub(tg_u(fc[f], t), vec3::scale(vec3::unit(sf[f]), q / a)))
             .collect();
-        u.set_bc(geom, name, Box::new(FixedValue(Profile::PerFace(v)))).unwrap();
+        u.set_bc(geom, name, FixedValue(Profile::PerFace(v))).unwrap();
     }
     q.abs() / a
 }
@@ -1050,9 +1015,6 @@ fn smc_single_moving_mesh_time_error() {
 }
 
 // ---- amendment 3: the component at rest with the fringe phase locked between the levels (RL) -----------------------------
-
-/// Background cell size of level 1.
-const H1: f64 = PI / 40.0;
 
 /// RL of amendment 3: a component of half width `7.5 H1` (its cells are 3/4 of the background cells at every level) with
 /// its corner on the background node `(9 H1, 9 H1)` and the hole half width `3.1 H1`, so that every fringe centre falls at
@@ -1123,36 +1085,6 @@ fn a3_rest_with_the_fringe_phase_locked() {
 }
 
 // ---- amendment 4: the first-order term of the calculated component cells at rest ----------------------------------------
-
-/// Ring of every calculated component cell: 1 with a fringe face neighbour, `n + 1` with a face neighbour in ring `n`
-/// (0 for every other cell).
-fn rings(s: &OversetSolver) -> Vec<usize> {
-    let n = s.geom.n_cells();
-    let nb = s.conn.n_background_cells;
-    let ov = &s.coupling.as_ref().unwrap().overset;
-    let calc = |c: usize| c >= nb && s.conn.kind[c] == CellKind::Calculated;
-    let mut ring = vec![0usize; n];
-    let mut front: Vec<usize> = (nb..n)
-        .filter(|&c| calc(c) && ov.neighbours(c).iter().any(|&q| s.conn.kind[q] == CellKind::Fringe))
-        .collect();
-    let mut k = 1;
-    while !front.is_empty() {
-        for &c in &front {
-            ring[c] = k;
-        }
-        let mut next = Vec::new();
-        for &c in &front {
-            for &q in ov.neighbours(c) {
-                if calc(q) && ring[q] == 0 && !next.contains(&q) {
-                    next.push(q);
-                }
-            }
-        }
-        k += 1;
-        front = next;
-    }
-    ring
-}
 
 /// Root mean square (volume-weighted) and largest error at `t = 0.5` over the calculated component cells whose ring
 /// satisfies `pick`.

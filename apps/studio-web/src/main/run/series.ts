@@ -1,7 +1,7 @@
-// A runner run's residual and monitor histories, read through the engine (F-810): `read_residuals` of the open
+// A runner run's residual and monitor histories, read through the engine: `read_residuals` of the open
 // project's read-only project server (crates/rcfd-workspace, the tool Claude Code uses) parses runs/<id>/residuals.jsonl;
 // `read_project_file` reads runs/<id>/output/monitors.json for the monitors' units (residuals.jsonl carries none). The
-// Studio parses neither file itself (G2) and keeps nothing of them (G12).
+// Studio parses neither file itself and keeps nothing of them.
 //
 // Every `read_residuals` call is kept under the engine's text budget (SERIES_POINTS, src/shared/run.ts): over it the
 // engine writes the series to a file in the run folder, and the Studio writes nothing to the folder. A reply that holds
@@ -10,13 +10,11 @@
 // No Electron import: the unit tests drive it with a fake query.
 import { SERIES_POINTS, UNITS_MAX_BYTES, type RunComparison, type RunSeries, type RunSeriesEntry, type RunValuesAt, type SeriesKind } from '../../shared/run.js';
 import type { ProjectTool } from '../../shared/project.js';
+import { obj, num, str } from '../../shared/json.js';
 
 /** One query of the open project's read-only server (ProjectHome.query). */
 export type Query = (tool: ProjectTool, args: Record<string, unknown>) => Promise<unknown>;
 
-type Obj = Record<string, unknown>;
-const obj = (v: unknown): Obj => (typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Obj) : {});
-const num = (v: unknown, d = 0): number => (typeof v === 'number' && Number.isFinite(v) ? v : d);
 
 /**
  * The name a plot uses for an engine series name, and its kind: `residuals.continuity` -> `continuity`, `residuals.u`
@@ -47,7 +45,7 @@ function values(a: unknown): number[] | null {
 function seriesOf(run: string, reply: unknown): { lines: number; skipped: number; decimated: boolean; series: Map<string, { x: number[]; y: number[] }> } {
   const r = obj(reply);
   if (typeof r['path'] === 'string' || !('series' in r)) {
-    throw new Error(`read_residuals of ${run} answered over the engine's size budget (${String(r['path'] ?? 'no series')}); the Studio asks for fewer samples`);
+    throw new Error(`read_residuals of ${run} answered over the engine's size budget (${str(r['path'], 'no series')}); the Studio asks for fewer samples`);
   }
   const out = new Map<string, { x: number[]; y: number[] }>();
   for (const [k, v] of Object.entries(obj(r['series']))) {
@@ -127,12 +125,15 @@ export async function readRunSeries(query: Query, run: string, now: () => string
 export async function readRunAt(query: Query, run: string, step: number): Promise<RunValuesAt> {
   const r = seriesOf(run, await query('read_residuals', { run, since_step: step, max_points: 2 }));
   const out: Record<string, number> = {};
-  for (const [source, s] of r.series) if (s.x.length > 0 && s.x[0] === step) out[plotName(source).name] = s.y[0]!;
+  for (const [source, s] of r.series) {
+    const y = s.y[0];
+    if (s.x[0] === step && y !== undefined) out[plotName(source).name] = y;
+  }
   return { run, step, values: out };
 }
 
 /**
- * F-815: the engine's `compare_runs` of the baseline and the compared run: each metric's two values and the engine's own
+ * The engine's `compare_runs` of the baseline and the compared run: each metric's two values and the engine's own
  * difference (the compared run's value minus the baseline's). Nothing is computed here.
  */
 export async function readComparison(query: Query, run: string, other: string): Promise<RunComparison> {

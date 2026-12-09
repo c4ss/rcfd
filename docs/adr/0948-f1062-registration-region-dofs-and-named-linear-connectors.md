@@ -7,7 +7,7 @@ addenda at the end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1062-region-dof-connectors.md` ([the brief](briefs/f1062-region-dof-connectors.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f1062-region-dof-connectors`,
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f1062-region-dof-connectors`,
 at the brief's commit ccc33433. Scratch folder `E:/projects/cfd/w49i-work/f1062-region-dof-connectors-scratch`. Parent:
 the scoping record [ADR 0941](0941-solved-region-motion-connectors-and-setup-diagnostics-scoping-record.md), key
 `region-dof-model-and-linear-connectors`, its decisions D1, D2 and D4 and its closed forms D10.
@@ -45,7 +45,7 @@ new state by fixed-point iteration), `BodySpec` with its fixed spring fields (`s
 `torsion_stiffness`, `torsion_damping`, `rest_angle`), `Body::new`, `applied` (the torsional moment
 `tau = -k (theta - rest) - c theta_dot` along the axis, line 379), `accel`, `deriv`, `offset`, `advance` (RK4 stages) and
 `newmark`, and `patch_force_moment`. The head of `crates/rcfd-fv/tests/sixdof.rs` and the module list of
-`crates/rcfd-fv/src/lib.rs`. The [tolerance table](../process/tolerances.md). The registration of ADR 0944 for the form.
+`crates/rcfd-fv/src/lib.rs`. The tolerance table. The registration of ADR 0944 for the form.
 `scripts/process_report.py` lines 487 to 575 (`checks_table`, `sec_r`). The form of a committed mutation patch
 (`crates/rcfd-api/tests/case_facts_estimate_adr0812.mutation.patch`, its first lines) and of a roadmap proposal
 (`docs/roadmap/proposals/0944-F-1087.json`).

@@ -8,7 +8,7 @@ end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f655-quiet-heavy-record.md` ([the brief](briefs/f655-quiet-heavy-record.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f655-quiet-heavy-record`, at the
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f655-quiet-heavy-record`, at the
 brief's commit f1d500b8 (equal to `origin/main` when this was written). Scratch folder
 `E:/projects/cfd/w49i-work/f655-quiet-heavy-record-scratch`, with `CARGO_TARGET_DIR` its `target` and `CARGO_BUILD_JOBS=8`.
 Roadmap item F-655 (dep F-624), the follow-up proposed by
@@ -42,7 +42,7 @@ at `Route`, `options` and `solve_fit` (lines 510 to 580); `crates/rcfd-fem/src/n
 2500); `crates/rcfd-linalg/src/sparse_chol.rs` `SupernodalAnalysis::matches` (lines 1467 to 1469); ADR 0566's script
 `w49i-work/f624-scratch/heavy.ps1`, its samples `heavy-samples.log` and its log `run-heavy.log`; `verify_patch` of
 `scripts/push_main.py`; the head of one committed patch of `crates/rcfd-fem/tests` (the form of its first line); the table of
-checks part of `scripts/process_report.py`; the rows of [the tolerance table](../process/tolerances.md); the roadmap entries
+checks part of `scripts/process_report.py`; the rows of the tolerance table; the roadmap entries
 of F-624 and F-655 (by a script). No source outside the repository; no vendor's.
 
 **Main against what ADR 0566 measured.** `git diff --stat 7e6abe04 f1d500b8` (7e6abe04: ADR 0566's last code commit, an

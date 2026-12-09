@@ -1,7 +1,7 @@
-// Learner-first disclosure of the case keys (F-825; PRODUCT.md Principle 5; G15: disclosure decides where a key sits,
+// Learner-first disclosure of the case keys (: disclosure decides where a key sits,
 // never whether it exists). Pure functions over the model of schema.ts and the session's settings tree.
 //
-// With the engine's UI metadata (F-826, ADR 0730: `settings.schema {ui: true}`, CaseModel.ui) rule 2 reads its
+// With the engine's UI metadata rule 2 reads its
 // `x-rcfd-advanced` flag: a group's common keys are shown, its advanced keys sit one step away behind "Show all". Without
 // it (a service started without --ui) the tiers come from the schema's structure alone, with no Studio-side list of keys:
 //
@@ -28,7 +28,7 @@ export interface Section {
 }
 
 /** The case's own top-level keys, as a group of their own (pattern ''). */
-export function rootSection(model: CaseModel): Group {
+function rootSection(model: CaseModel): Group {
   return { ...model.root, name: 'case', children: model.root.children.filter((c) => c.kind === 'leaf') };
 }
 
@@ -43,7 +43,7 @@ export function sections(model: CaseModel): Section[] {
   return out;
 }
 
-export interface OwnKeys {
+interface OwnKeys {
   /** Shown at first: the first COMMON_KEYS own keys, and every own key that is set. */
   readonly shown: readonly Leaf[];
   /** One step away (rule 2). */
@@ -107,7 +107,7 @@ export function filledCollections(model: CaseModel, tree: unknown): { collection
   return out;
 }
 
-export interface SearchHit {
+interface SearchHit {
   readonly leaf: Leaf;
   /** The concrete path, or null when the key sits in a collection that has no entry yet. */
   readonly path: string | null;
@@ -126,7 +126,7 @@ export function search(model: CaseModel, tree: unknown, query: string): SearchHi
   };
   const walk = (n: SettingNode, path: string | null, collection?: string) => {
     if (n.kind === 'leaf') {
-      if (matches(n)) hits.push(path === null ? { leaf: n, path, collection: collection! } : { leaf: n, path });
+      if (matches(n)) hits.push(path === null ? { leaf: n, path, collection: collection ?? '' } : { leaf: n, path });
     } else if (n.kind === 'group') {
       for (const c of n.children) walk(c, path === null ? null : concrete(c.pattern, path, n.pattern), collection);
     } else {

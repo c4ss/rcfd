@@ -1,10 +1,10 @@
-// The primitives gallery (F-802): every primitive of DESIGN.md Components in its states, and the tokens, on one page. For development and the maintainer's view-and-report (npm run gallery, or the screenshots that
+// The primitives gallery: every primitive of DESIGN.md Components in its states, and the tokens, on one page. For development and the maintainer's view-and-report (npm run gallery, or the screenshots that
 // tests/e2e/primitives.spec.ts writes); reached at #/dev/primitives. The keyboard tests drive this page.
 //
-// Every label here is a sample: the page shows controls, not solver results (G6), and says so in its footer.
+// Every label here is a sample: the page shows controls, not solver results, and says so in its footer.
 import { useMemo, useState, type ReactNode } from 'react';
 import type { SortDescriptor } from 'react-aria-components';
-import { palette, role, typeRamp, type PaletteName, type TypeName } from '../design/tokens.js';
+import { palette, role, typeRamp } from '../design/tokens.js';
 import {
   Button,
   Cell,
@@ -346,7 +346,7 @@ function Pictograms() {
 // ---- tokens ----------------------------------------------------------------------------------------------------
 
 function Tokens() {
-  const jobs = (p: PaletteName): string =>
+  const jobs = (p: string): string =>
     Object.entries(role)
       .filter(([, v]) => v === p)
       .map(([k]) => k)
@@ -364,22 +364,22 @@ function Tokens() {
             </tr>
           </thead>
           <tbody>
-            {(Object.keys(palette) as PaletteName[]).map((p) => (
+            {Object.entries(palette).map(([p, value]) => (
               <tr key={p}>
                 <td>
                   <span className={`gx-swatch gx-swatch--${p}`} aria-hidden="true" /> {p}
                 </td>
-                <td>{palette[p]}</td>
+                <td>{value}</td>
                 <td className="gx-roles">{jobs(p)}</td>
               </tr>
             ))}
           </tbody>
         </table>
         <ul className="gx-ramp" aria-label="Type ramp">
-          {(Object.keys(typeRamp) as TypeName[]).map((t) => (
+          {Object.entries(typeRamp).map(([t, ramp]) => (
             <li key={t}>
               <span className="gx-caption">
-                {t}, {typeRamp[t].size}px {typeRamp[t].weight}
+                {t}, {ramp.size}px {ramp.weight}
               </span>
               <span className={`type-${t}`}>Aa 0123456789</span>
             </li>

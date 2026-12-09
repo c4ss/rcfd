@@ -8,7 +8,7 @@ check). Results go in addenda at the end; nothing above them is changed afterwar
 (`claude-opus-5-5`), as a background agent of the lead.
 
 It answers the brief `docs/adr/briefs/f978-process-view.md` ([the file](briefs/f978-process-view.md)) and follows
-[docs/process/agent-rules.md](../process/agent-rules.md), version 5. Branch `f978-process-view` from dcb5cb3e, scratch
+docs/process/agent-rules.md, version 5. Branch `f978-process-view` from dcb5cb3e, scratch
 `w49i-work/f978-process-view-scratch`. The decision it comes from is [ADR 0803](0803-the-studio-as-claudes-canvas-record.md)
 (ability 3, guardrail G23 of [studio-guardrails.md](../studio-guardrails.md)); it builds on
 [ADR 0805](0805-f976-registration-a-view-specification-and-show-view.md) (`rcfd-view` 1, `show_view`, `read_view`),

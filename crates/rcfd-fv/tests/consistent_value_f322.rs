@@ -2,7 +2,7 @@
 //! validation with located refusals (`ConsistentCorrectors::conflicts`, V2) and the refusals through the solver (R3, R4), and the
 //! flags without `enabled` (N4). The set-ups are ADR 0214's 2-D box of R1 (copied; the registered tests are not edited).
 
-use rcfd_core::vec3::{self, Vec3};
+use rcfd_core::vec3::{self};
 use rcfd_fv::bc::FixedValue;
 use rcfd_fv::diffusion::GradientOptions;
 use rcfd_fv::lumped::FaceJump;
@@ -15,14 +15,9 @@ use rcfd_fv::simple::BodyForce;
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
 use rcfd_mesh::gen::box_2d;
 use std::sync::Arc;
-
-fn ubits(v: &[Vec3]) -> Vec<u64> {
-    v.iter().flat_map(|x| x.iter().map(|y| y.to_bits())).collect()
-}
-
-fn bits(v: &[f64]) -> Vec<u64> {
-    v.iter().map(|x| x.to_bits()).collect()
-}
+mod consistent_common;
+use consistent_common::*;
+use rcfd_fv::pimple::{Algorithm, PressureCorrector};
 
 /// ADR 0214's 2-D box solver for the refusals (periodic in x for the periodic ones).
 fn box_solver(periodic: bool, settings: PimpleSettings) -> PimpleSolver {
@@ -35,7 +30,7 @@ fn box_solver(periodic: bool, settings: PimpleSettings) -> PimpleSolver {
         &["xmin", "xmax", "ymin", "ymax"]
     };
     for name in walls {
-        u.set_bc(&geom, name, Box::new(FixedValue::vector(vec3::ZERO))).unwrap();
+        u.set_bc(&geom, name, FixedValue::vector(vec3::ZERO)).unwrap();
     }
     let p = ScalarField::uniform("p", &geom, 0.0);
     PimpleSolver::new(geom, u, p, settings)
@@ -43,87 +38,12 @@ fn box_solver(periodic: bool, settings: PimpleSettings) -> PimpleSolver {
 
 fn with_value(c: ConsistentCorrectors) -> PimpleSettings {
     let mut s = PimpleSettings::piso(0.01);
-    s.consistent = c;
+    s.corrector = PressureCorrector::Consistent(c);
     s
 }
 
 fn only_enabled() -> ConsistentCorrectors {
-    ConsistentCorrectors {
-        enabled: true,
-        ..Default::default()
-    }
-}
-
-/// ADR 0258 V1: the value, its default, the older fields read together with it, and the setter.
-#[test]
-fn v1_one_value_carries_the_flags() {
-    for s in [PimpleSettings::piso(0.01), PimpleSettings::pimple(0.01, 3)] {
-        assert_eq!(s.consistent, ConsistentCorrectors::default());
-        let c = s.consistent;
-        assert!(
-            !c.enabled && !c.periodic && !c.body_force && !c.non_orthogonal && !c.component_diagonal && !c.face_jump
-        );
-        assert!(!s.consistent_correctors && !s.consistent_periodic && !s.consistent_body_force);
-        assert_eq!(s.consistent_flags(), ConsistentCorrectors::default());
-    }
-    // the older fields alone
-    for (a, b, c) in [
-        (true, false, false),
-        (true, true, false),
-        (true, false, true),
-        (true, true, true),
-        (false, true, true),
-    ] {
-        let mut s = PimpleSettings::piso(0.01);
-        s.consistent_correctors = a;
-        s.consistent_periodic = b;
-        s.consistent_body_force = c;
-        assert_eq!(
-            s.consistent_flags(),
-            ConsistentCorrectors {
-                enabled: a,
-                periodic: b,
-                body_force: c,
-                ..Default::default()
-            }
-        );
-        assert_eq!(
-            s.consistent,
-            ConsistentCorrectors::default(),
-            "the older fields do not write the value"
-        );
-    }
-    // the value alone
-    let c = ConsistentCorrectors {
-        enabled: true,
-        periodic: false,
-        body_force: true,
-        non_orthogonal: true,
-        component_diagonal: false,
-        face_jump: true,
-    };
-    assert_eq!(with_value(c).consistent_flags(), c);
-    // the setter: the value and the older fields
-    for c in [
-        c,
-        ConsistentCorrectors::all(),
-        ConsistentCorrectors::default(),
-        only_enabled(),
-    ] {
-        let mut s = PimpleSettings::piso(0.01);
-        s.consistent_correctors = true;
-        s.consistent_periodic = true;
-        s.consistent_body_force = true;
-        s.set_consistent(c);
-        assert_eq!(s.consistent_flags(), c);
-        assert_eq!(s.consistent, c);
-        assert_eq!(
-            (s.consistent_correctors, s.consistent_periodic, s.consistent_body_force),
-            (c.enabled, c.periodic, c.body_force)
-        );
-    }
-    let a = ConsistentCorrectors::all();
-    assert!(a.enabled && a.periodic && a.body_force && a.non_orthogonal && a.component_diagonal && a.face_jump);
+    ConsistentCorrectors::default()
 }
 
 /// The 13 rows of ADR 0258 V2: the refusal, the flags and the context that produce it first, its stage, flag and setting.
@@ -318,12 +238,6 @@ fn v2_the_validation_names_flag_setting_and_reason() {
         );
         assert!(refusal.to_string().contains(stage) && refusal.to_string().contains("ADR 0214"));
         assert_eq!(ConsistentRefusal::from_stage(stage), Some(*refusal));
-        // without `enabled` nothing is refused
-        let off = ConsistentCorrectors {
-            enabled: false,
-            ..*flags
-        };
-        assert!(off.conflicts(ctx).is_empty() && off.validate(ctx).is_ok());
     }
     assert_eq!(ConsistentRefusal::from_stage("momentum predictor"), None);
     // every flag, a fixed mesh, no periodic faces, no gradient options, no fractional step: every other setting is accepted
@@ -346,7 +260,6 @@ fn v2_the_validation_names_flag_setting_and_reason() {
         ..Default::default()
     };
     let c = ConsistentCorrectors {
-        enabled: true,
         periodic: true,
         body_force: true,
         ..Default::default()
@@ -468,7 +381,12 @@ fn r3_every_refusal_through_the_solver_is_located() {
     let cases: Vec<(R, PimpleSolver, Via)> = vec![
         (
             R::FractionalStep,
-            box_solver(false, set(all, &|s| s.fractional = Some(FractionalSettings::default()))),
+            box_solver(
+                false,
+                set(all, &|s| {
+                    s.algorithm = Algorithm::Fractional(FractionalSettings::default())
+                }),
+            ),
             Via::Step,
         ),
         (R::NonOrthogonal, box_solver(false, set(on, &non_orth)), Via::Step),
@@ -560,12 +478,10 @@ fn r4_the_flags_accept_their_combinations() {
     let s = with_value(flag(&|c| c.face_jump = true));
     assert!(one_step("R4 face jump", jump(box_solver(false, s.clone())), Via::Step).is_none());
     assert!(one_step("R4 face jump (hook)", box_solver(false, s), Via::HookJump).is_none());
-    // the flags of ADR 0223 through the value alone (the older fields stay false)
+    // the flags of ADR 0223 through the value
     let s = with_value(flag(&|c| c.periodic = true));
-    assert!(!s.consistent_correctors && !s.consistent_periodic);
     assert!(one_step("R4 periodic", box_solver(true, s), Via::Step).is_none());
     let s = with_value(flag(&|c| c.body_force = true));
-    assert!(!s.consistent_correctors && !s.consistent_body_force);
     assert!(one_step("R4 body force", body(box_solver(false, s.clone())), Via::Step).is_none());
     assert!(one_step("R4 body force (hook)", box_solver(false, s), Via::HookForce).is_none());
     // every flag, every accepted setting at once
@@ -576,26 +492,4 @@ fn r4_the_flags_accept_their_combinations() {
     s.non_orth_correctors = 1;
     s.component_diagonal = true;
     assert!(one_step("R4 all", jump(body(box_solver(false, s))), Via::Step).is_none());
-}
-
-/// ADR 0258 N4: the flags without `enabled` are inert.
-#[test]
-fn n4_the_flags_without_enabled_are_inert() {
-    let run = |s: PimpleSettings| {
-        let mut f = body(box_solver(true, s));
-        for _ in 0..3 {
-            f.step(0.01);
-            assert!(f.diverged.is_none(), "N4 stopped");
-        }
-        (ubits(&f.u.values), bits(&f.p.values), bits(&f.phi))
-    };
-    let inert = ConsistentCorrectors {
-        enabled: false,
-        ..ConsistentCorrectors::all()
-    };
-    assert_eq!(
-        run(with_value(inert)),
-        run(PimpleSettings::piso(0.01)),
-        "N4: the flags without `enabled` changed the run"
-    );
 }

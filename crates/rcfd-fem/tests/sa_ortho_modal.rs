@@ -2,6 +2,8 @@
 //! and the transformation path. Checks C1 to C2tp, Q1, Q1t, Z1, Z1t, P1, P1t, T1, T3, R1 (the copy of ADR 0452's R1 and
 //! R2), R3 and the negative controls N1 to N3 of the registration.
 
+mod common;
+use common::bits;
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::assemble::stiffness;
 use rcfd_fem::buckling::{factors, BucklingOptions};
@@ -170,10 +172,6 @@ fn opts(n: usize) -> ModalOptions {
 fn max_rel(a: &[f64], b: &[f64]) -> f64 {
     assert_eq!(a.len(), b.len());
     a.iter().zip(b).map(|(x, y)| (x / y - 1.0).abs()).fold(0.0, f64::max)
-}
-
-fn bits(v: &[f64]) -> Vec<u64> {
-    v.iter().map(|x| x.to_bits()).collect()
 }
 
 /// The block of D7: Hex20 4 x 2 x 1 on `1 x 0.4 x 0.25`, every component of `xmin` held.
@@ -358,7 +356,7 @@ fn c2_n3_isotropic_constants() {
 /// D8: `max_k |lambda'_k / lambda_k - 1|` over the first three modes, `lambda' = phi^T M phi / phi^T M K^-1 M phi` with the
 /// static solve of the same model.
 fn identity(m: &SolidModel, r: &ModalResult) -> f64 {
-    let mass = consistent(m).unwrap();
+    let mass = consistent(m, None).unwrap();
     let dofs = r.dofs();
     let mut worst: f64 = 0.0;
     for k in 0..3 {
@@ -581,7 +579,7 @@ fn r1_r2_paths_after_f537() {
             );
         }
         let refused: Vec<(&str, rcfd_fem::Result<()>)> = vec![
-            ("E4 stiffness", stiffness(&m).map(|_| ())),
+            ("E4 stiffness", stiffness(&m, None).map(|_| ())),
             (
                 "E5 nonlinear::solve",
                 solve(&m, &[], &[], &NewtonOptions::new(1)).map(|_| ()),
@@ -628,7 +626,7 @@ fn r3_paths_not_opened() {
     for (mat, name) in [(ortho(fixed(I3)), "Orthotropic"), (table, "Tabulated")] {
         let m = cantilever_with(mat, true);
         let refused: Vec<(&str, rcfd_fem::Result<()>)> = vec![
-            ("stiffness", stiffness(&m).map(|_| ())),
+            ("stiffness", stiffness(&m, None).map(|_| ())),
             (
                 "geometric_stiffness",
                 geometric_stiffness(&m, &prestress, None).map(|_| ()),

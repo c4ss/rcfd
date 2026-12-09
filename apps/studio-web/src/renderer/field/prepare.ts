@@ -1,11 +1,11 @@
-// The client of ./prepare.worker.ts (F-832, G21): the field viewport asks it for the arrays the GPU draws, so no loop
+// The client of ./prepare.worker.ts: the field viewport asks it for the arrays the GPU draws, so no loop
 // over the surface's triangles or the field's cells runs on the renderer's main thread. One worker per viewport, ended
 // with it. Copies of the surface go to the worker (the page keeps its own for the pick and the mesh grid); a field's
 // values go and come back transferred. Where this window has no worker the same functions run here instead
 // (`onMainThread` says so; the Studio's windows have workers).
 import type { SurfaceData } from '../../shared/data.js';
 import { meshLayers, vectorGlyphs, type Glyphs, type Layers } from './derived.js';
-import { bounds, cornerPositions, cornerScalars, cornerScalarsOf, rangeOf, shownRange } from './surface.js';
+import { cornerPositions, surfaceFrame, cornerScalars, cornerScalarsOf, rangeOf, shownRange } from './surface.js';
 import type { PrepReply, PrepRequest } from './prepare.worker.js';
 
 export interface PreparedSurface {
@@ -18,11 +18,11 @@ export interface PreparedSurface {
   readonly max: readonly [number, number, number];
   readonly centre: readonly [number, number, number];
   readonly radius: number;
-  /** F-809's layers of the mesh (./derived.ts meshLayers), made with the rest. */
+  /** 's layers of the mesh (./derived.ts meshLayers), made with the rest. */
   readonly layers: Layers;
 }
 
-export interface PreparedField {
+interface PreparedField {
   /** 3 per triangle: each corner's owner cell value, unchanged (./surface.ts cornerScalars). */
   readonly scalars: Float32Array<ArrayBuffer>;
   /** The values as given (back from the worker). */
@@ -90,12 +90,8 @@ export class FieldPrep {
     const id = ++prepIds;
     const w = this.ensure();
     if (!w) {
-      const b = bounds(surface.points);
       const positions = cornerPositions(surface);
-      const centre: [number, number, number] = [(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2];
-      let r2 = 0;
-      for (let i = 0; i + 2 < positions.length; i += 3) r2 = Math.max(r2, (positions[i]! - centre[0]) ** 2 + (positions[i + 1]! - centre[1]) ** 2 + (positions[i + 2]! - centre[2]) ** 2);
-      return { surface, id, positions, min: b.min, max: b.max, centre, radius: Math.sqrt(r2), layers: meshLayers(surface, nCells) };
+      return { surface, id, positions, ...surfaceFrame(surface.points, positions), layers: meshLayers(surface, nCells) };
     }
     const points = surface.points.slice();
     const triangles = surface.triangles.slice();
@@ -107,14 +103,18 @@ export class FieldPrep {
   }
 
   /**
-   * F-809's vector arrows on `prepared`'s surface (./derived.ts vectorGlyphs). The components are handed over
+   * 's vector arrows on `prepared`'s surface (./derived.ts vectorGlyphs). The components are handed over
    * (transferred, or copied when they share a buffer); the caller does not use them afterwards.
    */
   async glyphs(prepared: PreparedSurface, components: readonly (Float32Array | null)[], layers: Layers, nCells: number): Promise<Glyphs> {
     const w = this.ensure();
     if (!w) return vectorGlyphs(prepared.surface, components, layers, nCells);
     const id = ++prepIds;
-    const own = components.map((c) => (c === null ? null : c.byteOffset === 0 && c.byteLength === c.buffer.byteLength ? (c as Float32Array<ArrayBuffer>) : c.slice()));
+    const own = components.map((c) => {
+      if (c === null) return null;
+      const b = c.buffer;
+      return b instanceof ArrayBuffer && c.byteOffset === 0 && c.byteLength === b.byteLength ? new Float32Array(b) : c.slice();
+    });
     const transfer = [...new Set(own.flatMap((c) => (c ? [c.buffer] : [])))];
     const r = await this.ask(w, { op: 'glyphs', id, surface: prepared.id, components: own, layers, nCells }, transfer);
     if (r.op === 'error') throw new Error(r.message);
@@ -135,7 +135,7 @@ export class FieldPrep {
   }
 
   /**
-   * F-819b: the arrays of one field given as surface values (one per triangle of `prepared`'s surface, as
+   * The arrays of one field given as surface values (one per triangle of `prepared`'s surface, as
    * src/shared/surface-values.ts gathers them). `values` is handed over (transferred) and comes back in the result.
    */
   async surfaceField(prepared: PreparedSurface, values: Float32Array<ArrayBuffer>): Promise<PreparedField> {

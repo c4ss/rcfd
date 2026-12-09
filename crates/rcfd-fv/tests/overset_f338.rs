@@ -16,7 +16,6 @@ use rcfd_fv::ddt::TimeScheme;
 use rcfd_fv::overset::{MassMode, OversetCoupling, OversetSolver};
 use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
 use rcfd_fv::{FvGeometry, Profile, ScalarField, VectorField};
-use rcfd_linalg::SolveControl;
 use rcfd_mesh::gen::{box_mesh, rectilinear_2d, Grading};
 use rcfd_mesh::motion::{moved_mesh, Pose};
 use rcfd_mesh::overset::{compose, CellKind, Overset, OversetSpec};
@@ -25,13 +24,11 @@ use std::f64::consts::{PI, TAU};
 use std::sync::Arc;
 use std::time::Instant;
 
-const DEPTH: f64 = 0.1;
-/// Solver controls of every set-up (ADR 0219 PS).
-const SOLVE: SolveControl = SolveControl {
-    tol_abs: 1e-15,
-    tol_rel: 1e-12,
-    max_iter: 3000,
-};
+mod common;
+use common::{tg_conditions, tg_pose, tg_u, u_pose, uniform, NU_TG};
+mod overset_common;
+use overset_common::*;
+use rcfd_fv::pimple::Algorithm;
 
 /// ADR 0219 PS.
 fn settings(nu: f64) -> PimpleSettings {
@@ -67,9 +64,6 @@ fn opt_in(s: &mut OversetSolver, o: Opt) {
         s.set_outer_iterations(o.n_outer, 1.0, 1.0).unwrap();
     }
 }
-
-/// Records the failed checks and prints every check.
-struct Checks(Vec<String>);
 
 impl Checks {
     fn new() -> Self {
@@ -119,10 +113,6 @@ impl Checks {
     }
 }
 
-fn uniform(x0: f64, len: f64, n: usize) -> Vec<f64> {
-    (0..=n).map(|i| x0 + len * i as f64 / n as f64).collect()
-}
-
 fn geometry_at(ov: &Overset, pose: &Pose) -> Arc<FvGeometry> {
     let mesh = moved_mesh(&ov.composite.mesh, ov.composite.points_at(pose)).unwrap();
     Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap())
@@ -137,10 +127,6 @@ fn box_overset(bg: Mesh, half: f64, n: usize, hole: f64) -> Overset {
         hole: Arc::new(move |x: Vec3| x[0].abs().max(x[1].abs()) < hole),
     };
     Overset::new(composite, spec).unwrap()
-}
-
-fn push(bytes: &mut Vec<u8>, x: f64) {
-    bytes.extend_from_slice(&x.to_bits().to_le_bytes());
 }
 
 /// The hash of ADR 0238 R2: a solver's state and the `delta` of every step.
@@ -164,43 +150,13 @@ fn state_hash(s: &OversetSolver) -> String {
 
 // ---- TG_L and TGB_L of ADR 0219 ------------------------------------------------------------------------------------------
 
-const NU_TG: f64 = 0.1;
-const T_END: f64 = 0.5;
-
-fn tg_u(x: Vec3, t: f64) -> Vec3 {
-    let e = (-2.0 * NU_TG * t).exp();
-    [-x[0].cos() * x[1].sin() * e, x[0].sin() * x[1].cos() * e, 0.0]
-}
-
 fn tg_p(x: Vec3, t: f64) -> f64 {
     -((2.0 * x[0]).cos() + (2.0 * x[1]).cos()) * (-4.0 * NU_TG * t).exp() / 4.0
-}
-
-fn tg_pose(t: f64) -> Pose {
-    Pose {
-        origin: [0.0; 3],
-        axis: [0.0, 0.0, 1.0],
-        angle: t,
-        translation: [PI / 2.0 - 0.3 + 0.5 * t, PI / 2.0 - 0.2 + 0.3 * t, 0.0],
-    }
 }
 
 fn tg_background(level: usize) -> Mesh {
     let bs = uniform(0.0, PI, 40 * level);
     rectilinear_2d(&bs, &bs, DEPTH).unwrap()
-}
-
-fn tg_conditions(geom: &FvGeometry, u: &mut VectorField, t: f64) {
-    for name in ["xmin", "xmax", "ymin", "ymax"] {
-        let v: Vec<Vec3> = geom
-            .mesh
-            .patch(name)
-            .unwrap()
-            .faces()
-            .map(|f| tg_u(geom.mesh.face_centres()[f], t))
-            .collect();
-        u.set_bc(geom, name, Box::new(FixedValue(Profile::PerFace(v)))).unwrap();
-    }
 }
 
 /// TGB_L with the library step: the solver after `steps` steps of size `dt` with the settings `set`.
@@ -272,7 +228,11 @@ fn q0b_bdf2_with_every_cell_calculated_at_rest_equals_the_library_bdf2_step() {
     let library = |n_outer: usize| {
         let mut set = settings(NU_TG);
         set.time_scheme = TimeScheme::Bdf2;
-        set.n_outer = n_outer;
+        set.algorithm = Algorithm::Pimple {
+            n_outer,
+            alpha_u: 1.0,
+            alpha_p: 1.0,
+        };
         tgb_library(1, 40, 0.0025, set)
     };
     for (id, o) in [
@@ -298,12 +258,6 @@ fn q0b_bdf2_with_every_cell_calculated_at_rest_equals_the_library_bdf2_step() {
 
 // ---- G1: a uniform flow on a deforming mesh (G2 of ADR 0033, the motion "expansion") --------------------------------------
 
-const TIGHT: SolveControl = SolveControl {
-    tol_abs: 1e-16,
-    tol_rel: 1e-13,
-    max_iter: 5000,
-};
-
 /// The uniform flow `(1, 0.5, -0.25)` on the graded box of ADR 0033 whose points are scaled about the centre by `1 + 0.2
 /// sin(2 pi t / 0.5)`, BDF2 and three outer iterations, the steps `dts`; `flux_factor` multiplies the mesh flux of every
 /// step (G1n). Returns `max |u - U| / |U|` and `max |p| / |U|^2`.
@@ -319,7 +273,7 @@ fn g1_run(dts: &[f64], flux_factor: f64) -> (f64, f64) {
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh.clone())).unwrap());
     let mut u = VectorField::uniform("U", &geom, u0);
     for p in mesh.patches() {
-        u.set_bc(&geom, &p.name, Box::new(FixedValue::vector(u0))).unwrap();
+        u.set_bc(&geom, &p.name, FixedValue::vector(u0)).unwrap();
     }
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut set = PimpleSettings::piso(0.01);
@@ -370,18 +324,6 @@ fn g1_uniform_flow_on_a_deforming_mesh_with_bdf2() {
 
 // ---- U of ADR 0219 -----------------------------------------------------------------------------------------------------
 
-const U_FLOW: Vec3 = [1.0, 0.5, 0.0];
-const DT_U: f64 = 0.01;
-
-fn u_pose(t: f64) -> Pose {
-    Pose {
-        origin: [0.0; 3],
-        axis: [0.0, 0.0, 1.0],
-        angle: t,
-        translation: [t, 0.5 * t, 0.0],
-    }
-}
-
 fn u_new() -> OversetSolver {
     u_new_at(u_pose(0.0))
 }
@@ -403,10 +345,10 @@ fn u_new_at(pose: Pose) -> OversetSolver {
     let geom = geometry_at(&ov, &pose);
     let mut u = VectorField::uniform("U", &geom, U_FLOW);
     for name in ["xmin", "ymin", "ymax"] {
-        u.set_bc(&geom, name, Box::new(FixedValue::vector(U_FLOW))).unwrap();
+        u.set_bc(&geom, name, FixedValue::vector(U_FLOW)).unwrap();
     }
     let mut p = ScalarField::uniform("p", &geom, 0.0);
-    p.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(&geom, "xmax", FixedValue::scalar(0.0)).unwrap();
     OversetSolver::new(
         geom,
         u,
@@ -725,9 +667,6 @@ fn difference(tag: &str, a: &Run, b: &Run) -> f64 {
 
 // ---- R2e ---------------------------------------------------------------------------------------------------------------
 
-const R2A: &str = "7aa14d1e2e2da052";
-const R2B: &str = "75ac2daf13879872";
-
 fn check_hash(name: &str, got: &str, want: &str) {
     println!("{name}: {got}");
     if cfg!(windows) {
@@ -789,7 +728,7 @@ fn sm_conditions(geom: &FvGeometry, u: &mut VectorField, t: f64) {
             .faces()
             .map(|f| vec3::sub(tg_u(fc[f], t), vec3::scale(vec3::unit(sf[f]), q / a)))
             .collect();
-        u.set_bc(geom, name, Box::new(FixedValue(Profile::PerFace(v)))).unwrap();
+        u.set_bc(geom, name, FixedValue(Profile::PerFace(v))).unwrap();
     }
 }
 
@@ -904,7 +843,11 @@ fn sm_rest_library(steps: usize) -> Vec<Vec3> {
     let p = ScalarField::from_fn("p", &geom, |x| tg_p(x, 0.0));
     let mut set = settings(NU_TG);
     set.time_scheme = TimeScheme::Bdf2;
-    set.n_outer = 3;
+    set.algorithm = Algorithm::Pimple {
+        n_outer: 3,
+        alpha_u: 1.0,
+        alpha_p: 1.0,
+    };
     let mut s = PimpleSolver::new(geom.clone(), u, p, set);
     for k in 1..=steps {
         sm_conditions(&geom, &mut s.u, k as f64 * dt);

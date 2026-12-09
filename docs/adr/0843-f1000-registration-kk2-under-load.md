@@ -4,7 +4,7 @@ REGISTERED 2026-11-28, written before any code of F-1000 and before any run of i
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1000-kk2-under-load.md` ([the brief](briefs/f1000-kk2-under-load.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 5. Branch `f1000-kk2-under-load`, at the
+`docs/process/agent-rules.md` (the rules), version 5. Branch `f1000-kk2-under-load`, at the
 brief's commit 8e5e7bb0 (equal to `origin/main`). Scratch folder `E:/projects/cfd/w49i-work/f1000-kk2-under-load-scratch`.
 
 ## The item

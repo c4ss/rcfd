@@ -2,6 +2,8 @@
 //! A12c, A8c, A8d, C1 to C3 and the negative controls N1 to N4 of the registration. Bar B and two-unknown model Q of ADR 0389
 //! D5.
 
+mod common;
+use common::{dot, mv, refused_with};
 use rcfd_fem::assemble::stiffness;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::loads::NodalForceAt;
@@ -9,7 +11,7 @@ use rcfd_fem::mass::consistent;
 use rcfd_fem::modal::{modal_analysis, ModalOptions};
 use rcfd_fem::solve::{solve_static_with, StaticOptions};
 use rcfd_fem::transient::{Integrator, LoadHistory, LoadTable, Method, Rayleigh, TransientOptions, TransientState};
-use rcfd_fem::{Constraint, ElasticSupport, FemError, Material, SolidModel};
+use rcfd_fem::{Constraint, ElasticSupport, Material, SolidModel};
 use rcfd_linalg::CsrMatrix;
 use std::f64::consts::PI;
 
@@ -55,30 +57,6 @@ impl Checks {
     }
 }
 
-fn key_of(e: &FemError) -> Option<&'static str> {
-    match e {
-        FemError::InvalidValue { key, .. } | FemError::FieldLength { key, .. } => Some(key),
-        _ => None,
-    }
-}
-
-fn refused_with<T>(r: rcfd_fem::Result<T>, key: &str) -> (bool, String) {
-    match r {
-        Ok(_) => (false, "accepted".to_string()),
-        Err(e) => (key_of(&e) == Some(key), format!("{e}")),
-    }
-}
-
-fn mv(m: &CsrMatrix, x: &[f64]) -> Vec<f64> {
-    let mut y = vec![0.0; m.n];
-    m.matvec(x, &mut y);
-    y
-}
-
-fn dot(a: &[f64], b: &[f64]) -> f64 {
-    a.iter().zip(b).map(|(x, y)| x * y).sum()
-}
-
 fn inf_norm(x: &[f64]) -> f64 {
     x.iter().fold(0.0, |m, v| m.max(v.abs()))
 }
@@ -110,8 +88,8 @@ fn bar() -> Bar {
     let model = bar_model();
     let modal = modal_analysis(&model, &ModalOptions::new(2)).unwrap();
     let phi = modal.modes[0].clone();
-    let k = stiffness(&model).unwrap();
-    let m = consistent(&model).unwrap();
+    let k = stiffness(&model, None).unwrap();
+    let m = consistent(&model, None).unwrap();
     let omega = (dot(&phi, &mv(&k, &phi)) / dot(&phi, &mv(&m, &phi))).sqrt();
     let node = model.mesh().node_set("xmax").unwrap()[0];
     let tip = model.dof_map().equation(node, 0).unwrap();

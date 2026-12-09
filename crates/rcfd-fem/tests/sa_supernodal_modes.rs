@@ -4,7 +4,9 @@
 //! Model S: the clamped Hex8 cube `cube(11, 7850)` of `sa_supernodal_solve.rs` (4 752 unknowns); model R: S with a rigid set
 //! on `xmax` (the transformation path); the heavy cube `cube(32, 7850)` (104 544 unknowns).
 
-use rcfd_fem::assemble::stiffness_with;
+mod common;
+use common::bits;
+use rcfd_fem::assemble::stiffness;
 use rcfd_fem::buckling::{factors, BucklingOptions, BucklingResult};
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::constraint::{prescribed_equations, reduce};
@@ -40,10 +42,6 @@ fn model_r() -> SolidModel {
     m.add_constraint(Constraint::rigid_set("xmax", [1.0, 0.5, 0.5]))
         .unwrap();
     m
-}
-
-fn bits(v: &[f64]) -> Vec<u64> {
-    v.iter().map(|x| x.to_bits()).collect()
 }
 
 fn max_rel(a: &[f64], b: &[f64]) -> f64 {
@@ -403,7 +401,7 @@ fn h1_heavy_modal_analysis_by_the_supernodal_factor() {
     // the counts of the factor (symbolic only): the graph order the eigensolver used and the coordinate order
     let f = nodal_load_vector(&model, &[]).unwrap();
     let fixed = prescribed_equations(&model, &[]).unwrap();
-    let k = stiffness_with(&model, None).unwrap();
+    let k = stiffness(&model, None).unwrap();
     let sys = reduce(&k, &f, &fixed).unwrap();
     drop(k);
     let dofs = model.dof_map();

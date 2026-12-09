@@ -8,9 +8,9 @@
 
 use rcfd_api::data_service::{redeem, DATA_METHODS};
 use rcfd_api::service::{Service, ServiceConfig};
+use rcfd_io::tsstore::{Codec, Location, Precision, WriteOptions, Writer};
 use rcfd_mesh::gen::{box_mesh, cavity_2d, Grading};
 use rcfd_mesh::Mesh;
-use rcfd_tsstore::{Codec, Location, Precision, WriteOptions, Writer};
 use serde_json::json;
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};
@@ -73,7 +73,7 @@ fn u1_data_open_names_the_units_and_g2_the_surface_is_the_engines() {
         let open = svc.call("data.open", &json!({"path": name})).unwrap();
         assert_eq!(open["length_unit"], "m");
         assert_eq!(open["time_unit"], "s");
-        assert_eq!(open["length_unit"], rcfd_tsstore::LENGTH_UNIT);
+        assert_eq!(open["length_unit"], rcfd_io::tsstore::LENGTH_UNIT);
         assert_eq!(
             std::fs::read(dir.join("store.rts")).unwrap(),
             before,

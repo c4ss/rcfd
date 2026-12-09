@@ -6,7 +6,7 @@ reading (below) and searches of the source tree; nothing was built or run. Resul
 above them is changed afterwards. Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead.
 
 It answers the brief `docs/adr/briefs/f980-export-view-html.md` ([the file](briefs/f980-export-view-html.md)) and follows
-[docs/process/agent-rules.md](../process/agent-rules.md), version 5. Branch `f980-export-view-html` from efce0cf1, scratch
+docs/process/agent-rules.md, version 5. Branch `f980-export-view-html` from efce0cf1, scratch
 `w49i-work/f980-export-view-html-scratch`. The decision it comes from is
 [ADR 0803](0803-the-studio-as-claudes-canvas-record.md) (answer 2: the same view specification can be written as a
 self-contained styled HTML page; guardrail G23). It builds on [ADR 0805](0805-f976-registration-a-view-specification-and-show-view.md)
@@ -48,7 +48,7 @@ of `crates/rcfd-tsstore/src/lib.rs` the reader's public functions, `FieldInfo` a
 pin the project tool list: `project_list_f270.rs` (lines 100 to 160, 331, 407), `tool_list_f275.rs` (lines 50 to 175),
 `project_w48f.rs` (lines 105 to 140), `project_runs_w48f.rs` (lines 103, 353 to 360), `canvas_view_f976.rs` (lines 205
 to 235), `design_uq_sobol_f339.rs` (lines 790 to 862), and the lead's re-record of F-976 (`git show --stat 5eb2be45`);
-[docs/process/tolerances.md](../process/tolerances.md) (the rows); `apps/studio-web/package.json` (scripts); the file
+docs/process/tolerances.md (the rows); `apps/studio-web/package.json` (scripts); the file
 list of the example runs `3900`, `d5cb` and `0489`. Bytes read: about 280 000.
 
 ## Findings of the reading (before any code)
@@ -155,7 +155,7 @@ The comparison: for each panel, the page's value against the open Studio's value
 specification (finding 3): kind and title; field lo, hi, snapshot, step; mesh triangles; plot drawn and skipped; monitor
 last step and last value; case and mesh path; run id, steps and snapshots stored; table run ids in order and steps;
 setting value. Limit: a number agrees to a relative difference of at most **1e-12** (the
-[tolerance table](../process/tolerances.md), the row "Same discrete problem by two routes", where only rounding
+tolerance table, the row "Same discrete problem by two routes", where only rounding
 separates the two); counts, ids, paths and text exactly. Estimate: equal (the same records read by the same engine
 functions, written as the shortest round-trip text).
 

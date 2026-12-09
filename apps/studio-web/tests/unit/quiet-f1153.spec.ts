@@ -2,8 +2,7 @@
 //
 // - U1: the widened long-number rule (tests/support/quiet-f1153.ts longNumbers) on its controls, and the glance
 //   formatter never flagged by it over 150 values from 1e-6 to 1e8.
-// - U2: the shown text of a setting's value (canvas/model.ts settingGlance) and of the domain (field/viewExtras.ts
-//   domainGlance).
+// - U2 (the shown text of a setting's value and of the domain) is tests/unit/glance.spec.ts's.
 // - U3: the static reach of the slots and the formatter in canvas/Canvas.tsx and the field view's files: no number
 //   formatted by hand, no exact formatter as a JSX child, no paragraph in field/, the slots imported and used.
 // ADR 1056's negative controls of judge (its U2, tests/unit/quiet-f995.spec.ts) are run as they are (ADR 1058 U4).
@@ -11,8 +10,6 @@ import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fmtGlance } from '../../src/shared/glance.js';
-import { settingGlance } from '../../src/renderer/canvas/model.js';
-import { domainGlance } from '../../src/renderer/field/viewExtras.js';
 import { judgeWide, longNumbers } from '../support/quiet-f1153.js';
 import { appRoot as app } from '../support/rcfd.js';
 
@@ -32,12 +29,6 @@ test('U1: longNumbers flags every number of more than four significant digits, a
     if (longNumbers(s).length > 0) over.push(s);
   }
   expect(over).toEqual([]);
-});
-
-test('U2: settingGlance and domainGlance show their values through the glance formatter', () => {
-  expect([0.01, 0.0123456, 101325, 'upwind', true, [1, 2]].map(settingGlance)).toEqual(['0.01', '0.0123', '1.01e5', 'upwind', 'true', null]);
-  expect(domainGlance([2, 1])).toBe('2 × 1');
-  expect(domainGlance([0.0123456, 1])).toBe('0.0123 × 1');
 });
 
 /** The code of a file without its comments. */

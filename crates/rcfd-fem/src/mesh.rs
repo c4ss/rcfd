@@ -1,5 +1,5 @@
-//! The mesh of a solid model (ADR 0271 D2, D3): nodes, blocks of elements of one kind, named node, element and surface
-//! sets, their validation and the geometry the checks and later packages need.
+//! The mesh of a solid model: nodes, blocks of elements of one kind, named node, element and surface sets, their
+//! validation and the geometry the checks and later packages need.
 //!
 //! Node orders (fixed for all tiers): Hex8 on the reference cube `[-1, 1]^3` with nodes 0 `(-,-,-)`, 1 `(+,-,-)`, 2
 //! `(+,+,-)`, 3 `(-,+,-)` and 4 to 7 the same at `zeta = +1`; Tet4 positively oriented (`det(x1 - x0, x2 - x0, x3 - x0) >
@@ -7,11 +7,12 @@
 //! `(2,3)`. Local faces list their nodes counter-clockwise seen from outside, so the right-hand normal points out of the
 //! element.
 
+use crate::error::invalid;
 use crate::error::{FemError, Result, SetKind};
 use rcfd_core::vec3::{cross, sub, Vec3};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// The kind of a finite element. Non-exhaustive: the intermediate tier adds kinds (ADR 0290).
+/// The kind of a finite element. Non-exhaustive: the intermediate tier adds kinds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum ElementKind {
@@ -23,20 +24,19 @@ pub enum ElementKind {
     Tet10,
     /// Quadratic (serendipity) hexahedron, 20 nodes: the corners of Hex8, then the mid-edge nodes 8 to 19 on the edges
     /// (0,1), (1,2), (2,3), (3,0), (4,5), (5,6), (6,7), (7,4), (0,4), (1,5), (2,6), (3,7) (the order of VTK type 25;
-    /// ADR 0291 D2, confirmed by ADR 0292). Filled by [`crate::hex20`].
+    /// ADR 0291 D2, confirmed). Filled by [`crate::hex20`].
     Hex20,
-    /// Two-node beam with six unknowns per node. Filled by [`crate::beam`] (ADR 0294).
+    /// Two-node beam with six unknowns per node. Filled by [`crate::beam`].
     Beam2,
-    /// Four-node shell with six unknowns per node, nodes counter-clockwise. Filled by [`crate::shell`] (ADR 0295).
+    /// Four-node shell with six unknowns per node, nodes counter-clockwise. Filled by [`crate::shell`].
     Shell4,
-    /// Three-node shell with six unknowns per node, nodes counter-clockwise. Declared by ADR 0440; filled by
-    /// [`crate::shell3`] (ADR 0322, F-419).
+    /// Three-node shell with six unknowns per node, nodes counter-clockwise.
     Shell3,
-    /// Linear wedge (six-node prism): the triangle `(0, 1, 2)` at `zeta = -1` and `(3, 4, 5)` above it at `zeta = 1`. Filled
-    /// by [`crate::wedge`] (ADR 1000, F-1042); read from a mesh only through the opt-in entries of ADR 1000 D6.
+    /// Linear wedge (six-node prism): the triangle `(0, 1, 2)` at `zeta = -1` and `(3, 4, 5)` above it at `zeta = 1`.
+    /// Filled by [`crate::wedge`]; read from a mesh only through the opt-in entries.
     Wedge6,
-    /// Quadratic wedge (fifteen-node prism): the corners of Wedge6, then the mid-edge nodes 6 to 14 on the edges (0,1), (1,2),
-    /// (2,0), (3,4), (4,5), (5,3), (0,3), (1,4), (2,5) (ADR 1000 D1). Filled by [`crate::wedge`].
+    /// Quadratic wedge (fifteen-node prism): the corners of Wedge6, then the mid-edge nodes 6 to 14 on the edges (0,1),
+    /// (1,2), (2,0), (3,4), (4,5), (5,3), (0,3), (1,4), (2,5). Filled by [`crate::wedge`].
     Wedge15,
 }
 
@@ -127,15 +127,17 @@ impl ElementKind {
         }
     }
 
-    /// The work package that adds the kind, while it has not landed (`None` for an available kind; ADR 0291 D2).
-    pub fn pending(self) -> Option<&'static str> {
+    /// Whether the kind is a shell (six unknowns per node on a facet): Shell4, Shell3.
+    pub fn is_shell(self) -> bool {
         match self {
-            ElementKind::Tet4 | ElementKind::Hex8 | ElementKind::Tet10 => None,
-            ElementKind::Wedge6 | ElementKind::Wedge15 => None,
-            ElementKind::Hex20 => crate::hex20::PENDING,
-            ElementKind::Beam2 => crate::beam::PENDING,
-            ElementKind::Shell4 => crate::shell::PENDING,
-            ElementKind::Shell3 => crate::shell3::PENDING,
+            ElementKind::Shell4 | ElementKind::Shell3 => true,
+            ElementKind::Tet4
+            | ElementKind::Hex8
+            | ElementKind::Tet10
+            | ElementKind::Hex20
+            | ElementKind::Beam2
+            | ElementKind::Wedge6
+            | ElementKind::Wedge15 => false,
         }
     }
 
@@ -197,7 +199,7 @@ impl ElementKind {
     }
 
     /// Number of corner nodes of local face `face`: [`ElementKind::face_corners`] for every kind but the wedges, whose
-    /// faces 0 and 1 are triangles and 2 to 4 quadrilaterals (ADR 1000 D1).
+    /// faces 0 and 1 are triangles and 2 to 4 quadrilaterals.
     pub fn corners_of_face(self, face: usize) -> usize {
         match self {
             ElementKind::Wedge6 | ElementKind::Wedge15 => {
@@ -207,7 +209,13 @@ impl ElementKind {
                     4
                 }
             }
-            _ => self.face_corners(),
+            ElementKind::Tet4
+            | ElementKind::Hex8
+            | ElementKind::Tet10
+            | ElementKind::Hex20
+            | ElementKind::Beam2
+            | ElementKind::Shell4
+            | ElementKind::Shell3 => self.face_corners(),
         }
     }
 
@@ -230,16 +238,15 @@ impl ElementKind {
             ElementKind::Hex8 => &HEX_REF,
             ElementKind::Tet10 => &TET_REF,
             ElementKind::Hex20 => crate::hex20::reference_nodes(),
-            ElementKind::Beam2 => crate::beam::reference_nodes(),
-            ElementKind::Shell4 => crate::shell::reference_nodes(),
-            ElementKind::Shell3 => crate::shell3::reference_nodes(),
+            // No volume map.
+            ElementKind::Beam2 | ElementKind::Shell4 | ElementKind::Shell3 => &[],
             ElementKind::Wedge6 => crate::wedge::reference_nodes6(),
             ElementKind::Wedge15 => crate::wedge::reference_nodes15(),
         }
     }
 
     /// Derivatives of the shape functions with respect to the reference coordinates at `xi`.
-    pub fn shape_gradients(self, xi: [f64; 3]) -> Vec<[f64; 3]> {
+    pub fn shape_derivatives(self, xi: [f64; 3]) -> Vec<[f64; 3]> {
         match self {
             ElementKind::Hex8 => HEX_REF
                 .iter()
@@ -271,17 +278,16 @@ impl ElementKind {
                 g
             }
             ElementKind::Hex20 => crate::hex20::shape_gradients(xi),
-            ElementKind::Beam2 => crate::beam::shape_gradients(xi),
-            ElementKind::Shell4 => crate::shell::shape_gradients(xi),
-            ElementKind::Shell3 => crate::shell3::shape_gradients(xi),
             ElementKind::Wedge6 => crate::wedge::shape_gradients6(xi),
             ElementKind::Wedge15 => crate::wedge::shape_gradients15(xi),
+            // No volume map.
+            ElementKind::Beam2 | ElementKind::Shell4 | ElementKind::Shell3 => Vec::new(),
         }
     }
 }
 
 /// The formulation of a solid element block (ADR 0290 section 2.3). `Full` is the element of the basic tier; `BBar` and
-/// `Incompatible` are Hex8 formulations added by ADR 0293 ([`crate::hex8x`]).
+/// `Incompatible` are Hex8 formulations added ([`crate::hex8x`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 #[non_exhaustive]
 pub enum SolidFormulation {
@@ -303,18 +309,10 @@ impl SolidFormulation {
             SolidFormulation::Incompatible => "Incompatible",
         }
     }
-
-    /// The work package that adds the formulation, while it has not landed (`None` for `Full`).
-    pub fn pending(self) -> Option<&'static str> {
-        match self {
-            SolidFormulation::Full => None,
-            SolidFormulation::BBar | SolidFormulation::Incompatible => crate::hex8x::PENDING,
-        }
-    }
 }
 
-/// The section of a beam block (ADR 0294): area, second moments about the section axes y and z, torsion constant and
-/// shear factors. Every value positive and finite.
+/// The section of a beam block: area, second moments about the section axes y and z, torsion constant and shear
+/// factors. Every value positive and finite.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct BeamSection {
     area: f64,
@@ -329,10 +327,7 @@ fn positive(key: &'static str, v: f64) -> Result<()> {
     if v > 0.0 && v.is_finite() {
         Ok(())
     } else {
-        Err(FemError::InvalidValue {
-            key,
-            reason: format!("{v} must be positive and finite"),
-        })
+        Err(invalid(key, format!("{v} must be positive and finite")))
     }
 }
 
@@ -382,7 +377,7 @@ impl BeamSection {
 }
 
 /// The property of an element block (ADR 0290 section 2.3): plain data, set by [`SolidMesh::set_block_property`].
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Clone, PartialEq)]
 #[non_exhaustive]
 pub enum BlockProperty {
     /// A solid block and its formulation.
@@ -399,20 +394,18 @@ pub enum BlockProperty {
         /// A vector not parallel to the beam axis; the section axis y lies in their plane.
         orientation: Vec3,
     },
-    /// A shell block and its thickness.
+    /// A shell block: its thickness and membrane.
     #[non_exhaustive]
     Shell {
         /// Thickness, m.
         thickness: f64,
-        /// The membrane of a Shell3 block (ADR 0466); a Shell4 block takes only the default.
-        membrane: crate::shell3::Shell3Membrane,
-        /// The membrane of a Shell4 block (ADR 0470); a Shell3 block takes only the default.
-        shell4_membrane: crate::shell::Shell4Membrane,
+        /// The membrane.
+        membrane: ShellMembrane,
     },
-    /// A laminated shell block: its plies from the bottom (`-e_3` side) to the top (ADR 0440 D5). Taken by a Shell4 block
-    /// through [`crate::laminate`] (ADR 0496, F-428): stiffness, mass, shell pressure, temperature and stresses; gravity, the
-    /// centrifugal load, the nodal body force, the pre-stress, the geometric stiffness and the spin-softening mass (ADR 0502,
-    /// F-591); the corotated Newton path refuses it naming [`crate::laminate::FOLLOW_UP`]; a Shell3 block refuses it.
+    /// A laminated shell block: its plies from the bottom (`-e_3` side) to the top. Taken by a Shell4 block through
+    /// [`crate::laminate`]: stiffness, mass, shell pressure, temperature and stresses; gravity, the centrifugal load,
+    /// the nodal body force, the pre-stress, the geometric stiffness and the spin-softening mass; the corotated Newton
+    /// path refuses it naming [`crate::laminate::FOLLOW_UP`]; a Shell3 block refuses it.
     #[non_exhaustive]
     Layup {
         /// The plies, bottom first.
@@ -420,8 +413,39 @@ pub enum BlockProperty {
     },
 }
 
+/// The membrane of a [`BlockProperty::Shell`]: the default of both kinds (the bilinear Shell4 membrane, the
+/// constant-strain Shell3 one) or a membrane of one kind, which a block of the other kind refuses. The constructors of
+/// [`BlockProperty`] give a kind's default as [`ShellMembrane::Default`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ShellMembrane {
+    /// The default membrane of either kind.
+    #[default]
+    Default,
+    /// A Shell3 membrane other than the constant-strain one.
+    Shell3(crate::shell3::Shell3Membrane),
+    /// A Shell4 membrane other than the bilinear one.
+    Shell4(crate::shell::Shell4Membrane),
+}
+
+impl ShellMembrane {
+    /// The membrane of a Shell3 element.
+    pub fn shell3(self) -> crate::shell3::Shell3Membrane {
+        match self {
+            ShellMembrane::Shell3(m) => m,
+            ShellMembrane::Default | ShellMembrane::Shell4(_) => crate::shell3::Shell3Membrane::ConstantStrain,
+        }
+    }
+    /// The membrane of a Shell4 element.
+    pub fn shell4(self) -> crate::shell::Shell4Membrane {
+        match self {
+            ShellMembrane::Shell4(m) => m,
+            ShellMembrane::Default | ShellMembrane::Shell3(_) => crate::shell::Shell4Membrane::Bilinear,
+        }
+    }
+}
+
 /// One ply of a [`BlockProperty::Layup`]: its material, thickness and the angle of its first material axis from the
-/// element's first axis about the normal (ADR 0440 D5). Plain data.
+/// element's first axis about the normal. Plain data.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct Ply {
@@ -438,10 +462,7 @@ impl Ply {
     pub fn new(material: crate::model::Material, thickness: f64, angle: f64) -> Result<Ply> {
         positive("thickness", thickness)?;
         if !angle.is_finite() {
-            return Err(FemError::InvalidValue {
-                key: "angle",
-                reason: format!("{angle} must be finite"),
-            });
+            return Err(invalid("angle", format!("{angle} must be finite")));
         }
         Ok(Ply {
             material,
@@ -459,45 +480,47 @@ impl BlockProperty {
     /// A beam block; refuses a non-finite or zero orientation.
     pub fn beam(section: BeamSection, orientation: Vec3) -> Result<BlockProperty> {
         if !orientation.iter().all(|c| c.is_finite()) || orientation.iter().all(|&c| c == 0.0) {
-            return Err(FemError::InvalidValue {
-                key: "orientation",
-                reason: format!("{orientation:?} must be finite and non-zero"),
-            });
+            return Err(invalid(
+                "orientation",
+                format!("{orientation:?} must be finite and non-zero"),
+            ));
         }
         Ok(BlockProperty::Beam { section, orientation })
     }
     /// A shell block; refuses a thickness that is not positive and finite.
     pub fn shell(thickness: f64) -> Result<BlockProperty> {
-        BlockProperty::shell_with_membrane(thickness, crate::shell3::Shell3Membrane::ConstantStrain)
+        BlockProperty::shell_of(thickness, ShellMembrane::Default)
     }
-    /// A shell block with a membrane for Shell3 (ADR 0466); refuses a non-positive or non-finite thickness.
+    /// A shell block with a membrane for Shell3; refuses a non-positive or non-finite thickness.
     pub fn shell_with_membrane(thickness: f64, membrane: crate::shell3::Shell3Membrane) -> Result<BlockProperty> {
-        positive("thickness", thickness)?;
-        Ok(BlockProperty::Shell {
+        BlockProperty::shell_of(
             thickness,
-            membrane,
-            shell4_membrane: crate::shell::Shell4Membrane::Bilinear,
-        })
+            match membrane {
+                crate::shell3::Shell3Membrane::ConstantStrain => ShellMembrane::Default,
+                m @ (crate::shell3::Shell3Membrane::Allman | crate::shell3::Shell3Membrane::AndesOpt) => {
+                    ShellMembrane::Shell3(m)
+                }
+            },
+        )
     }
-    /// A shell block with a membrane for Shell4 (ADR 0470); refuses a non-positive or non-finite thickness.
-    pub fn shell4_with_membrane(
-        thickness: f64,
-        shell4_membrane: crate::shell::Shell4Membrane,
-    ) -> Result<BlockProperty> {
-        positive("thickness", thickness)?;
-        Ok(BlockProperty::Shell {
+    /// A shell block with a membrane for Shell4; refuses a non-positive or non-finite thickness.
+    pub fn shell4_with_membrane(thickness: f64, membrane: crate::shell::Shell4Membrane) -> Result<BlockProperty> {
+        BlockProperty::shell_of(
             thickness,
-            membrane: crate::shell3::Shell3Membrane::ConstantStrain,
-            shell4_membrane,
-        })
+            match membrane {
+                crate::shell::Shell4Membrane::Bilinear => ShellMembrane::Default,
+                m @ crate::shell::Shell4Membrane::AndesOpt => ShellMembrane::Shell4(m),
+            },
+        )
+    }
+    fn shell_of(thickness: f64, membrane: ShellMembrane) -> Result<BlockProperty> {
+        positive("thickness", thickness)?;
+        Ok(BlockProperty::Shell { thickness, membrane })
     }
     /// A laminated shell block; refuses an empty list of plies.
     pub fn layup(plies: Vec<Ply>) -> Result<BlockProperty> {
         if plies.is_empty() {
-            return Err(FemError::InvalidValue {
-                key: "plies",
-                reason: "a layup needs at least one ply".to_string(),
-            });
+            return Err(invalid("plies", "a layup needs at least one ply".to_string()));
         }
         Ok(BlockProperty::Layup { plies })
     }
@@ -513,13 +536,57 @@ impl BlockProperty {
 }
 
 /// A block of elements of one kind with a flat connectivity in the element's node order.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub struct ElementBlock {
     kind: ElementKind,
     connectivity: Vec<usize>,
-    property: Option<BlockProperty>,
-    /// The material orientation reference of a shell block (ADR 0937, F-1038); `None` by default.
-    shell_orientation: Option<Vec3>,
+    setup: BlockSetup,
+}
+
+// The debug texts keep the field layout of the recorded digests (a shell property shows the membrane of each kind, a
+// block its property and orientation reference).
+impl std::fmt::Debug for BlockProperty {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            BlockProperty::Solid { formulation } => f.debug_struct("Solid").field("formulation", formulation).finish(),
+            BlockProperty::Beam { section, orientation } => f
+                .debug_struct("Beam")
+                .field("section", section)
+                .field("orientation", orientation)
+                .finish(),
+            BlockProperty::Shell { thickness, membrane } => f
+                .debug_struct("Shell")
+                .field("thickness", thickness)
+                .field("membrane", &membrane.shell3())
+                .field("shell4_membrane", &membrane.shell4())
+                .finish(),
+            BlockProperty::Layup { plies } => f.debug_struct("Layup").field("plies", plies).finish(),
+        }
+    }
+}
+
+#[allow(clippy::missing_fields_in_debug)] // the setup shows as its property and orientation reference
+impl std::fmt::Debug for ElementBlock {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ElementBlock")
+            .field("kind", &self.kind)
+            .field("connectivity", &self.connectivity)
+            .field("property", &self.property())
+            .field("shell_orientation", &self.shell_orientation())
+            .finish()
+    }
+}
+
+/// The settings of a block beyond its kind and connectivity: only a shell block has a material orientation reference.
+#[derive(Debug, Clone, PartialEq)]
+enum BlockSetup {
+    /// A solid or Beam2 block: its property once set.
+    Plain(Option<BlockProperty>),
+    /// A Shell4 or Shell3 block: its property once set and its orientation reference.
+    Shell {
+        property: Option<BlockProperty>,
+        orientation: Option<Vec3>,
+    },
 }
 
 impl ElementBlock {
@@ -541,17 +608,22 @@ impl ElementBlock {
     }
     /// The property set by [`SolidMesh::set_block_property`] (`None`: the default of the kind, `Full` for a solid).
     pub fn property(&self) -> Option<&BlockProperty> {
-        self.property.as_ref()
+        match &self.setup {
+            BlockSetup::Plain(property) | BlockSetup::Shell { property, .. } => property.as_ref(),
+        }
     }
-    /// The material orientation reference `r` of a Shell4 or Shell3 block, set by [`SolidMesh::set_shell_orientation`]
-    /// (ADR 0937, F-1038): on each facet the material axis 1 is the projection of `r` onto the facet plane and a ply's angle
-    /// is measured from it about the normal. `None` (the default): the ply angles are measured from the element's `e_1`.
+    /// The material orientation reference `r` of a Shell4 or Shell3 block, set by [`SolidMesh::set_shell_orientation`]:
+    /// on each facet the material axis 1 is the projection of `r` onto the facet plane and a ply's angle is measured
+    /// from it about the normal. `None` (the default): the ply angles are measured from the element's `e_1`.
     pub fn shell_orientation(&self) -> Option<Vec3> {
-        self.shell_orientation
+        match self.setup {
+            BlockSetup::Plain(_) => None,
+            BlockSetup::Shell { orientation, .. } => orientation,
+        }
     }
     /// The solid formulation of the block (`Full` unless a solid property says otherwise).
     pub fn formulation(&self) -> SolidFormulation {
-        match &self.property {
+        match self.property() {
             Some(BlockProperty::Solid { formulation }) => *formulation,
             _ => SolidFormulation::Full,
         }
@@ -587,8 +659,7 @@ fn det3(c0: Vec3, c1: Vec3, c2: Vec3) -> f64 {
 
 const G: f64 = 0.577_350_269_189_625_8; // 1/sqrt(3)
 
-// The 5-point rule exact to degree 3 on the tetrahedron (ADR 0271 D3, arithmetic 2): (point, weight as a fraction of the
-// volume).
+// The 5-point rule exact to degree 3 on the tetrahedron: (point, weight as a fraction of the volume).
 const TET_CUBIC_RULE: [([f64; 3], f64); 5] = [
     ([0.25, 0.25, 0.25], -0.8),
     ([1.0 / 6.0, 1.0 / 6.0, 1.0 / 6.0], 0.45),
@@ -661,55 +732,52 @@ impl SolidMesh {
         }
         let n = connectivity.len() / npe;
         self.block_start.push(self.n_elements);
+        let setup = match kind {
+            ElementKind::Shell4 | ElementKind::Shell3 => BlockSetup::Shell {
+                property: None,
+                orientation: None,
+            },
+            ElementKind::Tet4
+            | ElementKind::Hex8
+            | ElementKind::Tet10
+            | ElementKind::Hex20
+            | ElementKind::Beam2
+            | ElementKind::Wedge6
+            | ElementKind::Wedge15 => BlockSetup::Plain(None),
+        };
         self.blocks.push(ElementBlock {
             kind,
             connectivity,
-            property: None,
-            shell_orientation: None,
+            setup,
         });
         self.n_elements += n;
         Ok(block)
     }
 
-    /// Sets the property of a block (ADR 0291 D3). Refuses a block that does not exist and a property that does not fit
-    /// the kind: `Solid` on a non-solid kind, `Beam` on any kind but Beam2, `Shell` and `Layup` on any kind but Shell4 and
+    /// Sets the property of a block. Refuses a block that does not exist and a property that does not fit the kind:
+    /// `Solid` on a non-solid kind, `Beam` on any kind but Beam2, `Shell` and `Layup` on any kind but Shell4 and
     /// Shell3.
     pub fn set_block_property(&mut self, block: usize, property: BlockProperty) -> Result<()> {
         let n_blocks = self.blocks.len();
         let Some(b) = self.blocks.get_mut(block) else {
-            return Err(FemError::InvalidValue {
-                key: "block",
-                reason: format!("block {block} does not exist (the mesh has {n_blocks} blocks)"),
-            });
+            return Err(invalid(
+                "block",
+                format!("block {block} does not exist (the mesh has {n_blocks} blocks)"),
+            ));
         };
         let (fits, operation) = match &property {
-            // ADR 0493 D2: a formulation other than Full is a Hex8 choice.
+            // A formulation other than Full is a Hex8 choice.
             BlockProperty::Solid { formulation } if *formulation != SolidFormulation::Full => {
                 (b.kind == ElementKind::Hex8, "a Hex8 formulation")
             }
             BlockProperty::Solid { .. } => (b.kind.is_solid(), "the property Solid"),
             BlockProperty::Beam { .. } => (b.kind == ElementKind::Beam2, "the property Beam"),
-            // ADR 0470 D2: a Shell4 membrane other than the bilinear one is a Shell4 choice.
-            BlockProperty::Shell {
-                membrane,
-                shell4_membrane,
-                ..
-            } if *shell4_membrane != crate::shell::Shell4Membrane::Bilinear => (
-                b.kind == ElementKind::Shell4 && *membrane == crate::shell3::Shell3Membrane::ConstantStrain,
-                "a Shell4 membrane",
-            ),
             BlockProperty::Shell { membrane, .. } => match membrane {
-                // ADR 0466 D2: a drilling membrane is a Shell3 choice.
-                crate::shell3::Shell3Membrane::ConstantStrain => (
-                    matches!(b.kind, ElementKind::Shell4 | ElementKind::Shell3),
-                    "the property Shell",
-                ),
-                _ => (b.kind == ElementKind::Shell3, "a Shell3 membrane"),
+                ShellMembrane::Default => (b.kind.is_shell(), "the property Shell"),
+                ShellMembrane::Shell3(_) => (b.kind == ElementKind::Shell3, "a Shell3 membrane"),
+                ShellMembrane::Shell4(_) => (b.kind == ElementKind::Shell4, "a Shell4 membrane"),
             },
-            BlockProperty::Layup { .. } => (
-                matches!(b.kind, ElementKind::Shell4 | ElementKind::Shell3),
-                "the property Layup",
-            ),
+            BlockProperty::Layup { .. } => (b.kind.is_shell(), "the property Layup"),
         };
         if !fits {
             return Err(FemError::UnsupportedKind {
@@ -718,37 +786,39 @@ impl SolidMesh {
                 operation,
             });
         }
-        b.property = Some(property);
+        match &mut b.setup {
+            BlockSetup::Plain(slot) | BlockSetup::Shell { property: slot, .. } => *slot = Some(property),
+        }
         Ok(())
     }
 
-    /// Sets the material orientation reference `r` of a Shell4 or Shell3 block (ADR 0937 D1, F-1038): on each facet the
-    /// material axis 1 is the projection of `r` onto the facet plane, and the ply angles of a layup are measured from it
-    /// about the normal. Refuses a block that does not exist (key `"block"`), a block of another kind
-    /// ([`FemError::UnsupportedKind`]) and an `r` that is not finite or is zero (key `"orientation"`). A facet whose normal
-    /// is within [`crate::shell::MIN_REFERENCE_ANGLE_DEGREES`] of `r` is refused by the model checks, naming the element.
+    /// Sets the material orientation reference `r` of a Shell4 or Shell3 block: on each facet the material axis 1 is
+    /// the projection of `r` onto the facet plane, and the ply angles of a layup are measured from it about the normal.
+    /// Refuses a block that does not exist (key `"block"`), a block of another kind ([`FemError::UnsupportedKind`]) and
+    /// an `r` that is not finite or is zero (key `"orientation"`). A facet whose normal is within
+    /// [`crate::shell::MIN_REFERENCE_ANGLE_DEGREES`] of `r` is refused by the model checks, naming the element.
     pub fn set_shell_orientation(&mut self, block: usize, reference: Vec3) -> Result<()> {
         let n_blocks = self.blocks.len();
         let Some(b) = self.blocks.get_mut(block) else {
-            return Err(FemError::InvalidValue {
-                key: "block",
-                reason: format!("block {block} does not exist (the mesh has {n_blocks} blocks)"),
-            });
+            return Err(invalid(
+                "block",
+                format!("block {block} does not exist (the mesh has {n_blocks} blocks)"),
+            ));
         };
-        if !matches!(b.kind, ElementKind::Shell4 | ElementKind::Shell3) {
+        let BlockSetup::Shell { orientation, .. } = &mut b.setup else {
             return Err(FemError::UnsupportedKind {
                 block,
                 kind: b.kind.name(),
                 operation: "a shell orientation reference",
             });
-        }
+        };
         if !reference.iter().all(|c| c.is_finite()) || reference.iter().all(|&c| c == 0.0) {
-            return Err(FemError::InvalidValue {
-                key: "orientation",
-                reason: format!("the reference {reference:?} must be finite and non-zero (ADR 0937 D1)"),
-            });
+            return Err(invalid(
+                "orientation",
+                format!("the reference {reference:?} must be finite and non-zero (ADR 0937 D1)"),
+            ));
         }
-        b.shell_orientation = Some(reference);
+        *orientation = Some(reference);
         Ok(())
     }
 
@@ -882,31 +952,31 @@ impl SolidMesh {
 
     /// A node set by name.
     pub fn node_set(&self, name: &str) -> Option<&[usize]> {
-        self.node_sets.get(name).map(|v| v.as_slice())
+        self.node_sets.get(name).map(std::vec::Vec::as_slice)
     }
     /// An element set by name.
     pub fn element_set(&self, name: &str) -> Option<&[usize]> {
-        self.element_sets.get(name).map(|v| v.as_slice())
+        self.element_sets.get(name).map(std::vec::Vec::as_slice)
     }
     /// A surface set by name.
     pub fn surface_set(&self, name: &str) -> Option<&[FaceRef]> {
-        self.surface_sets.get(name).map(|v| v.as_slice())
+        self.surface_sets.get(name).map(std::vec::Vec::as_slice)
     }
     /// Names of the node sets, sorted.
     pub fn node_set_names(&self) -> impl Iterator<Item = &str> {
-        self.node_sets.keys().map(|s| s.as_str())
+        self.node_sets.keys().map(std::string::String::as_str)
     }
     /// Names of the element sets, sorted.
     pub fn element_set_names(&self) -> impl Iterator<Item = &str> {
-        self.element_sets.keys().map(|s| s.as_str())
+        self.element_sets.keys().map(std::string::String::as_str)
     }
     /// Names of the surface sets, sorted.
     pub fn surface_set_names(&self) -> impl Iterator<Item = &str> {
-        self.surface_sets.keys().map(|s| s.as_str())
+        self.surface_sets.keys().map(std::string::String::as_str)
     }
 
     fn jacobian_at(&self, kind: ElementKind, conn: &[usize], xi: [f64; 3]) -> f64 {
-        let g = kind.shape_gradients(xi);
+        let g = kind.shape_derivatives(xi);
         let mut c = [[0.0; 3]; 3]; // c[j] = dx/dxi_j
         for (a, &n) in conn.iter().enumerate() {
             let x = self.nodes[n];
@@ -931,8 +1001,8 @@ impl SolidMesh {
         self.jacobians_of(self.element_kind(element), self.element_nodes(element))
     }
 
-    /// Volume of an element: exact for Tet4, for Hex8 (2 x 2 x 2 Gauss) and for Tet10 (a rule exact to degree 3); NaN for
-    /// a Hex20 until ADR 0292 and for the structural kinds.
+    /// Volume of an element: exact for Tet4, for Hex8 (2 x 2 x 2 Gauss) and for Tet10 (a rule exact to degree 3); NaN
+    /// for a Hex20 until ADR 0292 and for the structural kinds.
     pub fn element_volume(&self, element: usize) -> f64 {
         let kind = self.element_kind(element);
         let conn = self.element_nodes(element);
@@ -1031,7 +1101,7 @@ impl SolidMesh {
                 out
             }
             8 => {
-                // The 8-node face of Hex20 on [-1, 1]^2 with its 3 x 3 Gauss rule, as hex20::face_area (ADR 0383).
+                // The 8-node face of Hex20 on [-1, 1]^2 with its 3 x 3 Gauss rule, as hex20::face_area.
                 let mut out = Vec::with_capacity(9);
                 for (uv, w) in crate::hex20::face_rule() {
                     let (_, d) = crate::hex20::face_shape_functions(uv);
@@ -1051,8 +1121,8 @@ impl SolidMesh {
         }
     }
 
-    /// Area of a face (exact for planar Tri3, planar parallelogram Quad4 and straight-sided Tri6 faces; an 8-node Hex20 face
-    /// by its 3 x 3 Gauss rule, exact for a parallelogram with mid-edge nodes at the midpoints, ADR 0383).
+    /// Area of a face (exact for planar Tri3, planar parallelogram Quad4 and straight-sided Tri6 faces; an 8-node Hex20
+    /// face by its 3 x 3 Gauss rule, exact for a parallelogram with mid-edge nodes at the midpoints).
     pub fn face_area(&self, f: FaceRef) -> f64 {
         self.face_tangents(f)
             .into_iter()

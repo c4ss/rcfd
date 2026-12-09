@@ -9,7 +9,7 @@ changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f624-a4-unamended.md` ([the brief](briefs/f624-a4-unamended.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f624-a4-unamended`, at the
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f624-a4-unamended`, at the
 brief's commit 273d4ea3 (equal to `origin/main` when this was written). Scratch folder
 `E:/projects/cfd/w49i-work/f624-a4-unamended-scratch`, with `CARGO_TARGET_DIR` its `target` and `CARGO_BUILD_JOBS=8`. This
 is a further registration of roadmap item F-624 under rule 13; its parent is
@@ -57,7 +57,7 @@ lines 2445 to 2490); the heads of the existing bit records ADR 0566 named (`sa_n
 `sa_newton_supernodal_f618.rs`, `sa_f594_bits.rs`, `sa_contact_default_bits.rs` of ADR 0507,
 `sa_contact_f615_default_bits.rs` of ADR 0533, `sa_contact_project_f604_default_bits.rs` of ADR 0517, all in
 `crates/rcfd-fem/tests`); ADR 0566's mutation script `w49i-work/f624-scratch/mutate.py` (its exact texts of M1 to M7);
-the rows of [the tolerance table](../process/tolerances.md); the roadmap entry of F-624 (by a script). No source outside
+the rows of the tolerance table; the roadmap entry of F-624 (by a script). No source outside
 the repository; no vendor's.
 
 **Main against what ADR 0566 measured.** 7e6abe04 is ADR 0566's last code commit (the clippy fix of its test, after

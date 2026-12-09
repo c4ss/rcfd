@@ -17,6 +17,11 @@
 //! F-1064 (ADR 0953) adds controller connectors as a further extra connector: a PI law on a measured position or speed
 //! with output limits and clamping anti-windup, or an expression of the measured quantities and `t`.
 
+#![allow(
+    clippy::wildcard_enum_match_arm,
+    reason = "the connector and event matches pick one kind; every other kind takes the same arm"
+)]
+
 use crate::sixdof::Integrator;
 use rcfd_core::expr::{Compiled, Context, Expr};
 use rcfd_core::vec3::{self, Vec3};
@@ -199,6 +204,14 @@ impl DofSystem {
         Self::build(motions, connectors, false)
     }
 
+    #[allow(
+        clippy::too_many_lines,
+        reason = "one sequential validation of every motion and connector"
+    )]
+    #[allow(
+        clippy::needless_pass_by_value,
+        reason = "the specs are taken by value like the other constructors"
+    )]
     fn build(
         motions: Vec<MotionSpec>,
         connectors: Vec<ConnectorSpec>,
@@ -878,6 +891,14 @@ impl DofSystem {
     /// Build a system with extra connectors (tables, limits, brakes) and, with `allow_massless`, massless DOFs solved by
     /// static condensation (F-1063, ADR 0950). With no extra connector and `allow_massless == false` this is [`Self::new`].
     /// Every set-up error is refused with a message that names the connector, or the motion and the DOF.
+    #[allow(
+        clippy::too_many_lines,
+        reason = "one sequential validation of every motion and connector"
+    )]
+    #[allow(
+        clippy::needless_pass_by_value,
+        reason = "the specs are taken by value like the other constructors"
+    )]
     pub fn with_connectors(
         motions: Vec<MotionSpec>,
         connectors: Vec<ConnectorSpec>,
@@ -1153,10 +1174,12 @@ impl DofSystem {
         Ok(s)
     }
 
+    #[allow(clippy::expect_used, reason = "only called on a system built with extra connectors")]
     fn xt(&self) -> &Extended {
         self.x.as_ref().expect("an extended system")
     }
 
+    #[allow(clippy::expect_used, reason = "only called on a system built with extra connectors")]
     fn xt_mut(&mut self) -> &mut Extended {
         self.x.as_mut().expect("an extended system")
     }
@@ -1228,8 +1251,7 @@ impl DofSystem {
         let ext = self.xt().ext_last.clone();
         let z = self.xt().z.clone();
         self.eval(self.t, &mut q, &mut v, &z, &ext, true)
-            .map(|r| r.1[c])
-            .unwrap_or(f64::NAN)
+            .map_or(f64::NAN, |r| r.1[c])
     }
 
     /// Work done by extra connector `c` since the start.
@@ -1690,13 +1712,12 @@ impl DofSystem {
             },
             Ev::Stick(k) => {
                 let d0 = self.xrel(k, &self.v);
-                let s = if d0 != 0.0 { sign(d0) } else { self.xs(k).slip };
+                let s = if d0 == 0.0 { self.xs(k).slip } else { sign(d0) };
                 s * self.xrel(k, &tr.v) <= 0.0
             }
             Ev::Mode(k) => {
-                let (lo, hi) = match self.xt().extras[k].kind {
-                    ExtraKind::Controller(ControlLaw::Pi { min, max, .. }) => (min, max),
-                    _ => return false,
+                let ExtraKind::Controller(ControlLaw::Pi { min: lo, max: hi, .. }) = self.xt().extras[k].kind else {
+                    return false;
                 };
                 let u = self.unclamped(k, &tr.q, &tr.v, tr.z[k]);
                 match self.xs(k).mode {
@@ -1804,6 +1825,7 @@ impl DofSystem {
         self.record(k, EventKind::BrakeEngaged, d);
     }
 
+    #[allow(clippy::needless_pass_by_value, reason = "the event is consumed by the step loop")]
     fn apply(&mut self, e: Ev, dt: f64, ext: &[f64]) -> Result<(), String> {
         match e {
             Ev::Engage(k) => self.engage(k),
@@ -1857,9 +1879,8 @@ impl DofSystem {
             }
             Ev::Mode(k) => {
                 let before = self.xrel(k, &self.v);
-                let hi = match self.xt().extras[k].kind {
-                    ExtraKind::Controller(ControlLaw::Pi { max, .. }) => max,
-                    _ => return Err("region_dof: a mode event of a connector that is not a PI controller".into()),
+                let ExtraKind::Controller(ControlLaw::Pi { max: hi, .. }) = self.xt().extras[k].kind else {
+                    return Err("region_dof: a mode event of a connector that is not a PI controller".into());
                 };
                 if self.xs(k).mode == Hold::Free {
                     let u = self.unclamped(k, &self.q, &self.v, self.xt().z[k]);

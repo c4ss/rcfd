@@ -1,9 +1,0 @@
-{
-  "form": 1,
-  "adr": "0944",
-  "item": "F-1087",
-  "base": "a0910767c0fe2f839c2c3ef0245dc01547a6cacb",
-  "status": "done",
-  "note": "ADR 0944, 2026-11-30, done: a native mesh file .rcfdmesh in the F-015 container (format rcfd-mesh 1) holds the finite-volume mesh by mesh_to_bytes, its node sets, an rcfd_fem solid mesh with typed blocks and sets, the provided structures (lattice, layer stack, interface blocks, recipe counts) and the recipe; flow cases read it by its magic and solid cases by its extension; all 16 generators, the solid boxes and the fan blade round-trip with 0 differences in every bit, newer major versions and every truncated prefix are refused with the path and byte or section, the 12 Gmsh samples keep their hashes; 7 of 7 mutations caught.",
-  "follow_ups": []
-}

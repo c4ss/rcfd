@@ -1,26 +1,27 @@
-// Test only (F-832): `RCFD_STUDIO_TEST_DELAY` holds a JSON object of delays in milliseconds before the engine is asked
+// Test only: `RCFD_STUDIO_TEST_DELAY` holds a JSON object of delays in milliseconds before the engine is asked
 // (`{"data": 1500, "projectOpen": 1500, "caseCheck": 1500, "caseSave": 1500}`), so the e2e tests can make an operation
 // last longer than PROGRESS_AFTER_MS on any machine and cancel it while it is going. A delay ends at once when its
 // operation is cancelled. Unset (always, outside the tests), every delay is 0 and nothing waits. No Electron import.
 
-export type DelayPoint = 'data' | 'projectOpen' | 'caseCheck' | 'caseSave';
+import { obj } from '../../shared/json.js';
+
+type DelayPoint = 'data' | 'projectOpen' | 'caseCheck' | 'caseSave';
 
 const MAX_DELAY_MS = 60_000;
 
+/** A delay as the environment gives it, bounded; 0 for anything but a positive number. */
+const delayMs = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.min(MAX_DELAY_MS, Math.round(v)) : 0);
+
 /** The delays of an environment (bad or missing values are 0). */
 export function parseDelays(text: string | undefined): Readonly<Record<DelayPoint, number>> {
-  const out: Record<DelayPoint, number> = { data: 0, projectOpen: 0, caseCheck: 0, caseSave: 0 };
-  if (!text) return out;
+  let j: unknown = null;
   try {
-    const j = JSON.parse(text) as Record<string, unknown>;
-    for (const k of Object.keys(out) as DelayPoint[]) {
-      const v = j[k];
-      if (typeof v === 'number' && Number.isFinite(v) && v > 0) out[k] = Math.min(MAX_DELAY_MS, Math.round(v));
-    }
+    j = text ? JSON.parse(text) : null;
   } catch {
     // not JSON: no delays
   }
-  return out;
+  const { data, projectOpen, caseCheck, caseSave } = obj(j);
+  return { data: delayMs(data), projectOpen: delayMs(projectOpen), caseCheck: delayMs(caseCheck), caseSave: delayMs(caseSave) };
 }
 
 const delays = parseDelays(process.env['RCFD_STUDIO_TEST_DELAY']);

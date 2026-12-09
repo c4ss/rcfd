@@ -7,7 +7,7 @@ run. Results go in addenda at the end; nothing above them is changed after a run
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead, on the lead's word of 2026-12-05. It
 answers the brief `docs/adr/briefs/f1158-inspect-mesh-new-families.md` ([the brief](briefs/f1158-inspect-mesh-new-families.md))
-and follows `docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch
+and follows `docs/process/agent-rules.md` (the rules), version 6. Branch
 `f1158-inspect-mesh-new-families`. Scratch folder `E:/projects/cfd/w49i-work/f1158-inspect-mesh-new-families-scratch`
 (this work's files under its `a1088`).
 

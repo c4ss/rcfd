@@ -36,6 +36,17 @@ fn initialize_echoes_the_client_protocol_version() {
     assert_eq!(rpc(&s, 3, "nope", json!({}))["error"]["code"], -32601);
 }
 
+/// Every tool of the list without a project has its variant of `Command` (the descriptor and the handler cannot drift).
+#[test]
+fn every_listed_tool_has_a_command() {
+    for t in tools().iter().chain([create_project_tool()].iter()) {
+        let r = serde_json::from_value::<Command>(json!({"name": t.name, "arguments": {}}));
+        if let Err(e) = r {
+            assert!(!e.to_string().contains("unknown variant"), "{}: {e}", t.name);
+        }
+    }
+}
+
 #[test]
 fn every_tool_has_a_schema_and_access_annotations() {
     let s = server(Policy::default());

@@ -3,6 +3,8 @@
 //! beside it (checks C1 to C4, K0, K1, R1, N1); Lame's thick-walled cylinder in plane strain on a quarter model, graded Hex8
 //! levels and curved Tet10 (checks T1 to T4, K2, K3, N2, N3).
 
+mod common;
+use common::rebuild;
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10};
 use rcfd_fem::loads::nodal_load_vector;
@@ -95,26 +97,6 @@ fn model_of(mesh: SolidMesh) -> SolidModel {
     m.add_material("all", Material::isotropic_elastic(E_MOD, NU, RHO, 0.0).unwrap())
         .unwrap();
     m
-}
-
-/// The same blocks and sets on a new node list (as `sb_static.rs`).
-fn rebuild(mesh: &SolidMesh, nodes: Vec<Vec3>) -> SolidMesh {
-    let mut out = SolidMesh::new(nodes).unwrap();
-    for b in mesh.blocks() {
-        out.add_block(b.kind(), b.connectivity().to_vec()).unwrap();
-    }
-    for name in mesh.node_set_names() {
-        out.add_node_set(name, mesh.node_set(name).unwrap().to_vec()).unwrap();
-    }
-    for name in mesh.element_set_names() {
-        out.add_element_set(name, mesh.element_set(name).unwrap().to_vec())
-            .unwrap();
-    }
-    for name in mesh.surface_set_names() {
-        out.add_surface_set(name, mesh.surface_set(name).unwrap().to_vec())
-            .unwrap();
-    }
-    out
 }
 
 fn reaction(res: &SolidResult, node: usize, component: usize) -> f64 {

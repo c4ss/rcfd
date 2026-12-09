@@ -2,6 +2,8 @@
 //! checks of the registration, in its order; every limit is the registered one and every prototype number is that of
 //! `f540-scratch/diag*.log`.
 
+mod common;
+use common::{rel, sub};
 use rcfd_core::vec3::{cross, dot, norm, Vec3};
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::constraint::Prescribed;
@@ -52,10 +54,6 @@ const E: f64 = 2.0e11;
 
 fn material() -> Material {
     Material::isotropic_elastic(E, 0.3, 7850.0, 0.0).unwrap()
-}
-
-fn rel(a: f64, b: f64) -> f64 {
-    (a / b - 1.0).abs()
 }
 
 /// How a cell of the cylinder is meshed: `None` one Shell4, `Some(0)` two Shell3 cut along `q0-q2`, `Some(1)` along `q1-q3`.
@@ -377,10 +375,6 @@ fn ld3_simply_supported_plate_unchanged() {
     );
     c.at_most("LD3 |w_c(new) / w_c(default) - 1|", rel(w[1], w[0]), 1e-10);
     c.finish();
-}
-
-fn sub(a: Vec3, b: Vec3) -> Vec3 {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 }
 
 fn rotation(axis: Vec3, angle: f64) -> [[f64; 3]; 3] {

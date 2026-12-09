@@ -9,28 +9,14 @@ use rcfd_fv::bc::FixedValue;
 use rcfd_fv::convection::ConvScheme;
 use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
-use rcfd_linalg::SolveControl;
-use rcfd_mesh::gen::{cylinder_ogrid, Grading};
-use rcfd_mesh::Mesh;
 use std::sync::Arc;
+mod overset_common;
+use overset_common::*;
 
 /// Kinematic viscosity: Re = U D / nu = 40 with U = 1, D = 1.
 const NU: f64 = 0.025;
 /// Time step of every run of ADR 0219's set-ups TR and BF.
 const DT: f64 = 0.02;
-/// Depth of the one-cell-deep 2-D meshes.
-const DEPTH: f64 = 0.1;
-/// Solver controls of the set-ups (ADR 0219 PS).
-const SOLVE: SolveControl = SolveControl {
-    tol_abs: 1e-15,
-    tol_rel: 1e-12,
-    max_iter: 3000,
-};
-
-fn push(bytes: &mut Vec<u8>, x: f64) {
-    bytes.extend_from_slice(&x.to_bits().to_le_bytes());
-}
-
 fn check(name: &str, bytes: &[u8], want: &str) {
     let got = format!("{:016x}", rcfd_core::hash::fnv64(bytes));
     println!("{name}: {got}");
@@ -58,19 +44,6 @@ fn displacement(t: f64) -> f64 {
     }
 }
 
-/// Outer radius and grading of an O-grid of `n` radial cells from `r = 0.5` whose cells grow by 1.08 from 0.01 at the wall.
-fn radial(n: usize) -> (f64, Grading) {
-    let q: f64 = 1.08;
-    let len = 0.01 * (q.powi(n as i32) - 1.0) / (q - 1.0);
-    (0.5 + len, Grading::Expansion(q.powi(n as i32 - 1)))
-}
-
-/// The body-fitted mesh BF: 96 cells around, 66 radial cells to `r = 20.46`.
-fn bf_mesh() -> Mesh {
-    let (r_out, g) = radial(66);
-    cylinder_ogrid(96, 66, 0.5, r_out, g, DEPTH).unwrap()
-}
-
 /// R1: the first 20 steps of BF. Hash: the bits of every cell velocity, pressure and face flux, the time and the step count.
 #[test]
 fn r1_body_fitted_translating_cylinder_record() {
@@ -78,7 +51,7 @@ fn r1_body_fitted_translating_cylinder_record() {
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh0.clone())).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
     for name in ["cylinder", "farfield"] {
-        u.set_bc(&geom, name, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, name, FixedValue::vector([0.0; 3])).unwrap();
     }
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut s = PimpleSolver::new(geom, u, p, settings());

@@ -44,7 +44,7 @@ export type ProvenanceSubject =
   | { readonly kind: 'run'; readonly run: string }
   /** A number of a live service session (settings, the plots' development view): no run behind it. */
   | { readonly kind: 'session'; readonly source: SessionNumberSource }
-  /** ADR 0795: a number of the open project (a count of the home, a budget of the runner): no run behind it. */
+  /** A number of the open project (a count of the home, a budget of the runner): no run behind it. */
   | { readonly kind: 'project'; readonly source: ProjectNumberSource };
 
 export interface ProvenanceProps {
@@ -155,7 +155,7 @@ function useTrigger({ subject, tabStop, pkey, runOpener, onOpenChange, member }:
       setOpen(null);
       const restore = () => {
         const a = document.activeElement;
-        // Ctrl+I opened the next number of the same element (ADR 0795): the focus is that popover's now
+        // Ctrl+I opened the next number of the same element: the focus is that popover's now
         if (popOwner !== 0) return;
         if (a === null || a === document.body || a.closest('.pv-host')) back.current?.focus();
       };
@@ -163,7 +163,7 @@ function useTrigger({ subject, tabStop, pkey, runOpener, onOpenChange, member }:
       // and once more on the next frame, should a close from inside React's own work have left the unmount for later
       requestAnimationFrame(restore);
     };
-    // F-1000, ADR 0843 amendment 1: an Escape pressed before this open mounted cancelled it
+    // An Escape pressed before this open mounted cancelled it
     if (!setOpened(entry, close)) {
       setOpen(null);
       return;
@@ -196,7 +196,7 @@ export interface TracedProps {
 }
 
 /**
- * ADR 0795: the passive form of a trigger for the numbers of a dense row or a row of ticks: no tab stop, no role and no
+ * The passive form of a trigger for the numbers of a dense row or a row of ticks: no tab stop, no role and no
  * click of its own (a surface opens it on a click with openMember of ./registry.ts). Ctrl+I opens it while the element
  * that names or holds it has the focus, or the pointer is on it.
  */
@@ -277,75 +277,114 @@ function useRunProvenance(run: string): { p: RunProvenance | null; error: string
   return { ...got, engine };
 }
 
-function ProvenancePopover({ subject, triggerRef, onClose }: { subject: Extract<ProvenanceSubject, { kind: 'number' | 'run' }>; triggerRef: React.RefObject<HTMLElement | null>; onClose: () => void }) {
+type Copied = { what: 'command' | 'all'; ok: boolean; message: string } | null;
+type NumberOrRun = Extract<ProvenanceSubject, { kind: 'number' | 'run' }>;
+
+function ProvenancePopover({ subject, triggerRef, onClose }: { subject: NumberOrRun; triggerRef: React.RefObject<HTMLElement | null>; onClose: () => void }) {
   const run = subject.kind === 'run' ? subject.run : subject.source.run;
   const { p, error, engine } = useRunProvenance(run);
-  const [copied, setCopied] = useState<{ what: 'command' | 'all'; ok: boolean; message: string } | null>(null);
   const title = subject.kind === 'run' ? `run ${run}` : subject.source.quantity;
-  const facts: Fact[] = subject.kind === 'run' ? (p ? runFacts(p) : [['Run', run]]) : numberFacts(subject.source, p ?? (error ? fallback(run, error) : null));
-  // the engine of the attached service, said only when it is not the one that made the run (G22: the exception speaks)
-  const made = p?.record?.solverVersion ?? null;
-  const serviceDiffers = engine !== null && made !== null && versionLine(engine) !== made;
+  const facts = popoverFacts(subject, run, p, error);
+  return (
+    <Popover triggerRef={triggerRef} isOpen onOpenChange={(o) => { if (!o) onClose(); }} placement="bottom start" offset={4} className="ui-popover pv-pop">
+      <Dialog aria-label={`Provenance of ${title}`} className="pv-dialog" data-run={run}>
+        {subject.kind === 'number' && <NumberHead source={subject.source} />}
+        <dl className="pv-facts">
+          <FactRows facts={facts} />
+          <ServiceDiffers engine={engine} made={p?.record?.solverVersion ?? null} />
+        </dl>
+        <RunRepro run={run} p={p} error={error} />
+        <CopyActions command={p?.reproduce.text ?? null} all={() => provenanceText(`Provenance of ${title}`, facts, p)} />
+      </Dialog>
+    </Popover>
+  );
+}
+
+/** Copy command (the reproduce command) and Copy (every fact), and what became of the latest copy. */
+function CopyActions({ command, all }: { command: string | null; all: () => string }) {
+  const [copied, setCopied] = useState<Copied>(null);
   const copy = async (what: 'command' | 'all') => {
-    const text = what === 'command' ? p?.reproduce.text : provenanceText(`Provenance of ${title}`, facts, p);
+    const text = what === 'command' ? command : all();
     if (!text) return;
     const r = await copyText(text);
     setCopied({ what, ok: r.ok, message: r.ok ? (what === 'command' ? 'Command copied' : 'Provenance copied') : `Not copied: ${r.error.message}` });
   };
+  const done = (what: 'command' | 'all') => (copied?.what === what && copied.ok ? 'check' : undefined);
   return (
-    <Popover triggerRef={triggerRef} isOpen onOpenChange={(o) => !o && onClose()} placement="bottom start" offset={4} className="ui-popover pv-pop">
-      <Dialog aria-label={`Provenance of ${title}`} className="pv-dialog" data-run={run}>
-        {subject.kind === 'number' && (
-          <header className="pv-head" data-words="data">
-            <span className="pv-quantity">{subject.source.quantity}</span>
-            <span className="pv-value">{subject.source.shown}</span>
-            {subject.source.unit.kind === 'engine' && subject.source.unit.unit !== '' && <span className="pv-unit">{subject.source.unit.unit}</span>}
-          </header>
-        )}
-        <dl className="pv-facts">
-          {facts.map(([k, v]) => (
-            <div key={k} data-fact={k}>
-              <dt>{k}</dt>
-              <dd data-words="data">{v}</dd>
-            </div>
-          ))}
-          {serviceDiffers && (
-            <div data-fact="Service engine" className="pv-exception" data-words="exception">
-              <dt>Service</dt>
-              <dd>{`${versionLine(engine)}, not ${made}`}</dd>
-            </div>
-          )}
-        </dl>
-        <section className="pv-repro" aria-label={`Reproduce ${run} from the command line`}>
-          {p?.reproduce.text ? (
-            <p className="pv-cmd" data-command="" data-words="data">
-              {p.reproduce.text}
-            </p>
-          ) : (
-            <p className="pv-reading" data-words={error ? 'exception' : undefined}>
-              {error ? `Not read: ${error}` : p ? '' : 'Reading the run’s record…'}</p>
-          )}
-          {p && p.reproduce.gaps.length > 0 && (
-            <ul className="pv-gaps" aria-label="Why the command would not give the same result" data-words="exception">
-              {p.reproduce.gaps.map((g) => (
-                <li key={g}>{g}</li>
-              ))}
-            </ul>
-          )}
-        </section>
-        <div className="pv-actions">
-          <Button icon={copied?.what === 'command' && copied.ok ? 'check' : undefined} isDisabled={!p?.reproduce.text} onPress={() => void copy('command')}>
-            Copy command
-          </Button>
-          <Button icon={copied?.what === 'all' && copied.ok ? 'check' : undefined} onPress={() => void copy('all')}>
-            Copy
-          </Button>
-          <span className={copied && !copied.ok ? 'pv-copy-failed' : 'sr-only'} role="status" data-words="exception">
-            {copied?.message ?? ''}
-          </span>
+    <div className="pv-actions">
+      <Button icon={done('command')} isDisabled={!command} onPress={() => void copy('command')}>
+        Copy command
+      </Button>
+      <Button icon={done('all')} onPress={() => void copy('all')}>
+        Copy
+      </Button>
+      <span className={copied && !copied.ok ? 'pv-copy-failed' : 'sr-only'} role="status" data-words="exception">
+        {copied?.message ?? ''}
+      </span>
+    </div>
+  );
+}
+
+/** The facts of a run, or of a number of one (with what is known of its run when the record cannot be read). */
+function popoverFacts(subject: NumberOrRun, run: string, p: RunProvenance | null, error: string | null): Fact[] {
+  if (subject.kind === 'run') return p ? runFacts(p) : [['Run', run]];
+  return numberFacts(subject.source, p ?? (error ? fallback(run, error) : null));
+}
+
+function NumberHead({ source }: { source: Extract<NumberOrRun, { kind: 'number' }>['source'] }) {
+  return (
+    <header className="pv-head" data-words="data">
+      <span className="pv-quantity">{source.quantity}</span>
+      <span className="pv-value">{source.shown}</span>
+      {source.unit.kind === 'engine' && source.unit.unit !== '' && <span className="pv-unit">{source.unit.unit}</span>}
+    </header>
+  );
+}
+
+function FactRows({ facts }: { facts: readonly Fact[] }) {
+  return (
+    <>
+      {facts.map(([k, v]) => (
+        <div key={k} data-fact={k}>
+          <dt>{k}</dt>
+          <dd data-words="data">{v}</dd>
         </div>
-      </Dialog>
-    </Popover>
+      ))}
+    </>
+  );
+}
+
+/** The engine of the attached service, said only when it is not the one that made the run (the exception speaks). */
+function ServiceDiffers({ engine, made }: { engine: { name: string; version: string } | null; made: string | null }) {
+  if (engine === null || made === null || versionLine(engine) === made) return null;
+  return (
+    <div data-fact="Service engine" className="pv-exception" data-words="exception">
+      <dt>Service</dt>
+      <dd>{`${versionLine(engine)}, not ${made}`}</dd>
+    </div>
+  );
+}
+
+function RunRepro({ run, p, error }: { run: string; p: RunProvenance | null; error: string | null }) {
+  return (
+    <section className="pv-repro" aria-label={`Reproduce ${run} from the command line`}>
+      {p?.reproduce.text ? (
+        <p className="pv-cmd" data-command="" data-words="data">
+          {p.reproduce.text}
+        </p>
+      ) : (
+        <p className="pv-reading" data-words={error ? 'exception' : undefined}>
+          {error ? `Not read: ${error}` : p ? '' : 'Reading the run’s record…'}
+        </p>
+      )}
+      {p && p.reproduce.gaps.length > 0 && (
+        <ul className="pv-gaps" aria-label="Why the command would not give the same result" data-words="exception">
+          {p.reproduce.gaps.map((g) => (
+            <li key={g}>{g}</li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 
@@ -356,8 +395,7 @@ function useJournal(session: string): SessionJournal | { readonly error: string 
     let alive = true;
     void dispatch('journal.get', { session }, { undo: false }).then((r) => {
       if (!alive) return;
-      if (!r.ok) return setGot({ error: r.error.message });
-      setGot(sessionJournal(r.result));
+      setGot(r.ok ? sessionJournal(r.result) : { error: r.error.message });
     });
     return () => {
       alive = false;
@@ -388,7 +426,7 @@ function SessionPopover({ source, triggerRef, onClose }: { source: SessionNumber
     setCopied({ ok: r.ok, message: r.ok ? 'Provenance copied' : `Not copied: ${r.error.message}` });
   };
   return (
-    <Popover triggerRef={triggerRef} isOpen onOpenChange={(o) => !o && onClose()} placement="bottom start" offset={4} className="ui-popover pv-pop">
+    <Popover triggerRef={triggerRef} isOpen onOpenChange={(o) => { if (!o) onClose(); }} placement="bottom start" offset={4} className="ui-popover pv-pop">
       <Dialog aria-label={`Provenance of ${source.quantity}`} className="pv-dialog" data-session={source.session}>
         <header className="pv-head" data-words="data">
           <span className="pv-quantity">{source.quantity}</span>
@@ -427,7 +465,7 @@ function SessionPopover({ source, triggerRef, onClose }: { source: SessionNumber
   );
 }
 
-/** ADR 0795: the provenance of a number of the project: its facts, and why there is no command to reproduce it. */
+/** The provenance of a number of the project: its facts, and why there is no command to reproduce it. */
 function ProjectPopover({ source, triggerRef, onClose }: { source: ProjectNumberSource; triggerRef: React.RefObject<HTMLElement | null>; onClose: () => void }) {
   const facts = projectFacts(source);
   const [copied, setCopied] = useState<{ ok: boolean; message: string } | null>(null);
@@ -436,7 +474,7 @@ function ProjectPopover({ source, triggerRef, onClose }: { source: ProjectNumber
     setCopied({ ok: r.ok, message: r.ok ? 'Provenance copied' : `Not copied: ${r.error.message}` });
   };
   return (
-    <Popover triggerRef={triggerRef} isOpen onOpenChange={(o) => !o && onClose()} placement="bottom start" offset={4} className="ui-popover pv-pop">
+    <Popover triggerRef={triggerRef} isOpen onOpenChange={(o) => { if (!o) onClose(); }} placement="bottom start" offset={4} className="ui-popover pv-pop">
       <Dialog aria-label={`Provenance of ${source.quantity}`} className="pv-dialog" data-project="">
         <header className="pv-head" data-words="data">
           <span className="pv-quantity">{source.quantity}</span>
@@ -444,12 +482,7 @@ function ProjectPopover({ source, triggerRef, onClose }: { source: ProjectNumber
           {source.unit.kind === 'engine' && source.unit.unit !== '' && <span className="pv-unit">{source.unit.unit}</span>}
         </header>
         <dl className="pv-facts">
-          {facts.map(([k, v]) => (
-            <div key={k} data-fact={k}>
-              <dt>{k}</dt>
-              <dd data-words="data">{v}</dd>
-            </div>
-          ))}
+          <FactRows facts={facts} />
         </dl>
         <section className="pv-repro" aria-label="Reproduce from the command line">
           <p className="pv-reading" data-words="exception">

@@ -4,6 +4,8 @@
 //! frequency at most `omega_bar`, D2), NA (the split within the rounding bound of the dense solver, D4) and NR (the split
 //! negligible beside the closed-form Coriolis split, D1).
 
+mod common;
+use common::{cross, met};
 use rcfd_fem::model::CyclicOptions;
 use rcfd_fem::rotating::{RotatingOptions, RotatingSector};
 use rcfd_fem::{BlockProperty, Constraint, ElementKind, Material, SolidMesh, SolidModel};
@@ -32,22 +34,6 @@ const NR_LIMIT: [f64; 2] = [1.44e-4, 2.4e-5];
 
 fn axis() -> Vec3 {
     [1.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0]
-}
-
-fn cross(a: Vec3, b: Vec3) -> Vec3 {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
-}
-
-fn met(ok: bool) -> &'static str {
-    if ok {
-        "met"
-    } else {
-        "MISSED"
-    }
 }
 
 /// `Omega_3 = omega_1 / 2`, `omega_1` the root of the extensible ring at rest for `n = 2` (ADR 0569 D3, D4), as in

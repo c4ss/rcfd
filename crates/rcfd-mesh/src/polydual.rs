@@ -69,6 +69,16 @@ impl Builder<'_> {
 
 /// Convert a tetrahedral mesh to its polyhedral dual. Boundary patches follow the surface tags (tag 0 is `wall`, tag `k` is
 /// `wall<k>`, `names` overrides by tag), as in [`TetMesh::to_mesh`].
+///
+/// # Errors
+///
+/// Returns `Error::Mesh` when the tetrahedral mesh is not a valid input of the dual construction.
+#[allow(
+    clippy::too_many_lines,
+    clippy::cognitive_complexity,
+    clippy::items_after_statements,
+    reason = "one sequential construction whose phases share many locals"
+)]
 pub fn tet_to_polydual(t: &TetMesh, names: &BTreeMap<u32, String>) -> Result<Mesh> {
     let nv = t.points.len();
     let mut cell_of = vec![usize::MAX; nv];

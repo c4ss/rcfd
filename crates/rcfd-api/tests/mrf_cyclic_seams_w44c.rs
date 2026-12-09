@@ -160,10 +160,10 @@ fn k6() -> (f64, f64, bool, bool) {
     let mut u = VectorField::uniform("U", &geom, u0);
     let mut p = ScalarField::uniform("p", &geom, 0.0);
     for w in ["hub", "shroud", "inlet"] {
-        u.set_bc(&geom, w, Box::new(FixedValue::vector(u0))).unwrap();
+        u.set_bc(&geom, w, FixedValue::vector(u0)).unwrap();
     }
-    u.set_bc(&geom, "outlet", Box::new(ZeroGradient)).unwrap();
-    p.set_bc(&geom, "outlet", Box::new(FixedValue::scalar(0.0))).unwrap();
+    u.set_bc(&geom, "outlet", ZeroGradient).unwrap();
+    p.set_bc(&geom, "outlet", FixedValue::scalar(0.0)).unwrap();
     let mut s = SimpleSettings::new(0.02, Coupling::Simplec);
     s.alpha_u = 0.8;
     s.alpha_p = 1.0;

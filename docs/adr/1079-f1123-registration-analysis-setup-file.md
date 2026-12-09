@@ -7,7 +7,7 @@ on the base (step 0, both clean). Results go in the addenda at the end; nothing 
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1123-analysis-setup-file.md` ([the brief](briefs/f1123-analysis-setup-file.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f1123-analysis-setup-file`, fixed
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f1123-analysis-setup-file`, fixed
 base 61d8d26a0 (the lead's brief commit, on main 974002582; never `origin/main`). Scratch folder
 `E:/projects/cfd/w49i-work/f1123-analysis-setup-file-scratch`, with its own `CARGO_TARGET_DIR` (`target`),
 `CARGO_BUILD_JOBS=8` and `TMP`/`TEMP` in it.

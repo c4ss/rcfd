@@ -1,10 +1,10 @@
-// The case settings surface (F-825) in the packaged Studio against a fake service (tests/support/fake-case-service.ts):
+// The case settings surface in the packaged Studio against a fake service (tests/support/fake-case-service.ts):
 // every key of the schema gets a control made from its schema node; a key and a section added to the schema appear
 // with no Studio code change (the same build, the page read again); edits are settings.set actions and the messages of
 // a refused change and of the check are the service's words; a change made by another writer shows without a reload;
 // a running session makes the surface read-only with the reason; everything works from the keyboard with visible focus
-// (G8); no Content Security Policy violation or console error. Screenshots at 1440 by 900 go to
-// test-results-visual/f825/ for the maintainer's view-and-report (G13). The same surface against the real engine:
+// ; no Content Security Policy violation or console error. Screenshots at 1440 by 900 go to
+// test-results-visual/f825/ for the maintainer's view-and-report. The same surface against the real engine:
 // tests/e2e/settings-rcfd.spec.ts.
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';

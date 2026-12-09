@@ -1,4 +1,4 @@
-// The main-process end of the provenance port (F-828, src/shared/provenance.ts): every message the renderer's preload
+// The main-process end of the provenance port (src/shared/provenance.ts): every message the renderer's preload
 // script sends is checked here first. A request has exactly the fields of its operation; a run is a run id (RUN_ID), a
 // text to copy is a string of at most COPY_MAX_CHARS characters with no NUL. `run` asks the open project's read-only
 // project server (record.ts); `copy` puts the text on the system clipboard (the page itself has no clipboard
@@ -6,17 +6,11 @@
 //
 // No Electron import: the port and the clipboard are passed in (the unit tests use Node's MessageChannel and a fake;
 // src/main/index.ts adapts Electron's MessagePortMain and clipboard).
-import { COPY_MAX_CHARS, type ProvenanceError, type ProvenancePortMessage, type ProvenanceReply, type ProvenanceRequest } from '../../shared/provenance.js';
+import { COPY_MAX_CHARS, type ProvenanceError, type ProvenanceReply, type ProvenanceRequest } from '../../shared/provenance.js';
 import { RUN_ID } from '../../shared/run.js';
 import type { Query } from '../run/series.js';
 import { readRunProvenance } from './record.js';
-
-export interface ProvenancePortLike {
-  postMessage(message: ProvenancePortMessage): void;
-  onMessage(listener: (data: unknown) => void): void;
-  onClose(listener: () => void): void;
-  close(): void;
-}
+import { isId, isPlainObject, type PartPort } from '../port.js';
 
 /** Where the bridge asks: the open project (its query, folder and engine), or null when none is open. */
 export interface ProvenanceSource {
@@ -24,14 +18,6 @@ export interface ProvenanceSource {
   copy(text: string): void;
   now(): string;
 }
-
-const isPlainObject = (v: unknown): v is Record<string, unknown> => {
-  if (typeof v !== 'object' || v === null || Array.isArray(v)) return false;
-  const proto = Object.getPrototypeOf(v);
-  return proto === Object.prototype || proto === null;
-};
-
-const isId = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0;
 
 export type ParsedProvenance =
   | { readonly ok: true; readonly request: ProvenanceRequest }
@@ -71,7 +57,7 @@ export class ProvenancePortBridge {
   refused = 0;
 
   constructor(
-    private readonly port: ProvenancePortLike,
+    private readonly port: PartPort,
     private readonly source: ProvenanceSource,
   ) {
     port.onMessage((data) => void this.onMessage(data));
@@ -120,7 +106,7 @@ export class ProvenancePortBridge {
       return;
     }
     try {
-      this.reply(r.id, { ok: true, result: await readRunProvenance(p.query, r.run, p.folder, p.engine, this.source.now) });
+      this.reply(r.id, { ok: true, result: await readRunProvenance(p.query, r.run, p.folder, p.engine, () => this.source.now()) });
     } catch (e) {
       this.reply(r.id, { ok: false, error: { code: 'engine', message: e instanceof Error ? e.message : String(e) } });
     }

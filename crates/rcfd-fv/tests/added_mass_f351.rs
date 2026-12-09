@@ -19,26 +19,21 @@ use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
 use rcfd_fv::sixdof::{patch_force_moment, patch_force_moment_wall_gradient, Body, BodySpec, BodyState, Integrator};
 use rcfd_fv::smoothing::{smooth_displacement, PatchClass, SmoothingMethod};
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
-use rcfd_linalg::SolveControl;
 use rcfd_mesh::gen::{box_mesh, Grading};
 use rcfd_mesh::motion::{moved_mesh, patch_points};
 use rcfd_mesh::Mesh;
 use std::f64::consts::TAU;
 use std::sync::Arc;
 
+mod common;
+use common::tight;
+use rcfd_fv::pimple::Algorithm;
+
 const RHO: f64 = 1.0;
 const SP_A: f64 = 0.04;
 const SP_L0: f64 = 1.0;
 const SP_X: f64 = 0.01;
 const SP_NU: f64 = 0.01;
-
-fn tight(max_iter: usize) -> SolveControl {
-    SolveControl {
-        tol_abs: 1e-16,
-        tol_rel: 1e-13,
-        max_iter,
-    }
-}
 
 fn sp_settings() -> PimpleSettings {
     let mut s = PimpleSettings::piso(SP_NU);
@@ -112,10 +107,10 @@ impl Sp {
         let geom = self.geom_at(SP_X);
         let mut u = VectorField::uniform("U", &geom, vec3::ZERO);
         for name in ["ymin", "ymax", "zmin", "zmax"] {
-            u.set_bc(&geom, name, Box::new(ZeroGradient)).unwrap();
+            u.set_bc(&geom, name, ZeroGradient).unwrap();
         }
         let mut p = ScalarField::uniform("p", &geom, 0.0);
-        p.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+        p.set_bc(&geom, "xmax", FixedValue::scalar(0.0)).unwrap();
         PimpleSolver::new(geom, u, p, settings)
     }
 }
@@ -509,7 +504,11 @@ fn x1_exploration_of_the_flow_step_part_prints_only() {
     four.n_correctors = 4;
     explore("four correctors", 80, 30, 0.01, four, 3);
     let mut outer = sp_settings();
-    outer.n_outer = 4;
+    outer.algorithm = Algorithm::Pimple {
+        n_outer: 4,
+        alpha_u: 1.0,
+        alpha_p: 1.0,
+    };
     explore("four outer iterations", 80, 30, 0.01, outer, 3);
     let mut inviscid = sp_settings();
     inviscid.nu = 0.0;
@@ -523,7 +522,11 @@ fn x1_exploration_of_the_flow_step_part_prints_only() {
 /// The settings of DPc: the registered ones with four outer iterations, so that the flow step is converged.
 fn dpc_settings() -> PimpleSettings {
     let mut s = sp_settings();
-    s.n_outer = 4;
+    s.algorithm = Algorithm::Pimple {
+        n_outer: 4,
+        alpha_u: 1.0,
+        alpha_p: 1.0,
+    };
     s
 }
 

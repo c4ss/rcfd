@@ -86,7 +86,7 @@ pub struct FlameletSolution {
 impl FlameletSolution {
     /// Peak temperature.
     pub fn t_max(&self) -> f64 {
-        self.t.iter().cloned().fold(0.0, f64::max)
+        self.t.iter().copied().fold(0.0, f64::max)
     }
 
     /// As a [`MixtureTable`] (species-major rows).
@@ -213,15 +213,15 @@ impl Problem<'_> {
             let mut inv = vec![0.0; n * n];
             let mut col = vec![0.0; n];
             for c in 0..n {
-                col.iter_mut().for_each(|v| *v = 0.0);
+                col.fill(0.0);
                 col[c] = 1.0;
                 lu_solve(&lu, n, &piv, &mut col);
                 for a in 0..n {
                     inv[a * n + c] = col[a];
                 }
             }
-            inv_prev = inv.clone();
-            rp_prev = r.clone();
+            inv_prev.clone_from(&inv);
+            rp_prev.clone_from(&r);
             invs.push(inv);
             rps.push(r);
         }
@@ -254,6 +254,10 @@ fn max_abs(v: &[f64]) -> f64 {
 
 /// Solve the flamelet on the grid `zgrid` (strictly increasing, from 0 to 1) with the per-node scalar dissipation `chi` (1/s). The
 /// guess is a node-major profile `(N+1) x n` of mass fractions (the mixing line when `None`); the end nodes are the pure streams.
+#[allow(
+    clippy::too_many_lines,
+    reason = "one sequential numerical procedure whose phases share many locals"
+)]
 pub fn solve(
     mech: &Mechanism,
     p: f64,
@@ -321,13 +325,11 @@ pub fn solve(
                   last_res: &mut f64|
      -> Result<Option<usize>, FlameletError> {
         for it in 1..=iters {
-            let f = match pr.residual(y, tg) {
-                Ok(f) => f,
-                Err(_) => return Ok(None),
+            let Ok(f) = pr.residual(y, tg) else {
+                return Ok(None);
             };
-            let d = match pr.newton_step(y, 0.0, &f, tg) {
-                Ok(d) => d,
-                Err(_) => return Ok(None),
+            let Ok(d) = pr.newton_step(y, 0.0, &f, tg) else {
+                return Ok(None);
             };
             // M delta = F with sigma = 0 means -J delta = F, i.e. delta = -J^-1 F: the Newton update is Y += delta
             let dn = max_abs(&d);
@@ -368,7 +370,7 @@ pub fn solve(
     let y_start = y.clone();
     let tg_start = tg.clone();
     if let Some(it) = newton(&mut y, &mut tg, opts.max_newton, &mut last_res)? {
-        return finish(&pr, y, tg, it, steps, last_res, fuel, oxid);
+        return finish(&pr, &y, tg, it, steps, last_res, fuel, oxid);
     }
     // pseudo-transient continuation
     y = y_start;
@@ -406,7 +408,7 @@ pub fn solve(
                 let ys = y.clone();
                 let ts = tg.clone();
                 if let Some(it) = newton(&mut y, &mut tg, opts.max_newton.min(10), &mut last_res)? {
-                    return finish(&pr, y, tg, it, steps, last_res, fuel, oxid);
+                    return finish(&pr, &y, tg, it, steps, last_res, fuel, oxid);
                 }
                 y = ys;
                 tg = ts;
@@ -429,7 +431,7 @@ pub fn solve(
 #[allow(clippy::too_many_arguments)]
 fn finish(
     pr: &Problem,
-    y: Vec<f64>,
+    y: &[f64],
     mut tg: Vec<f64>,
     newton_iters: usize,
     transient_steps: usize,
@@ -598,15 +600,12 @@ pub fn build_table(
             Some(s) => s.y.clone(),
             None => guess_from_table(eq_guess, zgrid),
         };
-        match solve(mech, p, fuel, oxid, zgrid, &chi, Some(&guess), opts) {
-            Ok(s) => {
-                sols.push(s);
-                used.push(c);
-            }
-            Err(_) => {
-                extinction = Some(c);
-                break;
-            }
+        if let Ok(s) = solve(mech, p, fuel, oxid, zgrid, &chi, Some(&guess), opts) {
+            sols.push(s);
+            used.push(c);
+        } else {
+            extinction = Some(c);
+            break;
         }
     }
     if sols.is_empty() {

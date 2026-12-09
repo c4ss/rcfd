@@ -43,7 +43,7 @@ fn run_driver(
     let opts = TimeSteppingOptions::new(f64::INFINITY)
         .newton(tight())
         .temperature_field(field.with_thermal_predictor(predictor));
-    solve_in_time_with(model, &[], &TimeLoading::new(), times, &opts)
+    solve_in_time_with(model, &[], &TimeLoading::default(), times, &opts)
 }
 
 /// `max |u_p - u_n| / max |u_n|` over the entries of two histories.

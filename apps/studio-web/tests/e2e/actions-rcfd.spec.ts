@@ -1,11 +1,11 @@
-// The action layer against the real `rcfd serve` (F-827; G16, G17, G18): every action's method is one the service
+// The action layer against the real `rcfd serve`: every action's method is one the service
 // offers; actions recorded on one service and replayed on another, from the JSON script through the dispatcher and from
 // the shell script through `rcfd call`, give the same case (journal hash) and the same run state, residuals included;
 // the undo hooks of settings.set and settings.remove restore what was there. No Electron: the requests cross the main
 // process's client and port bridge as in the Studio (tests/support/action-transport.ts).
 //
-// Needs the rcfd binary (tests/support/rcfd.ts); without it the tests are skipped and say why. The shell replay also
-// needs `sh` and `sed` on PATH; without them that part is not run and the test carries a 'not run' annotation.
+// The shell replay needs `sh` and `sed` on PATH; without them that part is not run and the test carries a 'not run'
+// annotation.
 import { expect, test } from '@playwright/test';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -46,15 +46,15 @@ async function outcome(port: number, session: string) {
 
 test.describe('actions on the real service', () => {
   test('every action calls a method the service offers (data.info only with data.* on)', async () => {
-    // restated 2026-11-17 (ADR 0732): the service as the Studio starts it, with --ui, whose methods (help.* of ADR 0730,
-    // mesh.preview of ADR 0732) have actions; without it this list also held the --ui methods
+    // restated 2026-11-17: the service as the Studio starts it, with --ui, whose methods (help.*,
+    // mesh.preview) have actions; without it this list also held the --ui methods
     const s = await startRcfd(rcfd!, 0, ['--ui']);
     leftovers.add(s.pid);
     const c = await RpcConnection.connectTcp('127.0.0.1', s.port);
     const info = (await c.request('service.info')) as { methods: string[] };
     c.close();
     await s.stop();
-    expect(ACTIONS.map((a) => a.engine.service).filter((m) => !info.methods.includes(m))).toEqual(['data.info']);
+    expect(ACTIONS.map((a) => a.id).filter((m) => !info.methods.includes(m))).toEqual(['data.info']);
   });
 
   test('recorded on one service, replayed on another from JSON and from the shell: the same case and run (G16, G17)', async () => {
@@ -141,7 +141,7 @@ test.describe('actions on the real service', () => {
         const r = await d.dispatch('settings.get', { session, path: p });
         return r.ok ? (r.result as { value: unknown }).value : r.error;
       };
-      /** Dispatches the inverse of an entry in order (what F-829's undo will do): whether each step succeeded. */
+      /** Dispatches the inverse of an entry in order: whether each step succeeded. */
       const undo = async (steps: readonly { action: string; params: object }[] | null | undefined) => {
         const out: boolean[] = [];
         for (const c of steps ?? []) {

@@ -2,11 +2,12 @@
 //! P1t, P2 to P5, V1 to V5, R1, R2, S1 to S3, W1, W2, W4, X1 to X5, A1, E1 and the negative controls N1 to N3 of the
 //! registration (seed 0xF376_0277; the patch test on the meshes of ADR 0275, seed 0xF374_0275).
 
+mod common;
+use common::{boundary_nodes, rebuild};
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::assemble::stiffness;
-use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10, BOX_FACES};
+use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10};
 use rcfd_fem::constraint::Prescribed;
-use rcfd_fem::element::element_for;
 use rcfd_fem::loads::nodal_load_vector;
 use rcfd_fem::material::{apply, isotropic_elasticity};
 use rcfd_fem::mesh::{ElementKind, SolidMesh};
@@ -18,7 +19,6 @@ use rcfd_fem::recover::{
 use rcfd_fem::solve::{solve_static, solve_static_with, StaticOptions};
 use rcfd_fem::{Constraint, FemError, Load, Material, SolidModel, SolidResult};
 use rcfd_linalg::eigen::symmetric_eigen;
-use std::collections::BTreeSet;
 
 const SEED: u64 = 0xF376_0277;
 const PATCH_SEED: u64 = 0xF374_0275;
@@ -378,33 +378,6 @@ fn material_e(e: f64) -> Material {
     Material::isotropic_elastic(e, NU, 7850.0, 0.0).unwrap()
 }
 
-fn rebuild(mesh: &SolidMesh, nodes: Vec<Vec3>) -> SolidMesh {
-    let mut out = SolidMesh::new(nodes).unwrap();
-    for b in mesh.blocks() {
-        out.add_block(b.kind(), b.connectivity().to_vec()).unwrap();
-    }
-    for name in mesh.node_set_names() {
-        out.add_node_set(name, mesh.node_set(name).unwrap().to_vec()).unwrap();
-    }
-    for name in mesh.element_set_names() {
-        out.add_element_set(name, mesh.element_set(name).unwrap().to_vec())
-            .unwrap();
-    }
-    for name in mesh.surface_set_names() {
-        out.add_surface_set(name, mesh.surface_set(name).unwrap().to_vec())
-            .unwrap();
-    }
-    out
-}
-
-fn boundary_nodes(mesh: &SolidMesh) -> BTreeSet<usize> {
-    let mut s = BTreeSet::new();
-    for f in BOX_FACES {
-        s.extend(mesh.node_set(f).unwrap().iter().copied());
-    }
-    s
-}
-
 fn kind_index(kind: ElementKind) -> u64 {
     match kind {
         ElementKind::Tet4 => 0,
@@ -635,7 +608,7 @@ fn w1_w2_w4_strain_energy_and_n2() {
             let work: f64 = f.iter().zip(u).map(|(a, b)| a * b).sum();
             let w1 = (u_energy - work / 2.0).abs() / (work / 2.0);
             let n2 = (u_energy - work).abs() / work;
-            let k = stiffness(&model).unwrap();
+            let k = stiffness(&model, None).unwrap();
             let mut ku = vec![0.0; u.len()];
             k.matvec(u, &mut ku);
             let utku: f64 = u.iter().zip(&ku).map(|(a, b)| a * b).sum();
@@ -723,7 +696,7 @@ fn x1_x2_x5_extrapolation_and_means() {
         );
         if kind == ElementKind::Hex8 {
             let means = field.element_means(&values).unwrap();
-            let el = element_for(kind);
+            let el = kind;
             let mut x5: f64 = 0.0;
             for (e, mean) in means.iter().enumerate() {
                 let coords: Vec<Vec3> = mesh.element_nodes(e).iter().map(|&n| mesh.nodes()[n]).collect();

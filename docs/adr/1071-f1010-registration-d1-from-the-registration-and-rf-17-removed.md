@@ -8,7 +8,7 @@ above them is changed after a run.
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1010-elastic-bbar-key.md` ([the brief](briefs/f1010-elastic-bbar-key.md)) and the lead's instruction of
 2026-12-05 that chose option (b) of ADR 1066's open question 1 ("the registered wording decides"; F-1010 stays partial under
-ADR 1066), and follows `docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. It builds on
+ADR 1066), and follows `docs/process/agent-rules.md` (the rules), version 6. It builds on
 [ADR 1010](1010-f1010-registration-elastic-material-takes-the-bbar-formulation.md) (finding 1, open question 1) and ADR
 1066 (its checks, Addendum 1). Branch `f1010-elastic-bbar-key`, worktree
 `E:/projects/cfd/rcfd/.claude/worktrees/f1010-elastic-bbar-key`, scratch folder

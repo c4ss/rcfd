@@ -7,7 +7,7 @@ addenda at the end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1063-table-limit-brake-connectors.md` ([the brief](briefs/f1063-table-limit-brake-connectors.md)) and
-follows `docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch
+follows `docs/process/agent-rules.md` (the rules), version 6. Branch
 `f1063-table-limit-brake-connectors`, at the brief's commit 1bfbc820. Scratch folder
 `E:/projects/cfd/w49i-work/f1063-table-limit-brake-connectors-scratch`. Parents: the scoping record
 [ADR 0941](0941-solved-region-motion-connectors-and-setup-diagnostics-scoping-record.md), key
@@ -41,7 +41,7 @@ and the answer to its question 1). `crates/rcfd-fv/src/region_dof.rs` in full (6
 `crates/rcfd-fv/tests/region_dof_f1062.rs` (the helpers, C1 and N1 in full) with its committed patch
 `crates/rcfd-fv/tests/region_dof_f1062.mutation.patch`. ADR 0941: the decisions D1 to D10, the data model's connector lines
 (the `table`, `limit`, `brake` keys), the catalogue rows MO001, MO007 and MO104, the item text of
-`table-limit-and-brake-connectors` and its row of "Sources read (2026-11-30)". The [tolerance table](../process/tolerances.md).
+`table-limit-and-brake-connectors` and its row of "Sources read (2026-11-30)". The tolerance table.
 `scripts/process_report.py` lines 487 to 575. The F-1063 entry of `docs/roadmap.json` (by a script) and the proposal
 `docs/roadmap/proposals/0948-F-1062.json`.
 

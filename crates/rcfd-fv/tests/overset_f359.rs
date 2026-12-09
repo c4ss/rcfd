@@ -15,28 +15,16 @@ use rcfd_fv::diffusion::{laplacian, uniform_gamma};
 use rcfd_fv::overset::{MassMode, OversetCoupling, OversetSolver};
 use rcfd_fv::pimple::PimpleSettings;
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
-use rcfd_linalg::SolveControl;
-use rcfd_mesh::gen::{box_mesh, warp, Grading};
 use rcfd_mesh::motion::{moved_mesh, Pose};
-use rcfd_mesh::overset::{compose, CellKind, DonorInterpolation, Overset, OversetSpec};
+use rcfd_mesh::overset::{CellKind, DonorInterpolation};
 use rcfd_mesh::Mesh;
 use std::sync::{Arc, OnceLock};
 use std::time::Instant;
+mod overset_common;
+use overset_common::*;
 
-/// ADR 0219 PS.
-const SOLVE: SolveControl = SolveControl {
-    tol_abs: 1e-15,
-    tol_rel: 1e-12,
-    max_iter: 3000,
-};
 const NU: f64 = 0.01;
-const U0: Vec3 = [1.0, 0.5, 0.25];
-const X0: Vec3 = [1.2, 1.2, 1.2];
-const SHEAR: f64 = 0.5;
 const DT: f64 = 0.005;
-const STEPS: usize = 40;
-const PATCHES: [&str; 6] = ["xmin", "xmax", "ymin", "ymax", "zmin", "zmax"];
-
 fn settings() -> PimpleSettings {
     let mut s = PimpleSettings::piso(NU);
     s.convection = ConvScheme::Central;
@@ -45,19 +33,11 @@ fn settings() -> PimpleSettings {
     s
 }
 
-/// The shear direction `a = (1, 2, 1) / sqrt(6)` and the gradient direction `b = (0, 1, -2) / sqrt(5)`.
-fn dirs() -> (Vec3, Vec3) {
-    (vec3::unit([1.0, 2.0, 1.0]), vec3::unit([0.0, 1.0, -2.0]))
-}
-
 /// The flow F of ADR 0264.
 fn u_ex(x: Vec3) -> Vec3 {
     let (a, b) = dirs();
     vec3::add(U0, vec3::scale(a, SHEAR * vec3::dot(b, vec3::sub(x, X0))))
 }
-
-/// Records the failed checks and prints every check.
-struct Checks(Vec<String>);
 
 impl Checks {
     fn new() -> Self {
@@ -90,64 +70,6 @@ impl Checks {
 
 // ---- the set-ups of ADR 0251 (the same code as crates/rcfd-fv/tests/overset_f357.rs) ------------------------------------
 
-/// A fixed pseudo-random number in [-1, 1] of a position.
-fn jitter(x: Vec3, seed: f64) -> f64 {
-    let v = (x[0] * 127.1 + x[1] * 311.7 + x[2] * 74.7 + seed).sin() * 43758.5453;
-    2.0 * (v - v.floor()) - 1.0
-}
-
-fn distorted(mesh: &Mesh, lo: f64, hi: f64, dirs: &[usize], amp: f64, planar: bool) -> Mesh {
-    let dirs = dirs.to_vec();
-    warp(mesh, move |p| {
-        let tol = 1e-9 * (hi - lo);
-        if dirs.iter().any(|&d| p[d] - lo < tol || hi - p[d] < tol) {
-            return p;
-        }
-        let key = if planar { [p[0], p[1], 0.0] } else { p };
-        let mut q = p;
-        for &d in &dirs {
-            q[d] += amp * jitter(key, 1.0 + d as f64);
-        }
-        q
-    })
-    .unwrap()
-}
-
-/// The background of B3 (`distort`: of B3d).
-fn background(distort: bool) -> Mesh {
-    let bg = box_mesh([24; 3], [2.4; 3], [Grading::Uniform; 3]).unwrap();
-    if distort {
-        distorted(&bg, 0.0, 2.4, &[0, 1, 2], 0.015, false)
-    } else {
-        bg
-    }
-}
-
-/// The component of B3 (`distort`: of B3d).
-fn component(distort: bool) -> Mesh {
-    let comp = box_mesh([14; 3], [1.4; 3], [Grading::Uniform; 3]).unwrap();
-    if distort {
-        distorted(&comp, 0.0, 1.4, &[0, 1, 2], 0.015, false)
-    } else {
-        comp
-    }
-}
-
-/// The overset of ADR 0251 from a background and a component, with the donor interpolation `mode`.
-fn overset(bg: &Mesh, comp: &Mesh, mode: DonorInterpolation) -> Overset {
-    let spec = OversetSpec {
-        outer_patches: ["c_xmin", "c_xmax", "c_ymin", "c_ymax", "c_zmin", "c_zmax"]
-            .map(String::from)
-            .to_vec(),
-        hole: Arc::new(|x: Vec3| (0..3).map(|d| (x[d] - 0.7).abs()).fold(0.0, f64::max) < 0.15),
-    };
-    let mut ov = Overset::new(compose(bg, comp, "c_").unwrap(), spec).unwrap();
-    if mode != DonorInterpolation::Linear {
-        ov.set_donor_interpolation(mode);
-    }
-    ov
-}
-
 /// The motion of ADR 0255: `P(0)` is the pose of ADR 0251.
 fn pose(t: f64) -> Pose {
     Pose {
@@ -168,7 +90,7 @@ fn set_dirichlet(u: &mut VectorField, geom: &FvGeometry, at: &FvGeometry) {
             .faces()
             .map(|f| u_ex(at.mesh.face_centres()[f]))
             .collect();
-        u.set_bc(geom, name, Box::new(FixedValue(Profile::PerFace(v)))).unwrap();
+        u.set_bc(geom, name, FixedValue(Profile::PerFace(v))).unwrap();
     }
 }
 

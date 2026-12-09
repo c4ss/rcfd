@@ -9,7 +9,7 @@ rule 13: a follow-up of F-1006 with no acceptance clause of its own, which close
 [ADR 1070](1070-f1006-registration-adr-1040-on-the-current-base.md) and is registered under that item. It answers the
 brief `docs/adr/briefs/f1006-export-page-pictures.md` ([the brief](briefs/f1006-export-page-pictures.md)), carries the
 design of [ADR 1040](1040-f1006-registration-pictures-mesh-pictures-and-case-field-panels-in-an-exported-page.md) as
-ADR 1070 restated it, and follows `docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6.
+ADR 1070 restated it, and follows `docs/process/agent-rules.md` (the rules), version 6.
 Branch `f1006-export-page-pictures`, at 74376cc0ab5ef93c21303bd4c04bcf0c91e117ff (ADR 1070's addendum). The product code
 is that of ADR 1070's code commit 7dd53bed78d67b7d95245c88caea3ed3f461476e; the base of the roadmap proposal stays
 53edc37ed18da26c19975ddc4ec7da365bc39e5c. Scratch folder `E:/projects/cfd/w49i-work/f1006-export-page-pictures-scratch`.

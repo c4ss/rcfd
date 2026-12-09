@@ -1,13 +1,13 @@
-// Renderer entry. Browser code only: no Node, no direct file or network access (G10).
+// Renderer entry. Browser code only: no Node, no direct file or network access.
 //
 // Routes (the location hash; navigation stays on app://studio/index.html):
-//   (none)             the project home (F-805): no project open, or the open project folder
-//   #/dev/primitives   the primitives gallery (F-802), for development and the maintainer's view-and-report
-//                      (npm run gallery); loaded on demand, so it costs the project home nothing
-//   #/settings[/<id>]  the case settings of a service session (F-825), loaded on demand
-//   #/dev/plots        the residual and monitor plots of a service session (F-811), loaded on demand
-//   #/dev/field?...    the field viewport on a store (F-808, dev/FieldDev.tsx; npm run field), loaded on demand
-//   #/case[/...]       the case editor (F-812): open, edit, check and save a case file of the project; loaded on demand
+// (none) the project home: no project open, or the open project folder
+// #/dev/primitives the primitives gallery, for development and the maintainer's view-and-report (npm run gallery);
+// loaded on demand, so it costs the project home nothing
+// #/settings[/<id>] the case settings of a service session, loaded on demand
+// #/dev/plots the residual and monitor plots of a service session, loaded on demand
+// #/dev/field?... the field viewport on a store, loaded on demand
+// #/case[/...] the case editor: open, edit, check and save a case file of the project; loaded on demand
 import { lazy, StrictMode, Suspense, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '@fontsource/archivo/400.css';
@@ -17,13 +17,13 @@ import './design/tokens.css';
 import './base.css';
 import './ui/primitives.css';
 import { ProjectHome } from './project/ProjectHome';
-// F-831: the command palette and the global shortcuts, beside every route (the palette loads on first use)
+// The command palette and the global shortcuts, beside every route (the palette loads on first use)
 import { PaletteHost } from './commands/PaletteHost';
-// F-837: save or discard before a close that would lose case changes (the window's close request included)
+// Save or discard before a close that would lose case changes (the window's close request included)
 import { CloseGuardHost } from './case/closeGuard';
-// F-818: the theme setting, drawn as soon as the main process answers (tokens.css follows the system until then)
+// The theme setting, drawn as soon as the main process answers (tokens.css follows the system until then)
 import { initTheme } from './theme/theme';
-// F-890 (G21): the GPU context of 2D canvases, created when the page is first idle and not when the legend first draws
+// The GPU context of 2D canvases, created when the page is first idle and not when the legend first draws
 import { createCanvasContextWhenIdle } from './ui/canvasContext';
 
 initTheme();
@@ -40,7 +40,7 @@ const SettingsPage = lazy(() => import('./settings/SettingsPage'));
 const FIELD_HASH = '#/dev/field';
 const FieldDev = lazy(() => import('./dev/FieldDev'));
 const CASE_HASH = '#/case';
-// F-818: the Studio's settings (the theme), loaded on demand
+// The Studio's settings (the theme), loaded on demand
 const STUDIO_SETTINGS_HASH = '#/studio-settings';
 const StudioSettingsPage = lazy(() => import('./studio-settings/StudioSettingsPage'));
 const CaseEditorPage = lazy(() => import('./case/CaseEditorPage'));

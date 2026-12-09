@@ -109,13 +109,13 @@ impl Channel {
         let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap());
         let mut u = VectorField::uniform("U", &geom, vec3::ZERO);
         for name in ["ymin", "ymax"] {
-            u.set_bc(&geom, name, Box::new(Symmetry)).unwrap();
+            u.set_bc(&geom, name, Symmetry).unwrap();
         }
         for name in ["zmin", "zmax"] {
-            u.set_bc(&geom, name, Box::new(ZeroGradient)).unwrap();
+            u.set_bc(&geom, name, ZeroGradient).unwrap();
         }
         let mut p = ScalarField::uniform("p", &geom, 0.0);
-        p.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+        p.set_bc(&geom, "xmax", FixedValue::scalar(0.0)).unwrap();
         PimpleSolver::new(geom, u, p, self.settings())
     }
 
@@ -334,7 +334,7 @@ fn has_error_at(v: &Value, path: &str, needle: &str) -> bool {
 #[test]
 fn k1_the_case_names_the_wall_patch_and_errors_are_located() {
     assert!(!present(&Case::new()));
-    assert!(Case::new().tree.to_json().get("cosim").is_none());
+    assert!(Case::new().tree().to_json().get("cosim").is_none());
     let case = cwc();
     assert!(present(&case));
     let fluid = cwc_fluid();

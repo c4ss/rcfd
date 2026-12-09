@@ -1,8 +1,8 @@
-//! Pressure-interpolation variants of the steady SIMPLE kernel (F-246, ADR 0193): how the kernel turns cell pressures into the
+//! Pressure-interpolation variants of the steady SIMPLE kernel: how the kernel turns cell pressures into the
 //! face pressures of its Green-Gauss cell gradients and, for the body-force-weighted variant, into the least-squares gradients of
 //! its non-orthogonal corrections and the body-force part of the face flux.
 //!
-//! Notation of ADR 0193: `P` the owner, `N` the neighbour, `d = x_N - x_P`, `S` the face area vector, `w` the owner weight,
+//! Notation: `P` the owner, `N` the neighbour, `d = x_N - x_P`, `S` the face area vector, `w` the owner weight,
 //! `f_X` the body acceleration at the centre of cell `X`.
 
 use crate::geometry::FvGeometry;
@@ -10,7 +10,7 @@ use crate::pressure::PressureBc;
 use crate::simple::BodyForce;
 use rcfd_core::vec3::{self, Vec3};
 
-/// The variant of [`crate::simple::SimpleSolver::pressure_interpolation`] (ADR 0193).
+/// The variant of [`crate::simple::SimpleSolver::pressure_interpolation`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum PressureInterpolation {
     /// V0 (default): Green-Gauss face values `w p_P + (1 - w) p_N`, the pressure-condition values on boundary faces.

@@ -4,7 +4,7 @@ REGISTERED 2026-11-26, written before any code of F-823 under this registration 
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 [briefs/f823-case-facts-estimate.md](briefs/f823-case-facts-estimate.md) and follows
-[docs/process/agent-rules.md](../process/agent-rules.md), version 5. A further registration of F-823 by rule 13: it adds
+docs/process/agent-rules.md, version 5. A further registration of F-823 by rule 13: it adds
 no acceptance clause of its own; it remedies what [ADR 0809](0809-f823-registration-error-walk-time-under-webgpu.md)
 found (its question 1, answered (a) by the lead in the brief). Branch `f823-case-facts-estimate`, at the brief's commit
 3b6cc7cc (equal to `origin/main`). Scratch folder `E:/projects/cfd/w49i-work/f823-case-facts-estimate-scratch`.
@@ -39,7 +39,7 @@ names), `cylindrical_interface_mesh` and `cylindrical_interface_blocks` (lines 4
 and `crates/rcfd-api/tests/case_facts_adr0737.rs` (helpers; C3's settings of each generator, lines 220 to 312). ADR 0809
 in full (amendment 1, addendum 1, its questions). Of the Studio: `src/renderer/case/estimate.tsx` lines 1 to 53 (the
 estimate line asks `case.facts` after every change) and `tests/e2e/error-walk.spec.ts` lines 177 to 190. The tolerance
-table ([tolerances.md](../process/tolerances.md)) and guardrail G9 of
+table (tolerances.md) and guardrail G9 of
 [studio-guardrails.md](../studio-guardrails.md). About 120,000 bytes. Before this file, ADR 0737's existing test
 `c3_refinement_of_each_generator_is_the_refined_mesh` was run once with `--nocapture` to see which of its settings build
 (it skips those that do not): all 15 generators built (`cavity_2d` 32 cells to

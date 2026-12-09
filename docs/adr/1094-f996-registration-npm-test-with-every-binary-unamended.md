@@ -10,7 +10,7 @@ Q1, which the lead took as process). It answers the brief `docs/adr/briefs/f996-
 ([the brief](briefs/f996-process-view-export.md)), runs L2' of
 [ADR 0848](0848-f996-registration-the-process-panel-in-an-exported-page.md) (amendment 4) and carries C1 to C4 and L2'
 of [ADR 1090](1090-f996-registration-adr-0848-npm-test-run-again-unamended.md) as that ADR registered them, with the
-build of its amendment 1. It follows `docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6.
+build of its amendment 1. It follows `docs/process/agent-rules.md` (the rules), version 6.
 Branch `f996-npm-test-rerun` (base 75f4174e; its tree differs from the base only in ADR 1090, its proposal file and this
 file), worktree `E:/projects/cfd/rcfd/.claude/worktrees/f996-npm-test-rerun`, scratch folder
 `E:/projects/cfd/w49i-work/f996-rerun-scratch`.

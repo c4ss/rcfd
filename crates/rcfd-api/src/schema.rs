@@ -1491,7 +1491,7 @@ pub fn case_schema() -> Schema {
             Schema::list(Schema::string("")).doc("Cell fields to accumulate: ux, uy, uz, speed, p (empty = ux, uy, uz, p). Results are the fields <name>_mean, _rms, _std, _min, _max in solution.vtu, probes and reports"),
         );
 
-    let coef_obj = |table: Vec<rcfd_turb::CoefficientInfo>, doc: &str, zero_default: bool| {
+    let coef_obj = |table: Vec<rcfd_fv::turb::CoefficientInfo>, doc: &str, zero_default: bool| {
         let mut o = Schema::object().doc(doc);
         for c in table {
             let d = if zero_default { 0.0 } else { c.default };
@@ -1505,7 +1505,7 @@ pub fn case_schema() -> Schema {
         .field(
             "k_epsilon",
             coef_obj(
-                rcfd_turb::ke_coefficient_table(),
+                rcfd_fv::turb::ke_coefficient_table(),
                 "k-epsilon coefficients; 0 keeps the value of the selected variant",
                 true,
             ),
@@ -1513,7 +1513,7 @@ pub fn case_schema() -> Schema {
         .field(
             "k_omega_sst",
             coef_obj(
-                rcfd_turb::sst_coefficient_table(),
+                rcfd_fv::turb::sst_coefficient_table(),
                 "k-omega SST coefficients (Menter 2003, NASA TMR values). Shown for reference: this version rejects a non-default value",
                 false,
             ),
@@ -1521,7 +1521,7 @@ pub fn case_schema() -> Schema {
         .field(
             "sa",
             coef_obj(
-                rcfd_turb::sa_infos(rcfd_turb::SaCoefficients::default()),
+                rcfd_fv::turb::sa_infos(rcfd_fv::turb::SaCoefficients::default()),
                 "Spalart-Allmaras coefficients (TMR values); cw1 follows from cb1, cb2, sigma and kappa",
                 false,
             ),
@@ -1529,7 +1529,7 @@ pub fn case_schema() -> Schema {
         .field(
             "smagorinsky",
             coef_obj(
-                rcfd_turb::smagorinsky_coefficient_table(),
+                rcfd_fv::turb::smagorinsky_coefficient_table(),
                 "Smagorinsky subgrid-scale model coefficients (turbulence.model = smagorinsky, ADR 0026)",
                 false,
             ),
@@ -1537,7 +1537,7 @@ pub fn case_schema() -> Schema {
         .field(
             "wale",
             coef_obj(
-                rcfd_turb::wale_coefficient_table(),
+                rcfd_fv::turb::wale_coefficient_table(),
                 "WALE subgrid-scale model coefficient (turbulence.model = wale, ADR 0026)",
                 false,
             ),
@@ -1545,7 +1545,7 @@ pub fn case_schema() -> Schema {
         .field(
             "mixing_length",
             coef_obj(
-                rcfd_turb::mixing_length_coefficient_table(),
+                rcfd_fv::turb::mixing_length_coefficient_table(),
                 "Prandtl mixing-length model coefficients (turbulence.model = mixing_length, ADR 0026)",
                 false,
             ),
@@ -1553,7 +1553,7 @@ pub fn case_schema() -> Schema {
         .field(
             "rsm",
             coef_obj(
-                rcfd_turb::rsm_coefficient_table(),
+                rcfd_fv::turb::rsm_coefficient_table(),
                 "Reynolds stress model coefficients (turbulence.model = rsm, ADR 0032): SSG (c1, c1s, c2, c3, c3s, c4, c5, ce2_ssg) and LRR-IP (c1_lrr, c2_lrr, ce2_lrr) pressure-strain constants, epsilon-equation constants ce1, c_eps, stress diffusion c_s, c_mu of the eddy viscosity returned to the momentum solver",
                 false,
             ),
@@ -1714,7 +1714,7 @@ pub fn case_schema() -> Schema {
         )
         .field(
             "plugin",
-            Schema::string("").doc("Key of the registered turbulence model used when model = plugin (see rcfd_turb::register_model); an unregistered key is a validation error"),
+            Schema::string("").doc("Key of the registered turbulence model used when model = plugin (see rcfd_fv::turb::model_keys); an unregistered key is a validation error"),
         )
         .field(
             "wall_damping",

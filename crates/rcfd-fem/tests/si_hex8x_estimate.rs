@@ -6,7 +6,7 @@
 
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::builders::{hex_box, BOX_FACES};
-use rcfd_fem::element::{b_matrix, element_for};
+use rcfd_fem::element::b_matrix;
 use rcfd_fem::estimate::{energy_error, recover, PatchOptions};
 use rcfd_fem::material::Matrix6;
 use rcfd_fem::quadrature;
@@ -185,7 +185,7 @@ fn mul6(b: &[f64], u: &[f64]) -> [f64; 6] {
 fn centroid_sample(mesh: &SolidMesh, d: &Matrix6, e: usize, bbar: bool) -> (Vec3, [f64; 6]) {
     let coords: Vec<Vec3> = mesh.element_nodes(e).iter().map(|&n| mesh.nodes()[n]).collect();
     let u = element_u(mesh, e);
-    let el = element_for(ElementKind::Hex8);
+    let el = ElementKind::Hex8;
     let c = el.point(&coords, [0.0; 3]).unwrap();
     let mut eps = mul6(&b_matrix(&c.grad), &u);
     if bbar {

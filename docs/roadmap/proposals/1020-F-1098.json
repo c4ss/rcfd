@@ -1,9 +1,0 @@
-{
-  "form": 1,
-  "adr": "1020",
-  "item": "F-1098",
-  "base": "1444569eb00112359dc0ecb0b93df558f806f939",
-  "status": "done",
-  "note": "ADR 1020, 2026-12-05, done: build_mesh builds the benchmark registry's recipes as the families registry_cavity_2d, registry_channel, registry_box and registry_backward_step with the registry's parameters (and level, the resolution), through the registry's own generate_mesh, unchanged; the built file equals the registry's mesh and the generator's with 0 differences (content hash, coordinate bits, patches, derived geometry) at all 8 (case, level) pairs of cases/; a registry case.json can name a built .rcfdmesh, or one per resolution, as mesh.file and gives the same meshes; the registry's tests, baseline_hashes and the case hash tables pass unedited; MU1 to MU6 caught.",
-  "follow_ups": []
-}

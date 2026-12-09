@@ -9,7 +9,7 @@ the addenda at the end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1010-elastic-bbar-key.md` ([the brief](briefs/f1010-elastic-bbar-key.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. It takes over the registration of
+`docs/process/agent-rules.md` (the rules), version 6. It takes over the registration of
 F-1010 from [ADR 1010](1010-f1010-registration-elastic-material-takes-the-bbar-formulation.md), which is append-only and
 stopped on its open question 1 (the existing row RF 17 of the F-621 test). Branch `f1010-elastic-bbar-key`; worktree
 `E:/projects/cfd/rcfd/.claude/worktrees/f1010-elastic-bbar-key`; scratch folder

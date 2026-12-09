@@ -1,29 +1,13 @@
-// The derived pictures of the field viewport in the packaged Studio (F-809; guardrails G3, G6, G8, G13, G22), at
+// The derived pictures of the field viewport in the packaged Studio, at
 // #/dev/field, on real stores read by route R2: the f447 boxes made afresh by `f447_bench gen` (3D, the Rust reader's
 // reference bytes) and a copy of the quick-start cavity's store (2D).
-//
-// - G6 and G22: on the 2D case the cut plane and the iso-surface are disabled, each with its reason in its accessible
-//   name and in the tooltip its keyboard focus shows; no reason stands on the screen; on the 3D box all four apply;
-// - ADR 0738: every derived picture is the engine's (`rcfd post derive`, run by main; the worktree's rcfd by
-//   RCFD_STUDIO_RCFD): the frame names the cut it shows (data-cut) once the engine's cut surface is drawn;
-// - T2, pixels: with the cut plane on, at grid points away from edges, every coloured pixel is the table colour of the
-//   stored value of the cell the readout names, the readout's point is on the kept side, and each point whose unclipped
-//   hit was on the cut-away side now reads a different triangle on the kept side (or the ground);
-// - T3, pixels: the arrows change only pixels to deep ink; their number is the recomputation's (derived.ts on the
-//   surface the page got and the Rust reader's components), which is the engine's count;
-// - the engine's iso-surface of the 1e5 box and streamlines of the box and the 2D cavity: drawn (data-iso,
-//   data-streamlines are the engine's counts), the level and the seeds set from the keyboard;
-// - keyboard: the controls are reached by Tab, toggled by Space, the cut plane's axis, position and side are set from
-//   the keyboard; focus is visible;
-// - screenshots at 1440 x 900 in test-results-visual/f809/ for the maintainer's view-and-report.
-//
-// Needs `f447_bench` (tests/support/f447.ts); without it these tests are skipped and say why.
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { cpSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { colourOf, colourRange, lutBytes, lutIndex, lutPlace, type ColourRange } from '../../src/renderer/field/colormap.js';
-import { meshLayers, vectorGlyphs, type Cut } from '../../src/renderer/field/derived.js';
+import { meshLayers, vectorGlyphs } from '../../src/renderer/field/derived.js';
+import type { Cut } from '../../src/shared/data.js';
 import { findBench, generate, NO_BENCH, refBytes, storeDir } from '../support/f447.js';
 import { decodePng, pixel, uniformAround, type Rgba } from '../support/png.js';
 import { repoRoot } from '../support/project.js';
@@ -57,9 +41,9 @@ interface Shown {
 
 async function surfaceOf(store: string, values: Float32Array, nCells: number): Promise<Shown> {
   const s = await page.evaluate(async (p) => {
-    const r = await window.studioData.surface({ route: 'local', path: p });
+    const r = await window.studio.request('data.surface', { store: { route: 'local', path: p } });
     if (!r.ok) throw new Error(r.error.message);
-    return { cells: [...r.result.cells], triangles: [...r.result.triangles], points: [...r.result.points] };
+    return { cells: [...new Uint32Array(r.result.cells)], triangles: [...new Uint32Array(r.result.triangles)], points: [...new Float32Array(r.result.points)] };
   }, store);
   const cells = new Uint32Array(s.cells);
   let lo = Infinity;
@@ -85,7 +69,7 @@ test.beforeAll(async () => {
   const run = readdirSync(runs).sort()[0]!;
   quick = path.join(root, 'quick-start', run, 'fields');
   cpSync(path.join(runs, run, 'fields'), quick, { recursive: true });
-  // ADR 0738: the engine that makes the derived pictures (the worktree's, as the tests find it)
+  // The engine that makes the derived pictures (the worktree's, as the tests find it)
   const rcfd = findRcfd();
   ({ app, page } = await launchStudio({ RCFD_STUDIO_DATA_ROOTS: root, ...(rcfd ? { RCFD_STUDIO_RCFD: rcfd } : {}) }));
   page.on('console', (m) => {
@@ -164,7 +148,7 @@ async function cutNow(): Promise<Cut> {
   return { axis: (['x', 'y', 'z'].indexOf(axis.trim()) as 0 | 1 | 2), at: Math.fround(at), keep: label.includes('now below') ? 'below' : 'above' };
 }
 
-/** ADR 0738: waits until the frame shows the engine's cut surface of the cut the panel holds. */
+/** Waits until the frame shows the engine's cut surface of the cut the panel holds. */
 async function cutDrawn(): Promise<Cut> {
   const c = await cutNow();
   await expect(page.locator('.fv-frame')).toHaveAttribute('data-cut', `${c.axis} ${c.at} ${c.keep}`, { timeout: 30_000 });
@@ -172,7 +156,7 @@ async function cutDrawn(): Promise<Cut> {
   return c;
 }
 
-// ---- G6 and G22: what does not apply, and why --------------------------------------------------------------------------
+// ----: what does not apply, and why --------------------------------------------------------------------------
 
 test('a 2D case: the cut plane and the iso-surface are disabled with the reason in their names and tooltips', async () => {
   await show(quick, 'ux', 0);
@@ -181,14 +165,14 @@ test('a 2D case: the cut plane and the iso-surface are disabled with the reason 
   await expect(cut).toHaveAttribute('aria-disabled', 'true');
   const iso = g.getByRole('button', { name: 'Iso-surface, unavailable: A 2D case (one cell layer) has no volume for an iso-surface.' });
   await expect(iso).toHaveAttribute('aria-disabled', 'true');
-  // ADR 0738: the engine's streamlines apply (the store holds ux and uy)
+  // The engine's streamlines apply (the store holds ux and uy)
   const stream = g.getByRole('button', { name: 'Streamlines', exact: true });
   await expect(stream).toBeEnabled();
   // the in-plane arrows apply (the store holds ux and uy)
   const vectors = g.getByRole('button', { name: 'Vectors', exact: true });
   await expect(vectors).toBeEnabled();
   await expect(vectors).toHaveAttribute('aria-pressed', 'false');
-  // G22: no reason stands on the screen; it is the focus detail (the tooltip), shown on keyboard focus
+  // No reason stands on the screen; it is the focus detail (the tooltip), shown on keyboard focus
   await expect(page.getByText(/unavailable/)).toHaveCount(0);
   await page.getByRole('button', { name: 'Mesh grid' }).focus();
   await page.keyboard.press('Tab');
@@ -235,7 +219,7 @@ async function checkCut(size: string, n: [number, number], minChanged: number) {
       before.set(`${x},${y}`, await hoverAt(x, y));
     }
   const first = await shot();
-  // ADR 0738 P5: a local store names no length unit; the lengths say the engine's documented one until a reply names it
+  // A local store names no length unit; the lengths say the engine's documented one until a reply names it
   await expect(page.locator('.fv-domain')).toHaveAttribute('data-length-unit', 'documented');
   // the cut plane on, from the keyboard
   await page.getByRole('button', { name: 'Cut plane', exact: true }).focus();
@@ -384,16 +368,16 @@ test('T3: the arrows of the 1e5-cell box are the recomputation’s and change pi
 
 test('T3: the in-plane arrows of the 2D quick-start cavity, deep ink only', async () => {
   test.setTimeout(240_000);
-  // the components as the page reads them (route R2 is bit for bit the Rust reader's, F-804)
+  // the components as the page reads them
   const read = (f: string) =>
     page.evaluate(
       async ([p, name]) => {
-        const info = await window.studioData.open({ route: 'local', path: p! });
+        const info = await window.studio.request('data.open', { store: { route: 'local', path: p! } });
         if (!info.ok) throw new Error(info.error.message);
-        const last = info.result.snapshots.length - 1;
-        const r = await window.studioData.field({ route: 'local', path: p! }, last, name!);
+        const last = info.result.info.snapshots.length - 1;
+        const r = await window.studio.request('data.field', { store: { route: 'local', path: p! }, snapshot: last, field: name! });
         if (!r.ok) throw new Error(r.error.message);
-        return { last, values: [...r.result.values] };
+        return { last, values: [...new Float32Array(r.result.values)] };
       },
       [quick, f],
     );
@@ -414,7 +398,7 @@ test('the 3D box with the cut plane and the arrows together (view-and-report), n
   expect(consoleErrors).toEqual([]);
 });
 
-// ---- ADR 0738: the engine's iso-surface and streamlines ----------------------------------------------------------------
+// ----: the engine's iso-surface and streamlines ----------------------------------------------------------------
 
 test('the engine’s iso-surface of the 1e5-cell box: drawn in the table’s colour of its level, the level from the keyboard', async () => {
   test.setTimeout(240_000);
@@ -518,9 +502,9 @@ test('the engine’s streamlines of the 1e5-cell box (3D): deep ink over the sur
 test('the engine’s streamlines of the 2D quick-start cavity, in its mid-plane', async () => {
   test.setTimeout(240_000);
   const last = await page.evaluate(async (p) => {
-    const info = await window.studioData.open({ route: 'local', path: p });
+    const info = await window.studio.request('data.open', { store: { route: 'local', path: p } });
     if (!info.ok) throw new Error(info.error.message);
-    return info.result.snapshots.length - 1;
+    return info.result.info.snapshots.length - 1;
   }, quick);
   await checkStreamlines(quick, 'ux', last, '2d-streamlines');
   expect(consoleErrors).toEqual([]);

@@ -1,5 +1,5 @@
-// F-996 (ADR 0848): the process panel in an exported page, read against the open Studio. The packaged Studio has the
-// f996 project open (ADR 0848 D3): a copy of quick-start with cases/quiet-cavity.toml (no steps), cases/cavity-re100.toml
+// The process panel in an exported page, read against the open Studio. The packaged Studio has the
+// f996 project open: a copy of quick-start with cases/quiet-cavity.toml (no steps), cases/cavity-re100.toml
 // edited through the tools (two set-ups, one with no reason, a mesh refinement) with its finished run, and
 // cases/failed-cavity.toml with a failed run written by the test and an edit whose reason is 600 code points. The test
 // is the MCP client (`rcfd-mcp --project`): for each registered view V0 to V3 it calls show_view, waits until each
@@ -7,19 +7,13 @@
 // (the view shown last), opens the page in a new window of the Studio's Electron in a session of its own where every
 // request other than the page's own file: URL is cancelled and counted, and reads the page's values (E1 to E4: every
 // value equal as text; 0 requests). P1: a PNG of V1's page is written into the test's output folder.
-//
-// No runner is started; ADR 0828's teardown runs in afterAll as a guard.
-// Needs rcfd-mcp, with rcfd-runner and rcfd beside it (tests/support/project.ts); without rcfd-mcp the tests are skipped.
 import { expect, test, type Page } from '@playwright/test';
-import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { cp, rm } from 'node:fs/promises';
-import readline from 'node:readline';
+import { cp } from 'node:fs/promises';
 import path from 'node:path';
-import { launchStudio, type Studio } from '../support/studio.js';
-import { copyExample, findMcp, mcpPids, NO_MCP, scratch, stubDialog } from '../support/project.js';
-import { killPid } from '../support/rcfd.js';
-import { endProjectRunner } from '../support/runner.js';
+import { type Studio } from '../support/studio.js';
+import { copyExample, findMcp, NO_MCP, scratch } from '../support/project.js';
+import { closeWithClient, McpClient, openWithClient } from '../support/mcp-client.js';
 
 const mcp = findMcp();
 test.skip(!mcp, NO_MCP);
@@ -30,7 +24,7 @@ const QUIET = 'cases/quiet-cavity.toml';
 const FAILED = 'cases/failed-cavity.toml';
 const F8C2 = 'r-20261028T152641-f8c2';
 const FA11 = 'r-20261128T120000-fa11';
-/** ADR 0848 D3: the reason of 600 code points. */
+/** The reason of 600 code points. */
 const LONG = [...'F-996: a long reason é '.repeat(30)].slice(0, 600).join('');
 
 const P0 = { kind: 'process', case: QUIET };
@@ -48,55 +42,13 @@ let studio: Studio;
 let page: Page;
 let client: McpClient | null = null;
 
-/** A minimal MCP client over stdio (as in export-view-f980.spec.ts). */
-class McpClient {
-  private n = 0;
-  private readonly waiting = new Map<number, (m: Record<string, unknown>) => void>();
-  private constructor(readonly child: ChildProcessWithoutNullStreams) {
-    readline.createInterface({ input: child.stdout }).on('line', (l) => {
-      const m = JSON.parse(l) as Record<string, unknown>;
-      const w = this.waiting.get(m['id'] as number);
-      if (w) {
-        this.waiting.delete(m['id'] as number);
-        w(m);
-      }
-    });
-  }
-  static async start(exe: string, folder: string): Promise<McpClient> {
-    const c = new McpClient(spawn(exe, ['--project', folder], { cwd: folder, windowsHide: true }));
-    await c.request('initialize', { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'claude-code-stand-in', version: '0' } });
-    c.child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' })}\n`);
-    return c;
-  }
-  request(method: string, params: unknown): Promise<Record<string, unknown>> {
-    const id = ++this.n;
-    return new Promise((resolve, reject) => {
-      const t = setTimeout(() => reject(new Error(`${method}: no answer in 120 s`)), 120_000);
-      this.waiting.set(id, (m) => {
-        clearTimeout(t);
-        resolve(m);
-      });
-      this.child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`);
-    });
-  }
-  async ok(name: string, args: Record<string, unknown>): Promise<Record<string, unknown>> {
-    const m = await this.request('tools/call', { name, arguments: args });
-    const r = m['result'] as { isError?: boolean; structuredContent?: Record<string, unknown> } | undefined;
-    if (!r || r.isError === true) throw new Error(`${name}: ${JSON.stringify(m).slice(0, 800)}`);
-    return r.structuredContent ?? {};
-  }
-  close(): void {
-    this.child.stdin.end();
-    if (this.child.pid) killPid(this.child.pid);
-  }
-}
 
 async function edit(file: string, set: Record<string, unknown>, reason?: string): Promise<void> {
   const hash = (await client!.ok('read_project_file', { path: file }))['hash'];
   await client!.ok('edit_case', { path: file, base_hash: hash, set, ...(reason === undefined ? {} : { reason }) });
 }
 
-/** One panel's values (ADR 0848 D3): its kind and title, then the values of its kind. */
+/** One panel's values: its kind and title, then the values of its kind. */
 type Values = { kind: string; title: string; v: Record<string, string | null> };
 
 /** The open Studio's values of view `id`, or null while a process panel does not list the steps read_view gives. */
@@ -129,7 +81,7 @@ function studioValues(a: { id: string; counts: number[] }): Values[] | null {
   return out;
 }
 
-/** The exported page's values, read the same way from its hooks (ADR 0848 D2). */
+/** The exported page's values, read the same way from its hooks. */
 function pageValues(): Values[] {
   const LI = ['data-step', 'data-step-kind', 'data-phase', 'data-source', 'data-seq', 'data-run', 'data-t'];
   const CHANGE = ['data-actor', 'data-pid', 'data-why', 'data-reason-cut'];
@@ -192,7 +144,7 @@ async function compare(tag: string, view: Record<string, unknown>, shot?: string
   console.log(`${tag}: requests ${JSON.stringify(off.requests)}; other than the page's own: ${others.length}`);
   if (shot) {
     try {
-      // ADR 0848 amendment 4: the hidden window shown without focus and captured by the main process
+      // The hidden window shown without focus and captured by the main process
       const png = await studio.app.evaluate(async ({ BrowserWindow }, f) => {
         const w = BrowserWindow.getAllWindows().find((x) => decodeURIComponent(x.webContents.getURL()).replace(/\\/g, '/').endsWith(f));
         if (!w) throw new Error(`no window of ${f}`);
@@ -234,7 +186,7 @@ async function compare(tag: string, view: Record<string, unknown>, shot?: string
 test.beforeAll(async () => {
   dir = await scratch('export-f996');
   project = await copyExample('quick-start', dir);
-  // ADR 0848 D3, items 1 and 3 (the files)
+  // Items 1 and 3 (the files)
   await cp(path.join(project, RE100), path.join(project, QUIET));
   await cp(path.join(project, RE100), path.join(project, FAILED));
   const from = path.join(project, 'runs', F8C2);
@@ -251,19 +203,13 @@ test.beforeAll(async () => {
     { kind: 'state', event: 'state', from: 'running', to: 'failed', state: 'failed', reason: 'diverged: the residual of p rose above 1e+10', t: '2026-10-28T15:26:42.700000000Z' },
   ].map((x) => JSON.stringify(x));
   writeFileSync(path.join(to, 'events.jsonl'), `${[...first, ...added].join('\n')}\n`);
-  studio = await launchStudio({ RCFD_STUDIO_MCP: mcp!, RCFD_STUDIO_RECENT: path.join(dir, 'recent.json') });
-  page = studio.page;
-  await studio.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1440, 900));
-  await stubDialog(studio.app, project);
-  await page.getByRole('button', { name: 'Open project folder…' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /Quick start/ })).toBeVisible({ timeout: 30_000 });
-  client = await McpClient.start(mcp!, project);
-  // ADR 0848 D3, items 2 and 3 (through the tools)
+  ({ studio, page, client } = await openWithClient(mcp!, dir, project));
+  // Items 2 and 3 (through the tools)
   await edit(RE100, { 'physics.nu': 0.02 }, 'F-996: set-up');
   await edit(RE100, { 'solver.max_iterations': 400 });
   const hash = (await client.ok('read_project_file', { path: RE100 }))['hash'];
   await client.ok('refine_case_mesh', { case: RE100, factor: 2, base_hash: hash, reason: 'F-996: mesh' });
-  // ADR 0848 amendment 2: the tools refuse a reason over 500 characters, so the long reason is a line written by hand
+  // The tools refuse a reason over 500 characters, so the long reason is a line written by hand
   await edit(FAILED, { 'physics.nu': 0.005 }, 'F-996: failed set-up');
   const journal = path.join(project, '.rcfd', 'edits.jsonl');
   const text = readFileSync(journal, 'utf8');
@@ -282,15 +228,7 @@ test.beforeAll(async () => {
 });
 
 test.afterAll(async () => {
-  try {
-    client?.close();
-    await studio?.app.close();
-    for (const p of mcpPids(project)) killPid(p);
-  } finally {
-    // ADR 0828: a runner of the project, if any were started, ended before the folder is removed
-    await endProjectRunner(project);
-    await rm(dir, { recursive: true, force: true }).catch(() => undefined);
-  }
+  await closeWithClient(client, studio, project, dir);
 });
 
 test('E1: a case with no steps', async () => {

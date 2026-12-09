@@ -1,4 +1,4 @@
-// F-828, ADR 0795: the numbers that had no provenance, in the packaged Studio against the real engine: the residuals of
+// The numbers that had no provenance, in the packaged Studio against the real engine: the residuals of
 // the runs table (R), the compared run's residuals (C), the legend's ticks (L1 to L5), the domain's size (D), the scale bar
 // (S), the runner's budgets (B1, B2) and the counts of the home (H1 to H8). The rows are the registration's: KR, KC, KL, KD,
 // KS, KB, KH, KF (each number opened by the pointer and by the keyboard, its facts against the engine's own answer, asked
@@ -224,7 +224,7 @@ const scan = (page: Page, root: string): Promise<Scan> =>
       const bare: string[] = [];
       const names = new Set<string>();
       const shown = (p: Element): boolean => {
-        if (!p.checkVisibility({ visibilityProperty: true, opacityProperty: true } as CheckVisibilityOptions)) return false;
+        if (!p.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return false;
         for (let a: Element | null = p; a; a = a.parentElement) {
           const r = a.getBoundingClientRect();
           const cs = getComputedStyle(a);

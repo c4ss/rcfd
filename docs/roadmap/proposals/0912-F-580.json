@@ -1,8 +1,0 @@
-{
-  "form": 1,
-  "adr": "0912",
-  "item": "F-580",
-  "base": "8c1ff2d94eeff9f440a9ee179542afcd56d396c4",
-  "status": "done",
-  "note": "ADR 0912, 2026-11-30, done: ADR 0549's checks run again on main as registered, on amendment 1's set-up from the start, with the bore-zone witness D of ADR 0563 (F-636) registered from the start as the catcher of mutations MU3 and MU4, no amendment and no change of library or test; the B-bar Hex8 creep cylinder (b/a = 2, n = 4, p/E = 1e-4) point-wise against the stationary field 9.54e-3 at 5 t* and 1.56e-2 at 20 t* (limit 2e-2), against the finite-strain reference 9.55e-3 and 1.11e-2, growth 1.51e-3 within the bound 2e-3; reference converged (2.2e-6) and reproducing Lame and the stationary field at p/1000; Full integration growth 0.26 (locking control); the bore-zone checks of ADR 0563 met (growth 4.34e-3 within 6e-3, D 7.9e-4 within 5e-2); the bit files and baseline_hashes unchanged; four of four mutations caught (MU1 and MU2 by C2, F1 to F3; MU3 by D 0.190, MU4 by D 0.730, MU4 committed as a patch)."
-}

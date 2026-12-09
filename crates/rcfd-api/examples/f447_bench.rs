@@ -7,7 +7,7 @@
 //!
 //! `gen` runs the lid-driven box of each size for 20 steps through the run path (`runctl::drive`) with the field store on
 //! (`p, ux, uy, uz` in `f32`, raw blocks) into `<folder>/project/runs/box-<size>-raw/fields`, writes the deflated copy
-//! `box-<size>-deflate` with `rcfd_tsstore::Writer`, and the reference bytes `<folder>/ref/<size>/<snapshot>-<field>.f32`
+//! `box-<size>-deflate` with `rcfd_io::tsstore::Writer`, and the reference bytes `<folder>/ref/<size>/<snapshot>-<field>.f32`
 //! (`Reader::read_field` cast to `f32`, little-endian).
 //!
 //! `serve` starts a solver service confined to `<folder>` with the `data.*` methods on, prints one line
@@ -18,7 +18,7 @@ use rcfd_api::case::Case;
 use rcfd_api::runctl::{self, RunOptions};
 use rcfd_api::service::{Service, ServiceConfig};
 use rcfd_api::sim::Simulation;
-use rcfd_tsstore::{Codec, Location, Precision, Reader, WriteOptions, Writer};
+use rcfd_io::tsstore::{Codec, Location, Precision, Reader, WriteOptions, Writer};
 use serde_json::{json, Value};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};

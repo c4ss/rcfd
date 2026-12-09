@@ -17,11 +17,11 @@ cases/rotating_channel/rotating_channel.toml	valid	settings 0b5712e10be35832	tom
 cases/sod/sod.toml	valid	settings ae551820b05f075c	toml 3dbadd9ae1172b53	json 951155686113a336	mesh a98d7fe0bca09cbb cells 100
 cases/wedge/wedge.toml	valid	settings 71ce01f103e205f8	toml 5c22ad5c09399603	json fb84846aefddda22	mesh 3533926a50503374 cells 1200
 crates/rcfd-claude/tests/fixtures/v2.1.310/agents.json	invalid at 
-crates/rcfd-project/tests/fixtures/legacy_runner_1248a76/cavity.toml	valid	settings 087ad5cd0d97b699	toml 7bc98fd0d3b50c33	json 9dc8a5edc878526b	mesh fe656bafbb6a59c7 cells 144
-crates/rcfd-project/tests/fixtures/legacy_runner_1248a76/r-20261028T010219-cc06/check.json	invalid at cells,diagnostics,event,exit_code,format,mesh.errors,mesh.max_aspect_ratio,mesh.max_non_orthogonality,mesh.max_skewness,mesh.max_volume,mesh.max_volume_ratio,mesh.mean_non_orthogonality,mesh.measures,mesh.min_volume,mesh.n_cells,mesh.n_faces,mesh.n_internal_faces,mesh.n_patches,mesh.poor_counts,mesh.poor_list,mesh.poor_warnings,mesh.total_volume,mesh.warnings,ok,rules,seq,version,wall_s
-crates/rcfd-project/tests/fixtures/legacy_runner_1248a76/r-20261028T010219-cc06/metrics.json	invalid at exit_code,last_residuals,reason,solver_finish,state,steps,time
-crates/rcfd-project/tests/fixtures/legacy_runner_1248a76/r-20261028T010219-cc06/run.json	invalid at case_dir,case_snapshot_hash,case_source,created,id,mesh_hash,settings,solver_version
-crates/rcfd-project/tests/fixtures/legacy_runner_1248a76/r-20261028T010219-cc06/status.json	invalid at exit_code,pid,reason,state,step,time,updated
+crates/rcfd-workspace/tests/fixtures/legacy_runner_1248a76/cavity.toml	valid	settings 087ad5cd0d97b699	toml 7bc98fd0d3b50c33	json 9dc8a5edc878526b	mesh fe656bafbb6a59c7 cells 144
+crates/rcfd-workspace/tests/fixtures/legacy_runner_1248a76/r-20261028T010219-cc06/check.json	invalid at cells,diagnostics,event,exit_code,format,mesh.errors,mesh.max_aspect_ratio,mesh.max_non_orthogonality,mesh.max_skewness,mesh.max_volume,mesh.max_volume_ratio,mesh.mean_non_orthogonality,mesh.measures,mesh.min_volume,mesh.n_cells,mesh.n_faces,mesh.n_internal_faces,mesh.n_patches,mesh.poor_counts,mesh.poor_list,mesh.poor_warnings,mesh.total_volume,mesh.warnings,ok,rules,seq,version,wall_s
+crates/rcfd-workspace/tests/fixtures/legacy_runner_1248a76/r-20261028T010219-cc06/metrics.json	invalid at exit_code,last_residuals,reason,solver_finish,state,steps,time
+crates/rcfd-workspace/tests/fixtures/legacy_runner_1248a76/r-20261028T010219-cc06/run.json	invalid at case_dir,case_snapshot_hash,case_source,created,id,mesh_hash,settings,solver_version
+crates/rcfd-workspace/tests/fixtures/legacy_runner_1248a76/r-20261028T010219-cc06/status.json	invalid at exit_code,pid,reason,state,step,time,updated
 crates/rcfd-studio/tests/fixtures/cavity.toml	valid	settings fed79ba60e1f6d5a	toml 912066b086dcbd16	json 4b5879c7fef94a34	mesh 7008c46b788655b3 cells 256
 docs/case-schema.md block 0e411290ee5d0178	valid	settings 27f6fa258824a88e	toml deeca1345de1ddb8	json 636e48679e29d82c	mesh f706d550c5b4ea25 cells 400
 docs/case-schema.md block 5e0e9f3117df3e10	valid	settings 3e1c7602e31b7042	toml b60712df24374236	json 7e731d6f8cc13926	mesh 19e047dda9c372ed cells 8840

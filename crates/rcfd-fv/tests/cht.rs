@@ -70,8 +70,8 @@ fn wall3(mesh: rcfd_mesh::Mesh, source: Option<f64>, rcp_ref: f64) -> Wall3 {
     let label = labels_by_x(&geom, &[0.2, 0.5]);
     let mats = labelled_materials(&label, &K3, &RCP3, rcp_ref);
     let mut t = ScalarField::uniform("T", &geom, 350.0);
-    t.set_bc(&geom, "xmin", Box::new(FixedValue::scalar(400.0))).unwrap();
-    t.set_bc(&geom, "xmax", Box::new(conv_wall(&geom, &mats, "xmax", 5.0, 300.0)))
+    t.set_bc(&geom, "xmin", FixedValue::scalar(400.0)).unwrap();
+    t.set_bc(&geom, "xmax", conv_wall(&geom, &mats, "xmax", 5.0, 300.0))
         .unwrap();
     let mut en = cht_solver(&geom, t, &mats, ConvScheme::Upwind);
     if let Some(q) = source {
@@ -198,11 +198,11 @@ fn b3b_energy_balance_on_warped_mesh() {
     let label = labels_by_x(&geom, &[0.3, 0.6]);
     let mats = labelled_materials(&label, &K3, &RCP3, 2.0);
     let mut t = ScalarField::uniform("T", &geom, 330.0);
-    t.set_bc(&geom, "xmin", Box::new(conv_wall(&geom, &mats, "xmin", 8.0, 300.0)))
+    t.set_bc(&geom, "xmin", conv_wall(&geom, &mats, "xmin", 8.0, 300.0))
         .unwrap();
-    t.set_bc(&geom, "xmax", Box::new(conv_wall(&geom, &mats, "xmax", 12.0, 350.0)))
+    t.set_bc(&geom, "xmax", conv_wall(&geom, &mats, "xmax", 12.0, 350.0))
         .unwrap();
-    t.set_bc(&geom, "ymin", Box::new(conv_wall(&geom, &mats, "ymin", 5.0, 320.0)))
+    t.set_bc(&geom, "ymin", conv_wall(&geom, &mats, "ymin", 5.0, 320.0))
         .unwrap();
     let mut en = cht_solver(&geom, t, &mats, ConvScheme::LinearUpwind);
     let qv: Vec<f64> = label.iter().map(|&l| if l == 1 { q } else { 0.0 }).collect();
@@ -320,8 +320,8 @@ fn nonconformal_run(nl: [usize; 2], nr: [usize; 2]) -> (f64, f64, f64) {
     let label = labels_by_x(&geom, &[0.5]);
     let mats = labelled_materials(&label, &[1.0, 5.0], &[1.0, 1.0], 1.0);
     let mut t = ScalarField::uniform("T", &geom, 350.0);
-    t.set_bc(&geom, "inlet", Box::new(FixedValue::scalar(400.0))).unwrap();
-    t.set_bc(&geom, "outlet", Box::new(FixedValue::scalar(300.0))).unwrap();
+    t.set_bc(&geom, "inlet", FixedValue::scalar(400.0)).unwrap();
+    t.set_bc(&geom, "outlet", FixedValue::scalar(300.0)).unwrap();
     let mut en = cht_solver(&geom, t, &mats, ConvScheme::LinearUpwind);
     let phi = vec![0.0; geom.mesh.n_faces()];
     let (sweeps, change) = converge(&mut en, &phi, 1e-11, 1500);
@@ -428,10 +428,9 @@ fn duct(nf: usize, midpoint_flux: bool, scheme: ConvScheme) -> Duct {
             .faces()
             .map(|f| [t_exact(x, cf[f][1]), 0.0, 0.0])
             .collect();
-        t.set_bc(&geom, patch, Box::new(FixedValue(Profile::PerFace(prof))))
-            .unwrap();
+        t.set_bc(&geom, patch, FixedValue(Profile::PerFace(prof))).unwrap();
     }
-    t.set_bc(&geom, "ymax", Box::new(FixedGradient(Profile::scalar(QW / KS))))
+    t.set_bc(&geom, "ymax", FixedGradient(Profile::scalar(QW / KS)))
         .unwrap();
     let mut en = cht_solver(&geom, t, &mats, scheme);
     let sf = geom.mesh.face_area_vectors();
@@ -585,8 +584,8 @@ fn e1_contact_resistance_jump() {
     mats.contacts = contact_faces(&geom, &label, 0, 1, r);
     assert_eq!(mats.contacts.len(), 1);
     let mut t = ScalarField::uniform("T", &geom, 350.0);
-    t.set_bc(&geom, "xmin", Box::new(FixedValue::scalar(400.0))).unwrap();
-    t.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(300.0))).unwrap();
+    t.set_bc(&geom, "xmin", FixedValue::scalar(400.0)).unwrap();
+    t.set_bc(&geom, "xmax", FixedValue::scalar(300.0)).unwrap();
     let mut en = cht_solver(&geom, t, &mats, ConvScheme::Upwind);
     let phi = vec![0.0; geom.mesh.n_faces()];
     converge(&mut en, &phi, 1e-11, 100);
@@ -630,8 +629,8 @@ fn e2_thin_wall_equals_resolved_layers() {
         let mut t = ScalarField::uniform("T", &geom, 320.0);
         let mut w = conv_wall(&geom, &mats, "xmin", h, tinf);
         w.wall_resistance = 0.002 / 0.5 + 0.001 / 45.0;
-        t.set_bc(&geom, "xmin", Box::new(w)).unwrap();
-        t.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(tr))).unwrap();
+        t.set_bc(&geom, "xmin", w).unwrap();
+        t.set_bc(&geom, "xmax", FixedValue::scalar(tr)).unwrap();
         let mut en = cht_solver(&geom, t, &mats, ConvScheme::Upwind);
         let phi = vec![0.0; geom.mesh.n_faces()];
         converge(&mut en, &phi, 1e-11, 100);
@@ -671,9 +670,9 @@ fn e2_thin_wall_equals_resolved_layers() {
             .collect();
         let mats = labelled_materials(&label, &[45.0, 0.5, kslab], &[1.0, 1.0, 1.0], 1.0);
         let mut t = ScalarField::uniform("T", &geom, 320.0);
-        t.set_bc(&geom, "xmin", Box::new(conv_wall(&geom, &mats, "xmin", h, tinf)))
+        t.set_bc(&geom, "xmin", conv_wall(&geom, &mats, "xmin", h, tinf))
             .unwrap();
-        t.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(tr))).unwrap();
+        t.set_bc(&geom, "xmax", FixedValue::scalar(tr)).unwrap();
         let mut en = cht_solver(&geom, t, &mats, ConvScheme::Upwind);
         let phi = vec![0.0; geom.mesh.n_faces()];
         converge(&mut en, &phi, 1e-11, 100);

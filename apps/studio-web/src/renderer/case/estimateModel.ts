@@ -1,8 +1,6 @@
-// ADR 0737 (F-837): the case editor's estimate read from a `case.facts` reply (estimate.tsx shows it). Pure, no JSX:
+// The case editor's estimate read from a `case.facts` reply (estimate.tsx shows it). Pure, no JSX:
 // the unit tests read it. Every number is the engine's; nothing here computes a time step or a step count.
-export const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
-export const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
-export const obj = (v: unknown): Record<string, unknown> => (v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+import { numOrNull as num, obj, strOrNull as str } from '../../shared/json.js';
 
 /** A number as the engine's facts are read: four significant digits, no exponent below 1e-4. */
 export function short(x: number): string {
@@ -46,7 +44,7 @@ export function estimateOf(reply: unknown): Estimate {
   };
 }
 
-/** The line's values, each a number with its unit (G22 data), in the order they are read. */
+/** The line's values, each a number with its unit, in the order they are read. */
 export function estimateParts(e: Estimate): string[] {
   const parts: string[] = [];
   if (e.cells !== null) parts.push(`${e.cells} cells`);

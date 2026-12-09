@@ -1,8 +1,0 @@
-{
-  "form": 1,
-  "adr": "1046",
-  "item": "F-1146",
-  "base": "def97d21dbfbb84d6371a0e87dbd6a9012f7843e",
-  "status": "done",
-  "note": "ADR 1046, 2026-12-05, done: ADR 1043's checks run again with no amendment on the code of def97d21: a picture panel naming a run and no snapshot follows the live run, every new snapshot's slice drawn within 400 ms (limit 1.6 s) as derive_picture gives it, the end within 80 ms; a panel naming snapshot 0 kept it in 156 of 156 samples; the fixed run's panel unchanged; 29 existing canvas specs, baseline_hashes and the docs tests pass; M1 to M4 caught, M1 committed."
-}

@@ -210,8 +210,7 @@ fn mms_run(kind: MeshKind, n: usize, v: PressureInterpolation, fix: bool) -> (Ou
             continue;
         }
         let vals: Vec<Vec3> = p.faces().map(ub).collect();
-        u.set_bc(&geom, &p.name, Box::new(FixedValue(Profile::PerFace(vals))))
-            .unwrap();
+        u.set_bc(&geom, &p.name, FixedValue(Profile::PerFace(vals))).unwrap();
     }
     let p = ScalarField::from_fn("p", &geom, exact_p);
     // source: cell values, internal faces from the cell values (as BodyForce::from_cells), boundary faces the true wall
@@ -643,11 +642,9 @@ fn stratified_box(coupling: Coupling, correctors: usize, face_flux: bool, v: Pre
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
     let mut t = ScalarField::from_fn("T", &geom, |x| x[2]);
     for p in mesh.patches() {
-        u.set_bc(&geom, &p.name, Box::new(FixedValue::vector([0.0; 3])))
-            .unwrap();
+        u.set_bc(&geom, &p.name, FixedValue::vector([0.0; 3])).unwrap();
         let tb: Vec<Vec3> = p.faces().map(|f| [mesh.face_centres()[f][2], 0.0, 0.0]).collect();
-        t.set_bc(&geom, &p.name, Box::new(FixedValue(Profile::PerFace(tb))))
-            .unwrap();
+        t.set_bc(&geom, &p.name, FixedValue(Profile::PerFace(tb))).unwrap();
     }
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut s = SimpleSettings::new(NU, coupling);
@@ -740,7 +737,7 @@ fn l0_body_force_weighted_without_a_body_force_is_linear() {
         let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
         for p in geom.mesh.patches() {
             let lid = if p.name == "zmax" { [1.0, 0.0, 0.0] } else { [0.0; 3] };
-            u.set_bc(&geom, &p.name, Box::new(FixedValue::vector(lid))).unwrap();
+            u.set_bc(&geom, &p.name, FixedValue::vector(lid)).unwrap();
         }
         let p = ScalarField::uniform("p", &geom, 0.0);
         let mut s = SimpleSettings::new(NU, Coupling::Simplec);

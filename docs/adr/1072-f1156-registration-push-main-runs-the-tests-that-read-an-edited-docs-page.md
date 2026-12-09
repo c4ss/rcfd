@@ -8,7 +8,7 @@ no check of this registration was run. Results go in addenda at the end; nothing
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1156-push-main-docs-tests.md` ([the brief](briefs/f1156-push-main-docs-tests.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f1156-push-main-docs-tests`,
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f1156-push-main-docs-tests`,
 at the brief's commit 7622ebfb (`7622ebfb93e7d8cd49d8c71505f8611f7d917302`), the base of every comparison below.
 Scratch folder `E:/projects/cfd/w49i-work/f1156-push-main-docs-tests-scratch`.
 

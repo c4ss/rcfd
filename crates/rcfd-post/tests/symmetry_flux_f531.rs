@@ -16,7 +16,7 @@ use rcfd_core::vec3::{self, Vec3};
 use rcfd_fv::bc::{FixedValue, Symmetry, ZeroGradient};
 use rcfd_fv::convection::ConvScheme;
 use rcfd_fv::cosim::{FlowWall, Fluid, InterfaceMap};
-use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
+use rcfd_fv::pimple::{Algorithm, PimpleSettings, PimpleSolver};
 use rcfd_fv::sixdof::patch_face_forces;
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
 use rcfd_mesh::gen::{box_2d, box_mesh, Grading};
@@ -282,14 +282,13 @@ fn stokes_run(ny: usize, n: usize, corrected: bool) -> Result<Cx, String> {
     let mesh = box_2d(1, ny, dy, S_H, false, false).unwrap();
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap());
     let mut u = VectorField::uniform("U", &geom, vec3::ZERO);
-    u.set_bc(&geom, "ymax", Box::new(Symmetry)).unwrap();
+    u.set_bc(&geom, "ymax", Symmetry).unwrap();
     for name in ["xmin", "xmax"] {
-        u.set_bc(&geom, name, Box::new(ZeroGradient)).unwrap();
+        u.set_bc(&geom, name, ZeroGradient).unwrap();
     }
-    u.set_bc(&geom, "ymin", Box::new(FixedValue::vector(vec3::ZERO)))
-        .unwrap();
+    u.set_bc(&geom, "ymin", FixedValue::vector(vec3::ZERO)).unwrap();
     let mut p = ScalarField::uniform("p", &geom, 0.0);
-    p.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(&geom, "xmax", FixedValue::scalar(0.0)).unwrap();
     let mut fl = PimpleSolver::new(geom.clone(), u, p, s_settings(corrected));
     let wall = vec!["ymin".to_string()];
     let patch = geom.mesh.patch("ymin").unwrap();
@@ -302,8 +301,7 @@ fn stokes_run(ny: usize, n: usize, corrected: bool) -> Result<Cx, String> {
     let mut f = Vec::with_capacity(S_CYCLES * n);
     for k in 1..=S_CYCLES * n {
         let v = (q(k) - q(k - 1)) / dt;
-        fl.u.set_bc(&geom, "ymin", Box::new(FixedValue::vector([v, 0.0, 0.0])))
-            .unwrap();
+        fl.u.set_bc(&geom, "ymin", FixedValue::vector([v, 0.0, 0.0])).unwrap();
         fl.step(dt);
         if let Some(d) = &fl.diverged {
             return Err(format!("step {k}: {}", d.message(None)));
@@ -435,7 +433,14 @@ fn settings(nu: f64, corrected: bool, n_outer: usize, piso_outer: bool) -> Pimpl
     } else {
         PimpleSettings::piso(nu)
     };
-    s.n_outer = n_outer;
+    if n_outer > 1 {
+        let (alpha_u, alpha_p) = s.algorithm.relaxation();
+        s.algorithm = Algorithm::Pimple {
+            n_outer,
+            alpha_u,
+            alpha_p,
+        };
+    }
     s.convection = ConvScheme::Central;
     for c in [&mut s.momentum_solver, &mut s.pressure_solver] {
         c.tol_abs = 1e-16;
@@ -452,13 +457,13 @@ fn flow(mesh0: &Mesh, points: Vec<Vec3>, s: PimpleSettings, walls: &[&str], slip
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap());
     let mut u = VectorField::uniform("U", &geom, vec3::ZERO);
     for name in slips {
-        u.set_bc(&geom, name, Box::new(Symmetry)).unwrap();
+        u.set_bc(&geom, name, Symmetry).unwrap();
     }
     for name in walls {
-        u.set_bc(&geom, name, Box::new(FixedValue::vector(vec3::ZERO))).unwrap();
+        u.set_bc(&geom, name, FixedValue::vector(vec3::ZERO)).unwrap();
     }
     let mut pr = ScalarField::uniform("p", &geom, 0.0);
-    pr.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+    pr.set_bc(&geom, "xmax", FixedValue::scalar(0.0)).unwrap();
     PimpleSolver::new(geom, u, pr, s)
 }
 

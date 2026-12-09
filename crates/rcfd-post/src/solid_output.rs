@@ -1,27 +1,27 @@
-//! VTK output of a solid result (F-377, ADR 0278): the finite-element `.vtu` writer of `rcfd_io::vtk` fed with a
+//! VTK output of a solid result: the finite-element `.vtu` writer of `rcfd_io::vtk` fed with a
 //! [`SolidResult`] of `rcfd_fem`.
 //!
 //! Point arrays: `displacement` (3), the nodal-averaged `stress` (6, Voigt xx yy zz xy yz zx), `von_mises` (1) and
 //! `principal_stress` (3, descending) of that averaged tensor, `principal_direction_1`, `_2`, `_3` (3 each), and `reaction`
 //! (3, when the result carries reactions). Cell array: `stress` (6), the volume mean over each element's integration points.
-//! The stresses come from `rcfd_fem::recover` (ADR 0277); a node of no element gets NaN in the nodal stress arrays. The node
-//! orders of Tet4, Hex8 and Tet10 are VTK's (ADR 0278 D2, from the public VTK class documentation); the writer still maps
+//! The stresses come from `rcfd_fem::recover`; a node of no element gets NaN in the nodal stress arrays. The node
+//! orders of Tet4, Hex8 and Tet10 are VTK's (from the public VTK class documentation); the writer still maps
 //! through [`vtk_from_fem`] so that a kind with a different order is mapped in one place.
 //!
-//! A model with Beam2 blocks (F-512, ADR 0423) is written by [`beam_fields`]: point arrays `displacement` (3), `rotation`
+//! A model with Beam2 blocks is written by [`beam_fields`]: point arrays `displacement` (3), `rotation`
 //! (3, the small rotations about x, y, z; NaN at a node with three unknowns), and, when the result carries reactions,
 //! `reaction` (3) and `reaction_moment` (3, NaN at a node with three unknowns); every element a `VTK_LINE` cell; cell arrays
 //! `section_force_start` and `section_force_end` (6 each: `N, V_y, V_z, T, M_y, M_z` in the element's local axes, from
 //! `rcfd_fem::beam::section_forces`). A model mixing Beam2 with other kinds is refused. A model without Beam2 is written as
 //! before, bit for bit.
 //!
-//! A model with Shell4 blocks (F-521, ADR 0437) is written by [`shell_fields`]: point arrays `displacement` (3), `rotation`
+//! A model with Shell4 blocks is written by [`shell_fields`]: point arrays `displacement` (3), `rotation`
 //! (3, NaN at a node with three unknowns), and, when the result carries reactions, `reaction` (3) and `reaction_moment` (3,
 //! NaN at a node with three unknowns); every element a `VTK_QUAD` (Shell4) or `VTK_LINE` (Beam2) cell; cell arrays, at the
 //! element centre in the element's local axes, from `rcfd_fem::shell::stresses`: `membrane_force` (3), `moment` (3),
 //! `shear_force` (2), `stress_top` (3), `stress_bottom` (3) and `shell_axes` (9, `e_1, e_2, e_3`), NaN on a beam cell; when a
 //! Beam2 block is present also `section_force_start` and `section_force_end` (6 each), NaN on a shell cell. Blocks of other
-//! kinds are refused naming ADR 0437. Shell3 blocks (F-419, ADR 0454 D2) are written the same way as `VTK_TRIANGLE` cells,
+//! kinds are refused naming ADR 0437. Shell3 blocks are written the same way as `VTK_TRIANGLE` cells,
 //! their cell arrays at the centroid.
 
 use rcfd_core::{Error, Result};
@@ -34,7 +34,6 @@ use rcfd_io::vtk::{
     fe_vtu_string, FeArray, FeCellBlock, VTK_HEXAHEDRON, VTK_LINE, VTK_QUAD, VTK_QUADRATIC_HEXAHEDRON,
     VTK_QUADRATIC_TETRA, VTK_TETRA, VTK_TRIANGLE,
 };
-use std::path::Path;
 
 const IDENTITY_3: [usize; 3] = [0, 1, 2];
 const IDENTITY_4: [usize; 4] = [0, 1, 2, 3];
@@ -45,12 +44,18 @@ const IDENTITY_20: [usize; 20] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 
 
 /// The VTK cell type of an element kind and its node permutation: VTK local node `a` is rcfd-fem local node `perm[a]`.
 /// Refuses a kind without a VTK mapping (named).
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
+// ElementKind is non_exhaustive.
+#[allow(clippy::wildcard_enum_match_arm)]
 pub fn vtk_from_fem(kind: ElementKind) -> Result<(u8, &'static [usize])> {
     match kind {
         ElementKind::Tet4 => Ok((VTK_TETRA, &IDENTITY_4)),
         ElementKind::Hex8 => Ok((VTK_HEXAHEDRON, &IDENTITY_8)),
         ElementKind::Tet10 => Ok((VTK_QUADRATIC_TETRA, &IDENTITY_10)),
-        // The node orders of the intermediate tier are VTK's (ADR 0291 D2, D7).
+        // The node orders of the intermediate tier are VTK's (D7).
         ElementKind::Hex20 => Ok((VTK_QUADRATIC_HEXAHEDRON, &IDENTITY_20)),
         ElementKind::Beam2 => Ok((VTK_LINE, &IDENTITY_2)),
         ElementKind::Shell4 => Ok((VTK_QUAD, &IDENTITY_4)),
@@ -86,7 +91,11 @@ fn length_error(key: &'static str, expected: usize, found: usize) -> Error {
 }
 
 /// The arrays of a solid result. Refuses a result whose unknowns do not match the model (`displacement` named), a node
-/// with other than 3 components, and a nodal average across a material interface (ADR 0277).
+/// with other than 3 components, and a nodal average across a material interface.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn solid_fields(model: &SolidModel, result: &SolidResult) -> Result<SolidFields> {
     let mesh = model.mesh();
     let n = mesh.nodes().len();
@@ -118,7 +127,12 @@ pub fn solid_fields(model: &SolidModel, result: &SolidResult) -> Result<SolidFie
         Some(r) => {
             let mut v = Vec::with_capacity(3 * n);
             for node in 0..n {
-                let start = result.dofs().equation(node, 0).expect("node has 3 components");
+                let Some(start) = result.dofs().equation(node, 0) else {
+                    return Err(Error::InvalidValue {
+                        path: "result".into(),
+                        reason: format!("node {node} has no displacement components"),
+                    });
+                };
                 v.extend_from_slice(&r[start..start + 3]);
             }
             Some(v)
@@ -131,22 +145,19 @@ pub fn solid_fields(model: &SolidModel, result: &SolidResult) -> Result<SolidFie
     let mut ps = Vec::with_capacity(3 * n);
     let mut pd = Vec::with_capacity(9 * n);
     for s in &nodal {
-        match s {
-            Some(s) => {
-                stress.extend_from_slice(s);
-                vm.push(von_mises(s));
-                let p = principal(s);
-                ps.extend_from_slice(&p.values);
-                for d in &p.directions {
-                    pd.extend_from_slice(d);
-                }
+        if let Some(s) = s {
+            stress.extend_from_slice(s);
+            vm.push(von_mises(s));
+            let p = principal(s);
+            ps.extend_from_slice(&p.values);
+            for d in &p.directions {
+                pd.extend_from_slice(d);
             }
-            None => {
-                stress.extend_from_slice(&[f64::NAN; 6]);
-                vm.push(f64::NAN);
-                ps.extend_from_slice(&[f64::NAN; 3]);
-                pd.extend_from_slice(&[f64::NAN; 9]);
-            }
+        } else {
+            stress.extend_from_slice(&[f64::NAN; 6]);
+            vm.push(f64::NAN);
+            ps.extend_from_slice(&[f64::NAN; 3]);
+            pd.extend_from_slice(&[f64::NAN; 9]);
         }
     }
     let element_stress = field.element_means(field.stress())?.into_iter().flatten().collect();
@@ -161,7 +172,7 @@ pub fn solid_fields(model: &SolidModel, result: &SolidResult) -> Result<SolidFie
     })
 }
 
-/// The arrays written for the result of a model with Beam2 elements, flat and row-major (ADR 0423 D2).
+/// The arrays written for the result of a model with Beam2 elements, flat and row-major.
 #[derive(Debug, Clone, PartialEq)]
 pub struct BeamFields {
     /// 3 per node: the translations.
@@ -182,7 +193,7 @@ fn has_beam(model: &SolidModel) -> bool {
     model.mesh().blocks().iter().any(|b| b.kind() == ElementKind::Beam2)
 }
 
-/// The result's unknowns are the model's (ADR 0423, ADR 0430): the length, then the node count, then the first node whose
+/// The result's unknowns are the model's: the length, then the node count, then the first node whose
 /// count differs. Shared by the beam and the shell output so that their refusals cannot differ.
 fn check_layout(model: &SolidModel, result: &SolidResult) -> Result<()> {
     let dofs = model.dof_map();
@@ -193,7 +204,7 @@ fn check_layout(model: &SolidModel, result: &SolidResult) -> Result<()> {
             result.displacement_values().len(),
         ));
     }
-    // The model's number of unknowns in another layout (ADR 0430): name the first node and both counts.
+    // The model's number of unknowns in another layout: name the first node and both counts.
     let rd = result.dofs();
     if rd.n_nodes() != dofs.n_nodes() {
         return Err(Error::InvalidValue {
@@ -221,6 +232,10 @@ fn check_layout(model: &SolidModel, result: &SolidResult) -> Result<()> {
 
 /// The arrays of the result of a beam model. Refuses a model without Beam2 or with a block of another kind (named), and a
 /// result whose numbering of the unknowns is not the model's (`displacement` named).
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn beam_fields(model: &SolidModel, result: &SolidResult) -> Result<BeamFields> {
     let mesh = model.mesh();
     if !has_beam(model) {
@@ -264,7 +279,12 @@ pub fn beam_fields(model: &SolidModel, result: &SolidResult) -> Result<BeamField
             let mut f = Vec::with_capacity(3 * n);
             let mut m = Vec::with_capacity(3 * n);
             for node in 0..n {
-                let start = dofs.equation(node, 0).expect("a node has at least 3 components");
+                let Some(start) = dofs.equation(node, 0) else {
+                    return Err(Error::InvalidValue {
+                        path: "result".into(),
+                        reason: format!("node {node} has no displacement components"),
+                    });
+                };
                 f.extend_from_slice(&r[start..start + 3]);
                 if dofs.components(node) == 6 {
                     m.extend_from_slice(&r[start + 3..start + 6]);
@@ -292,7 +312,7 @@ pub fn beam_fields(model: &SolidModel, result: &SolidResult) -> Result<BeamField
     })
 }
 
-/// The arrays written for the result of a model with Shell4 elements (and possibly Beam2), flat and row-major (ADR 0437 D2).
+/// The arrays written for the result of a model with Shell4 elements (and possibly Beam2), flat and row-major.
 /// The per-element arrays have one row per element of the mesh, NaN where the element is not of the kind.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ShellFields {
@@ -331,7 +351,11 @@ fn has_shell(model: &SolidModel) -> bool {
 }
 
 /// The arrays of the result of a shell model. Refuses a model without Shell4, a block of a kind other than Shell4 and Beam2
-/// (named, ADR 0437), a result whose unknowns are not the model's (ADR 0430) and a Shell4 block without its thickness.
+/// (named), a result whose unknowns are not the model's and a Shell4 block without its thickness.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn shell_fields(model: &SolidModel, result: &SolidResult) -> Result<ShellFields> {
     let mesh = model.mesh();
     if !has_shell(model) {
@@ -374,7 +398,12 @@ pub fn shell_fields(model: &SolidModel, result: &SolidResult) -> Result<ShellFie
             let mut f = Vec::with_capacity(3 * n);
             let mut m = Vec::with_capacity(3 * n);
             for node in 0..n {
-                let start = dofs.equation(node, 0).expect("a node has at least 3 components");
+                let Some(start) = dofs.equation(node, 0) else {
+                    return Err(Error::InvalidValue {
+                        path: "result".into(),
+                        reason: format!("node {node} has no displacement components"),
+                    });
+                };
                 f.extend_from_slice(&r[start..start + 3]);
                 if dofs.components(node) == 6 {
                     m.extend_from_slice(&r[start + 3..start + 6]);
@@ -446,7 +475,7 @@ fn vtk_connectivity(model: &SolidModel) -> Result<Vec<(u8, Vec<usize>)>> {
     Ok(conns)
 }
 
-/// The `.vtu` text of the result of a beam model (ADR 0423 D3).
+/// The `.vtu` text of the result of a beam model.
 fn beam_vtu_string(model: &SolidModel, result: &SolidResult) -> Result<String> {
     let f = beam_fields(model, result)?;
     let conns = vtk_connectivity(model)?;
@@ -477,7 +506,7 @@ fn beam_vtu_string(model: &SolidModel, result: &SolidResult) -> Result<String> {
     fe_vtu_string(model.mesh().nodes(), &blocks, &point, &cell)
 }
 
-/// The `.vtu` text of the result of a shell model (ADR 0437 D3).
+/// The `.vtu` text of the result of a shell model.
 fn shell_vtu_string(model: &SolidModel, result: &SolidResult) -> Result<String> {
     let f = shell_fields(model, result)?;
     let conns = vtk_connectivity(model)?;
@@ -517,8 +546,12 @@ fn shell_vtu_string(model: &SolidModel, result: &SolidResult) -> Result<String> 
 }
 
 /// The `.vtu` text of a solid result (see the module documentation for the arrays). A model with Beam2 blocks is written by
-/// the beam arrays (ADR 0423), one with Shell4 blocks by the shell arrays (ADR 0437); a model with neither is written as
+/// the beam arrays, one with Shell4 blocks by the shell arrays; a model with neither is written as
 /// before.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn solid_vtu_string(model: &SolidModel, result: &SolidResult) -> Result<String> {
     if has_shell(model) {
         return shell_vtu_string(model, result);
@@ -576,6 +609,10 @@ pub fn solid_vtu_string(model: &SolidModel, result: &SolidResult) -> Result<Stri
 }
 
 /// Write a solid result as a `.vtu` file.
-pub fn write_solid_vtu(path: impl AsRef<Path>, model: &SolidModel, result: &SolidResult) -> Result<()> {
+///
+/// # Errors
+///
+/// When the input is invalid or the file cannot be written.
+pub fn write_solid_vtu(path: impl AsRef<std::path::Path>, model: &SolidModel, result: &SolidResult) -> Result<()> {
     std::fs::write(path, solid_vtu_string(model, result)?).map_err(|e| Error::Io(e.to_string()))
 }

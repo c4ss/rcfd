@@ -1,6 +1,6 @@
-// Help from the engine (F-830, ADR 0730): the error catalogue of the real engine (`rcfd help errors`, the same text as
+// Help from the engine: the error catalogue of the real engine (`rcfd help errors`, the same text as
 // the service's help.errors) gives the Studio a recovery line for every JSON-RPC code it can show. (The test that the
-// glossary of `rcfd help glossary` holds every term the first path named went with the first path: ADR 0808, F-981.)
+// glossary of `rcfd help glossary` holds every term the first path named went with the first path:.)
 // Needs the rcfd binary; skipped, with the reason, without it.
 import { expect, test } from '@playwright/test';
 import { spawnSync } from 'node:child_process';

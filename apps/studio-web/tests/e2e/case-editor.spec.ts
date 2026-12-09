@@ -1,12 +1,10 @@
-// The case editor (F-812) in the packaged Studio, against the real engine: `rcfd serve` (the sessions, the schema, the
+// The case editor in the packaged Studio, against the real engine: `rcfd serve` (the sessions, the schema, the
 // checks) and `rcfd-mcp --project` (the hash, the save through edit_case, new_case). A copy of the quick-start project:
 // a case opened from the project home, a key changed and saved, and the file read back with the CLI's own reading
 // (`rcfd run <case> --print-settings`, `rcfd validate`); a file changed outside between open and save shows the
 // conflict with both values and nothing is overwritten, then each choice does what it says; a new case from the
 // engine's template, a duplicate, the checks, closing with unsaved changes; an invalid case file names the key, the
 // problem and the fix; the keyboard path with visible focus. Screenshots at 1440 by 900 to test-results-visual/f812/.
-//
-// Needs rcfd and rcfd-mcp (tests/support/rcfd.ts, tests/support/project.ts); without them the tests are skipped.
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
@@ -52,7 +50,7 @@ const sessionOfHash = async (): Promise<string> => {
 
 const row = (p: string): Locator => page.locator(`.st-key[data-path="${p}"]`);
 
-/** Finds a key with the surface's search and commits a typed value with Enter (as F-825's controls do). */
+/** Finds a key with the surface's search and commits a typed value with Enter. */
 async function setByKeyboard(p: string, value: string): Promise<void> {
   const find = page.getByRole('textbox', { name: 'Find a setting' });
   await find.fill(p);
@@ -115,22 +113,12 @@ test.afterAll(async () => {
   await rm(dir, { recursive: true, force: true }).catch(() => undefined);
 });
 
-test('window.studioCase is the case port: its functions only, frozen, refusing a path outside cases/', async () => {
-  const shape = await page.evaluate(() => {
-    const c = window.studioCase as unknown as Record<string, unknown>;
-    return { keys: Object.keys(c).sort(), fns: Object.values(c).every((v) => typeof v === 'function'), frozen: Object.isFrozen(c) };
-  });
-  expect(shape).toEqual({
-    // restated for ADR 0737: pickFile and attachFile, a case file outside a project (tests/e2e/case-file-adr0737.spec.ts)
-    keys: ['attach', 'attachFile', 'check', 'conflict', 'create', 'duplicate', 'forget', 'pickFile', 'prepare', 'save', 'sources', 'state', 'status'],
-    fns: true,
-    frozen: true,
-  });
-  const outside = await page.evaluate(() => window.studioCase.prepare('rcfd-project.json'));
+test('the case part refuses a path outside cases/ and a request of the wrong shape', async () => {
+  const outside = await page.evaluate(() => window.studio.request('case.prepare', { path: 'rcfd-project.json' }));
   expect(outside).toMatchObject({ ok: false, error: { code: 'bad_request' } });
-  const up = await page.evaluate(() => window.studioCase.prepare('cases/../rcfd-project.json'));
+  const up = await page.evaluate(() => window.studio.request('case.prepare', { path: 'cases/../rcfd-project.json' }));
   expect(up).toMatchObject({ ok: false, error: { code: 'bad_request' } });
-  const odd = await page.evaluate(() => (window.studioCase.save as unknown as (a: unknown, b: unknown) => Promise<unknown>)('s1', 'force'));
+  const odd = await page.evaluate(() => window.studio.request('case.save', { session: 's1', onto: 'force' as never }));
   expect(odd).toMatchObject({ ok: false, error: { code: 'bad_request' } });
 });
 
@@ -144,7 +132,7 @@ test('a case opens from the project home into a session the engine made from the
   expect(((await rpc.request('settings.get', { session: s, path: 'physics.nu' })) as { value: unknown }).value).toBe(at(cliSettings('cases/cavity-re100.toml'), 'physics.nu'));
   await expect(page.locator('.ce-tab')).toHaveText('cavity-re100.toml');
   await expect(page.locator('.st-top-right .ce-word')).toHaveText('Saved');
-  // learner first (PRODUCT Principle 5): the keys the file sets away from the defaults come first
+  // learner first: the keys the file sets away from the defaults come first
   await expect(page.getByRole('heading', { level: 2, name: 'Set in this case' })).toBeVisible();
   await expect(row('mesh.nx').getByRole('textbox')).toHaveValue(String(at(cliSettings('cases/cavity-re100.toml'), 'mesh.nx')));
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
@@ -287,7 +275,7 @@ test('a new case from the engine’s template, a duplicate, the checks, and clos
   // closing with a change not saved: the editor names what is lost, and keeping is the default
   await setByKeyboard('physics.nu', '0.05');
   await page.getByRole('button', { name: 'Close the session' }).click();
-  // F-837: the decision panel, with Save and close beside losing them
+  // The decision panel, with Save and close beside losing them
   const confirm = page.getByRole('alertdialog', { name: 'Close cases/learner-first.toml with 1 change not saved?' });
   await expect(confirm).toContainText('physics.nu');
   await expect(confirm.getByRole('button', { name: 'Save and close' })).toBeVisible();
@@ -338,7 +326,7 @@ test('the keyboard alone: open from the home, change a key, save with Ctrl+S; fo
   await find.focus();
   for (let i = 0; i < 400 && !(await page.getByRole('button', { name: 'Check the mesh' }).evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press('Tab');
   await expectFocusRing();
-  // the shortcut is named beside the button (G20)
+  // the shortcut is named beside the button
   await expect(save.locator('xpath=following-sibling::span[1]')).toHaveText('Nothing to save. Ctrl+S saves.');
   await shot('09-keyboard');
 });

@@ -2,6 +2,8 @@
 //! G8, P1, P2, R1 to R5, X1 to X8, B2 and the negative controls NC1 to NC4 of the registration. B1 is
 //! `sa_shells_linear_dynamics_bits_f630.rs`; B3, B4 and Q are existing tests and scripts.
 
+mod common;
+use common::{bits, dot, matvec, steel};
 use rcfd_fem::assemble::stiffness;
 use rcfd_fem::builders::{hex_box, BOX_FACES};
 use rcfd_fem::constraint::Prescribed;
@@ -129,16 +131,6 @@ fn complex(r: &rcfd_fem::harmonic::HarmonicResponse) -> Vec<C64> {
     r.re.iter().zip(&r.im).map(|(&a, &b)| C64::new(a, b)).collect()
 }
 
-fn matvec(a: &CsrMatrix, x: &[f64]) -> Vec<f64> {
-    let mut y = vec![0.0; a.n];
-    a.matvec(x, &mut y);
-    y
-}
-
-fn dot(a: &[f64], b: &[f64]) -> f64 {
-    a.iter().zip(b).map(|(x, y)| x * y).sum()
-}
-
 /// Gaussian elimination with partial pivoting of a dense complex system.
 fn solve_dense(mut a: Vec<C64>, mut b: Vec<C64>) -> Vec<C64> {
     let n = b.len();
@@ -255,7 +247,7 @@ impl Map {
 
 /// `K` with the elastic supports.
 fn stiffness_ext(model: &SolidModel) -> CsrMatrix {
-    let mut k = stiffness(model).unwrap();
+    let mut k = stiffness(model, None).unwrap();
     rcfd_fem::mpc::add_supports(&mut k, model).unwrap();
     k
 }
@@ -331,10 +323,6 @@ fn modal_run(lambdas: &[f64], modes: &[Vec<f64>], f: &[f64], ab: (f64, f64), h: 
         }
     }
     out
-}
-
-fn steel() -> Material {
-    Material::isotropic_elastic(2.0e11, 0.3, 7850.0, 0.0).unwrap()
 }
 
 fn young(e: f64) -> Material {
@@ -841,7 +829,7 @@ fn g1_g2_direct_harmonic_against_every_mode_nc3() {
                 l[l.len() - 1]
             ),
         );
-        let mm = consistent(&m).unwrap();
+        let mm = consistent(&m, None).unwrap();
         let mut worst = 0.0;
         for (r, p) in basis.modes().iter().enumerate() {
             let mp = matvec(&mm, p);
@@ -937,7 +925,7 @@ fn g3_transient_against_the_modal_recurrence_nc2() {
             let y = modal_run(&l, basis.modes(), &f, ab, h, 80);
             c.at_most(&format!("G3 {v:?} {name}"), rel_run(&kinds, &x, &y), 1e-8);
             if v == V::V1 && d.is_none() {
-                let mut mm = consistent(&m).unwrap();
+                let mut mm = consistent(&m, None).unwrap();
                 let dofs = m.dof_map();
                 let rot = |e: usize| dofs.node_component(e).unwrap().1 >= 3;
                 for i in 0..mm.n {
@@ -947,7 +935,7 @@ fn g3_transient_against_the_modal_recurrence_nc2() {
                         }
                     }
                 }
-                let (lw, _) = every_mode(&m, &stiffness(&m).unwrap(), &mm);
+                let (lw, _) = every_mode(&m, &stiffness(&m, None).unwrap(), &mm);
                 let y = modal_run(&lw, basis.modes(), &f, ab, h, 80);
                 c.above("NC2", rel_run(&kinds, &x, &y), 1e-6);
             }
@@ -1015,9 +1003,9 @@ fn g5_g6_loss_factor_on_one_material_nc4() {
     for kind in KINDS {
         let m = b_two(kind, 7.0e10);
         let kinds = kinds_of(&m);
-        let k = stiffness(&m).unwrap();
-        let k2 = difference(&stiffness(&b_two(kind, 14.0e10)).unwrap(), &k);
-        let mm = consistent(&m).unwrap();
+        let k = stiffness(&m, None).unwrap();
+        let k2 = difference(&stiffness(&b_two(kind, 14.0e10), None).unwrap(), &k);
+        let mm = consistent(&m, None).unwrap();
         let (l, _) = every_mode(&m, &k, &mm);
         let f = full_load(&m);
         let load = HarmonicLoad::real(f.clone()).unwrap();
@@ -1134,14 +1122,14 @@ fn p1_p2_prestress() {
         let m = b(v);
         let kinds = kinds_of(&m);
         let p = Prestress::uniform(&m, [1.0e8, 0.0, 0.0, 0.0, 0.0, 0.0]).unwrap();
-        let k = stiffness(&m).unwrap();
+        let k = stiffness(&m, None).unwrap();
         let kg = geometric_stiffness(&m, &p, None).unwrap();
         assert!(k.col == kg.col && k.row_ptr == kg.row_ptr);
         let mut ks = k.clone();
         for (x, y) in ks.val.iter_mut().zip(&kg.val) {
             *x += y;
         }
-        let mm = consistent(&m).unwrap();
+        let mm = consistent(&m, None).unwrap();
         let (l, modes) = every_mode(&m, &ks, &mm);
         let basis = ModalBasis::new(l.clone(), modes, m.dof_map()).unwrap();
         let f = full_load(&m);
@@ -1213,7 +1201,7 @@ fn b_spring(v: V) -> SolidModel {
 /// The direct harmonic against every reduced mode with the static correction.
 fn direct_against_reduced(c: &mut Checks, name: &str, m: &SolidModel, dampings: &[bool]) {
     let kinds = kinds_of(m);
-    let (l, modes) = every_mode(m, &stiffness_ext(m), &consistent(m).unwrap());
+    let (l, modes) = every_mode(m, &stiffness_ext(m), &consistent(m, None).unwrap());
     let basis = ModalBasis::new(l.clone(), modes, m.dof_map()).unwrap();
     let load = HarmonicLoad::real(full_load(m)).unwrap();
     let r = rayleigh(0.02, l[0].sqrt(), l[1].sqrt());
@@ -1237,7 +1225,7 @@ fn direct_against_reduced(c: &mut Checks, name: &str, m: &SolidModel, dampings: 
 /// The transient from rest against C4 over every reduced mode.
 fn transient_against_reduced(c: &mut Checks, name: &str, m: &SolidModel, dampings: &[bool]) {
     let kinds = kinds_of(m);
-    let (l, modes) = every_mode(m, &stiffness_ext(m), &consistent(m).unwrap());
+    let (l, modes) = every_mode(m, &stiffness_ext(m), &consistent(m, None).unwrap());
     let f = full_load(m);
     let h = 2.0 * PI / l[0].sqrt() / 40.0;
     let r = rayleigh(0.02, l[0].sqrt(), l[1].sqrt());
@@ -1266,8 +1254,8 @@ fn r4_base_motion() {
     for v in [V::V1, V::V2] {
         let m = b(v);
         let kinds = kinds_of(&m);
-        let k = stiffness(&m).unwrap();
-        let mm = consistent(&m).unwrap();
+        let k = stiffness(&m, None).unwrap();
+        let mm = consistent(&m, None).unwrap();
         let (l, _) = every_mode(&m, &k, &mm);
         let rz = &rigid_motions(&m, [0.0; 3])[2];
         let d = DirectHarmonic::new(&m, &DirectHarmonicOptions::new().shells(true)).unwrap();
@@ -1370,7 +1358,7 @@ fn x1_x2_mixed_solid_and_shell() {
         direct_against_reduced(&mut c, &format!("X1 {v:?}"), &m, &[true]);
         let k = stiffness_ext(&m);
         let k2 = difference(&stiffness_ext(&mixed(v, 4.0e11)), &k);
-        let mm = consistent(&m).unwrap();
+        let mm = consistent(&m, None).unwrap();
         let (l, _) = every_mode(&m, &k, &mm);
         let f = full_load(&m);
         let o = DirectHarmonicOptions::new()
@@ -1801,10 +1789,6 @@ fn x4_refusals_and_paths_without_the_option() {
     c.finish();
 }
 
-fn bits(v: &[f64]) -> Vec<u64> {
-    v.iter().map(|x| x.to_bits()).collect()
-}
-
 #[test]
 fn x5_one_ply_layup_is_the_shell() {
     let mut c = Checks::new();
@@ -1888,7 +1872,7 @@ fn x7_x8_mass_properties() {
     let mut c = Checks::new();
     for v in [V::V1, V::V2] {
         let m = b_free(v);
-        let p = mass_properties(&m, &consistent(&m).unwrap()).unwrap();
+        let p = mass_properties(&m, &consistent(&m, None).unwrap()).unwrap();
         let mass = 7850.0 * BL * BB * BT;
         c.at_most(&format!("X7 {v:?} mass"), (p.mass / mass - 1.0).abs(), 1e-12);
         let exact = [
@@ -1907,7 +1891,7 @@ fn x7_x8_mass_properties() {
         c.at_most(&format!("X7 {v:?} products of inertia"), off / exact[2], 1e-12);
     }
     let m = b_free(V::V6);
-    let p = mass_properties(&m, &consistent(&m).unwrap()).unwrap();
+    let p = mass_properties(&m, &consistent(&m, None).unwrap()).unwrap();
     let exact = (0.06 * 7850.0 + 0.04 * 2700.0) * 0.2;
     c.at_most("X8 mass", (p.mass / exact - 1.0).abs(), 1e-12);
     c.finish();

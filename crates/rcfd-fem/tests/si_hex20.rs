@@ -1,14 +1,17 @@
 //! F-389 (ADR 0292): the quadratic hexahedron Hex20. Checks E0 to E8, P1, P2, L1 to L3, C1, T1, M1, M2, B1, B2, U1 and the
 //! negative controls N1 to N4 of the registration (seed 0xF389_0292).
 
+mod common;
+use common::body_force_loads;
+use common::pressure_loads;
+use common::traction_field_loads;
+use common::traction_loads;
+use common::{boundary_nodes, rebuild, sub};
 use rcfd_core::vec3::{cross, Vec3};
 use rcfd_fem::builders::{hex_box, tet_box, BOX_FACES};
 use rcfd_fem::constraint::Prescribed;
-use rcfd_fem::element::element_for;
-use rcfd_fem::hex20::{
-    self, pressure_loads, traction_field_loads, traction_loads, upgrade_to_hex20, upgrade_to_hex20_mapped,
-};
-use rcfd_fem::loads::{body_force_loads, nodal_load_vector, NodalForceAt};
+use rcfd_fem::hex20::{upgrade_to_hex20, upgrade_to_hex20_mapped};
+use rcfd_fem::loads::{nodal_load_vector, NodalForceAt};
 use rcfd_fem::mass::{consistent, element_mass, mass_properties};
 use rcfd_fem::material::{isotropic_elasticity, Matrix6};
 use rcfd_fem::modal::{modal_analysis, ModalOptions};
@@ -99,34 +102,6 @@ fn model_of(mesh: SolidMesh, nu: f64) -> SolidModel {
     let mut m = SolidModel::new(mesh);
     m.add_material("all", material(nu)).unwrap();
     m
-}
-
-/// The same blocks and sets on a new node list.
-fn rebuild(mesh: &SolidMesh, nodes: Vec<Vec3>) -> SolidMesh {
-    let mut out = SolidMesh::new(nodes).unwrap();
-    for b in mesh.blocks() {
-        out.add_block(b.kind(), b.connectivity().to_vec()).unwrap();
-    }
-    for name in mesh.node_set_names() {
-        out.add_node_set(name, mesh.node_set(name).unwrap().to_vec()).unwrap();
-    }
-    for name in mesh.element_set_names() {
-        out.add_element_set(name, mesh.element_set(name).unwrap().to_vec())
-            .unwrap();
-    }
-    for name in mesh.surface_set_names() {
-        out.add_surface_set(name, mesh.surface_set(name).unwrap().to_vec())
-            .unwrap();
-    }
-    out
-}
-
-fn boundary_nodes(mesh: &SolidMesh) -> BTreeSet<usize> {
-    let mut s = BTreeSet::new();
-    for f in BOX_FACES {
-        s.extend(mesh.node_set(f).unwrap().iter().copied());
-    }
-    s
 }
 
 fn hex20_box(origin: Vec3, lengths: Vec3, div: [usize; 3]) -> SolidMesh {
@@ -271,7 +246,7 @@ fn rank(k: &rcfd_fem::element::ElementMatrix) -> (usize, f64, f64) {
 }
 
 fn stiffness_checks(ch: &mut Checks, tag: &str, coords: &[Vec3], d: &Matrix6) {
-    let el = element_for(ElementKind::Hex20);
+    let el = ElementKind::Hex20;
     let k = el.stiffness(coords, d).unwrap();
     let n = k.size();
     let kmax = max_abs(k.values().iter().copied());
@@ -318,13 +293,8 @@ fn stiffness_checks(ch: &mut Checks, tag: &str, coords: &[Vec3], d: &Matrix6) {
 #[test]
 fn e0_node_order_and_faces() {
     let mut ch = Checks::new();
-    ch.holds("E0 PENDING", hex20::PENDING.is_none(), &format!("{:?}", hex20::PENDING));
-    ch.holds("E0 kind pending", ElementKind::Hex20.pending().is_none(), "None");
-    ch.holds(
-        "E0 element kind",
-        element_for(ElementKind::Hex20).kind() == ElementKind::Hex20,
-        "Hex20",
-    );
+    let el = ElementKind::Hex20;
+    ch.holds("E0 element kind", el == ElementKind::Hex20, "Hex20");
     let r = ElementKind::Hex20.reference_nodes();
     ch.holds("E0 20 reference nodes", r.len() == 20, &format!("{}", r.len()));
     let hex8 = ElementKind::Hex8.reference_nodes();
@@ -386,7 +356,7 @@ fn e0_node_order_and_faces() {
 #[test]
 fn e1_to_e6_functions_derivatives_rule_stiffness() {
     let mut ch = Checks::new();
-    let el = element_for(ElementKind::Hex20);
+    let el = ElementKind::Hex20;
     let refs = ElementKind::Hex20.reference_nodes().to_vec();
     let gauss = quadrature::gauss_3().points().to_vec();
     let random = random_points();
@@ -521,7 +491,7 @@ fn shear(x: Vec3) -> Vec3 {
 #[test]
 fn e7_e8_volume_and_mass() {
     let mut ch = Checks::new();
-    let el = element_for(ElementKind::Hex20);
+    let el = ElementKind::Hex20;
     let g125 = gauss_125();
     let reference = single(ElementKind::Hex20.reference_nodes().to_vec());
     ch.at_most(
@@ -690,10 +660,6 @@ fn p1_p2_n1_patch_test() {
 
 // ---------------------------------------------------------------------------------------------------------------------
 // L1 to L3: face loads
-
-fn sub(a: Vec3, b: Vec3) -> Vec3 {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
 
 fn l1_element(ch: &mut Checks, tag: &str, mesh: &SolidMesh) {
     let p = 2.5e6;
@@ -1122,7 +1088,7 @@ fn mms_level(n: usize, case_t: bool, lambda_sign: f64) -> (f64, f64) {
     }
     let res = solve_static_with(&model, &pres, &forces, &StaticOptions::default()).unwrap();
     let d = isotropic_elasticity(MMS_E, NU);
-    let el = element_for(ElementKind::Hex20);
+    let el = ElementKind::Hex20;
     let rule = gauss_125();
     let (mut l2, mut en) = (0.0, 0.0);
     for e in 0..mesh.n_elements() {
@@ -1203,7 +1169,7 @@ fn b1_b2_box_mass_properties_and_bar_frequency() {
     let mut ch = Checks::new();
     let (o, l) = ([0.1, -0.2, 0.3], [1.2, 1.0, 0.8]);
     let model = model_of(hex20_box(o, l, [4, 3, 3]), NU);
-    let mp = mass_properties(&model, &consistent(&model).unwrap()).unwrap();
+    let mp = mass_properties(&model, &consistent(&model, None).unwrap()).unwrap();
     let m = RHO * l[0] * l[1] * l[2];
     let c = [0, 1, 2].map(|k| o[k] + l[k] / 2.0);
     // Inertia about the centre of a box: m (l_j^2 + l_k^2) / 12 on the diagonal, 0 off it.
@@ -1230,7 +1196,7 @@ fn b1_b2_box_mass_properties_and_bar_frequency() {
     bar.add_constraint(Constraint::displacement("ymin", 1, 0.0)).unwrap();
     bar.add_constraint(Constraint::displacement("zmin", 2, 0.0)).unwrap();
     let r = modal_analysis(&bar, &ModalOptions::new(4)).unwrap();
-    let mm = consistent(&bar).unwrap();
+    let mm = consistent(&bar, None).unwrap();
     let dofs = bar.dof_map();
     let fractions: Vec<f64> = r
         .modes

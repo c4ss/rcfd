@@ -5,7 +5,7 @@ Before this text no library code, test, harness or solver run of this work was w
 (below) and the algebra of this page. Results go in addenda at the end; nothing above them is changed after a run.
 
 It answers the brief [`docs/adr/briefs/f885-outer-fixed-points.md`](briefs/f885-outer-fixed-points.md) and follows
-[`docs/process/agent-rules.md`](../process/agent-rules.md), version 5. A further registration of F-885 under rule 13 (a
+`docs/process/agent-rules.md`, version 5. A further registration of F-885 under rule 13 (a
 diagnosis of the miss of [ADR 0767](0767-f885-registration-check-h-by-the-velocity-change-of-the-outer-iterations.md)),
 taken as option (a) of its question 1 by the lead's decision of 2026-11-25. Branch `f885-outer-fixed-points` from main
 f42518a3; scratch `w49i-work/f885-outer-fixed-points-scratch`. Written by the model Claude Opus 5.5.

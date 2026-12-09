@@ -8,7 +8,7 @@ use rcfd_api::runctl::{self, RunOptions};
 use rcfd_api::sim::Simulation;
 use rcfd_api::{particle_run, particles};
 use rcfd_core::vec3::Vec3;
-use rcfd_particles::{
+use rcfd_fv::particles::{
     DragLaw, FilmGas, FilmSpec, Flow, InjKind, InjectorExt, InjectorSpec, Interp, Options, Scheme, SizeDist, Tracker,
     VelMode, WallAction,
 };
@@ -136,7 +136,7 @@ fn d2_film_run_outputs_match_the_base_record() {
 /// only.
 #[test]
 fn d3_film_case_settings_hash_matches_the_base_record() {
-    let h = parse(K_CASE).tree.content_hash();
+    let h = parse(K_CASE).tree().content_hash();
     println!("R7 {h:016x}");
     if std::env::var("RCFD_F292_RECORD").as_deref() == Ok("1") {
         return;
@@ -399,7 +399,7 @@ fn ct2_ct3(name: &str, text: &str, by: impl Fn(&Simulation) -> Tracker, h: f64) 
         "CT3 {name}: row-6 thickness {:e} against {h:e}, relative {e:e}; injected {}, absorbed {}, largest Re_f {:.4}, gas {:?}, opposed {}",
         film.thickness(k6),
         a.injected(),
-        a.count(rcfd_particles::State::Film),
+        a.count(rcfd_fv::particles::State::Film),
         film.max_reynolds(),
         film.gas(),
         film.opposed()
@@ -522,7 +522,7 @@ fn d2b_film_run_with_the_keys_false_matches_the_base_record() {
 fn d3b_settings_hash_with_the_gas_keys() {
     let with = |extra: &str| {
         parse(&K_CASE.replace("viscosity = 1.0e-3", &format!("viscosity = 1.0e-3\n{extra}")))
-            .tree
+            .tree()
             .content_hash()
     };
     let (f, s, b) = (

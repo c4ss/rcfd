@@ -1,9 +1,9 @@
-// F-837: what the removed egui Studio's project view showed besides cases, meshes, runs and notes:
+// What the removed egui Studio's project view showed besides cases, meshes, runs and notes:
 //
 // - the Designs group: the top-level entries of designs/ (the engine's `Project::designs`, counted by project_info),
-//   headed by the folder's own name (data, G22: no new chrome word);
+// headed by the folder's own name;
 // - data files kept apart from case files: a file of cases/ that is not .toml or .json is not a case (the engine's
-//   rule, ADR 0148; the egui Studio's `is_case_file`), so it has no Edit or Run;
+// rule; the egui Studio's `is_case_file`), so it has no Edit or Run;
 // - a mark on a case file the case editor holds unsaved changes of (its session's pending changes since it was opened or
 //   last saved, from the case port: the same count Save writes).
 import { useEffect, useState } from 'react';
@@ -13,8 +13,9 @@ import { caseHash } from '../case/hash.js';
 import { StateMark } from '../ui/index.js';
 import { clock, inFolder } from './format.js';
 import { EngineCount, FirstOf, KindCount } from './HomeCounts.js';
+import { lifetime } from '../../shared/lifetime.js';
 
-/** A case file: what the engine reads as a case (ADR 0148). */
+/** A case file: what the engine reads as a case. */
 export const isCaseFile = (p: string): boolean => /\.(toml|json)$/i.test(p);
 
 /** How often the home asks the case editor which files it holds unsaved changes of. */
@@ -28,23 +29,23 @@ const UNSAVED_POLL_MS = 3000;
 export function useUnsavedCases(folder: string): ReadonlyMap<string, string> {
   const [paths, setPaths] = useState<ReadonlyMap<string, string>>(new Map());
   useEffect(() => {
-    let live = true;
+    const life = lifetime();
     const read = async () => {
       const s = await caseDoor.state();
-      if (!live || !s.ok) return;
+      if (!life.alive() || !s.ok) return;
       const mine = s.result.bindings.filter((b) => b.folder === folder);
       const out = new Map<string, string>();
       for (const b of [...mine].sort((x, y) => x.openedAt.localeCompare(y.openedAt))) {
         const st = await caseDoor.status(b.session);
         if (st.ok && st.result.pending.count > 0) out.set(b.path, b.session);
       }
-      if (!live) return;
+      if (!life.alive()) return;
       setPaths((was) => (was.size === out.size && [...out].every(([p, s]) => was.get(p) === s) ? was : out));
     };
     void read();
     const t = setInterval(() => void read(), UNSAVED_POLL_MS);
     return () => {
-      live = false;
+      life.end();
       clearInterval(t);
     };
   }, [folder]);
@@ -70,12 +71,15 @@ export function DataFiles({ files, changed }: { files: readonly { path: string }
   return (
     <section className="ph-datafiles" aria-label="Data files in cases/ (not case files: no Edit or Run)">
       <ul data-words="data">
-        {files.map((f) => (
-          <li key={f.path} data-path={f.path} data-data-file="">
-            <span className="ph-name-cell">{inFolder(f.path, 'cases')}</span>
-            {changed.get(f.path) && <span className="ph-changed">{clock(changed.get(f.path)!)}</span>}
-          </li>
-        ))}
+        {files.map((f) => {
+          const when = changed.get(f.path);
+          return (
+            <li key={f.path} data-path={f.path} data-data-file="">
+              <span className="ph-name-cell">{inFolder(f.path, 'cases')}</span>
+              {when && <span className="ph-changed">{clock(when)}</span>}
+            </li>
+          );
+        })}
       </ul>
     </section>
   );
@@ -90,7 +94,7 @@ export function DesignsGroup({ view, listing, engineCount, filter }: { view: Pro
     <section className="ph-group" aria-labelledby="ph-g-designs" data-group="designs">
       <h2 id="ph-g-designs" className="ph-group-head">
         <span className="sr-only">Designs, </span>
-        {/* G22: the folder's own name heads it (data), as a group title would add a chrome word */}
+        {/* The folder's own name heads it (data), as a group title would add a chrome word */}
         <span className="ph-group-title" data-words="data">
           designs/
         </span>

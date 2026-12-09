@@ -406,16 +406,16 @@ pub fn load_case_udfs(case: &Case) -> (BTreeMap<String, Udf>, Vec<Diagnostic>) {
     let mut out = BTreeMap::new();
     let mut diags = Vec::new();
     let get_s = |p: &str| {
-        case.tree
+        case.tree()
             .get(p)
             .ok()
             .and_then(|v| v.as_str().map(String::from))
             .unwrap_or_default()
     };
-    let get_b = |p: &str| case.tree.get(p).ok().and_then(|v| v.as_bool()).unwrap_or(false);
+    let get_b = |p: &str| case.tree().get(p).ok().and_then(|v| v.as_bool()).unwrap_or(false);
     let (mut momentum, mut viscosity) = (Vec::new(), Vec::new());
     let (mut conductivity, mut energy, mut init) = (Vec::new(), Vec::new(), Vec::new());
-    for n in case.tree.names("udf").unwrap_or_default() {
+    for n in case.tree().names("udf").unwrap_or_default() {
         let p = |f: &str| format!("udf.{n}.{f}");
         let bad = |path: String, message: String| Diagnostic {
             path,
@@ -456,7 +456,7 @@ pub fn load_case_udfs(case: &Case) -> (BTreeMap<String, Udf>, Vec<Diagnostic>) {
             }
         };
         let fuel = case
-            .tree
+            .tree()
             .get(&p("fuel_per_call"))
             .ok()
             .and_then(|v| v.as_i64())
@@ -508,7 +508,7 @@ pub fn load_case_udfs(case: &Case) -> (BTreeMap<String, Udf>, Vec<Diagnostic>) {
     }
     // references by name: (setting path, condition path (empty: none), condition value, export)
     let mut refs: Vec<(String, String, &str, &str)> = Vec::new();
-    for n in case.tree.names("boundaries").unwrap_or_default() {
+    for n in case.tree().names("boundaries").unwrap_or_default() {
         let b = format!("boundaries.{n}");
         refs.push((
             format!("{b}.velocity_udf"),
@@ -529,7 +529,7 @@ pub fn load_case_udfs(case: &Case) -> (BTreeMap<String, Udf>, Vec<Diagnostic>) {
             "wall_heat_flux",
         ));
     }
-    for n in case.tree.names("scalars").unwrap_or_default() {
+    for n in case.tree().names("scalars").unwrap_or_default() {
         refs.push((format!("scalars.{n}.source_udf"), String::new(), "", "scalar_source"));
     }
     for (path, np, nv, export) in refs {

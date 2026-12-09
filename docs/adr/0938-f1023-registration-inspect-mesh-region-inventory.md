@@ -6,7 +6,7 @@ Results go in the addenda at the end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1023-inspect-mesh-tool.md` ([the brief](briefs/f1023-inspect-mesh-tool.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f1023-inspect-mesh-tool`, at the
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f1023-inspect-mesh-tool`, at the
 brief's commit 8c3cb972. Scratch folder `E:/projects/cfd/w49i-work/f1023-inspect-mesh-tool-scratch`. Roadmap item F-1023
 (deps F-272, F-275, F-1022), scoped by
 [ADR 0932](0932-scoping-proposal-named-mesh-regions-and-region-setup-from-the-mcp-server.md) (key `inspect-mesh-tool`).
@@ -53,8 +53,8 @@ lines 30 to 82 and 690 to 800 (`SESSION_ONLY`, `tool_list`, `call_tool`, the sha
 `crates/rcfd-mcp/tests/common/mod.rs` (head), `mesh_setup_f272.rs` (head), `doc_counts_f1021.rs`,
 `project_list_f270.rs` (head and the F-1001 block), `golden_every_tool_f1001.rs`; the merge 0a972d62 (`git show --stat`:
 how the lead re-recorded the goldens and count literals for F-405); `docs/mcp-tools.md` (its headings and the mesh rows);
-the rows "Bit-identity of default output" and "Same discrete problem by two routes" of [the tolerance
-table](../process/tolerances.md).
+the rows "Bit-identity of default output" and "Same discrete problem by two routes" of the tolerance
+table.
 
 No published source is needed beyond first principles: every quantity below is a sum or extremum over the mesh's own faces,
 cells and points, and the revolution measure is the expression the MRF check already uses (`worst_non_axisymmetry`, read

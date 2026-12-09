@@ -6,12 +6,15 @@
 //! f168d994; the expected digests were printed by this file run on the unchanged base f168d994 (`f592-scratch/b0-base.log`) and
 //! written into `EXPECTED` before any library code of F-592.
 
+mod common;
+use common::motion_history;
+use common::{digest, digest_bytes, steel};
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::constraint::Prescribed;
 use rcfd_fem::material::{PronyTerm, TimeTemperatureShift};
 use rcfd_fem::nl_transient::{Integrator as NlIntegrator, NlTransientOptions};
 use rcfd_fem::nonlinear::{solve_in_time_with, NewtonOptions, TimeHistory, TimeLoading, TimeSteppingOptions};
-use rcfd_fem::transient::{LoadTable, MotionHistory, Rayleigh};
+use rcfd_fem::transient::{LoadTable, Rayleigh};
 use rcfd_fem::{Constraint, Material, SolidModel};
 
 /// Digests of f168d994 in the order of the run, from the base run (`f592-scratch/b0-base.log`).
@@ -36,28 +39,10 @@ const EXPECTED: Option<[(&str, u64); 12]> = Some([
     ("nl_transient shifted damped refusal", 0x3708_f951_d284_c388),
 ]);
 
-/// FNV-1a 64 over the little-endian bytes of the bits of each value.
-fn digest(v: &[f64]) -> u64 {
-    digest_bytes(v.iter().flat_map(|x| x.to_bits().to_le_bytes()))
-}
-
-fn digest_bytes<I: IntoIterator<Item = u8>>(bytes: I) -> u64 {
-    let mut h: u64 = 0xCBF2_9CE4_8422_2325;
-    for b in bytes {
-        h ^= u64::from(b);
-        h = h.wrapping_mul(0x0000_0100_0000_01B3);
-    }
-    h
-}
-
 const E: f64 = 2.0e9;
 
 fn base(nu: f64) -> Material {
     Material::isotropic_elastic(E, nu, 1200.0, 0.0).unwrap()
-}
-
-fn steel() -> Material {
-    Material::isotropic_elastic(2.0e11, 0.3, 7850.0, 0.0).unwrap()
 }
 
 fn j2() -> Material {
@@ -146,7 +131,7 @@ fn nl_run(model: &SolidModel, options: &NlTransientOptions, v0: &[f64], steps: u
     it.start(0.0, &vec![0.0; n], v0).unwrap();
     let mut v = Vec::new();
     for _ in 0..steps {
-        it.step().unwrap();
+        it.run(1).map(|r| r[0]).unwrap();
         let s = it.state().unwrap();
         v.extend_from_slice(&s.u);
         v.extend_from_slice(&s.v);
@@ -193,7 +178,7 @@ fn n1_default_bits_of_the_base() {
         .iter()
         .map(|&n| Prescribed::new(n, 0, 1e-3))
         .collect();
-    let loading = TimeLoading::new().motion(MotionHistory::new(list, LoadTable::constant(1.0, 0.0, 1.0).unwrap()));
+    let loading = TimeLoading::default().motion(motion_history(list, LoadTable::constant(1.0, 0.0, 1.0).unwrap()));
     let times: Vec<f64> = (1..=20).map(|k| k as f64 * 3e-5).collect();
     let h = solve_in_time_with(
         &model,

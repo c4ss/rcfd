@@ -13,7 +13,7 @@ use rcfd_api::sim::Simulation;
 use rcfd_core::vec3::Vec3;
 use rcfd_fv::bc::FixedValue;
 use rcfd_fv::ddt::TimeScheme;
-use rcfd_fv::pimple::{OuterHook, OuterUpdate, PimpleSettings, PimpleSolver};
+use rcfd_fv::pimple::{Algorithm, OuterCriterion, OuterHook, OuterUpdate, PimpleSettings, PimpleSolver};
 use rcfd_fv::simple::BodyForce;
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
 use rcfd_mesh::gen::box_2d;
@@ -356,10 +356,9 @@ fn cavity(n_outer: usize, freeze_src: bool, freeze_nu: bool) -> PimpleSolver {
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
     for name in ["xmin", "xmax", "ymin"] {
-        u.set_bc(&geom, name, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, name, FixedValue::vector([0.0; 3])).unwrap();
     }
-    u.set_bc(&geom, "ymax", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))
-        .unwrap();
+    u.set_bc(&geom, "ymax", FixedValue::vector([1.0, 0.0, 0.0])).unwrap();
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut s = PimpleSettings::pimple(0.01, n_outer);
     s.time_scheme = TimeScheme::Bdf2;
@@ -584,7 +583,7 @@ fn gp(s: &mut PimpleSettings) {
     s.pressure_solver.max_iter = 20000;
 }
 fn gr(s: &mut PimpleSettings) {
-    s.rotational_periodic_implicit = true;
+    s.coupled.rotational_implicit = true;
 }
 fn ga(s: &mut PimpleSettings) {
     gt(s);
@@ -614,12 +613,19 @@ fn fan_run(name: &str, set: fn(&mut PimpleSettings)) -> (Run, Simulation) {
     assert_eq!(sim.geom.mesh.n_cells(), 13627);
     {
         let s = &mut sim.pimple_solver_mut().expect("pimple").settings;
-        assert_eq!((s.alpha_u, s.alpha_p, s.n_outer), (0.9, 1.0, 5), "the case's settings");
-        assert!(s.linear_upwind_limiter.is_some() && !s.rotational_periodic_implicit);
-        s.outer_pressure_tolerance = Some(-1.0);
+        assert_eq!(
+            (outer_of(s).1, outer_of(s).2, outer_of(s).0),
+            (0.9, 1.0, 5),
+            "the case's settings"
+        );
+        assert!(s.linear_upwind_limiter.is_some() && !s.coupled.rotational_implicit);
+        s.outer_criterion = Some(OuterCriterion {
+            tolerance: -1.0,
+            scale_window: None,
+        });
         s.outer_velocity_record = true;
         s.alpha_free_face_flux = true;
-        s.n_outer = N_OUT;
+        set_outer(s, Some(N_OUT), None, None);
         set(s);
     }
     let mut run = Run {
@@ -837,4 +843,22 @@ fn f885_os_fan_from_the_committed_record() {
         assert!(g.0 == w.0 && g.1 == w.1 && same, "{g:?} against {w:?}");
     }
     assert_eq!(oname(&res), want_res);
+}
+
+/// The outer iterations and the under-relaxation `(n_outer, alpha_u, alpha_p)` of the settings' algorithm.
+#[allow(dead_code)]
+fn outer_of(s: &PimpleSettings) -> (usize, f64, f64) {
+    let (au, ap) = s.algorithm.relaxation();
+    (s.algorithm.n_outer(), au, ap)
+}
+
+/// Set the PIMPLE algorithm with the values given and the settings' others.
+#[allow(dead_code)]
+fn set_outer(s: &mut PimpleSettings, n: Option<usize>, au: Option<f64>, ap: Option<f64>) {
+    let (n0, au0, ap0) = outer_of(s);
+    s.algorithm = Algorithm::Pimple {
+        n_outer: n.unwrap_or(n0),
+        alpha_u: au.unwrap_or(au0),
+        alpha_p: ap.unwrap_or(ap0),
+    };
 }

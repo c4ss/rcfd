@@ -2,6 +2,8 @@
 //! 1e-12 against the amendment-1 run), D0 (the default test reproduces that run bit for bit), H1 (Hex8 40 x 2 x 2) and the
 //! diagnostic record G1. Helpers copied from `sb_modal.rs` (not edited).
 
+mod common;
+use common::{dot, mv};
 use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10};
 use rcfd_fem::mass::{consistent, rigid_motions};
 use rcfd_fem::mesh::{ElementKind, SolidMesh};
@@ -81,16 +83,6 @@ fn cantilever(kind: ElementKind, nx: usize, ny: usize) -> SolidModel {
     m
 }
 
-fn mv(m: &CsrMatrix, x: &[f64]) -> Vec<f64> {
-    let mut y = vec![0.0; m.n];
-    m.matvec(x, &mut y);
-    y
-}
-
-fn dot(a: &[f64], b: &[f64]) -> f64 {
-    a.iter().zip(b).map(|(x, y)| x * y).sum()
-}
-
 fn m_orthonormality(m: &CsrMatrix, modes: &[Vec<f64>]) -> f64 {
     let mphi: Vec<Vec<f64>> = modes.iter().map(|p| mv(m, p)).collect();
     let mut worst: f64 = 0.0;
@@ -156,7 +148,7 @@ fn bending_against(
 fn c1_c2_d0_tet10_cantilever_scale_aware() {
     let mut ch = Checks::new();
     let model = cantilever(ElementKind::Tet10, 40, 2);
-    let m = consistent(&model).unwrap();
+    let m = consistent(&model, None).unwrap();
 
     // D0: the default test as in amendment 1, on this tree.
     let d = modal_analysis(&model, &ModalOptions::new(6).tolerance(AMEND_TOLERANCE)).unwrap();
@@ -210,7 +202,7 @@ fn c1_c2_d0_tet10_cantilever_scale_aware() {
 fn h1_hex8_cantilever_scale_aware() {
     let mut ch = Checks::new();
     let model = cantilever(ElementKind::Hex8, 40, 2);
-    let m = consistent(&model).unwrap();
+    let m = consistent(&model, None).unwrap();
     let opts = ModalOptions::new(6)
         .tolerance(TAU)
         .residual_test(ResidualTest::Backward);
@@ -242,7 +234,7 @@ fn h1_hex8_cantilever_scale_aware() {
 #[test]
 fn g1_noise_record() {
     let model = cantilever(ElementKind::Tet10, 40, 2);
-    let m = consistent(&model).unwrap();
+    let m = consistent(&model, None).unwrap();
     let mut runs: Vec<(String, ModalOptions)> = [1e-3, 1e-4, 1e-5, 1e-6]
         .iter()
         .map(|&t| (format!("default {t:e}"), ModalOptions::new(6).tolerance(t)))

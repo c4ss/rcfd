@@ -751,11 +751,6 @@ fn r_refusals() {
         );
     }
     let tm = torsion_only(8, &s);
-    check(
-        "R modes coordinate_order",
-        err(modal_analysis(&tm, &w, &ModalOptions::new(1).coordinate_order(true)).map(|_| ())),
-        "factorisation",
-    );
     {
         let mut m = tm.clone();
         m.add_constraint(Constraint::displacement("ta", 3, 1e-3)).unwrap();

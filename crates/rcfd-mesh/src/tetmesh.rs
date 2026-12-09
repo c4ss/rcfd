@@ -1,9 +1,9 @@
-//! Tetrahedral volume meshing of a closed triangle surface (F-132, ADR 0030 part C).
+//! Tetrahedral volume meshing of a closed triangle surface.
 //!
 //! Incremental Delaunay tetrahedralisation (Bowyer-Watson insertion with exact predicates), boundary recovery by
 //! conforming Steiner insertion on missing surface edges and faces, flood-fill classification of the inside, and
 //! Delaunay refinement (circumcentre insertion) for radius-edge ratio and size, bistellar flips. Opt-in quality pass
-//! (`TetOptions::quality_sweeps`, ADR 0104): constrained circumcentre insertion, interior-vertex smoothing and flips,
+//! (`TetOptions::quality_sweeps`): constrained circumcentre insertion, interior-vertex smoothing and flips,
 //! which removes the slivers and most radius-edge failures left next to the surface. Deterministic.
 
 use crate::mesh::{Mesh, PatchKind};
@@ -11,7 +11,7 @@ use crate::predicates::{insphere, orient3d};
 use crate::surface::{diagnose, DiagOptions, TriSurface};
 use rcfd_core::vec3::{add, cross, dot, norm, scale, sub, Vec3};
 use rcfd_core::{Error, Result};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 const NONE: usize = usize::MAX;
 /// Outward-oriented faces of a positively oriented tetrahedron, indexed by the opposite vertex.
@@ -37,7 +37,7 @@ pub struct TetOptions {
     pub sliver_q: f64,
     /// Cap on Steiner points added by recovery and refinement, as a multiple of the input vertex count plus 10000.
     pub max_steiner_factor: usize,
-    /// Opt-in quality pass (ADR 0104), run last: at most this many sweeps of constrained circumcentre insertion for
+    /// Opt-in quality pass, run last: at most this many sweeps of constrained circumcentre insertion for
     /// tetrahedra over the radius-edge bound, interior-vertex smoothing and flips of interior tetrahedra with volume
     /// quality below 0.06. 0 (the default) leaves the output unchanged.
     pub quality_sweeps: usize,
@@ -134,15 +134,15 @@ impl Del {
             vtet: vec![0; 4],
             mark: vec![0],
             last: 0,
-            rng: 0x2545F4914F6CDD1D,
+            rng: 0x2545_F491_4F6C_DD1D,
         }
     }
 
     fn rand(&mut self) -> usize {
         self.rng = self
             .rng
-            .wrapping_mul(6364136223846793005)
-            .wrapping_add(1442695040888963407);
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
         (self.rng >> 33) as usize
     }
 
@@ -316,6 +316,8 @@ impl Del {
             news.push(s);
             self.nb[s][3] = outside;
             if outside != NONE {
+                // Invariant: neighbour links are symmetric
+                #[allow(clippy::expect_used)]
                 let j = (0..4).find(|&j| self.nb[outside][j] == t).expect("neighbour link");
                 self.nb[outside][j] = s;
             }
@@ -344,9 +346,8 @@ impl Del {
 
     /// Insert a point; the new tetrahedra get `flag` unless the cavity mixes flags, then 0.
     fn insert(&mut self, p: Vec3) -> Result<usize> {
-        let t0 = match self.locate(p) {
-            Some(t) => t,
-            None => return merr("point outside the bounding tetrahedron"),
+        let Some(t0) = self.locate(p) else {
+            return merr("point outside the bounding tetrahedron");
         };
         let cav = self.cavity(p, t0)?;
         let all_in = cav.tets.iter().all(|&t| self.inside[t] == 1);
@@ -383,6 +384,8 @@ impl Del {
                 if let Some(&(n, ot)) = outer.get(&key) {
                     self.nb[s][i] = n;
                     if n != NONE {
+                        // Invariant: neighbour links are symmetric
+                        #[allow(clippy::expect_used)]
                         let j = (0..4).find(|&j| self.nb[n][j] == ot).expect("neighbour link");
                         self.nb[n][j] = s;
                     }
@@ -417,9 +420,8 @@ impl Del {
         if surf.contains(&sorted3(a, b, c)) {
             return false;
         }
-        let e = match self.tets[n].iter().find(|x| **x != a && **x != b && **x != c) {
-            Some(&e) => e,
-            None => return false,
+        let Some(&e) = self.tets[n].iter().find(|x| **x != a && **x != b && **x != c) else {
+            return false;
         };
         let (pa, pb, pc, pd, pe) = (self.pts[a], self.pts[b], self.pts[c], self.pts[d], self.pts[e]);
         let o = [
@@ -432,7 +434,7 @@ impl Del {
         }
         let mut new = [[d, e, a, b], [d, e, b, c], [d, e, c, a]];
         if o[0] < 0 {
-            for t in new.iter_mut() {
+            for t in &mut new {
                 t.swap(2, 3);
             }
         }
@@ -448,7 +450,7 @@ impl Del {
     /// Edge removal around `(d, e)`: when 3 to 7 interior tetrahedra share the edge, re-triangulate the ring polygon
     /// (dynamic programming over triangulations, maximising the worst volume quality) and replace the ring by two
     /// tetrahedra per polygon triangle. The 3-2 flip is the case of three. A triangle is used only in the orientation of the
-    /// ring's turning sense, so the new tetrahedra fill the ring and nothing outside it (ADR 0228).
+    /// ring's turning sense, so the new tetrahedra fill the ring and nothing outside it.
     fn try_edge_removal(&mut self, d: usize, e: usize) -> bool {
         let ring: Vec<usize> = self
             .tets_around(d)
@@ -469,7 +471,7 @@ impl Del {
         let mut used = vec![false; n];
         used[0] = true;
         while poly.len() < n {
-            let last = *poly.last().expect("poly");
+            let last = poly[poly.len() - 1];
             let mut found = false;
             for k in 0..n {
                 if used[k] {
@@ -507,7 +509,7 @@ impl Del {
             let oe = orient3d(pa, pb, pc, pe_);
             // a triangle (i < j < k in ring order) of a valid triangulation has d on its side -s and e on its side s; one with
             // the signs the other way round is folded across a reflex corner of the ring, and its cells would overlap the
-            // cells outside the ring (ADR 0228)
+            // cells outside the ring
             if od != -s || oe != s {
                 return None;
             }
@@ -555,6 +557,8 @@ impl Del {
                 continue;
             }
             let k = choice[i][j];
+            // Invariant: the triangulation choice only names valid triangles
+            #[allow(clippy::expect_used)]
             let (t1, t2, _) = tri_tets(self, i, k, j).expect("valid triangle");
             new.push(t1);
             new.push(t2);
@@ -675,6 +679,8 @@ impl SubSurf {
         for id in ids {
             let t = self.tris[id];
             let tag = self.tags[id];
+            // Invariant: the edge belongs to each triangle of its edge list
+            #[allow(clippy::expect_used)]
             let k = (0..3)
                 .find(|&k| (t[k] == a && t[(k + 1) % 3] == b) || (t[k] == b && t[(k + 1) % 3] == a))
                 .expect("edge in triangle");
@@ -799,7 +805,7 @@ impl Ctx {
         total
     }
 
-    /// Quality-pass smoothing (ADR 0104): each interior vertex (not on the surface, every incident tetrahedron inside) is
+    /// Quality-pass smoothing: each interior vertex (not on the surface, every incident tetrahedron inside) is
     /// moved towards the centroid of its neighbours or the volume-weighted mean of its tetrahedra's circumcentres, with
     /// steps 1, 1/2, 1/4, 1/8. A move is kept only if every incident tetrahedron stays positively oriented (exact
     /// `orient3d`) and the smallest incident volume quality grows. Surface vertices never move. Returns the moves made.
@@ -836,9 +842,8 @@ impl Ctx {
                 Some(q)
             };
             let p0 = d.pts[v];
-            let q0 = match q_at(d, p0) {
-                Some(q) => q,
-                None => continue,
+            let Some(q0) = q_at(d, p0) else {
+                continue;
             };
             let mut nbrs: Vec<usize> = star.iter().flat_map(|&t| d.tets[t]).filter(|&w| w != v).collect();
             nbrs.sort_unstable();
@@ -877,7 +882,7 @@ impl Ctx {
         moves
     }
 
-    /// Quality-pass refinement (ADR 0104): insert the circumcentre of each inside tetrahedron that [`is_bad`] with a
+    /// Quality-pass refinement: insert the circumcentre of each inside tetrahedron that [`is_bad`] with a
     /// cavity constrained to the inside that never crosses a surface face. Skipped when the circumcentre is not inside,
     /// the constrained cavity cannot be made star-shaped or does not contain the tetrahedron. Returns the points inserted.
     fn refine_constrained(&mut self, opt: &TetOptions) -> Result<usize> {
@@ -914,7 +919,7 @@ impl Ctx {
     /// Flat tetrahedra lying against the surface (two surface faces sharing an edge, volume quality below
     /// `flat`): split that surface edge and recover. Returns the number of edges split.
     fn split_flat_boundary(&mut self, flat: f64) -> Result<usize> {
-        let mut edges: BTreeMap<(usize, usize), ()> = BTreeMap::new();
+        let mut edges: BTreeSet<(usize, usize)> = BTreeSet::new();
         for t in 0..self.d.tets.len() {
             if !self.d.alive[t] || self.d.inside[t] != 1 || self.d.vol_q(self.d.tets[t]).abs() >= flat {
                 continue;
@@ -932,12 +937,12 @@ impl Ctx {
                 // shared edge of the first two surface faces
                 let shared: Vec<usize> = sf[0].iter().copied().filter(|x| sf[1].contains(x)).collect();
                 if shared.len() == 2 {
-                    edges.insert((shared[0].min(shared[1]), shared[0].max(shared[1])), ());
+                    edges.insert((shared[0].min(shared[1]), shared[0].max(shared[1])));
                 }
             }
         }
         let n = edges.len();
-        for (a, b) in edges.keys().copied().collect::<Vec<_>>() {
+        for (a, b) in edges.iter().copied().collect::<Vec<_>>() {
             if self.s.edges.contains_key(&(a, b)) {
                 self.split_surface_edge(a, b)?;
             }
@@ -961,6 +966,8 @@ impl Ctx {
             let mut found = false;
             for tt in ts {
                 let v = d.tets[tt];
+                // Invariant: a tet has a vertex off each of its faces
+                #[allow(clippy::expect_used)]
                 let apex = *v
                     .iter()
                     .find(|x| **x != t[0] && **x != t[1] && **x != t[2])
@@ -1003,6 +1010,7 @@ impl Ctx {
 }
 
 /// Circumcentre and circumradius of a tetrahedron.
+#[must_use]
 pub fn circumsphere(p: [Vec3; 4]) -> (Vec3, f64) {
     let u = sub(p[1], p[0]);
     let v = sub(p[2], p[0]);
@@ -1030,7 +1038,7 @@ fn morton(p: Vec3, lo: Vec3, hi: Vec3) -> u64 {
     let mut q = [0u64; 3];
     for d in 0..3 {
         let w = (hi[d] - lo[d]).max(1e-300);
-        q[d] = (((p[d] - lo[d]) / w).clamp(0.0, 1.0) * 2097151.0) as u64;
+        q[d] = (((p[d] - lo[d]) / w).clamp(0.0, 1.0) * 2_097_151.0) as u64;
     }
     let mut code = 0u64;
     for bit in 0..21 {
@@ -1043,6 +1051,10 @@ fn morton(p: Vec3, lo: Vec3, hi: Vec3) -> u64 {
 
 /// Tetrahedralise the region bounded by a closed, outward-oriented surface (several shells allowed; inner shells
 /// oriented into the hole). The surface must pass [`diagnose`] as a closed consistently oriented manifold.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn tetrahedralize(surface: &TriSurface, opt: &TetOptions) -> Result<TetMesh> {
     let dg = diagnose(surface, &DiagOptions::default());
     if surface.tris.is_empty() {
@@ -1192,7 +1204,7 @@ pub struct OutputCheck {
     pub enclosed_volume: f64,
     /// `cell_volume - enclosed_volume`.
     pub difference: f64,
-    /// Rounding bound on the difference of a mesh that fills its surface exactly once (ADR 0231).
+    /// Rounding bound on the difference of a mesh that fills its surface exactly once.
     pub bound: f64,
 }
 
@@ -1241,10 +1253,14 @@ fn centroid(p: &[Vec3]) -> Vec3 {
 }
 
 impl TetMesh {
-    /// Output validity check of [`tetrahedralize`] (ADR 0231): (a) every cell is positively oriented (exact `orient3d`); (b) the
+    /// Output validity check of [`tetrahedralize`]: (a) every cell is positively oriented (exact `orient3d`); (b) the
     /// cell volumes sum to the volume enclosed by the boundary surface within a rigorous rounding bound (Shewchuk's
     /// `orient3d` error bound per simplex, Neumaier summation), so a mesh that fills its surface exactly once always passes and
     /// overlapping or missing cells fail. Reads the mesh only. The error names the first defect found.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn check_output(&self) -> Result<OutputCheck> {
         let pts = &self.points;
         let n = pts.len();
@@ -1319,7 +1335,7 @@ impl TetMesh {
         // face key -> cells holding it, with the parity of the outward loop against the sorted key
         let mut faces: BTreeMap<[usize; 3], Vec<(usize, bool)>> = BTreeMap::new();
         for (ci, c) in self.cells.iter().enumerate() {
-            for f in FACE.iter() {
+            for f in &FACE {
                 let l = [c[f[0]], c[f[1]], c[f[2]]];
                 let key = sorted3(l[0], l[1], l[2]);
                 let r = l.iter().position(|&v| v == key[0]).unwrap_or(0);
@@ -1352,7 +1368,7 @@ impl TetMesh {
         }
         for (i, t) in self.surface.tris.iter().enumerate() {
             let k = sorted3(t[0], t[1], t[2]);
-            if faces.get(&k).map(|v| v.len()) != Some(1) {
+            if faces.get(&k).map(std::vec::Vec::len) != Some(1) {
                 return format!(
                     "the surface triangle {i} {t:?} at {} is not a free face of exactly one cell",
                     at(&k)
@@ -1390,7 +1406,7 @@ fn refine(ctx: &mut Ctx, opt: &TetOptions) -> Result<()> {
             return Ok(());
         }
         let mut progress = false;
-        let mut splits: BTreeMap<(usize, usize), ()> = BTreeMap::new();
+        let mut splits: BTreeSet<(usize, usize)> = BTreeSet::new();
         for t in bad {
             if !ctx.d.alive[t] || ctx.d.inside[t] != 1 {
                 continue;
@@ -1403,20 +1419,16 @@ fn refine(ctx: &mut Ctx, opt: &TetOptions) -> Result<()> {
             if !c.iter().all(|x| x.is_finite()) {
                 continue;
             }
-            let loc = match ctx.d.locate(c) {
-                Some(l) => l,
-                None => {
-                    pick_split(ctx, c, &mut splits);
-                    continue;
-                }
+            let Some(loc) = ctx.d.locate(c) else {
+                pick_split(ctx, c, &mut splits);
+                continue;
             };
             if ctx.d.inside[loc] != 1 {
                 pick_split(ctx, c, &mut splits);
                 continue;
             }
-            let cav = match ctx.d.cavity(c, loc) {
-                Ok(cv) => cv,
-                Err(_) => continue,
+            let Ok(cav) = ctx.d.cavity(c, loc) else {
+                continue;
             };
             if cav.tets.iter().all(|&x| ctx.d.inside[x] == 1) {
                 if ctx.rep.steiner_surface + ctx.rep.steiner_interior >= ctx.budget {
@@ -1430,7 +1442,7 @@ fn refine(ctx: &mut Ctx, opt: &TetOptions) -> Result<()> {
             }
         }
         if !splits.is_empty() {
-            for (a, b) in splits.keys().copied().collect::<Vec<_>>() {
+            for (a, b) in splits.iter().copied().collect::<Vec<_>>() {
                 if ctx.s.edges.contains_key(&(a, b)) {
                     ctx.split_surface_edge(a, b)?;
                     progress = true;
@@ -1448,7 +1460,7 @@ fn refine(ctx: &mut Ctx, opt: &TetOptions) -> Result<()> {
 /// Queue the surface edge to split because `c` encroaches on it: first a surface edge whose diametral sphere contains
 /// `c` (smallest distance ratio), else the longest edge of a surface triangle whose diametral ball (smallest
 /// circumscribing sphere, centred at the triangle circumcentre) contains `c`. Does nothing when `c` encroaches nothing.
-fn pick_split(ctx: &mut Ctx, c: Vec3, splits: &mut BTreeMap<(usize, usize), ()>) {
+fn pick_split(ctx: &mut Ctx, c: Vec3, splits: &mut BTreeSet<(usize, usize)>) {
     if !ctx.split_boundary {
         return;
     }
@@ -1465,7 +1477,7 @@ fn pick_split(ctx: &mut Ctx, c: Vec3, splits: &mut BTreeMap<(usize, usize), ()>)
         }
     }
     if let Some((_, e)) = best_edge {
-        splits.insert(e, ());
+        splits.insert(e);
         return;
     }
     let mut best: Option<(f64, usize)> = None;
@@ -1504,7 +1516,7 @@ fn pick_split(ctx: &mut Ctx, c: Vec3, splits: &mut BTreeMap<(usize, usize), ()>)
             }
         }
         let (a, b) = (t[e.0], t[(e.0 + 1) % 3]);
-        splits.insert((a.min(b), a.max(b)), ());
+        splits.insert((a.min(b), a.max(b)));
     }
 }
 
@@ -1523,13 +1535,17 @@ impl<T> OptLt<T> for Option<(f64, T)> {
 impl TetMesh {
     /// Convert to the solver mesh. Boundary patches follow the surface tags: tag 0 is `wall`, tag `k` is `wall<k>`;
     /// `names` overrides the names by tag where given.
+    ///
+    /// # Errors
+    ///
+    /// When the input is invalid; the error says which value and why.
     pub fn to_mesh(&self, names: &BTreeMap<u32, String>) -> Result<Mesh> {
         // faces keyed by sorted vertex triple: (owner cell, outward loop, neighbour or NONE); orientation comes from the
         // exact predicates (every stored tetrahedron is positively oriented), not from floating-point geometry.
         let mut map: std::collections::HashMap<[usize; 3], (usize, [usize; 3], usize)> =
             std::collections::HashMap::new();
         for (ci, c) in self.cells.iter().enumerate() {
-            for f in FACE.iter() {
+            for f in &FACE {
                 let loop_ids = [c[f[0]], c[f[1]], c[f[2]]];
                 let key = sorted3(loop_ids[0], loop_ids[1], loop_ids[2]);
                 match map.get_mut(&key) {
@@ -1586,8 +1602,7 @@ impl TetMesh {
         let n_bnd: usize = patches.iter().map(|p| p.2).sum();
         if n_bnd_free != n_bnd {
             return merr(format!(
-                "{} free tetrahedron faces but {} boundary triangles",
-                n_bnd_free, n_bnd
+                "{n_bnd_free} free tetrahedron faces but {n_bnd} boundary triangles"
             ));
         }
         Mesh::from_face_lists(self.points.clone(), faces, owner, neighbour, patches)
@@ -1612,6 +1627,7 @@ pub struct TetQuality {
 }
 
 /// Measure [`TetQuality`]; `re_limit` is the radius-edge limit for `frac_radius_edge_ok`.
+#[must_use]
 pub fn tet_quality(m: &TetMesh, re_limit: f64) -> TetQuality {
     let mut q = TetQuality {
         min_dihedral_deg: 180.0,

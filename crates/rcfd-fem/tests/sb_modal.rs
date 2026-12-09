@@ -2,11 +2,12 @@
 //! D1, X1 and the negative controls N1, N2 of the registration (seed 0xF383_0284). T1 is the heavy record (`#[ignore]`); T2
 //! covers the same code path on a coarser mesh.
 
+mod common;
+use common::{dot, mv, rebuild};
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::assemble::assemble_with;
 use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10, BOX_FACES};
-use rcfd_fem::element::element_for;
-use rcfd_fem::mass::{consistent, consistent_with, element_mass_with_rule, mass_properties, rigid_motions};
+use rcfd_fem::mass::{consistent, element_mass_with_rule, mass_properties, rigid_motions};
 use rcfd_fem::mesh::{ElementKind, SolidMesh};
 use rcfd_fem::modal::{modal_analysis, ModalOptions, ModalResult};
 use rcfd_fem::quadrature;
@@ -100,26 +101,6 @@ fn kind_index(kind: ElementKind) -> u64 {
     }
 }
 
-/// The same blocks and sets on a new node list.
-fn rebuild(mesh: &SolidMesh, nodes: Vec<Vec3>) -> SolidMesh {
-    let mut out = SolidMesh::new(nodes).unwrap();
-    for b in mesh.blocks() {
-        out.add_block(b.kind(), b.connectivity().to_vec()).unwrap();
-    }
-    for name in mesh.node_set_names() {
-        out.add_node_set(name, mesh.node_set(name).unwrap().to_vec()).unwrap();
-    }
-    for name in mesh.element_set_names() {
-        out.add_element_set(name, mesh.element_set(name).unwrap().to_vec())
-            .unwrap();
-    }
-    for name in mesh.surface_set_names() {
-        out.add_surface_set(name, mesh.surface_set(name).unwrap().to_vec())
-            .unwrap();
-    }
-    out
-}
-
 /// A box of the kind (Tet10 from the Tet4 box, straight edges); with `perturb`, the interior grid nodes move by `0.1 h_k
 /// (2U - 1)` per coordinate before the upgrade.
 fn box_of(kind: ElementKind, origin: Vec3, lengths: Vec3, div: [usize; 3], perturb: Option<u64>) -> SolidMesh {
@@ -162,16 +143,6 @@ fn model_of(mesh: SolidMesh, nu: f64, density: f64) -> SolidModel {
     m.add_material("all", Material::isotropic_elastic(E_MOD, nu, density, 0.0).unwrap())
         .unwrap();
     m
-}
-
-fn mv(m: &CsrMatrix, x: &[f64]) -> Vec<f64> {
-    let mut y = vec![0.0; m.n];
-    m.matvec(x, &mut y);
-    y
-}
-
-fn dot(a: &[f64], b: &[f64]) -> f64 {
-    a.iter().zip(b).map(|(x, y)| x * y).sum()
 }
 
 /// `max_ij |phi_i^T M phi_j - delta_ij|` with the full mass matrix.
@@ -312,7 +283,7 @@ fn c1_to_c4_box_mass_properties_and_n1() {
             0.3,
             RHO,
         );
-        let m = consistent(&model).unwrap();
+        let m = consistent(&model, None).unwrap();
         let r = rigid_motions(&model, [0.0; 3]);
         let g = gram(&m, &r);
         let (c1, c2, c3) = gram_errors(&g, &gc, m_exact, c_exact);
@@ -350,8 +321,8 @@ fn c1_to_c4_box_mass_properties_and_n1() {
             }
         }
         ch.at_most(&format!("C4 {k} max |M - M^T|"), asym, 0.0);
-        let m1 = consistent_with(&model, Some(1)).unwrap();
-        let m8 = consistent_with(&model, Some(8)).unwrap();
+        let m1 = consistent(&model, Some(1)).unwrap();
+        let m8 = consistent(&model, Some(8)).unwrap();
         let same = m1.val.iter().zip(&m8.val).all(|(a, b)| a.to_bits() == b.to_bits())
             && m1.col == m8.col
             && m1.row_ptr == m8.row_ptr;
@@ -364,7 +335,7 @@ fn c1_to_c4_box_mass_properties_and_n1() {
         RHO,
     );
     let m = assemble_with(&model, None, |ctx| {
-        element_mass_with_rule(element_for(ctx.kind), ctx.coords, RHO, quadrature::tet_1())
+        element_mass_with_rule(ctx.kind, ctx.coords, RHO, quadrature::tet_1())
     })
     .unwrap();
     let g = gram(&m, &rigid_motions(&model, [0.0; 3]));
@@ -423,7 +394,7 @@ fn f1_to_f3_free_box_and_n2() {
         let f7 = r.frequencies[6];
         let ratio = max_abs(r.frequencies[..6].iter().copied()) / f7;
         ch.at_most(&format!("F1 {k} max |f_1..6| / f_7"), ratio, 1e-6);
-        let m = consistent(&model).unwrap();
+        let m = consistent(&model, None).unwrap();
         ch.at_most(
             &format!("F1 {k} M-orthonormality"),
             m_orthonormality(&m, &r.modes),
@@ -520,7 +491,7 @@ fn run_bar(ch: &mut Checks, kind: ElementKind, n: usize) -> [f64; 3] {
     let model = bar(kind, n);
     let r = modal_analysis(&model, &ModalOptions::new(4)).unwrap();
     print_run(&name, &r);
-    let m = consistent(&model).unwrap();
+    let m = consistent(&model, None).unwrap();
     ch.at_most(
         &format!("{name} M-orthonormality"),
         m_orthonormality(&m, &r.modes),
@@ -639,7 +610,7 @@ fn run_cantilever_with(
     let r = modal_analysis(&model, options).unwrap();
     println!("{name}: modal analysis {:.2} s", t0.elapsed().as_secs_f64());
     print_run(&name, &r);
-    let m = consistent(&model).unwrap();
+    let m = consistent(&model, None).unwrap();
     ch.at_most(
         &format!("{name} M-orthonormality"),
         m_orthonormality(&m, &r.modes),
@@ -919,7 +890,7 @@ fn c5_element_mass_closed_forms() {
                     .collect()
             })
             .collect();
-        let mh = rcfd_fem::mass::element_mass(element_for(kind), &coords, RHO).unwrap();
+        let mh = rcfd_fem::mass::element_mass(kind, &coords, RHO).unwrap();
         ch.at_most(
             &format!("C5 {} element mass against the barycentric closed form", kind.name()),
             element_mass_error(&mh, &exact),
@@ -951,7 +922,7 @@ fn c5_element_mass_closed_forms() {
                 .collect()
         })
         .collect();
-    let mh = rcfd_fem::mass::element_mass(element_for(ElementKind::Hex8), &coords, RHO).unwrap();
+    let mh = rcfd_fem::mass::element_mass(ElementKind::Hex8, &coords, RHO).unwrap();
     ch.at_most(
         "C5 Hex8 element mass against the tensor-product closed form",
         element_mass_error(&mh, &exact),

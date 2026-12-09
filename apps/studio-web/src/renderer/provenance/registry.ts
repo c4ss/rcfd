@@ -1,4 +1,4 @@
-// Which number "Show provenance" (Ctrl+I, the command palette) opens (F-828). Every provenance trigger on screen
+// Which number "Show provenance" (Ctrl+I, the command palette) opens. Every provenance trigger on screen
 // registers itself here while it is mounted; the command takes, in order:
 //
 //   1. the trigger that has the focus;
@@ -9,7 +9,7 @@
 //   5. the trigger under the pointer, or the one the element under the pointer names (the field view names its readout);
 //   6. the run selected in Runs or the workspace: its own provenance (the record and the reproduce command).
 //
-// ADR 0795: 1 to 4 can be several numbers (a legend's five ticks have no tab stop each). Ctrl+I opens the first; pressed
+// 1 to 4 can be several numbers (a legend's five ticks have no tab stop each). Ctrl+I opens the first; pressed
 // again while one of them is open it opens the next, and comes round to the first. A number alone stays open.
 //
 // While the command palette is open, "the focus" is the element that had it before the palette took it.
@@ -25,7 +25,7 @@ export interface TriggerEntry {
   /** The key an element can name with data-provenance. */
   readonly key: string | null;
   readonly open: () => void;
-  /** ADR 0795: a passive number of a dense row or a row of ticks: it comes after what its row opens first. */
+  /** A passive number of a dense row or a row of ticks: it comes after what its row opens first. */
   readonly member?: boolean;
 }
 
@@ -33,11 +33,11 @@ const triggers = new Set<TriggerEntry>();
 let hovered: TriggerEntry | null = null;
 /** Opens the selected run's own provenance; set by the run-level trigger that is mounted (the selected run's id). */
 const runOpeners = new Map<string, () => void>();
-/** The number whose popover is open, how to close it, and the numbers Ctrl+I steps through from it (ADR 0795). */
+/** The number whose popover is open, how to close it, and the numbers Ctrl+I steps through from it. */
 let opened: { entry: TriggerEntry; close: () => void } | null = null;
 let group: readonly TriggerEntry[] = [];
 /**
- * F-988, ADR 0813: one record per Show provenance key pressed, the oldest first: the popover open at the press, and its
+ * One record per Show provenance key pressed, the oldest first: the popover open at the press, and its
  * time. A key's request runs a few frames later (the palette's afterFocusReturns), and two can be in flight; if the
  * popover a key was pressed on has closed before its request runs (Escape), the key was about it, and is spent
  * (amendment 4, V2).
@@ -46,7 +46,7 @@ let pressedOn: { readonly at: { entry: TriggerEntry; close: () => void } | null;
 /** A record older than this has lost its request (the deferral is two frames and a task). */
 const PRESS_LIFE_MS = 2000;
 /**
- * F-1000, ADR 0843 (RA): and that has seen this many frames since its press; a loaded machine can hold the frames of a
+ * and that has seen this many frames since its press; a loaded machine can hold the frames of a
  * request's deferral for longer than PRESS_LIFE_MS, so time alone would drop a record whose request is still to run.
  */
 const PRESS_LIFE_FRAMES = 10;
@@ -61,10 +61,10 @@ function countFrames(r: { frames?: number }, last?: () => void): void {
   });
 }
 /**
- * F-1000, ADR 0843 amendment 1 (RC): an open that showNow asked for and that has not reached setOpened yet. A step closes
+ * An open that showNow asked for and that has not reached setOpened yet. A step closes
  * the open popover at once and mounts the next a render later; an Escape pressed in between met no popover, and cancels
  * the open instead. It lives PRESS_LIFE_FRAMES frames if no popover takes it.
- * ADR 0845 (RD1): the popover that takes it (`claimed`) holds it until its dialog has the focus, since until then an
+ * The popover that takes it (`claimed`) holds it until its dialog has the focus, since until then an
  * Escape reaches the number, not the popover; the registry then closes that popover.
  */
 interface Opening {
@@ -127,39 +127,52 @@ function listen(): void {
   document.addEventListener('focusin', (e) => {
     if (e.target instanceof HTMLElement && !e.target.closest(`${PALETTE}, ${POPOVER}`)) lastFocus = e.target;
   }, true);
-  // F-1000, ADR 0843: after the key's record above, the frames it sees (RA); an Escape cancels an open not yet mounted (RC)
+  // after the key's record above, the frames it sees (RA); an Escape cancels an open not yet mounted (RC)
   window.addEventListener('keydown', (e) => {
     if (e.repeat || e.isComposing) return;
-    if (globalCommandFor(e) === 'provenance.show') {
-      const r = pressedOn[pressedOn.length - 1];
-      if (r !== undefined && r.frames === undefined) {
-        countFrames(r);
-        // ADR 0845 (RD2): a key pressed while an open is in flight is about that open
-        if (opening) r.via = opening;
-      }
-    } else if (e.key === 'Escape' && opening) {
-      // ADR 0845 (RD1): with the focus in the popover the key is React Aria's
-      if (document.activeElement?.closest(POPOVER)) return;
-      const o = opening;
-      if (o.claimed === null) o.cancelled = true;
-      else if (o.claimed === opened) {
-        opening = null;
-        o.claimed.close();
-      } else return;
-      e.stopPropagation();
-      e.preventDefault();
-    } else if (e.key === 'Escape' && !opening && opened && (document.activeElement === null || document.activeElement === document.body)) {
-      // F-1004, ADR 0871 amendments 1 and 2 (RX''): no open in flight, a popover open and the focus lost from it to no element
-      // (the rest of the page is inert while it is open), so React Aria never sees this key; it is about that popover
-      opened.close();
+    if (globalCommandFor(e) === 'provenance.show') onShowKey();
+    else if (e.key === 'Escape' && escapeIsOurs()) {
       e.stopPropagation();
       e.preventDefault();
     }
   }, true);
-  // ADR 0845 (RD1): the dialog has the focus; an Escape is its own from now on
+  // The dialog has the focus; an Escape is its own from now on
   document.addEventListener('focusin', (e) => {
     if (opening?.claimed && e.target instanceof Element && e.target.closest(POPOVER)) opening = null;
   }, true);
+}
+
+/** A Ctrl+I after its record: the frames it sees, and the open in flight it is about (RD2). */
+function onShowKey(): void {
+  const r = pressedOn[pressedOn.length - 1];
+  if (r === undefined || r.frames !== undefined) return;
+  countFrames(r);
+  // a key pressed while an open is in flight is about that open
+  if (opening) r.via = opening;
+}
+
+/** Whether an Escape is the registry's: it cancels an open in flight, or closes a popover that lost the focus. */
+function escapeIsOurs(): boolean {
+  if (opening) {
+    // with the focus in the popover the key is React Aria's (RD1)
+    if (document.activeElement?.closest(POPOVER)) return false;
+    const o = opening;
+    if (o.claimed === null) {
+      o.cancelled = true;
+      return true;
+    }
+    if (o.claimed !== opened) return false;
+    opening = null;
+    o.claimed.close();
+    return true;
+  }
+  // no open in flight, a popover open and the focus lost from it to no element (the rest of the page is inert while it
+  // is open), so React Aria never sees this key; it is about that popover
+  if (opened && (document.activeElement === null || document.activeElement === document.body)) {
+    opened.close();
+    return true;
+  }
+  return false;
 }
 
 /** The keys a `data-provenance` names: one key as it is written (it may hold spaces), else a list of them. */
@@ -207,7 +220,7 @@ function targets(): readonly TriggerEntry[] {
 export const target = (): TriggerEntry | null => targets()[0] ?? null;
 
 /**
- * ADR 0795: a popover opened; Ctrl+I steps on from it through the numbers of the element that has the focus now. False
+ * A popover opened; Ctrl+I steps on from it through the numbers of the element that has the focus now. False
  * (F-1000, RC) when an Escape cancelled this open before it mounted: the trigger shows nothing. ADR 0845 (RD1): the open
  * asked for keeps its token, claimed by this popover, until the dialog has the focus.
  */
@@ -239,7 +252,7 @@ export function clearOpened(entry: TriggerEntry): void {
 const FOCUSABLE = 'button, input, [tabindex="0"]';
 
 /**
- * ADR 0795: a click on a passive number (a member) opens it, with the focus on the element that names it, which takes the
+ * A click on a passive number (a member) opens it, with the focus on the element that names it, which takes the
  * focus back when the popover closes. Called by the surface's own click handler; a click in a button or a grid's row is
  * theirs (the segment is chosen, the row selected): there the number opens by Ctrl+I with the pointer on it.
  */
@@ -250,14 +263,18 @@ export function openMember(e: { readonly target: EventTarget; readonly currentTa
   const all = live();
   const entry = all.find((t) => t.el() === el);
   if (!entry) return;
-  const names = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('[data-provenance]')).find((x) => entry.key !== null && keysOf(all, x.dataset['provenance']!).includes(entry.key));
+  const key = entry.key;
+  const names = key === null ? undefined : Array.from(e.currentTarget.querySelectorAll<HTMLElement>('[data-provenance]')).find((x) => keysOf(all, x.dataset['provenance'] ?? '').includes(key));
   const host = names ? (names.tabIndex >= 0 || names.matches('button') ? names : names.querySelector<HTMLElement>(FOCUSABLE)) : null;
   host?.focus({ preventScroll: true });
   e.preventDefault();
   entry.open();
 }
 
-const selectedRun = (): string | null => commandFact<string | null>('selectedRun') ?? null;
+const selectedRun = (): string | null => {
+  const run = commandFact('selectedRun');
+  return typeof run === 'string' ? run : null;
+};
 
 /** Opens the trigger drawn by `el` (a host's own click on a passive number); false when none is. */
 export function openTrigger(el: Element): boolean {
@@ -275,13 +292,13 @@ export function showUnavailable(): string | null {
 }
 
 export function showNow(): boolean {
-  // F-988, ADR 0813: a key pressed while a popover was open, that popover closed since: nothing opens
+  // A key pressed while a popover was open, that popover closed since: nothing opens
   const now = performance.now();
   pressedOn = pressedOn.filter((r) => now - r.t <= PRESS_LIFE_MS || (r.frames ?? 0) < PRESS_LIFE_FRAMES);
   const pressed = pressedOn.shift();
   if (pressed !== undefined && pressed.at !== null && pressed.at !== opened) return true;
   if (opened) {
-    // ADR 0795: the next number of the same element; the only one stays open
+    // The next number of the same element; the only one stays open
     const at = opened.entry;
     const all = live();
     const rest = group.filter((t) => t === at || all.includes(t));
@@ -292,7 +309,7 @@ export function showNow(): boolean {
     }
     return true;
   }
-  // ADR 0845 (RD2): a key pressed while an open was in flight, cancelled since or its popover closed since: nothing opens
+  // A key pressed while an open was in flight, cancelled since or its popover closed since: nothing opens
   if (pressed?.via && (pressed.via.cancelled || pressed.via.claimed !== null)) return true;
   const of = targets();
   const t = of[0];
@@ -330,7 +347,7 @@ export function registerProvenanceCommands(): void {
   registerCommand('provenance.show', { unavailable: showUnavailable, run: () => void showNow() });
   registerCommand('provenance.copy_command', {
     unavailable: () => null,
-    run: async (args) => {
+    run: async (args: Readonly<Record<string, unknown>>) => {
       const run = typeof args['run'] === 'string' ? args['run'] : selectedRun();
       return run === null ? { ok: false, lines: ['Choose a run first.'] } : copyCommandOf(run);
     },

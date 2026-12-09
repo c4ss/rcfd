@@ -150,7 +150,7 @@ fn run_case_inner(case: &Case, seed: Option<&Fields>, limits: &RunLimits, mode: 
     if !q.is_ok() {
         return CaseRun::failed(exit::BAD_MESH, "failed", format!("mesh error: {}", q.errors.join("; ")));
     }
-    let rd = crate::rules::check_case(case, Some(&crate::rules::mesh_context(&q)));
+    let rd = crate::rules::check_case(case, Some(&q));
     if crate::rules::has_errors(&rd) {
         return CaseRun::failed(
             exit::INVALID,

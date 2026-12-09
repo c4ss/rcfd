@@ -1,6 +1,8 @@
 //! F-514 (ADR 0422): uniform line loads and gravity on Beam2 elements. Checks L1 to L6, G1 to G3, P1 to P4, B4 and the
 //! negative controls N1 to N4 of the registration (B1 to B3 are the existing tests).
 
+mod common;
+use common::sub;
 use rcfd_core::vec3::{cross, dot, norm, Vec3};
 use rcfd_fem::beam::{self, SectionForces};
 use rcfd_fem::builders::hex_box;
@@ -77,10 +79,6 @@ fn scale(a: f64, v: Vec3) -> Vec3 {
 
 fn add(a: Vec3, b: Vec3) -> Vec3 {
     [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
-}
-
-fn sub(a: Vec3, b: Vec3) -> Vec3 {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 }
 
 fn max_abs(v: impl IntoIterator<Item = f64>) -> f64 {

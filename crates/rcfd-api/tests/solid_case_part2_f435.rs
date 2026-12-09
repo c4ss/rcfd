@@ -10,7 +10,7 @@ use rcfd_api::solid_case::{
 };
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::builders::hex_box;
-use rcfd_fem::element::{element_for, ElementState};
+use rcfd_fem::element::ElementState;
 use rcfd_fem::fatigue::{Equivalent, FatigueField, FatigueSpec, MeanStress, MeanStressCorrection, SnCurve};
 use rcfd_fem::gyro::SplitModes;
 use rcfd_fem::harmonic::{participation, HarmonicLoad, HarmonicOptions, ModalBasis, ModalDamping};
@@ -286,10 +286,7 @@ fn bv_v1_n1_relaxation() {
         let a = s.u[q];
         let e = a + 0.5 * a * a;
         let want = e * relaxation(s.time);
-        for st in
-            element_second_piola_kirchhoff(element_for(mesh.element_kind(0)), &coords, material, &ue, &s.states[0])
-                .unwrap()
-        {
+        for st in element_second_piola_kirchhoff(mesh.element_kind(0), &coords, material, &ue, &s.states[0]).unwrap() {
             worst = worst.max((st[0] - want).abs() / (E0 * e));
             count += 1;
             if (s.time - 2.0).abs() < 1e-9 {

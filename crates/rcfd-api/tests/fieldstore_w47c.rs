@@ -4,7 +4,7 @@
 use rcfd_api::case::Case;
 use rcfd_api::runctl::{self, RunOptions};
 use rcfd_api::sim::Simulation;
-use rcfd_tsstore::{IndexSource, Reader};
+use rcfd_io::tsstore::{IndexSource, Reader};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;

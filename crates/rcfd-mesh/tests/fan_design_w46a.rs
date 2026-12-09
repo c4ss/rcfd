@@ -68,8 +68,8 @@ fn smoke_w46a() {
         include_blade: true,
     };
     for (name, o) in [
-        ("pursuit", CGridOptions::default()),
-        ("camber_seam_h", CGridOptions::camber_seam_h_construction()),
+        ("pursuit", CGridFlags::default()),
+        ("camber_seam_h", CGridFlags::camber_seam_h_construction()),
     ] {
         match build_cgrid_mesh_with(&af, &cs, &o) {
             Ok(m) => println!("c_grid {name}: {} cells, quality {:?}", m.mesh.n_cells(), m.quality()),
@@ -553,9 +553,17 @@ fn s4_realised_default_meshes() {
     let (ss, cs) = smoke_specs();
     let h = build_sector_mesh(&af, &ss).expect("h_slit builds");
     println!("S4 h_slit: {} cells, {:?}", h.mesh.n_cells(), h.quality());
-    let c = build_cgrid_mesh_with(&af, &cs, &CGridOptions::camber_seam_h_construction()).expect("camber_seam_h builds");
+    let c = build_cgrid_mesh(
+        &af,
+        &cs,
+        &CGridOptions {
+            construction: Construction::CamberSeamH,
+            ..CGridOptions::default()
+        },
+    )
+    .expect("camber_seam_h builds");
     println!("S4 c_grid camber_seam_h: {} cells, {:?}", c.mesh.n_cells(), c.quality());
-    match build_cgrid_mesh_with(&af, &cs, &CGridOptions::default()) {
+    match build_cgrid_mesh(&af, &cs, &CGridOptions::default()) {
         Ok(m) => println!("S4 c_grid pursuit (reported): {} cells", m.mesh.n_cells()),
         Err(e) => println!("S4 c_grid pursuit (reported): rejected {e:?}"),
     }

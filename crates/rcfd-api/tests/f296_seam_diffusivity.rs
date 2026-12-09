@@ -121,7 +121,7 @@ fn s1_scope_of_the_seam_diffusivity_for_every_model() {
 #[test]
 fn s2_hash_with_k_epsilon() {
     let parse = |t: &str| Case::parse_toml(t).unwrap_or_else(|e| panic!("{e:?}"));
-    let h = |t: &str| parse(t).tree.content_hash();
+    let h = |t: &str| parse(t).tree().content_hash();
     let (h0, h1, h2) = (h(&chx(KE, "")), h(&chx(KE, &seam("owner"))), h(&chx(KE, &seam("pair"))));
     println!("S2': CHX k_epsilon hashes without the key {h0:016x}, owner {h1:016x}, pair {h2:016x}");
     assert_eq!(h0, h1, "S2': the explicit default changed the hash");
@@ -369,7 +369,7 @@ fn f2r_g2r(mesh: Mesh) {
     let pair = lp.nu_faces(&geom, &u, None, t).unwrap();
     // the relaxed second call (relax = 0.7) on 1.1 u
     let relaxed = lp.nu_faces(&geom, &f2r_velocity(&geom, mesh, 1.1), None, t).unwrap();
-    let shear = rcfd_turb::eddy::strain_rate(&geom, &u);
+    let shear = rcfd_fv::turb::eddy::strain_rate(&geom, &u);
     let l = law();
     let mu: Vec<f64> = shear.iter().map(|&g| l.viscosity(g, t)).collect();
     let own = geom.mesh.owner();

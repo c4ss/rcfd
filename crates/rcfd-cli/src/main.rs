@@ -857,7 +857,7 @@ fn read_mesh(path: &str, args: &[String]) -> Result<Mesh, String> {
         }
         Ok(mesh)
     } else if is_calculix_deck(p) {
-        let (mesh, rep) = rcfd_io::calculix::read_file_with_report(p).map_err(|e| e.to_string())?;
+        let (mesh, rep) = rcfd_io::calculix::read_file(p).map_err(|e| e.to_string())?;
         for n in rep.notes {
             eprintln!("note: {n}");
         }
@@ -1103,7 +1103,7 @@ fn cmd_site(args: &[String]) -> u8 {
     if flag(args, "--stdio") {
         return usage_error("the site agent is `rcfd-runner site --stdio --work <dir>`");
     }
-    match rcfd_runner::site::cmd::run(args) {
+    match rcfd_workspace::runner::site::cmd::run(args) {
         Ok(c) => c,
         Err(e) => {
             eprintln!("error: {e}");

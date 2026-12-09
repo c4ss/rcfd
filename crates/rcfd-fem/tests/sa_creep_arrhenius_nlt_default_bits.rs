@@ -4,6 +4,8 @@
 //! API that existed at e348eb34; the expected digests were printed by this file run on the unchanged base e348eb34
 //! (`f651-scratch/b0-base.log`) and written into `EXPECTED` before any library code of F-651.
 
+mod common;
+use common::digest;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::loads::nodal_load_vector;
 use rcfd_fem::nl_transient::{Integrator as NlIntegrator, NlTransientOptions};
@@ -20,20 +22,6 @@ const EXPECTED: Option<[(&str, u64); 6]> = Some([
     ("solve_in_time_with factor cube at 700 K", 0x441c_7ea2_2862_1c68),
     ("nl_transient elastic cube temperature history", 0x3612_8082_8ffd_23fc),
 ]);
-
-/// FNV-1a 64 over the little-endian bytes of the bits of each value.
-fn digest(v: &[f64]) -> u64 {
-    digest_bytes(v.iter().flat_map(|x| x.to_bits().to_le_bytes()))
-}
-
-fn digest_bytes<I: IntoIterator<Item = u8>>(bytes: I) -> u64 {
-    let mut h: u64 = 0xCBF2_9CE4_8422_2325;
-    for b in bytes {
-        h ^= u64::from(b);
-        h = h.wrapping_mul(0x0000_0100_0000_01B3);
-    }
-    h
-}
 
 const E: f64 = 2.0e9;
 const SIGMA: f64 = 2.0e3;
@@ -76,7 +64,7 @@ fn nl_run(model: &SolidModel, options: &NlTransientOptions, steps: u64) -> Vec<f
     it.start(0.0, &vec![0.0; n], &vec![0.0; n]).unwrap();
     let mut v = Vec::new();
     for _ in 0..steps {
-        it.step().unwrap();
+        it.run(1).map(|r| r[0]).unwrap();
         let s = it.state().unwrap();
         v.extend_from_slice(&s.u);
         v.extend_from_slice(&s.v);
@@ -121,7 +109,7 @@ fn b0_default_bits_of_the_integrator_and_the_driver() {
     got.push(("nl_transient plain creep cube at -5 K", digest(&rm5)));
     let rf = nl_run(&cube(factor()), &NlTransientOptions::new(dt).temperature(700.0), 60);
     got.push(("nl_transient factor creep cube at 700 K", digest(&rf)));
-    let loading = TimeLoading::new().load(step_load());
+    let loading = TimeLoading::default().load(step_load());
     let times: Vec<f64> = (1..=20).map(|k| k as f64 * 0.01).collect();
     let h = solve_in_time_with(
         &cube(factor()),

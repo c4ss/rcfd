@@ -14,9 +14,8 @@ use rcfd_fv::ddt::TimeScheme;
 use rcfd_fv::overset::{MassMode, OversetCoupling, OversetSolver};
 use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
 use rcfd_fv::sixdof::patch_force_moment;
-use rcfd_fv::{FvGeometry, Profile, ScalarField, VectorField};
-use rcfd_linalg::SolveControl;
-use rcfd_mesh::gen::{axis_coords, cylinder_ogrid, expansion_for_end_cell, rectilinear_2d, Grading};
+use rcfd_fv::{FvGeometry, ScalarField, VectorField};
+use rcfd_mesh::gen::{cylinder_ogrid, rectilinear_2d};
 use rcfd_mesh::motion::{moved_mesh, Pose};
 use rcfd_mesh::overset::{compose, CellKind, Overset, OversetSpec, Stencil};
 use rcfd_mesh::Mesh;
@@ -24,19 +23,16 @@ use std::f64::consts::PI;
 use std::sync::Arc;
 use std::time::Instant;
 
+mod common;
+use common::{tg_conditions, tg_pose, tg_u, u_pose, uniform, NU_TG};
+mod overset_common;
+use overset_common::*;
+use rcfd_fv::pimple::{Algorithm, ConsistentCorrectors, PressureCorrector};
+
 /// Kinematic viscosity of TR and BF: Re = U D / nu = 40 with U = 1, D = 1.
 const NU: f64 = 0.025;
 /// Time step of TR and BF.
 const DT: f64 = 0.02;
-/// Depth of every 2-D mesh.
-const DEPTH: f64 = 0.1;
-/// Solver controls of every set-up (ADR 0219 PS).
-const SOLVE: SolveControl = SolveControl {
-    tol_abs: 1e-15,
-    tol_rel: 1e-12,
-    max_iter: 3000,
-};
-
 /// ADR 0219 PS.
 fn settings(nu: f64) -> PimpleSettings {
     let mut s = PimpleSettings::piso(nu);
@@ -45,9 +41,6 @@ fn settings(nu: f64) -> PimpleSettings {
     s.pressure_solver = SOLVE;
     s
 }
-
-/// Records the failed checks and prints every check.
-struct Checks(Vec<String>);
 
 impl Checks {
     fn new() -> Self {
@@ -88,38 +81,6 @@ impl Checks {
 
 // ---- set-ups ---------------------------------------------------------------------------------------------------------
 
-/// Displacement of the cylinder along x (ADR 0219 M10).
-fn displacement(t: f64) -> f64 {
-    if t <= 1.0 {
-        -(0.5 * t - (PI * t).sin() / (2.0 * PI))
-    } else {
-        -(0.5 + (t - 1.0))
-    }
-}
-
-/// Outer radius and grading of an O-grid of `n` radial cells from `r = 0.5` whose cells grow by 1.08 from 0.01 at the wall.
-fn radial(n: usize) -> (f64, Grading) {
-    let q: f64 = 1.08;
-    let len = 0.01 * (q.powi(n as i32) - 1.0) / (q - 1.0);
-    (0.5 + len, Grading::Expansion(q.powi(n as i32 - 1)))
-}
-
-fn bf_mesh() -> Mesh {
-    let (r_out, g) = radial(66);
-    cylinder_ogrid(96, 66, 0.5, r_out, g, DEPTH).unwrap()
-}
-
-/// Nodes from `x0` over `len` in `n` cells, the cell at the far end (`toward_end`) or at `x0` of size `h`.
-fn graded(x0: f64, len: f64, n: usize, h: f64, toward_end: bool) -> Vec<f64> {
-    let r = expansion_for_end_cell(n, len, h).unwrap();
-    let r = if toward_end { r } else { 1.0 / r };
-    axis_coords(n, len, Grading::Expansion(r))
-        .unwrap()
-        .into_iter()
-        .map(|x| x0 + x)
-        .collect()
-}
-
 fn join(parts: &[Vec<f64>]) -> Vec<f64> {
     let mut out: Vec<f64> = Vec::new();
     for p in parts {
@@ -127,10 +88,6 @@ fn join(parts: &[Vec<f64>]) -> Vec<f64> {
         out.extend_from_slice(&p[skip..]);
     }
     out
-}
-
-fn uniform(x0: f64, len: f64, n: usize) -> Vec<f64> {
-    (0..=n).map(|i| x0 + len * i as f64 / n as f64).collect()
 }
 
 /// TR's background (20,350 cells) and component (the inner 30 layers of BF, 2880 cells) as an overset.
@@ -173,10 +130,10 @@ fn tr_new(mass: MassMode) -> OversetSolver {
     let geom = geometry_at(&ov, &pose);
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
     for name in ["xmin", "ymin", "ymax", "c_cylinder"] {
-        u.set_bc(&geom, name, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, name, FixedValue::vector([0.0; 3])).unwrap();
     }
     let mut p = ScalarField::uniform("p", &geom, 0.0);
-    p.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(&geom, "xmax", FixedValue::scalar(0.0)).unwrap();
     OversetSolver::new(
         geom,
         u,
@@ -186,15 +143,6 @@ fn tr_new(mass: MassMode) -> OversetSolver {
         Some(OversetCoupling { overset: ov, pose }),
     )
     .unwrap()
-}
-
-fn walls_tr() -> Vec<String> {
-    vec!["c_cylinder".to_string()]
-}
-
-/// Net flux through a patch.
-fn patch_flux(geom: &FvGeometry, phi: &[f64], patch: &str) -> f64 {
-    geom.mesh.patch(patch).unwrap().faces().map(|f| phi[f]).sum()
 }
 
 fn force_x(geom: &FvGeometry, u: &VectorField, p: &ScalarField, patch: &str, centre: Vec3) -> f64 {
@@ -209,7 +157,7 @@ fn bf_new() -> (PimpleSolver, Mesh) {
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh0.clone())).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
     for name in ["cylinder", "farfield"] {
-        u.set_bc(&geom, name, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, name, FixedValue::vector([0.0; 3])).unwrap();
     }
     let p = ScalarField::uniform("p", &geom, 0.0);
     (PimpleSolver::new(geom, u, p, settings(NU)), mesh0)
@@ -219,10 +167,6 @@ fn bf_new() -> (PimpleSolver, Mesh) {
 fn bf_points(mesh0: &Mesh, n: usize) -> Vec<Vec3> {
     let d = displacement(n as f64 * DT);
     mesh0.points().iter().map(|q| [q[0] + d, q[1], q[2]]).collect()
-}
-
-fn push(bytes: &mut Vec<u8>, x: f64) {
-    bytes.extend_from_slice(&x.to_bits().to_le_bytes());
 }
 
 // ---- Q0 --------------------------------------------------------------------------------------------------------------
@@ -291,9 +235,6 @@ fn q0_overset_step_with_every_cell_calculated_equals_the_library_ale_step() {
 
 // ---- U ---------------------------------------------------------------------------------------------------------------
 
-const U_FLOW: Vec3 = [1.0, 0.5, 0.0];
-const DT_U: f64 = 0.01;
-
 fn box_overset(bg: Mesh, half: f64, n: usize, hole: f64) -> Overset {
     let cs = uniform(-half, 2.0 * half, n);
     let comp = rectilinear_2d(&cs, &cs, DEPTH).unwrap();
@@ -305,15 +246,6 @@ fn box_overset(bg: Mesh, half: f64, n: usize, hole: f64) -> Overset {
     Overset::new(composite, spec).unwrap()
 }
 
-fn u_pose(t: f64) -> Pose {
-    Pose {
-        origin: [0.0; 3],
-        axis: [0.0, 0.0, 1.0],
-        angle: t,
-        translation: [t, 0.5 * t, 0.0],
-    }
-}
-
 fn u_new() -> OversetSolver {
     let bs = uniform(-2.5, 5.0, 50);
     let bg = rectilinear_2d(&bs, &bs, DEPTH).unwrap();
@@ -322,10 +254,10 @@ fn u_new() -> OversetSolver {
     let geom = geometry_at(&ov, &pose);
     let mut u = VectorField::uniform("U", &geom, U_FLOW);
     for name in ["xmin", "ymin", "ymax"] {
-        u.set_bc(&geom, name, Box::new(FixedValue::vector(U_FLOW))).unwrap();
+        u.set_bc(&geom, name, FixedValue::vector(U_FLOW)).unwrap();
     }
     let mut p = ScalarField::uniform("p", &geom, 0.0);
-    p.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(&geom, "xmax", FixedValue::scalar(0.0)).unwrap();
     OversetSolver::new(
         geom,
         u,
@@ -408,7 +340,6 @@ fn n2_uniform_flow_negative_control_perturbed_weights() {
 
 // ---- T ---------------------------------------------------------------------------------------------------------------
 
-const NU_TG: f64 = 0.1;
 /// End time of every Taylor-Green run.
 const T_END_TG: f64 = 0.5;
 /// Steps of the registered runs (`dt = 0.0025` at both levels).
@@ -416,41 +347,13 @@ const STEPS_TG: usize = 200;
 /// Steps of the corrected runs of amendment 2 (`dt` proportional to `h^2`: 200 steps at level 1, 800 at level 2).
 const STEPS_TG_C: [usize; 2] = [200, 800];
 
-fn tg_u(x: Vec3, t: f64) -> Vec3 {
-    let e = (-2.0 * NU_TG * t).exp();
-    [-x[0].cos() * x[1].sin() * e, x[0].sin() * x[1].cos() * e, 0.0]
-}
-
 fn tg_p(x: Vec3, t: f64) -> f64 {
     -((2.0 * x[0]).cos() + (2.0 * x[1]).cos()) * (-4.0 * NU_TG * t).exp() / 4.0
-}
-
-fn tg_pose(t: f64) -> Pose {
-    Pose {
-        origin: [0.0; 3],
-        axis: [0.0, 0.0, 1.0],
-        angle: t,
-        translation: [PI / 2.0 - 0.3 + 0.5 * t, PI / 2.0 - 0.2 + 0.3 * t, 0.0],
-    }
 }
 
 fn tg_background(level: usize) -> Mesh {
     let bs = uniform(0.0, PI, 40 * level);
     rectilinear_2d(&bs, &bs, DEPTH).unwrap()
-}
-
-/// Set the exact velocity at time `t` on the four background sides.
-fn tg_conditions(geom: &FvGeometry, u: &mut VectorField, t: f64) {
-    for name in ["xmin", "xmax", "ymin", "ymax"] {
-        let v: Vec<Vec3> = geom
-            .mesh
-            .patch(name)
-            .unwrap()
-            .faces()
-            .map(|f| tg_u(geom.mesh.face_centres()[f], t))
-            .collect();
-        u.set_bc(geom, name, Box::new(FixedValue(Profile::PerFace(v)))).unwrap();
-    }
 }
 
 /// The error of a velocity field against the exact one at `t` over the cells where `use_cell` holds.
@@ -787,7 +690,11 @@ fn e1_refused_settings() {
     s.time_scheme = TimeScheme::Bdf2;
     cases.push(("BDF2", s));
     let mut s = settings(0.01);
-    s.n_outer = 2;
+    s.algorithm = Algorithm::Pimple {
+        n_outer: 2,
+        alpha_u: 1.0,
+        alpha_p: 1.0,
+    };
     cases.push(("n_outer 2", s));
     let mut s = settings(0.01);
     s.non_orth_correctors = 1;
@@ -796,7 +703,7 @@ fn e1_refused_settings() {
     s.convection = ConvScheme::LinearUpwind;
     cases.push(("linear upwind", s));
     let mut s = settings(0.01);
-    s.consistent_correctors = true;
+    s.corrector = PressureCorrector::Consistent(ConsistentCorrectors::default());
     cases.push(("consistent correctors", s));
     let mut c = Checks::new();
     for (what, st) in cases {

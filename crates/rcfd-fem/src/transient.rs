@@ -1,26 +1,25 @@
 //! Linear transient dynamics: Newmark and generalised-alpha integration, damping, load histories, integrator state.
-//! Declared by ADR 0291; filled by ADR 0389 (the registration of F-398; design stub ADR 0301).
 //!
-//! `M a + C v + K u = f(t)` on the system reduced by the model's zero prescribed displacements ([`crate::constraint::reduce`]
-//! of [`crate::assemble::stiffness_with`] and [`crate::mass::consistent_with`]), `C = alpha_R M + beta_R K` (Rayleigh) and
-//! `f(t) = sum_j table_j(t) pattern_j` ([`LoadHistory`]). The methods (ADR 0389 D1): Newmark (1959) with `beta`, `gamma`
-//! (average acceleration `1/4, 1/2` by default) and the generalised-alpha method of Chung and Hulbert (1993) with the
-//! high-frequency spectral radius `rho_inf`:
-//! `alpha_m = (2 rho - 1)/(rho + 1)`, `alpha_f = rho/(rho + 1)`, `gamma = 1/2 - alpha_m + alpha_f`, `beta = (1 - alpha_m +
-//! alpha_f)^2/4`, equilibrium `M a_{n+1-alpha_m} + C v_{n+1-alpha_f} + K u_{n+1-alpha_f} = (1 - alpha_f) f_{n+1} + alpha_f
-//! f_n`. Newmark is the case `alpha_m = alpha_f = 0`. One step solves `S a_{n+1} = r` with the effective matrix `S = c_M M +
-//! c_K K`, formed and factored once.
+//! `M a + C v + K u = f(t)` on the system reduced by the model's zero prescribed displacements
+//! ([`crate::constraint::reduce`] of [`crate::assemble::stiffness`] and [`crate::mass::consistent`]), `C =
+//! alpha_R M + beta_R K` (Rayleigh) and `f(t) = sum_j table_j(t) pattern_j` ([`LoadHistory`]). The methods: Newmark
+//! (1959) with `beta`, `gamma` (average acceleration `1/4, 1/2` by default) and the generalised-alpha method of Chung
+//! and Hulbert (1993) with the high-frequency spectral radius `rho_inf`: `alpha_m = (2 rho - 1)/(rho + 1)`, `alpha_f =
+//! rho/(rho + 1)`, `gamma = 1/2 - alpha_m + alpha_f`, `beta = (1 - alpha_m + alpha_f)^2/4`, equilibrium `M
+//! a_{n+1-alpha_m} + C v_{n+1-alpha_f} + K u_{n+1-alpha_f} = (1 - alpha_f) f_{n+1} + alpha_f f_n`. Newmark is the case
+//! `alpha_m = alpha_f = 0`. One step solves `S a_{n+1} = r` with the effective matrix `S = c_M M + c_K K`, formed and
+//! factored once.
 //!
 //! The state ([`TransientState`]: `t0`, the step index `n`, `u`, `v`, `a`) is saved and restored bit for bit; the time is
 //! `t0 + n dt`, never accumulated. The steps use no threads; the assembly is bit-identical for any thread count.
 //!
-//! The transformation path (ADR 0393): a model with linear constraints, rigid sets or elastic supports, or with prescribed
-//! motion histories ([`MotionHistory`]), is integrated on `x = T q + g(t)` of [`crate::mpc`], `g(t) = sum_j s_j(t) g_j`:
-//! `M_r q'' + C_r q' + K_r q = T^T f - sum_j (s_j T^T K g_j + s_j' T^T C g_j + s_j'' T^T M g_j)`, `M_r = T^T M T`, `K_r =
+//! The transformation path: a model with linear constraints, rigid sets or elastic supports, or with prescribed motion
+//! histories ([`MotionHistory`]), is integrated on `x = T q + g(t)` of [`crate::mpc`], `g(t) = sum_j s_j(t) g_j`: `M_r
+//! q'' + C_r q' + K_r q = T^T f - sum_j (s_j T^T K g_j + s_j' T^T C g_j + s_j'' T^T M g_j)`, `M_r = T^T M T`, `K_r =
 //! T^T K T` (the supports added), `C_r = alpha_R M_r + beta_R K_r`. The derivatives of a motion table are its central
-//! differences with the step, `s' = (s(t + dt) - s(t - dt))/(2 dt)`, `s'' = (s(t + dt) - 2 s(t) + s(t - dt))/dt^2` (second
-//! order), so a motion table covers one step beyond each end of the run. A model without these features runs the lines of
-//! ADR 0389 unchanged.
+//! differences with the step, `s' = (s(t + dt) - s(t - dt))/(2 dt)`, `s'' = (s(t + dt) - 2 s(t) + s(t - dt))/dt^2`
+//! (second order), so a motion table covers one step beyond each end of the run. A model without these features runs
+//! the lines unchanged.
 //!
 //! ADR 0459 (F-542): the orthotropic and the tabulated material of ADR 0452 on solid elements, both paths, through the
 //! per-point stiffness (a table at the model's temperature field); not with a cyclic constraint.
@@ -29,9 +28,11 @@
 
 use crate::assemble::point_stiffness;
 use crate::constraint::{prescribed_equations, reduce, Prescribed};
+use crate::error::invalid;
+use crate::error::OrBroken;
 use crate::error::{FemError, Result};
 use crate::loads::nodal_load_vector;
-use crate::mass::consistent_with;
+use crate::mass::consistent;
 use crate::model::{Constraint, DofMap, SolidModel};
 use crate::mpc::{add_supports, transformation, Transformation};
 use crate::solve::PIVOT_TOLERANCE;
@@ -69,24 +70,24 @@ impl Method {
         Method::Newmark { beta: 0.25, gamma: 0.5 }
     }
 
-    /// The four parameters `(alpha_m, alpha_f, beta, gamma)` (ADR 0389 D1).
+    /// The four parameters `(alpha_m, alpha_f, beta, gamma)`.
     pub fn parameters(&self) -> Result<[f64; 4]> {
         match *self {
             Method::Newmark { beta, gamma } => {
                 if !(beta.is_finite() && beta >= 0.0 && gamma.is_finite() && gamma >= 0.0) {
-                    return Err(FemError::InvalidValue {
-                        key: "method",
-                        reason: format!("Newmark beta {beta:e} and gamma {gamma:e} must be finite and >= 0"),
-                    });
+                    return Err(invalid(
+                        "method",
+                        format!("Newmark beta {beta:e} and gamma {gamma:e} must be finite and >= 0"),
+                    ));
                 }
                 Ok([0.0, 0.0, beta, gamma])
             }
             Method::GeneralisedAlpha { rho_inf } => {
                 if !(rho_inf.is_finite() && (0.0..=1.0).contains(&rho_inf)) {
-                    return Err(FemError::InvalidValue {
-                        key: "method",
-                        reason: format!("generalised-alpha rho_inf {rho_inf:e} must lie in [0, 1]"),
-                    });
+                    return Err(invalid(
+                        "method",
+                        format!("generalised-alpha rho_inf {rho_inf:e} must lie in [0, 1]"),
+                    ));
                 }
                 let am = (2.0 * rho_inf - 1.0) / (rho_inf + 1.0);
                 let af = rho_inf / (rho_inf + 1.0);
@@ -112,12 +113,12 @@ impl Rayleigh {
     /// `alpha_R = 2 zeta w1 w2/(w1 + w2)`, `beta_R = 2 zeta/(w1 + w2)`; with `w1 = w2 = w`, `zeta w` and `zeta/w`.
     pub fn from_ratio(zeta: f64, omega_1: f64, omega_2: f64) -> Result<Rayleigh> {
         if !(zeta.is_finite() && zeta >= 0.0 && omega_1 > 0.0 && omega_2 > 0.0 && (omega_1 + omega_2).is_finite()) {
-            return Err(FemError::InvalidValue {
-                key: "damping",
-                reason: format!(
+            return Err(invalid(
+                "damping",
+                format!(
                     "ratio {zeta:e} must be finite and >= 0, frequencies {omega_1:e} and {omega_2:e} finite and > 0"
                 ),
-            });
+            ));
         }
         let s = omega_1 + omega_2;
         Ok(Rayleigh {
@@ -129,13 +130,13 @@ impl Rayleigh {
     fn check(&self) -> Result<()> {
         let ok = |x: f64| x.is_finite() && x >= 0.0;
         if !(ok(self.mass) && ok(self.stiffness)) {
-            return Err(FemError::InvalidValue {
-                key: "damping",
-                reason: format!(
+            return Err(invalid(
+                "damping",
+                format!(
                     "Rayleigh coefficients {:e} (mass) and {:e} (stiffness) must be finite and >= 0",
                     self.mass, self.stiffness
                 ),
-            });
+            ));
         }
         Ok(())
     }
@@ -151,23 +152,17 @@ impl LoadTable {
     /// A table from `(time, value)` points: at least two, all finite, times strictly increasing.
     pub fn new(points: Vec<(f64, f64)>) -> Result<LoadTable> {
         if points.len() < 2 {
-            return Err(FemError::InvalidValue {
-                key: "load table",
-                reason: format!("{} points (at least 2)", points.len()),
-            });
+            return Err(invalid("load table", format!("{} points (at least 2)", points.len())));
         }
         for (i, &(t, v)) in points.iter().enumerate() {
             if !(t.is_finite() && v.is_finite()) {
-                return Err(FemError::InvalidValue {
-                    key: "load table",
-                    reason: format!("point {i} ({t:e}, {v:e}) is not finite"),
-                });
+                return Err(invalid("load table", format!("point {i} ({t:e}, {v:e}) is not finite")));
             }
             if i > 0 && t <= points[i - 1].0 {
-                return Err(FemError::InvalidValue {
-                    key: "load table",
-                    reason: format!("time {t:e} of point {i} does not follow {:e}", points[i - 1].0),
-                });
+                return Err(invalid(
+                    "load table",
+                    format!("time {t:e} of point {i} does not follow {:e}", points[i - 1].0),
+                ));
             }
         }
         Ok(LoadTable { points })
@@ -236,9 +231,9 @@ impl LoadHistory {
     }
 }
 
-/// A prescribed motion history (ADR 0393): the displacement of each listed node component is its value (an amplitude, m)
-/// times the table's factor, `u(t) = value s(t)`. The table must cover one step beyond each end of the run (its first and
-/// second derivatives are central differences with the step).
+/// A prescribed motion history: the displacement of each listed node component is its value (an amplitude, m) times the
+/// table's factor, `u(t) = value s(t)`. The table must cover one step beyond each end of the run (its first and second
+/// derivatives are central differences with the step).
 #[derive(Debug, Clone, PartialEq)]
 pub struct MotionHistory {
     /// The moved node components with their amplitudes.
@@ -265,24 +260,22 @@ struct ReducedMotion {
     table: LoadTable,
 }
 
-/// The transformation path (ADR 0393).
+/// The transformation path.
 #[derive(Debug, Clone)]
 struct MotionPath {
     tr: Transformation,
     motions: Vec<ReducedMotion>,
 }
 
-/// Relative tolerance of the admissibility of an initial state on the transformation path (ADR 0393 D3).
+/// Relative tolerance of the admissibility of an initial state on the transformation path.
 const ADMISSIBLE_TOLERANCE: f64 = 1e-9;
 
 fn motion_error(reason: String) -> FemError {
-    FemError::InvalidValue {
-        key: "motion history",
-        reason,
-    }
+    invalid("motion history", reason)
 }
 
 /// `(s(t), s'(t), s''(t))` of a motion table by central differences with the step (the table covers `[t - dt, t + dt]`).
+#[allow(clippy::expect_used)] // the expectations below are invariants of this function
 fn motion_factors(table: &LoadTable, t: f64, dt: f64) -> (f64, f64, f64) {
     let s_minus = table.value(t - dt).expect("motion coverage checked");
     let s = table.value(t).expect("motion coverage checked");
@@ -362,8 +355,8 @@ pub struct TransientState {
 
 const MAGIC: &[u8; 8] = b"RCFDTRS1";
 
-fn state_error(reason: String) -> FemError {
-    FemError::InvalidValue { key: "state", reason }
+pub(crate) fn state_error(reason: String) -> FemError {
+    invalid("state", reason)
 }
 
 impl TransientState {
@@ -428,7 +421,7 @@ impl TransientState {
     }
 }
 
-/// The time integrator of a linear model (ADR 0389).
+/// The time integrator of a linear model.
 #[derive(Debug, Clone)]
 pub struct Integrator {
     k: CsrMatrix,
@@ -449,25 +442,22 @@ pub struct Integrator {
 /// D1).
 fn check_entry(model: &SolidModel, options: &TransientOptions) -> Result<()> {
     if options.shells {
-        model.check_supported_shells_with_materials()?;
+        model.check_supported(crate::model::ElementScope::ShellsMaterials)?;
     } else {
-        model.check_supported_solids_with_materials()?;
+        model.check_supported(crate::model::ElementScope::SolidsMaterials)?;
     }
     crate::mat_ortho::refuse_with_cyclic(model)
 }
 
 fn check_time_step(dt: f64) -> Result<()> {
     if !(dt.is_finite() && dt > 0.0) {
-        return Err(FemError::InvalidValue {
-            key: "time step",
-            reason: format!("{dt:e} (must be finite and > 0)"),
-        });
+        return Err(invalid("time step", format!("{dt:e} (must be finite and > 0)")));
     }
     Ok(())
 }
 
 /// `a M + b K` on the union of the patterns.
-fn combine(a: f64, m: &CsrMatrix, b: f64, k: &CsrMatrix) -> CsrMatrix {
+pub(crate) fn combine(a: f64, m: &CsrMatrix, b: f64, k: &CsrMatrix) -> CsrMatrix {
     let mut t = Vec::with_capacity(m.nnz() + k.nnz());
     for (c, x) in [(a, m), (b, k)] {
         for r in 0..x.n {
@@ -479,23 +469,23 @@ fn combine(a: f64, m: &CsrMatrix, b: f64, k: &CsrMatrix) -> CsrMatrix {
     CsrMatrix::from_triplets(m.n, t)
 }
 
-fn matvec(a: &CsrMatrix, x: &[f64]) -> Vec<f64> {
+pub(crate) fn matvec(a: &CsrMatrix, x: &[f64]) -> Vec<f64> {
     let mut y = vec![0.0; a.n];
     a.matvec(x, &mut y);
     y
 }
 
 impl Integrator {
-    /// The integrator of a model with its zero prescribed displacements, the load histories (full patterns) and the options.
-    /// A model with linear constraints, rigid sets or elastic supports is integrated on the transformation (ADR 0393).
+    /// The integrator of a model with its zero prescribed displacements, the load histories (full patterns) and the
+    /// options. A model with linear constraints, rigid sets or elastic supports is integrated on the transformation.
     pub fn new(model: &SolidModel, loads: &[LoadHistory], options: &TransientOptions) -> Result<Integrator> {
         Integrator::with_motion(model, loads, &[], options)
     }
 
-    /// The integrator of a model with prescribed motion histories (ADR 0393). Without motions and without linear
-    /// constraints, rigid sets and supports this is ADR 0389's integrator (the same lines). Otherwise the transformation
-    /// path: every constraint value of the model must be zero, a moved node component must not be prescribed by the model
-    /// nor named twice; load patterns have one value per mesh equation or per unknown of the transformation.
+    /// The integrator of a model with prescribed motion histories. Without motions and without linear constraints,
+    /// rigid sets and supports this is ADR 0389's integrator (the same lines). Otherwise the transformation path: every
+    /// constraint value of the model must be zero, a moved node component must not be prescribed by the model nor named
+    /// twice; load patterns have one value per mesh equation or per unknown of the transformation.
     pub fn with_motion(
         model: &SolidModel,
         loads: &[LoadHistory],
@@ -508,6 +498,7 @@ impl Integrator {
         Integrator::on_transformation(model, loads, motions, options)
     }
 
+    #[allow(clippy::too_many_lines)] // one pass over the steps of the method; a split would only move them
     fn on_transformation(
         model: &SolidModel,
         loads: &[LoadHistory],
@@ -531,25 +522,25 @@ impl Integrator {
         let dofs = model.dof_map();
         let own = prescribed_equations(model, &[])?;
         if let Some(&(eq, v)) = own.iter().find(|&&(_, v)| v != 0.0) {
-            let (node, component) = dofs.node_component(eq).expect("existing equation");
-            return Err(FemError::InvalidValue {
-                key: "constraint",
-                reason: format!(
+            let (node, component) = dofs.node_component(eq).or_broken("existing equation")?;
+            return Err(invalid(
+                "constraint",
+                format!(
                     "prescribed value {v:e} at node {node} component {component}: the transient integrator takes zero \
                      constraint values only; give a MotionHistory"
                 ),
-            });
+            ));
         }
         for (i, c) in model.constraints().iter().enumerate() {
             if let Constraint::Linear { value, .. } = c {
                 if *value != 0.0 {
-                    return Err(FemError::InvalidValue {
-                        key: "constraint",
-                        reason: format!(
+                    return Err(invalid(
+                        "constraint",
+                        format!(
                             "constraint {i} (Linear) has the value {value:e}: the transient integrator takes zero \
                              constraint values only"
                         ),
-                    });
+                    ));
                 }
             }
         }
@@ -609,7 +600,7 @@ impl Integrator {
         let nn = tr.n_unknowns();
         let mut k = point_stiffness(model, options.threads)?;
         add_supports(&mut k, model)?;
-        let m = consistent_with(model, options.threads)?;
+        let m = consistent(model, options.threads)?;
         let zero = vec![0.0; nn];
         let (kr, _) = tr.reduce(&k, &zero)?;
         let (mr, _) = tr.reduce(&m, &zero)?;
@@ -623,10 +614,10 @@ impl Integrator {
                 });
             }
             if let Some(i) = l.pattern.iter().position(|x| !x.is_finite()) {
-                return Err(FemError::InvalidValue {
-                    key: "load pattern",
-                    reason: format!("value {:e} at equation {i} is not finite", l.pattern[i]),
-                });
+                return Err(invalid(
+                    "load pattern",
+                    format!("value {:e} at equation {i} is not finite", l.pattern[i]),
+                ));
             }
             let mut full = l.pattern.clone();
             full.resize(nn, 0.0);
@@ -680,17 +671,17 @@ impl Integrator {
         let dofs = model.dof_map();
         let fixed = prescribed_equations(model, &[])?;
         if let Some(&(eq, v)) = fixed.iter().find(|&&(_, v)| v != 0.0) {
-            let (node, component) = dofs.node_component(eq).expect("existing equation");
-            return Err(FemError::InvalidValue {
-                key: "constraint",
-                reason: format!(
+            let (node, component) = dofs.node_component(eq).or_broken("existing equation")?;
+            return Err(invalid(
+                "constraint",
+                format!(
                     "prescribed value {v:e} at node {node} component {component}: the transient integrator takes zero \
                      values only"
                 ),
-            });
+            ));
         }
         let k = point_stiffness(model, options.threads)?;
-        let m = consistent_with(model, options.threads)?;
+        let m = consistent(model, options.threads)?;
         let zero = vec![0.0; k.n];
         let kr = reduce(&k, &zero, &fixed)?;
         let mr = reduce(&m, &zero, &fixed)?;
@@ -742,10 +733,10 @@ impl Integrator {
                 });
             }
             if let Some(i) = l.pattern.iter().position(|x| !x.is_finite()) {
-                return Err(FemError::InvalidValue {
-                    key: "load pattern",
-                    reason: format!("value {:e} at equation {i} is not finite", l.pattern[i]),
-                });
+                return Err(invalid(
+                    "load pattern",
+                    format!("value {:e} at equation {i} is not finite", l.pattern[i]),
+                ));
             }
             reduced_loads.push((free.iter().map(|&e| l.pattern[e]).collect(), l.table.clone()));
         }
@@ -797,13 +788,13 @@ impl Integrator {
         })
     }
 
-    /// The free equations (reduced index `i` is full equation `free()[i]`); on the transformation path the independent
-    /// unknowns of `x = T q + g` (ADR 0393).
+    /// The free equations (reduced index `i` is full equation `free[i]`); on the transformation path the independent
+    /// unknowns of `x = T q + g`.
     pub fn free(&self) -> &[usize] {
         &self.free
     }
 
-    /// The transformation, on the transformation path (ADR 0393).
+    /// The transformation, on the transformation path.
     pub fn transformation(&self) -> Option<&Transformation> {
         self.motion.as_ref().map(|mp| &mp.tr)
     }
@@ -814,7 +805,7 @@ impl Integrator {
         self.n_full
     }
 
-    /// The stiffness `K` the integrator was built on (reduced; ADR 0592, for the negative-pivot count of the warping path).
+    /// The stiffness `K` the integrator was built on (reduced; for the negative-pivot count of the warping path).
     pub(crate) fn stiffness(&self) -> &CsrMatrix {
         &self.k
     }
@@ -833,10 +824,10 @@ impl Integrator {
         for (j, (_, table)) in self.loads.iter().enumerate() {
             if !table.covers(t_a, t_b) {
                 let (lo, hi) = table.range();
-                return Err(FemError::InvalidValue {
-                    key: "load table",
-                    reason: format!("table {j} covers [{lo:e}, {hi:e}], the run needs [{t_a:e}, {t_b:e}]"),
-                });
+                return Err(invalid(
+                    "load table",
+                    format!("table {j} covers [{lo:e}, {hi:e}], the run needs [{t_a:e}, {t_b:e}]"),
+                ));
             }
         }
         self.check_motion_coverage(t_a, t_b)
@@ -848,20 +839,21 @@ impl Integrator {
             for (j, mo) in mp.motions.iter().enumerate() {
                 if !mo.table.covers(a, b) {
                     let (lo, hi) = mo.table.range();
-                    return Err(FemError::InvalidValue {
-                        key: "motion table",
-                        reason: format!(
+                    return Err(invalid(
+                        "motion table",
+                        format!(
                             "motion table {j} covers [{lo:e}, {hi:e}], the run needs [{a:e}, {b:e}] (one step beyond \
                              each end for the central differences)"
                         ),
-                    });
+                    ));
                 }
             }
         }
         Ok(())
     }
 
-    /// The reduced load at `t` (the tables cover `t`), with the terms of the motion histories (ADR 0393 D1).
+    /// The reduced load at `t` (the tables cover `t`), with the terms of the motion histories.
+    #[allow(clippy::expect_used)] // the expectations below are invariants of this function
     fn load(&self, t: f64) -> Vec<f64> {
         let mut f = vec![0.0; self.free.len()];
         for (pattern, table) in &self.loads {
@@ -905,10 +897,10 @@ impl Integrator {
             });
         }
         if let Some(e) = x.iter().position(|v| !v.is_finite()) {
-            return Err(FemError::InvalidValue {
-                key: "initial state",
-                reason: format!("{key} {:e} at unknown {e} is not finite", x[e]),
-            });
+            return Err(invalid(
+                "initial state",
+                format!("{key} {:e} at unknown {e} is not finite", x[e]),
+            ));
         }
         let q: Vec<f64> = self.free.iter().map(|&e| x[e]).collect();
         let y = self.expand_motion(mp, &q, t0, which);
@@ -916,12 +908,12 @@ impl Integrator {
         let limit = ADMISSIBLE_TOLERANCE * norm(x).max(norm(&y));
         for (e, (xe, ye)) in x.iter().zip(&y).enumerate() {
             if (xe - ye).abs() > limit {
-                return Err(FemError::InvalidValue {
-                    key: "initial state",
-                    reason: format!(
+                return Err(invalid(
+                    "initial state",
+                    format!(
                         "{key} {xe:e} at unknown {e} is not admissible: the constraint rows and the motions give {ye:e}"
                     ),
-                });
+                ));
             }
         }
         Ok(q)
@@ -941,10 +933,10 @@ impl Integrator {
         }
         for (e, &x) in full.iter().enumerate() {
             if !x.is_finite() || (!is_free[e] && x != 0.0) {
-                return Err(FemError::InvalidValue {
-                    key: "initial state",
-                    reason: format!("{key} {x:e} at equation {e} (finite, and 0 at a prescribed equation)"),
-                });
+                return Err(invalid(
+                    "initial state",
+                    format!("{key} {x:e} at equation {e} (finite, and 0 at a prescribed equation)"),
+                ));
             }
         }
         Ok(self.free.iter().map(|&e| full[e]).collect())
@@ -967,10 +959,7 @@ impl Integrator {
     /// f(t0) - C v0 - K u0`.
     pub fn start(&mut self, t0: f64, u0: &[f64], v0: &[f64]) -> Result<()> {
         if !t0.is_finite() {
-            return Err(FemError::InvalidValue {
-                key: "initial state",
-                reason: format!("start time {t0:e} is not finite"),
-            });
+            return Err(invalid("initial state", format!("start time {t0:e} is not finite")));
         }
         let (u, v) = match &self.motion {
             None => (
@@ -989,13 +978,10 @@ impl Integrator {
     }
 
     /// Starts at `t0` from the reduced displacement and velocity (one value per entry of [`Integrator::free`]); the
-    /// acceleration solves `M a0 = f(t0) - C v0 - K u0` (ADR 0393).
+    /// acceleration solves `M a0 = f(t0) - C v0 - K u0`.
     pub fn start_reduced(&mut self, t0: f64, q0: &[f64], qdot0: &[f64]) -> Result<()> {
         if !t0.is_finite() {
-            return Err(FemError::InvalidValue {
-                key: "initial state",
-                reason: format!("start time {t0:e} is not finite"),
-            });
+            return Err(invalid("initial state", format!("start time {t0:e} is not finite")));
         }
         let n = self.free.len();
         for (key, x) in [("initial displacement", q0), ("initial velocity", qdot0)] {
@@ -1007,10 +993,10 @@ impl Integrator {
                 });
             }
             if let Some(e) = x.iter().position(|v| !v.is_finite()) {
-                return Err(FemError::InvalidValue {
-                    key: "initial state",
-                    reason: format!("{key} {:e} at reduced unknown {e} is not finite", x[e]),
-                });
+                return Err(invalid(
+                    "initial state",
+                    format!("{key} {:e} at reduced unknown {e} is not finite", x[e]),
+                ));
             }
         }
         self.begin(t0, q0.to_vec(), qdot0.to_vec())
@@ -1115,11 +1101,11 @@ impl Integrator {
         self.run(1)
     }
 
-    /// Advances `steps` steps with, in addition to the load histories, the force `force` held over them: added to the load
-    /// at both ends of every step (ADR 0410 D1, the interface force of a co-simulation participant). One value per entry of
+    /// Advances `steps` steps with, in addition to the load histories, the force `force` held over them: added to the
+    /// load at both ends of every step (the interface force of a co-simulation participant). One value per entry of
     /// [`Integrator::n_unknowns`] (on the transformation path a vector of the mesh equations is also taken, as for load
-    /// patterns); reduced like a load pattern. Refuses, before any step, a wrong length, a non-finite value and a table that
-    /// does not cover the run.
+    /// patterns); reduced like a load pattern. Refuses, before any step, a wrong length, a non-finite value and a table
+    /// that does not cover the run.
     pub fn run_with_force(&mut self, steps: u64, force: &[f64]) -> Result<()> {
         let (t0, n) = {
             let s = self.current()?;
@@ -1144,10 +1130,10 @@ impl Integrator {
             });
         }
         if let Some(i) = force.iter().position(|x| !x.is_finite()) {
-            return Err(FemError::InvalidValue {
-                key: "held force",
-                reason: format!("value {:e} at equation {i} is not finite", force[i]),
-            });
+            return Err(invalid(
+                "held force",
+                format!("value {:e} at equation {i} is not finite", force[i]),
+            ));
         }
         Ok(match &self.motion {
             None => self.free.iter().map(|&e| force[e]).collect(),
@@ -1159,6 +1145,7 @@ impl Integrator {
         })
     }
 
+    #[allow(clippy::expect_used)] // the expectations below are invariants of this function
     fn advance_with(&mut self, extra: Option<&[f64]>) {
         let [am, af, beta, gamma] = self.parameters;
         let dt = self.dt;
@@ -1208,8 +1195,8 @@ impl Integrator {
         full
     }
 
-    /// A full vector of the state (`which`: 0 displacement, 1 velocity, 2 acceleration); on the transformation path `T x +
-    /// sum_j c_j g_j` (ADR 0393 D1).
+    /// A full vector of the state (`which`: 0 displacement, 1 velocity, 2 acceleration); on the transformation path `T
+    /// x + sum_j c_j g_j`.
     fn full(&self, which: usize) -> Result<Vec<f64>> {
         let s = self.current()?;
         let x = [&s.u, &s.v, &s.a][which];
@@ -1264,11 +1251,12 @@ impl Integrator {
     }
 }
 
-fn dot(a: &[f64], b: &[f64]) -> f64 {
+pub(crate) fn dot(a: &[f64], b: &[f64]) -> f64 {
     a.iter().zip(b).map(|(x, y)| x * y).sum()
 }
 
 /// Factors a symmetric positive definite matrix; refuses a failed factorisation or a pivot `d_i <= PIVOT_TOLERANCE a_ii`.
+#[allow(clippy::wildcard_enum_match_arm)] // a non-exhaustive error enum passes its other variants through
 fn factor(a: &CsrMatrix, key: &'static str, free: &[usize], dofs: Option<&DofMap>) -> Result<SkylineLdlt> {
     let diag = a.diag();
     let at = |row: usize| match dofs.and_then(|d| d.node_component(free[row])) {
@@ -1276,29 +1264,26 @@ fn factor(a: &CsrMatrix, key: &'static str, free: &[usize], dofs: Option<&DofMap
         None => format!("equation {row}"),
     };
     let ldlt = SkylineLdlt::factor(a).map_err(|e| match e {
-        SkylineError::Pivot { row, pivot, .. } => FemError::InvalidValue {
+        SkylineError::Pivot { row, pivot, .. } => invalid(
             key,
-            reason: format!(
+            format!(
                 "singular or not positive definite at {}: pivot {pivot:e}, diagonal {:e}",
                 at(row),
                 diag[row]
             ),
-        },
-        other => FemError::InvalidValue {
-            key,
-            reason: other.to_string(),
-        },
+        ),
+        other => invalid(key, other.to_string()),
     })?;
     for (&row, &d) in ldlt.order().iter().zip(ldlt.pivots()) {
         if d <= PIVOT_TOLERANCE * diag[row] {
-            return Err(FemError::InvalidValue {
+            return Err(invalid(
                 key,
-                reason: format!(
+                format!(
                     "singular at {}: pivot {d:e} at most {PIVOT_TOLERANCE:e} of the diagonal {:e}",
                     at(row),
                     diag[row]
                 ),
-            });
+            ));
         }
     }
     Ok(ldlt)

@@ -8,7 +8,7 @@
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_fv::bc::FixedValue;
 use rcfd_fv::convection::{face_flux, ConvScheme};
-use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
+use rcfd_fv::pimple::{Algorithm, CoupledNonOrthMode, PimpleSettings, PimpleSolver};
 use rcfd_fv::pressure::divergence;
 use rcfd_fv::simple::BodyForce;
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
@@ -35,16 +35,16 @@ const TIGHT: SolveControl = SolveControl {
 fn settings(ddt: bool, opt: bool, rotational: bool) -> PimpleSettings {
     let mut s = PimpleSettings::piso(NU);
     s.convection = ConvScheme::Central;
-    s.n_outer = 1;
+    set_n_outer(&mut s, 1);
     s.n_correctors = 2;
     s.non_orth_correctors = PASSES;
     s.momentum_solver = TIGHT;
     s.pressure_solver = TIGHT;
     s.ddt_correction = ddt;
     s.coupled_body_pair_mean = true;
-    s.rotational_periodic_implicit = rotational;
-    s.coupled_non_orth = true;
-    s.coupled_ddt_correction = opt;
+    s.coupled.rotational_implicit = rotational;
+    s.coupled.non_orth = coupled_non_orth_mode(true, false);
+    s.coupled.ddt_correction = opt;
     s
 }
 
@@ -182,7 +182,7 @@ mod channel {
     pub fn solver(g: &Arc<FvGeometry>, ddt: bool, opt: bool, ref_cell: usize) -> PimpleSolver {
         let mut u = VectorField::uniform("U", g, [0.0; 3]);
         for w in ["ymin", "ymax"] {
-            u.set_bc(g, w, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+            u.set_bc(g, w, FixedValue::vector([0.0; 3])).unwrap();
         }
         let p = ScalarField::from_fn("p", g, p0);
         let mut s = settings(ddt, opt, false);
@@ -429,7 +429,7 @@ mod sector {
     pub fn solver(g: &Arc<FvGeometry>, opt: bool, ref_cell: usize) -> PimpleSolver {
         let mut u = VectorField::uniform("U", g, [0.0; 3]);
         for w in walls(g) {
-            u.set_bc(g, w, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+            u.set_bc(g, w, FixedValue::vector([0.0; 3])).unwrap();
         }
         let p = ScalarField::from_fn("p", g, phi);
         let mut s = settings(true, opt, true);
@@ -562,4 +562,23 @@ fn coupled_ddt_correction_sector_against_the_annulus() {
         format!("six cell maps {match_d:.2e} (1e-12), each one-to-one {each_one}, a bijection {bijective}"),
     );
     assert!(fails.is_empty(), "{fails:?}");
+}
+
+/// `n` outer iterations per step with the relaxation of the settings (`n = 1` is the PISO step).
+fn set_n_outer(s: &mut PimpleSettings, n: usize) {
+    let (alpha_u, alpha_p) = s.algorithm.relaxation();
+    s.algorithm = Algorithm::Pimple {
+        n_outer: n,
+        alpha_u,
+        alpha_p,
+    };
+}
+
+/// The coupled faces' non-orthogonal correction: off, or on with or without its pressure part.
+fn coupled_non_orth_mode(on: bool, without_pressure: bool) -> CoupledNonOrthMode {
+    match (on, without_pressure) {
+        (false, _) => CoupledNonOrthMode::Off,
+        (true, false) => CoupledNonOrthMode::Full,
+        (true, true) => CoupledNonOrthMode::WithoutPressure,
+    }
 }

@@ -1,4 +1,4 @@
-//! Computer-fan parameter schema, pre-meshing constraint checker and manufacturing perturbations (wave 46A, ADR 0118).
+//! Computer-fan parameter schema, pre-meshing constraint checker and manufacturing perturbations.
 //!
 //! [`ComputerFan`] is one serialisable description of an axial computer fan (40 to 140 mm): rotor, blade control points,
 //! motor hub, frame and material, plus an optional [`Deviation`] that carries the manufacturing errors of one physical
@@ -99,7 +99,7 @@ pub struct Deviation {
     pub blades: Vec<BladeDeviation>,
 }
 
-/// Parametric axial computer fan (ADR 0118).
+/// Parametric axial computer fan.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ComputerFan {
@@ -143,7 +143,7 @@ pub struct ParamSpec {
     pub max: f64,
     /// Default of [`ComputerFan::default`] (`None` for list entries, which differ per entry).
     pub default: Option<f64>,
-    /// Whether the existing sector generators (ADR 0065, 0068) realise the parameter.
+    /// Whether the existing sector generators (0068) realise the parameter.
     pub meshed: bool,
 }
 
@@ -165,7 +165,7 @@ const fn p(
     }
 }
 
-/// The schema: every scalar of [`ComputerFan`] (ADR 0118 table; the bounds are the 40-140 mm computer-fan envelope).
+/// The schema: every scalar of [`ComputerFan`] (the bounds are the 40-140 mm computer-fan envelope).
 pub const PARAMS: &[ParamSpec] = &[
     p("n_blades", "count", 3.0, 15.0, Some(7.0), true),
     p("r_hub", "m", 0.004, 0.05, Some(0.0215), true),
@@ -209,6 +209,7 @@ pub const PARAMS: &[ParamSpec] = &[
 ];
 
 /// The spec of `key`.
+#[must_use]
 pub fn param_spec(key: &str) -> Option<&'static ParamSpec> {
     PARAMS.iter().find(|s| s.path == key)
 }
@@ -453,7 +454,8 @@ impl ComputerFan {
     /// low flow coefficient for the reduced-order tier (its stall window asks for it), not a measured fan; every field but
     /// `stations` is the default's. Measured in ADR 0643 (`RomModel::default()`, 3000 rpm, rho 1.2): free delivery 0.02826
     /// m^3/s, no stalled strip down to 0.31 of it, static characteristic peaking at 0.457 of it, so operating points against
-    /// `dp = k Q^2` exist for `k` up to 1.61e5 Pa s^2/m^6. h_slit meshes it; the camber_seam_h C-grid does not (ADR 0643).
+    /// `dp = k Q^2` exist for `k` up to 1.61e5 Pa s^2/m^6. `h_slit` meshes it; the `camber_seam_h` C-grid does not (ADR 0643).
+    #[must_use]
     pub fn rom_reference() -> Self {
         let cp = |span, chord, stagger_deg, thickness, skew_deg| ControlPoint {
             span,
@@ -487,6 +489,9 @@ impl ComputerFan {
     /// `inlet` metres upstream of the frame and `outlet` metres downstream (the frame inlet face is at `z = inlet`).
     /// Not realised there: the frame outline, bell and struts, the hub length, eccentricity and the per-blade
     /// differences (the generators mesh one periodic passage).
+    // Exact comparison against a value that is assigned, never computed.
+    #[allow(clippy::float_cmp)]
+    #[must_use]
     pub fn axial_fan(&self, k: usize, inlet: f64, outlet: f64) -> AxialFan {
         let d = self.deviation.as_ref();
         let b = d.and_then(|d| d.blades.get(k)).copied().unwrap_or_default();
@@ -526,6 +531,7 @@ impl ComputerFan {
     }
 
     /// Every scalar as `(path, spec key, value)`.
+    #[must_use]
     pub fn scalars(&self) -> Vec<(String, &'static str, f64)> {
         let mut v: Vec<(String, &'static str, f64)> = Vec::new();
         let mut put = |path: String, key: &'static str, x: f64| v.push((path, key, x));
@@ -601,6 +607,13 @@ impl ComputerFan {
 
     /// Check the variant before any meshing. An empty list accepts it. Bounds and structure are checked first; when they
     /// fail, the geometric checks are not run (they need a valid blade).
+    ///
+    /// # Panics
+    ///
+    /// Never for a mesh this crate built: the checks that panic are internal invariants.
+    // Exact comparison against a value that is assigned, never computed.
+    #[allow(clippy::float_cmp)]
+    #[must_use]
     pub fn check(&self, lim: &Limits) -> Vec<Violation> {
         let mut out = Vec::new();
         let mut viol = |code, path: String, blade, radius, value, limit, message: String| {
@@ -612,9 +625,11 @@ impl ComputerFan {
                 value,
                 limit,
                 message,
-            })
+            });
         };
         for (path, key, x) in self.scalars() {
+            // Invariant: every scalar has a spec
+            #[allow(clippy::expect_used)]
             let s = param_spec(key).expect("every scalar has a spec");
             if !(x >= s.min && x <= s.max) {
                 viol(
@@ -703,6 +718,8 @@ impl ComputerFan {
         r
     }
 
+    // One staged algorithm, not yet split; exact comparison against a value that is assigned, never computed.
+    #[allow(clippy::cognitive_complexity, clippy::float_cmp, clippy::too_many_lines)]
     fn check_geometry(&self, lim: &Limits, out: &mut Vec<Violation>) {
         let n = self.n_blades;
         let d = self.deviation.clone().unwrap_or_default();
@@ -719,7 +736,7 @@ impl ComputerFan {
                 value,
                 limit,
                 message,
-            })
+            });
         };
         // rotor-level checks
         let ratio = self.r_hub / self.r_tip;
@@ -1008,6 +1025,10 @@ impl ComputerFan {
 
     /// Mass [kg] and centroid [m] of blade `k` (rotated to its azimuth `2 pi k / N`), from the triangulated blade at
     /// [`MASS_RESOLUTION`] and the density times `1 + mass_rel`.
+    ///
+    /// # Errors
+    ///
+    /// The located problems of the blade surface.
     pub fn blade_mass(&self, k: usize) -> Result<(f64, [f64; 3]), Vec<FanError>> {
         let f = self.axial_fan(k, 0.0, 0.0);
         let s = f.blade_surface(MASS_RESOLUTION.0, MASS_RESOLUTION.1)?;
@@ -1026,6 +1047,10 @@ impl ComputerFan {
 
     /// Static unbalance `sum_k m_k c_k` in the rotor plane [kg m] (blades only: the hub is taken as balanced and
     /// axisymmetric; the eccentricity of the axis in the bore moves the gap, not the mass about the axis).
+    ///
+    /// # Errors
+    ///
+    /// The located problems of a blade surface.
     pub fn static_unbalance(&self) -> Result<[f64; 2], Vec<FanError>> {
         let mut u = [0.0; 2];
         for k in 0..self.n_blades {
@@ -1038,6 +1063,7 @@ impl ComputerFan {
 }
 
 /// Standard normal cumulative distribution `(1 + erf(x / sqrt 2)) / 2` (series for `|x| < 3`, continued fraction beyond).
+#[must_use]
 pub fn normal_cdf(x: f64) -> f64 {
     let y = x.abs() / 2f64.sqrt();
     let erfc = if y < 3.0 {
@@ -1105,6 +1131,7 @@ impl Default for Dist {
 
 impl Dist {
     /// Located problem, if any (`lo < hi`, `sd > 0`, truncation mass at least 1e-3).
+    #[must_use]
     pub fn validate(&self, path: &str) -> Option<FanError> {
         let bad = |m: &str| Some(FanError::new(path, m));
         match *self {
@@ -1119,11 +1146,12 @@ impl Dist {
                     None
                 }
             }
-            _ => None,
+            Dist::Fixed { .. } | Dist::Uniform { .. } => None,
         }
     }
 
     /// Cumulative distribution.
+    #[must_use]
     pub fn cdf(&self, x: f64) -> f64 {
         match *self {
             Dist::Fixed { value } => {
@@ -1142,6 +1170,7 @@ impl Dist {
     }
 
     /// Mean (analytic).
+    #[must_use]
     pub fn mean(&self) -> f64 {
         match *self {
             Dist::Fixed { value } => value,
@@ -1154,6 +1183,7 @@ impl Dist {
     }
 
     /// Variance (analytic).
+    #[must_use]
     pub fn variance(&self) -> f64 {
         match *self {
             Dist::Fixed { .. } => 0.0,
@@ -1231,6 +1261,7 @@ impl Tolerances {
     }
 
     /// Located problems of the distributions.
+    #[must_use]
     pub fn validate(&self) -> Vec<FanError> {
         self.fields().iter().filter_map(|(k, d)| d.validate(k)).collect()
     }
@@ -1240,6 +1271,10 @@ impl ComputerFan {
     /// `n` perturbed specimens of this (nominal) fan, reproducible from `seed`. Draw order per specimen: common stagger,
     /// tip-gap error, eccentricity, its direction, then per blade stagger, chord, thickness, mass, roughness. Specimens are
     /// not checked: run [`ComputerFan::check`] on each.
+    ///
+    /// # Errors
+    ///
+    /// The located problems of the tolerance distributions.
     pub fn ensemble(&self, tol: &Tolerances, n: usize, seed: u64) -> Result<Vec<ComputerFan>, Vec<FanError>> {
         let e = tol.validate();
         if !e.is_empty() {

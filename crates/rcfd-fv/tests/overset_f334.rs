@@ -12,7 +12,6 @@ use rcfd_fv::convection::ConvScheme;
 use rcfd_fv::overset::{MassMode, OversetCoupling, OversetSolver};
 use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
 use rcfd_fv::{FvGeometry, Profile, ScalarField, VectorField};
-use rcfd_linalg::SolveControl;
 use rcfd_mesh::gen::rectilinear_2d;
 use rcfd_mesh::motion::{moved_mesh, Pose};
 use rcfd_mesh::overset::{compose, pose_inverse_apply, CellKind, Connectivity, Overset, OversetSpec, Stencil};
@@ -21,18 +20,12 @@ use std::f64::consts::PI;
 use std::sync::Arc;
 use std::time::Instant;
 
-const DEPTH: f64 = 0.1;
-const NU_TG: f64 = 0.1;
-const T_END: f64 = 0.5;
-/// Background cell size of level 1.
-const H1: f64 = PI / 40.0;
-/// ADR 0219 PS.
-const SOLVE: SolveControl = SolveControl {
-    tol_abs: 1e-15,
-    tol_rel: 1e-12,
-    max_iter: 3000,
-};
+mod common;
+use common::uniform;
+mod overset_common;
+use overset_common::*;
 
+const NU_TG: f64 = 0.1;
 fn settings() -> PimpleSettings {
     let mut s = PimpleSettings::piso(NU_TG);
     s.convection = ConvScheme::Central;
@@ -42,9 +35,6 @@ fn settings() -> PimpleSettings {
     assert!(s.convection == ConvScheme::Central && s.linear_upwind_limiter.is_none());
     s
 }
-
-/// Records the failed checks and prints every check.
-struct Checks(Vec<String>);
 
 impl Checks {
     fn new() -> Self {
@@ -82,10 +72,6 @@ impl Checks {
 }
 
 // ---- set-ups ---------------------------------------------------------------------------------------------------------------
-
-fn uniform(x0: f64, len: f64, n: usize) -> Vec<f64> {
-    (0..=n).map(|i| x0 + len * i as f64 / n as f64).collect()
-}
 
 fn background(level: usize) -> Mesh {
     let bs = uniform(0.0, PI, 40 * level);
@@ -154,7 +140,7 @@ fn tg_conditions(geom: &FvGeometry, u: &mut VectorField, t: f64, amp: f64) {
             .faces()
             .map(|f| tg_u(geom.mesh.face_centres()[f], t, amp))
             .collect();
-        u.set_bc(geom, name, Box::new(FixedValue(Profile::PerFace(v)))).unwrap();
+        u.set_bc(geom, name, FixedValue(Profile::PerFace(v))).unwrap();
     }
 }
 
@@ -373,8 +359,7 @@ fn run(ov: Overset, pose: Pose, cfg: &Cfg) -> Run {
     tg_conditions(&geom, &mut u, 0.0, cfg.amp);
     if cfg.fixed_outer {
         for name in ["c_xmin", "c_xmax", "c_ymin", "c_ymax"] {
-            u.set_bc(&geom, name, Box::new(FixedValue(Profile::Uniform([0.0; 3]))))
-                .unwrap();
+            u.set_bc(&geom, name, FixedValue(Profile::Uniform([0.0; 3]))).unwrap();
         }
     }
     let p = ScalarField::from_fn("p", &geom, |x| tg_p(x, 0.0, cfg.amp));
@@ -990,36 +975,6 @@ fn f_families_of_different_levels() {
 }
 
 // ---- amendment 1: the response to the truncation of the linear interpolation -------------------------------------------------
-
-/// Ring of every calculated component cell: 1 with a fringe face neighbour, `n + 1` with a face neighbour in ring `n`
-/// (0 for every other cell); as `overset_f314.rs`.
-fn rings(s: &OversetSolver) -> Vec<usize> {
-    let n = s.geom.n_cells();
-    let nb = s.conn.n_background_cells;
-    let ov = &s.coupling.as_ref().unwrap().overset;
-    let calc = |c: usize| c >= nb && s.conn.kind[c] == CellKind::Calculated;
-    let mut ring = vec![0usize; n];
-    let mut front: Vec<usize> = (nb..n)
-        .filter(|&c| calc(c) && ov.neighbours(c).iter().any(|&q| s.conn.kind[q] == CellKind::Fringe))
-        .collect();
-    let mut k = 1;
-    while !front.is_empty() {
-        for &c in &front {
-            ring[c] = k;
-        }
-        let mut next = Vec::new();
-        for &c in &front {
-            for &q in ov.neighbours(c) {
-                if calc(q) && ring[q] == 0 && !next.contains(&q) {
-                    next.push(q);
-                }
-            }
-        }
-        k += 1;
-        front = next;
-    }
-    ring
-}
 
 /// The response `R = u_base - u_variant` of the calculated component cells (amendment 1): its root mean square at every
 /// snapshot time (over the decay factor of that time), and at `t = 0.5` its mean vector, its root mean square over the

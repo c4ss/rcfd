@@ -8,7 +8,7 @@ above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1039-gmsh-shell-solid-unamended.md` ([the brief](briefs/f1039-gmsh-shell-solid-unamended.md)) and
-follows `docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch
+follows `docs/process/agent-rules.md` (the rules), version 6. Branch
 `f1039-gmsh-shell-solid-unamended`, at the brief's commit f9e8f3ce (equal to `origin/main` when this was written).
 Scratch folder `E:/projects/cfd/w49i-work/f1039-gmsh-shell-solid-unamended-scratch`, cargo target folder `target` in it,
 used by this work alone. This is a further registration of roadmap item F-1039 (rule 13); its parent is
@@ -48,7 +48,7 @@ file on main `crates/rcfd-io/tests/gmsh_shell_solid_f1039.rs` in full (944 lines
 `crates/rcfd-fem/src/convert.rs` lines 378 to 390 (`project_mid_edge_nodes`: a `None` from the closure keeps the node where
 it is); the head and `main` of `crates/rcfd-io/tests/data/gen_gmsh_shell_solid_samples.py` (an output folder as its one
 argument); ADR 0991's mutation script `mutate.py` in its scratch folder (the eight replacements, used here as they stand);
-the [tolerance table](../process/tolerances.md), rows "Bit-identity of default output" and "Same discrete problem by two
+the tolerance table, rows "Bit-identity of default output" and "Same discrete problem by two
 routes"; the roadmap record of F-1039 (by a script). `git diff --stat d54b5bc98 HEAD -- crates/` is empty: the library and
 the tests on main are those of ADR 0991's merge, unchanged since.
 

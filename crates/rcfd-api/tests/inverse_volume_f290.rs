@@ -184,7 +184,7 @@ fn d0_hashes_of_cases_without_the_value_are_unchanged() {
         ("ADR 0191 P-B", p_v(false, "")),
     ];
     for ((what, text), want) in texts.iter().zip(D0) {
-        let got = format!("{:016x}", case(text).tree.content_hash());
+        let got = format!("{:016x}", case(text).tree().content_hash());
         println!("D0 {what}: {got} (recorded {want})");
         assert_eq!(got, want, "D0 {what}");
     }
@@ -514,7 +514,7 @@ fn v2_compressible_piston_with_inverse_volume_equals_the_library_run() {
 #[test]
 fn d1_laplacian_written_changes_nothing() {
     let (a, b) = (p_i(""), p_i("method = \"laplacian\"\n"));
-    let (ha, hb) = (case(&a).tree.content_hash(), case(&b).tree.content_hash());
+    let (ha, hb) = (case(&a).tree().content_hash(), case(&b).tree().content_hash());
     let run = |text: &str| {
         let mut s = Simulation::new(&case(text)).unwrap();
         s.run(10 * STEPS);

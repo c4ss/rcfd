@@ -45,7 +45,7 @@ premature stall of this model and mesh, with its number), or a run that does not
   of `rcfd run`.
 - `scripts/w48y_aoa_sweep.py` lines 290 to 560 (case text, run command, the stream reader, `transient_summary`);
   `scripts/w49d_aoa_sweep_fixed.py` lines 150 to 245 and 280 to 332; `scripts/process_report.py`, the sections on
-  registrations; [tolerances.md](../process/tolerances.md) whole; `docs/reference-data.d/0760-F-868.part`.
+  registrations; tolerances.md whole; `docs/reference-data.d/0760-F-868.part`.
 
 ## What exists near and beyond stall (task 1), so that no run is repeated
 
@@ -244,9 +244,9 @@ Margin is the limit divided by the estimate.
 | R1 | both counted runs reach t = 200 with exit code 0 and no `corrector_cap` warning, on a binary built from this work's tree with no crate source changed (after the fallback, if it was needed) | 2 of 2 | ADR 0159, L1 (a transient run reaches its end time with exit code 0); ADR 0156 (the warning) | 2 | n/a | code verification |
 | P2 | the mesh is ADR 0167's: sha256 of M1w-far500 | equal | ADR 0167, P2 | equal | n/a | unchanged default output |
 | T1 | the set-up is the registered one: each committed case file equals the text recorded in `results.json`, names its angle (`rotate_z_deg` = -alpha), and differs from ADR 0760's committed case of that angle in the title, the head comment and the tables `[solver]` and `[output]` only, which are the lines given above | both files | this registration (the set-up above); the brief, task 2 (model and mesh unchanged) | holds | n/a | code verification |
-| T2 | the record is traceable: `M`, `Md`, `M1`, `M2` and the range computed by the test from the committed samples against the driver's values in `results.json`, relative difference | <= 1e-8 | [tolerances.md](../process/tolerances.md), row "Same discrete problem by two routes" | 1e-15 | above 1e6 | code verification |
+| T2 | the record is traceable: `M`, `Md`, `M1`, `M2` and the range computed by the test from the committed samples against the driver's values in `results.json`, relative difference | <= 1e-8 | tolerances.md, row "Same discrete problem by two routes" | 1e-15 | above 1e6 | code verification |
 | FT17 | fast test, coarse mesh, 17 degrees, 50 steps: 50 steps taken, time 1.0, `cl_eff` finite, abs(cl_eff - R17), R17 recorded once as said above | <= 0.018 | ADR 0760, row FT4 (the same construction and tolerance) | 0 on the same build | above 18 | code verification |
-| NC1 | negative control: the band of U17 applied to ADR 0760's steady iteration mean at 17 degrees, abs(1.0476 - 1.6057) | > 0.0803 | the band of U17, the other way round ([tolerances.md](../process/tolerances.md), its paragraph on negative controls) | 0.558 | 6.9 | validation (negative control) |
+| NC1 | negative control: the band of U17 applied to ADR 0760's steady iteration mean at 17 degrees, abs(1.0476 - 1.6057) | > 0.0803 | the band of U17, the other way round (tolerances.md, its paragraph on negative controls) | 0.558 | 6.9 | validation (negative control) |
 | NC2 | negative control: the tolerance of C15 applied to M(15) against the steady values of 14 and of 16 degrees | both > 0.018 | the tolerance of C15, the other way round | 0.070 and 0.049 | 2.7 | solution verification (negative control) |
 | NC3 | negative control: the settled rule on a ramp of 0.001 per time unit (not settled) and on a sine of amplitude 0.76 and period 4.2 (settled, half means within 0.018; without whole periods they differ by more) | rejects the ramp, accepts the sine | the limit of S17, the other way round; arithmetic 3 | 0.05 for the ramp; below 1e-3 for the sine | 2.8 | code verification (negative control) |
 | RP | report: at each angle the range, amplitude and frequency of `cl_eff` over the window, the Strouhal numbers, steps per period, `Md` with its range and half means for drag, the corrector counts | none (reported) | the brief, task 3 | n/a | n/a | solution verification (reported without a limit) |

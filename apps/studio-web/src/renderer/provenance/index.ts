@@ -1,4 +1,4 @@
-// F-828: the provenance inspector. Surfaces wrap a number in <Provenance subject={...}> with a source of ./sources.
+// The provenance inspector. Surfaces wrap a number in <Provenance subject={...}> with a source of ./sources.
 export { Provenance, Traced, triggerName } from './Provenance.js';
 export { openMember, openTrigger } from './registry.js';
 export type { ProvenanceProps, ProvenanceSubject, TracedProps } from './Provenance.js';

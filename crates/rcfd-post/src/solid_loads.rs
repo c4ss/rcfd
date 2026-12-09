@@ -46,6 +46,10 @@ pub struct SolidShell {
 /// solid's coordinates), one quad per face in the set's order with the face's corners in the local face order (outward normal
 /// of the solid = toward the fluid). Refuses an unknown or empty set, a face that is not a 4-node face (naming the element and
 /// the local face) and a face of zero parameter area.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn shell_from_surface_set(mesh: &SolidMesh, set: &str, param: SurfaceParam) -> Result<SolidShell, String> {
     let faces = mesh
         .surface_set(set)
@@ -182,6 +186,11 @@ impl<'a> NodeMatch<'a> {
 /// loaded node in node order, for `solve_static_with`. Every loaded element must be a `CQUAD4` whose grids match nodes of the
 /// set within `tol` (m) and are the corners of one face of the set, with a uniform pressure (`P2..P4` blank or equal to `P1`)
 /// and a normal pointing out of the solid; otherwise the element or grid is refused by its id.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
+#[allow(clippy::float_cmp)] // exact comparisons of input values are deliberate
 pub fn deck_pressure_loads(
     mesh: &SolidMesh,
     set: &str,
@@ -200,7 +209,7 @@ pub fn deck_pressure_loads(
         key.sort_unstable();
         face_of.insert(key, *f);
     }
-    let grids: HashMap<i64, Vec3> = deck.grids.iter().cloned().collect();
+    let grids: HashMap<i64, Vec3> = deck.grids.iter().copied().collect();
     let elements: HashMap<i64, _> = deck.elements.iter().map(|e| (e.id, e)).collect();
     let mut matched: HashMap<i64, usize> = HashMap::new();
     let mut sum = vec![[0.0; 3]; mesh.nodes().len()];
@@ -227,13 +236,12 @@ pub fn deck_pressure_loads(
                     e.id
                 )
             })?;
-            let n = match matched.get(g) {
-                Some(&n) => n,
-                None => {
-                    let n = matcher.find(*g, x, &format!("of surface set '{set}'"))?;
-                    matched.insert(*g, n);
-                    n
-                }
+            let n = if let Some(&n) = matched.get(g) {
+                n
+            } else {
+                let n = matcher.find(*g, x, &format!("of surface set '{set}'"))?;
+                matched.insert(*g, n);
+                n
             };
             xs.push(x);
             nodes.push(n);
@@ -298,6 +306,7 @@ fn face_pressure_load(mesh: &SolidMesh, face: FaceRef, p: f64) -> Result<Vec<Vec
 }
 
 /// Resultant force and moment about `about` of per-node forces: `sum f`, `sum (x - about) x f`.
+#[must_use]
 pub fn nodal_force_moment(mesh: &SolidMesh, forces: &[NodalForceAt], about: Vec3) -> (Vec3, Vec3) {
     let (mut f, mut m) = ([0.0; 3], [0.0; 3]);
     for p in forces {
@@ -311,6 +320,10 @@ pub fn nodal_force_moment(mesh: &SolidMesh, forces: &[NodalForceAt], about: Vec3
 /// deck grid matches within `tol` (m); every solid node must receive exactly one value. Refuses a `TEMP` grid the deck does not
 /// define or that matches no (or two) solid nodes, naming the grid; a solid node reached twice, naming the second grid; a solid
 /// node not reached, naming the node. Returns `Load::temperature(nodal, reference)`.
+///
+/// # Errors
+///
+/// When the input is invalid; the error says which value and why.
 pub fn deck_temperature_load(
     mesh: &SolidMesh,
     deck: &Deck,
@@ -321,7 +334,7 @@ pub fn deck_temperature_load(
     let n = mesh.nodes().len();
     let all: Vec<usize> = (0..n).collect();
     let matcher = NodeMatch::new(mesh, &all, tol)?;
-    let grids: HashMap<i64, Vec3> = deck.grids.iter().cloned().collect();
+    let grids: HashMap<i64, Vec3> = deck.grids.iter().copied().collect();
     let mut nodal: Vec<Option<f64>> = vec![None; n];
     for &(s, g, t) in &deck.temps {
         if s != sid {

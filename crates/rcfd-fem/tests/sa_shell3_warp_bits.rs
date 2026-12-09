@@ -4,12 +4,14 @@
 //! Uses only the API of c1122807; the expected digests were printed by this file run on that base with ADR 0537 committed and no
 //! other line changed (`f574-scratch/b1-base.log`) and written into `EXPECTED` before any library code of F-574.
 
+mod common;
+use common::steel;
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::assemble::stiffness;
 use rcfd_fem::modal::{modal_analysis, ModalOptions};
 use rcfd_fem::shell::check_shell_model;
 use rcfd_fem::shell3::Shell3Membrane;
-use rcfd_fem::{BlockProperty, Constraint, ElementKind, Material, SolidMesh, SolidModel};
+use rcfd_fem::{BlockProperty, Constraint, ElementKind, SolidMesh, SolidModel};
 use rcfd_linalg::eigen::ResidualTest;
 
 /// Digests of c1122807 in the order of the run, from the base run (`f574-scratch/b1-base.log`).
@@ -54,10 +56,6 @@ fn digest_text(s: &str) -> u64 {
         h = h.wrapping_mul(0x0000_0100_0000_01b3);
     }
     h
-}
-
-fn steel() -> Material {
-    Material::isotropic_elastic(2.0e11, 0.3, 7850.0, 0.0).unwrap()
 }
 
 fn strip_shell3(twist_deg: f64, property: BlockProperty) -> SolidModel {
@@ -108,7 +106,7 @@ fn b1_shell3_defaults_and_messages_keep_their_bits() {
         ("Shell3 strip stiffness twist 15", 15.0),
         ("Shell3 strip stiffness twist 30", 30.0),
     ] {
-        got.push((name, digest(&stiffness(&strip_shell3(tw, prop())).unwrap().val)));
+        got.push((name, digest(&stiffness(&strip_shell3(tw, prop()), None).unwrap().val)));
     }
     let o = ModalOptions::new(6)
         .residual_test(ResidualTest::Backward)

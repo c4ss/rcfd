@@ -2397,17 +2397,17 @@ Located static errors:
 
 ### Setup rules (F-240)
 
-`rcfd check <case>`, `rcfd validate`, `rcfd run` and `--check-only` evaluate the data-driven rules of
-`crates/rcfd-api/rules/setup_rules.json` (format `rcfd-setup-rules` version 1) on the resolved settings and the mesh quality
+`rcfd check <case>`, `rcfd validate`, `rcfd run` and `--check-only` evaluate the setup rules of
+`crates/rcfd-api/src/rules.rs` on the resolved settings and the mesh quality
 before anything is solved. Each diagnostic has `id`, `severity` (`error`, `warning`, `info`), `category`, a located `path`, `message`
 and sometimes a suggested `fix` (never applied). Errors stop the run with exit 3; warnings go to stderr and to `warning` status events
-with the rule id. The 21 rules (SV001-SV013 errors, SV101-SV105 warnings, SV201-SV203 infos) and the grammar are in ADR 0031.
-A rule's message can depend on the case (`first_of`, as a path can, ADR 0196 C): SV202 (no boundary conditions) says, when
+with the rule id. The 21 rules (SV001-SV013 errors, SV101-SV105 warnings, SV201-SV203 infos) are in ADR 0031.
+A rule's message can depend on the case (ADR 0196 C): SV202 (no boundary conditions) says, when
 `solver.algorithm = "compressible"`, that every patch is a slip wall except a patch of kind outlet, which is extrapolated; for
 every other solver it says that the case is refused, since each mesh patch that is not empty or cyclic needs a
 `boundaries.<patch>` entry, and that an entry without keys is a fixed no-slip wall (ADR 0235 A).
 
-One computed rule needs a built simulation and is not in the rule file: **SV301** (warning, `solver`, path
+One computed rule needs a built simulation and is not among them: **SV301** (warning, `solver`, path
 `solver.corrector_control`, fix `adaptive`; ADR 0156).
 
 SV301 applies to a transient `piso`/`pimple` case with `time_advance = "iterative"`, no dynamic mesh, `n_correctors >= 2`,

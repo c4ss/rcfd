@@ -7,7 +7,7 @@ addenda at the end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f1037-calculix-inp-reader.md` ([the brief](briefs/f1037-calculix-inp-reader.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f1037-calculix-inp-reader`,
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f1037-calculix-inp-reader`,
 at the brief's commit f3c4a578. Scratch folder `E:/projects/cfd/w49i-work/f1037-calculix-inp-reader-scratch`. Parents:
 the scoping proposal [ADR 0932](0932-scoping-proposal-named-mesh-regions-and-region-setup-from-the-mcp-server.md) (key
 `calculix-inp-reader`, its question 5 answered (a): Exodus II and `.inp` before CGNS and HDF5) and
@@ -35,7 +35,7 @@ optional, a case without it keeps its bits and its case hash, and generator mesh
 
 AGENTS.md, the rules (version 6) and the brief, in full, before any other work; ADR 0932 in full (the reading list);
 ADR 0951 in full (the form of this registration, its design D1 to D10, its checks and its results); the
-[tolerance table](../process/tolerances.md), its rows. Code, at f3c4a578:
+tolerance table, its rows. Code, at f3c4a578:
 
 - `crates/rcfd-io/src/exodus.rs` lines 1 to 96 and 486 to 799 (`claims`, `read_bytes_with_report`: elements in file order,
   points renumbered in order of first use by the elements, side sets as `SurfaceGroup`s of kind `None`, blocks as cell

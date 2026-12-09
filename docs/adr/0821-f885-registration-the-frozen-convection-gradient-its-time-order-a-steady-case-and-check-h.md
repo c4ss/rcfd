@@ -7,7 +7,7 @@ base e60fd829 (all seven apply), and the arithmetic of this page. Results go in 
 changed after a run.
 
 It answers the brief [`docs/adr/briefs/f885-frozen-convection-check-h.md`](briefs/f885-frozen-convection-check-h.md) and
-follows [`docs/process/agent-rules.md`](../process/agent-rules.md), version 5. A remedy of F-885's miss under rule 13, on the
+follows `docs/process/agent-rules.md`, version 5. A remedy of F-885's miss under rule 13, on the
 line that [ADR 0820](0820-f885-registration-the-slow-outer-mode-by-freezing-the-lagged-parts-of-the-predictor.md) named
 (its answers 1 to 3 of 2026-11-26). Branch `f885-frozen-convection-check-h` from e60fd829; scratch
 `w49i-work/f885-frozen-convection-check-h-scratch`. Written by the model Claude Opus 5.5.

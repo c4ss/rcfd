@@ -11,7 +11,7 @@ Results go in addenda at the end; nothing above them is changed afterwards. Writ
 (`claude-opus-5-5`), as a background agent of the lead.
 
 It answers the brief `docs/adr/briefs/f996-process-view-export.md` ([the file](briefs/f996-process-view-export.md)) and
-follows [docs/process/agent-rules.md](../process/agent-rules.md), version 5. Branch `f996-process-view-export` from
+follows docs/process/agent-rules.md, version 5. Branch `f996-process-view-export` from
 c3cf3b0b, scratch `w49i-work/f996-process-view-export-scratch`. It builds on
 [ADR 0823](0823-f980-registration-a-view-exported-as-one-self-contained-html-page.md) (F-980: `export_view`, the page,
 its registered comparison), [ADR 0826](0826-f978-registration-the-process-view-of-a-case.md) (F-978: the kind `process`,
@@ -47,7 +47,7 @@ asserts (lines 1 to 31, 200 to 266); `apps/studio-web/src/renderer/canvas/Canvas
 `CanvasProcess` of `src/shared/project.ts`; `tests/e2e/export-view-f980.spec.ts` and `tests/e2e/canvas-f978.spec.ts`
 whole; `endProjectRunner` of `tests/support/runner.ts`; the quick-start example's cases, runs, and the run records of
 `r-20261028T152641-f8c2` (`run.json`, `status.json`, `events.jsonl`); the rows of
-[tolerances.md](../process/tolerances.md); `sec_r` of `scripts/process_report.py`. Bytes read: about 250 000.
+tolerances.md; `sec_r` of `scripts/process_report.py`. Bytes read: about 250 000.
 
 ## Findings of the reading (before any code)
 

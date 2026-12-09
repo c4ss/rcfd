@@ -26,7 +26,7 @@ use crate::gmsh::{self, classify, Class, Elem, Raw};
 use rcfd_core::vec3::Vec3;
 use rcfd_core::{Error, Result};
 use rcfd_fem::builders::upgrade_to_tet10;
-use rcfd_fem::convert::{from_mesh_with, project_mid_edge_nodes, ConvertOptions};
+use rcfd_fem::convert::{from_mesh, project_mid_edge_nodes, ConvertOptions};
 use rcfd_fem::hex20::upgrade_to_hex20;
 use rcfd_fem::wedge::upgrade_to_wedge15;
 use rcfd_fem::{ElementKind, FemError, SolidMesh};
@@ -110,7 +110,7 @@ fn read(data: &[u8], options: &SolidImportOptions, convert: &ConvertOptions) -> 
             strip(&raw, &shell_tags)
         };
         let (flow, _, point_tag) = gmsh::assemble_tagged(copy)?;
-        let mesh = from_mesh_with(&flow, convert).map_err(fem)?;
+        let mesh = from_mesh(&flow, convert).map_err(fem)?;
         for (i, &t) in point_tag.iter().enumerate() {
             tag_node.insert(t, i);
         }

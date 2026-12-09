@@ -1,4 +1,4 @@
-//! Native rcfd case/data container (F-015).
+//! Native rcfd case/data container.
 //!
 //! A simple versioned, checksummed, sectioned binary file (HDF5-like in
 //! spirit: named datasets in one file, but dependency-free):

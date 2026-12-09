@@ -12,7 +12,7 @@ use rcfd_fv::diffusion::GradientOptions;
 use rcfd_fv::lumped::FaceJump;
 use rcfd_fv::pimple::{
     ConsistentContext, ConsistentCorrectors, ConsistentRefusal, Divergence, OuterHook, OuterUpdate, PimpleSettings,
-    PimpleSolver, PimpleState,
+    PimpleSolver, PimpleState, PressureCorrector,
 };
 use rcfd_fv::pressure::pressure_bc;
 use rcfd_fv::simple::BodyForce;
@@ -122,14 +122,13 @@ impl Case {
     /// C.
     fn settings_c(self) -> PimpleSettings {
         let mut s = self.settings();
-        s.consistent = ConsistentCorrectors {
-            enabled: true,
+        s.corrector = PressureCorrector::Consistent(ConsistentCorrectors {
             periodic: true,
             body_force: false,
             non_orthogonal: self.sheared(),
             component_diagonal: self.moving_bottom(),
             face_jump: self.has_jump(),
-        };
+        });
         s.consistent_periodic_extensions = self != Case::E2;
         s
     }
@@ -182,12 +181,11 @@ impl Case {
         };
         let mut u = VectorField::uniform("U", &geom, vec3::ZERO);
         if self.moving_bottom() {
-            u.set_bc(&geom, "ymin", Box::new(FixedValue(profile("ymin")))).unwrap();
-            u.set_bc(&geom, "ymax", Box::new(Symmetry)).unwrap();
+            u.set_bc(&geom, "ymin", FixedValue(profile("ymin"))).unwrap();
+            u.set_bc(&geom, "ymax", Symmetry).unwrap();
         } else {
-            u.set_bc(&geom, "ymin", Box::new(FixedValue::vector(vec3::ZERO)))
-                .unwrap();
-            u.set_bc(&geom, "ymax", Box::new(FixedValue(profile("ymax")))).unwrap();
+            u.set_bc(&geom, "ymin", FixedValue::vector(vec3::ZERO)).unwrap();
+            u.set_bc(&geom, "ymax", FixedValue(profile("ymax"))).unwrap();
         }
         let p = ScalarField::uniform("p", &geom, 0.0);
         let mut flow = PimpleSolver::new(geom.clone(), u, p, settings);
@@ -555,7 +553,7 @@ fn box_solver(periodic: bool, settings: PimpleSettings) -> PimpleSolver {
         &["xmin", "xmax", "ymin", "ymax"]
     };
     for name in walls {
-        u.set_bc(&geom, name, Box::new(FixedValue::vector(vec3::ZERO))).unwrap();
+        u.set_bc(&geom, name, FixedValue::vector(vec3::ZERO)).unwrap();
     }
     let p = ScalarField::uniform("p", &geom, 0.0);
     PimpleSolver::new(geom, u, p, settings)
@@ -610,7 +608,7 @@ fn jump(mut f: PimpleSolver) -> PimpleSolver {
 
 fn settings_with(c: ConsistentCorrectors, ext: bool, f: &dyn Fn(&mut PimpleSettings)) -> PimpleSettings {
     let mut s = PimpleSettings::piso(0.01);
-    s.consistent = c;
+    s.corrector = PressureCorrector::Consistent(c);
     s.consistent_periodic_extensions = ext;
     f(&mut s);
     s
@@ -763,10 +761,7 @@ fn rp3_with_the_opt_in_the_other_rows_stay_refused() {
 #[test]
 fn rp4_the_extended_validation_removes_exactly_the_periodic_extensions() {
     let flag_sets = [
-        ConsistentCorrectors {
-            enabled: true,
-            ..Default::default()
-        },
+        ConsistentCorrectors::default(),
         ConsistentCorrectors::all(),
         ConsistentCorrectors {
             periodic: false,
@@ -826,14 +821,11 @@ fn dn_duct(settings: PimpleSettings) -> PimpleSolver {
     let mesh = warp(&g0, |p| [p[0] + SHEAR * p[1], p[1], p[2]]).unwrap();
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap());
     let mut u = VectorField::uniform("U", &geom, vec3::ZERO);
-    u.set_bc(&geom, "xmin", Box::new(FixedValue::vector([U0, 0.0, 0.0])))
-        .unwrap();
-    u.set_bc(&geom, "ymin", Box::new(FixedValue::vector(vec3::ZERO)))
-        .unwrap();
-    u.set_bc(&geom, "ymax", Box::new(FixedValue::vector(vec3::ZERO)))
-        .unwrap();
+    u.set_bc(&geom, "xmin", FixedValue::vector([U0, 0.0, 0.0])).unwrap();
+    u.set_bc(&geom, "ymin", FixedValue::vector(vec3::ZERO)).unwrap();
+    u.set_bc(&geom, "ymax", FixedValue::vector(vec3::ZERO)).unwrap();
     let mut p = ScalarField::uniform("p", &geom, 0.0);
-    p.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(&geom, "xmax", FixedValue::scalar(0.0)).unwrap();
     PimpleSolver::new(geom, u, p, settings)
 }
 
@@ -848,14 +840,11 @@ fn no_the_opt_in_is_inert_where_it_lifts_nothing() {
         (ubits(&f.u.values), bits(&f.p.values), bits(&f.phi))
     };
     // (i) without `enabled`
-    let inert = settings_with(
-        ConsistentCorrectors {
-            enabled: false,
-            ..ConsistentCorrectors::all()
-        },
-        true,
-        &|_| {},
-    );
+    let inert = {
+        let mut s = settings_with(ConsistentCorrectors::all(), true, &|_| {});
+        s.corrector = PressureCorrector::Standard;
+        s
+    };
     assert_eq!(
         run(body(box_solver(true, inert)), 3),
         run(body(box_solver(true, PimpleSettings::piso(0.01))), 3),
@@ -864,8 +853,10 @@ fn no_the_opt_in_is_inert_where_it_lifts_nothing() {
     // (ii) runs accepted before: PC with E2 (the older fields), the DN duct with X1 (the value)
     let e2 = |ext: bool| {
         let mut s = fb_settings();
-        s.consistent_correctors = true;
-        s.consistent_periodic = true;
+        s.corrector = PressureCorrector::Consistent(ConsistentCorrectors {
+            periodic: true,
+            ..Default::default()
+        });
         s.consistent_periodic_extensions = ext;
         s
     };
@@ -877,11 +868,10 @@ fn no_the_opt_in_is_inert_where_it_lifts_nothing() {
     let x1 = |ext: bool| {
         let mut s = fb_settings();
         s.non_orth_correctors = 2;
-        s.consistent = ConsistentCorrectors {
-            enabled: true,
+        s.corrector = PressureCorrector::Consistent(ConsistentCorrectors {
             non_orthogonal: true,
             ..Default::default()
-        };
+        });
         s.consistent_periodic_extensions = ext;
         s
     };

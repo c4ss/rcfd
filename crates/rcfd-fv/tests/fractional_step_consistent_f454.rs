@@ -5,32 +5,17 @@
 
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_fv::bc::FixedValue;
-use rcfd_fv::convection::{face_flux, ConvScheme};
+use rcfd_fv::convection::face_flux;
 use rcfd_fv::ddt::TimeScheme;
 use rcfd_fv::gradient::green_gauss;
 use rcfd_fv::pimple::fractional::FractionalSettings;
-use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
+use rcfd_fv::pimple::{Algorithm, PimpleSolver};
 use rcfd_fv::pressure::{boundary_values_pbc, pressure_bc};
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
-use rcfd_linalg::SolveControl;
 use rcfd_mesh::gen::cavity_2d;
 use std::sync::Arc;
-
-/// Solver controls of every set-up (ADR 0219 PS).
-const SOLVE: SolveControl = SolveControl {
-    tol_abs: 1e-15,
-    tol_rel: 1e-12,
-    max_iter: 3000,
-};
-
-/// ADR 0219 PS (as `bdf2_remainder_f344.rs`).
-fn settings(nu: f64) -> PimpleSettings {
-    let mut s = PimpleSettings::piso(nu);
-    s.convection = ConvScheme::Central;
-    s.momentum_solver = SOLVE;
-    s.pressure_solver = SOLVE;
-    s
-}
+mod consistent_common;
+use consistent_common::*;
 
 /// Records the failed checks and prints every check.
 struct Checks(Vec<String>);
@@ -93,14 +78,16 @@ fn field_distance(a: &[Vec3], b: &[Vec3]) -> f64 {
 fn cavity_solver(scheme: TimeScheme) -> PimpleSolver {
     let geom = Arc::new(FvGeometry::new(Arc::new(cavity_2d(20, 1.0).unwrap())).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
-    u.set_bc(&geom, "lid", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))
-        .unwrap();
-    u.set_bc(&geom, "walls", Box::new(FixedValue::vector([0.0; 3])))
-        .unwrap();
+    u.set_bc(&geom, "lid", FixedValue::vector([1.0, 0.0, 0.0])).unwrap();
+    u.set_bc(&geom, "walls", FixedValue::vector([0.0; 3])).unwrap();
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut set = settings(0.1);
     set.time_scheme = scheme;
-    set.n_outer = 3;
+    set.algorithm = Algorithm::Pimple {
+        n_outer: 3,
+        alpha_u: 1.0,
+        alpha_p: 1.0,
+    };
     PimpleSolver::new(geom, u, p, set)
 }
 
@@ -122,11 +109,11 @@ const FR: Fr = Fr {
 
 fn fractional_solver(o: Fr) -> PimpleSolver {
     let mut s = cavity_solver(o.scheme);
-    s.settings.fractional = Some(FractionalSettings {
+    s.settings.algorithm = Algorithm::Fractional(FractionalSettings {
         incremental: o.incremental,
         kim_moin: o.kim_moin,
     });
-    s.settings.fractional_step_consistent = o.f;
+    s.settings.fractional_options.step_consistent = o.f;
     s
 }
 
@@ -321,7 +308,7 @@ fn d1_d2_the_flag_acts_only_in_the_incremental_fractional_step() {
         format!("bit for bit {equal}"),
     );
     let (mut a, mut b) = (cavity_solver(TimeScheme::Bdf2), cavity_solver(TimeScheme::Bdf2));
-    a.settings.fractional_step_consistent = true;
+    a.settings.fractional_options.step_consistent = true;
     let mut equal = true;
     for _ in 0..50 {
         a.step(0.04);
@@ -354,7 +341,7 @@ fn fnv(bits: &[u64]) -> u64 {
 #[test]
 fn d0_default_fingerprints() {
     let mut fr = cavity_solver(TimeScheme::ImplicitEuler);
-    fr.settings.fractional = Some(FractionalSettings::default());
+    fr.settings.algorithm = Algorithm::Fractional(FractionalSettings::default());
     for _ in 0..100 {
         fr.step(0.04);
     }

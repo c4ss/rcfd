@@ -3,7 +3,7 @@
 //! `nc1_f381_hex8_control`. The decision of the hypotheses H1 and H2 (D3 of the registration) is printed, not asserted.
 
 use rcfd_api::solid_case::{run_solid_case_file, SolidCase, SolidOutcome, SolidRun};
-use rcfd_fem::assemble::stiffness_with;
+use rcfd_fem::assemble::stiffness;
 use rcfd_fem::constraint::{prescribed_equations, reduce, ReducedSystem};
 use rcfd_fem::loads::nodal_load_vector;
 use rcfd_fem::refine::{refine_step, residual_compensated, residual_statistics, ResidualStatistics};
@@ -136,7 +136,7 @@ fn reduced(r: &SolidRun) -> ReducedSystem {
     let model = &r.setup.model;
     let f = nodal_load_vector(model, &[]).unwrap();
     let fixed = prescribed_equations(model, &[]).unwrap();
-    let k = stiffness_with(model, None).unwrap();
+    let k = stiffness(model, None).unwrap();
     reduce(&k, &f, &fixed).unwrap()
 }
 

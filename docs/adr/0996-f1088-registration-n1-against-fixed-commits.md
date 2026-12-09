@@ -6,7 +6,7 @@ against the commits it names. Results go in the addenda at the end; nothing abov
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the lead's answer of
 2026-12-04 to question 2 of [ADR 0994](0994-f1088-registration-adr-0988-checks-run-again-unamended.md), under the brief
 `docs/adr/briefs/f1088-build-mesh-unamended.md` ([the brief](briefs/f1088-build-mesh-unamended.md)), and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f1088-build-mesh-unamended`, at
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f1088-build-mesh-unamended`, at
 46e3299b4. Scratch folder `E:/projects/cfd/w49i-work/f1088-build-mesh-unamended-scratch`. A further registration of
 F-1088 under rule 13; its parent is ADR 0994. Taken on the maintainer's standing instruction of 2026-11-26 as the rule-13
 path, by the lead's answer.

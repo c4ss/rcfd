@@ -11,6 +11,9 @@ use rcfd_mesh::gen::{box_2d, cavity_2d};
 use std::f64::consts::PI;
 use std::path::Path;
 use std::sync::Arc;
+mod cavity_common;
+use cavity_common::*;
+use rcfd_fv::pimple::Algorithm;
 
 fn tg(n: usize, nu: f64, f: impl FnOnce(PimpleSettings) -> PimpleSettings) -> PimpleSolver {
     let l = 2.0 * PI;
@@ -21,15 +24,15 @@ fn tg(n: usize, nu: f64, f: impl FnOnce(PimpleSettings) -> PimpleSettings) -> Pi
     PimpleSolver::new(geom, u, p, f(PimpleSettings::piso(nu)))
 }
 
-fn fs(incremental: bool, kim_moin: bool) -> Option<FractionalSettings> {
-    Some(FractionalSettings { incremental, kim_moin })
+fn fs(incremental: bool, kim_moin: bool) -> Algorithm {
+    Algorithm::Fractional(FractionalSettings { incremental, kim_moin })
 }
 
 fn tg_fs(n: usize, nu: f64, scheme: TimeScheme, incremental: bool) -> PimpleSolver {
     tg(n, nu, |mut s| {
         s.convection = ConvScheme::Central;
         s.time_scheme = scheme;
-        s.fractional = fs(incremental, true);
+        s.algorithm = fs(incremental, true);
         s
     })
 }
@@ -123,7 +126,7 @@ fn f4_divergence_taylor_green() {
     let c = max_cont(&s);
     let mut t = tg(32, 0.05, |mut st| {
         st.convection = ConvScheme::Central;
-        st.fractional = fs(true, true);
+        st.algorithm = fs(true, true);
         st.pressure_solver.tol_rel = 1e-12;
         st.pressure_solver.tol_abs = 1e-16;
         st
@@ -166,24 +169,6 @@ fn read_csv(name: &str) -> Vec<Vec<f64>> {
         .collect()
 }
 
-fn lagrange(xs: &[f64], ys: &[f64], x: f64) -> f64 {
-    let n = xs.len();
-    let mut j = xs.partition_point(|&v| v < x).clamp(1, n - 1);
-    j = j.saturating_sub(2).min(n - 4);
-    let (px, py) = (&xs[j..j + 4], &ys[j..j + 4]);
-    let mut s = 0.0;
-    for a in 0..4 {
-        let mut l = py[a];
-        for b in 0..4 {
-            if a != b {
-                l *= (x - px[b]) / (px[a] - px[b]);
-            }
-        }
-        s += l;
-    }
-    s
-}
-
 /// Centreline sampler (same construction as `cavity.rs`).
 fn centreline(geom: &FvGeometry, u: &[[f64; 3]], comp: usize, at: f64) -> f64 {
     let n = (geom.n_cells() as f64).sqrt().round() as usize;
@@ -223,14 +208,12 @@ fn cavity_fs(n: usize, dt: f64, f: FractionalSettings, tight: bool) -> Cavity {
     let mesh = Arc::new(cavity_2d(n, 1.0).unwrap());
     let geom = Arc::new(FvGeometry::new(mesh).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
-    u.set_bc(&geom, "lid", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))
-        .unwrap();
-    u.set_bc(&geom, "walls", Box::new(FixedValue::vector([0.0; 3])))
-        .unwrap();
+    u.set_bc(&geom, "lid", FixedValue::vector([1.0, 0.0, 0.0])).unwrap();
+    u.set_bc(&geom, "walls", FixedValue::vector([0.0; 3])).unwrap();
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut st = PimpleSettings::piso(0.01);
     st.convection = ConvScheme::LinearUpwind;
-    st.fractional = Some(f);
+    st.algorithm = Algorithm::Fractional(f);
     if tight {
         st.pressure_solver.tol_rel = 1e-12;
         st.pressure_solver.tol_abs = 1e-16;
@@ -294,10 +277,8 @@ fn simplec_cavity() -> Cavity {
     let mesh = Arc::new(cavity_2d(40, 1.0).unwrap());
     let geom = Arc::new(FvGeometry::new(mesh).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
-    u.set_bc(&geom, "lid", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))
-        .unwrap();
-    u.set_bc(&geom, "walls", Box::new(FixedValue::vector([0.0; 3])))
-        .unwrap();
+    u.set_bc(&geom, "lid", FixedValue::vector([1.0, 0.0, 0.0])).unwrap();
+    u.set_bc(&geom, "walls", FixedValue::vector([0.0; 3])).unwrap();
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut s = SimpleSettings::new(0.01, Coupling::Simplec);
     s.convection = ConvScheme::LinearUpwind;
@@ -392,17 +373,17 @@ fn mode(n: usize, nu: f64, scheme: TimeScheme) -> PimpleSolver {
     let mesh = Arc::new(box_2d(n, n, 1.0, 1.0, false, false).unwrap());
     let geom = Arc::new(FvGeometry::new(mesh).unwrap());
     let mut u = VectorField::from_fn("U", &geom, |c| [0.0, (PI * c[0]).sin(), 0.0]);
-    u.set_bc(&geom, "xmin", Box::new(FixedValue::vector([0.0; 3]))).unwrap();
-    u.set_bc(&geom, "xmax", Box::new(FixedValue::vector([0.0; 3]))).unwrap();
-    u.set_bc(&geom, "ymin", Box::new(ZeroGradient)).unwrap();
-    u.set_bc(&geom, "ymax", Box::new(ZeroGradient)).unwrap();
+    u.set_bc(&geom, "xmin", FixedValue::vector([0.0; 3])).unwrap();
+    u.set_bc(&geom, "xmax", FixedValue::vector([0.0; 3])).unwrap();
+    u.set_bc(&geom, "ymin", ZeroGradient).unwrap();
+    u.set_bc(&geom, "ymax", ZeroGradient).unwrap();
     let mut p = ScalarField::uniform("p", &geom, 0.0);
-    p.set_bc(&geom, "ymin", Box::new(FixedValue::scalar(0.0))).unwrap();
-    p.set_bc(&geom, "ymax", Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(&geom, "ymin", FixedValue::scalar(0.0)).unwrap();
+    p.set_bc(&geom, "ymax", FixedValue::scalar(0.0)).unwrap();
     let mut st = PimpleSettings::piso(nu);
     st.convection = ConvScheme::Central;
     st.time_scheme = scheme;
-    st.fractional = fs(true, true);
+    st.algorithm = fs(true, true);
     PimpleSolver::new(geom, u, p, st)
 }
 
@@ -535,15 +516,13 @@ fn a1_euler_and_non_periodic_bdf2_unchanged_bitwise() {
     let mesh = Arc::new(cavity_2d(16, 1.0).unwrap());
     let geom = Arc::new(FvGeometry::new(mesh).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
-    u.set_bc(&geom, "lid", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))
-        .unwrap();
-    u.set_bc(&geom, "walls", Box::new(FixedValue::vector([0.0; 3])))
-        .unwrap();
+    u.set_bc(&geom, "lid", FixedValue::vector([1.0, 0.0, 0.0])).unwrap();
+    u.set_bc(&geom, "walls", FixedValue::vector([0.0; 3])).unwrap();
     let p = ScalarField::uniform("p", &geom, 0.0);
     let mut st = PimpleSettings::piso(0.01);
     st.convection = ConvScheme::LinearUpwind;
     st.time_scheme = TimeScheme::Bdf2;
-    st.fractional = fs(true, true);
+    st.algorithm = fs(true, true);
     let mut c = PimpleSolver::new(geom, u, p, st);
     c.run_fixed(1.0, 0.05);
     assert_eq!(format!("{:016x}", fingerprint(&c)), "e8bd7eaeefd7048b", "BDF2 cavity");

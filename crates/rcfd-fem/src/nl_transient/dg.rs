@@ -1,20 +1,22 @@
-//! The discrete gradient of a stored energy in the energy-momentum step (ADR 0523; O. Gonzalez, J. Nonlinear Sci. 6 (1996)
-//! 449 and Comput. Methods Appl. Mech. Engrg. 190 (2000) 1763, cited from memory, the identity derived in the ADR).
+//! The discrete gradient of a stored energy in the energy-momentum step (O. Gonzalez, J. Nonlinear Sci. 6 (1996) 449
+//! and Comput. Methods Appl. Mech. Engrg. 190 (2000) 1763, cited from memory, the identity derived in the ADR).
 //!
 //! At a point with the Green-Lagrange strains `E_n`, `E_{n+1}` (Voigt, engineering shear) the algorithmic stress is
-//! `S_alg = S(E_m) + (nu / dE:dE) dE`, `E_m = (E_n + E_{n+1})/2`, `dE = E_{n+1} - E_n`, `nu = W(E_{n+1}) - W(E_n) - S(E_m):dE`,
-//! so that `S_alg : dE = W(E_{n+1}) - W(E_n)` exactly (D3). The correction is taken when `|dE| > DELTA` and `|nu|` exceeds the
-//! rounding bound `64 eps` times the term magnitudes; otherwise `S_alg = S(E_m)` (the midpoint branch, whose energy error is
-//! that rounding). For St. Venant-Kirchhoff `W` is quadratic and `nu = 0`: `S_alg = D E_m`, the F-570 average.
+//! `S_alg = S(E_m) + (nu / dE:dE) dE`, `E_m = (E_n + E_{n+1})/2`, `dE = E_{n+1} - E_n`, `nu = W(E_{n+1}) - W(E_n) -
+//! S(E_m):dE`, so that `S_alg: dE = W(E_{n+1}) - W(E_n)` exactly. The correction is taken when `|dE| > DELTA` and
+//! `|nu|` exceeds the rounding bound `64 eps` times the term magnitudes; otherwise `S_alg = S(E_m)` (the midpoint
+//! branch, whose energy error is that rounding). For St. Venant-Kirchhoff `W` is quadratic and `nu = 0`: `S_alg = D
+//! E_m`, the F-570 average.
 //!
-//! The compressible neo-Hookean energy of D2, private to this step until F-425 (ADR 0328) lands:
-//! `W = (mu/2) (J^{-2/3} I_1 - 3) + (kappa/2) (J - 1)^2`, evaluated in `E` without cancellation at small strain.
+//! The compressible neo-Hookean energy of D2, private to this step until F-425 lands: `W = (mu/2) (J^{-2/3} I_1 - 3) +
+//! (kappa/2) (J - 1)^2`, evaluated in `E` without cancellation at small strain.
 //!
-//! [`AlgorithmicStress::MaterialDiscreteGradient`] (ADR 0544) takes the same discrete gradient with F-425's point functions
-//! (`mat_hyper`: the neo-Hookean and the Mooney-Rivlin energy); the step-local energy above stays on `DiscreteGradient` and
-//! `Average` (equal to F-425's neo-Hookean within rounding, ADR 0544 E1).
+//! [`AlgorithmicStress::MaterialDiscreteGradient`] takes the same discrete gradient with F-425's point functions
+//! (`mat_hyper`: the neo-Hookean and the Mooney-Rivlin energy); the step-local energy above stays on `DiscreteGradient`
+//! and `Average` (equal to F-425's neo-Hookean within rounding, ADR 0544 E1).
 
 use super::invalid;
+use crate::element::det3;
 use crate::error::{FemError, Result};
 use crate::mat_hyper;
 use crate::material::{HyperelasticEnergy, Matrix6, PointContext};
@@ -24,27 +26,27 @@ use crate::nonlinear;
 /// The registration named in the refusals of this module.
 pub(super) const ADR: &str = "ADR 0523";
 
-/// The threshold on the tensor norm of `dE` below which the midpoint branch is taken (ADR 0523 D3).
+/// The threshold on the tensor norm of `dE` below which the midpoint branch is taken.
 pub(super) const DELTA: f64 = 1e-12;
 
-/// The factor of the rounding bound of `nu` (ADR 0523 D3).
+/// The factor of the rounding bound of `nu`.
 pub(super) const BETA_FACTOR: f64 = 64.0;
 
-/// The algorithmic stress of the energy-momentum step (ADR 0523 D4); read by [`super::StepKind::EnergyMomentum`] only.
+/// The algorithmic stress of the energy-momentum step; read by [`super::StepKind::EnergyMomentum`] only.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[non_exhaustive]
 pub enum AlgorithmicStress {
-    /// The F-570 step in every respect (ADR 0514, the same bits): the average `(S_n + S_{n+1})/2` of the isotropic elastic
-    /// material; a hyperelastic material refused as before (ADR 0523 amendment 1); the default.
+    /// The F-570 step in every respect (the same bits): the average `(S_n + S_{n+1})/2` of the isotropic elastic
+    /// material; a hyperelastic material refused as before; the default.
     #[default]
     Auto,
-    /// The discrete gradient of Gonzalez for every material (ADR 0523 D3); takes the neo-Hookean material.
+    /// The discrete gradient of Gonzalez for every material; takes the neo-Hookean material.
     DiscreteGradient,
-    /// The average `(S(E_n) + S(E_{n+1}))/2` for every material (takes the neo-Hookean material); it does not conserve the
-    /// energy of a non-quadratic energy (the negative control of ADR 0523).
+    /// The average `(S(E_n) + S(E_{n+1}))/2` for every material (takes the neo-Hookean material); it does not conserve
+    /// the energy of a non-quadratic energy (the negative control).
     Average,
-    /// The discrete gradient of ADR 0523 D3 with the hyperelastic energies of F-425 (`mat_hyper`, ADR 0541 D1): takes the
-    /// neo-Hookean and the Mooney-Rivlin material; the isotropic elastic material as `DiscreteGradient` (ADR 0544 D1).
+    /// The discrete gradient with the hyperelastic energies (`mat_hyper`): takes the neo-Hookean and the Mooney-Rivlin
+    /// material; the isotropic elastic material as `DiscreteGradient`.
     MaterialDiscreteGradient,
 }
 
@@ -56,7 +58,7 @@ pub(super) struct Point {
     pub(super) s: [f64; 6],
 }
 
-/// The compressible neo-Hookean energy with the small-strain shear modulus `mu` and bulk modulus `kappa` (ADR 0523 D2).
+/// The compressible neo-Hookean energy with the small-strain shear modulus `mu` and bulk modulus `kappa`.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct NeoHookean {
     pub(super) mu: f64,
@@ -91,11 +93,6 @@ fn tensor(e: &[f64; 6]) -> [[f64; 3]; 3] {
 /// The Voigt pairs of the driver's order `[00, 11, 22, 01, 12, 20]`.
 const PAIRS: [(usize, usize); 6] = [(0, 0), (1, 1), (2, 2), (0, 1), (1, 2), (2, 0)];
 
-fn det3(a: &[[f64; 3]; 3]) -> f64 {
-    a[0][0] * (a[1][1] * a[2][2] - a[1][2] * a[2][1]) - a[0][1] * (a[1][0] * a[2][2] - a[1][2] * a[2][0])
-        + a[0][2] * (a[1][0] * a[2][1] - a[1][1] * a[2][0])
-}
-
 fn kin(strain: &[f64; 6]) -> Result<Kin> {
     let e = tensor(strain);
     let t = e[0][0] + e[1][1] + e[2][2];
@@ -109,10 +106,10 @@ fn kin(strain: &[f64; 6]) -> Result<Kin> {
     let d = 2.0 * t + 2.0 * (t * t - q) + 8.0 * i3;
     let det_c = 1.0 + d;
     if !(det_c > 0.0 && det_c.is_finite()) {
-        return Err(FemError::InvalidValue {
-            key: nonlinear::INVERSION_KEY,
-            reason: format!("det C = {det_c:e} at a point of the neo-Hookean material (inverted; {ADR})"),
-        });
+        return Err(invalid(
+            nonlinear::INVERSION_KEY,
+            format!("det C = {det_c:e} at a point of the neo-Hookean material (inverted; {ADR})"),
+        ));
     }
     let g = (d.ln_1p() / 3.0).exp_m1();
     let j = det_c.sqrt();
@@ -145,11 +142,11 @@ fn kin(strain: &[f64; 6]) -> Result<Kin> {
 }
 
 impl NeoHookean {
-    /// The point functions of a hyperelastic energy; refuses the Mooney-Rivlin energy (ADR 0523 D6).
+    /// The point functions of a hyperelastic energy; refuses the Mooney-Rivlin energy.
     pub(super) fn of(energy: &HyperelasticEnergy) -> Result<NeoHookean> {
         match energy {
             HyperelasticEnergy::NeoHookean { mu, kappa } => Ok(NeoHookean { mu: *mu, kappa: *kappa }),
-            other => Err(invalid(
+            other @ HyperelasticEnergy::MooneyRivlin { .. } => Err(invalid(
                 "nl_transient",
                 format!(
                     "hyperelastic energy {other:?}: the energy-momentum step takes the neo-Hookean energy only ({ADR})"
@@ -158,7 +155,7 @@ impl NeoHookean {
         }
     }
 
-    /// `W`, `m(W)` and `S` at a strain (ADR 0523 D2).
+    /// `W`, `m(W)` and `S` at a strain.
     pub(super) fn point(&self, strain: &[f64; 6]) -> Result<Point> {
         let k = kin(strain)?;
         let (mu, kappa) = (self.mu, self.kappa);
@@ -194,7 +191,7 @@ impl NeoHookean {
         Ok(self.point(strain)?.w)
     }
 
-    /// The tangent `2 dS/dC` in the Voigt layout of the driver (`S_I = D_IJ e_J`, ADR 0523 D2).
+    /// The tangent `2 dS/dC` in the Voigt layout of the driver (`S_I = D_IJ e_J`).
     pub(super) fn tangent(&self, strain: &[f64; 6]) -> Result<Matrix6> {
         let k = kin(strain)?;
         let (mu, kappa) = (self.mu, self.kappa);
@@ -236,7 +233,7 @@ pub(super) fn svk_point(material: &Material, context: &PointContext, strain: &[f
     ))
 }
 
-/// The discrete gradient (ADR 0523 D3): `S_alg`, the midpoint strain `E_m` and whether the correction branch was taken.
+/// The discrete gradient: `S_alg`, the midpoint strain `E_m` and whether the correction branch was taken.
 pub(super) fn discrete_gradient<P>(e0: &[f64; 6], e1: &[f64; 6], point: P) -> Result<([f64; 6], [f64; 6], bool)>
 where
     P: Fn(&[f64; 6]) -> Result<Point>,
@@ -272,7 +269,7 @@ where
     Ok((s, em, corrected))
 }
 
-/// The algorithmic stress and the material tangent of a neo-Hookean point (ADR 0523 D3, D4).
+/// The algorithmic stress and the material tangent of a neo-Hookean point.
 pub(super) fn hyperelastic_stress(
     nh: &NeoHookean,
     e0: &[f64; 6],
@@ -292,7 +289,7 @@ pub(super) fn hyperelastic_stress(
     Ok((sa, nh.tangent(&em)?))
 }
 
-/// The discrete gradient of the St. Venant-Kirchhoff energy of an isotropic elastic material, with its `D` (ADR 0523 D3).
+/// The discrete gradient of the St. Venant-Kirchhoff energy of an isotropic elastic material, with its `D`.
 pub(super) fn elastic_discrete_gradient(
     material: &Material,
     context: &PointContext,
@@ -304,7 +301,7 @@ pub(super) fn elastic_discrete_gradient(
     Ok((sa, d))
 }
 
-/// The point functions of F-425's energy (ADR 0544 D1, D2): `W`, its term magnitude and `S` from `mat_hyper`.
+/// The point functions's energy: `W`, its term magnitude and `S` from `mat_hyper`.
 pub(super) fn material_point(energy: &HyperelasticEnergy, strain: &[f64; 6]) -> Result<Point> {
     Ok(Point {
         w: mat_hyper::energy(energy, strain)?,
@@ -313,7 +310,7 @@ pub(super) fn material_point(energy: &HyperelasticEnergy, strain: &[f64; 6]) -> 
     })
 }
 
-/// The algorithmic stress (ADR 0523 D3) and the tangent at `E_m` of a point of F-425's energy (ADR 0544 D1).
+/// The algorithmic stress and the tangent at `E_m` of a point's energy.
 pub(super) fn material_stress(
     energy: &HyperelasticEnergy,
     e0: &[f64; 6],
@@ -324,10 +321,11 @@ pub(super) fn material_stress(
     Ok((sa, d))
 }
 
-/// The surrogate of a model with a hyperelastic material for the energy-momentum step (ADR 0523 D5): each neo-Hookean
-/// material replaced by the isotropic elastic material of its small-strain moduli; `None` without a hyperelastic material;
-/// a Mooney-Rivlin material refused (key `"nl_transient"`) unless the stress is `MaterialDiscreteGradient`, which takes
-/// either energy through `mat_hyper::small_strain_moduli` (ADR 0544 D3).
+/// The surrogate of a model with a hyperelastic material for the energy-momentum step: each neo-Hookean material
+/// replaced by the isotropic elastic material of its small-strain moduli; `None` without a hyperelastic material; a
+/// Mooney-Rivlin material refused (key `"nl_transient"`) unless the stress is `MaterialDiscreteGradient`, which takes
+/// either energy through `mat_hyper::small_strain_moduli`.
+#[allow(clippy::wildcard_enum_match_arm)] // a non-exhaustive error enum passes its other variants through
 pub(super) fn surrogate(model: &SolidModel, mode: AlgorithmicStress) -> Result<Option<SolidModel>> {
     if !model
         .materials()
@@ -347,10 +345,9 @@ pub(super) fn surrogate(model: &SolidModel, mode: AlgorithmicStress) -> Result<O
             }
             Material::Hyperelastic { energy, density } => {
                 let nh = NeoHookean::of(energy).map_err(|e| match e {
-                    FemError::InvalidValue { key, reason } => FemError::InvalidValue {
-                        key,
-                        reason: format!("material of the set '{set}': {reason}"),
-                    },
+                    FemError::InvalidValue { key, reason } => {
+                        invalid(key, format!("material of the set '{set}': {reason}"))
+                    }
                     other => other,
                 })?;
                 let (mu, kappa) = (nh.mu, nh.kappa);
@@ -358,21 +355,26 @@ pub(super) fn surrogate(model: &SolidModel, mode: AlgorithmicStress) -> Result<O
                 let nu = (3.0 * kappa - 2.0 * mu) / (2.0 * (3.0 * kappa + mu));
                 Material::isotropic_elastic(e, nu, *density, 0.0)?
             }
-            other => other.clone(),
+            other @ (Material::IsotropicElastic { .. }
+            | Material::Orthotropic { .. }
+            | Material::Tabulated { .. }
+            | Material::Viscoelastic { .. }
+            | Material::Creep { .. }
+            | Material::J2 { .. }) => other.clone(),
         };
         materials.push((set.clone(), replaced));
     }
     Ok(Some(model.with_materials(materials)))
 }
 
-/// The neo-Hookean energy of a hyperelastic material at a strain (for `Integrator::strain_energy`, ADR 0523 D5).
+/// The neo-Hookean energy of a hyperelastic material at a strain (for `Integrator::strain_energy`).
 pub(super) fn energy(energy: &HyperelasticEnergy, strain: &[f64; 6]) -> Result<f64> {
     NeoHookean::of(energy)?.energy(strain)
 }
 
 #[cfg(test)]
 mod tests {
-    //! Checks P1 to P6 of ADR 0523 (the point functions). Every aggregated value is required finite.
+    //! Checks P1 to P6 (the point functions). Every aggregated value is required finite.
     use super::*;
 
     /// A deterministic generator of standard normal numbers (xorshift64* and Box-Muller).
@@ -392,7 +394,7 @@ mod tests {
         }
         fn strain(&mut self, scale: f64) -> [f64; 6] {
             let mut e = [0.0; 6];
-            for x in e.iter_mut() {
+            for x in &mut e {
                 *x = scale * self.next();
             }
             e
@@ -600,10 +602,10 @@ mod tests {
 #[cfg(test)]
 mod tests_adr0544 {
     //! Checks E1a, E1b, the record E1r (the step-local energy against F-425's at a point) and Q1 to Q4 (the discrete
-    //! gradient with F-425's point functions) of ADR 0544. Every aggregated value is required finite.
+    //! gradient with F-425's point functions). Every aggregated value is required finite.
     use super::*;
 
-    /// A deterministic generator of standard normal numbers (xorshift64* and Box-Muller), as the tests of ADR 0523.
+    /// A deterministic generator of standard normal numbers (xorshift64* and Box-Muller), as the tests.
     struct Normal(u64);
 
     impl Normal {
@@ -620,7 +622,7 @@ mod tests_adr0544 {
         }
         fn strain(&mut self, scale: f64) -> [f64; 6] {
             let mut e = [0.0; 6];
-            for x in e.iter_mut() {
+            for x in &mut e {
                 *x = scale * self.next();
             }
             e
@@ -640,13 +642,13 @@ mod tests_adr0544 {
         (e[0] * e[0] + e[1] * e[1] + e[2] * e[2] + 0.5 * (e[3] * e[3] + e[4] * e[4] + e[5] * e[5])).sqrt()
     }
 
-    /// The neo-Hookean moduli of the bar and of the cube (ADR 0523 D7).
+    /// The neo-Hookean moduli of the bar and of the cube.
     fn moduli() -> [(f64, f64); 2] {
         let (e, nu) = (2.0e9, 0.3);
         [(e / (2.0 * (1.0 + nu)), e / (3.0 * (1.0 - 2.0 * nu))), (1e5, 1e6)]
     }
 
-    /// The energies of Q1: NH and MR (`c10 = 0.35 G`, `c01 = 0.15 G`) at the bar and the cube moduli (ADR 0544 arithmetic 2).
+    /// The energies of Q1: NH and MR (`c10 = 0.35 G`, `c01 = 0.15 G`) at the bar and the cube moduli.
     fn energies() -> Vec<HyperelasticEnergy> {
         let mut out = Vec::new();
         for (mu, kappa) in moduli() {
@@ -656,7 +658,7 @@ mod tests_adr0544 {
         out
     }
 
-    /// The cube's NH and MR energies (ADR 0544 D5).
+    /// The cube's NH and MR energies.
     fn cube_energies() -> [HyperelasticEnergy; 2] {
         [
             HyperelasticEnergy::neo_hookean(1e5, 1e6).unwrap(),

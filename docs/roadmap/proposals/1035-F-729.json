@@ -1,8 +1,0 @@
-{
-  "form": 1,
-  "adr": "1035",
-  "item": "F-729",
-  "base": "5099686e3aeee7d39030edefe141d69d03eec33c",
-  "status": "done",
-  "note": "ADR 1035, 2026-12-05, done: [mesh.sliding] on box_2d with periodic_x = true and the optional [mesh.sliding.planar] (slide_velocity, stator_nx) runs a planar slider against a stator of the same period beyond one period through PeriodicSlidingInterface::mesh_turned, with the slider's walls in its image (planar_slider_wall_conditions); a uniform flow held to 1.2e-14, plane Couette to 9.8e-15 and the porous-plate through-flow to 1.35e-4 of its closed form over 2.07 periods, the tree equal to the library loop, rcfd run equal to the in-process run; baseline_hashes and the named suites unchanged, the Studio inventory gains two rows; MU1 to MU7 caught (MU1 committed)."
-}

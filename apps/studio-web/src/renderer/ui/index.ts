@@ -1,4 +1,4 @@
-// The accessible primitives of DESIGN.md Components, on React Aria Components (F-802). Import the styles once with
+// The accessible primitives of DESIGN.md Components, on React Aria Components. Import the styles once with
 // './ui/primitives.css' (main.tsx does).
 export { Button, IconButton, Toggle, Unavailable } from './Button.js';
 export type { ButtonProps, ButtonVariant, IconButtonProps, ToggleProps, UnavailableProps } from './Button.js';

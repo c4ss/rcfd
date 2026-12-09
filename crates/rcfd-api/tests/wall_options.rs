@@ -8,11 +8,11 @@
 use rcfd_api::case::Case;
 use rcfd_api::sim::Simulation;
 use rcfd_api::wall_opts::{apply_kepsilon, apply_sst, WallOptions, WallOptionsFromCase, BUILD_HOOK_INSTALLED};
-use rcfd_turb::kepsilon::WallFunction;
-use rcfd_turb::model::{KEpsilonModel, SstModel};
-use rcfd_turb::sst::{SstVariant, SstWallMode};
-use rcfd_turb::{KEpsilon, KEpsilonVariant, KOmegaSst};
-use rcfd_turb::{ModelContext, TurbulenceModel};
+use rcfd_fv::turb::kepsilon::WallFunction;
+use rcfd_fv::turb::model::{KEpsilonModel, SstModel};
+use rcfd_fv::turb::sst::{SstVariant, SstWallMode};
+use rcfd_fv::turb::{KEpsilon, KEpsilonVariant, KOmegaSst};
+use rcfd_fv::turb::{ModelContext, TurbulenceModel};
 use std::sync::Arc;
 
 const SST_RAW: &str = include_str!("../../../cases/channel/sst_channel.toml");
@@ -93,8 +93,8 @@ fn located_errors_for_misplaced_and_invalid_options() {
 /// C5 (registered in ADR 0015): the run through the settings tree equals the direct library run to 1e-12 after 60
 /// iterations. The "library run" is the same case with the model supplied as a registered plugin that builds the
 /// library model and sets the options on it directly (no `apply_wall_options`, no `wall_opts` code).
-fn library_run_key(name: &'static str, build: fn(&ModelContext) -> Box<dyn TurbulenceModel>) -> String {
-    rcfd_turb::register_model(
+fn library_run_key(name: &'static str, build: fn(&ModelContext) -> TurbulenceModel) -> String {
+    rcfd_fv::turb::register_model(
         name,
         "library run (test)",
         Arc::new(move |ctx: &ModelContext| Ok(build(ctx))),
@@ -164,17 +164,17 @@ fn c5_tree_run_equals_library_run() {
         c.eps0 = 0.36;
         c
     }
-    fn ke_scalable(ctx: &ModelContext) -> Box<dyn TurbulenceModel> {
+    fn ke_scalable(ctx: &ModelContext) -> TurbulenceModel {
         let mut m = KEpsilonModel::new(&ke_ctx(ctx)).unwrap();
         m.m.wall_function = WallFunction::Scalable;
-        Box::new(m)
+        TurbulenceModel::KEpsilon(Box::new(m))
     }
-    fn ke_rough(ctx: &ModelContext) -> Box<dyn TurbulenceModel> {
+    fn ke_rough(ctx: &ModelContext) -> TurbulenceModel {
         let mut m = KEpsilonModel::new(&ke_ctx(ctx)).unwrap();
-        m.m.roughness = rcfd_turb::wall::Roughness::new(2.0e-2, m.m.wc.kappa, m.m.wc.e);
-        Box::new(m)
+        m.m.roughness = rcfd_fv::turb::wall::Roughness::new(2.0e-2, m.m.wc.kappa, m.m.wc.e);
+        TurbulenceModel::KEpsilon(Box::new(m))
     }
-    fn sst_with(ctx: &ModelContext, bsl: bool, low_re: bool, ks: f64) -> Box<dyn TurbulenceModel> {
+    fn sst_with(ctx: &ModelContext, bsl: bool, low_re: bool, ks: f64) -> TurbulenceModel {
         let mut ctx = ctx.clone();
         ctx.k0 = 1.0; // values of the SST case file (k_initial, omega_initial)
         ctx.omega0 = 39.5;
@@ -187,12 +187,12 @@ fn c5_tree_run_equals_library_run() {
             m.m.set_wall_mode(SstWallMode::LowRe).unwrap();
         }
         if ks > 0.0 {
-            m.m.roughness = rcfd_turb::wall::Roughness::new(ks, m.m.law.kappa, m.m.law.e);
+            m.m.roughness = rcfd_fv::turb::wall::Roughness::new(ks, m.m.law.kappa, m.m.law.e);
         }
-        Box::new(m)
+        TurbulenceModel::KOmegaSst(Box::new(m))
     }
-    fn ke_plain(ctx: &ModelContext) -> Box<dyn TurbulenceModel> {
-        Box::new(KEpsilonModel::new(&ke_ctx(ctx)).unwrap())
+    fn ke_plain(ctx: &ModelContext) -> TurbulenceModel {
+        TurbulenceModel::KEpsilon(Box::new(KEpsilonModel::new(&ke_ctx(ctx)).unwrap()))
     }
     {
         let key = library_run_key("c5_ke_plain", ke_plain);
@@ -286,15 +286,15 @@ fn c5b_enhanced_and_explicit_roughness_constant() {
         c.eps0 = 0.36;
         c
     }
-    fn ke_enhanced(ctx: &ModelContext) -> Box<dyn TurbulenceModel> {
+    fn ke_enhanced(ctx: &ModelContext) -> TurbulenceModel {
         let mut m = KEpsilonModel::new(&ke_ctx(ctx)).unwrap();
         m.m.wall_function = WallFunction::Enhanced;
-        Box::new(m)
+        TurbulenceModel::KEpsilon(Box::new(m))
     }
-    fn ke_rough_cs(ctx: &ModelContext) -> Box<dyn TurbulenceModel> {
+    fn ke_rough_cs(ctx: &ModelContext) -> TurbulenceModel {
         let mut m = KEpsilonModel::new(&ke_ctx(ctx)).unwrap();
-        m.m.roughness = rcfd_turb::wall::Roughness { ks: 2.0e-2, cs: 0.5 };
-        Box::new(m)
+        m.m.roughness = rcfd_fv::turb::wall::Roughness { ks: 2.0e-2, cs: 0.5 };
+        TurbulenceModel::KEpsilon(Box::new(m))
     }
     let k1 = library_run_key("c5b_ke_enhanced", ke_enhanced);
     let k2 = library_run_key("c5b_ke_rough_cs", ke_rough_cs);

@@ -9,7 +9,7 @@ Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lea
 came out partial. It answers the brief `docs/adr/briefs/f1153-canvas-panels-quiet-slots.md`
 ([the brief](briefs/f1153-canvas-panels-quiet-slots.md)) and ADR 1058's questions Q5 and Q6, both option (a), taken on
 the maintainer's standing instruction of 2026-11-26 (go with the recommended option always), and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6, and G3, G17 and G22 of
+`docs/process/agent-rules.md` (the rules), version 6, and G3, G17 and G22 of
 `docs/studio-guardrails.md` ([the guardrails](../studio-guardrails.md)). Branch `f1153-canvas-panels-quiet-slots`; base
 `e2ec9595` (`e2ec9595c`, the head of ADR 1058's work), the base of every comparison of the files this work changes.
 Scratch folder `E:/projects/cfd/w49i-work/f1153-canvas-panels-quiet-slots-scratch` (`r2/` for this work).

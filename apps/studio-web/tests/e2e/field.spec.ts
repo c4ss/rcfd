@@ -1,24 +1,6 @@
-// The field viewport in the packaged Studio (F-808; guardrails G3, G8, G10, G13, G21), on stores made afresh by the Rust
-// example `f447_bench gen` (the tiny box of 120 cells and the 1e5-cell box of ADR 0350), read by route R2 through the
+// The field viewport in the packaged Studio, on stores made afresh by the Rust
+// example `f447_bench gen`, read by route R2 through the
 // data door, at #/dev/field:
-//
-// - drawn by three.js WebGPURenderer, the back end named on screen (WebGL 2 only where this window has no WebGPU, or when
-//   the view asks for it); no Content Security Policy violation and no console error;
-// - G3, pixels: screenshots of the canvas read back in Node; at a grid of points inside flat triangles, the pixel is
-//   exactly the table colour of the stored value of the cell under it (the value from the Rust reader's reference
-//   bytes, the cell from the hover readout), within rcfd-render's colour of that value by the stated tolerance; the
-//   viewport ground is exactly its token colour (the read-back path converts no colour). Both back ends.
-// - G3, values: every corner of every surface triangle of both stores gets the table colour of its stored value, within
-//   the stated tolerance of rcfd-render's colour; the legend bar's pixels are the table;
-// - the hover readout equals the stored value (bit for bit, and its shortest text);
-// - the mesh grid toggle (keyboard), reset view (pointer and keyboard), keyboard orbit with the readout at the centre;
-// - ADR 0801 Addendum 22, the camera (Unity's scene view), read through the canvas's data-camera-* attributes: the right
-//   button looks about the eye and flies with W A S D, the middle button pans, Alt and the left button orbit about the
-//   point under the cursor, the wheel dollies toward it, a double-click sets the pivot there, F frames, O turns face on
-//   (zoom and centre kept), Home resets; the plain left button moves nothing (it is the readout's);
-// - screenshots at 1440 x 900 in test-results-visual/f808/ for the maintainer's view-and-report.
-//
-// Needs `f447_bench` (tests/support/f447.ts); without it these tests are skipped and say why. Nothing is timed here.
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
@@ -80,9 +62,9 @@ test.beforeAll(async () => {
     const values = new Float32Array(ref.buffer.slice(ref.byteOffset, ref.byteOffset + ref.byteLength));
     // the surface as the page gets it (data.surface's triangulation, read by R2)
     const s = await page.evaluate(async (p) => {
-      const r = await window.studioData.surface({ route: 'local', path: p });
+      const r = await window.studio.request('data.surface', { store: { route: 'local', path: p } });
       if (!r.ok) throw new Error(r.error.message);
-      return { cells: [...r.result.cells], triangles: [...r.result.triangles], points: [...r.result.points] };
+      return { cells: [...new Uint32Array(r.result.cells)], triangles: [...new Uint32Array(r.result.triangles)], points: [...new Float32Array(r.result.points)] };
     }, store);
     const cells = new Uint32Array(s.cells);
     let lo = Infinity;
@@ -290,7 +272,7 @@ test('the mesh grid: a keyboard toggle; its lines are the boundary faces’ edge
   expect(await frameDiff(off, before)).toBe(0);
 });
 
-/** ADR 0801 Addendum 22: the camera's state, from the canvas's data attributes. */
+/** The camera's state, from the canvas's data attributes. */
 interface Cam {
   mode: string;
   eye: number[];
@@ -536,7 +518,7 @@ test('Q-A22-2: Alt used for an orbit drag does not open the menu bar when let go
   // Alt shows the bar and gives it the keyboard; Escape gives the keyboard back and hides it again (hiding it through
   // the window alone leaves the keyboard in the bar)
   const dismiss = async () => {
-    await send([{ type: 'rawKeyDown', keyCode: 'Escape' } as unknown as Input, { type: 'keyUp', keyCode: 'Escape' } as Input]);
+    await send([{ type: 'rawKeyDown', keyCode: 'Escape' } as unknown as Input, { type: 'keyUp', keyCode: 'Escape' }]);
     await expect.poll(menu).toBe(false);
   };
   const canvas = page.locator('.fv-frame canvas');
@@ -558,10 +540,10 @@ test('Q-A22-2: Alt used for an orbit drag does not open the menu bar when let go
     const held = ['alt', 'leftButtonDown'] as Input['modifiers'];
     await send([
       altDown,
-      { type: 'mouseMove', x, y, modifiers: ['alt'] } as Input,
-      { type: 'mouseDown', x, y, button: 'left', clickCount: 1, modifiers: ['alt'] } as Input,
+      { type: 'mouseMove', x, y, modifiers: ['alt'] },
+      { type: 'mouseDown', x, y, button: 'left', clickCount: 1, modifiers: ['alt'] },
       ...[1, 2, 3, 4].map((k) => ({ type: 'mouseMove', x: x + 15 * k, y: y + 5 * k, button: 'left', modifiers: held }) as Input),
-      { type: 'mouseUp', x: x + 60, y: y + 20, button: 'left', clickCount: 1, modifiers: ['alt'] } as Input,
+      { type: 'mouseUp', x: x + 60, y: y + 20, button: 'left', clickCount: 1, modifiers: ['alt'] },
       altUp,
     ]);
     await expect(canvas).toHaveAttribute('data-camera-alt-swallowed', after);

@@ -1,24 +1,24 @@
-//! Reduced parts as superelements in an ordinary model (ADR 0536, F-553).
+//! Reduced parts as superelements in an ordinary model.
 //!
-//! A [`ReducedPart`] of ADR 0469 is attached to a host [`SolidModel`] at its interface nodes: each boundary unknown is the
-//! unknown of the host node at the same position (within [`MATCH_TOLERANCE`] of the host's largest extent) and of the same
-//! component, which must be an independent unknown of the host transformation `x = T q` (ADR 0296). The unknowns of the
-//! combined model are `z = (q, eta_1, eta_2, ..)`: the host's independent unknowns, then the generalised coordinates of each
-//! part (its modal and residual-vector coordinates, in its reduced order). With the selection `r_p = S_p z`, `K = K_q (+) sum
-//! S_p^T K_r S_p`, `M` alike, `f = f_q (+) sum S_p^T f_r`: the energies of the host and of the parts added (the direct
-//! stiffness method on the projected part).
+//! A [`ReducedPart`] is attached to a host [`SolidModel`] at its interface nodes: each boundary unknown is the unknown
+//! of the host node at the same position (within [`MATCH_TOLERANCE`] of the host's largest extent) and of the same
+//! component, which must be an independent unknown of the host transformation `x = T q`. The unknowns of the combined
+//! model are `z = (q, eta_1, eta_2,..)`: the host's independent unknowns, then the generalised coordinates of each part
+//! (its modal and residual-vector coordinates, in its reduced order). With the selection `r_p = S_p z`, `K = K_q (+)
+//! sum S_p^T K_r S_p`, `M` alike, `f = f_q (+) sum S_p^T f_r`: the energies of the host and of the parts added (the
+//! direct stiffness method on the projected part).
 //!
-//! Statics: `K z = f` (envelope `L D L^T`); the part's interior by the exact static recovery of ADR 0469. Modal analysis:
-//! the lowest pairs of `(K, M)` by the subspace iteration. Harmonic: `(K + i D - omega^2 M) X = F` with the hysteretic
-//! damping `D = eta_h K_q (+) sum eta_p S_p^T K_r S_p` (one loss factor for the host, one per part). Rotations of beam and
-//! shell interface nodes are joined like any other component; a part component that the host node lacks is refused.
+//! Statics: `K z = f` (envelope `L D L^T`); the part's interior by the exact static recovery. Modal analysis: the
+//! lowest pairs of `(K, M)` by the subspace iteration. Harmonic: `(K + i D - omega^2 M) X = F` with the hysteretic
+//! damping `D = eta_h K_q (+) sum eta_p S_p^T K_r S_p` (one loss factor for the host, one per part). Rotations of beam
+//! and shell interface nodes are joined like any other component; a part component that the host node lacks is refused.
 
 use super::{check_model, invalid, ReducedPart, MATCH_TOLERANCE};
 use crate::assemble::stiffness_with_materials;
 use crate::error::{FemError, Result};
 use crate::harmonic::HarmonicLoad;
 use crate::loads::nodal_load_vector;
-use crate::mass::consistent_with;
+use crate::mass::consistent;
 use crate::modal::ModalOptions;
 use crate::model::SolidModel;
 use crate::mpc::{add_supports, transformation, Transformation};
@@ -35,7 +35,7 @@ struct Attached {
     map: Vec<usize>,
 }
 
-/// A host model with reduced parts attached at its nodes (ADR 0536).
+/// A host model with reduced parts attached at its nodes.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SuperelementModel {
     host: SolidModel,
@@ -161,8 +161,8 @@ fn finite_nonneg(key: &'static str, v: f64) -> Result<()> {
 }
 
 impl SuperelementModel {
-    /// A host without parts. The host is checked as a part is (ADR 0469): valid, supported, no cyclic constraint, zero
-    /// constraint values only.
+    /// A host without parts. The host is checked as a part is: valid, supported, no cyclic constraint, zero constraint
+    /// values only.
     pub fn new(host: SolidModel) -> Result<SuperelementModel> {
         check_model(&host)?;
         let tr = transformation(&host, &[])?;
@@ -300,6 +300,7 @@ impl SuperelementModel {
                     .sum::<usize>()
         })
     }
+
     /// The combined index of every reduced unknown of part `p`.
     pub fn part_map(&self, p: usize) -> &[usize] {
         &self.parts[p].map
@@ -309,7 +310,7 @@ impl SuperelementModel {
     fn host_matrices(&self, threads: Option<usize>) -> Result<(CsrMatrix, CsrMatrix, Vec<f64>)> {
         let mut k = stiffness_with_materials(&self.host, threads)?;
         add_supports(&mut k, &self.host)?;
-        let m = consistent_with(&self.host, threads)?;
+        let m = consistent(&self.host, threads)?;
         let mut f = nodal_load_vector(&self.host, &[])?;
         f.resize(self.tr.n_unknowns(), 0.0);
         let (kq, fq) = self.tr.reduce(&k, &f)?;
@@ -363,7 +364,7 @@ impl SuperelementModel {
         f
     }
 
-    /// The combined `K`, `M` and `f` (ADR 0536).
+    /// The combined `K`, `M` and `f`.
     pub fn matrices(&self, threads: Option<usize>) -> Result<SuperMatrices> {
         let (kq, mq, fq) = self.host_matrices(threads)?;
         Ok(SuperMatrices {
@@ -462,8 +463,8 @@ impl SuperelementModel {
         self.parts[p].map.iter().map(|&i| z[i]).collect()
     }
 
-    /// The static recovery of part `p` (its model `part_model`) from a static solution `z`: `u_i = Psi u_b + K_ii^{-1} f_i`
-    /// (ADR 0469), the mesh displacements of the part.
+    /// The static recovery of part `p` (its model `part_model`) from a static solution `z`: `u_i = Psi u_b + K_ii^{-1}
+    /// f_i`, the mesh displacements of the part.
     pub fn recover_part_static(&self, p: usize, part_model: &SolidModel, z: &[f64]) -> Result<Vec<f64>> {
         let c = self.part_coordinates(p, z);
         let part = &self.parts[p].part;

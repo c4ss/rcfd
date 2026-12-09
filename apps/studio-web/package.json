@@ -11,6 +11,8 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.test.json",
+    "lint:install": "npm ci --prefix lint --no-audit --no-fund",
+    "lint": "node lint/node_modules/eslint/bin/eslint.js src",
     "build": "npm run fonts:export && npm run typecheck && vite build && tsc -p tsconfig.node.json",
     "package:dir": "node scripts/package-dir.mjs",
     "package:installers": "node scripts/package-installers.mjs",

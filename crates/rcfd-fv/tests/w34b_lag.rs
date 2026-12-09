@@ -167,16 +167,13 @@ fn setup(
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
     match mesh {
         Mesh::Uniform => {
-            u.set_bc(&geom, "lid", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))
-                .unwrap();
-            u.set_bc(&geom, "walls", Box::new(FixedValue::vector([0.0; 3])))
-                .unwrap();
+            u.set_bc(&geom, "lid", FixedValue::vector([1.0, 0.0, 0.0])).unwrap();
+            u.set_bc(&geom, "walls", FixedValue::vector([0.0; 3])).unwrap();
         }
         Mesh::Graded => {
-            u.set_bc(&geom, lid, Box::new(FixedValue::vector([1.0, 0.0, 0.0])))
-                .unwrap();
+            u.set_bc(&geom, lid, FixedValue::vector([1.0, 0.0, 0.0])).unwrap();
             for w in ["xmin", "xmax", "ymin"] {
-                u.set_bc(&geom, w, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+                u.set_bc(&geom, w, FixedValue::vector([0.0; 3])).unwrap();
             }
         }
     }

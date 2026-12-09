@@ -8,7 +8,7 @@ end; nothing above them is changed after a run.
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f594-supernodal-in-solves-unamended.md`
 ([the brief](briefs/f594-supernodal-in-solves-unamended.md)) and follows `docs/process/agent-rules.md`
-([the rules](../process/agent-rules.md)), version 6. Branch `f594-supernodal-in-solves-unamended`, at the brief's commit
+(the rules), version 6. Branch `f594-supernodal-in-solves-unamended`, at the brief's commit
 58e66d1c (an ancestor of `origin/main` f8852c91 when this was written, which adds no file under `crates/`). Scratch folder
 `E:/projects/cfd/w49i-work/f594-supernodal-in-solves-unamended-scratch`. This is a further registration of roadmap item
 F-594; its parent is
@@ -56,7 +56,7 @@ mutation sites on main: `factor_by` in `crates/rcfd-linalg/src/eigen.rs` (lines 
 the factor choice (line 1068) and in `crates/rcfd-fem/src/mpc.rs` the transformation path's supernodal arm (line 1492); ADR
 0509's mutation script `w49i-work/f594-scratch/mutate.py` and heavy script `w49i-work/f594-scratch/heavy.ps1` (for the
 texts of the mutations and the memory poll; both read, not run); the classes of
-[the tolerance table](../process/tolerances.md); the check of registrations in `scripts/process_report.py` (`sec_r`); the
+the tolerance table; the check of registrations in `scripts/process_report.py` (`sec_r`); the
 list of committed `*.mutation.patch` files under `crates/` (none for the three test files above); the roadmap entry of
 F-594 (by a script).
 

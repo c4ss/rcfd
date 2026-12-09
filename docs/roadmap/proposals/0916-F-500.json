@@ -1,8 +1,0 @@
-{
-  "form": 1,
-  "adr": "0916",
-  "item": "F-500",
-  "base": "47f21af0148115e3def0dedbd00fa9a081b6c2ea",
-  "status": "done",
-  "note": "ADR 0916, 2026-11-30, done: ADR 0905's checks run again on main with ADR 0914's rows from the start, no amendment and no change of library or test; sector frequencies equal the full rotor's within 8.79e-14 (limit 1e-8), the rest bits of modal_analysis_harmonic on the clamped and the free sector, the pair family k = 1 loses stiffness with count 2 and the full rotor's count 3 equals the sum, track assurance 0.9999999 and 0.9999789 (limit 0.9), 463 crossings within 6.73e-8, baseline_hashes pass; all seven mutations of ADR 0407 caught."
-}

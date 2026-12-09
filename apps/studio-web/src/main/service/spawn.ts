@@ -1,12 +1,12 @@
-// Starting `rcfd serve` for the Studio, and finding it again after the Studio restarts (docs/studio-guardrails.md G7).
+// Starting `rcfd serve` for the Studio, and finding it again after the Studio restarts.
 //
-// The service is started detached, on loopback with an ephemeral port (`--addr 127.0.0.1:0`, G10), with its output
+// The service is started detached, on loopback with an ephemeral port, with its output
 // going to a log file rather than a pipe: a pipe would break when the Studio exits, and the service must be able to
 // outlive the Studio when it holds sessions. The address it prints ("rcfd service listening on <addr>") is read from
 // that file. `service.json` in the state directory records the address and process id, so that the next start of the
 // Studio attaches to the same service instead of starting a second one.
 //
-// Session journals (F-828 E-828c, ADR 0735 decision D1): the service is started with `--journal-dir <state dir>/journals`,
+// Session journals: the service is started with `--journal-dir <state dir>/journals`,
 // so the engine keeps each session's journal (`<session>-<created>.journal.json`) that `rcfd run --journal` runs. The
 // Studio writes no journal file itself (D-L1). With a sandbox root (`--root`) that does not hold the state directory the
 // flag is left out, since the service would refuse a journal folder outside its sandbox; journal.get then has no file.
@@ -16,6 +16,8 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { closeSync, openSync } from 'node:fs';
 import { mkdir, open, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { obj, str } from '../../shared/json.js';
+import { errorCode } from '../errors.js';
 
 /** The line `rcfd serve` prints once it listens (crates/rcfd-cli, cmd_serve). */
 const LISTENING = /rcfd service listening on (\S+)/;
@@ -28,7 +30,7 @@ export interface StartedService {
   readonly log: string;
 }
 
-export interface ServiceRecord {
+interface ServiceRecord {
   readonly host: string;
   readonly port: number;
   readonly pid: number;
@@ -40,7 +42,7 @@ export interface ServiceRecord {
 export function parseListening(text: string): { host: string; port: number } | null {
   const m = LISTENING.exec(text);
   if (!m) return null;
-  const addr = m[1]!;
+  const [, addr = ''] = m;
   const i = addr.lastIndexOf(':');
   if (i < 0) return null;
   const port = Number(addr.slice(i + 1));
@@ -66,7 +68,7 @@ export function processAlive(pid: number): boolean {
     return true;
   } catch (e) {
     // EPERM: it exists but belongs to someone else
-    return (e as NodeJS.ErrnoException).code === 'EPERM';
+    return errorCode(e) === 'EPERM';
   }
 }
 
@@ -74,9 +76,9 @@ const recordFile = (stateDir: string) => path.join(stateDir, 'service.json');
 
 export async function readRecord(stateDir: string): Promise<ServiceRecord | null> {
   try {
-    const r = JSON.parse(await readFile(recordFile(stateDir), 'utf8')) as Partial<ServiceRecord>;
-    if (typeof r.host !== 'string' || typeof r.port !== 'number' || typeof r.pid !== 'number' || typeof r.rcfd !== 'string') return null;
-    return { host: r.host, port: r.port, pid: r.pid, rcfd: r.rcfd, startedAt: String(r.startedAt ?? '') };
+    const { host, port, pid, rcfd, startedAt } = obj(JSON.parse(await readFile(recordFile(stateDir), 'utf8')));
+    if (typeof host !== 'string' || typeof port !== 'number' || typeof pid !== 'number' || typeof rcfd !== 'string') return null;
+    return { host, port, pid, rcfd, startedAt: str(startedAt) };
   } catch {
     return null;
   }
@@ -92,7 +94,7 @@ export async function removeRecord(stateDir: string): Promise<void> {
 }
 
 /**
- * What the starter of a process is told while it starts (F-892, ADR 0789). The Studio's quit must never leave a service
+ * What the starter of a process is told while it starts. The Studio's quit must never leave a service
  * that is being started: between "the quit has begun" and "the child is known" there is no await.
  */
 export interface StartHooks {
@@ -103,7 +105,7 @@ export interface StartHooks {
 }
 
 /** The message of a start that `cancelled` stopped before the spawn. */
-export const START_CANCELLED = 'the start was cancelled before the service was spawned';
+const START_CANCELLED = 'the start was cancelled before the service was spawned';
 
 /**
  * Starts `<rcfd> serve --addr 127.0.0.1:0 --ui [--root <root>] [--journal-dir <dir>]` (the dir of `journalDirFor`)
@@ -111,7 +113,7 @@ export const START_CANCELLED = 'the start was cancelled before the service was s
  * prints no address within `timeoutMs`.
  */
 export function startService(rcfd: string, root: string | null, stateDir: string, timeoutMs = 20_000, hooks: StartHooks = {}): Promise<StartedService> {
-  // ADR 0730 P4: --ui switches on the engine's UI metadata and help (settings.schema {ui: true}, help.*)
+  // --ui switches on the engine's UI metadata and help (settings.schema {ui: true}, help.*)
   const journals = journalDirFor(stateDir, root);
   const args = ['serve', '--addr', '127.0.0.1:0', '--ui', ...(root ? ['--root', root] : []), ...(journals ? ['--journal-dir', journals] : [])];
   return startProcess(rcfd, args, stateDir, timeoutMs, hooks);
@@ -141,15 +143,15 @@ export async function startProcess(file: string, args: readonly string[], stateD
     child.once('error', (e) => resolve(`cannot start ${file}: ${e.message}`));
     child.once('exit', (code, signal) => resolve(`${file} serve ended (${signal ?? `exit code ${code}`}) before it listened`));
   });
-  let ended: string | null = null;
-  void exited.then((r) => (ended = r));
+  const ended: { reason: string | null } = { reason: null };
+  void exited.then((r) => (ended.reason = r));
   hooks.onSpawned?.(child);
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     const text = await readFrom(log, from);
     const addr = parseListening(text);
     if (addr && child.pid !== undefined) return { child, pid: child.pid, host: addr.host, port: addr.port, log };
-    if (ended !== null) throw new Error(`${ended}${tail(text)}`);
+    if (ended.reason !== null) throw new Error(`${ended.reason}${tail(text)}`);
     if (Date.now() > deadline) {
       child.kill();
       throw new Error(`${file} serve printed no address within ${timeoutMs} ms${tail(text)}`);

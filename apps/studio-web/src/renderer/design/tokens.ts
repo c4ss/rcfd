@@ -1,4 +1,4 @@
-// The design tokens of rcfd Studio: the one source of the values in DESIGN.md (and its sidecar .impeccable/design.json)
+// The design tokens of rcfd Studio: the one source of the values in DESIGN.md
 // that the renderer uses. tokens.css is generated from this file (npm run tokens:css) and tests/unit/tokens.spec.ts
 // fails when the two disagree, or when a value here drifts from DESIGN.md.
 //
@@ -82,7 +82,7 @@ export const role = {
   'state-converged': 'meadow-deep',
   'state-finished': 'ink',
   'state-failed': 'fail',
-  // Run band fills (F-810 draws the bands; the fills are named here so the job stays in one place)
+  // Run band fills
   'band-iterating': 'sky',
   'band-converged': 'meadow',
   'band-live': 'orange',
@@ -109,7 +109,7 @@ export const tint = {
   'popover-shadow': { color: 'ink', alpha: 0.18 },
 } as const satisfies Record<string, { color: PaletteName; alpha: number }>;
 
-// ---- themes (F-818) ------------------------------------------------------------------------------------------------
+// ---- themes ------------------------------------------------------------------------------------------------
 //
 // A theme is a value for every colour of the palette (and, where a translucent tint would turn into its opposite, for
 // that tint). The roles above stay the same in every theme, so each job keeps its one colour (the Colour Has a Job
@@ -177,13 +177,13 @@ export const themes: Readonly<Record<ThemeName, Readonly<Record<PaletteName, str
  * Tints that a theme sets differently. In dark, the popover lift tinted from ink would be a light glow, so its shadow
  * is tinted from the (dark) ground instead; the popover keeps its 1px ink edge.
  */
-export const themeTint: Readonly<Record<ThemeName, Partial<Record<keyof typeof tint, { color: PaletteName; alpha: number }>>>> = {
+const themeTint: Readonly<Record<ThemeName, Partial<Record<keyof typeof tint, { color: PaletteName; alpha: number }>>>> = {
   light: {},
   dark: { 'popover-shadow': { color: 'white', alpha: 0.6 } },
   contrast: {},
 };
 
-/** The CSS color-scheme of each theme (native scrollbars and form parts); light sets none, as before F-818. */
+/** The CSS color-scheme of each theme (native scrollbars and form parts); light sets none, as before. */
 export const themeColorScheme: Readonly<Record<ThemeName, 'light' | 'dark' | null>> = { light: null, dark: 'dark', contrast: 'light' };
 
 export const font = {
@@ -191,7 +191,7 @@ export const font = {
   weights: { regular: 400, medium: 500, bold: 700 },
 } as const;
 
-export interface TypeStyle {
+interface TypeStyle {
   readonly size: number;
   readonly weight: number;
   readonly lineHeight?: number;
@@ -209,8 +209,6 @@ export const typeRamp = {
   label: { size: 11, weight: 500, tnum: true },
   'chart-micro': { size: 10, weight: 500, tnum: true },
 } as const satisfies Record<string, TypeStyle>;
-
-export type TypeName = keyof typeof typeRamp;
 
 /** Spacing (frontmatter `spacing`), px. */
 export const space = { hair: 2, xs: 4, sm: 6, md: 8, lg: 12, xl: 16, xxl: 24 } as const;
@@ -256,7 +254,7 @@ export const line = {
 export const focus = { width: 2, offset: 1, inset: -2, 'inset-project-tab': -3 } as const;
 
 /** Fade (the Fade by Colour Rule): a faded pictogram is half-filled, its opacity halved; faded text turns ink-2. */
-export const fade = { pictogram: 0.5 } as const;
+const fade = { pictogram: 0.5 } as const;
 
 /** Shadows (design.json `shadows`): the popover lift only (the Flat Field Rule). */
 export const shadow = { popover: { x: 0, y: 6, blur: 18, tint: 'popover-shadow' } } as const;
@@ -301,7 +299,7 @@ export function cssCustomProperties(): Array<readonly [string, string]> {
   for (const [k, v] of Object.entries(tint)) out.push([`--tint-${k}`, rgba(palette[v.color], v.alpha)]);
   out.push(['--font-family', font.family]);
   for (const [k, v] of Object.entries(font.weights)) out.push([`--font-weight-${k}`, String(v)]);
-  for (const [k, v] of Object.entries(typeRamp) as Array<[string, TypeStyle]>) {
+  for (const [k, v] of Object.entries<TypeStyle>(typeRamp)) {
     out.push([`--type-${k}-size`, px(v.size)]);
     out.push([`--type-${k}-weight`, String(v.weight)]);
     if (v.lineHeight !== undefined) out.push([`--type-${k}-line-height`, String(v.lineHeight)]);
@@ -336,6 +334,11 @@ export function cssCustomProperties(): Array<readonly [string, string]> {
   return out;
 }
 
+/** The keys of a record whose keys are known (Object.keys types them as plain strings). */
+function keysOf<K extends string>(o: Readonly<Record<K, unknown>>): K[] {
+  return Object.keys(o).filter((k): k is K => k in o);
+}
+
 /**
  * The custom properties a theme other than light sets over the `:root` block: its palette colours and the tints made
  * from them (roles refer to the palette by var(), so they follow), and its color-scheme.
@@ -343,9 +346,9 @@ export function cssCustomProperties(): Array<readonly [string, string]> {
 export function themeCustomProperties(name: ThemeName): Array<readonly [string, string]> {
   const p = themes[name];
   const out: Array<readonly [string, string]> = [];
-  for (const k of Object.keys(palette) as PaletteName[]) out.push([`--color-${k}`, p[k]]);
-  for (const [k, v] of Object.entries(tint) as Array<[keyof typeof tint, { color: PaletteName; alpha: number }]>) {
-    const t = themeTint[name][k] ?? v;
+  for (const k of keysOf(palette)) out.push([`--color-${k}`, p[k]]);
+  for (const k of keysOf(tint)) {
+    const t = themeTint[name][k] ?? tint[k];
     out.push([`--tint-${k}`, rgba(p[t.color], t.alpha)]);
   }
   return out;
@@ -359,7 +362,7 @@ export function tokensCssText(): string {
   ];
   const body = cssCustomProperties().map(([k, v]) => `  ${k}: ${v};`);
   const out = [...head, ':root {', ...body, '}', ''];
-  // F-818: the other themes, chosen by <html data-theme> (src/renderer/theme/theme.ts). Light is the :root block
+  // The other themes, chosen by <html data-theme> (src/renderer/theme/theme.ts). Light is the:root block
   // above and adds nothing. Before the page's script sets data-theme, a dark system (the main process sets
   // nativeTheme.themeSource from the setting) already gets the dark values, so a dark start never shows the light ground.
   const block = (name: ThemeName, indent: string): string[] => {
@@ -371,10 +374,10 @@ export function tokensCssText(): string {
   };
   for (const name of THEME_NAMES) {
     if (name === 'light') continue;
-    out.push(`/* F-818: the ${name} theme (proposed, docs/design-themes-proposal.md). */`);
+    out.push(`/* The ${name} theme (proposed, docs/design-themes-proposal.md). */`);
     out.push(`:root[data-theme='${name}'] {`, ...block(name, '  '), '}', '');
   }
-  out.push('/* F-818: a dark system before data-theme is set. */');
+  out.push('/*: a dark system before data-theme is set. */');
   out.push('@media (prefers-color-scheme: dark) {', "  :root:not([data-theme]) {", ...block('dark', '    '), '  }', '}', '');
   return out.join('\n');
 }

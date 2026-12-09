@@ -15,6 +15,7 @@ use rcfd_api::sim::Simulation;
 use rcfd_core::vec3;
 use rcfd_fv::convection::ConvScheme;
 use rcfd_fv::ddt::TimeScheme;
+use rcfd_fv::pimple::{Algorithm, ConsistentCorrectors, PressureCorrector};
 use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
 use rcfd_fv::pressure::{boundary_values, pressure_bc};
 use rcfd_fv::{FixedValue, Freestream, FvGeometry, ScalarField, VectorField};
@@ -36,7 +37,7 @@ fn parse(text: &str) -> Case {
 
 fn with(mut case: Case, overrides: &[(&str, Value)]) -> Case {
     for (k, v) in overrides {
-        case.tree.set(k, v.clone()).unwrap_or_else(|e| panic!("{k}: {e:?}"));
+        case.set(k, v.clone()).unwrap_or_else(|e| panic!("{k}: {e:?}"));
     }
     case
 }
@@ -54,9 +55,11 @@ fn bits(v: &[f64]) -> Vec<u64> {
 }
 
 fn option_c(s: &mut PimpleSettings) {
-    s.consistent_correctors = true;
-    s.consistent_periodic = true;
-    s.consistent_body_force = true;
+    s.corrector = PressureCorrector::Consistent(ConsistentCorrectors {
+        periodic: true,
+        body_force: true,
+        ..Default::default()
+    });
 }
 
 /// ADR 0154's harness replica (`w48t_cylinder_spokes.rs` `harness`, PISO with two correctors, no lag check), with the option C when
@@ -73,16 +76,15 @@ fn harness(case: &Case, consistent: bool) -> (PimpleSolver, f64) {
     let mut u = VectorField::from_fn("U", &geom, |_| [0.0; 3]);
     u.values = (0..n).map(|i| [ux[i], uy[i], 0.0]).collect();
     let uinf = [1.0, 0.0, 0.0];
-    u.set_bc(&geom, "cylinder", Box::new(FixedValue::vector([0.0; 3])))
-        .unwrap();
+    u.set_bc(&geom, "cylinder", FixedValue::vector([0.0; 3])).unwrap();
     u.set_bc(
         &geom,
         "farfield",
-        Box::new(Freestream {
+        Freestream {
             u_ref: uinf,
             value: uinf,
             fixed_on_inflow: true,
-        }),
+        },
     )
     .unwrap();
     let mut p = ScalarField::uniform("p", &geom, 0.0);
@@ -90,22 +92,21 @@ fn harness(case: &Case, consistent: bool) -> (PimpleSolver, f64) {
     p.set_bc(
         &geom,
         "farfield",
-        Box::new(Freestream {
+        Freestream {
             u_ref: uinf,
             value: [0.0; 3],
             fixed_on_inflow: false,
-        }),
+        },
     )
     .unwrap();
     let mut s = PimpleSettings::piso(0.01);
     s.convection = ConvScheme::LinearUpwind;
     s.n_correctors = 2;
-    (s.alpha_u, s.alpha_p) = (0.9, 1.0);
     s.amg_pressure = n > 2000;
     if consistent {
         option_c(&mut s);
     }
-    let dt = case.tree.get("solver.dt").unwrap().as_f64().unwrap();
+    let dt = case.tree().get("solver.dt").unwrap().as_f64().unwrap();
     (PimpleSolver::new(geom, u, p, s), dt)
 }
 
@@ -308,9 +309,9 @@ fn c3_the_default_of_the_key() {
     let off = cylinder(&[(KEY, json!(false))]);
     let on = cylinder(&[(KEY, json!(true))]);
     let (h0, h_off, h_on) = (
-        plain.tree.content_hash(),
-        off.tree.content_hash(),
-        on.tree.content_hash(),
+        plain.tree().content_hash(),
+        off.tree().content_hash(),
+        on.tree().content_hash(),
     );
     let (toml, js) = (plain.to_toml(), plain.to_json_string());
     println!(
@@ -484,36 +485,37 @@ fn by_setup() -> PimpleSolver {
         let blob = 0.1 * (-((c[0] - 2.0).powi(2) + (c[1] - 0.3).powi(2))).exp();
         [1.0, blob, 0.0]
     });
-    u.set_bc(&geom, "cylinder", Box::new(FixedValue::vector([0.0; 3])))
-        .unwrap();
+    u.set_bc(&geom, "cylinder", FixedValue::vector([0.0; 3])).unwrap();
     u.set_bc(
         &geom,
         "farfield",
-        Box::new(Freestream {
+        Freestream {
             u_ref: uinf,
             value: uinf,
             fixed_on_inflow: true,
-        }),
+        },
     )
     .unwrap();
     let mut p = ScalarField::uniform("p", &geom, 0.0);
     p.set_bc(
         &geom,
         "farfield",
-        Box::new(Freestream {
+        Freestream {
             u_ref: uinf,
             value: [0.0; 3],
             fixed_on_inflow: false,
-        }),
+        },
     )
     .unwrap();
     let mut st = PimpleSettings::piso(NU);
     st.time_scheme = TimeScheme::Bdf2;
     st.convection = ConvScheme::LinearUpwind;
-    st.n_outer = 2;
+    st.algorithm = Algorithm::Pimple {
+        n_outer: 2,
+        alpha_u: 0.9,
+        alpha_p: 0.9,
+    };
     st.amg_pressure = true;
-    st.alpha_u = 0.9;
-    st.alpha_p = 0.9;
     option_c(&mut st);
     PimpleSolver::new(geom, u, p, st)
 }

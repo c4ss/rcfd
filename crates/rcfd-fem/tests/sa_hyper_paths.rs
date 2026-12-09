@@ -3,6 +3,8 @@
 //! linearised material), RF1 to RF4 (refusals) and RC (the copies of the three records of D5) of the registration. Set-ups of
 //! ADR 0555 D7. Every aggregated value is required finite before it enters a maximum.
 
+mod common;
+use common::key_of;
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::damped::{damped_modes, DampedOptions};
@@ -86,13 +88,6 @@ fn rel(a: &[f64], b: &[f64]) -> f64 {
 
 fn rel_matrix(a: &Matrix6, b: &Matrix6) -> f64 {
     rel(&a.concat(), &b.concat())
-}
-
-fn key_of(e: &FemError) -> Option<&'static str> {
-    match e {
-        FemError::InvalidValue { key, .. } | FemError::FieldLength { key, .. } => Some(key),
-        _ => None,
-    }
 }
 
 fn refused_with<T>(r: rcfd_fem::Result<T>, key: &str, text: &str) -> (bool, String) {
@@ -274,7 +269,7 @@ fn run_f(model: &SolidModel, v0: &[f64], options: &NlTransientOptions, steps: u6
         de: 0.0,
     };
     for _ in 0..steps {
-        if let Err(e) = it.step() {
+        if let Err(e) = it.run(1).map(|r| r[0]) {
             r.error = Some(e.to_string());
             break;
         }
@@ -362,7 +357,7 @@ fn small_amplitude(e: HyperelasticEnergy, s: f64, damping: Option<Rayleigh>) -> 
     b.start(0.0, &vec![0.0; n], &v0).unwrap();
     let (mut du, mut ul) = (0.0, 0.0);
     for _ in 0..100 {
-        a.step().unwrap();
+        a.run(1).map(|r| r[0]).unwrap();
         b.step().unwrap();
         let (ua, ub) = (a.displacement().unwrap(), b.displacement().unwrap());
         worst(&mut du, diff_inf(&ua, &ub), "du");

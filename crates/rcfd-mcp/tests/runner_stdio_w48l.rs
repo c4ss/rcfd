@@ -10,7 +10,7 @@
 mod common;
 
 use common::{binaries, project};
-use rcfd_runner::client::Client;
+use rcfd_workspace::runner::client::Client;
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::PathBuf;
@@ -39,7 +39,7 @@ impl Drop for Stop {
         if let Ok(runs) = c.list() {
             for (_, st) in runs {
                 if let (Some(p), false) = (st.pid, st.state.is_terminal()) {
-                    rcfd_runner::sys::kill(p);
+                    rcfd_workspace::runner::sys::kill(p);
                 }
             }
         }
@@ -260,7 +260,7 @@ fn c2_mcp_stdout_reaches_eof_after_the_server_exits_known_miss_on_windows() {
     }
     assert!(lock, "C2: the runner did not stay alive");
     let st = client.wait(&run, Duration::from_secs(120)).unwrap();
-    assert_eq!(st.state, rcfd_runner::records::RunState::Finished, "{st:?}");
+    assert_eq!(st.state, rcfd_workspace::runner::records::RunState::Finished, "{st:?}");
 }
 
 /// Child entry point of the C2 control (does nothing without its environment). It starts the project's runner with this
@@ -272,7 +272,7 @@ fn c2_control_child_entry() {
     };
     let (dir, runner) = (PathBuf::from(dir), PathBuf::from(runner));
     let args = ["serve".to_string(), "--project".into(), dir.display().to_string()];
-    let (mut cmd, _) = rcfd_runner::sys::detached_command(&runner, &args);
+    let (mut cmd, _) = rcfd_workspace::runner::sys::detached_command(&runner, &args);
     let child = cmd.stdout(Stdio::inherit()).stderr(Stdio::inherit()).spawn().unwrap();
     let c = Client::new(&dir, &runner);
     let t0 = Instant::now();

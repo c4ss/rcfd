@@ -5,7 +5,7 @@ nothing was changed, built or run but reading and searching. Results go in adden
 changed afterwards. Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead.
 
 It answers the brief `docs/adr/briefs/f1002-start-run-golden.md` ([the file](briefs/f1002-start-run-golden.md)) and
-follows [docs/process/agent-rules.md](../process/agent-rules.md), version 5. Branch `f1002-start-run-golden` from
+follows docs/process/agent-rules.md, version 5. Branch `f1002-start-run-golden` from
 b7d5cdc6 (origin/main at the start of this work, also the merge base); scratch `w49i-work/f1002-start-run-golden-scratch`.
 The base of every diff below is b7d5cdc6.
 

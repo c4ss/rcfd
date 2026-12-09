@@ -48,7 +48,7 @@ jobs:
           toolchain: ${{ env.RUST_GATE_TOOLCHAIN }}
       # No build cache: what ships is built from an empty target folder, as the gate is.
       - name: engine (release)
-        run: cargo build --release --locked -p rcfd-cli -p rcfd-mcp -p rcfd-runner -p rcfd-workspace
+        run: cargo build --release --locked -p rcfd-cli -p rcfd-mcp -p rcfd-workspace
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: ${{ env.STUDIO_NODE_VERSION }}

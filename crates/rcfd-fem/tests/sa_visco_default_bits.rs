@@ -8,6 +8,8 @@
 //! this file run on the unchanged base 2e0e3213 (`f410-scratch/b0-base.log`) and written into `EXPECTED` before any library
 //! code of F-410.
 
+mod common;
+use common::{digest, digest_bytes, steel};
 use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10};
 use rcfd_fem::hex20::upgrade_to_hex20;
 use rcfd_fem::material::PointContext;
@@ -35,24 +37,6 @@ const EXPECTED: Option<[(&str, u64); 12]> = Some([
     ("modal cantilever", 0x4a1d_50ba_93f6_3357),
     ("J2 refusal solve_static", 0x6c52_fc78_1c39_0ecd),
 ]);
-
-/// FNV-1a 64 over the little-endian bytes of the bits of each value.
-fn digest(v: &[f64]) -> u64 {
-    digest_bytes(v.iter().flat_map(|x| x.to_bits().to_le_bytes()))
-}
-
-fn digest_bytes<I: IntoIterator<Item = u8>>(bytes: I) -> u64 {
-    let mut h: u64 = 0xCBF2_9CE4_8422_2325;
-    for b in bytes {
-        h ^= u64::from(b);
-        h = h.wrapping_mul(0x0000_0100_0000_01B3);
-    }
-    h
-}
-
-fn steel() -> Material {
-    Material::isotropic_elastic(2.0e11, 0.3, 7850.0, 0.0).unwrap()
-}
 
 fn j2() -> Material {
     Material::j2(steel(), 2.0e8, 2.0e9, 1.0e9).unwrap()
@@ -134,7 +118,7 @@ fn nl_run(model: &SolidModel, loads: &[LoadHistory], v0: &[f64], dt: f64, steps:
     it.start(0.0, &vec![0.0; n], v0).unwrap();
     let mut v = Vec::new();
     for _ in 0..steps {
-        it.step().unwrap();
+        it.run(1).map(|r| r[0]).unwrap();
         let s = it.state().unwrap();
         v.extend_from_slice(&s.u);
         v.extend_from_slice(&s.v);

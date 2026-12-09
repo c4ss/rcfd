@@ -253,7 +253,7 @@ fn journal_playback_and_stream_summary() {
         ],
     });
     let back = runctl::case_from_journal(&journal, std::path::Path::new("."), None).unwrap();
-    assert_eq!(back.tree.content_hash(), c.tree.content_hash());
+    assert_eq!(back.tree().content_hash(), c.tree().content_hash());
     let mut bad = journal.clone();
     bad["version"] = json!(2);
     assert!(runctl::case_from_journal(&bad, std::path::Path::new("."), None).is_err());

@@ -1,4 +1,4 @@
-//! Mixture-fraction approach for non-premixed combustion (roadmap F-129, ADR 0053 D5): unity-Lewis adiabatic mixing of two streams,
+//! Mixture-fraction approach for non-premixed combustion (roadmap F-129): unity-Lewis adiabatic mixing of two streams,
 //! equilibrium state tables over the mixture fraction `Z`, beta presumed PDF integration (exact for the piecewise-linear table
 //! interpolant), the Burke-Schumann closed form, the variance source terms, and the special functions they need.
 //!
@@ -203,6 +203,10 @@ fn check_grid(z: &[f64]) -> Result<(), MixError> {
 }
 
 /// Piecewise-linear interpolation of the table `(z, f)` at `x` (clamped at the ends).
+#[allow(
+    clippy::unwrap_used,
+    reason = "the table abscissae are finite; a NaN abscissa is a caller bug"
+)]
 pub fn interp(z: &[f64], f: &[f64], x: f64) -> f64 {
     let n = z.len();
     if x <= z[0] {
@@ -242,7 +246,7 @@ pub fn beta_params(zm: f64, v: f64) -> (f64, f64) {
 }
 
 /// Mean of the piecewise-linear interpolant of `(z, f)` under the beta PDF of mean `zm` and variance `v`, integrated exactly with the
-/// regularised incomplete beta function (ADR 0053 D5). `v = 0` (or `zm` at an end) is the table lookup; the maximum variance is the
+/// regularised incomplete beta function. `v = 0` (or `zm` at an end) is the table lookup; the maximum variance is the
 /// two-point limit `(1 - zm) f(z_0) + zm f(z_n)`.
 pub fn integrate_beta(z: &[f64], f: &[f64], zm: f64, v: f64) -> Result<f64, MixError> {
     check_grid(z)?;
@@ -440,7 +444,7 @@ fn enthalpy_of(mech: &Mechanism, n: &[f64], t: f64) -> f64 {
 
 /// HP equilibrium; the library routine first. Its temperature bracket starts at 250 K, where a nearly complete exothermic reaction
 /// (equilibrium constant above `e^100`) cannot be solved, so on failure the root is bracketed by stepping down from 6000 K and found by
-/// bisection on the TP equilibria (ADR 0053 addendum).
+/// bisection on the TP equilibria.
 fn hp_equilibrium(mech: &Mechanism, x0: &[f64], t0: f64, p: f64) -> Result<Equilibrium, MixError> {
     if let Ok(eq) = equilibrium(mech, x0, t0, p, Constraint::HP) {
         return Ok(eq);

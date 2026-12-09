@@ -20,9 +20,17 @@ use rcfd_fv::immersed::{ImmersedBody, ImmersedForcing, ImmersedSettings, SolidSh
 use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
 use rcfd_fv::simple::{Coupling, SimpleSettings, SimpleSolver};
 use rcfd_fv::{FixedValue, FvGeometry, Profile, ScalarField, VectorField, ZeroGradient};
-use rcfd_mesh::gen::{axis_coords, box_2d, box_2d_coords, expansion_for_end_cell, Grading};
+use rcfd_mesh::gen::{box_2d, box_2d_coords};
 use std::sync::Arc;
 use std::time::Instant;
+
+mod dfg_mesh;
+use dfg_mesh::dfg_family;
+
+mod common;
+use common::fnv;
+mod immersed_common;
+use immersed_common::*;
 
 /// Which forcing a run uses.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -61,82 +69,6 @@ fn build(
 // DFG channel (ADR 0218), copied from immersed_unsteady_force_f346.rs
 // ---------------------------------------------------------------------------------------------------------------------------
 
-const H: f64 = 0.41;
-const NU: f64 = 1e-3;
-const DIAM: f64 = 0.1;
-const CENTRE: Vec3 = [0.2, 0.2, 0.0];
-const DZ: f64 = 0.01;
-const K_DFG: f64 = 1e7;
-
-fn geo_end(n: usize, len: f64, h: f64) -> Vec<f64> {
-    let r = expansion_for_end_cell(n, len, h).unwrap();
-    axis_coords(n, len, Grading::Expansion(r)).unwrap()
-}
-
-fn geo_start(n: usize, len: f64, h: f64) -> Vec<f64> {
-    let r = expansion_for_end_cell(n, len, h).unwrap();
-    axis_coords(n, len, Grading::Expansion(1.0 / r)).unwrap()
-}
-
-fn uniform(a: f64, b: f64, n: usize, centre: f64) -> Vec<f64> {
-    let h = (b - a) / n as f64;
-    let i0 = ((centre - a) / h).round() as i64;
-    (0..=n).map(|i| centre + (i as i64 - i0) as f64 * h).collect()
-}
-
-fn join(parts: &[Vec<f64>], offsets: &[f64]) -> Vec<f64> {
-    let mut out: Vec<f64> = Vec::new();
-    for (p, &o) in parts.iter().zip(offsets) {
-        let start = usize::from(!out.is_empty());
-        out.extend(p[start..].iter().map(|x| x + o));
-    }
-    out
-}
-
-fn bisect(xs: &[f64]) -> Vec<f64> {
-    let mut out = vec![xs[0]];
-    for w in xs.windows(2) {
-        out.push(0.5 * (w[0] + w[1]));
-        out.push(w[1]);
-    }
-    out
-}
-
-/// ADR 0218 set-up: M1 coordinates, bisected `level - 1` times.
-fn dfg_family(level: usize) -> (Vec<f64>, Vec<f64>) {
-    let h = 0.005;
-    let mut xs = join(
-        &[
-            geo_end(10, 0.12, h),
-            uniform(0.12, 0.32, 40, 0.2),
-            geo_start(38, 1.88, h),
-        ],
-        &[0.0, 0.0, 0.32],
-    );
-    let mut ys = join(
-        &[
-            geo_end(10, 0.12, h),
-            uniform(0.12, 0.28, 32, 0.2),
-            geo_start(10, 0.13, h),
-        ],
-        &[0.0, 0.0, 0.28],
-    );
-    for _ in 1..level {
-        xs = bisect(&xs);
-        ys = bisect(&ys);
-    }
-    (xs, ys)
-}
-
-fn inflow_mean(um: f64, y1: f64, y2: f64) -> f64 {
-    let prim = |y: f64| H * y * y / 2.0 - y * y * y / 3.0;
-    4.0 * um / (H * H) * (prim(y2) - prim(y1)) / (y2 - y1)
-}
-
-fn inflow_point(um: f64, y: f64) -> f64 {
-    4.0 * um * y * (H - y) / (H * H)
-}
-
 fn dfg_body() -> ImmersedBody {
     ImmersedBody::fixed(
         "cylinder",
@@ -164,24 +96,14 @@ fn dfg_fields(xs: &[f64], ys: &[f64], um: f64) -> (Arc<FvGeometry>, VectorField,
             [inflow_mean(um, ys[j], ys[j + 1]), 0.0, 0.0]
         })
         .collect();
-    u.set_bc(&geom, "xmin", Box::new(FixedValue(Profile::PerFace(prof))))
-        .unwrap();
+    u.set_bc(&geom, "xmin", FixedValue(Profile::PerFace(prof))).unwrap();
     for w in ["ymin", "ymax"] {
-        u.set_bc(&geom, w, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, w, FixedValue::vector([0.0; 3])).unwrap();
     }
-    u.set_bc(&geom, "xmax", Box::new(ZeroGradient)).unwrap();
+    u.set_bc(&geom, "xmax", ZeroGradient).unwrap();
     let mut p = ScalarField::uniform("p", &geom, 0.0);
-    p.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(&geom, "xmax", FixedValue::scalar(0.0)).unwrap();
     (geom, u, p)
-}
-
-/// The start field of the 2D-2 runs of ADR 0218 and 0249: the inflow profile everywhere plus a transverse blob.
-fn two_d_two_start(geom: &FvGeometry, u: &mut VectorField, um: f64) {
-    let cc = geom.mesh.cell_centres();
-    for (c, x) in cc.iter().enumerate() {
-        let blob = 0.2 * (-((x[0] - 0.35).powi(2) + (x[1] - 0.2).powi(2)) / (0.05 * 0.05)).exp();
-        u.values[c] = [inflow_point(um, x[1]), blob, 0.0];
-    }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------
@@ -543,11 +465,6 @@ fn d1_to_d8_variants() {
 // Circular Couette (CC), the set-up of ADR 0218, copied from immersed_second_order_f309.rs
 // ---------------------------------------------------------------------------------------------------------------------------
 
-const CC_C: Vec3 = [1.2, 1.2, 0.0];
-const R1: f64 = 0.5;
-const R2: f64 = 1.0;
-const OMEGA: f64 = 1.0;
-
 fn cc_bodies() -> Vec<ImmersedBody> {
     let mut inner = ImmersedBody::fixed(
         "inner",
@@ -583,7 +500,7 @@ fn cc_fields_with(
     let geom = Arc::new(FvGeometry::new(Arc::new(box_2d(n, n, 2.4, 2.4, false, false).unwrap())).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
     for w in ["xmin", "xmax", "ymin", "ymax"] {
-        u.set_bc(&geom, w, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        u.set_bc(&geom, w, FixedValue::vector([0.0; 3])).unwrap();
     }
     let p = ScalarField::uniform("p", &geom, 0.0);
     let ib = build(&geom, &cc_bodies(), 1e8, 1.0, theta_min, forcing);
@@ -642,34 +559,11 @@ fn d8_circular_couette_time_step() {
 // hashes of the unchanged forcing (P)
 // ===========================================================================================================================
 
-fn fnv(words: impl Iterator<Item = u64>) -> u64 {
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for w in words {
-        for b in w.to_le_bytes() {
-            h ^= b as u64;
-            h = h.wrapping_mul(0x0100_0000_01b3);
-        }
-    }
-    h
-}
-
 fn state_hash(u: &[Vec3], p: &[f64]) -> u64 {
     fnv(u
         .iter()
         .flat_map(|v| v.iter().map(|x| x.to_bits()))
         .chain(p.iter().map(|x| x.to_bits())))
-}
-
-/// `a <= b`, false for a NaN.
-fn le(a: f64, b: f64) -> bool {
-    a <= b
-}
-
-fn lcg(seed: &mut u64) -> f64 {
-    *seed = seed
-        .wrapping_mul(6_364_136_223_846_793_005)
-        .wrapping_add(1_442_695_040_888_963_407);
-    ((*seed >> 11) as f64) / ((1u64 << 53) as f64)
 }
 
 fn random_hby_a(n: usize, mut seed: u64) -> Vec<Vec3> {
@@ -812,16 +706,6 @@ fn p_hashes_of_the_unbounded_forcing() {
     assert_eq!(p1, 0x1d4b_8502_a0ae_b637, "P1");
     assert_eq!(p2, 0x36d0_549b_b053_3aa0, "P2");
     assert_eq!(p3, 0x6d18_eb02_d60d_3a7a, "P3");
-}
-
-/// The exact Couette profile `A r + B/r`, at any radius (the smooth extension on either side of a surface).
-fn cc_exact(x: Vec3) -> Vec3 {
-    let (dx, dy) = (x[0] - CC_C[0], x[1] - CC_C[1]);
-    let r = (dx * dx + dy * dy).sqrt();
-    let a = -OMEGA * R1 * R1 / (R2 * R2 - R1 * R1);
-    let b = OMEGA * R1 * R1 * R2 * R2 / (R2 * R2 - R1 * R1);
-    let ut = a * r + b / r;
-    [-ut * dy / r, ut * dx / r, 0.0]
 }
 
 /// `e = sqrt(sum_F V |u - u_exact|^2 / sum_F V) / (omega R1)` over the fluid cells.
@@ -1250,33 +1134,6 @@ fn rf_refusal_of_the_unbounded_forcing() {
 // A: DFG 2D-2 on M2 to t = 8 (the window statistics are copies of those of immersed_unsteady_force_f346.rs)
 // ---------------------------------------------------------------------------------------------------------------------------
 
-/// Upward crossings of `v - mean` (linear interpolation).
-fn crossings(t: &[f64], v: &[f64], mean: f64) -> Vec<f64> {
-    let mut out = Vec::new();
-    for i in 1..v.len() {
-        if v[i - 1] - mean < 0.0 && v[i] - mean >= 0.0 {
-            let w = (mean - v[i - 1]) / (v[i] - v[i - 1]);
-            out.push(t[i - 1] + w * (t[i] - t[i - 1]));
-        }
-    }
-    out
-}
-
-/// The window statistics of ADR 0218 (its A3 and S2) of one pair of coefficient series.
-#[derive(Debug, Clone, Copy)]
-struct Window {
-    crossings: usize,
-    st: f64,
-    period_spread: f64,
-    max_spread: f64,
-    amplitude: f64,
-    cd_max: f64,
-    cd_min: f64,
-    cd_mean: f64,
-    cl_max: f64,
-    cl_min: f64,
-}
-
 fn window(ts: &[f64], cds: &[f64], cls: &[f64]) -> Window {
     let w0 = ts.iter().position(|&t| t >= 5.5 - 1e-12).unwrap();
     let (tw, dw, lw) = (&ts[w0..], &cds[w0..], &cls[w0..]);
@@ -1317,10 +1174,6 @@ fn window(ts: &[f64], cds: &[f64], cls: &[f64]) -> Window {
     let mm = maxima.iter().sum::<f64>() / maxima.len() as f64;
     out.max_spread = maxima.iter().map(|m| (m - mm).abs() / mm.abs()).fold(0.0, f64::max);
     out
-}
-
-fn pct(a: f64, r: f64) -> f64 {
-    100.0 * (a - r) / r.abs()
 }
 
 /// The 2D-2 run of ADR 0218 and 0249 on M2 (the set-up R, 8000 steps) with the coefficients from `force_moment`. `None` when

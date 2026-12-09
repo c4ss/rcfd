@@ -40,6 +40,7 @@ pub struct AxisPlane {
 }
 
 /// The six sides of the box `[lo, hi]`, in the order `xmin`, `xmax`, `ymin`, `ymax`, `zmin`, `zmax`.
+#[must_use]
 pub fn box_planes(lo: Vec3, hi: Vec3) -> Vec<AxisPlane> {
     let names = ["xmin", "xmax", "ymin", "ymax", "zmin", "zmax"];
     (0..6)
@@ -74,6 +75,7 @@ pub struct RemeshSettings {
 
 impl RemeshSettings {
     /// The registered values for the target edge length `h0` (ADR 0215 S1).
+    #[must_use]
     pub fn for_size(h0: f64) -> Self {
         RemeshSettings {
             l_min: 0.5 * h0,
@@ -105,6 +107,7 @@ pub struct OpCounts {
 
 impl OpCounts {
     /// All operators.
+    #[must_use]
     pub fn total(&self) -> usize {
         self.splits + self.collapses + self.removals + self.flips + self.relocations
     }
@@ -193,6 +196,14 @@ fn tet_mesh_of(points: &[Vec3], cells: &[[usize; 4]], faces: &[([usize; 3], usiz
 
 /// (A) to (C) of ADR 0236: [`TetMesh::check_output`] on the free-face surface, then every free face on its plane exactly.
 /// `what` names the step in the error.
+#[allow(
+    clippy::float_cmp,
+    reason = "exact by definition: a free face lies on its plane when its coordinates equal the plane's value"
+)]
+#[allow(
+    clippy::wildcard_enum_match_arm,
+    reason = "every other error is reported by its Display text"
+)]
 fn check_cells(
     points: &[Vec3],
     on: &[u32],
@@ -276,6 +287,7 @@ fn signed_volume(p: &[Vec3; 4]) -> f64 {
 
 /// Mean ratio of a tetrahedron, `12 (3 |V|)^(2/3) / sum_e l_e^2` with the sign of the signed volume `V`: 1 for the
 /// regular tetrahedron, 0 for a degenerate one, negative for an inverted one (ADR 0215 M2).
+#[must_use]
 pub fn mean_ratio(p: &[Vec3; 4]) -> f64 {
     let v = signed_volume(p);
     let mut s = 0.0;
@@ -383,6 +395,7 @@ fn polyhedron_volume(faces: &[Vec<Vec3>]) -> f64 {
 
 /// Volume of the intersection of two positively oriented tetrahedra: `b` clipped by the four half-spaces of `a`
 /// (ADR 0215 M5); zero for disjoint bounding boxes.
+#[must_use]
 pub fn tet_intersection_volume(a: &[Vec3; 4], b: &[Vec3; 4]) -> f64 {
     let mut ext: f64 = 0.0;
     for d in 0..3 {
@@ -400,7 +413,7 @@ pub fn tet_intersection_volume(a: &[Vec3; 4], b: &[Vec3; 4]) -> f64 {
     }
     let tol = 1e-13 * ext;
     let mut faces: Vec<Vec<Vec3>> = FACE.iter().map(|f| vec![b[f[0]], b[f[1]], b[f[2]]]).collect();
-    for plane in FACE.iter() {
+    for plane in &FACE {
         let n = cross(sub(a[plane[1]], a[plane[0]]), sub(a[plane[2]], a[plane[0]]));
         let l = norm(n);
         if l <= 0.0 {
@@ -417,6 +430,7 @@ pub fn tet_intersection_volume(a: &[Vec3; 4], b: &[Vec3; 4]) -> f64 {
 
 /// Carry cell densities `u` (per unit volume) through an event: new total `= sum fraction * old total`, divided by the
 /// new cell volume. Cell totals are conserved to round-off.
+#[must_use]
 pub fn remap<const N: usize>(change: &RemeshChange, u: &[[f64; N]], old_vol: &[f64], new_vol: &[f64]) -> Vec<[f64; N]> {
     change
         .sources
@@ -441,7 +455,7 @@ fn sorted3(a: [usize; 3]) -> [usize; 3] {
 }
 
 /// Whether `q` beats the best so far (strictly larger; the first of equals is kept).
-fn beats<T>(best: &Option<(f64, T)>, q: f64) -> bool {
+fn beats<T>(best: Option<&(f64, T)>, q: f64) -> bool {
     match best {
         None => true,
         Some((b, _)) => q > *b,
@@ -472,6 +486,14 @@ pub struct TetRemesher {
 impl TetRemesher {
     /// A mesh of positively oriented cells (`orient3d > 0`) over `points`, bounded by `planes` (at most 32). A point lies
     /// on a plane when its coordinate equals the plane's value exactly; every boundary face must lie on a plane.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Error::Mesh` when a point, cell or plane is invalid or a boundary face lies on no plane.
+    #[allow(
+        clippy::float_cmp,
+        reason = "exact by definition: a point lies on a plane when its coordinate equals the plane's value"
+    )]
     pub fn new(
         points: Vec<Vec3>,
         cells: Vec<[usize; 4]>,
@@ -511,36 +533,49 @@ impl TetRemesher {
     }
 
     /// From the output of [`crate::tetmesh::tetrahedralize`].
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::new`].
     pub fn from_tet_mesh(tm: &TetMesh, planes: Vec<AxisPlane>, settings: RemeshSettings) -> Result<Self> {
         Self::new(tm.points.clone(), tm.cells.clone(), planes, settings)
     }
 
     /// Point coordinates.
+    #[must_use]
     pub fn points(&self) -> &[Vec3] {
         &self.points
     }
 
     /// Cells as four point indices (positively oriented); cell `i` is cell `i` of [`Self::mesh`].
+    #[must_use]
     pub fn cells(&self) -> &[[usize; 4]] {
         &self.cells
     }
 
     /// The boundary planes.
+    #[must_use]
     pub fn planes(&self) -> &[AxisPlane] {
         &self.planes
     }
 
     /// The thresholds.
+    #[must_use]
     pub fn settings(&self) -> &RemeshSettings {
         &self.settings
     }
 
     /// Index of the plane with the given patch name.
+    #[must_use]
     pub fn plane_index(&self, name: &str) -> Option<usize> {
         self.planes.iter().position(|p| p.name == name)
     }
 
     /// Move plane `k` to `value`, with the points on it; the other points do not move.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Error::Mesh` when `k` is not a plane or `value` is not finite, or the move inverts a cell.
     pub fn set_plane(&mut self, k: usize, value: f64) -> Result<()> {
         if k >= self.planes.len() || !value.is_finite() {
             return merr("remesh: set_plane needs a plane index and a finite value");
@@ -559,6 +594,10 @@ impl TetRemesher {
     /// (ADR 0215 amendment 2): a point at the distance `d < w` before the move goes along the plane's axis by
     /// `(value - old) (1 - d / w)`. Points on a plane of the same axis do not move. The map is monotone along the axis, so for
     /// a move smaller than `w` no point overtakes another and the motion alone inverts no cell.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Error::Mesh` when `k` is not a plane, `value` or `w` is not valid, or the move inverts a cell.
     pub fn move_plane_with_band(&mut self, k: usize, value: f64, w: f64) -> Result<()> {
         if k >= self.planes.len()
             || !value.is_finite()
@@ -598,6 +637,10 @@ impl TetRemesher {
     /// The solver mesh: internal faces ordered by (owner, neighbour), boundary faces by patch in the plane order and then by
     /// (owner, local face); every patch a wall. The face order depends on the cells only, so the mesh of a moved state has
     /// the faces of the unmoved one in the same order.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Error::Mesh` when a face is shared by more than two cells or lies on no plane.
     pub fn mesh(&self) -> Result<Mesh> {
         let mut map: HashMap<[usize; 3], (usize, usize, [usize; 3], usize)> =
             HashMap::with_capacity(4 * self.cells.len());
@@ -620,14 +663,14 @@ impl TetRemesher {
         let mut internal: Vec<(usize, usize, [usize; 3])> = Vec::new();
         let mut bnd: Vec<Vec<(usize, usize, [usize; 3])>> = vec![Vec::new(); self.planes.len()];
         for e in map.values() {
-            if e.3 != NONE {
-                internal.push((e.0, e.3, e.2));
-            } else {
+            if e.3 == NONE {
                 let m = self.on[e.2[0]] & self.on[e.2[1]] & self.on[e.2[2]];
                 if m == 0 {
                     return merr(format!("remesh: the boundary face {:?} lies on no plane", e.2));
                 }
                 bnd[m.trailing_zeros() as usize].push((e.0, e.1, e.2));
+            } else {
+                internal.push((e.0, e.3, e.2));
             }
         }
         internal.sort_unstable();
@@ -661,6 +704,7 @@ impl TetRemesher {
     }
 
     /// Mean ratio of every cell.
+    #[must_use]
     pub fn quality(&self) -> Vec<f64> {
         self.cells.iter().map(|c| mean_ratio(&self.cell_points(c))).collect()
     }
@@ -671,6 +715,7 @@ impl TetRemesher {
     }
 
     /// Shortest and longest edge.
+    #[must_use]
     pub fn edge_range(&self) -> (f64, f64) {
         let (mut lo, mut hi) = (f64::INFINITY, 0.0f64);
         for c in &self.cells {
@@ -686,6 +731,7 @@ impl TetRemesher {
 
     /// The trigger of ADR 0215 M7: a cell with a mean ratio below `q_trigger`, or an edge shorter than `l_min` or longer
     /// than `l_max`.
+    #[must_use]
     pub fn needs_event(&self) -> bool {
         for c in &self.cells {
             let p = self.cell_points(c);
@@ -704,6 +750,10 @@ impl TetRemesher {
 
     /// The event when the trigger fires ([`Self::needs_event`], then [`Self::event`]); `None` when it does not fire or
     /// the event changes nothing.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::event`].
     pub fn remesh(&mut self) -> Result<Option<RemeshChange>> {
         if !self.needs_event() {
             return Ok(None);
@@ -718,6 +768,10 @@ impl TetRemesher {
     /// with the surface of its free faces, every free face exactly on its plane, and the cell volumes equal to those before
     /// the event within a rigorous rounding bound. A failure returns a located `Error::Mesh` starting `remesh output check:`
     /// and leaves the mesh as it was before the event.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Error::Mesh` when the output check fails; the mesh is then left as it was before the event.
     pub fn event(&mut self) -> Result<Option<RemeshChange>> {
         self.run_event(|_| ())
     }
@@ -739,12 +793,17 @@ impl TetRemesher {
     }
 
     /// The current mesh with the surface of its free faces (ADR 0236).
+    #[must_use]
     pub fn to_tet_mesh(&self) -> TetMesh {
         tet_mesh_of(&self.points, &self.cells, &free_faces(&self.cells))
     }
 
     /// (A) to (C) of the step check of ADR 0236 on the current mesh: [`TetMesh::check_output`] with the surface of its free
     /// faces, and every free face exactly on its plane. For callers that change the mesh by a motion.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Error::Mesh` naming the first failed check.
     pub fn check_output(&self) -> Result<OutputCheck> {
         check_cells(&self.points, &self.on, &self.cells, &self.planes, &|| {
             "the current mesh".to_string()
@@ -1095,7 +1154,7 @@ impl Work {
                     break;
                 }
             }
-            if ok && beats(&best, mn) {
+            if ok && beats(best.as_ref(), mn) {
                 best = Some((mn, tets));
             }
         }
@@ -1128,6 +1187,10 @@ impl Work {
     }
 
     /// Relocation of `v` a fraction `lambda` of the way to the mean of its neighbours, in its free coordinates.
+    #[allow(
+        clippy::float_cmp,
+        reason = "exact: a relocation that does not move the point is no candidate"
+    )]
     fn cand_relocate(&self, v: usize, lambda: f64) -> Option<Cand> {
         let mut fixed = [false; 3];
         for (k, pl) in self.planes.iter().enumerate() {
@@ -1216,14 +1279,13 @@ impl Work {
         }
         for (k, (o, n)) in &new_faces {
             match *n {
-                1 => match interface.get_mut(k) {
-                    Some(e) => {
+                1 => {
+                    if let Some(e) = interface.get_mut(k) {
                         if e.0 != *o {
                             return None;
                         }
                         e.1 = true;
-                    }
-                    None => {
+                    } else {
                         if self.shared_outside(*k, &cav) {
                             return None;
                         }
@@ -1231,7 +1293,7 @@ impl Work {
                             return None;
                         }
                     }
-                },
+                }
                 2 => {}
                 _ => return None,
             }
@@ -1270,6 +1332,10 @@ impl Work {
     }
 
     /// Apply a candidate with its conservative remap (ADR 0215 M5, M6).
+    #[allow(
+        clippy::needless_pass_by_value,
+        reason = "the candidate is consumed by the caller's loop; taking it by value keeps the call sites as they were"
+    )]
     fn apply(&mut self, c: Cand) -> Result<()> {
         let old_p: Vec<[Vec3; 4]> = c.old.iter().map(|&t| self.old_points(t)).collect();
         let new_p: Vec<[Vec3; 4]> = c.new.iter().map(|t| self.new_points(&c, t)).collect();
@@ -1409,7 +1475,7 @@ impl Work {
                     if let Some(e) = self.evaluate(&c) {
                         if self.sizes_ok(&e, 2.0 * l_max)
                             && e.min_new >= self.s.q_collapse.min(e.min_old)
-                            && beats(&best, e.min_new)
+                            && beats(best.as_ref(), e.min_new)
                         {
                             best = Some((e.min_new, c));
                         }
@@ -1440,7 +1506,10 @@ impl Work {
                     if let Some(e) = self.evaluate(&c) {
                         // an improvement collapse makes no edge longer than l_max (amendment 2)
                         let long = c.kind == Kind::Collapse && e.hi_new > l_max;
-                        if self.sizes_ok(&e, l_max) && !long && e.min_new > e.min_old + 1e-6 && beats(&best, e.min_new)
+                        if self.sizes_ok(&e, l_max)
+                            && !long
+                            && e.min_new > e.min_old + 1e-6
+                            && beats(best.as_ref(), e.min_new)
                         {
                             best = Some((e.min_new, c));
                         }
@@ -1639,7 +1708,7 @@ mod tests {
     }
 
     /// U2: each operator once, then the events of a gradual piston motion (amendment 1) with the band of amendment 2, on
-    /// M_s.
+    /// `M_s`.
     #[test]
     fn u2_each_operator_and_the_events_of_a_piston_carry_totals_on_m_s() {
         let s = box_surface([0.0; 3], [0.3, 0.1, 0.1], [6, 2, 2]);
@@ -1732,7 +1801,7 @@ mod tests_f327 {
         TetRemesher::from_tet_mesh(&tm, box_planes([0.0; 3], hi), RemeshSettings::for_size(0.035)).unwrap()
     }
 
-    /// M_s of ADR 0215 U2.
+    /// `M_s` of ADR 0215 U2.
     fn m_s() -> TetRemesher {
         remesher([0.3, 0.1, 0.1], [6, 2, 2])
     }
@@ -1766,7 +1835,7 @@ mod tests_f327 {
         (0..w.tets.len()).rev().find(|&t| w.alive[t]).unwrap()
     }
 
-    /// M_s, hook R and then `breakage`: the error text and whether the remesher's points and cells are those before the call.
+    /// `M_s`, hook R and then `breakage`: the error text and whether the remesher's points and cells are those before the call.
     fn broken_step(breakage: impl FnOnce(&mut Work)) -> (std::result::Result<String, String>, bool) {
         let mut r = m_s();
         let (p0, c0) = (r.points().to_vec(), r.cells().to_vec());

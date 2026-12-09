@@ -12,11 +12,11 @@ export interface SegmentOption {
   id: string;
   label: string;
   icon?: IconName;
-  /** A count after the label ("Cases 4"): data, so it is not a chrome word (F-833, src/shared/word-budget.ts). */
+  /** A count after the label ("Cases 4"): data, so it is not a chrome word (src/shared/word-budget.ts). */
   count?: number;
-  /** ADR 0795: the count as its provenance's number, shown instead of the plain one. */
+  /** The count as its provenance's number, shown instead of the plain one. */
   counted?: ReactNode;
-  /** ADR 0795: the keys of the numbers Show provenance (Ctrl+I) opens while the segment has the focus. */
+  /** The keys of the numbers Show provenance (Ctrl+I) opens while the segment has the focus. */
   provenance?: string;
 }
 

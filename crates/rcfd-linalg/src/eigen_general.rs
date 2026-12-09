@@ -1,7 +1,7 @@
-//! Dense general real eigenproblem; quadratic eigenproblem on a subspace. Declared by ADR 0440 (F-408, the scaffold of ADR
-//! 0311); filled by ADR 0450 (F-414, design stub ADR 0317).
+//! Dense general real eigenproblem; quadratic eigenproblem on a subspace. Declared (the scaffold of ADR
+//! 0311); filled (design stub ADR 0317).
 //!
-//! [`general_eigen`]: every eigenvalue and eigenvector of a dense real `n x n` matrix (ADR 0450 D1), from published
+//! [`general_eigen`]: every eigenvalue and eigenvector of a dense real `n x n` matrix, from published
 //! algorithms (sources named from memory, every step checked by residual tests): balancing by powers of 2 (Parlett and
 //! Reinsch 1969, the scaling part), Householder reduction to Hessenberg form (Golub and Van Loan, Matrix Computations,
 //! section 7.4), the real Schur form by the Francis implicit double-shift QR iteration with the exceptional shifts of
@@ -10,15 +10,12 @@
 //! Eigenvalues whose vectors are numerically parallel (a Jordan block) are returned with a [`Defect`] report, not an error;
 //! no convergence within `ITERATIONS_PER_EIGENVALUE n` iterations is [`GeneralEigenError::NotConverged`].
 //!
-//! [`quadratic_eigen`]: `(lambda^2 M + lambda C + K + i H) x = 0` with `M` symmetric positive definite (ADR 0450 D2), by the
+//! [`quadratic_eigen`]: `(lambda^2 M + lambda C + K + i H) x = 0` with `M` symmetric positive definite, by the
 //! Cholesky factor of `M` and the first-order state matrix; a complex stiffness `K + i H` by the real embedding of the
 //! complex state matrix.
 
 use crate::complex::C64;
 use std::fmt;
-
-/// The work package that fills this module; `None` once it has landed.
-pub const PENDING: Option<&'static str> = None;
 
 /// Francis iterations allowed per eigenvalue: the cap is `ITERATIONS_PER_EIGENVALUE n` in total (ADR 0450 D1.3).
 pub const ITERATIONS_PER_EIGENVALUE: usize = 30;
@@ -626,7 +623,7 @@ fn vector(t: &[f64], z: &[f64], d: &[f64], n: usize, p: usize, pair: bool, lam: 
         }
         let big = y.iter().map(|x| x.abs()).fold(0.0f64, f64::max);
         if big > 1e100 {
-            for x in y.iter_mut() {
+            for x in &mut y {
                 *x = x.scale(1.0 / big);
             }
         }
@@ -662,7 +659,7 @@ fn normalise(v: &mut [C64]) {
 }
 
 /// The defect report of D1.6 on unit vectors: the gap relative to `norm` (`||A||_F`), or with `None` relative to
-/// `max(|lambda_j|, |lambda_k|)` (the quadratic problem, ADR 0450 amendment 1).
+/// `max(|lambda_j|, |lambda_k|)` (the quadratic problem).
 fn defects_of(values: &[C64], vectors: &[Vec<C64>], norm: Option<f64>) -> Vec<Defect> {
     let n = values.len();
     let mut parent: Vec<usize> = (0..n).collect();
@@ -722,7 +719,7 @@ fn defects_of(values: &[C64], vectors: &[Vec<C64>], norm: Option<f64>) -> Vec<De
         .collect()
 }
 
-/// The eigenpairs of a quadratic eigenproblem (ADR 0450 D2).
+/// The eigenpairs of a quadratic eigenproblem.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct QuadraticEigen {
@@ -732,7 +729,7 @@ pub struct QuadraticEigen {
     pub vectors: Vec<Vec<C64>>,
     /// `||Q(lambda) x|| / ((|lambda|^2 ||M|| + |lambda| ||C|| + ||K + i H||) ||x||)`, Frobenius norms.
     pub residuals: Vec<f64>,
-    /// The defect report of D1.6 on the state vectors, the gap relative to the roots (ADR 0450 amendment 1).
+    /// The defect report of D1.6 on the state vectors, the gap relative to the roots.
     pub defects: Vec<Defect>,
     /// Francis iterations made.
     pub iterations: usize,
@@ -802,6 +799,10 @@ fn congruence(l: &[f64], x: &[f64], n: usize) -> Vec<f64> {
 }
 
 /// [`quadratic_eigen`] with a loss stiffness `H` (`K + i H`) and options.
+#[allow(
+    clippy::too_many_lines,
+    reason = "one sequential numerical procedure whose phases share many locals"
+)]
 pub fn quadratic_eigen_with(
     m: &[f64],
     c: &[f64],
@@ -899,7 +900,7 @@ pub fn quadratic_eigen_with(
         }
         if xmx > 0.0 && x[kmax].abs() > 0.0 {
             let ph = x[kmax].conj().scale(1.0 / (x[kmax].abs() * xmx.sqrt()));
-            for v in x.iter_mut() {
+            for v in &mut x {
                 *v *= ph;
             }
         }

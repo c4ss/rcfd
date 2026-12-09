@@ -1,14 +1,13 @@
 # expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test sa_damped_visco_clone_refusals f1015_clone_refusals
 diff --git a/crates/rcfd-fem/src/damped.rs b/crates/rcfd-fem/src/damped.rs
-index 80556b7d..b0980bc6 100644
 --- a/crates/rcfd-fem/src/damped.rs
 +++ b/crates/rcfd-fem/src/damped.rs
-@@ -582,7 +582,7 @@ pub fn damped_modes(model: &SolidModel, options: &DampedOptions) -> Result<Dampe
+@@ -522,7 +522,7 @@
      // ADR 0798 D1, D3: shells by the option; not together with a viscoelastic material.
      if options.shells && visco.is_none() {
-         model.check_supported_shells()?;
+         model.check_supported(crate::model::ElementScope::Shells)?;
 -    } else {
 +    } else if visco.is_none() {
-         model.check_supported()?;
+         model.check_supported(crate::model::ElementScope::Solids)?;
      }
      // ADR 0525 D2: the damped modes take the formulations; Incompatible with a viscoelastic material is refused.

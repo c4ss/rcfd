@@ -17,7 +17,6 @@
 //! for any thread count (D5). Voigt order xx, yy, zz, xy, yz, zx; stresses tensor shear (ADR 0270 section 2.2).
 
 use crate::assemble::element_dofs;
-use crate::element::element_for;
 use crate::error::{FemError, Result};
 use crate::material::Matrix6;
 use crate::mesh::ElementKind;
@@ -219,7 +218,7 @@ impl Recovery {
                 reason: format!("element {element} of {}", mesh.n_elements()),
             });
         }
-        let n = element_for(mesh.element_kind(element)).shape_functions(xi);
+        let n = mesh.element_kind(element).shape_functions(xi);
         Ok(self.interpolate(mesh.element_nodes(element), &n))
     }
 
@@ -591,7 +590,7 @@ fn element_samples(model: &SolidModel, prepared: &Prepared, displacement: &[f64]
     let mesh = model.mesh();
     let dofs = model.dof_map();
     let kind = mesh.element_kind(e);
-    let element = element_for(kind);
+    let element = kind;
     let nodes = mesh.element_nodes(e);
     let coords: Vec<Vec3> = nodes.iter().map(|&n| mesh.nodes()[n]).collect();
     let ue: Vec<f64> = element_dofs(&dofs, nodes).iter().map(|&q| displacement[q]).collect();
@@ -840,7 +839,7 @@ pub fn energy_error(
             source: Box::new(source),
         };
         let kind = mesh.element_kind(e);
-        let element = element_for(kind);
+        let element = kind;
         let nodes = mesh.element_nodes(e);
         let coords: Vec<Vec3> = nodes.iter().map(|&n| mesh.nodes()[n]).collect();
         let ue: Vec<f64> = element_dofs(&dofs, nodes).iter().map(|&q| displacement[q]).collect();

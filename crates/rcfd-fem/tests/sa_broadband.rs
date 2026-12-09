@@ -1,6 +1,8 @@
 //! F-566 (ADR 0497): broadband (Dirlik) fatigue damage rate from the spectral moments. Checks C1 to C9 of the registration; every
 //! value is printed.
 
+mod common;
+use common::rel;
 use rcfd_core::rng::Rng;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::fatigue::{
@@ -66,10 +68,6 @@ impl Checks {
     fn finish(self) {
         assert!(self.0.is_empty(), "missed: {:?}", self.0);
     }
-}
-
-fn rel(a: f64, b: f64) -> f64 {
-    (a / b - 1.0).abs()
 }
 
 fn refused(r: rcfd_fem::Result<f64>, contains: &[&str]) -> (bool, String) {

@@ -1,8 +1,0 @@
-{
-  "form": 1,
-  "adr": "1047",
-  "item": "F-1145",
-  "base": "2a56f85dc132c076ecd41c967d071058ec465e9b",
-  "status": "done",
-  "note": "ADR 1047, 2026-12-05, done: ADR 1044's checks run again on its code with E1 (iii) registered as the refusal at load by Simulation::new: total_second_order equals wall_force_and_moment_second_order on the cylinder of ADR 0763 bit for bit (relative difference 0, limit 1e-12; 9.9e-3 from the default total), the three refusals hold, every default bit-identical (baseline_hashes, --lib and 10 named tests pass), one additive inventory row for the lead; 5 of 5 mutations caught."
-}

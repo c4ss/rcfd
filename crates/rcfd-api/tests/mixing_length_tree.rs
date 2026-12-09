@@ -3,8 +3,8 @@
 
 use rcfd_api::case::Case;
 use rcfd_api::sim::Simulation;
+use rcfd_fv::turb::{MixingLengthModel, MixingProfile, ModelContext, TurbulenceModel};
 use rcfd_mesh::gen::{axis_coords, Grading};
-use rcfd_turb::{MixingLengthModel, MixingProfile, ModelContext, TurbulenceModel};
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -266,7 +266,7 @@ fn ml5_nikuradse_profile_against_dns() {
 // ------------------------------------------------------------------ ML6: the tree run equals the library run
 
 fn register_library_twin(key: &'static str, kappa: f64, l_max: f64, profile: MixingProfile, damping: bool) {
-    rcfd_turb::register_model(
+    rcfd_fv::turb::register_model(
         key,
         "mixing length built from the library (test twin)",
         Arc::new(move |ctx: &ModelContext| {
@@ -276,9 +276,9 @@ fn register_library_twin(key: &'static str, kappa: f64, l_max: f64, profile: Mix
             c.wall_damping = damping;
             c.time_accurate = false;
             let mut m = MixingLengthModel::new(&c)?;
-            m.set_coefficient("kappa", kappa).unwrap();
-            m.set_coefficient("l_max_ratio", l_max).unwrap();
-            Ok(Box::new(m) as Box<dyn TurbulenceModel>)
+            let a_plus = m.a_plus;
+            m.set_coefficients(kappa, l_max, a_plus).unwrap();
+            Ok(TurbulenceModel::MixingLength(Box::new(m)))
         }),
     );
 }

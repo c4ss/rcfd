@@ -1,9 +1,9 @@
-// The runner's lifetime with the Studio (guardrail G7 as amended 2026-11-17; ADR 0801 Addendum "Runner closes with the
+// The runner's lifetime with the Studio ("Runner closes with the
 // Studio"). The maintainer: "the runner should close with studio by default if no external (existing) runner env var is
 // specified". Pure, no Electron and no Node import: the main process (src/main/project/runner-lifetime.ts), the page's
 // close prompt (src/renderer/case/closeGuard.tsx) and the unit tests share it.
 //
-// Ownership (the maintainer's answer to Q-RL-2, 2026-11-17). The runner records who started it in .rcfd/runner.json:
+// Ownership. The runner records who started it in .rcfd/runner.json:
 // `started_by` "studio", "cli" or "mcp", and `studio_pid` for the Studio (the Studio sets RCFD_RUNNER_STARTED_BY to
 // studio:<its pid> on the rcfd-runner ensure and the rcfd-mcp it starts). The Studio owns a runner whose record says
 // "studio" with this Studio's pid, from any look; a record with another `started_by`, or another Studio's pid, is never
@@ -17,9 +17,10 @@
 // the Studio closes" or --keep-runner is on: no run queued, running or paused, it is shut down quietly (rcfd-runner
 // shutdown); runs active, the close asks (stop them, keep them running, or cancel). A close that cannot ask (the test
 // mode's quit, a page that does not answer) keeps a runner with active runs and shuts down an idle one.
+import { isOneOf } from './json.js';
 
 /**
- * The variable that tells the engine who starts a runner (Q-RL-2; crates/rcfd-runner/src/started_by.rs): `rcfd-runner
+ * The variable that tells the engine who starts a runner: `rcfd-runner
  * serve` writes it to runner.json as `started_by` (and `studio_pid`).
  */
 export const STARTED_BY_ENV = 'RCFD_RUNNER_STARTED_BY';
@@ -37,7 +38,7 @@ export interface RunnerSeen {
   readonly studioPid?: number;
 }
 
-export const sameRunner = (a: RunnerSeen | null, b: RunnerSeen | null): boolean =>
+const sameRunner = (a: RunnerSeen | null, b: RunnerSeen | null): boolean =>
   a !== null && b !== null && a.pid === b.pid && a.started === b.started;
 
 /** What the Studio knows of a project's runner since it opened the project. */
@@ -76,8 +77,8 @@ export function observeRunner(o: Ownership, seen: RunnerSeen | null, self: numbe
 }
 
 /** The runner's states of a run that is not over. */
-export const ACTIVE_RUN_STATES = ['queued', 'running', 'paused'] as const;
-export const isActiveRunState = (s: string): boolean => (ACTIVE_RUN_STATES as readonly string[]).includes(s);
+const ACTIVE_RUN_STATES = ['queued', 'running', 'paused'] as const;
+export const isActiveRunState = (s: string): boolean => isOneOf(ACTIVE_RUN_STATES, s);
 
 /** A run queued, running or paused, as the runner's records say at the close. */
 export interface ActiveRun {
@@ -106,8 +107,7 @@ export interface RunnerPlan {
 export const NO_PLAN: RunnerPlan = { owned: false, kept: null, runs: [] };
 
 /** The user's answer for the runs: stop them, keep them running, or not asked (no prompt was possible or needed). */
-export const RUNNER_CHOICES = ['stop', 'keep', 'unasked'] as const;
-export type RunnerChoice = (typeof RUNNER_CHOICES)[number];
+export type RunnerChoice = 'stop' | 'keep' | 'unasked';
 
 /** What the close does to the runner. */
 export type RunnerStep = 'leave' | 'shutdown' | 'stop-then-shutdown';

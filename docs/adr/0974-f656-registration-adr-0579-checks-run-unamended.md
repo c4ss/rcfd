@@ -7,7 +7,7 @@ again. Results go in the addenda at the end; nothing above them is changed after
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f656-curvature-pressure-unamended.md` ([the brief](briefs/f656-curvature-pressure-unamended.md)) and
-follows `docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch
+follows `docs/process/agent-rules.md` (the rules), version 6. Branch
 `f656-curvature-pressure-unamended`, at the brief's commit 07831470 (equal to `origin/main` when this was written). Scratch
 folder `E:/projects/cfd/w49i-work/f656-curvature-pressure-unamended-scratch`. This is a further registration of roadmap
 item F-656 under rule 13; its parent is
@@ -47,7 +47,7 @@ entries); ADR 0856 in full and the head of ADR 0972 (the form of this kind of re
 `w49i-work/f656-scratch/mutate.py` (its six substitutions, used below as written); `verify_patch` of `scripts/push_main.py`
 and the committed patch of ADR 0856 (the form of a committed mutation); the list of `crates/rcfd-fem/tests/*.mutation.patch`
 (none for `sa_shell_pressure_curvature_torus`); the table of checks part of `scripts/process_report.py`; the rows of
-[the tolerance table](../process/tolerances.md); the roadmap entry of F-656 (by a script).
+the tolerance table; the roadmap entry of F-656 (by a script).
 
 **ADR 0579's code commit, listed.** ADR 0579's commits are 06e5d611 (the registration, parent e348eb34), 9814173d (the
 code and the test file), 782f4d2c (a type alias in the test file) and 48276e4f (the addendum). `git show --stat 9814173d`:

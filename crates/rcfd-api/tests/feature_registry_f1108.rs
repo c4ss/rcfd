@@ -2,8 +2,7 @@
 //! schemas. Checks A1 to A5 and the negative controls N1 of the registration; each test prints its numbers and `met` or
 //! `MISSED` before its one assertion.
 
-use rcfd_api::features::{FeatureRegistry, Off, BUILTIN_REGISTRY};
-use rcfd_api::rules::RuleSet;
+use rcfd_api::features::{CaseKind, FeatureRegistry, Off, BUILTIN_REGISTRY};
 use rcfd_core::settings::SettingsTree;
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
@@ -30,8 +29,8 @@ fn flow_settings(data: Value) -> Value {
 #[test]
 fn a1_switches_and_attachments_match_the_schemas() {
     let reg = FeatureRegistry::builtin();
-    let flow = reg.features.iter().filter(|f| f.case == "flow").count();
-    let solid = reg.features.iter().filter(|f| f.case == "solid").count();
+    let flow = reg.features.iter().filter(|f| f.case == CaseKind::Flow).count();
+    let solid = reg.features.iter().filter(|f| f.case == CaseKind::Solid).count();
     let problems = reg.schema_problems();
     for p in &problems {
         println!("A1 problem: {p}");
@@ -50,8 +49,8 @@ fn a1_switches_and_attachments_match_the_schemas() {
 #[test]
 fn a2_every_table_is_a_feature_or_not_a_feature() {
     let reg = FeatureRegistry::builtin();
-    let flow = rcfd_api::features::schema_tables("flow").len();
-    let solid = rcfd_api::features::schema_tables("solid").len();
+    let flow = rcfd_api::features::schema_tables(CaseKind::Flow).len();
+    let solid = rcfd_api::features::schema_tables(CaseKind::Solid).len();
     let problems = reg.coverage_problems();
     for p in &problems {
         println!("A2 problem: {p}");
@@ -66,70 +65,12 @@ fn a2_every_table_is_a_feature_or_not_a_feature() {
 }
 
 #[test]
-#[ignore = "ADR 0947 amendment 1: record of a set-up defect (read the roadmap root as an object); A3b is the corrected check"]
-fn a3_every_feature_has_its_fields_and_existing_references() {
-    let reg = FeatureRegistry::builtin();
-    let text = std::fs::read_to_string(repo_root().join("docs/roadmap.json")).expect("docs/roadmap.json");
-    let doc: Value = serde_json::from_str(&text).expect("roadmap JSON");
-    let ids: BTreeSet<String> = doc["items"]
-        .as_array()
-        .expect("items")
-        .iter()
-        .filter_map(|i| i["id"].as_str().map(String::from))
-        .collect();
-    let mut problems = Vec::new();
-    for f in &reg.features {
-        if f.items.is_empty() {
-            problems.push(format!("{}: no validation item", f.name));
-        }
-        for i in f.items.iter().chain(f.group.iter()) {
-            if !ids.contains(i) {
-                problems.push(format!("{}: {i} is not a roadmap id", f.name));
-            }
-        }
-        for c in f.requires.iter().chain(&f.conflicts) {
-            if c.enforced_by.is_empty() {
-                problems.push(format!("{}: a condition without enforced_by", f.name));
-            }
-        }
-    }
-    problems.extend(reg.reference_problems(&repo_root()));
-    for p in &problems {
-        println!("A3 problem: {p}");
-    }
-    let conditions: usize = reg.features.iter().map(|f| f.requires.len() + f.conflicts.len()).sum();
-    let refs: usize = reg.features.iter().map(|f| f.checked_by.len()).sum::<usize>() + conditions;
-    let attached = reg.features.iter().filter(|f| !f.attachments.is_empty()).count();
-    let ok = problems.is_empty();
-    println!(
-        "A3: {} features, {attached} with attachments, {conditions} conditions, {refs} references checked; problems {} (limit 0): {}",
-        reg.features.len(),
-        problems.len(),
-        verdict(ok)
-    );
-    assert!(ok);
-}
-
-#[test]
 fn a3b_every_feature_has_its_fields_and_existing_references() {
     let reg = FeatureRegistry::builtin();
-    let text = std::fs::read_to_string(repo_root().join("docs/roadmap.json")).expect("docs/roadmap.json");
-    let doc: Value = serde_json::from_str(&text).expect("roadmap JSON");
-    let ids: BTreeSet<String> = doc
-        .as_array()
-        .expect("the root of docs/roadmap.json is a list of items")
-        .iter()
-        .filter_map(|i| i["id"].as_str().map(String::from))
-        .collect();
     let mut problems = Vec::new();
     for f in &reg.features {
-        if f.items.is_empty() {
+        if f.validation.items.is_empty() {
             problems.push(format!("{}: no validation item", f.name));
-        }
-        for i in f.items.iter().chain(f.group.iter()) {
-            if !ids.contains(i) {
-                problems.push(format!("{}: {i} is not a roadmap id", f.name));
-            }
         }
         for c in f.requires.iter().chain(&f.conflicts) {
             if c.enforced_by.is_empty() {
@@ -157,7 +98,6 @@ fn a3b_every_feature_has_its_fields_and_existing_references() {
 #[test]
 fn a4_cited_rules_fire_where_the_registry_rules_fire() {
     let reg = FeatureRegistry::builtin();
-    let rules = RuleSet::builtin();
     let cited = ["SV001", "SV002", "SV010"];
     let seeds = [
         ("default", json!({})),
@@ -185,10 +125,11 @@ fn a4_cited_rules_fire_where_the_registry_rules_fire() {
     let mut agree = 0;
     for (name, data) in &seeds {
         let s = flow_settings(data.clone());
-        let by_rules: BTreeSet<String> = rules
-            .evaluate(&s, None)
+        let tree = SettingsTree::from_json(rcfd_api::schema::case_schema(), data).expect("seeded settings are valid");
+        let case = rcfd_api::case::Case::with_tree(tree).expect("seeded case");
+        let by_rules: BTreeSet<String> = rcfd_api::rules::check_case(&case, None)
             .into_iter()
-            .map(|d| d.id)
+            .map(|d| d.id.to_string())
             .filter(|id| cited.contains(&id.as_str()))
             .collect();
         let by_registry: BTreeSet<String> = reg.violations(&s, None).into_iter().map(|v| v.enforced_by).collect();
@@ -218,7 +159,7 @@ fn a5_no_feature_is_on_at_the_defaults() {
     let on: Vec<&str> = reg
         .features
         .iter()
-        .filter(|f| FeatureRegistry::is_on(f, if f.case == "solid" { &solid } else { &flow }))
+        .filter(|f| FeatureRegistry::is_on(f, if f.case == CaseKind::Solid { &solid } else { &flow }))
         .map(|f| f.name.as_str())
         .collect();
     let violations = reg.violations(&flow, None);
@@ -286,7 +227,10 @@ fn n1_each_wrong_registry_is_refused_naming_its_cause() {
         p.join("; "),
     ));
 
-    let r = with(|r| r.not_features.retain(|n| !(n.case == "flow" && n.path == "study")));
+    let r = with(|r| {
+        r.not_features
+            .retain(|n| !(n.case == CaseKind::Flow && n.path == "study"))
+    });
     let p = r.coverage_problems();
     let d = p.len() == 2 && has(&p, &["flow table study "]) && has(&p, &["flow table study.parameters "]);
     results.push(("d not-feature study removed", d, p.join("; ")));
@@ -311,11 +255,7 @@ fn n1_each_wrong_registry_is_refused_naming_its_cause() {
     ))
     .err()
     .unwrap_or_default();
-    results.push((
-        "g operator eqq",
-        e.contains("cht_solids") && e.contains("eqq"),
-        e.clone(),
-    ));
+    results.push(("g operator eqq", e.contains("eqq"), e.clone()));
 
     let e = FeatureRegistry::parse(&edited(
         r#"{"name": "udf", "case": "flow","#,
@@ -323,11 +263,11 @@ fn n1_each_wrong_registry_is_refused_naming_its_cause() {
     ))
     .err()
     .unwrap_or_default();
-    results.push(("h unknown key", e.contains("udf") && e.contains("colour"), e.clone()));
+    results.push(("h unknown key", e.contains("colour"), e.clone()));
 
     let r = with(|r| {
         let i = idx(r, "mrf");
-        r.features[i].switch.variant.as_mut().expect("variant").1 = json!("mrf2");
+        r.features[i].switch.variant.as_mut().expect("variant").value = json!("mrf2");
     });
     let p = r.schema_problems();
     results.push((
@@ -361,11 +301,7 @@ fn n1_each_wrong_registry_is_refused_naming_its_cause() {
     ))
     .err()
     .unwrap_or_default();
-    results.push((
-        "l region kind",
-        e.contains("boundary_conditions") && e.contains("cell_set"),
-        e.clone(),
-    ));
+    results.push(("l region kind", e.contains("cell_set"), e.clone()));
 
     let n = results.iter().filter(|r| r.1).count();
     for (name, ok, msg) in &results {

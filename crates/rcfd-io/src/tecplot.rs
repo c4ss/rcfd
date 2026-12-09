@@ -1,4 +1,4 @@
-//! Tecplot ASCII data files (F-119, ADR 0011 section 2.2).
+//! Tecplot ASCII data files.
 //!
 //! Written from the public description of the Tecplot ASCII data format: `TITLE`, `VARIABLES`, then `ZONE` records
 //! with `ZONETYPE` ORDERED / FETRIANGLE / FEQUADRILATERAL / FETETRAHEDRON / FEBRICK, `NODES`, `ELEMENTS` (`I`, `J`,
@@ -14,7 +14,6 @@ use crate::guard::{check_count, check_file_size, MAX_BLOCKS};
 use rcfd_core::vec3::Vec3;
 use rcfd_core::{Error, Result};
 use rcfd_mesh::Mesh;
-use std::collections::HashMap;
 use std::fmt::Write as _;
 
 /// Zone type.
@@ -397,7 +396,7 @@ pub fn dataset_from_patches(
     } else {
         ZoneKind::Quadrilateral
     };
-    let mut remap: HashMap<usize, usize> = HashMap::new();
+    let mut remap: std::collections::HashMap<usize, usize> = std::collections::HashMap::new();
     let mut pts: Vec<Vec3> = Vec::new();
     let mut conn = Vec::new();
     for &f in &faces {
@@ -934,4 +933,25 @@ pub fn read_file(path: impl AsRef<std::path::Path>) -> Result<Dataset> {
     let path = path.as_ref();
     check_file_size(std::fs::metadata(path)?.len() as usize, "Tecplot")?;
     read(&std::fs::read(path)?).map_err(|e| Error::Io(format!("{}: {e}", path.display())))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rcfd_mesh::gen::{box_mesh, Grading};
+
+    #[test]
+    fn patch_zone_holds_the_patch_faces_and_their_values() {
+        let m = box_mesh([2, 2, 2], [1.0; 3], [Grading::Uniform; 3]).unwrap();
+        let fv: Vec<f64> = (0..m.n_faces()).map(|f| f as f64).collect();
+        let ds = dataset_from_patches(&m, "t", &["xmin"], &[("id", &fv)]).unwrap();
+        let z = &ds.zones[0];
+        let faces: Vec<usize> = m.patch("xmin").unwrap().faces().collect();
+        assert_eq!((z.kind, z.n_elems, z.n_nodes), (ZoneKind::Quadrilateral, 4, 9));
+        assert_eq!(z.data[3], faces.iter().map(|&f| f as f64).collect::<Vec<_>>());
+        assert!(z.data[0].iter().all(|&x| x == 0.0));
+        let back = read(write(&ds, Packing::Block).unwrap().as_bytes()).unwrap();
+        assert_eq!(back.zones[0].connectivity, z.connectivity);
+        assert!(dataset_from_patches(&m, "t", &["nope"], &[]).is_err());
+    }
 }

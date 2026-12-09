@@ -6,7 +6,9 @@
 
 use rcfd_core::vec3;
 use rcfd_fv::bc::FixedValue;
-use rcfd_fv::pimple::{CorrectorControl, LagAction, LagCheck, OuterRecord, PimpleSettings, PimpleSolver};
+use rcfd_fv::pimple::{
+    Algorithm, CorrectorControl, LagAction, LagCheck, OuterCriterion, OuterRecord, PimpleSettings, PimpleSolver,
+};
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
 use rcfd_mesh::gen::{box_mesh, Grading};
 use std::f64::consts::PI;
@@ -27,10 +29,10 @@ fn solver(s: PimpleSettings) -> PimpleSolver {
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap());
     let mut u = VectorField::uniform("U", &geom, vec3::ZERO);
     for name in ["ymin", "ymax", "xmin"] {
-        u.set_bc(&geom, name, Box::new(FixedValue::vector(vec3::ZERO))).unwrap();
+        u.set_bc(&geom, name, FixedValue::vector(vec3::ZERO)).unwrap();
     }
     let mut p = ScalarField::uniform("p", &geom, 0.0);
-    p.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+    p.set_bc(&geom, "xmax", FixedValue::scalar(0.0)).unwrap();
     PimpleSolver::new(geom, u, p, s)
 }
 
@@ -39,8 +41,7 @@ fn step(fl: &mut PimpleSolver, k: usize, driven: bool) {
     if driven {
         let g = fl.geom.clone();
         let v = (PI * k as f64 * DT).sin();
-        fl.u.set_bc(&g, "xmin", Box::new(FixedValue::vector([v, 0.0, 0.0])))
-            .unwrap();
+        fl.u.set_bc(&g, "xmin", FixedValue::vector([v, 0.0, 0.0])).unwrap();
     }
     fl.step(DT);
     assert!(fl.diverged.is_none(), "step {k} stopped");
@@ -55,9 +56,11 @@ fn run(mut fl: PimpleSolver, driven: bool) -> PimpleSolver {
 
 fn settings(n_outer: usize, tol: Option<f64>, window: Option<usize>) -> PimpleSettings {
     let mut s = PimpleSettings::piso(NU);
-    s.n_outer = n_outer;
-    s.outer_pressure_tolerance = tol;
-    s.outer_scale_window = window;
+    s.algorithm = outer_algorithm(n_outer);
+    s.outer_criterion = tol.map(|tolerance| OuterCriterion {
+        tolerance,
+        scale_window: window,
+    });
     s
 }
 
@@ -160,7 +163,7 @@ fn lockstep(extra: impl Fn(&mut PimpleSettings)) -> (PimpleSolver, PimpleSolver)
     for k in 1..=STEPS {
         step(&mut a, k, true);
         let used = a.outer_record.last().unwrap().used;
-        b.settings.n_outer = used;
+        b.settings.algorithm = outer_algorithm(used);
         step(&mut b, k, true);
         assert!(bits(&a) == bits(&b), "step {k}: the fields differ (used {used})");
     }
@@ -218,5 +221,18 @@ fn l2_adaptive_corrector_count_uses_the_count_the_step_used() {
             x.rho,
             y.rho
         );
+    }
+}
+
+/// The PISO step (one outer iteration) or `n` unrelaxed outer iterations.
+fn outer_algorithm(n: usize) -> Algorithm {
+    if n == 1 {
+        Algorithm::Piso
+    } else {
+        Algorithm::Pimple {
+            n_outer: n,
+            alpha_u: 1.0,
+            alpha_p: 1.0,
+        }
     }
 }

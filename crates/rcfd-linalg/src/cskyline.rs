@@ -1,14 +1,14 @@
-//! Complex symmetric `L D L^T` on the envelope (F-412, ADR 0448; declared by ADR 0440, design stub ADR 0315).
+//! Complex symmetric `L D L^T` on the envelope (declared, design stub ADR 0315).
 //!
 //! The algorithm of [`crate::skyline`] (ADR 0274 D1 to D4) in complex arithmetic without conjugation: `A = L D L^T` with
 //! `A = A^T` (not Hermitian), `L` unit lower on the envelope of the matrix after reverse Cuthill-McKee, no pivoting. Every sum
 //! has four fixed accumulators in index order, every operation is sequential, so the bits of the factor and of a solution do
 //! not depend on the number of threads. For a real matrix every imaginary part is zero and the real parts are those of
-//! [`crate::skyline::SkylineLdlt`] bit for bit (ADR 0448 D1).
+//! [`crate::skyline::SkylineLdlt`] bit for bit.
 //!
 //! Without pivoting the factor exists when every leading principal submatrix is non-singular: for a strictly diagonally
 //! dominant matrix (dominance is kept by every Schur complement) and for `A = K' + i B` with `B` symmetric positive definite
-//! (`Im(x^H A_k x) = x^H B_k x > 0`). Anything else is guarded by the pivot test (ADR 0448 D1): `d_i` is refused when
+//! (`Im(x^H A_k x) = x^H B_k x > 0`). Anything else is guarded by the pivot test: `d_i` is refused when
 //! `|d_i| <= max(theta_i, tau s_i)` or is not finite, `s_i = |a_ii| + sum_j |u_ij l_ij|`, `theta_i = (w_i + 1) eps s_i` with
 //! `w_i` the envelope width of row `i`, and `tau` the option [`ComplexSkylineOptions::min_relative_pivot`] (default 0).
 
@@ -17,9 +17,6 @@ use crate::matrix::CsrMatrix;
 use crate::reorder::{inverse_permutation, rcm_order};
 use crate::skyline::SkylineOrdering;
 use std::fmt;
-
-/// The work package that fills this module; `None` once it has landed.
-pub const PENDING: Option<&'static str> = None;
 
 /// A square complex sparse matrix in compressed rows, columns sorted (strictly ascending) within rows.
 #[derive(Debug, Clone, PartialEq)]
@@ -108,19 +105,23 @@ impl ComplexCsr {
             while p < pe || q < qe {
                 let cp = if p < pe { re.col[p] } else { usize::MAX };
                 let cq = if q < qe { im.col[q] } else { usize::MAX };
-                if cp == cq {
-                    col.push(cp);
-                    val.push(C64::new(re.val[p], im.val[q]));
-                    p += 1;
-                    q += 1;
-                } else if cp < cq {
-                    col.push(cp);
-                    val.push(C64::new(re.val[p], 0.0));
-                    p += 1;
-                } else {
-                    col.push(cq);
-                    val.push(C64::new(0.0, im.val[q]));
-                    q += 1;
+                match cp.cmp(&cq) {
+                    std::cmp::Ordering::Equal => {
+                        col.push(cp);
+                        val.push(C64::new(re.val[p], im.val[q]));
+                        p += 1;
+                        q += 1;
+                    }
+                    std::cmp::Ordering::Less => {
+                        col.push(cp);
+                        val.push(C64::new(re.val[p], 0.0));
+                        p += 1;
+                    }
+                    std::cmp::Ordering::Greater => {
+                        col.push(cq);
+                        val.push(C64::new(0.0, im.val[q]));
+                        q += 1;
+                    }
                 }
             }
             row_ptr.push(col.len());
@@ -161,7 +162,7 @@ pub struct ComplexSkylineOptions {
     pub ordering: SkylineOrdering,
     /// Relative symmetry tolerance `delta`: `|a_rc - a_cr| <= delta sqrt(|a_rr| |a_cc|)` (no conjugation). Default 1e-12.
     pub symmetry_tolerance: f64,
-    /// `tau`: a pivot with `|d_i| <= tau s_i` is refused besides the rounding test (default 0; ADR 0448 D1).
+    /// `tau`: a pivot with `|d_i| <= tau s_i` is refused besides the rounding test (default 0).
     pub min_relative_pivot: f64,
 }
 
@@ -266,7 +267,7 @@ pub struct ComplexSkylineLdlt {
 }
 
 /// Complex dot product without conjugation with four fixed accumulators: blocks of four in index order, the tail into the
-/// first, combined as `(s0 + s1) + (s2 + s3)` (the order of the real `dot4` of ADR 0274 D3).
+/// first, combined as `(s0 + s1) + (s2 + s3)` (the order of the real `dot4`).
 #[inline]
 fn cdot4(a: &[C64], b: &[C64]) -> C64 {
     debug_assert_eq!(a.len(), b.len());
@@ -325,7 +326,7 @@ fn rcm_of(a: &ComplexCsr) -> Vec<usize> {
 }
 
 /// The validation of a complex symmetric matrix (finite; `|a_rc - a_cr| <= delta sqrt(|a_rr| |a_cc|)`), shared with the
-/// complex supernodal factor (ADR 0509 D2).
+/// complex supernodal factor.
 pub(crate) fn validate(a: &ComplexCsr, delta: f64) -> Result<(), ComplexSkylineError> {
     for r in 0..a.n {
         for k in a.row_ptr[r]..a.row_ptr[r + 1] {
@@ -386,6 +387,10 @@ impl ComplexSkylineLdlt {
 
     /// Factorise `a` with the given options. The matrix is validated first (finite, complex symmetric within the
     /// tolerance); the lower triangle is used.
+    #[allow(
+        clippy::too_many_lines,
+        reason = "one sequential numerical procedure whose phases share many locals"
+    )]
     pub fn factor_with(
         a: &ComplexCsr,
         opts: &ComplexSkylineOptions,

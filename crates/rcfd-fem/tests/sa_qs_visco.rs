@@ -4,9 +4,12 @@
 //! (temperature in the integrator), B2 (an elastic model keeps its bits with a temperature) and RF2 (refusals) of the
 //! registration. Every aggregated error is required finite.
 
+mod common;
+use common::motion_history;
+use common::{bits, dot};
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::constraint::Prescribed;
-use rcfd_fem::element::{element_for, ElementState};
+use rcfd_fem::element::ElementState;
 use rcfd_fem::mass::consistent;
 use rcfd_fem::mat_visco::shift_factor;
 use rcfd_fem::material::{PointContext, PronyTerm, TimeTemperatureShift};
@@ -84,18 +87,10 @@ fn refused_with<T>(r: rcfd_fem::Result<T>, key: &str) -> (bool, String) {
     }
 }
 
-fn bits(v: &[f64]) -> Vec<u64> {
-    v.iter().map(|x| x.to_bits()).collect()
-}
-
 fn mv(m: &CsrMatrix, x: &[f64]) -> Vec<f64> {
     let mut y = vec![0.0; x.len()];
     m.matvec(x, &mut y);
     y
-}
-
-fn dot(a: &[f64], b: &[f64]) -> f64 {
-    a.iter().zip(b).map(|(x, y)| x * y).sum()
 }
 
 // ------------------------------------------------------------------------------------------------- materials
@@ -172,7 +167,7 @@ fn pull_history(model: &SolidModel, amplitude: f64, table: LoadTable) -> MotionH
         .into_iter()
         .map(|(n, _)| Prescribed::new(n, 0, amplitude))
         .collect();
-    MotionHistory::new(list, table)
+    motion_history(list, table)
 }
 
 /// The force pattern `total/4` on the `x` equations of the `xmax` nodes.
@@ -196,7 +191,7 @@ fn stresses(model: &SolidModel, u: &[f64], state: &ElementState) -> Vec<[f64; 6]
         .map(|(n, c)| u[dofs.equation(n, c).unwrap()])
         .collect();
     let material = &model.materials()[0].1;
-    element_second_piola_kirchhoff(element_for(mesh.element_kind(0)), &coords, material, &ue, state).unwrap()
+    element_second_piola_kirchhoff(mesh.element_kind(0), &coords, material, &ue, state).unwrap()
 }
 
 /// The committed `S_xx` of every point of the elements (ADR 0485 amendment 1, S1b): `Material::stress` at the committed
@@ -310,7 +305,7 @@ fn creep_closed(sig0: f64, t: f64) -> f64 {
 fn creep_by_driver(per: usize) -> f64 {
     let model = cube(sls());
     let sig0 = 1e-8 * einf_sls();
-    let loading = TimeLoading::new().load(LoadHistory::new(
+    let loading = TimeLoading::default().load(LoadHistory::new(
         face_pattern(&model, sig0),
         LoadTable::constant(1.0, 0.0, 11.0).unwrap(),
     ));
@@ -339,7 +334,8 @@ fn r1t_c1t_c2t_q2_relaxation_and_creep_by_one_call() {
     let mut c = Checks::new();
     // R1t: the strain step as a displacement history, 100 steps of 0.02 s, one call.
     let model = cube(three());
-    let loading = TimeLoading::new().motion(pull_history(&model, EPS0, LoadTable::constant(1.0, 0.0, 3.0).unwrap()));
+    let loading =
+        TimeLoading::default().motion(pull_history(&model, EPS0, LoadTable::constant(1.0, 0.0, 3.0).unwrap()));
     let opts = TimeSteppingOptions::new(f64::INFINITY).newton(tight());
     let h = solve_in_time_with(&model, &[], &loading, &times(100, 0.02), &opts).unwrap();
     let mut worst: f64 = 0.0;
@@ -377,7 +373,7 @@ fn r1t_c1t_c2t_q2_relaxation_and_creep_by_one_call() {
     let cm = cube(sls());
     let sig0 = 1e-8 * einf_sls();
     let pattern = face_pattern(&cm, sig0);
-    let loading = TimeLoading::new().load(LoadHistory::new(
+    let loading = TimeLoading::default().load(LoadHistory::new(
         pattern.clone(),
         LoadTable::constant(1.0, 0.0, 11.0).unwrap(),
     ));
@@ -416,7 +412,7 @@ fn ramp_creep_by_driver(per: usize) -> f64 {
     let sig_end = 1e-8 * einf_sls();
     let rate = sig_end / t_end;
     // The factor (0, 0), (20, 2): s(t) = t/10 with t_end = 10 s.
-    let loading = TimeLoading::new().load(LoadHistory::new(
+    let loading = TimeLoading::default().load(LoadHistory::new(
         face_pattern(&model, sig_end),
         LoadTable::new(vec![(0.0, 0.0), (20.0, 2.0)]).unwrap(),
     ));
@@ -449,7 +445,7 @@ fn r3_c3_c4_histories_that_change_in_time() {
     // R3: the strain ramp u_x = 1e-3 t through a displacement history.
     let model = cube(three());
     let r = 1e-3;
-    let loading = TimeLoading::new().motion(pull_history(
+    let loading = TimeLoading::default().motion(pull_history(
         &model,
         r,
         LoadTable::new(vec![(0.0, 0.0), (2.0, 2.0)]).unwrap(),
@@ -497,7 +493,7 @@ fn one_correction() -> NewtonOptions {
 fn h1_h2_halving_with_a_load_history() {
     let mut c = Checks::new();
     let model = uniaxial_cube();
-    let loading = TimeLoading::new().load(LoadHistory::new(
+    let loading = TimeLoading::default().load(LoadHistory::new(
         face_pattern(&model, 0.01 * E0),
         LoadTable::new(vec![(0.0, 0.0), (1.0, 1.0)]).unwrap(),
     ));
@@ -548,7 +544,8 @@ fn s1d_shifted_relaxation_by_the_driver_with_a_temperature() {
     let temp = T_REF + 10.0;
     let a = wlf_formula(temp);
     let model = cube(equal(&W3, &TAU3, NU, Some(wlf())));
-    let loading = TimeLoading::new().motion(pull_history(&model, EPS0, LoadTable::constant(1.0, 0.0, 1.0).unwrap()));
+    let loading =
+        TimeLoading::default().motion(pull_history(&model, EPS0, LoadTable::constant(1.0, 0.0, 1.0).unwrap()));
     let opts = TimeSteppingOptions::new(f64::INFINITY)
         .newton(tight())
         .temperature(temp);
@@ -591,7 +588,7 @@ struct Rod {
 fn rod_modes() -> Rod {
     let m = rod(base(0.0));
     let modal = modal_analysis(&m, &ModalOptions::new(2)).unwrap();
-    let mass = consistent(&m).unwrap();
+    let mass = consistent(&m, None).unwrap();
     let mut phi = modal.modes[0].clone();
     let norm = dot(&phi, &mv(&mass, &phi)).sqrt();
     for x in phi.iter_mut() {
@@ -623,7 +620,7 @@ fn vibrate(material: Material, temperature: f64, r: &Rod, dt: f64, steps: usize)
         s: Vec::new(),
     };
     for _ in 0..steps {
-        it.step().unwrap();
+        it.run(1).map(|r| r[0]).unwrap();
         let st = it.state().unwrap();
         run.s.push(committed_sxx(material, &st.states, &at));
         run.u.push(st.u);
@@ -702,7 +699,7 @@ fn nt2_nt3_b2_rf2_refusals_and_bits() {
         solve_in_time_with(
             &cm,
             &[],
-            &TimeLoading::new(),
+            &TimeLoading::default(),
             &[1.0],
             &TimeSteppingOptions::new(f64::INFINITY).temperature(f64::NAN),
         ),
@@ -721,7 +718,7 @@ fn nt2_nt3_b2_rf2_refusals_and_bits() {
         it.start(0.0, &vec![0.0; n], &r.v0).unwrap();
         let mut v = Vec::new();
         for _ in 0..100 {
-            it.step().unwrap();
+            it.run(1).map(|r| r[0]).unwrap();
             let s = it.state().unwrap();
             v.extend_from_slice(&s.u);
             v.extend_from_slice(&s.v);
@@ -743,12 +740,12 @@ fn nt2_nt3_b2_rf2_refusals_and_bits() {
     let cases: Vec<(&str, TimeLoading, &str)> = vec![
         (
             "pattern of the wrong length",
-            TimeLoading::new().load(LoadHistory::new(vec![0.0; ne - 1], one.clone())),
+            TimeLoading::default().load(LoadHistory::new(vec![0.0; ne - 1], one.clone())),
             "load pattern",
         ),
         (
             "pattern with a NaN",
-            TimeLoading::new().load(LoadHistory::new(
+            TimeLoading::default().load(LoadHistory::new(
                 {
                     let mut p = vec![0.0; ne];
                     p[ne - 1] = f64::NAN;
@@ -760,7 +757,7 @@ fn nt2_nt3_b2_rf2_refusals_and_bits() {
         ),
         (
             "load table ending before the last time",
-            TimeLoading::new().load(LoadHistory::new(
+            TimeLoading::default().load(LoadHistory::new(
                 vec![0.0; ne],
                 LoadTable::constant(1.0, 0.0, 0.5).unwrap(),
             )),
@@ -768,12 +765,12 @@ fn nt2_nt3_b2_rf2_refusals_and_bits() {
         ),
         (
             "motion table starting after 0",
-            TimeLoading::new().motion(pull_history(&cm, EPS0, LoadTable::constant(1.0, 0.1, 2.0).unwrap())),
+            TimeLoading::default().motion(pull_history(&cm, EPS0, LoadTable::constant(1.0, 0.1, 2.0).unwrap())),
             "motion history",
         ),
         (
             "motion of an equation the model prescribes",
-            TimeLoading::new().motion(MotionHistory::new(
+            TimeLoading::default().motion(motion_history(
                 vec![Prescribed::new(set_x_equations(&cm, "xmin")[0].0, 0, EPS0)],
                 one.clone(),
             )),
@@ -781,7 +778,7 @@ fn nt2_nt3_b2_rf2_refusals_and_bits() {
         ),
         (
             "the same equation in two motions",
-            TimeLoading::new()
+            TimeLoading::default()
                 .motion(pull_history(&cm, EPS0, one.clone()))
                 .motion(pull_history(&cm, EPS0, one.clone())),
             "motion history",

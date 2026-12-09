@@ -10,7 +10,8 @@
 //! the quarter chord (`rotate_origin = [0.25, 0, 0]` for a unit chord).
 
 use crate::case::{Case, Diagnostic};
-use crate::rules::{RuleDiagnostic, Severity};
+use crate::rules::{Category, RuleDiagnostic, Severity};
+use crate::sim::get_s;
 use rcfd_core::expr::Expr;
 use rcfd_core::settings::Schema;
 use rcfd_core::units::Dimension;
@@ -169,13 +170,6 @@ const POSITION_KEYS: [&str; 23] = [
     "cone_axis",
 ];
 
-fn get_s(case: &Case, path: &str) -> String {
-    case.get(path)
-        .ok()
-        .and_then(|v| v.as_str().map(String::from))
-        .unwrap_or_default()
-}
-
 /// True when the expression `src` reads x, y or z.
 fn uses_xyz(src: &str) -> bool {
     Expr::parse(src).is_ok_and(|e| e.identifiers().iter().any(|i| matches!(i.as_str(), "x" | "y" | "z")))
@@ -197,7 +191,7 @@ fn walk(case: &Case, v: &Value, path: &str, out: &mut BTreeMap<String, String>) 
         match x {
             Value::Object(_) => walk(case, x, &p, out),
             Value::Array(a) if POSITION_KEYS.contains(&k.as_str()) && !a.is_empty() => {
-                let default = case.tree.schema_at(&p).map(Schema::default_value).ok();
+                let default = case.tree().schema_at(&p).map(Schema::default_value).ok();
                 if default.as_ref() == Some(x) {
                     continue;
                 }
@@ -238,8 +232,8 @@ pub fn world_coordinate_warnings(case: &Case) -> Vec<RuleDiagnostic> {
         return Vec::new();
     };
     let mut out: BTreeMap<String, String> = BTreeMap::new();
-    walk(case, &case.tree.to_json(), "", &mut out);
-    let names = |c: &str| case.tree.names(c).unwrap_or_default();
+    walk(case, &case.tree().to_json(), "", &mut out);
+    let names = |c: &str| case.tree().names(c).unwrap_or_default();
     for n in names("reports") {
         match get_s(case, &format!("reports.{n}.type")).as_str() {
             "probe" => {
@@ -299,9 +293,9 @@ pub fn world_coordinate_warnings(case: &Case) -> Vec<RuleDiagnostic> {
     let o = r.origin;
     out.into_iter()
         .map(|(path, what)| RuleDiagnostic {
-            id: MT101.into(),
+            id: MT101,
             severity: Severity::Warning,
-            category: "mesh".into(),
+            category: Category::Mesh,
             path,
             message: format!(
                 "{what} stays in world coordinates while mesh.transform rotates the mesh by {} deg about the z axis through ({}, {}, {}); give it for the rotated geometry",

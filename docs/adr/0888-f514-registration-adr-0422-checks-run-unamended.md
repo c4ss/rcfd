@@ -7,7 +7,7 @@ the addenda at the end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
 `docs/adr/briefs/f514-beam-loads-unamended.md` ([the brief](briefs/f514-beam-loads-unamended.md)) and follows
-`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f514-beam-loads-unamended`, at
+`docs/process/agent-rules.md` (the rules), version 6. Branch `f514-beam-loads-unamended`, at
 the brief's commit 4a77d6a9 (equal to `origin/main` when this was written). Scratch folder
 `E:/projects/cfd/w49i-work/f514-beam-loads-unamended-scratch`. This is a further registration of roadmap item F-514; its
 parent is [ADR 0422](0422-f514-registration-beam-line-and-gravity-loads.md), whose checks it runs again.
@@ -48,7 +48,7 @@ mutations MU1 to MU7, the decision rule, amendment 1 and Addendum 1); ADR 0882 f
 and the names and `#[ignore]` lines of its tests; the test names of `sb_loads.rs` and `si_scaffold_bits.rs`;
 `crates/rcfd-fem/src/beam.rs` lines 975 to 1047 (`line_load_vector`, `element_line_load`) and 1149 to 1209
 (`section_forces`); `loads.rs` lines 168 to 192 (the beam rule of the gravity arm); `model.rs` lines 1625 to 1645 (the
-checks of `Load::LineLoad` in `add_load`); the tolerance table [tolerances.md](../process/tolerances.md); the list of
+checks of `Load::LineLoad` in `add_load`); the tolerance table tolerances.md; the list of
 committed `*.mutation.patch` files under `crates/*/tests/` (none for `si_beam_loads` or `si_beam`); the F-514 entry of
 the roadmap (by a script).
 

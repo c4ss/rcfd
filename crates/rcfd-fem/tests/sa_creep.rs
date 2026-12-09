@@ -3,10 +3,12 @@
 //! U2, U2e, R1 to R3, C1, C2, C2d (C2r reported), B1, H1, H2, NC1, Q1, N2 and N3 of the registration (seed 0xF411_0489). N1
 //! is `sa_creep_default_bits.rs`.
 
+mod common;
+use common::bits;
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::assemble::stiffness;
 use rcfd_fem::builders::hex_box;
-use rcfd_fem::element::{element_for, ElementState};
+use rcfd_fem::element::ElementState;
 use rcfd_fem::hex20::{reference_nodes, upgrade_to_hex20, upgrade_to_hex20_mapped};
 use rcfd_fem::mat_creep::{self, update, ITERATION_KEY};
 use rcfd_fem::material::{MaterialAxes, PointContext, PronyTerm};
@@ -79,10 +81,6 @@ impl Checks {
     fn finish(self) {
         assert!(self.0.is_empty(), "missed: {:?}", self.0);
     }
-}
-
-fn bits(v: &[f64]) -> Vec<u64> {
-    v.iter().map(|x| x.to_bits()).collect()
 }
 
 fn max_abs(v: impl Iterator<Item = f64>) -> f64 {
@@ -218,7 +216,7 @@ fn distorted(kind: ElementKind, rng: &mut Rng) -> Vec<Vec3> {
 
 /// The Green-Lagrange strains (Voigt, engineering shear) at the points of the stiffness rule.
 fn point_strains(kind: ElementKind, x: &[Vec3], u: &[f64]) -> Vec<[f64; 6]> {
-    let el = element_for(kind);
+    let el = kind;
     let ips = el.integration_points(x, el.stiffness_rule()).unwrap();
     ips.iter()
         .map(|ip| {
@@ -243,9 +241,9 @@ fn t2_element_tangent_central_differences() {
     let mat = creep(1e-25, 4.0, -0.5);
     let p = ctx(2.0, 0.5);
     for kind in [ElementKind::Hex8, ElementKind::Hex20] {
-        let el = element_for(kind);
+        let el = kind;
         let x = distorted(kind, &mut rng);
-        let n = 3 * el.n_nodes();
+        let n = 3 * el.nodes_per_element();
         let np = el.stiffness_rule().len();
         let mut v = Vec::new();
         for _ in 0..np {
@@ -417,7 +415,7 @@ fn stresses(model: &SolidModel, u: &[f64], states: &[ElementState], e: usize) ->
         .map(|(n, c)| u[dofs.equation(n, c).unwrap()])
         .collect();
     let material = model.material_of(e).unwrap();
-    element_second_piola_kirchhoff(element_for(mesh.element_kind(e)), &coords, material, &ue, &states[e]).unwrap()
+    element_second_piola_kirchhoff(mesh.element_kind(e), &coords, material, &ue, &states[e]).unwrap()
 }
 
 /// The relaxation of the stretched cube by the driver at `steps` uniform steps to 10 s: the largest relative error of
@@ -516,7 +514,7 @@ fn stationary(r: f64) -> (f64, f64) {
 /// Per element, per point: (weight, radius, sigma_r, sigma_theta) at a step end.
 fn polar_points(model: &SolidModel, u: &[f64], states: &[ElementState]) -> Vec<Vec<(f64, f64, f64, f64)>> {
     let mesh = model.mesh();
-    let el = element_for(ElementKind::Hex20);
+    let el = ElementKind::Hex20;
     (0..mesh.n_elements())
         .map(|e| {
             let coords: Vec<Vec3> = mesh.element_nodes(e).iter().map(|&n| mesh.nodes()[n]).collect();
@@ -835,7 +833,7 @@ fn n2_n3_refusals_and_no_time_no_creep() {
                 "element set 'all'",
             ),
         ),
-        ("stiffness", not_yet(&stiffness(&cm), "element set 'all'")),
+        ("stiffness", not_yet(&stiffness(&cm, None), "element set 'all'")),
         (
             "elasticity_matrix",
             not_yet(&mat.elasticity_matrix(), "the element-constant elasticity matrix"),

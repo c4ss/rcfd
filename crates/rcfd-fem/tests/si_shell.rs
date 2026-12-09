@@ -3,6 +3,8 @@
 //! (`f392-scratch/estimate3.log`) and the negative controls N1, N4 (B1 to B3 are the existing tests; the rcfd-post row of N2
 //! is in `rcfd-post/tests/si_shell_output.rs`).
 
+mod common;
+use common::rel;
 use rcfd_core::vec3::{cross, dot, norm, Vec3};
 use rcfd_fem::assemble::{assemble_with, stiffness};
 use rcfd_fem::builders::hex_box;
@@ -72,10 +74,6 @@ const RHO: f64 = 7850.0;
 
 fn material(nu: f64, rho: f64) -> Material {
     Material::isotropic_elastic(E, nu, rho, 0.0).unwrap()
-}
-
-fn rel(a: f64, b: f64) -> f64 {
-    (a / b - 1.0).abs()
 }
 
 /// A mesh of one Shell4 block with the given nodes and elements, element set "all", node set "all".
@@ -645,8 +643,8 @@ fn fr_free_plate_six_zero_frequencies() {
     c.at_most("P6 f_8 against the prototype", rel(f[7], 52.7170891366), 1e-5);
     // FR3 and N1 (amendment 1): Sturm counts below lambda_7 / 4.
     let lambda7 = r.eigenvalues[6];
-    let k = stiffness(&m).unwrap();
-    let mm = consistent(&m).unwrap();
+    let k = stiffness(&m, None).unwrap();
+    let mm = consistent(&m, None).unwrap();
     let n6 = count_below(&k, &mm, lambda7 / 4.0, &SkylineOrdering::Rcm).unwrap();
     c.holds("FR3 Sturm count below lambda_7 / 4 is 6", n6 == 6, &format!("{n6}"));
     let opts0 = ShellOptions::default().drilling(0.0);
@@ -728,7 +726,7 @@ fn w_warped_facet_refused_with_the_element() {
     c.holds("W1 solve_static refuses the warped element 1", ok, &msg);
     let (ok, msg) = is_warp(&modal_analysis(&m, &ModalOptions::new(2)).map(|_| ()));
     c.holds("W1 modal_analysis refuses the warped element 1", ok, &msg);
-    let (ok, msg) = is_warp(&stiffness(&m).map(|_| ()));
+    let (ok, msg) = is_warp(&stiffness(&m, None).map(|_| ()));
     c.holds("W1 stiffness refuses the warped element 1", ok, &msg);
     let ok = solve_static(&lifted_strip(0.18), &StaticOptions::default());
     c.holds(
@@ -800,7 +798,7 @@ fn s1_n2_n3_refusals() {
     c.holds("S1 solve_static", ok, &msg);
     let (ok, msg) = shared(modal_analysis(&m, &ModalOptions::new(2)).map(|_| ()));
     c.holds("S1 modal_analysis", ok, &msg);
-    let (ok, msg) = shared(stiffness(&m).map(|_| ()));
+    let (ok, msg) = shared(stiffness(&m, None).map(|_| ()));
     c.holds("S1 stiffness", ok, &msg);
     // N2: a valid shell model on the paths that do not take shells.
     let base = cantilever_model();
@@ -822,7 +820,7 @@ fn s1_n2_n3_refusals() {
     });
     let r = solve_static(&base, &amg);
     c.holds("N2 smoothed-aggregation CG", follow_up(&r), &format!("{r:?}"));
-    let r = base.check_supported();
+    let r = base.check_supported(rcfd_fem::model::ElementScope::Solids);
     c.holds("N2 check_supported (the other paths)", follow_up(&r), &format!("{r:?}"));
     let mut m = base.clone();
     m.add_load(Load::gravity([0.0, 0.0, -9.81])).unwrap();
@@ -907,7 +905,7 @@ fn s1_n2_n3_refusals_after_landed() {
     c.holds("S1 solve_static", ok, &msg);
     let (ok, msg) = shared(modal_analysis(&m, &ModalOptions::new(2)).map(|_| ()));
     c.holds("S1 modal_analysis", ok, &msg);
-    let (ok, msg) = shared(stiffness(&m).map(|_| ()));
+    let (ok, msg) = shared(stiffness(&m, None).map(|_| ()));
     c.holds("S1 stiffness", ok, &msg);
     // N2: a valid shell model on the paths that do not take shells.
     let base = cantilever_model();
@@ -945,7 +943,7 @@ fn s1_n2_n3_refusals_after_landed() {
     });
     let r = solve_static(&base, &amg);
     c.holds("N2 smoothed-aggregation CG", follow_up(&r), &format!("{r:?}"));
-    let r = base.check_supported();
+    let r = base.check_supported(rcfd_fem::model::ElementScope::Solids);
     c.holds("N2 check_supported (the other paths)", follow_up(&r), &format!("{r:?}"));
     // R2 (ADR 0435, amendment 1): gravity on a shell is taken; the reactions balance gravity and the base's tip forces.
     let g = [0.0, 0.0, -9.81];
@@ -1050,7 +1048,7 @@ fn s1_n2_n3_refusals_f525_after_landed() {
     c.holds("S1 solve_static", ok, &msg);
     let (ok, msg) = shared(modal_analysis(&m, &ModalOptions::new(2)).map(|_| ()));
     c.holds("S1 modal_analysis", ok, &msg);
-    let (ok, msg) = shared(stiffness(&m).map(|_| ()));
+    let (ok, msg) = shared(stiffness(&m, None).map(|_| ()));
     c.holds("S1 stiffness", ok, &msg);
     // N2: a valid shell model on the paths that do not take shells.
     let base = cantilever_model();
@@ -1088,7 +1086,7 @@ fn s1_n2_n3_refusals_f525_after_landed() {
     });
     let r = solve_static(&base, &amg);
     c.holds("N2 smoothed-aggregation CG", follow_up(&r), &format!("{r:?}"));
-    let r = base.check_supported();
+    let r = base.check_supported(rcfd_fem::model::ElementScope::Solids);
     c.holds("N2 check_supported (the other paths)", follow_up(&r), &format!("{r:?}"));
     // R2 (ADR 0435, amendment 1): gravity on a shell is taken; the reactions balance gravity and the base's tip forces.
     let g = [0.0, 0.0, -9.81];
@@ -1202,7 +1200,7 @@ fn s1_n2_n3_refusals_f525_after_landed_after_f578() {
     c.holds("S1 solve_static", ok, &msg);
     let (ok, msg) = shared(modal_analysis(&m, &ModalOptions::new(2)).map(|_| ()));
     c.holds("S1 modal_analysis", ok, &msg);
-    let (ok, msg) = shared(stiffness(&m).map(|_| ()));
+    let (ok, msg) = shared(stiffness(&m, None).map(|_| ()));
     c.holds("S1 stiffness", ok, &msg);
     // N2: a valid shell model on the paths that do not take shells.
     let base = cantilever_model();
@@ -1244,7 +1242,7 @@ fn s1_n2_n3_refusals_f525_after_landed_after_f578() {
     });
     let r = solve_static(&base, &amg);
     c.holds("N2 smoothed-aggregation CG", follow_up(&r), &format!("{r:?}"));
-    let r = base.check_supported();
+    let r = base.check_supported(rcfd_fem::model::ElementScope::Solids);
     c.holds("N2 check_supported (the other paths)", follow_up(&r), &format!("{r:?}"));
     // R2 (ADR 0435, amendment 1): gravity on a shell is taken; the reactions balance gravity and the base's tip forces.
     let g = [0.0, 0.0, -9.81];
@@ -1368,7 +1366,7 @@ fn k1_m1_rigid_motions_and_mass() {
         .map(|&p| place(p))
         .collect();
     let m = model_of(shell_mesh(nodes, &[[0, 1, 2, 3]], t), mat);
-    let mp = mass_properties(&m, &consistent(&m).unwrap()).unwrap();
+    let mp = mass_properties(&m, &consistent(&m, None).unwrap()).unwrap();
     let area = w * h;
     let mass = RHO * t * area;
     c.at_most("M1 mass", rel(mp.mass, mass), 1e-12);

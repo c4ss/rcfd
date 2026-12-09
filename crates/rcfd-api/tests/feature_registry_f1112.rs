@@ -617,7 +617,8 @@ fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
     for p in es {
         let name = p.file_name().unwrap().to_string_lossy().into_owned();
         if p.is_dir() {
-            if name != "runs" && name != "target" {
+            // the seeded broken cases of F-1116 (ADR 1078) violate the registry on purpose
+            if name != "runs" && name != "target" && name != "validate_case_feature_rules_f1116" {
                 walk(&p, out);
             }
         } else if name.ends_with(".toml") {

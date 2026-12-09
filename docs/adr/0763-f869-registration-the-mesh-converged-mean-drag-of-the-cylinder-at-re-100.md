@@ -34,7 +34,7 @@ control or mutation on the new check. No solver source changes.
 - `AGENTS.md`; `docs/process/agent-rules.md` (version 5) whole; the brief whole; ADR 0761 whole;
   `crates/rcfd-api/tests/f869_cylinder_re100_mean_drag.rs` whole and its mutation patch.
 - `crates/rcfd-api/tests/validation_common/mod.rs` whole (`observed_order`, `gci_fine`, `Checks`);
-  [`docs/process/tolerances.md`](../process/tolerances.md) whole; `docs/reference-data.d/0761-F-869.part` whole;
+  `docs/process/tolerances.md` whole; `docs/reference-data.d/0761-F-869.part` whole;
   `docs/roadmap/proposals/0761-F-869.json`; the entry F-869 of `docs/roadmap.json` (by script);
   `docs/adr/briefs/README.md` lines 1 to 30; `scripts/process_report.py` lines 418 to 523 and 705 to 746.
 - `crates/rcfd-mesh/src/gen.rs`: `cylinder_ogrid` (lines 546 to 591) and the lines that a search for "Expansion"
@@ -147,7 +147,7 @@ step is made here.
 - (a) the sequence is monotone: (f1 - f2)(f2 - f3) > 0, and the bisection has a root (the ratio of the differences is
   inside (g(0.01), g(20)));
 - (b) the observed order is in **[1.5, 2.5]**: within 0.5 of the formal order 2, the row "Observed order of accuracy" of
-  the [tolerance table](../process/tolerances.md);
+  the tolerance table;
 - (c) the conclusion does not hang on the window: on W1 and on W2 alike, the fine value is in B, the three half-window
   means are monotone with a root, and their Richardson value is in B. This condition has no number of its own; its
   limits are the band.
