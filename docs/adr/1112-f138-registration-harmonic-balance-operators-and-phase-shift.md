@@ -348,3 +348,14 @@ c2, recommendation Whitehead's Table 2d first; the added line in `lib.rs`, recom
 > Note: ADR 1112, 2026-12-16, partial: rcfd_fv::harmonic_balance (new, nothing calls it) gives the time-spectral derivative and phase-shift operators, a pseudo-time driver and a Fourier phase-lag store; on a model annulus of 4 passages one passage with the phase shift equals the annulus (7e-16) and the annulus marched in time (7e-14 by harmonic balance, 4e-11 by the store), 10 of 10 tests ok in gate run 49806774205, 4 of 4 mutations caught, one failed test outside the base's set (rcfd-project n3, a race); the acceptance's two comparisons are registered with sources and not run.
 
 > Gap: Missing: both acceptance comparisons. ADR 1112 holds the operators, the phase shift and the Fourier store on a scalar model problem only. Not yet: a harmonic balance or phase-shifted solve of the flow equations; blade rows of different pitch across a transient interface (needs F-126); the single-stage case against the full annulus (C1, 2 % proposed, tolerance open); the flat-plate cascade damping against Whitehead R&M 3254 Table 2d within 10 % (C2); aerodamping outputs; a case key.
+
+## Sources read (2026-12-16)
+
+Added after the results, because `python scripts/process_report.py --check` names an ADR that cites from memory without
+this addendum. It changes no check, limit, code or result. The classical Runge-Kutta scheme, cited from memory in the
+registration, was then read in an open source: NIST Digital Library of Mathematical Functions, section 3.7(v),
+"Runge-Kutta Method", first-order equations (`https://dlmf.nist.gov/3.7`, fetched 2026-12-16), Eq. (3.7.18)
+`w_(n+1) = w_n + (k_1 + 2 k_2 + 2 k_3 + k_4)/6 + O(h^5)` and Eq. (3.7.19) `k_1 = h f(z_n, w_n)`,
+`k_2 = h f(z_n + h/2, w_n + k_1/2)`, `k_3 = h f(z_n + h/2, w_n + k_2/2)`, `k_4 = h f(z_n + h, w_n + k_3)`. These are the
+formulas stated in the registration (there with `k` not multiplied by `h`) and the ones the code and the tests use. The
+page was read through a fetch tool's text of it, not from an image.
