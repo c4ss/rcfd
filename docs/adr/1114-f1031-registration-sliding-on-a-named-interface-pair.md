@@ -233,3 +233,33 @@ same rows from the live schema.
    because that file is F-1030's. (a) At the merge of both, make `mesh_interfaces::block` `pub(crate)` (one word on its
    line 134) and delete the copy (recommended); (b) keep the copy. A change to another item's file, so it is listed and
    not taken (rule 6).
+
+## Record 1 (2026-12-16): the base values of B1 and B2
+
+Measured as registered, before any code of F-1031: B1 and B2 of `sliding_named_interface_f1031.rs` (with placeholder
+values) run once on a `git archive` copy of b32821a77 (the registration's commit, the base code) in the scratch folder,
+`cargo test -p rcfd-api --release --test sliding_named_interface_f1031 -- --test-threads=1 --nocapture b1_ b2_` (log
+`base_record.log` of the scratch folder; both tests failed against their placeholders, as expected). The test file of the
+code commit holds exactly these values.
+
+| Case | Fingerprint after 10 steps | Case hash | Steps, no failure |
+|---|---|---|---|
+| NA(rest) | 11186865759136972582 | 6688750532161004841 | 10, true |
+| SE | 16608260886077392413 | 3444203486367179336 | 10, true |
+| PL | 10757785024073653563 | 8207399666259432670 | 10, true |
+
+The refusals of B2, as the test prints them (Rust string syntax):
+
+- (1) `"line 2: mesh.generator: mesh.generator = \"annulus_3d\" (annulus_3d_cylindrical_interface and annulus_3d_sector_cylindrical_interface are) is not available with [mesh.sliding] (the sliding interface runs transient laminar constant-property piso / pimple with time_scheme = euler, ADR 0637); remove the table [mesh.sliding] or this setting"`
+- (2) `"line 2: mesh.source: a mesh file is not available with [mesh.sliding] (the sliding interface runs transient laminar constant-property piso / pimple with time_scheme = euler, ADR 0637); remove the table [mesh.sliding] or this setting"`
+- (3) `"line 16: mesh.sliding.angular_velocity: the rotor sector of annulus_3d_sector_cylindrical_interface turns forwards only: angular_velocity >= 0 (the periodic sliding re-images the rotor one pitch forwards, ADR 0634, ADR 0646)"`
+- (4) `"line 18: mesh.sliding.coincidences: [mesh.sliding.coincidences] is for annulus_3d_sector_cylindrical_interface only: the full annulus of annulus_3d_cylindrical_interface is coupled at node coincidences always (F-710, ADR 0638); remove the table"`
+- (5) `"line 18: mesh.sliding.planar: [mesh.sliding.planar] is for mesh.generator = \"box_2d\" only (the planar periodic slider, ADR 1035); remove the table"`
+
+## Amendment 1 (2026-12-16): the gate run uses eight shards
+
+Written before the code and before the registered gate run. The lead's message of 2026-12-16, on the maintainer's
+instruction of that day ("use more shards to speed up the gates"): the one registered gate run is dispatched with
+`-f shards=8` in place of `-f shards=4`. The dispatch command is therefore `gh workflow run gate.yml --ref
+gate/f1031-sliding-named-interface -f os=windows-latest -f shards=8`. Nothing else changes: no check row, limit,
+mutation or the decision rule.
