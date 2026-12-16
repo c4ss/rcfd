@@ -349,3 +349,68 @@ until shown otherwise; in particular `f300_transient_rans` T1 must not fail.
 **Decision rule of registration 2.** Done for the registered part (the low-Re toggle) if every check of this registration
 holds in this run with no amendment and M6 and M7 are caught; partial otherwise. F-043 stays partial (its acceptance,
 generalised k-omega, EARSM and the case-tree keys are not this part's).
+
+## Addendum 2: results of registration 2 (2026-12-16)
+
+Registration 2 at a3d429bf7 (alone), its code at 8715e8bc9, the head of the registered run. The registered run is gate
+run 49859003271 (windows-latest, four shards, as registration 2 says), at 8715e8bc982670bb2a07e125ee49c53039352939,
+conclusion failure (shards 1 to 3 failed, shard 4 succeeded). Its `times.tsv` files (the four `gate-*` artifacts) hold
+6855 ok, 1918 ignored and 4 failed tests. **The failed set is exactly the expected four** of base run 49646095945
+(`feature_registry_f1112` and `_f1113` `z3c_solid_files_accepted_and_no_violation`, `rcfd_workspace`
+`u2_f1006_a_mesh_picture_is_drawn`, `sa_beam_opt_ins_default_f672_bits` `b_m_the_record_of_main`). Nothing outside them
+failed, and `f300_transient_rans` T1 is ok. The gate branch was deleted from origin after the run was read.
+
+The run's log keeps no output of a passing test; the numbers below are those of the release runs of the same code on this
+machine (`komega_wilcox.rs` is unchanged since 354f8ec09 apart from the clippy line of Addendum 1). In the run, each test
+asserted its registered limit and is ok.
+
+| # | Limit | Measured | In run 49859003271 | Met |
+| --- | --- | --- | --- | --- |
+| C1 | relative `<= 1e-12` | worst 5.8e-15 | ok | met |
+| C3 | relative `<= 1e-6`; C3n `>= 0.5` | 1.763e-7, 2.858e-9; 0.9918 | ok | met |
+| C4 | relative `<= 1e-9` | 4.9e-15 | ok | met |
+| C5 | order within 0.5 of 1; `<= 1e-3`; `<= 1e-9` | 0.9989, 0.9995; 2.672e-4; 2.9e-15 | ok | met |
+| C6 | relative `<= 1e-12`, branches as named | 6.2e-16, branches as named | ok | met |
+| C7b | exact: registry as at cc9044dcd; the model by `register_model` | exact | ok | met |
+| C10 | constants equal their literals; `beta*(0)` `<= 1e-12` | equal; 1.5e-16 | ok | met |
+| C8 | `baseline_hashes` passes | 3 ok, 1 ignored (as its file declares) | ok | met |
+| C9b | the seven tests ok, `c7` ignored, failed tests only the four | as stated | — | met |
+
+`c7_registry_entry_and_options` is ignored in the run as the record that registration 2 (R3) stated before the run.
+
+**Mutations of registration 2** (release, scratch copies, reverted): M6 (`BETA_0 = 0.075`) caught by C10 (`C10 beta_0:
+0.075 (published 0.0708)`); M7 (the registry entry put back) caught by C7b. The committed patch (M3 against C3) still
+applies to 8715e8bc9.
+
+**Deviations.** None from registration 2. **Not run locally:** the `rcfd-api` tests and `docs_site` (both ran in the
+gate). Locally: `cargo fmt -p rcfd-turb --check` clean, `cargo clippy -p rcfd-turb --all-targets -- -D warnings` clean,
+`cargo test -p rcfd-turb --release --lib` 25 passed, the test file 7 passed and 1 ignored.
+
+**Shared files at the head against the brief's commit:** `crates/rcfd-turb/src/model.rs` unchanged; `crates/rcfd-turb/src/lib.rs`
+one `pub mod komega_wilcox;` and one `pub use komega_wilcox::KOmegaWilcox;`. New public items: the module
+`rcfd_turb::komega_wilcox`.
+
+Size (agent), actual of registration 2: done; 0; 0; 0; 40000
+
+**Decision by the rule of registration 2: done for the registered part** (the low-Re toggle of the gap): every check
+held in the registered run with no amendment of registration 2, and M6 and M7 were caught. Registration 1 stays partial
+as Addendum 1 recorded. **F-043 stays partial**: its acceptance (flat plate, step, NACA0012, y+ stability), generalised
+k-omega, EARSM and the case-tree keys are not this part's.
+
+## Open questions for the maintainer
+
+1. **Case-tree keys** (the earlier question 2, F-1185): `turbulence.model = "k_omega_wilcox"`, `turbulence.low_re` and
+   `omega_initial` for it, an additive schema golden edit, with the model's registry entry put back once the case tree
+   gives it an initial omega. Options: (a) issue F-1185; (b) keep the model in the library only. Recommendation: (a).
+
+## For the lead: roadmap entries
+
+> Status of F-043: partial (unchanged).
+
+> Note: ADR 1126, 2026-12-16, partial: the low-Re toggle is a library model, KOmegaWilcox with low_re (Wilcox (2006) k-omega and the Wilcox2006-LRN damping of the NASA TMR Wilcox page), done for this part by registration 2 in gate run 49859003271: decay to the damping's fixed point Re_T 10.0173 within 1.8e-7, standard decay on its discrete closed form within 5e-15, first order 0.999, eddy viscosity and limiter within 1e-15, constants as literals, built-in registry as before (the first run's miss of f300 T1 remedied), failed tests only the base's four, all 7 mutations caught (M6 by C10).
+
+> Gap: Flat plate misses White's 5% band, TMR theory curves and Karman-Schoenherr; y+ spread 3.03 to 3.45% vs 3%; wall-resolved BFS misses 6.16 to 6.36. NACA0012, generalised k-omega and EARSM not done. The low-Re toggle (KOmegaWilcox, low_re) is in the library only: no case-tree key and not in the built-in registry (F-1185), no wall-bounded check.
+
+> Follow-up: Wilcox k-omega and its low_re toggle in the case tree, checked on the Re_tau 395 channel; deps F-043; acceptance: Every limit not stated here is registered in the ADR before the run. turbulence.model = "k_omega_wilcox" with turbulence.low_re (default false) and turbulence.omega_initial is accepted by the case tree (an additive schema golden edit, reported with its diff); a case without them keeps its bytes; the wall-resolved Re_tau = 395 channel with low_re on and off is compared with the Moser-Kim-Mansour DNS (the U_c+ and U_b+ of the channel_sst test), limits handed to the registration.
+
+The same entries are in `docs/roadmap/proposals/1126-F-043.json`.
