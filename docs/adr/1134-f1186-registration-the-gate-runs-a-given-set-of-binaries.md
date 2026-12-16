@@ -463,3 +463,49 @@ alpha --test ta --test tb`.
 | D1b | p1 | `OnlyFile.test_o1b_the_build_asks_for_the_selected_targets_only`: as G1 with the command above; no `--doc` call | equal lists | G1; amendment 3 | equal | exact | code verification |
 
 D1b and C1 are run once, by name, on the head that adds D1b; X3 and X4 (caught by G1 before) are run again against D1b.
+
+## Addendum 2: results of amendments 3 and 4 (2026-12-16)
+
+Commits: amendment 3 ad1b25484, its code 7fbd46975; amendment 4 be02d05d3, its test a8548292b (the head of C1, D1b, the
+mutations and run 49856467335).
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| C1 | exact | passed (a8548292b) | met |
+| D1b | equal lists | passed (a8548292b) | met |
+| K1 | 55 tests, each once, all ok | 55 of the base's 55 (rcfd_runner 37, rcfd_mcp 18), each once, all ok; 0 failed | met |
+| K2 | `selected 5 of 1372` | `gate_test: selected 5 of 1372 test binaries (3 names from …)` | met |
+| K3 | equal | the five executable names equal the base's | met |
+| K4 | all; 0 | run 49856467335 `Selected gate`; job `full gate, windows-latest, selected: 3 names from input only`, success; `issues` skipped; no issue by `github-actions` | met |
+
+Observation: the build took 0:05:47 for 25 test binaries (the 5 selected, 4 built and not run for the executables, and
+the library tests `--lib` brings), against Addendum 1's 0:06:51 and the base's 0:23:46 to 0:38:25. The progress log names
+the extra tests: `acoustics adopt_f288 cancel_held_f262 adopt_f288`. The 14 `rcfd_runner` tests of H4 passed, so the
+remedy closes H4's defect; H4 stays recorded as missed in Addendum 1. B1's `crate/target` form ran on the hosted runner
+with `rcfd-mcp/rcfd-mcp` and `rcfd-workspace/rcfd-solid-run`.
+
+Mutations: Z1 caught by C1; X3 and X4 caught by D1b; the committed X1 still applies at a8548292b and is caught by
+`test_o2`. 14 of 14 mutations of this ADR caught in all.
+
+G12's kind is meant to be **code verification** (the process report reads its escaped `\|` as cell borders and names the
+kind `all`); the lead leaves the exception list to the maintainer.
+
+Size (actual, replacing Addendum 1's): partial; 4 amendments; 0 heavy runs on the shared machine (two hosted selected
+runs); 2 questions (both answered); about 135000 bytes read.
+
+**Decision by the registered rule: partial** (G9 to G12 and H4 missed, four amendments). Every check of the amended
+design is met, and the defect H4 found is remedied.
+
+### Answers of the maintainer (2026-12-16)
+
+Given by the lead on the maintainer's standing instruction of 2026-11-26 (take the recommendation): question 1, (a) the
+dispatcher chooses a selected run's shards, default 1; question 2, (a) a selected run also builds the workspace's
+binaries (carried out by amendment 3).
+
+### For the lead: roadmap entries (replacing Addendum 1's)
+
+> Status: partial.
+
+> Note: ADR 1134, 2026-12-16, partial: gate_test.py --only-file and gate.yml's dispatch inputs only and select_base run a selected set of test binaries (crate/binary or crate/target, separated by spaces, commas or newlines; a selector fault selects everything; one integration test of each package with a bin is built so the executables tests start exist); a selected run is titled and named as selected, carries selected.txt, moves no last green, feeds no shard times and opens no issue, and the full run's plan per shard is unchanged against 3fd054ea0; hosted run 49856467335 ran the base's 55 tests of rcfd_runner and rcfd_mcp once each, all ok, after 5:47 of build, where run 49846530791 had found 14 rcfd_runner failures for want of rcfd.exe; 14 of 14 mutations caught.
+
+> Gap: Missing: the selector script and its replay over main's history, and push_main's use of it (the gate's part, the selected run, is in place by ADR 1134).
