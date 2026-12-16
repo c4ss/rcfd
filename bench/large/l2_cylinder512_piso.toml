@@ -1,0 +1,34 @@
+# Bench L2 of ADR 1096 (F-1129): C8 of ADR 0943 (example-projects/wind-tunnel/cases/cylinder-re100.toml) with the
+# O-grid 8 times finer in each direction and dt divided by 8, which keeps the Courant number.
+# Flow past a circular cylinder at Re = U D / nu = 100; D = 1 m, U = 1 m/s.
+title = "Cylinder in cross-flow, Re 100, 512 x 384 O-grid, PISO (bench L2 of ADR 1096)"
+
+[mesh]
+generator = "cylinder_ogrid"
+nx = 512
+ny = 384
+r_in = 0.5
+r_out = 15.0
+grading = 100.0
+depth = 0.1
+
+[physics]
+nu = 0.01   # Re = 1 x 1 / 0.01 = 100
+
+[initial]
+velocity_expression_x = "1 [m/s]"
+velocity_expression_y = "0.5 [m/s] * exp(-((x - 1.5 [m])^2 + y^2) / 1 [m^2])"
+
+[boundaries.cylinder]
+velocity = "fixed"   # no-slip wall
+
+[boundaries.farfield]
+velocity = "freestream"
+velocity_value = [1.0, 0.0, 0.0]
+pressure = "freestream"
+
+[solver]
+algorithm = "piso"
+convection = "linear_upwind"
+dt = 0.0078125   # 0.0625 / 8
+end_time = 80.0
