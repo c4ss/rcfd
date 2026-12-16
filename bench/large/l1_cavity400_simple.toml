@@ -1,0 +1,25 @@
+# Bench L1 of ADR 1096 (F-1129): C2 of ADR 0943 (bench/speed/c2_cavity128_simple.toml) on a 400 x 400 mesh.
+# Lid-driven square cavity at Re = U L / nu = 100; side L = 1 m, lid speed U = 1 m/s.
+title = "Lid-driven cavity, Re 100, 400 x 400, SIMPLE (bench L1 of ADR 1096)"
+
+[mesh]
+generator = "cavity_2d"
+nx = 400
+ny = 400
+
+[physics]
+nu = 0.01   # Re = 1 x 1 / 0.01 = 100
+
+[boundaries.lid]
+velocity = "fixed"
+velocity_value = [1.0, 0.0, 0.0]
+
+[boundaries.walls]
+velocity = "fixed"
+
+[solver]
+algorithm = "simple"
+convection = "linear_upwind"
+max_iterations = 2000
+tolerance_u = 1e-6
+tolerance_p = 1e-6

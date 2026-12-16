@@ -1,0 +1,15 @@
+{
+  "form": 1,
+  "adr": "1096",
+  "item": "F-1129",
+  "base": "2b3dff120f7bd3f5b51092c941a99e1c56836205",
+  "status": "done",
+  "note": "ADR 1096, 2026-12-16, done: three cases of 160k, 197k and 1M cells (large_mesh_bench, bench/large/) with digests equal at 37bf9f69, 635a1bd1 and the head at 1, 4 and 16 threads, and five-run times at both bases; 16 threads give at most 1.23x over one thread on them.",
+  "follow_ups": [
+    {
+      "title": "Parallel scaling of the default pressure and momentum kernels on the large-mesh set",
+      "deps": ["F-1129"],
+      "acceptance": "L1 to L3 of ADR 1096 at 16 threads with a median run time at most 0.5 of the same commit's 1-thread median, digests unchanged or the change an opt-in; further limits handed to its registration"
+    }
+  ]
+}
