@@ -6,6 +6,9 @@
 //! A face of 3 or 4 nodes is an interface element as it is; an 8-node face (Hex20) is passed as its four corner triangles
 //! and its inner quadrilateral through the mid-edge nodes (ADR 1120 D2), so the F-362 builders keep their exactness on
 //! every node; a 6-node face (Tet10, Wedge15) is refused with the set name.
+//!
+//! Opt-in, [`map_modes_quadratic`] (F-1194, ADR 1151): every face of 3, 4, 6 or 8 nodes is kept whole and evaluated by
+//! its own shape functions at the nearest point of the curved face, with the offset correction of ADR 0263 D5.
 
 use crate::case::Case;
 use crate::solid_case::{CaseRun, IntermediateOutcome, Part2Outcome, SolidOutcome};
@@ -353,4 +356,313 @@ impl WallModes {
             .collect();
         fe_vtu_string(&self.points, &blocks, &arrays, &[]).map_err(|e| e.to_string())
     }
+}
+
+// ---- the quadratic map (F-1194, ADR 1151) --------------------------------------------------------------------------
+
+/// Largest number of steps of the nearest-point search on a face (ADR 1151 D3).
+const FOOT_STEPS: usize = 50;
+/// The search stops when the largest change of `(u, v)` is at most this (ADR 1151 D3).
+const FOOT_TOL: f64 = 1e-14;
+/// Directions of the ring whose spread is below this fraction of the largest are not corrected (ADR 0263 D5).
+const RANK: f64 = 1e-6;
+
+/// `(u, v)` put back into the reference domain of a face of `n` nodes: `[-1, 1]^2` for 4 and 8, the triangle
+/// `u, v >= 0, u + v <= 1` for 3 and 6 (ADR 1151 D3).
+fn into_face(n: usize, [u, v]: [f64; 2]) -> [f64; 2] {
+    if n == 4 || n == 8 {
+        return [u.clamp(-1.0, 1.0), v.clamp(-1.0, 1.0)];
+    }
+    let (mut u, mut v) = (u.max(0.0), v.max(0.0));
+    let excess = u + v - 1.0;
+    if excess > 0.0 {
+        u = (u - excess / 2.0).max(0.0);
+        v = (v - excess / 2.0).max(0.0);
+        let s = u + v;
+        if s > 1.0 {
+            u /= s;
+            v /= s;
+        }
+    }
+    [u, v]
+}
+
+/// The nearest point to `p` of the curved face with nodes `x` (Gauss-Newton on `|x(u, v) - p|^2` from the centre, ADR
+/// 1151 D3) and the face's shape functions there.
+fn on_face(x: &[Vec3], p: Vec3) -> Result<(Vec3, Vec<f64>), String> {
+    let n = x.len();
+    let at = |uv: [f64; 2]| -> Result<(Vec3, Vec3, Vec3, Vec<f64>), String> {
+        let (w, d) = rcfd_fem::loads::face_shape_functions(n, uv).map_err(|e| e.to_string())?;
+        let (mut y, mut yu, mut yv) = (vec3::ZERO, vec3::ZERO, vec3::ZERO);
+        for a in 0..n {
+            y = vec3::add(y, vec3::scale(x[a], w[a]));
+            yu = vec3::add(yu, vec3::scale(x[a], d[a][0]));
+            yv = vec3::add(yv, vec3::scale(x[a], d[a][1]));
+        }
+        Ok((y, yu, yv, w))
+    };
+    let mut uv = if n == 4 || n == 8 {
+        [0.0, 0.0]
+    } else {
+        [1.0 / 3.0, 1.0 / 3.0]
+    };
+    for _ in 0..FOOT_STEPS {
+        let (y, yu, yv, _) = at(uv)?;
+        let r = vec3::sub(y, p);
+        let (g0, g1) = (vec3::dot(r, yu), vec3::dot(r, yv));
+        let (h00, h01, h11) = (vec3::dot(yu, yu), vec3::dot(yu, yv), vec3::dot(yv, yv));
+        let det = h00 * h11 - h01 * h01;
+        if !(det > 1e-12 * h00 * h11 && det.is_finite()) {
+            break;
+        }
+        let next = into_face(
+            n,
+            [uv[0] - (h11 * g0 - h01 * g1) / det, uv[1] - (h00 * g1 - h01 * g0) / det],
+        );
+        let step = (next[0] - uv[0]).abs().max((next[1] - uv[1]).abs());
+        uv = next;
+        if step <= FOOT_TOL {
+            break;
+        }
+    }
+    let (y, _, _, w) = at(uv)?;
+    Ok((y, w))
+}
+
+/// The offset correction of ADR 0263 D5 on the nodes `ring`: the smallest change that keeps the row sum and makes the row
+/// reproduce `x` in the directions the ring spans (ADR 1151 D4).
+fn correct(
+    row: &mut std::collections::BTreeMap<usize, f64>,
+    coords: &[Vec3],
+    ring: &[usize],
+    x: Vec3,
+) -> Result<(), String> {
+    let image = row
+        .iter()
+        .fold(vec3::ZERO, |a, (&i, &w)| vec3::add(a, vec3::scale(coords[i], w)));
+    let g = vec3::sub(x, image);
+    if g == vec3::ZERO {
+        return Ok(());
+    }
+    let c = vec3::scale(
+        ring.iter().fold(vec3::ZERO, |a, &i| vec3::add(a, coords[i])),
+        1.0 / ring.len() as f64,
+    );
+    let mut s = [0.0; 9];
+    for &i in ring {
+        let d = vec3::sub(coords[i], c);
+        for r in 0..3 {
+            for k in 0..3 {
+                s[3 * r + k] += d[r] * d[k];
+            }
+        }
+    }
+    let eig =
+        rcfd_linalg::eigen::symmetric_eigen(&s, 3).map_err(|e| format!("mode shapes: offset correction: {e:?}"))?;
+    let largest = eig.values.iter().copied().fold(0.0, f64::max);
+    let mut beta = vec3::ZERO;
+    for (&mu, e) in eig.values.iter().zip(&eig.vectors) {
+        if largest > 0.0 && mu > 0.0 && (mu / largest).sqrt() >= RANK {
+            let e = [e[0], e[1], e[2]];
+            beta = vec3::add(beta, vec3::scale(e, vec3::dot(e, g) / mu));
+        }
+    }
+    for &i in ring {
+        *row.entry(i).or_insert(0.0) += vec3::dot(beta, vec3::sub(coords[i], c));
+    }
+    Ok(())
+}
+
+/// Maps `shapes` of `model` from the surface set `set` to the wall patch `patch` of `mesh` with every face of the set
+/// (3, 4, 6 or 8 nodes) evaluated by its own shape functions at the nearest point of the curved face (F-1194, ADR 1151).
+/// Opt-in; `settings.method` is a projection (its `correct_offset` applies), `max_distance` and `unmapped` act as in F-362.
+pub fn map_modes_quadratic(
+    model: &SolidModel,
+    shapes: &ModeShapes,
+    set: &str,
+    mesh: &Mesh,
+    patch: &str,
+    settings: &MapSettings,
+) -> Result<WallModes, String> {
+    let correct_offset = match settings.method {
+        rcfd_fv::cosim::MapMethod::Projection { correct_offset }
+        | rcfd_fv::cosim::MapMethod::BilinearProjection { correct_offset } => correct_offset,
+        rcfd_fv::cosim::MapMethod::RadialBasis { .. } => {
+            return Err(
+                "mode shapes: the quadratic map is a projection; the radial basis is not used with it (map_modes builds it)"
+                    .into(),
+            )
+        }
+    };
+    settings.validate()?;
+    let p = mesh.patch(patch).ok_or_else(|| {
+        let names: Vec<&str> = mesh.patches().iter().map(|p| p.name.as_str()).collect();
+        format!("mode shapes: the flow mesh has no patch '{patch}' (patches: {names:?})")
+    })?;
+    if p.kind != PatchKind::Wall {
+        return Err(format!(
+            "mode shapes: patch '{patch}' is a {:?} patch, not a wall",
+            p.kind
+        ));
+    }
+    let mut index = vec![usize::MAX; mesh.n_points()];
+    let mut points = Vec::new();
+    let mut faces = Vec::with_capacity(p.size);
+    for f in p.start..p.start + p.size {
+        let face = mesh
+            .face_points(f)
+            .iter()
+            .map(|&q| {
+                if index[q] == usize::MAX {
+                    index[q] = points.len();
+                    points.push(mesh.points()[q]);
+                }
+                index[q]
+            })
+            .collect();
+        faces.push(face);
+    }
+    let sm = model.mesh();
+    let list = sm
+        .surface_set(set)
+        .ok_or_else(|| format!("mode shapes: the model has no surface set '{set}'"))?;
+    let mut global = Vec::with_capacity(list.len());
+    for &f in list {
+        let v = sm.face_nodes(f);
+        if ![3, 4, 6, 8].contains(&v.len()) {
+            return Err(format!(
+                "surface set '{set}': a face of {} nodes is not mapped",
+                v.len()
+            ));
+        }
+        global.push(v);
+    }
+    if global.is_empty() {
+        return Err(format!("surface set '{set}': no face"));
+    }
+    let mut nodes: Vec<usize> = global.iter().flatten().copied().collect();
+    nodes.sort_unstable();
+    nodes.dedup();
+    let elements: Vec<Vec<usize>> = global
+        .iter()
+        .map(|e| {
+            e.iter()
+                .map(|g| nodes.binary_search(g).expect("a node of the set"))
+                .collect()
+        })
+        .collect();
+    let coords: Vec<Vec3> = nodes.iter().map(|&i| sm.nodes()[i]).collect();
+    let mut node_faces = vec![Vec::new(); nodes.len()];
+    for (e, el) in elements.iter().enumerate() {
+        for &i in el {
+            if node_faces[i].last() != Some(&e) {
+                node_faces[i].push(e);
+            }
+        }
+    }
+    // the bounding sphere of every face: a face farther than the best distance found cannot hold the nearest point
+    let spheres: Vec<(Vec3, f64)> = elements
+        .iter()
+        .map(|el| {
+            let c = vec3::scale(
+                el.iter().fold(vec3::ZERO, |a, &i| vec3::add(a, coords[i])),
+                1.0 / el.len() as f64,
+            );
+            (
+                c,
+                el.iter()
+                    .map(|&i| vec3::norm(vec3::sub(coords[i], c)))
+                    .fold(0.0, f64::max),
+            )
+        })
+        .collect();
+    let mut report = MapReport {
+        distances: Vec::with_capacity(points.len()),
+        outside: Vec::new(),
+        precision_defect: 0.0,
+        condition: None,
+    };
+    let mut rows = Vec::with_capacity(points.len());
+    for (q, &x) in points.iter().enumerate() {
+        let mut best: Option<(f64, usize, Vec<f64>)> = None;
+        for (e, el) in elements.iter().enumerate() {
+            if best
+                .as_ref()
+                .is_some_and(|b| vec3::norm(vec3::sub(x, spheres[e].0)) - spheres[e].1 > b.0)
+            {
+                continue;
+            }
+            let xs: Vec<Vec3> = el.iter().map(|&i| coords[i]).collect();
+            let (y, w) = on_face(&xs, x)?;
+            let d = vec3::norm(vec3::sub(x, y));
+            if best.as_ref().is_none_or(|b| d < b.0) {
+                best = Some((d, e, w));
+            }
+        }
+        let (distance, e, w) = best.expect("at least one face");
+        report.distances.push(distance);
+        let outside = distance > settings.max_distance;
+        if outside {
+            if settings.unmapped == rcfd_fv::cosim::Unmapped::Refuse {
+                return Err(format!(
+                    "interface map: wall point {q} at {x:?} lies {distance} from the structure, more than max_distance {} \
+                     (refused; Unmapped::Nearest maps it to its nearest structural point)",
+                    settings.max_distance
+                ));
+            }
+            report.outside.push(q);
+        }
+        let mut row: std::collections::BTreeMap<usize, f64> = std::collections::BTreeMap::new();
+        for (&i, &wi) in elements[e].iter().zip(&w) {
+            *row.entry(i).or_insert(0.0) += wi;
+        }
+        if correct_offset && !outside {
+            let mut ring: Vec<usize> = elements[e]
+                .iter()
+                .flat_map(|&i| node_faces[i].iter().flat_map(|&f| elements[f].iter().copied()))
+                .collect();
+            ring.sort_unstable();
+            ring.dedup();
+            correct(&mut row, &coords, &ring, x)?;
+        }
+        let row: Vec<(usize, f64)> = row.into_iter().filter(|r| r.1 != 0.0).collect();
+        if !outside {
+            let image = row
+                .iter()
+                .fold(vec3::ZERO, |a, &(i, w)| vec3::add(a, vec3::scale(coords[i], w)));
+            report.precision_defect = report.precision_defect.max(vec3::norm(vec3::sub(image, x)));
+        }
+        rows.push(row);
+    }
+    let map = InterfaceMap::new(rows, nodes.len(), faces.clone())?;
+    let mut w = WallModes {
+        set: set.to_string(),
+        patch: patch.to_string(),
+        points,
+        faces,
+        nodes,
+        largest_distance: report.distances.iter().fold(0.0, |a: f64, &d| a.max(d)),
+        outside: report.outside.clone(),
+        map,
+        report,
+        frequencies: shapes.frequencies.clone(),
+        index: shapes.index.clone(),
+        re: Vec::new(),
+        im: None,
+        at_nodes: Vec::new(),
+    };
+    let pick = |s: &[Vec3]| -> Vec<Vec3> { w.nodes.iter().map(|&i| s[i]).collect() };
+    w.at_nodes = (0..shapes.re.len())
+        .map(|k| {
+            (
+                pick(&shapes.re[k]),
+                shapes.im.as_ref().map_or(Vec::new(), |im| pick(&im[k])),
+            )
+        })
+        .collect();
+    w.re = shapes.re.iter().map(|s| w.map_nodal(s)).collect::<Result<_, _>>()?;
+    if let Some(im) = &shapes.im {
+        w.im = Some(im.iter().map(|s| w.map_nodal(s)).collect::<Result<_, _>>()?);
+    }
+    Ok(w)
 }
