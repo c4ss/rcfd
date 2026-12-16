@@ -357,3 +357,40 @@ registered, corrected under amendment 2 as E1c), that this work recommended done
 lacking, and that moving the status past the rule is the maintainer's to make. The maintainer's answer, verbatim:
 "F-1199 as done". The proposal file is changed to done accordingly. Nothing else changes: the E1 known-miss record
 `e_refusals_are_located_known_miss` stays as it is, and the decision by the rule recorded in addendum 2 stands as written.
+
+## Addendum 4: the merge of main (batch 4), and the keys on a named interface pair (2026-12-16)
+
+Written after the merge of origin/main 2efb73569 into this branch and before any code or run of the check below. The
+lead's message of 2026-12-16: the branch conflicted with batch 4 in `crates/rcfd-api/src/sim/sliding.rs` (F-1031's
+named interface pair, ADR 1114), `docs/case-schema.md`, `apps/studio-web/capabilities/inventory.json` and
+`docs/studio-coverage.md`. The merge keeps both sides: the schema of `[mesh.sliding]` holds F-1031's `interface` and
+this work's `pressure`; F-1031's functions (`provided`, `named`, `check_named`, `named_pair`) and this work's
+(`pressure_present`, `pressure_keys`, the turning-wall loop) stand side by side; the case-schema page holds both
+paragraphs. The inventory and the coverage page are taken from main in the merge and regenerated afterwards in a commit
+of their own (amendment 3's approval; checks V1b to V3b below).
+
+**How the keys behave on a named pair (read from the merged code).** For a mesh file with `interface = <name>`, F-1031's
+`check` reads the case as the full annulus (`generator` is taken as `annulus_3d_cylindrical_interface`), so this work's
+static refusal of the table on another generator does not fire; `new_sliding` builds the named pair as `Pair::Annulus`,
+calls `pressure_keys` as for the generator pair, and steps it through the annulus arm of `SlidingRun::step`, which runs
+the turning-wall loop. So the keys are **accepted** on a named pair and act as on the generator pair: the flux setting on
+the solver, the turning walls' gradient on the step's new geometry, each wall with its own `wall_rotation_*`. No code is
+changed for this; the case-schema paragraph gains one sentence saying so.
+
+The check, registered here before it runs, in a new test of the existing file of this work
+(`sliding_pressure_keys_f1199.rs`; no existing test of F-1030 or F-1031 is edited):
+
+| Id | Check | Limit | Source | Kind |
+| --- | --- | --- | --- | --- |
+| NP1 | `np_the_keys_on_a_named_pair`: F-1031's file F (the generator's two blocks written to one file, patches `inner`, `rotor_side`, `stator_side`, `outer`, `zmin`, `zmax`, zone `rotor`; built in the test as F-1031's `two_blocks`) through `interface = "stage"` with RT+'s keys, settings and boundaries: `Simulation::new` is `Ok` and its solver has `conservative_non_orth_flux == true` | as stated | ADR 1114 (the named pair is the full annulus) | code verification |
+| NP2 | the same test: 10 steps of the named run and of the generator run RT+; `ux`, `uy`, `uz`, `p` and the face flux, each `max abs(named - generator) / max abs(generator)` | `<= 1e-12` each | ADR 1114 S1 (the same limit for the same comparison); tolerance table, same discrete problem by two routes | code verification |
+| NP3 | the same test: the named run, every step `abs(sliding_interface_flux) / (U0 A_I)` and `continuity` | `<= 1e-10`; `<= 1e-9` | the acceptance of F-1199 (as M1) | code verification |
+| NP4 (negative control) | the same test: the named run with `conservative_non_orth_flux` only (no turning wall) against the named run RT+, after 10 steps: some `ux` bit differs | as stated | shows NP2 would see the turning wall missing | code verification |
+
+Re-run after the merge, locally, once each (no hosted gate, the lead's instruction): this work's test file;
+`sliding_named_interface_f1031`, `mesh_interfaces_f1030`, `sliding_case_f303`, `case_schema_page`, `case_hashes_w48u`
+and `baseline_hashes`, unedited, pass; the committed mutation MU1 still applies and `m_rt_mass_and_continuity_with_the_keys`
+fails with it; `rustfmt --check` of the touched files and `cargo clippy -p rcfd-api --all-targets -- -D warnings` clean.
+Inventory: V1b, the regenerated inventory against main's (2efb73569): exactly this work's two rows added and the counts
+`case_key` and `total` each raised by 2, nothing removed or changed (anything beyond: stop and report); V2b the coverage
+page only the counts that follow; V3b writing it again leaves the committed file unchanged; I1 passes.
