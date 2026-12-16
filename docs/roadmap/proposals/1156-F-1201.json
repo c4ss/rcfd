@@ -1,0 +1,8 @@
+{
+  "form": 1,
+  "adr": "1156",
+  "item": "F-1201",
+  "base": "4ef80ad17f400512e1d328424e651d674cb5ec5e",
+  "status": "done",
+  "note": "ADR 1156, 2026-12-16, done: gate_test.py --order-dir scales each shard's recorded times by its build time over the run's longest build (progress.log) before the split, and gate.yml's sharded test step passes the downloaded artifacts as that folder; the plan for equal machines is 1.0000 of the even share for the records of runs 49646095945 and 49802544622 (1.0487 and 1.0368 raw); existing script tests unchanged and passing."
+}

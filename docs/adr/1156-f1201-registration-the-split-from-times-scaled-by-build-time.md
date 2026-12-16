@@ -145,3 +145,60 @@ mutation is caught; partial otherwise.
 A full gate on GitHub (above). The speed of the machines of the run itself, which no split made before the run can know
 (ADR 1138 finding 4: 64.8 min against 53.0 min). The linux runner (its artifacts are named `gate-ubuntu-*`; the code is
 the same). `docs/test-process.md` (not a file of this item).
+
+## Addendum 1: results (2026-12-16)
+
+Commits after the registration b53077ebd: 15b62c962 (`gate_test.py` `--order-dir`, the line of `gate.yml`, the new
+tests), 7abff36a4 (the committed mutation), then this addendum with the proposal file. Every check ran once, on the code
+of 15b62c962 (unchanged since in `scripts/gate_test.py` and `gate.yml`), with no amendment.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| R0 | first and alone | b53077ebd holds this file only, first after 4ef80ad17 | met |
+| G0 | owned files only | `gate_test.py`, `gate.yml`, `test_gate_order_dir_f1201.py`, its `.mutation.patch`, this ADR, the proposal | met |
+| C1 | 20.0 and 10.0 | ok | met |
+| C2 | 600 s; None without a line | ok | met |
+| C3 | unscaled times | ok | met |
+| C4 | same order, parts and digest as 2 T | ok | met |
+| A5 | `read_times` equals the old loop; equal builds give the concatenated record | ok (both tests) | met |
+| W1 | `--order-dir "$RUNNER_TEMP/order"` once, no `cat`, no `--order "` | ok | met |
+| P1 | <= 1.01 | 49646095945 (builds 1 426, 1 662, 1 644, 2 305 s; 6 852 tests): 1.0000, loads 12 561 s each in seconds of the slowest machine | met |
+| P2 | <= 1.01 | 49802544622 (builds 1 705, 2 077, 1 335, 1 415 s; 6 852 tests): 1.0000, loads 11 300 s each | met |
+| P0 | rounds to 1.049 | raw record of 49646095945: 1.0487 (loads 13 060, 13 173, 11 935, 12 075 s) | met |
+| E1 | the base counts, all OK | 9 (2 skipped), 10, 28 (2 skipped), 10 (1 skipped), 8, 12, 11 (1 skipped), 91, 9; all OK | met |
+| Q1 | pass, or only a generated file not current | in the report | see report |
+
+Recorded with no limit: the raw record of 49802544622 gives 1.0368 of the even share.
+
+Mutations, each on a scratch copy (`mutate.py` in the scratch folder) against `scripts/test_gate_order_dir_f1201.py`:
+M1 (no scaling) caught by `test_times_are_scaled_to_the_slowest_build` and
+`test_the_split_of_scaled_times_is_the_split_of_true_times`, and as the committed patch applied in the worktree (2
+failures of 7); M2 (factor inverted) by the same two; M3 (last build line) by
+`test_the_first_build_line_is_the_workspace_build`; M4 (a folder without a build time unscaled, the others scaled) by
+`test_no_time_is_scaled_when_a_folder_lacks_a_build_time`; M5 (`gate.yml` keeps `cat` and `--order`) by
+`test_gate_yml_feeds_the_order_folder`. Five of five caught.
+
+Deviations: none from the registration. The new code opens its files as the old `--order` loop did (`open(...).read()`),
+which gives a ResourceWarning under unittest and changes nothing else.
+
+Not run: a full gate on GitHub (registered as not needed; nothing was pushed); `docs_site` (a cargo test; `docs/` gains
+only this ADR and the proposal, whose links were checked by a script); fmt and clippy (no Rust file changed). The first
+sharded gate on main after the merge is the first real use of `--order-dir`: each shard's `progress.log` then has the
+line `gate_test: order from ...: 4 folders, scaled to the slowest build, ...`.
+
+Size (actual): done; 0; 0; 0; 110000.
+
+Decision: **done**, by the registered rule: every check met with no amendment, the defaults unchanged (G0, A5, E1) and
+five of five mutations caught.
+
+## Open questions for the maintainer
+
+None.
+
+## For the lead: roadmap entries
+
+> F-1201: done.
+
+> ADR 1156, 2026-12-16, done: gate_test.py --order-dir scales each shard's recorded times by its build time over the run's longest build (progress.log) before the split, and gate.yml's sharded test step passes the downloaded artifacts as that folder; the plan for equal machines is 1.0000 of the even share for the records of runs 49646095945 and 49802544622 (1.0487 and 1.0368 raw); existing script tests unchanged and passing.
+
+The same entries are in `docs/roadmap/proposals/1156-F-1201.json`.
