@@ -277,3 +277,27 @@ Size (actual): partial; 1; 1; 1; 95000.
 > Follow-up (proposed, open question 1, option (b)): "Structural fan rotor: a measured rotating blade or bladed disc from an open source", deps F-971; acceptance: Every limit not stated here is registered in the ADR before the run. A measured case of a rotating blade or bladed disc with its natural frequencies at rest and at speed, from an open source that is read, is recorded as ADR 1119 records its source (fragment, data file with checksum and licence record, fetch script); the solid solver reproduces the measured frequencies within a band registered before the run from the stated measurement uncertainty; a source that cannot be obtained is recorded as not obtained.
 
 The same entries are in `docs/roadmap/proposals/1119-F-971.json`.
+
+## Amendment 2 (2026-12-16): the rows V1 to V8 and P1 to P8 restated without bars
+
+Written before the registered run (the gate). `python scripts/process_report.py --check` reads the table of checks by
+splitting each row at `|`; the absolute-value bars of the check cells of rows V1 to V4, V5 to V8 and P1 to P8 split them
+into more cells, so the report reads their estimate as their kind. Nothing of a check changes: the same rows, with the
+absolute value written `abs(...)`:
+
+- V1 to V4: check `abs(Lambda_1,inf(400, 800) - 100 lambda_1)` at `nu` = 0, 2, 5, 10 against Table 1 Case B; limit <= 5e-4
+  each; source Banerjee and Kennedy 2014, Table 1 (p. 20), half a unit of the fifth printed decimal (D4); estimate 2.5e-4;
+  margin 2; kind code verification (a published benchmark solution).
+- V5 to V8: the same for `Lambda_2`; the same limit, source, estimate, margin and kind.
+- P1 to P8: check `abs(Lambda_i,inf(400, 800) - Lambda_i,inf(200, 400))`, modes 1 and 2 at the four speeds; limit <= 5e-4
+  each; source the same band (D4); estimate 5e-5; margin 10; kind solution verification.
+
+| Id | Kind |
+|---|---|
+| V1 to V4 | code verification (a published benchmark solution) |
+| V5 to V8 | code verification (a published benchmark solution) |
+| P1 to P8 | solution verification |
+
+The report reads the kind column of the first table, which has one, so this table does not change what it reads; the
+three rows stay listed by it until the lead names them in `docs/process/exceptions/registration-kind.txt`, which is not
+this work's file.
