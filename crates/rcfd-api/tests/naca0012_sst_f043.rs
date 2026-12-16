@@ -459,8 +459,11 @@ fn f043_v08_sst_at_8_degrees() {
 }
 
 /// MCS: the lift slope near zero lift, cl(4)/4 (cl(0) = 0 by symmetry, L4), against McCroskey's Eq. (1).
+/// Known miss (ADR 1125, addendum 2): slope 0.109208 per degree, 2.76 % above Eq. (1) against 2 %; failed in gate run
+/// 49817777002. Kept as an ignored record, limit unchanged (the maintainer's word of 2026-12-16).
 #[test]
-fn f043_s04_sst_lift_slope_against_mccroskey() {
+#[ignore = "known miss, ADR 1125: lift slope 2.76 % above McCroskey Eq. (1), limit 2 %"]
+fn f043_s04_sst_lift_slope_against_mccroskey_known_miss() {
     let r = solve("SST-a04");
     let s = r.cl / 4.0;
     let rel = (s / MCCROSKEY_SLOPE - 1.0).abs();

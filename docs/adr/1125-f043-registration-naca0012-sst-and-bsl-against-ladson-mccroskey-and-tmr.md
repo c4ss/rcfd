@@ -324,3 +324,40 @@ current and are left to the lead.
 --start 1185 docs/roadmap/proposals/1125-F-043.json`: "F-043: partial -> partial; gap set; note + 614 characters".
 `python scripts/process_report.py --check`: only `docs/adr/index.md` and `docs/reference-data.md` not current (generated,
 left to the lead). The links of this ADR were checked by a script against the files they name: all resolve.
+
+## Addendum 2: the registered gate run and the verdict (2026-12-16)
+
+**GR.** Gate run 49817777002 on 00178c000 (`-f os=windows-latest -f shards=4`, amendment 1), dispatched once; read by the
+lead from its failed-jobs log (saved as `E:/projects/cfd/w49i-work/naca-failed.log`; not downloaded again). The branch
+`gate/f043-naca0012` was then deleted from origin (`git ls-remote` showed it before, nothing after).
+
+The tests of this work in the run's logs:
+
+| Test | Shard | Outcome | Seconds |
+| --- | --- | --- | --- |
+| `f043_g1_mesh_is_adr0167s_m1w_far500` | 1 | ok | 0.4 |
+| `f043_v04_sst_at_4_degrees` | 1 | ok | 55.2 |
+| `f043_v08_sst_at_8_degrees` | 2 | ok | 80.4 |
+| `f043_s04_sst_lift_slope_against_mccroskey` | 2 | **FAILED** | 57.6 |
+| `f043_v00_sst_at_0_degrees` | 3 | ok | 65.9 |
+| `f043_b04_bsl_at_4_degrees` | 3 | ok | 91.2 |
+| `f043_t1_case_files_are_adr0167s_sst_arm` | 4 | ok | 0.1 |
+
+Failed tests of the run, six: the base run's four (`rcfd_workspace::view::pictures::tests::u2_f1006_a_mesh_picture_is_drawn`,
+`feature_registry_f1112::z3c_solid_files_accepted_and_no_violation`, `feature_registry_f1113::z3c_solid_files_accepted_and_no_violation`,
+`sa_beam_opt_ins_default_f672_bits::b_m_the_record_of_main`); `write_new_f998::n3_negative_control_a_shared_plain_write_is_read_partially`,
+outside the base's set and shown not this work's by the lead (a race-based control, repaired on main by ADR 1113 at
+bb5f0fecc; this work changes no file of `rcfd-project`); and MCS, this work's registered miss (2.76 % against 2 %, as
+measured locally). Every other test of this work is ok, so the run agrees with the local run row for row. **GR: met**
+for every row but MCS, which **missed**.
+
+**Rule 2.** After the run, one commit turns the test into the ignored record
+`f043_s04_sst_lift_slope_against_mccroskey_known_miss`, with its reason, its limit (2 %) and its assertion unchanged (the
+maintainer's word of 2026-12-16: a missed check may be kept as an ignored known-miss record). It was compiled, not run.
+
+**Decision by the registered rule: partial.** Every row holds in the registered run (V00, V04, V08, B04, MC0, TM0, L4,
+NC1, NC2, G1, T1), the defaults are unchanged (E), and M1 to M5 are each caught; MCS misses (lift slope 0.109208 per
+degree, 2.76 % above McCroskey's Eq. (1), limit 2 %). The rule's "partial otherwise" applies. F-043 stays partial.
+
+The proposal file is unchanged in substance; it was checked again with
+`python scripts/roadmap_proposals.py check --start 1192 docs/roadmap/proposals/1125-F-043.json`.
