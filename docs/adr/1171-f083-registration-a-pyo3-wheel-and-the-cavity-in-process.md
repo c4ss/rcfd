@@ -249,3 +249,36 @@ tests); the mutation builds were incremental.
 > Follow-up: "rcfd_py: commands beyond run (check, the case's reports and monitors) and a typed mirror of the settings tree", deps F-083, acceptance: Every limit not stated here is registered in the ADR before the run. rcfd_py gives check diagnostics equal to `rcfd check --json` for the case files of example-projects/quick-start/cases, the report values and monitors of a run equal bit for bit to the CLI's monitors.json of the same case, and attribute access to every settings section of the schema whose values equal Case.get of the same dotted path for those cases.
 
 The same entries are in `docs/roadmap/proposals/1171-F-083.json`.
+
+## Amendment 2 (2026-12-16): the committed patch kept as a record; a run on Python 3.9
+
+Written at the controller's review of f7e44ac01 and committed before the run it registers.
+
+**The patch is renamed.** `scripts/push_main.py` takes every file of a merge whose name ends in `.mutation.patch`
+(`patch_paths`, line 403), applies it and requires its `# expect-fail:` command to fail (`verify_patch`, line 730). The
+command of this item's patch also fails when no environment with maturin, numpy and `RCFD_BIN` is active, so the push
+script would count a missing environment as a caught mutation (addendum 1). The patch is therefore renamed, its content
+unchanged, from `python/rcfd-py/tests/test_cavity.mutation.patch` to
+`python/rcfd-py/tests/test_cavity.mutation-record.patch`, a name the push script does not pick up; neither script nor
+its tests are edited. Rule 16's committed patch is kept as a record that is run by hand: from the repository root, in a
+virtual environment (Python 3.14 here) with maturin and numpy installed and active, `RCFD_BIN` set to a release `rcfd`
+and `CARGO_TARGET_DIR` set: `git apply python/rcfd-py/tests/test_cavity.mutation-record.patch`, then the command of
+its first line, `python -m pip install --no-build-isolation --force-reinstall --no-deps ./python/rcfd-py && python -I
+-m unittest discover -s python/rcfd-py/tests -p test_cavity.py`, which must fail in
+`test_c1_fields_are_float64_arrays_equal_to_the_cli`, then `git apply -R` of the same file. The run of M1 recorded in
+addendum 1 (corrected run) is that run. The CI follow-up proposed in addendum 1 is where it would run automatically.
+
+**A run on Python 3.9.** The floor `abi3-py39` (D3) was untested. Python 3.9.13 is on the machine (`py -3.9`, the
+Microsoft Store install). Registered here, each run once, with the same limits as the rows of the same name and the
+same command forms:
+
+| Id | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| W2-39 | `py -3.9 -m venv S/venv-test39` (fresh); `pip install numpy`; `pip install S/dist/rcfd_py-0.1.0-cp39-abi3-win_amd64.whl`, the wheel of W1, sha256 `1dd914347def0d9e78aa97f8e894f0d0dd0e701a147436b450cd46ae0f4fbef6` (checked before the install) | exit 0 | F-083 acceptance; D3 | holds (abi3, cp39 tag) | exact | code verification |
+| W3-39 | `S/venv-test39/Scripts/python.exe -I -c "import rcfd_py"` | exit 0 | the brief | holds | exact | code verification |
+| C1-39 | the test of C1, once, as in the registered run but with `S/venv-test39/Scripts/python.exe` | as C1 | as C1 | holds | exact | code verification |
+| C2-39 | the test of C2, in the same run | <= 0.02 | as C2 | 0.00316 (the solver is the same compiled code) | 6.3 | validation |
+
+C1-39 and C2-39 are the one run of `python -I -m unittest discover -s python/rcfd-py/tests -p test_cavity.py -v`, with
+`RCFD_BIN=S/target/release/rcfd.exe`, `TMP` and `TEMP` `S/tmp`. A miss is recorded as a miss, and the floor sentence
+of `docs/python.md` then says so. These rows do not enter the decision rule; addendum 1's decision stands.
