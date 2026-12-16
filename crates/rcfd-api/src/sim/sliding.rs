@@ -402,6 +402,7 @@ enum Pair {
 }
 
 /// The sliding loop of a case (D3).
+#[allow(clippy::large_enum_variant)]
 pub(crate) enum SlidingRun {
     /// The annulus and the sector: the join of the interface of F-1065 (ADR 1232) turned by the constant-speed source of
     /// `angular_velocity` (the sector step coupled at node coincidences with F-730's key, ADR 0654 S1).
