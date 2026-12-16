@@ -1,0 +1,22 @@
+{
+  "form": 1,
+  "adr": "1171",
+  "item": "F-083",
+  "base": "c6b8aa87c45495452ec965abc8d148f36371a5d0",
+  "status": "done",
+  "note": "ADR 1171, 2026-12-16, done: python/rcfd-py, a PyO3 0.30 extension of rcfd-api outside the root workspace (rule 5 v7), builds the abi3 wheel rcfd_py-0.1.0-cp39-abi3-win_amd64.whl that installs and imports in a fresh Python 3.14 environment; its test runs the Re = 100 cavity in-process with ux, uy, uz, p and U as float64 numpy arrays equal bit for bit to the CLI's solution.vtu, and u on the vertical centreline within 0.00316 of Ghia (1982) Table I (limit 0.02); cargo deny licenses, bans and sources pass, 3 of 3 mutations caught.",
+  "follow_ups": [
+    {
+      "key": "rcfd-py-wheel-ci",
+      "title": "CI job that builds the rcfd_py wheel and runs its cavity test",
+      "deps": ["F-083"],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. A job of .github/workflows builds the rcfd_py wheel with maturin on Windows and on Linux, installs it in a fresh environment of one Python version per platform, and runs python/rcfd-py/tests/test_cavity.py with a release rcfd; both rows of ADR 1171 (C1 bit for bit, C2 within 0.02 of Ghia 1982 Table I) pass on both platforms in one dispatched run, and the committed mutation patch of that test fails there."
+    },
+    {
+      "key": "rcfd-py-commands",
+      "title": "rcfd_py: commands beyond run (check, the case's reports and monitors) and a typed mirror of the settings tree",
+      "deps": ["F-083"],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. rcfd_py gives check diagnostics equal to `rcfd check --json` for the case files of example-projects/quick-start/cases, the report values and monitors of a run equal bit for bit to the CLI's monitors.json of the same case, and attribute access to every settings section of the schema whose values equal Case.get of the same dotted path for those cases."
+    }
+  ]
+}
