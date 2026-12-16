@@ -245,3 +245,79 @@ For the lead: the rows that `process_report.py --check` names as "kind ... is no
 `S2-P1 (clause P1)`, `S13-P1`, `S13-P2`, `S2-P3 (clause P3)`, `S13-P3`, `S2-P4 (clause P4)`, `S13-P4`, `R0 (control P0)` and
 `NC1 (negative control)`. The fix is an entry in `docs/process/exceptions/registration-kind.txt` that cites this amendment,
 as was done for ADR 0767 row T3. That file is the lead's.
+
+## Addendum 1: results (2026-12-16)
+
+The registered run: gate run 49899680203 (workflow_dispatch on `gate/f041-sa-flat-plate-mesh-study`, windows-latest,
+four shards) at head H = b32beffec (`b32beffece4e357716f7aae5334b62198d43303f`). It concluded failure: 6930 passed,
+6 failed, 1934 ignored. **The six failed tests are all in this work's file.** Each was failed again on the re-run, and
+the run's attribution files name ADR 1167 for each. No other test failed, so the failed set holds no test outside this
+file. The base, 49811001639, has an empty failed set. The two tests known to be flaky on main
+(`runner_w47b::s1_concurrency_never_exceeds_max_runs`, `w49j_warnings::ls_cli_sv301_comes_from_the_settled_step`)
+passed. The gate branch was deleted from origin after the run was read. The local pre-runs before the gate (release,
+one at a time) printed the same numbers to every digit shown.
+
+| Test (gate time) | Outcome |
+| --- | --- |
+| `f041_p0_adr0014_set_up_reproduced` (78.6 s) | ok |
+| `f041_p1_run_up_s2_power_law` (171.8 s) | ok |
+| `f041_p1_run_up_s1_s3` (181.8 s) | FAILED |
+| `f041_p2_linear_upwind_s2_power_law` (80.9 s) | FAILED |
+| `f041_p2_linear_upwind_s1_s3` (82.9 s) | ok |
+| `f041_p3_tmr_grids_s2_power_law` (110.4 s) | FAILED |
+| `f041_p3_tmr_grids_s1_s3` (128.6 s) | FAILED |
+| `f041_p4_tmr_grids_linear_upwind_s2_power_law` (69.1 s) | FAILED |
+| `f041_p4_tmr_grids_linear_upwind_s1_s3` (73.1 s) | FAILED |
+
+Rows, as measured in the gate run:
+
+| Row | Measured | Met |
+| --- | --- | --- |
+| R0 | converged in 2204 iterations; Cf(0.97) 2.7861332e-3 against 2.786e-3 (ADR 0014 reproduced) | yes |
+| NC1 | S2 at x = 1.0 on P0: +5.294 %, reported as a miss | yes |
+| S2-P1 | converged (2024 iterations); -1.427 / +0.677 / +3.605 % at x = 0.4 / 0.6 / 1.0 | yes |
+| S13-P1 | S1 +1.300 %; S3 -6.247 / -5.477 / -4.653 / -4.603 % | S1 yes; **S3 no** (x = 0.4, 0.6) |
+| S2-P2 | converged (2188 iterations); +0.916 / +2.773 / **+5.356 %** | **no** (x = 1.0) |
+| S13-P2 | scheme acts: Cf(0.97) 2.7877959e-3, change 1.8e-6; S1 +3.036 %; S3 -4.019 / -3.509 / -3.019 / -2.991 % | yes |
+| S2-P3 | 816 cells **not converged** (limit cycle, 14000 iterations, du 6.84e-4, nuTilde change 3.06e-2); 3264 and 13056 converged (1206, 2669 iterations); Cf(0.970084) 2.735235 / 2.732871 / 2.734063e-3, **not monotone**, so no Richardson value; finest S2 -1.763 / +0.373 / +3.353 % | **no** (conv, monotone, Richardson); finest S2 yes |
+| S13-P3 | same grid +0.845 % against CFL3D (2.711152e-3); S1 +1.051 %; S3 -6.567 / -5.762 / -4.887 / -4.835 % | conv **no**; same grid yes; S1 yes; **S3 no** (0.4, 0.6) |
+| S2-P4 | 816 cells **not converged** (du 6.83e-4); 3264, 13056 converged (1013, 2631 iterations); monotone, order 1.109 at x = 0.970084 and 1.079 at x = 1.0; Richardson value at x = 1.0 2.71754e-3, +3.168 % against the power law; finest S2 -1.716 / +0.397 / +3.332 % | conv **no**; the rest yes |
+| S13-P4 | same grid +0.828 %; S1 +1.034 %; S3 -6.523 / -5.740 / -4.904 / -4.854 % | conv **no**; same grid yes; S1 yes; **S3 no** (0.4, 0.6) |
+| D | `git diff --stat 4e585de40 b32beffec` on `crates/*/src`, `baseline_hashes.rs`, the roadmap and the ledger: empty. No golden or hash table touched | yes |
+| G | the six tests above failed; no failure outside this file | **no** |
+
+Mutations, run on a `git archive` copy of 6d5531878 in S, each against its one test (copy deleted after):
+
+- MA (`cw1` times 1.05, the committed patch): `f041_p0_adr0014_set_up_reproduced` failed. Cf(0.97) was 2.7585458e-3, so
+  R0 missed. Caught.
+- MB (nuTilde convection forced to upwind): `f041_p2_linear_upwind_s1_s3` failed. Cf(0.97) was 2.7861332e-3, so "the
+  scheme acts" missed. Caught.
+
+Reading of the results:
+
+- (a) The upstream symmetry segment removes the power-law miss. Cf(1.0) falls by 1.6 %, from +5.29 % to +3.61 %.
+  Linear-upwind nuTilde moves Cf by 0.06 % and removes nothing. The TMR codes use first-order upwind for this term too,
+  so it was never a deviation from the reference.
+- (b) With the segment, every converged run lies 0.8 % above CFL3D on the same grid. S1 and S2 then hold everywhere. S3
+  misses at x = 0.4 and 0.6, as the registration estimated: the model's grid-converged solution is 5.9 % below White.
+- (c) The coarsest TMR grid (35 x 25 nodes) does not converge with the first-order or the linear-upwind nuTilde. It
+  ends in a limit cycle. Its cause is not diagnosed here.
+- (d) The first-order P3 sequence is flat within 0.09 %, so it is not monotone. The linear-upwind P4 sequence converges
+  at order 1.1, with a Richardson value 0.6 % below its finest grid.
+
+Deviations from the plan:
+
+- Local run times were 85 to 762 s, above rule 7's two minutes, because the shared machine was loaded. Gate times were
+  69 to 182 s.
+- Amendment 1 recorded the kinds of the table of checks; no limit was changed.
+
+Rule 2 was applied in commit 12b081f31, after the run was read: the six failed tests are now ignored `*_known_miss`
+records, with their limits intact and their measured numbers in their doc comments.
+
+Not run: the TMR grid of 52224 cells; the wall-function mesh on the new set-ups.
+
+Size (agent), actual: partial; 0; 13; 1; 260000. That is 9 test runs, 2 mutation runs and 2 builds on the shared
+machine, plus one gate.
+
+**Decision by the registered rule: partial.** Rows S13-P1, S2-P2, S13-P3, S13-P4, the convergence rows of the coarsest
+TMR grid, the monotone and Richardson rows of P3, and row G missed.
