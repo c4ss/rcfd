@@ -545,6 +545,7 @@ fn leaves(node: &Value, at: &mut Vec<String>, out: &mut Vec<(String, Value)>) {
 }
 
 #[test]
+#[ignore = "record of K2 as registered, met before the inventory edit (local run at fa2ffbb4c, gate run 49818462580); restated as K2b by ADR 1114 Amendment 5"]
 fn k2_the_inventory_gains_only_the_new_keys() {
     let js = rcfd_api::schema::case_schema().to_json_schema();
     let mut live = Vec::new();
@@ -583,6 +584,38 @@ fn k2_the_inventory_gains_only_the_new_keys() {
         (format!("committed minus live {removed:?}"), removed.is_empty()),
     ];
     assert!(report("K2", &rows));
+}
+
+/// K2b (ADR 1114 Amendment 5): after the maintainer's additive edit, the committed inventory holds the live `case_key`
+/// rows, `case:mesh.sliding.interface` among them.
+#[test]
+fn k2b_the_inventory_holds_the_new_key() {
+    let js = rcfd_api::schema::case_schema().to_json_schema();
+    let mut live = Vec::new();
+    leaves(&js, &mut Vec::new(), &mut live);
+    let live: BTreeSet<String> = live.iter().map(|(p, t)| format!("case:{p} {t}")).collect();
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/studio-web/capabilities/inventory.json");
+    let inv: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    let committed: BTreeSet<String> = inv["capabilities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|c| c["kind"] == json!("case_key"))
+        .map(|c| {
+            format!(
+                "{} {}",
+                c["id"].as_str().unwrap(),
+                c.get("type").cloned().unwrap_or(Value::Null)
+            )
+        })
+        .collect();
+    let row = "case:mesh.sliding.interface \"string\"";
+    println!("K2b: live {} rows, committed {} rows", live.len(), committed.len());
+    let rows = vec![
+        ("live equals committed".to_string(), live == committed),
+        (format!("the row present: {row}"), committed.contains(row)),
+    ];
+    assert!(report("K2b", &rows));
 }
 
 #[test]
