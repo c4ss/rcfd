@@ -214,3 +214,97 @@ its whole acceptance is met.
 2. Whether the random response of a shell gives a stress. (a) Leave the stress request refused; (b) a new item: the covariance
    of the resultants (membrane forces, moments, shear forces) and of the surface stresses of `shell::stresses`, by the modal
    channels of ADR 0477 D6 with `group(8)` or `group(3)`. Recommendation: (b), as an item of its own; it is a question of scope.
+
+## Addendum 1: results (2026-12-16)
+
+Commits, in order: the registration fe1d5574a; the library change with the test file 05a2ffb8e; the test file formatted by
+`rustfmt` (layout only, after the registered run) and the committed mutation M2 c733c9c3a; this addendum and the proposal
+file. No amendment was written. Release profile, Windows x86_64, `CARGO_BUILD_JOBS=2`, the scratch folder's own target; the
+logs are in the scratch folder (`run1.log`, `mut-*.log`, `clippy.log`, `fmt.log`).
+
+Library change: `crates/rcfd-fem/src/random.rs` `RandomSolver::with_shells` (D1, a new function after `new`, which is
+unchanged); `crates/rcfd-fem/src/harmonic.rs` `HarmonicResponse::shell_stresses` and the struct `HarmonicShellStresses`
+(D2, new, after `HarmonicResponse::stress`, which is unchanged), and the import of `shell::ShellStresses`.
+
+### The checks
+
+The registered run of `sa_shells_random_harmonic_stress_f983` at 05a2ffb8e (`-- --nocapture --test-threads 1`), once: 3 of
+4 tests passed; `h1_h2_h3_nc2_harmonic_resultants_of_the_strip` failed on its H3 rows of Shell4. The worst value of each row:
+
+| Id | Limit | Measured (worst) | Met |
+|---|---|---|---|
+| R1 | 1e-5 | 1.1447e-7 (Shell4 and Shell3; `f_1` 8.1542 and 8.1535 Hz, 141 nodes) | met |
+| R2 | 1e-3 | Shell4 -8.554e-5, Shell3 -4.189e-5 | met |
+| R3 | 1e-8 | 6.06e-16 (306 equations, 219 nodes, each element) | met |
+| R4 | an error | refused by the element routines of each element (`NotYetSupported`, packages of ADR 0432 and ADR 0454) | met |
+| H1 | 1e-12 | 0 (real and imaginary parts, both elements; elements and axes equal) | met |
+| H2 | 1e-12 | 0 (both parts, both elements) | met |
+| H3 | 1e-12 | Shell4 4.09e-12, 2.98e-12, 1.84e-12, 2.36e-12 at the four phases; Shell3 at most 6.5e-13 | **missed** (Shell4) |
+| B1 | pass (rule G) | Addendum 2 | Addendum 2 |
+| B2 | equal bits | equal (270 nodes; frequencies, weights, densities, moments and stress covariances) | met |
+| N1 | as stated | NC1 0.250 (> 0.1); NC2 3.56e5 and 3.58e5 N/m (> 1.2e5); NC3 7.0e-2 and 7.6e-2 (> 1e-6) | met |
+| G | rule G | Addendum 2 | Addendum 2 |
+| Q | clean | clippy `-p rcfd-fem --all-targets -D warnings` exit 0; `rustfmt --check` of the changed files exit 0 (`cargo fmt` os error 206); `roadmap_proposals.py check --start 1199` valid (F-983 to partial, F-1199 new); links checked by a script; `process_report.py --check` in the report | met |
+
+**The miss of H3, diagnosed** (on the scratch copy, a print of the five groups added to the test there only, no limit or
+row changed): the worst group is the Shell4 transverse shear force, a difference of 1.28e-9 N/m against its largest value
+312 N/m (4.1e-12); membrane forces 7e-15, moments 1e-15, surface stresses 1e-15. The shear strain of the thin strip
+(`t/L = 0.01`) is the small difference of the slope of `w` and the rotation, each about `L/t` times larger than it, so the
+rounding of `re cos - im sin` before and after the element's linear map differs by that factor. The estimate (1e-15) left
+the cancellation out; H1 and H2, which compare the same arithmetic, are exactly 0. `shell_stresses` itself is not at fault.
+By rule 2 the limit stays; the row is a miss, and the test stays as run (not ignored, not edited).
+
+### Mutations
+
+On a scratch copy of 05a2ffb8e (`git archive`), target folder of its own, each alone; the unchanged copy gave the registered
+run's values (H3 of Shell4 missed as above, every other row met).
+
+| Id | Caught by |
+|---|---|
+| M1 | R1, R3 (the solver refused) |
+| M2 | H1, H2, H3 (im 21 relative) |
+| M3 | H2 (1.2e3 and above) |
+| M4 | R3 (the static correction refused shells) |
+| M5 | R3 (7.0e-2), NC3 and B2 |
+| M6 | the existing `x3_refusals_with_the_option_corrected` ("X3 V1 random: taken", "X3 V2 random: taken") |
+
+### Deviations and what was not run
+
+- H3 missed on Shell4 (above). No amendment, no second run.
+- The test file was reformatted by `rustfmt` after the registered run (layout only); `cargo fmt -p rcfd-fem -- --check`
+  cannot start on this machine (os error 206, as in ADR 0798 amendment 1 item 6); `rustfmt --check` of the three changed
+  files is clean, and the gate's fmt step is the crate-wide check.
+- Not run locally (the brief, task 3): the existing tests of B1 and `baseline_hashes`; they are in the gate run.
+
+Size (agent), actual: partial; 1; 0; 1; 260000
+
+### Decision
+
+**partial**: the row H3 missed its limit on Shell4 (4.1e-12 against 1e-12), diagnosed as rounding amplified by the
+cancellation of the transverse shear strain; every other local row was met and each mutation was caught. The gate run of
+rule G is read in Addendum 2.
+
+## Open questions for the maintainer
+
+1. `RandomSolver::new` with `HarmonicOptions::shells` (the registration's question 1). Options: (a) keep `with_shells` and
+   the refusal of ADR 0798 D5; (b) lift the refusal, restating the row "X3 V1/V2 random" of the existing test
+   `x3_refusals_with_the_option_corrected`. Recommendation: (b), with F-982, so that the option means the same on every path.
+2. The random stress of shells (the registration's question 2). Options: (a) leave it refused; (b) the new item proposed
+   below. Recommendation: (b).
+3. The H3 miss. Options: (a) a registration under F-983 (rule 13) of a corrected row: the resultant at a time against
+   `shell::stresses` with the shear group's limit derived from its cancellation (`L/t` times the 1e-15 of the others, that is
+   1e-11 by a stated derivation), the old test kept as the record; (b) accept the miss as recorded and close F-983 on the other
+   rows. Recommendation: (a), a short follow-up under F-983; until then the test fails, and the lead may turn it into an
+   ignored `*_known_miss` record by rule 2 before the merge (an edit of this work's test that this work did not make).
+
+## For the lead: roadmap entries
+
+> Status: partial.
+
+> Note: ADR 1150, 2026-12-16, partial: opt-in RandomSolver::with_shells takes Shell4 and Shell3 (the S(32) strip under a flat spectrum meets the one-mode closed form within 1.1e-7 and Euler-Bernoulli within 8.6e-5, the densities meet the harmonic solver within 6.1e-16) and HarmonicResponse::shell_stresses gives the resultants of the real and imaginary parts, equal to shell::stresses (0 difference); the resultant at a time missed 1e-12 on Shell4 (worst 4.1e-12, rounding of the combination), so partial.
+
+> Gap: Missing: the H3 row of ADR 1150 (the Shell4 resultant at a time, Re((re + i im) e^{i omega t}), against shell::stresses of the combined displacement) missed 1e-12 with 4.1e-12 (diagnosed: rounding amplified by the cancellation of the thin shell's transverse shear strain; a corrected row under F-983 is ADR 1150 Q3). RandomSolver::new still refuses shells with HarmonicOptions::shells (ADR 1150 Q1), and the random stress of a shell model is refused (Q2).
+
+> Follow-up: The random stress of shells by their resultants; deps F-983; acceptance: Every limit not stated here is registered in the ADR before the run. A random response of a model with Shell4 or Shell3 elements gives, as an opt-in, the covariance and the spectral moments of the membrane forces, moments, shear forces and surface stresses of shell::stresses at each element by the modal channels of ADR 0477 D6: the strip of ADR 1150 under a flat spectrum against the one-mode closed form of its root moment within a registered limit, and the densities against the harmonic resultants of ADR 1150 within 1e-8; models without shells keep their bits.
+
+The same entries are in `docs/roadmap/proposals/1150-F-983.json`.
