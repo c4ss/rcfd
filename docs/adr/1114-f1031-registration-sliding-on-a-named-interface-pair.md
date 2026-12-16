@@ -447,3 +447,52 @@ Checks after the edit, once each, locally (no gate run, by the lead's instructio
 
 This amendment changes the golden that K2 measured against and no other check; it does not change the decision of
 Addendum 1 (partial, by R1), which stands.
+
+## Addendum 2 (2026-12-16): results of Amendment 5
+
+The merge of `f1030-named-interface-pairs` (507794860) into this branch at 79363b488 is a merge commit with no conflict.
+Amendment 5 is committed alone at 3cffec457, K2b at 22c2858d3. The binaries of 22c2858d3 were built in the scratch
+target, and `npm run capabilities` (with `RCFD_BIN` the scratch `rcfd.exe`) wrote
+`{"service_method":69,"mcp_tool":82,"cli_command":55,"cli_option":224,"case_key":967,"monitor_format_key":6,"total":1403}`.
+The golden files are committed alone at 35b2bb0fb. Each step and each check ran once, at 35b2bb0fb.
+
+The diff of `apps/studio-web/capabilities/inventory.json` against the merged state (counts, then one added row; nothing
+removed or changed):
+
+```
+-    "case_key": 966,
++    "case_key": 967,
+-    "total": 1402
++    "total": 1403
++    {"id":"case:mesh.sliding.interface","kind":"case_key","source":"settings.schema","type":"string"},
+```
+
+The diff of `docs/studio-coverage.md` (only what follows from that):
+
+```
+-| Case schema keys | 966 |
++| Case schema keys | 967 |
+-| **All** | **1402** |
++| **All** | **1403** |
+-## Case schema keys (966)
++## Case schema keys (967)
+-By section: ... `mesh` (120), ...
++By section: ... `mesh` (121), ...
+```
+
+| Check | Measured | Met |
+|---|---|---|
+| The inventory limit of Amendment 5 | exactly the one row and the counts 966 to 967, 1402 to 1403; the report: the four lines above | met |
+| `sliding_named_interface_f1031` (release, `--test-threads=1`) | 8 passed, 2 ignored (the records `r1` and `k2`); K2b: live 967 rows, committed 967, live equals committed, the row present with type string | met |
+| `mesh_interfaces_f1030` (release, `--test-threads=1`) | 10 passed, 1 ignored (its record `k2`); its K2b: live 967, committed 967, live equals committed, the five rows present | met |
+| `baseline_hashes` | 3 passed, 1 ignored (its standing record) | met |
+| `case_hashes_w48u` | 1 passed | met |
+| `tests/unit/capabilities.spec.ts` (`npx playwright test --project=unit`, the binaries of 22c2858d3) | 8 passed | met |
+| `case_schema_page` | 2 passed | met |
+| `docs_site` | 2 passed | met |
+| `python scripts/fmt_check.py rcfd-api` | exit 0 | met |
+| `python scripts/roadmap_proposals.py check --start 1204 docs/roadmap/proposals/1114-F-1031.json` | exit 0 (F-1031 todo to partial; F-1204 new) | met |
+| `python scripts/process_report.py --check` | 1 failure: `docs/adr/index.md` not current, the lead's (rule 7) | as rule 7 allows |
+
+No gate run (the lead's instruction). Question 1 of Addendum 1 is answered and carried out. Question 2 (the copy of
+F-1030's split) stays open. The decision of Addendum 1 (partial) and the proposal file are unchanged.
