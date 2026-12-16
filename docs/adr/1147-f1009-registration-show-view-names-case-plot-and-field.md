@@ -252,3 +252,28 @@ work's edit; the lead accepts or re-records it at the merge (the brief).
 
 The Studio's behaviour (no code there changes), the e2e spec run, any wording of show_view's description beyond the two
 forms, the head comment of `show_view_section_f1007.rs` (it keeps ADR 0862's count of 13), and the dam-break patch.
+
+## Amendment 1 (2026-12-16): R6's set-up, written before the corrected run
+
+**The run as registered.** R6, `cargo test -p rcfd-mcp --release --no-fail-fast` in the scratch target at the head
+`9439300af` with D7's golden edit in the working tree (its bytes as committed later), made once: 279 passed, 44 failed,
+58 ignored; exit 101. The four test files of this work passed: `show_view_case_forms_f1009` 5 of 5,
+`show_view_section_f1007` 7 of 7 (4 ignored records), `show_view_description_f1005` 4 of 4,
+`show_view_description_f987` 3 of 3. Each of the 44 failures, read in the log, panics in `tests/common/mod.rs:147` with
+"`<target>\release\rcfd.exe` missing: the project run tools need it next to rcfd-mcp (cargo build -p rcfd-cli -p
+rcfd-runner)" (41) or "... the CLI checks need it next to rcfd-mcp (cargo build -p rcfd-cli)" (3), in 19 files:
+`adopt_f288`, `canvas_process_f978`, `case_facts_adr0737`, `design_journal_f274`, `design_runner_f274`,
+`design_runner_f287`, `feed_f273`, `mesh_setup_f272`, `project_runs_w48f`, `replace_hold_f978`, `run_records_adr0734`,
+`runner_stdio_w48l`, `sites_adr0739`, `solid_nl_transient_f1144`, `solid_tools_f405`,
+`start_run_default_plan_adr0741`, `structural_run_f990`, `validate_case_corrected_f1032`, `validate_case_f1032`. No
+failure has another message.
+
+**The defect.** The set-up, not the work: a fresh target folder holds no `rcfd.exe` or `rcfd-runner.exe`, which
+`cargo test -p rcfd-mcp` does not build and those tests need beside `rcfd-mcp.exe` (their own message names the
+command). R6's row as registered is recorded as missed on its set-up.
+
+**The correction.** R6', made once at the same head with the same working tree: first
+`cargo build --release -p rcfd-cli -p rcfd-runner` in the same scratch target, then
+`cargo test -p rcfd-mcp --release --no-fail-fast`. Its limit is R6's, unchanged: every test passes, or a failing test
+also fails at the base `0f060bf39` with the same message. The decision rule is unchanged; by it, an amendment to a row
+of F-1009 makes F-1009 partial unless the lead decides otherwise at the merge.
