@@ -1,9 +1,9 @@
 # expect-fail: cargo test --release -p rcfd-fv --target-dir target/mutation --test f126_mixing_plane_compressible c3_mass_momentum_angular_momentum_and_energy_conserved_per_band
 diff --git a/crates/rcfd-fv/src/mixing_plane.rs b/crates/rcfd-fv/src/mixing_plane.rs
-index 0751362de..8b3382ecc 100644
+index 88ed62874..baccc5d72 100644
 --- a/crates/rcfd-fv/src/mixing_plane.rs
 +++ b/crates/rcfd-fv/src/mixing_plane.rs
-@@ -596,7 +596,7 @@ impl MixingPlane {
+@@ -604,7 +604,7 @@ impl MixingPlane {
                  ));
              }
              let (i1, i2) = (bs.mass / area[b], bs.momentum / area[b]);

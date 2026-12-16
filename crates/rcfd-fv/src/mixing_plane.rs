@@ -469,7 +469,10 @@ pub struct GasPassedState {
 
 fn check_heat_ratio(g: f64) -> Result<()> {
     if !(g.is_finite() && g > 1.0) {
-        return Err(bad("mixing_plane.heat_ratio", format!("must be finite and > 1, got {g}")));
+        return Err(bad(
+            "mixing_plane.heat_ratio",
+            format!("must be finite and > 1, got {g}"),
+        ));
     }
     Ok(())
 }
@@ -558,7 +561,12 @@ impl MixingPlane {
 
     /// Expand the band integrals onto the receiving faces as the uniform mixed-out state (Chima 1998, eqs. (7), (9), (10),
     /// with the swirl `Gamma/r` of each face; ADR 1108 D1). The subsonic (positive) root is taken.
-    pub fn pass_gas(&self, bands: &[GasBandState], recv: &[ReceiverFace], heat_ratio: f64) -> Result<Vec<GasPassedState>> {
+    pub fn pass_gas(
+        &self,
+        bands: &[GasBandState],
+        recv: &[ReceiverFace],
+        heat_ratio: f64,
+    ) -> Result<Vec<GasPassedState>> {
         check_heat_ratio(heat_ratio)?;
         if bands.len() != self.n_bands() {
             return Err(bad(
@@ -610,7 +618,9 @@ impl MixingPlane {
             if !(p > 0.0 && un > 0.0 && rho > 0.0 && rho.is_finite()) {
                 return Err(bad(
                     &path,
-                    format!("the mixed-out state is not physical (p {p:.3e}, normal velocity {un:.3e}, density {rho:.3e})"),
+                    format!(
+                        "the mixed-out state is not physical (p {p:.3e}, normal velocity {un:.3e}, density {rho:.3e})"
+                    ),
                 ));
             }
             st.push((rho, p, un));

@@ -115,7 +115,11 @@ fn one_radius(streams: &[(f64, f64, f64, f64)], ut: f64, ur: f64) -> (MixingPlan
 #[test]
 fn c1_mixed_out_state_equals_chima_eq_9_and_10() {
     let (ut, ur) = (40.0, 5.0);
-    let streams = [(0.2, 1.0, 1.1e5, 150.0), (0.3, 1.4, 0.95e5, 60.0), (0.5, 1.2, 1.0e5, 100.0)];
+    let streams = [
+        (0.2, 1.0, 1.1e5, 150.0),
+        (0.3, 1.4, 0.95e5, 60.0),
+        (0.5, 1.2, 1.0e5, 100.0),
+    ];
     let (mp, donor, rc) = one_radius(&streams, ut, ur);
     let bands = mp.average_gas(&donor, G).unwrap();
     let st = mp.pass_gas(&bands, &rc, G).unwrap()[0];
@@ -569,7 +573,10 @@ fn e1_located_errors() {
         x: [1.9, 0.0, 0.0],
     };
     let m = wide.pass_gas(&b, &[far], G).unwrap_err().to_string();
-    assert!(m.contains("mixing_plane.band[0]") && m.contains("no real mixed-out state"), "{m}");
+    assert!(
+        m.contains("mixing_plane.band[0]") && m.contains("no real mixed-out state"),
+        "{m}"
+    );
     let bands = mp.average_gas(&[ok], G).unwrap();
     let out = ReceiverFace {
         s: [0.0, 0.0, 1.0],
