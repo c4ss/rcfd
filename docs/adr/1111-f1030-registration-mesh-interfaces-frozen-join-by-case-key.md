@@ -591,3 +591,56 @@ scripts/process_report.py --check`.
 Under the registered decision rule ("no amendment"), this amendment is the lead's to read. It changes the golden that K2
 measured against and no other check, so I read it as not deciding the outcome: the verdict stays done if every check
 above holds.
+
+## Addendum 4 (2026-12-16): results of Amendment 2
+
+`git fetch origin`: origin/main f60a6422d changes none of `inventory.json`, `studio-coverage.md`, `schema.rs` and
+`docs/case-schema.md` since 862fa34c4, so main was not merged. The binaries of fa6f6fbc5 were built in the scratch
+target, and `npm run capabilities` wrote `{"service_method":69,"mcp_tool":82,"cli_command":55,"cli_option":224,
+"case_key":966,"monitor_format_key":6,"total":1402}`. The golden files are committed alone at 80b965a6b. Each step ran
+once.
+
+The diff of `apps/studio-web/capabilities/inventory.json` (counts, then five added rows; nothing removed or changed):
+
+```
+-    "case_key": 961,
++    "case_key": 966,
+-    "total": 1397
++    "total": 1402
++    {"id":"case:mesh.interfaces.*.axis","kind":"case_key","source":"settings.schema","type":"array"},
++    {"id":"case:mesh.interfaces.*.origin","kind":"case_key","source":"settings.schema","type":"array"},
++    {"id":"case:mesh.interfaces.*.rotor_patch","kind":"case_key","source":"settings.schema","type":"string"},
++    {"id":"case:mesh.interfaces.*.rotor_zone","kind":"case_key","source":"settings.schema","type":"string"},
++    {"id":"case:mesh.interfaces.*.stator_patch","kind":"case_key","source":"settings.schema","type":"string"},
+```
+
+The diff of `docs/studio-coverage.md` (only what follows from those):
+
+```
+-| Case schema keys | 961 |
++| Case schema keys | 966 |
+-| **All** | **1397** |
++| **All** | **1402** |
+-## Case schema keys (961)
++## Case schema keys (966)
+-By section: ... `mesh` (115), ...
++By section: ... `mesh` (120), ...
+```
+
+| Check | Measured | Met |
+|---|---|---|
+| The inventory limit of Amendment 2 | exactly the five rows and the counts 961 to 966, 1397 to 1402; the report: the four lines above | met |
+| K2b | live 966 rows, committed 966; live equals committed; the five rows present with their types | met |
+| K1 | 6 of 6 rows (`mesh.required` 37 names) | met |
+| `tests/unit/capabilities.spec.ts` (`npx playwright test --project=unit`, the binaries of fa6f6fbc5) | 8 passed | met |
+| `case_schema_page` | 2 passed | met |
+| `docs_site` | 2 passed | met |
+| `python scripts/fmt_check.py rcfd-api` | exit 0 | met |
+
+K2 is ignored as the record of its met runs (Amendment 2). No gate run: no solver or library source changed. One
+command error, not a run of a check: my first call passed two test filters to cargo before `--`, so it ran no test. The
+call that ran K1 and K2b is the one above. A first try of the spec with vitest found no file, because the spec runs under
+Playwright's `unit` project.
+
+**Decision.** Done, read as Amendment 2 states (the golden edit does not decide the outcome); the lead reads it under
+the "no amendment" clause. Question 1 is answered and carried out. The proposal file is unchanged (done).
