@@ -185,3 +185,43 @@ Correction, limits unchanged: MU2 and MU3 are run again, each once, each in a ne
 with its own new, empty target dir (`target-mu2b`, `target-mu3b`), and each log must show the `Compiling` line of the mutated
 crate from that copy; a log without it is a defective run again. The first `mu2` and `mu3` logs are kept in the scratch
 folder as records. By the decision rule this amendment rules out done.
+
+## Addendum 1: results of the part that needs no push or dispatch (2026-12-16)
+
+Commits on `f325-tet-linux-fingerprints` from f8e778cf3: the registration 807378814; the code 9f866b011 (H1: the new files
+`crates/rcfd-mesh/tests/tetmesh_linux_f325.rs`, `crates/rcfd-io/tests/tet_linux_f325.rs` with empty Linux records, and
+`crates/rcfd-mesh/tests/tetmesh_linux_f325.mutation.patch`); amendment 1 3cc691d70; this addendum and the proposal file.
+No library file, existing test, golden, hash table, `Cargo.lock`, roadmap or ledger changed. All runs on this machine
+(Windows, release, CARGO_BUILD_JOBS=2, target dirs under the scratch folder), each once.
+
+| Check | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| C1 (clause 1) | D0 and D1 lines equal for all 118, V on Linux | not run: D0 and D1 wait for a push and two dispatches (Q2) | not met (not run) |
+| C2 (clause 2) | L1 and L1s pass on `ubuntu-24.04` at H2 | not run: needs C1's record and D2 | not met (not run) |
+| C3 | L1 and L1s pass on Windows at H1 | both passed: 111 and 7 lines equal to the N1 and N1s records, V on every `Ok`; 42.1 s and 6.9 s | met |
+| C4 | both diffs empty | both empty; added files only: the two tests, the patch, this ADR | met |
+| C5 (NC1, MU3) | L1 and L1s fail, messages hold 111 and 7 lines equal to the records | corrected run (`mu3b`): both failed with "the record is empty"; the messages hold 111 and 7 lines, all equal to the records (checked by a script with the test's normalisation) | met |
+| C6 (PC, MU1 = REF) | L1, L1s pass; fmt and clippy of `rcfd-mesh` clean | `mu1`: L1 passed (37.0 s), L1s passed (7.1 s); fmt exit 0, clippy exit 0 | met |
+| C7 (MU2) | L1 fails | corrected run (`mu2b`): L1 failed, 110 failures (102 fingerprints not in the record, 8 outputs failing V); L1s failed too, 6 of 7 lines not in the record | met |
+| C8 | fmt, clippy clean; docs_site, proposals, process report pass | `cargo fmt -p rcfd-mesh -p rcfd-io -- --check` exit 0; `cargo clippy -p rcfd-mesh -p rcfd-io --all-targets -- -D warnings` exit 0; docs_site, `roadmap_proposals.py check` and `process_report.py --check` are run on the commit that adds this addendum and reported to the lead | fmt and clippy met |
+
+Mutations: MU1 passed as it must (positive control); MU2 caught by L1 (and L1s); MU3 caught by L1 and L1s. The first `mu2`
+and `mu3` runs were a defective set-up (amendment 1) and are not counted.
+
+Predictions: PR3 held (49 s together). PR1 and PR2 wait for D0 and D1.
+
+Size (actual): partial; 0 further registrations (one amendment); 0 heavy runs; 2 questions; about 180 000 bytes read.
+
+### Decision by the registered rule
+
+**partial**: C1 and C2 were not run (they need the push of H1, the reference branch and the dispatches D0, D1 and D2,
+which wait for the maintainer's word, Q2), and amendment 1 rules out done for this registration. Everything that needs
+neither a push nor a dispatch is met. When D0 and D1 have run, the record commit H2 and D2 follow as registered; their
+results go in a further addendum, and done remains out of reach for this registration because of amendment 1, so a
+successful D2 would make the clauses met with F-325's status for the lead to decide.
+
+### For the lead: roadmap entries
+
+> F-325: status partial. Note: "ADR 1104, 2026-12-16, partial: new tests L1 and L1s compare the 111 + 7 fold-free F-306 fingerprints with the record of the platform (on Windows the unedited N1 and N1s records, met; on Linux x86_64 a record that is empty until the dispatched Linux gates D0, D1 and D2 of the ADR 0137 procedure are run, which wait for the maintainer's word); three mutations caught as registered after amendment 1 (a stale-binary set-up defect of two mutation runs)."
+
+> F-325 gap: "No Linux values yet: the reference gate D0 (F-306 edge removal reversed) and the head gate D1 on ubuntu-24.04 must print the 118 lines, the equal ones go into the Linux record, and the gate D2 must show L1 and L1s passing on Linux (ADR 1104 Q2)."

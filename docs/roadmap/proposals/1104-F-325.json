@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1104",
+  "item": "F-325",
+  "base": "f8e778cf32f4e02e5206634c5d57513c76e8d120",
+  "status": "partial",
+  "note": "ADR 1104, 2026-12-16, partial: new tests L1 and L1s compare the 111 + 7 fold-free F-306 fingerprints with the record of the platform (on Windows the unedited N1 and N1s records, met; on Linux x86_64 a record that is empty until the dispatched Linux gates D0, D1 and D2 of the ADR 0137 procedure are run, which wait for the maintainer's word); three mutations caught as registered after amendment 1 (a stale-binary set-up defect of two mutation runs).",
+  "gap": "No Linux values yet: the reference gate D0 (F-306 edge removal reversed) and the head gate D1 on ubuntu-24.04 must print the 118 lines, the equal ones go into the Linux record, and the gate D2 must show L1 and L1s passing on Linux (ADR 1104 Q2).",
+  "follow_ups": []
+}
