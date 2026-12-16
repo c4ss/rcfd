@@ -248,3 +248,45 @@ linearly through all eight nodes); a cyclic sector's harmonic modes (refused as 
 shell and beam surface sets (their faces are 3 or 4 nodes and are mapped, rotations ignored; not checked); a polygon wall
 face of more than 4 points in the `.vtu` (refused); a CLI or MCP entry and a case-file key (none added; F-1058 scopes
 them); the flow solve on the mapped shapes (F-1050, F-1052).
+
+## Amendment 1 (2026-12-16): two defective set-ups, written before the code is committed and before the registered run
+
+**What was run.** The code and the test file as registered, not yet committed, were run once locally on the scratch target
+(`cargo test -p rcfd-api --release --test mode_wall_f1051`, the local run the registration names; log
+`local_run1.log` in the scratch folder). Six tests passed; two failed. Numbers of that run: C1 agreement rows of the four
+files `1.2e-16` to `4.3e-16` (limit 1e-12), the Coriolis `im` rows `3.8e-22`, `4.4e-31`, `1.9e-21`, but the row "the
+Coriolis `im` is not zero" **missed**: largest `im` over largest `re` on the wall `9.24e-7`, `2.48e-15`, `5.46e-6`
+(limit: above 1e-3). C6 did not reach its check: the run of `tet10.toml` failed in the eigensolver ("subspace iteration
+did not converge in 200 iterations (tolerance 1e-10)", residuals `1.34e-10`, `1.24e-10`). C2 `3.5e-14`, `4.4e-15`,
+`1.7e-16`, N1 `2.5e-6` (above 1e-12, as registered); C3 at most `6.5e-17`; C4 projection `6.97e-4`, radial basis
+`1.08e-4` (limit 1e-3); C5, C7, C8 met. These are a local run, not the registered one; they are recorded because the
+two defects were found in it.
+
+**Defect A (C1, the Coriolis case).** In `coriolis.toml` the box is clamped at `xmin` and spins about z: its three lowest
+modes are bending and axial modes that the Coriolis matrix barely couples, so their split shapes are real to `1e-6`; the
+row "the `im` is not zero" cannot hold on that set-up whatever the code does. The limit (above 1e-3) is kept. Corrected
+set-up: a new file `coriolis_whirl.toml`, the same box and material without the clamp, z fixed at every node, springs in x
+and in y of `19823.2` N/m at every node (set `all`; 99 nodes and 7.85 kg give an in-plane translation frequency
+`sqrt(99 x 19823.2 / 7.85) = 500` rad/s), axis z through the box's centre `(0.5, 0.05, 0.05)` (no net centrifugal force),
+`stress_stiffening = false`, speeds 100 and 300 rad/s, 3 modes, named speed 300: the in-plane translation pair whirls,
+the mechanism of `crates/rcfd-api/tests/solid_cases_si/coriolis_block.toml` (ADR 0872 arithmetic 4). C3 and C7 keep
+`coriolis.toml` (their rows were met and need no `im` of a given size).
+
+**Defect B (C6).** The box's section is square (0.1 x 0.1 m), so its bending modes come in degenerate pairs and the
+Tet10 modal solve of two modes does not converge to its tolerance; the refusal C6 checks is never reached. Corrected
+set-up: a new file `tet10_flat.toml`, the Tet10 box of lengths `[1.0, 0.1, 0.05]` and divisions `[10, 2, 1]` (distinct
+bending frequencies), 2 modes, set `ymax`; the limit (refused, the message holds `'ymax'` and "six-node") is kept.
+
+**The tests.** As rule 2 says, the registered tests stay as ignored records with their limits intact:
+`c1_files_modes_on_the_wall` becomes `c1_files_modes_on_the_wall_known_miss` and `c6_tet10_faces_refused` becomes
+`c6_tet10_faces_refused_known_miss`, each `#[ignore]` with the reason naming this amendment and the numbers above. The
+corrected tests are new: `c1b_files_modes_on_the_wall` (rows of C1 with `coriolis_whirl.toml` in place of
+`coriolis.toml`, limits unchanged) and `c6b_tet10_faces_refused` (`tet10_flat.toml`). Every other test and limit is as
+registered. The mutations M1, M2 and M3 are run against `c1b_files_modes_on_the_wall` and M5 against
+`c6b_tet10_faces_refused`; the committed patch's `# expect-fail:` line names `c1b_files_modes_on_the_wall`.
+
+**The registered run.** The gate run of row G is made once on the head that holds this amendment's tests, with
+`shards=8` as registered.
+
+**Decision.** By the registered rule (done only "with no amendment"), this amendment makes the outcome **partial**,
+whatever the registered run gives.
