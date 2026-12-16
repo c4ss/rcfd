@@ -317,3 +317,84 @@ for the pending runs"). The registered run of row G is dispatched with `-f os=wi
 says; nothing else of row G changes.
 
 **Decision.** Partial, as amendment 1 already records.
+
+## Addendum 1: results (2026-12-16)
+
+**Commits.** `eea9f82b9` the registration (alone); `b4df6debe` amendment 1; `a7778130d` amendment 2 (each alone, before
+the code); `a28b2b60f` the code and the tests; `4589dbf9a` the committed mutation M1. This addendum and the proposal file
+are the last commit; they change no code.
+
+**The registered run (row G).** Gate run 49816701176 on `4589dbf9a8869022c767d498f3821422130631b5`, Windows, four
+shards (amendment 2). Shards 2, 3 and 4 failed in the step tests; shard 1 passed; fmt and clippy passed on every shard.
+Its failed tests are `b_m_the_record_of_main`, `view::pictures::tests::u2_f1006_a_mesh_picture_is_drawn` and
+`z3c_solid_files_accepted_and_no_violation`: exactly the failed tests of the base run 49646095945 (at c7260ba40). `z3c`
+fails for the base's reason (the files `s11` to `s13` of `validate_case_feature_rules_f1116`, 1 and 4 violations at the
+base and here); this work's ten solid case files enter it as "accepted; violations 0" (64 files and 61 accepted against
+54 and 51 at the base). In the shard-3 log every test of `mode_wall_f1051` is listed: `c1c_files_modes_on_the_wall`,
+`c2_rigid_motions`, `c3_generalised_force_conserved`, `c4_twisted_strip_pressure`, `c5_distance_and_unmapped_points`,
+`c6c_tet10_faces_refused`, `c7_vtu_of_the_wall`, `c8_refusals` ok; the four records of amendments 1 and 2 ignored.
+**G met.** The gate prints no numbers of a passing test; the numbers below are those of the local run on the same code
+(`local_run3.log`, before a test-side type alias that clippy asked for, which changes no value).
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| C1 (as registered, `coriolis.toml`) | Coriolis im over re on the wall above 1e-3 | 9.24e-7, 2.48e-15, 5.46e-6 (amendment 1) | missed (set-up), record `c1_..._known_miss` |
+| C1b (amendment 1) | as C1 | not reached: eigensolver residuals 1.90e-10 to 1.52e-10 against 1e-10 | missed (set-up), record `c1b_..._known_miss` |
+| C1c (amendment 2) | 1e-12 relative; im over re above 1e-3 | modal 4.3e-16, pre-stressed 4.1e-16, rotating at 400 4.1e-16, Coriolis whirl at 300 re 1.7e-16, im 3.5e-16; im over re 1.0003 and 1.0003 | met |
+| C2 | 1e-12 | strip projection 3.5e-14, strip radial basis 4.4e-15, box projection 1.7e-16 | met |
+| N1 | above 1e-12 | 2.5e-6 | met (the check can fail) |
+| C3 | 1e-12 | at most 6.5e-17 (strip, both maps, 4 modes; Coriolis box re and im) | met |
+| C4 | 1e-3 | projection 6.97e-4 (modes 1.1e-4, 2.5e-4, 1.7e-5, 7.0e-4), radial basis 1.08e-4 (2.1e-6, 1.1e-4, 1.6e-5, 3.9e-5) | met |
+| C5 | refusal; sets equal; 1e-12 | refused naming wall point 14 at 0.05; 8 of 8 outside points; distance difference 0; modes at the foot 1.4e-16 | met |
+| C6 (as registered, `tet10.toml`) | refused with `'ymax'` | not reached: eigensolver did not converge | missed (set-up), record `c6_..._known_miss` |
+| C6b (amendment 1) | as C6 | not reached: residuals 4.85e-10, 1.14e-10 against 1e-10 | missed (set-up), record `c6b_..._known_miss` |
+| C6c (amendment 2) | as C6 | "surface set 'ymax': six-node triangle faces (Tet10, Wedge15) are not mapped (refused, F-1051)" | met |
+| C7 | equal bits | 32 points, 21 cells, `mode_1` and `mode_1_im` equal bit for bit | met |
+| C8 | refused with the name | all seven refusals name the set, patch, kind, speeds or speed | met |
+| D | the one line of `lib.rs` | `git diff --stat ed79c1f70 4589dbf9a`: the line `pub mod mode_wall;` and new files only | met |
+| G | base failures only; every test ok | run 49816701176: the base's three failures; every active test ok | met |
+
+The strip's largest projection distance was 3.40e-6 m (A4 estimated below 3.9e-6 m); its four modes at 240 rad/s are
+55.44, 224.41, 443.27 and 638.46 Hz; the radial-basis support was 8.87e-3 m.
+
+**Mutations** (scratch copy of `a28b2b60f`, `mutations.log`): all eight caught by a check, none by a build error. M1
+(C1 modal mode 1: 1.67), M2 (C1 rotating mode 1: 0.46), M3 (C1 whirl im: 1.41) by `c1c_files_modes_on_the_wall`; M4 by
+`c2_rigid_motions` (a wall point refused at a distance above `max_distance`); M5 by `c6c_tet10_faces_refused` (no refusal
+naming the set); M6 by `c5_distance_and_unmapped_points` (0.2); M7 by `c3_generalised_force_conserved` (9.1e-2); M8 by
+`c7_vtu_of_the_wall` (bits of im).
+
+**Local checks.** `cargo check -p rcfd-api --release` clean. `cargo fmt -p rcfd-api --check` fails on this machine
+before reading a file ("The filename or extension is too long. (os error 206)", the Windows command-line limit for the
+crate's file list); `rustfmt --edition 2021 --check` over every `.rs` file of the crate, in batches of 50, is clean, and
+the gate's fmt step passed. `cargo clippy -p rcfd-api --all-targets -- -D warnings` clean (after the type alias).
+
+**Deviations.** Two amendments before the code was committed (the set-ups of C1 and C6), after two local runs of the
+uncommitted tests; amendment 1's diagnosis of the Tet10 case (the square section) was wrong and is corrected in amendment
+2. The local runs were three, not one: each found a set-up defect that the next amendment corrected.
+
+**Size (actual):** partial; 0 further registrations (two amendments); 0 heavy runs on the shared machine; 1 question; about 450000 bytes read.
+
+**Decision.** Partial by the registered rule: every corrected check holds in the registered run, the defaults are
+unchanged and every mutation is caught, but the outcome needed amendments 1 and 2. In substance the acceptance is met:
+a6 by its second option (refusal).
+
+## Open questions for the maintainer
+
+**Q1. Quadratic faces.** 6-node faces (Tet10, Wedge15) are refused, as a6 allows, and 8-node Hex20 faces are mapped
+piecewise linearly through their nodes (D2; 7.0e-4 of the strip's generalised force with the projection). A blade imported
+from Gmsh in Tet10 cannot be mapped yet. Options: (a) a follow-up item that maps 6-node and 8-node faces by their
+quadratic functions at the nearest point of the curved face, opt-in; (b) split 6-node faces into four flat triangles as
+D2 does for 8-node faces (no new evaluation, the strip's accuracy); (c) leave them refused. Recommendation: (a), proposed
+below; until it lands, (b) is the smallest change that unblocks Tet10 blades.
+
+## For the lead: roadmap entries
+
+> Status of F-1051: partial.
+
+> ADR 1120, 2026-12-16, partial: opt-in rcfd_api::mode_wall maps the mode shapes of a solid case's modal, pre-stressed, rotating (named speed) or Coriolis (complex) result from a named surface set to a flow case's named wall patch by the F-362 map (Hex20 faces as five flat elements through their eight nodes, 6-node faces refused with the set name), reports the largest distance and the unmapped points, gives generalised forces through the transposed map and writes the wall .vtu; rigid motions to 3.5e-14, generalised force conserved to 6.5e-17, twisted strip pressure 7.0e-4 (projection) and 1.1e-4 (radial basis) of the largest Q_FE (limit 1e-3), 8 of 8 mutations caught; partial by the registered rule because two set-ups (the Coriolis box of C1 and the Tet10 case of C6) were corrected by amendments 1 and 2.
+
+> Gap: Missing: C1 and C6 met as first registered (their Coriolis and Tet10 set-ups were defective and were corrected by amendments 1 and 2, whose checks passed). Six-node faces (Tet10, Wedge15) are refused, not mapped by their quadratic functions, and 8-node Hex20 faces are interpolated piecewise linearly through their nodes (ADR 1120 Q1).
+
+> Follow-up (key mode-shape-wall-quadratic-faces, deps F-1051): Mode shapes mapped to a CFD wall from 6-node and 8-node faces by their quadratic shape functions. Acceptance: Every limit not stated here is registered in the ADR before the run. rcfd_api::mode_wall maps the faces of a Tet10, Wedge15 or Hex20 surface set by their quadratic shape functions at the nearest point of the curved face, as an opt-in, with rigid translation and rotation reproduced within 1e-12 and the generalised force conserved within 1e-12; on the twisted strip of ADR 1120 (Hex20) and on its Tet10 copy, the generalised force of a uniform pressure equals the FE consistent load within a registered limit that is below the piecewise-linear map's measured 7.0e-4; the default map keeps its bits.
+
+The same entries are in `docs/roadmap/proposals/1120-F-1051.json`.
