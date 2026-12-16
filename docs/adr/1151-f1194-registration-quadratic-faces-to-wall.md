@@ -219,3 +219,42 @@ wall, but A1 shows that number is the wall's trapezoid error. Options: (a) check
 check it on the 10 x 50 wall with a limit just below 7.0e-4, which an exact map would barely meet and which shows nothing
 of the map; (c) amend the acceptance to compare the two maps on the same wall. Recommendation: (a), taken here; (c) as the
 wording of any later item.
+
+## Amendment 1 (2026-12-16): the wall of Q4 and Q5, written before the corrected run
+
+**What was run.** The code and tests as registered (commit `9746de33a`) were
+run once locally on the scratch target (`cargo test -p rcfd-api --release --test mode_wall_f1194`, log `local_run1.log` in
+the scratch folder). Q1, Q2, Q3, Q6, N1 and N2 were met (numbers in the addendum). **Q4 missed**: `max e_k = 5.43e-4`
+(modes `9.40e-5`, `3.91e-4`, `1.18e-5`, `5.43e-4`; limit 2e-4); **N3 missed**: the default map's `max e_k` on W200 was
+`1.10e-4`, 0.20 times the quadratic map's (registered: at least 2 times); **Q5 missed**: `5.40e-4` (limit 2e-4). R1 (W50):
+`1.40e-4`. These are a local run, not the registered one; they are recorded because the defect was found in it.
+
+**Diagnosis** (scratch copy of the head, tests `diag` to `diag4` added there only, logs `diag1.log` and the console
+lines kept in the scratch folder). (1) The quadratic map is right: on W50 to W400 the test's own evaluation of the FE field
+at each wall point's parameters gives the same sums as the map to all printed digits (Q4's numbers). (2) The wall's area
+is right: the sum of the wall's area vectors equals the FE consistent load of a unit pressure to `2e-7` (W200). (3) The FE
+consistent load is right: a 12 x 12 midpoint sum of the mode times `-p x_u x x_v` over the FE faces gives `Q_FE` to
+`1.5e-5`. (4) Smooth fields varying only along the span converge on W50, W200, W400 to `Q_FE` (`3e-6` at W400). (5) For
+the modes, the quadratic map's error on walls 10 x 100, 10 x 200, 10 x 400 is `4.06e-4`, `5.43e-4`, `5.77e-4` (mode 4):
+the changes fall by 4 per halving, so the span is converged toward `5.9e-4` and the rest is the error of the 10 faces
+along the chord, which W200 did not refine. A1 counted the span only: the modes of the twisted strip vary across the chord
+more than the beam shapes assumed, and 10 chordwise faces against 12 elements (24 node intervals) leave about 5.9e-4.
+On W50 the span and chord errors partly cancelled (1.4e-4). The defect is the wall of the set-up, not the code: W200 cannot
+separate the map's error from the wall's chordwise quadrature, and N3's comparison on it is between two errors of the wall.
+
+**Corrected set-up.** Wall **W40x400**: `box_mesh` of 40 x 400 x 1 cells over the chord, the span and 0.01 m, warped as
+W200 (patch `zmin`). Arithmetic from the diagnosis, fixed before the corrected run: the chord error scales with `h^2`,
+`5.9e-4 / 16 = 3.7e-5`; the span error at 400 is `5.9e-4 - 5.77e-4 = 1.3e-5`; estimate of Q4 and Q5 `5e-5`, limit
+unchanged `2e-4` (margin 4). The default map's own interpolation error on mode 4 is the difference of the two maps on the
+same wall, `(5.3405 - 5.3274) / 23.26 = 5.6e-4` on W200; on W40x400 its `max e_k` is expected about `5.6e-4`, about 10
+times the quadratic map's; N3's threshold (at least 2 times) unchanged. R1 (W50) is still printed. Every other check, case
+and limit is as registered.
+
+**The tests.** As rule 2 says, the registered tests stay as ignored records with their limits intact:
+`q4_hex20_strip_pressure` becomes `q4_hex20_strip_pressure_known_miss` and `q5_tet10_strip_pressure` becomes
+`q5_tet10_strip_pressure_known_miss`, each `#[ignore]` with the reason naming this amendment and the numbers above. The
+corrected tests are new: `q4b_hex20_strip_pressure` (Q4, N3 and R1 with W40x400 in place of W200) and
+`q5b_tet10_strip_pressure` (Q5 with W40x400). The registered run of row G is made once on the head that holds them.
+
+**Decision.** By the registered rule (done only "with no amendment"), this amendment makes the outcome **partial**,
+whatever the registered run gives.
