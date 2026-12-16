@@ -578,6 +578,15 @@ forces, expression boundary values, a dynamic mesh, a mesh rotation, adaptive st
 located error. The monitors `sliding_angle`, `sliding_interface_flux`, `sliding_gcl` and `sliding_non_orthogonality` are
 written every step, and a step whose interface faces exceed 70 deg stops the run. Without the table the case is unchanged.
 
+Sliding on a named interface pair (F-1031, ADR 1114): `mesh.sliding.interface` (a string, default empty) names the pair
+that slides. With `mesh.source = "file"` it names the one entry of `mesh.interfaces` (F-1030); its rotor block
+(the cells of `rotor_zone`) turns at `angular_velocity` about that entry's `axis` through its `origin` against the stator
+block, every step rejoined as above, with the same conditions, refusals and monitors as the full annulus, and the cell
+zone `rotor` of the run is the rotor block. The entry's own checks and its 70 deg pre-flight run first, at
+`mesh.interfaces.<name>`; an unknown name and a second entry are located errors. On a sliding generator the key is empty
+or `rotor`, the fixed name of the generator's own pair; another name is a located error. A mesh file without the key is
+refused as before. The sector form on a named pair is not covered.
+
 `annulus_3d_sector_cylindrical_interface` (F-711, ADR 0646): the same rotor and stator blocks cut to a sector of
 `sector_angle` degrees (strictly between 0 and 180, required), `nx` and `nx_right` chords around, both of the same pitch,
 joined on the cylinder `r = r_interface` by the periodic join of F-304 (ADR 0629). Patches `inner`, `outer`, `zmin`, `zmax`,
