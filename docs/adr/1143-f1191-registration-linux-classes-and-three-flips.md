@@ -257,3 +257,241 @@ c2 for the three flow results is the other brief's, c3 is the second part.
 c3 (the list and its runs); the three flow results; the CLI half of f1144's D1; the text of the eight other
 output-bytes tests; any edit of an existing test, record or library file (none is made: this part explains); a Linux
 value under ADR 0137's rule (none is recorded); whether a Linux gate must be green (ADR 1141 question 2).
+
+## Addendum 1: results (2026-12-16)
+
+Head of the work before this addendum: bbd3c41a2. Gate commit (temporary, on `gate/f1191-linux-classes-and-solid-results`
+only, deleted from origin after it was read): 8935dbee7 = bbd3c41a2 plus the one-job `gate.yml` and the print in
+`folded_quad`. Linux run **49854334662** (job `f1191 linux prints`, success; ubuntu-24.04, `nproc` 4, glibc 2.39
+(`Ubuntu GLIBC 2.39-0ubuntu8.12`), rustc 1.99.0). Windows: the same commit from a `git archive` in S, release,
+`CARGO_BUILD_JOBS=2`, each binary once (free commit memory 38 to 40 GB before each). All four binaries passed on both.
+
+### Results
+
+| row | limit | measured | met |
+|---|---|---|---|
+| A1 | listed = FAILED rows; sum = listed | 122 FAILED rows, 122 listed, sum of classes 122 | met |
+| A2 | 0 missing | 0 | met |
+| A3 | 0 missing | 0 | met |
+| A4 | reported | hash 104, output bytes 10, regenerated 1, beyond tolerance 6 (number 3, discrete 3), other 1; the scout: 105, 10, 1, 6, 0. The one difference: `f735_gp_zero_mean::z5_existing_modes_equal_main` is `other` (its message holds 16-digit hex strings without `0x`, which rule 5 does not match; by reading it compares digests, a hash record) | reported |
+| A5 | f672 `pair`, in the test, stale `yes` | `pair`, **elsewhere in the file**, stale `n.a.`: the Linux value is in the helper `record()` the test calls, outside the test's own function, so the registered stale rule does not see it | **missed** |
+| A6 | reported | of the 104 hash tests: 91 `none`, 12 `windows-only` elsewhere in the file (all 12 in `overset_fingerprints_adr0748`, whose other modules assert on Windows only), 1 `pair` (f672, elsewhere in the file); no failed test has a platform pattern in its own function | reported |
+| A7 | 0 failures | 6 of 6 script tests pass | met |
+| B1 | Windows hash and length = record; verdict reported | Windows `0xe741f54ce312ad4d`, 20588 = record; Linux `0x9eb34b5885a2b340`, 20587; `textdiff`: **numbers** (no backslash on either side) | met |
+| B2 | reported | `solid_check` of both cases: **equal**. `solid_run`: **other** for both by the registered rule (the paths sit in a JSON string inside a JSON string: a Windows separator is four backslashes, the rule's two replacements leave `//` against `/`). Reading, not a rule: with runs of `/` collapsed, `bar_hex8` differs by **path separators only** (160 tokens, 0 differ; `<root>\\\\out\\\\bar_hex8.json` against `<root>/out/bar_hex8.json`), `direct_harmonic_bar` by separators and 2 numbers in the last digit (`1.2667155770062073e-7` against `1.266715577006207e-7`). Windows tool digests equal D1's records (`0xa01032e02a6a5b6b`, `0x930cc34a762c5705`); Linux digests equal run 49811006578's (`0x778c18efc0d79beb`, `0xe425cda587dba8e1`) | reported |
+| C0a | NC1 texts | Windows: line 1 (equals ADR 0692's literal); Linux: line 3 (equals run 49811006578) | met |
+| C0b | BT fails naming 475 on Windows; Linux 14 increments, 6 halved | Windows fails, element 475; Linux passes, 14 increments, 6 halved, 11 halvings, 57 Newton iterations; the plain `solve` gives the observed solve's text on both | met |
+| C0c | node digest equal | `0x035d881a9e4a9804` on both | met |
+| C1 | reported; "nearly equal numbers" if `abs(a_1) <= 1e-12 max abs(a_i)` | not met as a reading: at the deciding print the layer-0 grid has diverged, its coordinates are about 1e93 (Windows max area 1.25e93, Linux 3.54e92) and line 1's area is 5.05e-2 (Windows, negative) and 3.58e-2 (Linux, positive) of the largest. Row 2's signs: Windows `+ - - + - -`, Linux `+ + + - + -`. The sign pattern of a grid blown up to 1e93 is rounding noise; the first non-positive quad is whichever the noise makes it | reported |
+| C2 | reported | Windows flips **2 of 4** (`front_gap` up: line 0, down: line 2; stagger up and down: line 1); Linux flips **4 of 4** (lines 2, 0, 2, 0 against 3) | reported |
+| C3a | reported | iterate digests differ from attempt 0 (step 1, the third of five iterates; the first two equal); outcomes and load factors are equal up to attempt 15 (step 9, 3 halvings, residuals `1.81745878947544983e-6`, `4.47279406961758089e-12` against `1.81745878810666471e-6`, `4.47135089521603530e-12`); attempt 16 (step 9, 3 halvings, 0.8875 to 0.9) fails on Windows after 3 iterates and converges on Linux in 4 | reported |
+| C3b | reported | P: 14 attempts on both, iterate digests differ from attempt 0, every outcome equal; the error differs only in det F's last digits (`-8.045202021119935e-2` against `-8.04520202085579e-2`) | reported |
+| C3c | reported | Windows BT fails at load step 9 after 5 halvings (0.890625 to 0.89375): element 475, "the modes of an Incompatible Hex8 did not converge in 25 local iterations (relative mode residual 1.0658445986382566e-1)" | reported |
+| C3d | reported | 1 thread and 4 threads give the same digest of all iterates on each platform (Windows `0x8240e048dbdabb81`, Linux `0xa473c5b5ca080dcf`) | reported |
+| C4 | reported | Windows flips **2 of 4** (`delta` up and `nu` down pass: 11 increments, 2 halved); Linux flips **2 of 4** (`delta` up and down fail at element 475, step 9, 5 halvings; relative mode residuals 9.64e-4 and 2.12e-1) | reported |
+| D1 | only new files, this ADR and the proposal | see the check below this table | met |
+| D2 | fmt and clippy clean | `cargo fmt -p` rcfd-mesh, rcfd-post, rcfd-mcp `--check`: clean; `cargo fmt -p rcfd-fem --check` **did not run** on Windows (os error 206, the command line limit gate.yml names); `rustfmt --edition 2021 --check` of the one file rcfd-fem gained: clean; `cargo clippy -p rcfd-mesh -p rcfd-fem -p rcfd-post -p rcfd-mcp --all-targets -- -D warnings`: clean | not run as registered for rcfd-fem |
+| D3 | pass, except a generated file | see the checks below this table | see below |
+
+Mutations, run on copies in S against `scripts/test_f1191_linux_classes.py`: M1 caught (`test_rules`,
+`test_rows_hold_hash_bytes_and_regenerated_only`), M2 caught (`test_rules`; committed as
+`scripts/test_f1191_linux_classes.mutation.patch`, checked to apply and fail that test), M3 caught (`test_rules`), M4
+caught (`test_platform_pattern_and_stale`), M5 caught (`TextDiff.test_verdicts`), M6 caught
+(`test_a_failed_row_without_its_block_is_an_error`). 6 of 6.
+
+### What decides each flip (clause c2 for the three)
+
+- **f726 NC1.** Not a comparison of two nearly equal numbers: the C-block grid of layer 0 has diverged to coordinates
+  near 1e93 before `folded_quad` reads it (shown by the print on both platforms from one commit), and the first quad of
+  non-positive area in that blown-up grid is decided by rounding. The refusal itself holds in all ten runs; the line
+  it names moves with one ulp of `front_gap` or of the stagger, on both platforms. **A record of rounding**, on every
+  platform.
+- **F-844 RB0 and F-739 NCB (one solve).** An iteration at the edge of convergence: the global states differ by
+  rounding from the first increment (C3a), the attempts agree to about nine digits for fifteen attempts, and at step 9
+  the local mode iteration of element 475 converges on one platform and does not in 25 iterations on the other; the
+  driver then exhausts its five halvings or not. The threads do not matter (C3d). One ulp of the punch depth or of
+  Poisson's ratio turns the Windows failure into a pass (2 of 4) and the Linux pass into a failure (2 of 4). **A record
+  of rounding**, on every platform. The default P fails the same way on both (its outcome does not move).
+
+### The output-bytes tests (brief)
+
+What a run must print to tell a number from a path separator or a line ending: the hashed text itself, from one commit
+on both platforms, compared with separators and line endings normalised at every level of string escaping. Made for
+two: `si_beam_output_bytes` differs by numbers (B1); `solid_nl_transient_f1144` D1's tool half differs by path
+separators, and by numbers where the case's numbers differ (B2, reading). No line ending differs in either. Not made:
+the CLI half of D1 and the eight solid case-file tests (their report, vtu and csv text).
+
+### Deviations
+
+1. The brief's goal line and its task 4 name one full gate as the registered run; its "What the lead decided" section
+   and the lead's /goal for this work register a full gate as not needed and a temporary Linux job instead. This work
+   followed the latter (as registered). No full gate was run.
+2. D2: `cargo fmt -p rcfd-fem --check` cannot run on this machine (os error 206); the file rcfd-fem gained was checked
+   with `rustfmt --check`.
+3. The C-eas test prints one solve the registration does not list: the plain `solve` of BT at 4 threads (to tie the
+   observed solve to the tests' own call). It decides nothing.
+4. The script reads `times.tsv`'s binary column for `Running tests/<binary>.rs` sections only; no unit-test binary
+   failed in the run.
+
+### Size
+
+Size (agent, actual): partial; 0; 1; 3; 190000.
+
+### Decision
+
+**Partial** by the registered rule: A5 missed and D2 was not run as registered for rcfd-fem; every other limited row
+met, every reported row measured, 6 of 6 mutations caught. F-1191 stays open: c2 for the three flow results is the
+other brief's, c3 is the second part.
+
+### The proposed rows of the Linux list (c3; not committed as a list)
+
+By the maintainer's option 4 (ADR 1141): the 115 tests of classes hash, output bytes and regenerated file, from the
+script's `--rows`, with their platform pattern. Not proposed: the six beyond tolerance (three are this work's; see the
+questions), and `f735_gp_zero_mean::z5_existing_modes_equal_main` (class `other` by the script, a hash record by
+reading: a 116th row if the maintainer wants it).
+
+| # | crate | binary | test | class | platform pattern |
+|---|---|---|---|---|---|
+| 1 | rcfd-api | `f249_default_bits` | `v0b_default_maps` | hash | none |
+| 2 | rcfd-api | `f286_default_bits` | `v0b_default_paths_are_bit_identical_to_main` | hash | none |
+| 3 | rcfd-api | `f294_default_bits` | `v0b_default_paths_are_bit_identical_to_main` | hash | none |
+| 4 | rcfd-api | `f295_default_bits` | `v0b_default_paths_are_bit_identical_to_main` | hash | none |
+| 5 | rcfd-api | `f295_seam_diffusivity` | `v0c_explicit_owner_and_no_seam` | hash | none |
+| 6 | rcfd-api | `f296_default_bits` | `v0b_default_paths_are_bit_identical_to_main` | hash | none |
+| 7 | rcfd-api | `f296_seam_diffusivity` | `v0c_explicit_owner_and_no_seam` | hash | none |
+| 8 | rcfd-api | `f297_default_bits` | `v0b_library_runs` | hash | none |
+| 9 | rcfd-api | `f297_default_bits` | `v0b_proposals` | hash | none |
+| 10 | rcfd-api | `f297_default_bits` | `v0b_study_records` | hash | none |
+| 11 | rcfd-api | `f300_default_bits` | `v0b_default_paths_are_bit_identical_to_main` | hash | none |
+| 12 | rcfd-api | `f302_default_bits` | `v0b_default_paths_are_bit_identical_to_main` | hash | none |
+| 13 | rcfd-api | `f302_seam_diffusivity` | `v0c_explicit_owner` | hash | none |
+| 14 | rcfd-api | `f616_superelement_case_default_bits` | `d1_case_files_without_the_keys` | bytes |  |
+| 15 | rcfd-api | `f716_stall_precheck` | `b1_default_run_bits` | hash | none |
+| 16 | rcfd-api | `f727_rerun_sample` | `c2_old_records_bit_identical` | hash | none |
+| 17 | rcfd-api | `f733_restart_second_function` | `h1_default_o1_points_hash` | hash | none |
+| 18 | rcfd-api | `f735_gp_zero_mean` | `z2_r3_fits_equal_main` | hash | none |
+| 19 | rcfd-api | `f758_repetition_trigger` | `h1_default_o1_points_hash_unchanged` | hash | none |
+| 20 | rcfd-api | `f758_repetition_trigger` | `hr_acquisition_restart_hash_unchanged` | hash | none |
+| 21 | rcfd-api | `fan01_hub_mesh_w49r` | `w49r_default_meshes_are_bit_identical` | hash | none |
+| 22 | rcfd-api | `si_solid_case_default_bits` | `s1_basic_files_give_the_same_report_and_vtu` | bytes |  |
+| 23 | rcfd-api | `si_solid_case_dynamic_default_bits` | `d1_existing_files_give_the_same_report_vtu_and_csv` | bytes |  |
+| 24 | rcfd-api | `solid_case_advanced_default_bits_f435` | `d1_existing_files_give_the_same_report_vtu_and_csv` | bytes |  |
+| 25 | rcfd-api | `solid_case_hyperelastic_default_bits_f621` | `b0_case_files_without_the_key` | bytes |  |
+| 26 | rcfd-api | `solid_case_nl_transient_f1142` | `b1_case_files_keep_their_bits` | bytes |  |
+| 27 | rcfd-api | `solid_case_nonlinear_default_bits_f973` | `b0_case_files_without_the_table` | bytes |  |
+| 28 | rcfd-api | `solid_case_part2_default_bits_f435` | `d1_part1_files_give_the_same_report_and_vtu` | bytes |  |
+| 29 | rcfd-fem | `sa_beam_opt_ins_default_f672_bits` | `b_m_the_record_of_main` | hash | pair (elsewhere in the file) |
+| 30 | rcfd-fem | `sa_broadband_default_bits` | `b1_default_paths_unchanged` | hash | none |
+| 31 | rcfd-fem | `sa_cms_residual_default_bits` | `d2_default_paths_unchanged` | hash | none |
+| 32 | rcfd-fem | `sa_contact_f601_default_bits` | `b_contact_default_bits_f601` | hash | none |
+| 33 | rcfd-fem | `sa_contact_f615_default_bits` | `b_contact_default_bits_f615` | hash | none |
+| 34 | rcfd-fem | `sa_contact_project_f604_default_bits` | `b1_contact_default_bits` | hash | none |
+| 35 | rcfd-fem | `sa_creep_default_bits` | `n1_default_bits_of_the_base` | hash | none |
+| 36 | rcfd-fem | `sa_cyclic_shell_two_sided` | `b4_i1_and_i2a_keep_their_bits` | hash | none |
+| 37 | rcfd-fem | `sa_damped_flag_default_bits` | `d1_default_results_bit_identical_to_f414` | hash | none |
+| 38 | rcfd-fem | `sa_damped_flag_default_bits` | `d3b_option_on_numbers_unchanged` | hash | none |
+| 39 | rcfd-fem | `sa_damped_residual_default_bits` | `d1_default_results_bit_identical_to_f414` | hash | none |
+| 40 | rcfd-fem | `sa_damped_visco_default_bits` | `n1_default_bits_of_the_base` | hash | none |
+| 41 | rcfd-fem | `sa_damped_visco_own_default_bits` | `n1_f582_path_bits_of_the_base` | hash | none |
+| 42 | rcfd-fem | `sa_damped_visco_own_pseudo_default_bits` | `n1_f586_own_frequency_bits_of_the_base` | hash | none |
+| 43 | rcfd-fem | `sa_density_bits` | `b1_estimate_bits_unchanged` | hash | none |
+| 44 | rcfd-fem | `sa_dgm_default_bits` | `b1_paths_of_the_energy_momentum_step_keep_the_bits_of_the_base` | hash | none |
+| 45 | rcfd-fem | `sa_estimate_default_bits` | `d1_default_paths_unchanged` | hash | none |
+| 46 | rcfd-fem | `sa_f572_default_bits` | `n1_symmetric_and_default_arc_length_paths_keep_their_bits` | hash | none |
+| 47 | rcfd-fem | `sa_f664_default_bits` | `n4_adr0580_bits` | hash | none |
+| 48 | rcfd-fem | `sa_gyro_default_bits` | `b2_default_rotating_paths_unchanged` | hash | none |
+| 49 | rcfd-fem | `sa_gyro_sector_correction_default_bits` | `b1_sector_split_paths_without_the_option_unchanged` | hash | none |
+| 50 | rcfd-fem | `sa_gyro_sector_default_bits` | `b2_default_paths_unchanged` | hash | none |
+| 51 | rcfd-fem | `sa_gyro_sector_schur_default_bits` | `f5_corrected_sector_split_paths_unchanged` | hash | none |
+| 52 | rcfd-fem | `sa_gyro_sector_split_schur_checked_default_bits` | `j7_perturbation_and_dense_paths_unchanged` | hash | none |
+| 53 | rcfd-fem | `sa_gyro_sector_split_schur_default_bits` | `g11_split_schur_paths_unchanged` | hash | none |
+| 54 | rcfd-fem | `sa_harmonic_visco_default_bits` | `n1_default_bits_of_the_base` | hash | none |
+| 55 | rcfd-fem | `sa_hyper_default_bits` | `b0_default_bits_of_the_paths_f425_touches` | hash | none |
+| 56 | rcfd-fem | `sa_hyper_paths_default_bits` | `b0_default_paths_bits` | hash | none |
+| 57 | rcfd-fem | `sa_layup_orientation_f1038_bits` | `db1_layup_defaults_keep_their_bits` | hash | none |
+| 58 | rcfd-fem | `sa_newton_f618_default_bits` | `b_newton_default_bits_f618` | hash | none |
+| 59 | rcfd-fem | `sa_newton_f624_bits` | `f624_b_g3_to_g8_newton_bits` | hash | none |
+| 60 | rcfd-fem | `sa_newton_reuse_f624` | `f624_v0_tl_hub_n4_adr0542_bits` | hash | none |
+| 61 | rcfd-fem | `sa_ortho_cyclic_default_bits` | `b1_default_paths_bits` | hash | none |
+| 62 | rcfd-fem | `sa_ortho_default_bits` | `b1_default_paths_bits` | hash | none |
+| 63 | rcfd-fem | `sa_ortho_rotating_default_bits` | `b1_default_paths_bits` | hash | none |
+| 64 | rcfd-fem | `sa_qs_visco_default_bits` | `n1_default_bits_of_the_base` | hash | none |
+| 65 | rcfd-fem | `sa_random_cross_default_bits` | `b6_default_bits_of_the_f417_paths` | hash | none |
+| 66 | rcfd-fem | `sa_random_stress_default_bits` | `b1_default_bits_of_the_existing_stress_and_channel_fields` | hash | none |
+| 67 | rcfd-fem | `sa_rotating_cyclic_shells_default_bits` | `b4_solid_twin_rotating_and_full_rotor_default_bits_recorded` | hash | none |
+| 68 | rcfd-fem | `sa_rotor_massless_default_bits` | `b1_default_whirl_paths_unchanged` | hash | none |
+| 69 | rcfd-fem | `sa_rotor_peaks_default_bits` | `b1_default_rotor_paths_unchanged` | hash | none |
+| 70 | rcfd-fem | `sa_rotor_speed_default_bits` | `b1_default_rotor_paths_unchanged` | hash | none |
+| 71 | rcfd-fem | `sa_shell3_bits` | `b1_models_without_shell3_give_their_former_bits` | hash | none |
+| 72 | rcfd-fem | `sa_shell3_membrane_bits` | `b1_default_shell3_and_shell4_give_their_former_bits` | hash | none |
+| 73 | rcfd-fem | `sa_shell3_twist_bits` | `b1_twisted_strip_defaults_keep_their_bits` | hash | none |
+| 74 | rcfd-fem | `sa_shell3_warp_bits` | `b1_shell3_defaults_and_messages_keep_their_bits` | hash | none |
+| 75 | rcfd-fem | `sa_shell4_membrane_bits` | `b1_default_shell4_and_the_andes_shell3_give_their_former_bits` | hash | none |
+| 76 | rcfd-fem | `sa_shell_follower_default_bits` | `n1_default_bits` | hash | none |
+| 77 | rcfd-fem | `sa_shell_pressure_bits` | `b1_default_shell_pressure_bits` | hash | none |
+| 78 | rcfd-fem | `sa_shell_pressure_curvature_torus` | `boundary_jet_keeps_the_quadric_bits` | hash | none |
+| 79 | rcfd-fem | `sa_temp_field_default_bits` | `n1_default_bits_of_the_base` | hash | none |
+| 80 | rcfd-fem | `sa_temp_history_default_bits` | `n1_default_bits_of_the_base` | hash | none |
+| 81 | rcfd-fem | `sa_tie_default_bits` | `b1_default_bits` | hash | none |
+| 82 | rcfd-fem | `sa_visco_default_bits` | `n1_default_bits_of_the_base` | hash | none |
+| 83 | rcfd-fem | `si_eas_default_bits` | `b0_default_paths_keep_their_bits` | hash | none |
+| 84 | rcfd-fem | `si_eas_hg3_bits` | `b3_the_adr_0614_coefficient_keeps_its_bits` | hash | none |
+| 85 | rcfd-fem | `si_eas_hg_default_bits` | `b1_incompatible_paths_without_the_opt_in_keep_their_bits` | hash | none |
+| 86 | rcfd-fem | `si_eas_warm_default_f846` | `f846_default_records_with_the_warm_start` | hash | none |
+| 87 | rcfd-fem | `si_fbar_default_bits` | `b0_full_nonlinear_paths_keep_their_bits` | hash | none |
+| 88 | rcfd-fem | `si_hex8x_bits` | `b1_default_hex8_paths_give_their_former_bits` | hash | none |
+| 89 | rcfd-fv | `consistent_periodic_defaults_f367` | `nf_fingerprints_of_the_runs_left_bit_for_bit` | hash | none |
+| 90 | rcfd-fv | `immersed_single_corrector_fp_adr0747` | `f1_fingerprints_of_the_defaults_restated` | hash | none |
+| 91 | rcfd-fv | `immersed_single_corrector_fp_adr0747` | `f2_old_order_gives_the_registered_fingerprints` | hash | none |
+| 92 | rcfd-fv | `immersed_single_corrector_fp_adr0747` | `f3_one_factorisation_takes_the_other_interchange` | hash | none |
+| 93 | rcfd-fv | `overset_f445` | `b1_without_the_opt_in_every_bit_is_kept` | hash | none |
+| 94 | rcfd-fv | `overset_fingerprints_adr0748` | `f368::t8_d1_default` | hash | windows-only (elsewhere in the file) |
+| 95 | rcfd-fv | `overset_fingerprints_adr0748` | `f368::t8_d1_old_order` | hash | windows-only (elsewhere in the file) |
+| 96 | rcfd-fv | `overset_fingerprints_adr0748` | `f442::t5_f0_default` | hash | windows-only (elsewhere in the file) |
+| 97 | rcfd-fv | `overset_fingerprints_adr0748` | `f442::t5_f0_old_order` | hash | windows-only (elsewhere in the file) |
+| 98 | rcfd-fv | `overset_fingerprints_adr0748` | `f450::t7_b1_default_amended` | hash | windows-only (elsewhere in the file) |
+| 99 | rcfd-fv | `overset_fingerprints_adr0748` | `f450::t7_b1_old_order` | hash | windows-only (elsewhere in the file) |
+| 100 | rcfd-fv | `overset_fingerprints_adr0748` | `f472::t2_d1b_default` | hash | windows-only (elsewhere in the file) |
+| 101 | rcfd-fv | `overset_fingerprints_adr0748` | `f472::t2_d1b_old_order` | hash | windows-only (elsewhere in the file) |
+| 102 | rcfd-fv | `overset_fingerprints_adr0748` | `f479::t9_a6_default_amended` | hash | windows-only (elsewhere in the file) |
+| 103 | rcfd-fv | `overset_fingerprints_adr0748` | `f479::t9_a6_old_order` | hash | windows-only (elsewhere in the file) |
+| 104 | rcfd-fv | `overset_fingerprints_adr0748` | `f487::t1_d1c_default` | hash | windows-only (elsewhere in the file) |
+| 105 | rcfd-fv | `overset_fingerprints_adr0748` | `f487::t1_d1c_old_order` | hash | windows-only (elsewhere in the file) |
+| 106 | rcfd-io | `f1022_region_role_eval` | `eval_set_files_regenerate_from_rcfd_code` | regenerated |  |
+| 107 | rcfd-linalg | `sa_supernodal_f624_bits` | `f624_b_g1_g2_supernodal_bits` | hash | none |
+| 108 | rcfd-mcp | `solid_nl_transient_f1144` | `d1_other_cases_keep_their_output_bytes` | bytes |  |
+| 109 | rcfd-post | `sa_impedance_matrix_default_bits` | `db1_f551_results_unchanged` | hash | none |
+| 110 | rcfd-post | `sa_radiation_impedance_default_bits` | `db1_solid_acoustic_results_unchanged` | hash | none |
+| 111 | rcfd-post | `sa_solid_acoustic_default_bits` | `db1_acoustics_paths_unchanged` | hash | none |
+| 112 | rcfd-post | `sa_solid_rotor_default_bits` | `b2_rigid_rotor_unchanged` | hash | none |
+| 113 | rcfd-post | `si_beam_output_bytes` | `b1_no_beam_bytes_unchanged` | bytes |  |
+| 114 | rcfd-workspace | `shipped_store_adr0748` | `d1_axial_fan_cgrid_under_the_old_order` | hash | none |
+| 115 | rcfd-workspace | `shipped_store_adr0748` | `d1_restated_under_the_default` | hash | none |
+
+## Open questions for the maintainer
+
+1. **f726 NC1** (line 1 recorded, line 3 on Linux; flips under one ulp on both platforms). Options: (a) a row of the
+   Linux list; (b) restate NC1 to assert the refusal and its path `front_gap` without the line number (an edit of an
+   existing test); (c) keep as is. Recommendation: (b), with (a) until it is made: the line is a record of rounding on
+   every platform, the refusal is not.
+2. **F-844 RB0 and F-739 NCB** (BT on DB4 fails on Windows, passes on Linux; flips under one ulp on both). Options: (a)
+   rows of the Linux list; (b) drop the outcome assertion of these two rows and keep printing it (an edit of two
+   existing tests), or move the negative control to a set-up whose failure does not flip; (c) keep. Recommendation: (a)
+   now and (b) as the follow-up proposed below.
+3. **f1144 D1** (output bytes; its tool half differs by path separators, B2). Options: (a) a row of the list; (b) make
+   D1's text platform-neutral (separators written `/` before hashing; an edit of an existing test and its records);
+   (c) both, (a) first. Recommendation: (c).
+
+## For the lead: roadmap entries
+
+> F-1191: status partial.
+
+> ADR 1143, 2026-12-16, partial: run 49811006578's 122 Linux failures classed by a committed script (104 hash, 10 output bytes, 1 regenerated, 6 beyond tolerance, 1 other), and f726 NC1, f844 RB0 and hg7 NCB shown to be records of rounding by runs 49854334662 (Linux) and Windows of one commit (one-ulp inputs flip them on both platforms); A5 missed (a Linux value in a helper is not seen by the stale rule).
+
+> Gap: Missing: c2 for the three flow results (f884 FT-G, FT-T, f885 SR; the other brief of the first part); c3: the Linux list the maintainer approves row by row (115 rows proposed in ADR 1143) and a Linux gate failing nothing outside it, with the Windows failed set, records and baseline_hashes unchanged. Open: whether NC1, RB0/NCB and f1144 D1 are listed or restated (ADR 1143 Q1 to Q3).
+
+> Follow-up (new): The records decided by rounding restated: f726 NC1's line and the BT failure of F-844 RB0 and F-739 NCB on DB4. Deps: F-1191. Acceptance: Every limit not stated here is registered in the ADR before the run. With the maintainer's word on editing the three existing tests (rule 2), f726_cgrid_staggered NC1 asserts the refusal of construction H on the reference without the line number, and the BT rows of si_eas_local_update_f844 (RB0) and si_eas_hg7 (NCB) no longer assert an outcome that ADR 1143's one-ulp perturbations flip; each restated row holds on Windows and on a dispatched Linux job, and under the four perturbations of ADR 1143 on both.
+
+> Follow-up (new): f1144 D1 hashes the tool text with platform-neutral path separators. Deps: F-1191. Acceptance: Every limit not stated here is registered in the ADR before the run. With the maintainer's word on the existing test (rule 2), solid_nl_transient_f1144 D1 hashes the solid_run and solid_check text with every path separator written as '/', its record taken again on Windows under the rule the ADR registers; on a dispatched Linux job the bar_hex8 tool digest equals the Windows one (ADR 1143 B2 shows its text differs there only by separators).
+
+The same entries are in `docs/roadmap/proposals/1143-F-1191.json`.
