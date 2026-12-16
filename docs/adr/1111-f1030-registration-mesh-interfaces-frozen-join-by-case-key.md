@@ -553,3 +553,41 @@ additive schema golden edit of the five `mesh.interfaces` keys (Addendum 1) stay
 > Note: ADR 1111, 2026-12-16, done: mesh.interfaces splits a mesh file or recipe of two disconnected blocks by rotor_zone and joins them by the frozen cylindrical join with ADR 0112's 70-degree refusal; the generator's blocks give its mesh and frozen MRF run bit-equal, a turned interface gives the turned mesh within 1e-12 (the cylindrical join clips within its merge distance; planar joins keep their bits), gate run 49839410429.
 
 The same entries are in `docs/roadmap/proposals/1111-F-1030.json`.
+
+## Amendment 2 (2026-12-16): the additive inventory edit, and K2 restated for it
+
+Written and committed before the edit and before any run of the restated check. The lead relays the maintainer's word of
+2026-12-16, given to the lead's question "May I add the six additive rows to the case schema golden for the
+`mesh.interfaces` keys (five) and `mesh.sliding.interface` (one), so F-1030 and F-1031 can merge?": **"yes, add the six
+schema golden rows"**. Five of the six are this item's (`case:mesh.interfaces.*.` axis, origin, rotor_patch, rotor_zone,
+stator_patch); the sixth is F-1031's and is not made here. This answers question 1 of Addendum 1. The lead also accepts
+gate run 49839410429 (its `n3` race control is repaired on main by ADR 1113).
+
+**The edit.** `apps/studio-web/capabilities/inventory.json` and `docs/studio-coverage.md` are regenerated with `npm run
+capabilities` in `apps/studio-web`, from binaries of this branch's head (`cargo build --release -p rcfd-cli -p
+rcfd-runner -p rcfd-mcp`, `CARGO_BUILD_JOBS=2`, the scratch target). Limit, fixed here: the diff of `inventory.json` is
+exactly the five rows added and the counts that follow (`case_key` 961 to 966, total 1397 to 1402), with no row removed
+or changed; the diff of `studio-coverage.md` holds only what follows from those. Anything else stops the edit and is
+reported. Before it, `git fetch origin`: origin/main f60a6422d does not change `inventory.json`, `studio-coverage.md`,
+`schema.rs` or `docs/case-schema.md` since the base 862fa34c4 (`git diff --stat` empty), so main is not merged in. The
+golden files are committed alone, last.
+
+**K2 restated.** K2 as registered measured the live schema against the committed inventory before the edit (live minus
+committed = the five rows). The golden it measured against changes by this edit, so K2 cannot hold after it; it is
+restated because of that, not because of a result. K2 was met in the registered runs (Addendum 1; gate runs 49809554737
+and 49839410429). The old test `k2_the_inventory_gains_only_the_five_keys` stays in the file unchanged in its body as the
+ignored record of that result (rule 2), with the reason in its `#[ignore]`. The restated check:
+
+| Id | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| K2b | `k2b_the_inventory_holds_the_five_keys`: the same leaf walk of `case_schema().to_json_schema()` against the `case_key` rows of the committed `inventory.json` | live equals committed; the five rows present with types array, array, string, string, string | the acceptance (a5); rule 3; the maintainer's word above | as stated | 1 | unchanged default output |
+
+Checks after the edit, once each, locally (no gate run: no solver or library source changes): K1 and K2b; `npx vitest run
+tests/unit/capabilities.spec.ts` in `apps/studio-web`; `cargo test -p rcfd-api --release --test case_schema_page`;
+`cargo test -p rcfd-cli --release --test docs_site`; `python scripts/fmt_check.py rcfd-api`; `python
+scripts/roadmap_proposals.py check --start 1204 docs/roadmap/proposals/1111-F-1030.json`; `python
+scripts/process_report.py --check`.
+
+Under the registered decision rule ("no amendment"), this amendment is the lead's to read. It changes the golden that K2
+measured against and no other check, so I read it as not deciding the outcome: the verdict stays done if every check
+above holds.
