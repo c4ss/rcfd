@@ -366,3 +366,23 @@ the branch can merge. No limit, assertion or computation changes; the rows only 
   and this geometry, not a separate computation.
 - **No further gate run.** The split changes only this work's new test file. Its record is one local run of the file and one
   run of the committed mutation patch against `campbell_blade_from_file` (Addendum 3). MU2 stays recorded as not caught.
+
+## Addendum 3: the known-miss records of amendment 2 (2026-12-16)
+
+ec80a706c applies amendment 2 (9a223ef91, committed alone before it): `blade_passing_tenth_frequency_known_miss` (BP2) and
+`bladed_hub_harmonic_split_known_miss` (NC2) are ignored with their measured numbers in the reason, their limits and
+assertions unchanged. HB0 and HB1 stay in `bladed_hub_sector_against_full_rotor`. No limit and no computation changed. No
+further gate run: the split changes only this work's own new test file, and the registered run is the one of Addendum 2.
+
+- One local run of the file at ec80a706c (release, `CARGO_BUILD_JOBS=2`, log `local_run2.log`): 4 passed, 0 failed, 2
+  ignored, 29 s. `campbell_blade_from_file`, `bladed_hub_sector_against_full_rotor`, `blade_passing_resonance` and
+  `doc_page_states_scope` ok, with the same numbers as Addendum 1 (HB1 4.49e-10, BP1 1.63e-6, CB4 at most 5.38e-5).
+- The committed patch once, on a `git archive` copy of ec80a706c, against `campbell_blade_from_file`: still caught, by CB4
+  on all four tracks (0.21, 0.11, 0.026, 0.015).
+- MU2 stays recorded as not caught.
+- `rustfmt --check` of the file is clean, and `cargo clippy -p rcfd-api --all-targets -- -D warnings` is clean.
+  `python scripts/roadmap_proposals.py check docs/roadmap/proposals/1118-F-406.json --start 1199` passes: F-406 todo to
+  partial, follow-up F-1199.
+
+The decision by the registered rule is unchanged: partial (BP2 and NC2 missed, MU2 not caught). The restatement of BP2
+(question 1, option (a)) changes the item's acceptance and stays with the maintainer; nothing here acts on it.
