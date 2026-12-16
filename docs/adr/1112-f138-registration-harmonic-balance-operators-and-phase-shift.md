@@ -277,3 +277,74 @@ and the addendum says whether the registered part is done by this rule.
 3. **The added line in `crates/rcfd-fv/src/lib.rs`** (`pub mod harmonic_balance;`). The brief gives this work new files;
    a new module cannot be part of the crate without that line. It is registered here (G1) and named in the report as
    the one shared file changed; the lead may place it differently at the merge.
+
+## Addendum 1 (2026-12-16): results
+
+The code is commit `be1f8beb4`, the committed mutation `5f2494cada16b9d843b1177ab1547e8e1a9712d0`. The registered run is
+the full gate run **49806774205** on GitHub at `5f2494cad` (windows-latest, 4 shards), made once; its `gate-*` artifacts
+were read and the branch `gate/f138-harmonic-balance` was deleted from origin afterwards. The gate's log keeps only `ok` or
+`FAILED` for a passing test, so the numbers below are those of the one local run of the test file (release, before the
+gate, on `be1f8beb4`'s tree) and are named local.
+
+| Id | Limit | Gate run 49806774205 | Local number | Met |
+|---|---|---|---|---|
+| H1 | relative `<= 1e-9` | ok | 3.858e-16 | met |
+| H1n | relative `>= 1.0` | ok | 1.750 | met |
+| H2 | relative `<= 1e-9` | ok | 1.133e-12 (92 pseudo-time steps) | met |
+| H3 | relative `<= 1e-9` | ok | 2.047e-13 (145 steps) | met |
+| H4 | relative `<= 1e-9` | ok | 6.325e-14 (182 steps) | met |
+| P1 | relative `<= 1e-9` | ok | 9.032e-16 | met |
+| A1 | relative `<= 1e-8` | ok | 7.129e-16 (360 against 1440 unknowns, 277 steps each) | met |
+| T1 | relative `<= 1e-8` | ok | 7.239e-14 | met |
+| F1 | relative `<= 1e-8` | ok | 4.303e-11 | met |
+| E1 | 6 of 6 errors | ok | 6 of 6 | met |
+| G1 | the named paths only | not a gate check | against the base at `5f2494cad`: `harmonic_balance.rs` (A), `lib.rs` (M, 1 line added, 0 removed), the test file and its patch (A), the `.part` (A), this ADR (A); the proposal follows with this addendum | met |
+| R1 | every added test `ok`; no failed test outside the base's | 10 of 10 added tests `ok`; 6857 passed, 5 failed lines, 4 distinct failed tests; three are the base's (`b_m_the_record_of_main`, `view::pictures::tests::u2_f1006_a_mesh_picture_is_drawn`, `z3c_solid_files_accepted_and_no_violation`); one is not: `rcfd-project` `write_new_f998` `n3_negative_control_a_shared_plain_write_is_read_partially`; `baseline_hashes` `cavity_paths_match_registered_hashes` ok | | **missed** as written (one failed test outside the base's set) |
+| C1 | 2 %, cost ratio 0.5 | not run | | not run |
+| C2 | 10 % at 10 angles | not run | | not run |
+
+**The failed test outside the base's set.** `n3` (ADR 0834, F-998) is a negative control of a race on Windows: readers
+hammer a file while a plain write creates it and at least one must read it partially; in this run
+`Counts { full: 102, partial: 0, sharing: 0, absent: 209, other: 0 }`, no partial read in 311. It passed in the base run.
+Evidence that it is not this work's: `rcfd-project` depends on `rcfd-core` alone (`cargo tree -p rcfd-project` holds no
+`rcfd-fv`), the test file uses `rcfd_project` and `std` only, and this work changes no file outside `rcfd-fv` and `docs`
+(G1). It was not run again. By the registered rule it is recorded as a miss of R1, with this evidence that it is a race of
+that test and not an effect of this work; the lead decides whether R1 is thereby shown otherwise.
+
+**Mutations**, each on its own `git archive` copy of `5f2494cad` in the scratch folder (`mut1112/<id>/`), one run each:
+
+| Id | Named catcher | Result |
+|---|---|---|
+| M1 | H1 | caught: `h1_derivative_is_exact_for_resolved_harmonics ... FAILED`, exit 101, relative 4.762e-1 |
+| M2 | P1 | caught: `p1_shift_advances_each_harmonic_by_its_phase ... FAILED`, exit 101, relative 9.318e-1 |
+| M3 | F1 | caught: `f1_fourier_phase_lag_passage_matches_time_accurate_annulus ... FAILED`, exit 101, relative 3.634e-1 |
+| M4 | H2 | caught: `h2_linear_ode_closed_form ... FAILED`, exit 101, relative 7.422e-1 |
+
+Local: `cargo fmt -p rcfd-fv --check` clean and `cargo clippy -p rcfd-fv --all-targets -- -D warnings` clean (a first
+run of each failed before the code's commit: line breaks, and four public items without a doc comment; corrected before
+the commit). `roadmap_proposals.py check` and `process_report.py --check` are run after this addendum and reported.
+
+Deviations: (1) M4 was applied as a factor `0.0` on the `D U` term, not as a removal of the loop (the same effect);
+(2) the copies of the mutations shared the scratch `target`; (3) the head after the gate differs from the gate's head by
+this addendum and the proposal file only (documents). Not run: C1, C2; `docs_site` locally (the gate ran it before this
+addendum; the links of this ADR were checked by a script).
+
+Size (actual): partial; 2; 0; 3; 260000.
+
+**Decision by the registered rule.** Every clause of the part held in the registered run (H1 to E1 `ok`), G1 is met and
+each of the four mutations was caught, but R1 is missed as written, so the registered part is **partial** by the letter
+of the rule; if the lead takes the evidence on `n3` as showing otherwise, the part is done. F-138 is **partial** in
+either case: C1 and C2 are not run.
+
+## Open questions for the maintainer
+
+Questions 1 to 3 above stand as written (the tolerance of c1, recommendation 2 % and a cost ratio of 0.5; the curves of
+c2, recommendation Whitehead's Table 2d first; the added line in `lib.rs`, recommendation keep it). No further question.
+
+## For the lead: roadmap entries
+
+> Status of F-138: partial.
+
+> Note: ADR 1112, 2026-12-16, partial: rcfd_fv::harmonic_balance (new, nothing calls it) gives the time-spectral derivative and phase-shift operators, a pseudo-time driver and a Fourier phase-lag store; on a model annulus of 4 passages one passage with the phase shift equals the annulus (7e-16) and the annulus marched in time (7e-14 by harmonic balance, 4e-11 by the store), 10 of 10 tests ok in gate run 49806774205, 4 of 4 mutations caught, one failed test outside the base's set (rcfd-project n3, a race); the acceptance's two comparisons are registered with sources and not run.
+
+> Gap: Missing: both acceptance comparisons. ADR 1112 holds the operators, the phase shift and the Fourier store on a scalar model problem only. Not yet: a harmonic balance or phase-shifted solve of the flow equations; blade rows of different pitch across a transient interface (needs F-126); the single-stage case against the full annulus (C1, 2 % proposed, tolerance open); the flat-plate cascade damping against Whitehead R&M 3254 Table 2d within 10 % (C2); aerodamping outputs; a case key.
