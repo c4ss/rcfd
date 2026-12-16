@@ -243,3 +243,27 @@ code span, so that MU2 is caught.
 
 The same entries are in `docs/roadmap/proposals/1145-F-1198.json`; no follow-up item is proposed (question 2 (a) is a
 registration under F-1198 by rule 13).
+
+## Registration 2 (F-1198, rule 13): a test for an escaped bar outside a code span (2026-12-16)
+
+REGISTERED 2026-12-16, written before the test it registers and before its run. The lead's answer of 2026-12-16 to
+question 2 of addendum 1 takes option (a): add the test now, on this branch, as a further registration under F-1198.
+No code change. If the test shows the code wrong, the work stops and reports. MU2 as it came out in addendum 1 stays
+recorded there as a miss. Head before this registration: e04a6975c.
+
+What was searched: every table line of `docs/adr` at e04a6975c with a `\|` left once the code spans are removed (a
+script in S, using `cells` and `CODE_SPAN` of the head). It found 37 lines in 15 ADRs. 20 of them are in a table with a
+"limit" column. None is in a registration under the rules, and none is in a table with a "kind" column. The row taken
+is real: ADR 0176 (`docs/adr/0176-job49m-fan01-blade-passage-as-a-3d-example-project.md`, last changed in 419bb04ed),
+table header at line 118 (Id, Check, Limit, Control), row P4 at line 126, copied verbatim. Its limit cell holds six
+escaped bars, all outside any code span.
+
+| Id | Clause | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| T6 | c1 | `test_t6_an_escaped_pipe_outside_a_code_span_is_read` in `scripts/test_process_report_f1198.py`: `checks_table` of ADR 0176's header and row P4 gives the header (id, check, limit, control) and the one row of four cells: "P4"; "G4: mass balance"; the limit cell exactly as written, its six backslashes kept; and an empty fourth cell | those cells, exactly | F-1198 acceptance ("as the cells written"); GFM 0.29 section 4.10, example 200 | as stated | exact | code verification |
+| T6M | c5 | MU2 of addendum 1 (the same edit: the escape replacement removed from `cells`), applied to a copy of `scripts/` in S, run once against the test file | T6 fails | rule 16 | caught | exact | code verification |
+| T6S | rule 7 | `python -m unittest discover -s scripts -p "test_*.py"`, `python scripts/process_report.py --check`, `python scripts/roadmap_proposals.py check --start 1199 docs/roadmap/proposals/1145-F-1198.json` on the final head | all tests ok; only a generated file not current; exit 0 | rules 7, 9 | as stated | exact | code verification |
+
+Decision rule of this registration: F-1198 is done if T6 passes, T6M is caught, T6S holds, and addendum 1's results
+stand. Otherwise it stays partial. The first MU2 miss is not rewritten. The proposal file is changed by an addendum
+commit to say what was decided.
