@@ -300,3 +300,119 @@ needs the other parts; the proposal file says what it still lacks.
   1807 commits), a page under `wiki/`. (a) as registered: `ALL`; (b) a registered list of prose paths (`CHANGELOG.md`,
   `wiki/`) that select nothing when the scan finds no reader. Recommendation: (b), with the figure the replay reports
   for it; it narrows the acceptance, so it is not taken here (rule 6).
+
+## Addendum 1: results (2026-12-16)
+
+Written after the runs; nothing above is changed. Written by Claude Fable 5.2 (`claude-fable-5-2`). Commits: da743e8b5
+(this registration, alone), 6454659e8 (the code C: `scripts/select_tests.py`, `scripts/select_tests_replay.py`,
+`scripts/test_select_tests.py` and the call in `scripts/push_main.py`), aa748ee63 (the committed mutation M1), then this
+addendum with the proposal. Each check was run once, in the registered order, at aa748ee63 (the code of C). No cargo
+was started but the `cargo metadata` of the exploration. Scratch scripts and logs in S: `replay.log`, `replay.tsv`,
+`replay.json`, `u1.py`, `u1.log`, `mutate.py`, `mutate.log`.
+
+### Checks
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| T1 | `test_c1` passes | passed (one run of the new file: 9 tests, OK) | yes |
+| T2 | `test_r1` passes | passed | yes |
+| T3 | `test_r2` passes | passed | yes |
+| T4 | `test_e1` passes | passed | yes |
+| T5 | `test_k1` passes | passed | yes |
+| T6 | `test_p1` passes | passed | yes |
+| T7 | `test_m1`, `test_m2` pass | passed | yes |
+| T8 | `test_r3`: equal for every text and file | passed (the texts of the 64 `scripts/*.py` and of the fixture, 9 files each) | yes |
+| V1 | the tree's model at B equals the metadata's | equal: 19 crates, 1372 targets, no difference in a folder, a dependency or a target | yes |
+| R1 | 14 of 14 tests selected at their K | 14 of 14 (13 binaries: `overset_f335_records` holds two of the tests). 075d8fc8f selects 1071 binaries: the nine of `rcfd-fv` and `rcfd-workspace` by the crate rule (`rcfd-fv` touched; `rcfd-workspace` depends on it). 33fbf2c9d selects 894: `rcfd-fem` touched. 9af50ef23 selects 485: `rcfd-api` touched. 65c78c476 selects `ALL`: it changed `Cargo.lock` | yes |
+| R2 | median share at most 10.1 % | 0.63 % (0.0063) over 1807 commits, the oldest 24446a3f3; the quartile at 25 % is the same 0.63 %, at 75 % 35.3 %, at 90 % 77.4 %; the mean is 21.3 %; 693 commits select more than 10.1 %; 72 select `ALL` | yes |
+| R3 | the three planted changes | (leaf) 86 of the 1370 binaries, every one of `rcfd-mcp` among them, not `ALL`; (root) 1364 of 1370, every one of `rcfd-core` and its 17 dependents; (test data) 84 binaries, `rcfd-api/feature_registry_f1112` and `_f1113` among them, each because its own source lists `crates` (a folder read), and `rcfd-api` is no dependent of `rcfd-mcp` | yes |
+| U1 | 40 of 40 the same or explained | 40 of 40: 13 the same in every key, 27 explained (the head has `selector_added`, every other key but the four of the selection is equal, and the base's `selected` and `left` are the head's without the added commands). None not explained | yes |
+| L1 | the three files pass, unedited | `test_push_main.py` 91 tests OK; `test_push_main_docs.py` 11 tests OK; `test_push_main_src_docs.py` 7 tests OK | yes |
+| L2 | eight patches apply | `git apply --check` exit 0 for each of the eight | yes |
+
+L3, the rest of L4 and P run on this addendum's commit; their output is in the report to the lead.
+
+**R2 in detail.** The 72 commits that select `ALL`: `Cargo.lock` 17, a select-everything script 17, a file under
+`.github/` 15, a `Cargo.toml` of a crate 2 (rule 1: 51); a page under `wiki/` 14, a file under `bench/` 3,
+`AGENTS.md`, `THIRD_PARTY_LICENSES.md`, a file under `.claude/` and one under `showcase/` 1 each (rule 6: 21). With
+`unread = ("CHANGELOG.md", "wiki/")` (question 1; reported, no limit): the median is the same 0.63 %, the mean 20.5 %,
+`ALL` for 58 commits. The median commit is a docs-only commit: it selects the binaries that list `docs/`.
+
+**U1 in detail.** Of the 27 merges with `selector_added`: 18 add one binary, 15 of them `rcfd-fv`'s `overset_f445`
+(it lists `crates`, and its crate is neither touched nor a dependent) and 3 `rcfd-mcp`'s `export_view_f980` (it lists
+a folder of `apps/studio-web/`); 4 add six or seven binaries of `rcfd-api` (`feature_registry_*`, which list `crates`)
+to a merge of `rcfd-mcp`; 3 merges of `apps/` and `docs/` add 135 to 137 binaries (`crates/rcfd-workspace/src/view.rs`
+names the changed `apps/studio-web/src/renderer/canvas/canvas.css` directly, so the binaries of `rcfd-workspace` and of
+its dependents are added, as ADR 1101 does for a docs page; asked of the selector with `--explain`); 2 merges that change a select-everything script (3cb492701, 6d849e68a) add all 1295
+units, of which the budget takes 755 and 767 and leaves out 540 and 528. In 7 merges the one added binary is left out
+by the budget, because the base's selection had already used it up.
+
+### Mutations
+
+Each run once on a fresh `git archive` copy of 6454659e8's `scripts/` (`mutate.py`, the replaced text found once):
+
+| Id | Caught by |
+|---|---|
+| M1 (committed) | `test_c1` (with `test_p1`) |
+| M2 | `test_r1` (with `test_e1`, `test_p1`, `test_r2`, `test_r3`) |
+| M3 | `test_r2` |
+| M4 | `test_e1` (with `test_m1`, `test_r2`) |
+| M5 | `test_e1` (with `test_k1`) |
+| M6 | `test_k1` |
+| M7 | `test_m1` |
+
+### Deviations and things to know
+
+- **Development runs.** The new test file was run twice while it was written, before the code commit: the first run
+  failed in `test_r2`, by a defect of the fixture (below), and the test was corrected; `select_tests.py` was not
+  changed for it. The registered run is the one at aa748ee63. The replay script was not run before its registered run
+  (only compiled, and its manifest reader tried on a made-up text).
+- **T3's fixture.** The registration words T3 with the list `["bench", "cases"]`; the test uses `["cases", "bench"]`.
+  With `cases` last, ADR 1072's rule alone already reads the folder (the chain `bench/cases` ends in `/cases`), so the
+  registered wording would not have shown D3 (iii). Finding 7's real case (`cases` in the middle of three) is the same
+  as the test's.
+- **The fixture has a sixth crate**, `a-x` at `crates/a/x`, for T1's longer prefix; the registration names five.
+- **Finding 6 was wrong about `CHANGELOG.md`:** `scripts/test_process_report.py` names it, so a test reads it and
+  rule 6 does not apply (no Rust binary is selected for it). The count in R2's estimate was therefore too high: 693
+  commits select more than 10.1 %, not about 850.
+- **The seconds** are those of `S/gates/r49646095945`, the artifacts of run 49646095945 as downloaded (the four
+  `times.tsv` and `times_hooks.tsv`): 38 165.5 s over 1315 binaries. The replay's head is B.
+- **Time.** The replay took about 9 minutes; a plan of `make_plan` on this repository reads the sources of the merge
+  commit's tree (about 2100 files) and takes a few seconds more than before.
+- **What U1 shows of cost:** a merge that changes a select-everything file now has every integration-test binary in
+  its plan, cut by the budget of 30 minutes like the rest (question 2).
+
+Not run: a full gate (registered as not needed); `docs_site`, `cargo fmt`, `clippy`, `--lib`, `baseline_hashes` and
+`npm test` (no crate, Studio file or solver file touched; no cargo build on the shared machine, as registered). No
+golden, `baseline_hashes.rs`, existing test, existing patch, ledger or `docs/roadmap.json` changed.
+
+Actual size: done; 0; 0; 2; 340000 (the part; the item stays partial. Heavy runs: none; the replay is one process of
+about 9 minutes.)
+
+Decision by the registered rule: **done for this part**: T1 to T8, V1, R1 to R3 and U1 met in their registered run
+with no amendment, L1 and L2 pass, M1 to M7 each caught by its registered check; subject to L3, the rest of L4 and P
+at this addendum's commit, reported to the lead. **F-1186 stays partial**: `gate.yml` and `gate_test.py` do not take
+the selection in this part (the brief `f1186-gate-selection-input`), and the questions below are open.
+
+### Open questions for the maintainer
+
+- **Q1** stands, with its figure: (b) would spare 14 of the 1807 commits (the pages under `wiki/`; `CHANGELOG.md` is
+  read by a script test and never selected everything). Recommendation after the replay: (a), keep the acceptance as
+  it is; the list is not worth a second rule.
+- **Q2. A merge that selects everything, in push_main (cost).** With the call of D6 such a merge (a workflow, the lock
+  file, a gate script: 51 of 1807 commits by rule 1, 21 by rule 6) plans all 1295 integration-test binaries, and the
+  budget of 30 minutes runs about 760 and leaves 530 out. (a) as built; (b) on `ALL` push_main runs its always group
+  and names a dispatched gate run for the rest (ADR 1132, question 1 (a)), once `gate.yml` takes `select_base`.
+  Recommendation: (b), as the follow-up below; it changes what a merge runs, so it is not taken here.
+
+### For the lead: roadmap entries
+
+> Status: partial.
+
+> Note: ADR 1133, 2026-12-16, partial: scripts/select_tests.py names the test binaries a range of commits affects (the crate and its dependents, the readers of a changed file by ADR 1072's scan extended to any file and to the names of a list, ALL for a select-everything list and for a file no test reads) and push_main's plan adds its binaries after the dependents; 9 new and 109 existing script tests pass, the replay over 1807 first-parent commits selects all 14 tests the gates showed newly failing for a cause in code, the median share of recorded seconds is 0.63 % (limit 10.1 %), the three planted changes are selected, 40 of 40 recent merges plan the same or as explained, 7 of 7 mutations caught.
+
+> Gap: Missing: gate.yml and gate_test.py take the selection as a dispatch input, with the scheduled gate unchanged (the brief f1186-gate-selection-input), and a selected run made with both parts together. Open: a merge that selects everything plans all 1295 binaries against push_main's 30 minute budget (ADR 1133 Q2); 693 of 1807 commits still select more than 10.1 % of the seconds, the commit at the 90 % quantile 77 % (F-1188).
+
+> Follow-up: push_main hands the binaries of a select-everything merge to a dispatched gate run. Deps: F-1186, F-1187. Acceptance: Every limit not stated here is registered in the ADR before the run. When scripts/select_tests.py answers ALL for a merge, push_main runs its always group and the binaries of the crate rule within the budget and names one dispatched gate run (gate.yml's select_base input) for the rest instead of charging them to the local budget; the ledger line names that run; a merge for which the selector does not answer ALL plans exactly as at the base; of the 40 merges of ADR 1133's U1, the two that change a select-everything script plan no binary beyond the crate rule locally.
+
+The same entries are `docs/roadmap/proposals/1133-F-1186.json`.
