@@ -1,0 +1,12 @@
+# expect-fail: cargo test --release -p rcfd-project --features test-hooks --test edit_lock_f755
+diff --git a/crates/rcfd-project/tests/edit_lock_f755.rs b/crates/rcfd-project/tests/edit_lock_f755.rs
+index a9d5c1478..014edc34c 100644
+--- a/crates/rcfd-project/tests/edit_lock_f755.rs
++++ b/crates/rcfd-project/tests/edit_lock_f755.rs
+@@ -382,5 +382,5 @@ fn d5_a_lock_already_gone_is_not_a_failure() {
+     );
+     assert!(r.is_ok(), "{r:?}");
+     assert!(lines.is_empty(), "{lines:?}");
+-    assert_eq!(locks, 0);
++    assert_eq!(locks, 1);
+ }
