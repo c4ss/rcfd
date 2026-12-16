@@ -590,3 +590,82 @@ Run once each on a scratch copy of the final code, locally, against `t12_written
 `known_miss` record and every row of amendments 1 to 3 holds (H1 and G2 of amendments 1 and 2 are judged in this run, by
 W1, W2 and G3), W4 holds, the defaults are bit-identical (K1, K2, H2, W5) and X1 to X9 are caught. Otherwise
 **partial**. F-126 itself stays partial.
+
+## Addendum 3: results of amendment 3 (2026-12-16)
+
+The registered run of amendment 3 is gate run 49877914616 (`gate.yml`, windows-latest, 4 shards) on head
+f6fc637a357f2b11a2c074a8976307fd43eef796, made once; conclusion failure. The gate branch was deleted after the run was read.
+
+### Checks
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| A3 | amendment alone, before its code | committed alone before f6fc637a3 | met |
+| W1 | `case_hashes_w48u::h1` ok, unedited | ok | met |
+| W2 | `design_journal_f274::b_the_bytes_of_main` ok, unedited | ok | met |
+| W3 | `t12_written_text_of_the_two_keys` exact | ok in the gate and locally (R5 and MPT) | met |
+| W4 | 0 of the written texts differ, same set | 36 files, 26 load, 52 texts at base 862fa34c4 and at f6fc637a3; `diff -r` empty | met |
+| W5 | `baseline_hashes` ok | `cavity_paths`, `heated_cavity_paths`, `shipped_cases` ok | met |
+| G3 | failed set = the base's four | the base's four plus `mesh_transform_w48u::k3_the_json_schema_lists_the_optional_table`, `physics_schema::new_settings_round_trip_through_the_tree_toml_and_json_schema`, `rcfd-api` lib `schema::tests::defaults_validate_against_the_exported_json_schema` | **missed** |
+| F3 | clean; ok; generated file only | rustfmt `--check` and clippy of rcfd-core, rcfd-fv, rcfd-api clean; the scripts as in the report | met |
+
+Every test of `f126_interfaces_transient_coupled.rs` is ok in the gate (t1 to t12), the two `*_known_miss` records
+ignored. H1 and G2 of amendments 1 and 2, judged in this run: H1 met (all nine tests ok), G2 missed as G3. The timing
+controls `write_new_f998::n3` and `runner_w47b::s1` did not fail; neither crate uses `SettingsTree`.
+
+### The failures outside the base
+
+All three fail with `mixing_plane: missing required 'transient_coupled'`: each validates written settings data
+(`SettingsTree::to_json`) against the exported JSON schema, and `Schema::to_json_schema`
+(`crates/rcfd-core/src/settings.rs` lines 352-371) lists every non-optional object field in `required`, now including
+the flagged key that the written data leaves out at its default. `sources.<n>.transient_coupled` is not met by them
+(the default case has no source). **This work's miss.** The three are existing tests; no row of this work's tests fails,
+so there is no live failing test of this work to turn into a `*_known_miss` record. The branch would add three failing
+tests to main as it is.
+
+### Mutations
+
+| Id | Test | Result |
+| --- | --- | --- |
+| X8 (omission whatever the value) | t12 | caught by W3 (ii): the written TOML lacks `transient_coupled = true` |
+| X9 (omission for every `hash_omit_default` field) | t12 | caught by W3 (iii): `corrector_control = "fixed"` not written |
+
+X1 to X7 as in addenda 1 and 2.
+
+### Deviations
+
+* The first local run of t12 (before its commit and before the registered run) failed in the test's own set-up: its
+  cases without the key were on pimple, which S1 refuses at parse. They were moved to simplec before the commit; the
+  registration names no solver for (i) and no limit changed.
+
+### Size
+
+Actual (amendment 3): partial; 0; 0; 1; about 60 000 bytes read.
+
+### Decision
+
+**Partial** by amendment 3's rule: G3 missed (three existing schema tests fail on the flagged key). What holds: W1 to W5,
+X8 and X9, every live check of the frame and the plane, and the default written text equal to the base's in every case
+file.
+
+## Open questions for the maintainer (addendum 3)
+
+* **Q5**: the exported JSON schema requires the flagged key. (a) a follow-up under F-126 (rule 13) that leaves a
+  `write_omit_default` field out of `required` in `Schema::to_json_schema` (the key is then optional in the written data,
+  as it is by construction), registered with the three tests unedited and with the schema goldens unchanged against the
+  base (the key is new since the base, so a golden that lists it already differs; that is to be checked first);
+  (b) withdraw the write flag and take Q4 (b) instead (edit `DEFAULT_KEYS` of `case_hashes_w48u.rs` and re-record
+  `design_journal_f274.tsv`, which needs the maintainer's word). Recommendation (a): three lines in the exporter, no test
+  or record edited.
+
+## For the lead: roadmap entries (addendum 3, replaces those above)
+
+> Status: partial (F-126 stays partial).
+
+> Note: ADR 1109, 2026-12-16, partial: the frozen rotor (MRF zone) runs on piso, pimple and coupled and the mixing plane on pimple and coupled, opt-in by sources.<n>.transient_coupled and mixing_plane.transient_coupled, every refusal kept and the default settings hashes and written text equal to the base's; Taylor-Couette within 7.7e-3 / 8.3e-3 V_i of the analytic (2e-2), the frame's effect 1.5e-3 V_i (1e-2), nine mutations caught; missed: the exported JSON schema requires mixing_plane.transient_coupled, which the written default leaves out (three schema tests, gate run 49877914616).
+
+> Gap: The acceptance (a public compressor case reproducing pressure ratio and efficiency within published scatter) is not attempted. Also missing: MRF on the bladed FAN-01 passage, compressible mixed-out state, rothalpy, a downstream-velocity constraint; the exported JSON schema still requires the transient/coupled key of ADR 1109 that the written default omits (three schema tests fail), and the feature registry's conditions do not name the keys.
+
+> Follow-up: title "F-126 follow-up (rule 13): the exported JSON schema leaves a write_omit_default key of ADR 1109 out of required"; deps F-126; acceptance: Every limit not stated here is registered in the ADR before the run. Schema::to_json_schema leaves a field with write_omit_default out of its parent's required list; mesh_transform_w48u::k3_the_json_schema_lists_the_optional_table, physics_schema::new_settings_round_trip_through_the_tree_toml_and_json_schema and schema::tests::defaults_validate_against_the_exported_json_schema ok in a full gate run with no test or record edited, the schema goldens unchanged against the base, baseline_hashes and the tests of ADR 1109 ok.
+
+> Follow-up: title "Feature registry: the transient/coupled interface keys of ADR 1109 in the conditions of mr_steady, mr_alg and mixing_plane"; deps F-126; acceptance: Every limit not stated here is registered in the ADR before the run. The registry entries mr_steady, mr_alg and mixing_plane name sources.<n>.transient_coupled and mixing_plane.transient_coupled in their conditions; the feature_registry tests ok with no record edited except those three entries.
