@@ -396,3 +396,28 @@ Checks, each run once at the commit that carries out this amendment, with `CARGO
 | A9 | `cargo fmt -p rcfd-linalg -p rcfd-fv --check` and `cargo clippy -p rcfd-linalg -p rcfd-fv --all-targets -- -D warnings` pass | pass | rule 7 | pass | 1 | code verification |
 
 The decision stays partial (K3 missed); no limit of K1 to K7 changes.
+
+## Addendum 3: results of amendment 2 (2026-12-16)
+
+The code of amendment 2 is 02fb9de88 (`precond.rs` checked out from 2b3dff120); the amendment is 936707150, committed
+before it. Each check run once, `CARGO_BUILD_JOBS=2`.
+
+| Id | Measured | Limit | Met |
+|---|---|---|---|
+| A5 | `git diff 2b3dff120 -- crates/rcfd-linalg/src/precond.rs`: 0 bytes | empty | yes |
+| A6 | K5: 4 passed; `rcfd-linalg --lib`: 23 passed, 1 ignored, the three tests of K6 among them; no test file changed | pass | yes |
+| A7 | the committed patch applies with `git apply` on a `git archive` copy of 02fb9de88; K5 then fails (`fused_ldu_matches_ldu_matvec_bits`, `cg_route_matches_base_bits`) | applies, fails | yes |
+| A8 | `baseline_hashes`: 3 passed, 1 ignored (the existing ignore) | pass | yes |
+| A9 | fmt check passes; clippy `-D warnings` passes | pass | yes |
+
+Against 2b3dff120 the branch now changes no file of the default path: `fvmatrix.rs` and `precond.rs` are as they were;
+`matrix.rs`, `solvers.rs` and `lib.rs` add only `FusedLdu`, `OwnerRuns` and their unit tests, which no solver calls. Public
+signatures changed: none. The decision stays **partial** (K3 missed).
+
+### For the lead: roadmap entries (replace those of addenda 1 and 2)
+
+> Status: partial.
+
+> Note: ADR 1099, 2026-12-16, partial: owner-run IC0 and LDU kernels with 32-bit indices were bit-identical (34 of 34 digests, baseline_hashes, kernel bits on five matrices, four mutations caught) but C2's 1-thread CPU was 1.053 of the head of ADR 0943 against 0.9; by amendments 1 and 2 the default path is that of 2b3dff120 again, FusedLdu kept unused.
+
+> Gap: C2's 1-thread CPU time at most 0.9 of 007abb47 is missed: ADR 1099's owner-run kernels measured 1.053 (one run, loaded machine) and were taken off the default path. Next: a profile of C2 at 007abb47 on a quiet machine, registered under F-1132 (rule 13), to find where its time goes before any further kernel change.
