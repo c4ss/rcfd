@@ -215,3 +215,11 @@ of six mutations caught. F-858 as an item is **partial**: a4 and a6 need runs on
 > ADR 1161, 2026-12-16, partial: the gate's test-hooks step now runs edit_lock_f855 beside edit_lock_f755 (same times_hooks.tsv, test_hooks.log, attribution with --feature-binary edit_lock_f855=test-hooks), and the summary step zips the rcfd-project-fNNN-* folders (with .rcfd: locks, claims, journal) of a failed edit_lock_f751/f755/f855 test into gate-out, uploaded with the logs; a local trial by the step's own commands kept the folder of a forced failure, a passing run writes nothing, six of six mutations caught, no Rust file changed.
 
 > Gap: Missing after ADR 1161: one dispatched full gate showing the hooks step run edit_lock_f855 (cj and cc ok) and a trial run on GitHub, not a gate of main, with a forced failure of an edit-lock test whose gate-* artifact holds edit_lock_folders_edit_lock_f855.zip; the push and the dispatch were not made (the brief's decision of 2026-12-16: runners saturated, push nothing).
+
+## Amendment 1 (2026-12-16): the kind of row K6
+
+`python scripts/process_report.py --check` at 5e10f070a reads the kind of row K6 as "holds": the row's limit holds the
+shell operator `|| true` inside a code span, whose bars split the table's cells. The kind of K6 is as written, **code
+verification**; its limit and result are unchanged. The registration cannot be edited, so the lead is asked to add
+`1161-f858-registration-the-gate-runs-edit-lock-f855-and-keeps-a-failed-tests-project-folder.md: K6` to
+`docs/process/exceptions/registration-kind.txt`, as for ADRs 0767, 0806 and 0816.
