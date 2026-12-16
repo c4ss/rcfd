@@ -368,3 +368,31 @@ owner-run sweeps, bit-identical, open question 3). The decision stays **partial*
 > Note: ADR 1099, 2026-12-16, partial: owner-run IC0 and LDU kernels with 32-bit indices, bit-identical (34 of 34 digests, baseline_hashes, kernel bits on five matrices, four mutations caught), but C2's 1-thread CPU 1.053 of the head of ADR 0943 against 0.9; by amendment 1 the FvMatrix solves use the LDU product of before again, FusedLdu kept unused.
 
 > Gap: C2's 1-thread CPU time at most 0.9 of 007abb47 is missed: ADR 1099 measured 1.053 (one run, loaded machine) and its LDU kernel was taken off the default path. Next: a profile of C2 at 007abb47 and at the head on a quiet machine, registered under F-1132 (rule 13), before any further kernel change; Ic0's owner-run sweeps stay on the default path pending question 3.
+
+## Amendment 2 (2026-12-16): `Ic0` back to its face loops of before
+
+Written and committed before the code it covers. The lead's word of 2026-12-16 takes question 3 at option (b), the
+recommendation, on the maintainer's standing instruction of 2026-11-26: `Ic0` in `crates/rcfd-linalg/src/precond.rs`
+gets back its face loops of 2b3dff120, and the owner runs serve `FusedLdu` only. The whole file is checked out from
+2b3dff120; `FusedLdu` and `OwnerRuns` live in `matrix.rs` and need no line of `precond.rs`. After this, no file of the
+default path differs from 2b3dff120 (`fvmatrix.rs` by amendment 1, `precond.rs` here); `matrix.rs`, `solvers.rs` and
+`lib.rs` differ only by the unused `FusedLdu`, `OwnerRuns` and their tests.
+
+**The tests.** No test is removed or changed. The tests that touch `Ic0` compare it with the sweeps of 2b3dff120 written
+out in the test (`ic0_matches_base_sweeps_bits`, the `Ic0` half of `fused_ldu_wide_path_matches_matvec_bits`) or use it
+beside `FusedLdu` (`cg_route_matches_base_bits`); with the code of before they still hold and still guard `Ic0`'s bits, so
+they stay. The planned mutation MU2 (on `Ic0`'s owner-run backward sweep) no longer has code to act on; it was not
+committed, and it is not run again. The committed mutation MU1 is on `FusedLdu` in `matrix.rs`, which this amendment does
+not touch.
+
+Checks, each run once at the commit that carries out this amendment, with `CARGO_BUILD_JOBS=2`:
+
+| Id | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| A5 | `git diff 2b3dff120 -- crates/rcfd-linalg/src/precond.rs` is empty | empty | the lead's word of 2026-12-16 (question 3, option (b)) | empty | 1 | unchanged default output |
+| A6 | K5 (`--test fused_ldu_ic0_bits_adr1099`), K6 and the rest of `cargo test -p rcfd-linalg --release --lib` pass, no test file changed | pass | the brief; rule 7 | pass | 1 | code verification |
+| A7 | the committed patch `fused_ldu_ic0_bits_adr1099.mutation.patch` applies (`git apply` on a `git archive` copy of the head) and K5 fails with it | applies, fails | rule 16 | caught | 1 | code verification |
+| A8 | `cargo test -p rcfd-api --release --test baseline_hashes` passes | pass | rule 3; tolerance table, "Bit-identity of default output" | pass | 1 | unchanged default output |
+| A9 | `cargo fmt -p rcfd-linalg -p rcfd-fv --check` and `cargo clippy -p rcfd-linalg -p rcfd-fv --all-targets -- -D warnings` pass | pass | rule 7 | pass | 1 | code verification |
+
+The decision stays partial (K3 missed); no limit of K1 to K7 changes.
