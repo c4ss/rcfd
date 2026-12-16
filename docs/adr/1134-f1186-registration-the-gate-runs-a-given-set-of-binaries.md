@@ -270,3 +270,37 @@ stays partial until the selector, its use in push_main and the replay of its acc
 1. Shards of a selected run (D4): (a) the dispatcher chooses with `shards`, default 1 (recommended: the build is paid
    once per shard, and the run that would want more shards is a large selection, which is rare by ADR 1132's median);
    (b) an automatic rule from the recorded seconds of the selection, registered by a follow-up.
+
+## Amendment 1: the job name's suffix is not valid YAML (2026-12-16)
+
+Written after the registered run of the script tests at 017ae5462 and before any change of code or any further run.
+
+**What the registered run gave.** `GATE_TEST_E2E=1 CARGO_BUILD_JOBS=2 python -m unittest scripts/test_gate_selection_f1186.py -v`
+at 017ae5462, once: 16 tests, 12 passed (G1 to G8, G13 to G16), 4 errors: G9 (`test_d1`), G10 (`test_d2`), G11
+(`test_d3`), G12 (`test_d4`), each `yaml.scanner.ScannerError: mapping values are not allowed here`. These four are
+**missed** in the registered run and stay recorded as missed; G17 had not been run.
+
+**Diagnosis.** `yaml.safe_load` of the workflow at 017ae5462 stops at line 150, column 224: the gate job's `name:` is a
+plain YAML scalar, and D3's suffix `format(', selected: {0}', needs.decide.outputs.selection)` puts `": "` into it, which a
+plain scalar cannot hold. GitHub would refuse the file in the same way, so no run of the workflow could start. The
+defect is D3's text, which G9 copies as its expected suffix: with any valid YAML, G9 as written cannot pass. Quoting the
+value is not open: `test_gate_shards.H3Workflow` reads the raw line and requires it to start with `full gate, `.
+
+**The correction.** Code: the suffix becomes
+`${{ needs.decide.outputs.mode != '' && format(', selected{0} {1}', ':', needs.decide.outputs.selection) || '' }}`, which
+gives the same job name text (`, selected: <selection>`), so H2's limit is unchanged; nothing else changes. Tests:
+`Render.test_d1_the_full_plan_per_shard_is_unchanged` stays in the file as an ignored record (`@unittest.skip` with the
+reason "ADR 1134 amendment 1"), its body unchanged; a corrected test `Render.test_d1b_the_full_plan_per_shard_is_unchanged`
+has the same body with the suffix above as its expected suffix.
+
+| Id | Clause | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| A1 | p4 | `Render.test_d1b_the_full_plan_per_shard_is_unchanged` on the corrected head: as G9, with the corrected suffix | equal | G9; this amendment | equal | exact | unchanged default output |
+| A2 | p3, p4 | `Render.test_d2_…` on the corrected head, unchanged | as G10 | G10 | as G10 | exact | unchanged default output |
+| A3 | p3 | `Render.test_d3_a_selected_run` on the corrected head, unchanged | as G11 | G11 | as G11 | exact | code verification |
+| A4 | p2, p3 | `Render.test_d4_the_text_of_the_new_parts` on the corrected head, unchanged | as G12 | G12 | as G12 | exact | code verification |
+
+A1 to A4 are run once, by name (`python -m unittest scripts.test_gate_selection_f1186.Render.test_d1b_… …`), on the
+corrected head; G17 is run once on that head as registered; the mutations X1 to X10 and the dispatched run (H1 to H9) are
+made on it. G1 to G8 and G13 to G16 keep their results of the registered run (the correction does not touch
+`gate_test.py`). By the decision rule, which asks for no amendment, this part is **partial** whatever the rest gives.
