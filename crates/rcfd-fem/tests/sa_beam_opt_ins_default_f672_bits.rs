@@ -31,8 +31,11 @@ const NA: usize = 3;
 
 /// H_W re-recorded by the lead on 2026-11-26 on the maintainer's word of that day (ADR 0806, F-975: P7 now returns Ok);
 /// before: Windows 0xe314b82213528f82, Linux 0xc2c826f49eec0288. H_S and H_F unchanged.
+/// H_S and H_F re-recorded on 2026-12-16 (ADR 1113, on the maintainer's word of that day): f622503c5 (ADR 0937) added
+/// `shell_orientation: None` to the `Debug` text of every `ElementBlock`; without it the record before is reproduced.
+/// Before: Windows H_S 0xd135e8503d05e054, H_F 0x21c219cfc1e34528. The Linux record is not re-recorded (no Linux value).
 /// The record of Windows x86_64: `[H_S, H_W, H_F]`.
-const RECORD_WINDOWS: Option<[u64; 3]> = Some([0xd135e8503d05e054, 0x9eee16dea5faf6a2, 0x21c219cfc1e34528]);
+const RECORD_WINDOWS: Option<[u64; 3]> = Some([0xa511402cb9dd4ab9, 0x9eee16dea5faf6a2, 0xdca3eb2e8739e746]);
 /// The record of Linux x86_64: `[H_S, H_W, H_F]`.
 const RECORD_LINUX: Option<[u64; 3]> = Some([0xd853128f3fd29fe5, 0xfb07b65e0eb4c923, 0x027865e08223bcf8]);
 

@@ -1,0 +1,53 @@
+# NASA Low-Speed Centrifugal Compressor (LSCC): Tables VII and VIII, impeller exit aerodynamic survey at station 2, printed pages 31 and 32
+# Source: M. D. Hathaway, R. M. Chriss, A. J. Strazisar, J. R. Wood, 'Laser Anemometer Measurements of the Three-Dimensional Rotor Flow Field in the NASA Low-Speed Centrifugal Compressor', NASA Technical Paper 3527 (ARL-TR-333), June 1995, NTRS 19950025564.
+# NASA report, NTRS distribution PUBLIC, public use permitted. Read 2026-12-16 for ADR 1106 (F-126). Printed page = PDF page less 4.
+# Station 2 is at r = 81.280 cm, hub z = 45.367 cm, shroud z = 32.205 cm. Wall static pressures p/p_std: design hub 1.09839, shroud 1.09547;
+# off-design (78.7 percent of the design flow) hub 1.11343, shroud 1.11330. Columns as printed: immersion in percent, total pressure over
+# the standard pressure, total temperature over the standard temperature (from the Euler work, equation 2: the sensor was broken), static
+# pressure over the standard pressure, absolute flow angle and pitch angle in degrees (no pitch angle is printed at 98 percent).
+# Transcription: read from the page images, the rows from 50 percent on also compared with the text layer.
+condition,immersion_percent,total_pressure_ratio,total_temperature_ratio,static_pressure_ratio,flow_angle_deg,pitch_angle_deg
+design,1.0,1.12840,1.04091,1.09002,-84.4,113.2
+design,2.0,1.13391,1.04403,1.08907,-82.5,103.9
+design,3.0,1.13745,1.04548,1.08921,-81.0,100.6
+design,5.0,1.14208,1.04716,1.08921,-78.2,96.0
+design,7.0,1.14548,1.04781,1.08996,-75.6,93.3
+design,10.0,1.14895,1.04814,1.09043,-72.1,90.4
+design,15.0,1.15140,1.04799,1.09050,-68.4,87.7
+design,20.0,1.14997,1.04683,1.09050,-66.6,86.5
+design,25.0,1.14643,1.04513,1.09091,-66.2,85.2
+design,30.0,1.14296,1.04349,1.09139,-66.1,85.6
+design,40.0,1.13820,1.04066,1.09213,-64.8,86.7
+design,50.0,1.13752,1.03964,1.09275,-63.4,87.1
+design,60.0,1.13909,1.03973,1.09336,-62.6,87.5
+design,70.0,1.14031,1.03997,1.09384,-62.2,86.6
+design,80.0,1.13909,1.03946,1.09431,-62.9,85.9
+design,85.0,1.13759,1.03902,1.09445,-63.8,84.3
+design,90.0,1.13568,1.03852,1.09465,-65.2,82.4
+design,93.0,1.13487,1.03852,1.09458,-66.3,78.8
+design,95.0,1.13487,1.03914,1.09377,-67.1,69.5
+design,96.0,1.13514,1.03916,1.09418,-67.6,71.1
+design,97.0,1.13562,1.03921,1.09486,-67.9,82.0
+design,98.0,1.13616,1.03879,1.09635,-68.3,
+off_design,1.0,1.15406,1.04041,1.10207,-82.6,100.2
+off_design,2.0,1.16120,1.04324,1.10112,-80.9,98.9
+off_design,3.0,1.16522,1.04457,1.10159,-80.0,97.6
+off_design,5.0,1.17032,1.04644,1.10261,-77.8,95.7
+off_design,7.0,1.17386,1.04789,1.10377,-76.2,93.6
+off_design,10.0,1.17774,1.04945,1.10513,-74.2,90.8
+off_design,15.0,1.18141,1.05213,1.10595,-72.8,88.2
+off_design,20.0,1.18053,1.05377,1.10629,-72.3,87.3
+off_design,25.0,1.17794,1.05454,1.10635,-73.1,87.9
+off_design,30.0,1.17433,1.05441,1.10649,-74.4,91.3
+off_design,40.0,1.16814,1.05209,1.10778,-76.2,95.0
+off_design,50.0,1.16345,1.04933,1.10867,-74.7,97.0
+off_design,60.0,1.16290,1.04827,1.10976,-72.3,98.3
+off_design,70.0,1.16522,1.04887,1.11078,-71.4,98.4
+off_design,80.0,1.16501,1.04901,1.11078,-72.1,97.3
+off_design,85.0,1.16392,1.04887,1.11044,-73.2,94.2
+off_design,90.0,1.16249,1.04851,1.11057,-74.6,89.8
+off_design,93.0,1.16181,1.04835,1.11044,-75.3,80.5
+off_design,95.0,1.16202,1.04847,1.11023,-75.7,-25.1
+off_design,96.0,1.16236,1.04858,1.11056,-75.8,-68.2
+off_design,97.0,1.16249,1.04868,1.11091,-75.9,-61.6
+off_design,98.0,1.16168,1.04849,1.11112,-76.2,

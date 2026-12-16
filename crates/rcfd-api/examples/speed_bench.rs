@@ -5,12 +5,13 @@
 //! `cargo run -p rcfd-api --release --example speed_bench -- <id> [out_dir] [option...]`, `<id>` one of `c1` to `c11`,
 //! `s1` to `s6`, or `list`. `out_dir` is where a solid case writes its files (default: a folder of the system's temporary
 //! directory). The options after it are the opt-ins of ADR 0943 (`amg`: O1, `cuda`: O2 in a build with the feature `cuda`) and the input changes of its checks
-//! (`converge`: the run of A1, `tol_p_1e-5`: the negative control N1). `scripts/speed_bench.py` is the driver that runs
-//! the set and measures the process CPU time.
+//! (`converge`: the run of A1, `tol_p_1e-5`: the negative control N1), and for a case with `[nonlinear]` the option
+//! `modified_newton` of ADR 1100 (F-1134). `scripts/speed_bench.py` is the driver that runs the set and measures the process
+//! CPU time.
 
 use rcfd_api::case::Case;
 use rcfd_api::sim::Simulation;
-use rcfd_api::solid_case::run_solid_case_any;
+use rcfd_api::solid_case::{nonlinear_vtu_string, run_nonlinear, run_solid_case_any, SolidCase};
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::material::HyperelasticEnergy;
 use rcfd_fem::nl_transient::{Integrator, NlTransientOptions};
@@ -172,6 +173,40 @@ fn solid(rel: &str, out: &Path) -> (usize, u64, f64, f64) {
     (1, acc, 0.0, (t1 - t0).as_secs_f64())
 }
 
+/// A solid case with `[nonlinear]` run with modified Newton (ADR 1100 D5): the setup of the file with the option set, the
+/// driver, then the `.vtu` and the report written as `run_solid_case_any` names them; the digest as in [`solid`].
+fn solid_modified_newton(rel: &str, out: &Path) -> (usize, u64, f64, f64) {
+    let _ = std::fs::remove_dir_all(out);
+    std::fs::create_dir_all(out).expect("out dir");
+    let t0 = Instant::now();
+    let mut setup = SolidCase::load(root().join(rel))
+        .and_then(|c| c.build())
+        .unwrap_or_else(|d| panic!("solid case failed: {d:?}"));
+    let nl = setup.nonlinear.as_mut().expect("a case with [nonlinear]");
+    nl.options = nl.options.clone().modified_newton(true);
+    let run = run_nonlinear(setup).unwrap_or_else(|d| panic!("solid case failed: {d:?}"));
+    if !run.setup.vtu.is_empty() {
+        let text = nonlinear_vtu_string(&run.setup.model, &run.result).expect("vtu");
+        std::fs::write(out.join(&run.setup.vtu), text).expect("vtu written");
+    }
+    if !run.setup.report.is_empty() {
+        let report = serde_json::to_string_pretty(&run.report).expect("report");
+        std::fs::write(out.join(&run.setup.report), report).expect("report written");
+    }
+    let t1 = Instant::now();
+    let mut files: Vec<PathBuf> = std::fs::read_dir(out)
+        .expect("out dir")
+        .map(|e| e.expect("entry").path())
+        .collect();
+    files.sort();
+    let mut acc = FNV0;
+    for f in files {
+        fnv_bytes(f.file_name().expect("name").to_string_lossy().as_bytes(), &mut acc);
+        fnv_bytes(&std::fs::read(&f).expect("file readable"), &mut acc);
+    }
+    (1, acc, 0.0, (t1 - t0).as_secs_f64())
+}
+
 /// S6: a neo-Hookean Hex8 cantilever 8 x 2 x 2 (4 x 1 x 1 m) clamped at xmin with a tip load in y, 40 steps of the
 /// average-acceleration method (`NlTransientOptions::new(1e-2)`), from rest.
 fn s6() -> (usize, u64, f64, f64) {
@@ -230,7 +265,11 @@ fn main() {
     let (steps, digest, setup, run) = if let Some((_, rel, n)) = FLOW.iter().find(|f| f.0 == id) {
         flow(rel, *n, &options)
     } else if let Some((_, rel)) = SOLID.iter().find(|s| s.0 == id) {
-        solid(rel, &out)
+        if options.iter().any(|o| o == "modified_newton") {
+            solid_modified_newton(rel, &out)
+        } else {
+            solid(rel, &out)
+        }
     } else if id == "s6" {
         s6()
     } else {

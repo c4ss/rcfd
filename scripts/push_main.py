@@ -947,7 +947,11 @@ def make_plan(root, info, idx, times, rows, budget_min, default_s, build_s=BUILD
     named = {(u["crate"], u["target"]) for u in units1 if named_after(u["crate"], u["target"], stems)}
     g1 = order_group(units1, failed, named)
     g2 = order_group(binary_units(idx, set(dependents(crates, touched)), times, default_s, build_s), failed)
-    taken, left, used = cut([g1, g2], budget_min * 60.0 - adr_s, set(always) | set(built))
+    # ADR 1133 (F-1186): what the selector names beyond the two groups (the readers of a changed file; everything on ALL)
+    import select_tests
+    g3 = select_tests.plan_group(root, info, idx, [g1, g2], set(always) | set(built),
+                                 lambda cs: order_group(binary_units(idx, cs, times, default_s, build_s), failed))
+    taken, left, used = cut([g1, g2, g3], budget_min * 60.0 - adr_s, set(always) | set(built))
     named_cut = [u for u in units1 if (u["crate"], u["target"]) in named and u["cmd"] not in always]
     left_cmds = {u["cmd"] for u in left}
     adr_tests = sorted({t["file"] for t in idx["tests"] if set(t["adrs"]) & set(info["adrs"]) and t["kind"] == "test"})
@@ -956,6 +960,8 @@ def make_plan(root, info, idx, times, rows, budget_min, default_s, build_s=BUILD
     more = {"docs_pages": pages, "docs_readers": readers} if pages else {}
     if named_crates:
         more.update(built_crates=named_crates, built=built)
+    if g3:
+        more.update(selector_added=[u["cmd"] for u in g3])
     return {**more,"touched": touched, "always": always, "selected": taken, "left": left, "selected_minutes": used / 60.0,
             "left_minutes": sum(u["cost"] for u in left) / 60.0, "patches": patches, "studio": studio, "build_s": float(build_s),
             "no_patch": unpatched_adrs(idx["tests"], info["adrs"], patches), "budget_minutes": float(budget_min),

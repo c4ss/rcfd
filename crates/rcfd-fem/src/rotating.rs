@@ -204,6 +204,10 @@ pub struct RotatingOptions {
     /// translation and the rotation about the axis, removed by two reaction-free gauge constraints ([`free_sector_unit_static`],
     /// ADR 0606 D1 to D3; default false: such a sector is refused by the static solve as before). No effect elsewhere.
     pub free_sector_prestress: bool,
+    /// Whether [`RotatingPart::modes`] (and so [`RotatingPart::campbell`]) reports each eigenvalue as the Rayleigh quotient
+    /// `phi^T K_eff phi / phi^T M phi` of its own mode, `K_eff` the operator of that speed (ADR 1115 D4; default false: the
+    /// eigensolver's values as before). Modes, residuals and their order are not changed.
+    pub rayleigh_eigenvalues: bool,
 }
 
 impl RotatingOptions {
@@ -222,6 +226,7 @@ impl RotatingOptions {
             shells: false,
             beams: false,
             free_sector_prestress: false,
+            rayleigh_eigenvalues: false,
         }
     }
     /// The same options with other modal options.
@@ -277,6 +282,11 @@ impl RotatingOptions {
     /// The same options with the free-sector pre-stress of [`RotatingSector::new`] switched on or off (ADR 0606 D3).
     pub fn free_sector_prestress(mut self, on: bool) -> RotatingOptions {
         self.free_sector_prestress = on;
+        self
+    }
+    /// The same options with the eigenvalues of [`RotatingPart::modes`] reported as Rayleigh quotients or not (ADR 1115 D4).
+    pub fn rayleigh_eigenvalues(mut self, on: bool) -> RotatingOptions {
+        self.rayleigh_eigenvalues = on;
         self
     }
 }
@@ -494,7 +504,7 @@ impl<'a> RotatingPart<'a> {
             });
         }
         if omega == 0.0 {
-            return modal_analysis(self.model, &self.options.modal).map(SpeedModes::Modes);
+            return modal_analysis(self.model, &self.options.modal).map(|r| SpeedModes::Modes(self.quotients(0.0, r)));
         }
         let opts = &self.options.modal;
         let dofs = self.model.dof_map();
@@ -591,7 +601,28 @@ impl<'a> RotatingPart<'a> {
             (Path::Transformation(tr), _) => eig.vectors.iter().map(|q| tr.expand(q)[..n].to_vec()).collect(),
             _ => unreachable!("the elimination path has its free list"),
         };
-        Ok(SpeedModes::Modes(ModalResult::from_parts(eig, modes, nf, false, dofs)))
+        let r = ModalResult::from_parts(eig, modes, nf, false, dofs);
+        Ok(SpeedModes::Modes(self.quotients(omega, r)))
+    }
+
+    /// With [`RotatingOptions::rayleigh_eigenvalues`], each eigenvalue (and frequency) of `r` replaced by the Rayleigh
+    /// quotient of its own full mode with `operator(omega)` and `M`, in the arithmetic of `rest_quotients` (ADR 1115 D4);
+    /// otherwise `r` unchanged.
+    fn quotients(&self, omega: f64, mut r: ModalResult) -> ModalResult {
+        if !self.options.rayleigh_eigenvalues {
+            return r;
+        }
+        let k = self.operator(omega);
+        let (mut kp, mut mp) = (vec![0.0; k.n], vec![0.0; self.m.n]);
+        for (i, phi) in r.modes.iter().enumerate() {
+            k.matvec(phi, &mut kp);
+            self.m.matvec(phi, &mut mp);
+            let num: f64 = phi.iter().zip(&kp).map(|(a, b)| a * b).sum();
+            let den: f64 = phi.iter().zip(&mp).map(|(a, b)| a * b).sum();
+            r.eigenvalues[i] = num / den;
+            r.frequencies[i] = crate::modal::frequency(r.eigenvalues[i]);
+        }
+        r
     }
 
     /// The modes over a list of speeds, rad/s (finite, `>= 0`, strictly increasing; refused otherwise, key `"speeds"`),

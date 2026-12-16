@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fem --test sa_shell3_twist_restrained_f556
+diff --git a/crates/rcfd-fem/tests/sa_shell3_twist_restrained_f556.rs b/crates/rcfd-fem/tests/sa_shell3_twist_restrained_f556.rs
+index 325977b66..ca6c46c41 100644
+--- a/crates/rcfd-fem/tests/sa_shell3_twist_restrained_f556.rs
++++ b/crates/rcfd-fem/tests/sa_shell3_twist_restrained_f556.rs
+@@ -127,7 +127,7 @@ impl Geo {
+                     }
+                     Split::Bd => {
+                         v.push([a, b, d]);
+-                        v.push([b, c, d]);
++                        v.push([a, c, d]);
+                     }
+                 }
+             }

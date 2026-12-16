@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-io --release --test f126_lscc_reference -- c1_manifest_validates
+diff --git a/validation-data/reference/f126_lscc_overall.csv b/validation-data/reference/f126_lscc_overall.csv
+index 7499323..7580826 100644
+--- a/validation-data/reference/f126_lscc_overall.csv
++++ b/validation-data/reference/f126_lscc_overall.csv
+@@ -7,7 +7,7 @@ quantity,condition,value,unit,place
+ pressure_ratio_energy_averaged,design,1.141,1,Table VII; printed page 31
+ temperature_ratio_mass_averaged,design,1.042,1,Table VII; printed page 31
+ efficiency_temperature_based,design,0.922,1,Table VII; printed page 31
+-efficiency_torque_based,design,0.922,1,Table VII; printed page 31
++efficiency_torque_based,design,0.932,1,Table VII; printed page 31
+ pressure_ratio_energy_averaged,off_design,1.169,1,Table VIII; printed page 32
+ temperature_ratio_mass_averaged,off_design,1.050,1,Table VIII; printed page 32
+ efficiency_temperature_based,off_design,0.907,1,Table VIII; printed page 32

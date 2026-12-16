@@ -1075,6 +1075,73 @@ pub(crate) fn internal_force_field(
     Ok(out)
 }
 
+/// The internal force and the trial states without the tangent, for an iterate of modified Newton whose factor is kept
+/// (ADR 1100 D2): the element evaluations of [`force_and_tangent`] without the tangent, the forces added in element order.
+// shortcut: one thread, where force_and_tangent spreads the elements over workers; parallelise if 16-thread wall time matters.
+fn force_and_states(
+    model: &SolidModel,
+    u: &[f64],
+    states: &[ElementState],
+    context: &PointContext,
+    field: Option<&FieldAt>,
+) -> Result<(Vec<f64>, Vec<ElementState>)> {
+    check_model(model)?;
+    check_fields(model, u, states)?;
+    let materials = model.material_indices()?;
+    let mesh = model.mesh();
+    let dofs = model.dof_map();
+    let mut out = vec![0.0; u.len()];
+    let mut trial = Vec::with_capacity(mesh.n_elements());
+    let mut buffer = Vec::new();
+    for e in 0..mesh.n_elements() {
+        let nodes = mesh.element_nodes(e);
+        let coords: Vec<Vec3> = nodes.iter().map(|&n| mesh.nodes()[n]).collect();
+        let d = element_dofs(&dofs, nodes);
+        let ue: Vec<f64> = d.iter().map(|&q| u[q]).collect();
+        let kind = mesh.element_kind(e);
+        let material = &model.materials()[materials[e]].1;
+        let (f, state) = if is_shell(kind) {
+            crate::shell_corot::model_internal_force(mesh, e, &coords, material, &ue).map(|f| (f, Vec::new()))
+        } else if is_fbar(model, e) {
+            evaluate_fbar(&coords, material, &ue, &states[e], false, context).map(|ev| (ev.force, ev.state))
+        } else if is_incompatible(model, e) {
+            crate::nl_incompatible::evaluate(
+                &coords,
+                material,
+                &ue,
+                &states[e],
+                false,
+                context,
+                model.incompatible_stabilisation_rule(),
+                model.incompatible_mode_update(),
+                model.incompatible_mode_warm_start(),
+            )
+            .map(|ev| (ev.force, ev.state))
+        } else {
+            evaluate_with(
+                crate::element::element_for(kind),
+                &coords,
+                material,
+                &ue,
+                &states[e],
+                false,
+                context,
+                element_field(field, nodes, &mut buffer),
+            )
+            .map(|ev| (ev.force, ev.state))
+        }
+        .map_err(|source| FemError::Element {
+            element: e,
+            source: Box::new(source),
+        })?;
+        for (&q, v) in d.iter().zip(&f) {
+            out[q] += v;
+        }
+        trial.push(ElementState::new(state));
+    }
+    Ok((out, trial))
+}
+
 /// The assembled tangent of `model` at `u` (ADR 0404 D4) on the pattern of the stiffness, with `threads` workers (`None`:
 /// the available parallelism); bit-identical for any value.
 pub fn tangent(model: &SolidModel, u: &[f64], states: &[ElementState], threads: Option<usize>) -> Result<CsrMatrix> {
@@ -1249,6 +1316,13 @@ pub struct NewtonOptions {
     /// default; refused (key `"indefinite_retry"`) with `indefinite_tangent`, with `unsymmetric`, with a contribution, and by
     /// every other entry point that takes the options.
     pub indefinite_retry: bool,
+    /// Modified Newton (ADR 1100 D1, D2): in an attempt without a load-factor control and without a contribution, the factor
+    /// of iterate 0 is kept for the later corrections and made again only by the periodic update
+    /// ([`MODIFIED_NEWTON_PERIOD`]) or the residual monitoring ([`MODIFIED_NEWTON_SUBPERIOD`]) of Felippa, NFEM sec. 23.5;
+    /// an iterate with a kept factor assembles the internal force only. The iterates factored are recorded in
+    /// [`LoadStep::factored`]. Off by default; refused (key `"modified_newton"`) with `unsymmetric`, `line_search`,
+    /// `predictor_damping` and `predictor_backtracking`.
+    pub modified_newton: bool,
 }
 
 impl NewtonOptions {
@@ -1270,6 +1344,7 @@ impl NewtonOptions {
             indefinite_tangent: false,
             predictor_backtracking: false,
             indefinite_retry: false,
+            modified_newton: false,
         }
     }
     /// The same options with the active-set record of [`LoadStep::yielded`] switched on or off.
@@ -1325,6 +1400,11 @@ impl NewtonOptions {
     /// The same options with the retry with the indefinite tangent switched on or off (ADR 0719 D1).
     pub fn indefinite_retry(mut self, on: bool) -> NewtonOptions {
         self.indefinite_retry = on;
+        self
+    }
+    /// The same options with modified Newton switched on or off (ADR 1100 D1).
+    pub fn modified_newton(mut self, on: bool) -> NewtonOptions {
+        self.modified_newton = on;
         self
     }
 
@@ -1437,6 +1517,19 @@ impl NewtonOptions {
                     .to_string(),
             });
         }
+        for (on, other) in [
+            (self.unsymmetric, "unsymmetric"),
+            (self.line_search, "line_search"),
+            (self.predictor_damping, "predictor_damping"),
+            (self.predictor_backtracking, "predictor_backtracking"),
+        ] {
+            if self.modified_newton && on {
+                return Err(FemError::InvalidValue {
+                    key: "modified_newton",
+                    reason: format!("with {other}: modified Newton keeps the symmetric factor of the plain correction (ADR 1100 D1)"),
+                });
+            }
+        }
         Ok(())
     }
 }
@@ -1470,6 +1563,9 @@ pub struct LoadStep {
     /// With [`NewtonOptions::indefinite_retry`], whether the increment was accepted by the retry with the indefinite tangent
     /// (ADR 0719 D1); `false` otherwise.
     pub retried: bool,
+    /// With [`NewtonOptions::modified_newton`], the iterates of the accepted attempt whose tangent was factored (ADR 1100
+    /// D3); empty otherwise.
+    pub factored: Vec<usize>,
 }
 
 /// The result of [`solve`]: the displacement, the reactions and the solver statistics at load factor 1, and the converged
@@ -1515,6 +1611,8 @@ struct Attempt {
     step_lengths: Vec<f64>,
     /// The internal force of the converged iterate, without the contributions (ADR 0479 D2).
     fint: Vec<f64>,
+    /// The iterates factored with modified Newton (ADR 1100 D3); empty without it.
+    factored: Vec<usize>,
 }
 
 /// The points whose trial state differs bitwise from the committed one, element-major (ADR 0515 D2). With `modes_after`
@@ -1947,11 +2045,24 @@ impl Problem<'_> {
         let mut floor: Vec<(f64, bool)> = Vec::new();
         // ADR 0726 D1: a control with the prescribed values scaled by its load factor (read once per attempt).
         let prescribed_load = control.as_deref().is_some_and(|c| c.prescribed_load());
+        // ADR 1100 D1: modified Newton, decided once per attempt; the factor kept, the iterate it was made at and the tangent
+        // it was made from; the iterates factored.
+        let modified = o.modified_newton && control.is_none() && self.contributions.is_empty();
+        let mut kept: Option<(Factored, usize, CsrMatrix)> = None;
+        let mut factored = Vec::new();
         for k in 0..=o.max_iterations {
             // The trial states: a material with history updates them, always from the committed states (ADR 0475 D3);
-            // the linear material has none (D5).
-            let (mut fint, mut kt, trial) =
-                force_and_tangent(self.model, &u, states_c, o.threads, &self.context, self.field).map_err(classify)?;
+            // the linear material has none (D5). ADR 1100 D2: with a kept factor, the force and the trial states only (the
+            // kept tangent stands in for `reduce`, which reads only its free pattern with zero prescribed increments).
+            let (mut fint, mut kt, trial) = match &kept {
+                Some((_, _, tangent)) => {
+                    let (f, t) =
+                        force_and_states(self.model, &u, states_c, &self.context, self.field).map_err(classify)?;
+                    (f, tangent.clone(), t)
+                }
+                None => force_and_tangent(self.model, &u, states_c, o.threads, &self.context, self.field)
+                    .map_err(classify)?,
+            };
             // ADR 0479 D2: the internal force without the contributions is kept for the converged iterate, and a
             // contribution may extend the reference of the residual.
             let mut elastic = None;
@@ -2001,6 +2112,7 @@ impl Problem<'_> {
                     set_changed,
                     step_lengths,
                     fint: elastic.unwrap_or(fint),
+                    factored,
                 });
             }
             // ADR 0619 D1: the stagnation acceptance (opt-in): this iterate and the two before it within the rounding bound,
@@ -2025,6 +2137,7 @@ impl Problem<'_> {
                         set_changed,
                         step_lengths,
                         fint: elastic.unwrap_or(fint),
+                        factored,
                     });
                 }
             }
@@ -2045,6 +2158,7 @@ impl Problem<'_> {
                     set_changed,
                     step_lengths,
                     fint: elastic.unwrap_or(fint),
+                    factored,
                 });
             }
             if k == o.max_iterations {
@@ -2111,6 +2225,31 @@ impl Problem<'_> {
                             }
                             Err(e) => return Err(e),
                         }
+                    } else if modified {
+                        // ADR 1100 D2: the kept factor, or a new one by the periodic update or the residual monitoring.
+                        let renew = match &kept {
+                            Some((_, j0, _)) => renew_factor(&residuals, k, *j0),
+                            None => true,
+                        };
+                        if renew {
+                            if kept.is_some() {
+                                kt = force_and_tangent(self.model, &u, states_c, o.threads, &self.context, self.field)
+                                    .map_err(classify)?
+                                    .1;
+                                sys = reduce(&kt, &rfull, &increment).map_err(|e| Failure::Other(e.to_string()))?;
+                            }
+                            let f = factor_of(
+                                &sys.matrix,
+                                sys.free(),
+                                &dofs,
+                                o.factor,
+                                self.reuse,
+                                o.indefinite_tangent,
+                            )?;
+                            kept = Some((f, k, kt.clone()));
+                            factored.push(k);
+                        }
+                        kept.as_ref().expect("a kept factor").0.solve(&sys.rhs)
                     } else {
                         factor_solve(
                             &sys.matrix,
@@ -2440,13 +2579,40 @@ fn factor_solve(
     reuse: &FactorReuse,
     indefinite: bool,
 ) -> std::result::Result<Vec<f64>, Failure> {
+    Ok(factor_of(a, free, dofs, factor, reuse, indefinite)?.solve(b))
+}
+
+/// A factor of the reduced tangent, kept for its solves (ADR 1100 D4).
+enum Factored {
+    Envelope(SkylineLdlt),
+    Supernodal(SupernodalLdlt),
+}
+
+impl Factored {
+    fn solve(&self, b: &[f64]) -> Vec<f64> {
+        match self {
+            Factored::Envelope(f) => f.solve(b),
+            Factored::Supernodal(f) => f.solve(b),
+        }
+    }
+}
+
+/// The factor of [`factor_solve`] with its pivot tests, without the solve (ADR 1100 D4).
+fn factor_of(
+    a: &CsrMatrix,
+    free: &[usize],
+    dofs: &crate::model::DofMap,
+    factor: DirectFactor,
+    reuse: &FactorReuse,
+    indefinite: bool,
+) -> std::result::Result<Factored, Failure> {
     let diag = a.diag();
     let at = |row: usize| {
         let (n, c) = dofs.node_component(free[row]).expect("free equation exists");
         format!("node {n} component {c}")
     };
     if indefinite {
-        return factor_solve_indefinite(a, b, &diag, &at, factor);
+        return factor_indefinite(a, &diag, &at, factor);
     }
     if factor == DirectFactor::SupernodalNestedDissection {
         let mut slot = reuse.analysis.borrow_mut();
@@ -2475,7 +2641,7 @@ fn factor_solve(
                 )));
             }
         }
-        return Ok(ldlt.solve(b));
+        return Ok(Factored::Supernodal(ldlt));
     }
     let ldlt = SkylineLdlt::factor(a).map_err(|e| match e {
         SkylineError::Pivot { row, pivot, .. } => Failure::Other(format!(
@@ -2494,19 +2660,18 @@ fn factor_solve(
             )));
         }
     }
-    Ok(ldlt.solve(b))
+    Ok(Factored::Envelope(ldlt))
 }
 
-/// ADR 0694 D2: the solve of [`factor_solve`] with the `L D L^T` of non-zero pivots (the same orders: reverse Cuthill-McKee
+/// ADR 0694 D2: the factor of [`factor_solve`] with the `L D L^T` of non-zero pivots (the same orders: reverse Cuthill-McKee
 /// for the envelope, nested dissection for the supernodal factor, made without the analysis cache) and the pivot test of the
 /// arc-length correction, `|d| <= PIVOT_TOLERANCE |a_ii|` refused, with the texts of [`factor_solve`].
-fn factor_solve_indefinite(
+fn factor_indefinite(
     a: &CsrMatrix,
-    b: &[f64],
     diag: &[f64],
     at: &dyn Fn(usize) -> String,
     factor: DirectFactor,
-) -> std::result::Result<Vec<f64>, Failure> {
+) -> std::result::Result<Factored, Failure> {
     let pivot_error = |e: SkylineError| match e {
         SkylineError::Pivot { row, pivot, .. } => Failure::Other(format!(
             "singular tangent: pivot {pivot:e} at {} (diagonal {:e})",
@@ -2535,7 +2700,7 @@ fn factor_solve_indefinite(
         };
         let ldlt = SupernodalLdlt::factor_with(a, &options).map_err(pivot_error)?;
         check(ldlt.order(), ldlt.pivots())?;
-        return Ok(ldlt.solve(b));
+        return Ok(Factored::Supernodal(ldlt));
     }
     let options = SkylineOptions {
         pivots: PivotRule::NonZero,
@@ -2543,7 +2708,7 @@ fn factor_solve_indefinite(
     };
     let ldlt = SkylineLdlt::factor_with(a, &options).map_err(pivot_error)?;
     check(ldlt.order(), ldlt.pivots())?;
-    Ok(ldlt.solve(b))
+    Ok(Factored::Envelope(ldlt))
 }
 
 /// ADR 0694 D3: a failure of an attempt whose predictor was backtracked to `beta`, with the step length at the end of its
@@ -2610,7 +2775,7 @@ fn retried_failure(failure: Failure, first: &str) -> Failure {
 }
 
 /// ADR 0719 D2: the number of negative pivots of the `L D L^T` with non-zero pivots of `a` by the factor `factor` (the
-/// factors of [`factor_solve_indefinite`]); `None` when a pivot is refused (`|d| <= PIVOT_TOLERANCE |a_ii|` or not finite).
+/// factors of [`factor_indefinite`]); `None` when a pivot is refused (`|d| <= PIVOT_TOLERANCE |a_ii|` or not finite).
 fn negative_pivots(a: &CsrMatrix, factor: DirectFactor) -> Option<usize> {
     let diag = a.diag();
     let passes = |order: &[usize], pivots: &[f64]| {
@@ -2634,6 +2799,22 @@ fn negative_pivots(a: &CsrMatrix, factor: DirectFactor) -> Option<usize> {
     };
     let ldlt = SkylineLdlt::factor_with(a, &options).ok()?;
     passes(ldlt.order(), ldlt.pivots()).then(|| ldlt.inertia().0)
+}
+
+/// The period `m` of the periodic update of modified Newton (ADR 1100 D2; Felippa, NFEM sec. 23.5, strategy 1): the
+/// factor is made again at the latest `m` iterates after the last one.
+pub const MODIFIED_NEWTON_PERIOD: usize = 6;
+
+/// The subperiod `m'` of the residual monitoring of modified Newton (ADR 1100 D2; Felippa, NFEM sec. 23.5, strategy 2): the
+/// factor is made again when the residuals of the last `m'` iterates did not decrease steadily.
+pub const MODIFIED_NEWTON_SUBPERIOD: usize = 3;
+
+/// ADR 1100 D2: whether iterate `k` makes a new factor, the last one made at iterate `j0`, from the residuals `r` of the
+/// attempt (`r[k]` the newest): `k - j0 >= m`, or `k - j0 >= m'` and `r[k - m'], ..., r[k]` not strictly decreasing.
+fn renew_factor(r: &[f64], k: usize, j0: usize) -> bool {
+    let age = k - j0;
+    age >= MODIFIED_NEWTON_PERIOD
+        || (age >= MODIFIED_NEWTON_SUBPERIOD && !r[k - MODIFIED_NEWTON_SUBPERIOD..=k].windows(2).all(|w| w[1] < w[0]))
 }
 
 /// The most halvings of the backtracked predictor (ADR 0694 D3).
@@ -3025,6 +3206,7 @@ pub fn solve_with(
                         step_lengths: a.step_lengths,
                         inertia,
                         retried,
+                        factored: a.factored,
                     });
                     if let Some(hook) = step_control.as_mut() {
                         hook.converged(records.last().expect("just pushed"));

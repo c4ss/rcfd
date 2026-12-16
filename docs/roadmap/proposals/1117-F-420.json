@@ -1,0 +1,8 @@
+{
+  "form": 1,
+  "adr": "1117",
+  "item": "F-420",
+  "base": "ed79c1f70e05d69b192ec6e3ed79a00903efbb80",
+  "status": "done",
+  "note": "ADR 1117, 2026-12-16, done: check E2 of ADR 0473 (the twisted strip as Shell3, Campbell table against Hex20, four tracks, four speeds, limit 4e-2) is met with the opt-in ANDES membrane of ADR 0466, 2.98e-3 with no loss and lowest MAC 0.9997, in the full gate run unamended (the existing test f1_andes_shell3_twisted_strip_campbell; the mutation that forces the CST membrane is caught at 4.41e-2); the default CST strip keeps its record e2_twisted_strip_shell3_known_miss at 4.05e-2, and every clause of the acceptance was met in ADR 0473."
+}

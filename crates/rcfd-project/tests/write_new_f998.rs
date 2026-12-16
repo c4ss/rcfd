@@ -3,7 +3,9 @@
 //! temp file left; W3: an existing file is refused and left unchanged. ADR 0835 (F-998): the plain write is
 //! `atomic::write_new_case`, for new case files only (`write_new` is origin/main's again), and W1 to W3 check it.
 use rcfd_project::{atomic, ProjectError};
-use std::path::{Path, PathBuf};
+#[cfg(windows)]
+use std::path::Path;
+use std::path::PathBuf;
 
 fn dir(tag: &str) -> PathBuf {
     let d = std::env::temp_dir().join(format!("rcfd-f998-write-new-{tag}-{}", std::process::id()));
@@ -95,18 +97,31 @@ fn w1_readers_never_see_a_partial_new_file() {
     assert!(c.sharing >= 5, "W1: the readers did not meet the write: {c:?}");
 }
 
-/// ADR 0834 N3: a plain write without share mode 0 is read partially.
+/// ADR 0834 N3: a plain write without share mode 0 is read partially. ADR 1113: in sequence, not raced against readers
+/// (the race missed when the write ended first): the writer writes half of 8 MiB, the file is read, the writer finishes.
 #[cfg(windows)]
 #[test]
 fn n3_negative_control_a_shared_plain_write_is_read_partially() {
-    fn naive(p: &Path, b: &[u8]) -> std::io::Result<()> {
-        use std::io::Write;
-        let mut f = std::fs::OpenOptions::new().write(true).create_new(true).open(p)?;
-        f.write_all(b)?;
-        f.sync_all()
-    }
-    let c = readers::hammer("n3", naive);
-    assert!(c.partial >= 1, "N3: no partial read: {c:?}");
+    use std::io::Write;
+    let d = dir("n3");
+    let p = d.join("f-0.bin");
+    let bytes = pattern(8 << 20);
+    let mut f = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&p)
+        .unwrap();
+    f.write_all(&bytes[..bytes.len() / 2]).unwrap();
+    let read = std::fs::read(&p);
+    f.write_all(&bytes[bytes.len() / 2..]).unwrap();
+    f.sync_all().unwrap();
+    drop(f);
+    let full = std::fs::read(&p).is_ok_and(|b| b == bytes);
+    let _ = std::fs::remove_dir_all(&d);
+    let partial = matches!(&read, Ok(b) if *b != bytes);
+    let n = read.as_ref().map(Vec::len);
+    eprintln!("n3: bytes read during the write {n:?}; partial {partial}; full after the write {full}");
+    assert!(partial && full, "N3: no partial read: {n:?}, full after {full}");
 }
 
 /// ADR 0834 W2: the bytes written equal; no temp file left.

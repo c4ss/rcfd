@@ -1,3 +1,7 @@
+# Tests that run only on a schedule (scripts/gate_test.py --schedule-only, ADR 1138, F-1189). A test named here is left out of
+# the daily and the dispatched full gate and runs weekly in .github/workflows/gate-weekly.yml. A row is added only on the
+# maintainer's word for that test (ADR 1137, answer 1), quoted with its date in `approved`. binary is the stem of the test
+# binary as in times.tsv; crate is the package that builds it. A row that names no test of the run ends the run.
 crate	binary	test	reason	adr	approved
 rcfd-fv	pressure_interp_f246	m3_w_levels_16_32	printed record of ADR 0193 M3: no assertion on a result (V0 convergence is not asserted on W)	1139	the maintainer, 2026-12-16 (ADR 1137, answer 2): the printed records and diagnoses that assert nothing go to that tier
 rcfd-fv	pressure_interp_f246	m3_k_levels_16_32	printed record of ADR 0193 M3: asserts only that V0 converged at n = 16 and 32	1139	the maintainer, 2026-12-16 (ADR 1137, answer 2): the printed records and diagnoses that assert nothing go to that tier
