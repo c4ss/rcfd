@@ -86,7 +86,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0230](0230-f323-registration-droplet-feedback-and-exchange-record.md) | F-323 registration: the mass, heat and momentum of evaporating and breaking parcels in the exchange record | REGISTERED | 2026-11-12 | 1 | F-323 | done |
 | [0348](0348-f326-registration-droplet-feedback-in-the-transient-two-way-path.md) | F-326 registration: droplet feedback in the transient two-way path (the vapour species, the momentum and the heat of evaporating and breaking parcels given to the carrier of a case) | REGISTERED | 2026-11-12 | 1 | F-326 | done |
 
-## Moving meshes, rotors and coupling (92)
+## Moving meshes, rotors and coupling (93)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -178,6 +178,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1048](1048-f1147-registration-planar-pair-in-the-mesh-tools.md) | F-1147 registration: the mesh preview, refine, case facts and feature catalogue know the planar pair | REGISTERED | 2026-12-05 | 1 | F-1147 | done |
 | [1050](1050-f1147-registration-adr-1048-checks-run-again-unamended.md) | F-1147 registration: ADR 1048's checks run again, unamended | REGISTERED | 2026-12-05 | 1 | F-1147 | done |
 | [1106](1106-f126-registration-public-compressor-case-nasa-lscc.md) | F-126 registration: the public compressor case of the acceptance, the NASA Low-Speed Centrifugal Compressor | REGISTERED | 2026-12-16 | 2 | F-126 | partial |
+| [1108](1108-f126-registration-compressible-mixed-out-state-rothalpy-and-downstream-velocity.md) | F-126 registration: the mixing plane's compressible mixed-out state, rothalpy and downstream-velocity constraint | REGISTERED | 2026-12-16 | 2 | F-126 | partial |
 | [1112](1112-f138-registration-harmonic-balance-operators-and-phase-shift.md) | F-138 registration: harmonic balance operators, the phase shift between passages and a Fourier phase-lag store, on a model problem | REGISTERED | 2026-12-16 | 1 | F-138 | partial |
 | [1120](1120-f1051-registration-mode-shapes-to-wall.md) | F-1051 registration: mode shapes of a solid-case result mapped to a named CFD wall on a non-matching mesh | REGISTERED | 2026-12-16 | 1 | F-1051 | partial |
 | [1122](1122-f250-registration-sliding-known-misses-two-correctors-and-the-static-wall.md) | F-250 registration: the three known misses of the sliding interface (two correctors, the static wall) | REGISTERED | 2026-12-16 | 2 | F-250 | partial |
@@ -827,7 +828,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 |---|---|---|---|---|---|---|
 | [0730](0730-f826-f830-proposal-ui-metadata-in-the-case-schema-and-help-from-the-engine.md) | F-826 and F-830 proposal: UI metadata in the case schema, and help and an error catalogue from the engine | ACCEPTED | 2026-11-17 | 0 | F-830 | partial |
 
-## Quality, docs and validation (84)
+## Quality, docs and validation (89)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -911,10 +912,15 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1101](1101-f1163-registration-push-main-runs-the-crate-and-dependents-of-a-named-page.md) | F-1163 registration: push_main runs the integration tests of a crate whose src/ names a changed docs page, and of its dependents | REGISTERED | 2026-12-16 | 1 | F-1163 | partial |
 | [1102](1102-f736-registration-first-github-runs-of-the-daily-gate.md) | F-736 registration: first GitHub runs of the daily gate (ADR 0653 checks on the runner) | REGISTERED | 2026-12-16 | 4 | F-736 | partial |
 | [1103](1103-f764-registration-the-first-real-run-of-the-feature-gated-gate-step.md) | F-764 registration: the first real run of the feature-gated gate step | REGISTERED | 2026-12-16 | 2 | F-764 | partial |
+| [1110](1110-f125-registration-open-data-for-naca0012-pipe-friction-step-and-tube.md) | F-125 registration: open data for NACA 0012, pipe friction, the backward-facing step and the tube | REGISTERED | 2026-12-16 | 1 | F-125 | partial |
+| [1119](1119-f971-registration-a-published-rotating-cantilever-reproduced-by-the-solid-solver.md) | F-971 registration: a published rotating cantilever (Banerjee and Kennedy 2014, Table 1) read, recorded and reproduced by the solid solver at rest and at speed | REGISTERED | 2026-12-16 | 2 | F-971 | partial |
 | [1133](1133-f1186-registration-the-selector-script-and-its-replay-over-mains-history.md) | F-1186 registration: the selector script, its replay over main's history and its one call in push_main's plan | REGISTERED | 2026-12-16 | 1 | F-1186 | partial |
 | [1136](1136-f1187-registration-a-finished-gates-line-and-its-escapes-reach-the-ledger.md) | F-1187 registration: a finished gate's line and its escapes reach the ledger | REGISTERED | 2026-12-16 | 2 | F-1187 | partial |
 | [1138](1138-f1189-registration-a-schedule-only-tier-and-the-split-from-current-times.md) | F-1189 registration: a schedule-only tier and the split from current times | REGISTERED | 2026-12-16 | 1 | F-1189 | partial |
 | [1142](1142-f1191-registration-why-three-flow-results-differ-on-linux.md) | F-1191 registration: why three flow results differ on Linux | REGISTERED | 2026-12-16 | 1 | F-1191 | partial |
+| [1143](1143-f1191-registration-linux-classes-and-three-flips.md) | F-1191 registration: the classes of the Linux gate's failures, and why three outcomes flip | REGISTERED | 2026-12-16 | 2 | F-1191 | partial |
+| [1145](1145-f1198-registration-the-process-report-reads-a-registrations-table.md) | F-1198 registration: the process report reads a registration's table of checks (pipes in code spans, abbreviated kinds, kinds given by an amendment) | REGISTERED | 2026-12-16 | 2 | F-1198 | done |
+| [1149](1149-f1184-registration-push-main-built-group-only-for-built-in-pages.md) | F-1184 registration: push_main's built group only for a docs page built in by include_str! or include_bytes! | REGISTERED | 2026-12-16 | 1 | F-1184 | done |
 
 ## Records with no item in the file name (272)
 

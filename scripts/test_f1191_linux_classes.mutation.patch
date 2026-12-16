@@ -1,0 +1,14 @@
+# expect-fail: python -m unittest scripts/test_f1191_linux_classes.py
+diff --git a/scripts/f1191_linux_classes.py b/scripts/f1191_linux_classes.py
+index ea8a11514..886c63219 100644
+--- a/scripts/f1191_linux_classes.py
++++ b/scripts/f1191_linux_classes.py
+@@ -30,6 +30,8 @@ def classify(test, message, source_line, stdout):
+     """(class, kind, rule) of one failed test by the ordered rules of ADR 1143 A."""
+     if re.search(r"regenerat", test):
+         return "regenerated file", "", 1
++    if HASH.search(test) or HASH.search(message) or HASH.search(stdout):
++        return "recorded hash differs", "", 5
+     if BYTES_NAME.search(test) or "digests differ" in message:
+         return "output bytes", "", 2
+     if "by more than" in message or (

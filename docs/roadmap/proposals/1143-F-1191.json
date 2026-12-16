@@ -1,0 +1,23 @@
+{
+  "form": 1,
+  "adr": "1143",
+  "item": "F-1191",
+  "base": "aa02d0922693083955082d17e06948f0acf346e3",
+  "status": "partial",
+  "note": "ADR 1143, 2026-12-16, partial: run 49811006578's 122 Linux failures classed by a committed script (104 hash, 10 output bytes, 1 regenerated, 6 beyond tolerance, 1 other), and f726 NC1, f844 RB0 and hg7 NCB shown to be records of rounding by runs 49854334662 (Linux) and Windows of one commit (one-ulp inputs flip them on both platforms); A5 missed (a Linux value in a helper is not seen by the stale rule).",
+  "gap": "Missing: c2 for the three flow results (f884 FT-G, FT-T, f885 SR; the other brief of the first part); c3: the Linux list the maintainer approves row by row (115 rows proposed in ADR 1143) and a Linux gate failing nothing outside it, with the Windows failed set, records and baseline_hashes unchanged. Open: whether NC1, RB0/NCB and f1144 D1 are listed or restated (ADR 1143 Q1 to Q3).",
+  "follow_ups": [
+    {
+      "key": "rounding-decided-outcomes-restated",
+      "title": "The records decided by rounding restated: f726 NC1's line and the BT failure of F-844 RB0 and F-739 NCB on DB4",
+      "deps": ["F-1191"],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. With the maintainer's word on editing the three existing tests (rule 2), f726_cgrid_staggered NC1 asserts the refusal of construction H on the reference without the line number, and the BT rows of si_eas_local_update_f844 (RB0) and si_eas_hg7 (NCB) no longer assert an outcome that ADR 1143's one-ulp perturbations flip; each restated row holds on Windows and on a dispatched Linux job, and under the four perturbations of ADR 1143 on both."
+    },
+    {
+      "key": "f1144-d1-platform-neutral-paths",
+      "title": "f1144 D1 hashes the tool text with platform-neutral path separators",
+      "deps": ["F-1191"],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. With the maintainer's word on the existing test (rule 2), solid_nl_transient_f1144 D1 hashes the solid_run and solid_check text with every path separator written as '/', its record taken again on Windows under the rule the ADR registers; on a dispatched Linux job the bar_hex8 tool digest equals the Windows one (ADR 1143 B2 shows its text differs there only by separators)."
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-io --release --test datapack_f125 c2_
+diff --git a/validation-data/reference/f125_nikuradse1933_rough_pipe_tm1292.csv b/validation-data/reference/f125_nikuradse1933_rough_pipe_tm1292.csv
+index 4023fc5ac..1daaff81b 100644
+--- a/validation-data/reference/f125_nikuradse1933_rough_pipe_tm1292.csv
++++ b/validation-data/reference/f125_nikuradse1933_rough_pipe_tm1292.csv
+@@ -18,7 +18,7 @@ table,r_over_k,log_r_over_k,k_cm,d_cm,u_cm_s,nu_cm2_s,dpdx_dyn_cm3,log_re,log_10
+ 6,30.6,1.486,0.16,9.64,682,0.0090,1.120,5.863,0.657,1.72,2.961
+ 6,30.6,1.486,0.16,9.64,769,0.0090,1.430,5.916,0.659,1.71,3.014
+ 6,30.6,1.486,0.16,9.64,855,0.0090,1.720,5.962,0.650,1.76,3.054
+-6,30.6,1.486,0.16,9.64,934,0.0090,2.118,6.000,0.659,1.71,3.100
++6,30.6,1.486,0.16,9.64,943,0.0090,2.118,6.000,0.659,1.71,3.100
+ 7,15,1.176,0.16,4.82,976,0.0076,497.0,5.793,0.780,1.72,3.255
+ 7,15,1.176,0.16,4.82,1130,0.0076,652.0,5.857,0.777,1.74,3.314
+ 7,15,1.176,0.16,4.82,1342,0.0076,918.0,5.930,0.778,1.74,3.387

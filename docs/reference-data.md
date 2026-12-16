@@ -2592,6 +2592,20 @@ validation-data/f126-lscc-manifest.json` and is not kept in the repository; its 
 | Hub and casing flow path, 75 points | Table II, printed pages 23 and 24 (text layer, compared with the image) | `f126_lscc_flowpath_table2.csv` |
 | Survey at station 2 at both flows, 22 points each | Tables VII and VIII, printed pages 31 and 32 (read) | `f126_lscc_station2_tables7_8.csv` |
 
+## F-125 NACA 0012 correlations and rough-pipe friction read from open NTRS copies (ADR 1110)
+
+Recorded 2026-12-16 for ADR 1110. Both sources were fetched from NTRS that day (rights determination
+GOV_PUBLIC_USE_PERMITTED) and read from their text and from page images; nothing here is from memory. Their checksums
+and licence records are in `validation-data/manifest-f125.json`. AGARD AR-138, Armaly's reattachment lengths and the
+tube local-Nusselt table were not obtained (reasons in the same manifest).
+
+| Quantity | Source | Value and use |
+|---|---|---|
+| `beta Cl_alpha = 0.1025 + 0.00485 log10(Re/10^6)` per degree, `2 x 10^6 < Re < 2 x 10^7`, `beta = sqrt(1 - M^2)`; within +-2 % for M < 0.5 | W. J. McCroskey, NASA TM 100019 (1987; AGARD CP-429 paper 1), Eq. (1), p. 1-4, and summary point 1, p. 1-7 (read) | `f125_mccroskey1987_naca0012_correlations.csv`; against the Ladson subset (ADR 1110, C3) |
+| `Cd0 = 0.0044 + 0.018 Re^-0.15` (no trip); `Cd0 = 0.0017 + 0.91/(log10 Re)^2.58` (tripped); Group 2 band +-0.0010 | the same, Eqs. (2) and (3), p. 1-4 (read) | the same file (ADR 1110, C4 and N1) |
+| Rough-pipe friction: 24 rows (u, nu, dp/dx, log Re, log(100 lambda), 1/sqrt(lambda) - 2 log r/k, log(v* k/nu)) for r/k = 507, 252, 126, 60, 30.6, 15 | J. Nikuradse, NACA TM 1292 (1950), Tables 2 to 7, pp. 31 to 36 (read) | `f125_nikuradse1933_rough_pipe_tm1292.csv`, as printed; misprints kept: Table 2 u 835, Table 4 u 301 and 326 (ADR 1110, C2) |
+| Moody's chart | L. F. Moody, Trans. ASME 66 (1944) 671, pp. 671 and 672 (read) | no table printed; the chart rests on Colebrook's function and Nikuradse's tests |
+
 ## F-138 bending force coefficient of a vibrating flat-plate cascade, for the aerodynamic damping check (ADR 1112)
 
 Recorded 2026-12-16 for ADR 1112 (row C2, not yet run). The source was fetched that day and the values read from an image
@@ -2624,6 +2638,26 @@ Table 2d, page 28: `s/c = 1`, `xi = 45 deg`, the block `lambda = 1.0`.
 
 Use: the published curve of the second clause of F-138's acceptance (aerodynamic damping versus interblade phase angle
 within 10 percent), registered in ADR 1112, row C2. No test reads these values yet.
+
+## F-971 A rotating cantilever: Banerjee and Kennedy (2014), Table 1 (ADR 1119)
+
+Recorded 2026-12-16 for ADR 1119. Source: J. R. Banerjee, D. Kennedy, "Dynamic stiffness method for inplane free vibration
+of rotating beams including Coriolis effects", J. Sound Vib. 333(26) (2014) 7299-7312, doi:10.1016/j.jsv.2014.08.019; the
+accepted version from City Research Online (https://openaccess.city.ac.uk/id/eprint/14355/), fetched that day (500 324
+bytes, SHA-256 `31328abf...d783c6`, script `validation-data/fetch_f971.py`) and read; page numbers are those printed on
+the pages. A benchmark solution (exact dynamic stiffness, Wittrick-Williams algorithm), not a measurement. No copy of the
+source is kept; all 35 values of Table 1 are in `validation-data/reference/f971_banerjee_kennedy_2014_table1.csv`
+(manifest dataset `f971-banerjee-kennedy-2014-rotating-beam`).
+
+| Quantity | Source | Value and use |
+|---|---|---|
+| Geometry | p. 4 and Figure 1, p. 22 (read) | uniform straight Bernoulli-Euler beam along `X`, length `L`, rotating about an axis parallel to `Z` through a hub of radius `r_h`; in-plane (lag) bending `v` in `Y`, axial `u` in `X`; Table 1 has `r_0 = r_h/L = 0`, cantilever (clamped at the hub) |
+| Material | Eq. 9, p. 6 and Eq. 42, p. 14 (read) | none stated: the results are non-dimensional in `rho A`, `EA`, `EI`; slenderness `sigma = L sqrt(EA/EI) = L/r_g` = 100 in Table 1 |
+| Model | Eq. 1, p. 5 and Eqs. 5, 6, p. 6 (read) | `T(x) = rho A Omega^2 [r_h (L - x) + (L^2 - x^2)/2]`; `EI v'''' + rho A v.. + 2 rho A Omega u. - rho A Omega^2 v - (T v')' = 0`; Case B drops the Coriolis terms (p. 14) |
+| Parameters | Eq. 42, p. 14 (read) | `eta = Omega sqrt(rho A L^2/(EA))`, `lambda_i = omega_i sqrt(rho A L^2/(EA))` |
+| Case B, `lambda_1` at `eta` = 0, 0.02, 0.05, 0.1 | Table 1, p. 20 (read) | 0.03516, 0.03622, 0.04074, 0.05049; times `sigma` = 100 the bending frequency `omega L^2 sqrt(rho A/(EI))` at `Omega L^2 sqrt(rho A/(EI))` = 0, 2, 5, 10 (ADR 1119 D1); compared within 5e-4 of that product (half a unit of the fifth decimal) by `si_rotating_published_beam_f971` |
+| Case B, `lambda_2` at the same `eta` | Table 1, p. 20 (read) | 0.22035, 0.22526, 0.24950, 0.32120; the same use |
+| Precision | Table 2, p. 21 (read) | five printed decimals; Case A equals an independent method (the paper's ref. 16) in every printed digit for `sigma` = 20, 50, 100 |
 
 ## ADR 1125 (F-043): NACA 0012 references for the SST and BSL validation (McCroskey's correlations, the TMR's CFL3D SST values)
 
