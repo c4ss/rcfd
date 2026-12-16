@@ -2149,7 +2149,8 @@ pub fn case_schema() -> Schema {
                     )
                     .field(
                         "transient_coupled",
-                        Schema::boolean(false).doc("mrf: also run the zone with piso, pimple (iterative time advance) and coupled (F-126, ADR 1109); no effect on simple and simplec"),
+                        Schema::boolean(false).doc("mrf: also run the zone with piso, pimple (iterative time advance) and coupled (F-126, ADR 1109); no effect on simple and simplec")
+                            .hash_omit_default(),
                     )
                     .field("acceleration", vec3([0.0; 3], "Constant acceleration [m/s^2] for type = acceleration"))
                     .field(

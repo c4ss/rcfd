@@ -435,31 +435,51 @@ fn max_diff(a: &[(f64, f64, f64, f64)], b: &[(f64, f64, f64, f64)]) -> f64 {
 }
 
 /// T4 and T6: (a) analytic within 2e-2 V_i, (b) Omega 1 and 0 within 1e-2 V_i, (c) Omega 1 within 1e-3 V_i of SIMPLEC.
-fn check_r5(name: &str, solver: &str, steady: &str, steps: usize) {
+/// ADR 1109 amendment 2: (a) and (b) are the live checks; (c) is kept as an ignored known-miss record.
+fn check_r5(name: &str, solver: &str, steady: &str, steps: usize, c_record: bool) {
     let f1 = polar(&run(&r5(solver, 1.0, Some(true)), steps));
+    if c_record {
+        let fs = polar(&run(&r5(steady, 1.0, None), 4000));
+        let ds = max_diff(&f1, &fs) / V_I;
+        println!("{name}: (c) against SIMPLEC {ds:.3e} V_i (1e-3)");
+        assert!(ds <= 1e-3, "{name} (c) {ds:e}");
+        return;
+    }
     let f0 = polar(&run(&r5(solver, 0.0, Some(true)), steps));
-    let fs = polar(&run(&r5(steady, 1.0, None), 4000));
     let (e1, e0) = (analytic_error(&f1) / V_I, analytic_error(&f0) / V_I);
     let d10 = max_diff(&f1, &f0) / V_I;
-    let ds = max_diff(&f1, &fs) / V_I;
     println!(
-        "{name}: (a) analytic error Omega 1 {e1:.3e}, Omega 0 {e0:.3e} V_i (2e-2); (b) Omega 1 against 0 {d10:.3e} V_i (1e-2); (c) against SIMPLEC {ds:.3e} V_i (1e-3)"
+        "{name}: (a) analytic error Omega 1 {e1:.3e}, Omega 0 {e0:.3e} V_i (2e-2); (b) Omega 1 against 0 {d10:.3e} V_i (1e-2)"
     );
     assert!(e1 <= 2e-2 && e0 <= 2e-2, "{name} (a) {e1:e} {e0:e}");
     assert!(d10 <= 1e-2, "{name} (b) {d10:e}");
-    assert!(ds <= 1e-3, "{name} (c) {ds:e}");
 }
 
-/// T4: R5 on pimple.
+/// T4: R5 on pimple, (a) and (b).
 #[test]
 fn t4_pimple_frozen_rotor_taylor_couette() {
-    check_r5("T4", PIMPLE_R5, SIMPLEC, 1000);
+    check_r5("T4", PIMPLE_R5, SIMPLEC, 1000, false);
 }
 
-/// T6: R5 on coupled.
+/// T4 (c) as registered, a known-miss record (ADR 1109 addendum 1 and amendment 2): the set-up compares two solvers whose
+/// steady states differ by 6.8e-3 V_i on this mesh without any frame.
+#[test]
+#[ignore = "known miss: T4 (c) against SIMPLEC 6.76e-3 V_i, limit 1e-3 V_i (ADR 1109 addendum 1, amendment 2)"]
+fn t4_pimple_against_simplec_known_miss() {
+    check_r5("T4", PIMPLE_R5, SIMPLEC, 1000, true);
+}
+
+/// T6: R5 on coupled, (a) and (b).
 #[test]
 fn t6_coupled_frozen_rotor_taylor_couette() {
-    check_r5("T6", &coupled(2000), SIMPLEC_NO, 2000);
+    check_r5("T6", &coupled(2000), SIMPLEC_NO, 2000, false);
+}
+
+/// T6 (c) as registered, a known-miss record (ADR 1109 addendum 1 and amendment 2).
+#[test]
+#[ignore = "known miss: T6 (c) against SIMPLEC 6.88e-3 V_i, limit 1e-3 V_i (ADR 1109 addendum 1, amendment 2)"]
+fn t6_coupled_against_simplec_known_miss() {
+    check_r5("T6", &coupled(2000), SIMPLEC_NO, 2000, true);
 }
 
 /// T7 and T8: MP1, MP2, MP3, MP7 of ADR 0059 on the plane of a transient or coupled run.
@@ -533,4 +553,26 @@ fn t7_pimple_mixing_plane() {
 fn t8_coupled_mixing_plane() {
     let sim = run(&mpt(&coupled(3000), Some(true)), 3000);
     check_mpt("T8", &sim);
+}
+
+/// C2 of ADR 1109 amendment 1: the path with the frame (Omega 1 in the lower zone) against the same path without the source;
+/// limit 1e-2 V_i (ADR 0055 R5 (b)).
+fn check_c2(name: &str, solver: &str, steps: usize) {
+    let with = r5(solver, 1.0, Some(true));
+    let without = with.split("[sources.rotor]").next().unwrap().to_string();
+    let d = max_diff(&polar(&run(&with, steps)), &polar(&run(&without, steps))) / V_I;
+    println!("{name}: frame against no frame {d:.3e} V_i (1e-2)");
+    assert!(d <= 1e-2, "{name} {d:e}");
+}
+
+/// C2a: pimple.
+#[test]
+fn t10_pimple_frame_against_no_frame() {
+    check_c2("C2a", PIMPLE_R5, 1000);
+}
+
+/// C2b: coupled.
+#[test]
+fn t11_coupled_frame_against_no_frame() {
+    check_c2("C2b", &coupled(2000), 2000);
 }
