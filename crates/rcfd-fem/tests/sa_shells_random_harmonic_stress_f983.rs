@@ -162,11 +162,8 @@ fn strip(kind: ElementKind, n: usize, expansion: f64) -> SolidModel {
     mesh.add_node_set("root", (0..=w).map(|j| id(0, j)).collect()).unwrap();
     mesh.add_node_set("tip", (0..=w).map(|j| id(n, j)).collect()).unwrap();
     let mut m = SolidModel::new(mesh);
-    m.add_material(
-        "all",
-        Material::isotropic_elastic(SE, 0.0, SRHO, expansion).unwrap(),
-    )
-    .unwrap();
+    m.add_material("all", Material::isotropic_elastic(SE, 0.0, SRHO, expansion).unwrap())
+        .unwrap();
     for c in 0..6 {
         m.add_constraint(Constraint::displacement("root", c, 0.0)).unwrap();
     }
@@ -241,7 +238,10 @@ fn r1_r2_r4_nc1_one_mode_of_the_strip_under_a_flat_spectrum() {
     let wc = s_omega1();
     let m0_continuum = wc / (2.0 * PI) * phi_l2.powi(2) * I0 / wc.powi(4);
     let i0_nc = i0_of(0.025);
-    println!("NC1 I_0(10) at zeta 0.025: {i0_nc:.15e}; at 0.02 by the same rule {:.15e}", i0_of(ZETA));
+    println!(
+        "NC1 I_0(10) at zeta 0.025: {i0_nc:.15e}; at 0.02 by the same rule {:.15e}",
+        i0_of(ZETA)
+    );
     for kind in KINDS {
         let m = strip(kind, 32, 0.0);
         let b = basis(&m, 1);
@@ -273,7 +273,11 @@ fn r1_r2_r4_nc1_one_mode_of_the_strip_under_a_flat_spectrum() {
             1e-3,
         );
         let nc1 = f1 * a * a * i0_nc / (lambda * lambda);
-        c.above(&format!("NC1 {kind:?} K1 at zeta 0.025 against m0"), (m0 / nc1 - 1.0).abs(), 0.1);
+        c.above(
+            &format!("NC1 {kind:?} K1 at zeta 0.025 against m0"),
+            (m0 / nc1 - 1.0).abs(),
+            0.1,
+        );
         let s = rs.response(&m, &exc, &RandomRequest::new(vec![e]).stress(true));
         c.holds(
             &format!("R4 {kind:?} stress request refused"),
@@ -385,7 +389,12 @@ fn minus(a: &[(usize, ShellStresses)], z: &[(usize, ShellStresses)]) -> Vec<(usi
         .collect()
 }
 
-fn combine(a: &[(usize, ShellStresses)], b: &[(usize, ShellStresses)], ca: f64, cb: f64) -> Vec<(usize, ShellStresses)> {
+fn combine(
+    a: &[(usize, ShellStresses)],
+    b: &[(usize, ShellStresses)],
+    ca: f64,
+    cb: f64,
+) -> Vec<(usize, ShellStresses)> {
     a.iter()
         .zip(b)
         .map(|((e, s), (_, t))| {
@@ -435,11 +444,19 @@ fn h1_h2_h3_nc2_harmonic_resultants_of_the_strip() {
         for (part, got, v) in [("re", &st.re, &x.re), ("im", &st.im, &x.im)] {
             let reference = minus(&shell::stresses(&mt, v).unwrap(), &zero);
             let (rel, same) = stress_rel(got, &reference);
-            c.at_most(&format!("H2 {kind:?} {part} against the thermal difference"), rel, 1e-12);
+            c.at_most(
+                &format!("H2 {kind:?} {part} against the thermal difference"),
+                rel,
+                1e-12,
+            );
             c.holds(&format!("H2 {kind:?} {part} elements and axes"), same, "");
         }
         let n0 = zero.iter().fold(0.0f64, |a, (_, z)| a.max(z.membrane[0].abs()));
-        c.above(&format!("NC2 {kind:?} largest abs(N_xx) of the zero displacement"), n0, 1.2e5);
+        c.above(
+            &format!("NC2 {kind:?} largest abs(N_xx) of the zero displacement"),
+            n0,
+            1.2e5,
+        );
         // H3: the resultant at a time
         for theta in [PI / 6.0, PI / 2.0, 2.0 * PI / 3.0, 1.25 * PI] {
             let (cs, sn) = (theta.cos(), theta.sin());
