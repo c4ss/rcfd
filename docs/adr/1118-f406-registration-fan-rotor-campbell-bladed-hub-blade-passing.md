@@ -208,3 +208,10 @@ acceptance); a bladed hub meshed conformingly (the root is tied, D3); the second
    (estimate 0.25 percent) or as `|X(omega/10)| / X_0` against the modal amplification `sum_r s_r / (1 - 0.01 lambda_1 /
    lambda_r)` within 1e-3; (b) leave the clause as written and F-406 partial. Recommendation: (a), the second form, which
    checks the same superposition without a physical bias. Not taken here: it changes the acceptance (rule 6).
+
+## Amendment 1 (2026-12-16): the gate run takes four shards, written before the run
+
+The GATE row names `-f shards=8`, from the lead's message of 2026-12-16 on the maintainer's instruction of that day. The lead
+withdrew that message the same day on the maintainer's later word ("keep four shards for the pending runs"). The registered
+run is therefore dispatched as the brief says: `gh workflow run gate.yml --ref gate/f406-fan-rotor-campbell -f os=windows-latest
+-f shards=4`. Nothing else in the GATE row or any other row changes. No gate run had been dispatched when this was written.
