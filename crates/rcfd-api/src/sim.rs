@@ -796,7 +796,8 @@ fn build_untransformed_mesh(case: &Case) -> std::result::Result<Mesh, Vec<Diagno
             mesh
         };
         // F-1029 (ADR 1021 D4): the pairs of `mesh.periodic_pairs`, after the scale; without the table the mesh as read
-        return crate::periodic_pairs::apply(case, mesh);
+        // F-1030 (ADR 1111 D3): then the joins of `mesh.interfaces`; without the table the mesh unchanged
+        return crate::periodic_pairs::apply(case, mesh).and_then(|m| crate::mesh_interfaces::apply(case, m));
     }
     let (nx, ny) = (get_i(case, "mesh.nx") as usize, get_i(case, "mesh.ny") as usize);
     let (lx, ly, depth) = (
