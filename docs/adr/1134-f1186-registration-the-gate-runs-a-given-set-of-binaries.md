@@ -1,0 +1,272 @@
+# ADR 1134: F-1186 registration: the gate runs a given set of test binaries (gate_test.py --only-file, gate.yml inputs only and select_base)
+
+Status: **REGISTERED 2026-12-16, written before any code of F-1186 and before any run of its checks.** What was done
+before this text: reading (below); `cargo metadata --no-deps` saved in the scratch folder as `meta.json` (no build); the
+`gate-windows-latest-*` artifacts of the base run 49646095945 downloaded to the scratch folder `base/` and read by short
+scripts (counts, times, executable names). No code is written in the worktree and no check of this registration was run.
+Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
+`docs/adr/briefs/f1186-gate-selection-input.md` ([the brief](briefs/f1186-gate-selection-input.md)) and follows
+`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f1186-gate-selection-input`,
+at the brief's commit 3fd054ea0, the base B of every comparison of files below. Scratch folder
+`E:/projects/cfd/w49i-work/f1186-gate-selection-input-scratch` (S below).
+
+Size (agent): done; 0; 0; 1; 95000
+
+## The item and this part
+
+F-1186's acceptance (read from `docs/roadmap.json` by a script) asks, among other clauses, that "gate.yml takes it as a
+dispatch input; with no input the gate runs everything and the scheduled gate is unchanged". This registration covers
+the part the brief gives this branch, clause by clause:
+
+- **p1** `python scripts/gate_test.py --only-file PATH` runs only the binaries listed one per line in PATH
+  (`crate/binary`), still sharded, and a name it does not find is an error (interface ii of the brief).
+- **p2** `gate.yml` takes two more dispatch inputs, `select_base` (the gate runs the selector for select_base..its head
+  and runs that set) and `only` (a list of `crate/binary`); GitHub's limit on a dispatch input is stated with what happens
+  above it (interface iii).
+- **p3** A selected run does not count as a full gate anywhere: it does not move the last green gate, does not open or
+  close gate-failure issues, does not write the times a later full run balances its shards by, and its name and summary
+  say that it is selected and how many binaries of how many.
+- **p4** With neither input, and on the schedule, the workflow's behaviour is unchanged, shown by the rendered plan of a
+  full run before and after (the list and order of commands per shard), not by running one.
+- **p5** Whether fewer shards are used for a small set, and whether the build can skip crates no selected binary needs,
+  are measured and registered.
+- **p6** A fault of the selector selects everything; until `scripts/select_tests.py` exists (branch
+  f1186-test-selector), `select_base` is tested against a stand-in script of interface (i).
+- **p7** One dispatched selected run of a few fast binaries on `gate/f1186-gate-selection-input` shows that the inputs
+  work on the hosted runners; it opens no issue.
+
+The selector itself, its call in `push_main.py`, and the replay are other branches' parts; F-1186 is done only when its
+whole acceptance is met.
+
+## What was read
+
+`AGENTS.md`, the rules (version 6) and the brief, each in full, before any other work. In full: the scoping record
+[ADR 1132](1132-running-only-the-tests-a-change-affects-scoping-record.md), `scripts/gate_test.py` (456 lines),
+`.github/workflows/gate.yml` (310 lines), `scripts/test_gate_test.py`, `scripts/test_gate_hooks_f761.py`; of
+`scripts/test_gate_shards.py` the class `H3Workflow` (lines 112 to 158); of `scripts/test_gate_limits_f849.py` the class
+`Workflow` and the head of `EndToEnd` (lines 372 to 460); the `# expect-fail:` line of
+`scripts/test_gate_limits_f849.mutation.patch`; of `scripts/process_report.py` the registration lint `sec_r`; the head
+and the table of checks of ADR 1101 (the form). The F-1186 entry of `docs/roadmap.json` by a script. `git grep` of the
+users of `gate_test` and of the gate's artifact names in `scripts/` and `.github/`. Bytes read: about 95 000.
+
+Sources outside the repository, opened and read in this conversation (neither is a vendor's documentation of an
+algorithm; both state the platform's own limits and rules):
+
+- GitHub Docs, "Workflow syntax for GitHub Actions"
+  (https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax), section
+  `on.workflow_dispatch.inputs`, the note: "The maximum number of top-level properties for `inputs` is 25." and "The
+  maximum payload for `inputs` is 65,535 characters." No separate limit of one string input is stated. Section `run-name`:
+  "If `run-name` is omitted or is only whitespace, then the run name is set to event-specific information for the
+  workflow run."
+- The Cargo Book, "Features", section "Feature resolver version 2"
+  (https://doc.rust-lang.org/cargo/reference/features.html): "Dev-dependencies do not activate features unless building a
+  Cargo target that needs them (like tests or examples)", and under "Resolver version 2 command-line flags" the features
+  flags apply to "any of the packages selected on the command-line with `-p` and `--workspace` flags".
+
+What the reading and the scratch measurements show, before any code:
+
+1. **Existing tests fix much of gate.yml's text.** `test_gate_shards.H3Workflow`: the four jobs `complete`, `decide`,
+   `gate`, `issues` and no other; 12 steps in `gate`; the gate job's name starts with
+   `full gate, ${{ inputs.os || 'windows-latest' }}${{ needs.decide.outputs.n != '1' && ` and ends with `|| '' }}`; the
+   artifact names `gate-…` and `gate-attribution-…` are fixed. `test_gate_hooks_f761.Workflow` fixes the step order and
+   that the tests step names no `features`; `test_gate_limits_f849.Workflow` that the one gate_test command of the tests
+   step holds `--limits scripts/gate_limits.tsv` and `"${args[@]}"`. PyYAML 6.0.3 is installed here, so the YAML
+   assertions run. These tests are not edited, so: no new job, no new step in `gate`, the job name keeps its prefix and
+   gains a suffix that ends with `|| '' }}`, and the artifact names stay. The selected run is told apart by a marker file
+   in its artifact and by its job names, not by other artifact names.
+2. **What reads a gate as "the last full gate".** In this repository only `decide`: the last green Windows gate on main
+   (runs of `gate.yml` on main with status success that have a successful job whose name starts with
+   `full gate, windows-latest`), and the run whose `times.tsv` the shards split by (the newest completed run on main with
+   a `gate-$OS-*` artifact holding a non-empty `times.tsv`). The only job that writes issues is `issues`
+   (`gate_attribute.py issues`); the gate job has no `issues: write`.
+3. **Run titles.** `gh run list --workflow gate.yml` shows the display title `Full gate` (the workflow's name) for the
+   dispatches; the base run, a schedule, also has `Full gate`. A `run-name` that gives `Full gate` without inputs keeps
+   the title.
+4. **Binary names and the total.** `cargo metadata --no-deps` at B: 19 packages; test-enabled targets: 1350 `test`, 18
+   `lib`, 4 `bin` (5 examples have `test` false; one example has `required-features`), 1372 in all, which is the base
+   run's "1372 test binaries" in each shard's progress log. Two packages have a lib and a bin of the same stem
+   (`rcfd-runner/rcfd_runner`, `rcfd-mcp/rcfd_mcp`); `crate/binary` names both. `edit_lock_f755` (rcfd-project) has no
+   `required-features`: it is built in the workspace build with no test (its tests need `test-hooks`) and run with the
+   feature by the hooks step.
+5. **The dispatch input's limit.** The 1370 distinct names of all test binaries joined by spaces are 38 662 characters,
+   below the payload limit of 65 535; seven inputs are below 25. A valid `only` list therefore fits at B.
+6. **Base run 49646095945** (schedule, c7260ba40, four shards): build 0:23:46, 0:27:42, 0:27:24, 0:38:25 per shard; 6852
+   tests split; 38 135 recorded test seconds (10.59 h). `Cargo.lock`, every `Cargo.toml`, the toolchain files and
+   `crates/rcfd-core`, `crates/rcfd-project`, `crates/rcfd-runner` are unchanged between c7260ba40 and B
+   (`git diff --stat` empty), so executable names (cargo's metadata hash) of these crates are comparable. Its executables:
+   `rcfd_core-c9f539a2accff232`, `tabular-562b35fb5b7aedf0`, `rcfd_runner-1a3d1b690941e041` (lib),
+   `rcfd_runner-be35b028944d5567` (bin), `edit_lock_f755-f8660c3914a9979a`; recorded tests: rcfd_core 52 (0.52 s),
+   tabular 12 (0.13 s), rcfd_runner 37 (5.65 s), edit_lock_f755 0 in the workspace step and 7 in the hooks step; none
+   failed.
+
+## Design
+
+**D1 `gate_test.py --only-file PATH`** (opt-in; without it every line of the script runs as at B).
+- PATH holds one `crate/binary` per line; empty lines and lines starting with `#` are skipped. `crate` is the package
+  name of `cargo metadata`, `binary` the stem gate_test writes in its TSV's binary column (the executable's name before
+  its hash: the target's name with `-` as `_`). A line not of the form `^[A-Za-z0-9_-]+/[A-Za-z0-9_]+$` is an error.
+- `--only-file` with cargo selection arguments after it is an error: the selection is the workspace.
+- First `cargo metadata --no-deps --format-version 1 --locked`: the test-enabled targets of the workspace members (M of
+  them). Every name must match at least one (a lib and a bin of one stem both match); names that match none end the run
+  with a message naming each, before any build.
+- The build is `cargo test --workspace --release --no-fail-fast --no-run --message-format=json-render-diagnostics` with
+  target filters: `--lib` if a selected target is a library, then `--bin N`, `--test N`, `--example N`, `--bench N` for
+  each selected target of that kind, sorted. The package selection stays `--workspace`, so by the Cargo Book's rule above
+  the features are resolved for the same packages as in the full build and dev-dependencies are active as in any test
+  build; the units, and so the executable names, should be those of the full build. This is checked (G15, H6), not
+  assumed. `--lib` builds the library tests of every member; only the selected ones are kept.
+- After the build, only the binaries whose (package, stem) is selected are kept; a selected target that the build did not
+  produce is an error. Listing, ordering, sharding (`--shard`), limits and the TSV work on the kept binaries as on all.
+- A line `gate_test: selected k of M test binaries (n names from PATH)` goes to stdout and stderr (k kept executables, M
+  of D1's metadata count). An empty list builds nothing, prints the line with k = 0 and exits 0.
+- `--only-file` implies `--no-doc`: doc-tests are not binaries of the list.
+
+**D2 `gate_test.py --resolve-selection`** (for `decide`; it starts no cargo). Arguments `--only TEXT`, `--select-base
+REV`, `--head REV`, `--selector PATH` (default `scripts/select_tests.py`, run with the same Python). It prints three lines
+`mode=…`, `only=…`, `selection=…` for `$GITHUB_OUTPUT`:
+- neither input (both empty after stripping): `mode=` empty, the full run;
+- both: an error (exit 2), so `decide` fails and nothing runs;
+- `only`: names split on spaces, commas and newlines, checked by D1's form, duplicates dropped in order; `mode=list`,
+  `selection=<n> names from input only`;
+- `select_base` (checked against `^[0-9A-Za-z._/~^-]+$`): the selector is run as `--base REV --head HEAD` with a limit
+  of 600 s. Output exactly `ALL`: `mode=all`, `selection=ALL from select_tests.py over REV..HEAD`. Names only, each of
+  D1's form: `mode=list`, `selection=<n> names from select_tests.py over REV..HEAD`; none: the same with n = 0. Any fault
+  (the script is missing, it fails to start, a non-zero exit, the time limit, a line of another form, `ALL` beside names):
+  `mode=all`, `selection=ALL (selector fault: <reason>)`. The reason is cut to one line of at most 200 characters.
+
+**D3 `gate.yml`.**
+- Inputs `only` and `select_base`: type string, default empty, with descriptions; the payload limit (65 535 characters,
+  25 inputs) is stated in the description of `only`. Above it GitHub refuses the dispatch and the workflow never starts;
+  a longer set is given by `select_base`, whose selection is made inside the run and has no such limit. Seven inputs
+  in all.
+- `run-name: ${{ (inputs.only || inputs.select_base) && 'Selected gate' || 'Full gate' }}`.
+- `decide`: two new steps before the existing one, both `if: inputs.only || inputs.select_base`: a checkout with the full
+  history, and `sel`, which runs D2 with the inputs passed by `env` (never written into the script text) and appends its
+  output to `$GITHUB_OUTPUT`. New outputs `mode`, `only`, `selection` (empty when `sel` is skipped). In the existing step:
+  the last-green query also requires that the successful job's name does not contain `, selected`; the order search
+  passes over a run whose downloaded artifact holds `selected.txt`.
+- `gate` job: name suffix `${{ needs.decide.outputs.mode != '' && format(', selected: {0}', needs.decide.outputs.selection)
+  || '' }}`; job env `GATE_MODE`, `GATE_ONLY`, `GATE_SELECTION` from `decide`. Tests step: when `GATE_MODE` is set it
+  writes `gate-out/selected.txt` (the selection text, then the names); when it is `list` it writes the names one per line
+  to `$RUNNER_TEMP/only.txt` and adds `--only-file "$RUNNER_TEMP/only.txt"` to `args`. Hooks step: in `list` mode it runs
+  only when the names hold `rcfd-project/edit_lock_f755`, else prints why and exits 0. Summary: its heading says
+  `Selected gate` instead of `Full gate` when `GATE_MODE` is set, with a line `selection: …`; the `gate_test: selected k of
+  M` line is already copied by its `^gate_test:` grep.
+- `issues`: its condition gains `&& !inputs.only && !inputs.select_base`.
+- `complete`, the artifact names, the attribution and every full-run command are unchanged. A selected run's attribution
+  runs as in a full run (it re-runs failed tests; it writes no issue).
+
+**D4 Shards and build (p5).** A selected run uses the `shards` input as given (dispatch default 1); no automatic rule.
+Arithmetic from finding 6: a shard pays the build B once; a selection of a share f of the 10.59 h of test time on N shards
+takes about B + f · 10.59 h / N of wall time and N · B + f · 10.59 h of runner time. With the full build (B ≈ 24 to 38
+min) and the scoping record's median f ≈ 0.10 (64 min), one shard takes about 1.6 to 1.7 h and four take about 0.8 to
+1.0 h for three more builds; which one is wanted is the dispatcher's choice (open question 1). The build of D1 is
+narrowed to the selected targets; its time in the dispatched run is recorded beside the base's 23:46 to 38:25 as an
+observation, with no limit (the brief: no check that needs a timing).
+
+## Checks (rule 14)
+
+The new script test is `scripts/test_gate_selection_f1186.py` (run as `python -m unittest scripts/test_gate_selection_f1186.py -v`
+from the worktree's root). `OnlyFile` runs `gate_test.main()` with `subprocess.run` and `gate_test.run` replaced (a fake
+`cargo metadata` of a workspace `alpha` (lib, bin `alpha`, test `ta`), `beta` (lib, test `tb`); M = 5), so no cargo
+starts. `Resolve` writes stand-in selectors of interface (i) to a temporary folder. `Render` runs the `run:` blocks of
+gate.yml at B (`git show 3fd054ea0:.github/workflows/gate.yml`) and at the worktree with bash
+(`bash --noprofile --norc -eo pipefail`, as Actions does) in a temporary folder, `cargo`, `python`, `python3`, `gh` and
+`date` replaced by shell functions that append their arguments to a plan file (the `gh` of `decide` returns fixture runs
+and writes fixture artifacts); the rendered plan of a job is, per step in order: its name or `uses`, its `if:` text, its
+env with expressions replaced by fixed values and empty values left out, the recorded commands, the exit status and the
+text written to the step summary. `EndToEnd` (only with `GATE_TEST_E2E=1`, as the existing end-to-end tests) builds a
+two-package fixture workspace (`alpha`: lib with a feature `x`, bin `alpha`, test `ta`; `beta`: lib, test `tb`, a
+dev-dependency on `alpha` with feature `x`) with cargo in the release profile in temporary target folders.
+
+| Id | Clause | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| G1 | p1 | `OnlyFile.test_o1_the_build_asks_for_the_selected_targets_only`: names `alpha/alpha`, `beta/tb`: the calls are exactly `cargo metadata …` then `cargo test --workspace --release --no-fail-fast --no-run --message-format=json-render-diagnostics --lib --bin alpha --test tb`; no `--doc` call | equal lists | brief, interface (ii); D1 | equal | exact | code verification |
+| G2 | p1 | `OnlyFile.test_o2_an_unknown_or_malformed_name_is_an_error_before_any_build`: each of `alpha/nope`, `gamma/ta`, `alpha`, `a b/c` gives a non-zero exit or SystemExit whose message names it; the only cargo call is `metadata` | all four | brief, interface (ii) ("a name it does not find is an error") | all | exact | code verification |
+| G3 | p1 | `OnlyFile.test_o3_an_empty_list_builds_nothing`: exit 0, only the metadata call, stdout has `gate_test: selected 0 of 5 test binaries` | exact | D1 | exact | exact | code verification |
+| G4 | p1 | `OnlyFile.test_o4_a_cargo_selection_beside_the_list_is_an_error` | error | D1 | error | exact | code verification |
+| G5 | p1, p3 | `OnlyFile.test_o5_only_the_listed_binaries_run_and_the_count_is_printed`: a fake build reporting the executables of alpha lib, alpha bin, ta, beta lib, tb and fake test processes; with `alpha/alpha`, `beta/tb` the TSV rows are those of the three selected executables only, the line `gate_test: selected 3 of 5 test binaries (2 names from …)` is printed, and with `--shard 1/2` and `--shard 2/2` the two TSVs together hold each selected test once | exact | brief, interface (ii) ("still sharded"); p3 ("how many binaries of how many") | exact | exact | code verification |
+| G6 | p2 | `Resolve.test_r1_neither_input_is_the_full_run`: empty and whitespace-only inputs give `mode=` empty, `only=` empty | exact | brief, interface (iii) | exact | exact | code verification |
+| G7 | p2 | `Resolve.test_r2_the_only_list`: `"a/x, b/y\nb/y  c/z"` gives `mode=list`, `only=a/x b/y c/z`, `selection=3 names from input only`; a malformed name, a malformed select_base and both inputs at once are errors | exact | D2 | exact | exact | code verification |
+| G8 | p6 | `Resolve.test_r3_the_selector_and_its_faults`: stand-in printing two names gets argv `--base B --head H` and gives `mode=list` with them; printing `ALL` gives `mode=all`; printing nothing gives `mode=list`, `only=` empty, 0 names; exit 1, a missing script, a malformed line and `ALL` beside a name each give `mode=all` and a selection starting `ALL (selector fault:` | all seven | brief ("a fault of the selector selects everything"; interface (i)) | all | exact | code verification |
+| G9 | p4 | `Render.test_d1_the_full_plan_per_shard_is_unchanged`: the rendered plan of the gate job for a schedule (4 shards) and a dispatch without inputs (1 shard and 4 shards), every shard, at the worktree equals that at B; the job name at the worktree is B's name followed by the suffix of D3 only | equal | brief, p4 | equal | exact | unchanged default output |
+| G10 | p3, p4 | `Render.test_d2_decide_is_unchanged_without_inputs_and_skips_a_selected_artifact`: with fixture runs none of which is selected, the `decide` outputs `run`, `last_green`, `n`, `shards`, `order_run` at the worktree equal B's and `mode`, `only`, `selection` are empty; with a fixture whose newest completed run has `selected.txt` in its artifact, the worktree's `order_run` is the next run and B's is the selected one (the fixture tells them apart) | equal; next run | brief, p3 ("does not write the times a later full run balances its shards by"), p4 | equal | exact | unchanged default output |
+| G11 | p3 | `Render.test_d3_a_selected_run`: mode `list` with names `rcfd-core/tabular rcfd-project/edit_lock_f755`: the gate_test command of the tests step ends with `--only-file <file>` holding the two names one per line, `gate-out/selected.txt` is written, the hooks step runs its command; with `rcfd-core/tabular` alone it records no command and exits 0; the summary's first line starts `### Selected gate at`; mode `all`: the commands equal the full run's and `selected.txt` is written | all | brief, p3; D3 | all | exact | code verification |
+| G12 | p2, p3 | `Render.test_d4_the_text_of_the_new_parts`: inputs `only`, `select_base` are strings with default `''`; the `issues` condition holds `!inputs.only && !inputs.select_base`; the last-green query holds `(.name \| contains(", selected") \| not)`; no `${{ inputs.` inside a `run:` block of `decide`; the run-name gives `Full gate` without inputs | all | brief, p3 ("does not open or close gate-failure issues", "does not move the last green gate") | all | exact | code verification |
+| G13 | p4 | `Render.test_d5_negative_control`: B's text with one argument added to the tests step's command renders a plan that differs from B's | differs | rule 16 (a negative control) | differs | exact | code verification |
+| G14 | p1 | `EndToEnd.test_e1_only_the_listed_binaries_run` (`GATE_TEST_E2E=1`): names `alpha/ta`, `beta/beta`: the TSV holds exactly the tests of `ta` and of beta's lib, all ok; stdout has `gate_test: selected 2 of 5 test binaries` | exact | brief, interface (ii) | exact | exact | code verification |
+| G15 | p5 | `EndToEnd.test_e2_the_narrowed_build_makes_the_full_builds_executables`: the executable file names (with cargo's hash) of the selected binaries equal those of `cargo test --workspace --release --no-run` in a second empty target folder, alpha's dev-dependency feature included | equal | D1 (the Cargo Book, feature resolver 2) | equal | exact | code verification |
+| G16 | p1 | `EndToEnd.test_e3_two_shards_run_the_selection_once`: `--shard 1/2` and `--shard 2/2` with the same list: every selected test once in the two TSVs | exact | brief, interface (ii) ("still sharded") | exact | exact | code verification |
+| G17 | p4 | the existing script tests of the touched files, unchanged, in their default mode: `python -m unittest scripts/test_gate_test.py scripts/test_gate_hooks_f761.py scripts/test_gate_limits_f849.py scripts/test_gate_shards.py scripts/test_gate_attribute.py` | 0 failures, 0 errors | brief ("all of the existing ones unchanged and passing") | 0 | exact | unchanged default output |
+| H1 | p7 | the dispatched run: event `workflow_dispatch` on `gate/f1186-gate-selection-input`, display title `Selected gate`; `decide` succeeded with `selection=4 names from input only` | all | brief, p7 | all | exact | code verification |
+| H2 | p3, p7 | both shard jobs' names contain `, selected: 4 names from input only`; `issues` is skipped; `complete` succeeded | all | brief, p3 | all | exact | code verification |
+| H3 | p3 | each shard's `test.log` has `gate_test: selected 5 of 1372 test binaries`; 1372 is the metadata count at B (finding 4) and is used only if the head changes no manifest | exact | brief, p3; finding 4 | exact | exact | code verification |
+| H4 | p1, p7 | the two shards' TSVs together hold, each once, the non-ignored tests the base run recorded for the five executables (rcfd_core 52, tabular 12, rcfd_runner 37, edit_lock_f755 0), all `ok`; the met rule of the brief: no failed test that is not failed in the base run (none of these failed there) | exact | brief (step 4's rule); finding 6 | exact | exact | code verification |
+| H5 | p7 | shard 1's `test_hooks.log`: edit_lock_f755 ran with the feature, 7 passed, 0 failed (the base's 7) | exact | finding 6 | exact | exact | code verification |
+| H6 | p5 | the five executables' file names in the shards' `test.log` equal the base run's (finding 6) | equal | D1; finding 6 | equal | exact | code verification |
+| H7 | p3 | each shard's artifact holds `selected.txt`; no doc-test ran (progress log: `doc-tests skipped`) | all | D1, D3 | all | exact | code verification |
+| H8 | p3 | the last-green filter: at the dispatch, the old and the new jq filter, run by `gh api --jq` on the live list of main's successful runs, give the same commit, and `decide`'s printed last green is that commit; after the run, the new filter on this run's jobs counts 0 jobs although its shard jobs succeeded | equal; 0 | brief, p3 ("does not move the last green gate") | equal; 0 | exact | code verification |
+| H9 | p7 | no issue opened: `gh issue list --state all` filtered to issues created after the dispatch by `github-actions` is empty | 0 | brief, p7 ("Your selected run must open no issue") | 0 | exact | code verification |
+
+Observation without a limit: the build time of each shard of the dispatched run (narrowed build), beside the base's.
+
+### Mutations (rule 16)
+
+Each is applied to a scratch copy of the worktree in S, the named test run against it, the copy removed.
+
+| Id | Mutation | Must be caught by |
+|---|---|---|
+| X1 (committed) | a name that matches no target is dropped instead of being an error | G2 |
+| X2 | the built binaries are not filtered by the list | G5 |
+| X3 | `--only-file` does not imply `--no-doc` | G1 |
+| X4 | the build has no target filters | G1 |
+| X5 | a selector fault gives `mode=list` with no names instead of `mode=all` | G8 |
+| X6 | the tests step does not add `--only-file` | G11 |
+| X7 | the order search does not pass over an artifact with `selected.txt` | G10 |
+| X8 | the `issues` condition loses `!inputs.only && !inputs.select_base` | G12 |
+| X9 | the hooks step skips when the names hold edit_lock_f755 and runs when they do not | G11 |
+| X10 | the tests step writes no `selected.txt` | G11 |
+
+X1 is committed as `scripts/test_gate_selection_f1186.mutation.patch`, its first line
+`# expect-fail: python -m unittest scripts/test_gate_selection_f1186.py`.
+
+## The registered run
+
+The script tests (G1 to G17; G14 to G16 with `GATE_TEST_E2E=1`, CARGO_BUILD_JOBS=2 and their own temporary target
+folders), each run once on the final head, then one dispatched selected run, made once on the final head:
+`git push origin HEAD:refs/heads/gate/f1186-gate-selection-input`, then
+`gh workflow run gate.yml --ref gate/f1186-gate-selection-input -f os=windows-latest -f shards=2 -f only="rcfd-core/rcfd_core rcfd-core/tabular rcfd-runner/rcfd_runner rcfd-project/edit_lock_f755"`,
+waited for in the background; `open_issues` keeps its default false and `issues` is excluded by D3 in any case. When it
+is read, `git push origin --delete gate/f1186-gate-selection-input`. Two shards, so that the sharded path and `complete`
+run on a selection; the four names are fast (6.3 recorded test seconds) in three small crates (rcfd-core, rcfd-project,
+rcfd-runner, a chain), and one of them is the hooks binary.
+
+**A full gate run is not needed** and is not made: this work changes no Rust and no test of the workspace; the full
+run's commands per shard are shown unchanged by G9 and G10 against B; the hosted runners are saturated today; and the
+brief replaces the full gate of its general text with the dispatched selected run for this work.
+
+Then `python scripts/roadmap_proposals.py check --start 1191` and `python scripts/process_report.py --check`. No Rust is
+touched, so there is no fmt, clippy or `baseline_hashes` run (rule 7 asks for them for crates touched).
+
+## Decision rule
+
+Done for this part if G1 to G17 and H1 to H9 all meet their limits in the registered run with no amendment, the full
+plan is unchanged (G9, G10, G17: the defaults' bits), and X1 to X10 are each caught; partial otherwise. F-1186 itself
+stays partial until the selector, its use in push_main and the replay of its acceptance are met.
+
+## Not covered
+
+- The selector (`scripts/select_tests.py`) and its replay; `select_base` is tested against stand-ins only, and the
+  dispatched run uses `only`.
+- An automatic shard count for a selection (D4), and a selected run that stands in for a full gate (ADR 1132 question 2).
+- Feature-gated binaries other than `edit_lock_f755`: none exist at B (finding 4).
+- How other scripts treat a selected run: a reader of gate runs (F-1187's gate ledger) tells one by `selected.txt` in
+  its artifact, the display title `Selected gate`, or `, selected:` in its job names.
+
+## Open questions for the maintainer
+
+1. Shards of a selected run (D4): (a) the dispatcher chooses with `shards`, default 1 (recommended: the build is paid
+   once per shard, and the run that would want more shards is a large selection, which is rare by ADR 1132's median);
+   (b) an automatic rule from the recorded seconds of the selection, registered by a follow-up.
