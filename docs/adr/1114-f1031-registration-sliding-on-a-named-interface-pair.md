@@ -304,3 +304,11 @@ decision rule the outcome cannot be done. No other check row, limit or mutation 
 
 Amendment 3 names the commit of its runs as 1e4bd7d26; that is a wrong hash. The commit at which step 0 and step 1 ran is
 fa2ffbb4c ("F-1031 (ADR 1114 Amendment 2): rustfmt layout of sliding.rs and the test file"). Nothing else changes.
+
+## Amendment 4 (2026-12-16): the gate run uses four shards again
+
+Written before the registered gate run. The lead's later message of 2026-12-16, on the maintainer's later word of that day
+("keep four shards for the pending runs"), withdraws the message behind Amendment 1. The one registered gate run is
+dispatched with `-f shards=4`, as the registration first said: `gh workflow run gate.yml --ref
+gate/f1031-sliding-named-interface -f os=windows-latest -f shards=4`. Amendment 1 no longer applies. Nothing else
+changes.
