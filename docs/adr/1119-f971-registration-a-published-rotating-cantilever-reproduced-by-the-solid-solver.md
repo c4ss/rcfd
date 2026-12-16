@@ -301,3 +301,22 @@ absolute value written `abs(...)`:
 The report reads the kind column of the first table, which has one, so this table does not change what it reads; the
 three rows stay listed by it until the lead names them in `docs/process/exceptions/registration-kind.txt`, which is not
 this work's file.
+
+## Amendment 3 (2026-12-16): the missed row V6 kept as an ignored known-miss record
+
+Written and committed alone, before the code it covers, after the registered run 49815654326 (addendum 1 and the report).
+On the maintainer's word of 2026-12-16, sent by the lead (a missed check may be kept as an ignored known-miss record, rule
+2; it overrides the goal line's "no test ignored" here), the test file is split:
+
+- `v1_to_v8_p1_to_p8_lag_frequencies_against_banerjee_kennedy_table_1` is replaced by
+  `v1_to_v5_v7_v8_p1_to_p8_lag_frequencies_against_banerjee_kennedy_table_1`, which checks every row of the table of
+  checks but V6, each with its limit 5e-4 unchanged, and runs.
+- V6 becomes `v6_mode_2_at_nu_2_against_table_1_known_miss`, `#[ignore]` with the reason "ADR 1119: V6 missed, 5.54e-4
+  against 5e-4 in run 49815654326; the extrapolation in slenderness leaves about 2e-4 that grows with the element aspect
+  ratio"; it computes the same value and asserts the same limit 5e-4, unchanged.
+
+The set-up, the solids, the extrapolation and every limit stay as registered; no row is loosened. The committed mutation
+patch (M1) is made again against the new file, and must make the running test fail. Local runs, each once, with
+`CARGO_BUILD_JOBS=2`: the running test without the patch (expected to pass, since its rows were met in the registered
+run), and with the patch applied on a copy in S (expected to fail). The ignored record is not run again. No further gate
+run is made: the split changes only this work's own new test file.
