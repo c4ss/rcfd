@@ -312,3 +312,98 @@ Written before the registered gate run. The lead's later message of 2026-12-16, 
 dispatched with `-f shards=4`, as the registration first said: `gh workflow run gate.yml --ref
 gate/f1031-sliding-named-interface -f os=windows-latest -f shards=4`. Amendment 1 no longer applies. Nothing else
 changes.
+
+## Addendum 1: results (2026-12-16)
+
+**Runs.** Step 0 at 292ae235f: `cargo check -p rcfd-api --tests` exit 0; the format check exit 1 (Amendment 2). At
+fa2ffbb4c (Amendment 2's correction): the format check exit 0, `cargo clippy -p rcfd-api --all-targets -- -D warnings`
+exit 0, step 1 once (`--test-threads=1 --nocapture`). At 9c511f371 (Amendment 3's corrected test): `r1c` once, clippy
+exit 0, the format check exit 0. Step 2 (the five mutations) on a `git archive` copy of 9c511f371. The registered gate run
+49818462580 on 73940a657, four shards (Amendment 4), read from its jobs, its `gate-*` artifacts and its logs; the base run
+49646095945 read again from its artifacts: failed `b_m_the_record_of_main`, `view::pictures::tests::u2_f1006_a_mesh_picture_is_drawn`,
+`z3c_solid_files_accepted_and_no_violation` (two shards).
+
+| Id | Limit | Measured (local run) | Gate | Met |
+|---|---|---|---|---|
+| S1 | steps equal, no failure; each relative difference <= 1e-12 | 10 and 10 steps, no failure; ux, uy, uz, p, flux 0.000e0 (bit for bit) | `ok` | met |
+| B1 | equal to the base record | NA(rest), SE, PL: fingerprints and case hashes equal to Record 1 | `ok` | met |
+| B2 | equal bytes | (1) to (5) equal to Record 1 | `ok` | met |
+| R1 | 4 of 4 | **1 of 4** ((d) met; (a) to (c) missed by the matcher, Amendment 3) | ignored record | **missed** |
+| R1c (Amendment 3) | 4 of 4 | 4 of 4 | `ok` | met (after amendment) |
+| R2 | equal | 2 and 2 steps, no failure; fingerprints 1131966605671725311 both | `ok` | met |
+| K1 | type string, default ""; no mesh.sliding in Case::new() | both | `ok` | met |
+| K2 | live minus committed exactly the six keys; committed minus live empty | exactly the six keys; empty | `ok` | met |
+| NC1 | above 1e-12 | 7.029e-1 | `ok` | met |
+| D1 | every non-ignored test of the named files `ok` | (gate only) | every named file `ok` but F-1030's `x1_an_axis_other_than_z_on_the_turned_mesh` (below) and its `k2` (exempted) | **missed** (x1, not this work's, below) |
+| GR | as registered | (gate only) | failed: the base's four, F-1030's `k2` (live minus committed exactly the six keys: the registered exemption), and two more: F-1030's `x1_an_axis_other_than_z_on_the_turned_mesh` and `rcfd-project` `write_new_f998::n3_negative_control_a_shared_plain_write_is_read_partially` | **missed** as registered (two failures outside the base; diagnosed below as not this work's) |
+| N1 | only the owned files; the patch applies | `git diff --stat 6eb34d412 HEAD`: this ADR, `sliding.rs`, `docs/case-schema.md`, the test file, its patch, the proposal; `git apply --check` of the patch passes | n/a | met |
+
+
+**The gate run 49818462580** (on 73940a657, `decide` success, the four shards failure, `complete` success). Every test of
+`sliding_named_interface_f1031` is in the test logs: `s1`, `b1`, `b2`, `r1c`, `r2`, `k1`, `k2`, `nc1` `ok`, `r1` `ignored`
+(the record). Failed tests: `b_m_the_record_of_main`, `view::pictures::tests::u2_f1006_a_mesh_picture_is_drawn`,
+`z3c_solid_files_accepted_and_no_violation` (two shards), as the base run; `mesh_interfaces_f1030::k2_the_inventory_gains_only_the_five_keys`,
+whose log prints live 967 rows, committed 961, live minus committed exactly F-1030's five keys and
+`case:mesh.sliding.interface`: the registered exemption of GR; and two not in the base:
+
+- `mesh_interfaces_f1030::x1_an_axis_other_than_z_on_the_turned_mesh` (F-1030, ADR 1111): "counts (points, faces,
+  internal faces, cells) [7345, 16780, 13984, 4824] against [7296, 16780, 13984, 4824]: MISSED". **Not this work's**:
+  X1 calls `build_mesh` on a case without `[mesh.sliding]`, whose path (`build_untransformed_mesh`,
+  `mesh_interfaces::apply`) this work does not edit (`git diff --stat 6eb34d412 73940a657 -- crates` names only
+  `sliding.rs`, the test file and its patch), and `sliding::check` returns at once without the table. The fault is in
+  F-1030's join of the turned file (49 more points than the turned generator mesh), for the lead to give to F-1030
+  (the brief: "if F-1030's run later shows a fault in it, the lead tells you").
+- `rcfd-project` `write_new_f998::n3_negative_control_a_shared_plain_write_is_read_partially` (ADR 0834): "N3: no partial
+  read: Counts { full: 326, partial: 0, sharing: 0, absent: 1620 }", a negative control that needs a reader to race a
+  plain write on the runner. **Not this work's**: the crate's test uses `rcfd_project::atomic` only, no `rcfd_api`, and
+  this work changes no file outside `rcfd-api`'s `sliding.rs`.
+
+GR is recorded as missed as registered (failures outside the base and its one exemption), with this evidence; D1 is
+missed by F-1030's X1 in the same way. Both stand as misses of the registered rule; neither changes the decision, which
+R1 already makes partial.
+
+**Mutations** (each on a `git archive` copy of 9c511f371, the named test run once):
+
+| Id | Caught by | Measured |
+|---|---|---|
+| MU1 (committed) | S1 | ux 1.351e0, uy 1.572e0, uz 7.394e-1, p 1.002e-1, flux 1.946e0 |
+| MU2 | R1c (registered: R1; Amendment 3 moved it to r1c) | (a) refused at `mesh.interfaces` ("settings path not found: mesh.interfaces.nope"), not at `mesh.sliding.interface` |
+| MU3 | B1 | the three case hashes differ (3123347101586786774, 6407006711203373679, 14485472225679333573) |
+| MU4 | B2 | (2) differs |
+| MU5 | B1 | NA(rest)'s fingerprint 4899766241541285989 |
+
+5 of 5 caught.
+
+**Deviations.** Amendment 1 and its withdrawal by Amendment 4 (shards); Amendment 2 (format layout before the gate);
+Amendment 3 (R1's matcher; R1 missed as registered, r1c met) and its correction of a wrong hash. The split of F-1030 is
+copied into `sliding.rs` (D4 step 3, question 2).
+
+**Not run.** The Studio's `npm test`; the whole `rcfd-api` integration suite locally (the gate ran it); a run about an
+axis other than +z.
+
+**Size (actual):** partial; 1; 0; 2; about 260000.
+
+**Decision by the registered rule: partial.** R1 missed in its registered run (a defective set-up, diagnosed; its
+corrected test met 4 of 4), and the rule asks every check to hold with no amendment. GR and D1 also missed as registered, by two failures diagnosed as not this work's (F-1030's X1 and a race control of rcfd-project). F-1031 still lacks the sector
+half (F-1092) and a run about an axis other than +z.
+
+Shared files and public signatures: `crates/rcfd-api/src/sim/sliding.rs` (the field `interface` appended to `schema()`;
+private `INTERFACE`, `GENERATOR_PAIR`, `provided`, `named`, `check_named`, `named_pair`, `split_block`; `check` lines
+of the generator test; two lines and a branch of `new_sliding`); no public signature changed.
+
+## Open questions for the maintainer (Addendum 1)
+
+1. **The additive golden edit of K2** (unchanged from the registration): (a) approve the one row
+   `case:mesh.sliding.interface` (string) with F-1030's five at the merge (recommended); (b) leave the inventory stale.
+2. **The copy of F-1030's split**: (a) make `mesh_interfaces::block` `pub(crate)` at the merge of both and delete
+   `split_block` (recommended); (b) keep the copy.
+
+## For the lead: roadmap entries
+
+> F-1031 status: partial.
+
+> F-1031 note: ADR 1114, 2026-12-16, partial: [mesh.sliding] interface = <name> turns the rotor block of the one entry of mesh.interfaces (F-1030) about its axis, the generators provide their pair under the fixed name rotor; the generator's NA mesh written to a file slides as the generator case over 10 steps (more than one stator pitch) to 0.0 in every field, generator sliding runs, case hashes and refusal messages equal their base record bit for bit, 5 of 5 mutations caught; R1 missed as registered (a defective matcher) and was corrected by amendment 3.
+
+> F-1031 gap: Missing: R1 met as registered (its matcher did not allow the line prefix of a located diagnostic; the corrected r1c met 4 of 4, ADR 1114 amendment 3). Not covered: the sector form on a named pair (F-1092); a run about an axis other than +z (the rotor rules of [mesh.sliding] assume +z); one sliding pair per mesh. The additive golden edit (one inventory row) waits for the maintainer.
+
+> Follow-up (new item): "Sliding on a named interface pair about an axis other than +z: a registered run on a turned file and the rotor rules about the pair's axis"; deps F-1031; acceptance: Every limit not stated here is registered in the ADR before the run. F-1031's NA file turned by a rotation (30 degrees about x) and shifted, run through [mesh.sliding] interface = with the entry's axis and origin turned alike, gives the generator case's sliding run turned by the same rotation, cell for cell, over at least one full cell pitch, within a limit registered before the run; the rotor rules of [mesh.sliding] (ADR 1083) measure the rotor radius about the named pair's axis through its origin; generator cases keep their bits and their rule output.
