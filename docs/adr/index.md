@@ -179,9 +179,9 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1050](1050-f1147-registration-adr-1048-checks-run-again-unamended.md) | F-1147 registration: ADR 1048's checks run again, unamended | REGISTERED | 2026-12-05 | 1 | F-1147 | done |
 | [1106](1106-f126-registration-public-compressor-case-nasa-lscc.md) | F-126 registration: the public compressor case of the acceptance, the NASA Low-Speed Centrifugal Compressor | REGISTERED | 2026-12-16 | 2 | F-126 | partial |
 | [1108](1108-f126-registration-compressible-mixed-out-state-rothalpy-and-downstream-velocity.md) | F-126 registration: the mixing plane's compressible mixed-out state, rothalpy and downstream-velocity constraint | REGISTERED | 2026-12-16 | 2 | F-126 | partial |
-| [1111](1111-f1030-registration-mesh-interfaces-frozen-join-by-case-key.md) | F-1030 registration: the case key mesh.interfaces, a frozen non-conformal rotor-stator join of a mesh file or recipe | REGISTERED | 2026-12-16 | 4 | F-1030 | todo |
+| [1111](1111-f1030-registration-mesh-interfaces-frozen-join-by-case-key.md) | F-1030 registration: the case key mesh.interfaces, a frozen non-conformal rotor-stator join of a mesh file or recipe | REGISTERED | 2026-12-16 | 4 | F-1030 | done |
 | [1112](1112-f138-registration-harmonic-balance-operators-and-phase-shift.md) | F-138 registration: harmonic balance operators, the phase shift between passages and a Fourier phase-lag store, on a model problem | REGISTERED | 2026-12-16 | 1 | F-138 | partial |
-| [1114](1114-f1031-registration-sliding-on-a-named-interface-pair.md) | F-1031 registration: [mesh.sliding] on a named interface pair of mesh.interfaces | REGISTERED | 2026-12-16 | 2 | F-1031 | todo |
+| [1114](1114-f1031-registration-sliding-on-a-named-interface-pair.md) | F-1031 registration: [mesh.sliding] on a named interface pair of mesh.interfaces | REGISTERED | 2026-12-16 | 2 | F-1031 | partial |
 | [1120](1120-f1051-registration-mode-shapes-to-wall.md) | F-1051 registration: mode shapes of a solid-case result mapped to a named CFD wall on a non-matching mesh | REGISTERED | 2026-12-16 | 1 | F-1051 | partial |
 | [1122](1122-f250-registration-sliding-known-misses-two-correctors-and-the-static-wall.md) | F-250 registration: the three known misses of the sliding interface (two correctors, the static wall) | REGISTERED | 2026-12-16 | 2 | F-250 | partial |
 | [1123](1123-f250-registration-planar-sliding-and-a-swirl-check-that-sees-the-rotor-mesh-flux.md) | F-250 registration: planar sliding, and a swirl check that sees the rotor mesh flux | REGISTERED | 2026-12-16 | 1 | F-250 | partial |
@@ -582,7 +582,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1115](1115-f396-registration-flap-lag-gap-is-the-slenderness-of-the-clause.md) | F-396 registration: the gap as it stands, clause by clause, and the flap-lag miss shown to be the slenderness of the clause, not the code | REGISTERED | 2026-12-16 | 1 | F-396 | partial |
 | [1117](1117-f420-registration-shell3-twisted-strip-and-the-follow-ups-f556-f558.md) | F-420 registration: the Shell3 twisted strip (check E2) and what the follow-ups F-556 and F-558 still lack | REGISTERED | 2026-12-16 | 2 | F-420 | done |
 | [1117](1117-f420-registration-shell3-twisted-strip-and-the-follow-ups-f556-f558.md) | F-420 registration: the Shell3 twisted strip (check E2) and what the follow-ups F-556 and F-558 still lack | REGISTERED | 2026-12-16 | 2 | F-556 | done |
-| [1118](1118-f406-registration-fan-rotor-campbell-bladed-hub-blade-passing.md) | F-406 registration: the fan rotor demonstration (Campbell table of the blade, the bladed hub by cyclic symmetry, response to blade-passing forcing) | REGISTERED | 2026-12-16 | 3 | F-406 | todo |
+| [1118](1118-f406-registration-fan-rotor-campbell-bladed-hub-blade-passing.md) | F-406 registration: the fan rotor demonstration (Campbell table of the blade, the bladed hub by cyclic symmetry, response to blade-passing forcing) | REGISTERED | 2026-12-16 | 3 | F-406 | partial |
 
 ## Parallel and GPU (2)
 
@@ -824,7 +824,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1076](1076-f1006-registration-adr-1075-checks-run-again-unamended.md) | F-1006 registration: ADR 1075's checks run again, unamended | REGISTERED | 2026-12-05 | 1 | F-1006 | done |
 | [1090](1090-f996-registration-adr-0848-npm-test-run-again-unamended.md) | F-996 registration: ADR 0848's npm test run again, unamended | REGISTERED | 2026-12-05 | 2 | F-996 | partial |
 | [1094](1094-f996-registration-npm-test-with-every-binary-unamended.md) | F-996 registration: npm test with every binary, unamended | REGISTERED | 2026-12-05 | 2 | F-996 | partial |
-| [1148](1148-f1012-registration-packaged-spec-clears-engine-env.md) | F-1012 registration: packaged-solid-run-f1003 starts its packaged Studio without the caller's engine variables | REGISTERED | 2026-12-16 | 2 | F-1012 | todo |
+| [1148](1148-f1012-registration-packaged-spec-clears-engine-env.md) | F-1012 registration: packaged-solid-run-f1003 starts its packaged Studio without the caller's engine variables | REGISTERED | 2026-12-16 | 2 | F-1012 | done |
 
 ## Retired: the hand-navigated Studio (1)
 
@@ -926,7 +926,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1143](1143-f1191-registration-linux-classes-and-three-flips.md) | F-1191 registration: the classes of the Linux gate's failures, and why three outcomes flip | REGISTERED | 2026-12-16 | 2 | F-1191 | partial |
 | [1145](1145-f1198-registration-the-process-report-reads-a-registrations-table.md) | F-1198 registration: the process report reads a registration's table of checks (pipes in code spans, abbreviated kinds, kinds given by an amendment) | REGISTERED | 2026-12-16 | 2 | F-1198 | done |
 | [1149](1149-f1184-registration-push-main-built-group-only-for-built-in-pages.md) | F-1184 registration: push_main's built group only for a docs page built in by include_str! or include_bytes! | REGISTERED | 2026-12-16 | 1 | F-1184 | done |
-| [1156](1156-f1201-registration-the-split-from-times-scaled-by-build-time.md) | F-1201 registration: the shard split from recorded times scaled by each shard's build time | REGISTERED | 2026-12-16 | 3 | F-1201 | todo |
+| [1156](1156-f1201-registration-the-split-from-times-scaled-by-build-time.md) | F-1201 registration: the shard split from recorded times scaled by each shard's build time | REGISTERED | 2026-12-16 | 3 | F-1201 | done |
 
 ## Records with no item in the file name (272)
 
@@ -1043,7 +1043,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0109](0109-wave43b-cylindrical-rotor-interface-sector.md) | Wave 43B, a cylindrical non-conformal rotor/stator interface and sector periodicity through it (F-126, F-114) | REGISTERED |  | 1 | F-114, F-126 |
 | [0110](0110-wave43c-fan01-rotor-passage-non-convergence-diagnosis.md) | Wave 43C, why the FAN-01 rotor-passage steady run does not converge (diagnosis on the coarsest mesh, opt-in fixes) | REGISTERED |  | 2 |  |
 | [0111](0111-wave44a-fan01-frozen-limiter-linearisation-and-relaxed-deferred-correction.md) | Wave 44A, FAN-01 frozen-limiter linear stability, under-relaxed deferred correction, stop rule | REGISTERED |  | 1 |  |
-| [0112](0112-wave44b-cylindrical-interface-preflight-sizing-case-tree.md) | Wave 44B, cylindrical interface: non-orthogonality pre-flight, near-isotropic interface layer, case-tree wiring (F-126) | REGISTERED |  | 1 | F-126 |
+| [0112](0112-wave44b-cylindrical-interface-preflight-sizing-case-tree.md) | Wave 44B, cylindrical interface: non-orthogonality pre-flight, near-isotropic interface layer, case-tree wiring (F-126) | REGISTERED |  | 1 | F-126, F-1030 |
 | [0113](0113-wave44c-mrf-cyclic-seams.md) | Wave 44C, MRF zones with rotationally cyclic seams (F-126) | REGISTERED |  | 1 | F-126 |
 | [0114](0114-wave44d-vof-default-flip.md) | Wave 44D, the VOF defaults flip together (F-055) | REGISTERED |  | 1 | F-055 |
 | [0115](0115-wave45a-fan01-range-scaled-venkatakrishnan-limiter.md) | Wave 45A, an opt-in range-scaled Venkatakrishnan limiter for `linear_upwind` on the stalled FAN-01 passage | ACCEPTED | 2026-10-26 | 1 |  |
