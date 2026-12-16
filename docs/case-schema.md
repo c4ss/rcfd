@@ -578,6 +578,17 @@ forces, expression boundary values, a dynamic mesh, a mesh rotation, adaptive st
 located error. The monitors `sliding_angle`, `sliding_interface_flux`, `sliding_gcl` and `sliding_non_orthogonality` are
 written every step, and a step whose interface faces exceed 70 deg stops the run. Without the table the case is unchanged.
 
+The pressure equation of the sliding annulus (F-1199, ADR 1154): the optional table `[mesh.sliding.pressure]`, on
+`annulus_3d_cylindrical_interface` only. `conservative_non_orth_flux = true` (default false) takes the face flux of the
+pressure equation last solved (ADR 1122 D1), so that with `non_orthogonal_correctors > 0` a step's continuity is the residual
+of its last pressure solve; it is refused with the gradient options of the pressure equation, the coupled non-orthogonal
+correction, the pressure fallback, the consistent correctors and an immersed body. `turning_walls` (patch names, default
+empty) lists stator walls at rest whose surface turns in itself (`velocity = "moving_wall"`, `velocity_value` 0,
+`wall_rotation_rate` about `wall_rotation_axis` through `wall_rotation_origin`, usually with `wall_velocity_projection =
+"tangential"`): their pressure gradient is that of the wall's centripetal acceleration (ADR 1122 D2) in place of a zero
+normal gradient. A name that is not a patch, a patch with rotor faces or another velocity condition is a located error.
+Without the table the case is unchanged; with it at its defaults the run and the case hash are unchanged.
+
 `annulus_3d_sector_cylindrical_interface` (F-711, ADR 0646): the same rotor and stator blocks cut to a sector of
 `sector_angle` degrees (strictly between 0 and 180, required), `nx` and `nx_right` chords around, both of the same pitch,
 joined on the cylinder `r = r_interface` by the periodic join of F-304 (ADR 0629). Patches `inner`, `outer`, `zmin`, `zmax`,

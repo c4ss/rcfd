@@ -19,7 +19,7 @@ use crate::case::{Case, Diagnostic};
 use rcfd_core::settings::Schema;
 use rcfd_core::units::Dimension;
 use rcfd_fv::pimple::{PimpleSolver, StepInfo};
-use rcfd_fv::sliding::{rotor_wall_conditions, sliding_step};
+use rcfd_fv::sliding::{rotor_wall_conditions, sliding_step, turning_surface_gradients};
 use rcfd_fv::sliding_periodic::{
     periodic_rotor_wall_conditions, periodic_sliding_step, periodic_sliding_step_coupled, planar_slider_wall_conditions,
 };
@@ -91,6 +91,36 @@ pub fn schema() -> Schema {
                         .doc("Cells along x of the stator (the lower half); 0 = mesh.nx"),
                 ),
         )
+        .field(
+            "pressure",
+            Schema::object()
+                .optional()
+                .doc("The pressure equation of the sliding annulus (F-1199, ADR 1154), annulus_3d_cylindrical_interface only. Absent = as before")
+                .field(
+                    "conservative_non_orth_flux",
+                    Schema::boolean(false)
+                        .doc("The face flux of the pressure equation last solved (ADR 1122 D1): with non_orthogonal_correctors > 0 the continuity of a step is the residual of its last pressure solve. Not with the gradient options of the pressure equation, the coupled non-orthogonal correction, the pressure fallback, the consistent correctors or an immersed body")
+                        .hash_omit_default(),
+                )
+                .field(
+                    "turning_walls",
+                    Schema::list(Schema::string(""))
+                        .doc("Stator walls at rest whose surface turns in itself (velocity = moving_wall, velocity_value 0, wall_rotation_rate about wall_rotation_axis through wall_rotation_origin): their pressure gradient dp/dn = -n . a_w, a_w the centripetal acceleration of the wall's material point (ADR 1122 D2), in place of a zero normal gradient")
+                        .hash_omit_default(),
+                )
+                .hash_omit_default(),
+        )
+}
+
+/// Path of the pressure table (F-1199, ADR 1154 K).
+const PRESSURE: &str = "mesh.sliding.pressure";
+
+/// Whether the case writes `[mesh.sliding.pressure]` (an optional table, ADR 1154 K).
+fn pressure_present(case: &Case) -> bool {
+    case.tree
+        .get("mesh")
+        .ok()
+        .is_some_and(|m| m.get("sliding").and_then(|s| s.get("pressure")).is_some())
 }
 
 /// Whether the case writes `[mesh.sliding.planar]` (an optional table, ADR 1035 G2p).
@@ -177,6 +207,14 @@ pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
         out.push(at(
             COINCIDENCES,
             format!("[mesh.sliding.coincidences] is for {SECTOR_GENERATOR} only: the full annulus of {GENERATOR} is coupled at node coincidences always (F-710, ADR 0638); remove the table"),
+        ));
+    }
+    if generator != GENERATOR && pressure_present(case) {
+        out.push(at(
+            PRESSURE,
+            format!(
+                "[mesh.sliding.pressure] is for mesh.generator = \"{GENERATOR}\" only (ADR 1154); remove the table"
+            ),
         ));
     }
     if generator == PLANAR_GENERATOR {
@@ -344,6 +382,8 @@ pub(crate) struct SlidingRun {
     walls: Vec<String>,
     /// The sector step is coupled at node coincidences (F-730, ADR 0654 S1).
     coupled: bool,
+    /// The turning walls at rest: patch, origin, axis, rate (F-1199, ADR 1154 K); empty without them.
+    turning: Vec<(String, [f64; 3], [f64; 3], f64)>,
 }
 
 /// `m` with the cell zone `rotor` of the generator (D2).
@@ -515,14 +555,80 @@ pub(crate) fn new_sliding(case: &Case) -> Result<Simulation, Vec<Diagnostic>> {
         omega
     };
     let coupled = sector && super::get_b(case, &format!("{COINCIDENCES}.coupled"));
+    let turning = pressure_keys(case, &mut sim, mesh0, &is_rotor_face)?;
     sim.sliding = Some(SlidingRun {
         pair,
         omega,
         wall_omega,
         walls,
         coupled,
+        turning,
     });
     Ok(sim)
+}
+
+/// `[mesh.sliding.pressure]` (ADR 1154 K): sets the conservative flux on the solver and returns the turning walls.
+#[allow(clippy::type_complexity)]
+fn pressure_keys(
+    case: &Case,
+    sim: &mut Simulation,
+    mesh0: &rcfd_mesh::Mesh,
+    is_rotor_face: &dyn Fn(usize) -> bool,
+) -> Result<Vec<(String, [f64; 3], [f64; 3], f64)>, Vec<Diagnostic>> {
+    if !pressure_present(case) {
+        return Ok(Vec::new());
+    }
+    if super::get_b(case, &format!("{PRESSURE}.conservative_non_orth_flux")) {
+        let key = format!("{PRESSURE}.conservative_non_orth_flux");
+        let s = sim
+            .pimple_solver_mut()
+            .ok_or_else(|| diag(&key, "needs the transient solver"))?;
+        // ADR 1122 D1: the combinations the library refuses
+        if s.settings.gradient_pressure.is_some()
+            || s.settings.coupled_non_orth
+            || s.settings.pressure_ic_fallback
+            || s.settings.consistent_flags().enabled
+            || s.immersed.is_some()
+        {
+            return Err(diag(&key, "the flux of the pressure equation last solved is not available with the gradient options of the pressure equation, the coupled non-orthogonal correction, the pressure fallback, the consistent correctors or an immersed body (ADR 1122 D1)"));
+        }
+        s.settings.conservative_non_orth_flux = true;
+    }
+    let key = format!("{PRESSURE}.turning_walls");
+    let names: Vec<String> = case
+        .tree
+        .get(&key)
+        .ok()
+        .and_then(|v| v.as_array().cloned())
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|v| v.as_str().map(String::from))
+        .collect();
+    let mut out = Vec::new();
+    for name in names {
+        let b = format!("boundaries.{name}");
+        let why = match mesh0.patch(&name) {
+            None => Some("is not a patch of the mesh"),
+            Some(p) if p.faces().any(is_rotor_face) => Some("holds rotor faces (it moves)"),
+            Some(_) if get_s(case, &format!("{b}.velocity")) != "moving_wall" => {
+                Some("needs velocity = \"moving_wall\"")
+            }
+            Some(_) if get_v(case, &format!("{b}.velocity_value"), [0.0; 3]) != [0.0; 3] => {
+                Some("needs velocity_value = [0, 0, 0] (a pure turning)")
+            }
+            Some(_) => None,
+        };
+        if let Some(why) = why {
+            return Err(diag(&key, format!("turning wall '{name}' {why} (ADR 1154)")));
+        }
+        out.push((
+            name,
+            get_v(case, &format!("{b}.wall_rotation_origin"), [0.0; 3]),
+            get_v(case, &format!("{b}.wall_rotation_axis"), [0.0, 0.0, 1.0]),
+            get_f(case, &format!("{b}.wall_rotation_rate")),
+        ));
+    }
+    Ok(out)
 }
 
 /// What one step of the loop reports for the monitors (D3).
@@ -578,11 +684,15 @@ impl SlidingRun {
         let st = sliding_step(&s.geom, cur, &new, &s.phi, &s.u.values, dt)?;
         let gcl = st.gcl_residual;
         let g = s.geom.clone();
-        let dpdn = if self.walls.is_empty() {
+        let mut dpdn = if self.walls.is_empty() {
             Vec::new()
         } else {
             rotor_wall_conditions(&mut s.u, &st, &g, &new, &self.walls, self.wall_omega, dt)?
         };
+        // ADR 1154 K: the turning walls at rest, on the step's new geometry
+        for (name, origin, axis, rate) in &self.turning {
+            turning_surface_gradients(&mut dpdn, &st.geom, std::slice::from_ref(name), *origin, *axis, *rate)?;
+        }
         let info = s.step_sliding(dt, st, dpdn)?;
         *cur = new;
         let interface_flux = cur.report.interface_faces.iter().map(|&f| s.phi[f]).sum();
