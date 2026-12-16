@@ -265,3 +265,15 @@ compares two routes to the same discrete problem, not a solution.
 2. **Sector pairs.** The acceptance names the full-annulus join. (a) Keep sectors refused and leave them to the sector item
    of ADR 0942 (`sector-sliding-on-named-interface`) (recommended); (b) extend this key to the periodic sector join. A
    question of scope, so it is listed and not taken (rule 6).
+
+## Amendment 1 (2026-12-16): the clippy miss of step 0 and its corrected run
+
+Written after step 0 and step 1 ran once at 90e577ee3 (the code and the test file) and before the correction and its run.
+Step 0 at 90e577ee3: `cargo check -p rcfd-api --tests` exit 0; `python scripts/fmt_check.py rcfd-api` exit 0;
+`cargo clippy -p rcfd-api --all-targets -- -D warnings` exit 101, one error, `clippy::type_complexity` on the type written
+for the patch list of `two_blocks` in `crates/rcfd-api/tests/mesh_interfaces_f1030.rs`. The miss stays a miss of the run at
+90e577ee3. The correction names that tuple type by a `type` alias in the test file and changes nothing else; the corrected
+run is the same clippy command, once, at the commit of the correction, followed by the same format command once. The full
+gate runs clippy before its tests, so without the correction the registered run could not test this work. Step 1 ran at
+90e577ee3 and is not run again locally: the correction does not change what any test computes; the gate runs every test at
+the final head. No check row, limit, mutation or the decision rule is changed.
