@@ -204,3 +204,11 @@ on the reading (A)).
   ANDES membrane (reading (A)), the CST record stays, and the warning of F-574 names ANDES; (b) make ANDES the default
   Shell3 membrane, which moves every default Shell3 result and its hashes. Recommendation (a). It changes a default, so it
   is not taken here (rule 6); reading (A) is the registered reading and the lead may refuse it.
+
+## Amendment 1: the registered run with 8 shards (2026-12-16)
+
+Written after the registration and before any run of a check of it, the local runs included; nothing above is changed. On
+the maintainer's instruction of 2026-12-16 ("use more shards to speed up the gates"), passed on by the lead, the one
+registered run is dispatched with `-f shards=8` in place of `-f shards=4`: `gh workflow run gate.yml --ref
+gate/f420-shell3-twisted-strip -f os=windows-latest -f shards=8`. Its failed tests are read over the eight shards and
+compared, as registered, with the set of the base run 49646095945 (four shards). No check, limit, test or mutation changes.
