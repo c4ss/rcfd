@@ -1,0 +1,19 @@
+{
+  "form": 1,
+  "adr": "1142",
+  "item": "F-1191",
+  "base": "aa02d0922693083955082d17e06948f0acf346e3",
+  "status": "partial",
+  "note": "ADR 1142, 2026-12-16, partial: for FT-G, FT-T (naca0012_17_degrees_steady_f884) and SR (f885_kept_gradient_lag) the Linux run 49856088988 and Windows runs of the same commit show that the f884 histories first differ at iteration 1 through exp in the wall law's dy_du (powf in fw differs from the second call), that SR's mesh already differs in 26458 of 46575 coordinates, and that each record moves further on Windows under one last bit of the initial velocity (5.2 and 103 in cl_eff, 0.072 and 0.056, 3.8e-4) than between the platforms (7.29, 0.042, 2.5e-4); no arm of KG-a17 or KT-a17 is steady at 2400 iterations.",
+  "gap": "Missing after ADR 1142: the classification of all failures of a dispatched Linux gate and the other three physically different tests (ADR 1143); the maintainer's word on FT-G, FT-T and SR (ADR 1142, three questions: replace, window mean, tolerance), which are records of one trajectory on Windows too; the approved list of tests the Linux gate does not run and a dispatched Linux gate that fails nothing outside it.",
+  "follow_ups": [
+    {
+      "key": "flow-records-under-a-last-bit",
+      "title": "FT-G, FT-T and SR assert what a last-bit perturbation leaves unchanged",
+      "deps": [
+        "F-1191"
+      ],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. By the maintainer's answers to the three questions of ADR 1142, the tests f884_ft_g_fast_run_keeps_its_lift, f884_ft_t_fast_run_keeps_its_lift and f885_kg_short_run_on_the_check_h_path are replaced or given registered tolerances so that each passes on Windows for the base and for the plus and minus arms of ADR 1142 and passes in a dispatched Linux run, and each still fails under the committed mutation of its file."
+    }
+  ]
+}
