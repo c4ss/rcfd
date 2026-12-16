@@ -1,0 +1,20 @@
+{
+  "form": 1,
+  "adr": "1123",
+  "item": "F-250",
+  "base": "cc9044dcd8ac4faf1ff63920a2a3f102a735fa01",
+  "status": "partial",
+  "note": "ADR 1123, 2026-12-16, partial: rcfd_fv::sliding_check::swirl_max, a flow check that sees the rotor mesh flux: on ADR 0216's radial source flow through the turning rotor the swirl is 6.2e-4 U_in (limit 1e-2) and 2.2e-1 with the rotor mesh flux dropped (limit >= 1e-1), a factor 354 (>= 10), where the mass check reads 3e-15 either way; planar sliding is in the library since F-304 and F-704 (their planar tests ok in gate 49815222353); four of four mutations caught.",
+  "gap": "The case-tree, CLI and Studio wiring (ADR 0216 Q1; F-303, F-1031), sector sliding on a named pair (F-1092), and the swirl check in the tree. Known misses: interface mass 1.51e-10 vs 1e-10 with two non-orthogonal correctors (met with six), continuity 1.8e-9 to 1.7e-8 vs 1e-9, and R1b against rotating conforming controls. Planar sliding is periodic only (F-304, F-704, F-711); a slide without a period is not built (ADR 1123 Q1).",
+  "follow_ups": [
+    {
+      "key": "sliding-swirl-check-in-the-tree",
+      "title": "The swirl check of the sliding interface in the case tree",
+      "deps": [
+        "F-250",
+        "F-303"
+      ],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. A report swirl_max over a named cell zone, and a radial through-flow case on the annulus rotor-stator generator (inlet on the rotor's inner wall), give through the tree the swirl of ADR 1123's SW within 1e-12 relative of the library run, at most 1e-2 U_in, and at least 1e-1 U_in with the rotor mesh flux dropped; a case without the report keeps its bits and its case hash."
+    }
+  ]
+}

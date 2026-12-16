@@ -1,0 +1,14 @@
+# expect-fail: python -m unittest scripts/test_gate_attribute.py
+diff --git a/scripts/gate_attribute.py b/scripts/gate_attribute.py
+index 2eeec4194..4ec4ef6b2 100644
+--- a/scripts/gate_attribute.py
++++ b/scripts/gate_attribute.py
+@@ -281,7 +281,7 @@ def bisect(cands, probe, minutes):
+             lo = mid
+         else:
+             hi = mid
+-    return {"first_failing": cands[hi]["sha"], "range": [cands[hi]["sha"], cands[hi]["sha"]], "probes": probes,
++    return {"first_failing": cands[lo]["sha"], "range": [cands[hi]["sha"], cands[hi]["sha"]], "probes": probes,
+             "budget_exhausted": False}
+ 
+ 

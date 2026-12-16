@@ -1,0 +1,8 @@
+{
+  "form": 1,
+  "adr": "1149",
+  "item": "F-1184",
+  "base": "0f060bf39564766c0ab196215671c1075fe3beb2",
+  "status": "done",
+  "note": "ADR 1149, 2026-12-16, done: push_main's built group (ADR 1101) is now formed only for a changed docs page that a src/ source builds in by include_str! or include_bytes! of one literal resolved against its folder; c79385d6d still plans rcfd-cli's ui_cli_adr0730 (444 built commands, plan as at the base), 36 of the 40 merges of ADR 1101's U1 that change neither built-in page plan exactly as before ADR 1101 (8 of them lose a built group), 2 new and 109 existing script tests pass, 5 of 5 mutations caught."
+}

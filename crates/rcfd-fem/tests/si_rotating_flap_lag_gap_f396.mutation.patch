@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fem --test si_rotating_flap_lag_gap_f396 g1_g2_g3_refined_mesh_slenderness_20
+diff --git a/crates/rcfd-fem/src/rotating.rs b/crates/rcfd-fem/src/rotating.rs
+index 8ae809a53..9a34a900d 100644
+--- a/crates/rcfd-fem/src/rotating.rs
++++ b/crates/rcfd-fem/src/rotating.rs
+@@ -473,7 +473,7 @@ impl<'a> RotatingPart<'a> {
+     /// transformation path `K` includes the supports.
+     pub fn operator(&self, omega: f64) -> CsrMatrix {
+         let w2 = omega * omega;
+-        let s = if self.options.stress_stiffening { 1.0 } else { 0.0 };
++        let s = 0.0;
+         let c = if self.options.spin_softening { 1.0 } else { 0.0 };
+         let mut out = self.k.clone();
+         for ((v, g), mp) in out.val.iter_mut().zip(&self.kg1.val).zip(&self.m_perp.val) {

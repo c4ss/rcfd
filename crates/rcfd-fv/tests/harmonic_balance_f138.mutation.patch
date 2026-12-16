@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fv --test harmonic_balance_f138 -- p1_shift_advances_each_harmonic_by_its_phase
+diff --git a/crates/rcfd-fv/src/harmonic_balance.rs b/crates/rcfd-fv/src/harmonic_balance.rs
+index e89620b20..38fbc4529 100644
+--- a/crates/rcfd-fv/src/harmonic_balance.rs
++++ b/crates/rcfd-fv/src/harmonic_balance.rs
+@@ -102,7 +102,7 @@ impl HarmonicBalance {
+         for (i, row) in s.iter_mut().enumerate() {
+             for (j, v) in row.iter_mut().enumerate() {
+                 let theta = 2.0 * PI * (i as f64 - j as f64) / n as f64;
+-                let sum: f64 = (1..=self.harmonics).map(|k| (k as f64 * (theta + sigma)).cos()).sum();
++                let sum: f64 = (1..=self.harmonics).map(|k| (k as f64 * theta + sigma).cos()).sum();
+                 *v = (1.0 + 2.0 * sum) / n as f64;
+             }
+         }

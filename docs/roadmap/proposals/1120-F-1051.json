@@ -1,0 +1,19 @@
+{
+  "form": 1,
+  "adr": "1120",
+  "item": "F-1051",
+  "base": "ed79c1f70e05d69b192ec6e3ed79a00903efbb80",
+  "status": "partial",
+  "note": "ADR 1120, 2026-12-16, partial: opt-in rcfd_api::mode_wall maps the mode shapes of a solid case's modal, pre-stressed, rotating (named speed) or Coriolis (complex) result from a named surface set to a flow case's named wall patch by the F-362 map (Hex20 faces as five flat elements through their eight nodes, 6-node faces refused with the set name), reports the largest distance and the unmapped points, gives generalised forces through the transposed map and writes the wall .vtu; rigid motions to 3.5e-14, generalised force conserved to 6.5e-17, twisted strip pressure 7.0e-4 (projection) and 1.1e-4 (radial basis) of the largest Q_FE (limit 1e-3), 8 of 8 mutations caught; partial by the registered rule because two set-ups (the Coriolis box of C1 and the Tet10 case of C6) were corrected by amendments 1 and 2.",
+  "gap": "Missing: C1 and C6 met as first registered (their Coriolis and Tet10 set-ups were defective and were corrected by amendments 1 and 2, whose checks passed). Six-node faces (Tet10, Wedge15) are refused, not mapped by their quadratic functions, and 8-node Hex20 faces are interpolated piecewise linearly through their nodes (ADR 1120 Q1).",
+  "follow_ups": [
+    {
+      "key": "mode-shape-wall-quadratic-faces",
+      "title": "Mode shapes mapped to a CFD wall from 6-node and 8-node faces by their quadratic shape functions",
+      "deps": [
+        "F-1051"
+      ],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. rcfd_api::mode_wall maps the faces of a Tet10, Wedge15 or Hex20 surface set by their quadratic shape functions at the nearest point of the curved face, as an opt-in, with rigid translation and rotation reproduced within 1e-12 and the generalised force conserved within 1e-12; on the twisted strip of ADR 1120 (Hex20) and on its Tet10 copy, the generalised force of a uniform pressure equals the FE consistent load within a registered limit that is below the piecewise-linear map's measured 7.0e-4; the default map keeps its bits."
+    }
+  ]
+}

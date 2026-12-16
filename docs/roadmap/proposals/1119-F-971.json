@@ -1,0 +1,27 @@
+{
+  "form": 1,
+  "adr": "1119",
+  "item": "F-971",
+  "base": "ed79c1f70e05d69b192ec6e3ed79a00903efbb80",
+  "status": "partial",
+  "note": "ADR 1119, 2026-12-16, partial: Banerjee and Kennedy (2014, J. Sound Vib. 333, Table 1), the in-plane frequencies of a rotating cantilever without Coriolis, read and recorded (fragment, CSV with checksum and licence record, fetch script) and accepted as the published reference; the solid solver (Hex20, three slendernesses extrapolated to the beam limit) meets 7 of 8 comparisons at rest and at speed within half a unit of the printed digit and all 8 premise checks; mode 2 at nu = 2 missed (5.5e-4 against 5e-4), kept as an ignored known-miss record; the fetch script was not run (denied).",
+  "gap": "Missing: mode 2 at nu = 2 of Table 1 within 5e-4 (5.5e-4, an ignored known-miss record; the extrapolation in slenderness leaves about 2e-4 that grows with the element aspect ratio); the registered run of the fetch script (denied to the agent).",
+  "follow_ups": [
+    {
+      "key": "f971-mesh-at-fixed-aspect",
+      "title": "Structural fan rotor: the published rotating cantilever of ADR 1119 on solids of fixed element aspect ratio",
+      "deps": [
+        "F-971"
+      ],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. The comparison of ADR 1119 (Banerjee and Kennedy 2014, Table 1 Case B, modes 1 and 2 at eta = 0, 0.02, 0.05, 0.1, band 5e-4 in sigma lambda) is made again with solids whose element length over section thickness is the same at every slenderness, the remainder of the extrapolation in slenderness measured and registered before the run; all eight comparisons within the band."
+    },
+    {
+      "key": "f971-measured-rotating-blade",
+      "title": "Structural fan rotor: a measured rotating blade or bladed disc from an open source",
+      "deps": [
+        "F-971"
+      ],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. A measured case of a rotating blade or bladed disc with its natural frequencies at rest and at speed, from an open source that is read, is recorded as ADR 1119 records its source (fragment, data file with checksum and licence record, fetch script); the solid solver reproduces the measured frequencies within a band registered before the run from the stated measurement uncertainty; a source that cannot be obtained is recorded as not obtained."
+    }
+  ]
+}

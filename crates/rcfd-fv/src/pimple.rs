@@ -291,6 +291,13 @@ pub struct PimpleSettings {
     /// form only: with the Chorin form the step panics. Not read by the PISO/PIMPLE step (which always reads the body force)
     /// or without a body force. Default `false` (bit-identical).
     pub fractional_body_force: bool,
+    /// F-250 (ADR 1122 D1): with `non_orth_correctors > 0`, form the corrector's face flux with the non-orthogonal part of
+    /// the gradient the last pass of the pressure solve was assembled with, not with the gradient of the final pressure. The
+    /// flux is then the face flux of the equation that was solved, so its divergence is the residual of that linear solve
+    /// whatever the number of correctors; the pressure and the velocity correction are unchanged. Refused (panics) with
+    /// `gradient_pressure`, `coupled_non_orth`, an immersed volume source, `pressure_ic_fallback` or the consistent correctors.
+    /// Not read by the fractional step or the pressure-lag estimate. Default `false` (bit-identical).
+    pub conservative_non_orth_flux: bool,
 }
 
 /// The outer iterations of one step with `PimpleSettings::outer_pressure_tolerance` (F-536, ADR 0458 C2).
@@ -1209,6 +1216,7 @@ impl PimpleSettings {
             fractional_periodic_implicit: false,
             periodic_partner_extrapolated: false,
             fractional_body_force: false,
+            conservative_non_orth_flux: false,
         }
     }
 
@@ -2689,7 +2697,40 @@ impl PimpleSolver {
                     );
                     CoupledNonOrth::build(&g, |pi| self.p.bc(pi).is_coupled())
                 });
+                // F-250 (ADR 1122 D1, opt-in): keep the gradient the last pass of the solve was assembled with
+                let keep_grad = s.conservative_non_orth_flux && s.non_orth_correctors > 0;
+                let last_grad: std::cell::RefCell<Option<Vec<Vec3>>> = std::cell::RefCell::new(None);
+                if keep_grad {
+                    assert!(
+                        s.gradient_pressure.is_none()
+                            && !s.coupled_non_orth
+                            && ib_src.is_none()
+                            && !s.pressure_ic_fallback
+                            && eq_only.is_empty()
+                            && r_t.is_none(),
+                        "conservative_non_orth_flux: not supported with gradient_pressure, coupled_non_orth, an immersed \
+                         volume source, pressure_ic_fallback or the consistent correctors"
+                    );
+                }
                 let (r0, it) = match s.gradient_pressure {
+                    None if keep_grad => {
+                        let gf = |q: &[f64]| {
+                            let gr = least_squares(&g, q, &boundary_values_pbc(&g, &pbc, q));
+                            *last_grad.borrow_mut() = Some(gr.clone());
+                            gr
+                        };
+                        let (r, i, _) = crate::pressure::solve_pressure_parts_grad(
+                            &g,
+                            &gamma_j,
+                            &pbc,
+                            phi_solve,
+                            &mut p_new,
+                            &controls,
+                            false,
+                            Some(&gf),
+                        );
+                        (r, i)
+                    }
                     None => match &ib_src {
                         None => match &cn_p {
                             None => solve_pressure(&g, &gamma_j, &pbc, phi_solve, &mut p_new, &controls),
@@ -2762,6 +2803,16 @@ impl PimpleSolver {
                     );
                 }
                 self.phi = match s.gradient_pressure {
+                    // ADR 1122 D1: the face flux of the equation last solved
+                    None if keep_grad => crate::pressure::corrected_flux_with(
+                        &g,
+                        &gamma_j,
+                        &pbc,
+                        &phi_hby_a,
+                        &p_new,
+                        &ub,
+                        last_grad.borrow().as_deref(),
+                    ),
                     None => match &cn_p {
                         None => corrected_flux(&g, &gamma_j, &pbc, &phi_hby_a, &p_new, &ub, s.non_orth_correctors > 0),
                         Some(cn) => crate::pressure::corrected_flux_coupled(
