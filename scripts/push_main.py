@@ -26,9 +26,10 @@ The plan, in order:
     integration-test binary, a file in a folder under tests/ the roots that declare `mod <folder>;`, a file under src/ the
     crate's --lib (and a binary whose unit tests are in it), scripts/test_*.py itself, a Studio spec `npm test`. Those that
     name the file come first. A merge that changes no file under docs/ reads no source.
-    ADR 1101 (F-1163): when a source under a crate's src/ names a changed file under docs/ (a chain of literals that names
-    it, not a folder), the integration-test binaries of that crate and of the crates that depend on it run after the
-    always group, never cut and never twice (the plan's `built`); a merge that changes no such file plans as before.
+    ADR 1101 (F-1163): when a source under a crate's src/ builds a changed file under docs/ in by include_str! or
+    include_bytes! of one literal, resolved against the source's folder (ADR 1149, F-1184; a file only quoted adds
+    nothing), the integration-test binaries of that crate and of the crates that depend on it run after the always group,
+    never cut and never twice (the plan's `built`); a merge that changes no such file plans as before.
  2. diff-selected, within --budget-minutes (default 30) of recorded run time: the integration-test binaries of the touched crates,
     then those of the crates that depend on them. Inside each group: binaries with a test that failed in a recent gate or left-out
     line of the ledger first, then by recorded seconds, shortest first. Recorded seconds come from --times, the TSV that
@@ -92,6 +93,7 @@ import argparse
 import datetime
 import json
 import os
+import posixpath
 import re
 import subprocess
 import threading
@@ -888,17 +890,23 @@ def docs_readers(root, sha, pages, idx, sources=None):
     return direct + sorted(found["folder"] - set(direct)), studio
 
 
+# include_str!/include_bytes! of one plain or raw literal, on a line that is not a `//` comment (ADR 1149 D1)
+BUILT_IN = re.compile(r'^(?!\s*//).*?\binclude_(?:str|bytes)!\s*\(\s*(?:r(#*)"(.*?)"\1|"((?:[^"\\\n]|\\.)*)")', re.M)
+
+
 def src_naming_crates(root, sha, pages, idx, sources=None):
-    """The crates of which a source under src/ names a changed file under docs/ directly; a folder names none (ADR 1101 D1)."""
+    """The crates of which a source under src/ builds a changed file under docs/ in by include_str! or include_bytes!, the
+    path resolved against the source's folder (ADR 1101 D1, narrowed by ADR 1149 D1)."""
     sources = docs_sources(root, sha) if sources is None else sources
     crates = idx["crates"]
     out = set()
     for path in sorted(sources):
         owner = touched_crates([path], crates)
         if owner and path.startswith(crates[owner[0]]["dir"].rstrip("/") + "/src/"):
-            paths = literal_paths(sources[path])
-            if any(page_read(paths, p) == "direct" for p in pages):
-                out.add(owner[0])
+            for m in BUILT_IN.finditer(sources[path]):
+                lit = (m.group(2) if m.group(3) is None else m.group(3)).replace("\\\\", "/").replace("\\", "/")
+                if posixpath.normpath(posixpath.join(posixpath.dirname(path), lit)) in pages:
+                    out.add(owner[0])
     return sorted(out)
 
 
