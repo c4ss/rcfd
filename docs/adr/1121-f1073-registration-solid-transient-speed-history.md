@@ -427,3 +427,11 @@ other test fails.
 
 **Decision rule.** Registration 2 is done if H1 and B1' hold in the registered run and MU6 is caught; F-1073 stays
 partial while the schema entry (question 1) waits for the maintainer.
+
+### Amendment 3 (to registration 2, before its code and before any run)
+
+Registration 2 kept `b1_root_moment_under_constant_alpha` as an ignored record. The goal of F-1073 forbids an ignored
+test, so the test is not ignored: it is this branch's own unmerged test, and its expected value takes the d'Alembert sign
+in place (`+rho alpha (A int r (r - r0) dr + L I_z)`), which makes it B1'. No `b1b` test is added. B1's old result stays
+recorded only in addendum 1 (`M_z = -4585.708333 N m` against D6's sign, run 49818129258). The work's tests in the
+registered run are the eight of addendum 1 plus H1. Nothing else in registration 2 changes.
