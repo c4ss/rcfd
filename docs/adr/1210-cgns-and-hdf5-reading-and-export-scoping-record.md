@@ -171,3 +171,20 @@ What the controller does on it, by the lead's instructions of that message:
 
 Questions 2, 3 and 4 above (the edit of `w27c_registry.rs` lines 25-31, GPL-3.0 OpenFOAM sample meshes, the viewer
 check) are not answered by this word and stay open. Question 1 is answered in practice by the word to continue.
+
+## Addendum 2 (2026-12-16): part A read by the controller
+
+Part A (ADR 1211, branch `f014-hdf5-core`) ends at ad80f9aba. The controller checked: `git status --short` empty; the
+only files changed after the gated head 162f28930 are `docs/adr/1211-f014-registration-read-only-hdf5-reader-core.md`
+and `docs/roadmap/proposals/1211-F-014.json`; `gate/f014-hdf5-core` is gone from origin; run 49896658234 concluded
+`success` at 162f28930. Verdict partial by its registered rule, accepted as such: L1 missed (clippy on 7ea919707,
+corrected at 0bfc30d7d) and M5 not caught by N1, its registered test.
+
+M5's gap needs no follow-up item. Part B's new test `n3_truncation_with_the_root_header_written_early`
+(`crates/rcfd-io/tests/hdf5_chunked_f014.rs`, ADR 1212 row N3) truncates files whose root object header is not last,
+and B's mutation MB5, the length test of `File::bytes` removed (M5's kind), was caught by it with 4102 panics (ADR 1212,
+Addendum 1). The gap closes when B merges; B's own gate is still in progress.
+
+Independent evidence for A: the two public CGNS/HDF5 files of ADR 1214 R0 (`particles_example.cgns`, SHA-256
+d24a239c..., and `sqnz_s.hdf.cgns`, a86eb8b7...) read with every checksum reached matching on A alone, and with 0 errors
+(97 and 408 data sets) on a scratch merge of B's 3d69cbfe3 and C's fa99aecc4, run by the controller.
