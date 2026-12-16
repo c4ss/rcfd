@@ -199,3 +199,16 @@ itself, and the loss avoids the unknown A_R. It costs a second run of about 12 t
 
 No proposal file is written: the item has no F-number yet (brief, rule 9). The reference values are in
 `docs/reference-data.d/1221-engine-e1.part`.
+
+## Sources read (2026-12-16)
+
+Added the same day, after `python scripts/process_report.py --check` named two citations of the record above without a
+place in the same paragraph, and counted the record's words "from memory" (which say that nothing is). Nothing above is
+changed. The places, one source to a line:
+
+- arXiv:2503.14977 (AX): geometry Fig. 6 and text, p. 15; operating point pp. 15 and 16; LDA Fig. 8, p. 17.
+- (Graftieaux et al., 2001), doi:10.1088/0957-0233/12/9/307: not read (paywalled); its abstract was read on the
+  publisher's page.
+- (Thobois, 2006), PhD thesis, CERFACS: not read (no copy found).
+- TR/CFD/05/92 (TR): Eq. 1 to 3, p. 3; Table 3, p. 7; Figs. 5 and 6, p. 8.
+- Theodorakakos, Computation 12:138 (TH), doi:10.3390/computation12070138: Eq. 1 to 3, p. 3; Eq. 4 to 6, p. 7.
