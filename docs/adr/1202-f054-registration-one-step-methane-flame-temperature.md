@@ -309,3 +309,21 @@ the part's verdict waits for G (addendum 2). F-054 stays partial: no jet is run.
 > Note: ADR 1202, 2026-12-16, partial: the CHEMKIN reader takes FORD forward orders (opt-in, defaults bit-identical) and the secondary-source one-step methane mechanism (orders -0.3/1.3, E 202.506 kJ/mol) ends a constant-pressure adiabatic batch reactor at 2330.572 K, the NASA-7 Newton value to 3.4e-13, 0.022 K from the published GRI-Mech complete-combustion 2330.55 K (Marzouk 2023 Table III, same argon air) and 1.58 K from NIST-JANAF; the jet clause is not run.
 
 > Gap: The acceptance (a methane one-step jet flame temperature within a published band) is not attempted: species and heat release live only in the constant-density solver (no variable-density RANS with species, ADR 1200 F-1209 to F-1211). Done in 0D only (ADR 1202): the one-step mechanism, from a secondary source with A's unit unresolved, gives the published complete-combustion temperature. No thickened-flame model, first-order splitting, no tabulation.
+
+## Addendum 2: the gate run (2026-12-16)
+
+Run 49899962574 of `gate.yml` at a23464d49 (`a23464d497e6dd3597a6063f5bd5158f77f6f49d`), windows-latest, 4 shards,
+made once; conclusion success, every shard and `complete` success. Tests per shard (passed, failed, ignored): 1736, 0,
+1936; 1738, 0, 0; 1742, 0, 0; 1742, 0, 0. Failed set: empty (the base run 49802544622 had the five failures named in
+step 6). The six tests of `f054_one_step_methane` are ok in shard `times.tsv`: `a1_` 0.01 s, `a2_` 0.01 s, `a3_` 0.01 s,
+`a4_` 0.01 s, `b0_` 0.02 s, `bcde_` 0.01 s. The last ran as a skip: the gate fetches no data (finding 2). So it measures
+nothing there, and its rows are those of step 1. **G: met.** A1 to A4, B0 and E0 hold again in the gate. The branch
+`gate/f054-one-step-methane-flame-temperature` was deleted from origin after the run was read.
+
+Disclosure: `validation-data/fetch_f054.py` was run by this agent before any code, into the git-ignored
+`validation-data/data/` of its own worktree, for C1's JANAF tables. The lead's later note says that script is not to be
+run for this work. Nothing it fetched is committed.
+
+**Decision by the registered rule: the registered part is met.** Every check of step 1 held with no amendment, A1 to
+A4, B0 and E0 held in the gate, BH, G and L passed, and M1 to M6 were caught. **F-054 stays partial**: no jet is run.
+The roadmap entries of addendum 1 stand.
