@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1102",
+  "item": "F-736",
+  "base": "f8e778cf32f4e02e5206634c5d57513c76e8d120",
+  "status": "partial",
+  "note": "ADR 1102, 2026-12-16, partial: the first scheduled run after the push of ADR 0653 stage 1 (44060003415) ran the gate with last green eef6c094 and passed fmt with 24 lines for 24 members; none of the 28 scheduled runs to 2026-12-15 was skipped because none fell on the SHA of a green gate (every decide line consistent); the dispatch clauses were rehearsed locally on a probe branch, where the bisect found the breaking commit in two probes and, after amendment 1, the index named ADR 1102.",
+  "gap": "Missing: a scheduled run skipped with no push since a green gate (none yet: the gate on main is red since 2026-11-30), and the dispatch on the probe branch f736-gate-probe with bisect and open_issues, registered in ADR 1102 as G0 to G5 (attribution.json with the probe test, the bisect on its third commit within 30 min, one issue, no duplicate on a re-run of the job issues), which waits for the maintainer's word, the lead's push and dispatch."
+}

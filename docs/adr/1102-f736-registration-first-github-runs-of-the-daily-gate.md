@@ -217,3 +217,70 @@ run on the registered commits) are not run again; they stand for the corrected b
 been run, reads L2' 's `attribution.json`. M1 to M3 run as registered, against L2' and L3. G0 to G5 use the new SHAs;
 the push of step 2 of D2 pushes the new P5. L2 stays as recorded above. By the decision rule, an amendment means the
 item cannot be done under this registration.
+
+## Addendum 1: results (2026-12-16)
+
+Each run made once, except the deviation below. Logs in the scratch folder: `s3.tsv` (S3, S4), `r44060003415_decide.log`
+and `r44060003415_gate.log` (S1), `l1_*`, `l5_*`, `l4_*`, `l2.log`, `l2_attribution.json`, `l2a_*`, `l3.log`,
+`mut/` (M1 to M3), `p_unmodified.log`; the probe branch as `f736-gate-probe.bundle` (amendment 1) and
+`f736-gate-probe-registered.bundle` (as registered), and as patches in `probe-patches-a1/`.
+
+Probe commits as registered: P1 34dac8503, P2 f0e238b45, P3 621622bbc, P4 120d4645b, P5 e5983015b. After amendment 1
+(the branch to push): P0 9c1a2b538c583ab1f20ab25efb5168eeec4b92c1, P1 57f4fbb7b15e9a82101626e46934a475e561bfed,
+P2 8d016ad299dce2e66297b3113723a117840fb778, P3 72eb7aff5359cd3b5c03e3ba103a142b58b24cde,
+P4 7fab110590054a47dcc692ba01324f7a8581cce3, P5 17495ab00156e43eefbb1241441939880c4a8124. `git diff e5983015b
+17495ab00` is the ADR file alone.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| R | the registration first and alone | 4ebb0ef51, one file; amendment 1 f9beea2c5 before L2', L3, M and G | yes |
+| C0 | only this ADR, the proposal, the mutation patch | the same three files (shown before the report) | yes |
+| S1 (a1, a2) | last green non-empty, `run: true`, gate ran, fmt `success`, lines = S2 | `last green ...: eef6c09479bbd8cfdf344a8342afcf048967a463; this run: d56933a88... (schedule, refs/heads/main); run: true`; the gate job ran (its tests step then timed out at 290 min); fmt `success`, 24 lines `fmt <package>` (read before the registration, as disclosed) | yes |
+| S2 (a2) | members at d56933a88 = 24 fmt lines | 24 members, the same 24 names as the fmt lines | yes |
+| S3 (a3) | at least one scheduled run with `run: false` and the gate skipped | 28 scheduled runs, 44060003415 to 49646095945: none; each SHA differs from its last green (the ten runs at c7260ba40 from 2026-12-06 have last green 5c543260b) | **no (miss: not shown)** |
+| S4 | `run: false` exactly when SHA = last green; gate skipped exactly then | 28 of 28 consistent: SHA differs, `run: true`, gate jobs ran | yes |
+| L1 | exit non-zero, one row FAILED | exit 101, one row `gate_probe_f736 f736_probe_sum_of_one_to_three FAILED 0.02` | yes |
+| L2 | registered limits | every limit met but one: `adrs` `['0653']`, primary 0653 (cause in amendment 1); bisect P3 after 2 probes, 95 s | **no (miss)** |
+| L2' | the limits of L2, on the corrected branch | one failure, rcfd-core, re-run `FAILED`, `flaky: false`; `adrs` `['0653', '1102']`, primary 1102 (E0, E2, E3, E7, E8); `base_found: true`, 6 commits, candidates P1 to P5 all `direct` (P0 not one); `first_failing` 72eb7aff5 (P3), probes P2 pass, P3 fail, `budget_exhausted: false`; 58 s | yes |
+| L3 | exactly one `would open` line | `would open: Gate failure: rcfd-core/gate_probe_f736::f736_probe_sum_of_one_to_three`, one line | yes |
+| L4 | fmt and clippy exit 0 at P5 and P3 | 0, 0 at e5983015b; 0, 0 at 621622bbc | yes |
+| L5 | at P2 exit 0, row `ok` | exit 0, `ok 0.02` | yes |
+| M | each mutation caught | M1, M2, M3 caught (below) | yes |
+| P | passes; fails with the patch | OK (10 run, 1 skipped); with the patch `test_bisect_finds_first_failing` and `test_bisect_in_worktrees_with_probe_cmd` fail | yes |
+| D | docs_site, proposals check, process report | in addendum 2 | - |
+| G0 to G5 | as registered | not run: they wait for the maintainer's word (Q3) and the lead's push and dispatch | not run |
+
+| Mutation | Caught by | Result |
+| --- | --- | --- |
+| M1 bisect returns the last passing candidate | L2' | `first_failing` 8d016ad29 (P2), not P3 |
+| M2 flaky inverted | L2', L3 | `flaky: true`, no bisect; L3 prints no line |
+| M3 direct relation dropped | L2' | no candidate |
+
+**Deviation.** P's run on the unmodified file was made twice: the first run's result line was cut off by `tail -3`
+(the test's own prints came after it), so it showed no result; the second run kept the whole output (`exit 0`,
+`OK (skipped=1)`). Nothing changed between them.
+
+**Size (actual):** partial; 0 (one amendment); 1 (the release build behind `docs_site`); 3; about 200 000 bytes read.
+
+**Decision by the registered rule: partial.** a3 is not shown (S3), a4 to a7 are not run (G0 to G5 wait for the
+dispatch), and amendment 1 was needed; a1 and a2 hold (S1, S2), and the defaults are unchanged (C0, no code).
+
+For the dispatch, the commands of D2 apply with the corrected P5: step 2 is
+`git push origin 17495ab00156e43eefbb1241441939880c4a8124:refs/heads/f736-gate-probe` (if the objects are gone:
+`git fetch E:/projects/cfd/w49i-work/f736-daily-gate-first-runs-scratch/f736-gate-probe.bundle HEAD` first).
+
+## For the lead: roadmap entries
+
+> Proposed status: partial.
+
+> ADR 1102, 2026-12-16, partial: the first scheduled run after the push of ADR 0653 stage 1 (44060003415) ran the gate with last green eef6c094 and passed fmt with 24 lines for 24 members; none of the 28 scheduled runs to 2026-12-15 was skipped because none fell on the SHA of a green gate (every decide line consistent); the dispatch clauses were rehearsed locally on a probe branch, where the bisect found the breaking commit in two probes and, after amendment 1, the index named ADR 1102.
+
+> Gap: Missing: a scheduled run skipped with no push since a green gate (none yet: the gate on main is red since 2026-11-30), and the dispatch on the probe branch f736-gate-probe with bisect and open_issues, registered in ADR 1102 as G0 to G5 (attribution.json with the probe test, the bisect on its third commit within 30 min, one issue, no duplicate on a re-run of the job issues), which waits for the maintainer's word, the lead's push and dispatch.
+
+The same entries are in `docs/roadmap/proposals/1102-F-736.json`. No follow-up item is proposed.
+
+## Open questions for the maintainer
+
+Q1 to Q3 as registered above, with their options and recommendations: Q1 (a3 waits for a green gate on main; recommend
+recording it then), Q2 (the bisect time is bounded by the step's duration; recommend accepting the bound), Q3 (the
+push, the dispatch and one issue on the public repository; recommend yes).
