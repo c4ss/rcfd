@@ -342,3 +342,27 @@ cannot start here, os error 206); `cargo clippy -p rcfd-api --all-targets -- -D 
 **Decision by the registered rule: partial.** BP2 missed (the predicted physical miss of question 1), the control NC2
 missed, MU2 was not caught, and the GATE row missed on those two tests. Every other row was met in the registered run with
 no amendment of a limit (amendment 1 changed only the shard count of the dispatch).
+
+## Amendment 2 (2026-12-16): the two missed rows kept as ignored known-miss records
+
+Written after the registered run (Addendum 2) and before any change of the test file, on the lead's message of 2026-12-16,
+which gives the maintainer's word of that day: a missed check may be kept as an ignored known-miss record (rule 2), so that
+the branch can merge. No limit, assertion or computation changes; the rows only move.
+
+- **BP2** stays alone in its test, renamed `blade_passing_tenth_frequency_known_miss` and ignored with the reason "ADR 1118
+  BP2 known miss: 1.0238e-2 against <= 1e-2 (mode 1 alone is amplified by 1/(1 - 0.01) at one tenth of its frequency)".
+  Its limit `<= 1e-2` and its assertion are unchanged.
+- **NC2** moves out of `bladed_hub_sector_against_full_rotor` into its own test `bladed_hub_harmonic_split_known_miss`,
+  ignored with the reason "ADR 1118 NC2 known miss: 3.03e-6 against >= 1e-5 (the stiff hub ring barely couples the blades)".
+  It builds the same sector (one shared function), solves `k = 0` and `k = 1` as before, and keeps the limit `>= 1e-5`.
+  HB0 and HB1 stay in `bladed_hub_sector_against_full_rotor`, which keeps running.
+- Diagnosis of NC2. The registration estimated a split of about 1e-3 without a computation, and that estimate was wrong.
+  The measured numbers point to the reason. Tying the blade to the hub instead of clamping its root lowers the first
+  frequency from 188.83 Hz to 185.80 Hz, so the hub's whole compliance moves it by 1.6e-2. The harmonic split is 3.0e-6,
+  about 2e-4 of that effect. The ring is 3 mm thick against the blade's 0.85 mm, about 40 times stiffer in bending per
+  unit width (cube of the thickness ratio), and its bore is held over its whole length. A root moment therefore deforms
+  the ring only near its own blade, and little of it reaches the neighbours about 14 mm of arc away. The blades are nearly
+  independent; the 1e-5 limit asked for a coupling this hub does not have. This is a diagnosis from the measured numbers
+  and this geometry, not a separate computation.
+- **No further gate run.** The split changes only this work's new test file. Its record is one local run of the file and one
+  run of the committed mutation patch against `campbell_blade_from_file` (Addendum 3). MU2 stays recorded as not caught.
