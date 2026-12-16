@@ -234,3 +234,93 @@ withdraws the change written at the head of this ADR: the registered gate run (G
 `gh workflow run gate.yml --ref gate/f043-naca0012 -f os=windows-latest -f shards=4`, as the brief says. Nothing else
 changes: no limit, no test, no rule of GR. Written after the local run of the new test file had started and before any
 push or dispatch.
+
+## Addendum 1: results (2026-12-16)
+
+Commits: c8f6d596f (this registration, alone); 70db95721 (the test file, the four case files and the reference fragment
+`docs/reference-data.d/1125-F-043.part`, before any run); b9af77c94 (amendment 1, before any push or dispatch); 043cc7f30
+(the committed mutation); the commit of this addendum with the proposal file. No file under `crates/*/src/` is changed.
+
+**The local run** (once, release, `--test-threads 3`, own target folder, the maintainer's Windows machine shared with
+other agents): 6 passed, 1 failed (MCS), 174 s for the file; every solve met the residual targets. Log `S/run1.log`.
+The registered run is the gate run of Addendum 2, which decides met or missed; the numbers are the local run's.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| V00 | abs(cl - cl_L(0)) <= 0.018 | 0.00724 (cl -4.5e-7, 233 steps, residual targets met) | yes |
+| V04 | <= 0.018 | 0.00963 (cl 0.43683, 334 steps) | yes |
+| V08 | <= 0.018 | 0.00385 (cl 0.85956, 470 steps) | yes |
+| B04 | <= 0.018 | 0.01153 (BSL cl 0.43873, 330 steps) | yes |
+| MCS | abs(S / 0.106274 - 1) <= 0.02 | 0.0276 (S 0.109208 per degree) | **no** (expected) |
+| MC0 | abs(cd_eff - 0.0082279) <= 0.0005 | 0.000092 (cd_eff 0.0083202) | yes |
+| TM0 | abs(cd_eff / 0.0080937 - 1) <= 0.12 | 0.0280 | yes |
+| L4 | abs(cl(0)) <= 0.005 | 4.5e-7 | yes |
+| NC1 | >= 0.018 at 0, 4, 8 (SST) and 4 (BSL) | 0.1153, 0.1197, 0.1091, 0.1216 | yes (rejected) |
+| NC2 | >= 0.018 at 4 and 8 | 0.0533, 0.0898 | yes (rejected) |
+| G1 | cells, grading, radius, first cell | 32768; grading 126272.29057048868 (rel 0); radius 500.0000000000001; first cell 3.497708e-4 (rel 2.3e-6) | yes |
+| T1 | the case files are ADR 0167's SST arm; BSL-a04 differs by title and variant | holds | yes |
+| D1 | reported | against ADR 0167's record: cl -7.5e-11, -4.9e-11, +1.7e-11 and cd -1.4e-13, +2.2e-12, -4.1e-13 at 0, 4, 8; the same iteration counts (233, 334, 470) | reported |
+| E | no source, Cargo file, existing test, golden, hash table, roadmap or ledger | `git diff --stat cc9044dcd..HEAD`: this ADR, the test file, its data folder and patch, the reference fragment, the proposal file | yes |
+| F | fmt, clippy, proposals, process report, links | see below | see below |
+
+**D1.** Today's build reproduces ADR 0167's SST runs of 2026-10-29 to round-off: the in-test mesh differs from the
+Python one only in the last bits (the port, registered), and the force differences of 1e-11 are of that size.
+
+**MCS, the miss.** Lift within the measured scatter at 4 degrees, slope 2.76 % above McCroskey's correlation. The two
+are consistent: cl(4) is 0.0096 above Ladson's interpolated 0.4272, which is 2.3 % of it, and Ladson's own slope from
+the same rows is 0.5 % above Eq. (1) (F-125's C3). The cause is not diagnosed; candidates are the y+ 40 wall law, the
+O-grid at 256 x 128 and the far field without the point-vortex correction; none was examined. By rule 2 and the
+registration, the test stays un-ignored for the gate run and becomes `*_known_miss` after it.
+
+**Mutations** (each applied in the worktree, run once against its one test, reverted; `git status` clean between them;
+logs `S/mut/`):
+
+| Id | Caught by | How |
+| --- | --- | --- |
+| M1 (committed) | `f043_v04_sst_at_4_degrees` | cl 0.5445 at the mutated -5 degrees, 0.1173 from cl_L(4) |
+| M2 | `f043_v08_sst_at_8_degrees` | V08: cl 0.7814, 0.0743 from cl_L(8) (and NC2) |
+| M3 | `f043_g1_mesh_is_adr0167s_m1w_far500` | grading 9999.99 (rel 0.92), far radius 50 |
+| M4 | `f043_v04_sst_at_4_degrees` | NC1 and NC2 no longer rejected (band 0.18) |
+| M5 | `f043_t1_case_files_are_adr0167s_sst_arm` | "BSL-a04 has no bsl line" |
+
+**Deviations.** (1) `cargo fmt -p rcfd-api -- --check` stops on Windows with os error 206 (the command line of all of the
+crate's targets is too long, as ADR 0653 found for `--all`); the new file was checked with
+`rustfmt --check --edition 2021` and the workspace's `rustfmt.toml`, and formatted once before its commit. The gate's
+fmt step checks it per package on its runner. (2) Mutations in the worktree, not a scratch copy (stated in the
+registration). (3) The head of this ADR names eight shards; amendment 1 restored four before any dispatch.
+
+**Not run locally** (the brief's task 3): `baseline_hashes` (no shared solver file changed), `docs_site`, the unit tests of
+`rcfd-api`; the gate runs them.
+
+**Size.** Actual: partial (registered: partial); 0 further registrations, 1 amendment (the shard count, from the lead);
+0 heavy runs (the local test file, 174 s, and five single-test mutation runs); 2 questions; about 200 000 bytes read.
+
+### Open questions for the maintainer
+
+1. **Does "NACA0012 validation passes" for an item "with low-Re wall treatment" need a wall-resolved aerofoil?** Options:
+   (a) yes: a registration under F-043 (rule 13) of SST and BSL on a y+ below 1 O-grid with `wall_omega = "low_re"` and
+   ADR 0171's Barth-Jespersen limiter, as heavy records with a fast test on the same path; (b) no: the clause is met on the
+   wall-function grid of this ADR (subject to question 2); (c) leave it open. **Recommendation (a)**: the TMR's validation
+   grids are wall-resolved, and the item's own title names the low-Re treatment.
+2. **The slope miss (MCS).** Options: (a) it fails the clause; F-043's NACA part stays partial and a diagnosis under F-043
+   looks for the 2.8 % (grid, wall law, far-field correction); (b) the lift within Ladson's scatter at every compared
+   angle is the clause, and the slope against a correlation is a report. **Recommendation (a)**: the band was registered
+   from the source before the run, and a miss is not read away.
+
+### For the lead: roadmap entries
+
+Status proposed: partial (F-043 stays partial).
+
+> ADR 1125, 2026-12-16, partial (NACA 0012 part): steady k-omega SST on ADR 0167's mesh M1w-far500 (built in the test, wall y+ about 40) with ADR 0167's SST case texts gives the lift within Ladson's scatter 0.018 at 0, 4 and 8 degrees (differences 0.0072, 0.0096, 0.0039) and BSL at 4 degrees (0.0115), cd at 0 degrees within McCroskey's Eq. (3) band and 2.8 % of the TMR's CFL3D SST; the lift slope cl(4)/4 is 2.76 % above McCroskey's Eq. (1) against its 2 % (miss); the gate runs every solve (crates/rcfd-api/tests/naca0012_sst_f043.rs), five mutations caught; no wall-resolved aerofoil, no angle above 8 degrees.
+
+> Flat plate misses White's 5% band, the TMR theory curves and Karman-Schoenherr; y+ stability spread 3.03-3.45% vs 3%; wall-resolved BFS misses 6.16-6.36. NACA0012 (ADR 1125): SST/BSL lift within Ladson's 0.018 at 0-8 deg on a y+ 40 grid, but the slope is 2.8% over McCroskey's 2% band and no wall-resolved (y+~1) aerofoil or angle above 8 deg is compared. Generalised k-omega/EARSM and the low-Re toggle not done.
+
+No follow-up item: question 1 (a) and 2 (a) add no acceptance clause and would be registered under F-043 (rule 13). The
+same entries are in `docs/roadmap/proposals/1125-F-043.json`. `docs/adr/index.md` and `docs/reference-data.md` are not
+current and are left to the lead.
+
+**House checks (F).** `rustfmt --check --edition 2021 crates/rcfd-api/tests/naca0012_sst_f043.rs`: clean (deviation 1).
+`cargo clippy -p rcfd-api --all-targets -- -D warnings`: exit 0, no warning. `python scripts/roadmap_proposals.py check
+--start 1185 docs/roadmap/proposals/1125-F-043.json`: "F-043: partial -> partial; gap set; note + 614 characters".
+`python scripts/process_report.py --check`: only `docs/adr/index.md` and `docs/reference-data.md` not current (generated,
+left to the lead). The links of this ADR were checked by a script against the files they name: all resolve.
