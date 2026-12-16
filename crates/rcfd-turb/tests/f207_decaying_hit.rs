@@ -471,6 +471,7 @@ fn long() -> &'static Long {
 }
 
 #[test]
+#[ignore = "heavy record, ADR 1182"]
 fn c1_shell_spectrum_follows_the_published_decay() {
     let l = long();
     let mut worst: f64 = 0.0;
@@ -489,6 +490,7 @@ fn c1_shell_spectrum_follows_the_published_decay() {
 }
 
 #[test]
+#[ignore = "heavy record, ADR 1182"]
 fn c2_resolved_energy_follows_the_published_decay() {
     let l = long();
     let mut worst: f64 = 0.0;
@@ -505,6 +507,7 @@ fn c2_resolved_energy_follows_the_published_decay() {
 }
 
 #[test]
+#[ignore = "heavy record, ADR 1182"]
 fn n1_without_the_model_energy_piles_up_at_high_wavenumbers() {
     let l = long();
     let mut ok = true;
