@@ -350,3 +350,15 @@ S3 (White) is reported only.
 **Verdict under the old wording (S1, S2 and S3 all needed): partial.** S3 misses at x = 0.4 and 0.6 on every run with
 the segment, and on the TMR grids. The model's grid-converged solution (CFL3D and FUN3D on 545 x 385) is itself 5.88 %
 below White at x = 0.97, so F-041 could not have been done under that wording on any mesh.
+
+## For the lead: roadmap entries
+
+The same entries are in `docs/roadmap/proposals/1167-F-041.json`. The restated acceptance text is the lead's to apply.
+
+> Status: partial.
+
+> Note: ADR 1167, 2026-12-16, partial: in gate run 49899680203 the upstream symmetry segment removes the power-law miss (Cf(1.0) +3.61 % against 0.0576 Re_x^-0.2, S1 +1.30 %), linear-upwind nuTilde moves Cf by 0.06 % only, and on the nested TMR grids the finest converged grid is +0.85 % against CFL3D on the same grid with S1 +1.05 % and S2 up to +3.35 % (P4 Richardson +3.17 %), while White misses at x 0.4 and 0.6 and the 816-cell grid does not converge; under the maintainer's restated acceptance of that day (power law and TMR reference, White reported) the values hold, the mesh-study rows do not.
+
+> Gap: Missing after ADR 1167: a mesh study whose three nested grids all converge (the 816-cell TMR grid ends in a limit cycle; the first-order sequence is flat, not monotone) with its Richardson value within 5 % of the power law and the TMR reference in a gate run; the acceptance text restated as the maintainer answered on 2026-12-16; other validation cases (BFS, aerofoil).
+
+> Follow-up: SA flat plate: a mesh study that converges on every grid; deps F-041; acceptance: Every limit not stated here is registered in the ADR before the run. The SA flat plate with the TMR upstream symmetry segment on three nested grids converges on every grid (largest velocity change below 1e-9 and nuTilde change below 1e-6), converges monotonically at x = 0.97 and 1.0, and its Richardson value at x = 1.0 is within 5 % of 0.0576 Re_x^-0.2 and of the TMR CFL3D value 2.70565e-3 at x = 0.97, in a gate run; the limit cycle of the 816-cell TMR grid of ADR 1167 is diagnosed.
