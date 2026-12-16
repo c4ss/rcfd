@@ -1,0 +1,14 @@
+# expect-fail: python scripts/test_gate_ledger.py
+diff --git a/scripts/gate_ledger.py b/scripts/gate_ledger.py
+index c07a22b42..53299c803 100644
+--- a/scripts/gate_ledger.py
++++ b/scripts/gate_ledger.py
+@@ -214,7 +214,7 @@ def build(repo, rows, info, art):
+         tests = [f for f in att["failures"]] + [{"binary": "doc", "test": x["name"]} for x in att["doc_failures"]]
+         for f in tests:
+             name = f"{f['binary']}::{f['test']}"
+-            if known is not None and name in known:
++            if False:
+                 continue
+             if f.get("flaky"):
+                 kind, what = "unattributed", "passed on re-run"
