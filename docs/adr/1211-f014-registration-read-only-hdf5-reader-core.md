@@ -278,3 +278,27 @@ virtual data sets; fill values of unallocated storage; writing. A file written b
 independent implementation: none can be made on this machine (ADR 1210), so agreement with one, including the
 checksum's initial value, is not checked. Reading netCDF-4 Exodus files and the `cgns`/`hdf5` registry rows (ADR 1210,
 "Not in scope"). No case key and no Studio inventory row.
+
+## Amendment 1 (2026-12-16), written before any run of a check
+
+Written after the code was drafted and compiled, before any test of this registration or any mutation was run. Three
+corrections of the set-up; no limit is changed.
+
+1. **M4.** As registered ("version 1 header messages not padded to a multiple of 8") it has no code to mutate: the
+   reader takes each message's size from its size field, which already includes the padding (IV.A.1.a, "The size
+   includes padding bytes to make the message a multiple of eight bytes"), and adds no padding itself. M4 becomes: *the
+   4 reserved bytes after the version 1 header's size field not skipped*; expected to fail
+   `c1_every_fixture_reads_to_the_written_tree`.
+2. **N1 and M5.** The end-of-file check of II.A refuses every truncated prefix of X0 and X2 before any other read, so
+   N1 as registered never reaches the bounds checks behind it, and M5 (the bounds check of the accessor removed) could
+   not fail N1. N1 gains a second set in the same test: each prefix with its end-of-file address set to the prefix's
+   length (X0 at byte 40; X2 at byte 28, the superblock checksum at 44 written again by the builder's `lookup3`), opened
+   and walked under `catch_unwind`; limit 0 panics. In that set a prefix may read without an error (one that drops only
+   the trailing padding of the last block reads whole), so "every prefix an `Err`" applies to the first set only, as
+   registered. M5 stays expected to fail N1.
+3. **C8, the section of each case**, matched as the text `section <s>)`: chunked layout IV.A.2.i and "ADR 1212"; dense
+   links IV.A.2.c and "ADR 1213"; dense attributes IV.A.2.v and "ADR 1213"; variable-length string, compound, VAX byte
+   order and mantissa normalization 1 IV.A.2.d; shared datatype message IV.A.2; external data files IV.A.2.h; unknown
+   message with flag bit 7 IV.A.1.a (where that flag is defined; the registered list of sections left it out);
+   superblock version 4 II.A; permutation index IV.A.2.b; unallocated contiguous storage IV.A.2.i with the text
+   "IV.A.2.f".
