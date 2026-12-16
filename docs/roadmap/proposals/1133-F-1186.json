@@ -1,0 +1,20 @@
+{
+  "form": 1,
+  "adr": "1133",
+  "item": "F-1186",
+  "base": "3fd054ea0c9e701f9f96ef1d109206b975c76546",
+  "status": "partial",
+  "note": "ADR 1133, 2026-12-16, partial: scripts/select_tests.py names the test binaries a range of commits affects (the crate and its dependents, the readers of a changed file by ADR 1072's scan extended to any file and to the names of a list, ALL for a select-everything list and for a file no test reads) and push_main's plan adds its binaries after the dependents; 9 new and 109 existing script tests pass, the replay over 1807 first-parent commits selects all 14 tests the gates showed newly failing for a cause in code, the median share of recorded seconds is 0.63 % (limit 10.1 %), the three planted changes are selected, 40 of 40 recent merges plan the same or as explained, 7 of 7 mutations caught.",
+  "gap": "Missing: gate.yml and gate_test.py take the selection as a dispatch input, with the scheduled gate unchanged (the brief f1186-gate-selection-input), and a selected run made with both parts together. Open: a merge that selects everything plans all 1295 binaries against push_main's 30 minute budget (ADR 1133 Q2); 693 of 1807 commits still select more than 10.1 % of the seconds, the commit at the 90 % quantile 77 % (F-1188).",
+  "follow_ups": [
+    {
+      "key": "push-main-select-everything-to-a-dispatched-gate",
+      "title": "push_main hands the binaries of a select-everything merge to a dispatched gate run",
+      "deps": [
+        "F-1186",
+        "F-1187"
+      ],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. When scripts/select_tests.py answers ALL for a merge, push_main runs its always group and the binaries of the crate rule within the budget and names one dispatched gate run (gate.yml's select_base input) for the rest instead of charging them to the local budget; the ledger line names that run; a merge for which the selector does not answer ALL plans exactly as at the base; of the 40 merges of ADR 1133's U1, the two that change a select-everything script plan no binary beyond the crate rule locally."
+    }
+  ]
+}

@@ -1,0 +1,58 @@
+{
+  "format": "rcfd-data-manifest",
+  "version": 1,
+  "description": "The public compressor case of F-126 (ADR 1106): the NASA Low-Speed Centrifugal Compressor. Fetch and verify with validation-data/fetch.py --manifest validation-data/f126-lscc-manifest.json; CI never uses the network or any proprietary file.",
+  "datasets": [
+    {
+      "id": "f126-nasa-lscc-tp3527",
+      "title": "NASA Low-Speed Centrifugal Compressor (LSCC): blade and flow path, overall performance at two flows, stated uncertainty",
+      "case": null,
+      "citation": "M. D. Hathaway, R. M. Chriss, A. J. Strazisar, J. R. Wood, 'Laser Anemometer Measurements of the Three-Dimensional Rotor Flow Field in the NASA Low-Speed Centrifugal Compressor', NASA Technical Paper 3527 (ARL-TR-333), June 1995, NTRS 19950025564",
+      "status": "available",
+      "licence": {
+        "spdx": "LicenseRef-NASA-public",
+        "name": "NASA NTRS document, distribution PUBLIC, determination GOV_PUBLIC_USE_PERMITTED, no third-party material flagged",
+        "url": "https://ntrs.nasa.gov/citations/19950025564",
+        "attribution": "NASA Lewis Research Center and U.S. Army Research Laboratory",
+        "notes": "The four tables under validation-data/reference were transcribed from the report for ADR 1106 (their heads say how); the report itself is fetched, not vendored. The laser-anemometer data of the report's Appendix A (a magnetic medium) are not part of the pack. Used by crates/rcfd-io/tests/f126_lscc_reference.rs."
+      },
+      "files": [
+        {
+          "path": "NASA-TP-3527.pdf",
+          "url": "https://ntrs.nasa.gov/api/citations/19950025564/downloads/19950025564.pdf",
+          "retrieved": "2026-12-16",
+          "sha256": "22a1a982386a1d91ba6a6bf6c50cb8422a9e94f8d45d341bbb4a0236383e0d1c",
+          "bytes": 10802363
+        },
+        {
+          "local": "validation-data/reference/f126_lscc_overall.csv",
+          "retrieved": "2026-12-16",
+          "source_url": "https://ntrs.nasa.gov/citations/19950025564 (Tables VII, VIII, XIV, Figure 17, text)",
+          "sha256": "1f87c0563780b8f0de6da28603db403b58fa1790b6e0ca439739aa55f2baa537",
+          "bytes": 2629
+        },
+        {
+          "local": "validation-data/reference/f126_lscc_blade_table1.csv",
+          "retrieved": "2026-12-16",
+          "source_url": "https://ntrs.nasa.gov/citations/19950025564 (Table I)",
+          "sha256": "d1568afd31b21e3fb591a2065ba280d95d805b0f0bf934be84b54e484ca303b0",
+          "bytes": 19302
+        },
+        {
+          "local": "validation-data/reference/f126_lscc_flowpath_table2.csv",
+          "retrieved": "2026-12-16",
+          "source_url": "https://ntrs.nasa.gov/citations/19950025564 (Table II)",
+          "sha256": "81141ae31e95164499a260edfb580fa0b577f1106254cb0c7ebafdaf3a17b2cf",
+          "bytes": 3996
+        },
+        {
+          "local": "validation-data/reference/f126_lscc_station2_tables7_8.csv",
+          "retrieved": "2026-12-16",
+          "source_url": "https://ntrs.nasa.gov/citations/19950025564 (Tables VII and VIII)",
+          "sha256": "c5e2493099a6dc999686bbd4d98de6620a94b9d2a1aeaae738fd5d5fc4a483ab",
+          "bytes": 3455
+        }
+      ]
+    }
+  ]
+}

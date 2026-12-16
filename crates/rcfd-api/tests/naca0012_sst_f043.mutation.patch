@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-api --release --test naca0012_sst_f043 -- f043_v04_sst_at_4_degrees
+diff --git a/crates/rcfd-api/tests/naca0012_sst_f043_data/SST-a04.toml b/crates/rcfd-api/tests/naca0012_sst_f043_data/SST-a04.toml
+index 98a08e771..adea1c47b 100644
+--- a/crates/rcfd-api/tests/naca0012_sst_f043_data/SST-a04.toml
++++ b/crates/rcfd-api/tests/naca0012_sst_f043_data/SST-a04.toml
+@@ -6,7 +6,7 @@ source = "file"
+ file = "../meshes/M1w-far500"
+ 
+ [mesh.transform]
+-rotate_z_deg = -4   # angle of attack 4 deg: the aerofoil turns by -alpha about the quarter chord (ADR 0155)
++rotate_z_deg = -5   # angle of attack 4 deg: the aerofoil turns by -alpha about the quarter chord (ADR 0155)
+ rotate_origin = [0.25, 0.0, 0.0]
+ 
+ [physics]

@@ -791,7 +791,8 @@ fn build_untransformed_mesh(case: &Case) -> std::result::Result<Mesh, Vec<Diagno
             mesh
         };
         // F-1029 (ADR 1021 D4): the pairs of `mesh.periodic_pairs`, after the scale; without the table the mesh as read
-        return crate::periodic_pairs::apply(case, mesh);
+        // F-1030 (ADR 1111 D3): then the joins of `mesh.interfaces`; without the table the mesh unchanged
+        return crate::periodic_pairs::apply(case, mesh).and_then(|m| crate::mesh_interfaces::apply(case, m));
     }
     let (nx, ny) = (get_i(case, "mesh.nx") as usize, get_i(case, "mesh.ny") as usize);
     let (lx, ly, depth) = (
@@ -3325,6 +3326,30 @@ impl Simulation {
         match &mut self.engine {
             Engine::Steady(s) => {
                 s.amg_pressure = on;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// F-1130, ADR 1097 D2 (opt-in, library only): make the coupled engine (`solver.algorithm = "coupled"`) converge to the
+    /// fixed point of the segregated default, SIMPLEC with `simplec` and SIMPLE without, at the case's `solver.alpha_u`:
+    /// the coupled solver then runs without relaxation of its own and with the relative tolerance 0.1 of its linear solve.
+    /// `false` (and nothing changed) for another engine, after the first step, or with a body force, energy or solid zones.
+    pub fn set_coupled_segregated_fixed_point(&mut self, simplec: bool) -> bool {
+        if self.energy.is_some() || self.base_body.is_some() {
+            return false;
+        }
+        match &mut self.engine {
+            Engine::Coupled(s)
+                if s.iterations() == 0 && s.body_force.is_none() && !(0..s.geom.n_cells()).any(|c| s.is_solid(c)) =>
+            {
+                s.segregated = Some(rcfd_fv::coupled::SegregatedFixedPoint {
+                    alpha_u: s.settings.alpha_u,
+                    coupling: if simplec { Coupling::Simplec } else { Coupling::Simple },
+                });
+                s.settings.alpha_u = 1.0;
+                s.settings.linear.tol_rel = 0.1;
                 true
             }
             _ => false,

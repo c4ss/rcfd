@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fv --target-dir target/mutation --test sliding_known_misses_f250 c2_rr_continuity_with_two_correctors
+diff --git a/crates/rcfd-fv/src/pimple.rs b/crates/rcfd-fv/src/pimple.rs
+index dec72e777..f7bca8a49 100644
+--- a/crates/rcfd-fv/src/pimple.rs
++++ b/crates/rcfd-fv/src/pimple.rs
+@@ -2804,7 +2804,7 @@ impl PimpleSolver {
+                 }
+                 self.phi = match s.gradient_pressure {
+                     // ADR 1122 D1: the face flux of the equation last solved
+-                    None if keep_grad => crate::pressure::corrected_flux_with(
++                    None if keep_grad && s.non_orth_correctors == 0 => crate::pressure::corrected_flux_with(
+                         &g,
+                         &gamma_j,
+                         &pbc,

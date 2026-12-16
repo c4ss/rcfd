@@ -1,0 +1,8 @@
+{
+  "form": 1,
+  "adr": "1148",
+  "item": "F-1012",
+  "base": "0f060bf39564766c0ab196215671c1075fe3beb2",
+  "status": "done",
+  "note": "ADR 1148, 2026-12-16, done: packaged-solid-run-f1003 deletes RCFD_BIN, RCFD_MCP_BIN and RCFD_RUNNER_BIN from its worker's environment before it starts the packaged Studio and its stand-in MCP client, and puts them back after; P0 and P1 passed in a whole npm test with the three variables naming the checkout's engine (978 passed, 21 skipped, 0 failed) and in one with them unset (978, 21, 0); no other file of apps/studio-web changed; the base's spec failed under the same variables (committed mutation, caught by P1), as did clearing all but RCFD_RUNNER_BIN."
+}

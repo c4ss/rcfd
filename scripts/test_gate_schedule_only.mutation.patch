@@ -1,0 +1,14 @@
+# expect-fail: python -m unittest scripts/test_gate_schedule_only.py
+diff --git a/scripts/gate_test.py b/scripts/gate_test.py
+index 3ab263230..496cc8c95 100644
+--- a/scripts/gate_test.py
++++ b/scripts/gate_test.py
+@@ -197,7 +197,7 @@ def schedule_filter(keys, ignored, rows, scheduled):
+     it. Returns (kept indices, number left out). A row that names no test of `keys` (an ignored test included) ends the run."""
+     have = set(keys)
+     missing = [k for k in rows if k not in have]
+-    if missing:
++    if False:
+         k = missing[0]
+         why = "an ignored test" if k in ignored else "no test of this run"
+         raise SystemExit(f"gate_test: the schedule-only row {k[0]}::{k[1]} names {why} ({len(missing)} such rows)")

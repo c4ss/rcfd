@@ -1,0 +1,14 @@
+# expect-fail: python scripts/test_select_tests.py
+diff --git a/scripts/select_tests.py b/scripts/select_tests.py
+index b2c1b1b99..c70cf4357 100644
+--- a/scripts/select_tests.py
++++ b/scripts/select_tests.py
+@@ -268,7 +268,7 @@ def select(files, model, srcs, unread=()):
+         if c:
+             add(per.get(c, []), f"crate {c} is touched ({f})")
+     touched = sorted({c for c in owner.values() if c})
+-    for c in pm.dependents(crates, touched):
++    for c in []:
+         add(per.get(c, []), f"crate {c} depends on a touched crate ({','.join(d for d in touched if d in closure(crates, c))})")
+     src_owner, ordered = {}, sorted(srcs)
+     for f in files:

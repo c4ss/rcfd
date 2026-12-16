@@ -1,0 +1,15 @@
+# expect-fail: python -m unittest scripts/test_gate_selection_f1186.py
+diff --git a/scripts/gate_test.py b/scripts/gate_test.py
+index 2bcfb9962..35d0cdb64 100644
+--- a/scripts/gate_test.py
++++ b/scripts/gate_test.py
+@@ -424,7 +424,8 @@ def main():
+         targets = workspace_test_targets(json.loads(meta.stdout.decode("utf-8", "replace")))
+         known = {(t[0], t[1]) for t in targets}
+         missing = [n for n in only if name_key(n) not in known]
+-        if missing:
++        only = [n for n in only if n not in missing]  # mutation X1: an unknown name is dropped
++        if False:
+             raise SystemExit(f"gate_test: --only-file {a.only_file} names no test binary of the workspace: {', '.join(missing)}")
+         wanted = {name_key(n) for n in only}
+         sel = [t for t in targets if (t[0], t[1]) in wanted]

@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fv --target-dir target/mutation --test coupled_segregated_f1130
+diff --git a/crates/rcfd-fv/src/coupled.rs b/crates/rcfd-fv/src/coupled.rs
+index f72fc1b46..629c04ff5 100644
+--- a/crates/rcfd-fv/src/coupled.rs
++++ b/crates/rcfd-fv/src/coupled.rs
+@@ -579,7 +579,7 @@ impl CoupledSolver {
+                 // the diagonal `LduMatrix::relax` gives the segregated solver, from the unrelaxed matrix
+                 let off = m.a.off_diag_abs_sum();
+                 for c in 0..n {
+-                    a_seg[c] += m.a.diag[c].max(off[c]) / sg.alpha_u;
++                    a_seg[c] += m.a.diag[c].max(off[c]) / sg.alpha_u.max(s.alpha_u);
+                     h1[c] += off[c];
+                 }
+             }

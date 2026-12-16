@@ -403,6 +403,284 @@ pub fn mechanical_energy_flux(s: &[Vec3], u: &[Vec3], p: &[f64]) -> f64 {
         .sum()
 }
 
+// Compressible mixed-out state, rothalpy and the downstream-velocity constraint (F-126, ADR 1108). Opt-in: nothing above
+// calls it. Calorically perfect gas, `h = gamma/(gamma - 1) p/rho` (Wu 1952, NACA TN 2604, eqs. (6), (11)); `p` static.
+
+/// A donor face of a compressible stream.
+#[derive(Debug, Clone, Copy)]
+pub struct GasFace {
+    /// Area vector (oriented in the flow direction).
+    pub s: Vec3,
+    /// Face centre.
+    pub x: Vec3,
+    /// Absolute velocity.
+    pub u: Vec3,
+    /// Density.
+    pub rho: f64,
+    /// Static pressure.
+    pub p: f64,
+}
+
+/// Band integrals of a compressible stream (Chima 1998, NASA TM-1998-206613, eq. (7), on the band normal).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct GasBandState {
+    /// Band index.
+    pub band: usize,
+    /// Number of donor faces.
+    pub n_faces: usize,
+    /// Mass flux `I1 = sum rho u . S`.
+    pub mass: f64,
+    /// Donor area `sum S . n`.
+    pub area: f64,
+    /// Unit band normal.
+    pub normal: Vec3,
+    /// Mass-weighted specific angular momentum `r u_theta`.
+    pub gamma: f64,
+    /// Mass-weighted radial velocity.
+    pub u_r: f64,
+    /// Normal momentum flux plus pressure force `I2`.
+    pub momentum: f64,
+    /// Mass-weighted total enthalpy `H`.
+    pub h0: f64,
+}
+
+impl GasBandState {
+    /// Mass-weighted rothalpy of the band in a frame turning at `omega` about the plane's axis, `H - omega Gamma`
+    /// (Wu 1952, eq. (9), second form).
+    pub fn rothalpy(&self, omega: f64) -> f64 {
+        self.h0 - omega * self.gamma
+    }
+}
+
+/// State of a receiving face of a compressible stream.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct GasPassedState {
+    /// Band of the face.
+    pub band: usize,
+    /// Absolute velocity.
+    pub u: Vec3,
+    /// Density.
+    pub rho: f64,
+    /// Static pressure.
+    pub p: f64,
+    /// Total enthalpy of the face, `h + |u|^2/2`.
+    pub h0: f64,
+}
+
+fn check_heat_ratio(g: f64) -> Result<()> {
+    if !(g.is_finite() && g > 1.0) {
+        return Err(bad(
+            "mixing_plane.heat_ratio",
+            format!("must be finite and > 1, got {g}"),
+        ));
+    }
+    Ok(())
+}
+
+/// Static enthalpy of a calorically perfect gas.
+pub fn gas_enthalpy(heat_ratio: f64, rho: f64, p: f64) -> f64 {
+    heat_ratio / (heat_ratio - 1.0) * p / rho
+}
+
+/// Rothalpy `h + |w|^2/2 - |U|^2/2` with `w = u - U`, `U` the frame velocity at the point (Wu 1952, eq. (9), first form).
+pub fn rothalpy(heat_ratio: f64, rho: f64, p: f64, u_abs: Vec3, u_frame: Vec3) -> f64 {
+    let w = vec3::sub(u_abs, u_frame);
+    gas_enthalpy(heat_ratio, rho, p) + 0.5 * vec3::dot(w, w) - 0.5 * vec3::dot(u_frame, u_frame)
+}
+
+impl MixingPlane {
+    /// Velocity `omega axis x (x - o)` of a frame turning at `omega` about the plane's axis.
+    pub fn frame_velocity(&self, x: Vec3, omega: f64) -> Vec3 {
+        vec3::scale(vec3::cross(self.axis, vec3::sub(x, self.origin)), omega)
+    }
+
+    /// Reduce compressible donor faces to the band integrals of the mixed-out average.
+    pub fn average_gas(&self, donor: &[GasFace], heat_ratio: f64) -> Result<Vec<GasBandState>> {
+        check_heat_ratio(heat_ratio)?;
+        let nb = self.n_bands();
+        let mut bands: Vec<Vec<usize>> = vec![vec![]; nb];
+        for (i, d) in donor.iter().enumerate() {
+            let path = format!("mixing_plane.donor[{i}]");
+            Self::check_vec(&path, d.s)?;
+            Self::check_vec(&path, d.x)?;
+            Self::check_vec(&path, d.u)?;
+            if !(d.rho.is_finite() && d.rho > 0.0 && d.p.is_finite() && d.p > 0.0) {
+                return Err(bad(&path, "density and pressure must be finite and positive"));
+            }
+            let b = self
+                .band_of(d.x)
+                .ok_or_else(|| bad(&path, "the face centre lies outside all bands"))?;
+            bands[b].push(i);
+        }
+        let mut out = Vec::with_capacity(nb);
+        for (b, idx) in bands.iter().enumerate() {
+            let path = format!("mixing_plane.band[{b}]");
+            if idx.is_empty() {
+                return Err(bad(&path, "no donor face in the band"));
+            }
+            let ssum = idx.iter().fold([0.0; 3], |a, &i| vec3::add(a, donor[i].s));
+            let sn = vec3::norm(ssum);
+            if sn <= 0.0 {
+                return Err(bad(&path, "the donor area vectors of the band cancel"));
+            }
+            let n = vec3::scale(ssum, 1.0 / sn);
+            let (mut m, mut mabs, mut area, mut mom, mut g, mut ur, mut h0) = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+            for &i in idx {
+                let d = &donor[i];
+                let mf = d.rho * vec3::dot(d.u, d.s);
+                let (r, rh, th) = self.polar(d.x);
+                let sa = vec3::dot(d.s, n);
+                m += mf;
+                mabs += mf.abs();
+                area += sa;
+                mom += mf * vec3::dot(d.u, n) + d.p * sa;
+                g += mf * r * vec3::dot(d.u, th);
+                ur += mf * vec3::dot(d.u, rh);
+                h0 += mf * (gas_enthalpy(heat_ratio, d.rho, d.p) + 0.5 * vec3::dot(d.u, d.u));
+            }
+            if m.abs() <= 1e-9 * mabs || mabs == 0.0 {
+                return Err(bad(
+                    &path,
+                    format!("the mass flux through the band cancels (net {m:.3e}, absolute {mabs:.3e}); mass-weighted averaging is singular"),
+                ));
+            }
+            out.push(GasBandState {
+                band: b,
+                n_faces: idx.len(),
+                mass: m,
+                area,
+                normal: n,
+                gamma: g / m,
+                u_r: ur / m,
+                momentum: mom,
+                h0: h0 / m,
+            });
+        }
+        Ok(out)
+    }
+
+    /// Expand the band integrals onto the receiving faces as the uniform mixed-out state (Chima 1998, eqs. (7), (9), (10),
+    /// with the swirl `Gamma/r` of each face; ADR 1108 D1). The subsonic (positive) root is taken.
+    pub fn pass_gas(
+        &self,
+        bands: &[GasBandState],
+        recv: &[ReceiverFace],
+        heat_ratio: f64,
+    ) -> Result<Vec<GasPassedState>> {
+        check_heat_ratio(heat_ratio)?;
+        if bands.len() != self.n_bands() {
+            return Err(bad(
+                "mixing_plane.bands",
+                format!("{} band states for {} bands", bands.len(), self.n_bands()),
+            ));
+        }
+        let nb = bands.len();
+        let (mut idx, mut area, mut k) = (Vec::with_capacity(recv.len()), vec![0.0; nb], vec![0.0; nb]);
+        for (g, f) in recv.iter().enumerate() {
+            let path = format!("mixing_plane.receiver[{g}]");
+            Self::check_vec(&path, f.s)?;
+            Self::check_vec(&path, f.x)?;
+            let b = self
+                .band_of(f.x)
+                .ok_or_else(|| bad(&path, "the face centre lies outside all bands"))?;
+            let r = self.polar(f.x).0;
+            if r <= 0.0 {
+                return Err(bad(&path, "the face centre lies on the axis"));
+            }
+            let a = vec3::dot(f.s, bands[b].normal);
+            let ut = bands[b].gamma / r;
+            area[b] += a;
+            k[b] += a * ut * ut;
+            idx.push(b);
+        }
+        let gm = heat_ratio;
+        let mut st = Vec::with_capacity(nb);
+        for (b, bs) in bands.iter().enumerate() {
+            let path = format!("mixing_plane.band[{b}]");
+            if area[b] <= 0.0 {
+                return Err(bad(
+                    &path,
+                    "the receiving faces of the band have no area along the flow direction (empty band or reversed orientation)",
+                ));
+            }
+            let (i1, i2) = (bs.mass / area[b], bs.momentum / area[b]);
+            let e = bs.h0 - 0.5 * bs.u_r * bs.u_r - 0.5 * k[b] / area[b];
+            let disc = i2 * i2 + (gm * gm - 1.0) * (i2 * i2 - 2.0 * i1 * i1 * e);
+            if disc.is_nan() || disc < 0.0 {
+                return Err(bad(
+                    &path,
+                    format!("no real mixed-out state (discriminant {disc:.3e}): the momentum flux is too low for the mass and energy fluxes (choked)"),
+                ));
+            }
+            let p = (i2 + disc.sqrt()) / (gm + 1.0);
+            let un = (i2 - p) / i1;
+            let rho = i1 / un;
+            if !(p > 0.0 && un > 0.0 && rho > 0.0 && rho.is_finite()) {
+                return Err(bad(
+                    &path,
+                    format!(
+                        "the mixed-out state is not physical (p {p:.3e}, normal velocity {un:.3e}, density {rho:.3e})"
+                    ),
+                ));
+            }
+            st.push((rho, p, un));
+        }
+        let mut out = Vec::with_capacity(recv.len());
+        for (g, f) in recv.iter().enumerate() {
+            let b = idx[g];
+            let (rho, p, un) = st[b];
+            let (r, rh, th) = self.polar(f.x);
+            let u = vec3::add(
+                vec3::add(vec3::scale(bands[b].normal, un), vec3::scale(th, bands[b].gamma / r)),
+                vec3::scale(rh, bands[b].u_r),
+            );
+            out.push(GasPassedState {
+                band: b,
+                u,
+                rho,
+                p,
+                h0: gas_enthalpy(gm, rho, p) + 0.5 * vec3::dot(u, u),
+            });
+        }
+        Ok(out)
+    }
+
+    /// Downstream-velocity constraint (ADR 1108 D3): the subsonic inlet condition of Chima 1998, eq. (3), about the
+    /// mixed-out state `avg` of the receiving face `face` (band normal `normal`). The swirl and radial velocity of the
+    /// average are imposed; density, normal velocity and pressure take the upstream-running characteristic `C5` of the
+    /// receiver's interior state (`rho_e`, absolute `u_e`, `p_e`).
+    pub fn inlet_characteristic(
+        &self,
+        avg: &GasPassedState,
+        normal: Vec3,
+        interior: (f64, Vec3, f64),
+        heat_ratio: f64,
+    ) -> Result<GasPassedState> {
+        check_heat_ratio(heat_ratio)?;
+        let (rho_e, u_e, p_e) = interior;
+        Self::check_vec("mixing_plane.interior", u_e)?;
+        Self::check_vec("mixing_plane.normal", normal)?;
+        if !(rho_e.is_finite() && rho_e > 0.0 && p_e.is_finite() && p_e > 0.0) {
+            return Err(bad(
+                "mixing_plane.interior",
+                "density and pressure must be finite and positive",
+            ));
+        }
+        let c = (heat_ratio * avg.p / avg.rho).sqrt();
+        let un = vec3::dot(avg.u, normal);
+        let c5 = -avg.rho * c * (vec3::dot(u_e, normal) - un) + (p_e - avg.p);
+        let u = vec3::add(avg.u, vec3::scale(normal, -c5 / (2.0 * avg.rho * c)));
+        let (rho, p) = (avg.rho + c5 / (2.0 * c * c), avg.p + c5 / 2.0);
+        Ok(GasPassedState {
+            band: avg.band,
+            u,
+            rho,
+            p,
+            h0: gas_enthalpy(heat_ratio, rho, p) + 0.5 * vec3::dot(u, u),
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

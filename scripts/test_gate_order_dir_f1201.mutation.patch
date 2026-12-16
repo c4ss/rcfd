@@ -1,0 +1,14 @@
+# expect-fail: python -m unittest scripts/test_gate_order_dir_f1201.py
+diff --git a/scripts/gate_test.py b/scripts/gate_test.py
+index c90385eee..617995706 100644
+--- a/scripts/gate_test.py
++++ b/scripts/gate_test.py
+@@ -152,7 +152,7 @@ def read_order_dir(root):
+     out = {}
+     for _, times, b in shards:
+         for k, v in times.items():
+-            out[k] = v * ref / b if scale else v
++            out[k] = v
+     how = (f"scaled to the slowest build, {ref} s (builds {builds})" if scale
+            else f"not scaled (a folder has no build time: builds {builds})")
+     return out, f"gate_test: order from {root}: {len(shards)} folders, {how}"

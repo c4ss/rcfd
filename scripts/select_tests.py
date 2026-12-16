@@ -1,0 +1,391 @@
+#!/usr/bin/env python3
+"""The test binaries a range of commits affects (ADR 1133, F-1186).
+
+    python scripts/select_tests.py --base REV [--head REV] [--explain] [--root DIR] [--metadata FILE]
+
+Standard output: one `crate/binary` per line, sorted, or the single line `ALL`; exit 0. With --explain each line is
+followed by a tab and the first reason found, and what is no Rust binary (a script test, a Studio spec) is named on
+standard error. `binary` is the target's name with `-` as `_`, the `binary` column of `scripts/gate_test.py --tsv`.
+The crates and targets are those of `cargo metadata --no-deps` in --root (or of --metadata FILE), so the checkout
+should be at --head (default HEAD). A fault of the selector (git cannot answer, the metadata cannot be read, any
+exception) prints `ALL`, with the fault on standard error, and exits 0: a fault selects everything.
+
+The rules, for each file of `git diff --name-only --no-renames BASE HEAD` (ADR 1133 D4):
+ 1. a file of the select-everything list (Cargo.lock, a Cargo.toml, the toolchain files, .cargo/, .github/, the gate's and
+    the selector's scripts): ALL;
+ 2. a file under a crate: every test binary (lib, bin, test) of that crate and of the crates that depend on it;
+ 3. every file: the binaries whose sources read it, by ADR 1072's scan of string literals (push_main.LITERAL, CHAIN_SEP),
+    extended to any file, to every `.rs` source of a crate, and to the names of a list (`["bench", "cases"]`: each
+    literal of a chain joined by commas is also a folder name). A root test file gives its binary; a file under
+    tests/<folder>/ the roots that declare `mod <folder>;`; a file under src/ the crate's lib and bin binaries and, when it
+    names the file directly, every binary of the crate and of its dependents (ADR 1101). A folder read counts: a test
+    that lists a folder reads every file in it;
+ 4. a file under docs/: rcfd-cli/docs_site;
+ 5. a file under scripts/ or apps/studio-web/ is placed without a Rust binary: its tests are the script tests and the
+    Studio's `npm test`, which stay all-or-nothing;
+ 6. a file that rules 2, 4 and 5 do not place and that no source is found reading: ALL.
+The scan is a heuristic: a path built from parts that are not literals is not seen. The scheduled full gate is not
+replaced by this script. Doc-tests are no binary and are not named.
+Python 3.9 standard library only.
+"""
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import push_main as pm  # noqa: E402  (the literals, the chains and the crate relations are push_main's)
+
+ALL = "ALL"
+# rule 1: the select-everything list
+EVERYTHING_ROOT = ("Cargo.lock", "rust-toolchain", "rust-toolchain.toml")
+EVERYTHING_UNDER = (".cargo/", ".github/")
+EVERYTHING_FILES = ("scripts/gate_test.py", "scripts/gate_attribute.py", "scripts/gate_limits.tsv", "scripts/gate_limit_check.py",
+                    "scripts/gate_shards_check.py", "scripts/select_tests.py", "scripts/push_main.py", "scripts/adr_test_index.py")
+# rule 5: placed without a Rust binary (their own tests run all together)
+PLACED_UNDER = ("scripts/", "apps/studio-web/")
+# the folders whose sources are read
+SCAN = ("crates", "scripts", "apps/studio-web/tests")
+MOD = re.compile(r"\bmod\s+(\w+)\s*;")
+
+
+def everything(f):
+    """True when the file `f` is on the select-everything list (rule 1)."""
+    return (f in EVERYTHING_ROOT or f.rsplit("/", 1)[-1] == "Cargo.toml" or f.startswith(EVERYTHING_UNDER)
+            or f in EVERYTHING_FILES)
+
+
+# ---------------------------------------------------------------- the scan (ADR 1072 D1, extended by ADR 1133 D3)
+
+
+def chains(text):
+    """(paths, names) of a source text. `paths` is push_main.literal_paths(text): the path of each chain of literals.
+    `names` are the literals of each chain of two or more whose separators all hold a comma (the names of a list)."""
+    paths, names, cur, listed, last = [], [], [], True, 0
+    for m in pm.LITERAL.finditer(text):
+        s = next(g for g in m.groups() if g is not None).replace("\\\\", "/")
+        if cur and pm.CHAIN_SEP.fullmatch(text, last, m.start()):
+            listed = listed and "," in text[last:m.start()]
+            cur.append(s)
+        else:
+            if cur:
+                paths.append(cur)
+                if len(cur) > 1 and listed:
+                    names += cur
+            cur, listed = [s], True
+        last = m.end()
+    if cur:
+        paths.append(cur)
+        if len(cur) > 1 and listed:
+            names += cur
+    return [re.sub(r"/{2,}", "/", "/".join(c)) for c in paths], [re.sub(r"/{2,}", "/", n) for n in names]
+
+
+def tails(paths):
+    """Every ending of each path at a `/`, the path itself included, a trailing `/` removed: a path `t` reads the folder
+    `f` (ADR 1072: `t == f` or `t` ends with `/f`) exactly when `f` is in this set."""
+    out = set()
+    for p in paths:
+        t = p.rstrip("/")
+        while True:
+            out.add(t)
+            i = t.find("/")
+            if i < 0:
+                break
+            t = t[i + 1:]
+    return out
+
+
+def digest(text):
+    """What the rules need of one source: its chain paths joined by newlines, the folder endings of its paths, those of
+    its list names, and the modules it declares."""
+    paths, names = chains(text)
+    return "\n".join(paths), tails(paths), tails(names), set(MOD.findall(text))
+
+
+def how_read(d, page, names=True):
+    """How the source with digest `d` reads the file `page`: "direct", "folder" or None (push_main.page_read on its
+    chains; with `names` the names of a list also give a folder read)."""
+    joined, path_tails, name_tails = d[0], d[1], d[2]
+    if page in joined and re.search(r"(?:^|/)" + re.escape(page) + r"(?![\w.-])", joined, re.M):
+        return "direct"
+    parts = page.split("/")[:-1]
+    for k in range(1, len(parts) + 1):
+        f = "/".join(parts[:k])
+        if f in path_tails or (names and f in name_tails):
+            return "folder"
+    return None
+
+
+def wanted(path):
+    """True for a source the scan reads: a `.rs` file under crates/, scripts/test_*.py, a Studio spec."""
+    if path.startswith("crates/"):
+        return path.endswith(".rs")
+    if path.startswith("apps/studio-web/tests/"):
+        return path.endswith((".ts", ".tsx"))
+    return bool(re.fullmatch(r"scripts/test_[^/]*\.py", path))
+
+
+def git(root, *args, data=None):
+    p = subprocess.run(["git", *args], cwd=root, input=data, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if p.returncode:
+        raise RuntimeError(f"git {' '.join(args[:3])}: {p.stderr.decode('utf-8', 'replace').strip()}")
+    return p.stdout
+
+
+def tree_blobs(root, sha, under=SCAN):
+    """{path: blob id} of the files of commit `sha` under the folders `under`."""
+    out = {}
+    for rec in git(root, "ls-tree", "-r", "-z", sha, "--", *under).decode("utf-8", "replace").split("\0"):
+        head, _, path = rec.partition("\t")
+        f = head.split()
+        if len(f) == 3 and f[1] == "blob":
+            out[path] = f[2]
+    return out
+
+
+def read_blobs(root, ids):
+    """{blob id: text} by one `git cat-file --batch`."""
+    ids = list(dict.fromkeys(ids))
+    if not ids:
+        return {}
+    data = git(root, "cat-file", "--batch", data="".join(i + "\n" for i in ids).encode("ascii"))
+    out, i = {}, 0
+    for b in ids:
+        j = data.index(b"\n", i)
+        head = data[i:j].split()
+        if len(head) < 3:
+            raise RuntimeError(f"git cat-file: {b} is missing")
+        size = int(head[2])
+        out[b] = data[j + 1:j + 1 + size].decode("utf-8", errors="replace")
+        i = j + 1 + size + 1
+    return out
+
+
+def tree_sources(root, sha, cache=None, blobs=None):
+    """{path: digest} of the sources of commit `sha`. `cache` (blob id -> digest) is kept between calls by the replay."""
+    cache = {} if cache is None else cache
+    blobs = tree_blobs(root, sha) if blobs is None else blobs
+    src = {p: b for p, b in blobs.items() if wanted(p)}
+    for b, text in read_blobs(root, [b for b in src.values() if b not in cache]).items():
+        cache[b] = digest(text)
+    return {p: cache[b] for p, b in src.items()}
+
+
+def worktree_sources(root):
+    """{path: digest} of the sources in the working tree of `root`."""
+    out = {}
+    for base in SCAN:
+        for d, dirs, names in os.walk(os.path.join(root, base)):
+            dirs[:] = sorted(x for x in dirs if x not in ("target", "node_modules"))
+            for n in sorted(names):
+                rel = os.path.relpath(os.path.join(d, n), root).replace(os.sep, "/")
+                if wanted(rel):
+                    try:
+                        with open(os.path.join(d, n), encoding="utf-8", errors="replace") as fh:
+                            out[rel] = digest(fh.read())
+                    except OSError:
+                        continue
+    return out
+
+
+def sources(root, sha):
+    """The sources of commit `sha`; when git cannot answer, those of the working tree (as push_main.docs_sources)."""
+    try:
+        return tree_sources(root, sha)
+    except (RuntimeError, OSError, ValueError):
+        return worktree_sources(root)
+
+
+# ---------------------------------------------------------------- the model (ADR 1133 D1)
+
+
+def model_from_metadata(meta):
+    """Crates and test targets of a `cargo metadata --no-deps` result."""
+    ws = meta.get("workspace_root", "")
+    pkgs = meta["packages"]
+    names = {p["name"] for p in pkgs}
+
+    def rel(p):
+        return os.path.relpath(p, ws).replace("\\", "/") if ws else p.replace("\\", "/")
+    crates = {p["name"]: {"dir": rel(os.path.dirname(p["manifest_path"])),
+                          "deps": sorted({d["name"] for d in p["dependencies"] if d["name"] in names and d.get("path")})}
+              for p in pkgs}
+    targets = []
+    for p in pkgs:
+        for t in p["targets"]:
+            kind = t["kind"][0] if t["kind"] else ""
+            if kind in ("lib", "bin", "test") and t.get("test", True):
+                targets.append({"crate": p["name"], "kind": kind, "target": t["name"], "binary": t["name"].replace("-", "_"),
+                                "root": rel(t["src_path"])})
+    return {"crates": crates, "targets": targets}
+
+
+def model_from_index(idx):
+    """The same from the index of scripts/adr_test_index.py: one target per (crate, kind, target) with a test; the root
+    of an integration test is `<crate dir>/tests/<target>.rs` (auto-discovery)."""
+    crates, seen, targets = idx["crates"], set(), []
+    for t in idx["tests"]:
+        key = (t["crate"], t["kind"], t["target"])
+        if key in seen or t["kind"] not in ("lib", "bin", "test") or t["crate"] not in crates:
+            continue
+        seen.add(key)
+        root = f"{crates[t['crate']]['dir'].rstrip('/')}/tests/{t['target']}.rs" if t["kind"] == "test" else None
+        targets.append({"crate": t["crate"], "kind": t["kind"], "target": t["target"], "binary": t["binary"], "root": root})
+    return {"crates": crates, "targets": targets}
+
+
+# ---------------------------------------------------------------- the selection (ADR 1133 D4)
+
+
+def select(files, model, srcs, unread=()):
+    """(selection, notes): the selection is ALL or {(crate, binary): reason}; `notes` are lines for --explain (for ALL its
+    one reason). `srcs` is {path: digest}; `unread` names path prefixes for which rule 6 gives no binary (empty in every
+    registered use; the replay reports with it)."""
+    crates = model["crates"]
+    for f in files:
+        if everything(f):
+            return ALL, [f"select-everything list: {f}"]
+    per, roots = {}, {}
+    for t in model["targets"]:
+        per.setdefault(t["crate"], []).append(t)
+        if t["kind"] == "test" and t.get("root"):
+            roots[t["root"]] = t
+    sel, notes = {}, []
+
+    def add(ts, reason):
+        for t in ts:
+            sel.setdefault((t["crate"], t["binary"]), reason)
+
+    def with_dependents(cs):
+        return [t for c in list(cs) + pm.dependents(crates, cs) for t in per.get(c, [])]
+    # rule 2: the crate and its dependents
+    owner = {f: (pm.touched_crates([f], crates) or [None])[0] for f in files}
+    for f in files:
+        c = owner[f]
+        if c:
+            add(per.get(c, []), f"crate {c} is touched ({f})")
+    touched = sorted({c for c in owner.values() if c})
+    for c in pm.dependents(crates, touched):
+        add(per.get(c, []), f"crate {c} depends on a touched crate ({','.join(d for d in touched if d in closure(crates, c))})")
+    src_owner, ordered = {}, sorted(srcs)
+    for f in files:
+        found = False
+        for path in ordered:
+            how = how_read(srcs[path], f)
+            if how is None:
+                continue
+            why = f"{path} reads {f} ({how})"
+            if not path.endswith(".rs"):
+                found = True
+                notes.append(f"no Rust binary: {why}")
+                continue
+            if path not in src_owner:
+                src_owner[path] = (pm.touched_crates([path], crates) or [None])[0]
+            c = src_owner[path]
+            if not c:
+                continue
+            rest = path[len(crates[c]["dir"].rstrip("/")) + 1:]
+            if rest.startswith("tests/"):
+                rest = rest[len("tests/"):]
+                if "/" not in rest:
+                    hits = [roots[path]] if path in roots else []
+                else:
+                    folder, tdir = rest.split("/")[0], crates[c]["dir"].rstrip("/") + "/tests/"
+                    hits = [t for r, t in sorted(roots.items()) if r.startswith(tdir) and "/" not in r[len(tdir):]
+                            and r in srcs and folder in srcs[r][3]]
+            elif rest.startswith("src/"):
+                hits = with_dependents([c]) if how == "direct" else [t for t in per.get(c, []) if t["kind"] in ("lib", "bin")]
+            else:
+                hits = []
+            if hits:
+                found = True
+                add(hits, why)
+        # rule 4: docs_site for a file under docs/
+        if f.startswith("docs/"):
+            add([t for t in per.get("rcfd-cli", []) if t["binary"] == "docs_site"], f"docs_site reads docs/ ({f})")
+        # rule 6: a file nothing places and no source reads
+        if not (found or owner[f] or f.startswith("docs/") or f.startswith(PLACED_UNDER)):
+            if any(f == u or f.startswith(u) for u in unread):
+                continue
+            return ALL, [f"read by no test found: {f}"]
+    return sel, notes
+
+
+def closure(crates, c):
+    """The crates `c` depends on, directly or not."""
+    seen, todo = set(), [c]
+    while todo:
+        for d in crates.get(todo.pop(), {}).get("deps", []):
+            if d not in seen:
+                seen.add(d)
+                todo.append(d)
+    return seen
+
+
+def lines(sel, notes, explain=False):
+    """The lines of standard output for a selection."""
+    if sel == ALL:
+        return [ALL + ("\t" + notes[0] if explain and notes else "")]
+    return [f"{c}/{b}" + ("\t" + sel[(c, b)] if explain else "") for c, b in sorted(sel)]
+
+
+# ---------------------------------------------------------------- push_main's plan (ADR 1133 D6)
+
+
+def plan_group(root, info, idx, groups, skip, units_of):
+    """push_main's units of what the selector names for the merge `info` beyond `groups` (the touched crates, their
+    dependents) and the commands `skip` (the always group, the built group). `units_of(crates)` gives the ordered units of
+    a set of crates. On ALL, and on any fault, every unit: a fault selects everything."""
+    have = {u["cmd"] for g in groups for u in g} | set(skip)
+    every = units_of(set(idx["crates"]))
+    try:
+        sel = select(info["files"], model_from_index(idx), sources(root, info["sha"]))[0]
+    except Exception as e:  # noqa: BLE001  (any fault selects everything)
+        print(f"select_tests: fault, everything is selected: {e!r}", file=sys.stderr)
+        sel = ALL
+    keep = every if sel == ALL else [u for u in every if (u["crate"], u["binary"]) in sel]
+    return [u for u in keep if u["cmd"] not in have]
+
+
+# ---------------------------------------------------------------- command line
+
+
+def run(root, base, head, metadata=None):
+    """(selection, notes) of base..head in the repository `root`."""
+    files = [f for f in git(root, "diff", "--name-only", "--no-renames", base, head).decode("utf-8", "replace").splitlines() if f]
+    sha = git(root, "rev-parse", f"{head}^{{commit}}").decode("ascii").strip()
+    if metadata:
+        with open(metadata, encoding="utf-8") as fh:
+            meta = json.load(fh)
+    else:
+        meta = json.loads(subprocess.run(["cargo", "metadata", "--no-deps", "--format-version", "1"], cwd=root,
+                                         stdout=subprocess.PIPE, check=True).stdout)
+    return select(files, model_from_metadata(meta), tree_sources(root, sha))
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--base", required=True, metavar="REV", help="the commit the range starts after")
+    ap.add_argument("--head", default="HEAD", metavar="REV", help="the last commit of the range (default HEAD)")
+    ap.add_argument("--explain", action="store_true", help="add a tab and the reason to each line")
+    ap.add_argument("--root", default=".")
+    ap.add_argument("--metadata", metavar="FILE", help="cargo metadata JSON (default: run cargo metadata --no-deps)")
+    a = ap.parse_args(argv)
+    try:
+        sel, notes = run(os.path.abspath(a.root), a.base, a.head, a.metadata)
+    except Exception as e:  # noqa: BLE001  (any fault selects everything)
+        print(f"select_tests: fault, everything is selected: {e!r}", file=sys.stderr)
+        sel, notes = ALL, [f"selector fault: {e!r}"]
+    for ln in lines(sel, notes, a.explain):
+        print(ln)
+    if a.explain and sel != ALL:
+        for n in notes:
+            print(n, file=sys.stderr)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test mesh_interfaces_f1030 x1_an_axis_other_than_z_on_the_turned_mesh
+diff --git a/crates/rcfd-api/src/mesh_interfaces.rs b/crates/rcfd-api/src/mesh_interfaces.rs
+index 6aacdd271..127c0af8d 100644
+--- a/crates/rcfd-api/src/mesh_interfaces.rs
++++ b/crates/rcfd-api/src/mesh_interfaces.rs
+@@ -294,7 +294,7 @@ fn join_one(case: &Case, name: &str, mesh: &Mesh) -> Result<Mesh, Diagnostic> {
+     let me = |e: rcfd_core::Error| diag(&at, e.to_string());
+     let a = block(mesh, &rotor, true).map_err(me)?;
+     let b = block(mesh, &rotor, false).map_err(me)?;
+-    let (m, rep) = nc::join_non_conformal_cylindrical(&a, &rp, &b, &sp, origin, vec3::unit(axis), 1e-8).map_err(me)?;
++    let (m, rep) = nc::join_non_conformal_cylindrical(&a, &rp, &b, &sp, origin, [0.0, 0.0, 1.0], 1e-8).map_err(me)?;
+     let q = nc::interface_non_orthogonality(
+         &m,
+         &rep.interface_faces,

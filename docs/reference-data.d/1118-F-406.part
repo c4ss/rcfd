@@ -1,0 +1,10 @@
+## F-406 the flap bound of the fan blade at speed (ADR 1118)
+
+Recorded 2026-12-16 for ADR 1118. Derived from first principles (the Euler-Bernoulli clamped-free modes, `1 + cos(beta)
+cosh(beta) = 0`, Simpson's rule with 4000 intervals). No published source was used. As a check, the same quadrature at
+`e = 0` gives 1.19334, which is ADR 0403's recomputed Rayleigh quotient 1.1933 of the radial beam.
+
+| Quantity | Source | Value and use |
+|---|---|---|
+| Southwell coefficient `K_n(e) = int_0^1 ((1 + e)^2 - (e + x)^2)/2 w_n'(x)^2 dx / int_0^1 w_n^2 dx` of a uniform radial cantilever with hub ratio `e = r_hub / L = 0.589041` (the blade of `ComputerFan::default()`) | derived in [ADR 1118](adr/1118-f406-registration-fan-rotor-campbell-bladed-hub-blade-passing.md), arithmetic 2 | `K_1..K_4` = 2.11865, 11.57175, 32.55734, 66.36692: the flap bound of check CB5 |
+| Static tip shares of the clamped-free modes under a uniform load | the same, arithmetic 7 | 1.013388, -0.014300, 0.001069, -0.000199; the response at a tenth of the first frequency is 1.0233e-2 above static (the estimate of BP2) |

@@ -1,0 +1,14 @@
+# expect-fail: python scripts/test_push_main_built_group.py
+diff --git a/scripts/push_main.py b/scripts/push_main.py
+index 5f1db54fe..3061e0b2e 100644
+--- a/scripts/push_main.py
++++ b/scripts/push_main.py
+@@ -903,6 +903,8 @@ def src_naming_crates(root, sha, pages, idx, sources=None):
+     for path in sorted(sources):
+         owner = touched_crates([path], crates)
+         if owner and path.startswith(crates[owner[0]]["dir"].rstrip("/") + "/src/"):
++            if any(page_read(literal_paths(sources[path]), p) == "direct" for p in pages):
++                out.add(owner[0])
+             for m in BUILT_IN.finditer(sources[path]):
+                 lit = (m.group(2) if m.group(3) is None else m.group(3)).replace("\\\\", "/").replace("\\", "/")
+                 if posixpath.normpath(posixpath.join(posixpath.dirname(path), lit)) in pages:

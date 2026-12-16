@@ -149,6 +149,99 @@ impl LduMatrix {
     }
 }
 
+/// The faces of an LDU addressing as maximal runs of consecutive faces with one owner, with 32-bit indices (ADR 1099).
+/// The face order is that of the addressing; a run is a range of consecutive face numbers.
+#[derive(Debug, Clone)]
+pub(crate) struct OwnerRuns {
+    /// Owner of each run.
+    pub(crate) owner: Vec<u32>,
+    /// One past the last face of each run.
+    pub(crate) end: Vec<u32>,
+    /// Neighbour of each face.
+    pub(crate) nb: Vec<u32>,
+}
+
+impl OwnerRuns {
+    /// `None` (the caller keeps the wide face loop) if an index does not fit 32 bits or a face has equal ends.
+    pub(crate) fn from_faces(lower: &[usize], upper: &[usize]) -> Option<Self> {
+        let mut r = OwnerRuns {
+            owner: Vec::new(),
+            end: Vec::new(),
+            nb: Vec::with_capacity(upper.len()),
+        };
+        for (f, (&l, &u)) in lower.iter().zip(upper).enumerate() {
+            // equal ends would let a face of a run write its owner's entry, which the run holds in a register
+            if l == u {
+                return None;
+            }
+            if f == 0 || lower[f - 1] != l {
+                if f > 0 {
+                    r.end.push(u32::try_from(f).ok()?);
+                }
+                r.owner.push(u32::try_from(l).ok()?);
+            }
+            r.nb.push(u32::try_from(u).ok()?);
+        }
+        if !lower.is_empty() {
+            r.end.push(u32::try_from(lower.len()).ok()?);
+        }
+        Some(r)
+    }
+
+    /// Runs as `(owner, first face, one past the last face)`.
+    pub(crate) fn iter(&self) -> impl DoubleEndedIterator<Item = (usize, usize, usize)> + '_ {
+        (0..self.owner.len()).map(move |i| {
+            let s = if i == 0 { 0 } else { self.end[i - 1] as usize };
+            (self.owner[i] as usize, s, self.end[i] as usize)
+        })
+    }
+}
+
+/// `y = A x` of an [`LduMatrix`] by owner runs with 32-bit indices (ADR 1099), with the bits of [`LduMatrix::matvec`]:
+/// every entry receives the same operations in the same order, the owner's sum being held in a register over its run.
+/// An addressing without runs (an index above 32 bits, or a face with equal ends) takes `LduMatrix::matvec` itself.
+#[derive(Debug, Clone)]
+pub struct FusedLdu<'a> {
+    m: &'a LduMatrix,
+    runs: Option<OwnerRuns>,
+}
+
+impl<'a> FusedLdu<'a> {
+    /// Build the runs of `m`'s addressing (one pass over the faces).
+    pub fn new(m: &'a LduMatrix) -> Self {
+        FusedLdu {
+            m,
+            runs: OwnerRuns::from_faces(&m.addr.lower, &m.addr.upper),
+        }
+    }
+
+    /// The matrix.
+    pub fn matrix(&self) -> &'a LduMatrix {
+        self.m
+    }
+
+    /// `y = A x`
+    pub fn matvec(&self, x: &[f64], y: &mut [f64]) {
+        let Some(runs) = &self.runs else {
+            self.m.matvec(x, y);
+            return;
+        };
+        let m = self.m;
+        for (yi, (d, xi)) in y.iter_mut().zip(m.diag.iter().zip(x)) {
+            *yi = d * xi;
+        }
+        for (l, s, e) in runs.iter() {
+            let (xl, mut yl) = (x[l], y[l]);
+            for k in s..e {
+                let u = runs.nb[k] as usize;
+                yl += m.upper[k] * x[u];
+                y[u] += m.lower[k] * xl;
+            }
+            y[l] = yl;
+        }
+    }
+}
+
 /// Compressed sparse row matrix (square).
 #[derive(Debug, Clone, PartialEq)]
 pub struct CsrMatrix {
@@ -440,6 +533,67 @@ mod tests {
         let mut r = vec![0.0; 6];
         c.residual(&y1, &x, &mut r);
         assert!(r.iter().all(|v| v.abs() < 1e-14));
+    }
+
+    #[test]
+    fn owner_runs_refuse_wide_indices() {
+        // ADR 1099 K6: an index above 32 bits gives no runs (the wide path), never a truncated one
+        let max = u32::MAX as usize;
+        assert!(OwnerRuns::from_faces(&[0], &[max + 1]).is_none());
+        assert!(OwnerRuns::from_faces(&[max + 1], &[0]).is_none());
+        let r = OwnerRuns::from_faces(&[0, 0, 3], &[max, 2, 5]).expect("fits");
+        assert_eq!(r.nb, vec![u32::MAX, 2, 5]);
+        assert_eq!(r.iter().collect::<Vec<_>>(), vec![(0, 0, 2), (3, 2, 3)]);
+    }
+
+    #[test]
+    fn owner_runs_refuse_self_faces() {
+        assert!(OwnerRuns::from_faces(&[0, 1], &[1, 1]).is_none());
+        assert!(OwnerRuns::from_faces(&[], &[]).expect("empty").iter().next().is_none());
+    }
+
+    #[test]
+    fn fused_ldu_wide_path_matches_matvec_bits() {
+        // a face with equal ends takes the wide path, LduMatrix::matvec itself
+        let addr = Arc::new(LduAddressing {
+            n: 4,
+            lower: vec![0, 1, 2, 1],
+            upper: vec![1, 1, 3, 3],
+        });
+        let mut m = LduMatrix::zeros(addr);
+        m.diag = vec![2.1, 3.3, 1.7, 4.9];
+        m.lower = vec![-0.31, 0.77, -1.13, 0.19];
+        m.upper = vec![-0.57, 0.23, 0.41, -0.83];
+        let f = FusedLdu::new(&m);
+        assert!(f.runs.is_none());
+        let x = [0.3, -1.7, 2.9, 0.11];
+        let (mut y1, mut y2) = ([0.0; 4], [0.0; 4]);
+        m.matvec(&x, &mut y1);
+        f.matvec(&x, &mut y2);
+        assert_eq!(y1.map(f64::to_bits), y2.map(f64::to_bits));
+        // Ic0 on the same addressing (no runs) against the face loops of before ADR 1099
+        use crate::precond::{Ic0, Preconditioner};
+        m.lower = m.upper.clone();
+        m.diag = vec![9.1, 8.3, 7.7, 9.9];
+        let (lo, up) = (&m.addr.lower, &m.addr.upper);
+        let mut r_d = m.diag.clone();
+        for k in 0..4 {
+            r_d[up[k]] -= m.upper[k] * m.upper[k] / r_d[lo[k]];
+        }
+        r_d.iter_mut().for_each(|d| *d = 1.0 / *d);
+        let mut z1 = [0.0; 4];
+        for i in 0..4 {
+            z1[i] = r_d[i] * x[i];
+        }
+        for k in 0..4 {
+            z1[up[k]] -= r_d[up[k]] * m.upper[k] * z1[lo[k]];
+        }
+        for k in (0..4).rev() {
+            z1[lo[k]] -= r_d[lo[k]] * m.upper[k] * z1[up[k]];
+        }
+        let mut z2 = [0.0; 4];
+        Ic0::new(&m).apply(&x, &mut z2);
+        assert_eq!(z1.map(f64::to_bits), z2.map(f64::to_bits));
     }
 
     #[test]

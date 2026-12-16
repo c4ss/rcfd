@@ -1,0 +1,5 @@
+# Tests that run only on a schedule (scripts/gate_test.py --schedule-only, ADR 1138, F-1189). A test named here is left out of
+# the daily and the dispatched full gate and runs weekly in .github/workflows/gate-weekly.yml. A row is added only on the
+# maintainer's word for that test (ADR 1137, answer 1), quoted with its date in `approved`. binary is the stem of the test
+# binary as in times.tsv; crate is the package that builds it. A row that names no test of the run ends the run.
+crate	binary	test	reason	adr	approved

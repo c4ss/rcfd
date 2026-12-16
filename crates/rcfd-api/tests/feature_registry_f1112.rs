@@ -641,6 +641,12 @@ fn solid_files() -> Vec<(PathBuf, String)> {
     for c in crates {
         walk(&c.join("tests"), &mut files);
     }
+    // ADR 1113: F-1116 (ADR 1078) keeps its seeded, deliberately invalid solid cases in this folder; they are not
+    // solid case files of the repository, so the sweep leaves the folder out by name.
+    files.retain(|p| {
+        !p.components()
+            .any(|c| c.as_os_str() == "validate_case_feature_rules_f1116")
+    });
     let opens = [
         "[materials.",
         "[orthotropic_materials.",
