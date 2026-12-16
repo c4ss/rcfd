@@ -6,6 +6,9 @@ Usage (from the workspace root):
     python scripts/gate_test.py [--jobs N] [--order prev.tsv] [--tsv out.tsv] [cargo package selection, default --workspace]
 --jobs     concurrent test processes (default RUST_TEST_THREADS, else 3): the same number of tests at once as one cargo test binary.
 --order    a TSV written by an earlier run: start its slowest tests first. Ordering only; every test still runs.
+--order-dir DIR  (ADR 1156, F-1201; the sharded gate) in place of --order: the folders under DIR, one per shard of an earlier
+           run, each with its times.tsv and progress.log. Each folder's times are scaled by its build time over the longest
+           build time of that run, so the split is for equal machines; if a folder has no build time, none is scaled.
 --tsv      write binary, test, outcome, seconds, peak working set (MB) for every test.
 --heartbeat S  every S seconds (default 300; 0 off) write a progress line to stderr: tests done of total, failures so far,
            elapsed, estimated time left, and the longest-running tests still going.
@@ -105,6 +108,54 @@ def shard_split(keys, seconds, n):
     secs = [seconds[k] for k in order]
     text = "".join(f"{keys[k][0]}\t{keys[k][1]}\t{keys[k][2]}\t{seconds[k]}\n" for k in order)
     return order, shard_of(secs, n), hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def read_times(path):
+    """The seconds of an --order TSV: {(binary, test): seconds} of every row after the header; rows that do not parse are
+    skipped and a later row of the same test wins."""
+    out = {}
+    for ln in open(path, encoding="utf-8").read().splitlines()[1:]:
+        f = ln.split("\t")
+        try:
+            out[(f[0], f[1])] = float(f[3])
+        except (IndexError, ValueError):
+            pass
+    return out
+
+
+BUILD_LINE = re.compile(r"^gate_test: build finished in (\d+):(\d\d):(\d\d),", re.M)
+
+
+def build_seconds(text):
+    """The wall time of the first build a progress.log records (the workspace build; shard 1's log adds the test-hooks
+    build after it), in seconds; None without one."""
+    m = BUILD_LINE.search(text)
+    return 3600 * int(m.group(1)) + 60 * int(m.group(2)) + int(m.group(3)) if m else None
+
+
+def read_order_dir(root):
+    """--order-dir (ADR 1156, F-1201): the times of every folder under root that holds a non-empty times.tsv (one per shard
+    of the order run, as gate.yml downloads them), each scaled by its folder's build time over the longest build time of
+    the run (progress.log), so the split deals the times the tests would take on equal machines (the slowest of the run).
+    If a folder lacks a build time, no time is scaled. Returns ({(binary, test): seconds}, a line that says which)."""
+    shards = []
+    for d in sorted(os.listdir(root)):
+        tsv = os.path.join(root, d, "times.tsv")
+        if not os.path.isfile(tsv) or os.path.getsize(tsv) == 0:
+            continue
+        log = os.path.join(root, d, "progress.log")
+        b = build_seconds(open(log, encoding="utf-8", errors="replace").read()) if os.path.isfile(log) else None
+        shards.append((d, read_times(tsv), b))
+    builds = [b for _, _, b in shards]
+    scale = bool(shards) and all(builds)
+    ref = max(builds) if scale else 1
+    out = {}
+    for _, times, b in shards:
+        for k, v in times.items():
+            out[k] = v * ref / b if scale else v
+    how = (f"scaled to the slowest build, {ref} s (builds {builds})" if scale
+           else f"not scaled (a folder has no build time: builds {builds})")
+    return out, f"gate_test: order from {root}: {len(shards)} folders, {how}"
 
 
 def parse_shard(text):
@@ -337,6 +388,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--jobs", type=int, default=int(os.environ.get("RUST_TEST_THREADS", "3")))
     ap.add_argument("--order")
+    ap.add_argument("--order-dir")
     ap.add_argument("--tsv")
     ap.add_argument("--heartbeat", type=float, default=300.0)
     ap.add_argument("--timeout-factor", type=float, default=5.0)
@@ -396,13 +448,11 @@ def main():
         ign = list(ex.map(lambda b: set(listing(b, "--ignored")), bins))
 
     prev = {}
-    if a.order and os.path.exists(a.order):
-        for ln in open(a.order, encoding="utf-8").read().splitlines()[1:]:
-            f = ln.split("\t")
-            try:
-                prev[(f[0], f[1])] = float(f[3])
-            except (IndexError, ValueError):
-                pass
+    if a.order_dir and os.path.isdir(a.order_dir):
+        prev, line = read_order_dir(a.order_dir)
+        progress(line)
+    elif a.order and os.path.exists(a.order):
+        prev = read_times(a.order)
     stem = [os.path.basename(b["executable"]).rsplit("-", 1)[0] for b in bins]
     jobs = [(i, t) for i, names in enumerate(alls) for t in names if t not in ign[i]]
     if sched is not None:
@@ -429,7 +479,7 @@ def main():
         print(line, flush=True)
     n_ign = sum(len(x) for x in ign) if first else 0
     progress(f"gate_test: {len(jobs)} tests to run ({n_ign} ignored) in {len(bins)} binaries, jobs={a.jobs}"
-             + (f", order from {a.order}" if prev else ""))
+             + (f", order from {a.order_dir or a.order}" if prev else ""))
     lock = threading.Lock()
     state = {"done": 0, "failed": 0, "busy": 0.0}
     running = {}
