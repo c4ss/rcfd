@@ -477,3 +477,67 @@ Status proposed: partial.
 > Follow-up (key coupled-iteration-cost): title "Coupled steady solve: cost of an outer iteration and its count"; deps ["F-1130"]; acceptance "Every limit not stated here is registered in the ADR before the run. C4 of ADR 0943 by the coupled route of ADR 1097 to 1e-8 with a 1-thread CPU time at most 0.5 of the 22.3 s of ADR 1097 and fields within 1e-6 of the default's; the default stays bit-identical."
 
 No item is proposed for the 20000 steps: see K0 above.
+
+## Addendum 3: the timing of C2 against its named default, and the decision (2026-12-16)
+
+The two commands of amendment 2 with `<k>` = `k1`, at f94de906a, once each, on the lead's word, 15:48 to 16:04.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| A3b | `<= 0.2` | 0.0417: coupled 12.250 [11.734, 12.359] s over D2's 293.469 [291.344, 298.859] s (median [min, max] of 3, 1-thread CPU). D2: 6101 steps, converged, digest 7da7ddca8b1a13be in all 3; coupled: 22 steps, converged, digest f6847e5473ec874e in all 3 | yes |
+
+**The load.** The machine was not quiet: 99 % with 16 cargo or rustc processes before the first command, 100 % with 11
+between the two, 99 % with 10 after the second. So these are times under full load, not clean measurements. How far
+that can move the ratio: the coupled run of addendum 1 (the same mesh and 22 iterations, at SIMPLE's 0.9, load 48 to
+63 %) took 7.000 s where this one took 12.250 s, a factor of 1.75 that is the only measure here of what the load
+does to a CPU time. If the load had inflated D2's time by that factor and the coupled time not at all, the ratio would
+be 12.250 / (293.469 / 1.75) = 0.073; the limit is crossed only if the load moved the two times apart by a factor of
+4.8. The spread inside each triple is 2.6 % and 5.1 %. The row is met with that reservation; it was not run again.
+
+### All rows after amendment 2
+
+| Row | C2 | C4 |
+|---|---|---|
+| A1 converged to 1e-8 | yes (22 iterations, as written and on D2's case) | yes (118) |
+| A2 fields `<= 1e-6` | **no**: 7.36e-6 against D2 (A2b) | yes: 6.71e-7 |
+| A3 time ratio `<= 0.2` | yes: 0.0417 against D2 (A3b), under full load | **no**: 2.141 |
+| A4 defaults bit-identical | yes | yes |
+
+V1 to V4, R7 and the four mutations as in addendum 1.
+
+### Deviations since addendum 1
+
+- Amendment 2, on the changed acceptance. The record K0 and the correction about the steady guard are in addendum 2.
+- The timing was made at full load, on the lead's word, with the reservation above.
+- Not run: K2 (the rule did not reach it); A4, `--lib` and `docs_site` again (no library code and no link changed).
+
+### Size
+
+Size (actual): partial; 0; 4; 3; 345000
+
+(Two amendments in this file. Heavy runs: the record of addendum 1, its timing, the record of amendment 2, its
+timing. Three questions: the two of addendum 1 and the one below.)
+
+### Decision
+
+**partial**, by the registered rule: A4 holds, but A3 is missed on C4 and A2 is missed on C2 against the named
+default, and two rows were decided under amendments.
+
+### Open questions for the maintainer
+
+3. A2 on C2 misses at 7.36e-6 where the default stopped at residuals of 1e-8 after 6101 slow iterations; the likely
+   cause is the default's own remaining iteration error (addendum 2), not measured. Options: (a) one further registered
+   run, the default continued to 1e-11 and the coupled fields compared with it, to say whether the two fixed points
+   agree to 1e-6, the acceptance unchanged and the miss at 1e-8 standing; (b) the acceptance compares with the
+   default's fields at tighter residuals; (c) the miss stands with no further run. Recommendation: (a). Not taken:
+   (b) changes the acceptance, and (a) is a new run after a miss, which is the maintainer's to ask for.
+
+### For the lead: roadmap entries (replaces those of addenda 1 and 2)
+
+Status proposed: partial.
+
+> ADR 1097, 2026-12-16, partial: the coupled engine reaches the segregated default's fixed point through the library call Simulation::set_coupled_segregated_fixed_point (two routes agree to 5e-11 at 1e-12 residuals; C4 to 6.7e-7, C1 to 1.1e-7 at 1e-8; defaults bit-identical; 4 of 4 mutations caught). C2 against its named converging default (SIMPLE at 0.7 and 0.3, 6101 iterations): time ratio 0.042 (limit 0.2, measured at full machine load), fields 7.4e-6 (limit 1e-6, missed). C4: fields met, time ratio 2.14 (limit 0.2, missed).
+
+> gap: Missing: C4's time, 22.3 s against the default's 10.4 s (ratio 2.14, limit 0.2). And C2's fields, 7.4e-6 from the named default's at 1e-8 residuals (limit 1e-6). Open for the maintainer (ADR 1097, question 3): (a) one more registered run, the default continued to 1e-11 and compared again; (b) the acceptance compares at tighter residuals; (c) the miss stands. Recommended: (a). No case key; the opt-in is a library call.
+
+> Follow-up (key coupled-iteration-cost): title "Coupled steady solve: cost of an outer iteration and its count"; deps ["F-1130"]; acceptance "Every limit not stated here is registered in the ADR before the run. C4 of ADR 0943 by the coupled route of ADR 1097 to 1e-8 with a 1-thread CPU time at most 0.5 of the 22.3 s of ADR 1097 and fields within 1e-6 of the default's; the default stays bit-identical."
