@@ -729,3 +729,58 @@ Run once on a scratch copy of the final code, locally.
 **Done** for this registered part if, in the registered run of this amendment, every row of the registration that is not a
 `known_miss` record and every row of amendments 1 to 4 holds (G2 and G3 judged by G4), E4 holds, the defaults are
 bit-identical (K1, K2, H2, W5) and X1 to X10 are caught. Otherwise **partial**. F-126 itself stays partial.
+
+## Addendum 4: results of amendment 4 (2026-12-16)
+
+The registered run of amendment 4 is gate run 49909645235 (`gate.yml`, windows-latest, 4 shards) on head
+4bee9784b4b67a498d72cf63d99aedd82d27b47e, made once; conclusion failure, by the base's tests only (shards 1-3 fail in the
+step tests, shard 4 passes). The gate branch was deleted after the run was read.
+
+### Checks
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| A4 | amendment alone, before its code | d8d8cb68e alone, before 4bee9784b | met |
+| S4 | the three schema tests ok, unedited | `k3_the_json_schema_lists_the_optional_table`, `new_settings_round_trip_through_the_tree_toml_and_json_schema`, `schema::tests::defaults_validate_against_the_exported_json_schema` ok locally and in the gate | met |
+| E4 | export byte-equal apart from the two keys | `case_schema().to_json_schema()` pretty-printed at 862fa34c4 and at 4bee9784b; with the two 5-line `transient_coupled` property blocks cut from the head's text (its lines 4197-4201 in `mixing_plane`, 8166-8170 in the source item, `additionalProperties` of `sources`), the texts are byte-equal (378 967 bytes); neither `required` list holds the key. No other exported-schema file or golden exists to differ | met |
+| N4 | exact | `t13_flagged_keys_are_not_required` ok (gate and local): `mixing_plane` requires its other 11 fields, the source item `type`; both cases with the key validate | met |
+| W1 | h1 ok, unedited | ok | met |
+| W2 | design_journal b ok, unedited | ok | met |
+| W3 | t12 exact | ok | met |
+| W4 | 0 of the written texts differ | 26 cases, 52 texts at 862fa34c4 and at 4bee9784b; `diff -r` empty | met |
+| W5 | `baseline_hashes` ok | three tests ok | met |
+| G4 | failed set = the base's four | `sa_beam_opt_ins_default_f672_bits::b_m_the_record_of_main`, `feature_registry_f1112::z3c_...`, `feature_registry_f1113::z3c_...`, `rcfd_workspace::view::pictures::tests::u2_f1006_a_mesh_picture_is_drawn`; nothing else. The flaky `runner_w47b::s1`, `w49j_warnings::ls_cli_sv301_comes_from_the_settled_step` and the control `write_new_f998::n3` are ok | met |
+| F4 | clean; ok; generated file only | rustfmt `--check` and clippy (`--all-targets -D warnings`) of rcfd-core, rcfd-fv, rcfd-api clean; the scripts as in the report | met |
+
+All tests of `f126_interfaces_transient_coupled.rs` are ok in the gate (t1 to t13), the two `*_known_miss` records
+ignored. The nine settings-hash tests of H1 are ok, so H1 holds; G2 and G3 are met by G4.
+
+### Mutations
+
+| Id | Test | Result |
+| --- | --- | --- |
+| X10 (the fix removed) | the three S4 tests, t13 | caught by all four: `mixing_plane: missing required 'transient_coupled'`; t13 at "N4 mixing_plane required" |
+
+X1 to X9 as in addenda 1 to 3: all ten caught.
+
+### Size
+
+Actual (amendment 4): done; 0; 0; 0; about 40 000 bytes read.
+
+### Decision
+
+**Done** for this registered part by amendment 4's rule: every row that is not a `known_miss` record holds in run
+49909645235, E4 holds, the defaults are bit-identical (K1, K2, H2, W5, and the written text W4) and X1 to X10 are
+caught. The two `*_known_miss` records (T4 (c), T6 (c) against SIMPLEC, a set-up defect diagnosed in addendum 1) stay
+as records by the maintainer's answer. The brief's own rule asked for no amendment; amendments 2 to 4 replaced it at
+the lead's and maintainer's word, which the lead weighs at the merge. F-126 itself stays partial.
+
+## For the lead: roadmap entries (addendum 4, replaces those above)
+
+> Status: partial (F-126 stays partial).
+
+> Note: ADR 1109, 2026-12-16, done for its part: the frozen rotor (MRF zone) runs on piso, pimple and coupled and the mixing plane on pimple and coupled, opt-in by sources.<n>.transient_coupled and mixing_plane.transient_coupled; every refusal kept and the default settings hashes, written text and exported schema equal to the base's; Taylor-Couette within 7.7e-3 / 8.3e-3 V_i of the analytic (2e-2), the frame's effect 1.5e-3 V_i (1e-2), ten mutations caught, gate run 49909645235 failing only the base's tests; the SIMPLEC comparison is a known-miss record.
+
+> Gap: The acceptance (a public compressor case reproducing pressure ratio and efficiency within published scatter) is not attempted. Also missing: MRF on the bladed FAN-01 passage, compressible mixed-out state, rothalpy, a downstream-velocity constraint; the feature registry's conditions do not name the transient/coupled keys of ADR 1109.
+
+> Follow-up: title "Feature registry: the transient/coupled interface keys of ADR 1109 in the conditions of mr_steady, mr_alg and mixing_plane"; deps F-126; acceptance: Every limit not stated here is registered in the ADR before the run. The registry entries mr_steady, mr_alg and mixing_plane name sources.<n>.transient_coupled and mixing_plane.transient_coupled in their conditions; the feature_registry tests ok with no record edited except those three entries.
