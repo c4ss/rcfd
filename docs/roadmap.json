@@ -4171,12 +4171,13 @@
       "F-403",
       "F-387"
     ],
-    "status": "todo",
+    "status": "partial",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. Blade of the parametric fan geometry in quadratic tetrahedra, clamped at the hub, at registered speeds from rest to the registered maximum: the Campbell table of the four lowest modes is written from a solid case file, with every crossing of the engine orders 1 to the blade count listed; at rest the frequencies have the bits of F-387; for each mode the slope of omega^2 against Omega^2 at the lowest speed equals the Rayleigh quotient phi^T (K_sigma,1 - M_perp) phi of the mode at rest within 1 percent and lies between -1 and the registered flap bound; between two meshes (the second with at least twice the elements) the first frequency at the maximum speed changes by less than 5 percent, both recorded. Bladed hub with Z blades: the sector frequencies for harmonic indices 0 to Z/2 equal those of the full rotor on the coarse mesh within 1e-6 (heavy record). Blade-passing response: at a registered Campbell crossing the tip amplitude under a unit pressure harmonic equals the modal estimate (participation over 2 zeta omega^2) within 1 percent and falls to the static value within 1 percent at one tenth of the frequency. The page docs/structural-solver.md states the scope, that the Coriolis term is neglected, that the damping is assumed and that nothing is validated against a measured blade.",
-    "note": "Structural solver, intermediate tier (plan ADR 0290, 2026-11-12). Size M. Stub ADR 0309; the registration is written by the implementation agent before any code. ADR 0500, 2026-11-14 (F-387): the blade at rest is meshed by a structured split in the test sb_fan_blade.rs (the tetrahedral mesher leaves slivers on the thin blade); \"the bits of F-387\" at rest are reproducible once that mesh is a library builder (follow-up of ADR 0500).",
     "milestones": [
       "fan-structure"
-    ]
+    ],
+    "gap": "Missing: the response at one tenth of the frequency within 1 percent of the static value (measured 1.02 percent; mode 1 alone is amplified by 1/(1 - 0.01), so the clause cannot hold with margin as written: ADR 1118 question 1). Not covered: Coriolis, a measured blade, a conformingly meshed hub.",
+    "note": "Structural solver, intermediate tier (plan ADR 0290, 2026-11-12). Size M. Stub ADR 0309; the registration is written by the implementation agent before any code. ADR 0500, 2026-11-14 (F-387): the blade at rest is meshed by a structured split in the test sb_fan_blade.rs (the tetrahedral mesher leaves slivers on the thin blade); \"the bits of F-387\" at rest are reproducible once that mesh is a library builder (follow-up of ADR 0500). ADR 1118, 2026-12-16, partial: the blade of F-387 from a solid case file with [rotating] gives its Campbell table from rest to 4000 rpm (bits of F-387 at rest, slopes within 5.4e-5 of the Rayleigh quotients and inside -1 and the flap bounds, crossings of orders 4 to 7 listed and within 1.2e-6 of direct solves, M2 against M1 1.2 percent at 4000 rpm), the bladed hub of 7 tied blades equals the full rotor within 4.5e-10 and the resonance at the order-4 crossing equals the modal estimate within 1.6e-6; at one tenth of the frequency the response is 1.02 percent above static (limit 1 percent, a predicted physical miss) and the control NC2 missed (harmonic split 3.0e-6, limit 1e-5)."
   },
   {
     "id": "F-407",
@@ -12731,5 +12732,15 @@
     ],
     "status": "todo",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. F-1031's NA file turned by a rotation (30 degrees about x) and shifted, run through [mesh.sliding] interface = with the entry's axis and origin turned alike, gives the generator case's sliding run turned by the same rotation, cell for cell, over at least one full cell pitch, within a limit registered before the run; the rotor rules of [mesh.sliding] (ADR 1083) measure the rotor radius about the named pair's axis through its origin; generator cases keep their bits and their rule output."
+  },
+  {
+    "id": "F-1210",
+    "title": "Fan rotor demonstration: the response below resonance against the modal amplification",
+    "phase": 9,
+    "deps": [
+      "F-406"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. On the blade and crossing of ADR 1118 (track 0, engine order 4, zeta = 0.01), the tip amplitude at one tenth of the frequency divided by the static tip amplitude equals the modal amplification sum_r s_r / (1 - 0.01 lambda_1 / lambda_r) + s_res (s_r the modes' shares of the static tip vector, s_res that of the static correction) within 1e-3, and at one twentieth of the frequency the amplitude is within 0.5 percent of the static value."
   }
 ]
