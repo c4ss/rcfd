@@ -484,44 +484,61 @@ def sec_e(root, adrs):
     return rep, fail, mem, unv
 
 
+# a code span of CommonMark 0.31.2, section 6.1: a backtick string closed by one of equal length (ADR 1145)
+CODE_SPAN = re.compile(r"(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)")
+# the abbreviations of a kind registered by ADR 1145 (F-1198), a closed list
+KIND_ABBREV = {"ud": KINDS[0], "cv": KINDS[1], "sv": KINDS[2]}
+
+
+def cells(line):
+    """The cells of a table line, stripped, as written: a `|` inside a code span, escaped or not, or escaped by a
+    backslash outside one, is part of its cell (ADR 1145)."""
+    ln = CODE_SPAN.sub(lambda m: m.group(0).replace("|", "\0"), line.strip()).replace("\\|", "\\\0")
+    parts = ln.split("|")
+    if ln.startswith("|"):
+        parts = parts[1:]
+    if ln.endswith("|") and parts:
+        parts = parts[:-1]
+    return [p.replace("\0", "|").strip() for p in parts]
+
+
+def tables(text):
+    """[(line number of the header, header cells in lower case, rows of cells)] of every table of the text."""
+    lines, out = text.splitlines(), []
+    for n, ln in enumerate(lines):
+        if ln.startswith("|") and n + 1 < len(lines) and re.match(r"^\|[\s:|-]+\|\s*$", lines[n + 1]):
+            rows = []
+            for row in lines[n + 2:]:
+                if not row.startswith("|"):
+                    break
+                rows.append(cells(row))
+            out.append((n, [c.lower() for c in cells(ln)], rows))
+    return out
+
+
 def checks_table(text):
     """The table of checks of a registration: the first table whose header has a cell "limit" and a cell "kind", or, when
     none has both, the first whose header has a cell "limit": (header cells in lower case, rows of cells). A small table of
     limits above the table of checks (ADR 0925 derives a limit in one) is passed over that way."""
-    lines = text.splitlines()
-    found = []
-    for n, ln in enumerate(lines):
-        if ln.startswith("|") and n + 1 < len(lines) and re.match(r"^\|[\s:|-]+\|\s*$", lines[n + 1]):
-            head = [c.strip().lower() for c in ln.strip().strip("|").split("|")]
-            if any(c == "limit" or c.startswith("limit ") for c in head):
-                rows = []
-                for row in lines[n + 2:]:
-                    if not row.startswith("|"):
-                        break
-                    rows.append([c.strip() for c in row.strip().strip("|").split("|")])
-                found.append((head, rows))
+    found = [(head, rows) for _, head, rows in tables(text) if any(c == "limit" or c.startswith("limit ") for c in head)]
     for head, rows in found:
         if any(c.startswith("kind") for c in head):
             return head, rows
     return found[0] if found else (None, [])
 
 
-def kinds_table(text):
-    """The kinds an amendment gives to the rows of a table of checks that has no column "kind": the first table whose
-    header is exactly "| Id | Kind |", as {id: kind}; None if there is none."""
-    lines = text.splitlines()
-    for n, ln in enumerate(lines):
-        if ln.startswith("|") and n + 1 < len(lines) and re.match(r"^\|[\s:|-]+\|\s*$", lines[n + 1]):
-            if [c.strip().lower() for c in ln.strip().strip("|").split("|")] == ["id", "kind"]:
-                out = {}
-                for row in lines[n + 2:]:
-                    if not row.startswith("|"):
-                        break
-                    cells = [c.strip() for c in row.strip().strip("|").split("|")]
-                    if len(cells) == 2:
-                        out[cells[0]] = cells[1]
-                return out
-    return None
+def kinds_table(text, head):
+    """The kinds amendments give to the rows of the table of checks whose header is `head`: every table below it whose
+    header is exactly "| Id | Kind |", in file order, as {id: kind}, a later row of an id replacing an earlier one
+    (ADR 1145); None if there is none."""
+    found = tables(text)
+    start = next((n for n, h, _ in found if h == head), 0)
+    out = None
+    for n, h, rows in found:
+        if n > start and h == ["id", "kind"]:
+            out = out if out is not None else {}
+            out.update({r[0]: r[1] for r in rows if len(r) == 2})
+    return out
 
 
 def sec_r(root, adrs):
@@ -541,18 +558,21 @@ def sec_r(root, adrs):
             fail.append(f"r: registration has no table of checks with a column \"limit\", {f}")
             continue
         col = {name: next((i for i, c in enumerate(head) if c.startswith(name)), None) for name in ("kind", "margin", "source")}
-        # a registration cannot be edited: where its table has no column "kind", an amendment in the same file may give
-        # the kind of every row in a table "| Id | Kind |"; a row that table does not name fails as a row without a kind
-        later = kinds_table(t) if col["kind"] is None else None
+        # a registration cannot be edited: an amendment in the same file may give the kind of a row in a table
+        # "| Id | Kind |" below the table of checks, the later statement winning (ADR 1145); where the table of checks has no
+        # column "kind", a row those tables do not name fails as a row without a kind
+        later = kinds_table(t, head)
         for name, i in col.items():
             if i is None and not (name == "kind" and later is not None):
                 fail.append(f"r: table of checks has no column \"{name}\", {f}")
         for row in rows:
-            cell = lambda name: (later.get(row[0], "") if name == "kind" and later is not None
+            cell = lambda name: (later.get(row[0], "") if name == "kind" and later is not None and (col["kind"] is None or row[0] in later)
                                  else row[col[name]] if col[name] is not None and col[name] < len(row) else "")
-            # one of the four, alone or followed by a qualifier in round or square brackets; a row the lead has listed in
-            # exceptions/registration-kind.txt as "<file>: <row>" is not a check and is passed over (ADRs are append-only)
-            k = cell("kind").lower()
+            # one of the four, alone or followed by a qualifier in round or square brackets, or a registered abbreviation of
+            # it; a row the lead has listed in exceptions/registration-kind.txt as "<file>: <row>" is not a check and is
+            # passed over (ADRs are append-only)
+            first, sep, rest = cell("kind").lower().partition(" ")
+            k = KIND_ABBREV.get(first, first) + sep + rest
             named = k in KINDS or any(k.startswith((x + " (", x + " [")) for x in KINDS)
             if (col["kind"] is not None or later is not None) and not named and f"{f}: {row[0]}" not in kind_exc:
                 fail.append(f"r: kind {cell('kind')!r} is not one of the four, {f}: {row[0][:60]}")
