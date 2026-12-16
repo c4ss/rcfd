@@ -304,3 +304,30 @@ A1 to A4 are run once, by name (`python -m unittest scripts.test_gate_selection_
 corrected head; G17 is run once on that head as registered; the mutations X1 to X10 and the dispatched run (H1 to H9) are
 made on it. G1 to G8 and G13 to G16 keep their results of the registered run (the correction does not touch
 `gate_test.py`). By the decision rule, which asks for no amendment, this part is **partial** whatever the rest gives.
+
+## Amendment 2: names of the form crate/target, as push_main sends them (2026-12-16)
+
+Written after the dispatch of run 49846530791 (at 193148708) and before any change of code for it, on the lead's message
+of that day: push_main (F-1187, branch f1187-leftout-run at 75ff030e1, `scripts/push_main.py` line 416) dispatches
+`gh workflow run gate.yml --ref main -f only=<crate/target ...>`, the names joined by spaces.
+
+**What changes.** Separators are already spaces, commas and newlines alike (D2, checked by G7). The names differ: a
+`crate/target` name holds the target's name, which for three test-enabled targets at B has a dash where the binary's
+stem has an underscore (`rcfd-runner/rcfd-runner`, `rcfd-workspace/rcfd-solid-run`, `rcfd-mcp/rcfd-mcp`, all bins, from
+`meta.json`); D1's pattern refuses them. Code: the binary part of a name may hold `-`
+(`^[A-Za-z0-9_-]+/[A-Za-z0-9_-]+$`), and a name is matched with `-` read as `_` in its binary part, so
+`crate/target` and `crate/binary` select the same binaries (`rcfd-runner/rcfd-runner` the lib and the bin of stem
+`rcfd_runner`, as `rcfd-runner/rcfd_runner` does). The printed `only=` keeps the names as given.
+
+**The length.** The 1372 `crate/target` names of B joined by spaces are 38 704 characters, below GitHub's 65 535 for all
+inputs together (the other inputs of push_main's dispatch are none), so any left-out set at B fits, the 768 of 075d8fc8f
+included. Above the limit GitHub refuses the dispatch and push_main's `owed` path applies; the repair is then to send
+`select_base=<the merge's first parent>` for the merge commit (the selector's set, every binary on a fault), not a list.
+
+| Id | Clause | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| B1 | p1, p2 | `OnlyFile.test_o6_a_target_name_with_a_dash_selects_its_binary`: with a fake workspace `gamma` (lib `gamma`, bin `gamma-cli`), `--only-file` naming `gamma/gamma-cli` builds `--bin gamma-cli` and runs that bin's tests; `gamma/gamma_cli` gives the same calls; `resolve_selection` of `"gamma/gamma-cli,a/b\nc/d"` gives `mode=list`, `only=gamma/gamma-cli a/b c/d` | all | the lead's message (interface of push_main); this amendment | all | exact | code verification |
+
+B1 is run once by name on the head that adds it. Mutation Y1 (the `-` to `_` reading removed from the match) must be
+caught by B1. The dispatched run 49846530791 is of 193148708 and does not cover this amendment; no further run is
+dispatched for it (the runners are saturated and the change is in `gate_test.py` alone, covered by B1 without cargo).
