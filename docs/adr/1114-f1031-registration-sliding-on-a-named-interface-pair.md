@@ -274,3 +274,28 @@ file). The miss stays a miss of the run at 292ae235f. The correction is the layo
 and nothing else; the corrected run is the same format command, once, at the commit of the correction, then clippy once
 (not yet run). The full gate runs the format check before its tests, so without the correction the registered run could
 not test this work. No check row, limit, mutation or the decision rule is changed.
+
+## Amendment 3 (2026-12-16): R1's matcher, a defective set-up, and its corrected test
+
+Written after step 0 and step 1 ran once at 1e4bd7d26 (the format correction of Amendment 2) and before the correction and
+its run. Step 0 at 1e4bd7d26: `python scripts/fmt_check.py rcfd-api` exit 0; `cargo clippy -p rcfd-api --all-targets -- -D
+warnings` exit 0. Step 1: S1, B1, B2, K1, K2, NC1 and R2 met; **R1 missed**, 1 of 4 rows met: (d) met; (a), (b) and (c)
+missed. Their messages, as printed:
+
+- (a) `line 8: mesh.sliding.interface: no interface pair 'nope' in mesh.interfaces (the pairs: stage)`
+- (b) `line 17: mesh.sliding.interface: mesh.generator = "annulus_3d_cylindrical_interface" provides one interface pair,
+  under the fixed name 'rotor'; ...`
+- (c) `line 1: mesh.interfaces: [mesh.sliding] turns one interface pair, 'stage'; a second pair is not covered: remove the
+  other entries of mesh.interfaces (other, stage)`
+
+**Diagnosis.** Each refusal is at the registered path and holds the registered text. The test's matcher asked that a line
+of the message start with `<path>: `, but `Diagnostic`'s `Display` writes `line <n>: <path>: <message>` when the parser
+located the key in the text, as it does for (a) to (c) and not for (d), which `Simulation::new` makes without a line. The
+set-up is defective, not the code.
+
+**Correction.** The test `r1_named_form_refusals_are_located` stays in the file as an ignored record of the miss, with
+its limit and set-up unchanged (rule 2). A new test `r1c_named_form_refusals_are_located` runs the same four cases with
+the same paths and needles, and its matcher compares the `path` and `message` fields of the `Diagnostic` values (the
+first of parse, `semantic_errors` and `Simulation::new` that refuses), with no text prefix. Its limit is R1's: 4 of 4. It is
+run once, locally, at the commit of the correction, and in the gate. R1 counts as missed in its registered run, so by the
+decision rule the outcome cannot be done. No other check row, limit or mutation is changed; MU2's test is now `r1c`.
