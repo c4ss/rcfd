@@ -253,3 +253,41 @@ Merge note: f1186-gate-selection-input changes `main()` and `gate.yml`, and F-11
 `gate.yml`; this branch merges after the first, and the lead sends back any conflict.
 
 Size (actual, with the amendment): partial by the letter, done by the lead's reading; 1; 0; 0; 125000.
+
+## Amendment 2 (2026-12-16): how this item meets F-1186's selected run (ADR 1134)
+
+Written at the lead's request, before the merge it covers and before any run of the checks it adds. The lead merges the
+local branch `f1186-gate-selection-input` (head e4c20dd32, ADR 1134) before this one, and the two conflict in
+`scripts/gate_test.py` `main()`. This branch merges e4c20dd32 into itself as a merge commit, after this amendment, and
+reconciles them so:
+
+- `parse_args(argv=None)` carries that branch's options unchanged, in its order: `--only-file`, `--resolve-selection`,
+  `--only`, `--select-base`, `--head`, `--selector`, then main's `--schedule-only`, `--scheduled` and the positional
+  selection; `--order-dir` stays after `--order`. `main()` begins `a = parse_args()` and then that branch's lines as they
+  are (`--resolve-selection`, the checks of `--only-file`, the schedule-only list, the selected targets).
+- `--resolve-selection` prints its lines and returns before any order is read: `order_of(a)` is called only after the
+  build, where `prev` was read before, so the early return comes first.
+- `--order-dir` applies to a selected run as to a full one. The order run is always a full run (that branch's `decide`
+  skips an artifact with `selected.txt`), so every folder has a full workspace build and the factors are those of a
+  full run. `order_of` reads and scales the times of every test of the record; the split then looks up only the tests
+  of the run (`prev.get` of each selected test, in `shard_split`), so the recorded times of tests outside the selection
+  are read and do not enter the split: the split of a selection is the split of its own scaled times, the same whether
+  or not the record holds other tests (with the same build times).
+- `gate.yml`: this branch's two lines stay inside `if [ "$SHARDS" != "1" ]` of the test step, after `gh run download
+  "$ORDER_RUN"`, and before that branch's block that writes `gate-out/selected.txt` and adds `--only-file`; `decide` is
+  that branch's, unchanged. Without order files (as in that branch's rendering tests, whose `gh` is a stub) neither the
+  old nor the new lines add an argument, so the rendered plans of its tests D1b and D3 stay as they were.
+
+| Id | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| C6 | `test_resolve_selection_returns_before_any_order_is_read` (this file's test file): `main()` with argv `--resolve-selection --order-dir X`, `order_of` replaced by one that raises | exit 0, stdout `mode=`, `only=`, `selection=`; `order_of` not called | the lead's request of 2026-12-16 | as stated | exact | code verification |
+| C7 | `test_the_split_of_a_selection_uses_only_its_own_scaled_times` | record of two shards (builds 600 and 1200 s) with six tests, selection of three: `shard_split` of the selection by `order_of`'s times equals its split by the scaled times written out, and equals the split from a record that holds only the three (same build lines) | the lead's request; F-1201 acceptance | as stated | exact | code verification |
+| E2 | after the merge, every script test of both branches: the ten of `test_gate_order_dir_f1201.py`, `test_gate_selection_f1186.py`, `test_gate_schedule_only.py`, and the nine files of E1 | OK, no failure and no error (skips as each file has them) | the lead's request; F-1201 acceptance ("keep their tests passing unchanged") | as stated | exact | unchanged default output |
+| M | the three committed mutation patches, `test_gate_order_dir_f1201.mutation.patch`, `test_gate_selection_f1186.mutation.patch`, `test_gate_schedule_only.mutation.patch`, each applied to the merged head | `git apply --check` passes and its `# expect-fail:` command fails; reverted after | rule 16; the lead's request | as stated | exact | code verification |
+| W2 | the text of the merged `gate.yml` test step | `--order-dir` line inside the sharded block, after `gh run download "$ORDER_RUN"`, before `gate-out/selected.txt`; W1 and that branch's D1b, D2, D3 pass (in E2) | the lead's request | as stated | exact | code verification |
+
+Mutation M7: `order_of(a)` called at the start of `main()`, before `--resolve-selection` returns. Expected caught by C6.
+Run on a scratch copy.
+
+The decision stays as amendment 1 records it: partial by the letter of the registered rule, done by the lead's reading,
+if every check stands.
