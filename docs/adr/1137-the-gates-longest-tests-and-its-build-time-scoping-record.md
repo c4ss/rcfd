@@ -60,3 +60,10 @@ the daily gate only), and one for build time on the gate shards?" The maintainer
    (c) kept.
 3. The three covered tests (a2t_c1 against a3, d5c against d5d, the ADR 0060 Blasius test): retire each after an
    agent has shown by a run that the pair is the same computation (recommended), or keep.
+
+## The maintainer's answers (2026-12-16)
+
+"yes to all three recommendations, swarm F-1189 and F-1190". So: (1) a test may leave the dispatched and daily gate for
+the schedule-only tier by a list approved row by row, each row still run weekly; (2) the printed records and diagnoses
+that assert nothing go to that tier; (3) each of the three covered tests (a2t_c1, d5c, the ADR 0060 Blasius test) is
+retired after an agent has shown by a run that the pair is the same computation.
