@@ -435,3 +435,38 @@ test, so the test is not ignored: it is this branch's own unmerged test, and its
 in place (`+rho alpha (A int r (r - r0) dr + L I_z)`), which makes it B1'. No `b1b` test is added. B1's old result stays
 recorded only in addendum 1 (`M_z = -4585.708333 N m` against D6's sign, run 49818129258). The work's tests in the
 registered run are the eight of addendum 1 plus H1. Nothing else in registration 2 changes.
+
+## Addendum 2: results of registration 2 (2026-12-16)
+
+Code c105e5eb9 (`angular_acceleration_load_vector` returns `-int N_a rho a x (x - p) dV`, the Euler force). Local release
+runs and the registered gate run 49866435957 (windows-latest, shards 4) at c105e5eb9.
+
+| id | limit | measured | result |
+| --- | --- | --- | --- |
+| H1 | mean u_y of the tip plane below 0 | -6.510406e-4 m (the tip lags the hub) | met |
+| B1 (restated as B1') | 1e-6 | M_z = +4585.708333 N m; abs(M_z / expected - 1) = 7.1e-13, 1.026e-12, 1.54e-13 at 1, 2, 3 s | met |
+| A1 | 1e-6 | 3.302e-8, 8.256e-9, 3.669e-9 | met |
+| C1 | 1e-8 | 3.192e-13 | met |
+| D1 | 1e-12 | 3.835e-16 | met |
+| E1 with N1 to N5 | refused at the key and line | all refused at their key and line | met |
+| G1 | 1e-9 | 1.371e-15 forward, 2.548e-14 backward | met |
+| G2 | 1e-12 | 0, bit-identical | met |
+| U2 | equal digests | 4 of 4 | met |
+
+C1 moved from 1.146e-13 (addendum 1) to 3.192e-13: its history ramps up over the first second, so the Euler load of the
+ramp changed sign; both are far inside the limit. B1's earlier result, -4585.708333 N m against D6's sign (run
+49818129258), stays recorded in addendum 1.
+
+Mutations, each on a `git archive` copy of c105e5eb9: MU1 caught by A1, C1, D1; MU6 (D6's sign back) caught by H1 (mean
+u_y +6.510406e-4) and B1 (2.0); MU3 and MU4 caught by G1; MU5 caught by E1. 5 of 5 caught. MU2 of the registration is
+the same edit as MU6 now that the code carries the d'Alembert sign.
+
+Registered run 49866435957: the failed tests are exactly the base's four
+(`feature_registry_f1112` and `feature_registry_f1113` `z3c_solid_files_accepted_and_no_violation`,
+`view::pictures::tests::u2_f1006_a_mesh_picture_is_drawn`, `sa_beam_opt_ins_default_f672_bits::b_m_the_record_of_main`),
+the stated expectation; the race control n3 did not appear. All nine tests of this work are ok. The gate branch was
+deleted after the run was read.
+
+Decision rule of registration 2: met (H1 and B1' hold in the registered run, MU6 caught). Question 2 is closed by
+registration 2; ADR 0941 D6's sign is superseded for this path, for the maintainer to note. F-1073 stays partial: the
+schema entry (question 1) waits for the maintainer.
