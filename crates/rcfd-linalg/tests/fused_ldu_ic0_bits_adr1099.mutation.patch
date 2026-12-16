@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-linalg --target-dir target/mutation --test fused_ldu_ic0_bits_adr1099
+diff --git a/crates/rcfd-linalg/src/matrix.rs b/crates/rcfd-linalg/src/matrix.rs
+index 1133c5722..bd8153dee 100644
+--- a/crates/rcfd-linalg/src/matrix.rs
++++ b/crates/rcfd-linalg/src/matrix.rs
+@@ -232,7 +232,7 @@ impl<'a> FusedLdu<'a> {
+         }
+         for (l, s, e) in runs.iter() {
+             let (xl, mut yl) = (x[l], y[l]);
+-            for k in s..e {
++            for k in (s..e).rev() {
+                 let u = runs.nb[k] as usize;
+                 yl += m.upper[k] * x[u];
+                 y[u] += m.lower[k] * xl;
