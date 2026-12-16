@@ -361,3 +361,68 @@ Size (actual): partial; 1; 0; 2; about 380000.
 > Gap: the join of a turned interface is not the turned generator mesh (X1 of ADR 1111: 49 extra hanging points on the interface's end edge and seam, from crates/rcfd-mesh/src/non_conformal.rs), to be fixed by a registration under F-1030 that re-runs X1 unchanged; the additive schema golden edit of the five mesh.interfaces keys waits for the maintainer.
 
 The same entries are in `docs/roadmap/proposals/1111-F-1030.json`.
+
+## Answers of the maintainer (2026-12-16)
+
+Recorded as the lead sent them to this agent: question 3 taken at the recommendation (a), and question 2 at (a), on the
+maintainer's standing instruction of 2026-11-26; question 1 (the golden edit) waits for the maintainer's word. The lead
+gave this agent `crates/rcfd-mesh/src/non_conformal.rs` for the X1 fix only, with no public signature of the join changed.
+
+## Registration 2 (2026-12-16): the X1 miss remedied under F-1030 (rule 13)
+
+**REGISTERED 2026-12-16, written before any code of the fix and before any run of its checks**, at 2904cbfa7. Same rules
+(`docs/process/agent-rules.md`, version 6), same brief, model and scratch folder. Size (agent): done; 0; 0; 0; 120000.
+
+**The cause, measured.** On the scratch copy only, the join was instrumented (an `eprintln` behind an environment
+variable for every point the overlap loop creates and every hanging point the edge split inserts) and called directly
+on K2's blocks twice: as the generator calls it (axis +z), and with both blocks turned by X's map and the turned axis.
+The extents and the merge distance are equal (`d` = 4.68042538318227879e-8 both). The overlap loop creates 512 new
+points on the generator's input and 561 on the turned input; every one of the 512 has a counterpart within 1e-9 in the
+561, and 49 of the 561 have none: the 49 extra points of X1. Each lies on a line where an edge of patch A and an edge of
+patch B are collinear in the generator's frame: the end edges h = 0 and h = 0.4 and the common axial level h = 0.2 (A
+has a level every 0.1, B every 0.0667), and the common angle theta = 0 (s = 0, at h = 0.0889, A face 0 and B face 70).
+Examples: s = 1.31304956109790122e-1 (theta 10.031 deg), h = -7.11e-18, A face 2, B face 1; s = 3.62491460029591372e-1
+(27.692 deg), h = 1.0675e-17, A face 7, B face 5; s = -2.19911485751285563 (-168.0 deg), h = 0, A face 51, B face 37.
+Their s values are no vertex of either patch. The comparison is the Sutherland-Hodgman test of `clip_polygon`
+(`non_conformal.rs` lines 244 to 261): `side(p)`, the signed distance of a vertex from the clip edge, decides inside by
+`sc >= 0.0` and a crossing by `sp < 0.0`. On the generator's input the two collinear edges give `side` exactly 0 at every
+vertex, so no crossing is made. On the turned input the chart coordinates carry roundings of about 1e-17, the two
+collinear edges cross at a small angle, `side` takes both signs along the pair, and a crossing is made at the arbitrary
+place where they cross; no registry point lies within `d` of it, so it becomes a new point and a hanging node of the
+faces whose edges pass through it.
+
+**The change (F1).** A crate-private `clip_polygon_within(subject, clip, eps)` in `non_conformal.rs`: `clip_polygon`
+with every `side` value of size at most `eps` taken as 0 when `eps > 0` (when `eps` is 0 the value is untouched, so the
+function is the old one bit for bit). `clip_polygon(subject, clip)` becomes `clip_polygon_within(subject, clip, 0.0)`,
+so its other caller (`sliding_periodic.rs`) is unchanged. `join_impl` calls `clip_polygon_within(&sa, cb, d)`, `d` the
+join's own merge distance (`tol` times the patch size, the distance at which the registry already takes two points as
+one). A vertex within `d` of a clip edge is taken as on it; this is first principles, the same tolerance the join uses
+for points. No public signature changes; no other file.
+
+**Checks of Registration 2.**
+
+| Id | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| X1 | `x1_an_axis_other_than_z_on_the_turned_mesh`, unchanged, as registered above | counts equal; each at most 1e-12 | the tolerance table, row "Same discrete problem by two routes" | 1e-15 | 1e3 | code verification |
+| B1 | every other test of `mesh_interfaces_f1030`, unchanged | as registered above | ADR 1111's rows | met | 1 | code verification |
+| B2 | in the gate: `case_hashes_w48u`, `baseline_hashes`, `cylindrical_interface_w44b`, `periodic_pairs_f1029`, and every existing test file that reaches the join (`git grep -l "join_non_conformal\|cylindrical_interface\|channel_2d_interface\|annulus_3d_interface\|non_conformal::"` over `crates/*/tests`, 33 files at 2904cbfa7, among them the sliding files of `rcfd-api`, `rcfd-cli` and `rcfd-fv`), and `rcfd-mesh` `--lib` | every non-ignored test ok | rule 3; the lead's instruction | ok | 1 | unchanged default output |
+| GR2 | the gate rule of the brief on the new run | every test of `mesh_interfaces_f1030` ok; failed tests a subset of the base run 49646095945's three | the brief (task 4) | met | 1 | unchanged default output |
+| N2 | `git diff --stat 2904cbfa7 <head before the addendum>` names only this ADR, `non_conformal.rs` and a new patch file | none else | the lead's instruction (files owned) | none else | 1 | unchanged default output |
+
+Locally, once each with `CARGO_BUILD_JOBS=2`: `cargo test -p rcfd-api --release --test mesh_interfaces_f1030 --
+--test-threads=1 --nocapture`; `cargo test -p rcfd-mesh --release --lib`; `python scripts/fmt_check.py rcfd-mesh
+rcfd-api`; `cargo clippy -p rcfd-mesh -p rcfd-api --all-targets -- -D warnings`. Then the registered run: one full gate
+(`git push origin HEAD:refs/heads/gate/f1030-named-interface-pairs`, `gh workflow run gate.yml --ref
+gate/f1030-named-interface-pairs -f os=windows-latest -f shards=4`), its logs read, the branch deleted. If B2 fails
+outside the base's failures, the fix moved a recorded result: that is reported with the bits and the options, and no
+test or table is edited (the lead's instruction).
+
+**Mutations.** MU6 (committed as `crates/rcfd-mesh/src/non_conformal.mutation.patch`? no: beside the test it must fail,
+`crates/rcfd-api/tests/mesh_interfaces_f1030_x1.mutation.patch`, first line `# expect-fail: cargo test --release -p
+rcfd-api --target-dir target/mutation --test mesh_interfaces_f1030 x1_an_axis_other_than_z_on_the_turned_mesh`): the join
+calls `clip_polygon_within(&sa, cb, 0.0)`; must fail X1. MU1 (the committed patch of the first part) is run again on the
+fixed code: X1 must fail; with X1 passing unmutated, MU1 is then shown caught.
+
+**Decision rule.** Done for F-1030 if X1, B1, B2, GR2 and N2 hold with no amendment of this registration and MU6 and MU1
+are caught; every row of ADR 1111's first table that the gate runs is then observed again, unamended, in this run.
+Partial otherwise.
