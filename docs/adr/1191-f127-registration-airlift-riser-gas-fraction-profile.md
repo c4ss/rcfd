@@ -201,3 +201,21 @@ the case tree (no case key is added, ADR 1190).
    measured case"); this registration takes `b` from the data set. Whether the maintainer accepts that band.
 
 Both are written out with options and a recommendation in the addendum.
+
+## Probe record (2026-12-16, before the registered run)
+
+The registered probe, `s1_short_run_balances` (200 steps of the registered case, release, `RAYON_NUM_THREADS=4`, the
+first run of the test file, log `S/fast.log`): **77.42 s** for 200 steps, so the 14 000-step run is expected to take
+**90.3 min** on 4 threads, above the brief's 30 min. By the brief (task 2) the work stops here: the heavy run
+`v_bubble_column_profiles_heavy` is not started; it waits for the lead's schedule. Command of the run, from the worktree:
+`CARGO_BUILD_JOBS=2 CARGO_TARGET_DIR=E:/projects/cfd/w49i-work/f127-bubble-column-profile-scratch/target RAYON_NUM_THREADS=4
+cargo test -p rcfd-fv --release --test mixture_bubble_column_f127 -- --ignored --nocapture v_bubble_column_profiles_heavy`,
+output to `S/heavy.log`.
+
+The same first run of the test file printed (these are the results of their rows, as they came out; the full table
+follows in Addendum 1): G1 met (12 000 cells, 320 baffle faces, 50 source cells, worst relative 5.1e-16 against 1e-12);
+S1 met (9.11e-12 against 1e-8); S2 met (2.95e-14 against 1e-12); S3 met (alpha in [0, 1], gas fraction of the source
+cells 0.0494); S4 met (5 of 5 refused at `multiphase.volume_source`); S5 met (2.5e-11 S against 1e-9 S); NC1 met (0.03054
+>= 0.007144); NC2 met (0.02315, 0.01748, 0.01642 >= 0.007144). Not yet run: the heavy run (V1, V2a to V2c, R), E, the
+mutations, clippy, the gate run (GR), F. `cargo fmt -p rcfd-fv -- --check` is clean after `cargo fmt` of the two files of
+this work.
