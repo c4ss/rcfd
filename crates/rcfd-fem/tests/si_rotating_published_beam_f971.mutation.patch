@@ -1,6 +1,6 @@
 # expect-fail: cargo test -p rcfd-fem --release --test si_rotating_published_beam_f971
 diff --git a/crates/rcfd-fem/tests/si_rotating_published_beam_f971.rs b/crates/rcfd-fem/tests/si_rotating_published_beam_f971.rs
-index e0a1cd4c9..a96362a3b 100644
+index 7153f25e4..cb08985f2 100644
 --- a/crates/rcfd-fem/tests/si_rotating_published_beam_f971.rs
 +++ b/crates/rcfd-fem/tests/si_rotating_published_beam_f971.rs
 @@ -51,7 +51,7 @@ fn beam(sigma: f64) -> SolidModel {
