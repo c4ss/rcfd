@@ -1,5 +1,6 @@
 """ADR 1156, F-1201: the shard split from recorded times scaled by each shard's build time (gate_test.py --order-dir and
 the line of gate.yml that feeds it)."""
+import io
 import os
 import re
 import sys
@@ -120,6 +121,40 @@ class MainWiring(unittest.TestCase):
             tsv = os.path.join(scaled, "s1", "times.tsv")
             self.assertEqual(gt.order_of(gt.parse_args(["--order", tsv])), gt.read_times(tsv))
             self.assertEqual(gt.order_of(gt.parse_args([])), {})
+
+
+class Selection(unittest.TestCase):
+    """C6, C7 (ADR 1156 amendment 2): beside F-1186's selected run (ADR 1134)."""
+
+    def test_resolve_selection_returns_before_any_order_is_read(self):
+        def boom(a):
+            raise AssertionError("order_of called")
+
+        old = gt.order_of, sys.argv, sys.stdout
+        out = io.StringIO()
+        gt.order_of, sys.argv, sys.stdout = boom, ["gate_test.py", "--resolve-selection", "--order-dir", HERE], out
+        try:
+            code = gt.main()
+        finally:
+            gt.order_of, sys.argv, sys.stdout = old
+        self.assertEqual(code, 0)
+        self.assertEqual(out.getvalue().splitlines(), ["mode=", "only=", "selection="])
+
+    def test_the_split_of_a_selection_uses_only_its_own_scaled_times(self):
+        rec1 = [("b", "a", 10), ("b", "x", 40), ("b", "c", 7)]
+        rec2 = [("b", "d", 30), ("b", "y", 50), ("b", "e", 12)]
+        sel = [("b", "", "a"), ("b", "", "c"), ("b", "", "d")]
+        with tempfile.TemporaryDirectory() as root:
+            full, part = os.path.join(root, "full"), os.path.join(root, "part")
+            write(full, "s1", rec1, log("0:10:00"))
+            write(full, "s2", rec2, log("0:20:00"))
+            write(part, "s1", [r for r in rec1 if r[1] != "x"], log("0:10:00"))
+            write(part, "s2", [r for r in rec2 if r[1] != "y"], log("0:20:00"))
+            prev = gt.order_of(gt.parse_args(["--order-dir", full, "--shard", "1/2"]))
+            only = gt.order_of(gt.parse_args(["--order-dir", part, "--shard", "1/2"]))
+        got = gt.shard_split(sel, [prev.get((b, t)) for b, _, t in sel], 2)
+        self.assertEqual(got, gt.shard_split(sel, [20.0, 14.0, 30.0], 2))
+        self.assertEqual(got, gt.shard_split(sel, [only.get((b, t)) for b, _, t in sel], 2))
 
 
 class Workflow(unittest.TestCase):
