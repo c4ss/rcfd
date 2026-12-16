@@ -198,7 +198,7 @@ def main():
 
 def self_check():
     assert val("3ff0000000000000") == 1.0 and ulps("3ff0000000000001", "3ff0000000000000") == 1
-    g, n = growth([(1, 1e-16), (2, 2e-16), (3, 4e-16), (4, 8e-16)])
+    g, n = growth([(k, 1e-16 * 2.0**k) for k in range(12)])
     assert abs(g - 2.0) < 1e-9, g
 
 
