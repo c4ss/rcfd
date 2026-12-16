@@ -112,3 +112,19 @@ Its registered run is local (it changes no existing crate, so there is no hosted
    and (b) keeps the VTU round trip the gap names.
 2. Python 3.9 is the only interpreter here and is past its end of life. Options: (a) build abi3 for 3.9 and later and
    test on 3.9; (b) install a newer Python for the test. Recommended: (a), since nothing need be installed.
+
+## Answers of the maintainer (2026-12-16)
+
+Given to the lead, who relayed the two questions above, and passed to the controller by the lead the same day:
+"`rcfd-py` 1(a) and 2. install a newer python".
+
+1. Question 1, option (a): the crate `python/rcfd-py/`, outside the root workspace with its own `[workspace]` table and
+   `Cargo.lock`, may depend on pyo3 0.30 and numpy 0.30 (the 20 crates listed above), keeping
+   `unsafe_code = "forbid"`, as a third exception to rule 5, written as version 7 of
+   [the agent rules](../process/agent-rules.md). The part f083-pyo3-wheel (ADR 1171) may start.
+2. Question 2, option (b): a newer Python. The lead installed Python 3.14.11 for the user (`py -3.14`, at
+   `C:/Users/rober/AppData/Local/Programs/Python/Python314/python.exe`); the default `python` is still 3.9.13. The
+   part builds and tests on 3.14 in a virtual environment under its scratch folder; its registration states the abi3
+   floor and that it is untested below the versions it ran.
+
+The serde_json advisories named in the probe are handled by the lead outside this item (Dependabot pull request 47).
