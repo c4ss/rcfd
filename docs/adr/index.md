@@ -30,7 +30,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0743](0743-f471-registration-the-corrected-order-of-the-coarsest-dense-lu-as-the-default.md) | F-471 registration: the corrected order of the coarsest dense LU as the default of the scalar AMG | REGISTERED | 2026-11-19 | 1 | F-471 | done |
 | [0747](0747-f471-registration-the-moved-fingerprint-fp4-of-adr-0374-under-the-new-default.md) | F-471 registration: the moved fingerprint FP4 of ADR 0374 N0 under the new default of the coarsest dense LU | REGISTERED | 2026-11-19 | 1 | F-471 | done |
 | [0748](0748-f471-registration-the-moved-fingerprints-of-the-overset-solver-under-the-new-default.md) | F-471 registration: the nine moved fingerprints of the overset solver under the new default of the coarsest dense LU | REGISTERED | 2026-11-20 | 2 | F-471 | done |
-| [1097](1097-f1130-registration-coupled-steady-solve-at-the-segregated-fixed-point.md) | F-1130 registration: the coupled steady solve at the fixed point of the segregated default, opt-in | REGISTERED | 2026-12-16 | 4 | F-1130 | todo |
+| [1097](1097-f1130-registration-coupled-steady-solve-at-the-segregated-fixed-point.md) | F-1130 registration: the coupled steady solve at the fixed point of the segregated default, opt-in | REGISTERED | 2026-12-16 | 4 | F-1130 | partial |
 
 ## Turbulence (7)
 
@@ -176,8 +176,8 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1048](1048-f1147-registration-planar-pair-in-the-mesh-tools.md) | F-1147 registration: the mesh preview, refine, case facts and feature catalogue know the planar pair | REGISTERED | 2026-12-05 | 1 | F-1147 | done |
 | [1050](1050-f1147-registration-adr-1048-checks-run-again-unamended.md) | F-1147 registration: ADR 1048's checks run again, unamended | REGISTERED | 2026-12-05 | 1 | F-1147 | done |
 | [1106](1106-f126-registration-public-compressor-case-nasa-lscc.md) | F-126 registration: the public compressor case of the acceptance, the NASA Low-Speed Centrifugal Compressor | REGISTERED | 2026-12-16 | 2 | F-126 | partial |
-| [1112](1112-f138-registration-harmonic-balance-operators-and-phase-shift.md) | F-138 registration: harmonic balance operators, the phase shift between passages and a Fourier phase-lag store, on a model problem | REGISTERED | 2026-12-16 | 1 | F-138 | todo |
-| [1120](1120-f1051-registration-mode-shapes-to-wall.md) | F-1051 registration: mode shapes of a solid-case result mapped to a named CFD wall on a non-matching mesh | REGISTERED | 2026-12-16 | 1 | F-1051 | todo |
+| [1112](1112-f138-registration-harmonic-balance-operators-and-phase-shift.md) | F-138 registration: harmonic balance operators, the phase shift between passages and a Fourier phase-lag store, on a model problem | REGISTERED | 2026-12-16 | 1 | F-138 | partial |
+| [1120](1120-f1051-registration-mode-shapes-to-wall.md) | F-1051 registration: mode shapes of a solid-case result mapped to a named CFD wall on a non-matching mesh | REGISTERED | 2026-12-16 | 1 | F-1051 | partial |
 
 ## Structural solver (389)
 
@@ -571,14 +571,14 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1071](1071-f1010-registration-d1-from-the-registration-and-rf-17-removed.md) | F-1010 registration: D1 from the registration commit, and RF 17 removed | REGISTERED | 2026-12-05 | 1 | F-1010 | done |
 | [1087](1087-f1159-registration-calculix-wedges-opt-in.md) | F-1159 registration: opt-in CalculiX C3D6 and C3D15 reading into Wedge6 and Wedge15 | REGISTERED | 2026-12-05 | 3 | F-1159 | done |
 | [1091](1091-f1159-registration-adr-1087-checks-run-again-on-the-final-code.md) | F-1159 registration: the checks of ADR 1087 run again on the final code | REGISTERED | 2026-12-05 | 1 | F-1159 | done |
-| [1100](1100-f1134-registration-modified-newton-for-the-nonlinear-static-driver.md) | F-1134 registration: modified Newton for the nonlinear static driver, opt-in | REGISTERED | 2026-12-16 | 1 | F-1134 | todo |
+| [1100](1100-f1134-registration-modified-newton-for-the-nonlinear-static-driver.md) | F-1134 registration: modified Newton for the nonlinear static driver, opt-in | REGISTERED | 2026-12-16 | 1 | F-1134 | partial |
 
 ## Parallel and GPU (2)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
-| [1096](1096-f1129-registration-large-mesh-benchmark-set.md) | F-1129 registration: a large-mesh benchmark set of three cases, its digests and its 1, 4 and 16-thread times | REGISTERED | 2026-12-16 | 1 | F-1129 | todo |
-| [1099](1099-f1132-registration-owner-run-kernels-with-32-bit-indices.md) | F-1132 registration: owner-run IC0 and LDU kernels with 32-bit indices, bit-preserving | REGISTERED | 2026-12-16 | 3 | F-1132 | todo |
+| [1096](1096-f1129-registration-large-mesh-benchmark-set.md) | F-1129 registration: a large-mesh benchmark set of three cases, its digests and its 1, 4 and 16-thread times | REGISTERED | 2026-12-16 | 1 | F-1129 | done |
+| [1099](1099-f1132-registration-owner-run-kernels-with-32-bit-indices.md) | F-1132 registration: owner-run IC0 and LDU kernels with 32-bit indices, bit-preserving | REGISTERED | 2026-12-16 | 3 | F-1132 | partial |
 
 ## Meshing and mesh formats (23)
 
@@ -902,8 +902,8 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1072](1072-f1156-registration-push-main-runs-the-tests-that-read-an-edited-docs-page.md) | F-1156 registration: push_main runs every test that reads a docs page the merge edits | REGISTERED | 2026-12-05 | 1 | F-1156 | done |
 | [1080](1080-f1156-registration-adr-1072-negative-control-run-again-unamended.md) | F-1156 registration: ADR 1072's negative control run again, unamended, on a path without "tests" | REGISTERED | 2026-12-05 | 2 | F-1156 | done |
 | [1101](1101-f1163-registration-push-main-runs-the-crate-and-dependents-of-a-named-page.md) | F-1163 registration: push_main runs the integration tests of a crate whose src/ names a changed docs page, and of its dependents | REGISTERED | 2026-12-16 | 1 | F-1163 | partial |
-| [1102](1102-f736-registration-first-github-runs-of-the-daily-gate.md) | F-736 registration: first GitHub runs of the daily gate (ADR 0653 checks on the runner) | REGISTERED | 2026-12-16 | 4 | F-736 | todo |
-| [1103](1103-f764-registration-the-first-real-run-of-the-feature-gated-gate-step.md) | F-764 registration: the first real run of the feature-gated gate step | REGISTERED | 2026-12-16 | 2 | F-764 | todo |
+| [1102](1102-f736-registration-first-github-runs-of-the-daily-gate.md) | F-736 registration: first GitHub runs of the daily gate (ADR 0653 checks on the runner) | REGISTERED | 2026-12-16 | 4 | F-736 | partial |
+| [1103](1103-f764-registration-the-first-real-run-of-the-feature-gated-gate-step.md) | F-764 registration: the first real run of the feature-gated gate step | REGISTERED | 2026-12-16 | 2 | F-764 | partial |
 
 ## Records with no item in the file name (271)
 
