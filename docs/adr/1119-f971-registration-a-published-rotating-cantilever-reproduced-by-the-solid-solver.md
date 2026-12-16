@@ -196,3 +196,11 @@ cambered blade. The fan geometry of F-387 and F-406 is not compared with anythin
    and enter a follow-up for a measured rotating blade or bladed disc with an open source; (c) do not accept it. Recommended:
    (b), taken on the maintainer's standing instruction of 2026-11-11 (take the recommendation) only as far as the proposal
    file proposes the follow-up; the status proposed follows the decision rule.
+
+## Amendment 1 (2026-12-16): the registered run with eight shards
+
+Written and committed before the registered run (the gate), after the code commit 83ad02e34. On the maintainer's
+instruction of 2026-12-16, sent by the lead ("use more shards to speed up the gates"), the dispatch of the registered run
+is `gh workflow run gate.yml --ref gate/f971-published-rotating-blade -f os=windows-latest -f shards=8` in place of
+`-f shards=4`. Nothing else changes: the run is made once, its rule, the base run 49646095945 and every limit stay as
+registered.
