@@ -498,3 +498,95 @@ X1 to X7 caught.
 > Follow-up: title "F-126 follow-up (rule 13): the transient/coupled interface keys of ADR 1109 left out of the written case text at their default"; deps F-126; acceptance: Every limit not stated here is registered in the ADR before the run. A new schema flag leaves sources.<n>.transient_coupled and mixing_plane.transient_coupled out of the text Case::to_toml and Case::to_json_string write while they hold their default; case_hashes_w48u::h1 and design_journal_f274::b_the_bytes_of_main ok in a full gate run with no test or record edited, baseline_hashes ok, and the tests of ADR 1109 ok.
 
 > Follow-up: title "Feature registry: the transient/coupled interface keys of ADR 1109 in the conditions of mr_steady, mr_alg and mixing_plane"; deps F-126; acceptance: Every limit not stated here is registered in the ADR before the run. The registry entries mr_steady, mr_alg and mixing_plane name sources.<n>.transient_coupled and mixing_plane.transient_coupled in their conditions; the feature_registry tests ok with no record edited except those three entries.
+
+## Answers of the maintainer (2026-12-16), third
+
+Relayed by the lead the same day: Q4 taken at the recommendation (a), on the maintainer's standing instruction of
+2026-11-26 (take the recommendation). The lead extends this brief's owned files by `rcfd-core`'s settings writer
+(`crates/rcfd-core/src/settings.rs`) for this follow-up only; the branch is not merged until the default bytes are back.
+
+## Amendment 3: the written text of the two keys (2026-12-16)
+
+Status: **REGISTERED 2026-12-16, written before any code of this follow-up and before any run of its checks**, committed
+alone. A follow-up of the miss of H1 under rule 13, in this ADR. It follows `docs/process/agent-rules.md`, version 6, and
+the brief `docs/adr/briefs/f126-interfaces-transient-coupled.md`. Base: 77550ebea62eb545a97901fa8bf176917465cd17. Model:
+Claude Opus 5.5.
+
+Size (agent): done; 0; 0; 0; 30000
+
+### What was read
+
+`crates/rcfd-core/src/settings.rs`: `Schema` (lines 85-110, one struct literal, in `Schema::of`), `hash_omit_default`
+(lines 175-180), `SettingsTree::to_json` and `to_json_string` (lines 549-557, both the data as held), `content_hash` and
+`hash_view` (lines 559-566, 759-795). `crates/rcfd-api/src/case.rs` lines 330-338: `Case::to_toml` serialises
+`tree.to_json()`, `Case::to_json_string` is `tree.to_json_string()`. `crates/rcfd-api/tests/case_hashes_w48u.rs`
+lines 1-70 and 143-182: the text columns are compared with R0 after removing only the eight keys of `DEFAULT_KEYS`.
+`hash_omit_default` is not exported by any schema writer (no use outside `settings.rs` but the builder calls), so a new
+flag beside it moves no golden. The two keys are read only through `tree.get` (`sources.rs` lines 52-80,
+`mixing_run.rs` line 48), and a case file without them parses to the default (every case of the base has neither).
+
+The existing tests that compare or read written case text (`git grep -l -E "to_toml\(|to_json_string\(|tree\.to_json\("`
+under `crates/*/tests`, 54 files): rcfd-api adapt_case_f342, case_facts_estimate_adr0812,
+case_facts_estimate_files_adr0844, case_hashes_w48u, consistent_correctors_case_f301, consistent_defaults_case_f301,
+cosim_case_f444, droplet_feedback_f326, erosion_presets_f254, exp_rot_pab, f295_seam_diffusivity, fan01_hub_mesh_w49r,
+feature_registry_f1109, feature_registry_f1109_restore, feature_registry_f1110, feature_registry_f1140,
+force_reports_moving_wall_f440, gradient_equations_f291, mesh_transform_w48u, particles_case, periodic_pairs_f1029,
+physics_schema, planar_pair_defaults_f1147, rhie_chow_case_f443, rules_w19c, service_base_dir_w48j, sliding_case_f303,
+sliding_planar_case_f729, sliding_sector_case_f711, sliding_sector_coincidence_f730, strong_coupling_case_f350,
+tree_wiring_f259, turb_models, w48v_adaptive_correctors, wall_film_f253, wall_interaction_f254, wall_pressure_case_f358,
+wall_pressure_defaults_flip; rcfd-cli duct_modes_f451, w19c_run_control; rcfd-mcp build_mesh_annulus_pipe_f1091,
+build_mesh_f1088, build_mesh_same_transform_f1088, project_w48f, validate_case_corrected_f1032, validate_case_f1032,
+validate_case_feature_rules_f1116; rcfd-post duct_modes_f333; rcfd-workspace build_mesh_solid_f1097, design_f274,
+journal_f273, plans_record_f834, save_f270, series_plan_f834b. The journal and bytes-of-main records
+(`git grep -l -E "bytes_of_main|record_of_main|journal"`) add: rcfd-mcp design_journal_f274 (row B), and rcfd-workspace
+design_journal_f274, journal_f273, save_f270, new_case_f271, mesh_f272, feed_replay_f275 and the others that list. All of
+them run in the registered gate; at 405cb430b only `case_hashes_w48u::h1` and `design_journal_f274::b_the_bytes_of_main`
+failed among them.
+
+### Design
+
+A new schema flag `Schema::write_omit_default` (field `write_omit_default: bool`, default `false`), set on
+`sources.<n>.transient_coupled` and `mixing_plane.transient_coupled` only. `SettingsTree::to_json` and `to_json_string`
+leave out every object field with the flag while its value equals its default (the same walk as `hash_view`, through
+objects, named collections and lists); with no flagged field in the schema they return the data exactly as before
+(`self.data`, unchanged code path). A key at a non-default value is written. Since the settings column of H1 equals R0 with
+the two keys omitted from the hash (run 49837578041), the data of every recorded case differs from the base's only by the
+two keys at their default; leaving the same keys out of the written text gives the base's text, byte for byte.
+
+### Checks
+
+| Id | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| A3 | this amendment committed alone, before its code | alone, first | rule 1; rule 13 | as stated | exact | code verification |
+| W1 | `case_hashes_w48u::h1_case_files_are_unchanged_against_the_base_record` in the registered gate run, unedited | ok | rule 3; tolerance table row 1 | ok | exact | unchanged default output |
+| W2 | `design_journal_f274::b_the_bytes_of_main` in the registered gate run, unedited | ok | rule 3 | ok | exact | unchanged default output |
+| W3 | `t12_written_text_of_the_two_keys` (new, in `f126_interfaces_transient_coupled.rs`): (i) the R5 case with an `mrf` source and a mixing-plane case, both without the keys, write no `transient_coupled` in TOML or JSON; (ii) with `sources.rotor.transient_coupled = true`, and separately `mixing_plane.transient_coupled = true`, the written TOML and JSON hold the key with `true`, and each text parses back to a case whose `tree.to_json()` and settings hash equal the case written; (iii) in (i) the written TOML still holds `corrector_control = "fixed"`, a hash-omitted key without the flag | all exact | rule 3; the lead's word | holds | exact | code verification |
+| W4 | the written text of every case file at the base and at the head: a scratch example (in the scratch folder only) built on `git archive` copies of 862fa34c4 (the brief's commit, before the keys) and of the final head writes `Case::to_toml` and `Case::to_json_string` of every file under `cases/`, `example-projects/*/cases/`, `example-projects/*/meshes/` and `crates/*/tests/fixtures/` that loads; the two output trees are compared with `diff -r` | 0 files differ; same set of files | rule 3 | 0 | exact | unchanged default output |
+| W5 | `baseline_hashes` in the registered gate run | ok | rule 3 | ok | exact | unchanged default output |
+| G3 | the registered gate run (one, on the final head, `gate/f126-interfaces-transient-coupled`, windows-latest, 4 shards): every test of `f126_interfaces_transient_coupled.rs` ok but the two `*_known_miss` records, and its failed set holds no test outside base run 49646095945's four | as stated | the brief's rule | as stated | exact | unchanged default output |
+| F3 | rustfmt `--check` of the touched files, clippy of rcfd-core, rcfd-fv and rcfd-api with `--all-targets -D warnings`, `roadmap_proposals.py check --start 1199`, `process_report.py --check` | clean; ok; only a generated file not current | rule 7 | clean | exact | code verification |
+
+Expected failed set of the registered run, stated now: the base's four
+(`sa_beam_opt_ins_default_f672_bits::b_m_the_record_of_main`, `feature_registry_f1112::z3c_solid_files_accepted_and_no_violation`,
+`feature_registry_f1113::z3c_solid_files_accepted_and_no_violation`, `rcfd_workspace::view::pictures::tests::u2_f1006_a_mesh_picture_is_drawn`).
+If `write_new_f998::n3_negative_control_a_shared_plain_write_is_read_partially` or
+`runner_w47b::s1_concurrency_never_exceeds_max_runs` fails, it is recorded as the timing control it is, with the evidence
+of addenda 1 and 2 (their crates depend on `rcfd-core` through `rcfd-project`; this follow-up changes `rcfd-core`'s
+settings writer, so the record also states whether either test reads written case text); any other failure outside the
+base is this work's miss.
+
+### Mutations
+
+| Id | Mutation | Should be caught by |
+| --- | --- | --- |
+| X8 | the write omission drops a flagged key whatever its value (the comparison with the default removed) | W3 (ii) |
+| X9 | the write omission applies to every `hash_omit_default` field instead of the flagged ones | W3 (iii) |
+
+Run once each on a scratch copy of the final code, locally, against `t12_written_text_of_the_two_keys`.
+
+### Decision rule
+
+**Done** for this registered part if, in the registered run of this amendment, every row of the registration that is not a
+`known_miss` record and every row of amendments 1 to 3 holds (H1 and G2 of amendments 1 and 2 are judged in this run, by
+W1, W2 and G3), W4 holds, the defaults are bit-identical (K1, K2, H2, W5) and X1 to X9 are caught. Otherwise
+**partial**. F-126 itself stays partial.
