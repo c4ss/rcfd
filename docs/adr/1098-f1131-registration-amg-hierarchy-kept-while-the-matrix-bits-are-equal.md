@@ -161,3 +161,77 @@ bit-identical (B1, B2, B3), and each mutation is caught by a registered check (w
   is not bit-preserving (question 1, which the results addendum states under "Open questions for the maintainer").
 - The AMG users outside `solve_pressure_inner` listed under Design.
 - Instruction counts (no kernel profiler on this machine, ADR 0943); the times are those of a shared machine.
+
+## Addendum 1: results (2026-12-16)
+
+Written by Claude Opus 5.5 (`claude-opus-5-5`) after the runs; nothing above is changed. Rules:
+`docs/process/agent-rules.md`, version 6. Commits: 8d5ee7714 the registration (alone, before any code), cb9a21f58 the
+code and tests, 770620346 the committed mutation MU1, 3acf1f213 `cargo fmt` of the new code (see Deviations), then this
+addendum with `docs/roadmap/proposals/1098-F-1131.json`. `<H>` is 3acf1f213. Every check was run once, with no
+amendment.
+
+| Id | Limit | Measured | Met | Kind |
+|---|---|---|---|---|
+| T1 | `<= 0.97` | 0.958: median 1-thread CPU of C8 0.359 s [0.344, 0.359] at `<H>` over 0.375 s [0.375, 0.375] at `<E>` | met | unchanged default output |
+| A1 | all ten equal | the digest of C8 is `997d603034d453ae` in all five runs at `<E>` and all five at `<H>` | met | unchanged default output |
+| B1 | pass; empty | `baseline_hashes`: 3 passed, 0 failed, 1 ignored (the ignore already present at `<B>`); `git diff 2b3dff120 HEAD -- crates/rcfd-api/tests/baseline_hashes.rs` empty | met | unchanged default output |
+| B2 | 0 of 22 | 0 differing of 22 (C1 to C11 at 1 and 16 threads, `<H>` against `<B>`); C8 `997d603034d453ae`, C1 `6a25e155711fa481` (the C1 digest of ADR 0943) | met | unchanged default output |
+| B3 | empty | `git diff --name-only --diff-filter=MDR 2b3dff120 HEAD -- 'crates/*/tests'` empty; no golden file or hash table in the diff | met | unchanged default output |
+| K1 | 1 build; 0 | 1 build; 0 differing; the matrix gives at least 3 levels | met | code verification |
+| K2 | 2 builds; 0 | 2 builds; 0 differing | met | code verification |
+| K3 | 2 builds; 0 | 2 builds; 0 differing | met | code verification |
+| K4 | 2 builds; 0 | 2 builds; 0 differing | met | code verification |
+| F1 | 0 | 0 differing values and iteration counts in the order A, A, B, A (10, 10, 11, 10 iterations) | met | code verification |
+| N1 | differs | the references of A and B differ in 512 of 512 values | met | code verification |
+
+T2 (recorded, not a check): C8 at `<B>` 0.375 s [0.375, 0.406]; `<H>` over `<B>` 0.958. The in-process run times the
+example prints (not a check) agree in direction: medians 0.360 s at `<E>`, 0.337 s at `<H>`, 0.370 s at `<B>`.
+
+Reading of T1. The process CPU times are whole ticks of 15.625 ms: `<E>` 24 ticks in all five runs, `<H>` 23 ticks in
+four and 22 in one. The limit 0.97 of 24 ticks is 23.28, so T1 is met by one tick; the measured ratio is that of the
+registered statistic, and no run was repeated. The machine at the timing session (14:46:09 to 14:46:15): the lead saw
+no compiler running, one other agent's test process and about 19 % processor load; my one look before the runs showed
+1 `cargo` process, no `rustc`, and an instantaneous load of 83 % (one sample of `Win32_Processor.LoadPercentage`).
+
+**Mutations** (on a `git archive` copy of 770620346, script `mutate.py` of the scratch folder): MU0 passes (4 of 4).
+MU1 caught by K2 and K4; MU2 caught by K3; MU3 caught by K4. 3 of 3 caught.
+
+**Run R.** `cargo test --release -p rcfd-linalg --lib`: 20 passed, 1 ignored. `-p rcfd-fv --lib`: 116 passed, 6
+ignored. `--test amg_default_fluid_adr0743`: 2 passed, 6 ignored. `--test cylinder`: 2 passed, 1 ignored. `cargo
+clippy -p rcfd-linalg -p rcfd-fv --all-targets -- -D warnings`: passes. `cargo test -p rcfd-cli --release --test
+docs_site`: 2 passed. `cargo fmt -p rcfd-linalg -p rcfd-fv --check`: see Deviations. `roadmap_proposals.py` and
+`process_report.py --check`: in the report (run after this addendum).
+
+### Deviations
+
+- `cargo fmt --check`, first run: failed on layout only (line breaks in the two new test files and in one new line of
+  `pressure.rs`). `cargo fmt` was applied and committed as 3acf1f213; the check then passes. No code changed meaning:
+  the mutation copy (770620346) and the test run R predate or straddle that commit with the same code.
+- The brief names `precond.rs` as the AMG's file; the AMG is `amg.rs`. `precond.rs`, `matrix.rs` and `solvers.rs` are
+  not edited. Lines of `rcfd-linalg` changed: `amg.rs` (the new `AmgCache`, `same_bits`, `same_settings`, appended after
+  `impl Preconditioner for Amg`) and `lib.rs` line 26 (the export).
+
+Not run: nothing registered was left out. No process of this work is left running.
+
+### Size
+
+Size (actual): done; 0; 3; 1; 180000
+
+### Decision
+
+By the registered rule: **done**. T1 (0.958 against 0.97) and A1 are met in their one run with no amendment; the
+defaults are bit-identical (B1, B2, B3); the three mutations are caught by registered checks. T1's margin is one tick of
+the process CPU clock, as stated above.
+
+### Open questions for the maintainer
+
+1. Reuse of a hierarchy across time steps, whose matrix differs (an approximate preconditioner, opt-in): it changes the
+   results, so it needs its own accuracy limit, and it would remove most of the remaining set-up cost on transient AMG
+   cases. Options: (a) no item now; (b) a new opt-in item with an accuracy limit against the default route. Recommendation:
+   (a), since F-1131's acceptance is met and ADR 0943 put the whole set-up at about 4.8 % of C8.
+
+### For the lead: roadmap entries
+
+> Status of F-1131: done.
+
+> ADR 1098, 2026-12-16, done: the AMG hierarchy of the pressure solve is kept while the next matrix and settings are equal bit for bit (the PISO correctors of one outer iteration), so C8's digest is unchanged (all ten runs 997d603034d453ae, 22 of 22 digests of C1 to C11 equal) and its 1-thread CPU time is 0.958 of ADR 0943's head (limit 0.97, met by one 15.6 ms tick); four cache tests, a pressure-solve test and three mutations caught.
