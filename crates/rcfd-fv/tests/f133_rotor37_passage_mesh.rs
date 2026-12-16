@@ -449,3 +449,75 @@ fn n1_negative_controls() {
         "a trailing edge sharp on some sections only is refused"
     );
 }
+
+/// Amendment 1: the largest slope change at an interior vertex of the hub and casing polylines.
+fn slope_change(p: &[[f64; 2]]) -> f64 {
+    p.windows(3)
+        .map(|w| {
+            let s0 = (w[1][1] - w[0][1]) / (w[1][0] - w[0][0]);
+            let s1 = (w[2][1] - w[1][1]) / (w[2][0] - w[1][0]);
+            (s1 - s0).abs()
+        })
+        .fold(0.0, f64::max)
+}
+
+#[test]
+fn a7b_flow_path_levels_and_tip_clearance_within_the_chord_bound() {
+    let (m, b) = (mesh(), rotor37());
+    let (t, _) = stacked_blade_tables(&b, LEVELS, 241).unwrap();
+    let h_max = t
+        .sections
+        .iter()
+        .map(|s| (s[s.len() - 1][0] - s[0][0]) / (s.len() - 1) as f64)
+        .fold(0.0, f64::max);
+    let d_max = slope_change(&b.hub).max(slope_change(&b.casing));
+    let bound = h_max * d_max / 4.0;
+    let cyl = |n: usize| {
+        let p = m.points()[n];
+        (p[2], p[0].hypot(p[1]))
+    };
+    let on = |name: &str, poly: &[[f64; 2]]| {
+        patch_nodes(m, name)
+            .into_iter()
+            .map(|n| {
+                let (z, r) = cyl(n);
+                (r - at_z(poly, z)).abs()
+            })
+            .fold(0.0f64, f64::max)
+    };
+    let (hub, shroud) = (on("hub", &b.hub), on("shroud", &b.casing));
+    let plane = |name: &str, z0: f64| {
+        patch_nodes(m, name)
+            .into_iter()
+            .map(|n| (cyl(n).0 - z0).abs())
+            .fold(0.0f64, f64::max)
+    };
+    let (inlet, outlet) = (plane("inlet", Z_IN), plane("outlet", Z_OUT));
+    let (mut level, mut tip) = (0.0f64, 0);
+    for n in patch_nodes(m, "blade") {
+        let (z, r) = cyl(n);
+        let (h, c) = (at_z(&b.hub, z), at_z(&b.casing, z) - CLEARANCE);
+        let (k, d) = (0..LEVELS)
+            .map(|k| {
+                let eta = k as f64 / (LEVELS - 1) as f64;
+                (k, (r - ((1.0 - eta) * h + eta * c)).abs())
+            })
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .unwrap();
+        level = level.max(d);
+        tip += usize::from(k == LEVELS - 1);
+    }
+    eprintln!(
+        "A7b: bound {bound:.3e} m (h_max {h_max:.3e} m, slope change {d_max:.4}); hub {hub:.3e}, blade levels {level:.3e}; shroud {shroud:.3e}, inlet {inlet:.3e}, outlet {outlet:.3e} m; {tip} blade nodes on the tip level"
+    );
+    for (what, d, lim) in [
+        ("hub", hub, bound),
+        ("levels", level, bound),
+        ("shroud", shroud, TOL_LEN),
+        ("inlet", inlet, TOL_LEN),
+        ("outlet", outlet, TOL_LEN),
+    ] {
+        assert!(d <= lim, "A7b {what}: {d:.3e} m against {lim:.3e} m");
+    }
+    assert!(tip > 0, "the tip level carries blade nodes");
+}
