@@ -200,3 +200,12 @@ part of the wall pressure gradient. Linux values (the gate runs on Windows).
 
 None before the runs. If R1b misses with the wall's cause removed, the addendum puts it to the maintainer with options
 and a recommendation, as the brief asks.
+
+## Amendment 1: the gate runs in eight shards (2026-12-16)
+
+Written before any code of this work and before any run. The lead's message of 2026-12-16, on the maintainer's instruction
+of that day ("use more shards to speed up the gates"): the one registered gate run is dispatched with `-f shards=8`
+instead of `-f shards=4`. So the dispatch of run 3 above is `gh workflow run gate.yml --ref
+gate/f250-sliding-known-misses -f os=windows-latest -f shards=8`. Nothing else changes: the rule of row G, the base run
+49646095945 (four shards) and its set of failed tests are as registered; the comparison is by test name, which does not
+depend on the split.
