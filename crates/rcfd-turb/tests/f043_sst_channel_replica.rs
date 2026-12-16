@@ -76,12 +76,7 @@ impl Cells {
         for i in 1..n {
             wl[i] = (c[i] - y[i]) / (c[i] - c[i - 1]);
         }
-        Cells {
-            c,
-            h,
-            wl,
-            height: y[n],
-        }
+        Cells { c, h, wl, height: y[n] }
     }
 
     fn n(&self) -> usize {
@@ -292,8 +287,21 @@ fn residuals(m: &Model, g: &Cells, nu: f64, u: &[f64], k: &[f64], w: &[f64]) -> 
     out
 }
 
-/// Sweeps from the uniform state `(u0, 1, 1/(10 nu))` until the largest relative change of any unknown is below 1e-13.
-fn replica(m: &Model, g: &Cells, nu: f64, u0: f64, max_sweeps: usize) -> Replica {
+/// When the replica's sweeps stop.
+#[derive(Clone, Copy)]
+enum Stop {
+    /// The largest relative change of any unknown in a sweep is below 1e-13, or 1 000 000 sweeps (as registered).
+    Change,
+    /// All three K0 residuals, evaluated every 1000 sweeps, are at most 5e-11, or 200 000 sweeps (ADR 1124 amendment 1).
+    Residual,
+}
+
+/// Sweeps from the uniform state `(u0, 1, 1/(10 nu))` until `stop`.
+fn replica(m: &Model, g: &Cells, nu: f64, u0: f64, stop: Stop) -> Replica {
+    let max_sweeps = match stop {
+        Stop::Change => 1_000_000,
+        Stop::Residual => 200_000,
+    };
     let n = g.n();
     let (dlo, dhi) = g.d1();
     let ww = (wall_omega(m, nu, dlo), wall_omega(m, nu, dhi));
@@ -336,10 +344,19 @@ fn replica(m: &Model, g: &Cells, nu: f64, u0: f64, max_sweeps: usize) -> Replica
         // momentum
         let gu = g.conductance(nu, &nut, (nu, nu));
         let u = diffuse(&gu, &g.h, &vec![0.0; n], (0.0, 0.0), 1.0, &r.u);
-        r.change = rel(&u, &r.u).max(rel(&k, &r.k)).max(rel(&w, &r.w)).max(rel(&nut, &r.nut));
+        r.change = rel(&u, &r.u)
+            .max(rel(&k, &r.k))
+            .max(rel(&w, &r.w))
+            .max(rel(&nut, &r.nut));
         (r.u, r.k, r.w, r.nut) = (u, k, w, nut);
         r.sweeps = sweep + 1;
-        if r.change < 1e-13 {
+        let done = match stop {
+            Stop::Change => r.change < 1e-13,
+            Stop::Residual => {
+                r.sweeps % 1000 == 0 && residuals(m, g, nu, &r.u, &r.k, &r.w).iter().all(|x| x.0 <= 5e-11)
+            }
+        };
+        if done {
             break;
         }
     }
@@ -414,7 +431,14 @@ fn code(variant: SstVariant) -> Code {
     cells.sort_by(|&a, &b| cc[a][1].partial_cmp(&cc[b][1]).unwrap());
     let col: Vec<[f64; 4]> = cells
         .iter()
-        .map(|&c| [flow.u.values[c][0], model.k.values[c], model.omega.values[c], model.nut[c]])
+        .map(|&c| {
+            [
+                flow.u.values[c][0],
+                model.k.values[c],
+                model.omega.values[c],
+                model.nut[c],
+            ]
+        })
         .collect();
     let nut_max = col.iter().map(|c| c[3]).fold(0.0, f64::max);
     println!(
@@ -452,7 +476,7 @@ fn k1(name: &str, m: &Model, c: &Code) {
     let g = Cells::new(&c.y);
     assert_eq!(g.n(), 60);
     assert_eq!(c.col.len(), 60);
-    let r = replica(m, &g, nu, 17.0, 1_000_000);
+    let r = replica(m, &g, nu, 17.0, Stop::Change);
     assert_k0(name, m, &g, nu, &r);
     // the replica's residuals on the code's fields, for the diagnosis of a miss
     let (cu, ck, cw): (Vec<f64>, Vec<f64>, Vec<f64>) = (
@@ -499,9 +523,12 @@ fn n1_replica_with_another_beta_star_differs_from_the_code() {
     let c = code_sst();
     let mut m = sst();
     m.beta_star = 0.0901;
-    let r = replica(&m, &Cells::new(&c.y), 1.0 / 395.0, 17.0, 1_000_000);
+    let r = replica(&m, &Cells::new(&c.y), 1.0 / 395.0, 17.0, Stop::Change);
     let d = k1_numbers(c, &r);
-    println!("N1: K1 number of u with beta* 0.0901: {:.3e} ({} sweeps)", d[0].0, r.sweeps);
+    println!(
+        "N1: K1 number of u with beta* 0.0901: {:.3e} ({} sweeps)",
+        d[0].0, r.sweeps
+    );
     assert!(d[0].0 >= 1e-6, "N1: {:.3e}", d[0].0);
 }
 
@@ -589,10 +616,25 @@ fn log_layer(name: &str, g: &Cells, r: &Replica) -> ([f64; 5], f64, f64) {
     (kms, s1, s2)
 }
 
-/// K3a, K3b (ADR 1124): the replica alone at Re_tau = 1e6 against the TMR CFL3D SST channel data, with the limits of ADR 0070
-/// P3a and P3b; K4 printed for this mesh and for the mesh with every cell halved.
+/// K3a, K3b as registered in ADR 1124. KNOWN MISS, DEFECTIVE SET-UP: with the registered stop rule of the replica (change of a
+/// sweep below 1e-13) the run stopped after 16621 sweeps with the K0 residual of the k equation at 1.286e-10 (limit 1e-10) in
+/// the centre cell, before K3a and K3b were evaluated; the change of a sweep does not bound the residual on this mesh (ADR 1124
+/// amendment 1). The corrected test is `k3c_published_equations_give_the_tmr_karman_measure_and_slopes`; the limits are unchanged.
 #[test]
-fn k3_published_equations_give_the_tmr_karman_measure_and_slopes() {
+#[ignore = "known miss: K0 residual 1.286e-10 against 1e-10 with the registered stop rule (ADR 1124 amendment 1)"]
+fn k3_published_equations_give_the_tmr_karman_measure_and_slopes_known_miss() {
+    k3(Stop::Change);
+}
+
+/// K3a, K3b (ADR 1124 amendment 1, corrected set-up: the replica swept until its K0 residuals are at most 5e-11): the replica
+/// alone at Re_tau = 1e6 against the TMR CFL3D SST channel data, with the limits of ADR 0070 P3a and P3b.
+#[test]
+fn k3c_published_equations_give_the_tmr_karman_measure_and_slopes() {
+    k3(Stop::Residual);
+}
+
+/// K0, K3a, K3b on M1e6; K4 printed for this mesh and for the mesh with every cell halved.
+fn k3(stop: Stop) {
     let nu = 1.0e-6;
     let grading = Grading::WallLayers {
         first: 2.0e-6,
@@ -605,7 +647,7 @@ fn k3_published_equations_give_the_tmr_karman_measure_and_slopes() {
     let g = Cells::new(&y);
     assert_eq!(g.n(), 300);
     let m = sst();
-    let r = replica(&m, &g, nu, 20.0, 1_000_000);
+    let r = replica(&m, &g, nu, 20.0, stop);
     assert_k0("K3 M1e6", &m, &g, nu, &r);
     let (kms, s1, s2) = log_layer("M1e6", &g, &r);
     let tab = km_tmr();
@@ -621,7 +663,10 @@ fn k3_published_equations_give_the_tmr_karman_measure_and_slopes() {
         let dev = s / reference - 1.0;
         println!("K3b slope {label}: {s:.4} vs {reference} ({:+.2} %)", 100.0 * dev);
         if dev.is_nan() || dev.abs() > tol {
-            fails.push(format!("K3b: slope {label} {s:.4} vs {reference} outside {} %", 100.0 * tol));
+            fails.push(format!(
+                "K3b: slope {label} {s:.4} vs {reference} outside {} %",
+                100.0 * tol
+            ));
         }
     }
     // K4, printed only: every cell halved
@@ -632,11 +677,18 @@ fn k3_published_equations_give_the_tmr_karman_measure_and_slopes() {
     }
     y2.push(y[y.len() - 1]);
     let g2 = Cells::new(&y2);
-    let r2 = replica(&m, &g2, nu, 20.0, 1_000_000);
-    if r2.change < 1e-13 {
+    let r2 = replica(&m, &g2, nu, 20.0, stop);
+    let converged = match stop {
+        Stop::Change => r2.change < 1e-13,
+        Stop::Residual => residuals(&m, &g2, nu, &r2.u, &r2.k, &r2.w).iter().all(|x| x.0 <= 5e-11),
+    };
+    if converged {
         log_layer("M1e6/2", &g2, &r2);
     } else {
-        println!("K4 M1e6/2: not converged in {} sweeps (change {:.2e})", r2.sweeps, r2.change);
+        println!(
+            "K4 M1e6/2: not converged in {} sweeps (change {:.2e})",
+            r2.sweeps, r2.change
+        );
     }
     assert!(fails.is_empty(), "registered limits missed:\n{}", fails.join("\n"));
 }
