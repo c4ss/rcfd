@@ -1,0 +1,168 @@
+# A pull request's required check (ADR 1168, F-1195; the process of ADR 1144, step 2). Beside ci.yml: the test binaries
+# scripts/select_tests.py selects from the pull request's diff (any fault of the selector runs everything), baseline_hashes
+# with every selection, and the committed mutation patches of the changed crates and files. The logic is
+# scripts/pr_check.py; the job "required check" is green only if the others ran as planned and passed.
+# It does not replace the daily full gate (gate.yml), which stays the backstop for what selection leaves out.
+name: Pull request check
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-check-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: never
+  RUST_GATE_TOOLCHAIN: "1.99.0"
+  # Three tests at once, as in the gate (ADR 0127).
+  RUST_TEST_THREADS: "3"
+
+jobs:
+  # The diff is HEAD^1..HEAD of the merge commit the event checks out: exactly what the merge brings to main.
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      mode: ${{ steps.p.outputs.mode }}
+      only: ${{ steps.p.outputs.only }}
+      shards: ${{ steps.p.outputs.shards }}
+      hooks: ${{ steps.p.outputs.hooks }}
+      patches: ${{ steps.p.outputs.patches }}
+      studio: ${{ steps.p.outputs.studio }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: ${{ env.RUST_GATE_TOOLCHAIN }}
+      - id: p
+        shell: bash
+        run: |
+          set -o pipefail
+          python3 scripts/pr_check.py plan --base HEAD^1 --head HEAD > "$RUNNER_TEMP/plan.txt"
+          cat "$RUNNER_TEMP/plan.txt"
+          cat "$RUNNER_TEMP/plan.txt" >> "$GITHUB_OUTPUT"
+          grep "^summary=" "$RUNNER_TEMP/plan.txt" | cut -d= -f2- >> "$GITHUB_STEP_SUMMARY"
+
+  tests:
+    needs: plan
+    if: needs.plan.outputs.mode == 'list' || needs.plan.outputs.mode == 'all'
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.shards) }}
+    name: tests, ${{ needs.plan.outputs.mode }}, shard ${{ matrix.shard }}
+    runs-on: windows-latest
+    timeout-minutes: 340
+    env:
+      MODE: ${{ needs.plan.outputs.mode }}
+      ONLY: ${{ needs.plan.outputs.only }}
+      HOOKS: ${{ needs.plan.outputs.hooks }}
+      SHARD: ${{ matrix.shard }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: ${{ env.RUST_GATE_TOOLCHAIN }}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.x"
+      - name: tests (scripts/gate_test.py)
+        id: tests
+        timeout-minutes: 290
+        run: |
+          mkdir -p pr-out
+          args=()
+          if [ "$MODE" = "all" ]; then args=(--shard "$SHARD/4" --timeout-min 3600); fi
+          if [ "$MODE" = "list" ]; then
+            printf '%s\n' $ONLY > "$RUNNER_TEMP/only.txt"
+            args+=(--only-file "$RUNNER_TEMP/only.txt")
+          fi
+          export PYTHONUNBUFFERED=1
+          set -o pipefail
+          { python scripts/gate_test.py --limits scripts/gate_limits.tsv --tsv pr-out/times.tsv --heartbeat 300 "${args[@]}" > pr-out/test.log; } 2>&1 | tee pr-out/progress.log
+      - name: tests with the test-hooks feature (ADR 0681)
+        if: always() && steps.tests.outcome != 'skipped' && matrix.shard == 1 && env.HOOKS == 'true'
+        timeout-minutes: 30
+        run: |
+          export PYTHONUNBUFFERED=1
+          set -o pipefail
+          { python scripts/gate_test.py --no-doc --tsv pr-out/times_hooks.tsv --heartbeat 300 -- -p rcfd-project --features test-hooks --test edit_lock_f755 > pr-out/test_hooks.log; } 2>&1 | tee -a pr-out/progress.log
+      - name: summary
+        if: always()
+        run: |
+          {
+            echo "### Pull request check at ${GITHUB_SHA}, $MODE, shard $SHARD"
+            cat pr-out/test.log pr-out/test_hooks.log 2>/dev/null | grep "^test result" | awk '{p+=$4;f+=$6;i+=$8} END{print p" passed, "f" failed, "i" ignored"}'
+            cat pr-out/test.log pr-out/test_hooks.log 2>/dev/null | grep -E "^test .* FAILED|^gate_test:" || true
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: upload logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pr-check-${{ github.sha }}-shard-${{ matrix.shard }}
+          path: pr-out/
+          if-no-files-found: warn
+          retention-days: 14
+
+  mutations:
+    needs: plan
+    if: needs.plan.outputs.patches != ''
+    runs-on: windows-latest
+    timeout-minutes: 340
+    env:
+      PATCHES: ${{ needs.plan.outputs.patches }}
+      STUDIO_NODE_VERSION: "22.19.0"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: ${{ env.RUST_GATE_TOOLCHAIN }}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.x"
+      # A Studio patch's command builds and tests the packaged Studio: the engine and npm ci first, as ci.yml's studio job.
+      - if: needs.plan.outputs.studio == 'true'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.STUDIO_NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: apps/studio-web/package-lock.json
+      - if: needs.plan.outputs.studio == 'true'
+        run: |
+          cargo build --release --locked -p rcfd-cli -p rcfd-runner -p rcfd-mcp -p rcfd-workspace
+          cargo build --release --locked -p rcfd-api --example f447_bench
+          cd apps/studio-web && npm ci
+      - name: committed mutations (scripts/pr_check.py, push_main.verify_patch)
+        run: |
+          set -o pipefail
+          python scripts/pr_check.py mutations $PATCHES | tee -a "$GITHUB_STEP_SUMMARY"
+
+  required:
+    name: required check
+    needs: [plan, tests, mutations]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - shell: bash
+        env:
+          PLAN_MODE: ${{ needs.plan.outputs.mode }}
+          PLAN_PATCHES: ${{ needs.plan.outputs.patches }}
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          set -o pipefail
+          python3 scripts/pr_check.py verdict | tee -a "$GITHUB_STEP_SUMMARY"
