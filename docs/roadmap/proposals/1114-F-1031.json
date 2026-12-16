@@ -1,0 +1,17 @@
+{
+  "form": 1,
+  "adr": "1114",
+  "item": "F-1031",
+  "base": "6eb34d41221704ca83d2f1f5fc942de4ae4b3fc0",
+  "status": "partial",
+  "note": "ADR 1114, 2026-12-16, partial: [mesh.sliding] interface = <name> turns the rotor block of the one entry of mesh.interfaces (F-1030) about its axis, the generators provide their pair under the fixed name rotor; the generator's NA mesh written to a file slides as the generator case over 10 steps (more than one stator pitch) to 0.0 in every field, generator sliding runs, case hashes and refusal messages equal their base record bit for bit, 5 of 5 mutations caught; R1 missed as registered (a defective matcher) and was corrected by amendment 3.",
+  "gap": "Missing: R1 met as registered (its matcher did not allow the line prefix of a located diagnostic; the corrected r1c met 4 of 4, ADR 1114 amendment 3). Not covered: the sector form on a named pair (F-1092); a run about an axis other than +z (the rotor rules of [mesh.sliding] assume +z); one sliding pair per mesh. The additive golden edit (one inventory row) waits for the maintainer.",
+  "follow_ups": [
+    {
+      "key": "sliding-named-pair-turned-axis",
+      "title": "Sliding on a named interface pair about an axis other than +z: a registered run on a turned file and the rotor rules about the pair's axis",
+      "deps": ["F-1031"],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. F-1031's NA file turned by a rotation (30 degrees about x) and shifted, run through [mesh.sliding] interface = with the entry's axis and origin turned alike, gives the generator case's sliding run turned by the same rotation, cell for cell, over at least one full cell pitch, within a limit registered before the run; the rotor rules of [mesh.sliding] (ADR 1083) measure the rotor radius about the named pair's axis through its origin; generator cases keep their bits and their rule output."
+    }
+  ]
+}

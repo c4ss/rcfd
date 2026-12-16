@@ -1,0 +1,19 @@
+{
+  "form": 1,
+  "adr": "1108",
+  "item": "F-126",
+  "base": "862fa34c492c8c331d1fed5177f596577d149643",
+  "status": "partial",
+  "note": "ADR 1108, 2026-12-16, partial: the mixing plane's compressible mixed-out state (Chima 1998 eqs. (7), (9), (10), with the swirl Gamma/r per face), rothalpy across the frame change (Wu 1952 eq. (9)) and the downstream-velocity constraint (Chima eq. (3)) added opt-in to MixingPlane at library level, existing code unchanged; 12 registered checks met to 1e-15 or better and four mutations caught, but C4 (entropy rise) missed on the mismatched mesh pair (band area 27 % smaller) and was corrected by amendment.",
+  "gap": "The acceptance (a public compressor case reproducing pressure ratio and efficiency within published scatter) is not attempted. Also missing: MRF on the bladed FAN-01 passage (blade wall refused by the revolution check), transient and coupled solvers, and a solver coupling of the compressible mixed-out state, rothalpy and downstream-velocity constraint, which ADR 1108 gives at library level only; its entropy check passed only on equal band areas.",
+  "follow_ups": [
+    {
+      "key": "compressible-mixing-plane-in-the-solver",
+      "title": "Compressible mixing plane coupled to the compressible solver: ADR 1108's mixed-out state and inlet characteristic between two rows",
+      "deps": [
+        "F-126"
+      ],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. An opt-in case key couples MixingPlane::average_gas, pass_gas and inlet_characteristic (ADR 1108) to the compressible solver between an outlet and an inlet patch; on a uniform compressible stream through the plane the state passes unchanged, mass and total-enthalpy flux are conserved per band to the converged residual, and a case without the key is bit-identical (baseline_hashes)."
+    }
+  ]
+}

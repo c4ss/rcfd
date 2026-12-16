@@ -578,6 +578,15 @@ forces, expression boundary values, a dynamic mesh, a mesh rotation, adaptive st
 located error. The monitors `sliding_angle`, `sliding_interface_flux`, `sliding_gcl` and `sliding_non_orthogonality` are
 written every step, and a step whose interface faces exceed 70 deg stops the run. Without the table the case is unchanged.
 
+Sliding on a named interface pair (F-1031, ADR 1114): `mesh.sliding.interface` (a string, default empty) names the pair
+that slides. With `mesh.source = "file"` it names the one entry of `mesh.interfaces` (F-1030); its rotor block
+(the cells of `rotor_zone`) turns at `angular_velocity` about that entry's `axis` through its `origin` against the stator
+block, every step rejoined as above, with the same conditions, refusals and monitors as the full annulus, and the cell
+zone `rotor` of the run is the rotor block. The entry's own checks and its 70 deg pre-flight run first, at
+`mesh.interfaces.<name>`; an unknown name and a second entry are located errors. On a sliding generator the key is empty
+or `rotor`, the fixed name of the generator's own pair; another name is a located error. A mesh file without the key is
+refused as before. The sector form on a named pair is not covered.
+
 The pressure equation of the sliding annulus (F-1199, ADR 1154): the optional table `[mesh.sliding.pressure]`, on
 `annulus_3d_cylindrical_interface` only. `conservative_non_orth_flux = true` (default false) takes the face flux of the
 pressure equation last solved (ADR 1122 D1), so that with `non_orthogonal_correctors > 0` a step's continuity is the residual
@@ -843,6 +852,32 @@ with the generator's axis and angle is the generator's mesh bit for bit; the sol
 implicit rotational partner of ADR 0664 (`PimpleSettings::rotational_periodic_implicit`), treats such a pair as any other.
 An `annulus_3d_sector` of 40 degrees written without its pair is paired by an entry with `a = "theta_min"`,
 `b = "theta_max"`, `axis = [0.0, 0.0, 1.0]`, `angle = 40.0`.
+
+### Interface pairs of a mesh file (`[mesh.interfaces.<name>]`, F-1030, ADR 1111)
+
+The optional table `mesh.interfaces` joins the rotor and stator blocks of a mesh file or recipe (`mesh.source = "file"`)
+through the frozen non-conformal cylindrical join of `annulus_3d_cylindrical_interface`. Each entry
+`mesh.interfaces.<name>` splits the mesh into the rotor block, the cells of a cell zone, and the stator block, every other
+cell, and joins the rotor block's interface patch to the stator block's on a cylinder about the axis; the entries are made
+in name order, after `mesh.scale` and `mesh.periodic_pairs` and before `[mesh.transform]`. A case without the table is
+exactly as before, and the key is refused on a generator, which joins its own blocks.
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `rotor_zone` | empty | the cell zone of the rotor block |
+| `rotor_patch` | empty | the rotor block's interface patch |
+| `stator_patch` | empty | the stator block's interface patch |
+| `origin` | `[]` (the origin) | a point `[x, y, z]` of the cylinder's axis, in m |
+| `axis` | `[]` | the cylinder's axis `[x, y, z]`, any length but zero (required) |
+
+The two blocks must share no node: blocks that do (a conformal interface) are refused at `mesh.interfaces.<name>` with the
+number of shared nodes and the place of the first. Each block keeps the mesh's order of its cells, faces, points and
+patches; the rotor cells come first in the joined mesh, and the cell zones are kept. A joined interface whose faces are
+more than 70 degrees non-orthogonal is refused before the run with the message of ADR 0112. A zone, patch or periodic
+patch that does not fit is refused at its key. The generator's two blocks written to one file, with a zone `rotor` and the
+interface patches `rotor_side` (the rotor's outer wall) and `stator_side` (the stator's inner wall), are joined by an entry
+with `rotor_zone = "rotor"`, `rotor_patch = "rotor_side"`, `stator_patch = "stator_side"`, `axis = [0.0, 0.0, 1.0]` into the
+generator's mesh. Sector pairs and sliding (F-1031) are not covered.
 
 ### Solution-adaptive steady runs (`[mesh.adapt]`, F-342, ADR 0262)
 

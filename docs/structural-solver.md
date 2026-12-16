@@ -133,6 +133,24 @@ What it shows (measured 2026-11-14):
   results. As there, the mid-edge nodes lie on the straight edges, not on the curved blade surface, and the function does not
   check element quality of unusual blades.
 
+## Fan rotor demonstration (F-406, ADR 1118)
+
+The test `crates/rcfd-api/tests/si_fan_rotor_f406.rs`
+([ADR 1118](adr/1118-f406-registration-fan-rotor-campbell-bladed-hub-blade-passing.md)) takes the blade above to speed and
+puts seven of them on a hub. Scope:
+
+* The Campbell table of the blade's four lowest modes from 0 to 4000 rpm. It is written from a solid case file with
+  `[rotating]` (stress stiffening and spin softening), and lists the crossings with engine orders 1 to 7. Checks: the slope
+  of each mode against its Rayleigh quotient, and the first frequency at 4000 rpm on two meshes.
+* The bladed hub: a Hex8 ring sector with the blade root tied to it, solved by cyclic symmetry for harmonic indices 0 to 3
+  and compared with the full rotor of seven blades.
+* The response of the blade to a unit pressure harmonic at the crossing of its first mode with engine order 4 (the four
+  struts). The response is a mode superposition on the rotating stiffness.
+
+Limits: the Coriolis term is neglected; the damping (a ratio of 0.01 for every mode) is assumed, not measured; the
+material is nominal; the pressure harmonic is a unit pattern, not a computed wake.
+The results are not validated against a measured blade; they are consistency checks of the solver on a fan-like geometry.
+
 ## What the solver does today
 
 A hand-written summary of the 307 roadmap items of the line "Structural solver" as of 2026-11-18: 152 done, 129
