@@ -1302,7 +1302,9 @@ impl OversetSolver {
             return Err("overset: the consistent pressure gradient (ADR 0387) needs the geometry corrections on and the least-squares pressure gradient of ADR 0382 off".into());
         }
         if self.fixed_fringe_pressure.is_some() && self.fringe_flux != FringeFlux::PressureEquation {
-            return Err("overset: the fixed fringe pressure (ADR 1164) with a prescribed fringe flux is not supported".into());
+            return Err(
+                "overset: the fixed fringe pressure (ADR 1164) with a prescribed fringe flux is not supported".into(),
+            );
         }
         if self.ring_second_order && self.fringe_flux != FringeFlux::PrescribedOwnGradient {
             return Err(
