@@ -277,3 +277,95 @@ command). R6's row as registered is recorded as missed on its set-up.
 `cargo test -p rcfd-mcp --release --no-fail-fast`. Its limit is R6's, unchanged: every test passes, or a failing test
 also fails at the base `0f060bf39` with the same message. The decision rule is unchanged; by it, an amendment to a row
 of F-1009 makes F-1009 partial unless the lead decides otherwise at the merge.
+
+## Addendum 1: results (2026-12-16)
+
+Commits: `f779bf56f` the registration, alone; `9439300af` the code, the docs, the spec's comments, the edited tests, the
+new test and the four patches; `fbbfe3c72` amendment 1; then this addendum with the two proposal files; last, alone,
+D7's golden edit. Every run below was made once, at the code of `9439300af` (the later commits change only this ADR, the
+proposals and the golden, whose bytes were in the working tree for R6 and R6'), in release, `CARGO_BUILD_JOBS=2`, the
+scratch target.
+
+| row | measured | limit | met |
+|---|---|---|---|
+| R1 | c1: 0 of 2 missing | 0 | met |
+| R2 | c2: 0 of 2 missing | 0 | met |
+| R3 | `show_view_section_f1007` 7 of 7 pass (s1 15 forms as `FORMS`, s2_flat 0 of 15 missing, s3, s4_flat, u1 byte for byte, n1_flat 6, n2_flat 16), its 4 ignored records still ignored | all pass | met |
+| R4 | `show_view_description_f1005` 4 of 4 (d2 byte for byte), `show_view_description_f987` 3 of 3 | all pass | met |
+| R5 | 81 tools at base and head, only show_view differs, only in `description`, which equals the source's; the golden's bytes outside that string equal | 0 differences | met |
+| R6 | as registered: 279 passed, 44 failed, 58 ignored; all 44 "rcfd.exe missing" (set-up) | every test passes or fails at the base alike | missed on its set-up (amendment 1) |
+| R6' | 322 passed, 1 failed, 58 ignored; the failure `structural_run_f990` s1_s2_s3 "rcfd-solid-run.exe missing (cargo build -p rcfd-workspace --bins)"; at the base `0f060bf39` (a detached checkout in the scratch folder, rcfd-cli and rcfd-runner built as for R6', its own target) the same test fails with the same message | as R6 | met |
+| R7 | c3 passes | pass | met |
+| R8 | c4 counts [3, 0, 0]; `git diff -U0` of the spec: lines 11, 43 and 381 only, each old and new line a comment | 3 comment lines | met |
+| R9 | the two pinned files' diffs: `show_view_description_f1005.rs` line 13 (`OLD`); `show_view_section_f1007.rs` lines 35 and 36 (`OLD`), 4 lines added to `I`, `FORMS` 13 to 15 with its two lines, `n1_flat` 2 lines added, `n2_flat` 14 to 16; nothing else | D4's list | met |
+| R10 | `docs_site`: `markdown_subset` ok, `docs_site_builds_with_no_broken_links` FAILED: 2 links of this ADR's own text do not resolve (D2's and D6's quotation of the section's link to ADR 1070 is read as a link from `docs/adr/`, so it points to `adr/adr/1070-...`); no other broken link in 1526 pages and 6662 links | pass | **missed** |
+| R11 | the files changed are D1 to D7's, this ADR and `docs/roadmap/proposals/1147-F-1009.json`, `1147-F-1161.json` | no other file | met |
+| R12 | `cargo fmt -p rcfd-mcp --check` clean; `cargo clippy -p rcfd-mcp --all-targets -- -D warnings` exit 0 | clean | met |
+| R13 | `python scripts/roadmap_proposals.py check --start 1209` on the two files: exit 0 (F-1009 todo to partial, F-1161 todo to done as first written, now partial) | pass | met |
+| R14 | `python scripts/process_report.py --check`: run after the last commit, its result in the report | | see the report |
+
+R10's miss is this ADR's text, not `docs/mcp-tools.md`: the section's own link resolves from `docs/` (docs_site names no
+other page). The ADR is append-only, so the two links cannot be corrected here; R10 was run before this addendum, which
+holds no link of Markdown form, so the head's docs differ from the run's only by text with no link.
+
+### Mutations
+
+| id | caught by (tests failed) |
+|---|---|
+| M1 | c1; `show_view_description_f1005` d2; `show_view_section_f1007` s1, n1_flat, n2_flat |
+| M2 | as M1 |
+| M3 | c2; `show_view_section_f1007` u1, s2_flat, n2_flat |
+| M4 | as M3 |
+| M5 | c3; `show_view_section_f1007` u1 |
+| M6 | c4 |
+| committed `show_view_case_forms_f1009.mutation.patch` (M1) | applies at the head; c1 fails |
+| re-made `show_view_description_f987.mutation.patch` | applies; d1 fails |
+| re-made `show_view_description_f1005.mutation.patch` | applies; d1, d2 fail |
+| re-made `show_view_section_f1007.mutation.patch` | applies; s2_flat, s4_flat, u1, n2_flat fail |
+
+Each re-made patch makes the same change as before (checked by a script over the old and new patches: the same deleted
+text, and for F-1007 the same changed lines) with its first line unchanged; the old patches are kept in the scratch
+folder.
+
+### D7: the golden's diff
+
+The golden is one line; its diff is show_view's description, in which these two strings are inserted (nothing else of
+the file changes, R5):
+
+```
+after  field {run, field: a stored field, snapshot?: index, default the last}
+insert  or field {case, field: a field the case stores, no snapshot} (the latest snapshot of the case's newest run)
+after  plot {run} (the residuals)
+insert  or plot {case} (the residuals of the case's newest run)
+```
+
+### Deviations
+
+Amendment 1 (R6's set-up). R10's miss above. Not run: `baseline_hashes` (no solver source changes), the Studio's
+`npm test` and typecheck (comment lines only), a full gate (registered as not needed; nothing pushed).
+
+Size (actual): partial; 0; 0; 1; 175000.
+
+### Decision
+
+F-1009: partial by the registered rule, because R6 needed amendment 1. Every text, test and mutation of the item is
+met; the amendment corrected only the run's set-up. F-1161: partial by the registered rule, because R10 (docs_site, its
+clause b4) missed, on this ADR's own links; b1 to b3 are met and M5 and M6 are caught.
+
+## Open questions for the maintainer
+
+1. R10: two links in the text of ADR 1147 (sections D2 and D6) break docs_site, which the gate runs, so the merge
+   would turn the gate's docs_site red. Options: (a) allow one edit of ADR 1147 above its addenda, putting the two
+   quoted spans `[ADR 1070](adr/1070-...)` in code spans, and run docs_site again as a new registered run; (b) leave
+   the ADR as it is and add a file at the links' target, which would be a page only for the links; (c) hold the merge.
+   Recommendation: (a), the smallest change, with no effect on any test or text of either item.
+
+## For the lead: roadmap entries
+
+> F-1009: status partial. Note: ADR 1147, 2026-12-16, partial: show_view's description names plot {case} and field {case, field: a field the case stores, no snapshot} and the show_view section of docs/mcp-tools.md names both with their keys (ADR 0859), the edited pinned tests of F-1005 and F-1007 (15 forms) and the new show_view_case_forms_f1009 pass, the project golden differs only in show_view's description, 6 of 6 mutations caught; partial by the registered rule because R6's set-up was corrected by amendment 1.
+
+> F-1009 gap: Missing: R6 met as first registered. Its run lacked rcfd.exe and rcfd-runner in a fresh target (44 failures, all that set-up); amendment 1's corrected run passed 322 of 323, the one failure (structural_run_f990, rcfd-solid-run.exe missing) also failing at the base with the same message. No text or test of the item is missing.
+
+> F-1161: status partial. Note: ADR 1147, 2026-12-16, partial: on the maintainer's allowance of 2026-12-16 the show_view section of docs/mcp-tools.md says the page export_view writes draws picture and mesh_picture (ADR 1070), the comments at lines 11, 43 and 381 of quiet-f995.spec.ts say so (comments only), show_view_section_f1007.rs changed only in the allowed pinned lines and both mutations are caught; docs_site missed on two links of ADR 1147's own text (question 1).
+
+> F-1161 gap: Missing: docs_site passing. It fails on two links in ADR 1147's own text (D2, D6), which quote the section's link to ADR 1070 and resolve from docs/adr to adr/adr/1070-...; the ADR is append-only, so the fix waits on ADR 1147 question 1. The section, the spec's comments and the pinned test are done.
