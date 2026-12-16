@@ -239,3 +239,12 @@ with `-f shards=8` in place of the brief's `-f shards=4`, that is `gh workflow r
 gate/f396-rotating-modes-gap -f os=windows-latest -f shards=8`. Nothing else changes: the same rows, limits, rule of row RUN
 (the base run 49646095945 at c7260ba40, four shards, stays the base; failed tests are compared by name, which the shard
 count does not change) and decision rule.
+
+## Amendment 2 (2026-12-16): back to four shards, as the brief says
+
+Written and committed before the registered run. The lead's later message of 2026-12-16, on the maintainer's later word of
+that day ("keep four shards for the pending runs"), withdraws the message that amendment 1 records: the one registered gate
+run is dispatched with `-f shards=4`, as the brief says. Amendment 1 is superseded; nothing else changes. Disclosed: a run
+with eight shards had been dispatched on the head 309902687 (run 49815710346) when that message came; it was cancelled while
+still queued, before any job had started a step (its `decide` job cancelled with no step run, the gate jobs never created),
+so no test of it ran and it gave no result. It is not the registered run.
