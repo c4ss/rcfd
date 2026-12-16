@@ -87,7 +87,7 @@ fn d1_tree() -> Group {
                 data(Dtype::ieee(8, false), vec![v.len() as u64], f64s(&v))
             }
             1 => {
-                let v: Vec<u8> = (0..=k).flat_map(|i| (i * i - 9).to_le_bytes()).collect();
+                let v: Vec<u8> = (0..=k).flat_map(|i: i32| (i * i - 9).to_le_bytes()).collect();
                 data(Dtype::int(4, true, false), vec![k as u64 + 1], v)
             }
             _ => data(
