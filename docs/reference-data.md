@@ -2680,3 +2680,77 @@ Ladson's 80-grit zone already stored (the row "NACA 0012 force and Cp data" and 
 | Lift slope near zero lift, `beta Cl_alpha = 0.1025 + 0.00485 log10(Re/10^6)` per degree (2e6 < Re < 2e7), within +-2 % for M < 0.5 | W. J. McCroskey, NASA TM 100019 (1987; AGARD CP-429 paper 1), NTRS 19880002254, PDF sha256 `9d392eb460a927dff295dda3d11f2a3042eba3b5a85e6b518be6e231fd5f99ef`: Eq. (1), p. 1-4; summary point 1, p. 1-7 | at Re 6e6, beta 1: 0.106274 per degree; ADR 1125, check MCS (`crates/rcfd-api/tests/naca0012_sst_f043.rs`) |
 | Minimum drag with a fully turbulent (tripped) boundary layer, `Cd0 = 0.0017 + 0.91/(log10 Re)^2.58`, uncertainty +-0.0005 proposed | the same, Eq. (3), p. 1-4; drag summary point 2, p. 1-9 | at Re 6e6: 0.0082279; ADR 1125, check MC0 |
 | CFL3D SST on the 897 x 257 grid with the point-vortex far field, M 0.15, Re 6e6: (alpha, cl, cd) = (0, -7.6275807991e-6, 8.0937292380e-3), (10, 1.0778080613, 1.2362110998e-2), (15, 1.5067867358, 2.2186245406e-2); computed, not measured; CFL3D, FUN3D and NTS within 1 % in lift and 5 % in drag on the same grid | NASA Turbulence Modeling Resource, `NACA0012_validation/n0012clcd_cfl3d_sst.dat` (417 bytes, sha256 `373dc142018816628b7b53ad278327db731162988ba35a166cd9fdc131a7fd7a`) and `naca0012_val_sst.html` (sha256 `a3d77099532bafdc7faea8d7fddf1830ab6dffd0e0d2d587242385edaf12ac29`), both at commit 20a39f549dbff988a6accc421ac84dafc4487695 of TMBWG/turbmodels (CC0-1.0) | cd at 0 degrees; ADR 1125, check TM0 |
+
+## ADR 1166 (F-111): Kadoya, Matsunaga and Nagashima's air viscosity, against the Sutherland miss
+
+Read 2026-12-16 for ADR 1166 from NIST's public reprint `https://srd.nist.gov/jpcrdreprint/1.555744.pdf` (sha256
+`985428589472f6316af725b12d5ce1aaf3fed08cd29ff175ddf13e606da5d46e`); nothing here is from memory.
+
+| Quantity | Source | Value and use |
+| --- | --- | --- |
+| Viscosity of dry air, `eta = H [A1 Tr + A0.5 Tr^0.5 + sum_{i=-4..0} A_i Tr^i + sum_{i=1..4} B_i rho_r^i]`, `Tr = T/T*`, `rho_r = rho/rho*`; 85-2000 K, to 100 MPa, gaseous phase | K. Kadoya, N. Matsunaga, A. Nagashima, J. Phys. Chem. Ref. Data 14, 947 (1985), DOI 10.1063/1.555744: Eq. (3), (3a)-(3d), p. 956; Table 7, p. 953 | T* 132.5 K, rho* 314.3 kg/m^3, H 6.16090e-6 Pa s; A1 0.128517, A0.5 2.60661, A0 -1.00000, A-1 -0.709661, A-2 0.662534, A-3 -0.197846, A-4 0.00770147; B1 0.465601, B2 1.26469, B3 -0.511425, B4 0.274600; `rcfd_core::fluids::air_viscosity_kadoya` |
+| Viscosity of air calculated with Eq. (3), uPa s, 300-650 K by 50 K | the same, Table 8, p. 954 | 0.01 MPa: 18.56, 20.90, 23.09, 25.16, 27.13, 29.01, 30.82, 32.56; 0.10 MPa: 18.57, 20.90, 23.10, 25.17, 27.13, 29.02, 30.82, 32.57; ADR 1166, check T1 (`crates/rcfd-core/tests/f111_air_viscosity_kadoya.rs`) |
+| Molar mass of dry air | the same, Table 3, p. 950 | 28.9644 kg/kmol; the ideal-gas density of the checks |
+
+## ADR 1181 (F-207): synthetic inflow targets and method constants
+
+Read 2026-12-16 for ADR 1181, from files fetched that day; nothing here is from memory.
+
+| Quantity | Source | Value and use |
+| --- | --- | --- |
+| Channel DNS Re_tau = 178.12, Reynolds stresses at y+ = 30.019 (y = 0.16853), in u_tau^2: R_uu 4.9093, R_vv 0.53880, R_ww 1.1719, R_uv -0.72308 (R_uw 1.0625e-2 and R_vw 1.1431e-3 printed, zero by symmetry per the file's header) | `chan180.reystress` of Moser, Kim and Mansour at torroja.dmt.upm.es/turbdata/agard/chapter5/PCH10/chan180/profiles/ (7 861 bytes), line 49 | the anisotropic target of ADR 1181 (R_uw = R_vw = 0), check T1 (`crates/rcfd-turb/tests/f207_synthetic_inflow.rs`) |
+| Random Fourier modes: kappa_max = 2 pi/(2 Delta), kappa_1 = kappa_e/p with p = 2, kappa_e = alpha 9 pi/(55 L_t) with alpha = 1.453, u^n = (E(kappa_n) Delta kappa)^(1/2); modified von Karman spectrum E proportional to (kappa/kappa_e)^4/(1 + (kappa/kappa_e)^2)^(17/6) exp(-2 (kappa/kappa_eta)^2); time filter a = exp(-Delta t/T), b = (1 - a^2)^(1/2) | L. Davidson, Adv. Appl. Fluid Mech. 1(1) (2007) 1-35, section 3, p. 7 steps 2 to 4, p. 8 step 7 and Eq. (4), pp. 8 to 9 Eq. (5); angle distributions Table 1 (p. 7) and his MTF270 notes appendix J, Eqs. (J.1), (J.3) | the generator `rcfd_turb::synthetic_inflow` (ADR 1181 D2, D4; kappa_eta taken infinite) |
+
+## ADR 1182 (F-207, part P2): decaying grid turbulence of Comte-Bellot and Corrsin (AGARD HOM00)
+
+Read 2026-12-16 for ADR 1182, from files fetched that day. The three-dimensional spectrum is used by
+`crates/rcfd-turb/tests/f207_decaying_hit.rs` (checks C1 to C4, N1 of ADR 1182).
+
+| Quantity | Source | Value and use |
+| --- | --- | --- |
+| E(k, t) in cm3/s2 at tU0/M = 42, 98, 171, k in cm-1 ("-" none): k 0.15: -, -, 49.7; 0.20: 129, 106, 92.0; 0.25: 230, 196, 120; 0.30: 322, 195, 125; 0.40: 435, 202, 98.0; 0.50: 457, 168, 81.5; 0.70: 380, 127, 60.2; 1.00: 270, 79.2, 39.4; 1.50: 168, 47.8, 24.1; 2.00: 120, 34.6, 16.5; 2.50: 89.0, 28.6, 12.5; 3.00: 70.3, 23.1, 9.12; 4.00: 47.0, 14.3, 5.62; 6.00: 24.7, 5.95, 1.69; 8.00: 12.6, 2.23, 0.520; 10.00: 7.42, 0.900, 0.161; 12.50: 3.96, 0.363, 0.0520; 15.00: 2.33, 0.162, 0.0141; 17.50: 1.34, 0.0660, -; 20.00: 0.80, 0.0330, - | "Table 3 from Comte-Bellot and Corrsin (J.F.M. 1971)", AGARD database file `https://torroja.dmt.upm.es/turbdata/agard/chapter3/HOM00/Hom00.dat` (1272 bytes, sha256 `88a4a2aeb83ad17f6834c884ff1bb054f4801826554074c152d27007119c4ba7`); three-dimensional spectrum by AGARD AR-345 figure 2, p. 13 | the 42 data set the initial field; 98 and 171 are compared (ADR 1182, C1, C2, N1) |
+| Grid mesh M = 50.8 mm, U0 = 10.0 m/s near the grid, grid Reynolds number U0 M / nu = 34 000; R_lambda 71.6, 65.3, 60.7 at the three stations; spectral uncertainty "a few percent at the lower and intermediate frequencies" | J. Jimenez (ed.), AGARD Advisory Report 345 (1998), data sheet HOM00, pp. 59 to 60; `https://torroja.dmt.upm.es/turbdata/agard/docs/AGARD-AR-345.pdf` (sha256 `2bd5f0f6d71f22d41b3b95868207c70eb4ea7f642b850fd5ebe6aa2524a59d93`) | time scale M/U0 = 5.08e-3 s; nu = 0.149412 cm2/s |
+| `u'^2 = (2/3) int E dk`, `eps = 2 nu int k^2 E dk`; uncertainty of the turbulent kinetic energy 3 %; statistical uncertainty of large-scale energy densities "of the order of 10 %"; second-order quantities of experiments and simulations "may be off by 10 % or more" | AR-345 section 3.1.3, pp. 10 to 11; chapter 1, p. 3 | limits of ADR 1182 C1 (20 %) and C2 (13 %) |
+
+## F-054, F-129 Published flame references: Sandia flame D, NIST-JANAF, adiabatic flame temperature (ADR 1201)
+
+Recorded 2026-12-16 for ADR 1201 (a record: no check uses these values yet). Every value below was read that day from
+the file named, at the place named; files are fetched and verified by `validation-data/fetch_f054.py` (manifest datasets
+`f054-tnf-sandia-piloted-ch4-air`, `f054-nist-janaf-ch4-air-products`) or by `validation-data/fetch.py` (`gri-mech-30`).
+No copy of a source is kept in the repository: neither the TNF documentation nor NIST-JANAF grants redistribution (ADR
+1201, "Terms"). Measured values are validation references; the adiabatic flame temperatures are computed references.
+
+| Quantity | Source | Value and use |
+|---|---|---|
+| Sandia flame D, burner | Barlow and Frank, SandiaPilotDoc21.pdf (2007), p. 3 (read) | main jet inner diameter d = 7.2 mm; pilot annulus 7.7 mm inner, 18.2 mm outer; burner outer wall 18.9 mm; wind tunnel exit 30 cm by 30 cm |
+| Sandia flame D, inflow | SandiaPilotDoc21.pdf, p. 4 and p. 5 (read) | jet 25 % CH4, 75 % dry air by volume; bulk velocity 49.6 m/s (+/- 2) at 294 K, 0.993 atm; jet kinematic viscosity 1.58e-05 m^2/s; coflow 0.9 m/s at 291 K; pilot burnt gas T = 1880 K (+/- 50), 11.4 m/s (p. 5), phi = 0.77 |
+| Sandia flame D, mixture fraction | SandiaPilotDoc21.pdf, p. 8 and p. 9 (read) | Bilger form on C and H elements; F_stoic = 0.351; L_stoic/d = 47.0 (Favre mean, interpolated) |
+| Sandia flame D, centreline Favre mean T | `pmCDEFarchives/pmD.stat/DCL.Yfav` of pmCDEF.zip, column 4 `T(K)` against column 1 (labelled `r/d`, holding x/d) (read) | peak 1945 K at x/d = 45; 1825 K at 40, 1890 K at 50 (the full axis in ADR 1201) |
+| Sandia flame D, centreline Favre mean F | DCL.Yfav, column 2 `F` (read) | 0.3904 at x/d = 45, 0.4821 at 40, 0.3130 at 50 |
+| Sandia flame D, radial profiles | `pmD.stat/D15.Yfav`, `D30.Yfav`, `D45.Yfav`, columns 1 `r/d`, 2 `F`, 4 `T(K)` (read) | the values in ADR 1201 |
+| Methane-air adiabatic flame temperature, stoichiometric, 298.15 K, 1 atm | Marzouk (2023), ETASR 13(4) 11437-11444, doi:10.48084/etasr.6132, arXiv:2503.11826, Table III p. 11441 and Table VII p. 11442 (read) | single-step complete combustion 2326.35 K (CEARUN), 2330.55 K (GRI-Mech 3.0 thermo); chemical equilibrium 2224.25 K (CEARUN), 2156.25 K (Cantera GRI-Mech 3.0); air as in Eq. 5, p. 11439: CH4 + 2 O2 + 7.42857 N2 + 0.09524 Ar |
+| Enthalpies of formation at 298.15 K, kJ/mol | NIST-JANAF tables C-067, C-095, H-064, column 6 `delta-f H`, row 298.15 (read) | CH4 -74.873, CO2 -393.522, H2O(g) -241.826; O2 and N2 0 |
+| H(T) - H(298.15) at 2000, 2200, 2400 K, kJ/mol | NIST-JANAF, column 5 `H-H(Tr)` (read) | CO2 91.439, 103.562, 115.779; H2O 72.790, 83.153, 93.741; N2 56.137, 63.361, 70.640; O2 59.175, 66.769, 74.453; CH4 123.592, 142.684, 162.141 |
+| One-step methane rate | Zhu, Liu and Sirignano, arXiv:2307.04286, p. 5, Eq. 18 (read), citing Westbrook and Dryer (1984), which was not read | A = 1.3e9 with the unit printed as s^-1, b = 0, E = 202.506 kJ/mol, orders -0.3 (CH4) and 1.3 (O2); a secondary print, units unresolved |
+| Lift-off of a methane jet flame | Cabra, NASA/CR-2004-212887 (2004), section 6.2.1, Table 6.2, p. 124 to 125 (read) | lifted CH4/air jet into a vitiated coflow, H/d about 35 with d = 4.57 mm, jet 100 m/s, Re 28,000; lift-off against velocity in Fig. 8.2, p. 175 (a figure, no table) |
+
+## ADR 1221 (candidate E1 of ADR 1220): the Thobois/Graftieaux axisymmetric valve in a sudden expansion
+
+Read 2026-12-16 for [ADR 1221](adr/1221-engine-e1-valve-flow-reference-record.md), from PDFs fetched that day; nothing
+here is from memory and nothing was digitised. TR is CERFACS TR/CFD/05/92 (Thobois et al., preprint of Int. J. Vehicle
+Design 39(4), 2005; PDF sha256 `5f78cd3d50c875fe0905e4b5634c5ae888ca2055b16160c224e05f0bc931dbfe`; no terms found). AX
+is arXiv:2503.14977v1 (Villanueva et al. 2025; sha256 `a53e4e40019ed35b46d5e2229d4ec3e176f6feaa8fd36fbb4417e7cca88d861f`;
+CC BY 4.0). TH is Theodorakakos, Computation 12:138 (2024), doi:10.3390/computation12070138 (CC BY 4.0). The
+measurements themselves are attributed to Graftieaux et al. 2001 (TR) and Thobois 2006 (AX), neither read.
+
+| Quantity | Source | Value and use |
+| --- | --- | --- |
+| Geometry: D_v 40, D_p 120, L_p 500, L_e 104, L_vh 10, L_g 92, D_g 16, D_e 9, R_pe 40, R_ge 3.5, R_vs 14.5 mm; beta_vh 44.75, beta_vs 21 deg | AX Fig. 6 and text, p. 15 | E3 and E4 geometry; the meaning of L_g, D_e, R_pe, R_ge, R_vs and the angles is read from the drawing (ADR 1221, "The geometry"). Lift, seat width and inner seat diameter not stated |
+| Measured discharge coefficient C_D = 0.163 (LES 0.175) | TR p. 8; definition TR Eq. 1, p. 3, A_R on the inner seat diameter (value not given) | candidate E4; operating point unresolved, the arithmetic of ADR 1221 ties it to about 0.015 kg/s |
+| Measured global pressure loss 1910 Pa (LES 1730 Pa) | TR p. 7 | candidate E4 |
+| Operating point, TR: N2, 0.015 kg/s, Re 30000 (TR Eq. 3), outlet 101300 Pa | TR Table 3, p. 7 | conflicts with AX; unresolved |
+| Operating point, AX: air (M 28.9 g/mol, mu 1.82e-5 kg/(m s), Pr 0.708), 0.055 kg/s, 295 K, u_b 65 m/s, Re 37500 on D_e, outlet 101325 Pa | AX pp. 15-16 | conflicts with TR; unresolved |
+| LDA axial mean velocity 20 mm below the head (x = 0.124 m) | figures only: TR Fig. 5, p. 8 (with rms; normalised by the chamber bulk velocity); AX Fig. 8, p. 17 (normalised by u_b) | not digitised; AX Fig. 8 is CC BY |
+| Swirl number S(x) | TR Eq. 2, p. 3 | E2 |
+| Tumble number N_T-R = 8G/(m V_o B); N_T-FEV = 2 pi N R_MPR / C_A; omega_Y = L_Y/I_Y with L_Y, I_Y over cells | TH Eq. 2 to 6, pp. 3 and 7; Eq. 6 as printed has a minus sign where I_Y needs a plus | E2 |
+| C_f = Q/(A_in.seat V_o), C_d = Q/(A_v V_o), V_o = sqrt(2 DeltaP/rho) | TH Eq. 1, p. 3 | E2 |
