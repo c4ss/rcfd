@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1102",
+  "item": "F-736",
+  "base": "f8e778cf32f4e02e5206634c5d57513c76e8d120",
+  "status": "partial",
+  "note": "ADR 1102, 2026-12-16, partial: the first scheduled run after ADR 0653 stage 1 (44060003415) ran with last green eef6c094 and passed fmt with 24 lines for 24 members; no scheduled run was yet skipped (none on a green SHA); the dispatch 49804427834 on probe branch f736-gate-probe gave attribution.json with the probe test, its re-run, ADR 1102 and five candidates, the bisect found the breaking commit in two probes (56 s), and a re-run of the issues job opened no duplicate; but two issues opened, the second from a broken link the probe branch itself added.",
+  "gap": "Missing: a scheduled run skipped with no push since a green gate (none yet: the gate on main is red since 2026-11-30), and a dispatch on a commit with exactly one failing test: in ADR 1102's run 49804427834 the probe branch also failed docs_site (its ADR 1102 linked a brief absent at base 5c543260b), so open_issues opened two issues, not one."
+}
