@@ -152,3 +152,41 @@ unsteadiness (ADR 0217 Q10); no change to the library.
 - **Q2. What done needs.** Options: (a) the acceptance as written (library level, met) plus the real-gas vapour of F-317,
   as the note says; (b) also the case-file route of F-316; (c) the acceptance as written alone. Recommendation (a): the
   note names the real-gas model as a prerequisite; the case-file route has its own item.
+
+## Addendum 1: local results (2026-12-16; the registered text above is unchanged)
+
+Commits: 37986c783 the registration, alone; d0daa9345 the patch of c3 (`crates/rcfd-fv/tests/wetsteam_f320.mutation.patch`,
+made with `git diff` from the MU3 substitution, then the library restored); this addendum with
+`docs/roadmap/proposals/1159-F-221.json`. No library file, existing test file, hash table or golden was touched. Each run
+below was made once (release, `CARGO_BUILD_JOBS=2`, target directory in S; free commit memory 35.8 to 38.3 GB before each
+build). Logs in S: `c4.log`, `mut.log`, `lint.log`.
+
+| Check | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| c4 `wetsteam_f320` unmutated (worktree at d0daa9345) | ADR 0226's limits | 8 passed, 0 failed | met |
+| c4 `wetsteam` fast tests unmutated | ADR 0217's limits | 10 passed, 0 failed, 10 ignored (the heavy runs and the two known-miss records) | met |
+| c1 MU3 (the committed patch, `git apply` on a `git archive` copy of d0daa9345) | at least one test fails | R1 (`dy/dt` at 285 K: 0 against 1.2074962422e-2 /s) and L2 (`y` at 2.5e-7 s: 0 against 3.0187e-9) fail; 6 pass | met (caught) |
+| c2 MU6 | as c1 | A1 (`y` 0.02: 410.8621 against 408.2247 m/s), A2 (2.79215e-7 against 2.80766e-7 s), U1 ((a) mass flux 63.93239 against 63.93337), U2 (upstream 8.94e-5) fail | met (caught) |
+| c2 MU6a | as c1 | U1, U2 (upstream 9.01e-5) fail; A1, A2 pass | met (caught) |
+| c2 MU6b | as c1 | A1, A2 fail; U1, U2 pass | met (caught) |
+| c3 the patch | applies; its command fails | `git apply --check` clean on the head; the c1 run is that patch, exit 101 with R1 failed | met |
+| c5 defaults | `git diff --stat B..head` names only this ADR, the patch, the proposal file | as stated (checked again on the gated head in addendum 2) | met |
+
+Every measured number equals ADR 0226's to the printed digits: the library and the test file are the ones it ran.
+fmt: `cargo fmt -p rcfd-fv --check` exit 0. clippy: `cargo clippy -p rcfd-fv --all-targets -- -D warnings` exit 0.
+`python scripts/roadmap_proposals.py check --start 1204 docs/roadmap/proposals/1159-F-221.json`: "F-221: todo -> partial;
+gap set; note + 404 characters", exit 0. `python scripts/process_report.py --check`: one failure, "generated file is not
+current: docs/adr/index.md" (rule 7's exception: left to the lead, rule 9).
+
+Actual size (before the gate): done for the part so far; 0 further registrations; 0 heavy runs; 2 questions; about 110000
+bytes read.
+
+### For the lead: roadmap entries
+
+> status: partial
+
+> ADR 1159, 2026-12-16, partial: on the current library the surviving mutations of ADR 0217 are caught by the F-320 checks of ADR 0226 (MU3 by R1 and L2, MU6 by A1, A2, U1 and U2, MU6a by U1 and U2, MU6b by A1 and A2), MU3 is committed as wetsteam_f320.mutation.patch, no library or test code changed, so by ADR 0217's rule applied again (ADR 0226's reading) F-221 is partial with V1 met at library level.
+
+> gap: Missing after ADR 1159: the real-gas vapour model the note asks for first (F-317); the case-file route (F-316); viscous terms (F-318) and polydisperse droplets (F-319); the coarse 230 x 10 run is not steady at its cap (ADR 0217 Q10); the maintainer's word on done (ADR 0217 Q7, ADR 1159 Q1 and Q2).
+
+No follow-up item: F-316 to F-319 exist.
