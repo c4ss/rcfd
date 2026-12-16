@@ -406,3 +406,59 @@ Gap:
 > Flat plate misses White's 5% band (-7.36% at x=0.97), the TMR theory curves and Karman-Schoenherr as registered; y+ spread 3.03 to 3.45% vs 3%; wall-resolved BFS misses 6.16 to 6.36 (SST 6.554, BSL 5.956; published SSTm value near 6.50). No model defect: the code equals the published equations to 1.1e-10 in a channel (ADR 1124); the bands wait for the maintainer (ADR 1124 Q1). NACA0012, generalised k-omega/EARSM and the low-Re toggle not done.
 
 Follow-up items: none. A registration of the bands the maintainer chooses is a follow-up of a miss under F-043 (rule 13).
+
+## Addendum 2: the registered run (2026-12-16, after the gate; nothing above is changed)
+
+**U1**, on the gated head 791007f39: `git diff --stat cc9044dcd HEAD` with the four files of this work excluded printed
+nothing. Met. The whole difference is 4 files, 1126 insertions: this ADR, the proposal file, the test file and its
+patch.
+
+**G1**, the one full gate: run 49816597674 of `gate.yml` on 791007f39 (`gate/f043-sst-plate-bfs-misses`,
+`os=windows-latest`, `shards=4`), dispatched once, not run again. In every shard fmt and clippy succeeded and the test
+step failed, as in three of the four shards of the base run 49646095945 (c7260ba40). From the `times.tsv` of the four
+`gate-windows-latest-*` artifacts: 6851 ok, 5 failed, 1918 ignored (base: 6848 ok, 4 failed, 1917 ignored).
+
+The tests of this work, each in the test log of its shard:
+
+| test of `f043_sst_channel_replica` | shard | outcome | seconds |
+| --- | --- | --- | --- |
+| `k1_sst_low_re_channel_equals_the_replica` | 1 | ok | 4.81 |
+| `k1_bsl_low_re_channel_equals_the_replica` | 3 | ok | 5.26 |
+| `n1_replica_with_another_beta_star_differs_from_the_code` | 4 | ok | 3.05 |
+| `k3c_published_equations_give_the_tmr_karman_measure_and_slopes` | 2 | ok | 4.71 |
+| `k3_published_equations_give_the_tmr_karman_measure_and_slopes_known_miss` | 1 | ignored (the record of amendment 1) | 0 |
+
+So K0, K1s, K1b, N1, K3a and K3b (on K3c) are met in the registered run. `baseline_hashes`: 3 ok, 1 ignored;
+`docs_site`: 2 ok.
+
+The failed tests, against the base's:
+
+| failed test | in the base run |
+| --- | --- |
+| `feature_registry_f1112::z3c_solid_files_accepted_and_no_violation` | failed |
+| `feature_registry_f1113::z3c_solid_files_accepted_and_no_violation` | failed |
+| `rcfd_workspace::view::pictures::tests::u2_f1006_a_mesh_picture_is_drawn` | failed |
+| `sa_beam_opt_ins_default_f672_bits::b_m_the_record_of_main` | failed |
+| `write_new_f998::n3_negative_control_a_shared_plain_write_is_read_partially` | **ok** (1.05 s) |
+
+G1's first half (every test added is ok) is met. Its second half is **not met as registered**: one failed test is not
+in the base's set. By the registered rule it is this work's miss until shown otherwise; the evidence that it is not
+this work's: (1) U1: no file but the four of this work differs from the base, and the test is in `rcfd-project`, whose
+only workspace dependency is `rcfd-core`, so no byte it builds from or reads changed; (2) the test is a negative
+control on a race (ADR 0834 N3: readers hammer a file while a plain write creates it, and at least one partial read is
+required); its output in shard 1 was `Counts { full: 108, partial: 0, sharing: 0, absent: 1159, other: 0 }`, that is,
+on this runner the 1267 reads never met the write half-way. The run was not repeated to see it pass (one gate, as
+registered); whether the evidence is enough is the lead's to judge. No other failure is outside the base's set, and no
+test failed in the base passes here.
+
+After the run was read the branch was deleted from origin (`git push origin --delete gate/f043-sst-plate-bfs-misses`).
+Nothing else was pushed.
+
+`python scripts/roadmap_proposals.py check --start 1185 docs/roadmap/proposals/1124-F-043.json`: "F-043: partial ->
+partial; gap set; note + 780 characters", exit 0. `python scripts/process_report.py --check`: one failure, "generated
+file is not current: docs/adr/index.md", left to the lead (rule 9).
+
+**Decision by the registered rule: partial.** Reasons: amendment 1 (K0 on the Re_tau 1e6 mesh missed as registered and
+was corrected), and G1's second half (one failed test outside the base's set, with the evidence above). All other
+registered checks are met in the registered run, the defaults are unchanged (U1) and M1 to M5 are caught. The roadmap
+entries of addendum 1 stand as written.
