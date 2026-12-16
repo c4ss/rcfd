@@ -181,3 +181,11 @@ generalised k-omega and EARSM are not this part's; the proposal file says what i
    false) and `omega_initial` for the new model in `rcfd-api` (an additive schema golden edit, with the diff at the merge);
    (b) leave the model in the library and the registry only. Recommendation: (a), as a follow-up with its own channel
    check, after this part is merged.
+
+## Amendment 1 (2026-12-16, before any run): eight shards
+
+Written and committed before the registered run and before any run of a check. The lead's message of 2026-12-16, on the
+maintainer's instruction of that day ("use more shards to speed up the gates"): the one registered gate run is dispatched
+with `-f shards=8` in place of `-f shards=4`, i.e.
+`gh workflow run gate.yml --ref gate/f043-generalised-komega-lowre -f os=windows-latest -f shards=8`. Nothing else
+changes: the checks, their limits, the base run 49646095945 and the rule of the run stand as registered above.
