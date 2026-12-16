@@ -91,3 +91,21 @@ needs them sourced (a part that uses one cites a source it read, or records it a
    the shared machine (a), or on a hosted runner (b). Recommended: (a), one at a time, after the part's gate is read.
 3. Case-tree keys for the synthetic inflow (an inlet condition in the case file, the CLI and tool listing): a
    follow-up item (a) or in P1 (b). Recommended: (a); P1 stays library-level.
+
+## Addendum 1: part P1 read by the controller (2026-12-16)
+
+Part P1 (ADR 1181), branch `f207-synthetic-inflow`, head 14d176895, accepted as done by its registered rule. The
+controller checked:
+- `git log --reverse --stat cfc9647a0..14d176895`: the registration 44e6e217b is the first commit, alone (one file).
+- The files changed against cfc9647a0 are only those the brief lets it own. In `crates/rcfd-turb/src/lib.rs` the one
+  change is the line `pub mod synthetic_inflow;`.
+- `git status --short` is empty.
+- `gate/f207-synthetic-inflow` is deleted from origin.
+- Gate run 49893398603 (Windows, 4 shards) on 350f9c8bb concluded success. The base run 49811001639 had no failed
+  test.
+The measured values and the mutation results are the part's report (ADR 1181, addenda 1 and 2); the controller did
+not re-run them. Addenda 3 and 4 come after the gated head and change documents only.
+
+What P3 needs from P1: the public items `rcfd_turb::synthetic_inflow::{InflowSpec, SyntheticInflow}`. The generator
+returns fluctuations only, so the caller adds the mean profile. P3 starts from 14d176895 (rule 8) and adds the `Bc`
+adapter in the same module.
