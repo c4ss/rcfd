@@ -330,3 +330,17 @@ and every mutation is caught; the gate run is still to be read.
 > gap: Missing after ADR 1163: the refusal check E1 was met only after amendment 1 (the refusals come at Case::parse_toml, not at Simulation::new), so the registered rule gives partial; the Studio inventory's nine rows case:mesh.overset.* wait for the maintainer's word (ADR 1163 Q1). The case keys take one cylinder O-grid component on a box_2d background, laminar piso with euler, no restart.
 
 The same entries are in `docs/roadmap/proposals/1163-F-312.json`. Q1 above stays open for the maintainer.
+
+## Addendum 2: the registered gate run (2026-12-16)
+
+Run 49902494103, `gate.yml` on `gate/f312-overset-in-case-tree` at 03ba07ccf, windows-latest, four shards, made once:
+conclusion success. The shards ran 1730, 1733, 1736 and 1736 of 6935 tests, each "tests finished ..., 0 failed"; the
+doc-tests of shard 1 exited 0. Failed set: empty; base 49811001639: empty; no failed test outside the base's. This
+work's tests in the log, each ok: `overset_case_f312::c1_overset_case_file_through_the_binary_equals_the_in_process_run`,
+`::c2_validate_locates_the_refused_generator`, `::s1_rcfd_schema_lists_the_overset_table`,
+`overset_features_f312::t1_list_features_lists_overset`, `overset_case_f312::l1_the_tree_run_equals_the_library_loop_bit_for_bit`,
+`::k0_keys_defaults_and_the_composite`, `::m1_mass_of_every_step`, `::e1_refusals_amended`. D2 is met. The gate branch
+was deleted from origin after the run was read.
+
+**Decision** (unchanged): partial by the registered rule, because E1 and E2 were met only after amendment 1; every other
+check is met, the gate run is met and every mutation is caught.
