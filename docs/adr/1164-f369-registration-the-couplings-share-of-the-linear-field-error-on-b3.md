@@ -177,3 +177,119 @@ if the cause is found and a remedy would change default results, it is proposed 
 ## Open questions
 
 Listed in the addendum, after the results.
+
+## Addendum 1: results (2026-12-16)
+
+Measured against the limits registered above; none was changed and there is no amendment. Commits after the registration
+795a10d34: the two switches and the test file, compiled and not run, 2f83461d9 and a rustfmt of three lines 7315c1e96;
+after the one local run, the known-miss records c4dbe5c2e; then a clippy fix of three needless borrows in the test file, the
+committed mutation patch, this addendum and the proposal file. The local run: `cargo test --release -p rcfd-fv --test
+overset_f369 -- --nocapture --test-threads=2`, once, 177 s, log `f369-run1.log` in the scratch folder. The registered run
+is the gate run named in addendum 2.
+
+### Checks (local run)
+
+| Id | Measured | Limit | Verdict |
+| --- | --- | --- | --- |
+| K0a `abs(E(P3) - 8.7203e-4)` | `3.86e-9` (`E(P3) = 8.72034e-4`) | `<= 5e-9` | met |
+| K0b `abs(E(PC1) - 2.13e-4)` | `3.34e-7` (`E(PC1) = 2.1267e-4`) | `<= 5e-7` | met |
+| F1 RF continuity | `1.11e-14` | `<= 1e-9` | met |
+| F2 RF component fringe pressure | `0` | `<= 1e-12` | met |
+| F3 `d_RF` | `2.55e-5` | `>= 1e-12` | met |
+| M1 RM largest `abs(delta)` | `0` | `== 0` | met |
+| M2 RM continuity | `4.74e-3` | `<= 1e-9` | **missed** |
+| M3 `d_RM` | `1.36e-3` | `>= 1e-12` | met |
+| C1 RK kind changes | `99` | `>= 20` | met |
+| C2 RK continuity | `2.24e-14` | `<= 1e-9` | met |
+| C3 `d_RK` | `3.65e-6` | `>= 1e-12` | met |
+| T1 `E(RT)` | `3.06e-4` | `<= 1e-10` | **missed** |
+| T2 `E(PT1)` | `6.77e-15` | `<= 1e-10` | met |
+| T3 RT continuity; RA continuity | `2.19e-14`; `4.29e-6` | `<= 1e-9` | met; **missed** |
+| N `E(NT)` | `1.37e-3` | `>= 3e-4` | held |
+
+After the run, `a2_mass_offset_removed` and `a4_cause_of_the_excess` became the ignored records
+`a2_mass_offset_removed_known_miss` and `a4_cause_of_the_excess_known_miss`, limits intact (rule 2). The gate therefore runs
+four of the six tests.
+
+### The runs and the reading of a4
+
+| Run | `E` | cell (step 40) | largest pressure | `abs(delta)` | share of the excess |
+| --- | --- | --- | --- | --- | --- |
+| P3 | `8.7203e-4` | 16202 (component 2378) | `4.76e-4` | `1.51e-4` | - |
+| PC1 | `2.1267e-4` | 405 | `1.80e-3` | - | - |
+| RF fringe pressure `0` | `8.7772e-4` | 16202 | `5.39e-4` | `7.59e-5` | `-0.009` |
+| RM no offset | `1.3552e-3` | 1 (next to the reference cell) | `3.42e-2` | `0` | `-0.733` |
+| RK exact changed-face flux | `8.7204e-4` | 16202 | `4.87e-4` | `1.52e-4` | `-0.00001` |
+| RA (RF, RM, RK) | `8.7772e-4` | 16202 | `6.09e-4` | `0` | `-0.009` |
+| RG `PrescribedOwnGradient` | `7.2151e-4` | 14777 (component 953) | `1.11e-3` | `0` | `0.228` |
+| RT translation only | `3.0557e-4` | 14200 (component 376) | `3.69e-4` | `6.08e-5` | - |
+| PT1 component alone, translation only | `6.77e-15` | | `0` | - | - |
+
+`X = E(P3) - E(PC1) = 6.594e-4`. Branch T does not hold (T1 missed); branch C does not hold (no share reaches 0.5; the
+largest is RG's 0.23). **a4 is missed: the cause of the excess is not named.** What the runs do show:
+
+- **The fringe pressure** (a1) and **the flux of the faces that change kind** (a3) carry none of the excess: giving each its
+  exact value leaves `E` within 0.7 % and 0.001 % of P3, at the same cell.
+- **The mass offset** (a2) cannot be removed in this closed domain without breaking the scheme: with `delta = 0` the reference
+  cell's pinned row takes the net flux into the hole region (continuity `4.7e-3`, the largest error in cell 1, beside the
+  reference cell 0). Its share by removal is therefore not a share of P3's error; RA, which removes it with the fringe pressure
+  fixed, has the same `E` as RF, so where the fringe pressure is exact the offset's removal changes nothing at P3's worst cell.
+- **The excess is not the time error of the turning mesh alone.** With the component only translating, the component alone
+  keeps F to `6.8e-15` (item 6 of ADR 0264 holds), but the overset run has `E = 3.06e-4`, larger than the turning component's
+  own time error `2.1e-4`, in a calculated component cell next to the fringe, and a non-zero pressure (`3.7e-4`) and offset.
+  The coupling itself makes an error of F that the derivation of ADR 0264 (items 1 to 5) says it should not, and it is not in
+  any of the three parts the acceptance names. Freeing the component's pressure from the fringe (RG) lowers `E` by 0.23 of the
+  excess only.
+
+Candidates left for the follow-up (not measured): the fringe velocity and the interpolated `HbyA` and `rAU` of the fringe
+cells in the Rhie-Chow flux of the faces between calculated and fringe cells (the soft imposition of ADR 0340), and the old
+values of the cells that change kind.
+
+### Mutations
+
+Each alone on a `git archive` copy of c4dbe5c2e (`mut/` in the scratch folder, own target directory) by `mut.sh` (an exact
+replacement that must occur once), the named test run once, the file restored and compared byte for byte with the worktree
+(equal for all four). Logs `f369-MU1.log` to `f369-MU4.log`.
+
+| Id | Must fail | Result |
+| --- | --- | --- |
+| MU1 the fixed fringe rows not used | `a1_fringe_pressure_removed` (F2) | caught: F2 `5.18e-5` |
+| MU2 the exact field ignored at M9 | `a3_changed_face_flux_removed` (C3) | caught: C3 `0` |
+| MU3 every stencil weight times 1.001 in `overset_system` | `a4_cause_of_the_excess_known_miss` (T1), run with `--ignored` | failed, but T1 misses unmutated too: `E(RT)` `4.28e-4` against `3.06e-4`. Not counted as caught |
+| MU4 `delta` computed in the interpolated mode | `a2_mass_offset_removed_known_miss` (M1), run with `--ignored` | caught: M1 `1.51e-4` (M2 then met, `2.2e-14`) |
+
+MU1 is committed as `crates/rcfd-fv/tests/overset_f369.mutation.patch`. `scripts/limit_audit.py` on the new test file: no hit.
+
+### Other checks
+
+`cargo fmt -p rcfd-fv --check` clean; `cargo clippy -p rcfd-fv --all-targets --release -- -D warnings` clean (after the fix
+of three needless borrows in the test file, found by its first run). Library change: `crates/rcfd-fv/src/overset.rs` only,
+two fields, two public setters, the public type `ExactVelocity`, one refusal, and three places gated on the switches (M9's
+fringe pressure, M9's flux of the faces that do not keep their flux, the fringe rows of `overset_pressure`); with both
+switches `None` each place computes what it computed at B. `baseline_hashes` and the existing overset tests were not run
+locally (the brief: the gate runs them, check D).
+
+### Actual size
+
+Size (actual): partial; 1; 0; 1; 160000
+
+### Open questions for the maintainer
+
+- **Q1. The mass offset's share.** In ADR 0264's closed domain the offset cannot be removed without breaking continuity, so
+  a2 is measured only as "not removable". Options: (a) accept the measurement as it is; (b) a variant of the set-up with an
+  open boundary (a fixed pressure on one patch), where `MassMode::Interpolated` is a scheme of its own, as part of the
+  follow-up. Recommendation (b), inside the follow-up, at low priority; not taken here because it changes the item's scope.
+
+### For the lead: roadmap entries
+
+> ADR 1164, 2026-12-16, partial: on the planar B3 with the linear shear of ADR 0264 (E(P3) 8.72e-4, the component alone turning 2.13e-4) each named part was given its exact value in a run of its own: the fringe pressure (opt-in OversetSolver::set_fixed_fringe_pressure) changes E by a share of -0.009 of the excess, the flux of the faces that change kind (opt-in set_exact_changed_face_velocity) by -0.00001, the mass offset (MassMode::Interpolated) cannot be removed in this closed domain (continuity 4.7e-3, a known miss), and PrescribedOwnGradient takes 0.23; with the component translating only the overset run keeps an error of 3.06e-4 while the component alone keeps F to 6.8e-15 (a known miss), so the excess is not the time error of the turning mesh alone and its cause is not named.
+
+> Gap: Missing after ADR 1164: the cause of the excess. None of the fringe pressure, the mass offset and the flux of the faces that change kind carries it, and it is not the time error of the turning mesh alone: the overset run with the component only translating has E 3.06e-4 where every part alone keeps F to round-off. The mass offset's share cannot be measured by its removal in ADR 0264's closed domain. Follow-up: the coupling's own error under translation.
+
+> Follow-up (F-1209 in the proposal file, the lead renumbers), "Overset: the coupling's own error of a linear field on the planar B3 when the component only translates", deps F-369: On the planar B3 with the linear shear of ADR 0264 and the component translating only (the run RT of ADR 1164: E 3.06e-4, the planar component alone translating 6.8e-15), the part of the coupling that makes the error named by runs that each give one part its exact value (at least the fringe velocity, the interpolated HbyA and rAU of the fringe cells and the values of the cells that change kind), each share of E(RT) measured, and E printed per class of cell; limits registered in the ADR before the run, defaults bit-identical.
+
+The same entries are in `docs/roadmap/proposals/1164-F-369.json`.
+
+### Decision by the registered rule (local part)
+
+**Partial.** M2, T1 and T3 (RA) missed; a4 not met. The gate run decides check D and the tests that run there (addendum 2).

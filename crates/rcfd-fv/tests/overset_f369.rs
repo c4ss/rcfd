@@ -350,7 +350,7 @@ fn a1_fringe_pressure_removed() {
         rf.fringe_p <= 1e-12,
         "<= 1e-12",
     );
-    let dx = d(&rf);
+    let dx = d(rf);
     c.check("F3 d_RF", dx, dx >= 1e-12, ">= 1e-12");
     c.finish();
 }
@@ -365,7 +365,7 @@ fn a2_mass_offset_removed_known_miss() {
     let mut c = Checks(Vec::new());
     c.check("M1 RM largest |delta|", rm.delta, rm.delta == 0.0, "== 0");
     c.check("M2 RM continuity", rm.cont, rm.cont <= 1e-9, "<= 1e-9");
-    let dx = d(&rm);
+    let dx = d(rm);
     c.check("M3 d_RM", dx, dx >= 1e-12, ">= 1e-12");
     c.finish();
 }
@@ -377,7 +377,7 @@ fn a3_changed_face_flux_removed() {
     let mut c = Checks(Vec::new());
     c.check("C1 RK kind changes", rk.changes as f64, rk.changes >= 20, ">= 20");
     c.check("C2 RK continuity", rk.cont, rk.cont <= 1e-9, "<= 1e-9");
-    let dx = d(&rk);
+    let dx = d(rk);
     c.check("C3 d_RK", dx, dx >= 1e-12, ">= 1e-12");
     c.finish();
 }
