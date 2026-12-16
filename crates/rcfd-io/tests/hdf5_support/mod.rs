@@ -47,7 +47,7 @@ pub struct Sizes {
 /// algorithm"), from lookup3.c (public domain), the byte-wise path; HDF5 checksums use initial value 0 (ADR 1211).
 pub fn lookup3(key: &[u8], initval: u32) -> u32 {
     fn rot(x: u32, k: u32) -> u32 {
-        (x << k) | (x >> (32 - k))
+        x.rotate_left(k)
     }
     let mut a = 0xdeadbeefu32.wrapping_add(key.len() as u32).wrapping_add(initval);
     let mut b = a;
