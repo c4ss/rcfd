@@ -146,6 +146,13 @@ class F1198(unittest.TestCase):
         self.assertEqual((len(rows[0]), rows[0][1], rows[0][-1]), (len(head), "a lone ` backtick", "code verification"))
         self.assertEqual(self.fails(table("1108", row)), [])
 
+    def test_t6_an_escaped_pipe_outside_a_code_span_is_read(self):
+        # ADR 1145 registration 2: ADR 0176, header line 118 and row P4 line 126, verbatim
+        text = ("| Id | Check | Limit | Control |\n|---|---|---|---|\n"
+                "| P4 | G4: mass balance | \\|m_in + m_out\\| <= 1e-3 max(\\|m_in\\|, \\|m_out\\|) | |\n")
+        self.assertEqual(pr.checks_table(text), (["id", "check", "limit", "control"], [
+            ["P4", "G4: mass balance", "\\|m_in + m_out\\| <= 1e-3 max(\\|m_in\\|, \\|m_out\\|)", ""]]))
+
     def test_n1_real_rows_that_are_checks_without_a_kind_still_fail(self):
         for adr, kind in (("0741", "reading, no run"), ("0851", "")):
             got = self.fails(table(adr, ROWS[adr][1]))
