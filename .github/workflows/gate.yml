@@ -3,6 +3,9 @@
 # A scheduled run is skipped when the last green Windows gate on main tested the same commit.
 # What a green run does not prove is listed in docs/releasing.md.
 name: Full gate
+# A dispatch with `only` or `select_base` is a selected run (ADR 1134): its title, job names and summary say so, it carries
+# gate-out/selected.txt, and it never counts as a full gate (last green, shard times, issues).
+run-name: ${{ (inputs.only || inputs.select_base) && 'Selected gate' || 'Full gate' }}
 
 on:
   schedule:
@@ -31,6 +34,14 @@ on:
         description: Open one issue per non-flaky failed test (skipped when an open issue has the same title)
         type: boolean
         default: false
+      only:
+        description: "Selected run: run only these test binaries, crate/binary separated by spaces or commas (ADR 1134). GitHub refuses a dispatch whose inputs exceed 65,535 characters or 25 inputs; give a longer set by select_base"
+        type: string
+        default: ""
+      select_base:
+        description: "Selected run: run the binaries scripts/select_tests.py selects for select_base..this commit; a fault of the selector runs everything (ADR 1134)"
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -61,7 +72,26 @@ jobs:
       n: ${{ steps.d.outputs.n }}
       shards: ${{ steps.d.outputs.shards }}
       order_run: ${{ steps.d.outputs.order_run }}
+      mode: ${{ steps.sel.outputs.mode }}
+      only: ${{ steps.sel.outputs.only }}
+      selection: ${{ steps.sel.outputs.selection }}
     steps:
+      # A selected run (ADR 1134): the inputs reach the script by env only; both inputs at once fail this job.
+      - if: inputs.only || inputs.select_base
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # select_base..HEAD for the selector
+      - id: sel
+        if: inputs.only || inputs.select_base
+        shell: bash
+        env:
+          ONLY: ${{ inputs.only }}
+          SELECT_BASE: ${{ inputs.select_base }}
+          SHA: ${{ github.sha }}
+        run: |
+          python3 scripts/gate_test.py --resolve-selection --only "$ONLY" --select-base "$SELECT_BASE" --head "$SHA" > "$RUNNER_TEMP/sel.txt"
+          cat "$RUNNER_TEMP/sel.txt"
+          cat "$RUNNER_TEMP/sel.txt" >> "$GITHUB_OUTPUT"
       - id: d
         shell: bash
         env:
@@ -76,7 +106,7 @@ jobs:
           last=""
           ids=$(gh api "repos/$REPO/actions/workflows/gate.yml/runs?branch=main&status=success&per_page=20"                   --jq '.workflow_runs[].id') || ids=""
           for id in $ids; do
-            ok=$(gh api "repos/$REPO/actions/runs/$id/jobs"                    --jq '[.jobs[] | select((.name | startswith("full gate, windows-latest")) and .conclusion == "success")] | length') || ok=0
+            ok=$(gh api "repos/$REPO/actions/runs/$id/jobs"                    --jq '[.jobs[] | select((.name | startswith("full gate, windows-latest")) and (.name | contains(", selected") | not) and .conclusion == "success")] | length') || ok=0
             if [ "$ok" != "0" ]; then
               last=$(gh api "repos/$REPO/actions/runs/$id" --jq .head_sha) || last=""
               break
@@ -100,6 +130,7 @@ jobs:
             for id in $ids; do
               rm -rf order
               gh run download "$id" -R "$REPO" -p "gate-$OS-*" -D order > /dev/null 2>&1 || continue
+              if [ -n "$(find order -name selected.txt 2> /dev/null | head -n 1)" ]; then continue; fi # a selected run (ADR 1134)
               if [ -n "$(find order -name times.tsv -size +0 2> /dev/null | head -n 1)" ]; then order_run=$id; break; fi
             done
           fi
@@ -116,7 +147,7 @@ jobs:
       fail-fast: false
       matrix:
         shard: ${{ fromJSON(needs.decide.outputs.shards) }}
-    name: full gate, ${{ inputs.os || 'windows-latest' }}${{ needs.decide.outputs.n != '1' && format(', shard {0}/{1}', matrix.shard, needs.decide.outputs.n) || '' }}
+    name: full gate, ${{ inputs.os || 'windows-latest' }}${{ needs.decide.outputs.n != '1' && format(', shard {0}/{1}', matrix.shard, needs.decide.outputs.n) || '' }}${{ needs.decide.outputs.mode != '' && format(', selected{0} {1}', ':', needs.decide.outputs.selection) || '' }}
     runs-on: ${{ inputs.os || 'windows-latest' }}
     timeout-minutes: 340
     permissions:
@@ -130,6 +161,10 @@ jobs:
       GATE_OS: ${{ inputs.os || 'windows-latest' }}
       # SHA tested by the last successful Windows gate on main (empty if none); for the failure attribution (ADR 0653).
       GATE_LAST_GREEN: ${{ needs.decide.outputs.last_green }}
+      # A selected run (ADR 1134): mode list or all, the names and the text; all empty in a full run.
+      GATE_MODE: ${{ needs.decide.outputs.mode }}
+      GATE_ONLY: ${{ needs.decide.outputs.only }}
+      GATE_SELECTION: ${{ needs.decide.outputs.selection }}
     defaults:
       run:
         shell: bash
@@ -194,6 +229,14 @@ jobs:
               if [ -n "$(find "$RUNNER_TEMP/order" -name times.tsv -size +0 2> /dev/null | head -n 1)" ]; then args+=(--order-dir "$RUNNER_TEMP/order"); fi
             fi
           fi
+          # A selected run (ADR 1134): the marker every reader of gate runs skips, and in mode list the names.
+          if [ -n "$GATE_MODE" ]; then
+            { echo "# $GATE_SELECTION"; printf '%s\n' $GATE_ONLY; } > gate-out/selected.txt
+          fi
+          if [ "$GATE_MODE" = "list" ]; then
+            printf '%s\n' $GATE_ONLY > "$RUNNER_TEMP/only.txt"
+            args+=(--only-file "$RUNNER_TEMP/only.txt")
+          fi
           # stderr (cargo's build output, phase markers, one line per finished test, a heartbeat every 5 min) goes both to
           # progress.log and to this step's live log, so a run can be followed while it goes; stdout stays in test.log.
           export PYTHONUNBUFFERED=1
@@ -209,6 +252,9 @@ jobs:
         timeout-minutes: 30
         run: |
           mkdir -p gate-out
+          if [ "$GATE_MODE" = "list" ] && ! printf '%s\n' $GATE_ONLY | grep -qx "rcfd-project/edit_lock_f755"; then
+            echo "selected run: rcfd-project/edit_lock_f755 is not selected"; exit 0
+          fi
           export PYTHONUNBUFFERED=1
           set -o pipefail
           { python scripts/gate_test.py --no-doc --tsv gate-out/times_hooks.tsv --heartbeat 300 -- -p rcfd-project --features test-hooks --test edit_lock_f755 > gate-out/test_hooks.log; } 2>&1 | tee -a gate-out/progress.log
@@ -216,7 +262,12 @@ jobs:
         if: always()
         run: |
           {
-            echo "### Full gate at ${GITHUB_SHA}${SUFFIX}"
+            if [ -n "$GATE_MODE" ]; then
+              echo "### Selected gate at ${GITHUB_SHA}${SUFFIX}"
+              echo "selection: $GATE_SELECTION"
+            else
+              echo "### Full gate at ${GITHUB_SHA}${SUFFIX}"
+            fi
             grep "^test result" gate-out/test.log | awk '{p+=$4;f+=$6;i+=$8} END{print p" passed, "f" failed, "i" ignored"}'
             grep -E "^test .* FAILED" gate-out/test.log || true
             grep "^gate_test:" gate-out/test.log || true
@@ -268,7 +319,7 @@ jobs:
   # One issue per non-flaky failure, only when a dispatch asks for it; the only job that may write issues.
   issues:
     needs: gate
-    if: always() && needs.gate.result == 'failure' && inputs.open_issues
+    if: always() && needs.gate.result == 'failure' && inputs.open_issues && !inputs.only && !inputs.select_base
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
