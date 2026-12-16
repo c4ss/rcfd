@@ -188,3 +188,52 @@ The script reads the first table of checks of the file, so these rows still fail
 `docs/process/exceptions/registration-kind.txt` (the lead's file, as for ADR 0983's amendment 1): the three lines
 `1166-f111-registration-the-sutherland-air-viscosity-miss-and-an-opt-in-kadoya-law.md: V1`, `...: T1` and `...: G1`
 with the full file name.
+
+## Addendum 1: results (2026-12-16)
+
+Head of the registered run H = 311740f1d (`311740f1d077aab8b497b3482be1278d483ae536`); this addendum is a later,
+documentation-only commit. Local runs: release, CARGO_BUILD_JOBS=2, own target directory in S.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| V1 | abs(rel) <= 1 % at 300, 400, 500 K | +0.372 %, -0.019 %, +0.128 % (reported, not asserted: +0.226 % at 200 K, +0.077 % at 600 K) | met |
+| T1 | abs(diff) <= 0.0051 uPa s at the 16 values | max 0.00488 (0.1 MPa, 650 K); max at 0.01 MPa 0.00348 (350 K) | met |
+| N1 | Sutherland at 500 K <= -1 % against Huber and against Eq. (3) | -1.461 %, -1.587 % | met |
+| D1 | no deleted line under `crates/`; no hash table, golden or existing test changed | `git diff --numstat B..H -- crates`: 24/0 `fluids.rs`, 68/0 the new test, 14/0 the patch; no other file under `crates/` | met |
+| G1 | the three tests `ok`; no failed test outside the base run's (none) | gate run **49888765994** at H, windows-latest, 4 shards, every shard successful: 6930 passed, 0 failed in the four `test.log`s; the three tests `... ok`; `docs_site_builds_with_no_broken_links ... ok` | met |
+
+Mutations, on a scratch copy of H (`git archive`), each against the named test:
+
+| Id | Test | Result |
+| --- | --- | --- |
+| M1 | T1 | caught (max diff 0.209 uPa s); the committed patch applied to the copy also fails T1 |
+| M2 | T1; V1 | caught (1.597 uPa s); caught (+6.0 % at 300 K) |
+| M3 | T1 | caught (0.0227 uPa s) |
+| M4 | T1 | not caught, as registered |
+
+fmt of `rcfd-core`: clean. `cargo clippy -p rcfd-core --all-targets -- -D warnings`: exit 0.
+`python scripts/roadmap_proposals.py check --start 1209 docs/roadmap/proposals/1166-F-111.json`: exit 0.
+`python scripts/process_report.py --check`: the three rows of amendment 1 (V1, T1, G1) until the lead lists them in
+`docs/process/exceptions/registration-kind.txt`, and the generated `docs/adr/index.md` and `docs/reference-data.md` not
+current (left to the lead, rule 9).
+
+Deviations: amendment 1 was written after the code and before the run; it changes no check, limit or case. The gate's
+base is 49811001639 (no failed test) rather than 49646095945; the stricter of the two. This addendum follows the run.
+Not run locally: `--lib` of `rcfd-core`, `baseline_hashes`, `docs_site` (the gate ran them all, none failed).
+
+Size (actual): partial; 1; 0; 1; 160000
+
+Decision by the registered rule: **done for the registered part**: V1, T1, N1, D1 and G1 hold in the registered run,
+the defaults are unchanged and M1-M3 are caught. The one amendment changes no check; read strictly ("with no
+amendment"), the part is partial. F-111 stays **partial**: the rest of its gap is not covered.
+
+The lead's word of 2026-12-16 on question 1, as relayed to this agent: option (a), taken by the lead on the maintainer's
+standing instruction (take the recommendation); not an answer of the maintainer in person.
+
+### For the lead: roadmap entries
+
+> Status: partial.
+
+> Note: ADR 1166, 2026-12-16, partial: the Sutherland air-viscosity miss is the law's own (it lies -1.06 % and -1.59 % below Kadoya, Matsunaga and Nagashima 1985 Eq. (3) at 400 and 500 K, which agrees with the Huber table within 0.4 %); the opt-in rcfd_core::fluids::air_viscosity_kadoya (Eq. (3), JPCRD 14, 947) meets 1 % of Huber at 300, 400, 500 K (+0.37, -0.02, +0.13 %) and reproduces Table 8 within 0.0049 uPa s; the default Sutherland law and its known-miss record are unchanged.
+
+> Gap: Missing after ADR 1166: the maintainer's word on whether the opt-in Kadoya law meets the air-viscosity clause while the default Sutherland law misses it (ADR 1166 question 1); IF97 regions 3 and 5, backward equations and critical enhancements; case-schema keys for the library (including the Kadoya law); verification of the mixture-rule formulas, the Wilke weight and the PR/RK constants against their papers.
