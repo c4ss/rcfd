@@ -551,3 +551,32 @@ schedule-only tests run in it. No workflow file changes, so no hosted run is mad
 Mutations: W1, the default list read also with `--only-file`, must be caught by E1; W2, the refusals removed, by E2.
 E1 to E3 are run once by name on the merged head, then R1 and R2. Then `python scripts/roadmap_proposals.py check --start
 1204` and `python scripts/process_report.py --check`.
+
+## Addendum 3: results of amendment 5 (2026-12-16)
+
+Commits: amendment 5 5081b7a71; the merge of main f60a6422d with the resolution and E1 to E3, 2189ae566. The only
+conflict was `scripts/gate_test.py` (its docstring and `main()`'s arguments and selection); both docstring blocks are
+kept, and `main()` parses both sets of arguments, refuses two selections at once, skips the default list for
+`--only-file` with its line, and keeps each feature's block otherwise as it was. No workflow file changed in the merge, so
+no hosted run was made.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| E1 | all | passed (2189ae566) | met |
+| E2 | both | passed | met |
+| E3 | all | passed | met |
+| R1 | 0 failures, 0 errors | 100 run, 0 failures, 10 skipped (the 5 existing `GATE_TEST_E2E` tests, this ADR's 3 `GATE_TEST_E2E` tests and its 2 records `test_o1`, `test_d1`) | met |
+| R2 | both fail | `test_gate_schedule_only.mutation.patch`: fails at `test_a_row_that_names_no_test_ends_the_run`; `test_gate_selection_f1186.mutation.patch`: fails at `test_o2` | met |
+
+Mutations: W1 caught by E1, W2 by E2; 16 of 16 mutations of this ADR caught in all.
+
+The workflow side is as amendment 5 states, from the files: `gate.yml` and `gate-weekly.yml` do not read each other's
+runs, artifacts or inputs, and their concurrency groups differ.
+
+F-1198 (merged in the lead's next batch) reads escaped pipes in a table as text, so row G12 needs nothing further.
+
+Size (actual, replacing Addendum 2's): partial; 5 amendments; 0 heavy runs on the shared machine (two hosted selected
+runs); 2 questions (answered); about 150000 bytes read.
+
+**Decision by the registered rule: partial** (G9 to G12 and H4 missed, five amendments); every check of the amended design
+is met. The proposal file and the roadmap entries of Addendum 2 stand.
