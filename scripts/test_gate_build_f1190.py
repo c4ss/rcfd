@@ -35,7 +35,8 @@ class Fake:
 
 def main_with(argv, fake):
     err = io.StringIO()
-    with mock.patch.object(gate_test.subprocess, "run", fake), \
+    # the repository's schedule-only list is not read (ADR 1140 amendment 2)
+    with mock.patch.object(gate_test.subprocess, "run", fake), mock.patch.object(gate_test, "schedule_default", lambda *a, **k: None), \
             mock.patch.object(gate_test, "run", lambda *a, **k: (0, "", 0.0, 0, False)), \
             mock.patch.object(sys, "argv", ["gate_test.py", *argv]), \
             contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
@@ -204,6 +205,7 @@ class Interact(unittest.TestCase):
 
         err, out = io.StringIO(), io.StringIO()
         with mock.patch.object(gate_test.subprocess, "run", fake_sub), mock.patch.object(gate_test, "run", fake_run), \
+                mock.patch.object(gate_test, "schedule_default", lambda *a, **k: None), \
                 mock.patch.object(sys, "argv", ["gate_test.py", "--no-doc", "--jobs", "1", *argv]), \
                 contextlib.redirect_stderr(err), contextlib.redirect_stdout(out):
             code = gate_test.main()
