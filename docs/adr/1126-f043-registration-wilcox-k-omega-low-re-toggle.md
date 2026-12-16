@@ -284,3 +284,68 @@ tests. F-043 stays partial.
 > Follow-up: Wilcox k-omega and its low_re toggle in the case tree, checked on the Re_tau 395 channel; deps F-043; acceptance: Every limit not stated here is registered in the ADR before the run. turbulence.model = "k_omega_wilcox" with turbulence.low_re (default false) and turbulence.omega_initial is accepted by the case tree (an additive schema golden edit, reported with its diff); a case without them keeps its bytes; the wall-resolved Re_tau = 395 channel with low_re on and off is compared with the Moser-Kim-Mansour DNS (the U_c+ and U_b+ of the channel_sst test), limits handed to the registration.
 
 The same entries are in `docs/roadmap/proposals/1126-F-043.json`.
+
+## Registration 2 (rule 13): the model leaves the built-in registry, and the constants as literals
+
+Status: **REGISTERED 2026-12-16, written before any code of this registration and before any run of its checks.** It is a
+follow-up of the miss C9 (and of M6) of F-043 under this ADR, as rule 13 says, issued by the lead on 2026-12-16 with
+decisions 1 and 3 of Addendum 1 taken at their recommendations (the maintainer's standing instruction of 2026-11-26).
+Decision 2 (case-tree keys) stays proposed (F-1185 in the proposal file). Written by Claude Opus 5.5 (`claude-opus-5-5`).
+Rules: `docs/process/agent-rules.md`, version 6. Base of the code comparison: 45ac5aadc (Addendum 1).
+
+Size (agent): done; 0; 0; 0; 30000
+
+**What was read (the tests that use the registry).** `git grep -n -e model_keys -e is_registered -e create_model -e
+register_model -- crates apps` at 45ac5aadc, and each hit read where it takes a key:
+
+| File | What it does with a key |
+| --- | --- |
+| `rcfd-api/tests/f300_transient_rans.rs` T1 (lines 278 to 330) | walks **every key** of `model_keys()`; for a key it does not know it writes `model = "plugin"`, `plugin = <key>` and runs `paths`, which validates and then builds `Simulation::new` (so the factory runs with `omega0 = 0`); the cause of C9 |
+| `rcfd-api/tests/sgs_tree.rs` line 283 | `model_keys()`: asserts that `smagorinsky`, `wale` and `mixing_length` are among the keys; any other key is ignored |
+| `rcfd-api/tests/f294_transient_keps_sa.rs`, `f300_transient_rans.rs`, `f302_seam_diffusivity.rs` (`registry_model`) | `create_model` of the fixed keys `k_epsilon` and `spalart_allmaras` |
+| `rcfd-api/tests/gradient_equations_f291.rs` line 473 | `create_model` of a key fixed by its enum `K` |
+| `rcfd-api/tests/sgs_tree.rs` line 106 | `create_model` of `smagorinsky` and `wale` |
+| `rcfd-api/tests/mixing_length_tree.rs`, `turb_models.rs`, `wall_options.rs` | `register_model` of their own test keys (in their own test binaries) |
+| `rcfd-turb/tests/f296_seam_diffusivity.rs` | `create_model` of the six keys of its constant `MODELS` |
+| `rcfd-turb/tests/mixing_length.rs`, `rsm.rs`, `sgs_mesh.rs`, `sgs_taylor_green.rs`, `viscous_stress_full.rs` | `create_model` of fixed keys (`mixing_length`, `rsm`, `smagorinsky`, `wale`) |
+| `rcfd-turb/tests/f043_wilcox_low_re.rs` C7 | this work's: `create_model("k_omega_wilcox")` and the registry with the new key last |
+| `rcfd-api/src/turb.rs` lines 306 to 317, 908 | the case tree: `is_registered` of `turbulence.plugin`, `model_keys` in its message, `create_model` |
+
+Nothing under `apps` uses the registry. Only T1 and `sgs_tree` walk `model_keys()`, and only T1 builds each key.
+
+**Design.** (R1) The entry `k_omega_wilcox` is removed from the built-in registry in `model.rs` (lines 894 to 898 of
+45ac5aadc), so the registry is again exactly that of the brief's commit cc9044dcd, and T1 sees the seven keys it saw
+there. T1 is not edited. (R2) The model stays a library type: `KOmegaWilcox` and the adapter `WilcoxModel` (key
+`k_omega_wilcox`, options and the `omega0 <= 0` refusal unchanged) stay public, and a caller may register it with
+`register_model`. (R3) The test C7 asserted the registry with the new key last; that statement is no longer the design.
+It stays recorded as it came out in Addendum 1, and the test `c7_registry_entry_and_options` stays in the file as an
+ignored record (rule 2: "the old test stays as an ignored record") with the reason "superseded by ADR 1126 registration
+2 (R1)"; it is not edited otherwise. This is stated here before the run; it is not done to make a run pass.
+
+| # | Check (test in `crates/rcfd-turb/tests/f043_wilcox_low_re.rs`) | Limit | Source | Estimate | Kind |
+| --- | --- | --- | --- | --- | --- |
+| C7b | `c7b_registry_holds_the_base_entries_only`: `model_keys()` equals the seven keys and docs of cc9044dcd in their order; `is_registered("k_omega_wilcox")` is false and `create_model("k_omega_wilcox", ..)` is an error; then, in the same test, `register_model("k_omega_wilcox", ..)` of `WilcoxModel` and through it the statements of C7: key, `low_re` on/off accepted, `yes` and an unknown option refused, `omega0 = 0` refused | exact | rule 3; R1, R2 | exact | unchanged default output |
+| C10 | `c10_published_constants_as_literals`: `SIGMA_K` 0.6, `SIGMA_W` 0.5, `BETA_STAR_0` 0.09, `GAMMA` 13/25, `C_LIM` 7/8, `BETA_0` 0.0708, `R_BETA` 8, `R_K` 6, `R_W` 2.61, `ALPHA_0` 1/9, `ALPHA_STAR_0` 0.0708/3, each equal to its literal; and `lrn_beta_star(0)` = 0.0236 | equal (`==`) for the constants; relative `<= 1e-12` for `lrn_beta_star(0)` | the TMR page, eqns/img17 to img23 and lrn/img18 to img24 (as listed under "What was read"); tolerances.md row "Same discrete problem by two routes" | exact; 1.5e-16 | code verification |
+| C1, C3 to C6 | as registered above, unchanged | as above | as above | as above | as above |
+| C8 | `baseline_hashes` passes | as above | rule 3 | passes | unchanged default output |
+| C9b | the registered run below | its rule | the lead | met | unchanged default output |
+
+**Mutations.** M6 (`BETA_0 = 0.075`) run again against C10: expected caught. M7: the registry entry put back (the
+lines of 45ac5aadc): expected caught by C7b. The committed patch stays the one of M3 against C3.
+
+**The registered run.** One full gate on the final head: `git push origin HEAD:refs/heads/gate/f043-generalised-komega-lowre`,
+`gh workflow run gate.yml --ref gate/f043-generalised-komega-lowre -f os=windows-latest -f shards=4`, made once, waited
+for in the background, the branch deleted from origin after it is read. Nothing is merged into the branch. Main now holds
+the gate fix (bb5f0fecc, Windows run 49811001639 with no failed test), but this branch's base cc9044dcd does not, so the
+**expected set of failed tests is exactly the four of base run 49646095945**:
+`feature_registry_f1112::z3c_solid_files_accepted_and_no_violation`,
+`feature_registry_f1113::z3c_solid_files_accepted_and_no_violation`,
+`rcfd_workspace::view::pictures::tests::u2_f1006_a_mesh_picture_is_drawn`,
+`sa_beam_opt_ins_default_f672_bits::b_m_the_record_of_main`. **Rule:** the run is met when every test of
+`f043_wilcox_low_re` other than the ignored record C7 is in its logs as ok (C1, C3, C4, C5, C6, C7b, C10), `c7` is
+ignored, and its set of failed tests holds no test outside those four. A failed test outside them is this work's miss
+until shown otherwise; in particular `f300_transient_rans` T1 must not fail.
+
+**Decision rule of registration 2.** Done for the registered part (the low-Re toggle) if every check of this registration
+holds in this run with no amendment and M6 and M7 are caught; partial otherwise. F-043 stays partial (its acceptance,
+generalised k-omega, EARSM and the case-tree keys are not this part's).
