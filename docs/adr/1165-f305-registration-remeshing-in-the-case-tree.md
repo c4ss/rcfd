@@ -1,0 +1,214 @@
+# ADR 1165: F-305 registration: local remeshing in the case tree (compressible solver)
+
+Status: **REGISTERED 2026-12-16, written before any code of F-305 and before any run of its checks.** What was done
+before this text: reading (below), the arithmetic of "Estimates", and one download of the logs of the gate run
+49646095945 to read its failed tests. No code or test of this work exists yet, and nothing was built or run. Results go
+in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
+`docs/adr/briefs/f305-remeshing-in-case-tree.md` ([the brief](briefs/f305-remeshing-in-case-tree.md)) and follows
+`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f305-remeshing-in-case-tree`,
+at the brief's commit 4e585de40 (`4e585de40eaba3e31b20f25f1bf06b3cb3b26c82`), the base B of this work. Scratch folder
+`E:/projects/cfd/w49i-work/f305-remeshing-in-case-tree-scratch`.
+
+Size (agent): done; 0; 1; 1; 420000
+
+## The item
+
+The acceptance of F-305 (read from `docs/roadmap.json` by a script), unchanged: "dynamic_mesh.deformation = remeshing
+runs a compressible case from the CLI; the tetrahedral generator and h0 in an optional table so existing case hashes are
+unchanged." The note: "From ADR 0215 question 1, recommendation taken." Its deps are F-247 (done) and F-259 (partial).
+This work is the whole item. Clauses:
+
+- **c1** `dynamic_mesh.deformation = "remeshing"` runs a compressible case from the CLI;
+- **c2** the tetrahedral generator and `h0` are in an optional table;
+- **c3** existing case hashes are unchanged.
+
+[ADR 0215](0215-f247-registration-local-remeshing-on-unstructured-tetrahedral-meshes.md) question 1, option (a), the
+recommendation this item takes, names the checks: "a follow-up registration under F-259's checks (located errors, a tree
+run equal to the library run to 1e-12, a case without the new behaviour bit-identical)". They are registered below with
+c1 to c3.
+
+## What was read
+
+- `AGENTS.md`, the rules (version 6) and the brief, in full, before anything else.
+- The entries of F-305, F-247 and F-259 in `docs/roadmap.json` (by a script).
+- [ADR 0215](0215-f247-registration-local-remeshing-on-unstructured-tetrahedral-meshes.md) in full (F-247: M0, M1 to
+  M7, S1, amendments 1 to 3, addendum 1, Q1 to Q7).
+- [ADR 0191](0191-f259-registration-case-tree-and-cli-wiring-of-layering-and-compressible-ale.md) and
+  [ADR 0257](0257-f259-registration-tree-wiring-of-prism-and-incompressible-layering-and-moving-characteristic-faces.md)
+  (their heads, how the tree runs a layered piston, the optional tables).
+- `crates/rcfd-api/src/dynmesh.rs` in full; `crates/rcfd-api/src/comp.rs` (`advance_moving`); `crates/rcfd-api/src/sim.rs`
+  (`build_mesh`, the `box_3d` branch of the generators); `crates/rcfd-mesh/src/remesh.rs` (the public API:
+  `TetRemesher::from_tet_mesh`, `move_plane_with_band`, `mesh`, `remesh`, `min_quality`, `remap`, `box_planes`,
+  `RemeshSettings::for_size`); `tetmesh::TetOptions`, `tetrahedralize`, `surface::box_surface` (signatures).
+- The tests `crates/rcfd-fv/tests/remesh_f247.rs` (head: M0, its hash), `crates/rcfd-api/tests/layering_ale_f259.rs`
+  (the tree-against-library pattern), `crates/rcfd-cli/tests/layering_ale_f259.rs` (X1, X2),
+  `crates/rcfd-api/tests/case_hashes_w48u.rs` (H1), `crates/rcfd-api/tests/baseline_hashes.rs` (head),
+  `crates/rcfd-api/tests/case_schema_page.rs` (head: P1 asks every table of the schema to be named on
+  `docs/case-schema.md`), `crates/rcfd-api/src/case.rs` (`locate_line`).
+- `.github/workflows/gate.yml` (the jobs and steps), `apps/studio-web/capabilities/inventory.json` (the rows of
+  `dynamic_mesh`), `docs/case-schema.md` (the section of `dynamic_mesh`).
+
+No outside source is needed: nothing here is a new algorithm. The mesh is ADR 0215's M0 recipe
+(`tetrahedralize(box_surface(...), size h0, quality_sweeps 3)`), the motion is its band of amendment 2 (`w = 2 h0`), the
+event and the conservative remap are its M3 to M7, and the compressible ALE step is ADR 0090's. This item calls them from
+the case tree as ADR 0191 called the layer stack.
+
+## Design
+
+**D1. The optional table `[dynamic_mesh.remeshing]`** (absent from every case that does not write it, as
+`[dynamic_mesh.compressible]` of ADR 0257):
+
+- `generator`, enumeration with the one value `"tetrahedral"` (default): the mesh is
+  `tetmesh::tetrahedralize(surface::box_surface([0, 0, 0], [lx, ly, lz], [nx, ny, nz]))` with `size = h0` and
+  `quality_sweeps = 3` (ADR 0215 M0's recipe), handed to `TetRemesher::from_tet_mesh` with `box_planes` and
+  `RemeshSettings::for_size(h0)`; the case's mesh is `TetRemesher::mesh()` (patches `xmin, xmax, ymin, ymax, zmin, zmax`,
+  all walls, the names of `box_3d`).
+- `h0`, float, default 0: the target edge length in m, required `> 0` (ADR 0215 S1: `l_min = 0.5 h0`, `l_max = 2 h0`).
+
+`dynamic_mesh.deformation` gains the value `"remeshing"`. The enumeration's default stays `"rigid"`.
+
+**D2. Where the mesh is built.** `build_mesh`'s `box_3d` branch: when the table is written, the mesh of D1; otherwise
+exactly as now. One new function in `dynmesh.rs` builds the remesher from the case; `sim.rs` gains one match arm line.
+
+**D3. The run.** `DynMesh` holds the remesher (`Option`), built in `from_case` from the case again and compared with the
+case's mesh bit for bit (as `Layers::same_mesh`). `compressible_geometry(t_new)`: `move_plane_with_band(xmax, lx +
+d_x(t_new), 2 h0)`, then the geometry of `mesh()`. `layer_event` (called by `comp.rs` after every step, unchanged) gains
+the remeshing branch: `remesh()`; on a change, the geometry of the new mesh and `remesh::remap` of the state with the
+solver's cell volumes before and the new ones after. `comp.rs` is not edited (it already replaces the mesh and rebuilds
+its shadow fields after an event).
+
+**D4. Static checks (located errors)** in `dynmesh::check`, refused with the path named:
+
+| Id | Input (from the case P-R below) | Path |
+| --- | --- | --- |
+| E1 | `deformation = "remeshing"` without the table | `dynamic_mesh.remeshing` |
+| E2 | the table with `deformation = "smoothing"` | `dynamic_mesh.remeshing` |
+| E3 | the table with `dynamic_mesh.enabled = false` | `dynamic_mesh.remeshing` |
+| E4 | `h0 = 0.0`, and `h0 = -0.01` | `dynamic_mesh.remeshing.h0` |
+| E5 | `solver.algorithm = "pimple"` with remeshing | `dynamic_mesh.deformation` |
+| E6 | `mesh.generator = "box_2d"` | `mesh.generator` |
+| E7 | `moving_patches = ["xmin"]` | `dynamic_mesh.moving_patches` |
+| E8 | `displacement_expression_y = "0.01 [m]"` | `dynamic_mesh.displacement_expression_y` |
+| E9 | `[mesh.box_3d] section = "rectangles"` | `mesh.box_3d.section` |
+| E10 | `[mesh.transform] rotate_z_deg = 5.0` | `mesh.transform.rotate_z_deg` |
+| E11 | `fixed_patches = ["xmin"]` | `dynamic_mesh.fixed_patches` |
+
+A failure of the mesher or of an event during the run is the run's `dynamic_mesh: step N, t = ...:` message (as a
+layer failure).
+
+**D5. Not built.** Remeshing on the PISO/PIMPLE path (ADR 0215 Q3), other generators or a mesh file, other quality
+sweeps (fixed 3), a different band width (fixed `2 h0`), the Studio's lists and preview of the tetrahedral `box_3d`.
+
+## Set-ups
+
+P-R: `box_3d` with `nx = 20, ny = 2, nz = 2, lx = 1.0, ly = lz = 0.1`; `[dynamic_mesh.remeshing] h0 = 0.035` (so the mesh
+is ADR 0215's M0); `solver.algorithm = "compressible"`, the solver keys of ADR 0191's P-T (HLLC, van Leer, RK3, CFL 0.4,
+gamma 1.4, rest state `rho = 1, p = 1`); `deformation = "remeshing"`, `moving_patches = ["xmax"]`,
+`displacement_expression_x = "-0.3 [m] * (1 - cos(pi * t / 4 [s]))"`; `end_time = 4.0` (the piston at `x = 0.4`, full
+compression). The library run L-R: a loop written in the test with library calls only on the tree's schedule (`dt =
+max_dt()` clipped to the end time, the piston at `1 + d_x(t + dt)` by the same compiled expression, `move_plane_with_band`
+with `w = 0.07`, `step_ale`, `remesh()`, `remap`, `replace_mesh`), as ADR 0191's library runs.
+
+P-X (the CLI): P-R with `end_time = 2.0` and three reports (`volume_integral` of `rho`, `volume_average` of `p`,
+`maximum` of `p`), written to a temporary folder.
+
+## Estimates (arithmetic done beforehand)
+
+- Steps: ADR 0215's development set-up D-b (a tetrahedral piston of 1742 cells, `h0 = 0.035`, `T = 4`) took 14613 steps
+  to `2T`; to `T` about half, **about 7000 steps** for P-R and 3000 for P-X. ADR 0215's P-T took 193 s for 55497 steps,
+  3.5 ms a step, so P-R about 25 s per run on this machine.
+- Per step the piston moves at most `0.3 pi / 4 x dt = 0.236 x 9e-4 = 2.1e-4`, far below the band `0.07` that
+  `move_plane_with_band` requires.
+- `p V^gamma` at `T`: D-b gave 9.4e-5 at `T` (ADR 0215 amendment 2); estimate 1e-4. Events: D-b had 1433 to `2T`;
+  estimate 700 for P-R. Smallest mean ratio: D-b 0.288; estimate 0.28. Mass per step: ADR 0215 B2s 7.6e-15; volume
+  against `0.01 x_p`: B3 5.0e-15.
+- The tree run and the library run do the same floating-point operations in the same order: estimate 0 difference.
+- N1: without events ADR 0215 N2's piston (`T = 16`) reached a mean ratio of 0.2 at `x_p = 0.857`; with `T = 4` that
+  position is reached at `t = 4/pi x acos(1 - 0.143/0.3) = 1.33`.
+
+## Checks and limits (fixed here, before any code)
+
+All in release. New test files: `crates/rcfd-api/tests/remeshing_tree_f305.rs` (K, R, N1, E, D1) and
+`crates/rcfd-cli/tests/remeshing_tree_f305.rs` (X1, X2). None is ignored.
+
+| Id | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| X1 (c1) | `rcfd run` of P-X exits 0; the last value of each report in `monitors.csv` against an in-process run of the same text; `solution.vtu`'s cell count equals the in-process one; the in-process final mesh's owner and neighbour lists differ from the initial mesh's (the topology changed by events) | relative `<= 1e-12`; as stated | F-259's acceptance ("a tree run equals the library run to 1e-12"; ADR 0191 X1) | 0 | inf | code verification |
+| X2 (c1) | `rcfd validate` of P-X with `h0 = 0.0` exits 3 and names `dynamic_mesh.remeshing.h0` with the line number of `h0` | as stated | F-259's acceptance (located errors) | holds | - | code verification |
+| K (c2) | `build_mesh` of P-R equals `TetRemesher::from_tet_mesh(tetrahedralize(box_surface([0;3], [1, 0.1, 0.1], [20, 2, 2]), size 0.035, quality_sweeps 3), ...).mesh()`: content hash and point bits; the tetrahedral mesh's FNV hash is ADR 0215's M0 record `aaf8f4c36f6446e4` with 1711 cells; patches `xmin, xmax, ymin, ymax, zmin, zmax`; with `h0 = 0.05` the cell count differs from 1711 | as stated | ADR 0215 P0 (the M0 record) | holds | - | code verification |
+| D1 (c2, c3) | P-R without the table and with `deformation = "rigid"`: `to_json` and `to_toml` have no key `remeshing` under `dynamic_mesh`, and `build_mesh` gives `gen::box_mesh([20, 2, 2], [1, 0.1, 0.1], uniform)` bit for bit (80 hexahedra); with the table the settings hash differs from the one without (the table is read) | as stated | F-305's acceptance ("optional table") | holds | - | unchanged default output |
+| H1 (c3) | `case_hashes_w48u` (H1 against R0), unedited | pass | F-305's acceptance ("existing case hashes are unchanged") | pass | - | unchanged default output |
+| BH (c3) | `baseline_hashes`, unedited | pass | rule 3; the brief | pass | - | unchanged default output |
+| R-eq | P-R through the tree against L-R: the same number of steps, the same cell count after every step, `rho`, `p` relative to their largest library value and `u` relative to `c0 = sqrt(1.4)`, and the final time | `<= 1e-12` | F-259's acceptance; ADR 0215 Q1 (a) | 0 | inf | code verification |
+| R-A1 | tree P-R: `p_bar V^gamma / (p0 V0^gamma) - 1` at `t = 4` | `abs <= 2e-2` | F-247's acceptance (ADR 0090 A1) | 1e-4 | 200 | solution verification |
+| R-B4 | L-R: events that changed the mesh | `>= 5` | F-247's acceptance | 700 | 140 | code verification |
+| R-Q | L-R: the smallest mean ratio after every step and every event | `>= 0.2` | F-247's acceptance ("the ADR threshold"; ADR 0215 M2, `Q_min`) | 0.28 | 1.4 | code verification |
+| R-B2s | tree P-R: every step, `sum rho V` against the step before | relative `<= 1e-13` | F-247's acceptance (conservation to 1e-13 relative; ADR 0215 B2s) | 7.6e-15 | 13 | code verification |
+| R-B3 | tree P-R: after every step, `sum V` against `0.01 x_p(t)` | relative `<= 1e-13` | F-247's acceptance; ADR 0215 B3 | 5e-15 | 20 | code verification |
+| E | each input of D4 through `parse`, `semantic_errors`, then `Simulation::new`: the diagnostics name the path of D4 | as stated | F-259's acceptance (located errors) | holds | - | code verification |
+| N1 (control) | L-R without `remesh()`: the time at which the smallest mean ratio first falls below 0.2, or a step or `mesh()` fails | `< 4` | shows that R-Q and the run need the events (ADR 0215 N2) | 1.33 | 3 | negative control |
+| G | the registered run (below) | the rule below | the brief | - | - | unchanged default output |
+
+**D-files (a precondition).** `git diff B -- crates` shows only `crates/rcfd-api/src/dynmesh.rs`,
+`crates/rcfd-api/src/sim.rs` (the `box_3d` arm), the two new test files and the mutation patch; no golden, hash table,
+fixture or existing test changes; `docs/roadmap.json` and the ledger unchanged.
+
+**The Studio inventory** (`apps/studio-web/capabilities/inventory.json`, regenerated by `npm run capabilities`) is not
+edited. It would change: the row `case:dynamic_mesh.deformation` gains `"remeshing"` in its `enum` (a changed row, not
+only added ones), and it would gain the rows `case:dynamic_mesh.remeshing.generator` (string, enum `["tetrahedral"]`) and
+`case:dynamic_mesh.remeshing.h0` (number), with `case_key` raised by 2. That edit waits for the maintainer's word at the
+merge (question Q1). The gate does not run the Studio's npm tests.
+
+## Mutations (rule 16)
+
+Each is applied alone on a scratch copy of the final tree by an exact text replacement, the named test is run once, and
+the file is restored and compared byte for byte.
+
+| Id | Mutation | Must fail |
+| --- | --- | --- |
+| MU1 (committed as `crates/rcfd-api/tests/remeshing_tree_f305.mutation.patch`) | the remeshing mesh with `quality_sweeps = 0` instead of 3 | K |
+| MU2 | the event's remap with the new mesh's volumes as the old ones | R-eq or R-B2s |
+| MU3 | the band `w = h0` instead of `2 h0` | R-eq |
+| MU4 | `layer_event` ignores the remesher (no event in the tree) | R-eq (or the run fails) |
+| MU5 | the check of `h0 > 0` removed | E |
+| MU6 | the table not optional (`.optional()` removed) | D1 |
+
+## The registered run
+
+One full gate on GitHub on the final head: `git push origin HEAD:refs/heads/gate/f305-remeshing-in-case-tree`, then
+`gh workflow run gate.yml --ref gate/f305-remeshing-in-case-tree -f os=windows-latest -f shards=4`, read when it has
+finished (jobs, `gate-*` artifacts, logs), then `git push origin --delete gate/f305-remeshing-in-case-tree`.
+
+**The base.** The brief names two. Its decision section says the latest completed Windows gate at or before the brief's
+commit, "49811001639 had none"; its task names 49646095945 at c7260ba40 (main's scheduled gate, red). 49811001639 is the
+gate of 0c0f3f895 (`gate/gate-red-four-test-fixes`), which is an ancestor of B, so B holds its fixes; it finished with
+every shard green: **its failed set is empty, and it is the base of this rule.** The failed set of 49646095945 (from its
+`gate-*` logs, read before this text: among them `b_m_the_record_of_main`, `view::pictures::tests::u2_f1006_a_mesh_picture_is_drawn`
+and `z3c_solid_files_accepted_and_no_violation`) is listed beside it in the addendum for information only.
+
+**Rule G.** The run is met when every test this work added (the 7 test functions of the two new files: K, D1, E, R (R-eq, R-A1, R-B4, R-Q, R-B2s, R-B3 in one test), N1, X1, X2) is in its test
+log as `ok`, the fmt and clippy steps pass, and its set of failed tests holds no test that failed nowhere in the base
+run 49811001639. A failed test outside the base's is this work's miss until shown otherwise, with the evidence.
+
+**Local runs** (this machine is not the gate; release, `CARGO_BUILD_JOBS=2`, `CARGO_TARGET_DIR` in the scratch folder,
+one at a time, the free commit memory read before each build): `cargo check`; the two new test files; H1 and
+`baseline_hashes`; `case_schema_page` (the page is edited); `docs_site` (`docs/` is touched); each mutation against its
+test; `cargo fmt -p rcfd-api -p rcfd-cli --check`; `cargo clippy -p rcfd-api -p rcfd-cli --all-targets -- -D warnings`;
+`python scripts/roadmap_proposals.py check --start 1209`; `python scripts/process_report.py --check`.
+
+## Decision rule
+
+Done for F-305 if every check of the table holds in the registered run (and in the local runs before it) with no
+amendment, D-files holds, the defaults are bit-identical (D1, H1, BH) and each mutation is caught; partial otherwise, with
+the miss named. A miss of a limit becomes an ignored `*_known_miss` record with the limit intact (rule 2). The inventory
+edit (Q1) is outside the acceptance and does not change the decision.
+
+## Open questions for the maintainer
+
+- **Q1. The Studio inventory.** The schema change alters one row (`dynamic_mesh.deformation` gains `remeshing`) and adds
+  two. Options: (a) the lead regenerates the inventory at the merge with `npm run capabilities` as the rows above; (b)
+  leave the inventory behind the schema until a Studio item. Recommendation (a): the change is the schema's own, and the
+  altered row only gains an enumeration value. It is not taken here, since the changed row is outside the class of
+  additive golden edits approved in advance (rule 3).
