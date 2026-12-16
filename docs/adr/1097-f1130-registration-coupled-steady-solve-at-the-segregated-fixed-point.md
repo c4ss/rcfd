@@ -541,3 +541,48 @@ Status proposed: partial.
 > gap: Missing: C4's time, 22.3 s against the default's 10.4 s (ratio 2.14, limit 0.2). And C2's fields, 7.4e-6 from the named default's at 1e-8 residuals (limit 1e-6). Open for the maintainer (ADR 1097, question 3): (a) one more registered run, the default continued to 1e-11 and compared again; (b) the acceptance compares at tighter residuals; (c) the miss stands. Recommended: (a). No case key; the opt-in is a library call.
 
 > Follow-up (key coupled-iteration-cost): title "Coupled steady solve: cost of an outer iteration and its count"; deps ["F-1130"]; acceptance "Every limit not stated here is registered in the ADR before the run. C4 of ADR 0943 by the coupled route of ADR 1097 to 1e-8 with a 1-thread CPU time at most 0.5 of the 22.3 s of ADR 1097 and fields within 1e-6 of the default's; the default stays bit-identical."
+
+## Amendment 3 (2026-12-16): the default of C2 continued to 1e-11 (question 3, option (a))
+
+Written and committed alone, before the code and the run it covers. Rules: `docs/process/agent-rules.md`, version 6.
+
+**The answer.** The lead's message of 2026-12-16 gives the maintainer's answer to question 3 of addendum 3 in these
+words: "yep do the registered run that was recommended", that is option (a). The words are as the lead relayed them;
+they are not on the local `main` (c7260ba40) at the time of writing, and the lead writes the dated answer there.
+
+**What stays.** A2b is the miss it was (7.36e-6 against D2 at residuals of 1e-8), its test ignored with its limit. The
+acceptance and its limits are unchanged. The decision rule is unchanged.
+
+**The run.** One new test, run once: `c2_default_to_1e11_heavy_record`, `#[ignore]`d, in the new file
+`crates/rcfd-api/tests/coupled_steady_c2_tight_f1130.rs`. No library code changes; no existing test is edited.
+
+- The default: D2 (K1: C2's text, `algorithm = "simple"`, `alpha_u = 0.7`, `alpha_p = 0.3`) with
+  `tolerance_u = tolerance_p = 1e-11` and `max_iterations = 20000`, stepped by the test, stopped at the first step
+  whose `res_u` or `res_p` is not finite, or after which `Simulation::diverged()` is true, or that reports done.
+- The coupled run: exactly that of A1b and of the acceptance, D2's case with `algorithm = "coupled"`, the call with
+  `simplec = false`, `tolerance_u = tolerance_p = 1e-8`, cap 500. Its own tolerance stays 1e-8 because the acceptance
+  runs the opt-in "to 1e-8"; the question is whether those fields are within 1e-6 of the default's converged ones.
+- A record without a limit beside it: the coupled run at 1e-11 (cap 500) against the same default, printed, so that a
+  result near the limit can be read.
+
+| Id | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| A2c | `m(coupled at 1e-8, D2 at 1e-11)`, the measure of the registration | `<= 1e-6` | the acceptance | about 1e-8: the coupled run stops at `res_u` 4.4e-9 with a contraction near 0.4 per iteration; the default at 1e-11 with 0.997 per iteration is some 3e-9 from its fixed point | about 100 | solution verification |
+
+**What each outcome means**, fixed here:
+
+- A2c met (the default reports converged at 1e-11 and `m <= 1e-6`): the coupled fields at 1e-8 are within 1e-6 of the
+  default's fixed point, and A2b's 7.36e-6 was the default's own remaining iteration error at 1e-8. A2b still stands as
+  recorded.
+- A2c missed (the default converged at 1e-11 and `m > 1e-6`): the miss stands and the two solutions differ by more
+  than the limit; the cause read in addendum 2 is wrong.
+- Not decided (the default does not report converged at 1e-11 within 20000 steps, or stops on the guard or on a
+  residual that is not finite): the miss stands; the steps, the residuals where it stopped and `m` there are recorded.
+  A floor of the residuals above 1e-11 is possible: nothing in the repository says this case reaches 1e-11.
+
+**Time.** Not a timing. The default needed 6101 steps for eight decades in 283 s of wall time, so eleven decades are
+about 8400 steps, 6.5 minutes at that rate; the machine is at full load now, so 7 to 15 minutes are expected, and up
+to 35 if it runs to the cap. The two coupled runs take under a minute. `CARGO_BUILD_JOBS=2`.
+
+After the code: `scripts/fmt_check.py rcfd-api`, clippy of rcfd-api, the new test once. Not run again: A4, `--lib`
+(no library code changes).
