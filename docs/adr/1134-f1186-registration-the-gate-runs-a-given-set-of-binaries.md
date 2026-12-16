@@ -509,3 +509,45 @@ binaries (carried out by amendment 3).
 > Note: ADR 1134, 2026-12-16, partial: gate_test.py --only-file and gate.yml's dispatch inputs only and select_base run a selected set of test binaries (crate/binary or crate/target, separated by spaces, commas or newlines; a selector fault selects everything; one integration test of each package with a bin is built so the executables tests start exist); a selected run is titled and named as selected, carries selected.txt, moves no last green, feeds no shard times and opens no issue, and the full run's plan per shard is unchanged against 3fd054ea0; hosted run 49856467335 ran the base's 55 tests of rcfd_runner and rcfd_mcp once each, all ok, after 5:47 of build, where run 49846530791 had found 14 rcfd_runner failures for want of rcfd.exe; 14 of 14 mutations caught.
 
 > Gap: Missing: the selector script and its replay over main's history, and push_main's use of it (the gate's part, the selected run, is in place by ADR 1134).
+
+## Amendment 5: the selected run and the schedule-only tier of ADR 1138 (2026-12-16)
+
+Written before the merge of main f60a6422d into this branch and before any code or run it covers, on the lead's message
+of that day: F-1189 (ADR 1138, merged at 382d635d3) changed `scripts/gate_test.py` (`--schedule-only`, `--scheduled`,
+`schedule_default`, `read_schedule_only`, `scheduled_select`, `schedule_filter`) and added
+`.github/workflows/gate-weekly.yml`, `scripts/gate_schedule_only.tsv` (a header, no row at f60a6422d),
+`scripts/test_gate_schedule_only.py` and its committed patch. Read: those files at f60a6422d, and ADR 1138's section
+"Its reading in `gate_test.py`" (lines 72 to 88).
+
+**How the two meet.** ADR 1138 applies the default list "when the selection is the default (`--workspace`, no words
+given)". `--only-file` gives no cargo words, but it is a selection: without a change, `schedule_default` would read the
+list for a selected run, leave out its listed tests and, through `schedule_filter`, end the run at any row naming a test
+outside the selection, so any row added by the maintainer would stop every selected run. The resolution:
+- a selected run runs exactly the names it was given: with `--only-file` the default list is not read, and when the
+  default file exists a line `gate_test: schedule-only list not applied: --only-file runs exactly its names` goes to
+  stdout and stderr; ADR 1138's rule "when no selection is given" counts `--only-file` as a selection;
+- `--scheduled` with `--only-file`, and `--schedule-only FILE` with `--only-file`, are refused before any cargo call (two
+  selections at once);
+- `--resolve-selection` reads no list and starts no cargo: unchanged;
+- a run without `--only-file` is exactly ADR 1138's: the function `schedule_default` and the tier's code are not changed;
+  only `main()`'s call of it skips the default for `--only-file`.
+
+**Workflow side, from the files (not run).** Main did not change `gate.yml`, and the merge leaves it as this branch has
+it; `gate-weekly.yml` is not changed. They do not change each other: `gate.yml`'s `decide` reads only
+`actions/workflows/gate.yml/runs`, so a weekly run is never a last green or a shard-times source; the weekly artifacts are
+named `gate-weekly-…`, which the pattern `gate-$OS-*` does not match; the concurrency groups differ (`gate-…`,
+`gate-weekly-…`); the weekly run passes `--scheduled` and no `--only-file`, and has no `only` or `select_base` input. A
+full run of `gate.yml` still reads the default list (no `--only-file`); a selected run does not, so a selected binary's
+schedule-only tests run in it. No workflow file changes, so no hosted run is made for this amendment.
+
+| Id | Clause | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| E1 | p1 | `OnlyFile.test_o8_a_selected_run_does_not_apply_the_schedule_only_list`: from a folder holding `scripts/gate_schedule_only.tsv` with a row naming `tb::t1` and a row naming a test of no binary, `--only-file` naming `alpha/alpha`, `beta/tb`: exit 0, the TSV holds `tb t1`, the line above is printed, no `schedule-only …: N rows` line | all | the lead's message; ADR 1138 lines 74 to 75 | all | exact | code verification |
+| E2 | p1 | `OnlyFile.test_o9_two_selections_at_once_are_refused`: `--scheduled` with `--only-file`, and `--schedule-only FILE` with `--only-file`: SystemExit, no cargo call | both | the lead's message | both | exact | code verification |
+| E3 | p2, p4 | `OnlyFile.test_o10_resolve_and_the_plain_run_keep_their_behaviour`: from the same folder, `--resolve-selection` with neither input prints `mode=`, `only=`, `selection=` and calls nothing; a run without `--only-file` leaves `tb::t1` out and prints ADR 1138's line `gate_test: schedule-only scripts/gate_schedule_only.tsv: 1 rows, 1 tests left out of this run; …`, with the row of no binary removed from the file for that run | all | ADR 1138 (its rule for a plain run) | all | exact | unchanged default output |
+| R1 | p4 | on the merged head, once, default mode: `python -m unittest scripts/test_gate_schedule_only.py scripts/test_gate_selection_f1186.py scripts/test_gate_test.py scripts/test_gate_hooks_f761.py scripts/test_gate_limits_f849.py scripts/test_gate_shards.py scripts/test_gate_attribute.py` | 0 failures, 0 errors | the lead's message; brief | 0 | exact | unchanged default output |
+| R2 | p4 | each committed patch (`test_gate_schedule_only.mutation.patch`, `test_gate_selection_f1186.mutation.patch`) applied to a scratch copy of the merged head: its `expect-fail` command fails | both fail | rule 16 | both | exact | code verification |
+
+Mutations: W1, the default list read also with `--only-file`, must be caught by E1; W2, the refusals removed, by E2.
+E1 to E3 are run once by name on the merged head, then R1 and R2. Then `python scripts/roadmap_proposals.py check --start
+1204` and `python scripts/process_report.py --check`.
