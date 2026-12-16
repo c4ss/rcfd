@@ -10623,9 +10623,9 @@
     "deps": [
       "F-1003"
     ],
-    "status": "todo",
+    "status": "done",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. The e2e spec packaged-solid-run-f1003 clears RCFD_BIN, RCFD_MCP_BIN and RCFD_RUNNER_BIN for the packaged Studio it starts, so that it uses the packaged engine whatever the caller's environment; it passes in a whole npm test run with RCFD_BIN set to another engine and with it unset; every other spec and every default unchanged.",
-    "note": "Lead (2026-11-29): entered on ADR 0871 question 2, option (a), the recommendation, taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always)."
+    "note": "Lead (2026-11-29): entered on ADR 0871 question 2, option (a), the recommendation, taken on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always). ADR 1148, 2026-12-16, done: packaged-solid-run-f1003 deletes RCFD_BIN, RCFD_MCP_BIN and RCFD_RUNNER_BIN from its worker's environment before it starts the packaged Studio and its stand-in MCP client, and puts them back after; P0 and P1 passed in a whole npm test with the three variables naming the checkout's engine (978 passed, 21 skipped, 0 failed) and in one with them unset (978, 21, 0); no other file of apps/studio-web changed; the base's spec failed under the same variables (committed mutation, caught by P1), as did clearing all but RCFD_RUNNER_BIN."
   },
   {
     "id": "F-1013",
