@@ -514,7 +514,9 @@ fn solve_pressure_inner(
             };
             iters += match dev {
                 Some(s) => s,
-                None => with_amg(&csr, ctl.linear.amg_settings(), |amg| cg(&csr, &pm.b, p, amg, &ctl.solver)),
+                None => with_amg(&csr, ctl.linear.amg_settings(), |amg| {
+                    cg(&csr, &pm.b, p, amg, &ctl.solver)
+                }),
             }
             .iterations;
         }

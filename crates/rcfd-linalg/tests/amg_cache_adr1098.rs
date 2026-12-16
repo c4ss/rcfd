@@ -28,7 +28,13 @@ fn matrix(n: usize) -> CsrMatrix {
 }
 
 fn bits(m: &CsrMatrix) -> (usize, usize, Vec<usize>, Vec<usize>, Vec<u64>) {
-    (m.n, m.ncols, m.row_ptr.clone(), m.col.clone(), m.val.iter().map(|v| v.to_bits()).collect())
+    (
+        m.n,
+        m.ncols,
+        m.row_ptr.clone(),
+        m.col.clone(),
+        m.val.iter().map(|v| v.to_bits()).collect(),
+    )
 }
 
 /// Number of differing bits-level items between two hierarchies: per level the operator and the prolongator, then the
@@ -44,7 +50,9 @@ fn differences(x: &Amg, y: &Amg) -> usize {
     }
     let n = x.level_operator(0).n;
     for s in 0..3 {
-        let r: Vec<f64> = (0..n).map(|i| ((i * (s + 3)) % 17) as f64 - 8.0 + 0.1 * s as f64).collect();
+        let r: Vec<f64> = (0..n)
+            .map(|i| ((i * (s + 3)) % 17) as f64 - 8.0 + 0.1 * s as f64)
+            .collect();
         let (mut zx, mut zy) = (vec![0.0; n], vec![0.0; n]);
         x.apply(&r, &mut zx);
         y.apply(&r, &mut zy);
@@ -55,9 +63,13 @@ fn differences(x: &Amg, y: &Amg) -> usize {
 
 /// The position of the first stored off-diagonal entry of row 0 and of its transposed twin.
 fn off_pair(a: &CsrMatrix) -> (usize, usize) {
-    let k = (a.row_ptr[0]..a.row_ptr[1]).find(|&k| a.col[k] != 0).expect("an off-diagonal");
+    let k = (a.row_ptr[0]..a.row_ptr[1])
+        .find(|&k| a.col[k] != 0)
+        .expect("an off-diagonal");
     let j = a.col[k];
-    let kt = (a.row_ptr[j]..a.row_ptr[j + 1]).find(|&q| a.col[q] == 0).expect("the twin");
+    let kt = (a.row_ptr[j]..a.row_ptr[j + 1])
+        .find(|&q| a.col[q] == 0)
+        .expect("the twin");
     (k, kt)
 }
 
@@ -69,7 +81,11 @@ fn k1_kept_equals_rebuilt() {
     cache.get(&a, s);
     let kept = cache.get(&a.clone(), s);
     let fresh = Amg::new(&a, s);
-    assert!(fresh.n_levels() >= 3, "K1 needs several levels, got {}", fresh.n_levels());
+    assert!(
+        fresh.n_levels() >= 3,
+        "K1 needs several levels, got {}",
+        fresh.n_levels()
+    );
     let d = differences(kept, &fresh);
     println!("K1 builds {} differences {d}", cache.builds());
     assert_eq!((cache.builds(), d), (1, 0), "K1");

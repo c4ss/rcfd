@@ -88,7 +88,11 @@ fn f1_cached_pressure_solves_equal_fresh_ones() {
         let got = solve(&s, b);
         let want = if b { &ref_b } else { &ref_a };
         let d = got.0.iter().zip(&want.0).filter(|(x, y)| x != y).count() + usize::from(got.1 != want.1);
-        println!("F1 solve {k} ({}) iterations {} differing {d}", if b { "B" } else { "A" }, got.1);
+        println!(
+            "F1 solve {k} ({}) iterations {} differing {d}",
+            if b { "B" } else { "A" },
+            got.1
+        );
         differing += d;
     }
     assert_eq!(differing, 0, "F1");
