@@ -1,0 +1,93 @@
+# ADR 1180: F-207, LES acceptance in three parts (scoping record)
+
+Status: RECORDED 2026-12-16, a scoping record. It registers no check. It splits the acceptance of F-207 into three
+parts, each with its own registration (ADRs 1181 to 1183), which fixes its limits before any code.
+
+Written by the controller of F-207 (Claude Opus 5.5, `claude-opus-5-5`) at main 5e699d995, on the branch
+`ctl-f207-les-catalogue`, under the lead's controller rules of 2026-12-16 (the maintainer's request of that day:
+"spin up subagent controllers for the 'swarms within themselves' tickets you talked about - allow them to spin up
+subagents themselves"). No number below is a measurement of this record; the wall times are estimates from earlier
+ADRs' timings.
+
+## The acceptance
+
+F-207 (`docs/roadmap.json`): "Synthetic inflow reproduces prescribed Reynolds-stress and spectrum targets in a
+statistical test; channel LES recovers the log law within 5 percent after a developing length; decaying isotropic
+turbulence follows the published spectrum decay". Its gap: none of the three is met. The subgrid and hybrid variants
+the title lists (dynamic Smagorinsky, Vreman, sigma, WMLES, IDDES, SAS, stress-blended hybrid, embedded zones, bounded
+central differencing) are not in the acceptance and are out of scope here.
+
+## What exists at 5e699d995
+
+- Subgrid models: `crates/rcfd-turb/src/les.rs` (360 lines; F-045, ADR 0026): Smagorinsky (`smagorinsky_nu`, line
+  56), WALE (`wale_nu`, line 62), van Driest damping (line 91), `WallInfo` (line 97), `SgsKind` (line 209),
+  `AlgebraicSgs` (line 224); filter width the cube root of the cell volume (line 39). Constants Cs 0.17, Cw 0.325,
+  A+ 25 are recorded in F-045's note as not checked against a published source.
+- The transposed viscous term: `solver.viscous_stress = full` (ADR 0032; `crates/rcfd-api/src/schema.rs` line 1269);
+  boundary faces other than periodic ones do not contribute to it.
+- SA-based DES and DDES (ADR 0032); not used by this acceptance.
+- Library-level LES pattern: `crates/rcfd-turb/tests/sgs_taylor_green.rs` drives `rcfd_fv::pimple::PimpleSolver`
+  (PISO, central convection) with a model updated every step (`m.update`, `s.nu_face = Some(m.nu_face())`), on a
+  periodic `box_2d`.
+- Meshes: `rcfd_mesh::gen::box_mesh(n, l, grading)` (`crates/rcfd-mesh/src/gen.rs` line 224) and `channel` (line
+  392), `Mesh::set_periodic(patch, partner)` (`crates/rcfd-mesh/src/mesh.rs` line 692). No generator of the case tree
+  makes a triply periodic 3D box (`box_3d` has no periodic pairs; `periodic_x/y` act on `box_2d` only); a library-level
+  test can make one.
+- Driving force: `PimpleSolver.body_force` (`crates/rcfd-fv/src/pimple.rs` line 1385). `solver.bulk_velocity` is for
+  steady algorithms only (`schema.rs` line 1226).
+- Inlet conditions: `VectorField::set_bc(geom, patch, Box<dyn Bc>)` (`crates/rcfd-fv/src/field.rs` line 169) takes a
+  user implementation of `Bc`; no time-varying inflow generator exists.
+- Tools: a radix-2 FFT `rcfd_post::acoustics::fft` (`crates/rcfd-post/src/acoustics.rs` line 102; rcfd-turb does
+  not depend on rcfd-post), a seeded generator `rcfd_core::rng::Rng` (xoshiro256**, bit-reproducible).
+- Reference values in the repository: log law kappa 0.41, B 5.2 (verified, `docs/reference-data.d/0000-base.part`
+  line 151); Moser, Kim and Mansour `chan180.means`, Re_tau 178.12, U+ at y+ 5 to 150 (verified, file read, line
+  1270).
+- Not in the repository: the Comte-Bellot and Corrsin spectra. They are public: the AGARD database file
+  `https://torroja.dmt.upm.es/turbdata/agard/chapter3/HOM00/Hom00.dat`, "Table 3 from Comte-Bellot and Corrsin
+  (J.F.M. 1971)", E(k) in cm3/s2 at tU0/M = 42, 98, 171 for k = 0.15 to 20 cm-1 (fetched by this controller on
+  2026-12-16 to check it can be read; the part's agent reads and cites it itself).
+
+## Cost basis for the wall-time estimates
+
+ADR 0363: 0.91 s per PISO step for 53 136 cells, one thread, loaded machine, i.e. about 17 us per cell-step. The
+speed-up of four threads on this solver is not measured here; the estimates assume between 1x and 3x.
+
+## The parts
+
+| Part | Branch | ADR | Clause | Owns | Mesh, run length, estimated wall time (4 threads) | Starts from |
+| --- | --- | --- | --- | --- | --- | --- |
+| P1 | `f207-synthetic-inflow` | 1181 | synthetic inflow: Reynolds-stress and spectrum targets in a statistical test | `crates/rcfd-turb/src/synthetic_inflow.rs` (new), the one `pub mod` line in `crates/rcfd-turb/src/lib.rs`, `crates/rcfd-turb/tests/f207_synthetic_inflow.rs` and its mutation patch, `docs/reference-data.d/1181-F-207.part`, `docs/roadmap/proposals/1181-F-207.json` | no flow solve; an inlet plane of about 1e3 faces, about 2e4 time samples; under 1 min | control head |
+| P2 | `f207-decaying-hit` | 1182 | decaying isotropic turbulence against Comte-Bellot and Corrsin | `crates/rcfd-turb/tests/f207_decaying_hit.rs` and its mutation patch (initial field, spectrum and any DFT inside it), `docs/reference-data.d/1182-F-207.part`, `docs/roadmap/proposals/1182-F-207.json` | triply periodic 32^3 = 32 768 cells, about 500 steps (tU0/M 42 to 171), about 2 to 5 min; a 64^3 run (262 144 cells, about 1000 steps) is estimated at 25 to 75 min and is NOT started by the part (see below) | control head |
+| P3 | `f207-channel-les` | 1183 | channel LES, log law within 5 percent after a developing length | `crates/rcfd-turb/tests/f207_channel_les.rs` and its mutation patch; a `Bc` adapter of P1's generator added to `crates/rcfd-turb/src/synthetic_inflow.rs` (P1 finished by then); `docs/roadmap/proposals/1183-F-207.json` | inflow-outflow channel at Re_tau 180, about 128 x 64 x 32 = 262 144 cells, about 3000 steps (about 10 flow-throughs of a 8 pi delta channel); 1.2 to 3.7 h: HEAVY, NOT started by the part | P1's finished head |
+
+Order: P1 and P2 at once; P3 when P1 has reported. P2 is independent of P1. No two parts running at once own the same
+file. Each part registers its mesh, run length and expected wall time in its own registration before any run, from a
+timing probe of at most 20 steps where it solves a flow.
+
+## Runs over 30 minutes, for the lead to schedule
+
+- P3's registered channel run: about 262 144 cells, about 3000 PISO steps, estimated 1.2 to 3.7 h on 4 threads. The
+  part writes it as an ignored heavy test, runs only a timing probe of at most 20 steps and the fast checks, and hands
+  the command, mesh, run length and its own updated estimate to the lead. The log-law clause stays unmet until the
+  lead's run.
+- P2's optional 64^3 run: estimated 25 to 75 min on 4 threads. It is not part of P2's registered decision; if P2
+  registers it, it is an ignored heavy record for the lead to schedule, not started by the part.
+
+## Out of scope
+
+Dynamic Smagorinsky, Vreman, sigma, wall-modelled LES, IDDES, SAS, stress-blended hybrid, embedded LES zones, bounded
+central differencing, any separated-flow validation, case-tree keys for the synthetic inflow (a follow-up item), SGS in
+the compressible engines. The constants Cs 0.17, Cw 0.325, A+ 25 are not re-sourced here unless a part's derivation
+needs them sourced (a part that uses one cites a source it read, or records it as unverified).
+
+## Open questions for the maintainer
+
+1. "After a developing length" in the channel clause. (a) A spatially developing channel fed by P1's synthetic
+   inflow, the log law measured downstream of a developing length fixed in the registration (the literal reading;
+   heavy, depends on P1). (b) A periodic channel, "developing" read as the initial transient (an amended acceptance;
+   about 65 536 cells and 5500 steps, estimated 35 min to 1.7 h). Recommended: (a), which is how P3 is scoped, since it needs no
+   amendment of the acceptance; (b) only if the maintainer prefers a cheaper sanity check.
+2. Scheduling of P3's heavy run (1.2 to 3.7 h on 4 threads) and of any registered 64^3 run of P2: by the lead on
+   the shared machine (a), or on a hosted runner (b). Recommended: (a), one at a time, after the part's gate is read.
+3. Case-tree keys for the synthetic inflow (an inlet condition in the case file, the CLI and tool listing): a
+   follow-up item (a) or in P1 (b). Recommended: (a); P1 stays library-level.
