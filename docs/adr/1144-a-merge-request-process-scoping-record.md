@@ -80,3 +80,22 @@ ADR and an item for the pull-request workflow, the post-merge roadmap job and th
 3. The registration-table parser (pipes in code spans, abbreviated kinds, amendments of a table with a kind column):
    fix it as part of F-1196 (a), as its own item first (b), or add exception rows (c)? Recommended: (b), since seven
    branches wait on it now.
+
+## The maintainer's answer (2026-12-16)
+
+To the three questions, each put with its recommendation: "yes to all three recommendations, scope the parser fix
+item". So: (1) the maintainer makes the settings of main when F-1195 and F-1196 have each shown one green run on a
+pull request; (2) the job on main commits to main by itself; (3) the registration-table parser is fixed as its own
+item first.
+
+## The parser item (F-1198)
+
+`scripts/process_report.py` splits a row of a registration's table of checks at every `|` (lines 495 to 520 at main
+1c314b481), so a `|` inside a code span, escaped or not, moves the cells and the row's kind is read from the wrong
+one; it knows a kind only by its full name; and an amendment can give kinds (`kinds_table`) only to a table that has
+no column "kind", so a row of a table with that column cannot be corrected by the ADR itself, which is append-only.
+`docs/process/exceptions/registration-kind.txt` held 23 lines for such rows when this was written. On 2026-12-16 the
+agents of ADRs 1107, 1108, 1110 (F-125), 1119, 1121, 1134 and 1143 reported about 45 rows that fail for these three
+reasons (the agents' counts, not the lead's), and their branches wait.
+
+The item fixes the reading, not the rule: a row that is a check still needs one of the four kinds of agent rule 14.

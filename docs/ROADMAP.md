@@ -814,7 +814,7 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
 
 ## Phase 8 - AI assistant and desktop app integration
 
-163 items: 97 done, 21 partly done, 45 not started.
+164 items: 97 done, 21 partly done, 46 not started.
 
 - [x] **F-090** MCP server (external tool interface) with tools: list_cases, create_case, set_setting, get_setting, load_mesh, check_mesh, run, status, get_residuals, get_field_stats, export_vtk, render_image
   - depends on: F-085, F-073
@@ -1497,6 +1497,10 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
   - depends on: F-1195, F-1196
   - acceptance: Every limit not stated here is registered in the ADR before the run. A CODEOWNERS file names the maintainer for crates/rcfd-api/tests/baseline_hashes.rs, the goldens, docs/process/exceptions/ and whatever the registration lists as the paths of tests that exist on main, and a script test shows that each path pattern matches the files meant and no source file. docs/process states the process of ADR 1144 and the settings of main the maintainer has to make, and agent-rules names the pull request as the route to main. After the maintainer has made the settings: a pull request that edits baseline_hashes.rs cannot merge without the maintainer's review, and one that edits only a source file merges on a green check (both shown on the repository). scripts/push_main.py and its tests are removed only when one week of merges has gone through pull requests, on the maintainer's word.
   - note: Lead (2026-12-16): entered from the scoping record ADR 1144 on the maintainer's word of that day ("scope the merge-request process").
+- [ ] **F-1198** The process report reads a registration's table of checks: pipes in code spans, abbreviated kinds, kinds given by an amendment
+  - depends on: none
+  - acceptance: Every limit not stated here is registered in the ADR before the run. scripts/process_report.py reads a row of a registration's table of checks with a `|` inside a code span, escaped or not, as the cells written; reads a kind by the abbreviations the registration lists beforehand as well as by its full name; and lets an amendment in the same file give the kind of a row of a table that has a column "kind", the later statement winning. Shown by script tests on rows copied from the ADRs named in ADR 1144, by a committed mutation, and by the count of failures of `process_report.py --check` on each of the waiting branches before and after, row by row. A row that is a check and has none of the four kinds of agent rule 14 still fails (a negative control on a real row). On main the report's result is unchanged file for file, no line of docs/process/exceptions/registration-kind.txt is removed, and none is added for a row the fix reads.
+  - note: Lead (2026-12-16): entered from ADR 1144, question 3, on the maintainer's word of that day ("yes to all three recommendations, scope the parser fix item"); the branches of ADRs 1107, 1108, 1110, 1119, 1121, 1134 and 1143 wait on it.
 
 ## Phase 9 - Advanced physics and scale (stretch)
 
