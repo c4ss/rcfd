@@ -273,3 +273,81 @@ before the run: `D_max` = 0.162 (the hub vertex at `z` = 0), `h_max` = 0.178 mm,
 first run's numbers), margin 3.4.
 
 MU3 (no clearance) is caught by A7b as it was to be by A7: 0.356 mm is 50 times `B`.
+
+## Addendum 1 (2026-12-16): results before the gate
+
+Written after the code and the local runs below, before the gate G; the gate's result is Addendum 2. Commits: the
+registration alone (4cf3c0fc8); the code, data and tests (baa3729aa); Amendment 1 (b01603be1); A7b (its own commit, after
+the amendment); this addendum with the mutation patch and the proposal file. The brief of this work is the lead's prompt;
+its file, which the lead keeps, is `docs/adr/briefs/f133-passage-mesh-rotor37.md` (not on this branch).
+
+Local runs, release profile, `CARGO_BUILD_JOBS=2`, target folder in the scratch folder. The first run (A1 to A7, N1)
+compiled first time; it gave the A3 and A7 misses below, after which A3 and A7 became ignored records with their limits
+intact, Amendment 1 was committed and A7b run once. The run of the file with `--include-ignored`: 7 passed, 2 failed (the
+two records).
+
+| Id | Check | Limit | Measured | Met |
+| --- | --- | --- | --- | --- |
+| A1 | published points on the mesh blade | `5e-3 L_last` (0.27 to 0.28 mm) | 438 points from sections 1 to 11 (RAD 7.0 to 9.61; RAD 9.933 lies above the tip level); worst 0.1190 mm, 0.429 of its limit | met |
+| A2 | structured | 42624 cells, 16 prisms | 42624 cells: 42608 hexahedra, 16 prisms | met |
+| A3 | non-orthogonality | 70 deg | **83.02 deg**, 24 faces above 70; the worst a `periodic_high` face at `z` 7.26 mm, `r` 252.18 mm | **missed**: `a3_non_orthogonality_at_most_70_known_miss` (ignored) |
+| A4 | skewness | 2.0 | 0.187 (an internal face at `z` 33.91 mm, `r` 242.71 mm) | met (estimate was 2.5) |
+| A5 | aspect ratio | 300 | 94.3 | met |
+| A6 | solver mesh checks, cyclic pair | 0 errors; 2.5654e-13 m | 0 errors (warnings: 24 faces above 70 deg, volume ratio 337.1 above 100); `FvGeometry::new` and `periodic_pairs` 992 of 992; nodes 8.4e-17 m | met |
+| A7 | flow path, levels, gap (as registered) | 2.5654e-13 m | hub 1.411e-6 m, levels 2.025e-6 m; shroud 5.6e-17, inlet 0, outlet 0; 192 blade nodes on the tip level | **missed, set-up defect** (Amendment 1): `a7_flow_path_levels_and_tip_clearance_known_miss` (ignored) |
+| A7b | as A7 within the chord bound | 7.222e-6 m (h_max 0.1779 mm, slope change 0.1624); 2.5654e-13 m for shroud, inlet, outlet | hub 1.411e-6, levels 2.025e-6; shroud 5.6e-17, inlet 0, outlet 0; 192 tip-level blade nodes | met |
+| N1 | negative controls | (a) above the A1 limit; (b) errors | (a) turned by 1 mm: worst 1.048 mm, 3.77 of the limit; (b) all three refused | met |
+| R1 | manifest | 0 problems | 0 | met |
+| R2 | transcription structure | exact | as registered | met |
+| D | F-1193 meshes unchanged | equal hashes | M1 `d04ec7be5d912088` (10352 cells) and M2 `e72d48bc0b87b87e` (16672) on the base copy and the head copy alike; `f1193_lscc_passage_mesh` 6 passed, its printed numbers as in ADR 1158 Addendum 1; changed files: `lib.rs` (+1), `radial_impeller.rs` (+9 -3, the sharp edge) | met (the diff of names is read again on the final head in Addendum 2) |
+| G | the gate | as registered | not yet run | Addendum 2 |
+
+Information (no limit): the section parameter used runs from -0.2376 to 10.79 (the hub leading edge extended below RAD
+7.0, as estimated); the largest volume ratio of neighbouring cells is 337 (the cosine clustering at the edges against the
+even spacing ahead and behind); the gap of 0.356 mm is radial.
+
+Diagnosis of A3. The worst faces lie in the tip gap just behind the sharp leading edge (the tip-level leading edge is at
+`z` = 7.22 mm). There the blade-half columns of the gap (between the blade's mean line and its surface) are as wide as half
+the blade thickness, a few micrometres near the edge, while their cells are 0.09 mm high and up to millimetres long; the
+line from such a cell's centre to the centre of its `periodic_high` face lies nearly in that face. The cause is the
+topology (blade-half columns that close to zero width at a sharp edge), not the blade angle (61 to 68 deg, below 70), and
+not the data. The remedy is a different topology near the edges (an O-grid around the blade, or merging the half columns
+into their neighbours in the gap), which is the item's "not done" list; it is not tuned here.
+
+Mutations, on a scratch copy of the head (`git archive` of `Cargo.toml`, `Cargo.lock`, `crates`, `rustfmt.toml`,
+`validation-data`), where the file passed unmutated (7 passed, 2 ignored); each run with `-- --exact <test>`:
+
+| Mutation | Test that must fail | Result |
+| --- | --- | --- |
+| MU1, the `H` axis turned (the committed patch) | `a1_published_sections_lie_on_the_mesh_blade` | caught, by the builder: "theta_2 <= theta_1 ..." refuses the mirrored blade before the A1 measure |
+| MU2, no merge behind a sharp trailing edge | `a6_solver_mesh_checks_and_cyclic_pair` | caught, by `Mesh::from_cell_faces` ("a directed edge appears twice") |
+| MU3, no clearance | `a7b_...` | caught, by the builder ("the blade element of station 1 does not meet the casing") |
+| MU4, one value of the sections table, manifest unchanged | `r1_manifest_validates` | caught (checksum) |
+
+Deviations: A3 missed and A7 had a defective set-up (Amendment 1); MU1 to MU3 are caught by the mesh validation inside
+the builder rather than by the measures their tests compute (N1 (a) shows that the A1 measure itself sees a displacement
+of 1 mm); A4 came out far below its estimate.
+
+Other checks: `cargo test -p rcfd-mesh --release --lib` 77 passed, 2 ignored; `f133_rotor37_reference` 2 passed; `rcfd-cli` `docs_site` 2 passed;
+`rustfmt --check` on the five touched Rust files: exit 0; `cargo clippy -p rcfd-mesh -p rcfd-fv -p rcfd-io --all-targets
+--locked -- -D warnings`: exit 0 (a first run asked for field docs of the two new structs, added before the commit).
+`python scripts/process_report.py --check`: `docs/adr/index.md` not current (left to the lead, rule 7) and "registration
+cites no brief file" (the brief is the lead's prompt; this addendum names the path the lead keeps it at).
+
+Size (agent), actual so far: partial; 0; 0; 1; 600000
+
+**Decision by the registered rule (pending G): partial.** A1, A2, A4, A5, A6, A7b, N1, R1, R2 and D are met and four of
+four mutations caught; A3 misses (83.0 deg against 70), so a3 is not met and F-133 stays partial.
+
+### For the lead: roadmap entries
+
+Status proposed for F-133: partial. Note entry:
+
+> ADR 1230, 2026-12-16, partial: NASA Rotor 37 from TP-1337 Appendix C (12 plane sections, transcribed with manifest and checksums) is cut by 17 surfaces of revolution and meshed by the F-1193 passage builder with a sharp trailing edge and the 0.356 mm gap: 42624 cells, all hexahedra but 16 prisms, published points within 0.12 mm (limit 0.27), skewness 0.19, aspect 94, solver checks pass, but non-orthogonality 83.0 deg misses 70.
+
+Gap:
+
+> Rotor 37 is meshed (ADR 1230) from NASA TP-1337's manufacturing sections: structured, published points within 0.12 mm, skewness 0.19, aspect 94, but non-orthogonality 83.0 deg against 70 (24 faces, the thin blade-half cells of the tip gap behind the sharp leading edge); largest volume ratio 337, no expansion limit registered. Not done: O-grid or C-grid topology, splitters, partial tip clearance, curve-file input, y+ check of a converged solution.
+
+No new item is proposed: the remedy of the A3 miss (the topology at the edges) is a follow-up under F-133 itself (rule 13).
+The same entries are in `docs/roadmap/proposals/1230-F-133.json`.
