@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test large_mesh_bench_f1129
+diff --git a/crates/rcfd-api/examples/large_mesh_bench.rs b/crates/rcfd-api/examples/large_mesh_bench.rs
+index fed817eed..78acf53a6 100644
+--- a/crates/rcfd-api/examples/large_mesh_bench.rs
++++ b/crates/rcfd-api/examples/large_mesh_bench.rs
+@@ -47,7 +47,7 @@ pub fn digest(sim: &Simulation, steps: usize) -> u64 {
+     for x in sim.flux() {
+         fnv_bytes(&x.to_bits().to_le_bytes(), &mut acc);
+     }
+-    fnv_bytes(&(steps as u64).to_le_bytes(), &mut acc);
++    let _ = steps; // MU1 of ADR 1096: the step count left out of the digest
+     acc
+ }
+ 
