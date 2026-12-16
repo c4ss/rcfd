@@ -224,3 +224,58 @@ this gives: clause 2 is not measured here.
 The venturi validation runs and the probe of ADR 1192; any library change; a remedy (proposed as a follow-up); the
 cavitation model; turbulence; per-corrector pressure numbers (not exposed: the per-step sums and the final continuity are
 used instead); the 3-D O-grid alternative.
+
+## Amendment 1 (2026-12-16): corrected set-ups, written after the first run of the fast rows and before any run of the rows below
+
+The fast rows above were run once (commit 1423370be; the numbers go in addendum 1, unchanged). Two defects of set-up
+showed, and are corrected here by new rows under new names (rule 2); the rows above, their limits and their results
+stand as records:
+
+1. **B0 missed** (`E_u` 7.381e-3, `E_p` 2.279e-2 on the planar box): ADR 1192's V1 set-up, uniform flow from rest after
+   20 steps, is not met by the host even where every plane lies along an axis. So it does not measure whether the wedge
+   *keeps* uniform flow; the rows that use it (W0, C1a, C1b, C2a to C2c, C3a) cannot decide C1, C2 or C3.
+2. **The maxima skip NaN**: `fold(0.0, f64::max)` returns the other operand when one is NaN. The pipe flows on W and
+   Qr diverged (largest alpha Courant 3.4e49 and 5.5e44, `p_iters` 15000), so C2d's `0, 0` and PE's `E(8) = 0` for W
+   and Qr are void. Also C2e's `D_p` under P is normalised by `rho (2U)^2/2 = 0.2 Pa`, while the pressure in that flow
+   is viscous, of order `8 mu U L / R^2 = 80 Pa`: the scale is wrong by a factor 400 for a rounding check.
+
+### Corrected rows
+
+Every maximum below is NaN-aware: a non-finite value makes the measure infinite, so the row misses.
+
+| row | check | limit | source of the limit | estimate | margin | kind |
+|---|---|---|---|---|---|---|
+| A0-B | B under U from rest, 2000 steps of 1e-3 s: `E_u`, `E_p` at step 2000 (also printed at 20 and 200) | each `<= 1e-6` | as B0 | unknown | n.a. | code verification |
+| A0-W | W under U from rest, 2000 steps: as A0-B | reported | n.a. | unknown | n.a. | code verification |
+| A1-B | B under U **started from the exact field** `u = U e_x` in every cell, 20 steps: `E_u`, `E_p` | each `<= 1e-6` | as B0 | 1e-12 | 1e6 | code verification |
+| A1-Sa | Sa (2 deg, `f = 0.01`, impermeable sides), as A1-B | each `<= 1e-6` | as B0 | 1e-12 | 1e6 | code verification |
+| A1-Sb | Sb (`f = 0.1`), as A1-B | each `<= 1e-6` | as B0 | 1e-12 | 1e6 | code verification |
+| A1-Qa | Qa, as A1-B | each `<= 1e-6` | as B0 | 1e-12 | 1e6 | code verification |
+| A1-Qr | Qr, as A1-B | each `<= 1e-6` | as B0 | 1e-3 | 1e-3 | code verification |
+| A1-W | W, as A1-B | each `<= 1e-6` | as B0 | 1e-3 | 1e-3 | code verification |
+| A1-Wt | W as A1-W with the tightened pressure solver of C3a | each `<= 1e-6` | as B0 | 1e-3 | 1e-3 | code verification |
+| A2-d | rotation residual Qr-Qa under P, `D_p` normalised by `8 mu U L / R^2` | each `<= 1e-8` | as C2a | infinite (diverged) | n.a. | code verification |
+| A2-e | rotation residual Q90-Qa under U and P, `D_p` under P normalised by `8 mu U L / R^2` | each `<= 1e-8` | as C2a | 1e-13 | 1e5 | code verification |
+| A2-PE | `E(8)` under P for W, Qa, Qr, Sa, NaN-aware, with the first step at which a value is non-finite | reported | n.a. | | n.a. | solution verification |
+| A3 | W and Sa under P, 10 steps: the host's Courant number of the new flux at each step, and the first step at which it passes 1541 | reported | n.a. | | n.a. | code verification |
+
+### How the corrected rows decide (written before their run)
+
+- **C1**: not a cause if A1-Sa is met; a cause if A1-Sa misses and A1-Sb is met; undecided otherwise. Control: NC1 (as
+  registered, its run is recorded in addendum 1) and A1-B met.
+- **C2**: a cause if A1-Qa is met and A1-Qr misses; not a cause if A1-Qr is met and A2-d is met; undecided otherwise.
+  Controls: NC2 (recorded in addendum 1), A2-e met (a rotation that keeps the side normals along axes keeps the solution)
+  and A1-B met.
+- **C3**, the uniform-flow part: not a cause if A1-W is met (nothing to cause), or if A1-W and A1-Wt both miss with C3b
+  met; a cause if A1-W misses and A1-Wt is met. Controls: NC3 (recorded) and A1-B met. The cost part is C3c as
+  registered.
+- V2's Courant number: H1 as registered (its result is recorded); A3 reports how the number grows.
+- The decision rule of this ADR is unchanged in its words: done if each candidate is decided by its registered checks
+  (here the corrected rows of this amendment, which replace the rows of defect 1 for the decision) with its controls
+  behaving as registered; partial otherwise.
+
+### Mutations, re-aimed
+
+Y1 (back-rotation sign) is aimed at A2-e's test and committed against it:
+`# expect-fail: cargo test -p rcfd-fv --release --target-dir target/mutation --test wedge_diagnosis_f127 a2e_rotation_by_90_degrees_keeps_the_solution`.
+Y3 (B's lateral planes no-slip) is aimed at A1-B. Y2 stays aimed at H1 and Y4 at NC2 as registered.
