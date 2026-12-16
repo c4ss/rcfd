@@ -372,3 +372,68 @@ before the registration, in this work: C. M. Klaij and C. Vuik, Int. J. Numer. M
 10.1002/fld.3686, sections 1 to 4 with equations (1) to (25) and tables I and II, from the PDF at
 `https://diamhomes.ewi.tudelft.nl/~kvuik/papers/Kla12V.pdf`. Everything else is derived in the registration from the
 repository's code.
+
+## Amendment 2 (2026-12-16): a converging default for C2, named by a rule
+
+Written and committed alone, before any code or run it covers. Rules: `docs/process/agent-rules.md`, version 6.
+
+**What changed.** The lead recorded on main (9ccee919b, 2026-12-16) the maintainer's answer to question 2 of addendum
+1, "name a converging default for C2". The acceptance of F-1130 there now ends: "For C2 the default compared with is a
+converging one, named in the registration before it is run"; the limits 1e-8, 0.2 and 1e-6 are unchanged. Question 1
+is taken at (a), no case key, by the lead's message. The benchmark set of ADR 0943 is not changed: its C2 stays as
+written (`bench/speed/c2_cavity128_simple.toml`, SIMPLE with the schema's 0.9 and 1.0). Only F-1130's comparison uses
+the default named here.
+
+**The rule.** The default is not chosen by trying until one pleases: the candidates and their order are fixed here,
+each from the repository, and the first that converges is the one.
+
+| | Candidate (the text of C2's file, changed in memory) | From |
+|---|---|---|
+| K1 | `algorithm = "simple"`, `solver.alpha_u = 0.7`, `solver.alpha_p = 0.3` | the library's defaults for SIMPLE, `SimpleSettings::new` in `crates/rcfd-fv/src/simple.rs` (`Coupling::Simple => (0.7, 0.3)`); the schema's text for `alpha_p` says "SIMPLE: ~0.3" (`crates/rcfd-api/src/schema.rs`) |
+| K2 | `algorithm = "simplec"`, nothing else (the schema's 0.9 and 1.0) | SIMPLEC as C4 and C1 use it; the library's defaults for SIMPLEC are the same pair |
+
+There is no third candidate. Each candidate runs with `tolerance_u = tolerance_p = 1e-8` and
+`max_iterations = 20000` (the registered cap of the default), stepped by the test, and stops at the first step whose
+`res_u` or `res_p` is not finite, or after which `Simulation::diverged()` is true, or that reports done. Its outcome
+is recorded whatever it is: steps, converged or not, the residuals, the reason of the stop. K2 runs only if K1 does
+not converge. The first candidate that reports converged within the cap is **D2, the default of C2 for F-1130**. If
+neither converges, A2 and A3 stay not decided for C2.
+
+Before the candidates one record without a limit, **K0**: C2 as written, stepped in the same way with the same stops,
+to record at which step the steady guard (ADR 0077) trips and at which the residuals stop being finite. It is the
+run that addendum 1 reported as going on for 20000 steps; see the note at the end.
+
+**The checks.** New rows; the rows of the registration and their recorded outcomes stay.
+
+| Id | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| A1b | the coupled opt-in on D2's case (the same text with `algorithm = "coupled"`, the call with `simplec` true for K2 and false for K1, cap 500) converges to 1e-8 | converged | the acceptance | 22 iterations if K1's fixed point behaves as the one already run | - | solution verification |
+| A2b | `m(coupled, D2)`, the measure of the registration | `<= 1e-6` | the acceptance | 1e-7 to 7e-7 (V3, C4) | 1.4 to 10 | solution verification |
+| A3b | 1-thread CPU time of the coupled run over D2's, medians of 3 | `<= 0.2` | the acceptance | not estimated: the coupled run took 7.0 s at SIMPLE's 0.9, so the limit needs D2 to take 35 s or more; D2's time is not known before K1 or K2 is run | - | solution verification |
+
+A1b and A2b are one new test, run once: `c2_named_default_heavy_record`, `#[ignore]`d, in the new file
+`crates/rcfd-api/tests/coupled_steady_c2_f1130.rs`, which runs K0, then the candidates, then the coupled run and the
+measure. The existing test file and its ignored record are not edited. The example `f1130_bench.rs` (a file of this
+work) gains two options, `k1` and `k2`, that apply the candidate's change to `c2`; without them it runs as before. No
+library code changes, so the mutations of the registration stand and none is added; A4 is not run again (no shared
+solver file is touched), `--lib` neither. After the code: `scripts/fmt_check.py rcfd-api`, clippy of rcfd-api, the
+new test once.
+
+A3b is a timing and waits for the lead's word (brief, section 3). With `<k>` the option of D2:
+
+    python scripts/speed_bench.py --exe <exe> --threads 1 --repeat 3 --out <t>/c2-default.json --option <k> c2
+    python scripts/speed_bench.py --exe <exe> --threads 1 --repeat 3 --out <t>/c2-coupled.json --option coupled --option <k> c2
+
+The statistic and the base are those of the registration. If the coupled set-up of D2 is the one already timed (it is
+not: K1 changes `alpha_u`, K2 the coupling), no time of addendum 1 is reused.
+
+**Decision rule.** Unchanged. A row decided under an amendment cannot make the item done by it; whether the changed
+acceptance alters that is the lead's to say. C4's miss of A3 stands.
+
+**Note on the 20000 steps of addendum 1.** Addendum 1 says "the steady guard did not end the run in 20000 steps of
+NaN". Read since: `Simulation::step` records the guard's trip and by its documentation keeps iterating when stepped
+(`steady_divergence` in `crates/rcfd-api/src/sim.rs`); the run is ended by the driver, `runctl::drive`, on the trip or
+on residuals that are not finite (`crates/rcfd-api/src/runctl.rs`). The heavy record and the example of this work
+call `step` in their own loop and looked at neither. So what ran on was this work's test loop, not a run of the
+product; K0 records what the guard did. Whether a product path exists that steps without these checks was not
+searched.
