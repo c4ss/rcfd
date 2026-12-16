@@ -204,3 +204,76 @@ instruction of 2026-12-16, sent by the lead ("use more shards to speed up the ga
 is `gh workflow run gate.yml --ref gate/f971-published-rotating-blade -f os=windows-latest -f shards=8` in place of
 `-f shards=4`. Nothing else changes: the run is made once, its rule, the base run 49646095945 and every limit stay as
 registered.
+
+## Addendum 1 (2026-12-16): results of the local runs
+
+Code commit 83ad02e34 (data, manifest entry, fetch script, fragment, test); amendment 1 at 63bcdb318. The registered test
+was run once: `cargo test -p rcfd-fem --release --test si_rotating_published_beam_f971` (16.5 s), exit 101.
+`Lambda = sigma lambda` of the solids (D2) and the extrapolations (D3):
+
+| Row | Mode | `nu` | `Lambda_inf(400, 800)` | `Lambda_inf(200, 400)` | Table 1 x 100 | Measured | Limit | Met |
+|---|---|---|---|---|---|---|---|---|
+| V1 / P1 | 1 | 0 | 3.5160146 | 3.5160169 | 3.51600 | 1.46e-5 / 2.3e-6 | 5e-4 | met / met |
+| V2 / P2 | 1 | 2 | 3.6217955 | 3.6217985 | 3.62200 | 2.05e-4 / 3.0e-6 | 5e-4 | met / met |
+| V3 / P3 | 1 | 5 | 4.0739071 | 4.0738993 | 4.07400 | 9.3e-5 / 7.9e-6 | 5e-4 | met / met |
+| V4 / P4 | 1 | 10 | 5.0490215 | 5.0489861 | 5.04900 | 2.15e-5 / 3.5e-5 | 5e-4 | met / met |
+| V5 / P5 | 2 | 0 | 22.0347372 | 22.0345446 | 22.03500 | 2.63e-4 / 1.93e-4 | 5e-4 | met / met |
+| V6 / P6 | 2 | 2 | 22.5265536 | 22.5263633 | 22.52600 | **5.54e-4** / 1.90e-4 | 5e-4 | **missed** / met |
+| V7 / P7 | 2 | 5 | 24.9502421 | 24.9500589 | 24.95000 | 2.42e-4 / 1.83e-4 | 5e-4 | met / met |
+| V8 / P8 | 2 | 10 | 32.1199116 | 32.1197300 | 32.12000 | 8.8e-5 / 1.82e-4 | 5e-4 | met / met |
+
+The solids' own values (`sigma` 200, 400, 800), mode 1 at rest 3.5153268, 3.5158444, 3.5159720 and mode 2 at rest
+22.0044638, 22.0270244, 22.0328090, are printed by the test with the rest.
+
+**V6 is a miss**, 5.54e-4 against 5e-4; the limit is unchanged and the test is not changed. Diagnosis (not a correction):
+for mode 2 the two extrapolations differ by 1.8e-4 to 1.9e-4 at every speed (P5 to P8), against 2e-6 to 3.5e-5 for mode
+1, and `Lambda_inf(400, 800)` is the larger in all four. A remainder of order `sigma^-3` would make the later extrapolation
+the closer one and their difference shrink; a difference that holds at about 1.9e-4 and is the same at every speed is what
+an error growing with `sigma` gives, such as the discretisation of a mesh whose element length over thickness grows with
+`sigma` (0.72, 1.4, 2.9 on the fixed 160 by 2 by 2 pattern of D2), which stiffens mode 2 more on the slender solids. So
+`Lambda_inf(400, 800)` of mode 2 is likely high by about 2e-4 at every speed; V6 sits 5.5e-4 above the printed value,
+whose own rounding allows 5e-4. D3's premise "the mesh error is the same at every `sigma`" did not hold for mode 2 at this
+precision. The follow-up proposed below repeats the comparison on solids of fixed element aspect ratio.
+
+**Mutations** (rule 16), each once on a `git archive` copy of 63bcdb318 in S, against `si_rotating_published_beam_f971`.
+The unmutated test already fails at V6, so each mutation is listed with the rows it adds:
+
+| Mutation | Caught by |
+|---|---|
+| M1 spin softening off (committed patch) | V2, V3, V4, V6, V7, V8 (V4 6.15, V8 1.52) |
+| M2 stress stiffening off | a loss of stiffness at 126.2 rad/s (the panic of `modes_of`, before any row) |
+| M3 exponent 1 in the extrapolation | P4, V5 to V8, P5 to P8 (V5 3.6e-3) |
+| M4 geometric stiffness times 0.99 in `RotatingPart::operator` | V2, V3, V4, V6, V7, V8 (V4 0.110) |
+| M5 Case B `lambda_2` at `eta = 0.1` 0.32120 to 0.32121 in the CSV | V8 (1.09e-3) |
+
+Five of five caught. The committed patch is `crates/rcfd-fem/tests/si_rotating_published_beam_f971.mutation.patch`
+(M1); `git apply --check` exit 0.
+
+**Other checks.** F1 (`python validation-data/fetch_f971.py`) was **not run**: the command was denied to the agent by the
+permission system of the session; the PDF's size and SHA-256 in the manifest notes and the script are those of the
+download of the reading, made in S before the registration. R1: the fragment holds the eight values with their place, the
+CSV 35 rows; `python validation-data/fetch.py verify f971-banerjee-kennedy-2014-rotating-beam` gave `ok`; the
+`datapack.rs` check is in the registered run. `cargo clippy -p rcfd-fem --all-targets -- -D warnings`: exit 0.
+`cargo fmt -p rcfd-fem --check` fails on this machine before checking anything ("The filename or extension is too long.
+(os error 206)", the command line of all of the crate's files); in its place `rustfmt --edition 2021 --check` of the new
+test file, with the repository's `rustfmt.toml`: exit 0. D, G, `roadmap_proposals.py` and `process_report.py` are in the
+report to the lead, at the head; the registered run (G) is made on the commit of this addendum.
+
+Size (actual): partial; 1; 1; 1; 95000.
+
+**Decision by the registered rule: partial** (V6 missed; F1 not run). F-971's c1 and c2 are met except F1; c3 is met for
+15 of 16 rows.
+
+### For the lead: roadmap entries
+
+> Status: partial
+
+> Note entry: ADR 1119, 2026-12-16, partial: Banerjee and Kennedy (2014, J. Sound Vib. 333, Table 1), the in-plane frequencies of a rotating cantilever without Coriolis, read and recorded (fragment, CSV with checksum and licence record, fetch script); the solid solver (Hex20, three slendernesses extrapolated to the beam limit) meets 7 of 8 comparisons at rest and at speed within half a unit of the printed digit and all 8 premise checks; mode 2 at nu = 2 missed (5.5e-4 against 5e-4); the fetch script was not run (denied).
+
+> Gap: Missing: mode 2 at nu = 2 of Table 1 within 5e-4 (5.5e-4; the extrapolation in slenderness leaves about 2e-4 that grows with the element aspect ratio); the fetch script's registered run (denied); a measured rotating blade or bladed disc (the source is a benchmark solution of a uniform beam, ADR 1119 question 1).
+
+> Follow-up (proposed, under F-971 by rule 13 or new, the lead decides): "Structural fan rotor: the published rotating cantilever of ADR 1119 on solids of fixed element aspect ratio", deps F-971; acceptance: Every limit not stated here is registered in the ADR before the run. The comparison of ADR 1119 (Banerjee and Kennedy 2014, Table 1 Case B, modes 1 and 2 at eta = 0, 0.02, 0.05, 0.1, band 5e-4 in sigma lambda) is made again with solids whose element length over section thickness is the same at every slenderness, the remainder of the extrapolation in slenderness measured and registered before the run; all eight comparisons within the band.
+
+> Follow-up (proposed, open question 1, option (b)): "Structural fan rotor: a measured rotating blade or bladed disc from an open source", deps F-971; acceptance: Every limit not stated here is registered in the ADR before the run. A measured case of a rotating blade or bladed disc with its natural frequencies at rest and at speed, from an open source that is read, is recorded as ADR 1119 records its source (fragment, data file with checksum and licence record, fetch script); the solid solver reproduces the measured frequencies within a band registered before the run from the stated measurement uncertainty; a source that cannot be obtained is recorded as not obtained.
+
+The same entries are in `docs/roadmap/proposals/1119-F-971.json`.
