@@ -263,3 +263,14 @@ instruction of that day ("use more shards to speed up the gates"): the one regis
 `-f shards=8` in place of `-f shards=4`. The dispatch command is therefore `gh workflow run gate.yml --ref
 gate/f1031-sliding-named-interface -f os=windows-latest -f shards=8`. Nothing else changes: no check row, limit,
 mutation or the decision rule.
+
+## Amendment 2 (2026-12-16): the format miss of step 0 and its corrected run
+
+Written after the first two commands of step 0 ran once at 292ae235f (the code and the test file) and before the
+correction and its run. Step 0 at 292ae235f: `cargo check -p rcfd-api --tests` exit 0, no warning;
+`python scripts/fmt_check.py rcfd-api` exit 1, four layout differences of rustfmt (the order of the `use` of
+`MeshTopology` and the line breaks of one `for` header in `sliding.rs`; the line breaks of two expressions in the test
+file). The miss stays a miss of the run at 292ae235f. The correction is the layout rustfmt prints, in those two files,
+and nothing else; the corrected run is the same format command, once, at the commit of the correction, then clippy once
+(not yet run). The full gate runs the format check before its tests, so without the correction the registered run could
+not test this work. No check row, limit, mutation or the decision rule is changed.
