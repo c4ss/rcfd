@@ -87,7 +87,7 @@ fn d1_tree() -> Group {
                 data(Dtype::ieee(8, false), vec![v.len() as u64], f64s(&v))
             }
             1 => {
-                let v: Vec<u8> = (0..=k as i32).flat_map(|i| (i * i - 9).to_le_bytes()).collect();
+                let v: Vec<u8> = (0..=k).flat_map(|i| (i * i - 9).to_le_bytes()).collect();
                 data(Dtype::int(4, true, false), vec![k as u64 + 1], v)
             }
             _ => data(
@@ -432,6 +432,7 @@ fn refused(r: rcfd_core::Result<Vec<String>>, sec: &str) -> bool {
 }
 
 #[test]
+#[ignore = "ADR 1213 Amendment 1: set-up defect (the record index assumed 12 links, D1 has 11); kept as a record, corrected by c4b"]
 fn c4_name_hashes_are_checked() {
     let (base, rep) = d1(0);
     let mut out = Vec::new();
@@ -462,6 +463,44 @@ fn c4_name_hashes_are_checked() {
     let n = out.iter().filter(|&&x| x).count();
     let ok = n == 3;
     println!("C4: {out:?}; {n} of 3 refused naming III.A.2: {}", row(ok));
+    assert!(ok);
+}
+
+/// Row C4b of ADR 1213 Amendment 1: C4's three cases, the first on the last record of the name index as D1's tree
+/// gives it.
+#[test]
+fn c4b_name_hashes_are_checked_corrected() {
+    let (base, rep) = d1(0);
+    let links = d1_tree().children.len();
+    let attrs = d1_tree().attrs.len();
+    let mut out = Vec::new();
+    let leaf = rep.tree("/:links:name").leaves[0];
+    let mut b = base.clone();
+    bump(&mut b, leaf.0 + 6 + 11 * (links - 1));
+    resum(&mut b, leaf);
+    out.push(refused(
+        File::from_bytes(b).and_then(|f| f.root()?.children()),
+        "III.A.2",
+    ));
+    let leaf = rep.tree("/:attrs:name").leaves[0];
+    let mut b = base.clone();
+    bump(&mut b, leaf.0 + 6 + 17 * (attrs - 1) + 13);
+    resum(&mut b, leaf);
+    out.push(refused(
+        File::from_bytes(b).and_then(|f| f.root()?.attribute_names()),
+        "III.A.2",
+    ));
+    let (b, _) = d1(1);
+    out.push(refused(
+        File::from_bytes(b).and_then(|f| f.root()?.children()),
+        "III.A.2",
+    ));
+    let n = out.iter().filter(|&&x| x).count();
+    let ok = n == 3;
+    println!(
+        "C4b: {links} links, {attrs} attributes; {out:?}; {n} of 3 refused naming III.A.2: {}",
+        row(ok)
+    );
     assert!(ok);
 }
 
@@ -603,9 +642,14 @@ fn patched(full: &[u8], n: usize, so: usize) -> Vec<u8> {
     b
 }
 
+/// A fixture of N1: name, bytes, size of offsets, the paths of the full walk (None: the light walk).
+type Truncated<'a> = (&'a str, Vec<u8>, usize, Option<&'a [&'a str]>);
+/// A fixture of N2: name, bytes, the builder's report, the paths of the full walk.
+type Corrupted<'a> = (&'a str, &'a Vec<u8>, &'a Report, Option<&'a [&'a str]>);
+
 #[test]
 fn n1_every_truncation_is_an_error_without_a_panic() {
-    let files: [(&str, Vec<u8>, usize, Option<&[&str]>); 3] = [
+    let files: [Truncated; 3] = [
         ("D1", d1(0).0, 8, Some(&["/d00"])),
         ("D2", d2().0, 8, None),
         ("D3", d3().0, 2, Some(&["/"])),
@@ -642,7 +686,7 @@ fn n2_every_corrupted_byte_is_handled() {
     let (b1, r1) = d1(0);
     let (b2, r2) = d2();
     let (b3, r3) = d3();
-    let files: [(&str, &Vec<u8>, &Report, Option<&[&str]>); 3] = [
+    let files: [Corrupted; 3] = [
         ("D1", &b1, &r1, Some(&["/d00"])),
         ("D2", &b2, &r2, None),
         ("D3", &b3, &r3, Some(&["/"])),
