@@ -242,3 +242,67 @@ counts). The defect is in the set-up of the row, not in a limit.
 gives `passed` 5992, `failed` 0, `ignored` 1742, no failure in its attribution, and `gate_ledger.build` of it with the run's
 `gh run view` record and the ledger rows at B gives the result green; run once by the scratch script S/r0b.py. By the
 registered decision rule the part is partial if R0 as registered missed, whatever R0' gives.
+
+## Addendum 1: results (2026-12-16)
+
+Written after the runs; nothing above is changed. Written by Claude Opus 5.5 (`claude-opus-5-5`). Commits: bc80a786d (this
+registration, alone), dcbc6b481 (`scripts/gate_ledger.py`, `scripts/test_gate_ledger.py`), 37eb9a98e (amendment 1),
+018891801 (the committed patch), 1d41d7b80 (the backfill, the ledger alone), then this addendum with the proposal.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| T1 to T8 | pass | `python scripts/test_gate_ledger.py -v` at dcbc6b481: 8 tests, OK (ResourceWarnings of unclosed files only) | met |
+| R0 | the counts 5992/0/1742 and green | `run 45053625700: in the ledger`, 0 lines: no counts (D6 skips a commit with a line naming no run) | **missed** |
+| R0' (amendment 1) | equal | `passed 5992 failed 0 ignored 1742 attribution failures 0 green True` | met (does not count towards done) |
+| R1 | 24 lines, createdAt order, 8 green, 16 red, none lost, appends only | `gate_ledger: 24 lines; lost: none`; 45005965135 to 46248518280 green (8), 46403583992 to 49802544622 red (16); `git diff`: 24 insertions, 0 deletions | met |
+| R2 | `33fbf2c9d3=sa_beam_opt_ins_default_f672_bits::b_m_the_record_of_main` in the line of 46713851695 | present, among 13 entries for that test (13 merges between the two gates touched rcfd-fem, left out at least one binary and did not run this one) | met |
+| R3 | `9d28cde34d=feature_registry_f1112::...` or `...f1113::...` in the line of 47634447379 | both present (with 1601d0217d, d3461983c6 and 208b46878e for the same tests) | met |
+| R4 | 0 lines, ledger byte-identical | `gate_ledger: 0 lines; lost: none` without and with `--write`; `git status --short` empty | met |
+| R5 | N = 22, K = 17 | `220 merge lines, 22 red gate lines`; `escaped defects: 20 (a commit and a test), brought in by 17 commits; ... stated by 17 of 22 red gate lines` | met |
+| L1 | 24 existing `scripts/test_*.py` exit 0 | 24 of 24 exit 0 at dcbc6b481 (two report `skipped=2`: their end-to-end tests need `GATE_TEST_E2E=1`) | met |
+| L2, L3, P | as registered | run at the head after this commit; in the report to the lead | see the report |
+
+Mutations, each once on a `git archive` copy of dcbc6b481 (S/mutations.log):
+
+| Id | Caught by |
+|---|---|
+| M1 | `test_e3_not_attributable_and_not_new` (as registered) |
+| M2 | **not caught**: no fixture merge has a left-out count above 0 and also ran the failing binary, so ignoring `cmds=` changes no result |
+| M3 | `test_i1_twice_adds_nothing` |
+| M4 | `test_e4_the_previous_gate_is_the_nearest_ancestor` |
+| M5 | `test_e2_joint_and_attribution` and `test_e1_a_merge_that_left_it_out` |
+| M6 | `test_e3_not_attributable_and_not_new` |
+| M7 | `test_l1_the_line_is_the_one_push_main_writes` |
+
+M1 is committed as `scripts/test_gate_ledger.mutation.patch`; `git apply --check` exit 0 at 018891801.
+
+**Deviations.** Before the registered run of T1 to T8, a reading of the test file found three defects in it (two cases
+of T3 shared a run number; T5's gate line at the head named no run, so D6 would skip the case; an unclosed file), fixed
+before the first run. The patch was made in the worktree with a temporary file one folder above it, moved into
+`scripts/` at once.
+
+**What the backfill shows.** Of the 16 red lines, 2 set escapes against merges, 14 write `escaped=none`; 10 entries are in
+`unattributed=` (5 passed on re-run; 3 with no commit between the two gates; 1 with no commit between them that touches
+its crate; `rcfd_workspace::view::pictures::tests::u2_f1006_a_mesh_picture_is_drawn`, a unit test, with 15 commits that
+touch its crate and none that left it out, since push_main never cuts `--lib`). Where
+many merges left a binary out (the window of 2026-12-01 has 35 merge lines, 29 with a left-out count), the inference
+names each that touched the crate itself: 13 for one test. The count of escaped defects in the weekly report (20) is
+therefore an upper bound until the merge lines name their left-out binaries (ADR 1135).
+
+**Not run.** A full gate run on GitHub (registered as not needed); cargo fmt, clippy, `--lib`, `baseline_hashes` and
+`docs_site` (no crate touched; no cargo build or test on this machine for this work).
+
+**Size (actual).** partial; 0; 0; 3; 170000.
+
+**Decision by the registered rule: partial.** R0 missed as registered (its set-up, corrected by amendment 1) and M2 was
+not caught. Every other check was met.
+
+## For the lead: roadmap entries
+
+> F-1187 stays partial.
+
+> ADR 1136, 2026-12-16, partial: scripts/gate_ledger.py writes a finished gate run's line as push_main --gate-line does, with escaped= set against the merges between two gates that left the failing binary out; 24 gate lines since 2026-11-22 backfilled (none lost), naming 33fbf2c9d and 9d28cde34 for the failures the next gate showed; R0 missed as registered (set-up, amendment 1) and mutation M2 was not caught.
+
+> Gap: Missing: ADR 1135's part (the merge line names its left-out binaries, their run, the refusal, the replay). A scheduled gate's line is written only when the lead runs scripts/gate_ledger.py (ADR 1136 Q1). Until merge lines name the binaries left out, escapes are inferred from the count and cmds= and name every merge that touched the crate (13 for one test on 2026-12-01). Not shown: a merge that left a binary out yet ran the failing one (mutation M2 not caught).
+
+The same entries are in `docs/roadmap/proposals/1136-F-1187.json`. No follow-up item is proposed.
