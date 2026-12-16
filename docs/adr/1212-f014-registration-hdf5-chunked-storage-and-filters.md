@@ -323,3 +323,73 @@ B-tree indexes) with the deflate, shuffle and Fletcher-32 filters; unallocated c
    specification read here. Allow a further public source that describes them, such as a paper the structure follows,
    read and cited under rule 4 (a); or keep them refused until part D's independent file shows one (b)?
    Recommended: (b) now and (a) if part D's file holds such an index.
+
+## Addendum 1 (2026-12-16): local results, before the registered run
+
+Nothing above is changed. Code commit 88eec15c5 (`chunk.rs`, the dependency line, the builder `hdf5_support/chunked.rs`
+and `hdf5_chunked_f014.rs`); dbbee3dba, the committed MB3 patch; then the proposal file and this addendum. Before the
+first run of any check, a review of the reader added two guards in `chunk.rs` (the implicit index's whole chunk array is
+looked up in the file before it is walked; the edge test of a chunk offset uses a saturating sum), and clippy's three
+lints in `chunk.rs` and two in the builder were fixed. No limit, test or fixture was changed after a run; each check
+below ran once at 88eec15c5. Logs are in S (`run-tests-88eec15c5.log`, `L1-88eec15c5.log`, `deny-88eec15c5.log`,
+`deny-base-162f28930.log`, `mutations.log`).
+
+| Row | Limit | Measured | Result |
+|---|---|---|---|
+| B1 | 2 of 2 data sets equal; the B-tree of `a` has a level-1 node | 2 of 2; levels [0, 0, 0, 1] | met |
+| B2 | 5 of 5 equal; FAHD, EAHD, BTHD found; depth 2 | 5 of 5; found; depth 2 | met |
+| B3 | 6 of 6 equal | 6 of 6 | met |
+| B4 | 1 of 1 equal, its chunk deflated by the hand-written stream | 1 of 1; 1 stream | met |
+| B6 | 10 of 10 refused at read with the named words, the file and object opened | 10 of 10 | met |
+| N3 | facts hold; 0 panics and 0 reads without error over the plain and the end-of-file prefixes | K0 3112 bytes, root header at 1040, chunks 2672 to 3107; K2 3680 bytes, root header at 48, chunks 2640 to 3676; 6792 + 6792 prefixes, 0 panics, 0 reads without error | met |
+| N4 | 0 panics; every inversion in a checksummed block or Fletcher-32 chunk an error | 6792 files, 0 panics; 2881 such inversions, 0 not an error | met |
+| S3 | 0 differences | 44 structures and streams, 0 differences | met |
+| U1 | 0 files outside the owned list; one line each in `Cargo.toml` and `Cargo.lock` | 8 files, all owned; +1 and +1 | met |
+| D1 | no finding that names `miniz_oxide` or `rcfd-io` | missed: `advisories FAILED`, 3 errors and 11 warnings; the duplicate warning for `miniz_oxide` (0.8.9 through `png`, 0.9.1 through `flate2`) now also lists `rcfd-io` under 0.9.1, and the three `serde_json` advisories (RUSTSEC-2026-0649, -0650, -0659) list `rcfd-io` in their trees | missed |
+| L1 | exit 0 each | fmt 0; clippy 0; `--lib` 40 passed, exit 0; the test file 8 passed, exit 0 | met |
+| G1 | the registered run | not yet run; Addendum 2 | pending |
+
+D1 is a miss by the words registered. For the record, not to change it: the same `cargo deny check` on B's manifest and
+lock (`deny-base-162f28930.log`) gives the same 3 errors, the same 11 warnings and the same advisory ids; the duplicate
+`miniz_oxide` warning is there at B, because 0.9.1 was already in the lock. What this work adds is one more line in that
+warning, `rcfd-io` as a user of 0.9.1. No new crate, licence or advisory. The registered limit was worded too widely
+for a graph where `rcfd-io` already sits under `serde_json`; that is this registration's fault, not a finding.
+
+Mutations, each on a scratch copy of 88eec15c5 in S, run once against the test named:
+
+| Id | Caught by | How it failed |
+|---|---|---|
+| MB1 | `b1_layout_versions_1_to_3_with_the_version_1_btree` | `a`: a chunk reported unallocated |
+| MB2 | `b1_layout_versions_1_to_3_with_the_version_1_btree` | a slice out of range in `copy` (a panic, the test failed) |
+| MB3 | `b3_filters_deflate_shuffle_fletcher32` | `c` and `fixed_z` different |
+| MB4 | `b3_filters_deflate_shuffle_fletcher32` | `c`: the masked chunk's bytes read as a zlib stream and refused |
+| MB5 | `n3_truncation_with_the_root_header_written_early` | 4102 panics among the end-of-file prefixes |
+| MB6 | `b6_refusals_at_the_point_they_happen` | R1 and R2 refused for an unallocated chunk, not for the filter: 8 of 10 |
+| MB7 | `n4_corruption_with_the_root_header_written_early` | 88 inversions not an error |
+| MB8 | `b2_layout_version_4_every_index` | `fixed` different |
+| MB9 | `b2_layout_version_4_every_index` | `bt2`: a node's checksum read at the wrong place |
+| MB10 | `n4_corruption_with_the_root_header_written_early` | 217 inversions not an error |
+| MB11 | `b3_filters_deflate_shuffle_fletcher32` | `fixed_edge`: the unfiltered edge chunk's Fletcher-32 refused |
+
+11 of 11 caught. MB10 as written leaves the extensible array index block's check in place: R5 finds that block's
+checksum by scanning for the slot whose lookup3 matches, so the check cannot be removed there without also breaking the
+read. The headers, the fixed array data block and the version 2 B-tree nodes are not verified under MB10.
+
+Clauses: b1, b2, b3, b6 to b9 and b11 to b14 met by the rows above; b4 met except the paged fixed array and b5 met for
+the index block only (narrowed before any code, refused with VII.C and VII.D); b10 blocked (refused, question 1); b15
+run and its row missed. Not run here: G1 (Addendum 2), `baseline_hashes` (no shared solver file touched). No shared
+file or public signature changed: `chunk::read` keeps the signature `mod.rs` calls.
+
+Verdict so far by the decision rule: **partial** (b10 blocked, b4 and b5 narrowed, D1 missed), whatever G1 gives.
+Questions 1 and 2 stand as stated above, with the same recommendations.
+
+For the lead, roadmap entries (also `docs/roadmap/proposals/1212-F-014.json`, checked with
+`python scripts/roadmap_proposals.py check --start 1209`):
+
+> F-014 stays partial. Note: "ADR 1212, 2026-12-16, partial (part B of ADR 1210): the HDF5 reader reads chunked data
+> sets (layouts 1 to 4; the version 1 B-tree, single chunk, implicit, unpaged fixed array, extensible array in its index
+> block and version 2 B-tree indexes) with deflate, shuffle and Fletcher-32, from 14 byte-built data sets read back
+> exactly; 10 refusals at read; no panic on 6792 truncations and 6792 corruptions."
+
+> New item F-1209, "The HDF5 reader gives the fill value of an unallocated chunk", depends on F-014; its acceptance is in
+> the proposal file (question 1, option a).
