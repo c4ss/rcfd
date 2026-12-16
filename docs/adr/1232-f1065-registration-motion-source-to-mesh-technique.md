@@ -233,3 +233,23 @@ given the kind "negative control", which is not one of the four of rule 14. Thei
 The process report also names that this registration cites no brief file: the lead's brief for F-1065 was given in the
 prompt and no file `docs/adr/briefs/f1065-*.md` exists on the base. That is left to the lead (rule 9: briefs are written on
 main).
+
+## Amendment 2 (2026-12-16): A2 measured on the rotor cells off the interface
+
+Written after the first run of the checks and before any corrected run. The first run of A2 on the annulus measured
+`9.057e-5` m against `1e-12` m (A1, M1, M2, R1, B1, B2, B0c, D1 to D6 met at that run; the numbers go in the results).
+Diagnosis, from the construction and not from a search: every rotor cell next to the interface has its outer face replaced
+by the interface pieces of the joined mesh at the step's angle (`SlidingInterface::mesh_at`), and those pieces change with
+the angle. The cell centre is the volume-weighted centre of the cell's face pyramids, so it is not a rigid rotation of the
+initial centre for those cells. The defect is in the set-up of A2 (its set of cells), not in the angle turned. This is
+rule 2's case of a defective set-up.
+
+- **A2b.** The same measure and limit (`<= 1e-12` m, tolerances row 2) on the rotor cells that own or neighbour no
+  interface face of the step's joined mesh (the faces of `SlidingJoin::interface_faces`). Their faces are the rotor
+  block's faces turned rigidly. Estimate `1e-15`, margin 1000, code verification.
+- The test of the first A2 stays as the ignored record `a2_annulus_all_rotor_cells_known_miss`, with its limit, and the
+  committed test asserts A2b.
+
+| Id | Kind |
+| --- | --- |
+| A2b | code verification |
