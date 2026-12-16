@@ -290,3 +290,30 @@ registered. The mutations M1, M2 and M3 are run against `c1b_files_modes_on_the_
 
 **Decision.** By the registered rule (done only "with no amendment"), this amendment makes the outcome **partial**,
 whatever the registered run gives.
+
+## Amendment 2 (2026-12-16): the eigensolver's residual test of the corrected set-ups, and four shards
+
+**What was run.** The tests of amendment 1, not yet committed, were run once locally (log `local_run2.log` in the scratch
+folder). `c1b_files_modes_on_the_wall` and `c6b_tet10_faces_refused` failed before their checks, both in the eigensolver:
+`coriolis_whirl.toml` "subspace iteration did not converge in 200 iterations (tolerance 1e-10)", residuals `1.90e-10`,
+`1.38e-10`, `1.52e-10`; `tet10_flat.toml` the same, residuals `4.85e-10`, `1.14e-10`. Every other test passed with the
+numbers of amendment 1's run.
+
+**Diagnosis, correcting amendment 1.** Defect B was not the square section: the flat section fails the same way. Both
+failures are the default residual test of the case files (`relative` at `1e-10`), which these two models reach only to a
+few `1e-10`; the strip of C2 to C4 uses the backward test (ADR 0473's options) and the existing case
+`crates/rcfd-api/tests/solid_cases_si/prestressed_beam_tension.toml` sets `residual_test = "backward"` for the same
+reason. Defect A's diagnosis (the clamped box's modes are barely coupled) stands; its correction needs the backward test too.
+
+**Corrected set-ups.** New files `coriolis_whirl_backward.toml` and `tet10_flat_backward.toml`: those of amendment 1 with
+`residual_test = "backward"` in `[rotating]` and in `[analysis]`. The tests of amendment 1 stay as ignored records
+(`c1b_files_modes_on_the_wall_known_miss`, `c6b_tet10_faces_refused_known_miss`, the reason naming this amendment); the
+corrected tests are `c1c_files_modes_on_the_wall` and `c6c_tet10_faces_refused`, rows and limits as registered. M1, M2
+and M3 run against `c1c_files_modes_on_the_wall`, M5 against `c6c_tet10_faces_refused`; the committed patch names
+`c1c_files_modes_on_the_wall`.
+
+**Shards.** The lead withdrew the change to eight shards on the maintainer's later word of 2026-12-16 ("keep four shards
+for the pending runs"). The registered run of row G is dispatched with `-f os=windows-latest -f shards=4`, as the brief
+says; nothing else of row G changes.
+
+**Decision.** Partial, as amendment 1 already records.
