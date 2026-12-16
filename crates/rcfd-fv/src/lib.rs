@@ -30,6 +30,7 @@ pub mod immersed_motion;
 pub mod immersed_start;
 pub mod lorentz;
 pub mod lumped;
+pub mod motion_mesh;
 pub mod masstransfer;
 pub mod mixing_plane;
 pub mod mixture;

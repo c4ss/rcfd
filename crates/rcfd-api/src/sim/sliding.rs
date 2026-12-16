@@ -18,11 +18,9 @@ use super::{diag, get_f, get_s, get_v, Engine, Simulation};
 use crate::case::{Case, Diagnostic};
 use rcfd_core::settings::Schema;
 use rcfd_core::units::Dimension;
+use rcfd_fv::motion_mesh::{step_explicit, Prescribed, SlidingJoin, SlidingPair};
 use rcfd_fv::pimple::{PimpleSolver, StepInfo};
-use rcfd_fv::sliding::{rotor_wall_conditions, sliding_step};
-use rcfd_fv::sliding_periodic::{
-    periodic_rotor_wall_conditions, periodic_sliding_step, periodic_sliding_step_coupled, planar_slider_wall_conditions,
-};
+use rcfd_fv::sliding_periodic::{periodic_sliding_step, planar_slider_wall_conditions};
 use rcfd_fv::FvGeometry;
 use rcfd_mesh::mesh::MeshTopology;
 use rcfd_mesh::non_conformal::{interface_non_orthogonality, CYLINDRICAL_INTERFACE_MAX_NON_ORTHOGONALITY_DEG};
@@ -403,14 +401,19 @@ enum Pair {
     },
 }
 
-/// The sliding loop of a case (D3): the pair, the current joined mesh and the walls of the rotor.
-pub(crate) struct SlidingRun {
-    pair: Pair,
-    omega: f64,
-    wall_omega: f64,
-    walls: Vec<String>,
-    /// The sector step is coupled at node coincidences (F-730, ADR 0654 S1).
-    coupled: bool,
+/// The sliding loop of a case (D3).
+pub(crate) enum SlidingRun {
+    /// The annulus and the sector: the join of the interface of F-1065 (ADR 1232) turned by the constant-speed source of
+    /// `angular_velocity` (the sector step coupled at node coincidences with F-730's key, ADR 0654 S1).
+    Turning { join: SlidingJoin, source: Prescribed },
+    /// The planar slider (F-729, ADR 1035): its pair, the current joined mesh, the slide and wall speeds and the walls.
+    Planar {
+        iface: PeriodicSlidingInterface,
+        cur: PeriodicSlidingMesh,
+        speed: f64,
+        wall_speed: f64,
+        walls: Vec<String>,
+    },
 }
 
 /// `m` with the cell zone `rotor` of the generator (D2).
@@ -701,12 +704,33 @@ pub(crate) fn new_sliding(case: &Case) -> Result<Simulation, Vec<Diagnostic>> {
         omega
     };
     let coupled = sector && super::get_b(case, &format!("{COINCIDENCES}.coupled"));
-    sim.sliding = Some(SlidingRun {
-        pair,
-        omega,
-        wall_omega,
-        walls,
-        coupled,
+    // F-1065, ADR 1232: the constant speed about the pair's axis (a named pair's entry, else +z through the origin)
+    let (origin, axis) = match &named {
+        Some(n) => {
+            let p = |f: &str| format!("{}.{n}.{f}", crate::mesh_interfaces::TABLE);
+            (
+                get_v(case, &p("origin"), [0.0; 3]),
+                get_v(case, &p("axis"), [0.0, 0.0, 1.0]),
+            )
+        }
+        None => ([0.0; 3], [0.0, 0.0, 1.0]),
+    };
+    let at_rest = get_s(case, "mesh.sliding.rotor_walls") == "rest";
+    let (rho, nu) = (get_f(case, "physics.rho"), get_f(case, "physics.nu"));
+    let turning = |pair| SlidingRun::Turning {
+        join: SlidingJoin::new(pair, walls.clone(), at_rest, rho, nu),
+        source: Prescribed::constant_speed(origin, axis, omega),
+    };
+    sim.sliding = Some(match pair {
+        Pair::Annulus { iface, cur } => turning(SlidingPair::Annulus { iface, cur }),
+        Pair::Sector { iface, cur } => turning(SlidingPair::Sector { iface, cur, coupled }),
+        Pair::Planar { iface, cur } => SlidingRun::Planar {
+            iface,
+            cur,
+            speed: omega,
+            wall_speed: wall_omega,
+            walls,
+        },
     });
     Ok(sim)
 }
@@ -726,120 +750,36 @@ pub(crate) struct SlidingRecord {
 }
 
 impl SlidingRun {
-    /// One step of ADR 0216's loop SL on the solver `s` (D3, D4): the joined mesh at the rotor angle of the end of the step,
-    /// the step data, the wall conditions of the rotor, `step_sliding`.
+    /// One step of the loop (D3): for the annulus and the sector the explicit step of the interface of F-1065 (ADR 1232),
+    /// the joined mesh at the source's angle of the end of the step, the step data, the wall conditions of the rotor and
+    /// `step_sliding` or `step_sliding_periodic`; for the planar slider its own loop.
     pub(crate) fn step(&mut self, s: &mut PimpleSolver, dt: f64) -> Result<(StepInfo, SlidingRecord), String> {
-        let (iface, cur) = match &mut self.pair {
-            Pair::Annulus { iface, cur } => (&*iface, cur),
-            Pair::Sector { iface, cur } => {
-                return Self::step_sector(
-                    iface,
-                    cur,
-                    (self.omega, self.wall_omega),
-                    &self.walls,
-                    self.coupled,
-                    s,
-                    dt,
-                )
-            }
-            Pair::Planar { iface, cur } => {
-                return Self::step_planar(iface, cur, (self.omega, self.wall_omega), &self.walls, s, dt)
-            }
+        let (join, source) = match self {
+            SlidingRun::Turning { join, source } => (join, source),
+            SlidingRun::Planar {
+                iface,
+                cur,
+                speed,
+                wall_speed,
+                walls,
+            } => return Self::step_planar(iface, cur, (*speed, *wall_speed), walls, s, dt),
         };
-        let theta = self.omega * (s.time + dt);
-        let new = iface.mesh_at(theta).map_err(|e| e.to_string())?;
-        let new = with_zone(new)?;
-        let q = interface_non_orthogonality(
-            &new.mesh,
-            &new.report.interface_faces,
-            CYLINDRICAL_INTERFACE_MAX_NON_ORTHOGONALITY_DEG,
-        )
-        .map_err(|e| e.to_string())?;
-        if q.exceeds {
-            return Err(format!(
-                "[mesh.sliding] at the rotor angle {theta} rad: {}",
-                q.message()
-            ));
-        }
-        let st = sliding_step(&s.geom, cur, &new, &s.phi, &s.u.values, dt)?;
-        let gcl = st.gcl_residual;
-        let g = s.geom.clone();
-        let dpdn = if self.walls.is_empty() {
-            Vec::new()
-        } else {
-            rotor_wall_conditions(&mut s.u, &st, &g, &new, &self.walls, self.wall_omega, dt)?
+        let info = step_explicit(source, join, s, dt)?;
+        let rec = *join.record().ok_or("[mesh.sliding]: no step was built")?;
+        let direct: f64 = join.interface_faces().iter().map(|&f| s.phi[f]).sum();
+        let interface_flux = match join.wrap_pairs() {
+            None => direct,
+            Some(w) => direct + w.iter().map(|&(a, _)| s.phi[a]).sum::<f64>(),
         };
-        let info = s.step_sliding(dt, st, dpdn)?;
-        *cur = new;
-        let interface_flux = cur.report.interface_faces.iter().map(|&f| s.phi[f]).sum();
         Ok((
             info,
             SlidingRecord {
-                angle: theta,
+                angle: rec.angle,
                 interface_flux,
-                gcl,
-                non_orthogonality: q.worst_deg,
-                image: None,
-                flux_residual: None,
-                planar: false,
-            },
-        ))
-    }
-
-    /// One step of ADR 0634's turned loop on the sector pair (ADR 0646 P1, P2): the joined mesh at the turned angle of the
-    /// end of the step (any number of pitches, `mesh_turned`), the step data (re-imaging the rotor when the image changes),
-    /// the wall conditions of the rotor in its image, `step_sliding_periodic`. With `coupled` the step data are those of
-    /// `periodic_sliding_step_coupled` (ADR 0654 S1).
-    fn step_sector(
-        iface: &PeriodicSlidingInterface,
-        cur: &mut PeriodicSlidingMesh,
-        (omega, wall_omega): (f64, f64),
-        walls: &[String],
-        coupled: bool,
-        s: &mut PimpleSolver,
-        dt: f64,
-    ) -> Result<(StepInfo, SlidingRecord), String> {
-        let turned = omega * (s.time + dt);
-        let new = iface.mesh_turned(turned).map_err(|e| e.to_string())?;
-        let new = with_zone_sector(new)?;
-        let q = interface_non_orthogonality(
-            &new.mesh,
-            &new.report.join.interface_faces,
-            CYLINDRICAL_INTERFACE_MAX_NON_ORTHOGONALITY_DEG,
-        )
-        .map_err(|e| e.to_string())?;
-        if q.exceeds {
-            return Err(format!(
-                "[mesh.sliding] at the turned angle {turned} rad: {}",
-                q.message()
-            ));
-        }
-        let st = if coupled {
-            periodic_sliding_step_coupled(&s.geom, cur, &new, &s.phi, &s.u.values, dt)?
-        } else {
-            periodic_sliding_step(&s.geom, cur, &new, &s.phi, &s.u.values, dt)?
-        };
-        let gcl = st.gcl_residual;
-        let flux_residual = coupled.then_some(st.flux_residual);
-        let g = s.geom.clone();
-        let dpdn = if walls.is_empty() {
-            Vec::new()
-        } else {
-            periodic_rotor_wall_conditions(&mut s.u, &st, &g, &new, walls, wall_omega, dt)?
-        };
-        let info = s.step_sliding_periodic(dt, st, dpdn)?;
-        *cur = new;
-        let direct: f64 = cur.report.join.interface_faces.iter().map(|&f| s.phi[f]).sum();
-        let wrap: f64 = cur.report.wrap_pairs.iter().map(|&(a, _)| s.phi[a]).sum();
-        Ok((
-            info,
-            SlidingRecord {
-                angle: turned,
-                interface_flux: direct + wrap,
-                gcl,
-                non_orthogonality: q.worst_deg,
-                image: Some(cur.image),
-                flux_residual,
+                gcl: rec.gcl,
+                non_orthogonality: rec.non_orthogonality,
+                image: join.image(),
+                flux_residual: rec.flux_residual,
                 planar: false,
             },
         ))
@@ -889,19 +829,17 @@ impl SlidingRun {
 
     /// Interface faces of the current joined mesh (the direct faces of a sector).
     pub(crate) fn interface_faces(&self) -> &[usize] {
-        match &self.pair {
-            Pair::Annulus { cur, .. } => &cur.report.interface_faces,
-            Pair::Sector { cur, .. } => &cur.report.join.interface_faces,
-            Pair::Planar { cur, .. } => &cur.report.join.interface_faces,
+        match self {
+            SlidingRun::Turning { join, .. } => join.interface_faces(),
+            SlidingRun::Planar { cur, .. } => &cur.report.join.interface_faces,
         }
     }
 
     /// The wrap pairs of the current joined mesh of a sector (ADR 0646 P1); `None` for the full annulus.
     pub(crate) fn wrap_pairs(&self) -> Option<&[(usize, usize)]> {
-        match &self.pair {
-            Pair::Annulus { .. } => None,
-            Pair::Sector { cur, .. } => Some(&cur.report.wrap_pairs),
-            Pair::Planar { cur, .. } => Some(&cur.report.wrap_pairs),
+        match self {
+            SlidingRun::Turning { join, .. } => join.wrap_pairs(),
+            SlidingRun::Planar { cur, .. } => Some(&cur.report.wrap_pairs),
         }
     }
 }
