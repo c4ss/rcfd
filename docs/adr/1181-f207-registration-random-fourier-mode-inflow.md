@@ -196,3 +196,41 @@ channel-LES and decaying-turbulence clauses are met (parts P2, P3).
   adapter). Taken on the maintainer's standing instruction of 2026-11-11 (take the recommendation): the brief lists a
   mean velocity among the inputs, but the method needs none, and the output the brief names is the fluctuation.
 - A `Bc` adapter, `PimpleSolver` wiring and case-tree keys (P3 and a follow-up item, ADR 1180).
+
+## Addendum 1: results of the local runs (2026-12-16)
+
+Written after the local runs and before the registered run G; nothing above is changed. Written by Claude Opus 5.5
+(`claude-opus-5-5`). Commits: 44e6e217b (this registration, alone), e65f47e5a (the module, the `pub mod` line, the test
+and the reference-data part), b14a03b7e (the committed mutation M2), then this addendum with the proposal. Runs in
+release, one at a time, `CARGO_BUILD_JOBS=2`, target folder under S: `cargo check -p rcfd-turb --tests` (clean); one run of
+the new test file at e65f47e5a (`S/local_run.log`, 7 passed, 26.2 s with 4 test threads); `--lib`, fmt and clippy.
+
+### Checks (local run at e65f47e5a; the registered run is G)
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| T1 | uu 0.35579, vv 0.039048, ww 0.084930, uv 0.11787, uw 0.17383, vw 0.057587 | errors uu 0.009457, vv 0.001081, ww 0.000902, uv 0.003706, uw 0.002523, vw 0.000021 (S: 4.918757, 0.537719, 1.170998, -0.726786, -0.002523, -0.000021) | yes |
+| T2 | 0.16306 each | errors uu 0.004334, vv 0.010239, ww 0.001731, uv 0.003572, uw 0.002367, vw 0.001242 | yes |
+| T3 | relative 0.073472 for q = 1 to 15 | largest 0.012782 (q = 15); q = 1 +0.007361, q = 4 -0.012369, q = 14 +0.012513 | yes |
+| N1 | `abs(S_uv - R_uv) >= 0.11787` | S_uv -0.002582, error 0.720498 | yes |
+| N2 | bits differ; T1's limits | the first steps differ; errors uu 0.005571, vv 0.001297, ww 0.002368, uv 0.003988, uw 0.000308, vw 0.001415 | yes |
+| R1 | equal bits over 50 steps | equal | yes |
+| R2 | `Err` both | `Err` both | yes |
+| L2 (part) | `--lib`, fmt, clippy pass | `cargo test -p rcfd-turb --release --lib` 25 passed; `cargo fmt -p rcfd-turb --check` clean (after `cargo fmt` of the two new files before the code commit); `cargo clippy -p rcfd-turb --release --all-targets -- -D warnings` no warning | yes |
+
+### Mutations
+
+Each run once on `S/mut` (a `git archive` copy of e65f47e5a), by `S/mutate.py` (the replaced text found once), logs
+`S/mutate_M*.log`:
+
+| Id | Caught by | What failed |
+|---|---|---|
+| M1 | T2 | uu, vv, ww errors 0.747, 0.757, 0.751 (limit 0.163) |
+| M2 (committed) | T1 | uv error 0.507 (limit 0.118), vv 0.108 (limit 0.039) |
+| M3 | T3 | all 15 wavenumbers, -0.120 at q = 1 to +7.35 at q = 15 |
+| M4 | T3 | all 15, +0.226 at q = 1 to -0.901 at q = 15 |
+| M5 | T2 | ww error 0.565, uu 0.290, vv 0.284 |
+| M6 | T2 | uu, vv, ww errors 1.208, 1.215, 1.211 |
+
+Deviations: none. L1, the rest of L2 and P run at this addendum's commit, and G on it; their output is in the report and
+in addendum 2.

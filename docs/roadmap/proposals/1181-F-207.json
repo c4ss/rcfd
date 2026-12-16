@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1181",
+  "item": "F-207",
+  "base": "cfc9647a0bd359ef4c91e6459dbb186d4d274a51",
+  "status": "partial",
+  "note": "ADR 1181, 2026-12-16, partial (part P1 done by its rule if its gate run holds): rcfd_turb::synthetic_inflow generates seeded inflow fluctuations from 128 random Fourier modes per step (Davidson 2007, modified von Karman spectrum), Davidson's time filter and a Cholesky map onto a target stress tensor; over 1024 faces and 8000 steps the six stresses of a chan180 row (y+ 30) and of 2.25 I and the windowed longitudinal spectrum (15 wavenumbers) met limits of 4 derived sampling deviations, 6 of 6 mutations caught.",
+  "gap": "Met: the synthetic-inflow clause (ADR 1181, statistical test of Reynolds stresses and spectrum). Missing: channel LES recovering the log law within 5 percent after a developing length (part P3, ADR 1183) and decaying isotropic turbulence following the Comte-Bellot and Corrsin spectrum decay (part P2, ADR 1182). Not delivered: the subgrid and hybrid variants the title lists, and case-tree keys for the synthetic inflow."
+}
