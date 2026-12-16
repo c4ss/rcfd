@@ -270,3 +270,22 @@ Actual size: partial; 1 (the proposed diagnosis follow-up); 1; 1; about 150000.
 > gap: Missing: the synthetic-inflow clause (part P1, ADR 1181) and the channel log-law clause (part P3, ADR 1183); the decaying-turbulence clause missed its registered limits in ADR 1182 (spectrum 24 % against 20 % at one of ten points, resolved energy +14.9 % against 13 % at tU0/M 98), with no maintainer-set tolerance for a measured case; WALE, a 64^3 run and seed averaging not run.
 
 > follow-up: "Diagnose the ADR 1182 miss of decaying isotropic turbulence against Comte-Bellot and Corrsin", deps F-207; acceptance: Every limit not stated here is registered in the ADR before the run. With the tolerance row for a measured spectrum that the maintainer sets (ADR 1182 question 1), the shell spectra at tU0/M 98 and 171 of the ADR 1182 case at k <= 0.7 cm-1 are within that row in a registered run that separates the random-phase start transient, the seed (an ensemble of at least 4 seeds) and the 64^3 resolution as causes of the ADR 1182 miss.
+
+## Addendum 2: the gate run (2026-12-16)
+
+Written after the run was read; nothing above is changed. The registered run: full gate run 49894544216 on GitHub, on
+head ec20036de (`ec20036de5a0a2f9029b9e3124f00f693f4f58eb`), Windows, 4 shards, conclusion success (shards 1 to 4,
+`complete`: success). The shard artifacts `times.tsv`: 6955 tests ok, 0 failed, 1939 ignored (per shard 1735, 1738, 1741
+and 1741 run). This work's lines:
+
+- `f207_decaying_hit::c3_initial_shell_spectrum_is_the_42_data` ok, 0.40 s (shard 1)
+- `f207_decaying_hit::c4_initial_field_is_solenoidal` ok, 0.45 s (shard 3)
+- `f207_decaying_hit::f1_twenty_steps_with_and_without_the_model` ok, 15.64 s (shard 4)
+- `c1_shell_spectrum_follows_the_published_decay_known_miss`, `c2_resolved_energy_follows_the_published_decay_known_miss`
+  and `n1_without_the_model_energy_piles_up_at_high_wavenumbers`: ignored.
+
+The base run 49811001639 (0c0f3f895, success) failed no test; this run's failed set is empty, so it holds no test outside
+the base's. **G is met.** The branch `gate/f207-decaying-hit` was deleted from origin after the run was read.
+
+**Decision, by the registered rule: partial.** C1 and C2 missed in their registered run (addendum 1). Every other
+registered check (C3, C4, F1, N1, G, D, P) is met, and M1 to M4 are caught. The roadmap entries of addendum 1 stand.
