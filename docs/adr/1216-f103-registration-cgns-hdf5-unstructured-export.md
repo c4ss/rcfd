@@ -367,3 +367,14 @@ no command, no Studio inventory row.
    (b) as a follow-up item; it is ADR 1210's question 4.
 2. **The registry rows** `cgns` and `hdf5` (`registry.rs` lines 74 to 87, asserted `NotSupported` by the existing test
    `w27c_registry.rs` lines 25 to 31) are not changed here; ADR 1210's question 2 stands.
+
+## Amendment 1 (2026-12-16), written before any run of a check
+
+Written while the test was being written, before any test, check or mutation of this registration was run. Two
+corrections of the set-up's text; no limit's source or kind changes.
+
+1. **E2, the boundary sections of Y1.** Y1's six pyramids stand on the six faces of the cube, so its boundary is 6
+   quadrilaterals and no triangle: the written file has a QUAD_4 section and no TRI_3 section. E2's limit reads, for
+   the boundary sections: QUAD_4 (H1, Y1), TRI_3 (T1), TRI_3 and QUAD_4 (W1).
+2. **M1's patch `walls`** has 8 faces, not 9: the two prisms have 8 boundary faces, the tetrahedron's base covers one
+   of them and adds 3, so 10 boundary faces, 2 in `base` and 8 in `walls`. No limit names the number.
