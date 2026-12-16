@@ -320,8 +320,9 @@ where
         .collect())
 }
 
-/// The consistent load per unit angular acceleration of a rotation about `axis` through `origin` (ADR 1121 D3), `f_a = int
-/// N_a rho a x (x - p) dV` with `a` the unit axis, one entry per equation; solid elements by their mass rule, Shell4 and
+/// The consistent load per unit angular acceleration of a rotation about `axis` through `origin`, the Euler force of the
+/// frame that turns with it (ADR 1121 registration 2: the d'Alembert sign), `f_a = -int N_a rho a x (x - p) dV` with `a`
+/// the unit axis, one entry per equation; solid elements by their mass rule, Shell4 and
 /// Shell3 by the shell body rule (ADR 0435 D2). A zero or non-finite axis is refused (key `"axis"`).
 pub fn angular_acceleration_load_vector(model: &SolidModel, axis: Vec3, origin: Vec3) -> Result<Vec<f64>> {
     let len = norm(axis);
@@ -336,7 +337,7 @@ pub fn angular_acceleration_load_vector(model: &SolidModel, axis: Vec3, origin: 
     let mut f = vec![0.0; dofs.n_equations()];
     let mut density = None;
     let rho = densities(model, &mut density)?;
-    let tangential = |x: Vec3| cross(a, sub(x, origin));
+    let tangential = |x: Vec3| cross(sub(x, origin), a);
     let shell = |r: f64, _: &[f64], x: Vec3| -> Result<Vec3> {
         let t = tangential(x);
         Ok([r * t[0], r * t[1], r * t[2]])

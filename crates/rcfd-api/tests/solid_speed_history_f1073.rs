@@ -1,5 +1,5 @@
 //! F-1073 (ADR 1121): a speed history on the solid case's transient path, `[transient.speed_history]`. Checks A1, B1, C1,
-//! D1, E1 (with the negative controls N1 to N5), G2 and U2 of the registration, on the rod of ADR 1121 (Hex8, 20 x 1 x 1,
+//! D1, E1 (with the negative controls N1 to N5), G2 and U2 of the registration, and H1 of registration 2 (B1 with its sign), on the rod of ADR 1121 (Hex8, 20 x 1 x 1,
 //! from r0 = 0.5 to R = 1.5 on the x axis, clamped at the hub, turning about z through the origin).
 
 use rcfd_api::case::Diagnostic;
@@ -163,7 +163,8 @@ fn b1_root_moment_under_constant_alpha() {
     let mut ck = Checks::new();
     let alpha = 100.0;
     let line = (R.powi(3) - R0.powi(3)) / 3.0 - R0 * (R * R - R0 * R0) / 2.0;
-    let expected = -RHO * alpha * (AREA * line + (R - R0) * W.powi(4) / 12.0);
+    // B1' (ADR 1121 registration 2): the d'Alembert sign; D6's sign gave -4585.708333 N m (addendum 1).
+    let expected = RHO * alpha * (AREA * line + (R - R0) * W.powi(4) / 12.0);
     for (steps, run) in ramp_runs() {
         let model = &run.setup.model;
         let u = last_displacement(&run);
@@ -379,5 +380,26 @@ fn u2_case_files_without_the_key_keep_their_bits() {
         println!("U2 {name}: [{:#018x}, {:#018x}]", got[0], got[1]);
     }
     ck.holds("U2", equal == 4, &format!("{equal} of 4 digests equal f1142's R0"));
+    ck.finish();
+}
+
+/// H1 (ADR 1121 registration 2): under omega = 100 t the tip lags the hub, the mean u_y of the tip plane is negative.
+#[test]
+fn h1_tip_lags_the_hub() {
+    let mut ck = Checks::new();
+    let run = run_text(&rod(
+        100,
+        &format!("times = [0.0, 3.0]\nspeeds = [0.0, 300.0]\n{AXIS_LINE}"),
+    ));
+    let model = &run.setup.model;
+    let u = last_displacement(&run);
+    let dofs = model.dof_map();
+    let tip = model.mesh().node_set("xmax").unwrap();
+    let mean = tip.iter().map(|&n| u[dofs.equation(n, 1).unwrap()]).sum::<f64>() / tip.len() as f64;
+    ck.holds(
+        "H1",
+        mean < 0.0,
+        &format!("mean u_y of the tip plane {mean:.6e} (limit < 0)"),
+    );
     ck.finish();
 }

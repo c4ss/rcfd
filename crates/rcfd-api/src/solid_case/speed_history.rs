@@ -1,7 +1,8 @@
 //! F-1073 (ADR 1121): the speed history of `[transient]`, `[transient.speed_history]`, read from the raw file by its own
 //! reader outside the schema (D1, as `rotating.campbell`, ADR 0920 D1). `omega(t)` is the piecewise linear table, `alpha(t)`
 //! the slope of the segment that holds `t` (the last segment at the last time; D2). The run takes the centrifugal load per
-//! unit `omega^2` scaled by `omega(t_n)^2` and the angular-acceleration load per unit `alpha` scaled by `alpha(t_n)` at the
+//! unit `omega^2` scaled by `omega(t_n)^2` and the angular-acceleration load per unit `alpha` (the Euler force, `-rho a x (x -
+//! p)`, registration 2) scaled by `alpha(t_n)` at the
 //! step times (D3), and on opt-in the Coriolis matrix and the spin softening through
 //! [`rcfd_fem::transient::Integrator::with_rotation`] (D4). A case without the table takes the path it took before.
 
