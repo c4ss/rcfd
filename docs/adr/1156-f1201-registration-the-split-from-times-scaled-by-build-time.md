@@ -229,3 +229,27 @@ request does not change a done verdict if every earlier check stands and the add
 
 Note for the merge: f1186-gate-selection-input changes `main()` and `gate.yml`, and F-1190 changes the build and test
 steps of `gate.yml`; the lead merges this branch after the first and sends any conflict back.
+
+## Addendum 2: results of amendment 1 (2026-12-16)
+
+Commits after amendment 1 (39d8568b8): 3f994de1b (`parse_args` and `order_of` split out of `main()`, the test C5), then
+this addendum. Each check ran once, on 3f994de1b.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| C5 | scaled {20.0, 10.0}; unscaled with a build time missing; `--order` alone as `read_times`; neither: {} | ok | met |
+| E1' | the nine existing files at the base counts, all OK; the seven earlier new tests OK | 9 (2 skipped), 10, 28 (2 skipped), 10 (1 skipped), 8, 12, 11 (1 skipped), 91, 9, all OK; 8 of 8 in the new file | met |
+
+M6 (the `--order-dir` branch of `order_of` removed) was caught by `test_main_passes_the_order_folder_to_the_split`, the
+only failure of 8. The committed patch (M1) still applies at 3f994de1b and fails 3 of 8 (C1, C4 and now C5).
+
+Decision. By the letter of the registered rule ("with no amendment") the item is **partial**: amendment 1 exists. Every
+earlier check stands and C5 is met; by the lead's reading recorded in amendment 1 (a check added after the run at his
+request does not change a done verdict) it is done. The proposal file keeps "done" for the lead to apply by that
+reading; if the rule's letter is applied instead, the status is partial with the gap "none in the acceptance; partial
+only by the registration's no-amendment rule (amendment 1, a test of the wiring added at the lead's request, met)".
+
+Merge note: f1186-gate-selection-input changes `main()` and `gate.yml`, and F-1190 the build and test steps of
+`gate.yml`; this branch merges after the first, and the lead sends back any conflict.
+
+Size (actual, with the amendment): partial by the letter, done by the lead's reading; 1; 0; 0; 125000.
