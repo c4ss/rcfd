@@ -9,7 +9,10 @@ struct Lcg(u64);
 
 impl Lcg {
     fn next(&mut self) -> f64 {
-        self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        self.0 = self
+            .0
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
         ((self.0 >> 11) as f64) / ((1u64 << 52) as f64) - 1.0
     }
     fn vec(&mut self, n: usize) -> Vec<f64> {
@@ -79,7 +82,11 @@ fn matrix(addr: &Arc<LduAddressing>, symmetric: bool, seed: u64) -> LduMatrix {
     let mut g = Lcg(seed);
     let mut m = LduMatrix::zeros(addr.clone());
     m.upper = g.vec(addr.lower.len());
-    m.lower = if symmetric { m.upper.clone() } else { g.vec(addr.lower.len()) };
+    m.lower = if symmetric {
+        m.upper.clone()
+    } else {
+        g.vec(addr.lower.len())
+    };
     let s = m.off_diag_abs_sum();
     m.diag = s.iter().map(|v| v + 1.5 + g.next()).collect();
     m
@@ -239,6 +246,9 @@ fn negative_control_face_order_changes_bits() {
     ic.forward(&r, &mut z1, 0..nf);
     ic.forward(&r, &mut z2, (0..nf).rev());
     let dz = differing(&z1, &z2);
-    println!("N1 M3: matvec {dm} differing, forward sweep {dz} differing, of {}", addr.n);
+    println!(
+        "N1 M3: matvec {dm} differing, forward sweep {dz} differing, of {}",
+        addr.n
+    );
     assert!(dm > 0 && dz > 0, "N1: a reversed face order is not seen");
 }
