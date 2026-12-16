@@ -226,3 +226,36 @@ the Studio line of the report (its report list) and the inventory's re-recording
   `[mesh.sliding.radial_inlet]` on the patch `inner` of the full annulus (D2). Options for later: (a) keep it; (b) allow
   position-dependent boundary expressions on rotor patches, evaluated at the turned face centres each step, a wider change.
   Recommendation (a).
+
+## Amendment 1: the registered local run's two misses (2026-12-16, written before any corrected run)
+
+The new test file ran once locally in release on ef7aba40d (`run1.log` in the scratch folder, 12.6 s). Two tests failed:
+
+- **W2 missed.** SN's swirl through the tree is `5.7896e-2 U_in` over every cell and over the rotor (limit `>= 1e-1`), against
+  ADR 1123's `2.185e-1` on its own set-up. The limit stays. Every other row of that test was met: R1 `0` and `0`, R2 `0`
+  and `0`, W1 `1.6381e-3` (limit `1e-2`), R3 `0`, M1 `9.72e-15`, M2 continuity `5.22e-13`, GCL `1.35e-14`, X0 9.55
+  pitches and `49.19 deg`. The tree's set-up is not ADR 1123's SW: its correct run has the radial error `4.335e-2` (SW
+  `6.186e-3`) and the swirl `1.638e-3` (SW `6.175e-4`), and the separation SN over TS is 35 where ADR 1123 measured 354.
+  By rule 2 the registered test is kept, unchanged in body, as the ignored record
+  `sw_known_miss_the_dropped_rotor_mesh_flux_below_its_threshold`, and a new test
+  `sw_swirl_through_the_tree_equals_the_library` asserts the rows R1, R2, W1, R3, M1, M2 and X0 with their registered
+  limits on the same set-ups; it prints W2 and does not assert it. The diagnosis (DG below) runs once after this
+  amendment is committed.
+- **E1 set-up defect.** The refusal of the inlet table on the sector generator is given, at the registered path
+  `mesh.sliding.radial_inlet`, by `Case::parse_toml` (the semantic checks run when the case is read), and the test wrote
+  such messages as `parse <path>: ...`, so its test `starts_with("<path>:")` did not see the path. The other two refusals
+  and Z0, K1 were met (Z0 `1.51e-16`, `1.13e-16`). The corrected test `z0_e1_k1_the_report_the_inlet_and_their_refusals_corrected`
+  matches the path of each diagnostic whichever function gives it, with the same three cases; the registered test stays as
+  the ignored record `z0_e1_k1_known_miss_a_parse_refusal_not_matched`.
+
+**DG (diagnosis of W2, printed, no limit).** Which difference between the tree's set-up and ADR 1123's lowers the separation:
+DG1, ADR 1123's SW and SWN on its own pair (`cylinder_ogrid`, `frontAndBack` empty) with the tree solver's settings
+(`PimpleSettings` taken from TS's solver); DG2, the same with ADR 1123's settings (PS6), as a control that reproduces ADR
+1123's numbers. If DG1 gives TS's numbers, the settings are the cause; if DG1 gives ADR 1123's, the pair or its plane
+conditions are. The difference of the two `PimpleSettings` is printed. DG runs in a temporary test file that is removed
+after the run (it is not part of the work).
+
+The mutations: MF1 and MF3 are caught by the new active test (R1, R2, W1), and the committed patch names it:
+`# expect-fail: cargo test -p rcfd-api --release --target-dir target/mutation --test sliding_swirl_report_f1203 sw_swirl_through_the_tree_equals_the_library`.
+MF2 and MF4 are caught by the corrected Z0/E1 test. The decision is partial by the registered rule (W2 missed, an
+amendment exists).
