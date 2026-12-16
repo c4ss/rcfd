@@ -561,3 +561,44 @@ records the restatement for the lead to apply.
 | P3 | `python scripts/process_report.py --check` | 0 failures, except a generated file that is only not current | rule 7 | as stated | exact | code verification |
 
 The decision rule of the registration stands: the part is partial (amended).
+
+## Addendum 4: results of amendment 2 (2026-12-16)
+
+Written after the edit and its runs, by the same agent. Nothing above is changed. Commits after the amendment
+a5c929394: 041ccc8ad (the one line), then this addendum with the proposal file.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| H1 | every script test: 0 failures, 0 errors | at 041ccc8ad: "Ran 449 tests", OK (skipped=6), exit 0 | met |
+| H2 | with the edit reverted the hooks test fails | ERROR in `NoDoc.test_n2_default_still_runs_the_doc_tests`: "the schedule-only row pressure_interp_f246::m3_w_levels_16_32 names no test of this run (4 such rows)"; the copy as committed: OK | met (the control held) |
+| H3 | the tier's patch applies; its command fails | `git apply` exit 0; FAILED (failures=1), `Filter.test_a_row_that_names_no_test_ends_the_run` | met (still caught) |
+| H4 | the one line | one hunk, line 50 of `scripts/test_gate_hooks_f761.py`, as listed | met |
+| H5 | the proposal check with `--start 1209` exits 0 | "F-1189: partial -> partial; gap set; note + 993 characters", exit 0 | met |
+| P3 | 0 failures but a generated file that is only not current | 1 failure: "generated file is not current: docs/adr/index.md" | met (left to the lead) |
+
+Deviations: H1 ran while the proposal file of this commit was being written in the working folder; no script is
+changed by it. The six skipped tests are skipped at `origin/main` as well as here (449 tests, 6 skipped in addendum
+3's run). The proposal file's `base` is now 5e699d995, the `origin/main` merged in b8038f117; its gap no longer names
+the empty-list clause, which the maintainer's answer restates, and its note carries the restatement for the lead.
+
+Size (agent), actual: partial; 0; 4; 3; 250000
+
+### Decision
+
+By the registered rule: **partial for this part** (two amendments; M7 of amendment 1 missed as registered). Every
+script test passes at the head with the four rows in the list. F-1189 is proposed partial.
+
+### Open questions for the maintainer
+
+Questions 4 and 5 are answered (amendment 2). Questions 1 to 3 of addendum 1 stay open, unchanged, with their
+recommendations.
+
+### For the lead: roadmap entries
+
+Status proposed: partial. These replace the paragraphs of addendum 2 and are the proposal file's. The acceptance
+clause to restate, on the maintainer's answer quoted in amendment 2: "the list is empty when this item is merged"
+becomes "a row is added only on the maintainer's word for that test".
+
+> ADR 1139, 2026-12-16, partial: the table of the 30 longest tests (46.56 % of run 49646095945) is written; four printed records of ADR 0193 M3 are the first rows of scripts/gate_schedule_only.tsv on the maintainer's answer (2); a2t_c1 and a3 print the same 61 numbers in one run each, and d5c and d5d the same torque, but none of the three tests of answer (3) is retired: a2t_c1 makes four assertions a3 lacks, d5c two that d5d lacks, and the ADR 0060 Blasius test solves other meshes than its successor; two amendments: the list is joined with the tier's, and the test of the committed list checks the header and each row instead of that there is no row (the maintainer, 2026-12-16); the hooks test's faked run passes an explicit empty list (the maintainer, 2026-12-16: "take your reccomendations"). For the lead to apply: the maintainer's same answer restates the acceptance clause "the list is empty when this item is merged" as "a row is added only on the maintainer's word for that test".
+
+> Missing: the realised longest shard within a margin of the even share (the four machines of one run differ up to 1.6x in speed; ADR 1138 open question 1); a run that shows whether another test covers it, for 26 of the 30 longest tests. The three tests of the maintainer's answer (3) are kept, with open questions in ADR 1139, as are t3d and d1_to_d8. Both parts ended partial by their rules.
