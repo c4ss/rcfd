@@ -74,3 +74,10 @@ makes the result depend on the platform and whether the same record is fragile o
 3. The six fragile records: kept, given a registered tolerance, or replaced by a converged case, after the item's first
    part has explained each.
 4. F-857 and F-325 register Linux fingerprints: F-857's test is among the 122; whether they wait for this item.
+
+## The maintainer's answer (2026-12-16)
+
+"yes to the Linux skip list, swarm F-1191's first part". So question 1 is answered: option 4 for the bit records, a
+list of tests the Linux gate does not run, each row approved; a Linux record under ADR 0137's rule where one is wanted.
+The first part (the classification made again and the six physically different results explained) is issued now;
+questions 2 to 4 stay open.
