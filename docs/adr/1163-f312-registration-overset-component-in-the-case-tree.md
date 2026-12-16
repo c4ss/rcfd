@@ -344,3 +344,17 @@ was deleted from origin after the run was read.
 
 **Decision** (unchanged): partial by the registered rule, because E1 and E2 were met only after amendment 1; every other
 check is met, the gate run is met and every mutation is caught.
+
+## Amendment 2 (2026-12-16, written after the registered gate run and before the inventory is re-recorded)
+
+The maintainer's words of 2026-12-16, passed on by the lead, verbatim: "yes, the inventory rows cover F-1199 and F-312
+too". They answer Q1 with option (a) for this work's nine rows. Since the brief left that edit to the maintainer's
+word, this work now re-records `apps/studio-web/capabilities/inventory.json` and `docs/studio-coverage.md`. It merges
+origin/main (2efb73569) first, then runs `npm run capabilities` in `apps/studio-web` with `RCFD_BIN` pinned to this
+merged branch's release binaries. Both files go in a commit of their own. **Check I2:** the regenerated inventory equals
+main's at 2efb73569 plus exactly the nine rows `case:mesh.overset.{angular_velocity, centre, grading, hole_radius, n_r,
+n_theta, r_in, r_out, velocity}` of I1, with nothing removed or changed (source: I1 and the lead's instruction of that
+day). Any other difference stops the work and is reported. After that commit, locally and unedited: this work's three
+test files, `mesh_interfaces_f1030`, `sliding_named_interface_f1031`, `case_schema_page`, `case_hashes_w48u` and
+`baseline_hashes` pass. No further hosted gate is run. F-1199's two rows are not part of this branch; the lead
+reconciles the union at that merge.
