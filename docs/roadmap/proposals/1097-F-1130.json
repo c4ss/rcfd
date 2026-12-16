@@ -1,0 +1,19 @@
+{
+  "form": 1,
+  "adr": "1097",
+  "item": "F-1130",
+  "base": "2b3dff120f7bd3f5b51092c941a99e1c56836205",
+  "status": "partial",
+  "note": "ADR 1097, 2026-12-16, partial: the coupled engine reaches the segregated default's fixed point through the library call Simulation::set_coupled_segregated_fixed_point (two routes agree to 5e-11; C4 to 6.7e-7 and C1 to 1.1e-7 at 1e-8 residuals; defaults bit-identical; 4 of 4 mutations caught), and converges C2 in 22 and C4 in 118 outer iterations; but on C4 its 1-thread CPU time is 2.14 of the default's against the limit 0.2, and C2's default (SIMPLE, alpha_p 1.0) diverges to NaN, so C2's two clauses are not decided.",
+  "gap": "Missing: the time limit and C2. On C4 the coupled route takes 22.3 s against the default's 10.4 s (ratio 2.14, limit 0.2): 118 Picard iterations at 0.19 s each against 613 SIMPLEC iterations at 0.017 s. C2's default diverges to NaN, so its time ratio and field comparison cannot be decided until the acceptance names a converging default (ADR 1097, question 2). No case key; the opt-in is a library call.",
+  "follow_ups": [
+    {
+      "key": "coupled-iteration-cost",
+      "title": "Coupled steady solve: cost of an outer iteration and its count",
+      "deps": [
+        "F-1130"
+      ],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. C4 of ADR 0943 by the coupled route of ADR 1097 to 1e-8 with a 1-thread CPU time at most 0.5 of the 22.3 s of ADR 1097 and fields within 1e-6 of the default's; the default stays bit-identical."
+    }
+  ]
+}

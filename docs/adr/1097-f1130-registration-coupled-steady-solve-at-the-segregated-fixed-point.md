@@ -269,3 +269,97 @@ alone: the default is timed on C4 only; the coupled runs are as registered.
 
 A3 is then decided for C4 only (limit `<= 0.2`, unchanged); the coupled time of C2 is recorded without a ratio. By the
 decision rule an amended row cannot make the item done.
+
+## Addendum 1: results (2026-12-16)
+
+Model: Claude Fable 5.2 (`claude-fable-5-2`). Rules: `docs/process/agent-rules.md`, version 6. All runs in the release
+profile, target directory in the scratch folder, each registered run made once. The code is 8270864ee and 8737f1ee4
+(its formatting); V1 to V4 and the heavy record ran at 8737f1ee4, R7 and A4 at e5ac24f95 (which adds the mutation
+patch only), the timing at c495b717e (which adds amendment 1 only).
+
+### Checks
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| A1 | converged to 1e-8, both, within 500 | C2 22 outer iterations (`res_u` 4.6e-9, `res_p` 3.6e-12); C4 118 (8.6e-9, 1.9e-11) | yes |
+| A2 | `<= 1e-6`, each | C4 6.71e-7 (default converged in 613 iterations). C2: the default did not converge (20000 steps, residuals NaN, 8578 s wall), so there are no converged default fields | C4 yes; C2 not decided |
+| A3 | `<= 0.2`, each | C4 2.141: coupled 22.312 [22.234, 22.703] s over default 10.422 [10.375, 10.672] s (median [min, max] of 3, 1-thread CPU; all six runs converged, one digest per route). C2: coupled 7.000 [6.812, 7.000] s, no default time (amendment 1) | C4 no; C2 not decided |
+| A4 | pass, exact | `baseline_hashes` 3 passed, 0 failed, 1 ignored; the registered `git diff --stat` empty; `git diff --name-status 2b3dff120` shows five added files and `coupled.rs`, `sim.rs` modified, no existing test or golden | yes |
+| V1 | `<= 1e-8`, each | (a) 4.71e-11, (b) 3.81e-12, (c) 3.17e-11. In (a) and (c) both solvers stopped at their caps (20000 and 300) with residuals between 1e-16 and 6e-11, short of 1e-12, and were compared there, as registered; in (b) both reached 1e-12 (301 and 55 iterations) | yes |
+| V2 | `>= 1e-5` | 2.31e-2 | yes |
+| V3 | converged, both; `<= 1e-6` | default 173 iterations, coupled 23; 1.14e-7 | yes |
+| V4 | 0 bits; `false`; `false` | 0 differing bits; `false`; `false` | yes |
+| R7 | pass | `--lib`: rcfd-fv 117 passed, 6 ignored; rcfd-api 161 passed, 5 ignored. rcfd-fv `coupled` 2 passed (1 ignored), `coupled_open` 10 (3 ignored), `coupled_solid` 2. rcfd-api `coupled` 3, `coupled_cht` 12 (1 ignored), `w36b_coupled_guard` 2. `docs_site` 2 passed. `scripts/fmt_check.py rcfd-fv rcfd-api` clean (`cargo fmt -p rcfd-api` fails on Windows with os error 206). Clippy `-D warnings` on both crates clean. The proposal check and `process_report.py --check` are run after this addendum and are in the report | yes, but see the report for the last two |
+
+The heavy record `c2_c4_to_1e8_heavy_record` failed as a whole, on C2's two rows. It stays as it is: ignored, its
+limits intact, the numbers above its record (rule 2).
+
+### Mutations
+
+On a `git archive` copy of 8737f1ee4, each run once. MU0: the fv file 4 passed, V4 (b) passed. MU1: caught by V1
+(a) 7.5e-3, (b), (c) 5.5e-2 (V2 still passes, as it should). MU2: caught by V1 (b), 7.3e-3. MU3: caught by V1 (c),
+5.0e-2. MU4: caught by V4 (b). MU1 is committed as the patch; `git apply --check` passes on it.
+
+### Timing session
+
+Load read before: 48 % (no cargo or rustc process); after: 63 % (3 cargo or rustc processes, started by others during
+the two minutes). The minimum and maximum of each triple are within 3 % of its median, so the load did not decide A3.
+
+### Diagnosis of the misses
+
+- **A2, A3 on C2, not decided.** The risk (a) of the registration: C2 is SIMPLE with the schema default
+  `alpha_p = 1.0`, and it diverges to NaN (KV table I shows the same for SIMPLE with pressure relaxation 1.0). At which
+  step it diverges was not measured. ADR 0943 ran C2 for 100 steps only and did not look at convergence. The coupled
+  route converges on C2 in 22 iterations and 7.0 s; there is nothing to compare it with.
+- **A3 on C4, missed (2.14 against 0.2).** Two causes, both read from the counts above, not from a profile. (i) The
+  default is far cheaper than the registration's arithmetic said: SIMPLEC converges C4 in 613 iterations of 0.017 s
+  (C1 in 173), where the pseudo-time bound gave of the order of a thousand or more; that bound was applied to the
+  smoothest mode of a cavity and does not describe SIMPLEC on these cases. The estimate 0.15 was wrong by a factor
+  of 14. (ii) The coupled route needs 118 Picard iterations on C4 (a contraction of about 0.86 per iteration at Re
+  400, against 22 iterations on the cavity at Re 100) at 0.19 s each, 11 times a SIMPLEC iteration: every outer
+  iteration assembles the blocks from triplets, forms the Schur product, builds the AMG hierarchy and two ILU
+  factors anew. The iteration ratio 613/118 = 5.2 does not pay for a cost ratio of 11. With these counts 0.2 on C4
+  needs the two together to improve by a factor of about 11.
+- What holds: the coupled route reaches the default's solution (V1 to 5e-11, C4 to 6.7e-7 at 1e-8 residuals, C1 to
+  1.1e-7), which the solver of ADR 0029 did not.
+
+### Deviations
+
+- Amendment 1 (the timing session without C2's default).
+- A report was sent to the lead before the heavy record had ended, on the lead's request, which the lead then
+  withdrew; no run was stopped or repeated because of it.
+- The fetch service had no credits; the paper was downloaded with curl and read from the text of the PDF.
+- Not run: nothing registered, except the C2 default timing of amendment 1.
+
+### Size
+
+Size (actual): partial; 0; 2; 2; 330000
+
+(One amendment in this file. Heavy runs: the record, 2.4 hours because of the diverging default, and the timing
+session, 2 minutes. Two questions.)
+
+### Decision
+
+**partial**, by the registered rule: A4 is met (the defaults are bit-identical) and A1, V1 to V4 and the mutations
+hold, but A3 is missed on C4, A2 and A3 are not decided on C2, and the timing was amended.
+
+### Open questions for the maintainer
+
+1. A case key for the opt-in. Options: (a) no key, the library call only; (b) `solver.coupled_fixed_point`, off by
+   default (an additive schema golden edit). Recommendation: (a), since A3 is missed.
+2. C2 of the acceptance: its default diverges, so "at most 0.2 of the SIMPLE default's" and "within 1e-6 of the
+   default's converged fields" cannot be decided on it. Options: (a) the acceptance takes the 128 x 128 cavity with a
+   default that converges (the same file with `algorithm = "simplec"`, or `alpha_p` set), as a new bench file; (b) the
+   C2 clause is dropped and C4 alone decides; (c) it stays, and the item cannot be done. Recommendation: (a). It
+   changes the acceptance, so it is not taken here (rule 6). Whether C2's default should be reported to the user as
+   diverging (the steady guard did not end the run in 20000 steps of NaN) is a second matter for the lead.
+
+### For the lead: roadmap entries
+
+Status proposed: partial.
+
+> ADR 1097, 2026-12-16, partial: the coupled engine reaches the segregated default's fixed point through the library call Simulation::set_coupled_segregated_fixed_point (two routes agree to 5e-11; C4 to 6.7e-7 and C1 to 1.1e-7 at 1e-8 residuals; defaults bit-identical; 4 of 4 mutations caught), and converges C2 in 22 and C4 in 118 outer iterations; but on C4 its 1-thread CPU time is 2.14 of the default's against the limit 0.2, and C2's default (SIMPLE, alpha_p 1.0) diverges to NaN, so C2's two clauses are not decided.
+
+> gap: Missing: the time limit and C2. On C4 the coupled route takes 22.3 s against the default's 10.4 s (ratio 2.14, limit 0.2): 118 Picard iterations at 0.19 s each against 613 SIMPLEC iterations at 0.017 s. C2's default diverges to NaN, so its time ratio and field comparison cannot be decided until the acceptance names a converging default (ADR 1097, question 2). No case key; the opt-in is a library call.
+
+> Follow-up (key coupled-iteration-cost): title "Coupled steady solve: cost of an outer iteration and its count"; deps ["F-1130"]; acceptance "Every limit not stated here is registered in the ADR before the run. C4 of ADR 0943 by the coupled route of ADR 1097 to 1e-8 with a 1-thread CPU time at most 0.5 of the 22.3 s of ADR 1097 and fields within 1e-6 of the default's; the default stays bit-identical."
