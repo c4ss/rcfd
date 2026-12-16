@@ -368,3 +368,36 @@ command fails with it applied (on a scratch copy), this work's included. Negativ
 deliberate extra argument in the tests step (`--heartbeat 300 --x "${bins[@]}"`) fails `d1b`. Mutations on a scratch
 copy: MU6, gate_test loads `--binaries` beside `--only-file` (caught by I1); MU7, `decide`'s build `if:` without
 `steps.sel.outputs.mode == ''` (caught by I1). No hosted gate is run for this amendment (the lead's instruction).
+
+### Addendum to amendment 1 (2026-12-16): results
+
+Merges: 25728da0d (58195c682, conflicts in gate.yml and gate_test.py resolved as amendment 1 decides) and 6a717321d
+(c678ab41a, no conflict). The edits to `scripts/test_gate_selection_f1186.py` are the four listed in amendment 1 and no
+other (commit 7bab377c7, 14 lines added, 1 changed). `decide`'s comment says a selected run builds its selection.
+
+| Check | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| I1 | as registered | passes | met |
+| I2 | as registered | passes: same digest, every test in one shard, `not scaled` from build-skipped logs, `scaled` from build logs | met |
+| I3 | as registered | passes: t2 left out, t1, t3, t4 run, no cargo build | met |
+| d1b, d2 and the other f1186 tests | pass | 23 run, OK (5 skipped, as before) | met |
+| all script tests | pass | `python -m unittest discover -s scripts -p "test_*.py"`: 499 run, OK (11 skipped), run once | met |
+| committed mutation patches | each applies and its expect-fail command fails | 26 of 26 apply and fail (exit 1), this work's MU1 patch included | met |
+| negative control | `--x` in the tests step fails d1b | d1b fails (exit 1) | met |
+
+Mutations (scratch clone, each restored after): MU1 caught by S3; MU2 by S2, S3, S4 and I1; MU3 by S5; MU4 and MU5 by S6;
+MU6 by I1; MU7 by I1.
+
+**The loss of I2.** Once a sharded run builds once, its shards log `gate_test: N test binaries from ..., build skipped`
+and no `build finished` line, so a later run that takes it as its order run reads `not scaled`: F-1201's per-machine
+scaling (ADR 1156) is off from the first build-once order run on. The order and the split themselves hold. F-1201's tests
+are not changed. Proposed follow-up (in the proposal file, key `gate-scale-downloaded`, deps F-1190 and F-1201): a
+speed measure that a shard on downloaded binaries records, and --order-dir scaling by it.
+
+No hosted gate was run for this amendment. In the first sharded gate on main after the merge, look for: `decide` builds
+and uploads (built true); each shard prints `build skipped`; a selected dispatch shows `decide`'s build steps skipped and
+each shard printing `--binaries not used: --only-file builds its selection`; the hooks step runs edit_lock_f855.
+
+`process_report.py --check` at this head: two failures, both generated files not current, docs/adr/index.md and
+docs/reference-data.md. The second is already stale at 58195c682 itself; this work regenerates neither (the lead does at
+merge).

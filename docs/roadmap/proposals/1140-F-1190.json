@@ -5,5 +5,15 @@
   "base": "c7d19d74a43b07b74169b22603e4937227be3fd4",
   "status": "done",
   "note": "ADR 1140, 2026-12-16, done: a build-only run (28.0 min: dependencies 3.4, libraries 19.8, test binaries 4.8 of which link 0.6) picked building once; the gate's `decide` now builds the test binaries once for a sharded Windows run and the shards download them (2.5 GB, about 2 min), so in a full dispatched gate a shard's median non-test minutes fell from 32.6 to 6.2, with the same 8 769 tests and outcomes as the base and baseline_hashes unchanged.",
-  "follow_ups": []
+  "follow_ups": [
+    {
+      "title": "Gate shard split: per-machine scaling for shards that run downloaded test binaries (F-1190 build once)",
+      "deps": [
+        "F-1190",
+        "F-1201"
+      ],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. Under build once (ADR 1140) a shard logs no `build finished` line, so --order-dir (ADR 1156) leaves the order run's times unscaled. A measure of each shard machine's speed that a shard on downloaded binaries records (for example a fixed timed workload, or the time of a set of tests every shard runs) is chosen and registered, gate_test.py --order-dir scales by it when every folder of the order run has it, and a test shows a split from such folders equal to the split of the true times on equal machines, as F-1201's test does for build times. F-1201's tests are not changed.",
+      "key": "gate-scale-downloaded"
+    }
+  ]
 }
