@@ -143,3 +143,31 @@ or before 5e699d995.
    repository.
 4. Viewer: the maintainer opens E's sample file and the EnSight sample in ParaView and records the result (a), or a
    viewer is installed on this machine or in CI for an automated check (b)? Recommended: (a) now, (b) as a follow-up.
+
+## Addendum 1 (2026-12-16): the maintainer's word as the lead relayed it, and the start of B, C and D
+
+The lead wrote to the controller on 2026-12-16 that the maintainer said that day: "continue the CGNS swarm past part
+A". The controller did not hear it from the maintainer; it records the lead's message. The lead's account of part A at
+that time: run 49896658234 on `gate/f014-hdf5-core` at 162f28930 was in progress, the local verdict partial (L1, clippy,
+missed on the first code commit and corrected after it; mutation M5 not caught by N1 because the root object header is
+written last, caught by N2 as a diagnosis). A's commits after 162f28930 touch only its ADR and proposal.
+
+What the controller does on it, by the lead's instructions of that message:
+
+1. Parts B, C and D start now from part A's code head 162f28930, not from A's finished head; three agents, no shared
+   files, as planned above. E starts from D's finished head.
+2. Every test file so far is written by the part's own byte builder from the same specification as the reader, so no
+   file written by the real HDF5 library has been read. Part D's first task is to find a public CGNS/HDF5 example file
+   whose licence allows a script to fetch it, and to read it with the reader as an independent check, including the
+   lookup3 initial value of 0 that A uses for checksums (`hdf5/mod.rs` line 35), which no independent file has
+   confirmed. The file is committed only if its terms clearly allow redistribution, with the terms named as stated at
+   the source. A failure there is reported to the controller at once, since it bears on A, B and C. Features of the file
+   that need B or C are named by D and checked again on their heads when they are finished.
+3. Part B adds, as a new test in its own test file, a truncation and corruption check on a file whose root object
+   header is not the last thing written, so that a mutation of M5's kind is reached. A's tests are not edited.
+4. A refusal that happens when a file is opened or parsed is tested at that point, not only at a later read.
+5. Each part runs its one registered gate only after all its local checks and mutations are done, and hands back
+   WAITING ON GATE; the lead watches the hosted runs.
+
+Questions 2, 3 and 4 above (the edit of `w27c_registry.rs` lines 25-31, GPL-3.0 OpenFOAM sample meshes, the viewer
+check) are not answered by this word and stay open. Question 1 is answered in practice by the word to continue.
