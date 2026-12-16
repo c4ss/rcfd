@@ -205,3 +205,28 @@ no amendment and the defaults are bit-identical; partial otherwise. A clause who
 macOS and Linux on other architectures (no value; the test fails there by design, A8). The glibc of later runner images: a
 new image may change the Linux values, as ADR 0137 says for its own values. The other tests' Linux values (F-325 and ADR
 0137's own). The draft's table files (decided above).
+
+## Amendment 1 (2026-12-16): W1 missed by a defect of the probe; corrected probe W1', before its run
+
+Written after the one run of W1 and before any other run. Clippy and fmt of the probe commit c5a484540 passed (check F).
+
+**W1, missed.** The probe ran once on this machine (release, 448 s, `F857_PROBE_DIR` in the scratch folder) and failed:
+`B3: expected three lines`, left 0, right 3. It printed `platform windows x86_64`, `rustc 1.99.0 (b940084d7 2026-09-28)` and
+`f556d86bd B2 absent 13627 0xcae52c4997c9463f`, `c7260ba40 B2 absent 13627 0xcae52c4997c9463f`, `c7260ba40 B2 capped
+13627 0xcae52c4997c9463f`: B2 meets the registered Windows value in all three lines, and no B3 line was read.
+
+**Cause (diagnosed from the code, not by another run).** With `--nocapture`, libtest writes `test f857_probe ... ` with no
+line end before the test runs, so the test's first `println!`, B3's, is on that line: `test f857_probe ... F857 B3 ...`.
+`run_at` kept only lines that start with `F857 ` (`strip_prefix`), so it dropped B3 at both commits. The defect is in the
+reading of the output, not in the computation.
+
+**Correction.** The registered test `f857_w49r_rule_of_adr_0137` stays in the probe file as an ignored record. A new test
+`f857_w49r_rule_of_adr_0137_amended` does the same, reading an `F857 ` line wherever it starts in a line of the output
+(`find` in place of `strip_prefix`); nothing else changes (commits, forms, limits, report file, assertions). It replaces
+the old test in W1 and L1:
+
+* **W1'**: the amended test, run once on this machine as W1 was; limit as W1's.
+* **L1'**: in dispatch D1, `f857_w49r_rule_of_adr_0137_amended` ok and `gate-out/f857_probe.txt`; limit as L1's.
+
+D1 is made at the commit of the corrected probe, which the next commit deletes as before. The decision rule is unchanged;
+under it, F-857 can no longer be done with this amendment, only partial.
