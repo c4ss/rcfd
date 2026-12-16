@@ -307,3 +307,9 @@ Public signatures changed: none. Public item added: `rcfd_linalg::FusedLdu` (`ne
 > Note: ADR 1099, 2026-12-16, partial: owner-run IC0 and LDU kernels with 32-bit indices, bit-identical (34 of 34 digests against 007abb47 and 2b3dff120, baseline_hashes, kernel bits on five matrices, four mutations caught), but C2's 1-thread CPU 1.053 of the head of ADR 0943 against 0.9, on a loaded machine.
 
 > Gap: C2's 1-thread CPU time at most 0.9 of 007abb47 is missed: ADR 1099 measured 1.053 (5.609 s against 5.328 s, median of 5, one run on a loaded machine). Not diagnosed: machine load, the per-solve build of the owner runs, or sweeps bound by dependent updates. Needs a profile of C2 at both commits on a quiet machine and a registered follow-up under F-1132 (rule 13).
+
+## Sources read (2026-12-16)
+
+| citation | status | where | finding |
+|---|---|---|---|
+| The words "reads entry `l` from memory" in the design (the third clause of "Why the bits are those of the base"): a load from the computer's memory, not a citation; the ADR cites no source from memory, its argument is from first principles | not a source | none | agrees: nothing is taken from a source |
