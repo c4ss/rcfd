@@ -173,6 +173,9 @@ def main():
         sw, sl = segments(wi[3]), segments(li[3])
         for c in CASES:
             a, b = sw.get(c, []), sl.get(c, [])
+            # the STAGE line also prints the processors of the machine, which is not a digest: left out of the reading
+            a = [x.split(" threads ")[0] for x in a]
+            b = [x.split(" threads ")[0] for x in b]
             j = next((n for n, (x, y) in enumerate(zip(a, b)) if x != y), None)
             print(f"  {c}: lines {len(a)} against {len(b)}; first differing line index {j}")
             if j is not None:

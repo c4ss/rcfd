@@ -282,3 +282,167 @@ Written before any code of this work and before any run. No limit, threshold, ar
    arms). This keeps the committed logs near one megabyte per platform.
 3. **The files of mesh points** are written to the folder `F1191_OUT`, compared by `compare.py` and not committed
    (0.8 MB each for SR); the addendum gives the counts.
+
+## Addendum 1: results (2026-12-16)
+
+Commits: 1b4eeaaee (this registration, alone), c6b959422 (amendment 1, before any code), 28f8c2e68 (the test file, its
+mutation patch, the patch I, `compare.py`), 81adcdae1 (the self-check of `compare.py`), and the commit of this addendum
+with the logs. Every run below was made once, at 28f8c2e68: on Windows in this worktree (16 processors, rustc 1.99.0);
+on Linux as run **49856088988** of the temporary job, on the commit e7d368a0b (28f8c2e68 plus the workflow file alone),
+pushed as `gate/f1191-linux-flow-results` and deleted from origin after the artifact was read (ubuntu-24.04, glibc 2.39,
+AMD EPYC 9V74, 4 processors, rustc 1.99.0; job and all steps `success`). The logs, the comparison (`compare.txt`) and
+the Linux platform are in `docs/investigations/f1191-linux-flow-results/`.
+
+### Checks
+
+| Check | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| F1 | `<= 1e-12` | W0 and L1: the test passed on both platforms (the number is not printed by a passing run; under M1 it is 0.908) | yes |
+| F2 | exact | W0 and L1: passed on both | yes |
+| V1 | `<= 1e-9`; `<= 1e-6` | KG 5.4e-12, KT 6.5e-12 from the records; SR 4.603e-10 (the value of ADR 0824's addendum) | yes |
+| V2 | equal | equal at the 600 iterations, KG and KT, on both platforms | yes |
+| V3 | equal | iteration 600 of KG with 1 thread, 4 threads and the default 16: the same three digests and the same bits of `cl_eff` | yes |
+| V4 | equal | with the patch I, 600 of 600 iterations equal to those without it, KG and KT, on both platforms | yes |
+| L0 | `<= 1e-9`; `<= 1e-3` | Linux again gives -7.2348112719, 0.6428643171 and 2.509e-4, the digits of run 49811006578 | yes |
+| H1 | measurement | f884: below; SR: the first difference is before step 1, and no growth factor exists by the registered rule (the difference is at its level in step 1) | KG, KT yes; SR in part |
+| O1 | measurement | below | yes |
+| O2 | measurement, located | both cases: `dy_du` of the wall law (its `exp`) at the first call of `update`; not `powf` | yes (located; the scout's statement does not hold as the first operation) |
+| O3 | measurement | the mesh points | yes |
+| P1 | measurement | all three records are of one trajectory on Windows, below | yes |
+| G1 | measurement | every 2400-iteration arm on both platforms is "not steady"; FT-G's Linux value is "not settled at 2400" | yes |
+| D1 | exact | `git diff --stat aa02d0922..HEAD`: new files only, none under `crates/*/src`, no existing test, golden, hash table, roadmap or ledger file | yes |
+
+### c1: where the histories first differ, and the growth
+
+- **KG-a17 (FT-G).** Mesh points (all 37 632 coordinates), volumes, wall distance and initial fields are equal bit for
+  bit on the two platforms. They first differ at iteration 1, in the digest of `nut` and `nuTilda` only; `cl_eff` is
+  still equal to the last bit at iterations 1 to 5. Then: 8.4e-5 at iteration 10, 0.10 at 50, 2.0 at 100, 6.3 at 150,
+  55 at 200, 7.29 at 600 (0.0571 against -7.2348), 5.8 at 2400. Growth factor 1.055 per iteration (198 points).
+- **KT-a17 (FT-T).** The same equal start. First difference at iteration 1 in every digest; `cl_eff` differs by 3.3e-7
+  there (1.2974261996 against 1.2974258737), 2.3e-4 at 10, 1.7e-3 at 20, 1.2e-2 at 150, 4.2e-2 at 600, 7.9e-2 at 2400.
+  Growth factor 1.0075 per iteration by the registered line (378 points); the difference does not grow evenly: it is
+  1e-7 times larger than a last bit after one iteration and then wanders between 3e-4 and 8e-2.
+- **SR.** The meshes differ before any step: 26 458 of 46 575 point coordinates, the largest by 624 978 units in the last
+  place, and with them volumes, wall distance and fields. The largest relative difference of the 19 values is 1.9e-4 in
+  step 1, 2.5e-4 in step 2, and between 2.0e-6 and 2.3e-4 in steps 3 to 20, with no trend.
+
+### c2: which operation first differs
+
+- **The function table (O1)**, values that differ between this machine's C run time and glibc 2.39 at 4096 arguments
+  (4095 where the argument itself comes from `powf`), each by one unit in the last place unless said: `powf(x, 1/6)` 2,
+  `ln` 1, `exp` 19, `sin` 130, `cos` 139, `tanh` 92 (up to 2 units), `cbrt` 1247, `atan2` 4, `hypot` 529; `powi(6)` 0
+  and `sqrt` 0. The rotation's own call, `(-17.0).to_radians().sin_cos()`, gives the same bits on both, so the rotated
+  mesh of the f884 cases is equal.
+- **The instrumented records (O2).** For KG and for KT the first line that differs in a digest is `ua` of the first
+  call of `update`: the arguments `(uu, y)` of the 128 wall cells agree, the results of `u_tau` agree, and the results
+  of `dy_du` differ. `dy_du` of Spalding's law (`crates/rcfd-turb/src/wall.rs` line 155) is arithmetic and one `exp`.
+  **So the first operation that differs is `exp` in the wall law, not `powf` in `fw`.** `powf` differs too, later: at
+  the second call of `update` of KG the digest of the arguments of `powf` agrees and the digest of its results does not.
+  Both are platform-dependent operations of this path; the wall law's comes first.
+- **SR (O3):** the stage is the mesh points; the generator's `sin`, `cos`, `cbrt` and `hypot` all differ in the table,
+  and which call comes first is not covered.
+- Threads are not the cause (V3), and the patch I changes nothing (V4).
+
+### c3: the records under a last-bit perturbation on Windows (P1)
+
+| Test | Tolerance of the test | Plus arm less base | Minus arm less base | Linux less Windows | Reading |
+| --- | --- | --- | --- | --- | --- |
+| FT-G, `cl_eff` at 600 | 0.018 | +5.177 (5.2339 against 0.0571) | -103.4 (-103.36) | -7.292 | of one trajectory |
+| FT-T, `cl_eff` at 600 | 0.018 | +0.0722 (0.7571 against 0.6849) | -0.0557 (0.6292) | -0.0420 | of one trajectory |
+| SR, largest relative difference, 20 steps | 1e-6 | 3.76e-4 | 3.35e-4 | 2.51e-4 | of one trajectory |
+
+Each record moves further on Windows under one unit in the last place of the initial velocity than it moves between
+Windows and Linux. On Windows the plus arm already differs after one iteration by 3.0e-5 in `cl_eff` for KG and 5.9e-8
+for KT, and after one step by 1.2e-6 for SR (minus arm 7.1e-5): a last bit becomes 1e-8 to 1e-5 within one iteration.
+That is not explained here; an inference, not shown: a decision inside the iteration (a linear solver's stop, a
+limiter) changes with the last bit.
+
+### c4: FT-G at 600 and beyond (G1)
+
+No arm settles. Windows base, last 600 of 2400 iterations: `cl_eff` between -770 and +472 (mean -1.83), plus arm -513
+to +1222; Linux base -255 to +347 (mean 2.34), plus arm -203 to +191. No arm is "diverged" by the rule (no failure,
+every value finite, the last below 100), none is steady. **FT-G's -7.23 on Linux is "not settled at 2400":** neither
+divergence nor another state, a different sample of a bounded iteration that does not converge and whose lift swings
+by hundreds; Windows' 0.0571 is such a sample too. KT-a17 for comparison: every arm stays between 0.05 and 0.97 with a
+window mean of 0.508, 0.506 (Windows base, plus) and 0.505, 0.507 (Linux base, plus).
+
+### Mutations
+
+| Mutation | Caught by |
+| --- | --- |
+| M1 (committed patch): the exponent of `fw` 1/5 | F1: relative difference 0.908 against 1e-12 |
+| M2 (scratch): the digest a sum of the bytes | F2, at its first assertion (the digest of `[0.0]` by the definition), not at the exchange of two values as registered |
+| M3 (scratch): the plus arm written with the base's bits | F2: no line differs |
+
+### Other checks
+
+- `cargo clippy -p rcfd-api --all-targets -- -D warnings`: clean (exit 0).
+- `cargo fmt -p rcfd-api --check`: **could not run**: "The filename or extension is too long (os error 206)" in this
+  worktree's path. In its place `rustfmt --check --edition 2021` of the one new file: clean.
+- `cargo test -p rcfd-cli --release --test docs_site`, `python scripts/roadmap_proposals.py check --start 1196` and
+  `python scripts/process_report.py --check`: run after this text is committed; their results are in the report.
+- Not run: a full gate, `baseline_hashes`, the existing f884 and f885 tests (as registered).
+
+### Deviations
+
+1. The registration speaks of the 21 values SR compares; the existing test compares 19 (the file has 21 columns with
+   the step and the time). The new file compares the 19.
+2. `compare.py` first named the test's `STAGE` line as the first differing line of O2, because that line also prints
+   the processors of the machine (16 against 4). The script now leaves that number out of the reading; the digests of
+   the line agree. The reading itself is the registered one.
+3. The committed `windows.log` and `linux.log` are without the 45 056 value lines of the function table (2.4 MB each;
+   the digests per function and the counts in `compare.txt` are kept), and machine paths are cut from the Windows logs.
+   Run on the committed logs, `compare.py` therefore prints an empty function table.
+4. M2 was caught by another assertion of F2 than the one named.
+5. F1's number is not in the logs of W0 and L1, which do not print a passing test's output.
+6. The self-check of `compare.py` was corrected after the first use of the script (81adcdae1): its series was too
+   short for the script's own growth rule. No number of a run was involved.
+
+### Per test: options for the maintainer, with a recommendation (question 3 of ADR 1141)
+
+Nothing is edited by this work. For the list of the second part: all three tests belong on the list of tests the
+Linux gate does not run for as long as they stand as they are; none of the three should get a Linux value under
+ADR 0137, since a second value of one trajectory checks nothing more.
+
+1. **FT-G.** (a) kept with its Windows value and listed for Linux: it stays a test that fails on any change of
+   rounding anywhere on its path, on Windows too; (b) a registered tolerance: none is sensible, the arms differ by 5,
+   7 and 103 where the tolerance is 0.018; (c) replaced. **Recommended: (c)**, by what the four arms have in common:
+   the run completes 600 iterations with finite values and is not steady by D5; or by a case that converges.
+2. **FT-T.** (a) as above; (b) a tolerance on the value at 600 would have to be about 0.15, which no longer tells KT
+   from a change (ADR 0770's M1 moved it by 0.368, which it would still catch); (c) the mean of `cl_eff` over the last
+   600 of 2400 iterations, which the four arms give as 0.505 to 0.508, with a registered tolerance, at four times the
+   run time (about 50 s). **Recommended: (c) in that form**, or (b) with 0.15 if the run time matters more.
+3. **SR.** (a) as above; (b) a registered tolerance: the three differences measured are 2.5e-4 to 3.8e-4, so a
+   tolerance near 5e-3, set from more arms than three and checked against ADR 0824's mutations, would hold on both
+   platforms; (c) a case whose mesh does not come from the generator. **Recommended: (b).**
+
+### Size and decision
+
+Size (agent), actual: partial; 0; 2; 3; 330000
+
+**Partial**, by the registered rule: it asks for no amendment, and amendment 1 exists (written before any code); H1
+gives no growth factor for SR; `cargo fmt -p` could not run. Everything else registered is met: F1, F2, V1 to V4, L0,
+D1, the measurements of c1 to c4 for the three tests, O2 with a function named for both f884 cases, and M1 to M3
+caught.
+
+## Open questions for the maintainer (after the runs)
+
+1. FT-G: (a) kept and listed for Linux, (b) a tolerance, (c) replaced by "completes, finite, not steady" or by a
+   converging case. Recommendation: (c).
+2. FT-T: (a), (b) a tolerance of about 0.15 at iteration 600, (c) the window mean of a 2400-iteration run with a
+   registered tolerance. Recommendation: (c).
+3. SR: (a), (b) a registered tolerance near 5e-3 from more arms, (c) another mesh. Recommendation: (b).
+
+Each changes an existing test, so none is taken here (rule 6).
+
+### For the lead: roadmap entries
+
+> Status: partial.
+
+> Note: ADR 1142, 2026-12-16, partial: for FT-G, FT-T (naca0012_17_degrees_steady_f884) and SR (f885_kept_gradient_lag) the Linux run 49856088988 and Windows runs of the same commit show that the f884 histories first differ at iteration 1 through exp in the wall law's dy_du (powf in fw differs from the second call), that SR's mesh already differs in 26458 of 46575 coordinates, and that each record moves further on Windows under one last bit of the initial velocity (5.2 and 103 in cl_eff, 0.072 and 0.056, 3.8e-4) than between the platforms (7.29, 0.042, 2.5e-4); no arm of KG-a17 or KT-a17 is steady at 2400 iterations.
+
+> Gap: Missing after ADR 1142: the classification of all failures of a dispatched Linux gate and the other three physically different tests (ADR 1143); the maintainer's word on FT-G, FT-T and SR (ADR 1142, three questions: replace, window mean, tolerance), which are records of one trajectory on Windows too; the approved list of tests the Linux gate does not run and a dispatched Linux gate that fails nothing outside it.
+
+> Follow-up: FT-G, FT-T and SR assert what a last-bit perturbation leaves unchanged. Deps: F-1191. Acceptance: Every limit not stated here is registered in the ADR before the run. By the maintainer's answers to the three questions of ADR 1142, the tests f884_ft_g_fast_run_keeps_its_lift, f884_ft_t_fast_run_keeps_its_lift and f885_kg_short_run_on_the_check_h_path are replaced or given registered tolerances so that each passes on Windows for the base and for the plus and minus arms of ADR 1142 and passes in a dispatched Linux run, and each still fails under the committed mutation of its file.
+
+The same entries are `docs/roadmap/proposals/1142-F-1191.json`.
