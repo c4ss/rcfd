@@ -1,0 +1,38 @@
+# F-1051 (ADR 1120 amendments 1 and 2): the box on springs in x and y, z fixed, spinning about z through its centre; the in-plane
+# translation pair (500 rad/s at rest) whirls, so its split modes have imaginary parts of the size of their real parts.
+title = "box on springs, rotating with Coriolis"
+
+[mesh]
+source = "generator"
+generator = "box"
+element = "hex8"
+lengths = [1.0, 0.1, 0.1]
+divisions = [10, 2, 2]
+
+[materials.steel]
+youngs_modulus = 2.0e11
+poisson_ratio = 0.3
+density = 7850.0
+
+[constraints.plane]
+set = "all"
+components = ["z"]
+
+[supports.kx]
+set = "all"
+component = "x"
+stiffness = 19823.2
+
+[supports.ky]
+set = "all"
+component = "y"
+stiffness = 19823.2
+
+[rotating]
+axis = [0.0, 0.0, 1.0]
+origin = [0.5, 0.05, 0.05]
+speeds = [100.0, 300.0]
+modes = 3
+coriolis = true
+residual_test = "backward"
+stress_stiffening = false

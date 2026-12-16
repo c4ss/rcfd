@@ -203,6 +203,55 @@ class OnlyFile(unittest.TestCase):
         self.assertEqual({r[0] for r in self.rows(tsv)}, {"tb"})
         self.assertIn("gate_test: selected 1 of 8 test binaries", out)
 
+    def in_tier_folder(self, *rows):
+        """A folder holding scripts/gate_schedule_only.tsv (ADR 1138) with these rows; returns the folder."""
+        os.makedirs(os.path.join(self.d, "scripts"), exist_ok=True)
+        with open(os.path.join(self.d, "scripts", "gate_schedule_only.tsv"), "w", encoding="utf-8") as h:
+            h.write("crate\tbinary\ttest\treason\tadr\tapproved\n" + "".join("\t".join(r) + "\n" for r in rows))
+        return self.d
+
+    def main_in(self, folder, *argv):
+        old = os.getcwd()
+        os.chdir(folder)
+        try:
+            return self.main(*argv)
+        finally:
+            os.chdir(old)
+
+    TB = ("beta", "tb", "t1", "slow", "1138", "yes")
+    NONE = ("zeta", "zz", "q", "slow", "1138", "yes")
+
+    def test_o8_a_selected_run_does_not_apply_the_schedule_only_list(self):
+        """ADR 1134 amendment 5 (E1)."""
+        folder = self.in_tier_folder(self.TB, self.NONE)
+        tsv = os.path.join(self.d, "e1.tsv")
+        code, _, out = self.main_in(folder, "--only-file", self.names("alpha/alpha", "beta/tb"), "--tsv", tsv)
+        self.assertEqual(code, 0)
+        self.assertIn(("tb", "t1", "ok"), self.rows(tsv))
+        self.assertIn("gate_test: schedule-only list not applied: --only-file runs exactly its names", out)
+        self.assertNotIn("tests left out of this run", out)
+
+    def test_o9_two_selections_at_once_are_refused(self):
+        """ADR 1134 amendment 5 (E2)."""
+        folder = self.in_tier_folder(self.TB)
+        only = self.names("beta/tb")
+        for extra in (["--scheduled"], ["--schedule-only", os.path.join(folder, "scripts", "gate_schedule_only.tsv")]):
+            code, calls, _ = self.main_in(folder, *extra, "--only-file", only)
+            self.assertIsInstance(code, SystemExit, extra)
+            self.assertEqual(calls, [], extra)
+
+    def test_o10_resolve_and_the_plain_run_keep_their_behaviour(self):
+        """ADR 1134 amendment 5 (E3)."""
+        folder = self.in_tier_folder(self.TB)
+        code, calls, out = self.main_in(folder, "--resolve-selection")
+        self.assertEqual((code, calls, out.split()), (0, [], ["mode=", "only=", "selection="]))
+        tsv = os.path.join(self.d, "e3.tsv")
+        code, _, out = self.main_in(folder, "--tsv", tsv)
+        self.assertEqual(code, 0)
+        self.assertIn("gate_test: schedule-only scripts/gate_schedule_only.tsv: 1 rows, 1 tests left out of this run; "
+                      "they run weekly in .github/workflows/gate-weekly.yml", out)
+        self.assertNotIn(("tb", "t1", "ok"), self.rows(tsv))
+
 
 # ---------------------------------------------------------------- Resolve: --resolve-selection with stand-in selectors
 

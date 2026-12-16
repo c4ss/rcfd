@@ -1,0 +1,17 @@
+{
+  "form": 1,
+  "adr": "1122",
+  "item": "F-250",
+  "base": "cc9044dcd8ac4faf1ff63920a2a3f102a735fa01",
+  "status": "partial",
+  "note": "ADR 1122, 2026-12-16, partial: two of the three known misses closed in the library with two non-orthogonal correctors by the opt-in PimpleSettings::conservative_non_orth_flux (the face flux of the pressure equation last solved): interface mass 3.5e-15 (limit 1e-10; 1.51e-10 without it), continuity 1.5e-15 to 8.0e-12 on SF, TC, RR and DM (limit 1e-9; up to 1.4e-8 without it), torques, decay rate and rigid-rotation error unchanged. R1b still missed: sliding::turning_surface_gradients removes the static stator wall's error (5.94e-4 to 1.0e-4 in the stator, static controls 4.8e-7 with it), but the cells at the non-conformal join carry 5.03e-4 against 2.15e-5, and 4.1e-4 on the static joined pair. Three of three mutations caught; defaults bit-identical.",
+  "gap": "Not delivered: the case-tree, CLI and Studio wiring (ADR 0216 Q1), planar and sector sliding, a flow check that sees the rotor mesh flux. Known miss: R1b against rotating conforming controls, 5.03e-4 against 2.15e-5 with the stator wall's pressure gradient given; the error is in the cells at the non-conformal join (ADR 1122 Q1). Interface mass and continuity hold with two correctors only with the library option conservative_non_orth_flux; no case key reaches it.",
+  "follow_ups": [
+    {
+      "key": "sliding-flux-and-turning-wall-case-keys",
+      "title": "Case keys for the flux of the pressure equation last solved and for the pressure gradient of a turning wall at rest",
+      "deps": ["F-250", "F-303"],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. A case file can ask for PimpleSettings::conservative_non_orth_flux and for sliding::turning_surface_gradients on a named wall (ADR 1122); a tree run of ADR 0637's sliding pair with two non-orthogonal correctors and the keys conserves mass across the interface to 1e-10 relative per step and has a continuity of at most 1e-9 in every step; a tree run with the keys equals the library run bit for bit; a case without the keys is bit-identical (baseline hashes and hash tables unchanged, the keys omitted from the hash at their defaults)."
+    }
+  ]
+}

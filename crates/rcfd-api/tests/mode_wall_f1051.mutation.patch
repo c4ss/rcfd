@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-api --release --test mode_wall_f1051 c1c_files_modes_on_the_wall
+diff --git a/crates/rcfd-api/src/mode_wall.rs b/crates/rcfd-api/src/mode_wall.rs
+index 10fd5e1df..671685573 100644
+--- a/crates/rcfd-api/src/mode_wall.rs
++++ b/crates/rcfd-api/src/mode_wall.rs
+@@ -68,7 +68,7 @@ fn nodal(dofs: &DofMap, n: usize, phi: &[f64]) -> Vec<Vec3> {
+         .map(|node| {
+             let mut v = [0.0; 3];
+             for (c, x) in v.iter_mut().enumerate() {
+-                *x = dofs.equation(node, c).map_or(0.0, |e| phi[e]);
++                *x = dofs.equation(node, (c + 1) % 3).map_or(0.0, |e| phi[e]);
+             }
+             v
+         })

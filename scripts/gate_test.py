@@ -33,9 +33,18 @@ Usage (from the workspace root):
            or matches no test target of `cargo metadata` is an error before the build. The build keeps `--workspace` and adds
            target filters (--lib, --bin, --test, ...) for the selected targets; a line `gate_test: selected k of M test binaries`
            follows the build. Implies --no-doc; no cargo selection may be given beside it. Sharding works on the selection.
+           It is a selection: the schedule-only list is not read (a line says so), and --scheduled or --schedule-only beside it
+           is an error (ADR 1134 amendment 5). Names may also be `crate/target` (a dash read as `_`); one integration test of
+           each package with a bin is built and not run, so the executables tests start exist (amendments 2 and 3).
 --resolve-selection --only TEXT --select-base REV --head REV [--selector PATH] (ADR 1134): no build; print the lines mode=,
            only=, selection= for gate.yml's decide job. Neither input: the full run; only: the names of TEXT; select_base: the
            names that PATH (default scripts/select_tests.py) prints for REV..HEAD, and any fault of it selects everything.
+--schedule-only FILE (ADR 1138, F-1189): the list of tests that run only weekly, columns crate, binary, test, reason, adr, approved.
+           Without the option it is scripts/gate_schedule_only.tsv when no selection is given and that file exists from the
+           working folder (the gate). A listed test is left out of the run, before the shard split, and a `gate_test: schedule-only`
+           line says how many and where they run. A row that names no non-ignored test of the run ends the run before any test.
+--scheduled  run exactly the tests of the list instead (.github/workflows/gate-weekly.yml); without a selection the build is
+           `-p CRATE` for each crate of the list, and an empty list builds and runs nothing.
 Progress goes to stderr: phase markers, one `[k/N outcome seconds MB elapsed] binary::test` line per finished test and the
 heartbeat lines. Output keeps the libtest lines (`Running`, `test X ... ok`, `test result:`), so the gate's summing awk works unchanged. Afterwards
 `cargo test --doc` runs the doc-tests. Exit status 0 only if the build, every test and the doc-tests pass.
@@ -271,6 +280,63 @@ def read_limits(path):
     return table
 
 
+SCHEDULE_ONLY = "scripts/gate_schedule_only.tsv"
+SCHEDULE_COLUMNS = ["crate", "binary", "test", "reason", "adr", "approved"]
+WEEKLY = ".github/workflows/gate-weekly.yml"
+
+
+def read_schedule_only(path):
+    """The list of --schedule-only (ADR 1138): {(binary, test): crate}, in the order of the file. Lines that are empty or start
+    with `#` are skipped and the first other line is the header. A wrong header, a row with fewer than six cells or an empty
+    crate, binary, test or approved, or a test named twice ends the run with a message that names the line."""
+    rows, header = {}, False
+    with open(path, encoding="utf-8") as fh:
+        for n, raw in enumerate(fh.read().splitlines(), 1):
+            if not raw.strip() or raw.lstrip().startswith("#"):
+                continue
+            f = [c.strip() for c in raw.split("\t")]
+            if not header:
+                header = True
+                if f[:6] != SCHEDULE_COLUMNS:
+                    raise SystemExit(f"gate_test: {path} line {n}: the header is not {', '.join(SCHEDULE_COLUMNS)}")
+                continue
+            if len(f) < 6 or not all(f[k] for k in (0, 1, 2, 5)):
+                raise SystemExit(f"gate_test: {path} line {n}: a row needs crate, binary, test, reason, adr and approved")
+            if (f[1], f[2]) in rows:
+                raise SystemExit(f"gate_test: {path} line {n}: {f[1]}::{f[2]} is named twice")
+            rows[(f[1], f[2])] = f[0]
+    return rows
+
+
+def schedule_default(select, exists=os.path.exists):
+    """The list a run reads without --schedule-only: SCHEDULE_ONLY for a run of the whole workspace (no selection words) from
+    the workspace root, where the file is; none otherwise (the test-hooks step, a run in another folder)."""
+    return SCHEDULE_ONLY if not select and exists(SCHEDULE_ONLY) else None
+
+
+def scheduled_select(rows):
+    """The selection of a --scheduled run without selection words: `-p CRATE` for each crate of the list, first seen first."""
+    return [w for c in dict.fromkeys(rows.values()) for w in ("-p", c)]
+
+
+def schedule_filter(keys, ignored, rows, scheduled):
+    """Which of the run's tests `keys` (binary, test) to keep: in a gate those not in the list, with --scheduled only those in
+    it. Returns (kept indices, number left out). A row that names no test of `keys` (an ignored test included) ends the run."""
+    have = set(keys)
+    missing = [k for k in rows if k not in have]
+    if missing:
+        k = missing[0]
+        why = "an ignored test" if k in ignored else "no test of this run"
+        raise SystemExit(f"gate_test: the schedule-only row {k[0]}::{k[1]} names {why} ({len(missing)} such rows)")
+    keep = [j for j, k in enumerate(keys) if (k in rows) == scheduled]
+    return keep, len(keys) - len(keep)
+
+
+def schedule_line(path, rows, left):
+    """The summary line of a gate that read the list."""
+    return f"gate_test: schedule-only {path}: {len(rows)} rows, {left} tests left out of this run; they run weekly in {WEEKLY}"
+
+
 def test_limit(key, rec, factor, lo, hi, table=None):
     """Time limit of the test `key` = (binary, test): its row of the --limits table if it has one (ADR 0740), else `limit_s`;
     None if hi <= 0 (every limit off)."""
@@ -413,6 +479,8 @@ def main():
     ap.add_argument("--select-base", default="")
     ap.add_argument("--head", default="HEAD")
     ap.add_argument("--selector", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "select_tests.py"))
+    ap.add_argument("--schedule-only")
+    ap.add_argument("--scheduled", action="store_true")
     ap.add_argument("select", nargs="*")
     a = ap.parse_args()
     if a.resolve_selection:
@@ -422,6 +490,18 @@ def main():
             print(f"gate_test: {e}", file=sys.stderr)
             return 2
         print("\n".join(f"{k}={v}" for k, v in pairs))
+        return 0
+    if a.only_file and (a.scheduled or a.schedule_only):
+        raise SystemExit("gate_test: --only-file is a selection of its own; give neither --scheduled nor --schedule-only beside it")
+    # ADR 1134 amendment 5: --only-file is a selection, so ADR 1138's default list (no selection given) is not read
+    sched_path = a.schedule_only or (None if a.only_file else schedule_default(a.select))
+    if a.only_file and schedule_default(a.select):
+        line = "gate_test: schedule-only list not applied: --only-file runs exactly its names"
+        progress(line)
+        print(line, flush=True)
+    sched = read_schedule_only(sched_path) if sched_path else None
+    if a.scheduled and not sched:
+        print(f"gate_test: --scheduled: the list {sched_path or SCHEDULE_ONLY} has no row (or is absent); nothing to run", flush=True)
         return 0
     only, filters, wanted = None, [], set()
     if a.only_file:
@@ -455,7 +535,7 @@ def main():
             if a.tsv:
                 open(a.tsv, "w", encoding="utf-8").write("binary\ttest\toutcome\tseconds\tpeak_mb\n")
             return 0
-    select = a.select or ["--workspace"]
+    select = a.select or (scheduled_select(sched) if a.scheduled else ["--workspace"])
     shard = parse_shard(a.shard) if a.shard else None
     first = shard is None or shard[0] == 1  # the ignored tests and the doc-tests are reported by shard 1 only
     a.no_doc = a.no_doc or not first
@@ -512,6 +592,14 @@ def main():
                 pass
     stem = [os.path.basename(b["executable"]).rsplit("-", 1)[0] for b in bins]
     jobs = [(i, t) for i, names in enumerate(alls) for t in names if t not in ign[i]]
+    if sched is not None:
+        ignored = {(stem[i], t) for i, names in enumerate(ign) for t in names}
+        keep, left = schedule_filter([(stem[i], t) for i, t in jobs], ignored, sched, a.scheduled)
+        jobs = [jobs[j] for j in keep]
+        if not a.scheduled:
+            line = schedule_line(sched_path, sched, left)
+            progress(line)
+            print(line, flush=True)
     jobs.sort(key=lambda j: -prev.get((stem[j[0]], j[1]), 0.0))
     if shard:
         keys = [(stem[i], bins[i]["manifest_path"].replace("\\", "/"), t) for i, t in jobs]

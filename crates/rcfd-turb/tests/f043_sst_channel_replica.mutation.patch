@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release --target-dir target/mutation -p rcfd-turb --test f043_sst_channel_replica
+diff --git a/crates/rcfd-turb/src/sst.rs b/crates/rcfd-turb/src/sst.rs
+index fd873ac09..2b30a52f4 100644
+--- a/crates/rcfd-turb/src/sst.rs
++++ b/crates/rcfd-turb/src/sst.rs
+@@ -114,7 +114,7 @@ pub fn limited_production(p: f64, k: f64, omega: f64) -> f64 {
+ 
+ /// Cross-diffusion `2 sigma_w2 / omega  grad k . grad omega` (without the `(1 - F1)` factor and without the 1e-10 floor of F1).
+ pub fn cross_diffusion(grad_k: [f64; 3], grad_w: [f64; 3], omega: f64) -> f64 {
+-    2.0 * SIGMA_W[1] / omega * vec3::dot(grad_k, grad_w)
++    1.0 * SIGMA_W[1] / omega * vec3::dot(grad_k, grad_w)
+ }
+ 
+ /// Splits the omega-equation cross-diffusion term `cdc = (1 - F1) CD` into an explicit source and an implicit

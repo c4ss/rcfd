@@ -1,0 +1,17 @@
+{
+  "form": 1,
+  "adr": "1138",
+  "item": "F-1189",
+  "base": "c7d19d74a43b07b74169b22603e4937227be3fd4",
+  "status": "partial",
+  "note": "ADR 1138, 2026-12-16, partial: scripts/gate_schedule_only.tsv (header, no row) is read by gate_test.py, which leaves listed tests out of the daily and dispatched gate with a summary line and runs exactly them with --scheduled in the new weekly workflow gate-weekly.yml; the split already deals from the latest finished run, and its plan from run 49802544622 is 1.000 of the even share (bound 1.062); the 64.8 min shard of run 49646095945 came from machine speed (builds 23:46 to 38:25), not old times; one amendment (a test's set-up).",
+  "gap": "Missing: the table of the 30 longest tests (the other part of F-1189) and the realised longest shard within a margin of the even share: the four machines of one run differ up to 1.6x in speed, which a split from recorded times cannot know; times recorded on them distort the next split by up to 5 % (ADR 1138 open question 1). This part ended partial by its rule (amendment 1).",
+  "follow_ups": [
+    {
+      "key": "gate-split-normalised-times",
+      "title": "The gate's shard split from recorded times normalised by each shard's machine speed",
+      "deps": ["F-1189"],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. Each shard's recorded test times are scaled by its job's build time (or another measure of the machine's speed the registration derives) before the next run's split; for the records of runs 49646095945 and 49802544622, the plan for equal machines has its longest shard within 1 % of the even share, against 4.9 % for the raw record of 49646095945; the files gate_test.py, gate.yml and the readers of times.tsv keep their tests passing unchanged."
+    }
+  ]
+}

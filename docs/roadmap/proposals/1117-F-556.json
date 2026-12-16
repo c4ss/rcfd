@@ -1,0 +1,8 @@
+{
+  "form": 1,
+  "adr": "1117",
+  "item": "F-556",
+  "base": "ed79c1f70e05d69b192ec6e3ed79a00903efbb80",
+  "status": "done",
+  "note": "ADR 1117, 2026-12-16, done: the auxiliary checks of ADR 0483 that missed hold with their set-ups corrected and their limits carried over: C3' AC against BD at the modal tolerance 1e-12 agree within 1.5e-10 (limit 1e-8; at 1e-10 the 3.69e-8 of ADR 0483 returns), C7' the Hex20 first torsion against a closed form of the strip with the root warping restrained (EG = D c^3/12, derived) within 2.4e-3 at twist 0 and 2.1e-2 at worst over five set-ups (limit 6e-2), N3' ratio 1.9414 against 1.9734 (limit 0.1); the BD-split mutation MU4 is now caught (5 of 5 mutations caught); no library change."
+}

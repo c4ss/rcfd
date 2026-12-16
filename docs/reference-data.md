@@ -2566,3 +2566,72 @@ nothing here is from memory. Dirlik's thesis (Warwick, 1985) and the review by D
 | Damage per unit time on `N S^k = C`, `(nu_p/C) sigma_X^k [D1 Q^k Gamma(1 + k) + (sqrt 2)^k Gamma(1 + k/2) (D2 R^k + D3)]`, `nu_p = (1/(2 pi)) sqrt(lambda_4/lambda_2)` | the same, Eq. 9, p. 7, and Eq. 3, p. 5 (read) | `fatigue::broadband_damage_rate` where `R > 0` (ADR 0919, C4); where `R < 0` the moment of the density of Eq. 7 has `abs(R)^k` (derivation in ADR 0919), not the printed `R^k` |
 | Density of the stress range `S`, `p(S) = (1/(2 sqrt m0)) [G1/Q e^(-Z/Q) + G2 Z/R^2 e^(-Z^2/(2 R^2)) + G3 Z e^(-Z^2/2)]`, `Z = S/(2 sqrt m0)`, `G1, G2, G3, Q` as `D1, D2, D3, Q` above | "On long-term fatigue damage estimation for a floating offshore wind turbine using a surrogate model", arXiv:2311.15411 (https://arxiv.org/abs/2311.15411; Renewable Energy, doi:10.1016/j.renene.2024.120238; CC BY 4.0), Eq. 10, p. 11 (read) | the amplitude density above under `S_range = 2 S_amplitude` (ADR 0919, C3); its `R` is printed as the product `(alpha_2 - x_m - G1^2) (1 - alpha_2 - G1 + G1^2)`, a misprint of source 1's quotient, not used |
 | Damage with `G2 abs(R)^b + G3` and `nu_p = sqrt(m4/m2)` | the same, Eq. 11, p. 12 (read) | corroborates `abs(R)^k` (ADR 0919, C5); its factor `(sqrt m0)^b` for ranges is not used |
+
+
+## F-126 the NASA Low-Speed Centrifugal Compressor, the public compressor case (ADR 1106)
+
+Recorded 2026-12-16 for [ADR 1106](adr/1106-f126-registration-public-compressor-case-nasa-lscc.md). The source was
+fetched that day and the pages named were read as images: M. D. Hathaway, R. M. Chriss, A. J. Strazisar, J. R. Wood,
+"Laser Anemometer Measurements of the Three-Dimensional Rotor Flow Field in the NASA Low-Speed Centrifugal Compressor",
+NASA Technical Paper 3527 (ARL-TR-333), June 1995, NTRS 19950025564 (https://ntrs.nasa.gov/citations/19950025564), a
+public NASA report. Printed page = PDF page less 4. The report is fetched by `validation-data/fetch.py --manifest
+validation-data/f126-lscc-manifest.json` and is not kept in the repository; its tables are under
+`validation-data/reference/f126_lscc_*.csv`. No run of the case exists yet: the limits are registered, not met.
+
+| Quantity | Source | Value and use |
+|---|---|---|
+| Overall total pressure ratio (energy average at station 2 over the plenum), design flow 30.0 kg/s at 1862 rpm | Table VII, printed page 31 (read) | 1.141; row V1 of ADR 1106, limit 0.0016 |
+| Impeller adiabatic efficiency, design flow, temperature based and torque based | Table VII, printed page 31 (read) | 0.922 and 0.922; the torque-based one is row V2 of ADR 1106, limit 0.0055 |
+| Mass-averaged total temperature ratio, design flow | Table VII, printed page 31 (read) | 1.042; check C4 of ADR 1106 |
+| The same four at 78.7 percent flow (23.6 kg/s) | Table VIII, printed page 32 (read) | 1.169, 0.907 (temperature based), 0.931 (torque based), 1.050; recorded, check C4 |
+| Probe uncertainties: pressure, temperature, flow angle, mass flow | Table XIV, printed page 37 (read) | 0.0007 of the standard pressure (68.95 N/m2), 0.0019 (0.6 K), 1.5 degrees, 0.091 kg/s; the limit of V1 |
+| Uncertainty bars of the efficiency, torque based and total-temperature based | Figure 17, printed page 44 (read from the image at 300 dpi, good to about 0.0007) | half-heights 0.005 and 0.020; the limit of V2 |
+| Definitions of the averages and of the two efficiencies | Equation (1), printed page 6 (read); the exponent of the torque-based efficiency is printed as `gamma/(gamma-1)` and taken as `(gamma-1)/gamma` | `compare` of `crates/rcfd-io/tests/f126_lscc_reference.rs`, check C4 |
+| 20 blades, backsweep 55 degrees, inlet diameter 0.870 m, inlet blade height 0.218 m, exit diameter 1.524 m, exit blade height 0.141 m, tip clearance 0.254 cm, standard day 288.2 K and 101 325 N/m2 | "Test Rotor", printed page 3; head of Table I, printed page 17; "Calculation Procedures", printed page 6 (read) | check C3 of ADR 1106 against the tables |
+| Blade surface coordinates, 6 sections of 75 points | Table I, printed pages 17 to 22 (text layer, 30 rows read from the image) | `f126_lscc_blade_table1.csv` |
+| Hub and casing flow path, 75 points | Table II, printed pages 23 and 24 (text layer, compared with the image) | `f126_lscc_flowpath_table2.csv` |
+| Survey at station 2 at both flows, 22 points each | Tables VII and VIII, printed pages 31 and 32 (read) | `f126_lscc_station2_tables7_8.csv` |
+
+## F-138 bending force coefficient of a vibrating flat-plate cascade, for the aerodynamic damping check (ADR 1112)
+
+Recorded 2026-12-16 for ADR 1112 (row C2, not yet run). The source was fetched that day and the values read from an image
+of the page; nothing here is from memory. No copy of the source is kept.
+
+Source: D. S. Whitehead, "Force and Moment Coefficients for Vibrating Aerofoils in Cascade", Aeronautical Research Council
+Reports and Memoranda No. 3254, HMSO, 1962 (scan of `naca.central.cranfield.ac.uk/reports/arc/rm/3254.pdf`, the Internet
+Archive's copy of 2007-07-14). Incompressible flow, unstalled flat plates at zero mean incidence. The blades move in pure
+translation normal to the chord with the velocity `q e^(i omega t)`; the force on a blade is
+`F = pi rho U c q C_Fq` (Eq. (21), page 8; `F` positive upwards, `U` the mainstream velocity, `c` the chord). `beta` is
+the phase angle between adjacent blades, `lambda = omega c / U` the frequency parameter, `s` the spacing and `xi` the
+stagger (notation, pages 12 and 13). The real part of `C_Fq` is the force in phase with the velocity: negative means
+damped (section 6, page 11), so the aerodynamic damping is `-Re(C_Fq)`. The tables hold to one unit in the fourth
+decimal place (section 5, page 11).
+
+Table 2d, page 28: `s/c = 1`, `xi = 45 deg`, the block `lambda = 1.0`.
+
+| `beta/(2 pi)` | `Re(C_Fq)` | `Im(C_Fq)` |
+|---|---|---|
+| 0.0 | -0.4261 | -0.2267 |
+| 0.1 | -0.5918 | -0.2035 |
+| 0.2 | -0.7318 | -0.1558 |
+| 0.3 | -0.8317 | -0.0913 |
+| 0.4 | -0.8734 | -0.0232 |
+| 0.5 | -0.8458 | 0.0345 |
+| 0.6 | -0.7503 | 0.0662 |
+| 0.7 | -0.6037 | 0.0559 |
+| 0.8 | -0.4446 | -0.0118 |
+| 0.9 | -0.3484 | -0.1368 |
+
+Use: the published curve of the second clause of F-138's acceptance (aerodynamic damping versus interblade phase angle
+within 10 percent), registered in ADR 1112, row C2. No test reads these values yet.
+
+## ADR 1125 (F-043): NACA 0012 references for the SST and BSL validation (McCroskey's correlations, the TMR's CFL3D SST values)
+
+Read 2026-12-16 for ADR 1125, from files fetched that day; nothing here is from memory. The measured lift itself is
+Ladson's 80-grit zone already stored (the row "NACA 0012 force and Cp data" and the fragment of ADR 0760).
+
+| Quantity | Source | Value and use |
+| --- | --- | --- |
+| Lift slope near zero lift, `beta Cl_alpha = 0.1025 + 0.00485 log10(Re/10^6)` per degree (2e6 < Re < 2e7), within +-2 % for M < 0.5 | W. J. McCroskey, NASA TM 100019 (1987; AGARD CP-429 paper 1), NTRS 19880002254, PDF sha256 `9d392eb460a927dff295dda3d11f2a3042eba3b5a85e6b518be6e231fd5f99ef`: Eq. (1), p. 1-4; summary point 1, p. 1-7 | at Re 6e6, beta 1: 0.106274 per degree; ADR 1125, check MCS (`crates/rcfd-api/tests/naca0012_sst_f043.rs`) |
+| Minimum drag with a fully turbulent (tripped) boundary layer, `Cd0 = 0.0017 + 0.91/(log10 Re)^2.58`, uncertainty +-0.0005 proposed | the same, Eq. (3), p. 1-4; drag summary point 2, p. 1-9 | at Re 6e6: 0.0082279; ADR 1125, check MC0 |
+| CFL3D SST on the 897 x 257 grid with the point-vortex far field, M 0.15, Re 6e6: (alpha, cl, cd) = (0, -7.6275807991e-6, 8.0937292380e-3), (10, 1.0778080613, 1.2362110998e-2), (15, 1.5067867358, 2.2186245406e-2); computed, not measured; CFL3D, FUN3D and NTS within 1 % in lift and 5 % in drag on the same grid | NASA Turbulence Modeling Resource, `NACA0012_validation/n0012clcd_cfl3d_sst.dat` (417 bytes, sha256 `373dc142018816628b7b53ad278327db731162988ba35a166cd9fdc131a7fd7a`) and `naca0012_val_sst.html` (sha256 `a3d77099532bafdc7faea8d7fddf1830ab6dffd0e0d2d587242385edaf12ac29`), both at commit 20a39f549dbff988a6accc421ac84dafc4487695 of TMBWG/turbmodels (CC0-1.0) | cd at 0 degrees; ADR 1125, check TM0 |
