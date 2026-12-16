@@ -149,3 +149,56 @@ file says what it still lacks.
 The four other open points of the gap (section above), the triage of the hits the inline scan lists, fetching
 `validation-data/data` in the gate and setting `RCFD_DATA_REQUIRE=1` there, and any change to `gate.yml` or
 `gate_test.py`.
+
+## Addendum 1: results (2026-12-16)
+
+Code head 5f0cb5dadd02ee41bb0ffe12f42089ddb28ba92f (registration 02f476c4c, base 4e585de40). The registered run was made
+once on that head, locally, in the registered order; logs in the scratch folder. No limit was changed, no amendment.
+
+| # | Limit | Measured | Met |
+|---|---|---|---|
+| C1 | passes | `off_by_default_and_for_empty_or_zero` ok | met |
+| C2 | both hold | `the_switch_fails_a_missing_data_set_in_a_child_and_its_absence_passes` ok (3 passed, 0 failed) | met |
+| C3 | 0 failed, 13 skip lines | io 2 passed; accel 11, combustion 16, reactor 7 passed, 0 failed; the 13 skip lines printed (D2, D3, D4, I4, I5, C2, B4 GRI part, B7, P3, P3b, R3, fluent, plot3d) | met |
+| C4 | failed set = the 13 | failed: fluent `reads_the_public_elbow_mesh`, plot3d `reads_the_public_blunt_fin_grid`, accel c2, d2, d3, d4, i4, i5, combustion b4, b7, p3, p3b, reactor r3: 13, the set of fact 1 | met |
+| C5 | no `skipped` line changed | 0 changed lines contain `skipped`; only the D1 lines changed | met |
+| C6 | passes | 1 test, OK | met |
+| C7 | byte-equal | stdout and stderr equal (321 hits, stdout SHA-256 53852056...0a05) | met |
+| C8 | inline count = fact 3 count | 150 = 150; 338 hits ((i) 49, (ii) 8, (iii) 95, (iv) 182, (v) 4), 17 more than the default scan; not triaged | met |
+| C9 | passes | exit 0 | met |
+| C10 | passes | 3 passed, 1 ignored | met |
+| C11 | passes | rcfd-io lib 39 passed, rcfd-reactor lib 0 tests | met |
+
+Mutations (scratch copy `mut` of the head): M1 (committed patch) failed C6, caught; M2 failed C2 at line 36, caught;
+M3: with the switch `r3_gri_reads` passed (C4 has it failing), detected; M4 failed C6 (`plain.rs` listed), caught.
+NC1 and NC2 held (C3; the child run without the variable exited 0).
+
+Also: `cargo fmt -p rcfd-io -p rcfd-reactor --check` clean; `cargo clippy -p rcfd-io -p rcfd-reactor --all-targets --
+-D warnings` clean; `python scripts/roadmap_proposals.py check --start 1209` exit 0; `python scripts/process_report.py
+--check`: one failure, `docs/adr/index.md` not current (a generated file, left to the lead by rule 9).
+
+Deviations: C9 was run a second time, only to read its exit status, which the first run's truncated output did not
+show; both runs passed. No GitHub gate run, as registered (the lead's decision in the brief). Not run: any full gate.
+
+Size (actual): done; 0; 0; 1; 130000
+
+**Decision by the registered rule: done** for this registration's part (all of C1 to C11 met with no amendment,
+defaults bit-identical, every mutation caught or detected). F-269 stays partial.
+
+## Open questions for the maintainer
+
+1. Should the gate fetch `validation-data/data` and set `RCFD_DATA_REQUIRE=1`, so the 13 tests run in the gate? Options:
+   (a) yes, a step of `gate.yml` runs `python validation-data/fetch.py fetch` and sets the variable (network in the
+   gate, data licences as recorded in the manifest); (b) set it only in the weekly workflow; (c) keep the skip in the
+   gate and use the switch by hand. Recommendation: (b), it keeps the daily gate off the network and still runs the 13
+   weekly. Not taken: it changes the gate (`gate.yml` is not a file of this work) and the scope of the item.
+
+## For the lead: roadmap entries
+
+> F-269 status: partial.
+
+> Note: ADR 1162, 2026-12-16, part done: RCFD_DATA_REQUIRE=1 (off by default) turns the skip of the 12 data-gated tests (and the GRI part of combustion b4) into a failure, 13 of 13 failed with it and 0 without; scripts/limit_audit.py --inline also scans the 150 src files with inline #[cfg(test)] modules (338 hits against 321), default output byte-equal.
+
+> Gap: Open: fetching validation-data/data in the gate and setting RCFD_DATA_REQUIRE=1 there (ADR 1162 open question 1), the triage of the 17 hits the inline scan adds, limit headroom on one stage, a test for the R3 limit (ADR 0119), a re-measurement at 5 jobs, and a slot queue for local gates (the full gate now runs on hosted shards).
+
+The same entries are in `docs/roadmap/proposals/1162-F-269.json`.
