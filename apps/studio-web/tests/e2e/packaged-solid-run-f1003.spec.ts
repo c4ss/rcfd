@@ -127,7 +127,18 @@ function drawnInPage(a: { id: string; run: string; kase: string; values: Record<
 
 const sha256 = (file: string): string => createHash('sha256').update(readFileSync(file)).digest('hex');
 
+/** F-1012 (ADR 1148): the caller's engine variables, cleared for this spec and put back after it. */
+const ENGINE_VARS = ['RCFD_BIN', 'RCFD_MCP_BIN', 'RCFD_RUNNER_BIN'] as const;
+const savedEngineVars: Partial<Record<(typeof ENGINE_VARS)[number], string>> = {};
+
 test.beforeAll(async () => {
+  // F-1012: the Studio and the stand-in MCP client inherit this worker's environment; with RCFD_RUNNER_BIN (or the
+  // others) naming another engine the runner, and so rcfd-solid-run, would come from that engine, not the package
+  for (const k of ENGINE_VARS) {
+    const v = process.env[k];
+    if (v !== undefined) savedEngineVars[k] = v;
+    delete process.env[k];
+  }
   dir = await scratch('packaged-solid-f1003');
   project = await copyExample('quick-start', dir);
   userData = path.join(dir, 'user-data');
@@ -149,6 +160,7 @@ test.afterAll(async () => {
     // ADR 0828: the runner start_run started is shut down (and killed only if still alive) before the folder is removed
     await endProjectRunner(project);
     await rm(dir, { recursive: true, force: true }).catch(() => undefined);
+    Object.assign(process.env, savedEngineVars);
   }
 });
 
