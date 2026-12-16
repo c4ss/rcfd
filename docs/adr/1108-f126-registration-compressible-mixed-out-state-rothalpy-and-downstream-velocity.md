@@ -195,3 +195,29 @@ acceptance (a public compressor case) and the other clauses of its gap are not t
 ## Open questions for the maintainer
 
 Q1, answered in the addendum with options and a recommendation: the solver coupling of D1 to D3.
+
+## Amendment 1 (2026-12-16): C4 missed; a corrected C4b, registered before it is written or run
+
+Written after the first local run of the registered tests at 0a02cd829 (the code and tests as registered) and before any
+code of the corrected test. That run: 11 of 12 passed; **C4 missed**. Measured: the entropy flux rise of the two streams
+`+1.867` (c_v units; limit `> 0`, met), the uniform state `1.56e-15` of the flux (limit `1e-12`, met), the **C3 donor on the
+mesh pair `-1.100`** (limit `> 0`, missed).
+
+Diagnosis (a run of the failing set-up only, on a scratch copy, per band): receiver-to-donor band area `A'/A` and entropy
+flux rise are `1.0965, +2.93`; `1.1124, +4.17`; **`0.7287, -12.50`**; `1.0789, +4.29`. The fall is in band 2 alone, the band
+whose receiver area is 27 % smaller than the donor's: the band-area mismatch of this mesh pair that ADR 0055 (addendum,
+X3c) already recorded (sharp face-to-band assignment by face centre). The mixed-out state of [C] page 5 is the far
+downstream state of a constant-area control volume; the second law holds for it only when the two areas are equal.
+Across an area change the pass conserves momentum without the force of the wall step, which is not a physical process,
+so the entropy can fall. The set-up of C4 was defective; the code is not changed.
+
+Correction: `c4_mixing_raises_the_entropy_flux` stays as an ignored record, renamed
+`c4_mixing_raises_the_entropy_flux_known_miss`, with its limits intact and the measured numbers in its comment. A new test
+`c4b_mixing_raises_the_entropy_flux_with_equal_band_areas` runs the same three cases, except that the C3 donor fields on
+the donor mesh (48 x 16, `zmax`) are passed onto the **donor's own faces** as the receiver (so `A' = A` in each band),
+with the same limits: two streams and C3 donor `> 0`, uniform `<= 1e-12` of `sum m |s|` (sources as C4). Estimate:
+positive in every band. Mutations M1 to M4 and their tests are unchanged.
+
+The decision rule is not changed. With this amendment the registered part cannot be **done** (the rule asks for no
+amendment), and the ignored record will appear in the gate's log as ignored, not ok, so that clause of G is missed by it;
+G is read as registered.
