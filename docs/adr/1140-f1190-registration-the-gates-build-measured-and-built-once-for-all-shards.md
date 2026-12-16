@@ -401,3 +401,28 @@ each shard printing `--binaries not used: --only-file builds its selection`; the
 `process_report.py --check` at this head: two failures, both generated files not current, docs/adr/index.md and
 docs/reference-data.md. The second is already stale at 58195c682 itself; this work regenerates neither (the lead does at
 merge).
+
+## Amendment 2 (2026-12-16): the tests of this work do not read the repository's schedule-only list, written before the change
+
+The lead reported that in the batch-5 merge (lead-f1128-perf at 5068a665c), with f1189-longest-tests-evidence (783be87e6)
+merged, `python scripts/test_gate_build_f1190.py` run from the repository root fails 6 of 10 (I2, S1, S2, S3, S4, S7) with
+`SystemExit: gate_test: the schedule-only row pressure_interp_f246::m3_w_levels_16_32 names no test of this run (4 such
+rows)`, and passes from inside scripts/.
+
+**A test set-up fault, not a fault of the gate.** `schedule_default` (gate_test.py line 369) returns the relative path
+`scripts/gate_schedule_only.tsv` when it exists from the working directory, so a test that calls `gate_test.main()` on
+made-up binaries reads the repository's real list from the root and none from scripts/; once 783be87e6 adds four rows,
+those rows name no test of the made-up run and line 385 ends it. In a real run the list is applied to every test of every
+binary (line 697 builds `jobs` from all listings, line 700 filters it) before the shard split (line 707), and with
+`--binaries` the binaries are `decide`'s full `--workspace` build, the same set a shard builds itself; so a row naming a
+test of another shard does not raise.
+
+**The change.** In `scripts/test_gate_build_f1190.py` only: both helpers that call `gate_test.main()` (`main_with` and
+`Interact.go`) replace `gate_test.schedule_default` with one that returns None, so no test reads the repository's list;
+I3 keeps its own list, given by `--schedule-only`. No other file changes; gate_test.py is unchanged.
+
+**Checks.** On a scratch copy of this branch with 783be87e6 merged (not committed here): `python
+scripts/test_gate_build_f1190.py` from the root, and `python -m unittest discover -s scripts -p "test_*.py"` from the root
+and `python -m unittest discover -p "test_*.py"` from scripts/, all pass; the 26 committed script mutation patches apply
+and their expect-fail commands fail. Mutation MU8: the replacement removed from `main_with` is caught by S1 run from the
+root of that copy.
