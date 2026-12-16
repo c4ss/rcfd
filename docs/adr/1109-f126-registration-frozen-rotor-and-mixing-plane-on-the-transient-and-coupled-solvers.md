@@ -417,3 +417,84 @@ record holds, together with every row of amendments 1 and 2, in the registered r
 H1, H2) and X1 to X7 are caught. Otherwise **partial**. F-126 itself stays partial.
 
 Size (agent), for amendment 1 and this one together: done; 0; 0; 0; 25000
+
+## Addendum 2: results of amendments 1 and 2 (2026-12-16)
+
+The registered run of amendments 1 and 2 is gate run 49837578041 (`gate.yml`, windows-latest, 4 shards) on head
+405cb430b10cfe372ec3df06f7b701dc39f30205, made once; conclusion failure. The gate branch was deleted after the run was read.
+
+### Checks
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| A1 | amendments alone, before their code | 2a7245c84 and 70bcd5fc9 alone, before 405cb430b | met |
+| H1 | the nine tests ok, nothing edited | seven ok (`dispersion_f255` d2 x2, `erosion_presets_f254` g8, `film_gas_f292` d3/d3b, `inverse_volume_f290` d0, `wall_pressure_defaults_flip` d0); `case_hashes_w48u::h1` and `design_journal_f274::b_the_bytes_of_main` FAILED | **missed** |
+| H2 | `baseline_hashes` ok | `cavity_paths`, `heated_cavity_paths`, `shipped_cases` ok | met |
+| T4 (a), (b) | 2e-2, 1e-2 V_i | ok in the gate; local 7.68e-3, 1.54e-3 | met |
+| T6 (a), (b) | 2e-2, 1e-2 V_i | ok in the gate; local 8.27e-3, 1.49e-3 | met |
+| C2a | 1e-2 V_i | ok in the gate; local 1.536e-3 | met |
+| C2b | 1e-2 V_i | ok in the gate; local 1.487e-3 | met |
+| t4/t6 `*_known_miss` | records, ignored | ignored in the gate; local 6.762e-3, 6.883e-3 (limit 1e-3) | known miss |
+| G2 | failed set = the base's four | the base's four plus `case_hashes_w48u::h1_case_files_are_unchanged_against_the_base_record`, `design_journal_f274::b_the_bytes_of_main`, `runner_w47b::s1_concurrency_never_exceeds_max_runs`, `write_new_f998::n3_negative_control_a_shared_plain_write_is_read_partially` | **missed** |
+| F2 | clean; ok | rustfmt `--check` clean, clippy of rcfd-api clean; the two scripts as shown in the report | met |
+
+All other tests of the test file are ok in the gate: t1, t2, t3, t5, t7, t8, t9, t10, t11. The rows of the registration
+(K1, K2, K3, T3, T5, T7, T8) hold as in addendum 1.
+
+### The failures outside the base
+
+* `case_hashes_w48u::h1` (H1: 41 recorded, 29 differ): every difference is in the `toml` and `json` text columns; the
+  settings, mesh and cell columns equal the record. The test removes from the written text only the eight default keys
+  of its `DEFAULT_KEYS` list (ADRs 0156, 0181, 0183, 0190, 0193); `Case::to_toml` and `Case::to_json_string` now also
+  write `transient_coupled = false`, which `hash_omit_default` leaves out of the hash only. **This work's miss.** The
+  remedy needs either an edit of an existing test (the list) or a written text that leaves the two keys out at their
+  default (Q4).
+* `design_journal_f274::b_the_bytes_of_main` (12 of 48 items differ: the replies of `design_create_study` and
+  `design_create_variant` and `study.json`): the replies and records carry the written case text
+  (`crates/rcfd-api/src/design/tools.rs`, `study.rs`). Taken as the same cause; not shown separately. **This work's miss.**
+* `runner_w47b::s1_concurrency_never_exceeds_max_runs`: its positive part held (max_runs 2: 2 by status, 2 by OS); its
+  negative control saw 1 OS process for 3 runs ("the sampler does not see an over-subscription of 2"). `rcfd-runner`
+  depends on `rcfd-project`, which depends on `rcfd-core`; this work changes no file of those crates
+  (`git diff --stat 862fa34c4..HEAD`: rcfd-api and rcfd-fv only). Not this work's: a timing-dependent control.
+* `write_new_f998::n3`: as in addendum 1, not this work's.
+
+### Mutations
+
+| Id | Test | Result |
+| --- | --- | --- |
+| X6 (`hash_omit_default` removed from `mixing_plane.transient_coupled`) | `inverse_volume_f290::d0` | caught: piston `88064a268a27706d` against recorded `536d14dc8993d75b` |
+| X7 (X1) | C2a | caught: 2.00e-2 V_i (1e-2) |
+
+X1 to X5 as in addendum 1.
+
+### Size
+
+Actual (amendments 1 and 2): partial; 0; 0; 1; about 120 000 bytes read.
+
+### Decision
+
+**Partial** by amendment 2's rule: H1 and G2 missed (two of the nine hash tests compare the written case text, which the
+new keys change). What holds: every live check of the frame and the plane (T3 to T8 (a)/(b), C2a, C2b), K1, K2, H2 and
+X1 to X7 caught.
+
+## Open questions for the maintainer (addendum 2)
+
+* **Q4**: the written text lists the two new keys at their default. (a) a follow-up under F-126 (rule 13) that marks the two keys
+  with a new schema flag that leaves them out of the written text while they hold their default, in `rcfd-core`'s settings
+  writer (a shared file this brief does not own; a new flag, since the earlier keys of `DEFAULT_KEYS` are hash-omitted and
+  written, and their text must not move), registered with `case_hashes_w48u::h1` and `design_journal_f274::b` as its
+  checks; (b) the maintainer approves adding the two keys to `DEFAULT_KEYS` of `case_hashes_w48u.rs` and re-recording
+  the changed rows of `design_journal_f274.tsv` (an edit of an existing test and a record, not additive).
+  Recommendation (a): the default bytes come back without an edit of a test or a record.
+
+## For the lead: roadmap entries (addendum 2, replaces those above)
+
+> Status: partial (F-126 stays partial).
+
+> Note: ADR 1109, 2026-12-16, partial: the frozen rotor (MRF zone) runs on piso, pimple and coupled and the mixing plane on pimple and coupled, opt-in by sources.<n>.transient_coupled and mixing_plane.transient_coupled, every refusal kept for other cases; Taylor-Couette within 7.7e-3 / 8.3e-3 V_i of the analytic (2e-2), the frame's effect 1.5e-3 V_i (1e-2), plane conservation to 1e-10, seven mutations caught; missed: the written case text lists the new keys at their default (two text records moved, gate run 49837578041); the SIMPLEC comparison is a known-miss record.
+
+> Gap: The acceptance (a public compressor case reproducing pressure ratio and efficiency within published scatter) is not attempted. Also missing: MRF on the bladed FAN-01 passage, compressible mixed-out state, rothalpy, a downstream-velocity constraint; the transient/coupled keys of ADR 1109 are written in the case text at their default (case_hashes_w48u h1, design_journal_f274 b), and the feature registry's conditions do not name them.
+
+> Follow-up: title "F-126 follow-up (rule 13): the transient/coupled interface keys of ADR 1109 left out of the written case text at their default"; deps F-126; acceptance: Every limit not stated here is registered in the ADR before the run. A new schema flag leaves sources.<n>.transient_coupled and mixing_plane.transient_coupled out of the text Case::to_toml and Case::to_json_string write while they hold their default; case_hashes_w48u::h1 and design_journal_f274::b_the_bytes_of_main ok in a full gate run with no test or record edited, baseline_hashes ok, and the tests of ADR 1109 ok.
+
+> Follow-up: title "Feature registry: the transient/coupled interface keys of ADR 1109 in the conditions of mr_steady, mr_alg and mixing_plane"; deps F-126; acceptance: Every limit not stated here is registered in the ADR before the run. The registry entries mr_steady, mr_alg and mixing_plane name sources.<n>.transient_coupled and mixing_plane.transient_coupled in their conditions; the feature_registry tests ok with no record edited except those three entries.
