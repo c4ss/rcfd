@@ -134,3 +134,21 @@ miss with its number (rule 2).
   describes a choked flow; the library does not refuse it.
 - The rig numbers of Theodorakakos Eq. 2 and Eq. 3 (Ricardo torque, FEV paddle) are not implemented.
 - No validation against a measured Cd (E4).
+
+## Amendment 1 (2026-12-16): the refusal of a zero moment of inertia is relative
+
+Written after a local run of the new test file (rule 7, L1; not the registered run G1) and before any further run.
+Measured in that run, at the uncommitted first code: C1 1.586e-16 and 4.758e-16, C2 2.0e-16, 1.6e-16 and 0, T1
+1.395e-16 on both axes, S1 3.488e-16 (all against 1e-12, met); N1 (i) 6.4e-18 against 1.6e-12, (ii) 2.118e-3 against
+at least 1e-3, (iii) 1.290e-1 against at least 1e-3 (met). R1 failed at its last sub-check "I = 0": on the one-column
+mesh the computed cell centres lie on the axis only to rounding, so `I` was a positive number of rounding size and the
+library's refusal `I == 0` ("Design", item 3) did not fire.
+
+Diagnosis: the design, not the test. A charge whose cells lie on the axis has `I` equal to zero only in exact
+arithmetic; in floating point the squared distance from the axis is resolved to about `(1e-16 |r|)^2`.
+
+Correction, fixed before any further run: `rotation_ratio` refuses `I <= 1e-20 sum m_c |r_c|^2`, that is a charge
+whose mass-weighted distance from the axis is below 1e-10 of its distance from the centre (a margin of 1e12 over the
+squared rounding of 1e-32 relative, and 1e20 below any real charge, for which the ratio is of order 1). The test R1 and
+every limit are unchanged; no other check is affected (in C1 to N1 the ratio `I / sum m |r|^2` is of order 0.1 to 1).
+The registered run G1 is still to be made once, on the final head.
