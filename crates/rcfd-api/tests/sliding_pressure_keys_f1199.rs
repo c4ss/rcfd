@@ -212,8 +212,11 @@ fn k_the_keys_are_read() {
     assert!(a && !b && typo.is_err() && typo_msg.contains("sliding"));
 }
 
+/// E1 as registered: KNOWN MISS (ADR 1154 amendment 2). Local run at 06a2e2272: the three tree refusals located; the
+/// sector case is refused located at parse (`mesh.sliding.pressure`), where this test's helper panics. Run with `--ignored`.
 #[test]
-fn e_refusals_are_located() {
+#[ignore]
+fn e_refusals_are_located_known_miss() {
     let cases = [
         (
             "a name that is not a patch",
@@ -237,6 +240,37 @@ fn e_refusals_are_located() {
         let m = messages(Simulation::new(&case(t)));
         let hit = m.contains("mesh.sliding.pressure");
         println!("E1 {what}: {m} -> {}", if hit { "located" } else { "NOT LOCATED" });
+        ok &= hit;
+    }
+    assert!(ok);
+}
+
+/// E1c of ADR 1154 amendment 2: the four cases of E1, the refusal read where it is made (parse, else `Simulation::new`).
+#[test]
+fn e_refusals_are_located_where_made() {
+    let cases = [
+        (
+            "a name that is not a patch",
+            rt("[mesh.sliding.pressure]\nturning_walls = [\"nope\"]\n"),
+        ),
+        (
+            "rotor faces",
+            rt("[mesh.sliding.pressure]\nturning_walls = [\"inner\"]\n"),
+        ),
+        (
+            "outer fixed",
+            rt_with(KEYS, "velocity = \"fixed\"", "annulus_3d_cylindrical_interface"),
+        ),
+        (
+            "sector generator",
+            rt_with(KEYS, TURNING, "annulus_3d_sector_cylindrical_interface"),
+        ),
+    ];
+    let mut ok = true;
+    for (what, t) in &cases {
+        let m = messages(Case::parse_toml(t).and_then(|c| Simulation::new(&c)));
+        let hit = m.contains("mesh.sliding.pressure");
+        println!("E1c {what}: {m} -> {}", if hit { "located" } else { "NOT LOCATED" });
         ok &= hit;
     }
     assert!(ok);
