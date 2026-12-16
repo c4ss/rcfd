@@ -82,11 +82,7 @@ fn geometry(m: Mesh) -> Arc<FvGeometry> {
     let g = [Grading::Uniform, Grading::Uniform, Grading::Uniform];
     let mesh = match m {
         Mesh::Box => box_mesh([NX, NR, 1], [L, R, 3.5e-4], g).unwrap(),
-        Mesh::Wedge {
-            theta_deg,
-            phi0_deg,
-            f,
-        } => {
+        Mesh::Wedge { theta_deg, phi0_deg, f } => {
             let theta = theta_deg * PI / 180.0;
             let b = box_mesh([NX, NR, 1], [L, 1.0, 1.0], g).unwrap();
             warp(&b, |p| {
@@ -123,7 +119,14 @@ fn exact_on(g: &FvGeometry, patch: &str, flow: Flow) -> Profile {
         return Profile::Uniform([U_UNI, 0.0, 0.0]);
     }
     let fc = g.mesh.face_centres();
-    Profile::PerFace(g.mesh.patch(patch).unwrap().faces().map(|f| exact(flow, fc[f])).collect())
+    Profile::PerFace(
+        g.mesh
+            .patch(patch)
+            .unwrap()
+            .faces()
+            .map(|f| exact(flow, fc[f]))
+            .collect(),
+    )
 }
 
 fn solver(g: &Arc<FvGeometry>, flow: Flow, sides: Sides, tweak: impl FnOnce(&mut VofSettings)) -> VofSolver {
@@ -140,7 +143,8 @@ fn solver_from(
 ) -> VofSolver {
     let pipe = flow == Flow::Pipe;
     let mut u = VectorField::from_fn("U", g, |c| if pipe || start_exact { exact(flow, c) } else { [0.0; 3] });
-    u.set_bc(g, "xmin", Box::new(FixedValue(exact_on(g, "xmin", flow)))).unwrap();
+    u.set_bc(g, "xmin", Box::new(FixedValue(exact_on(g, "xmin", flow))))
+        .unwrap();
     if pipe {
         u.set_bc(g, "ymax", Box::new(FixedValue::vector([0.0; 3]))).unwrap();
     } else {
@@ -230,7 +234,10 @@ fn rotation_residual(a: &VofSolver, b: &VofSolver, beta_deg: f64, u_scale: f64) 
 }
 
 fn side_faces(g: &FvGeometry) -> Vec<usize> {
-    ["zmin", "zmax"].iter().flat_map(|p| g.mesh.patch(p).unwrap().faces()).collect()
+    ["zmin", "zmax"]
+        .iter()
+        .flat_map(|p| g.mesh.patch(p).unwrap().faces())
+        .collect()
 }
 
 /// Side leak `L_s = max |phi_f| / (U |S_f|)` over the side planes.
@@ -474,13 +481,16 @@ mod venturi {
         let p_out = P_SAT + sigma * 0.5 * RHO_L * U0 * U0;
         let u_in = U0 * (D_THROAT / D_PIPE).powi(2);
         let mut u = VectorField::from_fn("U", &geom, |_| [u_in, 0.0, 0.0]);
-        u.set_bc(&geom, "xmin", Box::new(FixedValue(Profile::Uniform([u_in, 0.0, 0.0])))).unwrap();
+        u.set_bc(&geom, "xmin", Box::new(FixedValue(Profile::Uniform([u_in, 0.0, 0.0]))))
+            .unwrap();
         u.set_bc(&geom, "ymax", Box::new(FixedValue::vector([0.0; 3]))).unwrap();
         for p in ["ymin", "zmin", "zmax"] {
             u.set_bc(&geom, p, Box::new(Symmetry)).unwrap();
         }
         let mut p_rgh = ScalarField::uniform("p_rgh", &geom, p_out);
-        p_rgh.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(p_out))).unwrap();
+        p_rgh
+            .set_bc(&geom, "xmax", Box::new(FixedValue::scalar(p_out)))
+            .unwrap();
         let alpha = ScalarField::uniform("alpha", &geom, 1.0);
         let mut s = VofSettings::new([RHO_L, RHO_V], [1e-3, 1e-5]);
         s.n_correctors = 3;
@@ -586,7 +596,12 @@ fn h_v2_courant_number_located_known_miss() {
                     s.phi[f].max(0.0)
                 }
             };
-            let f = *g.mesh.cell_faces(c).iter().max_by(|&&a, &&b| out(a).total_cmp(&out(b))).unwrap();
+            let f = *g
+                .mesh
+                .cell_faces(c)
+                .iter()
+                .max_by(|&&a, &&b| out(a).total_cmp(&out(b)))
+                .unwrap();
             let mut phi = s.phi.clone();
             for f in side_faces(&g) {
                 phi[f] = 0.0;
@@ -650,8 +665,10 @@ fn pe_pipe_flow_errors() {
 
 /// Largest value, infinite if any value is not finite.
 fn nmax(it: impl IntoIterator<Item = f64>) -> f64 {
-    it.into_iter()
-        .fold(0.0, |m: f64, x| if x.is_finite() { m.max(x.abs()) } else { f64::INFINITY })
+    it.into_iter().fold(
+        0.0,
+        |m: f64, x| if x.is_finite() { m.max(x.abs()) } else { f64::INFINITY },
+    )
 }
 
 fn uniform_errors_nan(s: &VofSolver) -> (f64, f64) {
@@ -814,7 +831,8 @@ fn a2pe_pipe_flow_errors_nan_aware() {
         let mut first_bad = None;
         for k in 1..=200 {
             s.step(0.01).unwrap();
-            let finite = s.u.values.iter().all(|v| v.iter().all(|x| x.is_finite())) && s.p.iter().all(|p| p.is_finite());
+            let finite =
+                s.u.values.iter().all(|v| v.iter().all(|x| x.is_finite())) && s.p.iter().all(|p| p.is_finite());
             if first_bad.is_none() && !finite {
                 first_bad = Some(k);
             }
@@ -843,6 +861,9 @@ fn a3_v2_courant_growth() {
                 passed = Some(k);
             }
         }
-        println!("A3 {name}: Courant of the new flux, steps 1 to 10: {}; first step >= 1541: {passed:?}", line.join(", "));
+        println!(
+            "A3 {name}: Courant of the new flux, steps 1 to 10: {}; first step >= 1541: {passed:?}",
+            line.join(", ")
+        );
     }
 }
