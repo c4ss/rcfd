@@ -258,3 +258,12 @@ Five of five caught by their registered checks. M1 is committed as
 Deviation, disclosed: the first call of `S/mutate.py` (to make the committed patch in the worktree) failed on this Python's
 `Path.write_text` (no `newline` argument) before writing anything; the script was corrected before the background run
 reached M1, and each mutation log follows an "applied" line in `S/mut_summary.log`.
+
+## Amendment 2: the registered run with 4 shards again (2026-12-16)
+
+Written before any test of the registered run; nothing above is changed. The maintainer's later word of the same day ("keep
+four shards for the pending runs"), passed on by the lead, withdraws amendment 1: the one registered run is dispatched with
+`-f shards=4`, as the registration first said. A run with 8 shards, 49815529671 at 6f3eabe2f, had been dispatched under
+amendment 1; it was cancelled while queued, its job `decide` cancelled and its test matrix never started (no test of any
+shard ran), so it is not a run of the checks. The registered run is the one dispatched at the commit of this amendment. No
+check, limit, test or mutation changes.
