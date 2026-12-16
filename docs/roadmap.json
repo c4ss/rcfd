@@ -12499,13 +12499,13 @@
   },
   {
     "id": "F-1188",
-    "title": "Measure whether recorded per-test coverage would select fewer test seconds than the static selector",
+    "title": "Measure whether a static symbol graph or recorded per-test coverage would select fewer test seconds than the crate-level selector",
     "phase": 8,
     "deps": [
       "F-1186"
     ],
     "status": "todo",
-    "acceptance": "Every limit not stated here is registered in the ADR before the run. One shard of the gate is run once with coverage instrumentation and one profile per test: its slowdown against the same shard uninstrumented, the disk used and the time to index the profiles are reported, with the tests that wrote no profile. Over a registered set of at least 30 past merges the test seconds selected from that record (with a registered fallback for what coverage cannot see) are compared with F-1186's, and whether each method selects the tests of F-1186's replay. The report ends with build or do not build by a rule registered before the run; no selection by coverage is switched on.",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. One shard of the gate is run once with coverage instrumentation and one profile per test: its slowdown against the same shard uninstrumented, the disk used and the time to index the profiles are reported, with the tests that wrote no profile. A symbol index of the workspace is exported once (rust-analyzer's SCIP output or another registered tool) and from it the files each test binary can reach are computed: the time and disk it takes and what it cannot resolve (trait dispatch, macro-made tests, generics) are reported. Over a registered set of at least 30 past merges the test seconds selected from the symbol graph and from the coverage record (each with a registered fallback for what it cannot see) are compared with F-1186's, and whether each method selects the tests of F-1186's replay. The report ends with build or do not build by a rule registered before the run; no selection by either is switched on.",
     "note": "Lead (2026-12-16): entered from the scoping record ADR 1132 on the maintainer's word of that day (\"Swarm the scoping of a new ticket that gives us the ability to run only tests affected by code changes\")."
   }
 ]

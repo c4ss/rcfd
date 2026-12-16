@@ -49,6 +49,12 @@ affected by code changes".
 - Recorded coverage per test is feasible (the gate already starts one process per test) but costs an instrumented full
   run of an unmeasured slowdown, cannot see data files, constants, cfg or new tests, and by inference mostly trims tests
   that already run under a second. It is a second stage, to be decided by a measurement (F-1188), not built now.
+- A static symbol graph, as the file-level import graph of JavaScript test runners: the maintainer asked (2026-12-16) "can we
+  not scope affected tests programmatically by detecting relationships and changes in a manner similar to the
+  typescript/jest/nx/react world". F-1186 is the project-graph form of that. The file-level form needs a symbol index of
+  the workspace (rust-analyzer can export one), because a Rust test links whole crates and a change reaches it through
+  paths, trait impls, generics and macros; it would cut inside the large crates without an instrumented run, and is as
+  blind to data files as coverage. Not checked by anyone yet; F-1188 measures it beside coverage.
 - Published practice read by the scouts (cargo-nextest filtersets, guppy's determinator, Bazel's test rules) keeps a
   full run on the main branch beside any selection.
 
@@ -59,7 +65,7 @@ affected by code changes".
 2. F-1187: a selected test is never dropped unseen. The budget's cut is followed by a run of what it left out, and gate
    results and escapes reach the ledger. This is what would have stopped the three regressions above, and it does not
    wait for F-1186.
-3. F-1188: the measurement that decides coverage-based selection.
+3. F-1188: the measurement that decides a finer selection, by a static symbol graph or by recorded coverage.
 
 ## Questions for the maintainer
 
