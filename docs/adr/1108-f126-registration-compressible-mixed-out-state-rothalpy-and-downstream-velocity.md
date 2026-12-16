@@ -221,3 +221,86 @@ positive in every band. Mutations M1 to M4 and their tests are unchanged.
 The decision rule is not changed. With this amendment the registered part cannot be **done** (the rule asks for no
 amendment), and the ignored record will appear in the gate's log as ignored, not ok, so that clause of G is missed by it;
 G is read as registered.
+
+## Addendum 1 (2026-12-16): results
+
+Commits after the registration (8b2083716): the code and tests (0a02cd829), amendment 1 (7ec1c71db), the C4 record and
+C4b (its own commit after the amendment), the committed mutation M2, rustfmt, and one clippy correction
+(`neg_cmp_op_on_partial_ord`: `!(disc >= 0.0)` written `disc.is_nan() || disc < 0.0`, the same condition; f3b336e05). The
+registered gate run G is read in addendum 2.
+
+Local results (release, `CARGO_BUILD_JOBS=2`, own target folder; one run of the 12 tests at 0a02cd829, one run of C4b
+after its amendment):
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| C1 | `<= 1e-12` | 0 in each of `p`, `u_n`, `rho`, `u_theta`, `u_r` | met |
+| C2 | `<= 1e-9` | 4.84e-15 | met |
+| C3 | `<= 1e-12` | per band: mass 1.06e-15, normal momentum 4.43e-16, angular momentum 2.50e-16, energy 9.75e-16; totals <= 2.65e-16 (largest donor axial Mach 0.484) | met |
+| C4 | `> 0`; uniform `<= 1e-12` | two streams +1.867, **C3 donor on the mismatched pair -1.100**, uniform 1.56e-15 | **missed** (amendment 1; ignored record `c4_..._known_miss`) |
+| C4b (amendment 1) | `> 0`; uniform `<= 1e-12` | two streams +1.867, C3 donor on its own faces +2.006, uniform 1.56e-15 | met |
+| C5 | `<= 1e-3` | 1.248e-4 against the incompressible pass and against the closed form (estimate 1.25e-4) | met |
+| R1 | `<= 1e-12` | 2.21e-16 | met |
+| R2 | `<= 1e-12` | rotor-frame rothalpy flux 4.03e-16; stator-frame band rothalpy 5.84e-16 | met |
+| R3 | `<= 1e-12` | 9.70e-16 | met |
+| D1 | `<= 1e-12` | characteristics 2.03e-16 of `p`; swirl and radial velocity 2.84e-16 of `|u|` | met |
+| D2 | `<= 1e-14` | 0 | met |
+| D3 | `<= 1e-12` | relative swirl 1.10e-15; face rothalpy 2.08e-16 | met |
+| E1 | located | every error names its path | met |
+| B1 | 0 deletions | `mixing_plane.rs` +278 / -0 against 862fa34c4 | met |
+
+Mutations (scratch copy of 0a02cd829's tree, each against its one test): M1 (minus root) caught by C1 (`pass_gas` returned
+an error, the minus root giving no physical state, so the test's `unwrap` failed); M2 (swirl kinetic energy left out) caught
+by C3; M3 (`H + omega Gamma`) caught by R2; M4 (sign of `C5` in the normal velocity) caught by D1. M2 is committed as
+`crates/rcfd-fv/tests/f126_mixing_plane_compressible.mutation.patch` (regenerated after rustfmt and the clippy correction;
+`git apply --check` passes).
+
+fmt (`cargo fmt -p rcfd-fv --check`) and clippy (`cargo clippy -p rcfd-fv --all-targets -- -D warnings`): clean at
+f3b336e05.
+
+Deviations: the C4 miss and its amendment; the clippy rewrite of one condition after the local run (same meaning; the
+tests are run again only in the gate). Not run locally, by the brief: the ADR 0055 unit tests, the ADR 0059 tests,
+`baseline_hashes` and `docs_site` (B2 and the gate).
+
+Size (actual): partial; 0; 0; 1; about 90000 (the two NASA reports' text read in part).
+
+Decision by the registered rule: **partial**. The rule asks for no amendment, and amendment 1 corrected C4's set-up.
+Every other clause and every mutation holds locally; the gate run is read in addendum 2.
+
+## Open questions for the maintainer
+
+Q1. The new compressible mixing plane is at library level only. Options: (a) a follow-up item that couples
+`average_gas`, `pass_gas` and `inlet_characteristic` to the compressible solver behind an opt-in case key, after the
+interfaces on the transient and coupled solvers (brief `f126-interfaces-transient-coupled`) are merged; (b) leave it at
+library level until the public compressor case (brief `f126-public-compressor-case`) shows a compressible stage is
+needed. Recommendation: (a), proposed below as a follow-up; the lead decides at issue.
+
+## For the lead: roadmap entries
+
+> Status of F-126: partial.
+
+> Note: ADR 1108, 2026-12-16, partial: the mixing plane's compressible mixed-out state (Chima 1998 eqs. (7), (9), (10), with the swirl Gamma/r per face), rothalpy across the frame change (Wu 1952 eq. (9)) and the downstream-velocity constraint (Chima eq. (3)) added opt-in to MixingPlane at library level, existing code unchanged; 12 registered checks met to 1e-15 or better and four mutations caught, but C4 (entropy rise) missed on the mismatched mesh pair (band area 27 % smaller) and was corrected by amendment.
+
+> Gap: The acceptance (a public compressor case reproducing pressure ratio and efficiency within published scatter) is not attempted. Also missing: MRF on the bladed FAN-01 passage (blade wall refused by the revolution check), transient and coupled solvers, and a solver coupling of the compressible mixed-out state, rothalpy and downstream-velocity constraint, which ADR 1108 gives at library level only; its entropy check passed only on equal band areas.
+
+> Follow-up: "Compressible mixing plane coupled to the compressible solver: ADR 1108's mixed-out state and inlet characteristic between two rows"; deps F-126; acceptance: Every limit not stated here is registered in the ADR before the run. An opt-in case key couples MixingPlane::average_gas, pass_gas and inlet_characteristic (ADR 1108) to the compressible solver between an outlet and an inlet patch; on a uniform compressible stream through the plane the state passes unchanged, mass and total-enthalpy flux are conserved per band to the converged residual, and a case without the key is bit-identical (baseline_hashes).
+
+The same entries are in `docs/roadmap/proposals/1108-F-126.json` (`python scripts/roadmap_proposals.py check --start 1184`
+passes).
+
+## Amendment 2 (2026-12-16): four rows of the table restated (text only; no limit, test or kind changed)
+
+`python scripts/process_report.py --check` reads rows C2, C4, R1 and D1 of the table of checks with shifted columns,
+because their cells hold absolute-value bars (`|u|`, `|s|`, `|h0|`) that the table parser takes for column separators. The
+rows are restated here with the bars written as `abs(...)`; their limits, tests, sources and estimates are those registered:
+
+| Id | Check | Limit | Kind |
+| --- | --- | --- | --- |
+| C2 | `c2_uniform_gas_state_passes_unchanged` | relative `<= 1e-9`, velocity relative to `abs(u)` | code verification |
+| C4 | `c4_mixing_raises_the_entropy_flux` (now the record `..._known_miss`; C4b of amendment 1 has the same limits) | `> 0`; uniform `<= 1e-12` of `sum abs(m s)` | code verification |
+| R1 | `r1_rothalpy_two_forms_of_wu_eq_9` | relative to `abs(h0)`: `<= 1e-12` | code verification |
+| D1 | `d1_downstream_velocity_constraint_satisfies_chima_eq_3` | `<= 1e-12` relative to `p` and to `abs(u)` | code verification |
+
+The registration itself cannot be edited, so the lint keeps naming the four rows; the lead may list them in
+`docs/process/exceptions/registration-kind.txt` as `1108-f126-registration-compressible-mixed-out-state-rothalpy-and-downstream-velocity.md: C2`
+(and `: C4`, `: R1`, `: D1`).
