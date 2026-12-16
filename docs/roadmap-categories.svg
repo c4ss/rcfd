@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 746 674" width="746" role="img" aria-labelledby="t d">
   <title id="t">Roadmap progress by area</title>
-  <desc id="d">Done, partly done and not started roadmap items in each of 16 areas. Numerics and solvers: 29 of 56 done; Turbulence: 7 of 16 done; Heat, materials and chemistry: 13 of 25 done; Compressible flow and acoustics: 11 of 26 done; Multiphase and particles: 5 of 16 done; Moving meshes, rotors and coupling: 49 of 127 done; Structural solver: 246 of 348 done; Parallel and GPU: 4 of 9 done; Meshing and mesh formats: 27 of 47 done; Post-processing and output: 11 of 13 done; Design studies and optimisation: 24 of 47 done; Command line, Python and API: 18 of 26 done; Claude and the MCP server: 39 of 63 done; Studio desktop app: 71 of 94 done; Retired: the hand-navigated Studio: 0 of 7 done; Quality, docs and validation: 37 of 89 done.</desc>
+  <desc id="d">Done, partly done and not started roadmap items in each of 16 areas. Numerics and solvers: 29 of 56 done; Turbulence: 7 of 16 done; Heat, materials and chemistry: 13 of 25 done; Compressible flow and acoustics: 11 of 26 done; Multiphase and particles: 5 of 16 done; Moving meshes, rotors and coupling: 49 of 127 done; Structural solver: 246 of 348 done; Parallel and GPU: 4 of 9 done; Meshing and mesh formats: 27 of 47 done; Post-processing and output: 11 of 13 done; Design studies and optimisation: 24 of 47 done; Command line, Python and API: 18 of 26 done; Claude and the MCP server: 39 of 63 done; Studio desktop app: 71 of 94 done; Retired: the hand-navigated Studio: 0 of 7 done; Quality, docs and validation: 37 of 92 done.</desc>
   <style>
     :root { --ink:#1f2328; --mute:#59636e; --done:#1a7f4b; --part:#d4a72c; --todo:#d0d7de; --bg:#ffffff; }
     @media (prefers-color-scheme: dark) {
@@ -148,10 +148,10 @@
   <text x="24" y="582" class="fam">THE PROJECT</text>
   <text x="24" y="604" class="row">Quality, docs and validation</text>
   <g clip-path="url(#c15)">
-    <rect x="262" y="593" width="149.7" height="14" fill="var(--done)"/>
-    <rect x="411.7" y="593" width="97.1" height="14" fill="url(#h)"/>
-    <rect x="508.7" y="593" width="113.3" height="14" fill="var(--todo)"/>
+    <rect x="262" y="593" width="144.8" height="14" fill="var(--done)"/>
+    <rect x="406.8" y="593" width="93.9" height="14" fill="url(#h)"/>
+    <rect x="500.7" y="593" width="121.3" height="14" fill="var(--todo)"/>
   </g>
-  <text x="636" y="604" class="num">37 of 89 done</text>
+  <text x="636" y="604" class="num">37 of 92 done</text>
   <text x="24" y="648" class="num">Each bar is scaled to its own item count: green is done, hatched is partly done, grey is not started.</text>
 </svg>
