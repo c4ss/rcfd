@@ -308,3 +308,26 @@ rule G is read in Addendum 2.
 > Follow-up: The random stress of shells by their resultants; deps F-983; acceptance: Every limit not stated here is registered in the ADR before the run. A random response of a model with Shell4 or Shell3 elements gives, as an opt-in, the covariance and the spectral moments of the membrane forces, moments, shear forces and surface stresses of shell::stresses at each element by the modal channels of ADR 0477 D6: the strip of ADR 1150 under a flat spectrum against the one-mode closed form of its root moment within a registered limit, and the densities against the harmonic resultants of ADR 1150 within 1e-8; models without shells keep their bits.
 
 The same entries are in `docs/roadmap/proposals/1150-F-983.json`.
+
+## Addendum 2: the gate run (2026-12-16)
+
+The registered run of rule G, made once on 9fadaa3bb: run 49875187263 (`gate.yml`, windows-latest, shards 4), conclusion
+failure. Shards 2, 3 and 4 passed; shard 1 failed. Its artifacts `gate-*` were read (scratch folder, `gate/`). The branch
+`gate/f983-shell-random-and-harmonic-stress` was deleted from origin after the run was read.
+
+- **Failed tests:** one, `rcfd-fem/sa_shells_random_harmonic_stress_f983::h1_h2_h3_nc2_harmonic_resultants_of_the_strip`
+  (this work's H3 miss; the gate's re-run failed as well). Its log gives the H3 rows of Shell4 as registered and run
+  locally: 4.0930e-12, 2.9821e-12, 1.8432e-12, 2.3556e-12 against 1e-12. The base run 49811001639 had no failed test, and
+  49646095945 is not needed for the comparison: no failed test lies outside this work.
+- **This work's other tests:** `b2_models_without_shells_keep_their_bits`, `r1_r2_r4_nc1_one_mode_of_the_strip_under_a_flat_spectrum`
+  and `r3_nc3_densities_against_the_harmonic_solver` are ok in the test log.
+- **B1:** every existing test of the run passed, among them the `sa_random*`, `sa_broadband`, `sa_shells_linear_dynamics*`,
+  `solid_case_part2_f435` and `baseline_hashes` binaries (52 of the named binaries ran): met.
+- **G:** not met. The run's failed set has no test outside the base's except this work's own test, which is not ok.
+- The gate's process report lists failures of older ADRs only; none names ADR 1150 or F-983.
+
+### Decision
+
+**partial** by the registered rule: H3 missed on Shell4 (4.1e-12 against 1e-12; diagnosed in Addendum 1), so the clause
+a3 does not hold in full and rule G is not met. Every other row (R1 to R4, H1, H2, B1, B2, N1, Q) was met, the defaults are
+bit-identical, and the six mutations were caught. The roadmap entries of Addendum 1 stand as written.
