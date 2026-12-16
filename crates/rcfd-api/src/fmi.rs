@@ -13,10 +13,15 @@ use serde_json::Value;
 /// One model variable of a description.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Variable {
+    /// `name`.
     pub name: String,
+    /// `valueReference`.
     pub value_reference: u32,
+    /// `causality` (`local` when absent).
     pub causality: String,
+    /// `variability` (`continuous` when absent).
     pub variability: String,
+    /// `start`, if given.
     pub start: Option<f64>,
     /// The state this variable is the derivative of (resolved from the `derivative` attribute).
     pub derivative_of: Option<String>,
@@ -25,20 +30,29 @@ pub struct Variable {
 /// The parts of an FMI 2.0 or 3.0 model description that a fixed-step co-simulation needs.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ModelDescription {
+    /// `fmiVersion`.
     pub fmi_version: String,
+    /// `modelName`.
     pub model_name: String,
     /// `guid` (2.0) or `instantiationToken` (3.0).
     pub token: String,
+    /// `DefaultExperiment@startTime`.
     pub start_time: Option<f64>,
+    /// `DefaultExperiment@stopTime`.
     pub stop_time: Option<f64>,
+    /// `DefaultExperiment@stepSize`.
     pub step_size: Option<f64>,
     /// `CoSimulation@fixedInternalStepSize` (3.0 only).
     pub fixed_internal_step: Option<f64>,
+    /// `ModelVariables`, in order.
     pub variables: Vec<Variable>,
 }
 
 /// Start tags of an XML text: (name, attributes), comments, declarations and end tags left out.
-fn start_tags(xml: &str) -> Result<Vec<(String, Vec<(String, String)>)>, String> {
+/// A start tag: its name and its attributes in order.
+type Tag = (String, Vec<(String, String)>);
+
+fn start_tags(xml: &str) -> Result<Vec<Tag>, String> {
     let mut out = Vec::new();
     let mut rest = xml;
     while let Some(i) = rest.find('<') {
@@ -205,9 +219,13 @@ fn variable(a: &[(String, String)]) -> Result<Variable, String> {
 
 /// Model-exchange equations: continuous states, their derivatives, event indicators and the event update.
 pub trait Equations {
+    /// The continuous states.
     fn states(&self) -> Vec<f64>;
+    /// Set the continuous states.
     fn set_states(&mut self, x: &[f64]);
+    /// The derivatives of the states.
     fn derivatives(&self) -> Vec<f64>;
+    /// The event indicators; a sign change is a state event.
     fn event_indicators(&self) -> Vec<f64>;
     /// Discrete update at a state event.
     fn event_update(&mut self);
@@ -224,6 +242,7 @@ fn is_close(a: f64, b: f64) -> bool {
 /// Fixed-step co-simulation of a set of [`Equations`], by the algorithm of the Reference FMUs' `fmi3DoStep` without
 /// event mode: forward Euler at the internal step, zero crossings against the pre-values, the event updated at once.
 pub struct CoSimulation<M: Equations> {
+    /// The equations and their current values.
     pub model: M,
     start: f64,
     step: f64,
@@ -297,10 +316,15 @@ impl<M: Equations> CoSimulation<M> {
 /// The Reference FMUs' `BouncingBall` (`BouncingBall/model.c`, v0.0.42), transcribed.
 #[derive(Debug, Clone, PartialEq)]
 pub struct BouncingBall {
+    /// Height (m).
     pub h: f64,
+    /// Velocity (m/s).
     pub v: f64,
+    /// Gravity (m/s^2, negative).
     pub g: f64,
+    /// Coefficient of restitution.
     pub e: f64,
+    /// Velocity below which the ball stops bouncing (m/s).
     pub v_min: f64,
 }
 
