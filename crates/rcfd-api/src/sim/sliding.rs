@@ -421,54 +421,9 @@ pub(crate) fn new_sliding(case: &Case) -> Result<Simulation, Vec<Diagnostic>> {
     };
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh0.clone())).map_err(|e| diag("mesh", e.to_string()))?);
     let mut sim = Simulation::from_geometry(case, geom)?;
-    let others: [(bool, &str, &str); 22] = [
-        (
-            !matches!(sim.engine, Engine::Transient(_)),
-            "solver.algorithm",
-            "this solver (constant-density piso / pimple is needed)",
-        ),
-        (sim.energy.is_some(), "energy.enabled", "the energy equation"),
-        (sim.turb.is_some(), "turbulence.model", "a turbulence model"),
-        (sim.scalars.is_some(), "scalars", "transported scalars or species"),
-        (sim.chem.is_some(), "chemistry", "chemistry"),
-        (sim.rheology.is_some(), "rheology", "a rheology law"),
-        (sim.sources.is_some(), "sources", "sources"),
-        (sim.zone_sources.is_some(), "zone_sources", "zone sources"),
-        (sim.components.is_some(), "components", "lumped components"),
-        (sim.radiation.is_some(), "radiation", "radiation"),
-        (sim.cht.is_some(), "solids", "conjugate heat transfer"),
-        (sim.electric.is_some(), "electric", "the electric potential"),
-        (sim.phase.is_some(), "phase_change", "phase change"),
-        (
-            sim.particles.is_some() || sim.two_way.is_some(),
-            "particles",
-            "particles",
-        ),
-        (sim.mixing.is_some(), "mixing_plane", "a mixing plane"),
-        (
-            !sim.expr_bcs.is_empty(),
-            "boundaries",
-            "expression or user-function boundary values",
-        ),
-        (!sim.marangoni.is_empty(), "boundaries", "Marangoni walls"),
-        (!sim.udfs.is_empty(), "udf", "user functions"),
-        (sim.base_body.is_some(), "physics.body_force", "a body force"),
-        (sim.catalogue.is_some(), "boundaries", "boundary-catalogue conditions"),
-        (
-            sim.timectl.as_ref().is_some_and(|c| c.ctl.settings.error_tol > 0.0),
-            "solver.error_tolerance",
-            "adaptive time-step control",
-        ),
-        (
-            get_s(case, "solver.corrector_control") == "adaptive",
-            "solver.corrector_control",
-            "the adaptive corrector count",
-        ),
-    ];
-    let bad: Vec<Diagnostic> = others
-        .iter()
-        .filter(|(on, _, _)| *on)
-        .map(|(_, path, what)| refused(path, what))
+    let bad: Vec<Diagnostic> = models_on(case, &sim)
+        .into_iter()
+        .map(|(path, what)| refused(path, what))
         .collect();
     if !bad.is_empty() {
         return Err(bad);
@@ -523,6 +478,56 @@ pub(crate) fn new_sliding(case: &Case) -> Result<Simulation, Vec<Diagnostic>> {
         coupled,
     });
     Ok(sim)
+}
+
+/// The settings and models of `sim` that the moving-mesh tables refuse and that are on, as (path, what) in the order of
+/// ADR 0637 D5 (shared with `[mesh.overset]`, ADR 1163 D5).
+pub(crate) fn models_on(case: &Case, sim: &Simulation) -> Vec<(&'static str, &'static str)> {
+    let others: [(bool, &'static str, &'static str); 22] = [
+        (
+            !matches!(sim.engine, Engine::Transient(_)),
+            "solver.algorithm",
+            "this solver (constant-density piso / pimple is needed)",
+        ),
+        (sim.energy.is_some(), "energy.enabled", "the energy equation"),
+        (sim.turb.is_some(), "turbulence.model", "a turbulence model"),
+        (sim.scalars.is_some(), "scalars", "transported scalars or species"),
+        (sim.chem.is_some(), "chemistry", "chemistry"),
+        (sim.rheology.is_some(), "rheology", "a rheology law"),
+        (sim.sources.is_some(), "sources", "sources"),
+        (sim.zone_sources.is_some(), "zone_sources", "zone sources"),
+        (sim.components.is_some(), "components", "lumped components"),
+        (sim.radiation.is_some(), "radiation", "radiation"),
+        (sim.cht.is_some(), "solids", "conjugate heat transfer"),
+        (sim.electric.is_some(), "electric", "the electric potential"),
+        (sim.phase.is_some(), "phase_change", "phase change"),
+        (
+            sim.particles.is_some() || sim.two_way.is_some(),
+            "particles",
+            "particles",
+        ),
+        (sim.mixing.is_some(), "mixing_plane", "a mixing plane"),
+        (
+            !sim.expr_bcs.is_empty(),
+            "boundaries",
+            "expression or user-function boundary values",
+        ),
+        (!sim.marangoni.is_empty(), "boundaries", "Marangoni walls"),
+        (!sim.udfs.is_empty(), "udf", "user functions"),
+        (sim.base_body.is_some(), "physics.body_force", "a body force"),
+        (sim.catalogue.is_some(), "boundaries", "boundary-catalogue conditions"),
+        (
+            sim.timectl.as_ref().is_some_and(|c| c.ctl.settings.error_tol > 0.0),
+            "solver.error_tolerance",
+            "adaptive time-step control",
+        ),
+        (
+            get_s(case, "solver.corrector_control") == "adaptive",
+            "solver.corrector_control",
+            "the adaptive corrector count",
+        ),
+    ];
+    others.iter().filter(|o| o.0).map(|o| (o.1, o.2)).collect()
 }
 
 /// What one step of the loop reports for the monitors (D3).
