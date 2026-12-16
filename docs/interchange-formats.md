@@ -114,6 +114,14 @@ command or Studio import route uses it yet (proposed as a follow-up item).
   its hand-derived cell, face and patch counts and volume, and round-tripped through the native mesh file; the
   refusals; every truncation of one sample. Two public example files of cgns.org in HDF5 form were opened by the HDF5
   layer (ADR 1214, R0); both need dense groups, and none is committed (their redistribution terms are not clear).
+* **Export (F-103, ADR 1216).** `rcfd_io::cgns_write::write_bytes(&Mesh)` or `write_file(path, &Mesh)` writes one base
+  and one unstructured zone through a minimal crate-private HDF5 writer (superblock 0, old-style groups, contiguous
+  data): one TETRA_4, PYRA_5, PENTA_6 or HEXA_8 section when every cell is that type, with TRI_3 and QUAD_4 sections of
+  the boundary faces, else NGON_n and NFACE_n; each patch with faces a `BC_t` at `FaceCenter` by `PointList` (cyclic and
+  empty patches as `BCTypeUserDefined`, no periodic data; empty patches, zones, node sets and fields not written).
+  Node attributes and data shapes follow a library-written file (ADR 1216, X0). Checked by reading back through this
+  reader and by a byte walk of the specification's fixed fields in `tests/cgns_export_f103.rs`; not yet opened in a
+  third-party viewer.
 
 ## What is NOT done or not verified
 

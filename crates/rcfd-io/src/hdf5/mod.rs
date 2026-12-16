@@ -11,6 +11,7 @@
 
 mod chunk;
 mod dense;
+pub(crate) mod write;
 
 use rcfd_core::{Error, Result};
 use std::collections::HashSet;
