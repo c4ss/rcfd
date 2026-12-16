@@ -44,7 +44,7 @@ A simulation milestone is a named simulation with a stated result. Its per cent 
 
 | Milestone | Items | Done | Partly done | Not started | Per cent | Headline result |
 | --- | --- | --- | --- | --- | --- | --- |
-| Whole roadmap | 998 | 589 | 232 | 177 | 71% | not a milestone |
+| Whole roadmap | 998 | 590 | 231 | 177 | 71% | not a milestone |
 | Vortex shedding behind a cylinder | 20 | 17 | 3 | 0 | 92% | met |
 | Assistant-driven fan design | 92 | 55 | 26 | 11 | 74% | not met |
 | Aerofoil lift (NACA 0012) | 24 | 20 | 4 | 0 | 92% | not met |
