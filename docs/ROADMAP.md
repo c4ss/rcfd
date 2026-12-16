@@ -808,7 +808,7 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
 
 ## Phase 8 - AI assistant and desktop app integration
 
-157 items: 97 done, 21 partly done, 39 not started.
+159 items: 97 done, 21 partly done, 41 not started.
 
 - [x] **F-090** MCP server (external tool interface) with tools: list_cases, create_case, set_setting, get_setting, load_mesh, check_mesh, run, status, get_residuals, get_field_stats, export_vtk, render_image
   - depends on: F-085, F-073
@@ -1467,6 +1467,14 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
   - depends on: F-1186
   - acceptance: Every limit not stated here is registered in the ADR before the run. One shard of the gate is run once with coverage instrumentation and one profile per test: its slowdown against the same shard uninstrumented, the disk used and the time to index the profiles are reported, with the tests that wrote no profile. A symbol index of the workspace is exported once (rust-analyzer's SCIP output or another registered tool) and from it the files each test binary can reach are computed: the time and disk it takes and what it cannot resolve (trait dispatch, macro-made tests, generics) are reported. Over a registered set of at least 30 past merges the test seconds selected from the symbol graph and from the coverage record (each with a registered fallback for what it cannot see) are compared with F-1186's, and whether each method selects the tests of F-1186's replay. The report ends with build or do not build by a rule registered before the run; no selection by either is switched on.
   - note: Lead (2026-12-16): entered from the scoping record ADR 1132 on the maintainer's word of that day ("Swarm the scoping of a new ticket that gives us the ability to run only tests affected by code changes").
+- [ ] **F-1189** The gate's longest tests: a schedule-only tier, a split from current times, and the candidates for it
+  - depends on: none
+  - acceptance: Every limit not stated here is registered in the ADR before the run. gate_test.py reads a list of tests that run only on a registered schedule (at least weekly, the run named and its failures reported as a gate's are) and not in a dispatched or daily gate; the list is empty when this item is merged, and a row is added only on the maintainer's word for that test. The shards are split from the times of the latest full run, and the longest shard's test step is within a registered margin of the even share. For each of the 30 longest tests the registration's table states what it checks, why it is long, whether another test covers it (shown by a run, not read from the source), and what the longest shard would be without it. No existing test is edited, ignored, shortened or removed by this item, and no limit changes.
+  - note: Lead (2026-12-16): entered from the scoping record ADR 1137 on the maintainer's word of that day ("yes, scope both").
+- [ ] **F-1190** The gate's build time per shard
+  - depends on: none
+  - acceptance: Every limit not stated here is registered in the ADR before the run. One dispatched run with build timings states where a shard's build minutes go (dependencies, libraries, compiling and linking the test binaries). Then the median minutes of a shard not spent running tests, over the shards of a full dispatched gate, are at most a registered share of their median at the base, by the option the measurement favours (building once for all shards, a shard building only what it runs, a cache), with every test's name and outcome the same as in a full gate of the base, baseline_hashes unchanged and the scheduled gate's meaning unchanged. Renaming or merging test binaries is not part of this item.
+  - note: Lead (2026-12-16): entered from the scoping record ADR 1137 on the maintainer's word of that day ("yes, scope both").
 
 ## Phase 9 - Advanced physics and scale (stretch)
 
