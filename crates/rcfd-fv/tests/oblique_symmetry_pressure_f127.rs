@@ -164,9 +164,7 @@ mod venturi {
             u.set_bc(geom, p, Box::new(Symmetry)).unwrap();
         }
         let mut p_rgh = ScalarField::uniform("p_rgh", geom, p_out);
-        p_rgh
-            .set_bc(geom, "xmax", Box::new(FixedValue::scalar(p_out)))
-            .unwrap();
+        p_rgh.set_bc(geom, "xmax", Box::new(FixedValue::scalar(p_out))).unwrap();
         (u, p_rgh)
     }
 }
@@ -223,10 +221,20 @@ fn k1_option_makes_every_symmetry_and_slip_face_fixed_flux() {
     }
     let g = geometry(QR);
     let (u, p) = fields(&g, slip, false);
-    check("Qr slip sides", &g, &pressure_bc_with(&g, &u, &p, true), &["zmin", "zmax"]);
+    check(
+        "Qr slip sides",
+        &g,
+        &pressure_bc_with(&g, &u, &p, true),
+        &["zmin", "zmax"],
+    );
     let g = venturi::geometry();
     let (u, p) = venturi::fields(&g, 0.40);
-    check("venturi", &g, &pressure_bc_with(&g, &u, &p, true), &["ymin", "zmin", "zmax"]);
+    check(
+        "venturi",
+        &g,
+        &pressure_bc_with(&g, &u, &p, true),
+        &["ymin", "zmin", "zmax"],
+    );
     println!("K1 limit: 0 faces not fixed-flux, coefficients exactly (1, 0, 0, 0)");
     assert!(worst == 0 && coeffs_ok, "K1 {worst} {coeffs_ok}");
 }
