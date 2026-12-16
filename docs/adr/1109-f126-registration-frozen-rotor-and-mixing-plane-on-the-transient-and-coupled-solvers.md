@@ -201,3 +201,114 @@ Sliding meshes, moving meshes and the fractional step with either interface; tur
 sources on the coupled path; the steady kernel's component-diagonal correction on the coupled and transient paths;
 symmetry planes in an MRF zone on those paths; any time-accurate rotor-stator interaction (that is the sliding interface
 of F-303); F-126's acceptance.
+
+## Addendum 1: results (2026-12-16)
+
+Code head 985d8eb89dc7540beb062e8450389820b438686b (commits 559e10a95, the code and tests; 985d8eb89, the committed
+mutation). The registered run is gate run 49808198901 on that head (`gate.yml`, windows-latest, 4 shards), made once.
+fmt and clippy passed in all four shards; the test step failed in all four.
+
+### Checks
+
+| Id | Limit | Measured (gate run 49808198901 unless said) | Met |
+| --- | --- | --- | --- |
+| R | first commit, alone | 416658e67, the ADR alone | met |
+| K1 | 13 (path, message) pairs equal to the base | 13 equal; `t1_refusals_kept_without_the_key` ok | met |
+| K2 | bits equal | equal; `t2_key_is_a_no_op_on_the_steady_path` ok | met |
+| K3 | S3 equal; mixing refused at the key | as stated; `t9_fractional_step_refusals_with_the_key` ok | met |
+| T3 | 1e-6; 1e-6; 1e-9; 1e-12 | 8.9e-16; 0; 4.2e-15; 1.9e-16 (local run); `t3_...` ok | met |
+| T4 | (a) 2e-2; (b) 1e-2; (c) 1e-3 V_i | (a) 7.68e-3, 7.68e-3; (b) 1.54e-3; (c) 6.76e-3 (local run); `t4_...` FAILED in the gate | **missed** (c) |
+| T5 | as T3 | 0; 0; 4.2e-15; 1.9e-16 (local run); `t5_...` ok | met |
+| T6 | as T4, (c) against SIMPLEC without non-orthogonal correction | (a) 8.27e-3, 8.27e-3; (b) 1.49e-3; (c) 6.88e-3 (local run); `t6_...` FAILED in the gate | **missed** (c) |
+| T7 | 1e-8; 1e-7, 1e-9; 1e-9; 1e-7; 1e-12 | 6.7e-16; 1.1e-15, 1.9e-16; 2.1e-15; 9.1e-16; 7.8e-16 (local run); `t7_...` ok | met |
+| T8 | as T7 | 3.0e-10; 7.6e-11, 3.3e-14; 6.0e-15; 7.8e-11; 8.9e-16 (local run); `t8_...` ok | met |
+| B | ok, or failed in the base | `baseline_hashes` (3 tests) ok; 8 settings-hash tests failed outside the base (below) | **missed** |
+| G | gate rule | 2 of this work's 9 tests failed, 9 further failures outside the base set | **missed** |
+| F | clean | local: rustfmt --check of the 7 touched files exit 0, clippy of rcfd-fv and rcfd-api exit 0; gate fmt and clippy success; proposals and process report below | met |
+
+The gate log prints no numbers for passing tests' asserts beyond the local runs' (same code, same head); the measured
+numbers above are those of the local release run of the head's test file, and the gate gives the ok/FAILED of each.
+
+### The gate run against the base
+
+Base run 49646095945 at c7260ba40 failed: `sa_beam_opt_ins_default_f672_bits::b_m_the_record_of_main`,
+`feature_registry_f1112::z3c_solid_files_accepted_and_no_violation`,
+`feature_registry_f1113::z3c_solid_files_accepted_and_no_violation`,
+`rcfd_workspace::view::pictures::tests::u2_f1006_a_mesh_picture_is_drawn`. All four fail in run 49808198901 too. Failed
+there and not in the base:
+
+* `f126_interfaces_transient_coupled::t4_pimple_frozen_rotor_taylor_couette`, `...::t6_coupled_frozen_rotor_taylor_couette`:
+  the registered misses of T4 (c) and T6 (c).
+* `case_hashes_w48u::h1_case_files_are_unchanged_against_the_base_record`, `design_journal_f274::b_the_bytes_of_main`,
+  `dispersion_f255::d2_dispersion_case_settings_hash_matches_the_base_record`, `dispersion_f255::d2_written_default_keeps_the_hash`,
+  `erosion_presets_f254::g8_settings_hashes_without_a_preset_are_unchanged`,
+  `film_gas_f292::d3_film_case_settings_hash_matches_the_base_record`, `film_gas_f292::d3b_settings_hash_with_the_gas_keys`,
+  `inverse_volume_f290::d0_hashes_of_cases_without_the_value_are_unchanged`,
+  `wall_pressure_defaults_flip::d0_texts_and_defaults`: **this work's miss**. Each compares a case's settings hash with a
+  record (e.g. D0 piston `88064a268a27706d`, recorded `536d14dc8993d75b`; H1 29 of 41 differ). The two new keys
+  (`sources.<n>.transient_coupled`, `mixing_plane.transient_coupled`) enter the settings hash with their default, so
+  every case's settings hash moved although no solver output did (`baseline_hashes` ok, K2 bit-equal). The schema has the
+  remedy, `.hash_omit_default()`, which the new keys did not use.
+* `write_new_f998::n3_negative_control_a_shared_plain_write_is_read_partially` (crate `rcfd-project`): not this work's.
+  `rcfd-project` depends on `rcfd-core` only, which this work does not change; the test is a race negative control
+  (N3: `partial: 0` of 1 860 reads) whose outcome depends on timing.
+
+### Diagnosis of T4 (c) and T6 (c)
+
+Not run as registered checks, so recorded as diagnosis only (temporary ignored tests, not committed, local release runs):
+on the same R5 case **with no source at all**, PIMPLE differs from SIMPLEC by 6.80e-3 V_i and the coupled solver from
+SIMPLEC (both without non-orthogonal correction) by 6.92e-3 V_i, the same as with the MRF zone (6.76e-3, 6.88e-3). The
+PIMPLE run at t = 5 equals the one at t = 10 to 4.7e-9 V_i and one with `dt` 0.01 is 6.97e-3 V_i from SIMPLEC, so it is
+a converged steady state. The MRF zone moves each path's own solution by 1.54e-3 (PIMPLE), 1.49e-3 (coupled) and 0.91e-3
+(SIMPLEC) V_i. Cause: the limit of (c), taken from F-032's cavity, assumes the two solvers give the same discrete steady
+state to 1e-3; on this non-conformal annulus their face-flux (Rhie-Chow) treatments differ by 6.8e-3 V_i with or without
+the frame. The defect is in the set-up of (c), not in the interface path; (a) and (b) hold on both paths.
+
+### Mutations (local, scratch copy of 985d8eb89, release)
+
+| Id | Test | Result |
+| --- | --- | --- |
+| X1 (PIMPLE offset dropped) | T4 | caught by (b): 2.00e-2 V_i (1e-2); (c) 2.06e-2 |
+| X2 (coupled offset dropped) | T6 | caught by (b): 2.00e-2 V_i |
+| X3 (coupled MRF force dropped) | T6 | caught by (b): 2.02e-2 V_i |
+| X4 (transient exchange skipped) | T7 | caught: res_mixing 1.0, mass band 2.8e-2 |
+| X5 (S1 bypassed) | K1 | caught |
+
+X1 to X3 are caught by (b), which holds on the unmutated code, so the catches do not rest on the (c) miss.
+
+### Deviations
+
+* A sixth refusal, not in the registration's table: `sim.rs` `Simulation::new` refuses sources on the coupled engine at
+  path `sources` with `momentum sources is not supported by solver.algorithm = "coupled" (closed-domain laminar flow
+  only)`. The first local run met it (T5, T6 could not build); the code now lets a case through only when every source is
+  an `mrf` zone with the key, so the message stays for every other case. It is not covered by K1.
+* Local release runs of the test file were made before the gate (allowed by the brief); none changed a limit or a test.
+
+### Size
+
+Actual: partial; 1; 0; 2; about 300 000 bytes read.
+
+### Decision
+
+**Partial** by the registered rule: T4 (c), T6 (c) and B missed in the registered run, and the gate rule is not met. What
+holds: the frozen rotor runs on piso, pimple and coupled and the mixing plane on pimple and coupled, opt-in, with the
+analytic, frame-invariance, exact-state and exchange-conservation limits met and every refusal kept.
+
+## Open questions for the maintainer
+
+* **Q1** (registration): the feature registry's `mr_steady`, `mr_alg` and `mixing_plane` entries describe only the
+  default now. (a) leave them, follow-up adds the key to the conditions; (b) edit them on this branch. Recommendation (a).
+* **Q2**: the settings-hash miss. (a) a follow-up under F-126 (rule 13) that adds `.hash_omit_default()` to both keys and
+  registers the eight hash tests as its check; (b) take the moved hashes as an edit of the hash records (not an additive
+  edit, needs the maintainer's word). Recommendation (a): it restores every recorded hash without touching a record.
+* **Q3**: T4 (c), T6 (c). (a) the same follow-up registers a corrected (c): each path against itself without the frame
+  (the frame's effect), or against SIMPLEC with a limit derived from the no-frame difference; the old tests become
+  `*_known_miss` records; (b) accept (a) and (b) of T4/T6 as the verification. Recommendation (a).
+
+## For the lead: roadmap entries
+
+> Status: partial (F-126 stays partial).
+
+> Note: ADR 1109, 2026-12-16, partial: the frozen rotor (MRF zone) runs on piso, pimple and coupled and the mixing plane on pimple and coupled, opt-in by sources.<n>.transient_coupled and mixing_plane.transient_coupled, every refusal kept for other cases; Taylor-Couette within 7.7e-3 / 8.3e-3 V_i of the analytic (2e-2), exact axial state to 1e-15, plane conservation to 1e-10, five mutations caught; missed: the comparison with SIMPLEC (6.8e-3 V_i, limit 1e-3, the same without the frame) and eight settings-hash records moved by the new keys (gate run 49808198901).
+
+> Gap: The acceptance (a public compressor case reproducing pressure ratio and efficiency within published scatter) is not attempted. Also missing: MRF on the bladed FAN-01 passage, compressible mixed-out state, rothalpy, a downstream-velocity constraint; the transient/coupled interface keys of ADR 1109 move every case's settings hash (needs hash_omit_default) and its SIMPLEC comparison missed.
