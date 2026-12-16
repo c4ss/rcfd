@@ -180,3 +180,17 @@ recorded with its number (rule 2).
   out to CI. Recommendation: (b), since only a page built in changes what a dependent's tests see at build time, and a
   page quoted in a message would run up to 1304 binaries for no reader; it is a narrowing of the acceptance, so it is not
   taken here (rule 6).
+
+## Amendment 1: R1(b)'s limit counts docs_site (2026-12-16)
+
+Written after the run of T1 to T5, L1 and L2 and before any run of R1, U1 or N1; nothing above is changed. R1(b) as
+registered requires that "the base runs no binary of `rcfd-cli`" for a merge whose files are all under `docs/`. Every such
+merge has `cargo test -p rcfd-cli --release --test docs_site` in the always group of the base and of the head (D2 does not
+change the always group), and `docs_site` is a binary of `rcfd-cli`; so the limit cannot hold for any docs merge. The
+defect is in the wording of the limit, found by reading `make_plan` again before the run, not by a result.
+
+R1 is run once, as registered, and its limit (b) is recorded as written. In the same run of `r1_u1.py` the corrected row
+**R1(b')** is evaluated: for the file list of c79385d6d less every file not under `docs/`, the base's always group and
+selection hold no `cargo test -p rcfd-cli --release --test ui_cli_adr0730`, and the head's `built` holds it. The source of
+the limit is the F-1163 acceptance, kind code verification. By the registered decision rule the item is partial if R1 as
+registered misses, whatever R1(b') gives: a check met only after an amendment does not count towards done.
