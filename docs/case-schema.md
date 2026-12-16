@@ -596,7 +596,8 @@ empty) lists stator walls at rest whose surface turns in itself (`velocity = "mo
 `wall_rotation_rate` about `wall_rotation_axis` through `wall_rotation_origin`, usually with `wall_velocity_projection =
 "tangential"`): their pressure gradient is that of the wall's centripetal acceleration (ADR 1122 D2) in place of a zero
 normal gradient. A name that is not a patch, a patch with rotor faces or another velocity condition is a located error.
-Without the table the case is unchanged; with it at its defaults the run and the case hash are unchanged.
+On a named interface pair (`mesh.sliding.interface`, F-1031), which runs as the full annulus, the table is accepted and
+acts in the same way (ADR 1154 addendum 4). Without the table the case is unchanged; with it at its defaults the run and the case hash are unchanged.
 
 `annulus_3d_sector_cylindrical_interface` (F-711, ADR 0646): the same rotor and stator blocks cut to a sector of
 `sector_angle` degrees (strictly between 0 and 180, required), `nx` and `nx_right` chords around, both of the same pitch,

@@ -385,3 +385,116 @@ fn i_inventory_rows_of_mesh_sliding() {
     println!("I1: schema keys {keys:?}; rows not in the schema {gone:?}; keys without a row {new:?}");
     assert!(gone.is_empty() && new.iter().all(|k| allowed.contains(&k.as_str())));
 }
+
+// ADR 1154 addendum 4: the keys on a named interface pair (F-1031). F-1031's `two_blocks`, copied: the generator's two
+// blocks in one mesh, patches `inner`, `rotor_side`, `stator_side`, `outer`, `zmin`, `zmax`, zone `rotor`.
+fn two_blocks(a: &rcfd_mesh::Mesh, b: &rcfd_mesh::Mesh) -> rcfd_mesh::Mesh {
+    let (npa, nca) = (a.n_points(), a.n_cells());
+    let mut points = a.points().to_vec();
+    points.extend_from_slice(b.points());
+    let (mut faces, mut owner, mut neighbour) = (Vec::new(), Vec::new(), Vec::new());
+    for (m, dp, dc) in [(a, 0, 0), (b, npa, nca)] {
+        for f in 0..m.n_internal_faces() {
+            faces.push(m.face_points(f).iter().map(|q| q + dp).collect::<Vec<usize>>());
+            owner.push(m.owner()[f] + dc);
+            neighbour.push(m.neighbour()[f] + dc);
+        }
+    }
+    type Part<'a> = (&'a rcfd_mesh::Mesh, &'a str, usize, usize);
+    let parts: [(&str, Vec<Part>); 6] = [
+        ("inner", vec![(a, "inner", 0, 0)]),
+        ("rotor_side", vec![(a, "outer", 0, 0)]),
+        ("stator_side", vec![(b, "inner", npa, nca)]),
+        ("outer", vec![(b, "outer", npa, nca)]),
+        ("zmin", vec![(a, "zmin", 0, 0), (b, "zmin", npa, nca)]),
+        ("zmax", vec![(a, "zmax", 0, 0), (b, "zmax", npa, nca)]),
+    ];
+    let mut patches = Vec::new();
+    for (name, list) in parts {
+        let mut size = 0;
+        let kind = list[0].0.patch(list[0].1).unwrap().kind.clone();
+        for (m, p, dp, dc) in list {
+            for f in m.patch(p).unwrap().faces() {
+                faces.push(m.face_points(f).iter().map(|q| q + dp).collect());
+                owner.push(m.owner()[f] + dc);
+                size += 1;
+            }
+        }
+        patches.push((name.to_string(), kind, size));
+    }
+    let mut out = rcfd_mesh::Mesh::from_face_lists(points, faces, owner, neighbour, patches).unwrap();
+    out.add_cell_zone("rotor", (0..nca).collect()).unwrap();
+    out
+}
+
+/// RT with `pressure` on F-1031's file of the generator's blocks through `interface = "stage"`.
+fn rt_named(file: &std::path::Path, pressure: &str) -> String {
+    let t = rt(pressure);
+    let rest = &t[t.index("\n[mesh.sliding]").unwrap()..];
+    let mesh = format!(
+        "[mesh]\nsource = \"file\"\nfile = \"{}\"\n\n[mesh.interfaces.stage]\nrotor_zone = \"rotor\"\nrotor_patch = \"rotor_side\"\nstator_patch = \"stator_side\"\norigin = [0.0, 0.0, 0.0]\naxis = [0.0, 0.0, 1.0]\n",
+        file.to_string_lossy().replace('\\', "/")
+    );
+    format!("{mesh}{rest}").replace(
+        "rotor_walls = \"rotating\"\n",
+        "rotor_walls = \"rotating\"\ninterface = \"stage\"\n",
+    )
+}
+
+fn fields(sim: &Simulation) -> Vec<Vec<f64>> {
+    let mut out: Vec<Vec<f64>> = ["ux", "uy", "uz", "p"].iter().map(|f| sim.field(f).unwrap()).collect();
+    out.push(sim.flux().to_vec());
+    out
+}
+
+#[test]
+fn np_the_keys_on_a_named_pair() {
+    let dir = std::env::temp_dir().join(format!("rcfd_f1199_np_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let a = annulus_3d(144, 8, 1, 1.0, 1.5, 0.1, 0.0, Grading::Uniform).unwrap();
+    let b = annulus_3d(120, 8, 1, 1.5, 2.0, 0.1, 0.0, Grading::Uniform).unwrap();
+    let file = dir.join("f.rcfdmesh");
+    rcfd_io::native_mesh::write_file(
+        &file,
+        &rcfd_io::native_mesh::NativeMesh {
+            mesh: Some(two_blocks(&a, &b)),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let steps = 10;
+    let mut named = sim_of(&rt_named(&file, KEYS));
+    let on = named.pimple_solver().unwrap().settings.conservative_non_orth_flux;
+    println!("NP1: the named pair with the keys accepted, setting {on}");
+    let (net, cont, _) = run_tree(&mut named, steps);
+    println!("NP3: named pair every step net interface flux {net:.3e} (1e-10), continuity {cont:.3e} (1e-9)");
+    let mut gen = sim_of(&rt(KEYS));
+    run_tree(&mut gen, steps);
+    let (fk, fg) = (fields(&named), fields(&gen));
+    let mut np2 = true;
+    for (i, name) in ["ux", "uy", "uz", "p", "flux"].iter().enumerate() {
+        assert_eq!(fk[i].len(), fg[i].len());
+        let d = fk[i]
+            .iter()
+            .zip(&fg[i])
+            .map(|(x, y)| (x - y).abs())
+            .fold(0.0f64, f64::max);
+        let s = fg[i].iter().map(|x| x.abs()).fold(0.0f64, f64::max);
+        let r = if s > 0.0 { d / s } else { d };
+        println!("NP2: {name} relative difference {r:.3e} (1e-12)");
+        np2 &= r <= 1e-12;
+    }
+    let mut flux_only = sim_of(&rt_named(&file, FLUX_ONLY));
+    run_tree(&mut flux_only, steps);
+    let differ = fields(&flux_only)[0]
+        .iter()
+        .zip(&fk[0])
+        .any(|(x, y)| x.to_bits() != y.to_bits());
+    println!("NP4: named flux-only against named RT+, some ux bit differs {differ}");
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(on, "NP1");
+    assert!(np2, "NP2");
+    assert!(net <= 1e-10 && cont <= 1e-9, "NP3");
+    assert!(differ, "NP4");
+}
