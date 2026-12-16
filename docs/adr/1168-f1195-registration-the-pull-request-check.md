@@ -180,3 +180,69 @@ and only after F-1195 and F-1196 have each shown a green run on a pull request (
 the addendum, left off. F-1196's job on main and F-1197's CODEOWNERS. A merge queue (ADR 1144, "Not in the proposal").
 `npm test` of the Studio on a pull request, which `ci.yml` runs already. The split of a run of everything by recorded
 times (by count here; `gate.yml`'s order download is not copied).
+
+## Addendum 1: local results (2026-12-16)
+
+Commits after the registration cb7e9aea0: fb3f8e26d (`pr-check.yml`, `scripts/pr_check.py`, `scripts/test_pr_check.py`),
+then the committed mutation, then this addendum with the proposal file. Every local check ran once, on the code of
+fb3f8e26d, with no amendment. H1 is in addendum 2, after its run.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| R0 | first and alone | cb7e9aea0 holds this file only, first after 58195c682 | met |
+| G0 | owned files only | `pr-check.yml`, `pr_check.py`, `test_pr_check.py`, its `.mutation.patch`, this ADR, the proposal | met |
+| S1 | mode `all` for each fault | exit 1, `ALL` beside a name and a missing selector each give `all`, 4 shards | met |
+| S2 | `baseline_hashes` with every list; `ALL` is `all` | ok | met |
+| S3 | empty list is mode `none`, no `baseline_hashes` | ok | met |
+| P1 | a, b, c, d selected; e not | ok | met |
+| P2 | every patch on a fault | ok | met |
+| M1 | exit 1, clean tree | ok | met |
+| M2 | exit 0 caught; exit 1 when `git apply` fails | ok (both) | met |
+| V1 | 4 green and 8 red cases | ok | met |
+| W1 | the workflow's text as registered | ok | met |
+| E1 | base counts, all OK | 9; 23 (5 skipped); 10; 91; 9 (2 skipped); all OK | met |
+| R1 | list of rcfd-turb and its dependents plus `baseline_hashes`; count and minutes stated | 534 names (rcfd-turb, rcfd-fv, rcfd-api, rcfd-cli, rcfd-mcp, rcfd-workspace), `baseline_hashes` in; 223.6 recorded test minutes in Windows run 49802544622; 1 patch (`f043_sst_channel_replica`) | met |
+| R2 | a binary of rcfd-fv in the list | 1 301 names, 218 of rcfd-fv; 5 rcfd-linalg patches | met |
+| R3 | `vof_dambreak_amg.mutation.patch` selected | selected (base 5e699d995, the merge-base) | met |
+| R4 | mode `none`; the `process_report` patches | `none`, 0 names; `test_process_report.convention`, `.measures`, `test_process_report_f1198` | met |
+| R5 | mode `all` | `all` ("ALL from select_tests.py") | met |
+| Q1 | pass, or only generated files | see below | missed (one lint) |
+
+Q1: `python scripts/process_report.py --check` gives three failures: `docs/adr/index.md` and `docs/reference-data.md`
+not current (generated, left to the lead, rule 9), and "r: registration cites no brief file" for this ADR. No file
+under `docs/adr/briefs/` exists for F-1195 (the brief was the lead's prompt); the lint is met once the lead commits the
+brief and an amendment here names its path. `roadmap_proposals.py check` is in the report.
+
+Mutations, each on a scratch copy (`mutate.py` in the scratch folder) against `scripts/test_pr_check.py`: X1
+(`baseline_hashes` not added) caught by `test_baseline_hashes_joins_every_selection`, also as the committed patch
+applied in the worktree (1 failure of 10); X2 (rule (c) dropped) by `test_patch_selection` and
+`test_empty_selection_builds_nothing`; X3 (tests skipped accepted) by `test_verdict`; X4 (exit 0 when uncaught) by
+`test_mutations_red_when_uncaught` and `test_mutations_red_when_patch_does_not_apply`; X5 (empty list kept) by
+`test_empty_selection_builds_nothing`; X6 (a fault selects no patch) by `test_patch_fault_selects_every_patch`. Six of
+six caught.
+
+Finding (no limit): a list runs in one job. R1's one-crate change selects 224 recorded minutes and R3's 646; at three
+tests at once that is about 75 and 215 minutes of tests in one Windows job against the step's 290 minutes. See question 2.
+
+Not run: fmt, clippy, `baseline_hashes` and `docs_site` locally (no Rust changed; `docs/` gains this ADR and the
+proposal only). The hosted runs PR-A to PR-D (they need the workflow on main).
+
+## Open questions for the maintainer
+
+1. A pull request that selects no test binary (mode `none`, PR-D): `baseline_hashes` is not run. The acceptance asks
+   both "baseline_hashes passes whatever is selected" and "no test binary built" for such a pull request; the code
+   takes the reading that satisfies both. Options: (a) as built, `baseline_hashes` with every selection that builds
+   anything; (b) always, which builds one binary for every pull request and drops "no test binary built".
+   Recommended: (a).
+2. A long selected list runs in one job. Options: (a) shard a list by count once it is over a registered size, in the
+   next registration of this item; (b) keep one job and raise its limits. Recommended: (a).
+3. The four hosted pull requests PR-A to PR-D need the workflow on main. Options: (a) merge this work as partial, and the
+   lead opens the four draft pull requests (closed after their runs) under the next registration; (b) wait with the
+   merge. Recommended: (a); the workflow changes nothing on main until the maintainer requires its check.
+
+The settings of main that only the maintainer makes, left off (ADR 1144, answer 1: when F-1195 and F-1196 have each
+shown a green run on a pull request): a branch protection rule or ruleset on `main` with "require a pull request before
+merging" (no approvals until F-1197), "require status checks to pass" with the check `required check` of the workflow
+"Pull request check" (and whichever of `ci.yml`'s job names the maintainer wants beside it), "require branches to be up
+to date" off (no merge queue, ADR 1144), and a decision whether the maintainer's own pushes may bypass it. F-1196's
+right to push to main and F-1197's code-owner review are those items' settings.
