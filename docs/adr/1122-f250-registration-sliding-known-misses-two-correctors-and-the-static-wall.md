@@ -216,3 +216,126 @@ Written before the gate is pushed or dispatched. The lead's second message of 20
 of that day ("keep four shards for the pending runs"), withdraws the first: amendment 1 no longer applies, and the one
 registered gate run is dispatched as the registration says, `gh workflow run gate.yml --ref
 gate/f250-sliding-known-misses -f os=windows-latest -f shards=4`. The rule of row G and the base run are unchanged.
+
+## Addendum 1: results of the local run, the mutations and the diagnosis (2026-12-16)
+
+Written before the gate; the gate's result is addendum 2. No limit was changed. Commits: the registration e6d88ee8c
+(alone), amendment 1 d49189f78, the code and the tests 0ce9b93ff, the known-miss record 39699cef9, amendment 2
+e5de219c5, the committed mutation 68529bea1.
+
+**Built as registered.** `PimpleSettings::conservative_non_orth_flux` (D1; `crates/rcfd-fv/src/pimple.rs`: the field
+after `fractional_body_force`, its default in `piso`, and in the corrector of `step_with` one guarded arm of the pressure
+solve and one of the flux, 51 lines added, none changed) and `sliding::turning_surface_gradients` (D2;
+`crates/rcfd-fv/src/sliding.rs`, 41 lines added before the unit tests). `pressure.rs`, `pimple/moving.rs` and every
+existing test are not edited. New: `crates/rcfd-fv/tests/sliding_known_misses_f250.rs` (12 tests: 11 run, 1 ignored
+known miss) and its mutation patch.
+
+**The local run** (run 1 of the registration): `cargo test -p rcfd-fv --release --test sliding_known_misses_f250 --
+--test-threads=2 --nocapture`, once, at 0ce9b93ff, Windows, rustc 1.99.0, 35 s; before it `cargo check`, `cargo fmt -p
+rcfd-fv --check` (exit 0) and `cargo clippy -p rcfd-fv --all-targets -- -D warnings` (exit 0). 11 passed, 1 failed (R1b).
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| S1 (A1, c1) | `<= 1e-10` | `3.53e-15` | yes |
+| S2 | `<= 1e-10` | `2.83e-15` | yes |
+| S3 with S4 (c2) | `<= 1e-9`; `<= 1e-12` | `1.47e-15`; `1.16e-14` | yes |
+| T5 (c2) | `<= 1e-10`, `<= 1e-12`, `<= 1e-9` | `9.18e-17`, `1.20e-14`, `3.51e-13` | yes |
+| R3 (c2) | `<= 1e-10`, `<= 1e-12`, `<= 1e-9` | `8.13e-17`, `1.38e-14`, `8.03e-12` | yes |
+| D3 (c2) | `<= 1e-12`, `<= 1e-9` | `1.20e-14`, `3.51e-13` | yes |
+| R1b (c3) | `<= 1.5 x 1.435e-5 = 2.153e-5` | `5.026e-4` | **no** |
+| R1 (A2) | `<= 1.5 x 5.935e-4 = 8.902e-4` | `5.026e-4` (static controls C144 `5.753e-4`, C120 `5.935e-4`) | yes |
+| T1 to T3 (A3); T4 | `<= 2e-2` each; `<= 1e-4` | `+1.410e-2`, `-1.344e-2`, `-1.033e-3`; `8.07e-6` | yes |
+| D1 | `<= 2e-2` | `-4.065e-3` (rate `1.017657927` against `1.021811334`) | yes |
+| W1 | `<= 1e-12`; exact | `1.13e-16` over 120 faces; other entries `NaN`, the set entry kept, an empty `dpdn` sized and equal, three refusals | yes |
+| B1 | equal | default `false`; bits equal | yes |
+| N1 (negative control) | `>= 1e-11` | `1.51e-10` | held |
+| N2 (negative control) | `>= 1e-9` | `1.42e-8` | held |
+| N3 (negative control) | above `2.153e-5` | `5.939e-4` | held |
+| L | exit 0 each | fmt 0, clippy 0 (again at the gated head, addendum 2) | yes |
+| B0, G, P | | addendum 2 | |
+
+Deviation from an estimate, no limit touched: R3's continuity is `8.03e-12`, not `1e-12`; it is what the linear solve
+leaves at its tolerance on RR (ADR 0216 measured `7.99e-12` with six correctors).
+
+**c1 and c2 are closed in the library.** With the flux of the equation last solved, two correctors give S1 `3.5e-15` and
+a continuity of `1.5e-15` to `8.0e-12` in the four set-ups, against `1.51e-10` and `1.42e-8` without it (N1, N2). The
+torques, the decay rate and the rigid-rotation error did not move to the printed digits.
+
+**c3: R1b is missed, and by rule 2 it is a known miss.** The test is kept with its limit as
+`c3_rr_rigid_rotation_against_rotating_controls_known_miss`, ignored, with the measured number (39699cef9, before the
+gate; the name and the ignore line are the only change). The wall's cause is removed and is not the whole of the miss.
+Printed by the run, largest error in `Omega r_o` and its radius:
+
+| Cells | RR off | RR on |
+| --- | --- | --- |
+| rotor, no interface face | `2.546e-4` at 1.4061 | `2.544e-4` at 1.4061 |
+| rotor, at the interface | `5.028e-4` at 1.4686 | `5.026e-4` at 1.4686 |
+| stator, no interface face | `5.939e-4` at 1.9682 (the wall cell) | `1.019e-4` at 1.5934 |
+| stator, at the interface | `2.996e-4` at 1.5310 | `2.996e-4` at 1.5310 |
+
+The stator wall cell's error is gone (`5.939e-4` to below `1.0e-4`), and the static controls with the gradient on both
+walls fall from `5.753e-4` and `5.935e-4` to `3.887e-7` (C144) and `4.834e-7` (C120). What remains is in the cells at the
+interface and decays away from it. One scratch diagnostic was run after the local run (disclosed; a test appended to a
+copy of the test file under the scratch folder, not committed): RR's start on the static joined pair P at 0.0123 rad, no
+sliding, the gradient on both walls, 200 steps: rotor cells at the interface `4.130e-4` (azimuthal `-4.12e-4`, radial
+`2.4e-5`), stator cells at the interface `2.329e-4` (radial `-2.31e-4`), rotor cells away from it `2.07e-4`, stator
+`6.4e-5`. So the error is that of the non-conformal join itself (the cells with the merged polygon and the overlap
+faces, ADR 0109), present without any rotor motion; the sliding adds about a fifth. It is not the wall, not the
+correctors and not the registered check: R1b asks the sliding run to stay within 1.5 times a conforming mesh that turns
+as a whole, and the join's cells carry 35 times that. Removing it is work on the join's discretisation (the gradient
+and the face interpolation of the interface cells), which is outside the pressure-corrector treatment this part owns.
+
+### Mutations
+
+Each applied alone to a `git archive` copy of the tree under the scratch folder by an exact text replacement that occurs
+once, the one named test run once (`--exact`), the file restored and compared.
+
+| Id | Caught by |
+| --- | --- |
+| M1 (committed) | `c2_rr_continuity_with_two_correctors`: failed, continuity `1.42e-8`, net `6.20e-11` |
+| M2 | `c2_rr_continuity_with_two_correctors`: failed, continuity `4.05e-6`, net `2.60e-8` |
+| M3 | `w1_turning_surface_gradient_is_the_closed_form`: failed, `2.00` of `omega_w^2 r_o` |
+
+The first attempt at M3 stopped before any build because its search text was not in the file as rustfmt laid it out; it
+was run once with the text as formatted.
+
+### Not run, and deviations
+
+The gate is addendum 2. The measured numbers above are those of the local run: the gate's log holds a line per test and
+not what a passing test prints. The lead's two messages on the number of shards are amendments 1 and 2. Actual size:
+
+Size (agent, actual): partial; 0; 0; 3; 200000
+
+### Decision by the registered rule
+
+**Partial**: R1b missed (c3 is not closed); every other row of the local run was met, the negative controls held and
+three of three mutations were caught. Whether B0 and G hold is in addendum 2.
+
+## Open questions for the maintainer
+
+- **Q1. R1b after this part.** Its remaining cause is the error of the cells at the non-conformal join (`4.1e-4` on the
+  static joined pair), not the wall. Options: (a) a follow-up registration under F-250 (rule 13) that finds the term in
+  the interface cells' gradient or face interpolation and removes it by an opt-in change, with R1b as written as its
+  check and RR on the static joined pair as its first measure; (b) keep R1b as a recorded miss outside the acceptance
+  (ADR 0216 Q2 (a) reads A2 against the static controls) and take it out of the item's gap; (c) (a), with the gap naming
+  R1b until it lands. Recommendation: (c).
+- **Q2. The controls of A2.** R1 is met as written (`5.03e-4` against `8.90e-4`), but the static controls owe their
+  `5.9e-4` to the wall's zero pressure gradient; with `turning_surface_gradients` on their walls they are at `4.8e-7`,
+  and like for like the sliding run is a thousand times its control. Options: (a) keep reading A as registered in ADR
+  0216, with this finding in the item's note; (b) read A2 against like-for-like controls, which makes A2 a miss until Q1
+  (a) is done. Recommendation: (a) for the status now, since the acceptance was fixed by the maintainer on 2026-10-22,
+  and Q1 (a) as the work that would let (b) hold.
+- **Q3. The flux option as the default of the sliding path.** It is opt-in and only in the library; a case file cannot
+  ask for it. Options: (a) stay opt-in, and a case key for it and for the turning wall's gradient as the follow-up item
+  below; (b) make it the default of `step_sliding`, which changes the bits of every sliding case with non-orthogonal
+  correctors (the tables of F-303) and needs the maintainer's approval of those re-records. Recommendation: (a).
+
+## For the lead: roadmap entries
+
+Status proposed: partial.
+
+> ADR 1122, 2026-12-16, partial: two of the three known misses closed in the library with two non-orthogonal correctors by the opt-in PimpleSettings::conservative_non_orth_flux (the face flux of the pressure equation last solved): interface mass 3.5e-15 (limit 1e-10; 1.51e-10 without it), continuity 1.5e-15 to 8.0e-12 on SF, TC, RR and DM (limit 1e-9; up to 1.4e-8 without it), torques, decay rate and rigid-rotation error unchanged. R1b still missed: sliding::turning_surface_gradients removes the static stator wall's error (5.94e-4 to 1.0e-4 in the stator, static controls 4.8e-7 with it), but the cells at the non-conformal join carry 5.03e-4 against 2.15e-5, and 4.1e-4 on the static joined pair. Three of three mutations caught; defaults bit-identical.
+
+> gap: Not delivered: the case-tree, CLI and Studio wiring (ADR 0216 Q1), planar and sector sliding, a flow check that sees the rotor mesh flux. Known miss: R1b against rotating conforming controls, 5.03e-4 against 2.15e-5 with the stator wall's pressure gradient given; the error is in the cells at the non-conformal join (ADR 1122 Q1). Interface mass and continuity hold with two correctors only with the library option conservative_non_orth_flux; no case key reaches it.
+
+> Follow-up: title "Case keys for the flux of the pressure equation last solved and for the pressure gradient of a turning wall at rest"; deps F-250, F-303; acceptance "Every limit not stated here is registered in the ADR before the run. A case file can ask for PimpleSettings::conservative_non_orth_flux and for sliding::turning_surface_gradients on a named wall (ADR 1122); a tree run of ADR 0637's sliding pair with two non-orthogonal correctors and the keys conserves mass across the interface to 1e-10 relative per step and has a continuity of at most 1e-9 in every step; a tree run with the keys equals the library run bit for bit; a case without the keys is bit-identical (baseline hashes and hash tables unchanged, the keys omitted from the hash at their defaults)."
