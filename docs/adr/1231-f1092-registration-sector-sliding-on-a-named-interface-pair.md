@@ -239,3 +239,27 @@ expected). The test file of the code commit holds exactly these values.
 
 The refusal of B2, as the test prints it (Rust string syntax):
 `"line 10: mesh.sliding.coincidences: [mesh.sliding.coincidences] is for annulus_3d_sector_cylindrical_interface only: the full annulus of annulus_3d_cylindrical_interface is coupled at node coincidences always (F-710, ADR 0638); remove the table"`
+
+## Amendment 1 (2026-12-16): S2 compared the face flux by index across two face orders, a defective set-up
+
+Written after step 1 ran once at aade317fc and before the correction and its run. Step 0: at 0d7202e8d `cargo check -p
+rcfd-api --tests` exit 0 and `rustfmt --check` on both files exit 0; `cargo clippy` exit 101 (one `type_complexity` on
+the return type of `named_blocks`), corrected by a type alias at aade317fc, where clippy gave exit 0 and rustfmt exit 0.
+Step 1 at aade317fc: S1, S3, R1, B1, B2 and NC1 met; **S2 missed**: ux 3.208e-16, uy 5.770e-16, p 1.745e-13 met; uz
+6.025e-1 and the face flux 9.750e-1 missed.
+
+**Diagnosis.** The set-up, not the code. (1) The face flux of NP and of SE are vectors over the faces of two meshes whose
+boundary faces stand in another order (the seams are four patches in NP, two in SE; the registration says so in S2's own
+source column): comparing them face by face by index compares different faces. (2) uz is zero up to rounding in both runs
+(an axially uniform set-up with symmetry planes), so its largest absolute value, the denominator of the relative
+difference, is itself rounding, and the ratio measures noise over noise. ux, uy and p are over the cells, in one order in
+both meshes, and met at 6e-16 to 2e-13.
+
+**Correction.** `s2_one_pair_per_block` stays in the file as an ignored record of the miss with its limit and set-up
+unchanged (rule 2). A new test `s2c_one_pair_per_block` runs the same two cases, 10 steps, and compares: ux, uy, uz each
+as the largest absolute difference over the largest absolute value of the reference's velocity over all three components
+(the velocity scale); p as registered; the face flux as the two vectors each sorted by value (an order-free comparison:
+the largest difference of the sorted vectors is at most the largest difference under the true face matching). Limit
+unchanged: each at most 1e-12 (the tolerance table, row "Same discrete problem by two routes"). It is run once, locally,
+at the commit of the correction, and in the gate. S2 counts as missed in its registered run, so by the decision rule the
+outcome cannot be done. No other check row, limit or mutation is changed.
