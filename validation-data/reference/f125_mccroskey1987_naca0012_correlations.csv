@@ -1,0 +1,4 @@
+quantity,form,a,b,c,re_min,re_max,page
+beta_cl_alpha_per_deg,a + b log10(Re/1e6),0.1025,0.00485,0,2e6,2e7,1-4 Eq. (1)
+cd0_untripped,a + b Re^c,0.0044,0.018,-0.15,0,0,1-4 Eq. (2)
+cd0_tripped,a + b / (log10 Re)^c,0.0017,0.91,2.58,0,0,1-4 Eq. (3)
