@@ -133,3 +133,43 @@ The registered run becomes two gates on the final head, each made once: G (Windo
 another lint error in a test file, it is fixed as in 7 and the Linux gate is dispatched again, at most three Linux
 dispatches in all; the number made is reported. Decision rule, added: **done** needs L met as well; **partial** if L's
 clippy step does not pass. L's failed tests do not change the outcome of the five.
+
+## Addendum 1: results (2026-12-16)
+
+Written by Claude Opus 5.5 (`claude-opus-5-5`) after the runs; nothing above is changed. Commits: the registration
+d52aa306c (alone), amendment 1 54668e87b (before its edit), then one commit per test: 6f3338add (test 1), 4f0d98b4c
+(edit 6, the Linux lint), 6dff212e4 (test 2), 2ac7133e7 (test 5), 4dd0b00a6 (test 3), 0c0f3f895 (test 4); both gates
+ran on 0c0f3f895. Logs under the scratch folder.
+
+| Id | Limit | Measured | Met | Kind |
+|---|---|---|---|---|
+| C1 | the scratch copy reproduces the stored Windows record | `[0xd135e8503d05e054, 0x9eee16dea5faf6a2, 0x21c219cfc1e34528]`, equal true; the unchanged test on this branch gives `[0xa511402cb9dd4ab9, 0x9eee16dea5faf6a2, 0xdca3eb2e8739e746]`, the gate's values | met | code verification |
+| C2 | unchanged u2 fails on a junction temp folder with "is outside the project folder" | fails at `pictures.rs:574:69` with that message (root printed as the junction's target); passes with the ordinary temp folder | met | code verification |
+| C3 | unchanged z3c tests fail on s11, s12, s13 of the F-1116 folder only | both: 54 files, 51 accepted, refused exactly s11, s12, s13; violations 1 (f1113) and 4 (f1112); the folder holds 6 of the 54 | met | code verification |
+| T1 | test 1 passes on Windows, H_W unchanged | equal true, H_W `0x9eee16dea5faf6a2` as before | met | unchanged default output |
+| T2 | u1 to u3 pass, ordinary and junction temp | 3 of 3 pass both ways | met | code verification |
+| T3 | both files pass; Z3c at least 38 files, all accepted, 0 violations; only the F-1116 folder left out | 7 of 7 and 6 of 6 pass; Z3c 48 files (54 less that folder's 6), 48 accepted, 0 violations | met | code verification |
+| T5 | N3 20 of 20 with a partial read; W1 to W3 pass | 20 of 20, each read 4194304 bytes during the write and the full file after; 4 of 4 tests of the file pass | met | code verification |
+| M5 | N3 with `share_mode(0)` fails | fails: the read meets OS error 32 (sharing violation) | met (caught) | code verification |
+| L6 | clippy of the touched crates passes on Windows | `cargo clippy -p rcfd-fem -p rcfd-workspace -p rcfd-api -p rcfd-project --all-targets -- -D warnings`: exit 0 | met | code verification |
+| G | Windows gate, no failed test | run 49811001639: success, every shard green, no failed test; the five tests ran ok | met | code verification |
+| L | Linux gate, clippy step passes | run 49811006578: clippy success on all 4 shards (one Linux dispatch); the test step has 122 failed tests, findings listed in the report, among them test 1 (its Linux record is not re-recorded) and none of tests 2 to 5 | met | code verification |
+
+Deviations: the first local run of the unchanged test 1 shared the scratch copy's target folder and ran the scratch
+binary (cargo saw the copy's newer files as the same package); it is discarded, and every later worktree run used its
+own target folder. The fmt corrections of tests 3, 4 and 5 were folded into their commits before any gate run. fmt of
+rcfd-fem and rcfd-api through `cargo fmt -p` fails on Windows with "The filename or extension is too long"; their
+touched files were checked with `rustfmt --check --edition 2021` instead (exit 0). Not run: `docs_site` (the brief
+limits the local runs). The Linux record of test 1 is not re-recorded: its Linux value is not in the job log of run
+49811006578, and the Linux gate's failures are findings here.
+
+Actual size: done; 0; 0; 0; 70000.
+
+### Decision
+
+By the registered rule: **done**. C1 to C3 confirmed the causes as diagnosed, T1 to T5, M5 and L6 met, G had no failed
+test and L's clippy step passed.
+
+### For the lead
+
+No roadmap entry (no item). The Linux gate's 122 failed tests are platform records and bit tests to be read separately.
