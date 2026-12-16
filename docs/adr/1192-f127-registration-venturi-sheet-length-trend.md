@@ -254,3 +254,95 @@ the re-entrant jet and the bubbly shock (an incompressible host has no shock); t
 (printed, not checked); the hydrofoil; the ADR 0056 misses N3 to N5 (they may recur here; this part does not diagnose
 them); any case key (out of scope, ADR 1190); the pressure loss coefficient of Fig. 6; the paper's `sigma` below 0.40
 and above 0.90.
+
+## Addendum 1: results (2026-12-16)
+
+Head of the work before this addendum: the test commit after 71c426e32 (the registration). Every run below was made
+once, local, release, `CARGO_BUILD_JOBS=2`, `RAYON_NUM_THREADS=4`, the target in S. No limit above is changed.
+
+### Results
+
+| row | measured | limit | result |
+|---|---|---|---|
+| V0 | relative 1.062e-15 | `<= 1e-9` | met |
+| V1 | `max abs(u - U e_x)/U` 1.128e-2; `max abs(p - p_out)/(rho U^2/2)` 5.343e-2 | each `<= 1e-6` | **missed** |
+| V2a | no measurement: the host refused the set-up at its first step (`multiphase.alpha_courant`: "the phase-fraction Courant number 1541.435 needs 6166 sub-steps (limit 2000)") at dt = 0.01 s | `>= 1.5` | **not run** (set-up refused) |
+| V2b | none (as V2a) | reported | not run |
+| M1 | prescribed sheet `l` = 0.030000000000000 m; sequence [0.007, 0.007] | exact to 1e-12 m | met |
+| F1 | `alpha_v` in [4.187036e-4, 0.118935501], pressure finite, Courant 0.142; **1223.3 s for 20 steps (61.2 s per step)** | N2 bounds | met |
+| R0, R1, T1, G1 to G4 | not run | as registered | **not run** (the rule of design A stopped the work) |
+| D1 | `git diff --stat 9bd1e1cde..head`: only new files (this ADR, the test, its patch, the `.part`, the proposal) | as stated | met |
+| D2 | `cargo fmt -p rcfd-fv --check` clean (after `rustfmt` of the new file, before its commit); `cargo clippy -p rcfd-fv --all-targets -- -D warnings` exit 0 | clean | met |
+| D3 | `python scripts/roadmap_proposals.py check --start 1209 docs/roadmap/proposals/1192-F-127.json` exit 0; `process_report.py --check` in the report | pass | see the report |
+| D4 | the gate was not dispatched: the brief runs it on the final head after the validation runs, which the registered rule stopped | as registered | **not run** |
+
+The probe P1 was not run: at 61 s per step its 200 steps would take about 3.4 h, and one registered run of 15000 steps
+about 255 h. The rule of design A applies: V1 missed and V2a has no result, so the wedge is not used and the work stops
+and reports; the O-grid fallback is not started without an amendment.
+
+### Mutations
+
+| mutation | test | caught |
+|---|---|---|
+| X1 side planes no-slip | `v1_uniform_flow_on_the_wedge_known_miss` | **not run**: V1 fails without a mutation, so it cannot tell |
+| X2 length of the detached sample | `m1_cavity_length_measure_on_a_known_field` | caught (exit 101) |
+| X3 unbroken run dropped | `m1_cavity_length_measure_on_a_known_field` | caught |
+| X4 column `cell % NR` | `m1_cavity_length_measure_on_a_known_field` | caught |
+| X5 `f = 0` in the volume formula | `v0_wedge_volume_closed_form` | caught |
+
+X2 is committed as `crates/rcfd-fv/tests/cavitation_venturi_sheet_f127.mutation.patch`.
+
+### Deviations
+
+- V1 is kept as the ignored `v1_uniform_flow_on_the_wedge_known_miss`, limit intact (rule 2).
+- V2 is kept as an ignored record under its name: it measured nothing, as the host refused the set-up. A corrected
+  set-up needs an amendment before its run (rule 2).
+- F1 met its limits but took 1223 s, so it is `#[ignore]`d as a heavy record (rule 7). The non-ignored tests of the
+  file are V0 and M1. The registration planned F1 as the fast test on the run's code path; no such fast test exists now.
+- Not diagnosed (not run, as no run beyond the registered ones was made): why uniform flow is not kept, why a creeping
+  flow at 0.02 m/s gives a phase-fraction Courant number of 1541, and why a step on 6900 cells costs 61 s (ADR 0056's
+  planar venturi costs about 2.8e-5 s per cell and step on the gate, 0.2 s per step here). The three point at the wedge
+  itself, not at cavitation: a spurious flux in V2's single-phase run and the error in V1's. Candidates, unchecked: the
+  sliver cells at the axis strip (`f = 0.01`, azimuthal width 1e-3 of their radial size there), the explicit
+  cross-component coupling of `Symmetry` on planes whose normals are not along an axis, and the pressure solver's
+  iteration count on these cells.
+
+### Size
+
+Size (agent), actual: partial; 1; 1; 4; 180000 (one heavy local run, F1's 20 min; the further registration is the
+amendment for a diagnosis or the O-grid).
+
+### Decision
+
+**Partial** by the registered rule: V1 missed, V2a, R0, R1, T1, G1 to G4 and D4 were not run, and X1 was not run.
+Clause c2 is not met and not measured. F-127 stays partial.
+
+## Open questions for the maintainer
+
+1. How clause c2 goes on. (a) An amendment under F-127 (rule 13) that registers a diagnosis of the wedge: V1 and V2
+   on small meshes with the axis strip at `f` = 0.01 and 0.1, the side planes as `Symmetry` and as a slip wall, the
+   pressure iterations printed; then V1 and V2 corrected and re-run, and the probe. (b) An amendment for the O-grid duct
+   (`circular_duct_ogrid` with `warp`), a full 3-D mesh of tens of thousands of cells, expected to take hours per run
+   at least. (c) The planar NACA66 hydrofoil that ADR 1190 names as the alternative source, on the 2-D host, once its
+   paper can be read.
+   Recommended: (a), because the wedge's faults are cheap to locate on small meshes, and a wedge is what makes four runs
+   affordable.
+2. ADR 1190 question 2 (values off a figure). Recommended (a), as there: the reading method and resolution are
+   registered above.
+3. ADR 1190 question 3 (when to schedule the runs). Recommended: not before a registered model passes V1 and V2 and its
+   probe puts the four runs at a stated cost.
+4. The tolerance table has no value for "agreement with a measured case". The limits G1 to G4 take theirs from the
+   paper (the scatter of Fig. 8, widened by its 4 % error and the reading resolution). (a) Accept this as the rule for
+   values read off a figure; (b) the maintainer sets a row. Recommended (a).
+
+## For the lead: roadmap entries
+
+> Status of F-127: partial (unchanged).
+
+> Note: "ADR 1192, 2026-12-16, partial: the venturi sheet-length clause was registered against Jahangir et al. 2018 (Fig. 8 read at four cavitation numbers), but the thin axisymmetric wedge missed its uniform-flow check (1.1e-2 against 1e-6) and its Poiseuille set-up was refused, so the registered rule stopped the work before the validation runs."
+
+> Gap: "No cavitating hydrofoil or venturi sheet-length trend matched with literature: ADR 1192's thin wedge failed its code verification (uniform flow 1.1e-2 against 1e-6; the Poiseuille set-up refused) and took 61 s per step, so its four runs against Jahangir et al. 2018 Fig. 8 were not made. Bubble-column profile: part A (ADR 1191). No full multi-fluid Euler-Euler. Known misses: N3, N4, N4', N5, bitwise tree equality."
+
+> Follow-ups: none; the diagnosis is an amendment under F-127 (rule 13).
+
+The same entries are in `docs/roadmap/proposals/1192-F-127.json`.
