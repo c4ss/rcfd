@@ -319,3 +319,38 @@ Follow-up item proposed:
 > Title: Mesh of a radial impeller passage from tabulated blade sections and flow path (NASA Low-Speed Centrifugal Compressor). Deps: F-125. Acceptance: one of the 20 passages of the NASA Low-Speed Centrifugal Compressor is built from validation-data/reference/f126_lscc_blade_table1.csv and f126_lscc_flowpath_table2.csv with the 0.254 cm tip gap and the vaneless diffuser to r = 137.16 cm; the blade nodes lie on the tabulated sections and the cyclic pair matches, to limits registered in the ADR before the run; the mesh passes the mesh checks of the solver that F-126 runs it on.
 
 The run of the case against V1 to V3 adds no acceptance of its own and is, by rule 13, a registration under F-126.
+
+## Addendum 2 (2026-12-16): the gate, the decision
+
+The registered run G was made once: `git push origin HEAD:refs/heads/gate/f126-public-compressor-case` at 41b5886f2 (the
+head with Addendum 1), `gh workflow run gate.yml --ref gate/f126-public-compressor-case -f os=windows-latest -f shards=4`,
+run **49807757997**. Its jobs, the artifacts `gate-windows-latest-41b5886f2...-shard-1` to `-shard-4` (`test.log`,
+`times.tsv`) and the base run's (49646095945 at c7260ba40) were read; the branch was then deleted from origin. This
+addendum is the only commit after the head the gate tested, and it changes this file alone.
+
+| Id | Check | Limit | Measured | Met |
+| --- | --- | --- | --- | --- |
+| C1 | `c1_manifest_validates` | 0 problems | ok in the gate's log | met |
+| C2 | `c2_tables_are_complete_and_ordered` | counts equal, 0 violations | ok | met |
+| C3 | `c3_tables_give_the_published_dimensions` | 0.0005 m; 0.0005 cm; equal | ok (numbers in Addendum 1) | met |
+| C4 | `c4_overall_numbers_are_consistent` | inside the range | ok (numbers in Addendum 1) | met |
+| C5 | `c5_comparison_rule_and_negative_controls` | as stated | ok | met |
+| F1 | the fetch, run once locally | exit status 0 | exit status 0 (Addendum 1) | met |
+| D | `git diff --name-status 862fa34c4..41b5886f2` | only new files of the list | ten added files, none changed: the test and its patch, this ADR, `docs/reference-data.d/1106-F-126.part`, `docs/roadmap/proposals/1106-F-126.json`, the manifest and the four tables; in the gate `baseline_hashes` 3 ok and 1 ignored as in the base, `datapack` 4 ok, `docs_site` 2 ok | met |
+| G | the gate, run 49807757997 | this work's tests ok; no failed test outside the base's | the five tests of `f126_lscc_reference` ok; shards 1 to 4: 1713, 1713, 1714, 1713 passed and 0, 1, 2, 1 failed; the four failed tests are the four of the base run: `feature_registry_f1112` and `feature_registry_f1113` `z3c_solid_files_accepted_and_no_violation`, `rcfd_workspace` `view::pictures::tests::u2_f1006_a_mesh_picture_is_drawn`, `sa_beam_opt_ins_default_f672_bits` `b_m_the_record_of_main` | met |
+| V1 | pressure ratio of the case | `abs(PR - 1.141) <= 0.0016` | not run | not run |
+| V2 | torque-based efficiency of the case | `abs(eta - 0.922) <= 0.0055` | not run | not run |
+| V3 | mass over the interface of the case | `<= 1e-9` relative | not run | not run |
+
+The run's conclusion is failure, as the base's is: three of its four shards failed in the step tests, on the base's four
+tests. Mutations: 4 of 4 caught (Addendum 1). No amendment was made, no limit changed, no test ignored, removed or run
+again to pass. `python scripts/roadmap_proposals.py check docs/roadmap/proposals/1106-F-126.json --start 1184`: exit 0.
+`python scripts/process_report.py --check`: two failures, both generated files that are not current and are left to the
+lead by rule 9, `docs/adr/index.md` and `docs/reference-data.md`.
+
+**Decision by the registered rule: partial.** Every check that was run is met and every mutation is caught, and the
+defaults are untouched; the clauses a2, a3 and a4 of the acceptance (rows V1, V2, V3) are registered and not run, and
+rule 14 does not let an item that claims agreement with a measured case be done without a passing validation row. The
+roadmap entries of Addendum 1 stand as written. The open questions are the three above, unchanged.
+
+Size (agent), actual: partial; 1; 0; 3; 240000
