@@ -1,0 +1,8 @@
+{
+  "form": 1,
+  "adr": "1117",
+  "item": "F-558",
+  "base": "ed79c1f70e05d69b192ec6e3ed79a00903efbb80",
+  "status": "done",
+  "note": "ADR 1117, 2026-12-16, done: the I-section clause (a4) is met by the opt-in warping unknown of ADR 0546 with the resultant terms of ADR 0508: the lateral-torsional buckling moment of ADR 0508's I beam at 16 elements is 5.89e-4 of the closed form (limit 1e-2) in the full gate run unamended (the existing test a_n_lateral_torsional_buckling_of_the_i_beam; the mutation that reads the moment from the axial force is caught); the record ltb_i_section_known_miss of the element without warping stays; the case-file key is F-625."
+}

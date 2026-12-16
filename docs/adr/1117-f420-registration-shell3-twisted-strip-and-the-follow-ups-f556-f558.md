@@ -212,3 +212,49 @@ the maintainer's instruction of 2026-12-16 ("use more shards to speed up the gat
 registered run is dispatched with `-f shards=8` in place of `-f shards=4`: `gh workflow run gate.yml --ref
 gate/f420-shell3-twisted-strip -f os=windows-latest -f shards=8`. Its failed tests are read over the eight shards and
 compared, as registered, with the set of the base run 49646095945 (four shards). No check, limit, test or mutation changes.
+
+## Addendum 1: results of the local runs and the mutations (2026-12-16)
+
+Written after the runs; nothing above is changed. Written by Claude Opus 5.5 (`claude-opus-5-5`). Commits: 5d2cf8ae7 (this
+registration, alone), d2bc2b17e (amendment 1), 8aaede7e9 (the test file, the code commit). The registered run (the gate) is
+read in addendum 2; the decision is made there.
+
+**Local run** at 8aaede7e9, once, release, `cargo test -p rcfd-fem --release --test sa_shell3_twist_restrained_f556 --
+--nocapture` (log `S/run_local.log`, 2 passed, 4.0 s):
+
+| Id | Measured | Limit | Result |
+|---|---|---|---|
+| C3' | 1.53e-10 (mode 1; the others at most 2.1e-11; the torsion 6.2e-13) | `<= 1e-8` | met |
+| C7' twist 0 | 2.444e-3 (Hex20 228.083803 Hz, closed 228.642627 Hz) | `<= 6e-2` | met |
+| C7' twist 15 deg | 1.038e-2 (298.017251 against 301.143323 Hz) | `<= 6e-2` | met |
+| C7' base | 1.863e-2 (442.797470 against 451.201431 Hz) | `<= 6e-2` | met |
+| C7' 0.5 mm | 2.072e-2 (393.767835 against 402.098533 Hz) | `<= 6e-2` | met |
+| C7' 2 mm | 1.916e-2 (590.749349 against 602.286646 Hz) | `<= 6e-2` | met |
+| N3' | `r` 1.941381 against 1.973392, 3.20e-2 | `> 1.5`, `<= 0.1` | met |
+| T1 | a mode with `tau >= 0.8` in every run (indices 1, 2, 2, 3, 2); every mode below it `tau` 0.000000 | holds | met |
+| K1 | 4.50e-6 | `<= 1e-3` | met |
+
+The Hex20 frequencies equal those of ADR 0483 addendum 2 to the printed digits. L1: `cargo clippy -p rcfd-fem --all-targets
+-- -D warnings` clean (exit 0). `cargo fmt -p rcfd-fem --check` cannot run on this machine: it stops with "The filename or
+extension is too long. (os error 206)" (the command-line limit ADR 0653 records for rustfmt on Windows, here from the length
+of the worktree path); `rustfmt --edition 2021 --check` of the new file is clean after one formatting pass, and the gate's
+fmt step (per package, on a short path) is the check of record.
+
+**Mutations** (copy `S/mut` of 8aaede7e9, `S/mutate.py`, `S/run_mut.sh`, target `S/target-mut`; logs `S/mut_*.log`). The
+unmutated controls passed: the new file; `f1_andes_shell3_twisted_strip_campbell` with 2.97876e-3 (limit `4e-2`; E3: no
+loss, lowest MAC 0.999708), the measured value of **E2'**; `a_n_lateral_torsional_buckling_of_the_i_beam` with A1 5.8879e-4
+(limit `1e-2`), the measured value of **I1'**.
+
+| Id | Caught by | Measured |
+|---|---|---|
+| M1 BD split `[a,b,d], [a,c,d]` | C3' | 4.18e-2 |
+| M2 free closed form as the reference | C7' twist 0, N3' | 9.293e-2; 0.1323 |
+| M3 C3' tolerance `1e-10` | C3' | 3.686e-8 (ADR 0483's number) |
+| M4 Shell3 stiffness always CST | E2' (F1) | 4.413e-2 |
+| M5 `my` from `m(0)` in `beam_warping.rs` | I1' (A1) | 2.18e14 |
+
+Five of five caught by their registered checks. M1 is committed as
+`crates/rcfd-fem/tests/sa_shell3_twist_restrained_f556.mutation.patch` (`git apply --check` clean at the head).
+Deviation, disclosed: the first call of `S/mutate.py` (to make the committed patch in the worktree) failed on this Python's
+`Path.write_text` (no `newline` argument) before writing anything; the script was corrected before the background run
+reached M1, and each mutation log follows an "applied" line in `S/mut_summary.log`.
