@@ -488,3 +488,37 @@ Status proposed: partial. These replace the two paragraphs of addendum 1 and are
 > ADR 1139, 2026-12-16, partial: the table of the 30 longest tests (46.56 % of run 49646095945) is written; four printed records of ADR 0193 M3 are the first rows of scripts/gate_schedule_only.tsv on the maintainer's answer (2); a2t_c1 and a3 print the same 61 numbers in one run each, and d5c and d5d the same torque, but none of the three tests of answer (3) is retired: a2t_c1 makes four assertions a3 lacks, d5c two that d5d lacks, and the ADR 0060 Blasius test solves other meshes than its successor; one amendment: the list is joined with the tier's, and the test of the committed list checks the header and each row instead of that there is no row (the maintainer, 2026-12-16).
 
 > Missing: the realised longest shard within a margin of the even share (the four machines of one run differ up to 1.6x in speed; ADR 1138 open question 1); a run that shows whether another test covers it, for 26 of the 30 longest tests; the acceptance's empty list is no longer checked (ADR 1139 amendment 1). The three tests of the maintainer's answer (3) are kept, with open questions in ADR 1139, as are t3d and d1_to_d8. Both parts ended partial by their rules.
+
+## Addendum 3: an existing script test fails with the four rows (2026-12-16)
+
+Written by the same agent after the lead's report that the branch was dropped from a merge batch. Nothing above is
+changed. `origin/main` 5e699d995 was merged into the branch first (b8038f117, no conflict). No file other than this
+ADR is changed by this addendum, and nothing was edited to make a test pass.
+
+**The finding.** With the four rows in `scripts/gate_schedule_only.tsv`, the existing test
+`scripts/test_gate_hooks_f761.py`, `NoDoc.test_n2_default_still_runs_the_doc_tests`, ends in an error:
+`SystemExit: gate_test: the schedule-only row pressure_interp_f246::m3_w_levels_16_32 names no test of this run (4
+such rows)`. It calls `gate_test.main()` with a faked cargo and no selection from the repository's root, so
+`schedule_default` gives the committed list, the faked run has none of the listed tests, and `schedule_filter` ends
+the run as ADR 1138 registers it. With the list empty the test passed. `python -m unittest discover -s scripts -p
+"test_*.py"` at b8038f117: 449 tests, 1 error (that one), 6 skipped; no other test fails. `python
+scripts/test_gate_schedule_only.py`: 12 tests, OK. `python scripts/test_gate_test.py`: exit 0. The proposal check
+with `--start 1209`: exit 0.
+
+**Not seen by this registration.** Amendment 1 registered M1 and M2 (two script test files), not every script test;
+the failing one is outside them. M1 to M6 stand as recorded.
+
+**No way without the maintainer's word.** The rule of the tier (a row that names no test of the run ends the run),
+the default list of a run without a selection, and a faked whole-workspace run of other tests cannot all hold with a
+row in the committed list. Each way out changes the tier's registered rule and its committed mutation, or an
+existing test, or takes back rows the maintainer allowed. None is this work's to take; the branch is left as it is,
+with that test failing, and is not fit to merge until the question is answered.
+
+### Open questions for the maintainer
+
+5. With rows in the committed list, `test_gate_hooks_f761.py::test_n2_default_still_runs_the_doc_tests` fails.
+   (a) Allow that test to pass an explicit empty `--schedule-only` list to `main()`: one line of an existing test,
+   the tier's rule untouched; (b) restate the tier's rule so that a row ends the run only when its crate is built in
+   the run: changes a registered check of ADR 1138 and its committed mutation, and a row with a wrong test name in a
+   crate that is not built would pass unseen; (c) take the four rows out until the item is done: nothing is edited,
+   and the four records (1,448 s) stay in every gate. Recommendation: (a).
