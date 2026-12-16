@@ -1,6 +1,6 @@
 //! Krylov solvers: preconditioned CG, BiCGStab and restarted GMRES.
 
-use crate::matrix::{CsrMatrix, LduMatrix};
+use crate::matrix::{CsrMatrix, FusedLdu, LduMatrix};
 use crate::precond::Preconditioner;
 use crate::vecops::{axpy, dot, norm2};
 
@@ -24,6 +24,15 @@ impl LinearOperator for CsrMatrix {
 impl LinearOperator for LduMatrix {
     fn size(&self) -> usize {
         self.addr.n
+    }
+    fn apply(&self, x: &[f64], y: &mut [f64]) {
+        self.matvec(x, y)
+    }
+}
+
+impl LinearOperator for FusedLdu<'_> {
+    fn size(&self) -> usize {
+        self.matrix().addr.n
     }
     fn apply(&self, x: &[f64], y: &mut [f64]) {
         self.matvec(x, y)
