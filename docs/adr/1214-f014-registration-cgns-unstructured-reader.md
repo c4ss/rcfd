@@ -351,3 +351,19 @@ merged. The import route (d10, the follow-up below). No case key and no Studio i
 2. **The integers of the element types** are derived from the order of the enumeration (above), not read. Confirm them
    on `particles_example.cgns` when part C is merged, by reading its zone with this reader in a scratch program (a), or
    accept the derivation (b)? Recommended: (a); it is a one-time check that needs no committed file.
+
+## Amendment 1 (2026-12-16), after the local run of L1 and before its correction
+
+L1's commands were run once on the code of 54813af61 (the working tree just before that commit, the same bytes), after
+`cargo fmt -p rcfd-io` had formatted it: `cargo test -p rcfd-io --release --test cgns_reader_f014` passed (9 of 9; run
+first without and then once with `--nocapture` to record the printed rows, both 9 of 9), `cargo test -p rcfd-io
+--release --lib` passed (40 of 40), `cargo clippy -p rcfd-io --all-targets -- -D warnings` exit 0, and `cargo fmt -p
+rcfd-io --check` **exit 1**: one diff, in `crates/rcfd-io/src/cgns.rs` at line 172, the error of `text()` whose format
+string is longer than the line width; `cargo fmt` writes it in one form and `--check` asks for the other (rustfmt does
+not reach a fixed point on that statement). **L1 is missed as registered and stays missed**; by the decision rule this
+part is partial in any case (d8).
+
+The gate runs `cargo fmt --check` before its tests, so without a correction G1 could not run. The correction, committed
+after this amendment: the message of that error is shortened so the statement fits the line width; no behaviour, test,
+limit or other line changes. fmt is then run once on the corrected head and reported beside the miss as a record of the
+corrected code, not as a replacement of L1.
