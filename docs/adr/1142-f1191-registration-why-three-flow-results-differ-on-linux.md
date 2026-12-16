@@ -446,3 +446,12 @@ Each changes an existing test, so none is taken here (rule 6).
 > Follow-up: FT-G, FT-T and SR assert what a last-bit perturbation leaves unchanged. Deps: F-1191. Acceptance: Every limit not stated here is registered in the ADR before the run. By the maintainer's answers to the three questions of ADR 1142, the tests f884_ft_g_fast_run_keeps_its_lift, f884_ft_t_fast_run_keeps_its_lift and f885_kg_short_run_on_the_check_h_path are replaced or given registered tolerances so that each passes on Windows for the base and for the plus and minus arms of ADR 1142 and passes in a dispatched Linux run, and each still fails under the committed mutation of its file.
 
 The same entries are `docs/roadmap/proposals/1142-F-1191.json`.
+
+## Sources read (2026-12-16)
+
+The digest's definition, which the registration gave from memory, was read after the runs in RFC 9923, "The FNV
+Non-Cryptographic Hash Algorithm" (Noll, Vo, Eastlake, Hansen), <https://www.rfc-editor.org/rfc/rfc9923.txt>: section 2
+gives FNV-1a as "hash = offset_basis; for each octet_of_data to be hashed: hash = hash XOR octet_of_data; hash = hash *
+FNV_Prime mod 2**HashSize"; its tables give the 64-bit FNV_Prime as 2^40 + 2^8 + 0xB3 (0x00000100000001B3 in its C
+code) and the 64-bit offset_basis as 0xCBF29CE484222325. These are the function and the constants of the test file and
+of the patch I; nothing is changed.
