@@ -312,3 +312,76 @@ analytic, frame-invariance, exact-state and exchange-conservation limits met and
 > Note: ADR 1109, 2026-12-16, partial: the frozen rotor (MRF zone) runs on piso, pimple and coupled and the mixing plane on pimple and coupled, opt-in by sources.<n>.transient_coupled and mixing_plane.transient_coupled, every refusal kept for other cases; Taylor-Couette within 7.7e-3 / 8.3e-3 V_i of the analytic (2e-2), exact axial state to 1e-15, plane conservation to 1e-10, five mutations caught; missed: the comparison with SIMPLEC (6.8e-3 V_i, limit 1e-3, the same without the frame) and eight settings-hash records moved by the new keys (gate run 49808198901).
 
 > Gap: The acceptance (a public compressor case reproducing pressure ratio and efficiency within published scatter) is not attempted. Also missing: MRF on the bladed FAN-01 passage, compressible mixed-out state, rothalpy, a downstream-velocity constraint; the transient/coupled interface keys of ADR 1109 move every case's settings hash (needs hash_omit_default) and its SIMPLEC comparison missed.
+
+## Answers of the maintainer (2026-12-16)
+
+Written by the agent from the lead's message of 2026-12-16: Q1 and Q2 taken at the recommendation (the maintainer's
+standing instruction of 2026-11-26); Q3 in part (a corrected check is registered; t4 and t6 stay as they are, failing on
+(c), neither edited nor ignored, until the maintainer's word on whether a test that records a known miss may be kept as an
+ignored record; until then the branch is not merged).
+
+## Amendment 1: registration of the follow-up of the misses (2026-12-16)
+
+Status: **REGISTERED 2026-12-16, written before any code of this follow-up and before any run of its checks**, committed
+alone. A follow-up of F-126's misses under rule 13, registered in this ADR as the lead asked. It follows
+`docs/process/agent-rules.md`, version 6, and the brief `docs/adr/briefs/f126-interfaces-transient-coupled.md`. Base:
+dbbc78c6ff24fbcebed8ce1ad2503fdaef34e8c2.
+
+Size (agent): partial; 0; 0; 1; 20000
+
+(Expected partial: t4 and t6 keep failing on (c) by the lead's word, so the gate cannot meet "done"; no further
+registration; no heavy local run; one question (Q3's record) stays with the maintainer; about 20 000 bytes to read.)
+
+### What was read
+
+`crates/rcfd-core/src/settings.rs` lines 170-180 and 755-800: `Schema::hash_omit_default` leaves a field out of
+`SettingsTree::content_hash` while it holds its default (`hash_view`, also inside the items of a named collection such as
+`sources.*`); ADR 0156 D6 is the record of that mechanism. `crates/rcfd-api/tests/inverse_volume_f290.rs` D0 (lines
+175-190). The gate logs of run 49808198901.
+
+### Design
+
+* **Q2**: `.hash_omit_default()` on `sources.<n>.transient_coupled` and `mixing_plane.transient_coupled`. Every case that
+  does not set a key to `true` then hashes as at the base; no record is edited.
+* **Q3, (c2)**: on R5 (Omega 1 in the lower zone), each path with the frame against the same path with the
+  `[sources.rotor]` section removed (no frame), both run as in T4 and T6. The physical solution is the same in both
+  (ADR 0055 R5: the frame of a zone whose boundary is a surface of revolution does not change the absolute flow), so the
+  difference is the frame's discretisation effect on that path. Limit: 1e-2 V_i, the frame-invariance limit ADR 0055 R5 (b)
+  registered for the same case on the steady path. Disclosure: addendum 1's diagnosis already measured these two
+  differences (1.54e-3 and 1.49e-3 V_i); the limit is not taken from them but from R5 (b), unchanged.
+* **Q1**: the registry entries stay; the follow-up is written into the proposal file.
+* **Proposal for t4 and t6** (the maintainer's question): rename neither and edit neither; after the maintainer's word,
+  (a) keep each as an ignored `*_known_miss` record with its limits intact and (c2) as the passing check (recommended), or
+  (b) keep them failing as they are and not merge the branch.
+
+### Checks
+
+| Id | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| A1 | this amendment is committed alone, before the code it covers | alone, first | rule 1; rule 13 | as stated | exact | code verification |
+| H1 | the eight settings-hash tests that failed in run 49808198901 (`case_hashes_w48u::h1_case_files_are_unchanged_against_the_base_record`, `design_journal_f274::b_the_bytes_of_main`, `dispersion_f255::d2_dispersion_case_settings_hash_matches_the_base_record`, `dispersion_f255::d2_written_default_keeps_the_hash`, `erosion_presets_f254::g8_settings_hashes_without_a_preset_are_unchanged`, `film_gas_f292::d3_film_case_settings_hash_matches_the_base_record`, `film_gas_f292::d3b_settings_hash_with_the_gas_keys`, `inverse_volume_f290::d0_hashes_of_cases_without_the_value_are_unchanged`) and `wall_pressure_defaults_flip::d0_texts_and_defaults`, in the registered gate run, no file of theirs or record edited | ok | rule 3; tolerance table row 1 | ok | exact | unchanged default output |
+| H2 | `baseline_hashes` in the registered gate run | ok | rule 3 | ok | exact | unchanged default output |
+| C2a | `t10_pimple_frame_against_no_frame`: R5 on pimple (`PIMPLE_R5`, `end_time` 5), Omega 1 with the key against the same case without the source | max over cells of the polar velocity difference <= 1e-2 V_i | ADR 0055 R5 (b) | 2e-3 | 5 | solution verification |
+| C2b | `t11_coupled_frame_against_no_frame`: as C2a on coupled (2000 iterations, tolerance 1e-10) | <= 1e-2 V_i | ADR 0055 R5 (b) | 2e-3 | 5 | solution verification |
+| G2 | the registered gate run | its failed set is the base's four (run 49646095945) plus `t4_pimple_frozen_rotor_taylor_couette` and `t6_coupled_frozen_rotor_taylor_couette`, failing on (c) only; every other test of the file ok | the lead's word; the brief's rule | as stated | exact | unchanged default output |
+| F2 | rustfmt `--check` of the touched files, clippy of rcfd-api, `roadmap_proposals.py check`, `process_report.py --check` | clean; ok; ok but a generated file only not current | rule 7 | clean | exact | code verification |
+
+Expected failed set, stated now: the base's four, t4 and t6 (each on (c), their (a) and (b) holding). The race negative
+control `write_new_f998::n3_negative_control_a_shared_plain_write_is_read_partially` failed in run 49808198901 outside the
+base; if it fails again it is recorded against G2 as a failure not of this work, with addendum 1's evidence, and G2 counts
+as missed.
+
+### Mutations
+
+| Id | Mutation | Should be caught by |
+| --- | --- | --- |
+| X6 | `.hash_omit_default()` removed from `mixing_plane.transient_coupled` | `inverse_volume_f290::d0_hashes_of_cases_without_the_value_are_unchanged` |
+| X7 | X1 (the PIMPLE offset dropped) | C2a |
+
+Run once each on a scratch copy of the final code, locally, against the one test named.
+
+### Decision rule
+
+Done for the registered part only if every row of the registration and of this amendment holds in the registered run with
+no further amendment; since t4 and t6 fail on (c) by design here, the outcome is **partial**, and the record says which
+rows hold. The registered run is one full gate on the final head, as the brief describes.
