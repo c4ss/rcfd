@@ -9,6 +9,7 @@ pub mod model;
 pub mod rsm;
 pub mod sa;
 pub mod sst;
+pub mod synthetic_inflow;
 pub mod wall;
 pub mod zeroeq;
 
