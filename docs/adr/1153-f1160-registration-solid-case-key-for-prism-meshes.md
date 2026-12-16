@@ -200,3 +200,41 @@ test file run once (logs `S/run/mut_M*.log`):
 | M4 | R1 (the `.inp` case ran into its own node set refusal, not the key's) | yes |
 
 B2, I1, G1 and the GATE row follow in Addendum 2, after the registered gate run on this addendum's commit.
+
+## Addendum 2 (2026-12-16): the registered gate run, the decision
+
+The registered run is gate run 49887405765 (`gate.yml`, windows-latest, 4 shards) on `842e65db8612f2bee934830e985947b9e1938c40`,
+dispatched once: every job a success. Its `gate-windows-latest-*` artifacts' `test.log` hold no `FAILED` test and no
+`test result` line with a failure; the base 49811001639 had none either, so the failed set holds no test outside the base's.
+The gate branch was deleted from origin after the run was read.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| C1, C2, C3, B1, R1 | `ok` in the gate's test log | `c1_key_reads_through_read_file_with_prisms`, `c2_cantilever_of_adr_1000_w6`, `c3_linear_file_reads_the_same_with_the_key`, `b1_without_the_key_the_old_path`, `r1_refusals_of_the_key`: each `ok` (values as in Addendum 1) | met |
+| B2 | ok | `baseline_hashes` ok (its ignored test ignored as before); `s0_schemas_unchanged`, `s1_schemas_gain_only_the_new_keys`, the three `g_schema_and_page` and every other solid-schema digest test ok, none edited | met |
+| I1 | 0 inventory sources | 0 (on `842e65db8` against B) | met |
+| G1 | the owned files only | `solid_case.rs`, the test file and its patch, `docs/solid-case-file.md`, this ADR, the proposal (on `842e65db8` against B) | met |
+| GATE | every new test ok; no failed test outside the base's | 5 of 5 ok; 0 failed | met |
+
+**Deviations.** (1) The test file was put in the house format by `rustfmt` after its local run (line breaks only). (2) The
+brief names two base runs; the registration chose 49811001639 and gave its reason before the run. No limit, test or check
+was changed after a run; no amendment.
+
+**Not run:** `docs_site` and `baseline_hashes` locally (the brief: this machine is not the gate); both ran in the gate.
+
+Size (actual): done; 0; 0; 1; 230000.
+
+**Decision by the registered rule: done.** Every clause held in the registered run with no amendment, the defaults are
+bit-identical (B1, B2, G1) and 4 of 4 mutations were caught.
+
+## Open questions for the maintainer
+
+1. **The key in the schema** (the registration's question 1). The lead took option (a) on 2026-12-16 under the standing
+   instruction: `mesh.prisms` stays outside `schema()`; its schema entry goes to a follow-up that re-records the
+   solid-schema digests once, together with F-1073's `[transient.speed_history]`. Nothing open remains for this work.
+
+## For the lead: roadmap entries
+
+> Status of F-1160: done.
+
+> Note: ADR 1153, 2026-12-16, done: the solid case key mesh.prisms (off by default, read outside the schema as rotating.campbell is) reads a Gmsh .msh through gmsh_solid::read_file_with_prisms; the cantilever of ADR 1000 W6 from case files gives 6.35e-5 (Wedge15) and 7.25e-3 (Wedge6) of Timoshenko, a case without the key keeps its bits, 4 of 4 refusals and 4 of 4 mutations caught; gate run 49887405765 with no failed test.
