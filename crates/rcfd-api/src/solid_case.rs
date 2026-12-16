@@ -794,6 +794,15 @@ impl SolidCase {
         // F-1016 (ADR 0920 D1): `rotating.campbell` is read from the raw file by its own reader, outside the schema.
         let ext = ext.map(without_campbell);
         let main = main.as_ref().unwrap_or(base);
+        // F-1160 (ADR 1153 D1): `mesh.prisms` is read from the raw file, outside the schema.
+        let without_prisms = main["mesh"].get("prisms").map(|_| {
+            let mut v = main.clone();
+            if let Some(m) = v["mesh"].as_object_mut() {
+                m.remove("prisms");
+            }
+            v
+        });
+        let main = without_prisms.as_ref().unwrap_or(main);
         let mut errs = Vec::new();
         // F-1014 (ADR 0923 D1'): `activation` and `time_stepping.temperature` are read from the raw file.
         let ext = ext.map(without_creep_temperature);
@@ -876,6 +885,11 @@ impl SolidCase {
         }
     }
 
+    /// `mesh.prisms` (ADR 1153 D1), read from the raw file; absent or not a boolean: false.
+    fn prisms(&self) -> bool {
+        self.raw["mesh"]["prisms"].as_bool().unwrap_or(false)
+    }
+
     fn given(&self, path: &str) -> bool {
         let mut v = &self.raw;
         for s in path.split('.') {
@@ -923,7 +937,7 @@ impl SolidCase {
             if let Err(e) = self.fan() {
                 out.push(diag(t, "mesh.fan", e));
             }
-            for k in ["file", "quadratic"] {
+            for k in ["file", "quadratic", "prisms"] {
                 if self.given(&format!("mesh.{k}")) {
                     out.push(diag(t, &format!("mesh.{k}"), "applies to source = file"));
                 }
@@ -939,7 +953,7 @@ impl SolidCase {
                     out.push(diag(t, &format!("mesh.{k}"), "applies to generator = fan_blade"));
                 }
             }
-            for k in ["file", "quadratic"] {
+            for k in ["file", "quadratic", "prisms"] {
                 if self.given(&format!("mesh.{k}")) {
                     out.push(diag(t, &format!("mesh.{k}"), "applies to source = file"));
                 }
@@ -951,6 +965,21 @@ impl SolidCase {
                     out.push(diag(t, &format!("mesh.{k}"), "applies to source = generator"));
                 }
             }
+            // F-1160 (ADR 1153 D2): the key reads Gmsh files only.
+            let is_msh = Path::new(str_at(mesh, "file"))
+                .extension()
+                .and_then(|e| e.to_str())
+                .is_some_and(|e| e.eq_ignore_ascii_case("msh"));
+            if self.given("mesh.prisms") && !is_msh {
+                out.push(diag(
+                    t,
+                    "mesh.prisms",
+                    "applies to a Gmsh .msh file (read by gmsh_solid::read_file_with_prisms)",
+                ));
+            }
+        }
+        if self.raw["mesh"].get("prisms").is_some_and(|v| !v.is_boolean()) {
+            out.push(diag(t, "mesh.prisms", "expected true or false"));
         }
         for name in sorted_names(&d["node_sets"]) {
             let v = &d["node_sets"][&name];
@@ -1302,15 +1331,22 @@ impl SolidCase {
             if !is_msh && !is_exodus && !is_inp {
                 return Err(diag(t, "mesh.file", format!("'{file}': only Gmsh .msh files are read")));
             }
-            let fv = if is_inp {
-                rcfd_io::calculix::read_file(&path)
-            } else if is_exodus {
-                rcfd_io::exodus::read_file(&path)
+            // F-1160 (ADR 1153 D3): with `mesh.prisms = true` a .msh file is read through the opt-in wedge entry.
+            let mesh = if is_msh && self.prisms() {
+                rcfd_io::gmsh_solid::read_file_with_prisms(&path, &rcfd_io::gmsh_solid::SolidImportOptions::default())
+                    .map_err(|e| diag(t, "mesh.file", format!("{}: {e}", path.display())))?
+                    .0
             } else {
-                rcfd_io::gmsh::read_file(&path)
-            }
-            .map_err(|e| diag(t, "mesh.file", format!("{}: {e}", path.display())))?;
-            let mesh = rcfd_fem::convert::from_mesh(&fv).map_err(|e| diag(t, "mesh.file", e.to_string()))?;
+                let fv = if is_inp {
+                    rcfd_io::calculix::read_file(&path)
+                } else if is_exodus {
+                    rcfd_io::exodus::read_file(&path)
+                } else {
+                    rcfd_io::gmsh::read_file(&path)
+                }
+                .map_err(|e| diag(t, "mesh.file", format!("{}: {e}", path.display())))?;
+                rcfd_fem::convert::from_mesh(&fv).map_err(|e| diag(t, "mesh.file", e.to_string()))?
+            };
             if m["quadratic"].as_bool().unwrap_or(false) {
                 return upgrade_to_tet10(&mesh)
                     .map(|(m, _)| m)
