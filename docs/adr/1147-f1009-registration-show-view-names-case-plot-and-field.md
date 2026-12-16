@@ -369,3 +369,35 @@ clause b4) missed, on this ADR's own links; b1 to b3 are met and M5 and M6 are c
 > F-1161: status partial. Note: ADR 1147, 2026-12-16, partial: on the maintainer's allowance of 2026-12-16 the show_view section of docs/mcp-tools.md says the page export_view writes draws picture and mesh_picture (ADR 1070), the comments at lines 11, 43 and 381 of quiet-f995.spec.ts say so (comments only), show_view_section_f1007.rs changed only in the allowed pinned lines and both mutations are caught; docs_site missed on two links of ADR 1147's own text (question 1).
 
 > F-1161 gap: Missing: docs_site passing. It fails on two links in ADR 1147's own text (D2, D6), which quote the section's link to ADR 1070 and resolve from docs/adr to adr/adr/1070-...; the ADR is append-only, so the fix waits on ADR 1147 question 1. The section, the spec's comments and the pinned test are done.
+
+## Answers of the maintainer (2026-12-16)
+
+Relayed by the lead: to question 1, "yes to all your recommendations on the open questions", option (a).
+
+## Addendum 2: question 1 carried out, docs_site run again (2026-12-16)
+
+The one edit, commit `39dad4a75`, alone, above the addenda (lines 111 and 181, sections D2 and D6), nothing else of the
+registration touched:
+
+```
+-  "([ADR 1070](adr/1070-f1006-registration-adr-1040-on-the-current-base.md), F-1006)."
++  "(`[ADR 1070](adr/1070-f1006-registration-adr-1040-on-the-current-base.md)`, F-1006)."
+-  ([ADR 1070](adr/1070-f1006-registration-adr-1040-on-the-current-base.md), F-1006)." and not "`export_view` refuses
++  (`[ADR 1070](adr/1070-f1006-registration-adr-1040-on-the-current-base.md)`, F-1006)." and not "`export_view` refuses
+```
+
+The tests' phrases are not in this ADR (they are in the test file and the section), so no check reads these lines.
+
+| row | measured | limit | met |
+|---|---|---|---|
+| R10'' | `cargo test -p rcfd-cli --release --test docs_site` at `39dad4a75`, made once: `markdown_subset` ok, `docs_site_builds_with_no_broken_links` ok, 2 of 2 | pass | met |
+
+This addendum holds no link of Markdown form outside code, so the head's docs differ from the run's only by text with
+no link.
+
+Decision, unchanged by the registered rule: F-1161 partial (R10 missed in its registered run, met in R10'' after the
+edit the maintainer allowed); F-1009 partial (amendment 1). Nothing of either item's text, tests or checks is now missing.
+
+> F-1161: status partial. Note: ADR 1147, 2026-12-16, partial: on the maintainer's allowance of 2026-12-16 the show_view section of docs/mcp-tools.md says the page export_view writes draws picture and mesh_picture (ADR 1070), the comments at lines 11, 43 and 381 of quiet-f995.spec.ts say so (comments only), show_view_section_f1007.rs changed only in the allowed pinned lines and both mutations are caught; docs_site missed in the registered run on two links of ADR 1147's own text and passed after the edit the maintainer allowed (question 1).
+
+> F-1161 gap: Missing: R10 met in its registered run. docs_site failed there on two links of ADR 1147's own text, and passed (2 of 2) in a second run after the maintainer allowed the edit that put them in code spans. No text, test or check of the item is now missing.
