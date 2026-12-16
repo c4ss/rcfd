@@ -196,3 +196,49 @@ The flat plate, the step and the y+ sequence are not run. The `Automatic` wall m
 the convection of k and omega are not replicated. The papers behind the TMR pages were not read. The compressibility of
 the TMR channel data (M = 0.2) against the incompressible replica is not separated. NACA0012, the generalised k-omega,
 EARSM and the low-Re toggle of the schema belong to the two other briefs of F-043.
+
+## Amendment 1 (2026-12-16, written and committed before the corrected test's code and before its run; no limit changed)
+
+**The first local run** of the new test file at 33a268ea4 (the file as registered; `cargo test --release -p rcfd-turb
+--test f043_sst_channel_replica -- --nocapture --test-threads 1`, log `local-run-1.log` in S), as it came out:
+
+| id | measured | limit | result |
+| --- | --- | --- | --- |
+| K0 on M395, SST; BSL | momentum 6.78e-14, k 4.61e-13, omega 1.08e-13; 3.94e-14, 1.86e-13, 1.16e-13 (358 and 373 sweeps) | `<= 1e-10` | met |
+| K1s | u 3.882e-11, k 1.064e-10, omega 1.882e-11, nu_t 1.067e-10 (code: 7088 iterations, max_du 9.95e-13, nu_t change 9.55e-14) | `<= 1e-8` | met |
+| K1b | u 3.850e-11, k 1.051e-10, omega 1.844e-11, nu_t 1.053e-10 (code: 7737 iterations, max_du 9.95e-13, change 6.33e-14) | `<= 1e-8` | met |
+| N1 | 1.529e-3 | `>= 1e-6` | met |
+| K0 on M1e6 | momentum 1.54e-11, k 1.286e-10 (cell 149, the centre), omega 2.18e-12, after 16621 sweeps | `<= 1e-10` | **missed** |
+| K3a, K3b, K4 | not evaluated: the K0 assertion of the same test stopped it first; no Karman measure, slope or eddy viscosity of M1e6 was computed into any output | | not run |
+
+**Diagnosis of the K0 miss** (one run on a copy of the tree in S, not a check; it printed only sweeps, the change and
+the three K0 residuals, no quantity of K3 or K4): the replica on M1e6 with the stop rule off, residuals after a fixed
+number of sweeps:
+
+| sweeps | largest relative change of the sweep | momentum | k | omega |
+| --- | --- | --- | --- | --- |
+| 16621 | 9.97e-14 | 1.54e-11 | 1.29e-10 | 2.18e-12 |
+| 20000 | 7.82e-13 | 1.67e-11 | 1.66e-12 | 3.33e-13 |
+| 30000 | 1.13e-12 | 6.38e-12 | 6.31e-13 | 5.08e-13 |
+| 50000 | 2.64e-13 | 6.35e-12 | 4.38e-13 | 1.47e-13 |
+| 100000 | 4.21e-13 | 1.64e-11 | 2.68e-13 | 1.53e-13 |
+| 200000 | 4.85e-13 | 8.39e-12 | 5.31e-13 | 3.07e-13 |
+
+The k residual was still falling when the run stopped (1.29e-10 at 16621, 1.66e-12 at 20000) and levels near 5e-13;
+the change of a sweep on this mesh never settles below 1e-13 (2.6e-13 to 1.1e-12 from 20000 sweeps on), so the
+registered stop rule fired at sweep 16621 on a fluctuation, 3400 sweeps early, and would otherwise not fire at all. The
+cause is the stop rule of the replica that I registered, a defective set-up of mine: a change per sweep does not bound
+a residual. It is not a property of the model or of the code (the code is not in this check). The momentum residual
+levels at 0.6e-11 to 1.7e-11, a margin of 6 to 16 under the K0 limit, not the 1000 estimated.
+
+**Corrected set-up, registered now** (rule 2). The registered test stays in the file, unchanged in its limits and its
+stop rule, as the ignored record `k3_published_equations_give_the_tmr_karman_measure_and_slopes_known_miss` with the
+measured 1.286e-10. A new test `k3c_published_equations_give_the_tmr_karman_measure_and_slopes` is the same check with
+one change: on M1e6 and M1e6/2 the replica is swept until all three K0 residuals, evaluated every 1000 sweeps, are at
+most 5e-11, or 200 000 sweeps. K0 (`<= 1e-10`), K3a (0.02), K3b (4.0 and 3.0 percent) and K4 (printed; not converged
+printed as such) are as registered. The stop value 5e-11 and the cap were chosen after the table above was seen; no
+number of K3 or K4 has been seen. The replica on M395 (K1s, K1b, N1) keeps the registered rule.
+
+Consequences: the row K0/K3a/K3b of the table of checks is now read on `k3c_...`; G1 counts the tests of the new file
+that are not ignored (K1s, K1b, N1, K3c) and lists the ignored record as ignored. By the registered decision rule the
+verdict of this part can no longer be done: it asks for "no amendment".
