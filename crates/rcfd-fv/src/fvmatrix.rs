@@ -2,7 +2,7 @@
 //! the discretised system `A phi = b`.
 
 use crate::geometry::FvGeometry;
-use rcfd_linalg::{bicgstab, cg, Amg, AmgSettings, FusedLdu, Ic0, Ilu0, LduMatrix, SolveControl, SolveStats};
+use rcfd_linalg::{bicgstab, cg, Amg, AmgSettings, Ic0, Ilu0, LduMatrix, SolveControl, SolveStats};
 
 /// Discretised linear system for one cell-centred unknown.
 #[derive(Debug, Clone)]
@@ -63,8 +63,7 @@ impl FvMatrix {
     /// with ILU(0).
     pub fn solve(&self, x: &mut [f64], ctl: &SolveControl) -> SolveStats {
         if self.a.is_symmetric() {
-            // ADR 1099: the LDU product by owner runs, with the bits of `LduMatrix::matvec`
-            cg(&FusedLdu::new(&self.a), &self.b, x, &Ic0::new(&self.a), ctl)
+            cg(&self.a, &self.b, x, &Ic0::new(&self.a), ctl)
         } else {
             let csr = self.a.to_csr();
             bicgstab(&csr, &self.b, x, &Ilu0::new(&csr), ctl)
@@ -81,6 +80,6 @@ impl FvMatrix {
     /// `LinearOptions::amg_settings`, which can ask for the coarsest-solve order of before that ADR).
     pub fn solve_amg_with(&self, x: &mut [f64], ctl: &SolveControl, settings: AmgSettings) -> SolveStats {
         let amg = Amg::new(&self.a.to_csr(), settings);
-        cg(&FusedLdu::new(&self.a), &self.b, x, &amg, ctl)
+        cg(&self.a, &self.b, x, &amg, ctl)
     }
 }
