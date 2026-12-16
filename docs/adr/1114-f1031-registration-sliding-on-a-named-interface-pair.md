@@ -407,3 +407,43 @@ of the generator test; two lines and a branch of `new_sliding`); no public signa
 > F-1031 gap: Missing: R1 met as registered (its matcher did not allow the line prefix of a located diagnostic; the corrected r1c met 4 of 4, ADR 1114 amendment 3). Not covered: the sector form on a named pair (F-1092); a run about an axis other than +z (the rotor rules of [mesh.sliding] assume +z); one sliding pair per mesh. The additive golden edit (one inventory row) waits for the maintainer.
 
 > Follow-up (new item): "Sliding on a named interface pair about an axis other than +z: a registered run on a turned file and the rotor rules about the pair's axis"; deps F-1031; acceptance: Every limit not stated here is registered in the ADR before the run. F-1031's NA file turned by a rotation (30 degrees about x) and shifted, run through [mesh.sliding] interface = with the entry's axis and origin turned alike, gives the generator case's sliding run turned by the same rotation, cell for cell, over at least one full cell pitch, within a limit registered before the run; the rotor rules of [mesh.sliding] (ADR 1083) measure the rotor radius about the named pair's axis through its origin; generator cases keep their bits and their rule output.
+
+## Amendment 5 (2026-12-16): the additive inventory edit, and K2 restated for it
+
+Written and committed before the edit and before any run of the restated check. The branch has merged
+`f1030-named-interface-pairs` at 507794860 (ADR 1111 Amendment 2 and Addendum 4: F-1030's five rows
+`case:mesh.interfaces.*.` are in `inventory.json` and `docs/studio-coverage.md`, and its K2 is restated as K2b). The lead
+relays the maintainer's word of 2026-12-16, given to the lead's question "May I add the six additive rows to the case
+schema golden for the `mesh.interfaces` keys (five) and `mesh.sliding.interface` (one), so F-1030 and F-1031 can merge?":
+**"yes, add the six schema golden rows"**. Five are F-1030's and are already made; the sixth, `case:mesh.sliding.interface`
+(string), is this item's. This answers question 1 of Addendum 1, for this row only.
+
+**The edit.** `apps/studio-web/capabilities/inventory.json` and `docs/studio-coverage.md` are regenerated with `npm run
+capabilities` in `apps/studio-web`, from binaries of this branch's head (`cargo build --release -p rcfd-cli -p
+rcfd-runner -p rcfd-mcp`, `CARGO_BUILD_JOBS=2`, the scratch target). Limit, fixed here: the diff of `inventory.json`
+against the merged state is exactly one row added, `case:mesh.sliding.interface` with type string, and the counts that
+follow (`case_key` 966 to 967, total 1402 to 1403), with no row removed or changed; the diff of `studio-coverage.md` holds
+only what follows from that. Anything else stops the edit and is reported. The golden files are committed alone.
+
+**K2 restated.** K2 as registered measured the live schema against the committed inventory before the edit (live minus
+committed = F-1030's five rows and this item's one). The golden it measured against has changed, by F-1030's edit and by
+this one, so K2 cannot hold after them; it is restated because of that, not because of a result. K2 was met in its
+registered runs (Addendum 1: the local run at fa2ffbb4c and gate run 49818462580). The old test
+`k2_the_inventory_gains_only_the_new_keys` stays in the file unchanged in its body as the ignored record of that result
+(rule 2), with the reason in its `#[ignore]`. The restated check, as F-1030's K2b:
+
+| Id | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| K2b | `k2b_the_inventory_holds_the_new_key`: the same leaf walk of `case_schema().to_json_schema()` against the `case_key` rows of the committed `inventory.json` | live equals committed; the row `case:mesh.sliding.interface` present with type string | the acceptance (a5); rule 3; the maintainer's word above | as stated | 1 | unchanged default output |
+
+F-1030's K2b (`mesh_interfaces_f1030::k2b_the_inventory_holds_the_five_keys`) measures the same equality and must hold
+after this edit too; F-1030's tests are not edited.
+
+Checks after the edit, once each, locally (no gate run, by the lead's instruction): this item's test file and F-1030's
+`mesh_interfaces_f1030` (release, `--test-threads=1`); `cargo test -p rcfd-api --release --test baseline_hashes` and
+`--test case_hashes_w48u`; `tests/unit/capabilities.spec.ts` under Playwright's `unit` project in `apps/studio-web`;
+`case_schema_page`; `docs_site`; `python scripts/fmt_check.py rcfd-api`; `python scripts/roadmap_proposals.py check --start
+1204 docs/roadmap/proposals/1114-F-1031.json`; `python scripts/process_report.py --check`.
+
+This amendment changes the golden that K2 measured against and no other check; it does not change the decision of
+Addendum 1 (partial, by R1), which stands.
