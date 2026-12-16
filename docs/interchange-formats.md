@@ -67,6 +67,31 @@ map that `TetMesh::to_mesh` takes. No case key or CLI command uses them yet (M-F
   `crates/rcfd-post/tests/j4_glb_reader_cross.rs` reads GLB files written by the F-117 exporter. No third-party exporter's
   files were read: Blender and FreeCAD output is untested.
 
+## HDF5, read-only core (F-014, ADR 1211)
+
+`rcfd_io::hdf5` reads HDF5 files from the public HDF5 File Format Specification Version 3.0, with no HDF5 library. It is
+the layer the CGNS reader of ADR 1210 builds on; no case key, command or import route uses it yet.
+
+* **API.** `File::from_bytes(Vec<u8>)` or `File::open(path)`; `File::root()`, `File::object("/a/b")`; on an `Object`:
+  `is_group`, `is_dataset`, `children()` (stored order), `child(name)`, `attribute_names()`, `attribute(name)`, `read()`.
+  A `Value` has `shape()`, `bytes()` (raw elements, C order) and `to_f64()`, `to_i64()`, `to_strings()`, which are exact
+  or an error (no float as an integer, no unsigned value above `i64::MAX`, no integer above 2^53 as f64).
+* **Read.** Superblock versions 0 to 3 at byte 0, 512, 1024, ...; object headers version 1 and 2 with continuation
+  blocks; old-style groups (symbol table, version 1 B-tree, local heap) and compact new-style groups (link messages);
+  scalar, simple and null dataspaces; fixed-point and floating-point numbers of 1, 2, 4, 8 bytes in either byte order
+  (any sign, exponent and mantissa layout with an implied leading bit), fixed-length strings; compact and contiguous
+  storage (layout message versions 1 to 4); attribute messages versions 1 to 3. Checksums of version 2 structures are
+  verified (Jenkins' lookup3, initial value 0).
+* **Refused, with the specification section in the message.** Chunked storage and filters (ADR 1212) and dense groups
+  and attributes (ADR 1213) for now; variable-length, compound, array, enumerated, reference, opaque, bit field, time
+  and complex types; shared messages; external data files; virtual data sets; unallocated storage; soft and external
+  links when followed. Every address and length is checked against the file size: truncated and corrupted files give an
+  error, not a panic.
+* **Checks** (`crates/rcfd-io/tests/hdf5_core_f014.rs`): five fixture files written byte by byte by
+  `tests/hdf5_support/mod.rs` from the specification, read back exactly; every prefix and every single-byte corruption
+  of two of them. No file written by the HDF5 library or another independent implementation was read: none can be made
+  on the machine this was written on (ADR 1210).
+
 ## What is NOT done or not verified
 
 * No HDF5 heavy data: the XDMF writer uses raw binary data items only. The title of F-119 ("XDMF/HDF5 writer") is
