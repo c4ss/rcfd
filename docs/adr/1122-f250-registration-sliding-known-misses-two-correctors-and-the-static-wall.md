@@ -209,3 +209,10 @@ instead of `-f shards=4`. So the dispatch of run 3 above is `gh workflow run gat
 gate/f250-sliding-known-misses -f os=windows-latest -f shards=8`. Nothing else changes: the rule of row G, the base run
 49646095945 (four shards) and its set of failed tests are as registered; the comparison is by test name, which does not
 depend on the split.
+
+## Amendment 2: the gate runs in four shards, as the brief says (2026-12-16)
+
+Written before the gate is pushed or dispatched. The lead's second message of 2026-12-16, on the maintainer's later word
+of that day ("keep four shards for the pending runs"), withdraws the first: amendment 1 no longer applies, and the one
+registered gate run is dispatched as the registration says, `gh workflow run gate.yml --ref
+gate/f250-sliding-known-misses -f os=windows-latest -f shards=4`. The rule of row G and the base run are unchanged.
