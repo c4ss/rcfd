@@ -127,21 +127,7 @@ jobs:
         continue-on-error: true
         timeout-minutes: 75
         shell: bash
-        run: python scripts/gate_test.py --save-build target/release/gate-binaries.json -- --workspace --timings
-      - name: TEMPORARY (ADR 1140 run M) sizes and the timing report
-        if: steps.build.outcome == 'success'
-        shell: bash
-        run: |
-          echo "upload bytes: $(du -cb target/release/gate-binaries.json target/release/*.exe target/release/deps/*.exe | tail -1)"
-          echo "files: $(ls target/release/*.exe target/release/deps/*.exe | wc -l)"
-          echo "target bytes: $(du -sb target)"
-      - name: TEMPORARY (ADR 1140 run M) upload the timing report
-        if: steps.build.outcome == 'success'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: gate-build-timings-decide
-          path: target/cargo-timings/cargo-timing.html
-          retention-days: 7
+        run: python scripts/gate_test.py --save-build target/release/gate-binaries.json
       - name: upload the test binaries
         id: up
         if: steps.build.outcome == 'success'
@@ -159,7 +145,7 @@ jobs:
 
   gate:
     needs: decide
-    if: needs.decide.outputs.run == 'true' && false # TEMPORARY (ADR 1140 run M): build only
+    if: needs.decide.outputs.run == 'true'
     # One job per shard; with one shard the name, the commands and the artifact names are those of the unsharded gate.
     strategy:
       fail-fast: false
@@ -323,115 +309,6 @@ jobs:
             gate-out/attribution.md
             gate-out/adr_test_index.json
           retention-days: 90
-
-  # TEMPORARY (ADR 1140 run M): the download of the binaries as a shard makes it, and a listing from them.
-  timings_fetch:
-    needs: decide
-    if: needs.decide.outputs.built == 'true'
-    runs-on: windows-latest
-    timeout-minutes: 90
-    permissions:
-      actions: read
-      contents: read
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.x"
-      - name: download and list
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          mkdir -p gate-out
-          t=$(date +%s)
-          gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n "gate-binaries-windows-latest-$GITHUB_SHA" -D target/release
-          echo "gate: test binaries downloaded in $(( $(date +%s) - t )) s" | tee gate-out/fetch.txt
-          mkdir -p target/tmp
-          export PYTHONUNBUFFERED=1
-          python scripts/gate_test.py --binaries target/release/gate-binaries.json --shard 400/400 --no-doc --timeout-max 300 --tsv gate-out/times.tsv > gate-out/test.log 2> gate-out/progress.log || echo "gate_test exit $?"
-          grep "^gate_test:" gate-out/progress.log | head -20
-          tail -3 gate-out/test.log
-      - if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: gate-build-timings-fetch
-          path: gate-out/
-          retention-days: 7
-
-  # TEMPORARY (ADR 1140 run M): the same build with every link timed by a wrapper around MSVC's link.exe.
-  timings_link:
-    needs: decide
-    if: needs.decide.outputs.run == 'true'
-    runs-on: windows-latest
-    timeout-minutes: 120
-    continue-on-error: true
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
-        with:
-          toolchain: ${{ env.RUST_GATE_TOOLCHAIN }}
-      - name: the MSVC environment and link.exe
-        shell: pwsh
-        run: |
-          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
-          $bat = "$vs\VC\Auxiliary\Build\vcvars64.bat"
-          $out = cmd /c "call `"$bat`" >nul && set"
-          foreach ($l in $out) { if ($l -match '^(LIB|LIBPATH|INCLUDE)=(.*)$') { "$($Matches[1])=$($Matches[2])" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV } }
-          $link = (cmd /c "call `"$bat`" >nul && where link.exe") | Where-Object { $_ -match 'MSVC' } | Select-Object -First 1
-          Write-Output "link.exe: $link"
-          "REAL_LINKER=$link" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
-          "LINK_LOG=$env:RUNNER_TEMP\link.tsv" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
-          "CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER=$env:RUNNER_TEMP\wrap.exe" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
-      - name: the wrapper
-        shell: bash
-        run: |
-          cat > "$RUNNER_TEMP/wrap.rs" <<'EOF'
-          use std::io::Write;
-          fn main() {
-              let args: Vec<String> = std::env::args().skip(1).collect();
-              let t = std::time::Instant::now();
-              let st = std::process::Command::new(std::env::var("REAL_LINKER").unwrap()).args(&args).status().unwrap();
-              let dt = t.elapsed().as_secs_f64();
-              let mut out = String::new();
-              for a in &args {
-                  let text = match a.strip_prefix('@') {
-                      Some(p) => match std::fs::read(p) {
-                          Ok(b) if b.len() >= 2 && b[0] == 0xFF && b[1] == 0xFE => String::from_utf16_lossy(
-                              &b[2..].chunks(2).map(|c| u16::from_le_bytes([c[0], *c.get(1).unwrap_or(&0)])).collect::<Vec<u16>>()),
-                          Ok(b) => String::from_utf8_lossy(&b).into_owned(),
-                          Err(_) => String::new(),
-                      },
-                      None => a.clone(),
-                  };
-                  if let Some(i) = text.find("/OUT:") {
-                      out = text[i + 5..].split(|c| c == '"' || c == '\n' || c == '\r').next().unwrap_or("").to_string();
-                  }
-              }
-              let mut f = std::fs::OpenOptions::new().create(true).append(true).open(std::env::var("LINK_LOG").unwrap()).unwrap();
-              writeln!(f, "{:.3}\t{}", dt, out).unwrap();
-              std::process::exit(st.code().unwrap_or(1));
-          }
-          EOF
-          env -u CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER rustc -O -o "$RUNNER_TEMP/wrap.exe" "$RUNNER_TEMP/wrap.rs"
-      - name: build with every link timed
-        shell: bash
-        run: |
-          mkdir -p link-out
-          start=$(date +%s)
-          cargo test --workspace --release --no-fail-fast --no-run --timings --message-format=json-render-diagnostics > link-out/artifacts.jsonl
-          echo "build exit $? in $(( $(date +%s) - start )) s"
-          cp "$LINK_LOG" link-out/link.tsv
-          cp target/cargo-timings/cargo-timing.html link-out/
-          wc -l link-out/link.tsv
-      - if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: gate-build-timings-link
-          path: link-out/
-          retention-days: 7
 
   # One issue per non-flaky failure, only when a dispatch asks for it; the only job that may write issues.
   issues:
