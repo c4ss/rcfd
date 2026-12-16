@@ -169,3 +169,77 @@ register, and each mutation is caught; partial otherwise.
 1. The five exception lines above are no longer needed once this is merged. (a) The lead removes them in a later
    commit on main; (b) keep them as history. Recommended: (a), since the exceptions files only shrink; it is a lead
    edit, not this work's.
+
+## Addendum 1: results (2026-12-16)
+
+Commits after the registration (17d9ef1f1): d167e74d4 the code and the tests, 5944ac558 the committed mutation, and
+the commit of this addendum with the proposal file. No amendment was made. The scripts of the run are those of
+5944ac558; later commits change only `docs/`.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| T1 | all cells as written; 0 failures | 1108 (4 rows), 1107 (4), 1119 (3), 1121 A1 and G2: cell counts equal the headers', kinds as written, 0 failures | met |
+| T2 | 8 cells, code verification, 0 failures | as stated | met |
+| T3 | 0; VV 1; CVX 1 | 0 for 1143 A1, B1, 1121 E1, U1, SV, `CV (negative control)`, cv; VV 1 failure; CVX 1 failure | met |
+| T4 | 2, 0, 1, 0, 2 | 2, 0, 1 (N1), 0, 2 | met |
+| T5 | as stated | lone backtick literal, cells and kind read | met |
+| N1 | 1, 1, 1 | 0741 "12" 1 failure, 0851 R11 1 failure, 0983 "FB0, FBP, GP" 1 failure | met |
+| B1 | 45 read, 0 new, generated equal | rows of section r before and after: f125 2 to 0, f126 mixing plane 4 to 0, f126 MRF 4 to 0, f971 3 to 0, f1073 (c105e5eb9) 9 to 0, f1186 1 to 0, f1191 22 to 0; 0 new failure lines; generated-page failures 2, 1, 1, 2, 1, 1, 1 before and after | met |
+| M1 | equal | `--check` on the tree of B, B's script and the head's: byte-identical ("0 failure(s)") | met |
+| M2 | that one line, 1002 to 1005 | the one differing line is "limits with a margin above 3 (reported)": 1002 to 1005 | met |
+| X1 | empty | empty | met |
+| S1 | new tests ok; nothing failing at head that passes at B | B: 402 tests, OK (5 skipped); head: 408 tests, OK (5 skipped) | met |
+| P1 | only generated files not current | 1 failure: `docs/adr/index.md` not current (generated, left to the lead, rule 9) | met |
+| P2 | exit 0 | exit 0 ("F-1198: todo -> partial; gap set") | met |
+| D1 | the five owned files | A this ADR, A the proposal, M `scripts/process_report.py`, A the test file, A its patch | met |
+| L1 | 0 broken | the ADR has no relative link; 0 broken | met |
+
+Mutations, each on a copy of `scripts/` in S against `python scripts/test_process_report_f1198.py`:
+
+| Id | Caught by |
+|---|---|
+| MU1 (committed) | T1; the committed patch applied to 5944ac558's tree: the test file exits 1; reversed, OK |
+| MU2 | **not caught** |
+| MU3 | T1 and T3 |
+| MU4 | T3 |
+| MU5 | T4 |
+| MU6 | T4 |
+| MU7 | T5 |
+
+MU2's diagnosis: it was applied as the removal of the escape rule outside code spans. The only escaped bar in the
+tests (ADR 1134's G12) lies inside a code span, which the span rule reads whether or not the bar is escaped, so no
+test covers the escape rule outside a span. For information only, not a registered row: a variant that makes every
+escaped bar split, inside spans too (MU2b), is caught by T2. The miss stands.
+
+Deviations: none in a limit or a test. Two slips while making the committed patch, neither in a result: a first patch
+was made before the code was committed (it held the whole change) and was deleted before any commit; making it, a
+`git checkout` restored the base's `process_report.py` in the working tree, and the code was put back from its copy in
+S before the commit d167e74d4 (the tests above ran on that commit's code).
+
+Not run: a full gate (registered as not needed, no Rust); `docs_site`, fmt and clippy (no crate touched; the brief
+runs no cargo for this work, and L1 stands for the link check).
+
+Size (actual): partial; 0; 0; 1; about 170000 bytes read.
+
+Decision by the registered rule: **partial**. Every row holds with no amendment and main's report is as M1 and M2
+registered, but mutation MU2 is caught by no test. What F-1198 lacks: a test whose row holds an escaped `\|` outside a
+code span, so that MU2 is caught.
+
+## Open questions for the maintainer
+
+1. The five exception lines the fix makes unnecessary (0767 T3, 0806 DG3, 0816 R1, 0909 NA, 0943 A1): (a) the lead
+   removes them on main after the merge; (b) keep them. Recommended: (a); the exceptions files only shrink, and
+   acceptance clause c9 forbids this work to remove them.
+2. MU2: (a) a registration under F-1198 (rule 13) adds one test with an escaped bar outside a code span and runs MU2
+   against it; (b) accept the miss as recorded. Recommended: (a), one test row, no code change expected.
+
+## For the lead: roadmap entries
+
+> Status: partial.
+
+> Note entry: ADR 1145, 2026-12-16, partial: scripts/process_report.py reads a `|` inside a code span (escaped or not) as part of its cell, the kinds UD, CV, SV as abbreviations, and kinds given by later `| Id | Kind |` tables also for a table with a kind column, the later winning; the 45 failing rows of the seven waiting branches fall to 0 with no new failure, main's check output is byte-identical, real rows without a kind still fail; partial because mutation MU2 (an escaped bar outside a code span) is caught by no test.
+
+> Gap: Missing: a test that catches mutation MU2 of ADR 1145: an escaped `\|` outside a code span read as a cell border. The reading is in the code; no registered test row has an escaped bar outside a code span, so a fault there would pass the tests.
+
+The same entries are in `docs/roadmap/proposals/1145-F-1198.json`; no follow-up item is proposed (question 2 (a) is a
+registration under F-1198 by rule 13).
