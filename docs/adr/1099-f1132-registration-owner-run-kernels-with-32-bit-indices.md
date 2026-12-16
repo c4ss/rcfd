@@ -211,3 +211,99 @@ line `# expect-fail: cargo test --release -p rcfd-linalg --target-dir target/mut
    32-bit structure, bit-preserving, measured on C2 and C4; (c) change the public index arrays to `u32` across the
    workspace, which edits every reader, the AMG and the FEM code included. Recommendation: (a) now and (b) as a follow-up
    if K3 misses, since (c) touches files other agents own and changes public signatures for little more gain.
+
+## Addendum 1: results (2026-12-16)
+
+Model: Claude Opus 5.5 (`claude-opus-5-5`). Rules: `docs/process/agent-rules.md`, version 6. Code head 70389a1e4 (the
+kernels, the test file and the committed mutation); 8fea87416 re-wraps lines of the test file only (rustfmt).
+
+### Commits
+
+| Commit | Content |
+|---|---|
+| ebe6ecab9 | this registration, alone |
+| 868066b98 | `OwnerRuns`, `FusedLdu`, the owner-run sweeps of `Ic0`, the two calls in `fvmatrix.rs`, the test file of K5 and N1, the unit tests of K6 |
+| 70389a1e4 | the committed mutation MU1 |
+| 8fea87416 | rustfmt of the test file (whitespace) |
+
+### Checks
+
+| Id | Measured | Limit | Met |
+|---|---|---|---|
+| K1 | 0 of 34 digests differ between 70389a1e4 and 007abb47 (17 benchmarks at 1 and 16 threads); C1 6a25e155711fa481, the value ADR 0943 printed | 0 | yes |
+| K2 | 0 of 34 differ between 70389a1e4 and 2b3dff120 | 0 | yes |
+| K3 | C2, 1 thread, median CPU of 5: 007abb47 5.328 s [5.125, 5.641], head 5.609 s [5.406, 5.828]; ratio 1.053. Digest 4b2a0072b51edd75 in both | at most 0.9 | no |
+| K4 | `baseline_hashes`: 3 passed, 1 ignored (the existing ignore of `rotating_channel_matches_pre_adr0005_hash`); the file unchanged against 2b3dff120 | pass | yes |
+| K5 | 0 differing bits: matvec on M1 to M5 with three coefficient sets, `Ic0` on M1 to M5, the CG route on M1 to M5 (1, 1, 11, 12, 13 iterations; `x` and the statistics) | 0 | yes |
+| K6 | `owner_runs_refuse_wide_indices`, `owner_runs_refuse_self_faces`, `fused_ldu_wide_path_matches_matvec_bits` pass | pass | yes |
+| K7 | under `crates/*/tests` only the two new files added; no golden changed; `rcfd-linalg --lib` 23 passed, 1 ignored; `rcfd-fv --lib` 116 passed, 6 ignored; `speedup_bits_adr0943` 2 passed; `amg_default_fluid_adr0743` 2 passed, 6 ignored; `reorder` 3 passed | pass | yes |
+| N1 | on M3 the reversed face order changes 504 entries of the matvec and 1197 of the forward sweep | differs | yes |
+| MU0 | the unmutated copy passes K5 (4) and K6 (7) | pass | yes |
+| MU1 | caught by K5 (`fused_ldu_matches_ldu_matvec_bits`, `cg_route_matches_base_bits`), applied with `git apply` from the committed patch | caught | yes |
+| MU2 | caught by K5 (`ic0_matches_base_sweeps_bits`, `cg_route_matches_base_bits`) | caught | yes |
+| MU3 | caught by K6 (`owner_runs_refuse_wide_indices`) | caught | yes |
+| MU4 | caught by K6 (`owner_runs_refuse_self_faces`, `fused_ldu_wide_path_matches_matvec_bits`) | caught | yes |
+
+Rule 7: clippy `-p rcfd-linalg -p rcfd-fv --all-targets -D warnings` passes; `docs_site` 2 passed; `cargo fmt --check`
+first failed on the new test file (three line wraps), was applied (8fea87416) and then passed.
+
+### The timing run and the machine
+
+Made once, on the lead's word, at 14:46:32 to 14:47:30 UTC, the base and the head back to back. Before it the processor
+load read 76 % and one `cargo` process not started by this work was running (pid 50028); after it the load read 57 %.
+The lead had reported no compiler and a load of about 19 % shortly before. The run was not repeated.
+
+### Diagnosis of the miss (K3)
+
+The head was 5 % slower, not faster, and the spreads overlap little (base max 5.641, head min 5.406). Not diagnosed by a
+profile (none was registered or run). Causes that the run cannot separate:
+
+1. the load of the machine, which changed between the two halves (a compile was running);
+2. the kernels' set-up: every pressure solve builds `OwnerRuns` twice (once in `Ic0::new`, once in `FusedLdu::new`), a
+   pass over the faces each, against the few CG iterations of a SIMPLE pressure solve at `tol_rel` (the CG of M3 took
+   11 iterations); the saving per iteration was estimated, not measured, and may be below this cost;
+3. the estimate's premise: the sweeps are bound by the chain of dependent updates through the vector, which the owner
+   runs shorten only within a run of one or two faces on a 2D grid.
+
+A follow-up under rule 13 would profile C2 at both commits on a quiet machine and measure the set-up apart from the
+sweeps; it is proposed, not made.
+
+### Deviations
+
+- R-digest: the registered command spelled the executable `exe/speed_bench_<commit>.exe`; on Windows that relative path
+  with a forward slash did not start the process (`FileNotFoundError` at the first `list` call), and no benchmark ran and
+  no digest was written. The same six passes were run with the same relative path written `exe\speed_bench_<commit>.exe`,
+  and K3 likewise. Recorded as a deviation, not an amendment: no check, limit, input or set-up changed.
+- The head's executable was built from 70389a1e4; the later commit changes whitespace of a test file only.
+- fmt as above.
+
+### Size
+
+Size (actual): partial; 0; 8; 1; 125000
+
+(Heavy runs: six digest passes, K3, `baseline_hashes`.)
+
+### Decision
+
+**partial.** The defaults are bit-identical (K1, K2, K4, K7), the kernels give the bits of the base (K5, K6, N1) and the
+four mutations are caught, but the speed clause K3 is missed (1.053 against 0.9).
+
+Public signatures changed: none. Public item added: `rcfd_linalg::FusedLdu` (`new`, `matrix`, `matvec`, the
+`LinearOperator` impl). Shared solver file changed: `crates/rcfd-fv/src/fvmatrix.rs`, `FvMatrix::solve` and
+`FvMatrix::solve_amg_with` (lines 5, 66 to 67 and 84 of the head).
+
+### Open questions for the maintainer
+
+1. As registered: the scope of the 32-bit storage, options (a), (b), (c). Recommendation now: (a) kept, no (b) until the
+   follow-up below shows where C2's time goes, since the owner-run kernels did not speed C2 up.
+2. Whether to keep the owner-run kernels on the default path although K3 missed. Options: (a) keep them (bit-identical,
+   tested); (b) revert the two calls in `fvmatrix.rs` and keep the type for the follow-up; (c) revert the work.
+   Recommendation: (b), because a change of the default path that brings no measured gain should not stay on it.
+
+### For the lead: roadmap entries
+
+> Status: partial.
+
+> Note: ADR 1099, 2026-12-16, partial: owner-run IC0 and LDU kernels with 32-bit indices, bit-identical (34 of 34 digests against 007abb47 and 2b3dff120, baseline_hashes, kernel bits on five matrices, four mutations caught), but C2's 1-thread CPU 1.053 of the head of ADR 0943 against 0.9, on a loaded machine.
+
+> Gap: C2's 1-thread CPU time at most 0.9 of 007abb47 is missed: ADR 1099 measured 1.053 (5.609 s against 5.328 s, median of 5, one run on a loaded machine). Not diagnosed: machine load, the per-solve build of the owner runs, or sweeps bound by dependent updates. Needs a profile of C2 at both commits on a quiet machine and a registered follow-up under F-1132 (rule 13).
