@@ -194,3 +194,79 @@ once with C3 and C4 (`RAYON_NUM_THREADS=4`, `--test-threads=1`, release) on the 
 per step (40 steps; the case built before, in C3), so `258 t_s` = 165.5 s, above 120 s. By the registered rule, C1, C2 and
 N1 are `#[ignore]`d heavy records (`#[ignore = "heavy record, ADR 1182"]`), run once by this work locally with `--ignored`
 after this note; the gate runs C3, C4 and F1. Expected wall time of the long run: about 3 min on 4 threads.
+
+## Addendum 1: results (2026-12-16)
+
+Written after the local runs; nothing above is changed. Written by Claude Opus 5.5 (`claude-opus-5-5`). Commits:
+c28faa8ca (this registration, alone), c78999878 (the test file and `docs/reference-data.d/1182-F-207.part`), d9e77aed8
+(amendment 1, the timing note), 49bbe7b40 (C1, C2, N1 ignored as heavy records, by amendment 1), d5e6bf794 (C1 and C2
+renamed `*_known_miss`, limits intact, rule 2), 73c357d5f (the committed mutation M1), then this addendum with the
+proposal. Each check ran once, release, `RAYON_NUM_THREADS=4`, `CARGO_BUILD_JOBS=2`, target under S; logs in S
+(`run_fast.log`, `run_long.log`, `mutate.log`, `mut_M1.log` to `mut_M4.log`, `clippy.log`).
+
+### Checks
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| C1 | each of 10 values `<= 0.20` | at 98: +0.0208, +0.0069, +0.0931, **+0.2226** (k 0.5), +0.0580; at 171: -0.1339, **-0.2395** (k 0.3), -0.0328, +0.1917, -0.0742; largest 0.2395 | **missed** (2 of 10 points) |
+| C2 | each `<= 0.13` | 98: K_les 174.251 against K_cbc 151.613 cm2/s2, **+0.1493**; 171: 81.623 against 81.676, -0.0006 | **missed** at 98, met at 171 |
+| C3 | `<= 1e-12` | 3.775e-15 (shells' energy 405.6007) | met |
+| C4 | `<= 1e-12` | 6.344e-15 | met |
+| F1 | three inequalities | K(0) 405.6007; K(20) 308.8372 with the model, 374.4954 without; finite; largest Courant 0.292, 0.293 | met |
+| N1 | `E_none/E_cbc >= 1.20` and `E_none > E_les` at k 1.0, 1.5 | 2.1594 (85.08 > 42.93), 5.9635 (143.72 > 33.04) | met |
+| G | the gate rule | addendum 2 | pending |
+| D | only owned files | `git diff --stat cfc9647a0..HEAD`: the test file, its patch, this ADR, the `.part` and the proposal | met |
+| P | fmt, clippy, proposals, process report | `cargo fmt -p rcfd-turb --check` exit 0; `cargo clippy -p rcfd-turb --all-targets -- -D warnings` finished, no warning; `roadmap_proposals.py check --start 1209` passes (F-207 partial, F-1209 new); `process_report.py --check`: 2 failures, both generated files only not current (`docs/adr/index.md`, `docs/reference-data.md`), left to the lead | met |
+
+Largest Courant over the long runs 0.292 (model) and 0.293 (none), as derived (0.30). Wall time of the long run 304.9 s
+(two runs of 129 steps, on the loaded machine; the probe gave 165.5 s).
+
+The misses go in the predicted directions: at tU0/M = 98 the LES holds more energy than the data (resolved energy
++14.9 %, the shells near the peak k 0.4 to 0.5 above), as the random-phase start, which dissipates little until its
+phases correlate [AR-345 p. 12], predicts; by 171 the resolved energy agrees (-0.06 %) but the spectrum's shape differs,
+low at k 0.2 to 0.3 and high at 0.5. Not diagnosed further here: the start transient, the single seed (shells 2 and 3
+hold about 50 and 110 modes) and the resolution (52 % of the table's energy resolved at 42) are not separated (proposed
+follow-up below).
+
+### Mutations
+
+| Id | Caught by | Measured |
+| --- | --- | --- |
+| M1 | C4 | 9.947e-1 against 1e-12, failed |
+| M2 | C3 | 9.000 against 1e-12 (shells' energy 4056.0), failed |
+| M3 | C3 | 0.500 (shells' energy 202.8), failed |
+| M4 | F1 | K_smag(20) = K_none(20) = 374.4954, failed |
+
+A first attempt at the mutations (on commit d5e6bf794) applied nothing: the scratch script used a keyword of
+`Path.write_text` that this Python lacks; it was stopped before any test ran (its log is empty), the script was
+corrected, and the four mutations were run once each on a `git archive` copy of the code commit c78999878.
+
+### Deviations and what was not run
+
+- C1, C2 and N1 are ignored heavy records (amendment 1), so the gate runs C3, C4 and F1 only; the clause was measured in
+  the one local long run.
+- No `--lib` run: no library source was touched (rule 7 asks it of the crates whose code changed). No `baseline_hashes`
+  (no shared solver file). No `docs_site` (the brief allows locally only cargo check, fmt, clippy and the new test file).
+- WALE, 64^3, seed averaging: not registered, not run.
+
+Actual size: partial; 1 (the proposed diagnosis follow-up); 1; 1; about 150000.
+
+### Decision
+
+**partial**: C1 and C2 missed in their registered run; C3, C4, F1, N1, D and P met; M1 to M4 caught; G in addendum 2.
+
+## Open questions for the maintainer (results)
+
+1. As registration question 1: a tolerance row for a measured spectrum. (a) Add the row with 20 % per point and 13 % on
+   the shells' energy (AR-345 pp. 3, 11); C1 and C2 stay missed under it. (b) Set other values, in a new registration.
+   Recommended: (a).
+
+## For the lead: roadmap entries
+
+> status: partial
+
+> note: ADR 1182, 2026-12-16, partial: a 32^3 triply periodic PISO LES (central, BDF2, Smagorinsky 0.17) started from a solenoidal random-phase field on the Comte-Bellot and Corrsin tU0/M = 42 spectrum misses the registered 20 % per point at k <= 0.7 cm-1 (largest 24 %, at 171, k 0.3) and the 13 % on the resolved energy at 98 (+14.9 %; at 171 -0.06 %); without the model energy piles up near k_max as predicted (2.2 and 6.0 times the data at k 1.0 and 1.5).
+
+> gap: Missing: the synthetic-inflow clause (part P1, ADR 1181) and the channel log-law clause (part P3, ADR 1183); the decaying-turbulence clause missed its registered limits in ADR 1182 (spectrum 24 % against 20 % at one of ten points, resolved energy +14.9 % against 13 % at tU0/M 98), with no maintainer-set tolerance for a measured case; WALE, a 64^3 run and seed averaging not run.
+
+> follow-up: "Diagnose the ADR 1182 miss of decaying isotropic turbulence against Comte-Bellot and Corrsin", deps F-207; acceptance: Every limit not stated here is registered in the ADR before the run. With the tolerance row for a measured spectrum that the maintainer sets (ADR 1182 question 1), the shell spectra at tU0/M 98 and 171 of the ADR 1182 case at k <= 0.7 cm-1 are within that row in a registered run that separates the random-phase start transient, the seed (an ensemble of at least 4 seeds) and the 64^3 resolution as causes of the ADR 1182 miss.
