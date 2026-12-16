@@ -12445,12 +12445,23 @@
   {
     "id": "F-1163",
     "title": "push_main also runs the tests of a crate and its dependents when its src/ names a changed docs page",
-    "status": "todo",
+    "status": "partial",
     "deps": [
       "F-1156"
     ],
     "acceptance": "Every limit not stated here is registered in the ADR before the run. When a merge changes a file under docs/ that a source under a crate's src/ names (as include_str! in rcfd-api's ui.rs), push_main also runs the integration tests of that crate and of the crates that depend on it; a merge that changes no such page plans as before; a negative control (a docs edit that breaks a help or schema golden of a dependent crate) is refused.",
-    "note": "",
-    "phase": 8
+    "phase": 8,
+    "gap": "Missing: R1 met as registered (its limit (b) counted docs_site, an rcfd-cli binary every docs merge runs; the corrected R1(b') of amendment 1 was met). Open: which naming counts. Any page named in a src/ literal runs the naming crate's whole integration suite and its dependents', never cut: 12 of the last 40 merges would have run about 440 more binaries each (ADR 1101 Q1).",
+    "note": "ADR 1101, 2026-12-16, partial: push_main now runs, never cut and never twice, the integration tests of every crate whose src/ names a changed docs page in a literal, and of its dependents (the plan's built group, after the always group); 7 new and 102 existing script tests pass, 40 of 40 recent merges plan as before or as a superset, the negative control (glossary cut to 19 rows) planned and refused at rcfd-cli's ui_cli_adr0730, 7 of 7 mutations caught; R1 missed as registered (its limit counted docs_site) and was corrected by amendment 1. Lead (2026-12-16): merged at 6d849e68a and pushed at 03d73b644 on the maintainer's word of that day (\"yes please merge and push to main as needed\"); partial as proposed. Question 1 of ADR 1101 taken at option (b), the recommendation, on the standing instruction of 2026-11-26: the follow-up is F-1184."
+  },
+  {
+    "id": "F-1184",
+    "title": "push_main's built group only for a docs page built in by include_str! or include_bytes!",
+    "phase": 8,
+    "deps": [
+      "F-1163"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. The built group of push_main (ADR 1101) is formed only for a changed docs page that a source under a crate's src/ builds in by include_str! or include_bytes!; a page only quoted in a src/ literal adds no command; the plan of the merge c79385d6d still holds rcfd-cli's ui_cli_adr0730; of the 40 merges of ADR 1101's U1, those that change neither docs/glossary.md nor docs/case-schema.md plan exactly as at the base."
   }
 ]

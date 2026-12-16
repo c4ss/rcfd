@@ -889,7 +889,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1069](1069-f968-registration-adr-1038-on-the-current-base.md) | F-968 registration: ADR 1038 on the current base | REGISTERED | 2026-12-05 | 1 | F-968 | done |
 | [1072](1072-f1156-registration-push-main-runs-the-tests-that-read-an-edited-docs-page.md) | F-1156 registration: push_main runs every test that reads a docs page the merge edits | REGISTERED | 2026-12-05 | 1 | F-1156 | done |
 | [1080](1080-f1156-registration-adr-1072-negative-control-run-again-unamended.md) | F-1156 registration: ADR 1072's negative control run again, unamended, on a path without "tests" | REGISTERED | 2026-12-05 | 2 | F-1156 | done |
-| [1101](1101-f1163-registration-push-main-runs-the-crate-and-dependents-of-a-named-page.md) | F-1163 registration: push_main runs the integration tests of a crate whose src/ names a changed docs page, and of its dependents | REGISTERED | 2026-12-16 | 1 | F-1163 | todo |
+| [1101](1101-f1163-registration-push-main-runs-the-crate-and-dependents-of-a-named-page.md) | F-1163 registration: push_main runs the integration tests of a crate whose src/ names a changed docs page, and of its dependents | REGISTERED | 2026-12-16 | 1 | F-1163 | partial |
 
 ## Records with no item in the file name (267)
 
