@@ -225,8 +225,8 @@ jobs:
             args=(--shard "$SHARD/$SHARDS" --timeout-min 3600)
             if [ -n "$ORDER_RUN" ]; then
               gh run download "$ORDER_RUN" -R "$GITHUB_REPOSITORY" -p "gate-$GATE_OS-*" -D "$RUNNER_TEMP/order" || true
-              cat "$RUNNER_TEMP"/order/*/times.tsv > "$RUNNER_TEMP/order.tsv" 2> /dev/null || true
-              if [ -s "$RUNNER_TEMP/order.tsv" ]; then args+=(--order "$RUNNER_TEMP/order.tsv"); fi
+              # Each shard's times scaled by its build time, so the split is for equal machines (ADR 1156, F-1201).
+              if [ -n "$(find "$RUNNER_TEMP/order" -name times.tsv -size +0 2> /dev/null | head -n 1)" ]; then args+=(--order-dir "$RUNNER_TEMP/order"); fi
             fi
           fi
           # A selected run (ADR 1134): the marker every reader of gate runs skips, and in mode list the names.
