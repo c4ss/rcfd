@@ -191,3 +191,61 @@ Written after the local runs of A1 to A5 and before the registered gate run; it 
 The ADR cannot be edited, so the two rows need lines in `docs/process/exceptions/registration-kind.txt`, which the lead
 alone adds: `1160-f242-registration-bouncing-ball-fmu-as-an-inlet-function.md: A1` and
 `1160-f242-registration-bouncing-ball-fmu-as-an-inlet-function.md: G`.
+
+## Addendum 1: results (2026-12-16)
+
+Local runs, release, CARGO_BUILD_JOBS=2, own target dir in S, on e64c78a68 and again on a7864b6e5 (same numbers). The
+registered gate run is made on the head that adds this addendum; its number and outcome are in the agent's report and
+are recorded by the lead.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| A1 | h, v <= 1e-12; time <= 1e-12 | max dh 0, max dv 0, max dt 1.998e-14 (301 rows) | met |
+| A1n | > 1e-4 | 1.962e-3 m | met |
+| A2 | <= 1e-12 | 5.551e-17 (300 steps) | met |
+| A3 | <= 1e-6 | 4.929e-14 | met |
+| A4 | exact | all equal; FMI 2.0 and 3.0 runs equal bit for bit | met |
+| A5 | an error naming the cause | five refusals as registered | met |
+| A6 | lib.rs one line, the rest new files | `git diff --stat B..H`: lib.rs 1 insertion, all other files new | met locally; baseline_hashes in the gate |
+| G | the gate rule | in the agent's report | pending |
+
+Mutations, each on a scratch worktree against its one test: M1 caught by A1 (dh 2.9e-2), M2 by A1 (dh 1.02), M3 by A1
+(dh 4.4e-4), M4 by A2 (4.36e-2), M5 by A4 (start value absent), M6 by A5 (no error). All six caught. M1 is committed as
+`crates/rcfd-api/tests/fmi_bouncing_ball_f242.mutation.patch`.
+
+`rustfmt --check` (with `rustfmt.toml`) of the new and edited files: clean (`cargo fmt -p rcfd-api --check` itself stops
+with "The filename or extension is too long", os error 206, on this machine: the crate has too many test roots for one
+command line). `cargo clippy -p rcfd-api --all-targets -- -D warnings`: clean after the second commit (documentation of
+public items, a type alias). `python scripts/roadmap_proposals.py check --start 1209`: passes.
+`python scripts/process_report.py --check`: the two rows of amendment 1 (exceptions for the lead) and two generated files
+not current (`docs/adr/index.md`, `docs/reference-data.md`), left to the lead (rule 9).
+
+Deviations: amendment 1 only. Not run locally: baseline_hashes, docs_site and the rest of the suite (the gate runs them).
+Size (actual): partial; 1; 1; 3; 130000.
+
+Decision by the registered rule: done for the registered part if G holds; **F-242 proposed partial** either way (the
+decision rule above: the binary route and question 2).
+
+## Open questions for the maintainer
+
+1. **Running an FMU a user supplies.** Options: (a) a third reviewed unsafe module, in a new crate behind an off-by-default
+   cargo feature, loading only FMUs built from source (needs a new version of the rules, rule 5, and cargo-deny for a
+   loader crate); (b) a separate host process that loads the FMU and talks to rcfd over a pipe (still native code, but a
+   crash stays out of the solver); (c) no binaries: models transcribed or written as expressions only. Recommendation:
+   (a), with the Reference FMUs built in the gate's own job as the test fixtures (follow-up F-1209).
+2. **Does this route meet F-242's acceptance?** Options: done (the published FMU's description and its published output
+   are matched); partial until (1) is done. Recommendation: partial, since the title says import.
+3. **A case key for an FMU function** (`fmus.<name>`, an additive schema golden edit) and a CLI/MCP surface. Options: a
+   follow-up item now; wait for (1). Recommendation: wait for (1).
+
+## For the lead: roadmap entries
+
+> Status of F-242: partial.
+
+> ADR 1160, 2026-12-16, partial: rcfd_api::fmi reads FMI 2.0/3.0 model descriptions and runs the Reference FMUs' BouncingBall (v0.0.42), its equations transcribed from the BSD sources under their fixed-step co-simulation algorithm, without loading a binary; standalone it equals the published BouncingBall_out.csv in all 301 rows (difference 0), and as the inlet function of a 300-step PISO channel run the inlet and outlet flows follow it to 5.6e-17 and 4.9e-14 of rho A 1 m/s.
+
+> Gap: Missing after ADR 1160: running an FMU a user supplies (loading its binary needs unsafe foreign calls, rule 5, or another process; ADR 1160 question 1); the maintainer's word on whether the transcribed route meets the acceptance (question 2); FMU inputs and two-way coupling, event mode, a case key, CLI or MCP tool for an FMU (question 3).
+
+> Follow-up (new, deps F-242): Load a self-built FMI 3.0 co-simulation FMU binary behind an opt-in cargo feature. Acceptance: Every limit not stated here is registered in the ADR before the run. By the maintainer's answer to ADR 1160 question 1, the Reference FMUs' BouncingBall built from its public sources in the gate's own job is loaded and stepped through the FMI 3.0 C interface; its outputs at 0.01 s over 3 s equal BouncingBall_out.csv to 1e-12 and equal rcfd_api::fmi's transcription bit for bit; the default build links nothing new and cargo-deny passes.
+
+The same entries are `docs/roadmap/proposals/1160-F-242.json`.
