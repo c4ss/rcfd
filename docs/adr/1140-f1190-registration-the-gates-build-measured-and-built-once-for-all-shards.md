@@ -240,3 +240,76 @@ variance between runners (one run F, as the brief sets).
    the recommendation, as it edits no existing test); (b) a job `build` of its own, which is clearer to read and needs
    the maintainer's word to edit H3's two lines (the job list, and nothing else). Recommendation: (b) at the next change
    of H3, (a) until then.
+
+## Addendum 1: results (2026-12-16)
+
+Commits after the registration (348941e16, alone): 961db7966 the code (gate.yml, gate_test.py, the new script test and
+its patch); 6c2ad4041 the temporary changes of run M (D2); the commit after it removes them, so the tree of the head
+equals 961db7966's. No amendment. Both runs were dispatched once each on `gate/f1190-gate-build-time`, which was deleted
+from origin after run F was read. Measurements in S (`runM/`, `runF/`, `tools/nontest.py`, `tools/phases.py`,
+`tools/compare.py`).
+
+**Run M, 49848531336** (at 6c2ad4041; `decide` 32.03 min, `timings_fetch` 4.02, `timings_link` 28.95; `gate`, `complete`
+and `issues` skipped, no issue opened). B_M = 28.02 min (gate_test `build finished in 0:28:01`, 1 372 test binaries).
+1 380 files of 6 668 733 264 bytes uploaded as an artifact of 2 512 873 001 bytes, U_M = 3.08 min; target folder
+12 731 914 573 bytes. D_M = 151 s = 2.52 min. In `timings_fetch` gate_test read `1372 test binaries from
+target/release/gate-binaries.json, build skipped`, listed 6 852 tests and ran its 17 (shard 400/400), 0 failed.
+Timing report of `decide`: 77 dependency units, 26 library units, 1 372 test units. The link job logged 1 396 links,
+1 372 of them of the test executables, 726.5 s of link in 5 637.1 s of test-unit time, so λ = 0.129.
+
+**Run F, 49868126014** (at a9a8f7a41, conclusion failure from the base's four red tests; wall 114.9 min, 18:09:24 to
+20:04:20; the base run 49646095945 took 109.9). `decide` 42.60 min, its build 38.05 (gate_test 0:38:02, a slower runner
+than run M's) and its upload 3.68. Shards (wall / tests / attribution / non-test, minutes): 1: 44.4 / 34.2 / 0.8 / 9.4
+(shard 1's doc-tests built from cold in 3:19, exit 0); 2: 72.1 / 64.7 / 1.3 / 6.1; 3: 71.8 / 64.3 / 1.3 / 6.2;
+4: 63.3 / 57.4 / 0.0 / 5.9. Downloads 146, 102, 85, 109 s.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| M1 | four parts stated with numbers | P_dep 3.37 min, P_lib 19.83 min, P_test 4.79 min, of it link 0.62 and compile 4.17 (λ 0.129) | met |
+| M2 | D4 | R1: 6.67 GB ≤ 7.0 (2.51 GB compressed), upload succeeded; R2: 2.52 ≤ 28.02 - 16.29 = 11.73; R3: 1 372 = 1 372, listing without error. Option A picked | met |
+| F1 | ≤ 16.29 min | median 6.17 min (ratio 0.19 of 32.57) | met |
+| F2 | ≤ 100.6 min | 42.60 + 9.4 + 6.1 + 6.2 + 5.9 = 70.2 min | met |
+| F3 | 4 of 4, n equal | 4 of 4 `1372 test binaries from target/release/gate-binaries.json, build skipped`; `decide` wrote 1 372 | met |
+| F4 | as stated | keys 8 769 = 8 769, none in two shards; failed: the base's 4 and no other; 0 other outcomes differ; `complete` success (`4 shards, parts [1710, 1712, 1715, 1715], total [6852]`); doc-tests exit 0; test-hooks 7 passed, 0 failed | met |
+| F5 | all ok, no diff | file unchanged B to head; `heated_cavity_paths_match_registered_hashes`, `cavity_paths_match_registered_hashes`, `shipped_cases_match_registered_hashes` ok; `rotating_channel_matches_pre_adr0005_hash` ignored, as at the base (`#[ignore]` in its source, never run by a gate) | met (see deviation 2) |
+| S1 to S7 | pass | 7 of 7 ok (`python -m unittest scripts/test_gate_build_f1190.py -v`, at 961db7966) | met |
+| L1 | five pass; head's failures ⊆ B's | five files: 65 tests OK (5 skipped, the end-to-end tests that need GATE_TEST_E2E=1); discover: head 409 OK, B 402 OK (5 skipped each), no failure | met |
+| L2 | exit 0 | exit 0 | met |
+| L3 | the owned files | gate.yml, gate_test.py, test_gate_build_f1190.py and its patch, this ADR, and (in the commit of this addendum) the proposal file | met |
+
+Mutations, on a scratch copy against `scripts/test_gate_build_f1190.py` (`S/tools/mutate.py`): MU1 (the committed patch)
+caught by S3; MU2 by S2, S3 and S4; MU3 by S5; MU4 by S6; MU5 by S6. Five of five caught.
+
+Deviations. 1. The five existing script test files were run twice at 961db7966: the first call's output was cut by a
+`tail` before its summary line, and the second was saved to a file; it did not change a result. 2. F5's wording "every
+test ... is ok" did not set aside the one test of `baseline_hashes` that is `#[ignore]` in its source; it is ignored at
+the base too and no gate runs it; the three the gate runs are ok. 3. `timings_link` ran after `decide` (it was given
+`needs: decide`), not beside it; its numbers are from its own runner. 4. The phases of D2 overlap: 1 013 of the 1 372 test
+units start before the last library unit ends, so P_lib holds much of the test units' compile; in summed unit-seconds the
+build is dependencies 178 s, libraries 875 s, test units 5 600 s. 5. `docs/test-process.md` (line 609, "In a sharded
+run every shard builds the workspace") is now out of date; it is not a file of this work (L3), so it is left to the
+lead. `docs/releasing.md` stays true (the build starts from an empty target folder).
+
+Not run: fmt and clippy (no crate is touched); cargo locally (none needed); Linux shards (D3's shortcut).
+
+What was seen beyond the checks: the run's wall did not shrink (114.9 against 109.9 min): the build now precedes every
+shard, and this run's `decide` drew a slow runner (38 min). The runner-minutes not spent on tests fell from a median of
+134.2 to 70.2.
+
+Size (actual): done; 0; 0; 1; 150000
+
+**Decision by the registered rule: done.** M1 and M2 hold with A picked, F1 to F5, S1 to S7 and L1 to L3 hold in their
+registered runs with no amendment, and five of five mutations are caught. Every clause of F-1190's acceptance is met by
+this part (a: M1; b: F1; c: F4; d: F5; e: D7, S6).
+
+### Open questions for the maintainer
+
+1. **Where the build runs** (the registration's question 1): (a) steps of `decide`, as built; (b) a job `build` of its
+   own, which needs the maintainer's word to edit `test_gate_shards.py` H3's job list. Recommendation: (b) at the next
+   change of H3, (a) until then.
+
+### For the lead: roadmap entries
+
+> Status: done.
+
+> Note: ADR 1140, 2026-12-16, done: a build-only run (28.0 min: dependencies 3.4, libraries 19.8, test binaries 4.8 of which link 0.6) picked building once; the gate's `decide` now builds the test binaries once for a sharded Windows run and the shards download them (2.5 GB, about 2 min), so in a full dispatched gate a shard's median non-test minutes fell from 32.6 to 6.2, with the same 8 769 tests and outcomes as the base and baseline_hashes unchanged.
