@@ -833,6 +833,32 @@ implicit rotational partner of ADR 0664 (`PimpleSettings::rotational_periodic_im
 An `annulus_3d_sector` of 40 degrees written without its pair is paired by an entry with `a = "theta_min"`,
 `b = "theta_max"`, `axis = [0.0, 0.0, 1.0]`, `angle = 40.0`.
 
+### Interface pairs of a mesh file (`[mesh.interfaces.<name>]`, F-1030, ADR 1111)
+
+The optional table `mesh.interfaces` joins the rotor and stator blocks of a mesh file or recipe (`mesh.source = "file"`)
+through the frozen non-conformal cylindrical join of `annulus_3d_cylindrical_interface`. Each entry
+`mesh.interfaces.<name>` splits the mesh into the rotor block, the cells of a cell zone, and the stator block, every other
+cell, and joins the rotor block's interface patch to the stator block's on a cylinder about the axis; the entries are made
+in name order, after `mesh.scale` and `mesh.periodic_pairs` and before `[mesh.transform]`. A case without the table is
+exactly as before, and the key is refused on a generator, which joins its own blocks.
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `rotor_zone` | empty | the cell zone of the rotor block |
+| `rotor_patch` | empty | the rotor block's interface patch |
+| `stator_patch` | empty | the stator block's interface patch |
+| `origin` | `[]` (the origin) | a point `[x, y, z]` of the cylinder's axis, in m |
+| `axis` | `[]` | the cylinder's axis `[x, y, z]`, any length but zero (required) |
+
+The two blocks must share no node: blocks that do (a conformal interface) are refused at `mesh.interfaces.<name>` with the
+number of shared nodes and the place of the first. Each block keeps the mesh's order of its cells, faces, points and
+patches; the rotor cells come first in the joined mesh, and the cell zones are kept. A joined interface whose faces are
+more than 70 degrees non-orthogonal is refused before the run with the message of ADR 0112. A zone, patch or periodic
+patch that does not fit is refused at its key. The generator's two blocks written to one file, with a zone `rotor` and the
+interface patches `rotor_side` (the rotor's outer wall) and `stator_side` (the stator's inner wall), are joined by an entry
+with `rotor_zone = "rotor"`, `rotor_patch = "rotor_side"`, `stator_patch = "stator_side"`, `axis = [0.0, 0.0, 1.0]` into the
+generator's mesh. Sector pairs and sliding (F-1031) are not covered.
+
 ### Solution-adaptive steady runs (`[mesh.adapt]`, F-342, ADR 0262)
 
 The optional table `[mesh.adapt]` runs the adaptive loop of `rcfd_fv::adaptive` (ADR 0242, criteria of ADR 0247): a
