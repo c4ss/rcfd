@@ -232,3 +232,138 @@ the maintainer expected. Bytes read: about 120000.)
 - The opt-ins of ADR 0943 (O1, O2) on the large set, the solid cases, and runs at the head of the later follow-ups: each
   later claim measures them against this base.
 - Timing at the head of this work: its library is main's, not a base the acceptance names; its digests are recorded (R1).
+
+## Addendum 1: results (2026-12-16)
+
+Model: Claude Opus 5.5 (`claude-opus-5-5`). Rules: `docs/process/agent-rules.md`, version 6. Commits: 44171ea9a (this
+registration, alone), ae883f4e1 (`<H>`: the example, the three case files, the test and its mutation patch), and the
+commit of this addendum and the proposal file. No amendment was written: R1 found no refused set-up.
+
+### The runs
+
+- R0: the example built without warnings at `<B37>` and `<B43>` (`git archive` copies with the files of ae883f4e1), and
+  at the head; each `list` prints `l1 l2 l3`.
+- R1 (the head, once per thread count, times not used): every case built and ran.
+- R2: below.
+- R3: on the lead's word to start, 15:07:14 to 15:28:53, the six driver runs in the registered order, each once, all
+  exiting 0. The machine was not quiet, and the lead said so: one other agent's single-threaded test
+  (`coupled_steady_f1130`, pid 14420, about one core of 16) and the maintainer's own programs were running; no `rustc`.
+  Processor load (`LoadPercentage`) before: 33, 38, 25, 20 %, with one `cargo` process of the other agent; during the
+  16-thread part (15:21:33, this run's own threads included): 88, 69, 83, 46 %; after (15:28:58): 28, 30, 37, 22 %. A
+  sample every 30 s through R3 read 8 % to 100 % (median about 48 %). The times below are measurements on this shared
+  machine, not on a quiet one.
+
+### The digests (K2, X1 to X3)
+
+One digest per case at every build and thread count. Each of the five runs of every R3 cell gave the same value:
+
+| Case | Digest at `<B37>`, `<B43>` and the head, at 1, 4 and 16 threads |
+|---|---|
+| L1 | `55395195cb5a7303` |
+| L2 | `007cc333ed9869d3` |
+| L3 | `7d5336325385940c` |
+
+### The times (K3)
+
+Median of five [minimum, maximum], seconds. `run_s` is the run inside the process; CPU is the process's user plus kernel
+time; set-up is the median of `setup_s` (parse and build).
+
+| Case | Build | Threads | run s | CPU s | set-up s |
+|---|---|---|---|---|---|
+| L1 | 37bf9f69 | 1 | 16.984 [16.895, 17.204] | 18.359 [18.312, 18.641] | 1.251 |
+| L1 | 37bf9f69 | 4 | 15.566 [15.201, 15.701] | 21.016 [19.594, 22.062] | 1.294 |
+| L1 | 37bf9f69 | 16 | 15.583 [15.393, 15.712] | 37.422 [35.750, 42.906] | 1.237 |
+| L1 | 635a1bd1 | 1 | 15.323 [15.073, 15.427] | 16.453 [16.203, 16.594] | 1.238 |
+| L1 | 635a1bd1 | 4 | 14.511 [14.436, 14.955] | 19.625 [19.188, 20.672] | 1.206 |
+| L1 | 635a1bd1 | 16 | 15.682 [15.082, 21.360] | 38.578 [35.609, 43.094] | 1.286 |
+| L2 | 37bf9f69 | 1 | 11.821 [11.721, 12.195] | 13.359 [13.234, 13.656] | 1.530 |
+| L2 | 37bf9f69 | 4 | 9.731 [9.461, 10.963] | 14.891 [14.109, 16.578] | 1.556 |
+| L2 | 37bf9f69 | 16 | 9.612 [9.516, 9.803] | 23.828 [23.641, 25.281] | 1.478 |
+| L2 | 635a1bd1 | 1 | 9.642 [9.441, 10.278] | 11.141 [10.891, 11.891] | 1.510 |
+| L2 | 635a1bd1 | 4 | 8.291 [8.130, 8.402] | 13.031 [12.531, 13.688] | 1.502 |
+| L2 | 635a1bd1 | 16 | 8.967 [8.450, 17.699] | 24.328 [22.828, 28.688] | 1.622 |
+| L3 | 37bf9f69 | 1 | 9.072 [9.067, 9.203] | 14.953 [14.844, 15.078] | 5.848 |
+| L3 | 37bf9f69 | 4 | 8.000 [7.746, 8.144] | 16.109 [15.422, 16.281] | 6.090 |
+| L3 | 37bf9f69 | 16 | 7.712 [7.614, 7.831] | 21.781 [20.250, 23.016] | 5.551 |
+| L3 | 635a1bd1 | 1 | 7.971 [7.921, 8.446] | 13.578 [13.391, 14.266] | 5.589 |
+| L3 | 635a1bd1 | 4 | 7.112 [7.075, 7.586] | 14.906 [14.641, 16.406] | 5.677 |
+| L3 | 635a1bd1 | 16 | 7.149 [6.973, 11.103] | 20.703 [18.781, 29.547] | 6.001 |
+
+Derived quantities (registered as recorded, not checked):
+
+- 635a1bd1 over 37bf9f69, median `run_s` at 1, 4 and 16 threads: L1 0.902, 0.932, 1.006; L2 0.816, 0.852, 0.933; L3
+  0.879, 0.889, 0.927. The 1-thread CPU ratios are 0.896, 0.834 and 0.908. ADR 0943's gain on the small cases (0.53 to
+  0.86 in 1-thread CPU) shrinks on these meshes, as its profile led one to expect: the pool overhead it removed is a
+  small share here.
+- Parallel speed-up, median `run_s` at 1 thread over that at 4 and 16 threads: at 37bf9f69, L1 1.09x and 1.09x, L2 1.21x
+  and 1.23x, L3 1.13x and 1.18x; at 635a1bd1, L1 1.06x and 0.98x, L2 1.16x and 1.08x, L3 1.12x and 1.12x. On meshes of
+  160 000 to 1 000 000 cells, 16 threads give at most 1.23x over one. This is the item's headline. It was not
+  profiled here. The code read for ADR 0943 holds one reading, not a diagnosis: the hot kernels of these paths (the
+  serial scatter of `LduMatrix::matvec`, the `Ic0` and `Ilu0` triangular sweeps) are serial, and the parallel vector
+  kernels do little work by comparison. The 16-thread CPU time is about twice the 1-thread one, which is the spin of
+  idle workers.
+- The estimates of the registration were high. L1 took 17 s against 29 s, L2 12 s against 31 s, and L3 9 s of run plus
+  6 s of set-up against 52 s. The cost per cell and iteration is below the scaling from C2 and C8, so the step counts
+  are smaller than the machine allows.
+
+### Checks
+
+| Id | Measured | Limit | Met |
+|---|---|---|---|
+| K1 | T1 passes (R2: 3 passed, 0 failed); cells 160000, 196608, 1000000; steps 15, 16, 3 | pass | yes |
+| K2 | 27 of 27 cells recorded (18 from R3, 9 from R1), one digest per cell | 27, one each | yes |
+| K3 | 18 of 18 cells with 5 runs, 0 errors | 18 with 5 | yes |
+| K4 | longest single run: process wall 23.37 s (L1, 635a1bd1, 16 threads) | `<= 120 s` | yes |
+| K5 | T2 passes | equal | yes |
+| N1 | T3 passes (both digests differ) | differ | yes |
+| D1 | `baseline_hashes`: 3 passed, 0 failed, 1 ignored (an ignore already on main); its diff against 2b3dff120 empty | pass; empty | yes |
+| D2 | `git diff --name-status 2b3dff120 HEAD`: 8 lines, each `A` and in the owned list (shown in the conversation at the final commit) | 0; 0 | yes |
+| D3 | `case_hashes_w48u`: 1 passed. `w48v_case_hashes`: exit 0 with 0 run, 1 ignored | pass | yes, with the deviation below |
+| X1 | 0 differing (9 case-build pairs) | 0 | yes |
+| X2 | 0 differing of 9 | 0 | yes |
+| X3 | 0 differing of 9 | 0 | yes |
+| MU0 | the unmutated copy passes (3 passed) | pass | yes |
+| MU1 | caught by T2 (`digest_is_fnv1a_of_fields_flux_and_steps` failed) | caught | yes |
+| MU2 | caught by T1 | caught | yes |
+| MU3 | caught by T1 | caught | yes |
+| MU4 | caught by T2 | caught | yes |
+
+R2, besides the rows: `cargo test -p rcfd-api --release --lib` 161 passed, 0 failed, 5 ignored; `cargo clippy -p rcfd-api
+--all-targets -- -D warnings` passes. The committed patch applies (`git apply --check`). The results of docs_site,
+`roadmap_proposals.py check` and `process_report.py --check` are run on this commit and given in the report.
+
+### Deviations
+
+- `cargo fmt -p rcfd-api --check` did not run: Windows refused its command line (os error 206), as in ADR 0943.
+  `python scripts/fmt_check.py rcfd-api`, the repository's batched form of the same check, passes on 343 files.
+- D3 named `w48v_case_hashes`, whose only test is an ignored print tool of ADR 0156 with no assertion: its command passes
+  and checks nothing. D3 rests on `case_hashes_w48u` alone. The choice was the registration's error; it was not rerun
+  with `--ignored`, which would print hashes and compare nothing.
+- R3 ran on a machine under load (above), on the lead's word.
+- The `docs_site` run made before the registration's commit (the brief asks for its links to be checked) is an extra
+  run, not a registered one.
+
+### Size
+
+Size (actual): done; 0; 6; 0; 130000
+
+(Six heavy runs: the builds of `<B37>`, `<B43>`, the head and the mutation copy, R1 and R3.)
+
+### Decision
+
+**done** by the registered rule. K1 to K5, N1 and D1 to D3 are met in their registered runs, with no amendment, and MU1
+to MU4 are caught. The set is three cases of 160 000, 196 608 and 1 000 000 cells. Its digests are recorded at
+37bf9f69, at 635a1bd1 and at the head, and they agree across all three and across 1, 4 and 16 threads. Its times at 1,
+4 and 16 threads are recorded at both bases. Measured on this set, 16 threads give at most 1.23x over one thread.
+
+### Open questions for the maintainer
+
+None of scope. The follow-up below is a proposal for the lead.
+
+### For the lead: roadmap entries
+
+> Status: done.
+
+> Note: ADR 1096, 2026-12-16, done: three cases of 160k, 197k and 1M cells (`large_mesh_bench`, `bench/large/`) with digests equal at 37bf9f69, 635a1bd1 and the head at 1, 4 and 16 threads, and five-run times at both bases; 16 threads give at most 1.23x over one thread on them.
+
+> Follow-up: title "Parallel scaling of the default pressure and momentum kernels on the large-mesh set"; deps ["F-1129"]; acceptance "L1 to L3 of ADR 1096 at 16 threads with a median run time at most 0.5 of the same commit's 1-thread median, digests unchanged or the change an opt-in; further limits handed to its registration".
