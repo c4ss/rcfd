@@ -187,3 +187,24 @@ Written before any code of this work is committed and before any check ran. B1 s
 that word (`boundaries.<patch>.pressure`, `solver.pressure_rel_tol`). The check meant is that the table is not in the text:
 B1's text part is read as "RT0's `to_toml` holds neither `conservative_non_orth_flux` nor `turning_walls`" (the two keys of
 the table, which no other key of the schema contains). The other parts of B1, its limit and every other row are unchanged.
+
+## Amendment 2: E1's set-up reads the refusal where it is made (2026-12-16)
+
+Written after the registered local run (run 1, at 06a2e2272) and before any corrected run. That run missed E1: the test
+`e_refusals_are_located` failed. Its first three cases were refused and located as registered (`turning_walls =
+["nope"]`, `["inner"]`, `outer` fixed: each `mesh.sliding.pressure.turning_walls: turning wall ...`), but the fourth, the
+table on `annulus_3d_sector_cylindrical_interface`, is refused by the static checks when the case is parsed
+(`Case::parse_toml` returned `[Diagnostic { path: "mesh.sliding.pressure", line: Some(17), message:
+"[mesh.sliding.pressure] is for mesh.generator = \"annulus_3d_cylindrical_interface\" only (ADR 1154); remove the table"
+}]`), and the test's helper panics on a parse error instead of reading it. The row said "`Simulation::new` (or the static
+checks)"; the test read only the first. A defective set-up, not the code: the refusal is made and located.
+
+By rule 2 the test stays as the ignored record `e_refusals_are_located_known_miss` with its limit, and a corrected test
+is registered here, run once:
+
+| Id | Clause | Check | Limit | Source | Kind |
+| --- | --- | --- | --- | --- | --- |
+| E1c | c1 | `e_refusals_are_located_where_made`: the four cases of E1; for each, the diagnostics of `Case::parse_toml` if it refuses, else of `Simulation::new`: `Err`, a message or path naming `mesh.sliding.pressure` | as stated | ADR 0637 E1 | code verification |
+
+E1c takes E1's place in the decision rule; the decision by the rule as first registered is reported too (E1 missed, so
+partial by that letter). Every other row is unchanged.
