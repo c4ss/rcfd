@@ -108,7 +108,7 @@ become 15: `case`, `run`, `field` (`run`), `field` (`case`), `mesh` (`mesh`), `m
   "`mesh_picture` {`mesh`: an entry of `list_meshes` that reads as a mesh}; `export_view` refuses both (1003 at" /
   "`panels[i].kind`)." become
   "`mesh_picture` {`mesh`: an entry of `list_meshes` that reads as a mesh}; the page `export_view` writes draws both" /
-  "([ADR 1070](adr/1070-f1006-registration-adr-1040-on-the-current-base.md), F-1006)."
+  "(`[ADR 1070](adr/1070-f1006-registration-adr-1040-on-the-current-base.md)`, F-1006)."
 - F-1009 (a2): after the line "(the panels chosen for the category of the run's case); `run` and `panels` together are
   refused at `panels`." four lines are inserted:
 
@@ -178,7 +178,7 @@ It checks the keys in full (the edited tests check a form's first key only) and 
   "`plot` {`case`: a `.toml` or `.json` file under `cases/`, in place of `run`}" and
   "`field` {`case`, `field`: a field the case stores, in place of `run`, with no `snapshot`}".
 - `c3_section_says_the_page_draws_the_pictures`: the flat section contains "the page `export_view` writes draws both
-  ([ADR 1070](adr/1070-f1006-registration-adr-1040-on-the-current-base.md), F-1006)." and not "`export_view` refuses
+  (`[ADR 1070](adr/1070-f1006-registration-adr-1040-on-the-current-base.md)`, F-1006)." and not "`export_view` refuses
   both".
 - `c4_quiet_spec_comments_say_the_page_draws_them`: in `quiet-f995.spec.ts`, "ADR 1070" 3 times, "shown in the Studio
   only" 0 times (3 at the base), "export_view refuses them" 0 times (1 at the base).
