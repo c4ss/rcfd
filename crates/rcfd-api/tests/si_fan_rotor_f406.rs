@@ -254,7 +254,10 @@ fn campbell_blade_from_file() {
     let lib = lib_blade();
     let rest = modal_analysis(&lib, &modal_options(4)).unwrap();
     let differ = (0..4)
-        .filter(|&t| table.tracks.get(t).and_then(|tr| tr.frequencies[0]).map(f64::to_bits) != Some(rest.frequencies[t].to_bits()))
+        .filter(|&t| {
+            table.tracks.get(t).and_then(|tr| tr.frequencies[0]).map(f64::to_bits)
+                != Some(rest.frequencies[t].to_bits())
+        })
         .count();
     ck.holds(
         "CB3 frequencies at rest against the library modal analysis (bits)",
@@ -294,7 +297,9 @@ fn campbell_blade_from_file() {
         let f = match part.modes(wc).unwrap() {
             SpeedModes::Modes(r) => {
                 let i = (0..r.modes.len())
-                    .max_by(|&a, &b| mac(part.mass(), &prev, &r.modes[a]).total_cmp(&mac(part.mass(), &prev, &r.modes[b])))
+                    .max_by(|&a, &b| {
+                        mac(part.mass(), &prev, &r.modes[a]).total_cmp(&mac(part.mass(), &prev, &r.modes[b]))
+                    })
                     .unwrap();
                 r.frequencies[i]
             }
@@ -312,8 +317,12 @@ fn campbell_blade_from_file() {
     let (t2, _, _) = run_case("blade_m2", M2, &sp[16..]);
     let f1 = first_frequency(&table, 16);
     let f2 = first_frequency(&t2, 0);
-    let e1 = computer_fan_blade_tet10(&ComputerFan::default(), 0, M1).unwrap().n_elements();
-    let e2 = computer_fan_blade_tet10(&ComputerFan::default(), 0, M2).unwrap().n_elements();
+    let e1 = computer_fan_blade_tet10(&ComputerFan::default(), 0, M1)
+        .unwrap()
+        .n_elements();
+    let e2 = computer_fan_blade_tet10(&ComputerFan::default(), 0, M2)
+        .unwrap()
+        .n_elements();
     println!("CB7 record: first frequency at 4000 rpm M1 {f1:.6} Hz ({e1} elements), M2 {f2:.6} Hz ({e2} elements)");
     ck.below("CB7 |f(M2)/f(M1) - 1| at 4000 rpm", (f2 / f1 - 1.0).abs(), 5e-2);
     ck.at_least("CB7 elements M2 / M1", e2 as f64 / e1 as f64, 2.0);
@@ -377,7 +386,13 @@ fn bladed_model(mesh: SolidMesh, cyclic: bool) -> (SolidModel, usize) {
         m.add_constraint(Constraint::cyclic("hub.ymin", "hub.ymax", AXIS, [0.0; 3], SECTORS))
             .unwrap();
     }
-    let rep = add_tie(&mut m, "blade.hub", "hub.xmax", &TieOptions::new(TieMethod::NodeToSurface)).unwrap();
+    let rep = add_tie(
+        &mut m,
+        "blade.hub",
+        "hub.xmax",
+        &TieOptions::new(TieMethod::NodeToSurface),
+    )
+    .unwrap();
     (m, rep.projections.len())
 }
 
@@ -387,10 +402,17 @@ fn bladed_hub_sector_against_full_rotor() {
     let cf = ComputerFan::default();
     let blade = computer_fan_blade_tet10(&cf, 0, M1).unwrap();
     let root: Vec<usize> = blade.surface_set_nodes("hub").unwrap();
-    let th: Vec<f64> = root.iter().map(|&n| blade.nodes()[n][1].atan2(blade.nodes()[n][0])).collect();
+    let th: Vec<f64> = root
+        .iter()
+        .map(|&n| blade.nodes()[n][1].atan2(blade.nodes()[n][0]))
+        .collect();
     let z: Vec<f64> = root.iter().map(|&n| blade.nodes()[n][2]).collect();
-    let (t_lo, t_hi) = th.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), &x| (a.min(x), b.max(x)));
-    let (z_lo, z_hi) = z.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), &x| (a.min(x), b.max(x)));
+    let (t_lo, t_hi) = th
+        .iter()
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), &x| (a.min(x), b.max(x)));
+    let (z_lo, z_hi) = z
+        .iter()
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), &x| (a.min(x), b.max(x)));
     let theta_c = 0.5 * (t_lo + t_hi);
     let a = PI / SECTORS as f64;
     let hub = hub_sector(&cf, theta_c);
@@ -442,9 +464,17 @@ fn bladed_hub_sector_against_full_rotor() {
     ck.holds(
         "HB1 the same count below the cut-off",
         fm.frequencies[n] >= cut,
-        &format!("full frequency {} is {:.6} Hz, cut-off {cut:.6} Hz", n + 1, fm.frequencies[n]),
+        &format!(
+            "full frequency {} is {:.6} Hz, cut-off {cut:.6} Hz",
+            n + 1,
+            fm.frequencies[n]
+        ),
     );
-    ck.at_most("HB1 sector against full rotor, largest relative difference", worst, 1e-6);
+    ck.at_most(
+        "HB1 sector against full rotor, largest relative difference",
+        worst,
+        1e-6,
+    );
     ck.at_least(
         "NC2 first frequency k = 1 against k = 0",
         (harmonics[1].frequencies[0] / harmonics[0].frequencies[0] - 1.0).abs(),
@@ -467,7 +497,11 @@ fn tip_weights(model: &SolidModel) -> Vec<(usize, f64)> {
             [0, 1, 2].map(|c| x(1)[c] - x(0)[c]),
             [0, 1, 2].map(|c| x(2)[c] - x(0)[c]),
         );
-        let c = [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]];
+        let c = [
+            p[1] * q[2] - p[2] * q[1],
+            p[2] * q[0] - p[0] * q[2],
+            p[0] * q[1] - p[1] * q[0],
+        ];
         let af = 0.5 * (c[0] * c[0] + c[1] * c[1] + c[2] * c[2]).sqrt();
         area += af;
         for &m in &n[3..6] {
@@ -594,7 +628,11 @@ fn blade_passing_resonance() {
             r.omega_c,
             w / (2.0 * PI)
         );
-        ck.at_most("BP1 tip at resonance against the modal estimate", (at / est - 1.0).abs(), 1e-2);
+        ck.at_most(
+            "BP1 tip at resonance against the modal estimate",
+            (at / est - 1.0).abs(),
+            1e-2,
+        );
         let at2 = r.tip(w, 2.0 * ZETA);
         ck.at_least(
             "NC3 the response with zeta = 0.02 against the estimate with 0.01",
@@ -614,7 +652,11 @@ fn blade_passing_tenth_frequency() {
         let zero = vec![0.0; r.x0.len()];
         let st = tip_amplitude(&r.model, &r.weights, &r.x0, &zero);
         println!("BP2 record: tip at omega_1 / 10 {at:.6e} m, static {st:.6e} m");
-        ck.at_most("BP2 tip at one tenth of the frequency against the static tip", (at / st - 1.0).abs(), 1e-2);
+        ck.at_most(
+            "BP2 tip at one tenth of the frequency against the static tip",
+            (at / st - 1.0).abs(),
+            1e-2,
+        );
     }
     ck.finish();
 }
@@ -622,13 +664,19 @@ fn blade_passing_tenth_frequency() {
 #[test]
 fn doc_page_states_scope() {
     let mut ck = Checks::new();
-    let page = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/structural-solver.md")).unwrap();
+    let page =
+        std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/structural-solver.md")).unwrap();
     let section = page
         .split("## Fan rotor demonstration (F-406, ADR 1118)")
         .nth(1)
         .map(|s| s.split("\n## ").next().unwrap_or(""))
         .unwrap_or("");
-    let words = ["Coriolis", "neglected", "assumed", "not validated against a measured blade"];
+    let words = [
+        "Coriolis",
+        "neglected",
+        "assumed",
+        "not validated against a measured blade",
+    ];
     let missing: Vec<&str> = words.iter().copied().filter(|w| !section.contains(w)).collect();
     ck.holds(
         "DOC1 the page's section states the scope",

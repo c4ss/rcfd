@@ -148,8 +148,8 @@ puts seven of them on a hub. Scope:
   struts). The response is a mode superposition on the rotating stiffness.
 
 Limits: the Coriolis term is neglected; the damping (a ratio of 0.01 for every mode) is assumed, not measured; the
-material is nominal; the pressure harmonic is a unit pattern, not a computed wake. Nothing is validated against a measured
-blade; these are consistency checks of the solver on a fan-like geometry.
+material is nominal; the pressure harmonic is a unit pattern, not a computed wake.
+The results are not validated against a measured blade; they are consistency checks of the solver on a fan-like geometry.
 
 ## What the solver does today
 
