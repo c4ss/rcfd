@@ -331,3 +331,21 @@ Checks, each once, after the edit:
 | V2 | the diff of `docs/studio-coverage.md` | only the counts that follow from V1 |
 | V3 | the inventory the binaries of this branch report now, written again to a scratch copy, against the committed file | equal |
 | V4 | `i_inventory_rows_of_mesh_sliding` (release) | passes (no key without a row now) |
+
+## Addendum 3: results of amendment 3 (2026-12-16)
+
+Amendment 3 is committed alone at 1e755f540. The release binaries `rcfd`, `rcfd-runner` and `rcfd-mcp` of 1e755f540 were
+built in the target folder `E:/projects/cfd/w49i-work/target-f1199`, and `npm run capabilities` (with `RCFD_BIN` that
+`rcfd.exe`) wrote
+`{"service_method":69,"mcp_tool":82,"cli_command":55,"cli_option":224,"case_key":963,"monitor_format_key":6,"total":1399}`.
+The golden files are committed alone at ec8b3c9fe. Each check ran once.
+
+| Id | Measured | Met |
+| --- | --- | --- |
+| V1 | `case_key` 961 to 963, `total` 1397 to 1399, and the two rows added (`conservative_non_orth_flux` `boolean`, `turning_walls` `array`); nothing removed or changed | met |
+| V2 | `docs/studio-coverage.md`: the case-key count, the total, the section heading and `mesh` (115 to 117), nothing else | met |
+| V3 | `npm run capabilities` run again at ec8b3c9fe rewrote both files in place (not to a scratch copy, a deviation of form); `git status --short` was empty afterwards, so the live inventory equals the committed one | met |
+| V4 | `i_inventory_rows_of_mesh_sliding` (release): no row missing from the schema, no key without a row | met |
+
+Not run: `tests/unit/capabilities.spec.ts` (Playwright; not registered), and no hosted gate (the lead's instruction). The
+decision of addendum 2 (partial by the rule, Q2) and the proposal file are unchanged.
