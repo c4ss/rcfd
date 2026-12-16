@@ -129,3 +129,58 @@ number (rule 2).
 - A page read at run time by a `src/` source: ADR 1072's readers still give that crate's `--lib`; no integration tests of
   dependents run for it (the narrowing the item asks for).
 - `docs/process/lead-process.md` and `docs/test-process.md` 7.4 are not changed (not files of this brief).
+
+## Addendum 1: results (2026-12-16)
+
+Written after the runs; nothing above is changed. Written by Claude Opus 5.5 (`claude-opus-5-5`). Commits: 521cc6741 (this
+registration, alone), dca62b459 (the code C: `scripts/push_main.py` and `scripts/test_push_main_built_group.py`), a27746a71
+(the committed mutation M1), then this addendum with the proposal. Each check was run once, in the registered order, with
+the scratch `TMP` and `TEMP`; no cargo build was made (`cargo metadata --no-deps` only, for the index). Scratch scripts and
+logs in S: `index.py`, `meta.json`, `idx.json` (19 crates, 8744 tests), `ledger_B.tsv`, `r1_u1.py`, `r1_u1.log`,
+`mutate.py`, `mutate.log`, `links.py`.
+
+### Checks
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| T1 | `test_b1` passes | passed (one run of the new file at dca62b459: 2 tests, OK) | yes |
+| T2 | `test_b2` passes | passed | yes |
+| R1 | `built_crates` `["rcfd-api"]`, `built` holds `ui_cli_adr0730`, plan equals B's | `["rcfd-api"]`; 444 commands in `built`, `ui_cli_adr0730` among them; the plan equals B's in every key | yes |
+| U1 | 40 of 40; 36 of the first kind | 40 of 40: 36 change neither page and equal A's plan in every key (8 of them had a built group at B: 7 for `rcfd-api`, 1 for `rcfd-post`, pages only quoted); 4 change `docs/case-schema.md`, each with `built_crates` `["rcfd-api"]` (439 to 453 commands) and equal to B's plan in every key | yes |
+| L1 | three files pass, unedited | `test_push_main.py` 91 tests OK; `test_push_main_docs.py` 11 OK; `test_push_main_src_docs.py` 7 OK | yes |
+| L2 | eight patches apply | `git apply --check` exit 0 for each of the eight | yes |
+
+L3, L4 and P run on this addendum's commit; their output is in the report to the lead.
+
+### Mutations
+
+Each run once on a fresh `git archive` copy of dca62b459's `scripts/` (`mutate.py`, the replaced text found once):
+
+| Id | Caught by |
+|---|---|
+| M1 (committed) | `test_b2` |
+| M2 | `test_b2` |
+| M3 | `test_b1` |
+| M4 | `test_b2` |
+| M5 | `test_b1` |
+
+Deviations: none. Not run: a full gate on GitHub (registered as not needed, the brief's reason); `docs_site` (L4's link
+check stands for it, as registered); `cargo fmt`, `clippy`, `--lib` and `baseline_hashes` (no Rust source touched). No
+golden, `baseline_hashes.rs`, existing test, existing patch, ledger or `docs/roadmap.json` changed.
+
+Actual size: done; 0; 0; 0; 110000.
+
+Decision by the registered rule: **done**: T1, T2, R1 and U1 met in their registered run with no amendment, L1 and L2
+pass (L3, L4 and P at the head, in the report), the defaults unchanged, M1 to M5 caught.
+
+### Open questions for the maintainer
+
+None.
+
+### For the lead: roadmap entries
+
+> Status: done.
+
+> Note: ADR 1149, 2026-12-16, done: push_main's built group (ADR 1101) is now formed only for a changed docs page that a src/ source builds in by include_str! or include_bytes! of one literal resolved against its folder; c79385d6d still plans rcfd-cli's ui_cli_adr0730 (444 built commands, plan as at the base), 36 of the 40 merges of ADR 1101's U1 that change neither built-in page plan exactly as before ADR 1101 (8 of them lose a built group), 2 new and 109 existing script tests pass, 5 of 5 mutations caught.
+
+The same entries are `docs/roadmap/proposals/1149-F-1184.json`.
