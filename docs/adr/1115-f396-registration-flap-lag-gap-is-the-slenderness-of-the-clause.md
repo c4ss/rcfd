@@ -230,3 +230,12 @@ scope of an acceptance, so none is taken on the standing instruction.)
    (b) keep it literal, missed by physics. Recommendation: (a), ADR 0403's own recommendation of its question 2.
 
 With (a) to both, F-396's acceptance is met by tests that exist and F-396 can be closed as done by the lead.
+
+## Amendment 1 (2026-12-16): the registered gate run with eight shards
+
+Written and committed before the registered run and before the code commit. The lead's message of 2026-12-16, on the
+maintainer's instruction of that day ("use more shards to speed up the gates"): the one registered gate run is dispatched
+with `-f shards=8` in place of the brief's `-f shards=4`, that is `gh workflow run gate.yml --ref
+gate/f396-rotating-modes-gap -f os=windows-latest -f shards=8`. Nothing else changes: the same rows, limits, rule of row RUN
+(the base run 49646095945 at c7260ba40, four shards, stays the base; failed tests are compared by name, which the shard
+count does not change) and decision rule.
