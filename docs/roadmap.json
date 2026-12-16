@@ -12649,8 +12649,9 @@
     "deps": [
       "F-1189"
     ],
-    "status": "todo",
-    "acceptance": "Every limit not stated here is registered in the ADR before the run. Each shard's recorded test times are scaled by its job's build time (or another measure of the machine's speed the registration derives) before the next run's split; for the records of runs 49646095945 and 49802544622, the plan for equal machines has its longest shard within 1 % of the even share, against 4.9 % for the raw record of 49646095945; the files gate_test.py, gate.yml and the readers of times.tsv keep their tests passing unchanged."
+    "status": "done",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. Each shard's recorded test times are scaled by its job's build time (or another measure of the machine's speed the registration derives) before the next run's split; for the records of runs 49646095945 and 49802544622, the plan for equal machines has its longest shard within 1 % of the even share, against 4.9 % for the raw record of 49646095945; the files gate_test.py, gate.yml and the readers of times.tsv keep their tests passing unchanged.",
+    "note": "ADR 1156, 2026-12-16, done: gate_test.py --order-dir scales each shard's recorded times by its build time over the run's longest build (progress.log) before the split, and gate.yml's sharded test step passes the downloaded artifacts as that folder; the plan for equal machines is 1.0000 of the even share for the records of runs 49646095945 and 49802544622 (1.0487 and 1.0368 raw); existing script tests unchanged and passing."
   },
   {
     "id": "F-1202",
