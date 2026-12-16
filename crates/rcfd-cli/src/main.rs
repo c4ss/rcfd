@@ -875,7 +875,7 @@ fn read_mesh(path: &str, args: &[String]) -> Result<Mesh, String> {
         rcfd_api::sim::build_mesh(&case).map_err(|d| d.iter().map(ToString::to_string).collect::<Vec<_>>().join("; "))
     } else {
         Err(format!(
-            "cannot tell the mesh format of '{path}' (expected .msh/.cas, .toml/.json case, or an OpenFOAM directory)"
+            "cannot tell the mesh format of '{path}' (expected .msh/.cas, .exo/.e, .toml/.json case, or an OpenFOAM directory)"
         ))
     }
 }
