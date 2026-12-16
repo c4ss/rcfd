@@ -49,9 +49,12 @@ jobs:
   # Finds the last successful Windows gate on main (read-only API calls) and skips a scheduled run when it tested the same SHA.
   # Any failure of the query runs the gate (fail open). For a sharded run (ADR 0653 Amendment 3) it also names the one earlier
   # run whose test times every shard splits by; none found means every shard splits by count.
+  # A sharded Windows run also builds the test binaries here, once for every shard (F-1190, ADR 1140): in this job, not a
+  # job of its own, as scripts/test_gate_shards.py pins the list of jobs. A failed build or upload leaves `built` false and
+  # each shard builds as before.
   decide:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    runs-on: ${{ inputs.os || 'windows-latest' }}
+    timeout-minutes: 90
     permissions:
       actions: read
       contents: read
@@ -61,7 +64,11 @@ jobs:
       n: ${{ steps.d.outputs.n }}
       shards: ${{ steps.d.outputs.shards }}
       order_run: ${{ steps.d.outputs.order_run }}
+      built: ${{ steps.build.outcome == 'success' && steps.up.outcome == 'success' }}
     steps:
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.x"
       - id: d
         shell: bash
         env:
@@ -105,8 +112,36 @@ jobs:
           fi
           echo "shards: $n; test times from run: ${order_run:-none}"
           echo "n=$n" >> "$GITHUB_OUTPUT"
-          echo "shards=$(python3 -c 'import sys; print(list(range(1, int(sys.argv[1]) + 1)))' "$n")" >> "$GITHUB_OUTPUT"
+          echo "shards=$(python -c 'import sys; print(list(range(1, int(sys.argv[1]) + 1)))' "$n")" >> "$GITHUB_OUTPUT"
           echo "order_run=$order_run" >> "$GITHUB_OUTPUT"
+      # shortcut: Windows only (Linux executables lose their executable bit in an artifact); a Linux shard builds itself.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.d.outputs.run == 'true' && steps.d.outputs.n != '1' && (inputs.os || 'windows-latest') == 'windows-latest'
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        if: steps.d.outputs.run == 'true' && steps.d.outputs.n != '1' && (inputs.os || 'windows-latest') == 'windows-latest'
+        with:
+          toolchain: ${{ env.RUST_GATE_TOOLCHAIN }}
+      - name: build the test binaries once for every shard (scripts/gate_test.py --save-build)
+        id: build
+        if: steps.d.outputs.run == 'true' && steps.d.outputs.n != '1' && (inputs.os || 'windows-latest') == 'windows-latest'
+        continue-on-error: true
+        timeout-minutes: 75
+        shell: bash
+        run: python scripts/gate_test.py --save-build target/release/gate-binaries.json
+      - name: upload the test binaries
+        id: up
+        if: steps.build.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 30
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gate-binaries-${{ inputs.os || 'windows-latest' }}-${{ github.sha }}
+          path: |
+            target/release/gate-binaries.json
+            target/release/*.exe
+            target/release/deps/*.exe
+          if-no-files-found: error
+          retention-days: 1
 
   gate:
     needs: decide
@@ -144,7 +179,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.x"
-      # No build cache: the gate starts from an empty target folder.
+      # No build cache: the gate starts from an empty target folder (a sharded Windows run builds once, in `decide`).
       - name: fmt
         # Per package: `cargo fmt --all` hands every target's root file to one rustfmt process, whose command line is above
         # the Windows limit of 32767 characters (os error 206, ADR 0653). The members are the same set `--all` formats.
@@ -180,8 +215,18 @@ jobs:
         timeout-minutes: 290
         env:
           GH_TOKEN: ${{ github.token }}
+          BUILT: ${{ needs.decide.outputs.built }}
         run: |
           mkdir -p gate-out
+          # The test binaries `decide` built for every shard (F-1190, ADR 1140), at the paths of this checkout; without
+          # them gate_test builds as before.
+          bins=()
+          t=$(date +%s)
+          if [ "$BUILT" = "true" ] && gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n "gate-binaries-$GATE_OS-$GITHUB_SHA" -D target/release; then
+            mkdir -p target/tmp
+            echo "gate: test binaries downloaded in $(( $(date +%s) - t )) s"
+            if [ -f target/release/gate-binaries.json ]; then bins=(--binaries target/release/gate-binaries.json); fi
+          fi
           # A sharded run: this shard's part of the split, dealt by the times of the run `decide` named. Every test keeps
           # the 3600 s limit it has without an order file, except the tests of scripts/gate_limits.tsv, which have the
           # limit of their row in a run of one job and in a shard alike (ADR 0740).
@@ -198,7 +243,7 @@ jobs:
           # progress.log and to this step's live log, so a run can be followed while it goes; stdout stays in test.log.
           export PYTHONUNBUFFERED=1
           set -o pipefail
-          { python scripts/gate_test.py --limits scripts/gate_limits.tsv --tsv gate-out/times.tsv --heartbeat 300 "${args[@]}" > gate-out/test.log; } 2>&1 | tee gate-out/progress.log
+          { python scripts/gate_test.py --limits scripts/gate_limits.tsv --tsv gate-out/times.tsv --heartbeat 300 "${bins[@]}" "${args[@]}" > gate-out/test.log; } 2>&1 | tee gate-out/progress.log
       - name: tests with the test-hooks feature (scripts/gate_test.py, ADR 0681)
         id: hooks
         # The feature-gated controls of the edit lock (ADR 0676, crates/rcfd-project/tests/edit_lock_f755.rs), built in this
