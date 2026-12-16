@@ -1,0 +1,19 @@
+{
+  "form": 1,
+  "adr": "1134",
+  "item": "F-1186",
+  "base": "3fd054ea0c9e701f9f96ef1d109206b975c76546",
+  "status": "partial",
+  "note": "ADR 1134, 2026-12-16, partial: gate_test.py --only-file and gate.yml's dispatch inputs only and select_base run a selected set of test binaries (crate/binary or crate/target, separated by spaces, commas or newlines; a selector fault selects everything); a selected run is titled and named as selected, carries selected.txt, moves no last green, feeds no shard times and opens no issue, and the full run's plan per shard is unchanged against 3fd054ea0; the hosted selected run 49846530791 ran its 101 tests once each in 6:51 of build per shard, but 14 rcfd_runner tests failed because the narrowed build does not make rcfd-cli's rcfd.exe, which they start; 11 of 11 mutations caught.",
+  "gap": "Missing: the selector script and its replay over main's history, push_main's use of it, and a selected run whose narrowed build also makes the binaries tests start at run time (14 rcfd_runner tests failed in run 49846530791 for want of rcfd.exe, ADR 1134 H4).",
+  "follow_ups": [
+    {
+      "key": "selected-gate-builds-bins",
+      "title": "A selected gate run builds the workspace's binaries beside the selected tests",
+      "deps": [
+        "F-1186"
+      ],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. gate_test.py --only-file also builds the normal executables of the workspace's bins; a dispatched selected run of rcfd-core/rcfd_core, rcfd-core/tabular, rcfd-runner/rcfd_runner and rcfd-project/edit_lock_f755 runs the base run's 101 tests with no failure that run 49646095945 does not have, the executable names of the selected binaries equal that run's, and the full run's plan per shard is unchanged."
+    }
+  ]
+}

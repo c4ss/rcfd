@@ -331,3 +331,79 @@ included. Above the limit GitHub refuses the dispatch and push_main's `owed` pat
 B1 is run once by name on the head that adds it. Mutation Y1 (the `-` to `_` reading removed from the match) must be
 caught by B1. The dispatched run 49846530791 is of 193148708 and does not cover this amendment; no further run is
 dispatched for it (the runners are saturated and the change is in `gate_test.py` alone, covered by B1 without cargo).
+
+## Addendum 1: results (2026-12-16)
+
+Logs and artifacts are in the scratch folder (`run-new.log`, `run-amend1.log`, `run-g17.log`, `mutations.log`, `run/`).
+Commits: the registration b12860b06; code and tests 88a973f21; committed mutation 017ae5462 (the head of the registered
+run); amendment 1 44a25b57d, its code 193148708 (the head of A1 to A4, G17, X1 to X10 and the dispatched run);
+amendment 2 2434be9fc, its code 8e4a0ac9e, the committed mutation re-based fb4935ce4.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| G1 to G8 | as registered | all eight passed (017ae5462) | met |
+| G9 | equal plans and suffix | error: the workflow is not valid YAML (amendment 1) | **missed** |
+| G10, G11, G12 | as registered | error: the same YAML error | **missed** |
+| G13 | differs | passed | met |
+| G14 | three rows, `selected 2 of 5` | passed | met |
+| G15 | equal | passed: `beta-683db47554f663ca.exe` and `ta-7298ebc87615872e.exe` in both builds | met |
+| G16 | each once | passed: 2 + 1 tests | met |
+| A1 to A4 | as G9 to G12 | 4 run, 4 ok (193148708) | met |
+| G17 | 0 failures | 65 run, 0 failures, 5 skipped (the existing `GATE_TEST_E2E` classes, 2 + 2 + 1) | met |
+| B1 | all | passed (8e4a0ac9e) | met |
+| H1 | all | run 49846530791, workflow_dispatch, `Selected gate`; decide success, `mode=list`, `selection=4 names from input only` | met |
+| H2 | all | both shard jobs `…, selected: 4 names from input only`; issues skipped; complete success | met |
+| H3 | `selected 5 of 1372` | `gate_test: selected 5 of 1372 test binaries` in both shards | met |
+| H4 | every test ok, no failure outside the base's | the base's 101 tests ran once each across the shards; 14 of the 37 `rcfd_runner` lib tests failed (9 + 5), none failed in the base | **missed** |
+| H5 | 7 passed, 0 failed | 7 passed, 0 failed | met |
+| H6 | equal | the five executable names equal the base's | met |
+| H7 | all | `selected.txt` in both artifacts; `doc-tests skipped (--no-doc)` in both | met |
+| H8 | equal; 0 | old and new filter 5c543260b before the dispatch, decide printed 5c543260b; the new filter counts 0 jobs of this run, but so does the old one because the shard jobs failed, so the second half decides nothing | met (second half not decisive) |
+| H9 | 0 | no issue by `github-actions` | met |
+
+Observation: the narrowed build took 0:06:51 and 0:06:53 per shard (21 test binaries built) against the base's 0:23:46
+to 0:38:25 for 1372.
+
+**Diagnosis of H4.** Each failure panics at `crates\rcfd-runner\src\runner.rs:1323`: `…\target\release\rcfd.exe missing
+(cargo build -p rcfd-cli)`. The `rcfd_runner` lib tests start the binary of another crate, `rcfd-cli`'s `rcfd`, from the
+target folder. The full workspace build makes every binary; D1's build with target filters makes only the selected
+test harnesses and what they link, so `rcfd.exe` is absent. G15 and H6 show that the narrowing keeps the units equal,
+but it does not make the binaries a test runs at run time. The miss is this work's (D1). A remedy, not made here: add
+`cargo build --release --workspace --bins` (the normal executables of the four bins) to the narrowed build, or build
+without target filters; either is a follow-up with its own check (this run's failed set is its case).
+
+Mutations: X1 (committed, by its own `expect-fail` command) caught by G2 (`test_o2`); X2 by G5; X3, X4 by G1; X5 by G8;
+X6, X9, X10 by G11; X7 by G10; X8 by G12; Y1 (amendment 2) by B1. 11 of 11 caught. The committed patch was re-based
+after amendment 2 changed its context line, and caught again by `test_o2`.
+
+Deviations: the YAML defect and its amendment; amendment 2 on the lead's message after the dispatch, not covered by the
+dispatched run; the development smoke of the render helpers on B alone before the registered run (it compared nothing);
+the process report's lint reads G12's escaped `\|` as cell borders and names its kind `all` (it is code verification);
+the row cannot be re-typed by an amendment, so it needs a line of the lead's `docs/process/exceptions/registration-kind.txt`.
+Not run: no Rust is touched, so no fmt, clippy or `baseline_hashes`; no full gate (registered as not needed).
+
+Size (actual): partial; 2 amendments; 0 heavy runs on the shared machine (one hosted selected run); 1 question; about
+130000 bytes read.
+
+**Decision by the registered rule: partial.** G9 to G12 and H4 missed and two amendments were made.
+
+### What F-1186 still lacks
+
+The selector and its replay (f1186-test-selector), push_main's use of it, and a narrowed build that also makes the
+binaries tests start at run time (H4).
+
+### Open questions for the maintainer (added)
+
+2. H4's remedy: (a) the narrowed build also builds the workspace's normal binaries, `cargo build --release --workspace
+   --bins` (recommended: four bins, their units are the full build's, and the build stays about a fifth of the full);
+   (b) no target filters, the full build in every selected run (about 24 to 38 minutes a shard).
+
+### For the lead: roadmap entries
+
+> Status: partial.
+
+> Note: ADR 1134, 2026-12-16, partial: gate_test.py --only-file and gate.yml's dispatch inputs only and select_base run a selected set of test binaries (crate/binary or crate/target, separated by spaces, commas or newlines; a selector fault selects everything); a selected run is titled and named as selected, carries selected.txt, moves no last green, feeds no shard times and opens no issue, and the full run's plan per shard is unchanged against 3fd054ea0; the hosted selected run 49846530791 ran its 101 tests once each in 6:51 of build per shard, but 14 rcfd_runner tests failed because the narrowed build does not make rcfd-cli's rcfd.exe, which they start; 11 of 11 mutations caught.
+
+> Gap: Missing: the selector script and its replay over main's history, push_main's use of it, and a selected run whose narrowed build also makes the binaries tests start at run time (14 rcfd_runner tests failed in run 49846530791 for want of rcfd.exe, ADR 1134 H4).
+
+> Follow-up: "A selected gate run builds the workspace's binaries beside the selected tests", deps F-1186; acceptance: Every limit not stated here is registered in the ADR before the run. gate_test.py --only-file also builds the normal executables of the workspace's bins; a dispatched selected run of rcfd-core/rcfd_core, rcfd-core/tabular, rcfd-runner/rcfd_runner and rcfd-project/edit_lock_f755 runs the base run's 101 tests with no failure that run 49646095945 does not have, the executable names of the selected binaries equal that run's, and the full run's plan per shard is unchanged.
