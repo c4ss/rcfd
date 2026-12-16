@@ -10846,9 +10846,10 @@
       "F-303",
       "F-1030"
     ],
-    "status": "todo",
+    "status": "partial",
     "acceptance": "[mesh.sliding] takes an optional interface = <name of mesh.interfaces> and turns that pair's rotor block about its axis; the checks of crates/rcfd-api/src/sim/sliding.rs that compare mesh.generator with GENERATOR and SECTOR_GENERATOR become a check that the mesh provides an interface pair, which the two annulus generators provide under fixed names, so every existing sliding case gives bit-identical results and a refused generator case keeps its message bytes; the generator's mesh written to a file and run through interface = gives the generator case's sliding run, over at least one full cell pitch, within a limit registered before the run; laminar as F-303 (turbulence on sliding meshes belongs to ADR 0931); the sector form stays generator-only unless the registration extends it. The schema golden gains only the new keys; that golden edit is additive and needs the maintainer's approval. Every limit not stated here is registered in the ADR before the run; every new key is optional, a case without it keeps its bits and its case hash, and generator meshes give identical results.",
-    "note": "Lead (2026-11-30): scoped by ADR 0932 (key sliding-on-named-interface) at the maintainer's request of 2026-11-30 (flexible mesh import and the wind turbine CFD and FEA project); priority line 4."
+    "gap": "Missing: R1 met as registered (its matcher did not allow the line prefix of a located diagnostic; the corrected r1c met 4 of 4, ADR 1114 amendment 3). Not covered: the sector form on a named pair (F-1092); a run about an axis other than +z (the rotor rules of [mesh.sliding] assume +z); one sliding pair per mesh. The additive golden edit (one inventory row) waits for the maintainer.",
+    "note": "Lead (2026-11-30): scoped by ADR 0932 (key sliding-on-named-interface) at the maintainer's request of 2026-11-30 (flexible mesh import and the wind turbine CFD and FEA project); priority line 4. ADR 1114, 2026-12-16, partial: [mesh.sliding] interface = <name> turns the rotor block of the one entry of mesh.interfaces (F-1030) about its axis, the generators provide their pair under the fixed name rotor; the generator's NA mesh written to a file slides as the generator case over 10 steps (more than one stator pitch) to 0.0 in every field, generator sliding runs, case hashes and refusal messages equal their base record bit for bit, 5 of 5 mutations caught; R1 missed as registered (a defective matcher) and was corrected by amendment 3."
   },
   {
     "id": "F-1032",
@@ -12720,5 +12721,15 @@
     ],
     "status": "todo",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. With the maintainer's word on the existing test (rule 2), solid_nl_transient_f1144 D1 hashes the solid_run and solid_check text with every path separator written as '/', its record taken again on Windows under the rule the ADR registers; on a dispatched Linux job the bar_hex8 tool digest equals the Windows one (ADR 1143 B2 shows its text differs there only by separators)."
+  },
+  {
+    "id": "F-1209",
+    "title": "Sliding on a named interface pair about an axis other than +z: a registered run on a turned file and the rotor rules about the pair's axis",
+    "phase": 9,
+    "deps": [
+      "F-1031"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. F-1031's NA file turned by a rotation (30 degrees about x) and shifted, run through [mesh.sliding] interface = with the entry's axis and origin turned alike, gives the generator case's sliding run turned by the same rotation, cell for cell, over at least one full cell pitch, within a limit registered before the run; the rotor rules of [mesh.sliding] (ADR 1083) measure the rotor radius about the named pair's axis through its origin; generator cases keep their bits and their rule output."
   }
 ]
