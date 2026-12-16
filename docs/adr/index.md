@@ -913,14 +913,14 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1102](1102-f736-registration-first-github-runs-of-the-daily-gate.md) | F-736 registration: first GitHub runs of the daily gate (ADR 0653 checks on the runner) | REGISTERED | 2026-12-16 | 4 | F-736 | partial |
 | [1103](1103-f764-registration-the-first-real-run-of-the-feature-gated-gate-step.md) | F-764 registration: the first real run of the feature-gated gate step | REGISTERED | 2026-12-16 | 2 | F-764 | partial |
 | [1110](1110-f125-registration-open-data-for-naca0012-pipe-friction-step-and-tube.md) | F-125 registration: open data for NACA 0012, pipe friction, the backward-facing step and the tube | REGISTERED | 2026-12-16 | 1 | F-125 | partial |
-| [1119](1119-f971-registration-a-published-rotating-cantilever-reproduced-by-the-solid-solver.md) | F-971 registration: a published rotating cantilever (Banerjee and Kennedy 2014, Table 1) read, recorded and reproduced by the solid solver at rest and at speed | REGISTERED | 2026-12-16 | 2 | F-971 | todo |
+| [1119](1119-f971-registration-a-published-rotating-cantilever-reproduced-by-the-solid-solver.md) | F-971 registration: a published rotating cantilever (Banerjee and Kennedy 2014, Table 1) read, recorded and reproduced by the solid solver at rest and at speed | REGISTERED | 2026-12-16 | 2 | F-971 | partial |
 | [1133](1133-f1186-registration-the-selector-script-and-its-replay-over-mains-history.md) | F-1186 registration: the selector script, its replay over main's history and its one call in push_main's plan | REGISTERED | 2026-12-16 | 1 | F-1186 | partial |
 | [1136](1136-f1187-registration-a-finished-gates-line-and-its-escapes-reach-the-ledger.md) | F-1187 registration: a finished gate's line and its escapes reach the ledger | REGISTERED | 2026-12-16 | 2 | F-1187 | partial |
 | [1138](1138-f1189-registration-a-schedule-only-tier-and-the-split-from-current-times.md) | F-1189 registration: a schedule-only tier and the split from current times | REGISTERED | 2026-12-16 | 1 | F-1189 | partial |
 | [1142](1142-f1191-registration-why-three-flow-results-differ-on-linux.md) | F-1191 registration: why three flow results differ on Linux | REGISTERED | 2026-12-16 | 1 | F-1191 | partial |
 | [1143](1143-f1191-registration-linux-classes-and-three-flips.md) | F-1191 registration: the classes of the Linux gate's failures, and why three outcomes flip | REGISTERED | 2026-12-16 | 2 | F-1191 | partial |
-| [1145](1145-f1198-registration-the-process-report-reads-a-registrations-table.md) | F-1198 registration: the process report reads a registration's table of checks (pipes in code spans, abbreviated kinds, kinds given by an amendment) | REGISTERED | 2026-12-16 | 2 | F-1198 | todo |
-| [1149](1149-f1184-registration-push-main-built-group-only-for-built-in-pages.md) | F-1184 registration: push_main's built group only for a docs page built in by include_str! or include_bytes! | REGISTERED | 2026-12-16 | 1 | F-1184 | todo |
+| [1145](1145-f1198-registration-the-process-report-reads-a-registrations-table.md) | F-1198 registration: the process report reads a registration's table of checks (pipes in code spans, abbreviated kinds, kinds given by an amendment) | REGISTERED | 2026-12-16 | 2 | F-1198 | done |
+| [1149](1149-f1184-registration-push-main-built-group-only-for-built-in-pages.md) | F-1184 registration: push_main's built group only for a docs page built in by include_str! or include_bytes! | REGISTERED | 2026-12-16 | 1 | F-1184 | done |
 
 ## Records with no item in the file name (272)
 
