@@ -339,3 +339,48 @@ Status proposed: partial.
 > gap: Not delivered: the case-tree, CLI and Studio wiring (ADR 0216 Q1), planar and sector sliding, a flow check that sees the rotor mesh flux. Known miss: R1b against rotating conforming controls, 5.03e-4 against 2.15e-5 with the stator wall's pressure gradient given; the error is in the cells at the non-conformal join (ADR 1122 Q1). Interface mass and continuity hold with two correctors only with the library option conservative_non_orth_flux; no case key reaches it.
 
 > Follow-up: title "Case keys for the flux of the pressure equation last solved and for the pressure gradient of a turning wall at rest"; deps F-250, F-303; acceptance "Every limit not stated here is registered in the ADR before the run. A case file can ask for PimpleSettings::conservative_non_orth_flux and for sliding::turning_surface_gradients on a named wall (ADR 1122); a tree run of ADR 0637's sliding pair with two non-orthogonal correctors and the keys conserves mass across the interface to 1e-10 relative per step and has a continuity of at most 1e-9 in every step; a tree run with the keys equals the library run bit for bit; a case without the keys is bit-identical (baseline hashes and hash tables unchanged, the keys omitted from the hash at their defaults)."
+
+## Addendum 2: the registered run, gate 49816680520 (2026-12-16)
+
+The one full gate on GitHub, dispatched once with `-f os=windows-latest -f shards=4` (amendment 2) on the branch
+`gate/f250-sliding-known-misses` at f00de3f33 (`f00de3f338037146f318a6befbf35f55dc191472`, the head with addendum 1),
+from 14:12 to 17:49 UTC. The branch was deleted from origin after the artifacts were read. fmt and clippy passed in all
+four shards; the test step failed in all four (the base run 49646095945 at c7260ba40: in three). Totals of the test
+logs: 6865 passed, 5 failed, 1918 ignored (base: 6855, 4, 1917; the differences are this work's 11 tests and 1 ignored
+record, and one failure).
+
+| Failed test | Base run | This run |
+| --- | --- | --- |
+| `feature_registry_f1112::z3c_solid_files_accepted_and_no_violation` | failed | failed |
+| `feature_registry_f1113::z3c_solid_files_accepted_and_no_violation` | failed | failed |
+| `sa_beam_opt_ins_default_f672_bits::b_m_the_record_of_main` | failed | failed |
+| `view::pictures::tests::u2_f1006_a_mesh_picture_is_drawn` (unit) | failed | failed |
+| `rcfd-project/write_new_f998::n3_negative_control_a_shared_plain_write_is_read_partially` | ok | **failed** |
+
+The one failure outside the base's set is shown not to be this work's: it is the negative control of ADR 0834 in
+`rcfd-project`, which expects readers hammering a file to catch at least one partial read of a plain write (a race
+against the runner's disk) and caught none (`Counts { full: 172, partial: 0, sharing: 0, absent: 750, other: 0 }`); the
+gate's own attribution (artifact `gate-attribution-...-shard-1`, ADR 0653) re-ran it and records `ok (flaky)`;
+`cargo tree -p rcfd-project` does not hold `rcfd-fv`, and this work changes only `crates/rcfd-fv`, this ADR and the
+proposal file.
+
+This work's tests in the gate's logs (`tests\sliding_known_misses_f250.rs`, one process per test, over the four shards):
+`b_default_is_off_and_the_option_is_inert_without_correctors`, `c1_sf_interface_mass_with_two_correctors`,
+`c2_dm_continuity_with_two_correctors`, `c2_rr_continuity_with_two_correctors`, `c2_sf_continuity_with_two_correctors`,
+`c2_tc_continuity_with_two_correctors`, `k_dm_decay_rate_with_the_option`,
+`k_rr_rigid_rotation_against_static_controls`, `k_tc_torques_with_the_option`, `n_the_misses_without_the_option`,
+`w1_turning_surface_gradient_is_the_closed_form`: `ok`, 11 of 11;
+`c3_rr_rigid_rotation_against_rotating_controls_known_miss`: `ignored`.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| G | this work's tests ok; no failed test outside the base's | 11 of 11 ok; one failed test outside the base's, a flaky test of `rcfd-project` that the change does not reach (above) | yes, with that one failure shown not to be this work's |
+| B0 | the existing tests unedited, none newly failed | `baseline_hashes` 3 ok (1 ignored as before), `case_hashes_w48u` 1 ok, `sliding_interface_f250_records` 3 ok, `sliding_interface_f250` 14 ok (4 ignored as before); no other new failure | yes |
+| S1 to D1, W1, B1, N1 to N3 | as addendum 1 | the tests that carry them passed in the gate; the numbers are those of the local run | as addendum 1 |
+| R1b | `<= 2.153e-5` | `5.026e-4` (the local run; ignored in the gate by rule 2) | **no** |
+| L | exit 0 each | at f00de3f33, locally: `cargo fmt -p rcfd-fv --check` 0, `cargo clippy -p rcfd-fv --all-targets -- -D warnings` 0; in the gate: fmt and clippy of the workspace passed | yes |
+| P | exit 0; only a generated file not current | `python scripts/roadmap_proposals.py check --start 1185 docs/roadmap/proposals/1122-F-250.json`: exit 0 (F-250 partial to partial, F-1185 new); `python scripts/process_report.py --check`: 1 failure, `generated file is not current: docs/adr/index.md`, left to the lead (rule 9) | yes |
+
+**Decision by the registered rule: partial.** R1b (c3) missed and is recorded as a miss; every other row held, the
+defaults are bit-identical in the gate, and three of three mutations were caught. This addendum is a document only and
+was not gated again.
