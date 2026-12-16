@@ -313,3 +313,34 @@ Public signatures changed: none. Public item added: `rcfd_linalg::FusedLdu` (`ne
 | citation | status | where | finding |
 |---|---|---|---|
 | The words "reads entry `l` from memory" in the design (the third clause of "Why the bits are those of the base"): a load from the computer's memory, not a citation; the ADR cites no source from memory, its argument is from first principles | not a source | none | agrees: nothing is taken from a source |
+
+## Amendment 1 (2026-12-16): the default path back to the LDU product of before
+
+Written and committed before the code it covers. The lead's word of 2026-12-16 takes the two recommendations of addendum
+1 on the maintainer's standing instruction of 2026-11-26 (take the recommended option): question 1 option (a), the 32-bit
+storage stays inside the kernels; question 2 option (b), the two calls of `crates/rcfd-fv/src/fvmatrix.rs` go back to
+`cg(&self.a, ...)` (lines 5, 66 to 67 and 84 of 8fea87416), so that the file equals that of 2b3dff120. `FusedLdu`, its
+tests and the committed mutation stay.
+
+**The default path and `Ic0`.** `Ic0` keeps the owner-run sweeps inside `Ic0::apply` (its storage is private), and
+`FvMatrix::solve` calls `Ic0::new` on every symmetric solve. So after this amendment the default path still runs new code
+in the IC0 sweeps, with the bits of before (K1, K2, K5). Whether that should go back too is the same question as
+question 2, asked of `Ic0` rather than of the LDU product: the lead's word covers the calls of `fvmatrix.rs` only, so
+`Ic0` is not changed here, and it is listed as an open question below.
+
+Checks, each run once at the commit that carries out this amendment, with `CARGO_BUILD_JOBS=2`:
+
+| Id | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| A1 | `git diff 2b3dff120 -- crates/rcfd-fv/src/fvmatrix.rs` is empty | empty | the lead's word of 2026-12-16 (option (b)) | empty | 1 | unchanged default output |
+| A2 | K5 (`cargo test -p rcfd-linalg --release --test fused_ldu_ic0_bits_adr1099`) and K6 (`cargo test -p rcfd-linalg --release --lib matrix::tests::`) pass | pass, 0 differing bits | the brief; tolerance table, "Bit-identity of default output" | pass | 1 | code verification |
+| A3 | `cargo test -p rcfd-api --release --test baseline_hashes` passes | pass | rule 3; tolerance table, "Bit-identity of default output" | pass | 1 | unchanged default output |
+| A4 | `cargo fmt -p rcfd-linalg -p rcfd-fv --check` and `cargo clippy -p rcfd-linalg -p rcfd-fv --all-targets -- -D warnings` pass | pass | rule 7 | pass | 1 | code verification |
+
+The decision of addendum 1 (partial) stands; this amendment changes no limit of K1 to K7.
+
+### Open question for the maintainer (from amendment 1)
+
+3. `Ic0`'s owner-run sweeps stay on the default path (bit-identical, no measured gain). Options: (a) keep them; (b) give
+   `Ic0` back its face loops of 2b3dff120 and keep `OwnerRuns` for `FusedLdu` only. Recommendation: (b), for the reason
+   of question 2: a change of the default path with no measured gain should not stay on it.
