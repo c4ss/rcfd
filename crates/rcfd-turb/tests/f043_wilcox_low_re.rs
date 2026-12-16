@@ -8,10 +8,11 @@ use rcfd_fv::ddt::TimeScheme;
 use rcfd_fv::{FvGeometry, VectorField};
 use rcfd_linalg::SolveControl;
 use rcfd_mesh::gen::box_2d;
+use rcfd_turb::komega_wilcox::WilcoxModel;
 use rcfd_turb::komega_wilcox::{
     lrn_alpha_star, lrn_beta_star, lrn_gamma, KOmegaWilcox, ALPHA_0, ALPHA_STAR_0, BETA_0, BETA_STAR_0, C_LIM,
 };
-use rcfd_turb::{create_model, model_keys, supports_transient};
+use rcfd_turb::{create_model, is_registered, model_keys, register_model, supports_transient, TurbulenceModel};
 use std::sync::Arc;
 
 fn rel(a: f64, b: f64) -> f64 {
@@ -165,6 +166,7 @@ fn c6_eddy_viscosity_and_limiter_both_branches() {
 }
 
 #[test]
+#[ignore = "record: superseded by ADR 1126 registration 2 (R1), the key left the built-in registry"]
 fn c7_registry_entry_and_options() {
     let g = geom(false);
     let mut c = ctx(&g, 1e-5, &[]);
@@ -198,4 +200,71 @@ fn c7_registry_entry_and_options() {
         "C7: registry {:?}",
         keys.iter().map(|k| k.0.as_str()).collect::<Vec<_>>()
     );
+}
+
+/// ADR 1126 registration 2, C7b: the built-in registry is that of cc9044dcd; the model is reachable by `register_model`.
+#[test]
+fn c7b_registry_holds_the_base_entries_only() {
+    let base = [
+        ("k_epsilon", "k-epsilon family (standard, RNG, realizable) with wall functions"),
+        ("k_omega_sst", "k-omega SST (Menter 2003) with automatic wall treatment"),
+        ("spalart_allmaras", "Spalart-Allmaras one-equation model (SA-noft2, SA-neg)"),
+        ("smagorinsky", "Smagorinsky subgrid-scale model for large-eddy simulation (transient algorithms)"),
+        ("wale", "WALE subgrid-scale model for large-eddy simulation (transient algorithms)"),
+        ("rsm", "Reynolds stress transport model (SSG or LRR-IP pressure-strain, epsilon equation; transient algorithms, no walls)"),
+        ("mixing_length", "Prandtl mixing-length zero-equation closure (linear or Nikuradse profile, optional van Driest damping)"),
+    ];
+    let keys = model_keys();
+    let got: Vec<(&str, &str)> = keys.iter().map(|k| (k.0.as_str(), k.1.as_str())).collect();
+    assert_eq!(got, base.to_vec(), "C7b: the built-in registry");
+    assert!(!is_registered("k_omega_wilcox"));
+    let g = geom(false);
+    let mut c = ctx(&g, 1e-5, &[]);
+    c.omega0 = 10.0;
+    assert!(create_model("k_omega_wilcox", &c).is_err(), "C7b: not built in");
+    // a caller registers the library type itself
+    register_model(
+        "k_omega_wilcox",
+        "Wilcox (2006) k-omega (test registration)",
+        Arc::new(|c| Ok(Box::new(WilcoxModel::new(c)?) as Box<dyn TurbulenceModel>)),
+    );
+    let mut m = create_model("k_omega_wilcox", &c).unwrap();
+    assert_eq!(m.key(), "k_omega_wilcox");
+    assert!(m.set_option("low_re", "on").is_ok());
+    assert!(m.set_option("low_re", "off").is_ok());
+    assert!(m.set_option("low_re", "yes").is_err());
+    assert!(m.set_option("des", "on").is_err());
+    c.omega0 = 0.0;
+    assert!(create_model("k_omega_wilcox", &c).is_err(), "C7b: omega0 = 0 refused");
+    println!(
+        "C7b: built-in registry {:?}; k_omega_wilcox by register_model",
+        base.iter().map(|b| b.0).collect::<Vec<_>>()
+    );
+}
+
+/// ADR 1126 registration 2, C10: the constants of the NASA TMR Wilcox page as literals (eqns/img17 to img23, lrn/img18 to
+/// img24).
+#[test]
+fn c10_published_constants_as_literals() {
+    use rcfd_turb::komega_wilcox::{GAMMA, R_BETA, R_K, R_W, SIGMA_K, SIGMA_W};
+    let consts = [
+        ("sigma_k", SIGMA_K, 0.6),
+        ("sigma_w", SIGMA_W, 0.5),
+        ("beta*_0", BETA_STAR_0, 0.09),
+        ("gamma", GAMMA, 13.0 / 25.0),
+        ("C_lim", C_LIM, 7.0 / 8.0),
+        ("beta_0", BETA_0, 0.0708),
+        ("R_beta", R_BETA, 8.0),
+        ("R_k", R_K, 6.0),
+        ("R_w", R_W, 2.61),
+        ("alpha_0", ALPHA_0, 1.0 / 9.0),
+        ("alpha*_0", ALPHA_STAR_0, 0.0708 / 3.0),
+    ];
+    for (name, got, want) in consts {
+        println!("C10 {name}: {got} (published {want})");
+        assert_eq!(got, want, "C10 {name}");
+    }
+    let e = rel(lrn_beta_star(0.0), 0.0236);
+    println!("C10 beta*(0): rel {e:.3e}");
+    assert!(e <= 1e-12, "C10 beta*(0): {e:.3e}");
 }
