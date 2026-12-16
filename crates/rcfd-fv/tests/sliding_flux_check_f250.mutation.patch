@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-fv --release --target-dir target/mutation --test sliding_flux_check_f250 w_swirl_check_sees_the_rotor_mesh_flux
+diff --git a/crates/rcfd-mesh/src/sliding.rs b/crates/rcfd-mesh/src/sliding.rs
+index cfe87d5ea..d37c27a5b 100644
+--- a/crates/rcfd-mesh/src/sliding.rs
++++ b/crates/rcfd-mesh/src/sliding.rs
+@@ -280,7 +280,7 @@ impl SlidingMesh {
+         let w = swept_volumes_about(&old, self.mesh.points(), None);
+         Ok(w.into_iter()
+             .enumerate()
+-            .map(|(f, x)| if self.is_rotor_face(f) { x } else { 0.0 })
++            .map(|(f, x)| if self.is_rotor_face(f) { 0.0 * x } else { 0.0 })
+             .collect())
+     }
+ }
