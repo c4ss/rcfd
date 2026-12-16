@@ -45,8 +45,8 @@ without a Python interpreter that test prints `SKIPPED: ...` and returns.
 It is its own Cargo workspace with its own `Cargo.lock` (seeded from the root's), so the root build, tests and gate do not
 see it; it depends on pyo3 0.30 and numpy 0.30, the one exception of agent rule 5 (the maintainer's answer to ADR 1170), and
 forbids unsafe code. Build the wheel with maturin in a virtual environment (`pip install maturin`), from `python/rcfd-py`:
-`maturin build --release --out dist`. The wheel is `abi3` for Python 3.9 and later; it has been tested on Python 3.14 on
-Windows only.
+`maturin build --release --out dist`. The wheel is `abi3` for Python 3.9 and later; the same wheel has been tested on Python
+3.9.13 and 3.14.11, on Windows only (ADR 1171).
 
 ```python
 import rcfd_py
