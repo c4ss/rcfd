@@ -212,3 +212,28 @@ changed. The places, one source to a line:
 - (Thobois, 2006), PhD thesis, CERFACS: not read (no copy found).
 - TR/CFD/05/92 (TR): Eq. 1 to 3, p. 3; Table 3, p. 7; Figs. 5 and 6, p. 8.
 - Theodorakakos, Computation 12:138 (TH), doi:10.3390/computation12070138: Eq. 1 to 3, p. 3; Eq. 4 to 6, p. 7.
+
+## Answers of the maintainer (2026-12-16)
+
+Written on the branch at the lead's instruction of 2026-12-16, which relayed the answer. The lead put the three open
+questions above to the maintainer as:
+
+1. What the steady valve-flow item checks; recommended: both, the velocity profile at 0.055 kg/s and the 1910 Pa loss
+   at 0.015 kg/s, with the discharge coefficient reported but not checked.
+2. The report with no stated terms; recommended: cite its numbers and equations only and digitise nothing from it.
+3. The measurement papers; recommended: proceed without them.
+
+The maintainer's answer, verbatim: "yes to all three valve-flow recommendations". So question 1 is answered (c),
+question 2 (a) and question 3 (a).
+
+By answer 1(c), the acceptance of candidate E4 is restated in its brief
+[engine-e4-axisymmetric-valve-steady-flow](briefs/engine-e4-axisymmetric-valve-steady-flow.md), in the commit after this
+one, in its acceptance and its /goal line and nowhere else: the axial mean velocity 20 mm below the head (x = 0.124 m,
+arXiv 2503.14977 Fig. 8) at 0.055 kg/s, and the global loss against the measured 1910 Pa (TR/CFD/05/92 p. 7) at
+0.015 kg/s, each within a band E4's registration fixes; the discharge coefficient is reported at 0.015 kg/s and is not
+a checked clause. That restatement is the maintainer's, by this answer. By answer 2(a), nothing is digitised from
+TR/CFD/05/92. By answer 3(a), the operating-point conflict stays unresolved as recorded above.
+
+The lead's note, not the maintainer's word: the lift is not located (section "The geometry"). E4's brief therefore says
+that its registration fixes the lift as a stated assumption before any run and reports the loss at two or more lifts.
+This is an open point for E4's registration, not a settled one.
