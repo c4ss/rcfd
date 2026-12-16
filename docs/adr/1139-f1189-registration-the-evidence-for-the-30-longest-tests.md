@@ -376,3 +376,55 @@ proposed: what remains is the other parts of F-1189 and the three questions abov
 > ADR 1139, 2026-12-16, partial: the table of the 30 longest tests (46.56 % of run 49646095945) is written; four printed records of ADR 0193 M3 are the first rows of scripts/gate_schedule_only.tsv on the maintainer's answer (2); a2t_c1 and a3 print the same 61 numbers in one run each, and d5c and d5d the same torque, but none of the three tests of answer (3) is retired: a2t_c1 makes four assertions a3 lacks, d5c two that d5d lacks, and the ADR 0060 Blasius test solves other meshes than its successor.
 
 > Missing: the reader of scripts/gate_schedule_only.tsv in gate_test.py, the weekly run and the split from current times (other parts of the item); for 26 of the 30 longest tests no run shows whether another test covers them; the three tests of the maintainer's answer (3) are kept, each with an open question in ADR 1139 (a2t_c1 against a3, d5c against d5d, the ADR 0060 Blasius test), as are two diagnoses that assert values (t3d, d1_to_d8).
+
+## Amendment 1 (2026-12-16): the list is joined with the tier's, and one assertion of the tier's test is replaced
+
+Written and committed alone, before the merge and the edit it covers and before any run of its checks. Nothing above
+is changed. The head before it is 91f2a6824.
+
+**What happened.** The part `f1189-schedule-only-tier` (ADR 1138, the same item, its commit dc0502646) also creates
+`scripts/gate_schedule_only.tsv`: four comment lines, then the header, no row. Its test
+`scripts/test_gate_schedule_only.py`, `List.test_the_committed_list_has_its_header_and_no_row` (L1 of ADR 1138),
+asserts that the committed list reads as no row. With the four rows of D2 it fails, so the two parts cannot both be
+merged as they are. This registration stopped there and reported: that test is an existing test and was not its to
+edit (rule 2, the brief).
+
+**The maintainer's word**, as the lead reports it to this agent (2026-12-16). To the lead's question "May I have the
+test `test_the_committed_list_has_its_header_and_no_row` in `scripts/test_gate_schedule_only.py` changed to check the
+header and that every row is well-formed and names an existing, non-ignored test?" the maintainer answered: "yes,
+change that test". The four rows themselves rest, as before, on answer (2) of ADR 1137 ("the printed records and
+diagnoses that assert nothing go to that tier").
+
+**What is done, in this order.** (1) This amendment, alone. (2) When `origin/main` holds dc0502646, `origin/main` is
+merged into this branch; the one conflict, the list, is resolved as the tier's four comment lines and header followed
+by the four rows of D2, unchanged, their `adr` cell 1139 (the tier's reader does not read that cell and its comment
+does not say which ADR it names). (3) In `scripts/test_gate_schedule_only.py` the one assertion of that test is
+replaced; the name of the test, its `# L1` and every other line of the file stay. The new body: the committed list is
+read by `gate_test.read_schedule_only`, which ends with a message on a wrong header or a row that is not well-formed
+(as its own test L2 shows); then for every row the file `crates/<crate>/tests/<binary>.rs` exists and holds
+`fn <test>(` directly under attribute lines that include `#[test]` and none with `ignore`. The name still says "no
+row"; it is kept because only the assertion is the maintainer's to change here.
+
+**What this gives up.** The clause of the acceptance "the list is empty when this item is merged" is no longer
+checked by that test, nor by any other. It is the maintainer's to restate; the roadmap is not edited by this work.
+
+**Checks of the amendment**, each run once at the new head; the registered S1 and L1 are replaced by M1 and M6, and
+`S/rows.py`, which reads the header on the first line, is not run again.
+
+| Id | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| M1 | `python scripts/test_gate_schedule_only.py` | all tests pass, the changed one among them; the count recorded | the maintainer's word above; ADR 1138 | pass | exact | code verification |
+| M2 | `python scripts/test_gate_test.py` | all pass | rule 2 | pass | exact | unchanged default output |
+| M3 | the tier's committed patch `scripts/test_gate_schedule_only.mutation.patch`, applied to a copy of the head in S, then its `# expect-fail:` command there | `git apply` exits 0; the command fails | rule 16 | fails | exact | code verification |
+| M4 | negative controls of the new assertion, on copies of the head in S, the changed test alone: (a) a fifth row that names `t3d_no_such_test` of `rcfd-api`, `transient_sources`; (b) a fifth row that names the ignored `m1_k_v0` of `rcfd-fv`, `pressure_interp_f246`; (c) the first comment line removed and the header's last cell emptied | each fails | rule 16; the maintainer's word ("well-formed", "existing, non-ignored") | each fails | exact | code verification |
+| M5 | `git diff origin/main HEAD -- scripts/test_gate_schedule_only.py` | only lines of the body of that one test | the lead's instruction ("nothing else of that file changes") | as stated | exact | unchanged default output |
+| M6 | `git diff --name-only origin/main HEAD`, `origin/main` being the commit merged | this ADR, the proposal file, the list and `scripts/test_gate_schedule_only.py` | the brief's owned files and this amendment | as stated | exact | unchanged default output |
+| M7 | `python scripts/roadmap_proposals.py check --start 1198 docs/roadmap/proposals/1139-F-1189.json`; the links of this ADR | exit 0; every link found | rule 9; the lead | pass | exact | code verification |
+| P2 | `python scripts/process_report.py --check` | 0 failures, except a generated file that is only not current | rule 7 | as stated | exact | code verification |
+
+The proposal file's `base` is the commit it was written against; if M7 names it stale after the merge, it is set to
+the merged `origin/main` in the commit of addendum 2 and nothing else of it changes.
+
+Decision rule, amended: done for this part if the checks of addendum 1 stay as recorded and M1 to M7 and P2 are met;
+partial otherwise. This part is then done **with one amendment**, and the registered rule ("no amendment") is to be
+read with that said.
