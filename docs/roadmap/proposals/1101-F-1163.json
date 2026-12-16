@@ -1,0 +1,17 @@
+{
+  "form": 1,
+  "adr": "1101",
+  "item": "F-1163",
+  "base": "f8e778cf32f4e02e5206634c5d57513c76e8d120",
+  "status": "partial",
+  "note": "ADR 1101, 2026-12-16, partial: push_main now runs, never cut and never twice, the integration tests of every crate whose src/ names a changed docs page in a literal, and of its dependents (the plan's built group, after the always group); 7 new and 102 existing script tests pass, 40 of 40 recent merges plan as before or as a superset, the negative control (glossary cut to 19 rows) planned and refused at rcfd-cli's ui_cli_adr0730, 7 of 7 mutations caught; R1 missed as registered (its limit counted docs_site) and was corrected by amendment 1.",
+  "gap": "Missing: R1 met as registered (its limit (b) counted docs_site, an rcfd-cli binary every docs merge runs; the corrected R1(b') of amendment 1 was met). Open: which naming counts. Any page named in a src/ literal runs the naming crate's whole integration suite and its dependents', never cut: 12 of the last 40 merges would have run about 440 more binaries each (ADR 1101 Q1).",
+  "follow_ups": [
+    {
+      "key": "push-main-built-in-pages-only",
+      "title": "push_main's built group only for a docs page built in by include_str! or include_bytes!",
+      "deps": ["F-1163"],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. The built group of push_main (ADR 1101) is formed only for a changed docs page that a source under a crate's src/ builds in by include_str! or include_bytes!; a page only quoted in a src/ literal adds no command; the plan of the merge c79385d6d still holds rcfd-cli's ui_cli_adr0730; of the 40 merges of ADR 1101's U1, those that change neither docs/glossary.md nor docs/case-schema.md plan exactly as at the base."
+    }
+  ]
+}

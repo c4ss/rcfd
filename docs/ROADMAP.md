@@ -804,7 +804,7 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
 
 ## Phase 8 - AI assistant and desktop app integration
 
-153 items: 97 done, 20 partly done, 36 not started.
+154 items: 97 done, 21 partly done, 36 not started.
 
 - [x] **F-090** MCP server (external tool interface) with tools: list_cases, create_case, set_setting, get_setting, load_mesh, check_mesh, run, status, get_residuals, get_field_stats, export_vtk, render_image
   - depends on: F-085, F-073
@@ -1439,13 +1439,18 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
 - [ ] **F-1162** errors_catalogue_adr0730 leaves out test sources by their path below crates/, not by the checkout's path
   - depends on: none
   - acceptance: Every limit not stated here is registered in the ADR before the run. every_rpc_code_of_any_crate_is_in_the_catalogue passes in a copy of the repository whose path contains 'tests' and finds the same set of codes as in a copy whose path does not; a mutation that reads the full path again is caught.
-- [ ] **F-1163** push_main also runs the tests of a crate and its dependents when its src/ names a changed docs page
+- [~] **F-1163** push_main also runs the tests of a crate and its dependents when its src/ names a changed docs page
   - depends on: F-1156
   - acceptance: Every limit not stated here is registered in the ADR before the run. When a merge changes a file under docs/ that a source under a crate's src/ names (as include_str! in rcfd-api's ui.rs), push_main also runs the integration tests of that crate and of the crates that depend on it; a merge that changes no such page plans as before; a negative control (a docs edit that breaks a help or schema golden of a dependent crate) is refused.
+  - gap: Missing: R1 met as registered (its limit (b) counted docs_site, an rcfd-cli binary every docs merge runs; the corrected R1(b') of amendment 1 was met). Open: which naming counts. Any page named in a src/ literal runs the naming crate's whole integration suite and its dependents', never cut: 12 of the last 40 merges would have run about 440 more binaries each (ADR 1101 Q1).
+  - note: ADR 1101, 2026-12-16, partial: push_main now runs, never cut and never twice, the integration tests of every crate whose src/ names a changed docs page in a literal, and of its dependents (the plan's built group, after the always group); 7 new and 102 existing script tests pass, 40 of 40 recent merges plan as before or as a superset, the negative control (glossary cut to 19 rows) planned and refused at rcfd-cli's ui_cli_adr0730, 7 of 7 mutations caught; R1 missed as registered (its limit counted docs_site) and was corrected by amendment 1. Lead (2026-12-16): merged at 6d849e68a and pushed at 03d73b644 on the maintainer's word of that day ("yes please merge and push to main as needed"); partial as proposed. Question 1 of ADR 1101 taken at option (b), the recommendation, on the standing instruction of 2026-11-26: the follow-up is F-1184.
 - [ ] **F-1164** runs.spec.ts G7 (a run's true state after a Studio restart) failed once in a whole npm test run
   - depends on: none
   - acceptance: Every limit not stated here is registered in the ADR before the run. The cause of ADR 1094's failure of tests/e2e/runs.spec.ts:231 at line 274 (the shown step outside the runner's status.json step window within 10 s after a restart) is found from the spec's own logs or a registered reproduction, and either the Studio is corrected so the step follows status.json within the limit, or the spec's window is shown to be wrong and its correction is put to the maintainer (an existing-spec edit); G7 then passes in a registered number of whole npm test runs on the lead's machine, with every other spec unchanged.
   - note: Lead (2026-12-05): entered from ADR 1094 (F-996's unamended npm test re-run, 977 passed, 1 failed, 21 registered skips); the same spec passed in ADR 1090's corrected run an hour before; the cause is not diagnosed.
+- [ ] **F-1184** push_main's built group only for a docs page built in by include_str! or include_bytes!
+  - depends on: F-1163
+  - acceptance: Every limit not stated here is registered in the ADR before the run. The built group of push_main (ADR 1101) is formed only for a changed docs page that a source under a crate's src/ builds in by include_str! or include_bytes!; a page only quoted in a src/ literal adds no command; the plan of the merge c79385d6d still holds rcfd-cli's ui_cli_adr0730; of the 40 merges of ADR 1101's U1, those that change neither docs/glossary.md nor docs/case-schema.md plan exactly as at the base.
 
 ## Phase 9 - Advanced physics and scale (stretch)
 
