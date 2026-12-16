@@ -284,3 +284,13 @@ The same entries are in `docs/roadmap/proposals/1102-F-736.json`. No follow-up i
 Q1 to Q3 as registered above, with their options and recommendations: Q1 (a3 waits for a green gate on main; recommend
 recording it then), Q2 (the bisect time is bounded by the step's duration; recommend accepting the bound), Q3 (the
 push, the dispatch and one issue on the public repository; recommend yes).
+
+## Addendum 2: row D (2026-12-16)
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| D | docs_site passes; the proposal check passes; the process report passes but a generated file only not current | `cargo test -p rcfd-cli --release --test docs_site`: 2 passed, exit 0 (after the build of 9 min 53 s with `CARGO_BUILD_JOBS=2`); `python scripts/roadmap_proposals.py check --start 1184 docs/roadmap/proposals/1102-F-736.json`: `F-736: todo -> partial; gap set`, exit 0; `python scripts/process_report.py --check`: one failure, `docs/adr/index.md` not current (generated, left to the lead by rule 9) | yes |
+
+The first call of the proposal check was made without the file argument and stopped at argparse's usage error before
+any check; the call with the file is the run. This addendum changes only this file; its links were already checked in
+addendum 1's tree, and it adds none. The decision stays **partial** (addendum 1).
