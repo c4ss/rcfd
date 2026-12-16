@@ -293,3 +293,18 @@ The same entries are in `docs/roadmap/proposals/1164-F-369.json`.
 ### Decision by the registered rule (local part)
 
 **Partial.** M2, T1 and T3 (RA) missed; a4 not met. The gate run decides check D and the tests that run there (addendum 2).
+
+## Addendum 2: the registered gate run (2026-12-16)
+
+Run **49893814872** (`gate.yml`, windows-latest, four shards) on a2a679b66, dispatched once: every job succeeded. Read from
+its `gate-*` artifacts (the four `test.log` files): 6931 tests passed and none failed, against the base run 49811001639 with
+none failed, so the failed set holds no test outside the base's. This work's tests: `k0_reference_runs_reproduce_adr_0264`,
+`a1_fringe_pressure_removed`, `a3_changed_face_flux_removed` and `n_weights_control_without_turning` ok;
+`a2_mass_offset_removed_known_miss` and `a4_cause_of_the_excess_known_miss` ignored (the records of addendum 1). Check D:
+`baseline_hashes` (1 passed, 1 ignored as at B), `overset_f359` (5 passed, 2 ignored known misses of ADR 0264) and
+`overset_fingerprints_adr0748` (5 passed, 2 ignored) passed: the defaults are bit-identical by these tests. The gate branch
+was deleted from origin after the run was read.
+
+**Decision by the registered rule: partial.** The run is met by its rule, the defaults are bit-identical and three of the
+four mutations were caught, but M2, T1 and T3 (RA) missed in the registered measurement (addendum 1), a4 is not met (the
+cause of the excess is not named) and MU3 is not counted as caught. The roadmap entries of addendum 1 stand.
