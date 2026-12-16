@@ -242,3 +242,167 @@ number of K3 or K4 has been seen. The replica on M395 (K1s, K1b, N1) keeps the r
 Consequences: the row K0/K3a/K3b of the table of checks is now read on `k3c_...`; G1 counts the tests of the new file
 that are not ignored (K1s, K1b, N1, K3c) and lists the ignored record as ignored. By the registered decision rule the
 verdict of this part can no longer be done: it asks for "no amendment".
+
+## Amendment 2 (2026-12-16, written and committed before the gate run; no limit changed)
+
+Row G1 of the registration names `shards=8`, from the lead's first message of 2026-12-16. The lead's second message of
+the same day, on the maintainer's later word "keep four shards for the pending runs", withdraws it: the one registered
+gate run is dispatched with `-f shards=4`, as the brief says. Nothing else of G1 changes. No run had been dispatched
+when either message arrived.
+
+## Addendum 1: results (2026-12-16, written before the gate run; the gate's result is addendum 2)
+
+Outcome in short: no defect was found. In a fully developed channel with the wall values of the page the code's SST
+and BSL solutions equal an independent solution of the published equations to 1.1e-10 (limit 1e-8), and those
+equations alone give the Karman measure and the slopes of the TMR CFL3D data within the limits of ADR 0070. One
+registered check missed in its first run through a defective set-up of mine (the replica's stop rule, amendment 1), so
+the verdict of this part is partial by the registered rule. The acceptance bands of the plate, the step and y+ are
+unchanged and are put to the maintainer below.
+
+### Checks (local runs, release profile; the tests of the new file only, as the brief allows)
+
+Run 1 is at 33a268ea4 (amendment 1 has its table). Run 2 is at 5bf419346, after amendment 1 (`cargo test --release -p
+rcfd-turb --test f043_sst_channel_replica -- --nocapture --test-threads 1`, 14.5 s, log `local-run-2.log` in S): 4
+passed, 0 failed, 1 ignored. Cargo ran the whole file, so K1s, K1b and N1 ran a second time; their numbers are those of
+run 1 to every printed digit.
+
+| id | limit | measured | result |
+| --- | --- | --- | --- |
+| a1, a2, a4 | the acceptance's bands | not run; the recorded misses stand | not met |
+| K0 on M395 (SST; BSL) | `<= 1e-10` | 4.61e-13; 1.86e-13 (the largest of the three equations) | met |
+| K1s | `<= 1e-8` each | u 3.882e-11, k 1.064e-10, omega 1.882e-11, nu_t 1.067e-10 | met |
+| K1b | `<= 1e-8` each | u 3.850e-11, k 1.051e-10, omega 1.844e-11, nu_t 1.053e-10 | met |
+| N1 | `>= 1e-6` | 1.529e-3 | met |
+| K0 on M1e6, as registered | `<= 1e-10` | 1.286e-10 (run 1) | **missed**, defective set-up, ignored record `..._known_miss` |
+| K0 on M1e6, corrected (K3c) | `<= 1e-10` | momentum 1.40e-11, k 1.91e-11, omega 3.02e-13 (18000 sweeps) | met |
+| K3a (K3c) | within 0.02 at each height | -0.0097, -0.0067, -0.0057, -0.0054, -0.0054 at y+ 100, 316, 1000, 3000, 10000 (KM 0.3567, 0.3881, 0.4004, 0.4043, 0.4040 against TMR 0.3664, 0.3948, 0.4060, 0.4097, 0.4094) | met |
+| K3b (K3c) | 4.0 percent; 3.0 percent | 2.7624 against 2.693 (+2.58 percent); 2.4759 against 2.443 (+1.35 percent) | met |
+| K4 | none | M1e6: nu_t+ 34.80, 121.86, 399.95 at y+ 100, 316, 1000; line `nu_t+ = 0.4055 (y+ - 15.26)`. M1e6/2 (converged): slope 50 to 300 2.7414, 1000 to 10000 2.4742; KM 0.3599, 0.3893, 0.4009, 0.4045, 0.4042; nu_t+ 35.01, 122.08, 399.65; line `nu_t+ = 0.4053 (y+ - 14.50)` | reported |
+| U1 | exact | see addendum 2 (taken on the final head) | - |
+| G1 | as registered | see addendum 2 | - |
+
+The replica on M1e6 reproduces the code's own numbers of ADR 0070 (P3: KM differences -0.0098 to -0.0054, slopes 2.7628
+and 2.4759, by the finite-volume code in the `Automatic` mode after 58532 iterations) to the fourth digit, in 18000
+one-dimensional sweeps.
+
+### The slope, explained
+
+1. The code solves the published equations: K1s and K1b, to 1.1e-10 in u, k, omega and nu_t over all 60 cells, for both
+   variants; the replica's residuals evaluated on the code's fields are at most 1.7e-11.
+2. The published equations give the slope: K3. In them the eddy viscosity of the log layer is `nu_t+ = 0.405 (y+ -
+   y0+)` with y0+ of 14.5 to 15.3 (K4; 13 was estimated from the TMR data beforehand), so by the identity `KM = (1 +
+   nu_t+)/(y+ (1 - y/h))` the Karman measure is 0.357 at y+ 100, 0.388 at 316 and reaches 0.404 only above y+ of about
+   3000. A fit of u+ over y+ 50 to 300 therefore has the slope 2.74 to 2.76 in a channel (kappa_eff 0.36), where 1/0.41
+   = 2.44 holds only for y+ above about 1000. The slope 2.78 of the plate is this, plus 3 percent between plate and
+   channel that the TMR data show too (ADR 0070: 2.7784 against 2.693).
+3. Mesh part: halving every cell moves the slope over 50 to 300 from 2.7624 to 2.7414 (-0.8 percent) and KM at y+ 100
+   from 0.3567 to 0.3599, towards the TMR values 2.693 and 0.3664; the rest of the difference (compressible CFL3D on
+   its own grid against the incompressible replica) is not separated.
+
+### Mutations (on the copy in S, each against the whole test file; logs `mut-M*.log` in S)
+
+| id | caught by | K1 numbers with the mutation |
+| --- | --- | --- |
+| M1 cross-diffusion factor 2 to 1 (committed patch) | K1s and K1b fail | SST: u 1.407e-7, k 8.859e-7, omega 1.902e-6, nu_t 2.271e-6; BSL: u 8.730e-4, omega 1.681e-2 |
+| M2 `sigma_k1` 0.85 to 0.5 | K1s fails (K1b passes, as expected) | u 9.574e-3, k 2.254e-1 |
+| M3 wall omega factor 10 to 1 | K1s and K1b fail | u 9.5e-2 and 9.7e-2 |
+| M4 kappa of the BSL gamma 0.41 to 0.40 | K1b fails (K1s passes, as expected) | u 1.639e-2 |
+| M5 production limiter 10 to 1 | K1s and K1b fail | u 0.86 and 0.80 |
+| control, no mutation | 4 passed, 1 ignored | - |
+
+5 of 5 caught. M1 on SST is caught with the least room (14 to 227 times the limit): at Re_tau 395 the cross-diffusion
+term acts only where F1 is below 1, near the centre.
+
+### What was excluded, and what was not
+
+Excluded as a cause of the slope, and as a defect of the code against the pages in a channel: the constants of both
+sets, the blending of them, F1 and F2, the cross-diffusion term and its floor, the production and its limiter, the eddy
+viscosity with the a1 limiter, the diffusion terms with their coefficients, the wall values of k and omega, the
+gradients and the wall distance (K1, with M1 to M5 showing that the check sees each of five of them). Earlier records
+excluded, on the plate: the streamwise resolution and the convection scheme of k and omega (ADR 0061), the `Automatic`
+additions, the limiter, the strain form, the wall distance (ADR 0063, below 0.2 percent), the symmetry top and the
+leading edge (ADR 0074 H1, H4c); and ADR 0074 H6c measured order 1.07 on the TMR grids.
+
+Not excluded: a defect in the convection of k and omega or in the `Automatic` wall mode that a channel cannot show; the
+constant 0.8 percent by which rcfd lies below the three incompressible TMR codes on the TMR grids, and which part of
+the TMR grid family restores the order (ADR 0074, open (a) and (b)); the step's set-up against the TMR case.
+
+One difference by reading stands (reading 2): the code's BSL keeps the floor 1e-10 of `CD_kw` and the production
+limiter 10 of SST-2003, where [TMR-BSL] prints 1e-20 and no limiter. It is inactive in the channel (K1b is met with the
+replica written the code's way); it was not changed (question Q3).
+
+### Deviations, and what was not run
+
+1. Amendment 1: the K0 miss on M1e6, the diagnostic run on the copy, the corrected test K3c. The stop value of K3c was
+   chosen after the diagnostic's residuals were seen.
+2. The gate's shards: the registration says 8 by the lead's first message, amendment 2 returns them to the brief's 4
+   by the lead's second.
+3. K1s, K1b and N1 ran twice locally (runs 1 and 2) and once more as the unmutated control; the numbers are the same.
+4. Not run locally, as the brief asks: the unit tests of the crate, the existing test files, `baseline_hashes`,
+   `docs_site`. No source file is changed; they run in the gate.
+5. The backward-step value of [TMR-BFS-SST] (6.50) is cited for Q1 only; it is not a reference value of a check and no
+   file under `docs/reference-data.d/` was added. A registration that uses it adds the fragment.
+
+Local `cargo fmt -p rcfd-turb --check`: no output, exit 0. `cargo clippy -p rcfd-turb --all-targets -- -D warnings`:
+finished, exit 0.
+
+Size (agent), actual: partial; 1; 0; 3; 260000
+
+### Decision by the registered rule
+
+**Partial** for this part: K0 on M1e6 missed in its registered form and K3 was read on the corrected test of amendment
+1, where the rule asks for no amendment. Every other registered check that has run is met and M1 to M5 are caught; U1
+and G1 are in addendum 2. F-043 stays partial: a1, a2 and a4 are not met, a3 and the rest belong to the other briefs.
+
+## Open questions for the maintainer
+
+**Q1. The bands of the flat plate, the step and y+ (the acceptance of F-043).** No defect was found, so the misses are
+of the bands, not of the code.
+
+* **Q1a, flat plate.** White's formula lies 6.4 percent above the TMR CFL3D SST value itself (ADR 0015); rcfd is
+  -7.36 percent from White, -0.67 percent from the mean of the three incompressible TMR codes at x = 0.97 (ADR 0070
+  P2a) and -2.4 to -1.8 percent from Karman-Schoenherr at the momentum-integral Re_theta (ADR 0070 P2e). Options: (a)
+  keep White's 5 percent band, the theory curves and the registered Karman-Schoenherr measurement: a1 then stays
+  missed, since the published model does not meet them at this Reynolds number; (b) read "flat plate validation
+  passes" as Cf(x = 0.97) within 2 percent of the mean of the incompressible TMR codes and within 5 percent of
+  Karman-Schoenherr at the momentum-integral Re_theta, both under a new registration; (c) move the plate to its own
+  item. Recommendation: (b).
+* **Q1b, backward-facing step.** The band 6.16 to 6.36 is the measurement (6.26 +- 0.10, [TMR-BFS]); the published SSTm
+  result is "near x/H = 6.50" ([TMR-BFS-SST]); rcfd gives 6.554 (SST) and 5.956 (BSL) on its own set-up. Options: (a)
+  keep the measured band for SST and BSL: a2 then stays missed for SST as a model; (b) for SST, x_r/H within 0.10 of
+  6.50 on the TMR 2DBFS grid and conditions under a new registration, the measured band reported beside it; BSL
+  reported only, since no published BSL value was read; (c) leave a2 as it is and close F-043 without it. Recommendation:
+  (b).
+* **Q1c, y+ of about 1 stable.** All runs at y+ 2, 1 and 0.5 converge; the miss is the registered spread of Cf, 3.03 to
+  3.45 percent against 3, which is the first-order sensitivity to the wall value of omega of the page (ADR 0063) on
+  rcfd's own mesh family; on the TMR grids the order is 1.07 and the grid convergence index 0.82 percent (ADR 0074
+  H6c). Options: (a) keep 3 percent on rcfd's meshes; (b) read the clause as: the runs at y+ 2, 1 and 0.5 converge, and
+  on the TMR nested grids the observed order is at least 0.8 with a grid convergence index of at most 3 percent (the
+  limits of ADR 0070 P2f, met by H6c as a heavy ignored test); (c) widen the spread to 5 percent. Recommendation: (b).
+
+**Q2. A row of the tolerance table for a turbulence model against a published profile of the same model.** K3 takes its
+limits from ADR 0070 P3 (Karman measure within 0.02 absolute; log-law slope within 3 to 4 percent); the table says such
+rows are missing. Options: (a) add the row "A model against a published profile of the same model from another code,
+solution verification: Karman measure within 0.02; fitted slope within 4 percent", seen in ADR 0070 and ADR 1124; (b)
+leave it, K3's limits keeping ADR 0070 as their source. Recommendation: (a).
+
+**Q3. The BSL variant against its page.** The code's BSL uses the `CD_kw` floor 1e-10 and the production limiter 10 of
+SST-2003; [TMR-BSL] prints the floor 1e-20 and no limiter in the equations (it calls a limiter of 20 in the k equation
+"generally recommended"). BSL is a library option only (the schema rejects `sst_variant`), so no case's bits depend on
+it. Options: (a) leave the code, and say so in the doc comment of `SstVariant::Bsl` under the next registration; (b) an
+opt-in exact form of the page; (c) change BSL to the page. Recommendation: (a), and measure the limiter's share of the
+BSL step result (5.956) if Q1b leads to a step registration.
+
+## For the lead: roadmap entries
+
+Status proposed for F-043: partial.
+
+Note:
+
+> ADR 1124, 2026-12-16, partial: the log-law slope 2.78 is explained and no defect was found. In a Re_tau 395 channel with the wall values of the TMR page the code's SST and BSL solutions equal an independent one-dimensional solution of the published equations to 1.1e-10 (limit 1e-8; 5 of 5 mutations caught), and those equations alone give the Karman measure of the TMR CFL3D channel data within 0.0097 (limit 0.02) and the slopes within 2.58 and 1.35 percent: the model's eddy viscosity is 0.405 (y+ - 15), so 1/0.41 holds only above y+ of about 1000; ADRs 0070 and 0074 had shown the same against the TMR data. One check missed as registered through the replica's stop rule and was corrected by amendment 1. The bands of the plate, the step and y+ are with the maintainer (Q1).
+
+Gap:
+
+> Flat plate misses White's 5% band (-7.36% at x=0.97), the TMR theory curves and Karman-Schoenherr as registered; y+ spread 3.03 to 3.45% vs 3%; wall-resolved BFS misses 6.16 to 6.36 (SST 6.554, BSL 5.956; published SSTm value near 6.50). No model defect: the code equals the published equations to 1.1e-10 in a channel (ADR 1124); the bands wait for the maintainer (ADR 1124 Q1). NACA0012, generalised k-omega/EARSM and the low-Re toggle not done.
+
+Follow-up items: none. A registration of the bands the maintainer chooses is a follow-up of a miss under F-043 (rule 13).

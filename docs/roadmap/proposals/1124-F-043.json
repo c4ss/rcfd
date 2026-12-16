@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1124",
+  "item": "F-043",
+  "base": "cc9044dcd8ac4faf1ff63920a2a3f102a735fa01",
+  "status": "partial",
+  "note": "ADR 1124, 2026-12-16, partial: the log-law slope 2.78 is explained and no defect was found. In a Re_tau 395 channel with the wall values of the TMR page the code's SST and BSL solutions equal an independent one-dimensional solution of the published equations to 1.1e-10 (limit 1e-8; 5 of 5 mutations caught), and those equations alone give the Karman measure of the TMR CFL3D channel data within 0.0097 (limit 0.02) and the slopes within 2.58 and 1.35 percent: the model's eddy viscosity is 0.405 (y+ - 15), so 1/0.41 holds only above y+ of about 1000; ADRs 0070 and 0074 had shown the same against the TMR data. One check missed as registered through the replica's stop rule and was corrected by amendment 1. The bands of the plate, the step and y+ are with the maintainer (Q1).",
+  "gap": "Flat plate misses White's 5% band (-7.36% at x=0.97), the TMR theory curves and Karman-Schoenherr as registered; y+ spread 3.03 to 3.45% vs 3%; wall-resolved BFS misses 6.16 to 6.36 (SST 6.554, BSL 5.956; published SSTm value near 6.50). No model defect: the code equals the published equations to 1.1e-10 in a channel (ADR 1124); the bands wait for the maintainer (ADR 1124 Q1). NACA0012, generalised k-omega/EARSM and the low-Re toggle not done.",
+  "follow_ups": []
+}
