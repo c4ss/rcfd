@@ -363,3 +363,12 @@ Status proposed: partial.
 > gap: Missing: the time limit and C2. On C4 the coupled route takes 22.3 s against the default's 10.4 s (ratio 2.14, limit 0.2): 118 Picard iterations at 0.19 s each against 613 SIMPLEC iterations at 0.017 s. C2's default diverges to NaN, so its time ratio and field comparison cannot be decided until the acceptance names a converging default (ADR 1097, question 2). No case key; the opt-in is a library call.
 
 > Follow-up (key coupled-iteration-cost): title "Coupled steady solve: cost of an outer iteration and its count"; deps ["F-1130"]; acceptance "Every limit not stated here is registered in the ADR before the run. C4 of ADR 0943 by the coupled route of ADR 1097 to 1e-8 with a 1-thread CPU time at most 0.5 of the 22.3 s of ADR 1097 and fields within 1e-6 of the default's; the default stays bit-identical."
+
+## Sources read (2026-12-16)
+
+Added because `python scripts/process_report.py --check` counts this file among those that cite without having read
+(the registration contains those words in a sentence that says the opposite). The one source of this ADR was read
+before the registration, in this work: C. M. Klaij and C. Vuik, Int. J. Numer. Meth. Fluids 71 (2013) 830-849, DOI
+10.1002/fld.3686, sections 1 to 4 with equations (1) to (25) and tables I and II, from the PDF at
+`https://diamhomes.ewi.tudelft.nl/~kvuik/papers/Kla12V.pdf`. Everything else is derived in the registration from the
+repository's code.
