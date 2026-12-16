@@ -1,0 +1,145 @@
+# ADR 1210: CGNS and HDF5 reading and CGNS export, F-014 and F-103 (scoping record)
+
+Status: RECORDED 2026-12-16, a scoping record. It registers no check. It splits what F-014 and F-103 still lack into
+parts, each with its own brief and ADR number from 1211 to 1216 (1217 to 1219 are kept for amendments); each part's
+registration fixes its limits before any code.
+
+Written by a controller agent (Claude Opus 5.5, `claude-opus-5-5`) started by the lead on 2026-12-16 under
+`w49i-work/controller-rules.md`, at main 5e699d995, from its own reading of the tree. The lead's request to the
+controller is not the maintainer's word.
+
+## What the items ask
+
+- F-014 (partial), acceptance: "Each reader loads a sample mesh and passes F-011; round trip to internal format". Gap:
+  the CGNS unstructured reader is not built (HDF5-based, needs an HDF5 reader); the OpenFOAM and Fluent readers are
+  tested only on hand-built meshes, not third-party sample files.
+- F-103 (partial), acceptance: "Exports open in third-party viewers". Gap: CGNS and any HDF5 reader or writer are not
+  delivered; EnSight Gold export has not been opened in a third-party viewer; hexa8 node order, nfaced orientation and
+  binary widths are unverified.
+
+## What exists at 5e699d995
+
+- No HDF5 reader. The lead's request said one exists for the Exodus work (F-1139); it does not. F-1139 (ADRs 0964,
+  0987) only recognises the 8-byte HDF5 signature and refuses the file: `crates/rcfd-io/src/exodus.rs` lines 25-26
+  (`HDF5_SIGNATURE`), 423-431 (`has_hdf5_signature`, at offsets 0, 512, 1024, ...) and 495-497 (the refusal naming
+  ADR 0048 D7). The other HDF5 code is refusals too: `fluent.rs` 650-651, `lib.rs` 53, `rcfd-api/src/mesh_preview.rs`
+  348, `rcfd-api/src/sim.rs` 725-739. No crate of the workspace reads HDF5; `Cargo.lock` has no hdf5 crate.
+- ADR 0048 D7 decided not to adopt a third-party HDF5 crate and not to deliver CGNS. This record does not adopt one:
+  the reader below is written in the workspace from the public specification (agent rule 5 forbids a new crate anyway).
+- `miniz_oxide = "=0.9.1"` is already a dependency of `rcfd-tsstore` (`crates/rcfd-tsstore/Cargo.toml` line 21), so
+  the deflate filter can use it from `rcfd-io` without a new crate in the graph (registered with `cargo deny check`).
+- `crates/rcfd-io/src/registry.rs` lines 74-87 list `cgns` and `hdf5` as `NotSupported`, and the existing test
+  `crates/rcfd-io/tests/w27c_registry.rs` lines 25-31 asserts that they are. Changing those rows edits an existing
+  test: question 2.
+- EnSight Gold export: `crates/rcfd-io/src/ensight.rs`, tests `w26c_ensight.rs` (ADR 0048).
+- Mesh check of F-011: `rcfd_mesh::quality::check_mesh` (`crates/rcfd-mesh/src/quality.rs` line 247). Native mesh file
+  for a round trip: `rcfd_io::native_mesh` (F-1087).
+
+## What is on this machine (checked 2026-12-16, nothing installed)
+
+No ParaView, VisIt, Tecplot, EnSight or other viewer under `C:/Program Files`, `C:/Program Files (x86)` or
+`%LOCALAPPDATA%/Programs`; no `h5dump`, `h5ls`, `cgnscheck` on the path; the Python 3.9 interpreter has none of `h5py`,
+`netCDF4`, `vtk`, `paraview`, `meshio`; the WSL Ubuntu-20.04 distribution has none of these either; Docker has no such
+image. So no independent HDF5 or CGNS implementation can check a file here.
+
+## Sources the parts read
+
+The HDF5 File Format Specification, version 3.0, The HDF Group (public, `docs.hdfgroup.org`). The CGNS Standard
+Interface Data Structures (SIDS) and the CGNS "SIDS-to-HDF5 File Mapping" (public, `cgns.github.io`). RFC 1950 and
+RFC 1951 for the zlib/deflate stream. No vendor documentation, no HDF5 or CGNS library code, no linking of the HDF5 C
+library. Each agent fetches and cites with section numbers.
+
+Sample files: only files a part's agent writes byte by byte from the specification in its own test code, or a public
+CGNS example file whose licence allows redistribution in this AGPL-3.0 repository, committed with its source URL and
+licence named. A clause that has neither is blocked.
+
+## The parts
+
+| Part | ADR | Branch | Starts from | Owns |
+|---|---|---|---|---|
+| A. HDF5 core reader | 1211 | `f014-hdf5-core` | control head | `crates/rcfd-io/src/hdf5/mod.rs`, `hdf5/chunk.rs` and `hdf5/dense.rs` as one-function stubs that return a "not supported" error, the `pub mod hdf5;` line of `lib.rs`, `crates/rcfd-io/tests/hdf5_core_f014.rs`, `crates/rcfd-io/tests/hdf5_support/mod.rs` (the byte builder) |
+| B. Chunked storage and filters | 1212 | `f014-hdf5-chunked` | A's head | `hdf5/chunk.rs`, the `miniz_oxide` line of `crates/rcfd-io/Cargo.toml` and the lock file entry, `tests/hdf5_chunked_f014.rs`, `tests/hdf5_support/chunked.rs` |
+| C. Dense groups and attributes | 1213 | `f014-hdf5-dense` | A's head | `hdf5/dense.rs`, `tests/hdf5_dense_f014.rs`, `tests/hdf5_support/dense.rs` |
+| D. CGNS unstructured reader | 1214 | `f014-cgns-reader` | A's head | `crates/rcfd-io/src/cgns.rs`, its `pub mod` line, `tests/cgns_reader_f014.rs`, `tests/cgns_support/mod.rs`, `tests/data/cgns/` (only a sample whose licence allows it) |
+| E. CGNS/HDF5 export | 1216 | `f103-cgns-export` | D's head (with B and C merged into it if they are finished) | `crates/rcfd-io/src/hdf5/write.rs`, `crates/rcfd-io/src/cgns_write.rs`, their `mod` lines, `tests/cgns_export_f103.rs` |
+
+ADR 1215 is not issued (see "Not in scope": import wiring). Every part also owns its ADR, its proposal file
+`docs/roadmap/proposals/<ADR>-<item>.json` and its committed mutation patch. `docs/interchange-formats.md`: A adds
+an HDF5 section and D a CGNS section; B, C and E state their additions in their ADRs only (B, C and D run at once).
+D may add `tests/cgns_support/mod.rs`; A's `tests/hdf5_support/mod.rs` is used, not edited, by B, C, D and E.
+
+A. Read-only HDF5, the parts of the format a small file written today uses: superblock versions 0 to 3 with the
+driver-less layout; object headers version 1 and 2 with continuation blocks; old-style groups (symbol table message,
+version 1 B-tree of type 0, local heap, symbol table nodes) and new-style compact groups (link info and link messages);
+the dataspace (scalar and simple), datatype (fixed-point and floating-point of 1, 2, 4, 8 bytes in either byte order,
+fixed-length strings) and data layout messages with compact and contiguous storage; attribute messages versions 1 to
+3 held in the object header. A path API (`open`, `group`, `children`, `attribute`, `read as f64/i64/bytes`). Anything
+else is an error that names the feature and the specification section, never a panic and never silent garbage; every
+offset and length read from the file is bounds-checked against the file size. Size: the main part.
+
+B. Chunked storage: layout message version 3 with the version 1 B-tree of type 1, and version 4 with the indexes the
+specification lists (single chunk, implicit, fixed array, extensible array, version 2 B-tree); filter pipeline message
+with deflate (through `miniz_oxide`), shuffle and Fletcher-32. An unknown filter is an error naming its id.
+
+C. Dense storage: link info and attribute info messages pointing at a fractal heap and version 2 B-trees (types 5, 6,
+8, 9) for groups with more links, and objects with more attributes, than fit compact.
+
+D. CGNS/HDF5 reader on A: a node is an HDF5 group with the attributes `name`, `label`, `type` (and `flags`), its data
+in the data set the mapping names. Reads `CGNSLibraryVersion_t`, the first `CGNSBase_t`, unstructured `Zone_t`,
+`GridCoordinates_t` (`CoordinateX/Y/Z`), `Elements_t` sections of the standard 3D types (TETRA_4, PYRA_5, PENTA_6,
+HEXA_8) and their boundary faces (TRI_3, QUAD_4), NGON_n and NFACE_n with `ElementStartOffset`, MIXED, and
+`ZoneBC_t`/`BC_t` with `PointList` or `PointRange` as patches. Into `rcfd_mesh::Mesh`; the F-011 check passes; a
+round trip through the native mesh file gives the same mesh. Node orders from SIDS read in this conversation, not from
+memory. A structured zone, a second base or zone, and higher-order elements are refused by name. The samples are
+built with A's byte builder (and B's or C's if D starts from their merged heads); if a public CGNS example file is
+licensed for redistribution, one small file (under 1 MB) is added with its source and licence, else that sub-clause
+is recorded as blocked.
+
+E. CGNS/HDF5 export: a minimal HDF5 writer (superblock version 0, old-style groups, contiguous data, attributes in the
+object header) and a CGNS unstructured writer of a `rcfd_mesh::Mesh` (NGON_n and NFACE_n, or standard element types
+where every cell is one) with boundary patches as `BC_t`. Verified by reading back through A and D, and by a separate
+check of the bytes against the specification's fixed fields written in the test. The acceptance clause "exports open
+in third-party viewers" is not checked here (blocked, see below).
+
+Order and concurrency (at most three agents at once): A alone first. When A is finished, B, C and D start at once from
+A's head (three agents; they own different files). E starts when D is finished. Each part registers one full gate on
+GitHub (`gate/<branch>`, windows-latest, shards=4) after its local runs; the base for its failed set is run
+49802544622 at c7260ba40 (completed 2026-12-16, all four shards failed), the latest completed Windows gate of main at
+or before 5e699d995.
+
+## Blocked clauses
+
+1. "Exports open in third-party viewers" (F-103), for EnSight and for E's CGNS files: no viewer is on this machine
+   and none is installed here. The maintainer's to check; E writes a small sample file to its scratch folder and names
+   it for that check.
+2. EnSight hexa8 node order, nfaced orientation and binary widths (F-103 gap): the only description of EnSight Gold is
+   the vendor's, which is not a source (agent rule 4). Blocked on a viewer, as 1.
+3. Third-party sample files for the OpenFOAM and Fluent readers (F-014 gap): the OpenFOAM tutorials are GPL-3.0 and no
+   licence-free public Fluent mesh is known to the controller; the choice of files is the maintainer's (question 3).
+4. A CGNS/HDF5 file written by an independent implementation: none can be made here; only a public example file with a
+   redistribution licence, if part D finds one, stands in.
+
+## Not in scope
+
+- Reading netCDF-4 Exodus files through A (F-1139 keeps its refusal; a change would move existing tests).
+- Wiring `.cgns` into the case tree, the command line and the Studio's mesh import (ADR 1215 left unissued): F-014's
+  acceptance asks for a reader, not an import route. Proposed as a follow-up item by D.
+- An HDF5 writer beyond what E needs; XDMF with HDF5 heavy data; ADF-format CGNS; structured CGNS zones; solution
+  fields in the CGNS export (F-103 asks for export of the mesh to open; fields can follow).
+- The `cgns` and `hdf5` rows of the format registry (question 2).
+
+## Questions for the maintainer
+
+1. The lead's premise that an HDF5 reader exists is wrong (see "What exists"). Build the read-only HDF5 reader in the
+   workspace from the specification as parts A to C (a), or keep ADR 0048 D7 and leave CGNS undelivered (b)?
+   Recommended: (a). It adds no crate; D7 refused a young third-party crate, not a reader from the specification.
+   The controller starts A on this recommendation; the lead may stop it.
+2. Turning the registry's `cgns` and `hdf5` rows to `Supported` with conformance cases needs an edit of the existing
+   test `w27c_registry.rs` lines 25-31, which asserts they are not. Approve that edit after D and E (a), keep the rows
+   as they are (b), or add new rows under other names (c)? Recommended: (a); (c) leaves two contradictory rows.
+3. Third-party samples for the OpenFOAM and Fluent readers: the maintainer supplies files he may redistribute (a),
+   GPL-3.0 OpenFOAM tutorial meshes are committed with their licence (b), or the sub-clause stays open (c)?
+   Recommended: (a) for Fluent and (b) for OpenFOAM if the maintainer agrees GPL-3.0 data may sit in this AGPL-3.0
+   repository.
+4. Viewer: the maintainer opens E's sample file and the EnSight sample in ParaView and records the result (a), or a
+   viewer is installed on this machine or in CI for an automated check (b)? Recommended: (a) now, (b) as a follow-up.
