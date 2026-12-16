@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1125",
+  "item": "F-043",
+  "base": "cc9044dcd8ac4faf1ff63920a2a3f102a735fa01",
+  "status": "partial",
+  "note": "ADR 1125, 2026-12-16, partial (NACA 0012 part): steady k-omega SST on ADR 0167's mesh M1w-far500 (built in the test, wall y+ about 40) with ADR 0167's SST case texts gives the lift within Ladson's scatter 0.018 at 0, 4 and 8 degrees (differences 0.0072, 0.0096, 0.0039) and BSL at 4 degrees (0.0115), cd at 0 degrees within McCroskey's Eq. (3) band and 2.8 % of the TMR's CFL3D SST; the lift slope cl(4)/4 is 2.76 % above McCroskey's Eq. (1) against its 2 % (miss); the gate runs every solve (crates/rcfd-api/tests/naca0012_sst_f043.rs), five mutations caught; no wall-resolved aerofoil, no angle above 8 degrees.",
+  "gap": "Flat plate misses White's 5% band, the TMR theory curves and Karman-Schoenherr; y+ stability spread 3.03-3.45% vs 3%; wall-resolved BFS misses 6.16-6.36. NACA0012 (ADR 1125): SST/BSL lift within Ladson's 0.018 at 0-8 deg on a y+ 40 grid, but the slope is 2.8% over McCroskey's 2% band and no wall-resolved (y+~1) aerofoil or angle above 8 deg is compared. Generalised k-omega/EARSM and the low-Re toggle not done.",
+  "follow_ups": []
+}
