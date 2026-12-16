@@ -261,3 +261,54 @@ Each applied with `git apply` to the final code, the named test run once (`--exa
 | MU1 (committed) | `m_rt_mass_and_continuity_with_the_keys`: failed, continuity `2.237e-9`, net `7.07e-11` |
 | MU2 | `l_tree_equals_library_bit_for_bit`: failed, bits differ, largest `abs(du)` `7.29e-2` |
 | MU3 | `b_keys_omitted_at_their_defaults`: failed, RTd's hash `0x6552ab740efd0d49` against RT0's `0x69abff6f19450f7e` |
+
+## Addendum 2: the registered run, gate 49886528192 (2026-12-16)
+
+The one full gate on GitHub, dispatched once with `-f os=windows-latest -f shards=4` on the branch
+`gate/f1199-flux-and-turning-wall-keys` at 0c4cae85d (`0c4cae85de54b623afe0900748133c0dc6a7cb13`), from 19:36 to 21:34
+UTC; the branch was deleted from origin after its four `gate-*` artifacts were read. Every job concluded `success`
+(`decide`, shards 1 to 4, `complete`). Totals of the four test logs: 6933 passed, 0 failed, 1935 ignored. The base run
+49811001639 had no failed test either.
+
+This work's tests in the gate's logs (`tests\sliding_pressure_keys_f1199.rs`, one process per test):
+`k_the_keys_are_read`, `i_inventory_rows_of_mesh_sliding`, `b_keys_omitted_at_their_defaults`,
+`l_tree_equals_library_bit_for_bit`, `e_refusals_are_located_where_made`, `m_rt_mass_and_continuity_with_the_keys`: `ok`,
+6 of 6; `e_refusals_are_located_known_miss`: `ignored`. Correction to addendum 1: the file has 6 tests that run and 1
+ignored record, not 7 and 1.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| G | this work's tests ok; no failed test outside the base's (none) | every test of the file ok, the record ignored; 0 failed tests | yes |
+| B0 | the existing tests unedited, none newly failed | `baseline_hashes` 3 ok (1 ignored as before), `case_hashes_w48u` 1 ok, `sliding_case_f303` 9 ok (4 ignored as before); no failure anywhere | yes |
+| K1, E1c, M1, X0, N1, L1, N2, B1, B2, I1 | as addendum 1 | the tests that carry them passed in the gate; the numbers are those of the local run | as addendum 1 |
+| E1 | as registered | missed in the local run (amendment 2); ignored in the gate by rule 2 | **no** |
+| P | exit 0; only a generated file not current | below | below |
+
+P: `python scripts/roadmap_proposals.py check --start 1204 docs/roadmap/proposals/1154-F-1199.json`: exit 0 (F-1199
+todo to partial); `python scripts/process_report.py --check`: 1 failure, `generated file is not current:
+docs/adr/index.md`, left to the lead (rule 9); the links of this ADR resolve (checked by a script). Met.
+
+Actual size: `Size (agent, actual): partial; 0; 0; 1; 200000`.
+
+### Decision by the registered rule
+
+**Partial.** Every acceptance clause holds in the registered run: c1 (K1, E1c), c2 (M1: interface mass `8.3e-17`,
+continuity `3.6e-13`, N1 shows the check fails without the keys), c3 (L1 bit for bit, N2), c4 (B0, B1, B2, I1); the
+defaults are bit-identical and three of three mutations were caught. By the letter of the rule the part is partial: E1
+missed as first registered (a defective set-up, the refusals themselves made and located) and two amendments exist. The
+lead may read amendment 2 as a set-up correction that leaves the acceptance met (Q2).
+
+## Open questions for the maintainer (after the run)
+
+- **Q1** (registered above): answered by the maintainer on 2026-12-16; see amendment 3.
+- **Q2. Status.** Options: (a) partial by the rule (E1 missed as registered, amendments 1 and 2); (b) done, every clause
+  of the acceptance being met in the registered run with the corrected E1c. Recommendation (b), the lead's call; the
+  proposal file follows the rule (a).
+
+## For the lead: roadmap entries
+
+> Status: partial (by the rule; see Q2 for done).
+
+> ADR 1154, 2026-12-16, partial: the optional table [mesh.sliding.pressure] on annulus_3d_cylindrical_interface asks for conservative_non_orth_flux (ADR 1122 D1) and turning_walls (moving_wall stator walls at rest, ADR 1122 D2); on ADR 0637's pair with two correctors the tree run keeps interface mass to 8.3e-17 and continuity to 3.6e-13 (2.2e-9 without the keys), equals the library run bit for bit, and a case without the table or with it at its defaults keeps its hash and its bits; gate 49886528192 clean; E1 missed as first registered (a test set-up), corrected by amendment.
+
+> gap: Nothing of the acceptance is missing; F-1199 is partial only by its registration's rule (E1 set-up miss and two amendments, ADR 1154 Q2). The table is refused on the sector and planar pairs, and the turning wall's effect on accuracy is not measured (rigid rotation on the one-cell-deep pair is limited by the symmetry planes, ADR 0637 Q7).
