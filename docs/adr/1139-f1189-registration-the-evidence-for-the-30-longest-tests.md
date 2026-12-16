@@ -244,3 +244,135 @@ addendum with the runs' results.
 3. The tests that are diagnoses or have a successor but assert a value (`t3d_..._converged_outer_iterations`, 502 s;
    `d1_to_d8_variants`, 266 s; the ADR 0060 Blasius test, 459 s, open question 1 of ADR 1023): (a) a row of the
    schedule-only list for each, on the maintainer's word for that test; (b) keep them in every gate.
+
+## Addendum 1: results (2026-12-16)
+
+Written after the runs, by the same agent. Nothing above is changed. Commits on the branch after the registration
+46c51a86c: a9a922a93 (the list), then this addendum with the proposal file. The scripts and the logs are in S
+(`top30.py`, `inputs.py`, `rows.py`, `compare.py`, `run_pairs.sh`, `runs.log`, `a2t_c1.log`, `a3.log`, `d5c.log`,
+`d5d.log`).
+
+### The checks
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| T1 | 30 of 30 rows, no empty cell | 30 rows, the table below | met |
+| S1 | header, 6 fields, each test exists and is not ignored, exactly the four rows of D2 | `rows.py`: "4 rows; ok", exit 0 | met |
+| N1 | the control fails, naming the row | exit 1: "no test t3d_no_such_test; rows ['t3d_no_such_test'] differ from the registered four" | met (the control held) |
+| A1 | every compared item equal | 6 constants, 7 functions and the 9 settings and start-field lines equal; exit 0 | met |
+| A2 | both tests ok; 61 of 61 numbers the same | `a2t_c1`: `test result: ok. 1 passed`, 1,142.84 s; `a3`: `test result: ok. 1 passed`, 1,260.38 s; 61 of 61 the same (56 as text, 5 within the rounding bound) | met |
+| A3 | as registered: 5 made, 4 not; `a2t_c1` kept | read again at the head, the two files unchanged since B: as registered; kept | met |
+| D1 | no change of `wall_motion.rs`; lines 368, 395, 465, 468 as read | the diff of `crates/` from B to the head is empty; the four lines as read | met |
+| D2 | both tests ok; 2 of 2 numbers the same; the flag recorded | `d5c`: ok, 277.08 s; `d5d`: ok, 249.85 s; torque -2.502450 and -2.5024501, relative error -4.307e-3 and -4.307e-3: 2 of 2; `d5c` prints `converged false` at n_r = 128, `d5d` converged after 6,206 iterations | met |
+| D3 | as registered: 2 made, 2 not; `d5c` kept | as registered; kept | met |
+| B1 | the mesh sequences differ; kept; no run | `[60, 120, 240]` (line 220) and `[40, 80, 160]` (line 25); kept; not run | met |
+| L1 | only this ADR, the list and the proposal file changed | `git diff --name-only` B to the head: those three | met |
+| L2 | the proposal check exits 0; every link of this ADR names a file | "F-1189: todo -> partial; gap set; note + 504 characters", exit 0; 3 of 3 links found | met |
+| P | 0 failures but a generated file that is only not current | 1 failure: "generated file is not current: docs/adr/index.md" | met (left to the lead, rule 7) |
+
+What the runs show. `a2t_c1` and `a3` are one computation as far as their prints can show it: the same 53,136 cells
+and 1,264 solid cells, the same `C_D`, `C_L` and Courant number at all 16 printed times, the same window (7
+crossings, St 0.30073, period spread 5.513e-6, spread of the maxima 2.097e-4, amplitude 2.0582, largest speed in the
+solid 3.780e-5). `a2t_c1` printed D1p 1.224e-7 and 1.859e-6 and the new maximum `C_D` 3.24624 (0.8150 %); `a3`
+printed the state hash `2b26303711d85e0b`. The third solve of `d5c` is the first 6,000 iterations of `d5d`'s 6,206:
+the same torque to the six decimals `d5c` prints, and `d5c` stops not converged. `d5c` printed the torques -2.473156
+and -2.492650 at n_r = 32 and 64, both converged, and the order 0.930.
+
+### The 30 longest tests of run 49646095945 (D1)
+
+Seconds are of that run (6,852 tests, 38,135 s; the 30 take 17,755 s, 46.56 %). The last column is the longest
+shard's test step when the test is left out and the rest is dealt from the same times (53.0 minutes with all of
+them): a model on one run, not a timing. Rows 1, 2, 9 to 13, 15, 17, 19 and 21 are from this registration's reading
+of the test; the others are from the head of the test file and the scout's note, and were not verified further.
+Without the four rows of the list (#11, #15, #17, #19; 1,448 s) the model gives 3,057 s, 51.0 minutes.
+
+| # | Test (crate, binary, test) | ADR | s | What it checks | Why it is long | Covered by another test | Longest shard without it |
+|---|---|---|---|---|---|---|---|
+| 1 | rcfd-fv `immersed_unsteady_force_f346::a2t_c1_two_d_two_on_t` | 0249 | 2657 | DFG 2D-2 on the T mesh: maximum drag (A2T), S2, D1p, the control C1 and C1r | 53,136 cells, 8,000 steps, the force evaluated twice a step | not covered. By a run: `a3` (#2) makes the same run and prints the same 61 numbers (A2), but lacks four of its assertions (A3) | 49.3 min |
+| 2 | rcfd-fv `immersed_solid_f219::a3_two_d_two_strouhal_number` | 0218 | 2015 | the same run: St within 5 % (A3), S2, S3, E1 | 53,136 cells, 8,000 steps | not covered. By a run: `a2t_c1` (#1) makes the same run (A2) and makes S2, and its C1r implies A3, but lacks S3 and E1 | 50.2 min |
+| 3 | rcfd-fv `immersed_unsteady_force_f346::a2_two_d_two_on_m2` | 0249 | 1381 | DFG 2D-2 on M2: maximum drag and lift within 1.5 %, S2, D1p | 18,304 cells, 8,000 steps | not shown: no run made | 51.0 min |
+| 4 | rcfd-fv `immersed_piso_stop_f355::a_two_d_two_on_m2_strouhal` | 0254 | 1358 | two M2 runs side by side (bounded second-order and first-order forcing): St ratio, S2 | two runs of 8,000 steps on two threads | not shown; read, not run: its first-order half has the set-up of #3 | 51.1 min |
+| 5 | rcfd-fv `immersed_solid_f219::a1_a2_two_d_one_drag_and_lift_on_m3` | 0218 | 1263 | steady DFG 2D-1 on M1, M2, M3: drag and lift on M3 within 5 % | three meshes to a converged steady state | not shown | 51.2 min |
+| 6 | rcfd-api `fan_sector::s2_thin_blade_sequence_approaches_uniform_flow` | 0065 | 714 | three sector solves of falling blade thickness: the deviation from uniform flow falls and ends at most 0.08 | three 3-D solves of 1,500 iterations | not shown | 52.0 min |
+| 7 | rcfd-fv `vof_waves::w2b_control_long_window` | 0052 | 648 | wave tank without beach, 20 periods: reflection at least 0.5 | 8,000 steps; the window is the corrected one | not shown | 52.1 min |
+| 8 | rcfd-fv `vof_waves::w2b_beach_long_window` | 0052 | 645 | the tank with the beach, 20 periods: reflection at most 0.15, volume identity | 8,000 steps | not shown | 52.1 min |
+| 9 | rcfd-api `wall_motion::d5c_taylor_couette_torque` | 0016 | 639 | Taylor-Couette torque at n_r = 128 within 1 %; the solves at 32, 64, 128 end without a failure; the order is printed | three solves, each to the cap of 6,000 iterations | in part. By a run: `d5d` (#12) gives the same torque at n_r = 128 (D2) and asserts its 1 %; no other test makes the solves at 32 and 64 | 52.1 min |
+| 10 | rcfd-api `transient_sources::t3d_solved_potential_cancels_the_motional_current_converged_outer_iterations` | 0045 | 502 | transient Hartmann flow with 24 outer iterations: velocity difference and current at most 1e-6 at t = 0.1 and 1 (a diagnosis by its comment, but it asserts T3's limits) | 4,000 steps of 24 outer iterations, two solvers | not shown | 52.3 min |
+| 11 | rcfd-fv `pressure_interp_f246::m3_w_levels_16_32` | 0193 | 498 | nothing on a result: prints the orders of three variants on the warped mesh W (the flux guard of the set-up only) | six 3-D solves, n = 32 to a cap of 30,000 iterations where V0 diverges | nothing to cover; read, not run: the guard at W, n = 16 and 32, is also reached by `f285_a1_a3_w_16_32` | 52.3 min |
+| 12 | rcfd-api `wall_motion::d5d_taylor_couette_torque_converged` | 0016 (the check: 0098) | 478 | n_r = 128 to convergence: converged, torque within 1 % | 6,206 iterations to residuals of 1e-11 | not covered: `d5c` stops at the cap, not converged | 52.3 min |
+| 13 | rcfd-api `validation_blasius_plate::b1_b4_blasius_skin_friction_profile_and_displacement_thickness_with_grid_sequence` | 0060 | 459 | laminar plate at n = 60, 120, 240 against Blasius: Cf, profile, displacement thickness | three meshes, each converged | not covered: its successor (#49 of the run, 103 s, ADR 1023) solves n = 40, 80, 160, other meshes (B1) | 52.3 min |
+| 14 | rcfd-fv `cavitating_venturi::n2_to_n6_cavitating_venturi_corrected` | 0056 | 398 | cavitating venturi: N2 bounds, N3 location, N6 | 6,000 steps at the corrected step 5e-5 | not shown | 52.4 min |
+| 15 | rcfd-fv `pressure_interp_f246::m3_k_levels_16_32` | 0193 | 359 | V0 converged at n = 16 and 32 on the skewed mesh K; the orders are printed | six 3-D solves | not shown; read, not run: `f285_a2_k32` asserts V0 converged at n = 32 | 52.5 min |
+| 16 | rcfd-fv `pressure_interp_f246::m2_near_orthogonal_meshes` | 0193 | 321 | velocity-error ratio of V1 at most 1.10 on G and G3 at n = 32 | four 3-D solves at n = 32 | not shown | 52.5 min |
+| 17 | rcfd-fv `pressure_interp_f246::m3_s_levels_16_32` | 0193 | 300 | as #15 on the stretched mesh S | six 3-D solves | not shown; read, not run: `f285_a2_s32` | 52.5 min |
+| 18 | rcfd-fv `vof_waves::w1_w3_generation_and_beach` | 0052 | 295 | the beach tank for 10 periods: gauge heights, reflection, volume, drift, bounds | 4,000 steps | not shown; read, not run: its steps are the first 4,000 of #8, whose checks are at 20 periods | 52.6 min |
+| 19 | rcfd-fv `pressure_interp_f246::m3_w2_levels_16_32` | 0193 | 291 | as #15 on the mesh W2 | six 3-D solves | not shown; read, not run: `f285_a2_w2_32` | 52.6 min |
+| 20 | rcfd-fv `pressure_interp_f246::f285_a2_w2_32` | 0193 (the check: 0198) | 280 | with F-285's fix V0 reaches the default's fixed point on W2 at n = 32 (1e-6, 1e-8) | two 3-D solves at n = 32 | not shown | 52.6 min |
+| 21 | rcfd-fv `immersed_piso_stop_f355::d1_to_d8_variants` | 0254 | 266 | the diagnosis D1 to D8: every control runs (no stop, largest speed at most 10); the verdicts are printed | 36 runs of 200 steps, four threads | not shown | 52.6 min |
+| 22 | rcfd-fv `remesh_f247::p_tetrahedral_piston_with_local_remeshing` | 0215 | 246 | piston on a tetrahedral mesh with local remeshing: mesh hash P0, A1, A2, the B checks | many small moving-mesh steps | not shown | 52.6 min |
+| 23 | rcfd-fem `sa_contact_hub_f604::f604_extension_and_long_hub` | 0517 | 238 | press fit: the extension and the long hub against the base solve (S1, L8) | three contact solves at n = 8 | not shown | 52.6 min |
+| 24 | rcfd-fv `pressure_interp_f246::f285_a2_s32` | 0193 (the check: 0198) | 231 | as #20 on S | two 3-D solves at n = 32 | not shown | 52.6 min |
+| 25 | rcfd-api `validation_cavity_ghia::c2_re400_against_ghia_u_with_grid_sequence` | 0060 | 231 | cavity at Re 400 on 40, 80, 160 against Ghia: at most 0.010 at 160 | three meshes, each converged | not shown | 52.6 min |
+| 26 | rcfd-fv `pressure_interp_f246::f285_a2_k32` | 0193 (the check: 0198) | 228 | as #20 on K | two 3-D solves at n = 32 | not shown | 52.6 min |
+| 27 | rcfd-fv `pressure_interp_f246::f285_a1_a3_w_16_32` | 0193 (the check: 0198) | 222 | with the fix V0 converges on W at 16 and 32; one default iteration moves u by at most 1e-8 | two 3-D solves | not shown | 52.7 min |
+| 28 | rcfd-fv `overset_f134::a_cylinder_moving_through_a_background_mesh_conserves_mass_and_matches_the_body_fitted_drag` | 0219 | 221 | overset against body-fitted moving cylinder: drag, mass, X1 to X4 | 400 overset and 400 body-fitted steps | not shown | 52.7 min |
+| 29 | rcfd-fv `sixdof_flow_f244::a1b_falling_block_reaches_the_lubrication_terminal_velocity` | 0211 | 187 | falling block: terminal velocity within 2 %, step halving | two runs, the second at half the step | not shown | 52.7 min |
+| 30 | rcfd-api `pipe_sweep_compensation::r1_s10d_poiseuille_pipe_nz8_with_compensation` | 0050 | 183 | the swept pipe S10b with the compensation: the S10 limits | the registered mesh to convergence | not shown | 52.7 min |
+
+What could move or shrink, as options for the maintainer and not as edits: #1 or #2 (question 1); #9 (question 2);
+#10, #13 and #21 (question 3); #4, #18, #20, #24 and #26 overlap another test in part by the source (not run), and a
+test on a coarser mesh or with fewer steps is a new test with a new limit for #3, #5, #6, #14, #16, #22, #23, #25,
+#27 and #28 (the scout's reading, not checked here); #7, #8, #12, #29 and #30 are long by what they check.
+
+### Deviations, and what was not run
+
+- The first of the four runs (`a2t_c1`) started at the registration's commit 46c51a86c, the other three at
+  a9a922a93; the commit between them adds only the list, which nothing reads.
+- The open questions were written in the registration as well as here, because D3 fixed before the run that the
+  three tests are kept.
+- The ADR column of the table names the ADR in the head of the test's file and, where the check is of another ADR,
+  that one too (#12, #20, #24, #26, #27).
+- The local times of the four runs are recorded above and are no check.
+- Not run: the Blasius pair (B1); any run for the other 26 tests; `cargo fmt`, `cargo clippy`, `--lib` tests and
+  `baseline_hashes` (no file under `crates/` is changed); `docs_site` (L2's link check stands in for it: this ADR has
+  three links); a full gate (registered as not needed: no test was retired and no code changed).
+- No test was retired, edited, ignored or run a second time; no limit was changed; no mutation was registered.
+- The `adr` column of the list holds 1139, by the reading of D2; the brief does not say which ADR it names, and the
+  lead reconciles it with the reader of `f1189-schedule-only-tier`.
+
+Size (agent), actual: done; 0; 4; 3; 200000
+
+### Decision
+
+By the registered rule: **done for this part** (T1, S1, N1, A1, A2, A3, D1, D2, D3, B1, L1, L2 and P met as
+registered, no amendment). F-1189 itself is proposed **partial**: its reader, its weekly run and its split are other
+parts, the acceptance's "shown by a run" is met for 4 of the 30 tests only, and none of the three retirements of the
+maintainer's answer (3) was made.
+
+### Open questions for the maintainer
+
+1. `a2t_c1` (2,657 s) and `a3` (2,015 s) are one computation by their prints (A2), and neither makes all the
+   assertions of the other (A3). (a) A row of the schedule-only list for `a2t_c1`, which is not the acceptance test of
+   F-346 (that is `a2_two_d_two_on_m2`): no test is edited and it still runs weekly; (b) add to `a2t_c1` the three
+   assertions it lacks (the mirror symmetry and the cell count of S3, E1) and retire `a3`: edits an existing test and
+   needs one run of it; (c) add to `a3` the unsteady evaluation and the four assertions of `a2t_c1` and retire
+   `a2t_c1`: the larger edit; (d) keep both. Recommendation: (a). This question also asks whether an agent may edit
+   the test that stays: the brief allows moving an assertion where no limit changes, its list of owned files does not.
+2. `d5c` (639 s): its solve at n_r = 128 is the first 6,000 iterations of `d5d`'s and gives the same torque (D2);
+   `d5d` asserts the 1 % on the converged state. Retiring `d5c` ends the two coarse solves (asserted only not to
+   fail) and the printed order 0.930. (a) Retire `d5c` on that understanding; (b) a row of the schedule-only list;
+   (c) keep. Recommendation: (a).
+3. Three tests that are diagnoses or have a successor, and assert values, so that answer (2) does not cover them:
+   `t3d_solved_potential_cancels_the_motional_current_converged_outer_iterations` (502 s), `d1_to_d8_variants`
+   (266 s) and the ADR 0060 Blasius test (459 s; open question 1 of ADR 1023, whose successor solves other meshes).
+   (a) A row of the schedule-only list for each, on the maintainer's word for that test; (b) keep them in every gate.
+   Recommendation: (a).
+
+### For the lead: roadmap entries
+
+Status proposed: partial. The same entries are in `docs/roadmap/proposals/1139-F-1189.json`. No follow-up item is
+proposed: what remains is the other parts of F-1189 and the three questions above.
+
+> ADR 1139, 2026-12-16, partial: the table of the 30 longest tests (46.56 % of run 49646095945) is written; four printed records of ADR 0193 M3 are the first rows of scripts/gate_schedule_only.tsv on the maintainer's answer (2); a2t_c1 and a3 print the same 61 numbers in one run each, and d5c and d5d the same torque, but none of the three tests of answer (3) is retired: a2t_c1 makes four assertions a3 lacks, d5c two that d5d lacks, and the ADR 0060 Blasius test solves other meshes than its successor.
+
+> Missing: the reader of scripts/gate_schedule_only.tsv in gate_test.py, the weekly run and the split from current times (other parts of the item); for 26 of the 30 longest tests no run shows whether another test covers them; the three tests of the maintainer's answer (3) are kept, each with an open question in ADR 1139 (a2t_c1 against a3, d5c against d5d, the ADR 0060 Blasius test), as are two diagnoses that assert values (t3d, d1_to_d8).
