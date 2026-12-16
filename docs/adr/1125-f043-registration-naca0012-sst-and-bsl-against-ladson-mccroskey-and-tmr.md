@@ -226,3 +226,11 @@ model is changed.
    fails the clause.
 
 Both are written out with options and a recommendation in the addendum.
+
+## Amendment 1: the gate run with four shards (2026-12-16, before the gate run)
+
+The lead's message of 2026-12-16, on the maintainer's later word of that day ("keep four shards for the pending runs"),
+withdraws the change written at the head of this ADR: the registered gate run (GR) is dispatched with
+`gh workflow run gate.yml --ref gate/f043-naca0012 -f os=windows-latest -f shards=4`, as the brief says. Nothing else
+changes: no limit, no test, no rule of GR. Written after the local run of the new test file had started and before any
+push or dispatch.
