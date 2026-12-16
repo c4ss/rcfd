@@ -249,3 +249,27 @@ mesh is built in memory and not written to a file.
 The clearance of 0.356 mm (S2's computational value) rather than its measured estimate of 0.400 mm, and the reading of
 GAMMA at RAD 7.2, are taken on the maintainer's standing instruction of 2026-11-11 (take the recommendation); neither
 changes a default, a golden or the item's scope.
+
+## Amendment 1 (2026-12-16): a corrected set-up for A7, written before its run
+
+Written after the first local run of A1 to A7 and N1 and before any run of the check below; nothing above is changed. That
+run showed that A7 cannot hold as registered: the `hub` nodes along the blade are 1.411e-6 m and the `blade` nodes 2.025e-6
+m off the polylines and level surfaces, against 2.5654e-13 m. The cause is in the set-up, not in rounding:
+`impeller_passage` places its stations at fractional indices of the level tables, so a node between two table points lies
+on the chord between them, and where a vertex of the hub or casing polyline falls between the two the chord leaves the
+polyline (and the level surface, which is linear in both). A7 is kept as the ignored record
+`a7_flow_path_levels_and_tip_clearance_known_miss`, its limit intact (rule 2).
+
+**A7b** (`a7b_flow_path_levels_and_tip_clearance_within_the_chord_bound`): as A7, with the limit of the `hub` nodes and
+of the `blade` nodes' distance to the nearest level replaced by the chord bound derived here; `shroud`, `inlet` and
+`outlet` keep 2.5654e-13 m, and the tip level must still carry blade nodes. A chord of axial length `h` across one vertex
+of a polyline `r(z)` whose slope changes by `D` there leaves the polyline by at most `D h / 4` (the deviation is
+`D a b / h` with `a + b = h`; its largest value is at `a = b`). A level is `(1 - eta) r_hub + eta (r_cas - c)`, so its
+slope changes by at most the larger of the hub's and the casing's changes. The limit is `B = h_max D_max / 4`, with
+`h_max` the largest spacing in `z` of the level tables (`(z_TE - z_LE) / 240` of the longest level) and `D_max` the
+largest slope change at an interior vertex of the hub and casing polylines from `z` = -7.62 to 8.89 cm, both computed by
+the test from the CSV files and the tables. Source: first principles (the bound above); kind code verification. Arithmetic
+before the run: `D_max` = 0.162 (the hub vertex at `z` = 0), `h_max` = 0.178 mm, `B` = 7.2e-6 m; estimate 2.1e-6 m (the
+first run's numbers), margin 3.4.
+
+MU3 (no clearance) is caught by A7b as it was to be by A7: 0.356 mm is 50 times `B`.
