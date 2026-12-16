@@ -32,7 +32,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0748](0748-f471-registration-the-moved-fingerprints-of-the-overset-solver-under-the-new-default.md) | F-471 registration: the nine moved fingerprints of the overset solver under the new default of the coarsest dense LU | REGISTERED | 2026-11-20 | 2 | F-471 | done |
 | [1097](1097-f1130-registration-coupled-steady-solve-at-the-segregated-fixed-point.md) | F-1130 registration: the coupled steady solve at the fixed point of the segregated default, opt-in | REGISTERED | 2026-12-16 | 4 | F-1130 | partial |
 
-## Turbulence (7)
+## Turbulence (9)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -43,6 +43,8 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0225](0225-f300-registration-transient-rans-follow-ups.md) | F-300 registration: transient RANS follow-ups of F-294 (the transient answer of the model registry, the time order of SST from a start that meets the walls, and a smooth wall eddy viscosity for the k-epsilon order miss) | REGISTERED | 2026-11-08 | 1 | F-300 | partial |
 | [0227](0227-f302-registration-pair-diffusivity-for-properties-and-user-function-viscosity.md) | F-302 registration: one diffusivity per periodic seam pair for the property and user-function viscosities, and the pimple check | REGISTERED | 2026-11-08 | 1 | F-302 | done |
 | [0707](0707-f769-registration-the-f040-wall-function-channel.md) | F-769 registration: the F-040 wall-function channel and the checks of its test file | REGISTERED | 2026-11-17 | 1 | F-040 | done |
+| [1124](1124-f043-registration-sst-log-law-slope-from-the-published-equations.md) | F-043 registration: the SST log-law slope from the published equations against the code, and the acceptance bands of the flat plate, y+ and step misses | REGISTERED | 2026-12-16 | 2 | F-043 | partial |
+| [1125](1125-f043-registration-naca0012-sst-and-bsl-against-ladson-mccroskey-and-tmr.md) | F-043 registration: the NACA 0012 validation of k-omega SST and BSL against Ladson, McCroskey and the TMR | REGISTERED | 2026-12-16 | 2 | F-043 | partial |
 
 ## Heat, materials and chemistry (2)
 
@@ -84,7 +86,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0230](0230-f323-registration-droplet-feedback-and-exchange-record.md) | F-323 registration: the mass, heat and momentum of evaporating and breaking parcels in the exchange record | REGISTERED | 2026-11-12 | 1 | F-323 | done |
 | [0348](0348-f326-registration-droplet-feedback-in-the-transient-two-way-path.md) | F-326 registration: droplet feedback in the transient two-way path (the vapour species, the momentum and the heat of evaporating and breaking parcels given to the carrier of a case) | REGISTERED | 2026-11-12 | 1 | F-326 | done |
 
-## Moving meshes, rotors and coupling (90)
+## Moving meshes, rotors and coupling (92)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -178,8 +180,10 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1106](1106-f126-registration-public-compressor-case-nasa-lscc.md) | F-126 registration: the public compressor case of the acceptance, the NASA Low-Speed Centrifugal Compressor | REGISTERED | 2026-12-16 | 2 | F-126 | partial |
 | [1112](1112-f138-registration-harmonic-balance-operators-and-phase-shift.md) | F-138 registration: harmonic balance operators, the phase shift between passages and a Fourier phase-lag store, on a model problem | REGISTERED | 2026-12-16 | 1 | F-138 | partial |
 | [1120](1120-f1051-registration-mode-shapes-to-wall.md) | F-1051 registration: mode shapes of a solid-case result mapped to a named CFD wall on a non-matching mesh | REGISTERED | 2026-12-16 | 1 | F-1051 | partial |
+| [1122](1122-f250-registration-sliding-known-misses-two-correctors-and-the-static-wall.md) | F-250 registration: the three known misses of the sliding interface (two correctors, the static wall) | REGISTERED | 2026-12-16 | 2 | F-250 | partial |
+| [1123](1123-f250-registration-planar-sliding-and-a-swirl-check-that-sees-the-rotor-mesh-flux.md) | F-250 registration: planar sliding, and a swirl check that sees the rotor mesh flux | REGISTERED | 2026-12-16 | 1 | F-250 | partial |
 
-## Structural solver (389)
+## Structural solver (392)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -572,6 +576,9 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1087](1087-f1159-registration-calculix-wedges-opt-in.md) | F-1159 registration: opt-in CalculiX C3D6 and C3D15 reading into Wedge6 and Wedge15 | REGISTERED | 2026-12-05 | 3 | F-1159 | done |
 | [1091](1091-f1159-registration-adr-1087-checks-run-again-on-the-final-code.md) | F-1159 registration: the checks of ADR 1087 run again on the final code | REGISTERED | 2026-12-05 | 1 | F-1159 | done |
 | [1100](1100-f1134-registration-modified-newton-for-the-nonlinear-static-driver.md) | F-1134 registration: modified Newton for the nonlinear static driver, opt-in | REGISTERED | 2026-12-16 | 1 | F-1134 | partial |
+| [1115](1115-f396-registration-flap-lag-gap-is-the-slenderness-of-the-clause.md) | F-396 registration: the gap as it stands, clause by clause, and the flap-lag miss shown to be the slenderness of the clause, not the code | REGISTERED | 2026-12-16 | 1 | F-396 | partial |
+| [1117](1117-f420-registration-shell3-twisted-strip-and-the-follow-ups-f556-f558.md) | F-420 registration: the Shell3 twisted strip (check E2) and what the follow-ups F-556 and F-558 still lack | REGISTERED | 2026-12-16 | 2 | F-420 | partial |
+| [1117](1117-f420-registration-shell3-twisted-strip-and-the-follow-ups-f556-f558.md) | F-420 registration: the Shell3 twisted strip (check E2) and what the follow-ups F-556 and F-558 still lack | REGISTERED | 2026-12-16 | 2 | F-556 | partial |
 
 ## Parallel and GPU (2)
 
@@ -820,7 +827,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 |---|---|---|---|---|---|---|
 | [0730](0730-f826-f830-proposal-ui-metadata-in-the-case-schema-and-help-from-the-engine.md) | F-826 and F-830 proposal: UI metadata in the case schema, and help and an error catalogue from the engine | ACCEPTED | 2026-11-17 | 0 | F-830 | partial |
 
-## Quality, docs and validation (80)
+## Quality, docs and validation (84)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -904,6 +911,10 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1101](1101-f1163-registration-push-main-runs-the-crate-and-dependents-of-a-named-page.md) | F-1163 registration: push_main runs the integration tests of a crate whose src/ names a changed docs page, and of its dependents | REGISTERED | 2026-12-16 | 1 | F-1163 | partial |
 | [1102](1102-f736-registration-first-github-runs-of-the-daily-gate.md) | F-736 registration: first GitHub runs of the daily gate (ADR 0653 checks on the runner) | REGISTERED | 2026-12-16 | 4 | F-736 | partial |
 | [1103](1103-f764-registration-the-first-real-run-of-the-feature-gated-gate-step.md) | F-764 registration: the first real run of the feature-gated gate step | REGISTERED | 2026-12-16 | 2 | F-764 | partial |
+| [1133](1133-f1186-registration-the-selector-script-and-its-replay-over-mains-history.md) | F-1186 registration: the selector script, its replay over main's history and its one call in push_main's plan | REGISTERED | 2026-12-16 | 1 | F-1186 | todo |
+| [1136](1136-f1187-registration-a-finished-gates-line-and-its-escapes-reach-the-ledger.md) | F-1187 registration: a finished gate's line and its escapes reach the ledger | REGISTERED | 2026-12-16 | 2 | F-1187 | todo |
+| [1138](1138-f1189-registration-a-schedule-only-tier-and-the-split-from-current-times.md) | F-1189 registration: a schedule-only tier and the split from current times | REGISTERED | 2026-12-16 | 1 | F-1189 | todo |
+| [1142](1142-f1191-registration-why-three-flow-results-differ-on-linux.md) | F-1191 registration: why three flow results differ on Linux | REGISTERED | 2026-12-16 | 1 | F-1191 | todo |
 
 ## Records with no item in the file name (271)
 
@@ -1176,7 +1187,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0941](0941-solved-region-motion-connectors-and-setup-diagnostics-scoping-record.md) | Solved region motion, connectors and general set-up diagnostics from the MCP server (scoping record) | RECORDED | 2026-11-30 | 0 | F-1062, F-1063, F-1064, F-1065, F-1066, F-1067, F-1068, F-1069, F-1070, F-1071, F-1072, F-1073 and 13 more |
 | [0942](0942-retiring-the-mesh-generator-enumeration-build-tools-feature-toggles-and-region-roles-plan.md) | Retiring the mesh generator enumeration: mesh-build tools, cases on mesh files, a feature registry with toggles, region roles per physics and analysis selection (plan) | PROPOSED | 2026-11-30 | 0 | F-1026, F-1087, F-1088, F-1089, F-1090, F-1091, F-1092, F-1093, F-1094, F-1095, F-1096, F-1097 and 29 more |
 | [0943](0943-speedup-registration-benchmark-set-bit-identity-checks-and-opt-in-limits.md) | speed-up registration: a benchmark set, the bit-identity checks of the default path, and the limits of the opt-ins | REGISTERED | 2026-11-30 | 1 | F-1128, F-1129, F-1130, F-1131, F-1132, F-1133, F-1134 |
-| [1113](1113-gate-red-registration-four-test-fixes.md) | gate red registration: the four tests that keep the full gate on main red, and the flaky negative control | REGISTERED | 2026-12-16 | 0 |  |
+| [1113](1113-gate-red-registration-four-test-fixes.md) | gate red registration: the four tests that keep the full gate on main red, and the flaky negative control | REGISTERED | 2026-12-16 | 1 |  |
 | [1132](1132-running-only-the-tests-a-change-affects-scoping-record.md) | Running only the tests a change affects (scoping record) | RECORDED | 2026-12-16 | 0 | F-1186, F-1187, F-1188 |
 | [1137](1137-the-gates-longest-tests-and-its-build-time-scoping-record.md) | The gate's longest tests and its build time (scoping record) | RECORDED | 2026-12-16 | 0 | F-1189, F-1190 |
 | [1141](1141-the-linux-gates-failures-against-windows-records-scoping-record.md) | The Linux gate's failures against records taken on Windows (scoping record) | RECORDED | 2026-12-16 | 0 | F-1191 |
