@@ -294,3 +294,28 @@ push, the dispatch and one issue on the public repository; recommend yes).
 The first call of the proposal check was made without the file argument and stopped at argparse's usage error before
 any check; the call with the file is the run. This addendum changes only this file; its links were already checked in
 addendum 1's tree, and it adds none. The decision stays **partial** (addendum 1).
+
+## Addendum 3: the dispatched run (2026-12-16)
+
+The lead pushed `f736-gate-probe` at 17495ab00 and dispatched run 49804427834 (four shards, bisect, bisect_minutes 30,
+open_issues). Read read-only with `gh run view`, `gh run download` and `gh issue view`; the artifacts are in the scratch
+folder under `g-49804427834/`. Shards 2 and 4 green, 1 and 3 red; `issues` success at 15:13 UTC; `complete` success.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| G0 | last green on main 5c543260b | decide: `last green Windows gate on main: 5c543260b7c72690ec5f1f5671e518d3ec5ff799; this run: 17495ab00... (workflow_dispatch, refs/heads/f736-gate-probe); run: true` | yes |
+| G1 (a4) | the probe test FAILED, re-run FAILED, not flaky, `1102` in `adrs`, `base_found`, candidates P1 to P5 | shard 3's `attribution.json`: all as limited; `adrs` `['0653', '1102']`, primary 1102, 6 commits, candidates 57f4fbb7b to 17495ab00 all `direct` | yes |
+| G2 (a4) | exactly one non-flaky failure over the shards, the probe test | two: the probe test (shard 3) and `rcfd-cli/docs_site::docs_site_builds_with_no_broken_links` (shard 1, re-run `FAILED`, no candidate) | **no (miss)** |
+| G3 (a5) | `first_failing` P3, budget not used up, step at most 30 min | `first_failing` 72eb7aff5 (P3), probes P2 pass and P3 fail, `budget_exhausted: false`; the step `failure attribution` of shard 3 took 56 s (14:58:21 to 14:59:17) | yes |
+| G4 (a6) | job success; exactly one issue URL; exactly one issue with `gate_probe_f736`, the registered title | job success; **two** URLs: #50 (`Gate failure: rcfd-cli/docs_site::docs_site_builds_with_no_broken_links`) and #51 (`Gate failure: rcfd-core/gate_probe_f736::f736_probe_sum_of_one_to_three`); exactly one issue with `gate_probe_f736`, #51, the registered title | **no (miss: two issues)** |
+
+**Cause of the second failure (diagnosed, the probe branch's own doing, not main's).** The docs_site test failed with
+`[("adr/1102-f736-registration-first-github-runs-of-the-daily-gate.html", "briefs/f736-daily-gate-first-runs.html")]`
+as a relative link that does not resolve. P0 of amendment 1 put ADR 1102 into the tree of 5c543260b, whose
+`docs/adr/briefs/` has no file `f736-daily-gate-first-runs.md` (`git cat-file -e` fails there); the brief came to main
+later. Amendment 1 did not check P0 against `docs_site` on the probe tree. The attribution was right not to list a
+candidate: P0 touches only `docs/`, which the candidate rule does not relate to a crate (a limit of ADR 0653's rule,
+noted, not a defect of this run). The gate itself, the attribution and the issues path behaved as designed; the set-up
+had two failing tests instead of one.
+
+G5 follows in addendum 4, after the lead's re-run of the job `issues` (job 153523050648).
