@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-turb --release --test flat_plate_sa_f041_mesh_study f041_p0_adr0014_set_up_reproduced
+diff --git a/crates/rcfd-turb/src/sa.rs b/crates/rcfd-turb/src/sa.rs
+index 2c89f31ab..380917893 100644
+--- a/crates/rcfd-turb/src/sa.rs
++++ b/crates/rcfd-turb/src/sa.rs
+@@ -84,7 +84,7 @@ impl Default for SaCoefficients {
+ impl SaCoefficients {
+     /// `cw1 = cb1/kappa^2 + (1 + cb2)/sigma`.
+     pub fn cw1(&self) -> f64 {
+-        self.cb1 / (self.kappa * self.kappa) + (1.0 + self.cb2) / self.sigma
++        1.05 * (self.cb1 / (self.kappa * self.kappa) + (1.0 + self.cb2) / self.sigma)
+     }
+ }
+ 
