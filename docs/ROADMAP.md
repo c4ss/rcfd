@@ -79,7 +79,7 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
 
 ## Phase 1 - Mesh data structures and IO
 
-37 items: 25 done, 2 partly done, 10 not started.
+38 items: 25 done, 2 partly done, 11 not started.
 
 - [x] **F-010** Unstructured polyhedral mesh data structure (cells, faces, owner/neighbour, boundary patches, zones)
   - depends on: F-001, F-003
@@ -190,8 +190,8 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
   - note: Lead (2026-11-30): follow-up of ADR 0943 (F-1128), entered on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always); its factor toward 100x is an estimate of ADR 0943's addendum, not a measurement.
 - [ ] **F-1130** Coupled pressure-velocity steady solver with AMG, opt-in
   - depends on: F-1128
-  - acceptance: Every limit not stated here is registered in the ADR before the run. C2 and C4 of ADR 0943 run to 1e-8 with a 1-thread CPU time at most 0.2 of the SIMPLE default's, fields within 1e-6 of the default's converged fields; the default stays bit-identical.
-  - note: Lead (2026-11-30): follow-up of ADR 0943 (F-1128), entered on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always); its factor toward 100x is an estimate of ADR 0943's addendum, not a measurement.
+  - acceptance: Every limit not stated here is registered in the ADR before the run. C2 and C4 of ADR 0943 run to 1e-8 with a 1-thread CPU time at most 0.2 of the segregated default's, fields within 1e-6 of the default's converged fields; the default stays bit-identical. For C2 the default compared with is a converging one, named in the registration before it is run (the maintainer, 2026-12-16: C2 as ADR 0943 writes it, SIMPLE with pressure relaxation 1.0, diverges when run to 1e-8).
+  - note: Lead (2026-11-30): follow-up of ADR 0943 (F-1128), entered on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always); its factor toward 100x is an estimate of ADR 0943's addendum, not a measurement. Lead (2026-12-16): acceptance changed on the maintainer's word of that day ("name a converging default for C2"), after ADR 1097 found C2's SIMPLE default diverging (20000 steps, NaN); the limits are unchanged.
 - [ ] **F-1131** Reuse of the AMG hierarchy across solves
   - depends on: F-1128
   - acceptance: Every limit not stated here is registered in the ADR before the run. C8 of ADR 0943 with its digest unchanged and its 1-thread CPU time at most 0.97 of the head of ADR 0943.
@@ -232,6 +232,10 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
   - depends on: F-1110, F-1109
   - acceptance: Every limit not stated here is registered in the ADR before the run. The per-patch refusals of the group 1 checking functions that ADR 0956 left uncovered and ADR 0963 question 1 handed on are in the registry, each taken from the check the code makes today and cited by file and function; on at least two seeded cases per condition the registry's rule fires exactly where the existing check refuses; refusals the condition grammar cannot express are listed as not covered. Every existing test, ignored record and committed patch stays unedited. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.
   - note: Lead (2026-11-30): ADR 0963 question 1 answered (a) on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always). ADR 0968, 2026-12-01, partial: 38 per-patch refusals of the group 1 checks (turbulence roles and inlet specifications, compressible characteristic states, variable-density stagnation inlets, multiphase kinds and patches, electric potential patches, radiation emissivities) in a new conditions_f1140 list of boundary_conditions, cited by file, function and line; the registered Y2 missed on a mach_value seed the schema refuses (bp_co_mach moved to not covered by amendment), the amended Y2a agreed 74 of 74 on the other 37, the role predicates 900 of 900, existing tests, hash tables and baseline_hashes unchanged, 6 of 6 mutations caught. Lead (2026-11-30): ADR 0968 merged at f4f2175b. Its questions answered on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): Q1 (a), a case with no boundary entries is refused by sim.rs::from_geometry; Q2 (a), the partial status (Y2's bp_co_mach seed held a value the schema refuses; amendment 1 moved it to not covered and added Y2a) is answered with ADR 0969, ADR 0968's checks registered again with Y2a from the start (rule 13). ADR 0969, 2026-12-01, done: ADR 0968's checks run again on main with Y2a over 37 conditions from the start and no amendment: 38 conditions listed and merged with 0 problems, 74 of 74 seeds agree, the role predicates 900 of 900, 4 of 4 negative controls, existing registry tests, hash tables and baseline_hashes pass, 6 of 6 mutations caught. Lead (2026-11-30): ADR 0969 merged at f3f61885; done.
+- [ ] **F-1185** Parallel scaling of the default pressure and momentum kernels on the large-mesh set
+  - depends on: F-1129
+  - acceptance: Every limit not stated here is registered in the ADR before the run. L1 to L3 of ADR 1096 at 16 threads with a median run time at most 0.5 of the same commit's 1-thread median, digests unchanged or the change an opt-in; further limits handed to its registration.
+  - note: Lead (2026-12-16): entered from the follow-up of ADR 1096 (F-1129, whose branch is not yet merged) on the maintainer's word of that day ("swarm the parallel scaling item"); ADR 1096 measured at most 1.23x at 16 threads over one.
 
 ## Phase 2 - Finite-volume core and linear solvers
 

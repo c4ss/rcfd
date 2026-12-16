@@ -12176,8 +12176,8 @@
       "F-1128"
     ],
     "status": "todo",
-    "acceptance": "Every limit not stated here is registered in the ADR before the run. C2 and C4 of ADR 0943 run to 1e-8 with a 1-thread CPU time at most 0.2 of the SIMPLE default's, fields within 1e-6 of the default's converged fields; the default stays bit-identical.",
-    "note": "Lead (2026-11-30): follow-up of ADR 0943 (F-1128), entered on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always); its factor toward 100x is an estimate of ADR 0943's addendum, not a measurement."
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. C2 and C4 of ADR 0943 run to 1e-8 with a 1-thread CPU time at most 0.2 of the segregated default's, fields within 1e-6 of the default's converged fields; the default stays bit-identical. For C2 the default compared with is a converging one, named in the registration before it is run (the maintainer, 2026-12-16: C2 as ADR 0943 writes it, SIMPLE with pressure relaxation 1.0, diverges when run to 1e-8).",
+    "note": "Lead (2026-11-30): follow-up of ADR 0943 (F-1128), entered on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always); its factor toward 100x is an estimate of ADR 0943's addendum, not a measurement. Lead (2026-12-16): acceptance changed on the maintainer's word of that day (\"name a converging default for C2\"), after ADR 1097 found C2's SIMPLE default diverging (20000 steps, NaN); the limits are unchanged."
   },
   {
     "id": "F-1131",
@@ -12463,5 +12463,16 @@
     ],
     "status": "todo",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. The built group of push_main (ADR 1101) is formed only for a changed docs page that a source under a crate's src/ builds in by include_str! or include_bytes!; a page only quoted in a src/ literal adds no command; the plan of the merge c79385d6d still holds rcfd-cli's ui_cli_adr0730; of the 40 merges of ADR 1101's U1, those that change neither docs/glossary.md nor docs/case-schema.md plan exactly as at the base."
+  },
+  {
+    "id": "F-1185",
+    "title": "Parallel scaling of the default pressure and momentum kernels on the large-mesh set",
+    "phase": 1,
+    "deps": [
+      "F-1129"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. L1 to L3 of ADR 1096 at 16 threads with a median run time at most 0.5 of the same commit's 1-thread median, digests unchanged or the change an opt-in; further limits handed to its registration.",
+    "note": "Lead (2026-12-16): entered from the follow-up of ADR 1096 (F-1129, whose branch is not yet merged) on the maintainer's word of that day (\"swarm the parallel scaling item\"); ADR 1096 measured at most 1.23x at 16 threads over one."
   }
 ]
