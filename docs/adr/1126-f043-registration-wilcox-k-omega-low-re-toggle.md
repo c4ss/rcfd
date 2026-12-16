@@ -189,3 +189,12 @@ maintainer's instruction of that day ("use more shards to speed up the gates"): 
 with `-f shards=8` in place of `-f shards=4`, i.e.
 `gh workflow run gate.yml --ref gate/f043-generalised-komega-lowre -f os=windows-latest -f shards=8`. Nothing else
 changes: the checks, their limits, the base run 49646095945 and the rule of the run stand as registered above.
+
+## Amendment 2 (2026-12-16, before the registered run): the place of the cited source
+
+Written and committed before the registered run; no check, limit or rule above changes. `python scripts/process_report.py
+--check` names "Wilcox (2006)" of the title and of D1 as a citation without a place. The place: every equation and constant
+of the model is taken from the NASA TMR Wilcox page, sections "Wilcox (2006) k-omega Two-Equation Model" (equation images
+eqns/img2 to img29) and "Low Reynolds Number Version of Wilcox (2006) k-omega" (lrn/img2 to img24), as listed under "What
+was read". The book that page cites, Wilcox (2006), *Turbulence Modeling for CFD*, 3rd edition, was not read here, nor the
+AIAA paper (doi:10.2514/1.36541).
