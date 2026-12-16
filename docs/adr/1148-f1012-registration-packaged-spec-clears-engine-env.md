@@ -166,3 +166,10 @@ unchanged (A4, A5: no Rust, no Studio source, no golden, no other test), and M1 
 > Status: done.
 
 > Note: ADR 1148, 2026-12-16, done: packaged-solid-run-f1003 deletes RCFD_BIN, RCFD_MCP_BIN and RCFD_RUNNER_BIN from its worker's environment before it starts the packaged Studio and its stand-in MCP client, and puts them back after; P0 and P1 passed in a whole npm test with the three variables naming the checkout's engine (978 passed, 21 skipped, 0 failed) and in one with them unset (978, 21, 0); no other file of apps/studio-web changed; the base's spec failed under the same variables (committed mutation, caught by P1), as did clearing all but RCFD_RUNNER_BIN.
+
+## Addendum 2: row P1 (2026-12-16)
+
+Written by Claude Opus 5.5 (`claude-opus-5-5`) after addendum 1's commit cedffa7a2. Row P1: `python scripts/roadmap_proposals.py
+check --start 1199 docs/roadmap/proposals/1148-F-1012.json` exit 0 ("F-1012: todo -> done"); `cargo test -p rcfd-cli
+--release --test docs_site` 2 passed, 0 failed; `python scripts/process_report.py --check` names one failure, the
+generated `docs/adr/index.md` not current, which rule 7 leaves to the lead. Met. The decision of addendum 1 stands: done.
