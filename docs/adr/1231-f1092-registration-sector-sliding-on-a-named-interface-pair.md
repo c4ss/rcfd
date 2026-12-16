@@ -263,3 +263,57 @@ the largest difference of the sorted vectors is at most the largest difference u
 unchanged: each at most 1e-12 (the tolerance table, row "Same discrete problem by two routes"). It is run once, locally,
 at the commit of the correction, and in the gate. S2 counts as missed in its registered run, so by the decision rule the
 outcome cannot be done. No other check row, limit or mutation is changed.
+
+## Addendum 1: results of the local runs (2026-12-16; the gate run follows in Addendum 2)
+
+**Runs.** Step 0 as Amendment 1 states (clippy exit 101 at 0d7202e8d, exit 0 at aade317fc and again at 994af029f; rustfmt
+exit 0). Step 1 once at aade317fc; `s2c` once at 994af029f. Step 2 at 994af029f. Step 3 on a `git archive` copy of
+994af029f. Step 4 at the proposal's commit.
+
+| Id | Limit | Measured (local) | Met |
+|---|---|---|---|
+| S1 | equal bits | 220 and 220 steps, no failure; fingerprints 5497348553002357723 both; ux, uy, uz, p, flux 0.000e0 | met |
+| S2 | each <= 1e-12 | ux 3.208e-16, uy 5.770e-16, p 1.745e-13; **uz 6.025e-1, flux 9.750e-1** (Amendment 1) | **missed** |
+| S2c (Amendment 1) | each <= 1e-12 | ux 2.885e-16, uy 5.770e-16, uz 6.828e-19 (over the velocity scale 1.924e-1), p 1.745e-13, sorted flux 3.552e-16 | met (after amendment) |
+| S3 | parses; equal | parses; 10 and 10 steps; fingerprints 16608260886077392413 both (F-1031's SE record: the table changes nothing off coincidences) | met |
+| R1 | 2 of 2 | (a) refused by `Case::parse_toml` at `mesh.sliding.angular_velocity`, "the rotor sector of the interface pair 'stage' turns forwards only ..."; (b) at `mesh.interfaces.stage`, "... in each block, of one pitch: the rotor block has Some(1.0471975511965976) rad, the stator block None rad" | met |
+| B1 | equal to Record 1 | both fingerprints and case hashes equal | met |
+| B2 | equal bytes | equal | met |
+| NC1 | above 1e-12 | 1.000e0 | met |
+| D1 (local part) | every non-ignored test ok | `sliding_named_interface_f1031` 8 ok (2 ignored records), `sliding_sector_case_f711` 5 ok, `sliding_sector_coincidence_f730` 2 ok (3 ignored), `mesh_interfaces_f1030` 10 ok (1 ignored), `periodic_pairs_f1029` 12 ok, `case_schema_page` 2 ok, `docs_site` (rcfd-cli) 2 ok | met (gate part in Addendum 2) |
+| N1 | only the owned files; the patch applies | `git diff --stat 58195c682 HEAD`: this ADR, `sliding.rs`, `docs/case-schema.md`, the test file, its patch, the proposal; `git apply --check` passes | met |
+
+**Mutations** (each on the copy of 994af029f, the named test once):
+
+| Id | Caught by | Measured |
+|---|---|---|
+| MU1 (committed) | S1 | refused at `mesh.interfaces.stage`: both blocks without a pair |
+| MU2 | R1 | (a) not refused at parse |
+| MU3 | R1 | (b) refused at `boundaries.stator_theta_min` / `_max` ("no boundary condition"), not at the entry |
+| MU4 | S3 | the table refused at parse with the full-annulus text |
+| MU5 | B2 | the named full annulus refused at `mesh.interfaces.stage` (no pair) in place of the coincidences text |
+
+5 of 5 caught. The search of "Not covered": no test under `crates/*/tests` but this file writes both `mesh.periodic_pairs`
+and `mesh.interfaces`.
+
+`python scripts/process_report.py --check`: three failures: `docs/adr/index.md` and `docs/reference-data.md` not current
+(generated, the lead's, rule 7), and "registration cites no brief file" for this ADR: no brief file exists for F-1092 (the
+lead started it by message); it cannot be corrected by an amendment without a brief to cite, and is left to the lead.
+
+**Size (actual):** partial; 0; 0; 1; about 300000.
+
+**Decision by the registered rule (pending the gate): partial.** S2 missed in its registered run (a defective comparison,
+diagnosed; its corrected test met at 6e-16).
+
+## For the lead: roadmap entries
+
+> F-1092 status: partial.
+
+> F-1092 note: ADR 1231, 2026-12-16, partial: [mesh.sliding] interface = <name> runs F-711's periodic sector sliding on a named pair of mesh.interfaces whose blocks hold rotational pairs of mesh.periodic_pairs (no new key); the generator's sector blocks written to one file slide as the generator case over 220 steps (1.1 rad, past one pitch and its re-imaging) bit for bit, forward-only and coincidences checks follow the declared pair, generator and named full-annulus runs and refusals equal their base record, 5 of 5 mutations caught; S2 missed as registered (a defective comparison) and was corrected by amendment 1.
+
+> F-1092 gap: Missing: S2 met as registered (it compared the face flux by index across two face orders; the corrected s2c met at 6e-16, ADR 1231 amendment 1). Not covered: an axis other than +z (the axial wall check and the rotor rules assume +z; F-1204 is the full-annulus follow-up); one sliding pair per mesh.
+
+## Open questions for the maintainer (Addendum 1)
+
+1. **The second read of the mesh file** (the registration's question 1): (a) keep it (recommended); (b) a split-and-check
+   entry point in `mesh_interfaces`, with F-1031's question 2.
