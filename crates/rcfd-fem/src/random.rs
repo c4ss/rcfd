@@ -1121,6 +1121,16 @@ impl RandomSolver {
         })
     }
 
+    /// [`RandomSolver::new`] with Shell4 and Shell3 blocks taken (ADR 1150 D1): the harmonic solver with
+    /// `options.shells(true)`, so the static correction takes them too. A stress request of a model with shells stays
+    /// refused by the integration-point field.
+    pub fn with_shells(model: &SolidModel, basis: ModalBasis, options: &HarmonicOptions) -> Result<RandomSolver> {
+        Ok(RandomSolver {
+            harmonic: HarmonicSolver::new(model, basis, &options.clone().shells(true))?,
+            threads: options.threads,
+        })
+    }
+
     /// The underlying harmonic solver.
     pub fn harmonic(&self) -> &HarmonicSolver {
         &self.harmonic
