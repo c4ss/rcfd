@@ -103,3 +103,33 @@ made.
 
 The Linux record of test 1 (no Linux gate value is read here). Any other red test of the gate. No roadmap entry: the
 work has no item.
+
+## Amendment 1 (2026-12-16): the Linux lint, and a Linux gate
+
+Written before any edit it covers, on the lead's scope addition of 2026-12-16 on the maintainer's word of that day ("yes,
+add the Linux lint fix to the gate fix agent"). Nothing above is changed.
+
+Read: `gh run view 49806789489 -R c4ss/rcfd --log-failed` (os=ubuntu-24.04): the step `clippy` fails with `error: unused
+import: `Path`` at `crates/rcfd-project/tests/write_new_f998.rs:6:17` and `could not compile `rcfd-project` (test
+"write_new_f998")`; runs 49806784194 and 49804463124 fail the same way (the lead's evidence). `Path` is used only in
+the `#[cfg(windows)]` module `readers` and in the `#[cfg(windows)]` test N3, so on Linux the import is unused.
+
+6. **Edit:** in `write_new_f998.rs`, `Path` imported under `#[cfg(windows)]`, as the code that uses it is gated;
+   `PathBuf` stays as it is. A commit of its own.
+7. Clippy stops at the first crate that fails, so further Linux-only clippy errors may follow. Each one in an existing
+   test file is fixed by the same kind of least edit, in a commit of its own, and listed in the report with file, line
+   and message. A Linux lint error in library code is not fixed: the work stops at it and reports it. No Linux target
+   is installed here (`rustup target list --installed` gives only `x86_64-pc-windows-msvc`), so Linux clippy is not run
+   locally; the gate is the check.
+
+Checks added:
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| L | the Linux gate on the final head: `gh workflow run gate.yml --ref gate/gate-red-four-test-fixes -f os=ubuntu-24.04 -f shards=4` | its clippy step passes; its failed tests are listed with their messages as findings, not fixed here | the lead's scope addition of 2026-12-16 | passes | 1 | code verification |
+| L6 | `cargo clippy -p rcfd-project --all-targets -- -D warnings` on Windows after edit 6 | passes (the gate keeps the import on Windows) | rule 7 | passes | 1 | code verification |
+
+The registered run becomes two gates on the final head, each made once: G (Windows) as registered and L. If L stops at
+another lint error in a test file, it is fixed as in 7 and the Linux gate is dispatched again, at most three Linux
+dispatches in all; the number made is reported. Decision rule, added: **done** needs L met as well; **partial** if L's
+clippy step does not pass. L's failed tests do not change the outcome of the five.
