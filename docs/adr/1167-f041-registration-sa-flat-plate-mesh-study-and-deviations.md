@@ -321,3 +321,32 @@ machine, plus one gate.
 
 **Decision by the registered rule: partial.** Rows S13-P1, S2-P2, S13-P3, S13-P4, the convergence rows of the coarsest
 TMR grid, the monotone and Richardson rows of P3, and row G missed.
+
+## Answers of the maintainer (2026-12-16)
+
+The lead relayed this answer to this work on 2026-12-16 and recorded it here at the lead's request.
+
+- Question 1 asked whether the acceptance reading of ADR 0014 should change. The lead recommended restating F-041's
+  acceptance as "within 5 % of the power law and of the TMR reference, White's correlation reported only" (option (b)).
+- The maintainer answered: "yes to all your recommendations on the open questions".
+
+**Verdict under the new wording.** The acceptance clauses are S1 (TMR reference) and S2 (power law), each within 5 %.
+S3 (White) is reported only.
+
+- Every converged run with the upstream symmetry segment meets both clauses in the registered run:
+  - P1: S1 +1.300 %; S2 -1.427 / +0.677 / +3.605 %.
+  - P3 finest grid: S1 +1.051 %; S2 up to +3.353 %.
+  - P4 finest grid: S1 +1.034 %; S2 up to +3.332 %.
+  - P4 Richardson value: +3.168 % against the power law at x = 1.0.
+- The registered part still misses rows that do not depend on White:
+  - S2-P2 at x = 1.0 (+5.356 %). P2 keeps the plate without the segment, so it shows that nuTilde convection alone
+    does not remove the miss.
+  - The convergence of the coarsest TMR grid in P3 and P4.
+  - The monotone and Richardson rows of P3.
+  - Row G.
+- **By the registered rule the part stays partial.** The acceptance values of F-041 under the new wording are met on
+  converged runs. What is missing is a mesh study whose three grids all converge.
+
+**Verdict under the old wording (S1, S2 and S3 all needed): partial.** S3 misses at x = 0.4 and 0.6 on every run with
+the segment, and on the TMR grids. The model's grid-converged solution (CFL3D and FUN3D on 545 x 385) is itself 5.88 %
+below White at x = 0.97, so F-041 could not have been done under that wording on any mesh.
