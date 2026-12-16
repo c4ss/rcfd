@@ -186,3 +186,11 @@ F-207 stays partial after this part in any case: its synthetic-inflow and channe
    C1 and C2 take their limits from published uncertainty statements of AR-345 (pp. 3 and 11). (a) Keep them and add a
    row "decaying isotropic turbulence against a measured spectrum" with 20 % per compared point and 13 % on the shells'
    energy, sourced as here. (b) Set other values. Recommended: (a).
+
+## Amendment 1: timing note (2026-12-16)
+
+The timing note the registration provides for; it changes no limit, check or parameter. Code commit c78999878. F1, run
+once with C3 and C4 (`RAYON_NUM_THREADS=4`, `--test-threads=1`, release) on the shared machine, measured `t_s` = 0.641 s
+per step (40 steps; the case built before, in C3), so `258 t_s` = 165.5 s, above 120 s. By the registered rule, C1, C2 and
+N1 are `#[ignore]`d heavy records (`#[ignore = "heavy record, ADR 1182"]`), run once by this work locally with `--ignored`
+after this note; the gate runs C3, C4 and F1. Expected wall time of the long run: about 3 min on 4 threads.
