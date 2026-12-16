@@ -331,3 +331,23 @@ failure. Shards 2, 3 and 4 passed; shard 1 failed. Its artifacts `gate-*` were r
 **partial** by the registered rule: H3 missed on Shell4 (4.1e-12 against 1e-12; diagnosed in Addendum 1), so the clause
 a3 does not hold in full and rule G is not met. Every other row (R1 to R4, H1, H2, B1, B2, N1, Q) was met, the defaults are
 bit-identical, and the six mutations were caught. The roadmap entries of Addendum 1 stand as written.
+
+## Amendment 1 (2026-12-16): the H3 miss of Shell4 as an ignored record
+
+Written after the gate run of Addendum 2 and before any change to the test file, on the lead's instruction of
+2026-12-16 under rule 2 and the maintainer's standing word for misses ("ignore is as known miss"). The item cannot be
+merged while one of its tests fails. No limit, row, control or mutation changes.
+
+1. **The old test.** `h1_h2_h3_nc2_harmonic_resultants_of_the_strip` keeps its name and its rows H1, H2 and NC2 for both
+   elements and H3 for Shell3. The limits (1e-12; NC2 above 1.2e5) and the assertions are unchanged. Only its H3 rows of
+   Shell4 move out.
+2. **The new record.** `h3_shell4_resultant_at_a_time_known_miss`, `#[ignore]`, runs the H3 rows of Shell4 as registered:
+   the same model, response, phases and limit 1e-12. Its doc comment records the measured values (4.0930e-12, 2.9821e-12,
+   1.8432e-12, 2.3556e-12 at `omega t` = pi/6, pi/2, 2 pi/3, 5 pi/4) and the diagnosis of Addendum 1: the shear-force group,
+   1.28e-9 N/m against its largest value of 312 N/m. It stays ignored until a registration under F-983 (open question 3)
+   gives a corrected row.
+3. **The run.** One local run of the test file (release, `-- --nocapture --test-threads 1`): every live test must pass and
+   the record must be listed as ignored. The committed M2 patch must still apply and still be caught by
+   `cargo test --release -p rcfd-fem --test sa_shells_random_harmonic_stress_f983` (it fails H1, which stays live). No
+   gate run: the change is confined to this work's own new test file.
+4. **The decision is unchanged:** partial (H3 of Shell4 missed).
