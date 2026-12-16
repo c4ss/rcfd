@@ -177,3 +177,17 @@ Loading or running any FMU binary (D1); an FMU with inputs, two-way coupling, va
 early return, FMI 3.0 clocks or arrays, model-exchange FMUs integrated by rcfd's own solver; a case key, CLI or MCP tool
 for an FMU (question 3); FMUs other than the bouncing ball; the damped oscillator (no Reference FMU of that name exists
 at v0.0.42: the models are BouncingBall, Clocks, Dahlquist, Feedthrough, Resource, Roberts, Stair, StateSpace, VanDerPol).
+
+## Amendment 1 (2026-12-16): two rows of the table of checks as they are read
+
+Written after the local runs of A1 to A5 and before the registered gate run; it changes no check, limit, case or rule.
+`python scripts/process_report.py --check` reads two rows of the table of checks wrongly:
+
+- **A1**: its limit cell holds `max(1, |v_ref|)` in a code span, whose bars split the row, so the kind is read as
+  "0 (time 2.0e-14)". As meant: limit "max abs error <= 1e-12 (v: times max(1, abs(v_ref))); time <= 1e-12", source
+  and estimate as written, kind **code verification** (the same defect as row T3 of ADR 0767).
+- **G**: the rule of the registered run, not a check; its kind "-" is none of the four.
+
+The ADR cannot be edited, so the two rows need lines in `docs/process/exceptions/registration-kind.txt`, which the lead
+alone adds: `1160-f242-registration-bouncing-ball-fmu-as-an-inlet-function.md: A1` and
+`1160-f242-registration-bouncing-ball-fmu-as-an-inlet-function.md: G`.
