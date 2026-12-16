@@ -261,3 +261,24 @@ proposal file says what it still lacks.
 None before the runs. The addendum gives, per test, the options (kept with its Windows value and listed for Linux; a
 registered tolerance; a converged or lower-angle case in its place) with a recommendation, as question 3 of ADR 1141
 asks.
+
+## Amendment 1 (2026-12-16): a second wall-law site in the patch I, and the form of the printed lines
+
+Written before any code of this work and before any run. No limit, threshold, arm, run or rule above is changed.
+
+1. **The patch I prints at three places of `update`, not two.** Reading on after the registration
+   (`crates/rcfd-turb/src/sa.rs` lines 770 to 786 and `crates/rcfd-turb/src/wall.rs` lines 147 to 214): the wall law of
+   the SA model is Spalding's, its `y_plus` and `dy_du` call `exp`, and `update` calls it at two places: for the wall
+   cells before the source loop (`u_tau` and `dy_du`, wall mode `Auto`) and for the wall faces after the solve
+   (`u_tau`). The patch prints, per call j of `update` and in the order of the operations: a line `ua` (the digests
+   of the arguments `(uu, y)`, of the results of `u_tau` and of the results of `dy_du`), a line `fw` (as registered:
+   `r`, the argument of `powf`, its result) and a line `ub` (the arguments and the results of `u_tau` in the wall loop).
+   The reading is the registered one: on `ua` or `ub`, inputs that agree with results that differ name the wall law
+   (its `exp`, through the bisection of `u_tau` or through `dy_du`).
+2. **The lines.** Values are printed as the 16 hexadecimal digits of their bits; `compare.py` decodes them, and the
+   summary lines of each arm give decimals. The three digests are printed for the base arm and the 600-iteration
+   records at iterations 1 to 600; the plus and the minus arms print `cl_eff` and `cd_eff` at every iteration (H1
+   reads k1 from the base arms of the two platforms and P1 reads `cl_eff`; neither needs the digests of the other
+   arms). This keeps the committed logs near one megabyte per platform.
+3. **The files of mesh points** are written to the folder `F1191_OUT`, compared by `compare.py` and not committed
+   (0.8 MB each for SR); the addendum gives the counts.
