@@ -291,3 +291,22 @@ Run on a scratch copy.
 
 The decision stays as amendment 1 records it: partial by the letter of the registered rule, done by the lead's reading,
 if every check stands.
+
+## Addendum 3: results of amendment 2 (2026-12-16)
+
+Commits after amendment 2 (1eca5934c): 6527a10a0 (the merge of e4c20dd32; one conflict, in `main()`, resolved as
+amendment 2 says: `parse_args` holds that branch's options, `main()` begins `a = parse_args()` and then that branch's
+lines unchanged), 21f9feec9 (C6 and C7), then this addendum. Each check ran once, on 21f9feec9.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| C6 | exit 0, three lines, `order_of` not called | ok | met |
+| C7 | the selection's split equals the split by 20.0, 14.0, 30.0 and that of the record without the other tests | ok | met |
+| E2 | all OK | `test_gate_order_dir_f1201.py` 10 OK; `test_gate_selection_f1186.py` 23 OK (5 skipped); `test_gate_schedule_only.py` 12; `test_gate_test.py` 9 (2 skipped); `test_gate_shards.py` 10; `test_gate_limits_f849.py` 28 (2 skipped); `test_gate_attribute.py` 10 (1 skipped); `test_gate_hooks_f761.py` 8; `test_gate_ledger.py` 11 (1 skipped); `test_push_main.py` 91; `test_select_tests.py` 9; all OK | met |
+| M | each patch applies and its command fails | this item's: 4 failures of 10; `test_gate_selection_f1186`'s: 1 failure of 23 (`test_o2_an_unknown_or_malformed_name_is_an_error_before_any_build`); `test_gate_schedule_only`'s: 1 of 12 (`test_a_row_that_names_no_test_ends_the_run`); each reverted | met |
+| W2 | placement as stated; W1, D1b, D2, D3 pass | the `--order-dir` line is inside `if [ "$SHARDS" != "1" ]`, after `gh run download "$ORDER_RUN"`, before the `selected.txt` block; `decide` is ADR 1134's unchanged; the four tests pass (in E2) | met |
+
+M7 (`order_of(a)` at the start of `main()`) was caught by `test_resolve_selection_returns_before_any_order_is_read`, the
+only failure of 10.
+
+Decision: as amendment 1 records it; every earlier check stands and C6, C7, E2, M and W2 are met.
