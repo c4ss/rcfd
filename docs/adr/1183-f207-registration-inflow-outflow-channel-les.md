@@ -205,3 +205,78 @@ what missed or was not run. A check whose run was not made is not met: until the
   profile only); u_tau is reported, not checked.
 - Case-tree keys for the synthetic inflow (a follow-up item, ADR 1180 question 3).
 - A smaller variant of H1 under 30 minutes: none is registered.
+
+## Addendum 1: results of the local runs (2026-12-16)
+
+Written after the local runs and before the registered run G; nothing above is changed. Written by Claude Opus 5.5
+(`claude-opus-5-5`). Commits: a61716a07 (this registration, alone), f246a0426 (the adapter, the test file and the
+reference-data part), 11757e1a8 (the committed mutation MU1), 37eba8fed (P1 kept as an ignored known-miss record, rule 2),
+1b1af775d (the adapter's method `next` renamed `next_bc`, see deviations), then this addendum with the proposal. Runs in
+release, one at a time, `CARGO_BUILD_JOBS=2`, `RAYON_NUM_THREADS=4`, target folder under S: `cargo check -p rcfd-turb
+--tests` (clean); one run of the new test file at f246a0426 (`S/local_run.log`, 4 passed, 1 failed, 1 ignored, 550.7 s
+with one test thread); fmt and clippy.
+
+### Checks (local run at f246a0426; the registered run is G)
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| H1 | every row with `y+ >= 30` within 0.05 of the log law | not run (heavy; the lead schedules it) | not run |
+| A1 | exact | (i) 20 calls equal, (ii) every component's bits equal, (iii) seed 2 differs | yes |
+| M1 | (i) `<= 3.08e-4 Q`; (ii) `<= 1e-12`; (iii) no divergence | (i) 5.061e-13; (ii) 0 (equal); (iii) none in 20 steps | yes |
+| P1 | mean step time `<= 17.8 s` | set-up 108.5 s; step times 37.19, 36.46, 34.12, 35.01, 43.27, 46.81, 62.03, 44.33, 35.50, 43.61 s; mean of steps 2 to 10 **42.349 s**; 3000 steps 35.32 h | **no (missed)** |
+| E1 | 0.043350 within 1e-5, 4 points | 0.043350, 4 points | yes |
+| E2 | `>= 0.05` | 0.064217 | yes |
+| L2 (part) | fmt, clippy | `cargo fmt -p rcfd-turb --check` clean; `cargo clippy -p rcfd-turb --release --all-targets -- -D warnings` failed once at f246a0426 (`should_implement_trait` on `InflowBc::next`), clean at 1b1af775d | yes at 1b1af775d |
+
+**P1's miss (rule 2).** The limit stays 17.8 s. The test is kept as the ignored record
+`p1_timing_probe_full_mesh_known_miss` with the measured number in its reason; it is not tuned, and the gate does not run
+it, so G cannot show P1 as ok and is missed on that row by its own rule. Not diagnosed here: the measured 42.3 s a step is
+9.5 times ADR 1180's one-thread basis of 4.46 s (ADR 0363, a PISO case without a subgrid model, Euler and upwind) on a
+machine shared by some twenty agents; the parts of the step (WALE gradient and face viscosity, the central-scheme momentum
+solves, BDF2, the pressure solves) were not timed separately. The set-up (108.5 s) is mostly the wall-distance and
+nearest-wall search of `WallInfo` over 262 144 cells and 8 192 wall faces (not timed separately either).
+
+**Updated wall time of H1 (D8), for the lead.** At the measured rate on this machine under its load: 108.5 s + 3000 x
+42.35 s = **35.3 h** on 4 threads, against ADR 1180's 1.2 to 3.7 h. The mesh and the run are not changed (the brief).
+
+### Mutations
+
+Each run once on `S/mut` (a `git archive` copy of f246a0426), by `S/mutate.py` (the replaced text found once), logs
+`S/mutate_MU*.log`, summary `S/mutations.log`:
+
+| Id | Caught by | What failed |
+|---|---|---|
+| MU1 (committed) | A1 | (ii) the bits of a ramped face (line 189) |
+| MU2 | A1 | (ii) the bits (line 189) |
+| MU3 | A1 | (i) adapter against the generator (line 166) |
+| MU4 | E1 | largest deviation 0.056244 |
+| MU5 | M1 | (ii) inlet flux against the adapter 1.445e-2 |
+
+Deviations: (1) `InflowBc::next` of D1 is named `next_bc` (clippy's `should_implement_trait` under `-D warnings`); the
+behaviour is the same, the committed patch applies unchanged (`git apply --check`), and A1, M1 were not run locally again
+after the rename (G runs them). (2) P1 is an ignored known-miss record (above).
+
+Actual size: partial; 1; 1; 2; 110000.
+
+Decision by the registered rule: **partial** for P3. H1, the clause's check, was not run (heavy, for the lead), P1 missed
+its budget, and G cannot be met on its P1 row. A1, M1, E1, E2 and MU1 to MU5 as registered. F-207 stays **partial**.
+
+### Open questions for the maintainer
+
+1. H1 at about 35 h on the shared machine (measured rate). (a) The lead runs it as registered, one run, with nothing heavy
+   beside it; (b) first a diagnosis of the step cost, registered under F-207 (rule 13), timing each part of one step of
+   the D2 case and comparing with ADR 0363's 17 us per cell-step, then (a); (c) a hosted runner (the 6 h job limit of
+   GitHub-hosted runners rules it out at this rate). Recommended: (b) then (a): a cost nine times the basis may be a
+   removable overhead, and the run is long enough that knowing it first pays.
+2. The WALE constant Cw 0.325 is unverified (no source read). (a) Leave as recorded; (b) a follow-up that sources Cw and
+   Cs from a published paper read in full. Recommended: (b), before H1's result is used beyond this clause.
+
+### For the lead: roadmap entries
+
+> Status: partial.
+
+> Note: ADR 1183, 2026-12-16, partial (part P3 registered, heavy run not made): rcfd_turb::synthetic_inflow::InflowBc feeds P1's generator to an inflow-outflow channel LES (WALE, PISO, BDF2, central) at Re_tau 178 on 128 x 64 x 32 cells, Davidson's inflow (Davidson 2007, section 6.1); the log-law check H1 at 12.7 delta is an ignored heavy test for the lead; adapter bits, mass, evaluator checks and 5 of 5 mutations held, the timing probe missed (42.3 s a step, H1 about 35 h).
+
+> Gap: Met: the synthetic-inflow clause (ADR 1181). Missing: channel LES recovering the log law within 5 percent after a developing length (ADR 1183: case, adapter and check H1 are in place; H1, about 35 h at the measured rate, has not been run) and decaying isotropic turbulence following the Comte-Bellot and Corrsin decay (part P2, ADR 1182). Not delivered: the subgrid and hybrid variants the title lists, case-tree keys for the synthetic inflow.
+
+The same entries are `docs/roadmap/proposals/1183-F-207.json`.
