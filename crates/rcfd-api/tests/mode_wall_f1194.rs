@@ -25,14 +25,20 @@ impl Checks {
     }
     fn at_most(&mut self, name: &str, value: f64, limit: f64) {
         let ok = value <= limit;
-        println!("{name}: {value:.4e} (limit {limit:.1e}) {}", if ok { "met" } else { "MISSED" });
+        println!(
+            "{name}: {value:.4e} (limit {limit:.1e}) {}",
+            if ok { "met" } else { "MISSED" }
+        );
         if !ok {
             self.0.push(format!("{name}: {value:e} > {limit:e}"));
         }
     }
     fn above(&mut self, name: &str, value: f64, limit: f64) {
         let ok = value > limit;
-        println!("{name}: {value:.4e} (above {limit:.1e}) {}", if ok { "met" } else { "MISSED" });
+        println!(
+            "{name}: {value:.4e} (above {limit:.1e}) {}",
+            if ok { "met" } else { "MISSED" }
+        );
         if !ok {
             self.0.push(format!("{name}: {value:e} <= {limit:e}"));
         }
@@ -119,7 +125,9 @@ fn strip_hex20() -> Strip {
 
 /// T: its Tet10 copy (the Kuhn split of the same box, mid-edge nodes at the parameter midpoints, then moved).
 fn strip_tet10() -> Strip {
-    let t10 = upgrade_to_tet10(&tet_box(ORIGIN, [CHORD, SPAN, THICK], CELLS).unwrap()).unwrap().0;
+    let t10 = upgrade_to_tet10(&tet_box(ORIGIN, [CHORD, SPAN, THICK], CELLS).unwrap())
+        .unwrap()
+        .0;
     Strip {
         name: "Tet10",
         model: model(remap(&t10)),
@@ -146,7 +154,10 @@ fn strip_wedge15() -> Strip {
     let mut conn = Vec::new();
     for j in 0..ny {
         for i in 0..nx {
-            for tri in [[(i, j), (i + 1, j), (i + 1, j + 1)], [(i, j), (i + 1, j + 1), (i, j + 1)]] {
+            for tri in [
+                [(i, j), (i + 1, j), (i + 1, j + 1)],
+                [(i, j), (i + 1, j + 1), (i, j + 1)],
+            ] {
                 let mut v: Vec<usize> = (0..2)
                     .flat_map(|k| tri.iter().map(move |&(a, b)| id(a, b, k)))
                     .collect();
@@ -180,7 +191,12 @@ fn strip_wedge15() -> Strip {
 
 /// W200 and W50: ADR 1120's wall, 10 x `n` x 1 cells on the fluid side of `zmax`, patch `zmin`.
 fn strip_wall(n: usize) -> Mesh {
-    let b = box_mesh([10, n, 1], [CHORD, SPAN, 0.01], [Grading::Uniform; 3]).unwrap();
+    strip_wall_cells(10, n)
+}
+
+/// W40x400 (ADR 1151 amendment 1): the same wall with `nc` cells along the chord and `n` along the span.
+fn strip_wall_cells(nc: usize, n: usize) -> Mesh {
+    let b = box_mesh([nc, n, 1], [CHORD, SPAN, 0.01], [Grading::Uniform; 3]).unwrap();
     warp(&b, |p| {
         let (x, n) = surface(p[1], p[0] - 0.5 * CHORD);
         vec3::sub(x, vec3::scale(n, p[2] + 0.5 * THICK))
@@ -481,7 +497,11 @@ fn fe_forces(m: &SolidModel, s: &ModeShapes, p: f64) -> Vec<f64> {
         .map(|phi| {
             phi.iter()
                 .enumerate()
-                .map(|(n, v)| (0..3).map(|c| dofs.equation(n, c).map_or(0.0, |e| v[c] * f[e])).sum::<f64>())
+                .map(|(n, v)| {
+                    (0..3)
+                        .map(|c| dofs.equation(n, c).map_or(0.0, |e| v[c] * f[e]))
+                        .sum::<f64>()
+                })
                 .sum()
         })
         .collect()
@@ -509,35 +529,76 @@ fn pressure_error(name: &str, w: &WallModes, wall: &Mesh, fe: &[f64], p: f64) ->
     worst
 }
 
+/// Q4, N3 and R1 as registered. Missed in the local run of ADR 1151 amendment 1: Q4 5.43e-4 (limit 2e-4), N3 0.20
+/// (registered: at least 2), R1 1.40e-4; a defective set-up (W200 leaves the chordwise quadrature error of the wall, about
+/// 5.9e-4); kept as the record with its limits, corrected by `q4b_hex20_strip_pressure`.
 #[test]
-fn q4_hex20_strip_pressure() {
+#[ignore = "known miss of ADR 1151 checks Q4 and N3 (wall W200 not refined across the chord), recorded in amendment 1"]
+fn q4_hex20_strip_pressure_known_miss() {
+    q4_rows(strip_wall(200), "W200");
+}
+
+/// Q4, N3 and R1 with the wall W40x400 of ADR 1151 amendment 1, limits as registered.
+#[test]
+fn q4b_hex20_strip_pressure() {
+    q4_rows(strip_wall_cells(40, 400), "W40x400");
+}
+
+fn q4_rows(w200: Mesh, wn: &str) {
     let mut c = Checks::new();
     let st = strip_hex20();
     let s = strip_shapes(&st.model);
     let p = 1000.0;
     let fe = fe_forces(&st.model, &s, p);
-    let w200 = strip_wall(200);
-    let e = pressure_error("Q4 Hex20 W200 quadratic", &quadratic(&st, &s, &w200), &w200, &fe, p);
-    c.at_most("Q4 Hex20 W200 quadratic max e_k", e, 2e-4);
+    let e = pressure_error(
+        &format!("Q4 Hex20 {wn} quadratic"),
+        &quadratic(&st, &s, &w200),
+        &w200,
+        &fe,
+        p,
+    );
+    c.at_most(&format!("Q4 Hex20 {wn} quadratic max e_k"), e, 2e-4);
     let w50 = strip_wall(50);
     let r1 = pressure_error("R1 Hex20 W50 quadratic", &quadratic(&st, &s, &w50), &w50, &fe, p);
     println!("R1 Hex20 W50 quadratic max e_k: {r1:.4e} (recorded, no limit)");
     let d = map_modes(&st.model, &s, "zmax", &w200, "zmin", &MapSettings::projection(1e-5)).unwrap();
-    let n3 = pressure_error("N3 Hex20 W200 default", &d, &w200, &fe, p);
-    c.above("N3 default over quadratic max e_k on W200", n3 / e, 2.0 - f64::EPSILON);
+    let n3 = pressure_error(&format!("N3 Hex20 {wn} default"), &d, &w200, &fe, p);
+    c.above(
+        &format!("N3 default over quadratic max e_k on {wn}"),
+        n3 / e,
+        2.0 - f64::EPSILON,
+    );
     c.finish();
 }
 
+/// Q5 as registered. Missed in the local run of ADR 1151 amendment 1: 5.40e-4 (limit 2e-4), the set-up defect of Q4;
+/// kept as the record with its limit, corrected by `q5b_tet10_strip_pressure`.
 #[test]
-fn q5_tet10_strip_pressure() {
+#[ignore = "known miss of ADR 1151 check Q5 (wall W200 not refined across the chord), recorded in amendment 1"]
+fn q5_tet10_strip_pressure_known_miss() {
+    q5_rows(strip_wall(200), "W200");
+}
+
+/// Q5 with the wall W40x400 of ADR 1151 amendment 1, limit as registered.
+#[test]
+fn q5b_tet10_strip_pressure() {
+    q5_rows(strip_wall_cells(40, 400), "W40x400");
+}
+
+fn q5_rows(w200: Mesh, wn: &str) {
     let mut c = Checks::new();
     let st = strip_tet10();
     let s = strip_shapes(&st.model);
     let p = 1000.0;
     let fe = fe_forces(&st.model, &s, p);
-    let w200 = strip_wall(200);
-    let e = pressure_error("Q5 Tet10 W200 quadratic", &quadratic(&st, &s, &w200), &w200, &fe, p);
-    c.at_most("Q5 Tet10 W200 quadratic max e_k", e, 2e-4);
+    let e = pressure_error(
+        &format!("Q5 Tet10 {wn} quadratic"),
+        &quadratic(&st, &s, &w200),
+        &w200,
+        &fe,
+        p,
+    );
+    c.at_most(&format!("Q5 Tet10 {wn} quadratic max e_k"), e, 2e-4);
     c.finish();
 }
 

@@ -401,7 +401,11 @@ fn on_face(x: &[Vec3], p: Vec3) -> Result<(Vec3, Vec<f64>), String> {
         }
         Ok((y, yu, yv, w))
     };
-    let mut uv = if n == 4 || n == 8 { [0.0, 0.0] } else { [1.0 / 3.0, 1.0 / 3.0] };
+    let mut uv = if n == 4 || n == 8 {
+        [0.0, 0.0]
+    } else {
+        [1.0 / 3.0, 1.0 / 3.0]
+    };
     for _ in 0..FOOT_STEPS {
         let (y, yu, yv, _) = at(uv)?;
         let r = vec3::sub(y, p);
@@ -427,7 +431,12 @@ fn on_face(x: &[Vec3], p: Vec3) -> Result<(Vec3, Vec<f64>), String> {
 
 /// The offset correction of ADR 0263 D5 on the nodes `ring`: the smallest change that keeps the row sum and makes the row
 /// reproduce `x` in the directions the ring spans (ADR 1151 D4).
-fn correct(row: &mut std::collections::BTreeMap<usize, f64>, coords: &[Vec3], ring: &[usize], x: Vec3) -> Result<(), String> {
+fn correct(
+    row: &mut std::collections::BTreeMap<usize, f64>,
+    coords: &[Vec3],
+    ring: &[usize],
+    x: Vec3,
+) -> Result<(), String> {
     let image = row
         .iter()
         .fold(vec3::ZERO, |a, (&i, &w)| vec3::add(a, vec3::scale(coords[i], w)));
@@ -448,7 +457,8 @@ fn correct(row: &mut std::collections::BTreeMap<usize, f64>, coords: &[Vec3], ri
             }
         }
     }
-    let eig = rcfd_linalg::eigen::symmetric_eigen(&s, 3).map_err(|e| format!("mode shapes: offset correction: {e:?}"))?;
+    let eig =
+        rcfd_linalg::eigen::symmetric_eigen(&s, 3).map_err(|e| format!("mode shapes: offset correction: {e:?}"))?;
     let largest = eig.values.iter().copied().fold(0.0, f64::max);
     let mut beta = vec3::ZERO;
     for (&mu, e) in eig.values.iter().zip(&eig.vectors) {
@@ -490,7 +500,10 @@ pub fn map_modes_quadratic(
         format!("mode shapes: the flow mesh has no patch '{patch}' (patches: {names:?})")
     })?;
     if p.kind != PatchKind::Wall {
-        return Err(format!("mode shapes: patch '{patch}' is a {:?} patch, not a wall", p.kind));
+        return Err(format!(
+            "mode shapes: patch '{patch}' is a {:?} patch, not a wall",
+            p.kind
+        ));
     }
     let mut index = vec![usize::MAX; mesh.n_points()];
     let mut points = Vec::new();
@@ -517,7 +530,10 @@ pub fn map_modes_quadratic(
     for &f in list {
         let v = sm.face_nodes(f);
         if ![3, 4, 6, 8].contains(&v.len()) {
-            return Err(format!("surface set '{set}': a face of {} nodes is not mapped", v.len()));
+            return Err(format!(
+                "surface set '{set}': a face of {} nodes is not mapped",
+                v.len()
+            ));
         }
         global.push(v);
     }
@@ -529,7 +545,11 @@ pub fn map_modes_quadratic(
     nodes.dedup();
     let elements: Vec<Vec<usize>> = global
         .iter()
-        .map(|e| e.iter().map(|g| nodes.binary_search(g).expect("a node of the set")).collect())
+        .map(|e| {
+            e.iter()
+                .map(|g| nodes.binary_search(g).expect("a node of the set"))
+                .collect()
+        })
         .collect();
     let coords: Vec<Vec3> = nodes.iter().map(|&i| sm.nodes()[i]).collect();
     let mut node_faces = vec![Vec::new(); nodes.len()];
@@ -548,7 +568,12 @@ pub fn map_modes_quadratic(
                 el.iter().fold(vec3::ZERO, |a, &i| vec3::add(a, coords[i])),
                 1.0 / el.len() as f64,
             );
-            (c, el.iter().map(|&i| vec3::norm(vec3::sub(coords[i], c))).fold(0.0, f64::max))
+            (
+                c,
+                el.iter()
+                    .map(|&i| vec3::norm(vec3::sub(coords[i], c)))
+                    .fold(0.0, f64::max),
+            )
         })
         .collect();
     let mut report = MapReport {
@@ -570,7 +595,7 @@ pub fn map_modes_quadratic(
             let xs: Vec<Vec3> = el.iter().map(|&i| coords[i]).collect();
             let (y, w) = on_face(&xs, x)?;
             let d = vec3::norm(vec3::sub(x, y));
-            if best.as_ref().map_or(true, |b| d < b.0) {
+            if best.as_ref().is_none_or(|b| d < b.0) {
                 best = Some((d, e, w));
             }
         }
@@ -628,7 +653,12 @@ pub fn map_modes_quadratic(
     };
     let pick = |s: &[Vec3]| -> Vec<Vec3> { w.nodes.iter().map(|&i| s[i]).collect() };
     w.at_nodes = (0..shapes.re.len())
-        .map(|k| (pick(&shapes.re[k]), shapes.im.as_ref().map_or(Vec::new(), |im| pick(&im[k]))))
+        .map(|k| {
+            (
+                pick(&shapes.re[k]),
+                shapes.im.as_ref().map_or(Vec::new(), |im| pick(&im[k])),
+            )
+        })
         .collect();
     w.re = shapes.re.iter().map(|s| w.map_nodal(s)).collect::<Result<_, _>>()?;
     if let Some(im) = &shapes.im {
