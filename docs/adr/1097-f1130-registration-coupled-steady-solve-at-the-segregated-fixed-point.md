@@ -586,3 +586,67 @@ to 35 if it runs to the cap. The two coupled runs take under a minute. `CARGO_BU
 
 After the code: `scripts/fmt_check.py rcfd-api`, clippy of rcfd-api, the new test once. Not run again: A4, `--lib`
 (no library code changes).
+
+## Addendum 4: result of amendment 3 (2026-12-16)
+
+The one run of `c2_default_to_1e11_heavy_record` at 07a46fdfb (release, all threads, 512 s). The test failed, on its
+first assertion: the default did not report converged at 1e-11.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| A2c | `<= 1e-6`, the default converged at 1e-11 | the default (D2) ran to the cap: 20000 steps, not converged, `res_u` 1.09e-12, `res_p` 1.55e-9, no trip, residuals finite, 444 s. The coupled run at 1e-8: 22 iterations, converged, as A1b. `m` where they stopped: 4.28e-9 | **not decided**, by the rule of amendment 3 |
+| record, no limit | - | the coupled run at 1e-11: 500 iterations (the cap), not converged, `res_u` 1.22e-10, `res_p` 3.0e-13; `m` against the same default 5.87e-10 | - |
+
+After the code: `scripts/fmt_check.py rcfd-api` clean; clippy `-D warnings` of rcfd-api clean.
+
+**What it means, by what amendment 3 fixed beforehand.** The outcome is the third one: the default did not reach
+1e-11, so the row is not decided and the miss of A2b stands. That is the verdict of the A2 clause for C2 by the
+registered rule: missed at the acceptance's tolerance (7.36e-6), and not repaired by this run. The rule is not changed
+and the run is not made again.
+
+**What the numbers show beside the rule.** The pressure residual of the default fell from 8.9e-9 at step 6101 to
+1.55e-9 at step 20000, less than one decade in 13899 steps, where the first eight decades took 6101: it converges
+far more slowly there or has reached a floor, which of the two was not measured. The estimate of amendment 3 (8400
+steps for eleven decades) was wrong; its last sentence named the risk. With the default 14000 steps further on, the
+coupled fields at 1e-8 are 4.28e-9 from it, against 7.36e-6 at step 6101: the difference of A2b shrank by a factor of
+1700 as the default went on, and the coupled fields did not move (the same 22 iterations). This is what the reading of
+addendum 2 predicts, that A2b measured the default's own remaining iteration error. It is evidence, not a met row:
+the default's fields at step 20000 are not shown to be converged to 1e-11.
+
+### Deviations
+
+- The answer of the maintainer is as the lead relayed it (amendment 3).
+- Not run: A4, `--lib`, `docs_site` again (no library code and no link changed).
+
+### Size
+
+Size (actual): partial; 0; 5; 3; 350000
+
+(Three amendments in this file; the fifth heavy run is this record.)
+
+### Decision
+
+**partial**, by the registered rule, unchanged from addendum 3: A4 holds; A3 is missed on C4; A2 is missed on C2
+against the named default at 1e-8 (A2b) and A2c did not decide otherwise; rows were decided under amendments.
+
+### Open questions for the maintainer
+
+Question 3 is closed by the run: option (a) was carried out and did not decide. One follows from it:
+
+4. The acceptance's "fields within 1e-6 of the default's converged fields" on C2, when the named default at 1e-8 is
+   itself 7e-6 from where it is going and does not reach 1e-11 in 20000 steps. Options: (a) the clause stays missed on
+   C2 as recorded, and the 4.28e-9 is kept as evidence in this ADR; (b) the acceptance says how converged the
+   default must be for the comparison (for example its fields at the cap of 20000 steps), which changes the acceptance;
+   (c) a second candidate default (K2, SIMPLEC, not yet run) is named by a new amendment. Recommendation: (a): the
+   item is partial on C4's time whatever is done here. Not taken: (b) and (c) change the acceptance or the named
+   default after a run.
+
+### For the lead: roadmap entries (replaces those of addenda 1 to 3)
+
+Status proposed: partial.
+
+> ADR 1097, 2026-12-16, partial: the coupled engine reaches the segregated default's fixed point through the library call Simulation::set_coupled_segregated_fixed_point (two routes agree to 5e-11 at 1e-12 residuals; C4 to 6.7e-7, C1 to 1.1e-7 at 1e-8; defaults bit-identical; 4 of 4 mutations caught). C2 against its named converging default (SIMPLE at 0.7 and 0.3): time ratio 0.042 (limit 0.2, at full machine load); fields 7.4e-6 at 1e-8 (limit 1e-6, missed); the default continued toward 1e-11 stopped at 20000 steps with res_p 1.6e-9, so that run did not decide, the fields then 4.3e-9 apart. C4: fields met, time ratio 2.14 (limit 0.2, missed).
+
+> gap: Missing: C4's time, 22.3 s against the default's 10.4 s (ratio 2.14, limit 0.2). And C2's fields: 7.4e-6 from the named default's at 1e-8 residuals (limit 1e-6). Question 3 of ADR 1097 is closed: the default continued toward 1e-11 did not reach it in 20000 steps (res_p 1.6e-9), so the run did not decide and the miss stands; where it stopped the fields were 4.3e-9 apart. Open: question 4 of ADR 1097 (recommended: the miss stands). No case key; the opt-in is a library call.
+
+> Follow-up (key coupled-iteration-cost): title "Coupled steady solve: cost of an outer iteration and its count"; deps ["F-1130"]; acceptance "Every limit not stated here is registered in the ADR before the run. C4 of ADR 0943 by the coupled route of ADR 1097 to 1e-8 with a 1-thread CPU time at most 0.5 of the 22.3 s of ADR 1097 and fields within 1e-6 of the default's; the default stays bit-identical."
