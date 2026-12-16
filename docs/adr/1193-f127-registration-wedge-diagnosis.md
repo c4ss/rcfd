@@ -279,3 +279,135 @@ Every maximum below is NaN-aware: a non-finite value makes the measure infinite,
 Y1 (back-rotation sign) is aimed at A2-e's test and committed against it:
 `# expect-fail: cargo test -p rcfd-fv --release --target-dir target/mutation --test wedge_diagnosis_f127 a2e_rotation_by_90_degrees_keeps_the_solution`.
 Y3 (B's lateral planes no-slip) is aimed at A1-B. Y2 stays aimed at H1 and Y4 at NC2 as registered.
+
+## Addendum 1: results (2026-12-16)
+
+Runs, local, release, `CARGO_BUILD_JOBS=2`, `RAYON_NUM_THREADS=4`, the target in S: the registered fast rows at commit
+1423370be (one run, 47 s with the build check); C3c at the same commit (one run, 311 s); the rows of amendment 1 at
+ffd1c62ca (one run, 40 s). No limit above is changed. Logs: `S/run_fast.log`, `S/run_c3c.log`, `S/run_amend.log`.
+
+### Registered rows
+
+| row | measured | limit | result |
+|---|---|---|---|
+| W0 | `E_u` 1.1276e-2, `E_p` 5.3432e-2 | 1.128e-2 and 5.343e-2 at 4 digits | met (ADR 1192's V1 reproduced) |
+| B0 | `E_u` 7.381e-3, `E_p` 2.279e-2 | each `<= 1e-6` | **missed** (defect 1 of amendment 1) |
+| C1a | `E_u` 6.474e-3, `E_p` 1.465e-2 | each `<= 1e-6` | **missed** |
+| C1b | `E_u` 6.540e-3, `E_p` 1.464e-2 | each `<= 1e-6` | **missed** |
+| NC1 | `E_u` 9.864e-1 | `> 1e-6` | met |
+| C2a | `D_u` 5.932e-5, `D_p` 1.520e-4 | each `<= 1e-8` | **missed** |
+| C2b | `E_u` 8.163e-3, `E_p` 2.454e-2 | each `<= 1e-6` | **missed** |
+| C2c | `E_u` 8.135e-3, `E_p` 2.440e-2 | each `<= 1e-6` | **missed** |
+| C2d | `0, 0` from a NaN-blind maximum: the Qr pipe flow diverged | each `<= 1e-8` | **void** (defect 2), kept as an ignored record |
+| C2e | U: `D_u` 4.300e-9, `D_p` 1.415e-14; P: `D_u` 1.839e-9, `D_p` 6.785e-6 | each `<= 1e-8` | **missed** (P pressure, scale of defect 2) |
+| NC2 | `E_u` 1.107e-1 | `> 1e-6` | met |
+| K | not fixed-flux: W 320 of 320, Qa 0 of 320, Qr 320 of 320; venturi `ymin` 171 of 345, `zmin` and `zmax` 6900 of 6900 each; `L_s` (U): W 6.540e-5, Qa 1.9e-21, Qr 1.571e-5, Sa 1.3e-19 | reported | as estimated |
+| C3a | `E_u` 1.1276e-2, `E_p` 5.3432e-2 (unchanged by the tighter solver) | each `<= 1e-6` | **missed** |
+| C3b | largest `p_iters` of a step 75 | `< 5000` | met |
+| NC3 | `E_u` 7.608e-1, `E_p` 6.459 | `> 1e-6` | met |
+| C3c | step 1: 0.44 s, `p_iters` 308, `cav_iters` 48 (6.4 per solve), `n_sub` 1; step 2: 310.37 s, `p_iters` 614, `cav_iters` 180 (3.4 per solve), `n_sub` 1 | "capped" if 5000 per solve at both steps | not capped; by the registered rule the cost lies in the part nearest its cap: the re-linearisations, 180 of 180 at step 2 |
+| H0 | relative difference 0 at each step | `<= 1e-12` | met |
+| H1 | first step with Courant `> 1`: step 2 (1.044); its largest outflow face is internal; without the side planes 1.044 | `f*` on a side plane; `<= 1` | **missed** |
+| HN | 4.886e-2, 7.075e-2, 6.359e-2 | each `<= 1` | met |
+| PE | `E(8)`: Qa 4.764e-1, Sa 2.832e-3; W and Qr void (NaN, see A2-PE) | reported | as stated |
+
+### Rows of amendment 1
+
+| row | measured | limit | result |
+|---|---|---|---|
+| A0-B | step 20: 7.381e-3, 2.279e-2; step 200: 6.220e-9, 2.358e-10; step 2000: 7.485e-12, 1.769e-10 | each `<= 1e-6` at 2000 | met |
+| A0-W | step 20: 1.128e-2, 5.343e-2; step 200: 8.506e-6, 1.934e-6; step 2000: 2.718e-11, 4.854e-10 | reported | |
+| A1-B | 6.66e-16, 0 | each `<= 1e-6` | met |
+| A1-Sa | 1.11e-15, 0 | each `<= 1e-6` | met |
+| A1-Sb | 1.67e-15, 0 | each `<= 1e-6` | met |
+| A1-Qa | 1.33e-15, 0 | each `<= 1e-6` | met |
+| A1-Qr | 2.22e-15, 0 | each `<= 1e-6` | met |
+| A1-W | 1.11e-15, 0 | each `<= 1e-6` | met |
+| A1-Wt | 2.00e-15, 1.82e-14 | each `<= 1e-6` | met |
+| A2-d | infinite (Qr non-finite from step 65) | each `<= 1e-8` | **missed** |
+| A2-e | U: 4.300e-9, 1.415e-14; P: 1.839e-9, 1.696e-8 | each `<= 1e-8` | **missed** (P pressure) |
+| A2-PE | W non-finite from step 14; Qr non-finite from step 65; Qa `E(8)` 4.764e-1; Sa `E(8)` 2.832e-3 | reported | |
+| A3 | W: 5.353e-2, 1.044, 7.602e1, **1.541e3**, 1.220e5, 4.951e8, 5.624e9, 5.407e16, 2.411e23, 2.550e30 (1541 passed at step 4); Sa: 3.979e-2 at every step | reported | |
+
+### Mutations
+
+| mutation | test | caught |
+|---|---|---|
+| Y1 back-rotation sign | A2-e (`a2e_..._known_miss`) | **not run**: A2-e misses unmutated, so it cannot tell |
+| Y2 H1's patch test on `xmax` | H1 | **not run**: H1 misses unmutated |
+| Y3 B's side planes no-slip | `a1b_box_keeps_uniform_flow` | caught (exit 101; `E_u` 5.726e-2) |
+| Y4 `E_u` from `x` only | `nc2_aligned_quarter_wedge_no_slip_sides_fails` | not caught (exit 0), as expected: NC2's error is axial |
+
+Committed: Y3, as `crates/rcfd-fv/tests/wedge_diagnosis_f127.mutation.patch` (first line
+`# expect-fail: cargo test -p rcfd-fv --release --target-dir target/mutation --test wedge_diagnosis_f127 a1b_box_keeps_uniform_flow`),
+instead of Y1, whose target misses unmutated.
+
+### Decisions by the rules of amendment 1
+
+- **C1, the sliver cells: not a cause.** A1-Sa is met (1.1e-15), as is A1-Sb; NC1 and A1-B behave as registered.
+- **C2, oblique `Symmetry` planes: undecided by the registered rule.** A1-Qa and A1-Qr are both met (uniform flow is
+  kept whatever the orientation), so the "cause" branch does not apply. A2-d misses, so the "not a cause" branch does
+  not apply either, and the control A2-e misses by 1.7e-8 against 1e-8 in the pipe-flow pressure. The measurements
+  say where the fault is, outside that rule: the side planes that are not fixed-flux (K: W and Qr, 320 of 320 faces)
+  are exactly the meshes whose pipe flow diverges (W non-finite from step 14, Qr from step 65), while Qa (aligned,
+  fixed-flux) and Sa (the same slivers with impermeable sides) stay finite with a Courant number near 0.04. The cause
+  is located in `pressure_bc`, `crates/rcfd-fv/src/pressure.rs` lines 49 to 57 (the `1e-12` test on the largest normal
+  component), with the flux `HbyA . S` under a zero-gradient pressure at line 749. It is not proven by a registered
+  check.
+- **C3, the pressure solver: not a cause of the uniform-flow miss.** A1-W is met. **Cost:** the solves are not capped
+  (3.4 to 6.4 linear iterations each). The cost lies in the re-linearisation loop, at its cap of 180 at step 2. Each
+  re-linearisation took about 1.7 s at step 2 against 9 ms at step 1, so the time per re-linearisation is not set by the
+  iteration count. Where in the loop the time goes cannot be seen through the public API: it needs timing lines in
+  `CavIter::solve` (`crates/rcfd-fv/src/vof.rs` lines 884 to 909, owned by part A) and in
+  `solve_pressure_parts_src_k` (`crates/rcfd-fv/src/pressure.rs` from line 310, its AMG set-up at line 500). These are
+  not opt-in lines in a file this work may touch, so the work stops there (the brief, task 2): follow-up F-1210.
+- **ADR 1192's V1 miss**: a start-up transient of its set-up, not a fault of the wedge. The planar box misses the same
+  way at step 20 (B0) and settles (A0-B). W settles to 2.7e-11 by step 2000 (A0-W), and every mesh keeps an exact
+  uniform field to 2e-15 (A1).
+- **V2's 1541**: not explained by H1, which is missed. A3 shows it: 1541 is step 4 of a divergence that grows by about
+  20 to 1e7 per step on W, which ADR 1192 read as the first step. It does not occur with impermeable side planes (Sa).
+
+**Verdict: partial** by the registered rule. C2 is not decided by its registered check, and its control A2-e missed.
+C1 and C3 are decided. F-127 stays partial: clause 2 is not measured here.
+
+### Deviations
+
+- Amendment 1 was written after the first run, for two set-up defects found by it (rule 2). The first run's rows are
+  kept as ignored records (`*_known_miss`, C2d as a void record).
+- The run of the amendment rows used the filter `a`, so it also ran the non-ignored first-run rows again: W0, NC1 to
+  NC3, C3b, K, HN, PE. They are deterministic and gave the same numbers. No verdict uses the repeat.
+- The committed mutation is Y3, not Y1 (above).
+- After the runs, `rustfmt` changed only the layout of the test file (commit after 9a4142906).
+- C3c ran while part A's heavy run shared the machine. Its 310 s for step 2 is not comparable with ADR 1192's 61 s per
+  step in absolute terms; the split between the parts is what this row measures.
+- No library file was changed, so there is no gate (brief, task 5). No remedy was built, V1 and V2 were not re-run, and
+  the probe was not made (section "Remedy" above).
+
+### Size
+
+Size (agent), actual: partial; 2; 1; 2; 150000. One heavy local run (C3c, 311 s), one amendment, and two follow-ups
+proposed (F-1209, F-1210).
+
+## Open questions for the maintainer
+
+1. How the wedge goes on. (a) Build F-1209: a fixed-flux pressure condition on oblique symmetry planes, as an opt-in in
+   `pressure.rs`. Then re-run ADR 1192's V1 from the exact field and V2, and make the probe. (b) A symmetry condition
+   local to the test, fixed-flux on oblique planes. It is cheap, but the case tree would not use it. (c) The 3-D O-grid
+   duct. Recommended: (a). It is the located fault, and the wedge stays the affordable model.
+2. The cost (F-1210). (a) A diagnosis with timing lines in `vof.rs` and `pressure.rs`, after part A releases
+   `vof.rs`. (b) Leave it until F-1209 is built, since the venturi's oblique planes may drive the re-linearisations.
+   Recommended: (b) first, then (a) if a step still costs more than 1 s.
+
+## For the lead: roadmap entries
+
+> Status of F-127: partial (unchanged).
+
+> Note: "ADR 1193, 2026-12-16, partial: a diagnosis of ADR 1192's thin wedge on 160-cell meshes found its uniform-flow miss to be an unsettled start-up transient (a planar box misses the same way at step 20; both reach 1e-11 by step 2000, and every wedge keeps an exact uniform field to 2e-15), ruled out the axis-strip slivers and the pressure solver, and located V2's Courant number 1541 at step 4 of a pipe-flow divergence that occurs only where symmetry side planes are oblique, which pressure_bc does not treat as fixed-flux."
+
+> Gap: "No cavitating venturi sheet-length trend matched with literature: ADR 1192's runs were not made. ADR 1193: wedge symmetry planes not along an axis are not fixed-flux in pressure_bc and pipe flow diverges there; a cavitating venturi step costs 310 s with the re-linearisations at their cap. Bubble-column profile: part A (ADR 1191). No full multi-fluid Euler-Euler. Known misses: N3, N4, N4', N5, bitwise tree equality."
+
+> Follow-up F-1209: "Fixed-flux pressure condition on symmetry planes whose normals are not along a coordinate axis (axisymmetric wedge)"; deps F-127; acceptance: a symmetry or slip face is fixed-flux in the pressure equation whatever its normal, opt-in with the defaults bit-identical; on ADR 1193's 2-degree wedge and 45-degree rotated quarter wedge, ADR 1192's pipe flow stays finite with a phase-fraction Courant number <= 1 for 200 steps, the rotation residual is <= 1e-8 (row A2-d), and ADR 1192's V2a order is >= 1.5.
+
+> Follow-up F-1210: "Diagnosis of the cost of the cavitation pressure re-linearisations on the wedge venturi"; deps F-127; acceptance: on ADR 1192's venturi, the wall time of each re-linearisation is split into solver set-up, iterations and source evaluation through an opt-in with the defaults bit-identical, and the part that makes step 2 cost 310 s (180 re-linearisations at about 1.7 s, against 9 ms at step 1, row C3c) is located with its numbers.
+
+The same entries are in `docs/roadmap/proposals/1193-F-127.json`.
