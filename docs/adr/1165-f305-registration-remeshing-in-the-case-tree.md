@@ -212,3 +212,28 @@ edit (Q1) is outside the acceptance and does not change the decision.
   leave the inventory behind the schema until a Studio item. Recommendation (a): the change is the schema's own, and the
   altered row only gains an enumeration value. It is not taken here, since the changed row is outside the class of
   additive golden edits approved in advance (rule 3).
+
+## Amendment 1 (2026-12-16, after the registered run of the rcfd-api file and before any corrected run)
+
+The registered run of `cargo test -p rcfd-api --release --test remeshing_tree_f305 -- --nocapture --test-threads=1` on
+the code of 6df200e98 (run once, 81.9 s) gave: K, E and N1 met; **R-Q missed**; **D1 a defective set-up**. No limit
+changes.
+
+- **R-Q, a miss.** The smallest mean ratio of L-R after every step and every event is **0.1404** against the limit 0.2.
+  Every other check of the test was measured in the same run and met (R-eq 0 in `rho`, `p`, `u` and time over 7799
+  steps with the same cell count after every step; R-A1 2.352e-4; R-B4 258 events; R-B2s 5.20e-15; R-B3 4.66e-15). R-B2s
+  and R-B3 were printed, not asserted, since the test stopped at R-Q. Reading (to be diagnosed, not tuned): ADR 0215's Q
+  (0.2407) was measured with the stroke `T = 16`; P-R takes `T = 4`, so the piston moves about four times as far per
+  step, and the cells next to it fall further below `q_trigger` before the event after the step repairs them. The
+  remesher, its thresholds and the tree are unchanged by this; the tree equals the library run bit for bit.
+  By rule 2 the test becomes the ignored record `r_remeshed_piston_through_the_tree_equals_the_library_run_known_miss`,
+  its body and limits unchanged. A new test `r2_remeshed_piston_through_the_tree_equals_the_library_run` runs the same
+  P-R and L-R and asserts R-eq, R-A1, R-B4, R-B2s and R-B3 with the registered limits, so that the gate keeps the
+  wiring checks; R-Q is not asserted there (its miss stands). R2 also prints, with no limit, for the diagnosis: the
+  smallest mean ratio after the steps alone (before an event) and after the events alone, and the time of each.
+- **D1, a defective set-up.** Its last assertion parsed P-R with the table removed and `deformation = "remeshing"` left,
+  which is E1's refused input, so `parse` panicked before any D1 assertion. Corrected test
+  `d1b_without_the_table_the_case_is_unchanged`: the same body, with "the table is read" shown as the settings hash of
+  P-R against P-R with `h0 = 0.05` (both valid): they differ. The old test stays as an ignored record.
+- The decision rule then gives **partial** (R-Q missed). The registered gate run and the rest of the plan are unchanged;
+  rule G's list of added tests becomes K, D1b, E, R2, N1, X1, X2 (the two ignored records are not run by the gate).
