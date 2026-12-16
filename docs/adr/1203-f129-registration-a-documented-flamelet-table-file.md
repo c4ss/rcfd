@@ -180,3 +180,63 @@ A missed limit is recorded with its number (rule 2).
 - A case key that reads a table file; the file of a `MixtureTable` or of a progress-variable table; a binary format;
   a reader of another program's flamelet output (ADR 1200 question 2, option (b)).
 - A table of methane with GRI-Mech 3.0 (ADR 1200, not in scope).
+
+## Addendum 1: results (2026-12-16)
+
+Written after the local runs; nothing above is changed. Written by Claude Opus 5.5 (`claude-opus-5-5`). Commits:
+5f1c69ac6 (this registration, alone), adcc2ff30 (the code: `crates/rcfd-reactor/src/flamelet_file.rs`, the line
+`pub mod flamelet_file;` in `crates/rcfd-reactor/src/lib.rs`, the page `docs/flamelet-table-format.md` and the test file),
+then this addendum with the committed patch and the proposal. Logs in S: `abc.log`, `docs_site.log`, `mutate.log`,
+`mutate_M7.log`, `mut_M*.log`. No link to the page was needed: `docs_site` passes without one (D2).
+
+### Checks
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| A1 | all equal | F4: 22 flamelets, 402 points, 4 species, extinction none, 939 734 bytes; F6: 3 flamelets, 11 points, 2 species, extinction 20, 1 168 bytes; each: table equal, names equal, rewrite identical, 0 of 7 lookups and means differing in bits | yes |
+| B1 | every value `==` the page's | species, grids and extinction as stated; 8 of 8 rows equal | yes |
+| C1 | 12 of 12; base `Ok` | base `Ok`; 12 of 12 errors with the stated line, field and phrase | yes |
+| D1 | as stated | `--lib`: ok (the crate's library has 0 unit tests); the file list and `lib.rs` diff at the head: in the report | yes (`--lib`); rest in the report |
+| D2 | passes | `docs_site`: 2 passed | yes |
+| F1 | exit 0 each | `cargo fmt -p rcfd-reactor --check` exit 0; `cargo clippy -p rcfd-reactor --all-targets -- -D warnings` exit 0 | yes |
+| G1 | as stated | the registered gate run is made on this addendum's commit; its result is in the report | in the report |
+| P1 | as stated | run at this addendum's commit; in the report | in the report |
+
+The test file ran once, at adcc2ff30: 3 passed in 1.49 s (A1's F4 table is the longest, under a second as registered).
+
+### Mutations
+
+| Id | Caught by |
+|---|---|
+| M1 (committed) | A1 |
+| M2 | C1 |
+| M3 | C1 |
+| M4 | C1 |
+| M5 | A1 |
+| M6 | C1 |
+| M7 | A1 |
+
+Deviation: the session that ran `S/mutate.py` was refreshed while M7 was building; a cleanup of `S/mut` started by this
+agent deleted the copy while that build was still running, so the first M7 build failed with "could not parse/generate dep
+info" and its test never ran (`S/mut_M7_broken_build.log`). M7 was then run once on a fresh copy (`S/mutate_M7.log`): caught
+by A1. No other deviation. Not run locally: the whole workspace suite and `baseline_hashes` (no shared solver file).
+
+Actual size: partial; 0; 0; 0; 130000.
+
+Decision by the registered rule: given in the report after G1 is read. The local checks A1, B1, C1, D2, F1 hold with no
+amendment and M1 to M7 are caught; F-129 stays **partial** in either case (c1 and c2 not run).
+
+### Open questions for the maintainer
+
+None.
+
+### For the lead: roadmap entries
+
+> Status: partial.
+
+> Note: ADR 1203, 2026-12-16, partial: a flamelet table is now written to and read from a plain text file whose format is documented in docs/flamelet-table-format.md (rcfd_reactor::flamelet_file: write, read, read_file); the F4 continuation table and the F6 analytic table of ADR 0053 read back bit-identical with equal lookups and beta-PDF means, the page's example reads to the 8 rows of values it states, 12 of 12 malformed files give an error naming the line and the field, 7 of 7 mutations caught; the jet-flame and lift-off clauses were not run.
+
+> Gap: No comparison of a methane jet flame temperature profile and lift-off trend with a published benchmark such as Sandia was attempted: no variable-density RANS with species exists (ADR 1200). The libraries and the flamelet table file are not wired into the case tree, and no GRI flamelet table is built. G-equation, BML, coherent-flame, spark and ignition models are not built.
+
+No follow-up items: those of the blocked clauses are proposed in ADR 1200 (F-1209 to F-1212). The same entries are
+`docs/roadmap/proposals/1203-F-129.json`.
