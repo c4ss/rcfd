@@ -233,6 +233,13 @@ pub(crate) fn shoelace(p: &[[f64; 2]]) -> f64 {
 
 /// Sutherland-Hodgman: `subject` clipped against the convex counter-clockwise polygon `clip`.
 pub(crate) fn clip_polygon(subject: &[[f64; 2]], clip: &[[f64; 2]]) -> Vec<[f64; 2]> {
+    clip_polygon_within(subject, clip, 0.0)
+}
+
+/// [`clip_polygon`] with a vertex within `eps` of a clip edge taken as on it (F-1030, ADR 1111 Registration 2): two
+/// collinear edges whose chart coordinates differ by round-off then make no crossing at an arbitrary place along them.
+/// With `eps` 0 it is [`clip_polygon`] bit for bit.
+pub(crate) fn clip_polygon_within(subject: &[[f64; 2]], clip: &[[f64; 2]], eps: f64) -> Vec<[f64; 2]> {
     let mut out = subject.to_vec();
     for i in 0..clip.len() {
         if out.is_empty() {
@@ -241,7 +248,14 @@ pub(crate) fn clip_polygon(subject: &[[f64; 2]], clip: &[[f64; 2]]) -> Vec<[f64;
         let (c0, c1) = (clip[i], clip[(i + 1) % clip.len()]);
         let e = [c1[0] - c0[0], c1[1] - c0[1]];
         let len = e[0].hypot(e[1]);
-        let side = |p: [f64; 2]| (e[0] * (p[1] - c0[1]) - e[1] * (p[0] - c0[0])) / len;
+        let side = |p: [f64; 2]| {
+            let s = (e[0] * (p[1] - c0[1]) - e[1] * (p[0] - c0[0])) / len;
+            if eps > 0.0 && s.abs() <= eps {
+                0.0
+            } else {
+                s
+            }
+        };
         let input = std::mem::take(&mut out);
         let mut prev = input[input.len() - 1];
         let mut sp = side(prev);
@@ -535,7 +549,7 @@ fn join_impl(
                 shifted = cb0.iter().map(|q| [q[0] + sh, q[1]]).collect();
                 &shifted
             };
-            let poly = clip_polygon(&sa, cb);
+            let poly = clip_polygon_within(&sa, cb, d);
             if poly.len() < 3 {
                 continue;
             }
