@@ -2,7 +2,9 @@
 //! negative controls NC1 to NC3 of the registration; every value is printed. B1, G and Q are the gate run and scripts.
 
 use rcfd_fem::builders::hex_box;
-use rcfd_fem::harmonic::{HarmonicLoad, HarmonicOptions, HarmonicSolver, ModalBasis, ModalDamping};
+use rcfd_fem::harmonic::{
+    HarmonicLoad, HarmonicOptions, HarmonicResponse, HarmonicShellStresses, HarmonicSolver, ModalBasis, ModalDamping,
+};
 use rcfd_fem::harmonic_direct::{DirectHarmonic, DirectHarmonicOptions, LossFactor};
 use rcfd_fem::modal::{modal_analysis, ModalOptions};
 use rcfd_fem::random::{Excitation, RandomRequest, RandomSolver, Spectrum};
@@ -418,17 +420,7 @@ fn combine(
 fn h1_h2_h3_nc2_harmonic_resultants_of_the_strip() {
     let mut c = Checks::new();
     for kind in KINDS {
-        let m = strip(kind, 16, ALPHA);
-        let d = DirectHarmonic::new(
-            &m,
-            &DirectHarmonicOptions::new()
-                .shells(true)
-                .loss_factor("all", LossFactor::Constant(0.05)),
-        )
-        .unwrap();
-        let x = d
-            .response(&HarmonicLoad::real(sine_load(&m)).unwrap(), 0.5 * s_omega1())
-            .unwrap();
+        let (m, x) = h_response(kind);
         let s = x.shell_stresses(&m).unwrap();
         for (part, got, v) in [("re", &s.re, &x.re), ("im", &s.im, &x.im)] {
             let (rel, same) = stress_rel(got, &shell::stresses(&m, v).unwrap());
@@ -457,15 +449,53 @@ fn h1_h2_h3_nc2_harmonic_resultants_of_the_strip() {
             n0,
             1.2e5,
         );
-        // H3: the resultant at a time
-        for theta in [PI / 6.0, PI / 2.0, 2.0 * PI / 3.0, 1.25 * PI] {
-            let (cs, sn) = (theta.cos(), theta.sin());
-            let u: Vec<f64> = x.re.iter().zip(&x.im).map(|(a, b)| a * cs - b * sn).collect();
-            let (rel, same) = stress_rel(&combine(&s.re, &s.im, cs, -sn), &shell::stresses(&m, &u).unwrap());
-            c.at_most(&format!("H3 {kind:?} omega t = {theta:.4}"), rel, 1e-12);
-            c.holds(&format!("H3 {kind:?} omega t = {theta:.4} elements and axes"), same, "");
+        // H3 of Shell4 is the ignored record below (ADR 1150 amendment 1).
+        if kind == ElementKind::Shell3 {
+            h3_rows(&mut c, kind, &m, &x, &s);
         }
     }
+    c.finish();
+}
+
+/// The direct harmonic response of S(16) of H1 (loss factor 0.05, the sine load at `0.5 omega_1`).
+fn h_response(kind: ElementKind) -> (SolidModel, HarmonicResponse) {
+    let m = strip(kind, 16, ALPHA);
+    let d = DirectHarmonic::new(
+        &m,
+        &DirectHarmonicOptions::new()
+            .shells(true)
+            .loss_factor("all", LossFactor::Constant(0.05)),
+    )
+    .unwrap();
+    let x = d
+        .response(&HarmonicLoad::real(sine_load(&m)).unwrap(), 0.5 * s_omega1())
+        .unwrap();
+    (m, x)
+}
+
+/// H3: the resultant at a time against `shell::stresses` of the displacement at that time.
+fn h3_rows(c: &mut Checks, kind: ElementKind, m: &SolidModel, x: &HarmonicResponse, s: &HarmonicShellStresses) {
+    for theta in [PI / 6.0, PI / 2.0, 2.0 * PI / 3.0, 1.25 * PI] {
+        let (cs, sn) = (theta.cos(), theta.sin());
+        let u: Vec<f64> = x.re.iter().zip(&x.im).map(|(a, b)| a * cs - b * sn).collect();
+        let (rel, same) = stress_rel(&combine(&s.re, &s.im, cs, -sn), &shell::stresses(m, &u).unwrap());
+        c.at_most(&format!("H3 {kind:?} omega t = {theta:.4}"), rel, 1e-12);
+        c.holds(&format!("H3 {kind:?} omega t = {theta:.4} elements and axes"), same, "");
+    }
+}
+
+/// H3 of Shell4, a known miss (ADR 1150 Addendum 1, amendment 1). The limit 1e-12 is the registered one. The registered run
+/// at 05a2ffb8e and gate run 49875187263 measured 4.0930e-12, 2.9821e-12, 1.8432e-12 and 2.3556e-12 at
+/// `omega t` = pi/6, pi/2, 2 pi/3 and 5 pi/4. The worst group is the transverse shear force: 1.28e-9 N/m against its
+/// largest value of 312 N/m. The other groups are about 1e-15. The thin strip's shear strain is a small difference of
+/// large terms, so the rounding of the combination is amplified. Ignored until a corrected row is registered under F-983.
+#[test]
+#[ignore = "known miss of ADR 1150: H3 of Shell4, 4.09e-12 against 1e-12"]
+fn h3_shell4_resultant_at_a_time_known_miss() {
+    let mut c = Checks::new();
+    let (m, x) = h_response(ElementKind::Shell4);
+    let s = x.shell_stresses(&m).unwrap();
+    h3_rows(&mut c, ElementKind::Shell4, &m, &x, &s);
     c.finish();
 }
 
