@@ -190,3 +190,21 @@ bytes read.
 > gap: Missing after ADR 1159: the real-gas vapour model the note asks for first (F-317); the case-file route (F-316); viscous terms (F-318) and polydisperse droplets (F-319); the coarse 230 x 10 run is not steady at its cap (ADR 0217 Q10); the maintainer's word on done (ADR 0217 Q7, ADR 1159 Q1 and Q2).
 
 No follow-up item: F-316 to F-319 exist.
+
+## Addendum 2: the gate run (2026-12-16; text only, the registered text above is unchanged)
+
+Registered run: GitHub run 49884026389 (`gate.yml`, `os=windows-latest`, `shards=4`), on 65a2acd39 (addendum 1), dispatched
+once from `gate/f221-wet-steam-surviving-mutations`; the branch was deleted from origin after the run was read. Conclusion
+success: the four shard jobs succeeded (1728, 1731, 1734 and 1734 of 6927 tests; no line `FAILED` in any `test.log` of the
+`gate-*` artifacts). Failed set: empty, the same as base run 49811001639's. The 18 tests of c6 (P1, P2, M1, L1b, E1, C1,
+C1b, S1, D1a, D1b of `wetsteam`; R1, L2, A1, A2, U1, NC3, U2, NC4 of `wetsteam_f320`) each appear in the test logs as `ok`.
+c5: `git diff --stat 4ef80ad17 65a2acd39` names only this ADR, `crates/rcfd-fv/tests/wetsteam_f320.mutation.patch` and
+`docs/roadmap/proposals/1159-F-221.json` (3 files, 216 insertions): no library file, existing test, hash table or golden.
+c6 met.
+
+**Decision by the registered rule:** c1 to c6 hold in their registered runs with no amendment, the defaults are
+bit-identical, and every registered mutation (MU3, MU6, MU6a, MU6b) is caught: this part is **done**. F-221 itself:
+**partial** (recommendation, by ADR 0217's rule applied again with ADR 0226's reading); the gap and the questions Q1 and Q2
+stand as written above.
+
+Actual size: done; 0; 0; 2; about 120000 bytes read.
