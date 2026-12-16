@@ -1314,9 +1314,10 @@ pub fn case_schema() -> Schema {
                     "area_min",
                     "area_max",
                     "vector_flux",
+                    "swirl_max",
                 ],
             )
-            .doc("What to compute (y_plus: wall y+ minimum / maximum / average over a wall patch, k-epsilon runs)"),
+            .doc("What to compute (y_plus: wall y+ minimum / maximum / average over a wall patch, k-epsilon runs; swirl_max: the largest |u . e_theta| over the cells of [reports.<n>.swirl] zone about the axis direction through origin, F-1203)"),
         )
         .field(
             "scalar",
@@ -1388,6 +1389,17 @@ pub fn case_schema() -> Schema {
             Schema::float(0.0)
                 .at_least(0.0)
                 .doc("Thermal conductivity for heat_flow (constant-density energy equation); 0 (unset) uses physics.conductivity, a positive value overrides it (ignored when properties.conductivity is temperature-dependent: the law is used at the wall temperature). The variable-density solver (fluid.density = ideal_gas or real_gas) takes its conductivity from fluid.* and does not read this key: a positive value there is a validation error (ADR 0021)"),
+        )
+        // F-1203, ADR 1155 D1: optional, so a report without it keeps its bits and its case hash
+        .field(
+            "swirl",
+            Schema::object()
+                .optional()
+                .doc("Cells of a swirl_max report (F-1203, ADR 1155). Absent = every cell")
+                .field(
+                    "zone",
+                    Schema::string("").doc("Cell zone of the swirl_max report (such as rotor of [mesh.sliding]); empty = every cell"),
+                ),
         );
 
     let convergence = Schema::object()

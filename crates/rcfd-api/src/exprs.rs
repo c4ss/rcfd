@@ -218,6 +218,7 @@ pub fn report_dimension(kind: &str, field: &str) -> Dimension {
         "mass_flow" => Dimension::MASS / Dimension::TIME,
         "heat_flow" => Dimension::POWER,
         "vector_flux" => Dimension::FORCE,
+        "swirl_max" => Dimension::VELOCITY,
         "volume_integral" => field_dim * Dimension::LENGTH.powi(3),
         "area_integral" => field_dim * Dimension::LENGTH.powi(2),
         "volume_average"
