@@ -165,3 +165,15 @@ as a follow-up); publishing the wheel and the licence notices a published wheel 
 title (a typed mirror of the whole settings tree, every command, the JSON-RPC service), proposed as follow-ups; the
 fields of passive scalars and species in `field_names()` (they are readable by `field(name)`); releasing the GIL during
 `run`.
+
+## Amendment 1 (2026-12-16): the copy of the mutations takes `docs/`
+
+Written and committed after the first run of M1, M2 and M3 and before any further run of them. The registered list of
+the `git archive` copy (`python/`, `crates/`, `example-projects/`, `cases/`, the root `Cargo.toml`, `Cargo.lock`,
+`deny.toml`) leaves out `docs/`, and `rcfd-api` builds in `docs/glossary.md` and `docs/case-schema.md` by
+`include_str!` (`crates/rcfd-api/src/ui.rs` lines 41 and 43). So in that first run each mutated wheel failed to
+compile `rcfd-api` (`couldn't read ...docs/glossary.md`), the command exited 1 before the Python test ran, and no
+mutation was caught by a test: the set-up was defective, not the test. Corrected set-up: the same copy with `docs/`
+added (a new `git archive` of the head into a new folder `S/mut2`); the mutations, the scratch script, the command and
+the tests that must catch each are unchanged. Each mutation is run once more on the corrected copy, and the first run
+is recorded in addendum 1 as it came out. No limit, test or check is changed.
