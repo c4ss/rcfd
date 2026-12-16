@@ -258,3 +258,85 @@ corrected tests are new: `q4b_hex20_strip_pressure` (Q4, N3 and R1 with W40x400 
 
 **Decision.** By the registered rule (done only "with no amendment"), this amendment makes the outcome **partial**,
 whatever the registered run gives.
+
+## Addendum 1: results (2026-12-16)
+
+**Commits.** `94d93daab` the registration, alone; `9746de33a` the code and the tests; `6d62ee75b` amendment 1, alone,
+before its corrected run; `c20701c3c` the corrected tests (Q4 and Q5 kept as ignored `*_known_miss` records), fmt and
+clippy; `130d5b89b` the committed mutation M1 (`crates/rcfd-api/tests/mode_wall_f1194.mutation.patch`). This addendum and
+the proposal file are the last commit; they change no code.
+
+**The registered run (row G).** Gate run 49878880313 on `130d5b89b919d94578ddd71688efe7843b75e82f`, Windows, four
+shards. Shards 1 to 3 passed; shard 4 failed in its step tests on one test, `rcfd-runner/runner_w47b::s1_concurrency_never_exceeds_max_runs`
+(`runner_w47b.rs:266`, the assertion of its negative-control sampler), which the base run 49811001639 did not fail. The
+evidence that it is not this work's: the gate's own attribution (artifact `gate-attribution-...-shard-4`) re-ran it and
+it passed ("ok (flaky)"); `rcfd-runner` does not depend on `rcfd-api` (`cargo tree -p rcfd-runner -e normal`: rcfd-core,
+rcfd-project only); and this work changes only `rcfd-api` files that the runner cannot reach. By the registered rule (a
+failed test outside the base's is this work's miss "until shown otherwise, with the evidence") G is **met, with that
+evidence**. Every active test of `mode_wall_f1194` is in the logs as ok (`q1_...`, `q2_rigid_motions`,
+`q3_generalised_force_conserved`, `q4b_hex20_strip_pressure`, `q5b_tet10_strip_pressure`, `q6_refusals`), the two records
+`q4_hex20_strip_pressure_known_miss` and `q5_tet10_strip_pressure_known_miss` ignored; every active test of
+`mode_wall_f1051` and `baseline_hashes::heated_cavity_paths_match_registered_hashes` ok. The gate prints no numbers of a
+passing test; the numbers below are those of the local run on the same code (`local_run3.log`, identical to
+`local_run2.log` line for line).
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| Q1 | 1e-12 relative | Hex20 3.4e-14, Tet10 4.9e-14, Wedge15 4.9e-14 (561 of 561 points each; distances at most 7.0e-17 m) | met |
+| N1 | above 1e-12 | default map on Won, Hex20: 0.96 | met |
+| Q2 | 1e-12 | Hex20 6.5e-16, Tet10 6.9e-16, Wedge15 6.5e-16 (largest distance 6.14e-10 m, A2 estimated 6.2e-10) | met |
+| N2 | above 1e-12 | 4.7e-10 (A2: 6.7e-10) | met |
+| Q3 | 1e-12 | at most 1.0e-16 (three strips, two modes, re and im) | met |
+| Q4 (as registered, W200) | 2e-4 | 5.43e-4 (modes 9.4e-5, 3.9e-4, 1.2e-5, 5.4e-4) | missed (set-up), record `q4_..._known_miss` |
+| N3 (as registered, W200) | at least 2 | 0.20 | missed (set-up), same record |
+| Q5 (as registered, W200) | 2e-4 | 5.40e-4 | missed (set-up), record `q5_..._known_miss` |
+| Q4b (amendment 1, W40x400) | 2e-4 | 2.53e-5 (modes 4.5e-6, 2.0e-5, 7.9e-7, 2.5e-5) | met |
+| N3b (amendment 1) | at least 2 | 21.9 (default map 5.54e-4) | met |
+| Q5b (amendment 1, W40x400) | 2e-4 | 2.52e-5 (modes 4.4e-6, 2.0e-5, 6.1e-7, 2.5e-5) | met |
+| R1 (no limit) | - | quadratic map on W50: 1.40e-4 (A1 expected 6.7e-4; its span and chord errors partly cancel there) | recorded |
+| Q6 | refused with the words | radial basis, `'nope'` set, `'nope'` patch, `max_distance` 1e-14: each refused with its words | met |
+| D | additions only | `git diff --numstat 0f060bf39 130d5b89b`: `mode_wall.rs` 312 added, 0 deleted; the new test file, its patch and this ADR; nothing else | met |
+| G | base failures only; every test ok | run 49878880313: one failure outside the base, shown flaky and unreachable from this work (above); every test of this work ok | met, with evidence |
+
+The strip's modes at 240 rad/s are 55.44, 224.41, 443.27, 638.46 Hz (Hex20) and 55.45, 224.48, 443.77, 639.02 Hz (Tet10).
+
+**Mutations** (scratch copy of `c20701c3c`, `mutations.log`): all four caught, none by a build error. M1 (6-node mid-edge
+weights exchanged) by `q1_...` (Tet10 1.50, Wedge15 1.36); M2 (one search step) by `q1_...` (1.3e-3 to 2.0e-3); M3 (no
+offset correction) by `q2_rigid_motions` (4.7e-10); M4 (6-node faces by their corner functions) by `q1_...`, whose
+set-up refused a Tet10 wall point at 1.02e-5 m, beyond `max_distance`.
+
+**Local checks.** `cargo fmt -p rcfd-api --check` fails on this machine before reading a file ("The filename or extension
+is too long. (os error 206)", as in ADR 1120); `rustfmt --edition 2021 --check` over every `.rs` file of the crate, in
+batches of 50, is clean, and the gate's fmt step passed. `cargo clippy -p rcfd-api --all-targets -- -D warnings` clean
+(after one `map_or(true, ..)` became `is_none_or`). `python scripts/process_report.py --check`: one failure, the generated
+`docs/adr/index.md` not current (left to the lead, rule 9).
+
+**Deviations.** Amendment 1, after one local run: A1 counted the span only, and the wall W200 left the chordwise
+quadrature error (about 5.9e-4), so Q4, Q5 and N3 could not test the map; corrected on W40x400 with the limits unchanged.
+The diagnosis was made with scratch tests on a scratch copy (`diag` to `diag4`), not in the repository. Three local runs
+of the test file in all (the third after the fmt and clippy edits, identical numbers).
+
+**Not run.** The unit tests of `rcfd-api` (`--lib`) and other integration tests locally (the gate ran them).
+
+**Size (actual):** partial; 0 further registrations (one amendment); 0 heavy runs on the shared machine; 1 question; about 420000 bytes read.
+
+**Decision.** Partial by the registered rule: every corrected check holds and every mutation is caught, but the outcome
+needed amendment 1. In substance the acceptance is met: Tet10, Wedge15 and Hex20 faces are mapped by their quadratic
+functions at the nearest point of the curved face (opt-in), rigid motions within 7e-16, the generalised force conserved
+within 1e-16, the strip's uniform-pressure error 2.5e-5 (Hex20 and Tet10) against a limit of 2e-4 below 7.0e-4, the
+default map unchanged.
+
+## Open questions for the maintainer
+
+**Q1. The wall of b4** (as registered, still open). Options and recommendation as in the registration's question Q1:
+(a), taken here on the maintainer's standing instruction of 2026-11-11 (take the recommendation), with the wall refined
+along both directions (amendment 1).
+
+## For the lead: roadmap entries
+
+> Status of F-1194: partial.
+
+> ADR 1151, 2026-12-16, partial: opt-in rcfd_api::mode_wall::map_modes_quadratic maps Tet10, Wedge15 and Hex20 surface sets face by face with their quadratic shape functions at the nearest point of the curved face (Gauss-Newton, offset correction of ADR 0263); rigid motions to 6.9e-16, generalised force conserved to 1.0e-16, the twisted strip's uniform pressure within 2.5e-5 of the FE consistent load for Hex20 and its Tet10 copy (limit 2e-4; default map 5.5e-4 on the same 40 x 400 wall), default map unchanged, 4 of 4 mutations caught, gate 49878880313 met; partial because the wall of Q4 and Q5 was corrected by amendment 1.
+
+> Gap: Missing: Q4, Q5 and N3 met as first registered (the 10 x 200 wall left about 5.9e-4 of chordwise quadrature error; corrected by amendment 1 on a 40 x 400 wall, where they pass). The maintainer's answer to ADR 1151 Q1 (which wall b4 is read on).
+The same entries are in `docs/roadmap/proposals/1151-F-1194.json`.
