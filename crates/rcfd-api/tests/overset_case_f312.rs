@@ -308,6 +308,7 @@ fn k0_keys_defaults_and_the_composite() {
 }
 
 #[test]
+#[ignore = "ADR 1163 amendment 1: defective set-up record, refused at Case::parse_toml"]
 fn e1_refusals() {
     let variants: [(&str, String, &str); 7] = [
         (
@@ -360,6 +361,80 @@ fn e1_refusals() {
         let ok = got.as_ref().err().is_some_and(|d| d.iter().any(|x| x.path == *path));
         n += usize::from(ok);
         println!("E1 {what}: {paths:?}, expected a diagnostic at {path}: {}", verdict(ok));
+    }
+    let sim = Simulation::new(&case(OV)).unwrap_or_else(|d| panic!("{d:?}"));
+    let e2 = !sim.supports_restart();
+    println!("E2: OV supports_restart() {} (limit false): {}", !e2, verdict(e2));
+    println!(
+        "E1: {n} of {} refused at their path: {}",
+        variants.len(),
+        verdict(n == variants.len())
+    );
+    assert_eq!(n, variants.len(), "E1");
+    assert!(e2, "E2");
+}
+
+/// E1 and E2 as corrected by ADR 1163 amendment 1: a variant is refused when `Case::parse_toml` or, if that succeeds,
+/// `Simulation::new` returns a diagnostic at the registered path.
+#[test]
+fn e1_refusals_amended() {
+    let variants: [(&str, String, &str); 7] = [
+        (
+            "bdf2",
+            OV.replace("algorithm = \"piso\"", "algorithm = \"piso\"\ntime_scheme = \"bdf2\""),
+            "solver.time_scheme",
+        ),
+        (
+            "box_3d",
+            OV.replace("generator = \"box_2d\"", "generator = \"box_3d\""),
+            "mesh.generator",
+        ),
+        (
+            "periodic_x",
+            OV.replace("ly = 2.0", "ly = 2.0\nperiodic_x = true"),
+            "mesh.periodic_x",
+        ),
+        (
+            "k_epsilon",
+            format!("{OV}\n[turbulence]\nmodel = \"k_epsilon\"\n"),
+            "turbulence.model",
+        ),
+        (
+            "hole_radius 0.7",
+            OV.replace("hole_radius = 0.4", "hole_radius = 0.7"),
+            "mesh.overset.hole_radius",
+        ),
+        (
+            "moving_wall on c_cylinder",
+            OV.replace(
+                "[boundaries.c_cylinder]\nvelocity = \"fixed\"",
+                "[boundaries.c_cylinder]\nvelocity = \"moving_wall\"",
+            ),
+            "boundaries.c_cylinder.velocity",
+        ),
+        (
+            "[mesh.sliding]",
+            OV.replace("[physics]", "[mesh.sliding]\nangular_velocity = 0.0\n\n[physics]"),
+            "mesh.sliding",
+        ),
+    ];
+    let mut n = 0;
+    for (what, text, path) in &variants {
+        assert_ne!(text, OV, "{what}: the variant did not change the text");
+        let (step, got) = match Case::parse_toml(text) {
+            Err(d) => ("Case::parse_toml", d),
+            Ok(c) => match Simulation::new(&c) {
+                Err(d) => ("Simulation::new", d),
+                Ok(_) => ("nothing", Vec::new()),
+            },
+        };
+        let paths: Vec<String> = got.iter().map(|x| format!("{}: {}", x.path, x.message)).collect();
+        let ok = got.iter().any(|x| x.path == *path);
+        n += usize::from(ok);
+        println!(
+            "E1 {what}: refused by {step}: {paths:?}, expected a diagnostic at {path}: {}",
+            verdict(ok)
+        );
     }
     let sim = Simulation::new(&case(OV)).unwrap_or_else(|d| panic!("{d:?}"));
     let e2 = !sim.supports_restart();
