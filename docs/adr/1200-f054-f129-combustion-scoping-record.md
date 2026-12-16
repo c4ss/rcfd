@@ -119,3 +119,17 @@ Relayed by the lead on 2026-12-16. The lead put its own recommendations to the m
    `validation-data` fetch scripts. Any number a later check needs is read at run time from the manifest's file, and the
    test skips when the file is absent, as the data-gated tests do.
 4. Long runs (F-1210, F-1211 of the proposals above) are the lead's to schedule later; none is started now.
+
+## Addendum: parts 1 and 3 reviewed by the controller (2026-12-16)
+
+- Part 1, `f054-flame-reference-reading`, head 9f172cf21 (ADR 1201): one commit on e00384be4 touching ADR 1201,
+  `docs/reference-data.d/1201-F-054.part`, `validation-data/fetch_f054.py` and `validation-data/manifest.json`; no Rust
+  source, no data file; worktree clean. Accepted against its brief.
+- Part 3, `f129-flamelet-table-file-reader`, head f1e27ae6d (ADR 1203): the registration 5f1c69ac6 is the first commit
+  and alone (one file); the diff from e00384be4 touches only the files its brief owns (`flamelet_file.rs` new, one line
+  of `lib.rs`, its test and mutation patch, `docs/flamelet-table-format.md`, ADR 1203, `docs/roadmap/proposals/1203-F-129.json`);
+  worktree clean. Gate run 49894481054 at f1e27ae6d: conclusion success (checked with gh); the agent reports 4 of 4
+  shards and 0 failed tests against 5 in base run 49802544622. The gate branch is deleted from origin (checked with
+  `git ls-remote`). The gate result is not in ADR 1203 because the head was not changed after the gate. Accepted: the
+  clause "the flamelet library reader is documented" is met by its registered rule; F-129 stays partial. Finding: no
+  page links to `docs/flamelet-table-format.md`.
