@@ -3,27 +3,27 @@
 Branch: f083-pyo3-wheel
 Items: F-083
 ADR: 1171
-Rules version: 6
+Rules version: 7
 Model: Claude Opus 5.5
 Issued: 2026-12-16
-Size (lead): done; 0; 0; 1; 24497
+Size (lead): done; 0; 0; 0; 26252
 
-The rules are `docs/process/agent-rules.md`, version 6, in the repository; follow them exactly and cite them by that path and version in the
+The rules are `docs/process/agent-rules.md`, version 7, in the repository; follow them exactly and cite them by that path and version in the
 registration. Worktree: `E:/projects/cfd/rcfd/.claude/worktrees/f083-pyo3-wheel`, on the branch `f083-pyo3-wheel`, which the controller made at the commit that adds this brief; you start in it. Do not touch the main checkout or another worktree. Scratch folder: `E:/projects/cfd/w49i-work/f083-pyo3-wheel-scratch`.
 
 ## Goal
 
 The controller starts your work as a background subagent, with this line as its prompt:
 
-    /goal The brief docs/adr/briefs/f083-pyo3-wheel.md (F-083, ADR 1171) is carried out on the branch f083-pyo3-wheel, checked out in E:/projects/cfd/rcfd/.claude/worktrees/f083-pyo3-wheel, and this conversation shows each of these with the command and its output: (1) AGENTS.md, docs/process/agent-rules.md (version 6), ADR 1170 and the brief were read in full before any other work, and read again in full after any summary of the conversation; (2) `git log --reverse --stat <the brief's commit>..HEAD` shows the registration of ADR 1171 as the first commit of this work, alone, and every amendment before the code or run it covers; (3) every registered check is listed with its limit, its measured result and met or missed as it came out, and a miss recorded as a miss meets this goal: no limit changed after a run, no test ignored, skipped, removed, loosened or run again to pass; (4) every registered mutation is listed with the test that caught it, or as not caught; (5) the registered run is the one local run the brief describes, in release, shown with its output, together with `cargo deny check` of the new crate's graph, fmt and clippy of the new crate, `python scripts/roadmap_proposals.py check` and `python scripts/process_report.py --check`, where only a generated file that is not current may fail; (6) `git status --short` is empty, nothing is pushed, nothing is merged, `git diff --stat <the brief's commit>..HEAD` lists only the files the brief's list of owned files names, and no process this work started is left running; (7) the last message is the report the brief asks for, with the head sha and the verdict done or partial by the registered rule. Stop before that, with the reason reported, where the brief or the rules say stop and report, or after 150 turns.
+    /goal The brief docs/adr/briefs/f083-pyo3-wheel.md (F-083, ADR 1171) is carried out on the branch f083-pyo3-wheel, checked out in E:/projects/cfd/rcfd/.claude/worktrees/f083-pyo3-wheel, and this conversation shows each of these with the command and its output: (1) AGENTS.md, docs/process/agent-rules.md (version 7), ADR 1170 and the brief were read in full before any other work, and read again in full after any summary of the conversation; (2) `git log --reverse --stat <the brief's commit>..HEAD` shows the registration of ADR 1171 as the first commit of this work, alone, and every amendment before the code or run it covers; (3) every registered check is listed with its limit, its measured result and met or missed as it came out, and a miss recorded as a miss meets this goal: no limit changed after a run, no test ignored, skipped, removed, loosened or run again to pass; (4) every registered mutation is listed with the test that caught it, or as not caught; (5) the registered run is the one local run the brief describes, in release, shown with its output, together with `cargo deny check` of the new crate's graph, fmt and clippy of the new crate, `python scripts/roadmap_proposals.py check` and `python scripts/process_report.py --check`, where only a generated file that is not current may fail; (6) `git status --short` is empty, nothing is pushed, nothing is merged, `git diff --stat <the brief's commit>..HEAD` lists only the files the brief's list of owned files names, and no process this work started is left running; (7) the last message is the report the brief asks for, with the head sha and the verdict done or partial by the registered rule. Stop before that, with the reason reported, where the brief or the rules say stop and report, or after 150 turns.
 
 You run without a person to ask: an action you are denied is left undone and is in your report. End only processes you started. A command of more than two minutes runs in the background and is waited for. Name your model in the registration.
 
 ## Reading list
 
 - AGENTS.md 1698
-- docs/process/agent-rules.md 13702
-- docs/adr/1170-f083-record-python-bindings-scoping.md 9097
+- docs/process/agent-rules.md 14341
+- docs/adr/1170-f083-record-python-bindings-scoping.md 10213
 
 Also, as needed: the entry of F-083 in `docs/roadmap.json` (read with a script, never the whole file), ADR 0034 D5,
 `docs/python.md`, `python/rcfd/` and `python/tests/test_rcfd.py`, `crates/rcfd-api/src/sim.rs` (`Simulation::new`,
@@ -39,10 +39,11 @@ tickets", the maintainer's words to the lead that day). This part is the whole a
 
 The item's acceptance, in full: pip-installable wheel; Python test reproduces cavity and reads fields as numpy arrays.
 
-It starts only after the maintainer answers question 1 of ADR 1170 with (a): the crate `python/rcfd-py/`, outside the
-root workspace, may depend on pyo3 0.30 and numpy 0.30 and their dependencies, with `unsafe_code = "forbid"` kept. Cite
-that answer as it is given in the start message, not as your own decision. If the start message does not carry it,
-stop and report.
+The maintainer answered ADR 1170 on 2026-12-16 (its addendum "Answers of the maintainer"): "`rcfd-py` 1(a) and 2.
+install a newer python". So the crate `python/rcfd-py/`, outside the root workspace, may depend on pyo3 0.30 and numpy
+0.30 and the crates they pull in, with `unsafe_code = "forbid"` kept (rule 5, version 7), and the build and test use
+Python 3.14.11 (`py -3.14`, installed by the lead; the default `python` is still 3.9.13 and is not used). Cite that
+answer as the maintainer's, from ADR 1170, not as your own decision.
 
 ## Task
 
@@ -52,7 +53,8 @@ One registration, `docs/adr/1171-f083-registration-<slug>.md`, the first commit 
    with its source (rule 15) and the case it runs on:
    - the wheel: `maturin build --release` in a virtual environment under your scratch folder gives one wheel;
      `pip install` of that wheel into a second, fresh virtual environment succeeds; `python -I -c "import <module>"`
-     there succeeds. Nothing is installed into the user's Python.
+     there succeeds. Both environments are made with `py -3.14 -m venv` under your scratch folder; numpy and maturin
+     are installed into them only. Nothing is installed into the user's Python.
    - the cavity: a Python test file under `python/rcfd-py/tests/` loads
      `example-projects/quick-start/cases/cavity-re100.toml` through the extension, runs it in-process, and reads the
      velocity components and the pressure as `numpy.ndarray` of dtype float64 with one value per cell. Register two
@@ -75,8 +77,10 @@ One registration, `docs/adr/1171-f083-registration-<slug>.md`, the first commit 
      that runs the Python test.
 2. **Write the crate and the test.** `python/rcfd-py/` with its own `[workspace]` table, `publish = false`, the
    workspace's licence, `[lints.rust] unsafe_code = "forbid"`, a `Cargo.lock` seeded by copying the root `Cargo.lock`
-   (so every shared crate keeps its version), `pyproject.toml` with maturin as the build backend, abi3 for Python 3.9
-   and later. The Python module exposes only what the acceptance needs: load a case from a path or text, set dotted
+   (so every shared crate keeps its version), `pyproject.toml` with maturin as the build backend, built as abi3.
+   The registration states the abi3 floor: keep `abi3-py39` (the probe's floor) as the lowest pyo3 0.30 supports, and
+   state that only 3.14 is tested and the wheel is untested below 3.14; if you also run the test on 3.9 (the machine's
+   default `python`, in its own venv), say so and the floor is tested there too. The Python module exposes only what the acceptance needs: load a case from a path or text, set dotted
    settings with the schema's validation, run to the end or for a number of steps, list field names, read a field as
    an array (cell vectors as an (n, 3) array), cell centres as an (n, 3) array. Reuse `rcfd-api`; write no solver code.
    No `unsafe` in the crate. Name the module so it does not collide with the existing pure-Python package `rcfd`.
