@@ -327,7 +327,10 @@ fn b2_refused_generator_cases_keep_their_message_bytes() {
     assert!(report("B2", &rows));
 }
 
+/// R1 as registered, kept as the record of its miss (ADR 1114 Amendment 3: 1 of 4; the matcher did not allow the
+/// `line <n>: ` prefix of a located diagnostic). The corrected test is `r1c_named_form_refusals_are_located`.
 #[test]
+#[ignore = "record of R1's miss, ADR 1114 Amendment 3 (defective matcher); see r1c"]
 fn r1_named_form_refusals_are_located() {
     let dir = folder("r1");
     let f = f_file(&dir);
@@ -389,6 +392,81 @@ fn r1_named_form_refusals_are_located() {
         ));
     }
     assert!(report("R1", &rows));
+}
+
+/// The diagnostics of the first of parse, `semantic_errors` and `Simulation::new` that refuses; empty when none does.
+fn diagnostics(text: &str) -> Vec<Diagnostic> {
+    match Case::parse_toml(text) {
+        Err(d) => d,
+        Ok(c) => {
+            let sem = c.semantic_errors();
+            if !sem.is_empty() {
+                return sem;
+            }
+            Simulation::new(&c).err().unwrap_or_default()
+        }
+    }
+}
+
+/// R1 corrected by ADR 1114 Amendment 3: the same cases, paths and needles, matched on the `path` and `message` fields.
+#[test]
+fn r1c_named_form_refusals_are_located() {
+    let dir = folder("r1c");
+    let f = f_file(&dir);
+    let c = {
+        let mut m = annulus_3d(24, 4, 2, 0.5, 1.0, 0.4, 0.0, Grading::Uniform).unwrap();
+        let ids: Vec<usize> = (0..m.n_cells())
+            .filter(|&i| m.cell_centres()[i][0].hypot(m.cell_centres()[i][1]) < 0.75)
+            .collect();
+        m.add_cell_zone("rotor", ids).unwrap();
+        write(&m, dir.join("c.rcfdmesh"))
+    };
+    let checks = [
+        (
+            "(a) an unknown name",
+            nf(&f, "rest").replace("interface = \"stage\"", "interface = \"nope\""),
+            "mesh.sliding.interface",
+            "stage",
+        ),
+        (
+            "(b) a name on the generator",
+            format!(
+                "{}{}{}",
+                g_mesh(),
+                sliding("rest", "interface = \"stage\"\n"),
+                na_rest()
+            ),
+            "mesh.sliding.interface",
+            "rotor",
+        ),
+        (
+            "(c) a second entry",
+            format!("{}{}", nf(&f, "rest"), entry("other", "rotor_side", "stator_side")),
+            "mesh.interfaces",
+            "stage",
+        ),
+        (
+            "(d) blocks that share nodes",
+            format!(
+                "{}{}{}{}",
+                file_mesh(&c),
+                sliding("rest", "interface = \"stage\"\n"),
+                entry("stage", "inner", "outer"),
+                na_rest()
+            ),
+            "mesh.interfaces.stage",
+            "share 72 nodes",
+        ),
+    ];
+    let mut rows = Vec::new();
+    for (name, text, path, needle) in &checks {
+        let d = diagnostics(text);
+        rows.push((
+            format!("{name}: at {path} with '{needle}': {d:?}"),
+            d.iter().any(|x| x.path == *path && x.message.contains(needle)),
+        ));
+    }
+    assert!(report("R1c", &rows));
 }
 
 #[test]
