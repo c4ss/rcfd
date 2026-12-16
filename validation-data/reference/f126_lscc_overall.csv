@@ -1,0 +1,33 @@
+# NASA Low-Speed Centrifugal Compressor (LSCC): overall performance, operating points, dimensions and uncertainties
+# Source: M. D. Hathaway, R. M. Chriss, A. J. Strazisar, J. R. Wood, 'Laser Anemometer Measurements of the Three-Dimensional Rotor Flow Field in the NASA Low-Speed Centrifugal Compressor', NASA Technical Paper 3527 (ARL-TR-333), June 1995, NTRS 19950025564.
+# NASA report, NTRS distribution PUBLIC, public use permitted. Read 2026-12-16 for ADR 1106 (F-126). Printed page = PDF page less 4.
+# One quantity per row with its place in the report. The two rows of Figure 17 are half-heights of the printed uncertainty bars, read
+# from the image rendered at 300 dpi (85 pixels per 0.02 of efficiency; bars of 42 and 166 pixels; the reading is good to about 0.0007).
+quantity,condition,value,unit,place
+pressure_ratio_energy_averaged,design,1.141,1,Table VII; printed page 31
+temperature_ratio_mass_averaged,design,1.042,1,Table VII; printed page 31
+efficiency_temperature_based,design,0.922,1,Table VII; printed page 31
+efficiency_torque_based,design,0.922,1,Table VII; printed page 31
+pressure_ratio_energy_averaged,off_design,1.169,1,Table VIII; printed page 32
+temperature_ratio_mass_averaged,off_design,1.050,1,Table VIII; printed page 32
+efficiency_temperature_based,off_design,0.907,1,Table VIII; printed page 32
+efficiency_torque_based,off_design,0.931,1,Table VIII; printed page 32
+mass_flow,design,30.0,kg/s,Test Procedure; printed page 4
+mass_flow,off_design,23.6,kg/s,Test Procedure; printed page 4
+speed,all,1862,rpm,Test Procedure; printed page 4
+standard_temperature,all,288.2,K,Calculation Procedures; printed page 6
+standard_pressure,all,101325,N/m2,Calculation Procedures; printed page 6
+blades,all,20,1,Test Rotor; printed page 3
+backsweep_from_radial,all,55,deg,Test Rotor; printed page 3
+inlet_diameter,all,0.870,m,Test Rotor; printed page 3
+inlet_blade_height,all,0.218,m,Test Rotor; printed page 3
+exit_diameter,all,1.524,m,Test Rotor; printed page 3
+exit_blade_height,all,0.141,m,Test Rotor; printed page 3
+tip_clearance,all,0.254,cm,Table I head; printed page 17
+design_tip_speed,all,153,m/s,Test Rotor; printed page 3
+uncertainty_pressure,all,0.0007,1,Table XIV; printed page 37 (68.95 N/m2)
+uncertainty_temperature,all,0.0019,1,Table XIV; printed page 37 (0.6 K)
+uncertainty_flow_angle,all,1.5,deg,Table XIV; printed page 37
+uncertainty_mass_flow,all,0.091,kg/s,Table XIV; printed page 37 (0.0030)
+uncertainty_efficiency_torque_based,all,0.005,1,Figure 17; printed page 44; read from the bar
+uncertainty_efficiency_temperature_based,all,0.020,1,Figure 17; printed page 44; read from the bar
