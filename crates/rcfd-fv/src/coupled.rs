@@ -30,13 +30,13 @@
 //! pressure Schur complement `S = C - sum_k D_k diag(M_k)^-1 G_k` (a scaled pressure Poisson operator)
 //! one aggregation-AMG V-cycle (`rcfd_linalg::Amg`).
 
-use crate::convection::{convection, face_flux, ConvScheme};
-use crate::diffusion::{laplacian, uniform_gamma};
+use crate::convection::{convection, face_flux, lag_boundary_inflow, ConvScheme};
+use crate::diffusion::{laplacian, laplacian_opt, uniform_gamma};
 use crate::field::{ScalarField, VectorField};
 use crate::geometry::FvGeometry;
 use crate::gradient::least_squares;
 use crate::pressure::pressure_bc;
-use crate::simple::{normalised_residual_csr, BodyForce, IterationInfo, RunSummary};
+use crate::simple::{normalised_residual_csr, BodyForce, Coupling, IterationInfo, RunSummary};
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_core::{Error, Result};
 use rcfd_linalg::{gmres, Amg, AmgSettings, CsrMatrix, Ilu0, LinearOperator, Preconditioner, SolveControl};
@@ -78,6 +78,19 @@ impl CoupledSettings {
             amg: true,
         }
     }
+}
+
+/// The segregated solver whose fixed point the coupled solve reproduces (F-1130, ADR 1097 D1): the momentum blocks are
+/// assembled by the calls of `SimpleSolver::iterate`, the coefficient of the pressure-weighted interpolation is the
+/// segregated `rAU = alpha_u V / max(diag, sum |off-diagonal|)` whatever the coupled solver's own relaxation is, and open
+/// faces carry `rAtU`. Derived for a domain without solid cells or body force and with velocity conditions that are the
+/// same for every component.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SegregatedFixedPoint {
+    /// Velocity under-relaxation factor of the segregated solver.
+    pub alpha_u: f64,
+    /// Its coupling (SIMPLEC differs from SIMPLE on open faces only).
+    pub coupling: Coupling,
 }
 
 /// Role of a face in the coupled system (ADR 0029 D1, D3).
@@ -228,6 +241,8 @@ pub struct CoupledSolver {
     pub linear_iterations: usize,
     /// Body force (acceleration) in the momentum equations; `None` = none (ADR 0029 D2).
     pub body_force: Option<BodyForce>,
+    /// Converge to the fixed point of the segregated solver (F-1130, ADR 1097); `None` (default) leaves the solver unchanged.
+    pub segregated: Option<SegregatedFixedPoint>,
     iteration: usize,
     /// Solid cell mask (ADR 0029 D3); `None` = no solids.
     solid: Option<Vec<bool>>,
@@ -453,6 +468,7 @@ impl CoupledSolver {
             nu_face: None,
             linear_iterations: 0,
             body_force: None,
+            segregated: None,
             iteration: 0,
             solid,
             class,
@@ -540,6 +556,9 @@ impl CoupledSolver {
         let mut m_csr = Vec::with_capacity(nk);
         let mut b_vec: Vec<Vec<f64>> = Vec::with_capacity(nk);
         let mut a_p = vec![0.0; n];
+        let seg = self.segregated;
+        // segregated a_P and h1 (ADR 1097): summed over the components here, divided by their number below
+        let (mut a_seg, mut h1) = (vec![0.0; n], vec![0.0; n]);
         let mut res_u: f64 = 0.0;
         for (ci, &k) in self.comps.iter().enumerate() {
             let cells: Vec<f64> = u_old.iter().map(|v| v[k]).collect();
@@ -547,9 +566,22 @@ impl CoupledSolver {
             let bvals: Vec<f64> = ub.iter().map(|v| v[k]).collect();
             let grad = s.convection.needs_gradient().then(|| least_squares(&g, &cells, &bvals));
             let mut m = convection(&g, &self.phi, &cells, &bc, s.convection, grad.as_deref());
-            m.add(&laplacian(&g, &gamma, &bc, None));
+            if seg.is_some() {
+                lag_boundary_inflow(&g, &self.phi, &cells, &bc, &mut m);
+                m.add(&laplacian_opt(&g, &gamma, &bc, grad.as_deref(), &cells, &bvals, None));
+            } else {
+                m.add(&laplacian(&g, &gamma, &bc, None));
+            }
             for &(_, cell, coef) in &wall_nu {
                 m.a.diag[cell] += coef;
+            }
+            if let Some(sg) = seg {
+                // the diagonal `LduMatrix::relax` gives the segregated solver, from the unrelaxed matrix
+                let off = m.a.off_diag_abs_sum();
+                for c in 0..n {
+                    a_seg[c] += m.a.diag[c].max(off[c]) / sg.alpha_u;
+                    h1[c] += off[c];
+                }
             }
             m.relax(s.alpha_u, &cells);
             if let Some(pc) = &pconst {
@@ -588,7 +620,26 @@ impl CoupledSolver {
             m_csr.push(csr);
             b_vec.push(m.b);
         }
-        let r_au: Vec<f64> = (0..n).map(|c| vol[c] / a_p[c]).collect();
+        if seg.is_some() {
+            for c in 0..n {
+                a_seg[c] /= nk as f64;
+                h1[c] /= nk as f64;
+            }
+        }
+        let r_au: Vec<f64> = match seg {
+            Some(_) => (0..n).map(|c| vol[c] / a_seg[c]).collect(),
+            None => (0..n).map(|c| vol[c] / a_p[c]).collect(),
+        };
+        // open faces: the segregated SIMPLEC flux carries rAtU there (ADR 1097, step 5 of the derivation)
+        let r_atu: Option<Vec<f64>> = match seg {
+            Some(sg) if sg.coupling == Coupling::Simplec => Some(
+                (0..n)
+                    .map(|c| vol[c] / (a_seg[c] - h1[c]).max(1e-3 * a_seg[c]))
+                    .collect(),
+            ),
+            _ => None,
+        };
+        let r_open: &[f64] = r_atu.as_deref().unwrap_or(&r_au);
         // cell pressure-gradient constants (per volume)
         let gconst = |ci: usize, c: usize| pconst.as_ref().map_or(0.0, |pc| pc[ci][c] / vol[c]);
 
@@ -644,7 +695,7 @@ impl CoupledSolver {
             }
             let (c, i) = (own[f], f - g.n_internal);
             let a = vec3::norm(sf[f]);
-            let wn = r_au[c] * a / g.dn[i];
+            let wn = r_open[c] * a / g.dn[i];
             let mut cf = -wn * open_pressure(f);
             c_t.push((c, c, wn));
             for (ci, &k) in self.comps.iter().enumerate() {
@@ -800,7 +851,7 @@ impl CoupledSolver {
                 FaceClass::Open => {
                     let (c, i) = (own[f], f - g.n_internal);
                     let a = vec3::norm(sf[f]);
-                    let mut v = -r_au[c] * a / g.dn[i] * (open_pressure(f) - pn[c]);
+                    let mut v = -r_open[c] * a / g.dn[i] * (open_pressure(f) - pn[c]);
                     for &k in &self.comps {
                         v += sf[f][k] * (self.u.values[c][k] + r_au[c] * gradp[c][k]);
                     }
@@ -870,5 +921,65 @@ impl CoupledSolver {
             converged: false,
             last,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::simple::{SimpleSettings, SimpleSolver};
+    use crate::FixedValue;
+
+    /// Development check of ADR 1097 D1 (the registered checks are in `tests/coupled_segregated_f1130.rs`): on an 8 x 8
+    /// cavity the coupled solve with `segregated` set reaches the fixed point of SIMPLE.
+    #[test]
+    fn segregated_fixed_point_on_a_small_cavity() {
+        let setup = || {
+            let geom = Arc::new(FvGeometry::new(Arc::new(rcfd_mesh::gen::cavity_2d(8, 1.0).unwrap())).unwrap());
+            let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
+            u.set_bc(&geom, "lid", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))
+                .unwrap();
+            u.set_bc(&geom, "walls", Box::new(FixedValue::vector([0.0; 3])))
+                .unwrap();
+            let p = ScalarField::uniform("p", &geom, 0.0);
+            (geom, u, p)
+        };
+        let (geom, u, p) = setup();
+        let mut ss = SimpleSettings::new(0.01, Coupling::Simple);
+        ss.convection = ConvScheme::LinearUpwind;
+        let alpha_u = ss.alpha_u;
+        let mut seg = SimpleSolver::new(geom, u, p, ss);
+        for _ in 0..20000 {
+            let i = seg.iterate();
+            if i.res_u < 1e-12 && i.res_p < 1e-12 {
+                break;
+            }
+        }
+        let (geom, u, p) = setup();
+        let mut cs = CoupledSettings::new(0.01);
+        cs.convection = ConvScheme::LinearUpwind;
+        cs.alpha_u = 1.0;
+        cs.linear.tol_rel = 0.1;
+        let mut c = CoupledSolver::new(geom, u, p, cs).unwrap();
+        c.segregated = Some(SegregatedFixedPoint {
+            alpha_u,
+            coupling: Coupling::Simple,
+        });
+        for _ in 0..300 {
+            let i = c.iterate();
+            if i.res_u < 1e-12 && i.res_p < 1e-12 {
+                break;
+            }
+        }
+        let mut du: f64 = 0.0;
+        for (a, b) in c.u.values.iter().zip(&seg.u.values) {
+            du = du.max((a[0] - b[0]).abs()).max((a[1] - b[1]).abs());
+        }
+        eprintln!(
+            "segregated {} iterations, coupled {} iterations, max du {du:e}",
+            seg.history.len(),
+            c.iterations()
+        );
+        assert!(du <= 1e-8, "max velocity difference {du:e}");
     }
 }

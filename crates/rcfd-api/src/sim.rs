@@ -3331,6 +3331,36 @@ impl Simulation {
         }
     }
 
+    /// F-1130, ADR 1097 D2 (opt-in, library only): make the coupled engine (`solver.algorithm = "coupled"`) converge to the
+    /// fixed point of the segregated default, SIMPLEC with `simplec` and SIMPLE without, at the case's `solver.alpha_u`:
+    /// the coupled solver then runs without relaxation of its own and with the relative tolerance 0.1 of its linear solve.
+    /// `false` (and nothing changed) for another engine, after the first step, or with a body force, energy or solid zones.
+    pub fn set_coupled_segregated_fixed_point(&mut self, simplec: bool) -> bool {
+        if self.energy.is_some() || self.base_body.is_some() {
+            return false;
+        }
+        match &mut self.engine {
+            Engine::Coupled(s)
+                if s.iterations() == 0
+                    && s.body_force.is_none()
+                    && !(0..s.geom.n_cells()).any(|c| s.is_solid(c)) =>
+            {
+                s.segregated = Some(rcfd_fv::coupled::SegregatedFixedPoint {
+                    alpha_u: s.settings.alpha_u,
+                    coupling: if simplec {
+                        Coupling::Simplec
+                    } else {
+                        Coupling::Simple
+                    },
+                });
+                s.settings.alpha_u = 1.0;
+                s.settings.linear.tol_rel = 0.1;
+                true
+            }
+            _ => false,
+        }
+    }
+
     /// Test switch of ADR 0162 (its control B): set the dt trigger's factor of the adaptive corrector count (0 turns the trigger
     /// off, ADR 0156's schedule). `false` (and nothing changed) when the run has no adaptive count.
     pub fn set_corrector_dt_factor(&mut self, factor: f64) -> bool {
