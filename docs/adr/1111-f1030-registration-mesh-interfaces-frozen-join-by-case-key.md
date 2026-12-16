@@ -426,3 +426,36 @@ fixed code: X1 must fail; with X1 passing unmutated, MU1 is then shown caught.
 **Decision rule.** Done for F-1030 if X1, B1, B2, GR2 and N2 hold with no amendment of this registration and MU6 and MU1
 are caught; every row of ADR 1111's first table that the gate runs is then observed again, unamended, in this run.
 Partial otherwise.
+
+## Addendum 2 (2026-12-16): Registration 2 stopped, the fix moves recorded bits
+
+The fix F1 was committed at ae0271173 and the registered local steps ran once there. Results:
+- X1, unchanged: **met**. Counts [7296, 16780, 13984, 4824] both; face centres 6.800e-16, area vectors 4.831e-15, cell
+  centres 6.661e-16, volumes 2.912e-15 (limit 1e-12). The other nine tests of `mesh_interfaces_f1030` passed (B1).
+- `python scripts/fmt_check.py rcfd-mesh rcfd-api` exit 0; `cargo clippy -p rcfd-mesh -p rcfd-api --all-targets -- -D
+  warnings` exit 0.
+- `cargo test -p rcfd-mesh --release --lib`: 76 passed, **1 failed**:
+  `non_conformal::tests::g0_planar_join_bit_identical_to_head_80c26e9`, its second recorded hash (the planar join of
+  `annulus_3d(48, 16, 2, 0.5, 1.0, 0.2, 0, Uniform)` to `annulus_3d(48, 11, 3, 0.5, 1.0, 0.2, 0.2, Uniform)` at z = 0.2):
+  8222235571215756079 against the recorded 0x7c6b5d7b77039063 (Windows). Its first hash (the channel join) held.
+- Measured to name the bits (once each): `case_hashes_w48u` 1 passed; `baseline_hashes` 3 passed (1 ignored as on
+  main); `cylindrical_interface_w44b` `t4_annulus_interface_case_without_the_keys_is_bit_identical` **failed**: run hash
+  1136824457758749432 against the recorded 0x6eca7279950f43c3 (Windows), on `annulus_3d_interface` (a planar join of two
+  annuli of 24 cells around).
+
+Both moved records are planar joins of two annuli with the same count around: their radial edges are collinear up to the
+roundings of the generator's sine and cosine, so the recorded meshes hold round-off crossings of the same kind as X1's 49
+points, and F1 removes them. By the lead's instruction this is a stop: no test, hash or table is edited, nothing is made
+opt-in, the gate is not run, and the mutations MU6 and the re-run of MU1 are not run. The fix is reverted on the branch
+(8ee2e2947), so the head's code is that of 2904cbfa7; F1 and its mutation patch stay in the history and the scratch folder.
+X1 stays a miss of F-1030; the verdict stays **partial**.
+
+## Open questions for the maintainer (Registration 2)
+
+4. **The fix of X1 moves two recorded planar-join results.** Options: (a) approve re-recording the second hash of `g0`
+   and T4's hash on Windows and on x86_64 Linux (edits of existing tests; the Linux values are not measurable on this
+   machine) and land F1 as registered; (b) apply F1's tolerance on the cylindrical chart only (`join_non_conformal`
+   keeps `clip_polygon`, the planar records hold), registered again under F-1030 with X1, B1, B2 and a full gate; the
+   round-off crossings of planar joins remain a stated limit; (c) leave X1 a miss and narrow F-1030 to the +z axis.
+   Recommended: (b), the smallest change that keeps every recorded bit seen here and makes X1 hold; whether sliding
+   meshes move is then decided by the gate's B2.
