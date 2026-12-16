@@ -27,7 +27,9 @@ F-403, F-435 and F-973 upstream of it), the maintainer's instruction of that day
 the MCP tool list, by exactly the added subcommand and tools) are approved by it; the budgets are unchanged. Restated 2026-11-30 by the maintainer's instruction of that day ("Set these as the priority for the lead"): the
 items scoped by ADRs 0931 to 0933 for flexible mesh import, region set-up from the MCP server and the rotating turbine
 (F-1021 to F-1126) are line 1, an item line across categories with its own budget of 60 (set by the lead, as the maintainer named
-none); the structural partials move to line 2 with their budget, F-405 being done; the other lines move down by one unchanged.
+none); the structural partials move to line 2 with their budget, F-405 being done; the other lines move down by one unchanged. Restated 2026-12-16 by the maintainer's instruction of that day ("call F-1128 done and swarm its five
+performance items"): F-1128 is done by the maintainer's call, and its follow-ups F-1129, F-1130, F-1131, F-1132 and F-1134 are
+issued together ahead of line 1; work goes one roadmap item or family of items at a time, with up to 16 agents on it.
 
 Critical path to the in-app assistant: F-001 > F-003 > F-005 > F-010 > F-020 > F-028 > F-030 > F-074 > F-085 > F-090 >
 F-091 > F-146 > F-147 > F-148 > F-145 > F-094. The Claude Code mod panel (F-092/F-093) is an optional extra off this path.
@@ -74,7 +76,7 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
 
 ## Phase 1 - Mesh data structures and IO
 
-37 items: 24 done, 3 partly done, 10 not started.
+37 items: 25 done, 2 partly done, 10 not started.
 
 - [x] **F-010** Unstructured polyhedral mesh data structure (cells, faces, owner/neighbour, boundary patches, zones)
   - depends on: F-001, F-003
@@ -175,11 +177,10 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
   - depends on: F-1036
   - acceptance: Every limit not stated here is registered in the ADR before the run. The flow case's mesh.file, rcfd check-mesh and rcfd convert read an Exodus II file (netCDF classic or 64-bit offset) through rcfd_io::exodus, recognised by its CDF magic before the Fluent and Gmsh dispatch; the samples of ADR 0951 built through a flow case give the topology of their Gmsh twins bit for bit; every file another reader reads today keeps its path and its content_hash, and baseline_hashes.rs and the case and mesh hash tables pass unedited.
   - note: Lead (2026-11-30): entered from ADR 0951 Q1 (a) on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always); priority line 1. ADR 0958, 2026-11-30, done: the flow case reads a mesh.file that starts with the netCDF magic CDF through rcfd_io::exodus before the Fluent and Gmsh dispatch, and rcfd check-mesh and convert read .exo, .e and other CDF files the same way; ADR 0951's three samples give their Gmsh twins' topology with 0 differences through a flow case and the same check-mesh and convert bytes; 49 data files keep their paths and content hashes; 4 of 4 mutations caught. Lead (2026-11-30): ADR 0958 merged at ebeab1d0; done. Its questions answered on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): Q1 (a), the help edit as F-1138, waiting for the maintainer's word at its merge; Q2 (b), F-1139.
-- [~] **F-1128** Speed-up of the default path, bit-identical: short kernels serial in the same chunk order, and an opt-in AMG pressure for steady SIMPLE
+- [x] **F-1128** Speed-up of the default path, bit-identical: short kernels serial in the same chunk order, and an opt-in AMG pressure for steady SIMPLE
   - depends on: none
   - acceptance: ADR 0943's registration: the 17 cases' digests at 1 and 16 threads equal to 37bf9f69, baseline_hashes unchanged, B5 holding; 1-thread CPU geometric mean of the CFD cases at most 0.5 of 37bf9f69 (P1), structural at most 0.5 (P2), and the 100x target (P3); the opt-ins within their accuracy and speed limits.
-  - gap: P1 measured 0.631 (limit 0.5), P2 0.989, P3 best 0.212 against 0.01; opt-in O1 speed A2 0.541 (limit 0.5), O2 (CUDA) A4 1.894; the route to 100x needs the follow-ups F-1129 to F-1134 and holds only for large steady cases.
-  - note: Lead (2026-11-30): ADR 0943 was a study started at the maintainer's request ("make all of our simulations 100x faster") without a roadmap item; entered on its merge at 635a1bd1. Partial by its registered rule: bit-identity held in full (34 of 34 digests, three suites passing), CFD 1.2x to 1.9x 1-thread CPU and 1.4x to 4.7x 16-thread wall, structural about 1.0x. Its questions answered on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): Q1 drop the build profile fast (done before the merge, c936e65f); Q2 no case key for O1 for now (it stays a Simulation option); Q3 the 100x plan starts with the large-mesh benchmark set (F-1129).
+  - note: Lead (2026-11-30): ADR 0943 was a study started at the maintainer's request ("make all of our simulations 100x faster") without a roadmap item; entered on its merge at 635a1bd1. Partial by its registered rule: bit-identity held in full (34 of 34 digests, three suites passing), CFD 1.2x to 1.9x 1-thread CPU and 1.4x to 4.7x 16-thread wall, structural about 1.0x. Its questions answered on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always): Q1 drop the build profile fast (done before the merge, c936e65f); Q2 no case key for O1 for now (it stays a Simulation option); Q3 the 100x plan starts with the large-mesh benchmark set (F-1129). Lead (2026-12-16): done by the maintainer's call of that day ("call F-1128 done and swarm its five performance items"), not by the registered rule of ADR 0943: the limits P1 to P3 and the opt-in speed limits A2 and A4 stay unmet as the gap states (P1 0.631 against 0.5, P2 0.989, P3 0.212 against 0.01); the route to them is the follow-ups F-1129 to F-1134, of which F-1129 to F-1132 and F-1134 are issued on the same day (ADRs 1096 to 1100). The gap as it stood before this entry: P1 measured 0.631 (limit 0.5), P2 0.989, P3 best 0.212 against 0.01; opt-in O1 speed A2 0.541 (limit 0.5), O2 (CUDA) A4 1.894; the route to 100x needs the follow-ups F-1129 to F-1134 and holds only for large steady cases.
 - [ ] **F-1129** Large-mesh benchmark set for parallel scaling
   - depends on: F-1128
   - acceptance: Every limit not stated here is registered in the ADR before the run. Three cases of 100k to 1M cells, with digests and 1, 4 and 16-thread times recorded at 37bf9f69 and at the head of ADR 0943; the set is the base for every speed-up claim above the 17 cases of ADR 0943.

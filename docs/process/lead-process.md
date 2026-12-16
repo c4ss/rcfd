@@ -182,13 +182,15 @@ The conditions:
 | Reports not yet read | no further agent while 3 or more wait | reports from the agent's final message until the lead has checked them against the branch; the lead's count |
 | Escaped defects | no further agent when, over the last 28 days, 2 or more commits brought a failure into a full gate and they are more than 1 in 10 of the merges | the line "escaped defects" of the weekly list; it ends when each fix is issued and the lead has written why the push run left the failing tests out |
 | A red full gate | while the newest gate line is red, no agent except on the fix of a test that failed in it | the newest line of kind `gate` in the ledger |
-| Agents at work at once | at most 4 | the briefs issued and neither merged nor closed (section h of the process report), less those that are not an agent's work |
+| Agents at work at once | at most 16 (the maintainer, 2026-12-16; 4 before), on one roadmap item or one family of items at a time | the briefs issued and neither merged nor closed (section h of the process report), less those that are not an agent's work |
 
 The reasons, and what of them can be read from the ledger of November 2026 and what cannot, are in ADR 0754. The number
 of agents is put to the maintainer again after four weeks of the measures.
 
 ## Changes
 
+- 2026-12-16: "When no further agent is started": at most 16 agents at work at once, in place of 4, on the maintainer's
+  instruction of that day (one roadmap item or family at a time, with up to 16 agents on it).
 - 2026-11-26: "Issuing" 4 starts the work as a subagent of the lead's session with the `/goal` line as its prompt,
   in place of a separate `claude -p` process, on the maintainer's direction of 2026-11-25 ("`/goal` should work with this
   harness's subagent process").
