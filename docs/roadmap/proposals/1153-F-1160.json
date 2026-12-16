@@ -1,0 +1,8 @@
+{
+  "form": 1,
+  "adr": "1153",
+  "item": "F-1160",
+  "base": "4ef80ad17f400512e1d328424e651d674cb5ec5e",
+  "status": "done",
+  "note": "ADR 1153, 2026-12-16, done: the solid case key mesh.prisms (off by default, read outside the schema as rotating.campbell is) reads a Gmsh .msh through gmsh_solid::read_file_with_prisms; the cantilever of ADR 1000 W6 from case files gives 6.35e-5 (Wedge15) and 7.25e-3 (Wedge6) of Timoshenko, a case without the key keeps its bits, 4 of 4 refusals and 4 of 4 mutations caught."
+}

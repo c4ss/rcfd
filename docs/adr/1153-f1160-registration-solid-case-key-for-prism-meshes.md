@@ -170,3 +170,33 @@ partial otherwise.
    seven tests named under "What was read" (an edit of existing tests, as commit 67fd11b26 did for ADR 0949, which needs
    the maintainer's word). Recommendation: (a) now, which this registration takes because it changes no default result,
    golden or hash table; (b) when a later change of the solid schema re-records those digests anyway.
+
+## Addendum 1 (2026-12-16): local results, before the gate run
+
+The code is commit `5f9352b27` (`solid_case.rs`, the test file, the page row), the committed mutation `340794b84`. The
+registered local run of `solid_case_prisms_f1160.rs` was made once on the code of `5f9352b27` before its commit (the file
+was then put in the house format by `rustfmt`, which changed line breaks only), release, `CARGO_BUILD_JOBS=2`, target
+`S/target`: 5 passed, 0 failed (log `S/run/try1.log`).
+
+| Id | Limit | Measured (local) | Met |
+|---|---|---|---|
+| C1 | 2 of 2 equal | Wedge6 file 1280 elements, Wedge15 file 80 elements: both meshes equal to `read_file_with_prisms`'s | met |
+| C2 | `<= 2e-2` (Wedge15), `<= 5e-2` (Wedge6) | beam 4.024000; Wedge15 4.023744, 6.352e-5 (13 tip nodes); Wedge6 3.994820, 7.252e-3 (15 tip nodes): the values of ADR 1000 Addendum 2 | met |
+| C3 | 0 differing values | 567 values, 0 differing | met |
+| B1 | 0 differing; N1's message | 567 values, 0 differing; N1 refused at `mesh.file` with `cell 0: a prism (5 faces) is not converted ...` | met |
+| R1 | 4 of 4 | `expected true or false`; `applies to source = file`; `applies to a Gmsh .msh file (read by gmsh_solid::read_file_with_prisms)`; N2 `mesh.quadratic: block 0: element kind Wedge6 is not supported by upgrade_to_tet10` | met |
+
+fmt (`python scripts/fmt_check.py rcfd-api`) clean after the `rustfmt` of the test file; `cargo clippy -p rcfd-api
+--all-targets -- -D warnings` exit 0.
+
+**Mutations**, on one `git archive` copy of `5f9352b27` in `S/mut`, each applied alone and its text checked present, the
+test file run once (logs `S/run/mut_M*.log`):
+
+| Id | Caught by | As expected |
+|---|---|---|
+| M1 | C1 (2 of 2), C2 (both refused), R1 (N2 refused at `mesh.file`) | yes |
+| M2 | B1 (N1 "ran, not refused") | yes |
+| M3 | C1, C2, C3, B1, R1 (`unknown setting 'prisms'`) | yes |
+| M4 | R1 (the `.inp` case ran into its own node set refusal, not the key's) | yes |
+
+B2, I1, G1 and the GATE row follow in Addendum 2, after the registered gate run on this addendum's commit.
