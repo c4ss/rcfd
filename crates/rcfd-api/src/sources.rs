@@ -48,6 +48,19 @@ pub fn enabled(case: &Case) -> bool {
     !names(case).is_empty()
 }
 
+/// Is every source an `mrf` zone with `transient_coupled = true` (F-126, ADR 1109; the coupled engine takes only those)?
+pub fn all_mrf_transient_coupled(case: &Case) -> bool {
+    names(case).iter().all(|n| {
+        gs(case, &format!("sources.{n}.type")) == "mrf"
+            && case
+                .tree
+                .get(&format!("sources.{n}.transient_coupled"))
+                .ok()
+                .and_then(|v| v.as_bool())
+                == Some(true)
+    })
+}
+
 /// Settings checks (values, vector lengths, algorithm restrictions).
 pub fn check(case: &Case) -> Vec<Diagnostic> {
     let mut out = Vec::new();
@@ -62,7 +75,10 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     for n in names(case) {
         let p = |f: &str| format!("sources.{n}.{f}");
         let kind = gs(case, &p("type"));
-        if !matches!(alg.as_str(), "simple" | "simplec" | "piso" | "pimple") {
+        // F-126 (ADR 1109): an mrf zone that asks for it runs on piso, pimple and coupled
+        let opt_in =
+            kind == "mrf" && case.tree.get(&p("transient_coupled")).ok().and_then(|v| v.as_bool()) == Some(true);
+        if !(opt_in && alg == "coupled") && !matches!(alg.as_str(), "simple" | "simplec" | "piso" | "pimple") {
             bad(
                 p("type"),
                 format!("momentum sources are available with the algorithms simple, simplec, piso and pimple, not with \"{alg}\" (it has no momentum-source hook)"),
@@ -72,7 +88,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
             // steady kernel only; the fractional-step advance has no outer iteration to hook into. A relative-velocity
             // rotating frame runs with pimple, its Coriolis term re-evaluated every outer iteration (ADR 0183 P-C); piso would
             // evaluate it once per step
-            if kind == "mrf" {
+            if kind == "mrf" && !opt_in {
                 bad(
                     p("type"),
                     format!("\"{kind}\" sources are available with the steady algorithms (simple, simplec) only, not with \"{alg}\""),

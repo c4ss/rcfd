@@ -1378,6 +1378,10 @@ pub struct PimpleSolver {
     /// Explicit source acceleration of the outer iteration in progress, set by the `step_with` hook (ADR 0045); summed with
     /// `body_force` and applied through the same four balanced-force places. `None` leaves the solver unchanged.
     pub source_force: Option<BodyForce>,
+    /// F-126 (ADR 1109): per-face offset subtracted from the flux that convects momentum in the PISO/PIMPLE predictor
+    /// (`phi_conv - offset`, the MRF frame flux `u_f . S`); continuity and the correctors keep `phi`. `None` (default) leaves
+    /// the solver unchanged. Not read by the fractional step.
+    pub conv_flux_offset: Option<Vec<f64>>,
     /// Implicit linear momentum sink per cell, `-sink * u`, in 1/s (porous media, Lorentz damping), set by the hook.
     pub sink: Option<Vec<f64>>,
     /// Immersed-solid forcing `-(coeff u - source)` (F-219, ADR 0218 D3), added next to the sink; the hook does not change it. The
@@ -1502,6 +1506,7 @@ impl PimpleSolver {
             nu_face: None,
             body_force: None,
             source_force: None,
+            conv_flux_offset: None,
             sink: None,
             immersed: None,
             face_jump: None,
@@ -1544,6 +1549,7 @@ impl PimpleSolver {
             nu_face: self.nu_face.clone(),
             body_force: self.body_force.clone(),
             source_force: self.source_force.clone(),
+            conv_flux_offset: self.conv_flux_offset.clone(),
             sink: self.sink.clone(),
             immersed: self.immersed.clone(),
             face_jump: self.face_jump.clone(),
@@ -2102,6 +2108,11 @@ impl PimpleSolver {
                     phi_conv
                 }
                 _ => phi_conv,
+            };
+            // F-126 (ADR 1109): the relative flux of the MRF zones convects momentum
+            let phi_conv = match &self.conv_flux_offset {
+                Some(off) => phi_conv.iter().zip(off).map(|(a, b)| a - b).collect(),
+                None => phi_conv,
             };
             // F-885 (ADR 0820, opt-in): this iteration in the field record
             let mut field_now: Option<OuterField> = s.outer_field_record.contains(&(outer + 1)).then(|| OuterField {

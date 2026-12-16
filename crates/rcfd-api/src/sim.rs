@@ -2432,7 +2432,11 @@ impl Simulation {
                     "udf",
                     "user functions",
                 ),
-                (crate::sources::enabled(case), "sources", "momentum sources"),
+                (
+                    crate::sources::enabled(case) && !crate::sources::all_mrf_transient_coupled(case),
+                    "sources",
+                    "momentum sources",
+                ),
                 (crate::lumped::enabled(case), "components", "lumped components"),
                 (crate::radiation::enabled(case), "radiation.model", "radiation"),
             ] {
@@ -2480,6 +2484,12 @@ impl Simulation {
             if src.has_rotating_frame() {
                 s.settings.coupled_body_pair_mean = true;
             }
+            // F-126 (ADR 1109): an MRF zone on piso / pimple (sources::check lets one through only with transient_coupled)
+            s.conv_flux_offset = src.frame_flux.clone();
+        }
+        if let (Engine::Coupled(s), Some(src)) = (&mut engine, &sources) {
+            // F-126 (ADR 1109): an MRF zone on coupled, as above
+            s.conv_flux_offset = src.frame_flux.clone();
         }
         let components = if compressible || vdens {
             None
@@ -2774,7 +2784,10 @@ impl Simulation {
             }
         }
         if crate::mixing_run::enabled(case) {
-            if !matches!(sim.engine, Engine::Steady(_)) {
+            // F-126 (ADR 1109): with mixing_plane.transient_coupled also the transient and the coupled engine
+            let opt_in = crate::mixing_run::transient_coupled(case)
+                && matches!(sim.engine, Engine::Transient(_) | Engine::Coupled(_));
+            if !matches!(sim.engine, Engine::Steady(_)) && !opt_in {
                 return Err(diag(
                     "mixing_plane.enabled",
                     "the mixing plane is available with the steady simple and simplec algorithms",
@@ -4036,20 +4049,30 @@ impl Simulation {
                 }
             }
             Engine::Coupled(s) => {
-                if self.energy.is_some() {
-                    // uniform body force plus Boussinesq buoyancy of the current temperature (ADR 0029 D2, D5)
+                if self.energy.is_some() || self.sources.is_some() {
+                    // uniform body force plus Boussinesq buoyancy of the current temperature (ADR 0029 D2, D5), plus the
+                    // MRF acceleration -Omega x u of the current iterate (F-126, ADR 1109)
                     let bous = self.energy.as_ref().and_then(|en| {
                         en.buoyancy
                             .then(|| boussinesq_force(&self.geom, &en.solver.t, en.beta, en.gravity, en.t_ref))
                     });
+                    let src = self.sources.as_ref().and_then(|x| x.evaluate(&self.geom, &s.u).0);
                     let mut total = self.base_body.clone();
-                    if let Some(part) = bous {
+                    for part in [bous, src].into_iter().flatten() {
                         match &mut total {
                             Some(t) => t.add(&part),
                             None => total = Some(part),
                         }
                     }
                     s.body_force = total;
+                }
+                if let Some(mx) = &mut self.mixing {
+                    // F-126 (ADR 1109): the exchange before the iteration, as on the steady path
+                    if mx.due(s.iterations()) {
+                        if let Err(e) = mx.exchange(&self.geom, &mut s.u, &mut s.p, &s.phi) {
+                            udf_error = Some(e);
+                        }
+                    }
                 }
                 let i = s.iterate();
                 if self.steady_diverged.is_none() {
@@ -4075,7 +4098,8 @@ impl Simulation {
                 let converged = i.res_u < self.tol_u
                     && i.res_p < self.tol_p
                     && res_sc < self.tol_u
-                    && self.energy.as_ref().is_none_or(|e| e.res_t < self.tol_u);
+                    && self.energy.as_ref().is_none_or(|e| e.res_t < self.tol_u)
+                    && self.mixing.as_ref().is_none_or(|m| m.converged());
                 StepSummary {
                     index: i.iteration,
                     time: 0.0,
@@ -4257,6 +4281,14 @@ impl Simulation {
                 }
             }
             Engine::Transient(s) => {
+                if let Some(mx) = &mut self.mixing {
+                    // F-126 (ADR 1109): the exchange before the step, every `every` completed steps
+                    if mx.due(s.history.len()) {
+                        if let Err(e) = mx.exchange(&self.geom, &mut s.u, &mut s.p, &s.phi) {
+                            udf_error = Some(e);
+                        }
+                    }
+                }
                 let dt_prev = s.history.last().map_or(self.dt, |h| h.dt);
                 // ADR 0050: planned step and landing target of the adaptive controller (error control runs its own loop)
                 let planned = match &self.timectl {
