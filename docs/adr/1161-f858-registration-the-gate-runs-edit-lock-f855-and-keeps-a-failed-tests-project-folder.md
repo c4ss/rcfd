@@ -223,3 +223,12 @@ shell operator `|| true` inside a code span, whose bars split the table's cells.
 verification**; its limit and result are unchanged. The registration cannot be edited, so the lead is asked to add
 `1161-f858-registration-the-gate-runs-edit-lock-f855-and-keeps-a-failed-tests-project-folder.md: K6` to
 `docs/process/exceptions/registration-kind.txt`, as for ADRs 0767, 0806 and 0816.
+
+## Addendum 2: K11 and the decision (2026-12-16)
+
+K11, at e220d0d0d: `python scripts/roadmap_proposals.py check --start 1209 docs/roadmap/proposals/1161-F-858.json`
+passes ("F-858: todo -> partial; gap set"); `cargo test -p rcfd-cli --release --test docs_site`: 2 passed, 0 failed;
+`python scripts/process_report.py --check`: 2 failures, `docs/adr/index.md` not current (allowed, the lead's) and the
+kind of row K6 read as "holds" (amendment 1; it passes only when the lead lists the row). **K11 is missed as
+registered.** By the decision rule this part is therefore **partial** (one check missed, an amendment written), with
+K1 to K10 met and six of six mutations caught; F-858 is partial.
