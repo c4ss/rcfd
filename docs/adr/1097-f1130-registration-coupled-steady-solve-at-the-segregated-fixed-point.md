@@ -251,3 +251,21 @@ Heavy runs: the record A1, A2 and the timing session A3. One question for the ma
 1. A case key for the opt-in (for example `solver.coupled_fixed_point = "simple" | "simplec"`, an additive edit of the
    schema golden). Options: (a) no key, the library call only, as ADR 0943's O1 was left; (b) the key, off by default.
    Recommendation: (a) until the results below are in, then (b) only if A1 to A3 are met.
+
+## Amendment 1 (2026-12-16): the timing session without the default runs of C2
+
+Written and committed before any timing run, after the registered runs of V1 to V4, A1, A2, A4 and R7 (their results
+go in addendum 1; none is run again). The one run of the heavy record gave, for C2's default (SIMPLE with the schema
+defaults `alpha_u = 0.9`, `alpha_p = 1.0`): 20000 steps, not converged, `res_u` and `res_p` NaN, 8578 s of wall time.
+The default diverges on C2, the risk (a) of the registration. So rows A2 and A3 are not decided for C2 by the
+registered rule, and that is their recorded outcome; nothing below changes it and no limit changes.
+
+The registered timing commands would run that diverging default three more times, about seven hours of the shared
+machine for a time that is not "the default's time to 1e-8". The set-up of the session is corrected, from that run
+alone: the default is timed on C4 only; the coupled runs are as registered.
+
+    python scripts/speed_bench.py --exe <exe> --threads 1 --repeat 3 --out <t>/default.json c4
+    python scripts/speed_bench.py --exe <exe> --threads 1 --repeat 3 --out <t>/coupled.json --option coupled c2 c4
+
+A3 is then decided for C4 only (limit `<= 0.2`, unchanged); the coupled time of C2 is recorded without a ratio. By the
+decision rule an amended row cannot make the item done.
