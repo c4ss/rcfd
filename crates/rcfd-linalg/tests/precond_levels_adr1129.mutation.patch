@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-linalg --target-dir target/mutation --test precond_levels_adr1129
+diff --git a/crates/rcfd-linalg/src/precond.rs b/crates/rcfd-linalg/src/precond.rs
+index 6ef31db78..0a5885fc9 100644
+--- a/crates/rcfd-linalg/src/precond.rs
++++ b/crates/rcfd-linalg/src/precond.rs
+@@ -220,7 +220,7 @@ impl Ic0Sched {
+             }
+             (ptr, face, src)
+         };
+-        let (in_ptr, in_face, in_src) = lists(upper, lower, false);
++        let (in_ptr, in_face, in_src) = lists(upper, lower, true);
+         let (out_ptr, out_face, out_src) = lists(lower, upper, true);
+         Some(Box::new(Ic0Sched {
+             lv,
