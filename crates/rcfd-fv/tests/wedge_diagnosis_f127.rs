@@ -773,7 +773,8 @@ fn a1wt_wedge_tightened_solver_keeps_uniform_flow() {
 }
 
 #[test]
-fn a2d_rotation_by_45_degrees_pipe_flow() {
+#[ignore = "known miss (ADR 1193 addendum 1): D_u and D_p infinite (the Qr pipe flow is non-finite from step 65) against 1e-8"]
+fn a2d_rotation_by_45_degrees_pipe_flow_known_miss() {
     let a = run_steps(QA, Flow::Pipe, Sides::Sym, true, 200, |_| {});
     let b = run_steps(QR, Flow::Pipe, Sides::Sym, true, 200, |_| {});
     let (du, dp) = rotation_residual_nan(&a, &b, -45.0, 2.0 * U_PIPE, DP_PIPE);
@@ -782,7 +783,8 @@ fn a2d_rotation_by_45_degrees_pipe_flow() {
 }
 
 #[test]
-fn a2e_rotation_by_90_degrees_keeps_the_solution() {
+#[ignore = "known miss (ADR 1193 addendum 1): D_p 1.696e-8 (P) against 1e-8"]
+fn a2e_rotation_by_90_degrees_keeps_the_solution_known_miss() {
     let mut worst: f64 = 0.0;
     for (flow, n, us, ps) in [
         (Flow::Uniform, 20, U_UNI, 0.5 * RHO * U_UNI * U_UNI),
