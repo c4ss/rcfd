@@ -60,7 +60,8 @@ jobs:
   # Finds the last successful Windows gate on main (read-only API calls) and skips a scheduled run when it tested the same SHA.
   # Any failure of the query runs the gate (fail open). For a sharded run (ADR 0653 Amendment 3) it also names the one earlier
   # run whose test times every shard splits by; none found means every shard splits by count.
-  # A sharded Windows run also builds the test binaries here, once for every shard (F-1190, ADR 1140): in this job, not a
+  # A sharded Windows run that selects nothing also builds the test binaries here, once for every shard (F-1190, ADR 1140,
+  # amendment 1: a selected run builds its selection in each shard): in this job, not a
   # job of its own, as scripts/test_gate_shards.py pins the list of jobs. A failed build or upload leaves `built` false and
   # each shard builds as before.
   decide:

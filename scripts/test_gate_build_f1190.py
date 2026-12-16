@@ -5,6 +5,7 @@ import io
 import json
 import os
 import re
+import shutil
 import sys
 import tempfile
 import unittest
@@ -168,6 +169,106 @@ class Workflow(unittest.TestCase):
         self.assertEqual(tests.count("--binaries"), 1)  # set inside the test of the file only
         self.assertIn('"${bins[@]}" "${args[@]}" > gate-out/test.log', tests)
         self.assertIn("inputs.open_issues", re.search(r"\n    if: (.+)", self.issues).group(1))
+
+
+class Interact(unittest.TestCase):
+    """A shard on downloaded binaries beside the selection (ADR 1134), --order-dir (ADR 1156) and the schedule-only list
+    (ADR 1138): ADR 1140 amendment 1, I1..I3."""
+    TESTS = ("t1", "t2", "t3", "t4")
+
+    def setUp(self):
+        self.d = tempfile.mkdtemp()
+        self.exe = os.path.join(self.d, "a-1.exe")
+        open(self.exe, "w").close()
+        self.file = os.path.join(self.d, "gate-binaries.json")
+        with open(self.file, "w", encoding="utf-8") as fh:
+            fh.write(json.dumps(dict(message(self.exe), package_id="a 0.1")) + "\n")
+
+    def go(self, argv, build=None):
+        """main with a binary a-1 of four tests; returns (exit, stderr+stdout, tests run, cargo commands)."""
+        ran, cmds = [], []
+
+        def fake_run(cmd, *a, **k):
+            if "--list" in cmd:
+                return 0, "" if "--ignored" in cmd else "".join(f"{t}: test\n" for t in self.TESTS), 0.0, 0, False
+            ran.append(cmd[1])
+            return 0, "test result: ok. 1 passed; 0 failed; 0 ignored", 0.0, 0, False
+
+        def fake_sub(cmd, *a, **k):
+            cmds.append(list(cmd))
+            if cmd[:2] == ["cargo", "metadata"]:
+                meta = {"workspace_members": ["a 0.1"], "packages": [{"name": "a", "id": "a 0.1", "targets": [
+                    {"name": "a", "kind": ["test"], "test": True}]}]}
+                return mock.Mock(returncode=0, stdout=json.dumps(meta).encode())
+            return mock.Mock(returncode=0, stdout=(build or "").encode())
+
+        err, out = io.StringIO(), io.StringIO()
+        with mock.patch.object(gate_test.subprocess, "run", fake_sub), mock.patch.object(gate_test, "run", fake_run), \
+                mock.patch.object(sys, "argv", ["gate_test.py", "--no-doc", "--jobs", "1", *argv]), \
+                contextlib.redirect_stderr(err), contextlib.redirect_stdout(out):
+            code = gate_test.main()
+        return code, err.getvalue() + out.getvalue(), sorted(ran), cmds
+
+    def test_i1_a_selected_run_builds_its_selection(self):
+        only = os.path.join(self.d, "only.txt")
+        with open(only, "w", encoding="utf-8") as h:
+            h.write("a/a\n")
+        built = json.dumps(dict(message(self.exe), package_id="a 0.1")) + "\n"
+        code, text, ran, cmds = self.go(["--binaries", self.file, "--only-file", only], build=built)
+        self.assertEqual(code, 0)
+        self.assertIn("gate_test: --binaries not used: --only-file builds its selection; building", text)
+        self.assertNotIn("build skipped", text)
+        self.assertEqual(cmds[-1][-2:], ["--test", "a"])  # the selection's own build
+        self.assertIn("gate_test: selected 1 of 1 test binaries", text)
+        self.assertEqual(ran, list(self.TESTS))
+        decide = Workflow("setUp")
+        decide.setUp()  # the if: of checkout, toolchain and build in decide
+        conds = re.findall(r"if: (steps\.d\.outputs\.run == 'true' && steps\.d\.outputs\.n != '1'.*)", decide.decide)
+        self.assertEqual(len(conds), 3)
+        for c in conds:
+            self.assertIn("steps.sel.outputs.mode == ''", c)
+
+    def order(self, line):
+        root = os.path.join(self.d, "order")
+        for k, tests in ((1, ("t1", "t2")), (2, ("t3", "t4"))):
+            os.makedirs(os.path.join(root, f"gate-x-shard-{k}"))
+            with open(os.path.join(root, f"gate-x-shard-{k}", "times.tsv"), "w", encoding="utf-8") as h:
+                h.write("binary\ttest\toutcome\tseconds\tmb\n" + "".join(f"a\t{t}\tok\t{5 + i}\t1\n" for i, t in enumerate(tests)))
+            with open(os.path.join(root, f"gate-x-shard-{k}", "progress.log"), "w", encoding="utf-8") as h:
+                h.write(line(k))
+        return root
+
+    def split(self, root):
+        runs, digests, text = [], set(), ""
+        for k in (1, 2):
+            code, t, ran, cmds = self.go(["--binaries", self.file, "--order-dir", root, "--shard", f"{k}/2"])
+            self.assertEqual((code, [c for c in cmds if c[:2] == ["cargo", "test"]]), (0, []))
+            runs.append(ran)
+            digests.add(re.search(r"split (\S+)", t).group(1))
+            text += t
+        self.assertEqual(sorted(runs[0] + runs[1]), list(self.TESTS))  # every test in exactly one shard
+        self.assertEqual(len(digests), 1)
+        return text
+
+    def test_i2_order_dir_splits_downloaded_binaries_without_scaling(self):
+        skipped = self.order(lambda k: f"gate_test: 1 test binaries from target/release/gate-binaries.json, build skipped\n")
+        self.assertIn("not scaled", self.split(skipped))
+        shutil.rmtree(skipped)
+        built = self.order(lambda k: f"gate_test: build finished in 0:{10 * k}:00, 1 test binaries (exit 0)\n")
+        text = self.split(built)
+        self.assertIn("scaled to the slowest build", text)
+        self.assertNotIn("not scaled", text)
+
+    def test_i3_schedule_only_leaves_out_a_listed_test_of_downloaded_binaries(self):
+        lst = os.path.join(self.d, "sched.tsv")
+        with open(lst, "w", encoding="utf-8") as h:
+            h.write("crate\tbinary\ttest\treason\tadr\tapproved\na\ta\tt2\tslow\t1138\tyes 2026-12-16\n")
+        code, text, ran, cmds = self.go(["--binaries", self.file, "--schedule-only", lst])
+        self.assertEqual(code, 0)
+        self.assertIn("build skipped", text)
+        self.assertEqual([c for c in cmds if c[:2] == ["cargo", "test"]], [])
+        self.assertEqual(ran, ["t1", "t3", "t4"])
+        self.assertIn(f"gate_test: schedule-only {lst}: 1 rows, 1 tests left out", text)
 
 
 if __name__ == "__main__":

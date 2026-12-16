@@ -317,6 +317,7 @@ date() { echo 0; }
 GATE_STUBS = 'python3() { echo "python3 $*" >> "$PLAN"; }\ngh() { echo "gh $*" >> "$PLAN"; }\n'
 DECIDE_STUBS = r"""
 python3() { command python "$@"; }
+python() { command python "$@"; }
 art() { mkdir -p "order/gate-windows-latest-$1"; printf 'b\tt\tok\t1\t1\n' > "order/gate-windows-latest-$1/times.tsv"; }
 gh() {
   echo "gh $*" >> "$PLAN"
@@ -348,6 +349,7 @@ def ctx_for(event, shards, k, mode="", only="", selection=""):
         "matrix.shard": str(k),
         "needs.decide.outputs.n": n,
         "needs.decide.outputs.order_run": "777",
+        "needs.decide.outputs.built": "",
         "needs.decide.outputs.last_green": "greensha",
         "needs.decide.outputs.n != '1' && format('-shard-{0}', matrix.shard) || ''": f"-shard-{k}" if n != "1" else "",
         "needs.decide.outputs.mode": mode,
@@ -409,6 +411,8 @@ def render_decide(text, ctx, tmp, sel301=False):
         env = {k: expand(v, ctx) for k, v in (s.get("env") or {}).items()}
         if sel301:
             env["SEL301"] = "1"
+        if "run" not in s:
+            continue
         outs[s.get("id")] = bash_step(s["run"], env, DECIDE_STUBS, tmp, ws)[3]
     step_out = lambda m: outs.get(m.group(1), {}).get(m.group(2), "")
     return {k: re.sub(r"\$\{\{\s*steps\.(\w+)\.outputs\.(\w+)\s*\}\}", step_out, v) for k, v in job["outputs"].items()}
@@ -442,10 +446,19 @@ class Render(unittest.TestCase):
         self.assertEqual(name(self.head), name(self.base) + SUFFIX)
 
     def test_d1b_the_full_plan_per_shard_is_unchanged(self):
+        # the base with F-858's three lines (ADR 1161) and nothing else (ADR 1140 amendment 1)
+        expected = self.base
+        for old, new in (("--test edit_lock_f755 > gate-out/test_hooks.log", "--test edit_lock_f755 --test edit_lock_f855 > gate-out/test_hooks.log"),
+                         ("python scripts/process_report.py --check --history > gate-out/process_report.txt 2>&1 || true\n",
+                          "python scripts/process_report.py --check --history > gate-out/process_report.txt 2>&1 || true\n"
+                          "          python scripts/gate_keep_edit_lock.py --tsv gate-out/times.tsv gate-out/times_hooks.tsv --out gate-out || true\n"),
+                         ("--feature-binary edit_lock_f755=test-hooks", "--feature-binary edit_lock_f755=test-hooks --feature-binary edit_lock_f855=test-hooks")):
+            self.assertEqual(expected.count(old), 1, old)
+            expected = expected.replace(old, new)
         for event, n in (("schedule", 4), ("workflow_dispatch", 1), ("workflow_dispatch", 4)):
             for k in range(1, n + 1):
                 ctx = ctx_for(event, n, k)
-                self.assertEqual(self.gate(self.head, ctx)[0], self.gate(self.base, ctx)[0], (event, n, k))
+                self.assertEqual(self.gate(self.head, ctx)[0], self.gate(expected, ctx)[0], (event, n, k))
         name = lambda t: yaml.safe_load(t)["jobs"]["gate"]["name"]
         self.assertEqual(name(self.head), name(self.base) + SUFFIX_1)
 
