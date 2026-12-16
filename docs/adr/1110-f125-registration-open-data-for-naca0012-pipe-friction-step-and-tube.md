@@ -163,3 +163,21 @@ No solver comparison with the new data (no NACA 0012 or rough-pipe run). The Nik
 is stored but not checked (see above). Only 24 of Nikuradse's rows are transcribed. The tables of Nikuradse's velocity
 profiles (Tables 8 to 13) are not transcribed. AGARD AR-138, Armaly's numbers and the tube local-Nusselt table are not
 obtained.
+
+## Amendment 1 (2026-12-16): kinds of N1 and N2, and one citation
+
+Written after the local runs of C1 to C4, N1 and N2 and before the registered run; it changes no check, limit, test,
+data file or decision rule. `python scripts/process_report.py --check` named three defects of the text above:
+
+* Rows N1 and N2 give the kind "negative control", which is not one of the four of rule 14. As meant, each takes the
+  kind of the check it controls (the [tolerance table](../process/tolerances.md), the paragraph under the table): N1
+  (of C4) and N2 (of C3) are of kind validation. The registration cannot be edited, so the lead is asked to list
+  `1110-f125-registration-open-data-for-naca0012-pipe-friction-step-and-tube.md: N1` and `...: N2` in
+  `docs/process/exceptions/registration-kind.txt`.
+* Source 4 names Armaly, Durst and Schönung (1980) only as cited by NASA CR 3765; that paper was not read and is not
+  used.
+
+| Id | Kind |
+|---|---|
+| N1 | validation |
+| N2 | validation |
