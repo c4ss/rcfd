@@ -253,3 +253,67 @@ rule 2's case of a defective set-up.
 | Id | Kind |
 | --- | --- |
 | A2b | code verification |
+
+## Addendum 1: results (2026-12-16)
+
+Every run is in the release profile, `CARGO_BUILD_JOBS=2`. The hashes of B1, B2 and D1 to D6 were measured at
+`0da80210c` plus amendment 1 (the build of the base, no interface code) and committed in `motion_mesh_bits_f1065.rs`
+before the code. Then the code (commit `12a354e91`) was run once with every check (A2 missed, amendment 2). After that,
+the corrected run of A2b was made once with the other checks of `motion_mesh_f1065.rs`.
+
+| Check | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| B1 annulus, constant speed, rotating walls, 30 steps | recorded hash `0xac3e4fcc6a66bac8` | equal | met |
+| B2 sector, constant speed, walls at rest, 30 steps | recorded `0xf882f9874ae80b4f` | equal | met |
+| B0c one ulp of speed | hash differs | `0xbf8923fa299f0e9e` | met |
+| D1 prescribed smoothed piston | recorded `0xbd4b00b1d1a1072f` | equal | met |
+| D2 prescribed rigid rotation and translation | recorded `0x34ac0ecb2d104a47` | equal | met |
+| D3 six_dof loose smoothed | recorded `0x246923101bc8bc2b` | equal | met |
+| D4 six_dof about_axis rigid | recorded `0x35bf92d05f348bbd` | equal | met |
+| D5 six_dof strong | recorded `0x411d8f277fbd14d8` | equal | met |
+| D6 compressible layered piston | recorded `0xd935be730ec96f01` | equal | met |
+| A1 annulus, sector (200 steps, 1.354 rad, sector image 1; speed changes by at least `3.98e-6` rad/s each step) | `1e-12` rad | `0` and `0`, with and without trials | met |
+| A2 annulus, every rotor cell (first registered set) | `1e-12` m | `9.057e-5` | missed: defective set-up (amendment 2); ignored record `a2_annulus_all_rotor_cells_known_miss` |
+| A2b annulus, rotor cells off the interface | `1e-12` m | `1.196e-15` | met |
+| A1c a source one step late | `>= 1e-12` | `5.237e-3` | met |
+| M1 annulus: accepted steps net, GCL; taken-back trials net, GCL | `1e-10`, `1e-12` | `2.78e-16`, `1.21e-14`; `4.07e-16`, `1.21e-14` | met |
+| M2 sector: the same | `1e-10`, `1e-12` | `2.74e-15`, `1.16e-14`; `3.01e-15`, `1.13e-14` | met |
+| R1 runs with taken-back trials equal the runs without | equal bits | equal, annulus and sector | met |
+| Mc the technique keeps the trial's mesh | refused or over the limit | refused at step 0 ("sliding_step: the old geometry is not that of the old sliding mesh") | met |
+| H `baseline_hashes` | passing | 3 passed, 1 ignored | met |
+| E the existing files (`sliding_case_f303`, `sliding_sector_case_f711`, `sliding_named_interface_f1031`, `sliding_coincidence_f710`, `sliding_sector_coincidence_f730`, `sliding_planar_case_f729`, `dynamic_mesh`, `tree_wiring_f259`, `inverse_volume_f290`, `force_reports_moving_wall_f440`, `wall_pressure_defaults_flip`), `rcfd-fv --lib`, `rcfd-api --lib` | pass | all pass (rcfd-fv lib 117, rcfd-api lib 161; ignored records not run) | met |
+
+Continuity (recorded, not limited): it was not printed separately; the M runs use six non-orthogonal correctors, as
+F-250's gap requires.
+
+Mutations, on the worktree with the file restored after each (`w49i-work/.../mutate.py`): MU1 (angle at `t`) was caught
+by B1, B2, D1, D2, A/M/R annulus and sector. MU2 (wall speed 0) was caught by B1. MU3 (translation dropped) was caught by
+D1 and D2. D6 did not catch it, because the layered piston reads `translation_at`, not the map; its expectation was
+wrong. MU4 (a trial kept) was caught by the A/M/R tests of both pairs (R1). MU5 (the map of the accepted state) was
+caught by D3. D4 and D5 did not catch it: D5 runs `strong_step_with`, as expected. D4's miss is not diagnosed; its body
+may not turn far enough in 30 steps for the map's one-step lag to reach the hash. Five of five mutations were caught.
+MU1 is committed as `crates/rcfd-api/tests/motion_mesh_bits_f1065.mutation.patch`.
+
+`rustfmt --check` on the six touched Rust files passes. `cargo clippy -p rcfd-fv -p rcfd-api --release --all-targets -- -D
+warnings` is clean after `#[allow(clippy::large_enum_variant)]` on `SlidingRun`, as on `Drive` before.
+
+Deviations: the brief file is absent (amendment 1). A2 was corrected by amendment 2. Mutations ran on the worktree, with
+the file restored, not on a separate copy.
+
+Size (actual): done; 0; 0; 1; 520000
+
+Decision by the registered rule: **done**. Every row that carries an acceptance clause is met. The missed A2 is a
+defective set-up, corrected by an amendment before its corrected run, and A2b carries the clause.
+
+### Open questions for the maintainer
+
+1. The planar slider of F-729 and the layered piston (ADR 0191, ADR 0257) are not techniques of the interface. They are a
+   translation and a re-meshing, not the annulus, the sector, or the rigid and smoothed mesh. Options: (a) leave them on
+   their own loops until a translating DOF (ADR 0941 D1, "later"); (b) add a translating pose now. Recommendation: (a).
+   It is taken on the maintainer's standing instruction of 2026-11-11 (take the recommendation).
+
+### For the lead: roadmap entries
+
+> status: done
+
+> ADR 1232, 2026-12-16, done: rcfd_fv::motion_mesh is the interface of ADR 0941 D3 (MotionSource with trial and accept, Pose with turn and rigid map, MeshTechnique with step data and fluid load), with Prescribed and BodyMotion sources and the SlidingJoin (annulus and sector) and MovingMesh (rigid and smoothed) techniques; the case tree's sliding and dynamic-mesh loops step through it and keep their bits (eight recorded hashes, baseline hashes unchanged); an angle expression is turned exactly (0 rad) and interface mass 4e-16 / 3e-15 and GCL 1.2e-14 hold with a sub-iteration taken back every step, the runs equal to those without bit for bit.
