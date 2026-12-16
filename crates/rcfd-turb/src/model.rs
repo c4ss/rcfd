@@ -891,6 +891,11 @@ fn registry() -> &'static Mutex<Vec<Entry>> {
                 "Prandtl mixing-length zero-equation closure (linear or Nikuradse profile, optional van Driest damping)",
                 Arc::new(|c| Ok(Box::new(MixingLengthModel::new(c)?) as Box<dyn TurbulenceModel>)),
             ),
+            b(
+                "k_omega_wilcox",
+                "Wilcox (2006) k-omega; option low_re = on for the low-Reynolds-number damping (Wilcox2006-LRN, NASA TMR)",
+                Arc::new(|c| Ok(Box::new(crate::komega_wilcox::WilcoxModel::new(c)?) as Box<dyn TurbulenceModel>)),
+            ),
         ])
     })
 }

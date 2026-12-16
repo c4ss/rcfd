@@ -3,6 +3,7 @@
 
 pub mod eddy;
 pub mod kepsilon;
+pub mod komega_wilcox;
 pub mod les;
 pub mod model;
 pub mod rsm;
@@ -18,6 +19,7 @@ pub use kepsilon::{
     wall_cell_sources, wall_cell_sources_law, KEpsilon, KEpsilonVariant, WallNutLaw, WallTreatment,
     REALIZABLE_A0_DEFAULT, REALIZABLE_A0_ORIGINAL,
 };
+pub use komega_wilcox::KOmegaWilcox;
 pub use les::{AlgebraicSgs, SgsKind};
 pub use model::{
     create_model, is_registered, is_sgs_key, ke_coefficient_table, mixing_length_coefficient_table, model_keys,
