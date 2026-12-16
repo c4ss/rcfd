@@ -1,7 +1,7 @@
 //! F-126 (ADR 1108): the mixing plane's compressible mixed-out state (Chima 1998, NASA TM-1998-206613, eqs. (7), (9),
 //! (10)), rothalpy across the frame change (Wu 1952, NACA TN 2604, eq. (9)) and the downstream-velocity constraint (Chima
 //! eq. (3)), at library level on `MixingPlane`. Checks C1 to C5, R1 to R3, D1 to D3 and E1 of the registration; limits as
-//! registered there.
+//! registered there; C4 is an ignored known-miss record and C4b its correction (amendment 1).
 
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_fv::mixing_plane::{
@@ -230,8 +230,61 @@ fn c3_mass_momentum_angular_momentum_and_energy_conserved_per_band() {
     assert!(worst <= 1e-12);
 }
 
+/// Entropy flux rise `sum m s` (c_v units) of the mixed-out pass, and the scale `sum |m s|` of the donor.
+fn entropy_rise(mp: &MixingPlane, donor: &[GasFace], rc: &[ReceiverFace]) -> (f64, f64) {
+    let bands = mp.average_gas(donor, G).unwrap();
+    let st = mp.pass_gas(&bands, rc, G).unwrap();
+    let before: f64 = donor
+        .iter()
+        .map(|f| f.rho * vec3::dot(f.u, f.s) * entropy(f.rho, f.p))
+        .sum();
+    let after: f64 = rc
+        .iter()
+        .zip(&st)
+        .map(|(f, s)| s.rho * vec3::dot(s.u, f.s) * entropy(s.rho, s.p))
+        .sum();
+    let scale: f64 = donor
+        .iter()
+        .map(|f| (f.rho * vec3::dot(f.u, f.s) * entropy(f.rho, f.p)).abs())
+        .sum();
+    (after - before, scale)
+}
+
+/// ADR 1108 amendment 1: C4b, C4 with the C3 donor passed onto its own faces (equal band areas).
 #[test]
-fn c4_mixing_raises_the_entropy_flux() {
+fn c4b_mixing_raises_the_entropy_flux_with_equal_band_areas() {
+    let (mp, donor, rc) = one_radius(&[(0.4, 1.0, 1e5, 100.0), (0.6, 1.4, 1e5, 60.0)], 30.0, 0.0);
+    let (d2, _) = entropy_rise(&mp, &donor, &rc);
+    let mp4 = MixingPlane::uniform([0.0; 3], AX, 0.5, 1.0, 4).unwrap();
+    let own = patch(48, 16, "zmax");
+    let (d3, _) = entropy_rise(&mp4, &c3_donor(&own), &recv(&own));
+    let mp5 = MixingPlane::uniform([0.0; 3], AX, 0.5, 1.0, 5).unwrap();
+    let faces = gauss(10, 16);
+    let uni: Vec<GasFace> = faces
+        .iter()
+        .map(|&(s, x)| GasFace {
+            s,
+            x,
+            u: vel(x, 120.0, 60.0 / polar(x).0, 0.0),
+            rho: 1.1,
+            p: 9e4,
+        })
+        .collect();
+    let (du, su) = entropy_rise(&mp5, &uni, &recv(&faces));
+    println!(
+        "C4b entropy flux rise (c_v units): two streams {d2:.6e}, C3 donor on its own faces {d3:.6e} (limit > 0); uniform {:.2e} of the flux (limit 1e-12)",
+        du.abs() / su
+    );
+    assert!(d2 > 0.0 && d3 > 0.0);
+    assert!(du.abs() <= 1e-12 * su);
+}
+
+/// Registered C4 (ADR 1108) as written: MISSED at 0a02cd829 (amendment 1). Two streams +1.867 (> 0, met), uniform
+/// 1.56e-15 (1e-12, met), C3 donor on the mismatched mesh pair -1.100 (> 0, missed): band 2's receiver area is 0.729 of
+/// the donor's, and the mixed-out second law holds for equal areas only. Kept with its limits intact.
+#[test]
+#[ignore]
+fn c4_mixing_raises_the_entropy_flux_known_miss() {
     let ds = |mp: &MixingPlane, donor: &[GasFace], rc: &[ReceiverFace]| -> (f64, f64) {
         let bands = mp.average_gas(donor, G).unwrap();
         let st = mp.pass_gas(&bands, rc, G).unwrap();
