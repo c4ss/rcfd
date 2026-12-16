@@ -198,3 +198,89 @@ of the model is taken from the NASA TMR Wilcox page, sections "Wilcox (2006) k-o
 eqns/img2 to img29) and "Low Reynolds Number Version of Wilcox (2006) k-omega" (lrn/img2 to img24), as listed under "What
 was read". The book that page cites, Wilcox (2006), *Turbulence Modeling for CFD*, 3rd edition, was not read here, nor the
 AIAA paper (doi:10.2514/1.36541).
+
+## Addendum 1: results (2026-12-16)
+
+Code at 354f8ec09 (model, registry entry, tests), the committed mutation at a64e7968e, the proposal at 91ee8249c and
+amendment 2 at 05efbd0a9, the head of the registered run. The registered run is gate run 49814965293 (Windows, eight
+shards as amendment 1 says), at 05efbd0a97793c2e96adf81d7208ddf462c076a3, conclusion failure: shards 2, 3, 5, 6 and 7
+failed. Its test logs (the `times.tsv` of the eight `gate-*` artifacts) hold 6853 ok, 1917 ignored and 5 failed tests.
+The base run 49646095945 at c7260ba40 holds 4 failed tests. The gate branch was deleted from origin after the run was
+read.
+
+| # | Limit | Measured (registered run; the same numbers locally) | Met |
+| --- | --- | --- | --- |
+| C1 | relative `<= 1e-12` | worst 5.8e-15 (`alpha*(1e15)`); `Re_inf` 10.017288448071971 exactly | met |
+| C3 | relative `<= 1e-6` | 1.763e-7 from `Re_T = 100`, 2.858e-9 from `Re_T = 1` | met |
+| C3n | `>= 0.5` | 0.9918 | met |
+| C4 | relative `<= 1e-9` | 4.9e-15 | met |
+| C5 | (a) order within 0.5 of 1; (b) `<= 1e-3`; (c) `<= 1e-9` | (a) 0.9989, 0.9995; (b) 2.672e-4; (c) at most 2.9e-15 | met |
+| C6 | relative `<= 1e-12`, branch as named | worst 6.2e-16; branches as named (omega 7.41 against 0.29 at `G = 0.1`, 72.7 against 291 at `G = 100`) | met |
+| C7 | exact | as registered | met |
+| C8 | `baseline_hashes` passes or fails only as in the base | passes (3 ok, 1 ignored, as its file declares) | met |
+| C9 | every new test ok; no failed test outside the base's | the six tests of `f043_wilcox_low_re` ok; **one failed test outside the base's**: `f300_transient_rans::t1_supports_transient_matches_the_case_tree_on_pimple` | **missed** |
+
+The failed tests of the run are the base's four (`feature_registry_f1112` and `_f1113`
+`z3c_solid_files_accepted_and_no_violation`, `rcfd_workspace` `u2_f1006_a_mesh_picture_is_drawn`,
+`sa_beam_opt_ins_default_f672_bits` `b_m_the_record_of_main`) and f300 T1.
+
+**Diagnosis of C9 (this work's miss).** The test log: "T1-0 k_omega_wilcox: the base text with its reference lines gave
+["turbulence.plugin"]". T1 walks every registry key, and for a key it does not know it writes
+`model = "plugin"`, `plugin = "<key>"`. Its `paths` validates the case and then builds `Simulation::new`, which calls
+`create_model` with `omega0 = 0` for a plug-in (`rcfd-api/src/turb.rs` line 874). The factory refuses `omega0 <= 0` by
+D4, and the case tree reports the refusal at `turbulence.plugin` (lines 908 to 917). D4's statement that T1 would treat the
+new key as a plug-in and pass was wrong: the reading of `paths` before the registration stopped at the validation. The
+cause is the registry entry together with that refusal; the model itself is not involved. Nothing was changed after the
+run: no test was edited or ignored, and the run was not made again.
+
+**Mutations** (scratch copies, release, against the registered tests): M1 caught by C1 and C3; M2 caught by C1; M3
+caught by C3 (the committed patch `crates/rcfd-turb/tests/f043_wilcox_low_re.mutation.patch` applies to a64e7968e and
+fails C3); M4 caught by C6; M5 caught by C6; **M6 not caught** by C4 or C5, which take `BETA_0` from the crate for their
+closed forms, so the reference moves with the mutated constant. One run outside the registration, for diagnosis only:
+M6 against C1 fails C1, whose `Re_inf` is a literal.
+
+**Deviations.** (1) The lead's second message of 2026-12-16 withdrew the eight shards ("keep four shards for the pending
+runs") and asked for an amendment before the run. It arrived after run 49814965293 had been dispatched with eight shards
+under amendment 1 and the lead's first message, which said to leave a dispatched run as it is. The run was neither
+cancelled nor made again, so the registered run has eight shards. (2) Before the first test run, one compile error
+(`powi` of a `usize`) and, after it, one clippy lint (`neg_cmp_op_on_partial_ord` in the factory's check, rewritten with
+the same meaning) were corrected. The six tests were run again on the committed code; no limit or check changed. (3) C6's
+omega after the sweep (7.4 and 72.7) differs from the registration's rough figures (about 3 and 180); the branch margins
+hold.
+
+**What was not run locally:** the tests of `rcfd-api` and `docs_site` (the brief keeps local runs to the touched crate;
+both ran in the gate). Locally: `cargo fmt -p rcfd-turb --check` clean, `cargo clippy -p rcfd-turb --all-targets -- -D
+warnings` clean, `cargo test -p rcfd-turb --release --lib` 25 passed, the six new tests passed.
+
+**Shared files changed:** `crates/rcfd-turb/src/model.rs` lines 894 to 898 (one registry entry, last); `crates/rcfd-turb/src/lib.rs` (one
+`pub mod` and one `pub use`). New public items: module `rcfd_turb::komega_wilcox` (`KOmegaWilcox`, `WilcoxModel`, the
+damping functions and constants). No golden, hash table or existing test is edited.
+
+Size (agent), actual: partial; 1; 0; 2; 95000
+
+**Decision by the registered rule: partial.** C9 missed in the registered run, and M6 was not caught by its registered
+tests. F-043 stays partial.
+
+## Open questions for the maintainer
+
+1. **The registry entry fails f300 T1 (C9).** Options: (a) a follow-up under F-043 (rule 13) that takes the entry out of
+   the built-in registry until the case tree has keys for the model, so the model stays reachable through the library
+   and `register_model`; (b) the factory accepts `omega0 = 0` with a start value of its own, which needs a published
+   source for that start value; (c) edit T1 to skip the key, which is an existing-test edit and needs your word.
+   Recommendation: (a). Merged as it is, this branch adds a failing test to main.
+2. **Case-tree keys** (question 1 of the registration). Recommendation unchanged: (a), the follow-up below, after
+   question 1 is settled.
+3. **M6.** A test that holds the published constants as literals (C1 already does this for `Re_inf`) would catch a wrong
+   `beta_0`. Recommendation: fold it into the rule-13 follow-up of question 1.
+
+## For the lead: roadmap entries
+
+> Status of F-043: partial (unchanged).
+
+> Note: ADR 1126, 2026-12-16, partial: the low-Re toggle is in the library as the Wilcox (2006) k-omega model (registry key k_omega_wilcox, option low_re = on for the Wilcox2006-LRN damping of the NASA TMR Wilcox page); in gate run 49814965293 C1 and C3 to C8 met (decay to the damping's fixed point Re_T 10.0173 within 1.8e-7, standard decay on its discrete closed form within 5e-15, first order 0.999, eddy viscosity and limiter within 1e-15, baseline_hashes passes); C9 missed: f300_transient_rans T1 fails because the factory refuses the omega0 = 0 the case tree gives a plug-in; 5 of 6 mutations caught, M6 (beta_0 0.075) not caught by C4 and C5.
+
+> Gap: Flat plate misses White's 5% band, TMR theory curves and Karman-Schoenherr; y+ spread 3.03 to 3.45% vs 3%; wall-resolved BFS misses 6.16 to 6.36. NACA0012, generalised k-omega and EARSM not done. Low-Re toggle (k_omega_wilcox) in the library only: its registry entry fails f300_transient_rans T1 (ADR 1126 C9), no case-tree key, no wall-bounded check, M6 not caught.
+
+> Follow-up: Wilcox k-omega and its low_re toggle in the case tree, checked on the Re_tau 395 channel; deps F-043; acceptance: Every limit not stated here is registered in the ADR before the run. turbulence.model = "k_omega_wilcox" with turbulence.low_re (default false) and turbulence.omega_initial is accepted by the case tree (an additive schema golden edit, reported with its diff); a case without them keeps its bytes; the wall-resolved Re_tau = 395 channel with low_re on and off is compared with the Moser-Kim-Mansour DNS (the U_c+ and U_b+ of the channel_sst test), limits handed to the registration.
+
+The same entries are in `docs/roadmap/proposals/1126-F-043.json`.
