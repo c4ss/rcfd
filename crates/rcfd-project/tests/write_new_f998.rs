@@ -3,7 +3,9 @@
 //! temp file left; W3: an existing file is refused and left unchanged. ADR 0835 (F-998): the plain write is
 //! `atomic::write_new_case`, for new case files only (`write_new` is origin/main's again), and W1 to W3 check it.
 use rcfd_project::{atomic, ProjectError};
-use std::path::{Path, PathBuf};
+#[cfg(windows)]
+use std::path::Path;
+use std::path::PathBuf;
 
 fn dir(tag: &str) -> PathBuf {
     let d = std::env::temp_dir().join(format!("rcfd-f998-write-new-{tag}-{}", std::process::id()));
