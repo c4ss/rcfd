@@ -191,3 +191,29 @@ this machine; they do not stand in for a G row.
   deleted. Options: (a) yes, as D2; (b) no, F-736 stays partial on L1 to L5. Recommendation: (a). The second run of a7 is
   a re-run of the job `issues` and not a second dispatch; taken on the maintainer's standing instruction of 2026-11-11
   (take the recommendation): it tests the same duplicate check for a fifth of a minute instead of 400 runner minutes.
+
+## Amendment 1 (2026-12-16, after L2 and before L2', L3, M and every G run): the probe branch needs ADR 1102 in its tree
+
+**What L2 showed.** L2 (run once, at P5 = e5983015b) met every limit but one: the probe test's `adrs` were `['0653']` and
+its `primary_adr` 0653, not 1102. Re-run `FAILED`, `flaky: false`, `base_found: true`, the candidates P1 to P5 all
+`direct`, the bisect's `first_failing` P3 (621622bbc) after two probes (P2 pass, P3 fail), `budget_exhausted: false`,
+95 s in all. L2 is recorded as a **miss** of that one limit; its limit is not changed.
+
+**Cause.** `header_adr` of `scripts/adr_test_index.py` gives E0 only "when that ADR exists" in the tree it reads (its
+docstring and its last line, `n in known`). ADR 1102 is not in the tree of 5c543260b, so the header line gave no E0; the
+index then mapped the test by E1 (`f736` in the file name gives F-736, whose roadmap note names ADR 0653). The index
+did what it is written to do; design D2 was wrong to say that E0 needs no ADR file. The runner would give the same, so
+G1's limit "`1102` in `adrs`" would miss for the same set-up cause.
+
+**Correction of the set-up.** The probe branch gets a first commit **P0** `F-736 gate probe 0: ADR 1102 in the tree, for
+the index (ADR 1102)`, which adds `docs/adr/1102-f736-registration-first-github-runs-of-the-daily-gate.md` exactly as it
+is in the registration commit 4ebb0ef51, and nothing else. P1 to P5 follow with the same content and subjects as
+registered, so their SHAs change; the new SHAs are recorded in the addendum. P0 touches only `docs/`, which is neither
+rcfd-core's folder nor a dependency's nor a root manifest, so it is not a candidate: the candidates and the bisect stay
+P1 to P5 and P3. The tree of `crates/` at each Pk is byte-identical to the registered one, so L1, L4 and L5 (already
+run on the registered commits) are not run again; they stand for the corrected branch.
+
+**The corrected runs, each once.** L2' is L2 with its registered command and limits, at the new P5. L3, which has not
+been run, reads L2' 's `attribution.json`. M1 to M3 run as registered, against L2' and L3. G0 to G5 use the new SHAs;
+the push of step 2 of D2 pushes the new P5. L2 stays as recorded above. By the decision rule, an amendment means the
+item cannot be done under this registration.
