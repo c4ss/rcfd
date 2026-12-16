@@ -430,7 +430,7 @@ fn two_blocks(a: &rcfd_mesh::Mesh, b: &rcfd_mesh::Mesh) -> rcfd_mesh::Mesh {
 /// RT with `pressure` on F-1031's file of the generator's blocks through `interface = "stage"`.
 fn rt_named(file: &std::path::Path, pressure: &str) -> String {
     let t = rt(pressure);
-    let rest = &t[t.index("\n[mesh.sliding]").unwrap()..];
+    let rest = &t[t.find("\n[mesh.sliding]").unwrap()..];
     let mesh = format!(
         "[mesh]\nsource = \"file\"\nfile = \"{}\"\n\n[mesh.interfaces.stage]\nrotor_zone = \"rotor\"\nrotor_patch = \"rotor_side\"\nstator_patch = \"stator_side\"\norigin = [0.0, 0.0, 0.0]\naxis = [0.0, 0.0, 1.0]\n",
         file.to_string_lossy().replace('\\', "/")
