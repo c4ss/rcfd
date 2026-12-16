@@ -808,7 +808,7 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
 
 ## Phase 8 - AI assistant and desktop app integration
 
-159 items: 97 done, 21 partly done, 41 not started.
+160 items: 97 done, 21 partly done, 42 not started.
 
 - [x] **F-090** MCP server (external tool interface) with tools: list_cases, create_case, set_setting, get_setting, load_mesh, check_mesh, run, status, get_residuals, get_field_stats, export_vtk, render_image
   - depends on: F-085, F-073
@@ -1475,6 +1475,10 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
   - depends on: none
   - acceptance: Every limit not stated here is registered in the ADR before the run. One dispatched run with build timings states where a shard's build minutes go (dependencies, libraries, compiling and linking the test binaries). Then the median minutes of a shard not spent running tests, over the shards of a full dispatched gate, are at most a registered share of their median at the base, by the option the measurement favours (building once for all shards, a shard building only what it runs, a cache), with every test's name and outcome the same as in a full gate of the base, baseline_hashes unchanged and the scheduled gate's meaning unchanged. Renaming or merging test binaries is not part of this item.
   - note: Lead (2026-12-16): entered from the scoping record ADR 1137 on the maintainer's word of that day ("yes, scope both").
+- [ ] **F-1191** The Linux gate's failures against records taken on Windows
+  - depends on: none
+  - acceptance: Every limit not stated here is registered in the ADR before the run. From one dispatched Linux gate, every failed test is listed with its class (a recorded hash differs, a result differs beyond its tolerance, output bytes differ, a regenerated file differs, other) and the classes add up to the failed set. For each test whose result differs physically (six in ADR 1141) the registration's table states what makes it depend on the platform, shown by a run and not read from the source, and whether the same record moves on Windows under a registered perturbation. Then, by the option the maintainer has named in ADR 1141 and with no existing test edited beyond what that word allows, a dispatched Linux gate fails no test outside a list the maintainer has approved row by row, and the Windows gate's failed set, every Windows record and baseline_hashes are unchanged.
+  - note: Lead (2026-12-16): entered from the scoping record ADR 1141 on the maintainer's word of that day ("yes, scope an item for the Linux gate's bit-record failures"); run 49811006578 failed 122 tests on Linux at a commit that passes them on Windows.
 
 ## Phase 9 - Advanced physics and scale (stretch)
 

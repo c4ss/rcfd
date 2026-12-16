@@ -891,7 +891,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1080](1080-f1156-registration-adr-1072-negative-control-run-again-unamended.md) | F-1156 registration: ADR 1072's negative control run again, unamended, on a path without "tests" | REGISTERED | 2026-12-05 | 2 | F-1156 | done |
 | [1101](1101-f1163-registration-push-main-runs-the-crate-and-dependents-of-a-named-page.md) | F-1163 registration: push_main runs the integration tests of a crate whose src/ names a changed docs page, and of its dependents | REGISTERED | 2026-12-16 | 1 | F-1163 | partial |
 
-## Records with no item in the file name (269)
+## Records with no item in the file name (270)
 
 | ADR | Title | Status word | Date | Addenda | Items whose note cites it |
 |---|---|---|---|---|---|
@@ -1164,3 +1164,4 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0943](0943-speedup-registration-benchmark-set-bit-identity-checks-and-opt-in-limits.md) | speed-up registration: a benchmark set, the bit-identity checks of the default path, and the limits of the opt-ins | REGISTERED | 2026-11-30 | 1 | F-1128, F-1129, F-1130, F-1131, F-1132, F-1133, F-1134 |
 | [1132](1132-running-only-the-tests-a-change-affects-scoping-record.md) | Running only the tests a change affects (scoping record) | RECORDED | 2026-12-16 | 0 | F-1186, F-1187, F-1188 |
 | [1137](1137-the-gates-longest-tests-and-its-build-time-scoping-record.md) | The gate's longest tests and its build time (scoping record) | RECORDED | 2026-12-16 | 0 | F-1189, F-1190 |
+| [1141](1141-the-linux-gates-failures-against-windows-records-scoping-record.md) | The Linux gate's failures against records taken on Windows (scoping record) | RECORDED | 2026-12-16 | 0 | F-1191 |
