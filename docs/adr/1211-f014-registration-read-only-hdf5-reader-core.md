@@ -302,3 +302,17 @@ corrections of the set-up; no limit is changed.
    message with flag bit 7 IV.A.1.a (where that flag is defined; the registered list of sections left it out);
    superblock version 4 II.A; permutation index IV.A.2.b; unallocated contiguous storage IV.A.2.i with the text
    "IV.A.2.f".
+
+## Amendment 2 (2026-12-16), after the local run of L1 and before its correction
+
+L1 was run once on 7ea919707: `cargo test -p rcfd-io --release --test hdf5_core_f014` passed (11 of 11), `cargo test
+-p rcfd-io --release --lib` passed (40 of 40, `hdf5::tests::lookup3_self_test` among them), `cargo fmt -p rcfd-io
+--check` exit 0, and `cargo clippy -p rcfd-io --all-targets -- -D warnings` **exit 101**: one error,
+`clippy::manual_rotate` ("there is no need to manually implement bit rotation") at
+`crates/rcfd-io/tests/hdf5_support/mod.rs:50`, the builder's `rot`. **L1 is missed as registered and stays missed**: by
+the decision rule this part is partial whatever G1 gives.
+
+The gate runs clippy with `-D warnings` before its tests, so without a correction G1 could not run this work's tests.
+The correction, committed after this amendment: the builder's `rot` becomes `x.rotate_left(k)` (the same function,
+lookup3.c line 68). No test, limit or other line changes. Clippy is then run once on the corrected head and reported
+beside the miss; that run is a record of the corrected code, not a replacement of L1.
