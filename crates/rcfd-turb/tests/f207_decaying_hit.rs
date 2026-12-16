@@ -471,8 +471,8 @@ fn long() -> &'static Long {
 }
 
 #[test]
-#[ignore = "heavy record, ADR 1182"]
-fn c1_shell_spectrum_follows_the_published_decay() {
+#[ignore = "known miss, heavy record: C1 largest 0.2395 > 0.20, ADR 1182 addendum 1"]
+fn c1_shell_spectrum_follows_the_published_decay_known_miss() {
     let l = long();
     let mut worst: f64 = 0.0;
     for (i, t) in [(0, 98), (1, 171)] {
@@ -490,8 +490,8 @@ fn c1_shell_spectrum_follows_the_published_decay() {
 }
 
 #[test]
-#[ignore = "heavy record, ADR 1182"]
-fn c2_resolved_energy_follows_the_published_decay() {
+#[ignore = "known miss, heavy record: C2 +0.1493 at tU0/M 98 > 0.13, ADR 1182 addendum 1"]
+fn c2_resolved_energy_follows_the_published_decay_known_miss() {
     let l = long();
     let mut worst: f64 = 0.0;
     for (i, t) in [(0, 98), (1, 171)] {
