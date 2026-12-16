@@ -309,3 +309,12 @@ Corrections, committed after this amendment, before any further run:
 
 After the corrections: clippy and fmt are run once on the corrected head and reported beside the miss, and C4b is run
 once; these are records of the corrected code, not replacements of L1 or C4.
+
+## Amendment 2 (2026-12-16), after the corrected head did not compile
+
+The corrections of Amendment 1 were committed as d61963c40; on it `cargo fmt -p rcfd-io --check` gave exit 0 and
+`cargo clippy -p rcfd-io --all-targets -- -D warnings` exit 101 with one compile error, E0689 at
+`tests/hdf5_dense_f014.rs:90` (removing the cast left `k`'s integer type ambiguous, so `to_le_bytes` could not be
+called); C4b could not be built and did not run (log `S/l1b.log`). Correction, committed after this amendment: the
+closure's argument is typed `|i: i32|`. Nothing else changes; clippy, fmt and C4b are then run once on that head, as
+Amendment 1 says.
