@@ -4,7 +4,7 @@
   "item": "F-983",
   "base": "0f060bf39564766c0ab196215671c1075fe3beb2",
   "status": "partial",
-  "note": "ADR 1150, 2026-12-16, partial: opt-in RandomSolver::with_shells takes Shell4 and Shell3 (the S(32) strip under a flat spectrum meets the one-mode closed form within 1.1e-7 and Euler-Bernoulli within 8.6e-5, the densities meet the harmonic solver within 6.1e-16) and HarmonicResponse::shell_stresses gives the resultants of the real and imaginary parts, equal to shell::stresses (0 difference); the resultant at a time missed 1e-12 on Shell4 (worst 4.1e-12, rounding of the combination), so partial.",
+  "note": "ADR 1150, 2026-12-16, partial: opt-in RandomSolver::with_shells takes Shell4 and Shell3 (the S(32) strip under a flat spectrum meets the one-mode closed form within 1.1e-7 and Euler-Bernoulli within 8.6e-5, the densities meet the harmonic solver within 6.1e-16) and HarmonicResponse::shell_stresses gives the resultants of the real and imaginary parts, equal to shell::stresses (0 difference); the resultant at a time missed 1e-12 on Shell4 (worst 4.1e-12, rounding of the combination; kept as the ignored record h3_shell4_resultant_at_a_time_known_miss), so partial.",
   "gap": "Missing: the H3 row of ADR 1150 (the Shell4 resultant at a time, Re((re + i im) e^{i omega t}), against shell::stresses of the combined displacement) missed 1e-12 with 4.1e-12 (diagnosed: rounding amplified by the cancellation of the thin shell's transverse shear strain; a corrected row under F-983 is ADR 1150 Q3). RandomSolver::new still refuses shells with HarmonicOptions::shells (ADR 1150 Q1), and the random stress of a shell model is refused (Q2).",
   "follow_ups": [
     {

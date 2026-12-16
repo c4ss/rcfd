@@ -351,3 +351,24 @@ merged while one of its tests fails. No limit, row, control or mutation changes.
    `cargo test --release -p rcfd-fem --test sa_shells_random_harmonic_stress_f983` (it fails H1, which stays live). No
    gate run: the change is confined to this work's own new test file.
 4. **The decision is unchanged:** partial (H3 of Shell4 missed).
+
+## Addendum 3: the run of amendment 1 (2026-12-16)
+
+The split is commit f7449d173, after amendment 1 (a8ee858dc). One local run of the test file there (release,
+`-- --nocapture --test-threads 1`, log `run2.log` in the scratch folder): **4 passed, 0 failed, 1 ignored**. The tests
+`b2_models_without_shells_keep_their_bits`, `h1_h2_h3_nc2_harmonic_resultants_of_the_strip`,
+`r1_r2_r4_nc1_one_mode_of_the_strip_under_a_flat_spectrum` and `r3_nc3_densities_against_the_harmonic_solver` are ok, with
+the values of Addendum 1: H1 and H2 0; H3 of Shell3 3.8e-13, 6.5e-13, 5.4e-13 and 4.6e-13. The test
+`h3_shell4_resultant_at_a_time_known_miss` is listed as ignored ("known miss of ADR 1150: H3 of Shell4, 4.09e-12 against
+1e-12").
+
+The committed M2 patch applies to f7449d173 (scratch copy) and is still caught: the test file fails, and H1 of both
+elements misses at 21 relative. `rustfmt --check` of the test file is clean, and clippy (`-p rcfd-fem --all-targets -D warnings`)
+exits 0. No gate run, as amendment 1 says.
+
+The decision is unchanged: **partial**. H3 of Shell4 stays a recorded miss, kept as the ignored record. A corrected row
+with a derived limit remains open question 3 for the maintainer.
+
+For the lead, the note entry replacing that of Addendum 1 (the proposal file has the same):
+
+> Note: ADR 1150, 2026-12-16, partial: opt-in RandomSolver::with_shells takes Shell4 and Shell3 (the S(32) strip under a flat spectrum meets the one-mode closed form within 1.1e-7 and Euler-Bernoulli within 8.6e-5, the densities meet the harmonic solver within 6.1e-16) and HarmonicResponse::shell_stresses gives the resultants of the real and imaginary parts, equal to shell::stresses (0 difference); the resultant at a time missed 1e-12 on Shell4 (worst 4.1e-12, rounding of the combination; kept as the ignored record h3_shell4_resultant_at_a_time_known_miss), so partial.
