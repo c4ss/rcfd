@@ -6,7 +6,7 @@ ADR: 1203
 Rules version: 6
 Model: Claude Opus 5.5
 Issued: 2026-12-16
-Size (lead): partial; 0; 0; 1; 35000
+Size (lead): partial; 0; 0; 1; 25605
 
 The rules are `docs/process/agent-rules.md`, version 6, in the repository; follow them exactly and cite them by that path and version in the
 registration. Worktree: `E:/projects/cfd/rcfd/.claude/worktrees/f129-flamelet-table-file-reader`, on the branch `f129-flamelet-table-file-reader`, which the controller made at the commit that adds this brief; you start in it. Do not touch the main checkout or another worktree. Scratch folder: `E:/projects/cfd/w49i-work/f129-flamelet-table-file-reader-scratch`.

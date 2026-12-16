@@ -6,7 +6,7 @@ ADR: 1202
 Rules version: 6
 Model: Claude Opus 5.5
 Issued: 2026-12-16
-Size (lead): partial; 0; 0; 1; 40000
+Size (lead): partial; 0; 0; 1; 25605
 
 The rules are `docs/process/agent-rules.md`, version 6, in the repository; follow them exactly and cite them by that path and version in the
 registration. Worktree: `E:/projects/cfd/rcfd/.claude/worktrees/f054-one-step-methane-flame-temperature`, on the branch `f054-one-step-methane-flame-temperature`, which the controller made at the finished head of part 1 (`f054-flame-reference-reading`, ADR 1201) with this brief added; you start in it. Do not touch the main checkout or another worktree. Scratch folder: `E:/projects/cfd/w49i-work/f054-one-step-methane-flame-temperature-scratch`.
@@ -24,9 +24,7 @@ You run without a person to ask: an action you are denied is left undone and is 
 - AGENTS.md 1698
 - docs/process/agent-rules.md 13702
 - docs/adr/1200-f054-f129-combustion-scoping-record.md 10205
-- docs/adr/1201-f054-f129-record-published-flame-references.md (part 1's record; its section "For part 2")
-
-Also, as needed: the entry of F-054 in `docs/roadmap.json` (read with a script), ADR 0027 (D1, D2, K2, K5 and the results),
+Also, in full: ADR 1201, part 1's record (`docs/adr/1201-f054-f129-record-published-flame-references.md`), above all its section "For part 2". As needed: the entry of F-054 in `docs/roadmap.json` (read with a script), ADR 0027 (D1, D2, K2, K5 and the results),
 `crates/rcfd-reactor/src/mech.rs` (the CHEMKIN reader), `reactors.rs` (`run_batch`, `BatchKind`, `Energy`), `equil.rs`,
 `crates/rcfd-reactor/tests/combustion.rs` (how a test loads `validation-data/data/gri-mech-30`), `docs/process/tolerances.md`
 if it exists (the tolerance table of rule 15), `.github/workflows/gate.yml`.

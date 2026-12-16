@@ -6,7 +6,7 @@ ADR: 1201
 Rules version: 6
 Model: Claude Opus 5.5
 Issued: 2026-12-16
-Size (lead): record; 0; 0; 2; 60000
+Size (lead): record; 0; 0; 2; 25605
 
 The rules are `docs/process/agent-rules.md`, version 6, in the repository; follow them exactly and cite them by that path and version in the
 record. Worktree: `E:/projects/cfd/rcfd/.claude/worktrees/f054-flame-reference-reading`, on the branch `f054-flame-reference-reading`, which the controller made at the commit that adds this brief; you start in it. Do not touch the main checkout or another worktree. Scratch folder: `E:/projects/cfd/w49i-work/f054-flame-reference-reading-scratch`.
