@@ -64,7 +64,7 @@ class Filter(unittest.TestCase):
     def test_a_row_that_names_no_test_ends_the_run(self):  # A3
         for scheduled in (False, True):
             with self.assertRaises(SystemExit) as e:
-                gate_test.schedule_filter(KEYS, set(), dict(ROWS, **{("mms", "gone"): "rcfd-fv"}), scheduled)
+                gate_test.schedule_filter(KEYS, set(), {**ROWS, ("mms", "gone"): "rcfd-fv"}, scheduled)
             self.assertIn("mms::gone names no test of this run", str(e.exception))
             with self.assertRaises(SystemExit) as e:
                 gate_test.schedule_filter(KEYS, {("mms", "ig")}, {("mms", "ig"): "rcfd-fv"}, scheduled)
@@ -94,7 +94,8 @@ class Filter(unittest.TestCase):
 
 class Workflow(unittest.TestCase):
     def test_the_weekly_workflow(self):  # W1
-        text = open(os.path.join(ROOT, gate_test.WEEKLY), encoding="utf-8").read()
+        with open(os.path.join(ROOT, gate_test.WEEKLY), encoding="utf-8") as f:
+            text = f.read()
         cron = [ln.split('"')[1] for ln in text.splitlines() if ln.strip().startswith("- cron:")]
         self.assertEqual(len(cron), 1)
         self.assertNotEqual(cron[0].split()[4], "*", "the day-of-week field makes it weekly")
