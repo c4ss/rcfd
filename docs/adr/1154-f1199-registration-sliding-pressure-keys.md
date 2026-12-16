@@ -349,3 +349,11 @@ The golden files are committed alone at ec8b3c9fe. Each check ran once.
 
 Not run: `tests/unit/capabilities.spec.ts` (Playwright; not registered), and no hosted gate (the lead's instruction). The
 decision of addendum 2 (partial by the rule, Q2) and the proposal file are unchanged.
+
+## Answers of the maintainer (2026-12-16)
+
+Q2 (status). The lead reported to the maintainer that by the registered rule F-1199 is partial (E1 missed as first
+registered, corrected under amendment 2 as E1c), that this work recommended done because nothing in the acceptance is
+lacking, and that moving the status past the rule is the maintainer's to make. The maintainer's answer, verbatim:
+"F-1199 as done". The proposal file is changed to done accordingly. Nothing else changes: the E1 known-miss record
+`e_refusals_are_located_known_miss` stays as it is, and the decision by the rule recorded in addendum 2 stands as written.
