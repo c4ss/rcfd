@@ -267,3 +267,32 @@ escaped bars, all outside any code span.
 Decision rule of this registration: F-1198 is done if T6 passes, T6M is caught, T6S holds, and addendum 1's results
 stand. Otherwise it stays partial. The first MU2 miss is not rewritten. The proposal file is changed by an addendum
 commit to say what was decided.
+
+## Addendum 2: results of registration 2 (2026-12-16)
+
+Commits: 1592d2d2e registration 2, alone; 5dc3a1b90 test T6 (only `scripts/test_process_report_f1198.py`; no code
+change); then this addendum with the proposal file, which changes only `docs/`.
+
+Correction to registration 2's text (it is append-only): the search found 37 lines in 13 ADRs, not 15. The other
+numbers stand (20 lines in a table with a "limit" column, none in a registration under the rules or in a table with a
+"kind" column).
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| T6 | those cells, exactly | header (id, check, limit, control); one row of 4 cells: "P4", "G4: mass balance", the limit cell as written with its six backslashes, "" (the row was checked verbatim against lines 118 and 126 of ADR 0176) | met |
+| T6M | T6 fails | MU2 (the same edit as in addendum 1) applied to a copy of `scripts/` in S, run once: exit 1, T6 failed, the only failure | met |
+| T6S | all ok; only generated; exit 0 | `unittest discover`: 409 tests, OK (5 skipped); `process_report.py --check`: 1 failure, `docs/adr/index.md` not current (generated, rule 9); `roadmap_proposals.py check --start 1199`: exit 0 ("todo -> done") | met |
+
+MU2 stays recorded in addendum 1 as missed in its first run. Its run against T6 is the one above.
+
+Decision by registration 2's rule: **done**. T6 passed, T6M was caught, T6S held, and the results of addendum 1 stand.
+Question 2 of addendum 1 is answered by the lead (2026-12-16, option (a), carried out here). Question 1: the lead
+removes the five exception lines on main after the merge.
+
+## For the lead: roadmap entries (replacing those of addendum 1)
+
+> Status: done.
+
+> Note entry: ADR 1145, 2026-12-16, done: scripts/process_report.py reads a `|` in a code span (escaped or not) or escaped outside one as part of its cell, the kinds UD, CV, SV as abbreviations, and later `| Id | Kind |` tables also for a table with a kind column, the later winning; the 45 failing rows of the seven waiting branches fall to 0, no new failure, main's check output byte-identical, real rows without a kind still fail; mutation MU2, missed first, is caught by test T6 of registration 2 (rule 13).
+
+The same entries are in `docs/roadmap/proposals/1145-F-1198.json` (no gap, no follow-up).

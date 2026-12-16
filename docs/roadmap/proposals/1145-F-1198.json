@@ -3,8 +3,7 @@
   "adr": "1145",
   "item": "F-1198",
   "base": "673dc8b5c4ea52f594d6632777709e59f014b186",
-  "status": "partial",
-  "note": "ADR 1145, 2026-12-16, partial: scripts/process_report.py reads a `|` inside a code span (escaped or not) as part of its cell, the kinds UD, CV, SV as abbreviations, and kinds given by later `| Id | Kind |` tables also for a table with a kind column, the later winning; the 45 failing rows of the seven waiting branches fall to 0 with no new failure, main's check output is byte-identical, real rows without a kind still fail; partial because mutation MU2 (an escaped bar outside a code span) is caught by no test.",
-  "gap": "Missing: a test that catches mutation MU2 of ADR 1145: an escaped `\\|` outside a code span read as a cell border. The reading is in the code; no registered test row has an escaped bar outside a code span, so a fault there would pass the tests.",
+  "status": "done",
+  "note": "ADR 1145, 2026-12-16, done: scripts/process_report.py reads a `|` in a code span (escaped or not) or escaped outside one as part of its cell, the kinds UD, CV, SV as abbreviations, and later `| Id | Kind |` tables also for a table with a kind column, the later winning; the 45 failing rows of the seven waiting branches fall to 0, no new failure, main's check output byte-identical, real rows without a kind still fail; mutation MU2, missed first, is caught by test T6 of registration 2 (rule 13).",
   "follow_ups": []
 }
