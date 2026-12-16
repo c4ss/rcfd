@@ -1,0 +1,11 @@
+# F-1051 (ADR 1120): the flow mesh of the box, 7 x 3 x 3 cells; its wall patch ymax is the plane y = 0.1.
+title = "flow box"
+
+[mesh]
+generator = "box_3d"
+nx = 7
+ny = 3
+nz = 3
+lx = 1.0
+ly = 0.1
+lz = 0.1

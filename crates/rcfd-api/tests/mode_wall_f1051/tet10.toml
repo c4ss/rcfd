@@ -1,0 +1,22 @@
+# F-1051 (ADR 1120): box, Tet10, modal
+title = "box, Tet10, modal"
+
+[mesh]
+source = "generator"
+generator = "box"
+element = "tet10"
+lengths = [1.0, 0.1, 0.1]
+divisions = [10, 2, 2]
+
+[materials.steel]
+youngs_modulus = 2.0e11
+poisson_ratio = 0.3
+density = 7850.0
+
+[constraints.root]
+set = "xmin"
+components = ["x", "y", "z"]
+
+[analysis]
+type = "modal"
+modes = 2
