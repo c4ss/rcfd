@@ -313,3 +313,58 @@ this part (a: M1; b: F1; c: F4; d: F5; e: D7, S6).
 > Status: done.
 
 > Note: ADR 1140, 2026-12-16, done: a build-only run (28.0 min: dependencies 3.4, libraries 19.8, test binaries 4.8 of which link 0.6) picked building once; the gate's `decide` now builds the test binaries once for a sharded Windows run and the shards download them (2.5 GB, about 2 min), so in a full dispatched gate a shard's median non-test minutes fell from 32.6 to 6.2, with the same 8 769 tests and outcomes as the base and baseline_hashes unchanged.
+
+## Amendment 1: the merge with batch 4 and F-858 (2026-12-16), written before the merge and its checks
+
+The lead asked this work to merge 58195c682 (batch 4: the selected gate of ADR 1134, `--order-dir` of ADR 1156, the
+schedule-only tier of ADR 1138) and then c678ab41a (F-858, ADR 1161) into this branch. A trial merge, reset without a
+commit, showed that two existing tests of `scripts/test_gate_selection_f1186.py` fail with this work's `decide`:
+`Render.test_d2_decide_is_unchanged_without_inputs_and_skips_a_selected_artifact` (`render_decide` runs `s["run"]` of
+every step of `decide`, and the build needs `uses:` steps there; its stubs replace `python`, which step `d` now calls)
+and `Render.test_d1b_the_full_plan_per_shard_is_unchanged` (the tests step gains the environment line `BUILT`, and F-858
+changes three lines of the plan). The work stopped and reported the lines.
+
+**The question and the answer.** The lead asked the maintainer: "May the F-1190 and F-858 agents edit
+`scripts/test_gate_selection_f1186.py`, limited to the three lines F-1190 listed and the plan comparison for F-858's
+workflow change?", option (a) recommended. The maintainer answered (2026-12-16): "go with your reccommendations". So
+option (a); these edits, and no other in that file:
+
+1. `render_decide`, before the line `        outs[s.get("id")] = bash_step(s["run"], env, DECIDE_STUBS, tmp, ws)[3]`:
+   old: nothing; new: `        if "run" not in s:` / `            continue` (a `uses:` step has no shell to render).
+2. `ctx_for`, after `        "needs.decide.outputs.order_run": "777",`: old: nothing; new:
+   `        "needs.decide.outputs.built": "",` (a full run rendered without the build: `BUILT` expands empty and is dropped).
+3. `DECIDE_STUBS`, after `python3() { command python "$@"; }`: old: nothing; new: `python() { command python "$@"; }`
+   (step `d` and `sel` call `python`, the name setup-python gives on Windows, where `decide` now runs).
+4. `test_d1b_the_full_plan_per_shard_is_unchanged`: old: `self.gate(self.base, ctx)`; new: `self.gate(expected, ctx)`,
+   where `expected` is the base workflow (BASE stays `3fd054ea0`) with exactly F-858's three lines applied, each found
+   once: `--test edit_lock_f755 > gate-out/test_hooks.log` becomes `--test edit_lock_f755 --test edit_lock_f855 >
+   gate-out/test_hooks.log`; after `python scripts/process_report.py --check --history > gate-out/process_report.txt 2>&1
+   || true` comes the line `python scripts/gate_keep_edit_lock.py --tsv gate-out/times.tsv gate-out/times_hooks.tsv --out
+   gate-out || true`; `--feature-binary edit_lock_f755=test-hooks` becomes `--feature-binary edit_lock_f755=test-hooks
+   --feature-binary edit_lock_f855=test-hooks`. The lead named F-858's "two workflow lines"; c678ab41a changes three
+   (the third is the attribution's), and all three are named here.
+
+**What `d1b` and `d2` still pin after the edits.** `d1b`: the plan (label, `if:`, non-empty environment, `with:`, the
+stubbed commands, exit code and summary) of every step of every shard of a full run (schedule with 4 shards, dispatch
+with 1 and with 4) equals that of the base workflow with only F-858's three lines; so the tests step of a full run is
+unchanged when `built` is empty, and any other change to a step of `gate` fails it. `d2`: the outputs `run`,
+`last_green`, `n`, `shards`, `order_run` of `decide` without inputs equal the base's, the selection outputs are empty,
+and a selected artifact is passed over in the choice of the order run.
+
+**The three interactions, decided, each with a new test in `scripts/test_gate_build_f1190.py`:**
+
+| Id | Interaction | Decision | Honoured on downloaded binaries | Test, limit |
+| --- | --- | --- | --- | --- |
+| I1 | binaries + selection (`--only-file`) | a selected run builds its own targets: `decide` does not build when `steps.sel.outputs.mode` is not empty, and gate_test with both options prints `--binaries not used: --only-file builds its selection` and builds the selection | yes: the selection is run exactly, by its own build | `Interact.test_i1_a_selected_run_builds_its_selection`: the build's argv ends with the selection's target filters, the line is printed, `selected 1 of 1`; in gate.yml each of `decide`'s three build-side `if:`s holds `steps.sel.outputs.mode == ''`. Passes |
+| I2 | binaries + `--order-dir` | unchanged code: the order and the split read the order run's times as before; a shard on downloaded binaries logs no `build finished` line, so an order run made under build-once gives `not scaled` | partly: the order and the split hold (every test in exactly one shard, one digest); F-1201's per-machine scaling is off once the order run used build-once | `Interact.test_i2_order_dir_splits_downloaded_binaries_without_scaling`: shards 1/2 and 2/2 with `--binaries` and an order folder whose logs have the build-skipped line run disjoint sets whose union is every test, print the same split digest and `not scaled`; the same folders with `build finished` lines print `scaled`. Passes |
+| I3 | binaries + schedule-only | unchanged code: the list filters after the listing, whatever made the binaries | yes | `Interact.test_i3_schedule_only_leaves_out_a_listed_test_of_downloaded_binaries`: with `--binaries` and a list of one row the row's test is not run, the other three are, and the line `schedule-only ...: 1 rows, 1 tests left out` is printed. Passes |
+
+The loss of I2 is recorded as a miss of no registered check (F-1201's tests are not changed) and is proposed as a
+follow-up item in the addendum of this amendment.
+
+**Checks of the merge** (at the head after the merge and the edits): `python -m unittest discover -s scripts -p
+"test_*.py"` all pass; every committed `scripts/*.mutation.patch` applies (`git apply --check`) and its `# expect-fail:`
+command fails with it applied (on a scratch copy), this work's included. Negative control, on a scratch copy: a
+deliberate extra argument in the tests step (`--heartbeat 300 --x "${bins[@]}"`) fails `d1b`. Mutations on a scratch
+copy: MU6, gate_test loads `--binaries` beside `--only-file` (caught by I1); MU7, `decide`'s build `if:` without
+`steps.sel.outputs.mode == ''` (caught by I1). No hosted gate is run for this amendment (the lead's instruction).
