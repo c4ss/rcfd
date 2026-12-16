@@ -344,3 +344,27 @@ The decision of addendum 1 (partial) stands; this amendment changes no limit of 
 3. `Ic0`'s owner-run sweeps stay on the default path (bit-identical, no measured gain). Options: (a) keep them; (b) give
    `Ic0` back its face loops of 2b3dff120 and keep `OwnerRuns` for `FusedLdu` only. Recommendation: (b), for the reason
    of question 2: a change of the default path with no measured gain should not stay on it.
+
+## Addendum 2: results of amendment 1 (2026-12-16)
+
+The code of amendment 1 is fb7fab374 (`crates/rcfd-fv/src/fvmatrix.rs` checked out from 2b3dff120); the amendment itself
+is 8ba63f17a, committed before it. Each check run once, `CARGO_BUILD_JOBS=2`.
+
+| Id | Measured | Limit | Met |
+|---|---|---|---|
+| A1 | `git diff 2b3dff120 -- crates/rcfd-fv/src/fvmatrix.rs`: 0 bytes | empty | yes |
+| A2 | K5: 4 passed; K6 (`matrix::tests::`): 7 passed, the three tests of K6 among them | pass | yes |
+| A3 | `baseline_hashes`: 3 passed, 1 ignored (the existing ignore) | pass | yes |
+| A4 | fmt check passes; clippy `-D warnings` passes | pass | yes |
+
+Public signatures changed: none. Public item added: `rcfd_linalg::FusedLdu`, which no caller outside its tests uses now.
+Shared solver files changed against 2b3dff120: none (`fvmatrix.rs` is as at 2b3dff120; `Ic0` in `precond.rs` keeps the
+owner-run sweeps, bit-identical, open question 3). The decision stays **partial** (K3 missed).
+
+### For the lead: roadmap entries (replace those of addendum 1)
+
+> Status: partial.
+
+> Note: ADR 1099, 2026-12-16, partial: owner-run IC0 and LDU kernels with 32-bit indices, bit-identical (34 of 34 digests, baseline_hashes, kernel bits on five matrices, four mutations caught), but C2's 1-thread CPU 1.053 of the head of ADR 0943 against 0.9; by amendment 1 the FvMatrix solves use the LDU product of before again, FusedLdu kept unused.
+
+> Gap: C2's 1-thread CPU time at most 0.9 of 007abb47 is missed: ADR 1099 measured 1.053 (one run, loaded machine) and its LDU kernel was taken off the default path. Next: a profile of C2 at 007abb47 and at the head on a quiet machine, registered under F-1132 (rule 13), before any further kernel change; Ic0's owner-run sweeps stay on the default path pending question 3.
