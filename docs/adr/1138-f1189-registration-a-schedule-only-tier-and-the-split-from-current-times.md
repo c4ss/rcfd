@@ -189,3 +189,14 @@ the table of the 30 longest tests is the other agent's part.
 The normalisation of recorded times by machine speed (the question above). The weekly run of real rows: rows are the
 maintainer's and the other agent's. The attribution step of the weekly workflow on a failure (H1's tests pass, so it
 does not run). The linux runner. Any change to `gate.yml`.
+
+## Amendment 1 (2026-12-16): A3's set-up
+
+Written after the first run of the new tests at 128d393a4 and before any further run. In that run A3
+(`test_a_row_that_names_no_test_ends_the_run`) ended in an error of the test's own set-up, not of `gate_test.py`:
+`dict(ROWS, **{("mms", "gone"): "rcfd-fv"})` raises `TypeError: keywords must be strings`, before `schedule_filter` is
+called. This is recorded as A3's result of the registered run: **not met (set-up defect)**. The corrected test, A3',
+builds the same table as `{**ROWS, ("mms", "gone"): "rcfd-fv"}`; its name, its cases and its limit are A3's. A3' is run
+once, on the commit after this one. In the same commit `test_the_weekly_workflow` closes its file (`with open`), which
+removes a ResourceWarning and changes none of its assertions. The other 11 new tests passed in the first run and are not
+counted again. By the decision rule, an amendment leaves this part partial.
