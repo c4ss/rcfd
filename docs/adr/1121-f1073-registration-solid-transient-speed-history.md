@@ -369,3 +369,61 @@ in S0 of f973, A1 of f1028 and S1 of f1142 are then re-recorded by the lead.
 
 Questions 1 and 2 of the registration stand as written there, with their recommendations: 1 (a), add the schema entry
 above and re-record the three digests; 2 (b), the d'Alembert sign of the angular-acceleration load, by a new registration.
+
+## Registration 2 (F-1073, question 2 (b)): the d'Alembert sign of the angular-acceleration load
+
+Status: **REGISTERED 2026-12-16, written before any code of this change and before any run of its checks** (rule 13:
+it remedies a part of F-1073 and adds no acceptance clause). The lead's answer of 2026-12-16 to question 2 takes option
+(b), the d'Alembert sign, on the maintainer's standing instruction of 2026-11-26. Written by Claude Opus 5.5
+(`claude-opus-5-5`); rules `docs/process/agent-rules.md`, version 6; base of this registration 2811b6b4c.
+
+Size (agent): partial; 0; 0; 1; 20000
+
+**What the code at 2811b6b4c does.** `angular_acceleration_load_vector` assembles `int N_a rho a x (x - p) dV` and
+`speed_history_loads` scales it by `+alpha(t_n)`: the load is `+rho alpha a x (x - p)`, ADR 0941 D6's sign. B1 compared
+the support moment with `-rho alpha (A int r (r - r0) dr + L I_z)`, the same sign seen from the supports, so B1 did not fix
+the sign independently.
+
+**Derivation of the sign.** In the frame that turns with the hub, angular velocity `omega(t) a` about the axis through
+`p`, the acceleration of a material point at `x` (with `r = x - p`, its displacement `u` and relative velocity `v`) in the
+inertial frame is `a_rel + alpha x r + omega x (omega x r) + 2 omega x v`, `alpha = alpha(t) a`, `omega = omega(t) a`.
+Newton's law per unit volume, `rho (a_rel + alpha x r + omega x (omega x r) + 2 omega x v) = div sigma + b`, gives, with
+the frame terms moved to the right as d'Alembert forces: `rho a_rel = div sigma + b - rho alpha x r - rho omega x (omega x
+r) - 2 rho omega x v`. So the Euler force per unit volume is `-rho alpha x r = -rho alpha a x (x - p)`; the centrifugal
+force `-rho omega x (omega x r) = rho omega^2 r_perp` (the sign the code has) and the Coriolis term `2 rho omega a x v` on
+the left (the sign of `C`, ADR 0411, that the code has). Only the Euler term's sign changes. **This departs from ADR 0941
+D6**, which writes the load as `+rho alpha(t) a x (x - p)`; ADR 0941 is not edited, and the maintainer is asked to read D6
+with this sign.
+
+**Change.** `angular_acceleration_load_vector` (loads.rs) returns `-int N_a rho a x (x - p) dV`, the Euler force per unit
+angular acceleration, documented so; nothing else changes.
+
+**Checks of registration 2.**
+
+| id | check | limit | source of the limit | estimate | margin | kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| H1 | rod of ADR 1121 under omega = 100 t, 100 steps: the mean of u_y over the four nodes of the tip plane (x = 1.5) is negative: the tip lags the hub (`h1_tip_lags_the_hub`) | mean u_y < 0 | the derivation above (a cantilever loaded along -y everywhere deflects to -y); the lead's answer of 2026-12-16 | negative | 1 | code verification |
+| B1' | the runs of B1: abs(M_z / (+rho alpha (A int r (r - r0) dr + L I_z)) - 1), M_z as in B1 (`b1b_root_moment_with_the_dalembert_sign`) | 1e-6 | tolerances row "agreement with a closed form", exact for the discrete problem | 1e-12 | 1e6 | code verification |
+
+H1 reads the solver's displacement only, not the load routine's output: the sign of the response is fixed by the physics
+of a rod dragged by its hub. The mean over the tip plane removes the centrifugal `u_y`, which is odd in `y`.
+
+**Rows that depended on the sign.** B1 alone (A1, C1 and D1 have no tangential load in the measures they take, G2 compares
+two routes through the same routine, U1 and U2 have no speed history). B1's result in the run 49818129258 stays recorded
+(addendum 1: `M_z = -4585.708333 N m`, 8.1e-13 from D6's sign); the test `b1_root_moment_under_constant_alpha` stays as an
+ignored record (rule 2), its expectation unchanged, and B1' is the new test.
+
+**Mutation.** MU6: the load routine returns `+rho a x (x - p)` again (D6's sign); expected caught by H1 and B1'.
+
+**Registered run.** One full gate on the final head: `git push origin HEAD:refs/heads/gate/f1073-solid-speed-history`,
+`gh workflow run gate.yml --ref gate/f1073-solid-speed-history -f os=windows-latest -f shards=4`, the branch deleted after
+the run is read. Expected failed set, stated before the run: the base's four
+(`feature_registry_f1112::z3c_solid_files_accepted_and_no_violation`,
+`feature_registry_f1113::z3c_solid_files_accepted_and_no_violation`, `view::pictures::tests::u2_f1006_a_mesh_picture_is_drawn`,
+`sa_beam_opt_ins_default_f672_bits::b_m_the_record_of_main`), and the race control
+`write_new_f998::n3_negative_control_a_shared_plain_write_is_read_partially` may appear. The run is met when every test of
+this work (the eight of addendum 1 less `b1_root_moment_under_constant_alpha`, now ignored, plus H1 and B1') is ok and no
+other test fails.
+
+**Decision rule.** Registration 2 is done if H1 and B1' hold in the registered run and MU6 is caught; F-1073 stays
+partial while the schema entry (question 1) waits for the maintainer.
