@@ -223,3 +223,19 @@ on sliding meshes (ADR 0931). The Studio's unit tests (`npm test`): no Studio fi
    F-1030's refusals and pre-flight. (a) Keep the second read (recommended: no edit of F-1030's file, cost one read at the
    start of a run); (b) give `mesh_interfaces` a split-and-check entry point that the sliding path calls on the paired
    mesh, with F-1031's question 2 (the copy of `block`). Not taken here (another item's file, rule 6).
+
+## Record 1 (2026-12-16): the base values of B1 and B2
+
+Measured as registered, before any code of F-1092 was committed: B1 and B2 of `sliding_sector_named_interface_f1092.rs`
+(with placeholder values) run once on a `git archive` copy of 7a13e561c (the registration's commit, the base code) in the
+scratch folder, `cargo test -p rcfd-api --release --test sliding_sector_named_interface_f1092 -- --test-threads=1
+--nocapture b1_ b2_` (log `base_record.log` of the scratch folder; both tests failed against their placeholders, as
+expected). The test file of the code commit holds exactly these values.
+
+| Case | Fingerprint after 10 steps | Case hash | Steps, no failure |
+|---|---|---|---|
+| NF(rotating) at 1.0 rad/s | 4899766241541285989 | 11573216083354297126 | 10, true |
+| NF(rotating) at -1.0 rad/s | 7128764345861878919 | 7672373243708272639 | 10, true |
+
+The refusal of B2, as the test prints it (Rust string syntax):
+`"line 10: mesh.sliding.coincidences: [mesh.sliding.coincidences] is for annulus_3d_sector_cylindrical_interface only: the full annulus of annulus_3d_cylindrical_interface is coupled at node coincidences always (F-710, ADR 0638); remove the table"`
