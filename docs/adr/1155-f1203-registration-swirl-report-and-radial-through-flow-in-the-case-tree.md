@@ -259,3 +259,95 @@ The mutations: MF1 and MF3 are caught by the new active test (R1, R2, W1), and t
 `# expect-fail: cargo test -p rcfd-api --release --target-dir target/mutation --test sliding_swirl_report_f1203 sw_swirl_through_the_tree_equals_the_library`.
 MF2 and MF4 are caught by the corrected Z0/E1 test. The decision is partial by the registered rule (W2 missed, an
 amendment exists).
+
+## Addendum 1: results (2026-12-16)
+
+Order of work (`git log --reverse --stat 4ef80ad17..HEAD`): the registration alone (d9555d06c); the code and the tests
+(ef7aba40d); the registered local run of the new file (once, release, 12.6 s: W2 missed, E1 set-up defect); amendment 1
+alone (ef438db0e); the known-miss records and the corrected tests (eec696a8e); the corrected run (once, 12.8 s); DG; the
+mutations; the committed mutation MF1 (73f4e8290); the proposal (87d536bb0); the registered gate run on 87d536bb0.
+
+### Checks
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| R1 | `<= 1e-12` each | `0`, `0` (tree `1.638088e-3` both, library the same) | met |
+| R2 | `<= 1e-12` each | velocity `0`, flux `0` | met |
+| W1 | `<= 1e-2` each | `1.6381e-3`, `1.6381e-3` | met |
+| W2 | `>= 1e-1` each | `5.7896e-2`, `5.7896e-2` | **missed** (known-miss record `sw_known_miss_the_dropped_rotor_mesh_flux_below_its_threshold`) |
+| R3 | `<= 1e-12` each | `0`, `0` | met |
+| Z0 | `<= 1e-12` each | rotor `1.51e-16`, every cell `1.13e-16` | met |
+| M1 | `<= 1e-10` | `9.72e-15` | met |
+| M2 | `<= 1e-9`, `<= 1e-12` | continuity `5.22e-13`, GCL `1.35e-14` | met |
+| X0 | `>= 1` pitch, `<= 70 deg` | 9.55 pitches, `49.19 deg` | met |
+| E1 | each refused at its path | registered run: the sector case not matched (set-up defect, amendment 1); corrected run: all three at their paths | missed as registered, met corrected |
+| K1 | as stated | the keys read; without the tables neither key in the JSON or `to_toml` | met |
+| D3 | equal | equal bit for bit after 10 steps | met |
+| I1 | as stated | 15 schema leaves, 14 inventory rows; only `case:reports.*.swirl.zone` and the enum value `swirl_max` absent | met |
+| D1 | ok | `baseline_hashes`: 3 ok, `rotating_channel_matches_pre_adr0005_hash` ignored by its attribute at B | met |
+| D2 | ok | `h1_case_files_are_unchanged_against_the_base_record ... ok` | met |
+| D4 | exactly those files | `git diff --name-status 4ef80ad17..HEAD`: the five registered files modified, the rest added | met |
+| G1 | new tests ok; failed tests within the base's | the new file: four tests ok, the two records ignored; one failed test, `ls_cli_sv301_comes_from_the_settled_step` (`rcfd-cli/w49j_warnings`), not failed in base 49646095945 | see below |
+
+**G1.** Run 49893952911 on 87d536bb0 (4 shards): shards 2, 3, 4 passed; shard 1 failed in `tests` with the one test above
+(`rcfd check` of `example-projects/wind-tunnel/cases/cylinder-re100.toml` gave exit 1). By the rule it is this work's miss
+until shown otherwise. The evidence that it is not: the run's own failure attribution re-ran it in the same job and it
+passed ("re-run ok (flaky)", `attribution.md` of the shard), and the case it checks has no `[mesh.sliding]` and no
+`swirl_max` report, the only paths the change reaches. Every test of the sliding tree (`sliding_case_f303`), ADR 1123's
+`sliding_flux_check_f250` and `case_schema_page` passed. I read G1 as met on that evidence; by the letter of the rule it is
+a failure outside the base's (question 3). The branch `gate/f1203-swirl-check-in-case-tree` was deleted from origin after
+the run was read.
+
+Printed, no limit: TS's start against `U_in (r_i / r) x_hat` `3.3e-16`; SL's radial error `4.335e-2` (ADR 1123 `6.186e-3`);
+the stator swirl `1.019e-3` (TS) and `2.664e-2` (SN); SN's radial error `5.790e-2`.
+
+### Diagnosis of W2
+
+DG1 (ADR 1123's SW and SWN with the tree solver's settings; they differ from PS6 in `alpha_u` 0.9, `amg_pressure` true and
+the momentum `tol_abs` 1e-14) gives `6.1754e-4` and `2.1847e-1`, DG2 (PS6) the same: the settings are not the cause. DG3
+(PS6 with `frontAndBack` given a symmetry condition) gives the same numbers again; that the condition on an empty patch acts
+at all was not checked, so the plane condition is excluded only as far as DG3 goes. Left: the blocks
+(`annulus_3d` against `cylinder_ogrid`) and the planes of a one-cell slab. MF3 (zero swept volumes) gives TS exactly SN's
+`5.7896e-2`, so SN drops what the swept volumes give; the swirl that the dropped flux makes is smaller on this pair, and
+the correct run's radial error is seven times larger. Not diagnosed further here (rule 13: a follow-up under F-1203).
+
+### Mutations
+
+| Id | Caught by |
+| --- | --- |
+| MF1 inlet not set again | `sw_swirl_through_the_tree_equals_the_library`: R1 `2.15e2`, R2 velocity `3.71e-1`, W1 `3.53e-1` |
+| MF2 zone ignored | `z0_e1_k1_..._corrected`: Z0 rotor `3.40e-1` |
+| MF3 swept volumes zero | `sw_swirl_through_the_tree_equals_the_library`: W1 `5.79e-2` |
+| MF4 zone check left out | `z0_e1_k1_..._corrected`: E1 "no error" |
+
+Each applied with `git apply`, its test run once (exit 101), reverted; `git status --short` empty after each. MF1 is
+committed as `crates/rcfd-api/tests/sliding_swirl_report_f1203.mutation.patch`.
+
+### Local checks
+
+`cargo check -p rcfd-api`: clean. `cargo fmt -p rcfd-api --check` fails on Windows with "The filename or extension is too
+long (os error 206)" (the crate's file list); `rustfmt --edition 2021 --check` on every changed file: clean. `cargo clippy
+-p rcfd-api --all-targets -- -D warnings`: exit 0. `python scripts/roadmap_proposals.py check --start 1204
+docs/roadmap/proposals/1155-F-1203.json`: "todo -> partial; gap set". `python scripts/process_report.py --check`: one
+failure, the generated `docs/adr/index.md` not current (left to the lead, rule 9). Not run locally: any existing test.
+
+Size (actual): partial; 1; 0; 3; 230000.
+
+### Decision
+
+**Partial** by the registered rule: W2 missed and amendment 1 exists. c1, c2, c3, c4 and c6 are met; c5 is not.
+
+### Open questions for the maintainer
+
+- Q1 and Q2 as registered.
+- **Q3. G1's one failure outside the base.** `ls_cli_sv301_comes_from_the_settled_step` failed once and passed on the
+  attribution's re-run. Options: (a) take it as flaky, G1 met; (b) count it as a miss of G1. Recommendation (a); the
+  decision is partial either way.
+
+### For the lead: roadmap entries
+
+> Status: partial (W2 missed: the dropped rotor mesh flux gives 5.79e-2 U_in against the limit 1e-1 on the tree's pair).
+
+> ADR 1155, 2026-12-16, partial: the report swirl_max over a named cell zone ([reports.<n>.swirl] zone) and the radial inlet [mesh.sliding.radial_inlet] on the rotor's inner wall run ADR 1123's radial through-flow through the tree equal to the library loop bit for bit (swirl 1.64e-3 U_in, limit 1e-2), but with the rotor mesh flux dropped the swirl is 5.79e-2 U_in against the limit 1e-1 (known miss; ADR 1123 measured 2.19e-1 on its cylinder_ogrid pair); four of four mutations caught.
+
+> Gap: W2 missed: with the rotor mesh flux dropped the tree's radial through-flow (annulus_3d pair) has the swirl 5.79e-2 U_in against the limit 1e-1, and its correct run 1.64e-3 against ADR 1123's 6.2e-4 on cylinder_ogrid; the solver settings and the plane condition are excluded (ADR 1155 DG1 to DG3), the blocks are not. Studio's report list and the capability inventory (ADR 1155 Q1) remain.
