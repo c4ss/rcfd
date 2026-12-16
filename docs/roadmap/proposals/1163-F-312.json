@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1163",
+  "item": "F-312",
+  "base": "4e585de40eaba3e31b20f25f1bf06b3cb3b26c82",
+  "status": "partial",
+  "note": "ADR 1163, 2026-12-16, partial: the table [mesh.overset] runs a moving cylinder O-grid component on a box_2d background from a case file (rcfd run equals the in-process run, relative difference 0), rcfd schema and list_features list it, and the tree's 20 steps equal the library loop bit for bit (0 differing values in u, p, phi, points, delta); E1 met only after amendment 1, a set-up defect.",
+  "gap": "Missing after ADR 1163: the refusal check E1 was met only after amendment 1 (the refusals come at Case::parse_toml, not at Simulation::new), so the registered rule gives partial; the Studio inventory's nine rows case:mesh.overset.* wait for the maintainer's word (ADR 1163 Q1). The case keys take one cylinder O-grid component on a box_2d background, laminar piso with euler, no restart."
+}

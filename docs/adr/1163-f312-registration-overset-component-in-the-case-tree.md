@@ -268,3 +268,65 @@ unchanged, with the reason `"ADR 1163 amendment 1: defective set-up record, refu
 it prints for each variant which step refused it. E2 as registered, in the same test. Limits of E1 and E2 as in the
 table: seven of seven at their paths, `supports_restart()` false. The corrected test is run once. The gate rule's E1 is
 `e1_refusals_amended`; the ignored record is not counted as an added test that must be ok.
+
+## Addendum 1: results (2026-12-16)
+
+Every local run below was made once, in release, `CARGO_BUILD_JOBS=2`, the target folder in the scratch folder, on the
+code of 75e334a08 (E1 corrected: c1db9accb). The registered gate run (D2) is reported in a further addendum.
+
+| Check | Limit | Measured | Met |
+|---|---|---|---|
+| C1 | relative difference `<= 1e-12`; holes `>= 1` | `rcfd run` exit 0; ux_mean, uy_mean, overset_delta of step 20 equal (relative difference 0, 0, 0); last holes 208 | met |
+| C2 | exit 3, a located diagnostic at `mesh.generator` | exit 3, `bad.toml: line 4: mesh.generator: ...` | met |
+| S1 | `rcfd schema` lists the nine keys with the D1 defaults | nine keys listed; defaults not as registered: none | met |
+| T1 | the `overset` entry of `list_features`, five properties | 5 of 5 (21 flow entries) | met |
+| L1 | values whose bits differ 0 each | u 0, p 0, phi 0, time 0, points 0, delta of the 20 steps 0 (3872 cells, 15656 faces) | met |
+| N1 | `max |u_tree - u_libn| >= 1e-6` | 3.7531e-1 | holds |
+| K0 | five statements | 5 of 5 (3200 + 672 = 3872 cells; component patches after the background's) | met |
+| M1 | `<= 1e-9` each | largest continuity 4.8792e-14; largest domain balance 1.1241e-14 | met |
+| X1 | holes `>= 1`, fringes `>= 49`, sum changed `>= 1`, unconverged 0 | holes 196..208, fringes 94..96, sum of changes 68, unconverged 0 | holds |
+| E1 (registered) | seven refusals at their paths | **missed** (set-up defect, amendment 1): the test panicked at its first variant inside `Case::parse_toml`, which refused it at `solver.time_scheme`, line 49 | missed |
+| E2 (registered) | `supports_restart()` false | not reached in the registered run | missed |
+| E1 (`e1_refusals_amended`) | as registered | 7 of 7 at their paths: six refused by `Case::parse_toml`, `moving_wall` on `c_cylinder` by `Simulation::new`; `k_epsilon` is refused at `turbulence.model` by the existing check that piso takes no k-epsilon, before this work's own refusal | met |
+| E2 (amended test) | false | false | met |
+| D1 | `baseline_hashes` passes, unedited | 3 passed, 1 ignored (the existing ignored record) | met |
+| I1 | live = committed plus exactly the nine rows | case_key 961 to 970, total 1397 to 1406, the nine `case:mesh.overset.*` rows added, 0 removed or changed | met |
+
+**Mutations** (a `git archive` copy of c1db9accb, each applied alone, its one test run once): MU1 caught by L1 (u 7744,
+p 3680, phi 7712, points 2880, delta 20 values differ); MU2 by L1 (u 7328, p 3680, phi 7328, delta 20); MU3 by L1 (phi
+7712); MU4 by L1 (u 7584, p 3802, phi 7524, delta 20); MU5 by T1 (`case_path mesh.overset` not as stated). Five of five
+caught. MU1 is committed as `crates/rcfd-api/tests/overset_case_f312.mutation.patch`.
+
+**Rule 7.** `cargo test -p rcfd-api --release --lib`: 161 passed, 5 ignored. fmt: `rustfmt --edition 2021 --check` on the
+files of `rcfd-api` touched (`cargo fmt -p rcfd-api` fails on this machine with os error 206, a command line too long)
+and `cargo fmt -p rcfd-cli --check`, `cargo fmt -p rcfd-mcp --check`: clean. `cargo clippy -p rcfd-api -p rcfd-cli -p
+rcfd-mcp --release --all-targets -- -D warnings`: clean after 75e334a08 (a negated comparison in the grading check).
+
+**Deviations.** E1's set-up (amendment 1). S1 reads `centre` and `velocity` as an array of numbers with no default,
+because the JSON schema of `rcfd schema` writes no default for a list; that reading was set in the test before its run.
+The first try of the mutation script failed in Python before any mutation was applied (`write_text` takes no
+`newline` here); its driver was stopped, no test of it counted, and the corrected script ran each mutation once.
+
+**Not run locally:** the existing suites (D2, in the gate), `docs_site` (in the gate), the Studio's `npm test` (the
+Studio is not touched; its inventory check waits for Q1).
+
+**Shared files and public signatures.** `crates/rcfd-api/src/sim.rs` (a module, a field, a branch in `Simulation::new`,
+a step arm, a term of `into_cosim_flow`), `sim/sliding.rs` (the list of refused models moved into `pub(crate) fn
+models_on`, a pure refactor), `sim/restart.rs` (one term), `dynmesh.rs` (one line), `schema.rs` (one field),
+`feature_catalogue.rs`, `rules/feature_registry.json`, `docs/case-schema.md` (a section). New public item:
+`rcfd_api::sim::has_mesh_overset`.
+
+**Size (actual):** partial; 0; 0; 1; about 300000.
+
+**Decision.** Partial by the registered rule: E1 and E2 were met only after amendment 1. Every other local check is met
+and every mutation is caught; the gate run is still to be read.
+
+### For the lead: roadmap entries
+
+> status: partial
+
+> note: ADR 1163, 2026-12-16, partial: the table [mesh.overset] runs a moving cylinder O-grid component on a box_2d background from a case file (rcfd run equals the in-process run, relative difference 0), rcfd schema and list_features list it, and the tree's 20 steps equal the library loop bit for bit (0 differing values in u, p, phi, points, delta); E1 met only after amendment 1, a set-up defect.
+
+> gap: Missing after ADR 1163: the refusal check E1 was met only after amendment 1 (the refusals come at Case::parse_toml, not at Simulation::new), so the registered rule gives partial; the Studio inventory's nine rows case:mesh.overset.* wait for the maintainer's word (ADR 1163 Q1). The case keys take one cylinder O-grid component on a box_2d background, laminar piso with euler, no restart.
+
+The same entries are in `docs/roadmap/proposals/1163-F-312.json`. Q1 above stays open for the maintainer.
