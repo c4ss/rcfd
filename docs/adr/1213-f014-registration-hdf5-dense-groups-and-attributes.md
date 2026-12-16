@@ -318,3 +318,48 @@ The corrections of Amendment 1 were committed as d61963c40; on it `cargo fmt -p 
 called); C4b could not be built and did not run (log `S/l1b.log`). Correction, committed after this amendment: the
 closure's argument is typed `|i: i32|`. Nothing else changes; clippy, fmt and C4b are then run once on that head, as
 Amendment 1 says.
+
+## Addendum 1: results (2026-12-16), local runs; G1 follows in Addendum 2
+
+| Check | Limit | Measured | Met |
+|---|---|---|---|
+| C1 | D1 dump equals D1c's | equal, 44 lines each (D1 10576 bytes; links heap a direct root block; root attributes 10 managed, 1 huge indirectly accessed) | met |
+| C2 | equal; at least 1 child indirect block; name index depth at least 2 | equal, 401 lines; 5 root rows, 4 child indirect blocks, 24 direct blocks; name index depth 4, creation order index depth 3 | met |
+| C3 | equal; at least 1 tiny link, 1 directly accessed huge attribute | equal; links tiny, tiny, managed, managed; attributes managed, huge direct | met |
+| C4 | 3 of 3 refused naming III.A.2 | 2 of 3 (set-up defect, Amendment 1) | **missed** |
+| C4b | 3 of 3 refused naming III.A.2 (Amendment 1) | 3 of 3, on 2ae107571 | met |
+| C5 | 7 of 7: open `Ok`, refused at the parsing call naming its section | 7 of 7 | met |
+| N1 | 0 panics; every plain prefix an `Err` | 41200 prefixes (D1 10576, D2 29248, D3 1376), 0 panics, 0 plain prefixes read | met |
+| N2 | 0 panics; every inversion in a checksummed range of this part an `Err` | 41200 inversions, 0 panics; 22132 bytes in such ranges, 0 read without an error | met |
+| S1 | every byte equal | 0 mismatches | met |
+| U1 | no file outside the owned list | `git diff --stat 162f28930..2ae107571`: 5 files, all owned (`hdf5/dense.rs`, the test, its patch, `hdf5_support/dense.rs`, this ADR); `mod.rs`, `chunk.rs`, `hdf5_support/mod.rs`, `exodus.rs`, `fluent.rs`, `registry.rs`, `w27c_registry.rs`, `baseline_hashes.rs` unchanged; no golden touched | met |
+| L1 | exit 0 each, on the head of the run | cb395fa26: fmt 0, `--lib` 0 (40 of 40), clippy 101, test file 101 (C4) | **missed** |
+
+Records of the corrected code, not replacements (Amendments 1 and 2): on d61963c40 clippy 101 (E0689, did not compile);
+on 2ae107571 fmt 0, clippy 0, C4b 3 of 3.
+
+Mutations, each on a scratch copy of 2ae107571 (`S/mut/tree`, log `S/mutations.log`), each against its one test:
+M1 caught by `c4b_name_hashes_are_checked_corrected` (moved from C4 by Amendment 1); M2 caught by
+`c2_indirect_blocks_and_deep_btrees` (the dense read fails: 0 dump lines); M3 caught by
+`c1_dense_links_and_attributes_read_as_their_compact_form` (order differs); M4 caught by
+`n2_every_corrupted_byte_is_handled` (7645 checksummed bytes read without an error); M5 and M7 caught by
+`c2_indirect_blocks_and_deep_btrees`; M6 caught by `c3_tiny_and_directly_accessed_huge_objects`. 7 of 7 caught.
+
+Deviations: the fixture text of the registration says D1 has 12 links; it has 11 (Amendment 1). The test C4 is kept as
+an ignored record (`#[ignore]` with a reason naming Amendment 1), the form rule 2 gives a defective set-up; no other
+test is ignored. Not run: `baseline_hashes` (no shared solver file), `docs_site` (the gate runs it).
+
+Actual size: partial; 0; 0; 1; about 140000 bytes read.
+
+Decision by the registered rule: **partial**: L1 and C4 missed as registered (Amendment 1), whatever G1 gives.
+
+### For the lead: roadmap entries
+
+> F-014 status: partial.
+
+> F-014 note: ADR 1213, 2026-12-16, partial (part C of ADR 1210; L1 and C4 missed and corrected by amendment): rcfd_io::hdf5 reads dense groups and attributes (fractal heap with direct and indirect blocks, managed, tiny and huge objects, version 2 B-trees of types 1, 5, 6, 8 and 9, name hashes checked) the same as their compact twins on three byte-built fixtures, no panic on 41200 truncations and 41200 corruptions.
+
+> F-014 gap: The CGNS unstructured reader is not built (ADR 1214); its HDF5 layer reads groups (compact and dense), attributes, compact and contiguous data (ADRs 1211, 1213) but not chunked or filtered data (ADR 1212). No file written by the HDF5 library was read, so lookup3's initial value 0 and three readings of III.G are unconfirmed. The OpenFOAM and Fluent readers are tested only on hand-built meshes, not third-party sample files.
+
+The same entries are in `docs/roadmap/proposals/1213-F-014.json`, checked with
+`python scripts/roadmap_proposals.py check --start 1209` ("F-014: partial -> partial; gap set; note + 405 characters").
