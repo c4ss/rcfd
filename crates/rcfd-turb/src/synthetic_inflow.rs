@@ -146,3 +146,35 @@ impl SyntheticInflow {
         &self.out
     }
 }
+
+/// Inlet condition from the generator (F-207 part P3, ADR 1183 D1): each call of [`InflowBc::next`] steps the generator
+/// once and gives the face values `mean + scale * u'` (Davidson's Eq. 6, `scale` his ramp to zero at the wall), to be set
+/// on the inlet patch with `VectorField::set_bc` before each time step.
+#[derive(Debug, Clone)]
+pub struct InflowBc {
+    gen: SyntheticInflow,
+    mean: Vec<[f64; 3]>,
+    scale: Vec<f64>,
+}
+
+impl InflowBc {
+    /// Adapter for the generator's faces; `mean` and `scale` are given per face, in the generator's order.
+    pub fn new(gen: SyntheticInflow, mean: Vec<[f64; 3]>, scale: Vec<f64>) -> Result<Self, String> {
+        if mean.len() != gen.faces.len() || scale.len() != gen.faces.len() {
+            return Err("synthetic inflow: mean and scale need one value per face".into());
+        }
+        Ok(InflowBc { gen, mean, scale })
+    }
+
+    /// The inlet values of the next time step.
+    pub fn next(&mut self) -> rcfd_fv::bc::FixedValue {
+        let u = self.gen.step();
+        let v = u
+            .iter()
+            .zip(&self.mean)
+            .zip(&self.scale)
+            .map(|((u, m), &s)| [m[0] + s * u[0], m[1] + s * u[1], m[2] + s * u[2]])
+            .collect();
+        rcfd_fv::bc::FixedValue(rcfd_fv::bc::Profile::PerFace(v))
+    }
+}
