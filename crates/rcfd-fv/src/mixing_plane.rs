@@ -606,7 +606,7 @@ impl MixingPlane {
             let (i1, i2) = (bs.mass / area[b], bs.momentum / area[b]);
             let e = bs.h0 - 0.5 * bs.u_r * bs.u_r - 0.5 * k[b] / area[b];
             let disc = i2 * i2 + (gm * gm - 1.0) * (i2 * i2 - 2.0 * i1 * i1 * e);
-            if !(disc >= 0.0) {
+            if disc.is_nan() || disc < 0.0 {
                 return Err(bad(
                     &path,
                     format!("no real mixed-out state (discriminant {disc:.3e}): the momentum flux is too low for the mass and energy fluxes (choked)"),
