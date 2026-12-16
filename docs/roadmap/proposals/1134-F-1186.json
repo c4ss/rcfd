@@ -2,8 +2,8 @@
   "form": 1,
   "adr": "1134",
   "item": "F-1186",
-  "base": "3fd054ea0c9e701f9f96ef1d109206b975c76546",
+  "base": "f60a6422dc4a599dbcd47e075999f85fb5a8a4ae",
   "status": "partial",
   "note": "ADR 1134, 2026-12-16, partial: gate_test.py --only-file and gate.yml's dispatch inputs only and select_base run a selected set of test binaries (crate/binary or crate/target, separated by spaces, commas or newlines; a selector fault selects everything; one integration test of each package with a bin is built so the executables tests start exist); a selected run is titled and named as selected, carries selected.txt, moves no last green, feeds no shard times and opens no issue, and the full run's plan per shard is unchanged against 3fd054ea0; hosted run 49856467335 ran the base's 55 tests of rcfd_runner and rcfd_mcp once each, all ok, after 5:47 of build, where run 49846530791 had found 14 rcfd_runner failures for want of rcfd.exe; 14 of 14 mutations caught.",
-  "gap": "Missing: the selector script and its replay over main's history, and push_main's use of it (the gate's part, the selected run, is in place by ADR 1134)."
+  "gap": "Missing: a selected run made with both parts together (a dispatch with select_base, the selector of ADR 1133 choosing the set; ADR 1134's runs used only). Open: a merge that selects everything plans all 1295 binaries against push_main's 30 minute budget (ADR 1133 Q2); 693 of 1807 commits still select more than 10.1 % of the seconds, the commit at the 90 % quantile 77 % (F-1188)."
 }

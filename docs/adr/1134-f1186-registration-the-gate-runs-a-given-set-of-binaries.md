@@ -580,3 +580,10 @@ runs); 2 questions (answered); about 150000 bytes read.
 
 **Decision by the registered rule: partial** (G9 to G12 and H4 missed, five amendments); every check of the amended design
 is met. The proposal file and the roadmap entries of Addendum 2 stand.
+
+### For the lead: roadmap entries (replacing Addendum 2's gap, 2026-12-16)
+
+Main's F-1186 entry at f60a6422d is already partial from ADR 1133 (the selector), so the proposal file is re-based on
+f60a6422d; its status and note are Addendum 2's, and its gap is:
+
+> Gap: Missing: a selected run made with both parts together (a dispatch with select_base, the selector of ADR 1133 choosing the set; ADR 1134's runs used only). Open: a merge that selects everything plans all 1295 binaries against push_main's 30 minute budget (ADR 1133 Q2); 693 of 1807 commits still select more than 10.1 % of the seconds, the commit at the 90 % quantile 77 % (F-1188).
