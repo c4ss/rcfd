@@ -202,3 +202,30 @@ None.
 > ADR 1156, 2026-12-16, done: gate_test.py --order-dir scales each shard's recorded times by its build time over the run's longest build (progress.log) before the split, and gate.yml's sharded test step passes the downloaded artifacts as that folder; the plan for equal machines is 1.0000 of the even share for the records of runs 49646095945 and 49802544622 (1.0487 and 1.0368 raw); existing script tests unchanged and passing.
 
 The same entries are in `docs/roadmap/proposals/1156-F-1201.json`.
+
+## Amendment 1 (2026-12-16): a check of the wiring of `--order-dir` in `main()`
+
+Written after Addendum 1, at the lead's request, before any code or run of the check it adds. The risk Addendum 1 named:
+the lines of `main()` that read `--order-dir` and hand its times to the split had no test, and they are the only path
+the sharded gate uses. `main()` starts with the cargo build, and the existing tests drive it only through a cargo crate
+(`test_gate_test.py`), so the change splits two functions out of `main()` without changing its behaviour:
+`parse_args(argv=None)` (the parser as it is, returning `ap.parse_args(argv)`) and `order_of(a)` (the parsed arguments to
+the seconds the run orders and splits by: `read_order_dir`'s times, with its line on stderr, when `--order-dir` names a
+folder; else `read_times` of `--order` when it exists; else an empty dict). `main()` calls both in place of the lines
+they hold.
+
+| Id | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| C5 | `test_main_passes_the_order_folder_to_the_split` in `scripts/test_gate_order_dir_f1201.py`: `order_of(parse_args(["--order-dir", root, "--shard", "1/2"]))` | two shard folders with builds 0:10:00 and 0:20:00 (a 10 s test in each): {fast: 20.0, slow: 10.0}; a folder set with one build time missing: the unscaled times; `--order FILE` alone: `read_times(FILE)`; neither: {} | the lead's request of 2026-12-16; F-1201 acceptance ("before the next run's split") | as stated | exact | code verification |
+| E1' | E1 again on the new head, the nine existing files unchanged, and the seven tests of C1 to W1 | the base counts, all OK; 7 OK | as E1 | as stated | exact | unchanged default output |
+
+Mutation M6: `order_of` keeps reading the option but does not pass `--order-dir`'s times on (its branch removed, so the
+run falls back to `--order` or nothing). Expected caught by C5. Run on a scratch copy as M1 to M5. The committed patch
+stays M1.
+
+Decision rule: the registered rule says done only "with no amendment", so by its letter this amendment makes the item
+partial. The lead's reading, recorded here as his and not as the rule's: a check added after the run at the lead's
+request does not change a done verdict if every earlier check stands and the added check is met.
+
+Note for the merge: f1186-gate-selection-input changes `main()` and `gate.yml`, and F-1190 changes the build and test
+steps of `gate.yml`; the lead merges this branch after the first and sends any conflict back.
