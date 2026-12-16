@@ -585,7 +585,15 @@ block, every step rejoined as above, with the same conditions, refusals and moni
 zone `rotor` of the run is the rotor block. The entry's own checks and its 70 deg pre-flight run first, at
 `mesh.interfaces.<name>`; an unknown name and a second entry are located errors. On a sliding generator the key is empty
 or `rotor`, the fixed name of the generator's own pair; another name is a located error. A mesh file without the key is
-refused as before. The sector form on a named pair is not covered.
+refused as before. The sector form is in the next paragraph.
+
+Periodic sector sliding on a named pair (F-1092, ADR 1231): when `mesh.periodic_pairs` (F-1029) holds a rotational
+entry, the named pair is a sector pair and runs the periodic sliding of `annulus_3d_sector_cylindrical_interface` (F-711):
+each block must hold a rotational periodic pair whose two patches are in that block (one entry whose patches span both
+blocks, or one entry per block), both of one pitch, else a located error at `mesh.interfaces.<name>`; the rotor sector
+turns forwards only (`angular_velocity >= 0`, checked at parse), is re-imaged one pitch back whenever its angle passes
+one (monitor `sliding_image`), and `[mesh.sliding.coincidences]` is accepted as for the sector generator. F-1030's own
+checks and its 70 deg pre-flight run on the mesh as read, without its pairs. No key is added.
 
 `annulus_3d_sector_cylindrical_interface` (F-711, ADR 0646): the same rotor and stator blocks cut to a sector of
 `sector_angle` degrees (strictly between 0 and 180, required), `nx` and `nx_right` chords around, both of the same pitch,
