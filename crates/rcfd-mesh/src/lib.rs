@@ -36,5 +36,6 @@ pub mod surface_remesh;
 pub mod sweep;
 pub mod tetmesh;
 pub mod transform;
+pub mod valve_axisym;
 
 pub use mesh::{BoundarySpec, Mesh, Patch, PatchKind, PeriodicRotation, Zone};
