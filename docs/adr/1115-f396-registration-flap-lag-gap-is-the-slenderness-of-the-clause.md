@@ -248,3 +248,84 @@ run is dispatched with `-f shards=4`, as the brief says. Amendment 1 is supersed
 with eight shards had been dispatched on the head 309902687 (run 49815710346) when that message came; it was cancelled while
 still queued, before any job had started a step (its `decide` job cancelled with no step run, the gate jobs never created),
 so no test of it ran and it gave no result. It is not the registered run.
+
+## Addendum 1: results (2026-12-16)
+
+Commits after the registration (2b2c2dfb6): amendment 1 (aaf4b0ccc), the code and tests (e7df05985), the committed mutation
+(309902687), amendment 2 (cbfb1e820). Shared solver file: `crates/rcfd-fem/src/rotating.rs`, new lines 207 to 210 (the field),
+229 (its default), 287 to 291 (the builder), 507 (the zero-speed return) and 604 to 625 (the last return and the helper
+`quotients`); nothing else in it changed. No public signature changed; one field and one builder added.
+
+Local run (once, release, CARGO_BUILD_JOBS=2, own target directory; 3 passed in 8.2 s). The registered run is the gate run
+49816258867 on cbfb1e820 (Windows, four shards): the three tests of this work are `ok` in its `test.log`, so every row below is
+met there; the gate captures the output of a passing test, so the numbers are those of the local run on the same code.
+
+| Id | Measured | Limit | Met |
+| --- | --- | --- | --- |
+| G1 R `abs(d - 1)` | 1.9218e-3 (`d = 0.9980781955`, `Omega = 51.1481` rad/s) | `> 1e-4` | yes |
+| G2 F, R `abs((1 - d)/(2 x 9.683e-4) - 1)` | 7.5175e-3, 7.6399e-3 | `<= 5e-2` | yes |
+| G3 R `abs(d - (1 - 2 f_x,h))` | 5.53e-10 (`f_x,h = 9.609020e-4`) | `<= 1e-4` | yes |
+| G4 T `abs(d - 1)` | 2.3734e-5 (`d = 0.9999762659`, `Omega = 5.1231` rad/s) | `<= 1e-4` | yes |
+| G5 T `abs(d - (1 - 2 f_x,h))` | 4.41e-6 | `<= 1e-4` | yes |
+| G6 T `abs(f_x,h/9.683e-6 - 1)` | 2.20e-3 (`f_x,h = 9.661697e-6`) | `<= 5e-2` | yes |
+| NC1 T, no softening, `abs(d)` | 2.70e-5 | `< 1e-3` | yes |
+| Q1 at 0 and `0.2 omega_0` | 0, 0 | `<= 1e-12` | yes |
+| Q1b against `rest_quotients` | 0 | `<= 1e-12` | yes |
+| Q2 option off: default and `modal_analysis` by bits | identical | identical | yes |
+| Q3 on against off: all but the values by bits; values | identical; 3.22e-10 (0), 1.87e-10 (`0.2 omega_0`) | identical; `<= 1e-8` | yes |
+| NC2 the option changes the values | 3.22e-10 | `> 0` | yes |
+| D1 files changed from ed79c1f70 | this ADR, the test, its patch, `rotating.rs` (the lines above), the proposal | those | yes |
+| BH `baseline_hashes`, `si_rotating*`, `sa_gyro*` in the run | `ok`; none in the failed set | `ok` | yes |
+| C1 the clause tests | each `ok` (`a3_flap_lag_identity_known_miss` ignored, as recorded) | `ok` | yes |
+| RUN failed set against base 49646095945 | five failed: the base's four (`sa_beam_opt_ins_default_f672_bits::b_m_the_record_of_main`, `rcfd-workspace view::pictures::tests::u2_f1006_a_mesh_picture_is_drawn`, `feature_registry_f1112` and `feature_registry_f1113::z3c_solid_files_accepted_and_no_violation`) and `rcfd-project/write_new_f998::n3_negative_control_a_shared_plain_write_is_read_partially` | subset of the base's, or shown not this work's | yes, by the rule's "shown otherwise" (below) |
+
+The one failure outside the base's set, shown not this work's: `rcfd-project` depends on `rcfd-core` alone (its
+`Cargo.toml`), and this work changed only `rcfd-fem` and docs, so the binary links none of the changed code. The test is a
+negative control of a race (ADR 0834 N3: readers must see a partial file of a plain write; this runner gave `full: 101,
+partial: 0, absent: 1683`). It passed in the base run, and the gate's own attribution step in this same run re-ran it with
+the outcome "ok (flaky)" (artifact `gate-attribution-...-shard-1`). No test was re-run by this work.
+
+At rest the option puts the degenerate flap/lag pair out of ascending order (65410.37331788 above 65410.37331574), as D4
+said it might.
+
+Mutations (a `git archive` copy of 309902687 in S, `mutate.sh`, logs `MU*-*.log`, each against the test named):
+
+| Id | Caught by |
+| --- | --- |
+| MU1 no projection | G2 (515.9), G3 (0.999) in `g1_g2_g3_...`; G4, G5 (1.0) in `g4_g5_g6_...` |
+| MU2 no stiffening (committed) | G2 (0.503), G3 (9.63e-4) in `g1_g2_g3_refined_mesh_slenderness_20`; G1 stays met, as registered |
+| MU3 `2 c M_perp` | G4 (0.99995), G5 in `g4_g5_g6_nc1_solid_of_slenderness_200` |
+| MU4 quotient with `K` | Q1 and Q3 (4.54e-2) at `0.2 omega_0` in `q1_q2_q3_nc2_rayleigh_eigenvalues` |
+
+fmt and clippy: `cargo fmt -p rcfd-fem --check` cannot start on this machine (Windows "The filename or extension is too long",
+os error 206, the crate's file list); `rustfmt --edition 2021 --check` of the two Rust files touched: clean; the gate's fmt
+step passed in every shard. `cargo clippy -p rcfd-fem --all-targets -- -D warnings`: clean.
+
+Deviations: a run with eight shards (amendment 1) was dispatched and cancelled while still queued, before any step
+(amendment 2); the registered run is 49816258867. Not run locally: `baseline_hashes` and the other existing tests (the gate ran
+them).
+
+Actual size: done; 0; 0; 2; about 150000 bytes read.
+
+**Decision by the registered rule: done for this part.** Every row is met in the registered run with no amendment of a limit
+or a check (the two amendments change only the shard count), the defaults are bit-identical (Q2, BH), and MU1 to MU4 are
+caught. F-396 itself stays partial: clauses a3 and a2 as written are missed by the physics they name (D1 to D3) until the
+maintainer answers the questions below.
+
+## Open questions for the maintainer
+
+1. **Clause a3 (flap-lag identity at slenderness 20).** Measured: the solid's deviation is mesh-converged at 1.92e-3 (G1, G2,
+   `2 f_x` within 7.6e-3), Beam2's is 9.6e-4 (ADR 0473 R4), and the literal limit is met on the same solid at slenderness 200
+   (G4, 2.4e-5). Options: (a) read a3 as F-498 restated it (`1 - 2 f_x` within 1e-4, met); (b) an opt-in Euler-Bernoulli Beam2
+   without rotary inertia (`beam.rs` lines 292 to 315, 789, 839, F-420's file) checked literally; (c) the clause at
+   slenderness 200. Recommendation: (a).
+2. **Clause a2 (radial bar).** Options: (a) read it as F-498 restated it (met); (b) keep it literal, missed by physics
+   (`1 - Q_1 = -0.0725`). Recommendation: (a).
+
+## For the lead: roadmap entries
+
+Proposed status for F-396: partial.
+
+> ADR 1115, 2026-12-16, partial: the flap-lag miss is the slenderness of the clause, not the code: on the solid the deviation from 1 is mesh-converged at 1.92e-3 = 2 f_x (refined 40 x 4 x 4 Hex20, within 7.6e-3 of 2 f_x, relation 1 - 2 f_x within 5.5e-10), and at slenderness 200 the literal identity holds on the same code (2.4e-5 against 1e-4); RotatingOptions::rayleigh_eigenvalues (opt-in) reports each eigenvalue as the Rayleigh quotient of its own mode (equal to rest_quotients bit for bit, defaults bit-identical); four mutations caught; gate run 49816258867.
+
+> Gap: Clauses a3 (flap-lag identity at slenderness 20, 1.92e-3 against 1e-4) and a2 (radial bar, 1 - Q_1 = -0.0725 against 1) are missed as written by the physics of the solid; both are met in F-498's restated form. Open: the maintainer's reading of both (ADR 1115 questions 1 and 2, recommendation: F-498's form).

@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1115",
+  "item": "F-396",
+  "base": "ed79c1f70e05d69b192ec6e3ed79a00903efbb80",
+  "status": "partial",
+  "note": "ADR 1115, 2026-12-16, partial: the flap-lag miss is the slenderness of the clause, not the code: on the solid the deviation from 1 is mesh-converged at 1.92e-3 = 2 f_x (refined 40 x 4 x 4 Hex20, within 7.6e-3 of 2 f_x, relation 1 - 2 f_x within 5.5e-10), and at slenderness 200 the literal identity holds on the same code (2.4e-5 against 1e-4); RotatingOptions::rayleigh_eigenvalues (opt-in) reports each eigenvalue as the Rayleigh quotient of its own mode (equal to rest_quotients bit for bit, defaults bit-identical); four mutations caught; gate run 49816258867.",
+  "gap": "Clauses a3 (flap-lag identity at slenderness 20, 1.92e-3 against 1e-4) and a2 (radial bar, 1 - Q_1 = -0.0725 against 1) are missed as written by the physics of the solid; both are met in F-498's restated form. Open: the maintainer's reading of both (ADR 1115 questions 1 and 2, recommendation: F-498's form)."
+}
