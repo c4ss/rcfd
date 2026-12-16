@@ -241,3 +241,28 @@ withdraws the change to eight shards named in "The registered run" above, on the
 ("keep four shards for the pending runs"). The registered run is therefore dispatched as the brief writes it:
 `gh workflow run gate.yml --ref gate/f1073-solid-speed-history -f os=windows-latest -f shards=4`. Nothing else changes:
 the checks, limits, base run 49646095945 and the rule of the run stand as registered.
+
+## Amendment 2 (2026-12-16): the table of checks restated for the process report
+
+Written after the registered run was dispatched (run 49818129258) and before any of its results were read. It changes no
+check, limit, estimate, test or decision rule; it restates the table of "Checks (rule 14)" because
+`scripts/process_report.py --check` reads its cells wrongly: the absolute values written with `|` inside code spans split
+the cells, and the kinds were written as the abbreviations UD and CV. The rows below are the same rows, with `abs()` for
+the absolute value and the kinds in full words.
+
+| id | check | limit | source of the limit | estimate | margin | kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| A1 | rod under omega = 100 t at 100, 200 and 300 rad/s: max over the 20 slabs of abs(N_k / slab mean of c (R^2 - r^2) - 1) | 1e-6 | tolerances row "agreement with a closed form", exact for the discrete problem | 1e-7 | 10 | code verification |
+| B1 | the same runs: abs(M_z / (-rho alpha (A int r (r - r0) dr + L I_z)) - 1), M_z of the support reactions about z through the root's centre | 1e-6 | the same row | 1e-10 | 1e4 | code verification |
+| C1 | rod, speed 0 to 100 rad/s over 1 s, then held to 2 s: max abs(u - u_static) / max abs(u_static) | 1e-8 | tolerances row "same discrete problem by two routes" | 1e-12 | 1e4 | code verification |
+| D1 | constant 100 rad/s: the load at t = 0.5 s against the static centrifugal load, max abs difference / max abs static | 1e-12 | the acceptance of F-1073 | 4e-16 | 2500 | code verification |
+| E1 | times = [0.0, 1.0, 1.0] refused at transient.speed_history.times with its line | refused with path and line | the acceptance of F-1073 | refused | 1 | code verification |
+| G1 | point mass on isotropic springs, Coriolis and softening on: forward and backward circles after 1000 steps, error / amplitude | 1e-9 | tolerances row "agreement with a closed form", exact for the discrete problem | 1e-12 | 1000 | code verification |
+| G2 | rod with coriolis and spin_softening: the case against the library run, max abs difference / max abs | 1e-12 | tolerances row "same discrete problem by two routes", rounding only | 0 | 1 | code verification |
+| U1 | the existing tests named in the table above pass unedited in the gate run | pass | rule 3 | pass | 1 | unchanged default output |
+| U2 | transient_bar and transient_bar_fine: 4 digests equal f1142's R0 | 4 of 4 equal | rule 3 | equal | 1 | unchanged default output |
+
+The citation of the method: Chung and Hulbert (1993), the generalised-alpha method, was not read for this registration;
+its parameters and equilibrium are used as `crates/rcfd-fem/src/transient.rs` lines 6 to 12 (ADR 0389 D1) state them, and
+the one property used here, the spectral radius of a step, was computed from those lines in `arith.py` (section
+"Arithmetic"), not taken from the paper.
