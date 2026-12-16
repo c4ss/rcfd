@@ -23,6 +23,7 @@ pub mod fsi;
 pub mod fvmatrix;
 pub mod geometry;
 pub mod gradient;
+pub mod harmonic_balance;
 pub mod hx;
 pub mod immersed;
 pub mod immersed_motion;
