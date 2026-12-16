@@ -279,3 +279,33 @@ names checked against their lookup3 hash) are read (ADR 1213); filtered heaps ar
    name's hash up in the type 5 index (lines 870-871 of `hdf5/mod.rs` at B). Leave the scan (a), or let part A's owner
    change those lines to a hash lookup (b)? Recommended: (a); the scan is correct, and a group of CGNS nodes holds few
    links. Taken on the maintainer's standing instruction of 2026-11-11 (take the recommendation): no change.
+
+## Amendment 1 (2026-12-16), after the local run of L1 and before its correction
+
+L1 was run once on cb395fa26 (log `S/l1.log`): `cargo fmt -p rcfd-io --check` exit 0; `cargo test -p rcfd-io --release
+--lib` exit 0 (40 of 40); `cargo clippy -p rcfd-io --all-targets -- -D warnings` **exit 101**, three errors in
+`tests/hdf5_dense_f014.rs`: `clippy::unnecessary_cast` (line 90, `k as i32` where `k` is already `i32`) and
+`clippy::type_complexity` (lines 608 and 645, the fixture arrays of N1 and N2); `cargo test -p rcfd-io --release --test
+hdf5_dense_f014` **exit 101**, 7 of 8: C1, C2, C3, C5, N1, N2 and S1 met, **C4 missed (2 of 3 refused)**. **L1 and C4
+are missed as registered and stay missed**: by the decision rule this part is partial whatever G1 gives.
+
+Diagnosis of C4. D1's root has **11** links, not the 12 the registration's fixture text says: the name of 300
+characters is one of the 10 data sets, not a further link (C5's own output shows it: "the B-tree ... holds 11 records,
+its header says 12"). The first case of C4 adds 1 to the u32 at `leaf + 6 + 11 * 11`, the place of a twelfth record,
+which in an 11-record leaf is the leaf's checksum field; `resum` then writes the checksum again, so the file is
+unchanged and reads without an error. The reader was never given a wrong hash in that case: a defect of the test's
+set-up, not of the reader. The other two cases (a type 8 hash plus 1; every type 5 hash with initial value 1) were
+refused naming III.A.2.
+
+Corrections, committed after this amendment, before any further run:
+
+1. Clippy: the cast removed (`0..=k`), and the two fixture array types named by a `type` alias. No behaviour changes.
+2. C4: the test `c4_name_hashes_are_checked` stays unchanged as an ignored record (rule 2, "the old test stays as an
+   ignored record"), its ignore reason naming this amendment. A corrected test
+   `c4b_name_hashes_are_checked_corrected` runs the same three cases with the same limit (3 of 3 `Err` holding
+   `section III.A.2)`), the record index of the first case taken from D1's tree (the last of its links) instead of a
+   written 12. It is row C4b of G1 and of the local run below.
+3. M1 is run against `c4b_name_hashes_are_checked_corrected` instead of the ignored test.
+
+After the corrections: clippy and fmt are run once on the corrected head and reported beside the miss, and C4b is run
+once; these are records of the corrected code, not replacements of L1 or C4.
