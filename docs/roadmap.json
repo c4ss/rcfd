@@ -12542,8 +12542,8 @@
     "deps": [],
     "status": "partial",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. From one dispatched Linux gate, every failed test is listed with its class (a recorded hash differs, a result differs beyond its tolerance, output bytes differ, a regenerated file differs, other) and the classes add up to the failed set. For each test whose result differs physically (six in ADR 1141) the registration's table states what makes it depend on the platform, shown by a run and not read from the source, and whether the same record moves on Windows under a registered perturbation. Then, by the option the maintainer has named in ADR 1141 and with no existing test edited beyond what that word allows, a dispatched Linux gate fails no test outside a list the maintainer has approved row by row, and the Windows gate's failed set, every Windows record and baseline_hashes are unchanged.",
-    "gap": "Missing after ADR 1142: the classification of all failures of a dispatched Linux gate and the other three physically different tests (ADR 1143); the maintainer's word on FT-G, FT-T and SR (ADR 1142, three questions: replace, window mean, tolerance), which are records of one trajectory on Windows too; the approved list of tests the Linux gate does not run and a dispatched Linux gate that fails nothing outside it.",
-    "note": "Lead (2026-12-16): entered from the scoping record ADR 1141 on the maintainer's word of that day (\"yes, scope an item for the Linux gate's bit-record failures\"); run 49811006578 failed 122 tests on Linux at a commit that passes them on Windows. ADR 1142, 2026-12-16, partial: for FT-G, FT-T (naca0012_17_degrees_steady_f884) and SR (f885_kept_gradient_lag) the Linux run 49856088988 and Windows runs of the same commit show that the f884 histories first differ at iteration 1 through exp in the wall law's dy_du (powf in fw differs from the second call), that SR's mesh already differs in 26458 of 46575 coordinates, and that each record moves further on Windows under one last bit of the initial velocity (5.2 and 103 in cl_eff, 0.072 and 0.056, 3.8e-4) than between the platforms (7.29, 0.042, 2.5e-4); no arm of KG-a17 or KT-a17 is steady at 2400 iterations."
+    "gap": "Missing: c2 for the three flow results (f884 FT-G, FT-T, f885 SR; the other brief of the first part); c3: the Linux list the maintainer approves row by row (115 rows proposed in ADR 1143) and a Linux gate failing nothing outside it, with the Windows failed set, records and baseline_hashes unchanged. Open: whether NC1, RB0/NCB and f1144 D1 are listed or restated (ADR 1143 Q1 to Q3).",
+    "note": "Lead (2026-12-16): entered from the scoping record ADR 1141 on the maintainer's word of that day (\"yes, scope an item for the Linux gate's bit-record failures\"); run 49811006578 failed 122 tests on Linux at a commit that passes them on Windows. ADR 1142, 2026-12-16, partial: for FT-G, FT-T (naca0012_17_degrees_steady_f884) and SR (f885_kept_gradient_lag) the Linux run 49856088988 and Windows runs of the same commit show that the f884 histories first differ at iteration 1 through exp in the wall law's dy_du (powf in fw differs from the second call), that SR's mesh already differs in 26458 of 46575 coordinates, and that each record moves further on Windows under one last bit of the initial velocity (5.2 and 103 in cl_eff, 0.072 and 0.056, 3.8e-4) than between the platforms (7.29, 0.042, 2.5e-4); no arm of KG-a17 or KT-a17 is steady at 2400 iterations. ADR 1143, 2026-12-16, partial: run 49811006578's 122 Linux failures classed by a committed script (104 hash, 10 output bytes, 1 regenerated, 6 beyond tolerance, 1 other), and f726 NC1, f844 RB0 and hg7 NCB shown to be records of rounding by runs 49854334662 (Linux) and Windows of one commit (one-ulp inputs flip them on both platforms); A5 missed (a Linux value in a helper is not seen by the stale rule)."
   },
   {
     "id": "F-1192",
@@ -12700,5 +12700,25 @@
     ],
     "status": "todo",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. An opt-in case key couples MixingPlane::average_gas, pass_gas and inlet_characteristic (ADR 1108) to the compressible solver between an outlet and an inlet patch; on a uniform compressible stream through the plane the state passes unchanged, mass and total-enthalpy flux are conserved per band to the converged residual, and a case without the key is bit-identical (baseline_hashes)."
+  },
+  {
+    "id": "F-1207",
+    "title": "The records decided by rounding restated: f726 NC1's line and the BT failure of F-844 RB0 and F-739 NCB on DB4",
+    "phase": 8,
+    "deps": [
+      "F-1191"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. With the maintainer's word on editing the three existing tests (rule 2), f726_cgrid_staggered NC1 asserts the refusal of construction H on the reference without the line number, and the BT rows of si_eas_local_update_f844 (RB0) and si_eas_hg7 (NCB) no longer assert an outcome that ADR 1143's one-ulp perturbations flip; each restated row holds on Windows and on a dispatched Linux job, and under the four perturbations of ADR 1143 on both."
+  },
+  {
+    "id": "F-1208",
+    "title": "f1144 D1 hashes the tool text with platform-neutral path separators",
+    "phase": 8,
+    "deps": [
+      "F-1191"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. With the maintainer's word on the existing test (rule 2), solid_nl_transient_f1144 D1 hashes the solid_run and solid_check text with every path separator written as '/', its record taken again on Windows under the rule the ADR registers; on a dispatched Linux job the bar_hex8 tool digest equals the Windows one (ADR 1143 B2 shows its text differs there only by separators)."
   }
 ]
