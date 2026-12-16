@@ -207,3 +207,90 @@ the registered gate run G1 is dispatched with `-f shards=8` in place of `-f shar
 still made once on the final head, the base is still run 49646095945 (four shards), and the rule of G1 compares sets of
 failed test names, which do not depend on the number of shards. Written and committed before any code of this work is
 committed and before any check ran.
+
+## Addendum 1: results (2026-12-16)
+
+Order of work (`git log --reverse --stat cc9044dcd..HEAD`): the registration alone (4e3a81e90); amendment 1 alone
+(b12a25ee8); the code and the tests (459674e64); the committed
+mutation MW1 (fe0fbf33c). The new test file ran once locally in release after the code commit (two threads, 6.0 s),
+then the mutations, then the registered gate run on fe0fbf33c. Nothing was run again.
+
+### Checks
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| W0a | `<= 1e-12` | `1.61e-16` | met |
+| W0b | `<= 1e-12` | `0` | met |
+| W1 | `<= 1e-2` | `6.175e-4` (rotor `6.175e-4`, stator `8.88e-5`) | met |
+| W2 (negative control) | `>= 1e-1` | `2.185e-1` (rotor `2.185e-1`, stator `1.755e-1`) | met |
+| W3 | `>= 10` | `353.8` | met |
+| M1 | `<= 1e-10` | `3.00e-15` | met |
+| M2 | `<= 1e-9`, `<= 1e-12` | continuity `3.99e-14`, GCL `1.16e-14` | met |
+| X0 | `>= 1` pitch, `<= 70 deg` | 9.55 pitches, `49.19 deg` (SW and SWN) | met |
+| P1 | ok in the gate's log | `pf_planar_through_flow_conserves_mass_across_the_sliding_interface ... ok` | met |
+| P2 | ok in the gate's log | the three tests `... ok` | met |
+| D1 | every test of `baseline_hashes` ok | 3 ok; `rotating_channel_matches_pre_adr0005_hash` ignored, by its `#[ignore]` attribute at B (line 169, unchanged) | met for every test that runs; the ignored one is ignored at B as well |
+| D2 | only `crates/rcfd-fv/src/lib.rs`, one added line | exactly that (`+pub mod sliding_check;`) | met |
+| G1 | the new tests ok; failed tests within the base's | both new tests ok; 4 failed, the same 4 as base run 49646095945, none outside | met |
+
+Printed, no limit: ADR 0216's measure `max abs(u - U_in r_i / r)` is `6.186e-3` on SW (as ADR 0216's `6.19e-3`) and
+`2.185e-1` on SWN; on SWN the mass check M1 reads `3.53e-15`: the mass check does not see the rotor mesh flux, the swirl
+does. The correct run's swirl is ten times below its bound (D3): the bound held the outlet's radial error, which the swirl
+leaves out, so the separation is 354 where 32 was estimated.
+
+### The registered run
+
+Run 49815222353 of `gate.yml` on fe0fbf33c, dispatched once with `-f shards=8` (amendment 1). The lead's later message of
+the same day withdrew the eight shards ("keep four shards for the pending runs"); it arrived after the run was
+dispatched (its jobs were queued), and the run was left as it was: a second dispatch is not allowed by the brief, and the
+lead's first message said a dispatched run stays. Shards 1, 3, 4 and 8 passed; 2, 5, 6 and 7 failed in the step `tests`,
+`complete` (every test ran in exactly one shard) passed. Its failed tests, by the same script on both runs' `test.log`
+files: `z3c_solid_files_accepted_and_no_violation` (`feature_registry_f1112`, `feature_registry_f1113`),
+`b_m_the_record_of_main` (`sa_beam_opt_ins_default_f672_bits`) and `view::pictures::tests::u2_f1006_a_mesh_picture_is_drawn`:
+the base run's four. The lines of this work's tests: `test w0_swirl_of_closed_form_fields ... ok`, `test
+w_swirl_check_sees_the_rotor_mesh_flux ... ok`. The branch `gate/f250-planar-sliding-flux-check` was deleted from
+origin after the run was read.
+
+### Mutations
+
+| Id | Caught by |
+| --- | --- |
+| MW1 rotor swept volumes zero | `w_swirl_check_sees_the_rotor_mesh_flux`: W1 `2.185e-1`, W3 `1.00` |
+| MW2 rotor swept volumes negated | `w_swirl_check_sees_the_rotor_mesh_flux`: W1 `4.365e-1`, W3 `0.50` |
+| MW3 radial unit vector for `e_theta` | `w0_swirl_of_closed_form_fields`: W0a `9.70e-1`, W0b `1.00` |
+| MW4 the first cell only | `w0_swirl_of_closed_form_fields`: W0b `4.76e-1` |
+
+Each was applied with `git apply`, its test run once (exit 101), reverted with `git apply -R`; `git status --short` was
+empty after each. MW1 is committed as `crates/rcfd-fv/tests/sliding_flux_check_f250.mutation.patch`.
+
+### Local checks
+
+`cargo fmt -p rcfd-fv --check`: clean. `cargo clippy -p rcfd-fv --all-targets -- -D warnings`: exit 0. `python
+scripts/process_report.py --check`: one failure, the generated `docs/adr/index.md` not current (left to the lead, rule
+9). Not run locally: any existing test (the gate ran them).
+
+Size (actual): partial; 0; 0; 3; 150000.
+
+### Decision
+
+Every check holds in the registered run and every mutation is caught. The rule says done "with no amendment";
+amendment 1 exists. It changed no check, limit or set-up, only the shard count of the run, at the lead's word. By the
+letter of the rule the decision is **partial**; the lead may read amendment 1 as outside the rule's sense (Q3). F-250
+stays partial in either case.
+
+### Open questions for the maintainer
+
+- Q1 and Q2 as registered above.
+- **Q3. Does amendment 1 count under the decision rule?** It changed the shard count only, at the lead's message.
+  Options: (a) no, the part is done (no check, limit or set-up changed); (b) yes, partial by the letter.
+  Recommendation (a), the lead's call.
+
+### For the lead: roadmap entries
+
+> Status: partial (F-250's case-tree, CLI and Studio wiring, sector sliding on a named pair and the known misses remain).
+
+> ADR 1123, 2026-12-16, partial: rcfd_fv::sliding_check::swirl_max, a flow check that sees the rotor mesh flux: on ADR 0216's radial source flow through the turning rotor the swirl is 6.2e-4 U_in (limit 1e-2) and 2.2e-1 with the rotor mesh flux dropped (limit >= 1e-1), a factor 354 (>= 10), where the mass check reads 3e-15 either way; planar sliding is in the library since F-304 and F-704 (their planar tests ok in gate 49815222353); four of four mutations caught.
+
+> Gap: The case-tree, CLI and Studio wiring (ADR 0216 Q1; F-303, F-1031), sector sliding on a named pair (F-1092), and the swirl check in the tree. Known misses: interface mass 1.51e-10 vs 1e-10 with two non-orthogonal correctors (met with six), continuity 1.8e-9 to 1.7e-8 vs 1e-9, and R1b against rotating conforming controls. Planar sliding is periodic only (F-304, F-704, F-711); a slide without a period is not built (ADR 1123 Q1).
+
+> Follow-up: The swirl check of the sliding interface in the case tree. Deps F-250, F-303. Acceptance: Every limit not stated here is registered in the ADR before the run. A report swirl_max over a named cell zone, and a radial through-flow case on the annulus rotor-stator generator (inlet on the rotor's inner wall), give through the tree the swirl of ADR 1123's SW within 1e-12 relative of the library run, at most 1e-2 U_in, and at least 1e-1 U_in with the rotor mesh flux dropped; a case without the report keeps its bits and its case hash.
