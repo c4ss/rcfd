@@ -320,6 +320,41 @@ where
         .collect())
 }
 
+/// The consistent load per unit angular acceleration of a rotation about `axis` through `origin` (ADR 1121 D3), `f_a = int
+/// N_a rho a x (x - p) dV` with `a` the unit axis, one entry per equation; solid elements by their mass rule, Shell4 and
+/// Shell3 by the shell body rule (ADR 0435 D2). A zero or non-finite axis is refused (key `"axis"`).
+pub fn angular_acceleration_load_vector(model: &SolidModel, axis: Vec3, origin: Vec3) -> Result<Vec<f64>> {
+    let len = norm(axis);
+    if !(len.is_finite() && len > 0.0) {
+        return Err(FemError::InvalidValue {
+            key: "axis",
+            reason: format!("{axis:?} is not a finite non-zero direction"),
+        });
+    }
+    let a = [axis[0] / len, axis[1] / len, axis[2] / len];
+    let dofs = model.dof_map();
+    let mut f = vec![0.0; dofs.n_equations()];
+    let mut density = None;
+    let rho = densities(model, &mut density)?;
+    let tangential = |x: Vec3| cross(a, sub(x, origin));
+    let shell = |r: f64, _: &[f64], x: Vec3| -> Result<Vec3> {
+        let t = tangential(x);
+        Ok([r * t[0], r * t[1], r * t[2]])
+    };
+    add_body_load_with(
+        &mut f,
+        &dofs,
+        model.mesh(),
+        |e, ip, _| {
+            let t = tangential(ip.geometry.x);
+            Ok([rho[e] * t[0], rho[e] * t[1], rho[e] * t[2]])
+        },
+        None,
+        Some(ShellBody::PerMass(&shell, rho, None)),
+    )?;
+    Ok(f)
+}
+
 fn surface<'a>(mesh: &'a SolidMesh, set: &str) -> Result<&'a [FaceRef]> {
     mesh.surface_set(set).ok_or_else(|| FemError::UnknownSet {
         kind: crate::error::SetKind::Surface,

@@ -94,6 +94,8 @@ use std::path::{Path, PathBuf};
 
 mod nl_transient;
 pub use nl_transient::{nl_transient_vtu_string, run_nl_transient, NlTransientRun, NlTransientSetup};
+mod speed_history;
+pub use speed_history::{speed_history_loads, SpeedHistory};
 mod mass_props;
 pub use mass_props::{mass_properties_schema, MASS_PROPERTIES_FORMAT};
 
@@ -599,6 +601,8 @@ pub struct SolidSetup {
     pub advanced: Option<AdvancedAnalysis>,
     /// The analysis of ADR 0872 (`[time_stepping]`, `[fatigue]`, `[random_vibration]`, `[rotating]` coriolis); `None` without.
     pub time_random: Option<Part2Analysis>,
+    /// The speed history of `[transient]` (ADR 1121); `None` without `[transient.speed_history]`.
+    pub speed_history: Option<SpeedHistory>,
     text: String,
 }
 
@@ -793,6 +797,8 @@ impl SolidCase {
         let (main, ext) = split_intermediate(base);
         // F-1016 (ADR 0920 D1): `rotating.campbell` is read from the raw file by its own reader, outside the schema.
         let ext = ext.map(without_campbell);
+        // F-1073 (ADR 1121 D1): `transient.speed_history` likewise, read from the raw file by its own reader.
+        let ext = ext.map(speed_history::without_speed_history);
         let main = main.as_ref().unwrap_or(base);
         let mut errs = Vec::new();
         // F-1014 (ADR 0923 D1'): `activation` and `time_stepping.temperature` are read from the raw file.
@@ -842,6 +848,9 @@ impl SolidCase {
         }
         if case.nonlinear.is_some() {
             errs.extend(case.nonlinear_errors());
+        }
+        if let Err(e) = case.speed_history() {
+            errs.extend(e);
         }
         if errs.is_empty() {
             Ok(case)
@@ -1695,6 +1704,7 @@ impl SolidCase {
             nl_transient: self.nl_transient_setup(),
             advanced: self.advanced_analysis(),
             time_random,
+            speed_history: self.speed_history()?,
             text: self.text.clone(),
         })
     }
@@ -4299,6 +4309,7 @@ pub fn run_dynamic(setup: SolidSetup) -> Result<DynamicRun, Vec<Diagnostic>> {
         } => DynamicOutcome::Transient(
             run_transient(
                 model,
+                setup.speed_history.as_ref(),
                 modal.as_ref(),
                 *time_step,
                 *relative_to_mode,
@@ -4324,9 +4335,11 @@ pub fn run_dynamic(setup: SolidSetup) -> Result<DynamicRun, Vec<Diagnostic>> {
 /// A problem of a transient run: a refusal of the library, or a diagnostic built from the text.
 type TransientProblem = Result<FemError, fn(&str) -> Diagnostic>;
 
-/// The transient run of ADR 0866 D2.
+/// The transient run of ADR 0866 D2; with a speed history, ADR 1121.
+#[allow(clippy::too_many_arguments)]
 fn run_transient(
     model: &SolidModel,
+    history: Option<&SpeedHistory>,
     modal: Option<&ModalOptions>,
     time_step: f64,
     relative_to_mode: usize,
@@ -4368,7 +4381,10 @@ fn run_transient(
         vec![LoadHistory::model_loads(model, LoadTable::constant(1.0, 0.0, t_end).map_err(Ok)?).map_err(Ok)?]
     };
     let options = TransientOptions::new(dt).method(method);
-    let mut it = Integrator::new(model, &loads, &options).map_err(Ok)?;
+    let mut it = match history {
+        None => Integrator::new(model, &loads, &options).map_err(Ok)?,
+        Some(h) => speed_history::integrator(model, loads, h, dt, steps, &options)?,
+    };
     it.start(0.0, &u0, &v0).map_err(Ok)?;
     let mut h = TransientHistory {
         time_step: dt,

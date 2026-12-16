@@ -1,0 +1,245 @@
+//! F-1073 (ADR 1121): the speed history of `[transient]`, `[transient.speed_history]`, read from the raw file by its own
+//! reader outside the schema (D1, as `rotating.campbell`, ADR 0920 D1). `omega(t)` is the piecewise linear table, `alpha(t)`
+//! the slope of the segment that holds `t` (the last segment at the last time; D2). The run takes the centrifugal load per
+//! unit `omega^2` scaled by `omega(t_n)^2` and the angular-acceleration load per unit `alpha` scaled by `alpha(t_n)` at the
+//! step times (D3), and on opt-in the Coriolis matrix and the spin softening through
+//! [`rcfd_fem::transient::Integrator::with_rotation`] (D4). A case without the table takes the path it took before.
+
+use super::{diag, direction_ok, Diagnostic, SolidCase, TransientProblem};
+use rcfd_core::vec3::Vec3;
+use rcfd_fem::loads::{angular_acceleration_load_vector, nodal_load_vector};
+use rcfd_fem::rotating::{coriolis_matrix, spin_softening_mass};
+use rcfd_fem::transient::{Integrator, LoadHistory, LoadTable, TransientOptions};
+use rcfd_fem::{FemError, Load, SolidModel};
+use serde_json::Value;
+
+/// The keys of `[transient.speed_history]`.
+const KEYS: [&str; 6] = ["axis", "coriolis", "origin", "speeds", "spin_softening", "times"];
+
+/// A speed history about an axis through an origin (ADR 1121 D1, D5).
+#[derive(Debug, Clone, PartialEq)]
+pub struct SpeedHistory {
+    /// The times, s, at least 2, strictly increasing.
+    pub times: Vec<f64>,
+    /// The speed at each time, rad/s.
+    pub speeds: Vec<f64>,
+    /// The axis (not of unit length necessarily).
+    pub axis: Vec3,
+    /// A point on the axis.
+    pub origin: Vec3,
+    /// The Coriolis matrix scaled by `omega(t)` (opt-in).
+    pub coriolis: bool,
+    /// The spin softening scaled by `omega(t)^2` (opt-in).
+    pub spin_softening: bool,
+}
+
+impl SpeedHistory {
+    /// The table of `omega(t)`.
+    pub fn omega_table(&self) -> rcfd_fem::Result<LoadTable> {
+        LoadTable::new(self.times.iter().copied().zip(self.speeds.iter().copied()).collect())
+    }
+
+    /// `alpha(t)`: the slope of the segment that holds `t`, the last segment at the last time and beyond (D2).
+    pub fn alpha(&self, t: f64) -> f64 {
+        let n = self.times.len();
+        let i = self.times.partition_point(|&x| x <= t).clamp(1, n - 1) - 1;
+        (self.speeds[i + 1] - self.speeds[i]) / (self.times[i + 1] - self.times[i])
+    }
+}
+
+/// The two load histories of a speed history over a run of `steps` steps of `dt` from `t = 0` (ADR 1121 D3): the
+/// centrifugal load per unit `omega^2` (the model's centrifugal load at 1 rad/s, its other loads left out) scaled by
+/// `omega(t_n)^2`, and the angular-acceleration load per unit `alpha` scaled by `alpha(t_n)`, tables at `t_n = n dt`.
+pub fn speed_history_loads(
+    model: &SolidModel,
+    history: &SpeedHistory,
+    dt: f64,
+    steps: u64,
+) -> rcfd_fem::Result<Vec<LoadHistory>> {
+    let omega = history.omega_table()?;
+    let mut unit = model.without_loads();
+    unit.add_load(Load::centrifugal(history.axis, history.origin, 1.0))?;
+    let centrifugal = nodal_load_vector(&unit, &[])?;
+    let tangential = angular_acceleration_load_vector(model, history.axis, history.origin)?;
+    let mut squared = Vec::with_capacity(steps as usize + 1);
+    let mut alpha = Vec::with_capacity(steps as usize + 1);
+    for n in 0..=steps {
+        let t = n as f64 * dt;
+        let w = omega.value(t).ok_or_else(|| FemError::InvalidValue {
+            key: "speed history",
+            reason: format!("time {t:e} is outside the table"),
+        })?;
+        squared.push((t, w * w));
+        alpha.push((t, history.alpha(t)));
+    }
+    Ok(vec![
+        LoadHistory::new(centrifugal, LoadTable::new(squared)?),
+        LoadHistory::new(tangential, LoadTable::new(alpha)?),
+    ])
+}
+
+/// The integrator of a `[transient]` run with a speed history (ADR 1121 D3, D4): `loads` (the case's own) and the two
+/// histories, and on opt-in the rotating terms.
+pub(super) fn integrator(
+    model: &SolidModel,
+    mut loads: Vec<LoadHistory>,
+    history: &SpeedHistory,
+    dt: f64,
+    steps: u64,
+    options: &TransientOptions,
+) -> Result<Integrator, TransientProblem> {
+    let end = steps as f64 * dt;
+    if !(history.times[0] <= 0.0 && end <= history.times[history.times.len() - 1]) {
+        return Err(Err(|t: &str| {
+            diag(
+                t,
+                "transient.speed_history.times",
+                "the history does not cover the run, [0, steps time_step]",
+            )
+        }));
+    }
+    loads.extend(speed_history_loads(model, history, dt, steps).map_err(Ok)?);
+    let it = Integrator::new(model, &loads, options).map_err(Ok)?;
+    if !(history.coriolis || history.spin_softening) {
+        return Ok(it);
+    }
+    let c = match history.coriolis {
+        true => Some(coriolis_matrix(model, history.axis, None).map_err(Ok)?),
+        false => None,
+    };
+    let p = match history.spin_softening {
+        true => Some(spin_softening_mass(model, history.axis, None).map_err(Ok)?),
+        false => None,
+    };
+    let coriolis = history.coriolis;
+    it.with_rotation(c.as_ref(), p.as_ref(), history.omega_table().map_err(Ok)?)
+        .map_err(|e| match e {
+            FemError::InvalidValue { key: "rotation", .. } if coriolis => Err((|t: &str| {
+                diag(
+                    t,
+                    "transient.speed_history.coriolis",
+                    "not with linear constraints, rigid sets or supports (the transformation path, ADR 0393)",
+                )
+            }) as fn(&str) -> Diagnostic),
+            FemError::InvalidValue { key: "rotation", .. } => Err((|t: &str| {
+                diag(
+                    t,
+                    "transient.speed_history.spin_softening",
+                    "not with linear constraints, rigid sets or supports (the transformation path, ADR 0393)",
+                )
+            }) as fn(&str) -> Diagnostic),
+            e => Ok(e),
+        })
+}
+
+/// The tables taken out without `transient.speed_history` (D1); a file without it is returned as it is.
+pub(super) fn without_speed_history(mut ext: Value) -> Value {
+    if let Some(o) = ext.get_mut("transient").and_then(Value::as_object_mut) {
+        o.remove("speed_history");
+    }
+    ext
+}
+
+impl SolidCase {
+    /// `[transient.speed_history]` read from the raw file (D1), `None` without it; every problem with its key and line.
+    pub(super) fn speed_history(&self) -> Result<Option<SpeedHistory>, Vec<Diagnostic>> {
+        if !self.given("transient.speed_history") {
+            return Ok(None);
+        }
+        let t = &self.text;
+        let key = |k: &str| format!("transient.speed_history.{k}");
+        let Some(obj) = self.raw["transient"]["speed_history"].as_object() else {
+            return Err(vec![diag(
+                t,
+                "transient.speed_history",
+                "a table with times, speeds, axis and optionally origin, coriolis, spin_softening",
+            )]);
+        };
+        let mut out = Vec::new();
+        for k in obj.keys().filter(|k| !KEYS.contains(&k.as_str())) {
+            out.push(diag(
+                t,
+                &key(k),
+                format!("unknown key: the keys are {}", KEYS.join(", ")),
+            ));
+        }
+        let mut numbers = |k: &str, what: &str, required: bool| -> Option<Vec<f64>> {
+            let Some(v) = obj.get(k) else {
+                if required {
+                    out.push(diag(t, &key(k), format!("required: {what}")));
+                }
+                return None;
+            };
+            let list: Option<Vec<f64>> = v.as_array().and_then(|a| a.iter().map(Value::as_f64).collect());
+            match list {
+                Some(x) if x.iter().all(|v| v.is_finite()) => Some(x),
+                _ => {
+                    out.push(diag(t, &key(k), format!("{v}: {what}, a list of finite numbers")));
+                    None
+                }
+            }
+        };
+        let times = numbers("times", "the times, s", true);
+        let speeds = numbers("speeds", "the speed at each time, rad/s", true);
+        let axis = numbers("axis", "the axis, 3 numbers", true);
+        let origin = numbers("origin", "a point on the axis, 3 lengths", false);
+        if let Some(ts) = &times {
+            if ts.len() < 2 {
+                out.push(diag(t, &key("times"), format!("{} times (at least 2)", ts.len())));
+            }
+            for i in 1..ts.len() {
+                // The times are finite here (`numbers`).
+                if ts[i] <= ts[i - 1] {
+                    out.push(diag(
+                        t,
+                        &key("times"),
+                        format!(
+                            "time {} of point {i} does not follow {}: the times increase",
+                            ts[i],
+                            ts[i - 1]
+                        ),
+                    ));
+                    break;
+                }
+            }
+        }
+        if let (Some(ts), Some(ws)) = (&times, &speeds) {
+            if ts.len() != ws.len() {
+                out.push(diag(
+                    t,
+                    &key("speeds"),
+                    format!("{} speeds for {} times (one per time)", ws.len(), ts.len()),
+                ));
+            }
+        }
+        if axis.as_ref().is_some_and(|a| !direction_ok(a)) {
+            out.push(diag(t, &key("axis"), "3 finite numbers, not all zero"));
+        }
+        if origin.as_ref().is_some_and(|o| o.len() != 3) {
+            out.push(diag(t, &key("origin"), "3 lengths"));
+        }
+        let mut flag = |k: &str| match obj.get(k) {
+            None => false,
+            Some(Value::Bool(b)) => *b,
+            Some(v) => {
+                out.push(diag(t, &key(k), format!("{v}: true or false")));
+                false
+            }
+        };
+        let coriolis = flag("coriolis");
+        let spin_softening = flag("spin_softening");
+        if !out.is_empty() {
+            return Err(out);
+        }
+        let (times, speeds, axis) = (times.unwrap(), speeds.unwrap(), axis.unwrap());
+        let origin = origin.map_or([0.0; 3], |o| [o[0], o[1], o[2]]);
+        Ok(Some(SpeedHistory {
+            times,
+            speeds,
+            axis: [axis[0], axis[1], axis[2]],
+            origin,
+            coriolis,
+            spin_softening,
+        }))
+    }
+}
