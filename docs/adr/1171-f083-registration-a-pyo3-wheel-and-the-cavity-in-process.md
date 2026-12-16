@@ -177,3 +177,75 @@ mutation was caught by a test: the set-up was defective, not the test. Corrected
 added (a new `git archive` of the head into a new folder `S/mut2`); the mutations, the scratch script, the command and
 the tests that must catch each are unchanged. Each mutation is run once more on the corrected copy, and the first run
 is recorded in addendum 1 as it came out. No limit, test or check is changed.
+
+## Addendum 1: results (2026-12-16)
+
+No limit was changed after a run; no test was ignored, skipped or edited. Commits on `f083-pyo3-wheel` after B:
+9485ce83b (this registration, alone), 31383ae4b (the crate and the test), f4c29a712 (`docs/python.md`), 510c72ee6
+(amendment 1), and the commit of this addendum, the proposal file and the mutation patch. Logs are in `S/logs`.
+
+Environment: Python 3.14.11 (`py -3.14`), maturin 1.16.0 in `S/venv-build`, numpy 2.5.5 in `S/venv-test`, rustc
+1.99.0. The reference CLI: `cargo build --release --locked -p rcfd-cli` at B into `S/target` (10 min 22 s).
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| W1 | exit 0, one wheel, `cp39-abi3` | exit 0 in 5 min 53 s; one file `rcfd_py-0.1.0-cp39-abi3-win_amd64.whl` ("Built wheel for abi3 Python >= 3.9"; maturin generated the Windows import library itself, no toolchain installed) | met |
+| W2 | exit 0 | `pip install numpy` exit 0; `pip install <wheel>` "Successfully installed rcfd-py-0.1.0", exit 0 | met |
+| W3 | exit 0 | `python -I -c "import rcfd_py"` exit 0 | met |
+| C1 | bit for bit; control unequal | 121 steps in-process, CLI exit 0 (converged); `ux`, `uy`, `uz`, `p` float64 (1024,), `U` and `cell_centres()` (1024, 3); `ux == U[:, 0]`, `uy == U[:, 1]`, `uz == U[:, 2]`, `p == p`, `U == U` all True bit for bit; the one-ulp control differs (True) | met |
+| C2 | <= 0.02 | max \|u - Ghia\| = 0.00316 at y = 0.9531 over 17 stations (estimate 0.005) | met |
+| D1 | owned files only | `git diff --stat B..HEAD`: `docs/adr/1171-...md`, `docs/python.md`, `docs/roadmap/proposals/1171-F-083.json`, `python/rcfd-py/` (`Cargo.lock`, `Cargo.toml`, `pyproject.toml`, `src/lib.rs`, `tests/test_cavity.py`, `tests/test_cavity.mutation.patch`); nothing under `crates/`, no root `Cargo.toml` or `Cargo.lock`, no golden or hash table | met |
+| L1 | no version changed; added among ADR 1170's 20 | 0 packages changed in version or source; 20 added, exactly ADR 1170's list (autocfg 1.5.2 ... target-lexicon 0.13.6), besides the crate itself | met |
+| L2 | exit 0 | `bans ok, licenses ok, sources ok`, exit 0 (warnings: duplicate `miniz_oxide` and `syn`, four allowed licences not encountered) | met |
+| L3 | no advisory beyond the root's | new manifest: RUSTSEC-2026-0649, -0650, -0659 (advisories FAILED); root at B: the same three (advisories FAILED); none new | met |
+| L4 | no `unsafe`; forbid line present | 0 occurrences of `unsafe` in `src/`; `unsafe_code = "forbid"` at line 18 of the manifest; W1 built with it | met |
+| F1 | exit 0 each | `cargo fmt --check` exit 0; `cargo clippy --release --all-targets -- -D warnings` exit 0 | met |
+| F2 | passes | `docs_site`: 2 passed, 0 failed | met |
+| P | exit 0; only a generated file not current | `roadmap_proposals.py check --start 1209` exit 0 (F-083 partial to done; F-1209, F-1210 new); `process_report.py --check`: 1 failure, `docs/adr/index.md` not current (generated, left to the lead by rule 7) | met |
+
+**Mutations** (each run once per set-up; amendment 1):
+
+| Id | First run (`S/mut`, without `docs/`) | Corrected run (`S/mut2`) |
+|---|---|---|
+| M1 `ux` returns `uy` | not caught by a test: `rcfd-api` did not compile (no `docs/glossary.md`) | caught by C1 (`ux == U[:, 0]` False); C2 also fails (1.01297) |
+| M2 last value dropped | not caught by a test: same build failure | caught by C1 (shape (1023,) != (1024,)); C2 passes (0.00316) |
+| M3 x and y of the centres swapped | not caught by a test: same build failure | caught by C2 (1.01966 at y = 0.9766); C1 passes |
+
+M1 is committed as `python/rcfd-py/tests/test_cavity.mutation.patch` (`git apply --check` exit 0). Its command fails
+without the mutation too when no environment with maturin, numpy and `RCFD_BIN` is active, so the push script cannot
+tell a caught mutation from a missing environment; the CI follow-up (F-1209 proposed) is the remedy.
+
+**Deviations.** (1) The first command of W1 did not start maturin: the shell's `PATH` was given `E:/...`, whose colon
+split the entry, so `maturin: command not found` (exit 127) before any build; the same command with `/e/...` is the
+one W1 run above. (2) The mutation copy left out `docs/` (amendment 1). (3) `docs/python.md` also had three sentences
+that said there is no extension or wheel; they were corrected beside the new section (the same owned file).
+
+**Not run.** The test on Python 3.9 or any version but 3.14.11 (the wheel's floor 3.9 is untested); Linux and macOS;
+`baseline_hashes` (no shared solver file touched); `--lib` tests (the crate has no Rust test).
+
+Size (actual): done; 0; 3; 0; 100000. Three heavy builds: the CLI (10 min), the wheel (6 min), `docs_site` (rcfd-cli
+tests); the mutation builds were incremental.
+
+**Decision by the registered rule: done.** W1 to W3 hold, C1 and C2 hold in the registered run with no amendment
+(amendment 1 concerns only the copy of the mutations), L2 and L3 hold, D1 holds and M1 is caught.
+
+## Open questions for the maintainer
+
+1. A CI job that builds the wheel and runs the cavity test (it edits `.github/workflows`). Options: (a) a follow-up
+   item (F-1209 proposed) with a Windows and a Linux job; (b) local only. Recommended: (a); without it the committed
+   mutation cannot be told from a missing environment, and nothing checks the wheel on Linux.
+2. Scope: F-083's title also names a mirror of the settings tree and the commands, which its acceptance does not ask.
+   Options: (a) F-083 done by its acceptance, the rest as the follow-up F-1210 proposed; (b) F-083 stays partial until
+   that is done. Recommended: (a), the acceptance is met as written.
+
+## For the lead: roadmap entries
+
+> Status: done.
+
+> Note: ADR 1171, 2026-12-16, done: python/rcfd-py, a PyO3 0.30 extension of rcfd-api outside the root workspace (rule 5 v7), builds the abi3 wheel rcfd_py-0.1.0-cp39-abi3-win_amd64.whl that installs and imports in a fresh Python 3.14 environment; its test runs the Re = 100 cavity in-process with ux, uy, uz, p and U as float64 numpy arrays equal bit for bit to the CLI's solution.vtu, and u on the vertical centreline within 0.00316 of Ghia (1982) Table I (limit 0.02); cargo deny licenses, bans and sources pass, 3 of 3 mutations caught.
+
+> Follow-up: "CI job that builds the rcfd_py wheel and runs its cavity test", deps F-083, acceptance: Every limit not stated here is registered in the ADR before the run. A job of .github/workflows builds the rcfd_py wheel with maturin on Windows and on Linux, installs it in a fresh environment of one Python version per platform, and runs python/rcfd-py/tests/test_cavity.py with a release rcfd; both rows of ADR 1171 (C1 bit for bit, C2 within 0.02 of Ghia 1982 Table I) pass on both platforms in one dispatched run, and the committed mutation patch of that test fails there.
+
+> Follow-up: "rcfd_py: commands beyond run (check, the case's reports and monitors) and a typed mirror of the settings tree", deps F-083, acceptance: Every limit not stated here is registered in the ADR before the run. rcfd_py gives check diagnostics equal to `rcfd check --json` for the case files of example-projects/quick-start/cases, the report values and monitors of a run equal bit for bit to the CLI's monitors.json of the same case, and attribute access to every settings section of the schema whose values equal Case.get of the same dotted path for those cases.
+
+The same entries are in `docs/roadmap/proposals/1171-F-083.json`.
