@@ -1,7 +1,7 @@
 //! Preconditioners: identity, Jacobi, diagonal incomplete Cholesky (DIC) on
 //! LDU matrices, and ILU(0) on CSR matrices.
 
-use crate::matrix::{CsrMatrix, LduMatrix};
+use crate::matrix::{CsrMatrix, LduMatrix, OwnerRuns};
 
 /// Approximate inverse application `z = M^-1 r`.
 pub trait Preconditioner: Sync {
@@ -44,13 +44,18 @@ impl Preconditioner for Jacobi {
 /// faces are ordered by owner then neighbour (as produced by `rcfd-mesh`).
 pub struct Ic0 {
     r_d: Vec<f64>,
-    lower: Vec<usize>,
-    upper_idx: Vec<usize>,
+    /// The faces by owner runs with 32-bit indices (ADR 1099), or the wide face loop of before.
+    faces: IcFaces,
     /// `r_d[upper[f]] * a_f`, the factor of the forward sweep (ADR 0943 D2b: the product the sweep formed first, so the
     /// bits are those of before).
     fwd: Vec<f64>,
     /// `r_d[lower[f]] * a_f`, the factor of the backward sweep.
     bwd: Vec<f64>,
+}
+
+enum IcFaces {
+    Runs(OwnerRuns),
+    Wide { lower: Vec<usize>, upper: Vec<usize> },
 }
 
 impl Ic0 {
@@ -66,13 +71,14 @@ impl Ic0 {
         }
         let fwd = (0..m.upper.len()).map(|f| r_d[m.addr.upper[f]] * m.upper[f]).collect();
         let bwd = (0..m.upper.len()).map(|f| r_d[m.addr.lower[f]] * m.upper[f]).collect();
-        Ic0 {
-            r_d,
-            lower: m.addr.lower.clone(),
-            upper_idx: m.addr.upper.clone(),
-            fwd,
-            bwd,
-        }
+        let faces = match OwnerRuns::from_faces(&m.addr.lower, &m.addr.upper) {
+            Some(runs) => IcFaces::Runs(runs),
+            None => IcFaces::Wide {
+                lower: m.addr.lower.clone(),
+                upper: m.addr.upper.clone(),
+            },
+        };
+        Ic0 { r_d, faces, fwd, bwd }
     }
 }
 
@@ -81,13 +87,34 @@ impl Preconditioner for Ic0 {
         for i in 0..z.len() {
             z[i] = self.r_d[i] * r[i];
         }
-        for f in 0..self.fwd.len() {
-            let (l, u) = (self.lower[f], self.upper_idx[f]);
-            z[u] -= self.fwd[f] * z[l];
-        }
-        for f in (0..self.bwd.len()).rev() {
-            let (l, u) = (self.lower[f], self.upper_idx[f]);
-            z[l] -= self.bwd[f] * z[u];
+        match &self.faces {
+            // ADR 1099: the faces in the order of before; a run's owner entry is read once (forward) or held in a
+            // register and stored once (backward), as no face of a run touches it otherwise
+            IcFaces::Runs(runs) => {
+                for (l, s, e) in runs.iter() {
+                    let zl = z[l];
+                    for k in s..e {
+                        z[runs.nb[k] as usize] -= self.fwd[k] * zl;
+                    }
+                }
+                for (l, s, e) in runs.iter().rev() {
+                    let mut zl = z[l];
+                    for k in (s..e).rev() {
+                        zl -= self.bwd[k] * z[runs.nb[k] as usize];
+                    }
+                    z[l] = zl;
+                }
+            }
+            IcFaces::Wide { lower, upper } => {
+                for f in 0..self.fwd.len() {
+                    let (l, u) = (lower[f], upper[f]);
+                    z[u] -= self.fwd[f] * z[l];
+                }
+                for f in (0..self.bwd.len()).rev() {
+                    let (l, u) = (lower[f], upper[f]);
+                    z[l] -= self.bwd[f] * z[u];
+                }
+            }
         }
     }
 }
