@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1213",
+  "item": "F-014",
+  "base": "162f28930c3ee72d9820464ec95cf4d5c112389c",
+  "status": "partial",
+  "note": "ADR 1213, 2026-12-16, partial (part C of ADR 1210; L1 and C4 missed and corrected by amendment): rcfd_io::hdf5 reads dense groups and attributes (fractal heap with direct and indirect blocks, managed, tiny and huge objects, version 2 B-trees of types 1, 5, 6, 8 and 9, name hashes checked) the same as their compact twins on three byte-built fixtures, no panic on 41200 truncations and 41200 corruptions.",
+  "gap": "The CGNS unstructured reader is not built (ADR 1214); its HDF5 layer reads groups (compact and dense), attributes, compact and contiguous data (ADRs 1211, 1213) but not chunked or filtered data (ADR 1212). No file written by the HDF5 library was read, so lookup3's initial value 0 and three readings of III.G are unconfirmed. The OpenFOAM and Fluent readers are tested only on hand-built meshes, not third-party sample files.",
+  "follow_ups": []
+}
