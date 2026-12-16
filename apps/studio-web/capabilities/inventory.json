@@ -20,9 +20,9 @@
     "mcp_tool": 82,
     "cli_command": 55,
     "cli_option": 224,
-    "case_key": 966,
+    "case_key": 967,
     "monitor_format_key": 6,
-    "total": 1402
+    "total": 1403
   },
   "capabilities": [
     {"id":"service:cosim.advance","kind":"service_method","source":"service.info"},
@@ -846,6 +846,7 @@
     {"id":"case:mesh.sector_angle","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:mesh.sliding.angular_velocity","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:mesh.sliding.coincidences.coupled","kind":"case_key","source":"settings.schema","type":"boolean"},
+    {"id":"case:mesh.sliding.interface","kind":"case_key","source":"settings.schema","type":"string"},
     {"id":"case:mesh.sliding.planar.slide_velocity","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:mesh.sliding.planar.stator_nx","kind":"case_key","source":"settings.schema","type":"integer"},
     {"id":"case:mesh.sliding.rotor_walls","kind":"case_key","source":"settings.schema","type":"string","enum":["rotating","rest"]},
