@@ -495,3 +495,46 @@ reading: a 116th row if the maintainer wants it).
 > Follow-up (new): f1144 D1 hashes the tool text with platform-neutral path separators. Deps: F-1191. Acceptance: Every limit not stated here is registered in the ADR before the run. With the maintainer's word on the existing test (rule 2), solid_nl_transient_f1144 D1 hashes the solid_run and solid_check text with every path separator written as '/', its record taken again on Windows under the rule the ADR registers; on a dispatched Linux job the bar_hex8 tool digest equals the Windows one (ADR 1143 B2 shows its text differs there only by separators).
 
 The same entries are in `docs/roadmap/proposals/1143-F-1191.json`.
+
+## Amendment 1: the kinds of the table of checks written in full (2026-12-16)
+
+Written after addendum 1, it changes no limit, row or result. `python scripts/process_report.py --check` refuses the
+abbreviations of the registration's column "kind" (CV, UD): rule 14 names the kinds in full. They are, row by row:
+
+| Id | Kind |
+|---|---|
+| A1 | code verification |
+| A2 | code verification |
+| A3 | code verification |
+| A4 | code verification |
+| A5 | code verification |
+| A6 | code verification |
+| A7 | code verification |
+| B1 | unchanged default output |
+| B2 | code verification |
+| C0a | unchanged default output |
+| C0b | unchanged default output |
+| C0c | code verification |
+| C1 | code verification |
+| C2 | code verification |
+| C3a | code verification |
+| C3b | code verification |
+| C3c | code verification |
+| C3d | code verification |
+| C4 | code verification |
+| D1 | unchanged default output |
+| D2 | code verification |
+| D3 | code verification |
+
+The process report reads such a table only for a registration whose table of checks has no column "kind"; this one has
+the column, so its 22 rows stay listed there until the lead decides (an entry in `exceptions/registration-kind.txt`, or
+a change of the report). The registration itself is not edited (rule 18).
+
+## Addendum 2: the checks after addendum 1 (2026-12-16)
+
+- D1: `git diff --stat aa02d0922..<head>` lists 9 files, all added: the four test files, the script, its test and its
+  patch, this ADR and the proposal; no library file, existing test, golden, hash table or `baseline_hashes.rs`. Met.
+- D3: `python scripts/roadmap_proposals.py check --start 1196 docs/roadmap/proposals/1143-F-1191.json`: exit 0
+  (F-1191 todo to partial, gap set; F-1196 and F-1197 new). `python scripts/process_report.py --check`: exit 1, 23
+  failures: the 22 rows "kind ... is not one of the four" of this registration (amendment 1) and `docs/adr/index.md`
+  not current (generated, left to the lead by rule 9). **Missed** for the 22 rows: they are not a generated file.
