@@ -447,3 +447,19 @@ The run, once, on the head that adds C1:
 (`rcfd-mcp/rcfd-mcp` and `rcfd-workspace/rcfd-solid-run` are amendment 2's `crate/target` form with a dash), waited for
 in the background, read, and the branch deleted from origin. One shard: answer 1 (a), and sharding was shown by
 Addendum 1. The decision stays partial (G9 to G12 and H4 missed); this amendment decides whether the remedy holds.
+
+## Amendment 4: G1's expected build under amendment 3 (2026-12-16)
+
+Written after amendment 3's code (7fbd46975) and before any run of it. G1 (`OnlyFile.test_o1_…`) fixes the exact build
+command for its fake workspace, in which `alpha` has a bin and the integration test `ta`; under amendment 3 the build
+also holds `--test ta`, so G1 as written cannot pass by design (it passed in the registered run at 017ae5462, and that
+result stands). `test_o1` stays in the file as an ignored record (`@unittest.skip`, reason "ADR 1134 amendment 4"), its
+body unchanged; `OnlyFile.test_o1b_the_build_asks_for_the_selected_targets_only` has the same body with the expected
+command `cargo test --workspace --release --no-fail-fast --no-run --message-format=json-render-diagnostics --lib --bin
+alpha --test ta --test tb`.
+
+| Id | Clause | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| D1b | p1 | `OnlyFile.test_o1b_the_build_asks_for_the_selected_targets_only`: as G1 with the command above; no `--doc` call | equal lists | G1; amendment 3 | equal | exact | code verification |
+
+D1b and C1 are run once, by name, on the head that adds D1b; X3 and X4 (caught by G1 before) are run again against D1b.
