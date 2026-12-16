@@ -284,3 +284,8 @@ The same entries are `docs/roadmap/proposals/1181-F-207.json`.
 The note of addendum 2 names "Davidson 2007" without its place. That source is [D]: Davidson 2007, Advances and
 Applications in Fluid Mechanics 1(1) 1-35, section 3, pp. 5 to 9, Eqs. (3) to (5) and Table 1, as read and cited above.
 Nothing else changes.
+
+## Addendum 4: the same citation in the form the process report reads (2026-12-16)
+
+Addendum 3 did not write the citation in the bracketed form the process report recognises. Written in that form: the
+note of addendum 2 cites (Davidson 2007, section 3, pp. 5 to 9, Eqs. (3) to (5)), which is [D].
