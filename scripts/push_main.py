@@ -26,6 +26,9 @@ The plan, in order:
     integration-test binary, a file in a folder under tests/ the roots that declare `mod <folder>;`, a file under src/ the
     crate's --lib (and a binary whose unit tests are in it), scripts/test_*.py itself, a Studio spec `npm test`. Those that
     name the file come first. A merge that changes no file under docs/ reads no source.
+    ADR 1101 (F-1163): when a source under a crate's src/ names a changed file under docs/ (a chain of literals that names
+    it, not a folder), the integration-test binaries of that crate and of the crates that depend on it run after the
+    always group, never cut and never twice (the plan's `built`); a merge that changes no such file plans as before.
  2. diff-selected, within --budget-minutes (default 30) of recorded run time: the integration-test binaries of the touched crates,
     then those of the crates that depend on them. Inside each group: binaries with a test that failed in a recent gate or left-out
     line of the ledger first, then by recorded seconds, shortest first. Recorded seconds come from --times, the TSV that
@@ -885,6 +888,20 @@ def docs_readers(root, sha, pages, idx, sources=None):
     return direct + sorted(found["folder"] - set(direct)), studio
 
 
+def src_naming_crates(root, sha, pages, idx, sources=None):
+    """The crates of which a source under src/ names a changed file under docs/ directly; a folder names none (ADR 1101 D1)."""
+    sources = docs_sources(root, sha) if sources is None else sources
+    crates = idx["crates"]
+    out = set()
+    for path in sorted(sources):
+        owner = touched_crates([path], crates)
+        if owner and path.startswith(crates[owner[0]]["dir"].rstrip("/") + "/src/"):
+            paths = literal_paths(sources[path])
+            if any(page_read(paths, p) == "direct" for p in pages):
+                out.add(owner[0])
+    return sorted(out)
+
+
 # ---------------------------------------------------------------- plan
 
 
@@ -917,6 +934,10 @@ def make_plan(root, info, idx, times, rows, budget_min, default_s, build_s=BUILD
     always.append("python scripts/process_report.py --check")
     always = list(dict.fromkeys(always))
     failed = recent_failed_binaries(rows)
+    # ADR 1101 (F-1163): the integration tests of the crates whose src/ names a changed page and of their dependents
+    named_crates = src_naming_crates(root, info["sha"], pages, idx) if pages else []
+    built_units = binary_units(idx, set(named_crates), {}, 0) + binary_units(idx, set(dependents(crates, named_crates)), {}, 0)
+    built = [c for c in dict.fromkeys(u["cmd"] for u in built_units) if c not in always]
     # ADR 0776: the ADR's tests are charged to the budget first and never cut; the binaries named after a changed source
     # file come first in the group of the touched crates
     adr = adr_units(idx, adr_cmds, times, default_s, build_s)
@@ -926,13 +947,15 @@ def make_plan(root, info, idx, times, rows, budget_min, default_s, build_s=BUILD
     named = {(u["crate"], u["target"]) for u in units1 if named_after(u["crate"], u["target"], stems)}
     g1 = order_group(units1, failed, named)
     g2 = order_group(binary_units(idx, set(dependents(crates, touched)), times, default_s, build_s), failed)
-    taken, left, used = cut([g1, g2], budget_min * 60.0 - adr_s, set(always))
+    taken, left, used = cut([g1, g2], budget_min * 60.0 - adr_s, set(always) | set(built))
     named_cut = [u for u in units1 if (u["crate"], u["target"]) in named and u["cmd"] not in always]
     left_cmds = {u["cmd"] for u in left}
     adr_tests = sorted({t["file"] for t in idx["tests"] if set(t["adrs"]) & set(info["adrs"]) and t["kind"] == "test"})
     patches = patch_paths(info["files"], adr_tests, lambda p: os.path.isfile(os.path.join(root, p)))
     studio = any(f.startswith("apps/studio-web/") for f in info["files"]) or reader_studio
     more = {"docs_pages": pages, "docs_readers": readers} if pages else {}
+    if named_crates:
+        more.update(built_crates=named_crates, built=built)
     return {**more,"touched": touched, "always": always, "selected": taken, "left": left, "selected_minutes": used / 60.0,
             "left_minutes": sum(u["cost"] for u in left) / 60.0, "patches": patches, "studio": studio, "build_s": float(build_s),
             "no_patch": unpatched_adrs(idx["tests"], info["adrs"], patches), "budget_minutes": float(budget_min),
@@ -955,6 +978,12 @@ def print_plan(info, plan, base, n, times_note=""):
     if plan.get("docs_pages"):
         print(f"docs readers: {len(plan['docs_readers'])} commands that read the {len(plan['docs_pages'])} changed files under "
               f"docs/ (ADR 1072)")
+    if plan.get("built_crates"):
+        deps = sorted({c.split(" ")[3] for c in plan["built"]} - set(plan["built_crates"]))
+        print(f"built-in pages: {len(plan['built'])} integration-test binaries of {','.join(plan['built_crates'])} and of the "
+              f"crates that depend on them ({','.join(deps) or '-'}) (ADR 1101)")
+        for c in plan["built"]:
+            print("  " + c)
     if plan.get("adr_units"):
         budget = plan.get("budget_minutes", 0.0)
         print(f"ADR tests (charged to the budget first, never cut): {len(plan['adr_units'])} commands, "
@@ -1066,7 +1095,7 @@ def do_run(root, a, info, plan, run=sh):
     code = run(ENGINE_BINARIES, root, True)[0]
     if code:
         return stopped(ENGINE_BINARIES, code)
-    for cmd in plan["always"] + [u["cmd"] for u in plan["selected"]]:
+    for cmd in plan["always"] + plan.get("built", []) + [u["cmd"] for u in plan["selected"]]:
         cmds.append(cmd)
         if repeated(cmd):
             continue
