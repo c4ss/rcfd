@@ -286,3 +286,32 @@ Status proposed for F-1193: done (if the gate G is met; Addendum 2 decides). Not
 
 No follow-up item is proposed: the case-tree key, the cell zones and the MRF on a bladed passage belong to the run of
 F-126 (ADR 1106, "What the run waits for").
+
+## Addendum 2 (2026-12-16): the gate, the decision
+
+I made the registered run G once:
+
+1. `git push origin HEAD:refs/heads/gate/f1193-lscc-impeller-passage-mesh` at 530fb0ee6 (the head with Addendum 1).
+2. `gh workflow run gate.yml --ref gate/f1193-lscc-impeller-passage-mesh -f os=windows-latest -f shards=4`, which started run **49887824558**.
+
+The run's conclusion is success. I read its jobs and the artifacts `gate-windows-latest-530fb0ee6...-shard-1` to `-shard-4` (`test.log`). I also read the base run's artifacts (49646095945 at c7260ba40). The branch was then deleted from origin. This addendum is the only commit after the head the gate tested, and it changes this file alone.
+
+| Id | Check | Limit | Measured | Met |
+| --- | --- | --- | --- | --- |
+| K1 | `k1_blade_nodes_lie_on_the_tabulated_sections` | as registered | ok in the gate's log (shard 2); numbers in Addendum 1 | met |
+| K2 | `k2_tip_gap_is_the_tabulated_gap_and_is_meshed` | as registered | ok (shard 1) | met |
+| K3 | `k3_flow_path_and_vaneless_diffuser_to_r_137_16_cm` | as registered | ok (shard 3) | met |
+| K4 | `k4_cyclic_pair_matches` | as registered | ok (shard 4) | met |
+| K5 | `k5_mesh_passes_the_solver_mesh_checks` | as registered | ok (shard 2) | met |
+| N1 | `n1_negative_controls` | as registered | ok (shard 1) | met |
+| D | `git diff --name-status 4ef80ad17..530fb0ee6` | added files and one line of `lib.rs` | five files added: the builder, the test, its patch, this ADR and the proposal file. One file changed: `crates/rcfd-mesh/src/lib.rs`, 1 line added, 0 removed. No existing test, golden or hash table was touched | met |
+| G | the gate, run 49887824558 | this work's tests ok; no failed test outside the base's | the six tests ok. Shards 1 to 4: 1730, 1732, 1736 and 1735 passed, 0 failed in each. The base run's four failed tests are not failed here either (the fix of `gate-red-four-test-fixes` is in the base of this branch) | met |
+
+Mutations: 4 of 4 caught (Addendum 1). No amendment was made, no limit changed, and no test was ignored, removed or run again to pass.
+
+**Decision by the registered rule: done** for the registered part. Every check holds in the registered run, the defaults are untouched and each mutation is caught. The registered part reads clause a6 as question 1, option (a). That question is open with the maintainer, so the verdict depends on the answer:
+
+- **(a):** F-1193 is done.
+- **(b):** F-1193 is partial. Clause a6 then also needs the MRF revolution check on hub and shroud, which this mesh does not pass: frame flux 2.66e-4 on `hub` and 1.35e-3 on `shroud`, against 1e-6. That check also refuses every blade wall until the bladed-MRF part of F-126 is in. The gap would read: "The mesh is built and checked (ADR 1158); its hub and shroud faces along the blade are chord faces with frame flux 2.7e-4 / 1.3e-3 of Omega r S, above the 1e-6 of the MRF revolution check, which waits on MRF on a bladed passage (F-126)."
+
+Size (agent), actual: done; 0; 0; 1; 200000
