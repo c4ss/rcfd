@@ -199,3 +199,11 @@ pair (F-1092) and the known misses of the sibling brief `f250-sliding-known-miss
   annulus generator (inlet on the rotor's inner wall, outlet on the stator's outer wall) with W1 and W2 as tree checks,
   replacing NA2c as the control that sees the rotor mesh flux; the CLI needs nothing more than the report key, Studio a
   line in its report list; (b) keep it in the library. Recommendation (a), as a new item proposed below.
+
+## Amendment 1: eight shards in the registered run (2026-12-16, written before any run of a check)
+
+The lead's message of 2026-12-16, on the maintainer's instruction of that day ("use more shards to speed up the gates"):
+the registered gate run G1 is dispatched with `-f shards=8` in place of `-f shards=4`. Nothing else changes: the run is
+still made once on the final head, the base is still run 49646095945 (four shards), and the rule of G1 compares sets of
+failed test names, which do not depend on the number of shards. Written and committed before any code of this work is
+committed and before any check ran.
