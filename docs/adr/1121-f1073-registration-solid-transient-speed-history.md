@@ -233,3 +233,11 @@ origin for the whole model. The report gains nothing.
 2. **The sign of the angular-acceleration load (D3).** Options: (a) keep D6's sign, `+rho alpha a x (x - p)`; (b) the
    d'Alembert sign `-rho alpha a x (x - p)` of a rod driven by its hub. Recommendation: (b), which changes no default; it
    flips the sign of B1's expected moment, so it is a new registration's check, not an edit of this one.
+
+## Amendment 1 (2026-12-16): four shards
+
+Written before any code of this work is committed and before the registered run. The lead's message of 2026-12-16
+withdraws the change to eight shards named in "The registered run" above, on the maintainer's later word of that day
+("keep four shards for the pending runs"). The registered run is therefore dispatched as the brief writes it:
+`gh workflow run gate.yml --ref gate/f1073-solid-speed-history -f os=windows-latest -f shards=4`. Nothing else changes:
+the checks, limits, base run 49646095945 and the rule of the run stand as registered.
