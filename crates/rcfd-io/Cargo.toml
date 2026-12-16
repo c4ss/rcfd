@@ -16,3 +16,4 @@ rcfd-mesh.workspace = true
 rcfd-fem.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+miniz_oxide = "=0.9.1"
