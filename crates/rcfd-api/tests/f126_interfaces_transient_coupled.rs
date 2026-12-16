@@ -576,3 +576,45 @@ fn t10_pimple_frame_against_no_frame() {
 fn t11_coupled_frame_against_no_frame() {
     check_c2("C2b", &coupled(2000), 2000);
 }
+
+/// W3 of ADR 1109 amendment 3: the two keys are left out of the written TOML and JSON at their default, written when set, and
+/// read back equal; a hash-omitted key without the write flag (`solver.corrector_control`) is written as before. All exact.
+#[test]
+fn t12_written_text_of_the_two_keys() {
+    let cases = [
+        (
+            "R5",
+            r5(SIMPLEC, 1.0, None),
+            r5(PIMPLE_R5, 1.0, Some(true)),
+            "sources.rotor.transient_coupled",
+        ),
+        (
+            "MPT",
+            mpt(SIMPLEC, None),
+            mpt(PIMPLE_MPT, Some(true)),
+            "mixing_plane.transient_coupled",
+        ),
+    ];
+    for (name, without, with, path) in cases {
+        // (i), (iii): without the key the case is on simplec (piso / pimple refuse it without the key)
+        let c = parse(&without);
+        let (t, j) = (c.to_toml(), c.to_json_string());
+        assert!(
+            !t.contains("transient_coupled") && !j.contains("transient_coupled"),
+            "W3 (i) {name}\n{t}"
+        );
+        assert!(t.contains("corrector_control = \"fixed\""), "W3 (iii) {name}\n{t}");
+        assert_eq!(c.get(path).unwrap(), serde_json::json!(false), "W3 (i) {name} read");
+        // (ii)
+        let c = parse(&with);
+        assert_eq!(c.get(path).unwrap(), serde_json::json!(true), "W3 (ii) {name} set");
+        let (t, j) = (c.to_toml(), c.to_json_string());
+        assert!(t.contains("transient_coupled = true"), "W3 (ii) {name} toml\n{t}");
+        assert!(j.contains("\"transient_coupled\": true"), "W3 (ii) {name} json");
+        for back in [Case::parse_toml(&t).unwrap(), Case::parse_json(&j).unwrap()] {
+            assert_eq!(back.tree.to_json(), c.tree.to_json(), "W3 (ii) {name} read back");
+            assert_eq!(back.tree.content_hash(), c.tree.content_hash(), "W3 (ii) {name} hash");
+        }
+        println!("W3 {name}: ok");
+    }
+}
