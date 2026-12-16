@@ -1,0 +1,15 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_modified_newton_f1134
+diff --git a/crates/rcfd-fem/src/nonlinear.rs b/crates/rcfd-fem/src/nonlinear.rs
+index 30b3421af..64067f783 100644
+--- a/crates/rcfd-fem/src/nonlinear.rs
++++ b/crates/rcfd-fem/src/nonlinear.rs
+@@ -2813,7 +2813,8 @@ pub const MODIFIED_NEWTON_SUBPERIOD: usize = 3;
+ /// attempt (`r[k]` the newest): `k - j0 >= m`, or `k - j0 >= m'` and `r[k - m'], ..., r[k]` not strictly decreasing.
+ fn renew_factor(r: &[f64], k: usize, j0: usize) -> bool {
+     let age = k - j0;
+-    age >= MODIFIED_NEWTON_PERIOD
++    let _ = age;
++    true || age >= MODIFIED_NEWTON_PERIOD
+         || (age >= MODIFIED_NEWTON_SUBPERIOD && !r[k - MODIFIED_NEWTON_SUBPERIOD..=k].windows(2).all(|w| w[1] < w[0]))
+ }
+ 
