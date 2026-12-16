@@ -219,3 +219,19 @@ cells 0.0494); S4 met (5 of 5 refused at `multiphase.volume_source`); S5 met (2.
 >= 0.007144); NC2 met (0.02315, 0.01748, 0.01642 >= 0.007144). Not yet run: the heavy run (V1, V2a to V2c, R), E, the
 mutations, clippy, the gate run (GR), F. `cargo fmt -p rcfd-fv -- --check` is clean after `cargo fmt` of the two files of
 this work.
+
+## Amendment 1 (2026-12-16, before the registered heavy run)
+
+Written after the probe record and before the heavy run `v_bubble_column_profiles_heavy` was started. No limit, check,
+parameter or test changes.
+
+1. **Schedule.** The lead's word, passed on by the F-127 controller on 2026-12-16: the heavy run (expected 90 min on 4
+   threads) is run now, once, with the command of the probe record, on 4 threads in the background. It is not a timing
+   check: a busy machine only stretches its wall time. No other build of this work starts while it runs.
+2. **The band is this part's choice.** The tolerance table ([tolerances.md](../process/tolerances.md), row "Agreement with
+   a measured case") has no value for a measured case ("to be set by the maintainer per measured case"), and neither the
+   ReadMe nor the read part of the data set states an uncertainty of the local gas fraction. The band b = 0.007144 of
+   V2a to V2c (and, the other way round, of NC1 and NC2) is therefore **this part's choice**, derived from the data set
+   as the section "Band" says (the largest mirror difference of the riser-bottom profile); it is not a row of the
+   tolerance table and this work adds none. Whether the maintainer accepts it, or sets the table's row for a measured
+   case, is an open question for the maintainer (question 2 of "Questions foreseen"), written out in Addendum 1.
