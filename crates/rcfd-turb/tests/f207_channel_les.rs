@@ -103,7 +103,7 @@ fn case(n: [usize; 3]) -> Case {
 
 /// One time step: the inlet values of this step, the model, the solver. Returns the inlet values.
 fn advance(c: &mut Case) -> Vec<[f64; 3]> {
-    let bc = c.inflow.next();
+    let bc = c.inflow.next_bc();
     let vals = match &bc.0 {
         Profile::PerFace(v) => v.clone(),
         Profile::Uniform(_) => unreachable!(),
@@ -160,7 +160,7 @@ fn a1_adapter_returns_generator_values_bit_for_bit() {
     .unwrap();
     let mut g = SyntheticInflow::new(&faces, &spec(32, 1)).unwrap();
     for _ in 0..20 {
-        let FixedValue(Profile::PerFace(v)) = a.next() else {
+        let FixedValue(Profile::PerFace(v)) = a.next_bc() else {
             panic!("per-face profile expected")
         };
         assert!(
@@ -179,7 +179,7 @@ fn a1_adapter_returns_generator_values_bit_for_bit() {
     .unwrap();
     let mut g = SyntheticInflow::new(&faces, &spec(32, 1)).unwrap();
     for _ in 0..20 {
-        let FixedValue(Profile::PerFace(v)) = a.next() else {
+        let FixedValue(Profile::PerFace(v)) = a.next_bc() else {
             panic!("per-face profile expected")
         };
         let u = g.step();

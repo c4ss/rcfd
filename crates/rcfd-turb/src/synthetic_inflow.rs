@@ -147,7 +147,7 @@ impl SyntheticInflow {
     }
 }
 
-/// Inlet condition from the generator (F-207 part P3, ADR 1183 D1): each call of [`InflowBc::next`] steps the generator
+/// Inlet condition from the generator (F-207 part P3, ADR 1183 D1): each call of [`InflowBc::next_bc`] steps the generator
 /// once and gives the face values `mean + scale * u'` (Davidson's Eq. 6, `scale` his ramp to zero at the wall), to be set
 /// on the inlet patch with `VectorField::set_bc` before each time step.
 #[derive(Debug, Clone)]
@@ -167,7 +167,7 @@ impl InflowBc {
     }
 
     /// The inlet values of the next time step.
-    pub fn next(&mut self) -> rcfd_fv::bc::FixedValue {
+    pub fn next_bc(&mut self) -> rcfd_fv::bc::FixedValue {
         let u = self.gen.step();
         let v = u
             .iter()
