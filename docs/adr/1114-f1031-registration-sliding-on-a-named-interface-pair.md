@@ -299,3 +299,8 @@ the same paths and needles, and its matcher compares the `path` and `message` fi
 first of parse, `semantic_errors` and `Simulation::new` that refuses), with no text prefix. Its limit is R1's: 4 of 4. It is
 run once, locally, at the commit of the correction, and in the gate. R1 counts as missed in its registered run, so by the
 decision rule the outcome cannot be done. No other check row, limit or mutation is changed; MU2's test is now `r1c`.
+
+## Correction to Amendment 3 (2026-12-16)
+
+Amendment 3 names the commit of its runs as 1e4bd7d26; that is a wrong hash. The commit at which step 0 and step 1 ran is
+fa2ffbb4c ("F-1031 (ADR 1114 Amendment 2): rustfmt layout of sliding.rs and the test file"). Nothing else changes.
