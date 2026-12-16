@@ -168,3 +168,20 @@ fingerprints (not asked); any Linux value from a container (the brief forbids th
   Recommendation: (a), taken for this branch; (b) would only remove a duplicate run of about 40 s per gate.
 - **Q2. The dispatches.** D0, D1 and D2 are three Linux gates (shards 4) and one pushed reference branch that is never
   merged. Options: (a) allow them as registered; (b) leave F-325 partial. Recommendation: (a).
+
+## Amendment 1 (2026-12-16, after the first mutation runs, before the corrected runs)
+
+A defect of the mutation set-up, found in the registered runs of MU1 to MU3 (scratch copies `mu1`, `mu2`, `mu3`, each a
+`git archive` of the code commit 9f866b011 with its mutation, run in that order with one shared target dir `target-mut`):
+only the `mu1` runs compiled (`Compiling rcfd-mesh ... mu1`, `Compiling rcfd-io ... mu1`). The `mu2` and `mu3` runs printed
+no `Compiling` line, finished their build in 0.12 to 0.20 s and ran the same executables as `mu1`
+(`tetmesh_linux_f325-c630addb8bd9a322.exe`, `tet_linux_f325-d9a752c985793f90.exe`): the files of a `git archive` carry the
+commit's time, older than the `mu1` artifacts, so cargo took them as fresh. The four `mu2` and `mu3` runs therefore ran
+MU1's code and passed; they say nothing about MU2 or MU3 (the mutated text was checked in place: `if od != s || oe != -s {`
+in `mu2`, the Windows branch returning `LINUX_X86_64` in `mu3`). The `mu1` runs and the fmt and clippy of C6 are valid and
+stand.
+
+Correction, limits unchanged: MU2 and MU3 are run again, each once, each in a new copy (`mu2b`, `mu3b`, made the same way)
+with its own new, empty target dir (`target-mu2b`, `target-mu3b`), and each log must show the `Compiling` line of the mutated
+crate from that copy; a log without it is a defective run again. The first `mu2` and `mu3` logs are kept in the scratch
+folder as records. By the decision rule this amendment rules out done.
