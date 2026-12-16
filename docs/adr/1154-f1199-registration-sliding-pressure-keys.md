@@ -179,3 +179,11 @@ Studio beyond the schema (the keys are schema data there). Linux values (the gat
   `case:mesh.sliding.pressure.turning_walls` (`array`). Options: (a) the lead regenerates it at the merge as an additive
   golden edit (rule 3); (b) leave it until a Studio item maps the keys. Recommendation (a). Not taken here: the brief
   reserves it to the maintainer.
+
+## Amendment 1: B1's text check names the table (2026-12-16)
+
+Written before any code of this work is committed and before any check ran. B1 says that RT0's `to_toml` has "no
+`pressure`". Read literally the check cannot hold whatever the code does: every case's `to_toml` holds other keys with
+that word (`boundaries.<patch>.pressure`, `solver.pressure_rel_tol`). The check meant is that the table is not in the text:
+B1's text part is read as "RT0's `to_toml` holds neither `conservative_non_orth_flux` nor `turning_walls`" (the two keys of
+the table, which no other key of the schema contains). The other parts of B1, its limit and every other row are unchanged.
