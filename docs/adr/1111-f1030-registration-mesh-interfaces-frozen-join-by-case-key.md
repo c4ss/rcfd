@@ -1,0 +1,267 @@
+# ADR 1111: F-1030 registration: the case key mesh.interfaces, a frozen non-conformal rotor-stator join of a mesh file or recipe
+
+Status: **REGISTERED 2026-12-16, written before any code of F-1030 and before any run of its checks.** Before this text
+nothing of F-1030 was compiled or run: the files under "What was read" were read, the branch was at 862fa34c4 (the brief's
+commit, the fixed base of this work), and the free commit memory was 45 GB. Results go in the addenda at the end; nothing
+above them is changed after a run.
+
+Written by Claude Opus 5.5 (`claude-opus-5-5`), as a background agent of the lead. It answers the brief
+`docs/adr/briefs/f1030-named-interface-pairs.md` ([the brief](briefs/f1030-named-interface-pairs.md)) and follows
+`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch `f1030-named-interface-pairs`,
+based on 862fa34c4. Scratch folder `E:/projects/cfd/w49i-work/f1030-named-interface-pairs-scratch`, with
+`CARGO_TARGET_DIR` its `target`, `CARGO_BUILD_JOBS=2`, and `TMP` and `TEMP` its folder `tmp`.
+
+Size (agent): partial; 1; 0; 2; 330000
+
+## The item
+
+The acceptance of F-1030, read from `docs/roadmap.json` by a script, in clauses:
+
+- **a1** An optional named table `mesh.interfaces.<name>` {rotor_zone, rotor_patch, stator_patch, origin, axis} splits a
+  mesh file or recipe of two disconnected blocks into the rotor block (the cells of rotor_zone) and the stator block and
+  joins the two patches through the frozen cylindrical join `annulus_3d_cylindrical_interface` uses, with ADR 0112's
+  70-degree non-orthogonality refusal.
+- **a2** Blocks that share nodes on the interface are refused with a located message.
+- **a3** The generator's two blocks written to one file with zone rotor and joined by the key give the generator's joined
+  mesh (face areas and centres and cell volumes to 1e-12) and its frozen steady run within a limit registered before the
+  run.
+- **a4** An axis other than +z is checked on the same mesh turned by a rotation.
+- **a5** The schema golden gains only the new keys; that golden edit is additive and needs the maintainer's approval.
+- **a6** Every limit not stated here is registered before the run; every new key is optional, a case without it keeps its
+  bits and its case hash, and generator meshes give identical results.
+
+The entry lists F-114 (done), F-126 (partial) and F-1027 (done) as dependencies; the brief issues the item with F-126
+unmet, on the maintainer's instruction of 2026-12-16, because the frozen cylindrical join it uses exists today.
+
+## What was read
+
+AGENTS.md, the rules (version 6) and the brief, in full, before any other work. The roadmap entries of F-1030, F-114,
+F-126, F-1027, F-1029 and F-1031 (by a script). The passages of the ADRs that name F-1030:
+[ADR 0932](0932-scoping-proposal-named-mesh-regions-and-region-setup-from-the-mcp-server.md) lines 147 to 250 (the key
+`interface-pair-case-key`; its risk "Two blocks from one file": splitting by cell zone is new library work, and a mesh
+whose blocks share nodes is refused, not joined) and its answer Q8 (`mesh.interfaces` under `mesh`);
+[ADR 0941](0941-solved-region-motion-connectors-and-setup-diagnostics-scoping-record.md) lines 224 to 230 and 279 to 286;
+[ADR 0942](0942-retiring-the-mesh-generator-enumeration-build-tools-feature-toggles-and-region-roles-plan.md) lines 86 to
+90, 122 to 126, 175 to 182, 299; ADR 0989 lines 229 to 235; ADR 1007 lines 279 to 284. The sibling registration
+[ADR 1021](1021-f1029-registration-mesh-periodic-pairs-case-key.md) in full (the form, the optional named collection of its
+D2, the place of its `apply` in `build_untransformed_mesh`, its K1 and K2, its two amendments of the format command on this
+machine).
+
+At 862fa34c4: `crates/rcfd-api/src/periodic_pairs.rs` in full; `crates/rcfd-api/src/sim.rs` lines 430 to 830
+(`cylindrical_interface_mesh`: the blocks, `join_non_conformal_cylindrical(&a, "outer", &b, "inner", [0; 3], [0, 0, 1],
+1e-8)`, `add_cell_zone("rotor", 0..b_cell_offset)`, then `interface_non_orthogonality(.., 70.0)` refused at
+`mesh.r_interface` with `"{q.message()}; mesh.isotropic_interface = true sizes them"`; `cylindrical_interface_blocks`:
+`annulus_3d(nx, ny, nz, r_in, r_if, lz, 0, ga)` and `annulus_3d(nxr, nyr, nzr, r_if, r_out, lz, 0, gb)` with `ga, gb =
+Expansion(g), Expansion(1/g)`; the file branch of `build_untransformed_mesh`, which ends in `periodic_pairs::apply`);
+`crates/rcfd-mesh/src/non_conformal.rs` lines 1 to 60, 270 to 390, 690 to 840 (the join: cells of A first, B's shifted by
+`b_cell_offset`; boundary patches of one name in both merged, the two interface patches removed; cell zones merged by name
+with B's ids shifted; face zones and periodic data dropped; the cylinder chart's first basis vector `e1` is the unit part of
+`[1, 0, 0]` normal to the axis when `|axis_x| < 0.9`; the constant `CYLINDRICAL_INTERFACE_MAX_NON_ORTHOGONALITY_DEG = 70.0`;
+`interface_non_orthogonality` and `InterfaceOrthogonality::message`); `crates/rcfd-mesh/src/mesh.rs` lines 1 to 300
+(`MeshTopology`, `Mesh::from_topology`, `from_face_lists`, `polygon_geometry`) and the list of public functions;
+`crates/rcfd-mesh/src/gen.rs` lines 615 to 690 (`annulus_3d`: patches `inner`, `outer`, `zmin`, `zmax`, all walls, through
+`Mesh::from_cell_faces`); `crates/rcfd-io/src/native_mesh.rs` lines 1 to 125 and 745 to 830 (`write_file`, `read_file`,
+bit-exact; `mesh_differences`); `crates/rcfd-io/src/recipe.rs` lines 1 to 30 (the `cylinder` selector on cell centres);
+`crates/rcfd-api/tests/cylindrical_interface_w44b.rs` in full (mesh K2 through the tree, C2, T1 to T5);
+`crates/rcfd-api/tests/periodic_pairs_f1029.rs` lines 1 to 200, 365 to 392, 628 to 726; `crates/rcfd-api/tests/rules_w19c.rs`
+lines 489 to 604 (E2 evaluates every string literal of a test source holding `[mesh]` or `generator` unless it contains
+`{}`, `{n}`, `{nx}` or `{{`); `docs/case-schema.md` lines 804 to 836; `apps/studio-web/tests/support/capabilities.ts` lines
+85 to 140 (`schemaLeaves`, the leaf walk behind the inventory) and the head and `case:mesh.` rows of
+`apps/studio-web/capabilities/inventory.json` (115 rows `case:mesh.`, the `mesh.periodic_pairs` rows present, so the
+inventory holds F-1029's keys); `crates/rcfd-api/src/service.rs` lines 516 to 525 (`settings.schema` returns
+`case_schema().to_json_schema()`); `.github/workflows/gate.yml` lines 1 to 150; `docs/process/tolerances.md` rows 15 to
+24; [ADR 0112](0112-wave44b-cylindrical-interface-preflight-sizing-case-tree.md) lines 7, 36, 82 to 112 (the 70-degree
+limit: the smallest diverging angle of ADR 0109, 72.7 deg, rounded down; K2 at 48.7 deg); [ADR 0109](0109-wave43b-cylindrical-rotor-interface-sector.md)
+lines 10, 198 to 233 (mesh K2 and case C2).
+
+**The base run.** The brief names run 49646095945 at c7260ba40 as the base. Its four shards' `gate-*` artifacts were read
+(test logs): failed tests `b_m_the_record_of_main` (shard 1), `view::pictures::tests::u2_f1006_a_mesh_picture_is_drawn` and
+`z3c_solid_files_accepted_and_no_violation` (shard 3), `z3c_solid_files_accepted_and_no_violation` (shard 4); shard 2
+green. `git diff --stat c7260ba40 862fa34c4` names only documents, so the code under test is the same.
+
+No outside source: the split is a renumbering of the cells, faces and points of a mesh, and the join, the pre-flight and
+the turned mesh's map (a rotation about x by an angle t: (x, y, z) to (x, y cos t - z sin t, y sin t + z cos t), then a
+shift) are the library's own or first principles. No reference value is cited (rule 4).
+
+## Design
+
+**D1. The table** `mesh.interfaces`, appended as the last field of the `mesh` object (after `periodic_pairs`), a
+`Schema::named` collection made optional (as ADR 1021 D2), so it is absent from the data, text and hash of every case that
+does not write it. Each entry `mesh.interfaces.<name>`:
+
+| Key | Schema | Meaning |
+|---|---|---|
+| `rotor_zone` | string, default empty | the cell zone of the rotor block; every other cell is the stator block |
+| `rotor_patch` | string, default empty | the rotor block's interface patch |
+| `stator_patch` | string, default empty | the stator block's interface patch |
+| `origin` | list of lengths, unit m, default empty (the origin) | a point of the interface cylinder's axis |
+| `axis` | list of numbers, default empty | the cylinder's axis, any length but zero (required) |
+
+Coordinates are those after `mesh.scale` and the periodic pairs of `mesh.periodic_pairs`, before `[mesh.transform]`.
+
+**D2. Settings checks** (`crates/rcfd-api/src/mesh_interfaces.rs`, `check`, added to `Case::semantic_errors` after
+`periodic_pairs::check`, so they refuse at parse), for each entry, at `mesh.interfaces.<name>` or its field:
+`mesh.source` is `file` (a generator joins its own blocks); `rotor_zone`, `rotor_patch`, `stator_patch` set;
+`stator_patch` not `rotor_patch`; `axis` three finite numbers not all zero; `origin` empty or three finite numbers.
+
+**D3. The split and join before the run** (`mesh_interfaces::apply(case, mesh)`), called in the file branch of
+`build_untransformed_mesh` on the result of `periodic_pairs::apply`, for a mesh file and a recipe alike; without the table
+it returns its argument. For each entry in name order, refused at the path named:
+
+1. `rotor_zone` is a cell zone of the mesh (else at `.rotor_zone`, listing the zones), with at least one cell and not
+   every cell (else at `.rotor_zone`); `rotor_patch` and `stator_patch` are patches of the mesh (else at the key, listing
+   the patches).
+2. No patch of the mesh is periodic (kind `Cyclic`, a partner or a rotation), else at the entry naming the patch: the join
+   does not carry periodic data, and a sector pair is not covered.
+3. No node is shared: a point used by a face of a rotor cell and by a face of a stator cell. Else refused at the entry with
+   "the rotor block (cell zone '<z>') and the stator block share <n> nodes, the first at (<x>, <y>, <z>): the blocks are
+   connected; an interface pair joins two disconnected blocks (a conformal interface is not joined)", numbers by `{:e}`.
+4. Every face of `rotor_patch` belongs to a rotor cell and every face of `stator_patch` to a stator cell, else at the key
+   ("face <i> of '<p>' belongs to the stator block" or "rotor block").
+5. The split: block A of the rotor cells and block B of the stator cells, each with its cells, its internal faces and its
+   points in the mesh's order (renumbered), its boundary faces grouped by patch in the mesh's patch order (each patch's
+   faces in order, patches with no face of the block left out), its cell zones (the ids in the block; empty parts left
+   out), no face zones, no periodic data; `Mesh::from_topology`.
+6. The join: `join_non_conformal_cylindrical(&A, rotor_patch, &B, stator_patch, origin, unit(axis), 1e-8)`, the
+   generator's call with the key's axis and origin; an error of the join is refused at the entry with its text. The cell
+   zones of A and B are merged by the join, so the rotor zone is the first cells, as the generator's `rotor`.
+7. The pre-flight of ADR 0112: `interface_non_orthogonality(&m, &report.interface_faces, 70.0)`; when it exceeds, refused
+   at the entry with `q.message()` (the generator's message without its remedy "mesh.isotropic_interface = true sizes
+   them", a key the file form does not have).
+
+A file whose two blocks are written as the generator's blocks, block by block, splits into those blocks with renamed
+interface patches, so the join runs the same operations on the same numbers.
+
+**D4. The page.** A section "Interface pairs of a mesh file" in `docs/case-schema.md` after the periodic pairs', naming
+`mesh.interfaces` and `mesh.interfaces.<name>` and its keys in backticks (P1 and P2 of `case_schema_page.rs`), with no
+fenced `toml` block.
+
+**Edits to existing files, counted:** five, in five files: `crates/rcfd-api/src/lib.rs` one line
+(`pub mod mesh_interfaces;`); `crates/rcfd-api/src/schema.rs` one field; `crates/rcfd-api/src/sim.rs` one (the file
+branch's return through `apply`); `crates/rcfd-api/src/case.rs` one line (`check` in `semantic_errors`);
+`docs/case-schema.md` one section. New files: `crates/rcfd-api/src/mesh_interfaces.rs`, the test file
+`crates/rcfd-api/tests/mesh_interfaces_f1030.rs` (header `ADR 1111`, `F-1030`) and its mutation patch, and
+`docs/roadmap/proposals/1111-F-1030.json`. No golden, hash table, `baseline_hashes.rs`, generator, library or solver file is
+edited. The test's meshes are written by the test into a folder under the temporary directory. Every case text of the
+test is a `format!` template holding `{}`, so `rules_w19c` E2 gains no case.
+
+## The registered meshes and cases
+
+- **G**, the generator mesh: `build_mesh` of `[mesh]` `generator = "annulus_3d_cylindrical_interface"`, mesh K2 of
+  ADR 0109 as `cylindrical_interface_w44b.rs` writes it: nx 96, ny 6, nz 4, nx_right 70, ny_right 6, nz_right 6,
+  grading 3.0, r_in 0.5, r_interface 0.75, r_out 1.0, lz 0.4.
+- **a, b**, its blocks: `annulus_3d(96, 6, 4, 0.5, 0.75, 0.4, 0, Expansion(3.0))` and `annulus_3d(70, 6, 6, 0.75, 1.0,
+  0.4, 0, Expansion(1/3.0))`, the generator's calls.
+- **F**, one file of two blocks (`two_blocks(a, b)` of the test): the points of a then those of b; the internal faces of a
+  then those of b (b's cells shifted); the patches `inner` (a's inner), `rotor_side` (a's outer), `stator_side` (b's
+  inner), `outer` (b's outer), `zmin` and `zmax` (a's faces then b's), all walls; cell zone `rotor` = a's cells; written
+  by `rcfd_io::native_mesh::write_file`. **F0**: F without the zone. **K_F**: `mesh.source = "file"`, `mesh.file` F,
+  `[mesh.interfaces.stage]` rotor_zone `rotor`, rotor_patch `rotor_side`, stator_patch `stator_side`, origin [0, 0, 0],
+  axis [0, 0, 1].
+- **Q**: a recipe (form 1) on F0 with one step, a cell zone `rotor` by `cylinder` of radius 0.75 (the cells of a, whose
+  centres lie inside r = 0.75, and none of b); K_Q as K_F with `mesh.file` the recipe.
+- **X**, the turned file: F's mesh mapped by `gen::warp` with p to R p + t, R the rotation about x by 30 degrees
+  (`(30f64).to_radians()`, c and s its cosine and sine), t = (0.3, -0.2, 0.1); K_X as K_F with `mesh.file` X, origin t,
+  axis [0, -s, c] (R applied to +z). Its reference is `gen::warp(G, the same map)`. The axis has a zero x component, so the
+  join's chart has `e1` = [1, 0, 0] = R e_x and its angles are those of G up to rounding.
+- **C**, a conformal mesh: `annulus_3d(24, 4, 2, 0.5, 1.0, 0.4, 0, Uniform)` with cell zone `rotor` the cells whose centre
+  lies at a radius below 0.75 (the two inner radial layers), written as a file; K_C as K_F with rotor_patch `inner`,
+  stator_patch `outer`. Its blocks share the 24 x 3 = 72 points on r = 0.75.
+- **M**, the mesh refused by ADR 0112 (T3 of `cylindrical_interface_w44b.rs`): blocks `annulus_3d(48, 8, 2, 0.5, 0.75,
+  0.4, 0, Uniform)` and `annulus_3d(35, 8, 3, 0.75, 1.0, 0.4, 0, Uniform)` as one file the way of F; K_M; and its
+  generator case (nx 48, ny 8, nz 2, nx_right 35, ny_right 8, nz_right 3, no grading).
+- **S**, a sector with a periodic pair: the `annulus_3d_sector` mesh of ADR 1021 (nx 6, ny 4, nz 3, r_in 0.5, r_out 1.0,
+  lz 0.5, sector_angle 40, grading 1.5) with zone `rotor` the cells below r = 0.75, written as a file.
+- **C2**, the frozen steady run: case C2 of ADR 0109 as `cylindrical_interface_w44b.rs` writes it (Taylor-Couette,
+  nu 0.1, inner wall turning at 1 rad/s, MRF at 1 rad/s about +z on the cell zone `rotor`, simplec, linear upwind,
+  `face_flux`, one non-orthogonal corrector), 100 iterations (`Simulation::run(100)`).
+
+The geometric difference of two meshes of equal counts, per quantity, by position: face centres and cell centres, the
+largest absolute difference over r_out = 1.0; area vectors and volumes, over the largest value of the reference. The
+relative difference of two runs, per quantity (ux, uy, uz, p, the face flux): the largest absolute difference over the
+largest absolute value of the reference run.
+
+## Checks
+
+All in `crates/rcfd-api/tests/mesh_interfaces_f1030.rs` unless named otherwise; each test prints its numbers and `met` or
+`MISSED` per row before its one assertion. No row is of kind validation: the item claims no agreement with a measured case.
+
+| Id | Clause | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| J1 | a1, a3 | `j1_the_key_joins_the_two_blocks_of_one_file_as_the_generator`: `build_mesh(K_F)` is a result; points, faces, internal faces and cells counted equal to G's; the four geometric differences against G; its cell zones equal G's; `mesh_differences` against G printed | counts equal; each difference at most 1e-12; zones equal | the acceptance (a3) | 0 | unbounded (estimate 0) | code verification |
+| J2 | a1 | `j2_the_key_on_a_recipe`: `build_mesh(K_Q)` against G as J1 | as J1 | the acceptance (a1, "mesh file or recipe"; a3) | 0 | unbounded | code verification |
+| X1 | a4 | `x1_an_axis_other_than_z_on_the_turned_mesh`: `build_mesh(K_X)` against `warp(G)`: counts and the four geometric differences | counts equal; each at most 1e-12 | the tolerance table, row "Same discrete problem by two routes" (1e-12 where only rounding separates) | 1e-15 | 1e3 | code verification |
+| S1 | a3 | `s1_the_frozen_steady_run_on_the_joined_file`: C2 with G's mesh section and with K_F's, 100 iterations each: the relative difference of ux, uy, uz, p and the face flux; iteration counts equal; no failure | each at most 1e-12; counts equal | the tolerance table, row "Same discrete problem by two routes" (1e-12 where only rounding separates) | 0 | unbounded | code verification |
+| R1 | a2 | `r1_blocks_that_share_nodes_are_refused_with_the_place`: K_C refused by `build_mesh` and by `Simulation::new` at `mesh.interfaces.stage`; the message's count of shared nodes; the radius of its place | refused at that path by both; count 72; the radius 0.75 within 1e-12 relative | the acceptance (a2); the tolerance table, row "Same discrete problem by two routes" (1e-12) | 72; 1e-16 | 1e4 | code verification |
+| R2 | a1 | `r2_the_70_degree_refusal_is_the_generators`: K_M refused by `build_mesh` at `mesh.interfaces.stage`; M's generator case refused at `mesh.r_interface`; the generator's message equals the key's message followed by "; mesh.isotropic_interface = true sizes them" | both refused; text equal | the acceptance (a1, "with ADR 0112's 70-degree non-orthogonality refusal") | equal | 1 | code verification |
+| R3 | a1 | `r3_refusals_are_located`: each refused at its path with the named text: (a) the key on G's generator case, at parse, at `mesh.interfaces.stage`, "file"; (b) rotor_zone `rotr` on K_F, at `.rotor_zone`, naming `rotor`; (c) rotor_patch `nope`, at `.rotor_patch`, naming `rotor_side`; (d) stator_patch equal to rotor_patch, at parse, at `.stator_patch`; (e) axis [], at parse, at `.axis`; (f) the two patches swapped, at `.rotor_patch`, "stator block"; (g) F with a zone `every` of all cells as rotor_zone, at `.rotor_zone`, "every cell"; (h) S with the key (rotor_patch `inner`, stator_patch `outer`), at `mesh.interfaces.stage`, naming `theta_min` | 8 of 8 | the acceptance (a1, a2); rule 16 | 8 of 8 | 1 | code verification |
+| K1 | a5, a6 | `k1_the_json_schema_lists_the_optional_table`: in `case_schema().to_json_schema()`, `mesh.properties.interfaces` has `x-rcfd-optional` true and `x-rcfd-named-objects` true; its entry has exactly the five keys of D1 with types string, string, string, array, array; `mesh.required` does not name it and is the list of the other non-optional fields; the data of `Case::new()` and of G's case hold no `interfaces`, and their `to_toml` holds no `mesh.interfaces` | every item | the acceptance (a5, a6) | as stated | 1 | unchanged default output |
+| K2 | a5 | `k2_the_inventory_gains_only_the_five_keys`: the leaf walk of `schemaLeaves` (capabilities.ts lines 89 to 116) over `case_schema().to_json_schema()`, as pairs (`case:<path>`, type), against the `case_key` rows of the committed `apps/studio-web/capabilities/inventory.json` | live minus committed is exactly `case:mesh.interfaces.*.` axis (array), origin (array), rotor_patch (string), rotor_zone (string), stator_patch (string); committed minus live is empty | the acceptance (a5); rule 3 (additive golden edit) | as stated | 1 | unchanged default output |
+| NC1 | a3 | `nc1_the_comparison_sees_a_different_mesh`: J1's geometric differences of `build_mesh(K_F)` against the generator mesh of K2 with r_interface 0.76 (equal counts) | the counts equal and the largest difference above 1e-12 | rule 16 (a negative control) | about 1e-2 | 1 | code verification |
+| D1 | a6 | in the registered gate run's test logs: `case_hashes_w48u`, `baseline_hashes`, `cylindrical_interface_w44b`, `periodic_pairs_f1029`, `case_schema_page`, `rules_w19c` (E2) and `docs_site`, each test `ok` | every non-ignored test of those files `ok` | rule 3; the acceptance (a6) | ok | 1 | unchanged default output |
+| GR | all | the registered gate run (below) | every test of `mesh_interfaces_f1030` `ok` in the test logs; its failed tests a subset of the base run's three | the brief (task 4) | met | 1 | unchanged default output |
+| N1 | a6 | `git diff --stat 862fa34c4 <head>` names only this ADR, the five files of D1 to D4, `mesh_interfaces.rs`, the test file, its patch and the proposal; the committed patch passes `git apply --check` at the head without its first line | none else; applies | rules 2, 3 and 9; the brief (files owned) | none else; applies | 1 | unchanged default output |
+
+The fixed commits of N1 are 862fa34c4 and this work's head, never `origin/main` (the brief). R1, R2, R3 and NC1 are the
+negative controls. K2 makes no edit of the golden: the lead re-records it with the maintainer's word (rule 3, question 1).
+A failed test of the gate outside the base's three is this work's miss until shown otherwise, with the evidence.
+
+**The registered runs.** Locally, each command once, in the worktree, with the environment above, before the gate:
+
+0. `cargo check -p rcfd-api --tests`; `python scripts/fmt_check.py rcfd-api` (the repository's batched form of `cargo fmt
+   -p rcfd-api --check`, which stops on this machine with os error 206, ADR 1021 Amendment 1); `cargo clippy -p rcfd-api
+   --all-targets -- -D warnings`;
+1. `cargo test -p rcfd-api --release --test mesh_interfaces_f1030 -- --test-threads=1 --nocapture` (J1, J2, X1, S1, R1
+   to R3, K1, K2, NC1: the measured numbers);
+2. the mutations below, each once;
+3. N1, then `python scripts/roadmap_proposals.py check --start 1184 docs/roadmap/proposals/1111-F-1030.json` and
+   `python scripts/process_report.py --check`.
+
+On GitHub, once, on the final head: `git push origin HEAD:refs/heads/gate/f1030-named-interface-pairs`; `gh workflow run
+gate.yml --ref gate/f1030-named-interface-pairs -f os=windows-latest -f shards=4`; waited for in the background; its jobs,
+`gate-*` artifacts and logs read; then `git push origin --delete gate/f1030-named-interface-pairs`. Each check row is met
+when step 1 meets it and the gate's test log shows its test `ok`; a disagreement between the two is reported as a miss.
+
+## Negative controls and mutations (rule 16)
+
+R1, R2, R3 and NC1 above. Each mutation is applied alone to a `git archive` copy of the code's commit in the scratch folder
+by an exact text replacement, compiled, then the named test run once; each must fail.
+
+| Id | Mutation | Reach | Must fail |
+|---|---|---|---|
+| MU1 (committed) | the join is called with the axis [0, 0, 1] in place of the key's axis | a turned interface is joined about the wrong axis | X1 |
+| MU2 | the shared-node check (D3 step 3) is skipped | connected blocks reach the join | R1 |
+| MU3 | the pre-flight (D3 step 7) is skipped | a 72-degree interface is accepted | R2 |
+| MU4 | a block's patches are taken in the reverse of the mesh's patch order | the joined faces are ordered unlike the generator's | J1 |
+| MU5 | `interfaces` is not made optional in the schema | every case's data holds `interfaces = {}` | K1 |
+
+MU1 is committed as `crates/rcfd-api/tests/mesh_interfaces_f1030.mutation.patch` (made with `git diff`), first line
+`# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test mesh_interfaces_f1030
+x1_an_axis_other_than_z_on_the_turned_mesh`.
+
+## Decision rule
+
+**Done** for F-1030 if every check J1, J2, X1, S1, R1 to R3, K1, K2, NC1, D1, GR and N1 holds in its registered run with
+no amendment, the defaults are bit-identical and each mutation MU1 to MU5 is caught by a registered check. **Partial**
+otherwise. A miss is recorded with its number and its diagnosis, kept as an ignored `*_known_miss` record with its limit
+(rule 2). The golden edit of K2 is not made on the branch; it waits for the maintainer's word at the merge and does not
+decide the outcome. F-1030 is done only when its whole acceptance is met.
+
+## Not covered
+
+The key on generator meshes (refused, R3 (a)). Sector interface pairs and meshes with periodic patches (refused, R3 (h)):
+the periodic join of `annulus_3d_sector_cylindrical_interface` (F-711) is another join. Sliding on a named interface
+(F-1031). Conformal interfaces (refused, R1). Interfaces other than a cylinder about the axis (the join's own limit). Face
+zones of the file are not carried by the split (the join drops them too). Several entries are made in name order, each on
+the mesh joined by the ones before; no check runs more than one. The Studio's unit tests (`npm test`), which hold the golden
+of K2, are not run; K2 measures the same rows from the live schema. The steady run is not converged (100 iterations): S1
+compares two routes to the same discrete problem, not a solution.
+
+## Open questions for the maintainer
+
+1. **The additive golden edit of K2.** (a) Approve it: the lead regenerates `inventory.json` and `docs/studio-coverage.md`
+   with `npm run capabilities` at the merge (recommended: five added rows, the counts follow from them); (b) leave the
+   inventory stale until a later regeneration. Not taken here (rule 3).
+2. **Sector pairs.** The acceptance names the full-annulus join. (a) Keep sectors refused and leave them to the sector item
+   of ADR 0942 (`sector-sliding-on-named-interface`) (recommended); (b) extend this key to the periodic sector join. A
+   question of scope, so it is listed and not taken (rule 6).
