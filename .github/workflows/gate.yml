@@ -147,7 +147,7 @@ jobs:
       fail-fast: false
       matrix:
         shard: ${{ fromJSON(needs.decide.outputs.shards) }}
-    name: full gate, ${{ inputs.os || 'windows-latest' }}${{ needs.decide.outputs.n != '1' && format(', shard {0}/{1}', matrix.shard, needs.decide.outputs.n) || '' }}${{ needs.decide.outputs.mode != '' && format(', selected: {0}', needs.decide.outputs.selection) || '' }}
+    name: full gate, ${{ inputs.os || 'windows-latest' }}${{ needs.decide.outputs.n != '1' && format(', shard {0}/{1}', matrix.shard, needs.decide.outputs.n) || '' }}${{ needs.decide.outputs.mode != '' && format(', selected{0} {1}', ':', needs.decide.outputs.selection) || '' }}
     runs-on: ${{ inputs.os || 'windows-latest' }}
     timeout-minutes: 340
     permissions:
