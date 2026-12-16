@@ -67,7 +67,10 @@ fn rule_rows(steps: &[LoadStep]) -> (bool, usize, usize) {
     for (i, s) in steps.iter().enumerate() {
         let expected = replay(&s.residuals);
         if s.factored != expected {
-            println!("R1 increment {i}: factored {:?}, the rule gives {expected:?}, residuals {:?}", s.factored, s.residuals);
+            println!(
+                "R1 increment {i}: factored {:?}, the rule gives {expected:?}, residuals {:?}",
+                s.factored, s.residuals
+            );
             equal = false;
         }
         factorisations += s.factored.len();
@@ -121,9 +124,21 @@ fn n1_block8_perturbed_punch_differs() {
 #[test]
 fn rf_refusals() {
     let setup = setup_of("nonlinear_block8.toml");
-    let base = setup.nonlinear.as_ref().expect("[nonlinear]").options.clone().modified_newton(true);
+    let base = setup
+        .nonlinear
+        .as_ref()
+        .expect("[nonlinear]")
+        .options
+        .clone()
+        .modified_newton(true);
     let cases = [
-        ("unsymmetric", base.clone().indefinite_tangent(false).factor(DirectFactor::Envelope).unsymmetric(true)),
+        (
+            "unsymmetric",
+            base.clone()
+                .indefinite_tangent(false)
+                .factor(DirectFactor::Envelope)
+                .unsymmetric(true),
+        ),
         ("line_search", base.clone().line_search(true)),
         ("predictor_damping", base.clone().predictor_damping(true)),
         ("predictor_backtracking", base.clone().predictor_backtracking(true)),
@@ -131,8 +146,21 @@ fn rf_refusals() {
     let mut refused = 0;
     for (name, options) in cases {
         let r = nonlinear::solve(&setup.model, &[], &[], &options);
-        let ok = matches!(&r, Err(rcfd_fem::FemError::InvalidValue { key: "modified_newton", .. }));
-        println!("RF {name}: {}", if ok { "refused at modified_newton".to_string() } else { format!("{:?}", r.err()) });
+        let ok = matches!(
+            &r,
+            Err(rcfd_fem::FemError::InvalidValue {
+                key: "modified_newton",
+                ..
+            })
+        );
+        println!(
+            "RF {name}: {}",
+            if ok {
+                "refused at modified_newton".to_string()
+            } else {
+                format!("{:?}", r.err())
+            }
+        );
         refused += usize::from(ok);
     }
     println!("RF: {refused} of 4");

@@ -2814,8 +2814,7 @@ pub const MODIFIED_NEWTON_SUBPERIOD: usize = 3;
 fn renew_factor(r: &[f64], k: usize, j0: usize) -> bool {
     let age = k - j0;
     age >= MODIFIED_NEWTON_PERIOD
-        || (age >= MODIFIED_NEWTON_SUBPERIOD
-            && !r[k - MODIFIED_NEWTON_SUBPERIOD..=k].windows(2).all(|w| w[1] < w[0]))
+        || (age >= MODIFIED_NEWTON_SUBPERIOD && !r[k - MODIFIED_NEWTON_SUBPERIOD..=k].windows(2).all(|w| w[1] < w[0]))
 }
 
 /// The most halvings of the backtracked predictor (ADR 0694 D3).
