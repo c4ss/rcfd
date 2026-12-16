@@ -2,6 +2,114 @@
 //! LDU matrices, and ILU(0) on CSR matrices.
 
 use crate::matrix::{CsrMatrix, LduMatrix};
+use rayon::prelude::*;
+use std::sync::Mutex;
+
+/// A level of fewer rows is swept on the calling thread (ADR 1129 D3: a level pays when its work exceeds one fork-join).
+const LEVEL_MIN_ROWS: usize = 2048;
+
+/// Level schedule of a sparse triangular sweep (ADR 1129 D2; R. Li, arXiv:1710.04985, section 4.1): rows of one level
+/// have no edge between them, so a level is swept at once; the rows are stored in level order.
+#[derive(Debug)]
+struct Levels {
+    /// Level `m` is `order[ptr[m]..ptr[m + 1]]`.
+    ptr: Vec<usize>,
+    order: Vec<usize>,
+    /// `pos[order[p]] = p`.
+    pos: Vec<usize>,
+    /// The iterate in level order, reused by every application.
+    work: Mutex<Vec<f64>>,
+}
+
+impl Levels {
+    /// From the edges `(i, j)` (either way round) of the graph; `None` unless the pool has several threads and at least
+    /// half of the rows are in levels of `LEVEL_MIN_ROWS` or more (ADR 1129 D3).
+    fn build(n: usize, edges: impl Iterator<Item = (usize, usize)> + Clone) -> Option<Levels> {
+        if rayon::current_num_threads() < 2 || n == 0 {
+            return None;
+        }
+        let mut below_ptr = vec![0usize; n + 1];
+        for (i, j) in edges.clone() {
+            if i != j {
+                below_ptr[i.max(j) + 1] += 1;
+            }
+        }
+        for i in 0..n {
+            below_ptr[i + 1] += below_ptr[i];
+        }
+        let mut fill = below_ptr.clone();
+        let mut below = vec![0usize; below_ptr[n]];
+        for (i, j) in edges {
+            if i != j {
+                below[fill[i.max(j)]] = i.min(j);
+                fill[i.max(j)] += 1;
+            }
+        }
+        // lev(i) = 1 + max lev(j) over the rows j < i joined to i (Li, p. 4), here counted from 0
+        let mut lev = vec![0usize; n];
+        for i in 0..n {
+            lev[i] = below[below_ptr[i]..below_ptr[i + 1]]
+                .iter()
+                .map(|&j| lev[j] + 1)
+                .max()
+                .unwrap_or(0);
+        }
+        let nl = lev.iter().max().map_or(0, |m| m + 1);
+        let mut ptr = vec![0usize; nl + 1];
+        for &l in &lev {
+            ptr[l + 1] += 1;
+        }
+        let wide: usize = ptr[1..].iter().filter(|&&c| c >= LEVEL_MIN_ROWS).sum();
+        if 2 * wide < n {
+            return None;
+        }
+        for m in 0..nl {
+            ptr[m + 1] += ptr[m];
+        }
+        let mut fill = ptr.clone();
+        let mut order = vec![0usize; n];
+        let mut pos = vec![0usize; n];
+        for i in 0..n {
+            order[fill[lev[i]]] = i;
+            pos[i] = fill[lev[i]];
+            fill[lev[i]] += 1;
+        }
+        Some(Levels {
+            ptr,
+            order,
+            pos,
+            work: Mutex::new(vec![0.0; n]),
+        })
+    }
+
+    fn n_levels(&self) -> usize {
+        self.ptr.len() - 1
+    }
+
+    /// Sets `y[p] = row(p, y[p], other, base)` for every position, the levels in ascending order (`forward`) or in
+    /// descending order. `other[q - base]` is `y[q]` for a position `q` of a lower level (forward) or a higher one.
+    fn sweep(&self, y: &mut [f64], forward: bool, row: impl Fn(usize, f64, &[f64], usize) -> f64 + Sync) {
+        let nl = self.n_levels();
+        for k in 0..nl {
+            let m = if forward { k } else { nl - 1 - k };
+            let (a, b) = (self.ptr[m], self.ptr[m + 1]);
+            let (left, right) = y.split_at_mut(b);
+            let (lower, cur) = left.split_at_mut(a);
+            let (other, base) = if forward { (&*lower, 0) } else { (&*right, b) };
+            let f = |(j, v): (usize, &mut f64)| *v = row(a + j, *v, other, base);
+            if b - a >= LEVEL_MIN_ROWS {
+                cur.par_iter_mut().enumerate().for_each(f);
+            } else {
+                cur.iter_mut().enumerate().for_each(f);
+            }
+        }
+    }
+
+    /// `z[i] = y[pos[i]]`.
+    fn scatter(&self, y: &[f64], z: &mut [f64]) {
+        z.par_iter_mut().zip(&self.pos).for_each(|(zi, &p)| *zi = y[p]);
+    }
+}
 
 /// Approximate inverse application `z = M^-1 r`.
 pub trait Preconditioner: Sync {
@@ -51,33 +159,164 @@ pub struct Ic0 {
     fwd: Vec<f64>,
     /// `r_d[lower[f]] * a_f`, the factor of the backward sweep.
     bwd: Vec<f64>,
+    /// The level schedule where it pays (ADR 1129); the bits are those of the face loops either way.
+    sched: Option<Box<Ic0Sched>>,
+}
+
+/// The faces of `Ic0` by row, in level order (ADR 1129 D1, D2).
+#[derive(Debug)]
+struct Ic0Sched {
+    lv: Levels,
+    /// At position `p`: the faces into row `order[p]` (`upper[f]` is the row), ascending `f`, with `pos[lower[f]]`.
+    in_ptr: Vec<usize>,
+    in_face: Vec<usize>,
+    in_src: Vec<usize>,
+    /// At position `p`: the faces out of row `order[p]` (`lower[f]` is the row), descending `f`, with `pos[upper[f]]`.
+    out_ptr: Vec<usize>,
+    out_face: Vec<usize>,
+    out_src: Vec<usize>,
+}
+
+impl Ic0Sched {
+    /// `None` where the face loops are not row sweeps (D1) or the schedule does not pay (D3).
+    fn build(lower: &[usize], upper: &[usize], n: usize) -> Option<Box<Ic0Sched>> {
+        let nf = lower.len();
+        // D1: every face into `lower[f]` comes before `f`, every face out of `upper[f]` after it
+        let mut last_in = vec![None; n];
+        let mut first_out = vec![None; n];
+        for f in 0..nf {
+            if lower[f] >= upper[f] {
+                return None;
+            }
+            last_in[upper[f]] = Some(f);
+            first_out[lower[f]].get_or_insert(f);
+        }
+        let ok =
+            (0..nf).all(|f| last_in[lower[f]].map_or(true, |g| g < f) && first_out[upper[f]].map_or(true, |g| g > f));
+        if !ok {
+            return None;
+        }
+        let lv = Levels::build(n, lower.iter().copied().zip(upper.iter().copied()))?;
+        let lists = |row: &[usize], other: &[usize], rev: bool| {
+            let mut ptr = vec![0usize; n + 1];
+            for &i in row {
+                ptr[lv.pos[i] + 1] += 1;
+            }
+            for p in 0..n {
+                ptr[p + 1] += ptr[p];
+            }
+            let mut fill = ptr.clone();
+            let (mut face, mut src) = (vec![0usize; nf], vec![0usize; nf]);
+            let mut put = |f: usize| {
+                let p = lv.pos[row[f]];
+                face[fill[p]] = f;
+                src[fill[p]] = lv.pos[other[f]];
+                fill[p] += 1;
+            };
+            if rev {
+                (0..nf).rev().for_each(&mut put);
+            } else {
+                (0..nf).for_each(&mut put);
+            }
+            (ptr, face, src)
+        };
+        let (in_ptr, in_face, in_src) = lists(upper, lower, false);
+        let (out_ptr, out_face, out_src) = lists(lower, upper, true);
+        Some(Box::new(Ic0Sched {
+            lv,
+            in_ptr,
+            in_face,
+            in_src,
+            out_ptr,
+            out_face,
+            out_src,
+        }))
+    }
 }
 
 impl Ic0 {
     /// Factorise a symmetric positive definite matrix.
     pub fn new(m: &LduMatrix) -> Self {
-        let mut r_d = m.diag.clone();
-        for f in 0..m.upper.len() {
-            let (l, u) = (m.addr.lower[f], m.addr.upper[f]);
-            r_d[u] -= m.upper[f] * m.upper[f] / r_d[l];
-        }
-        for d in r_d.iter_mut() {
-            *d = 1.0 / *d;
-        }
-        let fwd = (0..m.upper.len()).map(|f| r_d[m.addr.upper[f]] * m.upper[f]).collect();
-        let bwd = (0..m.upper.len()).map(|f| r_d[m.addr.lower[f]] * m.upper[f]).collect();
+        let sched = Ic0Sched::build(&m.addr.lower, &m.addr.upper, m.addr.n);
+        let Some(s) = sched else {
+            let mut r_d = m.diag.clone();
+            for f in 0..m.upper.len() {
+                let (l, u) = (m.addr.lower[f], m.addr.upper[f]);
+                r_d[u] -= m.upper[f] * m.upper[f] / r_d[l];
+            }
+            for d in r_d.iter_mut() {
+                *d = 1.0 / *d;
+            }
+            let fwd = (0..m.upper.len()).map(|f| r_d[m.addr.upper[f]] * m.upper[f]).collect();
+            let bwd = (0..m.upper.len()).map(|f| r_d[m.addr.lower[f]] * m.upper[f]).collect();
+            return Ic0 {
+                r_d,
+                lower: m.addr.lower.clone(),
+                upper_idx: m.addr.upper.clone(),
+                fwd,
+                bwd,
+                sched: None,
+            };
+        };
+        // D2b: the face loop of `r_d` by rows over the levels, then the elementwise parts in parallel
+        let mut y = vec![0.0; m.addr.n];
+        s.lv.sweep(&mut y, true, |p, _, done, _| {
+            let mut d = m.diag[s.lv.order[p]];
+            for e in s.in_ptr[p]..s.in_ptr[p + 1] {
+                let f = s.in_face[e];
+                d -= m.upper[f] * m.upper[f] / done[s.in_src[e]];
+            }
+            d
+        });
+        let mut r_d = vec![0.0; m.addr.n];
+        s.lv.scatter(&y, &mut r_d);
+        r_d.par_iter_mut().for_each(|d| *d = 1.0 / *d);
+        let fwd = (0..m.upper.len())
+            .into_par_iter()
+            .map(|f| r_d[m.addr.upper[f]] * m.upper[f])
+            .collect();
+        let bwd = (0..m.upper.len())
+            .into_par_iter()
+            .map(|f| r_d[m.addr.lower[f]] * m.upper[f])
+            .collect();
         Ic0 {
             r_d,
             lower: m.addr.lower.clone(),
             upper_idx: m.addr.upper.clone(),
             fwd,
             bwd,
+            sched: Some(s),
         }
+    }
+
+    /// The number of levels when the sweeps are level-scheduled (ADR 1129), `None` when they are the serial face loops.
+    pub fn levels(&self) -> Option<usize> {
+        self.sched.as_ref().map(|s| s.lv.n_levels())
     }
 }
 
 impl Preconditioner for Ic0 {
     fn apply(&self, r: &[f64], z: &mut [f64]) {
+        if let (Some(s), true) = (&self.sched, rayon::current_num_threads() > 1) {
+            let mut y = s.lv.work.lock().unwrap_or_else(|e| e.into_inner());
+            s.lv.sweep(&mut y, true, |p, _, done, _| {
+                let u = s.lv.order[p];
+                let mut v = self.r_d[u] * r[u];
+                for e in s.in_ptr[p]..s.in_ptr[p + 1] {
+                    v -= self.fwd[s.in_face[e]] * done[s.in_src[e]];
+                }
+                v
+            });
+            s.lv.sweep(&mut y, false, |p, v0, later, base| {
+                let mut v = v0;
+                for e in s.out_ptr[p]..s.out_ptr[p + 1] {
+                    v -= self.bwd[s.out_face[e]] * later[s.out_src[e] - base];
+                }
+                v
+            });
+            s.lv.scatter(&y, z);
+            return;
+        }
         for i in 0..z.len() {
             z[i] = self.r_d[i] * r[i];
         }
@@ -99,13 +338,14 @@ pub struct Ilu0 {
     col: Vec<usize>,
     lu: Vec<f64>,
     diag_pos: Vec<usize>,
+    /// The level schedule where it pays (ADR 1129); the bits are those of the row loops either way.
+    lv: Option<Levels>,
 }
 
 impl Ilu0 {
     /// Factorise `a` (every row must contain its diagonal).
     pub fn new(a: &CsrMatrix) -> Self {
         let n = a.n;
-        let mut lu = a.val.clone();
         let diag_pos: Vec<usize> = (0..n)
             .map(|i| {
                 (a.row_ptr[i]..a.row_ptr[i + 1])
@@ -113,6 +353,28 @@ impl Ilu0 {
                     .expect("ILU(0) requires a stored diagonal in every row")
             })
             .collect();
+        // D2b: the merge lookup finds the entries of the scratch array only where columns strictly increase
+        let increasing = (0..n).all(|i| a.col[a.row_ptr[i]..a.row_ptr[i + 1]].windows(2).all(|w| w[0] < w[1]));
+        let lv = if increasing {
+            Levels::build(
+                n,
+                (0..n).flat_map(|i| (a.row_ptr[i]..a.row_ptr[i + 1]).map(move |j| (i, a.col[j]))),
+            )
+        } else {
+            None
+        };
+        if let Some(lv) = lv {
+            let lu = ilu0_levels(a, &diag_pos, &lv);
+            return Ilu0 {
+                n,
+                row_ptr: a.row_ptr.clone(),
+                col: a.col.clone(),
+                lu,
+                diag_pos,
+                lv: Some(lv),
+            };
+        }
+        let mut lu = a.val.clone();
         let mut pos = vec![usize::MAX; n];
         for i in 0..n {
             for j in a.row_ptr[i]..a.row_ptr[i + 1] {
@@ -139,12 +401,99 @@ impl Ilu0 {
             col: a.col.clone(),
             lu,
             diag_pos,
+            lv: None,
         }
     }
+
+    /// The number of levels when the factorisation and the sweeps are level-scheduled (ADR 1129), `None` when they are
+    /// the serial row loops.
+    pub fn levels(&self) -> Option<usize> {
+        self.lv.as_ref().map(Levels::n_levels)
+    }
+}
+
+/// The factor of [`Ilu0::new`] computed level by level in level-ordered storage (ADR 1129 D2b): each row by the
+/// operations of the serial loop in the same order, the scratch array replaced by a merge of the two sorted rows.
+fn ilu0_levels(a: &CsrMatrix, diag_pos: &[usize], lv: &Levels) -> Vec<f64> {
+    let n = a.n;
+    let mut start = vec![0usize; n + 1];
+    for p in 0..n {
+        let i = lv.order[p];
+        start[p + 1] = start[p] + a.row_ptr[i + 1] - a.row_ptr[i];
+    }
+    let mut plu: Vec<f64> = lv
+        .order
+        .par_iter()
+        .flat_map_iter(|&i| a.val[a.row_ptr[i]..a.row_ptr[i + 1]].iter().copied())
+        .collect();
+    for m in 0..lv.n_levels() {
+        let (pa, pb) = (lv.ptr[m], lv.ptr[m + 1]);
+        let (done, rest) = plu.split_at_mut(start[pa]);
+        let done = &*done;
+        let mut rows: Vec<&mut [f64]> = Vec::with_capacity(pb - pa);
+        let mut tail = &mut rest[..start[pb] - start[pa]];
+        for p in pa..pb {
+            let (head, t) = tail.split_at_mut(start[p + 1] - start[p]);
+            rows.push(head);
+            tail = t;
+        }
+        let row = |(k, v): (usize, &mut &mut [f64])| {
+            let i = lv.order[pa + k];
+            let ri = a.row_ptr[i];
+            let ci = &a.col[ri..a.row_ptr[i + 1]];
+            for jk in ri..diag_pos[i] {
+                let kk = a.col[jk];
+                let rk = a.row_ptr[kk];
+                let uk = &done[start[lv.pos[kk]]..start[lv.pos[kk] + 1]];
+                v[jk - ri] /= uk[diag_pos[kk] - rk];
+                let lik = v[jk - ri];
+                let mut q = 0;
+                for jj in diag_pos[kk] + 1..a.row_ptr[kk + 1] {
+                    let c = a.col[jj];
+                    while q < ci.len() && ci[q] < c {
+                        q += 1;
+                    }
+                    if q < ci.len() && ci[q] == c {
+                        v[q] -= lik * uk[jj - rk];
+                    }
+                }
+            }
+        };
+        if pb - pa >= LEVEL_MIN_ROWS {
+            rows.par_iter_mut().enumerate().for_each(row);
+        } else {
+            rows.iter_mut().enumerate().for_each(row);
+        }
+    }
+    (0..n)
+        .into_par_iter()
+        .flat_map_iter(|i| plu[start[lv.pos[i]]..start[lv.pos[i] + 1]].iter().copied())
+        .collect()
 }
 
 impl Preconditioner for Ilu0 {
     fn apply(&self, r: &[f64], z: &mut [f64]) {
+        if let (Some(lv), true) = (&self.lv, rayon::current_num_threads() > 1) {
+            let mut y = lv.work.lock().unwrap_or_else(|e| e.into_inner());
+            lv.sweep(&mut y, true, |p, _, done, _| {
+                let i = lv.order[p];
+                let mut s = r[i];
+                for j in self.row_ptr[i]..self.diag_pos[i] {
+                    s -= self.lu[j] * done[lv.pos[self.col[j]]];
+                }
+                s
+            });
+            lv.sweep(&mut y, false, |p, v0, later, base| {
+                let i = lv.order[p];
+                let mut s = v0;
+                for j in self.diag_pos[i] + 1..self.row_ptr[i + 1] {
+                    s -= self.lu[j] * later[lv.pos[self.col[j]] - base];
+                }
+                s / self.lu[self.diag_pos[i]]
+            });
+            lv.scatter(&y, z);
+            return;
+        }
         for i in 0..self.n {
             let mut s = r[i];
             for j in self.row_ptr[i]..self.diag_pos[i] {
