@@ -199,3 +199,43 @@ gates for little.
 > ADR 1103, 2026-12-16, partial: the first daily gate after ADR 0681 (run #24, d56933a8, 2026-11-17) ran feature isolation (success, no test-hooks) and the test-hooks step (success, 7 of 7 ok, test_hooks.log and times_hooks.tsv uploaded); its workspace step timed out at 290 min with an empty test.log, so its counts do not equal those of the previous green gate (#17: 2829 passed, 800 ignored), and the dispatched mutation of d5 (patch committed, caught locally) waits for the maintainer.
 
 > Gap: Missing: the dispatched gate with the edit_lock_f755 d5 mutation (ADR 1103, section "The dispatch") and its attribution.md row with **0676**; and the clause "workspace results equal those of the previous green gate", missed for good: run #24's workspace step timed out after 290 min with an empty test.log (Q2 of ADR 1103).
+
+## Addendum 2: A5, the dispatched mutation (2026-12-16)
+
+The lead ran the commands of section "The dispatch" with the maintainer's word (Q1, option (a)): scratch branch
+`f764-mutation`, mutation commit e50908f6f2c157404a7e4970e238b854e3e96cd0, whose parent is 2e7e2bc05 (this branch's
+head at addendum 1) and whose diff is the committed patch alone (`edit_lock_f755.rs`, 1 line); run 49801489059
+(`workflow_dispatch`, four Windows shards, conclusion failure, job `complete` success). The lead deleted the branch
+afterwards. Read once with `gh run view --json jobs` and `gh run download` (scratch `mut/`, `mut_logs/`, `mut_a2` to
+`mut_a4`).
+
+Step results per shard: fmt, clippy and feature isolation succeeded in all four. Shard 1/4: the workspace step succeeded,
+the test-hooks step **failed** (test_hooks.log: 6 passed, 1 failed, `d5_a_lock_already_gone_is_not_a_failure`;
+times_hooks.tsv 6 ok and 1 FAILED), the attribution ran. This is the registered outcome of the mutation. Shards 2/4, 3/4
+and 4/4: the workspace step failed and the hooks step was skipped (it runs in shard 1 only); their attributions name
+`rcfd-fem/sa_beam_opt_ins_default_f672_bits::b_m_the_record_of_main` (shard 2, also failing in run #65 on main),
+`rcfd-api/feature_registry_f1112::z3c_solid_files_accepted_and_no_violation` and
+`rcfd-api/feature_registry_f1113::z3c_solid_files_accepted_and_no_violation` (shard 3), and
+`rcfd-workspace/rcfd_workspace::view::pictures::tests::u2_f1006_a_mesh_picture_is_drawn` (shard 4). None of these is an
+`edit_lock_f755` test, and none is touched by the mutation; they are failures of the base, not of this work.
+
+| id | limit | measured | met |
+|---|---|---|---|
+| A5 | in `attribution.md` of `gate-attribution-windows-latest-e50908f6f2c157404a7e4970e238b854e3e96cd0-shard-1` a row naming `d5_a_lock_already_gone_is_not_a_failure` whose ADR cell holds `**0676**`; in `attribution.json` that record has `primary_adr` "0676" | the one row `rcfd-project/edit_lock_f755::d5_a_lock_already_gone_is_not_a_failure`, FAILED, re-run FAILED, ADR cell `**0676**, 0135, 0669, 0681, 0751, 0758, 1103`; `attribution.json`: 1 failure, binary `edit_lock_f755`, `primary_adr` "0676", flaky false, re-run FAILED | yes |
+
+Mutations: M1 caught in CI by `d5_a_lock_already_gone_is_not_a_failure` in the test-hooks step of shard 1 (A5), as
+locally (L2).
+
+Decision by the registered rule, with every check now run: A1, A2, A4, A5, L1, L2, N1 and B1 met, A3 missed (addendum 1:
+run #24's workspace step timed out at 290 minutes with an empty test.log). No amendment was made. **Partial.** Q1 is
+answered by the dispatch; Q2 of addendum 1 stays open.
+
+Actual size: partial; 0; 0; 2; 65000.
+
+## For the lead: roadmap entries (replace those of addendum 1)
+
+> Proposed status of F-764: partial.
+
+> ADR 1103, 2026-12-16, partial: the first daily gate after ADR 0681 (run #24, d56933a8) ran feature isolation (no test-hooks) and the test-hooks step (7 of 7 ok, test_hooks.log and times_hooks.tsv uploaded), and the dispatched mutation of d5 (run 49801489059) failed only the test-hooks step of shard 1 with an attribution.md row **0676**; missed: run #24's workspace step timed out at 290 min with an empty test.log, so its counts cannot equal those of the previous green gate (#17).
+
+> Gap: Missing only the clause "the workspace step's results equal those of the previous green gate": run #24, the run the acceptance names, timed out in its workspace step after 290 min with an empty test.log, so the clause cannot be met by any run (Q2 of ADR 1103: recommended to leave F-764 partial with no follow-up).
