@@ -522,3 +522,42 @@ with that test failing, and is not fit to merge until the question is answered.
    the run: changes a registered check of ADR 1138 and its committed mutation, and a row with a wrong test name in a
    crate that is not built would pass unseen; (c) take the four rows out until the item is done: nothing is edited,
    and the four records (1,448 s) stay in every gate. Recommendation: (a).
+
+## Amendment 2 (2026-12-16): the faked run of the hooks test passes an explicit empty list
+
+Written and committed alone, before the edit it covers and before any run of its checks. Nothing above is changed.
+The head before it is 216b8a4d5.
+
+**The maintainer's word**, as the lead reports it to this agent (2026-12-16). To the lead's question "May I have line
+36 or so of `scripts/test_gate_hooks_f761.py` edited so the faked run passes an explicit empty `--schedule-only`
+list?" (option (a) of question 5), and to the lead's recommendation of option (a) of question 4 (the acceptance
+clause restated as "a row is added only on the maintainer's word for that test"), the maintainer answered: "take your
+reccomendations". Questions 1 to 3 stay open.
+
+**The edit**, the only one, in `scripts/test_gate_hooks_f761.py`, line 50, in the one test that needs it
+(`NoDoc.test_n2_default_still_runs_the_doc_tests`); no assertion and no other line of the file changes:
+
+    old:         code, calls = self.cargo_calls()
+    new:         code, calls = self.cargo_calls("--schedule-only", os.devnull)
+
+How `--schedule-only` takes an empty list today: `read_schedule_only` skips empty lines and reads the first other
+line as the header, so a file with no line at all reads as no row and raises nothing; `os.devnull` is such a file on
+every system, and `os` is already imported by the test file. No temporary file is needed. The faked run still has no
+selection, so it is still the whole-workspace run with the doc-tests that the test is about.
+
+**The clause.** "The list is empty when this item is merged" is restated by the maintainer's answer as "a row is
+added only on the maintainer's word for that test". The roadmap is the lead's to edit; the proposal file's note
+records the restatement for the lead to apply.
+
+**Checks**, each run once after the edit's commit:
+
+| Id | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| H1 | `python -m unittest discover -s scripts -p "test_*.py"` at the head | 0 failures, 0 errors; the counts recorded | the lead; rule 2 | 449 tests, 0 failures | exact | unchanged default output |
+| H2 | negative control: on a copy of the head in S with the edit reverted, `python -m unittest scripts/test_gate_hooks_f761.py` | fails in `test_n2_default_still_runs_the_doc_tests`, naming a schedule-only row | rule 16; addendum 3 | fails | exact | code verification |
+| H3 | the tier's committed patch on a copy of the head in S, then its `# expect-fail:` command | `git apply` exits 0; the command fails | rule 16 | fails | exact | code verification |
+| H4 | `git diff 216b8a4d5 HEAD -- scripts/` | the one line above | the maintainer's word | as stated | exact | unchanged default output |
+| H5 | `python scripts/roadmap_proposals.py check --start 1209 docs/roadmap/proposals/1139-F-1189.json` | exit 0 | rule 9; the lead | pass | exact | code verification |
+| P3 | `python scripts/process_report.py --check` | 0 failures, except a generated file that is only not current | rule 7 | as stated | exact | code verification |
+
+The decision rule of the registration stands: the part is partial (amended).
