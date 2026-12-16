@@ -105,12 +105,22 @@ class OnlyFile(unittest.TestCase):
         with open(tsv, encoding="utf-8") as h:
             return [tuple(ln.split("\t")[:3]) for ln in h.read().splitlines()[1:]]
 
+    @unittest.skip("ADR 1134 amendment 4: record of the registered run; amendment 3 adds --test ta to this build")
     def test_o1_the_build_asks_for_the_selected_targets_only(self):
         code, calls, _ = self.main("--only-file", self.names("alpha/alpha", "beta/tb"))
         self.assertEqual(code, 0)
         self.assertEqual(calls, [["cargo", "metadata", "--no-deps", "--format-version", "1", "--locked"],
                                  ["cargo", "test", "--workspace", "--release", "--no-fail-fast", "--no-run",
                                   "--message-format=json-render-diagnostics", "--lib", "--bin", "alpha", "--test", "tb"]])
+        self.assertFalse(any("--doc" in c for c in calls))
+
+    def test_o1b_the_build_asks_for_the_selected_targets_only(self):
+        code, calls, _ = self.main("--only-file", self.names("alpha/alpha", "beta/tb"))
+        self.assertEqual(code, 0)
+        self.assertEqual(calls, [["cargo", "metadata", "--no-deps", "--format-version", "1", "--locked"],
+                                 ["cargo", "test", "--workspace", "--release", "--no-fail-fast", "--no-run",
+                                  "--message-format=json-render-diagnostics", "--lib", "--bin", "alpha", "--test", "ta",
+                                  "--test", "tb"]])
         self.assertFalse(any("--doc" in c for c in calls))
 
     def test_o2_an_unknown_or_malformed_name_is_an_error_before_any_build(self):
