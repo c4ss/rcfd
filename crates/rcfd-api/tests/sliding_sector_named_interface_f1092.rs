@@ -315,7 +315,10 @@ fn s1_the_named_sector_slides_as_the_generator() {
     assert!(report("S1", &rows));
 }
 
+/// S2 as registered, kept as the record of its miss (ADR 1231 Amendment 1: uz 6.025e-1, flux 9.750e-1; the flux was
+/// compared by index across two face orders, uz is rounding over rounding). The corrected test is `s2c_one_pair_per_block`.
 #[test]
+#[ignore = "record of S2's miss, ADR 1231 Amendment 1 (defective comparison); see s2c"]
 fn s2_one_pair_per_block() {
     let dir = folder("s2");
     sector_file(&dir, true);
@@ -330,6 +333,50 @@ fn s2_one_pair_per_block() {
         rows.push((format!("{name}: relative difference {r:.3e} (limit 1e-12)"), r <= 1e-12));
     }
     assert!(report("S2", &rows));
+}
+
+/// The largest absolute difference of `a` and `b` over `scale`.
+fn diff_over(a: &[f64], b: &[f64], scale: f64) -> f64 {
+    if a.len() != b.len() {
+        return f64::INFINITY;
+    }
+    a.iter().zip(b).map(|(x, y)| (x - y).abs()).fold(0.0f64, f64::max) / scale
+}
+
+/// `v` sorted by value.
+fn sorted(v: &[f64]) -> Vec<f64> {
+    let mut s = v.to_vec();
+    s.sort_by(f64::total_cmp);
+    s
+}
+
+/// S2 corrected by ADR 1231 Amendment 1: the velocity over the velocity scale, the face flux sorted (order-free).
+#[test]
+fn s2c_one_pair_per_block() {
+    let dir = folder("s2c");
+    sector_file(&dir, true);
+    let (ng, okg, g) = run(&dir, &se("rotating", ""), STEPS);
+    let (nk, okk, k) = run(&dir, &np("rotating"), STEPS);
+    let mut rows = vec![(
+        format!("steps {ng} (generator) and {nk} (two pairs); no failure {okg} {okk}"),
+        ng == STEPS && nk == STEPS && okg && okk,
+    )];
+    let u = g[..3].iter().flatten().map(|x| x.abs()).fold(0.0f64, f64::max);
+    for (i, name) in ["ux", "uy", "uz"].iter().enumerate() {
+        let r = diff_over(&k[i], &g[i], u);
+        rows.push((
+            format!("{name}: difference over the velocity scale {u:.3e}: {r:.3e} (limit 1e-12)"),
+            r <= 1e-12,
+        ));
+    }
+    let r = rel(&k[3], &g[3]);
+    rows.push((format!("p: relative difference {r:.3e} (limit 1e-12)"), r <= 1e-12));
+    let r = rel(&sorted(&k[4]), &sorted(&g[4]));
+    rows.push((
+        format!("flux, sorted: relative difference {r:.3e} (limit 1e-12)"),
+        r <= 1e-12,
+    ));
+    assert!(report("S2c", &rows));
 }
 
 #[test]
