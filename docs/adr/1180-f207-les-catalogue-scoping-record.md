@@ -109,3 +109,25 @@ not re-run them. Addenda 3 and 4 come after the gated head and change documents 
 What P3 needs from P1: the public items `rcfd_turb::synthetic_inflow::{InflowSpec, SyntheticInflow}`. The generator
 returns fluctuations only, so the caller adds the mean profile. P3 starts from 14d176895 (rule 8) and adds the `Bc`
 adapter in the same module.
+
+## Addendum 2: part P2 read by the controller (2026-12-16)
+
+Part P2 (ADR 1182), branch `f207-decaying-hit`, head 225931746. Its verdict is partial by its registered rule, and
+the controller accepts that verdict. The controller checked:
+- `git log --reverse --stat cfc9647a0..225931746`: the registration c28faa8ca is the first commit, alone.
+- Amendment 1 (d9e77aed8, the timing note) applies the 120 s rule registered beforehand. It is committed before the
+  ignore marks (49bbe7b40) and before the known-miss renames (d5e6bf794).
+- The diff d9e77aed8..d5e6bf794 of the test file only renames C1 and C2 to `*_known_miss` and adds ignore reasons.
+  No limit line changes.
+- The files changed against cfc9647a0 are only the five the brief lets it own. No library source changed.
+- `git status --short` is empty, and `gate/f207-decaying-hit` is deleted from origin.
+- Gate run 49894544216 (Windows, 4 shards) on ec20036de concluded success.
+The measured values are the part's report, not re-run by the controller:
+- C1 missed: largest 0.2395 against 0.20.
+- C2 missed at tU0/M 98: +0.1493 against 0.13. C2 is met at tU0/M 171.
+- C3, C4, F1 and N1 are met, and M1 to M4 are caught.
+The cause of the misses is not diagnosed. The part proposes follow-up F-1209 to diagnose it (the lead renumbers).
+
+The part's open question is carried to the lead. The tolerance table has no row for agreement with a measured
+spectrum. (a) Add a row at 20 percent per point and 13 percent on the energy, sourced from AGARD AR-345 pp. 3 and 11
+(recommended by the part). (b) Other values.
