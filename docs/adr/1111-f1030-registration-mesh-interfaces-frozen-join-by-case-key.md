@@ -277,3 +277,370 @@ run is the same clippy command, once, at the commit of the correction, followed 
 gate runs clippy before its tests, so without the correction the registered run could not test this work. Step 1 ran at
 90e577ee3 and is not run again locally: the correction does not change what any test computes; the gate runs every test at
 the final head. No check row, limit, mutation or the decision rule is changed.
+
+## Addendum 1: results (2026-12-16)
+
+Registration 9ccbf6e5a; code and test 90e577ee3; Amendment 1 4f47214a1 and its correction 56f9f7697; the committed
+mutation e7ee5021f. Step 0 ran at 90e577ee3 (check exit 0, format exit 0, clippy exit 101) and, after Amendment 1, clippy
+and the format command once at 56f9f7697 (both exit 0). Step 1 ran once at 90e577ee3. The mutations ran once each on a
+`git archive` copy of 90e577ee3. The registered gate is run 49809554737 at e7ee5021f (Windows, four shards); its fmt and
+clippy steps passed on every shard.
+
+| Id | Limit | Measured (step 1; gate) | Met |
+|---|---|---|---|
+| J1 | counts equal; each at most 1e-12; zones equal | counts [7296, 16780, 13984, 4824] both; 0, 0, 0, 0; zone `rotor` 2304 cells equal; `mesh_differences` 0 (printed); gate ok | met |
+| J2 | as J1 | the same, through the recipe; gate ok | met |
+| X1 | counts equal; each at most 1e-12 | points 7345 against 7296 (faces, internal faces, cells equal); the differences not computed; gate FAILED | **missed** |
+| S1 | each at most 1e-12; counts equal | 100 and 100 iterations, no failure; ux, uy, uz, p, flux 0; gate ok | met |
+| R1 | refused at the path by both; 72; 1e-12 | both refused at `mesh.interfaces.stage`; 72 nodes; place (0.75, 0, 0), radius 0.75 (relative 0); gate ok | met |
+| R2 | both refused; text equal | key at `mesh.interfaces.stage`, generator at `mesh.r_interface` (face 298, 79.2 deg); text equal; gate ok | met |
+| R3 | 8 of 8 | 8 of 8, each at its registered path; gate ok | met |
+| K1 | every item | 6 of 6 rows; `mesh.required` 37 names; gate ok | met |
+| K2 | exactly the five rows; none removed | live 966 rows, committed 961; added exactly the five; removed none; gate ok | met |
+| NC1 | counts equal; above 1e-12 | counts equal; largest 4.987e-2; gate ok | met |
+| D1 | every non-ignored test ok | `case_hashes_w48u` 1, `baseline_hashes` 3 (1 ignored as on main), `cylindrical_interface_w44b` 7 (3 ignored as on main), `periodic_pairs_f1029` 12, `case_schema_page` 2, `rules_w19c` 8 (1 ignored as on main), `docs_site` 2: all ok | met |
+| GR | every test of the file ok; failed tests within the base's three | failed: `x1_an_axis_other_than_z_on_the_turned_mesh` (shard 1), `b_m_the_record_of_main` (shard 2), `z3c_solid_files_accepted_and_no_violation` (shard 3), `view::pictures::tests::u2_f1006_a_mesh_picture_is_drawn` (shard 4); outside the base's three: X1 only | **missed** (by X1) |
+| N1 | none else; applies | at e7ee5021f: this ADR, `case.rs`, `lib.rs`, `schema.rs`, `sim.rs`, `docs/case-schema.md`, `mesh_interfaces.rs`, the test file and its patch (the proposal follows with this addendum); `git apply --check` passes | met |
+| step 0 | check, format and clippy clean | clippy exit 101 at 90e577ee3, exit 0 at 56f9f7697 after Amendment 1 | missed, then corrected |
+
+**Diagnosis of X1** (a diagnostic test on the scratch copy, not committed): every one of the 49 extra points lies on the
+interface cylinder r = 0.75 (mapped back to the unturned frame): 48 on its end edge z = 0 at angles of the merged
+breakpoints (for example 10.03, 27.69, 30.36 deg), one at the angle seam theta = 0 (z = 0.0889); none is within 1e-9 of a
+point of the generator's mesh, and the turned mesh has no near-duplicate points. The blocks the key hands to the join are
+the generator's blocks turned point by point, so the difference is in the library join
+(`crates/rcfd-mesh/src/non_conformal.rs`, not a file of this work): the hanging-node insertion on the interface's end edge
+and at the chart's seam depends on a comparison that a rounding of about 1e-17 in the turned frame's axial and angular
+coordinates flips. The key itself is axis-correct as far as R1 to R3, J1 and J2 show; the joined mesh of a turned
+interface is not the turned generator mesh. X1 is not changed, ignored or run again (the brief); it stays a failing test
+that records the miss until the join is made robust by a registration under F-1030 (rule 13).
+
+Mutations, each alone on the copy of 90e577ee3, the named test run once:
+- MU1 (committed) made X1 fail, by a refusal of the turned mesh (`build_mesh` failed, a panic at the test's line 85) in
+  place of the count miss. X1 fails without the mutation too, so this catch shows a different failure, not a guard.
+- MU2 caught by R1 (the split reached connected blocks and panicked in the mesh's validation).
+- MU3 caught by R2 (the key accepted the 79.2-degree interface).
+- MU4 caught by J1 (face centres 1.487, area vectors 1.399).
+- MU5 caught by K1 (`x-rcfd-optional` null, 38 required names, `interfaces` in the data).
+
+5 of 5 make their test fail; MU1's test fails unmutated.
+
+Deviations: Amendment 1 (the clippy miss and its correction). The mutations were compiled in the scratch `target` folder
+(registered: compiled, with no folder named). Not run locally: the D1 files and `docs_site` (the gate ran them). The
+golden of K2 is not edited.
+
+Shared files and public signatures changed: `crates/rcfd-api/src/sim.rs` one line of the file branch of
+`build_untransformed_mesh` (the return through `mesh_interfaces::apply`); `schema.rs` one field of `mesh`; `case.rs` one
+line of `semantic_errors`; `lib.rs` the new public module `rcfd_api::mesh_interfaces` (`TABLE`, `schema`, `names`, `check`,
+`apply`). No library, generator or solver file.
+
+Decision by the registered rule: **partial**. X1 (clause a4) missed with a diagnosed cause in the library join, GR missed
+by X1, and the run has Amendment 1. Every other check holds, the defaults are bit-identical (K1, K2, D1), and 4 of 5
+mutations are caught by a passing test.
+
+Size (actual): partial; 1; 0; 2; about 380000.
+
+## Open questions for the maintainer
+
+1. **The additive golden edit of K2** (the registration's question 1). Options: (a) approve it, and the lead
+   regenerates `inventory.json` and `docs/studio-coverage.md` at the merge (five rows `case:mesh.interfaces.*.` axis,
+   origin, rotor_patch, rotor_zone, stator_patch; `case_key` 961 to 966, `total` 1397 to 1402); (b) hold the key back.
+   Recommended: (a).
+2. **Sector pairs** (the registration's question 2). Options: (a) keep them refused and leave them to
+   `sector-sliding-on-named-interface` of ADR 0942; (b) extend this key. Recommended: (a).
+3. **The X1 miss.** The fix is in `crates/rcfd-mesh/src/non_conformal.rs`, a shared library file outside this brief.
+   Options: (a) a registration under F-1030 (rule 13) that makes the join's end-edge and seam insertion independent of
+   the frame and re-runs X1 unchanged; (b) accept a +z-only key and narrow the acceptance. Recommended: (a); X1 already
+   holds the check.
+
+## For the lead: roadmap entries
+
+> Status of F-1030: partial.
+
+> Note: ADR 1111, 2026-12-16, partial: mesh.interfaces splits a mesh file or recipe of two disconnected blocks by rotor_zone and joins them by the generator's frozen cylindrical join with ADR 0112's 70-degree refusal; the generator's blocks in one file give its mesh and its 100-iteration frozen MRF run bit-equal, shared nodes and bad keys are refused at their paths; an axis other than +z missed (X1: the turned join has 49 more points, from the library join), gate run 49809554737.
+
+> Gap: the join of a turned interface is not the turned generator mesh (X1 of ADR 1111: 49 extra hanging points on the interface's end edge and seam, from crates/rcfd-mesh/src/non_conformal.rs), to be fixed by a registration under F-1030 that re-runs X1 unchanged; the additive schema golden edit of the five mesh.interfaces keys waits for the maintainer.
+
+The same entries are in `docs/roadmap/proposals/1111-F-1030.json`.
+
+## Answers of the maintainer (2026-12-16)
+
+Recorded as the lead sent them to this agent: question 3 taken at the recommendation (a), and question 2 at (a), on the
+maintainer's standing instruction of 2026-11-26; question 1 (the golden edit) waits for the maintainer's word. The lead
+gave this agent `crates/rcfd-mesh/src/non_conformal.rs` for the X1 fix only, with no public signature of the join changed.
+
+## Registration 2 (2026-12-16): the X1 miss remedied under F-1030 (rule 13)
+
+**REGISTERED 2026-12-16, written before any code of the fix and before any run of its checks**, at 2904cbfa7. Same rules
+(`docs/process/agent-rules.md`, version 6), same brief, model and scratch folder. Size (agent): done; 0; 0; 0; 120000.
+
+**The cause, measured.** On the scratch copy only, the join was instrumented (an `eprintln` behind an environment
+variable for every point the overlap loop creates and every hanging point the edge split inserts) and called directly
+on K2's blocks twice: as the generator calls it (axis +z), and with both blocks turned by X's map and the turned axis.
+The extents and the merge distance are equal (`d` = 4.68042538318227879e-8 both). The overlap loop creates 512 new
+points on the generator's input and 561 on the turned input; every one of the 512 has a counterpart within 1e-9 in the
+561, and 49 of the 561 have none: the 49 extra points of X1. Each lies on a line where an edge of patch A and an edge of
+patch B are collinear in the generator's frame: the end edges h = 0 and h = 0.4 and the common axial level h = 0.2 (A
+has a level every 0.1, B every 0.0667), and the common angle theta = 0 (s = 0, at h = 0.0889, A face 0 and B face 70).
+Examples: s = 1.31304956109790122e-1 (theta 10.031 deg), h = -7.11e-18, A face 2, B face 1; s = 3.62491460029591372e-1
+(27.692 deg), h = 1.0675e-17, A face 7, B face 5; s = -2.19911485751285563 (-168.0 deg), h = 0, A face 51, B face 37.
+Their s values are no vertex of either patch. The comparison is the Sutherland-Hodgman test of `clip_polygon`
+(`non_conformal.rs` lines 244 to 261): `side(p)`, the signed distance of a vertex from the clip edge, decides inside by
+`sc >= 0.0` and a crossing by `sp < 0.0`. On the generator's input the two collinear edges give `side` exactly 0 at every
+vertex, so no crossing is made. On the turned input the chart coordinates carry roundings of about 1e-17, the two
+collinear edges cross at a small angle, `side` takes both signs along the pair, and a crossing is made at the arbitrary
+place where they cross; no registry point lies within `d` of it, so it becomes a new point and a hanging node of the
+faces whose edges pass through it.
+
+**The change (F1).** A crate-private `clip_polygon_within(subject, clip, eps)` in `non_conformal.rs`: `clip_polygon`
+with every `side` value of size at most `eps` taken as 0 when `eps > 0` (when `eps` is 0 the value is untouched, so the
+function is the old one bit for bit). `clip_polygon(subject, clip)` becomes `clip_polygon_within(subject, clip, 0.0)`,
+so its other caller (`sliding_periodic.rs`) is unchanged. `join_impl` calls `clip_polygon_within(&sa, cb, d)`, `d` the
+join's own merge distance (`tol` times the patch size, the distance at which the registry already takes two points as
+one). A vertex within `d` of a clip edge is taken as on it; this is first principles, the same tolerance the join uses
+for points. No public signature changes; no other file.
+
+**Checks of Registration 2.**
+
+| Id | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| X1 | `x1_an_axis_other_than_z_on_the_turned_mesh`, unchanged, as registered above | counts equal; each at most 1e-12 | the tolerance table, row "Same discrete problem by two routes" | 1e-15 | 1e3 | code verification |
+| B1 | every other test of `mesh_interfaces_f1030`, unchanged | as registered above | ADR 1111's rows | met | 1 | code verification |
+| B2 | in the gate: `case_hashes_w48u`, `baseline_hashes`, `cylindrical_interface_w44b`, `periodic_pairs_f1029`, and every existing test file that reaches the join (`git grep -l "join_non_conformal\|cylindrical_interface\|channel_2d_interface\|annulus_3d_interface\|non_conformal::"` over `crates/*/tests`, 33 files at 2904cbfa7, among them the sliding files of `rcfd-api`, `rcfd-cli` and `rcfd-fv`), and `rcfd-mesh` `--lib` | every non-ignored test ok | rule 3; the lead's instruction | ok | 1 | unchanged default output |
+| GR2 | the gate rule of the brief on the new run | every test of `mesh_interfaces_f1030` ok; failed tests a subset of the base run 49646095945's three | the brief (task 4) | met | 1 | unchanged default output |
+| N2 | `git diff --stat 2904cbfa7 <head before the addendum>` names only this ADR, `non_conformal.rs` and a new patch file | none else | the lead's instruction (files owned) | none else | 1 | unchanged default output |
+
+Locally, once each with `CARGO_BUILD_JOBS=2`: `cargo test -p rcfd-api --release --test mesh_interfaces_f1030 --
+--test-threads=1 --nocapture`; `cargo test -p rcfd-mesh --release --lib`; `python scripts/fmt_check.py rcfd-mesh
+rcfd-api`; `cargo clippy -p rcfd-mesh -p rcfd-api --all-targets -- -D warnings`. Then the registered run: one full gate
+(`git push origin HEAD:refs/heads/gate/f1030-named-interface-pairs`, `gh workflow run gate.yml --ref
+gate/f1030-named-interface-pairs -f os=windows-latest -f shards=4`), its logs read, the branch deleted. If B2 fails
+outside the base's failures, the fix moved a recorded result: that is reported with the bits and the options, and no
+test or table is edited (the lead's instruction).
+
+**Mutations.** MU6 (committed as `crates/rcfd-mesh/src/non_conformal.mutation.patch`? no: beside the test it must fail,
+`crates/rcfd-api/tests/mesh_interfaces_f1030_x1.mutation.patch`, first line `# expect-fail: cargo test --release -p
+rcfd-api --target-dir target/mutation --test mesh_interfaces_f1030 x1_an_axis_other_than_z_on_the_turned_mesh`): the join
+calls `clip_polygon_within(&sa, cb, 0.0)`; must fail X1. MU1 (the committed patch of the first part) is run again on the
+fixed code: X1 must fail; with X1 passing unmutated, MU1 is then shown caught.
+
+**Decision rule.** Done for F-1030 if X1, B1, B2, GR2 and N2 hold with no amendment of this registration and MU6 and MU1
+are caught; every row of ADR 1111's first table that the gate runs is then observed again, unamended, in this run.
+Partial otherwise.
+
+## Addendum 2 (2026-12-16): Registration 2 stopped, the fix moves recorded bits
+
+The fix F1 was committed at ae0271173 and the registered local steps ran once there. Results:
+- X1, unchanged: **met**. Counts [7296, 16780, 13984, 4824] both; face centres 6.800e-16, area vectors 4.831e-15, cell
+  centres 6.661e-16, volumes 2.912e-15 (limit 1e-12). The other nine tests of `mesh_interfaces_f1030` passed (B1).
+- `python scripts/fmt_check.py rcfd-mesh rcfd-api` exit 0; `cargo clippy -p rcfd-mesh -p rcfd-api --all-targets -- -D
+  warnings` exit 0.
+- `cargo test -p rcfd-mesh --release --lib`: 76 passed, **1 failed**:
+  `non_conformal::tests::g0_planar_join_bit_identical_to_head_80c26e9`, its second recorded hash (the planar join of
+  `annulus_3d(48, 16, 2, 0.5, 1.0, 0.2, 0, Uniform)` to `annulus_3d(48, 11, 3, 0.5, 1.0, 0.2, 0.2, Uniform)` at z = 0.2):
+  8222235571215756079 against the recorded 0x7c6b5d7b77039063 (Windows). Its first hash (the channel join) held.
+- Measured to name the bits (once each): `case_hashes_w48u` 1 passed; `baseline_hashes` 3 passed (1 ignored as on
+  main); `cylindrical_interface_w44b` `t4_annulus_interface_case_without_the_keys_is_bit_identical` **failed**: run hash
+  1136824457758749432 against the recorded 0x6eca7279950f43c3 (Windows), on `annulus_3d_interface` (a planar join of two
+  annuli of 24 cells around).
+
+Both moved records are planar joins of two annuli with the same count around: their radial edges are collinear up to the
+roundings of the generator's sine and cosine, so the recorded meshes hold round-off crossings of the same kind as X1's 49
+points, and F1 removes them. By the lead's instruction this is a stop: no test, hash or table is edited, nothing is made
+opt-in, the gate is not run, and the mutations MU6 and the re-run of MU1 are not run. The fix is reverted on the branch
+(8ee2e2947), so the head's code is that of 2904cbfa7; F1 and its mutation patch stay in the history and the scratch folder.
+X1 stays a miss of F-1030; the verdict stays **partial**.
+
+## Open questions for the maintainer (Registration 2)
+
+4. **The fix of X1 moves two recorded planar-join results.** Options: (a) approve re-recording the second hash of `g0`
+   and T4's hash on Windows and on x86_64 Linux (edits of existing tests; the Linux values are not measurable on this
+   machine) and land F1 as registered; (b) apply F1's tolerance on the cylindrical chart only (`join_non_conformal`
+   keeps `clip_polygon`, the planar records hold), registered again under F-1030 with X1, B1, B2 and a full gate; the
+   round-off crossings of planar joins remain a stated limit; (c) leave X1 a miss and narrow F-1030 to the +z axis.
+   Recommended: (b), the smallest change that keeps every recorded bit seen here and makes X1 hold; whether sliding
+   meshes move is then decided by the gate's B2.
+
+## Registration 3 (2026-12-16): the X1 fix on the cylindrical chart only (rule 13)
+
+**REGISTERED 2026-12-16, written before any code of this change and before any run of its checks**, at 60a79c01e. Same
+rules (`docs/process/agent-rules.md`, version 6), same brief, model (Claude Opus 5.5) and scratch folder. Question 4 is
+answered by option (b), taken on the maintainer's standing instruction of 2026-11-26 (take the recommendation), as the
+lead relayed it; option (a) is an edit of existing tests and is not taken. Size (agent): done; 0; 0; 0; 20000.
+
+**The cause** is the one measured in Registration 2 (49 round-off crossings of collinear edges in the Sutherland-Hodgman
+test of `clip_polygon`).
+
+**The change (F2).** F1 of Registration 2, restricted: the crate-private `clip_polygon_within(subject, clip, eps)` in
+`non_conformal.rs`, with `clip_polygon(subject, clip)` as `clip_polygon_within(subject, clip, 0.0)` (bit for bit the old
+function; its other caller `sliding_periodic.rs` is unchanged). `join_impl` passes `eps = d` (the join's merge distance)
+when it joins on the cylindrical chart (`join_non_conformal_cylindrical`) and `eps = 0.0` on the plane
+(`join_non_conformal`), so every planar join keeps its bits. No public signature changes; no other file of the library.
+
+**Stated limit.** The round-off crossings of collinear edges remain in planar joins (they are in the recorded bits of
+`g0_planar_join_bit_identical_to_head_80c26e9` and of `cylindrical_interface_w44b` T4); a planar join of a turned mesh is
+not invariant under the turn to round-off. This is not checked and not claimed.
+
+**Checks of Registration 3.**
+
+| Id | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| X1 | `x1_an_axis_other_than_z_on_the_turned_mesh`, unchanged, as registered above | counts equal; each at most 1e-12 | the tolerance table, row "Same discrete problem by two routes" | 5e-15 (F1 measured 4.8e-15) | 2e2 | code verification |
+| B1 | every other test of `mesh_interfaces_f1030`, unchanged | as registered above | ADR 1111's rows | met | 1 | code verification |
+| P1 | `non_conformal::tests::g0_planar_join_bit_identical_to_head_80c26e9` and `cylindrical_interface_w44b` T4, records untouched | pass | rule 3; the lead's instruction | pass | 1 | unchanged default output |
+| H1 | `case_hashes_w48u`, `baseline_hashes` | pass | rule 3 | pass | 1 | unchanged default output |
+| B2 | in the gate: every existing test file that reaches the join, among them `cylindrical_interface_w44b`, `periodic_pairs_f1029` and the sliding files of `rcfd-api`, `rcfd-cli` and `rcfd-fv`, and `rcfd-mesh` `--lib` | every non-ignored test ok | rule 3 | ok | 1 | unchanged default output |
+| GR3 | the gate rule of the brief on the new run | every test of `mesh_interfaces_f1030` ok; failed tests a subset of the base run 49646095945's | the brief (task 4) | met | 1 | unchanged default output |
+| N3 | `git diff --stat 60a79c01e <head before the addendum>` names only this ADR, `non_conformal.rs` and the new patch file | none else | the lead's instruction (files owned) | none else | 1 | unchanged default output |
+
+Locally, once each, with `CARGO_BUILD_JOBS=2`: `cargo test -p rcfd-api --release --test mesh_interfaces_f1030`;
+`cargo test -p rcfd-mesh --release --lib`; `cargo test -p rcfd-api --release --test cylindrical_interface_w44b --test
+case_hashes_w48u --test baseline_hashes`; `python scripts/fmt_check.py rcfd-mesh rcfd-api`; `cargo clippy -p rcfd-mesh -p
+rcfd-api --all-targets -- -D warnings`. If P1 fails, stop and report: no record is edited. Then the registered run: one
+full gate (`git push origin HEAD:refs/heads/gate/f1030-named-interface-pairs`, `gh workflow run gate.yml --ref
+gate/f1030-named-interface-pairs -f os=windows-latest -f shards=4`), its logs read, the branch deleted.
+
+**Mutations.** MU6, committed as `crates/rcfd-api/tests/mesh_interfaces_f1030_x1.mutation.patch` (first line
+`# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test mesh_interfaces_f1030
+x1_an_axis_other_than_z_on_the_turned_mesh`): the cylindrical join's `eps` is 0; must fail X1. MU1 (the committed patch
+of the first part, axis forced to +z) is run again on the fixed code: X1 must fail; with X1 passing unmutated, MU1 is
+then shown caught. Each runs once on a scratch copy.
+
+**Decision rule.** Done for F-1030 if X1, B1, P1, H1, B2, GR3 and N3 hold with no amendment of this registration and
+MU6 and MU1 are caught. Partial otherwise. The five additive schema golden rows stay the maintainer's step (Addendum 1)
+and are not made here.
+
+## Addendum 3 (2026-12-16): results of Registration 3
+
+The change F2 is c4847df25 (`non_conformal.rs`: `clip_polygon_within` at lines 236 to 259, `clip_eps` at lines 523 and
+524, the call at line 554); MU6 is committed at 01700e8c0. No public signature changed; `clip_polygon` and
+`sliding_periodic.rs` are unchanged in effect. Each step ran once.
+
+| Id | Measured | Limit | Met |
+|---|---|---|---|
+| X1 | `x1_an_axis_other_than_z_on_the_turned_mesh` ok, locally and in the gate | counts equal; each at most 1e-12 | met |
+| B1 | the other nine tests of `mesh_interfaces_f1030` ok, locally and in the gate | as registered | met |
+| P1 | `rcfd-mesh --lib` 77 passed, 0 failed (2 ignored), `g0_planar_join_bit_identical_to_head_80c26e9` among them; `cylindrical_interface_w44b` 5 passed (1 ignored), T4 among them; records untouched | pass | met |
+| H1 | `baseline_hashes` 3 passed (1 ignored as on main); `case_hashes_w48u` 1 passed | pass | met |
+| B2 | gate run 49839410429 at 01700e8c0: no test of a file that reaches the join failed; `rcfd-mesh --lib` ok | every non-ignored test ok | met |
+| GR3 | gate run 49839410429: the ten tests of `mesh_interfaces_f1030` ok; failed tests `b_m_the_record_of_main`, `z3c_solid_files_accepted_and_no_violation`, `view::pictures::tests::u2_f1006_a_mesh_picture_is_drawn` (the base's three) and `n3_negative_control_a_shared_plain_write_is_read_partially` (`crates/rcfd-project/tests/write_new_f998.rs`, shard 4), outside the base | subset of the base's, a test outside it this work's miss until shown otherwise | met by the brief's rule, see below |
+| N3 | `git diff --stat 60a79c01e 01700e8c0`: this ADR, `non_conformal.rs`, `mesh_interfaces_f1030_x1.mutation.patch` | none else | met |
+
+Locally: `python scripts/fmt_check.py rcfd-mesh rcfd-api` exit 0; `cargo clippy -p rcfd-mesh -p rcfd-api --all-targets --
+-D warnings` exit 0. In the gate, fmt and clippy passed on every shard; only the step tests failed.
+
+**The failed test outside the base.** `n3_negative_control_a_shared_plain_write_is_read_partially` is a negative control
+of ADR 0834 that counts partial reads of a racing reader thread against a writer thread with 2 ms sleeps; it measured
+`Counts { full: 114, partial: 0, sharing: 0, absent: 726, other: 0 }`, so the readers never met the write. `rcfd-project`
+depends on `rcfd-core` alone (`cargo tree -p rcfd-project -e normal,dev,build`); this work changes `rcfd-mesh` and
+`rcfd-api`, so the binary of that test is built from the same sources as in the base run, where it passed, and in the
+first gate run 49809554737, where it passed. It is a timing failure of a shared runner, not this work's.
+
+**Mutations.** On a scratch copy (git archive of 01700e8c0), once each: MU6 (the cylindrical join's `eps` 0): X1
+**caught** (failed at the comparison assert, line 292). MU1 (the axis forced to +z): X1 **caught** (the turned case's
+mesh build fails, line 85); MU1 is now shown caught, with X1 passing unmutated. MU2 to MU5 were caught in the first part.
+
+**Size (actual):** done; 0; 0; 0; about 25000 bytes read.
+
+**Decision by the registered rule: done** for F-1030's registered part: X1, B1, P1, H1, B2, GR3 and N3 hold with no
+amendment of Registration 3, and MU6 and MU1 are caught. GR3 rests on the evidence above; if the lead reads GR3 as
+the strict subset, it is partial for that one test. Stated limit: planar joins keep their round-off crossings. The
+additive schema golden edit of the five `mesh.interfaces` keys (Addendum 1) stays the maintainer's step at the merge.
+
+## For the lead: roadmap entries (Registration 3)
+
+> Status of F-1030: done.
+
+> Note: ADR 1111, 2026-12-16, done: mesh.interfaces splits a mesh file or recipe of two disconnected blocks by rotor_zone and joins them by the frozen cylindrical join with ADR 0112's 70-degree refusal; the generator's blocks give its mesh and frozen MRF run bit-equal, a turned interface gives the turned mesh within 1e-12 (the cylindrical join clips within its merge distance; planar joins keep their bits), gate run 49839410429.
+
+The same entries are in `docs/roadmap/proposals/1111-F-1030.json`.
+
+## Amendment 2 (2026-12-16): the additive inventory edit, and K2 restated for it
+
+Written and committed before the edit and before any run of the restated check. The lead relays the maintainer's word of
+2026-12-16, given to the lead's question "May I add the six additive rows to the case schema golden for the
+`mesh.interfaces` keys (five) and `mesh.sliding.interface` (one), so F-1030 and F-1031 can merge?": **"yes, add the six
+schema golden rows"**. Five of the six are this item's (`case:mesh.interfaces.*.` axis, origin, rotor_patch, rotor_zone,
+stator_patch); the sixth is F-1031's and is not made here. This answers question 1 of Addendum 1. The lead also accepts
+gate run 49839410429 (its `n3` race control is repaired on main by ADR 1113).
+
+**The edit.** `apps/studio-web/capabilities/inventory.json` and `docs/studio-coverage.md` are regenerated with `npm run
+capabilities` in `apps/studio-web`, from binaries of this branch's head (`cargo build --release -p rcfd-cli -p
+rcfd-runner -p rcfd-mcp`, `CARGO_BUILD_JOBS=2`, the scratch target). Limit, fixed here: the diff of `inventory.json` is
+exactly the five rows added and the counts that follow (`case_key` 961 to 966, total 1397 to 1402), with no row removed
+or changed; the diff of `studio-coverage.md` holds only what follows from those. Anything else stops the edit and is
+reported. Before it, `git fetch origin`: origin/main f60a6422d does not change `inventory.json`, `studio-coverage.md`,
+`schema.rs` or `docs/case-schema.md` since the base 862fa34c4 (`git diff --stat` empty), so main is not merged in. The
+golden files are committed alone, last.
+
+**K2 restated.** K2 as registered measured the live schema against the committed inventory before the edit (live minus
+committed = the five rows). The golden it measured against changes by this edit, so K2 cannot hold after it; it is
+restated because of that, not because of a result. K2 was met in the registered runs (Addendum 1; gate runs 49809554737
+and 49839410429). The old test `k2_the_inventory_gains_only_the_five_keys` stays in the file unchanged in its body as the
+ignored record of that result (rule 2), with the reason in its `#[ignore]`. The restated check:
+
+| Id | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| K2b | `k2b_the_inventory_holds_the_five_keys`: the same leaf walk of `case_schema().to_json_schema()` against the `case_key` rows of the committed `inventory.json` | live equals committed; the five rows present with types array, array, string, string, string | the acceptance (a5); rule 3; the maintainer's word above | as stated | 1 | unchanged default output |
+
+Checks after the edit, once each, locally (no gate run: no solver or library source changes): K1 and K2b; `npx vitest run
+tests/unit/capabilities.spec.ts` in `apps/studio-web`; `cargo test -p rcfd-api --release --test case_schema_page`;
+`cargo test -p rcfd-cli --release --test docs_site`; `python scripts/fmt_check.py rcfd-api`; `python
+scripts/roadmap_proposals.py check --start 1204 docs/roadmap/proposals/1111-F-1030.json`; `python
+scripts/process_report.py --check`.
+
+Under the registered decision rule ("no amendment"), this amendment is the lead's to read. It changes the golden that K2
+measured against and no other check, so I read it as not deciding the outcome: the verdict stays done if every check
+above holds.
+
+## Addendum 4 (2026-12-16): results of Amendment 2
+
+`git fetch origin`: origin/main f60a6422d changes none of `inventory.json`, `studio-coverage.md`, `schema.rs` and
+`docs/case-schema.md` since 862fa34c4, so main was not merged. The binaries of fa6f6fbc5 were built in the scratch
+target, and `npm run capabilities` wrote `{"service_method":69,"mcp_tool":82,"cli_command":55,"cli_option":224,
+"case_key":966,"monitor_format_key":6,"total":1402}`. The golden files are committed alone at 80b965a6b. Each step ran
+once.
+
+The diff of `apps/studio-web/capabilities/inventory.json` (counts, then five added rows; nothing removed or changed):
+
+```
+-    "case_key": 961,
++    "case_key": 966,
+-    "total": 1397
++    "total": 1402
++    {"id":"case:mesh.interfaces.*.axis","kind":"case_key","source":"settings.schema","type":"array"},
++    {"id":"case:mesh.interfaces.*.origin","kind":"case_key","source":"settings.schema","type":"array"},
++    {"id":"case:mesh.interfaces.*.rotor_patch","kind":"case_key","source":"settings.schema","type":"string"},
++    {"id":"case:mesh.interfaces.*.rotor_zone","kind":"case_key","source":"settings.schema","type":"string"},
++    {"id":"case:mesh.interfaces.*.stator_patch","kind":"case_key","source":"settings.schema","type":"string"},
+```
+
+The diff of `docs/studio-coverage.md` (only what follows from those):
+
+```
+-| Case schema keys | 961 |
++| Case schema keys | 966 |
+-| **All** | **1397** |
++| **All** | **1402** |
+-## Case schema keys (961)
++## Case schema keys (966)
+-By section: ... `mesh` (115), ...
++By section: ... `mesh` (120), ...
+```
+
+| Check | Measured | Met |
+|---|---|---|
+| The inventory limit of Amendment 2 | exactly the five rows and the counts 961 to 966, 1397 to 1402; the report: the four lines above | met |
+| K2b | live 966 rows, committed 966; live equals committed; the five rows present with their types | met |
+| K1 | 6 of 6 rows (`mesh.required` 37 names) | met |
+| `tests/unit/capabilities.spec.ts` (`npx playwright test --project=unit`, the binaries of fa6f6fbc5) | 8 passed | met |
+| `case_schema_page` | 2 passed | met |
+| `docs_site` | 2 passed | met |
+| `python scripts/fmt_check.py rcfd-api` | exit 0 | met |
+
+K2 is ignored as the record of its met runs (Amendment 2). No gate run: no solver or library source changed. One
+command error, not a run of a check: my first call passed two test filters to cargo before `--`, so it ran no test. The
+call that ran K1 and K2b is the one above. A first try of the spec with vitest found no file, because the spec runs under
+Playwright's `unit` project.
+
+**Decision.** Done, read as Amendment 2 states (the golden edit does not decide the outcome); the lead reads it under
+the "no amendment" clause. Question 1 is answered and carried out. The proposal file is unchanged (done).
