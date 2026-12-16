@@ -508,3 +508,48 @@ then shown caught. Each runs once on a scratch copy.
 **Decision rule.** Done for F-1030 if X1, B1, P1, H1, B2, GR3 and N3 hold with no amendment of this registration and
 MU6 and MU1 are caught. Partial otherwise. The five additive schema golden rows stay the maintainer's step (Addendum 1)
 and are not made here.
+
+## Addendum 3 (2026-12-16): results of Registration 3
+
+The change F2 is c4847df25 (`non_conformal.rs`: `clip_polygon_within` at lines 236 to 259, `clip_eps` at lines 523 and
+524, the call at line 554); MU6 is committed at 01700e8c0. No public signature changed; `clip_polygon` and
+`sliding_periodic.rs` are unchanged in effect. Each step ran once.
+
+| Id | Measured | Limit | Met |
+|---|---|---|---|
+| X1 | `x1_an_axis_other_than_z_on_the_turned_mesh` ok, locally and in the gate | counts equal; each at most 1e-12 | met |
+| B1 | the other nine tests of `mesh_interfaces_f1030` ok, locally and in the gate | as registered | met |
+| P1 | `rcfd-mesh --lib` 77 passed, 0 failed (2 ignored), `g0_planar_join_bit_identical_to_head_80c26e9` among them; `cylindrical_interface_w44b` 5 passed (1 ignored), T4 among them; records untouched | pass | met |
+| H1 | `baseline_hashes` 3 passed (1 ignored as on main); `case_hashes_w48u` 1 passed | pass | met |
+| B2 | gate run 49839410429 at 01700e8c0: no test of a file that reaches the join failed; `rcfd-mesh --lib` ok | every non-ignored test ok | met |
+| GR3 | gate run 49839410429: the ten tests of `mesh_interfaces_f1030` ok; failed tests `b_m_the_record_of_main`, `z3c_solid_files_accepted_and_no_violation`, `view::pictures::tests::u2_f1006_a_mesh_picture_is_drawn` (the base's three) and `n3_negative_control_a_shared_plain_write_is_read_partially` (`crates/rcfd-project/tests/write_new_f998.rs`, shard 4), outside the base | subset of the base's, a test outside it this work's miss until shown otherwise | met by the brief's rule, see below |
+| N3 | `git diff --stat 60a79c01e 01700e8c0`: this ADR, `non_conformal.rs`, `mesh_interfaces_f1030_x1.mutation.patch` | none else | met |
+
+Locally: `python scripts/fmt_check.py rcfd-mesh rcfd-api` exit 0; `cargo clippy -p rcfd-mesh -p rcfd-api --all-targets --
+-D warnings` exit 0. In the gate, fmt and clippy passed on every shard; only the step tests failed.
+
+**The failed test outside the base.** `n3_negative_control_a_shared_plain_write_is_read_partially` is a negative control
+of ADR 0834 that counts partial reads of a racing reader thread against a writer thread with 2 ms sleeps; it measured
+`Counts { full: 114, partial: 0, sharing: 0, absent: 726, other: 0 }`, so the readers never met the write. `rcfd-project`
+depends on `rcfd-core` alone (`cargo tree -p rcfd-project -e normal,dev,build`); this work changes `rcfd-mesh` and
+`rcfd-api`, so the binary of that test is built from the same sources as in the base run, where it passed, and in the
+first gate run 49809554737, where it passed. It is a timing failure of a shared runner, not this work's.
+
+**Mutations.** On a scratch copy (git archive of 01700e8c0), once each: MU6 (the cylindrical join's `eps` 0): X1
+**caught** (failed at the comparison assert, line 292). MU1 (the axis forced to +z): X1 **caught** (the turned case's
+mesh build fails, line 85); MU1 is now shown caught, with X1 passing unmutated. MU2 to MU5 were caught in the first part.
+
+**Size (actual):** done; 0; 0; 0; about 25000 bytes read.
+
+**Decision by the registered rule: done** for F-1030's registered part: X1, B1, P1, H1, B2, GR3 and N3 hold with no
+amendment of Registration 3, and MU6 and MU1 are caught. GR3 rests on the evidence above; if the lead reads GR3 as
+the strict subset, it is partial for that one test. Stated limit: planar joins keep their round-off crossings. The
+additive schema golden edit of the five `mesh.interfaces` keys (Addendum 1) stays the maintainer's step at the merge.
+
+## For the lead: roadmap entries (Registration 3)
+
+> Status of F-1030: done.
+
+> Note: ADR 1111, 2026-12-16, done: mesh.interfaces splits a mesh file or recipe of two disconnected blocks by rotor_zone and joins them by the frozen cylindrical join with ADR 0112's 70-degree refusal; the generator's blocks give its mesh and frozen MRF run bit-equal, a turned interface gives the turned mesh within 1e-12 (the cylindrical join clips within its merge distance; planar joins keep their bits), gate run 49839410429.
+
+The same entries are in `docs/roadmap/proposals/1111-F-1030.json`.
