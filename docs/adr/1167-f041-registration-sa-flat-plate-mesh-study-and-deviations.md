@@ -213,3 +213,35 @@ it still lacks.
    5 %" (F-041 stays partial whatever the mesh); (b) read the acceptance as S1 and S2 (the TMR value and the power law),
    with White reported; (c) as (b) with S1 against the TMR value of the same grid. Recommendation (b). Not taken: it
    changes the acceptance (rule 6).
+
+## Amendment 1 (2026-12-16): the table of checks as `scripts/process_report.py` reads it
+
+Written before the registered run (the gate run), after the local pre-runs of the nine tests and the two mutations
+(their numbers go in Addendum 1 beside the gate's). **No limit, row, test or estimate changes.**
+
+`python scripts/process_report.py --check` reads the table of checks above wrongly, in two ways. The absolute-value bars
+`|...|` inside the cells of rows S2-P1, S13-P1, S13-P2, R0 and NC1 are read as cell separators, so the "kind" column of
+those rows holds another cell. Rows S2-P3, S13-P3, S2-P4 and S13-P4 give two kinds in one cell. The registration cannot be
+edited, and the script reads the first table that has a column "kind", so an amendment table cannot replace it. The kinds
+as meant follow, with each row split by kind where it had two. The limits are those above, with `abs(...)` for `|...|`.
+
+| Row | Kind as meant |
+| --- | --- |
+| S2-P1 (clause P1) | validation |
+| S13-P1 | validation |
+| S2-P2 (clause P2) | validation |
+| S13-P2, row "the scheme acts" (`abs(Cf(0.97) - 2.786e-3) > 5e-7`) | solution verification |
+| S13-P2, rows S1 and S3 | validation |
+| S2-P3 (clause P3), rows conv and monotone | solution verification |
+| S2-P3 (clause P3), S2 rows (finest grid and Richardson value) | validation |
+| S13-P3, row "same grid" | solution verification |
+| S13-P3, rows S1 and S3 | validation |
+| S2-P4 (clause P4), as S2-P3 | solution verification; validation |
+| S13-P4, as S13-P3 | solution verification; validation |
+| R0 (control P0) | unchanged default output |
+| NC1 (negative control) | code verification |
+
+For the lead: the rows that `process_report.py --check` names as "kind ... is not one of the four" in this file are
+`S2-P1 (clause P1)`, `S13-P1`, `S13-P2`, `S2-P3 (clause P3)`, `S13-P3`, `S2-P4 (clause P4)`, `S13-P4`, `R0 (control P0)` and
+`NC1 (negative control)`. The fix is an entry in `docs/process/exceptions/registration-kind.txt` that cites this amendment,
+as was done for ADR 0767 row T3. That file is the lead's.
