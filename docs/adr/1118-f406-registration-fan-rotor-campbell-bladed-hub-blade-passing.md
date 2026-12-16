@@ -291,3 +291,54 @@ Partial: BP2 missed (as predicted), NC2 missed, MU2 not caught. Every other row 
 
 The same entries are in `docs/roadmap/proposals/1118-F-406.json` (`python scripts/roadmap_proposals.py check --start 1185`:
 F-406 todo to partial, gap set; F-1185 new).
+
+## Addendum 2: the registered run (2026-12-16)
+
+The full gate, run 49821646470 (https://github.com/c4ss/rcfd/actions/runs/49821646470), on 624db34d0 (the code of 25e56385f
+and the mutation patch of 9084eafbe; the commits after them are this ADR and the proposal), dispatched once with
+`-f os=windows-latest -f shards=4` (amendment 1). The branch `gate/f406-fan-rotor-campbell` was deleted from origin after the
+run was read. Its result: failure in all four shards, 6850 passed, 7 failed, 1917 ignored. The base run 49646095945 at
+c7260ba40: 6848 passed, 4 failed, 1917 ignored.
+
+Failed in the base (and again here): `feature_registry_f1112` and `feature_registry_f1113`
+`z3c_solid_files_accepted_and_no_violation`, `sa_beam_opt_ins_default_f672_bits` `b_m_the_record_of_main`, the rcfd-studio unit
+test `view::pictures::tests::u2_f1006_a_mesh_picture_is_drawn`.
+
+Failed here and not in the base:
+
+- `si_fan_rotor_f406` `blade_passing_tenth_frequency`: "BP2 ... 1.0238e-2, limit <= 1e-2", this work's predicted miss.
+- `si_fan_rotor_f406` `bladed_hub_sector_against_full_rotor`: "NC2 ... 3.0325e-6, limit >= 1e-5", this work's miss of a
+  control (HB0 and HB1 are in the same test; the panic lists NC2 alone, so they were met).
+- `write_new_f998` `n3_negative_control_a_shared_plain_write_is_read_partially` (rcfd-project): "N3: no partial read: Counts
+  { full: 113, partial: 0, sharing: 0, absent: 1013, other: 0 }". Shown not to be this work's: it is a negative control
+  that must catch, by timing, a reader thread reading a file part-written by a plain write (ADR 0834); here the readers saw
+  only absent and full files. It runs only rcfd-project code and the standard library, and this work changes no file under
+  any crate's `src/` and no file of rcfd-project (`git diff --stat ed79c1f70..624db34d0`: the new test, its patch, this
+  ADR, the proposal, the reference fragment and the page). It passed in the base run.
+
+The lines of this work's tests in the run's log: `campbell_blade_from_file ... ok`, `blade_passing_resonance ... ok`,
+`doc_page_states_scope ... ok`, `bladed_hub_sector_against_full_rotor ... FAILED` (NC2), `blade_passing_tenth_frequency ...
+FAILED` (BP2). The gate does not keep the printed rows of a passing test; the rows of the passing tests are those of
+Addendum 1, from the same code. The failed tests' messages give the same numbers as Addendum 1 (BP2 1.0238e-2, NC2
+3.0325e-6). The gate's process report has 54 failures, the base's 52 plus the two generated files this work leaves to the
+lead (`docs/adr/index.md`, `docs/reference-data.md`); none of the others names this ADR or F-406.
+
+| Row | Limit | Registered run | Result |
+|---|---|---|---|
+| CB1 to CB7, NC1 | as registered | `campbell_blade_from_file ... ok` | met |
+| HB0, HB1 | as registered | `bladed_hub_sector_against_full_rotor` fails on NC2 alone | met |
+| NC2 | `>= 1e-5` | 3.0325e-6 | missed |
+| BP1, NC3 | as registered | `blade_passing_resonance ... ok` | met |
+| BP2 | `<= 1e-2` | 1.0238e-2 | missed (predicted) |
+| DOC1 | holds | `doc_page_states_scope ... ok` | met |
+| D0 | empty | no `src`, golden, hash table or existing test changed | met |
+| GATE | every new test ok, no failed test outside the base's | 2 of 5 new tests failed (BP2, NC2); one other failure outside the base (`write_new_f998` N3) shown not to be this work's | missed |
+
+Local checks at the code head: `rustfmt --edition 2021 --check` of the new file clean (`cargo fmt -p rcfd-api --check`
+cannot start here, os error 206); `cargo clippy -p rcfd-api --all-targets -- -D warnings` clean;
+`python scripts/roadmap_proposals.py check docs/roadmap/proposals/1118-F-406.json --start 1185` passes;
+`python scripts/process_report.py --check` names only the two generated files.
+
+**Decision by the registered rule: partial.** BP2 missed (the predicted physical miss of question 1), the control NC2
+missed, MU2 was not caught, and the GATE row missed on those two tests. Every other row was met in the registered run with
+no amendment of a limit (amendment 1 changed only the shard count of the dispatch).
