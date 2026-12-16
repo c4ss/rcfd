@@ -306,3 +306,34 @@ not caught. Every other check was met.
 > Gap: Missing: ADR 1135's part (the merge line names its left-out binaries, their run, the refusal, the replay). A scheduled gate's line is written only when the lead runs scripts/gate_ledger.py (ADR 1136 Q1). Until merge lines name the binaries left out, escapes are inferred from the count and cmds= and name every merge that touched the crate (13 for one test on 2026-12-01). Not shown: a merge that left a binary out yet ran the failing one (mutation M2 not caught).
 
 The same entries are in `docs/roadmap/proposals/1136-F-1187.json`. No follow-up item is proposed.
+
+## Amendment 2: the reader takes ADR 1135's `left=`, and a fixture for M2 (2026-12-16)
+
+Written after addendum 1 and before any code or run it covers; nothing above is changed. The lead's message of
+2026-12-16 settles Q3: ADR 1135 (branch f1187-leftout-run at 75ff030e1, read there: its docstring lines 70 to 84 of
+`scripts/push_main.py`, `left_names`, and its T1) writes the left-out binaries of a merge line as
+`left=crate/target,...` before `cmds=` (its T1's detail: `exit=0;mutations=0;left=a/slow,b/bt;cmds=<the command>`). Q1
+is taken at (a) as built, on the lead's word; Q2 stays open for the maintainer.
+
+**D5 changed.** The one reader takes the entry `left=` in that form (each token `crate/target`, the target compared with
+`-` read as `_`), in place of `left_out=`. A merge line with `left=` left the binary out only if the binary is among
+them; a line without it (every line written before ADR 1135) keeps the inference of D5, whose escapes are an upper bound
+(addendum 1). The docstring says so.
+
+**Tests.** `Escape.test_e1_a_merge_that_left_it_out` used the provisional key `left_out=`; under this amendment its third
+case cannot hold. It stays in the file unchanged as an ignored record (`@unittest.skip` naming this amendment; rule 2),
+and three tests are added:
+
+| Id | Check | Limit | Source | Kind |
+|---|---|---|---|---|
+| T3b | `Escape.test_e1b_a_merge_that_left_it_out`: T3's three cases with `left=a/ta;` and `left=a/tb;` in place of `left_out=...;` | as T3 | T3; ADR 1135 D1 | code verification |
+| T9 | `Escape.test_e5_the_left_entry_of_adr_1135`: M1's line with the detail `exit=0;mutations=0;left=a/slow,b/bt;cmds=cargo test -p a --release --test tb` (ADR 1135 T1's entry, copied) and `ta::t1` newly failing: M1 is not named and the escape is M4's (an old-form line, inferred); with `left=a/ta,b/bt` the escape is M1's only | as stated | the lead's message; ADR 1135 D1 | code verification |
+| T10 | `Escape.test_e6_a_merge_that_ran_it_did_not_leave_it_out`: previous gate at M1; M3's line with `left_out` 4 and `cmds=` running `ta`; `ta::t1` newly failing: the escape is M4's only, M3 is not named | as stated | D5 (a merge that ran the binary did not leave it out) | code verification |
+
+Registered run, each once: `python scripts/test_gate_ledger.py -v` at the code commit (limit: every test passes except
+`test_e1_a_merge_that_left_it_out`, skipped); M2 of addendum 1 again, once, on a `git archive` copy of the code commit
+(limit: caught by T10); then at the head `git apply --check` of the committed patch, `python
+scripts/roadmap_proposals.py check --start 1191 docs/roadmap/proposals/1136-F-1187.json` and `python
+scripts/process_report.py --check` (only a generated file not current may fail). The backfill is not run again and the
+ledger commit is not touched. The decision of addendum 1 stands (partial: R0 missed as registered); this amendment does
+not change it.
