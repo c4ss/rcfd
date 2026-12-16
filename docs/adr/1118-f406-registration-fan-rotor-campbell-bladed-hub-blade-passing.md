@@ -215,3 +215,79 @@ The GATE row names `-f shards=8`, from the lead's message of 2026-12-16 on the m
 withdrew that message the same day on the maintainer's later word ("keep four shards for the pending runs"). The registered
 run is therefore dispatched as the brief says: `gh workflow run gate.yml --ref gate/f406-fan-rotor-campbell -f os=windows-latest
 -f shards=4`. Nothing else in the GATE row or any other row changes. No gate run had been dispatched when this was written.
+
+## Addendum 1: results of the author's runs (2026-12-16), before the registered run
+
+These are the local runs of the new test file (brief, task 3) at 8ba396294 (the test, before rustfmt), not the registered
+run; the registered run is the gate run of Addendum 2. Release, `--test-threads=2`, 48 s for the whole file
+(`bladed_hub_sector_against_full_rotor` about 22 s: the full rotor has 17731 nodes and 53193 equations; no test is a heavy
+record, so rule 7's two-minute line is not reached). Log `local_run1.log` in the scratch folder.
+
+### Measured
+
+| Id | Limit | Measured | Result |
+|---|---|---|---|
+| CB1 | holds | 17 speeds, 4 tracks, complete, 0 losses, `campbell.csv` 18 lines | met |
+| CB2 | equal | 4 listed, 4 counted: order 4 at 313.965 rad/s (2998.1 rpm, 199.877 Hz), 5 at 245.918 (195.695 Hz), 6 at 202.658 (193.525 Hz), 7 at 172.561 (192.248 Hz), all track 0 | met |
+| CB3 | 0 differ | 0 differ: 188.832747, 591.274531, 1283.053578, 1834.966925 Hz (ADR 0852 FB3's numbers) | met |
+| CB4 | `<= 1e-2` | tracks 0 to 3: 3.71e-5, 7.37e-6, 3.55e-5, 5.38e-5 (S_meas 1.728158, 3.097758, 14.934921, 26.124693) | met |
+| CB5 | `-1 <= S <= K_n(e)` | 1.728 <= 2.119; 3.098 <= 11.57; 14.93 <= 32.56; 26.12 <= 66.37 | met |
+| CB6 | `<= 1e-2` | orders 4 to 7: 5.27e-8, 1.18e-6, 6.41e-7, 6.07e-7 | met |
+| CB7 | `< 5e-2`; `>= 2` | M1 208.011621 Hz, M2 205.466620 Hz at 4000 rpm: 1.22e-2; 4416 / 1056 = 4.18 | met |
+| HB0 | holds | root theta -0.65774 to 0 rad (sector 0.89760), z 0.00200 to 0.01885 m, 113 of 113 root nodes projected | met |
+| HB1 | equal; `<= 1e-6` | 14 below the cut-off 1269.207986 Hz, the full rotor's 15th 1269.209256 Hz; 4.49e-10 | met |
+| BP1 | `<= 1e-2` | 1.63e-6 (tip 3.791574e-5 m against 3.791580e-5 m per Pa, at 199.8766 Hz, crossing 313.965 rad/s) | met |
+| BP2 | `<= 1e-2` | 1.0238e-2 (7.547048e-7 m against the static 7.470565e-7 m per Pa) | **missed** (predicted: estimate 1.02e-2) |
+| DOC1 | holds | section of 1244 bytes, none of the four phrases missing | met |
+| D0 | empty | no file under `crates/*/src`, no golden, hash table or existing test changed (`git diff --stat ed79c1f70..HEAD`) | met |
+| NC1 | `>= 5e-2` | 0.2665 | met |
+| NC2 | `>= 1e-5` | 3.03e-6 (k = 0 185.798880 Hz, k = 1 185.799444 Hz) | **missed** |
+| NC3 | `>= 0.3` | 0.5000 | met |
+
+NC2's miss: the hub ring (3 mm, its bore held) is stiffer than estimated, and the blade family splits by only 3.0e-6 over the
+harmonic indices (185.79888 to 185.80174 Hz). HB1 (4.5e-10) still tells the harmonics apart, with a ratio of 6700 to the
+split, and MU5 (the wrong harmonic) is caught at 6.8e-6. The registered control row is nevertheless a miss and stays one.
+
+### Mutations (scratch copy from `git archive`, one test each)
+
+| Id | Caught by | Measured |
+|---|---|---|
+| MU1 (committed) | `campbell_blade_from_file`, CB4 | 0.21, 0.11, 0.026, 0.015 on tracks 0 to 3 |
+| MU2 | **not caught** | speed 0 by the operator path gives the same bits as `modal_analysis` |
+| MU3 | `campbell_blade_from_file`, CB2 | 0 listed, 4 counted |
+| MU4 | `blade_passing_resonance`, BP1 (and NC3) | 1.0000; NC3 1.6e-6 |
+| MU5 | `bladed_hub_sector_against_full_rotor`, HB1 | 6.84e-6 |
+
+The first attempt at MU2 to MU5 did not apply them (the script's `write_text(newline=)` is not in this Python; it stopped
+before writing), so those runs tested unmutated code and are void; the runs above are the first with each mutation applied,
+each checked by the script's "applied" line. MU1 was applied from the committed patch.
+
+### Deviations
+
+- `cargo fmt -p rcfd-api --check` fails on this machine before formatting anything (Windows "filename or extension is too
+  long", os error 206, from the crate's many test files); `rustfmt --edition 2021 --check` was run on the one Rust file this
+  work adds (with the repository's `rustfmt.toml`) and is clean after one rustfmt pass (25e56385f).
+- The page's first wording ("Nothing is validated against a measured blade") lacked DOC1's phrase; the page, not the check,
+  was corrected in 25e56385f before any run of DOC1 counted (the local run already read the corrected page).
+- `docs_site` and the existing tests are left to the gate (the brief limits local runs).
+
+### Size
+
+Size (agent, actual): partial; 1; 0; 1; 185000
+
+### Decision by the registered rule (to be confirmed by the registered run)
+
+Partial: BP2 missed (as predicted), NC2 missed, MU2 not caught. Every other row met locally.
+
+### For the lead: roadmap entries
+
+> F-406 status: partial.
+
+> ADR 1118, 2026-12-16, partial: the blade of F-387 from a solid case file with [rotating] gives its Campbell table from rest to 4000 rpm (bits of F-387 at rest, slopes within 5.4e-5 of the Rayleigh quotients and inside -1 and the flap bounds, crossings of orders 4 to 7 listed and within 1.2e-6 of direct solves, M2 against M1 1.2 percent at 4000 rpm), the bladed hub of 7 tied blades equals the full rotor within 4.5e-10 and the resonance at the order-4 crossing equals the modal estimate within 1.6e-6; at one tenth of the frequency the response is 1.02 percent above static (limit 1 percent, a predicted physical miss) and the control NC2 missed (harmonic split 3.0e-6, limit 1e-5).
+
+> Gap: Missing: the response at one tenth of the frequency within 1 percent of the static value (measured 1.02 percent; mode 1 alone is amplified by 1/(1 - 0.01), so the clause cannot hold with margin as written: ADR 1118 question 1). Not covered: Coriolis, a measured blade, a conformingly meshed hub.
+
+> Follow-up "Fan rotor demonstration: the response below resonance against the modal amplification", deps F-406: Every limit not stated here is registered in the ADR before the run. On the blade and crossing of ADR 1118 (track 0, engine order 4, zeta = 0.01), the tip amplitude at one tenth of the frequency divided by the static tip amplitude equals the modal amplification sum_r s_r / (1 - 0.01 lambda_1 / lambda_r) + s_res (s_r the modes' shares of the static tip vector, s_res that of the static correction) within 1e-3, and at one twentieth of the frequency the amplitude is within 0.5 percent of the static value.
+
+The same entries are in `docs/roadmap/proposals/1118-F-406.json` (`python scripts/roadmap_proposals.py check --start 1185`:
+F-406 todo to partial, gap set; F-1185 new).
