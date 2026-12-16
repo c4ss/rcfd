@@ -251,3 +251,25 @@ bench's digests (untimed): `k1` `5762a172646a902f`, `k3` `83b99e91b57a6cd1`, equ
 The defaults are bit-identical (K4 to K6 met so far). MU3 was not caught, so by the registered rule this part is
 **partial** whatever R-gate and R-time give; a test that would catch MU3 (wide levels with a broken face order) needs an
 amendment registered before it is run.
+
+### Size (actual, so far)
+
+Size (agent, actual): partial; 0; 4; 1; 120000 (heavy runs: R0, R1, `baseline_hashes` at three counts, and R-gate to
+come; R-time is the lead's).
+
+### Deviations
+
+None from the registered commands. The bench examples of the head were built from the code commit 44f2ab36b; the later
+commits change no code.
+
+### For the lead: roadmap entries
+
+> Status of F-1185: partial (this part of five; the item's ratio waits for the timing and the other parts).
+
+> ADR 1129, 2026-12-16, partial: Ic0 and Ilu0 set-up and sweeps level-scheduled where at least half the rows lie in levels of 2048 rows or more (L3: 298 levels, 91 %), bit-identical at 1, 4 and 16 threads; L1 and L2 (799 and 895 levels of about 200 rows) keep the serial code, and one of five mutations was not caught.
+
+> Gap of F-1185: The item's ratio (L1 to L3 at 16 threads at most 0.5 of 1 thread) is not shown: the timing of ADR 1129 waits for the lead, and the other four parts are separate. The 2D cases L1 and L2 get nothing from the preconditioner part: their levels are too thin to pay, so an opt-in reordering or self-scheduled sweep would be needed (ADR 1129 question 1).
+
+The same entries are in `docs/roadmap/proposals/1129-F-1185.json`; `python scripts/roadmap_proposals.py check
+docs/roadmap/proposals/1129-F-1185.json --start 1186` gave "F-1185: todo -> partial; gap set; note + 317 characters".
+No follow-up item is proposed; question 1 of the registration stays open for the maintainer.
