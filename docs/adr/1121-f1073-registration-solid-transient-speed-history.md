@@ -266,3 +266,106 @@ The citation of the method: Chung and Hulbert (1993), the generalised-alpha meth
 its parameters and equilibrium are used as `crates/rcfd-fem/src/transient.rs` lines 6 to 12 (ADR 0389 D1) state them, and
 the one property used here, the spectral radius of a step, was computed from those lines in `arith.py` (section
 "Arithmetic"), not taken from the paper.
+
+## Addendum 1: results (2026-12-16)
+
+Commits after the brief's ed79c1f70: 09553cff9 (this registration, alone), 43455ebad (amendment 1), 764befd3f (the code
+and tests), 57e23e3df (the committed mutation MU1), f4d92ced3 (amendment 2), then this addendum. The registered run is
+gate run 49818129258 on 57e23e3df (`gh workflow run gate.yml --ref gate/f1073-solid-speed-history -f os=windows-latest
+-f shards=4`); the branch `gate/f1073-solid-speed-history` was deleted from origin after the run was read.
+
+**The registered run.** Every test this work added is in its test logs as ok: `a1_axial_force_at_each_speed`,
+`b1_root_moment_under_constant_alpha`, `c1_constant_speed_settles_to_static`, `d1_load_equals_static_centrifugal`,
+`e1_non_increasing_time_refused`, `g2_case_equals_library_with_rotation`, `u2_case_files_without_the_key_keep_their_bits`
+(rcfd-api) and `g1_point_mass_whirl_circles` (rcfd-fem). Failed tests (from the `gate-*` test logs): the base run
+49646095945 has 4, `feature_registry_f1112::z3c_solid_files_accepted_and_no_violation`,
+`feature_registry_f1113::z3c_solid_files_accepted_and_no_violation`, `view::pictures::tests::u2_f1006_a_mesh_picture_is_drawn`
+and `sa_beam_opt_ins_default_f672_bits::b_m_the_record_of_main`; this run has those 4 and one more,
+`write_new_f998::n3_negative_control_a_shared_plain_write_is_read_partially` (rcfd-project; it counted 0 partial reads in
+933 samples of a concurrent plain write). It is shown not to be this work's: `rcfd-project` depends on `rcfd-core` alone,
+which this work does not touch, and its test binary has the same hash in both runs (`write_new_f998-210270023ffcb93a`),
+so the same code ran; the test counts a race of the runner's file system. By the rule of the run the run is met.
+
+| id | limit | measured (gate run; local run the same) | met |
+| --- | --- | --- | --- |
+| A1 | 1e-6 | 3.30e-8 (100 rad/s), 8.26e-9 (200), 3.67e-9 (300) | met |
+| B1 | 1e-6 | 3.11e-13, 2.46e-13, 8.10e-13 (M_z = -4585.708333 N m, expected the same) | met |
+| C1 | 1e-8 | 1.15e-13 | met |
+| D1 | 1e-12 | 3.84e-16 | met |
+| E1 and N1 to N5 | refused with path and line | each refused at its path and line | met |
+| G1 | 1e-9 | 1.37e-15 forward, 2.55e-14 backward | met |
+| G2 | 1e-12 | 0 (bit-identical) | met |
+| U1 | pass | the five digest tests ok; no test of `baseline_hashes` or `si_solid_case_dynamic` failed | met |
+| U2 | 4 of 4 | 4 of 4 | met |
+
+The numbers are those printed by the local release run of 764befd3f's code (the test files of the gate print the same
+lines; the gate's logs keep only the pass lines). The D1 margin was as estimated; A1's lag agrees with the arithmetic
+(`2/(w1 t)^2` = 3.2e-8 at 1 s).
+
+**Mutations**, on a scratch copy of 57e23e3df, each against its test: MU1 caught by A1, C1 and D1 (0.99); MU2 by B1
+(2.0); MU3 by G1; MU4 by G1; MU5 by E1 (the time then reached the integrator's own refusal at `transient`, not the key).
+5 of 5 caught. The committed patch is `crates/rcfd-api/tests/solid_speed_history_f1073.mutation.patch` (MU1, against D1).
+
+**Local checks.** `rustfmt --check --edition 2021` of the roots of `rcfd-fem` and `rcfd-api` and the two new test files:
+clean (`cargo fmt -p <crate> --check` stops on this machine with "The filename or extension is too long (os error 206)"
+before it checks anything, so rustfmt was run on the crate roots, which walk every module). `cargo clippy -p rcfd-fem -p
+rcfd-api --all-targets -- -D warnings`: clean (after two findings in the new code were fixed before the code was
+committed: a negated comparison and a `vec!` of a fixed size). `python scripts/process_report.py --check`: the nine
+`r` rows of this registration's first table (its cells split by `|` in code spans and its kinds abbreviated; amendment 2
+restates the table, but the report reads the first table with a column "kind") and `docs/adr/index.md` not current,
+which is left to the lead.
+
+**Deviations.** Amendment 1 (four shards after the lead's message of eight) and amendment 2 (the table restated); the
+gate ran on 57e23e3df, before amendment 2 and this addendum, which change no code or test. The rule of the run was
+applied with one failed test outside the base's, shown not to be this work's above.
+
+**Shared files and public signatures.** `crates/rcfd-fem/src/transient.rs`: the module comment (lines 29 to 33), the
+import of `EnvelopeLu`, the private `Rotation` and the field `rotation` of `Integrator`, the new public
+`Integrator::with_rotation`, the private `rotating_forces` and `advance_rotating`, the rotating lines of `begin`,
+`check_coverage` and `equilibrium_residual`, and `advance_with` now returning `Result<()>` (private; `run` and
+`run_with_force` pass its error on). `crates/rcfd-fem/src/loads.rs`: the new public `angular_acceleration_load_vector`.
+`crates/rcfd-fem/src/model.rs`: the new public `SolidModel::without_loads`. `crates/rcfd-api/src/solid_case.rs`: the
+module `speed_history` and its re-exports `SpeedHistory` and `speed_history_loads`, the new public field
+`SolidSetup::speed_history`, the taking out of `transient.speed_history` in `parse_toml_in`, its refusals, and the
+argument `history` of the private `run_transient`. New: `crates/rcfd-api/src/solid_case/speed_history.rs`.
+
+Size (actual): partial; 0; 0; 2; 220000
+
+**Decision by the registered rule: partial.** Every row holds in the registered run and every mutation is caught, but the
+part was registered with two amendments after it (the rule asks for none), and F-1073's clause c11, the schema entry, is
+not made: it needs the maintainer's approval (question 1).
+
+**The schema entry of question 1**, not made: in `dynamic_fields` of `crates/rcfd-api/src/solid_case.rs`, before
+`.field("tolerance", tol())` of the `transient` object, the field below, and the removal of the line
+`let ext = ext.map(speed_history::without_speed_history);` from `parse_toml_in`; the digests of `intermediate_schema()`
+in S0 of f973, A1 of f1028 and S1 of f1142 are then re-recorded by the lead.
+
+```rust
+        .field(
+            "speed_history",
+            Schema::object()
+                .doc("A speed history about an axis (ADR 1121): the centrifugal and angular-acceleration loads")
+                .field("times", Schema::list(Schema::float(0.0)).doc("The times, s, increasing (required)"))
+                .field("speeds", Schema::list(Schema::float(0.0)).doc("The speed at each time, rad/s (required)"))
+                .field("axis", Schema::list(Schema::float(0.0)).doc("The axis, 3 numbers (required)"))
+                .field("origin", len3().doc("A point on the axis; empty = the origin"))
+                .field("coriolis", Schema::boolean(false).doc("The Coriolis matrix scaled by omega(t)"))
+                .field("spin_softening", Schema::boolean(false).doc("The spin softening scaled by omega(t)^2"))
+                .optional(),
+        )
+```
+
+## For the lead: roadmap entries
+
+> F-1073 status: partial.
+
+> Note: ADR 1121, 2026-12-16, partial: [transient.speed_history] (times, speeds, axis, origin, coriolis, spin_softening; read outside the schema as rotating.campbell) applies the centrifugal load by omega(t)^2, the angular-acceleration load rho alpha a x (x - p) by alpha(t) and opt-in the Coriolis matrix and spin softening (Integrator::with_rotation); rod slab forces within 3.3e-8 of the closed form at 100 to 300 rad/s, root moment 8.1e-13, constant speed settles to the static result 1.1e-13, load equals the static pattern 3.8e-16, whirl circles 2.5e-14; non-increasing time refused with the key; default case files keep their digests; 5 of 5 mutations caught; gate run 49818129258 met.
+
+> Gap: Missing: the schema entry of [transient.speed_history] (an additive edit with three digests to re-record, needs the maintainer's approval; the key is read outside the schema until then). Open: the sign of the angular-acceleration load (ADR 1121 question 2). Not covered: the centrifugal pre-stress K_sigma and the Euler stiffness term rho alpha a x u; Beam2; the file form for F-1074.
+
+> Follow-up: "Solid transient speed history: the centrifugal pre-stress and the Euler stiffness term", deps F-1073, acceptance: Every limit not stated here is registered in the ADR before the run. With an opt-in key of [transient.speed_history] the transient adds the pre-stress K_sigma of F-396 scaled by omega(t)^2 and the skew term rho alpha(t) a x u; at a constant speed the run settles to the static result of F-396's K_eff within a registered limit; a case without the key keeps its bytes.
+
+## Open questions for the maintainer
+
+Questions 1 and 2 of the registration stand as written there, with their recommendations: 1 (a), add the schema entry
+above and re-record the three digests; 2 (b), the d'Alembert sign of the angular-acceleration load, by a new registration.
