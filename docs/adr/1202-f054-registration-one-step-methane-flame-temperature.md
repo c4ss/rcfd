@@ -250,3 +250,62 @@ no published number for them. The library's HP equilibrium. `FORD` on reversible
    checks local and record their numbers in the ADRs, as now; (c) commit the GRI-Mech thermo records of the six species as
    test data (against the lead's answer to ADR 1200 question 3). Recommended: (a), since the fetch is small (about 8 MB
    with the TNF archive; a few hundred kB for GRI-Mech and JANAF) and a skip that looks like a pass hides a regression.
+
+## Addendum 1: results (2026-12-16)
+
+Commits: a12a7359d (this registration, alone), cbed8ba83 (code: `mech.rs`, `json.rs`, the test file,
+`docs/reactor-and-acoustics.md` lines 39 to 40). No amendment. Shared files changed: `crates/rcfd-reactor/src/mech.rs`
+(the field `orders` at lines 207 to 208; `rates_of_progress` lines 440 to 452; `build` lines 736 to 756; `parse_reaction`
+lines 782 and 873 to 893; `parse_aux`'s `FORD` arm lines 952 to 971) and `crates/rcfd-reactor/src/json.rs` (lines 8 to
+9, 58, 76 to 81, 261 to 264).
+
+**Step 1, the registered run of the new test file** (cbed8ba83, release, once; log `S/run1.log`; 6 passed, 0.07 s):
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| A1 | exact; `arr[2]` relative `<= 1e-12` | all as stated; `arr` = [1.3e9, 0, 24355.873530282282]; `arr[2]` relative 0 | met |
+| A2 | relative `<= 1e-12`; zeros exact | `q` = 3.909708099449393e2, formula the same, relative 0; `q` = 0, 0, 0 | met |
+| A3a | equal | equal, orders [(0, -0.3), (1, 1.3)] | met |
+| A3b | no key | no key | met |
+| A4 | as stated | orders empty, `arr[0]` 1.3e-3 (relative 0); the three texts are errors ("unknown species 'XX' in FORD", "FORD is supported for elementary irreversible reactions only", "FORD needs a species and one number") | met |
+| B0 | relative `<= 1e-6` | `T_end` 4125.000000001 K against 4125.0 K, relative 2.538e-13 (1559 steps) | met |
+| E0 | `<= 1e-12` each | element drift 3.630e-15, sum Y 9.992e-16 | met |
+| B1 | relative `<= 1e-6` | T0 1389.223013 K; `T_end` 2330.572028 K, Newton 2330.572028 K, relative 3.389e-13 (1066 steps) | met |
+| E1 | `<= 1e-12` | 1.556e-15 | met |
+| E2 | `<= 1e-12` | 3.331e-16 | met |
+| C1 | `<= 4.20 K` | T_JANAF 2332.1545 K (rows 2300 and 2400 K), difference 1.5824 K | met |
+| D1 | `<= 4.20 K` | `abs(2330.5720 - 2330.55)` = 0.0220 K | met |
+| N1 | `> 4.20 K` | 3.76 N2 air: 2325.5981 K, 4.9519 K from 2330.55 K | met |
+
+Recorded, not checked: `T_end - 2326.35 K` (CEARUN, other air and thermo) = 4.2220 K. The completion guard held in both
+reactor runs.
+
+**Step 2, BH** (`cargo test -p rcfd-api --release --test baseline_hashes`, once, log `S/bh.log`): 3 passed, 1 ignored
+(`rotating_channel_matches_pre_adr0005_hash`, ignored before this work), exit 0. Met.
+
+**Step 3, mutations** (`S/mutate.py` on a `git archive` copy of cbed8ba83, each once, log `S/mutations.log`): M1 caught
+by A2 (`a2_forward_orders_in_the_rate`, line 184); M2 caught by A1 (line 156); M3 caught by A2 (line 185); M4 caught by
+B0 (line 237); M5 caught by A3 (line 199); M6 caught by A4 (line 217). 6 of 6. M1 is committed as
+`crates/rcfd-reactor/tests/f054_one_step_methane.mutation.patch` (`git apply --check` passes at cbed8ba83).
+
+**Step 4, L**: `cargo fmt -p rcfd-reactor --check` exit 0; `cargo clippy -p rcfd-reactor --all-targets -- -D warnings`
+exit 0. The proposal check and the process report: below the commit of this addendum, in the conversation's report and
+in addendum 2.
+
+**Deviations.** Before the code commit clippy was run once on the uncommitted test file and named one lint
+(`type_complexity` of the toy entry type), fixed by a type alias before the commit; no test had been run. Not run
+locally (as registered): the `--lib` tests and the existing test files of `rcfd-reactor`, `docs_site`; the gate (G) runs
+them. G is addendum 2.
+
+Size (actual): partial; 0; 1; 1; 155000.
+
+**Decision by the registered rule, so far**: every row of step 1, BH, L (fmt, clippy) and the six mutations are met;
+the part's verdict waits for G (addendum 2). F-054 stays partial: no jet is run.
+
+### For the lead: roadmap entries
+
+> Status: partial.
+
+> Note: ADR 1202, 2026-12-16, partial: the CHEMKIN reader takes FORD forward orders (opt-in, defaults bit-identical) and the secondary-source one-step methane mechanism (orders -0.3/1.3, E 202.506 kJ/mol) ends a constant-pressure adiabatic batch reactor at 2330.572 K, the NASA-7 Newton value to 3.4e-13, 0.022 K from the published GRI-Mech complete-combustion 2330.55 K (Marzouk 2023 Table III, same argon air) and 1.58 K from NIST-JANAF; the jet clause is not run.
+
+> Gap: The acceptance (a methane one-step jet flame temperature within a published band) is not attempted: species and heat release live only in the constant-density solver (no variable-density RANS with species, ADR 1200 F-1209 to F-1211). Done in 0D only (ADR 1202): the one-step mechanism, from a secondary source with A's unit unresolved, gives the published complete-combustion temperature. No thickened-flame model, first-order splitting, no tabulation.
