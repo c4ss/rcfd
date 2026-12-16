@@ -282,3 +282,23 @@ same command forms:
 C1-39 and C2-39 are the one run of `python -I -m unittest discover -s python/rcfd-py/tests -p test_cavity.py -v`, with
 `RCFD_BIN=S/target/release/rcfd.exe`, `TMP` and `TEMP` `S/tmp`. A miss is recorded as a miss, and the floor sentence
 of `docs/python.md` then says so. These rows do not enter the decision rule; addendum 1's decision stands.
+
+## Addendum 2: results of amendment 2 (2026-12-16)
+
+The patch was renamed in 54dbc55d4 (with amendment 2), its content unchanged. The run on Python 3.9.13 (numpy 2.0.2,
+the last numpy for 3.9), each row once, with the wheel of W1 (sha256 `1dd914347def0d9e78aa97f8e894f0d0dd0e701a147436b450cd46ae0f4fbef6`, checked before the install):
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| W2-39 | exit 0 | `pip install numpy` exit 0; the wheel "Successfully installed rcfd-py-0.1.0", exit 0 | met |
+| W3-39 | exit 0 | `python -I -c "import rcfd_py"` exit 0 | met |
+| C1-39 | as C1 | 121 steps, CLI exit 0; `ux`, `uy`, `uz`, `p`, `U` equal to the CLI bit for bit; the one-ulp control differs | met |
+| C2-39 | <= 0.02 | 0.00316 at y = 0.9531 | met |
+
+So the abi3 floor is tested: the one wheel installs, imports and passes the cavity test on Python 3.9.13 and 3.14.11,
+on Windows. `docs/python.md` says so (9d3fe3c79). `docs_site` was run again on 9d3fe3c79, the last change to that
+page: 2 passed, 0 failed (the first run, F2, was on f4c29a712). The three sentences corrected beside the new section
+of `docs/python.md` (deviation 3 of addendum 1) are on the topic page of this item's subject, which rule 9 lets this
+work update. The decision of addendum 1 (done) is unchanged; these rows were outside the decision rule. For the lead:
+the proposal file and the quoted note of addendum 1 are unchanged; the note's "Python 3.14" may be read as "Python 3.9
+and 3.14".
