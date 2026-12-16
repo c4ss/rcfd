@@ -247,3 +247,75 @@ The addendum says this again against what was found while building.
 3. **The mesh of the case.** Options: (a) a new item, a generator for a radial impeller passage from tabulated sections
    and flow path; (b) a mesh made outside and imported, with its file in the pack; (c) another case. Recommendation: (a);
    proposed as a follow-up in the roadmap entries.
+
+## Addendum 1 (2026-12-16): results before the gate
+
+Written after the files were made and the local runs below, and before the gate G; the gate's result and the decision
+are Addendum 2. Commits so far: the registration alone (b58075382), then the tables, manifest and test (4659df01f), then
+this addendum with the mutation patch and the proposal file. Nothing of the registration was amended. The test file was
+not edited after its first run.
+
+Local runs, release profile, `CARGO_BUILD_JOBS=2`, target folder in the scratch folder:
+
+| Id | Check | Limit | Measured | Met |
+| --- | --- | --- | --- | --- |
+| C1 | `c1_manifest_validates` | 0 problems | 0 problems; one dataset, one fetched file on `ntrs.nasa.gov`, four tables | met (local; the registered run is G) |
+| C2 | `c2_tables_are_complete_and_ordered` | counts equal, 0 violations | 6 x 75, 75, 22 and 22 rows; 0 violations | met (local) |
+| C3 | `c3_tables_give_the_published_dimensions` | 0.0005 m; 0.0005 cm; equal | inlet diameter 0.87024 against 0.870; inlet blade height 0.21788 against 0.218; exit diameter 1.52398 to 1.52400 over the six sections against 1.524; exit blade height 0.14059 against 0.141; clearance 0.25396 and 0.25408 cm against 0.254; hub leading edge equal | met (local) |
+| C4 | `c4_overall_numbers_are_consistent` | inside the range | 0.922 in 0.9006 to 0.9286; 0.907 in 0.9009 to 0.9243; 1.141 in 1.12840 to 1.15140, 1.042 in 1.03852 to 1.04814, 1.169 in 1.15406 to 1.18141, 1.050 in 1.04041 to 1.05454 | met (local) |
+| C5 | `c5_comparison_rule_and_negative_controls` | as stated | met inside, a miss outside each limit in both directions and for a NaN | met (local) |
+| F1 | `fetch.py --manifest validation-data/f126-lscc-manifest.json fetch` into an empty folder | exit status 0 | exit status 0: the report downloaded (10802363 bytes) and its SHA-256 the manifest's; the four tables ok | met |
+| D | `git diff --name-only 862fa34c4..HEAD` | only new files of the list | given in Addendum 2 on the final head | Addendum 2 |
+| G | the gate | as registered | not yet run | Addendum 2 |
+| V1 | pressure ratio of the case | `abs(PR - 1.141) <= 0.0016` | not run | not run |
+| V2 | torque-based efficiency of the case | `abs(eta - 0.922) <= 0.0055` | not run | not run |
+| V3 | mass over the interface of the case | `<= 1e-9` relative | not run | not run |
+
+The first local run of the test file gave 5 passed, 0 failed, 0 ignored. `cargo fmt -p rcfd-io -- --check`: exit 0.
+`cargo clippy -p rcfd-io --all-targets --locked -- -D warnings`: exit 0.
+
+Mutations, on a scratch copy of 4659df01f (`git archive` of `Cargo.toml`, `Cargo.lock`, `crates`, `rustfmt.toml` and
+`validation-data`), where the five tests passed unmutated; each run with `-- --exact <test>`:
+
+| Mutation | Test that must fail | Result |
+| --- | --- | --- |
+| M1, overall table, torque-based efficiency 0.922 to 0.932, manifest unchanged (the committed patch) | `c1_manifest_validates` | caught: "checksum differs from the manifest" |
+| M2, Table I, section 6 point 75, `r` 76.19990 to 76.91990, checksum set to match | `c3_tables_give_the_published_dimensions` | caught: the exit diameter of section 6 |
+| M3, `compare` without the efficiency | `c5_comparison_rule_and_negative_controls` | caught: the negative control of the efficiency |
+| M4, overall table, pressure ratio 1.141 to 1.114, checksum set to match | `c4_overall_numbers_are_consistent` | caught |
+
+Deviations and things to know:
+
+1. The tables were transcribed in the scratch folder before the registration, as the registration says; the estimates of
+   C2 to C4 were known numbers.
+2. C3 checks the exit diameter on each of the six sections; the registration's arithmetic named the hub section only. The
+   test was written so before its first run.
+3. F1 was run once, before the head comment of `f126_lscc_blade_table1.csv` was corrected (it said 31 rows were read from
+   the image; 30 were) and its checksum set again. The entry of the report is as F1 checked it; the tables' checksums are
+   checked by C1. F1 was not run again.
+4. Two more values of Table I than the unparsed rows were found wrong by the screens and read from the image before the
+   registration (lost minus signs, sections 4 and 5); five values of Table II likewise. A wrong low digit that the text
+   layer may still hold in Table I is not excluded; the files' heads say so.
+5. No case file was made: the case tree has no generator for the geometry, and a case that cannot be built would change
+   the list of cases.
+
+What the run of V1 to V3 waits for is as listed under "Not covered"; nothing was built that could add to or take from
+that list, since no solver code was touched.
+
+Size (agent), actual so far: partial; 1; 0; 3; 230000
+
+### For the lead: roadmap entries
+
+Status proposed for F-126: partial (unchanged). Note entry:
+
+> ADR 1106, 2026-12-16, partial: the public case of the acceptance is chosen and recorded, the NASA Low-Speed Centrifugal Compressor of NASA TP-3527 (blade and flow path tables, overall numbers and stated uncertainty in the validation pack with fetch, checksums and licence record), and its comparison is registered before any run (pressure ratio 1.141 within 0.0016, torque-based efficiency 0.922 within 0.0055, interface mass within 1e-9); the offline checks C1 to C5 and the fetch F1 are met and 4 of 4 mutations caught, with no library change; the case itself is not run (rows V1 to V3).
+
+Gap proposed for F-126 (this part's view; three other parts of F-126 report at the same time):
+
+> The public case is chosen and recorded (NASA Low-Speed Centrifugal Compressor, NASA TP-3527; ADR 1106: pressure ratio 1.141 within 0.0016, torque-based efficiency 0.922 within 0.0055, interface mass 1e-9) but not run. Missing for the run: a mesh of the radial impeller passage with tip gap, MRF on a bladed passage, compressible flow with rothalpy in the rotating zone, the interface on that solver, reports of energy-averaged total pressure and blade torque.
+
+Follow-up item proposed:
+
+> Title: Mesh of a radial impeller passage from tabulated blade sections and flow path (NASA Low-Speed Centrifugal Compressor). Deps: F-125. Acceptance: one of the 20 passages of the NASA Low-Speed Centrifugal Compressor is built from validation-data/reference/f126_lscc_blade_table1.csv and f126_lscc_flowpath_table2.csv with the 0.254 cm tip gap and the vaneless diffuser to r = 137.16 cm; the blade nodes lie on the tabulated sections and the cyclic pair matches, to limits registered in the ADR before the run; the mesh passes the mesh checks of the solver that F-126 runs it on.
+
+The run of the case against V1 to V3 adds no acceptance of its own and is, by rule 13, a registration under F-126.
