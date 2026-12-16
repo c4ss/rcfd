@@ -139,3 +139,55 @@ commit, H1 then fails, and F-1138 is not done.
 2. **`.inp` in the same help and message.** (a) A follow-up item adds `.inp (CalculiX)` the same way; (b) leave it.
    Recommended (a), since `check-mesh` and `convert` read decks since ADR 0962. Not taken: outside this acceptance (scope,
    rule 6).
+
+## Addendum 1: results (2026-12-16)
+
+The registered run ran once, locally, in the release profile with `CARGO_BUILD_JOBS=2` and its own target folder, on the
+commit 4d324714 (the help commit, then the tip). Its logs are in the scratch folder. Every check below is as registered;
+no limit was changed, no test ignored, skipped or run again.
+
+| Id | Measured | Met |
+|---|---|---|
+| H1 | `rcfd --help` exit 0; the line `or an Exodus II file (.exo/.e)` in the block of `check-mesh` and `in may also be an Exodus II file (.exo/.e);` in the block of `convert`: 2 of 2; `rcfd help` and `rcfd -h` equal to `rcfd --help`: 3 of 3 | met |
+| M | `check-mesh x.vtk`, `convert x.vtk out.vtu`, `convert x.vtk out.dat`: exit 1, stderr exactly `error: cannot tell the mesh format of '<path>' (expected .msh/.cas, .exo/.e, .toml/.json case, or an OpenFOAM directory)`, no output file; `twin.exo` exit 1 with `no 'CDF' magic`; the twin `.msh` exit 0 with empty stderr: 5 of 5 | met |
+| G1 | `git diff --numstat a46f8162 4d324714`: `2 0 crates/rcfd-cli/src/main.rs`; the added lines are the two lines of D1, in `USAGE`, without `--` | met |
+| G2 | `git diff --numstat 0f060bf39 4d324714`: `main.rs` 3 1, `exodus_help_f1138.rs` 132 0, `exodus_help_f1138.mutation.patch` 14 0, this ADR; the proposal file `docs/roadmap/proposals/1146-F-1138.json` is added with this addendum; no golden, hash table, existing test, `Cargo.toml`, `Cargo.lock`, `docs/roadmap.json`, ledger or `docs/adr/index.md`; the patch passes `git apply --check` on 4d324714 | met |
+| DE | `-p rcfd-cli --bins` 1 passed; `cli` 3, `formats` 8, `fluent` 2, `exodus_cli_f1127` 3, `calculix_cli_f1137` 2, `exodus_hdf5_cli_f1139` 2, `ui_cli_adr0730` 2 passed; the six named help tests 1 passed each; 0 failed | met |
+| B1 | `baseline_hashes`: 3 passed, 1 ignored (an existing ignored record), 0 failed | met |
+
+Rule 7: `python scripts/fmt_check.py rcfd-cli` exit 0; `cargo clippy -p rcfd-cli --all-targets -- -D warnings` exit 0;
+`docs_site` 6 passed; `python scripts/roadmap_proposals.py check --start 1199` exit 0 (F-1138 todo to done, F-1199 new).
+
+Mutations, on a `git archive` copy of 4d324714 in the scratch folder, each against its one test:
+
+| Id | Caught by | Result |
+|---|---|---|
+| M1 | M (`m1_unknown_format_message_names_exodus`) | caught: 2 of 5, the three refusals without `.exo/.e` |
+| M2 | H1 | caught: 1 of 2 lines |
+| M3 | H1 | caught: 1 of 2 lines |
+
+Deviations: so that the help commit stays the last commit, alone, this addendum and the proposal file are committed
+before it, and the help commit is placed again on top with the same change; the source tree of the new tip is that of
+4d324714 with this addendum and the proposal file added, so the run above stands for it. Not run: a gate on GitHub
+(registered as not needed). Actual size: done; 0; 0; 2; about 70000.
+
+Decision by the registered rule: **done**. Every clause holds in the registered run with no amendment, the defaults are
+bit-identical and 3 of 3 mutations are caught. The help commit waits for the maintainer's approval at the merge (open
+question 1); refused, it is dropped and F-1138 is not done.
+
+The additive help edit, for the lead (`git diff` of the help commit, `crates/rcfd-cli/src/main.rs`), adds exactly:
+
+```
+@@ -113 +114 @@ (after "    check-mesh <mesh|case>     quality report for a .msh file, an OpenFOAM polyMesh directory or a case")
++                               or an Exodus II file (.exo/.e)
+@@ -130 +132 @@ (after "    convert <in> <out>         convert a mesh: in = .msh, Plot3D grid (.x/.xyz/.p3d/.grd, --block n) or OpenFOAM dir;")
++                               in may also be an Exodus II file (.exo/.e);
+```
+
+### For the lead: roadmap entries
+
+> Status of F-1138: done.
+
+> ADR 1146, 2026-12-16, done: the help of rcfd check-mesh and convert gains two lines naming Exodus II (.exo/.e), an additive edit in its own last commit that waits for the maintainer's approval at the merge, and the message for a mesh file whose format cannot be told lists .exo/.e beside .msh/.cas; H1 2 of 2 lines, M 5 of 5, the existing help and message tests and baseline_hashes pass unedited, 3 of 3 mutations caught, in a local registered run (no gate on GitHub, the runners saturated).
+
+> Follow-up (key inp-in-help): "The help of rcfd check-mesh and convert, and the message for a mesh file of unknown format, name the CalculiX suffix .inp"; deps F-1138, F-1137; acceptance: Every limit not stated here is registered in the ADR before the run. The help text of check-mesh and convert, and the message for a mesh file whose format cannot be told, list .inp (CalculiX) beside the other suffixes; the CLI help gains only that text, an additive edit made in its own commit that waits for the maintainer's approval. Defaults keep their bits: baseline_hashes.rs and the case and mesh hash tables pass unedited.
