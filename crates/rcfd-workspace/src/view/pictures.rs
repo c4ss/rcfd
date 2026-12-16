@@ -569,6 +569,8 @@ mod tests {
     #[test]
     fn u2_f1006_a_mesh_picture_is_drawn() {
         let (dir, ws) = f1006_project("u2");
+        // ADR 1113: the case's folder spelt as the project root is (canonical), which a runner's temp folder is not.
+        let dir = rcfd_project::paths::canonicalize(&dir).unwrap();
         let out = ws.mesh_picture_html(&view_y()["panels"][4]).unwrap();
         let case = Case::from_json_in(&json!({"mesh": {"source": "file", "file": "meshes/hex.msh"}}), &dir).unwrap();
         let (mesh, _) = ws.build_case_mesh("meshes/hex.msh", &case).unwrap();
