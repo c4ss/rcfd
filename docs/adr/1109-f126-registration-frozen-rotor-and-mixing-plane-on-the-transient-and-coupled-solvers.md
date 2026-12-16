@@ -669,3 +669,63 @@ file.
 > Follow-up: title "F-126 follow-up (rule 13): the exported JSON schema leaves a write_omit_default key of ADR 1109 out of required"; deps F-126; acceptance: Every limit not stated here is registered in the ADR before the run. Schema::to_json_schema leaves a field with write_omit_default out of its parent's required list; mesh_transform_w48u::k3_the_json_schema_lists_the_optional_table, physics_schema::new_settings_round_trip_through_the_tree_toml_and_json_schema and schema::tests::defaults_validate_against_the_exported_json_schema ok in a full gate run with no test or record edited, the schema goldens unchanged against the base, baseline_hashes and the tests of ADR 1109 ok.
 
 > Follow-up: title "Feature registry: the transient/coupled interface keys of ADR 1109 in the conditions of mr_steady, mr_alg and mixing_plane"; deps F-126; acceptance: Every limit not stated here is registered in the ADR before the run. The registry entries mr_steady, mr_alg and mixing_plane name sources.<n>.transient_coupled and mixing_plane.transient_coupled in their conditions; the feature_registry tests ok with no record edited except those three entries.
+
+## Answers of the lead (2026-12-16), Q5
+
+Q5 taken at the recommendation (a) by the lead, under the maintainer's standing instruction of 2026-11-26 (take the
+recommended option); it edits no existing test or golden, so it is within that instruction. This is the lead's taking,
+not the maintainer's word.
+
+## Amendment 4: the exported JSON schema and the write flag (2026-12-16)
+
+Status: **REGISTERED 2026-12-16, written before any code of this follow-up and before any run of its checks**, committed
+alone. A follow-up of the miss of G3 under rule 13, in this ADR. It follows `docs/process/agent-rules.md`, version 6, and
+the brief `docs/adr/briefs/f126-interfaces-transient-coupled.md`. Base: b1d32f536a2302e28ca0a6b93dbb4b8ab3fde35a. Model:
+Claude Opus 5.5.
+
+Size (agent): done; 0; 0; 0; 15000
+
+### What was read
+
+`crates/rcfd-core/src/settings.rs` lines 340-375 (`Schema::to_json_schema`: every non-command, non-optional field of an
+object is pushed to `required`); `crates/rcfd-api/src/schema.rs` lines 2518-2530 (the lib test validates
+`SettingsTree::to_json` of the defaults against the export). Exported schemas pinned in the repository: none. No tracked
+file outside `crates/*/src`, this ADR and the proposal file contains `transient_coupled` (`git grep -l`), so no golden,
+tool list, CLI help or schema page records either key; ADR 0730's byte-identity tests (`ui_byte_identity_adr0730.rs`,
+`ui_metadata_adr0730.rs`, `ui_cli_adr0730.rs`) compare live exports of the same build, never a recording;
+`case_schema_page.rs` checks tables and dotted keys of `docs/case-schema.md`, not `required`.
+
+### Design
+
+In `Schema::to_json_schema`, a field with `write_omit_default` is not pushed to its parent's `required` (it stays in
+`properties`). A schema without the flag exports exactly as before. The written data then validates: the key is absent
+at its default and, when set, present with a value its property accepts.
+
+### Checks
+
+| Id | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| A4 | this amendment committed alone, before its code | alone, first | rule 1; rule 13 | as stated | exact | code verification |
+| S4 | `mesh_transform_w48u::k3_the_json_schema_lists_the_optional_table`, `physics_schema::new_settings_round_trip_through_the_tree_toml_and_json_schema`, rcfd-api lib `schema::tests::defaults_validate_against_the_exported_json_schema`, unedited: locally and in the registered gate run | ok | rule 3; the lead's word | ok | exact | unchanged default output |
+| E4 | the exported case schema at base 862fa34c4 and at the final head: a scratch example (scratch folder only) on `git archive` copies writes `case_schema().to_json_schema()` as pretty JSON; from the head's export the two property nodes `properties.mixing_plane.properties.transient_coupled` and `properties.sources.additionalProperties.properties.transient_coupled` (or wherever the named item's properties are, named in the addendum) are removed; then the two texts are compared | byte-equal; the head's `required` lists hold neither key | rule 3 | equal | exact | unchanged default output |
+| N4 | `t13_flagged_keys_are_not_required` (new, in `f126_interfaces_transient_coupled.rs`): in the export, `mixing_plane`'s and the source item's `required` lists hold no `transient_coupled`, both `properties` hold it, and a non-flagged key is still required (`mixing_plane`: every other non-optional field of the object; the source item: `type`); a case with either key `true` validates against the export (`validate_json_schema` of `tree.to_json()`) | all exact | rule 16 (negative control) | holds | exact | code verification |
+| W1-W5 | as in amendment 3, again: h1 and design_journal b in the gate unedited; t12; W4 rerun at the final head against 862fa34c4; `baseline_hashes` in the gate | as in amendment 3 | amendment 3 | as there | exact | unchanged default output |
+| G4 | the registered gate run (one, on the final head, `gate/f126-interfaces-transient-coupled`, windows-latest, 4 shards): every test of `f126_interfaces_transient_coupled.rs` ok but the two `*_known_miss` records; the failed set is base run 49646095945's four only. If `runner_w47b::s1_concurrency_never_exceeds_max_runs` appears, it is judged by the gate's attribution step and recorded so; any other failure outside the base is this work's miss | as stated | the brief's rule; the lead's word | as stated | exact | unchanged default output |
+| F4 | rustfmt `--check` and clippy (`--all-targets -D warnings`) of rcfd-core, rcfd-fv, rcfd-api; `roadmap_proposals.py check --start 1199`; `process_report.py --check` | clean; ok; only a generated file not current | rule 7 | clean | exact | code verification |
+
+If E4 shows any other difference, or any golden or pinned text would have to change, the work stops there and reports it
+(not covered by the lead's taking).
+
+### Mutations
+
+| Id | Mutation | Should be caught by |
+| --- | --- | --- |
+| X10 | the fix removed (a flagged field pushed to `required` again) | the three tests of S4 and N4 |
+
+Run once on a scratch copy of the final code, locally.
+
+### Decision rule
+
+**Done** for this registered part if, in the registered run of this amendment, every row of the registration that is not a
+`known_miss` record and every row of amendments 1 to 4 holds (G2 and G3 judged by G4), E4 holds, the defaults are
+bit-identical (K1, K2, H2, W5) and X1 to X10 are caught. Otherwise **partial**. F-126 itself stays partial.
