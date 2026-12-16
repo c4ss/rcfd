@@ -428,3 +428,63 @@ the merged `origin/main` in the commit of addendum 2 and nothing else of it chan
 Decision rule, amended: done for this part if the checks of addendum 1 stay as recorded and M1 to M7 and P2 are met;
 partial otherwise. This part is then done **with one amendment**, and the registered rule ("no amendment") is to be
 read with that said.
+
+## Addendum 2: results of amendment 1 (2026-12-16)
+
+Written after the merge, the edit and the runs of amendment 1, by the same agent. Nothing above is changed. Commits
+after the amendment 29a1f65aa: f3ea2f04b (the merge of `origin/main` f60a6422d, which holds dc0502646; one conflict,
+the list, resolved as registered), 1ec5d2113 (the one assertion replaced), then this addendum with the proposal file.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| M1 | all tests of `test_gate_schedule_only.py` pass | "Ran 12 tests", OK, exit 0 | met |
+| M2 | `test_gate_test.py` passes | exit 0 | met |
+| M3 | the tier's patch applies; its command fails | `git apply` exit 0; `python -m unittest scripts/test_gate_schedule_only.py`: FAILED (failures=1), `Filter.test_a_row_that_names_no_test_ends_the_run`; exit 1 | met (still caught) |
+| M4 | the three controls fail | (a) "None is not true : transient_sources::t3d_no_such_test"; (b) "False is not true : pressure_interp_f246::m1_k_v0"; (c) SystemExit "line 4: the header is not crate, binary, test, reason, adr, approved"; the restored copy: OK | met (the controls held) |
+| M5 | only the body of that one test differs from `origin/main` | one hunk: the assertion of line 28 replaced by 13 lines of that body | met |
+| M6 | four files differ from `origin/main` | this ADR, the proposal file, the list, `scripts/test_gate_schedule_only.py` | met |
+| M7 | the proposal check exits 0; the links | with the registered file: exit 1, "stale-item: F-1189 changed since base c7d19d74: gap, note, status"; with the file of this commit: see below; 3 of 3 links found | missed as registered, see below |
+| P2 | 0 failures but a generated file that is only not current | 1 failure: "generated file is not current: docs/adr/index.md" | met (left to the lead) |
+
+Deviations.
+
+- M7. The amendment foresaw a stale base and registered that only `base` would change. That is not enough: main now
+  holds the tier part's status, note and gap of F-1189, and a gap replaces the one before it, so this part's gap would
+  have deleted the tier's and still named the reader and the weekly run as missing. The proposal file of this commit
+  has the new `base` f60a6422d, a gap that keeps what the tier part still lacks and adds this part's, and a note with
+  one more clause on the amendment. Its check, run before this commit:
+  `python scripts/roadmap_proposals.py check --start 1198 docs/roadmap/proposals/1139-F-1189.json`, with the result in
+  the report. M7 is recorded as a miss of what was registered.
+- The decision rule. Amendment 1 ends with an amended decision rule. A decision rule is not changed after a run, so
+  that sentence is withdrawn here: the rule of the registration stands, and by it an amended check makes the part
+  partial.
+- The new assertion counts any attribute that holds "ignore" as ignored, as the amendment words it; a test under
+  `cfg_attr(debug_assertions, ignore = ...)`, which runs in a release gate, would be refused a row. None of the four
+  rows is one. The line is marked in the test.
+- The acceptance clause "the list is empty when this item is merged" is checked by no test now (amendment 1); it is
+  the maintainer's to restate.
+
+Size (agent), actual: partial; 0; 4; 3; 230000
+
+### Decision
+
+By the registered rule: **partial for this part**: S1 and L1 were replaced by amendment 1, and M7 missed as
+registered. Every other check of addendum 1 stands as recorded; M1 to M6 and P2 are met. F-1189 is proposed partial.
+
+### Open questions for the maintainer
+
+The three of addendum 1 stand unchanged (1: `a2t_c1` and `a3`, recommendation (a), a row for `a2t_c1`; 2: `d5c`,
+recommendation (a), retire; 3: rows for `t3d`, `d1_to_d8` and the ADR 0060 Blasius test, recommendation (a)). One
+more:
+
+4. The acceptance of F-1189 says "the list is empty when this item is merged"; the list now has four rows on answer
+   (2) of ADR 1137. (a) Restate the clause as "a row is added only on the maintainer's word for that test"
+   (recommended); (b) take the four rows out until the item is done.
+
+### For the lead: roadmap entries
+
+Status proposed: partial. These replace the two paragraphs of addendum 1 and are the proposal file's.
+
+> ADR 1139, 2026-12-16, partial: the table of the 30 longest tests (46.56 % of run 49646095945) is written; four printed records of ADR 0193 M3 are the first rows of scripts/gate_schedule_only.tsv on the maintainer's answer (2); a2t_c1 and a3 print the same 61 numbers in one run each, and d5c and d5d the same torque, but none of the three tests of answer (3) is retired: a2t_c1 makes four assertions a3 lacks, d5c two that d5d lacks, and the ADR 0060 Blasius test solves other meshes than its successor; one amendment: the list is joined with the tier's, and the test of the committed list checks the header and each row instead of that there is no row (the maintainer, 2026-12-16).
+
+> Missing: the realised longest shard within a margin of the even share (the four machines of one run differ up to 1.6x in speed; ADR 1138 open question 1); a run that shows whether another test covers it, for 26 of the 30 longest tests; the acceptance's empty list is no longer checked (ADR 1139 amendment 1). The three tests of the maintainer's answer (3) are kept, with open questions in ADR 1139, as are t3d and d1_to_d8. Both parts ended partial by their rules.
