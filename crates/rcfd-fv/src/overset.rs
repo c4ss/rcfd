@@ -205,7 +205,14 @@ pub struct OversetSolver {
     ring_second_order: bool,
     /// The three-level follow conditions of the moving walls in `prepare` while BDF2 is on (F-345, ADR 0379 D7).
     follow: FollowHistory,
+    /// Set by [`OversetSolver::set_fixed_fringe_pressure`] (F-369, ADR 1164).
+    fixed_fringe_pressure: Option<f64>,
+    /// Set by [`OversetSolver::set_exact_changed_face_velocity`] (F-369, ADR 1164).
+    changed_face_velocity: Option<ExactVelocity>,
 }
+
+/// A velocity field given in closed form (the measuring switch of ADR 1164).
+pub type ExactVelocity = Arc<dyn Fn(Vec3) -> Vec3 + Send + Sync>;
 
 /// "No region": the cell is not calculated.
 const NO_REGION: usize = usize::MAX;
@@ -1041,7 +1048,26 @@ impl OversetSolver {
             consistent_pressure_gradient: false,
             ring_second_order: false,
             follow: FollowHistory::new(),
+            fixed_fringe_pressure: None,
+            changed_face_velocity: None,
         })
+    }
+
+    /// A measuring switch (F-369, ADR 1164), from the next step on: every fringe cell's pressure row is `p = value`
+    /// instead of the interpolation of its donors (the offset `delta` still acts on the background fringe rows), and the
+    /// fringe pressures set at the start of a step (M9) are `value` (plus the offset on the background ones). Removes the
+    /// fringe pressure's error where the exact pressure is the constant `value`. A step with it and a prescribed fringe
+    /// flux is refused. `None` (the default) is the solver that did not opt in, bit for bit.
+    pub fn set_fixed_fringe_pressure(&mut self, value: Option<f64>) {
+        self.fixed_fringe_pressure = value;
+    }
+
+    /// A measuring switch (F-369, ADR 1164), from the next step on: the faces that do not keep their flux at the start of
+    /// a step (M9) take `field(x_f) . S_f` of the new geometry instead of the face interpolation of the new cell values,
+    /// the exact flux of a linear `field` through a planar face. `None` (the default) is the solver that did not opt in,
+    /// bit for bit.
+    pub fn set_exact_changed_face_velocity(&mut self, field: Option<ExactVelocity>) {
+        self.changed_face_velocity = field;
     }
 
     /// Switch the skewness and non-orthogonal corrections of the step on or off (F-368, ADR 0367), from the next step on.
@@ -1275,6 +1301,9 @@ impl OversetSolver {
         if self.consistent_pressure_gradient && (!self.corrections || self.ls_pressure_gradient) {
             return Err("overset: the consistent pressure gradient (ADR 0387) needs the geometry corrections on and the least-squares pressure gradient of ADR 0382 off".into());
         }
+        if self.fixed_fringe_pressure.is_some() && self.fringe_flux != FringeFlux::PressureEquation {
+            return Err("overset: the fixed fringe pressure (ADR 1164) with a prescribed fringe flux is not supported".into());
+        }
         if self.ring_second_order && self.fringe_flux != FringeFlux::PrescribedOwnGradient {
             return Err(
                 "overset: the second-order ring gradient (ADR 0409) needs FringeFlux::PrescribedOwnGradient".into(),
@@ -1444,6 +1473,8 @@ impl OversetSolver {
                         self.u.values[*c][d] = v[d];
                     }
                 }
+                // ADR 1164 (opt-in): the fixed fringe pressure
+                let q = self.fixed_fringe_pressure.unwrap_or(q);
                 self.p.values[*c] = q + if *c < nb { shift } else { 0.0 };
             }
             for c in 0..n {
@@ -1459,7 +1490,11 @@ impl OversetSolver {
             };
             for f in 0..n_int {
                 if !kept[f] {
-                    self.phi[f] = fi[f];
+                    self.phi[f] = match &self.changed_face_velocity {
+                        // ADR 1164 (opt-in): the exact flux of the given field
+                        Some(ue) => vec3::dot(ue(g.mesh.face_centres()[f]), g.mesh.face_area_vectors()[f]),
+                        None => fi[f],
+                    };
                 }
             }
         }
@@ -2019,11 +2054,22 @@ impl OversetSolver {
             pm.b[cell_ref] += d * value_ref;
         }
         let scale: Vec<f64> = pm.a.diag.clone();
-        let current: Vec<f64> = p.to_vec();
+        let mut current: Vec<f64> = p.to_vec();
+        // ADR 1164 (opt-in): the fringe rows `p = value`, built as hole rows
+        let fixed_rows = self.fixed_fringe_pressure.map(|v| {
+            let mut rows = conn.clone();
+            for (c, _) in &conn.stencils {
+                rows.kind[*c] = CellKind::Hole;
+                current[*c] = v;
+            }
+            rows.stencils.clear();
+            rows
+        });
+        let rows = fixed_rows.as_ref().unwrap_or(conn);
         let b = match psys {
-            Some(_) => overset_rhs(&pm, conn, &scale, &current),
+            Some(_) => overset_rhs(&pm, rows, &scale, &current),
             None => {
-                let (a, b) = overset_system(&pm, conn, &scale, &current);
+                let (a, b) = overset_system(&pm, rows, &scale, &current);
                 // ADR 0748 (F-471): the settings of the solver's linear options, so that
                 // `linear.amg_coarse_lu_interleaved` gives the coarsest-solve order of before ADR 0743
                 let amg = Amg::new(&a, s.linear.amg_settings());
