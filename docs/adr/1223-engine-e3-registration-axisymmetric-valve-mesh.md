@@ -238,3 +238,46 @@ generator cannot be built at all.
    stem continued as a rod through the cylinder to the outlet (the patch `stem`, no new name, but a solid in the flow);
    (c) degenerate prism cells on the axis (a change to `sweep`, which another item owns). Recommended and taken on the
    maintainer's standing instruction of 2026-11-11 (take the recommendation): (a), with `r_axis` an input.
+
+## Addendum 1: local results (2026-12-16)
+
+Commits: 8d5229a80 (this registration, alone), 0f2ac8128 (generator and tests), 9ab1df417 (the committed mutation M1).
+No amendment. Local runs at 9ab1df417, release, `CARGO_BUILD_JOBS=2`, own target folder under S, free commit memory
+33.8 GB before the first build. `cargo test -p rcfd-mesh --release --test valve_axisym_e3`: 6 passed, 0 failed.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| V1 | <= 1e-10 relative at lifts 2, 6, 10 mm | 3.91e-15, 1.86e-15, 2.79e-15; every cell a hexahedron; cell count as predicted; volumes positive | met |
+| V2 | <= 1e-10 relative; no `theta_*` patch | 5.90e-14; none | met |
+| A1 | <= 70 deg | 52.006241013723 deg at each lift | met |
+| A2 | <= 1e-9 relative to the closed form | 5.33e-15, 2.73e-15, 3.28e-15 | met |
+| A3 | <= 1e-6 deg | 9.93e-12 deg | met |
+| P1 | names, kinds, partners exact; rotation to 1e-12 | as registered | met |
+| P2 | <= 1e-10 relative, nine patches | largest 4.55e-15 (`theta_min`) | met |
+| R1 | six lifts refused with `valve_axisym`, `lift`, `0 < lift`, `0.145`; two accepted | all as stated | met |
+| R2 | five refusals naming the parameter | all as stated | met |
+| N1 | relative difference > 1e-10; equals 1 - sin x / x to 1e-9 | 1.268756e-3, predicted 1.268756e-3 | met |
+| D1 | only the brief's files; `lib.rs` one line; no caller | `git diff --stat fb0aead18..9ab1df417`: 5 files, 736 insertions, 0 deletions, all owned; `lib.rs` `+pub mod valve_axisym;` only; `git grep valve_axisym` outside the new files and the ADRs: that line only | met |
+| G1 | the registered gate run | pending; recorded in addendum 2 | pending |
+
+Mutations, each on a `git archive` copy of 9ab1df417 under S, against its one test: M1 (head bottom at half
+thickness) caught by `v1_volume_equals_the_chord_revolved_volume_at_three_lifts`; M2 (seat named `walls`) caught by
+`p1_patches_are_named_placed_and_the_sides_are_a_rotational_cyclic_pair` (patch names); M3 (lower lift bound dropped)
+caught by `r1_a_lift_outside_the_valid_range_is_refused_with_a_located_error` (message); M4 (no cyclic pair) caught by
+`p1_patches_are_named_placed_and_the_sides_are_a_rotational_cyclic_pair` (kind). The unmutated copy passed 6 of 6.
+
+`cargo fmt -p rcfd-mesh --check`: clean. `cargo clippy -p rcfd-mesh --all-targets -- -D warnings`: clean. `cargo test -p
+rcfd-mesh --release --lib valve_axisym`: builds, 0 tests selected (the module has no unit tests). `baseline_hashes` was
+not run locally (no shared solver file touched); the gate runs it.
+
+Size (actual): done if G1 is met; 0; 0; 1; about 150000.
+
+## For the lead: roadmap entries
+
+> Status proposed for candidate E3 of ADR 1220: done if G1 of ADR 1223 is met (addendum 2), partial otherwise.
+
+> Note: ADR 1223, 2026-12-16, done by the registered rule if the gate is met: `rcfd_mesh::valve_axisym` revolves a poppet valve in a pipe and cylinder into a sector with a rotationally cyclic pair or a full revolution; volume to 4e-15 of the chord-revolved closed form at three lifts, largest non-orthogonality 52.0 deg (closed form), nine named patches, lifts outside (0, l_cyl - t_head) refused.
+
+> Follow-up: "Conical seat, rounded head and wall grading in the axisymmetric valve generator", deps candidate E3 of ADR 1220; acceptance: volume against the chord-revolved closed form of the new region to 1e-10 relative at three lifts and seat angles 30 and 45 deg, largest non-orthogonality at most 70 deg (ADR 0112).
+
+The proposal file `docs/roadmap/proposals/1223-F-<n>.json` waits for the item's F-number (the brief).
