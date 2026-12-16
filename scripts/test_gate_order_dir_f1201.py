@@ -102,6 +102,26 @@ class OrderDir(unittest.TestCase):
             os.remove(cat)
 
 
+class MainWiring(unittest.TestCase):
+    """C5 (ADR 1156 amendment 1): the parsed arguments of main() to the seconds its split deals."""
+
+    def test_main_passes_the_order_folder_to_the_split(self):
+        with tempfile.TemporaryDirectory() as root:
+            scaled = os.path.join(root, "scaled")
+            write(scaled, "s1", [("b", "fast", 10)], log("0:10:00"))
+            write(scaled, "s2", [("b", "slow", 10)], log("0:20:00"))
+            self.assertEqual(gt.order_of(gt.parse_args(["--order-dir", scaled, "--shard", "1/2"])),
+                             {("b", "fast"): 20.0, ("b", "slow"): 10.0})
+            raw = os.path.join(root, "raw")
+            write(raw, "s1", [("b", "fast", 10)], log("0:10:00"))
+            write(raw, "s2", [("b", "slow", 10)], "no build line\n")
+            self.assertEqual(gt.order_of(gt.parse_args(["--order-dir", raw, "--shard", "1/2"])),
+                             {("b", "fast"): 10.0, ("b", "slow"): 10.0})
+            tsv = os.path.join(scaled, "s1", "times.tsv")
+            self.assertEqual(gt.order_of(gt.parse_args(["--order", tsv])), gt.read_times(tsv))
+            self.assertEqual(gt.order_of(gt.parse_args([])), {})
+
+
 class Workflow(unittest.TestCase):
     def test_gate_yml_feeds_the_order_folder(self):
         with open(GATE_YML, encoding="utf-8") as h:

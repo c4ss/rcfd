@@ -384,7 +384,19 @@ def sample_memory(stop, peak):
         peak[0] = max(peak[0], sum(peak_mb(q, "WorkingSetSize") for q in procs))
 
 
-def main():
+def order_of(a):
+    """The recorded seconds the run orders and splits by (ADR 1156 amendment 1): --order-dir's scaled times (its line on
+    stderr) when it names a folder, else --order's when the file exists, else none."""
+    if a.order_dir and os.path.isdir(a.order_dir):
+        prev, line = read_order_dir(a.order_dir)
+        progress(line)
+        return prev
+    if a.order and os.path.exists(a.order):
+        return read_times(a.order)
+    return {}
+
+
+def parse_args(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--jobs", type=int, default=int(os.environ.get("RUST_TEST_THREADS", "3")))
     ap.add_argument("--order")
@@ -401,7 +413,11 @@ def main():
     ap.add_argument("--schedule-only")
     ap.add_argument("--scheduled", action="store_true")
     ap.add_argument("select", nargs="*")
-    a = ap.parse_args()
+    return ap.parse_args(argv)
+
+
+def main():
+    a = parse_args()
     sched_path = a.schedule_only or schedule_default(a.select)
     sched = read_schedule_only(sched_path) if sched_path else None
     if a.scheduled and not sched:
@@ -447,12 +463,7 @@ def main():
         alls = list(ex.map(listing, bins))
         ign = list(ex.map(lambda b: set(listing(b, "--ignored")), bins))
 
-    prev = {}
-    if a.order_dir and os.path.isdir(a.order_dir):
-        prev, line = read_order_dir(a.order_dir)
-        progress(line)
-    elif a.order and os.path.exists(a.order):
-        prev = read_times(a.order)
+    prev = order_of(a)
     stem = [os.path.basename(b["executable"]).rsplit("-", 1)[0] for b in bins]
     jobs = [(i, t) for i, names in enumerate(alls) for t in names if t not in ign[i]]
     if sched is not None:
