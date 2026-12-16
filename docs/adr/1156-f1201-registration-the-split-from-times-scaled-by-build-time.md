@@ -1,0 +1,147 @@
+# ADR 1156: F-1201 registration: the shard split from recorded times scaled by each shard's build time
+
+Status: **REGISTERED 2026-12-16, written before any code of F-1201 and before any run of its checks.** Results go in
+addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.5 (`claude-opus-5-5`), a background agent of the lead. It answers the brief
+`docs/adr/briefs/f1201-shard-split-by-machine-speed.md` ([the brief](briefs/f1201-shard-split-by-machine-speed.md)) and
+follows `docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 6. Branch
+`f1201-shard-split-by-machine-speed`, base 4ef80ad17f400512e1d328424e651d674cb5ec5e (main, with the brief), worktree
+`E:/projects/cfd/rcfd/.claude/worktrees/f1201-shard-split-by-machine-speed`, scratch folder
+`E:/projects/cfd/w49i-work/f1201-shard-split-by-machine-speed-scratch`. The part is the whole item. The item comes from
+open question 1 of [ADR 1138](1138-f1189-registration-a-schedule-only-tier-and-the-split-from-current-times.md).
+
+Size (agent): done; 0; 0; 0; 90000
+
+(Expected done; no further registration; no heavy run (script tests only, no Rust); no question for the maintainer;
+about 90 000 bytes read.)
+
+## What was read
+
+AGENTS.md, the rules (version 6) and the brief, whole. The entry of F-1201 in `docs/roadmap.json` (by a script; it has
+no note and no gap). ADR 1138 whole (finding 4 and open question 1 are the origin of this item). `scripts/gate_test.py`
+(the usage text, `shard_of`, `shard_split`, `main` up to the start of the pool), the job `gate` of
+`.github/workflows/gate.yml` (lines 130 to 215, the test step and the order loader at lines 189 to 196) and the step
+`decide` (lines 96 to 109), the text checks of `gate.yml` in `scripts/test_gate_shards.py` (class `H3Workflow`),
+`scripts/test_gate_limits_f849.py` (class `Workflow`) and the step order of `scripts/test_gate_hooks_f761.py`, and the
+scratch scripts of ADR 1138 (`analyse.py`, `quant.py`, `plan.py` in `E:/projects/cfd/w49i-work/f1189-schedule-only-tier-scratch`).
+
+The records: `times.tsv` and `progress.log` of the four `gate-windows-latest-*` artifacts of runs 49646095945 and
+49802544622, copied from ADR 1138's scratch folder to this work's scratch folder. The SHA-256 of the four `times.tsv` of
+49646095945 begin b07757e4, 872c8f3c, a195c061, 9b31c3e3, the values ADR 1138 recorded; those of 49802544622 begin
+0ebc0627, 1afa196c, aa6ddecb, 4e25fa91. The first `gate_test: build finished in` line of each `progress.log` (the
+workspace build, 1 372 test binaries; shard 1's log has a second line, the test-hooks build of one binary):
+49646095945 shards 1 to 4: 0:23:46, 0:27:42, 0:27:24, 0:38:25; 49802544622: 0:28:25, 0:34:37, 0:22:15, 0:23:35.
+
+Counts of the existing script tests at the base, measured in this conversation before this file was written
+(`python -m unittest scripts/<file>.py`, CARGO_BUILD_JOBS=2): `test_gate_test.py` 9 (2 skipped), `test_gate_shards.py`
+10, `test_gate_limits_f849.py` 28 (2 skipped), `test_gate_attribute.py` 10 (1 skipped), `test_gate_hooks_f761.py` 8,
+`test_gate_schedule_only.py` 12, `test_gate_ledger.py` 11 (1 skipped), `test_push_main.py` 91, `test_select_tests.py` 9;
+all OK.
+
+No published source is needed: the design is first principles (below). No vendor document was read.
+
+## Design
+
+### The measure of a machine's speed
+
+Every shard builds the same workspace (`cargo test --workspace --release --no-run`, the same 1 372 binaries) from an empty
+target folder before it runs its tests, and `gate_test.py` logs the build's wall time in `progress.log`, which the gate
+uploads with `times.tsv`. The build is the same work on every shard, so its time is inversely proportional to the
+machine's speed for that work. ADR 1138 finding 3 measured that the build time tracks the test time: in 49646095945 the
+build ratio of shard 4 to shard 1 was 1.62 against 1.64 for the median per-test ratio of tests over 5 s. The build time
+is the measure; no new measurement is made and `times.tsv` keeps its format.
+
+### Scaling
+
+Let b_k be the build time of shard k of the order run and t its recorded seconds for a test that ran in shard k. The
+time the test would take on the slowest machine of that run is t * b_max / b_k, with b_max the largest b_k. The split
+deals these scaled times. Scaling to the slowest machine, not to the mean, is chosen so that no scaled time is shorter
+than its record: the time limit of a test is clamp(F * record, min, max) (ADR 0129), and in a sharded run `--timeout-min
+3600` makes every limit 3600 s anyway, so the choice changes no limit there; the greedy split is unchanged by a common
+factor, so the choice of reference does not change the split.
+
+If a shard folder with a non-empty `times.tsv` has no build line (an older artifact, a truncated log), no time is scaled
+(all factors 1), so a run never mixes scaled and unscaled times.
+
+### Code
+
+- `scripts/gate_test.py`: a function `read_times(path)` (the existing loop of `--order`, moved, same result: every row
+  after the header, `(binary, test) -> float(seconds)`, rows that do not parse skipped, a later row winning), a function
+  `build_seconds(text)` (the first `gate_test: build finished in H:MM:SS` line, as seconds; None without one) and a
+  function `read_order_dir(root)` that reads each folder under `root` holding a `times.tsv` in sorted order (the order of
+  the shell glob `cat` used), scales as above and returns the merged times with a one-line description. A new option
+  `--order-dir DIR` uses it in place of `--order`; `--order` is unchanged. The description goes to stderr (progress), not
+  to `test.log`.
+- `.github/workflows/gate.yml`, the test step only: the line `cat "$RUNNER_TEMP"/order/*/times.tsv > ...order.tsv` and
+  the `--order` argument are replaced by `--order-dir "$RUNNER_TEMP/order"`, passed when a non-empty `times.tsv` is under
+  that folder. Nothing else of the workflow changes.
+
+A run without `--order-dir` takes the code path it took before (A5). No Rust file changes, so `baseline_hashes`, the
+goldens and the hash tables are not touched and no cargo command beyond the existing `test_gate_test.py` set-up runs.
+
+### The plan for equal machines (the acceptance's measure)
+
+As ADR 1138's `quant.py`: the times of a run normalised to its slowest machine (t * b_max / b_k) are the best estimate of
+the tests' times on equal machines. The plan is `shard_split` of the tests (rows whose outcome is not `ignored`) by the
+seconds `read_order_dir` returns, N = 4, and each planned shard's load is summed in the normalised seconds. The
+measure is the longest load over the even share (the sum over N). For the raw record the plan is `shard_split` by the
+unscaled seconds, loads summed in the normalised seconds.
+
+## Checks (rule 14)
+
+New tests in `scripts/test_gate_order_dir_f1201.py` (ADR 1156, F-1201), run with `python -m unittest`. The replay is a
+scratch script, `replay.py`, in the scratch folder, run with the head's `scripts/` on its path.
+
+| Id | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| R0 | `git log --reverse --stat 4ef80ad17..HEAD`: this file is the first commit, alone | first and alone | rule 1 | as stated | exact | code verification |
+| G0 | `git diff --name-only 4ef80ad17 <head>` | only `scripts/gate_test.py`, `.github/workflows/gate.yml`, `scripts/test_gate_order_dir_f1201.py`, `scripts/test_gate_order_dir_f1201.mutation.patch`, this ADR, `docs/roadmap/proposals/1156-F-1201.json` | the brief's list of owned files | as stated | exact | unchanged default output |
+| C1 | `test_times_are_scaled_to_the_slowest_build` | two shard folders, builds 0:10:00 and 0:20:00: a test of 10 s in the fast one reads 20.0, a test of 10 s in the slow one 10.0 | F-1201 acceptance ("scaled by its job's build time"); the design above | as stated | exact | code verification |
+| C2 | `test_the_first_build_line_is_the_workspace_build` | a log with lines 0:10:00 then 0:00:11 gives 600 s; a log without one gives None | the design (shard 1's log holds the test-hooks build after it) | as stated | exact | code verification |
+| C3 | `test_no_time_is_scaled_when_a_folder_lacks_a_build_time` | the times equal `read_times` of each file, unscaled | the design | as stated | exact | code verification |
+| C4 | `test_the_split_of_scaled_times_is_the_split_of_true_times` | true times on equal machines T (20 tests), recorded on shards of speed factor 1 and 2 (builds 600 and 1200 s): `shard_split` of the scaled record gives the same order, parts and digest as that of 2 T | F-1201 acceptance ("the plan for equal machines") | as stated | exact | code verification |
+| A5 | `test_read_times_is_the_old_order_reading` and `test_equal_builds_give_the_concatenated_record` | `read_times` equals the old loop's dict on a file with a header, a short row and a bad number; with equal build times `read_order_dir` equals `read_times` of the concatenated files | rule 3 (defaults unchanged) | as stated | exact | unchanged default output |
+| W1 | `test_gate_yml_feeds_the_order_folder` | in the sharded branch of the test step: `--order-dir "$RUNNER_TEMP/order"` once, no `cat` of `times.tsv` and no `--order "` argument | the design; F-1201 acceptance ("before the next run's split") | as stated | exact | code verification |
+| P1 | `replay.py` on the record of 49646095945 | longest planned shard <= 1.01 of the even share | F-1201 acceptance ("within 1 % of the even share") | 1.000 (ADR 1138 finding 4) | 1.01 | code verification |
+| P2 | `replay.py` on the record of 49802544622 | <= 1.01 of the even share | F-1201 acceptance | 1.00 to 1.002 | about 1.01 | code verification |
+| P0 | negative control, `replay.py` on the raw record of 49646095945 | rounds to 1.049 (three decimals) | F-1201 acceptance ("4.9 % for the raw record"); ADR 1138 finding 4 | 1.049 | exact | code verification |
+| E1 | the existing script tests, unchanged: the nine files above | OK with the counts at the base listed in "What was read" | F-1201 acceptance ("keep their tests passing unchanged"); the brief | as stated | exact | unchanged default output |
+| Q1 | `python scripts/roadmap_proposals.py check --start 1204` and `python scripts/process_report.py --check` | pass; the second may fail only on a generated file that is not current | rules 7 and 9 | pass | exact | code verification |
+
+The raw ratio of 49802544622 is recorded by `replay.py` with no limit.
+
+**The registered run is local.** A full gate on GitHub is registered as not needed: the brief's paragraph "What the lead
+decided" sets it so (the hosted runners are saturated, push nothing), against its Task item 4 and the goal line, which
+describe a full gate; this registration follows the lead's decision, which is the specific instruction for this item.
+The reason it suffices: no Rust file changes, so a full gate would run main's tests, red as in base run 49646095945; the
+one changed line of `gate.yml` is checked as text (W1) and the function it calls by C1 to C4 and P0 to P2. The first
+sharded gate on main after the merge is the first real use of `--order-dir`; its `decide` log and the `gate_test:
+order from` line of each shard's `progress.log` show it. The registered run is the tests above, each run once, on the
+final head.
+
+## Negative controls and mutations (rule 16)
+
+On a scratch copy of `scripts/`, each against `scripts/test_gate_order_dir_f1201.py` (M5 against W1 on a copy of
+`gate.yml`):
+
+- M1: no scaling (every factor 1). Expected caught by C1 and C4. **Committed** as
+  `scripts/test_gate_order_dir_f1201.mutation.patch`, first line `# expect-fail: python -m unittest
+  scripts/test_gate_order_dir_f1201.py`.
+- M2: the factor inverted (b_k / b_max). Expected caught by C1.
+- M3: the last build line taken instead of the first. Expected caught by C2.
+- M4: a folder without a build line gets factor 1 while the others are scaled. Expected caught by C3.
+- M5: `gate.yml` keeps the `cat` and `--order`. Expected caught by W1.
+
+P0 is the negative control of P1 and P2: the same measure on the raw record must show the 4.9 % the item names.
+
+## Decision rule
+
+Done for this item if every check above is met with no amendment, the defaults are as stated (G0, A5, E1) and each
+mutation is caught; partial otherwise.
+
+## Not covered
+
+A full gate on GitHub (above). The speed of the machines of the run itself, which no split made before the run can know
+(ADR 1138 finding 4: 64.8 min against 53.0 min). The linux runner (its artifacts are named `gate-ubuntu-*`; the code is
+the same). `docs/test-process.md` (not a file of this item).
