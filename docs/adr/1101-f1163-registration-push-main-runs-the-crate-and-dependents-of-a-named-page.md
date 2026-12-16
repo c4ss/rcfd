@@ -194,3 +194,70 @@ R1 is run once, as registered, and its limit (b) is recorded as written. In the 
 selection hold no `cargo test -p rcfd-cli --release --test ui_cli_adr0730`, and the head's `built` holds it. The source of
 the limit is the F-1163 acceptance, kind code verification. By the registered decision rule the item is partial if R1 as
 registered misses, whatever R1(b') gives: a check met only after an amendment does not count towards done.
+
+## Addendum 1: results (2026-12-16)
+
+Written after the runs; nothing above is changed. Written by Claude Opus 5.5 (`claude-opus-5-5`). Commits: 9dfec8b3b (this
+registration, alone), e84d3dc7b (the code C: `scripts/push_main.py` and `scripts/test_push_main_src_docs.py`), 53281bf1d
+(the committed mutation M1), b5104c02d (amendment 1), then this addendum with the proposal. Each check was run once, in
+the registered order, with the scratch `TMP`, `TEMP`, `CARGO_TARGET_DIR` and `CARGO_BUILD_JOBS=2` (free commit memory 43 GB
+before the build). Scratch scripts and logs in S: `r1_u1.py`, `r1_u1.log`, `mutate.py`, `mutate.log`, `nc1/dry.log`,
+`nc1/base.py`, `nc1/base.log`, `nc1/run.py`, `nc1/run.log`.
+
+### Checks
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| T1 | `test_s1` passes | passed (one run of the new file at 53281bf1d: 7 tests, OK) | yes |
+| T2 | `test_s2` passes | passed | yes |
+| T3 | `test_p1`, `test_p2` pass | passed | yes |
+| T4 | `test_n1` passes | passed | yes |
+| T5 | `test_f1`, `test_f2` pass | passed | yes |
+| R1 | (a) and (b) as registered | (a) held: `built_crates` `["rcfd-api"]`, 440 commands equal to the 440 wanted, the head runs 508 commands and every one of the base's 68; (b) missed: the base runs `cargo test -p rcfd-cli --release --test docs_site` (amendment 1) | **no** |
+| R1(b') | base without `ui_cli_adr0730`, head's `built` with it (amendment 1) | base without it; head's `built` holds it | yes (after an amendment) |
+| U1 | 40 of 40 | 40 of 40 (28 with no named page, plans equal in every key; 12 naming a page, 11 by `rcfd-api` and 1 by `rcfd-post`, always groups equal and 427 to 497 commands more) | yes |
+| N1 | listed, base without it, refused at it | dry run: `built-in pages: 454 integration-test binaries of rcfd-api and of the crates that depend on them (rcfd-cli,rcfd-mcp,rcfd-workspace)`, `ui_cli_adr0730` among them; base plan without it; `do_run` exit 1, `push_main: FAILED (exit 101): cargo test -p rcfd-cli --release --test ui_cli_adr0730 (in each of 3 runs: ui_cli_adr0730::help_glossary_and_errors_print_json)`, ledger unchanged, HEAD the merge 9df23c96e; 375 commands answered 0 unrun, as registered | yes |
+| L1 | both pass, unedited | `test_push_main.py` 91 tests OK; `test_push_main_docs.py` 11 tests OK | yes |
+| L2 | seven patches apply | `git apply --check` exit 0 for each of the seven | yes |
+
+L3, the rest of L4 and P run on this addendum's commit; their output is in the report to the lead.
+
+### Mutations
+
+Each run once on a fresh `git archive` copy of e84d3dc7b's `scripts/` (`mutate.py`, the replaced text found once):
+
+| Id | Caught by |
+|---|---|
+| M1 (committed) | `test_p1` (with `test_p2`, `test_s1`, `test_f1`, `test_f2`) |
+| M2 | `test_s1` (with `test_p1`, `test_p2`, `test_f1`, `test_f2`) |
+| M3 | `test_s2` (with `test_n1`) |
+| M4 | `test_s2` (with `test_n1`) |
+| M5 | `test_f1` (with `test_f2`) |
+| M6 | `test_p1` |
+| M7 | `test_n1` |
+
+Deviations: amendment 1. Not run: a full `--run` of N1 (stubbed as registered); `npm test`, `cargo fmt`, `clippy` and
+`baseline_hashes` (no crate, Studio file or solver file touched). No golden, `baseline_hashes.rs`, existing test, ledger
+or `docs/roadmap.json` changed.
+
+Actual size: partial; 1; 2; 1; 150000 (amendment 1 counted as a further registration; heavy runs: N1's build, `docs_site`).
+
+Decision by the registered rule: **partial**: R1 missed as registered (limit (b) counted `docs_site`); T1 to T5, U1, N1,
+L1 and L2 met, R1(b') met after amendment 1, M1 to M7 caught.
+
+### Open questions for the maintainer
+
+Question 1 stands. U1 measures it: 12 of the last 40 merges changed a page named in a `src/` literal and would each have
+run 427 to 497 more binaries, never cut; only `ui.rs` builds a page in. Recommendation (b), as the follow-up below.
+
+### For the lead: roadmap entries
+
+> Status: partial.
+
+> Note: ADR 1101, 2026-12-16, partial: push_main now runs, never cut and never twice, the integration tests of every crate whose src/ names a changed docs page in a literal, and of its dependents (the plan's built group, after the always group); 7 new and 102 existing script tests pass, 40 of 40 recent merges plan as before or as a superset, the negative control (glossary cut to 19 rows) planned and refused at rcfd-cli's ui_cli_adr0730, 7 of 7 mutations caught; R1 missed as registered (its limit counted docs_site) and was corrected by amendment 1.
+
+> Gap: Missing: R1 met as registered (its limit (b) counted docs_site, an rcfd-cli binary every docs merge runs; the corrected R1(b') of amendment 1 was met). Open: which naming counts. Any page named in a src/ literal runs the naming crate's whole integration suite and its dependents', never cut: 12 of the last 40 merges would have run about 440 more binaries each (ADR 1101 Q1).
+
+> Follow-up: push_main's built group only for a docs page built in by include_str! or include_bytes!. Deps: F-1163. Acceptance: Every limit not stated here is registered in the ADR before the run. The built group of push_main (ADR 1101) is formed only for a changed docs page that a source under a crate's src/ builds in by include_str! or include_bytes!; a page only quoted in a src/ literal adds no command; the plan of the merge c79385d6d still holds rcfd-cli's ui_cli_adr0730; of the 40 merges of ADR 1101's U1, those that change neither docs/glossary.md nor docs/case-schema.md plan exactly as at the base.
+
+The same entries are `docs/roadmap/proposals/1101-F-1163.json`.
