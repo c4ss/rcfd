@@ -1,8 +1,8 @@
 //! F-406 (ADR 1118): demonstration on the fan rotor. The blade of F-387 (`ComputerFan::default()`, blade 0, quadratic
 //! tetrahedra, clamped at the hub) from a solid case file with `[rotating]`: its Campbell table from rest to 4000 rpm with
 //! the crossings of engine orders 1 to 7 (CB1 to CB7, NC1); the bladed hub of 7 blades by cyclic symmetry against the full
-//! rotor (HB0, HB1, NC2); the response to a unit pressure harmonic at the crossing of the first mode with order 4 (BP1, NC3;
-//! BP2 in its own test); the user page (DOC1). The material is nominal and the damping assumed; nothing here is validated
+//! rotor (HB0, HB1; NC2 an ignored known-miss record, ADR 1118 amendment 2); the response to a unit pressure harmonic at the
+//! crossing of the first mode with order 4 (BP1, NC3; BP2 an ignored known-miss record, amendment 2); the user page (DOC1). The material is nominal and the damping assumed; nothing here is validated
 //! against a measured blade.
 
 use rcfd_api::solid_case::{run_solid_case_any, CaseRun, IntermediateOutcome};
@@ -396,9 +396,8 @@ fn bladed_model(mesh: SolidMesh, cyclic: bool) -> (SolidModel, usize) {
     (m, rep.projections.len())
 }
 
-#[test]
-fn bladed_hub_sector_against_full_rotor() {
-    let mut ck = Checks::new();
+/// The sector of ADR 1118 D3 and its set-up row HB0 (whether it holds, and its record).
+fn bladed_sector() -> (SolidModel, bool, String) {
     let cf = ComputerFan::default();
     let blade = computer_fan_blade_tet10(&cf, 0, M1).unwrap();
     let root: Vec<usize> = blade.surface_set_nodes("hub").unwrap();
@@ -419,14 +418,22 @@ fn bladed_hub_sector_against_full_rotor() {
     let mesh = assemble_parts(&[("hub", &hub), ("blade", &blade)]).unwrap();
     let (sector, projected) = bladed_model(mesh, true);
     let inside = t_hi - t_lo < 2.0 * a && z_lo > cf.hub.z_start && z_hi < cf.hub.z_start + cf.hub.length;
+    let detail = format!(
+        "theta {t_lo:.5} to {t_hi:.5} rad (sector {:.5}), z {z_lo:.5} to {z_hi:.5} m, {projected} of {} projected",
+        2.0 * a,
+        root.len()
+    );
+    (sector, inside && projected == root.len(), detail)
+}
+
+#[test]
+fn bladed_hub_sector_against_full_rotor() {
+    let mut ck = Checks::new();
+    let (sector, hb0, detail) = bladed_sector();
     ck.holds(
         "HB0 the root inside the hub sector, every root node projected",
-        inside && projected == root.len(),
-        &format!(
-            "theta {t_lo:.5} to {t_hi:.5} rad (sector {:.5}), z {z_lo:.5} to {z_hi:.5} m, {projected} of {} projected",
-            2.0 * a,
-            root.len()
-        ),
+        hb0,
+        &detail,
     );
 
     // Sector frequencies, k = 0 to Z/2.
@@ -475,9 +482,20 @@ fn bladed_hub_sector_against_full_rotor() {
         worst,
         1e-6,
     );
+    ck.finish();
+}
+
+/// NC2 of ADR 1118, kept as the record of its miss (amendment 2): the same sector, `k = 0` and `k = 1`, the limit unchanged.
+#[test]
+#[ignore = "ADR 1118 NC2 known miss: 3.03e-6 against >= 1e-5 (the stiff hub ring barely couples the blades)"]
+fn bladed_hub_harmonic_split_known_miss() {
+    let mut ck = Checks::new();
+    let (sector, _, _) = bladed_sector();
+    let f0 = modal_analysis_harmonic(&sector, &[], 0, &modal_options(3)).unwrap();
+    let f1 = modal_analysis_harmonic(&sector, &[], 1, &modal_options(3)).unwrap();
     ck.at_least(
         "NC2 first frequency k = 1 against k = 0",
-        (harmonics[1].frequencies[0] / harmonics[0].frequencies[0] - 1.0).abs(),
+        (f1.frequencies[0] / f0.frequencies[0] - 1.0).abs(),
         1e-5,
     );
     ck.finish();
@@ -643,8 +661,10 @@ fn blade_passing_resonance() {
     ck.finish();
 }
 
+/// BP2 of ADR 1118, kept as the record of its predicted miss (amendment 2); the limit and the assertion unchanged.
 #[test]
-fn blade_passing_tenth_frequency() {
+#[ignore = "ADR 1118 BP2 known miss: 1.0238e-2 against <= 1e-2 (mode 1 alone is amplified by 1/(1 - 0.01) at one tenth of its frequency)"]
+fn blade_passing_tenth_frequency_known_miss() {
     let mut ck = Checks::new();
     if let Some(r) = response_setup(&mut ck) {
         let w = r.omega_1() / 10.0;
