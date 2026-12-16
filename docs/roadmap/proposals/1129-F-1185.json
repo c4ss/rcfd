@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1129",
+  "item": "F-1185",
+  "base": "7707638786ea582d0742472f5af4a5813b21ba44",
+  "status": "partial",
+  "note": "ADR 1129, 2026-12-16, partial: Ic0 and Ilu0 set-up and sweeps level-scheduled where at least half the rows lie in levels of 2048 rows or more (L3: 298 levels, 91 %), bit-identical at 1, 4 and 16 threads; L1 and L2 (799 and 895 levels of about 200 rows) keep the serial code, and one of five mutations was not caught.",
+  "gap": "The item's ratio (L1 to L3 at 16 threads at most 0.5 of 1 thread) is not shown: the timing of ADR 1129 waits for the lead, and the other four parts are separate. The 2D cases L1 and L2 get nothing from the preconditioner part: their levels are too thin to pay, so an opt-in reordering or self-scheduled sweep would be needed (ADR 1129 question 1).",
+  "follow_ups": []
+}

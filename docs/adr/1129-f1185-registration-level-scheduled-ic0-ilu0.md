@@ -207,3 +207,47 @@ every `Ic0::new` and `Ilu0::new` (serial, linear in the faces); caching it per a
    waits (Li section 4.2), which keeps the bits but waits on single rows across threads, at a cost not measured here.
    Recommendation: (a) now, and (b) as an opt-in follow-up only if the profile of f1185-scaling-profile shows the
    preconditioner as the largest serial share of L1 and L2 after the other parts.
+
+## Addendum 1: results (2026-12-16)
+
+Commits after the registration (a1740669c): 44f2ab36b (the code of `precond.rs`, the test file, the kernel bench),
+d598501ad (the committed mutation MU1), and this addendum with the proposal file. The code was compiled and checked
+before its first test run; the registered tests were run once.
+
+### Measured
+
+| Id | Measured | Limit | Met |
+|----|----------|-------|-----|
+| K1 | not run: R-time waits for the lead's word (READY FOR TIMING) | each at most 0.5 | not run |
+| K2 | not run: as K1 | at most 0.5 | not run |
+| K3 | not run: as K1 | at most 1.10 | not run |
+| K4 | R0 (base, 770763878) and R1 (head, 44f2ab36b code): L1 `55395195cb5a7303`, L2 `007cc333ed9869d3`, L3 `7d5336325385940c` at 1, 4 and 16 threads in both, equal to ADR 1096's; 0 of 9 differ | 0 differing of 9 | yes |
+| K5 | R0 and R1: C1 to C11 at 1, 4 and 16 threads, 0 of 33 differ (C2 `4b2a0072b51edd75`, as ADR 1099 records) | 0 differing of 33 | yes |
+| K6 | `baseline_hashes` at `RAYON_NUM_THREADS` 1, 4 and 16: `ok. 3 passed; 0 failed; 1 ignored` each; the gate's run: see the next addendum | pass, 4 of 4 | 3 of 4 so far, the fourth in R-gate |
+| K7 | `precond_levels_adr1129`: 4 passed. T1: 0 differing entries on M1 to M4 at 1, 4 and 16 threads (two applications each); T2: 0 on M1, M2, M5; T3: at 16 threads `[Some(15), Some(15), Some(15), None, None, None]`, at 1 thread `[None, None]`; N1: 7 entries differ | all pass, 0 differing bits | yes |
+| K8 | see the next addendum | met | pending |
+
+Also run (rule 7): `cargo test -p rcfd-linalg --release --lib`: 23 passed, 1 ignored (as at the base).
+`cargo fmt -p rcfd-linalg --check` and `cargo clippy -p rcfd-linalg --all-targets -- -D warnings`: clean.
+
+Not checks, recorded: the solid cases S1 to S5 of the same `speed_bench` runs give other digests at the head than at the
+base, at every thread count, and S6 the same. Cause, shown on S1: the report file the case writes holds the absolute
+output folder (`.../s1b/s1/...` against `.../s1h/s1/...`), which differed between the two runs; its `.vtu` result is equal
+byte for byte. The solid path uses `IncompleteCholesky` and `BlockJacobi`, which this work does not change. The kernel
+bench's digests (untimed): `k1` `5762a172646a902f`, `k3` `83b99e91b57a6cd1`, equal at 1 and 16 threads.
+
+### Mutations
+
+| Id | Caught by | Result |
+|----|-----------|--------|
+| MU1 (committed) | T1 | caught: 0 passed, 1 failed (bits differ) |
+| MU2 | T1 | caught: the test panics (an index out of range in the backward sweep) |
+| MU3 | T1 | **not caught**: 1 passed. Diagnosis: M4 (40^3) has no level of 2048 rows, so D3 refuses the schedule before D1's check matters; no matrix of the test has wide levels and a face order that breaks D1. |
+| MU4 | T3 | caught |
+| MU5 | T2 | caught |
+
+### Decision so far
+
+The defaults are bit-identical (K4 to K6 met so far). MU3 was not caught, so by the registered rule this part is
+**partial** whatever R-gate and R-time give; a test that would catch MU3 (wide levels with a broken face order) needs an
+amendment registered before it is run.
