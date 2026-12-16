@@ -115,7 +115,8 @@ pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
             format!("the radii must satisfy 0 < r_in < hole_radius < r_out (got r_in = {r_in}, hole_radius = {h}, r_out = {r_out})"),
         ));
     }
-    if !(get_f(case, "mesh.overset.grading") > 0.0) {
+    let g = get_f(case, "mesh.overset.grading");
+    if g.is_nan() || g <= 0.0 {
         out.push(at("mesh.overset.grading", "the grading must be positive"));
     }
     for k in ["centre", "velocity"] {
