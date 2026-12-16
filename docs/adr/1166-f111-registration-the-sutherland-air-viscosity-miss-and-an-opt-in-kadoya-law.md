@@ -161,3 +161,30 @@ question for the maintainer (below); temperatures outside 300-500 K as an assert
    change to Eq. (3) (a change of default output in every test that uses the default law, here only `fluids.rs`'s own tests,
    which this agent may not edit); (c) the clause is restated. Recommendation: (a). Not taken: it bears on the item's
    scope (rule 6).
+
+## Amendment 1 (2026-12-16): the cells of rows V1, T1 and G1, as the process report reads them
+
+Written after the code and the local runs of the new test file, before the registered run (G1). It changes no check,
+limit, source, case, mutation or decision rule; it restates three rows of the table of checks because
+`python scripts/process_report.py --check` reads them wrongly: the escaped bars of `\|rel\|` and `\|diff\|` in the limits
+of V1 and T1 split their cells, so the script reads the estimate as the kind, and G1's kind "all" is not one of the four.
+The rows as they were meant, with `abs` for the bars:
+
+| Id | Limit | Estimate | Margin |
+| --- | --- | --- | --- |
+| V1 | abs(rel) <= 1 % at each of 300, 400, 500 K | 0.372 % max | 2.7 |
+| T1 | abs(diff) <= 0.0051 uPa s at each of the 16 values | 0.0049 max | 1.04 |
+| G1 | the rule of "Local runs and the registered run" | met | - |
+
+| Id | Kind |
+| --- | --- |
+| V1 | validation (against a published table of measured air; the table is itself a correlation of measurements) |
+| T1 | code verification |
+| N1 | validation (negative control) |
+| D1 | unchanged default output |
+| G1 | unchanged default output (the gate's failed set against the base run) |
+
+The script reads the first table of checks of the file, so these rows still fail it until the lead lists them in
+`docs/process/exceptions/registration-kind.txt` (the lead's file, as for ADR 0983's amendment 1): the three lines
+`1166-f111-registration-the-sutherland-air-viscosity-miss-and-an-opt-in-kadoya-law.md: V1`, `...: T1` and `...: G1`
+with the full file name.

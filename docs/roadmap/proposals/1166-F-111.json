@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1166",
+  "item": "F-111",
+  "base": "4e585de40eaba3e31b20f25f1bf06b3cb3b26c82",
+  "status": "partial",
+  "note": "ADR 1166, 2026-12-16, partial: the Sutherland air-viscosity miss is the law's own (it lies -1.06 % and -1.59 % below Kadoya, Matsunaga and Nagashima 1985 Eq. (3) at 400 and 500 K, which agrees with the Huber table within 0.4 %); the opt-in rcfd_core::fluids::air_viscosity_kadoya (Eq. (3), JPCRD 14, 947) meets 1 % of Huber at 300, 400, 500 K (+0.37, -0.02, +0.13 %) and reproduces Table 8 within 0.0049 uPa s; the default Sutherland law and its known-miss record are unchanged.",
+  "gap": "Missing after ADR 1166: the maintainer's word on whether the opt-in Kadoya law meets the air-viscosity clause while the default Sutherland law misses it (ADR 1166 question 1); IF97 regions 3 and 5, backward equations and critical enhancements; case-schema keys for the library (including the Kadoya law); verification of the mixture-rule formulas, the Wilke weight and the PR/RK constants against their papers."
+}
