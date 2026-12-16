@@ -249,3 +249,22 @@ component. The case-schema page gets a section (prose only).
   `apps/studio-web/capabilities/inventory.json` (and its counts); the brief leaves that edit to the maintainer's word at
   the merge. (a) re-record it at the merge (`npm run capabilities`), as an additive edit; (b) leave the Studio's
   `npm test` red until a Studio item takes the keys. Recommendation (a).
+
+## Amendment 1 (2026-12-16, written after the registered run of E1 and before the corrected run)
+
+**What came out.** The one run of `e1_refusals` (release, scratch target, 2026-12-16) panicked at its first variant,
+`time_scheme = "bdf2"`, inside the test's helper `case()` (line 88), before `Simulation::new` was called:
+`Case::parse_toml` itself returned `Err([Diagnostic { path: "solver.time_scheme", line: Some(49), message:
+"solver.time_scheme = \"bdf2\" is not available with [mesh.overset] ... ADR 1163 ..." }])`. The refusal is the one D5
+asks for, at the registered path, with its line; it comes one step earlier than the test expected, because
+`Case::parse_toml` runs `dynmesh::check`, which runs this work's static `overset_check`. The other six variants and E2
+were not reached. E1 and E2 are recorded as **missed in their registered run** (a defective set-up, rule 2); the
+decision rule's "with no amendment" then makes this registration **partial** whatever the corrected run gives.
+
+**Correction (set-up only, limits unchanged).** `e1_refusals` stays in the file as an ignored record, its body
+unchanged, with the reason `"ADR 1163 amendment 1: defective set-up record, refused at Case::parse_toml"`. A new test
+`e1_refusals_amended` in the same file runs the same seven variants and counts a variant as refused when either
+`Case::parse_toml` or, if that succeeds, `Simulation::new` returns `Err` with a diagnostic at the same registered path;
+it prints for each variant which step refused it. E2 as registered, in the same test. Limits of E1 and E2 as in the
+table: seven of seven at their paths, `supports_restart()` false. The corrected test is run once. The gate rule's E1 is
+`e1_refusals_amended`; the ignored record is not counted as an added test that must be ok.
