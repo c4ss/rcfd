@@ -320,3 +320,47 @@ patch (M1) is made again against the new file, and must make the running test fa
 `CARGO_BUILD_JOBS=2`: the running test without the patch (expected to pass, since its rows were met in the registered
 run), and with the patch applied on a copy in S (expected to fail). The ignored record is not run again. No further gate
 run is made: the split changes only this work's own new test file.
+
+## Addendum 2 (2026-12-16): the registered run, the known-miss split and the decision
+
+**The registered run** was gate run 49815654326 on ffa0f12e1, windows-latest, **8 shards** (amendment 1; the lead's
+later withdrawal of the 8 shards came after the dispatch, and the run was not made again). Shards 2, 5, 6 and 7 failed. Its
+failed tests: `b_m_the_record_of_main`, `view::pictures::tests::u2_f1006_a_mesh_picture_is_drawn`,
+`z3c_solid_files_accepted_and_no_violation` (all three failed in the base run 49646095945),
+`v1_to_v8_p1_to_p8_lag_frequencies_against_banerjee_kennedy_table_1` (this work's: V6 5.5358e-4, MISSED; the 15 other rows
+bit for bit as in addendum 1) and `rcfd-project/write_new_f998::n3_negative_control_a_shared_plain_write_is_read_partially`
+(not failed in the base; it failed in both of its runs, and the gate's attribution names merges already on main, ADRs 0832
+to 0835, not this work, whose diff holds no file of `rcfd-project` or of a crate it depends on). The datapack tests
+(`manifest_is_valid_and_covers_the_roadmap_datasets`, `in_repo_tables_match_their_recorded_checksums`), `baseline_hashes`
+and `docs_site` passed. G: **missed** (this work's test failed, by V6). The branch `gate/f971-published-rotating-blade` was
+deleted from origin after the run was read.
+
+**After the run, by amendment 3** (the maintainer's word of 2026-12-16, sent by the lead): V6 is the ignored record
+`v6_mode_2_at_nu_2_against_table_1_known_miss` (limit 5e-4 and assertion unchanged, measured 5.54e-4), and the running test
+is `v1_to_v5_v7_v8_p1_to_p8_lag_frequencies_against_banerjee_kennedy_table_1`. Runs, each once, with `CARGO_BUILD_JOBS=2`:
+without the patch, `test result: ok. 1 passed; 0 failed; 1 ignored` (exit 0); with the committed patch (M1, made again
+against the split file) on a copy in S, V2, V3, V4, V7 and V8 MISSED, `FAILED. 0 passed; 1 failed; 1 ignored` (exit 101).
+`cargo clippy -p rcfd-fem --all-targets -- -D warnings`: exit 0; `rustfmt --check` of the file: exit 0. No further gate
+run is made: the split changes only this work's own new test file.
+
+**F1** stays not run: the command was denied to the agent by the session's permission system, and it is reported to the
+maintainer as it is.
+
+**Open question 1** was answered on the maintainer's word of 2026-12-16, sent by the lead: option (b), the uniform-beam
+benchmark is accepted as the published reference of F-971, and a measured rotating blade is a follow-up (the lead records
+the answer on main).
+
+Size (actual): partial; 1; 1; 1; 95000.
+
+**Decision by the registered rule: partial**: V6 missed (an ignored known-miss record), F1 not run, G missed by V6.
+
+### For the lead: roadmap entries (they replace those of addendum 1)
+
+> Status: partial
+
+> Note entry: ADR 1119, 2026-12-16, partial: Banerjee and Kennedy (2014, J. Sound Vib. 333, Table 1), the in-plane frequencies of a rotating cantilever without Coriolis, read and recorded (fragment, CSV with checksum and licence record, fetch script) and accepted as the published reference; the solid solver (Hex20, three slendernesses extrapolated to the beam limit) meets 7 of 8 comparisons at rest and at speed within half a unit of the printed digit and all 8 premise checks; mode 2 at nu = 2 missed (5.5e-4 against 5e-4), kept as an ignored known-miss record; the fetch script was not run (denied).
+
+> Gap: Missing: mode 2 at nu = 2 of Table 1 within 5e-4 (5.5e-4, an ignored known-miss record; the extrapolation in slenderness leaves about 2e-4 that grows with the element aspect ratio); the registered run of the fetch script (denied to the agent).
+
+The two follow-ups of addendum 1 stand as written there. The same entries are in `docs/roadmap/proposals/1119-F-971.json`,
+checked with `python scripts/roadmap_proposals.py check --start 1192` (F-1192, F-1193).
