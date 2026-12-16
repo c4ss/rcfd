@@ -43,7 +43,8 @@ fn sh(cmd: &mut Command) -> String {
 }
 
 /// The `F857` lines of the appended probe, built and run in an archive of `sha`, each prefixed with the short commit.
-fn run_at(root: &Path, work: &Path, sha: &str, extra: &str) -> Vec<String> {
+/// `anywhere`: read an `F857 ` line wherever it starts in an output line (ADR 1105 amendment 1), not only at its start.
+fn run_at(root: &Path, work: &Path, sha: &str, extra: &str, anywhere: bool) -> Vec<String> {
     let dir = work.join(&sha[..9]);
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
@@ -76,13 +77,27 @@ fn run_at(root: &Path, work: &Path, sha: &str, extra: &str) -> Vec<String> {
         ])
         .args(["--", "--nocapture", "--test-threads=1"]));
     out.lines()
-        .filter_map(|l| l.strip_prefix("F857 "))
+        .filter_map(|l| match anywhere {
+            true => l.find("F857 ").map(|i| &l[i + 5..]),
+            false => l.strip_prefix("F857 "),
+        })
         .map(|l| format!("{} {l}", &sha[..9]))
         .collect()
 }
 
 #[test]
+#[ignore = "ADR 1105 W1 record: missed, the B3 line follows libtest's `test ... ` on one line; see amendment 1"]
 fn f857_w49r_rule_of_adr_0137() {
+    probe(false);
+}
+
+/// ADR 1105 amendment 1 (W1', L1').
+#[test]
+fn f857_w49r_rule_of_adr_0137_amended() {
+    probe(true);
+}
+
+fn probe(anywhere: bool) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let work = std::env::var_os("F857_PROBE_DIR")
         .map(PathBuf::from)
@@ -102,8 +117,8 @@ fn f857_w49r_rule_of_adr_0137() {
         );
     }
     let n_env = lines.len();
-    lines.extend(run_at(&root, &work, REFERENCE, ""));
-    lines.extend(run_at(&root, &work, MAIN, PROBE_CAPPED));
+    lines.extend(run_at(&root, &work, REFERENCE, "", anywhere));
+    lines.extend(run_at(&root, &work, MAIN, PROBE_CAPPED, anywhere));
     let report = lines.join("\n");
     println!("{report}");
     let gate_out = root.join("gate-out");
