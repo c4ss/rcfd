@@ -235,3 +235,80 @@ the process CPU clock, as stated above.
 > Status of F-1131: done.
 
 > ADR 1098, 2026-12-16, done: the AMG hierarchy of the pressure solve is kept while the next matrix and settings are equal bit for bit (the PISO correctors of one outer iteration), so C8's digest is unchanged (all ten runs 997d603034d453ae, 22 of 22 digests of C1 to C11 equal) and its 1-thread CPU time is 0.958 of ADR 0943's head (limit 0.97, met by one 15.6 ms tick); four cache tests, a pressure-solve test and three mutations caught.
+
+## Amendment 1 (2026-12-16): the committed mutation of the dam-break AMG test re-made on the cached path
+
+Written by Claude Opus 5.5 (`claude-opus-5-5`), a background agent of the lead, after the merge of `origin/main` into
+this branch (3d250abce) and before the new patch is committed or run. Nothing above is changed.
+
+**The maintainer's word.** To the lead's question "May I have the comments at lines 11, 43 and 381 of
+`apps/studio-web/tests/e2e/quiet-f995.spec.ts` edited, and the three `show_view` mutation patches plus
+`crates/rcfd-fv/tests/vof_dambreak_amg.mutation.patch` re-made against the changed code with the same mutation?" the
+maintainer said, 2026-12-16: "take your reccomendations" (the lead's recommendation was yes). This amendment covers the
+dam-break patch only.
+
+**What was found.** The lead's push script refused the merge because the existing patch
+`crates/rcfd-fv/tests/vof_dambreak_amg.mutation.patch` (MA1 of ADR 0749, F-854, committed 69ce91146 on 2026-11-20)
+passed with the mutation applied. Measured at 3d250abce: `git apply --check` of the patch succeeds; on a `git archive`
+copy with the patch applied, `cargo test --release -p rcfd-fv --test vof_dambreak_amg` passes (1 passed; "wall 7.9 s
+(CG 13.6 s)", every other printed field as without the mutation: mean iterations 12.4 against 157.9, front difference
+0.00 dx).
+
+What the old patch did, line by line: in `FvMatrix::solve_amg_with` (`crates/rcfd-fv/src/fvmatrix.rs`), before
+`Amg::new` and the AMG-preconditioned `cg`, a loop of two passes, each copying the start vector (`x.to_vec()`) and
+running the plain solve `self.solve` (CG with IC0 for the symmetric pressure matrix) on the copy, which is then dropped.
+The solution and the iteration counts are unchanged; only the time grows, by two plain-CG solves per corrector. The test
+caught it at one assertion, the timing bound `assert!(am.secs <= cg.secs, "A4 wall time")` of
+`a4_dam_break_with_amg` (ADR 0749: AMG 40.6 s against CG 18.6 s), and at no other.
+
+Why it is no longer caught: the dam-break's pressure solve (`VofSolver::step`, `crates/rcfd-fv/src/vof.rs` line 1850,
+`solve_pressure_parts_src`, then `solve_pressure_parts_src_k` and `solve_pressure_inner` in `pressure.rs`) takes, since
+cb9a21f58, the arm `None if ctl.amg => with_amg(..)` at `pressure.rs` line 500 (no extra coefficients on this mesh,
+CPU device). That arm does the operations of `solve_amg_with` with the hierarchy from the cache; `solve_amg_with` is no
+longer called on this path, so the mutated function is not run by the test.
+
+**The re-made patch, the same mutation.** The same two discarded plain solves, at the place the tested path now passes:
+inside the closure of that arm, before its `cg`. `p` is the start vector there, `pm.solve` the same plain solve and
+`ctl.solver` the same `SolveControl` the old patch's `self.solve(.., ctl)` received. The one difference is the order
+against the hierarchy's build (the old patch solved before `Amg::new`, the new one after `with_amg` has the
+hierarchy); the discarded solves touch neither the hierarchy, the cache nor `p`, so the added work and its effect are the
+same. The `# expect-fail:` line is unchanged. The test that must fail is the same, at the same assertion.
+
+Old (69ce91146):
+
+```
+# expect-fail: cargo test --release -p rcfd-fv --test vof_dambreak_amg
+--- a/crates/rcfd-fv/src/fvmatrix.rs
++++ b/crates/rcfd-fv/src/fvmatrix.rs
+     pub fn solve_amg_with(&self, x: &mut [f64], ctl: &SolveControl, settings: AmgSettings) -> SolveStats {
++        for _ in 0..2 {
++            let mut discarded = x.to_vec();
++            self.solve(&mut discarded, ctl);
++        }
+         let amg = Amg::new(&self.a.to_csr(), settings);
+         cg(&self.a, &self.b, x, &amg, ctl)
+```
+
+New:
+
+```
+# expect-fail: cargo test --release -p rcfd-fv --test vof_dambreak_amg
+--- a/crates/rcfd-fv/src/pressure.rs
++++ b/crates/rcfd-fv/src/pressure.rs
+                 None if ctl.amg => with_amg(&pm.a.to_csr(), ctl.linear.amg_settings(), |amg| {
++                    for _ in 0..2 {
++                        let mut discarded = p.to_vec();
++                        pm.solve(&mut discarded, &ctl.solver);
++                    }
+                     cg(&pm.a, &pm.b, p, amg, &ctl.solver)
+                 }),
+```
+
+| Id | Check | Limit | Source | Kind |
+|---|---|---|---|---|
+| MA1' | at the head with the new patch applied (on a `git archive` copy), `cargo test --release -p rcfd-fv --test vof_dambreak_amg` | fails, at "A4 wall time" | ADR 0749 M-A4; rule 16 | code verification |
+| MA0' | the same command at the head without the patch | passes | ADR 0749 C-A4 | code verification |
+
+Each is run once. `solve_amg_with` itself is still called (through `solve_amg`) by `potential.rs`, `varden.rs` and the
+tests `amg_default_fluid_adr0743`, `immersed_bounded_stop_f466` and `warped_kernel_f285_diag`; no other committed
+mutation patch touches it, and none is added here.
