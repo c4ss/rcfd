@@ -3,8 +3,7 @@
   "adr": "1154",
   "item": "F-1199",
   "base": "4ef80ad17f400512e1d328424e651d674cb5ec5e",
-  "status": "partial",
-  "note": "ADR 1154, 2026-12-16, partial: the optional table [mesh.sliding.pressure] on annulus_3d_cylindrical_interface asks for conservative_non_orth_flux (ADR 1122 D1) and turning_walls (moving_wall stator walls at rest, ADR 1122 D2); on ADR 0637's pair with two correctors the tree run keeps interface mass to 8.3e-17 and continuity to 3.6e-13 (2.2e-9 without the keys), equals the library run bit for bit, and a case without the table or with it at its defaults keeps its hash and its bits; gate 49886528192 clean; E1 missed as first registered (a test set-up), corrected by amendment.",
-  "gap": "Nothing of the acceptance is missing; F-1199 is partial only by its registration's rule (E1 set-up miss and two amendments, ADR 1154 Q2). The table is refused on the sector and planar pairs, and the turning wall's effect on accuracy is not measured (rigid rotation on the one-cell-deep pair is limited by the symmetry planes, ADR 0637 Q7).",
+  "status": "done",
+  "note": "ADR 1154, 2026-12-16, done (the maintainer's word; partial by the registered rule): the optional table [mesh.sliding.pressure] on annulus_3d_cylindrical_interface asks for conservative_non_orth_flux (ADR 1122 D1) and turning_walls (moving_wall stator walls at rest, ADR 1122 D2); on ADR 0637's pair with two correctors the tree run keeps interface mass to 8.3e-17 and continuity to 3.6e-13 (2.2e-9 without the keys, a margin of only 2.2 over 1e-9 for that negative control), equals the library run bit for bit, and a case without the table or at its defaults keeps its hash and bits; gate 49886528192 clean; E1 missed as first registered (a test set-up), kept as the known-miss record e_refusals_are_located_known_miss and corrected as E1c; the keys' effect on accuracy is not measured.",
   "follow_ups": []
 }
