@@ -28,6 +28,14 @@ Usage (from the workspace root):
            It matches 24 of the 26 print lines of the test sources that contain "skip" (13 files, 2026-11-18); some of those lines
            report a skipped part or a skipped input, not a skipped test, so the count is an upper bound until an item fixes the pattern.
            The child-process entry points that pass without doing anything print nothing and are not found this way.
+--only-file PATH (ADR 1134, F-1186; off by default): run only the test binaries named one per line in PATH as `crate/binary`
+           (the package name and the binary column of the TSV; `#` lines and empty lines are skipped). A name that is malformed
+           or matches no test target of `cargo metadata` is an error before the build. The build keeps `--workspace` and adds
+           target filters (--lib, --bin, --test, ...) for the selected targets; a line `gate_test: selected k of M test binaries`
+           follows the build. Implies --no-doc; no cargo selection may be given beside it. Sharding works on the selection.
+--resolve-selection --only TEXT --select-base REV --head REV [--selector PATH] (ADR 1134): no build; print the lines mode=,
+           only=, selection= for gate.yml's decide job. Neither input: the full run; only: the names of TEXT; select_base: the
+           names that PATH (default scripts/select_tests.py) prints for REV..HEAD, and any fault of it selects everything.
 Progress goes to stderr: phase markers, one `[k/N outcome seconds MB elapsed] binary::test` line per finished test and the
 heartbeat lines. Output keeps the libtest lines (`Running`, `test X ... ok`, `test result:`), so the gate's summing awk works unchanged. Afterwards
 `cargo test --doc` runs the doc-tests. Exit status 0 only if the build, every test and the doc-tests pass.
@@ -107,6 +115,104 @@ def parse_shard(text):
     if not m or not 1 <= int(m.group(1)) <= int(m.group(2)):
         raise SystemExit(f"gate_test: --shard takes K/N with 1 <= K <= N, not {text!r}")
     return int(m.group(1)), int(m.group(2))
+
+
+NAME = re.compile(r"[A-Za-z0-9_-]+/[A-Za-z0-9_]+")  # crate/binary
+REV = re.compile(r"[0-9A-Za-z._/~^-]+")
+LIB_KINDS = {"lib", "rlib", "dylib", "cdylib", "staticlib", "proc-macro"}
+
+
+def parse_names(text):
+    """`crate/binary` names split on spaces, commas and newlines, in order without repeats; a malformed one is a ValueError."""
+    names = []
+    for n in re.split(r"[\s,]+", text or ""):
+        if not n or n in names:
+            continue
+        if not NAME.fullmatch(n):
+            raise ValueError(f"not a crate/binary name: {n!r}")
+        names.append(n)
+    return names
+
+
+def read_only_file(path):
+    """The names of an --only-file: one per line, `#` lines and empty lines skipped."""
+    names = []
+    for ln in open(path, encoding="utf-8").read().splitlines():
+        ln = ln.strip()
+        if not ln or ln.startswith("#"):
+            continue
+        if not NAME.fullmatch(ln):
+            raise SystemExit(f"gate_test: --only-file {path}: not a crate/binary name: {ln!r}")
+        if ln not in names:
+            names.append(ln)
+    return names
+
+
+def workspace_test_targets(meta):
+    """The test binaries `cargo test --workspace` builds, from `cargo metadata --no-deps`: (package, stem, kind, target name,
+    package id) of every test-enabled target of a workspace member; kind is lib, bin, test, example or bench."""
+    members = set(meta.get("workspace_members") or [])
+    out = []
+    for p in meta["packages"]:
+        if members and p["id"] not in members:
+            continue
+        for t in p["targets"]:
+            if t.get("test"):
+                kind = "lib" if LIB_KINDS & set(t["kind"]) else t["kind"][0]
+                out.append((p["name"], t["name"].replace("-", "_"), kind, t["name"], p["id"]))
+    return out
+
+
+def target_filters(sel):
+    """cargo's target filters for the selected targets: --lib once, then --bin/--test/--example/--bench NAME, sorted."""
+    out = ["--lib"] if any(t[2] == "lib" for t in sel) else []
+    for kind in ("bin", "test", "example", "bench"):
+        for name in sorted({t[3] for t in sel if t[2] == kind}):
+            out += [f"--{kind}", name]
+    return out
+
+
+def resolve_selection(only, base, head, selector, timeout=600):
+    """The selection of a gate run (ADR 1134 D2) as [(key, value)] for mode, only, selection. A ValueError for both inputs
+    or a malformed one; every fault of the selector gives mode all."""
+    only, base, head = (only or "").strip(), (base or "").strip(), (head or "").strip()
+    if only and base:
+        raise ValueError("give only or select_base, not both")
+    if not only and not base:
+        return [("mode", ""), ("only", ""), ("selection", "")]
+    if only:
+        names = parse_names(only)
+        return [("mode", "list"), ("only", " ".join(names)), ("selection", f"{len(names)} names from input only")]
+    for r in (base, head):
+        if not REV.fullmatch(r):
+            raise ValueError(f"not a revision: {r!r}")
+    span = f"{base}..{head}"
+    fault = None
+    if not os.path.isfile(selector):
+        fault = f"{selector} not found"
+    else:
+        try:
+            r = subprocess.run([sys.executable, selector, "--base", base, "--head", head], stdout=subprocess.PIPE,
+                               stderr=subprocess.PIPE, timeout=timeout)
+            lines = [ln.strip() for ln in r.stdout.decode("utf-8", "replace").splitlines() if ln.strip()]
+            if r.returncode != 0:
+                err = r.stderr.decode("utf-8", "replace").strip().splitlines()
+                fault = f"exit {r.returncode}" + (f": {err[-1]}" if err else "")
+            elif lines == ["ALL"]:
+                return [("mode", "all"), ("only", ""), ("selection", f"ALL from select_tests.py over {span}")]
+            elif "ALL" in lines:
+                fault = "ALL beside names"
+            else:
+                try:
+                    names = parse_names("\n".join(lines))
+                except ValueError as e:
+                    fault = str(e)
+                else:
+                    return [("mode", "list"), ("only", " ".join(names)),
+                            ("selection", f"{len(names)} names from select_tests.py over {span}")]
+        except (OSError, subprocess.SubprocessError) as e:
+            fault = f"{type(e).__name__}: {e}"
+    return [("mode", "all"), ("only", ""), ("selection", "ALL (selector fault: " + " ".join(fault.split())[:200] + ")")]
 
 
 def limit_s(rec, factor, lo, hi):
@@ -283,8 +389,52 @@ def main():
     ap.add_argument("--no-doc", action="store_true")
     ap.add_argument("--skip-pattern")
     ap.add_argument("--shard")
+    ap.add_argument("--only-file")
+    ap.add_argument("--resolve-selection", action="store_true")
+    ap.add_argument("--only", default="")
+    ap.add_argument("--select-base", default="")
+    ap.add_argument("--head", default="HEAD")
+    ap.add_argument("--selector", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "select_tests.py"))
     ap.add_argument("select", nargs="*")
     a = ap.parse_args()
+    if a.resolve_selection:
+        try:
+            pairs = resolve_selection(a.only, a.select_base, a.head, a.selector)
+        except ValueError as e:
+            print(f"gate_test: {e}", file=sys.stderr)
+            return 2
+        print("\n".join(f"{k}={v}" for k, v in pairs))
+        return 0
+    only, filters, wanted = None, [], set()
+    if a.only_file:
+        if a.select:
+            raise SystemExit("gate_test: --only-file selects from the workspace; give no cargo selection beside it")
+        only = read_only_file(a.only_file)
+        a.no_doc = True  # doc-tests are not binaries of the list
+        meta = subprocess.run(["cargo", "metadata", "--no-deps", "--format-version", "1", "--locked"], stdout=subprocess.PIPE)
+        if meta.returncode != 0:
+            print(f"gate_test: build failed (cargo metadata exit {meta.returncode})")
+            return meta.returncode or 101
+        targets = workspace_test_targets(json.loads(meta.stdout.decode("utf-8", "replace")))
+        known = {(t[0], t[1]) for t in targets}
+        missing = [n for n in only if tuple(n.split("/")) not in known]
+        if missing:
+            raise SystemExit(f"gate_test: --only-file {a.only_file} names no test binary of the workspace: {', '.join(missing)}")
+        wanted = {tuple(n.split("/")) for n in only}
+        sel = [t for t in targets if (t[0], t[1]) in wanted]
+        pkg_name = {t[4]: t[0] for t in targets}
+        filters = target_filters(sel)
+
+        def selected_line(k):
+            line = f"gate_test: selected {k} of {len(targets)} test binaries ({len(only)} names from {a.only_file})"
+            progress(line)
+            print(line, flush=True)
+
+        if not sel:
+            selected_line(0)
+            if a.tsv:
+                open(a.tsv, "w", encoding="utf-8").write("binary\ttest\toutcome\tseconds\tpeak_mb\n")
+            return 0
     select = a.select or ["--workspace"]
     shard = parse_shard(a.shard) if a.shard else None
     first = shard is None or shard[0] == 1  # the ignored tests and the doc-tests are reported by shard 1 only
@@ -296,7 +446,7 @@ def main():
     t_build = time.time()
     progress(f"gate_test: building test binaries ({' '.join(select)}, release)")
     build = subprocess.run(
-        ["cargo", "test", *select, "--release", "--no-fail-fast", "--no-run", "--message-format=json-render-diagnostics"],
+        ["cargo", "test", *select, "--release", "--no-fail-fast", "--no-run", "--message-format=json-render-diagnostics", *filters],
         stdout=subprocess.PIPE,
     )
     bins = []
@@ -308,6 +458,13 @@ def main():
     if build.returncode != 0:
         print(f"gate_test: build failed (exit {build.returncode})")
         return build.returncode or 101
+    if only is not None:
+        key = lambda b: (pkg_name.get(b["package_id"]), os.path.basename(b["executable"]).rsplit("-", 1)[0])
+        bins = [b for b in bins if key(b) in wanted]
+        unbuilt = sorted(wanted - {key(b) for b in bins})
+        if unbuilt:
+            raise SystemExit("gate_test: the build made no executable for " + ", ".join("/".join(u) for u in unbuilt))
+        selected_line(len(bins))
 
     env = dict(os.environ)
     if bins:
