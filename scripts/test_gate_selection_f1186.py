@@ -147,6 +147,30 @@ class OnlyFile(unittest.TestCase):
             parts += self.rows(t)
         self.assertEqual(Counter(parts), Counter(rows))
 
+    def test_o6_a_target_name_with_a_dash_selects_its_binary(self):
+        """ADR 1134 amendment 2: push_main sends crate/target; a target's dash is the binary stem's underscore."""
+        global META, BUILD
+        g = "gamma 0.1.0 (path+file:///w/gamma)"
+        old = META, BUILD
+        META = {"workspace_members": [g], "packages": [{"name": "gamma", "id": g, "targets": [
+            {"name": "gamma", "kind": ["lib"], "test": True}, {"name": "gamma-cli", "kind": ["bin"], "test": True}]}]}
+        BUILD = "\n".join([artifact(g, "gamma", "gamma", "31", ["lib"], "src/lib.rs"),
+                           artifact(g, "gamma", "gamma_cli", "32", ["bin"], "src/main.rs")]).encode()
+        try:
+            got = []
+            for name in ("gamma/gamma-cli", "gamma/gamma_cli"):
+                tsv = os.path.join(self.d, "g.tsv")
+                code, calls, out = self.main("--only-file", self.names(name), "--tsv", tsv)
+                self.assertEqual(code, 0, name)
+                self.assertEqual(calls[1][-2:], ["--bin", "gamma-cli"], name)
+                self.assertEqual({r[0] for r in self.rows(tsv)}, {"gamma_cli"}, name)
+                got.append(calls)
+            self.assertEqual(got[0], got[1])
+        finally:
+            META, BUILD = old
+        r = dict(gt.resolve_selection("gamma/gamma-cli,a/b\nc/d", "", "H", "unused"))
+        self.assertEqual((r["mode"], r["only"]), ("list", "gamma/gamma-cli a/b c/d"))
+
 
 # ---------------------------------------------------------------- Resolve: --resolve-selection with stand-in selectors
 

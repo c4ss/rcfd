@@ -117,9 +117,15 @@ def parse_shard(text):
     return int(m.group(1)), int(m.group(2))
 
 
-NAME = re.compile(r"[A-Za-z0-9_-]+/[A-Za-z0-9_]+")  # crate/binary
+NAME = re.compile(r"[A-Za-z0-9_-]+/[A-Za-z0-9_-]+")  # crate/binary, or crate/target as push_main sends it (ADR 1134 amendment 2)
 REV = re.compile(r"[0-9A-Za-z._/~^-]+")
 LIB_KINDS = {"lib", "rlib", "dylib", "cdylib", "staticlib", "proc-macro"}
+
+
+def name_key(name):
+    """(package, binary stem) of a name: a target's `-` is the stem's `_` (crate/target and crate/binary select alike)."""
+    crate, binary = name.split("/")
+    return crate, binary.replace("-", "_")
 
 
 def parse_names(text):
@@ -417,10 +423,10 @@ def main():
             return meta.returncode or 101
         targets = workspace_test_targets(json.loads(meta.stdout.decode("utf-8", "replace")))
         known = {(t[0], t[1]) for t in targets}
-        missing = [n for n in only if tuple(n.split("/")) not in known]
+        missing = [n for n in only if name_key(n) not in known]
         if missing:
             raise SystemExit(f"gate_test: --only-file {a.only_file} names no test binary of the workspace: {', '.join(missing)}")
-        wanted = {tuple(n.split("/")) for n in only}
+        wanted = {name_key(n) for n in only}
         sel = [t for t in targets if (t[0], t[1]) in wanted]
         pkg_name = {t[4]: t[0] for t in targets}
         filters = target_filters(sel)
