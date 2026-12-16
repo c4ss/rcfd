@@ -304,3 +304,23 @@ rows are restated here with the bars written as `abs(...)`; their limits, tests,
 The registration itself cannot be edited, so the lint keeps naming the four rows; the lead may list them in
 `docs/process/exceptions/registration-kind.txt` as `1108-f126-registration-compressible-mixed-out-state-rothalpy-and-downstream-velocity.md: C2`
 (and `: C4`, `: R1`, `: D1`).
+
+## Addendum 2 (2026-12-16): the registered run G
+
+Run 49807321918 (`gate.yml`, `windows-latest`, 4 shards) at fef55faf3 (head of this work when it was dispatched; this
+addendum is the only later commit), branch `gate/f126-mixing-plane-compressible`, made once and deleted from origin after
+it was read. Conclusion: failure (shards 2, 3, 4 in the test step); 6860 passed, 4 failed, 1918 ignored.
+
+- Failed tests of the run: `b_m_the_record_of_main`, `view::pictures::tests::u2_f1006_a_mesh_picture_is_drawn`,
+  `z3c_solid_files_accepted_and_no_violation`. The base run 49646095945 (c7260ba40) failed the same three. **No failed
+  test outside the base's.**
+- This work's tests in the run's test log: `c1_...`, `c2_...`, `c3_...`, `c4b_...`, `c5_...`, `r1_...`, `r2_...`, `r3_...`,
+  `d1_...`, `d2_...`, `d3_...`, `e1_...` all `ok`; the record `c4_mixing_raises_the_entropy_flux_known_miss` `ignored`.
+- B2: `mixing_plane::tests::x1` to `x8` ok (the two known-miss records of ADR 0055 ignored, as before); the ADR 0059
+  tests `mixing_plane_run::mp1_to_mp4`, `mp5` (disabled section bit-identical), `mp6` to `mp9` ok; `baseline_hashes`
+  (three tests) ok. **Met.**
+
+G by its registered wording: the failed set holds no test outside the base's (met), and every test this work added is `ok`
+except the ignored C4 record (missed by that record, as amendment 1 said). The decision of addendum 1 stands:
+**partial**, because the rule asks for no amendment and C4 was corrected by amendment 1. Every other registered check, the
+defaults' bits (B1, B2) and all four mutations hold.
