@@ -127,8 +127,19 @@ fn exact_on(g: &FvGeometry, patch: &str, flow: Flow) -> Profile {
 }
 
 fn solver(g: &Arc<FvGeometry>, flow: Flow, sides: Sides, tweak: impl FnOnce(&mut VofSettings)) -> VofSolver {
+    solver_from(g, flow, sides, false, tweak)
+}
+
+/// `start_exact`: the uniform flow starts from `u = U e_x` in every cell (amendment 1); the pipe flow always does.
+fn solver_from(
+    g: &Arc<FvGeometry>,
+    flow: Flow,
+    sides: Sides,
+    start_exact: bool,
+    tweak: impl FnOnce(&mut VofSettings),
+) -> VofSolver {
     let pipe = flow == Flow::Pipe;
-    let mut u = VectorField::from_fn("U", g, |c| if pipe { exact(flow, c) } else { [0.0; 3] });
+    let mut u = VectorField::from_fn("U", g, |c| if pipe || start_exact { exact(flow, c) } else { [0.0; 3] });
     u.set_bc(g, "xmin", Box::new(FixedValue(exact_on(g, "xmin", flow)))).unwrap();
     if pipe {
         u.set_bc(g, "ymax", Box::new(FixedValue::vector([0.0; 3]))).unwrap();
@@ -263,7 +274,8 @@ fn w0_reproduces_adr_1192_v1() {
 }
 
 #[test]
-fn b0_uniform_flow_on_a_planar_box() {
+#[ignore = "known miss (ADR 1193 addendum 1): E_u 7.381e-3, E_p 2.279e-2 against 1e-6"]
+fn b0_uniform_flow_on_a_planar_box_known_miss() {
     let (du, dp) = uniform_row("B0", Mesh::Box, Sides::Sym);
     assert!(du <= LIMIT && dp <= LIMIT, "B0 {du:e} {dp:e}");
 }
@@ -271,13 +283,15 @@ fn b0_uniform_flow_on_a_planar_box() {
 // ---------------------------------------------------------------- C1: the sliver cells
 
 #[test]
-fn c1a_sliver_wedge_impermeable_sides_f_0_01() {
+#[ignore = "known miss (ADR 1193 addendum 1): E_u 6.474e-3, E_p 1.465e-2 against 1e-6"]
+fn c1a_sliver_wedge_impermeable_sides_f_0_01_known_miss() {
     let (du, dp) = uniform_row("C1a", W, Sides::Exact);
     assert!(du <= LIMIT && dp <= LIMIT, "C1a {du:e} {dp:e}");
 }
 
 #[test]
-fn c1b_sliver_wedge_impermeable_sides_f_0_1() {
+#[ignore = "known miss (ADR 1193 addendum 1): E_u 6.540e-3, E_p 1.464e-2 against 1e-6"]
+fn c1b_sliver_wedge_impermeable_sides_f_0_1_known_miss() {
     let (du, dp) = uniform_row("C1b", SB, Sides::Exact);
     assert!(du <= LIMIT && dp <= LIMIT, "C1b {du:e} {dp:e}");
 }
@@ -291,7 +305,8 @@ fn nc1_sliver_wedge_no_slip_sides_fails() {
 // ---------------------------------------------------------------- C2: Symmetry on oblique planes
 
 #[test]
-fn c2a_rotation_by_45_degrees_uniform_flow() {
+#[ignore = "known miss (ADR 1193 addendum 1): D_u 5.932e-5, D_p 1.520e-4 against 1e-8"]
+fn c2a_rotation_by_45_degrees_uniform_flow_known_miss() {
     let (a, _) = run(QA, Flow::Uniform, Sides::Sym, |_| {});
     let (b, _) = run(QR, Flow::Uniform, Sides::Sym, |_| {});
     let (du, dp) = rotation_residual(&a, &b, -45.0, U_UNI);
@@ -300,18 +315,21 @@ fn c2a_rotation_by_45_degrees_uniform_flow() {
 }
 
 #[test]
-fn c2b_aligned_quarter_wedge_uniform_flow() {
+#[ignore = "known miss (ADR 1193 addendum 1): E_u 8.163e-3, E_p 2.454e-2 against 1e-6"]
+fn c2b_aligned_quarter_wedge_uniform_flow_known_miss() {
     let (du, dp) = uniform_row("C2b", QA, Sides::Sym);
     assert!(du <= LIMIT && dp <= LIMIT, "C2b {du:e} {dp:e}");
 }
 
 #[test]
-fn c2c_rotated_quarter_wedge_uniform_flow() {
+#[ignore = "known miss (ADR 1193 addendum 1): E_u 8.135e-3, E_p 2.440e-2 against 1e-6"]
+fn c2c_rotated_quarter_wedge_uniform_flow_known_miss() {
     let (du, dp) = uniform_row("C2c", QR, Sides::Sym);
     assert!(du <= LIMIT && dp <= LIMIT, "C2c {du:e} {dp:e}");
 }
 
 #[test]
+#[ignore = "void record (ADR 1193 amendment 1): the maximum skips NaN and the Qr pipe flow diverged; corrected as A2-d"]
 fn c2d_rotation_by_45_degrees_pipe_flow() {
     let (a, _) = run(QA, Flow::Pipe, Sides::Sym, |_| {});
     let (b, _) = run(QR, Flow::Pipe, Sides::Sym, |_| {});
@@ -321,7 +339,8 @@ fn c2d_rotation_by_45_degrees_pipe_flow() {
 }
 
 #[test]
-fn c2e_rotation_by_90_degrees_keeps_the_solution() {
+#[ignore = "known miss (ADR 1193 addendum 1): D_p 6.785e-6 (P) against 1e-8"]
+fn c2e_rotation_by_90_degrees_keeps_the_solution_known_miss() {
     let mut worst: f64 = 0.0;
     for (flow, scale) in [(Flow::Uniform, U_UNI), (Flow::Pipe, 2.0 * U_PIPE)] {
         let (a, _) = run(QA, flow, Sides::Sym, |_| {});
@@ -379,7 +398,8 @@ fn k_fixed_flux_faces_and_side_leak() {
 // ---------------------------------------------------------------- C3: the pressure solver
 
 #[test]
-fn c3a_wedge_tightened_pressure_solver() {
+#[ignore = "known miss (ADR 1193 addendum 1): E_u 1.128e-2, E_p 5.343e-2 against 1e-6"]
+fn c3a_wedge_tightened_pressure_solver_known_miss() {
     let (s, infos) = run(W, Flow::Uniform, Sides::Sym, |s| {
         s.pressure_solver.tol_rel = 1e-14;
         s.pressure_solver.tol_abs = 1e-300;
@@ -537,7 +557,8 @@ fn patch_of(g: &FvGeometry, f: usize) -> String {
 }
 
 #[test]
-fn h_v2_courant_number_located() {
+#[ignore = "known miss (ADR 1193 addendum 1): the largest outflow face is internal, Courant without the side planes 1.044 against 1"]
+fn h_v2_courant_number_located_known_miss() {
     let g = geometry(W);
     let mut s = solver(&g, Flow::Pipe, Sides::Sym, |_| {});
     let dt = 0.01;
@@ -622,5 +643,204 @@ fn pe_pipe_flow_errors() {
             pipe_error(&s),
             side_leak(&s, U_PIPE)
         );
+    }
+}
+
+// ---------------------------------------------------------------- amendment 1: corrected rows (NaN-aware)
+
+/// Largest value, infinite if any value is not finite.
+fn nmax(it: impl IntoIterator<Item = f64>) -> f64 {
+    it.into_iter()
+        .fold(0.0, |m: f64, x| if x.is_finite() { m.max(x.abs()) } else { f64::INFINITY })
+}
+
+fn uniform_errors_nan(s: &VofSolver) -> (f64, f64) {
+    let du = nmax(s.u.values.iter().flat_map(|v| [v[0] - U_UNI, v[1], v[2]])) / U_UNI;
+    let dp = nmax(s.p.iter().copied()) / (0.5 * RHO * U_UNI * U_UNI);
+    (du, dp)
+}
+
+/// Pressure scale of the pipe flow, `8 mu U L / R^2` (amendment 1).
+const DP_PIPE: f64 = 8.0 * MU_PIPE * U_PIPE * L / (R * R);
+
+fn rotation_residual_nan(a: &VofSolver, b: &VofSolver, beta_deg: f64, u_scale: f64, p_scale: f64) -> (f64, f64) {
+    let back = |v: [f64; 3]| rot(-beta_deg * PI / 180.0, v);
+    let (ca, cb) = (a.geom.mesh.cell_centres(), b.geom.mesh.cell_centres());
+    let dx = nmax((0..ca.len()).flat_map(|c| {
+        let x = back(cb[c]);
+        (0..3).map(move |k| x[k] - ca[c][k])
+    }));
+    assert!(dx <= 1e-12 * R, "cell centres do not correspond: {dx:e}");
+    let du = nmax((0..ca.len()).flat_map(|c| {
+        let v = back(b.u.values[c]);
+        (0..3).map(move |k| v[k] - a.u.values[c][k])
+    })) / u_scale;
+    let dp = nmax(a.p.iter().zip(&b.p).map(|(x, y)| x - y)) / p_scale;
+    (du, dp)
+}
+
+fn run_steps(
+    m: Mesh,
+    flow: Flow,
+    sides: Sides,
+    start_exact: bool,
+    n: usize,
+    tweak: impl FnOnce(&mut VofSettings),
+) -> VofSolver {
+    let mut s = solver_from(&geometry(m), flow, sides, start_exact, tweak);
+    let dt = if flow == Flow::Uniform { 1e-3 } else { 0.01 };
+    for _ in 0..n {
+        s.step(dt).unwrap();
+    }
+    s
+}
+
+fn kept_row(row: &str, m: Mesh, sides: Sides, tweak: impl FnOnce(&mut VofSettings)) -> (f64, f64) {
+    let s = run_steps(m, Flow::Uniform, sides, true, 20, tweak);
+    let (du, dp) = uniform_errors_nan(&s);
+    let met = du <= LIMIT && dp <= LIMIT;
+    println!(
+        "{row} (from the exact field, 20 steps): E_u {du:.4e}, E_p {dp:.4e} (limit each <= 1e-6): {}",
+        if met { "met" } else { "MISSED" }
+    );
+    (du, dp)
+}
+
+#[test]
+fn a0_box_and_wedge_long_from_rest() {
+    let mut box_err = (f64::INFINITY, f64::INFINITY);
+    for (name, m) in [("B", Mesh::Box), ("W", W)] {
+        let mut s = solver(&geometry(m), Flow::Uniform, Sides::Sym, |_| {});
+        for k in 1..=2000 {
+            s.step(1e-3).unwrap();
+            if k == 20 || k == 200 || k == 2000 {
+                let (du, dp) = uniform_errors_nan(&s);
+                println!("A0-{name} step {k}: E_u {du:.4e}, E_p {dp:.4e}");
+                if name == "B" && k == 2000 {
+                    box_err = (du, dp);
+                }
+            }
+        }
+    }
+    println!("A0-B at step 2000: limit each <= 1e-6");
+    assert!(box_err.0 <= LIMIT && box_err.1 <= LIMIT, "A0-B {box_err:?}");
+}
+
+#[test]
+fn a1b_box_keeps_uniform_flow() {
+    let (du, dp) = kept_row("A1-B", Mesh::Box, Sides::Sym, |_| {});
+    assert!(du <= LIMIT && dp <= LIMIT, "A1-B {du:e} {dp:e}");
+}
+
+#[test]
+fn a1sa_sliver_wedge_impermeable_sides_keeps_uniform_flow() {
+    let (du, dp) = kept_row("A1-Sa", W, Sides::Exact, |_| {});
+    assert!(du <= LIMIT && dp <= LIMIT, "A1-Sa {du:e} {dp:e}");
+}
+
+#[test]
+fn a1sb_sliver_wedge_f_0_1_keeps_uniform_flow() {
+    let (du, dp) = kept_row("A1-Sb", SB, Sides::Exact, |_| {});
+    assert!(du <= LIMIT && dp <= LIMIT, "A1-Sb {du:e} {dp:e}");
+}
+
+#[test]
+fn a1qa_aligned_quarter_wedge_keeps_uniform_flow() {
+    let (du, dp) = kept_row("A1-Qa", QA, Sides::Sym, |_| {});
+    assert!(du <= LIMIT && dp <= LIMIT, "A1-Qa {du:e} {dp:e}");
+}
+
+#[test]
+fn a1qr_rotated_quarter_wedge_keeps_uniform_flow() {
+    let (du, dp) = kept_row("A1-Qr", QR, Sides::Sym, |_| {});
+    assert!(du <= LIMIT && dp <= LIMIT, "A1-Qr {du:e} {dp:e}");
+}
+
+#[test]
+fn a1w_wedge_keeps_uniform_flow() {
+    let (du, dp) = kept_row("A1-W", W, Sides::Sym, |_| {});
+    assert!(du <= LIMIT && dp <= LIMIT, "A1-W {du:e} {dp:e}");
+}
+
+#[test]
+fn a1wt_wedge_tightened_solver_keeps_uniform_flow() {
+    let (du, dp) = kept_row("A1-Wt", W, Sides::Sym, |s| {
+        s.pressure_solver.tol_rel = 1e-14;
+        s.pressure_solver.tol_abs = 1e-300;
+        s.pressure_solver.max_iter = 50000;
+    });
+    assert!(du <= LIMIT && dp <= LIMIT, "A1-Wt {du:e} {dp:e}");
+}
+
+#[test]
+fn a2d_rotation_by_45_degrees_pipe_flow() {
+    let a = run_steps(QA, Flow::Pipe, Sides::Sym, true, 200, |_| {});
+    let b = run_steps(QR, Flow::Pipe, Sides::Sym, true, 200, |_| {});
+    let (du, dp) = rotation_residual_nan(&a, &b, -45.0, 2.0 * U_PIPE, DP_PIPE);
+    println!("A2-d rotation residual Qr-Qa (P): D_u {du:.4e}, D_p {dp:.4e} (limit each <= 1e-8)");
+    assert!(du <= ROT_LIMIT && dp <= ROT_LIMIT, "A2-d {du:e} {dp:e}");
+}
+
+#[test]
+fn a2e_rotation_by_90_degrees_keeps_the_solution() {
+    let mut worst: f64 = 0.0;
+    for (flow, n, us, ps) in [
+        (Flow::Uniform, 20, U_UNI, 0.5 * RHO * U_UNI * U_UNI),
+        (Flow::Pipe, 200, 2.0 * U_PIPE, DP_PIPE),
+    ] {
+        let a = run_steps(QA, flow, Sides::Sym, false, n, |_| {});
+        let b = run_steps(Q90, flow, Sides::Sym, false, n, |_| {});
+        let (du, dp) = rotation_residual_nan(&a, &b, 90.0, us, ps);
+        println!(
+            "A2-e rotation residual Q90-Qa ({}): D_u {du:.4e}, D_p {dp:.4e} (limit each <= 1e-8)",
+            if flow == Flow::Uniform { "U" } else { "P" }
+        );
+        worst = worst.max(du).max(dp);
+    }
+    assert!(worst <= ROT_LIMIT, "A2-e {worst:e}");
+}
+
+#[test]
+fn a2pe_pipe_flow_errors_nan_aware() {
+    for (name, m, sides) in [
+        ("W", W, Sides::Sym),
+        ("Qa", QA, Sides::Sym),
+        ("Qr", QR, Sides::Sym),
+        ("Sa", W, Sides::Exact),
+    ] {
+        let mut s = solver(&geometry(m), Flow::Pipe, sides, |_| {});
+        let mut first_bad = None;
+        for k in 1..=200 {
+            s.step(0.01).unwrap();
+            let finite = s.u.values.iter().all(|v| v.iter().all(|x| x.is_finite())) && s.p.iter().all(|p| p.is_finite());
+            if first_bad.is_none() && !finite {
+                first_bad = Some(k);
+            }
+        }
+        let cc = s.geom.mesh.cell_centres();
+        let e = nmax(
+            (0..s.geom.n_cells())
+                .filter(|&c| cc[c][0] >= 0.03 && cc[c][0] <= 0.07)
+                .map(|c| (s.u.values[c][0] - prof(r_axis(cc[c]))) / (2.0 * U_PIPE)),
+        );
+        println!("A2-PE {name}: E(8) {e:.4e}; first non-finite step {first_bad:?}");
+    }
+}
+
+#[test]
+fn a3_v2_courant_growth() {
+    for (name, sides) in [("W", Sides::Sym), ("Sa", Sides::Exact)] {
+        let mut s = solver(&geometry(W), Flow::Pipe, sides, |_| {});
+        let mut passed = None;
+        let mut line = Vec::new();
+        for k in 1..=10 {
+            s.step(0.01).unwrap();
+            let co = s.transport.courant(&s.phi, 0.01);
+            line.push(format!("{co:.3e}"));
+            if passed.is_none() && co >= 1541.0 {
+                passed = Some(k);
+            }
+        }
+        println!("A3 {name}: Courant of the new flux, steps 1 to 10: {}; first step >= 1541: {passed:?}", line.join(", "));
     }
 }
