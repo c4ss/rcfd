@@ -49,7 +49,10 @@ fn main() {
     case.tree.set("solver.max_iterations", json!(cap)).unwrap();
     let mut sim = Simulation::new(&case).unwrap_or_else(|d| panic!("simulation does not build: {d:?}"));
     if coupled {
-        assert!(sim.set_coupled_segregated_fixed_point(*alg == "simplec"), "the opt-in applies");
+        assert!(
+            sim.set_coupled_segregated_fixed_point(*alg == "simplec"),
+            "the opt-in applies"
+        );
     }
     let t1 = Instant::now();
     let (mut steps, mut last) = (0, None);

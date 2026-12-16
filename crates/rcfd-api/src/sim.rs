@@ -3341,17 +3341,11 @@ impl Simulation {
         }
         match &mut self.engine {
             Engine::Coupled(s)
-                if s.iterations() == 0
-                    && s.body_force.is_none()
-                    && !(0..s.geom.n_cells()).any(|c| s.is_solid(c)) =>
+                if s.iterations() == 0 && s.body_force.is_none() && !(0..s.geom.n_cells()).any(|c| s.is_solid(c)) =>
             {
                 s.segregated = Some(rcfd_fv::coupled::SegregatedFixedPoint {
                     alpha_u: s.settings.alpha_u,
-                    coupling: if simplec {
-                        Coupling::Simplec
-                    } else {
-                        Coupling::Simple
-                    },
+                    coupling: if simplec { Coupling::Simplec } else { Coupling::Simple },
                 });
                 s.settings.alpha_u = 1.0;
                 s.settings.linear.tol_rel = 0.1;

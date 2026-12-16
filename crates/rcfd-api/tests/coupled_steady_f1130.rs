@@ -47,7 +47,10 @@ fn run_to_1e8(rel: &str, alg: &str, coupled: bool) -> Run {
     case.tree.set("solver.max_iterations", json!(cap)).unwrap();
     let mut sim = Simulation::new(&case).unwrap_or_else(|d| panic!("{rel} does not build: {d:?}"));
     if coupled {
-        assert!(sim.set_coupled_segregated_fixed_point(alg == "simplec"), "the opt-in applies to {rel}");
+        assert!(
+            sim.set_coupled_segregated_fixed_point(alg == "simplec"),
+            "the opt-in applies to {rel}"
+        );
     }
     let t0 = std::time::Instant::now();
     let (mut steps, mut converged, mut res) = (0, false, (f64::NAN, f64::NAN));
@@ -102,10 +105,16 @@ fn compare(rel: &str, alg: &str) -> Vec<String> {
     eprintln!("  {rel}: m(coupled, default) = {m:e} (limit 1e-6)");
     let mut missed = Vec::new();
     if !coupled.converged {
-        missed.push(format!("{rel}: the coupled run did not converge in {} steps", coupled.steps));
+        missed.push(format!(
+            "{rel}: the coupled run did not converge in {} steps",
+            coupled.steps
+        ));
     }
     if !default.converged {
-        missed.push(format!("{rel}: the default did not converge in {} steps (not decided)", default.steps));
+        missed.push(format!(
+            "{rel}: the default did not converge in {} steps (not decided)",
+            default.steps
+        ));
     }
     if m.is_nan() || m > 1e-6 {
         missed.push(format!("{rel}: m = {m:e} above 1e-6"));
@@ -137,7 +146,11 @@ fn v4a_refused_on_the_steady_engine_and_nothing_changes() {
     let mut called = Simulation::new(&case).unwrap();
     assert!(!called.set_coupled_segregated_fixed_point(true));
     called.run(20);
-    let differing = bits(&plain).iter().zip(bits(&called)).filter(|(a, b)| **a != *b).count();
+    let differing = bits(&plain)
+        .iter()
+        .zip(bits(&called))
+        .filter(|(a, b)| **a != *b)
+        .count();
     assert_eq!(differing, 0, "differing bits");
 }
 
