@@ -394,3 +394,35 @@ fails with it; `rustfmt --check` of the touched files and `cargo clippy -p rcfd-
 Inventory: V1b, the regenerated inventory against main's (2efb73569): exactly this work's two rows added and the counts
 `case_key` and `total` each raised by 2, nothing removed or changed (anything beyond: stop and report); V2b the coverage
 page only the counts that follow; V3b writing it again leaves the committed file unchanged; I1 passes.
+
+## Addendum 5: results of addendum 4 (2026-12-16)
+
+Order (`git log --reverse 49dd0e2ea..HEAD`, after the maintainer's answer d0f025a61 and the proposal d3ff26adf): the
+merge of origin/main 2efb73569, 390895b87 (both sides kept in `sliding.rs` and `docs/case-schema.md`; main's inventory
+and coverage page taken); addendum 4 alone, 5432a3a4d; the NP test and the case-schema sentence, 313ea7a6a, which did not
+compile (`String::index`, a slip) and was fixed at 9e2ff2c64 before any run; the regenerated golden files alone,
+c04c66776. Each run below was made once, locally, release, `CARGO_BUILD_JOBS=2`; no hosted gate (the lead's instruction).
+No existing test was edited.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| NP1 | accepted, setting on | accepted, `conservative_non_orth_flux` `true` | yes |
+| NP2 | `<= 1e-12` each | `ux`, `uy`, `uz`, `p`, flux: `0` each (the named run equals the generator run bit for bit) | yes |
+| NP3 | `<= 1e-10`; `<= 1e-9` | `8.28e-17`; `2.81e-13` | yes |
+| NP4 (negative control) | some bit differs | differs | held |
+| this work's file | pass | 7 passed, 1 ignored (the E1 record); every number of addendum 1 the same | yes |
+| `sliding_named_interface_f1031` | pass | at 9e2ff2c64, before the regenerated inventory: 7 passed, 1 failed (`k2b_the_inventory_holds_the_new_key`: live 969 rows, committed 967, the two rows of this work missing), 2 ignored; at c04c66776: 8 passed, 2 ignored | yes, after the golden edit |
+| `mesh_interfaces_f1030` | pass | the same: `k2b_the_inventory_holds_the_five_keys` failed at 9e2ff2c64 (969 against 967), passed at c04c66776; 10 passed, 1 ignored | yes, after the golden edit |
+| `sliding_case_f303` | pass | 7 passed, 4 ignored | yes |
+| `case_schema_page` | pass | 2 passed (at c04c66776) | yes |
+| `case_hashes_w48u` | pass | 1 passed | yes |
+| `baseline_hashes` | pass | 3 passed, 1 ignored | yes |
+| MU1 | applies; M1 fails | applies; `m_rt_mass_and_continuity_with_the_keys` failed (continuity `2.237e-9`); reverted, tree clean | caught |
+| L | clean | `rustfmt --check` of the touched files 0; `cargo clippy -p rcfd-api --all-targets -- -D warnings` 0 | yes |
+| V1b | main's inventory plus exactly the two rows | `case_key` 967 to 969, `total` 1403 to 1405, the two rows added, nothing removed or changed (`git diff origin/main`) | yes |
+| V2b | only the counts | the case-key count, the total, the heading and `mesh` in the section line | yes |
+| V3b | equal | `npm run capabilities` again at c04c66776: `git status --short` empty | yes |
+| I1 | pass | passed | yes |
+
+The keys are accepted on a named interface pair and act there exactly as on the generator pair (NP2 bit for bit). The
+decision of addendum 2 and the maintainer's answer (done) are unchanged.
