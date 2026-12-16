@@ -181,3 +181,62 @@ data file or decision rule. `python scripts/process_report.py --check` named thr
 |---|---|
 | N1 | validation |
 | N2 | validation |
+
+## Addendum 1: results (2026-12-16)
+
+Code head 67de50a9d (registration 5c0482171, data and tests b8d1750a4, mutation patch 911a73110, Amendment 1
+67de50a9d). The registered run is gate run 49806872090 on 67de50a9d (windows-latest, 4 shards), made once; the branch
+`gate/f125-validation-pack-open-data` was deleted from origin after it was read.
+
+| Id | Limit | Local (release, before the run) | Registered run 49806872090 | Met |
+|---|---|---|---|---|
+| C1 | exact | ok | ok (shard 3) | met |
+| C2 | the published digits; failing set {(2, 835), (4, 301), (4, 326)} | 21 rows within (max 0.0046 of 0.0053), the three rows out by 0.0556, 0.0416, 0.0412 | ok (shard 1) | met |
+| C3 | relative <= 2 % | 0.106769 against 0.106274, 0.47 % | ok (shard 2) | met |
+| C4 | abs <= 0.0010 | 0.00809 against 0.008228, 1.38 x 10^-4 | ok (shard 4) | met |
+| N1 | abs >= 0.0010 | 1.958 x 10^-3 | ok (shard 3) | met |
+| N2 | relative >= 2 % | 3.19 % | ok (shard 1) | met |
+| D1 | only the owned files, all added | seven files, all A, at 67de50a9d | (same commit) | met |
+| G1 | every datapack_f125 test ok; no failed test outside the base 49646095945 | | six of six ok; failed: the base's four (feature_registry_f1112 and f1113 `z3c_solid_files_accepted_and_no_violation`, `rcfd_workspace::view::pictures::tests::u2_f1006_a_mesh_picture_is_drawn`, `sa_beam_opt_ins_default_f672_bits::b_m_the_record_of_main`) and one more, `write_new_f998::n3_negative_control_a_shared_plain_write_is_read_partially` (shard 1) | see below |
+
+The one failure outside the base: N3 of ADR 0834 (F-998), "N3: no partial read: Counts { full: 111, partial: 0,
+sharing: 0, absent: 624, other: 0 }". It passed in the base run. Evidence that it is not this work's: the test writes and
+reads only files it creates in the temporary folder (`readers::hammer`, lines 41 to 66 of its file) and reads no file of
+the repository; `git diff 862fa34c4 67de50a9d` touches no file of `crates/rcfd-project`, no `src` of any crate and no
+Cargo file; its outcome needs a reader thread to meet a write half done, which depends on thread timing on the runner.
+The run's own attribution names ADR 0834 and earlier merges, none of this work. It is not run again (rule 2).
+
+Mutations, on a scratch copy of 67de50a9d, each against its one test: M1 (Table 6 ū 934 written 943) caught by C2;
+M2 (Eq. (1) `b` = 0.0485) caught by C3; M3 (one hex digit of the Nikuradse PDF's SHA-256) caught by C1.
+
+Rule 7, locally: `cargo fmt -p rcfd-io --check` passed after rustfmt laid out the new test file (layout only, before the
+commit); `cargo clippy -p rcfd-io --all-targets -- -D warnings` passed. `python validation-data/fetch.py --manifest
+validation-data/manifest-f125.json fetch` downloaded both PDFs and verified their SHA-256. Not run locally, by the brief:
+`--lib`, `baseline_hashes`, `docs_site` (the gate ran them). `python scripts/process_report.py --check` names the kinds
+of N1 and N2 (Amendment 1; for the lead's exceptions list) and two generated pages not current (`docs/adr/index.md`,
+`docs/reference-data.md`, left to the lead).
+
+Deviations: Amendment 1 (kinds and one citation; no check changed). This addendum and the proposal file are committed
+after the run, which covered the code head.
+
+Size (actual): partial; 0; 0; 2; about 90000.
+
+Decision by the registered rule: **partial**. Every check held in the registered run and every mutation was caught, but
+the rule asks for no amendment and Amendment 1 was made; G1 holds only by its clause "until shown otherwise", with the
+evidence above. F-125 stays partial in any case.
+
+## Open questions for the maintainer
+
+1. Join `manifest-f125.json` into `manifest.json`? (a) the lead appends the five entries to `manifest.json` at a merge
+   after the compressor brief's, so `rcfd data list` shows them; (b) keep two manifests. Recommendation: (a).
+2. Read Armaly's reattachment lengths off figures 4 and 14 (digitising, as TMR did for Gregory)? (a) yes, as a new
+   item with its own registration; (b) no, wait for a tabulation. Recommendation: (b), since ADR 0064 declined it and a
+   digitised figure is not a printed number.
+
+## For the lead: roadmap entries
+
+> F-125: status partial.
+
+> ADR 1110, 2026-12-16, partial: open NTRS copies read and pinned (McCroskey's AGARD CP-429 NACA 0012 correlations, 24 Nikuradse rough-pipe rows with three printed misprints kept) in manifest-f125.json with six checks met in gate run 49806872090; AGARD AR-138, Armaly's lengths and the tube local-Nu table recorded as not obtained; partial for Amendment 1.
+
+> Gap: Hannover compressor data unresolved and Rotor 37 numbers not transcribed (compressor brief). NACA 0012 and compressor data not compared with a solver. Not obtained: AGARD AR-138, Armaly's reattachment lengths (figures only), the tube local-Nu table (Sellars-Tribus-Klein refused, HTTP 403). Moody prints no table; Nikuradse's TM 1292 rows stand in (ADR 1110). manifest-f125.json not yet joined to manifest.json.
