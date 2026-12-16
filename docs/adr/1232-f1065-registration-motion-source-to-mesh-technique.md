@@ -217,3 +217,19 @@ compared with the pair's axis (a set-up diagnostic of F-1032 and F-1069).
 - **F-1082** (bladed rotor build tool): the named-pair sliding path through the same `SlidingJoin`; nothing new.
 - Also F-1067 (implicit coupling: `trial` again from the accepted state, `step_data` again before `accept`, the flow restored
   by the caller) and F-1070 (a named motion on `MovingMesh`).
+
+## Amendment 1 (2026-12-16): kinds of the three negative controls; the brief
+
+Written after `python scripts/process_report.py --check` and before any code or run of a check. The three control rows were
+given the kind "negative control", which is not one of the four of rule 14. Their kind is that of the row they control
+(ADR 1145's table below; no limit or row changes):
+
+| Id | Kind |
+| --- | --- |
+| B0c control: B1 with angular_velocity one ulp above 1 | unchanged default output (negative control of B1) |
+| A1c control: a source giving `theta(t)` of the start of the step | code verification (negative control of A1) |
+| Mc control: in M1, the technique accepts the taken-back trial's mesh | code verification (negative control of M1) |
+
+The process report also names that this registration cites no brief file: the lead's brief for F-1065 was given in the
+prompt and no file `docs/adr/briefs/f1065-*.md` exists on the base. That is left to the lead (rule 9: briefs are written on
+main).
