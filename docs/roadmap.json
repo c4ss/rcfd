@@ -12474,5 +12474,38 @@
     "status": "todo",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. L1 to L3 of ADR 1096 at 16 threads with a median run time at most 0.5 of the same commit's 1-thread median, digests unchanged or the change an opt-in; further limits handed to its registration.",
     "note": "Lead (2026-12-16): entered from the follow-up of ADR 1096 (F-1129, whose branch is not yet merged) on the maintainer's word of that day (\"swarm the parallel scaling item\"); ADR 1096 measured at most 1.23x at 16 threads over one."
+  },
+  {
+    "id": "F-1186",
+    "title": "Select the test binaries a change affects, for push_main and for a dispatched gate",
+    "phase": 8,
+    "deps": [
+      "F-1163"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. One script names, for a range of commits, the test binaries to run: those of every touched crate and of its dependents, those whose sources name a changed file outside src/ in a literal (ADR 1072's scan, extended to cases/, validation-data/, example-projects/ and meshes/; a test that lists a folder reads every file in it), and every binary when a file of a registered select-everything list changes or a changed file is read by no test found. push_main uses it for its plan and gate.yml takes it as a dispatch input; with no input the gate runs everything and the scheduled gate is unchanged. A replay over every first-parent commit of main since 2026-11-12 selects every test that the next full gate showed newly failing for a cause in code, with no miss; the median share of recorded test seconds selected per commit is at most a registered limit; planted failures in a leaf crate, a root crate and a test-data folder are each selected.",
+    "note": "Lead (2026-12-16): entered from the scoping record ADR 1132 on the maintainer's word of that day (\"Swarm the scoping of a new ticket that gives us the ability to run only tests affected by code changes\")."
+  },
+  {
+    "id": "F-1187",
+    "title": "A test that push_main selects and its budget cuts is run afterwards, and gate results reach the ledger",
+    "phase": 8,
+    "deps": [
+      "F-1163"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. When push_main's budget leaves selected binaries out, the merge's ledger line names them and a run of exactly those is started (a dispatched gate run with the list as input) and its result written to the ledger; a later merge is refused while a left-out run of an earlier merge is failed and not recorded as escaped. Every scheduled gate writes its gate line, and a test it shows newly failing is written as escaped against the merge that left it out. Replayed on 075d8fc8f, 33fbf2c9d and 9d28cde34 the left-out run contains the tests that the next gate showed failing.",
+    "note": "Lead (2026-12-16): entered from the scoping record ADR 1132 on the maintainer's word of that day (\"Swarm the scoping of a new ticket that gives us the ability to run only tests affected by code changes\")."
+  },
+  {
+    "id": "F-1188",
+    "title": "Measure whether recorded per-test coverage would select fewer test seconds than the static selector",
+    "phase": 8,
+    "deps": [
+      "F-1186"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. One shard of the gate is run once with coverage instrumentation and one profile per test: its slowdown against the same shard uninstrumented, the disk used and the time to index the profiles are reported, with the tests that wrote no profile. Over a registered set of at least 30 past merges the test seconds selected from that record (with a registered fallback for what coverage cannot see) are compared with F-1186's, and whether each method selects the tests of F-1186's replay. The report ends with build or do not build by a rule registered before the run; no selection by coverage is switched on.",
+    "note": "Lead (2026-12-16): entered from the scoping record ADR 1132 on the maintainer's word of that day (\"Swarm the scoping of a new ticket that gives us the ability to run only tests affected by code changes\")."
   }
 ]

@@ -808,7 +808,7 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
 
 ## Phase 8 - AI assistant and desktop app integration
 
-154 items: 97 done, 21 partly done, 36 not started.
+157 items: 97 done, 21 partly done, 39 not started.
 
 - [x] **F-090** MCP server (external tool interface) with tools: list_cases, create_case, set_setting, get_setting, load_mesh, check_mesh, run, status, get_residuals, get_field_stats, export_vtk, render_image
   - depends on: F-085, F-073
@@ -1455,6 +1455,18 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
 - [ ] **F-1184** push_main's built group only for a docs page built in by include_str! or include_bytes!
   - depends on: F-1163
   - acceptance: Every limit not stated here is registered in the ADR before the run. The built group of push_main (ADR 1101) is formed only for a changed docs page that a source under a crate's src/ builds in by include_str! or include_bytes!; a page only quoted in a src/ literal adds no command; the plan of the merge c79385d6d still holds rcfd-cli's ui_cli_adr0730; of the 40 merges of ADR 1101's U1, those that change neither docs/glossary.md nor docs/case-schema.md plan exactly as at the base.
+- [ ] **F-1186** Select the test binaries a change affects, for push_main and for a dispatched gate
+  - depends on: F-1163
+  - acceptance: Every limit not stated here is registered in the ADR before the run. One script names, for a range of commits, the test binaries to run: those of every touched crate and of its dependents, those whose sources name a changed file outside src/ in a literal (ADR 1072's scan, extended to cases/, validation-data/, example-projects/ and meshes/; a test that lists a folder reads every file in it), and every binary when a file of a registered select-everything list changes or a changed file is read by no test found. push_main uses it for its plan and gate.yml takes it as a dispatch input; with no input the gate runs everything and the scheduled gate is unchanged. A replay over every first-parent commit of main since 2026-11-12 selects every test that the next full gate showed newly failing for a cause in code, with no miss; the median share of recorded test seconds selected per commit is at most a registered limit; planted failures in a leaf crate, a root crate and a test-data folder are each selected.
+  - note: Lead (2026-12-16): entered from the scoping record ADR 1132 on the maintainer's word of that day ("Swarm the scoping of a new ticket that gives us the ability to run only tests affected by code changes").
+- [ ] **F-1187** A test that push_main selects and its budget cuts is run afterwards, and gate results reach the ledger
+  - depends on: F-1163
+  - acceptance: Every limit not stated here is registered in the ADR before the run. When push_main's budget leaves selected binaries out, the merge's ledger line names them and a run of exactly those is started (a dispatched gate run with the list as input) and its result written to the ledger; a later merge is refused while a left-out run of an earlier merge is failed and not recorded as escaped. Every scheduled gate writes its gate line, and a test it shows newly failing is written as escaped against the merge that left it out. Replayed on 075d8fc8f, 33fbf2c9d and 9d28cde34 the left-out run contains the tests that the next gate showed failing.
+  - note: Lead (2026-12-16): entered from the scoping record ADR 1132 on the maintainer's word of that day ("Swarm the scoping of a new ticket that gives us the ability to run only tests affected by code changes").
+- [ ] **F-1188** Measure whether recorded per-test coverage would select fewer test seconds than the static selector
+  - depends on: F-1186
+  - acceptance: Every limit not stated here is registered in the ADR before the run. One shard of the gate is run once with coverage instrumentation and one profile per test: its slowdown against the same shard uninstrumented, the disk used and the time to index the profiles are reported, with the tests that wrote no profile. Over a registered set of at least 30 past merges the test seconds selected from that record (with a registered fallback for what coverage cannot see) are compared with F-1186's, and whether each method selects the tests of F-1186's replay. The report ends with build or do not build by a rule registered before the run; no selection by coverage is switched on.
+  - note: Lead (2026-12-16): entered from the scoping record ADR 1132 on the maintainer's word of that day ("Swarm the scoping of a new ticket that gives us the ability to run only tests affected by code changes").
 
 ## Phase 9 - Advanced physics and scale (stretch)
 
