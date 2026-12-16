@@ -92,6 +92,29 @@ the layer the CGNS reader of ADR 1210 builds on; no case key, command or import 
   of two of them. No file written by the HDF5 library or another independent implementation was read: none can be made
   on the machine this was written on (ADR 1210).
 
+## CGNS, unstructured, HDF5 form (F-014, ADR 1214)
+
+`rcfd_io::cgns::read_file(path)` or `read_bytes(Vec<u8>)` reads a CGNS database in HDF5 form into a `Mesh`, through
+`rcfd_io::hdf5`, from the public CGNS standard (the SIDS and the SIDS-to-HDF5 file mapping, cgns.org). No case key,
+command or Studio import route uses it yet (proposed as a follow-up item).
+
+* **Read.** One `CGNSBase_t` (CellDimension 3, PhysicalDimension 3) with one unstructured `Zone_t`; `GridCoordinates`
+  (`CoordinateX/Y/Z`, R4 or R8); `Elements_t` sections of TETRA_4, PYRA_5, PENTA_6, HEXA_8 (faces from the SIDS 3.3.3
+  face tables), TRI_3 and QUAD_4 faces, MIXED, NGON_n with NFACE_n (`ElementStartOffset`); `ZoneBC_t`/`BC_t` with
+  `PointRange` or `PointList` at `Vertex` (the boundary faces whose nodes all lie in the set) or `FaceCenter` (face
+  element numbers) as patches, in order of name, the kind from the BC type (wall, inflow, outflow, symmetry plane, else
+  generic); boundary faces no BC names go to `defaultFaces`. Character data is read from HDF5 strings or 1-byte
+  integers, integers as I4 or I8.
+* **Refused, by name.** A structured zone; more than one base or zone; higher-order element types; NODE and BAR
+  elements; unknown type numbers; `GridLocation` other than `Vertex` and `FaceCenter`; and whatever the HDF5 layer refuses
+  (dense groups until ADR 1213, chunked data until ADR 1212). The number of each element type is its position in the
+  SIDS 7.3 list, a derivation that no file written by the CGNS library has yet confirmed.
+* **Checks** (`crates/rcfd-io/tests/cgns_reader_f014.rs`): six samples written byte by byte by
+  `tests/cgns_support/mod.rs`, one per element family, each read, passed through `check_mesh` (F-011), compared with
+  its hand-derived cell, face and patch counts and volume, and round-tripped through the native mesh file; the
+  refusals; every truncation of one sample. Two public example files of cgns.org in HDF5 form were opened by the HDF5
+  layer (ADR 1214, R0); both need dense groups, and none is committed (their redistribution terms are not clear).
+
 ## What is NOT done or not verified
 
 * No HDF5 heavy data: the XDMF writer uses raw binary data items only. The title of F-119 ("XDMF/HDF5 writer") is
