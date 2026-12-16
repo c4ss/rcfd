@@ -260,10 +260,17 @@ fn r6_plug_flow_and_psr_first_order() {
 }
 
 // ---------- GRI-Mech 3.0 (fetched data, skipped when absent) ----------
+#[path = "../../rcfd-io/tests/data_gate/mod.rs"]
+mod data_gate;
+
 fn gri() -> Option<Mechanism> {
     let d = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../validation-data/data/gri-mech-30");
-    let m = std::fs::read_to_string(d.join("berkeley-grimech30.dat")).ok()?;
-    let t = std::fs::read_to_string(d.join("berkeley-thermo30.dat")).ok()?;
+    let m = std::fs::read_to_string(d.join("berkeley-grimech30.dat"))
+        .ok()
+        .or_else(|| data_gate::missing("GRI-Mech 3.0"))?;
+    let t = std::fs::read_to_string(d.join("berkeley-thermo30.dat"))
+        .ok()
+        .or_else(|| data_gate::missing("GRI-Mech 3.0"))?;
     Some(Mechanism::from_chemkin(&m, Some(&t)).unwrap_or_else(|e| panic!("GRI-Mech read failed: {e}")))
 }
 
