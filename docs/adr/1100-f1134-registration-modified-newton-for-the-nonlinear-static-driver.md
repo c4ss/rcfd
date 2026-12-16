@@ -211,3 +211,112 @@ default bit changed (B1, B2 or B3 missed) is reverted before the report and the 
 - The wall time at 16 threads: the force pass of D2 is serial (a shortcut noted in the code); the acceptance measures
   1-thread CPU time.
 - A case key for the option (schema golden): proposed, not made.
+
+## Addendum 1: results (2026-12-16)
+
+Model: Claude Opus 5.5 (`claude-opus-5-5`). Rules: `docs/process/agent-rules.md`, version 6. No amendment was written;
+every check below ran once, as registered.
+
+### Commits
+
+| Commit | Change |
+|---|---|
+| 51aadc99 | this registration, alone |
+| 663f0b52 | D1 to D4 in `crates/rcfd-fem/src/nonlinear.rs` (the option, its refusals, `LoadStep::factored`, `force_and_states`, the factor split, the rule `renew_factor` with its two constants); D5, the option `modified_newton` of the example `speed_bench`; the test file `crates/rcfd-api/tests/solid_modified_newton_f1134.rs` |
+| 908892ab | MU1 as the committed mutation patch (rule 16) |
+| f69dc7e5 | rustfmt of the new code (layout only) |
+| 87d60b4c | the mutation patch made again against the formatted file |
+
+### Checks
+
+| Id | Measured | Limit | Met |
+|---|---|---|---|
+| T1 | 1.255: the head with the option 49.391 s [49.141, 50.344] over the base 39.359 s [38.531, 40.594] (medians of five 1-thread CPU times, minimum and maximum) | `<= 0.6` | no |
+| V1 | 1.64e-13 (S4) | `<= 1e-8` | yes |
+| V2 | 4.09e-16 (8^3 block) | `<= 1e-8` | yes |
+| R1 | the replay equals the record on all 10 increments; 21 factorisations for 81 corrections (the default: 45 for 45). On S4 (V1's record): the replay is equal again; 36 factorisations, 120 corrections, 14 increments (the default: 50, 50, 10) | equal; less | yes |
+| R2 | every increment of the default records `factored` empty | empty | yes |
+| RF | 4 of 4 refused at `modified_newton` | 4 of 4 | yes |
+| B1 | `baseline_hashes`: 3 passed, 1 ignored (the existing ignore); the file is unchanged since 2b3dff120 | pass | yes |
+| B2 | S4 `cdcb0c7163d64619` and S6 `10c192cbfa292e5a` at both the base and the head (one 1-thread run each, the same output folder) | 0 differing | yes |
+| B3 | `sa_newton_f618_default_bits` 1 passed, `sa_newton_f624_bits` 1, `sa_newton_reuse_f624` 2 (1 ignored), `sa_newton_supernodal_f618` 4 (1 ignored), `solid_case_nonlinear_f973` 4 (1 ignored); under `crates/*/tests` two files were added and none changed; no golden file changed | pass; only added; 0 | yes |
+| N1 | 1.10e-6 | `> 1e-8` | yes |
+
+Other runs required by rule 7, at the head: `cargo test -p rcfd-fem --release --lib` gave 17 passed, 1 ignored;
+`cargo test -p rcfd-api --release --lib` gave 161 passed, 5 ignored. `cargo clippy -p rcfd-fem -p rcfd-api --all-targets
+-- -D warnings` passes. fmt passes after f69dc7e5 (see Deviations). The docs_site check, the proposal check and the
+process report ran after this addendum; the report gives their results.
+
+**Machine state during T1.** The lead released the run and recorded that no compiler was running, that one other
+agent's long single test was running and that the maintainer's own programs were in use. CPU load in percent of 16
+cores, five readings 2 s apart, was 53 38 68 53 85 before and 62 25 53 37 63 after. One cargo or rustc process, not
+started by this work, was present before and after. The base and the head ran back to back from 14:48 to 14:54, base
+first. In each set the five runs lie within 6 % of one another. A ratio of 1.255 against a limit of 0.6 is not a
+matter of noise.
+
+### Mutations
+
+MU0 (the copy without a mutation) passes. Each mutant was caught on its first run:
+
+- MU1 (renew the factor at every iterate) was caught by R1. Every iterate was factored, 45 factorisations for 45
+  corrections.
+- MU2 (the monitoring test reversed) was caught by R1.
+- MU3 (the `line_search` refusal removed) was caught by RF, 3 of 4.
+- MU4 (the right-hand side of `j0` used at a kept iterate) was caught by V2's test, because the driver's run failed.
+
+### Diagnosis of T1's miss
+
+From the records of V1 and T1, without another run. On S4 the option made 36 factorisations where the default made
+50, but it needed 120 corrections against 50. It also needed 14 increments against 10: four attempts failed within the
+20-iteration cap and were halved, and the corrections of each failed attempt were wasted. Every kept iterate also ran
+the serial force pass of D2. So the saving on factorisations, about 28 %, was outweighed by the extra iterations.
+
+The source predicts this. [Felippa-23] sec. 23.7, (23.22): modified Newton converges at the rate `|1 - h mu|`; it slows
+when the structure softens and diverges unless the step is cut when the structure hardens, and "MNM works quite well in
+problems when the structure experiences overall softening". The punch block is a near-incompressible neo-Hookean body
+(kappa / mu = 49.7) under growing compression, a hardening response. On the 8^3 block, the smaller version of the same
+case, the option needed 81 corrections against 45.
+
+The rule's constants (m' = 3, m = 6) were fixed from the source before any run and are not changed after it (rule 2).
+The miss is a timing measured by a script, not by a test, so it has no `*_known_miss` test: it is recorded here, as
+ADR 0943 recorded its missed timings.
+
+### Deviations
+
+- fmt: the first registered check, `cargo fmt -p rcfd-fem -p rcfd-api --check`, failed with os error 206, the failure
+  this registration foresaw. `scripts/fmt_check.py` per crate then reported the layout of `renew_factor` and of three
+  statements of the new test file. They were formatted with rustfmt in commit f69dc7e5, which changes no logic, and the
+  fmt check then passed. The tests had run on the unformatted code and were not run again.
+- The committed patch of 908892ab no longer applied after rustfmt joined two of its context lines. It was made again in
+  87d60b4c. `git apply --check` on the formatted file passes, and the mutation is the same as MU1.
+- T1's base digest (`0d3db1d7e112ae35`) differs from B2's because T1 wrote into another output folder, and S4's report
+  contains that path (ADR 0943 B4 found the same). B2, which ran both builds into one folder, is the bit check.
+
+### Size
+
+Size (actual): partial; 0; 3; 1; 230000
+
+(Heavy runs: V1, B2 and T1. One question for the maintainer.)
+
+### Decision
+
+**partial**, by the registered rule. Every clause except a1 holds in its registered run with no amendment: a2 (V1 and
+V2), a3 (B1, B2 and B3, the defaults bit-identical), R1, R2, RF and N1. Each mutation is caught. a1 (T1) is missed at
+1.255 against a limit of 0.6, for the cause diagnosed above.
+
+### Open questions for the maintainer
+
+1. Should modified Newton get a case key, `nonlinear.modified_newton` (an additive schema golden edit)? Options:
+   (a) add it, off by default; (b) leave the option in the library only. Recommendation: (b). On the one case measured,
+   the option is 1.26 times slower, and the source restricts its use to softening structures; a key would invite users
+   to use it on the wrong problems.
+
+### For the lead: roadmap entries
+
+> Status: partial.
+
+> Note: ADR 1100, 2026-12-16, partial: NewtonOptions::modified_newton (opt-in; Felippa NFEM sec. 23.5 MNM with periodic m = 6 and residual monitoring m' = 3) keeps S4's displacements within 1.6e-13 of the default and the defaults bit-identical, but S4 takes 1.255 of the base's 1-thread CPU time (limit 0.6): 120 corrections and 4 halvings against 50, as Felippa sec. 23.7 predicts for a hardening body.
+
+> Gap: Missing: S4 at most 0.6 of the base's 1-thread CPU time. ADR 1100's opt-in modified Newton (Felippa NFEM sec. 23.5, m = 6, m' = 3) measured 1.255 (49.39 s against 39.36 s, medians of 5). On the hardening punch block it needs 120 corrections and 4 halvings against the default's 50, saving only 28 % of the factorisations. Accuracy (1.6e-13) and default bits hold.
+
+> No follow-up proposed.
