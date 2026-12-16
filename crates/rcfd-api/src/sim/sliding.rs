@@ -496,10 +496,13 @@ fn named_sector_pair(case: &Case, name: &str) -> Result<PeriodicSlidingInterface
     .map_err(|e| diag(&entry, e.to_string()))
 }
 
+/// The rotor block, the stator block, the origin and the axis of a named pair.
+type Blocks = (Mesh, Mesh, [f64; 3], [f64; 3]);
+
 /// The rotor and stator blocks of the named pair `name`, its origin and axis (ADR 1114 D4 steps 1 to 3): the mesh read
 /// without the join, F-1030's refusals and pre-flight at angle 0, its split. With `sector` (ADR 1231 D3) F-1030's checks
 /// run on the mesh read without its periodic pairs, which F-1030's join refuses, and the blocks keep their pairs.
-fn named_blocks(case: &Case, name: &str, sector: bool) -> Result<(Mesh, Mesh, [f64; 3], [f64; 3]), Vec<Diagnostic>> {
+fn named_blocks(case: &Case, name: &str, sector: bool) -> Result<Blocks, Vec<Diagnostic>> {
     use crate::mesh_interfaces as mi;
     use crate::periodic_pairs as pp;
     let entry = format!("{}.{name}", mi::TABLE);
