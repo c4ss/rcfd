@@ -31,6 +31,10 @@ Usage (from the workspace root):
            It matches 24 of the 26 print lines of the test sources that contain "skip" (13 files, 2026-11-18); some of those lines
            report a skipped part or a skipped input, not a skipped test, so the count is an upper bound until an item fixes the pattern.
            The child-process entry points that pass without doing anything print nothing and are not found this way.
+--save-build FILE (F-1190, ADR 1140): build as a run does, write the kept compiler-artifact messages to FILE as JSON lines and
+           stop (exit status of the build; no file after a failed build). The gate's job `decide` builds once this way.
+--binaries FILE (F-1190, ADR 1140): take the binaries from a FILE of --save-build instead of building. If FILE is missing, empty or
+           broken, or names an executable that is not there, the reason is printed and the run builds as without the option.
 --only-file PATH (ADR 1134, F-1186; off by default): run only the test binaries named one per line in PATH as `crate/binary`
            (the package name and the binary column of the TSV; `#` lines and empty lines are skipped). A name that is malformed
            or matches no test target of `cargo metadata` is an error before the build. The build keeps `--workspace` and adds
@@ -511,6 +515,36 @@ def sample_memory(stop, peak):
         peak[0] = max(peak[0], sum(peak_mb(q, "WorkingSetSize") for q in procs))
 
 
+def cargo_build(select, filters=()):
+    """The build of every run (ADR 0127): (exit status, the compiler-artifact messages of test executables)."""
+    build = subprocess.run(
+        ["cargo", "test", *select, "--release", "--no-fail-fast", "--no-run", "--message-format=json-render-diagnostics", *filters],
+        stdout=subprocess.PIPE,
+    )
+    bins = []
+    for line in build.stdout.decode("utf-8", "replace").splitlines():
+        m = json.loads(line) if line.startswith("{") else {}
+        if m.get("reason") == "compiler-artifact" and m["profile"]["test"] and m.get("executable"):
+            bins.append(m)
+    return build.returncode, bins
+
+
+def load_binaries(path):
+    """The messages of a --save-build FILE (F-1190, ADR 1140): (bins, None), or (None, reason) when they cannot be used."""
+    try:
+        with open(path, encoding="utf-8") as fh:
+            bins = [json.loads(ln) for ln in fh.read().splitlines() if ln.strip()]
+    except (OSError, ValueError) as e:
+        return None, f"{path} cannot be read ({e})"
+    if not bins:
+        return None, f"{path} names no binary"
+    for b in bins:
+        exe = b.get("executable") if isinstance(b, dict) else None
+        if not exe or not os.path.isfile(exe):
+            return None, f"{exe or 'a line without an executable'} is not there"
+    return bins, None
+
+
 def order_of(a):
     """The recorded seconds the run orders and splits by (ADR 1156 amendment 1): --order-dir's scaled times (its line on
     stderr) when it names a folder, else --order's when the file exists, else none."""
@@ -537,6 +571,8 @@ def parse_args(argv=None):
     ap.add_argument("--no-doc", action="store_true")
     ap.add_argument("--skip-pattern")
     ap.add_argument("--shard")
+    ap.add_argument("--save-build")
+    ap.add_argument("--binaries")
     ap.add_argument("--only-file")
     ap.add_argument("--resolve-selection", action="store_true")
     ap.add_argument("--only", default="")
@@ -611,28 +647,34 @@ def main():
     show = ["--show-output"] if skip_re else []
     table = read_limits(a.limits) if a.limits else None
 
-    t_build = time.time()
-    progress(f"gate_test: building test binaries ({' '.join(select)}, release)")
-    build = subprocess.run(
-        ["cargo", "test", *select, "--release", "--no-fail-fast", "--no-run", "--message-format=json-render-diagnostics", *filters],
-        stdout=subprocess.PIPE,
-    )
-    bins = []
-    for line in build.stdout.decode("utf-8", "replace").splitlines():
-        m = json.loads(line) if line.startswith("{") else {}
-        if m.get("reason") == "compiler-artifact" and m["profile"]["test"] and m.get("executable"):
-            bins.append(m)
-    progress(f"gate_test: build finished in {hms(time.time() - t_build)}, {len(bins)} test binaries (exit {build.returncode})")
-    if build.returncode != 0:
-        print(f"gate_test: build failed (exit {build.returncode})")
-        return build.returncode or 101
-    if only is not None:
-        key = lambda b: (pkg_name.get(b["package_id"]), os.path.basename(b["executable"]).rsplit("-", 1)[0])
-        bins = [b for b in bins if key(b) in wanted]
-        unbuilt = sorted(wanted - {key(b) for b in bins})
-        if unbuilt:
-            raise SystemExit("gate_test: the build made no executable for " + ", ".join("/".join(u) for u in unbuilt))
-        selected_line(len(bins))
+    bins, why = None, None
+    if a.binaries:
+        # A selected run builds only its targets (ADR 1134); the full build of `decide` is not used for it (ADR 1140 amendment 1).
+        bins, why = (None, "--only-file builds its selection") if a.only_file else load_binaries(a.binaries)
+    if bins is not None:
+        progress(f"gate_test: {len(bins)} test binaries from {a.binaries}, build skipped")
+    else:
+        if why:
+            progress(f"gate_test: --binaries not used: {why}; building")
+        t_build = time.time()
+        progress(f"gate_test: building test binaries ({' '.join(select)}, release)")
+        code, bins = cargo_build(select, filters)
+        progress(f"gate_test: build finished in {hms(time.time() - t_build)}, {len(bins)} test binaries (exit {code})")
+        if code != 0:
+            print(f"gate_test: build failed (exit {code})")
+            return code or 101
+        if only is not None:
+            key = lambda b: (pkg_name.get(b["package_id"]), os.path.basename(b["executable"]).rsplit("-", 1)[0])
+            bins = [b for b in bins if key(b) in wanted]
+            unbuilt = sorted(wanted - {key(b) for b in bins})
+            if unbuilt:
+                raise SystemExit("gate_test: the build made no executable for " + ", ".join("/".join(u) for u in unbuilt))
+            selected_line(len(bins))
+        if a.save_build:
+            with open(a.save_build, "w", encoding="utf-8") as fh:
+                fh.write("".join(json.dumps(b) + "\n" for b in bins))
+            progress(f"gate_test: {len(bins)} test binaries written to {a.save_build}")
+            return 0
 
     env = dict(os.environ)
     if bins:
