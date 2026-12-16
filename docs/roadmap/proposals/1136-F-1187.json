@@ -4,7 +4,7 @@
   "item": "F-1187",
   "base": "3fd054ea0c9e701f9f96ef1d109206b975c76546",
   "status": "partial",
-  "note": "ADR 1136, 2026-12-16, partial: scripts/gate_ledger.py writes a finished gate run's line as push_main --gate-line does, with escaped= set against the merges between two gates that left the failing binary out; 24 gate lines since 2026-11-22 backfilled (none lost), naming 33fbf2c9d and 9d28cde34 for the failures the next gate showed; R0 missed as registered (set-up, amendment 1) and mutation M2 was not caught.",
-  "gap": "Missing: ADR 1135's part (the merge line names its left-out binaries, their run, the refusal, the replay). A scheduled gate's line is written only when the lead runs scripts/gate_ledger.py (ADR 1136 Q1). Until merge lines name the binaries left out, escapes are inferred from the count and cmds= and name every merge that touched the crate (13 for one test on 2026-12-01). Not shown: a merge that left a binary out yet ran the failing one (mutation M2 not caught).",
+  "note": "ADR 1136, 2026-12-16, partial: scripts/gate_ledger.py writes a finished gate run's line as push_main --gate-line does, with escaped= set against the merges between two gates that left the failing binary out (by ADR 1135's left= list, else inferred as an upper bound); 24 gate lines since 2026-11-22 backfilled (none lost), naming 33fbf2c9d and 9d28cde34 for the failures the next gate showed; R0 missed as registered (set-up, amendment 1); all 7 mutations caught, M2 after amendment 2.",
+  "gap": "Missing: the merge of ADR 1135's part (left= in merge lines, their run, the refusal). A scheduled gate's line is written only when the lead runs scripts/gate_ledger.py after it (Q1 (a)). The 24 backfilled lines infer escapes from the left-out count and cmds= and name every merge that touched the crate (13 for one test on 2026-12-01): an upper bound. Open: times= in the gate line (Q2).",
   "follow_ups": []
 }

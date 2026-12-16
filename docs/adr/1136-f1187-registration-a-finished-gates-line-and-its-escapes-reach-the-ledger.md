@@ -337,3 +337,31 @@ scripts/roadmap_proposals.py check --start 1191 docs/roadmap/proposals/1136-F-11
 scripts/process_report.py --check` (only a generated file not current may fail). The backfill is not run again and the
 ledger commit is not touched. The decision of addendum 1 stands (partial: R0 missed as registered); this amendment does
 not change it.
+
+## Addendum 2: results of amendment 2 (2026-12-16)
+
+Written after the runs of amendment 2; nothing above is changed. Commits: 8f59f28e7 (amendment 2, alone), 58ce21925 (the
+reader takes `left=`; tests `test_e1b`, `test_e5`, `test_e6`; `test_e1` kept as a skipped record), then this addendum
+with the proposal.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| tests at 58ce21925 | all pass, `test_e1` skipped | `Ran 11 tests`, `OK (skipped=1)`: the skipped one is `test_e1_a_merge_that_left_it_out` | met |
+| T3b | as T3 | passed | met |
+| T9 | M1 not named with `left=a/slow,b/bt` (escape M4's); M1's only with `left=a/ta,b/bt` | passed | met |
+| T10 | M4's escape only, M3 (left_out 4, ran `ta`) not named | passed | met |
+| M2 again | caught by T10 | `M2 exit 1 failed: test_e6_a_merge_that_ran_it_did_not_leave_it_out` (S/mutation_m2_again.log) | **caught** |
+
+The backfill was not run again; the ledger commit 1d41d7b80 is unchanged. The 24 backfilled lines were written by the
+inference (no line before ADR 1135 has `left=`; the ledger at B has no `left=` and no `left_out=` entry), so their
+escapes stay an upper bound; a merge line written by ADR 1135's push_main names its binaries and is set against a
+failing test only when it names that test's binary.
+
+**Decision by the registered rule: partial**, unchanged: R0 missed as registered (addendum 1). With amendment 2 every
+mutation, M1 to M7, is caught (M2 only after amendment 2, which does not count towards done).
+
+> ADR 1136, 2026-12-16, partial: scripts/gate_ledger.py writes a finished gate run's line as push_main --gate-line does, with escaped= set against the merges between two gates that left the failing binary out (by ADR 1135's left= list, else inferred as an upper bound); 24 gate lines since 2026-11-22 backfilled (none lost), naming 33fbf2c9d and 9d28cde34 for the failures the next gate showed; R0 missed as registered (set-up, amendment 1); all 7 mutations caught, M2 after amendment 2.
+
+> Gap: Missing: the merge of ADR 1135's part (left= in merge lines, their run, the refusal). A scheduled gate's line is written only when the lead runs scripts/gate_ledger.py after it (Q1 (a)). The 24 backfilled lines infer escapes from the left-out count and cmds= and name every merge that touched the crate (13 for one test on 2026-12-01): an upper bound. Open: times= in the gate line (Q2).
+
+The proposal file is updated to these entries.
