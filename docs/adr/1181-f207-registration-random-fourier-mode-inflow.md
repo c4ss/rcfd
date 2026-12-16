@@ -234,3 +234,47 @@ Each run once on `S/mut` (a `git archive` copy of e65f47e5a), by `S/mutate.py` (
 
 Deviations: none. L1, the rest of L2 and P run at this addendum's commit, and G on it; their output is in the report and
 in addendum 2.
+
+## Addendum 2: the registered run G (2026-12-16)
+
+Written after G was read; nothing above is changed. Written by Claude Opus 5.5 (`claude-opus-5-5`).
+
+G: gate run 49893398603 (`gate.yml`, windows-latest, shards 4) on 350f9c8bb (`350f9c8bba77cb2fa474d8501204133805d5b1ca`),
+dispatched once on the branch `gate/f207-synthetic-inflow`, conclusion success; the branch was deleted from origin after
+the run was read. Every shard's `gate_test` line reads "0 failed"; the base run 49811001639 at 0c0f3f895 has no failed
+test either, so the failed set holds no test outside the base's. The seven tests of this work, from the log:
+
+| Test | Line |
+|---|---|
+| T1 | `ok 11.0s f207_synthetic_inflow::t1_anisotropic_stresses_match_chan180_row` |
+| T2 | `ok 15.2s f207_synthetic_inflow::t2_isotropic_stresses_match_target` |
+| T3 | `ok 12.9s f207_synthetic_inflow::t3_longitudinal_spectrum_matches_prescribed` |
+| N1 | `ok 10.9s f207_synthetic_inflow::n1_without_cholesky_misses_off_diagonal` |
+| N2 | `ok 15.5s f207_synthetic_inflow::n2_other_seed_changes_bits_not_statistics` |
+| R1 | `ok 0.2s f207_synthetic_inflow::r1_same_seed_same_bits` |
+| R2 | `ok 0.0s f207_synthetic_inflow::r2_rejects_a_tensor_that_is_not_positive_definite` |
+
+G is met. At 350f9c8bb, L1 (only the owned files changed), L2 (proposal check, `git apply --check` of the patch, links)
+passed; P gave two failures, both generated files that are only not current (`docs/adr/index.md`,
+`docs/reference-data.md`), left to the lead (rule 7).
+
+Actual size: done; 0; 0; 0; 75000.
+
+Decision by the registered rule: **done for P1**: T1 to T3, N1, N2, R1 and R2 hold in G with no amendment, G is met, L1,
+L2 and P as registered, the defaults bit-identical (a new module only), M1 to M6 caught. F-207 stays **partial**: its
+channel-LES and decaying-turbulence clauses are parts P2 and P3.
+
+### Open questions for the maintainer
+
+None. The reading of the mean velocity (the caller adds it; "Not covered") was taken on the maintainer's standing
+instruction of 2026-11-11 (take the recommendation).
+
+### For the lead: roadmap entries
+
+> Status: partial.
+
+> Note: ADR 1181, 2026-12-16, partial (part P1 done): rcfd_turb::synthetic_inflow generates seeded inflow fluctuations from 128 random Fourier modes per step (Davidson 2007, modified von Karman spectrum), Davidson's time filter and a Cholesky map onto a target stress tensor; over 1024 faces and 8000 steps the six stresses of a chan180 row (y+ 30) and of 2.25 I and the windowed longitudinal spectrum at 15 wavenumbers met limits of 4 derived sampling deviations in gate run 49893398603, 6 of 6 mutations caught.
+
+> Gap: Met: the synthetic-inflow clause (ADR 1181, statistical test of Reynolds stresses and spectrum). Missing: channel LES recovering the log law within 5 percent after a developing length (part P3, ADR 1183) and decaying isotropic turbulence following the Comte-Bellot and Corrsin spectrum decay (part P2, ADR 1182). Not delivered: the subgrid and hybrid variants the title lists, and case-tree keys for the synthetic inflow.
+
+The same entries are `docs/roadmap/proposals/1181-F-207.json`.
