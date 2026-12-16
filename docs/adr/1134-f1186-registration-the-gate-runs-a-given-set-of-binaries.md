@@ -407,3 +407,43 @@ binaries tests start at run time (H4).
 > Gap: Missing: the selector script and its replay over main's history, push_main's use of it, and a selected run whose narrowed build also makes the binaries tests start at run time (14 rcfd_runner tests failed in run 49846530791 for want of rcfd.exe, ADR 1134 H4).
 
 > Follow-up: "A selected gate run builds the workspace's binaries beside the selected tests", deps F-1186; acceptance: Every limit not stated here is registered in the ADR before the run. gate_test.py --only-file also builds the normal executables of the workspace's bins; a dispatched selected run of rcfd-core/rcfd_core, rcfd-core/tabular, rcfd-runner/rcfd_runner and rcfd-project/edit_lock_f755 runs the base run's 101 tests with no failure that run 49646095945 does not have, the executable names of the selected binaries equal that run's, and the full run's plan per shard is unchanged.
+
+## Amendment 3: a selected run also builds the binaries its tests start (2026-12-16)
+
+Written after Addendum 1 and before any code or run it covers, on the lead's message of that day, which takes both open
+questions at the recommendation (the maintainer's standing instruction of 2026-11-26): 1 (a) the dispatcher chooses a
+selected run's shards, default 1; 2 (a) a selected run also builds the workspace's binaries. H4 stays recorded as the
+miss it was.
+
+**The remedy, from cargo's rule.** The Cargo Book, `cargo test`, section "Target Selection" (read in this conversation,
+https://doc.rust-lang.org/cargo/commands/cargo-test.html): "Binary targets are automatically built if there is an
+integration test or benchmark being selected to test." In the full gate the normal executables (`rcfd.exe` among them)
+exist because `cargo test --workspace` builds every integration test. So D1's build adds, for each workspace package that
+has a bin target and at least one integration test, `--test <its first integration test by name>`: cargo then builds
+that package's normal executables in the same invocation, with the same package selection and feature resolution as the
+selected test harnesses (no separate `cargo build`, whose feature resolution without dev-dependency units could differ).
+These extra harnesses are built and not run. At B this adds `--test acoustics` (rcfd-cli, bin `rcfd`), `--test
+cancel_held_f262` (rcfd-runner), `--test adopt_f288` (rcfd-workspace and rcfd-mcp, the same name; cargo builds both),
+from `meta.json`; a package with a bin and no integration test has its bin built by neither the full gate nor this.
+Which bins the selected tests start is not derived from the sources here, so all four are built (the lead's "otherwise
+all bins").
+
+| Id | Clause | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| C1 | p1 | `OnlyFile.test_o7_each_package_with_a_bin_adds_one_integration_test_to_the_build`: a fake workspace `alpha` (lib, bin `alpha`, tests `tz`, `ta`), `beta` (lib, test `tb`), `gamma` (lib, bin `gamma-cli`, no test); `--only-file` naming `beta/tb`: the build's target filters are exactly `--test ta --test tb`; the TSV holds rows of `tb` only; `gate_test: selected 1 of 8 test binaries` | exact | this amendment; the Cargo Book, Target Selection | exact | exact | code verification |
+| K1 | p1, p7 | the dispatched run below: the base run's non-ignored tests of `rcfd_runner` (37) and `rcfd_mcp` (18), 55 in all, each once in the TSV, all `ok` (none failed in 49646095945); `rcfd_solid_run` has none in either | exact | the lead's message; Addendum 1 H4 | exact | exact | code verification |
+| K2 | p3 | `gate_test: selected 5 of 1372 test binaries` (rcfd-runner lib and bin, rcfd-mcp lib and bin, rcfd-workspace's `rcfd-solid-run`) | exact | finding 4; amendment 2 | exact | exact | code verification |
+| K3 | p5 | the five executable names equal the base run's: `rcfd_runner-1a3d1b690941e041`, `rcfd_runner-be35b028944d5567`, `rcfd_mcp-475bb3e8d19d7df9`, `rcfd_mcp-52ee843be232a96e`, `rcfd_solid_run-90aa26fc13bb4d6e` (`crates/`, `Cargo.lock` and the manifests unchanged between c7260ba40 and 2434be9fc) | equal | Addendum 1 H6 | equal | exact | code verification |
+| K4 | p7 | title `Selected gate`; the job name has `, selected: 3 names from input only`; `issues` skipped; no issue by `github-actions` after the dispatch | all; 0 | brief, p3, p7 | all | exact | code verification |
+
+Observation without a limit: the build time of the shard, beside Addendum 1's 6:51 and the base's 23:46 to 38:25.
+
+Mutation Z1: the extra integration tests are not added; must be caught by C1. C1 is run once by name on the head that adds
+it; the committed patch X1 is checked to still apply and fail.
+
+The run, once, on the head that adds C1:
+`git push origin HEAD:refs/heads/gate/f1186-gate-selection-input`, then
+`gh workflow run gate.yml --ref gate/f1186-gate-selection-input -f os=windows-latest -f shards=1 -f only="rcfd-runner/rcfd_runner rcfd-mcp/rcfd-mcp rcfd-workspace/rcfd-solid-run"`
+(`rcfd-mcp/rcfd-mcp` and `rcfd-workspace/rcfd-solid-run` are amendment 2's `crate/target` form with a dash), waited for
+in the background, read, and the branch deleted from origin. One shard: answer 1 (a), and sharding was shown by
+Addendum 1. The decision stays partial (G9 to G12 and H4 missed); this amendment decides whether the remedy holds.
