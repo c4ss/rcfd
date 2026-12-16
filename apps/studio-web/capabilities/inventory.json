@@ -20,9 +20,9 @@
     "mcp_tool": 82,
     "cli_command": 55,
     "cli_option": 224,
-    "case_key": 961,
+    "case_key": 966,
     "monitor_format_key": 6,
-    "total": 1397
+    "total": 1402
   },
   "capabilities": [
     {"id":"service:cosim.advance","kind":"service_method","source":"service.info"},
@@ -806,6 +806,11 @@
     {"id":"case:mesh.first_layer_height","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:mesh.generator","kind":"case_key","source":"settings.schema","type":"string","enum":["cavity_2d","box_2d","channel_2d","channel_2d_interface","cylinder_ogrid","wedge_2d","nozzle_2d","annulus_3d","annulus_3d_interface","annulus_3d_stage","annulus_3d_cylindrical_interface","annulus_3d_sector_cylindrical_interface","annulus_3d_sector","pipe_sweep","axial_fan_sector","box_3d"]},
     {"id":"case:mesh.grading","kind":"case_key","source":"settings.schema","type":"number"},
+    {"id":"case:mesh.interfaces.*.axis","kind":"case_key","source":"settings.schema","type":"array"},
+    {"id":"case:mesh.interfaces.*.origin","kind":"case_key","source":"settings.schema","type":"array"},
+    {"id":"case:mesh.interfaces.*.rotor_patch","kind":"case_key","source":"settings.schema","type":"string"},
+    {"id":"case:mesh.interfaces.*.rotor_zone","kind":"case_key","source":"settings.schema","type":"string"},
+    {"id":"case:mesh.interfaces.*.stator_patch","kind":"case_key","source":"settings.schema","type":"string"},
     {"id":"case:mesh.isotropic_interface","kind":"case_key","source":"settings.schema","type":"boolean"},
     {"id":"case:mesh.layer_growth","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:mesh.layer_reference_length","kind":"case_key","source":"settings.schema","type":"number"},
