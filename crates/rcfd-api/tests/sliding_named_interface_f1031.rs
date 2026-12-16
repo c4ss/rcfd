@@ -363,11 +363,7 @@ fn r1_named_form_refusals_are_located() {
         ),
         (
             "(c) a second entry",
-            format!(
-                "{}{}",
-                nf(&f, "rest"),
-                entry("other", "rotor_side", "stator_side")
-            ),
+            format!("{}{}", nf(&f, "rest"), entry("other", "rotor_side", "stator_side")),
             "mesh.interfaces",
             "stage",
         ),
@@ -518,6 +514,9 @@ fn nc1_the_comparison_sees_another_run() {
     let (_, _, g) = run(&na("rotating"), STEPS);
     let (_, _, k) = run(&nf(&f, "rest"), STEPS);
     let r = rel(&k[0], &g[0]);
-    let rows = vec![(format!("ux: relative difference {r:.3e} (must exceed 1e-12)"), r > 1e-12)];
+    let rows = vec![(
+        format!("ux: relative difference {r:.3e} (must exceed 1e-12)"),
+        r > 1e-12,
+    )];
     assert!(report("NC1", &rows));
 }

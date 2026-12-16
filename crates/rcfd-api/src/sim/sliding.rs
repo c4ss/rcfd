@@ -24,10 +24,10 @@ use rcfd_fv::sliding_periodic::{
     periodic_rotor_wall_conditions, periodic_sliding_step, periodic_sliding_step_coupled, planar_slider_wall_conditions,
 };
 use rcfd_fv::FvGeometry;
+use rcfd_mesh::mesh::MeshTopology;
 use rcfd_mesh::non_conformal::{interface_non_orthogonality, CYLINDRICAL_INTERFACE_MAX_NON_ORTHOGONALITY_DEG};
 use rcfd_mesh::sliding::{SlidingInterface, SlidingMesh};
 use rcfd_mesh::sliding_periodic::{PeriodicSlidingInterface, PeriodicSlidingMesh};
-use rcfd_mesh::mesh::MeshTopology;
 use rcfd_mesh::{Mesh, Patch, PatchKind, Zone};
 use std::sync::Arc;
 
@@ -444,7 +444,10 @@ fn named_pair(case: &Case, name: &str) -> Result<SlidingInterface, Vec<Diagnosti
     let raw = super::build_untransformed_mesh(&bare)?;
     mi::apply(case, raw.clone())?;
     let mut rotor = vec![false; raw.n_cells()];
-    for &c in raw.cell_zone(&get_s(case, &p("rotor_zone"))).map_or(&[][..], |z| &z.ids) {
+    for &c in raw
+        .cell_zone(&get_s(case, &p("rotor_zone")))
+        .map_or(&[][..], |z| &z.ids)
+    {
         if let Some(r) = rotor.get_mut(c) {
             *r = true;
         }
