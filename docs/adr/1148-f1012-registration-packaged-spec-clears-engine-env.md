@@ -119,3 +119,50 @@ M2 are caught; partial otherwise. F-1012 is then done as a whole: its acceptance
 
 A gate run on GitHub (registered as not needed by the brief). The Linux or macOS `npm test` (Windows only here). Engine
 variables other than the three the acceptance names (`RCFD_STUDIO_*` are already dropped by `launchStudio`).
+
+## Addendum 1: results (2026-12-16)
+
+Written by Claude Opus 5.5 (`claude-opus-5-5`). Code commit a75289ec5 (the spec and its mutation patch); both whole runs
+on that head, each made once, in the order registered, with no amendment. Logs in the scratch folder: `w1.log`,
+`w2.log`, `M1.log` to `M4.log`, `patchcheck.log`; scripts `run.sh`, `mut.py`, `patchcheck.py`.
+
+| Row | Limit | Measured | Met |
+|---|---|---|---|
+| A1 | P1 passed under W1; the three names deleted in `beforeAll` | P1 passed under W1 (engine `bundled`, `argv[0]` the packaged `rcfd-solid-run`); the diff deletes the three in `beforeAll` before `scratch`, the first step | yes |
+| A2 | W1: P0 and P1 passed | both passed (W1: exit 0, 978 passed, 21 skipped, 0 failed, 20.0 min) | yes |
+| A3 | W2: P0 and P1 passed | both passed (W2: exit 0, 978 passed, 21 skipped, 0 failed, 18.2 min) | yes |
+| A4 | `apps/studio-web` diff base..head: the spec and its patch only | exactly those two files | yes |
+| A4b | no failure outside the known flakes | 0 failed in W1 and W2 | yes |
+| A5 | diff base..head: spec, patch, this ADR, the proposal only | exactly those four files | yes |
+| T1 | typecheck exit 0 | exit 0 (in `npm run build` of W1 and W2) | yes |
+| P1 | proposals check, process report, `docs_site` exit 0 | see below | see below |
+
+Mutations, each on the spec alone under W1's variables (out/packaged of the head):
+
+| Mutation | Expected | Result |
+|---|---|---|
+| M1, the `delete` removed (committed patch) | caught | caught by P1: `argv[0]` was the checkout's `rcfd-solid-run.exe` |
+| M2, only `RCFD_RUNNER_BIN` left set | caught | caught by P1, the same way |
+| M3, only `RCFD_BIN` and `RCFD_MCP_BIN` left set | not caught | not caught (2 passed) |
+| M4, values not put back | not caught | not caught (2 passed) |
+
+The committed patch's own `# expect-fail:` command, run through `cmd` as `scripts/push_main.py` runs it, with the three
+variables unset in the caller (it sets them itself) and the patch applied by `git apply`: exit 1, P1 failed as in M1; the
+patch was removed after.
+
+Deviations: M1 removes only the `delete` line, not the whole loop as "the base's spec" in the registration might be read:
+removing the loop leaves `ENGINE_VARS` unused, which `noUnusedLocals` of `tsconfig.test.json` would refuse in
+`npm run build` before any test ran. The effect on the environment is the base's.
+
+Not run: a gate on GitHub (registered as not needed); Linux and macOS.
+
+Size (actual): done; 0; 2; 0; 90000
+
+Decision by the registered rule: **done**. Every row held in the registered runs with no amendment, the defaults are
+unchanged (A4, A5: no Rust, no Studio source, no golden, no other test), and M1 and M2 were caught.
+
+### For the lead: roadmap entries
+
+> Status: done.
+
+> Note: ADR 1148, 2026-12-16, done: packaged-solid-run-f1003 deletes RCFD_BIN, RCFD_MCP_BIN and RCFD_RUNNER_BIN from its worker's environment before it starts the packaged Studio and its stand-in MCP client, and puts them back after; P0 and P1 passed in a whole npm test with the three variables naming the checkout's engine (978 passed, 21 skipped, 0 failed) and in one with them unset (978, 21, 0); no other file of apps/studio-web changed; the base's spec failed under the same variables (committed mutation, caught by P1), as did clearing all but RCFD_RUNNER_BIN.
