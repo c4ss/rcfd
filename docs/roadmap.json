@@ -12465,8 +12465,9 @@
     "deps": [
       "F-1163"
     ],
-    "status": "todo",
-    "acceptance": "Every limit not stated here is registered in the ADR before the run. The built group of push_main (ADR 1101) is formed only for a changed docs page that a source under a crate's src/ builds in by include_str! or include_bytes!; a page only quoted in a src/ literal adds no command; the plan of the merge c79385d6d still holds rcfd-cli's ui_cli_adr0730; of the 40 merges of ADR 1101's U1, those that change neither docs/glossary.md nor docs/case-schema.md plan exactly as at the base."
+    "status": "done",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. The built group of push_main (ADR 1101) is formed only for a changed docs page that a source under a crate's src/ builds in by include_str! or include_bytes!; a page only quoted in a src/ literal adds no command; the plan of the merge c79385d6d still holds rcfd-cli's ui_cli_adr0730; of the 40 merges of ADR 1101's U1, those that change neither docs/glossary.md nor docs/case-schema.md plan exactly as at the base.",
+    "note": "ADR 1149, 2026-12-16, done: push_main's built group (ADR 1101) is now formed only for a changed docs page that a src/ source builds in by include_str! or include_bytes! of one literal resolved against its folder; c79385d6d still plans rcfd-cli's ui_cli_adr0730 (444 built commands, plan as at the base), 36 of the 40 merges of ADR 1101's U1 that change neither built-in page plan exactly as before ADR 1101 (8 of them lose a built group), 2 new and 109 existing script tests pass, 5 of 5 mutations caught."
   },
   {
     "id": "F-1185",
