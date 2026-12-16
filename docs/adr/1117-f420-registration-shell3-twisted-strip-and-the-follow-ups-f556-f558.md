@@ -267,3 +267,61 @@ four shards for the pending runs"), passed on by the lead, withdraws amendment 1
 amendment 1; it was cancelled while queued, its job `decide` cancelled and its test matrix never started (no test of any
 shard ran), so it is not a run of the checks. The registered run is the one dispatched at the commit of this amendment. No
 check, limit, test or mutation changes.
+
+## Addendum 2: the registered run and the decision (2026-12-16)
+
+Written after the registered run was read; nothing above is changed. Written by Claude Opus 5.5 (`claude-opus-5-5`).
+
+**The run.** Gate run 49816279666 at 76f62143d (amendment 2), `windows-latest`, 4 shards, made once. The run 49815529671 of
+amendment 1 was cancelled while queued (amendment 2); its job `complete` stayed queued after the cancel and was force-cancelled
+at the lead's request, so that only the registered run held runners. Fmt and clippy succeeded in every shard; the test step
+failed in every shard (as in the base). The branch `gate/f420-shell3-twisted-strip` was deleted from origin after the run was
+read.
+
+| Id | Line in the run's `test.log` | Result |
+|---|---|---|
+| C3', T1 to the run | `test c3p_ac_bd_congruence_converged ... ok` | met |
+| C7', N3', T1, K1 | `test c7p_n3p_hex20_against_the_restrained_closed_form ... ok` | met |
+| E2' | `test f1_andes_shell3_twisted_strip_campbell ... ok` (2.98e-3, addendum 1) | met |
+| I1' | `test a_n_lateral_torsional_buckling_of_the_i_beam ... ok` (5.89e-4, addendum 1) | met |
+| B1 | `git diff --name-only` ed79c1f70 to the head: the new test, its patch, this ADR, the three proposals | met |
+| L1 | fmt and clippy steps of the run: success in each shard; local clippy clean | met |
+
+**G1, the failed tests.** Base run 49646095945: `b_m_the_record_of_main`, `view::pictures::tests::u2_f1006_a_mesh_picture_is_drawn`,
+`z3c_solid_files_accepted_and_no_violation` (twice). This run: the same four, and one more,
+`n3_negative_control_a_shared_plain_write_is_read_partially` (`crates/rcfd-project/tests/write_new_f998.rs`, shard 1), which
+panicked with "N3: no partial read: Counts { full: 101, partial: 0, sharing: 0, absent: 1981, other: 0 }". G1 as written is
+therefore **missed**. The registration says such a failure is this work's miss until shown otherwise, with the evidence. The
+evidence: the test is the negative control of ADR 0834, which needs a concurrent reader to meet a plain write half-done (a
+race on the runner's file system); `crates/rcfd-project` is byte-identical between the base run's commit c7260ba40 and this
+head (`git diff --stat` empty); `rcfd-project` does not depend on `rcfd-fem`, and this work changed no file under any `src/`;
+in the gate run 49816701176 of the same hour (branch `gate/f1051-mode-shapes-to-wall`, the same `rcfd-project`) the same
+test is `ok`. The extra failure is a timing miss of that negative control, not a result of this work.
+
+**Decision by the registered rule.** Every row of each part held in the registered run with no amendment of a check or a
+limit (amendments 1 and 2 changed only the shard count, before the run); B1 and L1 hold; each of M1 to M5 was caught. G1
+holds only through its registered proviso (the one extra failure shown not to be this work's, above); P is reported below.
+On that reading each part is **done**: A (F-420, E2' on the ANDES Shell3), B (F-556), C (F-558). If the lead reads G1
+without its proviso, every part is **partial** for that row alone. Rule 2 kept: no test of this work was run again, no limit
+changed.
+
+P (at the head of this addendum's commit): `python scripts/roadmap_proposals.py check --start 1185` of the three files exit 0;
+`python scripts/process_report.py --check` one failure, the generated `docs/adr/index.md` not current (rule 9, the lead's).
+
+What was not run: `cargo fmt -p rcfd-fem --check` locally (os error 206, addendum 1; the gate's fmt step passed);
+`docs_site` locally (the gate ran it: no failure of it in the run); `baseline_hashes` (no shared solver file touched).
+
+## Open questions for the maintainer
+
+- **Q1** of the registration, unchanged: (a) keep the CST default and meet E2 with the opt-in ANDES membrane, or (b) make
+  ANDES the default Shell3 membrane (moves every default Shell3 result and its hashes). Recommendation (a).
+
+## For the lead: roadmap entries
+
+Proposed status of F-420, F-556 and F-558: done (on the reading of G1 above; partial otherwise). No follow-up item.
+
+> F-420: ADR 1117, 2026-12-16, done: check E2 of ADR 0473 (the twisted strip as Shell3, Campbell table against Hex20, four tracks, four speeds, limit 4e-2) is met with the opt-in ANDES membrane of ADR 0466, 2.98e-3 with no loss and lowest MAC 0.9997, in the full gate run unamended (the existing test f1_andes_shell3_twisted_strip_campbell; the mutation that forces the CST membrane is caught at 4.41e-2); the default CST strip keeps its record e2_twisted_strip_shell3_known_miss at 4.05e-2, and every clause of the acceptance was met in ADR 0473.
+
+> F-556: ADR 1117, 2026-12-16, done: the auxiliary checks of ADR 0483 that missed hold with their set-ups corrected and their limits carried over: C3' AC against BD at the modal tolerance 1e-12 agree within 1.5e-10 (limit 1e-8; at 1e-10 the 3.69e-8 of ADR 0483 returns), C7' the Hex20 first torsion against a closed form of the strip with the root warping restrained (EG = D c^3/12, derived) within 2.4e-3 at twist 0 and 2.1e-2 at worst over five set-ups (limit 6e-2), N3' ratio 1.9414 against 1.9734 (limit 0.1); the BD-split mutation MU4 is now caught (5 of 5 mutations caught); no library change.
+
+> F-558: ADR 1117, 2026-12-16, done: the I-section clause (a4) is met by the opt-in warping unknown of ADR 0546 with the resultant terms of ADR 0508: the lateral-torsional buckling moment of ADR 0508's I beam at 16 elements is 5.89e-4 of the closed form (limit 1e-2) in the full gate run unamended (the existing test a_n_lateral_torsional_buckling_of_the_i_beam; the mutation that reads the moment from the axial force is caught); the record ltb_i_section_known_miss of the element without warping stays; the case-file key is F-625.
