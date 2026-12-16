@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1103",
+  "item": "F-764",
+  "base": "f8e778cf32f4e02e5206634c5d57513c76e8d120",
+  "status": "partial",
+  "note": "ADR 1103, 2026-12-16, partial: the first daily gate after ADR 0681 (run #24, d56933a8, 2026-11-17) ran feature isolation (success, no test-hooks) and the test-hooks step (success, 7 of 7 ok, test_hooks.log and times_hooks.tsv uploaded); its workspace step timed out at 290 min with an empty test.log, so its counts do not equal those of the previous green gate (#17: 2829 passed, 800 ignored), and the dispatched mutation of d5 (patch committed, caught locally) waits for the maintainer.",
+  "gap": "Missing: the dispatched gate with the edit_lock_f755 d5 mutation (ADR 1103, section \"The dispatch\") and its attribution.md row with **0676**; and the clause \"workspace results equal those of the previous green gate\", missed for good: run #24's workspace step timed out after 290 min with an empty test.log (Q2 of ADR 1103).",
+  "follow_ups": []
+}
