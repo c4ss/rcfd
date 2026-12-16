@@ -103,3 +103,19 @@ is not held by an agent.
    entry with URL and sha256 only, no extract file. Recommended: (a), the repository's existing practice. Part 1 does (b)
    until the answer, unless the documentation grants redistribution, in which case it does (a).
 4. Scheduling of F-1210 and F-1211 (more than 30 minutes each): the lead's call.
+
+## Answers of the maintainer (2026-12-16)
+
+Relayed by the lead on 2026-12-16. The lead put its own recommendations to the maintainer, and the maintainer answered
+"take your reccomendations" (quoted as relayed). The recommendations below are the lead's.
+
+1. Lift-off trend: split into its own item on a public lifted-flame data set (option (a) of question 1).
+2. The flamelet table reader reads a format defined in rcfd and documented in the repository (option (a) of question 2);
+   part 3 proceeds on it.
+3. Not this record's recommendation. The lead recommended against committing an extract of data that carries no stated
+   licence into a public repository. So no TNF data file is committed: part 1 commits a fetch script and a manifest entry
+   only (URL, file name, size and SHA-256 of what the agent downloaded into its scratch folder, the page it was read from,
+   the date, and the statement that no terms were found on that page), following the existing practice of the
+   `validation-data` fetch scripts. Any number a later check needs is read at run time from the manifest's file, and the
+   test skips when the file is absent, as the data-gated tests do.
+4. Long runs (F-1210, F-1211 of the proposals above) are the lead's to schedule later; none is started now.
