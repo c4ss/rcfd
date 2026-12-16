@@ -86,7 +86,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0230](0230-f323-registration-droplet-feedback-and-exchange-record.md) | F-323 registration: the mass, heat and momentum of evaporating and breaking parcels in the exchange record | REGISTERED | 2026-11-12 | 1 | F-323 | done |
 | [0348](0348-f326-registration-droplet-feedback-in-the-transient-two-way-path.md) | F-326 registration: droplet feedback in the transient two-way path (the vapour species, the momentum and the heat of evaporating and breaking parcels given to the carrier of a case) | REGISTERED | 2026-11-12 | 1 | F-326 | done |
 
-## Moving meshes, rotors and coupling (93)
+## Moving meshes, rotors and coupling (95)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -179,12 +179,14 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1050](1050-f1147-registration-adr-1048-checks-run-again-unamended.md) | F-1147 registration: ADR 1048's checks run again, unamended | REGISTERED | 2026-12-05 | 1 | F-1147 | done |
 | [1106](1106-f126-registration-public-compressor-case-nasa-lscc.md) | F-126 registration: the public compressor case of the acceptance, the NASA Low-Speed Centrifugal Compressor | REGISTERED | 2026-12-16 | 2 | F-126 | partial |
 | [1108](1108-f126-registration-compressible-mixed-out-state-rothalpy-and-downstream-velocity.md) | F-126 registration: the mixing plane's compressible mixed-out state, rothalpy and downstream-velocity constraint | REGISTERED | 2026-12-16 | 2 | F-126 | partial |
+| [1111](1111-f1030-registration-mesh-interfaces-frozen-join-by-case-key.md) | F-1030 registration: the case key mesh.interfaces, a frozen non-conformal rotor-stator join of a mesh file or recipe | REGISTERED | 2026-12-16 | 4 | F-1030 | todo |
 | [1112](1112-f138-registration-harmonic-balance-operators-and-phase-shift.md) | F-138 registration: harmonic balance operators, the phase shift between passages and a Fourier phase-lag store, on a model problem | REGISTERED | 2026-12-16 | 1 | F-138 | partial |
+| [1114](1114-f1031-registration-sliding-on-a-named-interface-pair.md) | F-1031 registration: [mesh.sliding] on a named interface pair of mesh.interfaces | REGISTERED | 2026-12-16 | 2 | F-1031 | todo |
 | [1120](1120-f1051-registration-mode-shapes-to-wall.md) | F-1051 registration: mode shapes of a solid-case result mapped to a named CFD wall on a non-matching mesh | REGISTERED | 2026-12-16 | 1 | F-1051 | partial |
 | [1122](1122-f250-registration-sliding-known-misses-two-correctors-and-the-static-wall.md) | F-250 registration: the three known misses of the sliding interface (two correctors, the static wall) | REGISTERED | 2026-12-16 | 2 | F-250 | partial |
 | [1123](1123-f250-registration-planar-sliding-and-a-swirl-check-that-sees-the-rotor-mesh-flux.md) | F-250 registration: planar sliding, and a swirl check that sees the rotor mesh flux | REGISTERED | 2026-12-16 | 1 | F-250 | partial |
 
-## Structural solver (392)
+## Structural solver (393)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -580,6 +582,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1115](1115-f396-registration-flap-lag-gap-is-the-slenderness-of-the-clause.md) | F-396 registration: the gap as it stands, clause by clause, and the flap-lag miss shown to be the slenderness of the clause, not the code | REGISTERED | 2026-12-16 | 1 | F-396 | partial |
 | [1117](1117-f420-registration-shell3-twisted-strip-and-the-follow-ups-f556-f558.md) | F-420 registration: the Shell3 twisted strip (check E2) and what the follow-ups F-556 and F-558 still lack | REGISTERED | 2026-12-16 | 2 | F-420 | done |
 | [1117](1117-f420-registration-shell3-twisted-strip-and-the-follow-ups-f556-f558.md) | F-420 registration: the Shell3 twisted strip (check E2) and what the follow-ups F-556 and F-558 still lack | REGISTERED | 2026-12-16 | 2 | F-556 | done |
+| [1118](1118-f406-registration-fan-rotor-campbell-bladed-hub-blade-passing.md) | F-406 registration: the fan rotor demonstration (Campbell table of the blade, the bladed hub by cyclic symmetry, response to blade-passing forcing) | REGISTERED | 2026-12-16 | 3 | F-406 | todo |
 
 ## Parallel and GPU (2)
 
@@ -741,7 +744,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1083](1083-f1033-registration-rotor-plausibility-rules.md) | F-1033 registration: plausibility rules for rotor set-ups, reported by validate_case | REGISTERED | 2026-12-05 | 1 | F-1033 | done |
 | [1089](1089-f1033-registration-mu4-with-a-seed-that-separates-it.md) | F-1033 registration: ADR 1083's mutation MU4 with a seed that separates it | REGISTERED | 2026-12-05 | 1 | F-1033 | done |
 
-## Studio desktop app (76)
+## Studio desktop app (77)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -821,6 +824,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1076](1076-f1006-registration-adr-1075-checks-run-again-unamended.md) | F-1006 registration: ADR 1075's checks run again, unamended | REGISTERED | 2026-12-05 | 1 | F-1006 | done |
 | [1090](1090-f996-registration-adr-0848-npm-test-run-again-unamended.md) | F-996 registration: ADR 0848's npm test run again, unamended | REGISTERED | 2026-12-05 | 2 | F-996 | partial |
 | [1094](1094-f996-registration-npm-test-with-every-binary-unamended.md) | F-996 registration: npm test with every binary, unamended | REGISTERED | 2026-12-05 | 2 | F-996 | partial |
+| [1148](1148-f1012-registration-packaged-spec-clears-engine-env.md) | F-1012 registration: packaged-solid-run-f1003 starts its packaged Studio without the caller's engine variables | REGISTERED | 2026-12-16 | 2 | F-1012 | todo |
 
 ## Retired: the hand-navigated Studio (1)
 
@@ -828,7 +832,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 |---|---|---|---|---|---|---|
 | [0730](0730-f826-f830-proposal-ui-metadata-in-the-case-schema-and-help-from-the-engine.md) | F-826 and F-830 proposal: UI metadata in the case schema, and help and an error catalogue from the engine | ACCEPTED | 2026-11-17 | 0 | F-830 | partial |
 
-## Quality, docs and validation (89)
+## Quality, docs and validation (91)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -915,12 +919,14 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1110](1110-f125-registration-open-data-for-naca0012-pipe-friction-step-and-tube.md) | F-125 registration: open data for NACA 0012, pipe friction, the backward-facing step and the tube | REGISTERED | 2026-12-16 | 1 | F-125 | partial |
 | [1119](1119-f971-registration-a-published-rotating-cantilever-reproduced-by-the-solid-solver.md) | F-971 registration: a published rotating cantilever (Banerjee and Kennedy 2014, Table 1) read, recorded and reproduced by the solid solver at rest and at speed | REGISTERED | 2026-12-16 | 2 | F-971 | partial |
 | [1133](1133-f1186-registration-the-selector-script-and-its-replay-over-mains-history.md) | F-1186 registration: the selector script, its replay over main's history and its one call in push_main's plan | REGISTERED | 2026-12-16 | 1 | F-1186 | partial |
+| [1134](1134-f1186-registration-the-gate-runs-a-given-set-of-binaries.md) | F-1186 registration: the gate runs a given set of test binaries (gate_test.py --only-file, gate.yml inputs only and select_base) | REGISTERED | 2026-12-16 | 3 | F-1186 | partial |
 | [1136](1136-f1187-registration-a-finished-gates-line-and-its-escapes-reach-the-ledger.md) | F-1187 registration: a finished gate's line and its escapes reach the ledger | REGISTERED | 2026-12-16 | 2 | F-1187 | partial |
 | [1138](1138-f1189-registration-a-schedule-only-tier-and-the-split-from-current-times.md) | F-1189 registration: a schedule-only tier and the split from current times | REGISTERED | 2026-12-16 | 1 | F-1189 | partial |
 | [1142](1142-f1191-registration-why-three-flow-results-differ-on-linux.md) | F-1191 registration: why three flow results differ on Linux | REGISTERED | 2026-12-16 | 1 | F-1191 | partial |
 | [1143](1143-f1191-registration-linux-classes-and-three-flips.md) | F-1191 registration: the classes of the Linux gate's failures, and why three outcomes flip | REGISTERED | 2026-12-16 | 2 | F-1191 | partial |
 | [1145](1145-f1198-registration-the-process-report-reads-a-registrations-table.md) | F-1198 registration: the process report reads a registration's table of checks (pipes in code spans, abbreviated kinds, kinds given by an amendment) | REGISTERED | 2026-12-16 | 2 | F-1198 | done |
 | [1149](1149-f1184-registration-push-main-built-group-only-for-built-in-pages.md) | F-1184 registration: push_main's built group only for a docs page built in by include_str! or include_bytes! | REGISTERED | 2026-12-16 | 1 | F-1184 | done |
+| [1156](1156-f1201-registration-the-split-from-times-scaled-by-build-time.md) | F-1201 registration: the shard split from recorded times scaled by each shard's build time | REGISTERED | 2026-12-16 | 3 | F-1201 | todo |
 
 ## Records with no item in the file name (272)
 
