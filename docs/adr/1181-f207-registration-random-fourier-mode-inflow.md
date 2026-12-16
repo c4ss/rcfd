@@ -278,3 +278,9 @@ instruction of 2026-11-11 (take the recommendation).
 > Gap: Met: the synthetic-inflow clause (ADR 1181, statistical test of Reynolds stresses and spectrum). Missing: channel LES recovering the log law within 5 percent after a developing length (part P3, ADR 1183) and decaying isotropic turbulence following the Comte-Bellot and Corrsin spectrum decay (part P2, ADR 1182). Not delivered: the subgrid and hybrid variants the title lists, and case-tree keys for the synthetic inflow.
 
 The same entries are `docs/roadmap/proposals/1181-F-207.json`.
+
+## Addendum 3: the place of a citation in addendum 2 (2026-12-16)
+
+The note of addendum 2 names "Davidson 2007" without its place. That source is [D]: Davidson 2007, Advances and
+Applications in Fluid Mechanics 1(1) 1-35, section 3, pp. 5 to 9, Eqs. (3) to (5) and Table 1, as read and cited above.
+Nothing else changes.
