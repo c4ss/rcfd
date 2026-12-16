@@ -229,3 +229,16 @@ until ADR 1135's part and the rest of its acceptance are met; the proposal file 
 - **Q3 (to the lead, the interface with ADR 1135).** The entry that names the left-out binaries in a merge line: this
   script reads `left_out=crate/binary,...`; if ADR 1135 writes another name or a file, the script's one reader needs the
   name.
+
+## Amendment 1: R0 reads the run's counts without the ledger's skip (2026-12-16)
+
+Written after the run of T1 to T8 and of R0, and before any run of R0' below; nothing above is changed. R0 as registered
+ran once, `python scripts/gate_ledger.py --run 45053625700 --work S/runs` at dcbc6b481, and printed `run 45053625700: in
+the ledger` and `gate_ledger: 0 lines; lost: none`: D6 skips a run whose head commit has a gate line that names no run,
+which the lead's line of c76b2d8165 is, so the set-up cannot show the counts. R0 is recorded as missed (no line, no
+counts). The defect is in the set-up of the row, not in a limit.
+
+**R0'** (c1, code verification, source the ledger at B, limit equal): `gate_ledger.read_artifacts` of S/runs/45053625700
+gives `passed` 5992, `failed` 0, `ignored` 1742, no failure in its attribution, and `gate_ledger.build` of it with the run's
+`gh run view` record and the ledger rows at B gives the result green; run once by the scratch script S/r0b.py. By the
+registered decision rule the part is partial if R0 as registered missed, whatever R0' gives.
