@@ -163,3 +163,55 @@ The proposal file proposes F-858 partial in either case, with the gap a4 and a6.
    trial run on a scratch branch with the K8 test appended (a4, a6), each by a new registration; (b) the first full gate
    on main after the merge counts for a4, and a6 is a trial by a dispatch of a scratch branch. Recommendation: (b): a4
    costs no extra runner time, and a6 needs one short dispatch that only the lead or the maintainer may make.
+
+## Addendum 1: results (2026-12-16)
+
+Head H of the code: dc3665c0f (`gate.yml` three lines: 214, 233 added, 256; `scripts/gate_keep_edit_lock.py`,
+`scripts/test_gate_keep_f858.py`, `scripts/test_gate_keep_f858.mutation.patch`). Each check below ran once at H; K8 and
+K9 on a `git archive` copy of H in S, with `TMP` and `TEMP` set to `S/tmp` (so the tests' folders went to the temporary
+folder, as on the runner, and stayed inside S), `RCFD_PROJECT_SCRATCH` unset, `CARGO_TARGET_DIR=S/target`,
+`CARGO_BUILD_JOBS=2`.
+
+| id | limit | measured | met |
+|---|---|---|---|
+| K1 | hooks step has both `--test` after `--features test-hooks`, `--no-doc` | as registered | yes |
+| K2 | attribution has both `--feature-binary`, both tsv and logs | as registered | yes |
+| K3 | one cargo call with both targets, no `--doc` | one call, `cargo test -p rcfd-project --features test-hooks --test edit_lock_f755 --test edit_lock_f855 ...`, no `--doc` | yes |
+| K4 | one zip for f855 with `.rcfd/locks/a.lock`, `a.claim`, `.rcfd/edits.jsonl`; nothing of f751 or f8550 | exactly those three members | yes |
+| K5 | nothing written or printed, exit 0, in three cases | `(0, "", "")` and no out folder in each | yes |
+| K6 | summary step runs the keep line before "upload logs"; 12 steps | as registered | yes |
+| K7 | OK; 434 + new; skipped at most 6 | 441 run (434 + 7), OK, skipped 6, 222 s | yes |
+| K8 | exit non-zero; 1 FAILED row, the forced test; zip with `rcfd-project-f855-forced-<pid>/.rcfd/edits.jsonl` | gate_test exit 101; 1 FAILED row (`edit_lock_f855 zz_forced_failure_keeps_the_project_folder`, 0.11 s); `edit_lock_folders_edit_lock_f855.zip` holds `rcfd-project-f855-forced-31888/p/.rcfd/edits.jsonl`, `p/cases/c.txt`, `p/rcfd-project.json`, and the four folders of cj and cc (two from K9, which used the same `S/tmp`) | yes |
+| K9 | exit 0; f755 7 ok; f855 cj, cc ok, f2d ignored; nothing created | exit 0; 7 ok (0.04 to 22.35 s), cj 0.53 s ok, cc 0.58 s ok, f2d ignored; 23 s in all; no out folder, no output | yes |
+| K10 | no Rust, manifest, golden or hash file; gate.yml 2 removed, 3 added in hooks, summary, attribution | 5 files, none of those kinds; gate.yml `-214 +214`, `+233`, `-255 +256` | yes |
+| K11 | proposal check and process report pass (generated file excepted); docs_site passes | see Addendum 2 | see there |
+
+The forced folder holds no lock or claim file: the forced test's edit released them before the panic, as the library
+does; a test that fails while it holds them would leave them, and K4 shows they would be kept.
+
+Mutations, each on a copy of `scripts/` and `.github/` of H, each against its one test: M1 caught by K1, M2 by K5, M3 by
+K4, M4 by K4, M5 by K6, M6 by K2 (each `FAILED (failures=1)`): six of six. M2 is the committed patch.
+
+Deviations: (1) No push, no dispatch (the section on the brief's two instructions): a4 and a6 on GitHub not made. (2)
+Before H, the first run of the new test file failed K5 on a `ResourceWarning` that unittest switches on and that
+`gate_attribute.read_failures` raises on its unclosed tsv; the test was corrected (the warning filtered inside K5's run)
+before the commit, no limit changed; the registered run of K5 is the one at H. M2 was also tried once before H while
+making the patch. (3) `TMP`/`TEMP` set to `S/tmp` for K8 and K9 (not written in the registration), so that nothing is
+left outside S. (4) No crate touched, so fmt and clippy were not run; `baseline_hashes` not run (no Rust source).
+
+Size (agent), actual: partial; 1; 0; 1; 80000
+
+Decision by the registered rule: this part is **done** if K11 is met (Addendum 2): K1 to K10 met with no amendment, six
+of six mutations caught. F-858 as an item is **partial**: a4 and a6 need runs on GitHub.
+
+## Open questions for the maintainer (after the runs)
+
+1. As question 1 above (the GitHub runs of a4 and a6). Recommendation unchanged: (b).
+
+## For the lead: roadmap entries
+
+> Proposed status: partial.
+
+> ADR 1161, 2026-12-16, partial: the gate's test-hooks step now runs edit_lock_f855 beside edit_lock_f755 (same times_hooks.tsv, test_hooks.log, attribution with --feature-binary edit_lock_f855=test-hooks), and the summary step zips the rcfd-project-fNNN-* folders (with .rcfd: locks, claims, journal) of a failed edit_lock_f751/f755/f855 test into gate-out, uploaded with the logs; a local trial by the step's own commands kept the folder of a forced failure, a passing run writes nothing, six of six mutations caught, no Rust file changed.
+
+> Gap: Missing after ADR 1161: one dispatched full gate showing the hooks step run edit_lock_f855 (cj and cc ok) and a trial run on GitHub, not a gate of main, with a forced failure of an edit-lock test whose gate-* artifact holds edit_lock_folders_edit_lock_f855.zip; the push and the dispatch were not made (the brief's decision of 2026-12-16: runners saturated, push nothing).
