@@ -171,6 +171,28 @@ class OnlyFile(unittest.TestCase):
         r = dict(gt.resolve_selection("gamma/gamma-cli,a/b\nc/d", "", "H", "unused"))
         self.assertEqual((r["mode"], r["only"]), ("list", "gamma/gamma-cli a/b c/d"))
 
+    def test_o7_each_package_with_a_bin_adds_one_integration_test_to_the_build(self):
+        """ADR 1134 amendment 3: one integration test of each package with a bin is built, so cargo builds its executables."""
+        global META, BUILD
+        ids = {n: f"{n} 0.1.0 (path+file:///w/{n})" for n in ("alpha", "beta", "gamma")}
+        tg = lambda name, kind: {"name": name, "kind": [kind], "test": True}
+        old = META, BUILD
+        META = {"workspace_members": list(ids.values()), "packages": [
+            {"name": "alpha", "id": ids["alpha"], "targets": [tg("alpha", "lib"), tg("alpha", "bin"), tg("tz", "test"), tg("ta", "test")]},
+            {"name": "beta", "id": ids["beta"], "targets": [tg("beta", "lib"), tg("tb", "test")]},
+            {"name": "gamma", "id": ids["gamma"], "targets": [tg("gamma", "lib"), tg("gamma-cli", "bin")]}]}
+        BUILD = "\n".join([artifact(ids["alpha"], "alpha", "ta", "41", ["test"], "tests/ta.rs"),
+                           artifact(ids["beta"], "beta", "tb", "42", ["test"], "tests/tb.rs")]).encode()
+        try:
+            tsv = os.path.join(self.d, "b.tsv")
+            code, calls, out = self.main("--only-file", self.names("beta/tb"), "--tsv", tsv)
+        finally:
+            META, BUILD = old
+        self.assertEqual(code, 0)
+        self.assertEqual(calls[1][7:], ["--test", "ta", "--test", "tb"])
+        self.assertEqual({r[0] for r in self.rows(tsv)}, {"tb"})
+        self.assertIn("gate_test: selected 1 of 8 test binaries", out)
+
 
 # ---------------------------------------------------------------- Resolve: --resolve-selection with stand-in selectors
 

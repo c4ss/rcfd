@@ -169,11 +169,23 @@ def workspace_test_targets(meta):
     return out
 
 
-def target_filters(sel):
-    """cargo's target filters for the selected targets: --lib once, then --bin/--test/--example/--bench NAME, sorted."""
+def bin_owner_tests(targets):
+    """One integration test (the first by name) of each package with a bin target: building it makes cargo build the
+    package's normal executables, which tests start at run time, as the full build does (ADR 1134 amendment 3)."""
+    out = []
+    for pkg in sorted({t[0] for t in targets if t[2] == "bin"}):
+        tests = sorted(t[3] for t in targets if t[0] == pkg and t[2] == "test")
+        if tests:
+            out.append(tests[0])
+    return out
+
+
+def target_filters(sel, extra_tests=()):
+    """cargo's target filters for the selected targets: --lib once, then --bin/--test/--example/--bench NAME, sorted;
+    `extra_tests` are integration tests built and not run."""
     out = ["--lib"] if any(t[2] == "lib" for t in sel) else []
     for kind in ("bin", "test", "example", "bench"):
-        for name in sorted({t[3] for t in sel if t[2] == kind}):
+        for name in sorted({t[3] for t in sel if t[2] == kind} | (set(extra_tests) if kind == "test" else set())):
             out += [f"--{kind}", name]
     return out
 
@@ -429,7 +441,9 @@ def main():
         wanted = {name_key(n) for n in only}
         sel = [t for t in targets if (t[0], t[1]) in wanted]
         pkg_name = {t[4]: t[0] for t in targets}
-        filters = target_filters(sel)
+        extra = bin_owner_tests(targets)
+        filters = target_filters(sel, extra)
+        progress(f"gate_test: built and not run, for the workspace's executables: {' '.join(extra) or 'none'}")
 
         def selected_line(k):
             line = f"gate_test: selected {k} of {len(targets)} test binaries ({len(only)} names from {a.only_file})"
