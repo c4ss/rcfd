@@ -385,3 +385,35 @@ Run once each on a scratch copy of the final code, locally, against the one test
 Done for the registered part only if every row of the registration and of this amendment holds in the registered run with
 no further amendment; since t4 and t6 fail on (c) by design here, the outcome is **partial**, and the record says which
 rows hold. The registered run is one full gate on the final head, as the brief describes.
+
+## Answers of the maintainer (2026-12-16), second
+
+Relayed by the lead the same day. The maintainer's words: "ignore is as known miss". A test whose registered check was
+wrongly set up may be kept as an ignored known-miss record beside its corrected replacement.
+
+## Amendment 2: t4 and t6 split by the maintainer's answer (2026-12-16)
+
+Status: **REGISTERED 2026-12-16, written before the code it covers and before the registered run of amendment 1**,
+committed alone. It changes amendment 1 where they differ; everything else in amendment 1 stands (H1, H2, C2a, C2b, X6, X7,
+F2).
+
+* `t4_pimple_frozen_rotor_taylor_couette` and `t6_coupled_frozen_rotor_taylor_couette` keep (a) and (b) as live tests, with
+  the limits of the registration (2e-2 and 1e-2 V_i) unchanged.
+* The (c) comparison as registered (against SIMPLEC, 1e-3 V_i) becomes the ignored records
+  `t4_pimple_against_simplec_known_miss` and `t6_coupled_against_simplec_known_miss`, unchanged otherwise. The limit and the
+  measured value are in the ignore reason: 6.76e-3 V_i (t4) and 6.88e-3 V_i (t6), from addendum 1. The cause, a set-up
+  defect, is in addendum 1's diagnosis.
+* The corrected (c2), C2a and C2b of amendment 1, is the live check of the frame.
+* X1 committed: its `# expect-fail:` line names `t4_pimple_frozen_rotor_taylor_couette`, which still exists and runs; X1
+  was caught by (b) there (2.00e-2 against 1e-2), which stays live.
+
+**G2, replaced.** The registered gate run on the final head is met when its failed set holds no test that is not failed in
+base run 49646095945. Expected failed set, stated now: the base's four only. If the race control
+`write_new_f998::n3_negative_control_a_shared_plain_write_is_read_partially` fails, it is recorded with addendum 1's
+evidence (its crate depends on `rcfd-core` only) and G2 counts as missed.
+
+**Decision rule, replaced.** **Done** for this registered part if every row of the registration that is not a `known_miss`
+record holds, together with every row of amendments 1 and 2, in the registered run, the defaults are bit-identical (K1, K2,
+H1, H2) and X1 to X7 are caught. Otherwise **partial**. F-126 itself stays partial.
+
+Size (agent), for amendment 1 and this one together: done; 0; 0; 0; 25000
