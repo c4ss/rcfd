@@ -29,7 +29,10 @@ items scoped by ADRs 0931 to 0933 for flexible mesh import, region set-up from t
 (F-1021 to F-1126) are line 1, an item line across categories with its own budget of 60 (set by the lead, as the maintainer named
 none); the structural partials move to line 2 with their budget, F-405 being done; the other lines move down by one unchanged. Restated 2026-12-16 by the maintainer's instruction of that day ("call F-1128 done and swarm its five
 performance items"): F-1128 is done by the maintainer's call, and its follow-ups F-1129, F-1130, F-1131, F-1132 and F-1134 are
-issued together ahead of line 1; work goes one roadmap item or family of items at a time, with up to 16 agents on it.
+issued together ahead of line 1; work goes one roadmap item or family of items at a time, with up to 16 agents on it. Restated again on 2026-12-16 ("go ahead with F-126 and the items downstream by fanning out
+subagents, using full gate runs on the repo as the gate rather than on this machine"): F-126 and the items behind it are
+issued next, F-126 with its prerequisites F-043 and F-125 still partial, and the registered run of each is a dispatched full
+gate on a scratch branch `gate/<branch>` instead of a run on the shared machine.
 
 Critical path to the in-app assistant: F-001 > F-003 > F-005 > F-010 > F-020 > F-028 > F-030 > F-074 > F-085 > F-090 >
 F-091 > F-146 > F-147 > F-148 > F-145 > F-094. The Claude Code mod panel (F-092/F-093) is an optional extra off this path.
