@@ -230,3 +230,59 @@ near-wall clustering; no mesh convergence; no fillet (A5). The mesh is built in 
    which needs a different discretisation of hub and shroud along the blade and waits for the bladed-MRF part of F-126.
    Recommendation: (a), with the frame flux of hub and shroud reported as information for F-126. Not taken on the
    standing instruction: it reads the scope of the acceptance (rule 6), so it stays open; the registration checks (a).
+
+## Addendum 1 (2026-12-16): results before the gate
+
+Written after the code and the local runs below, and before the gate G; the gate's result and the decision are Addendum
+2. Commits so far: the registration alone (f0efd7603), then the builder, the `lib.rs` line and the test (6141e6ff5), then
+this addendum with the mutation patch and the proposal file. Nothing of the registration was amended.
+
+Local runs, release profile, `CARGO_BUILD_JOBS=2`, target folder in the scratch folder. The first build failed to
+compile (a borrow in the builder); the first run that compiled gave 6 passed, 0 failed, 0 ignored. After it, `rustfmt`
+and two clippy fixes (a type alias in the builder and in the test, `map_or` for the MSRV 1.75) changed the layout of
+both files and no number or limit; the run after them gave the same 6 passed.
+
+| Id | Check | Limit | Measured | Met |
+| --- | --- | --- | --- | --- |
+| K1 | M1, blade nodes on the sections | 1.3716e-12 m; 1e-12 rad; 6 of 6 | 1.1e-16 m; 4.4e-16 rad; 6 of 6 sections carry blade nodes | met (local; the registered run is G) |
+| K2 | M1 and M2, the gap at the edges; every tip node with a shroud node above and `n_gap - 1` nodes between | 0.0005 cm (5e-6 m); every tip node; 2 nodes | 6 edge tip nodes, largest `abs(gap - 2.54 mm)` 8.0e-7 m (0.25396 and 0.25408 cm); 162 tip nodes each with its shroud node and 2 nodes between, on both meshes | met (local) |
+| K3 | M1 and M2, hub, shroud, outlet, inlet, blade radius | 1.3716e-12 m each | hub 2.2e-16, shroud 1.2e-16, outlet 2.2e-16, inlet 0, blade beyond 0.762 m 1.1e-16 m | met (local) |
+| K4 | M1 and M2, the cyclic pair | 1.3716e-12 m; areas 1e-12 | 408 (M1) and 588 (M2) face pairs, one to one; nodes 3.3e-16 m, centres 6.5e-16 m, areas 6.5e-14 relative | met (local) |
+| K5 | M1 and M2, the solver's mesh checks | 0 errors; non-orthogonality <= 85 deg | 0 errors, `FvGeometry::new` and `periodic_pairs` succeed, no `defaultFaces`; M1 10352 cells, M2 16672; largest non-orthogonality 78.35 deg on both (49 and 59 faces above the warning level 70 deg), skewness 2.46, aspect ratio 184.5, volume ratio 50.8 / 31.6 | met (local); the estimate was 65 deg, the margin is 1.08, not 1.3 |
+| N1 | negative controls | as stated | (a) both refused; (b) `FvGeometry::new` refuses, K4 node measure 2.27e-2 m; (c) K1 measure 1.0e-9 rad | met (local) |
+| D | defaults | added files and one line of `lib.rs` | given in Addendum 2 on the final head | Addendum 2 |
+| G | the gate | as registered | not yet run | Addendum 2 |
+
+Information for F-126 (no limit): the worst frame flux `|(Omega x r).S| / (|Omega| |r| |S|)` is 2.66e-4 on `hub` and
+1.35e-3 on `shroud`, against the 1e-6 of the MRF revolution check (question 1). The gap at the tip nodes inside the blade,
+measured along the element, runs from 0.2209 to 0.2604 cm: the tip nodes between two table points lie on the chord of
+section 6 and the casing nodes on the chord of Table II, and the two chords sag differently (A2, A4); only the edges were
+registered against 0.254 cm.
+
+`cargo test -p rcfd-mesh --release --lib`: 77 passed, 2 ignored. `cargo fmt -p rcfd-mesh -p rcfd-fv -- --check`: exit 0.
+`cargo clippy -p rcfd-mesh -p rcfd-fv --all-targets --locked -- -D warnings`: exit 0.
+
+Mutations, on a scratch copy of 6141e6ff5 (`git archive` of `Cargo.toml`, `Cargo.lock`, `crates`, `rustfmt.toml` and
+`validation-data`), where the six tests passed unmutated; each run with `-- --exact <test>`:
+
+| Mutation | Test that must fail | Result |
+| --- | --- | --- |
+| M1, upper seam at `theta_1 + P` (the committed patch) | `k4_cyclic_pair_matches` | caught: "face 32951 matched twice" (the K4 one-to-one matching) |
+| M2, `theta_1` from the next table point | `k1_blade_nodes_lie_on_the_tabulated_sections` | caught, but by the builder: `Mesh::from_cell_faces` refuses the folded mesh ("a directed edge appears twice"), before the K1 measure |
+| M3, the gap's casing node halfway | `k2_tip_gap_is_the_tabulated_gap_and_is_meshed` | caught, but by the builder, as M2 (the top gap node falls below the one under it) |
+| M4, downstream stations stop at `(n_down - 1)/n_down` | `k3_flow_path_and_vaneless_diffuser_to_r_137_16_cm` | caught: outlet off by 2.56e-2 m |
+
+Deviations: the largest non-orthogonality (78.35 deg) is above the registered estimate (65 deg) and within the limit;
+M2 and M3 are caught by the mesh validation inside the builder, not by the measure their test computes (N1 (c) shows
+that the K1 measure itself sees a 1e-9 rad displacement).
+
+Size (agent), actual so far: done; 0; 0; 1; 190000
+
+### For the lead: roadmap entries
+
+Status proposed for F-1193: done (if the gate G is met; Addendum 2 decides). Note entry:
+
+> ADR 1158, 2026-12-16, done: rcfd_mesh::radial_impeller builds one of the 20 passages of the NASA LSCC from Tables I and II with the tip gap and the vaneless diffuser to r = 137.16 cm; blade nodes on the sections to 1.1e-16 m and 4.4e-16 rad, cyclic pair to 6.5e-16 m, gap 0.254 cm at both edges to 8e-7 m, solver mesh checks without errors (non-orthogonality 78.4 deg), 4 of 4 mutations caught.
+
+No follow-up item is proposed: the case-tree key, the cell zones and the MRF on a bladed passage belong to the run of
+F-126 (ADR 1106, "What the run waits for").
