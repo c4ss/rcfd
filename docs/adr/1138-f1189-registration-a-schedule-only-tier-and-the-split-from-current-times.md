@@ -200,3 +200,75 @@ builds the same table as `{**ROWS, ("mms", "gone"): "rcfd-fv"}`; its name, its c
 once, on the commit after this one. In the same commit `test_the_weekly_workflow` closes its file (`with open`), which
 removes a ResourceWarning and changes none of its assertions. The other 11 new tests passed in the first run and are not
 counted again. By the decision rule, an amendment leaves this part partial.
+
+## Addendum 1: results (2026-12-16)
+
+Commits after the registration a68c6bd9b: 128d393a4 (code, list, workflow, tests), df70282a0 (amendment 1), 35a874de6
+(A3' set-up), e8601b282 (the committed mutation), c0a5370e0 (`docs/test-process.md`), then this addendum with the
+proposal file. All checks ran on the code of 128d393a4 (unchanged since in `scripts/gate_test.py`).
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| R0 | first and alone | a68c6bd9b holds this file only, first after c7d19d74a | met |
+| G0 | owned files only | `gate_test.py`, `gate_schedule_only.tsv`, `test_gate_schedule_only.py`, its `.mutation.patch`, `gate-weekly.yml`, `docs/test-process.md`, this ADR, the proposal | met |
+| L1 | parses, 0 rows | ok | met |
+| L2 | four bad lists each end the run naming the line | ok | met |
+| A1 | 3 kept, 2 left out | ok | met |
+| A2 | count, rows and the weekly workflow in the line | ok | met |
+| A3 | `SystemExit` naming the row | error in the test's set-up (`TypeError`), amendment 1 | **not met** |
+| A3' | as A3 | ok (one run at 35a874de6) | met |
+| A4 | exactly the listed tests; `-p` per crate | ok (both tests) | met |
+| A5 | empty list keeps all; default only for a workspace run from the root | ok (both tests) | met |
+| W1 | weekly cron, dispatch, `--scheduled`, upload, no issue permission, no push trigger | ok | met |
+| S1 | longest <= B for 200 records x 5 N | ok | met |
+| P1 | longest planned shard <= B of run 49802544622's record | 8 986.2 s = 1.0000 of the even share (8 986.2 s of process time, about 49.9 min on 3 workers); B = 9 546.5 s = 1.0624 | met |
+| E1 | 9 (2 skipped), 10, 28 (2 skipped), 10 (1 skipped), 8, all OK | the same counts, all OK | met |
+| H1 | success; 2 test processes, both ok; no issue | run 49847951119 (event push, head 23521bfd2, job "schedule-only tests, windows-latest" success, 16:40:37 to 16:41:39); `test.log`: `bad_calls_are_rejected_with_a_span ... ok`, `t3_extrapolation ... ok`, "2 test processes, 3 binaries"; build `-p rcfd-core` 21 s; attribution skipped; 0 issues created after 16:35:09Z | met |
+| Q1 | pass, or only a generated file not current | in the report | see report |
+
+Mutations, each on a scratch copy against `scripts/test_gate_schedule_only.py`: M1 caught by
+`test_a_gate_leaves_out_the_listed_tests_and_counts_them`; M2 by `test_a_row_that_names_no_test_ends_the_run` (and as
+the committed patch, applied in the worktree: 1 failure of 12); M3 by
+`test_the_scheduled_run_keeps_exactly_the_listed_tests`; M4 by `test_a_bad_list_ends_the_run_naming_the_line`; M5 by
+`test_the_greedy_split_stays_within_its_bound`; M6 by `test_the_default_list_only_for_a_workspace_run_from_the_root`.
+Six of six caught.
+
+Not registered, run once as a smoke test in a one-file crate in the scratch folder: the gate mode left out the listed
+test and printed the line, `--scheduled` ran only it, and a row naming an unknown test ended the run before any test.
+
+Deviations. (1) The design said a row naming no test ends the run with exit status 2; `SystemExit` with a message exits
+with 1. The run fails either way, which is what the brief and W1 ask. (2) The hosted run was started by a temporary
+`push` trigger on the gate branch, not by `gh workflow run`, which GitHub refuses for a workflow not on the default
+branch; the registration said so beforehand. (3) The existing `scripts/test_gate_test.py` puts its `GATE_TEST_E2E` skip
+on the pure `Shard` class, so the cargo-building `TimeLimit` tests always run and `Shard` never does; not changed (an
+existing test).
+
+Not run: `docs_site` (a cargo test; the brief allows only cargo check, fmt, clippy and the work's own tests locally, and
+no Rust file was touched, so no fmt or clippy either); a full gate (registered as not needed); the attribution step of
+the weekly workflow; the normalisation of the split.
+
+Size (actual): partial; 1; 0; 1; 230000.
+
+Decision: **partial**, by the registered rule: an amendment (A3) and the clause "fix the cause" of the split not done.
+
+## Open questions for the maintainer
+
+1. Normalise the recorded times by each shard's machine speed before the split? It removes the up to 5 % that a record
+   from machines of different speed adds to the next split (finding 4), not the up to 1.6x of the run's own machines.
+   It needs a line in `gate.yml`'s test step (keep which shard each `times.tsv` came from and the shard's build time) or
+   a new line in `times.tsv`, which four scripts read. Options: (a) a follow-up item that scales each shard's times by
+   its build time, in `gate.yml` and `gate_test.py` (recommended: small, measured gain, no format change of `times.tsv`);
+   (b) a follow-up for run-time balance (more shards than machines, or the long tests started first on each machine)
+   instead; (c) leave the split as it is.
+
+## For the lead: roadmap entries
+
+> F-1189: partial.
+
+> ADR 1138, 2026-12-16, partial: scripts/gate_schedule_only.tsv (header, no row) is read by gate_test.py, which leaves listed tests out of the daily and dispatched gate with a summary line and runs exactly them with --scheduled in the new weekly workflow gate-weekly.yml; the split already deals from the latest finished run, and its plan from run 49802544622 is 1.000 of the even share (bound 1.062); the 64.8 min shard of run 49646095945 came from machine speed (builds 23:46 to 38:25), not old times; one amendment (a test's set-up).
+
+> Gap: Missing: the table of the 30 longest tests (the other part of F-1189) and the realised longest shard within a margin of the even share: the four machines of one run differ up to 1.6x in speed, which a split from recorded times cannot know; times recorded on them distort the next split by up to 5 % (ADR 1138 open question 1). This part ended partial by its rule (amendment 1).
+
+> Follow-up (new item): "The gate's shard split from recorded times normalised by each shard's machine speed", deps F-1189; acceptance: Every limit not stated here is registered in the ADR before the run. Each shard's recorded test times are scaled by its job's build time (or another measure of the machine's speed the registration derives) before the next run's split; for the records of runs 49646095945 and 49802544622, the plan for equal machines has its longest shard within 1 % of the even share, against 4.9 % for the raw record of 49646095945; the files gate_test.py, gate.yml and the readers of times.tsv keep their tests passing unchanged.
+
+The same entries are in `docs/roadmap/proposals/1138-F-1189.json`.
