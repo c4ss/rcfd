@@ -437,3 +437,43 @@ on residuals that are not finite (`crates/rcfd-api/src/runctl.rs`). The heavy re
 call `step` in their own loop and looked at neither. So what ran on was this work's test loop, not a run of the
 product; K0 records what the guard did. Whether a product path exists that steps without these checks was not
 searched.
+
+## Addendum 2: results of amendment 2 before the timing (2026-12-16)
+
+The one run of `c2_named_default_heavy_record` at 6968011b1 (release, all threads, 300 s). The test failed, on A2b.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| K0 (record) | none | C2 as written: the steady guard tripped after step 11 (`res_u` 0.68, `res_p` 0.77, still finite), 0.6 s | - |
+| K1 | converges to 1e-8 within 20000 | converged in 6101 steps (`res_u` 9.99e-9, `res_p` 8.92e-9), 283 s wall; no trip | yes: **D2 is K1** |
+| K2 | - | not run (K1 converged) | - |
+| A1b | converged | 22 outer iterations (`res_u` 4.4e-9, `res_p` 4.2e-12), 15.6 s wall | yes |
+| A2b | `<= 1e-6` | 7.36e-6 | **no** |
+
+After the code: `scripts/fmt_check.py rcfd-api` clean; clippy `-D warnings` of rcfd-api clean.
+
+**The miss of A2b** is recorded as a miss; the test stays ignored with its limit and is not run again. Cause, not
+measured, a reading of the counts: SIMPLE at 0.7 and 0.3 needs 6101 iterations for eight decades, a contraction of
+about 0.997 per iteration, so when its residuals pass 1e-8 its fields can still be some 1e-8 / (1 - 0.997), a few
+1e-6, from its own fixed point. The coupled run contracts by about 0.4 per iteration and stops much nearer to it. On
+this reading the difference is the default's remaining iteration error and not a difference of the fixed points (V1
+(a), the same pair of solvers at 0.7 and 0.3 on 32 x 32, agrees to 5e-11 at residuals of 1e-12). The check that would
+decide it, the default run on to 1e-11 and compared again, is not registered and was not made.
+
+**K0 and the 20000 steps.** The guard works: it trips at step 11, before any residual stops being finite. The run of
+addendum 1 went on because this work's test loop called `Simulation::step` and did not look at `diverged()`. No defect
+of the product was found, so no roadmap item is proposed for one.
+
+A3b waits for the lead's word. D2 is K1, so the commands are those of amendment 2 with `<k>` = `k1`; about 20 minutes.
+
+### For the lead: roadmap entries (replaces those of addendum 1)
+
+Status proposed: partial.
+
+> ADR 1097, 2026-12-16, partial: the coupled engine reaches the segregated default's fixed point through the library call Simulation::set_coupled_segregated_fixed_point (two routes agree to 5e-11 at 1e-12 residuals; C4 to 6.7e-7 and C1 to 1.1e-7 at 1e-8; defaults bit-identical; 4 of 4 mutations caught) and converges C2 in 22 and C4 in 118 outer iterations; missed: on C4 its 1-thread CPU time is 2.14 of the default's (limit 0.2), and on C2 against the named converging default (SIMPLE at 0.7 and 0.3, 6101 iterations) the fields differ by 7.4e-6 (limit 1e-6).
+
+> gap: Missing: on C4 the coupled route takes 22.3 s against the default's 10.4 s (ratio 2.14, limit 0.2): 118 Picard iterations at 0.19 s against 613 SIMPLEC iterations at 0.017 s. On C2 the fields are 7.4e-6 from the named default's at 1e-8 residuals (limit 1e-6); the likely cause, the default's own remaining iteration error after 6101 slow iterations, is not measured. C2's time ratio is not yet measured. No case key; the opt-in is a library call.
+
+> Follow-up (key coupled-iteration-cost): title "Coupled steady solve: cost of an outer iteration and its count"; deps ["F-1130"]; acceptance "Every limit not stated here is registered in the ADR before the run. C4 of ADR 0943 by the coupled route of ADR 1097 to 1e-8 with a 1-thread CPU time at most 0.5 of the 22.3 s of ADR 1097 and fields within 1e-6 of the default's; the default stays bit-identical."
+
+No item is proposed for the 20000 steps: see K0 above.
