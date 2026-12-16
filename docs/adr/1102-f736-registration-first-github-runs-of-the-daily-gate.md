@@ -319,3 +319,24 @@ noted, not a defect of this run). The gate itself, the attribution and the issue
 had two failing tests instead of one.
 
 G5 follows in addendum 4, after the lead's re-run of the job `issues` (job 153523050648).
+
+## Addendum 4: G5 and the decision (2026-12-16)
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| G5 (a7) | job success; `open issue exists: Gate failure: rcfd-core/gate_probe_f736::f736_probe_sum_of_one_to_three`, no issue URL; still one issue with `gate_probe_f736` | the lead's re-run (attempt 2, job 153555283880, 15:45 UTC): success; `open issue exists: ...docs_site...` and `open issue exists: ...gate_probe_f736::f736_probe_sum_of_one_to_three`; no URL; the issues with `Gate failure` in the title are still #50 and #51 only | yes |
+
+**Clauses:**
+- a1 and a2 hold (S1, S2).
+- a3 is not shown (S3).
+- a4 holds for the probe test (G1). The run did not have one failing test (G2 missed, the set-up cause is in addendum 3).
+- a5 holds (G3: P3, two probes, step 56 s).
+- a6 missed as registered (G4: two issues opened, one per non-flaky failure, so one for the probe test).
+- a7 holds (G5).
+
+**Decision by the registered rule: partial.** a3 is not shown, G2 and G4 missed, and amendment 1 was needed.
+
+**For the lead, the clean-up:** close #50 and #51, and delete the branch `f736-gate-probe`. Both issues come from the probe branch: #51 by design, and #50 from P0's link to a brief that the tree of 5c543260b does not have. Neither issue reports a defect of main.
+
+The entries of addendum 1 are replaced by `docs/roadmap/proposals/1102-F-736.json` as it is at this commit (note and gap
+updated to the run).
