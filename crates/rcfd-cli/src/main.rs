@@ -111,6 +111,7 @@ COMMANDS:
                         [--max-steps <n>] [--json]
                                run the tasks of a workflow on a case (exit code of the failing task)
     check-mesh <mesh|case>     quality report for a .msh file, an OpenFOAM polyMesh directory or a case
+                               or an Exodus II file (.exo/.e)
         --json                   machine-readable report
     partition <case|mesh> [--method bisection|inertial|sectors|graph] [--parts n] [--rule longest|cycle|x|y|z]
                         [--sector-kind circumferential|radial] [--origin x,y,z] [--axis x,y,z] [--reference x,y,z]
@@ -128,6 +129,7 @@ COMMANDS:
                                add prismatic layers on a boundary patch and report first/last height, thickness,
                                growth and the quality of the resulting mesh
     convert <in> <out>         convert a mesh: in = .msh, Plot3D grid (.x/.xyz/.p3d/.grd, --block n) or OpenFOAM dir;
+                               in may also be an Exodus II file (.exo/.e);
                                out = .vtu, an OpenFOAM dir, .stl (--patch a,b; --ascii), .dat (Tecplot ASCII) or .xmf
                                (XDMF + binary heavy data); an .stl input can only be re-encoded to .stl
     post <results-dir> [--format html|csv|json] [--out <file>]
