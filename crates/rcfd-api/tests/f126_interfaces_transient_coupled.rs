@@ -618,3 +618,54 @@ fn t12_written_text_of_the_two_keys() {
         println!("W3 {name}: ok");
     }
 }
+
+/// N4 of ADR 1109 amendment 4: in the exported JSON schema the two write-omitted keys are properties but not required, every
+/// other non-optional field of `mixing_plane` and the source item's `type` still are, and a case with either key `true`
+/// validates against the export. All exact.
+#[test]
+fn t13_flagged_keys_are_not_required() {
+    use rcfd_core::settings::{validate_json_schema, Kind};
+    let schema = rcfd_api::schema::case_schema();
+    let js = schema.to_json_schema();
+    let names = |v: &serde_json::Value| -> Vec<String> {
+        v.as_array()
+            .unwrap()
+            .iter()
+            .map(|x| x.as_str().unwrap().to_string())
+            .collect()
+    };
+    let mp = &js["properties"]["mixing_plane"];
+    let item = &js["properties"]["sources"]["additionalProperties"];
+    for (name, node) in [("mixing_plane", mp), ("sources item", item)] {
+        assert!(
+            node["properties"]["transient_coupled"].is_object(),
+            "N4 {name} property"
+        );
+        assert!(
+            !names(&node["required"]).contains(&"transient_coupled".to_string()),
+            "N4 {name} required"
+        );
+    }
+    assert!(
+        names(&item["required"]).contains(&"type".to_string()),
+        "N4 sources item type"
+    );
+    let Kind::Object(top) = &schema.kind else {
+        panic!("the case schema is an object")
+    };
+    let mp_schema = &top.iter().find(|f| f.name == "mixing_plane").unwrap().schema;
+    let Kind::Object(fields) = &mp_schema.kind else {
+        panic!("mixing_plane is an object")
+    };
+    let expect: Vec<String> = fields
+        .iter()
+        .filter(|f| !f.schema.optional && !matches!(f.schema.kind, Kind::Command(_)) && f.name != "transient_coupled")
+        .map(|f| f.name.clone())
+        .collect();
+    assert!(!expect.is_empty(), "N4 mixing_plane has other fields");
+    assert_eq!(names(&mp["required"]), expect, "N4 mixing_plane required");
+    for t in [r5(PIMPLE_R5, 1.0, Some(true)), mpt(PIMPLE_MPT, Some(true))] {
+        validate_json_schema(&js, &parse(&t).tree.to_json()).unwrap();
+    }
+    println!("N4: ok, mixing_plane required {expect:?}");
+}

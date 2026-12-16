@@ -362,7 +362,8 @@ impl Schema {
                         );
                     } else {
                         props.insert(f.name.clone(), f.schema.json_schema_node());
-                        if !f.schema.optional {
+                        // A write-omitted field is absent from written data at its default (ADR 1109 amendment 4).
+                        if !f.schema.optional && !f.schema.write_omit_default {
                             required.push(f.name.clone());
                         }
                     }
