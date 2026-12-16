@@ -93,6 +93,9 @@ fn k2_blocks() -> (Mesh, Mesh) {
     )
 }
 
+/// A part of a patch of `two_blocks`: the block, its patch, its point and cell offsets.
+type Part<'a> = (&'a Mesh, &'a str, usize, usize);
+
 /// Two blocks in one mesh (F of the registration): a's points then b's, a's internal faces then b's, the patches `inner`
 /// (a's inner), `rotor_side` (a's outer), `stator_side` (b's inner), `outer` (b's outer), `zmin` and `zmax` (a's faces then
 /// b's); with `zone` the cell zone `rotor` of a's cells.
@@ -108,7 +111,7 @@ fn two_blocks(a: &Mesh, b: &Mesh, zone: bool) -> Mesh {
             neighbour.push(m.neighbour()[f] + dc);
         }
     }
-    let parts: [(&str, Vec<(&Mesh, &str, usize, usize)>); 6] = [
+    let parts: [(&str, Vec<Part>); 6] = [
         ("inner", vec![(a, "inner", 0, 0)]),
         ("rotor_side", vec![(a, "outer", 0, 0)]),
         ("stator_side", vec![(b, "inner", npa, nca)]),
