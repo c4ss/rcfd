@@ -172,11 +172,13 @@ fn text(o: &Object) -> Result<String> {
     let s = match v.dtype {
         Datatype::String { .. } => v.to_strings()?.concat(),
         Datatype::Integer { size: 1, .. } => String::from_utf8_lossy(v.bytes()).into_owned(),
-        _ => return Err(Error::Io(format!(
-            "cgns: {}: data of type {:?} where characters (C1) are expected (CGNS/HDF5 file mapping, The Data Type)",
-            o.path(),
-            v.dtype
-        ))),
+        _ => {
+            return Err(Error::Io(format!(
+                "cgns: {}: {:?} data where C1 is expected",
+                o.path(),
+                v.dtype
+            )))
+        }
     };
     Ok(s.trim_end_matches(['\0', ' ']).to_string())
 }
