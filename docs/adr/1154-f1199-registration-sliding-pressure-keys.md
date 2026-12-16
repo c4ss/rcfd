@@ -208,3 +208,56 @@ is registered here, run once:
 
 E1c takes E1's place in the decision rule; the decision by the rule as first registered is reported too (E1 missed, so
 partial by that letter). Every other row is unchanged.
+
+## Addendum 1: results of the local run and the mutations (2026-12-16)
+
+Written before the gate's result; the gate is addendum 2. No limit was changed. Commits (`git log --reverse
+4ef80ad17..HEAD`): the registration 061b46882 (alone); amendment 1 e3bfb3f92 (before any code); the code, the docs
+paragraph and the tests 06a2e2272; amendment 2 fafc3c7a2 (after the local run, before the corrected run); the known-miss
+record and E1c eb8d950da; the committed mutation 0c4cae85d.
+
+**Built as registered.** `crates/rcfd-api/src/sim/sliding.rs`: the optional table `pressure` in `schema()` with
+`pressure_present`; one refusal in `check`; the field `turning` of `SlidingRun`; `pressure_keys` (the flux setting, its
+refusals, the turning walls and theirs), called once at the end of `new_sliding`; in `SlidingRun::step` (the annulus arm)
+`let mut dpdn` and the loop over the turning walls before `step_sliding`. `crates/rcfd-fv` is not edited. Docs: one
+paragraph of `docs/case-schema.md`. New: `crates/rcfd-api/tests/sliding_pressure_keys_f1199.rs` (7 run, 1 ignored record)
+and its mutation patch.
+
+**The local run** (run 1): `cargo test -p rcfd-api --release --test sliding_pressure_keys_f1199 -- --test-threads=2
+--nocapture`, once, at 06a2e2272, Windows, 3.6 s of tests; before it `cargo check -p rcfd-api` and `cargo clippy -p
+rcfd-api --all-targets -- -D warnings` (exit 0) and rustfmt (below). 5 passed, 1 failed (E1). E1c ran once at eb8d950da.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| K1 (c1) | as stated | RT+ setting `true`, RT0 `false`; unknown key: `mesh.sliding.pressure.turning_wall: unknown setting` | yes |
+| E1 (c1) | `Err` naming `mesh.sliding.pressure`, 4 cases | 3 located through `Simulation::new`; the sector case refused located at parse, the test panicked | **no** (defective set-up, amendment 2) |
+| E1c (c1) | as E1, read where made | 4 of 4 located | yes |
+| M1 (c2) | `<= 1e-10`; `<= 1e-9` | net interface flux `8.28e-17`; continuity `3.64e-13` | yes |
+| X0 | `<= 70 deg`; `>= 0.05236` rad | `48.56 deg`; `0.261799` rad | yes |
+| N1 (negative control) | `> 1e-9` | RT0 continuity `2.237e-9` (net interface flux `7.07e-11`) | held |
+| L1 (c3) | equal bits | `u`, `p`, `phi` equal bit for bit after 48 steps | yes |
+| N2 (negative control) | bits differ | RTf against RL: largest `abs(du)` `7.29e-2` | held |
+| B1 (c4) | as stated (amendment 1) | table absent from data and text; RT0 `0x69abff6f19450f7e` = RTd; RT+ `0x3f34bc2bd7039fa4` | yes |
+| B2 (c4) | equal bits | equal after 5 steps | yes |
+| I1 (c4) | as stated | no row missing from the schema; the keys without a row are the two new ones | yes |
+| L | exit 0 each | clippy 0; `cargo fmt -p rcfd-api --check` cannot run on this machine (`The filename or extension is too long. (os error 206)`, the crate's file list exceeds the Windows command line), so `rustfmt --edition 2021 --check` of the two touched Rust files was run: 0 | yes, by that substitute; the gate's fmt step is the full check |
+
+Printed, no limit: the largest rigid-rotation error over `Omega r_out` is `2.150e-1` (rotor) and `2.647e-1` (stator) in
+RT+, RT0 and RTf alike: the rigid rotation is not kept on this one-cell-deep pair with `zmin`, `zmax` symmetry planes,
+which is ADR 0637 Q7 (a uniform in-plane flow on the same pair is not kept by those planes, on the frozen join too). It
+does not touch the registered checks (mass, continuity, bit-equality); the turning wall's effect on accuracy is not
+measured by this item.
+
+Deviation from an estimate, no limit touched: N1's continuity `2.24e-9` against the estimate `1.4e-8` (ADR 1122 N2 on
+the library pair RR); the margin over its limit is 2.2, not 14.
+
+### Mutations
+
+Each applied with `git apply` to the final code, the named test run once (`--exact`), reverted with `git apply -R`;
+`git status --short` was empty after each.
+
+| Id | Caught by |
+| --- | --- |
+| MU1 (committed) | `m_rt_mass_and_continuity_with_the_keys`: failed, continuity `2.237e-9`, net `7.07e-11` |
+| MU2 | `l_tree_equals_library_bit_for_bit`: failed, bits differ, largest `abs(du)` `7.29e-2` |
+| MU3 | `b_keys_omitted_at_their_defaults`: failed, RTd's hash `0x6552ab740efd0d49` against RT0's `0x69abff6f19450f7e` |
