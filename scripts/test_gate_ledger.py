@@ -221,6 +221,7 @@ class Escape(Base):
         self.assertEqual(self.main("--run", str(rid), "--write")[0], 0)
         return self.last()
 
+    @unittest.skip("ADR 1136 amendment 2: record; it used the provisional key left_out=, replaced by test_e1b")
     def test_e1_a_merge_that_left_it_out(self):
         m1, m4 = self.m["M1"][:10], self.m["M4"][:10]
         for k, (extra, want) in enumerate((("", m1), ("left_out=a/ta;", m1), ("left_out=a/tb;", m4))):
@@ -231,6 +232,33 @@ class Escape(Base):
             self.assertIsNone(un)
             if extra == "left_out=a/tb;":
                 self.assertNotIn(m1, esc)
+
+    def test_e1b_a_merge_that_left_it_out(self):
+        m1, m4 = self.m["M1"][:10], self.m["M4"][:10]
+        for k, (extra, want) in enumerate((("", m1), ("left=a/ta;", m1), ("left=a/tb;", m4))):
+            self.set_ledger([self.gate_line(self.c0, "green")] + self.standard_merges(extra))
+            _, esc, un = self.red(90 + k, self.head, fails=[("ta", "t1", False, None)])
+            self.assertEqual(esc, f"{want}=ta::t1", extra)
+            self.assertIsNone(un)
+
+    def test_e5_the_left_entry_of_adr_1135(self):
+        m1, m4 = self.m["M1"][:10], self.m["M4"][:10]
+        copied = pm.ledger_line(date="2026-12-01", kind="merge", commit=m1, result="pass", minutes="1", left_out="2",
+                                detail="exit=0;mutations=0;left=a/slow,b/bt;cmds=cargo test -p a --release --test tb")
+        self.set_ledger([self.gate_line(self.c0, "green"), copied] + self.standard_merges()[1:])
+        _, esc, _ = self.red(95, self.head, fails=[("ta", "t1", False, None)])
+        self.assertEqual(esc, f"{m4}=ta::t1")
+        named = copied.replace("left=a/slow,b/bt", "left=a/ta,b/bt")
+        self.set_ledger([self.gate_line(self.c0, "green"), named] + self.standard_merges()[1:])
+        _, esc, _ = self.red(96, self.head, fails=[("ta", "t1", False, None)])
+        self.assertEqual(esc, f"{m1}=ta::t1")
+
+    def test_e6_a_merge_that_ran_it_did_not_leave_it_out(self):
+        merges = self.standard_merges()
+        merges[1] = self.merge_line("M3", 4, "cargo test -p a --release --test ta")
+        self.set_ledger([self.gate_line(self.m["M1"], "green")] + merges)
+        _, esc, _ = self.red(97, self.head, fails=[("ta", "t1", False, None)])
+        self.assertEqual(esc, f"{self.m['M4'][:10]}=ta::t1")
 
     def test_e2_joint_and_attribution(self):
         self.set_ledger([self.gate_line(self.c0, "green")] + self.standard_merges())

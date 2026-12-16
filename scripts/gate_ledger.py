@@ -12,7 +12,7 @@ the `test result:` lines of the shards' test*.log; the failed tests: every shard
 TIMEOUT rows of times*.tsv that no attribution names. Red also when the run's conclusion is not success.
 A test is newly failing when the previous gate line (the nearest one whose commit is the head or an ancestor of it) does
 not name it in `fails=`. It is set against the merge line between the two gates that left its binary out: its entry
-`left_out=crate/binary,...` names it, or (without that entry) its left_out count is above 0, its cmds= do not run the
+`left=crate/target,...` (ADR 1135) names it, or (without that entry, an upper bound) its left_out count is above 0, its cmds= do not run the
 binary and it covers a commit that touches the test's crate or a dependency (gate_attribute.candidates; a `joint=` line
 covers its joint merges). Of several, the attribution's bisect, else those that touch the crate itself, else all. Without
 one: the bisect's commit, or the one candidate. Otherwise the test goes in `unattributed=binary::test (reason)`. A red
@@ -137,7 +137,7 @@ def ran(row, target):
 
 
 def left_out(row, binary, kind, covered_candidate):
-    named = entry(row["detail"], "left_out")
+    named = entry(row["detail"], "left")  # ADR 1135 D1: left=crate/target,...
     if named is not None:
         return any(t.split("/")[-1].replace("-", "_") == binary for t in named.split(","))
     try:
