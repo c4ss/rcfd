@@ -188,3 +188,33 @@ Addendum 1). The gap closes when B merges; B's own gate is still in progress.
 Independent evidence for A: the two public CGNS/HDF5 files of ADR 1214 R0 (`particles_example.cgns`, SHA-256
 d24a239c..., and `sqnz_s.hdf.cgns`, a86eb8b7...) read with every checksum reached matching on A alone, and with 0 errors
 (97 and 408 data sets) on a scratch merge of B's 3d69cbfe3 and C's fa99aecc4, run by the controller.
+
+## Addendum 3 (2026-12-17): part D read by the controller, and its reader on the two public files
+
+Part D (ADR 1214, branch `f014-cgns-reader`) ends at 2930855c6. The controller checked: `git status --short` empty;
+the only file changed after the gated head 558158ac4 is `docs/adr/1214-f014-registration-cgns-unstructured-reader.md`;
+`gate/f014-cgns-reader` is gone from origin; run 49915457561 concluded `success` at 558158ac4. Verdict partial by its
+registered rule, accepted as such: d8 blocked (no public sample may be committed) and L1 missed (fmt on the first code
+commit).
+
+On the lead's request, the controller read the two cgns.org files of ADR 1214 R0 through `rcfd_io::cgns::read_file` on
+a scratch merge of B's 3d69cbfe3, C's fa99aecc4 and D's 558158ac4 (2757a5676, the base of part E), with scratch
+programs in `w49i-work/ctl-f014-f103-scratch/` (`probe-d`, `probe-d2`, `ana.py`); nothing of it is committed.
+
+- `sqnz_s.hdf.cgns` (SHA-256 a86eb8b7...): refused, "cgns: more than one Zone_t (12): one zone is read (CGNS SIDS
+  section 6.3)". All 12 zones have `ZoneType` "Structured" and the file has no `Elements_t` node, so it exercises no
+  element type.
+- `particles_example.cgns` (SHA-256 d24a239c...): one base (cell and physical dimension 3, 3), one zone of `ZoneType`
+  "Unstructured", zone data (I8) 1114 vertices and 310 cells. Two `Elements_t` sections: `CELL_FACES` stores the
+  ElementType value 22 with ElementRange 1 to 2583 and node lists of 3 to 14 nodes into 1..1114; `CELLS` stores 23 with
+  ElementRange 2584 to 2893 and signed face numbers into 1..2583. So the file's own values agree with part D's table for
+  NGON_n (22) and NFACE_n (23), and their contents are a face list and a cell list as SIDS 7.3 describes. Its
+  `ElementRange`, `ElementConnectivity` and `ElementStartOffset` are 64-bit integers and are read. `read_file` refuses it:
+  "mesh error: cell 31 has a degenerate face", raised by the mesh build (`crates/rcfd-mesh/src/mesh.rs` line 334)
+  after the reader has parsed the sections. The file holds the cause: 50 of its 2583 faces have zero area by the
+  shoelace sum over the coordinates as read, and cell 31's face 104 has nodes 269 and 206 at one point and 405 and 230
+  at another; 83 groups of coincident points exist. No mesh was built from either file, so `check_mesh` was not reached.
+- Element types exercised by a file of the real library: NGON_n and NFACE_n only. TRI_3, QUAD_4, TETRA_4, PYRA_5,
+  PENTA_6, HEXA_8 and MIXED are not. The same cgns.org page holds unstructured files with `Elements_t` sections in ADF
+  form (HeatingCoil.cgns, MovingTransient.cgns, StaticMixer.cgns, tut21.cgns), which this reader does not read; an HDF5
+  copy of one of them, made with the CGNS library's converter where it is installed, would exercise the standard types.
