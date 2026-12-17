@@ -372,3 +372,32 @@ passed, 1 ignored (the record of amendment 1); `mesh_interfaces_f1030` 10 passed
 stays **partial** (amendment 1). The gap of Addendum 1 is replaced by this one:
 
 > gap: Missing after ADR 1163: the refusal check E1 was met only after amendment 1 (the refusals come at Case::parse_toml, not at Simulation::new), so the registered rule gives partial. The case keys take one cylinder O-grid component on a box_2d background, laminar piso with euler, no restart.
+
+## Addendum 4: the merge of 53c0e2c7d (2026-12-17)
+
+At the lead's instruction, the lead's local branch `lead-f1128-perf` at 53c0e2c7d (main 70954b885 plus F-1199 8a8adab76,
+F-1092 12ea4dcea and others) was merged locally at d75b0039f. Nothing was pushed.
+
+- `crates/rcfd-api/src/sim/sliding.rs`: the one conflict was this work's `models_on` beside F-1199's new
+  `pressure_keys`. Both are kept. The refused-models list of 53c0e2c7d is identical to that of the base 4e585de40, so the
+  refactor applies to it unchanged. The diff against 53c0e2c7d in this file is the refactor alone (101 lines, as in
+  639facd57).
+- `apps/studio-web/capabilities/inventory.json`, `docs/studio-coverage.md`: taken from 53c0e2c7d and regenerated
+  (`npm run capabilities`, `RCFD_BIN` pinned to the merged release `rcfd.exe`). Against 53c0e2c7d's file, 9 rows were added
+  (the nine `case:mesh.overset.*` rows of I1), 0 removed and 0 changed. Counts went from case_key 969 to 978 and total
+  1405 to 1414; the coverage page changes only in those counts and in `mesh` going from 123 to 132.
+- Locally on d75b0039f, release, unedited:
+  - `overset_case_f312` (rcfd-api): 4 passed, 1 ignored
+  - `mesh_interfaces_f1030`: 10 passed, 1 ignored
+  - `sliding_named_interface_f1031`: 8 passed, 2 ignored
+  - `sliding_pressure_keys_f1199`: 7 passed, 1 ignored
+  - `sliding_sector_named_interface_f1092`: 7 passed, 1 ignored
+  - `case_schema_page`: 2 passed
+  - `case_hashes_w48u`: 1 passed
+  - `baseline_hashes`: 3 passed, 1 ignored
+  - `overset_case_f312` (rcfd-cli): 3 passed
+  - `overset_features_f312`: 1 passed
+  - `rustfmt --edition 2021 --check` on every tracked `.rs` file of rcfd-api: clean
+  - `cargo clippy -p rcfd-api -p rcfd-cli -p rcfd-mcp --all-targets -- -D warnings`: clean
+
+Nothing beyond the conflict resolution changed, so no hosted gate was run. The decision stays partial (amendment 1).
