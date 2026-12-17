@@ -313,3 +313,10 @@ set-up (108.5 s, `case(FULL)`: mesh, geometry, solver, WALE model with its wall 
 
 Decision by the registered rule: **partial** for P3. H1 was not run (heavy; the lead holds it for a step-time diagnosis),
 P1 missed, and G is missed on the P1 row. F-207 stays **partial**.
+
+## Addendum 3: the note entry with the gate run (2026-12-17)
+
+The note of addendum 1 replaced by this one, which names G; the status and the gap are unchanged. The same entry is in
+`docs/roadmap/proposals/1183-F-207.json`.
+
+> Note: ADR 1183, 2026-12-16, partial (part P3 registered, heavy run not made): rcfd_turb::synthetic_inflow::InflowBc feeds P1's generator to an inflow-outflow channel LES (WALE, PISO, BDF2, central) at Re_tau 178 on 128 x 64 x 32 cells, Davidson's inflow (Davidson 2007, section 6.1); the log-law check H1 at 12.7 delta is an ignored heavy test for the lead; adapter bits, mass, evaluator checks and 5 of 5 mutations caught in gate run 49926008908, the timing probe missed (42.3 s a step, H1 about 35 h).
