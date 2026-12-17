@@ -653,7 +653,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1074](1074-f1158-registration-inspect-mesh-on-every-build-family-and-solid-only-files.md) | F-1158 registration: inspect_mesh and list_meshes on every build family and on native files holding a solid mesh only | REGISTERED | 2026-12-05 | 2 | F-1158 | done |
 | [1088](1088-f1158-registration-inspect-mesh-on-every-build-family-of-main.md) | F-1158 registration: inspect_mesh on every build family of main, the registry families included | REGISTERED | 2026-12-05 | 2 | F-1158 | done |
 | [1092](1092-f1158-registration-p2-run-again-unamended.md) | F-1158 registration: P2 run again, unamended | REGISTERED | 2026-12-05 | 1 | F-1158 | done |
-| [1146](1146-f1138-registration-exodus-suffixes-in-help.md) | F-1138 registration: the help of rcfd check-mesh and convert names the Exodus suffixes .exo and .e | REGISTERED | 2026-12-16 | 1 | F-1138 | todo |
+| [1146](1146-f1138-registration-exodus-suffixes-in-help.md) | F-1138 registration: the help of rcfd check-mesh and convert names the Exodus suffixes .exo and .e | REGISTERED | 2026-12-16 | 1 | F-1138 | done |
 | [1211](1211-f014-registration-read-only-hdf5-reader-core.md) | F-014 registration: a read-only HDF5 reader, core (part A of ADR 1210) | REGISTERED | 2026-12-16 | 1 | F-014 | partial |
 | [1212](1212-f014-registration-hdf5-chunked-storage-and-filters.md) | F-014 registration: HDF5 chunked storage and filters (part B of ADR 1210) | REGISTERED | 2026-12-16 | 2 | F-014 | partial |
 | [1213](1213-f014-registration-hdf5-dense-groups-and-attributes.md) | F-014 registration: HDF5 dense groups and attributes (part C of ADR 1210) | REGISTERED | 2026-12-16 | 2 | F-014 | partial |
@@ -982,7 +982,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1162](1162-f269-registration-data-gated-fail-switch-and-inline-scan.md) | F-269 registration: a switch that fails the data-gated tests, and the scan of inline test modules | REGISTERED | 2026-12-16 | 1 | F-269 | partial |
 | [1168](1168-f1195-registration-the-pull-request-check.md) | F-1195 registration: the pull request's required check (selected tests, baseline_hashes, committed mutations) | REGISTERED | 2026-12-16 | 2 | F-1195 | partial |
 
-## Records with no item in the file name (277)
+## Records with no item in the file name (278)
 
 | ADR | Title | Status word | Date | Addenda | Items whose note cites it |
 |---|---|---|---|---|---|
@@ -1258,8 +1258,9 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1137](1137-the-gates-longest-tests-and-its-build-time-scoping-record.md) | The gate's longest tests and its build time (scoping record) | RECORDED | 2026-12-16 | 0 | F-1189, F-1190 |
 | [1141](1141-the-linux-gates-failures-against-windows-records-scoping-record.md) | The Linux gate's failures against records taken on Windows (scoping record) | RECORDED | 2026-12-16 | 0 | F-1191 |
 | [1144](1144-a-merge-request-process-scoping-record.md) | A merge-request process (scoping record) | RECORDED | 2026-12-16 | 0 | F-1195, F-1196, F-1197, F-1198 |
-| [1210](1210-cgns-and-hdf5-reading-and-export-scoping-record.md) | CGNS and HDF5 reading and CGNS export, F-014 and F-103 (scoping record) | RECORDED | 2026-12-16 | 5 |  |
+| [1210](1210-cgns-and-hdf5-reading-and-export-scoping-record.md) | CGNS and HDF5 reading and CGNS export, F-014 and F-103 (scoping record) | RECORDED | 2026-12-16 | 5 | F-014, F-103 |
 | [1220](1220-engine-milestone-scoping-record.md) | An engine milestone, starting from port flow (scoping record) | RECORDED | 2026-12-16 | 0 |  |
 | [1221](1221-engine-e1-valve-flow-reference-record.md) | The Thobois/Graftieaux axisymmetric valve, read and located (record) | RECORDED | 2026-12-16 | 0 |  |
 | [1222](1222-engine-e2-registration-port-flow-metrics.md) | candidate E2 of ADR 1220 registration: port-flow metrics (discharge and flow coefficients, tumble and swirl ratio) | REGISTERED | 2026-12-16 | 1 |  |
 | [1223](1223-engine-e3-registration-axisymmetric-valve-mesh.md) | Candidate E3 of ADR 1220 registration: an axisymmetric valve-port mesh generator (revolved sector with a rotationally cyclic pair) | REGISTERED | 2026-12-16 | 2 |  |
+| [1235](1235-ci-main-red-registration-script-self-tests-checkout-and-studio-skips.md) | CI main red registration: the script self-tests job's checkout, and the 15 skips of the Windows studio-web job | REGISTERED | 2026-12-17 | 1 |  |
