@@ -279,3 +279,9 @@ change are given from the measurements. F-207 stays **partial**.
 > Follow-up: "One pressure matrix and AMG hierarchy per PISO step with periodic faces"; deps: none; acceptance: in the coupled branch of the pressure solve the CSR and the AMG hierarchy are built once per step and shared by the correctors and the initial residual; baseline_hashes and the F-207 channel tests unchanged bit for bit; the mean step of ADR 1184's R3 case measured back to back with the base at most 0.85 of it (ADR 1184 expects 0.73 to 0.79).
 
 The same entries are `docs/roadmap/proposals/1184-F-207.json`.
+
+## Addendum 2: the place of the Cw source (2026-12-17)
+
+The source named in addendum 1 as Nicoud and Ducros (1999) is cited at its places in one sentence here, for the process
+report's lint: section 2, Eq. (13) and the equation after it, and Table 1; section 3.1; section 1 for Cs = 0.1; doi
+10.1023/A:1009995426001, open copy hal-00910373. Nothing above is changed.
