@@ -313,3 +313,60 @@ cannot be edited (rule 18) and has a column "kind", so the script does not read 
 needs the lead's line `docs/adr/1165-f305-registration-remeshing-in-the-case-tree.md: N1 (control)` in the exceptions
 file `registration-kind` (as for ADR 1034's rows). The other failure the script names, `docs/adr/index.md` not
 current, is a generated file left to the lead (rule 9).
+
+## Addendum 2: the registered gate run and the decision (2026-12-17)
+
+Run **49950322709** (`gate.yml`, windows-latest, shards=4) on bb9678513 (`bb967851328a4c18b9511d968aca932fedf571f0`),
+made once, read from its jobs and its four `gate-windows-latest-*` artifacts. The branch `gate/f305-remeshing-in-case-tree`
+was deleted from origin after the run was read.
+
+- Every job succeeded (fmt, clippy, the test steps of shards 1 to 4, the feature-isolation step). The test logs add up
+  to 6934 passed, **0 failed**, 1936 ignored.
+- The failed set is empty, and so is the base's (49811001639), so no failed test lies outside the base's. For information
+  only, main's red run 49646095945 failed among others `b_m_the_record_of_main`,
+  `view::pictures::tests::u2_f1006_a_mesh_picture_is_drawn` and `z3c_solid_files_accepted_and_no_violation`. All three
+  pass here.
+- This work's tests in the logs: `k_remeshing_mesh_is_the_m0_of_adr_0215`, `d1b_without_the_table_the_case_is_unchanged`,
+  `e_located_errors`, `r2_remeshed_piston_through_the_tree_equals_the_library_run`,
+  `n1_without_events_the_mesh_degrades_before_full_compression`,
+  `x1_remeshed_piston_through_the_binary_equals_the_in_process_run` and `x2_validate_locates_h0_with_its_line_number`
+  are `ok`. The records `d1_without_the_table_the_case_is_unchanged` and
+  `r_remeshed_piston_through_the_tree_equals_the_library_run_known_miss` are `ignored`.
+- H1 (`case_hashes_w48u`) and `baseline_hashes` ran in the gate unedited and passed.
+
+**Rule G: met.**
+
+**Decision by the registered rule: partial.** c1, c2 and c3 hold, as do the defaults (D1b, H1, BH), R-eq and every
+other limit except R-Q. Two things keep it from done. R-Q was missed: the smallest mean ratio was 0.1404 against 0.2,
+diagnosed in addendum 1 as a property of ADR 0215's event procedure under the stroke `T = 4`. MU5 was not caught: the
+refusal of `h0 <= 0` has a second guard in `build_mesh` at the same path.
+
+**The Studio inventory (not edited; for the maintainer's word at the merge).** The rows below are written in the form of
+the existing rows of `apps/studio-web/capabilities/inventory.json`. They were not produced by `npm run capabilities`. One
+row changes:
+
+    {"id":"case:dynamic_mesh.deformation","kind":"case_key","source":"settings.schema","type":"string","enum":["rigid","smoothing","layering","remeshing"]},
+
+Two rows are added, after `case:dynamic_mesh.force_reports.wall_pressure` in the sorted order:
+
+    {"id":"case:dynamic_mesh.remeshing.generator","kind":"case_key","source":"settings.schema","type":"string","enum":["tetrahedral"]},
+    {"id":"case:dynamic_mesh.remeshing.h0","kind":"case_key","source":"settings.schema","type":"number"},
+
+The counts change from `case_key` 961 to 963 and `total` 1397 to 1399.
+
+**The process report.** It keeps two failures:
+- the row N1 of the table of checks, whose text starts `N1 (control)` and whose kind cell is "negative control". The
+  lead leaves it for the parser fix F-1198 (amendment 2);
+- `docs/adr/index.md` not current (generated, the lead's).
+
+Actual size: partial; 0 further registrations; 1 heavy run (the gate), plus MU4's 4.7-hour local run; 2 questions (Q1,
+the inventory; Q2 below); about 450000 bytes read.
+
+## Open questions for the maintainer (addendum)
+
+- **Q2. R-Q on a fast stroke.** Options:
+  - (a) the follow-up item of the proposal file: improve the remesher so that the mean ratio stays at or above 0.2 at
+    `T = 4`;
+  - (b) accept F-305 at the limit of F-247's own run (`T = 16`).
+
+  Recommendation (a): the threshold is F-247's acceptance, and the wiring passes everything else.
