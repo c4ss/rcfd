@@ -581,3 +581,35 @@ fn i1_inventory_rows_of_the_new_keys() {
     assert!(want.contains(&new_row) && schema_types.last().map(String::as_str) == Some("swirl_max"));
     assert!(missing.is_empty() && extra.is_empty() && types_ok);
 }
+
+/// N1, N2 of ADR 1155 amendment 2: the radial inlet on a named interface pair is refused at its table (the registered
+/// scope is the generator's full annulus), and without the table nothing is said at that path.
+#[test]
+fn n1_the_inlet_on_a_named_pair_is_refused() {
+    let path = "mesh.sliding.radial_inlet";
+    let np = {
+        let t = ts();
+        let mesh_end = t.find("\n[mesh.sliding]").expect("TS has [mesh.sliding]");
+        format!("[mesh]\nsource = \"file\"\nfile = \"f1203-named-pair.msh\"\n{}", &t[mesh_end..]).replace(
+            "[mesh.sliding]\n",
+            "[mesh.interfaces.stage]\nrotor_zone = \"rotor\"\nrotor_patch = \"rotor_side\"\nstator_patch = \"stator_side\"\norigin = [0.0, 0.0, 0.0]\naxis = [0.0, 0.0, 1.0]\n\n[mesh.sliding]\ninterface = \"stage\"\n",
+        )
+    };
+    let np0 = np.replace("\n[mesh.sliding.radial_inlet]\nvelocity = 1.0\n", "");
+    assert!(np.contains("interface = \"stage\"") && np.contains("[mesh.sliding.radial_inlet]"));
+    assert!(np0 != np && !np0.contains("radial_inlet"));
+    let diagnostics = |t: &str| -> Vec<(String, String)> {
+        let d = match Case::parse_toml(t) {
+            Err(d) => d,
+            Ok(c) => Simulation::new(&c).err().unwrap_or_default(),
+        };
+        d.into_iter().map(|x| (x.path, x.message)).collect()
+    };
+    let (d, d0) = (diagnostics(&np), diagnostics(&np0));
+    let want = "[mesh.sliding.radial_inlet] is for mesh.generator = \"annulus_3d_cylindrical_interface\" only";
+    let n1 = d.iter().any(|(p, m)| p == path && m.starts_with(want));
+    let n2 = !d0.iter().any(|(p, _)| p == path);
+    println!("N1: NP refused at {path} with the generator's message {n1}: {d:?}");
+    println!("N2: NP0 has no diagnostic at {path} {n2}: {d0:?}");
+    assert!(n1 && n2);
+}
