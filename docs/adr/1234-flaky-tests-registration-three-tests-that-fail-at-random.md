@@ -234,3 +234,39 @@ only delays; the list it returns is the system's. A failure at another line (for
 also held up by the delay) is not a met limit: it is reported as a finding about that line.
 
 Size (agent), unchanged: partial; 1; 0; 1; 120000
+
+## Amendment 3 (2026-12-17): the change of test 1 as registered is refused by the case tree; the affinity runs did not read the outcome
+
+Written after R1c, A1c, A1 and A1b, before any corrected run and before the edit of test 1 is committed. Nothing
+above is changed.
+
+R1c met its limit: 30 failures in 30, every one at `runner_w47b.rs:266` (28 with `status 0, OS 0`, one each with
+status 1 and 2). In all 30 the main part printed `max by status 2, max by OS 0`: with a slow process list the main
+check's `os <= 2` holds because the OS sample saw nothing, which is what the negative control is there to expose.
+
+**A1c: 30 failures in 30. A1: 100 failures in 100. Limits missed; the change as registered is defective.** Every
+failure is the same assertion (now at line 284) with `status 0, OS 0`: the three runs of the control ended at once.
+Cause, confirmed by one call of the solver: `rcfd run ... --set solver.max_iterations=1000000000` ends with status 3,
+`1000000000 outside [Some(1), Some(10000000)]`. The registered step count is refused by the case tree. The defective
+edit was never committed.
+
+**R1b and A1b are void.** A1b reported 0 failures in 102 with the binary that failed 100 of 100 in A1: under
+`cmd /c start /b /wait /affinity` the exit status of the test does not come back. R1b's "0 in 102" is therefore not
+a measurement, and the sentence of amendment 2 that rests on it is withdrawn.
+
+Corrected change of test 1: as registered, with 10 000 000 steps (the largest the case tree allows) in place of
+1 000 000 000. Arithmetic: the solver alone takes 0.18 s for 2 000 steps of this case here, process start included,
+so 10 000 000 steps take at least 900 s, three times the sampler's 300 s timeout. The control does not rest on that
+margin: if the three runs did end before they were seen, the assertion fails as it does today; it cannot pass
+without the sampler having seen three.
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| R1d | R1b again (unchanged test 1, three processes together, each confined to 4 logical processors, 34 rounds), the outcome read from the test's own last line (`test result: ok. 1 passed`) | a search: failures counted, each with its line; a failure anywhere but `:266` is reported | amendment 1 | unknown | 1 | code verification |
+| A1c2 | test 1 after the corrected change, 30 runs with the slow `tasklist` of R1c | 0 failures in 30 | the brief | 0 | 1 | code verification |
+| A1-2 | test 1 after the corrected change, 100 runs one after the other | 0 failures in 100 | the brief | 0 | 1 | code verification |
+| A1d | test 1 after the corrected change in the condition of R1d, 34 rounds (102 processes), outcome read as in R1d | 0 failures in 102 | the brief | 0 | 1 | code verification |
+
+M1 and F1 are run on the corrected change. The decision rule of amendment 1 for test 1 stands.
+
+Size (agent), unchanged: partial; 1; 0; 1; 120000
