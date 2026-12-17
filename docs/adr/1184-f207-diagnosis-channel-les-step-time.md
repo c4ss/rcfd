@@ -129,3 +129,21 @@ proposal keeps F-207 partial and proposes the follow-up item.
 - A profiler run (none is installed for this purpose on the machine); the parts are timed by clock reads only.
 - The WALE update is timed as one part (gradient, model, wall shear together).
 - The accuracy of the LES with `amg_pressure = true` (R4, R5 measure time and iterations only); H1 itself.
+
+## Amendment 1 (2026-12-17): the parts of the pressure solve, before R2 to R5
+
+Written after R1 and before any of R2 to R5; nothing above is changed, and R1 is not run again. R1 (`S/logs/r1.log`) puts
+83 % of the step in `p_solve` with only 9 or 10 CG iterations per solve, so the cost of a solve is not in its iterations.
+Reading `solve_pressure_inner` (`crates/rcfd-fv/src/pressure.rs` lines 372 to 508) shows why the registered sections cannot
+split it: with the periodic `zmin`/`zmax` pair the pressure condition has coupled faces, `extras` is not empty, and every
+solve takes the branch of lines 488 to 505. That branch forms a CSR matrix from triplets and builds a new aggregation AMG
+(`Amg::new`) for CG on every call, whatever `amg_pressure` says. The first pass also forms a CSR from triplets for its
+initial residual (lines 434 to 442). So R4 and R5 (`amg_pressure = true`) are expected to time the same path as R1 and R3.
+They are kept as registered and run once each, as a measured control of that reading.
+
+The added measurement: five more clock reads in the scratch copy's `solve_pressure_inner`, pushed to the same `PROF` under
+labels that the C1 sum does not include (they lie inside `p_solve`): `ps_asm` (the divergence, `coupled_gamma` and
+`assemble`), `ps_res0` (the initial residual with its CSR), `ps_csr` (the triplets and `CsrMatrix::from_triplets` of the
+solve), `ps_amg` (`Amg::new`), `ps_cg` (the `cg` call). The harness prints their means per run beside the registered
+means. Nothing else of the plan, the runs, C1 or the decision rule changes. The scratch copy is rebuilt with these reads
+before R2; R2 to R5 then run once each, in order, as registered.
