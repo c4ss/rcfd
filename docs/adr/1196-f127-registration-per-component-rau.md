@@ -257,3 +257,104 @@ the case tree (no key); non-orthogonal correctors with the option; meshes finer 
    1, option (b)) and keep this option opt-in until the single-phase family has its counterpart. Recommended: (c) if the
    rows below hold, as the classification fault is an accident of orientation for every solver, while the coefficient
    change is better made once for all segregated kernels. Not taken (rule 6: it changes default results).
+
+## Addendum 1: results (2026-12-17)
+
+Commits after the registration 231394773: 3affa338f (the opt-in in `vof.rs` and the test file, before their run),
+0f7662699 (V2a kept as a known miss), dcc7e8e67 (`rustfmt` layout of both files), 7211b79da (mutation patch Q1). The new
+file's fast tests were run once at 3affa338f, the probe once at 0f7662699, local, release, `CARGO_BUILD_JOBS=2`,
+`RAYON_NUM_THREADS=4`, the target in S (logs `S/run.log`, `S/run_p1.log`, `S/mut_Q*.log`, `S/checks.log`). No limit
+above is changed and no amendment was written.
+
+### Results
+
+| row | measured | limit | result |
+|---|---|---|---|
+| D0-on | 48160 values (`u`, `p_rgh`, `p`, `phi`, `alpha`) equal, bits equal too, largest difference 0 | IEEE `==` | met |
+| D0-off | `git diff ef647d368..head -- crates/rcfd-fv/src/vof.rs` (+41, -4): the field and its default (lines 548 to 551, 597), the per-component block inside `if let Some(rk) = &r_au_k` (lines 1835 to 1864, `r_au_k` is `Some` only with the option), the `HbyA` branch (lines 1873 to 1875), and three lines outside a branch: `let mut` on `gamma_p` (1831) and `ddt_coeff` (1836), and the cell correction's `r_au_k.as_ref().map_or(r_au[c], ..)` (1932 to 1933), which is `r_au[c]` with the option off; every existing file of "Runs" passes unedited | as stated | **not met as worded** (three lines lie outside a branch; with the option off they compute the base values, and NC-W2, NC-W10, Dh and the existing files show the same results) |
+| Dh | `baseline_hashes`: 3 passed, 1 ignored, file unedited | passes | met |
+| NC-W2 | non-finite from step 16, largest Courant 2.0430e42 | step 16; 2.043e42 | met |
+| NC-W10 | non-finite from step 39, largest Courant 2.1566e36 | step 39; 2.157e36 | met |
+| W2 | finite at every step; largest Courant 4.0559e-2; `E(8)` 8.366e-3 | the W limit | met |
+| W10 | finite at every step; largest Courant 4.0771e-2; `E(8)` 2.796e-3 | the W limit | met |
+| V2a | nr 8 finite (largest Courant 4.056e-2); **nr 16 refused by the host** at a step (`multiphase.alpha_courant`: "the phase-fraction Courant number 716.539 needs 2867 sub-steps (limit 2000)"), so no order was measured | `>= 1.5` | **missed** (not measured) |
+| V2b | none (as V2a) | reported | not measured |
+| C | cyclic sides on the PISO solver (averaged diagonal): finite at every step, the divergence guard not tripped, largest Courant 3.968e-2, `E(8)` 3.930e-3 | reported | measured |
+| F1 | `rustfmt --edition 2021 --check` over the 289 tracked `.rs` files of `rcfd-fv`: exit 0 (after `rustfmt` changed the layout of the two files, dcc7e8e67); `cargo clippy -p rcfd-fv --release --all-targets -- -D warnings`: exit 0 | clean | met |
+| F2 | `python scripts/roadmap_proposals.py check --start 1219 docs/roadmap/proposals/1196-F-127.json` and `process_report.py --check`: in the report | pass | see the report |
+| G | the gate on the final head: its number and result are in the report | as registered | see the report |
+
+Existing files run at 7211b79da (`S/checks.log`, 1024 s in all, each passed): `rcfd-fv --lib` 117 passed, 6 ignored;
+`wedge_thin_angle_f127` 9, 4 ignored; `wedge_diagnosis_f127` 18, 13; `oblique_symmetry_pressure_f127` 12, 3;
+`mixture_bubble_column_f127` 5, 1; `cavitation_venturi_sheet_f127` 2, 9; `mixture_drift` 10, 4; `cavitation` 4;
+`cavitating_venturi` 2, 2; `vof_advection` 4, 1; `vof_bubble` 2; `vof_bubble_diagnosis_w41c` 1, 20;
+`vof_bubble_refinement_w40d` 1, 12; `vof_dambreak` 1; `vof_dambreak_amg` 1; `vof_droplet` 1;
+`vof_height_function_fallback_w43a` 4; `vof_height_function_w42b` 2, 2; `vof_masstransfer` 5; `vof_static` 2; `vof_waves`
+6, 2; `rcfd-api` `vof_tree` 6, `vof_wiring_tree` 4, `mixture_cavitation_tree` 3, 2. None was left to the gate.
+
+### The probe P1
+
+Step 1: 0.199 s, `p_iters` 231, `cav_iters` 40, `n_sub` 1, flow Courant 0.145. Step 2: **15.923 s**, `p_iters` 464,
+`cav_iters` 77, flow Courant 0.155, pressure finite. Stopped there (a step above 1 s): the cost line stops, ADR 1197's
+work. Against ADR 1194's P1 (24.554 s at step 2, 77 re-linearisations) the re-linearisations are the same, at about
+0.21 s each; the machine's load differs between the two runs, so the wall times are not comparable in absolute terms.
+
+### Mutations and negative controls
+
+| mutation | tests run (W2, W10; V2a is an ignored known miss) | caught |
+|---|---|---|
+| Q1 the option never read | W2 non-finite from step 16, W10 from step 39 | caught |
+| Q2 face coefficients averaged | W2 step 10, W10 step 14 | caught |
+| Q3 cell correction averaged | W2 step 23, W10 step 44 | caught |
+| Q4 `HbyA_k = H_k / a_p` | W2 and W10 met the W limit (finite; Courant 4.96e-2, 5.74e-2), though `E(8)` rose to 4.84e-1 and 7.16e-1 | **not caught** (the row meant to catch it, V2a, does not run) |
+| Q5 `r_au_k` of the next component | W2 step 21; W10 finite, Courant 190.1 | caught |
+
+Negative controls: NC-W2 and NC-W10 reproduce ADR 1195's divergence at the same steps and Courant numbers; D0-on holds.
+Q1 is committed as `crates/rcfd-fv/tests/per_component_rau_f127.mutation.patch` (regenerated after the layout commit;
+`git apply --check` passes).
+
+### Deviations
+
+- V2a is kept as the ignored `v2_pipe_poiseuille_order_with_per_component_rau_known_miss`, limit intact (rule 2). Not
+  diagnosed (no run beyond the registered ones was made): why the nr 16 wedge, whose axis cell is twice as thin
+  (azimuthal width 1.6e-5 m, `nu dt / w^2` four times nr 8's), still diverges with the option at `dt = 0.01 s`, while nr 8
+  stays finite. A candidate from reading, unchecked: the `Symmetry` side planes' explicit cross-component part or the
+  explicit transposed stress at that diffusion number; ADR 1233's probe 3 shows the single-phase `"corrected"` path also
+  unstable at a cell diffusion number of about 20.
+- D0-off is not met as worded (above). The registration said "only ... lines inside branches"; three lines that compute
+  the base values with the option off lie outside.
+- Mutations ran on the worktree, `vof.rs` restored from git after each (`S/mutate.py`), as ADR 1195.
+
+### Size
+
+Size (agent), actual: partial; 1; 1; 1; 230000 (one probe, 16 s; the further registration is ADR 1197's cost
+diagnosis, or a diagnosis of V2's nr 16).
+
+### Decision
+
+**Partial** by the registered rule: V2a missed (nr 16 refused, no order measured), V2b was not measured, D0-off is not
+met as worded, and Q4 was not caught. W2 and W10 now meet the W limit, the defaults' outputs are unchanged (D0-on, Dh,
+NC-W2, NC-W10, the existing files), and Q1, Q2, Q3 and Q5 were caught. The probe's step 2 costs 15.9 s, so the cost line
+stops there. F-127 stays partial: its clause 2 is not measured here.
+
+## Open questions for the maintainer (addendum 1)
+
+1. The defaults, as in the registration's question 1, still open. Recommended (c): make `oblique_symmetry_flux` the default
+   of `pressure_bc`, and keep `per_component_rau` opt-in until V2 passes and the single-phase family has its counterpart.
+2. How the wedge goes on. (a) A diagnosis under F-127 (rule 13) of V2's nr 16 divergence with the option, with the
+   `Symmetry` cross-coupling and the transposed stress as candidates and a smaller `dt` as the control. (b) Register
+   V2 at the venturi's `nu` and `dt`, where the diffusion number is small, and use the wedge for the venturi if it passes.
+   (c) The 3-D O-grid duct. Recommended: (a). ADR 1192's rule needs V2a before the wedge is used, and nr 16 is the first
+   refinement of it.
+
+## For the lead: roadmap entries
+
+> Status of F-127: partial (unchanged).
+
+> Note: "ADR 1196, 2026-12-17, partial: an opt-in per-component pressure coupling rAU_k = V/a_kk in the VOF host (face coefficient sum_k n_k^2 interp(V/a_kk)), defaults unchanged, keeps ADR 1195's 2-degree and 10-degree wedge pipe flows finite with a Courant number of 0.04 for 200 steps (non-finite at steps 16 and 39 without it), but V2's nr 16 wedge was still refused (phase-fraction Courant 717), so the order was not measured; a cavitating venturi step costs 15.9 s; cyclic sides on the PISO solver stay finite."
+
+> Gap: "No cavitating venturi sheet-length trend matched with literature: ADR 1192's runs were not made. ADR 1196: with per_component_rau the 2- and 10-degree wedge pipe flows stay finite at nr 8, but V2 at nr 16 still diverges, so V2a is not measured; a venturi step costs 15.9 s (cost diagnosis ADR 1197). Bubble-column profile: part A (ADR 1191). No full multi-fluid Euler-Euler. Known misses: N3, N4, N4', N5, bitwise tree equality."
+
+> Follow-up: "Per-component pressure coupling rAU_k = V/a_kk in the single-phase segregated kernels (PISO/PIMPLE, SIMPLE, variable density)"; deps F-127; acceptance: every limit not stated here is registered in the ADR before the run; an opt-in of the three kernels, the defaults bit-identical, takes the face coefficient sum_k n_k^2 interp(V/a_kk) and the cell correction with rAU_k; with it the variable-density pipe flow of ADR 1195's rows B2 and B10 (non-finite from step 6) stays finite with a Courant number <= 1 for 200 steps of 0.01 s, and ADR 1233's annulus with symmetry ends at lz = 0.1, nu = 1, dt = 0.01 gives a torque within ADR 1233's T0 limit of c; it replaces ADR 1195's proposed variable-density wedge diagnosis (one item for the family).
+
+The same entries are in `docs/roadmap/proposals/1196-F-127.json`.

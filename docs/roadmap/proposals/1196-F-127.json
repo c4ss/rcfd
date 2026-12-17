@@ -1,0 +1,19 @@
+{
+  "form": 1,
+  "adr": "1196",
+  "item": "F-127",
+  "base": "ef647d368add54350aa1f12a8e937fe10bbcf3a1",
+  "status": "partial",
+  "note": "ADR 1196, 2026-12-17, partial: an opt-in per-component pressure coupling rAU_k = V/a_kk in the VOF host (face coefficient sum_k n_k^2 interp(V/a_kk)), defaults unchanged, keeps ADR 1195's 2-degree and 10-degree wedge pipe flows finite with a Courant number of 0.04 for 200 steps (non-finite at steps 16 and 39 without it), but V2's nr 16 wedge was still refused (phase-fraction Courant 717), so the order was not measured; a cavitating venturi step costs 15.9 s; cyclic sides on the PISO solver stay finite.",
+  "gap": "No cavitating venturi sheet-length trend matched with literature: ADR 1192's runs were not made. ADR 1196: with per_component_rau the 2- and 10-degree wedge pipe flows stay finite at nr 8, but V2 at nr 16 still diverges, so V2a is not measured; a venturi step costs 15.9 s (cost diagnosis ADR 1197). Bubble-column profile: part A (ADR 1191). No full multi-fluid Euler-Euler. Known misses: N3, N4, N4', N5, bitwise tree equality.",
+  "follow_ups": [
+    {
+      "key": "segregated-per-component-rau",
+      "title": "Per-component pressure coupling rAU_k = V/a_kk in the single-phase segregated kernels (PISO/PIMPLE, SIMPLE, variable density)",
+      "deps": [
+        "F-127"
+      ],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. An opt-in of the three kernels, the defaults bit-identical, takes the face coefficient sum_k n_k^2 interp(V/a_kk) and the cell correction with rAU_k; with it the variable-density pipe flow of ADR 1195's rows B2 and B10 (non-finite from step 6) stays finite with a Courant number <= 1 for 200 steps of 0.01 s, and ADR 1233's annulus with symmetry ends at lz = 0.1, nu = 1, dt = 0.01 gives a torque within ADR 1233's T0 limit of c; it replaces ADR 1195's proposed variable-density wedge diagnosis (one item for the family)."
+    }
+  ]
+}
