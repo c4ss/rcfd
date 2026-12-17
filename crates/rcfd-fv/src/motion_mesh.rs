@@ -12,7 +12,7 @@ use crate::fsi::WallPressure;
 use crate::geometry::FvGeometry;
 use crate::pimple::{PimpleSolver, StepInfo};
 use crate::sixdof::{patch_force_moment, patch_force_moment_wall_gradient, Body, BodyState, Integrator, Placement};
-use crate::sliding::{rotor_wall_conditions, sliding_step, SlidingStep};
+use crate::sliding::{rotor_wall_conditions, sliding_step, turning_surface_gradients, SlidingStep};
 use crate::sliding_periodic::{
     periodic_rotor_wall_conditions, periodic_sliding_step, periodic_sliding_step_coupled, PeriodicSlidingStep,
 };
@@ -340,6 +340,8 @@ pub struct SlidingJoin {
     pair: SlidingPair,
     walls: Vec<String>,
     walls_at_rest: bool,
+    /// Stator walls at rest whose surface turns in itself: patch, origin, axis, rate (F-1199, ADR 1154 K).
+    turning_walls: Vec<(String, Vec3, Vec3, f64)>,
     rho: f64,
     nu: f64,
     pending: Option<PendingMesh>,
@@ -359,11 +361,19 @@ impl SlidingJoin {
             pair,
             walls,
             walls_at_rest,
+            turning_walls: Vec::new(),
             rho,
             nu,
             pending: None,
             record: None,
         }
+    }
+
+    /// The join with the turning walls at rest of the annulus (F-1199, ADR 1154 K): each one's pressure gradient
+    /// `turning_surface_gradients` on the step's new geometry, after the rotor walls' conditions.
+    pub fn with_turning_walls(mut self, turning_walls: Vec<(String, Vec3, Vec3, f64)>) -> SlidingJoin {
+        self.turning_walls = turning_walls;
+        self
     }
 
     /// The record of the last step data built.
@@ -431,11 +441,15 @@ impl MeshTechnique for SlidingJoin {
                 }
                 let st = sliding_step(&s.geom, cur, &new, &s.phi, &s.u.values, dt)?;
                 let gcl = st.gcl_residual;
-                let dpdn = if self.walls.is_empty() {
+                let mut dpdn = if self.walls.is_empty() {
                     Vec::new()
                 } else {
                     rotor_wall_conditions(&mut s.u, &st, &g, &new, &self.walls, wall_omega, dt)?
                 };
+                // ADR 1154 K: the turning walls at rest, on the step's new geometry
+                for (name, origin, axis, rate) in &self.turning_walls {
+                    turning_surface_gradients(&mut dpdn, &st.geom, std::slice::from_ref(name), *origin, *axis, *rate)?;
+                }
                 self.record = Some(JoinRecord {
                     angle: theta,
                     gcl,

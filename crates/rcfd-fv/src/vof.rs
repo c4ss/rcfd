@@ -517,6 +517,10 @@ pub struct VofSettings {
     pub mixture: Option<MixtureSettings>,
     /// Schnerr-Sauer cavitation (ADR 0056; `None` = none; exclusive with `mass_transfer`).
     pub cavitation: Option<Cavitation>,
+    /// Fixed volume source of phase 2 per cell, m^3/s (ADR 1191, a gas sparger; `None` = none): it enters continuity as
+    /// `div phi = S`, and the conservative alpha transport keeps phase 1, so the added volume is phase 2. Exclusive with
+    /// `mass_transfer` and `cavitation`; needs a fixed-pressure patch.
+    pub volume_source: Option<Vec<f64>>,
     /// Wave inlet and relaxation zones (`None` = none).
     pub waves: Option<WaveSettings>,
     /// Add the transposed part `div(mu (grad u)^T)` of the viscous stress as an explicit source from the previous iterate
@@ -575,6 +579,7 @@ impl VofSettings {
             mass_transfer: None,
             mixture: None,
             cavitation: None,
+            volume_source: None,
             waves: None,
             full_viscous_stress: true,
             harmonic_viscosity: false,
@@ -1116,6 +1121,21 @@ impl VofSolver {
             if !pressure_bc(&g, &self.u, &self.p_rgh).has_dirichlet() {
                 return Err(bad(
                     "multiphase.mass_transfer",
+                    "a net volume source needs a pressure (fixed p_rgh) patch to leave through".into(),
+                ));
+            }
+        }
+        if let Some(src) = &self.settings.volume_source {
+            let path = "multiphase.volume_source";
+            if src.len() != n || src.iter().any(|v| !v.is_finite()) {
+                return Err(bad(path, format!("needs {n} finite cell sources (m^3/s)")));
+            }
+            if self.settings.mass_transfer.is_some() || self.settings.cavitation.is_some() {
+                return Err(bad(path, "cannot be combined with mass_transfer or cavitation".into()));
+            }
+            if !pressure_bc(&g, &self.u, &self.p_rgh).has_dirichlet() {
+                return Err(bad(
+                    path,
                     "a net volume source needs a pressure (fixed p_rgh) patch to leave through".into(),
                 ));
             }
@@ -1845,7 +1865,10 @@ impl VofSolver {
                 let (r0, it) = if let Some(ci) = cav.as_mut() {
                     ci.solve(&g, &gamma_p, &pbc, &phi_hby_a, &p_old, &mut p_new, &controls)
                 } else {
-                    let vol_src = transfer.as_ref().map(|t| t.vol_src.as_slice());
+                    let vol_src = transfer
+                        .as_ref()
+                        .map(|t| t.vol_src.as_slice())
+                        .or(s.volume_source.as_deref());
                     let (r0, it, _) =
                         solve_pressure_parts_src(&g, &gamma_p, &pbc, &phi_hby_a, &mut p_new, &controls, false, vol_src);
                     (r0, it)

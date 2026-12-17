@@ -26,6 +26,11 @@
 //! per-point stiffness (a table at the model's temperature field); not with a cyclic constraint.
 //!
 //! ADR 0798 (F-630): with [`TransientOptions::shells`] Shell4 and Shell3 on both paths; without it they are refused.
+//!
+//! ADR 1121 (F-1073): on opt-in, [`Integrator::with_rotation`], the terms of a speed history `omega(t)` about an axis,
+//! `M a + (C_R + 2 omega C) v + (K - omega^2 M_perp) u = f(t)`, `C` the Coriolis matrix per unit speed and `M_perp` the
+//! spin-softening mass, each optional; the rotating matrices are taken at the time of the alpha-point `t_n + (1 - alpha_f)
+//! dt` and the step's effective matrix, unsymmetric with `C`, is factored by [`EnvelopeLu`] whenever that speed changes.
 
 use crate::assemble::point_stiffness;
 use crate::constraint::{prescribed_equations, reduce, Prescribed};
@@ -36,6 +41,7 @@ use crate::model::{Constraint, DofMap, SolidModel};
 use crate::mpc::{add_supports, transformation, Transformation};
 use crate::solve::PIVOT_TOLERANCE;
 use rcfd_linalg::skyline::{SkylineError, SkylineLdlt};
+use rcfd_linalg::skyline_lu::EnvelopeLu;
 use rcfd_linalg::CsrMatrix;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -443,6 +449,16 @@ pub struct Integrator {
     damping: Rayleigh,
     state: Option<TransientState>,
     motion: Option<MotionPath>,
+    rotation: Option<Rotation>,
+}
+
+/// The rotating terms of ADR 1121 D4 on the free equations, with the factor of the last speed (its bits).
+#[derive(Debug, Clone)]
+struct Rotation {
+    coriolis: Option<CsrMatrix>,
+    softening: Option<CsrMatrix>,
+    speed: LoadTable,
+    factor: Option<(u64, EnvelopeLu)>,
 }
 
 /// The model check of both paths (ADR 0459 D1, D3): solid elements and, with the shells option, Shell4 and Shell3 (ADR 0798
@@ -794,6 +810,7 @@ impl Integrator {
             damping,
             state: None,
             motion,
+            rotation: None,
         })
     }
 
@@ -829,6 +846,66 @@ impl Integrator {
         self.dt
     }
 
+    /// The integrator with the rotating terms of a speed history (ADR 1121 D4): `coriolis` the Coriolis matrix per unit
+    /// speed `C` (the term `2 omega(t) C v`), `softening` the spin-softening mass `M_perp` (the term `-omega(t)^2 M_perp u`),
+    /// each a full matrix of [`Integrator::n_unknowns`] or absent, `speed` the table of `omega(t)`, rad/s, which must cover
+    /// each run. Refused on the transformation path (ADR 0393) and with a matrix of another size; call before `start`.
+    pub fn with_rotation(
+        mut self,
+        coriolis: Option<&CsrMatrix>,
+        softening: Option<&CsrMatrix>,
+        speed: LoadTable,
+    ) -> Result<Integrator> {
+        if self.motion.is_some() {
+            return Err(FemError::InvalidValue {
+                key: "rotation",
+                reason: "the rotating terms of a speed history are not taken on the transformation path (linear \
+                         constraints, rigid sets, supports or motion histories, ADR 0393)"
+                    .to_string(),
+            });
+        }
+        let mut index = vec![usize::MAX; self.n_full];
+        for (i, &e) in self.free.iter().enumerate() {
+            index[e] = i;
+        }
+        let reduced = |x: Option<&CsrMatrix>| -> Result<Option<CsrMatrix>> {
+            let Some(x) = x else { return Ok(None) };
+            if x.n != self.n_full || x.ncols != self.n_full {
+                return Err(FemError::FieldLength {
+                    key: "rotating matrix",
+                    expected: self.n_full,
+                    found: x.n,
+                });
+            }
+            let mut t = Vec::with_capacity(x.nnz());
+            for r in 0..x.n {
+                for p in x.row_ptr[r]..x.row_ptr[r + 1] {
+                    if index[r] != usize::MAX && index[x.col[p]] != usize::MAX {
+                        t.push((index[r], index[x.col[p]], x.val[p]));
+                    }
+                }
+            }
+            Ok(Some(CsrMatrix::from_triplets(self.free.len(), t)))
+        };
+        self.rotation = Some(Rotation {
+            coriolis: reduced(coriolis)?,
+            softening: reduced(softening)?,
+            speed,
+            factor: None,
+        });
+        Ok(self)
+    }
+
+    /// `2 w C x` (the Coriolis force) and `w^2 M_perp y` (the spin-softening force) at the speed `w`, zero where absent.
+    fn rotating_forces(&self, w: f64, x: &[f64], y: &[f64]) -> (Vec<f64>, Vec<f64>) {
+        let r = self.rotation.as_ref().expect("rotation present");
+        let scaled = |m: &Option<CsrMatrix>, s: f64, v: &[f64]| match m {
+            Some(m) => matvec(m, v).into_iter().map(|z| s * z).collect(),
+            None => vec![0.0; v.len()],
+        };
+        (scaled(&r.coriolis, 2.0 * w, x), scaled(&r.softening, w * w, y))
+    }
+
     fn check_coverage(&self, t_a: f64, t_b: f64) -> Result<()> {
         for (j, (_, table)) in self.loads.iter().enumerate() {
             if !table.covers(t_a, t_b) {
@@ -836,6 +913,15 @@ impl Integrator {
                 return Err(FemError::InvalidValue {
                     key: "load table",
                     reason: format!("table {j} covers [{lo:e}, {hi:e}], the run needs [{t_a:e}, {t_b:e}]"),
+                });
+            }
+        }
+        if let Some(r) = &self.rotation {
+            if !r.speed.covers(t_a, t_b) {
+                let (lo, hi) = r.speed.range();
+                return Err(FemError::InvalidValue {
+                    key: "speed table",
+                    reason: format!("the speed table covers [{lo:e}, {hi:e}], the run needs [{t_a:e}, {t_b:e}]"),
                 });
             }
         }
@@ -1021,7 +1107,15 @@ impl Integrator {
         let f = self.load(t0);
         let ku = matvec(&self.k, &u);
         let cv = self.damping_force(&v);
-        let rhs: Vec<f64> = (0..u.len()).map(|i| f[i] - cv[i] - ku[i]).collect();
+        let mut rhs: Vec<f64> = (0..u.len()).map(|i| f[i] - cv[i] - ku[i]).collect();
+        if let Some(r) = &self.rotation {
+            // ADR 1121 D4: M a_0 = f_0 - C_R v_0 - 2 omega_0 C v_0 - (K - omega_0^2 M_perp) u_0.
+            let w = r.speed.value(t0).expect("coverage checked");
+            let (g, s) = self.rotating_forces(w, &v, &u);
+            for i in 0..rhs.len() {
+                rhs[i] += s[i] - g[i];
+            }
+        }
         let mf = factor(&self.m, "mass matrix", &self.free, self.dofs.as_ref())?;
         let a = mf.solve(&rhs);
         self.state = Some(TransientState {
@@ -1105,7 +1199,7 @@ impl Integrator {
         };
         self.check_coverage(self.time_of(t0, n), self.time_of(t0, n + steps))?;
         for _ in 0..steps {
-            self.advance_with(None);
+            self.advance_with(None)?;
         }
         Ok(())
     }
@@ -1128,7 +1222,7 @@ impl Integrator {
         let extra = self.reduce_force(force)?;
         self.check_coverage(self.time_of(t0, n), self.time_of(t0, n + steps))?;
         for _ in 0..steps {
-            self.advance_with(Some(&extra));
+            self.advance_with(Some(&extra))?;
         }
         Ok(())
     }
@@ -1159,7 +1253,10 @@ impl Integrator {
         })
     }
 
-    fn advance_with(&mut self, extra: Option<&[f64]>) {
+    fn advance_with(&mut self, extra: Option<&[f64]>) -> Result<()> {
+        if self.rotation.is_some() {
+            return self.advance_rotating(extra);
+        }
         let [am, af, beta, gamma] = self.parameters;
         let dt = self.dt;
         let state = self.state.as_ref().expect("state checked");
@@ -1198,6 +1295,89 @@ impl Integrator {
         state.v = v1;
         state.a = a1;
         state.step = n + 1;
+        Ok(())
+    }
+
+    /// One step with the rotating terms of ADR 1121 D4 (the lines of [`Integrator::advance_with`] with the terms added).
+    fn advance_rotating(&mut self, extra: Option<&[f64]>) -> Result<()> {
+        let [am, af, beta, gamma] = self.parameters;
+        let dt = self.dt;
+        let state = self.state.as_ref().expect("state checked");
+        let n = state.step;
+        let mut f0 = self.load(self.time_of(state.t0, n));
+        let mut f1 = self.load(self.time_of(state.t0, n + 1));
+        if let Some(e) = extra {
+            for i in 0..e.len() {
+                f0[i] += e[i];
+                f1[i] += e[i];
+            }
+        }
+        let len = state.u.len();
+        let (u, v, a) = (&state.u, &state.v, &state.a);
+        let mut ut = vec![0.0; len];
+        let mut vt = vec![0.0; len];
+        let mut w_m = vec![0.0; len];
+        let mut w_k = vec![0.0; len];
+        let mut w_v = vec![0.0; len];
+        let mut u_w = vec![0.0; len];
+        for i in 0..len {
+            ut[i] = u[i] + dt * v[i] + dt * dt * (0.5 - beta) * a[i];
+            vt[i] = v[i] + dt * (1.0 - gamma) * a[i];
+            w_v[i] = (1.0 - af) * vt[i] + af * v[i];
+            u_w[i] = (1.0 - af) * ut[i] + af * u[i];
+            w_m[i] = am * a[i] + self.damping.mass * w_v[i];
+            w_k[i] = u_w[i] + self.damping.stiffness * w_v[i];
+        }
+        let t_a = self.time_of(state.t0, n) + (1.0 - af) * dt;
+        let r = self.rotation.as_ref().expect("rotation present");
+        let w = r.speed.value(t_a).expect("coverage checked");
+        let (g, s) = self.rotating_forces(w, &w_v, &u_w);
+        let mw = matvec(&self.m, &w_m);
+        let kw = matvec(&self.k, &w_k);
+        let rhs: Vec<f64> = (0..len)
+            .map(|i| (1.0 - af) * f1[i] + af * f0[i] - mw[i] - kw[i] - g[i] + s[i])
+            .collect();
+        if r.factor.as_ref().map(|(bits, _)| *bits) != Some(w.to_bits()) {
+            let c_m = (1.0 - am) + (1.0 - af) * gamma * dt * self.damping.mass;
+            let c_k = (1.0 - af) * beta * dt * dt + (1.0 - af) * gamma * dt * self.damping.stiffness;
+            let mut terms = vec![(c_m, &self.m), (c_k, &self.k)];
+            if let Some(c) = &r.coriolis {
+                terms.push(((1.0 - af) * gamma * dt * 2.0 * w, c));
+            }
+            if let Some(p) = &r.softening {
+                terms.push((-(1.0 - af) * beta * dt * dt * w * w, p));
+            }
+            let mut t = Vec::new();
+            for (c, x) in terms {
+                for row in 0..x.n {
+                    for p in x.row_ptr[row]..x.row_ptr[row + 1] {
+                        t.push((row, x.col[p], c * x.val[p]));
+                    }
+                }
+            }
+            let lu = EnvelopeLu::factor(&CsrMatrix::from_triplets(len, t)).map_err(|e| FemError::InvalidValue {
+                key: "effective matrix",
+                reason: format!("the rotating step at {w:e} rad/s: {e}"),
+            })?;
+            self.rotation.as_mut().expect("rotation present").factor = Some((w.to_bits(), lu));
+        }
+        let lu = &self
+            .rotation
+            .as_ref()
+            .expect("rotation present")
+            .factor
+            .as_ref()
+            .expect("factored")
+            .1;
+        let a1 = lu.solve(&rhs);
+        let u1: Vec<f64> = (0..len).map(|i| ut[i] + beta * dt * dt * a1[i]).collect();
+        let v1: Vec<f64> = (0..len).map(|i| vt[i] + gamma * dt * a1[i]).collect();
+        let state = self.state.as_mut().expect("state checked");
+        state.u = u1;
+        state.v = v1;
+        state.a = a1;
+        state.step = n + 1;
+        Ok(())
     }
 
     fn expand(&self, x: &[f64]) -> Vec<f64> {
@@ -1260,6 +1440,12 @@ impl Integrator {
         let ma = matvec(&self.m, &s.a);
         let cv = self.damping_force(&s.v);
         let ku = matvec(&self.k, &s.u);
+        if let Some(r) = &self.rotation {
+            let (g, p) = self.rotating_forces(r.speed.value(t).expect("coverage checked"), &s.v, &s.u);
+            return Ok((0..f.len())
+                .map(|i| ma[i] + cv[i] + ku[i] + g[i] - p[i] - f[i])
+                .collect());
+        }
         Ok((0..f.len()).map(|i| ma[i] + cv[i] + ku[i] - f[i]).collect())
     }
 }

@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1147",
+  "item": "F-1009",
+  "base": "0f060bf39564766c0ab196215671c1075fe3beb2",
+  "status": "partial",
+  "note": "ADR 1147, 2026-12-16, partial: show_view's description names plot {case} and field {case, field: a field the case stores, no snapshot} and the show_view section of docs/mcp-tools.md names both with their keys (ADR 0859), the edited pinned tests of F-1005 and F-1007 (15 forms) and the new show_view_case_forms_f1009 pass, the project golden differs only in show_view's description, 6 of 6 mutations caught; partial by the registered rule because R6's set-up was corrected by amendment 1.",
+  "gap": "Missing: R6 met as first registered. Its run lacked rcfd.exe and rcfd-runner in a fresh target (44 failures, all that set-up); amendment 1's corrected run passed 322 of 323, the one failure (structural_run_f990, rcfd-solid-run.exe missing) also failing at the base with the same message. No text or test of the item is missing."
+}

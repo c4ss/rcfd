@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1183",
+  "item": "F-207",
+  "base": "14d1768953015cc7a63431b1943733adfd854f02",
+  "status": "partial",
+  "note": "ADR 1183, 2026-12-16, partial (part P3 registered, heavy run not made): rcfd_turb::synthetic_inflow::InflowBc feeds P1's generator to an inflow-outflow channel LES (WALE, PISO, BDF2, central) at Re_tau 178 on 128 x 64 x 32 cells, Davidson's inflow (Davidson 2007, section 6.1); the log-law check H1 at 12.7 delta is an ignored heavy test for the lead; adapter bits, mass, evaluator checks and 5 of 5 mutations caught in gate run 49926008908, the timing probe missed (42.3 s a step, H1 about 35 h).",
+  "gap": "Met: the synthetic-inflow clause (ADR 1181). Missing: channel LES recovering the log law within 5 percent after a developing length (ADR 1183: case, adapter and check H1 are in place; H1, about 35 h at the measured rate, has not been run) and decaying isotropic turbulence following the Comte-Bellot and Corrsin decay (part P2, ADR 1182). Not delivered: the subgrid and hybrid variants the title lists, case-tree keys for the synthetic inflow."
+}

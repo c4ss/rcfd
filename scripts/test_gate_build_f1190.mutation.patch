@@ -1,0 +1,14 @@
+# expect-fail: python -m unittest scripts/test_gate_build_f1190.py
+diff --git a/scripts/gate_test.py b/scripts/gate_test.py
+index 00e688df9..32402e2bc 100644
+--- a/scripts/gate_test.py
++++ b/scripts/gate_test.py
+@@ -299,7 +299,7 @@ def load_binaries(path):
+         return None, f"{path} names no binary"
+     for b in bins:
+         exe = b.get("executable") if isinstance(b, dict) else None
+-        if not exe or not os.path.isfile(exe):
++        if not exe:
+             return None, f"{exe or 'a line without an executable'} is not there"
+     return bins, None
+ 

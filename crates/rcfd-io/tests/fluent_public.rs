@@ -16,6 +16,8 @@ use rcfd_mesh::quality::check_mesh;
 use rcfd_mesh::PatchKind;
 use std::path::PathBuf;
 
+mod data_gate;
+
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join("..")
 }
@@ -84,6 +86,7 @@ fn reads_the_public_elbow_mesh() {
     let data = root().join("validation-data").join("data");
     let path = data.join("fluent-elbow-openfoam").join("elbow.msh");
     if !path.exists() {
+        data_gate::missing::<()>("fluent-elbow-openfoam");
         eprintln!(
             "skipped: {} not fetched (python validation-data/fetch.py fetch fluent-elbow-openfoam)",
             path.display()

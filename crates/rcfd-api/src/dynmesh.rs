@@ -386,6 +386,8 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     let mut out = crate::sim::adapt_check(case);
     // F-303, ADR 0637 D5: the static checks of [mesh.sliding] (empty without the table)
     out.extend(crate::sim::sliding_check(case));
+    // F-312, ADR 1163 D5: the static checks of [mesh.overset] (empty without the table)
+    out.extend(crate::sim::overset_check(case));
     // ADR 0257 D5 N2: the cross-section belongs to the generator box_3d (checked with or without a moving mesh)
     let section = get_s(case, SECTION);
     if !section.is_empty()

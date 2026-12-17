@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-turb --release --target-dir target/mutation --test f207_channel_les a1_adapter_returns_generator_values_bit_for_bit
+diff --git a/crates/rcfd-turb/src/synthetic_inflow.rs b/crates/rcfd-turb/src/synthetic_inflow.rs
+index 3a8febe20..3a3233425 100644
+--- a/crates/rcfd-turb/src/synthetic_inflow.rs
++++ b/crates/rcfd-turb/src/synthetic_inflow.rs
+@@ -173,7 +173,7 @@ impl InflowBc {
+             .iter()
+             .zip(&self.mean)
+             .zip(&self.scale)
+-            .map(|((u, m), &s)| [m[0] + s * u[0], m[1] + s * u[1], m[2] + s * u[2]])
++            .map(|((u, m), &_s)| [m[0] + u[0], m[1] + u[1], m[2] + u[2]])
+             .collect();
+         rcfd_fv::bc::FixedValue(rcfd_fv::bc::Profile::PerFace(v))
+     }

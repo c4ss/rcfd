@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-api --release --target-dir target/mutation --test solid_speed_history_f1073 d1_load_equals_static_centrifugal
+diff --git a/crates/rcfd-api/src/solid_case/speed_history.rs b/crates/rcfd-api/src/solid_case/speed_history.rs
+index 34f3b1747..f4062ea78 100644
+--- a/crates/rcfd-api/src/solid_case/speed_history.rs
++++ b/crates/rcfd-api/src/solid_case/speed_history.rs
+@@ -69,7 +69,7 @@ pub fn speed_history_loads(
+             key: "speed history",
+             reason: format!("time {t:e} is outside the table"),
+         })?;
+-        squared.push((t, w * w));
++        squared.push((t, w));
+         alpha.push((t, history.alpha(t)));
+     }
+     Ok(vec![

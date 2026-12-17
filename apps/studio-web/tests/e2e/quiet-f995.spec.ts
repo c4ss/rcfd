@@ -8,7 +8,7 @@
 //   command palette, the case editor, a session's settings and the decision of Close session.
 // - E2: Canvas layouts sent by show_view: every panel kind of the view specification and the category layout of every
 //   example run category, each read live (with the data-ink ceiling on its picture panels).
-// - E3: each of those views but the picture kinds' (shown in the Studio only, F-984) exported by export_view, opened offline in a window of 1440 by 900 and read the same way.
+// - E3: each of those views but the picture kinds' (the exported page draws them since ADR 1070, F-1006; this spec does not export them) exported by export_view, opened offline in a window of 1440 by 900 and read the same way.
 // - E4: coverage: every tab visited, every panel kind and the four categories shown, a PNG of each stop.
 //
 // Every stop is photographed to RCFD_F995_OUT (default test-results-visual/f995) for the image-only review (Layer 4),
@@ -40,7 +40,7 @@ const OTHER = 'r-20261028T152641-5cc1';
 const CYL = 'r-20261028T152128-d5cb';
 const FAN = 'r-20261030T223519-0489';
 const CASE = 'cases/cavity-re100.toml';
-/** Whether export_view draws the view: every view but the picture kinds' (F-984, shown in the Studio only). */
+/** Whether this spec exports the view: every view but the picture kinds' (F-984; the exported page draws them since ADR 1070, F-1006, but this spec does not export them). */
 const EXPORTED = (tag: string): boolean => tag !== 'v3-pictures';
 const KINDS = ['case', 'run', 'field', 'mesh', 'plot', 'monitor', 'table', 'setting', 'process', 'picture', 'mesh_picture'];
 
@@ -378,7 +378,7 @@ test('E2 and E3 (visits): each Canvas view live, then exported and opened offlin
     const kinds = await page.evaluate((i) => Array.from(document.querySelectorAll(`[data-canvas-view="${i}"] [data-canvas-panel]`)).map((p) => p.getAttribute('data-canvas-kind') ?? ''), id);
     const category = typeof shown['category'] === 'string' ? (shown['category'] as string) : undefined;
     await stop(page, 'canvas', tag, 'body', { kinds, ...(category ? { category } : {}) });
-    // the picture kinds are shown in the Studio only (F-984): export_view refuses them
+    // the picture kinds (F-984): the exported page draws them since ADR 1070 (F-1006); this spec does not export them
     if (!EXPORTED(tag)) continue;
     const r = await client.ok('export_view', { reason: `F-995 ${tag}` });
     const pg = await openOffline(path.join(quick, r['path'] as string));

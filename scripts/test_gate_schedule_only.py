@@ -25,7 +25,19 @@ def write(text):
 
 class List(unittest.TestCase):
     def test_the_committed_list_has_its_header_and_no_row(self):  # L1
-        self.assertEqual(gate_test.read_schedule_only(os.path.join(ROOT, gate_test.SCHEDULE_ONLY)), {})
+        # ADR 1139 amendment 1 (the maintainer, 2026-12-16): rows are allowed; the header and the form of each row are
+        # checked by the reader, and each row names a test that exists and is not ignored.
+        # shortcut: any attribute holding "ignore" counts as ignored, cfg_attr(debug_assertions, ignore) too; narrow it
+        # when such a test gets a row.
+        import re
+
+        rows = gate_test.read_schedule_only(os.path.join(ROOT, gate_test.SCHEDULE_ONLY))
+        for (binary, test), crate in rows.items():
+            path = os.path.join(ROOT, "crates", crate, "tests", binary + ".rs")
+            self.assertTrue(os.path.isfile(path), path)
+            with open(path, encoding="utf-8") as f:
+                m = re.search(r"((?:[ \t]*#\[[^\n]*\]\n)+)[ \t]*fn " + re.escape(test) + r"\(", f.read())
+            self.assertTrue(m and "#[test]" in m.group(1) and "ignore" not in m.group(1), f"{binary}::{test}")
 
     def test_a_bad_list_ends_the_run_naming_the_line(self):  # L2
         cases = {

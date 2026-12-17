@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-mesh --release --test valve_axisym_e3 v1_volume_equals_the_chord_revolved_volume_at_three_lifts
+diff --git a/crates/rcfd-mesh/src/valve_axisym.rs b/crates/rcfd-mesh/src/valve_axisym.rs
+index 2b631de77..b518bf115 100644
+--- a/crates/rcfd-mesh/src/valve_axisym.rs
++++ b/crates/rcfd-mesh/src/valve_axisym.rs
+@@ -85,7 +85,7 @@ pub fn valve_axisym(v: &ValveAxisym) -> Result<Mesh> {
+             v.n_theta, v.nr, v.nz
+         ));
+     }
+-    let z = [-v.l_cyl, -(v.lift + v.t_head), -v.lift, 0.0, v.l_in];
++    let z = [-v.l_cyl, -(v.lift + 0.5 * v.t_head), -v.lift, 0.0, v.l_in];
+     // grid lines of a uniform subdivision of each band, the band ends taken exactly
+     let lines = |lv: &[f64; 5], n: &[usize; 4]| -> Vec<f64> {
+         let mut out = vec![lv[0]];

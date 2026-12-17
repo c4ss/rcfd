@@ -96,6 +96,36 @@ pub fn schema() -> Schema {
                 .hash_omit_default()
                 .doc("The interface pair that slides (F-1031, ADR 1114): with mesh.source = \"file\" the name of the one entry of mesh.interfaces (F-1030), whose rotor block turns about that entry's axis through its origin (laminar, as the full annulus); on a generator empty or rotor, the fixed name of the generator's own pair. Empty = the generator's pair"),
         )
+        .field(
+            "pressure",
+            Schema::object()
+                .optional()
+                .doc("The pressure equation of the sliding annulus (F-1199, ADR 1154), annulus_3d_cylindrical_interface only. Absent = as before")
+                .field(
+                    "conservative_non_orth_flux",
+                    Schema::boolean(false)
+                        .doc("The face flux of the pressure equation last solved (ADR 1122 D1): with non_orthogonal_correctors > 0 the continuity of a step is the residual of its last pressure solve. Not with the gradient options of the pressure equation, the coupled non-orthogonal correction, the pressure fallback, the consistent correctors or an immersed body")
+                        .hash_omit_default(),
+                )
+                .field(
+                    "turning_walls",
+                    Schema::list(Schema::string(""))
+                        .doc("Stator walls at rest whose surface turns in itself (velocity = moving_wall, velocity_value 0, wall_rotation_rate about wall_rotation_axis through wall_rotation_origin): their pressure gradient dp/dn = -n . a_w, a_w the centripetal acceleration of the wall's material point (ADR 1122 D2), in place of a zero normal gradient")
+                        .hash_omit_default(),
+                )
+                .hash_omit_default(),
+        )
+}
+
+/// Path of the pressure table (F-1199, ADR 1154 K).
+const PRESSURE: &str = "mesh.sliding.pressure";
+
+/// Whether the case writes `[mesh.sliding.pressure]` (an optional table, ADR 1154 K).
+fn pressure_present(case: &Case) -> bool {
+    case.tree
+        .get("mesh")
+        .ok()
+        .is_some_and(|m| m.get("sliding").and_then(|s| s.get("pressure")).is_some())
 }
 
 /// Path of the key naming the sliding pair (F-1031, ADR 1114 D1).
@@ -118,6 +148,14 @@ fn provided(case: &Case) -> Option<String> {
 /// The name of the named pair of a mesh file that slides (ADR 1114 D2); `None` for a generator case.
 fn named(case: &Case) -> Option<String> {
     (get_s(case, "mesh.source") == "file").then(|| provided(case)).flatten()
+}
+
+/// Whether a named case declares a sector pair (F-1092, ADR 1231 D2): `mesh.periodic_pairs` holds a rotational entry.
+fn declares_sector(case: &Case) -> bool {
+    use crate::periodic_pairs as pp;
+    pp::names(case)
+        .iter()
+        .any(|n| get_s(case, &format!("{}.{n}.type", pp::TABLE)) == "rotational")
 }
 
 /// The checks of the named form (ADR 1114 D3): `interface` names the one entry of `mesh.interfaces`.
@@ -188,8 +226,11 @@ pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
     let mut out = Vec::new();
     let pair = provided(case);
     let named = named(case);
-    // ADR 1114 D2: a named pair is a full annulus pair; every other case keeps its generator's name and messages
-    let generator = if named.is_some() {
+    // ADR 1114 D2: a named pair is a full annulus pair, or a sector pair when declared (ADR 1231 D2); every other case
+    // keeps its generator's name and messages
+    let generator = if named.is_some() && declares_sector(case) {
+        SECTOR_GENERATOR.to_string()
+    } else if named.is_some() {
         GENERATOR.to_string()
     } else {
         get_s(case, "mesh.generator")
@@ -232,9 +273,12 @@ pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
             "the angular velocity must be finite",
         ));
     } else if generator == SECTOR_GENERATOR && get_f(case, "mesh.sliding.angular_velocity") < 0.0 {
+        let whose = named
+            .as_ref()
+            .map_or(SECTOR_GENERATOR.to_string(), |n| format!("the interface pair '{n}'"));
         out.push(at(
             "mesh.sliding.angular_velocity",
-            format!("the rotor sector of {SECTOR_GENERATOR} turns forwards only: angular_velocity >= 0 (the periodic sliding re-images the rotor one pitch forwards, ADR 0634, ADR 0646)"),
+            format!("the rotor sector of {whose} turns forwards only: angular_velocity >= 0 (the periodic sliding re-images the rotor one pitch forwards, ADR 0634, ADR 0646)"),
         ));
     }
     // ADR 0654 S2: the full annulus is coupled at coincidences always (F-710)
@@ -242,6 +286,14 @@ pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
         out.push(at(
             COINCIDENCES,
             format!("[mesh.sliding.coincidences] is for {SECTOR_GENERATOR} only: the full annulus of {GENERATOR} is coupled at node coincidences always (F-710, ADR 0638); remove the table"),
+        ));
+    }
+    if generator != GENERATOR && pressure_present(case) {
+        out.push(at(
+            PRESSURE,
+            format!(
+                "[mesh.sliding.pressure] is for mesh.generator = \"{GENERATOR}\" only (ADR 1154); remove the table"
+            ),
         ));
     }
     if generator == PLANAR_GENERATOR {
@@ -438,7 +490,63 @@ fn with_zone_sector(mut m: PeriodicSlidingMesh) -> Result<PeriodicSlidingMesh, S
 /// The named pair `name` of `mesh.interfaces` as a sliding interface (ADR 1114 D4): the mesh read without the join,
 /// F-1030's refusals and pre-flight at angle 0, its split, and the rotor block about the entry's axis through its origin.
 fn named_pair(case: &Case, name: &str) -> Result<SlidingInterface, Vec<Diagnostic>> {
+    let (a, b, origin, axis) = named_blocks(case, name, false)?;
+    let p = |f: &str| format!("{}.{name}.{f}", crate::mesh_interfaces::TABLE);
+    SlidingInterface::cylindrical(
+        a,
+        &get_s(case, &p("rotor_patch")),
+        b,
+        &get_s(case, &p("stator_patch")),
+        origin,
+        axis,
+        1e-8,
+    )
+    .map_err(|e| diag(&format!("{}.{name}", crate::mesh_interfaces::TABLE), e.to_string()))
+}
+
+/// The named sector pair `name` as a periodic sliding interface (F-1092, ADR 1231 D3): the blocks with their periodic
+/// pairs, a rotational pair of one pitch in each, the rotor sector about the entry's axis through its origin.
+fn named_sector_pair(case: &Case, name: &str) -> Result<PeriodicSlidingInterface, Vec<Diagnostic>> {
+    let entry = format!("{}.{name}", crate::mesh_interfaces::TABLE);
+    let p = |f: &str| format!("{entry}.{f}");
+    let (a, b, origin, axis) = named_blocks(case, name, true)?;
+    // D3 step 4: the angle in size of a pair whose partner is in the block; None if there is none
+    let pitch = |m: &Mesh| {
+        m.patches()
+            .iter()
+            .find(|q| q.rotation.is_some() && q.periodic_with.as_ref().is_some_and(|w| m.patch(w).is_some()))
+            .and_then(|q| q.rotation)
+            .map(|r| r.angle.abs())
+    };
+    let (pa, pb) = (pitch(&a), pitch(&b));
+    let Some(angle) = pa.filter(|_| pa == pb) else {
+        return Err(vec![at(
+            &entry,
+            format!("a sector interface pair needs a rotational periodic pair of mesh.periodic_pairs in each block, of one pitch: the rotor block has {pa:?} rad, the stator block {pb:?} rad"),
+        )]);
+    };
+    PeriodicSlidingInterface::sector(
+        a,
+        &get_s(case, &p("rotor_patch")),
+        b,
+        &get_s(case, &p("stator_patch")),
+        origin,
+        axis,
+        angle,
+        1e-8,
+    )
+    .map_err(|e| diag(&entry, e.to_string()))
+}
+
+/// The rotor block, the stator block, the origin and the axis of a named pair.
+type Blocks = (Mesh, Mesh, [f64; 3], [f64; 3]);
+
+/// The rotor and stator blocks of the named pair `name`, its origin and axis (ADR 1114 D4 steps 1 to 3): the mesh read
+/// without the join, F-1030's refusals and pre-flight at angle 0, its split. With `sector` (ADR 1231 D3) F-1030's checks
+/// run on the mesh read without its periodic pairs, which F-1030's join refuses, and the blocks keep their pairs.
+fn named_blocks(case: &Case, name: &str, sector: bool) -> Result<Blocks, Vec<Diagnostic>> {
     use crate::mesh_interfaces as mi;
+    use crate::periodic_pairs as pp;
     let entry = format!("{}.{name}", mi::TABLE);
     let p = |f: &str| format!("{entry}.{f}");
     let mut bare = case.clone();
@@ -446,7 +554,18 @@ fn named_pair(case: &Case, name: &str) -> Result<SlidingInterface, Vec<Diagnosti
         .remove_named(mi::TABLE, name)
         .map_err(|e| diag(mi::TABLE, e.to_string()))?;
     let raw = super::build_untransformed_mesh(&bare)?;
-    mi::apply(case, raw.clone())?;
+    if sector {
+        let mut plain = bare.clone();
+        for n in pp::names(case) {
+            plain
+                .tree
+                .remove_named(pp::TABLE, &n)
+                .map_err(|e| diag(pp::TABLE, e.to_string()))?;
+        }
+        mi::apply(case, super::build_untransformed_mesh(&plain)?)?;
+    } else {
+        mi::apply(case, raw.clone())?;
+    }
     let mut rotor = vec![false; raw.n_cells()];
     for &c in raw
         .cell_zone(&get_s(case, &p("rotor_zone")))
@@ -457,26 +576,18 @@ fn named_pair(case: &Case, name: &str) -> Result<SlidingInterface, Vec<Diagnosti
         }
     }
     let me = |e: rcfd_core::Error| diag(&entry, e.to_string());
-    let a = split_block(&raw, &rotor, true).map_err(me)?;
-    let b = split_block(&raw, &rotor, false).map_err(me)?;
+    let a = split_block(&raw, &rotor, true, sector).map_err(me)?;
+    let b = split_block(&raw, &rotor, false, sector).map_err(me)?;
     let origin = get_v(case, &p("origin"), [0.0; 3]);
     let axis = get_v(case, &p("axis"), [0.0, 0.0, 1.0]);
-    SlidingInterface::cylindrical(
-        a,
-        &get_s(case, &p("rotor_patch")),
-        b,
-        &get_s(case, &p("stator_patch")),
-        origin,
-        axis,
-        1e-8,
-    )
-    .map_err(me)
+    Ok((a, b, origin, axis))
 }
 
 /// One block of F-1030's split (ADR 1111 D3 step 5): the cells with `rotor[c] == keep`, with their internal faces, points,
-/// boundary faces by patch and cell zones in the mesh's order; no face zones, no periodic data.
+/// boundary faces by patch and cell zones in the mesh's order; no face zones; the periodic data only with `periodic`
+/// (ADR 1231 D3 step 3).
 // shortcut: a copy of mesh_interfaces::block (F-1030's file, not editable on this branch); call it once it is pub(crate)
-fn split_block(mesh: &Mesh, rotor: &[bool], keep: bool) -> rcfd_core::Result<Mesh> {
+fn split_block(mesh: &Mesh, rotor: &[bool], keep: bool, periodic: bool) -> rcfd_core::Result<Mesh> {
     let mut cell = vec![usize::MAX; rotor.len()];
     let mut n = 0;
     for (c, r) in rotor.iter().enumerate() {
@@ -499,8 +610,8 @@ fn split_block(mesh: &Mesh, rotor: &[bool], keep: bool) -> rcfd_core::Result<Mes
                 kind: pt.kind.clone(),
                 start,
                 size: faces.len() - start,
-                periodic_with: None,
-                rotation: None,
+                periodic_with: pt.periodic_with.clone().filter(|_| periodic),
+                rotation: pt.rotation.filter(|_| periodic),
             });
         }
     }
@@ -559,9 +670,16 @@ pub(crate) fn new_sliding(case: &Case) -> Result<Simulation, Vec<Diagnostic>> {
     let me = |e: rcfd_core::Error| diag(TABLE, e.to_string());
     // ADR 1114 D2: the pair the mesh provides; a named pair takes the full annulus path
     let named = named(case);
-    let sector = named.is_none() && get_s(case, "mesh.generator") == SECTOR_GENERATOR;
+    // ADR 1231 D2: a named pair declared a sector takes the sector path
+    let named_sector = named.is_some() && declares_sector(case);
+    let sector = (named.is_none() && get_s(case, "mesh.generator") == SECTOR_GENERATOR) || named_sector;
     let planar = named.is_none() && get_s(case, "mesh.generator") == PLANAR_GENERATOR;
-    let pair = if planar {
+    let pair = if let Some(n) = named.as_ref().filter(|_| named_sector) {
+        // ADR 1231 D3: F-1030's checks and pre-flight at angle 0 ran in `named_blocks`
+        let iface = named_sector_pair(case, n)?;
+        let cur = with_zone_sector(iface.mesh_turned(0.0).map_err(me)?).map_err(|e| diag(TABLE, e))?;
+        Pair::Sector { iface, cur }
+    } else if planar {
         // F-729, ADR 1035 G1p: the planar pair at offset 0
         let iface = planar_pair(case)?;
         let cur = with_zone_sector(iface.mesh_turned(0.0).map_err(me)?).map_err(|e| diag(TABLE, e))?;
@@ -611,54 +729,9 @@ pub(crate) fn new_sliding(case: &Case) -> Result<Simulation, Vec<Diagnostic>> {
     };
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh0.clone())).map_err(|e| diag("mesh", e.to_string()))?);
     let mut sim = Simulation::from_geometry(case, geom)?;
-    let others: [(bool, &str, &str); 22] = [
-        (
-            !matches!(sim.engine, Engine::Transient(_)),
-            "solver.algorithm",
-            "this solver (constant-density piso / pimple is needed)",
-        ),
-        (sim.energy.is_some(), "energy.enabled", "the energy equation"),
-        (sim.turb.is_some(), "turbulence.model", "a turbulence model"),
-        (sim.scalars.is_some(), "scalars", "transported scalars or species"),
-        (sim.chem.is_some(), "chemistry", "chemistry"),
-        (sim.rheology.is_some(), "rheology", "a rheology law"),
-        (sim.sources.is_some(), "sources", "sources"),
-        (sim.zone_sources.is_some(), "zone_sources", "zone sources"),
-        (sim.components.is_some(), "components", "lumped components"),
-        (sim.radiation.is_some(), "radiation", "radiation"),
-        (sim.cht.is_some(), "solids", "conjugate heat transfer"),
-        (sim.electric.is_some(), "electric", "the electric potential"),
-        (sim.phase.is_some(), "phase_change", "phase change"),
-        (
-            sim.particles.is_some() || sim.two_way.is_some(),
-            "particles",
-            "particles",
-        ),
-        (sim.mixing.is_some(), "mixing_plane", "a mixing plane"),
-        (
-            !sim.expr_bcs.is_empty(),
-            "boundaries",
-            "expression or user-function boundary values",
-        ),
-        (!sim.marangoni.is_empty(), "boundaries", "Marangoni walls"),
-        (!sim.udfs.is_empty(), "udf", "user functions"),
-        (sim.base_body.is_some(), "physics.body_force", "a body force"),
-        (sim.catalogue.is_some(), "boundaries", "boundary-catalogue conditions"),
-        (
-            sim.timectl.as_ref().is_some_and(|c| c.ctl.settings.error_tol > 0.0),
-            "solver.error_tolerance",
-            "adaptive time-step control",
-        ),
-        (
-            get_s(case, "solver.corrector_control") == "adaptive",
-            "solver.corrector_control",
-            "the adaptive corrector count",
-        ),
-    ];
-    let bad: Vec<Diagnostic> = others
-        .iter()
-        .filter(|(on, _, _)| *on)
-        .map(|(_, path, what)| refused(path, what))
+    let bad: Vec<Diagnostic> = models_on(case, &sim)
+        .into_iter()
+        .map(|(path, what)| refused(path, what))
         .collect();
     if !bad.is_empty() {
         return Err(bad);
@@ -716,10 +789,12 @@ pub(crate) fn new_sliding(case: &Case) -> Result<Simulation, Vec<Diagnostic>> {
         }
         None => ([0.0; 3], [0.0, 0.0, 1.0]),
     };
+    // F-1199, ADR 1154 K: the conservative flux and the turning walls at rest of [mesh.sliding.pressure]
+    let turning_walls = pressure_keys(case, &mut sim, mesh0, &is_rotor_face)?;
     let at_rest = get_s(case, "mesh.sliding.rotor_walls") == "rest";
     let (rho, nu) = (get_f(case, "physics.rho"), get_f(case, "physics.nu"));
     let turning = |pair| SlidingRun::Turning {
-        join: SlidingJoin::new(pair, walls.clone(), at_rest, rho, nu),
+        join: SlidingJoin::new(pair, walls.clone(), at_rest, rho, nu).with_turning_walls(turning_walls.clone()),
         source: Prescribed::constant_speed(origin, axis, omega),
     };
     sim.sliding = Some(match pair {
@@ -734,6 +809,120 @@ pub(crate) fn new_sliding(case: &Case) -> Result<Simulation, Vec<Diagnostic>> {
         },
     });
     Ok(sim)
+}
+
+/// The settings and models of `sim` that the moving-mesh tables refuse and that are on, as (path, what) in the order of
+/// ADR 0637 D5 (shared with `[mesh.overset]`, ADR 1163 D5).
+pub(crate) fn models_on(case: &Case, sim: &Simulation) -> Vec<(&'static str, &'static str)> {
+    let others: [(bool, &'static str, &'static str); 22] = [
+        (
+            !matches!(sim.engine, Engine::Transient(_)),
+            "solver.algorithm",
+            "this solver (constant-density piso / pimple is needed)",
+        ),
+        (sim.energy.is_some(), "energy.enabled", "the energy equation"),
+        (sim.turb.is_some(), "turbulence.model", "a turbulence model"),
+        (sim.scalars.is_some(), "scalars", "transported scalars or species"),
+        (sim.chem.is_some(), "chemistry", "chemistry"),
+        (sim.rheology.is_some(), "rheology", "a rheology law"),
+        (sim.sources.is_some(), "sources", "sources"),
+        (sim.zone_sources.is_some(), "zone_sources", "zone sources"),
+        (sim.components.is_some(), "components", "lumped components"),
+        (sim.radiation.is_some(), "radiation", "radiation"),
+        (sim.cht.is_some(), "solids", "conjugate heat transfer"),
+        (sim.electric.is_some(), "electric", "the electric potential"),
+        (sim.phase.is_some(), "phase_change", "phase change"),
+        (
+            sim.particles.is_some() || sim.two_way.is_some(),
+            "particles",
+            "particles",
+        ),
+        (sim.mixing.is_some(), "mixing_plane", "a mixing plane"),
+        (
+            !sim.expr_bcs.is_empty(),
+            "boundaries",
+            "expression or user-function boundary values",
+        ),
+        (!sim.marangoni.is_empty(), "boundaries", "Marangoni walls"),
+        (!sim.udfs.is_empty(), "udf", "user functions"),
+        (sim.base_body.is_some(), "physics.body_force", "a body force"),
+        (sim.catalogue.is_some(), "boundaries", "boundary-catalogue conditions"),
+        (
+            sim.timectl.as_ref().is_some_and(|c| c.ctl.settings.error_tol > 0.0),
+            "solver.error_tolerance",
+            "adaptive time-step control",
+        ),
+        (
+            get_s(case, "solver.corrector_control") == "adaptive",
+            "solver.corrector_control",
+            "the adaptive corrector count",
+        ),
+    ];
+    others.iter().filter(|o| o.0).map(|o| (o.1, o.2)).collect()
+}
+
+/// `[mesh.sliding.pressure]` (ADR 1154 K): sets the conservative flux on the solver and returns the turning walls.
+#[allow(clippy::type_complexity)]
+fn pressure_keys(
+    case: &Case,
+    sim: &mut Simulation,
+    mesh0: &rcfd_mesh::Mesh,
+    is_rotor_face: &dyn Fn(usize) -> bool,
+) -> Result<Vec<(String, [f64; 3], [f64; 3], f64)>, Vec<Diagnostic>> {
+    if !pressure_present(case) {
+        return Ok(Vec::new());
+    }
+    if super::get_b(case, &format!("{PRESSURE}.conservative_non_orth_flux")) {
+        let key = format!("{PRESSURE}.conservative_non_orth_flux");
+        let s = sim
+            .pimple_solver_mut()
+            .ok_or_else(|| diag(&key, "needs the transient solver"))?;
+        // ADR 1122 D1: the combinations the library refuses
+        if s.settings.gradient_pressure.is_some()
+            || s.settings.coupled_non_orth
+            || s.settings.pressure_ic_fallback
+            || s.settings.consistent_flags().enabled
+            || s.immersed.is_some()
+        {
+            return Err(diag(&key, "the flux of the pressure equation last solved is not available with the gradient options of the pressure equation, the coupled non-orthogonal correction, the pressure fallback, the consistent correctors or an immersed body (ADR 1122 D1)"));
+        }
+        s.settings.conservative_non_orth_flux = true;
+    }
+    let key = format!("{PRESSURE}.turning_walls");
+    let names: Vec<String> = case
+        .tree
+        .get(&key)
+        .ok()
+        .and_then(|v| v.as_array().cloned())
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|v| v.as_str().map(String::from))
+        .collect();
+    let mut out = Vec::new();
+    for name in names {
+        let b = format!("boundaries.{name}");
+        let why = match mesh0.patch(&name) {
+            None => Some("is not a patch of the mesh"),
+            Some(p) if p.faces().any(is_rotor_face) => Some("holds rotor faces (it moves)"),
+            Some(_) if get_s(case, &format!("{b}.velocity")) != "moving_wall" => {
+                Some("needs velocity = \"moving_wall\"")
+            }
+            Some(_) if get_v(case, &format!("{b}.velocity_value"), [0.0; 3]) != [0.0; 3] => {
+                Some("needs velocity_value = [0, 0, 0] (a pure turning)")
+            }
+            Some(_) => None,
+        };
+        if let Some(why) = why {
+            return Err(diag(&key, format!("turning wall '{name}' {why} (ADR 1154)")));
+        }
+        out.push((
+            name,
+            get_v(case, &format!("{b}.wall_rotation_origin"), [0.0; 3]),
+            get_v(case, &format!("{b}.wall_rotation_axis"), [0.0, 0.0, 1.0]),
+            get_f(case, &format!("{b}.wall_rotation_rate")),
+        ));
+    }
+    Ok(out)
 }
 
 /// What one step of the loop reports for the monitors (D3).
