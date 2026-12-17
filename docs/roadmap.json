@@ -12191,9 +12191,9 @@
     "deps": [
       "F-1128"
     ],
-    "status": "todo",
+    "status": "done",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. C8 of ADR 0943 with its digest unchanged and its 1-thread CPU time at most 0.97 of the head of ADR 0943.",
-    "note": "Lead (2026-11-30): follow-up of ADR 0943 (F-1128), entered on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always); its factor toward 100x is an estimate of ADR 0943's addendum, not a measurement."
+    "note": "Lead (2026-11-30): follow-up of ADR 0943 (F-1128), entered on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always); its factor toward 100x is an estimate of ADR 0943's addendum, not a measurement. ADR 1098, 2026-12-16, done: the AMG hierarchy of the pressure solve is kept while the next matrix and settings are equal bit for bit (the PISO correctors of one outer iteration), so C8's digest is unchanged (all ten runs 997d603034d453ae, 22 of 22 digests of C1 to C11 equal) and its 1-thread CPU time is 0.958 of ADR 0943's head (limit 0.97, met by one 15.6 ms tick); four cache tests, a pressure-solve test and three mutations caught."
   },
   {
     "id": "F-1132",
