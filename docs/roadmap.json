@@ -156,11 +156,11 @@
     ],
     "status": "partial",
     "acceptance": "Each reader loads a sample mesh and passes F-011; round trip to internal format",
-    "gap": "The CGNS unstructured reader is not built (it is HDF5-based and needs an HDF5 reader). The OpenFOAM and Fluent readers have only been tested on hand-built sample meshes, not third-party sample files.",
-    "note": "CGNS unstructured reader NOT done (HDF5-based; needs an HDF5 reader). OpenFOAM polyMesh (read+write, round trip) and Fluent ASCII .msh readers done and tested. Tested only on hand-built sample meshes, no third-party sample files.",
     "milestones": [
       "aerofoil-lift"
-    ]
+    ],
+    "gap": "The CGNS unstructured reader is not built. Its HDF5 layer reads superblocks 0 to 3, groups, compact and contiguous data and attributes (ADR 1211; two public library-written files open through it, ADR 1214 R0), but not chunked or filtered data (ADR 1212) or dense groups and attributes (ADR 1213); the CGNS reader is ADR 1214. The OpenFOAM and Fluent readers have only been tested on hand-built sample meshes, not third-party sample files.",
+    "note": "CGNS unstructured reader NOT done (HDF5-based; needs an HDF5 reader). OpenFOAM polyMesh (read+write, round trip) and Fluent ASCII .msh readers done and tested. Tested only on hand-built sample meshes, no third-party sample files. ADR 1211, 2026-12-16, partial: a read-only HDF5 core reader (rcfd_io::hdf5, superblocks 0 to 3, old and compact groups, numbers of 1 to 8 bytes, strings, compact and contiguous data, attributes 1 to 3) read back exactly from five byte-built fixtures and survived 24160 truncations and 12080 corruptions without a panic in gate run 49896658234; partial because clippy missed on the first head and mutation M5 was not caught by N1 (caught by N2)."
   },
   {
     "id": "F-015",
