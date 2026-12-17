@@ -222,6 +222,15 @@ fn running(s: &RunStatus) -> bool {
 /// Sample a project until every run is terminal: (max runs in running/paused by status.json every ~20 ms,
 /// max live solver processes launched by this project by the OS every ~200 ms, samples).
 fn sample_concurrency(p: &Project, timeout: Duration) -> (usize, usize, usize) {
+    sample_concurrency_with(p, timeout, |_, _| {})
+}
+
+/// [`sample_concurrency`], calling `seen` after each sample with the two maxima so far (ADR 1234).
+fn sample_concurrency_with(
+    p: &Project,
+    timeout: Duration,
+    mut seen: impl FnMut(usize, usize),
+) -> (usize, usize, usize) {
     let (mut max_status, mut max_os, mut n) = (0, 0, 0);
     let t0 = Instant::now();
     let mut next_os = Instant::now();
@@ -234,6 +243,7 @@ fn sample_concurrency(p: &Project, timeout: Duration) -> (usize, usize, usize) {
             next_os = Instant::now() + Duration::from_millis(200);
         }
         n += 1;
+        seen(max_status, max_os);
         if runs.iter().all(|(_, s)| s.state.is_terminal()) {
             return (max_status, max_os, n);
         }
@@ -257,11 +267,19 @@ fn s1_concurrency_never_exceeds_max_runs() {
         assert_eq!(p.status(id).state, RunState::Finished, "{id}");
     }
     let q = Project::new("s1neg", base_config(3));
-    for _ in 0..3 {
-        q.submit(long_steps() / 4, 0);
-    }
+    // ADR 1234: the three runs do not end on their own (a run that ends between two OS samples is not seen); they are
+    // cancelled once the sampler has seen all three, so the control does not depend on the speed of the solver
+    let held: Vec<String> = (0..3).map(|_| q.submit(10_000_000, 0)).collect();
     q.client.ensure_runner().unwrap();
-    let (st3, os3, _) = sample_concurrency(&q, Duration::from_secs(300));
+    let mut cancelled = false;
+    let (st3, os3, _) = sample_concurrency_with(&q, Duration::from_secs(300), |st, os| {
+        if st == 3 && os > 2 && !cancelled {
+            cancelled = true;
+            for id in &held {
+                q.client.cancel(id).unwrap();
+            }
+        }
+    });
     eprintln!("S1 negative control max_runs 3: status {st3}, OS {os3}");
     assert!(
         st3 == 3 && os3 > 2,
