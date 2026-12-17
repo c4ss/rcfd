@@ -48,3 +48,25 @@ commit, whose message names the maintainer's approval.
 | `j4_surface_readers` R12 and `w27c_registry` R1-tampered, unedited | pass | ADR 0051, F-280 | unchanged default output |
 
 The mutation is run on a scratch copy and not committed: the edited test file is not this ADR's to add a patch beside.
+
+## Amendment 1 (2026-12-17): the rows stay not supported, and the approved test edit was not needed in the end
+
+The lead wrote to the controller on 2026-12-17 the maintainer's decision of that day: CGNS, and the HDF5 row that rests
+on the same self-written file, is not to be listed as fully supported until a file written by the real CGNS library has
+built a mesh. The registry has no status for partial support (`Status` has only `Supported` and
+`NotSupported(&'static str)`, `registry.rs` lines 25 to 30), and no new one is made. The lead took option (a) of the
+controller's report on the standing instruction to take the recommended option:
+
+- the `cgns` and `hdf5` rows go back to `NotSupported`, with reasons that name the limit: only files this crate writes
+  are read back, and no file written by the CGNS library has built a mesh (ADR 1210, Addenda 3 and 4);
+- the test edit of `w27c_registry.rs` (f93a82721) is reverted, so the file is again byte for byte as at the base of
+  this work and its original lines 25 to 31 pass. The maintainer's approval of that edit stands but was not needed in
+  the end;
+- the two conformance cases are not kept as unreferenced functions in `registry.rs`. Dead code fails clippy with
+  `-D warnings`, and an allow is not added. The same checks move into part E's own test file
+  `crates/rcfd-io/tests/cgns_export_f103.rs` as the test `x1_registry_round_trips_kept_from_adr_1218`, with the
+  comparisons and limits stated above (counts, exact points, patch sizes, volume within 1e-12, the library version 4.5
+  read through `hdf5::File`, and a changed signature byte refused).
+
+Gate run 50032857856 (ADR 1210, Addendum 4) ran with the rows supported. No second gate runs for this change. The
+local runs are listed in ADR 1210's next addendum.
