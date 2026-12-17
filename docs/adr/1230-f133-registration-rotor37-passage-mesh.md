@@ -351,3 +351,38 @@ Gap:
 
 No new item is proposed: the remedy of the A3 miss (the topology at the edges) is a follow-up under F-133 itself (rule 13).
 The same entries are in `docs/roadmap/proposals/1230-F-133.json`.
+
+## Addendum 2 (2026-12-17): the gate, the decision
+
+The registered run G was made once:
+
+1. `git push origin HEAD:refs/heads/gate/f133-passage-mesh-rotor37` at 698b3a3a1 (the head with Addendum 1).
+2. `gh workflow run gate.yml --ref gate/f133-passage-mesh-rotor37 -f os=windows-latest -f shards=4`, which started run **49929108667**.
+
+The run's conclusion is success: `decide`, shards 1 to 4 and `complete` succeeded. I read the four artifacts
+`gate-windows-latest-698b3a3a1...-shard-1` to `-shard-4` (`test.log`). After that the branch was deleted from origin. This
+addendum is the only commit after the head the gate tested, and it changes this file alone.
+
+| Id | Check | Limit | Measured in G | Met |
+| --- | --- | --- | --- | --- |
+| A1 | `a1_published_sections_lie_on_the_mesh_blade` | as registered | ok (shard 4); numbers in Addendum 1 | met |
+| A2 | `a2_structured_cell_counts` | as registered | ok (shard 2) | met |
+| A3 | `a3_non_orthogonality_at_most_70_known_miss` | 70 deg | ignored record (shard 1); 83.02 deg (Addendum 1) | **missed** |
+| A4 | `a4_skewness_at_most_2` | 2.0 | ok (shard 1) | met |
+| A5 | `a5_aspect_ratio_at_most_300` | 300 | ok (shard 3) | met |
+| A6 | `a6_solver_mesh_checks_and_cyclic_pair` | as registered | ok (shard 4) | met |
+| A7 | `a7_flow_path_levels_and_tip_clearance_known_miss` | 2.5654e-13 m | ignored record (shard 1); a set-up defect (Amendment 1) | record |
+| A7b | `a7b_flow_path_levels_and_tip_clearance_within_the_chord_bound` | as amended | ok (shard 2) | met |
+| N1 | `n1_negative_controls` | as registered | ok (shard 1) | met |
+| R1, R2 | `r1_manifest_validates`, `r2_tables_keep_the_report_structure` | as registered | ok (shards 3 and 4) | met |
+| D | `git diff --name-status e00d84c90..698b3a3a1` | added files; `lib.rs` and `radial_impeller.rs` changed | 12 paths: 10 added (the module, two tests, the patch, the manifest, three tables, this ADR, the proposal file), `lib.rs` +1, `radial_impeller.rs` +9 -3. The F-1193 hashes are equal (Addendum 1), and `k1` to `k5` and `n1` of `f1193_lscc_passage_mesh` are ok in G. No existing test, golden or hash table changed, and no case-schema key was added | met |
+| G | run 49929108667 | no failed test outside the base run 49811001639 (none) | shards 1 to 4: 1732, 1734, 1738 and 1738 passed, 0 failed in each | met |
+
+Mutations: 4 of 4 caught (Addendum 1). Apart from Amendment 1 (A7), there was no amendment and no changed limit, and no
+test was removed or run again to pass.
+
+**Decision by the registered rule: partial.** A3 misses: the non-orthogonality is 83.0 deg against 70, so clause a3 is not
+met. Every other row holds in the registered run, the defaults are untouched and each mutation is caught. The roadmap
+entries of Addendum 1 and `docs/roadmap/proposals/1230-F-133.json` stand as written.
+
+Size (agent), actual: partial; 0; 0; 1; 620000
