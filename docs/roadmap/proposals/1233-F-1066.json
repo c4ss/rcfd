@@ -15,6 +15,17 @@
       ],
       "phase": 8,
       "acceptance": "Every limit not stated here is registered in the ADR before the run. validate_case gives a coded warning when a transient piso or pimple case has patches with velocity = symmetry and solver.component_diagonal = averaged, naming the key and the patches, with the fix (corrected). Checks: the annulus pair of ADR 1233 with averaged shows the torque excess of ADR 1233's probe 2 (2.69 c at lz = 0.1, nu = 1, dt = 0.01) and the warning; with corrected the torque is within ADR 1233's T0 limit of c and there is no warning; a case without symmetry patches has no warning; no default changes and every case keeps its bits."
+    },
+    {
+      "key": "turning-walls-on-a-solved-rotation",
+      "title": "A turning wall on the shaft of a solved rotation: its rate follows the motion and its torque loads it, or the combination is refused",
+      "deps": [
+        "F-1066",
+        "F-1069",
+        "F-1199"
+      ],
+      "phase": 9,
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. A turning wall of [mesh.sliding.pressure] that a case assigns to a solved motion takes the motion's speed of the end of each step for its velocity and its pressure gradient, and its fluid torque is added to the motion's load; a turning wall not assigned keeps its constant wall_rotation_rate. Until that is built, a case that names a solved motion on a join with turning walls is refused at load naming the key. Checks: the refusal; on the annulus pair of ADR 1233 with the outer wall a turning wall assigned to the rotor, the rotor's steady speed under a constant torque against the closed form of two cylinders turning together within a registered limit; a case with turning walls and no solved motion keeps its bits."
     }
   ]
 }

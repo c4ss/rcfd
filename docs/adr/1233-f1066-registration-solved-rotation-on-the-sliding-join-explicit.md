@@ -343,3 +343,50 @@ balance_annulus`; 108 s for S1 and 83 s for S3 on the annulus), against about 75
 branch is deleted.
 
 Verdict by the registered rule: **done**, unchanged from addendum 1.
+
+## Addendum 3: F-1065's reconciled head merged (2026-12-17)
+
+F-1065's head 6ba87026f (which holds the lead's batch 6, 40d35e99b) was merged into this branch locally as 1de6bda6b.
+The merge was mechanical: git resolved every file, and nothing was edited by hand. `crates/rcfd-fv/src/motion_mesh.rs`
+took both sides (F-1065's `SlidingJoin::with_turning_walls`, its private field and the turning-walls loop in
+`step_data`; this item's `SolvedRotation` and `set_wall_speed`). No code of this item changed, so no further hosted gate
+is asked for.
+
+Re-run on the merged tree, release, every file unedited:
+
+| Check | Result |
+| --- | --- |
+| `solved_rotation_f1066` | 13 passed; every printed number equal to addendum 1's to the digits printed |
+| `motion_mesh_bits_f1065` | 9 passed (hashes equal) |
+| `baseline_hashes` | 3 passed, 1 ignored |
+| `motion_mesh_f1065` and ADR 1232's row E | all pass: 4, `sliding_case_f303` 7, `sliding_sector_case_f711` 5, `sliding_named_interface_f1031` 8, `sliding_coincidence_f710` 1, `sliding_sector_coincidence_f730` 2, `sliding_planar_case_f729` 7, `dynamic_mesh` 5, `tree_wiring_f259` 9, `inverse_volume_f290` 6, `force_reports_moving_wall_f440` 6, `wall_pressure_defaults_flip` 10 |
+| `region_dof_f1062`, `_f1063`, `_f1064`; rcfd-fv lib; rcfd-api lib | 9, 10, 7; 117; 161 |
+| `rustfmt --check`, every tracked `.rs` file of rcfd-fv and rcfd-api | passes (771 files) |
+| `cargo clippy -p rcfd-fv -p rcfd-api --release --all-targets -- -D warnings` | clean |
+| the committed mutation patch | still applies |
+
+**A turning wall (F-1199's `[mesh.sliding.pressure] turning_walls`) on a join driven by a solved rotation.** It is not
+refused and not tested. What the code does:
+
+- A turning wall is a patch without rotor faces (the tree refuses one that holds them), a wall at rest in space whose
+  surface turns at the constant `boundaries.<patch>.wall_rotation_rate` of the case. `SlidingJoin` holds that rate as a
+  number given once to `with_turning_walls`.
+- The turning-walls loop in `step_data` uses that constant rate at every step. It does not see the pose, so it does not
+  see the solved speed. The wall's velocity value is the case's own boundary condition, also constant.
+- `set_wall_speed` sets only the join's rotor wall patches (`walls`). It does not touch a turning wall.
+- `SlidingJoin::load` sums only `walls`, so the fluid torque on a turning wall does not load the solved rotation.
+
+So a turning wall that is driven on its own at a fixed rate behaves as before beside a solved rotor. A turning wall
+that is meant to be part of the solved rotor (a hub surface that lies in the stator zone on the same shaft) keeps its
+constant rate while the rotor's speed changes, and its torque is left out of the rotor's balance. Only the library can
+reach the combination today: the tree builds a `Prescribed` source. It becomes reachable with F-1069's `motion =` key.
+No behaviour was added for it; a follow-up is proposed below and in the proposal file.
+
+> follow-up (key turning-walls-on-a-solved-rotation, phase 9, deps F-1066, F-1069, F-1199): A turning wall on the shaft of a solved rotation: its rate follows the motion and its torque loads it, or the combination is refused. Acceptance: Every limit not stated here is registered in the ADR before the run. A turning wall of [mesh.sliding.pressure] that a case assigns to a solved motion takes the motion's speed of the end of each step for its velocity and its pressure gradient, and its fluid torque is added to the motion's load; a turning wall not assigned keeps its constant wall_rotation_rate. Until that is built, a case that names a solved motion on a join with turning walls is refused at load naming the key. Checks: the refusal; on the annulus pair of ADR 1233 with the outer wall a turning wall assigned to the rotor, the rotor's steady speed under a constant torque against the closed form of two cylinders turning together within a registered limit; a case with turning walls and no solved motion keeps its bits.
+
+Verdict by the registered rule: **done**, unchanged.
+
+The proposal file holds both follow-ups and passes `python scripts/roadmap_proposals.py check
+docs/roadmap/proposals/1233-F-1066.json --start 1219` on the merged roadmap (1211 of addendum 1 is taken there; the
+numbers are the lead's). `python scripts/process_report.py --check` names three things, all the lead's: the brief's
+reading list, ADR 1232's brief, and `docs/adr/index.md` not current.
