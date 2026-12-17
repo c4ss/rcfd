@@ -317,3 +317,20 @@ defective set-up, corrected by an amendment before its corrected run, and A2b ca
 > status: done
 
 > ADR 1232, 2026-12-16, done: rcfd_fv::motion_mesh is the interface of ADR 0941 D3 (MotionSource with trial and accept, Pose with turn and rigid map, MeshTechnique with step data and fluid load), with Prescribed and BodyMotion sources and the SlidingJoin (annulus and sector) and MovingMesh (rigid and smoothed) techniques; the case tree's sliding and dynamic-mesh loops step through it and keep their bits (eight recorded hashes, baseline hashes unchanged); an angle expression is turned exactly (0 rad) and interface mass 4e-16 / 3e-15 and GCL 1.2e-14 hold with a sub-iteration taken back every step, the runs equal to those without bit for bit.
+
+## Addendum 2: the hosted gate (2026-12-17)
+
+Run 49935407993 (head 9495f5d64) failed at the `fmt` step of all four shards, before any test ran. The cause was
+`crates/rcfd-fv/src/lib.rs`: the line `pub mod motion_mesh;` was out of rustfmt's order. My local check had run rustfmt
+on the six files I wrote, not on `lib.rs`. `cargo fmt -p` fails on this Windows machine with os error 206 (the command
+line is too long). Commit e02a5c845 moves the line and changes nothing else. After it, `rustfmt --check` passes on every
+tracked `.rs` file of rcfd-fv and rcfd-api.
+
+Run 49936142443 (head e02a5c845, four shards, windows-latest) concluded success: `decide`, the four shards and
+`complete` all passed, with 6987 tests ok, 0 failed and 1942 ignored (split 44c6aa8a). The base run 49811001639 had no
+failed test, so no test fails on this branch that passed there. The 13 tests of `motion_mesh_bits_f1065` and
+`motion_mesh_f1065` are ok in the gate; the record `a2_annulus_all_rotor_cells_known_miss` is ignored, as registered.
+The gate branch is deleted.
+
+Verdict by the registered rule: **done**, unchanged from addendum 1. The hash checks B1, B2 and D1 to D6 are to be run
+again after main is merged into this branch, because other items change `sim/sliding.rs`.
