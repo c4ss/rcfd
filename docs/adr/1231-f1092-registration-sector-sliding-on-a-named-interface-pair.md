@@ -317,3 +317,22 @@ diagnosed; its corrected test met at 6e-16).
 
 1. **The second read of the mesh file** (the registration's question 1): (a) keep it (recommended); (b) a split-and-check
    entry point in `mesh_interfaces`, with F-1031's question 2.
+
+## Addendum 2 (2026-12-17): the registered gate run
+
+Gate run 49929419628 on 631578fe6, four shards: `decide`, shards 1 to 4 and `complete` success. Read from its four
+`gate-*` artifacts (`test.log`): 6981 tests passed, 0 failed, 1942 ignored over all shards. This file's tests (shard 4):
+`s1`, `s2c`, `s3`, `r1`, `b1`, `b2`, `nc1` `ok`, `s2` `ignored` (the record). The D1 files (`sliding_named_interface_f1031`,
+`sliding_sector_case_f711`, `sliding_sector_coincidence_f730`, `mesh_interfaces_f1030`, `periodic_pairs_f1029`,
+`case_schema_page`, `docs_site`, `baseline_hashes`, `case_hashes_w48u`, `sliding_case_f303`, `sliding_planar_case_f729`)
+ran with no failed test. The base run 49811001639 had no failed test either.
+
+| Id | Gate | Met |
+|---|---|---|
+| S1, S2c, S3, R1, B1, B2, NC1 | `ok` | met (S2c after Amendment 1) |
+| S2 | ignored record | missed as registered (Amendment 1) |
+| D1 | every non-ignored test of the named files `ok` | met |
+| GR | every test of this file `ok`, no failed test | met |
+
+The gate branch was deleted after the run was read. **Decision by the registered rule: partial**, by S2 alone (a defective
+comparison, diagnosed; s2c met at 6e-16). The roadmap entries and the proposal of Addendum 1 stand.
