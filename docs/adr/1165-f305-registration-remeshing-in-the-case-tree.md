@@ -388,3 +388,34 @@ The same command also rewrites `docs/studio-coverage.md`. Its diff touches only 
 and `dynamic_mesh` 48 to 50.
 
 No other row changed, no limit or check of this ADR changed, and F-305 stays partial as decided in addendum 2.
+
+## Amendment 4 (2026-12-17): the merge of main at d027a269d, and the kind of N1
+
+Main moved to d027a269d (batch 6). Its commit 12a354e91 (F-1065, ADR 1232) moved the rigid and smoothed motion of
+`crates/rcfd-api/src/dynmesh.rs` onto `rcfd_fv::motion_mesh`. The merge of d027a269d into this branch (d0e7c4afa)
+met in two places of that file:
+
+1. The `use rcfd_mesh::motion::...` line. Main reduced it to `{moved_mesh, patch_points}`, because `mat_vec` and
+   `rotation_matrix` left the file with the motion. This branch had kept the old line and added three lines below it
+   (`rcfd_mesh::remesh`, `rcfd_mesh::surface::box_surface` and `rcfd_mesh::tetmesh`). The resolution takes main's line and
+   keeps the three added lines.
+2. `DynMesh::from_case`, after the layer stack. Main removed the `let integrator = ...` there, because it now builds the
+   integrator earlier, at the drive. This branch had added the `let remeshing = ...` block (ADR 1165 D3) just above that
+   line. The resolution keeps this branch's block and drops the moved `let integrator`, so main's earlier definition
+   is the only one.
+
+Everything else in the file merged without conflict. `compressible_geometry` keeps its remeshing branch between the
+layer stack and the moved points. The moved points now come from main's `self.tech.mesh0`. `layer_event` keeps its
+remeshing branch first. No line of either side's behaviour was dropped.
+
+For `apps/studio-web/capabilities/inventory.json` and `docs/studio-coverage.md`, the merge took main's side. Both were
+then regenerated on the merged build, as amendment 3 describes.
+
+The kind of the row N1 is given here in a table below the table of checks, as `scripts/process_report.py` reads it
+(ADR 1145). It replaces the exceptions line that amendment 2 asked for:
+
+| Id | Kind |
+|---|---|
+| N1 (control) | code verification [negative control] |
+
+No limit, check or decision of this ADR changed. F-305 stays partial, as decided in addendum 2.
