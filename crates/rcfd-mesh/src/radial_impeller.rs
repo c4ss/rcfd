@@ -150,6 +150,11 @@ pub fn impeller_passage(t: &ImpellerTables, c: &PassageCounts) -> Result<Mesh> {
         }
     }
     let np = secs[0].len();
+    // A sharp trailing edge (every section's last point with theta_1 = theta_2) is treated as the leading edge is.
+    let sharp_te = secs.iter().all(|s| s[np - 1][2] == s[np - 1][3]);
+    if !sharp_te && secs.iter().any(|s| s[np - 1][2] == s[np - 1][3]) {
+        return Err(bad("the trailing edge must be sharp on every section or on none"));
+    }
     let (hub_le, hub_te) = ([secs[0][0][0], secs[0][0][1]], [secs[0][np - 1][0], secs[0][np - 1][1]]);
     let scale = t.casing.iter().map(|p| p[0].abs().max(p[1].abs())).fold(0.0, f64::max);
     if dist(t.hub_inlet[t.hub_inlet.len() - 1], hub_le) > 1e-9 * scale || dist(t.hub_outlet[0], hub_te) > 1e-9 * scale {
@@ -265,10 +270,11 @@ pub fn impeller_passage(t: &ImpellerTables, c: &PassageCounts) -> Result<Mesh> {
             t1 + (j - 1) as f64 / c.n_pitch as f64 * (t2 + pitch - t1)
         }
     };
+    let merged = |i: usize| i <= i_le || (sharp_te && i >= i_te);
     let canon = |i: usize, j: usize| -> usize {
-        if i <= i_le && j == 0 {
+        if merged(i) && j == 0 {
             1
-        } else if i <= i_le && j == njn - 1 {
+        } else if merged(i) && j == njn - 1 {
             njn - 2
         } else {
             j
@@ -296,7 +302,7 @@ pub fn impeller_passage(t: &ImpellerTables, c: &PassageCounts) -> Result<Mesh> {
     let state = |i: usize, j: usize, k: usize| -> State {
         if j != 0 && j != njc - 1 {
             State::Fluid
-        } else if i < i_le {
+        } else if i < i_le || (sharp_te && i >= i_te) {
             State::Void
         } else if i < i_te && k < k_tip {
             State::Solid
