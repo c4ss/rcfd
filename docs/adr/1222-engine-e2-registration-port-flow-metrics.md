@@ -152,3 +152,64 @@ whose mass-weighted distance from the axis is below 1e-10 of its distance from t
 squared rounding of 1e-32 relative, and 1e20 below any real charge, for which the ratio is of order 1). The test R1 and
 every limit are unchanged; no other check is affected (in C1 to N1 the ratio `I / sum m |r|^2` is of order 0.1 to 1).
 The registered run G1 is still to be made once, on the final head.
+
+## Addendum 1: results (2026-12-17)
+
+Head of the run: e19dccceb. Registered run G1: gate run 49916582241 (`gate.yml`, windows-latest, 4 shards, branch
+`gate/engine-e2-port-flow-metrics`, deleted from origin after it was read), conclusion success. Its four test logs
+were read by S/failed.py: **0 failed tests** (base run 49802544622: 5, listed above), and all six tests of
+`port_flow_e2` are `ok`. The numbers below are those of the local release run at the same code (the gate logs do not
+print with `--nocapture`); the gate shows the same tests passing.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| C1 | `<= 1e-12` rel | 1.586e-16 (`p_T = 0.95 p_0`), 4.758e-16 (`0.6 p_0`); gate ok | met |
+| C2 | `<= 1e-12` rel each | Cd 2.0e-16, Cf 1.6e-16, `v0` 0; gate ok | met |
+| T1 | `<= 1e-12` rel each | 1.395e-16 (axis `y`), 1.395e-16 (oblique); gate ok | met |
+| S1 | `<= 1e-12` rel | 3.488e-16; gate ok | met |
+| N1 | (i) `<= 1.592e-12`; (ii), (iii) `>= 1e-3` | (i) 6.4e-18; (ii) 2.118e-3; (iii) 1.290e-1; gate ok | met |
+| R1 | `Err` each | all `Err` (after amendment 1; the first local run failed its "I = 0" sub-check, see amendment 1); gate ok | met |
+| D1 | owned files only | `git diff --name-status fb0aead18 e19dccceb`: `crates/rcfd-post/src/lib.rs` M (one line), `port_flow.rs`, `port_flow_e2.rs`, `port_flow_e2.mutation.patch`, this ADR A | met |
+| G1 | new tests ok; no failure outside the base set | 6 of 6 ok; 0 failed | met |
+| L1 | exit 0 each | fmt clean; clippy `-p rcfd-post --all-targets -D warnings` clean; `--lib` 31 passed; `port_flow_e2` 6 passed | met |
+| P1 | generated files only | 1 failure: `docs/adr/index.md` not current (left to the lead, rule 9) | met |
+
+Mutations (each once on a `git archive` copy of 601e39082 under S, log S/mutations.log): M1 caught by C1 (relative
+error 2.174e-2), M2 by C2 (0.985), M3 by T1 (2.089e-1; committed as `port_flow_e2.mutation.patch`), M4 by T1
+(2.385e-1), M5 by R1. All five caught.
+
+Deviations: amendment 1 (the zero-inertia refusal made relative, before any further run; no limit or test changed).
+The Thobois equation is on p. 3 of the fetched report, not p. 2. Not run: `baseline_hashes` locally (no shared solver
+file touched; the gate ran it).
+
+**The tumble measure against Theodorakakos 2024 Eq. 4 to 6** (p. 7 of the PDF, read in this conversation on
+2026-12-17 after the lead named it; ADR 1221 on its branch records the same point). Eq. 5 is
+`L_Y = sum m_n [(z_n - z_cm) u_n - (x_n - x_cm) w_n]`, which is `((x_n - c) x u_n) . e_y`, the `L` of this module for
+`a = e_y`. Eq. 6 is printed `I_Y = sum m_n [(z_n - z_cm)^2 - (x_n - x_cm)^2]`; the moment of inertia about `y` is the
+sum of the squares, `sum m_n [(z_n - z_cm)^2 + (x_n - x_cm)^2]`. This module uses `|r - (r . a) a|^2`, which for
+`a = e_y` is that corrected form with the plus sign, and T1 (solid-body rotation, error 1.4e-16) would fail with the
+minus sign as printed. So the measure agrees with the corrected Eq. 6, not with the printed one. No code was changed.
+
+Size (agent, actual): partial; 0; 0; 1; 140000
+
+Decision by the registered rule: **partial**. Every clause holds in G1, the defaults are bit-identical (D1, G1 with no
+new failure) and every mutation is caught, but the rule asks for "no amendment" and amendment 1 exists. It changed a
+refusal of the design, not a clause, check or limit.
+
+## Open questions for the maintainer
+
+1. Does an amendment that changes only a refusal criterion, and no clause, check or limit, count against "done" under
+   this ADR's rule? (a) Yes: partial, by the letter of the rule; (b) no: done, since every clause held unamended.
+   Recommended: (a), the registered rule as written; the clauses need no further work, so a later answer (b) would
+   only change the status. Not taken under rule 6: it decides the item's status.
+
+## For the lead: roadmap entries
+
+> Status proposed: done if the maintainer answers open question 1 with (b); partial otherwise.
+
+> Note: ADR 1222, 2026-12-17, partial pending question 1: Cd (Thobois Eq. 1), Cf and Cd (Theodorakakos Eq. 1) and the tumble and swirl ratio (Danciu et al. Eq. 1 and 2; Theodorakakos Eq. 5 and corrected Eq. 6) in `rcfd_post::port_flow` equal their closed forms on manufactured fields to 5e-16 or better in gate run 49916582241, every mutation caught; one amendment made the zero-inertia refusal relative.
+
+> Gap: no clause is missing; the registered rule's "no amendment" is not met (amendment 1 changed only the zero-inertia refusal). The metrics are library only (case tree is E5).
+
+No proposal file is written: the item has no F-number yet (brief). E5 (the case-tree wiring) already carries the
+follow-up of this work.
