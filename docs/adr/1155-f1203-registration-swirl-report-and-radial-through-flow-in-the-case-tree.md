@@ -447,3 +447,34 @@ and the entry `[mesh.interfaces.stage]` with `rotor_zone = "rotor"`, `rotor_patc
 
 Mutation MN1, on a scratch patch, applied, the test run once, reverted: the refusal's condition without
 `|| named.is_some()`; must be caught by N1. The run is made once; a miss is recorded as a miss.
+
+## Addendum 4: results of amendment 2, the proposal's gap, and the merge of main 45e1d6801 (2026-12-17)
+
+Order: amendment 2 (639bc1270); the test's code and its one run; MN1; the proposal's gap; the merge of origin/main
+45e1d6801 (c86a6e023); the inventory (e381a017b). All local, release; no second gate (the lead's instruction).
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| N1 | refused at `mesh.sliding.radial_inlet` with the existing message | one diagnostic, at that path, `[mesh.sliding.radial_inlet] is for mesh.generator = "annulus_3d_cylindrical_interface" only (the rotor's inner wall inner, ADR 1155); remove the table` (given by `Case::parse_toml`) | met |
+| N2 | no diagnostic at that path without the table | one diagnostic, at `mesh.file` (the file that is not there) | met |
+
+MN1 (the condition without `|| named.is_some()`): caught by `n1_the_inlet_on_a_named_pair_is_refused` (exit 101; N1
+false, the case then only fails at `mesh.file`); reverted, `git status --short` empty.
+
+**The proposal.** The gap of `docs/roadmap/proposals/1155-F-1203.json` no longer names the capability inventory (it is
+regenerated); its last sentence is now "Studio's report list remains." Nothing else of the file is changed;
+`python scripts/roadmap_proposals.py check --start 1204` gives "todo -> partial; gap set". The gap of addendum 1's quoted
+paragraph is read with that correction.
+
+**The merge of 45e1d6801.** One conflict, in the generated `docs/studio-coverage.md`; it and the inventory were taken
+from main in the merge and regenerated in a commit of their own under the same standing approval: against 45e1d6801 the
+two rows of addendum 2 added, `swirl_max` appended to the enum of `case:reports.*.type` (its other values and every other
+row equal, checked by a script over the two JSON files), `case_key` 980 to 982, `total` 1416 to 1418, nothing removed.
+No source file of this work conflicted.
+
+After the merge, unedited but for the one added function: `sliding_swirl_report_f1203` 5 ok, 2 ignored;
+`mesh_interfaces_f1030` 10 ok, 1 ignored; `sliding_named_interface_f1031` 8 ok, 2 ignored;
+`sliding_pressure_keys_f1199` 7 ok, 1 ignored; `baseline_hashes` 3 ok, 1 ignored by its attribute.
+`cargo clippy -p rcfd-api -p rcfd-fv --all-targets -- -D warnings`: exit 0.
+
+The decision is unchanged: **partial** (W2 missed).
