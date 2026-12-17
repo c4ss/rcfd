@@ -284,3 +284,33 @@ A1d's 102 processes are short of it.
 | A1e | A1d continued: 50 further rounds (150 processes) in the same condition with the same binary | 0 failures in 150, so 0 in 252 with A1d | the registration (the rule on N) | 0 | 1 | code verification |
 
 Size (agent), unchanged: partial; 1; 0; 1; 120000
+
+## Amendment 5 (2026-12-17): K2 had a victim; a forced check of the clean-up, and N of A2
+
+Written after A1e, M1 and K2, before the runs it registers and before any edit for test 2 is committed. Nothing above
+is changed. The edit of test 1 is 61c0d97bf. A1e: 0 failures in 150. M1: caught (the 300 s timeout at line 250).
+
+**K2: 1 victim in 1 135.** Over the 40 runs of the unchanged E1 (all 40 passed), one `rcfd check` (Windows pid 10372)
+ended at 12:59:58 with status 1 and nothing on standard error; the other 1 134 ended with status 0. The E1 run in
+progress then (the 28th) ended at about 13:00:01 by the sum of the runs' times, so the victim died in the last
+seconds of that run, where its clean-up is. Of the 965 distinct pids the victims got, 148 were handed out more than
+once in those 17 minutes. The cause proposed in amendment 1 is confirmed on this machine, at 1 in 40 runs of E1, and
+the change for test 2 is made as amendment 1 describes it.
+
+K2 finds a victim by chance, so the same 40 runs after the change cannot show much: at 1 in 40, 40 clean runs happen
+36 times in 100 without any change (0.975^40). The rule on N would ask for 273 runs of E1, about two hours of three
+solver loops on the shared machine; that is not run (rule 7: small checks). A2 stays at the 40 runs amendment 1
+gave it and is read as a check that the change breaks nothing, not as the proof. The proof is a forced check, in
+which the event that chance brings about in K2 is set up directly:
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| K3 | scratch test added to a copy of the unchanged `cancel_held_f262.rs` (a `git archive` of this branch in the scratch folder, never committed): its project runs one short run to its end, then the test starts the first `rcfd check` of test 2 itself and writes that process's pid into the list of recorded solver pids, as if Windows had handed a recorded pid to it, and drops the project; 20 runs | the `rcfd check` ends with status 1 in 20 of 20 | amendment 1 (the cause) | 20 of 20 | 1 | code verification |
+| A2k | the same scratch test on `cancel_held_f262.rs` with the change, 20 runs | the `rcfd check` ends with status 0 in 20 of 20 | the brief | 20 of 20 | 1 | code verification |
+| F2 | after the change: `cancel_held_f262`, `contract_w48a`, `residuals_correctors_w48z` and `runner_w47b` once each as cargo runs them, and the unit test `f03_failed_running_write_kills_the_solver_and_fails_the_run` | the files' tests pass; a failure of a timing test that the change does not touch is listed as a finding | rule 7 | pass | 1 | code verification |
+
+The same change goes into the sweep of `runner_w47b.rs` (`:195` to `:199` before this work) as a second commit on
+that file. Committed mutation (rule 16): none; no library code changes, and the mutation of this change is the
+unchanged clean-up, which K3 runs.
+
+Size (agent), unchanged: partial; 1; 0; 1; 120000
