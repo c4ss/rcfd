@@ -209,6 +209,29 @@ impl BodyState {
 /// User force hook: `(state, time) -> (force world, moment about the centre of mass world)`.
 pub type ForceHook = Box<dyn Fn(&BodyState, f64) -> (Vec3, Vec3) + Send + Sync>;
 
+/// The initial and current position and orientation of a body (F-1065, ADR 1232).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Placement {
+    /// Initial position.
+    pub x_init: Vec3,
+    /// Initial orientation.
+    pub q_init: Quat,
+    /// Current position.
+    pub x: Vec3,
+    /// Current orientation.
+    pub q: Quat,
+}
+
+impl Placement {
+    /// Where the point that sat at `p0` initially is now: the operations of [`Body::map_point`].
+    pub fn map_point(&self, p0: Vec3) -> Vec3 {
+        let r0 = quat_matrix(self.q_init);
+        let rb = mat_t_vec(&r0, vec3::sub(p0, self.x_init));
+        let r = quat_matrix(self.q);
+        vec3::add(self.x, mat_vec(&r, rb))
+    }
+}
+
 /// A rigid body with its equations of motion.
 pub struct Body {
     /// Description.
@@ -329,6 +352,16 @@ impl Body {
         let rb = mat_t_vec(&r0, vec3::sub(p0, self.x_init));
         let r = quat_matrix(self.state.q);
         vec3::add(self.state.x, mat_vec(&r, rb))
+    }
+
+    /// The rigid map of the current state as a value (F-1065, ADR 1232): [`Placement::map_point`] is [`Body::map_point`].
+    pub fn placement(&self) -> Placement {
+        Placement {
+            x_init: self.x_init,
+            q_init: self.q_init,
+            x: self.state.x,
+            q: self.state.q,
+        }
     }
 
     /// Angular momentum about the centre of mass in the world frame.
