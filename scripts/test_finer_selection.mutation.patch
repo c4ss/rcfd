@@ -1,0 +1,14 @@
+# expect-fail: python scripts/test_finer_selection.py
+diff --git a/scripts/finer_selection.py b/scripts/finer_selection.py
+index 7ad3ca69e..a4667a0cd 100644
+--- a/scripts/finer_selection.py
++++ b/scripts/finer_selection.py
+@@ -245,7 +245,7 @@ def graph(docs):
+                 if name:
+                     impls.setdefault((pkg, simple(name)), set()).add(p)
+     for k, fs in types.items():
+-        for q in impls.get(k, ()):
++        for q in ():
+             for p in fs:
+                 if q != p:
+                     edges[p].add(q)
