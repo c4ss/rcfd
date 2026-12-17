@@ -356,7 +356,9 @@ fn a30_thirty_degree_wedge_meets_the_w_limit() {
 #[ignore = "known miss (ADR 1195 addendum 1): non-finite from step 17, largest Courant 1.629e62, against finite at every step and <= 1"]
 fn e2_pressure_driven_ends_meet_the_w_limit_known_miss() {
     let off = run(
-        vof(&wedge(2.0), Ends::Pressure, Sides::Sym, |s| s.oblique_symmetry_flux = false),
+        vof(&wedge(2.0), Ends::Pressure, Sides::Sym, |s| {
+            s.oblique_symmetry_flux = false
+        }),
         DT,
         N_STEPS,
         false,
@@ -470,7 +472,8 @@ fn varden_run(g: &Arc<FvGeometry>, dt: f64, n: usize) -> (VarDensitySolver, Opti
         s.advance(dt).unwrap();
         let c = varden_courant(&s, dt);
         co = if c.is_finite() { co.max(c) } else { f64::INFINITY };
-        let fin = s.u.values.iter().all(|v| v.iter().all(|x| x.is_finite())) && s.p.values.iter().all(|x| x.is_finite());
+        let fin =
+            s.u.values.iter().all(|v| v.iter().all(|x| x.is_finite())) && s.p.values.iter().all(|x| x.is_finite());
         if bad.is_none() && !fin {
             bad = Some(k);
         }
@@ -505,6 +508,8 @@ fn b10_single_phase_control_ten_degrees_known_miss() {
 #[test]
 fn nc_b_single_phase_control_large_step_fails() {
     let (_, bad, co) = varden_run(&wedge(2.0), 1.0, 2);
-    println!("NC-B (W2, dt 1 s, 2 steps): first non-finite step {bad:?}; largest Courant number {co:.4e} (must exceed 1)");
+    println!(
+        "NC-B (W2, dt 1 s, 2 steps): first non-finite step {bad:?}; largest Courant number {co:.4e} (must exceed 1)"
+    );
     assert!(co > 1.0, "NC-B {co}");
 }
