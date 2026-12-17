@@ -264,7 +264,8 @@ fn c_cyclic_sides_single_phase_reported() {
         .unwrap();
     let g = geom(m);
     let mut u = VectorField::from_fn("U", &g, |c| [prof(r_axis(c)), 0.0, 0.0]);
-    u.set_bc(&g, "xmin", Box::new(FixedValue(exact_on(&g, "xmin")))).unwrap();
+    u.set_bc(&g, "xmin", Box::new(FixedValue(exact_on(&g, "xmin"))))
+        .unwrap();
     u.set_bc(&g, "ymax", Box::new(FixedValue::vector([0.0; 3]))).unwrap();
     u.set_bc(&g, "ymin", Box::new(Symmetry)).unwrap();
     let mut p = ScalarField::uniform("p", &g, 0.0);
@@ -273,8 +274,13 @@ fn c_cyclic_sides_single_phase_reported() {
     let (mut bad, mut co, mut tripped): (Option<usize>, f64, Option<usize>) = (None, 0.0, None);
     for k in 1..=N_STEPS {
         let i = s.step(DT);
-        co = if i.courant.is_finite() { co.max(i.courant) } else { f64::INFINITY };
-        let fin = s.u.values.iter().all(|v| v.iter().all(|x| x.is_finite())) && s.p.values.iter().all(|x| x.is_finite());
+        co = if i.courant.is_finite() {
+            co.max(i.courant)
+        } else {
+            f64::INFINITY
+        };
+        let fin =
+            s.u.values.iter().all(|v| v.iter().all(|x| x.is_finite())) && s.p.values.iter().all(|x| x.is_finite());
         if bad.is_none() && !fin {
             bad = Some(k);
         }

@@ -1836,7 +1836,10 @@ impl VofSolver {
             // ADR 1196: rAU_k = V/a_kk; face coefficients sum_k n_k^2 interp(.) over the active components
             let r_au_k: Option<Vec<Vec<f64>>> = s.per_component_rau.then(|| {
                 mats.iter()
-                    .map(|m| m.as_ref().map_or(Vec::new(), |m| (0..n).map(|c| vol[c] / m.a.diag[c]).collect()))
+                    .map(|m| {
+                        m.as_ref()
+                            .map_or(Vec::new(), |m| (0..n).map(|c| vol[c] / m.a.diag[c]).collect())
+                    })
                     .collect()
             });
             if let Some(rk) = &r_au_k {
