@@ -20,9 +20,9 @@
     "mcp_tool": 82,
     "cli_command": 55,
     "cli_option": 224,
-    "case_key": 967,
+    "case_key": 969,
     "monitor_format_key": 6,
-    "total": 1403
+    "total": 1405
   },
   "capabilities": [
     {"id":"service:cosim.advance","kind":"service_method","source":"service.info"},
@@ -866,6 +866,7 @@
     {"id":"case:mixing_plane.r_min","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:mixing_plane.relax","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:mixing_plane.tolerance","kind":"case_key","source":"settings.schema","type":"number"},
+    {"id":"case:mixing_plane.transient_coupled","kind":"case_key","source":"settings.schema","type":"boolean"},
     {"id":"case:mixing_plane.upstream_patch","kind":"case_key","source":"settings.schema","type":"string"},
     {"id":"case:multiphase.alpha_courant","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:multiphase.cavitation.bubble_number_density","kind":"case_key","source":"settings.schema","type":"number"},
@@ -1283,6 +1284,7 @@
     {"id":"case:sources.*.rotation_origin","kind":"case_key","source":"settings.schema","type":"array"},
     {"id":"case:sources.*.thrust","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:sources.*.torque","kind":"case_key","source":"settings.schema","type":"number"},
+    {"id":"case:sources.*.transient_coupled","kind":"case_key","source":"settings.schema","type":"boolean"},
     {"id":"case:sources.*.type","kind":"case_key","source":"settings.schema","type":"string","enum":["porous","rotating_frame","mrf","acceleration","actuator_disk","lorentz"]},
     {"id":"case:sources.*.zone","kind":"case_key","source":"settings.schema","type":"string","enum":["all","box","cell_zone","register"]},
     {"id":"case:species.*.boundaries.*.type","kind":"case_key","source":"settings.schema","type":"string","enum":["zero_gradient","fixed","gradient"]},
