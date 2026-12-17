@@ -246,3 +246,49 @@ merging" (no approvals until F-1197), "require status checks to pass" with the c
 "Pull request check" (and whichever of `ci.yml`'s job names the maintainer wants beside it), "require branches to be up
 to date" off (no merge queue, ADR 1144), and a decision whether the maintainer's own pushes may bypass it. F-1196's
 right to push to main and F-1197's code-owner review are those items' settings.
+
+## Addendum 2: H1, the hosted run (2026-12-17)
+
+Run 49915694901 of "Pull request check" on draft pull request #55 (head e0900c609, merge commit aac0d4b07 over main
+5e699d995; batch 4 was in the diff, as foreseen). Read from its job list, its logs and its four artifacts (copied to
+`h1/` in the scratch folder). Wall time 22:07 to 00:18 UTC, 2 h 11 min (estimate 60 to 120 min).
+
+| Part of H1 | Registered | Measured | Met |
+| --- | --- | --- | --- |
+| the run appears on the pull request | yes | yes, `pull_request` event | met |
+| `plan` | mode `all`, the reason naming a file under `.github/` | mode `all`, 19 s; the summary reads "ALL from select_tests.py over 5e699d995..aac0d4b07": `resolve_selection` carries no reason, so no file is named (the diff holds `.github/workflows/gate.yml` and `pr-check.yml`) | partly: mode met, the named reason not shown |
+| `tests` | 4 shards on windows-latest | 4 shards, 1 744, 1 744, 1 743, 1 743 of 6 974 tests, 0 failed in each `test.log`, 1 399 binaries built per shard, 55 to 72 min of tests; the test-hooks step ran in shard 1 (0 failed) | the tests met; the jobs missed |
+| `mutations` | the selected patches, `test_pr_check.mutation.patch` among them, each caught | 80 of 80 caught in 1 h 40 min, the Studio patch `packaged-solid-run-f1003` and `test_pr_check.mutation.patch` among them | met |
+| `required check` green exactly when the other three are | as stated | red, "tests: failure", because shards 2 to 4 ended in failure | met as logic |
+
+**H1: missed, by a fault of the check itself.** Shards 2, 3 and 4 failed in their `summary` step, not in their tests:
+`cat pr-out/test.log pr-out/test_hooks.log` exits 1 where `test_hooks.log` does not exist (it is written in shard 1
+only), and the runner's `bash -eo pipefail` makes that the step's result. Every run that builds tests would have been
+red: in mode `all` shards 2 to 4 always, in mode `list` whenever the test-hooks binary is not selected. A first real pull
+request would have seen a red required check that its author cannot fix. No test failed: none of the known reds of older
+bases (write_new_f998 n3, sa_beam_opt_ins_default_f672_bits b_m, feature_registry_f1112/f1113 z3c, rcfd_workspace
+u2_f1006) and none of the known flaky tests failed in this run.
+
+Correction, f0b87259b, before any further run: the `summary` block ends `>> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true`
+(as `gate.yml`'s), and a new script test, `test_summary_step_cannot_fail_the_job`, runs the step's text under `bash
+-eo pipefail` with no `test_hooks.log`: it failed on the old text (exit 1, the negative control) and passes on the new.
+`scripts/test_pr_check.py`: 11 tests OK; the committed mutation still caught (1 failure of 11). H1 is not re-run here:
+it was registered once, and a corrected run belongs to the next registration with PR-A to PR-D (rule 2). Pull request
+#55 was closed without merging, before this commit was pushed, so no further run started.
+
+With the correction, the base of this run is green on Windows for all 6 974 tests, so a first pull request would see red
+only for its own failures, or for a flaky test: `gate_test.py` does not run a failed test again, as `push_main.py` does
+(question 4).
+
+Size (actual): partial; 1; 0; 4; 200000.
+
+Decision: **partial**, by the registered rule: the local rows met except Q1's brief-file lint, H1 missed by a fault
+since corrected, PR-A to PR-D not run.
+
+## Open questions for the maintainer (addendum 2)
+
+4. A flaky test makes the required check red with nothing for the author to fix. Options: (a) run each failed test
+   once more in the check and report it as flaky when it passes, as `push_main.py` does (RETRIES); (b) leave it to a
+   re-run of the job by hand. Recommended: (a), in the next registration.
+5. The plan's summary names no reason for a selection of everything. Options: (a) pass `--explain`'s first reason
+   through; (b) leave it. Recommended: (a), small.
