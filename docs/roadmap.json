@@ -11349,9 +11349,9 @@
       "F-303",
       "F-711"
     ],
-    "status": "todo",
+    "status": "done",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. The rotor zone of a sliding join turns by the angle of a solved rotation whose load is the torque of the fluid on the zone's wall patches plus its connectors, with the fluid load of the start of the step (explicit), the rotor walls taking the current speed; laminar piso or pimple as F-303. Checks, on the annulus pair with symmetry ends (ADR 0941 D10): a free rotor's speed decays as exp(-c t/I), c = 4 pi mu L R1^2 R2^2/(R2^2 - R1^2); a constant torque Q0 reaches Q0/c; a table torque a - b Omega reaches a/(b + c); each within a limit the registration derives from the quasi-steady error and the mesh error before the run, at an inertia ratio inside the explicit stability bound; a rotor with an inertia a registered factor above the fluid's keeps its initial speed and its run equals the prescribed run within a registered limit; interface mass and GCL within F-250's limits at every step; the sector pair passes the same checks or is refused naming its limit, as the registration fixes; cases without a solved motion keep their bits.",
-    "note": "Lead (2026-11-30): scoped by ADR 0941 (key solved-rotation-on-sliding-explicit) at the maintainer's request of 2026-11-30 (solved region motion, connectors and general set-up diagnostics through the MCP server); priority line 1."
+    "note": "Lead (2026-11-30): scoped by ADR 0941 (key solved-rotation-on-sliding-explicit) at the maintainer's request of 2026-11-30 (solved region motion, connectors and general set-up diagnostics through the MCP server); priority line 1. ADR 1233, 2026-12-17, done: rcfd_fv::motion_mesh::SolvedRotation is a rotation of F-1062's DofSystem as a motion source of the sliding join (the fluid torque of the start of the step times the number of sectors, the connectors, the rotor walls at the speed of the end of the step; SlidingJoin::set_wall_speed for a start at speed); on the annulus and the sector pair with symmetry ends and component_diagonal = corrected a free rotor follows exp(-c t/I) within 1.27e-2 and 1.34e-2 (limit 2.15e-2; 4.7e-3 and 5.3e-3 against the mesh's own torque coefficient, which is 1.6 % below c), a constant torque reaches Q0/c within 1.55e-2 and 1.58e-2 and a table torque a/(b + c) within 7.6e-3 and 7.7e-3, a rotor of 1e6 times the fluid's inertia keeps its speed to 1.75e-7 and its run equals the prescribed run to 1.7e-7, interface mass 4e-14 and GCL 2e-14 at every step; cases without a solved motion keep their bits."
   },
   {
     "id": "F-1067",
@@ -12881,5 +12881,28 @@
     ],
     "status": "todo",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. The case tree and the library accept a turbulence model with the mixture model, with a turbulent-dispersion slip term from a published source read and located; the ADR 1191 water case at 1.6 cm/s (Mandalahalli et al. 2023, DOI 10.4121/15087255.v1) gives a riser profile RMS at 250, 340 and 600 mm within the band of a measured case that the maintainer sets (ADR 1191 Q2), with the defaults bit-identical."
+  },
+  {
+    "id": "F-1223",
+    "title": "Set-up diagnostic: symmetry planes with solver.component_diagonal = averaged in a transient case",
+    "phase": 8,
+    "deps": [
+      "F-1066",
+      "F-1081"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. validate_case gives a coded warning when a transient piso or pimple case has patches with velocity = symmetry and solver.component_diagonal = averaged, naming the key and the patches, with the fix (corrected). Checks: the annulus pair of ADR 1233 with averaged shows the torque excess of ADR 1233's probe 2 (2.69 c at lz = 0.1, nu = 1, dt = 0.01) and the warning; with corrected the torque is within ADR 1233's T0 limit of c and there is no warning; a case without symmetry patches has no warning; no default changes and every case keeps its bits."
+  },
+  {
+    "id": "F-1224",
+    "title": "A turning wall on the shaft of a solved rotation: its rate follows the motion and its torque loads it, or the combination is refused",
+    "phase": 9,
+    "deps": [
+      "F-1066",
+      "F-1069",
+      "F-1199"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A turning wall of [mesh.sliding.pressure] that a case assigns to a solved motion takes the motion's speed of the end of each step for its velocity and its pressure gradient, and its fluid torque is added to the motion's load; a turning wall not assigned keeps its constant wall_rotation_rate. Until that is built, a case that names a solved motion on a join with turning walls is refused at load naming the key. Checks: the refusal; on the annulus pair of ADR 1233 with the outer wall a turning wall assigned to the rotor, the rotor's steady speed under a constant torque against the closed form of two cylinders turning together within a registered limit; a case with turning walls and no solved motion keeps its bits."
   }
 ]
