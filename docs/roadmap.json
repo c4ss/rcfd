@@ -12440,8 +12440,10 @@
     "deps": [
       "F-1006"
     ],
-    "status": "todo",
-    "acceptance": "Every limit not stated here is registered in the ADR before the run. With the maintainer's allowance to edit pinned text and an existing spec's comments: the sentence of the show_view section of docs/mcp-tools.md that says export_view refuses the picture kinds, and the comments of quiet-f995.spec.ts that say so, state that the exported page draws them (ADR 1070), with show_view_section_f1007.rs's pinned text and its other sections byte for byte unchanged as the maintainer allows, and docs_site passing."
+    "status": "partial",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. With the maintainer's allowance to edit pinned text and an existing spec's comments: the sentence of the show_view section of docs/mcp-tools.md that says export_view refuses the picture kinds, and the comments of quiet-f995.spec.ts that say so, state that the exported page draws them (ADR 1070), with show_view_section_f1007.rs's pinned text and its other sections byte for byte unchanged as the maintainer allows, and docs_site passing.",
+    "gap": "Missing: R10 met in its registered run. docs_site failed there on two links of ADR 1147's own text, and passed (2 of 2) in a second run after the maintainer allowed the edit that put them in code spans. No text, test or check of the item is now missing.",
+    "note": "ADR 1147, 2026-12-16, partial: on the maintainer's allowance of 2026-12-16 the show_view section of docs/mcp-tools.md says the page export_view writes draws picture and mesh_picture (ADR 1070), the comments at lines 11, 43 and 381 of quiet-f995.spec.ts say so (comments only), show_view_section_f1007.rs changed only in the allowed pinned lines and both mutations are caught; docs_site missed in the registered run on two links of ADR 1147's own text and passed after the edit the maintainer allowed (question 1)."
   },
   {
     "id": "F-1162",
