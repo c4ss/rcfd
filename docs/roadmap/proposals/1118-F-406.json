@@ -1,0 +1,17 @@
+{
+  "form": 1,
+  "adr": "1118",
+  "item": "F-406",
+  "base": "ed79c1f70e05d69b192ec6e3ed79a00903efbb80",
+  "status": "partial",
+  "note": "ADR 1118, 2026-12-16, partial: the blade of F-387 from a solid case file with [rotating] gives its Campbell table from rest to 4000 rpm (bits of F-387 at rest, slopes within 5.4e-5 of the Rayleigh quotients and inside -1 and the flap bounds, crossings of orders 4 to 7 listed and within 1.2e-6 of direct solves, M2 against M1 1.2 percent at 4000 rpm), the bladed hub of 7 tied blades equals the full rotor within 4.5e-10 and the resonance at the order-4 crossing equals the modal estimate within 1.6e-6; at one tenth of the frequency the response is 1.02 percent above static (limit 1 percent, a predicted physical miss) and the control NC2 missed (harmonic split 3.0e-6, limit 1e-5).",
+  "gap": "Missing: the response at one tenth of the frequency within 1 percent of the static value (measured 1.02 percent; mode 1 alone is amplified by 1/(1 - 0.01), so the clause cannot hold with margin as written: ADR 1118 question 1). Not covered: Coriolis, a measured blade, a conformingly meshed hub.",
+  "follow_ups": [
+    {
+      "key": "fan-rotor-low-frequency-response",
+      "title": "Fan rotor demonstration: the response below resonance against the modal amplification",
+      "deps": ["F-406"],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. On the blade and crossing of ADR 1118 (track 0, engine order 4, zeta = 0.01), the tip amplitude at one tenth of the frequency divided by the static tip amplitude equals the modal amplification sum_r s_r / (1 - 0.01 lambda_1 / lambda_r) + s_res (s_r the modes' shares of the static tip vector, s_res that of the static correction) within 1e-3, and at one twentieth of the frequency the amplitude is within 0.5 percent of the static value."
+    }
+  ]
+}

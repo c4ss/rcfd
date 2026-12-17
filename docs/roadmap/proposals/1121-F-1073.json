@@ -1,0 +1,17 @@
+{
+  "form": 1,
+  "adr": "1121",
+  "item": "F-1073",
+  "base": "ed79c1f70e05d69b192ec6e3ed79a00903efbb80",
+  "status": "partial",
+  "note": "ADR 1121, 2026-12-16, partial: [transient.speed_history] (times, speeds, axis, origin, coriolis, spin_softening; read outside the schema as rotating.campbell) applies the centrifugal load by omega(t)^2, the Euler load -rho alpha a x (x - p) by alpha(t) (the d'Alembert sign, registration 2, departing from ADR 0941 D6) and opt-in the Coriolis matrix and spin softening (Integrator::with_rotation); rod slab forces within 3.3e-8 of the closed form at 100 to 300 rad/s, root moment +4585.7 N m within 1.1e-12, the tip lags the hub under spin-up, constant speed settles to the static result 3.2e-13, load equals the static pattern 3.8e-16, whirl circles 2.5e-14; non-increasing time refused with the key; default case files keep their digests; 5 of 5 mutations caught (with the sign flip); gate runs 49818129258 and 49866435957 met.",
+  "gap": "Missing: the schema entry of [transient.speed_history] (an additive edit with three digests to re-record, needs the maintainer's approval; the key is read outside the schema until then). Not covered: the centrifugal pre-stress K_sigma and the Euler stiffness term rho alpha a x u; Beam2; the file form for F-1074.",
+  "follow_ups": [
+    {
+      "key": "solid-transient-speed-history-prestress",
+      "title": "Solid transient speed history: the centrifugal pre-stress and the Euler stiffness term",
+      "deps": ["F-1073"],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. With an opt-in key of [transient.speed_history] the transient adds the pre-stress K_sigma of F-396 scaled by omega(t)^2 and the skew term rho alpha(t) a x u; at a constant speed the run settles to the static result of F-396's K_eff within a registered limit; a case without the key keeps its bytes."
+    }
+  ]
+}

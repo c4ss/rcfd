@@ -28,6 +28,7 @@ pub mod partition;
 pub mod polydual;
 pub mod predicates;
 pub mod quality;
+pub mod radial_impeller;
 pub mod remesh;
 pub mod sliding;
 pub mod sliding_periodic;

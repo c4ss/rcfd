@@ -29,6 +29,7 @@ pub mod init;
 pub mod inputs;
 pub mod linsolver;
 pub mod lumped;
+pub mod mesh_interfaces;
 pub mod mesh_preview;
 pub mod mesh_transform;
 pub mod mixing_run;

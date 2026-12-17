@@ -1,0 +1,13 @@
+# expect-fail: cd apps/studio-web && npm run build && npm run package:dir && node -e "const p=require('path'),x=require('child_process').execSync;const d=p.resolve(process.env.CARGO_TARGET_DIR||'../../target','release');for(const [k,b] of [['RCFD_BIN','rcfd'],['RCFD_MCP_BIN','rcfd-mcp'],['RCFD_RUNNER_BIN','rcfd-runner']])process.env[k]=p.join(d,b+(process.platform==='win32'?'.exe':''));x('npx playwright test tests/e2e/packaged-solid-run-f1003.spec.ts --project=electron',{stdio:'inherit'})"
+diff --git a/apps/studio-web/tests/e2e/packaged-solid-run-f1003.spec.ts b/apps/studio-web/tests/e2e/packaged-solid-run-f1003.spec.ts
+index 8d39248fa..71b15bb9d 100644
+--- a/apps/studio-web/tests/e2e/packaged-solid-run-f1003.spec.ts
++++ b/apps/studio-web/tests/e2e/packaged-solid-run-f1003.spec.ts
+@@ -137,7 +137,6 @@ test.beforeAll(async () => {
+   for (const k of ENGINE_VARS) {
+     const v = process.env[k];
+     if (v !== undefined) savedEngineVars[k] = v;
+-    delete process.env[k];
+   }
+   dir = await scratch('packaged-solid-f1003');
+   project = await copyExample('quick-start', dir);

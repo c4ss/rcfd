@@ -1164,6 +1164,13 @@ impl SolidModel {
     pub fn loads(&self) -> &[Load] {
         &self.loads
     }
+    /// The same model with no loads (ADR 1121 D3: a load pattern of its own on the model's mesh and materials).
+    pub fn without_loads(&self) -> SolidModel {
+        SolidModel {
+            loads: Vec::new(),
+            ..self.clone()
+        }
+    }
     /// The elastic supports, in the order added.
     pub fn supports(&self) -> &[ElasticSupport] {
         &self.supports

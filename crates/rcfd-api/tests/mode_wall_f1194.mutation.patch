@@ -1,0 +1,17 @@
+# expect-fail: cargo test -p rcfd-api --release --test mode_wall_f1194 q1_values_at_the_nearest_point_of_the_curved_face
+diff --git a/crates/rcfd-api/src/mode_wall.rs b/crates/rcfd-api/src/mode_wall.rs
+index c2a3a0a04..2ce1d2261 100644
+--- a/crates/rcfd-api/src/mode_wall.rs
++++ b/crates/rcfd-api/src/mode_wall.rs
+@@ -599,7 +599,10 @@ pub fn map_modes_quadratic(
+                 best = Some((d, e, w));
+             }
+         }
+-        let (distance, e, w) = best.expect("at least one face");
++        let (distance, e, mut w) = best.expect("at least one face");
++        if w.len() == 6 {
++            w.swap(3, 4);
++        }
+         report.distances.push(distance);
+         let outside = distance > settings.max_distance;
+         if outside {

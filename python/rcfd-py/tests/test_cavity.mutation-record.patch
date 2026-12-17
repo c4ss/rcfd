@@ -1,0 +1,14 @@
+# expect-fail: python -m pip install --no-build-isolation --force-reinstall --no-deps ./python/rcfd-py && python -I -m unittest discover -s python/rcfd-py/tests -p test_cavity.py
+diff --git a/python/rcfd-py/src/lib.rs b/python/rcfd-py/src/lib.rs
+index 0744ab5bf..87309dbfb 100644
+--- a/python/rcfd-py/src/lib.rs
++++ b/python/rcfd-py/src/lib.rs
+@@ -96,7 +96,7 @@ impl Simulation {
+         if name == "U" {
+             return vectors(py, &self.0.velocity().values);
+         }
+-        Ok(PyArray1::from_vec(py, self.0.field(name).map_err(err)?).into_any())
++        Ok(PyArray1::from_vec(py, self.0.field(if name == "ux" { "uy" } else { name }).map_err(err)?).into_any())
+     }
+ 
+     /// Cell centres as an (n, 3) float64 array.

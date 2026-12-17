@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fv --target-dir target/mutation --test overset_f369 a1_fringe_pressure_removed
+diff --git a/crates/rcfd-fv/src/overset.rs b/crates/rcfd-fv/src/overset.rs
+index 4bc407511..ce23b9c23 100644
+--- a/crates/rcfd-fv/src/overset.rs
++++ b/crates/rcfd-fv/src/overset.rs
+@@ -2067,7 +2067,7 @@ impl OversetSolver {
+             rows.stencils.clear();
+             rows
+         });
+-        let rows = fixed_rows.as_ref().unwrap_or(conn);
++        let rows = conn; let _ = &fixed_rows;
+         let b = match psys {
+             Some(_) => overset_rhs(&pm, rows, &scale, &current),
+             None => {

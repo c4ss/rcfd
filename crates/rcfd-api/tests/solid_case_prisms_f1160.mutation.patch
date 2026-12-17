@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-api --release --test solid_case_prisms_f1160 -- c1_key_reads_through_read_file_with_prisms
+diff --git a/crates/rcfd-api/src/solid_case.rs b/crates/rcfd-api/src/solid_case.rs
+index e270c7148..261a478eb 100644
+--- a/crates/rcfd-api/src/solid_case.rs
++++ b/crates/rcfd-api/src/solid_case.rs
+@@ -1332,7 +1332,7 @@ impl SolidCase {
+                 return Err(diag(t, "mesh.file", format!("'{file}': only Gmsh .msh files are read")));
+             }
+             // F-1160 (ADR 1153 D3): with `mesh.prisms = true` a .msh file is read through the opt-in wedge entry.
+-            let mesh = if is_msh && self.prisms() {
++            let mesh = if is_msh && false && self.prisms() {
+                 rcfd_io::gmsh_solid::read_file_with_prisms(&path, &rcfd_io::gmsh_solid::SolidImportOptions::default())
+                     .map_err(|e| diag(t, "mesh.file", format!("{}: {e}", path.display())))?
+                     .0
