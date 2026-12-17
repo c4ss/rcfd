@@ -10,6 +10,7 @@
 
 use crate::ale::{move_mesh, set_follow_conditions, set_rest_conditions};
 use crate::bc::{FixedValue, Profile};
+use crate::field::VectorField;
 use crate::fsi::WallPressure;
 use crate::geometry::FvGeometry;
 use crate::pimple::{PimpleSolver, StepInfo};
@@ -403,6 +404,22 @@ pub fn step_explicit(
     Ok(info)
 }
 
+/// The radial inlet `velocity r_hat(x_f)` on `patch` at the face centres of `g`, `r_hat` the unit vector of
+/// `(x_f, y_f, 0)` (F-1203, ADR 1155 D2: the inlet of ADR 1123's SW, about `+z` through the origin).
+pub fn set_radial_inlet(u: &mut VectorField, g: &FvGeometry, patch: &str, velocity: f64) -> Result<(), String> {
+    let cf = g.mesh.face_centres();
+    let faces = g
+        .mesh
+        .patch(patch)
+        .ok_or_else(|| format!("the radial inlet: the mesh has no patch '{patch}'"))?
+        .faces();
+    let values = faces
+        .map(|k| vec3::scale(vec3::unit([cf[k][0], cf[k][1], 0.0]), velocity))
+        .collect();
+    u.set_bc(g, patch, Box::new(FixedValue(Profile::PerFace(values))))
+        .map_err(|e| e.to_string())
+}
+
 /// The two pairs of the sliding join.
 pub enum SlidingPair {
     /// The full annulus (F-250, F-303).
@@ -448,6 +465,8 @@ pub struct SlidingJoin {
     walls_at_rest: bool,
     /// Stator walls at rest whose surface turns in itself: patch, origin, axis, rate (F-1199, ADR 1154 K).
     turning_walls: Vec<(String, Vec3, Vec3, f64)>,
+    /// The radial inlet of the annulus: patch, velocity (F-1203, ADR 1155 D2).
+    radial_inlet: Option<(String, f64)>,
     rho: f64,
     nu: f64,
     pending: Option<PendingMesh>,
@@ -468,6 +487,7 @@ impl SlidingJoin {
             walls,
             walls_at_rest,
             turning_walls: Vec::new(),
+            radial_inlet: None,
             rho,
             nu,
             pending: None,
@@ -479,6 +499,13 @@ impl SlidingJoin {
     /// `turning_surface_gradients` on the step's new geometry, after the rotor walls' conditions.
     pub fn with_turning_walls(mut self, turning_walls: Vec<(String, Vec3, Vec3, f64)>) -> SlidingJoin {
         self.turning_walls = turning_walls;
+        self
+    }
+
+    /// The join with the radial inlet of the annulus (F-1203, ADR 1155 D2): [`set_radial_inlet`] on the patch at the
+    /// step's new face centres, after the step data and before the rotor walls' conditions. `None`: the join unchanged.
+    pub fn with_radial_inlet(mut self, radial_inlet: Option<(String, f64)>) -> SlidingJoin {
+        self.radial_inlet = radial_inlet;
         self
     }
 
@@ -593,6 +620,10 @@ impl MeshTechnique for SlidingJoin {
                     ));
                 }
                 let st = sliding_step(&s.geom, cur, &new, &s.phi, &s.u.values, dt)?;
+                // ADR 1155 D2: the radial inlet at the turned face centres, as ADR 1123's SW sets it
+                if let Some((patch, v)) = &self.radial_inlet {
+                    set_radial_inlet(&mut s.u, &st.geom, patch, *v)?;
+                }
                 let gcl = st.gcl_residual;
                 let mut dpdn = if self.walls.is_empty() {
                     Vec::new()

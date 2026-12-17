@@ -18,7 +18,7 @@ use super::{diag, get_f, get_s, get_v, Engine, Simulation};
 use crate::case::{Case, Diagnostic};
 use rcfd_core::settings::Schema;
 use rcfd_core::units::Dimension;
-use rcfd_fv::motion_mesh::{step_explicit, Prescribed, SlidingJoin, SlidingPair};
+use rcfd_fv::motion_mesh::{set_radial_inlet, step_explicit, Prescribed, SlidingJoin, SlidingPair};
 use rcfd_fv::pimple::{PimpleSolver, StepInfo};
 use rcfd_fv::sliding_periodic::{periodic_sliding_step, planar_slider_wall_conditions};
 use rcfd_fv::FvGeometry;
@@ -91,6 +91,18 @@ pub fn schema() -> Schema {
                 ),
         )
         .field(
+            "radial_inlet",
+            Schema::object()
+                .optional()
+                .doc("Radial inlet on the rotor's inner wall (F-1203, ADR 1155), annulus_3d_cylindrical_interface only: the patch inner (r = r_in, velocity = \"fixed\", its value replaced) carries velocity r_hat at its face centres, set again at the turned face centres every step; inner is then no rotor wall. Absent = none")
+                .field(
+                    "velocity",
+                    Schema::float(0.0)
+                        .dim(Dimension::VELOCITY)
+                        .doc("Radial velocity [m/s] of the inlet at r = r_in (positive = away from the axis, into the domain)"),
+                ),
+        )
+        .field(
             "interface",
             Schema::string("")
                 .hash_omit_default()
@@ -115,6 +127,21 @@ pub fn schema() -> Schema {
                 )
                 .hash_omit_default(),
         )
+}
+
+/// Path of the radial inlet's table (F-1203, ADR 1155 D2).
+const RADIAL_INLET: &str = "mesh.sliding.radial_inlet";
+
+/// The patch of the radial inlet: the rotor's inner wall `r = r_in` of the full annulus (ADR 1155 D2).
+const INLET_PATCH: &str = "inner";
+
+/// The radial inlet's velocity when the case writes `[mesh.sliding.radial_inlet]` (an optional table, ADR 1155 D2).
+fn radial_inlet(case: &Case) -> Option<f64> {
+    case.tree
+        .get("mesh")
+        .ok()
+        .is_some_and(|m| m.get("sliding").and_then(|s| s.get("radial_inlet")).is_some())
+        .then(|| get_f(case, &format!("{RADIAL_INLET}.velocity")))
 }
 
 /// Path of the pressure table (F-1199, ADR 1154 K).
@@ -287,6 +314,21 @@ pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
             COINCIDENCES,
             format!("[mesh.sliding.coincidences] is for {SECTOR_GENERATOR} only: the full annulus of {GENERATOR} is coupled at node coincidences always (F-710, ADR 0638); remove the table"),
         ));
+    }
+    // ADR 1155 D2: the radial inlet on the full annulus of the generator only (a named pair is read as that generator
+    // above, but its patch names and its axis are its own: addendum 2)
+    if let Some(v) = radial_inlet(case) {
+        if generator != GENERATOR || named.is_some() {
+            out.push(at(
+                RADIAL_INLET,
+                format!("[mesh.sliding.radial_inlet] is for mesh.generator = \"{GENERATOR}\" only (the rotor's inner wall inner, ADR 1155); remove the table"),
+            ));
+        } else if !v.is_finite() {
+            out.push(at(
+                &format!("{RADIAL_INLET}.velocity"),
+                "the radial inlet velocity must be finite",
+            ));
+        }
     }
     if generator != GENERATOR && pressure_present(case) {
         out.push(at(
@@ -740,6 +782,7 @@ pub(crate) fn new_sliding(case: &Case) -> Result<Simulation, Vec<Diagnostic>> {
     // axial, the only uniform vector periodic under the pitch rotation)
     let mut walls = Vec::new();
     let mut errs = Vec::new();
+    let inlet = radial_inlet(case);
     for patch in mesh0.patches() {
         // ADR 1035 D4p: on the planar pair the empty front and back of the 2D channel are no walls
         if patch.kind == PatchKind::Cyclic
@@ -751,6 +794,16 @@ pub(crate) fn new_sliding(case: &Case) -> Result<Simulation, Vec<Diagnostic>> {
         let b = format!("boundaries.{}", patch.name);
         let kind = get_s(case, &format!("{b}.velocity"));
         let value = get_v(case, &format!("{b}.velocity_value"), [0.0; 3]);
+        // ADR 1155 D2: the radial inlet is no rotor wall
+        if inlet.is_some() && patch.name == INLET_PATCH {
+            if kind != "fixed" {
+                errs.push(at(
+                    &format!("{b}.velocity"),
+                    format!("velocity = \"{kind}\" on patch '{INLET_PATCH}' with [mesh.sliding.radial_inlet]: the radial inlet needs velocity = \"fixed\" (its value is replaced, ADR 1155)"),
+                ));
+            }
+            continue;
+        }
         match kind.as_str() {
             "fixed" if value == [0.0; 3] => walls.push(patch.name.clone()),
             "fixed" if sector && (value[0] != 0.0 || value[1] != 0.0) => errs.push(at(
@@ -778,6 +831,15 @@ pub(crate) fn new_sliding(case: &Case) -> Result<Simulation, Vec<Diagnostic>> {
         omega
     };
     let coupled = sector && super::get_b(case, &format!("{COINCIDENCES}.coupled"));
+    // ADR 1155 D3: the inlet on the start's velocity, and the start's flux rebuilt from it (as ADR 1123's SW starts)
+    if let Some(v) = inlet {
+        let s = sim.pimple_solver_mut().expect("a transient solver, checked above");
+        let g = s.geom.clone();
+        set_radial_inlet(&mut s.u, &g, INLET_PATCH, v).map_err(|e| diag(RADIAL_INLET, e))?;
+        let (u, p) = (s.u.values.clone(), s.p.values.clone());
+        s.reinitialise(u, p, None, 0.0)
+            .map_err(|e| diag(RADIAL_INLET, e.to_string()))?;
+    }
     // F-1065, ADR 1232: the constant speed about the pair's axis (a named pair's entry, else +z through the origin)
     let (origin, axis) = match &named {
         Some(n) => {
@@ -794,7 +856,10 @@ pub(crate) fn new_sliding(case: &Case) -> Result<Simulation, Vec<Diagnostic>> {
     let at_rest = get_s(case, "mesh.sliding.rotor_walls") == "rest";
     let (rho, nu) = (get_f(case, "physics.rho"), get_f(case, "physics.nu"));
     let turning = |pair| SlidingRun::Turning {
-        join: SlidingJoin::new(pair, walls.clone(), at_rest, rho, nu).with_turning_walls(turning_walls.clone()),
+        join: SlidingJoin::new(pair, walls.clone(), at_rest, rho, nu)
+            .with_turning_walls(turning_walls.clone())
+            // ADR 1155 D2: set again at the turned face centres in the join's step
+            .with_radial_inlet(inlet.map(|v| (INLET_PATCH.to_string(), v))),
         source: Prescribed::constant_speed(origin, axis, omega),
     };
     sim.sliding = Some(match pair {

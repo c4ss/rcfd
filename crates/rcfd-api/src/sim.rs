@@ -1073,6 +1073,8 @@ pub enum ReportKind {
     AreaMax,
     /// Net momentum flux through a patch along `direction` (ADR 0048).
     VectorFlux,
+    /// Largest swirl about the axis `direction` through `origin` over a cell zone (F-1203, ADR 1155).
+    SwirlMax,
 }
 
 /// A report definition read from the settings tree.
@@ -1110,6 +1112,8 @@ pub struct ReportDef {
     pub statistic: String,
     /// Passive scalar or species name (`scalar_flux`, `scalar_average`).
     pub scalar: String,
+    /// Cell zone of a `swirl_max` report, empty = every cell (F-1203, ADR 1155).
+    pub zone: String,
 }
 
 impl ReportDef {
@@ -1142,6 +1146,7 @@ impl ReportDef {
                     "area_min" => ReportKind::AreaMin,
                     "area_max" => ReportKind::AreaMax,
                     "vector_flux" => ReportKind::VectorFlux,
+                    "swirl_max" => ReportKind::SwirlMax,
                     _ => ReportKind::VolumeAverage,
                 };
                 ReportDef {
@@ -1160,6 +1165,7 @@ impl ReportDef {
                     expr_unit: String::new(),
                     statistic: get_s(case, &p("statistic")),
                     scalar: get_s(case, &p("scalar")),
+                    zone: get_s(case, &p("swirl.zone")),
                     name: n,
                 }
             })
@@ -1980,6 +1986,13 @@ impl Simulation {
                     path: format!("reports.{}.patch", r.name),
                     line: None,
                     message: format!("mesh has no patch '{}'", r.patch),
+                });
+            }
+            if r.kind == ReportKind::SwirlMax && !r.zone.is_empty() && geom.mesh.cell_zone(&r.zone).is_none() {
+                errs.push(Diagnostic {
+                    path: format!("reports.{}.swirl.zone", r.name),
+                    line: None,
+                    message: format!("mesh has no cell zone '{}'", r.zone),
                 });
             }
         }
@@ -5307,6 +5320,24 @@ impl Simulation {
                 scale * vec3::dot(m, d)
             }
             ReportKind::Probe => ig::Probe::new(g, r.point).sample(g, &self.field(&r.field)?, None),
+            ReportKind::SwirlMax => {
+                let cells: Vec<usize> = match r.zone.as_str() {
+                    "" => (0..g.n_cells()).collect(),
+                    z => g
+                        .mesh
+                        .cell_zone(z)
+                        .ok_or_else(|| Error::PathNotFound(format!("cell zone '{z}'")))?
+                        .ids
+                        .clone(),
+                };
+                rcfd_fv::sliding_check::swirl_max(
+                    g.mesh.cell_centres(),
+                    &self.velocity().values,
+                    &cells,
+                    r.origin,
+                    r.direction,
+                )
+            }
             ReportKind::Minimum => self.field(&r.field)?.into_iter().fold(f64::INFINITY, f64::min),
             ReportKind::Maximum => self.field(&r.field)?.into_iter().fold(f64::NEG_INFINITY, f64::max),
             ReportKind::YPlus => {

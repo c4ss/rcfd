@@ -480,6 +480,13 @@ patch; unknown patches are located errors at build time.
   Incompressible fluxes are scaled by `physics.rho`; the compressible flux is already a mass flux. Not available with the
   variable-density solver.
 
+Swirl report (F-1203, ADR 1155): `type = "swirl_max"` gives the largest `abs(u . e_theta)` over the cells of a cell zone,
+`e_theta` the azimuthal unit vector about the axis `direction` through `origin` (cells on the axis are passed over; unit
+m/s). The optional table `[reports.<n>.swirl]` names the zone with `zone` (such as `rotor` of `[mesh.sliding]`); without
+it, or with `zone = ""`, every cell counts. A zone the mesh lacks is a located error at build time. On a flow whose exact
+solution has no swirl about the rotor axis it is the check of ADR 1123 that sees the rotor mesh flux of a sliding
+interface.
+
 Surfaces (plane, sphere, cylinder, cone and general quadric cuts, iso-clip, offset, rotational / translated instances),
 rakes, point clouds and case difference fields are library objects (`rcfd_post::surfaces`, `rcfd_post::compare`) without
 case-tree keys.
@@ -577,6 +584,11 @@ faces, `velocity = "fixed"` with value 0 is a rotor wall (its stator faces stay 
 forces, expression boundary values, a dynamic mesh, a mesh rotation, adaptive step control or restart files; each is a
 located error. The monitors `sliding_angle`, `sliding_interface_flux`, `sliding_gcl` and `sliding_non_orthogonality` are
 written every step, and a step whose interface faces exceed 70 deg stops the run. Without the table the case is unchanged.
+The optional table `[mesh.sliding.radial_inlet]` (F-1203, ADR 1155; this generator only) makes the patch `inner`, the
+rotor's inner wall, a radial inlet: `velocity` (m/s, default 0) along the unit vector `r_hat` of `(x, y, 0)` at each face
+centre, set again at the turned face centres every step and before the start. `boundaries.inner.velocity` must be
+`"fixed"` (its value is replaced), and `inner` is then no rotor wall. With an outlet on `outer` it is the radial
+through-flow of ADR 1123, whose `swirl_max` report over the zone `rotor` stays near zero.
 
 Sliding on a named interface pair (F-1031, ADR 1114): `mesh.sliding.interface` (a string, default empty) names the pair
 that slides. With `mesh.source = "file"` it names the one entry of `mesh.interfaces` (F-1030); its rotor block
