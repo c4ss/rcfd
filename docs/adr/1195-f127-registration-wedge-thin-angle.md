@@ -373,3 +373,9 @@ questions: the default of the option and the remedy.
 > Follow-up F-1219: "Diagnosis of the variable-density solver's divergence on the thin axisymmetric wedge pipe flow"; deps F-127; acceptance: every limit not stated here is registered in the ADR before the run; on ADR 1195's 2-degree and 10-degree wedges (nr 8, f = 0.01), the low-Mach constant-density pipe flow of ADR 1195's rows B2 and B10 (non-finite from step 6 at both angles) is diagnosed with a registered check per candidate, the averaged momentum diagonal among them, and either it stays finite with a Courant number <= 1 for 200 steps of 0.01 s through an opt-in with the defaults bit-identical, or its cause is located with its numbers.
 
 The same entries are in `docs/roadmap/proposals/1195-F-127.json`.
+
+## Sources read (2026-12-17)
+
+| citation | status | where | finding |
+|---|---|---|---|
+| Patankar's per-component `d` coefficient (open question 2, option (a)), named as the textbook form of a per-component pressure-velocity coupling; nothing is taken from it, the option follows from the momentum equation of component `k`, `a_kk u_k = H_k - V d_k p`, so `u_k = H_k / a_kk - (V / a_kk) d_k p` and the face flux's pressure coefficient is `sum_k n_k^2 V / a_kk` | not a source | n.a. | n.a. |
