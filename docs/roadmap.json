@@ -12534,9 +12534,9 @@
     "title": "The gate's build time per shard",
     "phase": 8,
     "deps": [],
-    "status": "todo",
+    "status": "done",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. One dispatched run with build timings states where a shard's build minutes go (dependencies, libraries, compiling and linking the test binaries). Then the median minutes of a shard not spent running tests, over the shards of a full dispatched gate, are at most a registered share of their median at the base, by the option the measurement favours (building once for all shards, a shard building only what it runs, a cache), with every test's name and outcome the same as in a full gate of the base, baseline_hashes unchanged and the scheduled gate's meaning unchanged. Renaming or merging test binaries is not part of this item.",
-    "note": "Lead (2026-12-16): entered from the scoping record ADR 1137 on the maintainer's word of that day (\"yes, scope both\")."
+    "note": "Lead (2026-12-16): entered from the scoping record ADR 1137 on the maintainer's word of that day (\"yes, scope both\"). ADR 1140, 2026-12-16, done: a build-only run (28.0 min: dependencies 3.4, libraries 19.8, test binaries 4.8 of which link 0.6) picked building once; the gate's `decide` now builds the test binaries once for a sharded Windows run and the shards download them (2.5 GB, about 2 min), so in a full dispatched gate a shard's median non-test minutes fell from 32.6 to 6.2, with the same 8 769 tests and outcomes as the base and baseline_hashes unchanged."
   },
   {
     "id": "F-1191",
@@ -12754,5 +12754,16 @@
     ],
     "status": "todo",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. With an opt-in key of [transient.speed_history] the transient adds the pre-stress K_sigma of F-396 scaled by omega(t)^2 and the skew term rho alpha(t) a x u; at a constant speed the run settles to the static result of F-396's K_eff within a registered limit; a case without the key keeps its bytes."
+  },
+  {
+    "id": "F-1212",
+    "title": "Gate shard split: per-machine scaling for shards that run downloaded test binaries (F-1190 build once)",
+    "phase": 8,
+    "deps": [
+      "F-1190",
+      "F-1201"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. Under build once (ADR 1140) a shard logs no `build finished` line, so --order-dir (ADR 1156) leaves the order run's times unscaled. A measure of each shard machine's speed that a shard on downloaded binaries records (for example a fixed timed workload, or the time of a set of tests every shard runs) is chosen and registered, gate_test.py --order-dir scales by it when every folder of the order run has it, and a test shows a split from such folders equal to the split of the true times on equal machines, as F-1201's test does for build times. F-1201's tests are not changed."
   }
 ]
