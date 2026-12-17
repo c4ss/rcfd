@@ -1005,6 +1005,11 @@ fn build_untransformed_mesh(case: &Case) -> std::result::Result<Mesh, Vec<Diagno
         "axial_fan_sector" => crate::fan_case::build(case),
         // F-259, ADR 0191 W3: the uniform six-patch box of `rcfd_mesh::gen::box_mesh`, the mesh of a layered piston
         // ADR 0257 D2: with `[mesh.box_3d] section = "rectangles"` or `"triangles"`, the mesh of the extruded layer stack
+        // F-305, ADR 1165 D2: with `[dynamic_mesh.remeshing]`, the tetrahedral mesh of the box
+        "box_3d" if crate::dynmesh::remeshing_written(case) => match crate::dynmesh::remesher(case)? {
+            Some(r) => r.mesh().map_err(me),
+            None => Err(diag("dynamic_mesh.remeshing", "no remesher")),
+        },
         "box_3d" => match crate::dynmesh::extruded_stack(case)? {
             Some(stack) => stack.mesh().map_err(me),
             None => gen::box_mesh(
