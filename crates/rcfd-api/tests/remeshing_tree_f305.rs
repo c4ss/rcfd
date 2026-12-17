@@ -1,6 +1,6 @@
 //! F-305 (ADR 1165; amendment 1: the records D1 and R, the tests D1b and R2): `dynamic_mesh.deformation = "remeshing"`
-//! with the optional table `[dynamic_mesh.remeshing]` runs the local remeshing of F-247 (ADR 0215) in a transient compressible case. Checks K, D1, E, R (R-eq, R-A1, R-B4, R-Q, R-B2s,
-//! R-B3) and the negative control N1 of ADR 1165; the CLI checks X1 and X2 are in
+//! with the optional table `[dynamic_mesh.remeshing]` runs the local remeshing of F-247 (ADR 0215) in a transient
+//! compressible case. Checks K, D1, E, R (R-eq, R-A1, R-B4, R-Q, R-B2s, R-B3) and the negative control N1 of ADR 1165; the CLI checks X1 and X2 are in
 //! `crates/rcfd-cli/tests/remeshing_tree_f305.rs`.
 //!
 //! "The library run" L-R is a loop written here with library calls only on the tree's schedule (the step of the current
@@ -307,15 +307,31 @@ fn e_located_errors() {
             edit(&base, "deformation = \"remeshing\"", "deformation = \"smoothing\""),
             "dynamic_mesh.remeshing",
         ),
-        ("E3", edit(&base, "enabled = true", "enabled = false"), "dynamic_mesh.remeshing"),
-        ("E4a", edit(&base, "h0 = 0.035", "h0 = 0.0"), "dynamic_mesh.remeshing.h0"),
-        ("E4b", edit(&base, "h0 = 0.035", "h0 = -0.01"), "dynamic_mesh.remeshing.h0"),
+        (
+            "E3",
+            edit(&base, "enabled = true", "enabled = false"),
+            "dynamic_mesh.remeshing",
+        ),
+        (
+            "E4a",
+            edit(&base, "h0 = 0.035", "h0 = 0.0"),
+            "dynamic_mesh.remeshing.h0",
+        ),
+        (
+            "E4b",
+            edit(&base, "h0 = 0.035", "h0 = -0.01"),
+            "dynamic_mesh.remeshing.h0",
+        ),
         (
             "E5",
             edit(&base, "algorithm = \"compressible\"", "algorithm = \"pimple\""),
             "dynamic_mesh.deformation",
         ),
-        ("E6", edit(&base, "generator = \"box_3d\"", "generator = \"box_2d\""), "mesh.generator"),
+        (
+            "E6",
+            edit(&base, "generator = \"box_3d\"", "generator = \"box_2d\""),
+            "mesh.generator",
+        ),
         (
             "E7",
             edit(&base, "moving_patches = [\"xmax\"]", "moving_patches = [\"xmin\"]"),
@@ -332,12 +348,20 @@ fn e_located_errors() {
         ),
         (
             "E9",
-            edit(&base, "lz = 0.1\n", "lz = 0.1\n\n[mesh.box_3d]\nsection = \"rectangles\"\n"),
+            edit(
+                &base,
+                "lz = 0.1\n",
+                "lz = 0.1\n\n[mesh.box_3d]\nsection = \"rectangles\"\n",
+            ),
             "mesh.box_3d.section",
         ),
         (
             "E10",
-            edit(&base, "lz = 0.1\n", "lz = 0.1\n\n[mesh.transform]\nrotate_z_deg = 5.0\n"),
+            edit(
+                &base,
+                "lz = 0.1\n",
+                "lz = 0.1\n\n[mesh.transform]\nrotate_z_deg = 5.0\n",
+            ),
             "mesh.transform.rotate_z_deg",
         ),
         (
@@ -446,7 +470,10 @@ fn d1b_without_the_table_the_case_is_unchanged() {
     );
     let c = parse(&plain);
     assert!(c.semantic_errors().is_empty(), "{:?}", c.semantic_errors());
-    assert!(c.tree.to_json().pointer("/dynamic_mesh/remeshing").is_none(), "D1b: json");
+    assert!(
+        c.tree.to_json().pointer("/dynamic_mesh/remeshing").is_none(),
+        "D1b: json"
+    );
     assert!(!c.to_toml().contains("remeshing"), "D1b: toml");
     let m = rcfd_api::sim::build_mesh(&c).unwrap();
     let b = box_mesh([20, 2, 2], [1.0, 0.1, 0.1], [Grading::Uniform; 3]).unwrap();

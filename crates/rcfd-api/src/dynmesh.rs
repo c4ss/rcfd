@@ -68,7 +68,10 @@ pub(crate) fn remesher(case: &Case) -> Result<Option<TetRemesher>, Vec<Diagnosti
     }
     let h0 = get_f(case, &format!("{REMESHING}.h0"));
     if !(h0.is_finite() && h0 > 0.0) {
-        return Err(vec![d(&format!("{REMESHING}.h0"), format!("h0 must be positive, got {h0}"))]);
+        return Err(vec![d(
+            &format!("{REMESHING}.h0"),
+            format!("h0 must be positive, got {h0}"),
+        )]);
     }
     let n = |k: &str| get_i(case, k).max(1) as usize;
     let hi = [get_f(case, "mesh.lx"), get_f(case, "mesh.ly"), get_f(case, "mesh.lz")];
@@ -77,8 +80,11 @@ pub(crate) fn remesher(case: &Case) -> Result<Option<TetRemesher>, Vec<Diagnosti
         quality_sweeps: 3,
         ..TetOptions::default()
     };
-    let tm = tetrahedralize(&box_surface([0.0; 3], hi, [n("mesh.nx"), n("mesh.ny"), n("mesh.nz")]), &opt)
-        .map_err(|e| vec![d(REMESHING, format!("the tetrahedral mesh of the box_3d box: {e}"))])?;
+    let tm = tetrahedralize(
+        &box_surface([0.0; 3], hi, [n("mesh.nx"), n("mesh.ny"), n("mesh.nz")]),
+        &opt,
+    )
+    .map_err(|e| vec![d(REMESHING, format!("the tetrahedral mesh of the box_3d box: {e}"))])?;
     TetRemesher::from_tet_mesh(&tm, box_planes([0.0; 3], hi), RemeshSettings::for_size(h0))
         .map(Some)
         .map_err(|e| vec![d(REMESHING, e.to_string())])
@@ -652,7 +658,10 @@ fn check_remeshing(case: &Case, compressible: bool, out: &mut Vec<Diagnostic>) {
         ));
     }
     if get_s(case, "mesh.source") == "file" {
-        out.push(d("mesh.source", "remeshing needs the generated mesh mesh.generator = \"box_3d\""));
+        out.push(d(
+            "mesh.source",
+            "remeshing needs the generated mesh mesh.generator = \"box_3d\"",
+        ));
     } else if get_s(case, "mesh.generator") != "box_3d" {
         out.push(d(
             "mesh.generator",
@@ -661,7 +670,10 @@ fn check_remeshing(case: &Case, compressible: bool, out: &mut Vec<Diagnostic>) {
     }
     let section = get_s(case, SECTION);
     if !section.is_empty() && section != "box" {
-        out.push(d(SECTION, "remeshing builds its own tetrahedral mesh of the box: remove the table [mesh.box_3d]"));
+        out.push(d(
+            SECTION,
+            "remeshing builds its own tetrahedral mesh of the box: remove the table [mesh.box_3d]",
+        ));
     }
     let moving = strings(case, "dynamic_mesh.moving_patches");
     if !moving.is_empty() && moving != ["xmax"] {
@@ -677,7 +689,10 @@ fn check_remeshing(case: &Case, compressible: bool, out: &mut Vec<Diagnostic>) {
     ] {
         let key = format!("dynamic_mesh.{k}");
         if !get_s(case, &key).trim().is_empty() {
-            out.push(d(&key, "remeshing moves the piston along x only (displacement_expression_x)"));
+            out.push(d(
+                &key,
+                "remeshing moves the piston along x only (displacement_expression_x)",
+            ));
         }
     }
     if !strings(case, "dynamic_mesh.fixed_patches").is_empty() {
