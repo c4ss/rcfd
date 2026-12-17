@@ -12579,8 +12579,10 @@
     "deps": [
       "F-1051"
     ],
-    "status": "todo",
-    "acceptance": "Every limit not stated here is registered in the ADR before the run. rcfd_api::mode_wall maps the faces of a Tet10, Wedge15 or Hex20 surface set by their quadratic shape functions at the nearest point of the curved face, as an opt-in, with rigid translation and rotation reproduced within 1e-12 and the generalised force conserved within 1e-12; on the twisted strip of ADR 1120 (Hex20) and on its Tet10 copy, the generalised force of a uniform pressure equals the FE consistent load within a registered limit that is below the piecewise-linear map's measured 7.0e-4; the default map keeps its bits."
+    "status": "partial",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. rcfd_api::mode_wall maps the faces of a Tet10, Wedge15 or Hex20 surface set by their quadratic shape functions at the nearest point of the curved face, as an opt-in, with rigid translation and rotation reproduced within 1e-12 and the generalised force conserved within 1e-12; on the twisted strip of ADR 1120 (Hex20) and on its Tet10 copy, the generalised force of a uniform pressure equals the FE consistent load within a registered limit that is below the piecewise-linear map's measured 7.0e-4; the default map keeps its bits.",
+    "gap": "Missing: Q4, Q5 and N3 met as first registered (the 10 x 200 wall left about 5.9e-4 of chordwise quadrature error; corrected by amendment 1 on a 40 x 400 wall, where they pass). The maintainer's answer to ADR 1151 Q1 (which wall b4 is read on).",
+    "note": "ADR 1151, 2026-12-16, partial: opt-in rcfd_api::mode_wall::map_modes_quadratic maps Tet10, Wedge15 and Hex20 surface sets face by face with their quadratic shape functions at the nearest point of the curved face (Gauss-Newton, offset correction of ADR 0263); rigid motions to 6.9e-16, generalised force conserved to 1.0e-16, the twisted strip's uniform pressure within 2.5e-5 of the FE consistent load for Hex20 and its Tet10 copy (limit 2e-4; default map 5.5e-4 on the same 40 x 400 wall), default map unchanged, 4 of 4 mutations caught, gate 49878880313 met; partial because the wall of Q4 and Q5 was corrected by amendment 1."
   },
   {
     "id": "F-1195",
