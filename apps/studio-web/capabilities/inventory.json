@@ -20,9 +20,9 @@
     "mcp_tool": 82,
     "cli_command": 55,
     "cli_option": 224,
-    "case_key": 967,
+    "case_key": 969,
     "monitor_format_key": 6,
-    "total": 1403
+    "total": 1405
   },
   "capabilities": [
     {"id":"service:cosim.advance","kind":"service_method","source":"service.info"},
@@ -633,7 +633,7 @@
     {"id":"case:decomposition.weights.outside","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:decomposition.write_field","kind":"case_key","source":"settings.schema","type":"boolean"},
     {"id":"case:dynamic_mesh.compressible.time_step","kind":"case_key","source":"settings.schema","type":"string","enum":["absolute","mesh_speed"]},
-    {"id":"case:dynamic_mesh.deformation","kind":"case_key","source":"settings.schema","type":"string","enum":["rigid","smoothing","layering"]},
+    {"id":"case:dynamic_mesh.deformation","kind":"case_key","source":"settings.schema","type":"string","enum":["rigid","smoothing","layering","remeshing"]},
     {"id":"case:dynamic_mesh.displacement_expression_x","kind":"case_key","source":"settings.schema","type":"string"},
     {"id":"case:dynamic_mesh.displacement_expression_y","kind":"case_key","source":"settings.schema","type":"string"},
     {"id":"case:dynamic_mesh.displacement_expression_z","kind":"case_key","source":"settings.schema","type":"string"},
@@ -643,6 +643,8 @@
     {"id":"case:dynamic_mesh.force_reports.wall_pressure","kind":"case_key","source":"settings.schema","type":"string","enum":["boundary_value","prescribed_gradient"]},
     {"id":"case:dynamic_mesh.motion","kind":"case_key","source":"settings.schema","type":"string","enum":["prescribed","six_dof"]},
     {"id":"case:dynamic_mesh.moving_patches","kind":"case_key","source":"settings.schema","type":"array"},
+    {"id":"case:dynamic_mesh.remeshing.generator","kind":"case_key","source":"settings.schema","type":"string","enum":["tetrahedral"]},
+    {"id":"case:dynamic_mesh.remeshing.h0","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:dynamic_mesh.rest_patches","kind":"case_key","source":"settings.schema","type":"array"},
     {"id":"case:dynamic_mesh.rotation_angle_expression","kind":"case_key","source":"settings.schema","type":"string"},
     {"id":"case:dynamic_mesh.rotation_axis","kind":"case_key","source":"settings.schema","type":"array"},
