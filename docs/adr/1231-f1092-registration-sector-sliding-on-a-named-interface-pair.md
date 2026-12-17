@@ -341,3 +341,25 @@ comparison, diagnosed; s2c met at 6e-16). The roadmap entries and the proposal o
 
 It changes no check, limit, case or rule. The item was issued by a message without a committed brief; the lead wrote
 `docs/adr/briefs/f1092-sector-sliding-named-interface.md` afterwards to record what was asked.
+
+## Amendment 2 (2026-12-17): context refresh of F-1031's committed mutation patch
+
+Asked by the lead after batch 6's push checks: `crates/rcfd-api/tests/sliding_named_interface_f1031.mutation.patch`
+(ADR 1114's MU1, expect-fail `s1_the_named_pair_slides_as_the_generator`) no longer applied, because this work turned
+`named_pair` into a wrapper over `named_blocks` and the patch's context moved. N1 of this registration checked this
+item's own patch, not the existing ones; that is the gap the refresh closes. It is an edit of an existing test artefact of
+another item, so it waits for the maintainer's approval and is merged only on his word.
+
+**The refresh**, on branch `f1092-f1031-mutation-patch-refresh` from the lead's 40d35e99b, committed alone at c2d9ab9f1
+and regenerated with `git diff`: the same first line `# expect-fail: ...`, the same one changed line (`axis,` to
+`[-axis[0], -axis[1], -axis[2]],` in the `SlidingInterface::cylindrical` call of `named_pair`). Only the index line, the
+hunk header (`@@ -463,7 +463,7 @@` to `@@ -496,7 +496,7 @@`) and the last context line (`.map_err(me)` to
+`.map_err(|e| diag(&format!("{}.{name}", crate::mesh_interfaces::TABLE), e.to_string()))`) differ.
+
+**Runs, once each, at 40d35e99b** (release, `CARGO_BUILD_JOBS=2`, the scratch target in place of `target/mutation`):
+`git apply --check` of the refreshed patch passes. With the patch applied the expect-fail command fails (exit 101: ux
+1.351e0, uy 1.572e0, uz 7.394e-1, p 1.002e-1, flux 1.946e0 against 1e-12, the same numbers as ADR 1114's MU1); without
+it the command passes (exit 0). `git apply --check` over all 325 tracked `*.mutation.patch` files with the refreshed one
+in place: two fail, `apps/studio-web/tests/e2e/canvas-f1150.spec.mutation.patch` and
+`crates/rcfd-fv/tests/overset_fingerprints_adr0748.mutation.patch`, both failing on main already and not this work's;
+no other fails. No check row, limit, mutation or decision of this ADR changes.
