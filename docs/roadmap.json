@@ -789,10 +789,9 @@
     "deps": [
       "F-082"
     ],
-    "status": "partial",
+    "status": "done",
     "acceptance": "pip-installable wheel; Python test reproduces cavity and reads fields as numpy arrays",
-    "gap": "Not met: there is no PyO3 extension, no pip-installable wheel, no numpy field access without a VTU round trip, and no cavity reproduction through an extension. A pure-Python package driving the CLI exists instead. PyO3 was blocked by the no-unsafe workspace rule and an uncached dependency.",
-    "note": "WAVE 20C (ADR 0034, partial, NOT the PyO3 route) delivered a pure-Python package; the acceptance text is NOT met. Package: python/rcfd (standard library, numpy optional) driving the rcfd command line: Case.load/from_text/from_dict. set/get/update with immediate validation by the Rust schema (SettingsError with the same located paths as the CLI). settings, check, run -> RunResult (exit code, state, reports, monitors, fields read from solution.vtu). study helper (List/Linspace/Logspace). schema(). Measured (checks registered first): 10-setting round trip and resolved settings equal to `rcfd run --set --print-settings`. Python run and CLI run byte-identical (monitors.csv, monitors.json, solution.vtu) with reports equal to the last CSV row. Study tables byte-identical to the CLI. No environment marker in any output. Clean import under `python -I`. Harness test runs the 11 Python tests (P2 also on a cavity-class case with flow) from cargo test (prints SKIPPED without Python). Not done, and the acceptance text is NOT met: an in-process PyO3 extension crate, a pip-installable wheel, numpy arrays without a VTU round trip, a cavity reproduction through the extension. PyO3 was not built: the workspace forbids unsafe code (PyO3 macros expand to it), pyo3 is not in the offline cargo cache and the only Python is a Microsoft Store 3.9 (docs/python.md). Also not done: access through the JSON-RPC service, typed classes per settings section."
+    "note": "WAVE 20C (ADR 0034, partial, NOT the PyO3 route) delivered a pure-Python package; the acceptance text is NOT met. Package: python/rcfd (standard library, numpy optional) driving the rcfd command line: Case.load/from_text/from_dict. set/get/update with immediate validation by the Rust schema (SettingsError with the same located paths as the CLI). settings, check, run -> RunResult (exit code, state, reports, monitors, fields read from solution.vtu). study helper (List/Linspace/Logspace). schema(). Measured (checks registered first): 10-setting round trip and resolved settings equal to `rcfd run --set --print-settings`. Python run and CLI run byte-identical (monitors.csv, monitors.json, solution.vtu) with reports equal to the last CSV row. Study tables byte-identical to the CLI. No environment marker in any output. Clean import under `python -I`. Harness test runs the 11 Python tests (P2 also on a cavity-class case with flow) from cargo test (prints SKIPPED without Python). Not done, and the acceptance text is NOT met: an in-process PyO3 extension crate, a pip-installable wheel, numpy arrays without a VTU round trip, a cavity reproduction through the extension. PyO3 was not built: the workspace forbids unsafe code (PyO3 macros expand to it), pyo3 is not in the offline cargo cache and the only Python is a Microsoft Store 3.9 (docs/python.md). Also not done: access through the JSON-RPC service, typed classes per settings section. ADR 1171, 2026-12-16, done: python/rcfd-py, a PyO3 0.30 extension of rcfd-api outside the root workspace (rule 5 v7), builds the abi3 wheel rcfd_py-0.1.0-cp39-abi3-win_amd64.whl that installs and imports in a fresh Python 3.14 environment; its test runs the Re = 100 cavity in-process with ux, uy, uz, p and U as float64 numpy arrays equal bit for bit to the CLI's solution.vtu, and u on the vertical centreline within 0.00316 of Ghia (1982) Table I (limit 0.02); cargo deny licenses, bans and sources pass, 3 of 3 mutations caught."
   },
   {
     "id": "F-084",
@@ -12796,5 +12795,25 @@
     ],
     "status": "todo",
     "acceptance": "On the planar B3 with the linear shear of ADR 0264 and the component translating only (the run RT of ADR 1164: E 3.06e-4, the planar component alone translating 6.8e-15), the part of the coupling that makes the error named by runs that each give one part its exact value (at least the fringe velocity, the interpolated HbyA and rAU of the fringe cells and the values of the cells that change kind), each share of E(RT) measured, and E printed per class of cell; limits registered in the ADR before the run, defaults bit-identical."
+  },
+  {
+    "id": "F-1215",
+    "title": "CI job that builds the rcfd_py wheel and runs its cavity test",
+    "phase": 7,
+    "deps": [
+      "F-083"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A job of .github/workflows builds the rcfd_py wheel with maturin on Windows and on Linux, installs it in a fresh environment of one Python version per platform, and runs python/rcfd-py/tests/test_cavity.py with a release rcfd; both rows of ADR 1171 (C1 bit for bit, C2 within 0.02 of Ghia 1982 Table I) pass on both platforms in one dispatched run, and the committed mutation patch of that test fails there."
+  },
+  {
+    "id": "F-1216",
+    "title": "rcfd_py: commands beyond run (check, the case's reports and monitors) and a typed mirror of the settings tree",
+    "phase": 7,
+    "deps": [
+      "F-083"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. rcfd_py gives check diagnostics equal to `rcfd check --json` for the case files of example-projects/quick-start/cases, the report values and monitors of a run equal bit for bit to the CLI's monitors.json of the same case, and attribute access to every settings section of the schema whose values equal Case.get of the same dotted path for those cases."
   }
 ]
