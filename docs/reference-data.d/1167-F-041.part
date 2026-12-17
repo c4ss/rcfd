@@ -1,0 +1,7 @@
+## ADR 1167 (F-041): the TMR SA flat-plate Cf on each grid of the nested family
+
+Read 2026-12-16 for ADR 1167, from a file fetched that day; nothing here is from memory.
+
+| Quantity | Source | Value and use |
+| --- | --- | --- |
+| SA (noft2) Cf at x = 0.970084071 of the zero-pressure-gradient flat plate, Re 5e6 per unit length, M 0.2, on the five nested TMR grids (208896, 52224, 13056, 3264, 816 cells); computed, not measured; both codes first-order upwind for the turbulence advection (`flatplate_sa.html`) | NASA Turbulence Modeling Resource, `FlatPlate/SA/cf_convergence.dat` (https://tmbwg.github.io/turbmodels/FlatPlate/SA/cf_convergence.dat, 653 bytes, sha256 `966a9f9c8036c3c6d8a1f2c4f1744b6a79f395f5986c8a2b37941803faf67695`, Last-Modified 2026-09-02) | CFL3D 2.70562153e-3, 2.70673749e-3, 2.71115173e-3, 2.72834697e-3, 2.79568508e-3; FUN3D 2.70540473e-3, 2.70448475e-3, 2.70215403e-3, 2.69497594e-3, 2.66737774e-3 (finest first). The CFL3D 545 x 385 value equals the `cf_cfl3d.dat` value 2.70565e-3 of ADR 0014 at x = 0.97 to five digits, so that value is the finest grid's. ADR 1167, rows "same grid" (`crates/rcfd-turb/tests/flat_plate_sa_f041_mesh_study.rs`) |
