@@ -370,3 +370,21 @@ the inventory; Q2 below); about 450000 bytes read.
   - (b) accept F-305 at the limit of F-247's own run (`T = 16`).
 
   Recommendation (a): the threshold is F-247's acceptance, and the wiring passes everything else.
+
+## Amendment 3 (2026-12-17): the Studio inventory, by the maintainer's standing approval
+
+The maintainer gave a standing yes on 2026-12-17, relayed by the lead, for additive Studio inventory rows and appended
+enumeration values. This settles Q1. After merging origin/main 1882df0c9, `npm run capabilities` was run with the
+engine built from the merged head (`RCFD_BIN` pinned to it). The regeneration is its own commit, and its diff is
+additive only:
+
+- `case:dynamic_mesh.deformation`: the `enum` gains `"remeshing"` at the end;
+- two rows are added: `case:dynamic_mesh.remeshing.generator` (string, enum `["tetrahedral"]`) and
+  `case:dynamic_mesh.remeshing.h0` (number);
+- the counts: `case_key` goes from 967 to 969 and `total` from 1403 to 1405. On main these were 967 and 1403, not the
+  961 and 1397 of addendum 2.
+
+The same command also rewrites `docs/studio-coverage.md`. Its diff touches only the counts: 967 to 969, 1403 to 1405,
+and `dynamic_mesh` 48 to 50.
+
+No other row changed, no limit or check of this ADR changed, and F-305 stays partial as decided in addendum 2.
