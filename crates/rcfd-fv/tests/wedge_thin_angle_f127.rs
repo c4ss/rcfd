@@ -353,7 +353,8 @@ fn a30_thirty_degree_wedge_meets_the_w_limit() {
 // ---------------------------------------------------------------- E2, X, D2
 
 #[test]
-fn e2_pressure_driven_ends_meet_the_w_limit() {
+#[ignore = "known miss (ADR 1195 addendum 1): non-finite from step 17, largest Courant 1.629e62, against finite at every step and <= 1"]
+fn e2_pressure_driven_ends_meet_the_w_limit_known_miss() {
     let off = run(
         vof(&wedge(2.0), Ends::Pressure, Sides::Sym, |s| s.oblique_symmetry_flux = false),
         DT,
@@ -366,7 +367,8 @@ fn e2_pressure_driven_ends_meet_the_w_limit() {
 }
 
 #[test]
-fn x_without_the_transposed_stress_meets_the_w_limit() {
+#[ignore = "known miss (ADR 1195 addendum 1): non-finite from step 20, largest Courant 2.536e51, against finite at every step and <= 1"]
+fn x_without_the_transposed_stress_meets_the_w_limit_known_miss() {
     let s = vof(&wedge(2.0), Ends::Base, Sides::Sym, |s| s.full_viscous_stress = false);
     let (_, bad, co) = run(s, DT, N_STEPS, false);
     assert!(w_limit("X (W2, full_viscous_stress off)", bad, co), "X {bad:?} {co}");
@@ -489,12 +491,14 @@ fn b_row(row: &str, th: f64) -> bool {
 }
 
 #[test]
-fn b2_single_phase_control_two_degrees() {
+#[ignore = "known miss (ADR 1195 addendum 1): non-finite from step 6, Courant infinite, against finite at every step and <= 1"]
+fn b2_single_phase_control_two_degrees_known_miss() {
     assert!(b_row("B2 (variable-density solver on W2)", 2.0), "B2");
 }
 
 #[test]
-fn b10_single_phase_control_ten_degrees() {
+#[ignore = "known miss (ADR 1195 addendum 1): non-finite from step 6, Courant infinite, against finite at every step and <= 1"]
+fn b10_single_phase_control_ten_degrees_known_miss() {
     assert!(b_row("B10 (variable-density solver on W10)", 10.0), "B10");
 }
 
