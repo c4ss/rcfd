@@ -280,3 +280,36 @@ its budget, and G cannot be met on its P1 row. A1, M1, E1, E2 and MU1 to MU5 as 
 > Gap: Met: the synthetic-inflow clause (ADR 1181). Missing: channel LES recovering the log law within 5 percent after a developing length (ADR 1183: case, adapter and check H1 are in place; H1, about 35 h at the measured rate, has not been run) and decaying isotropic turbulence following the Comte-Bellot and Corrsin decay (part P2, ADR 1182). Not delivered: the subgrid and hybrid variants the title lists, case-tree keys for the synthetic inflow.
 
 The same entries are `docs/roadmap/proposals/1183-F-207.json`.
+
+## Addendum 2: the registered run G (2026-12-17)
+
+Written after G was read; nothing above is changed. Written by Claude Opus 5.5 (`claude-opus-5-5`).
+
+G: gate run 49926008908 (`gate.yml`, windows-latest, shards 4) on 6089a6757 (`6089a6757d132e3691bf64d53d752bb255111bf5`),
+dispatched once on the branch `gate/f207-channel-les`, conclusion success; the branch was deleted from origin after the
+run was read. Every shard's `gate_test` line reads "0 failed"; the base run 49811001639 at 0c0f3f895 has no failed test
+either, so the failed set holds no test outside the base's. The tests of this work, from the logs (shard 1's `times.tsv`
+for the ignored ones):
+
+| Test | Line |
+|---|---|
+| A1 | `ok 6.8s f207_channel_les::a1_adapter_returns_generator_values_bit_for_bit` |
+| M1 | `ok 0.8s f207_channel_les::m1_short_run_conserves_mass` |
+| E1 | `ok 0.0s f207_channel_les::e1_log_law_evaluator_on_dns_points` |
+| E2 | `ok 0.0s f207_channel_les::e2_log_law_evaluator_rejects_a_shifted_profile` |
+| H1 | `h1_channel_les_recovers_log_law_after_developing_length ignored` |
+| P1 | `p1_timing_probe_full_mesh_known_miss ignored` (the known-miss record of addendum 1) |
+
+G is **missed on its P1 row only**: the registered rule needs P1 ok in the log, and P1 is an ignored known-miss record
+since its local miss. Every other condition of G is met. At 6089a6757: L1 (only the owned files; no line of P1's module
+removed), L2 (fmt, clippy, the proposal check, `git apply --check` of the patch, the links) passed; P gave two failures,
+both generated files that are only not current (`docs/adr/index.md`, `docs/reference-data.md`), left to the lead (rule 7).
+
+The probe P1, for the step-time diagnosis: the D2 case of 262 144 cells (128 x 64 x 32), the set-up of D2 to D4 (WALE,
+PISO with two correctors, BDF2, central convection, `InflowBc` inlet), 10 steps of dt 0.005, `RAYON_NUM_THREADS=4`, one
+test thread, release, `CARGO_BUILD_JOBS=2`, on the shared local machine under the load of some twenty agents; it timed the
+set-up (108.5 s, `case(FULL)`: mesh, geometry, solver, WALE model with its wall search, generator) and each whole step
+(`advance`: `next_bc`, `set_bc`, `m.update`, `nu_face`, `s.step`), mean of steps 2 to 10 42.349 s.
+
+Decision by the registered rule: **partial** for P3. H1 was not run (heavy; the lead holds it for a step-time diagnosis),
+P1 missed, and G is missed on the P1 row. F-207 stays **partial**.
