@@ -147,3 +147,135 @@ labels that the C1 sum does not include (they lie inside `p_solve`): `ps_asm` (t
 solve), `ps_amg` (`Amg::new`), `ps_cg` (the `cg` call). The harness prints their means per run beside the registered
 means. Nothing else of the plan, the runs, C1 or the decision rule changes. The scratch copy is rebuilt with these reads
 before R2; R2 to R5 then run once each, in order, as registered.
+
+## Addendum 1: results (2026-12-17)
+
+Written after R1 to R5; nothing above is changed. Written by Claude Opus 5.5 (`claude-opus-5-5`). Commits: 90dcca49d (the
+registration, alone), f728b5a58 (amendment 1, before R2), then this addendum with the reference-data part and the proposal.
+Scratch copy `S/src` (`git archive fa2007c33`, instrumented by `S/instrument.py` and, after amendment 1, `S/instrument2.py`;
+harness `S/src/crates/rcfd-turb/tests/p4_timing.rs`), built once before R1 and once after amendment 1 (`S/logs/build.log`,
+`S/logs/build2.log`), each run once by `S/run.sh`, logs `S/logs/r1.log` to `r5.log`. Each run's load was read just before
+and just after it (free commit memory, free physical memory, processor load in percent, which includes the run itself, and
+the number of `cargo`, `rustc` and test processes on the machine).
+
+### The runs: what was registered and what came out
+
+Means over steps 2 to the last; shares are of the mean `advance`.
+
+| Run | Registered | Load (before / after) | Mean step (`advance`) | Per cell-step | Pressure iterations per corrector | C1 |
+|---|---|---|---|---|---|---|
+| R1 | 32 768 cells, 4 threads, 10 steps | 37.2 GB, 71 % / 57 %; cargo 2, rustc 1, tests 4 | 0.3980 s | 12.15 us | 9, 9 (10 in steps 3, 7, 10) | 0.9976 |
+| R2 | 32 768 cells, 1 thread, 10 steps | 37.2 GB, 63 % / 66 %; cargo 2, rustc 1, tests 4 | 0.4005 s | 12.22 us | the same as R1 | 0.9974 |
+| R3 | 262 144 cells, 4 threads, 6 steps | 37.5 GB, 57 % / 36.9 GB, 80 %; cargo 1 to 3, tests 4 | **3.5862 s** | 13.68 us | 10, 10 in every step | **0.9992** |
+| R4 | as R1, `amg_pressure = true` | 37.3 GB, 71 % / 70 % | 0.3983 s | 12.16 us | the same as R1 | 0.9975 |
+| R5 | as R3, `amg_pressure = true`, 4 steps | 36.7 GB, 63 % / 37.1 GB, 80 % | 3.8512 s | 14.69 us | 10, 10 | 0.9992 |
+
+Set-up at full size (R3): geometry 4.16 s, fields and solver 0.01 s, `create_model` (the WALE model with `WallInfo::new`)
+19.30 s, generator below 1 ms; 23.47 s in all. The momentum solves took 2 or 3 BiCGStab iterations per component in every
+run. Neither iteration count grows over the steps: the pressure counts of the last step equal those of the second (R3, R5)
+or exceed them by one in one corrector (R1, R2, R4). R4 and R5 print the same `res_p`, Courant numbers and iteration counts
+as R1 and R3 step by step: `amg_pressure` does not change this case, as amendment 1 read from the code.
+
+**C1: met** (limit `>= 0.95`; R1 0.9976, R3 0.9992).
+
+### Where the time of a step goes (ranked, R3 at full size, R1 beside it)
+
+| Rank | Part | R3 mean | R3 share | R1 share |
+|---|---|---|---|---|
+| 1 | `p_solve`: the two pressure solves | 3.0010 s | 83.68 % | 83.17 % |
+| | of it: `Amg::new`, a new AMG hierarchy for each solve | 1.3553 s | 37.79 % | (R2: 45.89 %) |
+| | of it: the CG iterations (10 per solve, W-cycle preconditioner) | 1.2329 s | 34.38 % | (R2: 24.02 %) |
+| | of it: the initial residual with its own CSR from triplets | 0.1875 s | 5.23 % | (R2: 5.13 %) |
+| | of it: the solve's CSR from triplets | 0.1823 s | 5.08 % | (R2: 4.78 %) |
+| | of it: the divergence and the assembly | 0.0192 s | 0.54 % | (R2: 0.77 %) |
+| 2 | `mom_solve`: three BiCGStab-ILU(0) solves | 0.2497 s | 6.96 % | 6.28 % |
+| 3 | `mom_asm`: gradients, convection, Laplacian, links, BDF2 | 0.1994 s | 5.56 % | 6.42 % |
+| 4 | `corr_other`: H/A, fluxes, the velocity correction | 0.0518 s | 1.45 % | 1.40 % |
+| 5 | `update`: the WALE update with the wall shear | 0.0386 s | 1.08 % | 1.08 % |
+| 6 | `pre`, `post`, `between`, `nu_face`, `next_bc`, `set_bc` | 0.0427 s | 1.19 % | 1.42 % |
+
+(R1 was run before amendment 1, so its pressure split is not printed; R2 is the same mesh.) The pressure equation of this
+case is the same matrix in both correctors of a step (the same `gamma_j`, conditions and pin; only the right-hand side
+changes), and yet its CSR is formed three times and its AMG hierarchy twice per step (`pressure.rs` lines 438 to 441 and
+488 to 501). The hierarchy set-up, the Gauss-Seidel W-cycle and ILU(0) are sequential: four threads give 1.006 times one
+thread (R2 against R1).
+
+### The two factors of the brief
+
+- **2.4 (P3's 42.349 s against its limit 17.8 s).** The code does not account for it. The same case, built from the same
+  commit, takes 3.586 s per step in R3, 0.20 of the limit. P3's probe was 11.8 times R3, and its set-up (108.5 s) was 4.6
+  times R3's (23.5 s). The set-up is the same code in both. The inference, not a measurement: P3's probe ran under a much
+  heavier load than R3 (its load was not recorded). R3 itself ran on a busy machine (57 to 80 % processor load, other
+  cargo processes).
+- **About 9.5 (35.3 h against ADR 1180's 3.7 h; 42.35 s against 4.46 s).** At R3's rate H1 takes 23.5 s + 3000 x 3.586 s
+  = **3.0 h**, inside ADR 1180's 1.2 to 3.7 h. The cost per cell-step, 13.7 us of wall time on 4 threads, is 0.80 of the
+  basis' 17 us on one thread. The basis case (2D, 10 AMG-CG iterations per solve) is close in kind: this case also uses
+  AMG-CG with 10 iterations, because the periodic pair forces that branch. ADR 1180's assumed 1x to 3x speed-up of four
+  threads does not exist for this step (1.006). So the lower end, 1.2 h, is not reachable, and the upper end holds. The
+  factor of about 10 is the factor of P3's run conditions (11.8), not of the solver.
+
+**The loaded machine.** Absolute times differ by 11.8x between two runs of the same case on the same machine, so only the
+shares and the iteration counts are taken as solid. The shares of R1 and R3 agree within 1 point per part, and with R2 and
+R5. **Quiet-machine repeat, for the lead** (about 2 min, with nothing else running): P3's own uninstrumented probe,
+`RAYON_NUM_THREADS=4 cargo test -p rcfd-turb --release --test f207_channel_les p1_timing_probe_full_mesh_known_miss -- --ignored --nocapture --test-threads=1`.
+It prints the set-up and the mean step of steps 2 to 10. It is a record, not a re-judgement: P1's miss stands (rule 2).
+
+**Observation for H1 (not a check).** The largest Courant number grows from 0.67 (step 1) to 1.16 (step 6) in R3, against
+P3's estimate of 0.58. Six steps do not show whether this settles.
+
+### The recommended change and its expected gain
+
+Build the pressure CSR and the AMG hierarchy once per step in the coupled (periodic) branch of `solve_pressure_inner`, and
+use them for both correctors and for the initial residual. The matrix is the same, and the hierarchy is deterministic, so
+every result stays bit-identical (rule 3). Expected gain from R3: half of `ps_amg` and of `ps_csr` is 0.769 s a step
+(21.4 %). Most of `ps_res0` is a third CSR build, which adds up to 0.188 s (26.7 % in all). That gives a step of 2.63 to
+2.82 s and H1 of 2.2 to 2.4 h. Reusing the hierarchy across steps (F-1131's subject) would save up to all of `ps_amg`
+(37.8 %), but it changes the bits.
+
+### Cw
+
+The open copy of Nicoud and Ducros (1999), hal-00910373, was read (`S/nicoud_ducros_1999.md`). The paper does not state
+0.325:
+- Section 2, the equation after Eq. (13), defines `Cw^2 = Cs^2 alpha` from equal mean subgrid dissipation.
+- Table 1 gives alpha 10.52 to 11.27 for six fields, and the text says "0.55 <= Cw <= 0.60 is appropriate for Cs = 0.18".
+- Section 3.1 fits Comte-Bellot and Corrsin best with "Cw about 0.5" (about 0.45 on 48^3) and sets "the constant Cw ... to
+  0.5".
+
+The repository's 0.325 equals 0.1 x sqrt(10.5625). Cs = 0.1 is the channel value that section 1 names, and alpha 10.56 lies
+between fields b and d of Table 1. That is a reconstruction, not the paper's value. Recorded in
+`docs/reference-data.d/1184-F-207.part`. Whether P3 should run H1 with 0.325 or 0.5 is not decided here (rule 6: it would
+change a default result).
+
+### Checks
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| C1 | `>= 0.95` in R1 and R3 | 0.9976, 0.9992 | yes |
+| L1 | owned files only | see the report (`git diff --name-only fa2007c33..HEAD`) | yes |
+| L2 | proposal check, process report, links | see the report | see the report |
+
+Not run: no test file, so no gate and no mutation (registered). Deviation: R1 had no pressure split (amendment 1 came after
+it).
+
+Actual size: diagnosed; 1 (the follow-up's registration); 0; 1; 175000.
+
+Decision by the registered rule: **diagnosed**. C1 holds in R1 and R3. The ranked list, the two factors and the recommended
+change are given from the measurements. F-207 stays **partial**.
+
+### Open questions for the maintainer
+
+1. H1 now. (a) Run H1 as registered (about 3.0 h at R3's rate), after the quiet repeat above confirms the rate. (b) First
+   the follow-up below (about 2.2 to 2.4 h), then H1. Recommended: (a). The follow-up is bit-identical, so H1's verdict
+   would not change, and waiting for it saves less than an hour.
+
+### For the lead: roadmap entries
+
+> Status: partial.
+
+> Note: ADR 1184, 2026-12-17, diagnosed (part P4, read and measure): the P3 channel LES case (262 144 cells) takes 3.59 s a step on 4 threads (P3's probe saw 42.3 s under heavier load), so H1 is about 3.0 h; 84 % of a step is the two pressure solves, which with the periodic pair rebuild a CSR and an AMG hierarchy per solve (38 % of the step) for 10 CG iterations each; threads give 1.006x; Cw 0.325 is not in Nicoud and Ducros 1999 (they set 0.5).
+
+> Gap: Met: the synthetic-inflow clause (ADR 1181). Missing: channel LES recovering the log law within 5 percent after a developing length (ADR 1183: case and check H1 in place, H1 not run; about 3.0 h at ADR 1184's measured rate) and decaying isotropic turbulence following Comte-Bellot and Corrsin (ADR 1182, partial). Not delivered: the subgrid and hybrid variants the title lists, case-tree keys for the synthetic inflow.
+
+> Follow-up: "One pressure matrix and AMG hierarchy per PISO step with periodic faces"; deps: none; acceptance: in the coupled branch of the pressure solve the CSR and the AMG hierarchy are built once per step and shared by the correctors and the initial residual; baseline_hashes and the F-207 channel tests unchanged bit for bit; the mean step of ADR 1184's R3 case measured back to back with the base at most 0.85 of it (ADR 1184 expects 0.73 to 0.79).
+
+The same entries are `docs/roadmap/proposals/1184-F-207.json`.
