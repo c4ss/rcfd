@@ -228,3 +228,19 @@ the five failures of base run 49802544622. This work's binaries: `hdf5_core_f014
 `hdf5_dense_f014` 8 ok and 1 ignored (C's c4 record), `cgns_reader_f014` 9 ok, `cgns_export_f103` 5 ok,
 `w27c_registry` 4 ok, `j4_surface_readers` 14 ok. The gate branch is deleted after this reading. Every part stays
 partial as registered: no file written by the CGNS library has built a mesh.
+
+## Addendum 5 (2026-12-17): the registry rows back to not supported (ADR 1218, Amendment 1), local runs
+
+The maintainer decided on 2026-12-17, by the lead's message, that the `cgns` and `hdf5` rows are not to be listed as
+supported until a file written by the CGNS library has built a mesh. The registry has no partial status. The lead took
+option (a). On part E: ADR 1218 Amendment 1 (22bb96432); a revert of the test edit (de5eab7fb), after which
+`git diff origin/main -- crates/rcfd-io/tests/w27c_registry.rs` is empty; and b73ac6730. That commit puts both rows back
+to `NotSupported` with reasons naming the limit and this ADR, removes the two cases from `registry.rs`, and keeps their
+checks as test `x1_registry_round_trips_kept_from_adr_1218` in `cgns_export_f103.rs`. The change is merged into the
+control branch at b3b018fa3. The original `w27c_registry` R1 passes with the rows not supported, so the approved edit
+was not needed in the end.
+
+Local runs at b3b018fa3 (release, `CARGO_BUILD_JOBS=2`): fmt of `rcfd-io` exit 0; clippy `-p rcfd-io --all-targets
+-D warnings` exit 0; `--lib` 40 passed; `hdf5_core_f014` 11, `hdf5_chunked_f014` 8, `hdf5_dense_f014`
+8 (plus 1 ignored), `cgns_reader_f014` 9, `cgns_export_f103` 6, `w27c_registry` 4 and `j4_surface_readers` 14
+passed, none failed. No second gate was run for this change, as the lead instructed.
