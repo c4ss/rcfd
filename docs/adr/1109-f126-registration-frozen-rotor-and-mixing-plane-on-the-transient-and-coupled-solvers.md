@@ -784,3 +784,31 @@ the lead's and maintainer's word, which the lead weighs at the merge. F-126 itse
 > Gap: The acceptance (a public compressor case reproducing pressure ratio and efficiency within published scatter) is not attempted. Also missing: MRF on the bladed FAN-01 passage, compressible mixed-out state, rothalpy, a downstream-velocity constraint; the feature registry's conditions do not name the transient/coupled keys of ADR 1109.
 
 > Follow-up: title "Feature registry: the transient/coupled interface keys of ADR 1109 in the conditions of mr_steady, mr_alg and mixing_plane"; deps F-126; acceptance: Every limit not stated here is registered in the ADR before the run. The registry entries mr_steady, mr_alg and mixing_plane name sources.<n>.transient_coupled and mixing_plane.transient_coupled in their conditions; the feature_registry tests ok with no record edited except those three entries.
+
+## Amendment 5: merge of main and the Studio capability inventory (2026-12-17)
+
+Status: **REGISTERED 2026-12-17, written before the regeneration it covers and before any run of its checks**, committed
+alone. Base: the merge of origin/main 1882df0c93bcfbb2cbebab83b0778e649761942a into this branch (96ae4ffcf). Rules:
+`docs/process/agent-rules.md`, version 6. Model: Claude Opus 5.5.
+
+The lead's word of 2026-12-17: the maintainer gave a standing yes that day for additive Studio inventory rows and appended
+enum values. Under it, `apps/studio-web/capabilities/inventory.json` (and the report
+`docs/studio-coverage.md` that the same script writes from it) is regenerated with `npm run capabilities`, `RCFD_BIN`
+pinned to this branch's release build (`cargo build --release -p rcfd-cli -p rcfd-runner -p rcfd-mcp`), and committed
+alone.
+
+The merge had one conflict, in `crates/rcfd-fv/src/coupled.rs`: main added `segregated` (F-1130, ADR 1097) beside this
+work's `conv_flux_offset`. Both fields are kept; the momentum convection and main's `lag_boundary_inflow` (which corrects
+that same convection term) take `phi_conv`, which is `self.phi` when no offset is set, so every case without the key is
+unchanged.
+
+### Checks
+
+| Id | Check | Limit | Source of the limit | Kind |
+| --- | --- | --- | --- | --- |
+| I1 | the diff of `inventory.json` against the merge commit | additive only: this work's rows for the two keys and the counts that follow from them; no row removed, renamed or retyped. Otherwise stop and report, nothing committed | the maintainer's standing yes of 2026-12-17 | unchanged default output |
+| I2 | `mesh_interfaces_f1030`, `sliding_named_interface_f1031`, `f126_interfaces_transient_coupled` and `baseline_hashes` (rcfd-api, release, local) | ok (known_miss records ignored) | rule 3; the lead's word | unchanged default output |
+| I3 | `git apply --check` of every tracked `*.mutation.patch` | every one applies | rule 16 | code verification |
+| I4 | rustfmt `--check` of the touched crates | clean | rule 7 | code verification |
+
+No hosted gate is made for this amendment (a data file only, by the lead's word).
