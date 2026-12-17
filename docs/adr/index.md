@@ -104,7 +104,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1190](1190-f127-bubble-column-and-sheet-cavity-scoping-record.md) | F-127, bubble-column void profile and sheet-cavity length trend (scoping record) | RECORDED | 2026-12-16 | 0 | F-127 | partial |
 | [1191](1191-f127-registration-airlift-riser-gas-fraction-profile.md) | F-127 registration: the lateral gas-fraction profile of an airlift riser against Mandalahalli et al.'s data set (part A) | REGISTERED | 2026-12-16 | 2 | F-127 | partial |
 
-## Moving meshes, rotors and coupling (101)
+## Moving meshes, rotors and coupling (102)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -207,6 +207,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1154](1154-f1199-registration-sliding-pressure-keys.md) | F-1199 registration: case keys for the flux of the pressure equation last solved and for the pressure gradient of a turning wall at rest | REGISTERED | 2026-12-16 | 5 | F-1199 | todo |
 | [1158](1158-f1193-registration-lscc-impeller-passage-mesh.md) | F-1193 registration: a mesh of one passage of the NASA Low-Speed Centrifugal Compressor impeller from its tables | REGISTERED | 2026-12-16 | 2 | F-1193 | done |
 | [1160](1160-f242-registration-bouncing-ball-fmu-as-an-inlet-function.md) | F-242 registration: the Reference FMUs' bouncing ball as a time-dependent inlet function | REGISTERED | 2026-12-16 | 1 | F-242 | todo |
+| [1163](1163-f312-registration-overset-component-in-the-case-tree.md) | F-312 registration: an overset component in the case tree, listed by the CLI and the tool surface, against the library loop bit for bit | REGISTERED | 2026-12-16 | 4 | F-312 | todo |
 | [1164](1164-f369-registration-the-couplings-share-of-the-linear-field-error-on-b3.md) | F-369 registration: the coupling's share of the error of a linear field on the planar B3 | REGISTERED | 2026-12-16 | 2 | F-369 | partial |
 | [1231](1231-f1092-registration-sector-sliding-on-a-named-interface-pair.md) | F-1092 registration: periodic sector sliding on a named interface pair | REGISTERED | 2026-12-16 | 2 | F-1092 | todo |
 

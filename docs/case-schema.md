@@ -925,6 +925,36 @@ steady-solver options that the loop's solver would not carry (`linear_upwind_lim
 mesh. The run is one step for the run-control driver: `rcfd run` writes the final mesh's solution, one monitor row and
 the stop reason with each solve's cells and iterations; the run cannot be checkpointed.
 
+### Overset component (`[mesh.overset]`, F-312, ADR 1163)
+
+The optional table `[mesh.overset]` adds one overset (chimera) component to the static mesh of `mesh.generator =
+"box_2d"` and runs the overset coupling of F-134 ([ADR 0219](adr/0219-f134-registration-overset-coupling-of-a-moving-component-mesh.md)):
+the component is an O-grid about a circular cylinder (the generator `cylinder_ogrid`, of the background's depth `lx / nx`)
+that moves rigidly over the background; every step the background cells whose centres lie within `hole_radius` of the
+component's axis are holes, the cells around the hole and the component's outer ring are interpolated from the other
+mesh, and one offset of the background fringe pressures keeps the mass of the domain. Writing the table (even empty)
+turns it on; a case that does not write it keeps its text, its hash, its mesh and its results.
+
+| key | default | meaning |
+| --- | --- | --- |
+| `n_theta`, `n_r` | 64, 16 | cells of the O-grid around the cylinder and along the radius (`n_theta >= 3`, `n_r >= 2`) |
+| `r_in`, `r_out` | 0.5, 1.0 | radius of the cylinder and outer radius of the O-grid (m) |
+| `grading` | 1 | ratio of the last to the first radial cell; 1 = uniform |
+| `hole_radius` | 0.75 | background cells within this distance of the component's axis are holes (`r_in < hole_radius < r_out`) |
+| `centre` | `[]` (origin) | the component's axis at `t = 0` (m) |
+| `velocity` | `[]` (at rest) | constant translation velocity (m/s) |
+| `angular_velocity` | 0 | turn about +z through the component's axis (rad/s) |
+
+The run's mesh is the background followed by the component, whose patches are `c_cylinder`, `c_farfield` and
+`c_frontAndBack`. Write `[boundaries.c_cylinder]` with `velocity = "fixed"` (value 0): it is a wall that moves with the
+component; `[boundaries.c_farfield]` takes any condition, its values are interpolated. The flow is transient, laminar,
+constant-property `piso` with `time_scheme = "euler"`, convection `upwind`, `central` or `blended` and no non-orthogonal
+correctors; periodic backgrounds, a mesh file, a dynamic mesh, `[mesh.sliding]`, `[mesh.adapt]`, the models and sources
+refused with `[mesh.sliding]` and restart files are located errors. A step whose component leaves the background, or
+whose hole cell is uncovered, stops the run with the library's message. The monitors `overset_holes`,
+`overset_fringes`, `overset_changed` (cells whose kind changed), `overset_delta` (the pressure offset) and
+`overset_unconverged` are written every step. The mesh preview, case facts and refine tools show the background only.
+
 ## `compressible` and `solver.algorithm = "compressible"`
 
 Selecting the algorithm switches to the explicit density-based Euler solver (no viscosity, no heat conduction). Settings:

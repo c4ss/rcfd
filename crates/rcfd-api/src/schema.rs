@@ -299,6 +299,8 @@ pub fn case_schema() -> Schema {
         .field("adapt", crate::sim::adapt_schema())
         // F-303, ADR 0637 D1: an optional table, absent from every case that does not write it
         .field("sliding", crate::sim::sliding_schema())
+        // F-312, ADR 1163 D1: an optional table, absent from every case that does not write it
+        .field("overset", crate::sim::overset_schema())
         // F-1029, ADR 1021 D1: an optional named table, absent from every case that does not write it
         .field("periodic_pairs", crate::periodic_pairs::schema())
         // F-1030, ADR 1111 D1: an optional named table, absent from every case that does not write it

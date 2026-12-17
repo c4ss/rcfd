@@ -20,9 +20,9 @@
     "mcp_tool": 82,
     "cli_command": 55,
     "cli_option": 224,
-    "case_key": 969,
+    "case_key": 978,
     "monitor_format_key": 6,
-    "total": 1405
+    "total": 1414
   },
   "capabilities": [
     {"id":"service:cosim.advance","kind":"service_method","source":"service.info"},
@@ -826,6 +826,15 @@
     {"id":"case:mesh.ny_right","kind":"case_key","source":"settings.schema","type":"integer"},
     {"id":"case:mesh.nz","kind":"case_key","source":"settings.schema","type":"integer"},
     {"id":"case:mesh.nz_right","kind":"case_key","source":"settings.schema","type":"integer"},
+    {"id":"case:mesh.overset.angular_velocity","kind":"case_key","source":"settings.schema","type":"number"},
+    {"id":"case:mesh.overset.centre","kind":"case_key","source":"settings.schema","type":"array"},
+    {"id":"case:mesh.overset.grading","kind":"case_key","source":"settings.schema","type":"number"},
+    {"id":"case:mesh.overset.hole_radius","kind":"case_key","source":"settings.schema","type":"number"},
+    {"id":"case:mesh.overset.n_r","kind":"case_key","source":"settings.schema","type":"integer"},
+    {"id":"case:mesh.overset.n_theta","kind":"case_key","source":"settings.schema","type":"integer"},
+    {"id":"case:mesh.overset.r_in","kind":"case_key","source":"settings.schema","type":"number"},
+    {"id":"case:mesh.overset.r_out","kind":"case_key","source":"settings.schema","type":"number"},
+    {"id":"case:mesh.overset.velocity","kind":"case_key","source":"settings.schema","type":"array"},
     {"id":"case:mesh.periodic_pairs.*.a","kind":"case_key","source":"settings.schema","type":"string"},
     {"id":"case:mesh.periodic_pairs.*.angle","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:mesh.periodic_pairs.*.axis","kind":"case_key","source":"settings.schema","type":"array"},

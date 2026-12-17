@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-api --release --target-dir target/mutation --test overset_case_f312 l1_the_tree_run_equals_the_library_loop_bit_for_bit
+diff --git a/crates/rcfd-api/src/sim/overset.rs b/crates/rcfd-api/src/sim/overset.rs
+index 45fa57fc0..4cabad302 100644
+--- a/crates/rcfd-api/src/sim/overset.rs
++++ b/crates/rcfd-api/src/sim/overset.rs
+@@ -237,7 +237,7 @@ impl Motion {
+         Pose {
+             origin: [0.0; 3],
+             axis: [0.0, 0.0, 1.0],
+-            angle: self.omega * t,
++            angle: 0.0 * t,
+             translation: [
+                 self.centre[0] + self.velocity[0] * t,
+                 self.centre[1] + self.velocity[1] * t,
