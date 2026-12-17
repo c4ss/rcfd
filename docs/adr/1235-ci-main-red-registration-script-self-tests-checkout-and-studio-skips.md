@@ -85,3 +85,83 @@ that is the question, not a miss of this work.
 The ubuntu-24.04 studio-web job of the same run (`quiet-f995.spec.ts:371` and `runs.spec.ts:231` failed). Any edit of
 `STUDIO_ALLOWED_SKIPS`, `STUDIO_PREMISE_SKIPS` or a spec file. A rewrite of the repository's history would remove
 3fd054ea0 and fail the same test again whatever the checkout's depth.
+
+## Addendum 1: results (2026-12-17)
+
+Written by Fable 5.2 (`claude-fable-5-2`). Code commit ef152609d (two lines of `.github/workflows/ci.yml`). The branch
+`gate/ci-main-red` was pushed at ef152609d, CI dispatched on it (run 50065243991), and the branch deleted from origin
+afterwards. The runs' other jobs were cancelled once the scripts job had ended.
+
+| Row | Limit | Measured | Met |
+|---|---|---|---|
+| C1 | unittest step success, `OK`, more than 512 tests | run 50065243991: `Ran 518 tests`, `OK (skipped=11)` (512 and one error before; the six more are Render's, one of them a skipped record) | yes |
+| C2 | the job as a whole success | run 50065243991: failure, in the next step: `process_report.py --check` gave `generated file is not current: docs/adr/index.md`, 1 failure | no, see below |
+| C3 | diff a153827d6..ef152609d | `.github/workflows/ci.yml` (two added lines, the `with: fetch-depth: 0` of the `scripts` job's checkout) and this ADR | yes |
+| C4 | 15 of 15 filled | 15 of 15, the table below | yes |
+| C5 | a count | on windows-latest the step ran in 38 of 209 CI runs on main since 2026-11-26: 11 passed (all on 2026-11-27), 27 failed (every one from 2026-11-28 on); the table below | reported |
+| P1 | exit 0 but a generated file not current | `process_report.py --check`: one failure, `docs/adr/index.md` not current (left to the lead, rule 9); `docs_site`: 2 passed | yes |
+
+C2, the cause: the page that is not current is the index of ADRs, which lacks this ADR; the rules forbid an agent to
+write it. Nothing else failed. This step had not been reached on main since the unittest step began to fail. Beyond the
+registration (which named one run), a second run was made to see the job whole: a throwaway commit b9dfb80f6 (ef152609d
+plus `process_report.py --write`, that is `docs/adr/index.md` alone; on no branch now) was pushed to the same branch and
+dispatched, run 50065863784: every step of the job passed (`Ran 518 tests`, `OK (skipped=11)`,
+`process report check: 0 failure(s)`), 98 s against 85 s for the failed job on main. The job is green on main once the
+lead has written the index with the merge, as he does for every merge.
+
+Deviations: the second run; the committed mutation not made (registered). Not run: nothing else.
+
+### The 15 skipped tests
+
+All 15 are unconditional skips written on purpose, as rule 2 asks (a defective set-up's first test kept as an ignored
+record; a missed limit kept as a known miss). None depends on the system: the ubuntu-24.04 report of the same run has
+the same 15 (there `quiet-f995.spec.ts:396` is reported as not run, after the failure of `:371` in its serial file; its
+code skips it on any system). None is a test that lost its build or its premise. The step fails because nobody added
+them to `STUDIO_ALLOWED_SKIPS` when they were made.
+
+| Group | Test (`apps/studio-web/tests/`) | Title (start) | Skip reason in the report | ubuntu | Skipped since |
+|---|---|---|---|---|---|
+| R | `e2e/reason-f273.spec.ts:235` | A4, A5: a reason over 500 code points is cut | ADR 0837 amendment 1: the defective set-up of A4 and A5; see reason-f273-a1.spec.ts | skipped | 91c50caac, 2026-11-27 |
+| R | `e2e/canvas-f986.spec.ts:184`, `:217`, `:324` | E5; E6 to E9; E10 | ADR 0859 amendment 1: the defective set-up of the plot count; see canvas-f986-a1.spec.ts | skipped | 65a86b421, 2026-11-29 |
+| R | `e2e/canvas-f986-a1.spec.ts:189`, `:222`, `:329` | E5; E6 to E9; E10 | ADR 0859 amendment 2: the set-up of E7 whose samples can miss the last snapshot; see canvas-f986-a2.spec.ts | skipped | 5f0d4bcd0, 2026-11-29 |
+| R | `e2e/quiet-f995.spec.ts:242` | E0: the negative controls are found by the DOM reader | ADR 1056 amendment 1: the record of E0, replaced by E0a | skipped | 0cee0720f, 2026-12-05 |
+| R | `e2e/quiet-f1153.spec.ts:321` | E2o_record | ADR 1058 amendment 1: the record of E2o, replaced by E2o_a1 | skipped | b62cacaa4, 2026-12-05 |
+| N | `e2e/canvas-f1146.spec.ts:177` | E1 to E6: a picture panel of a live run with no snapshot | none (`test.skip(title, body)`); the comment above it: ADR 1043 amendment 2, the record of the defective set-up | skipped | c9b66ccbe, 2026-12-05 |
+| N | `e2e/export-fonts-f994.spec.ts:253` | F3: the nine payloads are the woff2 files of the Studio's build | none (`test.skip(title, body)`); the comment above it: ADR 1037 amendment 2, a known-miss record, F3a after it | skipped | b4d32c315, 2026-12-05 |
+| K | `unit/quiet-f995.spec.ts:110` | U4_known_miss | ADR 1056: known miss, 15 files and 25 calls against 0 | skipped | 9ed7b76cf, 2026-12-05 |
+| K | `e2e/quiet-f995.spec.ts:396` | E0a_E1_E2_known_miss | ADR 1056: known miss, E0a ink control 0.104, E1 21 findings, E2 33 findings, against the limits | not run here; skips by its code | 9ed7b76cf, 2026-12-05 |
+| K | `e2e/quiet-f1153.spec.ts:314` | E2_known_miss | ADR 1058: known miss, E2 32 findings against 0 | skipped | b62cacaa4, 2026-12-05 |
+| K | `e2e/quiet-f1153.spec.ts:329` | E2o_a1_known_miss | ADR 1058: known miss, E2o_a1 9 findings against 0 | skipped | 11e09129e, 2026-12-05 |
+
+Groups: R, the record of a replaced set-up with its ADR as the reason (9); N, the same kind of record with no reason
+in the report (2); K, a known miss with its limit intact (4).
+
+Was the step reached before: yes. The step was added on 2026-11-26 (14442f021). In the windows-latest job it passed 11
+times on 2026-11-27 and failed all 27 times it was reached after: with 1 test on 2026-11-28 (run 46085522419,
+`reason-f273.spec.ts:235`), with 7 from 2026-11-29 (run 46300297930, the six of F-986 added), with 15 from 2026-12-05
+(runs 47541894155 and 49876089706, the same 15 as now). In the other 171 runs a Playwright test failed first and the step
+was skipped. In the ubuntu-24.04 job it passed 17 times on 2026-11-27 and failed all 41 times it was reached from
+2026-11-28 to 2026-12-05. The brief's suspicion (never reached before) does not hold; the check has failed whenever it
+ran for three weeks, behind the Playwright failures.
+
+## Open questions for the maintainer
+
+1. The 15 registered-by-ADR skips fail the step "no test skipped but the registered ones". Options:
+   (a) add the 15 `<file>:<line>` to `STUDIO_ALLOWED_SKIPS` in `ci.yml` (one line, the comment above it extended with
+   the ADRs); every later record or known miss needs the same edit in its merge, or the job is red again.
+   (b) change the step so that a skip whose reason begins with `ADR ` and a number is printed as a registered record
+   and does not fail (13 of the 15: groups R and K), and add only the two of group N to `STUDIO_ALLOWED_SKIPS`, since
+   they carry no reason and a spec is not edited. A test that skips for want of a build or of the MCP server has
+   another reason and still fails the step, which is what ADR 0802 Q3 wanted. Later records need no workflow edit.
+   (c) both lists as they are and the specs edited. Not recommended: rule 2 keeps records unedited.
+   Recommendation: (b). The smallest change is (a).
+
+Decision by the registered rule: **partial**, by its letter (C2 was not met in the registered run). The cause is not in
+the fix: it is the generated index lacking this ADR, and the second run shows the job whole with the index written.
+
+Size (actual): partial; 0; 0; 1; 60000
+
+### For the lead: roadmap entries
+
+No item: nothing for the roadmap and no proposal file. After the merge the index is to be written
+(`python scripts/process_report.py --write`) in the same push, or the scripts job fails at its last step.
