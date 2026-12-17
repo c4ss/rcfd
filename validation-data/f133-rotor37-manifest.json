@@ -1,0 +1,58 @@
+{
+  "format": "rcfd-data-manifest",
+  "version": 1,
+  "description": "The public blade of F-133 (ADR 1230): NASA Rotor 37, its manufacturing sections and flow path from NASA TP-1337 and its tip clearance from NASA TM-106711. Fetch and verify with validation-data/fetch.py --manifest validation-data/f133-rotor37-manifest.json; CI never uses the network or any proprietary file.",
+  "datasets": [
+    {
+      "id": "f133-nasa-rotor37-tp1337",
+      "title": "NASA Rotor 37: blade manufacturing coordinates (Appendix C), flow path (Figure 1(a)) and tip clearance",
+      "case": null,
+      "citation": "L. Reid, R. D. Moore, 'Design and overall performance of four highly loaded, high speed inlet stages for an advanced high-pressure-ratio core compressor', NASA Technical Paper 1337, 1978, NTRS 19780025165; K. L. Suder, M. L. Celestina, 'Experimental and Computational Investigation of the Tip Clearance Flow in a Transonic Axial Compressor Rotor', NASA TM-106711, 1995, NTRS 19950025317",
+      "status": "available",
+      "licence": {
+        "spdx": "LicenseRef-NASA-public",
+        "name": "NASA NTRS documents, distribution PUBLIC, determination GOV_PUBLIC_USE_PERMITTED, no third-party material flagged",
+        "url": "https://ntrs.nasa.gov/citations/19780025165",
+        "attribution": "NASA Lewis Research Center",
+        "notes": "The three tables under validation-data/reference were transcribed from TP-1337 page images for ADR 1230 (their heads say how); the reports themselves are fetched, not vendored. The clearance 0.356 mm is TM-106711 p. 2. Used by crates/rcfd-io/tests/f133_rotor37_reference.rs and crates/rcfd-fv/tests/f133_rotor37_passage_mesh.rs."
+      },
+      "files": [
+        {
+          "path": "NASA-TP-1337.pdf",
+          "url": "https://ntrs.nasa.gov/api/citations/19780025165/downloads/19780025165.pdf",
+          "retrieved": "2026-10-13",
+          "sha256": "5c2b9b2b1b701c9c5c14a167ad8bcea92af3c66fe452aaacfac4f691549c5157",
+          "bytes": 3813337
+        },
+        {
+          "path": "NASA-TM-106711.pdf",
+          "url": "https://ntrs.nasa.gov/api/citations/19950025317/downloads/19950025317.pdf",
+          "retrieved": "2026-12-16",
+          "sha256": "d7cf7add973a4198d752c584227ef7dc7dc8af6d3ce7e437df8ddb2aa8f9683f",
+          "bytes": 1711950
+        },
+        {
+          "local": "validation-data/reference/f133_rotor37_sections_appc.csv",
+          "retrieved": "2026-12-16",
+          "source_url": "https://ntrs.nasa.gov/citations/19780025165 (Appendix C, printed pages 44 to 47)",
+          "sha256": "6f5915224138d1f31013ceebc22de01c75691d3424ae267d201d77fa88ee5ef8",
+          "bytes": 8621
+        },
+        {
+          "local": "validation-data/reference/f133_rotor37_section_params.csv",
+          "retrieved": "2026-12-16",
+          "source_url": "https://ntrs.nasa.gov/citations/19780025165 (Appendix C, printed pages 44 to 47)",
+          "sha256": "8823c4c7b0438ccaf1044465028bd9dcc9dfcc0f13504731a0006f2200f0bfc9",
+          "bytes": 1494
+        },
+        {
+          "local": "validation-data/reference/f133_rotor37_flowpath_fig1.csv",
+          "retrieved": "2026-12-16",
+          "source_url": "https://ntrs.nasa.gov/citations/19780025165 (Figure 1(a), printed page 77)",
+          "sha256": "b73b2beb80f26ae4d682ce18e58c9922065abaf89aa24c817eafec20f5fc76e2",
+          "bytes": 852
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test motion_mesh_bits_f1065 b1_annulus_constant_speed_keeps_its_bits
+diff --git a/crates/rcfd-fv/src/motion_mesh.rs b/crates/rcfd-fv/src/motion_mesh.rs
+index 037ebafb5..927153e40 100644
+--- a/crates/rcfd-fv/src/motion_mesh.rs
++++ b/crates/rcfd-fv/src/motion_mesh.rs
+@@ -167,7 +167,7 @@ impl MotionSource for Prescribed {
+ 
+     fn trial(&mut self, t: f64, dt: f64, _load: FluidLoad) -> Result<Pose, String> {
+         let t1 = t + dt;
+-        let map = self.map_at(t1);
++        let map = self.map_at(t);
+         let RigidMap::AxisAngle { angle, .. } = map else {
+             unreachable!("a prescribed map is AxisAngle")
+         };

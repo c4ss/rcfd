@@ -1,0 +1,23 @@
+# expect-fail: cargo test -p rcfd-fv --release --target-dir target/mutation --test wedge_thin_angle_f127 r1_reconstruction_exact_with_every_face_counted
+diff --git a/crates/rcfd-fv/tests/wedge_thin_angle_f127.rs b/crates/rcfd-fv/tests/wedge_thin_angle_f127.rs
+index a14ad0abf..061f12e57 100644
+--- a/crates/rcfd-fv/tests/wedge_thin_angle_f127.rs
++++ b/crates/rcfd-fv/tests/wedge_thin_angle_f127.rs
+@@ -192,7 +192,7 @@ fn tensors(g: &FvGeometry) -> Vec<[[f64; 3]; 3]> {
+     let (own, nei) = (mesh.owner(), mesh.neighbour());
+     let mut t = vec![[[0.0; 3]; 3]; g.n_cells()];
+     for f in 0..mesh.n_faces() {
+-        if g.empty[f] {
++        if g.empty[f] || is_side(g, f) {
+             continue;
+         }
+         let a = norm(sf[f]);
+@@ -239,7 +239,7 @@ fn reconstruct(g: &FvGeometry, q: &[f64]) -> Vec<[f64; 3]> {
+     let sf = mesh.face_area_vectors();
+     let mut sum = vec![[0.0; 3]; g.n_cells()];
+     for (f, &qf) in q.iter().enumerate() {
+-        if g.empty[f] || qf == 0.0 {
++        if g.empty[f] || qf == 0.0 || is_side(g, f) {
+             continue;
+         }
+         let a = norm(sf[f]);

@@ -15,8 +15,23 @@ use crate::geometry::FvGeometry;
 use crate::gradient::least_squares;
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_linalg::{
-    cg, Amg, CsrMatrix, LduMatrix, LinearBackend, LinearDevice, LinearOptions, SolveControl, SolveStats,
+    cg, Amg, AmgCache, AmgSettings, CsrMatrix, LduMatrix, LinearBackend, LinearDevice, LinearOptions, SolveControl,
+    SolveStats,
 };
+use std::cell::RefCell;
+
+thread_local! {
+    // F-1131 (ADR 1098): the AMG hierarchy of this thread's last pressure solve, used again only for a matrix and settings
+    // equal to its own bit for bit (the PISO correctors of one outer iteration). shortcut: the last hierarchy stays in
+    // memory until the next AMG pressure solve on the thread or its end; hold it in the solver if that matters.
+    static AMG_CACHE: RefCell<AmgCache> = RefCell::new(AmgCache::default());
+}
+
+/// `f` with the hierarchy of `a` and `settings`, kept from this thread's last pressure solve where that was built from the
+/// same bits (ADR 1098).
+fn with_amg<R>(a: &CsrMatrix, settings: AmgSettings, f: impl FnOnce(&Amg) -> R) -> R {
+    AMG_CACHE.with(|c| f(c.borrow_mut().get(a, settings)))
+}
 
 /// Pressure boundary coefficients with the velocity-boundary logic applied.
 #[derive(Debug, Clone)]
@@ -44,9 +59,16 @@ impl PressureBc {
 
 /// Build the effective pressure conditions from the velocity and pressure fields.
 pub fn pressure_bc(geom: &FvGeometry, u: &VectorField, p: &ScalarField) -> PressureBc {
+    pressure_bc_with(geom, u, p, false)
+}
+
+/// [`pressure_bc`] with an opt-in (ADR 1194, F-127): `oblique_symmetry` makes every face of a symmetry or slip-wall patch
+/// fixed-flux with a homogeneous Neumann pressure condition whatever its normal (`u . n = 0` on the plane, so the face flux
+/// is prescribed), as the axis-aligned branch does. `false` gives the bytes of [`pressure_bc`].
+pub fn pressure_bc_with(geom: &FvGeometry, u: &VectorField, p: &ScalarField, oblique_symmetry: bool) -> PressureBc {
     let ucoef: Vec<Vec<FaceCoeffs>> = (0..3).map(|k| u.boundary_coeffs(geom, k)).collect();
     let pcoef = p.boundary_coeffs(geom);
-    let fixed_u: Vec<bool> = (0..pcoef.len())
+    let mut fixed_u: Vec<bool> = (0..pcoef.len())
         .map(|i| {
             let n = geom.normal(geom.n_internal + i);
             let k = (0..3).max_by(|&a, &b| n[a].abs().total_cmp(&n[b].abs())).unwrap_or(0);
@@ -55,7 +77,7 @@ pub fn pressure_bc(geom: &FvGeometry, u: &VectorField, p: &ScalarField) -> Press
             ucoef[k][i].a.abs() < 1e-12
         })
         .collect();
-    let coeffs = pcoef
+    let mut coeffs: Vec<FaceCoeffs> = pcoef
         .iter()
         .zip(&fixed_u)
         .map(|(c, &fu)| {
@@ -71,6 +93,23 @@ pub fn pressure_bc(geom: &FvGeometry, u: &VectorField, p: &ScalarField) -> Press
             }
         })
         .collect();
+    if oblique_symmetry {
+        for (pi, patch) in geom.mesh.patches().iter().enumerate() {
+            // the Bc types whose face value has no normal component: Symmetry and SlipWall
+            if !p.bc(pi).is_coupled() && matches!(u.bc(pi).type_name(), "symmetry" | "shear" | "partialSlip") {
+                for f in patch.faces() {
+                    let i = f - geom.n_internal;
+                    fixed_u[i] = true;
+                    coeffs[i] = FaceCoeffs {
+                        a: 1.0,
+                        b: 0.0,
+                        c: 0.0,
+                        d: 0.0,
+                    };
+                }
+            }
+        }
+    }
     let mut coupled = vec![None; pcoef.len()];
     for (pi, patch) in geom.mesh.patches().iter().enumerate() {
         if p.bc(pi).is_coupled() {
@@ -481,7 +520,10 @@ fn solve_pressure_inner(
             };
             iters += match dev {
                 Some(s) => s,
-                None if ctl.amg => pm.solve_amg_with(p, &ctl.solver, ctl.linear.amg_settings()),
+                // the operations of `FvMatrix::solve_amg_with`, the hierarchy from the cache (ADR 1098)
+                None if ctl.amg => with_amg(&pm.a.to_csr(), ctl.linear.amg_settings(), |amg| {
+                    cg(&pm.a, &pm.b, p, amg, &ctl.solver)
+                }),
                 None => pm.solve(p, &ctl.solver),
             }
             .iterations;
@@ -496,10 +538,9 @@ fn solve_pressure_inner(
             };
             iters += match dev {
                 Some(s) => s,
-                None => {
-                    let amg = Amg::new(&csr, ctl.linear.amg_settings());
-                    cg(&csr, &pm.b, p, &amg, &ctl.solver)
-                }
+                None => with_amg(&csr, ctl.linear.amg_settings(), |amg| {
+                    cg(&csr, &pm.b, p, amg, &ctl.solver)
+                }),
             }
             .iterations;
         }

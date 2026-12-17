@@ -1,0 +1,115 @@
+{
+  "format": "rcfd-data-manifest",
+  "version": 1,
+  "description": "F-125 open data of ADR 1110: NACA 0012 (AGARD CP-429 assessment), rough-pipe friction, and the sources not obtained. Fetch with: python validation-data/fetch.py --manifest validation-data/manifest-f125.json fetch",
+  "datasets": [
+    {
+      "id": "f125-mccroskey1987-naca0012-agard",
+      "title": "NACA 0012: lift-curve slope and minimum-drag correlations of the AGARD CP-429 assessment (McCroskey 1987)",
+      "case": null,
+      "citation": "W. J. McCroskey, A Critical Assessment of Wind Tunnel Results for the NACA 0012 Airfoil, NASA TM 100019 / USAAVSCOM TR 87-A-5 (1987), presented at the AGARD FDP symposium, Naples, 1987 (AGARD CP-429 paper 1); Eqs. (1) to (3), p. 1-4",
+      "status": "available",
+      "licence": {
+        "spdx": "LicenseRef-US-Government-public-use",
+        "name": "US Government work; NTRS rights determination GOV_PUBLIC_USE_PERMITTED",
+        "attribution": "W. J. McCroskey, NASA Ames / US Army AVSCOM",
+        "notes": "Equations read 2026-12-16 from the NTRS PDF (text and an image of p. 1-4); limits of p. 1-4 and 1-7 used by crates/rcfd-io/tests/datapack_f125.rs (ADR 1110). The author's tabulations were not printed.",
+        "url": "https://ntrs.nasa.gov/citations/19880002254"
+      },
+      "files": [
+        {
+          "path": "19880002254.pdf",
+          "url": "https://ntrs.nasa.gov/api/citations/19880002254/downloads/19880002254.pdf",
+          "retrieved": "2026-12-16",
+          "sha256": "9d392eb460a927dff295dda3d11f2a3042eba3b5a85e6b518be6e231fd5f99ef",
+          "bytes": 1063446
+        },
+        {
+          "local": "validation-data/reference/f125_mccroskey1987_naca0012_correlations.csv",
+          "retrieved": "2026-12-16",
+          "source_url": "https://ntrs.nasa.gov/citations/19880002254",
+          "sha256": "496947c1c5fdc1247ef8c49323d65ff14788314818e46317853f783bb990e99c",
+          "bytes": 244
+        }
+      ]
+    },
+    {
+      "id": "f125-nikuradse1933-rough-pipe",
+      "title": "Rough-pipe friction measurements of Nikuradse (1933): 24 rows of Tables 2 to 7, the highest Re of each relative roughness",
+      "case": null,
+      "citation": "J. Nikuradse, Laws of Flow in Rough Pipes, NACA TM 1292 (1950), translation of VDI-Forschungsheft 361 (1933); Tables 2 to 7, pp. 31 to 36",
+      "status": "available",
+      "licence": {
+        "spdx": "LicenseRef-US-Government-public-use",
+        "name": "US Government work; NTRS rights determination GOV_PUBLIC_USE_PERMITTED",
+        "attribution": "J. Nikuradse; NACA translation by A. A. Brielmaier",
+        "notes": "Transcribed 2026-12-16 from page images at 250 dpi, as printed. Printed misprints kept: Table 2 u 835 (log Re fits 735), Table 4 u 301 and 326 (nu .0081; log Re fits .0089). Moody (1944) prints no table; these are the measurements under its rough-pipe curves.",
+        "url": "https://ntrs.nasa.gov/citations/19930093938"
+      },
+      "files": [
+        {
+          "path": "19930093938.pdf",
+          "url": "https://ntrs.nasa.gov/api/citations/19930093938/downloads/19930093938.pdf",
+          "retrieved": "2026-12-16",
+          "sha256": "34d0c37180c5feeaae052f7bf5ee8763ea6280d749857d818f8d0d7938c026bc",
+          "bytes": 35645027
+        },
+        {
+          "local": "validation-data/reference/f125_nikuradse1933_rough_pipe_tm1292.csv",
+          "retrieved": "2026-12-16",
+          "source_url": "https://ntrs.nasa.gov/citations/19930093938",
+          "sha256": "dcabb9cdb5a3a7b546c5261e6e35ce822faa1063462face753327811f9cf196f",
+          "bytes": 1609
+        }
+      ]
+    },
+    {
+      "id": "f125-agard-ar138-naca0012",
+      "title": "AGARD AR-138 experimental data base, NACA 0012 case",
+      "case": null,
+      "citation": "AGARD Advisory Report 138, Experimental Data Base for Computer Program Assessment (1979)",
+      "status": "unresolved",
+      "unresolved_reason": "No open copy found (search 2026-12-16): only a Scribd upload behind a login and an unofficial download page; no NATO STO, DTIC or NTRS copy. The AGARD CP-429 assessment (f125-mccroskey1987-naca0012-agard) is used instead.",
+      "licence": {
+        "spdx": "NONE",
+        "name": "unresolved",
+        "url": "",
+        "attribution": "",
+        "notes": ""
+      },
+      "files": []
+    },
+    {
+      "id": "f125-armaly1983-step-reattachment",
+      "title": "Backward-facing step, expansion 1:1.94: Armaly's measured reattachment lengths",
+      "case": null,
+      "citation": "B. F. Armaly, F. Durst, J. C. F. Pereira, B. Schoenung, J. Fluid Mech. 127 (1983) 473-496",
+      "status": "unresolved",
+      "unresolved_reason": "Not obtained (2026-12-16): the paper gives the lengths only in figures 4 and 14 (read in ADR 0064); the publisher's copy is paywalled; NASA CR 3765 (NTRS 19840010503) does not reproduce them; no open tabulation was found. Numbers are not read off the figures.",
+      "licence": {
+        "spdx": "NONE",
+        "name": "unresolved",
+        "url": "",
+        "attribution": "",
+        "notes": ""
+      },
+      "files": []
+    },
+    {
+      "id": "f125-tube-local-nusselt",
+      "title": "Laminar tube flow, constant wall temperature: local Nusselt number table",
+      "case": null,
+      "citation": "J. R. Sellars, M. Tribus, J. S. Klein, Heat transfer to laminar flow in a round tube or flat conduit: the Graetz problem extended (1954 report; Trans. ASME 78 (1956) 441)",
+      "status": "unresolved",
+      "unresolved_reason": "Not obtained (2026-12-16): DTIC ADA280848 answered HTTP 403 and a further fetch through Deep Blue (2027.42/7510) and the Internet Archive was refused by the agent's permission system; Shah and London (1978) is a book; ANL-6441 (OSTI 4809736) covers annuli only.",
+      "licence": {
+        "spdx": "NONE",
+        "name": "unresolved",
+        "url": "",
+        "attribution": "",
+        "notes": ""
+      },
+      "files": []
+    }
+  ]
+}

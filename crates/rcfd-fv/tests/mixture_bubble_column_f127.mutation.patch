@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-fv --release --test mixture_bubble_column_f127 -- s5_one_d_source_flux
+diff --git a/crates/rcfd-fv/src/vof.rs b/crates/rcfd-fv/src/vof.rs
+index 6eb6be61d..bdc7c727a 100644
+--- a/crates/rcfd-fv/src/vof.rs
++++ b/crates/rcfd-fv/src/vof.rs
+@@ -1868,7 +1868,7 @@ impl VofSolver {
+                     let vol_src = transfer
+                         .as_ref()
+                         .map(|t| t.vol_src.as_slice())
+-                        .or(s.volume_source.as_deref());
++                        .or(None);
+                     let (r0, it, _) =
+                         solve_pressure_parts_src(&g, &gamma_p, &pbc, &phi_hby_a, &mut p_new, &controls, false, vol_src);
+                     (r0, it)

@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-turb --release --test f207_decaying_hit c4_initial_field_is_solenoidal
+diff --git a/crates/rcfd-turb/tests/f207_decaying_hit.rs b/crates/rcfd-turb/tests/f207_decaying_hit.rs
+index fbf897d04..d230e55de 100644
+--- a/crates/rcfd-turb/tests/f207_decaying_hit.rs
++++ b/crates/rcfd-turb/tests/f207_decaying_hit.rs
+@@ -214,8 +214,6 @@ fn initial_modes() -> [Vec<C>; 3] {
+             (0..3).map(|c| m[c] as f64 * v[c].1).sum::<f64>() / mm,
+         );
+         for c in 0..3 {
+-            v[c].0 -= m[c] as f64 * d.0;
+-            v[c].1 -= m[c] as f64 * d.1;
+         }
+         let neg = at((N - p / (N * N)) % N, (N - (p / N) % N) % N, (N - p % N) % N);
+         for c in 0..3 {

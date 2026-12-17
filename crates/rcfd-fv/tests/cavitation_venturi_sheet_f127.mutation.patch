@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-fv --release --target-dir target/mutation --test cavitation_venturi_sheet_f127 m1_cavity_length_measure_on_a_known_field
+diff --git a/crates/rcfd-fv/tests/cavitation_venturi_sheet_f127.rs b/crates/rcfd-fv/tests/cavitation_venturi_sheet_f127.rs
+index a280d6be3..383660e18 100644
+--- a/crates/rcfd-fv/tests/cavitation_venturi_sheet_f127.rs
++++ b/crates/rcfd-fv/tests/cavitation_venturi_sheet_f127.rs
+@@ -147,7 +147,7 @@ fn detachments(samples: &[(f64, Option<f64>)], t_spin: f64) -> Vec<f64> {
+     samples
+         .windows(2)
+         .filter(|w| w[1].0 > t_spin && w[0].1.is_some() && w[1].1.is_none())
+-        .map(|w| w[0].1.unwrap())
++        .map(|w| w[1].1.unwrap_or(0.0))
+         .collect()
+ }
+ 

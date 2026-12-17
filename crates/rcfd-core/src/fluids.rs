@@ -447,6 +447,30 @@ pub fn air_conductivity_fit_law() -> PropertyLaw {
     ])
 }
 
+/// Viscosity of dry air (Pa s) at temperature `t` (K) and density `density` (kg/m^3), opt-in (ADR 1166): Eq. (3) of
+/// K. Kadoya, N. Matsunaga and A. Nagashima, J. Phys. Chem. Ref. Data 14, 947 (1985), DOI 10.1063/1.555744,
+/// `eta = H [eta0(Tr) + d_eta(rho_r)]` with the constants of its Table 7 (p. 953). Valid 85-2000 K, up to 100 MPa,
+/// gaseous phase; `density = 0` gives the dilute-gas value. Unlike `air_viscosity_law` it meets 1 % of the Huber
+/// table at 300-500 K.
+pub fn air_viscosity_kadoya(t: f64, density: f64) -> f64 {
+    const H: f64 = 6.16090e-6;
+    // (exponent of Tr, A_i): A1, A0.5, A0, A-1 .. A-4
+    const A: [(f64, f64); 7] = [
+        (1.0, 0.128517),
+        (0.5, 2.60661),
+        (0.0, -1.00000),
+        (-1.0, -0.709661),
+        (-2.0, 0.662534),
+        (-3.0, -0.197846),
+        (-4.0, 0.00770147),
+    ];
+    const B: [f64; 4] = [0.465601, 1.26469, -0.511425, 0.274600];
+    let (tr, rr) = (t / 132.5, density / 314.3);
+    let eta0: f64 = A.iter().map(|(e, a)| a * tr.powf(*e)).sum();
+    let d_eta: f64 = B.iter().enumerate().map(|(i, b)| b * rr.powi(i as i32 + 1)).sum();
+    H * (eta0 + d_eta)
+}
+
 // ---- cubic equations of state ---------------------------------------------------------------------------------
 
 /// Which cubic equation of state.

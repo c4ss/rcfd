@@ -47,7 +47,7 @@ class NoDoc(unittest.TestCase):
         self.assertNotIn("--doc", calls[0])
 
     def test_n2_default_still_runs_the_doc_tests(self):
-        code, calls = self.cargo_calls()
+        code, calls = self.cargo_calls("--schedule-only", os.devnull)
         self.assertEqual(code, 0)
         self.assertEqual(len(calls), 2)
         self.assertIn("--workspace", calls[0])

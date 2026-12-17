@@ -590,6 +590,35 @@ centre, set again at the turned face centres every step and before the start. `b
 `"fixed"` (its value is replaced), and `inner` is then no rotor wall. With an outlet on `outer` it is the radial
 through-flow of ADR 1123, whose `swirl_max` report over the zone `rotor` stays near zero.
 
+Sliding on a named interface pair (F-1031, ADR 1114): `mesh.sliding.interface` (a string, default empty) names the pair
+that slides. With `mesh.source = "file"` it names the one entry of `mesh.interfaces` (F-1030); its rotor block
+(the cells of `rotor_zone`) turns at `angular_velocity` about that entry's `axis` through its `origin` against the stator
+block, every step rejoined as above, with the same conditions, refusals and monitors as the full annulus, and the cell
+zone `rotor` of the run is the rotor block. The entry's own checks and its 70 deg pre-flight run first, at
+`mesh.interfaces.<name>`; an unknown name and a second entry are located errors. On a sliding generator the key is empty
+or `rotor`, the fixed name of the generator's own pair; another name is a located error. A mesh file without the key is
+refused as before. The sector form is in the next paragraph.
+
+Periodic sector sliding on a named pair (F-1092, ADR 1231): when `mesh.periodic_pairs` (F-1029) holds a rotational
+entry, the named pair is a sector pair and runs the periodic sliding of `annulus_3d_sector_cylindrical_interface` (F-711):
+each block must hold a rotational periodic pair whose two patches are in that block (one entry whose patches span both
+blocks, or one entry per block), both of one pitch, else a located error at `mesh.interfaces.<name>`; the rotor sector
+turns forwards only (`angular_velocity >= 0`, checked at parse), is re-imaged one pitch back whenever its angle passes
+one (monitor `sliding_image`), and `[mesh.sliding.coincidences]` is accepted as for the sector generator. F-1030's own
+checks and its 70 deg pre-flight run on the mesh as read, without its pairs. No key is added.
+
+The pressure equation of the sliding annulus (F-1199, ADR 1154): the optional table `[mesh.sliding.pressure]`, on
+`annulus_3d_cylindrical_interface` only. `conservative_non_orth_flux = true` (default false) takes the face flux of the
+pressure equation last solved (ADR 1122 D1), so that with `non_orthogonal_correctors > 0` a step's continuity is the residual
+of its last pressure solve; it is refused with the gradient options of the pressure equation, the coupled non-orthogonal
+correction, the pressure fallback, the consistent correctors and an immersed body. `turning_walls` (patch names, default
+empty) lists stator walls at rest whose surface turns in itself (`velocity = "moving_wall"`, `velocity_value` 0,
+`wall_rotation_rate` about `wall_rotation_axis` through `wall_rotation_origin`, usually with `wall_velocity_projection =
+"tangential"`): their pressure gradient is that of the wall's centripetal acceleration (ADR 1122 D2) in place of a zero
+normal gradient. A name that is not a patch, a patch with rotor faces or another velocity condition is a located error.
+On a named interface pair (`mesh.sliding.interface`, F-1031), which runs as the full annulus, the table is accepted and
+acts in the same way (ADR 1154 addendum 4). Without the table the case is unchanged; with it at its defaults the run and the case hash are unchanged.
+
 `annulus_3d_sector_cylindrical_interface` (F-711, ADR 0646): the same rotor and stator blocks cut to a sector of
 `sector_angle` degrees (strictly between 0 and 180, required), `nx` and `nx_right` chords around, both of the same pitch,
 joined on the cylinder `r = r_interface` by the periodic join of F-304 (ADR 0629). Patches `inner`, `outer`, `zmin`, `zmax`,
@@ -845,6 +874,32 @@ implicit rotational partner of ADR 0664 (`PimpleSettings::rotational_periodic_im
 An `annulus_3d_sector` of 40 degrees written without its pair is paired by an entry with `a = "theta_min"`,
 `b = "theta_max"`, `axis = [0.0, 0.0, 1.0]`, `angle = 40.0`.
 
+### Interface pairs of a mesh file (`[mesh.interfaces.<name>]`, F-1030, ADR 1111)
+
+The optional table `mesh.interfaces` joins the rotor and stator blocks of a mesh file or recipe (`mesh.source = "file"`)
+through the frozen non-conformal cylindrical join of `annulus_3d_cylindrical_interface`. Each entry
+`mesh.interfaces.<name>` splits the mesh into the rotor block, the cells of a cell zone, and the stator block, every other
+cell, and joins the rotor block's interface patch to the stator block's on a cylinder about the axis; the entries are made
+in name order, after `mesh.scale` and `mesh.periodic_pairs` and before `[mesh.transform]`. A case without the table is
+exactly as before, and the key is refused on a generator, which joins its own blocks.
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `rotor_zone` | empty | the cell zone of the rotor block |
+| `rotor_patch` | empty | the rotor block's interface patch |
+| `stator_patch` | empty | the stator block's interface patch |
+| `origin` | `[]` (the origin) | a point `[x, y, z]` of the cylinder's axis, in m |
+| `axis` | `[]` | the cylinder's axis `[x, y, z]`, any length but zero (required) |
+
+The two blocks must share no node: blocks that do (a conformal interface) are refused at `mesh.interfaces.<name>` with the
+number of shared nodes and the place of the first. Each block keeps the mesh's order of its cells, faces, points and
+patches; the rotor cells come first in the joined mesh, and the cell zones are kept. A joined interface whose faces are
+more than 70 degrees non-orthogonal is refused before the run with the message of ADR 0112. A zone, patch or periodic
+patch that does not fit is refused at its key. The generator's two blocks written to one file, with a zone `rotor` and the
+interface patches `rotor_side` (the rotor's outer wall) and `stator_side` (the stator's inner wall), are joined by an entry
+with `rotor_zone = "rotor"`, `rotor_patch = "rotor_side"`, `stator_patch = "stator_side"`, `axis = [0.0, 0.0, 1.0]` into the
+generator's mesh. Sector pairs and sliding (F-1031) are not covered.
+
 ### Solution-adaptive steady runs (`[mesh.adapt]`, F-342, ADR 0262)
 
 The optional table `[mesh.adapt]` runs the adaptive loop of `rcfd_fv::adaptive` (ADR 0242, criteria of ADR 0247): a
@@ -881,6 +936,36 @@ steady-solver options that the loop's solver would not carry (`linear_upwind_lim
 (each solve of the loop stops by `tolerance`; `solver.max_iterations` is not used). Reports are evaluated on the final
 mesh. The run is one step for the run-control driver: `rcfd run` writes the final mesh's solution, one monitor row and
 the stop reason with each solve's cells and iterations; the run cannot be checkpointed.
+
+### Overset component (`[mesh.overset]`, F-312, ADR 1163)
+
+The optional table `[mesh.overset]` adds one overset (chimera) component to the static mesh of `mesh.generator =
+"box_2d"` and runs the overset coupling of F-134 ([ADR 0219](adr/0219-f134-registration-overset-coupling-of-a-moving-component-mesh.md)):
+the component is an O-grid about a circular cylinder (the generator `cylinder_ogrid`, of the background's depth `lx / nx`)
+that moves rigidly over the background; every step the background cells whose centres lie within `hole_radius` of the
+component's axis are holes, the cells around the hole and the component's outer ring are interpolated from the other
+mesh, and one offset of the background fringe pressures keeps the mass of the domain. Writing the table (even empty)
+turns it on; a case that does not write it keeps its text, its hash, its mesh and its results.
+
+| key | default | meaning |
+| --- | --- | --- |
+| `n_theta`, `n_r` | 64, 16 | cells of the O-grid around the cylinder and along the radius (`n_theta >= 3`, `n_r >= 2`) |
+| `r_in`, `r_out` | 0.5, 1.0 | radius of the cylinder and outer radius of the O-grid (m) |
+| `grading` | 1 | ratio of the last to the first radial cell; 1 = uniform |
+| `hole_radius` | 0.75 | background cells within this distance of the component's axis are holes (`r_in < hole_radius < r_out`) |
+| `centre` | `[]` (origin) | the component's axis at `t = 0` (m) |
+| `velocity` | `[]` (at rest) | constant translation velocity (m/s) |
+| `angular_velocity` | 0 | turn about +z through the component's axis (rad/s) |
+
+The run's mesh is the background followed by the component, whose patches are `c_cylinder`, `c_farfield` and
+`c_frontAndBack`. Write `[boundaries.c_cylinder]` with `velocity = "fixed"` (value 0): it is a wall that moves with the
+component; `[boundaries.c_farfield]` takes any condition, its values are interpolated. The flow is transient, laminar,
+constant-property `piso` with `time_scheme = "euler"`, convection `upwind`, `central` or `blended` and no non-orthogonal
+correctors; periodic backgrounds, a mesh file, a dynamic mesh, `[mesh.sliding]`, `[mesh.adapt]`, the models and sources
+refused with `[mesh.sliding]` and restart files are located errors. A step whose component leaves the background, or
+whose hole cell is uncovered, stops the run with the library's message. The monitors `overset_holes`,
+`overset_fringes`, `overset_changed` (cells whose kind changed), `overset_delta` (the pressure offset) and
+`overset_unconverged` are written every step. The mesh preview, case facts and refine tools show the background only.
 
 ## `compressible` and `solver.algorithm = "compressible"`
 

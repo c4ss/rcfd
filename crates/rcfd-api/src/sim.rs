@@ -50,6 +50,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 mod adapt;
+mod overset;
 mod restart;
 mod sliding;
 mod warm;
@@ -63,6 +64,10 @@ pub(crate) use sliding::{check as sliding_check, schema as sliding_schema};
 pub use sliding::{
     is_planar as has_planar_sliding, planar_cells as planar_sliding_cells, planar_mesh as planar_sliding_mesh,
 };
+
+// F-312, ADR 1163: the optional table [mesh.overset]
+pub use overset::present as has_mesh_overset;
+pub(crate) use overset::{check as overset_check, schema as overset_schema};
 
 pub use warm::{TurbWarm, WarmState};
 
@@ -791,7 +796,8 @@ fn build_untransformed_mesh(case: &Case) -> std::result::Result<Mesh, Vec<Diagno
             mesh
         };
         // F-1029 (ADR 1021 D4): the pairs of `mesh.periodic_pairs`, after the scale; without the table the mesh as read
-        return crate::periodic_pairs::apply(case, mesh);
+        // F-1030 (ADR 1111 D3): then the joins of `mesh.interfaces`; without the table the mesh unchanged
+        return crate::periodic_pairs::apply(case, mesh).and_then(|m| crate::mesh_interfaces::apply(case, m));
     }
     let (nx, ny) = (get_i(case, "mesh.nx") as usize, get_i(case, "mesh.ny") as usize);
     let (lx, ly, depth) = (
@@ -1475,6 +1481,8 @@ pub struct Simulation {
     adapt: Option<adapt::AdaptState>,
     /// The sliding rotor-stator interface of `[mesh.sliding]` (F-303, ADR 0637); `None` without the table.
     sliding: Option<sliding::SlidingRun>,
+    /// The overset component of `[mesh.overset]` (F-312, ADR 1163); `None` without the table.
+    overset: Option<overset::OversetRun>,
 }
 
 impl Simulation {
@@ -1486,6 +1494,11 @@ impl Simulation {
                 "cosim",
                 "a case with [cosim] is a co-simulation fluid participant: host it with rcfd serve --cosim <case>, it is not run on its own",
             ));
+        }
+        // F-312, ADR 1163 D2: with [mesh.overset] the component moves over the box_2d background (its check refuses the
+        // tables below with it)
+        if overset::present(case) {
+            return overset::new_overset(case);
         }
         // F-342, ADR 0262 D2, D3: with [mesh.adapt] the run starts on the base lattice and adapts at its first step
         if adapt::present(case) {
@@ -2753,6 +2766,7 @@ impl Simulation {
             clipped: 0,
             adapt: None,
             sliding: None,
+            overset: None,
         };
         if let Some(sc) = &mut sim.scalars {
             let ctx = StepCtx {
@@ -4469,6 +4483,45 @@ impl Simulation {
                             }
                         }
                     },
+                    // F-312, ADR 1163 D4: the overset component (no dynamic mesh with it, D5)
+                    None if self.overset.is_some() => {
+                        let ov = self.overset.as_mut().expect("checked");
+                        match ov.step(s, dt) {
+                            Ok((i, rec)) => {
+                                self.geom = s.geom.clone();
+                                for (name, v) in [
+                                    ("overset_holes", rec.n_hole as f64),
+                                    (
+                                        "overset_fringes",
+                                        (rec.n_fringe_background + rec.n_fringe_component) as f64,
+                                    ),
+                                    ("overset_changed", rec.n_changed as f64),
+                                    ("overset_delta", rec.delta),
+                                    ("overset_unconverged", rec.unconverged as f64),
+                                ] {
+                                    self.monitors.push(name, "", i.time, v);
+                                }
+                                i
+                            }
+                            Err(e) => {
+                                udf_error = Some(format!(
+                                    "[mesh.overset] step {} (t = {}): {e}",
+                                    s.history.len() + 1,
+                                    s.time + dt
+                                ));
+                                rcfd_fv::pimple::StepInfo {
+                                    step: s.history.len() + 1,
+                                    time: s.time,
+                                    dt,
+                                    courant: 0.0,
+                                    continuity: 0.0,
+                                    res_u: 0.0,
+                                    res_p: 0.0,
+                                    p_iters: 0,
+                                }
+                            }
+                        }
+                    }
                     // F-303, ADR 0637 D3: the sliding rotor-stator interface (no dynamic mesh with it, D5)
                     None if self.sliding.is_some() => {
                         let sl = self.sliding.as_mut().expect("checked");
@@ -5745,9 +5798,10 @@ impl Simulation {
     /// the co-simulation fluid participant of `[cosim]` (`crate::cosim_case`). Fails, naming the first model found, when
     /// the simulation would advance anything outside the flow solver.
     pub(crate) fn into_cosim_flow(self) -> std::result::Result<PimpleSolver, String> {
-        let others: [(bool, &str); 28] = [
+        let others: [(bool, &str); 29] = [
             (self.dynmesh.is_some(), "a dynamic mesh"),
             (self.sliding.is_some(), "a sliding interface"),
+            (self.overset.is_some(), "an overset component"),
             (self.turb.is_some(), "a turbulence model"),
             (self.energy.is_some(), "the energy equation"),
             (self.scalars.is_some(), "transported scalars or species"),

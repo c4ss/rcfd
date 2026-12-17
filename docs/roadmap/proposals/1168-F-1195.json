@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1168",
+  "item": "F-1195",
+  "base": "58195c682dcd55aa348c7f153d64885ba8959bce",
+  "status": "partial",
+  "note": "ADR 1168, 2026-12-16, partial: .github/workflows/pr-check.yml runs on every pull request against main: scripts/pr_check.py plans the selector's binaries (a fault runs everything in 4 shards), baseline_hashes with every selection, and the committed mutations of the changed crates and files; required check is green only if each ran as planned; local rows and 6 of 6 mutations met; hosted run 49915694901 ran 6974 tests with none failed and caught 80 of 80 mutations, but was red by its own summary step, since corrected.",
+  "gap": "Missing: a green hosted run after the correction, and the four hosted pull requests of the acceptance (one crate, a dependent's test broken, F-1131's uncaught mutation, no Rust), which need the workflow on main (ADR 1168 PR-A to PR-D). Open: baseline_hashes when nothing is selected, sharding a long list, retrying a failed test (ADR 1168 Q1, Q2, Q4).",
+  "follow_ups": []
+}

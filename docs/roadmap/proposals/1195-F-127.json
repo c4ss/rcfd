@@ -1,0 +1,19 @@
+{
+  "form": 1,
+  "adr": "1195",
+  "item": "F-127",
+  "base": "58e93656c291c41fb86d4ceabef1c65f3603968c",
+  "status": "partial",
+  "note": "ADR 1195, 2026-12-17, done for the diagnosis, F-127 partial: the 2-degree wedge's pipe-flow divergence was located in the VOF host's component-averaged momentum diagonal (vof.rs lines 1822 to 1825), which the symmetry side planes inflate on thin cells (a_p 1149 times the axial and radial diagonals at 2 degrees, 47 at 10, 6.3 at 30, 1.0 with fixed-value sides); a step of 2e-7 s keeps the flow finite, while the reconstruction, the end conditions and the explicit transposed stress were ruled out, and a single-phase control on the variable-density solver diverges as well (step 6).",
+  "gap": "No cavitating venturi sheet-length trend matched with literature: ADR 1192's runs were not made. ADR 1195: the thin wedge's pipe flow diverges because the side planes inflate the averaged momentum diagonal (1149 times at 2 degrees); no remedy built, V2 not measured; the variable-density solver also diverges there. Bubble-column profile: part A (ADR 1191). No full multi-fluid Euler-Euler. Known misses: N3, N4, N4', N5, bitwise tree equality.",
+  "follow_ups": [
+    {
+      "key": "varden-thin-wedge-divergence",
+      "title": "Diagnosis of the variable-density solver's divergence on the thin axisymmetric wedge pipe flow",
+      "deps": [
+        "F-127"
+      ],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. On ADR 1195's 2-degree and 10-degree wedges (nr 8, f = 0.01), the low-Mach constant-density pipe flow of ADR 1195's rows B2 and B10 (non-finite from step 6 at both angles) is diagnosed with a registered check per candidate, the averaged momentum diagonal among them, and either it stays finite with a Courant number <= 1 for 200 steps of 0.01 s through an opt-in with the defaults bit-identical, or its cause is located with its numbers."
+    }
+  ]
+}
