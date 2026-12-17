@@ -364,3 +364,28 @@ The same entries are in `docs/roadmap/proposals/1196-F-127.json`.
 | citation | status | where | finding |
 |---|---|---|---|
 | Patankar's per-component `d` coefficient, named in the design (after ADR 1195) as the textbook form of a per-component pressure-velocity coupling; nothing is taken from it, the coupling follows from the momentum equation of component `k`, `a_kk u_k = H_k + V g_k`, and its projection on the face normal, derived in section "The coupling, from first principles" | not a source | n.a. | n.a. |
+
+## Addendum 2: the gate (2026-12-17)
+
+Run 49988511271 (head e17757d3e, `windows-latest`, shards 4) concluded **failure**: shard 1 failed, shards 2 to 4,
+`decide` and `complete` passed. The failed set, read from the four `times.tsv` artifacts, is one test:
+`analysis_setup_f1123::t3_a_mode_whose_case_is_absent_is_refused`. The failure is
+`crates/rcfd-api/tests/analysis_setup_f1123.rs` line 103, `read_to_string` of `cases/<name>.setup.toml` under
+`CARGO_TARGET_TMPDIR/f1123/proj`: "The system cannot find the path specified".
+
+- The base run 49802544622 failed five tests (ADR 1192's list, read again from its artifacts): `write_new_f998`,
+  `sa_beam_opt_ins_default_f672_bits`, `feature_registry_f1113`, `feature_registry_f1112` and `rcfd_workspace`. None of
+  them failed here. The lead says these were fixed on main since then.
+- The failed test is neither of the two known flaky tests (`runner_w47b::s1_concurrency_never_exceeds_max_runs` and
+  `w49j_warnings::ls_cli_sv301_comes_from_the_settled_step`).
+- Attribution: **not this work, by reading** (not by a run). This work changes no file of `rcfd-api` and nothing that
+  test reaches: the only library change is the opt-in of `VofSolver`. The other seven tests of the same binary passed.
+  The failing line reads a file under a folder that every process of this binary deletes and rebuilds in `run()`
+  (`remove_dir_all`, then copying, from line 109). The gate ran each of its tests in its own process. That is a race
+  between processes, which fits "path not found".
+- This work's tests in the gate: `d0_...`, `nc_w2_...`, `nc_w10_...`, `w2_...`, `w10_...` and `c_...` `ok`;
+  `v2_..._known_miss` and `p1_...` `ignored`.
+
+**Row G: missed as registered.** Every test of the new file is `ok` or `ignored` as it must be, but the failed set holds
+one test that the base run did not fail. The attribution above is a reading, not a rule of the registration. The gate
+branch is deleted. No second gate was dispatched (the lead's word). The verdict stays **partial**.
