@@ -218,3 +218,13 @@ programs in `w49i-work/ctl-f014-f103-scratch/` (`probe-d`, `probe-d2`, `ana.py`)
   PENTA_6, HEXA_8 and MIXED are not. The same cgns.org page holds unstructured files with `Elements_t` sections in ADF
   form (HeatingCoil.cgns, MovingTransient.cgns, StaticMixer.cgns, tut21.cgns), which this reader does not read; an HDF5
   copy of one of them, made with the CGNS library's converter where it is installed, would exercise the standard types.
+
+## Addendum 4 (2026-12-17): the one gate run of the stack with the two approved test edits
+
+Gate run 50032857856 (gate.yml, windows-latest, 4 shards) at 53b2bd0fd, the control branch with parts A to E merged
+after ADR 1217 (C8, 13 cases to 10) and ADR 1218 (registry rows and `w27c_registry` R1): concluded `success`, every job
+`success`. Its `times.tsv` files hold 6994 tests ok, 1937 ignored and none failed, so its failed set is empty and within
+the five failures of base run 49802544622. This work's binaries: `hdf5_core_f014` 11 ok, `hdf5_chunked_f014` 8 ok,
+`hdf5_dense_f014` 8 ok and 1 ignored (C's c4 record), `cgns_reader_f014` 9 ok, `cgns_export_f103` 5 ok,
+`w27c_registry` 4 ok, `j4_surface_readers` 14 ok. The gate branch is deleted after this reading. Every part stays
+partial as registered: no file written by the CGNS library has built a mesh.
