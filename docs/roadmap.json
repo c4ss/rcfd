@@ -11335,9 +11335,9 @@
       "F-303",
       "F-711"
     ],
-    "status": "todo",
+    "status": "done",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. A library interface (ADR 0941 D3) through which a motion source gives the rigid pose of the end of a step (angle, speed, acceleration; later the translation) from the fluid load of the trial step and restores its state for a sub-iteration, and a mesh technique takes the pose and returns the step data and the fluid force and moment on the motion's wall patches; the sliding join (annulus and sector) and the rigid and smoothed dynamic mesh implement it. Checks: a prescribed constant speed through the interface gives the run of today's mesh.sliding.angular_velocity bit for bit on the annulus and the sector pair; a prescribed angle expression theta(t) is turned to the expression's value at every step to round-off, and the interface mass conservation and the GCL keep the limits of F-250 and F-711 at a speed that changes every step, sub-iterations taken back included; the existing six_dof and prescribed dynamic-mesh cases give their bits through the interface; baseline hashes unchanged.",
-    "note": "Lead (2026-11-30): scoped by ADR 0941 (key motion-source-to-mesh-technique) at the maintainer's request of 2026-11-30 (solved region motion, connectors and general set-up diagnostics through the MCP server); priority line 1."
+    "note": "Lead (2026-11-30): scoped by ADR 0941 (key motion-source-to-mesh-technique) at the maintainer's request of 2026-11-30 (solved region motion, connectors and general set-up diagnostics through the MCP server); priority line 1. ADR 1232, 2026-12-16, done: rcfd_fv::motion_mesh is the interface of ADR 0941 D3 (MotionSource with trial and accept, Pose with turn and rigid map, MeshTechnique with step data and fluid load), with Prescribed and BodyMotion sources and the SlidingJoin (annulus and sector) and MovingMesh (rigid and smoothed) techniques; the case tree's sliding and dynamic-mesh loops step through it and keep their bits (eight recorded hashes, baseline hashes unchanged); an angle expression is turned exactly (0 rad) and interface mass 4e-16 / 3e-15 and GCL 1.2e-14 hold with a sub-iteration taken back every step, the runs equal to those without bit for bit."
   },
   {
     "id": "F-1066",
