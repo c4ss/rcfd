@@ -216,3 +216,26 @@ whole patch, as ADR 1232 left it. The source's axis is not compared with the pai
 flow (the join is laminar, F-303). The symmetry planes with `component_diagonal = "averaged"` (probe 2) and the
 instability at a large cell diffusion number (probe 3) are properties of the solver that this item works around in its
 cases and does not change.
+
+## Amendment 1 (2026-12-17): the three control rows, one cell short
+
+Written after `python scripts/process_report.py --check` on the registration commit and before any code or run of a
+check. An edit of mine before the commit dropped the bar between the limit and the source in the three control rows, so
+each row is one cell short and its kind reads as empty. No limit, estimate or check changes. The rows are:
+
+| Check | Limit | Source | Estimate | Kind |
+| --- | --- | --- | --- | --- |
+| S1c the sector pair with `sectors = 1` | S1's measure `> 2.15e-2` | negative control of S1 | `0.52` | code verification |
+| S2c, S3c the runs of S2 and S3 at two time constants (steps 286 and 143) | the measures of S2 and S3 `> 2.45e-2`, `> 1.28e-2` | negative control of S2, S3 | `0.12`, `0.13` | code verification |
+| Hc the first 50 steps of S1 (`I = 20`) | H1's measure `> 3.56e-7` | negative control of H1 | `2.1e-2` | code verification |
+
+Their kinds for the process report (the table form of ADR 1232 amendment 1):
+
+| Id | Kind |
+| --- | --- |
+| S1c the sector pair with `sectors = 1` | code verification (negative control of S1) |
+| S2c, S3c the runs of S2 and S3 at two time constants (steps 286 and 143) | code verification (negative control of S2, S3) |
+| Hc the first 50 steps of S1 (`I = 20`) | code verification (negative control of H1) |
+
+The report also names two things left to the lead (rule 9): the brief has no reading list, and ADR 1232 cites no brief
+file; and two generated files that are only not current (`docs/adr/index.md`, `docs/reference-data.md`).
