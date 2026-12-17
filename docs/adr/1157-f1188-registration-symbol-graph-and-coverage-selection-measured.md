@@ -285,3 +285,86 @@ follow-up item.
   shard and its plain twin run locally, as registered (recommended: it meets the acceptance, which names no runner);
   (b) a follow-up adds an instrumentation input to gate.yml and repeats E3 on a hosted runner. Taken as (a) in this
   registration because the acceptance is met either way; the slowdown on a hosted runner stays unmeasured.
+
+## Addendum 1: results (2026-12-17)
+
+Written after the runs; nothing above is changed. Written by Claude Opus 5.5 (`claude-opus-5-5`). Commits: 8ee3d42ab
+(this registration, alone), 3617100c0 (the code: `scripts/finer_selection.py`, `scripts/test_finer_selection.py`),
+076985ab3 (the committed mutation M2), then this addendum with the proposal. Each run was made once, in the registered
+order, on B's tree in `S/src`. Scratch records in S: `e1.log`, `graph.json`, `e2/`, `e3/`, `prof/`, `e4.log`,
+`cov.json`, `compare.log`, `result.json`, `mutate.log`.
+
+### Checks
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| T1 to T7 | each passes | one run of the new file at 3617100c0: 7 tests, OK | yes |
+| E0 | the two split lines equal | E2 and E3 both `shard 1/4 runs 1731 of 6927 tests, split 099104e771f2...` | yes |
+| E1 | reported | `rust-analyzer scip`: wall 159 s (its own count 156.0 s); index 287 426 943 bytes; its target folder 55 100 250 bytes; the graph read in 21 s: 1909 documents, 72 292 edges, `graph.json` 26 102 921 bytes | reported |
+| E2 | reported | build 1:08:06 (1389 test binaries); 1731 tests ok, 0 failed; wall 2009.5 s; summed test seconds 5896.6 s; target folder 12 989 966 068 bytes | reported |
+| E3 | reported | build 0:52:39; 1730 ok and 1 `TIMEOUT` (`immersed_unsteady_force_f346::a2t_c1_two_d_two_on_t`, at its 10 800 s limit); wall 14 306.7 s. Slowdown: wall 7.12; summed seconds of the 1730 tests ok in both 31 334.2 s over 4431.8 s, 7.07; median per-test ratio of the 458 tests over 0.5 s in E2, 5.72 (10 % quantile 1.41, 90 % 10.75). Bytes: test profiles 16 997 551 856, listing profiles 16 786 183 968, build profiles 1 440 255 584, target folder 31 559 815 003. Tests with no profile: 1, the test that timed out | reported |
+| E4 | reported | wall 257 s with 3 workers; 1730 records, no export failed; bytes written 170 284 794; 1360 files mapped; a test covers a median of 20 files | reported |
+| E5 | reported | over the 40 merges (none `ALL`), median and mean share: workspace, F-1186 37.1 % and 44.7 %, symbol graph 36.4 % and 41.0 %; shard Σ, F-1186 39.5 % and 46.8 %, symbol graph 38.8 % and 43.1 %, coverage 39.0 % and 44.4 % | reported |
+| E6 | reported | 14 of 14 selected by F-1186, by the symbol graph and by coverage; none of the fourteen is in Σ (the split at B differs from the base run's), so every coverage answer is by the fallback | reported |
+| D | by the rule | symbol graph: **do not build** ((a) 0 missed; (b) 36 merges above 10.1 %, median 36.5 %, above 10.1 %: not met; (c) 159 s, met). Coverage: **do not build** ((a) 0 missed, by the fallback; (b) 36 merges, median 40.9 %: not met; (c) 2504.8 s times 7.12 is 297.2 min, above 290: not met) | given |
+
+What the symbol index cannot resolve (D4): (i) 0 of the 1731 tests of Σ lack a definition symbol; (ii) 626 references
+to a trait method and 272 files that define a trait impl; (iii) 1374 (test, file) pairs where coverage ran a file
+outside the reach of the test's binary, over 124 files: 30 "trait impl", 91 "other" (generics, macro bodies and
+dispatch the index names only by the trait), 3 not in the index (two reached by `#[path]` from another crate's folder,
+one module file). The export log names 1461 definitions in 157 files that "should have been in an SCIP document but
+was not": test modules shared by several roots (`tests/common/mod.rs` and the like), so their own references give no
+edge; the seeds still hold them. 44 duplicate symbols are reported by the exporter.
+
+**Why neither method gains (diagnosis, reported).** Neither method answers for a file that is no `.rs` source, and every
+one of the 40 merges changes such files under a crate: the committed `*.mutation.patch` of rule 16 (in 39 of 40),
+case and data files under `tests/`, and pages under `docs/` that `src/` files name. By the registered fallback each
+takes F-1186's answer for that file, which is the crate rule (the crate and its dependents), so the share is set by the
+fallback, not by the method. Where a merge changes only `.rs` files and files with narrow readers, the gain is large:
+fa6103d5d 49.9 % to 3.3 % and 9af50ef23 36.4 % to 3.3 % by the symbol graph, 823f03a0e 100 % to 36.6 % (symbol) and
+66.9 % (coverage), 6ca3fe3d9 88.0 % to 67.5 % (coverage). Rerun with the `*.mutation.patch` files left out of each
+merge (reported, no limit; `S/nopatch.py`): medians unchanged (36.4 % symbol, 38.8 % coverage), means 30.9 % and
+36.5 %; the data files and docs pages under the crate rule still set the median.
+
+Mutations, each run once on a copy (`S/mutate.py`; its first attempt stopped at extracting the copy, a path fault of
+the scratch script, before any mutation ran; corrected and run): M1 caught by `test_g1` (and `test_g2`), M2 by
+`test_g1` (and `test_g2`), M3 by `test_g2`, M4 by `test_v1`, M5 by `test_x1`, M6 by `test_x2`, M7 by `test_d1`. 7 of
+7. M2 is committed as `scripts/test_finer_selection.mutation.patch`; `git apply` of it makes the test file fail
+(2 failures), checked before the commit.
+
+L1, L2, P and G run on this addendum's commit; their output is in the report to the lead.
+
+### Deviations and things to know
+
+- The new test file was run once before the code commit, in development, and passed; the registered run is the one
+  at 3617100c0.
+- One test of Σ timed out in E3 (a limit of gate_test, not of this registration) and wrote no profile; its seconds count
+  by the fallback.
+- E5's seconds are those of the base run; Σ's own seconds are E2's. The base run's split (shard 1) held three runnable
+  replay tests; the split at B holds none, so E6 says nothing of coverage's own answer for them.
+- The machine was shared: E2 and E3 ran with the load of other agents; the slowdown is a ratio on one machine.
+
+Actual size: done (subject to G); 0; 4; 1; 175000.
+
+Decision by the registered rule: **done**, subject to L1, L2, P and G at this addendum's commit: T1 to T7 pass, E0
+holds, E1 to E6 are run once and reported, D is given by the rule (do not build, for both methods), M1 to M7 are caught,
+with no amendment. **Partial** if G or any of L1, L2, P misses.
+
+### Open questions for the maintainer
+
+- **Q1** stands as registered: recommendation (a), the local instrumented shard.
+- **Q2. What follows the measurement (scope).** (a) Build neither, as the rule gives; narrow F-1186's own fallback
+  instead, so that a file under a crate that is no source is judged by its readers (the follow-up below), and measure
+  again; (b) build the symbol graph anyway for `.rs`-only merges. Recommendation: (a): the symbol graph is cheap (159 s)
+  and misses nothing here, but its gain is hidden behind the crate rule's answer for data files; that answer is the
+  thing to change first.
+
+### For the lead: roadmap entries
+
+> Status: done.
+
+> Note: ADR 1157, 2026-12-17, done: one shard of the gate run locally with coverage (1731 tests, wall slowdown 7.12, 17.0 GB of test profiles, indexed in 257 s, 1 test without a profile) and a rust-analyzer SCIP index of the workspace (159 s, 287 MB) were measured as selectors over 40 merges: median share of test seconds F-1186 37.1 %, symbol graph 36.4 %, and in the shard F-1186 39.5 %, coverage 39.0 %; all 14 replay tests selected; decision by the registered rule: do not build either, the fallback for non-source files under a crate sets the share.
+
+> Follow-up: A changed file under a crate that is no Rust source selects the binaries that read it, not the whole crate. Deps: F-1186, F-1188. Acceptance: Every limit not stated here is registered in the ADR before the run. scripts/select_tests.py gives a file under a crate's folder that is not a .rs file, a Cargo.toml, a build script input or a file of the select-everything list the binaries its readers name (ADR 1072's scan as extended by ADR 1133) and, when no reader is found, the crate rule as now; a replay over every first-parent commit since 2026-11-12 still selects ADR 1133's fourteen tests with no miss, and over ADR 1157's 40 merges the median share of recorded test seconds is reported beside ADR 1157's 37.1 %, with the symbol graph of ADR 1157 rerun on the narrowed fallback.
+
+The same entries are `docs/roadmap/proposals/1157-F-1188.json`.
