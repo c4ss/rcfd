@@ -812,3 +812,14 @@ unchanged.
 | I4 | rustfmt `--check` of the touched crates | clean | rule 7 | code verification |
 
 No hosted gate is made for this amendment (a data file only, by the lead's word).
+
+## Addendum 5: results of amendment 5 (2026-12-17)
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| I1 | additive only | `inventory.json`: two rows added (`case:mixing_plane.transient_coupled`, `case:sources.*.transient_coupled`, both `case_key`, `boolean`), `case_key` 967 to 969, `total` 1403 to 1405; nothing removed, renamed or retyped. `docs/studio-coverage.md`: the same counts and the section counts `mixing_plane` 11 to 12, `sources` 29 to 30. Written from this branch's release `rcfd` at 900d48bb0; committed alone as 3b5a96213 | met |
+| I2 | ok | `mesh_interfaces_f1030` 10 ok (1 earlier ignored record), `sliding_named_interface_f1031` 8 ok (2), `f126_interfaces_transient_coupled` 13 ok (the 2 known-miss records), `baseline_hashes` 3 ok (1), release, local | met |
+| I3 | every tracked patch applies | 314 patches; 312 apply. `apps/studio-web/tests/e2e/canvas-f1150.spec.mutation.patch` (`Canvas.tsx`) and `crates/rcfd-fv/tests/overset_fingerprints_adr0748.mutation.patch` (`overset.rs`) do not apply, and fail the same way on a `git archive` of origin/main 1882df0c9; this work touches neither file. This work's own patch applies | met for this work; the two are main's |
+| I4 | clean | `python scripts/fmt_check.py` for rcfd-core, rcfd-fv and rcfd-api: exit 0 | met |
+
+Decision unchanged: done for the registered part by amendment 4's rule; F-126 stays partial.
