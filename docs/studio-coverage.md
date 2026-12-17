@@ -48,7 +48,7 @@ By command: `rcfd` (2), `rcfd acoustics` (3), `rcfd call` (1), `rcfd cases` (1),
 
 ## Case schema keys (980)
 
-By section: `boundaries` (72), `chain` (5), `chemistry` (21), `components` (33), `compressible` (17), `convergence` (5), `cosim` (7), `decomposition` (17), `dynamic_mesh` (50), `electric` (5), `energy` (5), `expressions` (1), `fluid` (23), `initial` (12), `limits` (6), `linear_solver` (3), `mesh` (132), `mixing_plane` (11), `multiphase` (60), `output` (11), `particles` (89), `phase_change` (6), `physics` (8), `postprocessing` (15), `properties` (42), `radiation` (4), `regions` (6), `registers` (15), `reports` (14), `restart` (3), `rheology` (19), `scalars` (14), `solids` (10), `solver` (73), `sources` (29), `species` (9), `statistics` (3), `study` (12), `tables` (6), `thermal_interfaces` (6), `title` (1), `turbulence` (80), `udf` (9), `zone_sources` (11).
+By section: `boundaries` (72), `chain` (5), `chemistry` (21), `components` (33), `compressible` (17), `convergence` (5), `cosim` (7), `decomposition` (17), `dynamic_mesh` (48), `electric` (5), `energy` (5), `expressions` (1), `fluid` (23), `initial` (12), `limits` (6), `linear_solver` (3), `mesh` (132), `mixing_plane` (12), `multiphase` (60), `output` (11), `particles` (89), `phase_change` (6), `physics` (8), `postprocessing` (15), `properties` (42), `radiation` (4), `regions` (6), `registers` (15), `reports` (14), `restart` (3), `rheology` (19), `scalars` (14), `solids` (10), `solver` (73), `sources` (30), `species` (9), `statistics` (3), `study` (12), `tables` (6), `thermal_interfaces` (6), `title` (1), `turbulence` (80), `udf` (9), `zone_sources` (11).
 
 ## Monitor format keys (6)
 

@@ -74,14 +74,18 @@ pub fn all() -> Vec<FormatInfo> {
             name: "cgns",
             extensions: &[".cgns"],
             direction: ReadWrite,
-            status: Status::NotSupported("no HDF5/ADF layer and no independent reader locally (ADR 0048 D7)"),
+            status: Status::NotSupported(
+                "unstructured HDF5 form read and written, checked only on files this crate writes; no file written by the CGNS library has built a mesh (ADR 1210)",
+            ),
             conformance: None,
         },
         FormatInfo {
             name: "hdf5",
             extensions: &[".h5", ".hdf5"],
-            direction: ReadWrite,
-            status: Status::NotSupported("no HDF5 library adopted (ADR 0048 D7)"),
+            direction: Read,
+            status: Status::NotSupported(
+                "read-only, as the layer of the CGNS reader, which is checked only on files this crate writes (ADR 1210)",
+            ),
             conformance: None,
         },
     ]

@@ -2151,6 +2151,12 @@ pub fn case_schema() -> Schema {
                         "cyclic_seams",
                         Schema::boolean(false).doc("mrf: give the frame flux (Omega x r).S also to the faces of a rotationally cyclic pair whose two sides are in the zone (a sector of a rotor; the cyclic rotation must be about the MRF axis, else a located error). false refuses a zone with cyclic seams (ADR 0113)"),
                     )
+                    .field(
+                        "transient_coupled",
+                        Schema::boolean(false).doc("mrf: also run the zone with piso, pimple (iterative time advance) and coupled (F-126, ADR 1109); no effect on simple and simplec")
+                            .hash_omit_default()
+                            .write_omit_default(),
+                    )
                     .field("acceleration", vec3([0.0; 3], "Constant acceleration [m/s^2] for type = acceleration"))
                     .field(
                         "thrust",

@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-api --release --test f126_interfaces_transient_coupled t4_pimple_frozen_rotor_taylor_couette
+diff --git a/crates/rcfd-fv/src/pimple.rs b/crates/rcfd-fv/src/pimple.rs
+index a85d818cb..672745441 100644
+--- a/crates/rcfd-fv/src/pimple.rs
++++ b/crates/rcfd-fv/src/pimple.rs
+@@ -2111,7 +2111,7 @@ impl PimpleSolver {
+             };
+             // F-126 (ADR 1109): the relative flux of the MRF zones convects momentum
+             let phi_conv = match &self.conv_flux_offset {
+-                Some(off) => phi_conv.iter().zip(off).map(|(a, b)| a - b).collect(),
++                Some(_off) => phi_conv,
+                 None => phi_conv,
+             };
+             // F-885 (ADR 0820, opt-in): this iteration in the field record

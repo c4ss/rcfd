@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1216",
+  "item": "F-103",
+  "base": "2757a5676bac1a988a0ea2a2c5a49b0ac83da321",
+  "status": "partial",
+  "note": "ADR 1216, 2026-12-17, partial (part E of ADR 1210; G1 missed on part A's c8, inherited from B and C): rcfd_io::cgns_write writes a Mesh as unstructured CGNS in HDF5 form (standard sections or NGON_n/NFACE_n, BC_t patches) through a minimal HDF5 writer, read back bit-identical or canonically equal by parts A and D and checked against the specification's fixed fields by an independent byte walk.",
+  "gap": "No written CGNS file has been opened in a third-party viewer or checked by the HDF5 or CGNS library (samples wait for the maintainer in ParaView). EnSight Gold export has not been opened in a viewer; its hexa8 node order, nfaced orientation and binary widths are unverified. The registry rows cgns and hdf5 stay NotSupported (ADR 1210 question 2).",
+  "follow_ups": []
+}

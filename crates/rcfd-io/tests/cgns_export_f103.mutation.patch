@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-io --release --target-dir target/mutation --test cgns_export_f103 -- e2_standard_element_types_round_trip
+diff --git a/crates/rcfd-io/src/cgns_write.rs b/crates/rcfd-io/src/cgns_write.rs
+index c54b2bc6e..1a2076c6c 100644
+--- a/crates/rcfd-io/src/cgns_write.rs
++++ b/crates/rcfd-io/src/cgns_write.rs
+@@ -156,7 +156,7 @@ fn standard(faces: &[Vec<usize>]) -> Option<(i64, Vec<usize>)> {
+         nodes.extend(all.iter().filter(|n| !base.contains(n)));
+     } else {
+         for i in 0..base_len {
+-            let b = nodes[i];
++            let b = nodes[(i + 1) % base_len];
+             let mut above = BTreeSet::new();
+             for f in faces {
+                 for k in 0..f.len() {
