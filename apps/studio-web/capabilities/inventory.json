@@ -20,9 +20,9 @@
     "mcp_tool": 82,
     "cli_command": 55,
     "cli_option": 224,
-    "case_key": 978,
+    "case_key": 980,
     "monitor_format_key": 6,
-    "total": 1414
+    "total": 1416
   },
   "capabilities": [
     {"id":"service:cosim.advance","kind":"service_method","source":"service.info"},
@@ -860,6 +860,7 @@
     {"id":"case:mesh.sliding.planar.stator_nx","kind":"case_key","source":"settings.schema","type":"integer"},
     {"id":"case:mesh.sliding.pressure.conservative_non_orth_flux","kind":"case_key","source":"settings.schema","type":"boolean"},
     {"id":"case:mesh.sliding.pressure.turning_walls","kind":"case_key","source":"settings.schema","type":"array"},
+    {"id":"case:mesh.sliding.radial_inlet.velocity","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:mesh.sliding.rotor_walls","kind":"case_key","source":"settings.schema","type":"string","enum":["rotating","rest"]},
     {"id":"case:mesh.source","kind":"case_key","source":"settings.schema","type":"string","enum":["generator","file"]},
     {"id":"case:mesh.target_y_plus","kind":"case_key","source":"settings.schema","type":"number"},
@@ -1146,7 +1147,8 @@
     {"id":"case:reports.*.point","kind":"case_key","source":"settings.schema","type":"array"},
     {"id":"case:reports.*.scalar","kind":"case_key","source":"settings.schema","type":"string"},
     {"id":"case:reports.*.statistic","kind":"case_key","source":"settings.schema","type":"string","enum":["average","min","max"]},
-    {"id":"case:reports.*.type","kind":"case_key","source":"settings.schema","type":"string","enum":["force","moment","force_coefficient","volume_average","volume_integral","area_average","area_integral","mass_flow","heat_flow","probe","minimum","maximum","expression","y_plus","scalar_flux","scalar_average","volume_std","area_std","mass_weighted_average","area_min","area_max","vector_flux"]},
+    {"id":"case:reports.*.swirl.zone","kind":"case_key","source":"settings.schema","type":"string"},
+    {"id":"case:reports.*.type","kind":"case_key","source":"settings.schema","type":"string","enum":["force","moment","force_coefficient","volume_average","volume_integral","area_average","area_integral","mass_flow","heat_flow","probe","minimum","maximum","expression","y_plus","scalar_flux","scalar_average","volume_std","area_std","mass_weighted_average","area_min","area_max","vector_flux","swirl_max"]},
     {"id":"case:reports.*.u_ref","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:restart.from","kind":"case_key","source":"settings.schema","type":"string"},
     {"id":"case:restart.method","kind":"case_key","source":"settings.schema","type":"string","enum":["gradient","nearest","inverse_distance","least_squares","conservative","conservative_overlap"]},
