@@ -378,3 +378,53 @@ corrections of the set-up's text; no limit's source or kind changes.
    the boundary sections: QUAD_4 (H1, Y1), TRI_3 (T1), TRI_3 and QUAD_4 (W1).
 2. **M1's patch `walls`** has 8 faces, not 9: the two prisms have 8 boundary faces, the tetrahedron's base covers one
    of them and adds 3, so 10 boundary faces, 2 in `base` and 8 in `walls`. No limit names the number.
+
+## Addendum 1: results (2026-12-17)
+
+Code head H = e42c50ab9 (code at 60217e4c2, the M3 patch at e42c50ab9); base B = 2757a5676. The test file was run once
+in development before the code commit 60217e4c2; it passed on that first run and nothing was changed after it.
+
+| Row | Limit | Measured | Met |
+|---|---|---|---|
+| E1 | P1, M1: 0 differences; F-011 ok; sections 22/23; volumes within 1e-9 relative, positive | 0 and 0 differences; F-011 ok; `NGON_n` 22, `NFACE_n` 23; worst relative error 0 (P1), 3.3e-16 (M1); all positive | met |
+| E2 | H1, T1, W1, Y1: canonical forms equal; F-011 ok; sections as Amendment 1 | equal; ok; `HEXA_8`+`QUAD_4`, `TETRA_4`+`TRI_3`, `PENTA_6`+`QUAD_4`+`TRI_3`, `PYRA_5`+`QUAD_4` | met |
+| E3 | 0 mismatches of the byte walk | H1 (35528 bytes, 49 paths) 0; P1 (37728 bytes, 53 paths) 0 | met |
+| R | 6 of 6 refused naming the reason | 6 of 6 | met |
+| N1 | 5 of 5 planted defects found | 5 of 5 | met |
+| X1 | 0 differences from X0 but I4 for I8 | 0; I4 for I8 at `Zone_t`, `IndexRange_t`, `IndexArray_t` | met |
+| U1 | 0 files outside the list | 8 files, all owned; `lib.rs` +2, `hdf5/mod.rs` +1, `interchange-formats.md` +8 | met |
+| L1 | exit 0 each, on 60217e4c2 | fmt 0; clippy `-D warnings` 0; `--lib` 40 passed; the test file 5 passed | met |
+| G1 | every `cgns_export_f103` test ok; no failed test outside F0 | run 49930144240 at e42c50ab9, conclusion failure: the five tests ok (shards 1, 3, 4); failed set {`hdf5_core_f014::c8_unsupported_features_are_errors_naming_the_section`}, not in F0 | **missed** |
+| V1 | not run | not run | not run |
+
+G1's miss, with the evidence. The one failed test is part A's c8 (shard 2, `hdf5_core_f014.rs:1133`, 10 of 13). Its
+three missed cases are "chunked layout", "dense links" and "dense attributes", which expect the refusal text of the
+stubs that parts B and C replaced; the other ten cases are met. This work changes no line of `hdf5/chunk.rs`,
+`hdf5/dense.rs` or `hdf5_core_f014.rs` (`git diff --stat 2757a5676..e42c50ab9` on them is empty); the failure comes
+with base B, the scratch merge of B, C and D. The registered rule counts it as a miss of G1 all the same. c8 is not
+changed here: its edit is the maintainer's. None of the five tests of F0 failed in this run.
+
+Mutations, each on a scratch copy against its one test: M1 E3, M2 E1, M3 E2, M4 E3, M5 E3, M6 E3, M7 E1 caught at their
+assertions; M8 caught by E1 at the read (part D refused the file: "CellDimension and PhysicalDimension [262145, 1]").
+8 of 8.
+
+Samples for V1 (scratch, not committed): `samples/box_hexa_8.cgns` (H1, 8 cells, 27 points, SHA-256 72733ed2...) and
+`samples/tet_prism_mixed.cgns` (M1, 3 cells, **9** points, SHA-256 8a986e2d...), under
+`E:/projects/cfd/w49i-work/f103-cgns-export-scratch/`. The registration's ParaView step says 7 points for the mixed
+sample; that is a slip of the text, M1 has 9. X1's match is by node label, so an I4 `DataArray_t` of the written file
+matched an I4 `DataArray_t` already in X0, not the I8 connectivity of X0's sections.
+
+Deviation of process: the conversation was summarised once before the code; the reading of AGENTS.md, the rules, ADR
+1210 and the brief in full that goal step 1 asks after a summary was made only after the gate run, not before the code.
+
+Size (actual): partial; 0; 0; 2; about 400000 (an estimate, not counted).
+
+Decision by the registered rule: **partial** (G1 missed). F-103 stays partial.
+
+### For the lead: roadmap entries
+
+> status: partial
+
+> note: ADR 1216, 2026-12-17, partial (part E of ADR 1210; G1 missed on part A's c8, inherited from B and C): rcfd_io::cgns_write writes a Mesh as unstructured CGNS in HDF5 form (standard sections or NGON_n/NFACE_n, BC_t patches) through a minimal HDF5 writer, read back bit-identical or canonically equal by parts A and D and checked against the specification's fixed fields by an independent byte walk.
+
+> gap: No written CGNS file has been opened in a third-party viewer or checked by the HDF5 or CGNS library (samples wait for the maintainer in ParaView). EnSight Gold export has not been opened in a viewer; its hexa8 node order, nfaced orientation and binary widths are unverified. The registry rows cgns and hdf5 stay NotSupported (ADR 1210 question 2).
