@@ -304,3 +304,12 @@ Decision so far: **partial** (R-Q missed; MU5 not caught). The registered gate r
 > gap: Missing after ADR 1165: the cell quality threshold of F-247 (mean ratio >= 0.2) under a faster stroke: with T = 4 the remesher leaves cells at 0.140 after steps and 0.147 after events (F-247 measured 0.241 with T = 16); the Studio inventory rows of the new keys wait for the maintainer.
 
 > follow-up: "Local remeshing keeps the mean ratio above 0.2 on a fast piston stroke", deps F-305; acceptance as in `docs/roadmap/proposals/1165-F-305.json`.
+
+## Amendment 2 (2026-12-17, before the registered gate run)
+
+`python scripts/process_report.py --check` names the row N1 of the table of checks: its kind "negative control" is not
+one of the four of rule 14. Its kind is **code verification (negative control)**; nothing else of N1 changes. The table
+cannot be edited (rule 18) and has a column "kind", so the script does not read a later "| Id | Kind |" table; the row
+needs the lead's line `docs/adr/1165-f305-registration-remeshing-in-the-case-tree.md: N1 (control)` in the exceptions
+file `registration-kind` (as for ADR 1034's rows). The other failure the script names, `docs/adr/index.md` not
+current, is a generated file left to the lead (rule 9).
