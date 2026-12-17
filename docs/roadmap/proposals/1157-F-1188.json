@@ -1,0 +1,19 @@
+{
+  "form": 1,
+  "adr": "1157",
+  "item": "F-1188",
+  "base": "4ef80ad17f400512e1d328424e651d674cb5ec5e",
+  "status": "done",
+  "note": "ADR 1157, 2026-12-17, done: one shard of the gate run locally with coverage (1731 tests, wall slowdown 7.12, 17.0 GB of test profiles, indexed in 257 s, 1 test without a profile) and a rust-analyzer SCIP index of the workspace (159 s, 287 MB) were measured as selectors over 40 merges: median share of test seconds F-1186 37.1 %, symbol graph 36.4 %, and in the shard F-1186 39.5 %, coverage 39.0 %; all 14 replay tests selected; decision by the registered rule: do not build either, the fallback for non-source files under a crate sets the share.",
+  "follow_ups": [
+    {
+      "key": "select-tests-readers-for-non-source-files-under-a-crate",
+      "title": "A changed file under a crate that is no Rust source selects the binaries that read it, not the whole crate",
+      "deps": [
+        "F-1186",
+        "F-1188"
+      ],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. scripts/select_tests.py gives a file under a crate's folder that is not a .rs file, a Cargo.toml, a build script input or a file of the select-everything list the binaries its readers name (ADR 1072's scan as extended by ADR 1133) and, when no reader is found, the crate rule as now; a replay over every first-parent commit since 2026-11-12 still selects ADR 1133's fourteen tests with no miss, and over ADR 1157's 40 merges the median share of recorded test seconds is reported beside ADR 1157's 37.1 %, with the symbol graph of ADR 1157 rerun on the narrowed fallback."
+    }
+  ]
+}
