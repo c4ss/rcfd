@@ -332,3 +332,14 @@ Decision by the registered rule: **done**. Every row is met on both pairs, and e
 
 The same entries are in `docs/roadmap/proposals/1233-F-1066.json`, which passes
 `python scripts/roadmap_proposals.py check docs/roadmap/proposals/1233-F-1066.json --start 1211`.
+
+## Addendum 2: the hosted gate (2026-12-17)
+
+Run 49962019884 (head 64873a154, four shards, windows-latest) concluded success: `decide`, the four shards and
+`complete` passed, with 7000 tests ok, 0 failed and 1942 ignored. That is the 6987 of ADR 1232's gate (run 49936142443)
+plus the 13 tests of `solved_rotation_f1066`, all ok on the hosted runner. The base run 49811001639 had no failed test,
+so no test fails here that passed there. The longest of the new tests took 134 s there (`s2_constant_torque_reaches_its_
+balance_annulus`; 108 s for S1 and 83 s for S3 on the annulus), against about 75 s on the shared machine. The gate
+branch is deleted.
+
+Verdict by the registered rule: **done**, unchanged from addendum 1.
