@@ -208,14 +208,14 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1122](1122-f250-registration-sliding-known-misses-two-correctors-and-the-static-wall.md) | F-250 registration: the three known misses of the sliding interface (two correctors, the static wall) | REGISTERED | 2026-12-16 | 2 | F-250 | partial |
 | [1123](1123-f250-registration-planar-sliding-and-a-swirl-check-that-sees-the-rotor-mesh-flux.md) | F-250 registration: planar sliding, and a swirl check that sees the rotor mesh flux | REGISTERED | 2026-12-16 | 1 | F-250 | partial |
 | [1151](1151-f1194-registration-quadratic-faces-to-wall.md) | F-1194 registration: mode shapes mapped to a CFD wall from 6-node and 8-node faces by their quadratic shape functions | REGISTERED | 2026-12-16 | 1 | F-1194 | partial |
-| [1154](1154-f1199-registration-sliding-pressure-keys.md) | F-1199 registration: case keys for the flux of the pressure equation last solved and for the pressure gradient of a turning wall at rest | REGISTERED | 2026-12-16 | 5 | F-1199 | todo |
+| [1154](1154-f1199-registration-sliding-pressure-keys.md) | F-1199 registration: case keys for the flux of the pressure equation last solved and for the pressure gradient of a turning wall at rest | REGISTERED | 2026-12-16 | 5 | F-1199 | done |
 | [1158](1158-f1193-registration-lscc-impeller-passage-mesh.md) | F-1193 registration: a mesh of one passage of the NASA Low-Speed Centrifugal Compressor impeller from its tables | REGISTERED | 2026-12-16 | 2 | F-1193 | done |
-| [1160](1160-f242-registration-bouncing-ball-fmu-as-an-inlet-function.md) | F-242 registration: the Reference FMUs' bouncing ball as a time-dependent inlet function | REGISTERED | 2026-12-16 | 1 | F-242 | todo |
-| [1163](1163-f312-registration-overset-component-in-the-case-tree.md) | F-312 registration: an overset component in the case tree, listed by the CLI and the tool surface, against the library loop bit for bit | REGISTERED | 2026-12-16 | 4 | F-312 | todo |
+| [1160](1160-f242-registration-bouncing-ball-fmu-as-an-inlet-function.md) | F-242 registration: the Reference FMUs' bouncing ball as a time-dependent inlet function | REGISTERED | 2026-12-16 | 1 | F-242 | partial |
+| [1163](1163-f312-registration-overset-component-in-the-case-tree.md) | F-312 registration: an overset component in the case tree, listed by the CLI and the tool surface, against the library loop bit for bit | REGISTERED | 2026-12-16 | 4 | F-312 | partial |
 | [1164](1164-f369-registration-the-couplings-share-of-the-linear-field-error-on-b3.md) | F-369 registration: the coupling's share of the error of a linear field on the planar B3 | REGISTERED | 2026-12-16 | 2 | F-369 | partial |
-| [1231](1231-f1092-registration-sector-sliding-on-a-named-interface-pair.md) | F-1092 registration: periodic sector sliding on a named interface pair | REGISTERED | 2026-12-16 | 2 | F-1092 | todo |
-| [1232](1232-f1065-registration-motion-source-to-mesh-technique.md) | F-1065 registration: one interface from a motion source to the mesh techniques | REGISTERED | 2026-12-16 | 4 | F-1065 | todo |
-| [1233](1233-f1066-registration-solved-rotation-on-the-sliding-join-explicit.md) | F-1066 registration: a solved rotation drives the sliding rotor zone, explicit coupling | REGISTERED | 2026-12-17 | 3 | F-1066 | todo |
+| [1231](1231-f1092-registration-sector-sliding-on-a-named-interface-pair.md) | F-1092 registration: periodic sector sliding on a named interface pair | REGISTERED | 2026-12-16 | 2 | F-1092 | partial |
+| [1232](1232-f1065-registration-motion-source-to-mesh-technique.md) | F-1065 registration: one interface from a motion source to the mesh techniques | REGISTERED | 2026-12-16 | 4 | F-1065 | done |
+| [1233](1233-f1066-registration-solved-rotation-on-the-sliding-join-explicit.md) | F-1066 registration: a solved rotation drives the sliding rotor zone, explicit coupling | REGISTERED | 2026-12-17 | 3 | F-1066 | done |
 
 ## Structural solver (396)
 
@@ -967,11 +967,11 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1145](1145-f1198-registration-the-process-report-reads-a-registrations-table.md) | F-1198 registration: the process report reads a registration's table of checks (pipes in code spans, abbreviated kinds, kinds given by an amendment) | REGISTERED | 2026-12-16 | 2 | F-1198 | done |
 | [1149](1149-f1184-registration-push-main-built-group-only-for-built-in-pages.md) | F-1184 registration: push_main's built group only for a docs page built in by include_str! or include_bytes! | REGISTERED | 2026-12-16 | 1 | F-1184 | done |
 | [1156](1156-f1201-registration-the-split-from-times-scaled-by-build-time.md) | F-1201 registration: the shard split from recorded times scaled by each shard's build time | REGISTERED | 2026-12-16 | 3 | F-1201 | done |
-| [1157](1157-f1188-registration-symbol-graph-and-coverage-selection-measured.md) | F-1188 registration: a symbol graph and a per-test coverage record, measured as test selectors beside the crate-level selector | REGISTERED | 2026-12-16 | 1 | F-1188 | todo |
+| [1157](1157-f1188-registration-symbol-graph-and-coverage-selection-measured.md) | F-1188 registration: a symbol graph and a per-test coverage record, measured as test selectors beside the crate-level selector | REGISTERED | 2026-12-16 | 1 | F-1188 | done |
 | [1161](1161-f858-registration-the-gate-runs-edit-lock-f855-and-keeps-a-failed-tests-project-folder.md) | F-858 registration: the gate runs edit_lock_f855 and keeps the project folder of a failed edit-lock test | REGISTERED | 2026-12-16 | 2 | F-855 | partial |
 | [1161](1161-f858-registration-the-gate-runs-edit-lock-f855-and-keeps-a-failed-tests-project-folder.md) | F-858 registration: the gate runs edit_lock_f855 and keeps the project folder of a failed edit-lock test | REGISTERED | 2026-12-16 | 2 | F-858 | partial |
 | [1162](1162-f269-registration-data-gated-fail-switch-and-inline-scan.md) | F-269 registration: a switch that fails the data-gated tests, and the scan of inline test modules | REGISTERED | 2026-12-16 | 1 | F-269 | partial |
-| [1168](1168-f1195-registration-the-pull-request-check.md) | F-1195 registration: the pull request's required check (selected tests, baseline_hashes, committed mutations) | REGISTERED | 2026-12-16 | 2 | F-1195 | todo |
+| [1168](1168-f1195-registration-the-pull-request-check.md) | F-1195 registration: the pull request's required check (selected tests, baseline_hashes, committed mutations) | REGISTERED | 2026-12-16 | 2 | F-1195 | partial |
 
 ## Records with no item in the file name (276)
 
