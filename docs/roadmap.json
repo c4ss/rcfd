@@ -12597,9 +12597,10 @@
     "deps": [
       "F-1186"
     ],
-    "status": "todo",
+    "status": "partial",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. A workflow runs on every pull request against main and is green only if: the integration test binaries the selector of F-1186 selects from the pull request's diff pass (a selector fault selects all, shown by a test); baseline_hashes passes whatever is selected; every committed mutation patch of a changed crate, and every committed mutation patch that patches a changed file, is caught. Shown on hosted runners by pull requests the registration names beforehand: one that changes one crate (the selected set and the minutes stated), one that breaks a test of a dependent crate (red), one that leaves a committed mutation uncaught in the way the merge of F-1131 did on 2026-12-16 (red), one that changes no Rust (no test binary built). gate.yml's scheduled run, every existing test and baseline_hashes.rs are unchanged.",
-    "note": "Lead (2026-12-16): entered from the scoping record ADR 1144 on the maintainer's word of that day (\"scope the merge-request process\")."
+    "gap": "Missing: a green hosted run after the correction, and the four hosted pull requests of the acceptance (one crate, a dependent's test broken, F-1131's uncaught mutation, no Rust), which need the workflow on main (ADR 1168 PR-A to PR-D). Open: baseline_hashes when nothing is selected, sharding a long list, retrying a failed test (ADR 1168 Q1, Q2, Q4).",
+    "note": "Lead (2026-12-16): entered from the scoping record ADR 1144 on the maintainer's word of that day (\"scope the merge-request process\"). ADR 1168, 2026-12-16, partial: .github/workflows/pr-check.yml runs on every pull request against main: scripts/pr_check.py plans the selector's binaries (a fault runs everything in 4 shards), baseline_hashes with every selection, and the committed mutations of the changed crates and files; required check is green only if each ran as planned; local rows and 6 of 6 mutations met; hosted run 49915694901 ran 6974 tests with none failed and caught 80 of 80 mutations, but was red by its own summary step, since corrected."
   },
   {
     "id": "F-1196",
