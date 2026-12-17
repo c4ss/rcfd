@@ -12431,8 +12431,9 @@
     "deps": [
       "F-1042"
     ],
-    "status": "todo",
-    "acceptance": "A solid case key, off by default, makes the solid case read its Gmsh mesh with gmsh_solid::read_file_with_prisms; a case without the key keeps its bits (baseline_hashes); a case of prisms with the key solves the cantilever of ADR 1000 W6 within that row's limits; limits not stated here are registered in the ADR before the run."
+    "status": "done",
+    "acceptance": "A solid case key, off by default, makes the solid case read its Gmsh mesh with gmsh_solid::read_file_with_prisms; a case without the key keeps its bits (baseline_hashes); a case of prisms with the key solves the cantilever of ADR 1000 W6 within that row's limits; limits not stated here are registered in the ADR before the run.",
+    "note": "ADR 1153, 2026-12-16, done: the solid case key mesh.prisms (off by default, read outside the schema as rotating.campbell is) reads a Gmsh .msh through gmsh_solid::read_file_with_prisms; the cantilever of ADR 1000 W6 from case files gives 6.35e-5 (Wedge15) and 7.25e-3 (Wedge6) of Timoshenko, a case without the key keeps its bits, 4 of 4 refusals and 4 of 4 mutations caught; gate run 49887405765 with no failed test."
   },
   {
     "id": "F-1161",
