@@ -1,0 +1,18 @@
+# expect-fail: cargo test -p rcfd-turb --release --target-dir target/mutation --test f207_synthetic_inflow t1_anisotropic_stresses_match_chan180_row
+diff --git a/crates/rcfd-turb/src/synthetic_inflow.rs b/crates/rcfd-turb/src/synthetic_inflow.rs
+index 90a59e6b0..5965323a2 100644
+--- a/crates/rcfd-turb/src/synthetic_inflow.rs
++++ b/crates/rcfd-turb/src/synthetic_inflow.rs
+@@ -138,9 +138,9 @@ impl SyntheticInflow {
+             }
+             let l = &self.chol;
+             *o = [
+-                l[0][0] * w[0],
+-                l[1][0] * w[0] + l[1][1] * w[1],
+-                l[2][0] * w[0] + l[2][1] * w[1] + l[2][2] * w[2],
++                l[0][0] * w[0] + l[1][0] * w[1] + l[2][0] * w[2],
++                l[1][1] * w[1] + l[2][1] * w[2],
++                l[2][2] * w[2],
+             ];
+         }
+         &self.out

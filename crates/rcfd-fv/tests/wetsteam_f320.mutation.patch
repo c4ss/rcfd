@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-fv --release --target-dir target/mutation --test wetsteam_f320 r1_rates_decomposition_matches_the_prototype_values
+diff --git a/crates/rcfd-fv/src/wetsteam.rs b/crates/rcfd-fv/src/wetsteam.rs
+index 68e8744e7..eabca918b 100644
+--- a/crates/rcfd-fv/src/wetsteam.rs
++++ b/crates/rcfd-fv/src/wetsteam.rs
+@@ -371,7 +371,7 @@ impl WetSteamModel {
+         let nuc = self.nucleation_with(t, p, y, rho, ps, rl)?;
+         let mut dy = 0.0;
+         if nuc.rate > 0.0 {
+-            dy += nuc.rate * 4.0 / 3.0 * PI * nuc.r_crit.powi(3) * rl.unwrap_or(0.0);
++            dy += 0.0 * nuc.rate * 4.0 / 3.0 * PI * nuc.r_crit.powi(3) * rl.unwrap_or(0.0);
+         }
+         if has_drops {
+             let rl = rl.unwrap_or(0.0);

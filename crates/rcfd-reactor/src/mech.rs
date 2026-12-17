@@ -204,6 +204,8 @@ pub struct Reaction {
     pub collider: Option<usize>,
     /// Sum of product coefficients minus sum of reactant coefficients.
     pub dnu: f64,
+    /// Forward reaction orders `(species, order)` from `FORD` lines (ADR 1202); empty: the stoichiometric coefficients.
+    pub orders: Vec<(usize, f64)>,
 }
 
 /// A mechanism: elements, species, reactions.
@@ -435,7 +437,19 @@ impl Mechanism {
                 }
                 p
             };
-            q_out[ir] = kf * conc(&r.reactants) - if r.reversible { kr * conc(&r.products) } else { 0.0 };
+            // ADR 1202 D2: with forward orders, no reaction without one of its reactants (also keeps 0^-0.3 out)
+            let ordered = |list: &[(usize, f64)]| -> f64 {
+                if list.iter().any(|&(k, _)| !(c[k] > 0.0)) {
+                    return 0.0;
+                }
+                list.iter().map(|&(k, o)| c[k].powf(o)).product()
+            };
+            let fwd = if r.orders.is_empty() {
+                conc(&r.reactants)
+            } else {
+                ordered(&r.orders)
+            };
+            q_out[ir] = kf * fwd - if r.reversible { kr * conc(&r.products) } else { 0.0 };
         }
     }
 }
@@ -719,17 +733,26 @@ fn build(parts: Parts) -> Result<Mechanism, MechError> {
         u => return merr(0, format!("units {u}")),
     };
     let mut reactions: Vec<Reaction> = Vec::new();
+    let mut raw_a: Vec<f64> = Vec::new();
     for (ln, text) in &parts.reaction_lines {
         let ln = *ln;
         let t = text.as_str();
         if t.contains('=') && !t.contains('/') {
-            reactions.push(parse_reaction(t, ln, &idx, species.len(), e_scale)?);
+            let (r, a) = parse_reaction(t, ln, &idx, species.len(), e_scale)?;
+            reactions.push(r);
+            raw_a.push(a);
             continue;
         }
         let Some(r) = reactions.last_mut() else {
             return merr(ln, "auxiliary line before any reaction");
         };
         parse_aux(t, ln, r, &idx, e_scale)?;
+    }
+    // ADR 1202 D1: with forward orders, A's unit follows the sum of the orders
+    for (r, a) in reactions.iter_mut().zip(&raw_a) {
+        if !r.orders.is_empty() {
+            r.arr[0] = convert_a(*a, r.orders.iter().map(|x| x.1).sum());
+        }
     }
     for r in &reactions {
         if r.kind == Kind::Falloff && r.low.is_none() {
@@ -756,7 +779,7 @@ fn parse_reaction(
     idx: &HashMap<String, usize>,
     ns: usize,
     e_scale: f64,
-) -> Result<Reaction, MechError> {
+) -> Result<(Reaction, f64), MechError> {
     let toks: Vec<&str> = text.split_whitespace().collect();
     if toks.len() < 4 {
         return merr(
@@ -847,7 +870,7 @@ fn parse_reaction(
         (None, false) => (Kind::Elementary, None),
     };
     let order = nre + if kind == Kind::ThreeBody { 1.0 } else { 0.0 };
-    Ok(Reaction {
+    let r = Reaction {
         equation: eq.clone(),
         line: ln,
         reactants,
@@ -865,7 +888,9 @@ fn parse_reaction(
         },
         collider,
         dnu: npr - nre,
-    })
+        orders: Vec::new(),
+    };
+    Ok((r, a))
 }
 
 fn parse_aux(
@@ -924,8 +949,26 @@ fn parse_aux(
                 r.rev = Some([convert_a(v[0], order), v[1], v[2] * e_scale]);
                 r.reversible = true;
             }
-            "SRI" | "PLOG" | "FORD" | "RORD" | "LT" | "RLT" | "HIGH" | "TDEP" | "EXCI" | "UNITS" | "JAN" | "FIT1"
-            | "XSMI" => {
+            "FORD" => {
+                if r.reversible || r.kind != Kind::Elementary {
+                    return merr(ln, "FORD is supported for elementary irreversible reactions only");
+                }
+                let [sp, v] = vals[..] else {
+                    return merr(ln, "FORD needs a species and one number");
+                };
+                let Some(&sk) = idx.get(&sp.to_ascii_uppercase()) else {
+                    return merr(ln, format!("unknown species '{sp}' in FORD"));
+                };
+                let order = parse_f(v, ln, "FORD order")?;
+                if r.orders.is_empty() {
+                    r.orders = r.reactants.clone();
+                }
+                match r.orders.iter_mut().find(|x| x.0 == sk) {
+                    Some(x) => x.1 = order,
+                    None => r.orders.push((sk, order)),
+                }
+            }
+            "SRI" | "PLOG" | "RORD" | "LT" | "RLT" | "HIGH" | "TDEP" | "EXCI" | "UNITS" | "JAN" | "FIT1" | "XSMI" => {
                 return merr(ln, format!("auxiliary keyword {key} is not supported"));
             }
             _ => {

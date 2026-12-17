@@ -1,0 +1,7 @@
+## ADR 1160 (F-242): the Reference FMUs' bouncing ball, its published standalone output
+
+Read 2026-12-16 for ADR 1160, from files fetched that day; nothing here is from memory.
+
+| Quantity | Source | Value and use |
+| --- | --- | --- |
+| Height h and velocity v of the bouncing ball at 0, 0.01, ..., 3 s (301 rows), from the FMU's co-simulation (forward Euler at 1e-3 s, g -9.81 m/s^2, e 0.7, v_min 0.1 m/s, h(0) 1 m) | Modelica Association, Reference FMUs, tag v0.0.42 (commit `75d16f87da2fba3c552c99cd683128a9591c1fa3`), BSD 2-clause: `BouncingBall/BouncingBall_out.csv` (sha256 `7123af5e548a120e20a8167a7ece4df442474b7788a31bf57d2c0c177702a150`), with `BouncingBall/model.c`, `src/cosimulation.c` and `src/fmi3Functions.c` | copied unchanged to `crates/rcfd-api/tests/fmi_bouncing_ball_f242/`; ADR 1160, checks A1 to A3 (`crates/rcfd-api/tests/fmi_bouncing_ball_f242.rs`) |

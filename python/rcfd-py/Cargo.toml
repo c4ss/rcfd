@@ -1,0 +1,24 @@
+# Python bindings of rcfd-api (F-083, ADR 1171). Outside the root workspace, with its own lock file seeded from the
+# root's: pyo3 and numpy are the exception of agent rule 5, version 7 (the maintainer's answer to ADR 1170).
+[workspace]
+
+[package]
+name = "rcfd-py"
+description = "Python bindings of the rcfd solver API"
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-only"
+publish = false
+
+[lib]
+name = "rcfd_py"
+crate-type = ["cdylib"]
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[dependencies]
+rcfd-api = { path = "../../crates/rcfd-api" }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+pyo3 = { version = "0.30", features = ["extension-module", "abi3-py39"] }
+numpy = "0.30"

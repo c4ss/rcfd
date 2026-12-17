@@ -32,8 +32,8 @@ distinct run ids}. [ADR 0854](adr/0854-f984-registration-derived-pictures-and-a-
 range at the snapshot}, `slice` {`axis` (`x`, `y` or `z`), `at`}, `cut_surface` {`axis`?, `at`? (a cut plane, given
 together), `keep`? (`below` or `above`), `vectors`? (a boolean, arrows); a cut or `vectors` true} or
 `streamlines` {`axis`?, `seeds`? (1 to 1000)}}, a derived picture of `derive_picture` drawn by the field view, and
-`mesh_picture` {`mesh`: an entry of `list_meshes` that reads as a mesh}; `export_view` refuses both (1003 at
-`panels[i].kind`).
+`mesh_picture` {`mesh`: an entry of `list_meshes` that reads as a mesh}; the page `export_view` writes draws both
+([ADR 1070](adr/1070-f1006-registration-adr-1040-on-the-current-base.md), F-1006).
 Each run, case, mesh, field, snapshot and monitor must exist. An error's `key` is the dotted path of
 the value (`version`, `layout.columns`, `panels[2].kind`, `panels[1].colour` for a key that is not allowed). The Studio
 draws each kind with its existing view: the case's and the mesh's rows of the project home, the run workspace, the field
@@ -53,16 +53,22 @@ steps from its creation to its last result, which `read_view` gives as `process`
 [ADR 0817](adr/0817-f977-registration-layouts-chosen-by-the-case-category.md) (F-977) adds a second form,
 `{version: 1, run, title?, layout?}` without `panels`: a view of a run that takes the layout of its case's category
 (the panels chosen for the category of the run's case); `run` and `panels` together are refused at `panels`.
+[ADR 0859](adr/0859-f986-registration-plot-and-field-panels-that-follow-a-cases-newest-run.md) (F-986) adds `plot`
+{`case`: a `.toml` or `.json` file under `cases/`, in place of `run`} (the residuals of the case's newest run) and
+`field` {`case`, `field`: a field the case stores, in place of `run`, with no `snapshot`} (the latest snapshot of the
+case's newest run, followed while it runs); the page `export_view` writes draws each for the case's newest run.
 "#;
 
 /// ADR 0862 finding 1: the panel forms of the description, (kind, first key), in order.
-const FORMS: [(&str, &str); 13] = [
+const FORMS: [(&str, &str); 15] = [
     ("case", "case"),
     ("run", "run"),
     ("field", "run"),
+    ("field", "case"),
     ("mesh", "mesh"),
     ("mesh", "case"),
     ("plot", "run"),
+    ("plot", "case"),
     ("monitor", "run"),
     ("monitor", "case"),
     ("table", "runs"),
@@ -392,7 +398,9 @@ fn n1_flat() {
     assert_eq!(
         miss,
         pairs(&[
+            ("field", "case"),
             ("mesh", "case"),
+            ("plot", "case"),
             ("monitor", "case"),
             ("setting", "case"),
             ("process", "case")
@@ -418,6 +426,6 @@ fn n2_flat() {
     let forms = panel_forms(&added);
     let miss = missing_panel_forms(&added, &flat(section(DOCS)));
     eprintln!("n2_flat: {} forms, missing {miss:?}", forms.len());
-    assert_eq!(forms.len(), 14);
+    assert_eq!(forms.len(), 16);
     assert_eq!(miss, pairs(&[("probe", "run")]));
 }

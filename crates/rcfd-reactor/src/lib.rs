@@ -11,6 +11,7 @@ pub mod cluster;
 pub mod drg;
 pub mod equil;
 pub mod flamelet;
+pub mod flamelet_file;
 pub mod isat;
 pub mod json;
 pub mod mech;
