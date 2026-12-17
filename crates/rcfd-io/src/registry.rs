@@ -5,7 +5,7 @@
 //! implementation against its documented layout; they do NOT show acceptance by third-party software.
 //! `tamper = true` corrupts the written data before validation (used to show that each case can fail).
 
-use crate::{ensight, gltf, gmsh, nastran, obj, openfoam, plot3d, stl, tecplot, vtk, xdmf};
+use crate::{cgns, cgns_write, ensight, gltf, gmsh, hdf5, nastran, obj, openfoam, plot3d, stl, tecplot, vtk, xdmf};
 use rcfd_mesh::gen::{box_mesh, Grading};
 use rcfd_mesh::Mesh;
 
@@ -70,20 +70,8 @@ pub fn all() -> Vec<FormatInfo> {
         f("nastran_deck", &[".bdf"], ReadWrite, case_deck),
         f("obj", &[".obj"], Read, case_obj),
         f("gltf", &[".gltf", ".glb"], Read, case_gltf),
-        FormatInfo {
-            name: "cgns",
-            extensions: &[".cgns"],
-            direction: ReadWrite,
-            status: Status::NotSupported("no HDF5/ADF layer and no independent reader locally (ADR 0048 D7)"),
-            conformance: None,
-        },
-        FormatInfo {
-            name: "hdf5",
-            extensions: &[".h5", ".hdf5"],
-            direction: ReadWrite,
-            status: Status::NotSupported("no HDF5 library adopted (ADR 0048 D7)"),
-            conformance: None,
-        },
+        f("cgns", &[".cgns"], ReadWrite, case_cgns),
+        f("hdf5", &[".h5", ".hdf5"], Read, case_hdf5),
     ]
 }
 
@@ -273,6 +261,56 @@ fn case_openfoam(tamper: bool) -> Result<(), String> {
     }
     if (r.total_volume() - m.total_volume()).abs() > 1e-12 {
         return Err("volume differs".into());
+    }
+    Ok(())
+}
+
+// F-103, ADR 1218: a CGNS file in HDF5 form written by this crate, corrupted in its HDF5 signature when tampered.
+fn cgns_bytes(tamper: bool) -> Result<(Mesh, Vec<u8>), String> {
+    let m = tiny();
+    let mut b = cgns_write::write_bytes(&m).map_err(|e| e.to_string())?;
+    if tamper {
+        b[1] = b'X';
+    }
+    Ok((m, b))
+}
+
+fn case_cgns(tamper: bool) -> Result<(), String> {
+    let (m, b) = cgns_bytes(tamper)?;
+    let r = cgns::read_bytes(b).map_err(|e| e.to_string())?;
+    if r.n_cells() != m.n_cells() || r.n_faces() != m.n_faces() || r.n_internal_faces() != m.n_internal_faces() {
+        return Err("cell or face counts differ after the round trip".into());
+    }
+    same(&pts(&r), &pts(&m), 0.0, "points")?;
+    for p in m.patches() {
+        let q = r.patch(&p.name).ok_or_else(|| format!("patch {} lost", p.name))?;
+        if q.size != p.size {
+            return Err(format!(
+                "patch {} has {} faces after the round trip, {} written",
+                p.name, q.size, p.size
+            ));
+        }
+    }
+    if (r.total_volume() - m.total_volume()).abs() > 1e-12 {
+        return Err("volume differs".into());
+    }
+    Ok(())
+}
+
+fn case_hdf5(tamper: bool) -> Result<(), String> {
+    let (_, b) = cgns_bytes(tamper)?;
+    let f = hdf5::File::from_bytes(b).map_err(|e| e.to_string())?;
+    let top = f.root().and_then(|r| r.children()).map_err(|e| e.to_string())?;
+    if !top.iter().any(|n| n == "CGNSLibraryVersion") {
+        return Err(format!("root group lists {top:?}, no CGNSLibraryVersion"));
+    }
+    let v = f
+        .object("/CGNSLibraryVersion/ data")
+        .and_then(|d| d.read())
+        .and_then(|v| v.to_f64())
+        .map_err(|e| e.to_string())?;
+    if v != [4.5] {
+        return Err(format!("CGNSLibraryVersion reads {v:?}, 4.5 written"));
     }
     Ok(())
 }
