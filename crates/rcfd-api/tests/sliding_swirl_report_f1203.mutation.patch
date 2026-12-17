@@ -1,14 +1,14 @@
 # expect-fail: cargo test -p rcfd-api --release --target-dir target/mutation --test sliding_swirl_report_f1203 sw_swirl_through_the_tree_equals_the_library
-diff --git a/crates/rcfd-api/src/sim/sliding.rs b/crates/rcfd-api/src/sim/sliding.rs
-index ec01b1855..1ca227f53 100644
---- a/crates/rcfd-api/src/sim/sliding.rs
-+++ b/crates/rcfd-api/src/sim/sliding.rs
-@@ -656,7 +656,7 @@ impl SlidingRun {
-         }
-         let st = sliding_step(&s.geom, cur, &new, &s.phi, &s.u.values, dt)?;
-         // ADR 1155 D2: the radial inlet at the turned face centres, as ADR 1123's SW sets it
--        if let Some(v) = self.radial_inlet {
-+        if let Some(v) = self.radial_inlet.filter(|_| false) {
-             set_radial_inlet(&mut s.u, &st.geom, v)?;
-         }
-         let gcl = st.gcl_residual;
+diff --git a/crates/rcfd-fv/src/motion_mesh.rs b/crates/rcfd-fv/src/motion_mesh.rs
+index 6f8d3b431..170ddc7d4 100644
+--- a/crates/rcfd-fv/src/motion_mesh.rs
++++ b/crates/rcfd-fv/src/motion_mesh.rs
+@@ -621,7 +621,7 @@ impl MeshTechnique for SlidingJoin {
+                 }
+                 let st = sliding_step(&s.geom, cur, &new, &s.phi, &s.u.values, dt)?;
+                 // ADR 1155 D2: the radial inlet at the turned face centres, as ADR 1123's SW sets it
+-                if let Some((patch, v)) = &self.radial_inlet {
++                if let Some((patch, v)) = self.radial_inlet.as_ref().filter(|_| false) {
+                     set_radial_inlet(&mut s.u, &st.geom, patch, *v)?;
+                 }
+                 let gcl = st.gcl_residual;
