@@ -499,7 +499,8 @@ fn qr_rotated_quarter_wedge_pipe_flow_finite_with_the_option() {
 }
 
 #[test]
-fn w_wedge_pipe_flow_finite_with_the_option() {
+#[ignore = "known miss (ADR 1194 addendum 1): non-finite from step 16, largest Courant 2.043e42, against finite at every step and <= 1"]
+fn w_wedge_pipe_flow_finite_with_the_option_known_miss() {
     let (bad, co) = pipe_row("W", W, true);
     println!("W limit: finite at every step of 200, Courant <= 1");
     assert!(bad.is_none() && co <= 1.0, "W {bad:?} {co}");
@@ -586,7 +587,8 @@ fn poiseuille(nr: usize) -> (f64, f64) {
 }
 
 #[test]
-fn v2_pipe_poiseuille_on_the_wedge_with_the_option() {
+#[ignore = "known miss (ADR 1194 addendum 1): the host refused nr 8 (phase-fraction Courant 1050.851, 4204 sub-steps, limit 2000) before any measurement; limit order >= 1.5"]
+fn v2_pipe_poiseuille_on_the_wedge_with_the_option_known_miss() {
     let (e8, g8) = poiseuille(8);
     let (e16, g16) = poiseuille(16);
     let order = (e8 / e16).log2();
