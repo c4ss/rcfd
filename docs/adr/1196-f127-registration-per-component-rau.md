@@ -358,3 +358,9 @@ stops there. F-127 stays partial: its clause 2 is not measured here.
 > Follow-up: "Per-component pressure coupling rAU_k = V/a_kk in the single-phase segregated kernels (PISO/PIMPLE, SIMPLE, variable density)"; deps F-127; acceptance: every limit not stated here is registered in the ADR before the run; an opt-in of the three kernels, the defaults bit-identical, takes the face coefficient sum_k n_k^2 interp(V/a_kk) and the cell correction with rAU_k; with it the variable-density pipe flow of ADR 1195's rows B2 and B10 (non-finite from step 6) stays finite with a Courant number <= 1 for 200 steps of 0.01 s, and ADR 1233's annulus with symmetry ends at lz = 0.1, nu = 1, dt = 0.01 gives a torque within ADR 1233's T0 limit of c; it replaces ADR 1195's proposed variable-density wedge diagnosis (one item for the family).
 
 The same entries are in `docs/roadmap/proposals/1196-F-127.json`.
+
+## Sources read (2026-12-17)
+
+| citation | status | where | finding |
+|---|---|---|---|
+| Patankar's per-component `d` coefficient, named in the design (after ADR 1195) as the textbook form of a per-component pressure-velocity coupling; nothing is taken from it, the coupling follows from the momentum equation of component `k`, `a_kk u_k = H_k + V g_k`, and its projection on the face normal, derived in section "The coupling, from first principles" | not a source | n.a. | n.a. |
