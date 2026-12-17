@@ -36,7 +36,8 @@ surface chemistry, no 1D flame speed (so F-112 stays partial), no sensitivity an
   paths relative to the case file. The CHEMKIN-II text format is read: ELEMENTS (optional `NAME/weight/`), SPECIES,
   THERMO (NASA-7, fixed columns), REACTIONS with `CAL/MOLE` (default), `KCAL/MOLE`, `JOULES/MOLE`, `KJOULES/MOLE`,
   `KELVINS`, `EVOLTS`; third bodies and efficiencies, `(+M)`/`(+X)` falloff with `LOW` and `TROE`, `REV`, `DUPLICATE`.
-  `SRI`, `PLOG`, `FORD`, `LT`, `HIGH`, `MOLECULES` are rejected with a line number. No mechanism ships with rcfd;
+  `FORD /species order/` sets a forward order of an elementary irreversible reaction, and A's unit then follows the sum
+  of the orders (ADR 1202). `SRI`, `PLOG`, `RORD`, `LT`, `HIGH`, `MOLECULES` are rejected with a line number. No mechanism ships with rcfd;
   `python validation-data/fetch.py fetch gri-mech-30` downloads GRI-Mech 3.0 (licence status: citation requested,
   recorded as unverified in `docs/validation-data.md`).
 * `reactor.type`: `constant_pressure`, `constant_volume` (need `end_time`), `plug_flow` (needs `length`, `velocity`),

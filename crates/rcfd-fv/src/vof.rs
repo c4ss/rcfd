@@ -30,7 +30,7 @@ use crate::gradient::{green_gauss, least_squares};
 use crate::masstransfer::{HertzKnudsen, R_UNIVERSAL};
 use crate::mixture::{MixtureSettings, SlipTransport};
 use crate::pressure::{
-    boundary_hby_a, boundary_values_pbc, corrected_flux, divergence, face_interpolate, pressure_bc,
+    boundary_hby_a, boundary_values_pbc, corrected_flux, divergence, face_interpolate, pressure_bc_with,
     solve_pressure_parts_src, solve_pressure_parts_src_k, PressureBc, PressureControls,
 };
 use crate::waves::{liquid_fraction, ramp, relax, zone_chi, Blend, Wave};
@@ -517,6 +517,10 @@ pub struct VofSettings {
     pub mixture: Option<MixtureSettings>,
     /// Schnerr-Sauer cavitation (ADR 0056; `None` = none; exclusive with `mass_transfer`).
     pub cavitation: Option<Cavitation>,
+    /// Fixed volume source of phase 2 per cell, m^3/s (ADR 1191, a gas sparger; `None` = none): it enters continuity as
+    /// `div phi = S`, and the conservative alpha transport keeps phase 1, so the added volume is phase 2. Exclusive with
+    /// `mass_transfer` and `cavitation`; needs a fixed-pressure patch.
+    pub volume_source: Option<Vec<f64>>,
     /// Wave inlet and relaxation zones (`None` = none).
     pub waves: Option<WaveSettings>,
     /// Add the transposed part `div(mu (grad u)^T)` of the viscous stress as an explicit source from the previous iterate
@@ -538,6 +542,9 @@ pub struct VofSettings {
     /// skip the lattice when `sigma <= 0` (ADR 0108); must be set before [`VofSolver::new`]. Default `true` since ADR 0114;
     /// `false` with `height_function` = strict mode, other meshes are refused.
     pub height_function_csf_fallback: bool,
+    /// Make every symmetry and slip-wall face fixed-flux in the pressure equation whatever its normal (ADR 1194, F-127,
+    /// `pressure::pressure_bc_with`); `false` (the default) keeps the axis-aligned classification of `pressure_bc`.
+    pub oblique_symmetry_flux: bool,
 }
 
 impl VofSettings {
@@ -575,12 +582,14 @@ impl VofSettings {
             mass_transfer: None,
             mixture: None,
             cavitation: None,
+            volume_source: None,
             waves: None,
             full_viscous_stress: true,
             harmonic_viscosity: false,
             component_diagonal: true,
             height_function: true,
             height_function_csf_fallback: true,
+            oblique_symmetry_flux: false,
         }
     }
 }
@@ -1050,7 +1059,7 @@ impl VofSolver {
                     "vaporisation_factor and condensation_factor must be finite and >= 0".into(),
                 ));
             }
-            if !pressure_bc(&g, &self.u, &self.p_rgh).has_dirichlet() {
+            if !pressure_bc_with(&g, &self.u, &self.p_rgh, self.settings.oblique_symmetry_flux).has_dirichlet() {
                 return Err(bad(
                     "multiphase.cavitation",
                     "a net volume source needs a pressure (fixed p_rgh) patch to leave through".into(),
@@ -1113,9 +1122,24 @@ impl VofSolver {
                     }
                 }
             }
-            if !pressure_bc(&g, &self.u, &self.p_rgh).has_dirichlet() {
+            if !pressure_bc_with(&g, &self.u, &self.p_rgh, self.settings.oblique_symmetry_flux).has_dirichlet() {
                 return Err(bad(
                     "multiphase.mass_transfer",
+                    "a net volume source needs a pressure (fixed p_rgh) patch to leave through".into(),
+                ));
+            }
+        }
+        if let Some(src) = &self.settings.volume_source {
+            let path = "multiphase.volume_source";
+            if src.len() != n || src.iter().any(|v| !v.is_finite()) {
+                return Err(bad(path, format!("needs {n} finite cell sources (m^3/s)")));
+            }
+            if self.settings.mass_transfer.is_some() || self.settings.cavitation.is_some() {
+                return Err(bad(path, "cannot be combined with mass_transfer or cavitation".into()));
+            }
+            if !pressure_bc_with(&g, &self.u, &self.p_rgh, self.settings.oblique_symmetry_flux).has_dirichlet() {
+                return Err(bad(
+                    path,
                     "a net volume source needs a pressure (fixed p_rgh) patch to leave through".into(),
                 ));
             }
@@ -1729,7 +1753,7 @@ impl VofSolver {
         for outer in 0..s.n_outer {
             let last = outer + 1 == s.n_outer;
             let (alpha_u, alpha_p) = if last { (1.0, 1.0) } else { (s.alpha_u, s.alpha_p) };
-            let pbc = pressure_bc(&g, &self.u, &self.p_rgh);
+            let pbc = pressure_bc_with(&g, &self.u, &self.p_rgh, s.oblique_symmetry_flux);
             let ub = self.u.boundary_values(&g);
 
             // net face acceleration flux of the previous iterate (force minus p_rgh gradient) -> predictor source
@@ -1845,7 +1869,10 @@ impl VofSolver {
                 let (r0, it) = if let Some(ci) = cav.as_mut() {
                     ci.solve(&g, &gamma_p, &pbc, &phi_hby_a, &p_old, &mut p_new, &controls)
                 } else {
-                    let vol_src = transfer.as_ref().map(|t| t.vol_src.as_slice());
+                    let vol_src = transfer
+                        .as_ref()
+                        .map(|t| t.vol_src.as_slice())
+                        .or(s.volume_source.as_deref());
                     let (r0, it, _) =
                         solve_pressure_parts_src(&g, &gamma_p, &pbc, &phi_hby_a, &mut p_new, &controls, false, vol_src);
                     (r0, it)
@@ -1941,7 +1968,7 @@ impl VofSolver {
 
     /// Boundary-face values of `p_rgh` under the pressure conditions (diagnostic).
     pub fn boundary_p_rgh(&self) -> Vec<f64> {
-        let pbc = pressure_bc(&self.geom, &self.u, &self.p_rgh);
+        let pbc = pressure_bc_with(&self.geom, &self.u, &self.p_rgh, self.settings.oblique_symmetry_flux);
         boundary_values_pbc(&self.geom, &pbc, &self.p_rgh.values)
     }
 }

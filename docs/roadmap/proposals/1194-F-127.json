@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1194",
+  "item": "F-127",
+  "base": "aa7710b7d80260610b9f90f7049f948f17f5be31",
+  "status": "partial",
+  "note": "ADR 1194, 2026-12-16, partial: ADR 1193's proposed F-1209 was built under F-127 (rule 13) as an opt-in fixed-flux pressure condition on symmetry and slip planes whatever their normal, defaults bit-identical; the rotated quarter wedge's pipe flow is now finite (rotation residual 1.1e-9 against 1e-8), but the 2-degree wedge's pipe flow still diverges (non-finite at step 16) and ADR 1192's V2 was refused, so the located fault was not the whole cause on the thin wedge.",
+  "gap": "No cavitating venturi sheet-length trend matched with literature: ADR 1192's runs were not made. ADR 1194: with oblique symmetry planes fixed-flux (opt-in) the 2-degree wedge's pipe flow still diverges at step 16 and V2's order is not measured; a venturi step costs 24.6 s. Bubble-column profile: part A (ADR 1191). No full multi-fluid Euler-Euler. Known misses: N3, N4, N4', N5, bitwise tree equality.",
+  "follow_ups": []
+}

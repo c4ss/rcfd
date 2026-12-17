@@ -446,6 +446,8 @@ class Render(unittest.TestCase):
         self.assertEqual(name(self.head), name(self.base) + SUFFIX)
 
     def test_d1b_the_full_plan_per_shard_is_unchanged(self):
+        # an action's pinned version is not part of the plan: a version update must not fail this (maintainer, 2026-12-17)
+        unpin = lambda t: re.sub(r"(uses: [\w./-]+)@[0-9a-f]{40}[^\n]*", r"\1", t)
         # the base with F-858's three lines (ADR 1161) and nothing else (ADR 1140 amendment 1)
         expected = self.base
         for old, new in (("--test edit_lock_f755 > gate-out/test_hooks.log", "--test edit_lock_f755 --test edit_lock_f855 > gate-out/test_hooks.log"),
@@ -458,7 +460,7 @@ class Render(unittest.TestCase):
         for event, n in (("schedule", 4), ("workflow_dispatch", 1), ("workflow_dispatch", 4)):
             for k in range(1, n + 1):
                 ctx = ctx_for(event, n, k)
-                self.assertEqual(self.gate(self.head, ctx)[0], self.gate(expected, ctx)[0], (event, n, k))
+                self.assertEqual(self.gate(unpin(self.head), ctx)[0], self.gate(unpin(expected), ctx)[0], (event, n, k))
         name = lambda t: yaml.safe_load(t)["jobs"]["gate"]["name"]
         self.assertEqual(name(self.head), name(self.base) + SUFFIX_1)
 

@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1192",
+  "item": "F-127",
+  "base": "5e699d995d7a3aaa0cfbc23ea088ef70ad39bf1f",
+  "status": "partial",
+  "note": "ADR 1192, 2026-12-16, partial: the venturi sheet-length clause was registered against Jahangir et al. 2018 (Fig. 8 read at four cavitation numbers), but the thin axisymmetric wedge missed its uniform-flow check (1.1e-2 against 1e-6) and its Poiseuille set-up was refused, so the registered rule stopped the work before the validation runs.",
+  "gap": "No cavitating hydrofoil or venturi sheet-length trend matched with literature: ADR 1192's thin wedge failed its code verification (uniform flow 1.1e-2 against 1e-6; the Poiseuille set-up refused) and took 61 s per step, so its four runs against Jahangir et al. 2018 Fig. 8 were not made. Bubble-column profile: part A (ADR 1191). No full multi-fluid Euler-Euler. Known misses: N3, N4, N4', N5, bitwise tree equality.",
+  "follow_ups": []
+}

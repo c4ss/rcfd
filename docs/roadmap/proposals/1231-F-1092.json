@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1231",
+  "item": "F-1092",
+  "base": "58195c682dcd55aa348c7f153d64885ba8959bce",
+  "status": "partial",
+  "note": "ADR 1231, 2026-12-16, partial: [mesh.sliding] interface = <name> runs F-711's periodic sector sliding on a named pair of mesh.interfaces whose blocks hold rotational pairs of mesh.periodic_pairs (no new key); the generator's sector blocks written to one file slide as the generator case over 220 steps (1.1 rad, past one pitch and its re-imaging) bit for bit, forward-only and coincidences checks follow the declared pair, generator and named full-annulus runs and refusals equal their base record, 5 of 5 mutations caught; S2 missed as registered (a defective comparison) and was corrected by amendment 1.",
+  "gap": "Missing: S2 met as registered (it compared the face flux by index across two face orders; the corrected s2c met at 6e-16, ADR 1231 amendment 1). Not covered: an axis other than +z (the axial wall check and the rotor rules assume +z; F-1204 is the full-annulus follow-up); one sliding pair per mesh.",
+  "follow_ups": []
+}

@@ -1,0 +1,19 @@
+# expect-fail: cargo test --release --target-dir target/mutation -p rcfd-reactor --test f054_one_step_methane a2_forward_orders_in_the_rate
+diff --git a/crates/rcfd-reactor/src/mech.rs b/crates/rcfd-reactor/src/mech.rs
+index fc393d0c1..228e95c25 100644
+--- a/crates/rcfd-reactor/src/mech.rs
++++ b/crates/rcfd-reactor/src/mech.rs
+@@ -444,11 +444,8 @@ impl Mechanism {
+                 }
+                 list.iter().map(|&(k, o)| c[k].powf(o)).product()
+             };
+-            let fwd = if r.orders.is_empty() {
+-                conc(&r.reactants)
+-            } else {
+-                ordered(&r.orders)
+-            };
++            let _ = &ordered;
++            let fwd = conc(&r.reactants);
+             q_out[ir] = kf * fwd - if r.reversible { kr * conc(&r.products) } else { 0.0 };
+         }
+     }

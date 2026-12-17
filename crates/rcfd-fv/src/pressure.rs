@@ -59,9 +59,16 @@ impl PressureBc {
 
 /// Build the effective pressure conditions from the velocity and pressure fields.
 pub fn pressure_bc(geom: &FvGeometry, u: &VectorField, p: &ScalarField) -> PressureBc {
+    pressure_bc_with(geom, u, p, false)
+}
+
+/// [`pressure_bc`] with an opt-in (ADR 1194, F-127): `oblique_symmetry` makes every face of a symmetry or slip-wall patch
+/// fixed-flux with a homogeneous Neumann pressure condition whatever its normal (`u . n = 0` on the plane, so the face flux
+/// is prescribed), as the axis-aligned branch does. `false` gives the bytes of [`pressure_bc`].
+pub fn pressure_bc_with(geom: &FvGeometry, u: &VectorField, p: &ScalarField, oblique_symmetry: bool) -> PressureBc {
     let ucoef: Vec<Vec<FaceCoeffs>> = (0..3).map(|k| u.boundary_coeffs(geom, k)).collect();
     let pcoef = p.boundary_coeffs(geom);
-    let fixed_u: Vec<bool> = (0..pcoef.len())
+    let mut fixed_u: Vec<bool> = (0..pcoef.len())
         .map(|i| {
             let n = geom.normal(geom.n_internal + i);
             let k = (0..3).max_by(|&a, &b| n[a].abs().total_cmp(&n[b].abs())).unwrap_or(0);
@@ -70,7 +77,7 @@ pub fn pressure_bc(geom: &FvGeometry, u: &VectorField, p: &ScalarField) -> Press
             ucoef[k][i].a.abs() < 1e-12
         })
         .collect();
-    let coeffs = pcoef
+    let mut coeffs: Vec<FaceCoeffs> = pcoef
         .iter()
         .zip(&fixed_u)
         .map(|(c, &fu)| {
@@ -86,6 +93,23 @@ pub fn pressure_bc(geom: &FvGeometry, u: &VectorField, p: &ScalarField) -> Press
             }
         })
         .collect();
+    if oblique_symmetry {
+        for (pi, patch) in geom.mesh.patches().iter().enumerate() {
+            // the Bc types whose face value has no normal component: Symmetry and SlipWall
+            if !p.bc(pi).is_coupled() && matches!(u.bc(pi).type_name(), "symmetry" | "shear" | "partialSlip") {
+                for f in patch.faces() {
+                    let i = f - geom.n_internal;
+                    fixed_u[i] = true;
+                    coeffs[i] = FaceCoeffs {
+                        a: 1.0,
+                        b: 0.0,
+                        c: 0.0,
+                        d: 0.0,
+                    };
+                }
+            }
+        }
+    }
     let mut coupled = vec![None; pcoef.len()];
     for (pi, patch) in geom.mesh.patches().iter().enumerate() {
         if p.bc(pi).is_coupled() {
