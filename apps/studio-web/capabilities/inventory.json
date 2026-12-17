@@ -20,9 +20,9 @@
     "mcp_tool": 82,
     "cli_command": 55,
     "cli_option": 224,
-    "case_key": 967,
+    "case_key": 969,
     "monitor_format_key": 6,
-    "total": 1403
+    "total": 1405
   },
   "capabilities": [
     {"id":"service:cosim.advance","kind":"service_method","source":"service.info"},
@@ -849,6 +849,8 @@
     {"id":"case:mesh.sliding.interface","kind":"case_key","source":"settings.schema","type":"string"},
     {"id":"case:mesh.sliding.planar.slide_velocity","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:mesh.sliding.planar.stator_nx","kind":"case_key","source":"settings.schema","type":"integer"},
+    {"id":"case:mesh.sliding.pressure.conservative_non_orth_flux","kind":"case_key","source":"settings.schema","type":"boolean"},
+    {"id":"case:mesh.sliding.pressure.turning_walls","kind":"case_key","source":"settings.schema","type":"array"},
     {"id":"case:mesh.sliding.rotor_walls","kind":"case_key","source":"settings.schema","type":"string","enum":["rotating","rest"]},
     {"id":"case:mesh.source","kind":"case_key","source":"settings.schema","type":"string","enum":["generator","file"]},
     {"id":"case:mesh.target_y_plus","kind":"case_key","source":"settings.schema","type":"number"},
