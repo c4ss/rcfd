@@ -270,3 +270,17 @@ without the sampler having seen three.
 M1 and F1 are run on the corrected change. The decision rule of amendment 1 for test 1 stands.
 
 Size (agent), unchanged: partial; 1; 0; 1; 120000
+
+## Amendment 4 (2026-12-17): N of the after run in the hosted condition
+
+Written after R1d, A1c2, A1-2 and A1d, before the run it registers. Nothing above is changed. R1d: 3 failures in
+102 processes, all at `runner_w47b.rs:266` (rate 0.029, as on the hosted runners: 2 of 58). A1c2, A1-2 and A1d: 0
+failures in 30, 100 and 102. The edit of test 1 is committed (c. the commit after amendment 3). By the rule of the
+registration a rate below 0.07 asks for the least N with (1 - rate)^N below 0.001: ln(0.001) / ln(1 - 3/102) = 232.
+A1d's 102 processes are short of it.
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| A1e | A1d continued: 50 further rounds (150 processes) in the same condition with the same binary | 0 failures in 150, so 0 in 252 with A1d | the registration (the rule on N) | 0 | 1 | code verification |
+
+Size (agent), unchanged: partial; 1; 0; 1; 120000
