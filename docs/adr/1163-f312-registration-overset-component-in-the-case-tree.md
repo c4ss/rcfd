@@ -358,3 +358,17 @@ day). Any other difference stops the work and is reported. After that commit, lo
 test files, `mesh_interfaces_f1030`, `sliding_named_interface_f1031`, `case_schema_page`, `case_hashes_w48u` and
 `baseline_hashes` pass. No further hosted gate is run. F-1199's two rows are not part of this branch; the lead
 reconciles the union at that merge.
+
+## Addendum 3: results of amendment 2 (2026-12-17)
+
+origin/main 2efb73569 was merged at 41a874e13 with no conflict. The inventory was re-recorded at 3f9ffeba9 by `npm run
+capabilities` with `RCFD_BIN` pinned to the merged branch's release `rcfd.exe`. **I2 met:** against main's inventory,
+9 rows were added (the nine `case:mesh.overset.*` rows of I1, types as there), 0 removed and 0 changed. The only other
+difference is `counts` (case_key 967 to 976, total 1403 to 1412); `docs/studio-coverage.md` changes only in those
+counts and in `mesh` going from 121 to 130. Locally on that head, release, unedited, each run once: `overset_case_f312` (rcfd-api) 4
+passed, 1 ignored (the record of amendment 1); `mesh_interfaces_f1030` 10 passed, 1 ignored; `sliding_named_interface_f1031`
+8 passed, 2 ignored; `case_schema_page` 2 passed; `case_hashes_w48u` 1 passed; `baseline_hashes` 3 passed, 1 ignored;
+`overset_case_f312` (rcfd-cli) 3 passed; `overset_features_f312` 1 passed. Q1 is answered (option (a)). The decision
+stays **partial** (amendment 1). The gap of Addendum 1 is replaced by this one:
+
+> gap: Missing after ADR 1163: the refusal check E1 was met only after amendment 1 (the refusals come at Case::parse_toml, not at Simulation::new), so the registered rule gives partial. The case keys take one cylinder O-grid component on a box_2d background, laminar piso with euler, no restart.
