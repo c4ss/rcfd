@@ -368,3 +368,11 @@ Checks after the merge (release, unedited tests):
 - `apps/studio-web/capabilities/inventory.json` is equal to 40d35e99b's.
 
 Verdict unchanged: done.
+
+## Addendum 4: the hosted gate after the merge (2026-12-17)
+
+Run 49971176210 (head 6ba87026f, the merge of 40d35e99b; four shards, windows-latest) concluded success. `decide`, the
+four shards and `complete` all passed. The run had 7118 tests ok, 0 failed and 1965 ignored (split e67d96c9). The base
+run 49811001639 had no failed test, so no test fails here that passed there. The 13 tests of `motion_mesh_bits_f1065` and
+`motion_mesh_f1065` are ok, and the record `a2_annulus_all_rotor_cells_known_miss` is ignored, as registered. The gate
+branch is deleted. Verdict unchanged: done.
