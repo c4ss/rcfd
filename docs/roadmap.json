@@ -9613,9 +9613,10 @@
     "deps": [
       "F-855"
     ],
-    "status": "todo",
+    "status": "partial",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. The full gate runs rcfd-project edit_lock_f855 with the feature test-hooks in the step that runs edit_lock_f755 (ADR 0681), with its times, log and attribution handled as that file's are, shown by the gate scripts' tests and one dispatched full gate; when a test of edit_lock_f751, edit_lock_f755 or edit_lock_f855 fails in a gate, its project folder (locks, claims, journal) is uploaded as an artifact of the run, shown by a forced failure in a registered trial run that is not a gate of main; a passing gate uploads nothing more and no default output changes.",
-    "note": "Lead (2026-11-21): entered from ADR 0751 (questions 4 and 6 and the lead's answers there). Why: the cause of the F2 failure of gate e9378ecb could not be told from its artifacts, and the controls CJ and CC that guard the fix run only by their own command. The journal's wait of 2 s inside the edit lock's 2 s (question 3) is to be reported from the kept folder if a failure recurs, not changed here. Not issued yet."
+    "gap": "Missing after ADR 1161: one dispatched full gate showing the hooks step run edit_lock_f855 (cj and cc ok) and a trial run on GitHub, not a gate of main, with a forced failure of an edit-lock test whose gate-* artifact holds edit_lock_folders_edit_lock_f855.zip; the push and the dispatch were not made (the brief's decision of 2026-12-16: runners saturated, push nothing).",
+    "note": "Lead (2026-11-21): entered from ADR 0751 (questions 4 and 6 and the lead's answers there). Why: the cause of the F2 failure of gate e9378ecb could not be told from its artifacts, and the controls CJ and CC that guard the fix run only by their own command. The journal's wait of 2 s inside the edit lock's 2 s (question 3) is to be reported from the kept folder if a failure recurs, not changed here. Not issued yet. ADR 1161, 2026-12-16, partial: the gate's test-hooks step now runs edit_lock_f855 beside edit_lock_f755 (same times_hooks.tsv, test_hooks.log, attribution with --feature-binary edit_lock_f855=test-hooks), and the summary step zips the rcfd-project-fNNN-* folders (with .rcfd: locks, claims, journal) of a failed edit_lock_f751/f755/f855 test into gate-out, uploaded with the logs; a local trial by the step's own commands kept the folder of a forced failure, a passing run writes nothing, six of six mutations caught, no Rust file changed."
   },
   {
     "id": "F-859",
