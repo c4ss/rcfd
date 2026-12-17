@@ -261,3 +261,115 @@ whatever this gives: its clause 2 is not measured here.
 The venturi validation runs (R of ADR 1192); the cost diagnosis (F-1210, ADR 1196); turbulence; the default of
 `oblique_symmetry_flux` (open, ADR 1194 question 1); wedges finer than nr 8 except through a remedy's V2a; the 3-D O-grid
 alternative; any change of a single-phase solver.
+
+## Addendum 1: results (2026-12-17)
+
+Commits after the registration ac282bb56: ff1fccb97 (the test file, before its run), a42c4138f (E2, X, B2, B10 kept as
+known misses), 059f12343 (mutation patch M1, `rustfmt` layout of the test). The whole new file was run once at
+ff1fccb97, local, release, `CARGO_BUILD_JOBS=2`, `RAYON_NUM_THREADS=4`, the target in S (53 s with the build check; log
+`S/run.log`). No limit above is changed and no amendment was written.
+
+### Results
+
+| row | measured | limit | result |
+|---|---|---|---|
+| R1 | 2.23e-16, 3.19e-16, 4.19e-16 (2, 10, 30 deg) | `<= 1e-9` | met |
+| R2 | axis layer, sides uncounted: 1.4802e-2, 6.9793e-2, 1.8221e-1 (2, 10, 30 deg; equal to the arithmetic's estimates) | reported; 2 deg not above 30 deg | not above |
+| R3 | 2.05e2 at 2 deg (4.11e1 at 10, 1.43e1 at 30) | `<= 4.5e7` | met |
+| NC-R | 2.545e-1 | `> 1e-9` | met |
+| A2 | non-finite from step 16, largest Courant 2.043e42 (ADR 1194: step 16) | missed (asserted) | missed, as registered |
+| A10 | non-finite from step 39, largest Courant 2.157e36 | reported | missed the W limit |
+| A30 | finite; largest Courant 4.466e-2 | finite; `<= 1` | met |
+| E1 | step 1: largest `|u_r|/(2U)` 9.145e-2 in column 0, row 4 (other columns 2.508e-2); steps 2 to 6 in columns 0 or 19, rows 0 and 1, growing by about 20 to 50 per step; from step 7 interior columns too | "at the ends" if column 0 or 19 at the first step above 1e-9 | at the ends (step 1) |
+| E2 | non-finite from step 17, largest Courant 1.629e62; option off: non-finite from step 14 | finite; `<= 1` | **missed** |
+| X | non-finite from step 20, largest Courant 2.536e51 | finite; `<= 1` | **missed** |
+| D1 | axis layer (and all cells): W2 1.1486e3, W10 4.7078e1, W30 6.2838, Sa 1.0000 | reported | as estimated |
+| D2 | finite; largest Courant 7.936e-7 | finite; `<= 1` | met |
+| B2 | non-finite from step 6, Courant infinite, `E(8)` infinite | finite; `<= 1` | **missed** |
+| B10 | non-finite from step 6, Courant infinite, `E(8)` infinite | finite; `<= 1` | **missed** |
+| NC-B | 1.4885e4 | `> 1` | met |
+| D0 | `git diff --stat 58e93656c..head`: this ADR, the test, its patch, the proposal (all new files) | as stated | met |
+| C1 | `rustfmt --edition 2021 --check` over the 288 tracked `.rs` files of `rcfd-fv`: exit 0; `cargo clippy -p rcfd-fv --all-targets -- -D warnings`: exit 0 | clean | met |
+| C2 | `python scripts/roadmap_proposals.py check --start 1219 docs/roadmap/proposals/1195-F-127.json`: exit 0; `process_report.py --check` in the report | pass | met (proposal); report |
+
+Also run: `cargo test -p rcfd-fv --release --lib`: 117 passed, 6 ignored. No library file changed, so no existing test
+file exercises changed code, `baseline_hashes` is not needed, and there is no gate (the brief, task 5).
+
+### Mutations and negative controls
+
+| mutation | test | caught |
+|---|---|---|
+| M1 sides dropped from `T` and the face sum | `r1_reconstruction_exact_with_every_face_counted` | caught (exit 101; error infinite) |
+| M2 control's Courant number without the density | `b2_..._known_miss` | **not run**: B2 misses unmutated, so it cannot tell |
+| M3 A30 with the option off | `a30_thirty_degree_wedge_meets_the_w_limit` | caught (non-finite from step 40) |
+| M4 D2 at `dt = 0.01 s` | `d2_small_step_meets_the_w_limit` | caught (non-finite from step 16) |
+| M5 E1's column as `c mod nr` | `a2_two_degree_wedge_fails_the_w_limit` | not caught (exit 0), as registered |
+
+Negative controls: NC-R met, A2 missed as registered, NC-B met. M1 is committed as
+`crates/rcfd-fv/tests/wedge_thin_angle_f127.mutation.patch`.
+
+### Decisions by the registered rules
+
+- **R, the reconstruction: not a cause.** R1 and R3 are met, and R2's loss at 2 degrees (1.5e-2) is below that at 30
+  degrees (1.8e-1), where W stays finite. NC-R behaves as registered.
+- **A, the wedge angle: a factor.** A2 misses and A30 is met. A10 also diverges, later (step 39).
+- **E, the end columns: not a cause.** E2 misses with pressure-driven ends (step 17). E1 locates the first growth at the
+  ends: the end columns are where the flow is first disturbed, but the divergence does not need their conditions.
+- **X, the explicit transposed stress: not a cause.** X misses (step 20).
+- **D, the averaged momentum diagonal: located.** D2 is met (finite, Courant 7.9e-7 at `dt = 2e-7 s`), X misses, and
+  D1 falls with the angle (1149, 47, 6.3; 1.0 with fixed-value sides, which ADR 1193 found stable). The cause is the
+  pressure-velocity coupling's `rAU = V / a_p` with `a_p` the mean of the three component diagonals,
+  `crates/rcfd-fv/src/vof.rs` lines 1818 to 1830 (with its uses in the face coefficient `gamma_p`, line 1826, the
+  transient Rhie-Chow coefficient, lines 1829 and 1830, and the cell correction, line 1896). On a thin wedge `Symmetry`
+  puts `mu |S|/d n_z^2` of the side faces (bc.rs, `a = 1 - n_k^2`) on the azimuthal component only. `a_p` is then about
+  1149 times `a_xx` and `a_yy` on the 2-degree axis cell, so the pressure acts on the axial and radial velocity through
+  a `rAU` about 1000 times too small.
+- **(b), the single-phase control: shared.** The variable-density solver, whose symmetry planes are fixed-flux by its
+  own `effective_pbc` and which has no transposed stress, diverges on both the 2-degree and the 10-degree wedge (step 6).
+  It also averages its component diagonals (`component_diag_correction` off by default), but this control does not
+  show that its cause is the same.
+
+**Verdict: done for this diagnosis** by the registered rule. Each candidate is decided by its registered check, with its
+negative control behaving as registered, and the control (b) was measured with NC-B behaving as registered. No remedy
+was built. F-127 stays partial: its clause 2 is not measured here.
+
+### Deviations
+
+- No remedy was registered or built. The located cause lies in `vof.rs`, where the brief allows an opt-in remedy by
+  amendment. But its design (below, question 2) changes the pressure equation's face coefficient. The control shows that
+  the single-phase host diverges too. So the choice of remedy is put to the maintainer, and W, V2a, V2b and the probe are
+  not re-run here.
+- The four missed rows are kept as ignored `*_known_miss` tests with their limits intact (rule 2). A2 asserts its
+  registered miss and passes.
+- Mutations were run by copying each mutant from `S/mut` over the test file for one run and restoring it from git
+  (`S/runmut.sh`). No mutant was committed except as the M1 patch.
+
+### Size
+
+Size (agent), actual: done; 1; 0; 2; 240000. No heavy run. The further registration is the remedy (question 2). Two
+questions: the default of the option and the remedy.
+
+## Open questions for the maintainer
+
+1. The default of `oblique_symmetry_flux` (ADR 1194, question 1): still open. Recommended (b) there: make it the default
+   of `pressure_bc` by a later registration.
+2. The remedy of the averaged diagonal on thin wedges. (a) An amendment under F-127 (rule 13) that builds an opt-in in
+   `vof.rs`: per-component `rAU_k = V / a_kk` in the cell correction. The face coefficient of the pressure equation
+   would be `sum_k n_k^2 interp(V / a_kk)`, Patankar's per-component `d` coefficient generalised to a face normal (from
+   first principles; the textbook cited from memory). It needs a bit-equality row with the option off, `baseline_hashes`,
+   then W, V2a, V2b and the probe, and the gate. (b) Leave the symmetry faces' normal coefficient out of `a_p` only. It
+   is smaller, but by the reading it makes the corrector iteration on the azimuthal component grow by `a_zz / a_p`, so it
+   is not recommended. (c) The 3-D O-grid duct. Recommended: (a). It is the located cause, the remedy stays in the VOF
+   host, and the single-phase host is handled by the proposed follow-up F-1219.
+
+## For the lead: roadmap entries
+
+> Status of F-127: partial (unchanged).
+
+> Note: "ADR 1195, 2026-12-17, done for the diagnosis, F-127 partial: the 2-degree wedge's pipe-flow divergence was located in the VOF host's component-averaged momentum diagonal (vof.rs lines 1822 to 1825), which the symmetry side planes inflate on thin cells (a_p 1149 times the axial and radial diagonals at 2 degrees, 47 at 10, 6.3 at 30, 1.0 with fixed-value sides); a step of 2e-7 s keeps the flow finite, while the reconstruction, the end conditions and the explicit transposed stress were ruled out, and a single-phase control on the variable-density solver diverges as well (step 6)."
+
+> Gap: "No cavitating venturi sheet-length trend matched with literature: ADR 1192's runs were not made. ADR 1195: the thin wedge's pipe flow diverges because the side planes inflate the averaged momentum diagonal (1149 times at 2 degrees); no remedy built, V2 not measured; the variable-density solver also diverges there. Bubble-column profile: part A (ADR 1191). No full multi-fluid Euler-Euler. Known misses: N3, N4, N4', N5, bitwise tree equality."
+
+> Follow-up F-1219: "Diagnosis of the variable-density solver's divergence on the thin axisymmetric wedge pipe flow"; deps F-127; acceptance: every limit not stated here is registered in the ADR before the run; on ADR 1195's 2-degree and 10-degree wedges (nr 8, f = 0.01), the low-Mach constant-density pipe flow of ADR 1195's rows B2 and B10 (non-finite from step 6 at both angles) is diagnosed with a registered check per candidate, the averaged momentum diagonal among them, and either it stays finite with a Courant number <= 1 for 200 steps of 0.01 s through an opt-in with the defaults bit-identical, or its cause is located with its numbers.
+
+The same entries are in `docs/roadmap/proposals/1195-F-127.json`.
