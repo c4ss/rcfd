@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-fv --release --target-dir target/mutation --test wedge_diagnosis_f127 a1b_box_keeps_uniform_flow
+diff --git a/crates/rcfd-fv/tests/wedge_diagnosis_f127.rs b/crates/rcfd-fv/tests/wedge_diagnosis_f127.rs
+index 6e6a29cb2..00bfdc406 100644
+--- a/crates/rcfd-fv/tests/wedge_diagnosis_f127.rs
++++ b/crates/rcfd-fv/tests/wedge_diagnosis_f127.rs
+@@ -745,7 +745,7 @@ fn a0_box_and_wedge_long_from_rest() {
+ 
+ #[test]
+ fn a1b_box_keeps_uniform_flow() {
+-    let (du, dp) = kept_row("A1-B", Mesh::Box, Sides::Sym, |_| {});
++    let (du, dp) = kept_row("A1-B", Mesh::Box, Sides::NoSlip, |_| {});
+     assert!(du <= LIMIT && dp <= LIMIT, "A1-B {du:e} {dp:e}");
+ }
+ 
