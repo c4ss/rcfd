@@ -865,3 +865,37 @@ fn n1_the_byte_walk_finds_planted_defects() {
     println!("N1: {n} of 5 defects found: {}", row(n == 5));
     assert_eq!(n, 5);
 }
+
+/// ADR 1218, Amendment 1: the registry's two conformance cases, kept here when the `cgns` and `hdf5` rows stayed
+/// `NotSupported`. The registry's tiny mesh written and read back (counts, exact points, patch sizes, volume within
+/// 1e-12), the same bytes opened through `rcfd_io::hdf5` (library version 4.5), and a changed signature byte refused.
+#[test]
+fn x1_registry_round_trips_kept_from_adr_1218() {
+    use rcfd_mesh::gen::{box_mesh, Grading};
+    let m = box_mesh([2, 1, 1], [2.0, 1.0, 1.0], [Grading::Uniform; 3]).expect("tiny mesh");
+    let b = write_bytes(&m).expect("write");
+    let r = read_bytes(b.clone()).expect("read back");
+    let counts = (r.n_cells(), r.n_faces(), r.n_internal_faces()) == (m.n_cells(), m.n_faces(), m.n_internal_faces());
+    let points = r.points() == m.points();
+    let patches = m
+        .patches()
+        .iter()
+        .all(|p| r.patch(&p.name).is_some_and(|q| q.size == p.size));
+    let volume = (r.total_volume() - m.total_volume()).abs() <= 1e-12;
+    let f = File::from_bytes(b.clone()).expect("open as HDF5");
+    let version = f
+        .object("/CGNSLibraryVersion/ data")
+        .and_then(|d| d.read())
+        .and_then(|v| v.to_f64());
+    let version = version.is_ok_and(|v| v == [4.5]);
+    let mut t = b;
+    t[1] = b'X';
+    let tampered = read_bytes(t.clone()).is_err() && File::from_bytes(t).is_err();
+    let ok = counts && points && patches && volume && version && tampered;
+    println!(
+        "X1 counts {counts}, points {points}, patches {patches}, volume {volume}, version {version}, tampered refused \
+         {tampered}: {}",
+        if ok { "met" } else { "MISSED" }
+    );
+    assert!(ok);
+}

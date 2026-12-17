@@ -24,8 +24,11 @@ fn r1_every_supported_format_has_a_passing_conformance_case() {
     }
     for n in ["cgns", "hdf5"] {
         let i = all.iter().find(|i| i.name == n).unwrap();
-        assert_eq!(i.status, Status::Supported, "{n} is listed as supported (ADR 1218)");
-        registry::conformance_for(n).unwrap();
+        match i.status {
+            Status::NotSupported(why) => assert!(!why.is_empty()),
+            Status::Supported => panic!("{n} must be listed as not supported"),
+        }
+        assert!(registry::conformance_for(n).unwrap_err().contains(n));
     }
     assert!(registry::conformance_for("nope").unwrap_err().contains("nope"));
 }
