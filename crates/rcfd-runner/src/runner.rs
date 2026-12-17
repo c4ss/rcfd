@@ -1528,7 +1528,8 @@ mod tests {
         let all = launched_pids(&fs, &id);
         let spawns = r1.launch_seq + r2.launch_seq;
         for &p in &all {
-            if sys::pid_alive(p, "rcfd") {
+            // ADR 1234: only while the run's liveness file is not known to be free (a pid is handed out again)
+            if sys::held(&dot_dir(&dir).join(ALIVE_DIR).join(&id)) != Some(false) && sys::pid_alive(p, "rcfd") {
                 sys::kill(p);
             }
         }
