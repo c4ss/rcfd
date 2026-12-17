@@ -314,3 +314,136 @@ that file. Committed mutation (rule 16): none; no library code changes, and the 
 unchanged clean-up, which K3 runs.
 
 Size (agent), unchanged: partial; 1; 0; 1; 120000
+
+## Addendum 1: results (2026-12-17)
+
+Written by Claude Fable 5.2 (`claude-fable-5-2`) after the local runs and before the gate; nothing above is changed.
+All runs in the release profile; logs and scripts under the scratch folder. Commits: the registration 9b95492cf
+(alone); test 3 d67838d7e; amendments 0a11b6f88, 525663ac5, f83a6c9a3, 20af93dd6, 49b9081de, each before the runs it
+registers; test 1 61c0d97bf; test 2 7295dfb63, 373100b50, 9504a5ae9, c12d358c7, 936da333c (one per file).
+
+| Id | Limit | Measured | Met | Kind |
+|---|---|---|---|---|
+| R3 | at least 1 failed process of 400, each naming a missing path or file under `f1123/proj` | 177 of 400 failed, all inside the shared folder: 173 in `run()`'s copy and read (`:48` to `:116`; OS errors 3 and 2 not found 81, 32 in use by another process 90, 183 and 5 one each) and 4 at `:264` (T2 reading the cases after another process removed them) | met in count; 92 failures name a sharing violation and not a missing path, the same folder being written by another process | code verification |
+| A3 | 0 failures in 800 (eight together) and in 300 (t3, t5, t1 together) | 0 in 800, 0 in 300 | met | code verification |
+| F3 | 8 of 8 pass; the committed mutation still fails t3 | 8 of 8; with the patch t3 FAILED | met | code verification |
+| R1 | at least 1 failure in 50 | 0 in 50 | **missed** (amendment 1) | code verification |
+| R1b, A1b | (amendment 1) | void: the harness did not read the outcome (amendment 3) | not a measurement | code verification |
+| R1c | at least 1 failure in 30 with a 1.0 s process list, all at `:266` | 30 of 30, all at `:266` | met | code verification |
+| A1c, A1 | 0 failures | 30 of 30 and 100 of 100 failed: the registered 1 000 000 000 steps are refused by the case tree | **missed**; the defective edit was not committed (amendment 3) | code verification |
+| R1d | a search, hosted condition (three together on 4 processors) | 3 of 102 failed, all at `:266` (`status 1, OS 0` twice, `status 2, OS 0` once) | reproduced, rate 0.029 (hosted records: 2 of 58) | code verification |
+| A1c2 | 0 in 30 with the 1.0 s process list | 0 in 30 | met | code verification |
+| A1-2 | 0 in 100 one after the other | 0 in 100 | met | code verification |
+| A1d, A1e | 0 in 102 and 0 in 150 in the condition of R1d | 0 in 252 (0.971^252 = 0.0006) | met | code verification |
+| M1 | the changed test with the control under `base_config(2)` fails | fails after 304.8 s at the sampler's 300 s timeout (`:250`) | met (caught) | code verification |
+| R2a, R2b, R2c | a search | 0 in 100, 0 in 150, 0 in 50 | no failure: the test does not fail by itself | code verification |
+| K2 | a search: victims with status 1 and empty standard error | 1 of 1 135 over 40 runs of E1, in the last seconds of an E1 run | cause confirmed | code verification |
+| K3 | the `rcfd check` whose pid is in the recorded list ends with status 1, 20 of 20 | 20 of 20 | met | code verification |
+| A2k | the same with the changed clean-up: status 0, 20 of 20 | 20 of 20 | met | code verification |
+| A2 | 0 victims over 40 runs of E1 with the changed clean-up | 0 of 943 | met (not the proof, amendment 5) | code verification |
+| F1, F2 | the four runner test files and the unit test pass | `cancel_held_f262` 1 of 1, `contract_w48a` 2 of 2, `residuals_correctors_w48z` 1 of 1, `runner_w47b` 13 of 13 (1 ignored), `f03_...` 1 of 1 | met | code verification |
+| B | `baseline_hashes` passes, file untouched | 3 passed, 1 ignored | met | unchanged default output |
+| G | the hosted gate | not yet run when this is written | open | code verification |
+
+Also: `rustfmt --check --edition 2021` on every tracked .rs file of `rcfd-runner` and `rcfd-api`: exit 0. `cargo
+clippy -p rcfd-runner -p rcfd-api --all-targets -- -D warnings`: exit 0. `git apply --check` on the 313 tracked
+`*.mutation.patch`: 311 apply; `apps/studio-web/tests/e2e/canvas-f1150.spec.mutation.patch` and
+`crates/rcfd-fv/tests/overset_fingerprints_adr0748.mutation.patch` do not (their targets `Canvas.tsx` and
+`overset.rs` are not touched by this work: a finding, not fixed here). `python scripts/process_report.py --check`:
+one failure, the generated `docs/adr/index.md` is not current (left to the lead, rule 7).
+
+### The causes
+
+1. **S1** (`runner_w47b.rs:266` before this work). The negative control's three runs lived between two samples of
+   the OS process list. Fault in the test. Before: 2 of 58 hosted shard runs; here 0 of 50 alone, 3 of 102 in the
+   hosted condition, 30 of 30 with a process list that takes 1 s. After: 0 of 100, 0 of 252, 0 of 30.
+2. **LS-CLI** (`w49j_warnings.rs:186`). Not a fault of the test or of `rcfd check`: its `rcfd.exe` was killed by
+   the clean-up of a runner test running beside it, which kills every recorded solver pid that `sys::pid_alive`
+   finds alive by image name (`cancel_held_f262.rs:110`, `contract_w48a.rs:137`, `residuals_correctors_w48z.rs:143`,
+   `runner_w47b.rs:195`, `runner.rs:1530`, lines before this work), after Windows had handed a recorded pid to it.
+   Before: 1 of 58 hosted shard runs; here 0 of 300 by itself, 1 victim in 40 runs of E1 beside it, 20 of 20
+   forced. After: 0 of 20 forced, 0 victims in 40 runs. Any test that starts `rcfd.exe` could be the victim; this
+   one is long-lived and so was hit.
+3. **F-1123 T3** (`analysis_setup_f1123.rs:109` to `:117`). Every process of the binary removed and rebuilt one
+   folder. Fault in the test. Before: 177 of 400 processes forced, 1 hosted. After: 0 of 800 and 0 of 300.
+
+### Edits of existing test files, for the maintainer to approve at merge
+
+Each is its own commit; no assertion, limit or timeout is changed or removed.
+
+- d67838d7e `crates/rcfd-api/tests/analysis_setup_f1123.rs`. Old: `let dir =
+  PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("f1123").join("proj");`. New: the same with
+  `.join(format!("proj_{}", std::process::id()))` in place of `.join("proj")`, and one comment line.
+- 61c0d97bf `crates/rcfd-runner/tests/runner_w47b.rs`. (a) `sample_concurrency(p, timeout)` keeps its signature and
+  now calls the new `sample_concurrency_with(p, timeout, |_, _| {})`, which is its former body with one added
+  argument `mut seen: impl FnMut(usize, usize)` and one added line `seen(max_status, max_os);` after `n += 1;`.
+  (b) In S1's negative control, old: `for _ in 0..3 { q.submit(long_steps() / 4, 0); }` and `let (st3, os3, _) =
+  sample_concurrency(&q, Duration::from_secs(300));`. New: `let held: Vec<String> = (0..3).map(|_|
+  q.submit(10_000_000, 0)).collect();` and `let (st3, os3, _) = sample_concurrency_with(&q,
+  Duration::from_secs(300), |st, os| { if st == 3 && os > 2 && !cancelled { cancelled = true; for id in &held {
+  q.client.cancel(id).unwrap(); } } });` with `let mut cancelled = false;` before it and two comment lines.
+- 7295dfb63 `cancel_held_f262.rs`, 373100b50 `contract_w48a.rs`, 9504a5ae9 `residuals_correctors_w48z.rs`,
+  c12d358c7 `runner_w47b.rs`: in the `Drop` of the fixture, old: `if sys::pid_alive(p, "rcfd") {`. New: `if
+  a_solver_may_live(&self.dir) && sys::pid_alive(p, "rcfd") {`, with the new function `fn a_solver_may_live(dir:
+  &Path) -> bool { std::fs::read_dir(dir.join(".rcfd/alive")).map_or(true, |d| d.flatten().any(|e|
+  sys::held(&e.path()) != Some(false))) }` and its three comment lines before the `impl Drop`.
+- 936da333c `crates/rcfd-runner/src/runner.rs`, unit test `f03_...` only. Old: `if sys::pid_alive(p, "rcfd") {`.
+  New: `if sys::held(&dot_dir(&dir).join(ALIVE_DIR).join(&id)) != Some(false) && sys::pid_alive(p, "rcfd") {` and
+  one comment line.
+
+No library code is changed.
+
+### Deviations
+
+- R1, A1c and A1 missed their limits and R1b and A1b were void, as amendments 1 and 3 say; each corrected run was
+  registered before it was made.
+- R2a's closing line was lost to an edit of the loop script while it ran; its 100 rows were complete. The script was
+  frozen as a copy for every later run.
+- K3 and A2k were first run with the output filtered wrongly (nothing recorded), then once more with the output
+  kept; the table has the second. One run of K3's test and one of the changed test 1 were made by hand between
+  builds to see that the binaries were the current ones (a stale binary was copied once: cargo names the test
+  binary differently when other packages are named in the same command).
+- F3's mutation was applied in the worktree and reverted, not on a scratch copy.
+- Diagnostics outside the registered runs: the forced `taskkill` of test 2's child (amendment 1), one run of the
+  unchanged S1 with its output, one timing of `tasklist`, one debug print of the control's run statuses.
+- K2's time of the 28th E1 run is the sum of the runs' durations back from the end of the loop, not a logged time.
+- `docs_site` was not run (the links of this record were checked by hand).
+
+### Not proven, and left
+
+- That the hosted failure of test 2 was this kill: no hosted log names the killer. What is shown is the same
+  message, the same exit status, E1 ending one second later on the runner, and the kill reproduced here.
+- The changed clean-up still goes through the recorded pids by name when a solver of the project does hold its
+  liveness file at that moment, and it keeps the name check alone where the platform has no liveness file (Linux).
+- Other kills by recorded pid in the runner tests are unchanged: of a run whose status is not terminal
+  (`runner_w47b.rs` first loop of `Drop`, `output_w48l.rs:146`, `rcfd-mcp` `runner_stdio_w48l.rs:42`) and
+  `runner_wfix.rs:188` and `:228`. `cancel_held_f262.rs:213` to `:217` (E1 itself) reads a recycled pid as "solver
+  still alive" and would fail E1; not seen in 80 runs here.
+- `sys::pid_alive`, which the product uses where a run has no liveness file, has the weakness its own comment
+  names. Not changed.
+- S1's main assertions: with a 1 s process list the OS sample of the main part saw 0 in 30 of 30 runs, so
+  `os <= 2` held without evidence; the negative control is what shows it, and after this change it is seen on every
+  run. `:255` (`st == 2`) did not fail in any run here.
+- Test 3 now leaves one folder of about 170 kB per test process under `target/tmp/f1123` (it left one before).
+
+Actual size: partial until G; 5 amendments (1 further registration was expected); 0 heavy runs (longest loops about
+17 minutes); 1 question; about 190 000 bytes read.
+
+### Open questions for the maintainer
+
+1. The edits of existing test files listed above (seven commits, five test files and one unit test) need the
+   maintainer's approval at merge (rule 2, the brief). Options: (a) approve all; (b) approve tests 1 and 3 and
+   leave the clean-up of test 2 out, in which case test 2 and any other test that starts `rcfd.exe` beside a runner
+   test keeps failing at about the hosted rate (1 in 58 shard runs seen); (c) none. Recommendation: (a).
+
+### Decision
+
+Before G, by the registered rule as amended: tests 1, 2 and 3 each have a confirmed cause and a clean after run.
+The outcome is written after G in a further addendum.
+
+### For the lead: roadmap entries
+
+None: the work has no item, and a proposal of form 1 names one, so no file is written under
+`docs/roadmap/proposals/`. Suggested follow-up, for the lead to number if wanted:
+
+> Runner tests end solvers by liveness file, not by pid. Deps: none. Acceptance: no test under `crates/rcfd-runner/tests` or `crates/rcfd-mcp/tests` calls `sys::kill` on a pid read from a record without first showing that process is its own (a held liveness file or a child handle), counted by a scan test; limits handed to the registration.
