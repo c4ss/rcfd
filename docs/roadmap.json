@@ -11435,9 +11435,10 @@
       "F-396",
       "F-499"
     ],
-    "status": "todo",
+    "status": "partial",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. The solid case's [transient] analysis takes an optional speed history (a table of time and speed about an axis and origin) and applies the centrifugal load scaled by omega(t)^2, the angular-acceleration load rho alpha(t) a x (x - p) scaled by alpha(t), opt-in the Coriolis matrix of F-499 scaled by omega(t) and the spin softening of F-396 scaled by omega(t)^2 (ADR 0941 D6). Checks: a uniform rod clamped at the hub under a ramp slow against its first period gives the axial force rho A omega^2 (R^2 - r^2)/2 at each speed, and under constant alpha the root bending moment rho A alpha int_r0^R r (r - r0) dr, within registered limits (ADR 0941 D10); at a constant speed the run settles to the static centrifugal result within a registered limit; with zero acceleration and no Coriolis the load equals the static centrifugal pattern to 1e-12; a speed history with a non-increasing time is refused with the key. The schema golden gains only the new keys; that golden edit is additive and needs the maintainer's approval. A solid case without the key keeps its bytes.",
-    "note": "Lead (2026-11-30): scoped by ADR 0941 (key solid-transient-speed-history-loads) at the maintainer's request of 2026-11-30 (solved region motion, connectors and general set-up diagnostics through the MCP server); priority line 1."
+    "gap": "Missing: the schema entry of [transient.speed_history] (an additive edit with three digests to re-record, needs the maintainer's approval; the key is read outside the schema until then). Not covered: the centrifugal pre-stress K_sigma and the Euler stiffness term rho alpha a x u; Beam2; the file form for F-1074.",
+    "note": "Lead (2026-11-30): scoped by ADR 0941 (key solid-transient-speed-history-loads) at the maintainer's request of 2026-11-30 (solved region motion, connectors and general set-up diagnostics through the MCP server); priority line 1. ADR 1121, 2026-12-16, partial: [transient.speed_history] (times, speeds, axis, origin, coriolis, spin_softening; read outside the schema as rotating.campbell) applies the centrifugal load by omega(t)^2, the Euler load -rho alpha a x (x - p) by alpha(t) (the d'Alembert sign, registration 2, departing from ADR 0941 D6) and opt-in the Coriolis matrix and spin softening (Integrator::with_rotation); rod slab forces within 3.3e-8 of the closed form at 100 to 300 rad/s, root moment +4585.7 N m within 1.1e-12, the tip lags the hub under spin-up, constant speed settles to the static result 3.2e-13, load equals the static pattern 3.8e-16, whirl circles 2.5e-14; non-increasing time refused with the key; default case files keep their digests; 5 of 5 mutations caught (with the sign flip); gate runs 49818129258 and 49866435957 met."
   },
   {
     "id": "F-1074",
@@ -12743,5 +12744,15 @@
     ],
     "status": "todo",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. On the blade and crossing of ADR 1118 (track 0, engine order 4, zeta = 0.01), the tip amplitude at one tenth of the frequency divided by the static tip amplitude equals the modal amplification sum_r s_r / (1 - 0.01 lambda_1 / lambda_r) + s_res (s_r the modes' shares of the static tip vector, s_res that of the static correction) within 1e-3, and at one twentieth of the frequency the amplitude is within 0.5 percent of the static value."
+  },
+  {
+    "id": "F-1211",
+    "title": "Solid transient speed history: the centrifugal pre-stress and the Euler stiffness term",
+    "phase": 9,
+    "deps": [
+      "F-1073"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. With an opt-in key of [transient.speed_history] the transient adds the pre-stress K_sigma of F-396 scaled by omega(t)^2 and the skew term rho alpha(t) a x u; at a constant speed the run settles to the static result of F-396's K_eff within a registered limit; a case without the key keeps its bytes."
   }
 ]
