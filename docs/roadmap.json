@@ -12280,9 +12280,9 @@
     "deps": [
       "F-1127"
     ],
-    "status": "todo",
+    "status": "done",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. The help text of check-mesh and convert, and the message for a mesh file whose format cannot be told, list .exo and .e beside the other suffixes; the CLI help golden gains only that text, an additive edit made in its own commit that waits for the maintainer's approval. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.",
-    "note": "Lead (2026-11-30): ADR 0958 question 1 answered (a) on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always); the help-text edit waits for the maintainer's word at its merge."
+    "note": "Lead (2026-11-30): ADR 0958 question 1 answered (a) on the maintainer's standing instruction of 2026-11-26 (go with the recommended option always); the help-text edit waits for the maintainer's word at its merge. ADR 1146, 2026-12-16, done: the help of rcfd check-mesh and convert gains two lines naming Exodus II (.exo/.e), an additive edit in its own last commit that waits for the maintainer's approval at the merge, and the message for a mesh file whose format cannot be told lists .exo/.e beside .msh/.cas; H1 2 of 2 lines, M 5 of 5, the existing help and message tests and baseline_hashes pass unedited, 3 of 3 mutations caught, in a local registered run (no gate on GitHub, the runners saturated)."
   },
   {
     "id": "F-1139",
@@ -12942,5 +12942,16 @@
     ],
     "status": "todo",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. On ADR 1195's 2-degree and 10-degree wedges (nr 8, f = 0.01), the low-Mach constant-density pipe flow of ADR 1195's rows B2 and B10 (non-finite from step 6 at both angles) is diagnosed with a registered check per candidate, the averaged momentum diagonal among them, and either it stays finite with a Courant number <= 1 for 200 steps of 0.01 s through an opt-in with the defaults bit-identical, or its cause is located with its numbers."
+  },
+  {
+    "id": "F-1229",
+    "title": "The help of rcfd check-mesh and convert, and the message for a mesh file of unknown format, name the CalculiX suffix .inp",
+    "phase": 1,
+    "deps": [
+      "F-1138",
+      "F-1137"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. The help text of check-mesh and convert, and the message for a mesh file whose format cannot be told, list .inp (CalculiX) beside the other suffixes; the CLI help gains only that text, an additive edit made in its own commit that waits for the maintainer's approval. Defaults keep their bits: baseline_hashes.rs and the case and mesh hash tables pass unedited."
   }
 ]
