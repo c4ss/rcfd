@@ -281,3 +281,36 @@ Size (actual): done if G1 is met; 0; 0; 1; about 150000.
 > Follow-up: "Conical seat, rounded head and wall grading in the axisymmetric valve generator", deps candidate E3 of ADR 1220; acceptance: volume against the chord-revolved closed form of the new region to 1e-10 relative at three lifts and seat angles 30 and 45 deg, largest non-orthogonality at most 70 deg (ADR 0112).
 
 The proposal file `docs/roadmap/proposals/1223-F-<n>.json` waits for the item's F-number (the brief).
+
+## Addendum 2: the registered run and the decision (2026-12-17)
+
+G1: full gate run 49915707876, Windows, 4 shards, on 2499905e7 (the head of addendum 1, which holds the code of
+9ab1df417 unchanged), conclusion success; artifacts read under S/gate. Its `times.tsv` and `times_hooks.tsv` hold no
+row whose outcome is other than `ok` or `ignored`, so its failed set is empty, a subset of the base run 49802544622's
+five. The six tests of `valve_axisym_e3` are each `ok` (0.02 to 0.24 s). `baseline_hashes` rows ran `ok` or stayed
+ignored as before. The branch `gate/engine-e3-axisymmetric-valve-mesh` was deleted from origin after the run was read.
+G1: met.
+
+Decision by the registered rule: **done**. Every clause (a1 to a5) holds in the registered run with no amendment, the
+defaults are bit-identical (D1), and the four mutations were caught.
+
+### The Thobois dimensions of ADR 1221 against the generator's inputs
+
+ADR 1221 (branch `engine-e1-valve-flow-reference-reading`, head 546576b08, its table "Symbol (AX)") gives the drawing of
+arXiv 2503.14977 Fig. 6. No code is changed for it. Against `ValveAxisym`:
+
+| Input | Filled by | State |
+| --- | --- | --- |
+| `r_valve` | D_v / 2 = 20 mm (stated) | filled |
+| `r_cyl` | D_p / 2 = 60 mm (stated) | filled |
+| `l_cyl` | L_p = 500 mm (stated), if L_p is measured from the cylinder head plane | filled, with that reading |
+| `l_in` | L_e = 104 mm (stated) | filled |
+| `r_port` | 17 mm only from reading D_e = 9 mm as the gap beside the 16 mm guide (drawing, not stated); it is also the inner-seat radius, which ADR 1221 did not locate | open for E4 |
+| `r_stem` | the generator has one stem radius from the head to the inlet; the drawing has a guide of D_g 16 mm over L_g 92 mm and then a stem of about 9 mm (a reading of R_ge) | open for E4, and not representable as two radii |
+| `lift` | not located; L_vh = 10 mm places the head against the pipe's end, which equals `lift` only for a flat head on a flat seat | open for E4 (its brief: a stated assumption, two or more lifts) |
+| `t_head` | not in ADR 1221's table | open for E4 |
+| seat and head shape | the drawing has a conical seat face (beta_vh 44.75 deg) and a stem fillet (R_vs 14.5 mm); the generator builds a flat seat and a flat disc head | not representable; the follow-up of addendum 1 (conical seat, rounded head) |
+| `r_axis`, `angle`, `n_theta`, `nr`, `nz` | modelling choices; `r_axis` and `nr[0]` sized by the non-orthogonality formula of the Design section | E4's registration |
+
+So four inputs are filled from stated dimensions. The others stay open, and the seat cone, the fillet and the
+guide-then-stem step need the follow-up before the mesh is the Thobois shape rather than a flat-seat stand-in for it.
