@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-io --release --target-dir target/mutation --test hdf5_chunked_f014 -- b3_filters_deflate_shuffle_fletcher32
+diff --git a/crates/rcfd-io/src/hdf5/chunk.rs b/crates/rcfd-io/src/hdf5/chunk.rs
+index ac3aa9f5a..b81b92835 100644
+--- a/crates/rcfd-io/src/hdf5/chunk.rs
++++ b/crates/rcfd-io/src/hdf5/chunk.rs
+@@ -659,7 +659,7 @@ fn unfilter(raw: &[u8], filters: &[u16], mask: u32, elem: usize, want: usize) ->
+         }
+         b = match id {
+             DEFLATE => inflate(&b, want + 4 * filters.len())?,
+-            SHUFFLE => unshuffle(&b, elem)?,
++            SHUFFLE => b,
+             _ => fletcher_strip(&b)?,
+         };
+     }

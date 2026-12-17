@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-io --release --target-dir target/mutation --test cgns_reader_f014 -- k3_penta_6_two_prisms
+diff --git a/crates/rcfd-io/src/cgns.rs b/crates/rcfd-io/src/cgns.rs
+index d1ee6573e..ec576f750 100644
+--- a/crates/rcfd-io/src/cgns.rs
++++ b/crates/rcfd-io/src/cgns.rs
+@@ -74,7 +74,7 @@ const NFACE_N: i64 = 23;
+ /// The faces of each 3-D type as 0-based corner positions, from the face tables of SIDS 3.3.3 (outward).
+ const TETRA_FACES: &[&[usize]] = &[&[0, 2, 1], &[0, 1, 3], &[1, 2, 3], &[2, 0, 3]];
+ const PYRA_FACES: &[&[usize]] = &[&[0, 3, 2, 1], &[0, 1, 4], &[1, 2, 4], &[2, 3, 4], &[3, 0, 4]];
+-const PENTA_FACES: &[&[usize]] = &[&[0, 1, 4, 3], &[1, 2, 5, 4], &[2, 0, 3, 5], &[0, 2, 1], &[3, 4, 5]];
++const PENTA_FACES: &[&[usize]] = &[&[0, 1, 3, 4], &[1, 2, 5, 4], &[2, 0, 3, 5], &[0, 2, 1], &[3, 4, 5]];
+ const HEXA_FACES: &[&[usize]] = &[
+     &[0, 3, 2, 1],
+     &[0, 1, 5, 4],

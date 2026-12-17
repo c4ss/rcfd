@@ -1,0 +1,17 @@
+{
+  "form": 1,
+  "adr": "1212",
+  "item": "F-014",
+  "base": "162f28930c3ee72d9820464ec95cf4d5c112389c",
+  "status": "partial",
+  "note": "ADR 1212, 2026-12-16, partial (part B of ADR 1210): the HDF5 reader reads chunked data sets (layouts 1 to 4; the version 1 B-tree, single chunk, implicit, unpaged fixed array, extensible array in its index block and version 2 B-tree indexes) with deflate, shuffle and Fletcher-32, from 14 byte-built data sets read back exactly; 10 refusals at read; no panic on 6792 truncations and 6792 corruptions.",
+  "gap": "Unallocated chunks are refused: their fill value needs the fill message in hdf5/mod.rs (ADR 1212 Q1). Extensible arrays with data or secondary blocks and paged fixed arrays are refused (Q2). No file written by the HDF5 library was read. Dense groups and attributes are ADR 1213; the CGNS reader is ADR 1214. The OpenFOAM and Fluent readers were tested only on hand-built sample meshes.",
+  "follow_ups": [
+    {
+      "key": "hdf5-chunk-fill-value",
+      "title": "The HDF5 reader gives the fill value of an unallocated chunk",
+      "deps": ["F-014"],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. ChunkedLayout carries the fill value message (IV.A.2.f, type 0x05, then 0x04), and a chunked data set with unallocated chunks under each index of ADR 1212 reads with the stored fill value there, or zeros where no fill value is defined, against arrays built from the specification; the refusal R3 of ADR 1212 is replaced by these rows with the maintainer's word on the existing test (rule 2)."
+    }
+  ]
+}
