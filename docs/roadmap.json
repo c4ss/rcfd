@@ -159,8 +159,8 @@
     "milestones": [
       "aerofoil-lift"
     ],
-    "gap": "The CGNS unstructured reader is not built. Its HDF5 layer reads superblocks 0 to 3, groups, compact and contiguous data and attributes (ADR 1211; two public library-written files open through it, ADR 1214 R0), but not chunked or filtered data (ADR 1212) or dense groups and attributes (ADR 1213); the CGNS reader is ADR 1214. The OpenFOAM and Fluent readers have only been tested on hand-built sample meshes, not third-party sample files.",
-    "note": "CGNS unstructured reader NOT done (HDF5-based; needs an HDF5 reader). OpenFOAM polyMesh (read+write, round trip) and Fluent ASCII .msh readers done and tested. Tested only on hand-built sample meshes, no third-party sample files. ADR 1211, 2026-12-16, partial: a read-only HDF5 core reader (rcfd_io::hdf5, superblocks 0 to 3, old and compact groups, numbers of 1 to 8 bytes, strings, compact and contiguous data, attributes 1 to 3) read back exactly from five byte-built fixtures and survived 24160 truncations and 12080 corruptions without a panic in gate run 49896658234; partial because clippy missed on the first head and mutation M5 was not caught by N1 (caught by N2)."
+    "gap": "The CGNS unstructured reader (ADR 1214) and its HDF5 layer (superblocks 0 to 3, compact and dense groups and attributes, contiguous, chunked and filtered data; ADRs 1211 to 1213) are built, but no file written by the CGNS library has built a mesh: element type numbers follow the SIDS order unconfirmed. Refused: unallocated chunks, extensible arrays with data blocks, paged fixed arrays. No third-party CGNS sample is committed. OpenFOAM and Fluent readers are tested only on hand-built meshes.",
+    "note": "CGNS unstructured reader NOT done (HDF5-based; needs an HDF5 reader). OpenFOAM polyMesh (read+write, round trip) and Fluent ASCII .msh readers done and tested. Tested only on hand-built sample meshes, no third-party sample files. ADR 1211, 2026-12-16, partial: a read-only HDF5 core reader (rcfd_io::hdf5, superblocks 0 to 3, old and compact groups, numbers of 1 to 8 bytes, strings, compact and contiguous data, attributes 1 to 3) read back exactly from five byte-built fixtures and survived 24160 truncations and 12080 corruptions without a panic in gate run 49896658234; partial because clippy missed on the first head and mutation M5 was not caught by N1 (caught by N2). ADR 1212, 2026-12-16, partial (part B of ADR 1210): the HDF5 reader reads chunked data sets (layouts 1 to 4; the version 1 B-tree, single chunk, implicit, unpaged fixed array, extensible array in its index block and version 2 B-tree indexes) with deflate, shuffle and Fletcher-32, from 14 byte-built data sets read back exactly; 10 refusals at read; no panic on 6792 truncations and 6792 corruptions."
   },
   {
     "id": "F-015",
@@ -12963,5 +12963,15 @@
     ],
     "status": "todo",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. The registry entries mr_steady, mr_alg and mixing_plane name sources.<n>.transient_coupled and mixing_plane.transient_coupled in their conditions; the feature_registry tests ok with no record edited except those three entries."
+  },
+  {
+    "id": "F-1231",
+    "title": "The HDF5 reader gives the fill value of an unallocated chunk",
+    "phase": 1,
+    "deps": [
+      "F-014"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. ChunkedLayout carries the fill value message (IV.A.2.f, type 0x05, then 0x04), and a chunked data set with unallocated chunks under each index of ADR 1212 reads with the stored fill value there, or zeros where no fill value is defined, against arrays built from the specification; the refusal R3 of ADR 1212 is replaced by these rows with the maintainer's word on the existing test (rule 2)."
   }
 ]
