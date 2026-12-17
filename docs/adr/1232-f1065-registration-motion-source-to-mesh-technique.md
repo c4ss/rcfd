@@ -334,3 +334,37 @@ The gate branch is deleted.
 
 Verdict by the registered rule: **done**, unchanged from addendum 1. The hash checks B1, B2 and D1 to D6 are to be run
 again after main is merged into this branch, because other items change `sim/sliding.rs`.
+
+## Addendum 3: merge of 40d35e99b (2026-12-17)
+
+The lead's batch 6 (40d35e99b: F-1199, F-1092, F-312) was merged locally. Only `crates/rcfd-api/src/sim/sliding.rs`
+conflicted, in four hunks. `dynmesh.rs` (F-312, two lines) merged without a conflict.
+
+- **Imports and the `SlidingRun` type:** this branch's versions were kept (the enum of F-1065).
+- **The annulus step:** F-1199 (ADR 1154 K) adds the turning walls at rest to the annulus step, after the rotor walls'
+  conditions and before `step_sliding`. That step is now `rcfd_fv::motion_mesh::SlidingJoin::step_data`. The same loop
+  over `turning_surface_gradients`, on the step's new geometry, moved there with the same operations. It is set through a
+  new additive builder, `SlidingJoin::with_turning_walls(Vec<(String, Vec3, Vec3, f64)>)`; with no turning walls the
+  join is unchanged. The sector and planar steps of 40d35e99b have no turning walls, and they still have none.
+- **The constructor tail of `new_sliding`:** this branch's tail was kept, with F-1199's
+  `pressure_keys(case, &mut sim, mesh0, &is_rotor_face)?` called before the join is built, and its result passed to
+  `with_turning_walls`. F-1092's named sector pair reaches `Pair::Sector`, and so `SlidingPair::Sector`, with the named
+  entry's origin and axis. F-312's `models_on` and everything above the tail are theirs, unchanged.
+
+The resolution is not purely mechanical. One block of F-1199's code moved into this branch's library function, and one
+method was added. No existing signature of `rcfd_fv::motion_mesh` changed.
+
+Checks after the merge (release, unedited tests):
+- `motion_mesh_bits_f1065`: B1, B2 and D1 to D6 still equal the hashes recorded at 58195c682, and B0c differs. No default
+  sliding or dynamic-mesh run changed, so no separate base worktree on 40d35e99b was needed.
+- `motion_mesh_f1065` passes.
+- `baseline_hashes` passes.
+- Row E's suites pass.
+- `sliding_pressure_keys_f1199`, `sliding_sector_named_interface_f1092`, `sliding_named_interface_f1031`,
+  `mesh_interfaces_f1030`, `overset_case_f312` and `case_hashes_w48u` pass, with their base-record checks met.
+- The lib tests of rcfd-fv (117) and rcfd-api (161) pass.
+- `rustfmt --check` passes on every tracked `.rs` file of rcfd-fv and rcfd-api.
+- `clippy -D warnings` is clean.
+- `apps/studio-web/capabilities/inventory.json` is equal to 40d35e99b's.
+
+Verdict unchanged: done.

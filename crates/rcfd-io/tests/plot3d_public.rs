@@ -11,6 +11,8 @@ use rcfd_io::datapack::{FileState, Manifest};
 use rcfd_io::plot3d;
 use std::path::PathBuf;
 
+mod data_gate;
+
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join("..")
 }
@@ -20,6 +22,7 @@ fn reads_the_public_blunt_fin_grid() {
     let data = root().join("validation-data").join("data");
     let path = data.join("plot3d-bluntfin").join("bluntfinxyz.bin");
     if !path.exists() {
+        data_gate::missing::<()>("plot3d-bluntfin");
         eprintln!(
             "skipped: {} not fetched (python validation-data/fetch.py fetch plot3d-bluntfin)",
             path.display()

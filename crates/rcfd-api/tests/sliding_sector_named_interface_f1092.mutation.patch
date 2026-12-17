@@ -1,0 +1,16 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test sliding_sector_named_interface_f1092 s1_the_named_sector_slides_as_the_generator
+diff --git a/crates/rcfd-api/src/sim/sliding.rs b/crates/rcfd-api/src/sim/sliding.rs
+index ae68a02fa..c4cb52567 100644
+--- a/crates/rcfd-api/src/sim/sliding.rs
++++ b/crates/rcfd-api/src/sim/sliding.rs
+@@ -568,8 +568,8 @@ fn split_block(mesh: &Mesh, rotor: &[bool], keep: bool, periodic: bool) -> rcfd_
+                 kind: pt.kind.clone(),
+                 start,
+                 size: faces.len() - start,
+-                periodic_with: pt.periodic_with.clone().filter(|_| periodic),
+-                rotation: pt.rotation.filter(|_| periodic),
++                periodic_with: None,
++                rotation: None,
+             });
+         }
+     }

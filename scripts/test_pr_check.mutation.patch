@@ -1,0 +1,14 @@
+# expect-fail: python -m unittest scripts/test_pr_check.py
+diff --git a/scripts/pr_check.py b/scripts/pr_check.py
+index c740d49ea..531c79951 100644
+--- a/scripts/pr_check.py
++++ b/scripts/pr_check.py
+@@ -82,7 +82,7 @@ def plan(root, base, head, selector, meta_path=None):
+     mode, names, why = sel["mode"], sel["only"].split(), sel["selection"]
+     if mode == "list" and not names:
+         mode = "none"
+-    if mode == "list" and BASELINE not in names:
++    if mode == "list" and BASELINE not in names and False:
+         names.append(BASELINE)
+     try:
+         files = [f for f in st.git(root, "diff", "--name-only", "--no-renames", base, head).decode("utf-8", "replace")

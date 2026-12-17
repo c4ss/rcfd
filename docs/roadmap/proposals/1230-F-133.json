@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1230",
+  "item": "F-133",
+  "base": "e00d84c9051609cbe6b8d87bf4186757a3e0b598",
+  "status": "partial",
+  "note": "ADR 1230, 2026-12-16, partial: NASA Rotor 37 from TP-1337 Appendix C (12 plane sections, transcribed with manifest and checksums) is cut by 17 surfaces of revolution and meshed by the F-1193 passage builder with a sharp trailing edge and the 0.356 mm gap: 42624 cells, all hexahedra but 16 prisms, published points within 0.12 mm (limit 0.27), skewness 0.19, aspect 94, solver checks pass, but non-orthogonality 83.0 deg misses 70.",
+  "gap": "Rotor 37 is meshed (ADR 1230) from NASA TP-1337's manufacturing sections: structured, published points within 0.12 mm, skewness 0.19, aspect 94, but non-orthogonality 83.0 deg against 70 (24 faces, the thin blade-half cells of the tip gap behind the sharp leading edge); largest volume ratio 337, no expansion limit registered. Not done: O-grid or C-grid topology, splitters, partial tip clearance, curve-file input, y+ check of a converged solution."
+}

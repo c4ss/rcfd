@@ -570,6 +570,64 @@ impl Preconditioner for Amg {
     }
 }
 
+/// The hierarchy of the last matrix, kept while the next matrix and settings are equal to it bit for bit (F-1131, ADR
+/// 1098). [`Amg::new`] reads nothing but its arguments, so a kept hierarchy is the bits of a new build.
+#[derive(Default)]
+pub struct AmgCache {
+    amg: Option<Amg>,
+    builds: usize,
+}
+
+impl AmgCache {
+    /// The hierarchy of `a` with `settings`: the kept one when its first-level matrix and its settings equal these bit for
+    /// bit, else a new build, which is then kept.
+    pub fn get(&mut self, a: &CsrMatrix, settings: AmgSettings) -> &Amg {
+        let keep = self
+            .amg
+            .as_ref()
+            .is_some_and(|m| same_settings(&m.settings, &settings) && same_bits(&m.levels[0].a, a));
+        if !keep {
+            self.amg = Some(Amg::new(a, settings));
+            self.builds += 1;
+        }
+        self.amg.as_ref().expect("built above")
+    }
+
+    /// Number of hierarchies built so far (diagnostic).
+    pub fn builds(&self) -> usize {
+        self.builds
+    }
+}
+
+fn same_bits(x: &CsrMatrix, y: &CsrMatrix) -> bool {
+    x.n == y.n
+        && x.ncols == y.ncols
+        && x.row_ptr == y.row_ptr
+        && x.col == y.col
+        && x.val.len() == y.val.len()
+        && x.val.iter().zip(&y.val).all(|(a, b)| a.to_bits() == b.to_bits())
+}
+
+fn same_settings(x: &AmgSettings, y: &AmgSettings) -> bool {
+    // destructured so that a new field cannot be left out of the key
+    let AmgSettings {
+        theta,
+        max_coarse,
+        max_levels,
+        pre_sweeps,
+        post_sweeps,
+        cycle_index,
+        coarse_lu_interchanges_first,
+    } = *x;
+    theta.to_bits() == y.theta.to_bits()
+        && max_coarse == y.max_coarse
+        && max_levels == y.max_levels
+        && pre_sweeps == y.pre_sweeps
+        && post_sweeps == y.post_sweeps
+        && cycle_index == y.cycle_index
+        && coarse_lu_interchanges_first == y.coarse_lu_interchanges_first
+}
+
 fn diag_positions(a: &CsrMatrix) -> Vec<usize> {
     (0..a.n)
         .map(|i| {

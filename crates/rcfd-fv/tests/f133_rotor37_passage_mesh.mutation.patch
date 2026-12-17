@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-fv --release --test f133_rotor37_passage_mesh -- a1_published_sections_lie_on_the_mesh_blade
+diff --git a/crates/rcfd-mesh/src/stacked_blade.rs b/crates/rcfd-mesh/src/stacked_blade.rs
+index f060d2c4d..c14f8394c 100644
+--- a/crates/rcfd-mesh/src/stacked_blade.rs
++++ b/crates/rcfd-mesh/src/stacked_blade.rs
+@@ -66,7 +66,7 @@ fn section_point(sec: &PlanarSection, u: f64, side: usize) -> [f64; 3] {
+     let h = rows[j][side] + f * (rows[j + 1][side] - rows[j][side]);
+     let (sg, cg) = sec.gamma.sin_cos();
+     let (dl, dh) = (l - sec.l_sp, h - sec.h_sp);
+-    [sec.rad, dl * sg + dh * cg, dl * cg - dh * sg]
++    [sec.rad, dl * sg - dh * cg, dl * cg + dh * sg]
+ }
+ 
+ /// The surface of one side at section parameter `s` (linear between sections, extended beyond the ends).

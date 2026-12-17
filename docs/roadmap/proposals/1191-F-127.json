@@ -1,0 +1,19 @@
+{
+  "form": 1,
+  "adr": "1191",
+  "item": "F-127",
+  "base": "5e699d995d7a3aaa0cfbc23ea088ef70ad39bf1f",
+  "status": "partial",
+  "note": "ADR 1191, 2026-12-16, partial: the airlift riser of Mandalahalli et al. 2023 (water, 1.6 cm/s) run as a planar 2-D laminar mixture model with a new opt-in VOF volume source for the sparger; the M-shape at the riser bottom is met, but the profile RMS misses the data's band 0.007144 at 250, 340 and 600 mm (0.0228, 0.0133, 0.0183; riser gas about 30% low, no lateral spreading).",
+  "gap": "Clause 2 (venturi sheet-length trend, ADR 1192) not compared. Clause 1 compared (ADR 1191) and missed: the planar laminar mixture model with gravity-only slip gets the riser-bottom M-shape but RMS 0.0228, 0.0133, 0.0183 against the band 0.007144 (gas about 30% low, no lateral spreading); the band of a measured case is open (ADR 1191 Q2). Full multi-fluid Euler-Euler and turbulence in the multiphase host are not built. Known misses: N5, N3, N4, N4-prime, bitwise tree equality.",
+  "follow_ups": [
+    {
+      "key": "mixture-turbulent-dispersion-airlift-rerun",
+      "title": "Turbulence and turbulent dispersion in the mixture host, the ADR 1191 airlift riser run again",
+      "deps": [
+        "F-127"
+      ],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. The case tree and the library accept a turbulence model with the mixture model, with a turbulent-dispersion slip term from a published source read and located; the ADR 1191 water case at 1.6 cm/s (Mandalahalli et al. 2023, DOI 10.4121/15087255.v1) gives a riser profile RMS at 250, 340 and 600 mm within the band of a measured case that the maintainer sets (ADR 1191 Q2), with the defaults bit-identical."
+    }
+  ]
+}

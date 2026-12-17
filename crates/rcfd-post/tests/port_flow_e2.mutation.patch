@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-post --target-dir target/mutation --test port_flow_e2 t1_
+diff --git a/crates/rcfd-post/src/port_flow.rs b/crates/rcfd-post/src/port_flow.rs
+index 1962376..ab379aa 100644
+--- a/crates/rcfd-post/src/port_flow.rs
++++ b/crates/rcfd-post/src/port_flow.rs
+@@ -131,7 +131,7 @@ pub fn rotation_ratio(mesh: &Mesh, rho: &[f64], u: &[Vec3], centre: Vec3, axis:
+         let r = vec3::sub(xc[c], centre);
+         let rp = vec3::sub(r, vec3::scale(a, vec3::dot(r, a)));
+         l += m * vec3::dot(vec3::cross(r, u[c]), a);
+-        i += m * vec3::dot(rp, rp);
++        i += m * vec3::dot(r, r);
+         j += m * vec3::dot(r, r);
+     }
+     // On-axis cells give I = 0 only in exact arithmetic; refuse below 1e-10 of the distance from the centre (ADR 1222 amendment 1).

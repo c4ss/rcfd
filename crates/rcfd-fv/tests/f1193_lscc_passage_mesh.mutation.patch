@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-fv --release --test f1193_lscc_passage_mesh -- k4_cyclic_pair_matches
+diff --git a/crates/rcfd-mesh/src/radial_impeller.rs b/crates/rcfd-mesh/src/radial_impeller.rs
+index 1709c8e84..d31f6cf2e 100644
+--- a/crates/rcfd-mesh/src/radial_impeller.rs
++++ b/crates/rcfd-mesh/src/radial_impeller.rs
+@@ -258,7 +258,7 @@ pub fn impeller_passage(t: &ImpellerTables, c: &PassageCounts) -> Result<Mesh> {
+         if j == 0 {
+             tc
+         } else if j == njn - 1 {
+-            tc + pitch
++            t1 + pitch
+         } else if j == njn - 2 {
+             t2 + pitch
+         } else {

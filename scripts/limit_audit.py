@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Read-only scanner for tests that cannot fail (ADR 0129 D4). Python 3.9 standard library only; never edits a file.
 
-Usage (from the workspace root): python scripts/limit_audit.py [root, default .]
-Scans crates/**/tests/*.rs and crates/**/src/**/*tests*.rs and prints one line per hit: `file:line: (class) line text`.
+Usage (from the workspace root): python scripts/limit_audit.py [--inline] [root, default .]
+Scans crates/**/tests/*.rs and crates/**/src/**/*tests*.rs (with --inline, ADR 1162, also every other crates/**/src/**/*.rs
+that contains `#[cfg(test)]`) and prints one line per hit: `file:line: (class) line text`.
 Classes:
   (i)   an assertion whose operands are only literals and constants (ALL_CAPS or a local set from literals), or a sleep/elapsed value
         compared in a test that sleeps
@@ -227,16 +228,26 @@ def scan(path, src, helpers=frozenset()):
     return hits
 
 
-def files(root):
+def files(root, inline=False):
     fs = glob.glob(os.path.join(root, "crates", "**", "tests", "*.rs"), recursive=True)
     fs += glob.glob(os.path.join(root, "crates", "**", "src", "**", "*tests*.rs"), recursive=True)
-    return sorted(set(os.path.normpath(f) for f in fs))
+    fs = set(os.path.normpath(f) for f in fs)
+    if inline:
+        for f in glob.glob(os.path.join(root, "crates", "**", "src", "**", "*.rs"), recursive=True):
+            f = os.path.normpath(f)
+            if f not in fs:
+                with open(f, encoding="utf-8") as fh:
+                    if "#[cfg(test)]" in fh.read():
+                        fs.add(f)
+    return sorted(fs)
 
 
 def main():
-    root = sys.argv[1] if len(sys.argv) > 1 else "."
+    inline = "--inline" in sys.argv[1:]
+    args = [a for a in sys.argv[1:] if a != "--inline"]
+    root = args[0] if args else "."
     hits, srcs = [], {}
-    for f in files(root):
+    for f in files(root, inline):
         with open(f, encoding="utf-8") as fh:
             srcs[f] = fh.read()
     for f, src in srcs.items():
@@ -251,7 +262,8 @@ def main():
     for path, ln, cls, text in sorted(hits):
         print(f"{path}:{ln}: ({cls}) {text}")
     counts = {c: sum(h[2] == c for h in hits) for c in ("i", "ii", "iii", "iv", "v")}
-    print(f"limit_audit: {len(hits)} hits " + " ".join(f"({c}) {n}" for c, n in counts.items()), file=sys.stderr)
+    extra = f" inline files: {len(set(files(root, True)) - set(files(root)))}" if inline else ""
+    print(f"limit_audit: {len(hits)} hits " + " ".join(f"({c}) {n}" for c, n in counts.items()) + extra, file=sys.stderr)
 
 
 if __name__ == "__main__":

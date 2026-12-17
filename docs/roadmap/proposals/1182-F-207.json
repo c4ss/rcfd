@@ -1,0 +1,17 @@
+{
+  "form": 1,
+  "adr": "1182",
+  "item": "F-207",
+  "base": "cfc9647a0bd359ef4c91e6459dbb186d4d274a51",
+  "status": "partial",
+  "note": "ADR 1182, 2026-12-16, partial: a 32^3 triply periodic PISO LES (central, BDF2, Smagorinsky 0.17) started from a solenoidal random-phase field on the Comte-Bellot and Corrsin tU0/M = 42 spectrum misses the registered 20 % per point at k <= 0.7 cm-1 (largest 24 %, at 171, k 0.3) and the 13 % on the resolved energy at 98 (+14.9 %; at 171 -0.06 %); without the model energy piles up near k_max as predicted (2.2 and 6.0 times the data at k 1.0 and 1.5).",
+  "gap": "Missing: the synthetic-inflow clause (part P1, ADR 1181) and the channel log-law clause (part P3, ADR 1183); the decaying-turbulence clause missed its registered limits in ADR 1182 (spectrum 24 % against 20 % at one of ten points, resolved energy +14.9 % against 13 % at tU0/M 98), with no maintainer-set tolerance for a measured case; WALE, a 64^3 run and seed averaging not run.",
+  "follow_ups": [
+    {
+      "key": "decaying-hit-miss-diagnosis",
+      "title": "Diagnose the ADR 1182 miss of decaying isotropic turbulence against Comte-Bellot and Corrsin",
+      "deps": ["F-207"],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. With the tolerance row for a measured spectrum that the maintainer sets (ADR 1182 question 1), the shell spectra at tU0/M 98 and 171 of the ADR 1182 case at k <= 0.7 cm-1 are within that row in a registered run that separates the random-phase start transient, the seed (an ensemble of at least 4 seeds) and the 64^3 resolution as causes of the ADR 1182 miss."
+    }
+  ]
+}

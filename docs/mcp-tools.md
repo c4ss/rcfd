@@ -300,8 +300,8 @@ distinct run ids}. [ADR 0854](adr/0854-f984-registration-derived-pictures-and-a-
 range at the snapshot}, `slice` {`axis` (`x`, `y` or `z`), `at`}, `cut_surface` {`axis`?, `at`? (a cut plane, given
 together), `keep`? (`below` or `above`), `vectors`? (a boolean, arrows); a cut or `vectors` true} or
 `streamlines` {`axis`?, `seeds`? (1 to 1000)}}, a derived picture of `derive_picture` drawn by the field view, and
-`mesh_picture` {`mesh`: an entry of `list_meshes` that reads as a mesh}; `export_view` refuses both (1003 at
-`panels[i].kind`).
+`mesh_picture` {`mesh`: an entry of `list_meshes` that reads as a mesh}; the page `export_view` writes draws both
+([ADR 1070](adr/1070-f1006-registration-adr-1040-on-the-current-base.md), F-1006).
 [ADR 0807](adr/0807-f979-registration-live-meshes-settings-and-monitors-on-the-canvas.md) (F-979) adds `mesh`
 {`case`: a `.toml` or `.json` file under `cases/`, in place of `mesh`} (the mesh of that case), `monitor` {`case`,
 `monitor`: a report of the case, `reports.<name>`, in place of `run`} (followed in the case's newest run) and
@@ -313,6 +313,10 @@ steps from its creation to its last result, which `read_view` gives as `process`
 [ADR 0817](adr/0817-f977-registration-layouts-chosen-by-the-case-category.md) (F-977) adds a second form,
 `{version: 1, run, title?, layout?}` without `panels`: a view of a run that takes the layout of its case's category
 (the panels chosen for the category of the run's case); `run` and `panels` together are refused at `panels`.
+[ADR 0859](adr/0859-f986-registration-plot-and-field-panels-that-follow-a-cases-newest-run.md) (F-986) adds `plot`
+{`case`: a `.toml` or `.json` file under `cases/`, in place of `run`} (the residuals of the case's newest run) and
+`field` {`case`, `field`: a field the case stores, in place of `run`, with no `snapshot`} (the latest snapshot of the
+case's newest run, followed while it runs); the page `export_view` writes draws each for the case's newest run.
 Each run, case, mesh, field, snapshot and monitor must exist. An error's `key` is the dotted path of
 the value (`version`, `layout.columns`, `panels[2].kind`, `panels[1].colour` for a key that is not allowed). The Studio
 draws each kind with its existing view: the case's and the mesh's rows of the project home, the run workspace, the field

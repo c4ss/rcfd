@@ -1,0 +1,14 @@
+# expect-fail: python scripts/test_limit_audit_inline.py
+diff --git a/scripts/limit_audit.py b/scripts/limit_audit.py
+index 910e360a3..5b6f22f68 100644
+--- a/scripts/limit_audit.py
++++ b/scripts/limit_audit.py
+@@ -232,7 +232,7 @@ def files(root, inline=False):
+     fs = glob.glob(os.path.join(root, "crates", "**", "tests", "*.rs"), recursive=True)
+     fs += glob.glob(os.path.join(root, "crates", "**", "src", "**", "*tests*.rs"), recursive=True)
+     fs = set(os.path.normpath(f) for f in fs)
+-    if inline:
++    if False:  # mutation M1 (ADR 1162): --inline ignored
+         for f in glob.glob(os.path.join(root, "crates", "**", "src", "**", "*.rs"), recursive=True):
+             f = os.path.normpath(f)
+             if f not in fs:

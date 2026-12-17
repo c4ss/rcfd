@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-api --release --target-dir target/mutation --test sliding_pressure_keys_f1199 m_rt_mass_and_continuity_with_the_keys
+diff --git a/crates/rcfd-api/src/sim/sliding.rs b/crates/rcfd-api/src/sim/sliding.rs
+index 51ee76466..05d23ca04 100644
+--- a/crates/rcfd-api/src/sim/sliding.rs
++++ b/crates/rcfd-api/src/sim/sliding.rs
+@@ -592,7 +592,7 @@ fn pressure_keys(
+         {
+             return Err(diag(&key, "the flux of the pressure equation last solved is not available with the gradient options of the pressure equation, the coupled non-orthogonal correction, the pressure fallback, the consistent correctors or an immersed body (ADR 1122 D1)"));
+         }
+-        s.settings.conservative_non_orth_flux = true;
++        s.settings.conservative_non_orth_flux = false; // MU1: the key is read but not set
+     }
+     let key = format!("{PRESSURE}.turning_walls");
+     let names: Vec<String> = case

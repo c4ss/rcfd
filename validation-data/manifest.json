@@ -912,6 +912,38 @@
           "bytes": 1233
         }
       ]
+    },
+    {
+      "id": "f054-tnf-sandia-piloted-ch4-air",
+      "title": "Sandia/TUD piloted CH4/air jet flames C to F, scalar data Release 2.0 and documentation Release 2.1 (TNF Workshop archive)",
+      "case": null,
+      "citation": "R. S. Barlow and J. H. Frank, 'Piloted CH4/Air Flames C, D, E, and F - Release 2.1', Sandia National Laboratories, 15 June 2007 (SandiaPilotDoc21.pdf), with the scalar archive pmCDEF.zip, TNF Workshop, https://tnfworkshop.org/data-archives/pilotedjet/ch4-air/; R. S. Barlow and J. H. Frank, Proc. Combust. Inst. 27:1087-1095 (1998)",
+      "status": "unresolved",
+      "unresolved_reason": "Fetched by validation-data/fetch_f054.py, not by fetch.py: the host is not on the fetch host list (crates/rcfd-io/tests/datapack.rs) and the source grants no redistribution, so no file is listed or vendored. URLs, sizes and SHA-256 are in licence.notes (ADR 1201).",
+      "licence": {
+        "spdx": "LicenseRef-TNF-no-redistribution-terms",
+        "name": "No licence stated; use and publication of the averaged data allowed by the documentation, no grant of redistribution",
+        "url": "https://tnfworkshop.org/data-archives/pilotedjet/ch4-air/",
+        "attribution": "Barlow and Frank, Sandia National Laboratories, TNF Workshop",
+        "notes": "Terms, quoted from SandiaPilotDoc21.pdf p. 2, 'USE OF THE DATA': 'Please contact R. Barlow if you use or publish these data and are not already on the TNF email distribution list.' ... 'No special permission is needed to include these data in further publications. However, ... we request that researchers contact us before presenting or publishing any further statistical analysis of the scatter data for these flames.' The archive page https://tnfworkshop.org/data-archives/pilotedjet/ch4-air/ (read 2026-12-16) states no terms. No grant of redistribution was found, so no file or extract is vendored (ADR 1200, answer to question 3 of 2026-12-16). Files, as downloaded 2026-12-16 from links on that page: SandiaPilotDoc21.pdf https://tnfworkshop.org/wp-content/uploads/2019/02/SandiaPilotDoc21.pdf 204895 bytes sha256 4e748acd113f3d72fe814be6e5b1e27154577b5040951d59a015e9d287209f72; pmCDEF.zip https://tnfworkshop.org/wp-content/uploads/2019/02/pmCDEF.zip 8053410 bytes sha256 83089b2f0bb59101c15b275e2e3d073feea2900646a46f3cf957c963a1258dc4. validation-data/fetch_f054.py fetches and verifies them. Numbers read are cited in ADR 1201 and docs/reference-data.d/1201-F-054.part."
+      },
+      "files": []
+    },
+    {
+      "id": "f054-nist-janaf-ch4-air-products",
+      "title": "NIST-JANAF Thermochemical Tables (NIST Standard Reference Database 13): CH4, O2, N2, CO2, H2O(g)",
+      "case": null,
+      "citation": "M. W. Chase, Jr. et al., NIST-JANAF Thermochemical Tables, NIST Standard Reference Database 13, doi:10.18434/T42S31, https://janaf.nist.gov/ (tables C-067, O-029, N-023, C-095, H-064)",
+      "status": "unresolved",
+      "unresolved_reason": "Fetched by validation-data/fetch_f054.py, not by fetch.py: the host is not on the fetch host list (crates/rcfd-io/tests/datapack.rs) and the source grants no redistribution, so no file is listed or vendored. URLs, sizes and SHA-256 are in licence.notes (ADR 1201).",
+      "licence": {
+        "spdx": "LicenseRef-NIST-SRD-all-rights-reserved",
+        "name": "Copyright 1986 U.S. Department of Commerce, all rights reserved (credits page)",
+        "url": "https://janaf.nist.gov/janbanr.html",
+        "attribution": "NIST-JANAF Thermochemical Tables (Chase et al.)",
+        "notes": "Terms, quoted from https://janaf.nist.gov/janbanr.html (Credits, read 2026-12-16): 'Copyright 1986 by the U.S. Department of Commerce on behalf of the United States. All rights reserved.' No grant of redistribution was found, so no table is vendored. Files, as downloaded 2026-12-16: C-067.txt (methane) 3882 bytes sha256 e8a42df0abf0ce2b706feba0ecf13d8da31f5b5dd1713657838e20384b81fa1f; O-029.txt (O2) 2937 bytes sha256 47bd5d4d600e962b0ca18c30016364762ce9d4ff1a07f39ff300648635f7e648; N-023.txt (N2) 2938 bytes sha256 e15d0f159ff4790511769075427bcdd3a3c04328209d40ddadd8726656f19621; C-095.txt (CO2) 3785 bytes sha256 b9ecbb3758246a5d992e8313f281b81a7b33ddce20ae611dd5e8419e7b970aea; H-064.txt (H2O gas) 3725 bytes sha256 8d68b9985b337c4d2918741a0d597799bf7b0205c00433a1f251c126ec0d65cb; all under https://janaf.nist.gov/tables/. validation-data/fetch_f054.py fetches and verifies them. Numbers read are cited in ADR 1201."
+      },
+      "files": []
     }
   ]
 }
