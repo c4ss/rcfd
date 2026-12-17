@@ -363,3 +363,34 @@ Decision by the registered rule: **partial**: L1 and C4 missed as registered (Am
 
 The same entries are in `docs/roadmap/proposals/1213-F-014.json`, checked with
 `python scripts/roadmap_proposals.py check --start 1209` ("F-014: partial -> partial; gap set; note + 405 characters").
+
+## Addendum 2: G1 (2026-12-17)
+
+Run 49915478180 on `gate/f014-hdf5-dense` at fa99aecc4, windows-latest, shards 4, conclusion failure: fmt and clippy
+passed in every shard; only the test step of shard 3 failed. Its `times.tsv` files hold 8909 rows: 6971 ok, 1937
+ignored, 1 FAILED. Every test of `hdf5_dense_f014` is ok (c1, c2, c3, c4b, c5, n1, n2, s1; c4 ignored as Amendment 1
+says); none of the five tests of F0 failed. The one failed test is outside F0:
+`hdf5_core_f014::c8_unsupported_features_are_errors_naming_the_section` (part A's, ADR 1211), 11 of 13: its cases
+"dense links" and "dense attributes" expect the error of the stub this part replaced (sections IV.A.2.c and IV.A.2.v,
+"ADR 1213"); with the stub gone the reader reads the link info and attribute info messages, follows A's fixture's heap
+address 8, finds no heap there and answers "hdf5: no FRHP signature at 8 (... section III.G)". **G1 is missed**, a miss
+of this work: replacing the stub changes what that existing test asserts. My local checks missed it because L1 ran only
+this part's test file and the `--lib` tests, not `hdf5_core_f014`, the existing test file that exercises the code I
+changed (rule 7 names such files; the registration did not). Making it pass needs either an edit of part A's existing
+test (not mine to make, rule 2) or an error text in this part that names IV.A.2.c and ADR 1213 for a heap that is not
+there (a change of behaviour made to fit a test); neither is made. Stopped and reported (open question 2). The flaky
+tests of main the lead named (`runner_w47b::s1_concurrency_never_exceeds_max_runs`,
+`w49j_warnings::ls_cli_sv301_comes_from_the_settled_step`) did not fail. `gate/f014-hdf5-dense` deleted from origin
+after this run was read.
+
+Decision by the registered rule: **partial** (L1, C4 and G1 missed).
+
+## Open questions for the maintainer (2)
+
+2. Part A's test `hdf5_core_f014::c8` asserts that dense links and dense attributes are refused by the stub (sections
+   IV.A.2.c, IV.A.2.v, text "ADR 1213"); this part replaces the stub, so those two of its 13 cases fail. Options: (a)
+   approve an edit of A's test so that those two cases expect what a dense read of A's fixture now gives (an error
+   naming III.G, since the fixture points at no heap) or move them to a feature still refused, such as a filtered heap;
+   (b) keep A's test as it is and mark those two cases as a known miss of ADR 1213; (c) make this part's error name the
+   message section too. Recommended: (a); the cases tested a stub that ADR 1210 planned to replace, and (c) would shape
+   the reader's text to a stale test.
