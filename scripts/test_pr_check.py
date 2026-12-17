@@ -182,6 +182,27 @@ class Workflow(unittest.TestCase):
         self.assertIn("--base HEAD^1 --head HEAD", jobs)
         self.assertIn("fetch-depth: 2", jobs.split("\n  plan:\n", 1)[1].split("\n  tests:\n", 1)[0])
 
+    def test_summary_step_cannot_fail_the_job(self):
+        """Run 49915694901: the summary step failed shards 2 to 4, whose tests all passed, because `cat` of the missing
+        test_hooks.log fails under the runner's `bash -eo pipefail` (ADR 1168 addendum 2)."""
+        bash = shutil.which("bash")
+        if not bash:
+            self.skipTest("no bash")
+        with open(WORKFLOW, encoding="utf-8") as f:
+            text = f.read()
+        step = text.split("      - name: summary\n", 1)[1].split("        run: |\n", 1)[1].split("\n      - ", 1)[0]
+        script = "\n".join(ln[10:] for ln in step.splitlines()) + "\n"
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, "pr-out"))
+            write(d, "pr-out/test.log", "test result: ok. 3 passed; 0 failed; 1 ignored; 0 measured\n")
+            write(d, "run.sh", script)
+            env = dict(os.environ, GITHUB_STEP_SUMMARY=os.path.join(d, "summary.md"), MODE="all", SHARD="2", GITHUB_SHA="x")
+            r = subprocess.run([bash, "--noprofile", "--norc", "-eo", "pipefail", "run.sh"], cwd=d, env=env,
+                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            self.assertEqual(r.returncode, 0, r.stdout)
+            with open(os.path.join(d, "summary.md"), encoding="utf-8") as f:
+                self.assertIn("3 passed, 0 failed, 1 ignored", f.read())
+
 
 if __name__ == "__main__":
     unittest.main()

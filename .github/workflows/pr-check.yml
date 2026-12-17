@@ -104,7 +104,7 @@ jobs:
             echo "### Pull request check at ${GITHUB_SHA}, $MODE, shard $SHARD"
             cat pr-out/test.log pr-out/test_hooks.log 2>/dev/null | grep "^test result" | awk '{p+=$4;f+=$6;i+=$8} END{print p" passed, "f" failed, "i" ignored"}'
             cat pr-out/test.log pr-out/test_hooks.log 2>/dev/null | grep -E "^test .* FAILED|^gate_test:" || true
-          } >> "$GITHUB_STEP_SUMMARY"
+          } >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true # a summary never fails the job (test_hooks.log exists in shard 1 only)
       - name: upload logs
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
