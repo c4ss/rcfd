@@ -4,7 +4,7 @@
   "item": "F-014",
   "base": "89a688917220533a53e5e1e7fe14c430444d7550",
   "status": "partial",
-  "note": "ADR 1211, 2026-12-16, partial (part A of ADR 1210 done by its rule): a read-only HDF5 reader in rcfd_io::hdf5 from the HDF5 File Format Specification 3.0 (superblocks 0 to 3, object headers 1 and 2, old-style and compact groups, numbers of 1 to 8 bytes, strings, compact and contiguous data, attributes 1 to 3), read back exactly from five byte-built fixtures, no panic on 12080 truncations and 12080 corruptions.",
-  "gap": "The CGNS unstructured reader is not built; its HDF5 layer reads superblocks 0 to 3, groups, compact and contiguous data and attributes (ADR 1211), but not chunked or filtered data (ADR 1212) or dense groups and attributes (ADR 1213); the CGNS reader is ADR 1214. No file written by the HDF5 library was read. The OpenFOAM and Fluent readers have only been tested on hand-built sample meshes, not third-party sample files.",
+  "note": "ADR 1211, 2026-12-16, partial: a read-only HDF5 core reader (rcfd_io::hdf5, superblocks 0 to 3, old and compact groups, numbers of 1 to 8 bytes, strings, compact and contiguous data, attributes 1 to 3) read back exactly from five byte-built fixtures and survived 24160 truncations and 12080 corruptions without a panic in gate run 49896658234; partial because clippy missed on the first head and mutation M5 was not caught by N1 (caught by N2).",
+  "gap": "The CGNS unstructured reader is not built. Its HDF5 layer reads superblocks 0 to 3, groups, compact and contiguous data and attributes (ADR 1211; two public library-written files open through it, ADR 1214 R0), but not chunked or filtered data (ADR 1212) or dense groups and attributes (ADR 1213); the CGNS reader is ADR 1214. The OpenFOAM and Fluent readers have only been tested on hand-built sample meshes, not third-party sample files.",
   "follow_ups": []
 }
