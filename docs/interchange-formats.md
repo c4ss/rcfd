@@ -67,6 +67,62 @@ map that `TetMesh::to_mesh` takes. No case key or CLI command uses them yet (M-F
   `crates/rcfd-post/tests/j4_glb_reader_cross.rs` reads GLB files written by the F-117 exporter. No third-party exporter's
   files were read: Blender and FreeCAD output is untested.
 
+## HDF5, read-only core (F-014, ADR 1211)
+
+`rcfd_io::hdf5` reads HDF5 files from the public HDF5 File Format Specification Version 3.0, with no HDF5 library. It is
+the layer the CGNS reader of ADR 1210 builds on; no case key, command or import route uses it yet.
+
+* **API.** `File::from_bytes(Vec<u8>)` or `File::open(path)`; `File::root()`, `File::object("/a/b")`; on an `Object`:
+  `is_group`, `is_dataset`, `children()` (stored order), `child(name)`, `attribute_names()`, `attribute(name)`, `read()`.
+  A `Value` has `shape()`, `bytes()` (raw elements, C order) and `to_f64()`, `to_i64()`, `to_strings()`, which are exact
+  or an error (no float as an integer, no unsigned value above `i64::MAX`, no integer above 2^53 as f64).
+* **Read.** Superblock versions 0 to 3 at byte 0, 512, 1024, ...; object headers version 1 and 2 with continuation
+  blocks; old-style groups (symbol table, version 1 B-tree, local heap) and compact new-style groups (link messages);
+  scalar, simple and null dataspaces; fixed-point and floating-point numbers of 1, 2, 4, 8 bytes in either byte order
+  (any sign, exponent and mantissa layout with an implied leading bit), fixed-length strings; compact and contiguous
+  storage (layout message versions 1 to 4); attribute messages versions 1 to 3. Checksums of version 2 structures are
+  verified (Jenkins' lookup3, initial value 0).
+* **Refused, with the specification section in the message.** Chunked storage and filters (ADR 1212) and dense groups
+  and attributes (ADR 1213) for now; variable-length, compound, array, enumerated, reference, opaque, bit field, time
+  and complex types; shared messages; external data files; virtual data sets; unallocated storage; soft and external
+  links when followed. Every address and length is checked against the file size: truncated and corrupted files give an
+  error, not a panic.
+* **Checks** (`crates/rcfd-io/tests/hdf5_core_f014.rs`): five fixture files written byte by byte by
+  `tests/hdf5_support/mod.rs` from the specification, read back exactly; every prefix and every single-byte corruption
+  of two of them. No file written by the HDF5 library or another independent implementation was read: none can be made
+  on the machine this was written on (ADR 1210).
+
+## CGNS, unstructured, HDF5 form (F-014, ADR 1214)
+
+`rcfd_io::cgns::read_file(path)` or `read_bytes(Vec<u8>)` reads a CGNS database in HDF5 form into a `Mesh`, through
+`rcfd_io::hdf5`, from the public CGNS standard (the SIDS and the SIDS-to-HDF5 file mapping, cgns.org). No case key,
+command or Studio import route uses it yet (proposed as a follow-up item).
+
+* **Read.** One `CGNSBase_t` (CellDimension 3, PhysicalDimension 3) with one unstructured `Zone_t`; `GridCoordinates`
+  (`CoordinateX/Y/Z`, R4 or R8); `Elements_t` sections of TETRA_4, PYRA_5, PENTA_6, HEXA_8 (faces from the SIDS 3.3.3
+  face tables), TRI_3 and QUAD_4 faces, MIXED, NGON_n with NFACE_n (`ElementStartOffset`); `ZoneBC_t`/`BC_t` with
+  `PointRange` or `PointList` at `Vertex` (the boundary faces whose nodes all lie in the set) or `FaceCenter` (face
+  element numbers) as patches, in order of name, the kind from the BC type (wall, inflow, outflow, symmetry plane, else
+  generic); boundary faces no BC names go to `defaultFaces`. Character data is read from HDF5 strings or 1-byte
+  integers, integers as I4 or I8.
+* **Refused, by name.** A structured zone; more than one base or zone; higher-order element types; NODE and BAR
+  elements; unknown type numbers; `GridLocation` other than `Vertex` and `FaceCenter`; and whatever the HDF5 layer refuses
+  (dense groups until ADR 1213, chunked data until ADR 1212). The number of each element type is its position in the
+  SIDS 7.3 list, a derivation that no file written by the CGNS library has yet confirmed.
+* **Checks** (`crates/rcfd-io/tests/cgns_reader_f014.rs`): six samples written byte by byte by
+  `tests/cgns_support/mod.rs`, one per element family, each read, passed through `check_mesh` (F-011), compared with
+  its hand-derived cell, face and patch counts and volume, and round-tripped through the native mesh file; the
+  refusals; every truncation of one sample. Two public example files of cgns.org in HDF5 form were opened by the HDF5
+  layer (ADR 1214, R0); both need dense groups, and none is committed (their redistribution terms are not clear).
+* **Export (F-103, ADR 1216).** `rcfd_io::cgns_write::write_bytes(&Mesh)` or `write_file(path, &Mesh)` writes one base
+  and one unstructured zone through a minimal crate-private HDF5 writer (superblock 0, old-style groups, contiguous
+  data): one TETRA_4, PYRA_5, PENTA_6 or HEXA_8 section when every cell is that type, with TRI_3 and QUAD_4 sections of
+  the boundary faces, else NGON_n and NFACE_n; each patch with faces a `BC_t` at `FaceCenter` by `PointList` (cyclic and
+  empty patches as `BCTypeUserDefined`, no periodic data; empty patches, zones, node sets and fields not written).
+  Node attributes and data shapes follow a library-written file (ADR 1216, X0). Checked by reading back through this
+  reader and by a byte walk of the specification's fixed fields in `tests/cgns_export_f103.rs`; not yet opened in a
+  third-party viewer.
+
 ## What is NOT done or not verified
 
 * No HDF5 heavy data: the XDMF writer uses raw binary data items only. The title of F-119 ("XDMF/HDF5 writer") is

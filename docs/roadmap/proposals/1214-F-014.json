@@ -1,0 +1,17 @@
+{
+  "form": 1,
+  "adr": "1214",
+  "item": "F-014",
+  "base": "162f28930c3ee72d9820464ec95cf4d5c112389c",
+  "status": "partial",
+  "note": "ADR 1214, 2026-12-16, partial (part D of ADR 1210): a CGNS/HDF5 unstructured mesh reader rcfd_io::cgns (one base, one zone; TETRA_4, PYRA_5, PENTA_6, HEXA_8, TRI_3, QUAD_4, MIXED, NGON_n/NFACE_n; BC_t by PointList or PointRange as patches) reads six byte-built samples that pass F-011 and round-trip exactly; no redistributable public sample.",
+  "gap": "No third-party CGNS sample is committed: the cgns.org examples in HDF5 form have no clear redistribution terms and need dense groups (ADR 1213); the element type numbers are derived from the SIDS 7.3 order, not yet confirmed on a library-written file. The OpenFOAM and Fluent readers are tested only on hand-built meshes, not third-party sample files.",
+  "follow_ups": [
+    {
+      "key": "cgns-import",
+      "title": "CGNS mesh import route: .cgns in the case tree, the command line and the Studio mesh import",
+      "deps": ["F-014"],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. A .cgns file (CGNS in HDF5 form) named as a case's mesh, given to the command line's mesh import and opened by the Studio's mesh import is read by rcfd_io::cgns into the same mesh, bit for bit, as read_file gives; a refusal of the reader reaches each route with its text; cases and meshes that do not use .cgns keep their bytes and hashes."
+    }
+  ]
+}
