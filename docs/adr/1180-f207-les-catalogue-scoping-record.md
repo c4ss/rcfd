@@ -91,3 +91,73 @@ needs them sourced (a part that uses one cites a source it read, or records it a
    the shared machine (a), or on a hosted runner (b). Recommended: (a), one at a time, after the part's gate is read.
 3. Case-tree keys for the synthetic inflow (an inlet condition in the case file, the CLI and tool listing): a
    follow-up item (a) or in P1 (b). Recommended: (a); P1 stays library-level.
+
+## Addendum 1: part P1 read by the controller (2026-12-16)
+
+Part P1 (ADR 1181), branch `f207-synthetic-inflow`, head 14d176895, accepted as done by its registered rule. The
+controller checked:
+- `git log --reverse --stat cfc9647a0..14d176895`: the registration 44e6e217b is the first commit, alone (one file).
+- The files changed against cfc9647a0 are only those the brief lets it own. In `crates/rcfd-turb/src/lib.rs` the one
+  change is the line `pub mod synthetic_inflow;`.
+- `git status --short` is empty.
+- `gate/f207-synthetic-inflow` is deleted from origin.
+- Gate run 49893398603 (Windows, 4 shards) on 350f9c8bb concluded success. The base run 49811001639 had no failed
+  test.
+The measured values and the mutation results are the part's report (ADR 1181, addenda 1 and 2); the controller did
+not re-run them. Addenda 3 and 4 come after the gated head and change documents only.
+
+What P3 needs from P1: the public items `rcfd_turb::synthetic_inflow::{InflowSpec, SyntheticInflow}`. The generator
+returns fluctuations only, so the caller adds the mean profile. P3 starts from 14d176895 (rule 8) and adds the `Bc`
+adapter in the same module.
+
+## Addendum 2: part P2 read by the controller (2026-12-16)
+
+Part P2 (ADR 1182), branch `f207-decaying-hit`, head 225931746. Its verdict is partial by its registered rule, and
+the controller accepts that verdict. The controller checked:
+- `git log --reverse --stat cfc9647a0..225931746`: the registration c28faa8ca is the first commit, alone.
+- Amendment 1 (d9e77aed8, the timing note) applies the 120 s rule registered beforehand. It is committed before the
+  ignore marks (49bbe7b40) and before the known-miss renames (d5e6bf794).
+- The diff d9e77aed8..d5e6bf794 of the test file only renames C1 and C2 to `*_known_miss` and adds ignore reasons.
+  No limit line changes.
+- The files changed against cfc9647a0 are only the five the brief lets it own. No library source changed.
+- `git status --short` is empty, and `gate/f207-decaying-hit` is deleted from origin.
+- Gate run 49894544216 (Windows, 4 shards) on ec20036de concluded success.
+The measured values are the part's report, not re-run by the controller:
+- C1 missed: largest 0.2395 against 0.20.
+- C2 missed at tU0/M 98: +0.1493 against 0.13. C2 is met at tU0/M 171.
+- C3, C4, F1 and N1 are met, and M1 to M4 are caught.
+The cause of the misses is not diagnosed. The part proposes follow-up F-1209 to diagnose it (the lead renumbers).
+
+The part's open question is carried to the lead. The tolerance table has no row for agreement with a measured
+spectrum. (a) Add a row at 20 percent per point and 13 percent on the energy, sourced from AGARD AR-345 pp. 3 and 11
+(recommended by the part). (b) Other values.
+
+## Addendum 3: part P3 read by the controller, and a diagnosis part P4 (2026-12-17)
+
+Part P3 (ADR 1183), branch `f207-channel-les`, head 43973e7a8. Its verdict is partial by its registered rule, and
+the controller accepts that verdict. The controller checked:
+- `git log --reverse --stat 14d176895..43973e7a8`: the registration a61716a07 is the first commit, alone.
+- The files changed are only the ones P3 owns.
+- In `crates/rcfd-turb/src/synthetic_inflow.rs` the diff only adds lines; P1's items keep their bits. The new
+  public item is `InflowBc`, with `next_bc`.
+- The known-miss commit 37eba8fed renames the timing probe and adds an ignore reason. It changes no limit.
+- `git status --short` is empty, and `gate/f207-channel-les` is not on origin.
+The part reports that gate run 49926008908 succeeded with 0 failed tests. The measured values are the part's report,
+not re-run by the controller:
+- A1, M1, E1 and E2 are met.
+- The timing probe P1 missed: a mean step of 42.349 s against 17.8 s. The run had 262 144 cells, 4 threads and 10
+  steps, on a loaded machine.
+- The heavy run H1 was not run. Extrapolated from the probe, it would take about 35.3 h, against this record's
+  estimate of 1.2 to 3.7 h. The estimate in "Cost basis" above is therefore wrong by about a factor of 10 for this
+  case. That number stands as it was written; this addendum records the miss and does not restate it.
+
+The lead's instruction of 2026-12-17, taken on the maintainer's standing instruction (the recommended option, P3's
+question 1): diagnose before scheduling H1. Part P4 is issued:
+- ADR 1184, branch `f207-channel-les-timing`, made at P3's head 43973e7a8.
+- It is a read-and-measure part. It changes no solver code and no existing test.
+- It times the parts of one step on the P3 case, reports the pressure iterations per step, and explains the factor
+  between the measured cost and this record's estimate.
+- It separates shares and counts, which can be trusted, from absolute times on the loaded machine.
+- It looks for a published source for Cw 0.325 (P3's question 2).
+- Its result is a ranked list and one recommended change, as a proposal for a follow-up item.
+- It runs no heavy run. It runs a hosted gate only if it adds a test file.
