@@ -1,5 +1,7 @@
 # Brief: F-1066, a solved rotation drives the sliding rotor zone (explicit coupling)
 
+Size (lead): done; 1; 0; 1; 16039
+
 /goal Meet the acceptance of roadmap item F-1066 as written in docs/roadmap.json, on branch f1066-solved-rotation-sliding-explicit, registering ADR 1233 first and alone, and hand back with a hosted gate result.
 
 - Item: F-1066 (scoped by ADR 0941, key solved-rotation-on-sliding-explicit). Read its acceptance in docs/roadmap.json; it is the contract. Do not restate or loosen it.
@@ -18,3 +20,8 @@
 - Gate: push only `gate/f1066-solved-rotation-sliding-explicit`, dispatch gate.yml with 4 shards, then hand back with first line `WAITING ON GATE: run <id>` and your after-gate steps; the lead resumes you when the run finishes. Push nothing else, merge nothing, never taskkill cargo, stop only processes you started.
 - Do not merge main: F-1065 is sent back to reconcile with main first, and this branch follows it.
 - Hand back: verdict by the registered rule, a table of check, limit, measured, met; mutations; shared files and public signatures changed; behaviour changes for existing cases; open questions each with a recommendation; `docs/roadmap/proposals/1233-F-1066.json` passing `scripts/roadmap_proposals.py check`.
+
+## Reading list
+
+- AGENTS.md 1698
+- docs/process/agent-rules.md 14341

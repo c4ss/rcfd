@@ -89,7 +89,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1033](1033-f480-registration-axial-velocity-in-the-surface-series-format.md) | F-480 registration: the axial velocity in the surface-series format, and the one-section split of the wave drive | REGISTERED | 2026-12-05 | 1 | F-480 | done |
 | [1159](1159-f221-registration-the-surviving-mutations-on-the-current-head.md) | F-221 registration: the surviving mutations MU3 and MU6 on the current head | REGISTERED | 2026-12-16 | 2 | F-221 | partial |
 
-## Multiphase and particles (10)
+## Multiphase and particles (14)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -103,8 +103,12 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0348](0348-f326-registration-droplet-feedback-in-the-transient-two-way-path.md) | F-326 registration: droplet feedback in the transient two-way path (the vapour species, the momentum and the heat of evaporating and breaking parcels given to the carrier of a case) | REGISTERED | 2026-11-12 | 1 | F-326 | done |
 | [1190](1190-f127-bubble-column-and-sheet-cavity-scoping-record.md) | F-127, bubble-column void profile and sheet-cavity length trend (scoping record) | RECORDED | 2026-12-16 | 0 | F-127 | partial |
 | [1191](1191-f127-registration-airlift-riser-gas-fraction-profile.md) | F-127 registration: the lateral gas-fraction profile of an airlift riser against Mandalahalli et al.'s data set (part A) | REGISTERED | 2026-12-16 | 2 | F-127 | partial |
+| [1192](1192-f127-registration-venturi-sheet-length-trend.md) | F-127 registration: sheet-cavity length against the cavitation number in an axisymmetric venturi (part B) | REGISTERED | 2026-12-16 | 1 | F-127 | partial |
+| [1193](1193-f127-registration-wedge-diagnosis.md) | F-127 registration: diagnosis of the axisymmetric wedge of ADR 1192 on small meshes | REGISTERED | 2026-12-16 | 1 | F-127 | partial |
+| [1194](1194-f127-registration-oblique-symmetry-pressure.md) | F-127 registration: a fixed-flux pressure condition on symmetry and slip planes whatever their normal | REGISTERED | 2026-12-16 | 1 | F-127 | partial |
+| [1195](1195-f127-registration-wedge-thin-angle.md) | F-127 registration: diagnosis of the thin-angle divergence of the wedge pipe flow (W of ADR 1194) | REGISTERED | 2026-12-17 | 1 | F-127 | partial |
 
-## Moving meshes, rotors and coupling (102)
+## Moving meshes, rotors and coupling (104)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -210,6 +214,8 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1163](1163-f312-registration-overset-component-in-the-case-tree.md) | F-312 registration: an overset component in the case tree, listed by the CLI and the tool surface, against the library loop bit for bit | REGISTERED | 2026-12-16 | 4 | F-312 | todo |
 | [1164](1164-f369-registration-the-couplings-share-of-the-linear-field-error-on-b3.md) | F-369 registration: the coupling's share of the error of a linear field on the planar B3 | REGISTERED | 2026-12-16 | 2 | F-369 | partial |
 | [1231](1231-f1092-registration-sector-sliding-on-a-named-interface-pair.md) | F-1092 registration: periodic sector sliding on a named interface pair | REGISTERED | 2026-12-16 | 2 | F-1092 | todo |
+| [1232](1232-f1065-registration-motion-source-to-mesh-technique.md) | F-1065 registration: one interface from a motion source to the mesh techniques | REGISTERED | 2026-12-16 | 4 | F-1065 | todo |
+| [1233](1233-f1066-registration-solved-rotation-on-the-sliding-join-explicit.md) | F-1066 registration: a solved rotation drives the sliding rotor zone, explicit coupling | REGISTERED | 2026-12-17 | 3 | F-1066 | todo |
 
 ## Structural solver (396)
 
@@ -864,7 +870,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 |---|---|---|---|---|---|---|
 | [0730](0730-f826-f830-proposal-ui-metadata-in-the-case-schema-and-help-from-the-engine.md) | F-826 and F-830 proposal: UI metadata in the case schema, and help and an error catalogue from the engine | ACCEPTED | 2026-11-17 | 0 | F-830 | partial |
 
-## Quality, docs and validation (97)
+## Quality, docs and validation (98)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -961,6 +967,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1145](1145-f1198-registration-the-process-report-reads-a-registrations-table.md) | F-1198 registration: the process report reads a registration's table of checks (pipes in code spans, abbreviated kinds, kinds given by an amendment) | REGISTERED | 2026-12-16 | 2 | F-1198 | done |
 | [1149](1149-f1184-registration-push-main-built-group-only-for-built-in-pages.md) | F-1184 registration: push_main's built group only for a docs page built in by include_str! or include_bytes! | REGISTERED | 2026-12-16 | 1 | F-1184 | done |
 | [1156](1156-f1201-registration-the-split-from-times-scaled-by-build-time.md) | F-1201 registration: the shard split from recorded times scaled by each shard's build time | REGISTERED | 2026-12-16 | 3 | F-1201 | done |
+| [1157](1157-f1188-registration-symbol-graph-and-coverage-selection-measured.md) | F-1188 registration: a symbol graph and a per-test coverage record, measured as test selectors beside the crate-level selector | REGISTERED | 2026-12-16 | 1 | F-1188 | todo |
 | [1161](1161-f858-registration-the-gate-runs-edit-lock-f855-and-keeps-a-failed-tests-project-folder.md) | F-858 registration: the gate runs edit_lock_f855 and keeps the project folder of a failed edit-lock test | REGISTERED | 2026-12-16 | 2 | F-855 | partial |
 | [1161](1161-f858-registration-the-gate-runs-edit-lock-f855-and-keeps-a-failed-tests-project-folder.md) | F-858 registration: the gate runs edit_lock_f855 and keeps the project folder of a failed edit-lock test | REGISTERED | 2026-12-16 | 2 | F-858 | partial |
 | [1162](1162-f269-registration-data-gated-fail-switch-and-inline-scan.md) | F-269 registration: a switch that fails the data-gated tests, and the scan of inline test modules | REGISTERED | 2026-12-16 | 1 | F-269 | partial |

@@ -376,3 +376,8 @@ four shards and `complete` all passed. The run had 7118 tests ok, 0 failed and 1
 run 49811001639 had no failed test, so no test fails here that passed there. The 13 tests of `motion_mesh_bits_f1065` and
 `motion_mesh_f1065` are ok, and the record `a2_annulus_all_rotor_cells_known_miss` is ignored, as registered. The gate
 branch is deleted. Verdict unchanged: done.
+
+## Amendment (lead, 2026-12-17): the brief file
+
+It changes no check, limit, case or rule. The item was issued by a message without a committed brief; the lead wrote
+`docs/adr/briefs/f1065-motion-to-mesh-interface.md` afterwards to record what was asked.
