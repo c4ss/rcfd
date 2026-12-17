@@ -352,3 +352,35 @@ holds, and M1 to M5 were caught. GR is in Addendum 2. F-127 stays partial: claus
 > gap: Clause 2 (venturi sheet-length trend, ADR 1192) not compared. Clause 1 compared (ADR 1191) and missed: the planar laminar mixture model with gravity-only slip gets the riser-bottom M-shape but RMS 0.0228, 0.0133, 0.0183 against the band 0.007144 (gas about 30% low, no lateral spreading); the band of a measured case is open (ADR 1191 Q2). Full multi-fluid Euler-Euler and turbulence in the multiphase host are not built. Known misses: N5, N3, N4, N4-prime, bitwise tree equality.
 
 > follow-up: title "Turbulence and turbulent dispersion in the mixture host, the ADR 1191 airlift riser run again"; deps F-127; acceptance "Every limit not stated here is registered in the ADR before the run. The case tree and the library accept a turbulence model with the mixture model, with a turbulent-dispersion slip term from a published source read and located; the ADR 1191 water case at 1.6 cm/s (Mandalahalli et al. 2023, DOI 10.4121/15087255.v1) gives a riser profile RMS at 250, 340 and 600 mm within the band of a measured case that the maintainer sets (ADR 1191 Q2), with the defaults bit-identical."
+
+## Addendum 2: the gate run (2026-12-17)
+
+**GR, met.** Run 49947722927 of `gate.yml` on a569398ecd314af716ae76d9ad5feece3f5bb3bf (windows-latest, 4 shards), from
+the branch `gate/f127-bubble-column-profile`. That branch was deleted from origin after the run was read. Conclusion:
+success, every shard success. Its `gate-*` artifacts (`test.log` of each shard, in `S/gate`) hold 6964 passed,
+0 failed and 1937 ignored. **No test failed**, so none fails outside the base run 49802544622. The base's five failures
+all pass here: `n3_negative_control_a_shared_plain_write_is_read_partially`, `b_m_the_record_of_main`, both
+`z3c_solid_files_accepted_and_no_violation` and `view::pictures::tests::u2_f1006_a_mesh_picture_is_drawn`. This work's
+lines in the shard-1 log: `g1_geometry_and_source ... ok`, `s1_short_run_balances ... ok`,
+`s4_volume_source_refusals ... ok`, `s5_one_d_source_flux ... ok`, `nc_band_rejects_flat_and_half_flow ... ok`,
+`v_bubble_column_profiles_heavy_known_miss ... ignored`.
+
+**Decision: partial**, by the registered rule. V2a, V2b and V2c missed (Addendum 1). Every other row holds, GR is met,
+and M1 to M5 were caught.
+
+**For the follow-up: the averaging window (an estimate, not a check).** The run did not record a time series of the
+profile, so no meander period was measured. The only measure of the sampling error is one pair, the two halves of the
+15 s window. Their riser means differ by 0.0119, 0.0124 and 0.0076 at positions 1, 2 and 3.
+
+If the halves behave as independent samples whose difference falls as 1/sqrt(T):
+- For the difference to fall below b = 0.007144 at every position, the window must be about (0.0124/0.007144)^2 =
+  3.0 times longer, so **about 45 s**.
+- For the sampling error to be small against the band (a difference of b/4), the window must be about 47 times
+  longer, so **about 12 min of simulated time**.
+
+That assumes a correlation time well under a half window (7.5 s). The right half of the riser stays nearly empty in
+both halves, so the meander may be slower than that, and the estimate is then a lower bound. At this run's cost (about
+7 min of wall time per simulated second on 4 threads), 45 s costs about 5 h and 12 min costs about 3.5 days.
+
+Recommended for the follow-up: first record the riser-mean gas fraction at the three heights every 0.1 s over a
+spin-up and 60 s, measure its autocorrelation time tau, and register the window as a multiple of tau from that.
