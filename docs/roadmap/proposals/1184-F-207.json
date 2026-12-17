@@ -1,0 +1,16 @@
+{
+  "form": 1,
+  "adr": "1184",
+  "item": "F-207",
+  "base": "fa2007c33fa712e242162012d684f395001c84db",
+  "status": "partial",
+  "note": "ADR 1184, 2026-12-17, diagnosed (part P4, read and measure): the P3 channel LES case (262 144 cells) takes 3.59 s a step on 4 threads (P3's probe saw 42.3 s under heavier load), so H1 is about 3.0 h; 84 % of a step is the two pressure solves, which with the periodic pair rebuild a CSR and an AMG hierarchy per solve (38 % of the step) for 10 CG iterations each; threads give 1.006x; Cw 0.325 is not in Nicoud and Ducros 1999 (they set 0.5).",
+  "gap": "Met: the synthetic-inflow clause (ADR 1181). Missing: channel LES recovering the log law within 5 percent after a developing length (ADR 1183: case and check H1 in place, H1 not run; about 3.0 h at ADR 1184's measured rate) and decaying isotropic turbulence following Comte-Bellot and Corrsin (ADR 1182, partial). Not delivered: the subgrid and hybrid variants the title lists, case-tree keys for the synthetic inflow.",
+  "follow_ups": [
+    {
+      "title": "One pressure matrix and AMG hierarchy per PISO step with periodic faces",
+      "deps": [],
+      "acceptance": "In the coupled branch of the pressure solve the CSR and the AMG hierarchy are built once per step and shared by the correctors and the initial residual; baseline_hashes and the F-207 channel tests unchanged bit for bit; the mean step of ADR 1184's R3 case measured back to back with the base at most 0.85 of it (ADR 1184 expects 0.73 to 0.79)."
+    }
+  ]
+}
