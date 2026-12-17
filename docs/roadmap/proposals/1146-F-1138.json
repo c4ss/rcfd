@@ -1,0 +1,19 @@
+{
+  "form": 1,
+  "adr": "1146",
+  "item": "F-1138",
+  "base": "0f060bf39564766c0ab196215671c1075fe3beb2",
+  "status": "done",
+  "note": "ADR 1146, 2026-12-16, done: the help of rcfd check-mesh and convert gains two lines naming Exodus II (.exo/.e), an additive edit in its own last commit that waits for the maintainer's approval at the merge, and the message for a mesh file whose format cannot be told lists .exo/.e beside .msh/.cas; H1 2 of 2 lines, M 5 of 5, the existing help and message tests and baseline_hashes pass unedited, 3 of 3 mutations caught, in a local registered run (no gate on GitHub, the runners saturated).",
+  "follow_ups": [
+    {
+      "key": "inp-in-help",
+      "title": "The help of rcfd check-mesh and convert, and the message for a mesh file of unknown format, name the CalculiX suffix .inp",
+      "deps": [
+        "F-1138",
+        "F-1137"
+      ],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. The help text of check-mesh and convert, and the message for a mesh file whose format cannot be told, list .inp (CalculiX) beside the other suffixes; the CLI help gains only that text, an additive edit made in its own commit that waits for the maintainer's approval. Defaults keep their bits: baseline_hashes.rs and the case and mesh hash tables pass unedited."
+    }
+  ]
+}
