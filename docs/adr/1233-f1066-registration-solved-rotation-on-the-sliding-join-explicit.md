@@ -239,3 +239,96 @@ Their kinds for the process report (the table form of ADR 1232 amendment 1):
 
 The report also names two things left to the lead (rule 9): the brief has no reading list, and ADR 1232 cites no brief
 file; and two generated files that are only not current (`docs/adr/index.md`, `docs/reference-data.md`).
+
+## Addendum 1: results (2026-12-17)
+
+Every run is in the release profile with `CARGO_BUILD_JOBS=2`. The registered run of
+`crates/rcfd-api/tests/solved_rotation_f1066.rs` was made once, at commit 2df50074d, and every check held in it (13
+tests, 93 s with four threads). No limit, check or set-up was changed after the registration; amendment 1 restates three
+rows and was written before any code.
+
+| Check | Limit | Measured (annulus; sector) | Met |
+| --- | --- | --- | --- |
+| T0 `abs(c_h/c - 1)` | `2.35e-2` | `1.566e-2`; `1.606e-2` (`c_h` = 1.649277336; 1.648602438) | met |
+| S1 decay against `exp(-c t/I)` | `2.15e-2` | `1.266e-2`; `1.342e-2` | met |
+| S1h against `exp(-c_h t/I)` | `9.7e-3` | `4.72e-3`; `5.27e-3` | met |
+| S2 constant torque, `abs(Omega_end c/Q0 - 1)` | `2.45e-2` | `1.550e-2`; `1.578e-2` | met |
+| S2h with `c_h` | `1e-3` | `3.99e-4`; `5.38e-4` | met |
+| S3 table torque, `abs(Omega_end (b + c)/a - 1)` | `1.28e-2` | `7.59e-3`; `7.67e-3` | met |
+| S3h with `c_h` | `1e-3` | `3.04e-4`; `4.27e-4` | met |
+| H1 heavy rotor keeps its speed | `3.56e-7` | `1.748e-7`; `1.748e-7` | met |
+| H2 heavy run against the prescribed run: velocity, points | `8.9e-7` | `1.68e-7`, `3.3e-8` m; `1.68e-7`, `3.3e-8` m | met |
+| X1 the load of the start of the step | `1e-12` | `5.6e-17`; `1.1e-16` | met |
+| X2 the walls at the speed of the end of the step | `1e-12` | `6.8e-14`; `6.2e-14` | met |
+| G interface mass, GCL, every step of S1, S2, S3, H | `1e-10`, `1e-12` | at most `1.8e-14`, `2.1e-14`; `4.2e-14`, `2.1e-14` | met |
+| P the sector's image at the end of S2 | `>= 1` | 4 | met |
+| R1 the source's refusals | refused, named | four refusals, each naming the motion and the DOF | met |
+| R2 a table left with `refuse` | the step stops, naming the connector | step 48: "connector 'drive': the argument 0.501397831321995 is outside the table's range [0, 0.5] (extrapolation refuse)", the solver's time unchanged | met |
+| S1c one sector's load on the whole rotor | `> 2.15e-2` | `5.23e-1` | met |
+| S2c, S3c at two time constants | `> 2.45e-2`, `> 1.28e-2` | `1.26e-1`, `1.33e-1`; `1.32e-1`, `1.38e-1` | met |
+| Hc the first 50 steps of S1 | `> 3.56e-7` | `2.02e-2`; `2.02e-2` | met |
+| B `motion_mesh_bits_f1065`, unedited | equal hashes | 9 passed (B1, B2, B0c, D1 to D6) | met |
+| BH `baseline_hashes` | passing | 3 passed, 1 ignored | met |
+| E the existing files | pass | all pass: `motion_mesh_f1065` 4, `sliding_case_f303` 7, `sliding_sector_case_f711` 5, `sliding_named_interface_f1031` 8, `sliding_coincidence_f710` 1, `sliding_sector_coincidence_f730` 2, `sliding_planar_case_f729` 7, `dynamic_mesh` 5, `tree_wiring_f259` 9, `inverse_volume_f290` 6, `force_reports_moving_wall_f440` 6, `wall_pressure_defaults_flip` 10, `region_dof_f1062` 9, `region_dof_f1063` 10, `region_dof_f1064` 7, rcfd-fv lib 117, rcfd-api lib 161 (ignored records not run) | met |
+
+The measured numbers sit on the estimates: S1 on the annulus was estimated `1.27e-2` and measured `1.266e-2`; the part of
+it that is not the mesh error (S1h, `4.72e-3`) was `4.82e-3` in the 1D model.
+
+Mutations, on the worktree with the file restored after each (`mutate.sh` in the scratch folder; not on a separate copy,
+as in ADR 1232), each against the whole new test file:
+
+- MU1 (the torque's sign): caught by S1, S2 and S3 on both pairs.
+- MU2 (`sectors` dropped): caught by the sector's S1, S2 and S3; the annulus passes, as expected.
+- MU3 (the pose's speed 0): caught by S1, S2, S3 and H2 on both pairs (H2's velocity `0.97`).
+- MU4 (the angle one step late): caught by H2 on both pairs (points `7.5e-3` m, velocity `4.9e-3`).
+- MU5 (`accept` keeps nothing): caught by S1, S2, S3 and H on both pairs and by R2.
+- MU6 (`set_wall_speed` does nothing): caught by S1 on both pairs (`2.27e-2` and `2.34e-2` against `2.15e-2`; S1h
+  `1.5e-2` against `9.7e-3`). H did not catch it: the wrong torque of one step does not move a rotor of that inertia.
+  The expectation of H was wrong.
+
+Six of six were caught. MU1 is committed as `crates/rcfd-api/tests/solved_rotation_f1066.mutation.patch`.
+
+`rustfmt --check` passes on the 756 tracked `.rs` files of rcfd-fv and rcfd-api. `cargo clippy -p rcfd-fv -p rcfd-api
+--release --all-targets -- -D warnings` is clean. `python scripts/process_report.py --check` names four things, all left
+to the lead (amendment 1): the brief's reading list, ADR 1232's brief, and the two generated files that are not current.
+
+Deviations. Probes with a prescribed speed were run before the registration, and are described in it; they changed the
+set-up (`component_diagonal = "corrected"`, `nu dt = 0.005`) before any limit was written. Amendment 1 restates three
+rows. Mutations ran on the worktree. No reference-data fragment is added: the closed forms are ADR 0941 D10's, and `I_a`
+and `I_f` are arithmetic of this record.
+
+Not run: nothing registered.
+
+Behaviour of existing cases: none changes. `step_explicit`, `SlidingJoin::step_data` and `load`, `Prescribed` and the
+case tree are untouched; the additions are a new source type, one new function of `SlidingJoin` and one accessor of
+`DofSystem`.
+
+Size (actual): done; 0; 0; 1; 650000
+
+Decision by the registered rule: **done**. Every row is met on both pairs, and every control fails its check as it must.
+
+### Open questions for the maintainer
+
+1. Symmetry planes with the default `solver.component_diagonal = "averaged"` act as a sink of the in-plane momentum in
+   the transient solver (probe 2: `2.69 c` in place of `c` on a slab of `lz = 0.1`). The existing sliding tests with
+   symmetry planes (F-303, F-711, F-1065) use `averaged`; none of them checks a viscous torque, and their results are
+   not touched here. Options: (a) a set-up diagnostic that warns of symmetry patches with `averaged` in a transient
+   case and names `corrected` (the follow-up below); (b) make `corrected` the default, which changes default results
+   and the baseline hashes and is the maintainer's to decide; (c) leave it as documented in the schema. Recommendation:
+   (a) now, and (b) considered with the next change of defaults. Not taken: (b) would change a default result (rule 6).
+2. The case keys of F-1069 will need what this item's cases set by hand: `component_diagonal = "corrected"` where the
+   ends are symmetry planes, and a cell diffusion number `nu dt/h^2` of about 10 or less with non-orthogonal
+   correctors (probe 3). Options: (a) F-1081's time-step diagnostics take the cell diffusion number as a warning; (b)
+   nothing. Recommendation: (a), in F-1081's registration. It is taken on the maintainer's standing instruction of
+   2026-11-11 (take the recommendation) as a note for that item; it changes nothing here.
+
+### For the lead: roadmap entries
+
+> status: done
+
+> ADR 1233, 2026-12-17, done: rcfd_fv::motion_mesh::SolvedRotation is a rotation of F-1062's DofSystem as a motion source of the sliding join (the fluid torque of the start of the step times the number of sectors, the connectors, the rotor walls at the speed of the end of the step; SlidingJoin::set_wall_speed for a start at speed); on the annulus and the sector pair with symmetry ends and component_diagonal = corrected a free rotor follows exp(-c t/I) within 1.27e-2 and 1.34e-2 (limit 2.15e-2; 4.7e-3 and 5.3e-3 against the mesh's own torque coefficient, which is 1.6 % below c), a constant torque reaches Q0/c within 1.55e-2 and 1.58e-2 and a table torque a/(b + c) within 7.6e-3 and 7.7e-3, a rotor of 1e6 times the fluid's inertia keeps its speed to 1.75e-7 and its run equals the prescribed run to 1.7e-7, interface mass 4e-14 and GCL 2e-14 at every step; cases without a solved motion keep their bits.
+
+> follow-up (key symmetry-plane-averaged-diagonal-diagnostic, phase 8, deps F-1066, F-1081): Set-up diagnostic: symmetry planes with solver.component_diagonal = averaged in a transient case. Acceptance: Every limit not stated here is registered in the ADR before the run. validate_case gives a coded warning when a transient piso or pimple case has patches with velocity = symmetry and solver.component_diagonal = averaged, naming the key and the patches, with the fix (corrected). Checks: the annulus pair of ADR 1233 with averaged shows the torque excess of ADR 1233's probe 2 (2.69 c at lz = 0.1, nu = 1, dt = 0.01) and the warning; with corrected the torque is within ADR 1233's T0 limit of c and there is no warning; a case without symmetry patches has no warning; no default changes and every case keeps its bits.
+
+The same entries are in `docs/roadmap/proposals/1233-F-1066.json`, which passes
+`python scripts/roadmap_proposals.py check docs/roadmap/proposals/1233-F-1066.json --start 1211`.

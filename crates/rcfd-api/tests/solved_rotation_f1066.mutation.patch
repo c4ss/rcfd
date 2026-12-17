@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solved_rotation_f1066 s1_free_rotor_decays_sector
+diff --git a/crates/rcfd-fv/src/motion_mesh.rs b/crates/rcfd-fv/src/motion_mesh.rs
+index 663f3a2b8..582b7ebd8 100644
+--- a/crates/rcfd-fv/src/motion_mesh.rs
++++ b/crates/rcfd-fv/src/motion_mesh.rs
+@@ -314,7 +314,7 @@ impl MotionSource for SolvedRotation {
+     fn trial(&mut self, _t: f64, dt: f64, load: FluidLoad) -> Result<Pose, String> {
+         let mut sys = self.accepted.clone();
+         // the moment is about the origin: `DofSystem::generalized_loads` of a rotation with no arm
+-        self.torque = self.sectors * vec3::dot(self.axis, load.moment);
++        self.torque = -self.sectors * vec3::dot(self.axis, load.moment);
+         let mut loads = vec![0.0; sys.n_dofs()];
+         loads[self.dof] = self.torque;
+         sys.advance(dt, self.integrator, &loads)?;

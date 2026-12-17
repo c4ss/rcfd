@@ -1,0 +1,20 @@
+{
+  "form": 1,
+  "adr": "1233",
+  "item": "F-1066",
+  "base": "58195c682dcd55aa348c7f153d64885ba8959bce",
+  "status": "done",
+  "note": "ADR 1233, 2026-12-17, done: rcfd_fv::motion_mesh::SolvedRotation is a rotation of F-1062's DofSystem as a motion source of the sliding join (the fluid torque of the start of the step times the number of sectors, the connectors, the rotor walls at the speed of the end of the step; SlidingJoin::set_wall_speed for a start at speed); on the annulus and the sector pair with symmetry ends and component_diagonal = corrected a free rotor follows exp(-c t/I) within 1.27e-2 and 1.34e-2 (limit 2.15e-2; 4.7e-3 and 5.3e-3 against the mesh's own torque coefficient, which is 1.6 % below c), a constant torque reaches Q0/c within 1.55e-2 and 1.58e-2 and a table torque a/(b + c) within 7.6e-3 and 7.7e-3, a rotor of 1e6 times the fluid's inertia keeps its speed to 1.75e-7 and its run equals the prescribed run to 1.7e-7, interface mass 4e-14 and GCL 2e-14 at every step; cases without a solved motion keep their bits.",
+  "follow_ups": [
+    {
+      "key": "symmetry-plane-averaged-diagonal-diagnostic",
+      "title": "Set-up diagnostic: symmetry planes with solver.component_diagonal = averaged in a transient case",
+      "deps": [
+        "F-1066",
+        "F-1081"
+      ],
+      "phase": 8,
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. validate_case gives a coded warning when a transient piso or pimple case has patches with velocity = symmetry and solver.component_diagonal = averaged, naming the key and the patches, with the fix (corrected). Checks: the annulus pair of ADR 1233 with averaged shows the torque excess of ADR 1233's probe 2 (2.69 c at lz = 0.1, nu = 1, dt = 0.01) and the warning; with corrected the torque is within ADR 1233's T0 limit of c and there is no warning; a case without symmetry patches has no warning; no default changes and every case keeps its bits."
+    }
+  ]
+}
