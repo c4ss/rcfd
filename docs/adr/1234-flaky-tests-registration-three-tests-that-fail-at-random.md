@@ -135,3 +135,80 @@ not done. The work as a whole is **done** when all three are fixed and G has no 
 Other tests that fail at random (among them the other timing tests of `runner_w47b` that ADR 0191 names). The Linux
 gate. The assertion at `runner_w47b.rs:255`, which has no recorded failure. No roadmap entry and no proposal file: the
 work has no item, and a proposal of form 1 names one.
+
+## Amendment 1 (2026-12-17): R1 did not reproduce here; a record of test 2's failure was found
+
+Written after R1 and R3 and while R2a to R2c run, before any run it registers and before any edit for test 1 or
+test 2 is committed. Nothing above is changed.
+
+**R3** met its limit (177 of 400 processes failed; the numbers are for the addendum). The edit of test 3 is committed
+(d67838d7e).
+
+**R1: 0 failures in 50 runs; its limit (at least 1) is not met.** On this machine the sampler sees all three: one
+further run with its output shown printed `S1 negative control max_runs 3: status 3, OS 3`, and one `tasklist` call
+takes 0.16 s. Read afterwards, the hosted records kept under `w49i-work` (the `times.tsv`, `progress.log` and
+`test.log` of 58 distinct Windows shard runs that ran the test): 2 FAILED, 56 ok. Both failures print the sampler's
+own numbers: run 49878880313 (head 130d5b89b) `S1 max_runs 2: max by status 2, max by OS 2, 93 samples` then
+`S1 negative control max_runs 3: status 3, OS 2`, 8.6 s; the run on head 405cb430b `... 46 samples` then
+`status 3, OS 1`, 12.3 s. Passing runs take 4.8 to 5.3 s. So where it failed the three runs were all running at once
+by the status sample (every 20 ms) while no OS sample (every 200 ms and one `tasklist` call) met three live
+processes, on a runner that was slower than usual at that moment. That is the cause as registered, read from the
+hosted output; what this machine lacks is the slowness.
+
+Corrected confirmation, in place of R1 (the brief allows a forced interleaving): the hosted condition, which is a
+runner of 4 virtual processors with three test processes at once (`gate.yml`). The parameters are those two numbers,
+not searched.
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| R1b | unchanged test 1: three processes started together, each confined with its children to 4 logical processors (`start /affinity F`), 34 rounds (102 processes) | at least 1 failure, and every failure is the assertion at `runner_w47b.rs:266` | the brief; `gate.yml` (the runner, three at once) | a few failures | 1 | code verification |
+| A1b | test 1 after its change, in the condition of R1b, 34 rounds (102 processes); replaces the condition of A1 | 0 failures in 102 | the brief | 0 | 1 | code verification |
+
+A1 as registered (100 runs one after the other) is still run. Decision rule for test 1, amended before R1b: the two
+hosted failures with their printed counts stand as the measured before (2 of 58) and as the confirmation of the cause,
+whether or not R1b fails here; the change of test 1 is made in either case, and the report says which of the two was
+reproduced on this machine. With a hosted rate near 0.03, no local count of clean runs proves the hosted rate is
+zero; that rests on the change making the control independent of timing, and on G.
+
+**Test 2: the record.** One hosted failure was found under `w49i-work/f1203-swirl-check-in-case-tree-scratch/run`
+(head 87d536bb0, shard 1; 1 FAILED and 57 ok over the 58 shard runs read). `test.log`: `panicked at
+crates\rcfd-cli\tests\w49j_warnings.rs:186:9: assertion left == right failed: left: 1 right: 0` with an empty
+message: `rcfd check` ended with exit status 1 and wrote nothing to standard error. `progress.log`: the test FAILED
+after 3.2 s at 0:28:06 (a passing run takes 10 to 17 s there), and the next line is
+`cancel_held_f262::e1_a_cancelled_held_run_is_consistent_at_the_first_terminal_read` ok after 14.8 s at 0:28:07.
+
+**Cause proposed, from the code.** `rcfd check` has no path that returns 1 in silence: its failures print to standard
+error, and a panic is status 101. Status 1 with no output is what `taskkill /PID n /F` leaves. The tests of
+`rcfd-runner` end by killing the solver processes they recorded, by pid: `cancel_held_f262.rs:110` to `114` goes
+through the 20 solver pids of E1 and kills each one for which `sys::pid_alive(p, "rcfd")` holds;
+`runner_w47b.rs:195` to `199`, `contract_w48a.rs:137` to `141` and `residuals_correctors_w48z.rs:143` to `147` do the
+same over every pid their project launched, and the unit test at `crates/rcfd-runner/src/runner.rs:1530` to `1534`
+likewise. `pid_alive` (`crates/rcfd-runner/src/sys.rs:135`) asks only whether a process with that pid and the image
+name `rcfd.exe` exists; its own comment says "a recycled pid of another process with the same name reads as alive".
+Those solvers have exited, Windows gives their pids to new processes, and when the new process is another test's
+`rcfd.exe` it is killed. E1 ended one second after the victim died. The fault is in those tests' clean-up, not in
+test 2 and not in the product: the runner itself tells a live solver by the liveness file it alone holds
+(`sys::alive_file`, `sys::held`, ADR 0229 D3), whatever its pid.
+
+A diagnostic already made, before this amendment and so not a registered run: the unchanged test 2 with its own
+`rcfd.exe` child killed by `taskkill /PID <pid> /F` 1.5 s after the start gives the recorded message exactly
+(`w49j_warnings.rs:186:9`, left 1, right 0, empty text), in 2.2 s.
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| K2 | the unchanged `cancel_held_f262::e1...` 40 times one after the other, while three loops start the first `rcfd check` command of test 2 again and again (each with its Windows pid, exit status and bytes of standard error logged) | a search: victims that end with status 1 and empty standard error; at least 1 confirms the cause on this machine; every other victim ends with status 0 | the brief (a forced interleaving) | unknown: it needs Windows to hand a victim one of E1's 20 pids | 1 | code verification |
+| A2 | K2 again with the clean-up changed, the same 40 runs (more by the rule of the registration if K2's rate asks for it); replaces A2 of the registration | 0 victims with status 1 | the brief | 0 | 1 | code verification |
+
+**Change for test 2, made only if K2 has a victim** (existing test files, one commit per file, least in extent, every
+assertion kept): each of the four clean-up sweeps named above kills a recorded pid only when the liveness file of
+its run (`.rcfd/alive/<run id>`) is not known to be free (`sys::held(..) != Some(false)`; where the platform has no
+such file the name check stands as before). The unit test in `runner.rs` gets the same line. No library code changes.
+If K2 has no victim, nothing is edited for test 2: the cause stays "supported by the hosted record and the
+diagnostic, not reproduced here", and the sweeps are named in the report with this proposed change for the
+maintainer to decide.
+
+Not covered, added: the other kills by recorded pid in the runner tests that have no name check
+(`runner_w47b.rs:191`, `output_w48l.rs:146`, `runner_wfix.rs:188` and `228`, `rcfd-mcp` `runner_stdio_w48l.rs:42`),
+which kill the pid of a run whose status is not terminal; and `sys::pid_alive` itself, which the product also uses.
+
+Size (agent), unchanged: partial; 1; 0; 1; 120000
