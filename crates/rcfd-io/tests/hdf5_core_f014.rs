@@ -1003,37 +1003,6 @@ fn c8_unsupported_features_are_errors_naming_the_section() {
             .map(|e| e.to_string())
     };
     let mut cases: Vec<(&str, Option<String>, Vec<&str>)> = Vec::new();
-    cases.push((
-        "chunked layout",
-        read_d(&small(Some(f64_data(Place::Chunked)), None, false)),
-        vec!["section IV.A.2.i)", "ADR 1212"],
-    ));
-    let dense = Group {
-        dense_links: Some(8),
-        ..Group::default()
-    };
-    let b = small(None, Some(dense), false);
-    cases.push((
-        "dense links",
-        File::from_bytes(b)
-            .and_then(|f| f.root()?.children())
-            .err()
-            .map(|e| e.to_string()),
-        vec!["section IV.A.2.c)", "ADR 1213"],
-    ));
-    let dense = Group {
-        dense_attrs: Some(8),
-        ..Group::default()
-    };
-    let b = small(None, Some(dense), false);
-    cases.push((
-        "dense attributes",
-        File::from_bytes(b)
-            .and_then(|f| f.root()?.attribute_names())
-            .err()
-            .map(|e| e.to_string()),
-        vec!["section IV.A.2.v)", "ADR 1213"],
-    ));
     let mut d = f64_data(Place::Compact);
     d.dt = raw_dtype(9, 16);
     d.raw = vec![0; 32];

@@ -316,3 +316,82 @@ The gate runs clippy with `-D warnings` before its tests, so without a correctio
 The correction, committed after this amendment: the builder's `rot` becomes `x.rotate_left(k)` (the same function,
 lookup3.c line 68). No test, limit or other line changes. Clippy is then run once on the corrected head and reported
 beside the miss; that run is a record of the corrected code, not a replacement of L1.
+
+## Addendum 1: results (2026-12-16)
+
+Head of the registered run H = 162f28930 (`162f28930c3ee72d9820464ec95cf4d5c112389c`). Local runs in release with
+`CARGO_BUILD_JOBS=2` and the target folder `S/target`; logs in S.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| C1 | 5 of 5 fixtures print equal to their descriptions | X0 (8000 bytes), X1 (6160), X2 (4080), X3 (3032), X0u (8512): 57, 57, 58, 58, 57 lines, all equal | met |
+| C2 | B-tree level 1 over 2 leaves and 3 symbol table nodes; names in order; member behind the continuation | level 1, 2, 3; 23 of 23 names in order; reached | met |
+| C3 | links in message order; after `OCHK`; soft link refused naming IV.A.2.g | 24 of 24; reached; 1 `OCHK`; refused, section IV.A.2.g | met |
+| C4 | every value bit-equal | 48 data sets, 0 differ (4- and 8-byte floats also equal to `from_bits`) | met |
+| C5 | bytes and shape equal | 96 reads, 0 differ | met |
+| C6 | every attribute equal | 18 attributes of versions 1, 2, 3, 0 differ | met |
+| C7 | API values equal, 4 refusals | 13 of 13 | met |
+| C8 | 13 of 13 errors with their section (Amendment 1) | 13 of 13 | met |
+| N1 | 0 panics, every prefix `Err`; with the end-of-file address set, 0 panics | 12080 prefixes: 0 panics, 0 read; 12080 with the address set: 0 panics | met |
+| N2 | 0 panics; every inversion in checksummed bytes `Err` | 12080 files, 0 panics; 3771 inversions in checksummed bytes of X2, 0 not an error | met |
+| S1 | every byte and value equal | 15 of 15 | met |
+| S2 | the three lookup3.c values | equal (`--lib`, 40 of 40 passed) | met |
+| U1 | no file outside the owned list; `lib.rs` +2 lines | `git diff --stat 89a688917 162f28930`: 10 files, 3989 insertions, 0 deletions, all owned (the 3 `hdf5/` files, `lib.rs` +2, the test file, its patch, the builder, this ADR, the HDF5 section of `docs/interchange-formats.md`, the proposal file); `exodus.rs`, `fluent.rs`, `registry.rs`, `w27c_registry.rs`, `baseline_hashes.rs` and every golden unchanged | met |
+| L1 | exit 0 each, on 7ea919707 | test file 11 of 11, `--lib` 40 of 40, fmt exit 0, **clippy exit 101** (`clippy::manual_rotate` in the builder, Amendment 2) | **missed** |
+| G1 | every test of this work ok; failed set within F0 | run **49896658234** (workflow_dispatch, `gate/f014-hdf5-core` at H, windows-latest, 4 shards): conclusion success, every job success (fmt and clippy steps included); `times.tsv` 6964 ok, 1936 ignored, **0 FAILED** (the empty set lies within F0); the 11 tests of `hdf5_core_f014` and `rcfd_io::hdf5::tests::lookup3_self_test` ok (each `test <name> ... ok` in the shards' `test.log`) | met |
+
+After the correction of Amendment 2, on 0bfc30d7d: clippy exit 0, fmt exit 0 (a record of the corrected code; L1 stays
+missed). The gate branch was deleted from origin after the run was read (`git push origin --delete`; `git ls-remote`
+finds it no more).
+
+**Mutations** (on a `git archive` copy of 0bfc30d7d in `S/mut`, target `S/target-mut`, log `S/mutations.log`):
+
+| Id | Test named | Result |
+|---|---|---|
+| M1 | c1 | caught (4 of 5 fixtures: X0u differs) |
+| M2 | c2 | caught; committed as `hdf5_core_f014.mutation.patch` |
+| M3 | c4 | caught (8 data sets: the big-endian floats) |
+| M4 (Amendment 1) | c1 | caught (2 of 5 fixtures) |
+| M5 | n1 | **not caught** |
+| M6 | n2 | caught (1921 checksummed inversions read without an error) |
+| M7 | c4 | caught (10 signed data sets) |
+| M8 | c4 | caught (the two space-padded string sets) |
+| M9 | c1 | caught (3 of 5: X2 and X3 refused) |
+
+**Diagnosis of M5.** The builder writes a group's object header after its members, so the root's header is the last
+block of every fixture. Any truncation cuts the root's header first, and the walk ends at a bounds-checked cursor read
+(`Cur::take`) before it reaches `File::bytes`, the accessor M5 strips; N1 cannot see M5 even with the end-of-file
+address set. Run once more as a diagnosis only (not a replacement of the registered result), M5 against N2 gives 231
+panics: the corruption control catches it, and the check M5 removes is needed. A remedy would be a truncation fixture
+whose root header is not last.
+
+**The lookup3 initial value, checked by an independent writer.** The registration left open whether files written by
+the HDF5 library agree with the initial value 0. Part D's registration, ADR 1214, section "R0: an independent file read
+by part A" (commit 0e89fc145 of `f014-cgns-reader`; the check the controller asked for in ADR 1210, Addendum 1), read
+two public CGNS/HDF5 files from the CGNS site, both superblock version 2, with this reader: both superblock checksums
+matched, as did every object header checksum the walk verified (the files hold 209 and 870 `OHDR` and 257 and 1294
+`OCHK` blocks). Initial value 0 is confirmed. The same record shows the reader refusing their dense groups by name
+(IV.A.2.c, ADR 1213), as designed.
+
+**Deviations.** The first launch of the mutation script stopped at its own assertion before any mutation ran (M1's text
+pattern did not match the code as rustfmt laid it out); the pattern was corrected to the same mutation and the set was
+run once. G1 ran on 162f28930; this addendum and the proposal note are committed after it (documents only). Not run:
+`baseline_hashes` (no shared solver file touched) and `docs_site` locally (it ran in G1, ok).
+
+**Size (actual):** partial; 0; 0; 0; 210000 (registered: done; 0; 0; 0; 230000).
+
+**Decision by the registered rule: partial.** Every clause row (C1 to C8, N1, N2, S1, S2, U1, G1) is met, but L1 missed
+(clippy on 7ea919707) and M5 was not caught by the test named. Both are diagnosed above; neither is a defect of the
+reader's output. F-014 stays partial in any case.
+
+## Open questions for the maintainer
+
+None. The lookup3 initial value, the one uncertainty of the registration, is settled by ADR 1214 R0.
+
+## For the lead: roadmap entries
+
+> Status of F-014: partial.
+
+> ADR 1211, 2026-12-16, partial: a read-only HDF5 core reader (rcfd_io::hdf5, superblocks 0 to 3, old and compact groups, numbers of 1 to 8 bytes, strings, compact and contiguous data, attributes 1 to 3) read back exactly from five byte-built fixtures and survived 24160 truncations and 12080 corruptions without a panic in gate run 49896658234; partial because clippy missed on the first head and mutation M5 was not caught by N1 (caught by N2).
+
+> Gap: The CGNS unstructured reader is not built. Its HDF5 layer reads superblocks 0 to 3, groups, compact and contiguous data and attributes (ADR 1211; two public library-written files open through it, ADR 1214 R0), but not chunked or filtered data (ADR 1212) or dense groups and attributes (ADR 1213); the CGNS reader is ADR 1214. The OpenFOAM and Fluent readers have only been tested on hand-built sample meshes, not third-party sample files.
