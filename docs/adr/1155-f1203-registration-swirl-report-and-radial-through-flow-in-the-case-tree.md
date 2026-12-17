@@ -419,3 +419,31 @@ leaves both files unchanged. This answers Q1 with option (a).
 
 Not run: the added refusal on a named pair (no test); the whole suite (the hosted gate does). The decision of addendum 1
 is unchanged: **partial** (W2 missed).
+
+## Addendum 3: the hosted gate after the merge (2026-12-17)
+
+Run 50064408289 (head 8ae22d545, the merge of d027a269d with addendum 2; four shards, windows-latest) concluded success:
+`decide`, the four shards and `complete` passed. Over the four `test.log` files: 7176 tests ok, 0 failed, 1996 ignored.
+The four tests of `sliding_swirl_report_f1203` are ok and its two records ignored, as registered; `baseline_hashes` is
+ok; the three inventory checks that failed locally before the inventory commit (addendum 2) are ok. The gate branch is
+deleted. The decision is unchanged: **partial** (W2 missed).
+
+## Amendment 2: a test of the refusal on a named pair (2026-12-17, written before the test's code and before any run of it)
+
+On the lead's message of 2026-12-17: the refusal that addendum 2 added (the table `[mesh.sliding.radial_inlet]` on a
+named interface pair) gets one new test function in `crates/rcfd-api/tests/sliding_swirl_report_f1203.rs`. No existing
+function, limit or assertion of the file is changed. It is checked locally only (no second gate).
+
+**NP** (the set-up): TS's text with its `[mesh]` table replaced by `source = "file"`, `file = "f1203-named-pair.msh"`
+(a file that is not read: the refusal is a static check of the case), `interface = "stage"` added to `[mesh.sliding]`,
+and the entry `[mesh.interfaces.stage]` with `rotor_zone = "rotor"`, `rotor_patch = "rotor_side"`,
+`stator_patch = "stator_side"`, `origin = [0, 0, 0]`, `axis = [0, 0, 1]` (the entry of ADR 1114's file F).
+**NP0**: NP without the table `[mesh.sliding.radial_inlet]`.
+
+| Id | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| N1 | `n1_the_inlet_on_a_named_pair_is_refused`: `Case::parse_toml` of NP (or, if it reads, `Simulation::new`) gives a diagnostic whose path is `mesh.sliding.radial_inlet` and whose message starts with `[mesh.sliding.radial_inlet] is for mesh.generator = "annulus_3d_cylindrical_interface" only` (the existing message) | as stated | addendum 2 (the registered scope of D2: the generator's full annulus only); rule 3 (refusals located, as E1) | as stated | 1 | code verification |
+| N2 (negative control) | the same test: NP0 gives no diagnostic at the path `mesh.sliding.radial_inlet` | as stated | shows N1 sees the table and not the named pair | as stated | 1 | code verification |
+
+Mutation MN1, on a scratch patch, applied, the test run once, reverted: the refusal's condition without
+`|| named.is_some()`; must be caught by N1. The run is made once; a miss is recorded as a miss.
