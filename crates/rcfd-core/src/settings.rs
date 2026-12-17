@@ -91,6 +91,10 @@ pub struct Schema {
     /// As a field of an object: left out of [`SettingsTree::content_hash`] while its value equals its default, so that adding
     /// the field to a schema leaves the hash of all earlier data unchanged (ADR 0156 D6). Default `false`.
     pub hash_omit_default: bool,
+    /// As a field of an object: left out of the written text ([`SettingsTree::to_json`], [`SettingsTree::to_json_string`])
+    /// while its value equals its default, so that adding the field leaves the written text of earlier data unchanged (F-126,
+    /// ADR 1109 amendment 3). Default `false`.
+    pub write_omit_default: bool,
 }
 
 impl Schema {
@@ -101,6 +105,7 @@ impl Schema {
             optional: false,
             unit: None,
             hash_omit_default: false,
+            write_omit_default: false,
         }
     }
     /// Boolean setting.
@@ -177,6 +182,11 @@ impl Schema {
     /// to an existing schema, so that every earlier case keeps its hash.
     pub fn hash_omit_default(mut self) -> Self {
         self.hash_omit_default = true;
+        self
+    }
+    /// Leave this field out of the written text while it holds its default value (F-126, ADR 1109 amendment 3).
+    pub fn write_omit_default(mut self) -> Self {
+        self.write_omit_default = true;
         self
     }
     /// Set bounds (in SI for floats) on an int or float.
@@ -352,7 +362,8 @@ impl Schema {
                         );
                     } else {
                         props.insert(f.name.clone(), f.schema.json_schema_node());
-                        if !f.schema.optional {
+                        // A write-omitted field is absent from written data at its default (ADR 1109 amendment 4).
+                        if !f.schema.optional && !f.schema.write_omit_default {
                             required.push(f.name.clone());
                         }
                     }
@@ -547,23 +558,30 @@ impl SettingsTree {
     }
 
     /// Serialize the data to JSON.
+    /// Serialize the data to JSON. Fields with [`Schema::write_omit_default`] are left out while they hold their default.
     pub fn to_json(&self) -> Value {
-        self.data.clone()
+        if !has_omitted(&self.schema, write_flag) {
+            return self.data.clone();
+        }
+        omit_view(&self.schema, &self.data, write_flag)
     }
 
-    /// Serialize to a pretty JSON string.
+    /// Serialize to a pretty JSON string (as [`SettingsTree::to_json`]).
     pub fn to_json_string(&self) -> String {
-        serde_json::to_string_pretty(&self.data).expect("settings data is always serializable")
+        if !has_omitted(&self.schema, write_flag) {
+            return serde_json::to_string_pretty(&self.data).expect("settings data is always serializable");
+        }
+        serde_json::to_string_pretty(&self.to_json()).expect("settings data is always serializable")
     }
 
     /// Stable content hash of the data (FNV-1a over canonical, key-sorted JSON). Object fields whose schema has
     /// [`Schema::hash_omit_default`] are left out while they hold their default (ADR 0156 D6); with no such field in the schema
     /// the hashed text is the serialised data itself.
     pub fn content_hash(&self) -> u64 {
-        if !has_hash_omitted(&self.schema) {
+        if !has_omitted(&self.schema, hash_flag) {
             return fnv64(serde_json::to_string(&self.data).expect("serializable").as_bytes());
         }
-        let pruned = hash_view(&self.schema, &self.data);
+        let pruned = omit_view(&self.schema, &self.data, hash_flag);
         fnv64(serde_json::to_string(&pruned).expect("serializable").as_bytes())
     }
 
@@ -756,29 +774,36 @@ fn defaults_at(s: &Schema, rest: &[&str], path: &str) -> Result<Value> {
     Ok(v)
 }
 
-/// True when a field anywhere below `s` has [`Schema::hash_omit_default`] (ADR 0156 D6).
-fn has_hash_omitted(s: &Schema) -> bool {
+fn hash_flag(s: &Schema) -> bool {
+    s.hash_omit_default
+}
+
+fn write_flag(s: &Schema) -> bool {
+    s.write_omit_default
+}
+
+/// True when a field anywhere below `s` has the flag `flag` ([`Schema::hash_omit_default`], ADR 0156 D6, or
+/// [`Schema::write_omit_default`], ADR 1109).
+fn has_omitted(s: &Schema, flag: fn(&Schema) -> bool) -> bool {
     match &s.kind {
-        Kind::Object(fields) => fields
-            .iter()
-            .any(|f| f.schema.hash_omit_default || has_hash_omitted(&f.schema)),
-        Kind::Named(item) | Kind::List(item) => has_hash_omitted(item),
+        Kind::Object(fields) => fields.iter().any(|f| flag(&f.schema) || has_omitted(&f.schema, flag)),
+        Kind::Named(item) | Kind::List(item) => has_omitted(item, flag),
         _ => false,
     }
 }
 
-/// The data as [`SettingsTree::content_hash`] hashes it: every object field with [`Schema::hash_omit_default`] that holds its
-/// default is left out; everything else is kept, in the data's own order (so the text equals the text of the data without
-/// those fields).
-fn hash_view(s: &Schema, v: &Value) -> Value {
+/// The data as [`SettingsTree::content_hash`] hashes it (`flag` = [`Schema::hash_omit_default`]) or as it is written
+/// (`flag` = [`Schema::write_omit_default`]): every object field with the flag that holds its default is left out;
+/// everything else is kept, in the data's own order (so the text equals the text of the data without those fields).
+fn omit_view(s: &Schema, v: &Value, flag: fn(&Schema) -> bool) -> Value {
     match (&s.kind, v) {
         (Kind::Object(fields), Value::Object(m)) => {
             let mut out = Map::new();
             for (k, x) in m {
                 match fields.iter().find(|f| &f.name == k) {
-                    Some(f) if f.schema.hash_omit_default && *x == f.schema.default_value() => {}
+                    Some(f) if flag(&f.schema) && *x == f.schema.default_value() => {}
                     Some(f) => {
-                        out.insert(k.clone(), hash_view(&f.schema, x));
+                        out.insert(k.clone(), omit_view(&f.schema, x, flag));
                     }
                     None => {
                         out.insert(k.clone(), x.clone());
@@ -788,9 +813,9 @@ fn hash_view(s: &Schema, v: &Value) -> Value {
             Value::Object(out)
         }
         (Kind::Named(item), Value::Object(m)) => {
-            Value::Object(m.iter().map(|(k, x)| (k.clone(), hash_view(item, x))).collect())
+            Value::Object(m.iter().map(|(k, x)| (k.clone(), omit_view(item, x, flag))).collect())
         }
-        (Kind::List(item), Value::Array(a)) => Value::Array(a.iter().map(|x| hash_view(item, x)).collect()),
+        (Kind::List(item), Value::Array(a)) => Value::Array(a.iter().map(|x| omit_view(item, x, flag)).collect()),
         _ => v.clone(),
     }
 }

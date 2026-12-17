@@ -108,7 +108,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1194](1194-f127-registration-oblique-symmetry-pressure.md) | F-127 registration: a fixed-flux pressure condition on symmetry and slip planes whatever their normal | REGISTERED | 2026-12-16 | 1 | F-127 | partial |
 | [1195](1195-f127-registration-wedge-thin-angle.md) | F-127 registration: diagnosis of the thin-angle divergence of the wedge pipe flow (W of ADR 1194) | REGISTERED | 2026-12-17 | 1 | F-127 | partial |
 
-## Moving meshes, rotors and coupling (104)
+## Moving meshes, rotors and coupling (105)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -201,6 +201,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1050](1050-f1147-registration-adr-1048-checks-run-again-unamended.md) | F-1147 registration: ADR 1048's checks run again, unamended | REGISTERED | 2026-12-05 | 1 | F-1147 | done |
 | [1106](1106-f126-registration-public-compressor-case-nasa-lscc.md) | F-126 registration: the public compressor case of the acceptance, the NASA Low-Speed Centrifugal Compressor | REGISTERED | 2026-12-16 | 2 | F-126 | partial |
 | [1108](1108-f126-registration-compressible-mixed-out-state-rothalpy-and-downstream-velocity.md) | F-126 registration: the mixing plane's compressible mixed-out state, rothalpy and downstream-velocity constraint | REGISTERED | 2026-12-16 | 2 | F-126 | partial |
+| [1109](1109-f126-registration-frozen-rotor-and-mixing-plane-on-the-transient-and-coupled-solvers.md) | F-126 registration: the frozen-rotor and mixing-plane interfaces on the transient and coupled solvers | REGISTERED | 2026-12-16 | 5 | F-126 | partial |
 | [1111](1111-f1030-registration-mesh-interfaces-frozen-join-by-case-key.md) | F-1030 registration: the case key mesh.interfaces, a frozen non-conformal rotor-stator join of a mesh file or recipe | REGISTERED | 2026-12-16 | 4 | F-1030 | done |
 | [1112](1112-f138-registration-harmonic-balance-operators-and-phase-shift.md) | F-138 registration: harmonic balance operators, the phase shift between passages and a Fourier phase-lag store, on a model problem | REGISTERED | 2026-12-16 | 1 | F-138 | partial |
 | [1114](1114-f1031-registration-sliding-on-a-named-interface-pair.md) | F-1031 registration: [mesh.sliding] on a named interface pair of mesh.interfaces | REGISTERED | 2026-12-16 | 2 | F-1031 | partial |
@@ -625,7 +626,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1096](1096-f1129-registration-large-mesh-benchmark-set.md) | F-1129 registration: a large-mesh benchmark set of three cases, its digests and its 1, 4 and 16-thread times | REGISTERED | 2026-12-16 | 1 | F-1129 | done |
 | [1099](1099-f1132-registration-owner-run-kernels-with-32-bit-indices.md) | F-1132 registration: owner-run IC0 and LDU kernels with 32-bit indices, bit-preserving | REGISTERED | 2026-12-16 | 3 | F-1132 | partial |
 
-## Meshing and mesh formats (24)
+## Meshing and mesh formats (32)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -652,6 +653,14 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1074](1074-f1158-registration-inspect-mesh-on-every-build-family-and-solid-only-files.md) | F-1158 registration: inspect_mesh and list_meshes on every build family and on native files holding a solid mesh only | REGISTERED | 2026-12-05 | 2 | F-1158 | done |
 | [1088](1088-f1158-registration-inspect-mesh-on-every-build-family-of-main.md) | F-1158 registration: inspect_mesh on every build family of main, the registry families included | REGISTERED | 2026-12-05 | 2 | F-1158 | done |
 | [1092](1092-f1158-registration-p2-run-again-unamended.md) | F-1158 registration: P2 run again, unamended | REGISTERED | 2026-12-05 | 1 | F-1158 | done |
+| [1146](1146-f1138-registration-exodus-suffixes-in-help.md) | F-1138 registration: the help of rcfd check-mesh and convert names the Exodus suffixes .exo and .e | REGISTERED | 2026-12-16 | 1 | F-1138 | todo |
+| [1211](1211-f014-registration-read-only-hdf5-reader-core.md) | F-014 registration: a read-only HDF5 reader, core (part A of ADR 1210) | REGISTERED | 2026-12-16 | 1 | F-014 | partial |
+| [1212](1212-f014-registration-hdf5-chunked-storage-and-filters.md) | F-014 registration: HDF5 chunked storage and filters (part B of ADR 1210) | REGISTERED | 2026-12-16 | 2 | F-014 | partial |
+| [1213](1213-f014-registration-hdf5-dense-groups-and-attributes.md) | F-014 registration: HDF5 dense groups and attributes (part C of ADR 1210) | REGISTERED | 2026-12-16 | 2 | F-014 | partial |
+| [1214](1214-f014-registration-cgns-unstructured-reader.md) | F-014 registration: a CGNS/HDF5 unstructured mesh reader (part D of ADR 1210) | REGISTERED | 2026-12-16 | 1 | F-014 | partial |
+| [1216](1216-f103-registration-cgns-hdf5-unstructured-export.md) | F-103 registration: CGNS/HDF5 unstructured mesh export (part E of ADR 1210) | REGISTERED | 2026-12-16 | 1 | F-103 | partial |
+| [1217](1217-f014-amendment-adr-1211-c8-three-stale-cases-removed.md) | ADR 1211 amendment, F-014: three stale cases removed from the existing test C8 | RECORDED | 2026-12-17 | 0 | F-014 | partial |
+| [1218](1218-f103-amendment-adr-1216-registry-rows-of-cgns-and-hdf5.md) | ADR 1216 amendment, F-103: the registry rows of CGNS and HDF5 supported, and the existing test R1 edited | RECORDED | 2026-12-17 | 0 | F-103 | partial |
 | [1230](1230-f133-registration-rotor37-passage-mesh.md) | F-133 registration: a structured passage mesh of NASA Rotor 37 from its published manufacturing sections | REGISTERED | 2026-12-16 | 2 | F-133 | partial |
 
 ## Post-processing and output (3)
@@ -973,7 +982,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1162](1162-f269-registration-data-gated-fail-switch-and-inline-scan.md) | F-269 registration: a switch that fails the data-gated tests, and the scan of inline test modules | REGISTERED | 2026-12-16 | 1 | F-269 | partial |
 | [1168](1168-f1195-registration-the-pull-request-check.md) | F-1195 registration: the pull request's required check (selected tests, baseline_hashes, committed mutations) | REGISTERED | 2026-12-16 | 2 | F-1195 | partial |
 
-## Records with no item in the file name (276)
+## Records with no item in the file name (277)
 
 | ADR | Title | Status word | Date | Addenda | Items whose note cites it |
 |---|---|---|---|---|---|
@@ -1249,6 +1258,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1137](1137-the-gates-longest-tests-and-its-build-time-scoping-record.md) | The gate's longest tests and its build time (scoping record) | RECORDED | 2026-12-16 | 0 | F-1189, F-1190 |
 | [1141](1141-the-linux-gates-failures-against-windows-records-scoping-record.md) | The Linux gate's failures against records taken on Windows (scoping record) | RECORDED | 2026-12-16 | 0 | F-1191 |
 | [1144](1144-a-merge-request-process-scoping-record.md) | A merge-request process (scoping record) | RECORDED | 2026-12-16 | 0 | F-1195, F-1196, F-1197, F-1198 |
+| [1210](1210-cgns-and-hdf5-reading-and-export-scoping-record.md) | CGNS and HDF5 reading and CGNS export, F-014 and F-103 (scoping record) | RECORDED | 2026-12-16 | 5 |  |
 | [1220](1220-engine-milestone-scoping-record.md) | An engine milestone, starting from port flow (scoping record) | RECORDED | 2026-12-16 | 0 |  |
 | [1221](1221-engine-e1-valve-flow-reference-record.md) | The Thobois/Graftieaux axisymmetric valve, read and located (record) | RECORDED | 2026-12-16 | 0 |  |
 | [1222](1222-engine-e2-registration-port-flow-metrics.md) | candidate E2 of ADR 1220 registration: port-flow metrics (discharge and flow coefficients, tumble and swirl ratio) | REGISTERED | 2026-12-16 | 1 |  |

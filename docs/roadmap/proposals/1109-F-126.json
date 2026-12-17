@@ -1,0 +1,19 @@
+{
+  "form": 1,
+  "adr": "1109",
+  "item": "F-126",
+  "base": "862fa34c492c8c331d1fed5177f596577d149643",
+  "status": "partial",
+  "note": "ADR 1109, 2026-12-16, done for its part: the frozen rotor (MRF zone) runs on piso, pimple and coupled and the mixing plane on pimple and coupled, opt-in by sources.<n>.transient_coupled and mixing_plane.transient_coupled; every refusal kept and the default settings hashes, written text and exported schema equal to the base's; Taylor-Couette within 7.7e-3 / 8.3e-3 V_i of the analytic (2e-2), the frame's effect 1.5e-3 V_i (1e-2), ten mutations caught, gate run 49909645235 failing only the base's tests; the SIMPLEC comparison is a known-miss record.",
+  "gap": "The acceptance (a public compressor case reproducing pressure ratio and efficiency within published scatter) is not attempted. Also missing: MRF on the bladed FAN-01 passage, compressible mixed-out state, rothalpy, a downstream-velocity constraint; the feature registry's conditions do not name the transient/coupled keys of ADR 1109.",
+  "follow_ups": [
+    {
+      "key": "f126-registry-conditions",
+      "title": "Feature registry: the transient/coupled interface keys of ADR 1109 in the conditions of mr_steady, mr_alg and mixing_plane",
+      "deps": [
+        "F-126"
+      ],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. The registry entries mr_steady, mr_alg and mixing_plane name sources.<n>.transient_coupled and mixing_plane.transient_coupled in their conditions; the feature_registry tests ok with no record edited except those three entries."
+    }
+  ]
+}

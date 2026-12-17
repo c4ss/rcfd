@@ -43,6 +43,11 @@ pub fn enabled(case: &Case) -> bool {
     get_b(case, "mixing_plane.enabled")
 }
 
+/// Does the plane ask for the transient and coupled paths (`mixing_plane.transient_coupled`, F-126, ADR 1109)?
+pub fn transient_coupled(case: &Case) -> bool {
+    get_b(case, "mixing_plane.transient_coupled")
+}
+
 /// Schema of the `mixing_plane` section.
 pub fn schema() -> Schema {
     Schema::object()
@@ -58,6 +63,7 @@ pub fn schema() -> Schema {
         .field("relax", Schema::float(0.5).doc("Under-relaxation of the passed velocity and pressure, 0 < relax <= 1"))
         .field("every", Schema::int(1).at_least(1.0).doc("Update the exchange every this many iterations (>= 1)"))
         .field("tolerance", Schema::float(1e-6).doc("The run counts as converged only if the relative change of the exchange is below this (> 0)"))
+        .field("transient_coupled", Schema::boolean(false).doc("Also run the plane with piso, pimple (iterative time advance, one exchange per due step) and coupled (F-126, ADR 1109)").hash_omit_default().write_omit_default())
 }
 
 /// Settings checks that need no mesh.
@@ -81,7 +87,13 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
         ));
     }
     let alg = get_s(case, "solver.algorithm");
-    if !matches!(alg.as_str(), "simple" | "simplec") {
+    let opt_in = transient_coupled(case) && matches!(alg.as_str(), "piso" | "pimple" | "coupled");
+    if opt_in && get_s(case, "solver.time_advance") == "fractional_step" && alg != "coupled" {
+        out.push(d(
+            "mixing_plane.transient_coupled",
+            "the mixing plane on piso / pimple needs solver.time_advance = \"iterative\", not \"fractional_step\"",
+        ));
+    } else if !opt_in && !matches!(alg.as_str(), "simple" | "simplec") {
         out.push(d(
             "mixing_plane.enabled",
             format!("the mixing plane is available with the steady simple and simplec algorithms, not \"{alg}\""),

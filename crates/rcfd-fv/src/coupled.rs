@@ -241,6 +241,9 @@ pub struct CoupledSolver {
     pub linear_iterations: usize,
     /// Body force (acceleration) in the momentum equations; `None` = none (ADR 0029 D2).
     pub body_force: Option<BodyForce>,
+    /// F-126 (ADR 1109): per-face offset subtracted from the flux that convects momentum (`phi - offset`, the MRF frame flux
+    /// `u_f . S`); continuity and the Rhie-Chow flux keep `phi`. `None` (default) leaves the solver unchanged.
+    pub conv_flux_offset: Option<Vec<f64>>,
     /// Converge to the fixed point of the segregated solver (F-1130, ADR 1097); `None` (default) leaves the solver unchanged.
     pub segregated: Option<SegregatedFixedPoint>,
     iteration: usize,
@@ -468,6 +471,7 @@ impl CoupledSolver {
             nu_face: None,
             linear_iterations: 0,
             body_force: None,
+            conv_flux_offset: None,
             segregated: None,
             iteration: 0,
             solid,
@@ -560,14 +564,20 @@ impl CoupledSolver {
         // segregated a_P and h1 (ADR 1097): summed over the components here, divided by their number below
         let (mut a_seg, mut h1) = (vec![0.0; n], vec![0.0; n]);
         let mut res_u: f64 = 0.0;
+        // F-126 (ADR 1109): the relative flux of the MRF zones convects momentum
+        let phi_rel: Option<Vec<f64>> = self
+            .conv_flux_offset
+            .as_ref()
+            .map(|o| self.phi.iter().zip(o).map(|(a, b)| a - b).collect());
+        let phi_conv = phi_rel.as_deref().unwrap_or(&self.phi);
         for (ci, &k) in self.comps.iter().enumerate() {
             let cells: Vec<f64> = u_old.iter().map(|v| v[k]).collect();
             let bc = self.u.boundary_coeffs(&g, k);
             let bvals: Vec<f64> = ub.iter().map(|v| v[k]).collect();
             let grad = s.convection.needs_gradient().then(|| least_squares(&g, &cells, &bvals));
-            let mut m = convection(&g, &self.phi, &cells, &bc, s.convection, grad.as_deref());
+            let mut m = convection(&g, phi_conv, &cells, &bc, s.convection, grad.as_deref());
             if seg.is_some() {
-                lag_boundary_inflow(&g, &self.phi, &cells, &bc, &mut m);
+                lag_boundary_inflow(&g, phi_conv, &cells, &bc, &mut m);
                 m.add(&laplacian_opt(&g, &gamma, &bc, grad.as_deref(), &cells, &bvals, None));
             } else {
                 m.add(&laplacian(&g, &gamma, &bc, None));
