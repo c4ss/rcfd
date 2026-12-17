@@ -447,3 +447,22 @@ None: the work has no item, and a proposal of form 1 names one, so no file is wr
 `docs/roadmap/proposals/`. Suggested follow-up, for the lead to number if wanted:
 
 > Runner tests end solvers by liveness file, not by pid. Deps: none. Acceptance: no test under `crates/rcfd-runner/tests` or `crates/rcfd-mcp/tests` calls `sys::kill` on a pid read from a record without first showing that process is its own (a held liveness file or a child handle), counted by a scan test; limits handed to the registration.
+
+## Addendum 2: the gate (2026-12-17)
+
+Written after the one registered gate; nothing above is changed.
+
+| Id | Limit | Measured | Met | Kind |
+|---|---|---|---|---|
+| G | no failed test; the three tests ran ok | run 50064372455 on f483ef7445641026c5c589a0145d3f3ee716c676, Windows, four shards: success, every shard green; 7 040 tests ok, 0 failed, 1 950 ignored. `runner_w47b::s1_concurrency_never_exceeds_max_runs` ok in 5.8 s (its control printed status 3, OS 3), `w49j_warnings::ls_cli_sv301_comes_from_the_settled_step` ok in 10.8 s, the eight tests of `analysis_setup_f1123` ok, and `cancel_held_f262::e1...`, both tests of `contract_w48a` and `residuals_correctors_w48z::r2...` ok | met | code verification |
+
+One green gate does not measure a rate of 1 in 58 or 2 in 58; the after counts of addendum 1 and the forced checks
+do. The branch `gate/flaky-tests-three` is deleted from origin after this is read.
+
+Actual size: done; 5 amendments; 0 heavy runs; 1 question; about 200 000 bytes read.
+
+### Decision
+
+By the registered rule as amended: tests 1, 2 and 3 are each **fixed** (cause confirmed, after run clean, G ran them
+ok), and G has no failed test: **done**. The edits of existing test files wait for the maintainer's approval at
+merge (the open question of addendum 1).
