@@ -1,7 +1,7 @@
 //! F-305 (ADR 1165; amendment 1: the records D1 and R, the tests D1b and R2): `dynamic_mesh.deformation = "remeshing"`
 //! with the optional table `[dynamic_mesh.remeshing]` runs the local remeshing of F-247 (ADR 0215) in a transient
-//! compressible case. Checks K, D1, E, R (R-eq, R-A1, R-B4, R-Q, R-B2s, R-B3) and the negative control N1 of ADR 1165; the CLI checks X1 and X2 are in
-//! `crates/rcfd-cli/tests/remeshing_tree_f305.rs`.
+//! compressible case. Checks K, D1, E, R (R-eq, R-A1, R-B4, R-Q, R-B2s, R-B3) and the negative control N1 of ADR 1165;
+//! the CLI checks X1 and X2 are in `crates/rcfd-cli/tests/remeshing_tree_f305.rs`.
 //!
 //! "The library run" L-R is a loop written here with library calls only on the tree's schedule (the step of the current
 //! mesh clipped to the end time, the piston at the end of the step), as in `layering_ale_f259.rs`.
