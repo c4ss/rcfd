@@ -419,3 +419,23 @@ The kind of the row N1 is given here in a table below the table of checks, as `s
 | N1 (control) | code verification [negative control] |
 
 No limit, check or decision of this ADR changed. F-305 stays partial, as decided in addendum 2.
+
+## Addendum 3: the gate run on the merged head (2026-12-17)
+
+Run 50063809712 is gate.yml on windows-latest with four shards, on head ebd8778d1. Its head is the merge of main
+d027a269d with amendment 4. All four shards and the jobs `decide` and `complete` ended in success. The test logs of
+the four shards hold 7179 passed, 0 failed and 1996 ignored. The failed set is empty, as is that of the base run
+49811001639, so rule G is met.
+
+This work's seven tests are ok in the logs:
+
+- in rcfd-api: K, D1b, E, N1 and R2;
+- in rcfd-cli: X1 and X2.
+
+The two ignored records, `d1_...` and `r_..._known_miss`, are listed as ignored. The gate branch was deleted after the
+run was read.
+
+Main then moved to 45e1d6801 (batch 7), which was merged as fb5e3a800. Of the two generated files, inventory.json
+merged without conflict and studio-coverage.md conflicted. Main's side was taken for both, and both were regenerated
+on that merge's build, under amendment 3. No second gate was run, on the lead's word. The decision of addendum 2
+stands: F-305 is partial.
