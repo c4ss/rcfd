@@ -12522,9 +12522,9 @@
     "deps": [
       "F-1186"
     ],
-    "status": "todo",
+    "status": "done",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. One shard of the gate is run once with coverage instrumentation and one profile per test: its slowdown against the same shard uninstrumented, the disk used and the time to index the profiles are reported, with the tests that wrote no profile. A symbol index of the workspace is exported once (rust-analyzer's SCIP output or another registered tool) and from it the files each test binary can reach are computed: the time and disk it takes and what it cannot resolve (trait dispatch, macro-made tests, generics) are reported. Over a registered set of at least 30 past merges the test seconds selected from the symbol graph and from the coverage record (each with a registered fallback for what it cannot see) are compared with F-1186's, and whether each method selects the tests of F-1186's replay. The report ends with build or do not build by a rule registered before the run; no selection by either is switched on.",
-    "note": "Lead (2026-12-16): entered from the scoping record ADR 1132 on the maintainer's word of that day (\"Swarm the scoping of a new ticket that gives us the ability to run only tests affected by code changes\")."
+    "note": "Lead (2026-12-16): entered from the scoping record ADR 1132 on the maintainer's word of that day (\"Swarm the scoping of a new ticket that gives us the ability to run only tests affected by code changes\"). ADR 1157, 2026-12-17, done: one shard of the gate run locally with coverage (1731 tests, wall slowdown 7.12, 17.0 GB of test profiles, indexed in 257 s, 1 test without a profile) and a rust-analyzer SCIP index of the workspace (159 s, 287 MB) were measured as selectors over 40 merges: median share of test seconds F-1186 37.1 %, symbol graph 36.4 %, and in the shard F-1186 39.5 %, coverage 39.0 %; all 14 replay tests selected; decision by the registered rule: do not build either, the fallback for non-source files under a crate sets the share."
   },
   {
     "id": "F-1189",
@@ -12836,5 +12836,16 @@
     ],
     "status": "todo",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. With the tolerance row for a measured spectrum that the maintainer sets (ADR 1182 question 1), the shell spectra at tU0/M 98 and 171 of the ADR 1182 case at k <= 0.7 cm-1 are within that row in a registered run that separates the random-phase start transient, the seed (an ensemble of at least 4 seeds) and the 64^3 resolution as causes of the ADR 1182 miss."
+  },
+  {
+    "id": "F-1219",
+    "title": "A changed file under a crate that is no Rust source selects the binaries that read it, not the whole crate",
+    "phase": 8,
+    "deps": [
+      "F-1186",
+      "F-1188"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. scripts/select_tests.py gives a file under a crate's folder that is not a .rs file, a Cargo.toml, a build script input or a file of the select-everything list the binaries its readers name (ADR 1072's scan as extended by ADR 1133) and, when no reader is found, the crate rule as now; a replay over every first-parent commit since 2026-11-12 still selects ADR 1133's fourteen tests with no miss, and over ADR 1157's 40 merges the median share of recorded test seconds is reported beside ADR 1157's 37.1 %, with the symbol graph of ADR 1157 rerun on the narrowed fallback."
   }
 ]
