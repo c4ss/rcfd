@@ -133,3 +133,33 @@ Relayed by the lead on 2026-12-16. The lead put its own recommendations to the m
   `git ls-remote`). The gate result is not in ADR 1203 because the head was not changed after the gate. Accepted: the
   clause "the flamelet library reader is documented" is met by its registered rule; F-129 stays partial. Finding: no
   page links to `docs/flamelet-table-format.md`.
+## Addendum: part 2 reviewed by the controller (2026-12-16)
+
+- Part 2, `f054-one-step-methane-flame-temperature`, head ea8cbda2c (ADR 1202), on part 1's head 9f172cf21: the
+  registration a12a7359d is the first commit and alone (one file); then the code and tests (cbed8ba83), addendum 1 with
+  the mutation and the proposal (a23464d49, the gated head), addendum 2 with the gate run (ea8cbda2c, ADR only). The diff
+  from 9f172cf21 touches `crates/rcfd-reactor/src/mech.rs`, `json.rs`, its test and mutation patch, ADR 1202,
+  `docs/reactor-and-acoustics.md` (lines 39-40) and `docs/roadmap/proposals/1202-F-054.json`. Worktree clean.
+  `git ls-files validation-data` lists no new file (no fetched data tracked; `fetch_f054.py` came from part 1).
+  Gate run 49899962574 at a23464d49: success (checked with gh); gate branch deleted from origin (checked with
+  `git ls-remote`).
+- Shared library change, checked by reading the diff 9f172cf21..ea8cbda2c, not by a run of mine: `Reaction` gains
+  `orders`, empty unless a `FORD` line is present. With it empty, the rate of progress takes the unchanged `conc`
+  path, `A` keeps the conversion of `parse_reaction` (the re-conversion loop acts only on reactions with orders), and
+  `to_json` adds the key `orders` only when non-empty, so every mechanism without `FORD` parses and writes the same
+  values and bytes as before. `from_json` reads an absent key as empty. The one behaviour change is that `FORD`, which
+  was a located error, is now accepted for elementary irreversible reactions. The agent reports `baseline_hashes`
+  passed. Caveat: the gate fetches no data, so the GRI-Mech-based tests of `rcfd-reactor` and this work's data-gated
+  checks (B1 to N1) ran there as skips; their results are the agent's local measurements.
+- Deviation weighed: the agent ran `validation-data/fetch_f054.py` into the ignored data folder before any code. It
+  commits nothing fetched and reads only public pages the manifest names; accepted.
+- Accepted: the registered part is met by its rule; F-054 stays partial (the jet clause is not run). Open question of
+  the agent, for the maintainer: data-gated checks pass in the gate as skips; (a) a fetch step in `gate.yml`
+  (recommended by the agent and by this controller), (b) local only, (c) commit the thermo records.
+
+## Merge order (controller's recommendation)
+
+1. `ctl-f054-f129-combustion` at the commit of this addendum (ADR 1200, briefs, answers, reviews).
+2. `f054-flame-reference-reading` at 9f172cf21 (ADR 1201).
+3. `f129-flamelet-table-file-reader` at f1e27ae6d (ADR 1203).
+4. `f054-one-step-methane-flame-temperature` at ea8cbda2c (ADR 1202; contains 9f172cf21).
