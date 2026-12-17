@@ -2167,9 +2167,10 @@
       "F-139",
       "F-104"
     ],
-    "status": "todo",
+    "status": "partial",
     "acceptance": "A public reference FMU (bouncing ball or damped oscillator) used as a time-dependent boundary function gives a coupled response matching its standalone output within solver tolerance",
-    "note": "Priority P3. Size M. Area: api. Replaces vendor-specific 1D-system couplings."
+    "gap": "Missing after ADR 1160: running an FMU a user supplies (loading its binary needs unsafe foreign calls, rule 5, or another process; ADR 1160 question 1); the maintainer's word on whether the transcribed route meets the acceptance (question 2); FMU inputs and two-way coupling, event mode, a case key, CLI or MCP tool for an FMU (question 3).",
+    "note": "Priority P3. Size M. Area: api. Replaces vendor-specific 1D-system couplings. ADR 1160, 2026-12-16, partial: rcfd_api::fmi reads FMI 2.0/3.0 model descriptions and runs the Reference FMUs' BouncingBall (v0.0.42), its equations transcribed from the BSD sources under their fixed-step co-simulation algorithm, without loading a binary; standalone it equals the published BouncingBall_out.csv in all 301 rows (difference 0), and as the inlet function of a 300-step PISO channel run the inlet and outlet flows follow it to 5.6e-17 and 4.9e-14 of rho A 1 m/s."
   },
   {
     "id": "F-243",
@@ -12847,5 +12848,15 @@
     ],
     "status": "todo",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. scripts/select_tests.py gives a file under a crate's folder that is not a .rs file, a Cargo.toml, a build script input or a file of the select-everything list the binaries its readers name (ADR 1072's scan as extended by ADR 1133) and, when no reader is found, the crate rule as now; a replay over every first-parent commit since 2026-11-12 still selects ADR 1133's fourteen tests with no miss, and over ADR 1157's 40 merges the median share of recorded test seconds is reported beside ADR 1157's 37.1 %, with the symbol graph of ADR 1157 rerun on the narrowed fallback."
+  },
+  {
+    "id": "F-1220",
+    "title": "Load a self-built FMI 3.0 co-simulation FMU binary behind an opt-in cargo feature",
+    "phase": 9,
+    "deps": [
+      "F-242"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. By the maintainer's answer to ADR 1160 question 1, the Reference FMUs' BouncingBall built from its public sources in the gate's own job is loaded and stepped through the FMI 3.0 C interface; its outputs at 0.01 s over 3 s equal BouncingBall_out.csv to 1e-12 and equal rcfd_api::fmi's transcription bit for bit; the default build links nothing new and cargo-deny passes."
   }
 ]
