@@ -237,3 +237,70 @@ changes.
   P-R against P-R with `h0 = 0.05` (both valid): they differ. The old test stays as an ignored record.
 - The decision rule then gives **partial** (R-Q missed). The registered gate run and the rest of the plan are unchanged;
   rule G's list of added tests becomes K, D1b, E, R2, N1, X1, X2 (the two ignored records are not run by the gate).
+
+## Addendum 1: what was built and the local results (2026-12-17)
+
+Commits: registration 54402fb05; code and tests 6df200e98; amendment 1 8b7ea4fe6; its tests 50fcf4dc1; rustfmt of the
+touched files and the mutation patch (no change of behaviour) up to the head before this addendum. Release builds on
+Windows, `CARGO_BUILD_JOBS=2`, the target folder in the scratch folder. Each run below was made once.
+
+**Built** (D1 to D4 as registered): `crates/rcfd-api/src/dynmesh.rs` (the table and its schema, `remesher`,
+`check_remeshing`, the `Remeshing` state of `DynMesh`, its branches in `compressible_geometry` and `layer_event`; the
+enumeration of `deformation` gains `remeshing`); `crates/rcfd-api/src/sim.rs` (one guarded `box_3d` arm, 5 lines);
+`docs/case-schema.md` (the `deformation` row and two rows of the table); the two test files and
+`crates/rcfd-api/tests/remeshing_tree_f305.mutation.patch`. `comp.rs`, `rcfd-mesh` and `rcfd-fv` are not edited.
+
+| Check | Limit | Measured | Verdict |
+| --- | --- | --- | --- |
+| X1 (c1) `rcfd run` against in-process, cells, topology | `<= 1e-12`; equal; changed | 0, 0, 0 (3183 steps); 1231 = 1231; changed | met |
+| X2 (c1) `rcfd validate` locates `h0` | exit 3, path, line | exit 3, `line 34: dynamic_mesh.remeshing.h0` | met |
+| K (c2) the mesh is M0 | as stated | `aaf8f4c36f6446e4`, 1711 cells, content hash and point bits equal, patches in order; `h0 = 0.05`: 1219 cells | met |
+| D1 (c2, c3) | as stated | defective set-up (amendment 1) | record |
+| D1b (c2, c3, amendment 1) | as stated | 80 cells, equal to `box_mesh` bit for bit; no `remeshing` key; settings hashes differ with `h0` | met |
+| H1 (c3) `case_hashes_w48u` unedited | pass | pass | met |
+| BH (c3) `baseline_hashes` unedited | pass | 3 passed, 1 ignored (as before) | met |
+| R-eq | `<= 1e-12` | 0 in `rho`, `p`, `u`, time; 7799 steps with equal cell counts | met |
+| R-A1 | `abs <= 2e-2` | 2.352e-4 | met |
+| R-B4 | `>= 5` | 258 | met |
+| **R-Q** | `>= 0.2` | **0.1404** (after steps 0.1404 at `t = 2.870`; after events 0.1470 at `t = 2.844`, from R2) | **missed** |
+| R-B2s | `<= 1e-13` | 5.20e-15 | met |
+| R-B3 | `<= 1e-13` | 4.66e-15 | met |
+| E (E1 to E11) | each path named | all 12 inputs located | met |
+| N1 (control) | `< 4` | `t = 1.2995` (mean ratio 0.2000, 2454 steps) | held |
+| `case_schema_page`, `docs_site` | pass | pass | met |
+
+**Diagnosis of R-Q (reading, no tuning).** The minimum after the events alone is 0.147, so the event procedure itself
+leaves cells below 0.2: M7 accepts a collapse whose cells are no worse than `min(q_collapse, before)` and an improvement
+only when it raises the cavity's minimum, so a cell that the faster piston (four times ADR 0215's speed) has pressed
+below 0.2 between two events can stay there. The tree is not the cause: it equals the library run bit for bit. This is
+a property of ADR 0215's remesher at `T = 4`; the follow-up in the proposal file asks for it.
+
+**Mutations** (each applied alone to the worktree file, the named test run once, the file restored and compared byte for
+byte; deviation: the registration said a scratch copy).
+
+| Id | Must fail | Result |
+| --- | --- | --- |
+| MU1 (committed) | K | failed: 1667 cells, content hash `70edc085d185b305` |
+| MU2 | R-eq or R-B2s | failed: R2 panicked in `remesh::remap` (index of the old volumes) |
+| MU3 | R-eq | failed: R2, cell count after every step (59.5 s) |
+| MU4 | R-eq | failed: R2, cell count after every step (16833 s: without events the tree ran on with small steps) |
+| MU5 | E | **not caught**: `build_mesh` refuses `h0 <= 0` at the same path (`remesher`), so E still locates it |
+| MU6 | D1 (D1b) | failed: D1b panicked parsing (the table is no longer optional) |
+
+Deviations: the first run of the mutation script was stopped by a session refresh while MU1 was building and was then
+running beside a second copy; its interleaved results were discarded, my own processes of it were stopped, the file
+was restored from git, and MU3 to MU6 were run again alone (the table above). `cargo fmt -p rcfd-api --check` cannot
+run on this machine (os error 206, the command line of rcfd-api's targets); `rustfmt --edition 2021 --check` on the four
+touched Rust files is clean, and the gate's fmt step runs per package.
+
+Decision so far: **partial** (R-Q missed; MU5 not caught). The registered gate run follows in addendum 2.
+
+### For the lead: roadmap entries
+
+> status: partial
+
+> ADR 1165, 2026-12-16, partial: dynamic_mesh.deformation = "remeshing" with the optional table [dynamic_mesh.remeshing] (generator = "tetrahedral", h0) runs ADR 0215's remesher on the tetrahedral box_3d mesh in a transient compressible case from the library and from rcfd run; existing case hashes unchanged; the smallest mean ratio fell to 0.140 against 0.2 with the stroke T = 4.
+
+> gap: Missing after ADR 1165: the cell quality threshold of F-247 (mean ratio >= 0.2) under a faster stroke: with T = 4 the remesher leaves cells at 0.140 after steps and 0.147 after events (F-247 measured 0.241 with T = 16); the Studio inventory rows of the new keys wait for the maintainer.
+
+> follow-up: "Local remeshing keeps the mean ratio above 0.2 on a fast piston stroke", deps F-305; acceptance as in `docs/roadmap/proposals/1165-F-305.json`.
