@@ -455,12 +455,12 @@
     ],
     "status": "partial",
     "acceptance": "Flat plate Cf within 5 percent of correlation",
-    "gap": "Flat plate Cf misses against the power law 0.0576 Re_x^-0.2 at x = 1.0 (+5.29% vs limit 5%; +7.2/+9.2% at x 1.4/1.99 reported only), though it passes against TMR CFL3D, TMR theory and White. No mesh study and no other validation case (BFS, airfoil) done.",
-    "note": "Wave 8, PARTIAL: model and settings-tree wiring done, but the registered power-law check misses (ADR 0014). NOT DONE: no mesh study, no other validation case (BFS, airfoil). Constants/limits registered before running in docs/adr/0014-sa-and-turbulence-interface.md. Model (rcfd-turb sa.rs, SpalartAllmaras): SA-noft2 of the NASA TMR page, with the Allmaras 2012 S~ limiter and SA-neg. Constants sigma 2/3, cb1 0.1355, cb2 0.622, kappa 0.41, cw2 0.3, cw3 2, cv1 7.1 verified by web fetch. Convection is first-order upwind. Wall modes: auto (Spalding law of the wall, wall-cell nuTilda matched for y+ > 5; works from y+ ~1 to the log layer) and resolved. Settings: turbulence.model = spalart_allmaras with turbulence.sa.*, nutilde_ratio, boundaries.<patch>.nutilde_value, nuTilda field. FLAT PLATE (tests/flat_plate_sa.rs, ignored, release; TMR set-up Re 5e6/m, nuTilda_inf = 3 nu, 140x110 cells, 70 layers, y+ 0.5, converged 2204 iterations): Cf(0.97) = 0.002786: +2.97% vs TMR CFL3D SA 2.70565e-3 (PASS, limit 5%; the grid behind that file value is unverified). vs TMR theory curves +2.29/-3.36/-3.08% (PASS). vs White -4.1/-3.6/-3.1/-3.0% at x 0.4/0.6/0.97/1.0 (PASS). vs power law 0.0576 Re_x^-0.2 +0.8/+2.7/+5.29% at x 0.4/0.6/1.0 (MISS at x = 1.0, limit 5%; ignored test sa_flat_plate_cf_vs_power_law_known_miss; +7.2/+9.2% at x 1.4/1.99 reported only). Wall-function mesh (y+ 31.7): +5.81% vs TMR SA (PASS, 10%); resolved mode identical. No tuning. Deviations: plate turbulent from x = 0 (no upstream symmetry segment), upwind turbulence convection.",
     "milestones": [
       "aerofoil-lift",
       "flat-plate"
-    ]
+    ],
+    "gap": "Missing after ADR 1167: a mesh study whose three nested grids all converge (the 816-cell TMR grid ends in a limit cycle; the first-order sequence is flat, not monotone) with its Richardson value within 5 % of the power law and the TMR reference in a gate run; the acceptance text restated as the maintainer answered on 2026-12-16; other validation cases (BFS, aerofoil).",
+    "note": "Wave 8, PARTIAL: model and settings-tree wiring done, but the registered power-law check misses (ADR 0014). NOT DONE: no mesh study, no other validation case (BFS, airfoil). Constants/limits registered before running in docs/adr/0014-sa-and-turbulence-interface.md. Model (rcfd-turb sa.rs, SpalartAllmaras): SA-noft2 of the NASA TMR page, with the Allmaras 2012 S~ limiter and SA-neg. Constants sigma 2/3, cb1 0.1355, cb2 0.622, kappa 0.41, cw2 0.3, cw3 2, cv1 7.1 verified by web fetch. Convection is first-order upwind. Wall modes: auto (Spalding law of the wall, wall-cell nuTilda matched for y+ > 5; works from y+ ~1 to the log layer) and resolved. Settings: turbulence.model = spalart_allmaras with turbulence.sa.*, nutilde_ratio, boundaries.<patch>.nutilde_value, nuTilda field. FLAT PLATE (tests/flat_plate_sa.rs, ignored, release; TMR set-up Re 5e6/m, nuTilda_inf = 3 nu, 140x110 cells, 70 layers, y+ 0.5, converged 2204 iterations): Cf(0.97) = 0.002786: +2.97% vs TMR CFL3D SA 2.70565e-3 (PASS, limit 5%; the grid behind that file value is unverified). vs TMR theory curves +2.29/-3.36/-3.08% (PASS). vs White -4.1/-3.6/-3.1/-3.0% at x 0.4/0.6/0.97/1.0 (PASS). vs power law 0.0576 Re_x^-0.2 +0.8/+2.7/+5.29% at x 0.4/0.6/1.0 (MISS at x = 1.0, limit 5%; ignored test sa_flat_plate_cf_vs_power_law_known_miss; +7.2/+9.2% at x 1.4/1.99 reported only). Wall-function mesh (y+ 31.7): +5.81% vs TMR SA (PASS, 10%); resolved mode identical. No tuning. Deviations: plate turbulent from x = 0 (no upstream symmetry segment), upwind turbulence convection. ADR 1167, 2026-12-16, partial: in gate run 49899680203 the upstream symmetry segment removes the power-law miss (Cf(1.0) +3.61 % against 0.0576 Re_x^-0.2, S1 +1.30 %), linear-upwind nuTilde moves Cf by 0.06 % only, and on the nested TMR grids the finest converged grid is +0.85 % against CFL3D on the same grid with S1 +1.05 % and S2 up to +3.35 % (P4 Richardson +3.17 %), while White misses at x 0.4 and 0.6 and the 816-cell grid does not converge; under the maintainer's restated acceptance of that day (power law and TMR reference, White reported) the values hold, the mesh-study rows do not."
   },
   {
     "id": "F-042",
@@ -12859,5 +12859,15 @@
     ],
     "status": "todo",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. By the maintainer's answer to ADR 1160 question 1, the Reference FMUs' BouncingBall built from its public sources in the gate's own job is loaded and stepped through the FMI 3.0 C interface; its outputs at 0.01 s over 3 s equal BouncingBall_out.csv to 1e-12 and equal rcfd_api::fmi's transcription bit for bit; the default build links nothing new and cargo-deny passes."
+  },
+  {
+    "id": "F-1221",
+    "title": "SA flat plate: a mesh study that converges on every grid",
+    "phase": 3,
+    "deps": [
+      "F-041"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. The SA flat plate with the TMR upstream symmetry segment on three nested grids converges on every grid (largest velocity change below 1e-9 and nuTilde change below 1e-6), converges monotonically at x = 0.97 and 1.0, and its Richardson value at x = 1.0 is within 5 % of 0.0576 Re_x^-0.2 and of the TMR CFL3D value 2.70565e-3 at x = 0.97, in a gate run; the limit cycle of the 816-cell TMR grid of ADR 1167 is diagnosed."
   }
 ]
