@@ -230,3 +230,110 @@ O-grid alternative.
    solver already does this by default. (c) Default in the VOF solver only. Recommended: (b), because the present
    classification makes an impermeable plane permeable by an accident of orientation, and no other case relies on it;
    not taken here (rule 6: it changes default results).
+
+## Addendum 1: results (2026-12-17)
+
+Commits after the registration 96987941f: e43007f9b (`pressure_bc_with`, part 1 tests), e883ebd81 (mutation patch Z1,
+rustfmt layout), 1c59b3b8d (merge of part A's finished head ab1fb45d3, as the brief's task 4 says), 677a16c8f (the
+`vof.rs` lines, part 2 tests), a28de9fc8 (W and V2a kept as known misses). Every run below was made once, local, release,
+`CARGO_BUILD_JOBS=2`, `RAYON_NUM_THREADS=4`, the target in S. No limit above is changed. Logs: `S/run_part1.log` (part 1,
+at e43007f9b), `S/run_part2.log` (part 2, at 677a16c8f), `S/run_p1.log`, `S/mutations.log`, `S/mut_Z*.log`, `S/checks.log`.
+
+### Results
+
+| row | measured | limit | result |
+|---|---|---|---|
+| K0 | 320, 0, 320; 171, 6900, 6900 | equal to ADR 1193's K | met |
+| K1 | 0 faces not fixed-flux on every symmetry/slip patch of W, Qa, Qr, Qr with `SlipWall` sides and the venturi; coefficients exactly `(1, 0, 0, 0)` | 0; exact | met |
+| K2 | Qa option off: Neumann and fixed-flux; Qr option on: the same (Qr option off: not, reported) | exact | met |
+| F0 | W 1.185e-16, Qr 1.051e-16 | `<= 1e-12` | met |
+| D0a | bit-equal (368 of 376 boundary faces fixed-flux on B) | bit-equal | met |
+| D0 | `u`, `p_rgh`, `phi` bit-equal after 20 steps | bit-equal | met |
+| Dh | `baseline_hashes`: 3 passed, 1 ignored, file unedited | passes | met |
+| Qr | finite at every step; largest Courant 7.064e-2 (`E(8)` 4.780e-1, as Qa's 4.764e-1 of ADR 1193) | finite; `<= 1` | met |
+| W | **non-finite from step 16**; largest Courant 2.043e42 | finite; `<= 1` | **missed** |
+| NC-Qr | non-finite from step 65 (ADR 1193: 65) | non-finite at a step `<= 200` | met |
+| NC-W | non-finite from step 14 (ADR 1193: 14) | non-finite at a step `<= 200` | met |
+| A2-d' | `D_u` 1.087e-9, `D_p` 6.557e-10 | each `<= 1e-8` | met |
+| A2-e' | U: 2.600e-9, 3.765e-14; P: 1.877e-9, 6.301e-9 | each `<= 1e-8` | met (ADR 1193's A2-e miss, 1.696e-8, is addressed: with Qa's and Q90's oblique axis strip fixed-flux the residual is 6.3e-9) |
+| V1c | `E_u` 1.110e-15, `E_p` 0 | each `<= 1e-6` | met |
+| V2a | no measurement: the host refused nr 8 (`multiphase.alpha_courant`: "the phase-fraction Courant number 1050.851 needs 4204 sub-steps (limit 2000)") | `>= 1.5` | **missed** (not measured) |
+| V2b | none (as V2a) | reported | not measured |
+| D1 | `git diff --stat aa7710b7d..e883ebd81`: `pressure.rs` (+26, -2: the new function and two `let mut`), the test, its patch, this ADR; `git diff --stat 1c59b3b8d..a28de9fc8`: `vof.rs` (+10, -6: the field, its default `false`, the import and the five calls), the test | as stated | met |
+| D2 | `cargo fmt -p rcfd-fv --check` exit 0 (every tracked `.rs` of the crate); `cargo clippy -p rcfd-fv --all-targets -- -D warnings` exit 0 | clean | met |
+| D3 | `python scripts/roadmap_proposals.py check --start 1209 docs/roadmap/proposals/1194-F-127.json` exit 0; `process_report.py --check` in the report | pass | met (proposal); report |
+| D4 | the gate run on the final head: its number and result are in the report (the lead records it in the ledger) | as registered | see the report |
+
+Existing files run at 677a16c8f (S/checks.log): `rcfd-fv --lib` 117 passed, 6 ignored; `wedge_diagnosis_f127` 18 passed,
+13 ignored; `w34c_symmetry` 9 passed, 4 ignored; `consistent_extensions_f322` 8 passed; `consistent_periodic_f367` 13
+passed, 2 ignored; part A's `mixture_bubble_column_f127` 5 passed, 1 ignored; `cavitation_venturi_sheet_f127` 2 passed,
+9 ignored. About 7 minutes in all; the other VOF test files are left to the gate D4.
+
+### The probe P1
+
+Step 1: 0.251 s, `p_iters` 244, `cav_iters` 40, `n_sub` 1, flow Courant 0.145. Step 2: **24.554 s**, `p_iters` 469,
+`cav_iters` 77, flow Courant 0.155, pressure finite. Stopped there (a step above 1 s, the brief). Against ADR 1193's C3c
+step 2 (310.37 s, 180 re-linearisations, at the cap): 77 re-linearisations, below the cap, at about 0.32 s each. At 12.4 s
+per step the four runs of ADR 1192 would take 7.4e5 s. Part A's heavy run had finished, so the machine was less loaded than
+for C3c; the two wall times are not comparable in absolute terms.
+
+### Mutations and negative controls
+
+| mutation | test | caught |
+|---|---|---|
+| Z1 the option does nothing | `k1_option_makes_every_symmetry_and_slip_face_fixed_flux` | caught (exit 101) |
+| Z2 coefficients of the field kept | `k2_option_overrides_a_fixed_pressure_like_the_axis_aligned_branch` | caught |
+| Z3 slip walls dropped | `k1_option_makes_every_symmetry_and_slip_face_fixed_flux` | caught |
+| Z4 every uncoupled boundary face fixed | `d0a_axis_aligned_box_pressure_conditions_bit_equal` | caught |
+| Z5 `VofSolver::step` without the option | `qr_rotated_quarter_wedge_pipe_flow_finite_with_the_option` | caught (non-finite from step 65) |
+
+Negative controls: NC-Qr and NC-W reproduce ADR 1193's divergence at the same steps; K0 reproduces ADR 1193's
+classification; K2's Qa control holds. Z1 is committed as `crates/rcfd-fv/tests/oblique_symmetry_pressure_f127.mutation.patch`.
+
+### Deviations
+
+- W and V2a are kept as the ignored `w_wedge_pipe_flow_finite_with_the_option_known_miss` and
+  `v2_pipe_poiseuille_on_the_wedge_with_the_option_known_miss`, limits intact (rule 2).
+- The design said "its four calls"; part A's head added a fifth (`validate_extensions`, a `has_dirichlet` test), which
+  takes the option too. All five read the setting.
+- The run of part 2 also ran the part 1 rows again (deterministic; the same numbers). No verdict uses the repeat.
+- Not diagnosed (no run beyond the registered ones was made): why W diverges with every side face fixed-flux, when Qr is
+  stable and ADR 1193's Sa (the same slivers with fixed-value sides) is stable. A candidate from reading, unchecked: the
+  `Symmetry` condition couples the velocity components explicitly through the lagged cell value (bc.rs line 249), and
+  in V2's set-up (`nu = 1e-3`, `dt = 0.01 s`) the diffusion number across W's azimuthal cell width is large: `nu dt / w^2` is
+  about 1e4 at the axis cell (width 3.1e-5 m, ADR 1193 C1) and 80 at the wall (3.5e-4 m), against below 1 across Qr's wide
+  cells, in V1's set-up (`nu = 1e-6`, `dt = 1e-3 s`) and on the venturi (`nu = 1e-6`, `dt = 1e-5 s`). V2's refusal at nr 8 is the
+  same divergence through the host's sub-step check.
+
+### Size
+
+Size (agent), actual: partial; 1; 1; 2; 230000 (one probe, 25 s; the further registration is the diagnosis of W).
+
+### Decision
+
+**Partial** by the registered rule: W and V2a missed (V2b not measured). Every other row was met, the defaults are
+bit-identical (K0, D0a, D0, Dh, D1), and Z1 to Z5 were each caught. A probe step above 1 s stopped the cost line, as the
+brief says. F-127 stays partial: clause 2 is not measured here.
+
+## Open questions for the maintainer (addendum 1)
+
+1. The default of the option: as in the registration's question 1, still open. Recommended (b).
+2. How the thin wedge goes on. (a) A diagnosis under F-127 (rule 13) of W's remaining divergence: W's pipe flow at
+   V2's set-up with smaller time steps and wider wedges, and a `Symmetry` whose cross-component coupling is implicit, to
+   test the candidate above. (b) Use the wedge with the option for the venturi, whose diffusion number is small, after a
+   registered V2 at the venturi's `nu` and `dt`. (c) The 3-D O-grid duct. Recommended: (a). The wedge has not passed V2a,
+   and ADR 1192's rule needs V2a before the wedge is used.
+3. The cost (F-1210, ADR 1193 question 2): a step still costs 24.6 s, with 77 re-linearisations. Recommended: register
+   F-1210's diagnosis now that `vof.rs` is free. It can run before or alongside question 2's diagnosis.
+
+## For the lead: roadmap entries
+
+> Status of F-127: partial (unchanged).
+
+> Note: "ADR 1194, 2026-12-16, partial: ADR 1193's proposed F-1209 was built under F-127 (rule 13) as an opt-in fixed-flux pressure condition on symmetry and slip planes whatever their normal, defaults bit-identical; the rotated quarter wedge's pipe flow is now finite (rotation residual 1.1e-9 against 1e-8), but the 2-degree wedge's pipe flow still diverges (non-finite at step 16) and ADR 1192's V2 was refused, so the located fault was not the whole cause on the thin wedge."
+
+> Gap: "No cavitating venturi sheet-length trend matched with literature: ADR 1192's runs were not made. ADR 1194: with oblique symmetry planes fixed-flux (opt-in) the 2-degree wedge's pipe flow still diverges at step 16 and V2's order is not measured; a venturi step costs 24.6 s. Bubble-column profile: part A (ADR 1191). No full multi-fluid Euler-Euler. Known misses: N3, N4, N4', N5, bitwise tree equality."
+
+> Follow-ups: none new; ADR 1193's F-1209 is built here under F-127 (not done), and its F-1210 stands.
+
+The same entries are in `docs/roadmap/proposals/1194-F-127.json`.
