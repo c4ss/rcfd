@@ -578,6 +578,7 @@ impl Case {
         out.extend(crate::dynmesh::check(self));
         out.extend(crate::mesh_transform::check(self));
         out.extend(crate::periodic_pairs::check(self));
+        out.extend(crate::mesh_interfaces::check(self));
         out
     }
 }

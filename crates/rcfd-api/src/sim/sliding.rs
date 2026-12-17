@@ -24,10 +24,11 @@ use rcfd_fv::sliding_periodic::{
     periodic_rotor_wall_conditions, periodic_sliding_step, periodic_sliding_step_coupled, planar_slider_wall_conditions,
 };
 use rcfd_fv::FvGeometry;
+use rcfd_mesh::mesh::MeshTopology;
 use rcfd_mesh::non_conformal::{interface_non_orthogonality, CYLINDRICAL_INTERFACE_MAX_NON_ORTHOGONALITY_DEG};
 use rcfd_mesh::sliding::{SlidingInterface, SlidingMesh};
 use rcfd_mesh::sliding_periodic::{PeriodicSlidingInterface, PeriodicSlidingMesh};
-use rcfd_mesh::PatchKind;
+use rcfd_mesh::{Mesh, Patch, PatchKind, Zone};
 use std::sync::Arc;
 
 /// Path of the table.
@@ -91,6 +92,55 @@ pub fn schema() -> Schema {
                         .doc("Cells along x of the stator (the lower half); 0 = mesh.nx"),
                 ),
         )
+        .field(
+            "interface",
+            Schema::string("")
+                .hash_omit_default()
+                .doc("The interface pair that slides (F-1031, ADR 1114): with mesh.source = \"file\" the name of the one entry of mesh.interfaces (F-1030), whose rotor block turns about that entry's axis through its origin (laminar, as the full annulus); on a generator empty or rotor, the fixed name of the generator's own pair. Empty = the generator's pair"),
+        )
+}
+
+/// Path of the key naming the sliding pair (F-1031, ADR 1114 D1).
+const INTERFACE: &str = "mesh.sliding.interface";
+
+/// The fixed name of the pair a sliding generator provides (ADR 1114 D2): the cell zone of its moving block.
+const GENERATOR_PAIR: &str = "rotor";
+
+/// The interface pair the mesh of `case` provides to `[mesh.sliding]` (ADR 1114 D2): a generator's own pair under
+/// [`GENERATOR_PAIR`], the named pair of a mesh file, or none.
+fn provided(case: &Case) -> Option<String> {
+    let name = get_s(case, INTERFACE);
+    if get_s(case, "mesh.source") == "file" {
+        return (!name.is_empty()).then_some(name);
+    }
+    let g = get_s(case, "mesh.generator");
+    (g == GENERATOR || g == SECTOR_GENERATOR || g == PLANAR_GENERATOR).then(|| GENERATOR_PAIR.to_string())
+}
+
+/// The name of the named pair of a mesh file that slides (ADR 1114 D2); `None` for a generator case.
+fn named(case: &Case) -> Option<String> {
+    (get_s(case, "mesh.source") == "file").then(|| provided(case)).flatten()
+}
+
+/// The checks of the named form (ADR 1114 D3): `interface` names the one entry of `mesh.interfaces`.
+fn check_named(case: &Case, name: &str) -> Vec<Diagnostic> {
+    let names = crate::mesh_interfaces::names(case);
+    if !names.iter().any(|n| n == name) {
+        return vec![at(
+            INTERFACE,
+            format!(
+                "no interface pair '{name}' in mesh.interfaces (the pairs: {})",
+                names.join(", ")
+            ),
+        )];
+    }
+    if names.len() > 1 {
+        return vec![at(
+            crate::mesh_interfaces::TABLE,
+            format!("[mesh.sliding] turns one interface pair, '{name}'; a second pair is not covered: remove the other entries of mesh.interfaces ({})", names.join(", ")),
+        )];
+    }
+    Vec::new()
 }
 
 /// Whether the case writes `[mesh.sliding.planar]` (an optional table, ADR 1035 G2p).
@@ -138,14 +188,31 @@ pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
         return Vec::new();
     }
     let mut out = Vec::new();
-    let generator = get_s(case, "mesh.generator");
-    if get_s(case, "mesh.source") == "file" {
+    let pair = provided(case);
+    let named = named(case);
+    // ADR 1114 D2: a named pair is a full annulus pair; every other case keeps its generator's name and messages
+    let generator = if named.is_some() {
+        GENERATOR.to_string()
+    } else {
+        get_s(case, "mesh.generator")
+    };
+    if let Some(n) = &named {
+        out.extend(check_named(case, n));
+    } else if get_s(case, "mesh.source") == "file" {
         out.push(refused("mesh.source", "a mesh file"));
-    } else if generator != GENERATOR && generator != SECTOR_GENERATOR && generator != PLANAR_GENERATOR {
+    } else if pair.is_none() {
         out.push(refused(
             "mesh.generator",
             &format!("mesh.generator = \"{generator}\" ({GENERATOR} and {SECTOR_GENERATOR} are)"),
         ));
+    } else {
+        let name = get_s(case, INTERFACE);
+        if !name.is_empty() && name != GENERATOR_PAIR {
+            out.push(at(
+                INTERFACE,
+                format!("mesh.generator = \"{generator}\" provides one interface pair, under the fixed name '{GENERATOR_PAIR}'; interface = \"{name}\" names a pair of mesh.interfaces, which is for a mesh file (mesh.source = \"file\")"),
+            ));
+        }
     }
     let alg = get_s(case, "solver.algorithm");
     if alg != "piso" && alg != "pimple" {
@@ -364,6 +431,118 @@ fn with_zone_sector(mut m: PeriodicSlidingMesh) -> Result<PeriodicSlidingMesh, S
     Ok(m)
 }
 
+/// The named pair `name` of `mesh.interfaces` as a sliding interface (ADR 1114 D4): the mesh read without the join,
+/// F-1030's refusals and pre-flight at angle 0, its split, and the rotor block about the entry's axis through its origin.
+fn named_pair(case: &Case, name: &str) -> Result<SlidingInterface, Vec<Diagnostic>> {
+    use crate::mesh_interfaces as mi;
+    let entry = format!("{}.{name}", mi::TABLE);
+    let p = |f: &str| format!("{entry}.{f}");
+    let mut bare = case.clone();
+    bare.tree
+        .remove_named(mi::TABLE, name)
+        .map_err(|e| diag(mi::TABLE, e.to_string()))?;
+    let raw = super::build_untransformed_mesh(&bare)?;
+    mi::apply(case, raw.clone())?;
+    let mut rotor = vec![false; raw.n_cells()];
+    for &c in raw
+        .cell_zone(&get_s(case, &p("rotor_zone")))
+        .map_or(&[][..], |z| &z.ids)
+    {
+        if let Some(r) = rotor.get_mut(c) {
+            *r = true;
+        }
+    }
+    let me = |e: rcfd_core::Error| diag(&entry, e.to_string());
+    let a = split_block(&raw, &rotor, true).map_err(me)?;
+    let b = split_block(&raw, &rotor, false).map_err(me)?;
+    let origin = get_v(case, &p("origin"), [0.0; 3]);
+    let axis = get_v(case, &p("axis"), [0.0, 0.0, 1.0]);
+    SlidingInterface::cylindrical(
+        a,
+        &get_s(case, &p("rotor_patch")),
+        b,
+        &get_s(case, &p("stator_patch")),
+        origin,
+        axis,
+        1e-8,
+    )
+    .map_err(me)
+}
+
+/// One block of F-1030's split (ADR 1111 D3 step 5): the cells with `rotor[c] == keep`, with their internal faces, points,
+/// boundary faces by patch and cell zones in the mesh's order; no face zones, no periodic data.
+// shortcut: a copy of mesh_interfaces::block (F-1030's file, not editable on this branch); call it once it is pub(crate)
+fn split_block(mesh: &Mesh, rotor: &[bool], keep: bool) -> rcfd_core::Result<Mesh> {
+    let mut cell = vec![usize::MAX; rotor.len()];
+    let mut n = 0;
+    for (c, r) in rotor.iter().enumerate() {
+        if *r == keep {
+            cell[c] = n;
+            n += 1;
+        }
+    }
+    let (own, nei) = (mesh.owner(), mesh.neighbour());
+    // after F-1030's shared-node check both cells of an internal face are in one block
+    let mut faces: Vec<usize> = (0..nei.len()).filter(|&f| rotor[own[f]] == keep).collect();
+    let n_internal = faces.len();
+    let mut patches = Vec::new();
+    for pt in mesh.patches() {
+        let start = faces.len();
+        faces.extend(pt.faces().filter(|&f| rotor[own[f]] == keep));
+        if faces.len() > start {
+            patches.push(Patch {
+                name: pt.name.clone(),
+                kind: pt.kind.clone(),
+                start,
+                size: faces.len() - start,
+                periodic_with: None,
+                rotation: None,
+            });
+        }
+    }
+    let mut used = vec![false; mesh.n_points()];
+    for &f in &faces {
+        for &q in mesh.face_points(f) {
+            used[q] = true;
+        }
+    }
+    let mut point = vec![usize::MAX; used.len()];
+    let mut points = Vec::new();
+    for (q, u) in used.iter().enumerate() {
+        if *u {
+            point[q] = points.len();
+            points.push(mesh.points()[q]);
+        }
+    }
+    let mut face_offsets = vec![0];
+    let mut face_points = Vec::new();
+    for &f in &faces {
+        face_points.extend(mesh.face_points(f).iter().map(|&q| point[q]));
+        face_offsets.push(face_points.len());
+    }
+    let cell_zones = mesh
+        .cell_zones()
+        .iter()
+        .filter_map(|z| {
+            let ids: Vec<usize> = z.ids.iter().filter(|&&c| rotor[c] == keep).map(|&c| cell[c]).collect();
+            (!ids.is_empty()).then(|| Zone {
+                name: z.name.clone(),
+                ids,
+            })
+        })
+        .collect();
+    Mesh::from_topology(MeshTopology {
+        points,
+        face_offsets,
+        owner: faces.iter().map(|&f| cell[own[f]]).collect(),
+        neighbour: faces[..n_internal].iter().map(|&f| cell[nei[f]]).collect(),
+        face_points,
+        patches,
+        cell_zones,
+        face_zones: vec![],
+    })
+}
+
 /// The simulation of a case with `[mesh.sliding]` (D2, D4, D5).
 pub(crate) fn new_sliding(case: &Case) -> Result<Simulation, Vec<Diagnostic>> {
     let errs = check(case);
@@ -374,8 +553,10 @@ pub(crate) fn new_sliding(case: &Case) -> Result<Simulation, Vec<Diagnostic>> {
         return Err(vec![refused("mesh.transform", "a rotation of the mesh")]);
     }
     let me = |e: rcfd_core::Error| diag(TABLE, e.to_string());
-    let sector = get_s(case, "mesh.generator") == SECTOR_GENERATOR;
-    let planar = get_s(case, "mesh.generator") == PLANAR_GENERATOR;
+    // ADR 1114 D2: the pair the mesh provides; a named pair takes the full annulus path
+    let named = named(case);
+    let sector = named.is_none() && get_s(case, "mesh.generator") == SECTOR_GENERATOR;
+    let planar = named.is_none() && get_s(case, "mesh.generator") == PLANAR_GENERATOR;
     let pair = if planar {
         // F-729, ADR 1035 G1p: the planar pair at offset 0
         let iface = planar_pair(case)?;
@@ -389,6 +570,11 @@ pub(crate) fn new_sliding(case: &Case) -> Result<Simulation, Vec<Diagnostic>> {
         let faces = cur.report.join.interface_faces.clone();
         super::sector_interface_finish(&mut cur.mesh, iface.n_rotor_cells(), &faces)?;
         Pair::Sector { iface, cur }
+    } else if let Some(n) = &named {
+        // ADR 1114 D4: F-1030's checks and pre-flight at angle 0 ran in `named_pair`
+        let iface = named_pair(case, n)?;
+        let cur = with_zone(iface.mesh_at(0.0).map_err(me)?).map_err(|e| diag(TABLE, e))?;
+        Pair::Annulus { iface, cur }
     } else {
         let (a, b) = super::sliding_blocks(case)?;
         let iface =

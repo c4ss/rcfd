@@ -138,7 +138,7 @@ Times are for the test stage at 47E (103 min). "Robustness" is what the option c
 | 12 | `cargo nextest` (Apache-2.0 or MIT) | the same as option 1 | a new tool to install and pin; the stdlib script does the same scheduling | no |
 | 13 | Split the gate: fast tier (fmt, clippy, crates touched by the diff and their reverse dependencies from `cargo metadata`) and the full tier still mandatory before a merge or a wave | minutes for an agent's own checks | the fast tier skips tests whose code did not change, which the user ruled out for now ("no test caching"); allowed only as a pre-check, never as the gate | proposed only |
 | 14 | Shard one gate across both slots | half of the run phase | doubles one gate's concurrency against the two-slot rule; the wave queue gets slower | no |
-| 15 | Ignore long tests by default, with a named `--ignored` full run that stays in the final gate | large for agents' own runs | ignored is already used for `*_known_miss` tests; two meanings of ignored make the count harder to read | no |
+| 15 | Ignore long tests by default, with a named `--ignored` full run that stays in the final gate | large for agents' own runs | ignored is already used for `*_known_miss` tests; two meanings of ignored make the count harder to read | no; instead a list of tests that run weekly only, row by row on the maintainer's word (ADR 1138, section 7.5) |
 | 16 | Result caching or skipping unchanged tests | most of the run phase | not allowed now (user decision) | no |
 
 ## 4. The new test stage
@@ -605,12 +605,28 @@ recorded seconds so that the shards carry about equal time, the ignored tests an
 and the N logs together sum to one full run. The split does not depend on the order in which cargo reports the binaries
 (ADR 0653 Amendment 3).
 
-The gate can run in shards: `gh workflow run gate.yml -f shards=4` (1, 2, 3, 4, 6 or 8). A scheduled run uses one job, as
-before. In a sharded run every shard builds the workspace and runs its part with the times of one earlier run, which the
+The gate can run in shards: `gh workflow run gate.yml -f shards=4` (1, 2, 3, 4, 6 or 8). A dispatched run uses one job
+unless it asks for more; a scheduled run uses four shards (ADR 0653 Amendment 4). In a sharded run every shard builds the workspace and runs its part with the times of one earlier run, which the
 job `decide` names; the test-hooks step runs in shard 1; logs and the attribution are per shard, in artifacts ending in
 `-shard-K`. The job `complete` then runs `python scripts/gate_shards_check.py` on the logs of all shards and fails unless
 they are shards 1 to N of one split and their parts sum to the total, so a test left out by the split, or a shard that did
 not finish, fails the run. The result of the first sharded run is in ADR 0653.
+
+The times a sharded run splits by are those of the newest completed run on `main` that has a `times.tsv`. The shards'
+test steps still differ, because the four machines of one run differ in speed: in run 49646095945 the same build took
+23:46 on one shard's machine and 38:25 on another's, and the test steps 41.7 to 64.8 min, though the split had dealt
+equal recorded seconds; a split made before the run cannot know this. Times recorded on such machines also distort the
+next split, by up to 5 % of the even share; normalising them by each job's build time is an open question of ADR 1138.
+
+The schedule-only tier (ADR 1138, F-1189). `scripts/gate_schedule_only.tsv` lists tests that run weekly only (columns
+crate, binary, test, reason, adr, approved; a row only on the maintainer's word for that test). `gate_test.py` reads it
+by default when it runs the whole workspace from the workspace root (`--schedule-only FILE` names another list): a listed
+test is left out of the daily and the dispatched gate before the shard split, and the line `gate_test: schedule-only ...:
+R rows, L tests left out of this run; they run weekly in .github/workflows/gate-weekly.yml` is in `test.log` and the job
+summary. The workflow `.github/workflows/gate-weekly.yml` (Saturdays 05:00 UTC, and on dispatch from `main`) runs
+`gate_test.py --scheduled`: exactly the listed tests, built with `-p` for each crate of the list; it reports a failure as
+a scheduled gate does (a red run, the summary, the logs and the attribution as artifacts) and opens no issue. In both
+modes a row that names no test of the run ends the run before any test.
 
 Three further commands of the lead. None of them has been run on this repository yet: the pure parts are unit-tested
 (`scripts/test_gate_test.py`, `scripts/test_push_main.py`), the runs are not.

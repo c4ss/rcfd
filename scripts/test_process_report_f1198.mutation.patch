@@ -1,0 +1,14 @@
+# expect-fail: python scripts/test_process_report_f1198.py
+diff --git a/scripts/process_report.py b/scripts/process_report.py
+index 34808acbd..73c765fbc 100644
+--- a/scripts/process_report.py
++++ b/scripts/process_report.py
+@@ -493,7 +493,7 @@ KIND_ABBREV = {"ud": KINDS[0], "cv": KINDS[1], "sv": KINDS[2]}
+ def cells(line):
+     """The cells of a table line, stripped, as written: a `|` inside a code span, escaped or not, or escaped by a
+     backslash outside one, is part of its cell (ADR 1145)."""
+-    ln = CODE_SPAN.sub(lambda m: m.group(0).replace("|", "\0"), line.strip()).replace("\\|", "\\\0")
++    ln = line.strip().replace("\\|", "\\\0")
+     parts = ln.split("|")
+     if ln.startswith("|"):
+         parts = parts[1:]

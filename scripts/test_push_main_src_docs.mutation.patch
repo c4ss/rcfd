@@ -1,0 +1,14 @@
+# expect-fail: python scripts/test_push_main_src_docs.py
+diff --git a/scripts/push_main.py b/scripts/push_main.py
+index 28e6f4d6c..89ee17840 100644
+--- a/scripts/push_main.py
++++ b/scripts/push_main.py
+@@ -937,7 +937,7 @@ def make_plan(root, info, idx, times, rows, budget_min, default_s, build_s=BUILD
+     # ADR 1101 (F-1163): the integration tests of the crates whose src/ names a changed page and of their dependents
+     named_crates = src_naming_crates(root, info["sha"], pages, idx) if pages else []
+     built_units = binary_units(idx, set(named_crates), {}, 0) + binary_units(idx, set(dependents(crates, named_crates)), {}, 0)
+-    built = [c for c in dict.fromkeys(u["cmd"] for u in built_units) if c not in always]
++    built = []
+     # ADR 0776: the ADR's tests are charged to the budget first and never cut; the binaries named after a changed source
+     # file come first in the group of the touched crates
+     adr = adr_units(idx, adr_cmds, times, default_s, build_s)

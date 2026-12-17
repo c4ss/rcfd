@@ -642,6 +642,50 @@ pub fn rotor_wall_conditions(
     Ok(dpdn)
 }
 
+/// Fixed-flux pressure gradient of walls at rest in space whose surface turns in itself at `omega_w` about `axis` through
+/// `origin` (F-250, ADR 1122 D2): the velocity condition `omega_w a x (x_f - o)` on faces that do not move. The fluid at
+/// the wall has the acceleration of the wall's material point, `a_w = omega_w^2 a x (a x (x_f - o))`, so
+/// `dp/dn = -n_f . a_w` (`omega_w^2 r_f` on a cylinder about the axis, the normal outward). Written to
+/// `dpdn[f - n_internal]` for every face of the listed patches; the other entries are kept, and an empty `dpdn` is first
+/// sized to the boundary faces with `NaN`. Pass it to `PimpleSolver::step_sliding` (or `step_ale_with_walls`).
+pub fn turning_surface_gradients(
+    dpdn: &mut Vec<f64>,
+    geom: &FvGeometry,
+    patches: &[String],
+    origin: Vec3,
+    axis: Vec3,
+    omega_w: f64,
+) -> Result<(), String> {
+    let (ni, nb) = (geom.n_internal, geom.mesh.n_boundary_faces());
+    let len = vec3::norm(axis);
+    if !(len > 0.0 && len.is_finite()) {
+        return Err("turning_surface_gradients: the axis is zero or not finite".into());
+    }
+    if dpdn.is_empty() {
+        dpdn.resize(nb, f64::NAN);
+    }
+    if dpdn.len() != nb {
+        return Err("turning_surface_gradients: dpdn has another length than the boundary faces".into());
+    }
+    let a = vec3::scale(axis, 1.0 / len);
+    let (sf, cf) = (geom.mesh.face_area_vectors(), geom.mesh.face_centres());
+    for name in patches {
+        let patch = geom
+            .mesh
+            .patch(name)
+            .ok_or_else(|| format!("turning_surface_gradients: no patch '{name}'"))?;
+        for f in patch.faces() {
+            let nrm = vec3::scale(sf[f], 1.0 / vec3::norm(sf[f]).max(1e-300));
+            let acc = vec3::scale(
+                vec3::cross(a, vec3::cross(a, vec3::sub(cf[f], origin))),
+                omega_w * omega_w,
+            );
+            dpdn[f - ni] = -vec3::dot(nrm, acc);
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     //! W1 and W2 of ADR 0637 (registered before this code ran).

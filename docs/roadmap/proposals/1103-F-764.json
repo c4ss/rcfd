@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1103",
+  "item": "F-764",
+  "base": "f8e778cf32f4e02e5206634c5d57513c76e8d120",
+  "status": "partial",
+  "note": "ADR 1103, 2026-12-16, partial: the first daily gate after ADR 0681 (run #24, d56933a8) ran feature isolation (no test-hooks) and the test-hooks step (7 of 7 ok, test_hooks.log and times_hooks.tsv uploaded), and the dispatched mutation of d5 (run 49801489059) failed only the test-hooks step of shard 1 with an attribution.md row **0676**; missed: run #24's workspace step timed out at 290 min with an empty test.log, so its counts cannot equal those of the previous green gate (#17).",
+  "gap": "Missing only the clause \"the workspace step's results equal those of the previous green gate\": run #24, the run the acceptance names, timed out in its workspace step after 290 min with an empty test.log, so the clause cannot be met by any run (Q2 of ADR 1103: recommended to leave F-764 partial with no follow-up).",
+  "follow_ups": []
+}

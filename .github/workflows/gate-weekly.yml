@@ -1,0 +1,92 @@
+# The schedule-only tier of the full gate (ADR 1138, F-1189): exactly the tests of scripts/gate_schedule_only.tsv, which the
+# daily and the dispatched gate leave out, in release, one process per test (scripts/gate_test.py --scheduled). Failures are
+# reported as a scheduled gate's are: a red run, the failed tests in the job summary, the logs and the attribution as
+# artifacts. It opens no issue. A list that names a test the build does not have fails the test step.
+name: Weekly schedule-only tests
+
+on:
+  schedule:
+    - cron: "0 5 * * 6" # Saturdays 05:00 UTC, after the daily gate of 02:00; a schedule runs on main only
+  workflow_dispatch:
+    inputs:
+      os:
+        description: Runner (the maintainer's gate runs on Windows)
+        type: choice
+        options: [windows-latest, ubuntu-24.04]
+        default: windows-latest
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gate-weekly-${{ github.ref }}-${{ inputs.os || 'windows-latest' }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: never
+  RUST_GATE_TOOLCHAIN: "1.99.0"
+  RUST_TEST_THREADS: "3"
+
+jobs:
+  weekly:
+    name: schedule-only tests, ${{ inputs.os || 'windows-latest' }}
+    runs-on: ${{ inputs.os || 'windows-latest' }}
+    timeout-minutes: 340
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the history for the failure attribution
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: ${{ env.RUST_GATE_TOOLCHAIN }}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.x"
+      - name: tests (scripts/gate_test.py --scheduled)
+        id: tests
+        timeout-minutes: 290
+        run: |
+          mkdir -p gate-out
+          date +%s > "$RUNNER_TEMP/gate_job_start"
+          export PYTHONUNBUFFERED=1
+          set -o pipefail
+          { python scripts/gate_test.py --scheduled --no-doc --limits scripts/gate_limits.tsv --tsv gate-out/times.tsv --heartbeat 300 > gate-out/test.log; } 2>&1 | tee gate-out/progress.log
+      - name: summary
+        if: always()
+        run: |
+          {
+            echo "### Schedule-only tests at ${GITHUB_SHA}"
+            grep "^test result" gate-out/test.log | awk '{p+=$4;f+=$6;i+=$8} END{print p" passed, "f" failed, "i" ignored"}'
+            grep -E "^test .* FAILED" gate-out/test.log || true
+            grep "^gate_test:" gate-out/test.log || true
+          } >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+      - name: upload logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gate-weekly-${{ inputs.os || 'windows-latest' }}-${{ github.sha }}
+          path: gate-out/
+          if-no-files-found: warn
+          retention-days: 90
+      - name: failure attribution (scripts/gate_attribute.py)
+        if: failure() && steps.tests.outcome == 'failure'
+        timeout-minutes: 240
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/target
+        run: |
+          python scripts/adr_test_index.py --out gate-out/adr_test_index.json
+          python scripts/gate_attribute.py attribute --tsv gate-out/times.tsv --log gate-out/test.log --index gate-out/adr_test_index.json --base "" --head "$GITHUB_SHA" --rerun --limits scripts/gate_limits.tsv --job-start-file "$RUNNER_TEMP/gate_job_start" --job-minutes 340 --work "$RUNNER_TEMP/bisect" --json gate-out/attribution.json --summary gate-out/attribution.md
+          cat gate-out/attribution.md >> "$GITHUB_STEP_SUMMARY"
+      - name: upload attribution
+        if: always() && hashFiles('gate-out/attribution.json') != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gate-weekly-attribution-${{ inputs.os || 'windows-latest' }}-${{ github.sha }}
+          path: |
+            gate-out/attribution.json
+            gate-out/attribution.md
+            gate-out/adr_test_index.json
+          retention-days: 90

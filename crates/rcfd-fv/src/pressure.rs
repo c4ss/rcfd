@@ -15,8 +15,23 @@ use crate::geometry::FvGeometry;
 use crate::gradient::least_squares;
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_linalg::{
-    cg, Amg, CsrMatrix, LduMatrix, LinearBackend, LinearDevice, LinearOptions, SolveControl, SolveStats,
+    cg, Amg, AmgCache, AmgSettings, CsrMatrix, LduMatrix, LinearBackend, LinearDevice, LinearOptions, SolveControl,
+    SolveStats,
 };
+use std::cell::RefCell;
+
+thread_local! {
+    // F-1131 (ADR 1098): the AMG hierarchy of this thread's last pressure solve, used again only for a matrix and settings
+    // equal to its own bit for bit (the PISO correctors of one outer iteration). shortcut: the last hierarchy stays in
+    // memory until the next AMG pressure solve on the thread or its end; hold it in the solver if that matters.
+    static AMG_CACHE: RefCell<AmgCache> = RefCell::new(AmgCache::default());
+}
+
+/// `f` with the hierarchy of `a` and `settings`, kept from this thread's last pressure solve where that was built from the
+/// same bits (ADR 1098).
+fn with_amg<R>(a: &CsrMatrix, settings: AmgSettings, f: impl FnOnce(&Amg) -> R) -> R {
+    AMG_CACHE.with(|c| f(c.borrow_mut().get(a, settings)))
+}
 
 /// Pressure boundary coefficients with the velocity-boundary logic applied.
 #[derive(Debug, Clone)]
@@ -481,7 +496,10 @@ fn solve_pressure_inner(
             };
             iters += match dev {
                 Some(s) => s,
-                None if ctl.amg => pm.solve_amg_with(p, &ctl.solver, ctl.linear.amg_settings()),
+                // the operations of `FvMatrix::solve_amg_with`, the hierarchy from the cache (ADR 1098)
+                None if ctl.amg => with_amg(&pm.a.to_csr(), ctl.linear.amg_settings(), |amg| {
+                    cg(&pm.a, &pm.b, p, amg, &ctl.solver)
+                }),
                 None => pm.solve(p, &ctl.solver),
             }
             .iterations;
@@ -496,10 +514,9 @@ fn solve_pressure_inner(
             };
             iters += match dev {
                 Some(s) => s,
-                None => {
-                    let amg = Amg::new(&csr, ctl.linear.amg_settings());
-                    cg(&csr, &pm.b, p, &amg, &ctl.solver)
-                }
+                None => with_amg(&csr, ctl.linear.amg_settings(), |amg| {
+                    cg(&csr, &pm.b, p, amg, &ctl.solver)
+                }),
             }
             .iterations;
         }

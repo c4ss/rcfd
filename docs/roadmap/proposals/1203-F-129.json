@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1203",
+  "item": "F-129",
+  "base": "e00384be4e3eba70500bcde8559e0bb41be4a15f",
+  "status": "partial",
+  "note": "ADR 1203, 2026-12-16, partial: a flamelet table is now written to and read from a plain text file whose format is documented in docs/flamelet-table-format.md (rcfd_reactor::flamelet_file: write, read, read_file); the F4 continuation table and the F6 analytic table of ADR 0053 read back bit-identical with equal lookups and beta-PDF means, the page's example reads to the 8 rows of values it states, 12 of 12 malformed files give an error naming the line and the field, 7 of 7 mutations caught; the jet-flame and lift-off clauses were not run.",
+  "gap": "No comparison of a methane jet flame temperature profile and lift-off trend with a published benchmark such as Sandia was attempted: no variable-density RANS with species exists (ADR 1200). The libraries and the flamelet table file are not wired into the case tree, and no GRI flamelet table is built. G-equation, BML, coherent-flame, spark and ignition models are not built."
+}

@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test mesh_interfaces_f1030 x1_an_axis_other_than_z_on_the_turned_mesh
+diff --git a/crates/rcfd-mesh/src/non_conformal.rs b/crates/rcfd-mesh/src/non_conformal.rs
+--- a/crates/rcfd-mesh/src/non_conformal.rs
++++ b/crates/rcfd-mesh/src/non_conformal.rs
+@@ -521,7 +521,7 @@ fn join_impl(
+     }
+     let shifts = reg.shifts.clone();
+     // cylindrical chart only: planar joins keep their recorded bits (ADR 1111 Registration 3)
+-    let clip_eps = if cylinder.is_some() { d } else { 0.0 };
++    let clip_eps = if cylinder.is_some() { 0.0 } else { 0.0 };
+     for (ia, fa) in pa.faces().enumerate() {
+         let sa = plane_loop(a, fa, 0, false, &reg, &remap);
+         let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);

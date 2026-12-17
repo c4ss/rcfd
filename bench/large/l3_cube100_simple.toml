@@ -1,0 +1,41 @@
+# Bench L3 of ADR 1096 (F-1129): a lid-driven cube of 100 x 100 x 100 cells with C2's physics and solver.
+# Re = U L / nu = 100; side L = 1 m, the lid (ymax) moves at U = 1 m/s in x; the other five faces are no-slip walls.
+title = "Lid-driven cube, Re 100, 100^3, SIMPLE (bench L3 of ADR 1096)"
+
+[mesh]
+generator = "box_3d"
+nx = 100
+ny = 100
+nz = 100
+lx = 1.0
+ly = 1.0
+lz = 1.0
+
+[physics]
+nu = 0.01   # Re = 1 x 1 / 0.01 = 100
+
+[boundaries.ymax]
+velocity = "fixed"
+velocity_value = [1.0, 0.0, 0.0]
+
+[boundaries.xmin]
+velocity = "fixed"
+
+[boundaries.xmax]
+velocity = "fixed"
+
+[boundaries.ymin]
+velocity = "fixed"
+
+[boundaries.zmin]
+velocity = "fixed"
+
+[boundaries.zmax]
+velocity = "fixed"
+
+[solver]
+algorithm = "simple"
+convection = "linear_upwind"
+max_iterations = 2000
+tolerance_u = 1e-6
+tolerance_p = 1e-6

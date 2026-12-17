@@ -1,6 +1,6 @@
 # House rules for implementation agents
 
-Version 6 (2026-11-29). This file is the governing copy of the rules for every agent that works on rcfd, in the campaign
+Version 7 (2026-12-16). This file is the governing copy of the rules for every agent that works on rcfd, in the campaign
 stream and in the Studio stream alike. It replaces `w49i-work/AGENT_RULES.md` (2026-11-12) and `w49i-work/briefs/common.md`
 (2026-11-08) from the moment the lead's briefs point here; ADRs that cite "house rule N" of the earlier file mean the rule
 of the same number below. A change to a rule needs the maintainer's word, raises the version, and is dated in the list at
@@ -40,7 +40,11 @@ number, the branch, the worktree and your scratch folder.
    Two reviewed modules are the only exceptions to "no unsafe code", each in a crate that does not inherit the workspace
    lint table and sets `unsafe_code = "deny"` with `allow` in that module alone: `rcfd-gpu`'s `src/cuda/launch.rs`
    (ADR 0038 D2) and `rcfd-runner`'s Windows start without the caller's handles (F-997, ADR 0829 question 1, option (a)).
-   Any other unsafe code needs the maintainer's word and a new version of these rules.
+   Any other unsafe code needs the maintainer's word and a new version of these rules. One exception is made to "no new
+   third-party crate" (F-083, ADR 1170 question 1, option (a)): the crate `python/rcfd-py/`, outside the root workspace
+   with its own `[workspace]` table and `Cargo.lock`, may depend on pyo3 0.30 and numpy 0.30 and the crates they pull in
+   (listed in ADR 1170), with `unsafe_code = "forbid"` in that crate and `cargo deny check licenses bans sources`
+   passing on its manifest.
 6. Open questions. Where you would ask the maintainer, take the option you would recommend and record in the ADR "taken on
    the maintainer's standing instruction of 2026-11-11 (take the recommendation)". Do not present it as a decision the
    maintainer made in person. If a question would change a default result, a golden or a hash table, changes the scope or
@@ -118,6 +122,8 @@ plainly anything that failed or was skipped.
 
 ## Changes
 
+- Version 7, 2026-12-16: rule 5 names one exception to "no new third-party crate": `python/rcfd-py/` may use pyo3
+  0.30 and numpy 0.30 (the maintainer's answer of that day to ADR 1170 question 1: "`rcfd-py` 1(a)", F-083).
 - Version 6, 2026-11-29: rule 5 names its two exceptions to "no unsafe code": `rcfd-gpu`'s kernel launches (ADR 0038
   D2) and `rcfd-runner`'s Windows start without the caller's handles (the maintainer's yes of that day to ADR 0829 question
   1, option (a), F-997).

@@ -1,0 +1,11 @@
+# F-1051 (ADR 1120): a flow box 20 percent longer than the solid, 8 x 3 x 3 cells.
+title = "long flow box"
+
+[mesh]
+generator = "box_3d"
+nx = 8
+ny = 3
+nz = 3
+lx = 1.2
+ly = 0.1
+lz = 0.1

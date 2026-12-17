@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-turb --release --test f043_wilcox_low_re c3_low_re_decay_reaches_the_damping_fixed_point
+diff --git a/crates/rcfd-turb/src/komega_wilcox.rs b/crates/rcfd-turb/src/komega_wilcox.rs
+index 628b740fc..1443938c9 100644
+--- a/crates/rcfd-turb/src/komega_wilcox.rs
++++ b/crates/rcfd-turb/src/komega_wilcox.rs
+@@ -74,7 +74,7 @@ fn closure(low_re: bool, k: f64, w: f64, nu: f64) -> (f64, f64, f64, f64) {
+     if low_re {
+         let re_t = k / (nu * w);
+         let a = lrn_alpha_star(re_t);
+-        (a, lrn_beta_star(re_t), lrn_gamma(re_t), BETA_STAR_0 / a)
++        (a, BETA_STAR_0, lrn_gamma(re_t), BETA_STAR_0 / a)
+     } else {
+         (1.0, BETA_STAR_0, GAMMA, BETA_STAR_0)
+     }

@@ -1,0 +1,24 @@
+# F-1051 (ADR 1120): box, rotating with Coriolis
+title = "box, rotating with Coriolis"
+
+[mesh]
+source = "generator"
+generator = "box"
+element = "hex8"
+lengths = [1.0, 0.1, 0.1]
+divisions = [10, 2, 2]
+
+[materials.steel]
+youngs_modulus = 2.0e11
+poisson_ratio = 0.3
+density = 7850.0
+
+[constraints.root]
+set = "xmin"
+components = ["x", "y", "z"]
+
+[rotating]
+axis = [0.0, 0.0, 1.0]
+speeds = [100.0, 300.0]
+modes = 3
+coriolis = true

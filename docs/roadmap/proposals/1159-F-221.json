@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1159",
+  "item": "F-221",
+  "base": "4ef80ad17f400512e1d328424e651d674cb5ec5e",
+  "status": "partial",
+  "note": "ADR 1159, 2026-12-16, partial: on the current library the surviving mutations of ADR 0217 are caught by the F-320 checks of ADR 0226 (MU3 by R1 and L2, MU6 by A1, A2, U1 and U2, MU6a by U1 and U2, MU6b by A1 and A2), MU3 is committed as wetsteam_f320.mutation.patch, no library or test code changed, so by ADR 0217's rule applied again (ADR 0226's reading) F-221 is partial with V1 met at library level.",
+  "gap": "Missing after ADR 1159: the real-gas vapour model the note asks for first (F-317); the case-file route (F-316); viscous terms (F-318) and polydisperse droplets (F-319); the coarse 230 x 10 run is not steady at its cap (ADR 0217 Q10); the maintainer's word on done (ADR 0217 Q7, ADR 1159 Q1 and Q2).",
+  "follow_ups": []
+}

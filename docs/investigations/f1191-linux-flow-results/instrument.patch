@@ -1,0 +1,146 @@
+diff --git a/crates/rcfd-fv/src/simple.rs b/crates/rcfd-fv/src/simple.rs
+index 3d72e29..176b171 100644
+--- a/crates/rcfd-fv/src/simple.rs
++++ b/crates/rcfd-fv/src/simple.rs
+@@ -800,7 +800,9 @@ impl SimpleSolver {
+                 .collect(),
+             PseudoMode::Auto => {
+                 let dim = g.active.iter().filter(|&&a| a).count().max(1) as f64;
+-                let len = mesh.total_volume().powf(1.0 / dim);
++                let f1191_tv = mesh.total_volume();
++                let len = f1191_tv.powf(1.0 / dim);
++                println!("F1191-I len in {:016x} out {:016x}", f1191_tv.to_bits(), len.to_bits());
+                 let ub = self.u.boundary_values(g);
+                 let umax = self
+                     .u
+diff --git a/crates/rcfd-mesh/src/transform.rs b/crates/rcfd-mesh/src/transform.rs
+index 757ea95..784566f 100644
+--- a/crates/rcfd-mesh/src/transform.rs
++++ b/crates/rcfd-mesh/src/transform.rs
+@@ -39,6 +39,13 @@ pub fn cos_sin_deg(deg: f64) -> (f64, f64) {
+         (0.0, -1.0)
+     } else {
+         let (s, c) = a.to_radians().sin_cos();
++        println!(
++            "F1191-I rot deg {:016x} rad {:016x} cos {:016x} sin {:016x}",
++            a.to_bits(),
++            a.to_radians().to_bits(),
++            c.to_bits(),
++            s.to_bits()
++        );
+         (c, s)
+     }
+ }
+diff --git a/crates/rcfd-turb/src/sa.rs b/crates/rcfd-turb/src/sa.rs
+index 2c89f31..5571c5f 100644
+--- a/crates/rcfd-turb/src/sa.rs
++++ b/crates/rcfd-turb/src/sa.rs
+@@ -243,11 +243,32 @@ pub fn fv2(chi: f64, cv1: f64) -> f64 {
+ 
+ /// `fw` from `r`.
+ pub fn fw(r: f64, cw2: f64, cw3: f64) -> f64 {
++    fw_parts(r, cw2, cw3).2
++}
++
++/// F-1191 patch I: the argument of `powf` in `fw`, its result, and `fw`.
++fn fw_parts(r: f64, cw2: f64, cw3: f64) -> (f64, f64, f64) {
+     let g = r + cw2 * (r.powi(6) - r);
+     let c6 = cw3.powi(6);
+-    g * ((1.0 + c6) / (g.powi(6) + c6)).powf(1.0 / 6.0)
++    let x = (1.0 + c6) / (g.powi(6) + c6);
++    let o = x.powf(1.0 / 6.0);
++    (x, o, g * o)
++}
++
++/// F-1191 patch I: FNV-1a over the bits of the values, as the test file's digest.
++fn f1191_digest(v: &[f64]) -> u64 {
++    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
++    for x in v {
++        for b in x.to_bits().to_le_bytes() {
++            h ^= u64::from(b);
++            h = h.wrapping_mul(0x0000_0100_0000_01b3);
++        }
++    }
++    h
+ }
+ 
++static F1191_CALL: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
++
+ /// Eddy viscosity `nut = nuT fv1(nuT/nu)` (zero for `nuT <= 0`).
+ pub fn nut_from_nutilde(nutilde: f64, nu: f64, cv1: f64) -> f64 {
+     if nutilde <= 0.0 {
+@@ -767,6 +788,9 @@ impl SpalartAllmaras {
+         };
+         let len = self.length_scale(&grad_mag);
+ 
++        let (mut f1191_a_in, mut f1191_a_ut, mut f1191_a_dy) = (Vec::new(), Vec::new(), Vec::new());
++        let (mut f1191_r, mut f1191_x, mut f1191_o) = (Vec::new(), Vec::new(), Vec::new());
++        let (mut f1191_b_in, mut f1191_b_out) = (Vec::new(), Vec::new());
+         // ---- wall cells (wall mode Auto): Spalding law, strain and fixed nuT
+         let mut fixed: Vec<Option<f64>> = vec![None; n];
+         let wall_cells: Vec<usize> = (0..n).filter(|&c| self.cell_wall_face[c] != usize::MAX).collect();
+@@ -776,10 +800,13 @@ impl SpalartAllmaras {
+                 let y = g.dn[f - g.n_internal];
+                 let uu = self.tangential_speed(u, f);
+                 let ut = self.law.u_tau(nu, uu, y);
++                f1191_a_in.extend([uu, y]);
++                f1191_a_ut.push(ut);
+                 if ut <= 0.0 {
+                     continue;
+                 }
+                 let dy_du = self.law.dy_du(uu / ut);
++                f1191_a_dy.push(dy_du);
+                 if ut * y / nu > self.fix_y_plus {
+                     vort[c] = ut * ut / nu / dy_du;
+                     fixed[c] = Some(nutilde_from_nut(nu * (dy_du - 1.0).max(0.0), nu, cf.cv1));
+@@ -854,7 +881,10 @@ impl SpalartAllmaras {
+                 let sb = x * fv2(chi, cf.cv1) / (cf.kappa * cf.kappa * d * d);
+                 let st = s_tilde(vort[c], sb, self.limiter, cf.c2, cf.c3);
+                 let r = r_function(x, st, cf.kappa, d);
+-                let fwv = fw(r, cf.cw2, cf.cw3);
++                let (f1191_px, f1191_po, fwv) = fw_parts(r, cf.cw2, cf.cw3);
++                f1191_r.push(r);
++                f1191_x.push(f1191_px);
++                f1191_o.push(f1191_po);
+                 m.b[c] += cf.cb1 * st.max(0.0) * x * vol[c];
+                 m.a.diag[c] += cw1 * fwv * x / (d * d) * vol[c];
+             } else {
+@@ -922,6 +952,8 @@ impl SpalartAllmaras {
+                 } else {
+                     0.0
+                 };
++                f1191_b_in.extend([uu, y]);
++                f1191_b_out.push(ut);
+                 yp[i] = ut * y / nu;
+                 let new = match mode {
+                     SaWallMode::Resolved => 0.0,
+@@ -935,6 +967,29 @@ impl SpalartAllmaras {
+                 (f, v)
+             })
+             .collect();
++        {
++            let j = F1191_CALL.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
++            println!(
++                "F1191-I ua {j} n {} in {:016x} ut {:016x} dy {:016x}",
++                f1191_a_ut.len(),
++                f1191_digest(&f1191_a_in),
++                f1191_digest(&f1191_a_ut),
++                f1191_digest(&f1191_a_dy)
++            );
++            println!(
++                "F1191-I fw {j} n {} r {:016x} x {:016x} out {:016x}",
++                f1191_r.len(),
++                f1191_digest(&f1191_r),
++                f1191_digest(&f1191_x),
++                f1191_digest(&f1191_o)
++            );
++            println!(
++                "F1191-I ub {j} n {} in {:016x} out {:016x}",
++                f1191_b_out.len(),
++                f1191_digest(&f1191_b_in),
++                f1191_digest(&f1191_b_out)
++            );
++        }
+         if let (Some(il), Some(lf)) = (inner, self.law_faces.as_ref()) {
+             // internal faces: nut of the interpolated nuT (linear near the wall); wall-normal first faces of wall cells
+             // above fix_y_plus: the series resistance of the inner law between the two cell centres

@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1147",
+  "item": "F-1161",
+  "base": "0f060bf39564766c0ab196215671c1075fe3beb2",
+  "status": "partial",
+  "note": "ADR 1147, 2026-12-16, partial: on the maintainer's allowance of 2026-12-16 the show_view section of docs/mcp-tools.md says the page export_view writes draws picture and mesh_picture (ADR 1070), the comments at lines 11, 43 and 381 of quiet-f995.spec.ts say so (comments only), show_view_section_f1007.rs changed only in the allowed pinned lines and both mutations are caught; docs_site missed in the registered run on two links of ADR 1147's own text and passed after the edit the maintainer allowed (question 1).",
+  "gap": "Missing: R10 met in its registered run. docs_site failed there on two links of ADR 1147's own text, and passed (2 of 2) in a second run after the maintainer allowed the edit that put them in code spans. No text, test or check of the item is now missing."
+}

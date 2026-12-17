@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1100",
+  "item": "F-1134",
+  "base": "2b3dff120f7bd3f5b51092c941a99e1c56836205",
+  "status": "partial",
+  "note": "ADR 1100, 2026-12-16, partial: NewtonOptions::modified_newton (opt-in; Felippa NFEM sec. 23.5 MNM with periodic m = 6 and residual monitoring m' = 3) keeps S4's displacements within 1.6e-13 of the default and the defaults bit-identical, but S4 takes 1.255 of the base's 1-thread CPU time (limit 0.6): 120 corrections and 4 halvings against 50, as Felippa sec. 23.7 predicts for a hardening body.",
+  "gap": "Missing: S4 at most 0.6 of the base's 1-thread CPU time. ADR 1100's opt-in modified Newton (Felippa NFEM sec. 23.5, m = 6, m' = 3) measured 1.255 (49.39 s against 39.36 s, medians of 5). On the hardening punch block it needs 120 corrections and 4 halvings against the default's 50, saving only 28 % of the factorisations. Accuracy (1.6e-13) and default bits hold.",
+  "follow_ups": []
+}

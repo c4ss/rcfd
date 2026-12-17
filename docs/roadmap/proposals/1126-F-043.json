@@ -1,0 +1,19 @@
+{
+  "form": 1,
+  "adr": "1126",
+  "item": "F-043",
+  "base": "cc9044dcd8ac4faf1ff63920a2a3f102a735fa01",
+  "status": "partial",
+  "note": "ADR 1126, 2026-12-16, partial: the low-Re toggle is a library model, KOmegaWilcox with low_re (Wilcox (2006) k-omega and the Wilcox2006-LRN damping of the NASA TMR Wilcox page), done for this part by registration 2 in gate run 49859003271: decay to the damping's fixed point Re_T 10.0173 within 1.8e-7, standard decay on its discrete closed form within 5e-15, first order 0.999, eddy viscosity and limiter within 1e-15, constants as literals, built-in registry as before (the first run's miss of f300 T1 remedied), failed tests only the base's four, all 7 mutations caught (M6 by C10).",
+  "gap": "Flat plate misses White's 5% band, TMR theory curves and Karman-Schoenherr; y+ spread 3.03 to 3.45% vs 3%; wall-resolved BFS misses 6.16 to 6.36. NACA0012, generalised k-omega and EARSM not done. The low-Re toggle (KOmegaWilcox, low_re) is in the library only: no case-tree key and not in the built-in registry (F-1185), no wall-bounded check.",
+  "follow_ups": [
+    {
+      "key": "wilcox-komega-case-tree-and-channel",
+      "title": "Wilcox k-omega and its low_re toggle in the case tree, checked on the Re_tau 395 channel",
+      "deps": [
+        "F-043"
+      ],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. turbulence.model = \"k_omega_wilcox\" with turbulence.low_re (default false) and turbulence.omega_initial is accepted by the case tree (an additive schema golden edit, reported with its diff); a case without them keeps its bytes; the wall-resolved Re_tau = 395 channel with low_re on and off is compared with the Moser-Kim-Mansour DNS (the U_c+ and U_b+ of the channel_sst test), limits handed to the registration."
+    }
+  ]
+}

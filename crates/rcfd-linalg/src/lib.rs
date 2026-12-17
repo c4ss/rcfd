@@ -23,12 +23,12 @@ pub mod solvers;
 pub mod sparse_chol;
 pub mod vecops;
 
-pub use amg::{Amg, AmgSettings};
+pub use amg::{Amg, AmgCache, AmgSettings};
 pub use backend::{
     check_index_range, check_system, cpu_preconditioner, BackendError, CpuBackend, GpuPrecond, LinearBackend,
     LinearDevice, LinearOptions, DEFAULT_CHEBYSHEV_DEGREE,
 };
-pub use matrix::{CsrMatrix, LduAddressing, LduMatrix};
+pub use matrix::{CsrMatrix, FusedLdu, LduAddressing, LduMatrix};
 pub use precond::{Chebyshev, ChebyshevCoeffs, Ic0, Identity, Ilu0, Jacobi, Preconditioner};
 pub use reorder::{bandwidth, inverse_permutation, rcm_order};
 pub use solvers::{bicgstab, cg, gmres, LinearOperator, SolveControl, SolveStats};

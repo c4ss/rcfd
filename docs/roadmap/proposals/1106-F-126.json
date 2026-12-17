@@ -1,0 +1,18 @@
+{
+  "form": 1,
+  "adr": "1106",
+  "item": "F-126",
+  "base": "862fa34c492c8c331d1fed5177f596577d149643",
+  "status": "partial",
+  "note": "ADR 1106, 2026-12-16, partial: the public case of the acceptance is chosen and recorded, the NASA Low-Speed Centrifugal Compressor of NASA TP-3527 (blade and flow path tables, overall numbers and stated uncertainty in the validation pack with fetch, checksums and licence record), and its comparison is registered before any run (pressure ratio 1.141 within 0.0016, torque-based efficiency 0.922 within 0.0055, interface mass within 1e-9); the offline checks C1 to C5 and the fetch F1 are met and 4 of 4 mutations caught, with no library change; the case itself is not run (rows V1 to V3).",
+  "gap": "The public case is chosen and recorded (NASA Low-Speed Centrifugal Compressor, NASA TP-3527; ADR 1106: pressure ratio 1.141 within 0.0016, torque-based efficiency 0.922 within 0.0055, interface mass 1e-9) but not run. Missing for the run: a mesh of the radial impeller passage with tip gap, MRF on a bladed passage, compressible flow with rothalpy in the rotating zone, the interface on that solver, reports of energy-averaged total pressure and blade torque.",
+  "follow_ups": [
+    {
+      "key": "lscc-impeller-mesh",
+      "title": "Mesh of a radial impeller passage from tabulated blade sections and flow path (NASA Low-Speed Centrifugal Compressor)",
+      "deps": ["F-125"],
+      "phase": 9,
+      "acceptance": "One of the 20 passages of the NASA Low-Speed Centrifugal Compressor is built from validation-data/reference/f126_lscc_blade_table1.csv and f126_lscc_flowpath_table2.csv with the 0.254 cm tip gap and the vaneless diffuser to r = 137.16 cm; the blade nodes lie on the tabulated sections and the cyclic pair matches, to limits registered in the ADR before the run; the mesh passes the mesh checks of the solver that F-126 runs it on."
+    }
+  ]
+}

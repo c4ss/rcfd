@@ -6,6 +6,9 @@ Usage (from the workspace root):
     python scripts/gate_test.py [--jobs N] [--order prev.tsv] [--tsv out.tsv] [cargo package selection, default --workspace]
 --jobs     concurrent test processes (default RUST_TEST_THREADS, else 3): the same number of tests at once as one cargo test binary.
 --order    a TSV written by an earlier run: start its slowest tests first. Ordering only; every test still runs.
+--order-dir DIR  (ADR 1156, F-1201; the sharded gate) in place of --order: the folders under DIR, one per shard of an earlier
+           run, each with its times.tsv and progress.log. Each folder's times are scaled by its build time over the longest
+           build time of that run, so the split is for equal machines; if a folder has no build time, none is scaled.
 --tsv      write binary, test, outcome, seconds, peak working set (MB) for every test.
 --heartbeat S  every S seconds (default 300; 0 off) write a progress line to stderr: tests done of total, failures so far,
            elapsed, estimated time left, and the longest-running tests still going.
@@ -28,6 +31,27 @@ Usage (from the workspace root):
            It matches 24 of the 26 print lines of the test sources that contain "skip" (13 files, 2026-11-18); some of those lines
            report a skipped part or a skipped input, not a skipped test, so the count is an upper bound until an item fixes the pattern.
            The child-process entry points that pass without doing anything print nothing and are not found this way.
+--save-build FILE (F-1190, ADR 1140): build as a run does, write the kept compiler-artifact messages to FILE as JSON lines and
+           stop (exit status of the build; no file after a failed build). The gate's job `decide` builds once this way.
+--binaries FILE (F-1190, ADR 1140): take the binaries from a FILE of --save-build instead of building. If FILE is missing, empty or
+           broken, or names an executable that is not there, the reason is printed and the run builds as without the option.
+--only-file PATH (ADR 1134, F-1186; off by default): run only the test binaries named one per line in PATH as `crate/binary`
+           (the package name and the binary column of the TSV; `#` lines and empty lines are skipped). A name that is malformed
+           or matches no test target of `cargo metadata` is an error before the build. The build keeps `--workspace` and adds
+           target filters (--lib, --bin, --test, ...) for the selected targets; a line `gate_test: selected k of M test binaries`
+           follows the build. Implies --no-doc; no cargo selection may be given beside it. Sharding works on the selection.
+           It is a selection: the schedule-only list is not read (a line says so), and --scheduled or --schedule-only beside it
+           is an error (ADR 1134 amendment 5). Names may also be `crate/target` (a dash read as `_`); one integration test of
+           each package with a bin is built and not run, so the executables tests start exist (amendments 2 and 3).
+--resolve-selection --only TEXT --select-base REV --head REV [--selector PATH] (ADR 1134): no build; print the lines mode=,
+           only=, selection= for gate.yml's decide job. Neither input: the full run; only: the names of TEXT; select_base: the
+           names that PATH (default scripts/select_tests.py) prints for REV..HEAD, and any fault of it selects everything.
+--schedule-only FILE (ADR 1138, F-1189): the list of tests that run only weekly, columns crate, binary, test, reason, adr, approved.
+           Without the option it is scripts/gate_schedule_only.tsv when no selection is given and that file exists from the
+           working folder (the gate). A listed test is left out of the run, before the shard split, and a `gate_test: schedule-only`
+           line says how many and where they run. A row that names no non-ignored test of the run ends the run before any test.
+--scheduled  run exactly the tests of the list instead (.github/workflows/gate-weekly.yml); without a selection the build is
+           `-p CRATE` for each crate of the list, and an empty list builds and runs nothing.
 Progress goes to stderr: phase markers, one `[k/N outcome seconds MB elapsed] binary::test` line per finished test and the
 heartbeat lines. Output keeps the libtest lines (`Running`, `test X ... ok`, `test result:`), so the gate's summing awk works unchanged. Afterwards
 `cargo test --doc` runs the doc-tests. Exit status 0 only if the build, every test and the doc-tests pass.
@@ -101,12 +125,176 @@ def shard_split(keys, seconds, n):
     return order, shard_of(secs, n), hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+def read_times(path):
+    """The seconds of an --order TSV: {(binary, test): seconds} of every row after the header; rows that do not parse are
+    skipped and a later row of the same test wins."""
+    out = {}
+    for ln in open(path, encoding="utf-8").read().splitlines()[1:]:
+        f = ln.split("\t")
+        try:
+            out[(f[0], f[1])] = float(f[3])
+        except (IndexError, ValueError):
+            pass
+    return out
+
+
+BUILD_LINE = re.compile(r"^gate_test: build finished in (\d+):(\d\d):(\d\d),", re.M)
+
+
+def build_seconds(text):
+    """The wall time of the first build a progress.log records (the workspace build; shard 1's log adds the test-hooks
+    build after it), in seconds; None without one."""
+    m = BUILD_LINE.search(text)
+    return 3600 * int(m.group(1)) + 60 * int(m.group(2)) + int(m.group(3)) if m else None
+
+
+def read_order_dir(root):
+    """--order-dir (ADR 1156, F-1201): the times of every folder under root that holds a non-empty times.tsv (one per shard
+    of the order run, as gate.yml downloads them), each scaled by its folder's build time over the longest build time of
+    the run (progress.log), so the split deals the times the tests would take on equal machines (the slowest of the run).
+    If a folder lacks a build time, no time is scaled. Returns ({(binary, test): seconds}, a line that says which)."""
+    shards = []
+    for d in sorted(os.listdir(root)):
+        tsv = os.path.join(root, d, "times.tsv")
+        if not os.path.isfile(tsv) or os.path.getsize(tsv) == 0:
+            continue
+        log = os.path.join(root, d, "progress.log")
+        b = build_seconds(open(log, encoding="utf-8", errors="replace").read()) if os.path.isfile(log) else None
+        shards.append((d, read_times(tsv), b))
+    builds = [b for _, _, b in shards]
+    scale = bool(shards) and all(builds)
+    ref = max(builds) if scale else 1
+    out = {}
+    for _, times, b in shards:
+        for k, v in times.items():
+            out[k] = v * ref / b if scale else v
+    how = (f"scaled to the slowest build, {ref} s (builds {builds})" if scale
+           else f"not scaled (a folder has no build time: builds {builds})")
+    return out, f"gate_test: order from {root}: {len(shards)} folders, {how}"
+
+
 def parse_shard(text):
     """"K/N" as (K, N) with 1 <= K <= N."""
     m = re.fullmatch(r"(\d+)/(\d+)", text or "")
     if not m or not 1 <= int(m.group(1)) <= int(m.group(2)):
         raise SystemExit(f"gate_test: --shard takes K/N with 1 <= K <= N, not {text!r}")
     return int(m.group(1)), int(m.group(2))
+
+
+NAME = re.compile(r"[A-Za-z0-9_-]+/[A-Za-z0-9_-]+")  # crate/binary, or crate/target as push_main sends it (ADR 1134 amendment 2)
+REV = re.compile(r"[0-9A-Za-z._/~^-]+")
+LIB_KINDS = {"lib", "rlib", "dylib", "cdylib", "staticlib", "proc-macro"}
+
+
+def name_key(name):
+    """(package, binary stem) of a name: a target's `-` is the stem's `_` (crate/target and crate/binary select alike)."""
+    crate, binary = name.split("/")
+    return crate, binary.replace("-", "_")
+
+
+def parse_names(text):
+    """`crate/binary` names split on spaces, commas and newlines, in order without repeats; a malformed one is a ValueError."""
+    names = []
+    for n in re.split(r"[\s,]+", text or ""):
+        if not n or n in names:
+            continue
+        if not NAME.fullmatch(n):
+            raise ValueError(f"not a crate/binary name: {n!r}")
+        names.append(n)
+    return names
+
+
+def read_only_file(path):
+    """The names of an --only-file: one per line, `#` lines and empty lines skipped."""
+    names = []
+    for ln in open(path, encoding="utf-8").read().splitlines():
+        ln = ln.strip()
+        if not ln or ln.startswith("#"):
+            continue
+        if not NAME.fullmatch(ln):
+            raise SystemExit(f"gate_test: --only-file {path}: not a crate/binary name: {ln!r}")
+        if ln not in names:
+            names.append(ln)
+    return names
+
+
+def workspace_test_targets(meta):
+    """The test binaries `cargo test --workspace` builds, from `cargo metadata --no-deps`: (package, stem, kind, target name,
+    package id) of every test-enabled target of a workspace member; kind is lib, bin, test, example or bench."""
+    members = set(meta.get("workspace_members") or [])
+    out = []
+    for p in meta["packages"]:
+        if members and p["id"] not in members:
+            continue
+        for t in p["targets"]:
+            if t.get("test"):
+                kind = "lib" if LIB_KINDS & set(t["kind"]) else t["kind"][0]
+                out.append((p["name"], t["name"].replace("-", "_"), kind, t["name"], p["id"]))
+    return out
+
+
+def bin_owner_tests(targets):
+    """One integration test (the first by name) of each package with a bin target: building it makes cargo build the
+    package's normal executables, which tests start at run time, as the full build does (ADR 1134 amendment 3)."""
+    out = []
+    for pkg in sorted({t[0] for t in targets if t[2] == "bin"}):
+        tests = sorted(t[3] for t in targets if t[0] == pkg and t[2] == "test")
+        if tests:
+            out.append(tests[0])
+    return out
+
+
+def target_filters(sel, extra_tests=()):
+    """cargo's target filters for the selected targets: --lib once, then --bin/--test/--example/--bench NAME, sorted;
+    `extra_tests` are integration tests built and not run."""
+    out = ["--lib"] if any(t[2] == "lib" for t in sel) else []
+    for kind in ("bin", "test", "example", "bench"):
+        for name in sorted({t[3] for t in sel if t[2] == kind} | (set(extra_tests) if kind == "test" else set())):
+            out += [f"--{kind}", name]
+    return out
+
+
+def resolve_selection(only, base, head, selector, timeout=600):
+    """The selection of a gate run (ADR 1134 D2) as [(key, value)] for mode, only, selection. A ValueError for both inputs
+    or a malformed one; every fault of the selector gives mode all."""
+    only, base, head = (only or "").strip(), (base or "").strip(), (head or "").strip()
+    if only and base:
+        raise ValueError("give only or select_base, not both")
+    if not only and not base:
+        return [("mode", ""), ("only", ""), ("selection", "")]
+    if only:
+        names = parse_names(only)
+        return [("mode", "list"), ("only", " ".join(names)), ("selection", f"{len(names)} names from input only")]
+    for r in (base, head):
+        if not REV.fullmatch(r):
+            raise ValueError(f"not a revision: {r!r}")
+    span = f"{base}..{head}"
+    fault = None
+    if not os.path.isfile(selector):
+        fault = f"{selector} not found"
+    else:
+        try:
+            r = subprocess.run([sys.executable, selector, "--base", base, "--head", head], stdout=subprocess.PIPE,
+                               stderr=subprocess.PIPE, timeout=timeout)
+            lines = [ln.strip() for ln in r.stdout.decode("utf-8", "replace").splitlines() if ln.strip()]
+            if r.returncode != 0:
+                err = r.stderr.decode("utf-8", "replace").strip().splitlines()
+                fault = f"exit {r.returncode}" + (f": {err[-1]}" if err else "")
+            elif lines == ["ALL"]:
+                return [("mode", "all"), ("only", ""), ("selection", f"ALL from select_tests.py over {span}")]
+            elif "ALL" in lines:
+                fault = "ALL beside names"
+            else:
+                try:
+                    names = parse_names("\n".join(lines))
+                except ValueError as e:
+                    fault = str(e)
+                else:
+                    return [("mode", "list"), ("only", " ".join(names)),
+                            ("selection", f"{len(names)} names from select_tests.py over {span}")]
+        except (OSError, subprocess.SubprocessError) as e:
+            fault = f"{type(e).__name__}: {e}"
+    return [("mode", "all"), ("only", ""), ("selection", "ALL (selector fault: " + " ".join(fault.split())[:200] + ")")]
 
 
 def limit_s(rec, factor, lo, hi):
@@ -145,6 +333,63 @@ def read_limits(path):
                 raise SystemExit(f"gate_test: {path} line {n}: {f[0]}::{f[1]} is named twice")
             table[(f[0], f[1])] = sec
     return table
+
+
+SCHEDULE_ONLY = "scripts/gate_schedule_only.tsv"
+SCHEDULE_COLUMNS = ["crate", "binary", "test", "reason", "adr", "approved"]
+WEEKLY = ".github/workflows/gate-weekly.yml"
+
+
+def read_schedule_only(path):
+    """The list of --schedule-only (ADR 1138): {(binary, test): crate}, in the order of the file. Lines that are empty or start
+    with `#` are skipped and the first other line is the header. A wrong header, a row with fewer than six cells or an empty
+    crate, binary, test or approved, or a test named twice ends the run with a message that names the line."""
+    rows, header = {}, False
+    with open(path, encoding="utf-8") as fh:
+        for n, raw in enumerate(fh.read().splitlines(), 1):
+            if not raw.strip() or raw.lstrip().startswith("#"):
+                continue
+            f = [c.strip() for c in raw.split("\t")]
+            if not header:
+                header = True
+                if f[:6] != SCHEDULE_COLUMNS:
+                    raise SystemExit(f"gate_test: {path} line {n}: the header is not {', '.join(SCHEDULE_COLUMNS)}")
+                continue
+            if len(f) < 6 or not all(f[k] for k in (0, 1, 2, 5)):
+                raise SystemExit(f"gate_test: {path} line {n}: a row needs crate, binary, test, reason, adr and approved")
+            if (f[1], f[2]) in rows:
+                raise SystemExit(f"gate_test: {path} line {n}: {f[1]}::{f[2]} is named twice")
+            rows[(f[1], f[2])] = f[0]
+    return rows
+
+
+def schedule_default(select, exists=os.path.exists):
+    """The list a run reads without --schedule-only: SCHEDULE_ONLY for a run of the whole workspace (no selection words) from
+    the workspace root, where the file is; none otherwise (the test-hooks step, a run in another folder)."""
+    return SCHEDULE_ONLY if not select and exists(SCHEDULE_ONLY) else None
+
+
+def scheduled_select(rows):
+    """The selection of a --scheduled run without selection words: `-p CRATE` for each crate of the list, first seen first."""
+    return [w for c in dict.fromkeys(rows.values()) for w in ("-p", c)]
+
+
+def schedule_filter(keys, ignored, rows, scheduled):
+    """Which of the run's tests `keys` (binary, test) to keep: in a gate those not in the list, with --scheduled only those in
+    it. Returns (kept indices, number left out). A row that names no test of `keys` (an ignored test included) ends the run."""
+    have = set(keys)
+    missing = [k for k in rows if k not in have]
+    if missing:
+        k = missing[0]
+        why = "an ignored test" if k in ignored else "no test of this run"
+        raise SystemExit(f"gate_test: the schedule-only row {k[0]}::{k[1]} names {why} ({len(missing)} such rows)")
+    keep = [j for j, k in enumerate(keys) if (k in rows) == scheduled]
+    return keep, len(keys) - len(keep)
+
+
+def schedule_line(path, rows, left):
+    """The summary line of a gate that read the list."""
+    return f"gate_test: schedule-only {path}: {len(rows)} rows, {left} tests left out of this run; they run weekly in {WEEKLY}"
 
 
 def test_limit(key, rec, factor, lo, hi, table=None):
@@ -270,10 +515,53 @@ def sample_memory(stop, peak):
         peak[0] = max(peak[0], sum(peak_mb(q, "WorkingSetSize") for q in procs))
 
 
-def main():
+def cargo_build(select, filters=()):
+    """The build of every run (ADR 0127): (exit status, the compiler-artifact messages of test executables)."""
+    build = subprocess.run(
+        ["cargo", "test", *select, "--release", "--no-fail-fast", "--no-run", "--message-format=json-render-diagnostics", *filters],
+        stdout=subprocess.PIPE,
+    )
+    bins = []
+    for line in build.stdout.decode("utf-8", "replace").splitlines():
+        m = json.loads(line) if line.startswith("{") else {}
+        if m.get("reason") == "compiler-artifact" and m["profile"]["test"] and m.get("executable"):
+            bins.append(m)
+    return build.returncode, bins
+
+
+def load_binaries(path):
+    """The messages of a --save-build FILE (F-1190, ADR 1140): (bins, None), or (None, reason) when they cannot be used."""
+    try:
+        with open(path, encoding="utf-8") as fh:
+            bins = [json.loads(ln) for ln in fh.read().splitlines() if ln.strip()]
+    except (OSError, ValueError) as e:
+        return None, f"{path} cannot be read ({e})"
+    if not bins:
+        return None, f"{path} names no binary"
+    for b in bins:
+        exe = b.get("executable") if isinstance(b, dict) else None
+        if not exe or not os.path.isfile(exe):
+            return None, f"{exe or 'a line without an executable'} is not there"
+    return bins, None
+
+
+def order_of(a):
+    """The recorded seconds the run orders and splits by (ADR 1156 amendment 1): --order-dir's scaled times (its line on
+    stderr) when it names a folder, else --order's when the file exists, else none."""
+    if a.order_dir and os.path.isdir(a.order_dir):
+        prev, line = read_order_dir(a.order_dir)
+        progress(line)
+        return prev
+    if a.order and os.path.exists(a.order):
+        return read_times(a.order)
+    return {}
+
+
+def parse_args(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--jobs", type=int, default=int(os.environ.get("RUST_TEST_THREADS", "3")))
     ap.add_argument("--order")
+    ap.add_argument("--order-dir")
     ap.add_argument("--tsv")
     ap.add_argument("--heartbeat", type=float, default=300.0)
     ap.add_argument("--timeout-factor", type=float, default=5.0)
@@ -283,9 +571,75 @@ def main():
     ap.add_argument("--no-doc", action="store_true")
     ap.add_argument("--skip-pattern")
     ap.add_argument("--shard")
+    ap.add_argument("--save-build")
+    ap.add_argument("--binaries")
+    ap.add_argument("--only-file")
+    ap.add_argument("--resolve-selection", action="store_true")
+    ap.add_argument("--only", default="")
+    ap.add_argument("--select-base", default="")
+    ap.add_argument("--head", default="HEAD")
+    ap.add_argument("--selector", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "select_tests.py"))
+    ap.add_argument("--schedule-only")
+    ap.add_argument("--scheduled", action="store_true")
     ap.add_argument("select", nargs="*")
-    a = ap.parse_args()
-    select = a.select or ["--workspace"]
+    return ap.parse_args(argv)
+
+
+def main():
+    a = parse_args()
+    if a.resolve_selection:
+        try:
+            pairs = resolve_selection(a.only, a.select_base, a.head, a.selector)
+        except ValueError as e:
+            print(f"gate_test: {e}", file=sys.stderr)
+            return 2
+        print("\n".join(f"{k}={v}" for k, v in pairs))
+        return 0
+    if a.only_file and (a.scheduled or a.schedule_only):
+        raise SystemExit("gate_test: --only-file is a selection of its own; give neither --scheduled nor --schedule-only beside it")
+    # ADR 1134 amendment 5: --only-file is a selection, so ADR 1138's default list (no selection given) is not read
+    sched_path = a.schedule_only or (None if a.only_file else schedule_default(a.select))
+    if a.only_file and schedule_default(a.select):
+        line = "gate_test: schedule-only list not applied: --only-file runs exactly its names"
+        progress(line)
+        print(line, flush=True)
+    sched = read_schedule_only(sched_path) if sched_path else None
+    if a.scheduled and not sched:
+        print(f"gate_test: --scheduled: the list {sched_path or SCHEDULE_ONLY} has no row (or is absent); nothing to run", flush=True)
+        return 0
+    only, filters, wanted = None, [], set()
+    if a.only_file:
+        if a.select:
+            raise SystemExit("gate_test: --only-file selects from the workspace; give no cargo selection beside it")
+        only = read_only_file(a.only_file)
+        a.no_doc = True  # doc-tests are not binaries of the list
+        meta = subprocess.run(["cargo", "metadata", "--no-deps", "--format-version", "1", "--locked"], stdout=subprocess.PIPE)
+        if meta.returncode != 0:
+            print(f"gate_test: build failed (cargo metadata exit {meta.returncode})")
+            return meta.returncode or 101
+        targets = workspace_test_targets(json.loads(meta.stdout.decode("utf-8", "replace")))
+        known = {(t[0], t[1]) for t in targets}
+        missing = [n for n in only if name_key(n) not in known]
+        if missing:
+            raise SystemExit(f"gate_test: --only-file {a.only_file} names no test binary of the workspace: {', '.join(missing)}")
+        wanted = {name_key(n) for n in only}
+        sel = [t for t in targets if (t[0], t[1]) in wanted]
+        pkg_name = {t[4]: t[0] for t in targets}
+        extra = bin_owner_tests(targets)
+        filters = target_filters(sel, extra)
+        progress(f"gate_test: built and not run, for the workspace's executables: {' '.join(extra) or 'none'}")
+
+        def selected_line(k):
+            line = f"gate_test: selected {k} of {len(targets)} test binaries ({len(only)} names from {a.only_file})"
+            progress(line)
+            print(line, flush=True)
+
+        if not sel:
+            selected_line(0)
+            if a.tsv:
+                open(a.tsv, "w", encoding="utf-8").write("binary\ttest\toutcome\tseconds\tpeak_mb\n")
+            return 0
+    select = a.select or (scheduled_select(sched) if a.scheduled else ["--workspace"])
     shard = parse_shard(a.shard) if a.shard else None
     first = shard is None or shard[0] == 1  # the ignored tests and the doc-tests are reported by shard 1 only
     a.no_doc = a.no_doc or not first
@@ -293,21 +647,34 @@ def main():
     show = ["--show-output"] if skip_re else []
     table = read_limits(a.limits) if a.limits else None
 
-    t_build = time.time()
-    progress(f"gate_test: building test binaries ({' '.join(select)}, release)")
-    build = subprocess.run(
-        ["cargo", "test", *select, "--release", "--no-fail-fast", "--no-run", "--message-format=json-render-diagnostics"],
-        stdout=subprocess.PIPE,
-    )
-    bins = []
-    for line in build.stdout.decode("utf-8", "replace").splitlines():
-        m = json.loads(line) if line.startswith("{") else {}
-        if m.get("reason") == "compiler-artifact" and m["profile"]["test"] and m.get("executable"):
-            bins.append(m)
-    progress(f"gate_test: build finished in {hms(time.time() - t_build)}, {len(bins)} test binaries (exit {build.returncode})")
-    if build.returncode != 0:
-        print(f"gate_test: build failed (exit {build.returncode})")
-        return build.returncode or 101
+    bins, why = None, None
+    if a.binaries:
+        # A selected run builds only its targets (ADR 1134); the full build of `decide` is not used for it (ADR 1140 amendment 1).
+        bins, why = (None, "--only-file builds its selection") if a.only_file else load_binaries(a.binaries)
+    if bins is not None:
+        progress(f"gate_test: {len(bins)} test binaries from {a.binaries}, build skipped")
+    else:
+        if why:
+            progress(f"gate_test: --binaries not used: {why}; building")
+        t_build = time.time()
+        progress(f"gate_test: building test binaries ({' '.join(select)}, release)")
+        code, bins = cargo_build(select, filters)
+        progress(f"gate_test: build finished in {hms(time.time() - t_build)}, {len(bins)} test binaries (exit {code})")
+        if code != 0:
+            print(f"gate_test: build failed (exit {code})")
+            return code or 101
+        if only is not None:
+            key = lambda b: (pkg_name.get(b["package_id"]), os.path.basename(b["executable"]).rsplit("-", 1)[0])
+            bins = [b for b in bins if key(b) in wanted]
+            unbuilt = sorted(wanted - {key(b) for b in bins})
+            if unbuilt:
+                raise SystemExit("gate_test: the build made no executable for " + ", ".join("/".join(u) for u in unbuilt))
+            selected_line(len(bins))
+        if a.save_build:
+            with open(a.save_build, "w", encoding="utf-8") as fh:
+                fh.write("".join(json.dumps(b) + "\n" for b in bins))
+            progress(f"gate_test: {len(bins)} test binaries written to {a.save_build}")
+            return 0
 
     env = dict(os.environ)
     if bins:
@@ -325,16 +692,17 @@ def main():
         alls = list(ex.map(listing, bins))
         ign = list(ex.map(lambda b: set(listing(b, "--ignored")), bins))
 
-    prev = {}
-    if a.order and os.path.exists(a.order):
-        for ln in open(a.order, encoding="utf-8").read().splitlines()[1:]:
-            f = ln.split("\t")
-            try:
-                prev[(f[0], f[1])] = float(f[3])
-            except (IndexError, ValueError):
-                pass
+    prev = order_of(a)
     stem = [os.path.basename(b["executable"]).rsplit("-", 1)[0] for b in bins]
     jobs = [(i, t) for i, names in enumerate(alls) for t in names if t not in ign[i]]
+    if sched is not None:
+        ignored = {(stem[i], t) for i, names in enumerate(ign) for t in names}
+        keep, left = schedule_filter([(stem[i], t) for i, t in jobs], ignored, sched, a.scheduled)
+        jobs = [jobs[j] for j in keep]
+        if not a.scheduled:
+            line = schedule_line(sched_path, sched, left)
+            progress(line)
+            print(line, flush=True)
     jobs.sort(key=lambda j: -prev.get((stem[j[0]], j[1]), 0.0))
     if shard:
         keys = [(stem[i], bins[i]["manifest_path"].replace("\\", "/"), t) for i, t in jobs]
@@ -351,7 +719,7 @@ def main():
         print(line, flush=True)
     n_ign = sum(len(x) for x in ign) if first else 0
     progress(f"gate_test: {len(jobs)} tests to run ({n_ign} ignored) in {len(bins)} binaries, jobs={a.jobs}"
-             + (f", order from {a.order}" if prev else ""))
+             + (f", order from {a.order_dir or a.order}" if prev else ""))
     lock = threading.Lock()
     state = {"done": 0, "failed": 0, "busy": 0.0}
     running = {}

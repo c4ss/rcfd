@@ -1,0 +1,19 @@
+{
+  "form": 1,
+  "adr": "1097",
+  "item": "F-1130",
+  "base": "2b3dff120f7bd3f5b51092c941a99e1c56836205",
+  "status": "partial",
+  "note": "ADR 1097, 2026-12-16, partial: the coupled engine reaches the segregated default's fixed point through the library call Simulation::set_coupled_segregated_fixed_point (two routes agree to 5e-11 at 1e-12 residuals; C4 to 6.7e-7, C1 to 1.1e-7 at 1e-8; defaults bit-identical; 4 of 4 mutations caught). C2 against its named converging default (SIMPLE at 0.7 and 0.3): time ratio 0.042 (limit 0.2, at full machine load); fields 7.4e-6 at 1e-8 (limit 1e-6, missed); the default continued toward 1e-11 stopped at 20000 steps with res_p 1.6e-9, so that run did not decide, the fields then 4.3e-9 apart. C4: fields met, time ratio 2.14 (limit 0.2, missed).",
+  "gap": "Missing: C4's time, 22.3 s against the default's 10.4 s (ratio 2.14, limit 0.2). And C2's fields: 7.4e-6 from the named default's at 1e-8 residuals (limit 1e-6). Question 3 of ADR 1097 is closed: the default continued toward 1e-11 did not reach it in 20000 steps (res_p 1.6e-9), so the run did not decide and the miss stands; where it stopped the fields were 4.3e-9 apart. Open: question 4 of ADR 1097 (recommended: the miss stands). No case key; the opt-in is a library call.",
+  "follow_ups": [
+    {
+      "key": "coupled-iteration-cost",
+      "title": "Coupled steady solve: cost of an outer iteration and its count",
+      "deps": [
+        "F-1130"
+      ],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. C4 of ADR 0943 by the coupled route of ADR 1097 to 1e-8 with a 1-thread CPU time at most 0.5 of the 22.3 s of ADR 1097 and fields within 1e-6 of the default's; the default stays bit-identical."
+    }
+  ]
+}
