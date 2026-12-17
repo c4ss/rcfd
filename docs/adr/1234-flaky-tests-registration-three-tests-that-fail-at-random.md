@@ -212,3 +212,25 @@ Not covered, added: the other kills by recorded pid in the runner tests that hav
 which kill the pid of a run whose status is not terminal; and `sys::pid_alive` itself, which the product also uses.
 
 Size (agent), unchanged: partial; 1; 0; 1; 120000
+
+## Amendment 2 (2026-12-17): R1b did not reproduce either; a forced slow process list
+
+Written after R1b and R2a to R2c, before the run it registers. Nothing above is changed.
+
+R1b: 0 failures in 102 processes (mean 8.5 s a process, against 6.0 s in R1). R2a, R2b, R2c: 0 failures in 100, 150
+and 50 processes. By amendment 1 the hosted records stand as the before of test 1 and its change is made. What is
+still missing is a run on this machine that the unchanged test fails and the changed test passes. The registered
+cause says which condition that is: an OS sample that takes long against the life of the three runs. It is forced
+directly:
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| R1c | unchanged test 1, 30 runs one after the other, with a program `tasklist.exe` beside the test binary (where `std::process::Command` looks first) that waits 1.0 s and then runs the system's `tasklist` with the same arguments | at least 1 failure, and every failure is the assertion at `runner_w47b.rs:266` | the brief (a forced interleaving); amendment 1 (the hosted failures) | most runs fail | 1 | code verification |
+| A1c | test 1 after its change, the same 30 runs with the same program | 0 failures in 30 | the brief | 0 | 1 | code verification |
+
+The 1.0 s is fixed here from the hosted numbers, not searched: the failed hosted runs took 3.4 s and 7.1 s longer
+than a passing one over a few OS samples each, so a process list there took of the order of a second. The program
+only delays; the list it returns is the system's. A failure at another line (for one, `:255`, whose status sample is
+also held up by the delay) is not a met limit: it is reported as a finding about that line.
+
+Size (agent), unchanged: partial; 1; 0; 1; 120000
