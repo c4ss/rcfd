@@ -351,3 +351,71 @@ Size (actual): partial; 1; 0; 3; 230000.
 > ADR 1155, 2026-12-16, partial: the report swirl_max over a named cell zone ([reports.<n>.swirl] zone) and the radial inlet [mesh.sliding.radial_inlet] on the rotor's inner wall run ADR 1123's radial through-flow through the tree equal to the library loop bit for bit (swirl 1.64e-3 U_in, limit 1e-2), but with the rotor mesh flux dropped the swirl is 5.79e-2 U_in against the limit 1e-1 (known miss; ADR 1123 measured 2.19e-1 on its cylinder_ogrid pair); four of four mutations caught.
 
 > Gap: W2 missed: with the rotor mesh flux dropped the tree's radial through-flow (annulus_3d pair) has the swirl 5.79e-2 U_in against the limit 1e-1, and its correct run 1.64e-3 against ADR 1123's 6.2e-4 on cylinder_ogrid; the solver settings and the plane condition are excluded (ADR 1155 DG1 to DG3), the blocks are not. Studio's report list and the capability inventory (ADR 1155 Q1) remain.
+
+## Addendum 2: the merge of main d027a269d and the radial inlet inside the join of F-1065 (2026-12-17)
+
+Main moved after the gate run of addendum 1: F-1065 ([ADR 1232](1232-f1065-registration-motion-source-to-mesh-technique.md))
+took the stepping of the annulus and the sector out of `crates/rcfd-api/src/sim/sliding.rs` into
+`rcfd_fv::motion_mesh` (`SlidingJoin`, `step_explicit`, `Prescribed`, `SlidingPair`); F-1199
+([ADR 1154](1154-f1199-registration-sliding-pressure-keys.md)) added `[mesh.sliding.pressure]`, its turning walls set
+through `SlidingJoin::with_turning_walls`; F-1092 (ADR 1231) and F-1066 (ADR 1233) built on the same join. The merge of
+origin/main d027a269d into this work (7cedb8bbf) conflicted in `sim/sliding.rs` alone, in six hunks. Main's structure is
+kept; nothing of the earlier stepping code is brought back.
+
+**What met, and the resolution.**
+
+- Imports, the type `SlidingRun` and the body of `SlidingRun::step`: main's. This work's field
+  `SlidingRun::radial_inlet` and its lines in the old annulus step are gone with that step.
+- The schema of `[mesh.sliding]`: both sides, `radial_inlet` beside main's `interface` and `pressure`. The constants
+  `RADIAL_INLET`, `INLET_PATCH` and the reader `radial_inlet(case)` stay in `sim/sliding.rs` beside main's functions.
+- `check`: both refusals, this work's first. The wall loop of `new_sliding` (the inlet patch is no rotor wall; `inner`
+  must be `fixed`) merged without a conflict.
+- **The inlet's values** (D2): the function `set_radial_inlet` moved to `rcfd_fv::motion_mesh` with the same operations
+  (`scale(unit([x_f, y_f, 0]), velocity)`, a per-face fixed value), now public and with the patch as an argument.
+- **The start** (D3): unchanged in `new_sliding`, before `pressure_keys` and the join are built: the inlet on the solver's
+  velocity, then `PimpleSolver::reinitialise`.
+- **Every step** (D2): the join takes the inlet through a new additive builder,
+  `SlidingJoin::with_radial_inlet(Option<(String, f64)>)` (patch, velocity), as F-1199's turning walls were moved in ADR
+  1232's addendum 3. `SlidingJoin::step_data` sets it in the annulus arm on the step's new geometry, after `sliding_step`
+  and before the rotor walls' conditions and the turning walls: the place and the order of the step that was replaced.
+  With `None` the join is unchanged; the sector arm has no inlet (it is refused, as registered).
+
+Public signatures added: `rcfd_fv::motion_mesh::set_radial_inlet` and `SlidingJoin::with_radial_inlet`; none changed.
+Row D4's list of changed files gains `crates/rcfd-fv/src/motion_mesh.rs` by this move.
+
+**One refusal added.** Main reads a named interface pair of a mesh file (F-1031, ADR 1114) as the generator
+`annulus_3d_cylindrical_interface` in `check`, so the registered refusal of the table "on another generator" would not
+fire on it; a named pair has its own patch names and its own axis, and D2's `r_hat` is about `+z` through the origin on
+the patch `inner`. The registered scope is the generator's full annulus only (D2; "Not covered"), so the table on a named
+pair is refused at `mesh.sliding.radial_inlet` with the same message. Taken on the maintainer's standing instruction of
+2026-11-11 (take the recommendation); the other option is to accept it with the pair's axis, a wider change. No test of
+this work's file is added for it (the file is an existing test now).
+
+**The committed mutation.** MF1's patch named lines of the step that main removed, so it could not apply. It was made
+again as the same mutation at the same place of the new structure (the join's step does not set the inlet again; the
+patch is now of `crates/rcfd-fv/src/motion_mesh.rs`), with the same `# expect-fail:` line (b43ddd547). No test and no
+limit is changed.
+
+**The inventory.** Regenerated with `npm run capabilities` on the merged release binary and committed alone (2094d967a)
+under the maintainer's standing approval of 2026-12-17 for additive rows and appended enum values: against main
+d027a269d the rows `case:mesh.sliding.radial_inlet.velocity` and `case:reports.*.swirl.zone` added, `swirl_max` appended
+to the enum of `case:reports.*.type`, the counts `case_key` 978 to 980 and `total` 1414 to 1416, and the counts of
+`docs/studio-coverage.md` that follow (`mesh` 132 to 133, `reports` 14 to 15); nothing removed or changed. A second run
+leaves both files unchanged. This answers Q1 with option (a).
+
+### Results after the merge (local, release, unedited tests)
+
+| Check | Result |
+| --- | --- |
+| `sliding_swirl_report_f1203` | 4 ok, the 2 records ignored; the numbers of addendum 1 again: R1 `0`, `0`; R2 `0`, `0`; W1 `1.6381e-3`; W2 `5.7896e-2` (printed, the known miss); R3 `0`; Z0 `1.51e-16`, `1.13e-16`; M1 `9.72e-15`; M2 `5.22e-13`, `1.35e-14`; X0 9.55 pitches, `49.19 deg`; E1, K1, D3 met; I1 ok before and after the inventory commit |
+| MF1 on the new structure | caught by `sw_swirl_through_the_tree_equals_the_library` (exit 101): R1 `2.15e2`, R2 velocity `3.707e-1`, W1 `3.5328e-1`, the numbers of addendum 1 |
+| `motion_mesh_bits_f1065` (9), `motion_mesh_f1065` (4, 1 ignored), `solved_rotation_f1066` (13), `sliding_sector_named_interface_f1092` (7, 1 ignored), `sliding_case_f303` (7, 4 ignored), `case_hashes_w48u` (1), `case_schema_page` (2) | ok |
+| `baseline_hashes` | 3 ok, 1 ignored by its attribute; not re-recorded |
+| `mesh_interfaces_f1030`, `sliding_named_interface_f1031`, `sliding_pressure_keys_f1199` | before the inventory commit one test of each failed, each the inventory check of its file (`k2b_the_inventory_holds_the_five_keys`, `k2b_the_inventory_holds_the_new_key`, `i_inventory_rows_of_mesh_sliding`: the schema held a `mesh.sliding` key the inventory lacked); after it 10 ok (1 ignored), 8 ok (2 ignored), 7 ok (1 ignored) |
+| `rustfmt --edition 2021 --check` on every tracked `.rs` file of rcfd-api and rcfd-fv | clean |
+| `cargo clippy -p rcfd-api -p rcfd-fv --all-targets -- -D warnings` | exit 0 |
+| `git apply --check` on the 333 tracked `*.mutation.patch` | all apply but the two that do not on main (`canvas-f1150.spec`, `overset_fingerprints_adr0748`) |
+| `python scripts/process_report.py --check` | one failure, the generated `docs/adr/index.md` not current (left to the lead, rule 9) |
+
+Not run: the added refusal on a named pair (no test); the whole suite (the hosted gate does). The decision of addendum 1
+is unchanged: **partial** (W2 missed).
