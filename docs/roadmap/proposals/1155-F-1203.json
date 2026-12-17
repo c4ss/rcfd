@@ -5,6 +5,6 @@
   "base": "4ef80ad17f400512e1d328424e651d674cb5ec5e",
   "status": "partial",
   "note": "ADR 1155, 2026-12-16, partial: the report swirl_max over a named cell zone ([reports.<n>.swirl] zone) and the radial inlet [mesh.sliding.radial_inlet] on the rotor's inner wall run ADR 1123's radial through-flow through the tree equal to the library loop bit for bit (swirl 1.64e-3 U_in, limit 1e-2), but with the rotor mesh flux dropped the swirl is 5.79e-2 U_in against the limit 1e-1 (known miss; ADR 1123 measured 2.19e-1 on its cylinder_ogrid pair); four of four mutations caught.",
-  "gap": "W2 missed: with the rotor mesh flux dropped the tree's radial through-flow (annulus_3d pair) has the swirl 5.79e-2 U_in against the limit 1e-1, and its correct run 1.64e-3 against ADR 1123's 6.2e-4 on cylinder_ogrid; the solver settings and the plane condition are excluded (ADR 1155 DG1 to DG3), the blocks are not. Studio's report list and the capability inventory (ADR 1155 Q1) remain.",
+  "gap": "W2 missed: with the rotor mesh flux dropped the tree's radial through-flow (annulus_3d pair) has the swirl 5.79e-2 U_in against the limit 1e-1, and its correct run 1.64e-3 against ADR 1123's 6.2e-4 on cylinder_ogrid; the solver settings and the plane condition are excluded (ADR 1155 DG1 to DG3), the blocks are not. Studio's report list remains.",
   "follow_ups": []
 }
