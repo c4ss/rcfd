@@ -393,3 +393,41 @@ For the lead, roadmap entries (also `docs/roadmap/proposals/1212-F-014.json`, ch
 
 > New item F-1209, "The HDF5 reader gives the fill value of an unallocated chunk", depends on F-014; its acceptance is in
 > the proposal file (question 1, option a).
+
+## Addendum 2 (2026-12-17): the registered run
+
+Nothing above is changed. The registered run is gate run 49917479826 (`gate/f014-hdf5-chunked`, windows-latest, shards 4)
+on H = 3d69cbfe3, conclusion failure. Shards 1, 2 and 4 passed; shard 3 failed in its tests. Its artifacts are in S
+(`run-49917479826`). The 8 tests of `hdf5_chunked_f014` are ok in `times.tsv`.
+
+The failed set holds one test: `hdf5_core_f014::c8_unsupported_features_are_errors_naming_the_section`, part A's. None of
+F0's five tests failed in this run, and neither did the two tests known to be flaky on main
+(`runner_w47b::s1_concurrency_never_exceeds_max_runs`, `w49j_warnings::ls_cli_sv301_comes_from_the_settled_step`).
+
+| Row | Limit | Measured | Result |
+|---|---|---|---|
+| G1 | every test of `hdf5_chunked_f014` ok; failed set within F0 | 8 of 8 ok; failed set {`hdf5_core_f014::c8_unsupported_features_are_errors_naming_the_section`}, outside F0 | missed |
+
+The log lines (shard 3):
+
+    C8 chunked layout: io error: hdf5: the chunk at [0] is not allocated; its fill value is not read (IV.A.2.f, ADR 1212) (HDF5 File Format Specification 3.0, section IV.A.2.f): MISSED
+    C8: 12 of 13 errors name their section: MISSED
+    assertion `left == right` failed  left: 12  right: 13
+
+Cause: c8's case "chunked layout" builds a layout version 3 chunked data set whose B-tree address is undefined (no
+chunk allocated) and asserts the words of part A's stub in `chunk.rs` ("section IV.A.2.i)", "ADR 1212"). This part
+replaces that stub, as ADR 1210 planned, so the case now reaches this part's refusal of an unallocated chunk (R3, b10
+blocked), which names IV.A.2.f. It is the same kind as part C's failure: a refusal case of part A that this part now
+handles. The other 12 cases of c8 are unchanged and met. The local checks missed it because L1 runs only `--lib` and
+this part's test file; part A's `hdf5_core_f014` was not in this registration's local rows. That was a gap in this
+registration.
+
+Nothing is changed for it: c8 is an existing test (rule 2, the maintainer's word), and changing the error text to fit
+it would change behaviour. Question 3 for the maintainer: (a) restate c8's chunked case to expect "section IV.A.2.f)"
+and "ADR 1212" now (it would fail again when F-1209 reads the fill value); (b) remove the chunked case from c8, with its
+count 13 becoming 12, since chunked storage is read now and the refusal of an unallocated chunk is checked by this
+part's B6 R3 at its own section; (c) make `chunk.rs` cite IV.A.2.i for an unallocated chunk (not recommended: the
+section that governs it is IV.A.2.f). Recommended: (b).
+
+Verdict by the decision rule: **partial**. b10 is blocked, b4 and b5 are narrowed, and D1 and G1 are missed. Every
+mutation was caught. The gate branch is deleted from origin after this reading.
