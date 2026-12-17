@@ -466,3 +466,9 @@ Actual size: done; 5 amendments; 0 heavy runs; 1 question; about 200 000 bytes r
 By the registered rule as amended: tests 1, 2 and 3 are each **fixed** (cause confirmed, after run clean, G ran them
 ok), and G has no failed test: **done**. The edits of existing test files wait for the maintainer's approval at
 merge (the open question of addendum 1).
+
+### Correction to addendum 2 (2026-12-17)
+
+The words "(its control printed status 3, OS 3)" in row G are withdrawn: the gate's artifacts do not keep the output
+of a passing test, so the counts the control printed on the runner were not read. That the test passed there means
+its assertion `st3 == 3 && os3 > 2` held. Nothing else in the row changes.
