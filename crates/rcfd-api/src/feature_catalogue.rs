@@ -45,6 +45,15 @@ pub const MESH_NEEDS: &[MeshNeed] = &[
         checked_by: "sim/sliding.rs::check",
     },
     MeshNeed {
+        feature: "overset",
+        need: "a background mesh of the generator box_2d, not periodic, that holds the component of [mesh.overset] at \
+               every step; the component is the O-grid about a circular cylinder that the table generates (patches \
+               c_cylinder, c_farfield, c_frontAndBack) (a mesh file is refused today)",
+        property: None,
+        limit: None,
+        checked_by: "sim/overset.rs::check",
+    },
+    MeshNeed {
         feature: "periodic_x",
         need: "a box_2d mesh: its patches xmin and xmax become a cyclic pair",
         property: None,

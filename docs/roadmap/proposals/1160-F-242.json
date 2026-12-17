@@ -1,0 +1,19 @@
+{
+  "form": 1,
+  "adr": "1160",
+  "item": "F-242",
+  "base": "ed40a29f6991213aa28ef164948ac8b39bf8a90a",
+  "status": "partial",
+  "note": "ADR 1160, 2026-12-16, partial: rcfd_api::fmi reads FMI 2.0/3.0 model descriptions and runs the Reference FMUs' BouncingBall (v0.0.42), its equations transcribed from the BSD sources under their fixed-step co-simulation algorithm, without loading a binary; standalone it equals the published BouncingBall_out.csv in all 301 rows (difference 0), and as the inlet function of a 300-step PISO channel run the inlet and outlet flows follow it to 5.6e-17 and 4.9e-14 of rho A 1 m/s.",
+  "gap": "Missing after ADR 1160: running an FMU a user supplies (loading its binary needs unsafe foreign calls, rule 5, or another process; ADR 1160 question 1); the maintainer's word on whether the transcribed route meets the acceptance (question 2); FMU inputs and two-way coupling, event mode, a case key, CLI or MCP tool for an FMU (question 3).",
+  "follow_ups": [
+    {
+      "key": "fmu-binary-import",
+      "title": "Load a self-built FMI 3.0 co-simulation FMU binary behind an opt-in cargo feature",
+      "deps": [
+        "F-242"
+      ],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. By the maintainer's answer to ADR 1160 question 1, the Reference FMUs' BouncingBall built from its public sources in the gate's own job is loaded and stepped through the FMI 3.0 C interface; its outputs at 0.01 s over 3 s equal BouncingBall_out.csv to 1e-12 and equal rcfd_api::fmi's transcription bit for bit; the default build links nothing new and cargo-deny passes."
+    }
+  ]
+}

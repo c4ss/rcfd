@@ -401,6 +401,12 @@ impl DofSystem {
         self.acc[i]
     }
 
+    /// The unit axis and the origin of DOF `i`; `None` for a translation.
+    pub fn rotation_axis(&self, i: usize) -> Option<(Vec3, Vec3)> {
+        let d = &self.dofs[i];
+        d.rotation.then_some((d.axis, d.origin))
+    }
+
     /// `sum m_i q_i'^2 / 2`.
     pub fn kinetic_energy(&self) -> f64 {
         self.dofs

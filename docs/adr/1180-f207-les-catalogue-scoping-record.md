@@ -131,3 +131,62 @@ The cause of the misses is not diagnosed. The part proposes follow-up F-1209 to 
 The part's open question is carried to the lead. The tolerance table has no row for agreement with a measured
 spectrum. (a) Add a row at 20 percent per point and 13 percent on the energy, sourced from AGARD AR-345 pp. 3 and 11
 (recommended by the part). (b) Other values.
+
+## Addendum 3: part P3 read by the controller, and a diagnosis part P4 (2026-12-17)
+
+Part P3 (ADR 1183), branch `f207-channel-les`, head 43973e7a8. Its verdict is partial by its registered rule, and
+the controller accepts that verdict. The controller checked:
+- `git log --reverse --stat 14d176895..43973e7a8`: the registration a61716a07 is the first commit, alone.
+- The files changed are only the ones P3 owns.
+- In `crates/rcfd-turb/src/synthetic_inflow.rs` the diff only adds lines; P1's items keep their bits. The new
+  public item is `InflowBc`, with `next_bc`.
+- The known-miss commit 37eba8fed renames the timing probe and adds an ignore reason. It changes no limit.
+- `git status --short` is empty, and `gate/f207-channel-les` is not on origin.
+The part reports that gate run 49926008908 succeeded with 0 failed tests. The measured values are the part's report,
+not re-run by the controller:
+- A1, M1, E1 and E2 are met.
+- The timing probe P1 missed: a mean step of 42.349 s against 17.8 s. The run had 262 144 cells, 4 threads and 10
+  steps, on a loaded machine.
+- The heavy run H1 was not run. Extrapolated from the probe, it would take about 35.3 h, against this record's
+  estimate of 1.2 to 3.7 h. The estimate in "Cost basis" above is therefore wrong by about a factor of 10 for this
+  case. That number stands as it was written; this addendum records the miss and does not restate it.
+
+The lead's instruction of 2026-12-17, taken on the maintainer's standing instruction (the recommended option, P3's
+question 1): diagnose before scheduling H1. Part P4 is issued:
+- ADR 1184, branch `f207-channel-les-timing`, made at P3's head 43973e7a8.
+- It is a read-and-measure part. It changes no solver code and no existing test.
+- It times the parts of one step on the P3 case, reports the pressure iterations per step, and explains the factor
+  between the measured cost and this record's estimate.
+- It separates shares and counts, which can be trusted, from absolute times on the loaded machine.
+- It looks for a published source for Cw 0.325 (P3's question 2).
+- Its result is a ranked list and one recommended change, as a proposal for a follow-up item.
+- It runs no heavy run. It runs a hosted gate only if it adds a test file.
+
+## Addendum 4: part P4 read by the controller, and the state of F-207 (2026-12-17)
+
+Part P4 (ADR 1184), branch `f207-channel-les-timing`, head fb504ba9a. Its outcome is "diagnosed" by its registered
+rule, and the controller accepts that outcome. The controller checked:
+- `git log --reverse --stat fa2007c33..fb504ba9a`: the registration 90dcca49d is the first commit, alone.
+- Amendment 1 is committed before the runs R2 to R5 that it covers (the part's account).
+- Only the three owned documents changed. No source or test changed, nothing was pushed, and no gate ran.
+- `git status --short` is empty.
+The measured values are the part's report, not re-run by the controller:
+- On the P3 case at 262 144 cells and 4 threads, the mean step is 3.586 s (13.7 us per cell-step). That is 0.80 of
+  this record's cost basis, so H1's 3000 steps would take about 3.0 h, inside this record's estimate of 1.2 to 3.7 h.
+- P3's probe of 42.3 s is 11.8 times slower than this measurement. The part infers a much heavier machine load
+  during P3's probe; that load was not recorded.
+- The two pressure solves take 83.7 % of a step. A new AMG hierarchy built for every solve takes 37.8 % and the CG
+  iterations 34.4 %. The periodic pair always sends the solve down this branch (`pressure.rs` lines 488 to 505).
+- 4 threads give 1.006 times the speed of one thread.
+- The pressure iterations, about 10 per solve, do not grow from step to step.
+- The recommended change (a follow-up item, overlapping F-1131): build the matrix and the AMG hierarchy once per
+  step. It is expected to save 21 to 27 % of a step.
+- Cw: Nicoud and Ducros 1999 (open copy hal-00910373) was read. The paper does not state 0.325. Its Table 1 ratio
+  with Cs 0.1 reproduces 0.325; that reconstruction is the part's, not the paper's.
+- Risk for H1: the Courant number rose from 0.67 to 1.16 over R3's six steps, against P3's estimate of 0.58.
+
+State of the acceptance:
+- Clause 1 (synthetic inflow) is met by P1.
+- Clause 3 (decaying isotropic turbulence) is not met: P2 records known misses on C1 and C2.
+- Clause 2 (channel log law) is not run. H1 is the lead's to schedule.
+F-207 stays partial.

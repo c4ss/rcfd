@@ -94,6 +94,8 @@ impl Simulation {
             && self.particles.is_none()
             // F-303, ADR 0637 D5: the mesh of a sliding run is not that of the case
             && self.sliding.is_none()
+            // F-312, ADR 1163 D5: nor is that of an overset run
+            && self.overset.is_none()
     }
 
     /// Whether [`save_restart`](Self::save_restart) works for this run: steady SIMPLE/SIMPLEC without
