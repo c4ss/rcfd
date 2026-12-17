@@ -5,12 +5,15 @@
 //! the step data ([`StepData`], run on the flow solver) and the fluid force and moment on the motion's wall patches. The
 //! sliding join (annulus and sector, [`SlidingJoin`]) and the rigid and smoothed dynamic mesh ([`MovingMesh`]) implement it;
 //! [`Prescribed`] (a constant speed, or an angle and a translation as functions of time) and [`BodyMotion`] (a six-DOF
-//! body of F-229) are the sources. [`step_explicit`] is the step of both case drivers.
+//! body of F-229) are the sources. [`step_explicit`] is the step of both case drivers. [`SolvedRotation`] (F-1066, ADR
+//! 1233) is a rotation of F-1062's solved DOFs as a source: the fluid torque on the join's walls and its connectors.
 
 use crate::ale::{move_mesh, set_follow_conditions, set_rest_conditions};
+use crate::bc::{FixedValue, Profile};
 use crate::fsi::WallPressure;
 use crate::geometry::FvGeometry;
 use crate::pimple::{PimpleSolver, StepInfo};
+use crate::region_dof::DofSystem;
 use crate::sixdof::{patch_force_moment, patch_force_moment_wall_gradient, Body, BodyState, Integrator, Placement};
 use crate::sliding::{rotor_wall_conditions, sliding_step, SlidingStep};
 use crate::sliding_periodic::{
@@ -22,7 +25,7 @@ use rcfd_linalg::SolveControl;
 use rcfd_mesh::motion::{mat_vec, patch_points, rotation_matrix};
 use rcfd_mesh::non_conformal::{interface_non_orthogonality, CYLINDRICAL_INTERFACE_MAX_NON_ORTHOGONALITY_DEG};
 use rcfd_mesh::sliding::{SlidingInterface, SlidingMesh};
-use rcfd_mesh::sliding_periodic::{PeriodicSlidingInterface, PeriodicSlidingMesh};
+use rcfd_mesh::sliding_periodic::{PeriodicSlidingInterface, PeriodicSlidingMesh, Periodicity};
 use rcfd_mesh::Mesh;
 use std::sync::Arc;
 
@@ -237,6 +240,109 @@ impl MotionSource for BodyMotion {
     }
 }
 
+/// A rotation of F-1062's solved DOFs as a motion source (F-1066, ADR 1233): each trial advances the accepted system by
+/// the fluid torque about the DOF's axis, held over the step, and the system's connectors.
+pub struct SolvedRotation {
+    accepted: DofSystem,
+    trial: Option<DofSystem>,
+    dof: usize,
+    origin: Vec3,
+    axis: Vec3,
+    angle0: f64,
+    integrator: Integrator,
+    sectors: f64,
+    torque: f64,
+}
+
+impl SolvedRotation {
+    /// The source of the rotation `motion.dof` of `system` (its state accepted, its angle now the reference of the pose).
+    /// `sectors` is the number of equal sectors of the rotor of which the mesh technique carries one (1 for a full
+    /// rotor): the fluid torque on the rotor is that many times the torque on the technique's walls. Refuses a DOF the
+    /// system does not have, a translation and `sectors = 0`, naming the motion and the DOF.
+    pub fn new(
+        system: DofSystem,
+        motion: &str,
+        dof: &str,
+        integrator: Integrator,
+        sectors: usize,
+    ) -> Result<SolvedRotation, String> {
+        let at = format!("motion '{motion}', DOF '{dof}'");
+        let i = system
+            .dof_index(motion, dof)
+            .ok_or_else(|| format!("{at}: the system has no such DOF"))?;
+        let (axis, origin) = system
+            .rotation_axis(i)
+            .ok_or_else(|| format!("{at}: a solved rotation needs a rotation DOF, this one is a translation"))?;
+        if sectors == 0 {
+            return Err(format!(
+                "{at}: sectors = 0: the number of equal sectors of the rotor is at least 1"
+            ));
+        }
+        Ok(SolvedRotation {
+            angle0: system.position(i),
+            accepted: system,
+            trial: None,
+            dof: i,
+            origin,
+            axis,
+            integrator,
+            sectors: sectors as f64,
+            torque: 0.0,
+        })
+    }
+
+    /// The system at the state accepted last.
+    pub fn system(&self) -> &DofSystem {
+        &self.accepted
+    }
+
+    /// The fluid torque on the whole rotor about the axis in the last trial [N m].
+    pub fn fluid_torque(&self) -> f64 {
+        self.torque
+    }
+}
+
+impl MotionSource for SolvedRotation {
+    fn moment_point(&self) -> Vec3 {
+        self.origin
+    }
+
+    fn needs_load(&self) -> bool {
+        true
+    }
+
+    fn trial(&mut self, _t: f64, dt: f64, load: FluidLoad) -> Result<Pose, String> {
+        let mut sys = self.accepted.clone();
+        // the moment is about the origin: `DofSystem::generalized_loads` of a rotation with no arm
+        self.torque = self.sectors * vec3::dot(self.axis, load.moment);
+        let mut loads = vec![0.0; sys.n_dofs()];
+        loads[self.dof] = self.torque;
+        sys.advance(dt, self.integrator, &loads)?;
+        let angle = sys.position(self.dof) - self.angle0;
+        let turn = Turn {
+            angle,
+            speed: sys.rate(self.dof),
+            acceleration: sys.acceleration(self.dof),
+        };
+        self.trial = Some(sys);
+        Ok(Pose {
+            turn: Some(turn),
+            map: RigidMap::AxisAngle {
+                origin: self.origin,
+                axis: self.axis,
+                angle,
+                translation: vec3::ZERO,
+            },
+        })
+    }
+
+    fn accept(&mut self) {
+        if let Some(sys) = self.trial.take() {
+            self.accepted = sys;
+        }
+    }
+}
+
 /// The data of one flow step on a moved or rebuilt mesh, with the fixed-flux wall gradients of the moving walls.
 #[allow(clippy::large_enum_variant)]
 pub enum StepData {
@@ -401,6 +507,53 @@ impl SlidingJoin {
             SlidingPair::Annulus { .. } => None,
             SlidingPair::Sector { cur, .. } => Some(cur.image),
         }
+    }
+
+    /// The rotor faces of the wall patches take the velocity of a wall turning at `omega` about the pair's axis on the
+    /// current mesh, which `s` must hold (nothing for walls at rest). For a motion that starts at a speed other than zero,
+    /// once before its first step: the load of the start of that step is read from these values (F-1066, ADR 1233).
+    pub fn set_wall_speed(&self, s: &mut PimpleSolver, omega: f64) -> Result<(), String> {
+        if self.walls_at_rest {
+            return Ok(());
+        }
+        let (origin, axis) = match &self.pair {
+            SlidingPair::Annulus { iface, .. } => (iface.origin(), iface.axis()),
+            SlidingPair::Sector { cur, .. } => match cur.periodicity() {
+                Periodicity::Rotation { origin, axis, .. } => (origin, vec3::unit(axis)),
+                Periodicity::Translation { .. } => {
+                    return Err("set_wall_speed: a planar pair has no rotor walls".into())
+                }
+            },
+        };
+        let g = s.geom.clone();
+        if g.mesh.n_faces() != self.mesh().n_faces() {
+            return Err("set_wall_speed: the solver does not hold the join's current mesh".into());
+        }
+        let (sf, cf) = (g.mesh.face_area_vectors(), g.mesh.face_centres());
+        for name in &self.walls {
+            let patch = g
+                .mesh
+                .patch(name)
+                .ok_or_else(|| format!("set_wall_speed: no patch '{name}'"))?;
+            let v = patch
+                .faces()
+                .map(|f| {
+                    let rotor = match &self.pair {
+                        SlidingPair::Annulus { cur, .. } => cur.is_rotor_face(f),
+                        SlidingPair::Sector { cur, .. } => cur.is_rotor_face(f),
+                    };
+                    let nrm = vec3::unit(sf[f]);
+                    let rigid = vec3::scale(
+                        vec3::cross(axis, vec3::sub(cf[f], origin)),
+                        if rotor { omega } else { 0.0 },
+                    );
+                    vec3::sub(rigid, vec3::scale(nrm, vec3::dot(rigid, nrm)))
+                })
+                .collect();
+            s.u.set_bc(&g, name, Box::new(FixedValue(Profile::PerFace(v))))
+                .map_err(|e| e.to_string())?;
+        }
+        Ok(())
     }
 }
 
