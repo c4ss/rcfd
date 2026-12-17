@@ -367,3 +367,53 @@ The gate runs `cargo fmt --check` before its tests, so without a correction G1 c
 after this amendment: the message of that error is shortened so the statement fits the line width; no behaviour, test,
 limit or other line changes. fmt is then run once on the corrected head and reported beside the miss as a record of the
 corrected code, not as a replacement of L1.
+
+## Addendum 1: results (2026-12-17)
+
+The registered run G1: run 49915457561 on `gate/f014-cgns-reader` at H = 558158ac4, windows-latest, shards 4,
+conclusion success; its four `gate-windows-latest-*` artifacts read in `S/gate-run/`.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| K1 | cells 6, faces 18, internal 6, patches `bottom` 2 Wall, `top` 2 Outlet, `defaultFaces` 8; volume within 1e-9; F-011 ok; 0 round-trip differences | as the limit; volume 0.9999999999999999, relative error 1.1e-16 | met |
+| K2 | cells 6, faces 18, internal 12, `walls` 6 Wall; volume 1 | as the limit; relative error 0 | met |
+| K3 | cells 2, faces 9, internal 1, `defaultFaces` 8; volume 1 (superblock 0) | as the limit; relative error 1.1e-16 | met |
+| K4 | cells 8, faces 36, internal 12, `inlet` 4, `outlet` 4, `defaultFaces` 16; volume 8 | as the limit; relative error 1.1e-16 | met |
+| K5 | cells 5, faces 21, internal 4, `floor` 1, `defaultFaces` 16; volume 9/4 | as the limit; relative error 0 | met |
+| K6 | cells 2, faces 14, internal 1, `lid` 4, `defaultFaces` 9; volume 2 | as the limit; relative error 1.1e-16 | met |
+| R | 6 of 6 refusals with their text | 6 of 6 | met |
+| N1 | 6 of 6 errors with their text, no panic | 6 of 6 | met |
+| N2 | 0 panics, every prefix an `Err` | 8192 prefixes, 0 panics, 0 read | met |
+| U1 | no file outside the owned list; `lib.rs` two added lines; nothing under `hdf5/`, `hdf5_support/`, the Exodus, Fluent and registry files, `w27c_registry.rs`, `baseline_hashes.rs`, goldens | `git diff --stat 162f28930..558158ac4`: 8 owned files, 1729 insertions, 0 deletions; `lib.rs` +2; 0 files of the protected list | met |
+| L1 | fmt, clippy, `--lib`, the test file, exit 0 each | fmt exit 1 on 54813af61 (Amendment 1); clippy 0, `--lib` 40 of 40, test file 9 of 9; after the correction fmt 0 and clippy 0 on H | **missed** |
+| G1 | every `cgns_reader_f014` test ok; failed set within F0 | 9 of 9 ok in `progress.log`; 0 failed tests in all four shards (F0's five passed too); doc-tests exit 0 | met |
+
+Mutations, each on a scratch copy of H against the one test named (`S/mutations.log`, `S/mut-M*.log`): M1 caught by
+`k3_penta_6_two_prisms` (degenerate face), M2 by `k4_...` (type 17 then unknown), M3 by `k1_...` (point out of
+range), M4 by `k1_...` (`top` 10 faces), M5 by `k5_mixed_section` (a HEXA_8 with 7 nodes), M6 by `k6_...` (face -6
+names no face), M7 by `r_refusals_by_name_at_read` (two zones read), M8 by `k2_...` (inconsistent orientation): 8 of 8.
+M1 is committed as the patch.
+
+R0 (before the registration, one-time): part A read the two HDF5 examples of cgns.org with matching lookup3 checksums;
+both stop at dense link storage (part C). Nothing is committed (terms not clear), no fetch script either: a fetch from
+cgns.org in the hosted gate is not reproducible, and d8 stays blocked.
+
+Deviations: Amendment 1 (L1). Not run: `baseline_hashes` (no shared solver file), the reading of an independent CGNS
+file by this reader (needs part C), the confirmation of the element type numbers (question 2).
+
+Size (actual): partial; 0; 0; 2; 600000
+
+Decision by the registered rule: **partial** (d8 blocked; L1 missed). Every other row met in the registered run, the
+defaults bit-identical, every mutation caught.
+
+### For the lead: roadmap entries
+
+> F-014 status: partial
+
+> ADR 1214, 2026-12-16, partial (part D of ADR 1210): a CGNS/HDF5 unstructured mesh reader rcfd_io::cgns (one base, one zone; TETRA_4, PYRA_5, PENTA_6, HEXA_8, TRI_3, QUAD_4, MIXED, NGON_n/NFACE_n; BC_t by PointList or PointRange as patches) reads six byte-built samples that pass F-011 and round-trip exactly; no redistributable public sample.
+
+> F-014 gap: No third-party CGNS sample is committed: the cgns.org examples in HDF5 form have no clear redistribution terms and need dense groups (ADR 1213); the element type numbers are derived from the SIDS 7.3 order, not yet confirmed on a library-written file. The OpenFOAM and Fluent readers are tested only on hand-built meshes, not third-party sample files.
+
+> Follow-up F-1209, CGNS mesh import route: .cgns in the case tree, the command line and the Studio mesh import; deps F-014; acceptance: every limit not stated here is registered in the ADR before the run; a .cgns file named as a case's mesh, given to the command line's mesh import and opened by the Studio's mesh import is read by rcfd_io::cgns into the same mesh, bit for bit, as read_file gives; a refusal of the reader reaches each route with its text; cases and meshes that do not use .cgns keep their bytes and hashes.
+
+The same entries are in `docs/roadmap/proposals/1214-F-014.json`.
