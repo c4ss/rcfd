@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-io --release --target-dir target/mutation --test hdf5_dense_f014 -- c2_indirect_blocks_and_deep_btrees
+diff --git a/crates/rcfd-io/src/hdf5/dense.rs b/crates/rcfd-io/src/hdf5/dense.rs
+index b95d60e3e..e6113bd2d 100644
+--- a/crates/rcfd-io/src/hdf5/dense.rs
++++ b/crates/rcfd-io/src/hdf5/dense.rs
+@@ -492,7 +492,7 @@ impl<'f> Heap<'f> {
+                         sec,
+                     );
+                 }
+-                let rows = u64::from(size.trailing_zeros() - ws.trailing_zeros()) + 1;
++                let rows = u64::from(size.trailing_zeros() - self.start.trailing_zeros()) + 1;
+                 let child = addrs[(nd + (r - maxd) * w + col) as usize];
+                 return self.indirect(child, entry, rows, off, len, depth + 1);
+             }

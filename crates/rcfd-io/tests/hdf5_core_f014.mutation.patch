@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-io --release --target-dir target/mutation --test hdf5_core_f014 -- c2_old_style_group_two_level_btree_and_continuation
+diff --git a/crates/rcfd-io/src/hdf5/mod.rs b/crates/rcfd-io/src/hdf5/mod.rs
+index fb99e924a..0d7a3796c 100644
+--- a/crates/rcfd-io/src/hdf5/mod.rs
++++ b/crates/rcfd-io/src/hdf5/mod.rs
+@@ -523,7 +523,7 @@ impl File {
+         for _ in 0..n {
+             c.length()?; // key: heap offset of a name (size of lengths)
+             let child = c.addr()?;
+-            if level > 0 {
++            if level > 99 {
+                 self.btree_node(child, Some(level - 1), seg, out, seen, depth + 1)?;
+             } else {
+                 self.symbol_node(child, seg, out)?;
