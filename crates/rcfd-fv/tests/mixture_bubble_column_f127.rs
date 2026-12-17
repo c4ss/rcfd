@@ -455,8 +455,8 @@ fn nc_band_rejects_flat_and_half_flow() {
 // V1, V2a to V2c, R: the registered run (heavy record)
 
 #[test]
-#[ignore = "heavy record (ADR 1191): 14000 steps of the 12000-cell column; run once, the probe is s1_short_run_balances"]
-fn v_bubble_column_profiles_heavy() {
+#[ignore = "known miss (ADR 1191 addendum 1): V2a 0.02280, V2b 0.01329, V2c 0.01828 against 0.007144; V1 met; 250 min on 4 threads, run once"]
+fn v_bubble_column_profiles_heavy_known_miss() {
     let mut s = column();
     let g = s.geom.clone();
     let n = g.n_cells();

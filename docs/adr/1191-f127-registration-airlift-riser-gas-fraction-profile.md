@@ -235,3 +235,120 @@ parameter or test changes.
    as the section "Band" says (the largest mirror difference of the riser-bottom profile); it is not a row of the
    tolerance table and this work adds none. Whether the maintainer accepts it, or sets the table's row for a measured
    case, is an open question for the maintainer (question 2 of "Questions foreseen"), written out in Addendum 1.
+
+## Addendum 1: results (2026-12-17)
+
+Written after the registered heavy run and the local checks, before the gate run (GR), whose result is Addendum 2. No
+limit, check or parameter was changed after a run. Logs in S: `fast.log` (the test file's first run, the probe record
+above), `heavy.log` (the heavy run), `e.log` (E, a second run of the fast tests after the rename below, clippy, fmt),
+`mut.log` (M1 to M5).
+
+**The heavy run.** `v_bubble_column_profiles_heavy`, run once with the command of the probe record, from 2026-12-16
+about 20:22 to 2026-12-17 about 00:32: 14 000 steps, **250.1 min** of wall time on 4 threads (expected 90.3 min from
+the probe; the machine was shared, see Amendment 1). Max |u| 0.42 to 1.22 m/s, flow Courant number at most 0.70, gas
+volume 7.5000e-3 to 7.5001e-3 m^3 over the run. It ended with the registered assertion failing on V2a, V2b and V2c.
+In this addendum's commit it is renamed `v_bubble_column_profiles_heavy_known_miss` (rule 2), its limits and body
+unchanged; only the name and the `#[ignore]` reason change.
+
+### Table of results
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| V1 | M-shape at position 1: maxima above the spargers, centre below both | maxima at x/W_R 0.3913 (0.0545) and 0.7391 (0.0414), centre mean 0.0255 | **met** |
+| V2a | RMS <= 0.007144, position 1 (250 mm) | 0.02280 | **missed** |
+| V2b | RMS <= 0.007144, position 2 (340 mm) | 0.01329 | **missed** |
+| V2c | RMS <= 0.007144, position 3 (600 mm) | 0.01828 | **missed** |
+| R | reported | riser mean simulated 0.0259, 0.0250, 0.0223 against measured 0.0368, 0.0323, 0.0358 (positions 1, 2, 3); first and second half of the window 0.0200 and 0.0319, 0.0188 and 0.0312, 0.0185 and 0.0261; the 300 mm, 670 mm and downcomer profiles are in `heavy.log` (downcomer gas fraction 0.001 to 0.009) | reported |
+| NC1 | RMS >= b | 0.03054 | met |
+| NC2 | RMS >= b at each | 0.02315, 0.01748, 0.01642 | met |
+| G1 | counts equal; relative <= 1e-12 | 12 000 cells, 320 baffle faces, 50 source cells; worst relative 5.08e-16 | met |
+| S1 | <= 1e-8 | 9.11e-12 | met |
+| S2 | <= 1e-12 | 2.95e-14 | met |
+| S3 | alpha in [-1e-9, 1 + 1e-9]; source-cell gas > 0 | alpha in [0, 1]; 0.0494 | met |
+| S4 | 5 refusals | 5 of 5 | met |
+| S5 | <= 1e-9 S | 2.50e-11 S | met |
+| E | none fails | `baseline_hashes` 3 passed (1 ignored); `mixture_drift` 10 passed (4 ignored); `cavitation` 4 passed; `cavitating_venturi` 2 passed (2 ignored, 845.6 s); `-p rcfd-fv --lib` 117 passed (6 ignored); `git diff --stat` 9bd1e1cde..HEAD names under `crates/` only `vof.rs` (25 lines), the test file and its patch | met |
+| F (local part) | clean | `cargo fmt -p rcfd-fv -- --check` clean; `cargo clippy -p rcfd-fv --all-targets -- -D warnings` clean; the ADR's links checked by a script (`S/scripts/links.py`, 0 broken); `roadmap_proposals.py check` and `process_report.py --check` in the report | met so far |
+| GR | as registered | Addendum 2 | open |
+
+The shape (V1) is right at the riser bottom, but the magnitudes miss. **Diagnosis (observed, not root-caused):**
+
+1. Too little gas in the riser. The simulated riser mean is 70%, 77% and 62% of the measured one, so the bubbles leave
+   the riser too fast. Candidate causes: gravity-only slip at a single diameter, and a laminar planar loop that drives
+   the liquid harder than the real 3-D column does.
+2. No lateral spreading. The measured profiles at 340 and 600 mm are broad and single-peaked. The simulated ones keep
+   the two plumes at 340 mm. At 600 mm the gas is pushed to the left wall, and the right third of the riser holds
+   almost no gas (below 0.001 beyond x/W_R about 0.8). There is no turbulent dispersion or lift, and the laminar host
+   has no other mechanism to spread the plumes.
+3. Low-frequency meandering. The two halves of the averaging window differ by up to 60% (0.0200 against 0.0319 at
+   position 1), and the right half of the riser is nearly empty at every height. So the 15 s window of the experiment
+   does not give a converged average of this laminar 2-D flow. A longer window would not change the limits.
+
+Causes 1 and 2 point at the stated limitations of the model (ADR 1190's out-of-scope list and its question 5), not at
+the new volume source: G1 and S1 to S5 hold.
+
+### Mutations
+
+| Id | Mutation | Caught by | Measured |
+| --- | --- | --- | --- |
+| M1 (committed patch) | source not passed to the pressure equation | S5 | worst abs(phi - exact) 1.00 S |
+| M2 | source per cell doubled | G1 | sum 3.2e-4, relative 1.0 |
+| M3 | source cells shifted 5 mm in +x | G1 | relative 4.17e-2 (x range [0.125, 0.150]) |
+| M4 | length check removed | S4 | 4 of 5 refused ("wrong length: accepted") |
+| M5 | band times 10 | NC1 | 0.03054 < 0.07144 |
+
+All five were caught. Each was applied in the worktree by `git apply`, run once against its one test (`--exact`), and
+reverted by `git apply -R`. After each revert, `git diff --stat` showed only the uncommitted rename of the heavy test.
+
+### Deviations
+
+- The mutations ran in the worktree, not a scratch copy (registered beforehand, section "Mutations"). The tree was not
+  clean between them: it held the rename of the heavy test, which no mutation touches.
+- The fast test file ran a second time, after the rename, in the E sequence. It was not run to pass: the first run had
+  met every row, and the second gave 5 passed, 1 ignored. The first run is the one recorded.
+- While the mutation patches were being made, the rename was lost once to a `git checkout` and made again. The M2
+  patch was rebuilt against `HEAD` so that it holds only its own line.
+- The heavy run took 250.1 min, not the probe's 90.3 min (shared machine).
+- R's window halves are reported as riser means only, not as full profiles.
+
+### What was not run
+
+The gate run (GR), in Addendum 2. A grid study, the 3-D column and the other velocities (not covered, as registered).
+
+### Size (rule 17)
+
+Size (actual): partial; 1; 1; 2; 260000. Expected outcome partial (as registered). One further registration
+proposed: the follow-up below. One heavy run. Two questions: question 1 was answered, question 2 is open. About
+260 000 bytes were read.
+
+### Decision
+
+**Partial**, by the registered rule. V2a, V2b and V2c missed (diagnosed above, not root-caused). Every other row
+holds, and M1 to M5 were caught. GR is in Addendum 2. F-127 stays partial: clause 2 is part B's (ADR 1192).
+
+### Open questions for the maintainer
+
+1. ADR 1190 question 1, **answered**. ADR 1190's "Answers of the maintainer (2026-12-16)" (579299f62, on the control
+   branch) records: "The maintainer's answer (2026-12-16, relayed by the lead): "yes to all your recommendations on the
+   open questions". So option (a) holds: the riser profiles of the Mandalahalli et al. 2023 data set (DOI
+   10.4121/15087255.v1) count for clause 1, and part A (ADR 1191) decides the clause against that data set."
+2. The band of a measured case. The tolerance table's row "Agreement with a measured case" has no value, and the data
+   set states no uncertainty of the local gas fraction, so this part chose b = 0.007144, the largest mirror difference
+   of the riser-bottom profile (Amendment 1). The options:
+   - (a) Accept b as this case's band.
+   - (b) The maintainer sets the table's row for a measured case, for example a fraction of the peak gas fraction, and
+     the follow-up registers against it.
+   - (c) Wait for the paper's stated uncertainty (AIChE J., DOI 10.1002/aic.16696, not open to this agent).
+
+   Recommended: (a) for this case. A band derived from the data's own scatter is the strictest defensible band; the
+   misses here are 2 to 3 times it, and they would miss a band twice as wide too.
+
+### For the lead: roadmap entries
+
+> status: partial
+
+> note: ADR 1191, 2026-12-16, partial: the airlift riser of Mandalahalli et al. 2023 (water, 1.6 cm/s) run as a planar 2-D laminar mixture model with a new opt-in VOF volume source for the sparger; the M-shape at the riser bottom is met, but the profile RMS misses the data's band 0.007144 at 250, 340 and 600 mm (0.0228, 0.0133, 0.0183; riser gas about 30% low, no lateral spreading).
+
+> gap: Clause 2 (venturi sheet-length trend, ADR 1192) not compared. Clause 1 compared (ADR 1191) and missed: the planar laminar mixture model with gravity-only slip gets the riser-bottom M-shape but RMS 0.0228, 0.0133, 0.0183 against the band 0.007144 (gas about 30% low, no lateral spreading); the band of a measured case is open (ADR 1191 Q2). Full multi-fluid Euler-Euler and turbulence in the multiphase host are not built. Known misses: N5, N3, N4, N4-prime, bitwise tree equality.
+
+> follow-up: title "Turbulence and turbulent dispersion in the mixture host, the ADR 1191 airlift riser run again"; deps F-127; acceptance "Every limit not stated here is registered in the ADR before the run. The case tree and the library accept a turbulence model with the mixture model, with a turbulent-dispersion slip term from a published source read and located; the ADR 1191 water case at 1.6 cm/s (Mandalahalli et al. 2023, DOI 10.4121/15087255.v1) gives a riser profile RMS at 250, 340 and 600 mm within the band of a measured case that the maintainer sets (ADR 1191 Q2), with the defaults bit-identical."
