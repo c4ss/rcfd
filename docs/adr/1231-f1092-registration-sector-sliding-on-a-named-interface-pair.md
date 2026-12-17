@@ -336,3 +336,8 @@ ran with no failed test. The base run 49811001639 had no failed test either.
 
 The gate branch was deleted after the run was read. **Decision by the registered rule: partial**, by S2 alone (a defective
 comparison, diagnosed; s2c met at 6e-16). The roadmap entries and the proposal of Addendum 1 stand.
+
+## Amendment (lead, 2026-12-17): the brief file
+
+It changes no check, limit, case or rule. The item was issued by a message without a committed brief; the lead wrote
+`docs/adr/briefs/f1092-sector-sliding-named-interface.md` afterwards to record what was asked.

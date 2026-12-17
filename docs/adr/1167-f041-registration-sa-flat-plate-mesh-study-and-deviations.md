@@ -362,3 +362,18 @@ The same entries are in `docs/roadmap/proposals/1167-F-041.json`. The restated a
 > Gap: Missing after ADR 1167: a mesh study whose three nested grids all converge (the 816-cell TMR grid ends in a limit cycle; the first-order sequence is flat, not monotone) with its Richardson value within 5 % of the power law and the TMR reference in a gate run; the acceptance text restated as the maintainer answered on 2026-12-16; other validation cases (BFS, aerofoil).
 
 > Follow-up: SA flat plate: a mesh study that converges on every grid; deps F-041; acceptance: Every limit not stated here is registered in the ADR before the run. The SA flat plate with the TMR upstream symmetry segment on three nested grids converges on every grid (largest velocity change below 1e-9 and nuTilde change below 1e-6), converges monotonically at x = 0.97 and 1.0, and its Richardson value at x = 1.0 is within 5 % of 0.0576 Re_x^-0.2 and of the TMR CFL3D value 2.70565e-3 at x = 0.97, in a gate run; the limit cycle of the 816-cell TMR grid of ADR 1167 is diagnosed.
+
+## Amendment 2 (lead, 2026-12-17): one kind a row, in the form the process report reads
+
+It changes no check, limit, case or rule. Amendment 1's table "Row | Kind as meant" gives the kind of each part of
+the rows that hold two; the process report reads one kind a row from a table "| Id | Kind |" (ADR 1145), so each such
+row is given here the kind of its comparison with the reference, and the bracket names the part that is solution
+verification, as Amendment 1 has it.
+
+| Id | Kind |
+| --- | --- |
+| S13-P2 | validation (rows S1 and S3; the row "the scheme acts" is solution verification) |
+| S2-P3 (clause P3) | validation (the S2 rows; the rows conv and monotone are solution verification) |
+| S13-P3 | validation (rows S1 and S3; the row "same grid" is solution verification) |
+| S2-P4 (clause P4) | validation (as S2-P3; the rows conv and monotone are solution verification) |
+| S13-P4 | validation (as S13-P3; the row "same grid" is solution verification) |

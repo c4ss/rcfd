@@ -2681,6 +2681,14 @@ Ladson's 80-grit zone already stored (the row "NACA 0012 force and Cp data" and 
 | Minimum drag with a fully turbulent (tripped) boundary layer, `Cd0 = 0.0017 + 0.91/(log10 Re)^2.58`, uncertainty +-0.0005 proposed | the same, Eq. (3), p. 1-4; drag summary point 2, p. 1-9 | at Re 6e6: 0.0082279; ADR 1125, check MC0 |
 | CFL3D SST on the 897 x 257 grid with the point-vortex far field, M 0.15, Re 6e6: (alpha, cl, cd) = (0, -7.6275807991e-6, 8.0937292380e-3), (10, 1.0778080613, 1.2362110998e-2), (15, 1.5067867358, 2.2186245406e-2); computed, not measured; CFL3D, FUN3D and NTS within 1 % in lift and 5 % in drag on the same grid | NASA Turbulence Modeling Resource, `NACA0012_validation/n0012clcd_cfl3d_sst.dat` (417 bytes, sha256 `373dc142018816628b7b53ad278327db731162988ba35a166cd9fdc131a7fd7a`) and `naca0012_val_sst.html` (sha256 `a3d77099532bafdc7faea8d7fddf1830ab6dffd0e0d2d587242385edaf12ac29`), both at commit 20a39f549dbff988a6accc421ac84dafc4487695 of TMBWG/turbmodels (CC0-1.0) | cd at 0 degrees; ADR 1125, check TM0 |
 
+## ADR 1160 (F-242): the Reference FMUs' bouncing ball, its published standalone output
+
+Read 2026-12-16 for ADR 1160, from files fetched that day; nothing here is from memory.
+
+| Quantity | Source | Value and use |
+| --- | --- | --- |
+| Height h and velocity v of the bouncing ball at 0, 0.01, ..., 3 s (301 rows), from the FMU's co-simulation (forward Euler at 1e-3 s, g -9.81 m/s^2, e 0.7, v_min 0.1 m/s, h(0) 1 m) | Modelica Association, Reference FMUs, tag v0.0.42 (commit `75d16f87da2fba3c552c99cd683128a9591c1fa3`), BSD 2-clause: `BouncingBall/BouncingBall_out.csv` (sha256 `7123af5e548a120e20a8167a7ece4df442474b7788a31bf57d2c0c177702a150`), with `BouncingBall/model.c`, `src/cosimulation.c` and `src/fmi3Functions.c` | copied unchanged to `crates/rcfd-api/tests/fmi_bouncing_ball_f242/`; ADR 1160, checks A1 to A3 (`crates/rcfd-api/tests/fmi_bouncing_ball_f242.rs`) |
+
 ## ADR 1166 (F-111): Kadoya, Matsunaga and Nagashima's air viscosity, against the Sutherland miss
 
 Read 2026-12-16 for ADR 1166 from NIST's public reprint `https://srd.nist.gov/jpcrdreprint/1.555744.pdf` (sha256
@@ -2691,6 +2699,14 @@ Read 2026-12-16 for ADR 1166 from NIST's public reprint `https://srd.nist.gov/jp
 | Viscosity of dry air, `eta = H [A1 Tr + A0.5 Tr^0.5 + sum_{i=-4..0} A_i Tr^i + sum_{i=1..4} B_i rho_r^i]`, `Tr = T/T*`, `rho_r = rho/rho*`; 85-2000 K, to 100 MPa, gaseous phase | K. Kadoya, N. Matsunaga, A. Nagashima, J. Phys. Chem. Ref. Data 14, 947 (1985), DOI 10.1063/1.555744: Eq. (3), (3a)-(3d), p. 956; Table 7, p. 953 | T* 132.5 K, rho* 314.3 kg/m^3, H 6.16090e-6 Pa s; A1 0.128517, A0.5 2.60661, A0 -1.00000, A-1 -0.709661, A-2 0.662534, A-3 -0.197846, A-4 0.00770147; B1 0.465601, B2 1.26469, B3 -0.511425, B4 0.274600; `rcfd_core::fluids::air_viscosity_kadoya` |
 | Viscosity of air calculated with Eq. (3), uPa s, 300-650 K by 50 K | the same, Table 8, p. 954 | 0.01 MPa: 18.56, 20.90, 23.09, 25.16, 27.13, 29.01, 30.82, 32.56; 0.10 MPa: 18.57, 20.90, 23.10, 25.17, 27.13, 29.02, 30.82, 32.57; ADR 1166, check T1 (`crates/rcfd-core/tests/f111_air_viscosity_kadoya.rs`) |
 | Molar mass of dry air | the same, Table 3, p. 950 | 28.9644 kg/kmol; the ideal-gas density of the checks |
+
+## ADR 1167 (F-041): the TMR SA flat-plate Cf on each grid of the nested family
+
+Read 2026-12-16 for ADR 1167, from a file fetched that day; nothing here is from memory.
+
+| Quantity | Source | Value and use |
+| --- | --- | --- |
+| SA (noft2) Cf at x = 0.970084071 of the zero-pressure-gradient flat plate, Re 5e6 per unit length, M 0.2, on the five nested TMR grids (208896, 52224, 13056, 3264, 816 cells); computed, not measured; both codes first-order upwind for the turbulence advection (`flatplate_sa.html`) | NASA Turbulence Modeling Resource, `FlatPlate/SA/cf_convergence.dat` (https://tmbwg.github.io/turbmodels/FlatPlate/SA/cf_convergence.dat, 653 bytes, sha256 `966a9f9c8036c3c6d8a1f2c4f1744b6a79f395f5986c8a2b37941803faf67695`, Last-Modified 2026-09-02) | CFL3D 2.70562153e-3, 2.70673749e-3, 2.71115173e-3, 2.72834697e-3, 2.79568508e-3; FUN3D 2.70540473e-3, 2.70448475e-3, 2.70215403e-3, 2.69497594e-3, 2.66737774e-3 (finest first). The CFL3D 545 x 385 value equals the `cf_cfl3d.dat` value 2.70565e-3 of ADR 0014 at x = 0.97 to five digits, so that value is the finest grid's. ADR 1167, rows "same grid" (`crates/rcfd-turb/tests/flat_plate_sa_f041_mesh_study.rs`) |
 
 ## ADR 1181 (F-207): synthetic inflow targets and method constants
 
@@ -2711,6 +2727,43 @@ Read 2026-12-16 for ADR 1182, from files fetched that day. The three-dimensional
 | E(k, t) in cm3/s2 at tU0/M = 42, 98, 171, k in cm-1 ("-" none): k 0.15: -, -, 49.7; 0.20: 129, 106, 92.0; 0.25: 230, 196, 120; 0.30: 322, 195, 125; 0.40: 435, 202, 98.0; 0.50: 457, 168, 81.5; 0.70: 380, 127, 60.2; 1.00: 270, 79.2, 39.4; 1.50: 168, 47.8, 24.1; 2.00: 120, 34.6, 16.5; 2.50: 89.0, 28.6, 12.5; 3.00: 70.3, 23.1, 9.12; 4.00: 47.0, 14.3, 5.62; 6.00: 24.7, 5.95, 1.69; 8.00: 12.6, 2.23, 0.520; 10.00: 7.42, 0.900, 0.161; 12.50: 3.96, 0.363, 0.0520; 15.00: 2.33, 0.162, 0.0141; 17.50: 1.34, 0.0660, -; 20.00: 0.80, 0.0330, - | "Table 3 from Comte-Bellot and Corrsin (J.F.M. 1971)", AGARD database file `https://torroja.dmt.upm.es/turbdata/agard/chapter3/HOM00/Hom00.dat` (1272 bytes, sha256 `88a4a2aeb83ad17f6834c884ff1bb054f4801826554074c152d27007119c4ba7`); three-dimensional spectrum by AGARD AR-345 figure 2, p. 13 | the 42 data set the initial field; 98 and 171 are compared (ADR 1182, C1, C2, N1) |
 | Grid mesh M = 50.8 mm, U0 = 10.0 m/s near the grid, grid Reynolds number U0 M / nu = 34 000; R_lambda 71.6, 65.3, 60.7 at the three stations; spectral uncertainty "a few percent at the lower and intermediate frequencies" | J. Jimenez (ed.), AGARD Advisory Report 345 (1998), data sheet HOM00, pp. 59 to 60; `https://torroja.dmt.upm.es/turbdata/agard/docs/AGARD-AR-345.pdf` (sha256 `2bd5f0f6d71f22d41b3b95868207c70eb4ea7f642b850fd5ebe6aa2524a59d93`) | time scale M/U0 = 5.08e-3 s; nu = 0.149412 cm2/s |
 | `u'^2 = (2/3) int E dk`, `eps = 2 nu int k^2 E dk`; uncertainty of the turbulent kinetic energy 3 %; statistical uncertainty of large-scale energy densities "of the order of 10 %"; second-order quantities of experiments and simulations "may be off by 10 % or more" | AR-345 section 3.1.3, pp. 10 to 11; chapter 1, p. 3 | limits of ADR 1182 C1 (20 %) and C2 (13 %) |
+
+## ADR 1183 (F-207): inflow-outflow channel LES, inflow and log-law check
+
+Read 2026-12-16 for ADR 1183, from files fetched that day; nothing here is taken unread.
+
+| Quantity | Source | Value and use |
+| --- | --- | --- |
+| Channel DNS Re_tau = 178.12, U+ at y+ = 30.019, 49.118, 98.037, 147.67: 13.870, 15.264, 17.094, 18.103 (above the log law kappa 0.41, B 5.2 by 2.76, 3.85, 4.34, 4.14 percent) | `chan180.means` of Moser, Kim and Mansour at torroja.dmt.upm.es/turbdata/agard/chapter5/PCH10/chan180/profiles/ (7 014 bytes), four of its 65 rows | the log-law evaluator's check E1 and control E2 (`crates/rcfd-turb/tests/f207_channel_les.rs`) |
+| Inflow-outflow channel with synthetic inlet fluctuations: domain 8 pi x 2 delta x 0.5 pi, baseline L_t = 0.11, T = 0.22 (the case T/12, a = 0.936), u_in,rms = 1.5, fluctuations zero at the wall; mean profiles agree with DNS at x = delta, 10 delta, 24 delta; u_tau within 1 percent at about x = 5 delta; log law for y+ >= 30 | L. Davidson, Adv. Appl. Fluid Mech. 1(1) (2007) 1-35: p. 7 step 2, p. 9 Eq. (7), pp. 10 to 11 section 6.1 and Table 3, p. 14 Figs. 6 and 9 | the case, inflow, developing length 10 delta and band of ADR 1183 (H1) |
+
+## ADR 1184 (F-207): the WALE constant
+
+Read 2026-12-17 for ADR 1184, from the open copy fetched that day; nothing here is from memory.
+
+| Quantity | Source | Value and use |
+| --- | --- | --- |
+| WALE constant Cw: Cw^2 = Cs^2 alpha with alpha = <sqrt(2) (S_ij S_ij)^(3/2)> / <S_ij S_ij OP1/OP2> (equal mean subgrid dissipation to Smagorinsky); alpha from six fields of isotropic turbulence 10.81, 10.52, 10.84, 10.55, 10.70, 11.27; "0.55 <= Cw <= 0.60 is appropriate for Cs = 0.18"; best fit to Comte-Bellot and Corrsin on 32^3 "Cw about 0.5" (about 0.45 on 48^3), "the constant Cw is set to 0.5"; Cs = 0.1 named as the Smagorinsky value needed in channel flow with van Driest damping | F. Nicoud and F. Ducros, Flow Turbul. Combust. 62 (1999) 183-200, doi 10.1023/A:1009995426001, open copy hal-00910373 (hal.science/hal-00910373/document): section 2, Eq. (13) and the equation after it, Table 1; section 3.1; section 1 (the paragraph on the van Driest function) | the default `CW_DEFAULT = 0.325` of `crates/rcfd-turb/src/les.rs` is not stated in the paper; it equals Cs sqrt(alpha) with Cs = 0.1 and alpha 10.56 (between fields b and d of Table 1): a reconstruction recorded in ADR 1184, not a value of the paper |
+
+## ADR 1191 (F-127): gas-fraction profiles of an airlift bubble column (Mandalahalli, Wagner, Portela and Mudde)
+
+Read 2026-12-16 for ADR 1191, from files fetched that day by the 4TU API; nothing here is from memory. Source: M. M.
+Mandalahalli, E. C. Wagner, L. M. Portela, R. F. Mudde, "Experimental data: electrolyte effects on hydrodynamics in an
+airlift bubble column", 4TU.ResearchData, version 1, DOI 10.4121/15087255.v1, licence CC0 (its paper: AIChE Journal,
+DOI 10.1002/aic.16696, not read). Files: the ReadMe PDF (sha256 `c3aa4b0f8d08af4d7e2051c49921d8eb40fe75dd8fe759b6954a224e029c9c0c`),
+`Gas fraction profiles.xlsx` (sha256 `a1607b9a740828d51f0d93e48e3a7acce79e32b183a035c71549f68ab1c9c996`),
+`bubble size distribution-data.xlsx` (sha256 `a2468b83f7c6e00b5db4026602c0d5391f4f8e0990844e3f9e44bfbcc6feae38`).
+
+| Quantity | Source | Value and use |
+| --- | --- | --- |
+| Column W x D x H 300 x 100 x 1000 mm; riser 100 x 100 x 400 mm, its bottom 200 mm above the column bottom; liquid height 750 mm | ReadMe p. 1, p. 2 and Figure 1a | the planar model of ADR 1191 |
+| Two spargers 25 x 75 x 25 mm at the riser bottom, 25 mm wide, 10 mm apart, 20 mm from the riser walls | ReadMe p. 2, Figure 3 (p. 3) | the source cells of ADR 1191 |
+| Superficial gas velocity = gas flow rate / riser cross-section; 0.8, 1.6, 3.2, 4.8 cm/s | ReadMe p. 2 | 1.6 cm/s: Q = 1.6e-4 m^3/s |
+| Measurement heights: position 1 50 mm above the riser bottom, position 2 90 mm above position 1, position 3 at the riser top (the sheet "Mid-riser (0.25Hr)" would put position 2 at 100 mm) | ReadMe Figure 2a (p. 3), read at 300 dpi | 250, 340, 600 mm above the column bottom |
+| Local gas fraction: X-ray, averaged along the depth and over windows of 15 mm x 4 mm and 15 s at 20 Hz; lateral profiles M-shaped above the spargers | ReadMe p. 4 | the comparison and check V1 of ADR 1191 |
+| Lateral gas fraction, water, 1.6 cm/s, 24 points at x/W_R = k/23: riser bottom 0.00654 0.0071 0.0086 0.00986 0.01378 0.02198 0.04188 0.07392 0.09258 0.08481 0.05888 0.03957 0.03512 0.052304 0.079794 0.094225 0.069523 0.034736 0.016515 0.010684 0.0083815 0.0076198 0.0068217 0.0071251; mid-riser and top-riser in the test file | `Gas fraction profiles.xlsx`, sheets "Riser bottom", "Mid-riser (0.25Hr)", "Top-riser", column "Water" under 1.6 cm/s (0.8 cm/s for the negative control) | ADR 1191, checks V2a to V2c, NC1, NC2 (`crates/rcfd-fv/tests/mixture_bubble_column_f127.rs`) |
+| Band 0.007144: the largest difference of the riser-bottom profile from its mirror image (k = 6) | computed from the row above | the limit of V2a to V2c |
+| Mean bubble diameter 2.1038 mm (water, 1.6 cm/s, riser above the sparger plate) | `bubble size distribution-data.xlsx`, sheet "riser_above sparger plate", row "Average bubble size (mm)" | the drift-flux closure's diameter |
 
 ## F-054, F-129 Published flame references: Sandia flame D, NIST-JANAF, adiabatic flame temperature (ADR 1201)
 

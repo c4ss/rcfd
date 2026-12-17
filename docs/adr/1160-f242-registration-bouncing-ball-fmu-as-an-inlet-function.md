@@ -249,3 +249,13 @@ decision rule above: the binary route and question 2).
 > Follow-up (new, deps F-242): Load a self-built FMI 3.0 co-simulation FMU binary behind an opt-in cargo feature. Acceptance: Every limit not stated here is registered in the ADR before the run. By the maintainer's answer to ADR 1160 question 1, the Reference FMUs' BouncingBall built from its public sources in the gate's own job is loaded and stepped through the FMI 3.0 C interface; its outputs at 0.01 s over 3 s equal BouncingBall_out.csv to 1e-12 and equal rcfd_api::fmi's transcription bit for bit; the default build links nothing new and cargo-deny passes.
 
 The same entries are `docs/roadmap/proposals/1160-F-242.json`.
+
+## Amendment 2 (lead, 2026-12-17): the kinds of rows A1 and G in the form the process report reads
+
+It changes no check, limit, case or rule. Amendment 1 asked for two lines in the exceptions file; since ADR 1145 an
+amendment gives a row's kind in a table "| Id | Kind |" instead, and the lead uses that here.
+
+| Id | Kind |
+| --- | --- |
+| A1 | code verification (as Amendment 1 states it; the bars of a code span split the row) |
+| G | code verification (not a check of its own: the rule of the registered gate run over A1 to A5) |

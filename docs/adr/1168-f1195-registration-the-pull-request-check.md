@@ -292,3 +292,8 @@ since corrected, PR-A to PR-D not run.
    re-run of the job by hand. Recommended: (a), in the next registration.
 5. The plan's summary names no reason for a selection of everything. Options: (a) pass `--explain`'s first reason
    through; (b) leave it. Recommended: (a), small.
+
+## Amendment (lead, 2026-12-17): the brief file
+
+It changes no check, limit, case or rule. The item was issued by a message without a committed brief; the lead wrote
+`docs/adr/briefs/f1195-pr-required-check.md` afterwards to record what was asked.
