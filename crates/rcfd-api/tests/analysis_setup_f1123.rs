@@ -106,7 +106,10 @@ fn setup_text(root: &Path, name: &str) -> String {
 fn run() -> &'static Run {
     static RUN: OnceLock<Run> = OnceLock::new();
     RUN.get_or_init(|| {
-        let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("f1123").join("proj");
+        // ADR 1234: a folder per process; the gate starts one process per test, several at once
+        let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
+            .join("f1123")
+            .join(format!("proj_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let roles = here().join("../rcfd-io/tests/data/region_roles");
         let meshes = dir.join("meshes");

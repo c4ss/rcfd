@@ -123,6 +123,14 @@ impl Fixture {
     }
 }
 
+/// ADR 1234: no solver of this project lives when none of its liveness files (`.rcfd/alive/<run>`, ADR 0229 D3) is
+/// held; a recorded pid that is then alive by name belongs to another program (Windows hands pids out again). Where
+/// the platform has no such files the name check stands alone, as before.
+fn a_solver_may_live(dir: &Path) -> bool {
+    std::fs::read_dir(dir.join(".rcfd/alive"))
+        .map_or(true, |d| d.flatten().any(|e| sys::held(&e.path()) != Some(false)))
+}
+
 impl Drop for Fixture {
     fn drop(&mut self) {
         let _ = std::fs::write(self.dir.join(".rcfd/shutdown"), b"");
@@ -135,7 +143,7 @@ impl Drop for Fixture {
             let _ = c.wait();
         }
         for p in self.launched_pids() {
-            if sys::pid_alive(p, "rcfd") {
+            if a_solver_may_live(&self.dir) && sys::pid_alive(p, "rcfd") {
                 sys::kill(p);
             }
         }
