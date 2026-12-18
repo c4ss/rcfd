@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The test binaries a range of commits affects (ADR 1133, F-1186).
+"""The test binaries a range of commits affects (ADR 1133, F-1186; narrowed by ADR 1236, F-1219).
 
     python scripts/select_tests.py --base REV [--head REV] [--explain] [--root DIR] [--metadata FILE]
 
@@ -11,9 +11,16 @@ should be at --head (default HEAD). A fault of the selector (git cannot answer, 
 exception) prints `ALL`, with the fault on standard error, and exits 0: a fault selects everything.
 
 The rules, for each file of `git diff --name-only --no-renames BASE HEAD` (ADR 1133 D4):
+ 0. a workflow file whose change only moves the pinned version of actions (`uses: owner/repo@REF # comment` lines
+    that differ after the `@` only; ADR 1236 D4) is placed without a Rust binary;
  1. a file of the select-everything list (Cargo.lock, a Cargo.toml, the toolchain files, .cargo/, .github/, the gate's and
     the selector's scripts): ALL;
- 2. a file under a crate: every test binary (lib, bin, test) of that crate and of the crates that depend on it;
+ 2. a file under a crate: every test binary (lib, bin, test) of that crate and of the crates that depend on it. Not for
+    a file that is no `.rs` file, lies outside the crate's src/ in a crate without a build.rs, and has an own reader
+    (ADR 1236 D1 to D3): a source of its own crate that names it from a crate's folder (`tests/data/x.json` beside
+    CARGO_MANIFEST_DIR, an include relative to the source, a folder at least two levels below the crate's, the part of a
+    format string before its first `{`). Such readers of every crate are selected for it, a src/ source with its
+    crate's dependents;
  3. every file: the binaries whose sources read it, by ADR 1072's scan of string literals (push_main.LITERAL, CHAIN_SEP),
     extended to any file, to every `.rs` source of a crate, and to the names of a list (`["bench", "cases"]`: each
     literal of a chain joined by commas is also a folder name). A root test file gives its binary; a file under
@@ -31,6 +38,7 @@ Python 3.9 standard library only.
 import argparse
 import json
 import os
+import posixpath
 import re
 import subprocess
 import sys
@@ -49,6 +57,9 @@ PLACED_UNDER = ("scripts/", "apps/studio-web/")
 # the folders whose sources are read
 SCAN = ("crates", "scripts", "apps/studio-web/tests")
 MOD = re.compile(r"\bmod\s+(\w+)\s*;")
+INCLUDE = re.compile(r'\binclude(?:_str|_bytes)?!\s*\(\s*"((?:[^"\\\n]|\\.)*)"\s*\)')
+# a pinned action: what stands before the `@` is group 1 (ADR 1236 D4)
+PIN = re.compile(r"""(\s*(?:-\s+)?uses:\s*["']?[\w.-]+/[\w./-]+)@[\w./-]+["']?(?:\s+#.*)?\s*""")
 
 
 def everything(f):
@@ -98,11 +109,30 @@ def tails(paths):
     return out
 
 
+def cleaned(paths):
+    """(whole, cut) of chain paths, as a crate's own sources write them (ADR 1236 D2): leading components that are
+    empty, `.` or hold a `{` are dropped; a path is cut before its first component that holds `{` or `*` and is then in
+    `cut` (it names a folder), else in `whole`."""
+    whole, cut = set(), set()
+    for p in paths:
+        parts = p.split("/")
+        while parts and (parts[0] in ("", ".") or "{" in parts[0]):
+            parts.pop(0)
+        k = next((i for i, x in enumerate(parts) if "{" in x or "*" in x), None)
+        parts = [x for x in (parts if k is None else parts[:k]) if x]
+        if parts:
+            (whole if k is None else cut).add("/".join(parts))
+    return whole, cut
+
+
 def digest(text):
     """What the rules need of one source: its chain paths joined by newlines, the folder endings of its paths, those of
-    its list names, and the modules it declares."""
+    its list names, the modules it declares, its cleaned paths (without the arguments of its includes, which are
+    relative to the source) and the arguments of its includes."""
     paths, names = chains(text)
-    return "\n".join(paths), tails(paths), tails(names), set(MOD.findall(text))
+    includes = [a.replace("\\\\", "/") for a in INCLUDE.findall(text)]
+    whole, cut = cleaned(paths)
+    return "\n".join(paths), tails(paths), tails(names), set(MOD.findall(text)), (whole - cleaned(includes)[0], cut), includes
 
 
 def how_read(d, page, names=True):
@@ -117,6 +147,66 @@ def how_read(d, page, names=True):
         if f in path_tails or (names and f in name_tails):
             return "folder"
     return None
+
+
+def rel(t, b):
+    """The path from the folder `b` to `t`, both from the repository's root, with `..` where `t` is not under `b`."""
+    tp, bp, k = t.split("/"), [x for x in b.split("/") if x], 0
+    while k < len(tp) and k < len(bp) and tp[k] == bp[k]:
+        k += 1
+    return "/".join([".."] * (len(bp) - k) + tp[k:])
+
+
+def crate_read(d, path, sdir, f, cdir):
+    """How the source `path` (digest `d`, in the crate folder `sdir`) reads the file `f` of the crate folder `cdir` by
+    a path written from a crate's folder (ADR 1236 D2): ("direct", 0), ("include", 0), ("folder", n) with the folder n
+    levels below `cdir`, the deepest one, or None. The bases are `sdir` and every folder above it."""
+    if any(posixpath.normpath(posixpath.join(posixpath.dirname(path), a)) == f for a in d[5]):
+        return "include", 0
+    whole, cut = d[4]
+    sp = sdir.split("/")
+    bases = ["/".join(sp[:k]) for k in range(len(sp), -1, -1)]
+    if any(rel(f, b) in whole for b in bases):
+        return "direct", 0
+    fp, depth = f.split("/"), cdir.count("/") + 1
+    for n in range(len(fp) - 1, depth, -1):
+        t = "/".join(fp[:n])
+        for b in bases:
+            r = rel(t, b)
+            if r in whole or r in cut:
+                return "folder", n - depth
+    return None
+
+
+def pins_only(diff):
+    """True when the text of `git diff -U0` of one file removes and adds only `uses:` lines, as many of each, that pair
+    by rank and differ after the `@` only (ADR 1236 D4). A new or deleted file is not such a change."""
+    old, new, body = [], [], False
+    for ln in diff.splitlines():
+        if ln.startswith("@@"):
+            body = True
+        elif not body:
+            if ln.startswith(("new file mode", "deleted file mode")):
+                return False
+        elif ln.startswith("-"):
+            old.append(PIN.fullmatch(ln[1:]))
+        elif ln.startswith("+"):
+            new.append(PIN.fullmatch(ln[1:]))
+    return bool(old) and len(old) == len(new) and all(a and b and a.group(1) == b.group(1) for a, b in zip(old, new))
+
+
+def pin_only(root, base, head, files):
+    """The workflow files of `files` whose change in base..head only moves pins. A fault gives none: the file stays on
+    the select-everything list."""
+    out = set()
+    for f in files:
+        if f.startswith(".github/workflows/") and f.endswith((".yml", ".yaml")):
+            try:
+                if pins_only(git(root, "diff", "-U0", "--no-renames", base, head, "--", f).decode("utf-8", "replace")):
+                    out.add(f)
+            except (RuntimeError, OSError, TypeError, ValueError):
+                pass
+    return out
 
 
 def wanted(path):
@@ -240,11 +330,13 @@ def model_from_index(idx):
 # ---------------------------------------------------------------- the selection (ADR 1133 D4)
 
 
-def select(files, model, srcs, unread=()):
+def select(files, model, srcs, unread=(), pins=()):
     """(selection, notes): the selection is ALL or {(crate, binary): reason}; `notes` are lines for --explain (for ALL its
     one reason). `srcs` is {path: digest}; `unread` names path prefixes for which rule 6 gives no binary (empty in every
-    registered use; the replay reports with it)."""
+    registered use; the replay reports with it); `pins` are the files of pin_only (rule 0)."""
     crates = model["crates"]
+    pinned = [f"no Rust binary: {f} only moves the pin of an action" for f in files if f in pins]
+    files = [f for f in files if f not in pins]
     for f in files:
         if everything(f):
             return ALL, [f"select-everything list: {f}"]
@@ -253,7 +345,7 @@ def select(files, model, srcs, unread=()):
         per.setdefault(t["crate"], []).append(t)
         if t["kind"] == "test" and t.get("root"):
             roots[t["root"]] = t
-    sel, notes = {}, []
+    sel, notes = {}, pinned
 
     def add(ts, reason):
         for t in ts:
@@ -261,8 +353,45 @@ def select(files, model, srcs, unread=()):
 
     def with_dependents(cs):
         return [t for c in list(cs) + pm.dependents(crates, cs) for t in per.get(c, [])]
+
+    def hits_of(path, c, wide):
+        """The binaries the reading source `path` of crate `c` selects (ADR 1133 D3); with `wide` a src/ source gives its
+        crate and the dependents, else the crate's lib and bin."""
+        rest = path[len(crates[c]["dir"].rstrip("/")) + 1:]
+        if rest.startswith("tests/"):
+            rest = rest[len("tests/"):]
+            if "/" not in rest:
+                return [roots[path]] if path in roots else []
+            folder, tdir = rest.split("/")[0], crates[c]["dir"].rstrip("/") + "/tests/"
+            return [t for r, t in sorted(roots.items()) if r.startswith(tdir) and "/" not in r[len(tdir):]
+                    and r in srcs and folder in srcs[r][3]]
+        if rest.startswith("src/"):
+            return with_dependents([c]) if wide else [t for t in per.get(c, []) if t["kind"] in ("lib", "bin")]
+        return []
+    src_crate = {}
+
+    def crate_of_source(path):
+        if path not in src_crate:
+            src_crate[path] = (pm.touched_crates([path], crates) or [None])[0]
+        return src_crate[path]
+    # ADR 1236 D1 to D3: a file under a crate that is no Rust source, by the sources that name it from a crate's folder
+    crate_of = {f: (pm.touched_crates([f], crates) or [None])[0] for f in files}
+    narrowed, named = set(), []
+    for f in files:
+        c = crate_of[f]
+        cdir = crates[c]["dir"].rstrip("/") if c else ""
+        if not c or f.endswith(".rs") or f.startswith(cdir + "/src/") or cdir + "/build.rs" in srcs:
+            continue
+        for path in sorted(srcs):
+            sc = crate_of_source(path) if path.endswith(".rs") else None
+            how = crate_read(srcs[path], path, crates[sc]["dir"].rstrip("/"), f, cdir) if sc else None
+            hits = hits_of(path, sc, True) if how else []
+            if hits:
+                named.append((hits, f"{path} reads {f} ({how[0]}, from a crate's folder)"))
+                if sc == c and how[1] != 1:  # an own reader: not one that lists the crate's whole tests/ folder
+                    narrowed.add(f)
     # rule 2: the crate and its dependents
-    owner = {f: (pm.touched_crates([f], crates) or [None])[0] for f in files}
+    owner = {f: None if f in narrowed else c for f, c in crate_of.items()}
     for f in files:
         c = owner[f]
         if c:
@@ -287,19 +416,7 @@ def select(files, model, srcs, unread=()):
             c = src_owner[path]
             if not c:
                 continue
-            rest = path[len(crates[c]["dir"].rstrip("/")) + 1:]
-            if rest.startswith("tests/"):
-                rest = rest[len("tests/"):]
-                if "/" not in rest:
-                    hits = [roots[path]] if path in roots else []
-                else:
-                    folder, tdir = rest.split("/")[0], crates[c]["dir"].rstrip("/") + "/tests/"
-                    hits = [t for r, t in sorted(roots.items()) if r.startswith(tdir) and "/" not in r[len(tdir):]
-                            and r in srcs and folder in srcs[r][3]]
-            elif rest.startswith("src/"):
-                hits = with_dependents([c]) if how == "direct" else [t for t in per.get(c, []) if t["kind"] in ("lib", "bin")]
-            else:
-                hits = []
+            hits = hits_of(path, c, how == "direct")
             if hits:
                 found = True
                 add(hits, why)
@@ -307,10 +424,12 @@ def select(files, model, srcs, unread=()):
         if f.startswith("docs/"):
             add([t for t in per.get("rcfd-cli", []) if t["binary"] == "docs_site"], f"docs_site reads docs/ ({f})")
         # rule 6: a file nothing places and no source reads
-        if not (found or owner[f] or f.startswith("docs/") or f.startswith(PLACED_UNDER)):
+        if not (found or crate_of[f] or f.startswith("docs/") or f.startswith(PLACED_UNDER)):
             if any(f == u or f.startswith(u) for u in unread):
                 continue
             return ALL, [f"read by no test found: {f}"]
+    for hits, why in named:
+        add(hits, why)
     return sel, notes
 
 
@@ -342,7 +461,8 @@ def plan_group(root, info, idx, groups, skip, units_of):
     have = {u["cmd"] for g in groups for u in g} | set(skip)
     every = units_of(set(idx["crates"]))
     try:
-        sel = select(info["files"], model_from_index(idx), sources(root, info["sha"]))[0]
+        sel = select(info["files"], model_from_index(idx), sources(root, info["sha"]),
+                     pins=pin_only(root, info.get("first"), info["sha"], info["files"]))[0]
     except Exception as e:  # noqa: BLE001  (any fault selects everything)
         print(f"select_tests: fault, everything is selected: {e!r}", file=sys.stderr)
         sel = ALL
@@ -363,7 +483,7 @@ def run(root, base, head, metadata=None):
     else:
         meta = json.loads(subprocess.run(["cargo", "metadata", "--no-deps", "--format-version", "1"], cwd=root,
                                          stdout=subprocess.PIPE, check=True).stdout)
-    return select(files, model_from_metadata(meta), tree_sources(root, sha))
+    return select(files, model_from_metadata(meta), tree_sources(root, sha), pins=pin_only(root, base, head, files))
 
 
 def main(argv=None):

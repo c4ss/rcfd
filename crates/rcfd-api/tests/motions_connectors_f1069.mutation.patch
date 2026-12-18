@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test motions_connectors_f1069 e2_constant_torque_tree_equals_library_sector
+diff --git a/crates/rcfd-api/src/motions.rs b/crates/rcfd-api/src/motions.rs
+index 87c8f9715..43ec9e300 100644
+--- a/crates/rcfd-api/src/motions.rs
++++ b/crates/rcfd-api/src/motions.rs
+@@ -726,7 +726,7 @@ pub(crate) fn drive(
+                     format!("a solved motion on a sector pair needs a pitch of a whole fraction of a turn (2 pi / N); the pitch is {pitch} rad, 2 pi / {n}"),
+                 )]);
+             }
+-            n.round() as usize
++            1
+         }
+     };
+     let system = system(case, true)?.ok_or_else(|| vec![at(p("kind"), "no solved motion")])?;

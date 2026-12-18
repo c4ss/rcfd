@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-api --release --target-dir target/mutation --test remeshing_fast_piston_f1233 -- a_fast_piston_keeps_the_mean_ratio_through_the_tree
+diff --git a/crates/rcfd-mesh/src/remesh.rs b/crates/rcfd-mesh/src/remesh.rs
+index db517b88c..f57348ed3 100644
+--- a/crates/rcfd-mesh/src/remesh.rs
++++ b/crates/rcfd-mesh/src/remesh.rs
+@@ -1457,7 +1457,7 @@ impl Work {
+                     if let Some(e) = self.evaluate(&c) {
+                         // an improvement collapse makes no edge longer than l_max (amendment 2; ADR 1243 D1 counts the
+                         // edges it makes, not those its cavity already held)
+-                        let made = if self.s.collapse_made_edges {
++                        let made = if false {
+                             self.made_longest(&c)
+                         } else {
+                             e.hi_new

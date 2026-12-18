@@ -545,6 +545,10 @@ pub struct VofSettings {
     /// Make every symmetry and slip-wall face fixed-flux in the pressure equation whatever its normal (ADR 1194, F-127,
     /// `pressure::pressure_bc_with`); `false` (the default) keeps the axis-aligned classification of `pressure_bc`.
     pub oblique_symmetry_flux: bool,
+    /// Per-component pressure coupling `rAU_k = V/a_kk` (ADR 1196, F-127): the pressure equation's face coefficient
+    /// `sum_k n_k^2 interp(V/a_kk)`, `HbyA_k = H_k/a_kk` and the cell correction with `rAU_k`; it subsumes
+    /// `component_diagonal`. `false` (the default) keeps the component-averaged diagonal.
+    pub per_component_rau: bool,
 }
 
 impl VofSettings {
@@ -590,6 +594,7 @@ impl VofSettings {
             height_function: true,
             height_function_csf_fallback: true,
             oblique_symmetry_flux: false,
+            per_component_rau: false,
         }
     }
 }
@@ -1823,11 +1828,40 @@ impl VofSolver {
                 *x /= n_active;
             }
             let r_au: Vec<f64> = (0..n).map(|c| vol[c] / a_p[c]).collect();
-            let gamma_p = face_interpolate(&g, &r_au);
+            let mut gamma_p = face_interpolate(&g, &r_au);
             // transient Rhie-Chow coefficient interpolate(rho rAU) / dt <= 1 (rho and rAU are interpolated together: their
             // separate interpolations are unbounded at a density jump and made the hydrostatic state unstable)
             let rho_r_au: Vec<f64> = (0..n).map(|c| rho[c] * r_au[c]).collect();
-            let ddt_coeff = face_interpolate(&g, &rho_r_au);
+            let mut ddt_coeff = face_interpolate(&g, &rho_r_au);
+            // ADR 1196: rAU_k = V/a_kk; face coefficients sum_k n_k^2 interp(.) over the active components
+            let r_au_k: Option<Vec<Vec<f64>>> = s.per_component_rau.then(|| {
+                mats.iter()
+                    .map(|m| {
+                        m.as_ref()
+                            .map_or(Vec::new(), |m| (0..n).map(|c| vol[c] / m.a.diag[c]).collect())
+                    })
+                    .collect()
+            });
+            if let Some(rk) = &r_au_k {
+                let parts: Vec<(usize, Vec<f64>, Vec<f64>)> = (0..3)
+                    .filter(|&k| !rk[k].is_empty())
+                    .map(|k| {
+                        let rho_rk: Vec<f64> = (0..n).map(|c| rho[c] * rk[k][c]).collect();
+                        (k, face_interpolate(&g, &rk[k]), face_interpolate(&g, &rho_rk))
+                    })
+                    .collect();
+                for f in (0..nf).filter(|&f| !g.empty[f]) {
+                    let s2 = vec3::dot(sf[f], sf[f]);
+                    let (mut gp, mut dd) = (0.0, 0.0);
+                    for (k, gk, dk) in &parts {
+                        let w = sf[f][*k] * sf[f][*k] / s2;
+                        gp += w * gk[f];
+                        dd += w * dk[f];
+                    }
+                    gamma_p[f] = gp;
+                    ddt_coeff[f] = dd;
+                }
+            }
 
             for corr in 0..s.n_correctors {
                 let mut hby_a = vec![[0.0; 3]; n];
@@ -1836,7 +1870,9 @@ impl VofSolver {
                         let cells: Vec<f64> = self.u.values.iter().map(|v| v[k]).collect();
                         let h = m.a.h_operator(&cells, &m.b);
                         for c in 0..n {
-                            hby_a[c][k] = if s.component_diagonal {
+                            hby_a[c][k] = if r_au_k.is_some() {
+                                h[c] / m.a.diag[c]
+                            } else if s.component_diagonal {
                                 (h[c] + (a_p[c] - m.a.diag[c]) * cells[c]) / a_p[c]
                             } else {
                                 h[c] / a_p[c]
@@ -1893,7 +1929,8 @@ impl VofSolver {
                 for c in 0..n {
                     for k in 0..3 {
                         if g.active[k] {
-                            self.u.values[c][k] = hby_a[c][k] + r_au[c] * rec[c][k];
+                            let r = r_au_k.as_ref().map_or(r_au[c], |rk| rk[k][c]);
+                            self.u.values[c][k] = hby_a[c][k] + r * rec[c][k];
                         }
                     }
                 }

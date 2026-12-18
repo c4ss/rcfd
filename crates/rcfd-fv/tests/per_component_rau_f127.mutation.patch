@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-fv --release --target-dir target/mutation --test per_component_rau_f127 w2_two_degree_wedge_meets_the_w_limit_with_per_component_rau
+diff --git a/crates/rcfd-fv/src/vof.rs b/crates/rcfd-fv/src/vof.rs
+index b09980278..d4182262c 100644
+--- a/crates/rcfd-fv/src/vof.rs
++++ b/crates/rcfd-fv/src/vof.rs
+@@ -1834,7 +1834,7 @@ impl VofSolver {
+             let rho_r_au: Vec<f64> = (0..n).map(|c| rho[c] * r_au[c]).collect();
+             let mut ddt_coeff = face_interpolate(&g, &rho_r_au);
+             // ADR 1196: rAU_k = V/a_kk; face coefficients sum_k n_k^2 interp(.) over the active components
+-            let r_au_k: Option<Vec<Vec<f64>>> = s.per_component_rau.then(|| {
++            let r_au_k: Option<Vec<Vec<f64>>> = false.then(|| {
+                 mats.iter()
+                     .map(|m| {
+                         m.as_ref()

@@ -1,0 +1,18 @@
+{
+  "form": 1,
+  "adr": "1243",
+  "item": "F-1233",
+  "base": "e758ce9a05b76c8ac78cd366c95801e9ba7d2ec6",
+  "status": "done",
+  "note": "ADR 1243, 2026-12-18, done: with [dynamic_mesh.remeshing] improvement_collapse = \"made_edges\" (RemeshSettings::collapse_made_edges; opt-in, the default unchanged bit for bit) an improvement collapse is refused for length only by the edges it makes, and ADR 1165's piston P-R with the stroke T = 4 through the case tree keeps the smallest mean ratio at 0.204 after every step and 0.212 after every event (limit 0.2; 0.140 with the default rule, where a 0.1 long edge of the piston's rim that the collapse does not make held one cell for 704 steps), the tree equal to the library run to 0 over 7599 steps, p V^gamma 2.35e-4, 306 events, mass 5.0e-15 and volume 4.7e-15 per step, and ADR 0215's T = 16 run prints the same record as before.",
+  "follow_ups": [
+    {
+      "key": "remesh-long-rim-edge",
+      "title": "Local remeshing splits a long edge of the piston's rim that a nearby band point protects",
+      "deps": [
+        "F-1233"
+      ],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. On ADR 1243's piston P-F (and on ADR 1165's P-R with the default rule) no edge on a box-edge line stays longer than l_max = 2 h0 for more than a number of steps fixed in the registration, and the smallest mean ratio after every step and every event is at least 0.25 (ADR 1243 measured 0.204, set by a cell on such an edge), with ADR 1243's other checks still met and every default bit-identical."
+    }
+  ]
+}
