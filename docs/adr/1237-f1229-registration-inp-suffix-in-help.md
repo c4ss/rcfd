@@ -147,3 +147,60 @@ word at the merge whatever the outcome (open questions 1 and 2); if either is re
    message, and the patch is made again for the same mutation; (b) refuse it: the message then cannot list `.inp`, and
    c3 is not met. Recommended (a): the test's subject (the message lists `.exo/.e`) is kept, and nothing is loosened.
    Not taken: rule 2 (existing tests are not edited) and the brief leave it to the maintainer's word.
+
+## Addendum 1: results (2026-12-18)
+
+The registered local run ran once, in the release profile with `CARGO_BUILD_JOBS=2` and its own target folder, on a
+`git archive` copy of the commit fe6eae25b (the help commit, then the tip). Its logs are in the scratch folder (`run.out`,
+`logs/`). No limit was changed, no test ignored, skipped or run again.
+
+| Id | Measured | Met |
+|---|---|---|
+| H1 | `rcfd --help` exit 0; the line `or a CalculiX deck (.inp)` in the block of `check-mesh` and `in may also be a CalculiX deck (.inp);` in the block of `convert`: 2 of 2; `rcfd help` and `rcfd -h` equal to `rcfd --help`: 3 of 3 | met |
+| M | `check-mesh x.vtk`, `convert x.vtk out.vtu`, `convert x.vtk out.dat`, `check-mesh gmsh_twin.inp`: exit 1, stderr exactly the message of D2, no output file; the deck exit 0 with only its note `keywords not read` on stderr; the twin `.msh` exit 0 with empty stderr: 6 of 6 | met |
+| E | the test-edit commit 38382133c: `exodus_help_f1138.rs` 1 1, `exodus_help_f1138.mutation.patch` 4 4 (the index line, the hunk header, the removed and the added line), no other file; `--test exodus_help_f1138` 2 passed, 0 failed; the patch passes `git apply --check` on fe6eae25b | met |
+| G1 | `git diff --numstat 38382133c fe6eae25b`: `2 0 crates/rcfd-cli/src/main.rs`; the added lines are the two lines of D1, in `USAGE`, without `--` | met |
+| G2 | `git diff --numstat 1f6b89bad fe6eae25b`: `main.rs` 3 1, `calculix_help_f1229.rs` 141 0, `calculix_help_f1229.mutation.patch` 14 0, the two files of D3, this ADR; the proposal file is added with this addendum; no golden, hash table, other existing test, `Cargo.toml`, `Cargo.lock`, `docs/roadmap.json`, ledger or `docs/adr/index.md` | met |
+| DE | `-p rcfd-cli --bins` 1 passed; `cli` 8, `formats` 2, `fluent` 2, `exodus_cli_f1127` 3, `calculix_cli_f1137` 3, `exodus_hdf5_cli_f1139` 2, `ui_cli_adr0730` 6 passed; 0 failed | met |
+| B1 | `baseline_hashes`: 3 passed, 1 ignored (an existing ignored record), 0 failed | met |
+| G | not finished when this addendum was written: the hosted gate is started on the final head after this commit; its run id is in the report to the lead | pending |
+
+Rule 7: `rustfmt --check` on every tracked `.rs` file of `rcfd-cli` exit 0 and `python scripts/fmt_check.py rcfd-cli`
+exit 0; `cargo clippy -p rcfd-cli --all-targets -- -D warnings` exit 0; `docs_site` 2 passed; `git apply --check` of the
+341 tracked `*.mutation.patch` files: 339 apply, the two stale ones are those the brief names
+(`canvas-f1150.spec`, `overset_fingerprints_adr0748`); `python scripts/process_report.py --check`: 1 failure, the
+generated `docs/adr/index.md` is not current (left to the lead, rule 7).
+
+Mutations, on the same copy, each against its one test, the copy restored after each:
+
+| Id | Caught by | Result |
+|---|---|---|
+| M1 | M | caught: 2 of 6, the four refusals without `.inp CalculiX deck` |
+| M2 | H1 | caught: 1 of 2 lines |
+| M3 | H1 | caught: 1 of 2 lines |
+| M4 | ADR 1146's `m1_unknown_format_message_names_exodus` | caught: 2 of 5 |
+
+Deviations: so that the help commit stays the last commit, alone, this addendum and the proposal file are committed
+before it, and the help commit is placed again on top with the same change; the source tree of the new tip is that of
+fe6eae25b with this addendum and the proposal file added, so the local run stands for it. Actual size: done; 0; 0; 2;
+about 45000.
+
+Decision by the registered rule: **done, subject to G**. Every clause holds in the registered local run with no
+amendment, the local default checks pass and 4 of 4 mutations are caught; the hosted gate has not finished. The help
+commit and the test-edit commit wait for the maintainer's word at the merge (open questions 1 and 2); if either is
+refused, F-1229 is not done.
+
+The additive help edit, for the lead (`git diff` of the help commit, `crates/rcfd-cli/src/main.rs`), adds exactly:
+
+```
+@@ -114 +115 @@ (after "                               or an Exodus II file (.exo/.e)")
++                               or a CalculiX deck (.inp)
+@@ -132 +134 @@ (after "                               in may also be an Exodus II file (.exo/.e);")
++                               in may also be a CalculiX deck (.inp);
+```
+
+### For the lead: roadmap entries
+
+> Status of F-1229: done.
+
+> ADR 1237, 2026-12-18, done subject to its hosted gate: the help of rcfd check-mesh and convert gains two lines naming the CalculiX deck (.inp), an additive edit in its own last commit that waits for the maintainer's approval at the merge, and the message for a mesh file whose format cannot be told lists ".inp CalculiX deck" beside .exo/.e; ADR 1146's expected message and mutation patch follow it in a commit of their own that also waits for the maintainer; H1 2 of 2 lines, M 6 of 6, the existing help and message tests and baseline_hashes pass, 4 of 4 mutations caught in a local registered run.
