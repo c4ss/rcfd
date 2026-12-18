@@ -371,3 +371,24 @@ used by ADR 1165 amendment 3). After it, a second gate run is needed.
 
 The decision of addendum 1 (done by the local checks) stands for the acceptance; the item is not ready to merge until
 the inventory row is in and a gate run is green.
+
+## Addendum 3: the inventory row (2026-12-18)
+
+On the lead's word, under the maintainer's standing answer of 2026-12-17 (a regeneration whose only change is added rows
+for new case keys, with the counts), the Studio inventory was regenerated, not edited by hand: `npm run capabilities` in
+`apps/studio-web` with `RCFD_BIN` pinned to the release `rcfd` built from 38e15925b (with `rcfd-runner` and `rcfd-mcp`
+of the same build beside it). It is its own commit, 726bef59d. Its diff, read with `git diff`:
+
+- `apps/studio-web/capabilities/inventory.json`: one row added,
+  `case:dynamic_mesh.remeshing.improvement_collapse` (string, enum `["cavity_edges", "made_edges"]`); `case_key` 984 to
+  985; `total` 1420 to 1421. No row removed, renamed or retyped.
+- `docs/studio-coverage.md` (written by the same command): the counts 984 to 985 and 1420 to 1421, and `dynamic_mesh`
+  50 to 51.
+
+The two tests that failed in run 50281839127, run again locally once on that commit (release):
+`mesh_interfaces_f1030::k2b_the_inventory_holds_the_five_keys` and
+`sliding_named_interface_f1031::k2b_the_inventory_holds_the_new_key` pass, each with "live 985 rows, committed 985 rows;
+live equals committed: met".
+
+A second gate run is dispatched on the head that holds this addendum; the lead reads it. No limit, check or decision of
+this ADR changed.
