@@ -5,7 +5,7 @@ index df0ad85b..dc81febc 100644
 +++ b/crates/rcfd-api/rules/feature_registry.json
 @@ -23,7 +23,7 @@
      {"id": "lo_register", "feature": "lorentz", "kind": "conflicts", "when": {"count": "sources", "op": "gt", "value": 0, "where": {"all": [{"path": "@.type", "op": "eq", "value": "lorentz"}, {"path": "@.zone", "op": "eq", "value": "register"}, {"not": {"path": "@.register", "op": "name_in", "value": "registers"}}]}}, "enforced_by": "sources.rs::check_zone"},
-     {"id": "mr_steady", "feature": "mrf", "kind": "requires", "when": {"path": "solver.algorithm", "op": "not_in", "value": ["piso", "pimple"]}, "enforced_by": "sources.rs::check"},
+     {"id": "mr_steady", "feature": "mrf", "kind": "requires", "when": {"any": [{"path": "solver.algorithm", "op": "not_in", "value": ["piso", "pimple"]}, {"count": "sources", "op": "eq", "value": 0, "where": {"all": [{"path": "@.type", "op": "eq", "value": "mrf"}, {"not": {"path": "@.transient_coupled", "op": "eq", "value": true}}]}}]}, "enforced_by": "sources.rs::check"},
      {"id": "rf_piso", "feature": "rotating_frame", "kind": "conflicts", "when": {"path": "solver.algorithm", "op": "eq", "value": "piso"}, "enforced_by": "sources.rs::check"},
 -    {"id": "lo_electric", "feature": "lorentz", "kind": "conflicts", "when": {"path": "electric.enabled", "op": "eq", "value": true}, "enforced_by": "sources.rs::check"},
 +    {"id": "lo_electric", "feature": "lorentz", "kind": "conflicts", "when": {"path": "electric.enabled", "op": "eq", "value": false}, "enforced_by": "sources.rs::check"},
