@@ -218,3 +218,101 @@ and E1 is then read beside E0.
   the crate rule for them, as the acceptance says ("when no reader is found, the crate rule as now"); (b) place a
   `*.mutation.patch` without a Rust binary, like a script. Not taken here: it changes the item's acceptance. E2
   reports the share (b) would give. Recommendation: (b), as a follow-up item, if E2 is clearly below E1.
+
+## Addendum 1: results (2026-12-18)
+
+Written after the runs; nothing above is changed. Written by Fable 5.2 (`claude-fable-5-2`). Commits: a4710991c (this
+registration, alone), b209023a4 (the code: `scripts/select_tests.py`, the one argument in
+`scripts/select_tests_replay.py`, the new `scripts/test_select_tests_f1219.py`), 0c5360c49 (the committed mutation M1),
+then this addendum with the proposal. Scratch records in S: `l1_b0.log`, `l1_head.log`, `replay.log`, `replay/`,
+`e0.json`, `e1.json`, `e2.json`, `census.log`, `mutate.log`, and of the reported extras `diag.log`, `replay_b0/`.
+
+**In short: the rule is built and safe by its checks, and it moves nothing that was measured.** Over ADR 1157's 40
+merges no share changes, and over the 1941 first-parent commits since 2026-11-12 one selection changes, a pin commit.
+The cause is below: the share of a merge is set by its changed `.rs` files and its mutation patches, not by data files.
+
+### Checks
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| T1 to T7 | each passes | 7 tests, OK, one run at b209023a4 | yes |
+| L1 | no test fails at the code commit that passes at B0 | B0: 518 tests, OK, 11 skipped. b209023a4: 525 tests (the 7 new), OK, 11 skipped. No existing test file edited | yes |
+| R1 | 14 of 14 tests selected | 14 of 14 (13 binaries): 075d8fc8f selects 1071 binaries, 33fbf2c9d 894, 9af50ef23 485, 65c78c476 `ALL`, as in ADR 1133 | yes |
+| R2 | V1 equal; R3 met; median at most 10.1 % | V1 equal (19 crates, 1446 targets). R3 met: leaf 89, root 1436 and the planted data file 16 of 1444 binaries (84 of 1370 in ADR 1133: its own reader and the sweeps, no longer the crate). Median 0.64 % over 1941 commits (margin 15.9); mean 22.04 %; 752 commits above 10.1 %; 86 `ALL` | yes |
+| E0 | reported; expected 37.1 % and 36.4 % | F-1186 median 37.06 %, mean 44.72 %; symbol graph 36.41 % and 41.04 %: ADR 1157's numbers | reported, equal |
+| E1 | reported; the fourteen selected by both | F-1186 median 37.06 %, mean 44.72 %; symbol graph 36.41 % and 41.04 %. Not one of the 40 merges differs from E0. 14 of 14 by F-1186's selector and 14 of 14 by the symbol graph | reported; yes for the fourteen. The estimate (30 % to 37.1 %, the symbol graph below 36.4 %) was wrong |
+| E2 | reported | without the patches: F-1186 37.06 % and 44.72 % (unchanged); symbol graph median 36.41 %, mean 28.26 % (ADR 1157's own rerun without patches, on the selector before this work: 30.85 %). Six merges are below that rerun: 738896bc2 36.4 % to 1.9 %, 5bea2d3ad 36.4 % to 3.8 %, e665562a8 36.4 % to 3.3 %, 208b46878 39.0 % to 36.2 %, 441e3377d 49.2 % to 48.4 %, 9af50ef23 3.3 % to 3.2 % | reported |
+| E3 | reported | 578 files: of the 291 data files 288 have an own reader and 3 keep the crate rule (`rcfd-api/tests/f894_reference.py`, which no test reads, and the two `sa_shells_linear_dynamics_bits_f630*.tsv` of `rcfd-fem`, read as `"{}/tests/{file}"`); the 285 patches and the 2 files under a `src/` keep it. A file with an own reader selects 15 to 537 of the 1444 binaries, median 31 | reported |
+| M1 to M5 | each caught by its registered test | M1 and M2 by `test_n2`, M3 by `test_n3`, M4 by `test_n4`, M5 by `test_p1`: 5 of 5. In a copy every run also fails `test_g1` (the copy is no repository); the unmutated copy fails that one only | yes |
+| L2 | every patch applies but the two named; the proposal checks | 342 tracked patches: 340 apply, the two the brief names do not. The proposal: in the report to the lead | yes for the patches |
+| P | 0 failures | in the report to the lead (run at this addendum's commit) | see the report |
+
+### Why nothing moves (diagnosis, reported; `S/diag.py`, `S/hist.py`, a replay with B0's scripts)
+
+- Each changed file of the 40 merges was selected alone. Of the 36 merges above 10.1 %, every one holds a file that
+  alone selects more than 10.1 % and is no data file: a `.rs` file under a crate (33 merges; a changed test root
+  `tests/x.rs` selects its crate and the dependents by rule 2, like a file of `src/`), or a page under `docs/` that a
+  `src/` file names
+  (3 merges with nothing else: `docs/mcp-tools.md`, `docs/solid-case-file.md`). In 28 merges a mutation patch
+  is among them too, which selects the same crate. One merge holds a data file above 10.1 % (847f26612,
+  `crates/rcfd-api/rules/rotor_rules.json`, included by `src/`, so its crate and dependents either way).
+- In main's history 52 first-parent commits since 2026-11-12 change a data file under a crate; in all 52 a `.rs` file of
+  the same crate changes too. The replay with B0's `scripts/` over the same 1941 commits differs in one commit:
+  1882df0c9 (the merge of pull request 52, a `dtolnay/rust-toolchain` pin in four workflows) selects nothing where it
+  selected `ALL`; mean 22.09 % to 22.04 %, `ALL` 87 to 86.
+- So ADR 1157's diagnosis holds for the patches and not for the data files: a data file arrives with the test that
+  reads it. The narrowed rule shows only with the symbol graph and without the patches (E2's six merges).
+- The pin rule on five Dependabot commits that are on other branches (b3af950f8, 25f056f51, 63d0a596e, 0dee9b2b2,
+  fee751b49): each `ALL` before, no line now.
+
+### Deviations and things to know
+
+- **Development run.** The new test file was run once in a scratch copy before the code commit (6 of 7 passed; `test_g1`
+  cannot pass outside the repository). The registered run is the one at b209023a4.
+- **Order.** L1 at the code commit, the replay and E0 ran at the same time, not one after the other; all only read.
+- **A detail of D2 added in the code:** the argument of an include is not also read as a path from the crate's folder
+  (`include_str!("golden/g.json")` in `tests/a.rs` is `tests/golden/g.json`, not `golden/g.json`). It removes a false
+  own reader; `test_n3` holds it.
+- **Reasons.** D2's readers are added after rule 3's, so `--explain` shows rule 3's reason where both name a binary.
+  The line `src_owner, ordered = {}, sorted(srcs)` was kept where it stood, so that the committed patch
+  `test_select_tests.mutation.patch` still applies.
+- The replay's head is b209023a4 (1941 commits; ADR 1133's ran to 1807); its metadata is `cargo metadata --no-deps`
+  of this checkout. No cargo build was started.
+- Reported extras that the registration does not name: the diagnosis above, the replay with B0's scripts, the five
+  Dependabot commits.
+
+Not run: a hosted gate, `rustfmt`, `clippy`, `--lib`, `baseline_hashes` (no Rust source or test changed, as
+registered); `docs_site` for this ADR (left to the lead's push checks). No golden, hash table, existing test, existing
+patch, ledger or `docs/roadmap.json` changed.
+
+Actual size: done; 0; 0; 1; 270000 (heavy runs: none; two replays of about ten minutes and two runs of the script
+tests of about five).
+
+Decision by the registered rule: **done**, subject to P and the proposal check at this addendum's commit: T1 to T7 pass,
+L1 shows no new failure, R1 is 14 of 14, R2 is met, E0 to E3 are run once and reported with the fourteen selected by
+both, M1 to M5 are caught, with no amendment. The acceptance asks for the share to be reported, not lowered; it is not
+lowered.
+
+### Open questions for the maintainer
+
+- **Q1 stands, with its number.** With the patches left out the symbol graph's mean falls from 41.0 % to 28.3 % and
+  F-1186's own selection does not move (E2). (a) Keep the crate rule for a `*.mutation.patch`; (b) place it without a
+  Rust binary. Recommendation: (b), as the first follow-up below; alone it helps only a selector that also narrows
+  `.rs` files.
+- **Q2. A changed test file (scope).** The larger part of every share is rule 2 for a `.rs` file under `tests/`: a
+  test root is compiled into its own binary only. (a) Leave it; (b) a changed root file selects its own binary and a
+  file under `tests/<folder>/` the roots that declare it, the second follow-up below. Recommendation: (b): in 9 of the
+  36 merges above 10.1 % no `src/` file is among the files that select more than 10.1 %; test files and their
+  patches set the share (in one of the 9 a docs page too).
+
+### For the lead: roadmap entries
+
+> Status: done.
+
+> Note: ADR 1236, 2026-12-18, done: scripts/select_tests.py gives a file under a crate that is no .rs file, lies outside src/ and has a reader in its own crate (a path from the crate's folder, an include, a format string's folder) the binaries of such readers and not the crate, and places a workflow change that only moves action pins without a Rust binary (pull-request check mode none); 288 of 291 data files have an own reader, the fourteen replay tests are selected, but the measured shares do not move: 37.1 % and 36.4 % (symbol graph) over ADR 1157's 40 merges as before, and 1 of 1941 commits changes (a pin commit), because every data file arrives with a changed .rs file or patch of its crate.
+
+> Follow-up: A committed mutation patch selects no Rust test binary. Deps: F-1219. Acceptance: Every limit not stated here is registered in the ADR before the run. scripts/select_tests.py places a changed *.mutation.patch under a crate without a Rust binary, beside the binaries of the sources its scan finds reading it (its check is push_main.verify_patch and the pull-request check's job mutations, selected by pr_check.select_patches); a replay over every first-parent commit since 2026-11-12 still selects ADR 1133's fourteen tests with no miss; over ADR 1157's 40 merges the median and mean share are reported beside ADR 1236's 37.1 % and 44.7 % and, for the symbol graph, 36.4 % and 41.0 %.
+
+> Follow-up: A changed integration-test file selects the binaries it is compiled into, not its crate. Deps: F-1219. Acceptance: Every limit not stated here is registered in the ADR before the run. scripts/select_tests.py gives a changed .rs file directly under a crate's tests/ its own test binary and a .rs file under tests/<folder>/ the binaries of the roots that declare that module, beside the readers its scan finds, in place of the crate rule; a file under src/, benches/ or examples/ and a root named by a manifest's [[test]] path keep the crate rule; a replay over every first-parent commit since 2026-11-12 still selects ADR 1133's fourteen tests with no miss; over ADR 1157's 40 merges the median and mean share are reported beside ADR 1236's 37.1 % and 44.7 %.
+
+The same entries are `docs/roadmap/proposals/1236-F-1219.json`.
