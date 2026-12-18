@@ -294,3 +294,92 @@ DOFs (F-1070). The sub-iterated coupling (F-1067). The history file and any moni
 warnings MO101 to MO104). A motion that turns backwards on a sector pair through an expression or a solved rotation is
 left to the join, which refuses the step. A turning wall beside a solved rotor (ADR 1233 addendum 3). A motion that no
 technique names is checked at load and then does nothing: its DOFs are not advanced.
+
+## Addendum 1: results (2026-12-18)
+
+Every run is in the release profile with `CARGO_BUILD_JOBS=4` and a target folder of this job. The registered run of
+`crates/rcfd-api/tests/motions_connectors_f1069.rs` was made once, at commit 7fc1d3021 (the code of 79321800a), and
+every check held in it (25 tests, 8.3 s with four threads). No limit, check or set-up was changed after the
+registration, and no existing test file was edited.
+
+| Check | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| E1 free rotor, annulus; sector (fields; points; angle) | `<= 1e-12` | 0; 0 m; 0 rad on both, 40 steps to 0.198372; 0.198373 rad | met |
+| E2 constant torque, annulus; sector | `<= 1e-12` | 0; 0; 0 on both, to 0.027314; 0.027118 rad | met |
+| E3 table against speed, annulus; sector | `<= 1e-12` | 0; 0; 0 on both, to 0.049669; 0.049339 rad | met |
+| E4 table against time, speed limit, brake (sector, 200 steps) | `<= 1e-12` | 0; 0; 0, to 0.081781 rad | met |
+| E4e the events of E4's library run | each at least once | `SpeedHeld`, `BrakeEngaged`, `BrakeStick` | met |
+| E5 two motions, shaft, PI and expression controllers (sector, 100 steps) | `<= 1e-12` | 0; 0; 0, to 0.125596 rad | met |
+| E6 the named pair against E2's annulus library run | `<= 1e-12` | 0; 0; 0, to 0.027314 rad | met |
+| Ec a torque `1e-9` larger | fields `> 1e-12` | `8.643e-1` (points `4.1e-11` m, angle `2.7e-11` rad) | met |
+| P1 annulus, P2 sector, P3 named pair: bits | equal | 31416; 5396; 31416 values, 0 differ | met |
+| P0c one ulp of speed | the bits differ | 15355 values differ | met |
+| A1 angle expression, annulus; sector | `<= 1e-12` rad | 0; 0 over 60 steps to 0.343666 rad | met |
+| R1 a missing region (another zone; absent) | refused, `motions.rotor.region`, its line | refused at lines 50 and 49 (the header) | met |
+| R2 an unknown connector end (four faults) | refused, `connectors.drive.a` / `.b`, its line | refused at lines 57, 57, 58, 57 | met |
+| R3 `angular_velocity` and `motion` | refused, `mesh.sliding.motion`, its line | refused at line 16 | met |
+| R4 an axis of zero length; no axis | refused, `motions.rotor.axis`, its line | refused at lines 52 and 49 (the header) | met |
+| R5 a region under two motions | refused, `motions.second.region`, naming both | refused at line 61: "the region 'rotor' is moved by two motions, 'rotor' and 'second'" | met |
+| R6 the 18 other refusals | each refused with its path and line | 18 of 18 | met |
+| Rc the texts without their faults | no diagnostic | 8 texts, 0 diagnostics each | met |
+| F1 `force_patches = ["inner"]` against the library's `with_load_patches`; `["outer"]` | `<= 1e-12`; refused at `motions.rotor.force_patches` | 0; 0; 0 over 20 steps; refused | met |
+| F1c without `force_patches` | fields `> 1e-12` | `1.723e0` (angle `2.566e-3` rad) | met |
+| K1 the keys are optional | as stated | both tables `x-rcfd-optional`, absent from `Case::new()`; no `mesh.sliding` | met |
+| K2 the inventory gains only the new keys | base rows unchanged; the added rows are the design's | 1420 rows of base 3a9c594b3 all present and unchanged, 0 removed, 39 added (24 `case:connectors.*`, 14 `case:motions.*`, `case:mesh.sliding.motion`); only `counts` changes beside them | met |
+| H `case_hashes_w48u`, `w48v_case_hashes`, B1 of `sliding_named_interface_f1031`, unedited | pass | 1 passed; 0 passed and 1 ignored (as at the base); 8 passed, 2 ignored | met |
+| B `motion_mesh_bits_f1065`, unedited | equal hashes | 9 passed | met |
+| BH `baseline_hashes` | unchanged, passing | 3 passed, 1 ignored; the file is not touched | met |
+| X the existing files, unedited | pass | `solved_rotation_f1066` 13, `motion_mesh_f1065` 4 (1 ignored), `sliding_case_f303` 7 (4 ignored), `sliding_sector_case_f711` 5, `sliding_named_interface_f1031` 8 (2 ignored), `sliding_sector_named_interface_f1092` 7 (1 ignored), `sliding_coincidence_f710` 1, `sliding_sector_coincidence_f730` 2 (3 ignored), `sliding_planar_case_f729` 7, `sliding_pressure_keys_f1199` 7 (1 ignored), `sliding_swirl_report_f1203` 5 (2 ignored), `mesh_interfaces_f1030` 10 (1 ignored), `set_inertia_f1068` 5, `case_schema_page` 2, `schema_defaults_f834` 1, `rules_w19c` 8 (1 ignored); `--lib` of rcfd-api 161 (5 ignored) and of rcfd-fv 117 (6 ignored); 0 failed | met |
+
+K2 in two halves: the test `k2_the_inventory_holds_the_new_keys` holds that the committed inventory has the 39 rows
+with their types and no other row of the two tables; the comparison with the base's inventory needs the base commit
+and was made by a script on the worktree (`git show 3a9c594b3:apps/studio-web/capabilities/inventory.json` against the
+regenerated file, row by row). `sliding_named_interface_f1031` K2b (the live schema's rows equal the committed
+inventory's) passes unedited.
+
+Mutations, each on the worktree with the file restored, the whole new test file run: MU1 fails the sector's E1, E2,
+E3, E4 and E5; MU2 fails R1; MU3 fails E5 (and R2, whose `b` is then not looked up); MU4 fails P1, P2 and P3; MU5
+fails E1 on both pairs; MU6 fails R3; MU7 fails F1. Seven of seven are caught by the expected checks. MU1 is
+`crates/rcfd-api/tests/motions_connectors_f1069.mutation.patch`; `git apply --check` passes for it and for every
+tracked mutation patch but the two known stale ones (`canvas-f1150.spec`, `overset_fingerprints_adr0748`).
+
+Other checks: `rustfmt --check` on the 780 tracked `.rs` files of rcfd-api and rcfd-fv, clean. `cargo clippy -p rcfd-fv
+-p rcfd-api --release --all-targets -- -D warnings`, clean. `docs_site` (rcfd-cli) 2 passed. Studio: `npm run
+test:unit` with `RCFD_BIN` on this build, 570 passed, 34 skipped (the capability tests among the passed). `python
+scripts/process_report.py --check`: one failure, "generated file is not current: docs/adr/index.md", which is the
+lead's file (rule 9).
+
+Not run: the packaged part of `npm test` in `apps/studio-web` (`package:dir` and the Electron end-to-end project); it
+wants the four engine binaries in the worktree's own `target/release`, and this job builds into its scratch folder. No
+Studio source changes; the inventory and its report are the only Studio files touched.
+
+Edits of goldens, each in its own commit: 226fdb464 regenerates `apps/studio-web/capabilities/inventory.json` (`npm run
+capabilities`, `RCFD_BIN` on this build: 39 rows added, `counts.case_key` 984 to 1023, `counts.total` 1420 to 1459)
+and the generated `docs/studio-coverage.md` (the same counts and the two new sections in the list). Additive, so
+allowed by the maintainer's standing answer of 2026-12-17; listed here for the maintainer.
+
+Additions outside the new module: `SlidingJoin::with_load_patches` in `rcfd_fv::motion_mesh` (the walls `load` sums;
+without it the rotor walls, as before), `dynmesh::compile_t` made `pub(crate)`, and in `sim/sliding.rs` the key, the
+check and a boxed motion source in place of the `Prescribed` value (a constant-speed `Prescribed` when `motion` is
+empty, so the calls and the numbers of an existing case are the same: B, BH and X).
+
+Behaviour of existing cases: none changes.
+
+Size (actual): done; 0; 0; 0; 900000
+
+Decision by the registered rule: **done**. Every row is met and every negative control fails its check as it must.
+The hosted gate is addendum 2.
+
+### Open questions for the maintainer
+
+None. The choices of the design were taken on the maintainer's standing instruction of 2026-11-11 and are in the
+registration. For the maintainer's eye only: commit 226fdb464 (the additive inventory edit above).
+
+### For the lead: roadmap entries
+
+> status: done
+
+> ADR 1241, 2026-12-18, done: the optional tables [motions.<name>] (fixed, prescribed or solved rotations) and [connectors.<name>] (spring, damper, constant, table, limit, brake, controller) and [mesh.sliding] motion = <name> are in the case tree (rcfd_api::motions), on the two annulus generators and on a named pair; tree runs of a free rotor, a constant torque, a table torque, a table against time with a speed limit and a brake, and two motions with a shaft and controllers equal the library runs of ADR 1233 bit for bit (limit 1e-12), a prescribed motion gives the bits of angular_velocity on the annulus, the sector and a named pair, an angle expression is turned exactly, and a missing region, an unknown connector end, angular_velocity with motion, an axis of zero length and a region under two motions are refused at load with the key and the line; the Studio inventory gains 39 case_key rows and loses or changes none, and cases without the keys keep their bits and hashes.
+
+No follow-up. The same entries are in `docs/roadmap/proposals/1241-F-1069.json`, which passes
+`python scripts/roadmap_proposals.py check docs/roadmap/proposals/1241-F-1069.json`.
