@@ -457,6 +457,12 @@ displacement_expression_x = "-0.3 [m] * (1 - cos(pi * t / 16 [s]))"
   into its 0.6 stroke. The run takes 55497 steps (193 s); events are frequent, and many find nothing to change.
 - **Limits.** Walls must be axis-aligned planes; one uniform target size; no face-flux map, so not for the PISO/PIMPLE
   path; not wired into the case tree (ADR 0215 Q1, Q3, Q4).
+- **A poor cell held by a long edge (F-1233, ADR 1243).** An improvement collapse is refused when it would leave an edge
+  longer than `l_max`. By default every edge of the cells it leaves counts (ADR 0215 amendment 2), also one that was
+  there before; on a faster piston (ADR 1165, `T = 4`) a cell beside a 0.1 long edge of the piston's rim was held that
+  way down to a mean ratio of 0.140. With `RemeshSettings::collapse_made_edges`, or in a case
+  `[dynamic_mesh.remeshing] improvement_collapse = "made_edges"`, only the edges the collapse makes count. The default is
+  unchanged.
 
 ## Where to go next
 

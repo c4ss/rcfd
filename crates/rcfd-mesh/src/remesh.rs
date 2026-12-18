@@ -70,6 +70,9 @@ pub struct RemeshSettings {
     pub max_passes: usize,
     /// Largest ring of an edge removal.
     pub max_ring: usize,
+    /// An improvement collapse is refused for length only by the edges it makes (ADR 1243 D1); `false` is ADR 0215
+    /// amendment 2, every edge of its new cells.
+    pub collapse_made_edges: bool,
 }
 
 impl RemeshSettings {
@@ -84,6 +87,7 @@ impl RemeshSettings {
             q_split: 0.25,
             max_passes: 10,
             max_ring: 7,
+            collapse_made_edges: false,
         }
     }
 }
@@ -1269,6 +1273,19 @@ impl Work {
         e.lo_new >= e.lo_old.min(self.s.l_min) && e.hi_new <= e.hi_old.max(cap)
     }
 
+    /// Longest edge of the new cells that no cell holds now: the edges a collapse makes (ADR 1243 D1); 0 when it makes none.
+    fn made_longest(&self, c: &Cand) -> f64 {
+        let mut hi = 0.0f64;
+        for t in &c.new {
+            for (i, j) in EDGES {
+                if self.ring(t[i], t[j]).is_empty() {
+                    hi = hi.max(self.len(t[i], t[j]));
+                }
+            }
+        }
+        hi
+    }
+
     /// Apply a candidate with its conservative remap (ADR 0215 M5, M6).
     fn apply(&mut self, c: Cand) -> Result<()> {
         let old_p: Vec<[Vec3; 4]> = c.old.iter().map(|&t| self.old_points(t)).collect();
@@ -1438,8 +1455,14 @@ impl Work {
                 let mut best: Option<(f64, Cand)> = None;
                 for c in self.improvement_candidates(t) {
                     if let Some(e) = self.evaluate(&c) {
-                        // an improvement collapse makes no edge longer than l_max (amendment 2)
-                        let long = c.kind == Kind::Collapse && e.hi_new > l_max;
+                        // an improvement collapse makes no edge longer than l_max (amendment 2; ADR 1243 D1 counts the
+                        // edges it makes, not those its cavity already held)
+                        let made = if self.s.collapse_made_edges {
+                            self.made_longest(&c)
+                        } else {
+                            e.hi_new
+                        };
+                        let long = c.kind == Kind::Collapse && made > l_max;
                         if self.sizes_ok(&e, l_max) && !long && e.min_new > e.min_old + 1e-6 && beats(&best, e.min_new)
                         {
                             best = Some((e.min_new, c));
@@ -1961,5 +1984,69 @@ mod tests_f327 {
         let f = t_check / t_event;
         println!("C4: {events} events, events {t_event:.3} s, check {t_check:.3} s, fraction {f:.4} (limit 0.25)");
         assert!(f <= 0.25, "C4 fraction {f}");
+    }
+}
+
+#[cfg(test)]
+mod tests_f1233 {
+    //! U4 of ADR 1243 (F-1233): the edges an improvement collapse makes.
+    use super::*;
+    use crate::surface::box_surface;
+    use crate::tetmesh::{tetrahedralize, TetOptions};
+
+    fn edges_of(cells: impl Iterator<Item = [usize; 4]>) -> BTreeSet<(usize, usize)> {
+        let mut s = BTreeSet::new();
+        for c in cells {
+            for (i, j) in EDGES {
+                s.insert((c[i].min(c[j]), c[i].max(c[j])));
+            }
+        }
+        s
+    }
+
+    /// U4: on M_s the longest made edge of every valid collapse equals the longest edge of "edges after" less "edges
+    /// before" over all cells, and is at most the longest edge of the new cells.
+    #[test]
+    fn u4_made_edges_of_a_collapse_are_the_edges_new_to_the_mesh() {
+        let opt = TetOptions {
+            size: Some(0.035),
+            quality_sweeps: 3,
+            ..TetOptions::default()
+        };
+        let tm = tetrahedralize(&box_surface([0.0; 3], [0.3, 0.1, 0.1], [6, 2, 2]), &opt).unwrap();
+        let hi = [0.3, 0.1, 0.1];
+        let r = TetRemesher::from_tet_mesh(&tm, box_planes([0.0; 3], hi), RemeshSettings::for_size(0.035)).unwrap();
+        let w = Work::new(&r);
+        let before = edges_of(w.tets.iter().copied());
+        let (mut valid, mut shorter, mut makes) = (0, 0, 0);
+        for b in 0..w.pts.len() {
+            for a in w.neighbours(b) {
+                let Some(c) = w.cand_collapse(b, a) else { continue };
+                let Some(e) = w.evaluate(&c) else { continue };
+                valid += 1;
+                let old: BTreeSet<usize> = c.old.iter().copied().collect();
+                let kept = (0..w.tets.len()).filter(|t| !old.contains(t)).map(|t| w.tets[t]);
+                let after = edges_of(kept.chain(c.new.iter().copied()));
+                let brute = after.difference(&before).map(|&(x, y)| w.len(x, y)).fold(0.0, f64::max);
+                let made = w.made_longest(&c);
+                assert_eq!(
+                    made.to_bits(),
+                    brute.to_bits(),
+                    "U4: collapse {b} -> {a}: {made} against {brute}"
+                );
+                assert!(
+                    made <= e.hi_new,
+                    "U4: collapse {b} -> {a}: made {made} above {}",
+                    e.hi_new
+                );
+                shorter += usize::from(made < e.hi_new);
+                makes += usize::from(made > 0.0);
+            }
+        }
+        println!("U4: {valid} valid collapses, {shorter} with a made edge shorter than the cavity's longest, {makes} that make an edge");
+        assert!(
+            valid >= 50 && shorter >= 1 && makes >= 1,
+            "U4 set-up: {valid} {shorter} {makes}"
+        );
     }
 }
