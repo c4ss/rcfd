@@ -9,7 +9,9 @@
 //! `[dynamic_mesh.six_dof.coupling]` selects the strong body-flow coupling of `rcfd_fv::fsi::strong_step`. F-358 (ADR 0269):
 //! its key `wall_pressure` selects the wall pressure of the body force (`rcfd_fv::sixdof::patch_force_moment_wall_gradient`
 //! with the fixed-flux gradient vector of the last step, which the driver keeps). ADR 0346: that key and the one of
-//! `[dynamic_mesh.force_reports]` (F-440, ADR 0342) default to `prescribed_gradient`.
+//! `[dynamic_mesh.force_reports]` (F-440, ADR 0342) default to `prescribed_gradient`. F-305 (ADR 1165):
+//! `deformation = "remeshing"` with the optional table `[dynamic_mesh.remeshing]` runs the local remeshing of F-247
+//! (ADR 0215) on the tetrahedral mesh of the `box_3d` box in a transient compressible run.
 
 use crate::case::{Case, Diagnostic};
 use crate::sim::{get_b, get_f, get_i, get_s, get_v};
@@ -17,21 +19,22 @@ use rcfd_core::expr::{Compiled, Expr};
 use rcfd_core::settings::Schema;
 use rcfd_core::units::Dimension;
 use rcfd_core::vec3::{self, Vec3};
-use rcfd_fv::ale::{move_mesh, set_follow_conditions, set_rest_conditions};
+use rcfd_fv::ale::{move_mesh, set_follow_conditions};
 use rcfd_fv::compressible::{CompressibleSolver, Cons};
 use rcfd_fv::fsi::{
     relaxation_from_added_mass, strong_step_with, BodyCoupling, Relaxation, StrongCoupling, WallPressure,
 };
+use rcfd_fv::motion_mesh::{step_explicit, BodyMotion, MotionSource, MovingMesh, Prescribed, RigidMap, TimeFn};
 use rcfd_fv::pimple::{PimpleSolver, StepInfo};
-use rcfd_fv::sixdof::{
-    patch_force_moment, patch_force_moment_wall_gradient, quat_from_axis_angle, Body, BodySpec, BodyState, Integrator,
-    Rotation,
-};
-use rcfd_fv::smoothing::{smooth_displacement, PatchClass, SmoothingMethod};
+use rcfd_fv::sixdof::{quat_from_axis_angle, Body, BodySpec, BodyState, Integrator, Rotation};
+use rcfd_fv::smoothing::{PatchClass, SmoothingMethod};
 use rcfd_fv::FvGeometry;
 use rcfd_linalg::SolveControl;
 use rcfd_mesh::layering::{remap, remap_face_flux, ExtrudedStack, LayerChange, LayerStack, Section};
-use rcfd_mesh::motion::{mat_vec, moved_mesh, patch_points, rotation_matrix};
+use rcfd_mesh::motion::{moved_mesh, patch_points};
+use rcfd_mesh::remesh::{self, box_planes, RemeshSettings, TetRemesher};
+use rcfd_mesh::surface::box_surface;
+use rcfd_mesh::tetmesh::{tetrahedralize, TetOptions};
 use rcfd_mesh::Mesh;
 use serde_json::Value;
 use std::sync::Arc;
@@ -45,6 +48,45 @@ pub const LAYER_ADDITION_RATIO: f64 = 1.6;
 pub const SECTION: &str = "mesh.box_3d.section";
 /// Path of the step choice of a moving compressible run (ADR 0257 D4).
 pub const TIME_STEP: &str = "dynamic_mesh.compressible.time_step";
+
+/// Path of the optional table of local remeshing (F-305, ADR 1165 D1).
+pub const REMESHING: &str = "dynamic_mesh.remeshing";
+
+/// True when the case writes the table `[dynamic_mesh.remeshing]`.
+pub(crate) fn remeshing_written(case: &Case) -> bool {
+    case.tree.to_json().pointer("/dynamic_mesh/remeshing").is_some()
+}
+
+/// The remesher of a `box_3d` case that writes `[dynamic_mesh.remeshing]` (ADR 1165 D1): ADR 0215 M0's recipe, the
+/// Delaunay mesh of the box surface of `nx x ny x nz` squares with size `h0` and 3 quality sweeps, bounded by the six
+/// planes of the box; `None` without the table.
+pub(crate) fn remesher(case: &Case) -> Result<Option<TetRemesher>, Vec<Diagnostic>> {
+    if !remeshing_written(case) {
+        return Ok(None);
+    }
+    let h0 = get_f(case, &format!("{REMESHING}.h0"));
+    if !(h0.is_finite() && h0 > 0.0) {
+        return Err(vec![d(
+            &format!("{REMESHING}.h0"),
+            format!("h0 must be positive, got {h0}"),
+        )]);
+    }
+    let n = |k: &str| get_i(case, k).max(1) as usize;
+    let hi = [get_f(case, "mesh.lx"), get_f(case, "mesh.ly"), get_f(case, "mesh.lz")];
+    let opt = TetOptions {
+        size: Some(h0),
+        quality_sweeps: 3,
+        ..TetOptions::default()
+    };
+    let tm = tetrahedralize(
+        &box_surface([0.0; 3], hi, [n("mesh.nx"), n("mesh.ny"), n("mesh.nz")]),
+        &opt,
+    )
+    .map_err(|e| vec![d(REMESHING, format!("the tetrahedral mesh of the box_3d box: {e}"))])?;
+    TetRemesher::from_tet_mesh(&tm, box_planes([0.0; 3], hi), RemeshSettings::for_size(h0))
+        .map(Some)
+        .map_err(|e| vec![d(REMESHING, e.to_string())])
+}
 
 /// The extruded layer stack of a `box_3d` case whose `mesh.box_3d.section` is `rectangles` or `triangles` (ADR 0257 D2);
 /// `None` for `box`, the uniform box of ADR 0191.
@@ -303,8 +345,8 @@ pub fn schema() -> Schema {
         .field("motion", Schema::enumeration("prescribed", &["prescribed", "six_dof"]).doc("Where the motion of the moving patches comes from"))
         .field(
             "deformation",
-            Schema::enumeration("rigid", &["rigid", "smoothing", "layering"])
-                .doc("rigid: every point follows the motion; smoothing: the moving patches follow it and the interior points are smoothed (fixed_patches stay put, all other patches slide in their plane); layering: the piston xmax of a box_3d mesh moves by displacement_expression_x, only the layer next to it deforms, and a layer is removed below 0.4 or added above 1.6 times lx / nx (ADR 0090 D3; transient compressible runs only, F-259, ADR 0191)"),
+            Schema::enumeration("rigid", &["rigid", "smoothing", "layering", "remeshing"])
+                .doc("rigid: every point follows the motion; smoothing: the moving patches follow it and the interior points are smoothed (fixed_patches stay put, all other patches slide in their plane); layering: the piston xmax of a box_3d mesh moves by displacement_expression_x, only the layer next to it deforms, and a layer is removed below 0.4 or added above 1.6 times lx / nx (ADR 0090 D3; transient compressible runs only, F-259, ADR 0191); remeshing: the piston xmax of the tetrahedral box_3d mesh of [dynamic_mesh.remeshing] moves by displacement_expression_x with a band of 2 h0 behind it, and local operators repair the cells after every step with a conservative remap (F-247, ADR 0215; transient compressible runs only, F-305, ADR 1165)"),
         )
         .field("moving_patches", lst("Patches that carry the motion (required, except for a rigid prescribed motion)"))
         .field("follow_patches", lst("Patches whose velocity condition is the mesh velocity (empty = the moving patches); must have the default velocity condition"))
@@ -336,6 +378,19 @@ pub fn schema() -> Schema {
         )
         // F-440, ADR 0342 D1: an optional table, absent from every case that does not write it
         .field("force_reports", force_reports_schema())
+        // F-305, ADR 1165 D1: an optional table, absent from every case that does not write it
+        .field(
+            "remeshing",
+            Schema::object()
+                .optional()
+                .doc("Local remeshing of deformation = \"remeshing\" (F-305, ADR 1165): the mesh of mesh.generator = \"box_3d\" becomes the tetrahedral mesh of its box, remeshed during the run (ADR 0215)")
+                .field(
+                    "generator",
+                    Schema::enumeration("tetrahedral", &["tetrahedral"])
+                        .doc("tetrahedral: the Delaunay mesh of the box [0, lx] x [0, ly] x [0, lz] whose surface is cut into nx x ny x nz squares, with size h0 and 3 quality sweeps (ADR 0215 M0); patches xmin, xmax, ymin, ymax, zmin, zmax, all walls"),
+                )
+                .field("h0", Schema::float(0.0).doc("Target edge length [m] (> 0): edges are kept within [0.5 h0, 2 h0], the band behind the piston is 2 h0 wide (ADR 0215 S1)")),
+        )
 }
 
 /// True when the section is enabled.
@@ -388,6 +443,8 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     let mut out = crate::sim::adapt_check(case);
     // F-303, ADR 0637 D5: the static checks of [mesh.sliding] (empty without the table)
     out.extend(crate::sim::sliding_check(case));
+    // F-312, ADR 1163 D5: the static checks of [mesh.overset] (empty without the table)
+    out.extend(crate::sim::overset_check(case));
     // ADR 0257 D5 N2: the cross-section belongs to the generator box_3d (checked with or without a moving mesh)
     let section = get_s(case, SECTION);
     if !section.is_empty()
@@ -398,6 +455,20 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
             SECTION,
             format!("section = \"{section}\" belongs to mesh.generator = \"box_3d\"; remove the table [mesh.box_3d] or use that generator"),
         ));
+    }
+    // ADR 1165 D4 E2 to E4: the table belongs to a moving mesh with deformation = "remeshing"
+    let remeshing = get_s(case, "dynamic_mesh.deformation") == "remeshing";
+    if remeshing_written(case) {
+        if !(enabled(case) && remeshing) {
+            out.push(d(
+                REMESHING,
+                "the table [dynamic_mesh.remeshing] belongs to dynamic_mesh.enabled = true with deformation = \"remeshing\"",
+            ));
+        }
+        let h0 = get_f(case, &format!("{REMESHING}.h0"));
+        if !(h0.is_finite() && h0 > 0.0) {
+            out.push(d(&format!("{REMESHING}.h0"), format!("h0 must be positive, got {h0}")));
+        }
     }
     if !enabled(case) {
         return out;
@@ -566,7 +637,76 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     if layering {
         check_layering(case, compressible, &mut out);
     }
+    if remeshing {
+        check_remeshing(case, compressible, &mut out);
+    }
     out
+}
+
+/// ADR 1165 D4 E1 and E5 to E11: `deformation = "remeshing"`.
+fn check_remeshing(case: &Case, compressible: bool, out: &mut Vec<Diagnostic>) {
+    if !remeshing_written(case) {
+        out.push(d(
+            REMESHING,
+            "remeshing needs the table [dynamic_mesh.remeshing] with h0, the target edge length of its tetrahedral mesh",
+        ));
+    }
+    if !compressible {
+        out.push(d(
+            "dynamic_mesh.deformation",
+            "remeshing is available with solver.algorithm = \"compressible\" (ADR 1165; the PISO/PIMPLE path has no face-flux map through an event, ADR 0215 Q3)",
+        ));
+    }
+    if get_s(case, "mesh.source") == "file" {
+        out.push(d(
+            "mesh.source",
+            "remeshing needs the generated mesh mesh.generator = \"box_3d\"",
+        ));
+    } else if get_s(case, "mesh.generator") != "box_3d" {
+        out.push(d(
+            "mesh.generator",
+            "remeshing needs mesh.generator = \"box_3d\": the tetrahedral mesh of its box, whose side xmax is the piston (ADR 1165)",
+        ));
+    }
+    let section = get_s(case, SECTION);
+    if !section.is_empty() && section != "box" {
+        out.push(d(
+            SECTION,
+            "remeshing builds its own tetrahedral mesh of the box: remove the table [mesh.box_3d]",
+        ));
+    }
+    let moving = strings(case, "dynamic_mesh.moving_patches");
+    if !moving.is_empty() && moving != ["xmax"] {
+        out.push(d(
+            "dynamic_mesh.moving_patches",
+            "remeshing moves one piston, the patch xmax: moving_patches = [\"xmax\"]",
+        ));
+    }
+    for k in [
+        "displacement_expression_y",
+        "displacement_expression_z",
+        "rotation_angle_expression",
+    ] {
+        let key = format!("dynamic_mesh.{k}");
+        if !get_s(case, &key).trim().is_empty() {
+            out.push(d(
+                &key,
+                "remeshing moves the piston along x only (displacement_expression_x)",
+            ));
+        }
+    }
+    if !strings(case, "dynamic_mesh.fixed_patches").is_empty() {
+        out.push(d(
+            "dynamic_mesh.fixed_patches",
+            "fixed_patches belongs to deformation = \"smoothing\"; under remeshing the piston moves its band and the other sides stay",
+        ));
+    }
+    if crate::mesh_transform::rotation(case).is_some() {
+        out.push(d(
+            crate::mesh_transform::ANGLE,
+            "remeshing keeps the sides of the box on axis-aligned planes; a rotated mesh (mesh.transform) is not available with it",
+        ));
+    }
 }
 
 /// ADR 0191 W5 E1 to E3: a moving mesh with the compressible solver (E4 is checked with `rest_patches` above).
@@ -662,15 +802,10 @@ fn check_layering(case: &Case, compressible: bool, out: &mut Vec<Diagnostic>) {
     }
 }
 
-#[allow(clippy::large_enum_variant)]
+/// The motion source of the dynamic mesh (F-1065, ADR 1232): the prescribed expressions or the six-DOF body.
 enum Drive {
-    Prescribed {
-        disp: [Option<Compiled>; 3],
-        angle: Option<Compiled>,
-        origin: Vec3,
-        axis: Vec3,
-    },
-    Body(Box<Body>, Vec<String>),
+    Prescribed(Prescribed),
+    Body(Box<BodyMotion>),
 }
 
 /// The two layer stacks of the library behind one piston: ADR 0090's box stack and ADR 0213's extruded stack.
@@ -762,25 +897,27 @@ impl Layers {
     }
 }
 
+/// The local remeshing of `deformation = "remeshing"` (ADR 1165 D3): the remesher, its piston plane `xmax`, the initial
+/// piston position `lx` and the band `2 h0` of ADR 0215 amendment 2.
+struct Remeshing {
+    mesher: TetRemesher,
+    piston: usize,
+    x0: f64,
+    band: f64,
+}
+
 /// Run-time state of the dynamic mesh.
 pub struct DynMesh {
-    mesh0: Mesh,
-    geom0: FvGeometry,
+    /// The rigid or smoothed mesh technique of the interface (F-1065, ADR 1232): the initial mesh, the patches, the
+    /// smoothing, the wall pressure of F-358 and the wall gradients of the last step.
+    tech: MovingMesh,
     drive: Drive,
-    rigid: bool,
-    moving: Vec<String>,
-    follow: Vec<String>,
-    rest: Vec<String>,
-    classes: Vec<PatchClass>,
-    method: SmoothingMethod,
-    control: SolveControl,
-    integrator: Integrator,
-    rho: f64,
-    nu: f64,
     /// The layer stack of `deformation = "layering"` (ADR 0191; with piso / pimple the extruded stack, ADR 0257 D3).
     layers: Option<Layers>,
     /// ADR 0257 D4: the moving compressible step takes the mesh-speed step `max_dt_ale()`.
     mesh_speed_step: bool,
+    /// F-305, ADR 1165 D3: the remesher of `deformation = "remeshing"`.
+    remeshing: Option<Remeshing>,
     /// F-350, ADR 0266 D2: the strong coupling of the body (`scheme = "strong"`).
     strong: Option<StrongDrive>,
     /// The record of every strongly coupled step.
@@ -789,10 +926,6 @@ pub struct DynMesh {
     stop: Option<String>,
     /// The warning of the first step that reached the cap with `at_cap = "continue"`, until the run takes it.
     cap_warning: Option<serde_json::Value>,
-    /// F-358, ADR 0269 D2: the wall pressure of the body force.
-    wall_pressure: WallPressure,
-    /// The fixed-flux pressure gradient of the walls of the last step (follow and rest walls; empty before the first).
-    wall_dpdn: Vec<f64>,
     /// F-440, ADR 0342 D2: the force reports take the corrected wall pressure with `wall_dpdn`.
     report_wall_gradient: bool,
 }
@@ -813,37 +946,6 @@ pub struct CouplingRecord {
     pub converged: bool,
     /// The test quantity of the last iteration.
     pub residual: f64,
-}
-
-/// The points of a rigid or smoothed motion for the pose of `body` (ADR 0266 D2): the operations of
-/// [`DynMesh::new_points`] for a body, with the body handed in (the strong step moves a trial body).
-#[allow(clippy::too_many_arguments)]
-fn body_points(
-    mesh0: &Mesh,
-    geom0: &FvGeometry,
-    rigid: bool,
-    moving: &[String],
-    classes: &[PatchClass],
-    method: SmoothingMethod,
-    control: &SolveControl,
-    body: &Body,
-) -> Result<Vec<Vec3>, String> {
-    let p0 = mesh0.points();
-    Ok(if rigid {
-        p0.iter().map(|&p| body.map_point(p)).collect()
-    } else {
-        let mut presc = vec![vec3::ZERO; p0.len()];
-        for n in moving {
-            for q in patch_points(mesh0, n).unwrap_or_default() {
-                presc[q] = vec3::sub(body.map_point(p0[q]), p0[q]);
-            }
-        }
-        let sm = smooth_displacement(geom0, classes, &presc, method, control)?;
-        p0.iter()
-            .zip(&sm.displacement)
-            .map(|(p, dd)| vec3::add(*p, *dd))
-            .collect()
-    })
 }
 
 impl DynMesh {
@@ -978,7 +1080,12 @@ impl DynMesh {
                 def
             }
         };
-        let drive = if get_s(case, "dynamic_mesh.motion") == "six_dof" {
+        let integrator = if get_s(case, "dynamic_mesh.six_dof.integrator") == "newmark" {
+            Integrator::Newmark
+        } else {
+            Integrator::Rk4
+        };
+        let (drive, force_patches) = if get_s(case, "dynamic_mesh.motion") == "six_dof" {
             let p = |k: &str| format!("dynamic_mesh.six_dof.{k}");
             let inertia = floats(case, &p("inertia"));
             let mut spec = BodySpec::new(get_f(case, &p("mass")), [inertia[0], inertia[1], inertia[2]]);
@@ -1031,7 +1138,7 @@ impl DynMesh {
             } else {
                 force_patches
             };
-            Drive::Body(Box::new(body), fp)
+            (Drive::Body(Box::new(BodyMotion::new(body, integrator))), fp)
         } else {
             let c = |k: &str| {
                 compile_t(
@@ -1050,12 +1157,19 @@ impl DynMesh {
                 c("displacement_expression_z").map_err(|e| vec![e])?,
                 c("rotation_angle_expression").map_err(|e| vec![e])?,
             );
-            Drive::Prescribed {
-                disp: [dx, dy, dz],
-                angle: an,
-                origin: v3("rotation_origin", vec3::ZERO),
-                axis: v3("rotation_axis", [0.0, 0.0, 1.0]),
-            }
+            // F-1065, ADR 1232: the expressions at [0, 0, 0, t] as the prescribed source's angle and translation
+            let angle: TimeFn<f64> = Box::new(move |t| an.as_ref().map_or(0.0, |c| c.eval(&[0.0, 0.0, 0.0, t])));
+            let disp = [dx, dy, dz];
+            let translation: TimeFn<Vec3> = Box::new(move |t| {
+                let slots = [0.0, 0.0, 0.0, t];
+                [0, 1, 2].map(|i| disp[i].as_ref().map_or(0.0, |c| c.eval(&slots)))
+            });
+            let origin = v3("rotation_origin", vec3::ZERO);
+            let axis = v3("rotation_axis", [0.0, 0.0, 1.0]);
+            (
+                Drive::Prescribed(Prescribed::new(origin, axis, angle, translation)),
+                Vec::new(),
+            )
         };
         // the moving patches must exist as point sets
         for n in &moving {
@@ -1078,10 +1192,27 @@ impl DynMesh {
         } else {
             None
         };
-        let integrator = if get_s(case, "dynamic_mesh.six_dof.integrator") == "newmark" {
-            Integrator::Newmark
+        // ADR 1165 D3: the remesher, whose mesh is the case's (as the layer stack's, ADR 0191 W3)
+        let remeshing = if get_s(case, "dynamic_mesh.deformation") == "remeshing" {
+            if moving != ["xmax"] {
+                return Err(vec![d(
+                    "dynamic_mesh.moving_patches",
+                    "remeshing moves one piston, the patch xmax: moving_patches = [\"xmax\"]",
+                )]);
+            }
+            let Some(mesher) = remesher(case)? else {
+                return Err(vec![d(REMESHING, "remeshing needs the table [dynamic_mesh.remeshing]")]);
+            };
+            let m = mesher.mesh().map_err(|e| vec![d(REMESHING, e.to_string())])?;
+            Layers::same_mesh(&m, mesh)?;
+            Some(Remeshing {
+                piston: mesher.plane_index("xmax").unwrap_or(1),
+                x0: get_f(case, "mesh.lx"),
+                band: 2.0 * get_f(case, &format!("{REMESHING}.h0")),
+                mesher,
+            })
         } else {
-            Integrator::Rk4
+            None
         };
         // F-350, ADR 0266 D2: the strong coupling of the body (the static checks N1 to N7 first; none without the table)
         let mut errs = Vec::new();
@@ -1090,9 +1221,9 @@ impl DynMesh {
             return Err(errs);
         }
         let strong = match &drive {
-            Drive::Body(b, patches) if is_strong(case) => {
+            Drive::Body(b) if is_strong(case) => {
                 let key = |k: &str| format!("{COUPLING}.{k}");
-                let w = relaxation_from_added_mass(b.spec.mass, get_f(case, &key("added_mass")));
+                let w = relaxation_from_added_mass(b.body.spec.mass, get_f(case, &key("added_mass")));
                 let settings = StrongCoupling {
                     relaxation: if get_s(case, &key("relaxation")) == "fixed" {
                         Relaxation::Fixed(w)
@@ -1109,7 +1240,7 @@ impl DynMesh {
                     coupling: BodyCoupling {
                         rho: get_f(case, "physics.rho"),
                         nu: get_f(case, "physics.nu"),
-                        force_patches: patches.clone(),
+                        force_patches: force_patches.clone(),
                         follow_patches: follow.clone(),
                         integrator,
                     },
@@ -1120,80 +1251,54 @@ impl DynMesh {
             _ => None,
         };
         Ok(Some(DynMesh {
-            wall_pressure: wall_pressure(case),
-            wall_dpdn: Vec::new(),
             report_wall_gradient: report_wall_gradient(case),
             strong,
             records: Vec::new(),
             stop: None,
             cap_warning: None,
-            mesh0: (*geom.mesh).clone(),
-            geom0: FvGeometry::new(geom.mesh.clone()).map_err(|e| vec![d("dynamic_mesh", e.to_string())])?,
+            tech: MovingMesh::new(
+                (*geom.mesh).clone(),
+                FvGeometry::new(geom.mesh.clone()).map_err(|e| vec![d("dynamic_mesh", e.to_string())])?,
+                rigid,
+                moving,
+                follow,
+                rest,
+                classes,
+                method,
+                SolveControl {
+                    tol_abs: 1e-16,
+                    tol_rel: tol.max(1e-14),
+                    max_iter: 5000,
+                },
+                force_patches,
+                get_f(case, "physics.rho"),
+                get_f(case, "physics.nu"),
+                wall_pressure(case),
+            ),
             drive,
-            rigid,
-            moving,
-            follow,
-            rest,
-            classes,
-            method,
-            control: SolveControl {
-                tol_abs: 1e-16,
-                tol_rel: tol.max(1e-14),
-                max_iter: 5000,
-            },
-            integrator,
-            rho: get_f(case, "physics.rho"),
-            nu: get_f(case, "physics.nu"),
             layers,
+            remeshing,
             mesh_speed_step: compressible && get_s(case, TIME_STEP) == "mesh_speed",
         }))
     }
 
-    /// Position at time `t` of the point that sat at `p0` initially.
-    fn map(&self, p0: Vec3, t: f64) -> Vec3 {
+    /// The rigid map at `t_new` (F-1065, ADR 1232): the prescribed source's map, or the body's.
+    fn map_at(&self, t_new: f64) -> RigidMap {
         match &self.drive {
-            Drive::Body(b, _) => b.map_point(p0),
-            Drive::Prescribed {
-                disp,
-                angle,
-                origin,
-                axis,
-            } => {
-                let slots = [0.0, 0.0, 0.0, t];
-                let dsp = [0, 1, 2].map(|i| disp[i].as_ref().map_or(0.0, |c| c.eval(&slots)));
-                let a = angle.as_ref().map_or(0.0, |c| c.eval(&slots));
-                let r = rotation_matrix(*axis, a);
-                vec3::add(vec3::add(*origin, mat_vec(&r, vec3::sub(p0, *origin))), dsp)
-            }
+            Drive::Prescribed(p) => p.map_at(t_new),
+            Drive::Body(b) => RigidMap::Body(b.body.placement()),
         }
     }
 
-    /// The point positions at `t_new` of a rigid or smoothed motion: the pose of the initial points, or the initial points
-    /// plus the smoothed displacement with the moving patches prescribed (ADR 0033 D4, D5; one function since ADR 0191 W4,
-    /// its operations unchanged).
+    /// The point positions at `t_new` of a rigid or smoothed motion (ADR 0033 D4, D5): the technique's points of the map.
     fn new_points(&self, t_new: f64) -> Result<Vec<Vec3>, String> {
-        let p0 = self.mesh0.points();
-        Ok(if self.rigid {
-            p0.iter().map(|&p| self.map(p, t_new)).collect()
-        } else {
-            let mut presc = vec![vec3::ZERO; p0.len()];
-            for n in &self.moving {
-                for q in patch_points(&self.mesh0, n).unwrap_or_default() {
-                    presc[q] = vec3::sub(self.map(p0[q], t_new), p0[q]);
-                }
-            }
-            let sm = smooth_displacement(&self.geom0, &self.classes, &presc, self.method, &self.control)?;
-            p0.iter()
-                .zip(&sm.displacement)
-                .map(|(p, dd)| vec3::add(*p, *dd))
-                .collect()
-        })
+        self.tech.points(&self.map_at(t_new))
     }
 
     /// The prescribed x displacement at `t` (the piston of a layer stack sits at `lx` plus it).
     fn piston_displacement(&self, t: f64) -> f64 {
         match &self.drive {
-            Drive::Prescribed { disp, .. } => disp[0].as_ref().map_or(0.0, |c| c.eval(&[0.0, 0.0, 0.0, t])),
+            Drive::Prescribed(p) => p.translation_at(t)[0],
             Drive::Body(..) => 0.0,
         }
     }
@@ -1210,15 +1315,32 @@ impl DynMesh {
         let mesh = if let Some(l) = self.layers.as_mut() {
             l.stack.set_piston(l.x0 + dx)?;
             l.stack.mesh()?
+        } else if let Some(r) = self.remeshing.as_mut() {
+            // ADR 1165 D3: the piston with its band (ADR 0215 amendment 2)
+            r.mesher
+                .move_plane_with_band(r.piston, r.x0 + dx, r.band)
+                .map_err(|e| e.to_string())?;
+            r.mesher.mesh().map_err(|e| e.to_string())?
         } else {
-            moved_mesh(&self.mesh0, self.new_points(t_new)?).map_err(|e| e.to_string())?
+            moved_mesh(&self.tech.mesh0, self.new_points(t_new)?).map_err(|e| e.to_string())?
         };
         FvGeometry::new(Arc::new(mesh)).map_err(|e| e.to_string())
     }
 
     /// The layer change after a compressible step (ADR 0191 W4 step 3, ADR 0090 D3): `None` without layering or when the
     /// piston layer is within the thresholds; else the geometry of the new stack and the state remapped onto it.
+    /// F-305 (ADR 1165 D3): with remeshing, the event of ADR 0215 M7 when its trigger fires, and the conservative remap of
+    /// `rcfd_mesh::remesh::remap` onto its mesh.
     pub(crate) fn layer_event(&mut self, s: &CompressibleSolver) -> Result<Option<(FvGeometry, Vec<Cons>)>, String> {
+        if let Some(r) = self.remeshing.as_mut() {
+            let Some(change) = r.mesher.remesh().map_err(|e| e.to_string())? else {
+                return Ok(None);
+            };
+            let mesh = r.mesher.mesh().map_err(|e| e.to_string())?;
+            let g = FvGeometry::new(Arc::new(mesh)).map_err(|e| e.to_string())?;
+            let u = remesh::remap(&change, &s.u, s.geom.mesh.cell_volumes(), g.mesh.cell_volumes());
+            return Ok(Some((g, u)));
+        }
         let Some(l) = self.layers.as_mut() else {
             return Ok(None);
         };
@@ -1246,7 +1368,7 @@ impl DynMesh {
         stack.set_piston(*x0 + dx).map_err(|e| e.to_string())?;
         let st = move_mesh(&s.geom, stack.points(), dt)?;
         let old = s.geom.mesh.clone();
-        let walls = set_follow_conditions(&mut s.u, &st, &old, &self.follow, dt)?;
+        let walls = set_follow_conditions(&mut s.u, &st, &old, &self.tech.follow, dt)?;
         let info = s.step_ale_with_walls(dt, st.geom, st.mesh_flux, walls)?;
         if let Some(change) = stack.adjust() {
             let old = s.geom.clone();
@@ -1273,70 +1395,37 @@ impl DynMesh {
         if self.strong.is_some() {
             return self.step_strong(s, dt);
         }
-        let t_new = s.time + dt;
-        if let Drive::Body(b, patches) = &mut self.drive {
-            // ADR 0269 D2: the corrected wall pressure with the vector of the last step (none on the first)
-            let fm = if self.wall_pressure == WallPressure::PrescribedGradient && !self.wall_dpdn.is_empty() {
-                patch_force_moment_wall_gradient(
-                    &s.geom,
-                    &s.u,
-                    &s.p,
-                    self.rho,
-                    self.nu,
-                    patches,
-                    b.state.x,
-                    &self.wall_dpdn,
-                )?
-            } else {
-                patch_force_moment(&s.geom, &s.u, &s.p, self.rho, self.nu, patches, b.state.x)?
-            };
-            b.advance(dt, self.integrator, fm)?;
+        // F-1065, ADR 1232: the explicit step of the interface (the body's load of the start of the step)
+        match &mut self.drive {
+            Drive::Prescribed(p) => step_explicit(p, &mut self.tech, s, dt),
+            Drive::Body(b) => step_explicit(b.as_mut(), &mut self.tech, s, dt),
         }
-        let new_points = self.new_points(t_new)?;
-        let st = move_mesh(&s.geom, new_points, dt)?;
-        let old = s.geom.mesh.clone();
-        let mut walls = set_follow_conditions(&mut s.u, &st, &old, &self.follow, dt)?;
-        if !self.rest.is_empty() {
-            // ADR 0183 P-B: walls at rest (disjoint from the following patches)
-            let rest = set_rest_conditions(&mut s.u, &st, &self.rest, dt)?;
-            for (w, r) in walls.iter_mut().zip(rest) {
-                if r.is_finite() {
-                    *w = r;
-                }
-            }
-        }
-        // ADR 0269 D2: kept for the force of the next step (a copy; the step takes the vector)
-        self.wall_dpdn.clone_from(&walls);
-        s.step_ale_with_walls(dt, st.geom, st.mesh_flux, walls)
     }
 
     /// One strongly coupled step (F-350, ADR 0266 D2): `rcfd_fv::fsi::strong_step` with the points of the trial body. A
     /// step that reaches the cap is kept; with `at_cap = "stop"` it leaves the located message [`DynMesh::take_stop`].
     fn step_strong(&mut self, s: &mut PimpleSolver, dt: f64) -> Result<StepInfo, String> {
-        let (Some(sd), Drive::Body(b, _)) = (&self.strong, &mut self.drive) else {
+        let (Some(sd), Drive::Body(b)) = (&self.strong, &mut self.drive) else {
             return Err("the strong coupling needs motion = \"six_dof\"".into());
         };
-        let (mesh0, geom0, rigid, moving, classes, method, control) = (
-            &self.mesh0,
-            &self.geom0,
-            self.rigid,
-            &self.moving,
-            &self.classes,
-            self.method,
-            &self.control,
-        );
-        let mut points = |body: &Body| body_points(mesh0, geom0, rigid, moving, classes, method, control, body);
+        // F-1065, ADR 1232: the trial body's points through the interface's map and technique
+        let mut wall_dpdn = std::mem::take(&mut self.tech.wall_dpdn);
+        let tech = &self.tech;
+        let mut points = |body: &Body| tech.points(&RigidMap::Body(body.placement()));
         // ADR 0269 D2: `strong_step` is `strong_step_with(.., Extrapolated, ..)`; the vector is carried from step to step
         let step = strong_step_with(
             s,
-            b,
+            &mut b.body,
             dt,
             &sd.coupling,
             &sd.settings,
-            self.wall_pressure,
-            &mut self.wall_dpdn,
+            tech.wall_pressure,
+            &mut wall_dpdn,
             &mut points,
-        )?;
+        );
+        self.tech.wall_dpdn = wall_dpdn;
+        let step = step?;
+        b.accept();
         let residual = step.residuals.last().copied().unwrap_or(0.0);
         self.records.push(CouplingRecord {
             iterations: step.iterations,
@@ -1379,7 +1468,7 @@ impl DynMesh {
     /// The fixed-flux pressure gradient of the walls of the last step (ADR 0269 D2): one entry per boundary face, `NaN` off
     /// the following and resting walls; empty before the first step and for a layered piston.
     pub fn wall_gradients(&self) -> &[f64] {
-        &self.wall_dpdn
+        &self.tech.wall_dpdn
     }
 
     /// True when `[dynamic_mesh.force_reports] wall_pressure = "prescribed_gradient"` (ADR 0342 D2).
@@ -1400,7 +1489,7 @@ impl DynMesh {
     /// The body of a six-degree-of-freedom run.
     pub fn body(&self) -> Option<&Body> {
         match &self.drive {
-            Drive::Body(b, _) => Some(b),
+            Drive::Body(b) => Some(&b.body),
             Drive::Prescribed { .. } => None,
         }
     }

@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test sliding_named_interface_f1031 s1_the_named_pair_slides_as_the_generator
+diff --git a/crates/rcfd-api/src/sim/sliding.rs b/crates/rcfd-api/src/sim/sliding.rs
+index bb0692344..06a671575 100644
+--- a/crates/rcfd-api/src/sim/sliding.rs
++++ b/crates/rcfd-api/src/sim/sliding.rs
+@@ -496,7 +496,7 @@ fn named_pair(case: &Case, name: &str) -> Result<SlidingInterface, Vec<Diagnosti
+         b,
+         &get_s(case, &p("stator_patch")),
+         origin,
+-        axis,
++        [-axis[0], -axis[1], -axis[2]],
+         1e-8,
+     )
+     .map_err(|e| diag(&format!("{}.{name}", crate::mesh_interfaces::TABLE), e.to_string()))

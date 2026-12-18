@@ -299,8 +299,12 @@ pub fn case_schema() -> Schema {
         .field("adapt", crate::sim::adapt_schema())
         // F-303, ADR 0637 D1: an optional table, absent from every case that does not write it
         .field("sliding", crate::sim::sliding_schema())
+        // F-312, ADR 1163 D1: an optional table, absent from every case that does not write it
+        .field("overset", crate::sim::overset_schema())
         // F-1029, ADR 1021 D1: an optional named table, absent from every case that does not write it
-        .field("periodic_pairs", crate::periodic_pairs::schema());
+        .field("periodic_pairs", crate::periodic_pairs::schema())
+        // F-1030, ADR 1111 D1: an optional named table, absent from every case that does not write it
+        .field("interfaces", crate::mesh_interfaces::schema());
 
     let physics = Schema::object()
         .doc("Fluid properties")
@@ -1314,9 +1318,10 @@ pub fn case_schema() -> Schema {
                     "area_min",
                     "area_max",
                     "vector_flux",
+                    "swirl_max",
                 ],
             )
-            .doc("What to compute (y_plus: wall y+ minimum / maximum / average over a wall patch, k-epsilon runs)"),
+            .doc("What to compute (y_plus: wall y+ minimum / maximum / average over a wall patch, k-epsilon runs; swirl_max: the largest |u . e_theta| over the cells of [reports.<n>.swirl] zone about the axis direction through origin, F-1203)"),
         )
         .field(
             "scalar",
@@ -1388,6 +1393,17 @@ pub fn case_schema() -> Schema {
             Schema::float(0.0)
                 .at_least(0.0)
                 .doc("Thermal conductivity for heat_flow (constant-density energy equation); 0 (unset) uses physics.conductivity, a positive value overrides it (ignored when properties.conductivity is temperature-dependent: the law is used at the wall temperature). The variable-density solver (fluid.density = ideal_gas or real_gas) takes its conductivity from fluid.* and does not read this key: a positive value there is a validation error (ADR 0021)"),
+        )
+        // F-1203, ADR 1155 D1: optional, so a report without it keeps its bits and its case hash
+        .field(
+            "swirl",
+            Schema::object()
+                .optional()
+                .doc("Cells of a swirl_max report (F-1203, ADR 1155). Absent = every cell")
+                .field(
+                    "zone",
+                    Schema::string("").doc("Cell zone of the swirl_max report (such as rotor of [mesh.sliding]); empty = every cell"),
+                ),
         );
 
     let convergence = Schema::object()
@@ -2146,6 +2162,12 @@ pub fn case_schema() -> Schema {
                     .field(
                         "cyclic_seams",
                         Schema::boolean(false).doc("mrf: give the frame flux (Omega x r).S also to the faces of a rotationally cyclic pair whose two sides are in the zone (a sector of a rotor; the cyclic rotation must be about the MRF axis, else a located error). false refuses a zone with cyclic seams (ADR 0113)"),
+                    )
+                    .field(
+                        "transient_coupled",
+                        Schema::boolean(false).doc("mrf: also run the zone with piso, pimple (iterative time advance) and coupled (F-126, ADR 1109); no effect on simple and simplec")
+                            .hash_omit_default()
+                            .write_omit_default(),
                     )
                     .field("acceleration", vec3([0.0; 3], "Constant acceleration [m/s^2] for type = acceleration"))
                     .field(

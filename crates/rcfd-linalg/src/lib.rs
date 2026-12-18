@@ -23,7 +23,7 @@ pub mod solvers;
 pub mod sparse_chol;
 pub mod vecops;
 
-pub use amg::{Amg, AmgSettings};
+pub use amg::{Amg, AmgCache, AmgSettings};
 pub use backend::{
     check_index_range, check_system, cpu_preconditioner, BackendError, CpuBackend, GpuPrecond, LinearBackend,
     LinearDevice, LinearOptions, DEFAULT_CHEBYSHEV_DEGREE,

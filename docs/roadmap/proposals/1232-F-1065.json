@@ -1,0 +1,8 @@
+{
+  "form": 1,
+  "adr": "1232",
+  "item": "F-1065",
+  "base": "58195c682dcd55aa348c7f153d64885ba8959bce",
+  "status": "done",
+  "note": "ADR 1232, 2026-12-16, done: rcfd_fv::motion_mesh is the interface of ADR 0941 D3 (MotionSource with trial and accept, Pose with turn and rigid map, MeshTechnique with step data and fluid load), with Prescribed and BodyMotion sources and the SlidingJoin (annulus and sector) and MovingMesh (rigid and smoothed) techniques; the case tree's sliding and dynamic-mesh loops step through it and keep their bits (eight recorded hashes, baseline hashes unchanged); an angle expression is turned exactly (0 rad) and interface mass 4e-16 / 3e-15 and GCL 1.2e-14 hold with a sub-iteration taken back every step, the runs equal to those without bit for bit."
+}

@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1202",
+  "item": "F-054",
+  "base": "9f172cf21da7757e3d3099291623004d9b0a539b",
+  "status": "partial",
+  "note": "ADR 1202, 2026-12-16, partial: the CHEMKIN reader takes FORD forward orders (opt-in, defaults bit-identical) and the secondary-source one-step methane mechanism (orders -0.3/1.3, E 202.506 kJ/mol) ends a constant-pressure adiabatic batch reactor at 2330.572 K, the NASA-7 Newton value to 3.4e-13, 0.022 K from the published GRI-Mech complete-combustion 2330.55 K (Marzouk 2023 Table III, same argon air) and 1.58 K from NIST-JANAF; the jet clause is not run.",
+  "gap": "The acceptance (a methane one-step jet flame temperature within a published band) is not attempted: species and heat release live only in the constant-density solver (no variable-density RANS with species, ADR 1200 F-1209 to F-1211). Done in 0D only (ADR 1202): the one-step mechanism, from a secondary source with A's unit unresolved, gives the published complete-combustion temperature. No thickened-flame model, first-order splitting, no tabulation."
+}

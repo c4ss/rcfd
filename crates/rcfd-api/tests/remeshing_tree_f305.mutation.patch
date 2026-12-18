@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-api --release --target-dir target/mutation --test remeshing_tree_f305 -- k_remeshing_mesh_is_the_m0_of_adr_0215
+diff --git a/crates/rcfd-api/src/dynmesh.rs b/crates/rcfd-api/src/dynmesh.rs
+index e4f6415ce..bdbbbf179 100644
+--- a/crates/rcfd-api/src/dynmesh.rs
++++ b/crates/rcfd-api/src/dynmesh.rs
+@@ -77,7 +77,7 @@ pub(crate) fn remesher(case: &Case) -> Result<Option<TetRemesher>, Vec<Diagnosti
+     let hi = [get_f(case, "mesh.lx"), get_f(case, "mesh.ly"), get_f(case, "mesh.lz")];
+     let opt = TetOptions {
+         size: Some(h0),
+-        quality_sweeps: 3,
++        quality_sweeps: 0,
+         ..TetOptions::default()
+     };
+     let tm = tetrahedralize(

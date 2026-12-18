@@ -5,8 +5,8 @@
 //! "t_mid", "t_high", "nasa7_low", "nasa7_high", "nasa9": null | [{"t_low","t_high","a","b"}]}],
 //! "reactions": [{"equation", "line", "reactants": [[index, nu]], "products": [[index, nu]], "reversible",
 //! "type": "elementary" | "three_body" | "falloff", "arrhenius": [A, b, Ta], "low": null | [..], "troe": null | [alpha, T3, T1, T2],
-//! "rev": null | [..], "efficiencies": [..], "collider": null | index, "dnu"}]}`. Units are SI (`A` in the
-//! units of the reaction order, `Ta` in K). An absent Troe `T2` is stored as `null`.
+//! "rev": null | [..], "efficiencies": [..], "collider": null | index, "dnu", "orders" (only with forward orders, ADR 1202):
+//! [[index, order]]}]}`. Units are SI (`A` in the units of the reaction order, `Ta` in K). An absent Troe `T2` is stored as `null`.
 
 use crate::mech::{Kind, MechError, Mechanism, Nasa9Range, Reaction, Species};
 use serde_json::{json, Value};
@@ -55,7 +55,7 @@ pub fn to_json(m: &Mechanism) -> Value {
         .reactions
         .iter()
         .map(|r| {
-            json!({
+            let mut o = json!({
                 "equation": r.equation,
                 "line": r.line,
                 "reactants": pairs(&r.reactants),
@@ -73,7 +73,12 @@ pub fn to_json(m: &Mechanism) -> Value {
                 "efficiencies": r.eff,
                 "collider": r.collider,
                 "dnu": r.dnu,
-            })
+            });
+            // ADR 1202: only a reaction with forward orders has the key, so other mechanisms keep their bytes
+            if !r.orders.is_empty() {
+                o["orders"] = pairs(&r.orders);
+            }
+            o
         })
         .collect();
     json!({
@@ -253,6 +258,10 @@ pub fn from_json(v: &Value) -> Result<Mechanism, MechError> {
             eff,
             collider,
             dnu: f64_of(get(r, "dnu")?, "dnu")?,
+            orders: match r.get("orders") {
+                Some(o) => read_pairs(o, ns, "orders")?,
+                None => Vec::new(),
+            },
         });
     }
     Ok(Mechanism {

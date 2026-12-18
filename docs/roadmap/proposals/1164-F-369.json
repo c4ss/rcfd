@@ -1,0 +1,19 @@
+{
+  "form": 1,
+  "adr": "1164",
+  "item": "F-369",
+  "base": "4e585de40eaba3e31b20f25f1bf06b3cb3b26c82",
+  "status": "partial",
+  "note": "ADR 1164, 2026-12-16, partial: on the planar B3 with the linear shear of ADR 0264 (E(P3) 8.72e-4, the component alone turning 2.13e-4) each named part was given its exact value in a run of its own: the fringe pressure (opt-in OversetSolver::set_fixed_fringe_pressure) changes E by a share of -0.009 of the excess, the flux of the faces that change kind (opt-in set_exact_changed_face_velocity) by -0.00001, the mass offset (MassMode::Interpolated) cannot be removed in this closed domain (continuity 4.7e-3, a known miss), and PrescribedOwnGradient takes 0.23; with the component translating only the overset run keeps an error of 3.06e-4 while the component alone keeps F to 6.8e-15 (a known miss), so the excess is not the time error of the turning mesh alone and its cause is not named.",
+  "gap": "Missing after ADR 1164: the cause of the excess. None of the fringe pressure, the mass offset and the flux of the faces that change kind carries it, and it is not the time error of the turning mesh alone: the overset run with the component only translating has E 3.06e-4 where every part alone keeps F to round-off. The mass offset's share cannot be measured by its removal in ADR 0264's closed domain. Follow-up: the coupling's own error under translation.",
+  "follow_ups": [
+    {
+      "key": "overset-linear-field-error-under-translation",
+      "title": "Overset: the coupling's own error of a linear field on the planar B3 when the component only translates",
+      "deps": [
+        "F-369"
+      ],
+      "acceptance": "On the planar B3 with the linear shear of ADR 0264 and the component translating only (the run RT of ADR 1164: E 3.06e-4, the planar component alone translating 6.8e-15), the part of the coupling that makes the error named by runs that each give one part its exact value (at least the fringe velocity, the interpolated HbyA and rAU of the fringe cells and the values of the cells that change kind), each share of E(RT) measured, and E printed per class of cell; limits registered in the ADR before the run, defaults bit-identical."
+    }
+  ]
+}

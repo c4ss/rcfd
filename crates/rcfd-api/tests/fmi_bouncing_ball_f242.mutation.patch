@@ -1,0 +1,17 @@
+# expect-fail: cargo test -p rcfd-api --release --target-dir target/mutation --test fmi_bouncing_ball_f242 f242_a1_standalone_matches_the_published_output
+diff --git a/crates/rcfd-api/src/fmi.rs b/crates/rcfd-api/src/fmi.rs
+index 340364ca6..f285318f1 100644
+--- a/crates/rcfd-api/src/fmi.rs
++++ b/crates/rcfd-api/src/fmi.rs
+@@ -291,9 +291,8 @@ impl<M: Equations> CoSimulation<M> {
+             }
+             let mut x = self.model.states();
+             let dx = self.model.derivatives();
+-            for (xi, di) in x.iter_mut().zip(&dx) {
+-                *xi += self.step * di;
+-            }
++            x[1] += self.step * dx[1];
++            x[0] += self.step * x[1];
+             self.model.set_states(&x);
+             self.n_steps += 1;
+             self.time = self.start + self.n_steps as f64 * self.step;

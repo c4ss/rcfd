@@ -1,0 +1,8 @@
+{
+  "form": 1,
+  "adr": "1158",
+  "item": "F-1193",
+  "base": "4ef80ad17f400512e1d328424e651d674cb5ec5e",
+  "status": "done",
+  "note": "ADR 1158, 2026-12-16, done: rcfd_mesh::radial_impeller builds one of the 20 passages of the NASA LSCC from Tables I and II with the tip gap and the vaneless diffuser to r = 137.16 cm; blade nodes on the sections to 1.1e-16 m and 4.4e-16 rad, cyclic pair to 6.5e-16 m, gap 0.254 cm at both edges to 8e-7 m, solver mesh checks without errors (non-orthogonality 78.4 deg), 4 of 4 mutations caught."
+}

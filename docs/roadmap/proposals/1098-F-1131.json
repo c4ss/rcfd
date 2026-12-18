@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1098",
+  "item": "F-1131",
+  "base": "2b3dff120f7bd3f5b51092c941a99e1c56836205",
+  "status": "done",
+  "note": "ADR 1098, 2026-12-16, done: the AMG hierarchy of the pressure solve is kept while the next matrix and settings are equal bit for bit (the PISO correctors of one outer iteration), so C8's digest is unchanged (all ten runs 997d603034d453ae, 22 of 22 digests of C1 to C11 equal) and its 1-thread CPU time is 0.958 of ADR 0943's head (limit 0.97, met by one 15.6 ms tick); four cache tests, a pressure-solve test and three mutations caught.",
+  "follow_ups": []
+}

@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-reactor --release --target-dir target/mutation --test f129_flamelet_table_file a_round_trip_of_a_built_table_is_exact
+diff --git a/crates/rcfd-reactor/src/flamelet_file.rs b/crates/rcfd-reactor/src/flamelet_file.rs
+index 013f6b27f..6fbef2e16 100644
+--- a/crates/rcfd-reactor/src/flamelet_file.rs
++++ b/crates/rcfd-reactor/src/flamelet_file.rs
+@@ -9,7 +9,7 @@ const NAME: &str = "rcfd-flamelet-table";
+ const VERSION: &str = "1";
+ 
+ fn nums(v: &[f64]) -> String {
+-    v.iter().map(|x| format!(" {x:e}")).collect()
++    v.iter().map(|x| format!(" {x:.15e}")).collect()
+ }
+ 
+ /// The file text of `table` with the names of its species (in the order of the table's mass-fraction rows).

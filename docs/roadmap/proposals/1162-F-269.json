@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1162",
+  "item": "F-269",
+  "base": "4e585de40eaba3e31b20f25f1bf06b3cb3b26c82",
+  "status": "partial",
+  "note": "ADR 1162, 2026-12-16, part done: RCFD_DATA_REQUIRE=1 (off by default) turns the skip of the 12 data-gated tests (and the GRI part of combustion b4) into a failure, 13 of 13 failed with it and 0 without; scripts/limit_audit.py --inline also scans the 150 src files with inline #[cfg(test)] modules (338 hits against 321), default output byte-equal.",
+  "gap": "Open: fetching validation-data/data in the gate and setting RCFD_DATA_REQUIRE=1 there (ADR 1162 open question 1), the triage of the 17 hits the inline scan adds, limit headroom on one stage, a test for the R3 limit (ADR 0119), a re-measurement at 5 jobs, and a slot queue for local gates (the full gate now runs on hosted shards)."
+}

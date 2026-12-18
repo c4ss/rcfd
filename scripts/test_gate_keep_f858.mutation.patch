@@ -1,0 +1,14 @@
+# expect-fail: python -m unittest scripts/test_gate_keep_f858.py
+diff --git a/scripts/gate_keep_edit_lock.py b/scripts/gate_keep_edit_lock.py
+index 7d66efa3b..81f8d04eb 100644
+--- a/scripts/gate_keep_edit_lock.py
++++ b/scripts/gate_keep_edit_lock.py
+@@ -33,7 +33,7 @@ def roots():
+ def keep(tsv, out):
+     """Write one zip per failed edit-lock binary; returns the zip paths."""
+     fails, _, _, _ = ga.read_failures(tsv, None)
+-    failed = sorted({f["binary"] for f in fails} & set(BINARIES))
++    failed = sorted({f["binary"] for f in fails})
+     made = []
+     for b in failed:
+         prefix = "rcfd-project-" + b.rsplit("_", 1)[1] + "-"

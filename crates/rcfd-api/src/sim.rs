@@ -50,6 +50,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 mod adapt;
+mod overset;
 mod restart;
 mod sliding;
 mod warm;
@@ -63,6 +64,10 @@ pub(crate) use sliding::{check as sliding_check, schema as sliding_schema};
 pub use sliding::{
     is_planar as has_planar_sliding, planar_cells as planar_sliding_cells, planar_mesh as planar_sliding_mesh,
 };
+
+// F-312, ADR 1163: the optional table [mesh.overset]
+pub use overset::present as has_mesh_overset;
+pub(crate) use overset::{check as overset_check, schema as overset_schema};
 
 pub use warm::{TurbWarm, WarmState};
 
@@ -791,7 +796,8 @@ fn build_untransformed_mesh(case: &Case) -> std::result::Result<Mesh, Vec<Diagno
             mesh
         };
         // F-1029 (ADR 1021 D4): the pairs of `mesh.periodic_pairs`, after the scale; without the table the mesh as read
-        return crate::periodic_pairs::apply(case, mesh);
+        // F-1030 (ADR 1111 D3): then the joins of `mesh.interfaces`; without the table the mesh unchanged
+        return crate::periodic_pairs::apply(case, mesh).and_then(|m| crate::mesh_interfaces::apply(case, m));
     }
     let (nx, ny) = (get_i(case, "mesh.nx") as usize, get_i(case, "mesh.ny") as usize);
     let (lx, ly, depth) = (
@@ -999,6 +1005,11 @@ fn build_untransformed_mesh(case: &Case) -> std::result::Result<Mesh, Vec<Diagno
         "axial_fan_sector" => crate::fan_case::build(case),
         // F-259, ADR 0191 W3: the uniform six-patch box of `rcfd_mesh::gen::box_mesh`, the mesh of a layered piston
         // ADR 0257 D2: with `[mesh.box_3d] section = "rectangles"` or `"triangles"`, the mesh of the extruded layer stack
+        // F-305, ADR 1165 D2: with `[dynamic_mesh.remeshing]`, the tetrahedral mesh of the box
+        "box_3d" if crate::dynmesh::remeshing_written(case) => match crate::dynmesh::remesher(case)? {
+            Some(r) => r.mesh().map_err(me),
+            None => Err(diag("dynamic_mesh.remeshing", "no remesher")),
+        },
         "box_3d" => match crate::dynmesh::extruded_stack(case)? {
             Some(stack) => stack.mesh().map_err(me),
             None => gen::box_mesh(
@@ -1067,6 +1078,8 @@ pub enum ReportKind {
     AreaMax,
     /// Net momentum flux through a patch along `direction` (ADR 0048).
     VectorFlux,
+    /// Largest swirl about the axis `direction` through `origin` over a cell zone (F-1203, ADR 1155).
+    SwirlMax,
 }
 
 /// A report definition read from the settings tree.
@@ -1104,6 +1117,8 @@ pub struct ReportDef {
     pub statistic: String,
     /// Passive scalar or species name (`scalar_flux`, `scalar_average`).
     pub scalar: String,
+    /// Cell zone of a `swirl_max` report, empty = every cell (F-1203, ADR 1155).
+    pub zone: String,
 }
 
 impl ReportDef {
@@ -1136,6 +1151,7 @@ impl ReportDef {
                     "area_min" => ReportKind::AreaMin,
                     "area_max" => ReportKind::AreaMax,
                     "vector_flux" => ReportKind::VectorFlux,
+                    "swirl_max" => ReportKind::SwirlMax,
                     _ => ReportKind::VolumeAverage,
                 };
                 ReportDef {
@@ -1154,6 +1170,7 @@ impl ReportDef {
                     expr_unit: String::new(),
                     statistic: get_s(case, &p("statistic")),
                     scalar: get_s(case, &p("scalar")),
+                    zone: get_s(case, &p("swirl.zone")),
                     name: n,
                 }
             })
@@ -1469,6 +1486,8 @@ pub struct Simulation {
     adapt: Option<adapt::AdaptState>,
     /// The sliding rotor-stator interface of `[mesh.sliding]` (F-303, ADR 0637); `None` without the table.
     sliding: Option<sliding::SlidingRun>,
+    /// The overset component of `[mesh.overset]` (F-312, ADR 1163); `None` without the table.
+    overset: Option<overset::OversetRun>,
 }
 
 impl Simulation {
@@ -1480,6 +1499,11 @@ impl Simulation {
                 "cosim",
                 "a case with [cosim] is a co-simulation fluid participant: host it with rcfd serve --cosim <case>, it is not run on its own",
             ));
+        }
+        // F-312, ADR 1163 D2: with [mesh.overset] the component moves over the box_2d background (its check refuses the
+        // tables below with it)
+        if overset::present(case) {
+            return overset::new_overset(case);
         }
         // F-342, ADR 0262 D2, D3: with [mesh.adapt] the run starts on the base lattice and adapts at its first step
         if adapt::present(case) {
@@ -1969,6 +1993,13 @@ impl Simulation {
                     message: format!("mesh has no patch '{}'", r.patch),
                 });
             }
+            if r.kind == ReportKind::SwirlMax && !r.zone.is_empty() && geom.mesh.cell_zone(&r.zone).is_none() {
+                errs.push(Diagnostic {
+                    path: format!("reports.{}.swirl.zone", r.name),
+                    line: None,
+                    message: format!("mesh has no cell zone '{}'", r.zone),
+                });
+            }
         }
         if !errs.is_empty() {
             return Err(errs);
@@ -2432,7 +2463,11 @@ impl Simulation {
                     "udf",
                     "user functions",
                 ),
-                (crate::sources::enabled(case), "sources", "momentum sources"),
+                (
+                    crate::sources::enabled(case) && !crate::sources::all_mrf_transient_coupled(case),
+                    "sources",
+                    "momentum sources",
+                ),
                 (crate::lumped::enabled(case), "components", "lumped components"),
                 (crate::radiation::enabled(case), "radiation.model", "radiation"),
             ] {
@@ -2480,6 +2515,12 @@ impl Simulation {
             if src.has_rotating_frame() {
                 s.settings.coupled_body_pair_mean = true;
             }
+            // F-126 (ADR 1109): an MRF zone on piso / pimple (sources::check lets one through only with transient_coupled)
+            s.conv_flux_offset = src.frame_flux.clone();
+        }
+        if let (Engine::Coupled(s), Some(src)) = (&mut engine, &sources) {
+            // F-126 (ADR 1109): an MRF zone on coupled, as above
+            s.conv_flux_offset = src.frame_flux.clone();
         }
         let components = if compressible || vdens {
             None
@@ -2740,6 +2781,7 @@ impl Simulation {
             clipped: 0,
             adapt: None,
             sliding: None,
+            overset: None,
         };
         if let Some(sc) = &mut sim.scalars {
             let ctx = StepCtx {
@@ -2774,7 +2816,10 @@ impl Simulation {
             }
         }
         if crate::mixing_run::enabled(case) {
-            if !matches!(sim.engine, Engine::Steady(_)) {
+            // F-126 (ADR 1109): with mixing_plane.transient_coupled also the transient and the coupled engine
+            let opt_in = crate::mixing_run::transient_coupled(case)
+                && matches!(sim.engine, Engine::Transient(_) | Engine::Coupled(_));
+            if !matches!(sim.engine, Engine::Steady(_)) && !opt_in {
                 return Err(diag(
                     "mixing_plane.enabled",
                     "the mixing plane is available with the steady simple and simplec algorithms",
@@ -4060,20 +4105,30 @@ impl Simulation {
                 }
             }
             Engine::Coupled(s) => {
-                if self.energy.is_some() {
-                    // uniform body force plus Boussinesq buoyancy of the current temperature (ADR 0029 D2, D5)
+                if self.energy.is_some() || self.sources.is_some() {
+                    // uniform body force plus Boussinesq buoyancy of the current temperature (ADR 0029 D2, D5), plus the
+                    // MRF acceleration -Omega x u of the current iterate (F-126, ADR 1109)
                     let bous = self.energy.as_ref().and_then(|en| {
                         en.buoyancy
                             .then(|| boussinesq_force(&self.geom, &en.solver.t, en.beta, en.gravity, en.t_ref))
                     });
+                    let src = self.sources.as_ref().and_then(|x| x.evaluate(&self.geom, &s.u).0);
                     let mut total = self.base_body.clone();
-                    if let Some(part) = bous {
+                    for part in [bous, src].into_iter().flatten() {
                         match &mut total {
                             Some(t) => t.add(&part),
                             None => total = Some(part),
                         }
                     }
                     s.body_force = total;
+                }
+                if let Some(mx) = &mut self.mixing {
+                    // F-126 (ADR 1109): the exchange before the iteration, as on the steady path
+                    if mx.due(s.iterations()) {
+                        if let Err(e) = mx.exchange(&self.geom, &mut s.u, &mut s.p, &s.phi) {
+                            udf_error = Some(e);
+                        }
+                    }
                 }
                 let i = s.iterate();
                 if self.steady_diverged.is_none() {
@@ -4099,7 +4154,8 @@ impl Simulation {
                 let converged = i.res_u < self.tol_u
                     && i.res_p < self.tol_p
                     && res_sc < self.tol_u
-                    && self.energy.as_ref().is_none_or(|e| e.res_t < self.tol_u);
+                    && self.energy.as_ref().is_none_or(|e| e.res_t < self.tol_u)
+                    && self.mixing.as_ref().is_none_or(|m| m.converged());
                 StepSummary {
                     index: i.iteration,
                     time: 0.0,
@@ -4281,6 +4337,14 @@ impl Simulation {
                 }
             }
             Engine::Transient(s) => {
+                if let Some(mx) = &mut self.mixing {
+                    // F-126 (ADR 1109): the exchange before the step, every `every` completed steps
+                    if mx.due(s.history.len()) {
+                        if let Err(e) = mx.exchange(&self.geom, &mut s.u, &mut s.p, &s.phi) {
+                            udf_error = Some(e);
+                        }
+                    }
+                }
                 let dt_prev = s.history.last().map_or(self.dt, |h| h.dt);
                 // ADR 0050: planned step and landing target of the adaptive controller (error control runs its own loop)
                 let planned = match &self.timectl {
@@ -4456,6 +4520,45 @@ impl Simulation {
                             }
                         }
                     },
+                    // F-312, ADR 1163 D4: the overset component (no dynamic mesh with it, D5)
+                    None if self.overset.is_some() => {
+                        let ov = self.overset.as_mut().expect("checked");
+                        match ov.step(s, dt) {
+                            Ok((i, rec)) => {
+                                self.geom = s.geom.clone();
+                                for (name, v) in [
+                                    ("overset_holes", rec.n_hole as f64),
+                                    (
+                                        "overset_fringes",
+                                        (rec.n_fringe_background + rec.n_fringe_component) as f64,
+                                    ),
+                                    ("overset_changed", rec.n_changed as f64),
+                                    ("overset_delta", rec.delta),
+                                    ("overset_unconverged", rec.unconverged as f64),
+                                ] {
+                                    self.monitors.push(name, "", i.time, v);
+                                }
+                                i
+                            }
+                            Err(e) => {
+                                udf_error = Some(format!(
+                                    "[mesh.overset] step {} (t = {}): {e}",
+                                    s.history.len() + 1,
+                                    s.time + dt
+                                ));
+                                rcfd_fv::pimple::StepInfo {
+                                    step: s.history.len() + 1,
+                                    time: s.time,
+                                    dt,
+                                    courant: 0.0,
+                                    continuity: 0.0,
+                                    res_u: 0.0,
+                                    res_p: 0.0,
+                                    p_iters: 0,
+                                }
+                            }
+                        }
+                    }
                     // F-303, ADR 0637 D3: the sliding rotor-stator interface (no dynamic mesh with it, D5)
                     None if self.sliding.is_some() => {
                         let sl = self.sliding.as_mut().expect("checked");
@@ -5222,6 +5325,24 @@ impl Simulation {
                 scale * vec3::dot(m, d)
             }
             ReportKind::Probe => ig::Probe::new(g, r.point).sample(g, &self.field(&r.field)?, None),
+            ReportKind::SwirlMax => {
+                let cells: Vec<usize> = match r.zone.as_str() {
+                    "" => (0..g.n_cells()).collect(),
+                    z => g
+                        .mesh
+                        .cell_zone(z)
+                        .ok_or_else(|| Error::PathNotFound(format!("cell zone '{z}'")))?
+                        .ids
+                        .clone(),
+                };
+                rcfd_fv::sliding_check::swirl_max(
+                    g.mesh.cell_centres(),
+                    &self.velocity().values,
+                    &cells,
+                    r.origin,
+                    r.direction,
+                )
+            }
             ReportKind::Minimum => self.field(&r.field)?.into_iter().fold(f64::INFINITY, f64::min),
             ReportKind::Maximum => self.field(&r.field)?.into_iter().fold(f64::NEG_INFINITY, f64::max),
             ReportKind::YPlus => {
@@ -5714,9 +5835,10 @@ impl Simulation {
     /// the co-simulation fluid participant of `[cosim]` (`crate::cosim_case`). Fails, naming the first model found, when
     /// the simulation would advance anything outside the flow solver.
     pub(crate) fn into_cosim_flow(self) -> std::result::Result<PimpleSolver, String> {
-        let others: [(bool, &str); 28] = [
+        let others: [(bool, &str); 29] = [
             (self.dynmesh.is_some(), "a dynamic mesh"),
             (self.sliding.is_some(), "a sliding interface"),
+            (self.overset.is_some(), "an overset component"),
             (self.turb.is_some(), "a turbulence model"),
             (self.energy.is_some(), "the energy equation"),
             (self.scalars.is_some(), "transported scalars or species"),

@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-linalg --target-dir target/mutation --test amg_cache_adr1098
+diff --git a/crates/rcfd-linalg/src/amg.rs b/crates/rcfd-linalg/src/amg.rs
+index e72dd286e..ae3f678ae 100644
+--- a/crates/rcfd-linalg/src/amg.rs
++++ b/crates/rcfd-linalg/src/amg.rs
+@@ -605,7 +605,6 @@ fn same_bits(x: &CsrMatrix, y: &CsrMatrix) -> bool {
+         && x.row_ptr == y.row_ptr
+         && x.col == y.col
+         && x.val.len() == y.val.len()
+-        && x.val.iter().zip(&y.val).all(|(a, b)| a.to_bits() == b.to_bits())
+ }
+ 
+ fn same_settings(x: &AmgSettings, y: &AmgSettings) -> bool {

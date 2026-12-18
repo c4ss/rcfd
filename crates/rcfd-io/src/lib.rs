@@ -13,6 +13,9 @@
 //! * [`calculix`] - CalculiX input decks (`.inp`): nodes, C3D4 and C3D8 elements, node and element sets, element-face
 //!   surfaces (F-1037, ADR 0954)
 //! * [`exodus`] - Exodus II in netCDF classic and 64-bit-offset form: blocks, side sets, node sets (F-1036, ADR 0951)
+//! * [`cgns`] - CGNS unstructured meshes in HDF5 form: one base, one zone, linear and polyhedral elements (F-014, ADR 1214)
+//! * [`cgns_write`] - CGNS unstructured mesh export in HDF5 form, on a minimal HDF5 writer (F-103, ADR 1216)
+//! * [`hdf5`] - read-only HDF5, the core of the format: superblocks 0 to 3, groups, compact and contiguous data (F-014, ADR 1211)
 //! * [`native_mesh`] - native region-annotated mesh file `.rcfdmesh` in that container (F-1087, ADR 0944)
 //! * [`region_roles`] - ground-truth region roles of an evaluation set, a scorer and the name-guess baseline (F-1022, ADR 0935)
 //! * [`recipe`] - mesh recipes: a source mesh by path and hash and region-defining steps (F-1027, ADR 0946)
@@ -21,6 +24,8 @@
 
 pub mod calculix;
 pub mod cases;
+pub mod cgns;
+pub mod cgns_write;
 pub mod common;
 pub mod container;
 pub mod datapack;
@@ -31,6 +36,7 @@ pub mod gltf;
 pub mod gmsh;
 pub mod gmsh_solid;
 pub mod guard;
+pub mod hdf5;
 pub mod nastran;
 pub mod native_mesh;
 pub mod obj;

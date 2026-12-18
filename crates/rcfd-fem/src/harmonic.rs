@@ -36,6 +36,7 @@ use crate::modal::ModalResult;
 use crate::model::{Constraint, DofMap, SolidModel};
 use crate::mpc::Transformation;
 use crate::recover::IntegrationPointField;
+use crate::shell::ShellStresses;
 use crate::solve::PIVOT_TOLERANCE;
 use rcfd_core::vec3::Vec3;
 use rcfd_linalg::eigen::generalized_eigen_dense;
@@ -444,6 +445,45 @@ impl HarmonicResponse {
             positions: fr.positions().to_vec(),
         })
     }
+
+    /// The resultants and surface stresses of the shell elements for the real and imaginary parts (ADR 1150 D2): each
+    /// `shell::stresses(model, part) - shell::stresses(model, 0)` per component (a thermal part of the model is removed).
+    pub fn shell_stresses(&self, model: &SolidModel) -> Result<HarmonicShellStresses> {
+        let zero = crate::shell::stresses(model, &vec![0.0; self.re.len()])?;
+        let part = |x: &[f64]| -> Result<Vec<(usize, ShellStresses)>> {
+            let s = crate::shell::stresses(model, x)?;
+            Ok(s.into_iter()
+                .zip(&zero)
+                .map(|((e, a), (_, z))| {
+                    let d3 = |a: [f64; 3], z: [f64; 3]| std::array::from_fn(|c| a[c] - z[c]);
+                    let r = ShellStresses {
+                        axes: a.axes,
+                        membrane: d3(a.membrane, z.membrane),
+                        bending: d3(a.bending, z.bending),
+                        shear: [a.shear[0] - z.shear[0], a.shear[1] - z.shear[1]],
+                        top: d3(a.top, z.top),
+                        bottom: d3(a.bottom, z.bottom),
+                    };
+                    (e, r)
+                })
+                .collect())
+        };
+        Ok(HarmonicShellStresses {
+            re: part(&self.re)?,
+            im: part(&self.im)?,
+        })
+    }
+}
+
+/// The harmonic resultants of the shell elements, `Re((re + i im) e^{i omega t})` per component, as (element, stresses)
+/// in element order (ADR 1150 D2).
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub struct HarmonicShellStresses {
+    /// The real part.
+    pub re: Vec<(usize, ShellStresses)>,
+    /// The imaginary part.
+    pub im: Vec<(usize, ShellStresses)>,
 }
 
 /// The harmonic stress at the integration points: `sigma(t) = Re((re + i im) e^{i omega t})` per component.
