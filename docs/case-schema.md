@@ -2770,6 +2770,51 @@ expression on a patch, a boundary-condition catalogue entry, lumped components, 
 are sized to the mesh that a layer change replaces (`dynamic_mesh.deformation`); and the layering errors of the list
 above.
 
+## `motions` and `connectors` (F-1069, ADR 1241)
+
+Two optional tables of named entries, absent from a case that does not write them (the data model of ADR 0941). A motion
+is a rotation of a region about an axis; a connector is a load between the solved rotations. `[mesh.sliding]` takes a
+motion with `motion = "<name>"` (the key `mesh.sliding.motion`, default empty) in place of `angular_velocity`; the two
+together are a located error. The other techniques (the dynamic mesh, the rotating frame) do not take a motion yet.
+
+`[motions.<name>]`:
+
+| Key | Meaning |
+| --- | --- |
+| `region` | The cell zone the motion moves. For `[mesh.sliding]` it must be the pair's rotor zone: `rotor` on the two generators, the entry's `rotor_zone` on a named pair. Empty: a lumped inertia that moves no mesh |
+| `kind` | `"fixed"` (default), `"prescribed"` or `"solved"` |
+| `axis`, `origin` | The rotation axis `[x, y, z]`, any length but zero (required unless fixed), through `origin` (m; empty: the origin). For `[mesh.sliding]` they must be the pair's axis |
+| `dofs` | Empty or `["rotation"]`: the one degree of freedom yet, named `<name>.rotation` by connectors |
+| `angular_velocity` or `angle_expression` | prescribed: the constant speed in rad/s (the same run, bit for bit, as `mesh.sliding.angular_velocity` of that speed), or the angle as an expression of `t` in radian |
+| `inertia` or `[motions.<name>.inertia_from]` | solved: the moment of inertia about the axis in kg m^2, of the whole rotor (also on a sector pair, whose fluid torque is multiplied by the number of sectors), or `solid_case` and `set`: the inertia of an element set of a solid case (F-1068) |
+| `[motions.<name>.initial]` | solved: `angle` (rad) and `angular_velocity` (rad/s) at `t = 0`; the rotor walls start at that speed |
+| `force_patches` | solved: the rotor walls whose fluid torque loads the motion; empty: all of them |
+| `[motions.<name>.coupling]` | solved: `scheme = "explicit"`, the only one yet: the fluid torque of the start of the step (ADR 1233) |
+
+A solved motion is integrated with the fourth-order Runge-Kutta scheme from the fluid torque and the connectors, and
+the rotor walls take the speed of the end of each step. Set `solver.component_diagonal = "corrected"` where the ends
+are symmetry planes, and keep `nu dt / h^2` below about 10 with non-orthogonal correctors (ADR 1233). The angle is the
+monitor `sliding_angle`. A solved motion that no technique names is checked and not advanced.
+
+`[connectors.<name>]` acts between the DOF `a` (`"<motion>.rotation"` of a solved motion, required) and `b` (a second
+one, or `"ground"`, the default). With `d = q_a - q_b` its load `L` acts as `+L` on `a` and `-L` on `b`.
+
+| `type` | Keys |
+| --- | --- |
+| `"spring"` | `stiffness`, `rest`: `L = -stiffness (d - rest)` |
+| `"damper"` | `damping`: `L = -damping d'` |
+| `"constant"` | `value` |
+| `"table"` | `against` (`"speed"`, `"position"` or `"time"`), `points` (`[[x, y], ...]`, `x` increasing), `extrapolation` (`"refuse"`, the default, or `"hold"`) |
+| `"limit"` | `against` (`"speed"` or `"position"`), `min`, `max` (beyond `1e300` in size: none), `action` (`"stop"` or `"end_run"`), `restitution` |
+| `"brake"` | `torque`, and `[connectors.<name>.engage]` with `at_speed` or `at_time` (absent: from the start) |
+| `"controller"` | `law = "pi"`: `measured` (`"<motion>.rotation.speed"` or `.position`), `setpoint`, `kp`, `ki`, `output_limits` (`[min, max]` or empty); `law = "expression"`: `expression`, of `t` and `<motion>.rotation.speed`, `<motion>.rotation.position` |
+
+Located errors at load, each at its key: an `axis` of zero length; a `region` that is not the pair's rotor zone; a
+region named by two motions (both are named); a connector end that is no solved DOF; a key that belongs to another
+`kind` or `type`; `inertia` with `inertia_from`; `angular_velocity` with `angle_expression`; a motion that is fixed, or
+does not exist, named by `mesh.sliding.motion`; a motion on the planar slider; and every refusal of the connector
+library (a table of fewer than two points, a floating DOF), at the entry it names.
+
 ## Wave 21B: `regions` (F-216, ADR 0036)
 
 `regions.<name>` assigns a model to a cell zone. Without any `regions` entry nothing changes (recorded baseline hashes are
