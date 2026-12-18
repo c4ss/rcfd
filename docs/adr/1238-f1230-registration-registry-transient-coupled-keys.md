@@ -260,3 +260,14 @@ Status proposed: done, once G1 is read with no failed test.
 
 No gap (done) and no follow-up item: Q1's option (a) is F-1111, which exists. The same entry is the file
 `docs/roadmap/proposals/1238-F-1230.json`.
+
+## Addendum 2: the gate (2026-12-18)
+
+| Row | Limit | Measured | Met |
+|---|---|---|---|
+| G1 | every test of `feature_registry_f1230` ok; no failed test | run 50279322617 (`gate.yml`, windows-latest, 4 shards) on `gate/f1230-registry-transient-coupled-keys` at d281f27de, the head of addendum 1: conclusion success; the jobs `decide`, the four shards and `complete` success (`issues` skipped); the six tests of `feature_registry_f1230` ok (k1 and k5 in shard 3, k2 and n1 in shard 4, k3 in shard 2, k4 in shard 1) | met |
+
+The run was made once. The gate branch is deleted from origin after this addendum.
+
+Decision by the registered rule: every row is met; F-1230 is **done**. The three questions of addendum 1 stay open for
+the maintainer; the roadmap entry and the proposal file are as written there.
