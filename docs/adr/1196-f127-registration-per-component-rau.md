@@ -417,3 +417,16 @@ The gap keeps main's clause-1 text. This replaces the gap of addendum 1:
 
 The status, the note and the follow-up are those of addendum 1. A second hosted gate is dispatched on the merged head,
 on the controller's word; its result goes in a later addendum.
+
+## Addendum 4: the second gate (2026-12-18)
+
+Run 50279611718 (head 1daa39c2f, the merged tree of addendum 3, `windows-latest`, shards 4) concluded **success**:
+`decide`, the four shards and `complete` passed. The four `times.tsv` artifacts hold 7248 tests `ok`, 2003 `ignored`
+and **no failed test**, so the failed set has no test that is not failed in base run 49802544622. This work's tests:
+`d0_...`, `nc_w2_...`, `nc_w10_...`, `w2_...`, `w10_...` and `c_...` are `ok`, and `v2_..._known_miss` and `p1_...` are
+`ignored`, as they must be. The gate branch is deleted.
+
+Row G. The registration has one gate run, and that run (49988511271, addendum 2) stays **missed as registered**. This
+second run was made on the controller's word, on the merged tree. It meets G's conditions, and it shows that the
+failure of addendum 2 was not of this work: that test was fixed on main and passes here. The verdict stays **partial**,
+for the reasons of addendum 1: V2a missed, V2b not measured, D0-off not met as worded, and Q4 not caught.
