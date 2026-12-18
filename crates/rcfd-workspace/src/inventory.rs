@@ -1090,6 +1090,17 @@ impl Workspace {
                 None,
             ));
         }
+        if rcfd_io::cgns::claims(&p, &bytes) {
+            // F-1232 (ADR 1242 D4): a `.cgns` file with the HDF5 signature
+            let mesh = rcfd_io::cgns::read_bytes(bytes)
+                .map_err(|e| err(VALIDATION, format!("inspect_mesh: {rel}: {e}")))?;
+            return Ok((
+                Some(mesh),
+                json!({"path": rel, "format": "cgns"}),
+                Tags::default(),
+                None,
+            ));
+        }
         let (mesh, _) = rcfd_io::read_msh_with_notes(&p)
             .map_err(|e| err(VALIDATION, format!("inspect_mesh: {rel}: no mesh reader reads it: {e}")))?;
         let tags = file_tags(&bytes);

@@ -112,6 +112,7 @@ COMMANDS:
                                run the tasks of a workflow on a case (exit code of the failing task)
     check-mesh <mesh|case>     quality report for a .msh file, an OpenFOAM polyMesh directory or a case
                                or an Exodus II file (.exo/.e)
+                               or a CGNS file in HDF5 form (.cgns)
         --json                   machine-readable report
     partition <case|mesh> [--method bisection|inertial|sectors|graph] [--parts n] [--rule longest|cycle|x|y|z]
                         [--sector-kind circumferential|radial] [--origin x,y,z] [--axis x,y,z] [--reference x,y,z]
@@ -130,6 +131,7 @@ COMMANDS:
                                growth and the quality of the resulting mesh
     convert <in> <out>         convert a mesh: in = .msh, Plot3D grid (.x/.xyz/.p3d/.grd, --block n) or OpenFOAM dir;
                                in may also be an Exodus II file (.exo/.e);
+                               or a CGNS file in HDF5 form (.cgns)
                                out = .vtu, an OpenFOAM dir, .stl (--patch a,b; --ascii), .dat (Tecplot ASCII) or .xmf
                                (XDMF + binary heavy data); an .stl input can only be re-encoded to .stl
     post <results-dir> [--format html|csv|json] [--out <file>]
@@ -864,6 +866,9 @@ fn read_mesh(path: &str, args: &[String]) -> Result<Mesh, String> {
             eprintln!("note: {n}");
         }
         Ok(mesh)
+    } else if rcfd_io::cgns::claims_file(p) {
+        // F-1232 (ADR 1242 D3): a `.cgns` file with the HDF5 signature
+        rcfd_io::cgns::read_file(p).map_err(|e| e.to_string())
     } else if p.extension().is_some_and(|e| e == "msh" || e == "cas") {
         let (mesh, notes) = rcfd_io::read_msh_with_notes(p).map_err(|e| e.to_string())?;
         for n in notes {

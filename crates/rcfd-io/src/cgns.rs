@@ -183,6 +183,25 @@ fn text(o: &Object) -> Result<String> {
     Ok(s.trim_end_matches(['\0', ' ']).to_string())
 }
 
+/// True for a file the mesh routes send to this reader (F-1232, ADR 1242 D1): the extension `cgns` in any letter case
+/// and the 8 bytes of the HDF5 signature at the start of `head`. Every such file was refused by the routes before.
+pub fn claims(path: &Path, head: &[u8]) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("cgns"))
+        && head.starts_with(&crate::exodus::HDF5_SIGNATURE)
+}
+
+/// [`claims`] on the first 8 bytes of the file; false for a file that cannot be read.
+pub fn claims_file(path: &Path) -> bool {
+    use std::io::Read;
+    let mut head = [0u8; 8];
+    std::fs::File::open(path)
+        .and_then(|mut f| f.read_exact(&mut head))
+        .is_ok()
+        && claims(path, &head)
+}
+
 /// Read a CGNS file in HDF5 form (see [`read_bytes`]).
 pub fn read_file(path: impl AsRef<Path>) -> Result<Mesh> {
     read_bytes(std::fs::read(path)?)

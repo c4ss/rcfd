@@ -785,6 +785,9 @@ fn build_untransformed_mesh(case: &Case) -> std::result::Result<Mesh, Vec<Diagno
         } else if is_hdf5_exodus(&path) {
             // F-1139 (ADR 0964 D3): a netCDF-4 Exodus file goes to the Exodus reader, whose refusal names ADR 0048 D7.
             rcfd_io::exodus::read_file(&path)
+        } else if rcfd_io::cgns::claims_file(&path) {
+            // F-1232 (ADR 1242 D2): a `.cgns` file with the HDF5 signature, which the reader below refuses.
+            rcfd_io::cgns::read_file(&path)
         } else {
             rcfd_io::read_msh_file(&path)
         }
