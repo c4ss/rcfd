@@ -163,3 +163,79 @@ cause, or a mutation not caught by a registered check, or a clause not run. Todo
    "Gmsh, Fluent or OpenFOAM")? Options: (a) leave them until a CGNS-library file has built a mesh and the registry row
    changes; (b) edit them now, each test or golden edit as its own commit. Recommendation: (a), because the registry
    still says NotSupported and (b) edits an existing test and a golden.
+
+## Addendum 1: results (2026-12-18)
+
+All runs in the release profile, `CARGO_BUILD_JOBS=4`, on Windows 11, target directory under the scratch folder. The
+registered rows R1 to K3 and H1 were run once at commit bce1567c. A deviation followed (below), and the rows were run a
+second time at 23db1612 as a confirmation, with the same numbers.
+
+| Id | Limit | Measured | Met | Kind |
+|---|---|---|---|---|
+| R1 | 3 of 3 | 3 of 3: `m.cgns` (absolute), `M.CGNS`, `m.cgns` (relative): 8 cells each, 0 differences from `read_file` | met | code verification |
+| R2 | 4 of 4 | 4 of 4: `convert` of `m.cgns` and `M.CGNS` to `out.vtu` (1 file) and `foam` (5 files), exit 0, every file equal byte for byte to the writer called on the reference | met | code verification |
+| R3 | 6 of 6 | 6 of 6: format `cgns`, copied; 47832 bytes equal to the source; 8 cells, 36 faces, 12 internal, 27 points, 6 patches as the reference; `read_file` of the copy 0 differences; `inspect_mesh` format `cgns`, 8 cells; `check_case_mesh` 6 patches | met | code verification |
+| X1 | 3 of 3 | 3 of 3: one diagnostic at `mesh.file` holding the reader's text (`cgns: a Structured zone: unstructured zones are read (CGNS SIDS section 6.3)`; `hdf5: the file has 23916 bytes, fewer than its end-of-file address 47832: truncated`; `hdf5: sizes of offsets 0 and lengths 0`) | met | code verification |
+| X2 | 6 of 6 | 6 of 6: `check-mesh` and `convert` of the three fixtures exit 1 with the reader's text on stderr, no `out.vtu` | met | code verification |
+| X3 | 6 of 6 | 6 of 6: `import_mesh` of the three refused with the reader's text and nothing under `meshes/`; `inspect_mesh` of the three refused with the reader's text | met | code verification |
+| K1 | 6 of 6 | 6 of 6: `g.cgns` read as Gmsh, equal to `read_msh_file`'s mesh; `m.h5`, `m.msh`, `m`, `m.cgns.bak`, `p4.cgns` with the Fluent reader's HDF5 refusal, equal to the old path's | met | unchanged default output |
+| K2 | 4 of 4 | 4 of 4: `g.cgns`, `m.h5`, `p4.cgns` `cannot tell the mesh format of`; `m.msh` the Fluent HDF5 message | met | unchanged default output |
+| K3 | 3 of 3 | 3 of 3: `g.cgns` imported as `gmsh`; `m.msh` and `p4.cgns` `no mesh reader reads it` | met | unchanged default output |
+| H1 | 2 lines | 2 | met | code verification |
+| DE | 0 failed | 0 failed, at bce1567c: `rcfd-io --lib` 40, `cgns_reader_f014` 9, `cgns_export_f103` 6; `rcfd-api --lib` 161 (5 ignored before), `exodus_flow_f1127` 2, `exodus_hdf5_f1139` 4, `calculix_flow_f1137` 2, `native_mesh_f1087` 8, `case_hashes_w48u` 1, `w48v_case_hashes` 0 (1 ignored before); `rcfd-cli --bins` 1, `exodus_cli_f1127` 3, `exodus_hdf5_cli_f1139` 2, `exodus_help_f1138` 2, `calculix_cli_f1137` 3, `cli` 8, `formats` 2, `docs_site` 2; `rcfd-workspace --lib` 33, `exodus_import_f1036` 1, `calculix_import_f1037` 1, `mesh_f272` 7, `import_units_f1024` 8 (2 ignored before). At 23db1612 run again: `rcfd-api --lib` 161, `exodus_flow_f1127`, `exodus_hdf5_f1139`, `calculix_flow_f1137`, `native_mesh_f1087`, `case_hashes_w48u`, `exodus_cli_f1127`, `exodus_hdf5_cli_f1139`, `rcfd-workspace --lib`, `mesh_f272`: 0 failed | met | unchanged default output |
+| B1 | pass | `baseline_hashes` 3 passed, 0 failed (1 ignored before), at bce1567c and at 23db1612 | met | unchanged default output |
+| G1 | none | `git diff --stat 43786fe4`: `sim.rs` (+12 -1), `main.rs` (+5), `cgns.rs` (+19), `inventory.rs` (+11), `meshes.rs` (+10), the three new test files, the new mutation patch, this ADR, `docs/mesh-import.md` (+12) and the proposal; none of the named files | met | unchanged default output |
+
+Deviation. The first code (bce1567c) put D2's branch as an `else if` after the netCDF-4 Exodus branch. That changed the
+context lines of the existing patch `crates/rcfd-api/tests/exodus_hdf5_f1139.mutation.patch`, which then no longer
+applied (found by `git apply --check`, after the registered run). The patch was not edited: at 23db1612 the branch is a
+helper `read_cgns_or_msh` called in the unchanged last `else`, with the same order of tests (D2 holds), and the patch
+applies again. The five formatting differences `rustfmt --check` named in the new code were fixed in the same commit.
+
+Mutations, on a copy of 23db1612 in the scratch folder, every new test file run per mutation where named:
+
+| Id | Caught by |
+|---|---|
+| M1 | R1 (0 of 3) and X1 (0 of 3) |
+| M2 | K1 (4 of 6); also K2 (2 of 4) and K3 (1 of 3) |
+| M3 | R1 (2 of 3: `M.CGNS`); also R2 (2 of 4); not by the workspace file, which has no upper-case name |
+| M4 | K1 (3 of 6: `m.h5`, `m.msh`, `m.cgns.bak`; `m` has no extension and stays); also K2 (2 of 4) and K3 (2 of 3) |
+| M5 | R2 (0 of 4) and X2 (0 of 6) |
+| M6 | R3 (the import is refused) and X3 (3 of 6: the three imports) |
+
+6 of 6 caught by a check named for them. M1 is committed as `crates/rcfd-api/tests/cgns_route_f1232.mutation.patch` and
+applies at the tip. The `inspect_mesh` branch has no mutation of its own; R3 (5) and X3 reach it.
+
+Other checks: `rustfmt --check` of the 683 tracked `.rs` files of the four crates: clean at 23db1612. `cargo clippy -p
+rcfd-io -p rcfd-api -p rcfd-cli -p rcfd-workspace --all-targets -- -D warnings`: clean at both commits. `git apply --check`
+of every tracked `*.mutation.patch`: all apply but the two the brief names as stale (`canvas-f1150.spec`,
+`overset_fingerprints_adr0748`). `python scripts/roadmap_proposals.py check`: passes. `python scripts/process_report.py
+--check`: one failure, the generated `docs/adr/index.md` is not current (left to the lead, rule 7). The hosted gate is
+dispatched after this addendum; its run is in the report.
+
+Not run: `npm test` in `apps/studio-web` (no file under `apps/` is changed). No heavy run.
+
+Additive edit, for the lead: two help lines `or a CGNS file in HDF5 form (.cgns)` under `check-mesh` and `convert`; no
+golden holds the help (F5), so nothing is re-recorded. `cgns` is a new value of the `format` field of `import_mesh`,
+its sidecar and journal line and of `inspect_mesh`.
+
+Size (agent), actual: done; 0; 0; 1; 160000
+
+Decision by the registered rule: **done**. Every row is met and each mutation is caught by a check named for it. What the
+item does not show stands under "Not covered": the fixture is this repository's own writer's, and no file written by the
+CGNS library has been read through any route.
+
+## Open questions for the maintainer
+
+1. As registered above: should the texts that list mesh formats name CGNS (the command line's unknown-format message,
+   pinned by `exodus_help_f1138.rs`; the `import_mesh` tool description in the tools-list golden; the Studio home's
+   sentence "Gmsh, Fluent or OpenFOAM")? Options: (a) leave them until a CGNS-library file has built a mesh; (b) edit them
+   now, each test or golden edit as its own commit. Recommendation: (a).
+
+## For the lead: roadmap entries
+
+Status proposed: done. The same entries are in `docs/roadmap/proposals/1242-F-1232.json`.
+
+> ADR 1242, 2026-12-18, done: a file named .cgns (any letter case) that starts with the HDF5 signature is read by rcfd_io::cgns as a flow case's mesh.file, by rcfd check-mesh and convert, and by import_mesh and inspect_mesh (the mesh import the Studio uses); each route gives read_file's mesh bit for bit on a fixture written by rcfd_io::cgns_write (13 of 13 comparisons), three refusals of the reader reach each route with their text (15 of 15), and a Gmsh file named .cgns, an HDF5 file under another name and every existing test keep their reader and message; no file written by the CGNS library is read, and the registry rows stay NotSupported.
+
+No follow-up items.
