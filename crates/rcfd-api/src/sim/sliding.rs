@@ -18,7 +18,7 @@ use super::{diag, get_f, get_s, get_v, Engine, Simulation};
 use crate::case::{Case, Diagnostic};
 use rcfd_core::settings::Schema;
 use rcfd_core::units::Dimension;
-use rcfd_fv::motion_mesh::{set_radial_inlet, step_explicit, Prescribed, SlidingJoin, SlidingPair};
+use rcfd_fv::motion_mesh::{set_radial_inlet, step_explicit, MotionSource, Prescribed, SlidingJoin, SlidingPair};
 use rcfd_fv::pimple::{PimpleSolver, StepInfo};
 use rcfd_fv::sliding_periodic::{periodic_sliding_step, planar_slider_wall_conditions};
 use rcfd_fv::FvGeometry;
@@ -107,6 +107,12 @@ pub fn schema() -> Schema {
             Schema::string("")
                 .hash_omit_default()
                 .doc("The interface pair that slides (F-1031, ADR 1114): with mesh.source = \"file\" the name of the one entry of mesh.interfaces (F-1030), whose rotor block turns about that entry's axis through its origin (laminar, as the full annulus); on a generator empty or rotor, the fixed name of the generator's own pair. Empty = the generator's pair"),
+        )
+        .field(
+            "motion",
+            Schema::string("")
+                .hash_omit_default()
+                .doc("The motion of [motions] that turns the rotor block (F-1069, ADR 1241): prescribed (its angular_velocity or angle_expression) or solved (the fluid torque on the rotor walls and the connectors, explicit coupling, ADR 1233); its region is the pair's rotor zone (rotor on a generator) and its axis the pair's. Not with angular_velocity other than 0. Empty = angular_velocity"),
         )
         .field(
             "pressure",
@@ -204,6 +210,23 @@ fn check_named(case: &Case, name: &str) -> Vec<Diagnostic> {
         )];
     }
     Vec::new()
+}
+
+/// Path of the key naming the motion (F-1069, ADR 1241).
+const MOTION: &str = "mesh.sliding.motion";
+
+/// The origin and axis a sliding pair turns about (ADR 1232): a named pair's entry, else `+z` through the origin.
+fn pair_frame(case: &Case, named: Option<&String>) -> ([f64; 3], [f64; 3]) {
+    match named {
+        Some(n) => {
+            let p = |f: &str| format!("{}.{n}.{f}", crate::mesh_interfaces::TABLE);
+            (
+                get_v(case, &p("origin"), [0.0; 3]),
+                get_v(case, &p("axis"), [0.0, 0.0, 1.0]),
+            )
+        }
+        None => ([0.0; 3], [0.0, 0.0, 1.0]),
+    }
 }
 
 /// Whether the case writes `[mesh.sliding.planar]` (an optional table, ADR 1035 G2p).
@@ -306,6 +329,20 @@ pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
         out.push(at(
             "mesh.sliding.angular_velocity",
             format!("the rotor sector of {whose} turns forwards only: angular_velocity >= 0 (the periodic sliding re-images the rotor one pitch forwards, ADR 0634, ADR 0646)"),
+        ));
+    }
+    // F-1069, ADR 1241: the motion against its pair (the rotor zone of a named pair is its entry's)
+    let motion = get_s(case, MOTION);
+    if !motion.is_empty() {
+        let zone = named.as_ref().map_or(GENERATOR_PAIR.to_string(), |n| {
+            get_s(case, &format!("{}.{n}.rotor_zone", crate::mesh_interfaces::TABLE))
+        });
+        out.extend(crate::motions::check_sliding(
+            case,
+            &motion,
+            (generator == PLANAR_GENERATOR, generator == SECTOR_GENERATOR),
+            &zone,
+            pair_frame(case, named.as_ref()),
         ));
     }
     // ADR 0654 S2: the full annulus is coupled at coincidences always (F-710)
@@ -499,8 +536,12 @@ enum Pair {
 #[allow(clippy::large_enum_variant)]
 pub(crate) enum SlidingRun {
     /// The annulus and the sector: the join of the interface of F-1065 (ADR 1232) turned by the constant-speed source of
-    /// `angular_velocity` (the sector step coupled at node coincidences with F-730's key, ADR 0654 S1).
-    Turning { join: SlidingJoin, source: Prescribed },
+    /// `angular_velocity` or by the source of the motion `motion` names (F-1069, ADR 1241); the sector step coupled at
+    /// node coincidences with F-730's key (ADR 0654 S1).
+    Turning {
+        join: SlidingJoin,
+        source: Box<dyn MotionSource + Send + Sync>,
+    },
     /// The planar slider (F-729, ADR 1035): its pair, the current joined mesh, the slide and wall speeds and the walls.
     Planar {
         iface: PeriodicSlidingInterface,
@@ -841,38 +882,60 @@ pub(crate) fn new_sliding(case: &Case) -> Result<Simulation, Vec<Diagnostic>> {
             .map_err(|e| diag(RADIAL_INLET, e.to_string()))?;
     }
     // F-1065, ADR 1232: the constant speed about the pair's axis (a named pair's entry, else +z through the origin)
-    let (origin, axis) = match &named {
-        Some(n) => {
-            let p = |f: &str| format!("{}.{n}.{f}", crate::mesh_interfaces::TABLE);
-            (
-                get_v(case, &p("origin"), [0.0; 3]),
-                get_v(case, &p("axis"), [0.0, 0.0, 1.0]),
-            )
-        }
-        None => ([0.0; 3], [0.0, 0.0, 1.0]),
-    };
+    let (origin, axis) = pair_frame(case, named.as_ref());
     // F-1199, ADR 1154 K: the conservative flux and the turning walls at rest of [mesh.sliding.pressure]
     let turning_walls = pressure_keys(case, &mut sim, mesh0, &is_rotor_face)?;
     let at_rest = get_s(case, "mesh.sliding.rotor_walls") == "rest";
     let (rho, nu) = (get_f(case, "physics.rho"), get_f(case, "physics.nu"));
-    let turning = |pair| SlidingRun::Turning {
-        join: SlidingJoin::new(pair, walls.clone(), at_rest, rho, nu)
-            .with_turning_walls(turning_walls.clone())
-            // ADR 1155 D2: set again at the turned face centres in the join's step
-            .with_radial_inlet(inlet.map(|v| (INLET_PATCH.to_string(), v))),
-        source: Prescribed::constant_speed(origin, axis, omega),
+    let pair = match pair {
+        Pair::Annulus { iface, cur } => (SlidingPair::Annulus { iface, cur }, None),
+        Pair::Sector { iface, cur } => {
+            let pitch = iface.period();
+            (SlidingPair::Sector { iface, cur, coupled }, Some(pitch))
+        }
+        Pair::Planar { iface, cur } => {
+            sim.sliding = Some(SlidingRun::Planar {
+                iface,
+                cur,
+                speed: omega,
+                wall_speed: wall_omega,
+                walls,
+            });
+            return Ok(sim);
+        }
     };
-    sim.sliding = Some(match pair {
-        Pair::Annulus { iface, cur } => turning(SlidingPair::Annulus { iface, cur }),
-        Pair::Sector { iface, cur } => turning(SlidingPair::Sector { iface, cur, coupled }),
-        Pair::Planar { iface, cur } => SlidingRun::Planar {
-            iface,
-            cur,
-            speed: omega,
-            wall_speed: wall_omega,
-            walls,
-        },
-    });
+    let (pair, pitch) = pair;
+    let mut join = SlidingJoin::new(pair, walls.clone(), at_rest, rho, nu)
+        .with_turning_walls(turning_walls)
+        // ADR 1155 D2: set again at the turned face centres in the join's step
+        .with_radial_inlet(inlet.map(|v| (INLET_PATCH.to_string(), v)));
+    // F-1069, ADR 1241: the motion's source in place of the constant speed
+    let motion = get_s(case, MOTION);
+    let source: Box<dyn MotionSource + Send + Sync> = if motion.is_empty() {
+        Box::new(Prescribed::constant_speed(origin, axis, omega))
+    } else {
+        let drive = crate::motions::drive(case, &motion, origin, axis, pitch)?;
+        if !drive.force_patches.is_empty() {
+            if let Some(p) = drive.force_patches.iter().find(|p| !walls.contains(p)) {
+                return Err(diag(
+                    &format!("{}.{motion}.force_patches", crate::motions::MOTIONS),
+                    format!(
+                        "'{p}' is not a rotor wall of the sliding pair (the rotor walls: {})",
+                        walls.join(", ")
+                    ),
+                ));
+            }
+            join = join.with_load_patches(drive.force_patches);
+        }
+        if drive.initial_speed != 0.0 {
+            // ADR 1233: the load of the start of the first step is read from the wall values
+            let s = sim.pimple_solver_mut().expect("a transient solver, checked above");
+            join.set_wall_speed(s, drive.initial_speed)
+                .map_err(|e| diag(MOTION, e))?;
+        }
+        drive.source
+    };
+    sim.sliding = Some(SlidingRun::Turning { join, source });
     Ok(sim)
 }
 
@@ -1019,7 +1082,7 @@ impl SlidingRun {
                 walls,
             } => return Self::step_planar(iface, cur, (*speed, *wall_speed), walls, s, dt),
         };
-        let info = step_explicit(source, join, s, dt)?;
+        let info = step_explicit(source.as_mut(), join, s, dt)?;
         let rec = *join.record().ok_or("[mesh.sliding]: no step was built")?;
         let direct: f64 = join.interface_faces().iter().map(|&f| s.phi[f]).sum();
         let interface_flux = match join.wrap_pairs() {

@@ -35,6 +35,7 @@ pub mod mesh_preview;
 pub mod mesh_transform;
 pub mod mixing_run;
 pub mod mode_wall;
+pub mod motions;
 pub mod particle_coupling;
 pub mod particle_run;
 pub mod particles;
