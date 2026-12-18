@@ -2,10 +2,10 @@
   "form": 1,
   "adr": "1196",
   "item": "F-127",
-  "base": "ef647d368add54350aa1f12a8e937fe10bbcf3a1",
+  "base": "68a452745b0876b7e362f87023c1c6935a740b7c",
   "status": "partial",
   "note": "ADR 1196, 2026-12-17, partial: an opt-in per-component pressure coupling rAU_k = V/a_kk in the VOF host (face coefficient sum_k n_k^2 interp(V/a_kk)), defaults unchanged, keeps ADR 1195's 2-degree and 10-degree wedge pipe flows finite with a Courant number of 0.04 for 200 steps (non-finite at steps 16 and 39 without it), but V2's nr 16 wedge was still refused (phase-fraction Courant 717), so the order was not measured; a cavitating venturi step costs 15.9 s; cyclic sides on the PISO solver stay finite.",
-  "gap": "No cavitating venturi sheet-length trend matched with literature: ADR 1192's runs were not made. ADR 1196: with per_component_rau the 2- and 10-degree wedge pipe flows stay finite at nr 8, but V2 at nr 16 still diverges, so V2a is not measured; a venturi step costs 15.9 s (cost diagnosis ADR 1197). Bubble-column profile: part A (ADR 1191). No full multi-fluid Euler-Euler. Known misses: N3, N4, N4', N5, bitwise tree equality.",
+  "gap": "Clause 2 (venturi sheet-length trend, ADR 1192) not compared: with ADR 1196's opt-in per-component coupling the 2- and 10-degree wedge pipe flows stay finite at nr 8, but V2 at nr 16 still diverges; a venturi step costs 15.9 s (ADR 1197). Clause 1 compared (ADR 1191), missed: M-shape met, RMS 0.0228, 0.0133, 0.0183 against band 0.007144; measured-case band open. Multi-fluid Euler-Euler and multiphase turbulence not built. Known misses: N5, N3, N4, N4-prime, tree equality.",
   "follow_ups": [
     {
       "key": "segregated-per-component-rau",

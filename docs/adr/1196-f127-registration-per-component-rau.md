@@ -389,3 +389,31 @@ Run 49988511271 (head e17757d3e, `windows-latest`, shards 4) concluded **failure
 **Row G: missed as registered.** Every test of the new file is `ok` or `ignored` as it must be, but the failed set holds
 one test that the base run did not fail. The attribution above is a reading, not a rule of the registration. The gate
 branch is deleted. No second gate was dispatched (the lead's word). The verdict stays **partial**.
+
+## Addendum 3: origin/main merged, the checks re-run, a second gate (2026-12-18)
+
+On the controller's word, origin/main 68a452745 was merged into this branch as 7718e5bc7. Main holds the fixes for the
+flaky tests, among them `analysis_setup_f1123`, the one failure of gate run 49988511271. The merge had no conflict and
+nothing was edited by hand. Main changed `crates/rcfd-fv/src/pressure.rs`, `pimple.rs` and `crates/rcfd-linalg/src/amg.rs`,
+which the rows' code paths use. So every local check was run again on the merged tree, once, with the settings of
+addendum 1 (`S/checks_merged.log`, 1377 s), and every file passed unedited:
+
+- `per_component_rau_f127`: 6 passed, 2 ignored. The printed numbers match addendum 1's: NC-W2 at step 16 and
+  2.043e42, NC-W10 at step 39 and 2.157e36.
+- `rcfd-fv --lib`: 117 passed. `baseline_hashes`: 3 passed, 1 ignored.
+- The 23 existing files of addendum 1: all passed, with the same counts.
+- `rustfmt --check` over the 294 tracked `.rs` files of `rcfd-fv`: clean. Clippy (`-D warnings`): clean.
+- The mutation patch still applies.
+
+No limit, row or verdict above changes. This addendum does not re-run the registered run and does not replace its
+results; it is a check of the merged tree.
+
+The proposal `docs/roadmap/proposals/1196-F-127.json` failed `stale-item` on the merged roadmap. Main had changed
+F-127's note and gap (ADR 1191's clause-1 result), and F-1219 is now taken. It now takes the base 68a452745 and
+`--start 1234`, and it passes `python scripts/roadmap_proposals.py check --start 1234 docs/roadmap/proposals/1196-F-127.json`.
+The gap keeps main's clause-1 text. This replaces the gap of addendum 1:
+
+> Gap: "Clause 2 (venturi sheet-length trend, ADR 1192) not compared: with ADR 1196's opt-in per-component coupling the 2- and 10-degree wedge pipe flows stay finite at nr 8, but V2 at nr 16 still diverges; a venturi step costs 15.9 s (ADR 1197). Clause 1 compared (ADR 1191), missed: M-shape met, RMS 0.0228, 0.0133, 0.0183 against band 0.007144; measured-case band open. Multi-fluid Euler-Euler and multiphase turbulence not built. Known misses: N5, N3, N4, N4-prime, tree equality."
+
+The status, the note and the follow-up are those of addendum 1. A second hosted gate is dispatched on the merged head,
+on the controller's word; its result goes in a later addendum.
