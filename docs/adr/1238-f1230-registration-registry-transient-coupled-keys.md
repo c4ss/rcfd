@@ -162,3 +162,31 @@ The mixing plane's algorithm requirement without the key and its other checks (f
 The `sources` refusal of `sim.rs` for the coupled engine with a source that is not an opted-in `mrf` zone (the
 conditions `po_alg` and the like state it per feature, unchanged). `docs/roadmap.json`, the ledger and the generated
 pages: the lead's.
+
+## Amendment 1 (2026-12-18, before the registry is edited and before any run of K1 to K4, N1, X1, E1 to E4)
+
+Written after the registration's commit 43e6635a9. At this time only the build of row B0 (the seven existing files at
+the base's registry) had been started; no file but this ADR was changed.
+
+A fact the registration missed, read in `crates/rcfd-api/src/validate_case/feature_rules.rs` (`diagnostic`): the
+message of a VC240 or VC250 diagnostic quotes the condition's `when` as JSON text, and the diagnostic's `with` field
+lists every other feature that is on and whose switch path the condition reads. The registration's sentence "nothing
+that does not ask for the capability changes" is therefore true of which diagnostics appear and not of their bytes.
+For an `mrf` case without the key that the check refuses (on `coupled` or `compressible`: `mr_alg`; on `piso` or
+`pimple`: `mr_steady`), `validate_case` gives the same diagnostic as at the base (code VC240, path `sources`, feature
+`mrf`, the same condition id, `enforced_by` `sources.rs::check`), but its message quotes the new condition text, and
+its `with` field also names the other source features that are on (`porous`, `rotating_frame`, `acceleration`,
+`actuator_disk`, `lorentz`), because the new conditions count `sources`. This follows from editing the two conditions
+at all, which the acceptance of F-1230 asks for; there is no form of the edit without it. A case that `validate_case`
+passes at the base and that does not hold the key passes with the same bytes (K3: no diagnostic appears or
+disappears). It is reported as question Q3 of the addendum, for the maintainer to see, with nothing held back for it.
+
+No limit and no check of the registration is changed. One row is added:
+
+| Row | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| K5 | `k5_validate_case_keeps_the_diagnostics_without_the_key`: `validate_case` semantics by the registry alone: on the 36 cases of sets A, B, G, the list of (feature, kind, condition id, `enforced_by`) of `FeatureRegistry::builtin().violations` restricted to the feature `mrf` equals the list given by a registry in which the base's texts of `mr_alg` and `mr_steady` are put back (the registry of N1 (d)) | 36 of 36 lists equal | rule 3; tolerance table, row "Bit-identity of default output" | 36 of 36 | exact | unchanged default output |
+
+`Violation` holds the feature, the kind and `enforced_by`; the condition id is not in it, so K5 compares (feature, kind,
+`enforced_by`) and the number of violations, and K3 gives the per-condition equality. The decision rule counts K5 with
+K1 to K3.
