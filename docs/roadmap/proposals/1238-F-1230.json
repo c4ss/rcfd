@@ -1,0 +1,8 @@
+{
+  "form": 1,
+  "adr": "1238",
+  "item": "F-1230",
+  "base": "10d5f7591378b642e842722d54012fc05a2b30ef",
+  "status": "done",
+  "note": "ADR 1238, 2026-12-18, done: the registry conditions mr_alg and mr_steady hold for an mrf source with sources.<n>.transient_coupled as sources.rs::check accepts it (coupled, piso, pimple), and the feature mixing_plane has the conflict of mixing_plane.transient_coupled on piso or pimple with fractional_step; on all 6 algorithms and 2 time advances the registry fires exactly where the checks refuse (168 of 168 and 36 of 36 comparisons), without the key the three entries evaluate as before (72 of 72), four wrong registries caught; three lines of feature_registry.json changed and no other, the seven existing feature_registry test files ok unedited; one context line of feature_registry_f1110.mutation.patch follows the new line of mr_steady."
+}

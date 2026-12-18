@@ -190,3 +190,73 @@ No limit and no check of the registration is changed. One row is added:
 `Violation` holds the feature, the kind and `enforced_by`; the condition id is not in it, so K5 compares (feature, kind,
 `enforced_by`) and the number of violations, and K3 gives the per-condition equality. The decision rule counts K5 with
 K1 to K3.
+
+## Addendum 1: results (2026-12-18)
+
+Commits: 43e6635a9 (this registration), 9844d7892 (amendment 1), ba2858784 (the three lines of the registry and the
+new test file), 57cf8cd8e (the committed mutation), e01fe3196 (one context line of
+`feature_registry_f1110.mutation.patch`, alone, for the maintainer), then this addendum with the proposal file. All
+local runs in the release profile, `CARGO_BUILD_JOBS=2`, target directory in the scratch folder; clippy in its dev
+profile.
+
+| Row | Limit | Measured | Met |
+|---|---|---|---|
+| K4 | 3 of 3 entries name their key; 0 problems | 3 of 3; `schema_problems` and `reference_problems` 0; the schema has 6 algorithms, as the grid | met |
+| E2 | the seven existing files ok, unedited | 34 passed, 0 failed, 4 ignored records (`_f1108` 6 and 1, `_f1109` 3 and 2, `_f1109_restore` 2, `_f1110` 6, `_f1112` 6, `_f1113` 7, `_f1140` 4 and 1), the same as B0; no existing `.rs` file is changed | met |
+| E1 | 3 lines removed, 3 added, the three entries only | `git diff 10d5f7591 -- crates/rcfd-api/rules/feature_registry.json`: 3 and 3, at lines 48 (`mr_alg`), 64 (`mr_steady`) and 518 (the `requires`/`conflicts` line of `mixing_plane`) | met |
+| B0 | a record | at the base's registry: 34 passed, 0 failed, 4 ignored | recorded |
+| K1 | 168 of 168; on in 84 | 168 of 168; 84 | met |
+| K2 | 36 of 36; on in 36; fires in 2 | 36 of 36; 36; 2 | met |
+| K3 | 72 of 72 equal; 0 violations in 24 | 72 of 72; 0 in 24 | met |
+| K5 | 36 of 36 lists equal | 36 of 36, of which 24 hold a violation | met |
+| N1 | 4 of 4 caught | (a) 156 of 168, (b) 140 of 168, (c) 32 of 36, (d) the base's texts 150 of 168; 4 of 4 | met |
+| X1 | the patch applies; the named test fails | applied; `k1_...` failed with "K1: 156 of 168 comparisons agree"; reversed, `git status` clean but for the patch file, then committed | met |
+| E3 | ok | `list_features_f1026` 7 passed (2 ignored records), `validate_case_feature_rules_f1116` 7 passed | met |
+| E4 | every patch applies but the two named | before e01fe3196 three did not: the two named and `feature_registry_f1110.mutation.patch` (foreseen); after it the two named only, of 342 tracked patches | met |
+| U1 | ok | `cargo test -p rcfd-api --release --lib -- features rules`: 2 passed, 164 filtered out | met |
+| D1 | ok | `docs_site` 2 passed (run again after this addendum; the report gives that run) | met |
+| F1 | clean | `rustfmt --check --edition 2021` on the 486 tracked `.rs` files of rcfd-api: no difference. `cargo clippy -p rcfd-api --all-targets -- -D warnings`: no warning | met |
+| P1 | ok; only a generated page not current | `roadmap_proposals.py check docs/roadmap/proposals/1238-F-1230.json`: "F-1230: todo -> done; note + 744 characters". `process_report.py --check`: one failure, "generated file is not current: docs/adr/index.md", left to the lead (rule 9) | met |
+| G1 | no failed test | not read when this was written; the run id is in the report (WAITING ON GATE) | pending |
+
+Deviations and what was not run:
+
+* After the registered run of the new file and before its commit, one `println!` of the mixing-plane comparison was
+  shortened (it printed the whole resolved `solver` table on a difference; it now prints the algorithm and the time
+  advance). It is on the path of a difference only; no value, case or assertion changed. The committed file ran in X1
+  (with the mutation) and runs in G1.
+* X1 was run in the worktree, applied and reversed, not on a scratch copy (stated in the registration).
+* `baseline_hashes` and `f126_interfaces_transient_coupled` were not run locally (stated in the registration).
+* The three edited lines, as committed: `mr_alg` `{"any": [A4, {"all": [algorithm eq coupled, W]}]}`, `mr_steady`
+  `{"any": [N2, W]}`, and in `mixing_plane` `"conflicts": [{"when": {"all": [key eq true, algorithm in piso, pimple,
+  time_advance eq fractional_step]}, "enforced_by": "mixing_run.rs::check"}]`, with A4, N2 and W as in the design.
+
+Size (agent), actual: done, G1 pending; 0; 0; 3; about 210000
+
+Decision by the registered rule: every row but G1 is met; with G1 met the item is **done**. Until G1 is read: WAITING
+ON GATE.
+
+## Open questions for the maintainer
+
+* **Q1.** The mixing plane's algorithm refusal without the key (an algorithm outside `simple`, `simplec`) is still
+  not in the registry; only the conflict that reads the key is. Writing it adds a VC240 diagnostic to what
+  `validate_case` gives for such a case. (a) leave it to F-1111, the group item of `mixing_plane`, which writes all of
+  that feature's requirements with their seeds; (b) add it under F-1230. Recommendation (a).
+* **Q2.** Commit e01fe3196 edits an existing test-side record: the context line of `mr_steady` in
+  `crates/rcfd-api/tests/feature_registry_f1110.mutation.patch` (1 line; the changed lines of the hunk and the
+  `expect-fail` line are as they were). Without it that patch does not apply once `mr_steady` is edited. (a) approve
+  it; (b) drop the commit and have the patch remade another way. Recommendation (a).
+* **Q3.** For an `mrf` case without the key that the check refuses, the VC240 diagnostic of `mr_alg` or `mr_steady`
+  is the same diagnostic, but its message quotes the new condition text and its `with` field may name other source
+  features that are on (amendment 1). No test or golden holds that text (E3 ok). (a) accept it as what editing the two
+  conditions means; (b) have `validate_case` word the message without the condition text, as a new item.
+  Recommendation (a).
+
+## For the lead: roadmap entries
+
+Status proposed: done, once G1 is read with no failed test.
+
+> Note: ADR 1238, 2026-12-18, done: the registry conditions mr_alg and mr_steady hold for an mrf source with sources.<n>.transient_coupled as sources.rs::check accepts it (coupled, piso, pimple), and the feature mixing_plane has the conflict of mixing_plane.transient_coupled on piso or pimple with fractional_step; on all 6 algorithms and 2 time advances the registry fires exactly where the checks refuse (168 of 168 and 36 of 36 comparisons), without the key the three entries evaluate as before (72 of 72), four wrong registries caught; three lines of feature_registry.json changed and no other, the seven existing feature_registry test files ok unedited; one context line of feature_registry_f1110.mutation.patch follows the new line of mr_steady.
+
+No gap (done) and no follow-up item: Q1's option (a) is F-1111, which exists. The same entry is the file
+`docs/roadmap/proposals/1238-F-1230.json`.
