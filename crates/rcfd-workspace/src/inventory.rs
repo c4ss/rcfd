@@ -1092,8 +1092,8 @@ impl Workspace {
         }
         if rcfd_io::cgns::claims(&p, &bytes) {
             // F-1232 (ADR 1242 D4): a `.cgns` file with the HDF5 signature
-            let mesh = rcfd_io::cgns::read_bytes(bytes)
-                .map_err(|e| err(VALIDATION, format!("inspect_mesh: {rel}: {e}")))?;
+            let mesh =
+                rcfd_io::cgns::read_bytes(bytes).map_err(|e| err(VALIDATION, format!("inspect_mesh: {rel}: {e}")))?;
             return Ok((
                 Some(mesh),
                 json!({"path": rel, "format": "cgns"}),

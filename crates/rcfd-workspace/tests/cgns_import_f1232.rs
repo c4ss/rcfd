@@ -196,8 +196,9 @@ fn x3_import_refusals_carry_the_readers_text() {
 fn k3_import_other_files_keep_their_reader() {
     let (root, ws) = project("k3");
     let bytes = fixture();
-    let gmsh = std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("../rcfd-io/tests/data/exodus_cantilever_hex8.msh"))
-        .unwrap();
+    let gmsh =
+        std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("../rcfd-io/tests/data/exodus_cantilever_hex8.msh"))
+            .unwrap();
     let mut p4 = b"\x89HDF".to_vec();
     p4.extend([0u8; 60]);
     put(&root, "incoming/g.cgns", &gmsh);

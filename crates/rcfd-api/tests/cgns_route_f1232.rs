@@ -134,8 +134,9 @@ fn x1_case_refusals_carry_the_readers_text() {
 fn k1_case_other_files_keep_their_reader() {
     let d = work_dir("k1");
     let bytes = fixture();
-    let gmsh = std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("../rcfd-io/tests/data/exodus_cantilever_hex8.msh"))
-        .unwrap();
+    let gmsh =
+        std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("../rcfd-io/tests/data/exodus_cantilever_hex8.msh"))
+            .unwrap();
     let mut p4 = b"\x89HDF".to_vec();
     p4.extend([0u8; 60]);
     let files = [
