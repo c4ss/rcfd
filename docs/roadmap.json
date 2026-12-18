@@ -2856,9 +2856,10 @@
       "F-247",
       "F-259"
     ],
-    "status": "todo",
+    "status": "partial",
     "acceptance": "dynamic_mesh.deformation = remeshing runs a compressible case from the CLI; the tetrahedral generator and h0 in an optional table so existing case hashes are unchanged.",
-    "note": "From ADR 0215 question 1, recommendation taken."
+    "gap": "Missing after ADR 1165: the cell quality threshold of F-247 (mean ratio >= 0.2) under a faster stroke: with T = 4 the remesher leaves cells at 0.140 after steps and 0.147 after events (F-247 measured 0.241 with T = 16); the Studio inventory rows of the new keys wait for the maintainer.",
+    "note": "From ADR 0215 question 1, recommendation taken. ADR 1165, 2026-12-16, partial: dynamic_mesh.deformation = \"remeshing\" with the optional table [dynamic_mesh.remeshing] (generator = \"tetrahedral\", h0) runs ADR 0215's remesher on the tetrahedral mesh of the box_3d box in a transient compressible case, from the library and from rcfd run (reports equal to the in-process run to 0, 7799 tree steps equal to the library run bit for bit, p V^gamma 2.4e-4, 258 events, located errors E1 to E11), and existing case hashes are unchanged (H1, baseline_hashes); the smallest mean ratio fell to 0.140 against 0.2 with the stroke T = 4, a miss of the library's event procedure, not of the wiring."
   },
   {
     "id": "F-306",
@@ -12687,8 +12688,10 @@
       "F-250",
       "F-303"
     ],
-    "status": "todo",
-    "acceptance": "Every limit not stated here is registered in the ADR before the run. A report swirl_max over a named cell zone, and a radial through-flow case on the annulus rotor-stator generator (inlet on the rotor's inner wall), give through the tree the swirl of ADR 1123's SW within 1e-12 relative of the library run, at most 1e-2 U_in, and at least 1e-1 U_in with the rotor mesh flux dropped; a case without the report keeps its bits and its case hash."
+    "status": "partial",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A report swirl_max over a named cell zone, and a radial through-flow case on the annulus rotor-stator generator (inlet on the rotor's inner wall), give through the tree the swirl of ADR 1123's SW within 1e-12 relative of the library run, at most 1e-2 U_in, and at least 1e-1 U_in with the rotor mesh flux dropped; a case without the report keeps its bits and its case hash.",
+    "gap": "W2 missed: with the rotor mesh flux dropped the tree's radial through-flow (annulus_3d pair) has the swirl 5.79e-2 U_in against the limit 1e-1, and its correct run 1.64e-3 against ADR 1123's 6.2e-4 on cylinder_ogrid; the solver settings and the plane condition are excluded (ADR 1155 DG1 to DG3), the blocks are not. Studio's report list remains.",
+    "note": "ADR 1155, 2026-12-16, partial: the report swirl_max over a named cell zone ([reports.<n>.swirl] zone) and the radial inlet [mesh.sliding.radial_inlet] on the rotor's inner wall run ADR 1123's radial through-flow through the tree equal to the library loop bit for bit (swirl 1.64e-3 U_in, limit 1e-2), but with the rotor mesh flux dropped the swirl is 5.79e-2 U_in against the limit 1e-1 (known miss; ADR 1123 measured 2.19e-1 on its cylinder_ogrid pair); four of four mutations caught."
   },
   {
     "id": "F-1204",
@@ -12983,5 +12986,15 @@
     ],
     "status": "todo",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. A .cgns file (CGNS in HDF5 form) named as a case's mesh, given to the command line's mesh import and opened by the Studio's mesh import is read by rcfd_io::cgns into the same mesh, bit for bit, as read_file gives; a refusal of the reader reaches each route with its text; cases and meshes that do not use .cgns keep their bytes and hashes."
+  },
+  {
+    "id": "F-1233",
+    "title": "Local remeshing keeps the mean ratio above 0.2 on a fast piston stroke",
+    "phase": 9,
+    "deps": [
+      "F-305"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. ADR 1165's piston P-R (M0, h0 0.035, stroke T = 4 to full compression) run through the case tree keeps the smallest mean ratio after every step and every event at or above 0.2 (ADR 0215 Q_min), with ADR 1165's other limits (tree equals library to 1e-12, p V^gamma within 2e-2, at least 5 events, mass and volume per step within 1e-13) still met and ADR 0215's T = 16 checks unchanged."
   }
 ]
