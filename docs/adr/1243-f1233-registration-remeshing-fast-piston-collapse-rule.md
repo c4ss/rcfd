@@ -1,0 +1,235 @@
+# ADR 1243: F-1233 registration: local remeshing keeps the mean ratio above 0.2 on the fast piston stroke
+
+Status: **REGISTERED 2026-12-18, written before any code of F-1233 and before any run of its checks.** What was done
+before this text: reading, and four runs of existing code of the base (listed under "Run before this registration").
+Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Fable 5.2 (`claude-fable-5-2`), a background agent of the lead. It answers the brief
+`docs/adr/briefs/f1233-remesh-fast-piston.md` ([the brief](briefs/f1233-remesh-fast-piston.md)) and follows
+`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 7. Branch `f1233-remesh-fast-piston`,
+base e758ce9a0 (`e758ce9a05b76c8ac78cd366c95801e9ba7d2ec6`, the brief's commit on main 68a452745), worktree
+`E:/projects/cfd/rcfd/.claude/worktrees/f1233-remesh-fast-piston`, scratch folder
+`E:/projects/cfd/w49i-work/f1233-remesh-fast-piston-scratch`. The part is the whole item.
+
+Size (agent): done; 0; 1; 1; 300000
+
+(Expected done; no further registration; one heavy run, the hosted gate; one question for the maintainer, whether the
+new rule becomes the default; about 300 000 bytes read.)
+
+## The item
+
+The acceptance of F-1233 in `docs/roadmap.json`, unchanged: "Every limit not stated here is registered in the ADR before
+the run. ADR 1165's piston P-R (M0, h0 0.035, stroke T = 4 to full compression) run through the case tree keeps the
+smallest mean ratio after every step and every event at or above 0.2 (ADR 0215 Q_min), with ADR 1165's other limits (tree
+equals library to 1e-12, p V^gamma within 2e-2, at least 5 events, mass and volume per step within 1e-13) still met and
+ADR 0215's T = 16 checks unchanged." Clauses:
+
+- **c1** the smallest mean ratio after every step and every event of P-R through the case tree is at least 0.2;
+- **c2** ADR 1165's other limits are still met (tree equals library to 1e-12, `p V^gamma` within 2e-2, at least 5
+  events, mass and volume per step within 1e-13);
+- **c3** ADR 0215's `T = 16` checks are unchanged.
+
+## What was read
+
+`AGENTS.md`, the rules (version 7) and the brief, whole. The entries of F-1233, F-305 and F-247 in `docs/roadmap.json`
+(by a script). [ADR 1165](1165-f305-registration-remeshing-in-the-case-tree.md) whole, with its amendments and addenda.
+[ADR 0215](0215-f247-registration-local-remeshing-on-unstructured-tetrahedral-meshes.md) whole (M1 to M7, S1, amendments
+1 to 3, addendum 1). The code: `crates/rcfd-mesh/src/remesh.rs` lines 1 to 160 and 540 to 1461 (the settings, the
+motion, the trigger, `Work` with every candidate, `evaluate`, `sizes_ok`, `apply` and `run`);
+`crates/rcfd-api/src/dynmesh.rs` (the remeshing table, `remesher`, the schema of `dynamic_mesh`);
+`crates/rcfd-api/tests/remeshing_tree_f305.rs` (P-R, L-R, R, R2); the heads of `crates/rcfd-fv/tests/remesh_f247.rs`
+and of `docs/process/tolerances.md`.
+
+No published source is used: the change is a correction of one acceptance rule of ADR 0215's own event procedure,
+derived below from the purpose that ADR 0215 amendment 2 states for that rule. No new operator and no new algorithm is
+added, and no vendor code, text or install was used.
+
+## Run before this registration (disclosed)
+
+Existing code of the base only; no code of F-1233 existed.
+
+1. A scratch crate (`diag` in the scratch folder, path dependencies on `rcfd-mesh`, `rcfd-fv` and `rcfd-core` of the
+   base, release) holds a copy of `remesh.rs` with printing added and nothing else changed (the output check of ADR 0236
+   is left out of the copy). It ran the loop of ADR 1165's L-R (M0, `h0 = 0.035`, `T = 4` to `t = 4`, the piston by
+   `1 - 0.3 (1 - cos(pi t / 4))` in Rust instead of the compiled expression): 7799 steps, 258 events, the smallest mean
+   ratio 0.1404 after steps and after events. These are ADR 1165's numbers (its 0.1470 "after events" counts only the
+   steps whose event changed the mesh).
+2. The same run printed, for every cell below 0.2 after a step's event, the planes of its four points, whether it has an
+   edge longer than `l_max`, and whether a candidate that would raise its cavity's smallest mean ratio exists and what
+   refuses it. Result: 704 steps, from `t = 2.677` to `t = 2.870`, and **one configuration in all of them** (below).
+3. `cargo test -p rcfd-fv --release --test remesh_f247 -- --nocapture --test-threads=1`, unedited, to keep its printed
+   output as the record of c3 (`pt_base.log` in the scratch folder).
+
+4. Run 1 again, printing the second-smallest mean ratio of the mesh in the steps where the held cell of the diagnosis
+   is below 0.2: at least 0.2378.
+
+No run of P-R or of anything else with a changed remesher was made.
+
+## Diagnosis (from run 2)
+
+The cell below 0.2 has two points on the box-edge line where the piston meets a side (`xmax` and `zmax`, at
+`y = 0` and `y = 0.1`), one point on the piston, and one point on the side `zmax` alone, 0.003 to 0.004 behind the
+piston near `y = 0.053` (a point of the band, pressed towards the piston). The edge between the two line points is
+0.1000 long, the whole width of the box, and `l_max = 0.07`.
+
+- Step 1 of M7 cannot split that edge: its midpoint would lie 0.004 to 0.005 from the band point, and the size rule
+  refuses an edge shorter than `min(l_min, shortest of the cavity)`.
+- Step 3 has candidates that raise the cavity's smallest mean ratio: the collapses of the band point onto either line
+  point (0.200 to 0.288 at `t = 2.677`; 0.151 to 0.219 at `t = 2.827`). Their sizes pass the size rule. They are refused
+  by one line only, the rule of ADR 0215 amendment 2 item 2: "a collapse candidate makes no edge longer than `l_max`",
+  which the code reads as "no edge of the new cells is longer than `l_max`". The new cells still hold the 0.1 edge, which
+  the collapse does not make.
+- No other candidate improves the cell (relocations, edge removals, flips and the other collapses lower the minimum or
+  are invalid).
+
+So the cell is held by a rule that counts an edge the candidate did not make. In all 704 steps the cell has this
+signature, an improving collapse exists, and that rule alone refuses it. The stroke speed matters only through the
+configuration the run reaches; ADR 0215's `T = 16` run did not meet it.
+
+## Design
+
+**D1. The rule (derived).** ADR 0215 amendment 2 item 2 gives the rule's purpose: an improvement collapse that makes a
+long edge is undone by the split of step 1, and the pair repeats. Step 1 splits the edges longer than `l_max`. An edge
+that was in the mesh before the collapse and is in it after is neither made nor changed by it, so step 1's work on it is
+the same with or without the collapse: it cannot start that repetition. The rule therefore needs only the edges that are
+in the mesh after the collapse and were not before.
+
+*Which edges those are.* A collapse of `b` onto `a` replaces the star of `b` by its cells that do not hold `a`, with `b`
+replaced by `a` (M3). An edge of a new cell without the end `a` is an edge of the same cell before. An edge `(a, x)` of a
+new cell was in the mesh before exactly when some cell before held both `a` and `x`. So the made edges are the edges
+`(a, x)` of the new cells for which no cell before the collapse holds `a` and `x`.
+
+*The rule with the setting on:* an improvement collapse (M7 step 3) is refused when one of its made edges is longer than
+`l_max`. Everything else of M7 is unchanged: the size rule (`sizes_ok`), the gain of `1e-6`, the order of the candidates,
+steps 1 and 2, the trigger and the thresholds of S1. The made edges are a subset of the new cells' edges, so the setting
+only admits candidates; with it, a pass can apply a collapse that ADR 0215 refuses.
+
+**D2. Opt-in (rule 3).** `RemeshSettings` gains the field `collapse_made_edges: bool`; `RemeshSettings::for_size` sets
+it `false`, and with `false` the code evaluates the expression it evaluates now. So every caller of today, ADR 0215's
+P-T and ADR 1165's P-R included, runs as before, bit for bit.
+
+**D3. The case tree.** The optional table `[dynamic_mesh.remeshing]` gains the key `improvement_collapse`, an
+enumeration: `"cavity_edges"` (default: ADR 0215 amendment 2, every edge of the new cells) and `"made_edges"` (D1).
+`dynmesh::remesher` sets `collapse_made_edges` from it. A case that does not write the key has the default, and the
+table itself stays optional, so no existing case text and no hash record changes.
+
+**D4. Not built.** No new operator; no change of a threshold of S1; no change of steps 1 and 2 (so the long edge on the
+box-edge line is split by step 1 only when its own rule allows); the Studio's inventory row of the new key (below).
+
+## Set-ups
+
+**P-F**: ADR 1165's P-R (its text, unchanged) with the line `improvement_collapse = "made_edges"` added to its table
+`[dynamic_mesh.remeshing]`; `end_time = 4.0`. **L-F**: ADR 1165's library loop L-R with
+`RemeshSettings { collapse_made_edges: true, ..RemeshSettings::for_size(0.035) }`.
+
+M_s: ADR 0215 U2's mesh (`tetrahedralize(box_surface([0, 0, 0], [0.3, 0.1, 0.1], [6, 2, 2]), size 0.035,
+quality_sweeps 3)` with the six planes).
+
+## Estimates (arithmetic and reading done beforehand)
+
+- With the rule of D1 the collapse of the band point is a candidate from the first event at which the cell is below
+  `q_good = 0.4` and the collapse raises its cavity's minimum; run 2 shows it raising the minimum by 0.07 to 0.09 where
+  it was looked at. What the run does after that collapse is not known before the run. The two runs of this remesher
+  that did not meet the configuration measured 0.241 (ADR 0215 P-T, `T = 16`) and 0.288 (ADR 0215's scratch D-b,
+  `T = 4`), and run 4 gives 0.238 for the other cells of this run while the cell is held. Estimate for c1: **0.24**.
+- Steps, events, `p V^gamma`, mass and volume per step: ADR 1165's measured values for P-R (7799 steps, 258 events,
+  2.35e-4, 5.2e-15, 4.7e-15); the run differs from P-R only after `t = 2.6`.
+- Tree against library: the same floating-point operations in the same order, estimate 0.
+- Time: ADR 1165's R2 took about 60 s (tree and library run); the same here.
+
+## Checks and limits (fixed here, before any code)
+
+All in release. New test file `crates/rcfd-api/tests/remeshing_fast_piston_f1233.rs` (A, E12) and a new unit-test module
+`tests_f1233` in `crates/rcfd-mesh/src/remesh.rs` (U4). No existing test file is edited.
+
+| Id | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| A-Q (c1) | P-F through the tree: the smallest mean ratio of the tree's mesh after every step (the absolute mean ratio of the four points of every cell); and on L-F the smallest mean ratio after every step before its event and after every event | `>= 0.2` | F-1233's acceptance (ADR 0215 `Q_min`) | 0.24 | 1.2 | code verification |
+| A-eq (c2) | P-F through the tree against L-F: the same number of steps, the same cell count after every step, `rho`, `p` relative to their largest library value, `u` relative to `c0 = sqrt(1.4)`, and the final time | `<= 1e-12` | F-1233's acceptance (ADR 1165 R-eq) | 0 | inf | code verification |
+| A-A1 (c2) | tree P-F: `p_bar V^gamma / (p0 V0^gamma) - 1` at `t = 4` | `abs <= 2e-2` | F-1233's acceptance (ADR 1165 R-A1) | 2.4e-4 | 85 | solution verification |
+| A-B4 (c2) | L-F: events that changed the mesh | `>= 5` | F-1233's acceptance (ADR 1165 R-B4) | 258 | 52 | code verification |
+| A-B2s (c2) | tree P-F: every step, `sum rho V` against the step before | relative `<= 1e-13` | F-1233's acceptance (ADR 1165 R-B2s) | 5.2e-15 | 19 | code verification |
+| A-B3 (c2) | tree P-F: after every step, `sum V` against `0.01 x_p(t)` | relative `<= 1e-13` | F-1233's acceptance (ADR 1165 R-B3) | 4.7e-15 | 21 | code verification |
+| T16 (c3) | `crates/rcfd-fv/tests/remesh_f247.rs`, unedited (`git diff` of the base empty), passes; and its printed output on the final code equals the base's of run 3 line for line, the wall times apart | as stated | F-1233's acceptance ("ADR 0215's T = 16 checks unchanged"); [tolerances](../process/tolerances.md), bit-identity of default output | holds | - | unchanged default output |
+| D-305 | `crates/rcfd-api/tests/remeshing_tree_f305.rs`, unedited, passes (K, D1b, E, N1, R2), and R2's two printed lines equal ADR 1165's record: 7799 steps, 258 events, 0.1404 after the steps at `t = 2.870`, 0.1470 after the events at `t = 2.844` | as stated | rule 3; tolerances, bit-identity of default output | holds | - | unchanged default output |
+| H1, BH | `case_hashes_w48u` and `baseline_hashes`, unedited | pass | rule 3 | pass | - | unchanged default output |
+| U4 | on M_s, for every collapse candidate of every ordered pair of joined points that is valid (M4): the longest made edge by D1's rule (no cell before holds `a` and `x`) equals the longest edge of the set difference "edges of the cells after" less "edges of the cells before", built from all cells; it is at most the longest edge of the new cells; set-up: at least 50 valid candidates, at least one whose longest made edge is shorter than the longest edge of its new cells, and at least one that makes an edge | equal bit for bit; as stated | first principles (D1's derivation by a second route) | holds | - | code verification |
+| E12 | P-F with `improvement_collapse = "nearest"`: the diagnostics name `dynamic_mesh.remeshing.improvement_collapse` | as stated | F-259's acceptance (located errors), as ADR 1165 E | holds | - | code verification |
+| G | the registered run (below) | the rule below | the brief | - | - | unchanged default output |
+
+The negative control of A-Q is on main: ADR 1165's ignored record
+`r_remeshed_piston_through_the_tree_equals_the_library_run_known_miss` (0.1404 with the default rule), and MU1 below
+repeats it on A's own code path.
+
+**D-files (a precondition).** `git diff e758ce9a0 -- crates apps` shows only `crates/rcfd-mesh/src/remesh.rs`,
+`crates/rcfd-api/src/dynmesh.rs`, the new test file and its mutation patch; no golden, hash table, fixture or existing
+test changes; `docs/roadmap.json` and the ledger are unchanged.
+
+**The Studio inventory** (`apps/studio-web/capabilities/inventory.json`) is not edited here. It gains one row,
+`case:dynamic_mesh.remeshing.improvement_collapse` (string, enum `["cavity_edges", "made_edges"]`), and the counts
+`case_key` and `total` rise by one; no row changes. This is an additive edit of the class of rule 3, reported for the
+lead to re-record with `npm run capabilities`.
+
+## Development runs (as ADR 0215 allowed its own)
+
+While the code is written, the changed remesher may be run on scratch set-ups that are not P-F, L-F or M_s, to find
+coding errors: ADR 0215's D-b (the box `[0, 0.8] x [0, 0.1] x [0, 0.12]`, surface `[16, 2, 3]`, `h0 = 0.035`, `T = 4`
+to `2T`). They are listed in the addendum. They cannot change the design or a limit without an amendment written before
+the registered run.
+
+## Mutations (rule 16)
+
+Each is applied alone on the final tree by an exact text replacement, the named test is run once, and the file is
+restored and compared byte for byte.
+
+| Id | Mutation | Must fail |
+| --- | --- | --- |
+| MU1 (committed as `crates/rcfd-api/tests/remeshing_fast_piston_f1233.mutation.patch`) | the event procedure ignores the setting (ADR 0215's expression always) | A (A-Q) |
+| MU2 | the tree ignores the key (`collapse_made_edges` stays `false`) | A (A-eq or A-Q) |
+| MU3 | the longest made edge is taken as 0 (no improvement collapse is refused for length) | U4 |
+| MU4 | the made-edge test is inverted (an edge counts as made when a cell before does hold `a` and `x`) | U4 |
+
+## The registered run
+
+One full gate on GitHub on the final head: `git push origin HEAD:refs/heads/gate/f1233-remesh-fast-piston`, then
+`gh workflow run gate.yml --ref gate/f1233-remesh-fast-piston -f os=windows-latest -f shards=4`. By the brief the run is
+handed back as WAITING ON GATE with its id; the lead reads it.
+
+**The base** is the latest completed gate at or before the base commit: run 50249096049 (main 5c7f29c25, an ancestor of
+the base, scheduled, windows-latest, 4 shards), every job green, so its failed set is empty.
+
+**Rule G.** The run is met when the tests this work added (A and E12 of the new file, U4) are in its logs as `ok`, the
+fmt and clippy steps pass, and its set of failed tests holds no test that failed nowhere in the base run. A failed test
+outside the base's is this work's miss until shown otherwise.
+
+**Local runs** (release, `CARGO_BUILD_JOBS=4`, `CARGO_TARGET_DIR` in the scratch folder, the free memory read before
+each build): the new test file; `cargo test -p rcfd-mesh --release --lib remesh` (U1 to U4 and the tests of ADR 0236);
+`remesh_f247` (T16); `remeshing_tree_f305` (D-305); H1 and `baseline_hashes`; `case_schema_page` and `docs_site` (the
+page `docs/case-schema.md` is edited); each mutation against its test; `rustfmt --check` on every tracked `.rs` file of
+`rcfd-mesh` and `rcfd-api`; `cargo clippy -p rcfd-mesh -p rcfd-api --all-targets -- -D warnings`;
+`git apply --check` on every tracked mutation patch; `python scripts/roadmap_proposals.py check`;
+`python scripts/process_report.py --check`.
+
+## Decision rule
+
+Done for F-1233 if every check of the table holds in the local runs with no amendment that changes the design or a
+limit, D-files holds and every mutation is caught; partial otherwise, with the miss named. A miss of a limit becomes an
+ignored `*_known_miss` record with the limit intact and the measured number (rule 2). The gate (G) is read by the lead.
+Todo if the code cannot be built as designed.
+
+## What is not covered
+
+- The CLI: A runs the case through `Simulation`, as ADR 1165's R; `rcfd run` with the key is not run (ADR 1165's X1 runs
+  the binary with the default rule).
+- Other meshes, sizes, strokes and boxes: the limit is shown on P-F alone. The rule removes one cause of a held cell; it
+  is no bound on the mean ratio.
+- The re-expansion (`t` from 4 to 8): the acceptance ends at full compression.
+- The default: with the key absent the miss of ADR 1165 R-Q stays (question Q1).
+
+## Open questions for the maintainer
+
+- **Q1. The default of `improvement_collapse`.** Options: (a) keep `"cavity_edges"` as the default and `"made_edges"`
+  opt-in (as built: no result of an existing case changes); (b) make `"made_edges"` the default of the tree and of
+  `RemeshSettings::for_size`, which changes the results of remeshing cases and needs ADR 0215's P-T and ADR 1165's R2
+  run again as new records. Recommendation (b) after one release with (a), since the default rule holds cells for a
+  reason that is not its purpose. It is not taken here: it changes a default result (rule 6).
