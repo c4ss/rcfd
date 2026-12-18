@@ -204,3 +204,26 @@ The additive help edit, for the lead (`git diff` of the help commit, `crates/rcf
 > Status of F-1229: done.
 
 > ADR 1237, 2026-12-18, done subject to its hosted gate: the help of rcfd check-mesh and convert gains two lines naming the CalculiX deck (.inp), an additive edit in its own last commit that waits for the maintainer's approval at the merge, and the message for a mesh file whose format cannot be told lists ".inp CalculiX deck" beside .exo/.e; ADR 1146's expected message and mutation patch follow it in a commit of their own that also waits for the maintainer; H1 2 of 2 lines, M 6 of 6, the existing help and message tests and baseline_hashes pass, 4 of 4 mutations caught in a local registered run.
+
+## Addendum 2: the hosted gate (2026-12-18)
+
+| Id | Measured | Met |
+|---|---|---|
+| G | run 50276426185 of `gate.yml` (windows-latest, 4 shards) on `gate/f1229-help-names-inp` at a03909766, the head with the help commit last: conclusion success; `decide`, the four shards and `complete` success (`issues` skipped, as on a green run); no failed test | met |
+
+The run was made once. So that the help commit stays the last commit, alone, this addendum is committed before it and the
+help commit is placed again on top with the same change; the tree of the new tip is that of a03909766 with this addendum
+and the proposal's note added (no Rust source, test or patch differs), so the gate stands for it. The gate branch is
+deleted after this commit.
+
+Decision by the registered rule: **done**. Every clause holds in its registered run with no amendment (H1, M, E, G1, G2),
+the defaults are bit-identical (DE, B1, G) and 4 of 4 mutations are caught. The help commit and the test-edit commit still
+wait for the maintainer's word at the merge (open questions 1 and 2); if either is refused, F-1229 is not done.
+
+### For the lead: roadmap entries
+
+These replace the entries of addendum 1.
+
+> Status of F-1229: done.
+
+> ADR 1237, 2026-12-18, done: the help of rcfd check-mesh and convert gains two lines naming the CalculiX deck (.inp), an additive edit in its own last commit that waits for the maintainer's approval at the merge, and the message for a mesh file whose format cannot be told lists ".inp CalculiX deck" beside .exo/.e; ADR 1146's expected message and mutation patch follow it in a commit of their own that also waits for the maintainer; H1 2 of 2 lines, M 6 of 6, the existing help and message tests and baseline_hashes pass, 4 of 4 mutations caught, and the hosted gate 50276426185 (windows-latest, 4 shards) has no failed test.

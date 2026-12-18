@@ -4,5 +4,5 @@
   "item": "F-1229",
   "base": "1f6b89bad11d20c458530264ee1484b9e66ab2ac",
   "status": "done",
-  "note": "ADR 1237, 2026-12-18, done subject to its hosted gate: the help of rcfd check-mesh and convert gains two lines naming the CalculiX deck (.inp), an additive edit in its own last commit that waits for the maintainer's approval at the merge, and the message for a mesh file whose format cannot be told lists \".inp CalculiX deck\" beside .exo/.e; ADR 1146's expected message and mutation patch follow it in a commit of their own that also waits for the maintainer; H1 2 of 2 lines, M 6 of 6, the existing help and message tests and baseline_hashes pass, 4 of 4 mutations caught in a local registered run."
+  "note": "ADR 1237, 2026-12-18, done: the help of rcfd check-mesh and convert gains two lines naming the CalculiX deck (.inp), an additive edit in its own last commit that waits for the maintainer's approval at the merge, and the message for a mesh file whose format cannot be told lists \".inp CalculiX deck\" beside .exo/.e; ADR 1146's expected message and mutation patch follow it in a commit of their own that also waits for the maintainer; H1 2 of 2 lines, M 6 of 6, the existing help and message tests and baseline_hashes pass, 4 of 4 mutations caught, and the hosted gate 50276426185 (windows-latest, 4 shards) has no failed test."
 }
