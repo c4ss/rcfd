@@ -1,0 +1,81 @@
+# The job that applies merged roadmap proposals on main (ADR 1240, F-1196; the process of ADR 1144, step 4). The logic is
+# scripts/apply_proposals.py: the proposal files a range of main added or changed are applied to docs/roadmap.json, their
+# follow-ups numbered from the next free number, the generated pages rewritten, a ledger line written and one commit made;
+# a proposal that cannot be applied (its item changed since its base) opens an issue and changes nothing.
+# Started by hand only, and a dry run unless the box is unticked. Turning it on for pushes to main (a trigger
+# `push: branches: [main]`) and the settings of main are the maintainer's (ADR 1144 question 1, ADR 1240 question 2).
+name: Roadmap proposals
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Dry run: print what would be applied and write nothing"
+        type: boolean
+        default: true
+      before:
+        description: "The commit the range starts after (empty: the commit of the newest ledger line of kind roadmap)"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+# One at a time. GitHub keeps one pending run of a group and drops an older pending one: nothing is lost, since a run
+# starts from the ledger line of the last run that applied something, not from its own event.
+concurrency:
+  group: roadmap-apply
+  cancel-in-progress: false
+
+env:
+  BEFORE: ${{ inputs.before }}
+
+jobs:
+  dry-run:
+    name: dry run (nothing is written)
+    if: ${{ inputs.dry_run }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # a proposal's base commit is read
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.x"
+      - shell: bash
+        run: |
+          set -o pipefail
+          python scripts/apply_proposals.py run ${BEFORE:+--before "$BEFORE"} | tee -a "$GITHUB_STEP_SUMMARY"
+
+  apply:
+    name: apply, commit and push to main
+    if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.x"
+      - shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          old=$(git rev-parse HEAD)
+          status=0
+          python scripts/apply_proposals.py run --write --refusals "$RUNNER_TEMP/refusals.json" ${BEFORE:+--before "$BEFORE"} | tee -a "$GITHUB_STEP_SUMMARY" || status=$?
+          # A push that main refuses (it moved meanwhile) fails the run; the next run starts from the same ledger line.
+          if [ "$(git rev-parse HEAD)" != "$old" ]; then git push origin HEAD:main; fi
+          # Issues after the push, so that a failed push opens none.
+          if [ -f "$RUNNER_TEMP/refusals.json" ]; then python scripts/apply_proposals.py issues "$RUNNER_TEMP/refusals.json"; fi
+          exit $status

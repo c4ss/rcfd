@@ -158,6 +158,8 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
       - shell: bash
         env:
           PLAN_MODE: ${{ needs.plan.outputs.mode }}
@@ -166,3 +168,11 @@ jobs:
         run: |
           set -o pipefail
           python3 scripts/pr_check.py verdict | tee -a "$GITHUB_STEP_SUMMARY"
+      # The done/partial rule (ADR 1240, F-1196): a proposal of this pull request that says done while its ADR records a
+      # missed check or an amendment makes the required check red.
+      - name: proposals (scripts/apply_proposals.py check)
+        if: always()
+        shell: bash
+        run: |
+          set -o pipefail
+          python3 scripts/apply_proposals.py check --base HEAD^1 --head HEAD | tee -a "$GITHUB_STEP_SUMMARY"
