@@ -1,0 +1,14 @@
+# expect-fail: python scripts/test_select_tests_f1219.py
+diff --git a/scripts/select_tests.py b/scripts/select_tests.py
+index 5990f6a3a..370bae2a8 100644
+--- a/scripts/select_tests.py
++++ b/scripts/select_tests.py
+@@ -388,7 +388,7 @@ def select(files, model, srcs, unread=(), pins=()):
+             hits = hits_of(path, sc, True) if how else []
+             if hits:
+                 named.append((hits, f"{path} reads {f} ({how[0]}, from a crate's folder)"))
+-                if sc == c and how[1] != 1:  # an own reader: not one that lists the crate's whole tests/ folder
++                if how[1] != 1:  # an own reader: not one that lists the crate's whole tests/ folder
+                     narrowed.add(f)
+     # rule 2: the crate and its dependents
+     owner = {f: None if f in narrowed else c for f, c in crate_of.items()}

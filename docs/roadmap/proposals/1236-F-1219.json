@@ -1,0 +1,28 @@
+{
+  "form": 1,
+  "adr": "1236",
+  "item": "F-1219",
+  "base": "393d8e045bbac4292c9426bdb1827a65c472da9b",
+  "status": "done",
+  "note": "ADR 1236, 2026-12-18, done: scripts/select_tests.py gives a file under a crate that is no .rs file, lies outside src/ and has a reader in its own crate (a path from the crate's folder, an include, a format string's folder) the binaries of such readers and not the crate, and places a workflow change that only moves action pins without a Rust binary (pull-request check mode none); 288 of 291 data files have an own reader, the fourteen replay tests are selected, but the measured shares do not move: 37.1 % and 36.4 % (symbol graph) over ADR 1157's 40 merges as before, and 1 of 1941 commits changes (a pin commit), because every data file arrives with a changed .rs file or patch of its crate.",
+  "follow_ups": [
+    {
+      "key": "mutation-patch-selects-no-rust-binary",
+      "title": "A committed mutation patch selects no Rust test binary",
+      "deps": [
+        "F-1219"
+      ],
+      "phase": 8,
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. scripts/select_tests.py places a changed *.mutation.patch under a crate without a Rust binary, beside the binaries of the sources its scan finds reading it (its check is push_main.verify_patch and the pull-request check's job mutations, selected by pr_check.select_patches); a replay over every first-parent commit since 2026-11-12 still selects ADR 1133's fourteen tests with no miss; over ADR 1157's 40 merges the median and mean share are reported beside ADR 1236's 37.1 % and 44.7 % and, for the symbol graph, 36.4 % and 41.0 %."
+    },
+    {
+      "key": "changed-test-file-selects-its-binaries",
+      "title": "A changed integration-test file selects the binaries it is compiled into, not its crate",
+      "deps": [
+        "F-1219"
+      ],
+      "phase": 8,
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. scripts/select_tests.py gives a changed .rs file directly under a crate's tests/ its own test binary and a .rs file under tests/<folder>/ the binaries of the roots that declare that module, beside the readers its scan finds, in place of the crate rule; a file under src/, benches/ or examples/ and a root named by a manifest's [[test]] path keep the crate rule; a replay over every first-parent commit since 2026-11-12 still selects ADR 1133's fourteen tests with no miss; over ADR 1157's 40 merges the median and mean share are reported beside ADR 1236's 37.1 % and 44.7 %."
+    }
+  ]
+}

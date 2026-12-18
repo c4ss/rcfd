@@ -167,7 +167,7 @@ def main(argv=None):
         files = [f for f in st.git(root, "-c", "core.quotepath=false", "diff", "--name-only", "--no-renames", sha + "^", sha)
                  .decode("utf-8", "replace").splitlines() if f]
         m, s = at(sha)
-        sel, notes = st.select(files, m, s)
+        sel, notes = st.select(files, m, s, pins=st.pin_only(root, sha + "^", sha, files))
         for c, b in bins:
             ok = sel == st.ALL or (c, b) in sel
             misses += not ok
@@ -187,8 +187,9 @@ def main(argv=None):
     todo = commits(root, head, a.since)
     for i, (sha, files) in enumerate(todo):
         m, s = at(sha)
-        sel, notes = st.select(files, m, s)
-        sel2 = st.select(files, m, s, UNREAD)[0] if sel == st.ALL and notes[0].startswith("read by no test found") else sel
+        pins = st.pin_only(root, sha + "^", sha, files)
+        sel, notes = st.select(files, m, s, pins=pins)
+        sel2 = st.select(files, m, s, UNREAD, pins)[0] if sel == st.ALL and notes[0].startswith("read by no test found") else sel
 
         def share(x):
             return 1.0 if x == st.ALL else sum(per.get(b, 0.0) for b in {b for _, b in x}) / total
