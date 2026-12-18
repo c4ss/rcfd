@@ -392,3 +392,27 @@ live equals committed: met".
 
 A second gate run is dispatched on the head that holds this addendum; the lead reads it. No limit, check or decision of
 this ADR changed.
+
+## Addendum 4: the second gate run and the decision (2026-12-18)
+
+Run **50300707931** (`gate.yml`, windows-latest, 4 shards) on 8ef1e9f61 (`8ef1e9f61ffefe1d31bd42b95a145ce3ed3d8717`), made
+once, read from its jobs and its four `gate-windows-latest-*` artifacts. Conclusion: success. `decide`, the four shards
+(fmt, clippy and the test steps) and `complete` succeeded. The progress logs hold 7254 `ok` and **0 failed**, so the
+failed set is empty, as is the base's (50249096049).
+
+In the logs as `ok`: this work's `remeshing_fast_piston_f1233::a_fast_piston_keeps_the_mean_ratio_through_the_tree`
+(57.4 s), `remeshing_fast_piston_f1233::e12_an_unknown_rule_is_a_located_error` and
+`rcfd_mesh::remesh::tests_f1233::u4_made_edges_of_a_collapse_are_the_edges_new_to_the_mesh`; the two tests that failed
+in run 50281839127 (`mesh_interfaces_f1030::k2b_the_inventory_holds_the_five_keys`,
+`sliding_named_interface_f1031::k2b_the_inventory_holds_the_new_key`); and the unedited `remesh_f247` P-T,
+`remeshing_tree_f305` R2, `case_hashes_w48u` H1 and `baseline_hashes`.
+
+**Rule G: met**, on the second run; the first run (addendum 2) missed it for the inventory row alone.
+
+**Decision by the registered rule: done**, as in addendum 1: every check of the table holds with no amendment of the
+design or a limit, D-files holds apart from the regenerated inventory of addendum 3 (additive, its own commit 726bef59d,
+for the maintainer's list), and every mutation was caught. c1 is met with a margin of 2 % (0.2043 against 0.2), and the
+cause that sets that minimum is the follow-up's. The gate branch was deleted from origin after the run was read.
+
+Actual size, final: done; 0 further registrations; 2 heavy runs (two gates, the registration expected 1); 1 question
+(Q1); about 350 000 bytes read.
