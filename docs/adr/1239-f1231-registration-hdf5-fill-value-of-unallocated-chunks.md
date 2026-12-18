@@ -282,3 +282,17 @@ unallocated chunks are refused; that sentence is no longer true once this is on 
 > F-1231 done, on the maintainer's word for the removal of row R3 from hdf5_chunked_f014. Note: "ADR 1239, 2026-12-18, done on the maintainer's word for the removal of row R3 from hdf5_chunked_f014: ChunkedLayout carries the fill value message (0x05, then 0x04) and an unallocated chunk reads as the fill value, or zeros where none is defined, under the version 1 B-tree, single chunk, implicit, fixed array, extensible array and version 2 B-tree indexes: 29 byte-built data sets read back exactly against arrays made in the test (16 under the indexes, 13 forms of the message), 8 refusals at read, no panic on 8528 truncations and 8528 corruptions; a data set with unallocated chunks above 2^30 bytes is refused; a data set with every chunk allocated reads as before."
 
 > Follow-up, "The HDF5 reader gives the fill value of unallocated contiguous storage", deps F-1231, acceptance: "Every limit not stated here is registered in the ADR before the run. A contiguous data set whose address is undefined reads as its fill value (IV.A.2.f, type 0x05, then 0x04, by the function of ADR 1239), or zeros where none is defined, within the bound of ADR 1239, against arrays built from the specification; the row of hdf5_core_f014 C8 that asserts the refusal is replaced with the maintainer's word on the existing test (rule 2)."
+
+## Addendum 2 (2026-12-18): the registered run
+
+Nothing above is changed. The registered run is gate run 50278161402 (`gate/f1231-hdf5-fill-value`, windows-latest,
+shards 4) on bc8b465d2, conclusion success: the four shards and the jobs `decide` and `complete` succeeded. Its
+artifacts are in S (`run-50278161402`).
+
+| Row | Limit | Measured | Result |
+|---|---|---|---|
+| G1 | every test of `hdf5_fill_f1231` and of `hdf5_chunked_f014` ok in `times.tsv`; the failed set empty | 6 of 6 and 8 of 8 ok; 0 rows marked FAILED in the four `times.tsv` | met |
+
+Verdict by the decision rule: every row F1 to F5, N5, U1, U2, L1 and G1 holds with no amendment and every mutation was
+caught; **done** on the maintainer's word for 58043cdaf (question 1), which is still to be given; partial until then.
+The roadmap entries of Addendum 1 stand. The gate branch is deleted from origin after this reading.
