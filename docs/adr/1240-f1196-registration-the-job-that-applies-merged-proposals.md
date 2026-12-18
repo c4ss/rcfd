@@ -243,3 +243,95 @@ be met.
    work builds the rule as the acceptance states it, without an override.
 2. When is the trigger `push: branches: [main]` added to `roadmap-apply.yml`? Recommended: after one dry run by hand
    on main shows the summary expected for a real merge, together with the settings of ADR 1144 question 1.
+
+## Addendum 1: results (2026-12-18)
+
+Run on the lead's machine (Windows 11, Python 3.9.13, PyYAML 6.0.3) while the lead's push checks ran. The script tests
+need no profile; E2 ran in the release profile with `CARGO_BUILD_JOBS=2` and a target directory in the scratch folder.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| R0 | this file first and alone | b8dc6cf60 holds this file alone and is the first commit after 835f6de59 | yes |
+| G0 | only the eight files named | the eight files named, nothing else | yes |
+| A1 | status, gap, note, follow-up, page, ledger line, one commit, clean tree | as stated (`test_write_applies_and_commits` OK) | yes |
+| A2 | one commit by the job; new id highest plus one, in its parent's category; `process_report.py --check` exits 0 on it | as stated (`test_real_repository` OK; about 85 s on the busy machine against the 60 s estimated, no limit) | yes |
+| A3 | HEAD and status unchanged, the output names the item and the new id | as stated | yes |
+| N1 | four new ids, distinct, consecutive | F-004, F-005, F-006, F-007 | yes |
+| N2 | the same first new id for both, applied apart | F-004 and F-004 | yes |
+| S1 | stale-item; HEAD, roadmap, ledger unchanged; `gh issue create` once, the title naming the file | as stated | yes |
+| S2 | the good one applied and committed, the stale entry equal, one refusal in the ledger detail | as stated | yes |
+| S3 | `gh issue create` not called | only `gh issue list` called | yes |
+| C1 | the lists equal but for the new number at the end of the parent's; `no-category` raised | as stated | yes |
+| L1 | the second run reads only the later proposal; exit 2 with no line and no `--before` | 1 proposal file, 1 applied; exit 2 | yes |
+| F1 | exit 1, HEAD unchanged, no file modified, one refusal check-failed | as stated | yes |
+| D1 | (a), (b), (f) refused; (c), (d), (e) pass, (e) with "not read" | as stated | yes |
+| D2 | 202 read over; 35 refused (11, 32, 8 both); 15 not read | 202; 35 (11, 32, 8); 15 (`replay_d2.py` in the scratch folder, with `apply_proposals.adr_record`) | yes |
+| W1 | the workflow's text as registered; the step of `pr-check.yml` | as stated | yes |
+| P1 | the page holds the sentence | as stated | yes |
+| E1 | OK | 139 tests OK | yes |
+| E2 | passes | 2 passed, 0 failed | yes |
+| Q1 | pass; the process check may fail only on a generated file that is not current | the proposal check passes; `process_report.py --check`: 1 failure, `docs/adr/index.md` not current (left to the lead, rule 7) | yes |
+
+`python -m unittest scripts/test_apply_proposals.py`: 13 tests OK in 96.5 s.
+
+Mutations, on a clone in the scratch folder:
+
+| Mutation | Expected to fail | Failed |
+| --- | --- | --- |
+| M1 (committed) | S1, S2 | S1, S2 and S3 (S3 needs a refusal to list) |
+| M2 | A3 | A3 |
+| M3 | D1 | D1 |
+| M4 | A2 and C1 | A2, A1 and N1; C1 did not fail: it tests `add_to_category` alone, and the mutation drops its result in `plan` |
+| M5 | S3 | S3 |
+
+Every mutation was caught. The expectation of M4 named the wrong fast test (A1 and N1 assert the category text, C1
+does not pass through `plan`).
+
+Deviations, stated plainly:
+
+- The first run of the test file gave 9 errors from one fault of the new script (`roadmap_shards.read_json` takes a
+  `pathlib.Path`, and the script gave it a string). The script was corrected (a function `roadmap`), the tests'
+  assertions and every limit stayed as written, and the second run is the one in the table.
+- The step of `pr-check.yml` is in the same commit as the script, because W1 asserts it.
+- `git apply --check` of the 342 tracked mutation patches: 2 do not apply, the two the brief names as known
+  (`apps/studio-web/tests/e2e/canvas-f1150.spec.mutation.patch`,
+  `crates/rcfd-fv/tests/overset_fingerprints_adr0748.mutation.patch`); neither is of this work.
+- No Rust source or test changed, so no formatting or clippy check applies and no hosted gate was started.
+
+Not run, and not shown:
+
+- The workflow `roadmap-apply.yml` was not run, in either mode. Its YAML is checked by W1 only; the shell of its
+  `apply` job (the push, the order of push and issues) has never run.
+- `gh` was never called: `issues` is shown against a stand-in, and the search string given to `gh issue list` is
+  not verified against GitHub.
+- No hosted run of the changed `pr-check.yml`; no pull request was opened.
+- The two real merges of the acceptance, and the job on a push to main.
+
+Size (actual): partial; 1; 0; 2; 150000
+
+Decision by the registered rule: **partial**. Every row that can run here is met; the real merges are missing.
+
+Decisions taken as recommended options (the standing instruction of 2026-11-11, and the lead's in the brief): ADR
+1144 question 2, option (a), the job commits to main by itself; a follow-up starts in its parent's category; the
+range starts at the newest ledger line of kind `roadmap`; a refused proposal does not stop the others of its range;
+a run that applies nothing writes no ledger line; the done rule passes what it cannot read, with a printed line.
+
+For the lead, beside the roadmap entries: `docs/process/lead-process.md` ("Merging and pushing", and the table of the
+one writer of each shared file) and `docs/process/agent-rules.md` (rule 9) still say that the lead writes the roadmap
+and applies proposals; they are the lead's on the maintainer's word and were not edited. When the job is turned on
+they need: the job as the writer of statuses, notes, gaps and follow-up items from proposal files; the lead's own
+entry after it; a refused proposal applied by hand from its issue. `docs/process/README.md` does not link
+`roadmap-job.md` yet.
+
+## For the lead: roadmap entries
+
+Status proposed for F-1196: partial.
+
+> ADR 1240, 2026-12-18, partial: scripts/apply_proposals.py applies the proposal files a range of main added or changed, one by one (status, note, gap, follow-ups numbered from the next free number and put in their parent's category), rewrites the generated pages, appends a ledger line of kind roadmap, requires process_report.py --check and commits, refusing a stale proposal with an issue and no change; shown by script tests in temporary repositories and on a clone of the repository; the workflow roadmap-apply.yml starts by hand only and is a dry run by default, and it was not run; the done rule is a step of pr-check.yml and would have refused 35 of the 202 done proposals of the last 30 days.
+
+Gap:
+
+> Missing: the job turned on for pushes to main by the maintainer (trigger, right to push, settings of main), one run of the workflow on GitHub, the two real merges whose follow-ups get distinct numbers, an issue opened by a real refusal, a hosted run of the changed pr-check.yml. Open: an override of the done rule for an item done after an amendment that followed rule 2 (ADR 1240 Q1), when the push trigger is added (Q2).
+
+No follow-up item is proposed: the real merges are a further registration of F-1196 (rule 13). The same entries are
+in `docs/roadmap/proposals/1240-F-1196.json`.

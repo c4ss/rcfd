@@ -1,0 +1,9 @@
+{
+ "form": 1,
+ "adr": "1240",
+ "item": "F-1196",
+ "base": "835f6de59b3fa180f8b33e3fec9defeb1d47501a",
+ "status": "partial",
+ "note": "ADR 1240, 2026-12-18, partial: scripts/apply_proposals.py applies the proposal files a range of main added or changed, one by one (status, note, gap, follow-ups numbered from the next free number and put in their parent's category), rewrites the generated pages, appends a ledger line of kind roadmap, requires process_report.py --check and commits, refusing a stale proposal with an issue and no change; shown by script tests in temporary repositories and on a clone of the repository; the workflow roadmap-apply.yml starts by hand only and is a dry run by default, and it was not run; the done rule is a step of pr-check.yml and would have refused 35 of the 202 done proposals of the last 30 days.",
+ "gap": "Missing: the job turned on for pushes to main by the maintainer (trigger, right to push, settings of main), one run of the workflow on GitHub, the two real merges whose follow-ups get distinct numbers, an issue opened by a real refusal, a hosted run of the changed pr-check.yml. Open: an override of the done rule for an item done after an amendment that followed rule 2 (ADR 1240 Q1), when the push trigger is added (Q2)."
+}
