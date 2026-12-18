@@ -420,7 +420,7 @@ fn floats(case: &Case, path: &str) -> Vec<f64> {
         .collect()
 }
 
-fn compile_t(case: &Case, path: &str, dim: Dimension) -> Result<Option<Compiled>, Diagnostic> {
+pub(crate) fn compile_t(case: &Case, path: &str, dim: Dimension) -> Result<Option<Compiled>, Diagnostic> {
     let src = get_s(case, path);
     if src.trim().is_empty() {
         return Ok(None);

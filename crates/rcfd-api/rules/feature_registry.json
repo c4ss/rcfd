@@ -713,6 +713,8 @@
     {"path": "restart", "case": "flow", "reason": "run control"},
     {"path": "chain", "case": "flow", "reason": "run control: a sequence of stages"},
     {"path": "study", "case": "flow", "reason": "run control: a parameter study"},
+    {"path": "motions", "case": "flow", "reason": "motion definitions (ADR 0941, F-1069), data that a technique names; the technique is the feature (sliding)"},
+    {"path": "connectors", "case": "flow", "reason": "connector definitions between the DOFs of motions (ADR 0941, F-1069), data of the motion a technique names"},
     {"path": "mesh", "case": "solid", "reason": "the mesh and its generator's build options (ADR 0942 A4)"},
     {"path": "node_sets", "case": "solid", "reason": "set definitions, the regions that features name"},
     {"path": "analysis", "case": "solid", "reason": "the analysis selector and its numerics; its modal variant is the feature modal"},
