@@ -222,3 +222,63 @@ blocks) stay refused; a file written by the HDF5 library; writing. No case key a
 2. **The builder `tests/hdf5_support/chunked.rs`** (ADR 1212's support file, not a test) gains the field `extra` in its
    own commit; row U1 shows the existing fixtures keep their bytes. (a) accept it as an additive edit of a support file;
    (b) have the new tests carry a second builder instead. Recommended: (a).
+
+## Addendum 1 (2026-12-18): results, before the registered run
+
+Nothing above is changed. Commits, in the registered order: c487e964f the reader (`hdf5/mod.rs`, `hdf5/chunk.rs`);
+c96391e10 the builder's field `extra` (question 2); ccf696ec7 the new test file; 67eb3fc70 the committed mutation M1;
+58043cdaf the removal of row R3 from `hdf5_chunked_f014.rs`, alone (question 1); then the docs page, the proposal file
+and this addendum. H for the code is 58043cdaf. No limit, fixture or test was changed after a run. Logs are in S
+(`U2-reader-commit.log`, `L1-58043cdaf.log`, `mutations.log`, `dump-{B,H}-k{0,2}.bin`).
+
+Deviations: the new test file was run once before its commit, without its printed lines (6 of 6 passed); `rustfmt`
+then re-broke one `println!` of it, and the numbers below are from the run at 58043cdaf. The mutations and the dump of
+row U1 ran on a scratch copy of ccf696ec7, whose reader, builder and new test file are those of 58043cdaf.
+
+| Row | Limit | Measured | Result |
+|---|---|---|---|
+| F1 | 5 of 5 equal; a level-1 node in the B-tree of `v1a` | 5 of 5; levels [0, 0, 1] | met |
+| F2 | 11 of 11 equal | 11 of 11 | met |
+| F3 | 13 of 13 equal | 13 of 13 | met |
+| F4 | 8 of 8 refused at read with the named words | 8 of 8 | met |
+| F5 | 1 of 1 equal | 1 of 1 | met |
+| N5 | 0 panics; every plain prefix and every end-of-file prefix shorter than the chunks' end an error; every inversion in a checksummed block or Fletcher-32 chunk an error | F0 2832, F2 3048 and FM 2648 bytes; 8528 prefixes twice and 8528 inversions, 0 panics, 0 and 0 reads without an error; 4839 such inversions, 0 not an error | met |
+| U1 | (a) 0 files outside the list; (b) K0 and K2 identical at B and H | (a) 9 files, all in the list: `hdf5/chunk.rs`, `hdf5/mod.rs`, `hdf5_support/chunked.rs`, `hdf5_fill_f1231.rs`, its `.mutation.patch`, `hdf5_chunked_f014.rs`, this ADR, the proposal file, `docs/interchange-formats.md`; (b) K0 3112 bytes and K2 3680 bytes, `cmp` finds no difference | met |
+| U2 | at the reader's commit 7 tests pass and `b6` gives 9 of 10 with R3; at H 8 of 8 | at c487e964f: 7 passed, `b6` 9 of 10, "R3 an unallocated chunk: read without an error"; at 58043cdaf: 8 passed, `b6` 9 of 9 | met |
+| L1 | exit 0 each, the two stale patches apart | `rustfmt --check` of the 76 tracked `.rs` files of `rcfd-io` 0; clippy 0; `--lib` 40 passed; `hdf5_fill_f1231` 6 passed; `hdf5_chunked_f014` 8; `hdf5_core_f014` 11; `hdf5_dense_f014` 8 (1 ignored); `cgns_reader_f014` 9; `cgns_export_f103` 6; `docs_site` 2 passed; 342 patches, the two known stale ones the only ones that do not apply; `roadmap_proposals.py check` 0; `process_report.py --check` 1 failure, "generated file is not current: docs/adr/index.md", left to the lead (rules 7 and 9) | met, with that one generated file named |
+| G1 | the registered run | not yet run; Addendum 2 | pending |
+
+Mutations, each run once against the test named:
+
+| Id | Caught by | How it failed |
+|---|---|---|
+| M1 | `f2_layout_version_4_every_index` | 2 of 11 equal (the two that read zeros) |
+| M2 | `f3_every_form_of_the_fill_value_message` | 11 of 13 (`m_both`, `m_both_undef`) |
+| M3 | `f3_every_form_of_the_fill_value_message` | 11 of 13 (the two version 2 messages not defined: a read past the message) |
+| M4 | `f3_every_form_of_the_fill_value_message` | 12 of 13 (`m_v3_undef`) |
+| M5 | `f3_every_form_of_the_fill_value_message` | 12 of 13 (`m_v1_undef`) |
+| M6 | `f4_refusals_at_the_point_they_happen` | a panic in `chunk.rs` where the value is copied (lengths differ) |
+| M7 | `f4_refusals_at_the_point_they_happen` | 7 of 8, X8 read without an error |
+| M8 | `f5_the_message_is_not_read_when_every_chunk_is_allocated` | 0 of 1 |
+
+8 of 8 caught.
+
+Clauses: a1 met (the field, rows F3 and M2); a2 and a3 met by F1 to F3 under every index of ADR 1212; a4 met (the
+expected arrays are made in the test file); a6 met by F5, U1 and U2; a5: the row is replaced (F1's `r3`, the commit
+58043cdaf), and the maintainer's word on that commit is still to be given. Not run: G1 (Addendum 2); `baseline_hashes`
+(no shared solver file touched). No golden, hash table or existing test other than the row of a5 is edited.
+
+Actual size: done on the maintainer's word; 0; 0; 2; 190000
+
+Verdict so far by the decision rule: every local row is met and every mutation caught; **done** once G1 holds and the
+maintainer has given the word on 58043cdaf, partial until then. Questions 1 and 2 stand as stated, with the same
+recommendations. One design choice was taken under rule 6 and is the maintainer's to change: the bound of 2^30 bytes on
+a data set with unallocated chunks.
+
+For the lead: roadmap entries (also `docs/roadmap/proposals/1239-F-1231.json`, checked with
+`python scripts/roadmap_proposals.py check docs/roadmap/proposals/1239-F-1231.json`). F-014's gap still says that
+unallocated chunks are refused; that sentence is no longer true once this is on main.
+
+> F-1231 done, on the maintainer's word for the removal of row R3 from hdf5_chunked_f014. Note: "ADR 1239, 2026-12-18, done on the maintainer's word for the removal of row R3 from hdf5_chunked_f014: ChunkedLayout carries the fill value message (0x05, then 0x04) and an unallocated chunk reads as the fill value, or zeros where none is defined, under the version 1 B-tree, single chunk, implicit, fixed array, extensible array and version 2 B-tree indexes: 29 byte-built data sets read back exactly against arrays made in the test (16 under the indexes, 13 forms of the message), 8 refusals at read, no panic on 8528 truncations and 8528 corruptions; a data set with unallocated chunks above 2^30 bytes is refused; a data set with every chunk allocated reads as before."
+
+> Follow-up, "The HDF5 reader gives the fill value of unallocated contiguous storage", deps F-1231, acceptance: "Every limit not stated here is registered in the ADR before the run. A contiguous data set whose address is undefined reads as its fill value (IV.A.2.f, type 0x05, then 0x04, by the function of ADR 1239), or zeros where none is defined, within the bound of ADR 1239, against arrays built from the specification; the row of hdf5_core_f014 C8 that asserts the refusal is replaced with the maintainer's word on the existing test (rule 2)."
