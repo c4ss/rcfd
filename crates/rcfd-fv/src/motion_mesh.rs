@@ -467,6 +467,8 @@ pub struct SlidingJoin {
     turning_walls: Vec<(String, Vec3, Vec3, f64)>,
     /// The radial inlet of the annulus: patch, velocity (F-1203, ADR 1155 D2).
     radial_inlet: Option<(String, f64)>,
+    /// The patches `load` sums in place of `walls` (F-1069, ADR 1241).
+    load_patches: Option<Vec<String>>,
     rho: f64,
     nu: f64,
     pending: Option<PendingMesh>,
@@ -488,6 +490,7 @@ impl SlidingJoin {
             walls_at_rest,
             turning_walls: Vec::new(),
             radial_inlet: None,
+            load_patches: None,
             rho,
             nu,
             pending: None,
@@ -506,6 +509,13 @@ impl SlidingJoin {
     /// step's new face centres, after the step data and before the rotor walls' conditions. `None`: the join unchanged.
     pub fn with_radial_inlet(mut self, radial_inlet: Option<(String, f64)>) -> SlidingJoin {
         self.radial_inlet = radial_inlet;
+        self
+    }
+
+    /// The join whose fluid load is summed over `patches` in place of the rotor's wall patches (F-1069, ADR 1241: a
+    /// motion's `force_patches`). Without the call the join is unchanged.
+    pub fn with_load_patches(mut self, patches: Vec<String>) -> SlidingJoin {
+        self.load_patches = Some(patches);
         self
     }
 
@@ -685,7 +695,8 @@ impl MeshTechnique for SlidingJoin {
     }
 
     fn load(&self, s: &PimpleSolver, about: Vec3) -> Result<FluidLoad, String> {
-        let (force, moment) = patch_force_moment(&s.geom, &s.u, &s.p, self.rho, self.nu, &self.walls, about)?;
+        let patches = self.load_patches.as_ref().unwrap_or(&self.walls);
+        let (force, moment) = patch_force_moment(&s.geom, &s.u, &s.p, self.rho, self.nu, patches, about)?;
         Ok(FluidLoad { force, moment })
     }
 

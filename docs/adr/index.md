@@ -89,7 +89,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1033](1033-f480-registration-axial-velocity-in-the-surface-series-format.md) | F-480 registration: the axial velocity in the surface-series format, and the one-section split of the wave drive | REGISTERED | 2026-12-05 | 1 | F-480 | done |
 | [1159](1159-f221-registration-the-surviving-mutations-on-the-current-head.md) | F-221 registration: the surviving mutations MU3 and MU6 on the current head | REGISTERED | 2026-12-16 | 2 | F-221 | partial |
 
-## Multiphase and particles (14)
+## Multiphase and particles (15)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -107,8 +107,9 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1193](1193-f127-registration-wedge-diagnosis.md) | F-127 registration: diagnosis of the axisymmetric wedge of ADR 1192 on small meshes | REGISTERED | 2026-12-16 | 1 | F-127 | partial |
 | [1194](1194-f127-registration-oblique-symmetry-pressure.md) | F-127 registration: a fixed-flux pressure condition on symmetry and slip planes whatever their normal | REGISTERED | 2026-12-16 | 1 | F-127 | partial |
 | [1195](1195-f127-registration-wedge-thin-angle.md) | F-127 registration: diagnosis of the thin-angle divergence of the wedge pipe flow (W of ADR 1194) | REGISTERED | 2026-12-17 | 1 | F-127 | partial |
+| [1196](1196-f127-registration-per-component-rau.md) | F-127 registration: per-component pressure coupling `rAU_k = V/a_kk` in the VOF host (the remedy of ADR 1195) | REGISTERED | 2026-12-17 | 4 | F-127 | partial |
 
-## Moving meshes, rotors and coupling (107)
+## Moving meshes, rotors and coupling (109)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -219,6 +220,8 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1231](1231-f1092-registration-sector-sliding-on-a-named-interface-pair.md) | F-1092 registration: periodic sector sliding on a named interface pair | REGISTERED | 2026-12-16 | 2 | F-1092 | partial |
 | [1232](1232-f1065-registration-motion-source-to-mesh-technique.md) | F-1065 registration: one interface from a motion source to the mesh techniques | REGISTERED | 2026-12-16 | 4 | F-1065 | done |
 | [1233](1233-f1066-registration-solved-rotation-on-the-sliding-join-explicit.md) | F-1066 registration: a solved rotation drives the sliding rotor zone, explicit coupling | REGISTERED | 2026-12-17 | 3 | F-1066 | done |
+| [1241](1241-f1069-registration-motions-and-connectors-tables-in-the-case-tree.md) | F-1069 registration: the [motions] and [connectors] tables and [mesh.sliding] motion = in the case tree | REGISTERED | 2026-12-18 | 3 | F-1069 | done |
+| [1243](1243-f1233-registration-remeshing-fast-piston-collapse-rule.md) | F-1233 registration: local remeshing keeps the mean ratio above 0.2 on the fast piston stroke | REGISTERED | 2026-12-18 | 4 | F-1233 | done |
 
 ## Structural solver (396)
 
@@ -881,7 +884,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 |---|---|---|---|---|---|---|
 | [0730](0730-f826-f830-proposal-ui-metadata-in-the-case-schema-and-help-from-the-engine.md) | F-826 and F-830 proposal: UI metadata in the case schema, and help and an error catalogue from the engine | ACCEPTED | 2026-11-17 | 0 | F-830 | partial |
 
-## Quality, docs and validation (98)
+## Quality, docs and validation (99)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -983,6 +986,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1161](1161-f858-registration-the-gate-runs-edit-lock-f855-and-keeps-a-failed-tests-project-folder.md) | F-858 registration: the gate runs edit_lock_f855 and keeps the project folder of a failed edit-lock test | REGISTERED | 2026-12-16 | 2 | F-858 | partial |
 | [1162](1162-f269-registration-data-gated-fail-switch-and-inline-scan.md) | F-269 registration: a switch that fails the data-gated tests, and the scan of inline test modules | REGISTERED | 2026-12-16 | 1 | F-269 | partial |
 | [1168](1168-f1195-registration-the-pull-request-check.md) | F-1195 registration: the pull request's required check (selected tests, baseline_hashes, committed mutations) | REGISTERED | 2026-12-16 | 2 | F-1195 | partial |
+| [1236](1236-f1219-registration-a-data-file-under-a-crate-selects-its-readers-and-a-pin-only-workflow-change-selects-no-rust-test.md) | F-1219 registration: a file under a crate that is no Rust source selects the binaries that read it, and a workflow change that only moves an action's pin selects no Rust test | REGISTERED | 2026-12-18 | 1 | F-1219 | done |
 
 ## Records with no item in the file name (279)
 

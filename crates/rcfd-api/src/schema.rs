@@ -2013,6 +2013,9 @@ pub fn case_schema() -> Schema {
         .field("particles", crate::particles::schema())
         .field("mixing_plane", crate::mixing_run::schema())
         .field("dynamic_mesh", crate::dynmesh::schema())
+        // F-1069, ADR 1241: two optional tables, absent from every case that does not write them
+        .field("motions", crate::motions::motions_schema())
+        .field("connectors", crate::motions::connectors_schema())
         .field(
             "boundaries",
             Schema::named(boundary).doc("Boundary conditions by patch name"),
