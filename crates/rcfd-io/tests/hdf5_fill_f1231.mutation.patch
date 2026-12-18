@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-io --release --target-dir target/mutation --test hdf5_fill_f1231 -- f2_layout_version_4_every_index
+diff --git a/crates/rcfd-io/src/hdf5/chunk.rs b/crates/rcfd-io/src/hdf5/chunk.rs
+index 468b8083d..74c7427d0 100644
+--- a/crates/rcfd-io/src/hdf5/chunk.rs
++++ b/crates/rcfd-io/src/hdf5/chunk.rs
+@@ -844,7 +844,7 @@ fn assemble(
+     };
+     let mut out = vec![0u8; n];
+     if let Some(v) = value {
+-        out.chunks_exact_mut(elem).for_each(|e| e.copy_from_slice(&v));
++        out.chunks_exact_mut(elem).for_each(|e| e.copy_from_slice(&vec![0; v.len()]));
+     }
+     for (offset, data) in decoded {
+         copy(&mut out, &data, g, &offset, elem);
