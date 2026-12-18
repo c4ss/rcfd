@@ -233,3 +233,103 @@ Todo if the code cannot be built as designed.
   `RemeshSettings::for_size`, which changes the results of remeshing cases and needs ADR 0215's P-T and ADR 1165's R2
   run again as new records. Recommendation (b) after one release with (a), since the default rule holds cells for a
   reason that is not its purpose. It is not taken here: it changes a default result (rule 6).
+
+## Addendum 1: results (2026-12-18)
+
+Commits: registration 6c689a0c9; code, tests and the two pages 25800ab70; the mutation
+patch, the proposal file and this addendum after it. Release builds on Windows, `CARGO_BUILD_JOBS=4`, `--offline`, the
+target folder in the scratch folder. No limit and no part of the design changed; there is no amendment.
+
+**Built** (D1 to D3 as registered): `crates/rcfd-mesh/src/remesh.rs` (the field `RemeshSettings::collapse_made_edges`,
+`false` in `for_size`; `Work::made_longest`; one changed expression in step 3 of `Work::run`; the unit-test module
+`tests_f1233`); `crates/rcfd-api/src/dynmesh.rs` (the key `improvement_collapse` of the table's schema and its use in
+`remesher`); `crates/rcfd-api/tests/remeshing_fast_piston_f1233.rs` with its mutation patch; one row of
+`docs/case-schema.md` and one paragraph of `docs/dynamic-mesh.md`. `comp.rs`, `sim.rs` and `rcfd-fv` are not edited.
+
+| Check | Limit | Measured | Verdict |
+| --- | --- | --- | --- |
+| **A-Q (c1)** | `>= 0.2` | tree after every step **0.2043**; L-F after the steps 0.2041, after the events 0.2125 | met (margin 1.02; the estimate was 0.24) |
+| A-eq (c2) | `<= 1e-12` | 0 in `rho`, `p`, `u` and time; 7599 steps with equal cell counts | met |
+| A-A1 (c2) | `abs <= 2e-2` | 2.350e-4 | met |
+| A-B4 (c2) | `>= 5` | 306 | met |
+| A-B2s (c2) | `<= 1e-13` | 5.03e-15 | met |
+| A-B3 (c2) | `<= 1e-13` | 4.66e-15 | met |
+| T16 (c3) | unedited, passes, the same printed output | `git diff` of the base empty; 2 passed; the printed output equals the base's line for line apart from the wall times (A1 3.692e-6, A2 9.447e-6, 1806 events, Q 0.2407, 435 splits, 454 collapses, 337 removals, 5 flips, 2086 relocations, 55497 steps) | met |
+| D-305 | unedited, passes, R2's record | 5 passed, 2 ignored; R2: 7799 steps, 258 events, 0.1404 after the steps at `t = 2.8701`, 0.1470 after the events at `t = 2.8437` | met |
+| H1, BH | pass | `case_hashes_w48u` 1 passed; `baseline_hashes` 3 passed, 1 ignored (as before) | met |
+| U4 | equal bit for bit; set-up | 501 valid collapses, all equal; 29 whose longest made edge is shorter than the longest edge of the new cells; 501 that make an edge | met |
+| E12 | the path named | `dynamic_mesh.remeshing.improvement_collapse` | met |
+| D-files | as stated | `git diff e758ce9a0 -- crates apps`: `dynmesh.rs`, `remesh.rs`, the new test file and its patch | met |
+| `case_schema_page`, `docs_site` | pass | 2 passed; 2 passed | met |
+
+**Reading of A-Q.** The cell of the diagnosis is no longer held: its collapse is taken, and the run has 306 events
+against 258. The limit is met by 0.004, not by the 0.04 of the estimate. A scratch run after the registered run (the
+committed remesher copied into the scratch crate with printing; it reproduces 7599 steps, 306 events and 0.2041) shows
+what sets the new minimum: another cell on a long edge of the piston's rim, here the edge from corner to corner along
+`z` at `y = 0`, 0.1 long, with a band point on the side `ymin` 0.007 from its midpoint. It is below 0.23 for 180 steps
+(`t = 2.076` to `2.191`) and reaches 0.2043. Its improving collapses make edges of 0.072 to 0.086, longer than
+`l_max = 0.07`, so D1's rule refuses them, as it should. The common cause of both cells is not removed by this work: a
+rim edge of 0.1 that step 1 cannot split while a band point lies beside its midpoint. How that edge arises was not
+traced (a step-2 collapse along the rim, which ADR 0215 amendment 2 item 3 allows up to `2 l_max`, is the likely source).
+The limit holds on P-F; the rule is no bound on the mean ratio, and another mesh or stroke can fall below 0.2. The
+follow-up below asks for the cause.
+
+**Development run** (scratch, ADR 0215's D-b, the changed remesher of the library): with the default rule 16505 steps,
+1144 events, smallest mean ratio 0.2649; with `collapse_made_edges` 16405 steps, 1141 events, 0.2658; no failure, the
+operator counts alike (collapses 525 and 583).
+
+**Mutations** (each applied alone to the worktree file by an exact replacement, its test run once, the file restored and
+compared byte for byte; deviation: the worktree, not a copy).
+
+| Id | Must fail | Result |
+| --- | --- | --- |
+| MU1 (committed) | A (A-Q) | failed: A-Q 0.1404 (after the steps 0.1404, after the events 0.1470), ADR 1165's numbers |
+| MU2 | A | failed: A-eq, the cell count after every step |
+| MU3 | U4 | failed: collapse 1 onto 0, 0 against 0.1 |
+| MU4 | U4 | failed: collapse 1 onto 0, 0.0433 against 0.1 |
+
+**Format and lints.** `rustfmt --edition 2021 --check` on every tracked `.rs` file of `rcfd-mesh` and `rcfd-api`: clean.
+`cargo clippy -p rcfd-mesh -p rcfd-api --all-targets -- -D warnings`: clean. `git apply --check` on the 342 tracked
+mutation patches: all apply except the two the brief names as stale (`canvas-f1150.spec` and
+`overset_fingerprints_adr0748`).
+
+**Deviations and disclosures.**
+
+- A's registered run (25800ab70's code before rustfmt laid out a few of its lines, with no other change) was made once. A ran a second time
+  with the other test files of `rcfd-api` on the formatted code, by an oversight in the command; it printed the same
+  numbers. U4 ran once before A and once after the formatting, with the same output.
+- The scratch diagnosis of the new minimum was run after the registered run and changed nothing.
+- `docs_site` was run after the mutations; the ADR text added since is this addendum.
+- The base run of T16 took 287 s and the run after 192 s (the machine's load); the comparison leaves the times out.
+
+**Not run / not done.** The gate (G) is dispatched after this addendum and read by the lead. The Studio inventory row
+is not regenerated (below). `rcfd run` with the key was not run (registered as not covered).
+
+**Additive golden edit (for the lead, rule 3).** `apps/studio-web/capabilities/inventory.json` gains one row after
+`case:dynamic_mesh.remeshing.h0`, written here in the form of its neighbours and not produced by `npm run capabilities`:
+
+    {"id":"case:dynamic_mesh.remeshing.improvement_collapse","kind":"case_key","source":"settings.schema","type":"string","enum":["cavity_edges","made_edges"]},
+
+with `case_key` and `total` raised by one, and the count of `dynamic_mesh` in `docs/studio-coverage.md` raised by one.
+
+Actual size: done; 0 further registrations; 1 heavy run (the gate); 1 question (Q1); about 330 000 bytes read.
+
+**Decision by the registered rule: done.** Every check of the table holds in the local runs with no amendment, D-files
+holds and every mutation was caught. c1 is met with a margin of 2 %; that is stated above and in the note.
+
+### For the lead: roadmap entries
+
+> status: done
+
+> ADR 1243, 2026-12-18, done: with [dynamic_mesh.remeshing] improvement_collapse = "made_edges" (RemeshSettings::collapse_made_edges; opt-in, the default unchanged bit for bit) an improvement collapse is refused for length only by the edges it makes, and ADR 1165's piston P-R with the stroke T = 4 through the case tree keeps the smallest mean ratio at 0.204 after every step and 0.212 after every event (limit 0.2; 0.140 with the default rule, where a 0.1 long edge of the piston's rim that the collapse does not make held one cell for 704 steps), the tree equal to the library run to 0 over 7599 steps, p V^gamma 2.35e-4, 306 events, mass 5.0e-15 and volume 4.7e-15 per step, and ADR 0215's T = 16 run prints the same record as before.
+
+> follow-up: "Local remeshing splits a long edge of the piston's rim that a nearby band point protects", deps F-1233; acceptance as in `docs/roadmap/proposals/1243-F-1233.json` (the smallest mean ratio at least 0.25 on P-F, no long edge left on a box-edge line).
+
+F-305's gap names this miss; with the key the limit is met, with the default it is not (Q1). Whether F-305 moves is the
+lead's.
+
+## Open questions for the maintainer (addendum)
+
+Q1 of the registration stands, with the measured numbers: the default rule leaves 0.140 on P-R, `made_edges` 0.204.
+Recommendation, made more exact by the result: (a) now, and (b) once the follow-up has removed the long rim edge,
+since 0.204 is a thin margin to make a default of.
