@@ -411,3 +411,12 @@ rcfd-mcp (26 binaries, which hold the registry's catalogue and its goldens) with
 
 The decision of addendum 1 stands by the registered rule (no registered row is touched); the item is done when the
 second hosted gate is green. That run is addendum 3.
+
+## Addendum 3: the second hosted gate (2026-12-18)
+
+Hosted gate run 50301143267 (`gate.yml`, windows-latest, 4 shards) on head 32961719c (addendum 2's commit, the code
+and tests of addendum 1 with the two registry rows): **success**. `decide`, the four shards and `complete` succeeded;
+`issues` was skipped, as on every run without a failure. The two tests of addendum 2 pass in it.
+
+Decision by the registered rule: **done**. Every registered row is met (addendum 1), and the full gate is green on
+the head that holds the correction of addendum 2. The gate branch `gate/f1069-motions-connectors-tables` is deleted.
