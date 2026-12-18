@@ -239,3 +239,14 @@ Status proposed: done. The same entries are in `docs/roadmap/proposals/1242-F-12
 > ADR 1242, 2026-12-18, done: a file named .cgns (any letter case) that starts with the HDF5 signature is read by rcfd_io::cgns as a flow case's mesh.file, by rcfd check-mesh and convert, and by import_mesh and inspect_mesh (the mesh import the Studio uses); each route gives read_file's mesh bit for bit on a fixture written by rcfd_io::cgns_write (13 of 13 comparisons), three refusals of the reader reach each route with their text (15 of 15), and a Gmsh file named .cgns, an HDF5 file under another name and every existing test keep their reader and message; no file written by the CGNS library is read, and the registry rows stay NotSupported.
 
 No follow-up items.
+
+## Addendum 2: the hosted gate and the help lines' commit (2026-12-18)
+
+Hosted gate: run 50281995275 (`gate.yml`, windows-latest, 4 shards) on branch `gate/f1232-cgns-import-routes` at
+9fcf01bc025f8b5591fc02384edd3e0caa33daab: conclusion success; the jobs `decide`, shards 1/4 to 4/4 and `complete` each
+success, `issues` skipped. Read from the run with `gh run view`. The gate branch was deleted after this.
+
+At the lead's request the two help lines of D3 are in a commit of their own. They were first committed with the code
+(bce1567c); history is not rewritten, since this record cites those commits: 68e7e0e2 takes the two lines out and
+53bf3b82 puts them back, alone. Between the two, H1 does not hold. The tree at 53bf3b82 is the gated tree, byte for byte
+(`git diff 9fcf01bc 53bf3b82` is empty); after it only this addendum is added. Nothing was run again.
