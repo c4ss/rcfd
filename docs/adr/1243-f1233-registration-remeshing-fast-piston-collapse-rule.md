@@ -333,3 +333,41 @@ lead's.
 Q1 of the registration stands, with the measured numbers: the default rule leaves 0.140 on P-R, `made_edges` 0.204.
 Recommendation, made more exact by the result: (a) now, and (b) once the follow-up has removed the long rim edge,
 since 0.204 is a thin margin to make a default of.
+
+## Addendum 2: the registered gate run (2026-12-18)
+
+Run **50281839127** (`gate.yml`, windows-latest, 4 shards) on ea2ce1d9f (`ea2ce1d9f260e031cc49ddc283feb6a7e92f3022`),
+made once, read from its jobs and its four `gate-windows-latest-*` artifacts. Conclusion: failure. Shards 3 and 4,
+`decide` and `complete` succeeded; the test step of shards 1 and 2 failed, one test each. The progress logs hold 7252
+`ok` and **2 failed**. The fmt and clippy steps passed.
+
+| Failed test | In the base 50249096049 | Whose |
+| --- | --- | --- |
+| `rcfd-api/mesh_interfaces_f1030::k2b_the_inventory_holds_the_five_keys` | passed | this work's |
+| `rcfd-api/sliding_named_interface_f1031::k2b_the_inventory_holds_the_new_key` | passed | this work's |
+
+Both failed in the first run and in the gate's re-run, with the same line: "K2b: live 985 rows, committed 984 rows;
+live equals committed: MISSED". Each compares the `case_key` rows of the live case schema with those committed in
+`apps/studio-web/capabilities/inventory.json`. The schema has the new key
+`dynamic_mesh.remeshing.improvement_collapse`, and the committed inventory does not have its row. Neither is a flake and
+neither is new to main: they are the consequence of the registration's choice to leave the inventory row to the lead.
+The registration's statement that the gate does not look at the inventory was wrong: these two tests of `rcfd-api`
+(ADR 1111 amendment 2, ADR 1114) do, and they were not found in the reading.
+
+This work's tests in the logs: `remeshing_fast_piston_f1233::a_fast_piston_keeps_the_mean_ratio_through_the_tree` (55.8
+s), `remeshing_fast_piston_f1233::e12_an_unknown_rule_is_a_located_error` and
+`rcfd_mesh::remesh::tests_f1233::u4_made_edges_of_a_collapse_are_the_edges_new_to_the_mesh` are `ok`. So are the
+unedited `remesh_f247` (P-T and N2), `remeshing_tree_f305` (K, D1b, E, N1, R2, X1, X2), `case_hashes_w48u` and
+`baseline_hashes`.
+
+**Rule G: not met** (two failed tests outside the base's empty set, both this work's).
+
+**The fix and why it is not made here.** One added row in `apps/studio-web/capabilities/inventory.json`, after
+`case:dynamic_mesh.remeshing.h0` (the row of addendum 1), with `case_key` 984 to 985 and `total` 1420 to 1421, and the
+count of `dynamic_mesh` in `docs/studio-coverage.md` raised by one; no row changes or leaves. That file is a committed
+record that tests compare against, and the lead's instruction for this step is to stop where a fix needs an edit of one.
+The edit is of the additive class (rule 3; the maintainer's standing yes of 2026-12-17 for additive inventory rows, as
+used by ADR 1165 amendment 3). After it, a second gate run is needed.
+
+The decision of addendum 1 (done by the local checks) stands for the acceptance; the item is not ready to merge until
+the inventory row is in and a gate run is green.
