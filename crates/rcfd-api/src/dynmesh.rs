@@ -83,7 +83,12 @@ pub(crate) fn remesher(case: &Case) -> Result<Option<TetRemesher>, Vec<Diagnosti
         &opt,
     )
     .map_err(|e| vec![d(REMESHING, format!("the tetrahedral mesh of the box_3d box: {e}"))])?;
-    TetRemesher::from_tet_mesh(&tm, box_planes([0.0; 3], hi), RemeshSettings::for_size(h0))
+    // F-1233, ADR 1243 D3: the rule of the improvement collapse; the default is ADR 0215's
+    let settings = RemeshSettings {
+        collapse_made_edges: get_s(case, &format!("{REMESHING}.improvement_collapse")) == "made_edges",
+        ..RemeshSettings::for_size(h0)
+    };
+    TetRemesher::from_tet_mesh(&tm, box_planes([0.0; 3], hi), settings)
         .map(Some)
         .map_err(|e| vec![d(REMESHING, e.to_string())])
 }
@@ -389,7 +394,12 @@ pub fn schema() -> Schema {
                     Schema::enumeration("tetrahedral", &["tetrahedral"])
                         .doc("tetrahedral: the Delaunay mesh of the box [0, lx] x [0, ly] x [0, lz] whose surface is cut into nx x ny x nz squares, with size h0 and 3 quality sweeps (ADR 0215 M0); patches xmin, xmax, ymin, ymax, zmin, zmax, all walls"),
                 )
-                .field("h0", Schema::float(0.0).doc("Target edge length [m] (> 0): edges are kept within [0.5 h0, 2 h0], the band behind the piston is 2 h0 wide (ADR 0215 S1)")),
+                .field("h0", Schema::float(0.0).doc("Target edge length [m] (> 0): edges are kept within [0.5 h0, 2 h0], the band behind the piston is 2 h0 wide (ADR 0215 S1)"))
+                .field(
+                    "improvement_collapse",
+                    Schema::enumeration("cavity_edges", &["cavity_edges", "made_edges"])
+                        .doc("Which edges refuse a collapse that would improve a poor cell when they are longer than 2 h0: cavity_edges = every edge of the cells it leaves (default, ADR 0215 amendment 2); made_edges = only the edges the collapse makes, so a long edge already in the cavity does not hold a poor cell (F-1233, ADR 1243)"),
+                ),
         )
 }
 
