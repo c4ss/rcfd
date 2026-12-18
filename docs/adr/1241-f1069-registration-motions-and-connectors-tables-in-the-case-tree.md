@@ -383,3 +383,31 @@ registration. For the maintainer's eye only: commit 226fdb464 (the additive inve
 
 No follow-up. The same entries are in `docs/roadmap/proposals/1241-F-1069.json`, which passes
 `python scripts/roadmap_proposals.py check docs/roadmap/proposals/1241-F-1069.json`.
+
+## Addendum 2: the first hosted gate and the feature registry (2026-12-18)
+
+Hosted gate run 50282279126 (`gate.yml`, windows-latest, 4 shards) on head a98954c58: **failure**. Shards 3/4 and 4/4,
+`decide` and `complete` succeeded; shard 1/4 failed `feature_registry_f1108::n1_each_wrong_registry_is_refused_naming_its_cause`
+and shard 2/4 failed `feature_registry_f1108::a2_every_table_is_a_feature_or_not_a_feature`, one test each and no
+other. The base's run 50249096049 on main was green, so both are this item's.
+
+Cause, reproduced on the worktree at a98954c58: the two new top-level tables were not entered in
+`crates/rcfd-api/rules/feature_registry.json`. A2 prints "flow table motions is neither a feature nor listed as not a
+feature" and the same for `connectors`; N1's case d (the not-feature `study` removed) expects exactly two coverage
+problems and found four, the same two beside its own.
+
+Why the runs of addendum 1 missed it: row X of the registration lists the sliding, motion and schema files and the
+`--lib` tests, and no file of the feature registry; the registration did not read ADR 0947's rule that every table of
+the schema is entered in the registry, and the whole test suite of rcfd-api was not run on the worktree. A defect of
+the registration's reading, not of a limit: no limit, check or set-up of this ADR changes.
+
+Correction: two rows added to `not_features` of the registry, `motions` and `connectors` of the flow case, as
+definitions that a technique names (as `registers` and `tables` are entered); the feature that turns the rotor is
+`sliding`, which is entered already, and the catalogue of motion kinds and connector types is F-1075's. No test file,
+golden, hash table or mutation patch is edited. With it, on the worktree: `feature_registry_f1108` 6 passed (1
+ignored), `_f1109` 3 (2 ignored), `_f1109_restore` 2, `_f1110` 6, `_f1112` 6, `_f1113` 7, `_f1140` 4 (1 ignored),
+`motions_connectors_f1069` 25, `rules_w19c` 8 (1 ignored), `baseline_hashes` 3 (1 ignored), and every test of
+rcfd-mcp (26 binaries, which hold the registry's catalogue and its goldens) with 0 failed.
+
+The decision of addendum 1 stands by the registered rule (no registered row is touched); the item is done when the
+second hosted gate is green. That run is addendum 3.
