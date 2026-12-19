@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1242",
+  "item": "F-1232",
+  "base": "43786fe4480e9efa9f176677f120b84bfa4588c5",
+  "status": "done",
+  "note": "ADR 1242, 2026-12-18, done: a file named .cgns (any letter case) that starts with the HDF5 signature is read by rcfd_io::cgns as a flow case's mesh.file, by rcfd check-mesh and convert, and by import_mesh and inspect_mesh (the mesh import the Studio uses); each route gives read_file's mesh bit for bit on a fixture written by rcfd_io::cgns_write (13 of 13 comparisons), three refusals of the reader reach each route with their text (15 of 15), and a Gmsh file named .cgns, an HDF5 file under another name and every existing test keep their reader and message; no file written by the CGNS library is read, and the registry rows stay NotSupported.",
+  "follow_ups": []
+}

@@ -459,6 +459,16 @@ impl Workspace {
                 false,
                 Tags::default(),
             )
+        } else if rcfd_io::cgns::claims_file(&src) {
+            // F-1232 (ADR 1242 D4): a `.cgns` file with the HDF5 signature, before the Fluent and Gmsh family rule
+            let bytes = atomic::read(&src).map_err(perr)?;
+            let mesh = rcfd_io::cgns::read_bytes(bytes.clone())
+                .map_err(|e| err(VALIDATION, format!("import_mesh: {src_rel}: {e}")))?;
+            let name = src
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            (mesh, Vec::new(), "cgns", vec![(name, bytes)], false, Tags::default())
         } else {
             let bytes = atomic::read(&src).map_err(perr)?;
             let (mesh, notes) = rcfd_io::read_msh_with_notes(&src).map_err(|e| {
