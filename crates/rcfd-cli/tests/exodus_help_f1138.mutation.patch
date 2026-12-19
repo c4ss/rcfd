@@ -1,14 +1,14 @@
 # expect-fail: cargo test -p rcfd-cli --release --target-dir target/mutation --test exodus_help_f1138 -- m1_unknown_format_message_names_exodus
 diff --git a/crates/rcfd-cli/src/main.rs b/crates/rcfd-cli/src/main.rs
-index 16fbcbf4a..9193b8f9d 100644
+index e1da665d1..a9c970c4e 100644
 --- a/crates/rcfd-cli/src/main.rs
 +++ b/crates/rcfd-cli/src/main.rs
-@@ -875,7 +875,7 @@ fn read_mesh(path: &str, args: &[String]) -> Result<Mesh, String> {
+@@ -877,7 +877,7 @@ fn read_mesh(path: &str, args: &[String]) -> Result<Mesh, String> {
          rcfd_api::sim::build_mesh(&case).map_err(|d| d.iter().map(ToString::to_string).collect::<Vec<_>>().join("; "))
      } else {
          Err(format!(
--            "cannot tell the mesh format of '{path}' (expected .msh/.cas, .exo/.e, .toml/.json case, or an OpenFOAM directory)"
-+            "cannot tell the mesh format of '{path}' (expected .msh/.cas, .toml/.json case, or an OpenFOAM directory)"
+-            "cannot tell the mesh format of '{path}' (expected .msh/.cas, .exo/.e, .inp CalculiX deck, .toml/.json case, or an OpenFOAM directory)"
++            "cannot tell the mesh format of '{path}' (expected .msh/.cas, .inp CalculiX deck, .toml/.json case, or an OpenFOAM directory)"
          ))
      }
  }

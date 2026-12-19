@@ -84,7 +84,7 @@ fn m1_unknown_format_message_names_exodus() {
     let vtk = d.join("x.vtk");
     std::fs::write(&vtk, "# vtk DataFile Version 3.0\n").unwrap();
     let want = format!(
-        "error: cannot tell the mesh format of '{}' (expected .msh/.cas, .exo/.e, .toml/.json case, or an OpenFOAM directory)\n",
+        "error: cannot tell the mesh format of '{}' (expected .msh/.cas, .exo/.e, .inp CalculiX deck, .toml/.json case, or an OpenFOAM directory)\n",
         s(&vtk)
     );
     let mut met = 0;

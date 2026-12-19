@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-cli --release --target-dir target/mutation --test calculix_help_f1229 -- m1_unknown_format_message_names_inp
+diff --git a/crates/rcfd-cli/src/main.rs b/crates/rcfd-cli/src/main.rs
+index e1da665d1..1d500124d 100644
+--- a/crates/rcfd-cli/src/main.rs
++++ b/crates/rcfd-cli/src/main.rs
+@@ -877,7 +877,7 @@ fn read_mesh(path: &str, args: &[String]) -> Result<Mesh, String> {
+         rcfd_api::sim::build_mesh(&case).map_err(|d| d.iter().map(ToString::to_string).collect::<Vec<_>>().join("; "))
+     } else {
+         Err(format!(
+-            "cannot tell the mesh format of '{path}' (expected .msh/.cas, .exo/.e, .inp CalculiX deck, .toml/.json case, or an OpenFOAM directory)"
++            "cannot tell the mesh format of '{path}' (expected .msh/.cas, .exo/.e, .toml/.json case, or an OpenFOAM directory)"
+         ))
+     }
+ }
