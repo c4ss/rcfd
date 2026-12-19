@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-api --release --test feature_registry_f1230 -- k1_mrf_conditions_fire_exactly_where_the_check_refuses
+diff --git a/crates/rcfd-api/rules/feature_registry.json b/crates/rcfd-api/rules/feature_registry.json
+index c9a3be56b..785890722 100644
+--- a/crates/rcfd-api/rules/feature_registry.json
++++ b/crates/rcfd-api/rules/feature_registry.json
+@@ -45,7 +45,7 @@
+   "conditions_f1110": [
+     {"id": "po_alg", "feature": "porous", "kind": "requires", "when": {"path": "solver.algorithm", "op": "in", "value": ["simple", "simplec", "piso", "pimple"]}, "enforced_by": "sources.rs::check"},
+     {"id": "rf_alg", "feature": "rotating_frame", "kind": "requires", "when": {"path": "solver.algorithm", "op": "in", "value": ["simple", "simplec", "piso", "pimple"]}, "enforced_by": "sources.rs::check"},
+-    {"id": "mr_alg", "feature": "mrf", "kind": "requires", "when": {"any": [{"path": "solver.algorithm", "op": "in", "value": ["simple", "simplec", "piso", "pimple"]}, {"all": [{"path": "solver.algorithm", "op": "eq", "value": "coupled"}, {"count": "sources", "op": "eq", "value": 0, "where": {"all": [{"path": "@.type", "op": "eq", "value": "mrf"}, {"not": {"path": "@.transient_coupled", "op": "eq", "value": true}}]}}]}]}, "enforced_by": "sources.rs::check"},
++    {"id": "mr_alg", "feature": "mrf", "kind": "requires", "when": {"any": [{"path": "solver.algorithm", "op": "in", "value": ["simple", "simplec", "piso", "pimple"]}, {"all": [{"path": "solver.algorithm", "op": "eq", "value": "compressible"}, {"count": "sources", "op": "eq", "value": 0, "where": {"all": [{"path": "@.type", "op": "eq", "value": "mrf"}, {"not": {"path": "@.transient_coupled", "op": "eq", "value": true}}]}}]}]}, "enforced_by": "sources.rs::check"},
+     {"id": "ac_alg", "feature": "acceleration", "kind": "requires", "when": {"path": "solver.algorithm", "op": "in", "value": ["simple", "simplec", "piso", "pimple"]}, "enforced_by": "sources.rs::check"},
+     {"id": "ad_alg", "feature": "actuator_disk", "kind": "requires", "when": {"path": "solver.algorithm", "op": "in", "value": ["simple", "simplec", "piso", "pimple"]}, "enforced_by": "sources.rs::check"},
+     {"id": "lo_alg", "feature": "lorentz", "kind": "requires", "when": {"path": "solver.algorithm", "op": "in", "value": ["simple", "simplec", "piso", "pimple"]}, "enforced_by": "sources.rs::check"},
