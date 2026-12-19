@@ -79,7 +79,7 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
 
 ## Phase 1 - Mesh data structures and IO
 
-42 items: 28 done, 5 partly done, 9 not started.
+43 items: 31 done, 5 partly done, 7 not started.
 
 - [x] **F-010** Unstructured polyhedral mesh data structure (cells, faces, owner/neighbour, boundary patches, zones)
   - depends on: F-001, F-003
@@ -242,15 +242,21 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
 - [ ] **F-1192** Coupled steady solve: cost of an outer iteration and its count
   - depends on: F-1130
   - acceptance: Every limit not stated here is registered in the ADR before the run. C4 of ADR 0943 by the coupled route of ADR 1097 to 1e-8 with a 1-thread CPU time at most 0.5 of the 22.3 s of ADR 1097 and fields within 1e-6 of the default's; the default stays bit-identical.
-- [ ] **F-1229** The help of rcfd check-mesh and convert, and the message for a mesh file of unknown format, name the CalculiX suffix .inp
+- [x] **F-1229** The help of rcfd check-mesh and convert, and the message for a mesh file of unknown format, name the CalculiX suffix .inp
   - depends on: F-1138, F-1137
   - acceptance: Every limit not stated here is registered in the ADR before the run. The help text of check-mesh and convert, and the message for a mesh file whose format cannot be told, list .inp (CalculiX) beside the other suffixes; the CLI help gains only that text, an additive edit made in its own commit that waits for the maintainer's approval. Defaults keep their bits: baseline_hashes.rs and the case and mesh hash tables pass unedited.
-- [ ] **F-1231** The HDF5 reader gives the fill value of an unallocated chunk
+  - note: ADR 1237, 2026-12-18, done: the help of rcfd check-mesh and convert gains two lines naming the CalculiX deck (.inp), an additive edit in its own last commit that waits for the maintainer's approval at the merge, and the message for a mesh file whose format cannot be told lists ".inp CalculiX deck" beside .exo/.e; ADR 1146's expected message and mutation patch follow it in a commit of their own that also waits for the maintainer; H1 2 of 2 lines, M 6 of 6, the existing help and message tests and baseline_hashes pass, 4 of 4 mutations caught, and the hosted gate 50276426185 (windows-latest, 4 shards) has no failed test.
+- [x] **F-1231** The HDF5 reader gives the fill value of an unallocated chunk
   - depends on: F-014
   - acceptance: Every limit not stated here is registered in the ADR before the run. ChunkedLayout carries the fill value message (IV.A.2.f, type 0x05, then 0x04), and a chunked data set with unallocated chunks under each index of ADR 1212 reads with the stored fill value there, or zeros where no fill value is defined, against arrays built from the specification; the refusal R3 of ADR 1212 is replaced by these rows with the maintainer's word on the existing test (rule 2).
-- [ ] **F-1232** CGNS mesh import route: .cgns in the case tree, the command line and the Studio mesh import
+  - note: ADR 1239, 2026-12-18, done on the maintainer's word for the removal of row R3 from hdf5_chunked_f014: ChunkedLayout carries the fill value message (0x05, then 0x04) and an unallocated chunk reads as the fill value, or zeros where none is defined, under the version 1 B-tree, single chunk, implicit, fixed array, extensible array and version 2 B-tree indexes: 29 byte-built data sets read back exactly against arrays made in the test (16 under the indexes, 13 forms of the message), 8 refusals at read, no panic on 8528 truncations and 8528 corruptions; a data set with unallocated chunks above 2^30 bytes is refused; a data set with every chunk allocated reads as before.
+- [x] **F-1232** CGNS mesh import route: .cgns in the case tree, the command line and the Studio mesh import
   - depends on: F-014
   - acceptance: Every limit not stated here is registered in the ADR before the run. A .cgns file (CGNS in HDF5 form) named as a case's mesh, given to the command line's mesh import and opened by the Studio's mesh import is read by rcfd_io::cgns into the same mesh, bit for bit, as read_file gives; a refusal of the reader reaches each route with its text; cases and meshes that do not use .cgns keep their bytes and hashes.
+  - note: ADR 1242, 2026-12-18, done: a file named .cgns (any letter case) that starts with the HDF5 signature is read by rcfd_io::cgns as a flow case's mesh.file, by rcfd check-mesh and convert, and by import_mesh and inspect_mesh (the mesh import the Studio uses); each route gives read_file's mesh bit for bit on a fixture written by rcfd_io::cgns_write (13 of 13 comparisons), three refusals of the reader reach each route with their text (15 of 15), and a Gmsh file named .cgns, an HDF5 file under another name and every existing test keep their reader and message; no file written by the CGNS library is read, and the registry rows stay NotSupported.
+- [ ] **F-1238** The HDF5 reader gives the fill value of unallocated contiguous storage
+  - depends on: F-1231
+  - acceptance: Every limit not stated here is registered in the ADR before the run. A contiguous data set whose address is undefined reads as its fill value (IV.A.2.f, type 0x05, then 0x04, by the function of ADR 1239), or zeros where none is defined, within the bound of ADR 1239, against arrays built from the specification; the row of hdf5_core_f014 C8 that asserts the refusal is replaced with the maintainer's word on the existing test (rule 2).
 
 ## Phase 2 - Finite-volume core and linear solvers
 
@@ -841,7 +847,7 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
 
 ## Phase 8 - AI assistant and desktop app integration
 
-174 items: 104 done, 28 partly done, 42 not started.
+174 items: 104 done, 29 partly done, 41 not started.
 
 - [x] **F-090** MCP server (external tool interface) with tools: list_cases, create_case, set_setting, get_setting, load_mesh, check_mesh, run, status, get_residuals, get_field_stats, export_vtk, render_image
   - depends on: F-085, F-073
@@ -1525,10 +1531,11 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
   - acceptance: Every limit not stated here is registered in the ADR before the run. A workflow runs on every pull request against main and is green only if: the integration test binaries the selector of F-1186 selects from the pull request's diff pass (a selector fault selects all, shown by a test); baseline_hashes passes whatever is selected; every committed mutation patch of a changed crate, and every committed mutation patch that patches a changed file, is caught. Shown on hosted runners by pull requests the registration names beforehand: one that changes one crate (the selected set and the minutes stated), one that breaks a test of a dependent crate (red), one that leaves a committed mutation uncaught in the way the merge of F-1131 did on 2026-12-16 (red), one that changes no Rust (no test binary built). gate.yml's scheduled run, every existing test and baseline_hashes.rs are unchanged.
   - gap: Missing: a green hosted run after the correction, and the four hosted pull requests of the acceptance (one crate, a dependent's test broken, F-1131's uncaught mutation, no Rust), which need the workflow on main (ADR 1168 PR-A to PR-D). Open: baseline_hashes when nothing is selected, sharding a long list, retrying a failed test (ADR 1168 Q1, Q2, Q4).
   - note: Lead (2026-12-16): entered from the scoping record ADR 1144 on the maintainer's word of that day ("scope the merge-request process"). ADR 1168, 2026-12-16, partial: .github/workflows/pr-check.yml runs on every pull request against main: scripts/pr_check.py plans the selector's binaries (a fault runs everything in 4 shards), baseline_hashes with every selection, and the committed mutations of the changed crates and files; required check is green only if each ran as planned; local rows and 6 of 6 mutations met; hosted run 49915694901 ran 6974 tests with none failed and caught 80 of 80 mutations, but was red by its own summary step, since corrected.
-- [ ] **F-1196** A job on main applies merged roadmap proposals: statuses, follow-up numbers, pages, ledger
+- [~] **F-1196** A job on main applies merged roadmap proposals: statuses, follow-up numbers, pages, ledger
   - depends on: F-1195
   - acceptance: Every limit not stated here is registered in the ADR before the run. On each push to main one job at a time applies the proposal files that push added or changed to docs/roadmap.json, numbers their follow-up items from the next free number, regenerates the generated pages, writes the ledger line and commits, by the answer the maintainer gives to question 2 of ADR 1144; process_report.py --check passes on its commit. Two merges whose proposals name follow-ups give distinct numbers (shown by a test and by two real merges). A proposal whose item changed since its base opens an issue and changes nothing on main (shown by a test). In the pull request's check a proposal with status done is refused when its ADR records a missed check or an amendment, and the registration states which forms of ADR the rule reads and which it cannot, counted over the ADRs of the last 30 days. No pull request edits docs/roadmap.json statuses by hand after this is in (stated in docs/process).
-  - note: Lead (2026-12-16): entered from the scoping record ADR 1144 on the maintainer's word of that day ("scope the merge-request process").
+  - gap: Missing: the job turned on for pushes to main by the maintainer (trigger, right to push, settings of main), one run of the workflow on GitHub, the two real merges whose follow-ups get distinct numbers, an issue opened by a real refusal, a hosted run of the changed pr-check.yml. Open: an override of the done rule for an item done after an amendment that followed rule 2 (ADR 1240 Q1), when the push trigger is added (Q2).
+  - note: Lead (2026-12-16): entered from the scoping record ADR 1144 on the maintainer's word of that day ("scope the merge-request process"). ADR 1240, 2026-12-18, partial: scripts/apply_proposals.py applies the proposal files a range of main added or changed, one by one (status, note, gap, follow-ups numbered from the next free number and put in their parent's category), rewrites the generated pages, appends a ledger line of kind roadmap, requires process_report.py --check and commits, refusing a stale proposal with an issue and no change; shown by script tests in temporary repositories and on a clone of the repository; the workflow roadmap-apply.yml starts by hand only and is a dry run by default, and it was not run; the done rule is a step of pr-check.yml and would have refused 35 of the 202 done proposals of the last 30 days.
 - [ ] **F-1197** CODEOWNERS and main's settings for the merge-request process; push_main.py retired
   - depends on: F-1195, F-1196
   - acceptance: Every limit not stated here is registered in the ADR before the run. A CODEOWNERS file names the maintainer for crates/rcfd-api/tests/baseline_hashes.rs, the goldens, docs/process/exceptions/ and whatever the registration lists as the paths of tests that exist on main, and a script test shows that each path pattern matches the files meant and no source file. docs/process states the process of ADR 1144 and the settings of main the maintainer has to make, and agent-rules names the pull request as the route to main. After the maintainer has made the settings: a pull request that edits baseline_hashes.rs cannot merge without the maintainer's review, and one that edits only a source file merges on a green check (both shown on the repository). scripts/push_main.py and its tests are removed only when one week of merges has gone through pull requests, on the maintainer's word.
@@ -1572,7 +1579,7 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
 
 ## Phase 9 - Advanced physics and scale (stretch)
 
-707 items: 404 done, 187 partly done, 116 not started.
+707 items: 405 done, 187 partly done, 115 not started.
 
 - [~] **F-055** Volume-of-fluid free-surface multiphase (interface compression) and surface tension
   - depends on: F-029, F-125
@@ -4648,9 +4655,10 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
 - [ ] **F-1228** Diagnosis of the variable-density solver's divergence on the thin axisymmetric wedge pipe flow
   - depends on: F-127
   - acceptance: Every limit not stated here is registered in the ADR before the run. On ADR 1195's 2-degree and 10-degree wedges (nr 8, f = 0.01), the low-Mach constant-density pipe flow of ADR 1195's rows B2 and B10 (non-finite from step 6 at both angles) is diagnosed with a registered check per candidate, the averaged momentum diagonal among them, and either it stays finite with a Courant number <= 1 for 200 steps of 0.01 s through an opt-in with the defaults bit-identical, or its cause is located with its numbers.
-- [ ] **F-1230** Feature registry: the transient/coupled interface keys of ADR 1109 in the conditions of mr_steady, mr_alg and mixing_plane
+- [x] **F-1230** Feature registry: the transient/coupled interface keys of ADR 1109 in the conditions of mr_steady, mr_alg and mixing_plane
   - depends on: F-126
   - acceptance: Every limit not stated here is registered in the ADR before the run. The registry entries mr_steady, mr_alg and mixing_plane name sources.<n>.transient_coupled and mixing_plane.transient_coupled in their conditions; the feature_registry tests ok with no record edited except those three entries.
+  - note: ADR 1238, 2026-12-18, done: the registry conditions mr_alg and mr_steady hold for an mrf source with sources.<n>.transient_coupled as sources.rs::check accepts it (coupled, piso, pimple), and the feature mixing_plane has the conflict of mixing_plane.transient_coupled on piso or pimple with fractional_step; on all 6 algorithms and 2 time advances the registry fires exactly where the checks refuse (168 of 168 and 36 of 36 comparisons), without the key the three entries evaluate as before (72 of 72), four wrong registries caught; three lines of feature_registry.json changed and no other, the seven existing feature_registry test files ok unedited; one context line of feature_registry_f1110.mutation.patch follows the new line of mr_steady.
 - [x] **F-1233** Local remeshing keeps the mean ratio above 0.2 on a fast piston stroke
   - depends on: F-305
   - acceptance: Every limit not stated here is registered in the ADR before the run. ADR 1165's piston P-R (M0, h0 0.035, stroke T = 4 to full compression) run through the case tree keeps the smallest mean ratio after every step and every event at or above 0.2 (ADR 0215 Q_min), with ADR 1165's other limits (tree equals library to 1e-12, p V^gamma within 2e-2, at least 5 events, mass and volume per step within 1e-13) still met and ADR 0215's T = 16 checks unchanged.
