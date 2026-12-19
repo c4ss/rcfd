@@ -109,7 +109,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1195](1195-f127-registration-wedge-thin-angle.md) | F-127 registration: diagnosis of the thin-angle divergence of the wedge pipe flow (W of ADR 1194) | REGISTERED | 2026-12-17 | 1 | F-127 | partial |
 | [1196](1196-f127-registration-per-component-rau.md) | F-127 registration: per-component pressure coupling `rAU_k = V/a_kk` in the VOF host (the remedy of ADR 1195) | REGISTERED | 2026-12-17 | 4 | F-127 | partial |
 
-## Moving meshes, rotors and coupling (109)
+## Moving meshes, rotors and coupling (110)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -220,6 +220,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1231](1231-f1092-registration-sector-sliding-on-a-named-interface-pair.md) | F-1092 registration: periodic sector sliding on a named interface pair | REGISTERED | 2026-12-16 | 2 | F-1092 | partial |
 | [1232](1232-f1065-registration-motion-source-to-mesh-technique.md) | F-1065 registration: one interface from a motion source to the mesh techniques | REGISTERED | 2026-12-16 | 4 | F-1065 | done |
 | [1233](1233-f1066-registration-solved-rotation-on-the-sliding-join-explicit.md) | F-1066 registration: a solved rotation drives the sliding rotor zone, explicit coupling | REGISTERED | 2026-12-17 | 3 | F-1066 | done |
+| [1238](1238-f1230-registration-registry-transient-coupled-keys.md) | F-1230 registration: the transient/coupled interface keys of ADR 1109 in the registry conditions of mr_steady, mr_alg and mixing_plane | REGISTERED | 2026-12-18 | 2 | F-1230 | done |
 | [1241](1241-f1069-registration-motions-and-connectors-tables-in-the-case-tree.md) | F-1069 registration: the [motions] and [connectors] tables and [mesh.sliding] motion = in the case tree | REGISTERED | 2026-12-18 | 3 | F-1069 | done |
 | [1243](1243-f1233-registration-remeshing-fast-piston-collapse-rule.md) | F-1233 registration: local remeshing keeps the mean ratio above 0.2 on the fast piston stroke | REGISTERED | 2026-12-18 | 4 | F-1233 | done |
 
@@ -631,7 +632,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1096](1096-f1129-registration-large-mesh-benchmark-set.md) | F-1129 registration: a large-mesh benchmark set of three cases, its digests and its 1, 4 and 16-thread times | REGISTERED | 2026-12-16 | 1 | F-1129 | done |
 | [1099](1099-f1132-registration-owner-run-kernels-with-32-bit-indices.md) | F-1132 registration: owner-run IC0 and LDU kernels with 32-bit indices, bit-preserving | REGISTERED | 2026-12-16 | 3 | F-1132 | partial |
 
-## Meshing and mesh formats (32)
+## Meshing and mesh formats (35)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -667,6 +668,9 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1217](1217-f014-amendment-adr-1211-c8-three-stale-cases-removed.md) | ADR 1211 amendment, F-014: three stale cases removed from the existing test C8 | RECORDED | 2026-12-17 | 0 | F-014 | partial |
 | [1218](1218-f103-amendment-adr-1216-registry-rows-of-cgns-and-hdf5.md) | ADR 1216 amendment, F-103: the registry rows of CGNS and HDF5 supported, and the existing test R1 edited | RECORDED | 2026-12-17 | 0 | F-103 | partial |
 | [1230](1230-f133-registration-rotor37-passage-mesh.md) | F-133 registration: a structured passage mesh of NASA Rotor 37 from its published manufacturing sections | REGISTERED | 2026-12-16 | 2 | F-133 | partial |
+| [1237](1237-f1229-registration-inp-suffix-in-help.md) | F-1229 registration: the help of rcfd check-mesh and convert names the CalculiX suffix .inp | REGISTERED | 2026-12-18 | 2 | F-1229 | done |
+| [1239](1239-f1231-registration-hdf5-fill-value-of-unallocated-chunks.md) | F-1231 registration: the HDF5 reader gives the fill value of an unallocated chunk | REGISTERED | 2026-12-18 | 2 | F-1231 | done |
+| [1242](1242-f1232-registration-cgns-import-routes.md) | F-1232 registration: a .cgns mesh in the case tree, the command line and the project's mesh import | REGISTERED | 2026-12-18 | 2 | F-1232 | done |
 
 ## Post-processing and output (3)
 
@@ -884,7 +888,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 |---|---|---|---|---|---|---|
 | [0730](0730-f826-f830-proposal-ui-metadata-in-the-case-schema-and-help-from-the-engine.md) | F-826 and F-830 proposal: UI metadata in the case schema, and help and an error catalogue from the engine | ACCEPTED | 2026-11-17 | 0 | F-830 | partial |
 
-## Quality, docs and validation (99)
+## Quality, docs and validation (100)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -987,6 +991,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1162](1162-f269-registration-data-gated-fail-switch-and-inline-scan.md) | F-269 registration: a switch that fails the data-gated tests, and the scan of inline test modules | REGISTERED | 2026-12-16 | 1 | F-269 | partial |
 | [1168](1168-f1195-registration-the-pull-request-check.md) | F-1195 registration: the pull request's required check (selected tests, baseline_hashes, committed mutations) | REGISTERED | 2026-12-16 | 2 | F-1195 | partial |
 | [1236](1236-f1219-registration-a-data-file-under-a-crate-selects-its-readers-and-a-pin-only-workflow-change-selects-no-rust-test.md) | F-1219 registration: a file under a crate that is no Rust source selects the binaries that read it, and a workflow change that only moves an action's pin selects no Rust test | REGISTERED | 2026-12-18 | 1 | F-1219 | done |
+| [1240](1240-f1196-registration-the-job-that-applies-merged-proposals.md) | F-1196 registration: the job that applies merged roadmap proposals on main | REGISTERED | 2026-12-18 | 1 | F-1196 | partial |
 
 ## Records with no item in the file name (279)
 

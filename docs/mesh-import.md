@@ -200,6 +200,18 @@ the deck's node sets, which the flow solver does not use, and the reader's notes
 `rcfd convert` read the same files through the same reader and print its notes as `note:` lines; an `.inp` file that is
 not a deck by that test keeps the message `cannot tell the mesh format`.
 
+## CGNS in the flow case, the CLI and the project's mesh import (F-1232)
+
+A file with the extension `.cgns` (any letter case) whose first 8 bytes are the HDF5 signature is read by the CGNS reader
+`rcfd_io::cgns` (F-014, ADR 1214: one base, one unstructured zone of linear or polyhedral cells) as a flow case's
+`mesh.file`, by `rcfd check-mesh` and `rcfd convert`, and by the project tools `import_mesh` and `inspect_mesh`, which is
+how the Studio brings a mesh in (ADR 1242). Each route gives the mesh `rcfd_io::cgns::read_file` gives and shows the
+reader's refusal with its text, for example a structured zone or a higher-order element. Both tests are needed: every such
+file was refused before, a Gmsh or Fluent file named `.cgns` is still read by its own reader in a case and by
+`import_mesh`, and an HDF5 file under another name keeps its message. CGNS in ADF form is not read. The reader has been
+checked only on files this repository writes: no file written by the CGNS library has built a mesh yet, so treat a
+third-party `.cgns` file as unverified.
+
 ## Import sidecar, length unit and warnings (F-1024)
 
 The project tool `import_mesh` takes an optional `length_unit` (`m`, `cm`, `mm`, `in` or `unknown`, default `unknown`) and,

@@ -80,6 +80,8 @@ pub struct Set {
     pub bad_zlib: bool,
     /// The last byte of the first chunk changed (a Fletcher-32 mismatch when Fletcher-32 is the last filter).
     pub bad_fletcher: bool,
+    /// More header messages (type, data), after the layout and the filter pipeline (ADR 1239: fill value messages).
+    pub extra: Vec<(u16, Vec<u8>)>,
 }
 
 impl Set {
@@ -102,6 +104,7 @@ impl Set {
             bad_elem: false,
             bad_zlib: false,
             bad_fletcher: false,
+            extra: Vec::new(),
         }
     }
     pub fn with_filters(mut self, version: u8, ids: &[u16]) -> Set {
@@ -432,6 +435,7 @@ fn pass(sb: u8, sets: &[Set], known: &HashMap<String, u64>) -> (Built, HashMap<S
         if x.filtered() {
             m.push(msg(kind::FILTER_PIPELINE, pipeline(x.pipeline, &x.filters, x.elem())));
         }
+        m.extend(x.extra.iter().map(|(k, d)| msg(*k, d.clone())));
         let h = if sb < 2 {
             p.fb.append(&ohdr_v1(&m, m.len()))
         } else {

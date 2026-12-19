@@ -12611,9 +12611,10 @@
     "deps": [
       "F-1195"
     ],
-    "status": "todo",
+    "status": "partial",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. On each push to main one job at a time applies the proposal files that push added or changed to docs/roadmap.json, numbers their follow-up items from the next free number, regenerates the generated pages, writes the ledger line and commits, by the answer the maintainer gives to question 2 of ADR 1144; process_report.py --check passes on its commit. Two merges whose proposals name follow-ups give distinct numbers (shown by a test and by two real merges). A proposal whose item changed since its base opens an issue and changes nothing on main (shown by a test). In the pull request's check a proposal with status done is refused when its ADR records a missed check or an amendment, and the registration states which forms of ADR the rule reads and which it cannot, counted over the ADRs of the last 30 days. No pull request edits docs/roadmap.json statuses by hand after this is in (stated in docs/process).",
-    "note": "Lead (2026-12-16): entered from the scoping record ADR 1144 on the maintainer's word of that day (\"scope the merge-request process\")."
+    "gap": "Missing: the job turned on for pushes to main by the maintainer (trigger, right to push, settings of main), one run of the workflow on GitHub, the two real merges whose follow-ups get distinct numbers, an issue opened by a real refusal, a hosted run of the changed pr-check.yml. Open: an override of the done rule for an item done after an amendment that followed rule 2 (ADR 1240 Q1), when the push trigger is added (Q2).",
+    "note": "Lead (2026-12-16): entered from the scoping record ADR 1144 on the maintainer's word of that day (\"scope the merge-request process\"). ADR 1240, 2026-12-18, partial: scripts/apply_proposals.py applies the proposal files a range of main added or changed, one by one (status, note, gap, follow-ups numbered from the next free number and put in their parent's category), rewrites the generated pages, appends a ledger line of kind roadmap, requires process_report.py --check and commits, refusing a stale proposal with an issue and no change; shown by script tests in temporary repositories and on a clone of the repository; the workflow roadmap-apply.yml starts by hand only and is a dry run by default, and it was not run; the done rule is a step of pr-check.yml and would have refused 35 of the 202 done proposals of the last 30 days."
   },
   {
     "id": "F-1197",
@@ -12955,8 +12956,9 @@
       "F-1138",
       "F-1137"
     ],
-    "status": "todo",
-    "acceptance": "Every limit not stated here is registered in the ADR before the run. The help text of check-mesh and convert, and the message for a mesh file whose format cannot be told, list .inp (CalculiX) beside the other suffixes; the CLI help gains only that text, an additive edit made in its own commit that waits for the maintainer's approval. Defaults keep their bits: baseline_hashes.rs and the case and mesh hash tables pass unedited."
+    "status": "done",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. The help text of check-mesh and convert, and the message for a mesh file whose format cannot be told, list .inp (CalculiX) beside the other suffixes; the CLI help gains only that text, an additive edit made in its own commit that waits for the maintainer's approval. Defaults keep their bits: baseline_hashes.rs and the case and mesh hash tables pass unedited.",
+    "note": "ADR 1237, 2026-12-18, done: the help of rcfd check-mesh and convert gains two lines naming the CalculiX deck (.inp), an additive edit in its own last commit that waits for the maintainer's approval at the merge, and the message for a mesh file whose format cannot be told lists \".inp CalculiX deck\" beside .exo/.e; ADR 1146's expected message and mutation patch follow it in a commit of their own that also waits for the maintainer; H1 2 of 2 lines, M 6 of 6, the existing help and message tests and baseline_hashes pass, 4 of 4 mutations caught, and the hosted gate 50276426185 (windows-latest, 4 shards) has no failed test."
   },
   {
     "id": "F-1230",
@@ -12965,8 +12967,9 @@
     "deps": [
       "F-126"
     ],
-    "status": "todo",
-    "acceptance": "Every limit not stated here is registered in the ADR before the run. The registry entries mr_steady, mr_alg and mixing_plane name sources.<n>.transient_coupled and mixing_plane.transient_coupled in their conditions; the feature_registry tests ok with no record edited except those three entries."
+    "status": "done",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. The registry entries mr_steady, mr_alg and mixing_plane name sources.<n>.transient_coupled and mixing_plane.transient_coupled in their conditions; the feature_registry tests ok with no record edited except those three entries.",
+    "note": "ADR 1238, 2026-12-18, done: the registry conditions mr_alg and mr_steady hold for an mrf source with sources.<n>.transient_coupled as sources.rs::check accepts it (coupled, piso, pimple), and the feature mixing_plane has the conflict of mixing_plane.transient_coupled on piso or pimple with fractional_step; on all 6 algorithms and 2 time advances the registry fires exactly where the checks refuse (168 of 168 and 36 of 36 comparisons), without the key the three entries evaluate as before (72 of 72), four wrong registries caught; three lines of feature_registry.json changed and no other, the seven existing feature_registry test files ok unedited; one context line of feature_registry_f1110.mutation.patch follows the new line of mr_steady."
   },
   {
     "id": "F-1231",
@@ -12975,8 +12978,9 @@
     "deps": [
       "F-014"
     ],
-    "status": "todo",
-    "acceptance": "Every limit not stated here is registered in the ADR before the run. ChunkedLayout carries the fill value message (IV.A.2.f, type 0x05, then 0x04), and a chunked data set with unallocated chunks under each index of ADR 1212 reads with the stored fill value there, or zeros where no fill value is defined, against arrays built from the specification; the refusal R3 of ADR 1212 is replaced by these rows with the maintainer's word on the existing test (rule 2)."
+    "status": "done",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. ChunkedLayout carries the fill value message (IV.A.2.f, type 0x05, then 0x04), and a chunked data set with unallocated chunks under each index of ADR 1212 reads with the stored fill value there, or zeros where no fill value is defined, against arrays built from the specification; the refusal R3 of ADR 1212 is replaced by these rows with the maintainer's word on the existing test (rule 2).",
+    "note": "ADR 1239, 2026-12-18, done on the maintainer's word for the removal of row R3 from hdf5_chunked_f014: ChunkedLayout carries the fill value message (0x05, then 0x04) and an unallocated chunk reads as the fill value, or zeros where none is defined, under the version 1 B-tree, single chunk, implicit, fixed array, extensible array and version 2 B-tree indexes: 29 byte-built data sets read back exactly against arrays made in the test (16 under the indexes, 13 forms of the message), 8 refusals at read, no panic on 8528 truncations and 8528 corruptions; a data set with unallocated chunks above 2^30 bytes is refused; a data set with every chunk allocated reads as before."
   },
   {
     "id": "F-1232",
@@ -12985,8 +12989,9 @@
     "deps": [
       "F-014"
     ],
-    "status": "todo",
-    "acceptance": "Every limit not stated here is registered in the ADR before the run. A .cgns file (CGNS in HDF5 form) named as a case's mesh, given to the command line's mesh import and opened by the Studio's mesh import is read by rcfd_io::cgns into the same mesh, bit for bit, as read_file gives; a refusal of the reader reaches each route with its text; cases and meshes that do not use .cgns keep their bytes and hashes."
+    "status": "done",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A .cgns file (CGNS in HDF5 form) named as a case's mesh, given to the command line's mesh import and opened by the Studio's mesh import is read by rcfd_io::cgns into the same mesh, bit for bit, as read_file gives; a refusal of the reader reaches each route with its text; cases and meshes that do not use .cgns keep their bytes and hashes.",
+    "note": "ADR 1242, 2026-12-18, done: a file named .cgns (any letter case) that starts with the HDF5 signature is read by rcfd_io::cgns as a flow case's mesh.file, by rcfd check-mesh and convert, and by import_mesh and inspect_mesh (the mesh import the Studio uses); each route gives read_file's mesh bit for bit on a fixture written by rcfd_io::cgns_write (13 of 13 comparisons), three refusals of the reader reach each route with their text (15 of 15), and a Gmsh file named .cgns, an HDF5 file under another name and every existing test keep their reader and message; no file written by the CGNS library is read, and the registry rows stay NotSupported."
   },
   {
     "id": "F-1233",
@@ -13038,5 +13043,15 @@
     ],
     "status": "todo",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. On ADR 1243's piston P-F (and on ADR 1165's P-R with the default rule) no edge on a box-edge line stays longer than l_max = 2 h0 for more than a number of steps fixed in the registration, and the smallest mean ratio after every step and every event is at least 0.25 (ADR 1243 measured 0.204, set by a cell on such an edge), with ADR 1243's other checks still met and every default bit-identical."
+  },
+  {
+    "id": "F-1238",
+    "title": "The HDF5 reader gives the fill value of unallocated contiguous storage",
+    "phase": 1,
+    "deps": [
+      "F-1231"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A contiguous data set whose address is undefined reads as its fill value (IV.A.2.f, type 0x05, then 0x04, by the function of ADR 1239), or zeros where none is defined, within the bound of ADR 1239, against arrays built from the specification; the row of hdf5_core_f014 C8 that asserts the refusal is replaced with the maintainer's word on the existing test (rule 2)."
   }
 ]

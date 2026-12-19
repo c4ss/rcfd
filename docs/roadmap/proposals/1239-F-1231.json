@@ -1,0 +1,18 @@
+{
+  "form": 1,
+  "adr": "1239",
+  "item": "F-1231",
+  "base": "ff2b59210eda3373c0b6ff29b39b35a3cef3a7c9",
+  "status": "done",
+  "note": "ADR 1239, 2026-12-18, done on the maintainer's word for the removal of row R3 from hdf5_chunked_f014: ChunkedLayout carries the fill value message (0x05, then 0x04) and an unallocated chunk reads as the fill value, or zeros where none is defined, under the version 1 B-tree, single chunk, implicit, fixed array, extensible array and version 2 B-tree indexes: 29 byte-built data sets read back exactly against arrays made in the test (16 under the indexes, 13 forms of the message), 8 refusals at read, no panic on 8528 truncations and 8528 corruptions; a data set with unallocated chunks above 2^30 bytes is refused; a data set with every chunk allocated reads as before.",
+  "follow_ups": [
+    {
+      "key": "hdf5-contiguous-fill-value",
+      "title": "The HDF5 reader gives the fill value of unallocated contiguous storage",
+      "deps": [
+        "F-1231"
+      ],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. A contiguous data set whose address is undefined reads as its fill value (IV.A.2.f, type 0x05, then 0x04, by the function of ADR 1239), or zeros where none is defined, within the bound of ADR 1239, against arrays built from the specification; the row of hdf5_core_f014 C8 that asserts the refusal is replaced with the maintainer's word on the existing test (rule 2)."
+    }
+  ]
+}

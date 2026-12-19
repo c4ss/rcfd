@@ -744,6 +744,16 @@ fn is_hdf5_exodus(path: &Path) -> bool {
         && head == rcfd_io::exodus::HDF5_SIGNATURE
 }
 
+/// F-1232 (ADR 1242 D2): a `.cgns` file with the HDF5 signature goes to the CGNS reader; the Fluent and Gmsh readers,
+/// which take every other file as before, refuse each such file.
+fn read_cgns_or_msh(path: &Path) -> rcfd_core::Result<Mesh> {
+    if rcfd_io::cgns::claims_file(path) {
+        rcfd_io::cgns::read_file(path)
+    } else {
+        rcfd_io::read_msh_file(path)
+    }
+}
+
 /// The mesh of the case before its transform (the whole of `build_mesh` before ADR 0155).
 fn build_untransformed_mesh(case: &Case) -> std::result::Result<Mesh, Vec<Diagnostic>> {
     let me = |e: Error| diag("mesh", e.to_string());
@@ -786,7 +796,7 @@ fn build_untransformed_mesh(case: &Case) -> std::result::Result<Mesh, Vec<Diagno
             // F-1139 (ADR 0964 D3): a netCDF-4 Exodus file goes to the Exodus reader, whose refusal names ADR 0048 D7.
             rcfd_io::exodus::read_file(&path)
         } else {
-            rcfd_io::read_msh_file(&path)
+            read_cgns_or_msh(&path)
         }
         .map_err(|e| diag("mesh.file", format!("{}: {e}", path.display())))?;
         let s = get_f(case, "mesh.scale");

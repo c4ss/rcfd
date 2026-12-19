@@ -635,6 +635,9 @@ impl File {
                         shape: &shape,
                         element_size: dtype.size(),
                         filters,
+                        fill: find(msgs, 0x05)
+                            .map(|m| (0x05, m))
+                            .or_else(|| find(msgs, 0x04).map(|m| (0x04, m))),
                     },
                 )?;
                 if out.len() as u64 != n {
@@ -702,6 +705,8 @@ pub(crate) struct ChunkedLayout<'a> {
     pub(crate) shape: &'a [u64],
     pub(crate) element_size: usize,
     pub(crate) filters: Option<&'a [u8]>,
+    /// The fill value message if the header has one, with its type: 0x05 (IV.A.2.f), else the old 0x04 (IV.A.2.e).
+    pub(crate) fill: Option<(u16, &'a [u8])>,
 }
 
 /// A link of a group.
