@@ -12977,8 +12977,9 @@
     "deps": [
       "F-014"
     ],
-    "status": "todo",
-    "acceptance": "Every limit not stated here is registered in the ADR before the run. ChunkedLayout carries the fill value message (IV.A.2.f, type 0x05, then 0x04), and a chunked data set with unallocated chunks under each index of ADR 1212 reads with the stored fill value there, or zeros where no fill value is defined, against arrays built from the specification; the refusal R3 of ADR 1212 is replaced by these rows with the maintainer's word on the existing test (rule 2)."
+    "status": "done",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. ChunkedLayout carries the fill value message (IV.A.2.f, type 0x05, then 0x04), and a chunked data set with unallocated chunks under each index of ADR 1212 reads with the stored fill value there, or zeros where no fill value is defined, against arrays built from the specification; the refusal R3 of ADR 1212 is replaced by these rows with the maintainer's word on the existing test (rule 2).",
+    "note": "ADR 1239, 2026-12-18, done on the maintainer's word for the removal of row R3 from hdf5_chunked_f014: ChunkedLayout carries the fill value message (0x05, then 0x04) and an unallocated chunk reads as the fill value, or zeros where none is defined, under the version 1 B-tree, single chunk, implicit, fixed array, extensible array and version 2 B-tree indexes: 29 byte-built data sets read back exactly against arrays made in the test (16 under the indexes, 13 forms of the message), 8 refusals at read, no panic on 8528 truncations and 8528 corruptions; a data set with unallocated chunks above 2^30 bytes is refused; a data set with every chunk allocated reads as before."
   },
   {
     "id": "F-1232",
@@ -13040,5 +13041,15 @@
     ],
     "status": "todo",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. On ADR 1243's piston P-F (and on ADR 1165's P-R with the default rule) no edge on a box-edge line stays longer than l_max = 2 h0 for more than a number of steps fixed in the registration, and the smallest mean ratio after every step and every event is at least 0.25 (ADR 1243 measured 0.204, set by a cell on such an edge), with ADR 1243's other checks still met and every default bit-identical."
+  },
+  {
+    "id": "F-1238",
+    "title": "The HDF5 reader gives the fill value of unallocated contiguous storage",
+    "phase": 1,
+    "deps": [
+      "F-1231"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A contiguous data set whose address is undefined reads as its fill value (IV.A.2.f, type 0x05, then 0x04, by the function of ADR 1239), or zeros where none is defined, within the bound of ADR 1239, against arrays built from the specification; the row of hdf5_core_f014 C8 that asserts the refusal is replaced with the maintainer's word on the existing test (rule 2)."
   }
 ]
