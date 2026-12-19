@@ -40,6 +40,9 @@ maintainer and a new item entered by the lead stay the lead's, on main.
 
 ## The done/partial rule
 
+Not yet wired: the step of `pr-check.yml` described here was left out at merge (maintainer, 2026-12-19) until the
+rule has an override; `scripts/apply_proposals.py check` runs by hand.
+
 In the pull request's check (`pr-check.yml`, the job "required check") a proposal with status done is refused when
 its ADR has a row of a results table whose "met" cell starts with no, miss, not met or fail, or a heading that starts
 "Amendment" (or "Addendum N: amendment", "Addendum N: results of amendment"). The rule cannot tell an amendment that

@@ -289,12 +289,7 @@ class Texts(unittest.TestCase):
         self.assertIn("apply_proposals.py run", dry)
         for word in ("--write", "git push", "issues", "git commit"):
             self.assertNotIn(word, dry)
-        with open(os.path.join(ROOT, ".github", "workflows", "pr-check.yml"), encoding="utf-8") as f:
-            required = yaml.safe_load(f)["jobs"]["required"]
-        step = next(s for s in required["steps"] if "apply_proposals.py" in s.get("run", ""))
-        self.assertIn("python3 scripts/apply_proposals.py check --base HEAD^1 --head HEAD", step["run"])
-        self.assertIn("pipefail", step["run"])
-        self.assertEqual(required["steps"][0]["with"], {"fetch-depth": 2})
+        # The step of pr-check.yml is not merged (maintainer, 2026-12-19): held until the done-rule has an override.
 
     def test_page_states_the_rule(self):
         """P1"""
