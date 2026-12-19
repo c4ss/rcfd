@@ -1,0 +1,14 @@
+# expect-fail: python -m unittest scripts/test_apply_proposals.py
+diff --git a/scripts/apply_proposals.py b/scripts/apply_proposals.py
+index 8afbf74fb..e8769f585 100644
+--- a/scripts/apply_proposals.py
++++ b/scripts/apply_proposals.py
+@@ -107,7 +107,7 @@ def plan(root, files):
+             refused.append((name, error.name, str(error)))
+     for name, proposal in sorted(read, key=lambda r: (r[1]["adr"], rp.number(r[1]["item"]))):
+         try:
+-            out = rp.apply(items, [proposal], base_items=base_items)  # no start: the highest number plus one
++            out = rp.apply(items, [proposal], base_items=None)  # no start: the highest number plus one
+             new = [e["id"] for e in out[len(items):]]
+             text = cats
+             for item_id in new:
