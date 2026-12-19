@@ -81,7 +81,9 @@ the layer the CGNS reader of ADR 1210 builds on; no case key, command or import 
   scalar, simple and null dataspaces; fixed-point and floating-point numbers of 1, 2, 4, 8 bytes in either byte order
   (any sign, exponent and mantissa layout with an implied leading bit), fixed-length strings; compact and contiguous
   storage (layout message versions 1 to 4); attribute messages versions 1 to 3. Checksums of version 2 structures are
-  verified (Jenkins' lookup3, initial value 0).
+  verified (Jenkins' lookup3, initial value 0). A chunk of a chunked data set that was never written reads as the data
+  set's fill value (messages 0x05, then 0x04), or zeros where none is defined; a data set with such chunks above 2^30
+  bytes is refused (ADR 1239).
 * **Refused, with the specification section in the message.** Chunked storage and filters (ADR 1212) and dense groups
   and attributes (ADR 1213) for now; variable-length, compound, array, enumerated, reference, opaque, bit field, time
   and complex types; shared messages; external data files; virtual data sets; unallocated storage; soft and external

@@ -378,9 +378,7 @@ fn b6_refusals_at_the_point_they_happen() {
     x.undefined_index = true;
     r.push(refusal("R2 szip (4)", x, &["filter 4 ", "IV.A.2.l"]));
 
-    let mut x = Set::new("x", i4(), &[12], &[4], v(12), Ix::V1 { layout: 3, per_leaf: 4 });
-    x.skip = vec![1];
-    r.push(refusal("R3 an unallocated chunk", x, &["IV.A.2.f", "ADR 1212"]));
+    // R3, the refusal of an unallocated chunk, is replaced by the rows of ADR 1239 (F-1231): `r3` of `hdf5_fill_f1231`
 
     let mut x = Set::new("x", i4(), &[8], &[4], v(8), Ix::Fixed { page_bits: 10, w: 4 }).with_filters(2, &[FLETCHER32]);
     x.bad_fletcher = true;
@@ -441,10 +439,10 @@ fn b6_refusals_at_the_point_they_happen() {
 
     let n = r.iter().filter(|&&b| b).count();
     println!(
-        "B6: {n} of 10 refusals at read with the named words (limit 10): {}",
-        row(n == 10)
+        "B6: {n} of 9 refusals at read with the named words (limit 9): {}",
+        row(n == 9)
     );
-    assert_eq!(n, 10);
+    assert_eq!(n, 9);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

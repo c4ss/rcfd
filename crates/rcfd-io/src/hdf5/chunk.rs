@@ -5,7 +5,7 @@
 //! single chunk, implicit, fixed array, extensible array or version 2 B-tree index (VII.A to VII.E, III.A.2). Filters:
 //! deflate (id 1, the zlib format of RFC 1950), shuffle (2) and Fletcher-32 (3); any other id is an error naming it.
 //! Where the specification leaves a field's meaning open, ADR 1212 states the reading taken (R1 to R10). An unallocated
-//! chunk is an error: its fill value (IV.A.2.f) does not reach this module (ADR 1212, question 1).
+//! chunk reads as the data set's fill value (IV.A.2.f, IV.A.2.e), or zeros where none is defined (ADR 1239).
 
 use super::{err, lookup3, ChunkedLayout, Cur, File, MAX_DEPTH, UNDEF};
 use rcfd_core::Result;
@@ -14,6 +14,10 @@ use std::collections::HashSet;
 const DEFLATE: u16 = 1;
 const SHUFFLE: u16 = 2;
 const FLETCHER32: u16 = 3;
+
+/// The most bytes of a data set with unallocated chunks: nothing in the file bounds what such a data set asks for
+/// (ADR 1239).
+const MAX_SPARSE: u64 = 1 << 30;
 
 /// Where the chunks' addresses are (IV.A.2.i, VII).
 enum Index {
@@ -101,7 +105,7 @@ pub(crate) fn read(file: &File, layout: &ChunkedLayout) -> Result<Vec<u8>> {
         Index::Extensible(addr) => extensible(file, &g, addr)?,
         Index::BtreeV2(addr) => btree_v2(file, &g, addr)?,
     };
-    assemble(file, &g, refs, &filters, flags, elem)
+    assemble(file, &g, refs, &filters, flags, elem, layout.fill)
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -732,8 +736,63 @@ fn fletcher_strip(b: &[u8]) -> Result<Vec<u8>> {
     Ok(b[..n].to_vec())
 }
 
-/// Decode every chunk, check that each chunk of the extent is there once, and copy them into C order (IV.B).
-fn assemble(f: &File, g: &Grid, refs: Vec<ChunkRef>, filters: &[u16], flags: u8, elem: usize) -> Result<Vec<u8>> {
+/// The fill value of a data set (IV.A.2.f, or the old message IV.A.2.e), None where none is defined: zeros (ADR 1239,
+/// readings F1 to F4).
+fn fill_value(f: &File, msg: Option<(u16, &[u8])>, elem: usize) -> Result<Option<Vec<u8>>> {
+    let Some((kind, m)) = msg else {
+        return Ok(None);
+    };
+    let sec = if kind == 0x05 { "IV.A.2.f" } else { "IV.A.2.e" };
+    let mut c = f.cur_of(m, sec);
+    // (Size and the value follow, the value is used)
+    let (stored, defined) = if kind == 0x05 {
+        match c.u8()? {
+            v @ (1 | 2) => {
+                c.skip(2)?; // space allocation time, fill value write time
+                let defined = match c.u8()? {
+                    0 => false,
+                    1 => true,
+                    d => return err(format!("Fill Value Defined {d} (0 or 1)"), sec),
+                };
+                (v == 1 || defined, defined)
+            }
+            3 => {
+                let flags = c.u8()?;
+                if flags & 0x30 == 0x30 {
+                    return err("a fill value both undefined and defined (flag bits 4 and 5)", sec);
+                }
+                (flags & 0x20 != 0, flags & 0x20 != 0)
+            }
+            v => return err(format!("fill value message version {v}"), sec),
+        }
+    } else {
+        (true, true)
+    };
+    if !stored {
+        return Ok(None);
+    }
+    let size = c.u32()? as usize;
+    let value = c.take(size)?;
+    if !defined || size == 0 {
+        return Ok(None);
+    }
+    if size != elem {
+        return err(format!("a fill value of {size} bytes for elements of {elem}"), sec);
+    }
+    Ok(Some(value.to_vec()))
+}
+
+/// Decode every chunk, check that none is there twice, and copy them into C order (IV.B) over the fill value, which is
+/// what a chunk of the extent that no index entry gave reads as.
+fn assemble(
+    f: &File,
+    g: &Grid,
+    refs: Vec<ChunkRef>,
+    filters: &[u16],
+    flags: u8,
+    elem: usize,
+    fill: Option<(u16, &[u8])>,
+) -> Result<Vec<u8>> {
     let rank = g.shape.len();
     let want = usize::try_from(g.bytes).map_or_else(|_| err("a chunk too large", "IV.A.2.i"), Ok)?;
     let mut seen = HashSet::new();
@@ -769,18 +828,24 @@ fn assemble(f: &File, g: &Grid, refs: Vec<ChunkRef>, filters: &[u16], flags: u8,
         }
         decoded.push((r.offset, data));
     }
-    if (seen.len() as u64) < g.total {
-        let missing = (0..g.total).find(|i| !seen.contains(i)).unwrap_or(0);
-        return err(
-            format!(
-                "the chunk at {:?} is not allocated; its fill value is not read (IV.A.2.f, ADR 1212)",
-                g.offset_of(missing)
-            ),
-            "IV.A.2.f",
-        );
-    }
     let count = g.shape.iter().product::<u64>();
-    let mut out = vec![0u8; usize::try_from(count).unwrap_or(usize::MAX).saturating_mul(elem)];
+    let n = usize::try_from(count).unwrap_or(usize::MAX).saturating_mul(elem);
+    // the message is read only where a chunk is missing: a data set with every chunk reads as before (ADR 1239)
+    let value = if (seen.len() as u64) < g.total {
+        if n as u64 > MAX_SPARSE {
+            return err(
+                format!("a data set of {n} bytes with unallocated chunks (at most 2^30 bytes are filled, ADR 1239)"),
+                "IV.A.2.f",
+            );
+        }
+        fill_value(f, fill, elem)?
+    } else {
+        None
+    };
+    let mut out = vec![0u8; n];
+    if let Some(v) = value {
+        out.chunks_exact_mut(elem).for_each(|e| e.copy_from_slice(&v));
+    }
     for (offset, data) in decoded {
         copy(&mut out, &data, g, &offset, elem);
     }
