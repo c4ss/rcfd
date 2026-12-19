@@ -12611,9 +12611,10 @@
     "deps": [
       "F-1195"
     ],
-    "status": "todo",
+    "status": "partial",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. On each push to main one job at a time applies the proposal files that push added or changed to docs/roadmap.json, numbers their follow-up items from the next free number, regenerates the generated pages, writes the ledger line and commits, by the answer the maintainer gives to question 2 of ADR 1144; process_report.py --check passes on its commit. Two merges whose proposals name follow-ups give distinct numbers (shown by a test and by two real merges). A proposal whose item changed since its base opens an issue and changes nothing on main (shown by a test). In the pull request's check a proposal with status done is refused when its ADR records a missed check or an amendment, and the registration states which forms of ADR the rule reads and which it cannot, counted over the ADRs of the last 30 days. No pull request edits docs/roadmap.json statuses by hand after this is in (stated in docs/process).",
-    "note": "Lead (2026-12-16): entered from the scoping record ADR 1144 on the maintainer's word of that day (\"scope the merge-request process\")."
+    "gap": "Missing: the job turned on for pushes to main by the maintainer (trigger, right to push, settings of main), one run of the workflow on GitHub, the two real merges whose follow-ups get distinct numbers, an issue opened by a real refusal, a hosted run of the changed pr-check.yml. Open: an override of the done rule for an item done after an amendment that followed rule 2 (ADR 1240 Q1), when the push trigger is added (Q2).",
+    "note": "Lead (2026-12-16): entered from the scoping record ADR 1144 on the maintainer's word of that day (\"scope the merge-request process\"). ADR 1240, 2026-12-18, partial: scripts/apply_proposals.py applies the proposal files a range of main added or changed, one by one (status, note, gap, follow-ups numbered from the next free number and put in their parent's category), rewrites the generated pages, appends a ledger line of kind roadmap, requires process_report.py --check and commits, refusing a stale proposal with an issue and no change; shown by script tests in temporary repositories and on a clone of the repository; the workflow roadmap-apply.yml starts by hand only and is a dry run by default, and it was not run; the done rule is a step of pr-check.yml and would have refused 35 of the 202 done proposals of the last 30 days."
   },
   {
     "id": "F-1197",
