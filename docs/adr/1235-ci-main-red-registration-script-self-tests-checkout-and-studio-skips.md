@@ -165,3 +165,13 @@ Size (actual): partial; 0; 0; 1; 60000
 
 No item: nothing for the roadmap and no proposal file. After the merge the index is to be written
 (`python scripts/process_report.py --write`) in the same push, or the scripts job fails at its last step.
+
+## Answers of the maintainer
+
+- 2026-12-18 (recorded by the lead on 2026-12-20; until now it stood only in the message of commit 3d8c69bb9): the
+  step "no test skipped but the registered ones" treats a skip whose reason begins with an ADR number as a registered
+  record, printed and not a failure, and `e2e/canvas-f1146.spec.ts:177` and `e2e/export-fonts-f994.spec.ts:253` join
+  the allowed list.
+- 2026-12-20: the two changes proposed by ADR 1245 (F-1240) are taken: the step fails when an entry of the allowed
+  list matches no skipped test of the report (2208a400c), and the Playwright report is uploaded from a passing job too
+  (6ac861c7e).
