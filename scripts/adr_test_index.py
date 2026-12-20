@@ -60,7 +60,7 @@ RETRO_SECTION = re.compile(r"^#{2,3}\s+Test files \(added \d{4}-\d{2}-\d{2}, ADR
 RETRO_PHRASE = re.compile(r"without an ADR|ADR-less|had no ADR|no ADR (?:describes|registers|registered|states|names|covers)", re.I)
 WORD = re.compile(r"\b[A-Za-z_]\w*\b")
 ADR_IN_SUBJECT = re.compile(r"\bADRs? (\d{4})\b")
-ITEM_IN_SUBJECT = re.compile(r"\bF-(\d{2,4})\b")
+ITEM_IN_SUBJECT = re.compile(r"\bF-(\d{2,})\b")
 E8_TIERS = ("E0", "E1", "E6", "E8", "E2")  # ADR 0720: the tier order of rule G with E8 (the ADR the adding commit names)
 CRATE_IN_PATH = re.compile(r"(rcfd-[a-z0-9-]+)/((?:src|tests|benches|examples)/.+\.rs)$")
 

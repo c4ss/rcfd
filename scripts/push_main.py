@@ -121,7 +121,7 @@ REBUILD_AFTER_MUTATIONS = ENGINE_BINARIES
 PIPE_DRAIN_SECONDS = 10
 # the process measures of ADR 0754 (F-863)
 STATUSES = ("done", "partial", "todo")
-STATUS_LIST = re.compile(r"F-\d{1,4}=(?:done|partial|todo)(?:,F-\d{1,4}=(?:done|partial|todo))*")
+STATUS_LIST = re.compile(r"F-\d+=(?:done|partial|todo)(?:,F-\d+=(?:done|partial|todo))*")
 REPORT_TIME = re.compile(r"\d{4}-\d\d-\d\d[T ]\d\d:\d\d")
 ESCAPED = re.compile(r"([^=;,\s]+)=([^=;,\s:]+::[^=;,\s]+)")
 MEASURE_OPTIONS = (("reported", "--reported"), ("review_minutes", "--review-minutes"), ("proposed", "--proposed"),
@@ -134,7 +134,7 @@ MEASURE_OPTIONS = (("reported", "--reported"), ("review_minutes", "--review-minu
 def parse_subject(subject):
     """Branch, items and ADR numbers named by a merge subject."""
     m = re.search(r"Merge (?:remote-tracking )?branch '([^']+)'", subject)
-    items = sorted({f"F-{int(n):03d}" for n in re.findall(r"\bF-(\d{1,4})\b", subject)})
+    items = sorted({f"F-{int(n):03d}" for n in re.findall(r"\bF-(\d+)\b", subject)})
     adrs = sorted({f"{int(n):04d}" for n in re.findall(r"\bADR[ -]?(\d{1,4})\b", subject)})
     return (m.group(1) if m else ""), items, adrs
 
@@ -166,7 +166,7 @@ def brief_items(text):
     m = re.search(r"^Items:[ \t]*(.*)$", text or "", re.M)
     if not m:
         return None
-    return sorted({f"F-{int(n):03d}" for n in re.findall(r"\bF-(\d{1,4})\b", m.group(1))})
+    return sorted({f"F-{int(n):03d}" for n in re.findall(r"\bF-(\d+)\b", m.group(1))})
 
 
 def brief_path(branch):

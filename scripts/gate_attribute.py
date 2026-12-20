@@ -36,7 +36,7 @@ import time
 
 RUNNING = re.compile(r"^\s+Running (?:unittests )?(\S+) \((.+)\)\s*$")
 DOC_FAILED = re.compile(r"^test (.+ - .+ \(line \d+\)) \.\.\. FAILED\s*$")
-ITEM = re.compile(r"\bF-(\d{2,4})\b")
+ITEM = re.compile(r"\bF-(\d{2,})\b")
 ADR = re.compile(r"\bADRs? (\d{4})\b")
 
 

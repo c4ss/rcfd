@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1244",
+  "item": "F-1239",
+  "base": "26257f6de6d4e00e292d4b9e5880a43fd8879cf9",
+  "status": "partial",
+  "note": "ADR 1244, 2026-12-20, partial: three product fixes (rcfd-runner's ensure waits for runner.json; a following panel keeps press and focus on the shown view across swaps; the command palette's field takes the focus in the key's task) and two existing-test edits awaiting the maintainer (quiet-f995 window not transparent on Linux; runs G7 polled every 20 ms); runner-lifetime:240 and :259 and the commands file pass 200 of 200 alone, canvas-f1150:167 73 of 100 under load, canvas-f1151:193 94 of 100, and the studio-web job on 33875833b was green in 0 of 10 hosted ubuntu runs and 2 of 10 windows runs.",
+  "gap": "Missing: causes and fixes for run-control:268/:324/:372, responsiveness:260 (7/10 hosted windows), a11y:299/:326/:403/:427, provenance:252/:379, claude-code:177/:193, provenance-stall-f1000:66, structural-run-f990:146, canvas-f1239:122; canvas-f1150:167 (73/100 loaded) and canvas-f1151:193 (94/100); a valid S2 of runs:231; the stale THIRD_PARTY_LICENSES.md; 30/30 local suites and 10/10 hosted on both systems; approval of test edits 83b19957a, 33875833b."
+}

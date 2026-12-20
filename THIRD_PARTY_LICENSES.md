@@ -92,7 +92,7 @@ For the npm packages of the Electron Studio (`apps/studio-web/`):
 | serde | 1.0.229 | `MIT OR Apache-2.0` |
 | serde_core | 1.0.229 | `MIT OR Apache-2.0` |
 | serde_derive | 1.0.229 | `MIT OR Apache-2.0` |
-| serde_json | 1.0.154 | `MIT OR Apache-2.0` |
+| serde_json | 1.0.157 | `MIT OR Apache-2.0` |
 | serde_spanned | 1.1.3 | `MIT OR Apache-2.0` |
 | simd-adler32 | 0.3.10 | `MIT` |
 | spin | 0.9.9 | `MIT` |
@@ -101,9 +101,9 @@ For the npm packages of the Electron Studio (`apps/studio-web/`):
 | syn | 3.0.9 | `MIT OR Apache-2.0` |
 | thiserror | 1.0.69 | `MIT OR Apache-2.0` |
 | thiserror-impl | 1.0.69 | `MIT OR Apache-2.0` |
-| toml | 1.2.1+spec-1.1.0 | `MIT OR Apache-2.0` |
+| toml | 1.2.3+spec-1.1.0 | `MIT OR Apache-2.0` |
 | toml_datetime | 1.1.3+spec-1.1.0 | `MIT OR Apache-2.0` |
-| toml_parser | 1.1.5+spec-1.1.0 | `MIT OR Apache-2.0` |
+| toml_parser | 1.1.7+spec-1.1.0 | `MIT OR Apache-2.0` |
 | toml_writer | 1.2.0+spec-1.1.0 | `MIT OR Apache-2.0` |
 | unicode-ident | 1.0.27 | `(MIT OR Apache-2.0) AND Unicode-3.0` |
 | unicode-width | 0.2.2 | `MIT OR Apache-2.0` |
@@ -128,29 +128,29 @@ Pinned to exact versions in `apps/studio-web/package.json` and justified in ADR 
 
 | Package | Version | Licence (as recorded) | Declared in package.json |
 |---|---|---|---|
-| @fontsource/archivo | 5.3.0 | `OFL-1.1` | `dependencies` |
+| @fontsource/archivo | 5.3.1 | `OFL-1.1` | `dependencies` |
 | @react-three/fiber | 9.8.2 | `MIT` | `dependencies` |
 | react | 19.3.1 | `MIT` | `dependencies` |
-| react-aria-components | 1.22.1 | `Apache-2.0` | `dependencies` |
+| react-aria-components | 1.23.0 | `Apache-2.0` | `dependencies` |
 | react-dom | 19.3.1 | `MIT` | `dependencies` |
 | three | 0.187.0 | `MIT` | `dependencies` |
-| @playwright/test | 1.65.1 | `Apache-2.0` | `devDependencies` |
-| @types/node | 24.19.2 | `MIT` | `devDependencies` |
-| @types/react | 19.3.0 | `MIT` | `devDependencies` |
+| @playwright/test | 1.66.0 | `Apache-2.0` | `devDependencies` |
+| @types/node | 24.19.5 | `MIT` | `devDependencies` |
+| @types/react | 19.3.4 | `MIT` | `devDependencies` |
 | @types/react-dom | 19.3.0 | `MIT` | `devDependencies` |
 | @types/three | 0.187.0 | `MIT` | `devDependencies` |
-| @vitejs/plugin-react | 6.3.0 | `MIT` | `devDependencies` |
-| axe-core | 4.14.0 | `MPL-2.0` | `devDependencies` |
-| electron | 45.3.3 | `MIT` | `devDependencies` |
+| @vitejs/plugin-react | 6.3.1 | `MIT` | `devDependencies` |
+| axe-core | 4.14.1 | `MPL-2.0` | `devDependencies` |
+| electron | 45.7.0 | `MIT` | `devDependencies` |
 | electron-builder | 26.18.0 | `MIT` | `devDependencies` |
 | typescript | 7.0.2 | `Apache-2.0` | `devDependencies` |
-| vite | 8.3.8 | `MIT` | `devDependencies` |
+| vite | 8.4.3 | `MIT` | `devDependencies` |
 
-### Licence summary (387 packages in the lock file)
+### Licence summary (383 packages in the lock file)
 
 | Licence (as recorded) | Packages |
 |---|---|
-| `MIT` | 267 |
+| `MIT` | 263 |
 | `Apache-2.0` | 40 |
 | `ISC` | 35 |
 | `MPL-2.0` | 13 |
@@ -183,56 +183,51 @@ Development packages are build and test tools; the built app contains only the r
 | @electron/rebuild | 4.2.1 | `MIT` | development |
 | @electron/universal | 2.0.3 | `MIT` | development |
 | @electron/windows-sign | 1.2.2 | `BSD-2-Clause` | development, optional |
-| @emnapi/core | 2.0.0-beta.2 | `MIT` | development, optional |
-| @emnapi/runtime | 2.0.0-beta.2 | `MIT` | development, optional |
-| @emnapi/wasi-threads | 2.2.0 | `MIT` | development, optional |
-| @fontsource/archivo | 5.3.0 | `OFL-1.1` | runtime |
+| @fontsource/archivo | 5.3.1 | `OFL-1.1` | runtime |
 | @internationalized/date | 3.12.4 | `Apache-2.0` | runtime |
-| @internationalized/number | 3.6.9 | `Apache-2.0` | runtime |
+| @internationalized/number | 3.6.10 | `Apache-2.0` | runtime |
 | @internationalized/string | 3.2.10 | `Apache-2.0` | runtime |
 | @isaacs/fs-minipass | 4.0.1 | `ISC` | development |
 | @malept/cross-spawn-promise | 2.0.0 | `Apache-2.0` | development |
 | @malept/flatpak-bundler | 0.4.0 | `MIT` | development |
-| @napi-rs/wasm-runtime | 1.2.6 | `MIT` | development, optional |
 | @noble/hashes | 1.8.0 | `MIT` | development |
-| @oxc-project/types | 0.156.0 | `MIT` | development |
+| @oxc-project/types | 0.161.0 | `MIT` | development |
 | @peculiar/asn1-schema | 2.11.1 | `MIT` | development |
 | @peculiar/json-schema | 1.1.12 | `MIT` | development |
 | @peculiar/utils | 2.0.3 | `MIT` | development |
 | @peculiar/webcrypto | 1.7.2 | `MIT` | development |
-| @playwright/test | 1.65.1 | `Apache-2.0` | development |
+| @playwright/test | 1.66.0 | `Apache-2.0` | development |
 | @react-three/fiber | 9.8.2 | `MIT` | runtime |
-| @react-types/shared | 3.37.0 | `Apache-2.0` | runtime |
-| @rolldown/binding-android-arm-eabi | 1.2.19 | `MIT` | development, optional (android) |
-| @rolldown/binding-android-arm64 | 1.2.19 | `MIT` | development, optional (android) |
-| @rolldown/binding-darwin-arm64 | 1.2.19 | `MIT` | development, optional (darwin) |
-| @rolldown/binding-darwin-x64 | 1.2.19 | `MIT` | development, optional (darwin) |
-| @rolldown/binding-freebsd-x64 | 1.2.19 | `MIT` | development, optional (freebsd) |
-| @rolldown/binding-linux-arm-gnueabihf | 1.2.19 | `MIT` | development, optional (linux) |
-| @rolldown/binding-linux-arm64-gnu | 1.2.19 | `MIT` | development, optional (linux) |
-| @rolldown/binding-linux-arm64-musl | 1.2.19 | `MIT` | development, optional (linux) |
-| @rolldown/binding-linux-ppc64-gnu | 1.2.19 | `MIT` | development, optional (linux) |
-| @rolldown/binding-linux-s390x-gnu | 1.2.19 | `MIT` | development, optional (linux) |
-| @rolldown/binding-linux-x64-gnu | 1.2.19 | `MIT` | development, optional (linux) |
-| @rolldown/binding-linux-x64-musl | 1.2.19 | `MIT` | development, optional (linux) |
-| @rolldown/binding-openharmony-arm64 | 1.2.19 | `MIT` | development, optional (openharmony) |
-| @rolldown/binding-wasm32-wasi | 1.2.19 | `MIT` | development, optional |
-| @rolldown/binding-win32-arm64-msvc | 1.2.19 | `MIT` | development, optional (win32) |
-| @rolldown/binding-win32-x64-msvc | 1.2.19 | `MIT` | development, optional (win32) |
+| @react-types/shared | 3.37.1 | `Apache-2.0` | runtime |
+| @rolldown/binding-android-arm-eabi | 1.4.0 | `MIT` | development, optional (android) |
+| @rolldown/binding-android-arm64 | 1.4.0 | `MIT` | development, optional (android) |
+| @rolldown/binding-darwin-arm64 | 1.4.0 | `MIT` | development, optional (darwin) |
+| @rolldown/binding-darwin-x64 | 1.4.0 | `MIT` | development, optional (darwin) |
+| @rolldown/binding-freebsd-x64 | 1.4.0 | `MIT` | development, optional (freebsd) |
+| @rolldown/binding-linux-arm-gnueabihf | 1.4.0 | `MIT` | development, optional (linux) |
+| @rolldown/binding-linux-arm64-gnu | 1.4.0 | `MIT` | development, optional (linux) |
+| @rolldown/binding-linux-arm64-musl | 1.4.0 | `MIT` | development, optional (linux) |
+| @rolldown/binding-linux-ppc64-gnu | 1.4.0 | `MIT` | development, optional (linux) |
+| @rolldown/binding-linux-s390x-gnu | 1.4.0 | `MIT` | development, optional (linux) |
+| @rolldown/binding-linux-x64-gnu | 1.4.0 | `MIT` | development, optional (linux) |
+| @rolldown/binding-linux-x64-musl | 1.4.0 | `MIT` | development, optional (linux) |
+| @rolldown/binding-openharmony-arm64 | 1.4.0 | `MIT` | development, optional (openharmony) |
+| @rolldown/binding-wasm32-wasi | 1.4.0 | `MIT` | development, optional |
+| @rolldown/binding-win32-arm64-msvc | 1.4.0 | `MIT` | development, optional (win32) |
+| @rolldown/binding-win32-x64-msvc | 1.4.0 | `MIT` | development, optional (win32) |
 | @rolldown/pluginutils | 1.1.1 | `MIT` | development |
 | @sindresorhus/is | 4.6.0 | `MIT` | development |
 | @swc/helpers | 0.5.24 | `Apache-2.0` | runtime |
 | @szmarczak/http-timer | 4.0.6 | `MIT` | development |
 | @tweenjs/tween.js | 23.1.3 | `MIT` | development |
-| @tybys/wasm-util | 0.10.5 | `MIT` | development, optional |
 | @types/cacheable-request | 6.0.3 | `MIT` | development |
 | @types/debug | 4.1.13 | `MIT` | development |
 | @types/fs-extra | 9.0.13 | `MIT` | development |
 | @types/http-cache-semantics | 4.2.0 | `MIT` | development |
 | @types/keyv | 3.1.4 | `MIT` | development |
 | @types/ms | 2.1.0 | `MIT` | development |
-| @types/node | 24.19.2 | `MIT` | development |
-| @types/react | 19.3.0 | `MIT` | runtime |
+| @types/node | 24.19.5 | `MIT` | development |
+| @types/react | 19.3.4 | `MIT` | runtime |
 | @types/react-dom | 19.3.0 | `MIT` | development |
 | @types/react-reconciler | 0.28.9 | `MIT` | runtime |
 | @types/responselike | 1.0.3 | `MIT` | development |
@@ -259,7 +254,7 @@ Development packages are build and test tools; the built app contains only the r
 | @typescript/typescript-sunos-x64 | 7.0.2 | `Apache-2.0` | development, optional (sunos) |
 | @typescript/typescript-win32-arm64 | 7.0.2 | `Apache-2.0` | development, optional (win32) |
 | @typescript/typescript-win32-x64 | 7.0.2 | `Apache-2.0` | development, optional (win32) |
-| @vitejs/plugin-react | 6.3.0 | `MIT` | development |
+| @vitejs/plugin-react | 6.3.1 | `MIT` | development |
 | @xmldom/xmldom | 0.8.15 | `MIT` | development |
 | abbrev | 4.0.0 | `ISC` | development |
 | agent-base | 7.1.4 | `MIT` | development |
@@ -275,7 +270,7 @@ Development packages are build and test tools; the built app contains only the r
 | asynckit | 0.4.0 | `MIT` | development |
 | at-least-node | 1.0.0 | `ISC` | development |
 | aws4 | 1.13.2 | `MIT` | development |
-| axe-core | 4.14.0 | `MPL-2.0` | development |
+| axe-core | 4.14.1 | `MPL-2.0` | development |
 | balanced-match | 1.0.2 | `MIT` | development |
 | balanced-match | 1.0.2 | `MIT` | development |
 | balanced-match | 1.0.2 | `MIT` | development |
@@ -334,7 +329,7 @@ Development packages are build and test tools; the built app contains only the r
 | dunder-proto | 1.0.1 | `MIT` | development |
 | duplexer2 | 0.1.4 | `BSD-3-Clause` | development |
 | ejs | 3.1.10 | `Apache-2.0` | development |
-| electron | 45.3.3 | `MIT` | development |
+| electron | 45.7.0 | `MIT` | development |
 | electron-builder | 26.18.0 | `MIT` | development |
 | electron-builder-squirrel-windows | 26.18.0 | `MIT` | development |
 | electron-publish | 26.18.0 | `MIT` | development |
@@ -449,6 +444,7 @@ Development packages are build and test tools; the built app contains only the r
 | mkdirp | 0.5.6 | `MIT` | development |
 | ms | 2.1.3 | `MIT` | development |
 | nanoid | 3.3.20 | `MIT` | development |
+| napi-windows-process-start-time | 0.1.0 | `MIT` | development, optional (win32) |
 | node-abi | 4.40.0 | `MIT` | development |
 | node-api-version | 0.2.1 | `MIT` | development |
 | node-gyp | 12.4.0 | `MIT` | development |
@@ -465,10 +461,10 @@ Development packages are build and test tools; the built app contains only the r
 | picocolors | 1.1.1 | `ISC` | development |
 | picomatch | 4.0.7 | `MIT` | development |
 | pkijs | 3.4.3 | `BSD-3-Clause` | development |
-| playwright | 1.65.1 | `Apache-2.0` | development |
-| playwright-core | 1.65.1 | `Apache-2.0` | development |
+| playwright | 1.66.0 | `Apache-2.0` | development |
+| playwright-core | 1.66.0 | `Apache-2.0` | development |
 | plist | 3.1.0 | `MIT` | development |
-| postcss | 8.5.33 | `MIT` | development |
+| postcss | 8.5.35 | `MIT` | development |
 | postject | 1.0.0-alpha.6 | `MIT` | development, optional |
 | proc-log | 6.1.0 | `ISC` | development |
 | process-nextick-args | 2.0.1 | `MIT` | development |
@@ -480,10 +476,10 @@ Development packages are build and test tools; the built app contains only the r
 | pvutils | 1.2.0 | `MIT` | development |
 | quick-lru | 5.1.1 | `MIT` | development |
 | react | 19.3.1 | `MIT` | runtime |
-| react-aria | 3.53.1 | `Apache-2.0` | runtime |
-| react-aria-components | 1.22.1 | `Apache-2.0` | runtime |
+| react-aria | 3.54.0 | `Apache-2.0` | runtime |
+| react-aria-components | 1.23.0 | `Apache-2.0` | runtime |
 | react-dom | 19.3.1 | `MIT` | runtime |
-| react-stately | 3.51.0 | `Apache-2.0` | runtime |
+| react-stately | 3.52.0 | `Apache-2.0` | runtime |
 | react-use-measure | 2.1.7 | `MIT` | runtime |
 | read-binary-file-arch | 1.0.6 | `MIT` | development |
 | readable-stream | 2.3.8 | `MIT` | development |
@@ -495,7 +491,7 @@ Development packages are build and test tools; the built app contains only the r
 | retry | 0.12.0 | `MIT` | development |
 | rimraf | 2.6.3 | `ISC` | development |
 | roarr | 2.15.4 | `BSD-3-Clause` | development, optional |
-| rolldown | 1.2.19 | `MIT` | development |
+| rolldown | 1.4.0 | `MIT` | development |
 | safe-buffer | 5.1.2 | `MIT` | development |
 | sanitize-filename | 1.6.5 | `WTFPL OR ISC` | development |
 | sax | 1.6.1 | `BlueOak-1.0.0` | development |
@@ -511,7 +507,7 @@ Development packages are build and test tools; the built app contains only the r
 | signal-exit | 3.0.7 | `ISC` | development |
 | simple-update-notifier | 2.0.0 | `MIT` | development |
 | source-map | 0.6.1 | `BSD-3-Clause` | development |
-| source-map-js | 1.2.2 | `BSD-3-Clause` | development |
+| source-map-js | 1.3.0 | `BSD-3-Clause` | development |
 | source-map-support | 0.5.21 | `MIT` | development |
 | sprintf-js | 1.1.3 | `BSD-3-Clause` | development, optional |
 | stat-mode | 1.0.0 | `MIT` | development |
@@ -543,7 +539,7 @@ Development packages are build and test tools; the built app contains only the r
 | use-sync-external-store | 1.7.0 | `MIT` | runtime |
 | utf8-byte-length | 1.0.5 | `(WTFPL OR MIT)` | development |
 | util-deprecate | 1.0.2 | `MIT` | development |
-| vite | 8.3.8 | `MIT` | development |
+| vite | 8.4.3 | `MIT` | development |
 | webcrypto-core | 1.9.2 | `MIT` | development |
 | which | 2.0.2 | `ISC` | development |
 | which | 5.0.0 | `ISC` | development |

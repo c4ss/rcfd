@@ -800,7 +800,7 @@ def sec_l(root, items, adrs):
             rust.append(p)
     for p in git(root, "ls-files", "apps/studio-web/*.spec.ts").splitlines():
         head = leading_comment(os.path.join(root, p), ("//", "/*", "*"))
-        ok = any(n in known for n in re.findall(r"\bADR (\d{4})\b", head)) or any(i in ids for i in re.findall(r"\bF-\d{3}\b", head))
+        ok = any(n in known for n in re.findall(r"\bADR (\d{4})\b", head)) or any(i in ids for i in re.findall(r"\bF-\d{3,}\b", head))
         if not ok:
             specs.append(p)
     # ADR 0777: the rule started on 2026-11-18 and does not stop when a list file is absent
@@ -1095,9 +1095,9 @@ def sec_j(root, items, cats, questions, over):
                 f"is in docs/ROADMAP.md; the statement there is dated {pdate or 'not found'}.", ""]
     m = re.search(r"^Current priority.*?(?:\n\n|\Z)", read(root, "docs/ROADMAP.md"), re.M | re.S)
     text = m.group(0) if m else ""
-    for lo, hi in re.findall(r"F-(\d{3}) to F-(\d{3})", text):  # a range names every item in it
+    for lo, hi in re.findall(r"F-(\d+) to F-(\d+)", text):  # a range names every item in it
         text += " " + " ".join(f"F-{n:03d}" for n in range(int(lo), int(hi) + 1))
-    pri_ids = list(dict.fromkeys(re.findall(r"F-\d{3}", text)))
+    pri_ids = list(dict.fromkeys(re.findall(r"F-\d{3,}", text)))
     st = {i["id"]: i for i in items}
     blocked = [i for i in pri_ids if i in st and st[i]["status"] != "done"]
     rep.append(f"1. Priority items not done: {len(blocked)}")
