@@ -169,3 +169,30 @@ the final head, and the acceptance's clause (6) is answered in the addendum. Any
 are left to the lead's reading and are not decided here: whether C-d, which forces the order and does not wait for
 it, is a reproduction in the sense of clause (1) (D0 found the order turned by chance in 0 of 500 on this machine);
 and clause (2) for t3 where, as the logs read, the only cause is the one d67838d7e already removed.
+
+## Amendment 2 (2026-12-20): T1s missed its message clause; a corrected condition, written before its runs
+
+T1s was run once: 736 of 1600 processes failed, t3 in 131 of 200 rounds (r_t = 0.655). Its second clause is
+**missed**: no failed t3 process had the recorded message. The 131 were at `:54:55` (the copy into the folder; OS
+errors 32 and 3, 75 processes), `:69:57` (the snapshot; OS error 32, 55) and `:48:33` (OS error 183, 1); none at
+`:103:76`. T1s is not re-run and its limit stands as missed. T2s, run before this was written, had 0 failed of 8000.
+
+Diagnosis. C-t starts the eight processes in the same instant, so they collide while each is still copying the
+project into the one folder (`run()`, `:113` to `:120`). The recorded failure is later in `run()`: the read of a
+set-up file at `:103`, in the loop of `:123` to `:126`, with the folder gone (OS error 3). That needs a process that
+starts while t3 is past its copy and removes the folder under it (`:113`). The log of run 49988511271 has that
+order (ADR 1234, "What was read"): t3 failed 0.4 s after its start at 33.0, and t5, which ended at 34.6 after 1.2 s,
+started at 33.4, the instant t3 failed; a clean test of this binary took 1.1 to 1.2 s there, so t5 started when t3
+was 0.4 / 1.1 = 0.36 of the way through.
+
+- **C-t2**: t3 is started as its own process; t5 is started d seconds after it; both use the binary under test. d is
+  0.36 of the mean wall time of t3 alone, measured first over 20 runs of the binary before d67838d7e, one after the
+  other (a measurement of the machine; d is then fixed and not searched).
+
+| id | check | limit | source of the limit | estimate | margin | kind |
+|---|---|---|---|---|---|---|
+| T1t | the binary before d67838d7e under C-t2, 200 rounds | the rate r_t2 of failed t3 processes is measured; at least 1 failed t3 process has the recorded message (`:103:76`, OS error 3) | acceptance (1); rule 2 (a corrected set-up) | r_t2 above 0.5 | 1 | code verification |
+| T2t | the binary of the head under C-t2 with the same d, N rounds, N the larger of 1000 and 10 / r_t2 rounded up | 0 failed processes of 2 N; t3 N of N | acceptance (3) | 0 | 1 | code verification |
+
+If T1t has no failure with the recorded message, clause (1) is not met for t3 and the item is partial; d is not
+varied after the run.
