@@ -311,3 +311,8 @@ Gap:
 > Clause (4): the job `scripts` of ci.yml ended in failure in 10 of 10 hosted runs on gate/f1243-intermittent-d1b-t3, at `process_report.py --check` (docs/adr/index.md not current, the lead's page); its unittest step passed 10 of 10. Missing: 10 of 10 successful runs of the job on a branch with a merge commit where that page is current. Also for the lead: whether the forced order (0 of 500 by chance locally) is a reproduction under clause (1).
 
 Follow-ups: none. The same entries are in `docs/roadmap/proposals/1248-F-1243.json`.
+
+## Addendum 2: D7 repeated by the lead after merge (2026-12-20)
+
+Ten sequential dispatches of `ci.yml` on `gate/f1243-intermittent-d1b-t3` at fca4b2ab6 (main after batch 12, `docs/adr/index.md` current), each cancelled after the job "gate and release script self-tests" ended: the job succeeded in **10 of 10**, attempt 1 of each, and its step `python -m unittest discover` succeeded in 10 of 10. Runs: 50688405500, 50688624449, 50688864357, 50689151922, 50689429081, 50693570254, 50693833690, 50694063398, 50694297101, 50694512326.
+D7 is met on this repeat. The item stays partial: the first counted D7 run missed its limit, and a re-run does not undo a miss under the strict rule, and T1s was missed too.
