@@ -276,3 +276,6 @@ Open questions for the maintainer: none.
 > Follow-up: "Lowercase f<digits> branch and file-name patterns of the process scripts match item numbers of any length", deps F-1244, acceptance: the three patterns listed in ADR 1249 (adr_test_index.py:46, push_main.py:160, push_main.py:193) match item numbers of any length; a self-test with f10021 asserts the exact item set, fails on the base and passes 3 of 3; scripts/test_push_main.items.mutation.patch is refreshed in its own commit listed for the maintainer and still fails its test; every other limit is registered in the ADR before the run.
 
 The same entries are in `docs/roadmap/proposals/1249-F-1244.json`.
+
+P1, measured after the commit of this addendum: `python scripts/process_report.py --check` gives 1 failure, "generated
+file is not current: docs/adr/index.md", the one registered as not counted (the lead's, rule 7); 0 other failures. Met.
