@@ -1,0 +1,14 @@
+# expect-fail: python scripts/test_process_report_f1244.py
+diff --git a/scripts/process_report.py b/scripts/process_report.py
+index d8985e3a9..97c97e2ff 100644
+--- a/scripts/process_report.py
++++ b/scripts/process_report.py
+@@ -1097,7 +1097,7 @@ def sec_j(root, items, cats, questions, over):
+     text = m.group(0) if m else ""
+     for lo, hi in re.findall(r"F-(\d+) to F-(\d+)", text):  # a range names every item in it
+         text += " " + " ".join(f"F-{n:03d}" for n in range(int(lo), int(hi) + 1))
+-    pri_ids = list(dict.fromkeys(re.findall(r"F-\d{3,}", text)))
++    pri_ids = list(dict.fromkeys(re.findall(r"F-\d{3}", text)))
+     st = {i["id"]: i for i in items}
+     blocked = [i for i in pri_ids if i in st and st[i]["status"] != "done"]
+     rep.append(f"1. Priority items not done: {len(blocked)}")
