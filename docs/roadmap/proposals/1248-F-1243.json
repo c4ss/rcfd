@@ -1,0 +1,10 @@
+{
+ "form": 1,
+ "adr": "1248",
+ "item": "F-1243",
+ "base": "26257f6de6d4e00e292d4b9e5880a43fd8879cf9",
+ "status": "partial",
+ "note": "ADR 1248, 2026-12-20, partial: d1b failed because gate.yml's step fmt pipes one recorded stand-in into another (cargo metadata | python -c) and nothing ordered their two appends to the plan; with the stand-in for cargo 0.3 s late in the head renders the recorded message came in 200 of 200 runs before the fix and 0 of 1000 after (the stand-in for python now reads a pipe to its end), d1b passes 20 of 20 fresh depth-2 merge-ref checkouts (the base gate.yml is a committed file) and the unittest step of 10 of 10 hosted runs, but the job of those runs ended in failure at its process report step (docs/adr/index.md not current on the branch). t3's hosted failure is the shared folder that d67838d7e (ADR 1234) removed, reproduced with the recorded message in 112 of 200 staggered rounds before it and 0 of 1000 after, 0 of 8000 with eight together, 200 of 200 whole-binary runs in each thread mode; the push log's t3 failure is the committed mutation failing as expected.",
+ "gap": "Clause (4): the job `scripts` of ci.yml ended in failure in 10 of 10 hosted runs on gate/f1243-intermittent-d1b-t3, at `process_report.py --check` (docs/adr/index.md not current, the lead's page); its unittest step passed 10 of 10. Missing: 10 of 10 successful runs of the job on a branch with a merge commit where that page is current. Also for the lead: whether the forced order (0 of 500 by chance locally) is a reproduction under clause (1).",
+ "follow_ups": []
+}

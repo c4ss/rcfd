@@ -25,6 +25,7 @@ import gate_test as gt  # noqa: E402
 GATE = os.path.join(HERE, "gate_test.py")
 GATE_YML = os.path.join(ROOT, ".github", "workflows", "gate.yml")
 BASE = "3fd054ea0"
+BASE_YML = os.path.join(HERE, "test_gate_selection_f1186.base.yml")
 SUFFIX = "${{ needs.decide.outputs.mode != '' && format(', selected: {0}', needs.decide.outputs.selection) || '' }}"
 # ADR 1134 amendment 1: the registered SUFFIX holds ": ", which a plain YAML scalar cannot; the same name text without it
 SUFFIX_1 = "${{ needs.decide.outputs.mode != '' && format(', selected{0} {1}', ':', needs.decide.outputs.selection) || '' }}"
@@ -311,7 +312,8 @@ class Resolve(unittest.TestCase):
 PRELUDE = r"""
 export PATH="/usr/bin:$PATH"
 cargo() { echo "cargo $*" >> "$PLAN"; }
-python() { echo "python $*" >> "$PLAN"; }
+# ADR 1248: fed by a pipe it reads its input to the end, as the real one does, so the upstream line is recorded first
+python() { if [ -p /dev/stdin ]; then cat > /dev/null; fi; echo "python $*" >> "$PLAN"; }
 date() { echo 0; }
 """
 GATE_STUBS = 'python3() { echo "python3 $*" >> "$PLAN"; }\ngh() { echo "gh $*" >> "$PLAN"; }\n'
@@ -376,7 +378,7 @@ def bash_step(run, env, stubs, tmp, ws):
     os.makedirs(tmp + "/rt", exist_ok=True)
     # by PATH, not CreateProcess's search, which tries System32 (WSL's bash) first
     r = subprocess.run([shutil.which("bash"), "--noprofile", "--norc", "-eo", "pipefail", script], cwd=ws, env=full,
-                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                       stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     read = lambda p: open(p, encoding="utf-8", errors="replace").read().replace(tmp, "<tmp>")
     outs = dict(ln.split("=", 1) for ln in read(output).splitlines() if "=" in ln)
     return read(plan).splitlines(), r.returncode, read(summary), outs
@@ -421,8 +423,10 @@ def render_decide(text, ctx, tmp, sel301=False):
 class Render(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.base = subprocess.run(["git", "show", f"{BASE}:.github/workflows/gate.yml"], cwd=ROOT, stdout=subprocess.PIPE,
-                                  check=True).stdout.decode("utf-8").replace("\r\n", "\n")
+        # ADR 1248: gate.yml of BASE as a committed file (test_gate_render_order_f1243.py checks it against git show), so
+        # a checkout without that commit (depth 2, as pr-check.yml's) runs these tests
+        with open(BASE_YML, encoding="utf-8") as h:
+            cls.base = h.read().replace("\r\n", "\n")
         with open(GATE_YML, encoding="utf-8") as h:
             cls.head = h.read().replace("\r\n", "\n")
 
