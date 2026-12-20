@@ -236,3 +236,43 @@ is recorded with its number, and no limit above is changed.
 The lowercase `f<digits>` branch and file-name patterns and the ADR-number patterns (listed above, unchanged). Callers
 outside `scripts/` and `.github/` (the Studio, the crates) are not searched. `adr_test_index.py --out` writes no
 tracked page and is not run for G1. No hosted run.
+
+## Addendum 1: results (2026-12-20)
+
+Commits after the registration (f2038de9a): the self-test (code at the base), the fix of the 11 patterns, the committed
+mutation M1. Each registered run was made once; nothing was re-run.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| S1 | lists every fixed-width `F-` pattern | COUNT 11, the eleven of the table above | yes |
+| S2 | COUNT 0 | COUNT 0 (the lowercase second list unchanged: 5 lines, as registered) | yes |
+| T1 | fails at the id-set `assertEqual`, {F-101, F-102} read | exit 1 at line 30, the `assertEqual`; missing F-099, F-100, F-1021 to F-1025, nothing extra, so {F-101, F-102} read | yes |
+| T2 | 3 of 3 OK, retries 0 | 3 of 3 OK | yes |
+| W1 | both shown | base: `1. Priority items not done: 3`; fix: `1. Priority items not done: 70` | yes |
+| W2 | equal to `count_priority.py` | 70 and 70; the two id lists equal | yes |
+| G1 | 0 untraced lines | the `git diff` after `process_report.py --write`, `render_roadmap.py` and `roadmap_progress.py` is the same at base and fix (0 differing lines, `index` lines aside); both hold only the row of this ADR in `docs/adr/index.md`, which the fix does not cause | yes |
+| P1 | 0 failures but the not-current `docs/adr/index.md` | see below | see below |
+| P2 | N of N, no skip added | 547 run, 536 passed, 0 failed, 0 errors, 11 skipped; the 11 are conditions in existing files (`skipIf`/`skipUnless` in 13 existing test files, none edited) and this item adds no skip | yes, with the 11 named |
+| P3 | proposal check exit 0; every patch applies | exit 0; 353 of 353 tracked `*.mutation.patch` apply | yes |
+
+Mutations: M1 (row 6 back to `F-\d{3}`, committed as `scripts/test_process_report_f1244.mutation.patch`): the test fails
+at the id set, F-1021 to F-1025 missing. M2 (rows 4 and 5 back to `\d{3}`, scratch): fails at the id set, F-099, F-100,
+F-1022 to F-1024 missing. Both caught.
+
+Deviations: none. Not run: hosted CI; callers outside `scripts/` and `.github/`.
+
+Size (actual): done; 0; 0; 0; 90000
+
+Decision by the registered rule: **done** (every row met, both mutations caught), subject to P1 below.
+
+Open questions for the maintainer: none.
+
+### For the lead: roadmap entries
+
+> Status: done.
+
+> ADR 1249, 2026-12-20, done: the 11 fixed-width F- id patterns of scripts/ (process_report, push_main, gate_attribute, adr_test_index, render_roadmap) found by the registered search now match ids of any length and the search finds 0; the self-test fails on the base (reads F-101, F-102) and passes 3 of 3; the weekly count of priority items not done goes from 3 to 70, equal to the independent count; generated output unchanged by the fix.
+
+> Follow-up: "Lowercase f<digits> branch and file-name patterns of the process scripts match item numbers of any length", deps F-1244, acceptance: the three patterns listed in ADR 1249 (adr_test_index.py:46, push_main.py:160, push_main.py:193) match item numbers of any length; a self-test with f10021 asserts the exact item set, fails on the base and passes 3 of 3; scripts/test_push_main.items.mutation.patch is refreshed in its own commit listed for the maintainer and still fails its test; every other limit is registered in the ADR before the run.
+
+The same entries are in `docs/roadmap/proposals/1249-F-1244.json`.
