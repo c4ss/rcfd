@@ -114,3 +114,58 @@ makes it" as the checkout of the job that runs this test (D4) is taken on the ma
 Other pipelines of stand-ins that a later edit of `gate.yml` may add in a loop that reads its input (the stand-in
 would read the loop's input; none exists today). The hosted Linux runner itself: D1 forces locally, on Windows, the
 order that the runner produced by chance. The Studio tests that failed in the same run of pull request 44.
+
+## Amendment 1 (2026-12-20): the strict acceptance, written before any run of the rows it adds
+
+The lead's commit 26257f6de rewrote F-1243's acceptance (the maintainer, 2026-12-20) and the brief gained its STRICT
+paragraph; both were merged here (97214249b) after the registration above was committed. The lead asked for this
+amendment under the heading "Amendment before any run". That heading would not be true and is not used: when the
+message came, D0 had been run (500 pipelines), D1 had been run (5 runs), the edit of the test (85e7830c3) and the new
+test with its mutation (e4e9d4a92, D3) were committed, and D2 (50 runs) was running. Their numbers go in the addendum
+as measured. No limit above is lowered; every row below is new or stricter, and none of them had been run when this
+was written. D4, D5, D6, T1 and T2 had not been run; D4, T1 and T2 are replaced by rows below and are not run; D5 is
+run once, before the change it leads to, as the record of that defect.
+
+The conditions, named:
+
+- **C-d** (d1b): the stand-in for `cargo` writes its line 0.3 s late in the head renders only (the driver of D1). It
+  forces the order of the two lines that run 50295037059 had by chance. The recorded message is, at
+  `test_gate_selection_f1186.py:463`: `Lists differ: [['ac[815 chars]{}, ["python -c import json,sys; sys.stdout.wr[3731
+  chars]0'}]] != [['ac[815 chars]{}, ['cargo metadata --no-deps --format-versio[3731 chars]0'}]]`, first differing
+  element 3 (`['fmt...`). The recorded run failed in the context `('schedule', 4, 4)`; under C-d the first context
+  fails, so the context in the message differs and nothing else may.
+- **C-t** (t3): the eight tests of the binary as eight processes started together (`<exe> <name> --exact`), as the
+  gate starts them. A run is the t3 process of one round. The recorded message (artifact `test.log` of run
+  49988511271, shard 1, line 3732) is: `panicked at crates\rcfd-api\tests\analysis_setup_f1123.rs:103:76: called
+  Result::unwrap() on an Err value: Os { code: 3, kind: NotFound, ... }`.
+- **C-m** (the record in `push-batch10c.log`): `analysis_setup_f1123.mutation.patch` applied, as the push script had
+  it when it printed line 12262. The recorded message is `T3 e01: SU130 at cases/e01.setup.toml solid.case: MISSED`,
+  `T3 limit 4 of 4: measured 3 of 4; MISSED` and the panic at `analysis_setup_f1123.rs:293:5`.
+
+| id | check | limit | source of the limit | estimate | margin | kind |
+|---|---|---|---|---|---|---|
+| D1s | d1b of dad3f9b3c (before the edit; a clone in the scratch folder) under C-d, 200 runs | the rate r_d is measured; at least 1 failure, and every failure has the recorded message | acceptance (1) | 200 of 200 | 1 | code verification |
+| D2s | d1b of the final head under C-d, N_d runs, N_d the larger of 1000 and 10 / r_d rounded up; the runs may be split over drivers running at once | N_d of N_d pass | acceptance (3) | all pass | 1 | code verification |
+| D5s | 20 fresh checkouts, each made as the job `plan` of `pr-check.yml` makes its own: a new folder, `git init`, `git fetch --depth=2` of the merge commit from a bare copy by a `file://` address, `git checkout` of it; the merge commit joins a head branch that holds a merge of main (as `gh pr update-branch` adds) with a main that moved on; in each, `python -m unittest scripts/test_gate_selection_f1186.py -k d1b` | 20 of 20 run d1b and pass; an error of `setUpClass` or a skip is a failure | acceptance (4) | 20 of 20 after the change below | 1 | code verification |
+| D7 | 10 dispatches of `ci.yml` on `gate/f1243-intermittent-d1b-t3` (it holds the merge commit 97214249b), one after the other (the workflow's concurrency group holds one run of a ref); a run may be cancelled by me once its job `scripts` has ended | the job `scripts` ends in success in 10 of 10, attempt 1 of each; its step `python -m unittest discover` is recorded beside it | acceptance (4) | the step 10 of 10; the job fails at its last step if `docs/adr/index.md` is not current on the branch, which rule 9 leaves to the lead | 1 | code verification |
+| T1s | the test file as before d67838d7e (lines `:110` to `:112`; not committed, restored after the build) under C-t, 200 rounds | the rate r_t of failed t3 processes is measured; at least 1 failed t3 process has the recorded message | acceptance (1) | r_t about 0.4 | 1 | code verification |
+| T2s | the binary of the head under C-t, N_t rounds, N_t the larger of 1000 and 10 / r_t rounded up | 0 failed processes of 8 N_t; t3 N_t of N_t | acceptance (3) | 0 | 1 | code verification |
+| T4 | the whole binary of the head with its default threads, 200 runs | 200 of 200 end with exit 0 and 8 passed | acceptance (5) | 200 | 1 | code verification |
+| T5 | the whole binary of the head with `--test-threads=1`, 200 runs | 200 of 200, as T4 | acceptance (5) | 200 | 1 | code verification |
+| T6 | under C-m (not committed, restored after the build): t3 alone, 200 runs; then the patch taken out, the rows T2s, T4 and T5 being its runs after | 200 of 200 fail with the recorded message of C-m | acceptance (1); line 13167 of the log ("failed as expected") | 200 of 200 | 1 | code verification |
+
+Retries are 0 in every row; a re-run counts as a failure; none of these limits is changed after its first run.
+
+**The change D5s is expected to need.** D5 (above, once, unchanged) is expected to show `setUpClass` failing, the
+commit 3fd054ea0 being absent from a checkout of depth 2. If so, the text of `gate.yml` at 3fd054ea0 is committed as
+the file `scripts/test_gate_selection_f1186.base.yml`, byte for byte the output of
+`git show 3fd054ea0:.github/workflows/gate.yml`, and `setUpClass` reads that file in place of the `git show`; this is
+a second edit of the existing test file, its own commit, listed for the maintainer. The new test file checks the
+committed text against `git show` wherever the commit is present (in `ci.yml`'s checkout it is). No assertion of
+the existing file changes. `ci.yml`'s `fetch-depth: 0` is left as it is (a workflow step).
+
+**Decision rule, replacing the one above.** **Done** only if every row of this amendment meets its limit, D3 holds on
+the final head, and the acceptance's clause (6) is answered in the addendum. Anything missed: **partial**. Two things
+are left to the lead's reading and are not decided here: whether C-d, which forces the order and does not wait for
+it, is a reproduction in the sense of clause (1) (D0 found the order turned by chance in 0 of 500 on this machine);
+and clause (2) for t3 where, as the logs read, the only cause is the one d67838d7e already removed.
