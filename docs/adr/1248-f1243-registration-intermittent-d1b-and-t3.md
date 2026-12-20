@@ -196,3 +196,118 @@ was 0.4 / 1.1 = 0.36 of the way through.
 
 If T1t has no failure with the recorded message, clause (1) is not met for t3 and the item is partial; d is not
 varied after the run.
+
+## Addendum 1: results (2026-12-20)
+
+Head of the test files: 7f8dab23b (every run after the fix used the files of that commit; later commits are records).
+Retries 0 everywhere; no row was run twice. Logs and drivers are in the scratch folder (`d_driver.py`, `t_driver.py`,
+`t_stagger.py`, `d7.sh`, `mk_origin.sh`, `shallow.sh`, and one log per row).
+
+### d1b
+
+Cause, in the code: `gate.yml:225` to `:226` (`cargo metadata ... | python -c ...`) is rendered with both commands
+replaced by shell functions that each append a line to `$PLAN` (`test_gate_selection_f1186.py`, `PRELUDE`). The two
+members of the pipeline run at once and nothing ordered the appends. Fix, in the stand-in and not in the assertion
+(85e7830c3): the stand-in for `python` reads its input to the end when the input is a pipe, and `bash_step` gives bash
+an empty input. The second defect (D5): `setUpClass` read the base with `git show 3fd054ea0`, absent from a checkout
+of depth 2; the base text is now the committed file `scripts/test_gate_selection_f1186.base.yml` (b41aaa536), equal
+to the `git show` output (checked by the new test wherever the commit is present, and in the 10 hosted runs).
+
+| id | limit | measured | met |
+|---|---|---|---|
+| D0 | a search | 0 of 500 plans had `python` first (this machine, Windows) | recorded |
+| D1 | 5 of 5 fail at `:463`, the two lines of `fmt` turned | 5 of 5, the message of run 50295037059 character for character apart from the context `('schedule', 4, 1)` | met |
+| D2 | 50 of 50 pass | 50 of 50 (on 85e7830c3's file) | met |
+| D1s | r_d measured; at least 1 failure; every failure has the recorded message | 200 of 200 failed, r_d = 1.0; 200 of 200 with the recorded `Lists differ` line and element 3 | met |
+| D2s | N_d = 1000; 1000 of 1000 pass | 1000 of 1000 (four drivers of 250 at once, 18 renders in every run) | met |
+| D3 | passes; fails with the committed mutation | 2 tests pass; with the patch `FAILED (failures=1)` (the plan is `python b` before `cargo a`) | met |
+| D5 | a record | `setUpClass` error: `git show 3fd054ea0:...` exit 128, 0 tests ran (shallow, 3 commits, base absent) | recorded |
+| D5s | 20 of 20 run d1b and pass | 20 of 20 (`Ran 1 test`, `OK`, no skip), each a new folder, shallow, 3 commits, base commit absent; merge commit 88e0cdecd over head 7f8dab23b | met |
+| D6 | no failure, no error | 23 tests, OK, 5 skipped (the five registered skips of the file) | met |
+| D7 | the job `scripts` succeeds in 10 of 10 | **job: 0 of 10** (failure at its last step, `process_report.py --check`: `docs/adr/index.md` not current); step `python -m unittest discover`: 10 of 10 success, 540 tests, OK, 11 skipped. Runs 50624778418, 50624986354, 50625221608, 50625486995, 50625735121, 50625958789, 50626231859, 50626502393, 50626719760, 50626971400, each attempt 1 on 7f8dab23b, each cancelled by me after the job ended | **missed** |
+
+D4 was replaced by D5s and D7 and not run.
+
+### t3
+
+Clause (6). The earlier fix is d67838d7e (ADR 1234, 2026-12-17 11:07 UTC): the project folder
+`CARGO_TARGET_TMPDIR/f1123/proj`, which every process of the binary removed and rebuilt, became
+`proj_<process id>`. What it missed in t3: nothing that these runs can find. The hosted failure (run 49988511271) was
+on e17757d3e, which does not hold that commit. The failure in `push-batch10c.log` is not a failure of the test: it is
+the committed mutation MU1 applied by the push script, which line 13167 of the log records as "failed as expected"
+(T6 reproduces its message). What the fix leaves: one folder of about 170 kB per test process under
+`target/tmp/f1123`. No file of `analysis_setup_f1123` was changed in this work.
+
+| id | limit | measured | met |
+|---|---|---|---|
+| T1s | r_t measured; at least 1 failed t3 with the recorded message | r_t = 131 of 200 = 0.655 (736 of 1600 processes); 0 with the recorded message (`:54:55` 75, `:69:57` 55, `:48:33` 1) | **missed** (second clause; amendment 2) |
+| T2s | 0 failed of 8000; t3 1000 of 1000 | 0 of 8000; t3 1000 of 1000 (run before T1s gave r_t; N_t = 1000 either way) | met |
+| T1t | r_t2 measured; at least 1 failed t3 with the recorded message | d = 0.2725 s (t3 alone: mean 0.757 s over 20); t3 failed 154 of 200, r_t2 = 0.77; 112 with the recorded message (`:103:76`, OS error 3); 39 at `:103:76` with OS error 2, 3 with OS error 32; t5 0 of 200 | met |
+| T2t | 0 failed of 2000; t3 1000 of 1000 | t3 0 of 1000 failed, t5 0 of 1000 | met |
+| T4 | 200 of 200, 8 passed | 200 of 200 | met |
+| T5 | 200 of 200 with `--test-threads=1` | 200 of 200 | met |
+| T6 | 200 of 200 fail with the message of C-m | 200 of 200: `T3 e01: SU130 at cases/e01.setup.toml solid.case: MISSED`, `T3 limit 4 of 4: measured 3 of 4; MISSED`, panic at `:293:5` | met |
+
+### Deviations and what was not run
+
+- Amendment 1 was written after D0, D1 and during D2, not before any run (said in it). The acceptance says no limit
+  is amended after the first run; the limits were raised, none lowered, at the lead's message.
+- D2s and T2s were started before the rate that sets their N was known; both rates gave N = 1000.
+- One uncounted run of the head binary (8 passed) was made to see that it starts. A first start of T4, T5 and T2s
+  ended before any process ran (a relative path of the binary); it was started again with the full path.
+- The binaries before d67838d7e and under MU1 were built from edits that were not committed; the files were restored
+  (`git status` clean). The build used one job (free memory was 1.1 GB).
+- D7's runs were dispatched on a branch (`workflow_dispatch`), not on a pull request's merge ref; no pull request was
+  opened. The ten runs' other jobs were cancelled with the runs.
+- Not run: the hosted gate (`gate.yml`): no Rust file is changed by a commit. The workspace suite. `cargo fmt` and
+  clippy (no crate touched). The natural rate on a Linux runner before the fix (it would need a second branch).
+- `git apply --check`: 349 of 351 tracked patches apply; `apps/studio-web/tests/e2e/canvas-f1150.spec.mutation.patch`
+  and `crates/rcfd-fv/tests/overset_fingerprints_adr0748.mutation.patch` do not, on main as here (neither touches a
+  file of this work). `python scripts/process_report.py --check`: 1 failure, `docs/adr/index.md` not current (the
+  lead's). `python scripts/roadmap_proposals.py check docs/roadmap/proposals/1248-F-1243.json`: accepted.
+
+Size (agent), actual: partial; 0; 1; 2; about 150000
+
+### Edits of an existing test file, for the maintainer
+
+Both in `scripts/test_gate_selection_f1186.py`; no assertion, expected value or skip is changed.
+
+1. 85e7830c3. Old: `python() { echo "python $*" >> "$PLAN"; }`. New: a comment line and
+   `python() { if [ -p /dev/stdin ]; then cat > /dev/null; fi; echo "python $*" >> "$PLAN"; }`. In `bash_step`,
+   `subprocess.run(...)` gains `stdin=subprocess.DEVNULL`. Reason: the order of the two recorded lines of a pipeline
+   was left to the scheduler.
+2. b41aaa536. Old: `cls.base = subprocess.run(["git", "show", f"{BASE}:.github/workflows/gate.yml"], ...).stdout
+   .decode("utf-8").replace("\r\n", "\n")`. New: `BASE_YML` names `scripts/test_gate_selection_f1186.base.yml` (new
+   file, the bytes of that `git show`), and `cls.base` is that file's text with the same replacement. Reason: a
+   checkout without the commit 3fd054ea0 could not run the class.
+
+New files: `scripts/test_gate_render_order_f1243.py` and its `.mutation.patch` (e4e9d4a92, 7f8dab23b).
+
+### Decision
+
+**Partial**, by the rule of amendment 1: D7's limit is missed (the job, at a step outside the tests), and T1s missed
+its message clause (T1t, registered after it, met it). Every other row is met.
+
+### Open questions for the maintainer
+
+1. Is the forced order (C-d: 200 of 200 with the recorded message) a reproduction under clause (1), when the order
+   turned by chance in 0 of 500 on this machine and the hosted rate before the fix was not measured? Options: (a)
+   yes, the message and the mechanism are those of the run; (b) no, measure it on a Linux runner from a branch
+   holding dad3f9b3c's test file. Recommendation: (a).
+2. D7: (a) the lead brings `docs/adr/index.md` up to date at merge and dispatches `ci.yml` ten times on a branch with
+   a merge commit, the job then being judged whole; (b) the step's 10 of 10 is taken as the clause. Recommendation:
+   (a).
+3. `ci.yml`'s `fetch-depth: 0` for the job `scripts` (ADR 1235) is no longer needed by this test file. Options: (a)
+   leave it; (b) remove it in a commit of the lead's. Recommendation: (a), other script tests were not checked.
+
+### For the lead: roadmap entries
+
+Status proposed: partial. Note:
+
+> ADR 1248, 2026-12-20, partial: d1b failed because gate.yml's step fmt pipes one recorded stand-in into another (cargo metadata | python -c) and nothing ordered their two appends to the plan; with the stand-in for cargo 0.3 s late in the head renders the recorded message came in 200 of 200 runs before the fix and 0 of 1000 after (the stand-in for python now reads a pipe to its end), d1b passes 20 of 20 fresh depth-2 merge-ref checkouts (the base gate.yml is a committed file) and the unittest step of 10 of 10 hosted runs, but the job of those runs ended in failure at its process report step (docs/adr/index.md not current on the branch). t3's hosted failure is the shared folder that d67838d7e (ADR 1234) removed, reproduced with the recorded message in 112 of 200 staggered rounds before it and 0 of 1000 after, 0 of 8000 with eight together, 200 of 200 whole-binary runs in each thread mode; the push log's t3 failure is the committed mutation failing as expected.
+
+Gap:
+
+> Clause (4): the job `scripts` of ci.yml ended in failure in 10 of 10 hosted runs on gate/f1243-intermittent-d1b-t3, at `process_report.py --check` (docs/adr/index.md not current, the lead's page); its unittest step passed 10 of 10. Missing: 10 of 10 successful runs of the job on a branch with a merge commit where that page is current. Also for the lead: whether the forced order (0 of 500 by chance locally) is a reproduction under clause (1).
+
+Follow-ups: none. The same entries are in `docs/roadmap/proposals/1248-F-1243.json`.
