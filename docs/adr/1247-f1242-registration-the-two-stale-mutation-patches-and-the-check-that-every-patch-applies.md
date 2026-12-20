@@ -141,3 +141,150 @@ whole: no file of the app is changed (the brief: one spec).
   line ends on both (`* text=auto eol=lf`); no hosted run is made, since no Rust source or test changes.
 - Whether the 348 other patches are still caught by their commands: only that they apply.
 - The push script's own run on a merge (`--run`) is exercised by its self-tests, not by a real merge.
+
+## Amendment before any run (2026-12-20)
+
+Written after the registration (commit ce7663d0) and before any counted run. The maintainer made the acceptance of
+F-1242 strict on 2026-12-20 (the lead's commit 26257f6d, merged into this work as 86bbd19d); the lead asked for this
+amendment with the exact limits. Where a row below and a row of the table above speak of the same thing, the row
+below applies; nothing below is weaker than the row it replaces. Every count is N of N, each run is made once with
+no retry, a re-run counts as a failure, no limit is amended after the first counted run, and anything missed makes
+the item partial.
+
+### What happened between the registration and this amendment (disclosed; none of it is a counted run)
+
+- The two patches were made again with `git diff` (not yet committed) and `git apply --check` of both passed.
+- The check and its self-test were written. The self-test was run while it was being written: its first two runs
+  failed from faults of the test's own set-up (a change of a patched file, a base commit not moved), which were
+  corrected. The five existing self-test files of K3 were run three times: once with the check inside `do_run`, where
+  `test_push_main.Resume.test_a_verified_mutation_patch_is_not_verified_again` failed (it counts every `git apply`
+  that `do_run` starts); once with the fallback of the registration; once with the check in `main` before `do_run`
+  (the design below), where the 122 tests pass. No existing test was edited.
+- A script that would have made the runs O2, O3, C2 and C3 was started and its shells were stopped by me during its
+  first step, the release build of the engine binaries; that build was left to finish (6 min 01 s, exit 0). No test
+  of the item had started: its log of steps is empty.
+
+### The acceptance as rewritten (read again from `docs/roadmap.json` at 86bbd19d)
+
+> Every limit not stated here is registered in the ADR before the run, and no limit here is amended after the first
+> run: a missed limit makes the item partial. (1) apps/studio-web/tests/e2e/canvas-f1150.spec.mutation.patch and
+> crates/rcfd-fv/tests/overset_fingerprints_adr0748.mutation.patch pass git apply --check on main. (2) Each plants the
+> fault its ADR text describes, in the same function, changing no more lines than the original; the ADR sentence, the
+> old patch and the new patch are shown side by side. (3) Before the run the ADR names the test and the assertion
+> (file and line) that must fail; the expect-fail command on the mutated tree fails at that assertion and at no
+> other, and passes 3 of 3 on the unmutated tree. (4) Every other tracked *.mutation.patch (all of them, counted)
+> still applies and a registered sample of at least 20 is run and is caught. (5) A check with no exception list fails
+> when any tracked patch does not apply; it is shown failing on the base commit naming exactly the two stale patches,
+> failing in its self-test on a patch made stale, and passing after the refresh; it runs in push_main.py and in the
+> pull-request check. If the mutated code is gone, no new fault is invented and the item is partial. Each refreshed
+> patch is its own commit listed for the maintainer.
+
+### Design changes
+
+- The fallback of the registration is withdrawn: the check runs in both places. In `push_main.py` it is called in
+  `main`, on `--run`, after the plan is printed and before `do_run` (so before the regeneration and every check); a
+  stale patch prints `push_main: FAILED: mutation patches that do not apply (git apply --check): <names>`, returns 1
+  and writes nothing to the ledger. In `pr_check.py plan` as registered.
+- The commits, in this order: this amendment; the check with its self-test; the committed mutation of the
+  self-test; the overset patch alone; the canvas patch alone; the addendum with the proposal. The tree of the commit
+  of the check still holds the two stale patches: it is "the base commit" with the check in it, used by A5a.
+- Where the runs are made: in the worktree at the commit that holds both refreshed patches, with
+  `CARGO_TARGET_DIR=<scratch>/target`, `CARGO_BUILD_JOBS=2`, and the worktree's ignored `target` folder made a
+  directory junction to `<scratch>/target-wt`, so that a command that names `--target-dir target/mutation` is run as
+  it is written and still builds in the scratch folder. `npm ci` once in `apps/studio-web`. The engine binaries are
+  those of the unmutated tree; `push_main.ENGINE_BINARIES` is built again before C2 and before each Studio patch of
+  the sample, since a mutation's command may have rebuilt one of them from a mutated tree.
+- A mutated run is `python scripts/pr_check.py mutations <patch>` (one patch per call: `push_main.verify_patch`
+  applies it, runs its command, removes it), with its output kept; the tree is clean after each.
+
+### The assertions that must fail, named before the run (clause 3)
+
+Overset, `crates/rcfd-fv/tests/overset_fingerprints_adr0748.rs` (read at 86bbd19d; the lines of ADR 0748 addendum 1,
+"W1 line 286, W2 540, W3 and W4 at `check` line 606, W5 1051, W6 1299, W7 1537, W8 1863, W9 2079", carried over the
+one later change of the file, 334613c3, which adds 14 lines before W7 and W8 and 32 before W9):
+
+| ADR 0748 | Test | The assertion that must fail (line of the file) |
+| --- | --- | --- |
+| W1 | `t1_d1c_old_order` | 286, `assert_eq!(f, BASE, "W1: D1c under the old order")` |
+| W2 | `t2_d1b_old_order` | 540, `assert_eq!(f, BASE, "W2: D1b under the old order")` |
+| W3 | `t3_r2b_old_order` | 606, `assert_eq!(got, want, "{name}")` in `check`, with the name "W3 R2b, old order" |
+| W4 | `t4_r2_prime_old_order` | 606, the same line, with a name that starts "W4 R2'" |
+| W5 | `t5_f0_old_order` | 1051, `assert_eq!(under_old_order(f0_fingerprints), BASE, "W5: F0 under the old order")` |
+| W6 | `t6_r2e_old_order` | 1299, `assert_eq!(got, want, "{name}")` in `check_hash`, with a name that starts "W6 " |
+| W7 | `t7_b1_old_order` | 1551, `assert_eq!(q, B1_QUADRATIC, "W7: quadratic stencils under the old order")` |
+| W8 | `t8_d1_old_order` | 1877, `assert_eq!(f, BASE, "W8: D1 under the old order")` |
+| W9 | `t9_a6_old_order` | 2111, the `assert_eq!` on `h` that starts on that line |
+
+Canvas, `apps/studio-web/tests/e2e/canvas-f1150.spec.ts` (unchanged since the patch's commit 9ebf93c2): the one test
+of the file, "S1, E1 to E3: a camera moved in a following panel of a live run is kept across every swap of its two
+views", at line 305, `expect(per[0]!.differ).toBe(0);` (ADR 1052 addendum 1: M1 caught at "spec line 305").
+
+### The sample of the other patches, chosen before any run (clause 4)
+
+Rule, fixed before the list was computed: of the 348 tracked `*.mutation.patch` at the base other than the two of the
+item, the 20 whose path (as `git ls-files` prints it, UTF-8) has the smallest SHA-256, in ascending order of the
+digest. No patch is left out for its cost or for the tool its command needs. The rule gives (digest's first eight
+hexadecimal digits; the command is the patch's first line):
+
+| S | Digest | Patch |
+| --- | --- | --- |
+| 1 | 00281d83 | `crates/rcfd-workspace/tests/shipped_store_adr0748.mutation.patch` |
+| 2 | 01594eb2 | `crates/rcfd-api/tests/mesh_interfaces_f1030.mutation.patch` |
+| 3 | 01a434ef | `crates/rcfd-io/tests/hdf5_chunked_f014.mutation.patch` |
+| 4 | 01c42ec2 | `crates/rcfd-fem/tests/si_nonlinear_rollback.mutation.patch` |
+| 5 | 032324cb | `scripts/test_limit_audit_inline.mutation.patch` |
+| 6 | 049141e4 | `apps/studio-web/tests/unit/installers-solid-run-f1003.spec.mutation.patch` |
+| 7 | 052d7ea5 | `crates/rcfd-api/tests/solid_case_nl_transient_f1142.mutation.patch` |
+| 8 | 070376f8 | `scripts/test_push_main.items.mutation.patch` |
+| 9 | 080c6038 | `crates/rcfd-fem/tests/sa_damped_visco_clone_refusals.mutation.patch` |
+| 10 | 08870fe8 | `crates/rcfd-fem/tests/set_mass_properties_f1068.mutation.patch` |
+| 11 | 08895025 | `crates/rcfd-api/tests/f885_kept_gradient_lag.mutation.patch` |
+| 12 | 088ff48f | `crates/rcfd-linalg/tests/sa_supernodal.mutation.patch` |
+| 13 | 0998d2ac | `crates/rcfd-mcp/tests/define_region_f1027.mutation.patch` |
+| 14 | 0a0edcad | `crates/rcfd-fv/tests/mixture_bubble_column_f127.mutation.patch` |
+| 15 | 0a8c0e7a | `scripts/test_push_main.resume.mutation.patch` |
+| 16 | 0b1691b6 | `crates/rcfd-api/tests/calculix_flow_f1137.mutation.patch` |
+| 17 | 0c1f568d | `crates/rcfd-fem/tests/sa_ortho_rotating.mutation.patch` |
+| 18 | 0c3cded0 | `crates/rcfd-mcp/tests/design_journal_f274.mutation.patch` |
+| 19 | 0c835fcb | `crates/rcfd-fv/tests/harmonic_balance_f138.mutation.patch` |
+| 20 | 0c852950 | `apps/studio-web/tests/unit/f891.spec.mutation.patch` |
+
+"Caught" is stricter than the push script's: the patch applies, its command exits with a status other than 0, and
+its output shows a failed test (a `test ... FAILED` line of cargo, a failed spec of Playwright, a `FAIL:` or `ERROR:`
+of unittest in a test body); a command that fails by a build error, a missing tool, or with no test run is not
+caught. A patch of the sample that is not caught is a finding of the report; it is not repaired here, and it makes
+A4b missed.
+
+### The table of checks (it replaces P1, P2, O1 to O3, C1 to C3 and K1 to K3; K4 and K5 stay as registered)
+
+Source of every limit: the clause of the acceptance named in the first column. Estimate "as stated" and margin
+"exact" for every row. Kind: code verification.
+
+| Id | Clause | Check | Limit |
+| --- | --- | --- | --- |
+| A1 | 1 | `git apply --check` of each of the two patches at the head | exit 0, 2 of 2 |
+| A2a | 2 | overset: old and new patch side by side with the sentence of ADR 0748 (M1) | the same removed line and the same added line byte for byte; 1 line removed and 1 added, as the original; the hunk inside `overset_pressure` (lines 2030 to 2135 of `overset.rs`); the first line unchanged; the added line is what the ADR sentence says ("the AMG build of `overset_pressure` takes `rcfd_linalg::AmgSettings::default()` again") |
+| A2b | 2 | canvas: the same with the sentence of ADR 1052 (M1) | the same; the hunk inside `RunFieldPanel`; the added line is the ADR's `useMemo(() => (run === '' ? new SharedCamera() : undefined), [run])` |
+| A3a | 3 | overset, unmutated: `cargo test --release -p rcfd-fv --test overset_fingerprints_adr0748`, three runs | 3 of 3 exit 0, each 18 passed, 0 failed, 2 ignored |
+| A3b | 3 | overset, mutated, one run | exit not 0; exactly 9 failed and 9 passed, 2 ignored; the failed tests are the nine of the table above, each with one panic, at the line named for it, and no panic at any other line |
+| A3c | 3 | canvas, unmutated: the patch's command whole (build, package, the one spec), three runs | 3 of 3 exit 0, each 1 passed, 0 failed, 0 skipped, 0 flaky |
+| A3d | 3 | canvas, mutated, one run | exit not 0; the build and the packaging succeed; 1 failed, 0 passed, 0 skipped; the one error Playwright reports is the expectation at line 305 of the spec, and no other error is reported |
+| A4a | 4 | `git apply --check` of every tracked `*.mutation.patch` at the head, counted | the 348 others: 348 of 348 apply; with the two and the new one of this item, 351 of 351 |
+| A4b | 4 | the sample S1 to S20, each run once | 20 of 20 caught, by the meaning above |
+| A5a | 5 | at the commit of the check (the two patches still stale), in a clone in the scratch folder: `python scripts/pr_check.py plan --base HEAD^ --head HEAD`, and `push_main.stale_patches` | `plan` exits 1 and its standard error names exactly the two patches of the item, no other; `stale_patches` returns exactly those two |
+| A5b | 5 | the same two at the head, in a clone | `plan` exits 0 with nothing on standard error about patches; `stale_patches` returns the empty list |
+| A5c | 5 | `python -m unittest scripts/test_pr_check_f1242.py`, one run at the head | OK, 6 of 6: a patch made stale is named alone by `stale_patches`; `plan` exits 1 naming a stale patch that no diff selects; a change that makes two patches stale names both; `push_main.py --run` (through `main`) returns 1 naming the stale patch and does not reach `do_run`; without a stale patch `plan` exits 0 and `--run` reaches `do_run` |
+| A5d | 5 | the function has no exception list | `stale_patches(root)` takes the root alone and reads no file or variable but the patches; shown by its text |
+| A5e | 5, rule 3 | the five existing self-test files of K3, unedited, one run at the head | OK, 122 of 122 |
+| A5f | rule 16 | mutations of the check, each alone on a scratch clone, the self-test once: KM1 (committed: `stale_patches` returns the empty list), KM2 (`plan` exits 0 with stale patches), KM3 (`main` of `push_main.py` does not call the check) | 3 of 3 caught; KM1 also by `python scripts/pr_check.py mutations scripts/test_pr_check_f1242.mutation.patch` |
+
+Size (agent): the registered line stands as written; with this amendment the expected heavy runs are 4 (the two of
+the registration, the three unmutated runs of each patch counted with them, and the sample's cargo builds and its
+Studio specs as two more).
+
+### Decision rule (it replaces the registered one)
+
+- **done**: every row A1 to A5f, K4 and K5 is met in its first counted run.
+- **partial**: any row is missed or not run, for whatever reason, the machine included; or a patch's mutated code is
+  gone (no new fault is invented).
+- **todo**: neither patch applies at the head.
