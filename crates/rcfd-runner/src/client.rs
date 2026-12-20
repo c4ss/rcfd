@@ -92,6 +92,12 @@ pub(crate) fn wait_out_shutdown(held: impl Fn() -> bool, asked: impl Fn() -> boo
     }
 }
 
+/// The `pid` of `<dot>/runner.json`, the record the runner that holds the lock wrote; `None` while there is none.
+fn record_pid(dot: &Path) -> Option<u32> {
+    let v: serde_json::Value = serde_json::from_slice(&std::fs::read(dot.join("runner.json")).ok()?).ok()?;
+    v["pid"].as_u64().and_then(|p| u32::try_from(p).ok())
+}
+
 impl Client {
     /// A client of `project` that starts runners from `runner_exe`.
     pub fn new(project: impl Into<PathBuf>, runner_exe: impl Into<PathBuf>) -> Self {
@@ -146,7 +152,9 @@ impl Client {
         sys::lock_held(&dot_dir(self.project()).join("runner.lock"))
     }
 
-    /// Start the project's runner, detached, unless one is alive; waits up to 10 s for it to hold the lock.
+    /// Start the project's runner, detached, unless one is alive; waits up to 10 s for it to hold the lock and to have
+    /// written `.rcfd/runner.json` (F-1239, ADR 1244), so a caller can read the record of a runner this call started
+    /// as soon as it returns. A runner found alive is answered at once, as before, whether or not its record is there.
     pub fn ensure_runner(&self) -> Result<(), String> {
         self.ensure_runner_pid().map(|_| ())
     }
@@ -193,7 +201,10 @@ impl Client {
         let t0 = Instant::now();
         let mut exited: Option<ExitStatus> = None;
         let held = loop {
-            if self.runner_running() {
+            // F-1239 (ADR 1244): the runner writes runner.json after it takes the lock (`runner::serve`); held means
+            // both, the record being this runner's, or another's when this one lost the start race (exit 3). A record
+            // a killed runner left behind names another pid and is waited out.
+            if self.runner_running() && record_pid(&dot).is_some_and(|p| p == pid || exited.is_some()) {
                 break true;
             }
             if exited.is_none() {
