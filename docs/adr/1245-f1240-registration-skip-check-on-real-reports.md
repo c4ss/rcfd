@@ -229,3 +229,30 @@ The 15 skips of the Dependabot agent's report are the 13 of class R and the two 
 Addendum 1, the same `<file>:<line>`).
 
 Deviations: W2 not made and `docs_site` not run (memory). Not run: nothing else of the registration but C4.
+
+## Amendment 1: the strict limits of the rewritten acceptance (2026-12-20)
+
+Written by Fable 5.2 (`claude-fable-5-2`), after the lead's commit 26257f6de was merged into this branch (the
+acceptance of F-1240 rewritten and the brief's STRICT clause, the maintainer, 2026-12-20). **This is not an amendment
+before any run.** The lead asked for one under that heading if no counted run had been made; the runs of Addendum 1
+(commit ed7777f09) had been made and written down before his message was read, and hosted run 50623915020 had been
+dispatched. So this text says which of the strict checks already have a known outcome and which are new, and it is
+committed before any of the new ones is run. The limits below replace the weaker ones of the registration; none of
+them is lower than the acceptance, and none is changed after this commit. By the acceptance's own rule a missed limit
+makes the item partial; what Addendum 1 measured already makes it partial (S1 and S2 on ubuntu-24.04).
+
+| Row | Check | Limit (the acceptance's) | Known before this text? | Kind |
+|---|---|---|---|---|
+| S1 | the script, byte for byte as in `ci.yml` (C0), on the JSON report of a hosted ubuntu-24.04 job and of a hosted windows-latest job | exit 0 on both, output quoted; 2 of 2; a local report does not count | yes: W1 exit 0, L1 and L2 exit 1 (Addendum 1). Not met on ubuntu-24.04. W1 is of a run with one failed test; a report of a run with no failed test is counted as not obtained | code verification |
+| S2 | the table of every skipped test of both reports with file, line, project, reason and class | row count equal to the report's skipped count; classes allowed list, premise not met, ADR record only; 0 rows of any other class | yes: W1 22 of 22 in the three classes; L1 7 and L2 4 rows of class D ("did not run"), which is not one of the three. Not met on ubuntu-24.04 | code verification |
+| S3a | negative, on the real report W1: one unlisted skip with no reason added | exit 1 and a `skipped:` line naming the test | yes (C3): met | code verification |
+| S3b | negative, on W1: an unlisted skip whose reason only resembles an ADR number; two cases, `ADR 12` and `see ADR 1234` | exit 1 and the line naming the test, in 2 of 2 | in part: `see ADR 0807` gave exit 1 (N2). `ADR 12` is new | code verification |
+| S3c | negative, on W1: an allowed-list entry whose test no longer exists. Two forms: the test removed from the report with the list unchanged; the list given one more entry `e2e/f1240-gone.spec.ts:1` with the report unchanged | exit 1 and a line naming the entry, in 2 of 2 | new. Expected from reading the script: exit 0 in both, since the script walks the report and never the list. If so it is a finding, reported and not fixed here | code verification |
+| S3d | negative, on W1: the premise entry `e2e/workspace-first-open.spec.ts:59` with its reason replaced by `no WebGPU adapter` (not beginning with the premise text) | exit 1 and a `skipped:` line naming it | new (N2 used an unlisted file). Also run, as an observation with no limit: the same entry with the reason `ADR 0818: no adapter` | code verification |
+| S4 | hosted run 50623915020 (dispatched on `gate/f1240-skip-check-real-report` at 969f9eeeb before this text), its first attempt: the step "no test skipped but the registered ones" of the `studio-web` job | conclusion success on windows-latest and on ubuntu-24.04, 2 of 2, on attempt 1. No re-run is made: the re-runs of the registration's design are withdrawn (the brief: a re-run counts as a failure). Earlier runs on main are named beside the result and are not counted | running; expected not met on ubuntu-24.04 (12 of 12 failures before) and uncertain on windows-latest (4 of 12 reached the step) | code verification |
+| S5 | each of the 8 entries of `STUDIO_ALLOWED_SKIPS` and the 1 of `STUDIO_PREMISE_SKIPS` traced to an ADR file of `docs/adr/` that names the spec and registers the skip, with the commit that put it in the list | 9 of 9; an entry without one is reported | new as a check. Read so far: the commits (87ea95d5c, 88ce8fdfc, 3d8c69bb9, 14442f021), not the ADR files | code verification |
+
+S3 on the Linux reports is run too and reported, but they exit 1 before anything is added, so only the presence of the
+added line can be read there; the limit is on W1. C0, C5 and P1 stand as registered. The decision rule: done only if
+S1 to S5, C0, C5 and P1 are all met; otherwise partial. If the step or its list needs a change, it is a proposed
+commit of its own, listed for the maintainer, and the item is partial until decided.
