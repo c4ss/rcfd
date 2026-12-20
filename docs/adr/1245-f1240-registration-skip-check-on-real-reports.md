@@ -256,3 +256,102 @@ S3 on the Linux reports is run too and reported, but they exit 1 before anything
 added line can be read there; the limit is on W1. C0, C5 and P1 stand as registered. The decision rule: done only if
 S1 to S5, C0, C5 and P1 are all met; otherwise partial. If the step or its list needs a change, it is a proposed
 commit of its own, listed for the maintainer, and the item is partial until decided.
+
+## Addendum 2: results against the strict limits (2026-12-20)
+
+Written by Fable 5.2 (`claude-fable-5-2`). Hosted run 50623915020 (`ci.yml` dispatched on
+`gate/f1240-skip-check-real-report` at 969f9eeeb) ended; one attempt, no re-run. Its two reports were downloaded and
+the unchanged script run on them: W3 (windows-latest, job 156207487019) and L3 (ubuntu-24.04, job 156207487024). The
+branch was deleted from origin afterwards.
+
+| Row | Limit | Measured | Met |
+|---|---|---|---|
+| C0 | script and `env` byte-equal to `ci.yml` | equal at 3d8c69bb9 and at the head, 1872 bytes | yes |
+| S1 | exit 0 on a hosted report of each system, 2 of 2 | windows-latest: W1 exit 0 (Addendum 1, output quoted there; a run with one failed test), W3 exit 1 (4 refused). ubuntu-24.04: L1, L2, L3 exit 1 (7, 4, 4 refused). No report of a run without a failed test exists on either system | **no** (1 of 2 at best, and that one from a run with a failure) |
+| S2 | every skipped test in the table, three classes only | W1 22 of 22 in the three classes. W3 26 = 8 allowed + 1 premise + 13 record + 4 not run. L1 27 = 8 + 12 + 7 not run; L2 24 = 8 + 12 + 4; L3 24 = 8 + 12 + 4. No row unexpected; the rows outside the three classes are all tests not run after a failed test of their serial file | **no**, on ubuntu-24.04 and on W3 |
+| S3a | unlisted skip with no reason: exit 1, named | W1: exit 1, `skipped: e2e/f1240-added.spec.ts:1 [electron] F-1240 added skip` | yes |
+| S3b | reasons `ADR 12` and `see ADR 1234`: exit 1, named, 2 of 2 | W1: exit 1 and the same line, 2 of 2 | yes |
+| S3c | an allowed entry whose test no longer exists: exit 1, named, 2 of 2 | W1 with `e2e/canvas-f1146.spec.ts:177` removed from the report: exit 0, `998 tests in the report, 0 skipped and not in the registered list`, nothing names it. W1 with the entry `e2e/f1240-gone.spec.ts:1` added to the list: exit 0, nothing names it. 0 of 2 | **no: a finding** |
+| S3d | the premise entry with the reason `no WebGPU adapter`: exit 1, named | W1: exit 1, `skipped: e2e/workspace-first-open.spec.ts:59 [electron] no task over LONG_TASK_LIMIT_MS when the workspace first opens while the GPU process is busy` | yes |
+| S4 | run 50623915020, attempt 1: the step's conclusion success on both systems | windows-latest: Playwright failed (4 failed, 4 did not run, 969 passed), the step skipped. ubuntu-24.04: Playwright failed (2 failed, 4 did not run, 973 passed), the step skipped. 0 of 2 | **no** |
+| S5 | 9 of 9 list entries traced to an ADR | 9 of 9, the table below | yes |
+| C5 | `git diff --name-only 4d11a634c..<head>`, less the merge of 26257f6de | this ADR and `docs/roadmap/proposals/1245-F-1240.json` | yes |
+| P1 | as registered | as in Addendum 1: two mutation patches of other items do not apply, the index is not current, `docs_site` not run | as there |
+
+The rows of W3 and L3 for S2. The skips made by code are those of Addendum 1's table, with the same file, line,
+project, reason and class: W3 has W1's 22 (8 A, 1 P, 13 R); L3 has L2's 20 (8 A, 12 R). The rest, all of the project
+`electron`, with no reason in the report:
+
+| Test (`apps/studio-web/tests/`) | Why skipped | W3 | L3 |
+|---|---|---|---|
+| `e2e/runner-lifetime.spec.ts:259`, `:277`, `:312`, `:346` | not run after `:240` failed | D | - |
+| `e2e/quiet-f995.spec.ts:396`, `:406` | not run after `:371` failed | - (`:396` is R there) | D |
+| `e2e/run-control.spec.ts:404`, `:456` | not run after `:372` failed | - | D |
+
+The script's output on W3 (exit 1): `999 tests in the report, 4 skipped and not in the registered list`, W1's premise
+line and 13 record lines, then `skipped:` for the four of `runner-lifetime.spec.ts`. On L3 (exit 1): the same first
+line, 12 record lines, then `skipped:` for `e2e/quiet-f995.spec.ts:396`, `:406` and `e2e/run-control.spec.ts:404`,
+`:456`.
+
+The failed tests of run 50623915020. windows-latest: `e2e/canvas-f1150.spec.ts:167`, `e2e/canvas-f1151.spec.ts:193`,
+`e2e/responsiveness.spec.ts:260`, `e2e/runner-lifetime.spec.ts:240`. ubuntu-24.04: `e2e/quiet-f995.spec.ts:371`,
+`e2e/run-control.spec.ts:372`. They are F-1239's.
+
+S4 beside the count, not counted: the step ran and passed on attempt 1 on windows-latest in 4 of the 12 CI runs made
+between 3d8c69bb9 and this item (runs 50275698882, 50294965806, 50314274875, and 50516826428 on main at d265e05c0, job
+155873095259: `999 tests in the report, 0 skipped and not in the registered list`, 1 premise line, 13 record lines). On
+ubuntu-24.04 it has not run once since 3d8c69bb9: `e2e/quiet-f995.spec.ts:371` failed in 13 of 13 jobs.
+
+S3d, the observation with no limit: the premise entry with the reason `ADR 0818: no adapter` gives exit 0 and a
+`skipped, registered record` line. Any skip whose reason begins with an ADR number passes, also a conditional one;
+that is the rule of 3d8c69bb9. No conditional skip of `apps/studio-web/tests` has such a reason today (searched).
+
+### S5: where each list entry comes from
+
+| Entry | Registered by | Put in the list by |
+|---|---|---|
+| `e2e/canvas-f979.spec.ts:162`, `:175`, `:208`, `:244` | ADR 0807 amendment 1 (the defective set-up of E1), the reason of the skip in the spec | 87ea95d5c, F-823, ADR 0818 |
+| `e2e/workspace.spec.ts:389` | ADR 0818 (the record of the Follow live race) | 87ea95d5c |
+| `e2e/provenance-f828.spec.ts:288` | ADR 0818 amendment 3 | 88ce8fdfc |
+| `e2e/canvas-f1146.spec.ts:177` | ADR 1043 amendment 2 (the comment above the test; the skip has no reason) | 3d8c69bb9, on ADR 1235 question 1 option (b) |
+| `e2e/export-fonts-f994.spec.ts:253` | ADR 1037 amendment 2 (the comment above the test; the skip has no reason) | 3d8c69bb9, the same |
+| `e2e/workspace-first-open.spec.ts:59` (premise) | ADR 0818 amendment 3 | 88ce8fdfc |
+
+None is without an ADR. One thing is missing from the records: the maintainer's answer of 2026-12-18 to ADR 1235
+question 1 is written only in the message of 3d8c69bb9; ADR 1235 has no "Answers of the maintainer".
+
+### Proposed commits for the maintainer
+
+Neither is on this branch; both are on the local branch `f1240-proposed-ci` (this branch's 2b4182a47 plus the two),
+so that a merge of this item changes no workflow. Neither was run on a hosted runner.
+
+1. 2208a400c, the step: it fails, naming the entry, when an entry of `STUDIO_ALLOWED_SKIPS` is not a skipped test of
+   the report or an entry of `STUDIO_PREMISE_SKIPS` is not a test of it. Reason: S3c. The lists are by
+   `<file>:<line>`; an entry left behind allows whatever test later stands at that line. With it: W1 exit 0 as before,
+   both forms of S3c exit 1 with `listed, but no such skipped test in the report: <entry>`, every other check here
+   unchanged on W1, L1 and L2.
+2. 6ac861c7e, the upload step: `if: ${{ !cancelled() }}` in place of `if: failure()`. Reason: S1. The report of a job
+   that passed is not kept, so the script can never be shown on the report of a run without a failed test.
+
+## Open questions for the maintainer
+
+1. Take proposed commit 1 (the step refuses a list entry that names no test)? Options: (a) take it; (b) leave the step
+   and check the lists by hand at each merge that moves a listed spec. Recommendation: (a).
+2. Take proposed commit 2 (keep the report of a passing job)? Options: (a) take it, about 2 MB per job for 14 days;
+   (b) leave it, and accept the step's printed lines in the log as the evidence. Recommendation: (a).
+
+Decision by the registered rule: **partial**. Not met: S1 and S2 on ubuntu-24.04, S3c, S4 on both systems. Deviations:
+the registration's runs were made before the strict limits (Amendment 1 says so); no local full run and no `docs_site`
+(1.4 to 1.6 GB of memory available against the registered 8 GB); no mutation patch committed (registered).
+
+Size (actual): partial; 1; 0; 2; 75000
+
+### For the lead: roadmap entries
+
+Status: partial.
+
+> ADR 1245, 2026-12-20, partial: the unchanged script of the step exits 0 on the report of a hosted windows-latest job (999 tests, 22 skipped: 8 allowed, 1 premise, 13 ADR records; a run with one failed test) and exits 1 on three hosted ubuntu-24.04 reports and a second Windows one, refusing only tests that did not run after a failure; an unlisted skip, a reason that only resembles an ADR number and a premise entry with another reason are refused, a list entry whose test is gone is not (finding, proposed commit 2208a400c); 9 of 9 list entries are traced to an ADR; in the dispatched run 50623915020 the step was reached on neither system (Playwright failed on both).
+
+> Missing: a hosted run per system whose Playwright step passes on the first attempt so that the step runs (ubuntu-24.04: quiet-f995.spec.ts:371 fails in 13 of 13 jobs, F-1239); the script's exit 0 on a hosted ubuntu-24.04 report and on a report of a run without a failed test, which needs the report kept from a passing job (proposed commit 6ac861c7e); the maintainer's decision on proposed commit 2208a400c (the step does not refuse a list entry that names no test).
+
+No follow-up item: what is missing waits on F-1239 and on the two answers.
