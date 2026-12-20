@@ -16,6 +16,8 @@ plan prints `key=value` lines for $GITHUB_OUTPUT:
            under a crate the diff touches, or patches a changed file. A fault of this step selects every patch.
   studio   true when a selected patch lies under apps/studio-web/
   summary  one line
+plan then exits 1, naming them on standard error, when any tracked *.mutation.patch does not pass `git apply --check`
+(push_main.stale_patches; F-1242, ADR 1247): every patch, whatever the diff, with no exception.
 mutations verifies each patch by push_main.verify_patch (apply, its `# expect-fail:` command must fail, remove) and
 exits 1 when any is not caught. verdict exits 1 unless plan succeeded, tests succeeded (or was skipped in mode none)
 and mutations succeeded (or was skipped with no patch).
@@ -143,7 +145,10 @@ def main(argv=None):
         base, head = (st.git(root, "rev-parse", r).decode().strip() for r in (a.base, a.head))
         for k, v in plan(root, base, head, a.selector, a.metadata):
             print(f"{k}={v}")
-        return 0
+        stale = pm.stale_patches(root)
+        if stale:
+            print("pr_check: mutation patches that do not apply (git apply --check): " + " ".join(stale), file=sys.stderr)
+        return 1 if stale else 0
     if a.cmd == "mutations":
         return mutations(os.path.abspath(a.root), a.patches)
     ok, why = verdict(os.environ.get("PLAN_MODE", ""), os.environ.get("PLAN_PATCHES", ""), json.loads(os.environ.get("NEEDS", "{}")))
