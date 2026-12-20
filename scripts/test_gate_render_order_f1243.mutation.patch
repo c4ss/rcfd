@@ -1,0 +1,14 @@
+# expect-fail: python scripts/test_gate_render_order_f1243.py
+diff --git a/scripts/test_gate_selection_f1186.py b/scripts/test_gate_selection_f1186.py
+--- a/scripts/test_gate_selection_f1186.py
++++ b/scripts/test_gate_selection_f1186.py
+@@ -311,8 +311,7 @@ class Resolve(unittest.TestCase):
+ PRELUDE = r"""
+ export PATH="/usr/bin:$PATH"
+ cargo() { echo "cargo $*" >> "$PLAN"; }
+-# ADR 1248: fed by a pipe it reads its input to the end, as the real one does, so the upstream line is recorded first
+-python() { if [ -p /dev/stdin ]; then cat > /dev/null; fi; echo "python $*" >> "$PLAN"; }
++python() { echo "python $*" >> "$PLAN"; }
+ date() { echo 0; }
+ """
+ GATE_STUBS = 'python3() { echo "python3 $*" >> "$PLAN"; }\ngh() { echo "gh $*" >> "$PLAN"; }\n'
