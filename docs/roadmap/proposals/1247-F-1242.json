@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1247",
+  "item": "F-1242",
+  "base": "26257f6de6d4e00e292d4b9e5880a43fd8879cf9",
+  "status": "done",
+  "note": "ADR 1247, 2026-12-20, done: the two stale mutation patches (overset_fingerprints_adr0748, canvas-f1150) are made again on the same line of the same function and apply; each is caught at the assertions named beforehand (overset: the nine old-order tests at their nine lines; canvas: line 305 of the spec) and passes 3 of 3 unmutated; 351 of 351 tracked patches apply and a sample of 20 chosen by SHA-256 of the path is caught 20 of 20; push_main.py --run and pr_check.py plan now stop for any tracked patch that does not apply, with no exception list.",
+  "follow_ups": []
+}

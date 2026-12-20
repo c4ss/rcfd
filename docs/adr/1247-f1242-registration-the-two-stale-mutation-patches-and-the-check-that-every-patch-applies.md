@@ -288,3 +288,126 @@ Studio specs as two more).
 - **partial**: any row is missed or not run, for whatever reason, the machine included; or a patch's mutated code is
   gone (no new fault is invented).
 - **todo**: neither patch applies at the head.
+
+## Addendum 1: results (2026-12-20)
+
+Commits: the registration ce7663d0; the merge of the lead's commit 86bbd19d; the amendment 62d54f28; the check with
+its self-test 1e33cc93; its committed mutation 9cd9437e; the overset patch alone 048a48e7; the canvas patch alone
+ff3903ea. Every counted run below was made once, after 62d54f28, with no retry and no re-run: the Rust runs in the
+release profile with `CARGO_BUILD_JOBS=2` and the target directories in the scratch folder (the worktree's `target`
+a junction for the time of the runs, removed afterwards), on Windows 11, in the worktree at ff3903ea; A5a and A5b in
+clones in the scratch folder. The tree was clean after every run (`git status` counted after each: 0). The limits
+are those of the amendment; none was changed.
+
+### Clause 2: the ADR sentence, the old patch and the new patch
+
+Overset. ADR 0748, M1: "in `overset.rs` the AMG build of `overset_pressure` takes
+`rcfd_linalg::AmgSettings::default()` again (the way back ignored in the overset solver)".
+
+| | Old (0a1abe82) | New (048a48e7) |
+| --- | --- | --- |
+| first line | `# expect-fail: cargo test --release -p rcfd-fv --test overset_fingerprints_adr0748` | the same |
+| index | `0d40dbd1..0207f6e2` | `4bc407511..5f680e50e` |
+| hunk | `@@ -2026,7 +2026,7 @@ impl OversetSolver {` | `@@ -2074,7 +2074,7 @@ impl OversetSolver {` |
+| context 1 | `let (a, b) = overset_system(&pm, conn, &scale, &current);` | `let (a, b) = overset_system(&pm, rows, &scale, &current);` |
+| context 2, 3 | the two comment lines of ADR 0748 | the same |
+| removed | `let amg = Amg::new(&a, s.linear.amg_settings());` | the same |
+| added | `let amg = Amg::new(&a, rcfd_linalg::AmgSettings::default());` | the same |
+| context 4 to 6 | `*psys = Some(PressureSystem { a, amg, p1: None });`, `b`, `}` | the same |
+
+The changed line is line 2077 of `overset.rs`, inside `overset_pressure` (lines 2030 to 2135). One line removed and
+one added, as the original.
+
+Canvas. ADR 1052, M1: "`RunFieldPanel` makes no shared camera (`useMemo(() => (run === '' ? new SharedCamera() :
+undefined), [run])`; no panel's run is empty): each view keeps its own, as at the base".
+
+| | Old (9ebf93c2) | New (ff3903ea) |
+| --- | --- | --- |
+| first line | `# expect-fail: cd apps/studio-web && npm run build && npm run package:dir && npx playwright test tests/e2e/canvas-f1150.spec.ts --project=electron` | the same |
+| index | `fae87a18c..4a8a8ec8c` | `4cfff0121..d3763fb43` |
+| hunk | `@@ -360,7 +360,7 @@ function RunFieldPanel({ view, run, field, picture }: ...` | `@@ -407,7 +407,7 @@ function RunFieldPanel({ view, run, field, picture, followed }: ...` |
+| context 1 to 3 | `const onA = ...`, `const onB = ...`, `// F-1150 (ADR 1052): one camera for the panel's views` | the same |
+| removed | `const camera = useMemo(() => new SharedCamera(), [run]);` | the same |
+| added | `const camera = useMemo(() => (run === '' ? new SharedCamera() : undefined), [run]);` | the same |
+| context 4 to 6 | the comment "the first field view at the last snapshot ...", `const fresh = ...`, `const now: Pair = ...` | `// F-1151 (ADR 1053): and one set of the user's choices`, `const choices = useMemo(() => new SharedChoices(), [run]);`, the comment "the first field view at the last snapshot ..." |
+
+The changed line is line 410 of `Canvas.tsx`, inside `RunFieldPanel`. One line removed and one added, as the
+original.
+
+### The table of results
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| A1 | both patches pass `git apply --check` at the head, 2 of 2 | 2 of 2 | yes |
+| A2a | overset: same removed and added line, 1 and 1, in `overset_pressure`, first line unchanged, the ADR's fault | as the table above; `diff` of the removed and added lines of the old and the new patch: no difference | yes |
+| A2b | canvas: the same, in `RunFieldPanel` | as the table above; no difference | yes |
+| A3a | overset unmutated, 3 of 3 exit 0, each 18 passed, 0 failed, 2 ignored | 3 of 3 exit 0; 18 passed, 0 failed, 2 ignored in each (31.8 s, 23.4 s, 22.9 s) | yes |
+| A3b | overset mutated: exit not 0; 9 failed, 9 passed, 2 ignored; the nine named tests, each one panic at its named line, no other | exit not 0; 9 passed, 9 failed, 2 ignored; `t1_d1c_old_order` at 286, `t2_d1b_old_order` at 540, `t3_r2b_old_order` at 606 ("W3 R2b, old order"), `t4_r2_prime_old_order` at 606 ("W4 R2'b, old order"), `t5_f0_old_order` at 1051, `t6_r2e_old_order` at 1299 ("W6 R2e TG_1, implicit Euler chosen, old order"), `t7_b1_old_order` at 1551, `t8_d1_old_order` at 1877, `t9_a6_old_order` at 2111; nine panics, none elsewhere | yes |
+| A3c | canvas unmutated, 3 of 3 exit 0, each 1 passed, 0 failed, 0 skipped, 0 flaky | 3 of 3 exit 0; "1 passed" in each (36.8 s, 36.9 s, 33.9 s), no failed, skipped or flaky line; the engine taken from the scratch target directory | yes |
+| A3d | canvas mutated: exit not 0; build and packaging succeed; 1 failed, 0 passed, 0 skipped; the one error is the expectation at line 305 | exit not 0; packaged; "1 failed"; one error, `expect(received).toBe(expected)`, expected 0, received 174, at `canvas-f1150.spec.ts:305:26` (`expect(per[0]!.differ).toBe(0)`); S1 printed as held (live true, views 2/2) | yes |
+| A4a | the 348 others apply, 348 of 348; 351 of 351 with the two and the new one | 351 of 351 apply, 0 stale | yes |
+| A4b | S1 to S20, 20 of 20 caught (exit not 0 through a failed test) | 20 of 20: the 15 cargo commands each end in `test result: FAILED` with 1 failed test and no build error; S5 unittest 1 failure of 1 test; S8 3 failures and S15 1 failure of 91 tests; S6 3 specs failed, 1 passed; S20 1 spec failed, 2 passed | yes |
+| A5a | at the commit of the check: `plan` exits 1 naming exactly the two patches; `stale_patches` returns exactly those two | at 1e33cc93: exit 1; standard error "pr_check: mutation patches that do not apply (git apply --check): apps/studio-web/tests/e2e/canvas-f1150.spec.mutation.patch crates/rcfd-fv/tests/overset_fingerprints_adr0748.mutation.patch"; `stale_patches` the same two | yes |
+| A5b | at the head: `plan` exits 0, nothing on standard error; `stale_patches` empty | at ff3903ea: exit 0, standard error empty; `[]` | yes |
+| A5c | the self-test, OK, 6 of 6 | Ran 6 tests, OK | yes |
+| A5d | no exception list | `stale_patches(root)`: `git ls-files -z -- *.mutation.patch`, then `git apply --check` of each name; one parameter, no other input | yes |
+| A5e | the five existing self-test files, OK, 122 of 122 | Ran 122 tests, OK | yes |
+| A5f | KM1, KM2, KM3 caught, 3 of 3; KM1 also through `pr_check.py mutations` | KM1 (through `pr_check.py mutations` on the committed patch): 4 of 6 tests fail, "1 of 1 mutations caught"; KM2: 2 fail (`test_plan_is_red_for_a_stale_patch_the_diff_does_not_select`, `test_a_patch_changed_out_of_date_by_the_diff_is_stale`); KM3: 1 fails (`test_run_stops_for_a_stale_patch_before_any_check`) | yes |
+| K4 | `stale_patches` on the real tree at most 60 s | 12.0 s and 10.5 s (350 and 351 patches) | yes |
+| K5 | `process_report.py --check`: no failure but a generated page that is only not current | see "Checks of rule 7" below | see below |
+
+The sample, in the registered order, each with what failed: S1 `d1_restated_under_the_default`; S2
+`x1_an_axis_other_than_z_on_the_turned_mesh`; S3 `b3_filters_deflate_shuffle_fletcher32`; S4
+`r1_to_r4_n1_n2_corrected`; S5 `test_limit_audit_inline.py` (1 failure); S6 U1 to U3 of
+`installers-solid-run-f1003.spec.ts`; S7 `k1_case_reproduces_the_api_run`; S8 `test_push_main.py` (3 failures); S9
+`f1015_clone_refusals`; S10 `p1_parallel_axis`; S11 `f885_kg_variants_act`; S12
+`t2_t3_supernodal_30_cubed_residual_counts_against_up_looking_and_n2`; S13
+`c5_refusals_are_located_and_write_nothing`; S14 `s5_one_d_source_flux`; S15 `test_push_main.py` (1 failure); S16
+`f1_flow_case_builds_the_gmsh_twins`; S17 `rq1_rp1_nr1_rotating_per_point`; S18 one of the nine tests of
+`design_journal_f274`; S19 `p1_shift_advances_each_harmonic_by_its_phase`; S20 one spec of `f891.spec.ts`. No
+finding: no patch of the sample was not caught.
+
+### Deviations and disclosures
+
+- What happened before the amendment is in the amendment. After it, no run was repeated.
+- The check in `push_main.py` sits in `main`, not in `do_run`: the existing test
+  `test_push_main.Resume.test_a_verified_mutation_patch_is_not_verified_again` counts every `git apply` that `do_run`
+  starts and would have needed an edit. `main` is the only caller of `do_run` outside the tests, so every `--run`
+  passes the check.
+- W3 and W4 of the overset file assert only on Windows (`if cfg!(windows)` in `check` and `check_hash`, as the file
+  was registered); on the hosted Linux runner the patch is caught by the other old-order tests. Not run there.
+- `--run` of `push_main.py` on a real merge was not made; the self-test drives `main` with `--run` on a temporary
+  repository.
+
+### Checks of rule 7
+
+No Rust file and no file of the Studio's sources changed, so `cargo fmt`, `clippy` and `npm test` do not apply.
+`python scripts/roadmap_proposals.py check` and `python scripts/process_report.py --check`: run with this addendum
+in the tree; the result is in the commit message of this addendum and in the report.
+
+### Size
+
+Size (agent, actual): done; 0; 4; 0; 150000
+
+(One amendment, before any run, asked for by the lead; four heavy runs: the engine binaries, the overset file four
+times, the canvas command four times, the sample's fifteen cargo commands in two target directories.)
+
+### Decision
+
+By the rule of the amendment: **done**. Every row A1 to A5f and K4 is met in its first counted run; K5 as reported.
+
+## Open questions for the maintainer
+
+None. For the maintainer's view before the merge, as the brief asks: the two commits 048a48e7 (the overset patch) and
+ff3903ea (the canvas patch), each one patch file alone, shown side by side above.
+
+## For the lead: roadmap entries
+
+Status proposed: done. The same entries are in `docs/roadmap/proposals/1247-F-1242.json`.
+
+> ADR 1247, 2026-12-20, done: the two stale mutation patches (overset_fingerprints_adr0748, canvas-f1150) are made again on the same line of the same function and apply; each is caught at the assertions named beforehand (overset: the nine old-order tests at their nine lines; canvas: line 305 of the spec) and passes 3 of 3 unmutated; 351 of 351 tracked patches apply and a sample of 20 chosen by SHA-256 of the path is caught 20 of 20; push_main.py --run and pr_check.py plan now stop for any tracked patch that does not apply, with no exception list.
+
+No follow-up items.
+
+The proposal's base is 26257f6de6d4e00e292d4b9e5880a43fd8879cf9, the lead's commit that rewrote the item's acceptance (merged as 86bbd19d): against the
+branch's first base, 4d11a634, `roadmap_proposals.py check` reports the item as changed (title and acceptance).
