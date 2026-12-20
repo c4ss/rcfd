@@ -847,7 +847,7 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
 
 ## Phase 8 - AI assistant and desktop app integration
 
-174 items: 104 done, 29 partly done, 41 not started.
+179 items: 104 done, 29 partly done, 46 not started.
 
 - [x] **F-090** MCP server (external tool interface) with tools: list_cases, create_case, set_setting, get_setting, load_mesh, check_mesh, run, status, get_residuals, get_field_stats, export_vtk, render_image
   - depends on: F-085, F-073
@@ -1576,6 +1576,21 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
 - [ ] **F-1236** A changed integration-test file selects the binaries it is compiled into, not its crate
   - depends on: F-1219
   - acceptance: Every limit not stated here is registered in the ADR before the run. scripts/select_tests.py gives a changed .rs file directly under a crate's tests/ its own test binary and a .rs file under tests/<folder>/ the binaries of the roots that declare that module, beside the readers its scan finds, in place of the crate rule; a file under src/, benches/ or examples/ and a root named by a manifest's [[test]] path keep the crate rule; a replay over every first-parent commit since 2026-11-12 still selects ADR 1133's fourteen tests with no miss; over ADR 1157's 40 merges the median and mean share are reported beside ADR 1236's 37.1 % and 44.7 %.
+- [ ] **F-1239** Studio Playwright: the known flaky end-to-end tests pass repeatedly or are registered records
+  - depends on: F-823
+  - acceptance: Every limit not stated here is registered in the ADR before the run. For each test that failed on main's CI or in a push check between 2026-12-15 and 2026-12-20 without a product change (at least canvas-f1150:167, canvas-f1151:193, quiet-f995:371, run-control:268 and :372, runs:231 G7, responsiveness:260, runner-lifetime:259 and :240, a11y:299, :326, :403 and :427, commands:156, provenance:252, claude-code:193) the cause of its intermittent failure is named from a trace or log; after the fixes the whole packaged suite passes in a registered number of consecutive local runs (at least 5) and the studio-web job passes on ubuntu-24.04 and windows-latest in a registered number of consecutive hosted runs of one commit (at least 3); no assertion is weakened and no timeout raised without the measurement that justifies it; every edit of an existing test is its own commit listed for the maintainer.
+- [ ] **F-1240** The CI step 'no test skipped but the registered ones' is shown on a real Playwright report
+  - depends on: F-823
+  - acceptance: Every limit not stated here is registered in the ADR before the run. The script of the step of ci.yml is run on the JSON report of a real full run of the packaged suite on Windows and on Linux and exits 0, with its printed list of allowed skips, premise-not-met skips and registered records; every skip of the report is accounted for by name in a table (allowed, premise not met, ADR record, or unexpected with its reason); a report with one unlisted skip added makes it exit 1; one hosted run of the studio-web job on each system reaches the step and passes it; any change to the allowed list or to the step is its own commit listed for the maintainer.
+- [ ] **F-1241** Studio Linux test (Docker): the workflow passes on main
+  - depends on: F-823
+  - acceptance: Every limit not stated here is registered in the ADR before the run. The tests that fail in the workflow 'Studio Linux test (Docker)' on main (3 of 395 e2e on d265e05c0, failing in each of its last five runs) are named with their cause; after the fix the workflow passes in a registered number of consecutive hosted runs of one commit (at least 2) and the local docker run passes; no test is skipped or removed to reach this; every edit of an existing test is its own commit listed for the maintainer.
+- [ ] **F-1242** The two stale mutation patches apply again and are caught
+  - depends on: F-764
+  - acceptance: Every limit not stated here is registered in the ADR before the run. apps/studio-web/tests/e2e/canvas-f1150.spec.mutation.patch and crates/rcfd-fv/tests/overset_fingerprints_adr0748.mutation.patch pass git apply --check on main; each keeps the mutation its ADR describes (the same fault in the same function), is applied and its expect-fail command run once and fails for the registered reason, and the unmutated test passes; a check that every tracked *.mutation.patch applies is run by the push script or the pull-request check with no exception list; each refreshed patch is its own commit listed for the maintainer.
+- [ ] **F-1243** The intermittent failures of test_gate_selection_f1186 d1b and analysis_setup_f1123 t3 are found and removed
+  - depends on: F-1186
+  - acceptance: Every limit not stated here is registered in the ADR before the run. The cause of the failure of scripts/test_gate_selection_f1186.py test d1b on pull request 44 (first run of head 4d6889601, passed on re-run) and of analysis_setup_f1123 t3_a_mode_whose_case_is_absent_is_refused (failed once in the push check of 2026-12-19 and in gate run 49988511271) is reproduced and named; after the fix each passes a registered number of consecutive runs under the reproducing condition (at least 50 locally, and d1b on a shallow merge-ref checkout as the pull-request check makes it); no assertion is weakened; every edit of an existing test is its own commit listed for the maintainer.
 
 ## Phase 9 - Advanced physics and scale (stretch)
 
