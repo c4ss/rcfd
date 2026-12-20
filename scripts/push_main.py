@@ -44,6 +44,8 @@ The plan, in order:
  3. mutation patches: every `*.mutation.patch` the merge adds or changes, and the one beside each test file of the merge's ADRs
     (crates/<crate>/tests/<test>.mutation.patch for <test>.rs). Its first line is `# expect-fail: <command>`. The patch is applied
     with git apply, the command must FAIL, and the patch is removed again whatever happens.
+    Before any check of --run, every tracked `*.mutation.patch` must pass `git apply --check` (F-1242, ADR 1247): one that
+    does not stops the run with its name. No patch is excepted.
  4. `npm test` in apps/studio-web when the merge touches it; Playwright's skipped count goes in the ledger line.
 Before the plan runs, the generated files are regenerated (process_report.py --write, roadmap_progress.py), so that the process
 check and docs_site see the pages the push will carry (ADR 0752, finding 9 of F-851).
@@ -746,6 +748,14 @@ def verify_patch(root, path, run=sh, apply=None):
     return True, f"{path}: `{cmd}` failed as expected"
 
 
+def stale_patches(root):
+    """The tracked `*.mutation.patch` that `git apply --check` refuses, sorted (F-1242, ADR 1247). No patch is excepted.
+    Run by --run here, before any check, and by `pr_check.py plan`."""
+    names = [n for n in git(root, "ls-files", "-z", "--", "*.mutation.patch").split("\0") if n]
+    return sorted(n for n in names if subprocess.run(["git", "apply", "--check", n], cwd=root, stdout=subprocess.DEVNULL,
+                                                     stderr=subprocess.DEVNULL).returncode)
+
+
 # ---------------------------------------------------------------- the tests that read a changed docs page (ADR 1072, F-1156)
 
 # a literal: the characters between two `"`, two `'` or two backticks on one line, `\x` one escaped character
@@ -1371,6 +1381,11 @@ def main(argv=None):
     if not a.run:
         print("dry run: nothing was run (use --run)")
         return 0
+    stale = stale_patches(root)  # F-1242 (ADR 1247): every tracked patch, before any check of the run
+    if stale:
+        print("push_main: FAILED: mutation patches that do not apply (git apply --check): " + ", ".join(stale) + "\n"
+              "push_main: nothing written to the ledger; the merge is not pushed")
+        return 1
     return do_run(root, a, info, plan)
 
 
