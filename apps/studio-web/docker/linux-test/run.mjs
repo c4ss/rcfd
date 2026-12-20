@@ -80,6 +80,8 @@ const r = spawnSync('docker', cmd, { stdio: 'inherit' });
 rmSync(io, { recursive: true, force: true });
 try {
   const s = readFileSync(path.join(out, 'summary.txt'), 'utf8');
+  // the container wrote it as root: on Linux the caller cannot rewrite it in place, only replace it in its own folder
+  rmSync(path.join(out, 'summary.txt'));
   writeFileSync(path.join(out, 'summary.txt'), `source: ${commit}\n${s}`);
   console.log(`\n---- ${path.join(out, 'summary.txt')}\nsource: ${commit}\n${s}`);
 } catch {
