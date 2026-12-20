@@ -25,6 +25,7 @@ import gate_test as gt  # noqa: E402
 GATE = os.path.join(HERE, "gate_test.py")
 GATE_YML = os.path.join(ROOT, ".github", "workflows", "gate.yml")
 BASE = "3fd054ea0"
+BASE_YML = os.path.join(HERE, "test_gate_selection_f1186.base.yml")
 SUFFIX = "${{ needs.decide.outputs.mode != '' && format(', selected: {0}', needs.decide.outputs.selection) || '' }}"
 # ADR 1134 amendment 1: the registered SUFFIX holds ": ", which a plain YAML scalar cannot; the same name text without it
 SUFFIX_1 = "${{ needs.decide.outputs.mode != '' && format(', selected{0} {1}', ':', needs.decide.outputs.selection) || '' }}"
@@ -422,8 +423,10 @@ def render_decide(text, ctx, tmp, sel301=False):
 class Render(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.base = subprocess.run(["git", "show", f"{BASE}:.github/workflows/gate.yml"], cwd=ROOT, stdout=subprocess.PIPE,
-                                  check=True).stdout.decode("utf-8").replace("\r\n", "\n")
+        # ADR 1248: gate.yml of BASE as a committed file (test_gate_render_order_f1243.py checks it against git show), so
+        # a checkout without that commit (depth 2, as pr-check.yml's) runs these tests
+        with open(BASE_YML, encoding="utf-8") as h:
+            cls.base = h.read().replace("\r\n", "\n")
         with open(GATE_YML, encoding="utf-8") as h:
             cls.head = h.read().replace("\r\n", "\n")
 
