@@ -6,6 +6,10 @@ Size (lead): todo; 1; 0; 1; 16039
 
 ## What is asked
 
+- STRICT (maintainer, 2026-12-20): the acceptance of the item in `docs/roadmap.json` as rewritten in the lead's commit
+  after 4d11a634c replaces every weaker number in this brief. Every count is N of N with retries 0; a re-run counts as a
+  failure; no limit is amended after the first run; anything missed makes the item partial, never done. Register the
+  exact numbers of the acceptance, not lower ones.
 - The item is F-1242 in `docs/roadmap.json`; its acceptance there is the target. Registration ADR 1247 first and alone,
   naming every check and limit before any run.
 - Success is: (1) both patches pass `git apply --check`; (2) for each, the old and new patch side by side showing the

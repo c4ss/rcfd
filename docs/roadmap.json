@@ -13056,52 +13056,52 @@
   },
   {
     "id": "F-1239",
-    "title": "Studio Playwright: the known flaky end-to-end tests pass repeatedly or are registered records",
+    "title": "Studio Playwright: every known flaky end-to-end test has a named cause and passes 30 of 30 local and 10 of 10 hosted runs",
     "phase": 8,
     "deps": [
       "F-823"
     ],
     "status": "todo",
-    "acceptance": "Every limit not stated here is registered in the ADR before the run. For each test that failed on main's CI or in a push check between 2026-12-15 and 2026-12-20 without a product change (at least canvas-f1150:167, canvas-f1151:193, quiet-f995:371, run-control:268 and :372, runs:231 G7, responsiveness:260, runner-lifetime:259 and :240, a11y:299, :326, :403 and :427, commands:156, provenance:252, claude-code:193) the cause of its intermittent failure is named from a trace or log; after the fixes the whole packaged suite passes in a registered number of consecutive local runs (at least 5) and the studio-web job passes on ubuntu-24.04 and windows-latest in a registered number of consecutive hosted runs of one commit (at least 3); no assertion is weakened and no timeout raised without the measurement that justifies it; every edit of an existing test is its own commit listed for the maintainer."
+    "acceptance": "Every limit not stated here is registered in the ADR before the run, and no limit here is amended after the first run: a missed limit makes the item partial. Scope: every test that failed on main's CI or in a push check between 2026-12-15 and 2026-12-20 without a product change (at least canvas-f1150:167, canvas-f1151:193, quiet-f995:371, run-control:268 and :372, runs:231 G7, responsiveness:260, runner-lifetime:259 and :240, a11y:299, :326, :403 and :427, commands:156, provenance:252, claude-code:193), plus any test that fails during this work. (1) Each has a cause named in the code from a trace or log and is made to fail on demand, or at a measured rate over at least 50 runs, before the fix; a test with no reproduced cause is not fixed. (2) After the fixes each such test passes 200 of 200 runs alone (repeat-each) with retries 0, 100 of them under a registered CPU load of at least 80 %. (3) The whole packaged suite passes 30 of 30 consecutive local runs with retries 0 and no test reported flaky, CPU load and free RAM recorded beside each. (4) The studio-web job passes on ubuntu-24.04 and on windows-latest in 10 of 10 hosted runs of one commit, re-runs counted as failures. No assertion is weakened, no test skipped, removed, marked fixme or given retries, no timeout raised and no budget of a timing spec widened; a cause in the product is fixed in the product. Every edit of an existing test is its own commit listed for the maintainer. There is no registered-record route: a test that stays unstable leaves the item partial with its measured failure rate."
   },
   {
     "id": "F-1240",
-    "title": "The CI step 'no test skipped but the registered ones' is shown on a real Playwright report",
+    "title": "The CI step 'no test skipped but the registered ones' passes on real reports from both systems with no unexplained skip",
     "phase": 8,
     "deps": [
       "F-823"
     ],
     "status": "todo",
-    "acceptance": "Every limit not stated here is registered in the ADR before the run. The script of the step of ci.yml is run on the JSON report of a real full run of the packaged suite on Windows and on Linux and exits 0, with its printed list of allowed skips, premise-not-met skips and registered records; every skip of the report is accounted for by name in a table (allowed, premise not met, ADR record, or unexpected with its reason); a report with one unlisted skip added makes it exit 1; one hosted run of the studio-web job on each system reaches the step and passes it; any change to the allowed list or to the step is its own commit listed for the maintainer."
+    "acceptance": "Every limit not stated here is registered in the ADR before the run, and no limit here is amended after the first run: a missed limit makes the item partial. (1) The script of the step, byte for byte as in ci.yml, exits 0 on the JSON report of a real full run of the packaged suite from a hosted ubuntu-24.04 runner and from a hosted windows-latest runner (a local report does not count), its output quoted. (2) A table names every skipped test of both reports with its file, line, project, skip reason and class (allowed list, premise not met, ADR record); the count of the table equals the report's skipped count and no row is classed unexpected or unknown. (3) Negative checks on the real report, each exiting 1 and naming the test: one unlisted skip with no reason, one with a reason that only resembles an ADR number, one allowed-list entry whose test no longer exists, one premise entry whose reason does not begin with the premise text. (4) In one hosted run per system the step itself ran (conclusion success, not skipped) on the first attempt of that run's Playwright step. (5) Every entry of the allowed list is traced to the ADR that registered it; an entry without one is reported. The step and its list are not changed by this item; a needed change is a proposed commit for the maintainer and leaves the item partial until decided."
   },
   {
     "id": "F-1241",
-    "title": "Studio Linux test (Docker): the workflow passes on main",
+    "title": "Studio Linux test (Docker): the workflow passes 10 of 10 on main",
     "phase": 8,
     "deps": [
       "F-823"
     ],
     "status": "todo",
-    "acceptance": "Every limit not stated here is registered in the ADR before the run. The tests that fail in the workflow 'Studio Linux test (Docker)' on main (3 of 395 e2e on d265e05c0, failing in each of its last five runs) are named with their cause; after the fix the workflow passes in a registered number of consecutive hosted runs of one commit (at least 2) and the local docker run passes; no test is skipped or removed to reach this; every edit of an existing test is its own commit listed for the maintainer."
+    "acceptance": "Every limit not stated here is registered in the ADR before the run, and no limit here is amended after the first run: a missed limit makes the item partial. (1) Every test that failed in the workflow 'Studio Linux test (Docker)' in its last ten runs on main is named with the first commit on which it failed and its cause in the code or the container, reproduced on demand or at a measured rate. (2) After the fix the workflow passes 10 of 10 hosted runs of one commit, re-runs counted as failures, with retries 0, the same e2e test count as before the fix and no added skip (passed, failed and skipped counts quoted before and after). (3) The local docker run passes 3 of 3. No test is skipped, removed or given retries, no assertion weakened, no timeout raised. Every edit of an existing test is its own commit listed for the maintainer. A failure left to F-1239 leaves this item partial."
   },
   {
     "id": "F-1242",
-    "title": "The two stale mutation patches apply again and are caught",
+    "title": "The two stale mutation patches apply again, plant the registered fault and are caught by the registered assertion",
     "phase": 8,
     "deps": [
       "F-764"
     ],
     "status": "todo",
-    "acceptance": "Every limit not stated here is registered in the ADR before the run. apps/studio-web/tests/e2e/canvas-f1150.spec.mutation.patch and crates/rcfd-fv/tests/overset_fingerprints_adr0748.mutation.patch pass git apply --check on main; each keeps the mutation its ADR describes (the same fault in the same function), is applied and its expect-fail command run once and fails for the registered reason, and the unmutated test passes; a check that every tracked *.mutation.patch applies is run by the push script or the pull-request check with no exception list; each refreshed patch is its own commit listed for the maintainer."
+    "acceptance": "Every limit not stated here is registered in the ADR before the run, and no limit here is amended after the first run: a missed limit makes the item partial. (1) apps/studio-web/tests/e2e/canvas-f1150.spec.mutation.patch and crates/rcfd-fv/tests/overset_fingerprints_adr0748.mutation.patch pass git apply --check on main. (2) Each plants the fault its ADR text describes, in the same function, changing no more lines than the original; the ADR sentence, the old patch and the new patch are shown side by side. (3) Before the run the ADR names the test and the assertion (file and line) that must fail; the expect-fail command on the mutated tree fails at that assertion and at no other, and passes 3 of 3 on the unmutated tree. (4) Every other tracked *.mutation.patch (all of them, counted) still applies and a registered sample of at least 20 is run and is caught. (5) A check with no exception list fails when any tracked patch does not apply; it is shown failing on the base commit naming exactly the two stale patches, failing in its self-test on a patch made stale, and passing after the refresh; it runs in push_main.py and in the pull-request check. If the mutated code is gone, no new fault is invented and the item is partial. Each refreshed patch is its own commit listed for the maintainer."
   },
   {
     "id": "F-1243",
-    "title": "The intermittent failures of test_gate_selection_f1186 d1b and analysis_setup_f1123 t3 are found and removed",
+    "title": "The intermittent failures of test_gate_selection_f1186 d1b and analysis_setup_f1123 t3 are reproduced, explained and removed",
     "phase": 8,
     "deps": [
       "F-1186"
     ],
     "status": "todo",
-    "acceptance": "Every limit not stated here is registered in the ADR before the run. The cause of the failure of scripts/test_gate_selection_f1186.py test d1b on pull request 44 (first run of head 4d6889601, passed on re-run) and of analysis_setup_f1123 t3_a_mode_whose_case_is_absent_is_refused (failed once in the push check of 2026-12-19 and in gate run 49988511271) is reproduced and named; after the fix each passes a registered number of consecutive runs under the reproducing condition (at least 50 locally, and d1b on a shallow merge-ref checkout as the pull-request check makes it); no assertion is weakened; every edit of an existing test is its own commit listed for the maintainer."
+    "acceptance": "Every limit not stated here is registered in the ADR before the run, and no limit here is amended after the first run: a missed limit makes the item partial. For scripts/test_gate_selection_f1186.py test d1b (failed on pull request 44, head 4d6889601, run 50295037059 attempt 1) and analysis_setup_f1123 t3_a_mode_whose_case_is_absent_is_refused (failed in the push check of 2026-12-19 and in gate run 49988511271): (1) the failure is reproduced with the same message as the recorded one, under a named condition at a measured rate over at least 200 runs before the fix; a cause that is argued but not reproduced does not count and leaves the item partial. (2) The cause is named in the code and the fix removes it in the product or script, not in the assertion. (3) Under the same condition after the fix each passes N of N runs with N at least 1000 and at least 10 divided by the measured failure rate. (4) d1b also passes 20 of 20 on a fresh shallow merge-ref checkout made as pr-check.yml makes it, and in 10 of 10 hosted runs of the script self-test job on a branch holding a merge commit. (5) t3 also passes 200 of 200 runs of its whole test binary in the default parallel order and 200 of 200 with one test thread. (6) The earlier fix of t3 on main is named with what it missed. No assertion is weakened and no retry added. Every edit of an existing test is its own commit listed for the maintainer."
   }
 ]
