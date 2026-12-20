@@ -56,7 +56,7 @@ def schema_problems(items):
         if k in seen:
             out.append(f"{k}: id occurs twice")
         seen.add(k)
-        if not re.fullmatch(r"F-\d{3,4}", str(k)):
+        if not re.fullmatch(r"F-\d{3,}", str(k)):
             out.append(f"{k}: id is not F-NNN")
         if set(i) - KEYS:
             out.append(f"{k}: unknown key {sorted(set(i) - KEYS)}")
