@@ -125,3 +125,107 @@ ubuntu-24.04 (F-1239).
 Why the Linux tests fail (F-1239). Any edit of the step, of its two lists or of a spec. A local Linux run. Reports
 older than the two newest runs on main. Whether a report of a passing job should be uploaded too, other than as a
 recommendation.
+
+## Addendum 1: results on the reports (2026-12-20)
+
+Written by Fable 5.2 (`claude-fable-5-2`). The hosted rows C4w and C4l are not in this addendum: the branch
+`gate/f1240-skip-check-real-report` was pushed at 969f9eeeb (the registration) and `ci.yml` dispatched on it, run
+50623915020, still running when this was written. They, the decision and the roadmap entries go in a later addendum.
+
+Local Node v22.19.0 (the job's). The reports, each a `playwright-results.json` of a hosted job, 999 tests each:
+L1 run 50516826428 ubuntu-24.04 at d265e05c0 (970 passed, 2 failed); L2 run 50376993702 ubuntu-24.04 at 51ed74d30
+(971 passed, 4 failed); W1 run 50376993702 windows-latest at 51ed74d30 (976 passed, 1 failed,
+`e2e/canvas-f1151.spec.ts:193`). W2, the local full run, was not made: 1.4 GB of memory available when it would have
+started, and 1.6 GB later, against the registered 8 GB. No local full run was made at all.
+
+| Row | Limit | Measured | Met |
+|---|---|---|---|
+| C0 | script and both `env` values byte-equal at 3d8c69bb9 and at the head | equal (1872 bytes of script) | yes |
+| C1w | exit 0, `<n> tests in the report, 0 skipped and not in the registered list`, n > 900 | W1: exit 0, n = 999, output below. The run had one failed test, in a file that is not serial, so nothing after it was left unrun | yes, on a report of a run with one failure; a report of a run with none: not obtained |
+| C1l | the same | L1: exit 1, 7 refused; L2: exit 1, 4 refused; every refused test of class D | no |
+| C2 | every skip classed; the sum equals the report's count; the script's refused set equals D + U | W1 22 = 8 A + 1 P + 13 R; L1 27 = 8 A + 12 R + 7 D; L2 24 = 8 A + 12 R + 4 D; U = 0 in all three; refused set equal to D + U in all three; D equals the job logs' "7 did not run" and "4 did not run" | yes |
+| C3 | exit 1 and the line `skipped: e2e/f1240-added.spec.ts:1` | W1 unchanged plus the one skip: exit 1, the line present, `1000 tests in the report, 1 skipped and not in the registered list`. L1 and L2 with class D removed (exit 0, 992 and 995 tests) plus the one skip: exit 1, the line present. L1 and L2 unchanged plus the one skip: exit 1, 8 and 5 `skipped:` lines against 7 and 4 | yes |
+| C5 | this ADR and the proposal file only | this ADR only so far | yes so far |
+| P1 | patches apply; process report exit 0 but for a generated file; `docs_site` | 348 of 350 tracked `*.mutation.patch` apply; two do not, at the base as well (this branch changes no file they touch): `apps/studio-web/tests/e2e/canvas-f1150.spec.mutation.patch` (Canvas.tsx:360) and `crates/rcfd-fv/tests/overset_fingerprints_adr0748.mutation.patch` (overset.rs:2026). `process_report.py --check`: one failure, `docs/adr/index.md` not current (the lead's). `docs_site`: not run (memory, the 8 GB rule) | no for the two patches, which are other items'; else yes |
+
+N2: the added skip with the reason `ADR 9999: a record` gave exit 0 and its `skipped, registered record` line; with
+`premise not met: x` exit 1; with `see ADR 0807` exit 1; a report with no test exit 1 (`0 tests in the report`). The
+same on all three reports. M1 (no `|| bad.length > 0`): C3 gave exit 0, caught. M2 (the pattern without `^`): N2's
+third case gave exit 0, caught.
+
+### The script's output
+
+W1 (exit 0):
+
+```
+999 tests in the report, 0 skipped and not in the registered list
+skipped, premise not met: e2e/workspace-first-open.spec.ts:59 [electron] premise not met: no WebGPU adapter in this window’s GPU process (a machine without a GPU); the GPU process cannot be held (ADR 0818 amendment 3, ADR 0787)
+skipped, registered record: unit/quiet-f995.spec.ts:110 [unit] ADR 1056: known miss, 15 files and 25 calls against 0
+skipped, registered record: e2e/canvas-f986-a1.spec.ts:189 [electron] ADR 0859 amendment 2: the set-up of E7 whose samples can miss the last snapshot; see canvas-f986-a2.spec.ts
+skipped, registered record: e2e/canvas-f986-a1.spec.ts:222 [electron] ADR 0859 amendment 2: the set-up of E7 whose samples can miss the last snapshot; see canvas-f986-a2.spec.ts
+skipped, registered record: e2e/canvas-f986-a1.spec.ts:329 [electron] ADR 0859 amendment 2: the set-up of E7 whose samples can miss the last snapshot; see canvas-f986-a2.spec.ts
+skipped, registered record: e2e/canvas-f986.spec.ts:184 [electron] ADR 0859 amendment 1: the defective set-up of the plot count (read_residuals over the size budget); see canvas-f986-a1.spec.ts
+skipped, registered record: e2e/canvas-f986.spec.ts:217 [electron] ADR 0859 amendment 1: the defective set-up of the plot count (read_residuals over the size budget); see canvas-f986-a1.spec.ts
+skipped, registered record: e2e/canvas-f986.spec.ts:324 [electron] ADR 0859 amendment 1: the defective set-up of the plot count (read_residuals over the size budget); see canvas-f986-a1.spec.ts
+skipped, registered record: e2e/quiet-f1153.spec.ts:314 [electron] ADR 1058: known miss, E2 32 findings against 0
+skipped, registered record: e2e/quiet-f1153.spec.ts:321 [electron] ADR 1058 amendment 1: the record of E2o, replaced by E2o_a1
+skipped, registered record: e2e/quiet-f1153.spec.ts:329 [electron] ADR 1058: known miss, E2o_a1 9 findings against 0
+skipped, registered record: e2e/quiet-f995.spec.ts:242 [electron] ADR 1056 amendment 1: the record of E0, replaced by E0a
+skipped, registered record: e2e/quiet-f995.spec.ts:396 [electron] ADR 1056: known miss, E0a ink control 0.104, E1 21 findings, E2 33 findings, against the limits
+skipped, registered record: e2e/reason-f273.spec.ts:235 [electron] ADR 0837 amendment 1: the defective set-up of A4 and A5; see reason-f273-a1.spec.ts
+```
+
+L1 (exit 1): the first line `999 tests in the report, 7 skipped and not in the registered list`; no premise line; 12
+`skipped, registered record` lines, W1's 13 without `e2e/quiet-f995.spec.ts:396`; then
+
+```
+skipped: e2e/quiet-f995.spec.ts:396 [electron] E0a_E1_E2_known_miss (ADR 1056 amendment 1): the negative controls, the Studio views and the Canvas views
+skipped: e2e/quiet-f995.spec.ts:406 [electron] E3 and E4 (ADR 1056 amendment 1): the exported pages, and the coverage
+skipped: e2e/run-control.spec.ts:324 [electron] pause and resume by keyboard: the request shows within P2, then the runner holds and releases the solver
+skipped: e2e/run-control.spec.ts:359 [electron] G7: a run started from the Studio goes on when the Studio is closed; the next start shows it running
+skipped: e2e/run-control.spec.ts:372 [electron] stop, confirmed in words that name what is lost; Escape keeps it running; the solver stops cleanly
+skipped: e2e/run-control.spec.ts:404 [electron] refused actions name the problem and the way out: an unavailable control, the main process, and the engine
+skipped: e2e/run-control.spec.ts:456 [electron] no runner alive: a request the runner does not act on is marked after 3 s; Start the runner lets it act
+```
+
+L2 (exit 1): `999 tests in the report, 4 skipped and not in the registered list`, the same 12 record lines, then
+`skipped:` for `e2e/quiet-f995.spec.ts:396` and `:406` and `e2e/run-control.spec.ts:404` and `:456`.
+
+### Every skipped test, by name
+
+Class: A in `STUDIO_ALLOWED_SKIPS`; P in `STUDIO_PREMISE_SKIPS` with the reason "premise not met:"; R the reason
+begins with an ADR number; D did not run after a failed test of the same serial file (no skip annotation, no result
+that started). The reason is the report's. "-" means the test ran in that report. Every test is of the project
+`electron` but `unit/quiet-f995.spec.ts:110`, of `unit`.
+
+| Test (`apps/studio-web/tests/`) | Reason in the report (start) | W1 | L1 | L2 |
+|---|---|---|---|---|
+| `e2e/canvas-f979.spec.ts:162`, `:175`, `:208`, `:244` | ADR 0807 amendment 1: the defective set-up of E1 (no factor) | A | A | A |
+| `e2e/workspace.spec.ts:389` | ADR 0818: the record of the race of reading the line and the count apart | A | A | A |
+| `e2e/provenance-f828.spec.ts:288` | ADR 0818 amendment 3: the record of the scan that counts the renderer fallback label | A | A | A |
+| `e2e/canvas-f1146.spec.ts:177` | none (`test.skip(title, body)`) | A | A | A |
+| `e2e/export-fonts-f994.spec.ts:253` | none (`test.skip(title, body)`) | A | A | A |
+| `e2e/workspace-first-open.spec.ts:59` | premise not met: no WebGPU adapter in this window's GPU process | P | - | - |
+| `unit/quiet-f995.spec.ts:110` | ADR 1056: known miss, 15 files and 25 calls against 0 | R | R | R |
+| `e2e/canvas-f986.spec.ts:184`, `:217`, `:324` | ADR 0859 amendment 1: the defective set-up of the plot count | R | R | R |
+| `e2e/canvas-f986-a1.spec.ts:189`, `:222`, `:329` | ADR 0859 amendment 2: the set-up of E7 whose samples can miss the last snapshot | R | R | R |
+| `e2e/quiet-f1153.spec.ts:314` | ADR 1058: known miss, E2 32 findings against 0 | R | R | R |
+| `e2e/quiet-f1153.spec.ts:321` | ADR 1058 amendment 1: the record of E2o, replaced by E2o_a1 | R | R | R |
+| `e2e/quiet-f1153.spec.ts:329` | ADR 1058: known miss, E2o_a1 9 findings against 0 | R | R | R |
+| `e2e/quiet-f995.spec.ts:242` | ADR 1056 amendment 1: the record of E0, replaced by E0a | R | R | R |
+| `e2e/reason-f273.spec.ts:235` | ADR 0837 amendment 1: the defective set-up of A4 and A5 | R | R | R |
+| `e2e/quiet-f995.spec.ts:396` | W1: ADR 1056: known miss, E0a ink control 0.104, E1 21 findings, E2 33 findings; L1, L2: none, not run after `:371` failed | R | D | D |
+| `e2e/quiet-f995.spec.ts:406` | none, not run after `:371` failed | - | D | D |
+| `e2e/run-control.spec.ts:324`, `:359`, `:372` | none, not run after `:268` failed | - | D | - |
+| `e2e/run-control.spec.ts:404`, `:456` | none, not run after `:268` failed (L1), after `:372` failed (L2) | - | D | D |
+| Sum | | 22 | 27 | 24 |
+
+What the table says. On Windows every skip is in a registered class. On Linux the 20 skips made by code are the same
+as on Windows less the premise test, which runs there (the job gives Linux a WebGPU adapter), and less
+`quiet-f995.spec.ts:396`, which was not reached; no skip is unexpected. The step refused only tests that were never
+run, which is what it is for; a Linux run with no failed test would have 21 skips (8 A, 13 R) and none refused.
+
+The 15 skips of the Dependabot agent's report are the 13 of class R and the two A without a reason above (ADR 1235,
+Addendum 1, the same `<file>:<line>`).
+
+Deviations: W2 not made and `docs_site` not run (memory). Not run: nothing else of the registration but C4.
