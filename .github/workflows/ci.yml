@@ -227,11 +227,14 @@ jobs:
           const records = []; // a skip whose reason begins with an ADR number is a registered record: printed, not a failure (maintainer, 2026-12-18)
           let tests = 0;
           const bad = [];
+          const seen = new Set(); // every <file>:<line> of the report, and the skipped ones as "skipped <file>:<line>"
           const walk = (suite) => {
             for (const spec of suite.specs ?? []) {
               for (const t of spec.tests ?? []) {
                 tests += 1;
                 const where = `${spec.file}:${spec.line}`;
+                seen.add(where);
+                if (t.status === "skipped") seen.add(`skipped ${where}`);
                 if (t.status !== "skipped" || allowed.has(where)) continue;
                 const why = (t.annotations ?? []).filter((a) => a.type === "skip").map((a) => a.description ?? "").join("; ");
                 if (premise.has(where) && why.startsWith("premise not met:")) unmet.push(`${where} [${t.projectName}] ${why}`);
@@ -246,10 +249,16 @@ jobs:
           for (const u of unmet) console.log(`skipped, premise not met: ${u}`);
           for (const r of records) console.log(`skipped, registered record: ${r}`);
           for (const b of bad) console.log(`skipped: ${b}`);
-          if (tests === 0 || bad.length > 0) process.exit(1);
+          // An entry of a list that names no test any more would allow whatever test comes to stand at its line (ADR 1245):
+          // an allowed entry must be a skipped test of the report, a premise entry a test of it (it runs where the premise holds).
+          const stale = [...allowed].filter((w) => !seen.has(`skipped ${w}`)).concat([...premise].filter((w) => !seen.has(w)));
+          for (const w of stale) console.log(`listed, but no such ${allowed.has(w) ? "skipped test" : "test"} in the report: ${w}`);
+          if (tests === 0 || bad.length > 0 || stale.length > 0) process.exit(1);
           '
       - name: upload the Playwright report and test results
-        if: failure()
+        # Also from a job that passed (ADR 1245): the json report of a run with no failure is otherwise never kept, and the
+        # step above can then be checked only against its printed lines.
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: studio-web-${{ matrix.os }}-${{ github.sha }}
