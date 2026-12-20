@@ -311,7 +311,8 @@ class Resolve(unittest.TestCase):
 PRELUDE = r"""
 export PATH="/usr/bin:$PATH"
 cargo() { echo "cargo $*" >> "$PLAN"; }
-python() { echo "python $*" >> "$PLAN"; }
+# ADR 1248: fed by a pipe it reads its input to the end, as the real one does, so the upstream line is recorded first
+python() { if [ -p /dev/stdin ]; then cat > /dev/null; fi; echo "python $*" >> "$PLAN"; }
 date() { echo 0; }
 """
 GATE_STUBS = 'python3() { echo "python3 $*" >> "$PLAN"; }\ngh() { echo "gh $*" >> "$PLAN"; }\n'
@@ -376,7 +377,7 @@ def bash_step(run, env, stubs, tmp, ws):
     os.makedirs(tmp + "/rt", exist_ok=True)
     # by PATH, not CreateProcess's search, which tries System32 (WSL's bash) first
     r = subprocess.run([shutil.which("bash"), "--noprofile", "--norc", "-eo", "pipefail", script], cwd=ws, env=full,
-                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                       stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     read = lambda p: open(p, encoding="utf-8", errors="replace").read().replace(tmp, "<tmp>")
     outs = dict(ln.split("=", 1) for ln in read(output).splitlines() if "=" in ln)
     return read(plan).splitlines(), r.returncode, read(summary), outs
