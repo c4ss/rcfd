@@ -158,6 +158,10 @@ fn rotors(settings: &Value, raw: &Value, mesh: Option<&Mesh>) -> Map<String, Val
             if !matches!(text_of(s.get("type")).as_str(), "rotating_frame" | "mrf") {
                 continue;
             }
+            // F-1071 (ADR 1259): the axis and the speed are written in the motion
+            if !text_of(s.get("motion")).is_empty() {
+                continue;
+            }
             let key = format!("sources.{n}");
             let omega = s.get("angular_velocity").and_then(Value::as_f64).unwrap_or(0.0);
             let o = vec3(s.get("rotation_origin")).unwrap_or([0.0; 3]);
