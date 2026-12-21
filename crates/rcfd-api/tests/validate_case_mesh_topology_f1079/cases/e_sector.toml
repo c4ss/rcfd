@@ -1,0 +1,5 @@
+# F-1079 (ADR 1077): clean case e_sector of validate_case_mesh_topology_f1079.rs, the rotor sector of the evaluation set.
+
+[mesh]
+source = "file"
+file = "../meshes/rotor_sector"

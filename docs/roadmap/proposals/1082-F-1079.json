@@ -1,0 +1,22 @@
+{
+  "form": 1,
+  "adr": "1082",
+  "item": "F-1079",
+  "base": "2ef715ca1e019d8d8376982c5240bb4876a57976",
+  "status": "done",
+  "note": "ADR 1082, 2026-12-05, done: ADR 1077's checks re-run under rule 13 with corrected expectations (T3 counts the gmsh build's set all, MG006 excludes the mixing-plane pair as it does a cyclic pair, e_cad's ill-posed set-up keeps its MG003); MG002, MG003, MG005, MG006 fire on their seeds at the expected regions, none on the generator meshes or the 13 examples, defaults and existing tests unchanged, nothing written, 7 of 7 mutations caught.",
+  "follow_ups": [
+    {
+      "key": "validate-case-mg004-shell-normals",
+      "title": "validate_case MG004: inconsistent normals on shell element sets and coupling surfaces",
+      "deps": ["F-1079"],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. Once a solid case reads shell groups or a case names a coupling surface, validate_case reports MG004 (error) with the misoriented_edges count of rcfd_mesh::surface::diagnose for each shell element set and coupling surface; it fires on a seeded set with one flipped element at that set and on none of the evaluation set's meshes, the generator meshes or the shipped examples; defaults bit-identical; nothing is written."
+    },
+    {
+      "key": "validate-case-mg007-full-count",
+      "title": "validate_case MG007: every faulty cell of Mesh::validate counted",
+      "deps": ["F-1079"],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. Where a mesh read fails Mesh::validate, the readers give the topology read before the build, rcfd-mesh gives the fault of every cell by validate's own checks, and validate_case reports MG007 with the count and the first cells; on seeded meshes with a registered number of faulty cells the count equals it; Mesh::validate's result and message and the quality report are unchanged; defaults bit-identical; nothing is written."
+    }
+  ]
+}
