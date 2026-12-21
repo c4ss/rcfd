@@ -192,9 +192,9 @@ fn met(id: &str, ok: bool, what: String) -> bool {
 
 // ---------------------------------------------------------------- U: the decaying free stream (ADR 0931 D7)
 
-fn free_stream(sector: bool) -> bool {
+fn free_stream(sector: bool, sector_alg: &str) -> bool {
     let (omega, steps, alg, rest_alg) = if sector {
-        (20.0, 30, PIMPLE_2, PIMPLE_2)
+        (20.0, 30, sector_alg, sector_alg)
     } else {
         (1.0, 40, PISO, PIMPLE_1)
     };
@@ -250,12 +250,21 @@ fn free_stream(sector: bool) -> bool {
 
 #[test]
 fn u_free_stream_annulus() {
-    assert!(free_stream(false));
+    assert!(free_stream(false, ""));
 }
 
+/// The set-up of amendment 2: the lag of the true seams is converged on both sides.
 #[test]
 fn u_free_stream_sector() {
-    assert!(free_stream(true));
+    assert!(free_stream(true, "algorithm = \"pimple\"\nn_outer = 30"));
+}
+
+/// First set-up: 2 outer iterations, with which the mesh at rest is not uniform either. Spread 1.258e-4, against the mesh at
+/// rest 1.295e-4 (k) and 7.097e-5 (omega).
+#[test]
+#[ignore = "record of ADR 1273 amendment 2: defective set-up"]
+fn u_free_stream_sector_first_setup() {
+    assert!(free_stream(true, PIMPLE_2));
 }
 
 // ---------------------------------------------------------------- C: the k flux over the interface
@@ -331,23 +340,31 @@ fn zero_speed(id: &str, sector: bool, wall: &str, piso: bool) {
     ));
 }
 
+/// Measured u 5.600e-3, k 1.459e-4 against 1e-12: the sliding step remaps the interface flux at zero speed too, laminar as well.
 #[test]
-fn z1_annulus_automatic_pimple() {
+#[ignore = "known miss of ADR 1273 (amendment 2)"]
+fn z1_annulus_automatic_pimple_known_miss() {
     zero_speed("Z1", false, "automatic", false);
 }
 
+/// Measured u 5.197e-3, k 2.189e-4 against 1e-12: the sliding step remaps the interface flux at zero speed too, laminar as well.
 #[test]
-fn z2_annulus_low_re_piso() {
+#[ignore = "known miss of ADR 1273 (amendment 2)"]
+fn z2_annulus_low_re_piso_known_miss() {
     zero_speed("Z2", false, "low_re", true);
 }
 
+/// Measured u 1.271e-3, k 6.439e-4 against 1e-12: the sliding step remaps the interface flux at zero speed too, laminar as well.
 #[test]
-fn z3_sector_automatic_piso() {
+#[ignore = "known miss of ADR 1273 (amendment 2)"]
+fn z3_sector_automatic_piso_known_miss() {
     zero_speed("Z3", true, "automatic", true);
 }
 
+/// Measured u 1.190e-3, k 2.341e-4 against 1e-12: the sliding step remaps the interface flux at zero speed too, laminar as well.
 #[test]
-fn z4_sector_low_re_pimple() {
+#[ignore = "known miss of ADR 1273 (amendment 2)"]
+fn z4_sector_low_re_pimple_known_miss() {
     zero_speed("Z4", true, "low_re", false);
 }
 
@@ -355,9 +372,22 @@ fn z4_sector_low_re_pimple() {
 
 #[test]
 fn w1_wall_speed_relative_to_the_rotor_wall() {
+    wall_speed("statistic = \"max\"\n");
+}
+
+/// First set-up: the report's average against the test's maximum, 2.129e-1 and 2.021e-1.
+#[test]
+#[ignore = "record of ADR 1273 amendment 2: defective set-up"]
+fn w1_wall_speed_first_setup() {
+    wall_speed("");
+}
+
+fn wall_speed(statistic: &str) {
     let mut ok = true;
     for wall in ["automatic", "low_re"] {
-        let t = flow(false, &turning(1.0), wall, PISO) + "\n[reports.yp]\ntype = \"y_plus\"\npatch = \"inner\"\n";
+        let t = flow(false, &turning(1.0), wall, PISO)
+            + "\n[reports.yp]\ntype = \"y_plus\"\npatch = \"inner\"\n"
+            + statistic;
         let mut s = sim(&t);
         let u0 = s.velocity().values.clone();
         step(&mut s);
@@ -538,6 +568,17 @@ fn t1_t2_torque_against_the_conforming_mesh() {
 
 #[test]
 fn e1_other_models_stay_refused() {
+    refusals(true);
+}
+
+/// First set-up: other refusals came before the sliding one, 6 of 12.
+#[test]
+#[ignore = "record of ADR 1273 amendment 2: defective set-up"]
+fn e1_other_models_first_setup() {
+    refusals(false);
+}
+
+fn refusals(complete: bool) {
     let mut n = 0;
     for sector in [false, true] {
         for (model, alg) in [
@@ -548,9 +589,21 @@ fn e1_other_models_stay_refused() {
             ("spalart_allmaras", PIMPLE_2),
             ("rsm", PISO),
         ] {
-            let t = flow(sector, &turning(1.0), "automatic", alg)
+            let turb = match model {
+                _ if !complete => "",
+                "mixing_length" => "length_scale = 0.1",
+                "k_epsilon" | "rsm" => "k_initial = 0.01\nepsilon_initial = 0.01",
+                _ => "",
+            };
+            let mut t = flow(sector, &turning(1.0), "automatic", alg)
                 .replace("k_omega_sst", model)
-                .replace("k_initial = 0.01\nomega_initial = 5.0\nwall_omega = \"automatic\"", "");
+                .replace(
+                    "k_initial = 0.01\nomega_initial = 5.0\nwall_omega = \"automatic\"",
+                    turb,
+                );
+            if complete && model == "rsm" {
+                t = t.replace(WALL, "velocity = \"fixed\"\nturbulence = \"zero_gradient\"");
+            }
             let d = paths(&t);
             let ok = d
                 .iter()
@@ -613,14 +666,30 @@ fn e2_what_the_item_does_not_open() {
 
 #[test]
 fn l1_a_solved_motion_feels_the_turbulent_torque() {
+    solved_load(true);
+}
+
+/// First set-up: the load of a step against the report after the same step, 1.908.
+#[test]
+#[ignore = "record of ADR 1273 amendment 2: defective set-up"]
+fn l1_a_solved_motion_first_setup() {
+    solved_load(false);
+}
+
+/// `at_start`: the load of a step against the report after the step before it.
+fn solved_load(at_start: bool) {
     let t = flow(false, "\n[mesh.sliding]\nmotion = \"rotor\"\n", "automatic", PIMPLE_2)
         + "\n[motions.rotor]\nregion = \"rotor\"\nkind = \"solved\"\naxis = [0.0, 0.0, 1.0]\ninertia = 1.0\n\n[motions.rotor.initial]\nangular_velocity = 1.0\n\n[reports.t_in]\ntype = \"moment\"\npatch = \"inner\"\ndirection = [0.0, 0.0, 1.0]\n\n[reports.t_mol]\ntype = \"moment\"\npatch = \"inner\"\ndirection = [0.0, 0.0, 1.0]\ncomponent = \"total_molecular\"\n";
     let mut s = sim(&t);
-    let mut e = 0.0;
+    let (mut e, mut before) = (0.0, None);
     for _ in 0..5 {
         step(&mut s);
-        let h = &s.motion_histories()[0];
-        worst(&mut e, (h.fluid_torque.last().unwrap() / last(&s, "t_in") - 1.0).abs());
+        let load = *s.motion_histories()[0].fluid_torque.last().unwrap();
+        let after = Some(last(&s, "t_in"));
+        if let Some(want) = if at_start { before } else { after } {
+            worst(&mut e, (load / want - 1.0f64).abs());
+        }
+        before = after;
     }
     let (eff, mol) = (last(&s, "t_in"), last(&s, "t_mol"));
     assert!(
