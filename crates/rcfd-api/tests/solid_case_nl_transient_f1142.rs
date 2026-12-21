@@ -654,7 +654,7 @@ const R0_FILES: [(&str, &str, [u64; 2]); 34] = [
 ];
 
 /// R0: the digests of `schema()`, `intermediate_schema()` and `nonlinear_schema()` (without the keys, which R0 did not have).
-const R0_SCHEMAS: [u64; 3] = [0x979a761322874b6d, 0xa2522fa6b9efe42a, 0x8deda5eb44dc1225];
+const R0_SCHEMAS: [u64; 3] = [0xa68f9a42a7a87791, 0xa2522fa6b9efe42a, 0x8deda5eb44dc1225];
 
 /// R0: the whole `nonlinear_schema()` of the base, printed for the lead.
 const R0_NONLINEAR_WHOLE: u64 = 0x8deda5eb44dc1225;

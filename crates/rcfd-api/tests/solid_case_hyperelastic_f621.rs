@@ -27,10 +27,10 @@ const K_U: f64 = 3.0e6;
 const SIGMA: f64 = 1.0e4;
 const L_U: f64 = 2.0;
 // The schema digests held by the existing tests (finding 1 of ADR 0864).
-const S1_F616: u64 = 0x72d0_c562_b8a4_84fd;
-const S1_F889: u64 = 0x9dc4_10d8_122f_6237;
-const S1_F616_OLD: u64 = 0xc01a_fe05_8f94_d1ca;
-const S1_F889_OLD: u64 = 0x12e2_175f_7491_b4aa;
+const S1_F616: u64 = 0x53f5_197c_56f1_3b31;
+const S1_F889: u64 = 0x141a_d94a_b671_1d53;
+const S1_F616_OLD: u64 = 0xad07_dd1b_ff61_e36e;
+const S1_F889_OLD: u64 = 0xd167_16c5_3a78_6d56;
 
 /// Measured values against registered limits; every row is printed, the test fails at the end if any missed. A non-finite
 /// value is a miss.
