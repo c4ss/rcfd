@@ -177,3 +177,13 @@ refused. `docs_site`: 2 passed, 0 failed. `roadmap_proposals.py check`: "F-1080:
 one failure, `docs/adr/index.md` not current, a generated file left to the lead (rule 9).
 
 Decision by the registered rule: **done** for F-1080. Every check is met with no amendment, and 7 of 7 mutations are caught.
+
+## Addendum 3: the seed sd09 is no longer named .toml (2026-12-21, by the lead)
+
+Written on the merge of the landings, before any push to main. `z3c_solid_files_accepted_and_no_violation` of
+`feature_registry_f1112` and `feature_registry_f1113` walks every solid `.toml` file under the crates' tests and expects
+each to load. The seed sd09 is refused on purpose (C9), so both tests failed on the merged tree; E1 of this ADR did not name
+them, and F-1111's agent found it (ADR 1266). The seed is new in this item and was never on main, so its file is renamed to
+`sd09.toml.refused` with its content unchanged, `c9_the_key` reads that name, and
+`c10_nothing_is_written` takes both endings, so it still validates the ten seeds. No limit, no expected value and no
+existing test changes.
