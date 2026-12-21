@@ -162,13 +162,6 @@ fn pressure_present(case: &Case) -> bool {
         .is_some_and(|m| m.get("sliding").and_then(|s| s.get("pressure")).is_some())
 }
 
-/// The names in `turning_walls` of `[mesh.sliding.pressure]` (empty without the table).
-fn turning_wall_names(case: &Case) -> Vec<String> {
-    let v = case.tree.get(&format!("{PRESSURE}.turning_walls")).ok();
-    let names = v.and_then(|v| v.as_array().cloned()).unwrap_or_default();
-    names.iter().filter_map(|v| v.as_str().map(String::from)).collect()
-}
-
 /// Path of the key naming the sliding pair (F-1031, ADR 1114 D1).
 const INTERFACE: &str = "mesh.sliding.interface";
 
@@ -399,7 +392,7 @@ pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
 /// 1263).
 fn shaft_walls(case: &Case, motion: &str) -> Vec<String> {
     let loading = crate::motions::force_patches(case, motion);
-    turning_wall_names(case)
+    crate::motions::strings(case, &format!("{PRESSURE}.turning_walls"))
         .into_iter()
         .filter(|w| loading.contains(w))
         .collect()
@@ -1076,8 +1069,17 @@ fn pressure_keys(
         s.settings.conservative_non_orth_flux = true;
     }
     let key = format!("{PRESSURE}.turning_walls");
+    let names: Vec<String> = case
+        .tree
+        .get(&key)
+        .ok()
+        .and_then(|v| v.as_array().cloned())
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|v| v.as_str().map(String::from))
+        .collect();
     let mut out = Vec::new();
-    for name in turning_wall_names(case) {
+    for name in names {
         let b = format!("boundaries.{name}");
         let why = match mesh0.patch(&name) {
             None => Some("is not a patch of the mesh"),

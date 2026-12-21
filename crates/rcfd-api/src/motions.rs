@@ -257,7 +257,8 @@ fn numbers(case: &Case, path: &str, n: usize) -> Option<Vec<f64>> {
     (x.len() == n && v.as_array()?.len() == n).then_some(x)
 }
 
-fn strings(case: &Case, path: &str) -> Vec<String> {
+/// The strings of the list at `path` (empty: no such list).
+pub(crate) fn strings(case: &Case, path: &str) -> Vec<String> {
     let v = case.get(path).ok();
     let a = v.as_ref().and_then(Value::as_array);
     a.map_or(Vec::new(), |a| {

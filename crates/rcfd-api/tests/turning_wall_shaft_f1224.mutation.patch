@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test turning_wall_shaft_f1224 so_the_outer_cylinder_alone_reaches_its_couette_balance
+diff --git a/crates/rcfd-fv/src/motion_mesh.rs b/crates/rcfd-fv/src/motion_mesh.rs
+index 130e8413d..e71b2b39e 100644
+--- a/crates/rcfd-fv/src/motion_mesh.rs
++++ b/crates/rcfd-fv/src/motion_mesh.rs
+@@ -678,7 +678,7 @@ impl MeshTechnique for SlidingJoin {
+                 // ADR 1263: the walls on the shaft, at the speed of the end of the step
+                 if !self.shaft_walls.is_empty() {
+                     let (o, a) = (iface.origin(), iface.axis());
+-                    turn_walls(&mut s.u, &st.geom, &self.shaft_walls, (o, a), &|_| turn.speed)?;
++                    // MU1: the velocity of a shaft wall is not set
+                     turning_surface_gradients(&mut dpdn, &st.geom, &self.shaft_walls, o, a, turn.speed)?;
+                 }
+                 self.record = Some(JoinRecord {
