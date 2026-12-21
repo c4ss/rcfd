@@ -1,0 +1,116 @@
+# ADR 1252: F-1080 registration: diagnostic SD landed on today's main (the design and checks of ADR 1084)
+
+Status: **REGISTERED 2026-12-21, written before any code of F-1080 and before any run of its checks.** ADR 1084 registered
+the item on 2026-12-05 and stopped before any code for the maintainer's answer. Nothing of F-1080 has been written,
+compiled or run since; this record was written from reading alone (no build was made for it).
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), as a background agent of the lead. It answers the brief
+[docs/adr/briefs/f1080-land.md](briefs/f1080-land.md) and follows [docs/process/agent-rules.md](../process/agent-rules.md),
+version 7. Branch `f1080-land`, started at main 9a7278cefa (the brief's commit); the older branch was merged first, as
+4f5468e80, which brings [ADR 1084](1084-f1080-registration-solid-rigid-modes-diagnostic.md) and no other file. **The fixed
+base of this record is 4f5468e80.** Scratch folder `E:/projects/cfd/w49i-work/f1080-land-scratch`, `CARGO_TARGET_DIR` its
+`target`, `CARGO_BUILD_JOBS=2`.
+
+Size (agent): done; 0; 0; 0; 200000
+
+## What is taken from ADR 1084 unchanged
+
+The clauses a1 to a9; the design D1 to D5; the seeds sd01 to sd09 and the cantilever with their arithmetic; the checks C1
+to C10, G1, E1, E2, DE with their limits, sources, estimates and kinds; the mutations MU1 to MU6 and the committed patch
+(MU2); "Not covered", but for the two pages named below. No limit is changed. ADR 1084 has no results, so nothing of an old
+head is carried over: every check is run on this branch, once.
+
+## The maintainer's answers used (as the brief gives them)
+
+- ADR 1084 question 1, option (a), the maintainer's answer of 2026-12-05 (recommended option taken): `analysis.free_free`
+  goes into the solid `schema()` and the digest constants of the seven tests ADR 1084 names are re-recorded.
+- The eighth, `S0_SCHEMA` of `solid_case_elastic_bbar_f1010.rs` `g_schema_and_page`, too: the maintainer's answer of
+  2026-12-07 (recommended option taken).
+
+They reach the digest constants of those eight tests and nothing else. The re-recording is a commit of its own, made after
+G1 and G2 have shown that the schema less the new key equals the base and that each of the eight fails at its digest alone.
+
+## What was read, and what changed on main since e11c9b7f (the base of ADR 1084)
+
+Read: AGENTS.md, the rules and the brief in full; ADR 1084 in full; `crates/rcfd-fem/src/constraint.rs` in full;
+`validate_case.rs` lines 56 to 215 and 830 to 945; the diff of `validate_case.rs`, `solid_case.rs` and `model.rs` from
+e11c9b7f to the base; `solid_case.rs` lines 410 to 610, 1105 to 1300 and 1423 to 1762;
+`solid_case/speed_history.rs`; the schema tests named below; the seeds of F-1032 and F-1116.
+
+1. **The pins of the solid schema: eight, no ninth.** Every test file that names `solid_case` and calls `schema()` was
+   listed (13 files). Eight compare a digest of `solid_case::schema()`: the seven of ADR 1084 and
+   `solid_case_elastic_bbar_f1010.rs` (F-1010, ADR 1066, new since). The other five hold none: `analysis_setup_f1123.rs`,
+   `motions_connectors_f1069.rs` and `native_mesh_f1087.rs` read other schemas, `feature_registry_f1108.rs` and
+   `list_features_f1026.rs` read this one live. The whole-schema digest is still 0x979a761322874b6d (R0 of ADR 1084) in
+   the constants of F-973, F-1142 and F-1010 at the base, so G1 keeps its reference.
+2. **A speed history on `[transient]`** (F-1073, ADR 1121): `SolidSetup.speed_history`. It is a centrifugal and an Euler
+   body load over the whole model that is not in `model.loads()`. D5 says that a load with no set touches every part; by
+   the same rule a case with a speed history has every part touched, so it gives no SD102. SD001 is unchanged. This is the
+   one addition to the design; it is checked by C11 and mutation MU7.
+3. `validate` now appends the feature registry's rules (VC240, VC250, ADR 1078) after the solid report; the SD codes come
+   before them. The line of D2 goes in `solid`, at the place D2 names, unchanged. The seeds of F-1116 and the set-up file of
+   F-1123 also reach `solid`: their test files are added (E3).
+4. `mesh.prisms` (ADR 1153) and the elastic `formulation` (ADR 1066) change the mesh and material only; `constraint.rs`,
+   `error.rs`, `modal.rs`, `mpc.rs` and `crates/rcfd-mcp/src/solid.rs` are the same files as at e11c9b7f.
+5. D5 names elastic supports. A model with one uses the transformation and is out of the scope of D3, so the module does
+   not read them. The solid case file makes only loads on node sets, on surface sets and on the whole model.
+
+Two topic pages are updated (rule 9), which ADR 1084 left out: the `[analysis]` row of `docs/solid-case-file.md` gains the
+key, and the `validate_case` row of `docs/mcp-tools.md` gains the three codes. The tool's own description (a golden) is not
+changed.
+
+## Checks
+
+The new file is `crates/rcfd-api/tests/solid_rigid_modes_f1080.rs` (header `ADR 1084`, `ADR 1252`, `F-1080`) with its seed
+folder. C1 to C10 and G1 are as in ADR 1084's table, test names included. The rows below are those rows in short, and the
+rows that are new or whose wording follows the answers.
+
+| Id | Clause | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| C1 to C10 | a1 to a7 | as ADR 1084 | as ADR 1084 | ADR 1084, table of checks (the acceptance) | as the limit | 1 | code verification |
+| C11 | a4 | sd10: sd04 with `[transient]` and `[transient.speed_history]` (`c11_a_speed_history_touches_every_part`) | exactly one SD code: SD001 on B (8 nodes, 6 free) | the acceptance (a4, a part touched by no load); D5 of ADR 1084 | as the limit | 1 | code verification |
+| G1 | a9 | as ADR 1084 (`g1_schema_gains_only_the_key`) | 0x979a761322874b6d and 0xa2522fa6b9efe42a, equal both | rule 3; the acceptance (a9) | equal | 1 | unchanged default output |
+| G2 | a9 | the eight pinned tests, once on the code commit C | each fails at its digest assertion alone (8 of 8) | rule 3; the acceptance (a9); finding 1 | 8 of 8 | 1 | unchanged default output |
+| G3 | a9 | the eight test files, whole, once after the re-recording commit R | 0 failed | rule 3; the maintainer's answers above | 0 failed | 1 | unchanged default output |
+| E1 | a8, a1 | `rcfd-mcp`: `solid_tools_f405`, `validate_case_f1032`, `validate_case_corrected_f1032` | 0 failed; passed and ignored equal to the `#[test]` and `#[ignore]` counts of the unedited files | rule 2; rule 7; the acceptance (a8) | 0 failed | 1 | unchanged default output |
+| E2 | a8 | `rcfd-api`: `si_solid_case_default_bits`, `si_solid_case_dynamic_default_bits`, `sb_solid_case` | 0 failed | rule 3; [tolerance table](../process/tolerances.md), row "Bit-identity of default output" | 0 failed | 1 | unchanged default output |
+| E3 | a8 | the callers and schema readers new on main: `rcfd-mcp` `validate_case_feature_rules_f1116`, `rotor_rules_f1033`, `list_features_f1026`, `doc_counts_f1021`, `show_view_case_forms_f1009`, `show_view_description_f1005`; `rcfd-api` `analysis_setup_f1123`, `feature_registry_f1108`, `solid_speed_history_f1073`, `errors_catalogue_adr0730` | 0 failed | rule 7; the acceptance (a8) | 0 failed | 1 | unchanged default output |
+| DE | all | `--lib` of `rcfd-api` and `rcfd-mcp`; `baseline_hashes` | 0 failed | rule 3; rule 7 | 0 failed | 1 | unchanged default output |
+| N1 | a9 | at the head: `git diff --stat 4f5468e80 HEAD` names only the owned files; `validate_case.rs` 1 line added, 0 deleted; under `crates/*/tests` the only existing files that differ are the eight, each by its digest constants alone | as stated | rule 2; rule 3; the brief; the maintainer's answers | as stated | 1 | unchanged default output |
+
+No row is of kind validation: the item claims no agreement with a measured case.
+
+**Owned files, and no other:** this ADR; `crates/rcfd-api/src/validate_case_sd.rs` (new); one line each in
+`crates/rcfd-api/src/lib.rs` and `crates/rcfd-api/src/validate_case.rs`; the key and its refusal in
+`crates/rcfd-api/src/solid_case.rs`; the new test file, its seed folder and its mutation patch; one row each of
+`docs/solid-case-file.md` and `docs/mcp-tools.md`; the digest constants of the eight tests (commit R);
+`docs/roadmap/proposals/1252-F-1080.json`.
+
+**The registered run** is local (the lead runs the joint gate); each command once, release profile. Before the code commit
+C: `rustfmt --check` on the tracked `.rs` files of `rcfd-api`, and
+`cargo clippy -p rcfd-api -p rcfd-mcp --all-targets -- -D warnings`. On C: the new file (C1 to C11, G1), G2, E1, E2, E3, DE,
+the mutations on a copy. Then R and G3. Last: N1, `git apply --check` of every tracked `*.mutation.patch`,
+`cargo test -p rcfd-cli --release --test docs_site`, `python scripts/roadmap_proposals.py check`,
+`python scripts/process_report.py --check`. Test programs that do not depend on each other may run side by side after one
+build.
+
+## Mutations (rule 16)
+
+MU1 to MU6 of ADR 1084 with their catchers, and MU7: the speed history not read by D5, caught by C11. Each is run on a
+`git archive` copy of C in the scratch folder, compiled first, its named catcher only. MU2 is committed as
+`crates/rcfd-api/tests/solid_rigid_modes_f1080.mutation.patch` with the first line ADR 1084 gives.
+
+## Decision rule
+
+Done for F-1080 if every check above (C1 to C11, G1 to G3, E1 to E3, DE, N1) is met in its registered run with no amendment,
+the defaults are bit-identical, and each mutation MU1 to MU7 is caught by its named check; partial otherwise. A mutation
+that does not compile, or a run not made, makes the item partial. A ninth pin found by any run stops the work there and is
+reported.
+
+## Not covered
+
+As ADR 1084: cases outside D3, models that use the transformation, nodes of no element, the Studio.
+
+## Open questions for the maintainer
+
+None.
