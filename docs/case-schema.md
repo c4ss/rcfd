@@ -597,7 +597,9 @@ block, every step rejoined as above, with the same conditions, refusals and moni
 zone `rotor` of the run is the rotor block. The entry's own checks and its 70 deg pre-flight run first, at
 `mesh.interfaces.<name>`; an unknown name and a second entry are located errors. On a sliding generator the key is empty
 or `rotor`, the fixed name of the generator's own pair; another name is a located error. A mesh file without the key is
-refused as before. The sector form is in the next paragraph.
+refused as before. The sector form is in the next paragraph. The axis may point anywhere (ADR 1262); where it is not along x, y
+or z, the end planes with `velocity = "symmetry"` are oblique, and a run agrees with the same run about z only with
+`solver.component_diagonal = "corrected"` and enough outer iterations of `pimple` (`solver.n_outer`).
 
 Periodic sector sliding on a named pair (F-1092, ADR 1231): when `mesh.periodic_pairs` (F-1029) holds a rotational
 entry, the named pair is a sector pair and runs the periodic sliding of `annulus_3d_sector_cylindrical_interface` (F-711):
