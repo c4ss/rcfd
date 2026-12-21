@@ -146,3 +146,15 @@ is started once at the end and its result is the lead's to read (the brief).
 - The solver settings a technique needs with a motion (`pimple`, `rigid` or `smoothing`); the schema's text at
   `motion_path` and the conflicts of the features hold what is stated today.
 - A mesh-time refusal (a zone or patch the mesh does not have) is `validate_case`'s.
+
+## Amendment 1 (2026-12-21), after the registered local runs and before a correction of Q1
+
+On the code commit E1, E2, N1, K1, K2, K3, V1, V2, P1, P2, S1, W1, T1 and X1 (but for `docs_site`, which reads this
+page) were run once and met. The clippy command of Q1 was run once and gave **exit 101**: one error,
+`clippy::needless_lifetimes`, on the helper `list` of the new test file (`fn list<'a>(v: &'a Value) -> &'a [Value]`).
+**Q1 is missed as registered and stays missed.**
+
+The gate runs clippy with `-D warnings`, so it is corrected in the commit after this one: the helper's signature becomes
+`fn list(v: &Value) -> &[Value]`, the same function. No check, limit, library line or other test line changes. Clippy and
+the new test file are then run once on the corrected head and reported beside the miss, as a record of the corrected code.
+The mutations are run on a copy of the first code commit, whose library code is the same.
