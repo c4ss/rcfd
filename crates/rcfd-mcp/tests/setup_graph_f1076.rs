@@ -1129,6 +1129,26 @@ fn p2_every_page_is_under_the_budget() {
     assert!(largest < BUDGET);
 }
 
+/// ADR 1261, addendum 2: the pages at the largest `limit`, which the graph fills.
+#[test]
+fn p2_every_page_at_the_largest_limit_is_under_the_budget() {
+    let (dir, names) = build_project("f1076-p2");
+    let s = server(&dir, Policy::default());
+    let mut all = Vec::new();
+    for n in names {
+        for (_, bytes) in pages(&s, &format!("cases/{n}.toml"), Some(500)) {
+            all.push((bytes, n.clone()));
+        }
+    }
+    all.sort();
+    let (largest, name) = all.last().unwrap();
+    println!(
+        "P2 at limit 500: {} pages, the largest {largest} bytes, of {name} (limit {BUDGET})",
+        all.len()
+    );
+    assert!(*largest < BUDGET);
+}
+
 #[test]
 fn w1_nothing_is_written() {
     println!("W1: files changed, added, removed: {:?}", run().written);

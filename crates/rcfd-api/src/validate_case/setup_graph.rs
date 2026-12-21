@@ -483,7 +483,7 @@ fn cut(graph: &Value, keep: usize) -> Value {
 /// cut from the end, else `null`.
 pub(super) fn attach(reply: &mut Value, graph: &Value, budget: usize) {
     let room = budget.saturating_sub(reply.to_string().len() + ",\"setup_graph\":".len());
-    let fits = |v: &Value| v.to_string().len() <= room;
+    let fits = |v: &Value| v.to_string().len() < room;
     let total = graph["nodes"].as_array().map_or(0, Vec::len);
     reply["setup_graph"] = if fits(graph) {
         graph.clone()
