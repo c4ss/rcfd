@@ -66,3 +66,49 @@ No further patch is committed: `sa_shell4_node_order_f1061.mutation.patch` serve
 
 - **done**: every row is met and every mutant is caught by each check named for it, in one run with no amendment.
 - **partial**: anything else.
+
+## Addendum 1 (2026-12-21): results
+
+Registration b2d67a102, alone. Each registered run was made once, in release; logs `run1.log`, `run2.log`, `MU1.log` to
+`MU4.log` in the scratch folder (ADR 1264's are in `adr1264-logs`). No amendment; no code, test, limit or golden changed.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| S1, shifts 1, 2, 3, e mod 4 | `<= 4e-4` | `2.29e-7`, `2.52e-8`, `2.81e-7`, `1.56e-7` | yes |
+| S2, same shifts | `<= 8e-9` | `3.69e-12`, `3.14e-13`, `4.90e-12`, `2.36e-12` | yes |
+| E1 | `<= 2e-14` | `6.83e-16` | yes |
+| E2 | `<= 2e-14` | `4.66e-16` | yes |
+| E3 matrix; load | `<= 2e-13`; `<= 6e-14` | `1.25e-15`; `5.10e-16` | yes |
+| NC1 | `>= 4e-2` | `1.44` | yes |
+| NC2 | `>= 1e-2`; as stated | `1.27`; as stated | yes |
+| DB1 | empty | empty | yes |
+| DB2 | 0 failed | 0 failed (17, 11, 4 passed; their ignored records not run) | yes |
+
+| Id | Named | Outcome |
+|---|---|---|
+| MU1 | S1, S2, E2 | caught by all three (`0.68`, `0.61`, `0.375`); also by E3's load |
+| MU2 | E1 | caught (`7.0e-9`); also by S2 and E3, not by S1 |
+| MU3 | S2, E1 | caught by both (`3.4e-7`, `7.4e-7`); also by E2 and E3, not by S1 |
+| MU4 | E3 | caught (`0.16`); by no other check |
+
+The numbers equal ADR 1264's, as expected of the same code. S1's limit is a worst-case bound: it did not see the `1e-6`
+element errors of MU2 and MU3, which S2 and E1 did. S1 alone would not show that the element is independent of its node
+order; the rows together do.
+
+Not run: `baseline_hashes` (no solver file changed), and a second hosted gate (only ADR and proposal files changed since
+run 50906255862, by the lead's message). `docs_site`, the proposal check and `process_report.py --check` are in the report.
+
+Size (actual): done; 0; 0; 0; 5000
+
+**Decision: done** by the registered rule: every row is met and every mutant is caught by each check named for it, in one
+run with no amendment.
+
+## Open questions for the maintainer
+
+None. ADR 1264's question 1 was answered by the lead with its option (a), which this record carries out.
+
+## For the lead: roadmap entries
+
+Status proposed: done. This proposal replaces that of ADR 1264.
+
+> ADR 1268 (repeating ADR 1264), 2026-12-21, done: the Shell4 strip of ADR 0937 with its facets shifted agrees with the unshifted mesh within limits from a rounding analysis (S1 free strip 2.8e-7, limit 4e-4; S2 held against in-plane rotation 4.9e-12, limit 8e-9; E1 one facet's matrix 6.8e-16, limit 2e-14). S1's limit is a worst-case bound which did not see 1e-6 element errors in the mutations; S2 and E1 did. No term depends on the node order: the 2.8e-7 is rounding amplified by the soft drilling mode at the clamped node. No library change. ADR 1264 was partial because mutation MU4 was named for the wrong check; here it is named for E3, whose catch was known before the run.
