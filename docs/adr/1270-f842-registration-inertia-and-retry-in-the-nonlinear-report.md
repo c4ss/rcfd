@@ -164,3 +164,77 @@ report and so its new keys.
    one existing test edited (`NEW_KEYS` of `solid_case_nl_transient_f1142.rs` gains the entry `"indefinite_retry"`).
    Recommendation: (b), best done for all such keys at once, since a program that reads the schema finds none of them today.
    F-842's acceptance is met by either.
+
+## Addendum 1: results (2026-12-21)
+
+Commits: a9ec37b47 (this registration), 7fe675c1b (code, page, tests, patch), then this addendum with the proposal. Every
+run below is of 7fe675c1b, release profile, once each unless a deviation says otherwise. Logs in the scratch folder. No
+limit changed and there is no amendment.
+
+| Id | Measured | Limit | Met |
+|---|---|---|---|
+| K1 | false, false, true; the other options equal | as stated | yes |
+| K2 | 5 of 5 at their key and line | 5 of 5 | yes |
+| R1 | COL and B8R: report and library records equal; `solver.indefinite_retry` true | equal | yes |
+| E1 | `inertia` 0, 2, 2, 2; `retried` false, true, true, true; the three warnings, texts equal | as stated | yes |
+| E2 | ten times `inertia` 0, `retried` false; no key `warnings` | as stated | yes |
+| W1 | none for 0; the first text for 1 and 21, the second for `None` | as D3 | yes |
+| R2 | report file and `.vtu` equal byte for byte; none of the four keys | equal | yes |
+| L1 | increment lines `inertia` 0, 2, 2, 2 with E1's flags; standard error, `--json` and the report have the same three warnings | equal | yes |
+| H16 | full load in ten increments (26.0 s); `inertia` 0 at 0.1 to 0.9 and **1 at 1.0**; `retried` at 8 and 10 only; one warning, increment 10 at 1.0, `nu = 1` | as stated | yes |
+| H17 | `R/mu` 0.3393762740 (1.2e-8), `w_c` 0.0624530812 (1.8e-8) | 3e-8, 1.6e-7 | yes |
+| D1 | none missing; `docs_site` 2 passed | all; pass | yes |
+| B1 | see below; none failed | pass | yes |
+| S1 | the diff holds seven files: `solid_case.rs` (7 lines added, none removed), `nl_retry.rs`, the two tests, the patch, the page, this ADR; no golden, digest, hash table or existing test, and no line of the three schema functions | as stated | yes |
+
+B1, passed (ignored): `rcfd-api` `--lib` 161 (5), `baseline_hashes` 3 (1), `solid_case_nonlinear_f973` 4 (1),
+`solid_case_newton_tolerances_f973` 1, `solid_case_nonlinear_default_bits_f973` 2, `solid_case_advanced_default_bits_f435` 1,
+`si_solid_case_default_bits` 1, `solid_case_hyperelastic_default_bits_f621` 1, `solid_case_nl_transient_f1142` 7,
+`solid_modified_newton_f1134` 3 (1), `solid_case_cauchy_stress_f1011` 6, `solid_case_elastic_bbar_f1010` 4,
+`solid_case_prisms_f1160` 5, `solid_rigid_modes_f1080` 12, `feature_registry` `_f1108` 6 (1), `_f1109` 3 (2),
+`_f1109_restore` 2, `_f1110` 6, `_f1112` 6, `_f1113` 7, `_f1140` 4 (1), `_f1230` 6; `rcfd-cli` `--bins` 1, `solid_cli_f405` 5;
+`rcfd-mcp` `solid_tools_f405` 5 (2), `solid_nl_transient_f1144` 4, `f1191_solid_run_text` 1, `list_features_f1026` 5 (4),
+`list_features_f1114` 5, `validate_case_f1032` 6 (4), `validate_case_corrected_f1032` 11,
+`validate_case_feature_rules_f1116` 7.
+
+**Mutations** (a `git archive` copy of 7fe675c1b, each made and run once):
+
+| Id | Caught by |
+|---|---|
+| M1 | K1; the run of COL then fails (`singular tangent` between load factors 0.336 and 0.344, strain 2.02e-3 to 2.06e-3, against Euler's 2.06e-3), so R1 and E1 fail before they print |
+| M2 (committed) | W1, E2, E1 |
+| M3 | R2 |
+| M4 | E1 |
+| M5 | K2 (row 2) |
+| M6 | R1, E1 |
+
+**Rule 7.** `rustfmt --check` on the tracked `.rs` files of `rcfd-api` and `rcfd-cli`: clean. `git apply --check`: 360 of 360
+patches apply. Clippy, the proposal check and the process report were run after this text; their results are in the
+report.
+
+**Deviations.** (1) H16 ran beside the build of the MCP tests, and parts of B1 beside H16 and beside the mutations; only
+H16's time can depend on it. (2) L1's test was started a second time by a mistake in a script line; the table's result is
+that of the first start. (3) The key was first set at the end of `nonlinear_setup`; before any run it was moved
+three lines up because the committed patch of `solid_case_newton_tolerances_f973` no longer applied.
+
+**Not run**: the ignored heavy records of the existing files. The hosted gate is started after this commit; its result is
+the lead's to read.
+
+Size (agent), actual: done; 0; 1; 1; about 350000
+
+### Decision
+
+**done**, by the registered rule: every row holds in the one run with no amendment, and each of M1 to M6 is caught by a
+check named for it.
+
+### Open questions for the maintainer
+
+Question 1 above, unchanged: whether `indefinite_retry` becomes a field of `nonlinear_schema()`, which needs one entry added
+to `NEW_KEYS` of an existing test. Options (a) stay outside, (b) a field. Recommendation (b), for all keys read outside
+the schemas at once.
+
+### For the lead: roadmap entries
+
+> Proposed status: done.
+
+> ADR 1270, 2026-12-21, done: [nonlinear] indefinite_retry = true in a solid case file writes the inertia and the retry flag of every accepted increment into the report's increments, with a list of warnings when an accepted state has nu > 0; the 16^3 block of ADR 0694 run through the case file reports nu = 1 at full load (0 before it, retried at increments 8 and 10); rcfd solid shows the same; without the key the bytes, the schemas and the hash tables are unchanged, the key being read beside nonlinear_schema(), whose digest an existing test pins (open question 1).
