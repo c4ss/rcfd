@@ -24,6 +24,7 @@ pub mod feature_catalogue;
 pub mod features;
 pub mod fieldstore;
 pub mod fmi;
+mod frame_motion;
 pub mod inertia_from;
 pub mod inflate;
 pub mod init;

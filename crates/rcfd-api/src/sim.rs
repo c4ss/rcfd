@@ -2525,6 +2525,7 @@ impl Simulation {
             if src.has_rotating_frame() {
                 s.settings.coupled_body_pair_mean = true;
             }
+            src.start_frames(s)?;
             // F-126 (ADR 1109): an MRF zone on piso / pimple (sources::check lets one through only with transient_coupled)
             s.conv_flux_offset = src.frame_flux.clone();
         }
@@ -4506,7 +4507,22 @@ impl Simulation {
                 if let Some(cat) = &mut self.catalogue {
                     cat.refresh(&self.geom, &mut s.u, &mut s.p, &s.phi);
                 }
+                // F-1071 (ADR 1259): the frames that a motion turns, at the speed of the end of this step
+                let frame_error = self.sources.as_mut().and_then(|x| x.begin_step(s, dt).err());
                 let i = match &mut self.dynmesh {
+                    None if frame_error.is_some() => {
+                        udf_error = frame_error;
+                        rcfd_fv::pimple::StepInfo {
+                            step: s.history.len() + 1,
+                            time: s.time,
+                            dt,
+                            courant: 0.0,
+                            continuity: 0.0,
+                            res_u: 0.0,
+                            res_p: 0.0,
+                            p_iters: 0,
+                        }
+                    }
                     Some(dm) => match dm.step(s, dt) {
                         Ok(i) => {
                             self.geom = s.geom.clone();
@@ -4672,6 +4688,12 @@ impl Simulation {
                 } else {
                     i
                 };
+                if let Some(x) = self.sources.as_mut().filter(|_| udf_error.is_none()) {
+                    for (n, angle, speed) in x.accept_step(dt) {
+                        self.monitors.push(&format!("frame_angle_{n}"), "rad", i.time, angle);
+                        self.monitors.push(&format!("frame_speed_{n}"), "rad/s", i.time, speed);
+                    }
+                }
                 if let Some(cm) = &self.components {
                     for (name, v) in cm.values() {
                         self.monitors.push(&name, "", i.time, v);

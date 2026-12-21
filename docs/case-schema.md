@@ -1584,6 +1584,21 @@ imported mesh). A face belongs to the zone when both its cells do.
 | `actuator_disk` | `thrust` [N] (signed), `direction` (required, non-zero), `profile` = `uniform` (default) \| `linear_r` (force density proportional to the distance from the disk axis; needs `disk_centre`), `disk_centre` [m], `disk_axis` (default `direction`), `torque` [N m] about `disk_axis` (0 = no swirl; needs `disk_centre`), `density` [kg/m^3] (0 = `physics.rho`), `distribution` = `smooth` (default) \| `cell` | actuator disk (ADR 0036): the total force `thrust` is spread over the cells of the zone as a body force; the integral is exactly `thrust` (and `torque`) to round-off. `smooth` spreads the loading over one cell layer around the zone so that edge cells carry no unbalanced half force; `cell` is the raw top-hat (a jet of order sqrt(a dx) forms at the disk edge, see ADR 0036 A4c). Momentum-theory helpers are in `rcfd_fv::actuator`. |
 | `lorentz` | `magnetic_field` [T] (required, non-zero, uniform), `conductivity` sigma [S/m] (required > 0), `applied_electric_field` [V/m] (default 0), `potential` = `none` (default) \| `solve` | MHD Lorentz force `J x B / rho` of a liquid conductor at low magnetic Reynolds number (ADR 0039), `J = sigma (E_ext - grad phi + u x B)`. `potential = none`: `grad phi = 0`, explicit part `J_c x B / rho` with `J_c = sigma E_ext` plus the implicit sink `sigma B^2/rho` (components of `u` perpendicular to `B`); `solve`: the potential equation `-div(sigma grad phi) = -div(sigma (E_ext + u x B))` is solved each iteration with the `boundaries.<patch>.electric*` conditions of the `electric` section (insulated by default; one cell is pinned when no patch fixes the potential). Output fields `lorentz_force_x/y/z` [m/s^2] and `current_density_x/y/z` [A/m^2]. Steady SIMPLE/SIMPLEC only; Joule heating, varying `B` and the induced field are not modelled (ADR 0039). Closed-form check: Hartmann channel flow, `crates/rcfd-api/tests/mhd.rs` |
 
+A `rotating_frame` source on `pimple` can take its speed from a motion of `[motions]` (F-1071, ADR 1259):
+
+| Key | Meaning |
+| --- | --- |
+| `sources.<n>.motion` | The motion that gives the frame its speed at the end of every step, about the motion's axis through its origin: prescribed (`angular_velocity` or `angle_expression`) or solved (the fluid torque on the walls that turn with the frame, read at the start of the step, and the connectors). In place of `angular_velocity`, `rotation_axis` and `rotation_origin`, which are refused beside it. Empty (default): `angular_velocity` |
+| `sources.<n>.laboratory_walls` | With `motion`: the walls at rest in the laboratory, surfaces of revolution about the axis, written `velocity = "fixed"` with value 0. The run gives them the velocity `-Omega x r` at the end of each step, and the static pressure has no normal gradient there. The other walls turn with the frame |
+
+The momentum equation gains `-dOmega/dt x r`, with `dOmega/dt` the time scheme's own difference of the frame's speeds, so
+fluid at rest in the laboratory stays at rest in time for any `Omega(t)`. A constant prescribed `angular_velocity` gives the
+run of `sources.<n>.angular_velocity` bit for bit. The monitors `frame_angle_<n>` (rad) and `frame_speed_<n>` (rad/s) hold the
+motion at the end of each step. An `mrf` zone with a motion is refused (MO006: a frozen rotor), and so is a motion with
+`simple` or `simplec`. A solved motion turns one frame, needs `centrifugal = true`, laminar flow and a constant viscosity;
+on a sector mesh the torque is multiplied by the number of sectors. A run whose frame speed varies writes no restart file
+and refuses `restart.from`. An inflow or outflow that is steady in the laboratory must be written in the frame by the user.
+
 MRF validation errors (path `sources.<name>...`):
 
 * zero `rotation_axis`
@@ -2778,20 +2793,21 @@ above.
 Two optional tables of named entries, absent from a case that does not write them (the data model of ADR 0941). A motion
 is a rotation of a region about an axis; a connector is a load between the solved rotations. `[mesh.sliding]` takes a
 motion with `motion = "<name>"` (the key `mesh.sliding.motion`, default empty) in place of `angular_velocity`; the two
-together are a located error. The other techniques (the dynamic mesh, the rotating frame) do not take a motion yet.
+together are a located error. A `rotating_frame` source takes one with `sources.<n>.motion` (F-1071, ADR 1259; see
+`sources`). The dynamic mesh does not take a motion yet.
 
 `[motions.<name>]`:
 
 | Key | Meaning |
 | --- | --- |
-| `region` | The cell zone the motion moves. For `[mesh.sliding]` it must be the pair's rotor zone: `rotor` on the two generators, the entry's `rotor_zone` on a named pair. Empty: a lumped inertia that moves no mesh |
+| `region` | The cell zone the motion moves. For `[mesh.sliding]` it must be the pair's rotor zone: `rotor` on the two generators, the entry's `rotor_zone` on a named pair. For a `rotating_frame` source it is empty or the source's `cell_zone`. Empty: a lumped inertia that moves no mesh |
 | `kind` | `"fixed"` (default), `"prescribed"` or `"solved"` |
 | `axis`, `origin` | The rotation axis `[x, y, z]`, any length but zero (required unless fixed), through `origin` (m; empty: the origin). For `[mesh.sliding]` they must be the pair's axis |
 | `dofs` | Empty or `["rotation"]`: the one degree of freedom yet, named `<name>.rotation` by connectors |
 | `angular_velocity` or `angle_expression` | prescribed: the constant speed in rad/s (the same run, bit for bit, as `mesh.sliding.angular_velocity` of that speed), or the angle as an expression of `t` in radian |
 | `inertia` or `[motions.<name>.inertia_from]` | solved: the moment of inertia about the axis in kg m^2, of the whole rotor (also on a sector pair, whose fluid torque is multiplied by the number of sectors), or `solid_case` and `set`: the inertia of an element set of a solid case (F-1068) |
 | `[motions.<name>.initial]` | solved: `angle` (rad) and `angular_velocity` (rad/s) at `t = 0`; the rotor walls start at that speed |
-| `force_patches` | solved: the rotor walls whose fluid torque loads the motion; empty: all of them |
+| `force_patches` | solved: the rotor walls whose fluid torque loads the motion; empty: all of them (for a `rotating_frame` source the no-slip walls of its zone that are not `laboratory_walls`) |
 | `[motions.<name>.coupling]` | solved: `scheme = "explicit"`, the only one yet: the fluid torque of the start of the step (ADR 1233) |
 
 A solved motion is integrated with the fourth-order Runge-Kutta scheme from the fluid torque and the connectors, and
