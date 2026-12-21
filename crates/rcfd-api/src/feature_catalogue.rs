@@ -38,13 +38,94 @@ pub const MESH_NEEDS: &[MeshNeed] = &[
         checked_by: "sources.rs::from_case",
     },
     MeshNeed {
-        feature: "sliding",
-        need: "an interface pair: the rotor and stator blocks of the generator annulus_3d_cylindrical_interface or \
-               annulus_3d_sector_cylindrical_interface, or the slider and stator halves of the generator box_2d with \
-               periodic_x = true (the planar pair, [mesh.sliding.planar]) (a mesh file is refused today)",
+        feature: "dynamic_mesh",
+        need: "the patches that dynamic_mesh.moving_patches, follow_patches, fixed_patches and rest_patches \
+               name",
+        property: Some("patches"),
+        limit: None,
+        checked_by: "dynmesh.rs::from_case",
+    },
+    MeshNeed {
+        feature: "six_dof",
+        need: "the patches of the body: dynamic_mesh.moving_patches, and dynamic_mesh.six_dof.force_patches \
+               where given",
+        property: Some("patches"),
+        limit: None,
+        checked_by: "dynmesh.rs::from_case",
+    },
+    MeshNeed {
+        feature: "mesh_smoothing",
+        need: "at least one moving patch; the patches of dynamic_mesh.fixed_patches stay and every other patch \
+               slides in its plane",
+        property: Some("patches"),
+        limit: None,
+        checked_by: "dynmesh.rs::from_case",
+    },
+    MeshNeed {
+        feature: "layering",
+        need: "a layer stack along x whose last plane, the patch xmax, is the piston: the generator box_3d \
+               with at least 2 layers (mesh.nx >= 2), with piso or pimple the extruded stack \
+               (mesh.box_3d.section rectangles or triangles)",
+        property: Some("layer_stack"),
+        limit: None,
+        checked_by: "dynmesh.rs::check_layering",
+    },
+    MeshNeed {
+        feature: "remeshing",
+        need: "the box of the generator box_3d, whose side xmax is the piston; the tetrahedral mesh is built \
+               by the feature",
         property: None,
         limit: None,
+        checked_by: "dynmesh.rs::check_remeshing",
+    },
+    MeshNeed {
+        feature: "sliding",
+        need: "an interface pair: the rotor and stator blocks of the generator \
+               annulus_3d_cylindrical_interface or annulus_3d_sector_cylindrical_interface, or the slider and \
+               stator halves of the generator box_2d with periodic_x = true (the planar pair, \
+               [mesh.sliding.planar]), or, for a mesh file or recipe, the one pair of mesh.interfaces that \
+               mesh.sliding.interface names",
+        property: Some("interface_blocks"),
+        limit: None,
         checked_by: "sim/sliding.rs::check",
+    },
+    MeshNeed {
+        feature: "mixing_plane",
+        need: "two patches: mixing_plane.upstream_patch and mixing_plane.downstream_patch, different from each \
+               other",
+        property: Some("patches"),
+        limit: None,
+        checked_by: "mixing_run.rs::check",
+    },
+    MeshNeed {
+        feature: "periodic_pairs",
+        need: "a mesh file or recipe with two patches a and b per pair, one the image of the other; they \
+               become a cyclic pair",
+        property: Some("patches"),
+        limit: None,
+        checked_by: "periodic_pairs.rs::check",
+    },
+    MeshNeed {
+        feature: "interface_pairs",
+        need: "a mesh file or recipe with two disconnected blocks: the cell zone rotor_zone with its patch \
+               rotor_patch, and the other cells with stator_patch",
+        property: Some("interface_blocks"),
+        limit: None,
+        checked_by: "mesh_interfaces.rs::check",
+    },
+    MeshNeed {
+        feature: "adaptation",
+        need: "a base lattice: the uniform box of the generator cavity_2d, box_2d or box_3d",
+        property: Some("lattice"),
+        limit: None,
+        checked_by: "sim/adapt.rs::check",
+    },
+    MeshNeed {
+        feature: "cosim",
+        need: "the moving wall patch that cosim.patch names, and the patches of cosim.fixed_patches",
+        property: Some("patches"),
+        limit: None,
+        checked_by: "cosim_case.rs::check",
     },
     MeshNeed {
         feature: "overset",
