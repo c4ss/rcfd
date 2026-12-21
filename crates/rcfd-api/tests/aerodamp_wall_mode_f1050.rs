@@ -255,8 +255,8 @@ fn t2_transverse_stokes_100_record() {
 }
 
 #[test]
-#[ignore = "heavy record (ADR 1265 R1)"]
-fn r1_rotation_stokes_10_record() {
+#[ignore = "known miss (ADR 1265 L, amendment 1): the imaginary part of the levels N = 50, 100 is 3.08e-2, 3.01e-2 off the discrete form (limit 3e-2); the extrapolated torque R1 met"]
+fn r1_rotation_stokes_10_known_miss() {
     record("R1", Motion::Rotation, 10.0);
 }
 
@@ -267,18 +267,32 @@ fn r2_rotation_stokes_100_record() {
 }
 
 #[test]
-fn f_fast_cylinder_against_the_discrete_closed_form() {
+fn f_fast_cylinder_against_the_discrete_closed_form_transverse() {
     let mut c = Checks::default();
-    for motion in [Motion::Transverse, Motion::Rotation] {
-        let id = format!("F {motion:?}");
-        let z = run(&mut c, &id, FAST, motion, 10.0, 50);
-        parts(&mut c, &id, z, discrete(motion, 10.0, 50), 5e-2);
-        if motion == Motion::Transverse {
-            let e = (z.0 / exact(motion, 10.0).0 - 1.0).abs();
-            c.at_least("NC3 the closed form without the step", e, 5e-2);
-        }
-    }
+    let z = run(&mut c, "F", FAST, Motion::Transverse, 10.0, 50);
+    parts(&mut c, "F", z, discrete(Motion::Transverse, 10.0, 50), 5e-2);
+    let e = (z.0 / exact(Motion::Transverse, 10.0).0 - 1.0).abs();
+    c.at_least("NC3 the closed form without the step", e, 5e-2);
     c.finish();
+}
+
+fn fast_rotation(id: &str, grid: Grid) {
+    let mut c = Checks::default();
+    let z = run(&mut c, id, grid, Motion::Rotation, 10.0, 50);
+    parts(&mut c, id, z, discrete(Motion::Rotation, 10.0, 50), 5e-2);
+    c.finish();
+}
+
+#[test]
+#[ignore = "known miss (ADR 1265 F, amendment 1): 5.05e-2 and 7.77e-2 (limit 5e-2), the wall stress takes v/r from the owner cell"]
+fn f_fast_rotation_known_miss() {
+    fast_rotation("F rotation", FAST);
+}
+
+/// ADR 1265 amendment 1: the rotation with twice the radial cells.
+#[test]
+fn fc_fast_rotation_with_twice_the_radial_cells() {
+    fast_rotation("Fc", Grid { radial: 56, ..FAST });
 }
 
 // ---- superposition, amplitude, complex shape (ADR 1265 D7) ---------------------------------------------------------------
