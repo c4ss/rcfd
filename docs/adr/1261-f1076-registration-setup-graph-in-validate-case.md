@@ -197,3 +197,24 @@ The diagnostics over the graph (F-1077, F-1078). The pairs of an analysis set-up
 interfaces between solids, which are not surface pairs of the mesh. The body of a `six_dof` table as a motion with DOFs and
 connectors (F-1070). Whether a linked solid case exists or reads: the graph names the file and the existing checks report
 it. A named sliding sector pair (F-1092), whose mesh the plain mesh build refuses, gives regions of state `unknown`.
+
+## Addendum 1: the first registered run missed G2; its diagnosis and the corrected run (2026-12-21)
+
+Written after the first run of the new test file, at 734a13221, and before any change of the code and any second run.
+
+The first run: 8 passed, 1 failed, 1 ignored (U1's recorder). **G2 was missed** in one of its 12 cases, `ring`
+(`cyclic_ring.toml`, g23): 3 differences, the node `pair:cyclic` and its two `joins` edges absent. The other rows of that
+run were met: G1 14 cases with 0 differences, G3, G4, G5, NC, P1, P2, W1, U2.
+
+Diagnosis: a defect of the new library code, not of the test, the case or a limit. A solid case is read into more than one
+settings tree. The table `[cyclic]` belongs to the second one (the tables of ADR 0866, `intermediate` in `solid_case.rs`),
+and `setup_graph::solid` was given the first alone, which never holds it. The expected graph in the test is what the table of
+cases above registered, and stays as it is.
+
+Correction: `setup_graph::solid` reads `cyclic` from the case's file as parsed, which is how `solid_case.rs` itself
+decides whether the table is given (`SolidCase::given`). Both names are the file's own strings.
+
+The corrected run: the whole new test file, unedited, once, with every limit as registered. No `*_known_miss` test is
+kept: the test and the limit are the same ones, and an ignored copy would pass. The decision rule applies to the corrected
+run, and the first run's miss is reported beside it. U1, T1, X and the mutations had not been run at this point and are
+run on the corrected code only.
