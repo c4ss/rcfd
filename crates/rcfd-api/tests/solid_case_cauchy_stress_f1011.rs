@@ -1,6 +1,6 @@
 //! F-1011 (ADR 1011, landed by ADR 1256): the Cauchy stress and its von Mises value at the nodes and the elements in the
 //! report and the `.vtu` of the solid case file's nonlinear static analysis. The uniaxial closed form of ADR 0867 C1 (K1 to
-//! K6, NK1, on wedges W1, W2), the push-forward computed here for each formulation (P1 to P6, NK2), the keys of the report
+//! K6, NK1, on wedges W1, W2), the push-forward computed here for each formulation (P1 to P7, NK2, NK3), the keys of the report
 //! (R1k), and the two case files with `[nonlinear]` whose bytes change only by the added fields (A1). Every row is printed
 //! with its number; a test fails at its end if a row missed.
 
@@ -397,8 +397,18 @@ struct Hand {
     nodes: Vec<[f64; 6]>,
 }
 
-/// ADR 1011 D1 computed from the library's second Piola-Kirchhoff stress; `transposed` pushes forward with `F^T S F` (NK2).
-fn by_hand(run: &NonlinearRun, transposed: bool) -> Hand {
+/// What the computation by hand gets wrong on purpose.
+#[derive(Clone, Copy, PartialEq)]
+enum Wrong {
+    Nothing,
+    /// `F^T S F` in place of `F S F^T` (NK2).
+    Transposed,
+    /// `F` in place of `F_bar` in a B-bar block (NK3).
+    PlainGradient,
+}
+
+/// ADR 1011 D1 computed from the library's second Piola-Kirchhoff stress.
+fn by_hand(run: &NonlinearRun, wrong: Wrong) -> Hand {
     let model = &run.setup.model;
     let mesh = model.mesh();
     let materials = model.material_indices().unwrap();
@@ -436,7 +446,10 @@ fn by_hand(run: &NonlinearRun, transposed: bool) -> Hand {
             SolidFormulation::BBar => {
                 let jbar = f.iter().zip(&weights).map(|(f, w)| w * det(f)).sum::<f64>() / volume;
                 for f in &mut f {
-                    let a = (jbar / det(f)).powf(1.0 / 3.0);
+                    let a = match wrong {
+                        Wrong::PlainGradient => 1.0,
+                        _ => (jbar / det(f)).powf(1.0 / 3.0),
+                    };
                     *f = f.map(|r| r.map(|x| x * a));
                 }
                 hex8_second_piola_kirchhoff(form, &coords, material, &u, state).unwrap()
@@ -462,7 +475,7 @@ fn by_hand(run: &NonlinearRun, transposed: bool) -> Hand {
             .map(|(f, s)| {
                 let s = [[s[0], s[3], s[5]], [s[3], s[1], s[4]], [s[5], s[4], s[2]]];
                 let t = transpose(f);
-                let k = if transposed {
+                let k = if wrong == Wrong::Transposed {
                     product(&product(&t, &s), f)
                 } else {
                     product(&product(f, &s), &t)
@@ -515,7 +528,7 @@ fn p_push_forward_by_hand() {
     let mut c = Checks::new();
     let (run, dir) = file_run("fb1", &fb1_text(), "run.vtu");
     let report = report_of(&dir);
-    let hand = by_hand(&run, false);
+    let hand = by_hand(&run, Wrong::Nothing);
     hand_rows(&mut c, "P1 FB1 (Full)", &report, &hand);
     // P4: the maxima and their indices are the largest of the lists; they agree with the test's own values to rounding (the
     // beam is symmetric in y, so the index of the test's largest may be that of the mirror image).
@@ -543,7 +556,7 @@ fn p_push_forward_by_hand() {
             &format!("{got:e} at {at}; largest of the test's values {by_hand:e} at {by_hand_at}"),
         );
     }
-    let wrong = by_hand(&run, true);
+    let wrong = by_hand(&run, Wrong::Transposed);
     let reported = flat(&tensors(&s["elements"]));
     c.above(
         "NK2 F^T S F, elements",
@@ -567,14 +580,53 @@ fn p_push_forward_by_hand() {
 
     let mooney = "kind = \"hyperelastic\"\nenergy = \"mooney_rivlin\"\nc10 = 3.0e5\nc01 = 2.0e5\nkappa = 5.0e7\n";
     let (run, dir) = file_run("fb2", &bbar_block_text(mooney, -0.2), "run.vtu");
-    hand_rows(&mut c, "P2 FB2 (BBar)", &report_of(&dir), &by_hand(&run, false));
+    hand_rows(
+        &mut c,
+        "P2 FB2 (BBar)",
+        &report_of(&dir),
+        &by_hand(&run, Wrong::Nothing),
+    );
     let (run, dir) = file_run("fb3", &fb3_text(), "run.vtu");
-    hand_rows(&mut c, "P3 FB3 (Incompatible)", &report_of(&dir), &by_hand(&run, false));
+    hand_rows(
+        &mut c,
+        "P3 FB3 (Incompatible)",
+        &report_of(&dir),
+        &by_hand(&run, Wrong::Nothing),
+    );
     let (run, dir) = file_run("fb4", &fb4_text(), "run.vtu");
-    hand_rows(&mut c, "P5 FB4 (Tet10)", &report_of(&dir), &by_hand(&run, false));
+    hand_rows(
+        &mut c,
+        "P5 FB4 (Tet10)",
+        &report_of(&dir),
+        &by_hand(&run, Wrong::Nothing),
+    );
     let elastic = "youngs_modulus = 3.0e6\npoisson_ratio = 0.49\n";
     let (run, dir) = file_run("fb2_elastic", &bbar_block_text(elastic, -0.05), "run.vtu");
-    hand_rows(&mut c, "P6 elastic BBar", &report_of(&dir), &by_hand(&run, false));
+    hand_rows(
+        &mut c,
+        "P6 elastic BBar",
+        &report_of(&dir),
+        &by_hand(&run, Wrong::Nothing),
+    );
+    c.finish();
+}
+
+/// P7 and NK3 (ADR 1256 amendment 1): a B-bar beam in bending, where `F_bar` is not `F` (the field of FB2 is uniform).
+#[test]
+fn p7_bbar_in_bending_by_hand() {
+    let mut c = Checks::new();
+    let text = fb1_text().replace(NH, &format!("{NH}formulation = \"bbar\"\n"));
+    let (run, dir) = file_run("fb1_bbar", &text, "run.vtu");
+    let report = report_of(&dir);
+    let form = run.setup.model.mesh().blocks()[0].formulation();
+    c.row("P7 formulation", form == SolidFormulation::BBar, form.name());
+    hand_rows(&mut c, "P7 FB1 (BBar)", &report, &by_hand(&run, Wrong::Nothing));
+    let plain = by_hand(&run, Wrong::PlainGradient);
+    c.above(
+        "NK3 F in place of F_bar, nodes",
+        relative(&flat(&tensors(&report["cauchy_stress"]["nodes"])), &flat(&plain.nodes)),
+        1e-6,
+    );
     c.finish();
 }
 
