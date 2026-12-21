@@ -1118,6 +1118,25 @@ fn p1_and_u2_the_graph_takes_what_the_budget_has_left() {
     assert_eq!(first["setup_graph"], small);
 }
 
+/// ADR 1267 P1 and U2: each synthetic report at the default limit and at 500.
+#[test]
+fn p1_and_u2_at_both_limits() {
+    let (many, small) = (large_graph(20, 4980), large_graph(5, 5));
+    for (what, d, spec, graph) in [
+        ("5000 regions", 3, 40, &many),
+        ("full spec", 0, 2000, &many),
+        ("full diagnostics", 400, 2000, &many),
+        ("small", 1, 10, &small),
+    ] {
+        for limit in [200, 500] {
+            let what = format!("{what} at {limit}");
+            for g in paged(&what, report(d, spec, graph.clone()), limit) {
+                check_cut(&what, graph, &g);
+            }
+        }
+    }
+}
+
 #[test]
 fn p2_every_page_is_under_the_budget() {
     let all = run()
