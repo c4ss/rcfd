@@ -53,6 +53,7 @@ mod adapt;
 mod overset;
 mod restart;
 mod sliding;
+pub(crate) mod sliding_turb;
 mod warm;
 
 pub use adapt::{adapted_mesh, present as has_mesh_adapt, AdaptedMesh};
@@ -4605,7 +4606,8 @@ impl Simulation {
                     // F-303, ADR 0637 D3: the sliding rotor-stator interface (no dynamic mesh with it, D5)
                     None if self.sliding.is_some() => {
                         let sl = self.sliding.as_mut().expect("checked");
-                        match sl.step(s, dt) {
+                        // F-1046, ADR 1273: with the turbulence state of an SST run in the outer iterations
+                        match sliding_turb::step(sl, s, &mut self.turb, dt) {
                             Ok((i, rec)) => {
                                 self.geom = s.geom.clone();
                                 // F-729, ADR 1035 P1p: the planar slider's offset in place of the angle
@@ -4617,6 +4619,10 @@ impl Simulation {
                                     ("sliding_non_orthogonality", rec.non_orthogonality),
                                 ] {
                                     self.monitors.push(name, "", i.time, v);
+                                }
+                                // F-1046, ADR 1273 D8: the k flux balance over the interface
+                                if let Some(b) = self.turb.as_ref().and_then(|t| t.model.interface_k_balance()) {
+                                    self.monitors.push("sliding_k_flux", "", i.time, b);
                                 }
                                 // F-711, ADR 0646 P1: the image of a sector rotor
                                 if let Some(k) = rec.image {

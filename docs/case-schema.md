@@ -579,11 +579,21 @@ rotor block turn with it (a hub) or are at rest. Every step the rotor block is t
 sliding interface of F-250, ADR 0216: the rotor faces' swept volumes, an interface mesh flux that closes the geometric
 conservation law of the interface slivers, the old flux projected onto the new interface faces). On a patch that holds rotor
 faces, `velocity = "fixed"` with value 0 is a rotor wall (its stator faces stay at rest), a non-zero uniform fixed value,
-`symmetry` and `zero_gradient` are kept as written; other conditions there are refused. The run must be transient laminar
-`piso` / `pimple` with `time_scheme = "euler"`, without energy, turbulence, scalars, sources, components, particles, body
+`symmetry` and `zero_gradient` are kept as written; other conditions there are refused. The run must be transient,
+`piso` / `pimple` with `time_scheme = "euler"`, laminar or with k-omega SST (below), without energy, scalars, sources, components, particles, body
 forces, expression boundary values, a dynamic mesh, a mesh rotation, adaptive step control or restart files; each is a
 located error. The monitors `sliding_angle`, `sliding_interface_flux`, `sliding_gcl` and `sliding_non_orthogonality` are
 written every step, and a step whose interface faces exceed 70 deg stops the run. Without the table the case is unchanged.
+
+k-omega SST on the sliding mesh (F-1046, ADR 1273): `turbulence.model = "k_omega_sst"` runs with `[mesh.sliding]` on the
+annulus and sector pairs, of a generator or named, with `pimple` (one k and omega sweep per outer iteration) and here also
+with `piso` (one sweep per step). k and omega are carried by the flux relative to the mesh, both wall treatments
+(`turbulence.wall_omega`) see the velocity relative to the rotor wall, and the wall distance is computed again every step,
+on a sector also to the walls one pitch away. A solved motion is loaded with the eddy viscosity included. The monitor
+`sliding_k_flux` is the k flux lost or gained over the interface, relative to the flux through it (rounding only). Every other
+turbulence model is a located error, as are SST on the planar slider and a radial inlet whose patch counts as a wall (set its
+`turbulence` role to `inlet` or `zero_gradient`).
+
 The optional table `[mesh.sliding.radial_inlet]` (F-1203, ADR 1155; this generator only) makes the patch `inner`, the
 rotor's inner wall, a radial inlet: `velocity` (m/s, default 0) along the unit vector `r_hat` of `(x, y, 0)` at each face
 centre, set again at the turned face centres every step and before the start. `boundaries.inner.velocity` must be

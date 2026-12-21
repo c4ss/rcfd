@@ -586,7 +586,28 @@ pub fn patch_force_moment(
     patches: &[String],
     x_ref: Vec3,
 ) -> Result<(Vec3, Vec3), String> {
-    force_moment(geom, u, p, rho, nu, patches, x_ref, None)
+    force_moment(geom, u, p, rho, &|_| nu, patches, x_ref, None)
+}
+
+/// [`patch_force_moment`] with the viscosity `nu_face` of every face of the mesh in the viscous part (F-1046, ADR 1273 D7: the
+/// face viscosity of the momentum equation under a turbulence model). Fails for a vector of another length.
+pub fn patch_force_moment_face_viscosity(
+    geom: &FvGeometry,
+    u: &VectorField,
+    p: &ScalarField,
+    rho: f64,
+    nu_face: &[f64],
+    patches: &[String],
+    x_ref: Vec3,
+) -> Result<(Vec3, Vec3), String> {
+    if nu_face.len() != geom.mesh.n_faces() {
+        return Err(format!(
+            "patch_force_moment_face_viscosity: {} face viscosities for {} faces",
+            nu_face.len(),
+            geom.mesh.n_faces()
+        ));
+    }
+    force_moment(geom, u, p, rho, &|f| nu_face[f], patches, x_ref, None)
 }
 
 /// [`patch_force_moment`] with the wall pressure of the fixed-flux faces taken from their prescribed pressure gradient
@@ -622,7 +643,7 @@ pub fn patch_force_moment_wall_gradient(
             geom.mesh.n_boundary_faces()
         ));
     }
-    force_moment(geom, u, p, rho, nu, patches, x_ref, Some(wall_dpdn))
+    force_moment(geom, u, p, rho, &|_| nu, patches, x_ref, Some(wall_dpdn))
 }
 
 /// The load of the flow on every wall face of `patches`, in the order of the patches and of their faces (F-139, ADR 0256;
@@ -652,7 +673,9 @@ pub fn patch_face_forces(
         n += geom.mesh.patch(name).ok_or_else(|| format!("no patch '{name}'"))?.size;
     }
     let mut out = vec![vec3::ZERO; n];
-    face_loads(geom, u, p, rho, nu, patches, wall_dpdn, &mut |k, _, df| out[k] = df)?;
+    face_loads(geom, u, p, rho, &|_| nu, patches, wall_dpdn, &mut |k, _, df| {
+        out[k] = df
+    })?;
     Ok(out)
 }
 
@@ -662,7 +685,7 @@ fn force_moment(
     u: &VectorField,
     p: &ScalarField,
     rho: f64,
-    nu: f64,
+    nu: &dyn Fn(usize) -> f64,
     patches: &[String],
     x_ref: Vec3,
     wall_dpdn: Option<&[f64]>,
@@ -683,7 +706,7 @@ fn face_loads(
     u: &VectorField,
     p: &ScalarField,
     rho: f64,
-    nu: f64,
+    nu: &dyn Fn(usize) -> f64,
     patches: &[String],
     wall_dpdn: Option<&[f64]>,
     visit: &mut dyn FnMut(usize, Vec3, Vec3),
@@ -731,7 +754,7 @@ fn face_loads(
             let mut df = vec3::scale(s, pf);
             for i in 0..3 {
                 let tij: f64 = (0..3).map(|j| (g[i][j] + g[j][i]) * s[j]).sum();
-                df[i] -= nu * tij;
+                df[i] -= nu(f) * tij;
             }
             let df = vec3::scale(df, rho);
             visit(k - 1, fc, df);
