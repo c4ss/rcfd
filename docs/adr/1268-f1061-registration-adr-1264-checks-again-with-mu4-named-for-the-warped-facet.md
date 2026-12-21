@@ -112,3 +112,10 @@ None. ADR 1264's question 1 was answered by the lead with its option (a), which 
 Status proposed: done. This proposal replaces that of ADR 1264.
 
 > ADR 1268 (repeating ADR 1264), 2026-12-21, done: the Shell4 strip of ADR 0937 with its facets shifted agrees with the unshifted mesh within limits from a rounding analysis (S1 free strip 2.8e-7, limit 4e-4; S2 held against in-plane rotation 4.9e-12, limit 8e-9; E1 one facet's matrix 6.8e-16, limit 2e-14). S1's limit is a worst-case bound which did not see 1e-6 element errors in the mutations; S2 and E1 did. No term depends on the node order: the 2.8e-7 is rounding amplified by the soft drilling mode at the clamped node. No library change. ADR 1264 was partial because mutation MU4 was named for the wrong check; here it is named for E3, whose catch was known before the run.
+
+## Addendum 2 (2026-12-21): the roadmap entry in the required form
+
+The proposal check refused the note of Addendum 1, which must start with the ADR number and the date. The words are
+otherwise the same; this entry replaces it.
+
+> ADR 1268, 2026-12-21, done (ADR 1264 repeated): the Shell4 strip of ADR 0937 with its facets shifted agrees with the unshifted mesh within limits from a rounding analysis (S1 free strip 2.8e-7, limit 4e-4; S2 held against in-plane rotation 4.9e-12, limit 8e-9; E1 one facet's matrix 6.8e-16, limit 2e-14). S1's limit is a worst-case bound which did not see 1e-6 element errors in the mutations; S2 and E1 did. No term depends on the node order: the 2.8e-7 is rounding amplified by the soft drilling mode at the clamped node. No library change. ADR 1264 was partial because mutation MU4 was named for the wrong check; here it is named for E3, whose catch was known before the run.
