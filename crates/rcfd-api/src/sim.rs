@@ -3087,6 +3087,17 @@ impl Simulation {
         self.adapt.as_ref().and_then(|a| a.lattice.as_ref())
     }
 
+    /// The recorder of the motions the run advances (F-1072, ADR 1260); `None` for a run without one.
+    pub(crate) fn motion_recorder(&self) -> Option<&crate::motion_history::Recorder> {
+        self.sliding.as_ref().and_then(|s| s.history())
+    }
+
+    /// The histories of the motions the run advances, one row for the start and one per step (F-1072, ADR 1260); empty
+    /// for a run without one.
+    pub fn motion_histories(&self) -> &[crate::motion_history::MotionHistory] {
+        self.motion_recorder().map_or(&[], |r| r.histories())
+    }
+
     /// The interface faces of the current joined mesh of a `[mesh.sliding]` run (F-303, ADR 0637); `None` without the table.
     pub fn sliding_interface_faces(&self) -> Option<&[usize]> {
         self.sliding.as_ref().map(|s| s.interface_faces())

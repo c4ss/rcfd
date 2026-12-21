@@ -320,6 +320,13 @@ pub fn report_values(monitors_json: &Path, last_residual: Option<&Value>) -> Val
     Value::Object(out)
 }
 
+/// The summary of the run's motions that the solver wrote into its output directory `out` (`motions/summary.json`,
+/// F-1072, ADR 1260); `None` for a run without motions.
+fn motions_summary(out: &Path) -> Option<Value> {
+    let text = std::fs::read_to_string(out.join("motions").join("summary.json")).ok()?;
+    serde_json::from_str(&text).ok()
+}
+
 impl<S: RunStore> Runner<S> {
     fn new(store: S, cfg: Config, cfg_src: String) -> Self {
         Runner {
@@ -1198,10 +1205,14 @@ impl<S: RunStore> Runner<S> {
         let last = read_last_line(&dir.join("residuals.jsonl")).and_then(|l| serde_json::from_str::<Value>(&l).ok());
         // `reports` is additive (ADR 0135 amendment 3); the other keys are as before
         let reports = report_values(&dir.join(extra::OUTPUT).join("monitors.json"), last.as_ref());
-        let metrics = json!({
+        let mut metrics = json!({
             "state": state, "reason": reason, "exit_code": st.exit_code, "steps": a.step, "time": a.time,
             "solver_finish": fin, "last_residuals": last, "reports": reports,
         });
+        // the outcomes of a run with motions (F-1072, ADR 1260); any other run's metrics are as before
+        if let Some(m) = motions_summary(&dir.join(extra::OUTPUT)) {
+            metrics["motions"] = m;
+        }
         note("metrics", self.store.write_metrics(&a.id, &metrics));
         self.set_terminal(&a.id, &st, &reason);
         // the solver is gone: its liveness file is free (best effort; an empty file is left when it is not yet)

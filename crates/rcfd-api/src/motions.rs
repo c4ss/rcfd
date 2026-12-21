@@ -7,6 +7,7 @@
 //! hash (both tables are optional).
 
 use crate::case::{Case, Diagnostic};
+use crate::motion_history::Recorder;
 use crate::sim::{get_f, get_s, get_v};
 use rcfd_core::settings::Schema;
 use rcfd_core::units::Dimension;
@@ -26,7 +27,7 @@ pub const MOTIONS: &str = "motions";
 pub const CONNECTORS: &str = "connectors";
 
 /// The one DOF of a motion (ADR 1241 choice 1).
-const DOF: &str = "rotation";
+pub(crate) const DOF: &str = "rotation";
 
 /// A limit's bound at or beyond this size is no bound (ADR 1241 choice 3).
 const NO_BOUND: f64 = 1e300;
@@ -685,6 +686,8 @@ pub(crate) struct Drive {
     pub force_patches: Vec<String>,
     /// A solved motion's initial speed, which the rotor walls start at.
     pub initial_speed: f64,
+    /// The recorder of the run's motions (F-1072, ADR 1260).
+    pub history: Recorder,
 }
 
 /// The source of motion `name` for a sliding pair about `axis` through `origin` (ADR 1241, "The run"); `period` is the
@@ -697,23 +700,30 @@ pub(crate) fn drive(
     period: Option<f64>,
 ) -> Result<Drive, Vec<Diagnostic>> {
     let p = |f: &str| format!("{MOTIONS}.{name}.{f}");
-    let prescribed = |source: Prescribed| Drive {
+    // ADR 1260: the torque of the whole rotor from that of one sector
+    let whole = |sectors: f64, start_angle: f64, solved: &[String]| {
+        Recorder::new(name, vec3::unit(axis), sectors, start_angle, solved)
+    };
+    let prescribed = |source: Prescribed, start_angle: f64| Drive {
         source: Box::new(source),
         force_patches: Vec::new(),
         initial_speed: 0.0,
+        history: whole(period.map_or(1.0, |p| std::f64::consts::TAU / p), start_angle, &[]),
     };
     if get_s(case, &p("kind")) != "solved" {
         let angle = crate::dynmesh::compile_t(case, &p("angle_expression"), Dimension::NONE).map_err(|e| vec![e])?;
-        return Ok(prescribed(match angle {
+        return Ok(match angle {
             // the form of the dynamic mesh (ADR 1232): the expression at [0, 0, 0, t]
-            Some(c) => Prescribed::new(
-                origin,
-                axis,
-                Box::new(move |t| c.eval(&[0.0, 0.0, 0.0, t])),
-                Box::new(|_| vec3::ZERO),
+            Some(c) => {
+                let start = c.eval(&[0.0; 4]);
+                let angle = Box::new(move |t| c.eval(&[0.0, 0.0, 0.0, t]));
+                prescribed(Prescribed::new(origin, axis, angle, Box::new(|_| vec3::ZERO)), start)
+            }
+            None => prescribed(
+                Prescribed::constant_speed(origin, axis, get_f(case, &p("angular_velocity"))),
+                0.0,
             ),
-            None => Prescribed::constant_speed(origin, axis, get_f(case, &p("angular_velocity"))),
-        }));
+        });
     }
     // ADR 1233: the pair carries one of `sectors` equal sectors of the rotor
     let sectors = match period {
@@ -730,11 +740,16 @@ pub(crate) fn drive(
         }
     };
     let system = system(case, true)?.ok_or_else(|| vec![at(p("kind"), "no solved motion")])?;
+    let solved: Vec<String> = names(case, MOTIONS)
+        .into_iter()
+        .filter(|m| get_s(case, &format!("{MOTIONS}.{m}.kind")) == "solved")
+        .collect();
     let source = SolvedRotation::new(system, name, DOF, Integrator::Rk4, sectors)
         .map_err(|e| vec![at(format!("{MOTIONS}.{name}"), e)])?;
     Ok(Drive {
         source: Box::new(source),
         force_patches: strings(case, &p("force_patches")),
         initial_speed: get_f(case, &p("initial.angular_velocity")),
+        history: whole(sectors as f64, 0.0, &solved),
     })
 }

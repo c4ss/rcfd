@@ -16,6 +16,7 @@
 
 use super::{diag, get_f, get_s, get_v, Engine, Simulation};
 use crate::case::{Case, Diagnostic};
+use crate::motion_history::Recorder;
 use rcfd_core::settings::Schema;
 use rcfd_core::units::Dimension;
 use rcfd_fv::motion_mesh::{set_radial_inlet, step_explicit, MotionSource, Prescribed, SlidingJoin, SlidingPair};
@@ -541,6 +542,8 @@ pub(crate) enum SlidingRun {
     Turning {
         join: SlidingJoin,
         source: Box<dyn MotionSource + Send + Sync>,
+        /// The recorder of the run's motions (F-1072, ADR 1260); `None` without `motion`.
+        history: Option<Recorder>,
     },
     /// The planar slider (F-729, ADR 1035): its pair, the current joined mesh, the slide and wall speeds and the walls.
     Planar {
@@ -911,6 +914,7 @@ pub(crate) fn new_sliding(case: &Case) -> Result<Simulation, Vec<Diagnostic>> {
         .with_radial_inlet(inlet.map(|v| (INLET_PATCH.to_string(), v)));
     // F-1069, ADR 1241: the motion's source in place of the constant speed
     let motion = get_s(case, MOTION);
+    let mut history = None;
     let source: Box<dyn MotionSource + Send + Sync> = if motion.is_empty() {
         Box::new(Prescribed::constant_speed(origin, axis, omega))
     } else {
@@ -933,9 +937,10 @@ pub(crate) fn new_sliding(case: &Case) -> Result<Simulation, Vec<Diagnostic>> {
             join.set_wall_speed(s, drive.initial_speed)
                 .map_err(|e| diag(MOTION, e))?;
         }
+        history = Some(drive.history);
         drive.source
     };
-    sim.sliding = Some(SlidingRun::Turning { join, source });
+    sim.sliding = Some(SlidingRun::Turning { join, source, history });
     Ok(sim)
 }
 
@@ -1072,8 +1077,8 @@ impl SlidingRun {
     /// the joined mesh at the source's angle of the end of the step, the step data, the wall conditions of the rotor and
     /// `step_sliding` or `step_sliding_periodic`; for the planar slider its own loop.
     pub(crate) fn step(&mut self, s: &mut PimpleSolver, dt: f64) -> Result<(StepInfo, SlidingRecord), String> {
-        let (join, source) = match self {
-            SlidingRun::Turning { join, source } => (join, source),
+        let (join, source, history) = match self {
+            SlidingRun::Turning { join, source, history } => (join, source, history),
             SlidingRun::Planar {
                 iface,
                 cur,
@@ -1082,7 +1087,10 @@ impl SlidingRun {
                 walls,
             } => return Self::step_planar(iface, cur, (*speed, *wall_speed), walls, s, dt),
         };
-        let info = step_explicit(source.as_mut(), join, s, dt)?;
+        let info = match history {
+            None => step_explicit(source.as_mut(), join, s, dt)?,
+            Some(h) => h.step(source.as_mut(), join, s, dt)?,
+        };
         let rec = *join.record().ok_or("[mesh.sliding]: no step was built")?;
         let direct: f64 = join.interface_faces().iter().map(|&f| s.phi[f]).sum();
         let interface_flux = match join.wrap_pairs() {
@@ -1143,6 +1151,14 @@ impl SlidingRun {
                 planar: true,
             },
         ))
+    }
+
+    /// The recorder of the run's motions; `None` without a motion.
+    pub(crate) fn history(&self) -> Option<&Recorder> {
+        match self {
+            SlidingRun::Turning { history, .. } => history.as_ref(),
+            SlidingRun::Planar { .. } => None,
+        }
     }
 
     /// Interface faces of the current joined mesh (the direct faces of a sector).
