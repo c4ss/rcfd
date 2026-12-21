@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1266",
+  "item": "F-1111",
+  "base": "6298114b2d69b1908ab8a66aacfd9a4c883c0366",
+  "status": "partial",
+  "note": "ADR 1266, 2026-12-21, partial: the feature registry holds mesh motion, interfaces and coupling (14 features of group F-1111, with remeshing, periodic_pairs and interface_pairs new, and overset) with 135 conditions taken from today's checks; on 270 of 270 seeds and 7154 of 7154 cross comparisons the registry fires exactly where the check refuses; each feature has its mesh property (layer stack, lattice, interface blocks, patches); ADR 0947's A3b met on 73 features (0 problems); defaults keep their bits; the wrong unknown-region report on a correct sliding case is gone.",
+  "gap": "the mixing plane's algorithm requirement (mx_alg) is held: it breaks K2 and K3 of feature_registry_f1230.rs, whose edit needs the maintainer's approval (ADR 1266 question 1); the coupled case is not entered, since F-404's [solid] table is not in the schema (question 2)."
+}
