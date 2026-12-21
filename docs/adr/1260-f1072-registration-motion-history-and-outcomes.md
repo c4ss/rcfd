@@ -190,3 +190,88 @@ acceleration under a load therefore had no check. No registered row or limit is 
 
 MU5 is run again after T1b has passed on the unmutated code: T1b is expected to fail. If it does not, the decision is
 partial. T1b is a new test in `crates/rcfd-api/tests/motion_history_f1072.rs`; the tests there are not changed.
+
+## Addendum 1: results (2026-12-21)
+
+Release profile, Windows. Each registered run was made once; later repeats are named as such.
+
+| Check | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| M1 | exact | the six histories and the six mirrored fire exactly their own rule | yes |
+| V1 | 1e-3 | at most 6.3e-7 | yes |
+| V2 | 1e-3 | balance 7.25e-5; period 0; amplitude 2.2e-16; mean 4.4e-16 | yes |
+| V3 | 1e-6 | 0 | yes |
+| N1 | does not fire | none of the ten fires its rule | yes |
+| N2 | exact | 128 of 128 | yes |
+| N3 | exact | `spin_up` and `balance` | yes |
+| D1 | 1e-12 | 0, 0, 0, 0 on the annulus and on the sector | yes |
+| D1c | above 1e-12 | 7.466e-8 annulus, 7.448e-8 sector | yes |
+| D2 | bit for bit | 201 rows equal, `fired` empty | yes |
+| T1 | 1e-12 | R5 rotor 1.886e-16, motor 0; RG 0 | yes |
+| T1b (amendment 1) | 1e-12 | 0, the first fluid torque -1.6117 | yes |
+| T2 | 2.35e-2 | -1.607e-2 | yes |
+| O1 | exact; 1.28e-2 | `spin_up` and `balance`; 7.06e-3 | yes |
+| O2 | exact; 5e-3 s | `overspeed` on `governor`; 1.3e-3 s | yes |
+| W1 | as stated | as stated | yes |
+| W0 | equal | equal | yes |
+| Q1 | as stated | as stated | yes |
+| BH | passing | 3 passed, 1 ignored | yes |
+| X | pass | every file passes but `runner_w47b`: 12 passed, **1 failed**, 1 ignored | **no** |
+
+### The miss of X
+
+`s4a_killed_runner_is_recovered_without_loss_or_duplicates` failed at its assertion "the solver died with the runner". It
+is intermittent. Repeats of that test, made as a diagnosis and not as a replacement of the registered run:
+
+| Repeats | base's `runner.rs` | this item's |
+| --- | --- | --- |
+| single runs, before the comparison | not run | 1 of 10 failed |
+| the whole file | not run | 0 of 3 failed |
+| one set after the other | 5 of 60 failed | 11 of 60 failed |
+| interleaved, later the same day | 0 of 100 failed | 0 of 100 failed |
+
+So the failure occurs without this item's runner code. The 5 against 11 is not a significant difference (Fisher,
+`p` about 0.18) and does not show the two equal either; the interleaved set did not reproduce the failure at all. In all
+sets the solver program was this item's build. The item's runner code runs only at the end of a run. The cause is **not
+proven**. A guess that was not confirmed: the test's first run is short (`long_steps() / 2`) and may end by itself before
+the test looks for its process.
+
+### Mutations
+
+MU1 failed D1 on the sector, and T1; MU2 M1 (HR2), and V3; MU3 N1; MU4 T1; MU6 Q1; MU7 N1; MU8 N1, and N2. MU5 was
+**not caught** by the registered checks (T1 passed); after amendment 1 it fails T1b, at 0.98, and nothing else.
+
+### Deviations
+
+- T1b was added by amendment 1 after the registered run.
+- After the registered run one expression of the runaway rule was rewritten for clippy (`map_or(true, ..)` to
+  `is_none_or(..)`, the same meaning). The three rcfd-api test files of the item and Q1 were run again after it and pass;
+  BH and X were not.
+- The hashes of W0 were recorded with the base's rcfd-api and rcfd-fv while the edit of `runner.rs`, which W0 does not
+  use, was already in the tree. They are compared on Windows only; the file names on every platform.
+- No `*_known_miss` test was written for X: the failing test is an existing one and stays as it is.
+
+Not run: the ignored heavy records of the existing files. Actual size: partial; 0; 0; 1; about 900000 (the last an
+estimate).
+
+### Decision
+
+**Partial**, by the registered rule: "Partial when any row misses", and X missed. Every clause of the acceptance is met
+by its own rows (M1, N1 to N3, D1, D2, T1, T1b, O1, O2, W0, W1, Q1); what is missing is a clean X.
+
+## Open questions for the maintainer
+
+1. `s4a` of `runner_w47b` is intermittent and is an existing test. (a) A diagnosis first, and an edit of the test only if it
+   proves the set-up at fault, by the maintainer's word; (b) leave it. Recommended: (a).
+
+## For the lead: roadmap entries
+
+Status proposed: partial.
+
+> ADR 1260, 2026-12-21, partial: a run with motions writes motions/<name>.csv and motions/summary.json, and read_metrics returns the summary under the key motions; spin-up, balance, overspeed, runaway and oscillation are classified by fixed rules in rcfd_api::motion_outcomes, each firing on its own synthetic history and on no other; the free decay equals the run's own record exactly (limit 1e-12), and runs without motions keep their files; every clause of the acceptance is met, but the registered run of the existing file runner_w47b had one failure of the intermittent test s4a, which also fails with the base's runner code.
+
+> Gap: every clause of the acceptance is met; the registered row X is not: runner_w47b's s4a_killed_runner_is_recovered_without_loss_or_duplicates failed in its one registered run. It is intermittent and fails with the base's runner code too (5 of 60; 11 of 60 with the item's; 0 of 100 each interleaved); its cause is not proven.
+
+Follow-up, for the lead to number or to register under this item (rule 13):
+
+> Title: the intermittent failure of s4a in runner_w47b. Deps: none. Acceptance: the cause is shown by a check that fails on demand, and after the remedy 200 of 200 runs of s4a pass under a parallel build load.

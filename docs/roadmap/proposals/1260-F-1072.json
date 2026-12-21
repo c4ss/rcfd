@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1260",
+  "item": "F-1072",
+  "base": "9a7278cef76c457907e84dd1fe9288334e0b5f79",
+  "status": "partial",
+  "note": "ADR 1260, 2026-12-21, partial: a run with motions writes motions/<name>.csv and motions/summary.json, and read_metrics returns the summary under the key motions; spin-up, balance, overspeed, runaway and oscillation are classified by fixed rules in rcfd_api::motion_outcomes, each firing on its own synthetic history and on no other; the free decay equals the run's own record exactly (limit 1e-12), and runs without motions keep their files; every clause of the acceptance is met, but the registered run of the existing file runner_w47b had one failure of the intermittent test s4a, which also fails with the base's runner code.",
+  "gap": "every clause of the acceptance is met; the registered row X is not: runner_w47b's s4a_killed_runner_is_recovered_without_loss_or_duplicates failed in its one registered run. It is intermittent and fails with the base's runner code too (5 of 60; 11 of 60 with the item's; 0 of 100 each interleaved); its cause is not proven.",
+  "follow_ups": []
+}
