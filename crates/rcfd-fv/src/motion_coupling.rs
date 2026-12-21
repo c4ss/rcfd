@@ -131,6 +131,10 @@ impl Start {
 /// One step of size `dt` of the solved rotation `source` and the flow `s` on the sliding join `join`, sub-iterated on the
 /// torque of the fluid about the motion's axis. With `max_iterations = 1` it is `step_explicit`, operation for operation.
 ///
+/// Every trial is held to the limits of the source and the join: a trial speed outside a table connector's range with
+/// `refuse`, or a trial angle below zero on a sector, stops the step even where the converged one would not. Start the
+/// relaxation of a light rotor from [`relaxation_from_added_inertia`], which does not overshoot.
+///
 /// Fails, with the solver as it was and neither the source nor the join accepting a trial, when the test is not met within
 /// the cap (the message names the step, its time, the torque residual and the tolerance) and for an error of the source,
 /// the join or the flow step. Refuses before anything is touched invalid settings, a source that takes no fluid load and,
