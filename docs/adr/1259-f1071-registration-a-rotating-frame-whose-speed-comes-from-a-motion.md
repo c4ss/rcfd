@@ -230,3 +230,95 @@ the engine:
 
 The limits do not change. The first forms stay as the ignored records `k1_first_form_defective_record` and
 `m3_first_form_defective_record`.
+
+## Addendum 1: results (2026-12-21)
+
+Release profile, Windows, the worktree of the registration. The first run of the test file is on commit cd0cf44a8's code
+(rustfmt of the new files apart); K1 and M3 are the corrected tests of amendment 1.
+
+| Check | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| RA1 closed annulus spun up, `euler` | `<= 1e-3` | `4.40e-5` | yes |
+| RA2 the same, `bdf2` | `<= 1e-3` | `4.78e-5` | yes |
+| RP full closed cylinder | `<= 2.24e-2` | `1.474e-2` | yes |
+| RC constant prescribed speed | `<= 1e-3` | `4.55e-5` | yes |
+| RN walls that turn with the frame | `> 1e-2` | `0.902` | yes |
+| S the frame's speed | `<= 1e-6` rad/s | `6.09e-9` | yes |
+| C1 sector, `bdf2`; C2 closed annulus, `euler`: values that differ | 0 | 0 of 2848; 0 of 22464 | yes |
+| C3 one ulp of speed | differ | 2082 values differ | yes |
+| C4 the angle expression of a constant speed | `<= 1e-8` | `1.14e-14` | yes |
+| D1 against the closed form, annulus; sector | `<= 2.15e-2` | `1.278e-2`; `1.253e-2` | yes |
+| D2 against the sliding run, annulus; sector | `<= 1e-3` | `1.13e-4`; `8.74e-4` | yes |
+| D2c inertia 20.2, sector | `> 1e-3` | `3.94e-3` | yes |
+| M1 `mrf` with a motion, `simple`; `pimple` | refused, MO006, key and line | refused so | yes |
+| M2 the 16 other refusals | refused, key and line | refused so | yes |
+| M3 the two refusals at the build; M4 the controls | refused; accepted | refused; accepted | yes |
+| K1 the keys are optional | as stated | not written, the same hash | yes |
+| K2 the inventory | two rows more, none changed | two rows more, none changed (the diff) | yes |
+| H `case_hashes_w48u`; `w48v_case_hashes` | pass | pass; 43 files, the same hashes as the F-1069 build | yes |
+| BH `baseline_hashes` | unchanged, passing | 3 passed, 1 ignored | yes |
+| X the existing files | pass | 105 test binaries, 763 passed, 107 ignored; Studio unit 575 passed, 29 skipped | yes |
+
+### Mutations
+
+| Mutation | Caught by |
+| --- | --- |
+| MU1 no `-dOmega/dt x r` (committed) | RA1 `0.692`, RA2 `0.696`, RP `0.219` |
+| MU2 its sign turned | RA1 `1.38`, RA2 `1.39`, RP `0.438` |
+| MU3 the Euler difference under `bdf2` | RA2 `1.17e-2` |
+| MU4 the body-force pressure condition at laboratory walls | RA1 `1.43e-2`, RA2 `1.44e-2`, RC `1.44e-2` (RP does not see it) |
+| MU5 laboratory walls at the start's speed | RA1 `0.901`, RA2 `0.903`, RP `0.986`, sector D1 `0.146` |
+| MU6 sectors not counted | sector D1 `0.522` |
+| MU7 no MO006 for `mrf` | M1 |
+| MU8 the solved motion not accepted | sector D1 `0.652` |
+
+### Deviations and remarks
+
+- K1 and M3 failed at first on their own text (amendment 1); no limit and no engine code changed after a run.
+- D2 on the sector is 5 times its estimate (margin 1.14, not 6). The estimate used probe 3, the annulus' torque in the
+  frame; the sector's was not probed. The two frame runs differ from each other by `2.4e-4` and the two sliding runs by
+  `7.5e-4` in the other direction, so most of it is the sliding sector's own departure. It is not diagnosed further.
+- RP's margin is thin by construction: it is the interpolation error at the core corners of the `pipe_sweep` mesh, and it
+  tells the term's presence (MU1, MU2) but not the wall condition (MU4). RA carries that.
+- RC ran twice in the registered run (a name filter matched two tests), with the same number.
+- MU2 to MU8 were built once behind an environment variable in place of seven builds (the switch at 0 gives RA1, RA2, RP,
+  RC, M1 and the sector's D unchanged), and D under MU5, MU6 and MU8 was run on the sector only.
+- The D annulus test took 108 s beside a build; it stays in the normal suite (rule 7's bound is about two minutes).
+- The rotor rules RP102 and RP103 leave out a source with a motion (`rotor_rules.rs`): its axis and speed are written in
+  the motion. Not in the registered design; the rule would have warned about keys that are refused.
+- `w48v_case_hashes` holds one ignored printing tool, no assertion; it was run and its output compared with the F-1069 build's.
+- `structural_run_f990` of rcfd-mcp failed first because `rcfd-solid-run` was not built; built, it passes.
+
+### Not run, not covered by a check
+
+The whole `npm test` stops in `package:dir`, which looks for the engine in the worktree's own `target/release`; the unit
+project was run instead. No check runs a restart: that a run with a varying frame writes no restart file, and that a
+constant prescribed speed restarts, are by the code only (the refusal of `restart.from` is M2). The heavy ignored records
+of the existing files were not run. `centrifugal = false` with laboratory walls has no check. The hosted gate is started
+after this addendum.
+
+### Additive golden edit
+
+`apps/studio-web/capabilities/inventory.json` (its own commit, with the counts of `docs/studio-coverage.md`):
+
+    +{"id":"case:sources.*.laboratory_walls","kind":"case_key","source":"settings.schema","type":"array"}
+    +{"id":"case:sources.*.motion","kind":"case_key","source":"settings.schema","type":"string"}
+
+with the counts `case_key` 1024 to 1026 and `total` 1460 to 1462.
+
+Size (actual): done; 0; 0; 0; 700000
+
+Decision by the registered rule: **done**. Every row is met and every negative control fails its check as it must.
+
+### Open questions for the maintainer
+
+None. The choices of the design were taken on the maintainer's standing instruction of 2026-11-11 and are in the
+registration.
+
+### For the lead: roadmap entries
+
+> status: done
+
+> ADR 1259, 2026-12-21, done: sources.<n>.motion = <name> gives a rotating_frame source on pimple its speed at every step from a prescribed or solved motion, with -dOmega/dt x r in the time scheme's own difference, and sources.<n>.laboratory_walls names the walls that stay at rest in the laboratory; fluid at rest in a closed annular cylinder spun up to 1 rad/s stays at rest within 4.4e-5 (euler) and 4.8e-5 (bdf2) of Omega R (limit 1e-3) and in the full cylinder within 1.47e-2 (limit 2.24e-2, the mesh's interpolation error), a constant prescribed speed gives the bits of angular_velocity, the free rotor of D10 decays within 1.1e-4 (annulus) and 8.7e-4 (sector) of the sliding run (limit 1e-3), and mrf with a motion is refused with MO006; the Studio inventory gains two case_key rows and loses or changes none.
+
+No follow-up. The same entries are in `docs/roadmap/proposals/1259-F-1071.json`.
