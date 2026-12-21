@@ -148,3 +148,95 @@ factor `(J_bar / J)^(1/3)`, so by about `2e-4`.
 MU4 is run once more, on the head with this test, and must be caught by P7. No limit of ADR 1011 or of this ADR changes and
 the library code does not change. By the decision rule a row met only after an amendment, or a mutation not caught by the
 registered run, makes the outcome **partial**; this amendment does not alter that rule.
+
+## Addendum 1: results (2026-12-21)
+
+Commits: 4e8d8e163 (merge of the old branch), e7b9b38df (this registration), 89efa05ad (code, page, test, patch), 4ca56a027
+(the ten constants), 63274e0a3 (amendment 1), a9e169c0c (its test), then one that removes an unused import from the new
+test. Release profile. Logs in the scratch folder.
+
+**Before the re-record** (on 89efa05ad):
+
+| # | Measured | Limit | Met |
+|---|---|---|---|
+| A0 | `d1_existing_files...` 24 of 25 files equal; `b1_case_files...` 64 of 68 digests; `d1_other_cases...` 64 of 68: the ten named constants differ and no other | 10; 0 others | yes |
+| A1 | the four old digests come back once the added fields are taken out (also in step 3) | 4 of 4 | yes |
+| A2 | 12 of 12 outputs equal; byte for byte in the 8 without a report | 12 of 12 | yes |
+
+The re-record changes ten constants in three files, six lines, in the commit 4ca56a027 alone.
+
+**The registered run** (on 4ca56a027):
+
+| # | Measured | Limit | Met |
+|---|---|---|---|
+| K1 | 4.46e-13 | 1e-8 | yes |
+| K2 | 4.46e-13 | 1e-8 | yes |
+| K3 | 8.03e-13 elements, 8.03e-13 nodes | 1e-8 | yes |
+| K4 | 3.57e-13 elements, 3.58e-13 nodes | 1e-8 | yes |
+| K5 | 162, 27, 48 and 8 numbers, every bit equal; `displacement` present | equal | yes |
+| K6 | largest of the twelve numbers 8.03e-13 | 1e-8 | yes |
+| P1 | 2.3e-16 elements, 7.9e-16 nodes | 1e-12 | yes |
+| P2 | 1.5e-31 elements, 6.2e-31 nodes (uniform field, amendment 1) | 1e-12 | yes |
+| P3 | 2.3e-14 elements, 4.8e-16 nodes | 1e-12 | yes |
+| P4 | 9624.38 Pa at node 0, 4135.02 Pa at element 60 | equal | yes, see deviation 1 |
+| P5 | 3.3e-16 elements, 6.1e-16 nodes | 1e-12 | yes |
+| P6 | 2.4e-32 elements, 1.9e-31 nodes (uniform field) | 1e-12 | yes |
+| W1 | 4.4e-16, 1.9e-16 and 2.2e-16 | 1e-8 | yes |
+| W2 | `null` at all 8 nodes and in `von_mises_max_node` | all | yes |
+| NK1 | 0.266 | > 1e-2 | yes |
+| NK2 | 4.9e-2 | > 1e-6 | yes |
+| R1k | every key, no `stress`; `solid_case_nonlinear_f973` 4 passed, 1 ignored | pass | yes |
+| B0 | 30 of 30 | 30 of 30 | yes |
+| B1 | 25 of 25 files with the re-recorded row; the other 24 rows are unchanged in the diff | as stated | yes |
+| B2 | `rcfd-api --lib` 161 passed, 5 ignored; `baseline_hashes` 3 and 1; `si_solid_case_default_bits` 1; `solid_case_hyperelastic_default_bits_f621` 1; `solid_case_newton_tolerances_f973` 1; `solid_case_nl_transient_f1142` 7; `solid_modified_newton_f1134` 3 and 1; `solid_case_elastic_bbar_f1010` 4; `solid_case_prisms_f1160` 5; `solid_cli_f405` 5; `solid_tools_f405` 5 and 2; `solid_nl_transient_f1144` 4; `f1191_solid_run_text` 1; `docs_site` 2; none failed | pass | yes |
+| S3 | against 9a7278cef `solid_case.rs` changes in seven hunks from line 3235 to line 3322 of the base, all in the section of ADR 0867; no schema, no `rcfd-fem` file, no golden | as stated | yes |
+
+**Mutations** (`git archive` copy of 89efa05ad, each made and run once):
+
+| Id | Caught by | Rows of its list |
+|---|---|---|
+| MU1 | K1, K2 (5.7e-2), K4, K6, P1 to P6, W1 | yes |
+| MU2 | P1 (4.9e-2), P3, P4, P5, NK2 | yes |
+| MU3 | K1, K2 (0.266, the value of NK1), K4, K6, P1 to P6, W1 | yes |
+| MU4 | **nothing: every row passes** | **no** |
+| MU5 | P3 (5.6e-2 elements, 8.5e-3 nodes) | yes |
+| MU6 | P1 nodes (0.57), P3, P4, P5 | yes |
+| MU7 | P1 elements (0.77), P3, P4, P5 | yes |
+| MU8 | B0 (23 of 30 equal) | yes |
+
+**Amendment 1's checks**: P7 1.9e-16 elements and 9.9e-16 nodes (limit 1e-12), met; NK3 3.4e-4 (limit > 1e-6), met; MU4
+run once more, with this test: caught by P7 (7.6e-5 elements, 3.4e-4 nodes).
+
+**Rule 7.** `rustfmt --check` on the tracked `.rs` files of `rcfd-api` and `rcfd-mcp`: exit 0. `cargo clippy -p rcfd-api -p
+rcfd-mcp --release --all-targets -- -D warnings`: the first run refused an unused import in the new test; removed, the
+second run exit 0. `git apply --check`: 354 of 354 patches apply. `roadmap_proposals.py check` passes.
+`process_report.py --check`: one failure, `docs/adr/index.md` is not current (rule 9, the lead's file).
+
+**Deviations.** (1) P4 as written asks for the index of the test's own largest value. The beam is symmetric in y, so a tie
+between mirror images could be decided by rounding; the test, before its first run, asks instead that the report's maximum
+and index be those of its own list, bit for bit, and that the test's value there equal the test's largest to `1e-12`. The
+indices of the two agreed. (2) The mutations ran on a copy of 89efa05ad, not of the head after the re-record; the two differ
+in the ten constants, which no mutation test reads. (3) After the amendment the new test file was run whole again on its last
+text: 6 passed.
+
+**Not run**: the ignored heavy records of the existing files; a hosted gate (the lead's).
+
+Size (actual): partial; 0; 0; 0; about 300000
+
+### Decision
+
+**Partial**, by the registered rule. Every row of the table holds and every clause of the acceptance is met, the closed form
+with a margin above 1e4. But the registered run did not catch MU4, and what catches it (P7) came by an amendment; the rule
+names both as reasons for partial. The library code did not change after the first run.
+
+### Open questions for the maintainer
+
+None.
+
+### For the lead: roadmap entries
+
+> Proposed status: partial.
+
+> ADR 1256, 2026-12-21, partial: the report and the .vtu of the solid case file's nonlinear static analysis carry the Cauchy stress J^-1 F S F^T and its von Mises value at the elements and the nodes (key and arrays cauchy_stress), within 4.5e-13 of tau_11/J on the uniaxial box of ADR 0867 C1 (limit 1e-8), wedges at the elements only, and cases without [nonlinear] keep their bits; ten digests of nonlinear_block8 and nonlinear_tolerances were re-recorded on the maintainer's answer of 2026-12-05; partial because the registered run let the mutation F for F_bar in a B-bar block survive (a uniform field) and the row that catches it, P7, came by amendment 1.
+
+> Gap: Every clause of the acceptance is met. Missing is one unamended registered run of the checks of ADR 1011 and ADR 1256 with P7 and NK3 among them, in which all eight mutations are caught: the registered run missed MU4 (F in place of F_bar) and P7, which catches it, came by amendment 1.

@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1256",
+  "item": "F-1011",
+  "base": "9a7278cef76c457907e84dd1fe9288334e0b5f79",
+  "status": "partial",
+  "note": "ADR 1256, 2026-12-21, partial: the report and the .vtu of the solid case file's nonlinear static analysis carry the Cauchy stress J^-1 F S F^T and its von Mises value at the elements and the nodes (key and arrays cauchy_stress), within 4.5e-13 of tau_11/J on the uniaxial box of ADR 0867 C1 (limit 1e-8), wedges at the elements only, and cases without [nonlinear] keep their bits; ten digests of nonlinear_block8 and nonlinear_tolerances were re-recorded on the maintainer's answer of 2026-12-05; partial because the registered run let the mutation F for F_bar in a B-bar block survive (a uniform field) and the row that catches it, P7, came by amendment 1.",
+  "gap": "Every clause of the acceptance is met. Missing is one unamended registered run of the checks of ADR 1011 and ADR 1256 with P7 and NK3 among them, in which all eight mutations are caught: the registered run missed MU4 (F in place of F_bar) and P7, which catches it, came by amendment 1.",
+  "follow_ups": []
+}
