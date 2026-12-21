@@ -248,3 +248,12 @@ annulus.
 
 **The other runs** keep the registered set-up. The sector's S1 and O passed with the lag in them (S1h `5.46e-3` against the
 annulus's `4.91e-3`, Oh `2.9e-4` against `3.1e-5`).
+
+## Amendment 2 (2026-12-21): S3 on the sector at `I = 0.01`, the start of the relaxation
+
+The run of amendment 1's tests, made once at 90eb1b90c: DL on the sector, S3 on the annulus and H2 passed. S3 on the sector
+stopped again in step 1, now at the sector's own guard: the overshooting second trial asked for the angle -2.2e-3 rad. Widening
+the table treated the symptom. The cause named in amendment 1 is the start factor 0.5, so the corrected test starts least
+squares from the added inertia's factor `0.01/(0.01 + 0.04443) = 0.1837`, with the registered table `[0, 4]`. Arithmetic from the
+finite-volume model for step 1: trial speeds 1.134, 0.466 and the solution 0.27, none negative. No limit changes. The sector at
+`I = 0.1`, still not reached, runs as registered in a test of its own. The failed test stays as an ignored record.
