@@ -183,3 +183,82 @@ Sector pairs (the case tree refuses `[mesh.sliding.pressure]` there). A run on a
 same path with the entry's axis, and no registered run covers an assigned wall there. A turning wall that follows a
 prescribed motion (its rate is known and is written as `wall_rotation_rate`). A turning wall on a second motion of the case
 than the one `[mesh.sliding]` names. The sub-iterated coupling (F-1067).
+
+## Addendum 1: results (2026-12-21)
+
+Every run is in the release profile with `CARGO_BUILD_JOBS=2` and a target folder of this job. R0 and R0c were run at the
+refusal commit fefec993c; every other row of the new test file `crates/rcfd-api/tests/turning_wall_shaft_f1224.rs` in one run at
+the capability commit 4a8fff2d6 (10 tests, 108 s with four threads). No limit, check or set-up was changed after the
+registration, and no existing test, golden or hash table was edited.
+
+| Check | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| R0 a solved motion with a turning wall, at fefec993c | refused, the key, its line, the motion | one diagnostic, `mesh.sliding.pressure.turning_walls`, line 19, naming `'rotor'` | met |
+| R0c B1 and B2 at fefec993c | load | both load (and gave the base's hashes) | met |
+| SD two cylinders turning together, `abs(Omega_500 b/Q - 1)` | `1e-3` | `1.649e-4` | met |
+| SA their acceleration, `abs(a (I + I_f)/Q - 1)` | `1.65e-2` | `6.535e-3` | met |
+| SO the outer cylinder alone, `abs(Omega_600 (b + c)/Q - 1)` | `5.7e-3` | `3.352e-3` | met |
+| X1 the explicit balance, SD; SA; SO | `1e-12` rad/s | `5.3e-15`; `4.7e-15`; `5.6e-15` | met |
+| X2 the walls at the speed of the end of the step, SD; SA; SO | `1e-12` m/s | `6.0e-14`; `6.2e-14`; `6.5e-15` | met |
+| X3 the pressure gradient, on the shaft; constant rate | `1e-12` | `4.4e-16`; `2.2e-16` | met |
+| IN a shaft that starts at speed 1 | `1e-3` | `1.06e-4` | met |
+| G net interface flux; GCL, the largest of SD, SA and SO | `1e-10`; `1e-12` | `4.7e-14`; `1.9e-14` | met |
+| R1 an own rate; another axis; another origin | refused, the path, its line | three refusals, each at `boundaries.outer.<key>`, line 33 | met |
+| R2 `zmin` in `force_patches` | refused at the build, `motions.rotor.force_patches` | refused | met |
+| SDc; SAc; SOc | `> 1e-3`; `> 1.65e-2`; `> 5.7e-3` | `8.96e-2`; `7.44e-1`; `2.50e-1` | met |
+| B1; B2; B3 | the base's hashes | equal, three of three | met |
+| BH `baseline_hashes` | passing | 3 passed, 1 ignored | met |
+| E the existing files, unedited | pass | all pass: `sliding_pressure_keys_f1199` 7, `motions_connectors_f1069` 25, `solved_rotation_f1066` 13, `motion_mesh_f1065` 4, `motion_mesh_bits_f1065` 9, `sliding_case_f303` 7 (and 2 in rcfd-cli), `sliding_sector_case_f711` 5 (2), `sliding_named_interface_f1031` 8, `sliding_sector_named_interface_f1092` 7, `sliding_coincidence_f710` 1 (3 in rcfd-fv), `sliding_sector_coincidence_f730` 2, `sliding_planar_case_f729` 7 (2), `sliding_swirl_report_f1203` 5, `case_schema_page` 2, `schema_defaults_f834` 1, `rules_w19c` 8, `docs_site` 2, rcfd-fv lib 117, rcfd-api lib 161 (ignored records not run) | met |
+
+The estimate of SAc (`1.4`) was wrong: it is the 1D run in which the resting outer wall's torque still loads the shaft. The
+tree's case loads the shaft with the hub alone. The control holds by a factor of 45.
+
+Mutations, each against the new test file without its three control runs, the file restored after each:
+
+- MU1 (a shaft wall's velocity not set): caught by SD, SA and SO, at X1 (`4.1e-2` rad/s in SO).
+- MU2 (the turning wall left out of the load): caught by SA and SO, and by SD's X1 (`4.6e-2` rad/s), whose steady speed
+  alone would not have shown it.
+- MU3 (the pressure gradient at the rate 0): caught by X3 (`1.0`) only; the speeds of SD, SA and SO move by less than
+  `1e-4`.
+- MU4 (`set_wall_speed` leaves the shaft walls at rest): caught by IN (`8.1e-1`).
+- MU5 (the shaft wall turns the other way): caught by SD, SA, SO and IN.
+
+Five of five were caught. In a mutated run X1 is asserted before the speed's own limit, so the speed's assertion is not
+reached there. MU1 is committed as `crates/rcfd-api/tests/turning_wall_shaft_f1224.mutation.patch`.
+
+`rustfmt --check` passes on the 785 tracked `.rs` files of rcfd-fv and rcfd-api. `cargo clippy -p rcfd-fv -p rcfd-api
+--release --all-targets -- -D warnings` is clean. `git apply --check` passes on all 354 tracked `*.mutation.patch` files.
+`python scripts/process_report.py --check` names one thing, left to the lead: `docs/adr/index.md` is not current.
+
+After the registered run one line of code moved: the committed patch of `sliding_pressure_keys_f1199` no longer applied,
+because this item had shortened the lines beside its hunk in `pressure_keys`. Those lines were put back as they were on the
+base. On the final code the new file and `sliding_pressure_keys_f1199`, `motions_connectors_f1069`,
+`motion_mesh_bits_f1065` and `baseline_hashes` were run again: all pass, and every number printed by the new file is that
+of the table.
+
+Deviations. The steady speed of the acceptance is measured with a damper on the shaft, because two cylinders turning
+together have no steady speed under a constant torque alone (section "The closed forms"); SA checks the case without it.
+Mutations ran on the worktree with the file restored after each, not on a copy. After the registered run one comment of
+`motion_mesh.rs` was re-wrapped. No reference-data fragment is added: the closed forms are derived above.
+
+Not run: nothing registered. A run with an assigned wall on a named pair was registered as not covered.
+
+Schema: no key, enum value or default is added, so the inventory and the hash tables are unchanged. The doc texts of
+`motions.*.force_patches` and `mesh.sliding.pressure.turning_walls` gained a sentence each.
+
+Size (actual): done; 0; 0; 0; 400000
+
+Decision by the registered rule: **done**. Every row is met, and every control fails its check as it must.
+
+### Open questions for the maintainer
+
+None.
+
+### For the lead: roadmap entries
+
+> status: done
+
+> ADR 1263, 2026-12-21, done: a turning wall of [mesh.sliding.pressure] that the solved motion of [mesh.sliding] names in its force_patches is on the shaft: it takes the motion's speed of the end of each step for its velocity and its pressure gradient, and its fluid torque loads the motion (SlidingJoin::with_shaft_walls; no key is added); on the annulus pair of ADR 1233 two cylinders turning together under a constant torque with a damper on the shaft reach the balance speed within 1.7e-4 (limit 1e-3; without a load of its own the shaft has no steady speed, and its acceleration is Q/(I + I_f) within 6.5e-3, limit 1.65e-2), the outer cylinder alone reaches its Couette balance within 3.4e-3 (limit 5.7e-3), a rate of its own or another axis on such a wall is refused at load with the key and the line, and a turning wall that is not assigned and cases without a solved motion keep their bits.
+
+The same entries are in `docs/roadmap/proposals/1263-F-1224.json`, which passes
+`python scripts/roadmap_proposals.py check docs/roadmap/proposals/1263-F-1224.json`.
