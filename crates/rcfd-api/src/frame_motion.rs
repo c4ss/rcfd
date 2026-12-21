@@ -120,6 +120,12 @@ pub(crate) fn check(case: &Case, n: &str) -> Vec<Diagnostic> {
         return vec![at(p("motion"), message)];
     }
     let mut out = Vec::new();
+    if crate::motions::translates(case, &motion) {
+        out.push(at(
+            format!("{MOTIONS}.{motion}.dofs"),
+            "a rotating frame turns; a translation moves a dynamic mesh (dynamic_mesh.region_motion)",
+        ));
+    }
     for key in ["angular_velocity", "rotation_axis", "rotation_origin"] {
         if !default(case, &p(key)) {
             out.push(at(

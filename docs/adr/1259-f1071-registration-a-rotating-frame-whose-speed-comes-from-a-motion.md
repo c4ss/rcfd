@@ -329,3 +329,12 @@ M2 registers every refusal that the case alone gives; the test of addendum 1 hel
 `mesh.sliding.motion` names too, and a temperature-dependent viscosity (`properties.viscosity.law`) under a solved motion.
 Both are now in `m2_a_motion_that_the_sliding_join_turns_and_a_viscosity_law_are_refused`; on their first run both are
 refused with the key and the line. M2 is met with 18 refusals. No engine code changed; the decision stays **done**.
+
+## Addendum 3: a frame refuses a motion that translates (2026-12-21, by the lead)
+
+Written on the merge of this item with F-1070 (ADR 1258), before any push to main. F-1070 lets a solved motion translate
+(`dofs = ["translation"]`) for `dynamic_mesh.region_motion`; `[mesh.sliding]` refuses such a motion, but a `rotating_frame`
+source, written on a branch of its own, accepted it: on the merged tree the case of `frame_motion_beside_region_motion.rs`
+loaded with no diagnostic. The frame now refuses it at `motions.<name>.dofs`. The test failed before the change and passes
+after it, its controls (no `dofs`, `dofs = ["rotation"]`) load before and after. No limit and no existing test changes. A
+dynamic mesh beside a frame needs no such check: it is refused with every momentum source (ADR 0033 D2).
