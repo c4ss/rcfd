@@ -373,10 +373,21 @@ fn r4b_a_text_that_is_no_document_is_refused_with_store_none_known_miss() {
     assert!(met);
 }
 
-/// `trash_revision` is a method of the workspace, not a tool.
 #[test]
+#[ignore = "ADR 1250 Addendum 1, a record: missed by its set-up (the trashed case's own item stays in the trash); see r6a"]
 fn r6_a_revision_leaves_only_through_the_trash() {
-    let dir = empty("f1034-r6");
+    trash_only("f1034-r6", false);
+}
+
+#[test]
+fn r6a_a_revision_leaves_only_through_the_trash() {
+    trash_only("f1034-r6a", true);
+}
+
+/// R6; `own_token` (R6a): only the revision's own item must be gone from the trash, and the case's stays.
+/// `trash_revision` is a method of the workspace, not a tool.
+fn trash_only(name: &str, own_token: bool) {
+    let dir = empty(name);
     let s = server(&dir, Policy::default());
     let made = ok(&call(&s, "new_case", json!({"name": "a", "toml": cavity(12, 30)})));
     let hash = made["hash"].as_str().unwrap().to_string();
@@ -401,7 +412,14 @@ fn r6_a_revision_leaves_only_through_the_trash() {
     let back = revisions(&dir) == before;
     let t = ws.trash_revision(&hash, None).unwrap();
     ok(&call(&s, "empty_trash", json!({"tokens": [t["token"]]})));
-    let emptied = revisions(&dir).is_empty() && files(&dir, ".rcfd/trash").is_empty();
+    let trash = files(&dir, ".rcfd/trash");
+    let own = trash.keys().any(|k| k.contains(t["token"].as_str().unwrap()));
+    let emptied = revisions(&dir).is_empty()
+        && if own_token {
+            !own && !trash.is_empty()
+        } else {
+            trash.is_empty()
+        };
     let src = std::fs::read_to_string(here().join("../rcfd-workspace/src/revisions.rs")).unwrap();
     let code = src.split("#[cfg(test)]").next().unwrap();
     let calls: usize = ["remove_file", "remove_dir", "remove_dir_all", "rename"]
@@ -522,11 +540,22 @@ fn without(v: &Value, keys: &[&str]) -> Value {
 }
 
 #[test]
-#[ignore = "ADR 1250 R5, a record: needs the programs of the base 04f6fa9af in the folder F1034_BASE_BIN"]
+#[ignore = "ADR 1250 Addendum 1, a record: missed by its set-up (b03's message names the project folder); see r5a"]
 fn r5_clean_cases_start_with_the_same_bytes_as_the_base() {
+    against_the_base("f1034-r5", false);
+}
+
+#[test]
+#[ignore = "ADR 1250 R5, a record: needs the programs of the base 04f6fa9af in the folder F1034_BASE_BIN"]
+fn r5a_clean_cases_start_with_the_same_bytes_as_the_base() {
+    against_the_base("f1034-r5a", true);
+}
+
+/// R5; `one_project` (R5a): both programs' `validate_case` is asked about the head's project.
+fn against_the_base(name: &str, one_project: bool) {
     let base_bin = PathBuf::from(std::env::var_os("F1034_BASE_BIN").expect("F1034_BASE_BIN"));
     let head_bin = binaries().parent().unwrap().to_path_buf();
-    let (bd, hd) = (empty("f1034-r5-base"), empty("f1034-r5-head"));
+    let (bd, hd) = (empty(&format!("{name}-base")), empty(&format!("{name}-head")));
     let _r = (
         Runner(bd.clone(), exe(&base_bin, "rcfd-runner")),
         Runner(hd.clone(), exe(&head_bin, "rcfd-runner")),
@@ -587,11 +616,12 @@ fn r5_clean_cases_start_with_the_same_bytes_as_the_base() {
         good += (reply && bytes) as usize;
     }
     let data = files(&bd, "cases") == files(&hd, "cases");
+    let mut bv = Other::start(&base_bin, if one_project { &hd } else { &bd });
     let (mut n, mut same) = (0, 0);
     for c in cases.iter().map(|c| c.0.as_str()).chain(SEEDS) {
         let a = json!({"case": format!("cases/{c}.toml")});
         n += 1;
-        same += (b.call("validate_case", a.clone()) == h.call("validate_case", a)) as usize;
+        same += (bv.call("validate_case", a.clone()) == h.call("validate_case", a)) as usize;
     }
     let met = good == 11 && sod && data && (n, same) == (28, 28);
     println!(
