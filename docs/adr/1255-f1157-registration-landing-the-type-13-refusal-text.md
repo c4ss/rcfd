@@ -101,3 +101,43 @@ measurement (rule 2).
 As ADR 1073: the refusal of a prism read without the opt-in keeps its bytes and names no opt-in; `read_file_with_prisms`
 is not run by T1 (it reads the file and calls `read_bytes_with_prisms`). The text names the two Rust entries and not the
 case key `mesh.prisms`, which came to main after it was written; a user of the key has already opted in.
+
+## Addendum 1: results (2026-12-21)
+
+Nothing above is changed. Head of the runs: a7cb28174 (this registration on the merge 65d56bcc5; no code commit
+follows it). Each check was run once.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| T1 | ADR 1073 D1's text exactly (n = 1, n = 2); no two spaces; type 13 and the opt-in named | both files equal to the text with 1 and with 2; two spaces at none; `t1_type13_refusal_exact_text` ok | yes |
+| T2 | the base's text, equal to `from_mesh`'s | both `cell 0: a prism (5 faces) is not converted to a solid element; only meshes of tetrahedra or of hexahedra are`, equal to `from_mesh`'s; `t2_reads_without_opt_in_unchanged` ok | yes |
+| D1 | one hunk in `gmsh_solid.rs`, line 297 removed, at most 2 lines added; the test and patch added; nothing else under `crates` | `@@ -297 +297,2 @@`; the test and its patch added; no other file | yes |
+| D2 | only the named files | `gmsh_solid.rs`, the test, its patch, ADR 1073, `1073-F-1157.json`, this ADR; this addendum's commit adds `1255-F-1157.json` | yes |
+| L1 | pass | `gmsh_wedge_f1042` 3 passed, `gmsh_shell_solid_f1039` 8 passed, `rcfd-io --lib` 40 passed; 0 failed, 0 ignored | yes |
+| L1b | pass | `solid_case_prisms_f1160` 5 passed; 0 failed, 0 ignored | yes |
+| L2 | pass | `baseline_hashes` 3 passed, 0 failed, 1 ignored (the file's own record) | yes |
+| L3 | exit 0 each | `fmt_check.py rcfd-io` 0; clippy 0; `docs_site` 2 passed (run on the tree of this addendum, before the figures of this row were put in); the proposal check 0 (`F-1157: todo -> done; note + 407 characters`); `git apply --check` passes for 354 of 354 patches | yes |
+
+Mutations, each on the copy, built with exit 0, then the named catcher alone: M1 caught by T1 (both files, two spaces
+at byte 106); M2 caught by T1 (both files, opt-in not named); M3 caught by T2 (both files, `gmsh: cell 0: ...`).
+
+Deviations: none. Not run: `read_file_with_prisms` by T1 (as registered; `solid_case_prisms_f1160` goes through it), the
+other integration tests and the workspace suite (rule 7), a hosted gate (the lead's joint gate). No existing test,
+golden or hash table was edited.
+
+Actual size: done; 0; 2; 0; 130000.
+
+Decision by the registered rule: **done**: every check met in its one registered run with no amendment, M1 to M3 caught.
+
+Open questions for the maintainer: none.
+
+### For the lead: roadmap entries
+
+> Status: done.
+
+> Note: ADR 1255, 2026-12-21, done: the type-13 refusal text of ADR 1073 landed on today's main unchanged: one line with no run of spaces naming read_bytes_with_prisms and read_file_with_prisms, asserted exactly for 1 and 2 elements; reads without the opt-in keep rcfd-fem's prism refusal byte for byte; ADR 1073's checks, the mesh.prisms test (F-1160) and baseline_hashes pass on the merged head, M1 to M3 caught.
+
+> Follow-ups: none.
+
+The same entries are `docs/roadmap/proposals/1255-F-1157.json`. It replaces `1073-F-1157.json`, which came with the old
+branch's history and is for the same item: apply 1255's alone.
