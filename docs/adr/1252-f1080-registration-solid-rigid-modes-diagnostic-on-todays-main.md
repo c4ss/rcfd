@@ -168,3 +168,12 @@ For the lead: roadmap entries
 > F-1080: done
 
 > ADR 1252, 2026-12-21, done (design and checks of ADR 1084): validate_case checks a solid model for free rigid-body motions before any solve with the solver's own check and reports SD001 (static, transient, harmonic), SD101 (modal, not declared analysis.free_free) and SD102 (a part no constraint or load touches); the four models of the acceptance give 6, 3, 6 on the free part only, and nothing, 7 of 7 messages equal the solver's, defaults keep their bits, and the solid schema gains one key with eight pinned digests re-recorded on the maintainer's answers of 2026-12-05 and 2026-12-07.
+
+## Addendum 2: the checks on the commit of addendum 1 (2026-12-21)
+
+On 9cd93a2ef. N1: `git diff --stat 4f5468e80 HEAD` names 29 files, all owned; `validate_case.rs` 1 added, 0 deleted; the only
+existing test files that differ are the eight, 12 lines, the digest constants: met. `git apply --check`: 354 patches, 0
+refused. `docs_site`: 2 passed, 0 failed. `roadmap_proposals.py check`: "F-1080: todo -> done". `process_report.py --check`:
+one failure, `docs/adr/index.md` not current, a generated file left to the lead (rule 9).
+
+Decision by the registered rule: **done** for F-1080. Every check is met with no amendment, and 7 of 7 mutations are caught.
