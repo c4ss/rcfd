@@ -241,7 +241,7 @@ fn build_project(tag: &str) -> (PathBuf, Vec<String>) {
             mesh: Some(mesh),
             ..Default::default()
         };
-        write_file(&meshes.join(format!("{name}.rcfdmesh")), &native).unwrap();
+        write_file(meshes.join(format!("{name}.rcfdmesh")), &native).unwrap();
     }
     std::fs::write(meshes.join("t.msh"), two_hexes()).unwrap();
     let seed = |p: &str| std::fs::read_to_string(here().join("tests").join(p)).unwrap();

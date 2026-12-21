@@ -177,3 +177,26 @@ The roles `excluded` and `load_only` on a real case (F-1119 to F-1122). Any chec
 porous sources given by box, register or the whole mesh, and zones that overlap in cells but have different names (r02's `ab`
 stays fluid). The regions of a set-up file's two cases together: each tool takes one case. In `validate_case` a graph that is
 cut or `null` leaves out the roles of the regions it leaves out; `inspect_mesh` gives all of them, page by page.
+
+## Addendum 1: U1 was missed on two cases by its comparison; the corrected comparison (2026-12-21)
+
+Written after the first run of the new test file, of U1 to U3's recorder on both sides and of their comparison, at 124814b6e
+(and one `&` that clippy refuses in the test file), and before any mutation and any corrected run.
+
+**U1 was missed as registered** in 6 of its 488 head pages: the three pages at `limit` 500 of r05 and of r11. Everything
+else of U1 is equal, and so are U2 and U3.
+
+Diagnosis: a defect of the set-up of the comparison, not of the code. r05 and r11 are the two cases with the new error. The
+diagnostics stand on every page and count against its 36 000 bytes, so with one more of them the first page ends after 459
+(r05) and 458 (r11) spec entries and not after 464; the later pages begin earlier and hold the same entries. The row takes
+VC260 and its counts out of a page and then asks for equal pages, which cannot hold on a page that the byte budget ends.
+Neither case is one that "does not use the new capability".
+
+Correction, for r05 and r11 only, as U3 registers for mesh W: the spec entries joined over the pages are equal, and each page
+without `spec`, `offset`, `next_offset`, VC260 and the counts it raises equals the base's first page without them. The
+limit stays "equal". At the default limit, where `limit` and not the budget ends a page, the comparison stays page by page.
+The library code is not changed. The first comparison's script and output stay in the scratch folder.
+
+The corrected run: the recorder on the head and the corrected comparison, once. The decision rule applies to it, and the miss
+is reported beside it. By "Status by the registered rule" of [the lead's process](../process/lead-process.md) an item whose
+amendment only corrected a defective set-up may be done.
