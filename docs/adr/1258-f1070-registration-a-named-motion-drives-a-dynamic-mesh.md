@@ -214,3 +214,91 @@ same for `left`, `right`, `bottom` and `top`. A mesh file, unlike a generator, n
 text I wrote for the block had no `[boundaries]`. No step was taken and nothing was measured. The registered set-up (the mesh
 and numbers of ADR 0211, whose five walls are no-slip) is not at fault, only the text that carries it, so P1 and P1h get the
 five entries `velocity = "fixed"` in place, with no second test kept. No limit changes. P1h had not been run.
+
+## Addendum 1: results (2026-12-21)
+
+Release profile, `CARGO_BUILD_JOBS=2`, a target folder of this job. The registered run of
+`crates/rcfd-api/tests/region_motion_f1070.rs` was made at commit fb91ee3cb: 12 tests passed, P1 stopped before its first
+step (Amendment 1) and K2 failed because the inventory had not been regenerated yet, which needs the finished binaries. P1
+and K2 were then run at the corrected commits and P1h once. The library code did not change after the first run.
+
+| Check | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| P1 falling block, 10 steps, 12320 cells | bits equal | 0 of 1774520 values differ | yes |
+| P1h the same, 400 steps (heavy, 110 s) | bits equal | 0 of 70980800 differ, travel 4.193e-3 m | yes |
+| P2 spring piston, 650 steps | bits equal | 0 of 788450 differ | yes |
+| P3 strong piston, 1150 steps | bits and records equal | 0 of 1394950 differ, records equal | yes |
+| P3k every coupling key, 40 steps | bits equal | 0 of 48520 differ, records equal | yes |
+| P0c stiffness one ulp larger, 100 steps | bits differ | 63053 of 121300 differ | yes |
+| E1 rigid mesh, solved rotation, 30 steps | `<= 1e-8` | 5.81e-13, at 0.0826 rad | yes |
+| E2 prescribed angle, rigid and smoothed, 30 steps | bits equal | 0 and 0 differ | yes |
+| F1 `force_patches`, 20 steps | bits equal; differs from P2 | 0 of 24260 differ; 824 differ | yes |
+| H1 plate at `T/100` | `<= 0.02` | 4.033e-4 | yes |
+| H2 halving `dt` | `<= 5e-3` | 5.797e-6 | yes |
+| H3 turning-point ratio; crossings; convergence | `<= 1.001`; `>= 6`; all | 0.9228 and 0.9599; 6 and 6; every step, 5.00 flow solves a step | yes |
+| H4 fluid moment | recorded | up to 9.640e-7 and 9.678e-7 N m; coefficient over `I_a` 0.9658 at `T/100`, 0.9894 at `T/200` | recorded |
+| Hc plate without fluid | misses by `>= 0.08` | 0.553 | yes |
+| R1 with `six_dof`, two forms | refused at the key and line | both at `dynamic_mesh.region_motion`, line 42 or 43 of the text, naming `six_dof` | yes |
+| R2 the other refusals | refused at the named path | 22 of 22 | yes |
+| Rc the clean texts | no diagnostic | 0 and 0 | yes |
+| K1 keys absent, table optional | as stated | as stated | yes |
+| K2 inventory rows | none removed or changed; only the new keys | 0 removed, 0 changed, 10 added | yes |
+| H `case_hashes_w48u`; `w48v_case_hashes` | pass | 1 passed; the second is an ignored printing tool: run by hand, its 43 lines equal those of the binary F-1069 left in its target folder | yes |
+| B `motion_mesh_bits_f1065` | equal | 9 passed | yes |
+| BH `baseline_hashes` | pass | 3 passed, 1 ignored | yes |
+| X the existing files | pass | 0 failed at the final state, see below | yes |
+
+X. rcfd-api `--lib` 161, rcfd-fv `--lib` 117, `motions_connectors_f1069` 25, `strong_coupling_case_f350` 9, `strong_fsi_f251`
+16, `solved_rotation_f1066` 13, eight feature registry files and the rest of the list: 0 failed. Three things failed first
+for want of a build product, and passed once it was there: K2b of `sliding_named_interface_f1031` (compares the live schema
+with the committed inventory; 8 passed after the regeneration), `structural_run_f990` of rcfd-mcp (wants
+`rcfd-solid-run.exe`; after `cargo build -p rcfd-workspace --bins` 1 passed), and five Studio unit tests (want `dist/`; after `npm run build` 575 passed, 29 skipped). Heavy
+ignored records of the existing files were not run.
+
+Mutations (each on the worktree, the file restored after it), and the tests that failed:
+
+- MU1 (`f/m`, committed as `region_motion_f1070.mutation.patch`): P1, P2, P3. MU2 (start at 0): P1, P2, P3, P3k, F1.
+- MU3 (strong run loose): P3, P3k, H. MU4 (the `six_dof` refusal dropped): R1. MU5 (`added_mass` not read): P3, P3k.
+- MU6 (`force_patches` not read): F1. MU7 (no fluid load on a rotation): E1, H.
+
+Seven of seven are caught, each by the checks the registration expected and some by more.
+
+Other checks: `rustfmt --check` on the 785 tracked `.rs` files of rcfd-api and rcfd-fv, clean; `cargo clippy --release
+-p rcfd-fv -p rcfd-api --all-targets -- -D warnings`, clean; `git apply --check` on the 353 tracked mutation patches and the
+new one, all apply; `docs_site` 2 passed; every test binary of rcfd-mcp, 0 failed. `python scripts/process_report.py --check`:
+one failure, "generated file is not current: docs/adr/index.md", the lead's file (rule 9).
+
+Deviations. Amendment 1 (the block's boundaries). P0c was run over 100 steps, a length the table left open.
+Commits outside the code: the additive edit of `apps/studio-web/capabilities/inventory.json` with the generated
+`docs/studio-coverage.md` is alone in its commit (counts `case_key` 1024 to 1034, `total` 1460 to 1470), under the maintainer's
+standing answer of 2026-12-17. No other golden changes.
+
+Not run: the packaged and end-to-end part of `npm test` in `apps/studio-web` (no Studio source changed) and the whole suite,
+which the hosted gate runs.
+
+What a reader should know of H. The plate check is against potential flow with slip walls at small angle, and its fluid is
+nearly inviscid (`nu` = 1e-6); the 2 percent limit is F-350's and the result is far inside it. The turning points fall by
+8 percent a cycle at `T/100` and 4 percent at `T/200`: the loss halves with `dt`, as a first-order time error does. The coefficient of H4 is lower than 1 by an amount that also falls with `dt`, 3.4 then 1.1 percent.
+
+Size (actual): done; 0; 1; 1; 700000
+
+Decision by the registered rule: **done**, on the condition of the hosted gate. Every row with a limit is met and every
+negative control behaves as registered.
+
+### Open questions for the maintainer
+
+1. The names of a translation's data. A translation's mass is now written in `inertia`, it starts at rest at `origin`, and
+   the strong coupling has its own table `[dynamic_mesh.region_coupling]`. ADR 0941 drew `mass`, `initial.position`,
+   `initial.velocity` and one `[motions.<name>.coupling]`. (a) Keep the present keys. (b) Allow one edit of the list `ROWS`
+   in `crates/rcfd-api/tests/motions_connectors_f1069.rs`, which today forbids any new row under `case:motions.*`, and add
+   the drawn names. Recommendation: (b), before users write cases with the present names; an initial speed cannot be
+   given at all without it. Nothing in the acceptance waits for it.
+
+### For the lead: roadmap entries
+
+> status: done
+
+> ADR 1258, 2026-12-21, done: dynamic_mesh.region_motion = <name> moves the patches of a rigid or smoothed dynamic mesh by a motion of [motions] (prescribed rotation, solved rotation, solved translation) with the connectors, loose or with the strong coupling of F-350 through [dynamic_mesh.region_coupling], one shared loop with six_dof; the falling block (400 steps) and spring piston of F-244 and the strong piston of F-251 written with motions and connectors equal their six_dof runs bit for bit; a hinged plate on a torsional spring on the inverse-volume mesh, at a quarter of its added inertia, oscillates within 4.1e-4 of the closed-form frequency (limit 0.02) and within 5.8e-6 on halving dt (limit 5e-3); region_motion with six_dof is refused with the key and the line; the Studio inventory gains ten case_key rows and loses or changes none, and cases without the keys keep their bits and hashes.
+
+No follow-up is proposed; question 1 decides whether there is one. The same entries are in
+`docs/roadmap/proposals/1258-F-1070.json`.
