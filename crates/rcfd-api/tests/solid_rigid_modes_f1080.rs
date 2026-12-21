@@ -204,7 +204,8 @@ fn c8_message_equals_the_solver() {
 
 #[test]
 fn c9_the_key() {
-    let d = all(&seed("sd09"));
+    // refused on purpose, so not named .toml: the sweeps of feature_registry_f1112 and _f1113 expect every solid case file to load
+    let d = all(&seeds().join("sd09.toml.refused"));
     let at_key = d
         .iter()
         .any(|v| v["code"] == "VS100" && v["path"] == "analysis.free_free");
@@ -238,7 +239,7 @@ fn c10_nothing_is_written() {
     let before = files(&dir);
     let cases: Vec<&PathBuf> = before
         .keys()
-        .filter(|p| p.extension().is_some_and(|e| e == "toml"))
+        .filter(|p| p.extension().is_some_and(|e| e == "toml" || e == "refused"))
         .collect();
     for p in &cases {
         all(p);
