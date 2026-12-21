@@ -392,6 +392,16 @@ fn t1_w1_two_motions_on_a_shaft() {
     assert_eq!(summary["rotor"]["rows"], 101);
 }
 
+/// T1b (ADR 1260 amendment 1): T1 where the first row has a load.
+#[test]
+fn t1b_the_first_row_is_evaluated_under_the_first_load() {
+    let s = tree(&case(true, MOTION, 1.0, &rotor(20.0, FREE)), 5);
+    let h = of(&s, "rotor");
+    println!("T1b: first fluid torque {:.6}", h.fluid_torque[0]);
+    assert!(h.fluid_torque[0] != 0.0, "T1b");
+    motion_equation(h, 20.0);
+}
+
 #[test]
 fn t1_o2_w1_a_governed_run_is_an_overspeed_event() {
     let s = tree(&case(true, MOTION, 0.0, &governed()), 200);

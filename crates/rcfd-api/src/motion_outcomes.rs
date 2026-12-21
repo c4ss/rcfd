@@ -275,7 +275,7 @@ fn runaway(h: &MotionHistory, e: usize, net: &[f64], predicted: Option<f64>) -> 
     });
     let rises = we >= top && we - w[e] > DELTA * we && !falls;
     let driven = s * last > 0.0 && s * mean(&h.time[e..], &net[e..]) > 0.0;
-    let in_range = |x: f64| s * x <= REACH * we && h.table_range.map_or(true, |(lo, hi)| (lo..=hi).contains(&x));
+    let in_range = |x: f64| s * x <= REACH * we && h.table_range.is_none_or(|(lo, hi)| (lo..=hi).contains(&x));
     (rises && driven && !predicted.is_some_and(in_range)).then_some(Runaway {
         speed: end,
         net_torque: last,
