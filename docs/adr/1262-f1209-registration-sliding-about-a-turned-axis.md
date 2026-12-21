@@ -178,3 +178,12 @@ frame at an oblique symmetry plane is not remedied (question 1). `[motions]` in 
    frame dependence of `Symmetry` as an item of its own in the solver (recommended: it is there without any sliding, and a
    remedy changes a shared solver file); (b) hold F-1209 partial until that item is done. Taken: (a), on the maintainer's
    standing instruction of 2026-11-11 (take the recommendation).
+
+## Record 1 (2026-12-21): the base text of B1
+
+Measured as registered, before any code of F-1209: `b1_the_generators_keep_their_rule_output` of the new test file with an
+empty record, run once in the worktree at 27aa1f896 (the library is the base's), log `base_record.log` of the scratch folder.
+
+- GA: `[{"check":"rotor","code":"RP103","line":15,"message":"mesh.sliding: the angular velocity is read as rad/s and gives a tip speed above 102 m/s (tip Mach number 0.3 in air); read as rpm it gives a tip speed of 5 to 102 m/s (radius 1.5000 m: 150.0000 m/s read as rad/s, 15.7080 m/s read as rpm)","path":"mesh.sliding.angular_velocity","region":null,"severity":"warning","suggestion":"write the rate with its unit, e.g. \"3000 rpm\", or check the value in rad/s"},{"check":"rotor","code":"RP105","line":46,"message":"mesh.sliding: the rotor turns more than 5 degrees per time step (Ellis et al. 2023, arXiv:2305.03840, section II-C.1) (31.2500 degrees per step)","path":"solver.dt","region":null,"severity":"warning","suggestion":"lower solver.dt so that the rotor turns at most 5 degrees per step"}]`
+- GS: `[{"check":"rotor","code":"RP103","line":16,"message":"mesh.sliding: the angular velocity is read as rad/s and gives a tip speed above 102 m/s (tip Mach number 0.3 in air); read as rpm it gives a tip speed of 5 to 102 m/s (radius 1.5000 m: 150.0000 m/s read as rad/s, 15.7080 m/s read as rpm)","path":"mesh.sliding.angular_velocity","region":null,"severity":"warning","suggestion":"write the rate with its unit, e.g. \"3000 rpm\", or check the value in rad/s"},{"check":"rotor","code":"RP105","line":46,"message":"mesh.sliding: the rotor turns more than 5 degrees per time step (Ellis et al. 2023, arXiv:2305.03840, section II-C.1) (28.6479 degrees per step)","path":"solver.dt","region":null,"severity":"warning","suggestion":"lower solver.dt so that the rotor turns at most 5 degrees per step"}]`
+- GP: `[]`
