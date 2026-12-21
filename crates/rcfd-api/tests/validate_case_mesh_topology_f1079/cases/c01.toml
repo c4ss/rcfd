@@ -1,0 +1,28 @@
+# F-1079 (ADR 1077): clean case c01 of validate_case_mesh_topology_f1079.rs, copied from ADR 1018's seed folder.
+
+[mesh]
+source = "file"
+file = "../meshes/rotor_stator_360"
+
+[physics]
+nu = 0.01
+
+[boundaries.hub]
+velocity = "fixed"
+
+[boundaries.rotor_interface]
+velocity = "fixed"
+
+[boundaries.stator_interface]
+velocity = "fixed"
+
+[boundaries.casing]
+velocity = "fixed"
+
+[boundaries.inlet]
+velocity = "fixed"
+velocity_value = [0.0, 0.0, 1.0]
+
+[boundaries.outlet]
+velocity = "zero_gradient"
+pressure = "fixed"
