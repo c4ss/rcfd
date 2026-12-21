@@ -1,0 +1,24 @@
+# F-1079 (ADR 1077): seed s_mg005 of validate_case_mesh_topology_f1079.rs. Two linear tetrahedra of the element set blade that share one edge only: the skin of blade has one edge used by four triangles.
+
+[mesh]
+source = "file"
+file = "../meshes/edge_tets.msh"
+
+[materials.steel]
+youngs_modulus = "200 GPa"
+poisson_ratio = 0.3
+density = 7850.0
+element_set = "blade"
+
+[constraints.root]
+set = "root"
+components = ["x", "y", "z"]
+
+[loads.p]
+kind = "traction"
+set = "top"
+traction = [0.0, 0.0, 1000.0]
+
+[output]
+vtu = "blade.vtu"
+report = "blade.json"

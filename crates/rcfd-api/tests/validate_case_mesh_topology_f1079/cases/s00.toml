@@ -1,0 +1,24 @@
+# F-1079 (ADR 1077): clean case s00 of validate_case_mesh_topology_f1079.rs, copied from ADR 1018's seed folder.
+
+[mesh]
+source = "file"
+file = "../meshes/solid_blade.msh"
+
+[materials.steel]
+youngs_modulus = "200 GPa"
+poisson_ratio = 0.3
+density = 7850.0
+element_set = "blade"
+
+[constraints.root]
+set = "root"
+components = ["x", "y", "z"]
+
+[loads.p]
+kind = "traction"
+set = "wetted"
+traction = [0.0, 0.0, 1000.0]
+
+[output]
+vtu = "blade.vtu"
+report = "blade.json"

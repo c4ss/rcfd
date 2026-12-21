@@ -1,0 +1,24 @@
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       faceList;
+    location    "constant/polyMesh";
+    object      faces;
+}
+
+12
+(
+4(0 3 2 1)
+4(4 5 6 7)
+4(0 1 5 4)
+4(2 3 7 6)
+4(0 4 7 3)
+4(1 2 6 5)
+4(8 11 10 9)
+4(12 13 14 15)
+4(8 9 13 12)
+4(10 11 15 14)
+4(8 12 15 11)
+4(9 10 14 13)
+)

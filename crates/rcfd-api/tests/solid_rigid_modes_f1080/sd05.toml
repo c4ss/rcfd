@@ -1,0 +1,22 @@
+# F-1080 (ADRs 1084 and 1252): seed sd05 of solid_rigid_modes_f1080.rs. The free bar, modal, not declared free-free: SD101 and SD102.
+
+[mesh]
+source = "generator"
+generator = "box"
+element = "hex8"
+lengths = [1.0, 0.1, 0.1]
+divisions = [10, 1, 1]
+
+[materials.steel]
+element_set = "all"
+youngs_modulus = 2.0e11
+poisson_ratio = 0.3
+density = 7850.0
+
+[analysis]
+type = "modal"
+modes = 8
+
+[output]
+vtu = ""
+report = ""

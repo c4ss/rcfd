@@ -1,0 +1,9 @@
+{
+ "form": 1,
+ "adr": "1255",
+ "item": "F-1157",
+ "base": "9a7278cef76c457907e84dd1fe9288334e0b5f79",
+ "status": "done",
+ "note": "ADR 1255, 2026-12-21, done: the type-13 refusal text of ADR 1073 landed on today's main unchanged: one line with no run of spaces naming read_bytes_with_prisms and read_file_with_prisms, asserted exactly for 1 and 2 elements; reads without the opt-in keep rcfd-fem's prism refusal byte for byte; ADR 1073's checks, the mesh.prisms test (F-1160) and baseline_hashes pass on the merged head, M1 to M3 caught.",
+ "follow_ups": []
+}

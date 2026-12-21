@@ -1,0 +1,11 @@
+# F-1079 (ADR 1251): case c2 of validate_case_mesh_topology_landing_f1079.rs, cad_export with its two blocks joined by a declared interface pair.
+
+[mesh]
+source = "file"
+file = "../meshes/cad_export.msh"
+
+[mesh.interfaces.stage]
+rotor_zone = "entity_3_1"
+rotor_patch = "entity_2_2"
+stator_patch = "entity_2_3"
+axis = [0.0, 0.0, 1.0]

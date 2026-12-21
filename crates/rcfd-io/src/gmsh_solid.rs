@@ -294,7 +294,8 @@ fn quadratic(
     if prisms {
         if let Some(n) = counts.get(&13) {
             return bad(format!(
-                "{n} volume elements of type 13 (18-node prism) are refused; prisms are read as 6-node (type 6, Wedge6)                  or 15-node (type 18, Wedge15) elements (ADR 1000)"
+                "{n} volume elements of type 13 (18-node prism) are refused; prisms are read on the opt-in entries \
+                 (read_bytes_with_prisms, read_file_with_prisms) as 6-node (type 6, Wedge6) or 15-node (type 18, Wedge15) elements (ADR 1000)"
             ));
         }
     }

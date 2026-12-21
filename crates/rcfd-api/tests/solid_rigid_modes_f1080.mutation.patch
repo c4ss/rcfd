@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-api --release --target-dir target/mutation --test solid_rigid_modes_f1080 c6_modal_declared_or_not
+diff --git a/crates/rcfd-api/src/validate_case_sd.rs b/crates/rcfd-api/src/validate_case_sd.rs
+index 3b1e94b9f..2da914c4d 100644
+--- a/crates/rcfd-api/src/validate_case_sd.rs
++++ b/crates/rcfd-api/src/validate_case_sd.rs
+@@ -104,7 +104,7 @@ fn free_motions(model: &SolidModel, modal: bool, text: &str) -> Vec<Value> {
+                     if out.last().is_some_and(|v| v["part_node"] == json!(part_node)) {
+                         return out;
+                     }
+-                    let (code, severity, path, suggestion) = if modal {
++                    let (code, severity, path, suggestion) = if modal && part_of.is_empty() {
+                         (
+                             "SD101",
+                             "warning",
