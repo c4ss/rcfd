@@ -375,3 +375,72 @@ Written after the first run of E1 and E2 at the code commit, before any run name
   F-1080 (ADR 1252) that main already holds. New check **E1b**: the same two test files with `feature_registry.json`,
   `features.rs` and `feature_catalogue.rs` taken back to BASE. If they fail in the same way there, the failures are not of
   this work; E1 stays missed as registered, and is reported so.
+
+## Addendum 1 (2026-12-21): results
+
+Commits: the registration alone first, then the code with its test, amendment 1, and this addendum with the
+committed mutation and the proposal. The registered run of every row was made at the code commit, except where stated.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| Z1 | 14 + 1 features, 125 + 10 conditions, 0 problems | 15, 135, 0 | met |
+| Z2 | 270 of 270 | 270 of 270 | met |
+| Z2b | 7154 of 7154 | 7154 of 7154, the registry fires in 143 | met |
+| Z3a | at least 1 file each | 25 flow case files; `periodic_x` 22, `adaptation` 24, the other 13 features 25 | met |
+| Z3b | 0 | 0 violations in 25 files, features on 4 times | met |
+| Z4 | 0 failures, at least 1 per feature | 371 round trips byte-equal, 0 failures, 4 already on; at least 22 per feature | met |
+| Z5 | 15 of 15 | 15 of 15 | met |
+| V1 | 0; exactly 1 | 0; 1 | met |
+| N1 | 6 of 6 | 6 of 6 | met |
+| A3b | problems 0 | 73 features, 35 with attachments, 465 conditions, 538 references, problems 0; the file 6 passed, 1 ignored record | met |
+| E1 | pass | 12 of 14 rcfd-api files pass; `z3c_` of `feature_registry_f1112` and of `feature_registry_f1113` fail (71 of 72 solid files accepted) | **missed** |
+| E1b | the same at BASE | the same two tests fail with the same numbers with the three files at BASE | not of this work |
+| E2 | pass | first run: 7 files pass, `validate_case_f1032` and `validate_case_corrected_f1032` stopped for a missing binary; with the set-up of amendment 1: 6 and 11 passed | met by the corrected run |
+| L6 | under 36,000 bytes | 35,852 bytes; pages 35,488, 33,465, 35,852 and 23,732; largest entry 26,310 | met |
+| S1 | 58 of 58 | 58 of 58 equal (62 of all 70; the 8 that differ are of group F-1111) | met |
+| B1 | pass, unedited; equal lines | `baseline_hashes` 3 passed, 1 ignored record; `case_hashes_w48u` 1 passed; `w48v_case_hashes` prints the same 41 lines at BASE and HEAD | met |
+| G1 | the 7 files | the 7 files, no other | met |
+| P1 | exit 0 each | fmt 376 target files, no difference; clippy no warning; `--lib` 161 passed; with this addendum in the tree: `docs_site` 2 passed, the proposal check exit 0, 0 of 359 patches do not apply, the process report names `docs/adr/index.md` only | met |
+| GATE | no failed test | not read when this was written (WAITING ON GATE) | pending |
+
+L6 came nearer to the limit than estimated (35,852 against 35,510) because the texts of D4 were not in the estimate. The
+paging ends a page before 36,000 bytes, so the limit cannot be passed by more entries, only by one entry that large.
+
+**The miss of E1.** Cause: `sd09.toml` of F-1080 (ADR 1252) is a file that is refused on purpose, and it lies in the
+folder tree that `z3c_` of the two older tests reads, whose limit is "all accepted". Main has the failure at BASE. This
+work edits neither the tests nor the file. It is question 4.
+
+**H1.** With `mx_alg` entered: K2 18 of 36 agree, fires in 20; K3 16 violations in 24 cases, as computed by hand. Both
+fail. The entry was taken out again.
+
+| Id | Caught by | What it printed |
+|---|---|---|
+| M1 | Z2 (and Z2b) | 269 of 270; `ly_layers` holds: registry true, check false |
+| M2 | V1 | 1 VC200 under `mesh.sliding` on the correct case: the wrong report of D3, seen |
+| M3 | Z1 (and Z2, Z2b) | 10 problems; 250 of 270 |
+| M4 | Z5 | 14 of 15 |
+| M5 | Z2 (and Z2b) | 269 of 270; `am_section` holds: registry true, check false |
+
+Deviations: amendment 1. The mutations ran in the worktree, applied and taken back, as registered. Not run: the whole
+crates' integration suites (rule 7).
+
+Size (agent), actual: partial; 0; 1; 4; about 700000
+
+**Decision by the registered rule: partial.** `mx_alg` is held (question 1), and E1 missed by a failure that main has at
+BASE. Everything else is met; GATE is pending, and the same two `z3c_` tests are expected to fail in it.
+
+## Open questions for the maintainer (addendum 1)
+
+Questions 1 to 3 stand as above, question 3 taken as recommended. One is new:
+
+4. `z3c_` of `feature_registry_f1112.rs` and `feature_registry_f1113.rs` fail on main since F-1080 brought `sd09.toml`.
+   (a) Give that file an ending the two walks do not read, in the folder and test of F-1080; (b) let the two tests leave
+   out files that are refused on purpose. Either edits existing test material, so it is not taken. Recommendation (a).
+
+## For the lead: roadmap entries
+
+Status proposed: partial.
+
+> Note: ADR 1266, 2026-12-21, partial: the feature registry holds mesh motion, interfaces and coupling (14 features of group F-1111, with remeshing, periodic_pairs and interface_pairs new, and overset) with 135 conditions taken from today's checks; on 270 of 270 seeds and 7154 of 7154 cross comparisons the registry fires exactly where the check refuses; each feature has its mesh property (layer stack, lattice, interface blocks, patches); ADR 0947's A3b met on 73 features (0 problems); defaults keep their bits; the wrong unknown-region report on a correct sliding case is gone.
+
+> Gap: the mixing plane's algorithm requirement (mx_alg) is held: it breaks K2 and K3 of feature_registry_f1230.rs, whose edit needs the maintainer's approval (ADR 1266 question 1); the coupled case is not entered, since F-404's [solid] table is not in the schema (question 2).
