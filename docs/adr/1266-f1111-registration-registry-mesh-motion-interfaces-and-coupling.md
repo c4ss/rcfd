@@ -360,3 +360,18 @@ question 1 with an approval before the end. A miss is recorded with its number a
    for F-1123's `analysis.mode`, which changes R2 of `list_features_f1114.rs`. Recommendation (a).
 3. `remeshing`, `periodic_pairs` and `interface_pairs` as features of their own. Taken as recommended, on the maintainer's
    standing instruction of 2026-11-11 (take the recommendation): the goal names the pairs.
+
+## Amendment 1 (2026-12-21): the binaries beside rcfd-mcp, and two failures looked at on the base
+
+Written after the first run of E1 and E2 at the code commit, before any run named here. No limit changes.
+
+- **E2, a defective set-up.** `validate_case_f1032` (5 of 6 tests) and `validate_case_corrected_f1032` (9 of 11) stopped
+  in `common::binaries` with "rcfd-runner.exe missing": they need `rcfd` and `rcfd-runner` beside `rcfd-mcp`, and the
+  registration did not name that build. Corrected set-up: `cargo build --release -p rcfd-cli -p rcfd-runner -p rcfd-mcp`,
+  then these two files whole, once. The first run stays recorded as it was.
+- **E1, two failures.** `z3c_solid_files_accepted_and_no_violation` of `feature_registry_f1112` and of
+  `feature_registry_f1113` fail: 71 of 72 solid case files accepted (limit all). The refused file is
+  `crates/rcfd-api/tests/solid_rigid_modes_f1080/sd09.toml`, "analysis.free_free: applies to type = modal", a file of
+  F-1080 (ADR 1252) that main already holds. New check **E1b**: the same two test files with `feature_registry.json`,
+  `features.rs` and `feature_catalogue.rs` taken back to BASE. If they fail in the same way there, the failures are not of
+  this work; E1 stays missed as registered, and is reported so.
