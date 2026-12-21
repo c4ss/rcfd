@@ -587,12 +587,12 @@ const R0_FILES: [(&str, &str, [u64; 2]); 34] = [
     (
         "solid_cases_si",
         "nonlinear_block8",
-        [0x00bbbf9a70c80ac8, 0x4cf53b8168cd7762],
+        [0xc6c8a1f2f2b729ee, 0xb1e3d98ee4ff3158],
     ),
     (
         "solid_cases_si",
         "nonlinear_tolerances",
-        [0xf3a5348d93d825cf, 0x7b06703f5af456ad],
+        [0xf8a78d224b154056, 0x2106330d44950fc1],
     ),
     (
         "solid_cases_si",

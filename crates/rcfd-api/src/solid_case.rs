@@ -3239,7 +3239,7 @@ pub fn run_nonlinear(setup: SolidSetup) -> Result<NonlinearRun, Vec<Diagnostic>>
     }
     let result =
         nonlinear::solve(&setup.model, &[], &[], &nl.options).map_err(|e| vec![nonlinear_diag(&setup.text, &e)])?;
-    let report = nonlinear_report(&setup, &nl, &result);
+    let report = nonlinear_report(&setup, &nl, &result).map_err(|e| vec![nonlinear_diag(&setup.text, &e)])?;
     Ok(NonlinearRun {
         setup,
         result,
@@ -3248,8 +3248,200 @@ pub fn run_nonlinear(setup: SolidSetup) -> Result<NonlinearRun, Vec<Diagnostic>>
     })
 }
 
-/// The JSON report of a nonlinear static run (ADR 0867 D2).
-fn nonlinear_report(setup: &SolidSetup, nl: &NonlinearSetup, run: &NonlinearResult) -> Value {
+/// The Cauchy stress of a nonlinear static result (F-1011, ADR 1011 D1): Voigt order xx, yy, zz, xy, yz, zx with tensor
+/// shear, NaN where there is none.
+struct CauchyStress {
+    /// Per node, the mean of the extrapolated values of its elements weighted by their reference volumes; NaN at a node of
+    /// no solid element, of wedges alone (ADR 1000 D5: no extrapolation) or between different materials.
+    nodes: Vec<[f64; 6]>,
+    /// Per element, the mean over its points weighted by the reference volume; NaN for a shell or a beam.
+    elements: Vec<[f64; 6]>,
+}
+
+fn identity_plus(h: &[[f64; 3]; 3]) -> [[f64; 3]; 3] {
+    std::array::from_fn(|i| std::array::from_fn(|j| h[i][j] + if i == j { 1.0 } else { 0.0 }))
+}
+
+fn det3(f: &[[f64; 3]; 3]) -> f64 {
+    f[0][0] * (f[1][1] * f[2][2] - f[1][2] * f[2][1]) - f[0][1] * (f[1][0] * f[2][2] - f[1][2] * f[2][0])
+        + f[0][2] * (f[1][0] * f[2][1] - f[1][1] * f[2][0])
+}
+
+/// The push-forward `sigma = F S F^T / det F` of a second Piola-Kirchhoff stress (ADR 1011 arithmetic 1).
+fn push_forward(f: &[[f64; 3]; 3], s: &[f64; 6]) -> [f64; 6] {
+    let t = [[s[0], s[3], s[5]], [s[3], s[1], s[4]], [s[5], s[4], s[2]]];
+    let j = det3(f);
+    [(0, 0), (1, 1), (2, 2), (0, 1), (1, 2), (2, 0)].map(|(i, k)| {
+        let mut v = 0.0;
+        for (a, row) in t.iter().enumerate() {
+            for (b, x) in row.iter().enumerate() {
+                v += f[i][a] * x * f[k][b];
+            }
+        }
+        v / j
+    })
+}
+
+/// The reference volume `w det J` and the Cauchy stress at each point of the stiffness rule of the solid element `e`, from
+/// the second Piola-Kirchhoff stress of the driver and the deformation gradient it belongs to (ADR 1011 finding 2): `F` for
+/// Full, `F_bar` for BBar, `F` with the mode part for Incompatible.
+fn point_cauchy_stress(
+    model: &SolidModel,
+    e: usize,
+    material: &Material,
+    result: &NonlinearResult,
+) -> Result<(Vec<f64>, Vec<[f64; 6]>), FemError> {
+    use rcfd_fem::element::element_for;
+    use rcfd_fem::material::PointContext;
+    use rcfd_fem::nl_incompatible::{modes_and_strains_with, point_gradients};
+    let mesh = model.mesh();
+    let kind = mesh.element_kind(e);
+    let element = element_for(kind);
+    let nodes = mesh.element_nodes(e);
+    let coords: Vec<Vec3> = nodes.iter().map(|&n| mesh.nodes()[n]).collect();
+    let u: Vec<f64> = nodes
+        .iter()
+        .flat_map(|&n| result.result.displacement(n)[..3].iter().copied())
+        .collect();
+    let state = &result.states[e];
+    let points = element.integration_points(&coords, element.stiffness_rule())?;
+    let weights: Vec<f64> = points.iter().map(|p| p.weight).collect();
+    let compatible = || -> Vec<[[f64; 3]; 3]> {
+        points
+            .iter()
+            .map(|p| {
+                let mut h = [[0.0; 3]; 3];
+                for (g, ua) in p.geometry.grad.iter().zip(u.chunks(3)) {
+                    for (row, x) in h.iter_mut().zip(ua) {
+                        for (v, gj) in row.iter_mut().zip(g) {
+                            *v += x * gj;
+                        }
+                    }
+                }
+                identity_plus(&h)
+            })
+            .collect()
+    };
+    let formulation = if kind == ElementKind::Hex8 {
+        mesh.blocks()[mesh.block_of(e)].formulation()
+    } else {
+        SolidFormulation::Full
+    };
+    let (gradients, stresses) = match formulation {
+        SolidFormulation::Full => (
+            compatible(),
+            nonlinear::element_second_piola_kirchhoff(element, &coords, material, &u, state)?,
+        ),
+        SolidFormulation::BBar => {
+            // ADR 0506 D1: F_bar = (J_bar / J)^(1/3) F with J_bar the volume mean of J.
+            let mut f = compatible();
+            let volume: f64 = weights.iter().sum();
+            let mean = f.iter().zip(&weights).map(|(f, w)| w * det3(f)).sum::<f64>() / volume;
+            for f in &mut f {
+                let a = (mean / det3(f)).cbrt();
+                *f = f.map(|row| row.map(|x| a * x));
+            }
+            (
+                f,
+                nonlinear::hex8_second_piola_kirchhoff(formulation, &coords, material, &u, state)?,
+            )
+        }
+        SolidFormulation::Incompatible => {
+            let context = PointContext::default();
+            let rule = model.incompatible_stabilisation_rule();
+            let (modes, strains) = modes_and_strains_with(&coords, material, &u, state, &context, rule)?;
+            let f = point_gradients(&coords, &u, &modes)?
+                .iter()
+                .map(|(hc, fm)| identity_plus(&std::array::from_fn(|i| std::array::from_fn(|j| hc[i][j] + fm[i][j]))))
+                .collect();
+            let n = material.state_size();
+            let s = strains
+                .iter()
+                .enumerate()
+                .map(|(q, strain)| {
+                    Ok(material
+                        .stress(strain, &context, &state.values()[q * n..(q + 1) * n])?
+                        .0)
+                })
+                .collect::<Result<Vec<_>, FemError>>()?;
+            (f, s)
+        }
+        other => {
+            return Err(FemError::InvalidValue {
+                key: "formulation",
+                reason: format!("no Cauchy stress of the {} formulation", other.name()),
+            })
+        }
+    };
+    let cauchy = gradients
+        .iter()
+        .zip(&stresses)
+        .map(|(f, s)| push_forward(f, s))
+        .collect();
+    Ok((weights, cauchy))
+}
+
+/// The Cauchy stress at the elements and the nodes of a nonlinear static result (ADR 1011 D1), in element order.
+fn cauchy_stress(model: &SolidModel, result: &NonlinearResult) -> Result<CauchyStress, FemError> {
+    use rcfd_fem::recover::extrapolation_matrix;
+    let mesh = model.mesh();
+    let materials = model.material_indices()?;
+    let n = mesh.nodes().len();
+    let mut elements = vec![[f64::NAN; 6]; mesh.n_elements()];
+    let mut sum = vec![[0.0; 6]; n];
+    let mut weight = vec![0.0; n];
+    let mut first: Vec<Option<usize>> = vec![None; n];
+    let mut interface = vec![false; n];
+    let add = |to: &mut [f64; 6], w: f64, v: &[f64; 6]| {
+        for (t, x) in to.iter_mut().zip(v) {
+            *t += w * x;
+        }
+    };
+    for (e, value) in elements.iter_mut().enumerate() {
+        let kind = mesh.element_kind(e);
+        if !kind.is_solid() {
+            continue;
+        }
+        let m = materials[e];
+        let material = &model.materials()[m].1;
+        let (weights, points) =
+            point_cauchy_stress(model, e, material, result).map_err(|source| FemError::Element {
+                element: e,
+                source: Box::new(source),
+            })?;
+        let volume: f64 = weights.iter().sum();
+        let mut mean = [0.0; 6];
+        for (w, s) in weights.iter().zip(&points) {
+            add(&mut mean, *w, s);
+        }
+        *value = mean.map(|x| x / volume);
+        for &node in mesh.element_nodes(e) {
+            let f = *first[node].get_or_insert(m);
+            interface[node] |= model.materials()[f].1 != *material;
+        }
+        for (&node, row) in mesh.element_nodes(e).iter().zip(extrapolation_matrix(kind)) {
+            let mut at_node = [0.0; 6];
+            for (w, s) in row.iter().zip(&points) {
+                add(&mut at_node, *w, s);
+            }
+            weight[node] += volume;
+            add(&mut sum[node], volume, &at_node);
+        }
+    }
+    let nodes = (0..n)
+        .map(|i| {
+            if interface[i] || weight[i] <= 0.0 {
+                [f64::NAN; 6]
+            } else {
+                sum[i].map(|x| x / weight[i])
+            }
+        })
+        .collect();
+    Ok(CauchyStress { nodes, elements })
+}
+
+/// The JSON report of a nonlinear static run (ADR 0867 D2; `cauchy_stress` ADR 1011 D2).
+fn nonlinear_report(setup: &SolidSetup, nl: &NonlinearSetup, run: &NonlinearResult) -> Result<Value, FemError> {
     let model = &setup.model;
     let mesh = model.mesh();
     let result = &run.result;
@@ -3297,6 +3489,18 @@ fn nonlinear_report(setup: &SolidSetup, nl: &NonlinearSetup, run: &NonlinearResu
         reactions.insert("total".into(), json!(sum(&mut (0..n))));
     }
     r.insert("reactions".into(), Value::Object(reactions));
+    let stress = cauchy_stress(model, run)?;
+    let nodes_vm: Vec<f64> = stress.nodes.iter().map(von_mises).collect();
+    let elements_vm: Vec<f64> = stress.elements.iter().map(von_mises).collect();
+    let (vm, vm_node) = max_by_index(nodes_vm.iter().copied());
+    let (evm, evm_el) = max_by_index(elements_vm.iter().copied());
+    r.insert(
+        "cauchy_stress".into(),
+        json!({"von_mises_max": vm, "von_mises_max_node": vm_node,
+               "element_von_mises_max": evm, "element_von_mises_max_element": evm_el,
+               "nodes": stress.nodes, "nodes_von_mises": nodes_vm,
+               "elements": stress.elements, "elements_von_mises": elements_vm}),
+    );
     let o = &nl.options;
     r.insert(
         "solver".into(),
@@ -3314,19 +3518,61 @@ fn nonlinear_report(setup: &SolidSetup, nl: &NonlinearSetup, run: &NonlinearResu
         })
         .collect();
     r.insert("increments".into(), Value::Array(increments));
-    Value::Object(r)
+    Ok(Value::Object(r))
 }
 
-/// The `.vtu` text of a nonlinear static result: the mesh with the point array `displacement` (ADR 0867 D2).
+/// The `.vtu` text of a nonlinear static result: the mesh with the point array `displacement` (ADR 0867 D2), then the
+/// point and the cell arrays `cauchy_stress` (6) and `cauchy_von_mises` (1) (ADR 1011 D3).
 pub fn nonlinear_vtu_string(model: &SolidModel, result: &NonlinearResult) -> rcfd_core::Result<String> {
-    let n = model.mesh().nodes().len();
-    let values: Vec<f64> = (0..n)
+    use rcfd_io::vtk::{fe_vtu_string, FeArray, FeCellBlock};
+    let mesh = model.mesh();
+    let displacement: Vec<f64> = (0..mesh.nodes().len())
         .flat_map(|node| {
             let u = result.result.displacement(node);
             (0..3).map(move |c| u.get(c).copied().unwrap_or(0.0))
         })
         .collect();
-    point_arrays_vtu(model, &["displacement".to_string()], &[values])
+    let stress = cauchy_stress(model, result).map_err(|e| rcfd_core::Error::InvalidValue {
+        path: "cauchy_stress".into(),
+        reason: e.to_string(),
+    })?;
+    let mut cells: Vec<(u8, Vec<usize>)> = Vec::with_capacity(mesh.blocks().len());
+    for block in mesh.blocks() {
+        let (ty, perm) = vtk_from_fem(block.kind())?;
+        let connectivity = block.connectivity().chunks(block.kind().nodes_per_element());
+        cells.push((ty, connectivity.flat_map(|c| perm.iter().map(|&a| c[a])).collect()));
+    }
+    let blocks: Vec<FeCellBlock> = cells
+        .iter()
+        .map(|(ty, c)| FeCellBlock {
+            cell_type: *ty,
+            connectivity: c,
+        })
+        .collect();
+    fn array<'a>(name: &'a str, components: usize, values: &'a [f64]) -> FeArray<'a> {
+        FeArray {
+            name,
+            components,
+            values,
+        }
+    }
+    let nodes: Vec<f64> = stress.nodes.iter().flatten().copied().collect();
+    let elements: Vec<f64> = stress.elements.iter().flatten().copied().collect();
+    let nodes_vm: Vec<f64> = stress.nodes.iter().map(von_mises).collect();
+    let elements_vm: Vec<f64> = stress.elements.iter().map(von_mises).collect();
+    fe_vtu_string(
+        mesh.nodes(),
+        &blocks,
+        &[
+            array("displacement", 3, &displacement),
+            array("cauchy_stress", 6, &nodes),
+            array("cauchy_von_mises", 1, &nodes_vm),
+        ],
+        &[
+            array("cauchy_stress", 6, &elements),
+            array("cauchy_von_mises", 1, &elements_vm),
+        ],
+    )
 }
 
 /// Writes the `.vtu` and the report of a nonlinear static run into `dir`.

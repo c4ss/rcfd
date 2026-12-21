@@ -391,10 +391,19 @@ bit. It is run by `run_solid_case_any` (`run_solid_case_file` refuses it and nam
   `[solver]`, `[reduction]`, `[superelements.<name>]` or a table of ADR 0863 in the same case. A failure of the driver
   (an inverted element, a singular tangent after the halvings) is reported at `nonlinear` with the library's text.
 
-The report has `analysis` = `nonlinear_static`, `unknowns`, `displacement` and `reactions` as a static report (no stress: the
-stress at finite strain is not written yet), `solver` (`name` = `newton` and the keys of the table) and `increments`: one
-object per converged increment, `step`, `load_factor`, `halvings`, `iterations`, `residuals` and `energies`. The `.vtu` has
-the point array `displacement`.
+The report has `analysis` = `nonlinear_static`, `unknowns`, `displacement` and `reactions` as a static report, `cauchy_stress`,
+`solver` (`name` = `newton` and the keys of the table) and `increments`: one object per converged increment, `step`,
+`load_factor`, `halvings`, `iterations`, `residuals` and `energies`.
+
+`cauchy_stress` (F-1011, [ADR 1011](adr/1011-f1011-registration-cauchy-stress-in-the-nonlinear-static-output.md),
+[ADR 1256](adr/1256-f1011-registration-landing-the-cauchy-stress-of-the-nonlinear-static-output.md)) is the stress in the
+deformed body, `sigma = F S F^T / det F` from the second Piola-Kirchhoff stress `S` of the driver, in the order xx, yy, zz,
+xy, yz, zx: `nodes` and `elements` (six numbers each), `nodes_von_mises` and `elements_von_mises`, and the largest of the
+last two with their indices (`von_mises_max`, `von_mises_max_node`, `element_von_mises_max`,
+`element_von_mises_max_element`). An element's value is the mean over its points, a node's the mean of the values
+extrapolated from its elements, both weighted by reference volume. It is `null` (`NaN` in the `.vtu`) for a shell, and at a
+node that joins different materials or belongs to no Tet4, Hex8, Tet10 or Hex20. The `.vtu` has the point array
+`displacement`, then `cauchy_stress` and `cauchy_von_mises` as point and as cell arrays.
 
 ```text
 [nonlinear]
