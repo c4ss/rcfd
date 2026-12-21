@@ -151,3 +151,84 @@ to say how much of the measured difference of S1 is element rounding and how muc
   needs more digits holds its in-plane rotation by a support, as S2 does.
 - Reversed node orders, layups (ADR 0940), the ANDES membrane, Shell3, the temperature gradient through the thickness.
 - The solid case file (F-1011 has it).
+
+## Addendum 1 (2026-12-21): results
+
+Commits: 62888ee7d (this registration, alone), then the test file, then the committed mutation. The registered run
+(`run1.log`, `run2.log` in the scratch folder) was made once, in release. No limit, row or test changed; no amendment.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| S1 free strip, shifts 1, 2, 3, e mod 4 | `<= 4e-4` | `2.29e-7`, `2.52e-8`, `2.81e-7`, `1.56e-7` | yes |
+| S2 strip held in its plane, same shifts | `<= 8e-9` | `3.69e-12`, `3.14e-13`, `4.90e-12`, `2.36e-12` | yes |
+| E1 matrix of the 80 facets | `<= 2e-14` | `6.83e-16` | yes |
+| E2 thermal load of the 80 facets | `<= 2e-14` | `4.66e-16` | yes |
+| E3 warped facet, matrix; load | `<= 2e-13`; `<= 6e-14` | `1.25e-15`; `5.10e-16` | yes |
+| NC1 | `>= 4e-2` | `1.44` | yes |
+| NC2, and the node lists of the shifted meshes | `>= 1e-2`; as stated | `1.27`; as stated | yes |
+| DB1 | empty | empty | yes |
+| DB2 | 0 failed | 0 failed (`--lib` 17, `si_shell` 11, `si_shell_thermal` 4 passed; their ignored records not run) | yes |
+
+`rustfmt --check` on the tracked files of rcfd-fem and clippy (`--release --all-targets -- -D warnings`) are clean. All 354
+tracked `*.mutation.patch` files apply.
+
+### Mutations
+
+Each on a `git archive` copy, run once (`MU1.log` to `MU4.log`); every mutant compiled.
+
+| Id | Named | Outcome |
+|---|---|---|
+| MU1 (committed patch) | S1, S2, E2 | caught by all three (`0.68`, `0.61`, `0.375`), and by E3's load |
+| MU2 | E1 | caught (`7.0e-9`), also by S2 (`3.6e-7`) and E3; not by S1 (`4.1e-7`) |
+| MU3 | S2, E1 | caught by both (`3.4e-7`, `7.4e-7`), also by E2 and E3; not by S1 (`4.9e-7`) |
+| MU4 | E1 | **not caught by E1** (`5.2e-16`); caught by E3 (`0.16`) |
+
+MU4 was assigned to the wrong row. On a rectangle the Jacobian is diagonal, so the shear energy has no product of
+`gamma_xi` and `gamma_eta`; exchanging the two `gamma_eta` tying rows then only exchanges the values at the two Gauss
+points `+-xi`, and their sum, the matrix, is the same. On rectangles this mutant is the original element, and no check
+on the strip can see it. The warped facet of E3 has a full Jacobian and sees it.
+
+MU2 and MU3 also show what arithmetic 5 said of S1: its worst-case limit does not see an order-dependent term of
+`1e-6` in the element. S2 and the one-facet rows do.
+
+### Diagnosis (not a check; `diag.py`, `diag.log`)
+
+The Python transcription in double precision, not rcfd's own matrices, was compared with its 50-digit result. It
+reproduces rcfd's differences: `2.4e-7`, `4.6e-8`, `3.1e-7`, `1.8e-7` on the free strip, `3.4e-12`, `6.0e-13`,
+`4.9e-12`, `3.0e-12` on the held one. With the double matrices and loads kept and the system solved in 50 digits, the
+differences are nearly the same (`2.3e-7`, `3.4e-8`, `2.9e-7`, `1.6e-7`), while the double solve on given matrices adds
+`5e-10` to `1.5e-8`. So ADR 0937's `2.8e-7` is the rounding of the matrices and loads (`7e-16` in one facet, E1), amplified
+by the soft drilling mode at the clamped node, and refinement of the solve cannot remove it, as ADR 0937 saw. No term of the
+Shell4 stiffness or thermal load depends on the node order, so there is no correction to offer as an opt-in; a support
+against the in-plane rotation (S2) brings the difference down by a factor of about `6e4`. Not explained further: why the
+double-precision values are up to seven times the largest of the decimal ones scaled to `u` (arithmetic 5).
+
+### Deviations and what was not run
+
+None of the registered steps deviated. The results of `docs_site`, the proposal check, `process_report.py --check` and the
+hosted gate's run id are in the report to the lead.
+
+### Actual size
+
+Size (actual): partial; 0; 0; 0; 330000
+
+### Decision
+
+**partial** by the registered rule, for one reason: MU4 was not caught by the row named for it. Every clause of the
+acceptance is met in the registered run (c1, c2 by its first outcome, c3), and MU4 was caught by E3, but the rule asks
+that each mutation be caught by each row named for it, and the rule is not changed after the run.
+
+## Open questions for the maintainer
+
+1. **The status of the item.** (a) Partial, as the registered rule gives, until a further registration under F-1061 (rule
+   13) names E3 for MU4 and runs the unchanged tests and mutants again; (b) the lead accepts the addendum's proof that MU4
+   is the unchanged element on rectangles and takes the item as done. Recommendation: (a); it costs minutes and keeps
+   the rule as registered. The status proposed below is partial.
+
+## For the lead: roadmap entries
+
+Status proposed: partial.
+
+> ADR 1264, 2026-12-21, partial: the Shell4 strip of ADR 0937 with its facets shifted agrees with the unshifted mesh within limits from a rounding analysis (free strip 2.8e-7, worst-case limit 4e-4; held against in-plane rotation 4.9e-12, limit 8e-9; one facet's matrix 6.8e-16 and thermal load 4.7e-16, limit 2e-14); in 50 digits the difference is 6e-42, so no term depends on the node order and the 2.8e-7 is rounding amplified by the soft drilling mode at the clamped node; no library change; partial because one of four mutations was caught by another row than the one registered for it.
+
+> Gap: Every acceptance clause is met, but ADR 1264's rule asks each mutation to be caught by the row named for it, and MU4 (swapped gamma_eta tying rows) was caught by E3, not E1: on rectangular facets it leaves the matrix unchanged. A further registration naming E3 and repeating the unchanged run closes it.
