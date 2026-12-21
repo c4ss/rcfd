@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_fatigue_fields_f533 a0_to_a3_k_n1_the_fields_of_the_plate
+diff --git a/crates/rcfd-api/src/solid_case/fatigue_fields.rs b/crates/rcfd-api/src/solid_case/fatigue_fields.rs
+index f76743714..9e0ec0e9f 100644
+--- a/crates/rcfd-api/src/solid_case/fatigue_fields.rs
++++ b/crates/rcfd-api/src/solid_case/fatigue_fields.rs
+@@ -45,7 +45,7 @@ pub(super) fn arrays(field: &FatigueField) -> Vec<(&'static str, Vec<f64>)> {
+         ("life", field.points.iter().map(|p| p.life).collect()),
+         (
+             "damage_rate",
+-            (0..field.points.len()).map(|p| field.damage_rate(p)).collect(),
++            (0..field.points.len()).map(|p| field.points[p].damage_per_cycle).collect(),
+         ),
+     ];
+     let safety: Option<Vec<f64>> = field.points.iter().map(|p| p.safety_factor).collect();

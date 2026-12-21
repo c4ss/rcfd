@@ -49,7 +49,7 @@ file together.
 | `[viscoelastic_materials.<name>]` | `element_set`, `youngs_modulus`, `poisson_ratio` (required), `density`, `expansion`, `shear_weights`, `bulk_weights`, `relaxation_times` (required, one per term); only with `[time_stepping]` ([below](#viscoelastic-and-creep-materials-fatigue-the-coriolis-option-and-random-vibration)) |
 | `[creep_materials.<name>]` | `element_set`, `youngs_modulus`, `poisson_ratio`, `coefficient`, `stress_exponent` (required), `time_exponent` (default 0), `density`, `expansion`, `activation` (J/mol, optional: the Arrhenius factor); only with `[time_stepping]` |
 | `[time_stepping]` | `time_step` (s), `steps` (both required), `max_creep_increment` (default 0 = no limit), `max_halvings` (5), `max_iterations` (20), `residual_tolerance`, `energy_tolerance` (1e-10), `temperature` (K, optional; required with a creep `activation`) |
-| `[fatigue]` | `mean_loads`, `alternating_loads` (load names, required, not empty), `frequency` (rad/s, required), `fatigue_strength`, `fatigue_exponent` (required), `endurance`, `mean_stress` = `none` / `goodman` (default) / `gerber` / `soderberg` with `ultimate_strength` or `yield_strength`, `equivalent` = `von_mises` / `max_principal`, `design_life` |
+| `[fatigue]` | `mean_loads`, `alternating_loads` (load names, required, not empty), `frequency` (rad/s, required), `fatigue_strength`, `fatigue_exponent` (required), `endurance`, `mean_stress` = `none` / `goodman` (default) / `gerber` / `soderberg` with `ultimate_strength` or `yield_strength`, `equivalent` = `von_mises` / `max_principal`, `design_life`, `fields` (default `false`; `true` writes the life, damage rate and safety factor at the nodes into the `.vtu`; read outside the schema, as `rotating.campbell` is) |
 | `[random_vibration]` | `modes` (6), `tolerance`, `residual_test`, `threads`, `damping_ratio` (required), `static_correction`, `excitation` = `force` / `base` with `direction`, `spectrum_frequencies` (Hz, increasing), `spectrum_values` (both required), `interpolation`, `set` (node set, required), `components`, `quantity`, `refinement`, `stress` |
 | `[mass_properties]` | `sets` (element sets, required, at least one), `axis` (3 numbers, optional), `origin` (3 lengths, default 0), `file` (default `mass_properties.json`) ([below](#mass-centre-of-mass-and-inertia-of-element-sets)) |
 
@@ -614,6 +614,11 @@ stress give the life at every node. Refused: a request without a mean or an alte
 load that does not exist, a load in both cases, and the strength of another correction. The report has `analysis` =
 `fatigue`, `frequency_hz` and `largest_damage` (node, position, amplitude, mean, equivalent amplitude, life, damage per
 cycle and per second, and the safety factor with `design_life`); the `.vtu` has `mean_displacement`, `re_1` and `im_1`.
+With `fields = true` (F-533, [ADR 1271](adr/1271-f533-registration-fatigue-fields-of-the-solid-case-file.md)) the `.vtu` also
+has the point arrays `life` (cycles; `inf` for an infinite life), `damage_rate` (1/s, 0 for an infinite life) and, with
+`design_life`, `safety_factor`, each number that of the library's `FatigueField`; it requires `output.vtu`. A mean stress at
+or above the strength of the correction is refused at `fatigue` with the point (the node), the mean and the strength, with
+or without the key.
 
 **`coriolis = true` in `[rotating]`** adds the Coriolis matrix of the rotating frame (F-415,
 [ADR 0472](adr/0472-f415-registration-coriolis-split-campbell-modal-subspace.md)): at each speed the split modes on the modal
