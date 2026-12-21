@@ -200,3 +200,17 @@ The library code is not changed. The first comparison's script and output stay i
 The corrected run: the recorder on the head and the corrected comparison, once. The decision rule applies to it, and the miss
 is reported beside it. By "Status by the registered rule" of [the lead's process](../process/lead-process.md) an item whose
 amendment only corrected a defective set-up may be done.
+
+## Addendum 2: the same reply from fewer changed lines, so that F-1158's mutation patch applies (2026-12-21)
+
+Written after the corrected comparison of addendum 1 (r05 and r11: 1067 and 1096 joined spec entries, equal; nothing else
+differs) and after the seven mutations, all caught.
+
+The check of the brief that every tracked `*.mutation.patch` applies failed for one of 372:
+`inspect_mesh_families_f1158.mutation.patch`, whose context lines in `inspect_mesh` (`rcfd-workspace/src/inventory.rs`) the
+code of D6 and D7 had rewritten. The patch belongs to another item and is not edited. The code is arranged so that those
+lines are the old ones: a solid case goes through the same arm as a native solid file, and its entities and the roles are set
+a few lines later, before the page is cut. No reply is meant to change, and no check or limit does. Every row that calls
+`inspect_mesh` is run again on this code (R1 to R3, P1, W1, NC, U1 to U3 with addendum 1's comparison, T1, X1, the
+rcfd-workspace files of X2), and the mutations MU6 and MU7, which are in this file. The rows of rcfd-api alone (E1, E2, the rest
+of X2, BH) and MU1 to MU5 do not depend on it and are not repeated.

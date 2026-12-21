@@ -881,17 +881,10 @@ pub(crate) fn solid_inventory(s: &SolidMesh) -> (Value, Vec<Value>) {
     (whole, regions)
 }
 
-/// ADR 1276 D7: [`solid_inventory`] of a solid case's mesh, each set under the entity the set-up graph gives it.
-fn solid_case_inventory(s: &SolidMesh) -> (Value, Vec<Value>) {
-    let (whole, regions) = solid_inventory(s);
-    let regions = regions
-        .iter()
-        .map(|r| {
-            let entity = format!("{}_set", r["kind"].as_str().unwrap_or_default());
-            json!({"entity": entity, "name": r["name"], "size": r["size"]})
-        })
-        .collect();
-    (whole, regions)
+/// ADR 1276 D7: a region of [`solid_inventory`] in a solid case, under the entity the set-up graph gives it.
+fn solid_case_entry(r: &Value) -> Value {
+    let entity = format!("{}_set", r["kind"].as_str().unwrap_or_default());
+    json!({"entity": entity, "name": r["name"], "size": r["size"]})
 }
 
 /// ADR 1003 D2: the keys a native file adds to the mesh-wide part of the reply.
@@ -965,20 +958,22 @@ impl Workspace {
             _ => return Err(err(PARAMS, "inspect_mesh: give exactly one of case and path")),
         };
         let native_solid = native.as_ref().and_then(|n| n.solid.as_ref());
-        let (mut whole, mut regions) = match (&mesh, &solid, native_solid) {
-            (Some(m), _, _) => inventory(m, &fr, &tags),
-            (None, Some(s), _) => solid_case_inventory(s),
-            // ADR 1074 D1: a native file holding a solid mesh only
-            (None, None, Some(s)) => solid_inventory(s),
-            (None, None, None) => return Err(err(VALIDATION, "inspect_mesh: no mesh to inventory")),
+        let (mut whole, mut regions) = match (&mesh, solid.as_ref().or(native_solid)) {
+            (Some(m), _) => inventory(m, &fr, &tags),
+            // ADR 1074 D1: a native file holding a solid mesh only; ADR 1276 D7: a solid case
+            (None, Some(s)) => solid_inventory(s),
+            (None, None) => return Err(err(VALIDATION, "inspect_mesh: no mesh to inventory")),
         };
-        if let Some(p) = &roles {
-            regions.iter_mut().for_each(|r| p.mark_entry(r));
-        }
         if let Some(nm) = &native {
             add_native(&mut whole, nm);
         }
         whole["source"] = source;
+        if solid.is_some() {
+            regions = regions.iter().map(solid_case_entry).collect();
+        }
+        if let Some(p) = &roles {
+            regions.iter_mut().for_each(|r| p.mark_entry(r));
+        }
         whole["axis"] = json!(fr.axis);
         whole["origin"] = json!(fr.origin);
         whole["regions_total"] = json!(regions.len());
