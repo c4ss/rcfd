@@ -121,3 +121,30 @@ with no amendment, NK1 and NK2 come out as registered and each of MU1 to MU8 is 
 As ADR 1011. Beside it: the nodal Cauchy stress of wedges; the Cauchy stress of the nonlinear transient study; the
 size of the report of a large case (its new lists grow with the nodes and the elements, and the tool `solid_run` returns
 them whole).
+
+## Amendment 1 (2026-12-21): a B-bar case whose field is not uniform (P7, NK3)
+
+Written after step 3 of the registered run and while its mutations were still compiling; no result of a mutation was known.
+
+**The defect.** P2 met its limit, but its set-up cannot tell `F_bar` from `F`. FB2 of ADR 0867 is a block between symmetry
+planes under a uniform compression; its other faces are free, so its field is uniform: the report of the run gives
+`sigma_zz` = -669384.970711934 to -669384.970711928 Pa over all 64 elements and every other component below 4e-9 Pa. Then
+`J_bar = J` and `F_bar = F` at every point. ADR 1011 arithmetic 3 says that P2 can see the difference; that is wrong. P6
+of this ADR has the same set-up and the same defect. MU4 (B-bar pushed forward with `F`) is therefore expected to survive.
+
+**The corrected check.** P2 and P6 stay as they are, with their results. Added, on FB1's geometry, supports, load and
+`[nonlinear]` with `formulation = "bbar"` in the material (a beam in bending, two elements over its height, so the volume
+strain varies within each element):
+
+| # | Clause | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| P7 | a3 | FB1 with the B-bar block: as P2, elements and nodes (`p7_bbar_in_bending_by_hand`) | `<= 1e-12` relative | P2 of ADR 1011 | 1e-15 | 1e3 | code verification |
+| NK3 | a3 | negative control of P7: the test's computation with `F` in place of `F_bar` against the report, nodes | `> 1e-6` relative | NK2 of ADR 1011 | 1e-4 | 1e2 | code verification (negative control) |
+
+Estimate of NK3: the largest stress of FB1 is near `1e4 Pa`, a strain near `4e-3` at `E` near `2.7e6 Pa`; the volume strain
+is `1 - 2 nu`, about 0.3, of it and varies by about half of itself within an element; `sigma` differs by the
+factor `(J_bar / J)^(1/3)`, so by about `2e-4`.
+
+MU4 is run once more, on the head with this test, and must be caught by P7. No limit of ADR 1011 or of this ADR changes and
+the library code does not change. By the decision rule a row met only after an amendment, or a mutation not caught by the
+registered run, makes the outcome **partial**; this amendment does not alter that rule.
