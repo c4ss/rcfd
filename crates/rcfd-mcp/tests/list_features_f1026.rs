@@ -316,6 +316,7 @@ fn l1b_list_features_is_a_read_tool_after_build_mesh() {
 }
 
 #[test]
+#[ignore = "ADR 1055: record of L2 (met in ADR 0997's run); list_features now returns every registry feature (F-1114), checked by R1 of list_features_f1114.rs"]
 fn l2_the_catalogue_holds_the_region_features() {
     let dir = project("l2-list-features");
     let s = server(&dir, Policy::default());
@@ -373,6 +374,7 @@ fn l2_the_catalogue_holds_the_region_features() {
 }
 
 #[test]
+#[ignore = "ADR 1055: record of L3 (met in ADR 0997's run); list_features now returns every registry feature (F-1114), checked by R2 of list_features_f1114.rs"]
 fn l3_each_entry_has_path_kinds_needs_variants_and_status() {
     let dir = project("l3-list-features");
     let s = server(&dir, Policy::default());
