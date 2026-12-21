@@ -66,3 +66,51 @@ started once at the end; its result is the lead's to read.
 
 As in ADR 1261. The question whether the tool's description may name the field is with the maintainer; the golden is not
 touched here. The false VC200 at `mesh.sliding.rotor_walls` is removed by F-1111 (ADR 1266), not here.
+
+## Addendum 1: results (2026-12-21)
+
+One run, release profile, on the code of 210a0d60e; nothing was amended and no earlier result was reused.
+
+| Check | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| G1 | equal as sets | 14 of 14 cases, 0 differences | yes |
+| G2 | equal as sets | 12 of 12 cases, 0 differences (`ring`: 15 nodes, 2 edges) | yes |
+| G3 | equal as sets | 26 of 26 cases | yes |
+| G4 | every edge and node | 362 nodes, 159 edges, 40 cases | yes |
+| G5 | the motion drives each technique | 0 differences | yes |
+| U1 | equal JSON, every page | 53 cases, 356 pages, 0 differ | yes |
+| U2 | equal at every offset | equal at 200 and at 500 | yes |
+| P1 | at most 36 000 bytes | largest 35 990 at 200 and 35 990 at 500 | yes |
+| P2 | under 36 000 bytes | largest 35 999 of the 356 pages; of the seeded cases 21 213 at the default limit, 35 999 at 500 | yes |
+| W1 | no file changed, added, removed | 0, 0, 0 | yes |
+| T1 | pass; the golden unchanged | 5 files pass; no difference from 0cf0230e6 | yes |
+| X | pass | 15 of 15 files, `--lib` of rcfd-api (161) and rcfd-mcp (18) and `docs_site` pass, 0 failed; `feature_registry_f1112` 6 of 6, `feature_registry_f1113` 7 of 7 | yes |
+| BH | pass | 3 passed, 1 ignored | yes |
+| NC | a difference each | 1, 1, 2 | yes |
+
+All eight mutations were caught where registered: MU1 G1 (g04, 2 differences); MU2 G1; MU3 G1 and G5; MU4 G1 g02 to g04 and
+G2 g16; MU5 G1 g10 and G2 b05 (g19), also G3; MU6 P1, also P2 at 500; MU7 U2; MU8 P2 at 500 alone.
+
+Deviations: none. Of the 356 pages 22, all at `limit` 500 and filled by the spec, hold `setup_graph: null`, as ADR 1261 registered
+("The page"); a smaller `limit` gives the graph.
+
+rustfmt and clippy of rcfd-api and rcfd-mcp are clean; every tracked mutation patch (360) applies. `npm test` was not run: no
+Studio source is touched.
+
+Size (actual): done; 0; 0; 1; 60000
+
+(The bytes read are an estimate.)
+
+Decision: **done** by the registered rule: every row is met in this one run, with nothing amended.
+
+## Open questions for the maintainer
+
+1. The question of ADR 1261 stands: may the description of `validate_case` name the new field? It changes one existing entry
+   of `tools_list_project_f270.json`. (a) Yes, one sentence, and the lead re-records the entry; (b) no, the field stays
+   described in `docs/mcp-tools.md` alone. Recommended: (a).
+
+## For the lead: roadmap entries
+
+Status of F-1076: done. No follow-up: the false VC200 at `mesh.sliding.rotor_walls` is F-1111's. Note:
+
+> ADR 1272, 2026-12-21, done: validate_case returns the additive field setup_graph (regions, motions, DOFs, connectors, techniques, pairs, coupling surfaces and linked solid cases as nodes; moves, drives, loads, joins and couples as edges); one unamended run on the base 0cf0230e6 meets every row: the expected graph on 26 of 26 seeded cases, the other fields equal on 356 of 356 pages of 53 cases, pages at most 35 999 bytes (limit under 36 000) at the default limit and at 500, nothing written, the tools-list golden unchanged, 8 of 8 mutations caught. Earlier misses: in ADR 1261 G2 (3 differences in the case ring) and P2 (3 pages of exactly 36 000 bytes), each once, through defects of the new code that were corrected; in ADR 1267 row X, two tests (feature_registry_f1112, feature_registry_f1113) that read F-1080's deliberately refused seed sd09.toml and failed on the base too, until the base renamed it (0249f177f).
