@@ -119,3 +119,61 @@ is recorded with its number and held as a `*_known_miss` record (rule 2).
 
 - What ADR 1055 does not cover: the registry's `requires` and `checked_by` in the reply; a `setup` feature (none exists).
 - The whole crates' integration suites (rule 7) and the hosted gate, which the lead runs.
+
+## Addendum 1 (2026-12-21): results
+
+HEAD is `66a611502`. Commits: d0ad33032 (the merge), 031c56427 (this registration alone), 66a611502 (the deletion of
+`list_features_f1026.mutation.patch` alone), then this addendum with the proposal file. No code was written after the merge.
+Set-up build: finished without error.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| R1 | equal in order, 3 of 3 calls | 3 of 3 (70, 42 flow, 28 solid) | met |
+| N2 | the removed feature named, for each | 70 of 70, baseline 0 problems | met |
+| R2 | 0 entries not as stated | 0 of 70 | met |
+| R3 | 0 not as stated; at least 1 with conflicts | 0 of 70 (24 value switches); 42 with conflicts | met |
+| S1 | every BASE line at HEAD | 37 of 37 (70 lines at HEAD) | met |
+| G1 | only the registered files | the 14 files, no other | met |
+| G2 | one description; one row | 81 tools at both, order kept, only the `description` of `list_features` differs; only line 268 of `docs/mcp-tools.md` differs | met |
+| B1 | pass, files unedited | baseline_hashes 3 passed, 1 ignored (an existing record); case_hashes_w48u 1 passed; w48v_case_hashes: BASE and HEAD print the same 43 lines (deviation 1) | met |
+| E1 | pass, L2 and L3 ignored records | list_features_f1026 5 passed, 4 ignored (L1, L1a, L2, L3); tool_list_f275 8; project_list_f270 1; overset_features_f312 1; validate_case_feature_rules_f1116 7; planar_pair_tools_f1147 cab_ 1 passed | met |
+| L6 | largest page under 36 000 bytes | 35 488 bytes, 3 pages; largest page of one entry 26 310 | met |
+| E2 | pass | build_mesh_f1088 9, doc_counts_f1021 4, golden_every_tool_f1001 1, import_mesh_units_f1024 1, inspect_mesh_f1023 9, inspect_mesh_list_f1023 1, project_runs_w48f 3, project_w48f 10, show_view_case_forms_f1009 5, show_view_description_f1005 4, show_view_section_f1007 7, solid_tools_f405 5, errors_catalogue_adr0730 5 passed; 0 failed | met |
+| P1 | exit 0 each | rcfd-api --lib 161 and rcfd-mcp --lib 18 passed; fmt 371 and 78 target files, no difference; clippy no warning; docs_site and the proposal check with this addendum, exit 0 | met |
+| A1 | 0 that do not apply | 0 of 353 | met |
+
+| Id | Caught by | What it printed |
+|---|---|---|
+| M1 | R1 | 0 of 3 calls equal; 37 entries of 70 |
+| M2 | R1 | 1 of 3 calls equal; `missing mesh_map` |
+| M3 | R3 | 24 of 70 not as stated |
+| M4 | R3 | 42 of 70 not as stated, 0 with conflicts |
+
+4 of 4 caught; each build log shows rcfd-api compiled from the copy's own path, and each named test failed on its
+`MISSED` line.
+
+**Deviations.** (1) B1's row says "pass" for `w48v_case_hashes`, but its one test is ignored: it is a tool that prints the
+case hashes for comparing two commits. In the registered command it ran nothing (0 passed, 1 ignored). It was then run
+as its header says, with `--ignored`, on the BASE copy and at HEAD: the two outputs are byte for byte equal. No limit was
+changed. (2) The scratch scripts printed "exit 0" for every command, failing ones included, because `$(date)` in the same
+`echo` reset the status. Those printed codes are not used: the results above are read from the logs (cargo's `Finished`,
+the `test result` lines, no error or warning), and `fmt_check.py` was called once more for its exit code, 0.
+
+**Seen, not a check.** The entry of `boundary_conditions` alone takes about 26 000 bytes, 24 012 of them its conflicts. A
+page always holds at least one entry, so an entry that grew past 36 000 bytes would break L6, which would report it.
+
+**Not run.** The whole crates' integration suites (rule 7) and the hosted gate (the lead's joint gate).
+
+**Decision by the registered rule: done.** Every check met, M1 to M4 each caught by its named catcher, no amendment.
+
+Size (actual): done; 0; 2; 0; 170000
+
+## Open questions for the maintainer
+
+None.
+
+## For the lead: roadmap entries
+
+> Status: done.
+
+> ADR 1254, 2026-12-21, done: the work of ADRs 1055 and 1059 landed on today's main and every check run again: list_features returns all 70 registry features (42 flow, 28 solid, in registry order) with the fields of F-1026, the schema's default of the switch and the registry's conflicts (42 with conflicts); the 37 entries returned before keep their bytes, a missing feature is named (70 of 70), baseline_hashes and the case hashes are unchanged, 4 of 4 mutations caught.
