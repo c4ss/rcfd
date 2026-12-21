@@ -133,3 +133,58 @@ prisms and other shapes in one mesh (the reader refuses it).
 ## Open questions for the maintainer
 
 None.
+
+## Addendum 1: results (2026-12-21)
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`). Nothing above this addendum is changed. Commits, in order: 91871719c the
+merge; 332dd6e57 this registration, alone; 06a46e0fa the code W, the new test file and its cases; 53ad894ec the committed
+mutation MU9; e50935f68 the golden edit G, alone; then the results commit (this addendum and the proposal file). The run
+was made once on e50935f68, release profile, one build, then the binaries three at a time (logs `run.log`, `runlogs/`,
+`mutations.log` in the scratch folder).
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| T1 | as ADR 1082 | 2 MG002: `boundaries.spare` (spare), `mesh` (void) | met |
+| T2 | as ADR 1082 | 1 MG003, error, `mesh`, stator, 64 cells | met |
+| T3 | as ADR 1082 | 2 MG005: all, blade; each non-manifold 1, free 0 | met |
+| T4 | as ADR 1082 | 1 MG006, warning, left, count 4 | met |
+| T5 | as ADR 1082 | 4 of 4 built; c01, e_sector, s00 0 MG; e_cad 1 MG003 at entity_3_2, 64 cells | met |
+| T6 | 0 MG; 16 of 16 built | 16 of 16 built, 0 MG | met |
+| T7 | 0 MG | 13 example cases, 0 MG | met |
+| T8 | 0 | 24 calls, 0 changed, 0 added, 0 removed | met |
+| C1 | built; 0 MG | built, 0 MG | met |
+| C2 | 0 MG if built | built (the join did not refuse), 0 MG | met |
+| P1 | each built; 0 MG | both built, 0 MG | met |
+| E1 | 0 failed; 11 and 0, 6 and 4, 5 and 3 | 0 failed; 11 and 0, 6 and 4, 5 and 3 | met |
+| E2 | 0 failed | 0 failed in 6 files (7, 7, 8, 8, 5 and 5 passed; 1 ignored, in `rules_w19c`) | met |
+| DE | 0 failed | rcfd-api 161 passed, 5 ignored; rcfd-mcp 18 passed, 1 ignored; 0 failed | met |
+| B1 | 0 failed | 3 passed, 1 ignored | met |
+| G1 | one string, one clause inserted | the 1 entry `validate_case`, one clause inserted, all else equal | met |
+| G2 | 0 failed | 0 failed in 14 files | met |
+
+N1, `docs_site`, the proposal check, the patch check and `process_report --check` run on the results commit; their output
+is in the report to the lead.
+
+Mutations, each compiled: MU1 caught by T1, MU2 by T2, MU3 by T4, MU4 by T3, MU5 by T5, MU6 by T6, MU7 by T6, MU8 by C1,
+MU9 by P1. 9 of 9 caught by their catcher. MU9 measures the defect W corrects: on the good Wedge15 mesh the skin of `all`
+and of `solid` had 112 free and 62 non-manifold edges each, two false MG005.
+
+`fmt_check` of rcfd-api and rcfd-mcp clean. Deviation: clippy was run with `--release` added to the registered command (one
+target folder, no second profile); clean with `-D warnings`. Not run: `npm test` (no Studio file changed).
+
+Size (actual): done; 0; 0; 0; 260000.
+
+Decision by the registered rule: **done**, given N1 on the results commit.
+
+### For the lead: roadmap entries
+
+The proposal files of ADRs 1077 and 1082 came with the merge as records; only `1251-F-1079.json` is to be applied (it holds
+ADR 1082's two follow-ups unchanged).
+
+> Status: done.
+
+> Note: ADR 1251, 2026-12-21, done: ADR 1082's checks met again on main at 9a7278cef (MG002, MG003, MG005 and MG006 fire on their seeds; none on the 16 generator meshes or the 13 examples), a well-posed cad_export case and one joined by mesh.interfaces give no MG code, MG005 corrected for 15-node prisms, the codes named in the tool description (golden edit on the maintainer's answer of 2026-12-05), 9 of 9 mutations caught.
+
+> Follow-up: title "validate_case MG004: inconsistent normals on shell element sets and coupling surfaces"; deps F-1079; acceptance "Every limit not stated here is registered in the ADR before the run. Once a solid case reads shell groups or a case names a coupling surface, validate_case reports MG004 (error) with the misoriented_edges count of rcfd_mesh::surface::diagnose for each shell element set and coupling surface; it fires on a seeded set with one flipped element at that set and on none of the evaluation set's meshes, the generator meshes or the shipped examples; defaults bit-identical; nothing is written."
+
+> Follow-up: title "validate_case MG007: every faulty cell of Mesh::validate counted"; deps F-1079; acceptance "Every limit not stated here is registered in the ADR before the run. Where a mesh read fails Mesh::validate, the readers give the topology read before the build, rcfd-mesh gives the fault of every cell by validate's own checks, and validate_case reports MG007 with the count and the first cells; on seeded meshes with a registered number of faulty cells the count equals it; Mesh::validate's result and message and the quality report are unchanged; defaults bit-identical; nothing is written."
