@@ -30,13 +30,16 @@ pub const CONNECTORS: &str = "connectors";
 pub(crate) const DOF: &str = "rotation";
 
 /// The other DOF a solved motion can have in its place, for a dynamic mesh (F-1070, ADR 1258).
-const TRANSLATION: &str = "translation";
+pub(crate) const TRANSLATION: &str = "translation";
+
+/// The keys of a solved motion that a translation refuses.
+pub(crate) const ROTATION_KEYS: [&str; 2] = ["inertia_from", "initial"];
 
 /// A limit's bound at or beyond this size is no bound (ADR 1241 choice 3).
 const NO_BOUND: f64 = 1e300;
 
 /// The keys of a motion that belong to some kinds only (ADR 1241 choice 8).
-const MOTION_KEYS: [(&str, &[&str]); 7] = [
+pub(crate) const MOTION_KEYS: [(&str, &[&str]); 7] = [
     ("angular_velocity", &["prescribed"]),
     ("angle_expression", &["prescribed"]),
     ("inertia", &["solved"]),
@@ -47,7 +50,7 @@ const MOTION_KEYS: [(&str, &[&str]); 7] = [
 ];
 
 /// The keys of a connector that belong to some types only.
-const CONNECTOR_KEYS: [(&str, &[&str]); 20] = [
+pub(crate) const CONNECTOR_KEYS: [(&str, &[&str]); 20] = [
     ("stiffness", &["spring"]),
     ("rest", &["spring"]),
     ("damping", &["damper"]),
@@ -352,7 +355,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
                     "a translation is solved; displacement_expression_x, _y, _z of [dynamic_mesh] prescribe one",
                 ));
             }
-            for k in ["inertia_from", "initial"] {
+            for k in ROTATION_KEYS {
                 if holds(case, &entry, k) {
                     out.push(at(
                         p(k),
