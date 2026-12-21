@@ -1,0 +1,194 @@
+# ADR 1273: F-1046 registration: k-omega SST on the sliding annulus and sector pairs
+
+Status: **REGISTERED 2026-12-21, written before any code of F-1046 and before any run of its checks.** Results go in
+addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. It answers the brief
+`docs/adr/briefs/f1046-sst-on-sliding-mesh.md` ([the brief](briefs/f1046-sst-on-sliding-mesh.md)) and follows
+`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 7. Branch `f1046-sst-on-sliding-mesh`, base
+6079d6da6, worktree `E:/projects/cfd/rcfd/.claude/worktrees/f1046-sst-on-sliding-mesh`, scratch folder
+`E:/projects/cfd/w49i-work/f1046-sst-on-sliding-mesh-scratch`.
+
+Size (agent): done; 0; 1; 0; 1000000
+
+## The item
+
+The acceptance of F-1046 (`docs/roadmap.json`), in clauses:
+
+- **a1** Every limit not stated is registered in the ADR before the run.
+- **a2** `turbulence.model = k_omega_sst` runs with `[mesh.sliding]` on the full annulus and the sector pair with `piso` or
+  `pimple`; the refusal is lifted for this model only.
+- **a3** k and omega are convected by the flux relative to the mesh, with their interface fluxes on the faces rebuilt every
+  step; the wall distance follows a rule fixed here.
+- **a4** The low-Re and wall-function treatments of F-203 act on rotor walls with the velocity relative to the wall.
+- **a5** The decaying free stream of ADR 0931 D7 stays uniform within 1e-10 on the turning mesh and equals the run on the
+  mesh at rest within 1e-12.
+- **a6** The k flux summed over the interface faces is conservative within F-250's limit (1e-10 relative per step, ADR 0216 A1).
+- **a7** At zero angular velocity the run equals the frozen join with SST within 1e-12.
+- **a8** An axisymmetric rotor on the sliding mesh gives the torque of the same case on a conforming mesh at rest with a
+  moving-wall condition within a registered multiple of the difference between the two finest conforming meshes, with the
+  low-Re treatment and with wall functions.
+- **a9** Other turbulence models stay refused with the key.
+- **a10** Laminar sliding runs keep their bits.
+
+## What was read
+
+AGENTS.md, the rules and the brief, whole; the entries of F-1046, F-250 and F-1067; ADR 0931 (D7, gap 3), ADR 0216, ADR 0199
+(D1 to D3), ADR 0205 (D1 to D5), ADR 0637, ADR 0646, ADR 1262, ADR 1265 (amendment 1) in the parts used below; the tolerance
+table. Code: `rcfd-turb` `sst.rs`, `model.rs`, `eddy.rs`, `wall.rs` (wall distance); `rcfd-fv` `pimple.rs` (the step and its
+hook), `pimple/moving.rs`, `motion_mesh.rs`, `sliding_periodic.rs`, `sixdof.rs` (loads), `convection.rs`, `diffusion.rs`,
+`fvmatrix.rs`, `ddt.rs`, `bc.rs`; `rcfd-api` `turb.rs`, `sim.rs` (the transient step, the reports), `sim/sliding.rs`,
+`motion_history.rs`; the tests of F-303, F-711 and F-1072. No new published source is needed: the model is the one of ADR 0015
+and ADR 0199, and what is added is its finite-volume balance on a moving mesh, derived below.
+
+**One probe of an existing capability** (no code of this item): a frozen join whose blocks have equal cell counts (a conforming
+mesh) with an inner `moving_wall` at 1 rad/s, SST and `pimple`, 300 steps of 0.02 s, coarser than every level of T below.
+Wall functions (64 x 8 cells per block, nu 2e-5): y+ 93 to 85, torque -1.96e-3 N m at t = 3 s. Low-Re (64 x 14, expansion 40,
+nu 5e-5): y+ 2.4 to 1.8, torque -2.25e-3 N m at t = 3 s. It shows that the set-up runs and stays turbulent, and it fixes nu and
+the wall cells of T; the levels of T were not run.
+
+## Derivation
+
+**The balance on a moving cell.** For a cell that sweeps the volume `W_f = dt m_f` through its faces the implicit Euler balance
+of a scalar q with the volume flux `phi` is
+
+```text
+(V1 q1 - V0 q0)/dt + sum_f sigma (phi_f - m_f) q_f - sum_f sigma Gamma_f (grad q)_f . S_f = sources
+```
+
+and the step data of the sliding join satisfy the geometric conservation law `V1 - V0 = dt sum_f sigma m_f` with
+`sum_f sigma phi_f = 0` (ADR 0216 M3, M4). For a uniform q the convection term is `-(V1 - V0) q1/dt`, so the left side is
+`V0 (q1 - q0)/dt`.
+
+**The volume of the source terms.** With `k` and `omega` uniform the destruction `beta* omega k1` integrated over a volume `V*`
+gives `V0 (k1 - k0)/dt + V* beta* omega k1 = 0`, whose solution is uniform, and that of the mesh at rest, for every cell
+exactly if `V* = V0`. (V1 leaves an error of `beta* omega dt (V1 - V0)/V0` per step in the cells at the interface, whose
+faceted outline changes: about `9e-6` relative in the case U below, far above 1e-10.) Production, destruction and cross
+diffusion of a sliding step are therefore integrated over the volume of the start of the step. That is a first-order choice
+in time like the Euler scheme itself, and it leaves every flux conservative.
+
+**Wrap pairs.** On a sector the interface faces beyond the stator's seam are periodic pairs, which the scalar operators couple
+with a lagged partner value: with the partner of the last sweep on each side the two fluxes of a pair differ by
+`O(k_new - k_old)`, and with each side's own diffusivity by more (ADR 0199 amendment 2, ADR 0205). For conservation the pair
+takes one diffusivity (ADR 0205 D1) and the partner's value is solved for, as on an internal face.
+
+## Design
+
+**D1. A closure in the sliding step** (new module `rcfd-fv/src/pimple/closure.rs`). A trait with `install` (the new geometry,
+the old volumes, the step size and the wrap pairs; returns the face viscosity on the new mesh) and `sweep` (the velocity and
+the flux relative to the mesh; returns the face viscosity). `PimpleSolver` holds an optional closure; `sliding_advance` with
+one installs it after the new geometry and passes the step's outer iterations through the existing hook of ADR 0045. Without
+one the step is today's, with today's refusal of a set face viscosity. `step_explicit`, `SlidingJoin` and the recorder of
+motions keep their signatures. The api lends its turbulence state to the solver for the step in a module of its own
+(`rcfd-api/src/sim/sliding_turb.rs`).
+
+**D2. SST on the new mesh** (new child module `rcfd-turb/src/sst/moving.rs`, reached by a default-refusing method of
+`TurbulenceModel`). The geometry, wall distance, wall faces and periodic pairs are renewed at every step; Menter's wall omega
+is written again only on a patch whose wall-cell height changed by more than 1e-12 relative, so a condition a caller set stays.
+k, omega and their old levels are cell values, and the cells keep their numbers. Sweeps then solve the balance above. A model
+that never gets a moving step runs today's code.
+
+**D3. Wall distance rule.** The exact distance of the cell centre to the nearest wall face of the current joined mesh (the
+function of every other run), renewed every step; for a mesh with periodic patches also to the images of the wall faces one
+period forward and back. The images can only matter where a wall lies beyond a seam. At angle 0 the walls of both generators
+are concentric and the images change nothing; for a named sector whose walls are not, the frozen join ignores the images and
+the sliding run does not, so clause a7 is claimed for the generators.
+
+**D4. Wrap pairs** take one diffusivity and an implicit partner in k and omega, and one diffusivity in momentum, whatever
+`turbulence.periodic_seam.diffusivity` says; the true seams follow that key, as in the frozen join.
+
+**D5. `piso`** is accepted with SST when `[mesh.sliding]` is written: the one outer iteration makes one sweep. Without the
+table the refusal and its text stay (ADR 0199 D3).
+
+**D6. Refusals.** Other models: as today, at `turbulence.model`. SST on the planar slider (`box_2d`), which the item does not
+name: refused at `turbulence.model`. A radial inlet (`[mesh.sliding.radial_inlet]`) whose patch would count as a wall:
+refused at `boundaries.inner.turbulence`.
+
+**D7. The load of a solved motion** uses the face viscosity of the momentum equation when one is set, as the moment report does
+(ADR 0170 D1); laminar runs keep the molecular one.
+
+**D8. Monitor `sliding_k_flux`**, on SST sliding runs only: the k flux (convection relative to the mesh and diffusion) that leaves
+the rotor's side of the interface faces and wrap pairs, taken from the rows of the rotor cells, plus the one from the rows of
+the stator cells, over the sum of the magnitudes, of the step's last sweep.
+
+**D9. A library option** `linear_tolerance` of the SST model (`TurbulenceModel::set_option`, no case key): the relative
+tolerance of its linear solves. The default stays 1e-6, at which a linear solve alone leaves about `1e-6` of a step's change:
+clauses a5 and a7 ask for less, so their runs set 1e-14 on both sides of each comparison. Conservation does not depend on it.
+
+## The cases
+
+- **UA** (annulus): ADR 0637's UT with fixed planes, `U = (1, 0.5, 0)`, 1 rad/s, `dt = 0.005` (no node coincidence), nu 1e-3;
+  every patch fixed at U; `piso`; k0 = 1 m2/s2, omega0 = 2 1/s. `inner` has the role wall (the model needs one) with the k
+  and omega conditions set to zero gradient by the test, every other patch the role zero_gradient. 40 steps (0.2 rad, 3.8
+  stator pitches). F1 = 1 to rounding (its argument is at least 5.5, to the fourth power), so beta = 0.075.
+- **US** (sector): ADR 0646's US, U = (0, 0, 1), 60 degrees, `pimple` with 2 outer iterations, 20 rad/s with `dt = 0.0021`:
+  30 steps turn 1.26 rad, 1.2 pitches, so one step re-images the rotor. k and omega as UA.
+- **FA, FS** (flow): ADR 0637's strain field and ADR 0646's FS field as initial fields, walls rotating at 1 rad/s, nu 1e-3, k0 =
+  0.01, omega0 = 5, `pimple` with 2 outer iterations; `dt` 0.005. FA 20 steps, FS 220 steps (1.1 rad: one re-imaging).
+- **Z1 to Z4** (zero speed): FA and FS at 0 rad/s against the same without the table, 10 steps. Z1 annulus, automatic,
+  `pimple`; Z2 annulus, low_re, `piso`; Z3 sector, automatic, `piso`; Z4 sector, low_re, `pimple`. The frozen join does not
+  run SST with `piso`: Z2 and Z3 compare with `pimple` at `n_outer = 1` and the same `n_correctors`, the same discrete step.
+- **T** (torque): radii 1, 1.5, 2 m, lz 0.1 m, symmetry planes, fluid at rest at t = 0, inner wall at 1 rad/s, outer at rest, k0 =
+  0.01, omega0 = 2, `pimple` with 3 outer iterations, central convection, `dt = 0.02`, the torque at t = 3 s (150 steps, more
+  than 20 rotor cells of the turn). **TW** wall functions (`automatic`), nu 2e-5, uniform cells, per block C1 96 x 12, C2 144 x
+  18, C3 216 x 27 (y+ about 60, 40 and 25). **TL** `low_re`, nu 5e-5, expansion 60, C1 96 x 16, C2 144 x 24, C3 216 x 36 (y+ about
+  1.3, 0.9, 0.6). The conforming mesh is the join of two blocks of equal counts at rest, whose interface faces match one to
+  one, with `velocity = "moving_wall"`. The sliding run S has the radial cells of C2, 144 rotor and 120 stator cells round.
+- **Both sides carry the same known error of the torque**: the `moment` report with the effective face viscosity, whose v/r part
+  comes from the owner cell (ADR 1265 amendment 1), first order in the wall cell, on meshes with the same wall cell.
+
+## Checks
+
+In `crates/rcfd-api/tests/sliding_sst_f1046.rs` unless another is named. Each test prints its numbers and `met` or `MISSED`
+before its assertion. No row is a validation: the item claims no agreement with a measured case.
+
+| Id | Clause | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| U1 | a5 | UA and US, every step: `max_c abs(q_c - mean q)/mean q` for k and omega | 1e-10 | the acceptance | 1e-13 | 1e3 | code verification |
+| U2 | a5 | UA and US at the end: `max_c abs(q_c - q_c,rest)/q_rest` for k and omega, `rest` the same case without the table | 1e-12 | the acceptance | 1e-13 | 10 | code verification |
+| U3 | a5 | UA at the end against `omega0/(1 + beta omega0 t)` and `k0 (1 + beta omega0 t)^(-beta*/beta)` | 1e-3 relative | the tolerance table, "Agreement with a closed form", continuum | 1e-4 | 10 | code verification |
+| C1 | a6 | FA and FS, every step: `sliding_k_flux` | 1e-10 | the acceptance; ADR 0216 A1 | 1e-15 | 1e5 | code verification |
+| C2 | a3 | FA and FS: all steps run, k and omega positive and finite, `sliding_gcl` of every step | 1e-12 | ADR 0216 check T5 | 1e-14 | 100 | code verification |
+| Z | a7 | Z1 to Z4: the largest difference of u over the largest speed, of k, omega and nu_t over their largest value | 1e-12 each | the acceptance | 1e-13 | 10 | code verification |
+| W1 | a4 | one step of FA with `piso`: y+ of `inner` recomputed in the test from the cell velocity of the start of the step less `Omega x r` at the face centre, against the report, with both treatments | 1e-8 relative | the tolerance table, "Same discrete problem by two routes" | 1e-12 | 1e4 | code verification |
+| W2 | a3 | FS after 210 steps: the model's wall distance against the smallest distance to the wall faces and their two images over all faces, computed in the test by brute force over sampled cells | 1e-12 m | the same row, rounding only | 1e-15 | 1e3 | code verification |
+| T1 | a8 | TW: `abs(T_S - T_C2) <= 1.5 abs(T_C3 - T_C2)` | as stated | the multiple is F-250's (ADR 0216 A2, 1.5 times the conforming error); the acceptance leaves it to this ADR | 0.1 | 15 | solution verification |
+| T2 | a8 | TL: the same | as stated | the same | 0.2 | 7 | solution verification |
+| T0 | a8 | the fast test of T1 and T2: 25 steps, S with the radial cells of C1 and 96 and 80 cells round, `abs(T_S - T_C1) <= 1.5 abs(T_C2 - T_C1)` | as stated | the same | 0.2 | 7 | solution verification |
+| E1 | a9 | `smagorinsky`, `wale`, `mixing_length` (piso), `k_epsilon`, `spalart_allmaras` (pimple) on both pairs, `rsm` on both: refused, with a diagnostic at `turbulence.model`; the first five name `[mesh.sliding]` | 12 of 12 | the acceptance | as stated | 1 | code verification |
+| E2 | a2 | SST on the planar slider at `turbulence.model`; SST with a radial inlet of role wall at `boundaries.inner.turbulence`; SST with `piso` without the table at `turbulence.model` with the text of today | 3 of 3 | D5, D6 (the refusals this ADR fixes) | as stated | 1 | code verification |
+| L1 | a4 | a solved motion (F-1069) with SST on the annulus, 5 steps: the recorded fluid torque against the `moment` report of `inner` | 1e-8 relative | the tolerance table, "Same discrete problem by two routes" | 1e-12 | 1e4 | code verification |
+| B1 | a10 | `baseline_hashes`; every non-ignored test of `sliding_case_f303`, `sliding_sector_case_f711`, `sliding_named_interface_f1031`, `sliding_sector_named_interface_f1092`, `sliding_planar_case_f729`, `sliding_coincidence_f710`, `sliding_sector_coincidence_f730`, `sliding_pressure_keys_f1199`, `sliding_swirl_report_f1203`, `sliding_turned_axis_f1209`, `turning_wall_shaft_f1224`, `motion_history_f1072` | 0 failed | the acceptance (a10); rule 3 | 0 failed | 1 | unchanged default output |
+| B2 | a10 | the sliding generator cases without SST write the same `solution.vtu` bytes as the base binary: NA of ADR 0637 and FS of ADR 0646, 20 steps, run with the command line program of both | equal bytes | the acceptance (a10); rule 3 | equal | 1 | unchanged default output |
+| B3 | a2 | every non-ignored test of `f286_transient_sst`, `f286_default_bits`, `sst_schema`, `turb_models` of rcfd-api and `f286_transient_sst`, `f295_seam_diffusivity`, `sst_moving_wall_w34d` of rcfd-turb: SST runs without the table keep their results | 0 failed | rule 3 | 0 failed | 1 | unchanged default output |
+
+T1 and T2 are one heavy run, `#[ignore]`d, made once. If the two finest conforming torques happen to agree far better than the
+order of the scheme suggests, the limit gets small and the check may miss for that reason; it is then a miss all the same.
+
+**Runs**, release profile, each once: the new file; `--lib` of rcfd-fv, rcfd-turb and rcfd-api; B1 to B3; the feature-registry
+tests (the registry's row on SST and `piso` gains the exception of D5); `docs_site`; `fmt_check` and clippy of the touched
+crates; the mutations; `git apply --check` on every tracked `*.mutation.patch`; `roadmap_proposals.py check`;
+`process_report.py --check`. Then one hosted gate as the brief says, read by the lead.
+
+## Mutations (rule 16)
+
+| Id | Mutation | Must fail |
+|---|---|---|
+| MU1 (committed as `sliding_sst_f1046.mutation.patch`) | the sources take the volumes of the end of the step | U1 |
+| MU2 | the sweep gets the absolute flux in place of the relative one | U1 |
+| MU3 | the wrap pairs keep each owner's diffusivity | C1 (FS) |
+| MU4 | the wrap pairs keep the lagged partner value | C1 (FS) |
+| MU5 | the wall distance is not renewed | W2 |
+| MU6 | the wall speed leaves out the wall's velocity | W1 |
+
+## Decision rule
+
+**Done** if U1, U2, U3, C1, C2, Z, W1, W2, T0, T1, T2, E1, E2, L1, B1, B2 and B3 hold in their registered run, an amendment
+being allowed only for a defective set-up, and MU1 to MU6 are caught. **Partial** otherwise; a miss is kept as an ignored
+`*_known_miss` record with its limit. A failure of the hosted gate is read by the lead against the gate of the base.
+
+## Not covered
+
+BDF2 on the sliding mesh (F-1047's subject in ADR 0931 gap 3); SST on a deforming rotor; the planar slider; every other model;
+a comparison with a measured rotor flow; the order in time of the source volume choice; the cost of the exact wall distance
+on large meshes, which is renewed every step (cells times wall faces, with a box rejection).
