@@ -164,3 +164,72 @@ description (answer 3).
    point, that `inspect_mesh` is checked on every family); (b) K0 requires only that every family it builds is listed; (c)
    K0 becomes an ignored record. Each edits an existing test, so none is taken. F-1096 meets the same three counts with
    its family, so one answer should serve both.
+
+## Addendum 1: results (2026-12-21)
+
+The registration is 889e540b6, alone. The two test edits of the maintainer's answers are 6eb2e8c9b (`build_mesh_f1088.rs`
+C6 (a)) and f4ede042f (`build_mesh_solid_f1097.rs` S4 (j)); the code commit C is e76b254a9. Every check ran once, on C,
+in the release profile.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| P1 | 5 of 5 | 5 of 5 | met |
+| P2 | 8 of 8, 0 bytes changed | 8 of 8, 0; the name taken in (iii) is `annulus_3d_cylindrical_interface` | met |
+| P3 | 45 of 45, 0 bytes changed | 45 of 45 (38 of (a), 7 of (b)), 0 | met |
+| V1 | 12 of 12, R7 changed gives false | 12 of 12, 0 writes, false | met |
+| E1 | 0 differences, 29 cases | 0 on 29 cases, none out of scope | met |
+| E2 | 0 differing values | 0 on 29 cases | met |
+| E3 | every pair equal, 12 of 12 R cases, 7 of 7 registered values | 27 pairs equal, 12 of 12, 7 of 7 | met |
+| E3h | every pair equal | 2 pairs equal (`step-re400`, `step-re800`, 8000 cells) | met |
+| DC | equal bytes | equal, mesh file and recipe | met |
+| G0 | equal | equal | met |
+| G1 | 0 failed | 36 passed, 0 failed over ten files, the golden unedited | met |
+| DE | 0 failed | 0 failed: `--lib` 18 and 33 passed, the `rcfd-mcp` files 47, the `rcfd-workspace` files 10, the `rcfd-api` files 9 | met |
+| DK | 0 failed | 8 passed, 1 failed: K0, 18 families listed against the 13 it builds | **missed** |
+| K1 | 0 failed (does not decide) | 9 passed, 0 failed with the proposed edit: K0 18 names, F1 17 builds with 0 differing items, F3 21 of 21 origins | met |
+| B1 | pass | 3 passed, the file unedited | met |
+| N1f | 8 files; every patch applies | in addendum 2, after this commit | |
+
+So the runs on the built files give the generator's bits on all 29 cases (27 and 2). `w48v_case_hashes` holds one test, an
+ignored record of its own item, so in DE it ran nothing. DK's miss is the conflict named in the registration, and no
+other test failed.
+
+**Mutations**, each on a `git archive` copy of C, one changed file, compiled and run once:
+
+| Id | Failing tests | Caught as registered |
+|---|---|---|
+| MV1 | E1, E2, E3, P3 | yes |
+| MV2 | P1 | yes |
+| MV3 | P2, P3, P1 | yes |
+| MV4 | E1, E3, V1 | yes, by E1; E2 passed |
+| MV5 | P1, DC | yes |
+| MV6 | V1 (R7 and R8) | yes |
+| MV7 | P3 | yes |
+
+MV4 was expected to fail E2 too. It does not: which pair is periodic changes the patches' kinds and not a coordinate, so
+the derived geometry is equal. The table's expectation was wrong there; E1, the other check it names, caught it.
+
+**Deviations.** None from the checks. The tests were run by `cargo test` one command after another, not side by side.
+`rustfmt --check` of the tracked files of `rcfd-workspace` and `rcfd-mcp` and clippy of both with `-D warnings` are clean.
+
+**Question 1, the edit measured by K1** (option (a)): in `flow_builds`, after `g4`, `b1` `box_2d` {`nx` 6, `ny` 4, `ly` 0.5,
+`periodic_y` true}, `b2` `channel_2d` {`nx` 12, `ny` 8, `grading` 3.0}, `b3` `channel_2d_interface` {`nx` 6, `ny` 4,
+`nx_right` 8, `ny_right` 6}, `b4` `wedge_2d` {`nx` 30, `ny` 10}, `b5` `nozzle_2d` {`nx` 30, `ny` 8}; K0's 13 becomes 18,
+F1's 12 becomes 17 (twice), F3's 16 becomes 21 (three times). Nothing else changes. (The copy's `b3` line needs
+`rustfmt`.) With F-1096's family merged as well each count is one more. Until the edit is made, a gate over this work
+fails at K0.
+
+**Not run.** The translator (F-1102, not built). No hosted gate, by the brief.
+
+Size (agent), actual: partial; 1; 1; 1; about 600000.
+
+**Decision.** By the registered rule: **partial**, because DK missed on K0. Every clause b1 to b8 of the acceptance is met
+as measured; what is open is question 1.
+
+### For the lead: roadmap entries
+
+> Status of F-1090: partial.
+
+> ADR 1257, 2026-12-21, partial: build_mesh builds the families box_2d, channel_2d, channel_2d_interface, wedge_2d and nozzle_2d with every option their generators read (physics.nu as the parameter nu); the built file equals the generator's mesh with 0 differences and equal derived geometry on 29 cases, runs on it give the generator's field and flux bits on all 29 (7 registered baseline hashes included), 45 of 45 refusals keep today's text, defaults keep their bits, 7 of 7 mutations caught; one existing test, K0 of inspect_mesh_families_f1158.rs, counts 13 build families and misses with 18, an edit that waits for the maintainer.
+
+> Gap: K0 of crates/rcfd-mcp/tests/inspect_mesh_families_f1158.rs (F-1158) requires exactly 13 build families and fails with the five new ones; adding their builds and raising its three counts to 18, 17 and 21 is an existing-test edit that waits for the maintainer (ADR 1257 question 1; measured on a copy, 9 of 9 pass). Every other registered check is met; then the checks are run once more under a new registration.
