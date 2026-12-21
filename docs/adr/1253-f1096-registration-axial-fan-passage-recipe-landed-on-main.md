@@ -137,3 +137,138 @@ for all families (the maintainer's answer of 2026-12-05, item 7 of that day's li
    (recommended: it only adds a family, and it gives `inspect_mesh` its coverage on fan files); (b) make K0 ask that every
    built family is listed, not that the sets are equal, so later families do not break it, at the price that a family
    without coverage goes unseen; (c) hold the item. F-1090 meets the same assertion with its five families.
+
+## Addendum 1: results (2026-12-21)
+
+The registered run was made on ac4884d1c (the test change; no product code changed after the merge), each check once, the
+test binaries built by one cargo command at a time and run from their crates' folders, the light ones three at a time. The
+checks after the proposal were made on 5ed9911ad. Commits: 49d6ed422 (the merge), ac4884d1c (the item's own test),
+5ed9911ad (the proposal), and this file before and after them.
+
+| Check | Limit | Measured | Met |
+|---|---|---|---|
+| F1 | 2 of 2 as stated | R1 (32 keys given) and R3 (14): three files changed, one journal line, 50 params, 0 wrong, the reply equal to G0's (13784 cells, 035748c621de0cb8; 11536, 4b5709913066ec1b) | met |
+| F2 | 7 of 7, 0 bytes changed | 7 of 7, 0 files changed | met |
+| F3 | every case, none of the 12 missing | 12 files, 0 wrong, none missing | met |
+| F4 | 4 of 4 | 4 of 4; (c) differs at the changed byte 2850366 | met |
+| E1 | 0 differences, 0 refusals, none missing | 12 cases, 0 with a difference or a refusal, none missing | met |
+| E2 | 0 differing values | 0 in each of the four arrays in all 12 | met |
+| E3 | every pair equal, the 12 in the set | 12 of 12 equal, none missing (run with `--ignored`, 125 s) | met |
+| E3f | every pair equal, the 3 in the set | 3 of 3 equal (4a817b4d00991793, f9ab8135d5e41962, 2b326638b9f200b9), none missing | met |
+| TM | reported; E3f under 120 s | the file without `--ignored` 78 s; the runs of E3f 25.1 s, its three mesh builds not in that number | met |
+| NC1 | at least one difference each | hash, points, both seam rotations and the derived geometry differ | met |
+| T1 | no line at either commit | none at 9a7278cef, none at 5ed9911ad | met |
+| RW | 0 failed, file unedited | 8 passed, 1 ignored (its own); 176 case texts; four warnings: SV101 on the C-grid example and `rotating_foundation.rs#60`, SV103 on two others | met |
+| DE | 0 failed | `--lib` 33; `build_mesh_registry_f1098` 5; `build_mesh_solid_f1097` 5; `build_mesh_f1088` 9; `build_mesh_same_transform_f1088` 1; `build_mesh_annulus_pipe_f1091` 9; `inspect_mesh_f1023` 9; `inspect_mesh_list_f1023` 1; `inspect_mesh_recipe_f1089` 8; `list_features_f1026` 7; `native_mesh_f1087` 8; `case_hashes_w48u` 1; `w48v_case_hashes` 0 (its one test is ignored, so it shows nothing); `errors_catalogue_adr0730` 5; 0 failed | met |
+| K0 | 0 failed | `inspect_mesh_families_f1158`: 8 passed, **1 failed: `k0_the_families_built_are_every_build_family`** | **missed** |
+| G1 | 0 failed | `project_list_f270` 1, `tool_list_f275` 8, `tool_list_adr0730` 2, `golden_every_tool_f1001` 1, `doc_counts_f1021` 4 passed | met |
+| B1 | pass, file unedited | 3 passed, 1 ignored (its own) | met |
+| N1 | as stated | the ten registered files; `build.rs` 5 hunks, 9 lines added, 0 removed; `build.rs`, `fan.rs` and the patch equal 8743bf1ae; 354 of 354 patches apply | met |
+
+Rule 7: `fmt_check.py rcfd-workspace` and clippy of `rcfd-workspace` with `-D warnings` passed; `docs_site` 2 passed;
+`roadmap_proposals.py check` accepted the proposal; `process_report.py --check` gives one failure, `docs/adr/index.md` not
+current (generated, the lead's, rule 9).
+
+**K0, the diagnosis.** As registered: the test lists 13 families and the refusal now lists 14. The product is as the
+acceptance asks. No `*_known_miss` copy is written, since the test is an existing one and may not be edited here.
+
+**Mutations**, on an archive of ac4884d1c with its own target folder, each run once, each failing in the registered test:
+MU1 F2 (e); MU2 F3 (fan01, R1); MU3 F3; MU4 F3; MU5 F4 (c), (d); MU6 E1 (R2, R9); MU7 F2 (a); MU8 F1; MU9 E3f (3 of 3
+differ). 9 of 9 caught.
+
+**P0, on the scratch copy.** The first form of the proposed edit failed, in `f3_list_meshes_gives_the_origin_of_every_family`,
+which also counts the builds (16); with that count at 17 a second run gave 9 passed, 1 ignored, 0 failed. So P0 was run
+twice, not once. `f1_flow_families_report_the_file_own` then covers a fan file: 0 differing items, the seam pair with its
+rotation. The edit for question 1 (a), 15 lines added and 9 removed:
+
+```diff
+--- a/crates/rcfd-mcp/tests/inspect_mesh_families_f1158.rs
++++ b/crates/rcfd-mcp/tests/inspect_mesh_families_f1158.rs
+@@ -124,12 +124,18 @@
+             "registry_backward_step",
+             json!({"l_in": 10.0, "l_out": 40.0, "h_in": 8.0, "step": 1.0, "depth": 0.1, "n": [40, 160, 32, 8]}),
+         ),
++        // ADR 1253: the axial fan passage of F-1096
++        (
++            "a1",
++            "axial_fan_sector",
++            json!({"n_up": 8, "n_chord": 12, "n_down": 8, "n_side": 10, "n_mid": 1, "n_span": 16, "n_gap": 7, "n_bl": 2, "growth": 1.2, "first_cell_height": 1e-3}),
++        ),
+     ]
+ }
+ 
+-/// ADR 1088: a build of a registry family, whose file's `recipe_counts` is empty.
+-fn is_registry(family: &str) -> bool {
+-    family.starts_with("registry_")
++/// ADR 1088, ADR 1253: a build of a registry family or of the fan passage, whose file's `recipe_counts` is empty.
++fn no_counts(family: &str) -> bool {
++    family.starts_with("registry_") || family == "axial_fan_sector"
+ }
+ 
+ /// The solid builds of Q: (name, family, params).
+@@ -245,7 +251,7 @@
+         .chain(solid_builds())
+         .map(|(_, f, _)| f.to_string())
+         .collect();
+-    let all = listed == built && built.len() == 13;
++    let all = listed == built && built.len() == 14;
+     println!(
+         "K0: listed {listed:?}, built {built:?} ({} names): {}",
+         built.len(),
+@@ -270,7 +276,7 @@
+         let pv = &r["provided"];
+         let rc = pv["recipe_counts"].as_object().cloned().unwrap_or_default();
+         let want_pairs = pairs_of(&m);
+-        let iii = nm.provided.recipe_counts.is_empty() == is_registry(family)
++        let iii = nm.provided.recipe_counts.is_empty() == no_counts(family)
+             && rc.len() == nm.provided.recipe_counts.len()
+             && nm
+                 .provided
+@@ -324,9 +330,9 @@
+     println!(
+         "F1: {} builds, {bad} differing items: {}",
+         flow_builds().len(),
+-        met(bad == 0 && flow_builds().len() == 12)
++        met(bad == 0 && flow_builds().len() == 13)
+     );
+-    assert_eq!(flow_builds().len(), 12, "F1: the registered builds");
++    assert_eq!(flow_builds().len(), 13, "F1: the registered builds");
+     assert_eq!(bad, 0, "F1 missed");
+ }
+ 
+@@ -459,9 +465,9 @@
+     }
+     let r6 = rows.iter().find(|r| r["path"] == "meshes/r6.rcfdmesh");
+     let used = r6.is_some_and(|r| r["used_by"] == json!(["cases/r6.toml"]));
+-    let all = origins_ok == 16 && want.len() == 16 && others_bad.is_empty() && used;
++    let all = origins_ok == 17 && want.len() == 17 && others_bad.is_empty() && used;
+     println!(
+-        "F3: {} rows (total {}), {origins_ok} of 16 origins as stated, other rows with another key {:?}, r6 used_by {}: {}",
++        "F3: {} rows (total {}), {origins_ok} of 17 origins as stated, other rows with another key {:?}, r6 used_by {}: {}",
+         rows.len(),
+         l["total"],
+         others_bad,
+```
+
+**Deviations.** P0's second run, above. The `ignore` text of E3 says "about 200 s", from ADR 1029; it took 125 s here.
+
+**Not run.** The whole workspace suite and any hosted gate (the lead's). The answer on `rules_w19c` was not used, for the
+reason given under "The maintainer's answers": `rules_w19c` passes unedited because of D9, not because the default h_slit
+mesh is good. Its skewness of 7.57 stands, and the proposed follow-up holds it beside the C-grid's angle.
+
+Size (actual): partial; 1; 3; 1; 330000
+
+**Decision by the registered rule: partial.** Every check but K0 holds and 9 of 9 mutations are caught. K0 waits for the
+maintainer's answer to question 1; with option (a) the edit above is the whole of what is missing.
+
+## For the lead: roadmap entries
+
+> Status: partial.
+
+> Note: ADR 1253, 2026-12-21, partial: the axial_fan_sector family of build_mesh (ADR 1029: the 50 keys of mesh.fan, h_slit and c_grid, today's refusal texts, provided/fan_sector) landed on main of 2026-12-21; on 12 cases (both shipped examples, fan01, R1 to R9) E1 and E2 give 0 differences and E3 12 equal runs of 60 iterations; rules_w19c passes unedited, defaults keep their bits; E3 on 12 cases is opt-in with a fast E3 on the three files; one existing test, K0 of inspect_mesh_families_f1158 (exactly 13 families), fails until the maintainer allows its edit.
+
+> Gap: One existing test fails with the 14th build family: k0_the_families_built_are_every_build_family of crates/rcfd-mcp/tests/inspect_mesh_families_f1158.rs asserts exactly 13. Its edit (one fan build added, 13 to 14) is in ADR 1253 and needs the maintainer's word; every other registered check passes.
+
+> Follow-up: Quality of the axial fan passage meshes: the C-grid's non-orthogonality and the h_slit default's skewness. Deps: F-1096. Acceptance: The shipped C-grid example (79.7 degrees) and the c_grid passage with every other key at its default (79.6), and the h_slit passage with every key at its default (73.4 degrees, skewness 7.57), as measured by check-mesh in ADR 1253, are brought by an opt-in key to a maximum non-orthogonality of at most 70 degrees and a maximum skewness of at most 4 (the limits of rules SV101 and SV102), or the ADR names the face family that prevents it with its measured value; defaults keep their bits; every other limit is registered in the ADR before the run.
+
+The same entries are in `docs/roadmap/proposals/1253-F-1096.json`.
