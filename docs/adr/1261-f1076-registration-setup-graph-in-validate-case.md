@@ -241,3 +241,84 @@ Mutation MU8, added: the graph may fill the budget to the last byte again; the a
 
 The second corrected run: the whole test file, U1's head recording and comparison, the byte count over all 356 pages, T1
 and X, each once, on the corrected code. The decision rule applies to that run; both misses are reported beside it.
+
+## Addendum 3: results (2026-12-21)
+
+All in the release profile, on the code of 8fc6dede2 (the second corrected run of addendum 2).
+
+| Check | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| G1 | equal as sets | 14 of 14 cases, 0 differences | yes |
+| G2 | equal as sets | 12 of 12 cases, 0 differences (**first run: 3 differences in `ring`, addendum 1**) | yes, after a correction |
+| G3 | equal as sets | 26 of 26 cases equal | yes |
+| G4 | every edge and node | 362 nodes, 159 edges, 40 cases | yes |
+| G5 | the motion drives each technique | 0 differences | yes |
+| U1 | equal JSON, every page | 53 cases, 356 pages, 0 differ | yes |
+| U2 | equal at every offset | equal | yes |
+| P1 | at most 36 000 bytes | largest 35 990 (the first run; the correction of addendum 2 can only make a page smaller; the assertion passed again) | yes |
+| P2 | under 36 000 bytes, every page of U1's head replies | largest 35 999 of 356 pages (**the corrected run at 304d5d3df: 3 pages of exactly 36 000, addendum 2**); at the default limit 20 683 | yes, after a correction |
+| W1 | no file changed, added, removed | 0, 0, 0 | yes |
+| T1 | pass; the golden unchanged | 4 files pass; no difference from the base under `crates/rcfd-mcp/tests/golden` | yes |
+| X | pass | the 10 files, `--lib` of rcfd-api (161) and rcfd-mcp (18) and `docs_site` pass, 0 failed | yes |
+| NC | each a difference | 1, 1, 2 differences | yes |
+
+Mutations, each on the worktree, the file restored after it:
+
+| Mutation | Expected | Caught by |
+| --- | --- | --- |
+| MU1 (committed as the patch) | G1 g04 | G1, g04, 2 differences |
+| MU2 | G1 | G1, 10 cases (NC too) |
+| MU3 | G1, G5 | G1 in all 14 cases, G5 (NC too) |
+| MU4 | G1 g02, G2 g16 | G1 g02, g03, g04; G2 g16 |
+| MU5 | G1 g10, G2 g19 | G1 g10, G2 b05 (g19), G3 (NC too) |
+| MU6 | P1 | P1, P2 at limit 500 |
+| MU7 | U2 | U2 |
+| MU8 (addendum 2) | P2 at limit 500 | P2 at limit 500 only |
+
+Deviations:
+
+- Two corrections of the library code after a run (addenda 1 and 2), and one test added after the first run. No limit was
+  changed and no test was edited. The defects were found by the registered rows, but P2's by a script over the recorded
+  replies, since the test written first covered less than its row.
+- A sliding technique that names a pair which does not exist gives a `pair` node of kind `missing`, by choice 3; the table of
+  nodes above does not list that kind.
+- U1's base recording was made on the base's library code with the new test file. U1 was recorded at the head twice,
+  at 304d5d3df and at 8fc6dede2, with 0 differences in both.
+- Of the 356 pages, 21, all at `limit` 500, hold so much spec that `setup_graph` is `null`. A smaller `limit` gives it, as
+  "The page" registers; at the default limit no seeded case has a `null`.
+
+Not run: `baseline_hashes` (no shared solver file touched) and `npm test` (no Studio source touched), as registered.
+`rustfmt --check` on the tracked files of rcfd-api and rcfd-mcp and clippy of both with `-D warnings` are clean.
+
+Found beside the item, and older than it: `validate_case` answers `ok: false` on valid sliding cases. The feature registry
+(`crates/rcfd-api/rules/feature_registry.json`, feature `sliding`) lists `mesh.sliding.rotor_walls` as an attachment to a
+patch, but the key is the enumeration `rotating` or `rest`, so the reply has the error VC200 "the mesh has no patch
+'rotating'". All 15 seeded cases with `[mesh.sliding]` whose mesh is built have it in the replies of the base. It is left as it
+is, because the acceptance keeps the existing fields; a follow-up is proposed below.
+
+Size (actual): done; 0; 0; 1; 700000
+
+(The bytes read are an estimate.)
+
+Decision: **done** by the registered rule: every row is met on the second corrected run. Rows G2 and P2 were each missed
+once before, by defects of the new code, and corrected under addenda written before the next run. If the lead holds that a
+row missed on its first run keeps the item partial, the measured numbers of both are above.
+
+## Open questions for the maintainer
+
+1. May the description of the tool `validate_case` name the new field? A client that reads only the tool list does not
+   learn of `setup_graph`. It changes one existing entry of `tools_list_project_f270.json`, which rule 3 does not approve in
+   advance. (a) Yes: one sentence is added to the description and the lead re-records that entry. (b) No: the field stays
+   described in `docs/mcp-tools.md` alone. Recommended: (a).
+
+## For the lead: roadmap entries
+
+Status of F-1076: done. Note:
+
+> ADR 1261, 2026-12-21, done: validate_case returns the additive field setup_graph (regions, motions, DOFs, connectors, techniques, pairs, coupling surfaces and linked solid cases as nodes; moves, drives, loads, joins and couples as edges), equal to the expected graph on 26 of 26 seeded cases; the other fields are equal on 356 of 356 pages of 53 cases, every page stays under 36 000 bytes, nothing is written and the tools-list golden is unchanged; two rows (G2, P2) were missed once by defects of the new code and met after corrections registered in addenda 1 and 2.
+
+Follow-up (the lead numbers it), key `sliding-rotor-walls-not-a-patch`, deps F-1116:
+
+> validate_case raises no VC200 for mesh.sliding.rotor_walls, which is an enumeration and not a patch
+
+> Every limit not stated here is registered in the ADR before the run. The feature registry no longer lists mesh.sliding.rotor_walls as an attachment to a patch; validate_case gives 0 diagnostics at that path on the 15 seeded sliding cases g01 to g13, g15 and g16 of ADR 1261, and ok true on those of them that have no other error; a check over the registry finds 0 attachments whose key is an enumeration in the schema; every other diagnostic of F-1032's and F-1116's seeded cases keeps its code, path and text.
