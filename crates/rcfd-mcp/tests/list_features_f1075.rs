@@ -68,7 +68,7 @@ fn reply(name: &str) -> Value {
     json!({"motions": v["motions"], "connectors": v["connectors"], "techniques": v["techniques"]})
 }
 
-fn list<'a>(v: &'a Value) -> &'a [Value] {
+fn list(v: &Value) -> &[Value] {
     v.as_array().map_or(&[], Vec::as_slice)
 }
 
