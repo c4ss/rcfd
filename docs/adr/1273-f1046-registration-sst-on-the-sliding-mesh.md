@@ -202,3 +202,47 @@ the check at step 100 (0.5 rad, half a pitch: rotor cells stand beyond the stato
 re-imaging). The limit is the registered one. The walls are cylinders of flat facets with the same section at every z, so the
 reference is the distance in the plane to the wall facets as segments and to their images by plus and minus 60 degrees. The
 rest run of UA in U2 is `pimple` with one outer iteration, as in Z2 and Z3, because the frozen join does not run SST with `piso`.
+
+## Amendment 2 (2026-12-21, after the first run of the new file, before the corrected runs)
+
+**The first run** (commit d544e9dc3, all tests but T1 and T2) met U1, U2 and U3 on UA, C1, C2, W2, T0 and E2, and missed:
+
+| Check | Measured in the first run | Limit |
+|---|---|---|
+| U1 on US | spread 1.258e-4 | 1e-10 |
+| U2 on US | k 1.295e-4, omega 7.097e-5 | 1e-12 |
+| Z1 | u 5.600e-3, k 1.459e-4, omega 1.137e-5, nu_t 1.018e-4 | 1e-12 |
+| Z2 | u 5.197e-3, k 2.189e-4, omega 2.608e-5, nu_t 1.034e-4 | 1e-12 |
+| Z3 | u 1.271e-3, k 6.439e-4, omega 3.067e-5, nu_t 2.065e-3 | 1e-12 |
+| Z4 | u 1.190e-3, k 2.341e-4, omega 1.781e-5, nu_t 1.749e-3 | 1e-12 |
+| W1 | 2.129e-1 (automatic), 2.021e-1 (low_re) | 1e-8 |
+| E1 | 6 of 12 | 12 of 12 |
+| L1 | 1.908 | 1e-8 |
+
+The causes were then measured on a scratch copy, with diagnostic tests that are not committed.
+
+**Z is a miss and is not amended.** The sliding step replaces the old flux on every interface face by its interpolated and
+corrected value (ADR 0216 M4) also when the rotor has not turned, so the flow differs from the frozen join at zero speed. A
+laminar run does the same (10 steps: 2.98e-3 m/s annulus, 1.09e-3 m/s sector), without any code of this item. With the old flux and
+its defect kept on a step that turns nothing, the difference is 0 in u and k on both pairs, laminar and SST. The coupling of
+SST therefore adds nothing to it. The remedy changes laminar runs, which a10 forbids; confined to SST runs at exactly zero
+speed it would satisfy the check and leave the remap as it is at any other speed. It is not made here. The four tests become
+ignored `*_known_miss` records with their limit.
+
+**Four set-ups are defective** and get a corrected test with the registered limits; the first tests stay as ignored records.
+
+- **US** (U1, U2). The true seams of a sector take the partner's value of the last sweep, on the mesh at rest too: with 2 outer
+  iterations the reference itself is not uniform (existing code, 3 steps: 5.3e-5 in k, 2.4e-5 in omega). The lag contracts per
+  sweep by at most `d/(1 + d)`, `d = Gamma dt/h^2 = (1e-3 + 0.85 x 0.5) x 0.0021/0.045^2 = 0.44`, that is 0.31; from the
+  change of a step, about 4e-4, to 1e-14 it takes 21 sweeps. Corrected: 30 outer iterations on both sides. **What this does
+  not show:** with few outer iterations a sliding sector keeps a non-uniformity of about 1e-4, as the frozen sector does.
+- **W1**. The report's default statistic is the patch average and the test computes the maximum. Corrected: `statistic = "max"`.
+- **E1**. The test removed the initial k and omega that `k_epsilon` and `rsm` need, gave `mixing_length` no length and `rsm`
+  walls it has no treatment for, so other refusals came first. Corrected: those keys written, the fixed patches of `rsm`
+  with `turbulence = "zero_gradient"`.
+- **L1**. A solved motion takes its load at the start of the step, so the load of step n + 1 is the report after step n.
+  Corrected: compared with that shift.
+
+The diagnostic tests already ran forms of the corrected US (3 steps), E1 and L1 set-ups, so those outcomes were partly known when
+this was written. **Consequence for the decision rule:** Z missed for a reason that is not a defective set-up, so the outcome
+is partial whatever the remaining runs give.
