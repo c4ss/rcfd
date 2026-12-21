@@ -192,3 +192,13 @@ being allowed only for a defective set-up, and MU1 to MU6 are caught. **Partial*
 BDF2 on the sliding mesh (F-1047's subject in ADR 0931 gap 3); SST on a deforming rotor; the planar slider; every other model;
 a comparison with a measured rotor flow; the order in time of the source volume choice; the cost of the exact wall distance
 on large meshes, which is renewed every step (cells times wall faces, with a box rejection).
+
+## Amendment 1 (2026-12-21, before any run of a check): the set-up of W2
+
+FS has its interface at the middle of the gap, so the wall nearest to every cell is on the cell's own side of the interface:
+neither the renewal of the wall distance nor the images of D3 can change a value there, and W2 (with MU5) would test nothing.
+W2 is therefore run on **FW**: FS with `r_interface = 1.7`, whose outer rotor cells are nearest to the outer wall, 220 steps, with
+the check at step 100 (0.5 rad, half a pitch: rotor cells stand beyond the stator's seam) and at step 210 (just after the
+re-imaging). The limit is the registered one. The walls are cylinders of flat facets with the same section at every z, so the
+reference is the distance in the plane to the wall facets as segments and to their images by plus and minus 60 degrees. The
+rest run of UA in U2 is `pimple` with one outer iteration, as in Z2 and Z3, because the frozen join does not run SST with `piso`.
