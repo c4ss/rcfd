@@ -224,3 +224,91 @@ rotation part becomes the ignored `f_fast_rotation_known_miss`; `r1_rotation_sto
 | Fc | the rotation of F with the radial cells doubled (32 x 56, `grading = 72`), against `Z_dt`, each part | `<= 5e-2` | ADR 0451, row QFo, as F | `2.99e-2; 3.94e-2` (the model) | 1.3 | code verification |
 
 F counts as missed whatever Fc gives, and by the registered rule the item is then partial.
+
+## Addendum 1: results (2026-12-21)
+
+Commits: 9e37f7470 (this registration, alone), 2ff2cd978 (the library entry, the registered tests, the paragraph in
+`docs/cosimulation-protocol.md`; every registered run was made on it), then amendment 1, its test split with Fc, and the committed
+mutation. Release profile; logs in the scratch folder.
+
+| id | limit | measured | met |
+|---|---|---|---|
+| T1 transverse, `S = 10` | `3e-2` each part | damping `1.52e-3`, added mass `2.06e-3` | yes |
+| T2 transverse, `S = 100` | `3e-2` | `3.32e-3`, `8.5e-4` | yes |
+| R1 rotation, `S = 10` | `3e-2` | `2.19e-2`, `2.89e-2` | yes |
+| R2 rotation, `S = 100` | `3e-2` | `7.9e-3`, `1.49e-2` | yes |
+| L levels against `Z_dt` | `3e-2` | T1 `<= 3.3e-3`; T2 `<= 2.2e-3`; R2 `<= 1.65e-2`; R1 real `<= 2.29e-2`, imaginary `3.075e-2`, `3.008e-2`, `2.978e-2` at `N = 50, 100, 200` | **no** (R1, two levels) |
+| O observed order | `0.5` to `1.5` | `1.007`, `1.002`, `1.002`, `1.000` | yes |
+| P periodicity | `1e-4` | at most `2.2e-5` | yes |
+| S superposition | `1e-3` | `2.7e-6` | yes |
+| M amplitude ratio 2 | `1e-3` | in phase `1.0e-5`, quadrature `1.3e-5` | yes |
+| W complex shape | `1e-3` | `1.3e-6` | yes |
+| F fast, transverse | `5e-2` | `4.4e-3`, `5.7e-3` | yes |
+| F fast, rotation | `5e-2` | `5.046e-2`, `7.774e-2` | **no** (`f_fast_rotation_known_miss`) |
+| Fc (amendment 1) | `5e-2` | `2.989e-2`, `3.940e-2` (the diagnosis predicted `2.989e-2`, `3.939e-2`) | yes, added after the misses |
+| D bits of `drive_mode` | equal | equal | yes |
+| G mesh | `1e-12`; `0`; `0.5 q0` | `6.7e-17`; `0`; `0.977 q0` | yes |
+| V refusals | each | ten refused by name | yes |
+| E `sa_aerodamp`, unedited | passes | 6 passed, 7 ignored | yes |
+| NC1, NC2, NC3 | at least `3e-2`, `5e-2`, `5e-2` | `1.28e-1`, `3.73e-1`, `1.94e-1` | hold |
+
+**The lag.** At `N = 200` the damping exceeds the extrapolated one by `4.74e-2` (T1; D4's model `4.8e-2`, the plain estimate
+`tan(w dt) Im Z/Re Z` `5.5e-2`) and `1.243e-1` (T2; model `1.26e-1`, estimate `1.33e-1`). The extrapolation removes it.
+
+**The complex shape.** The cross term is `1e-6` of the work: the added-mass matrix of the cylinder is symmetric, so the work of `A + i B`
+is also the plain sum of the two real runs. The face work of the last cycle, a trapezoid in each step, is `6e-3` lower (record).
+
+**The two misses** have the cause of amendment 1: first order in the wall cell, in the wall force of a curved wall that moves along
+itself. R1 met its limit with little to spare (`2.89e-2` of `3e-2`) for the same reason.
+
+### Mutations (on a `git archive` copy with its own target folder; `mutate.py`, `mutations.log`)
+
+| mutation | caught by |
+|---|---|
+| MU1 `C_R + P_I` (committed) | W (`1.55`) |
+| MU2 `-cos` | W (`1.7e-1`), G, the unit test |
+| MU3 no ramp | the unit test only, as planned |
+| MU4 projections in the wrong order | W (`1.7e-1`) |
+| MU5 the wall one step late | F, Fc, D, G |
+| MU6 no smoothing | G (the interior point does not move) |
+
+All six were caught.
+
+### Other checks
+
+- Unit tests of `rcfd-post`: 32 passed. `docs_site`: 2 passed. Fast tests of the new file: 7 passed, 5 ignored.
+- `rustfmt --check` on the tracked files of `rcfd-post` and `rcfd-api`: clean. `cargo clippy -p rcfd-post -p rcfd-api --all-targets -- -D
+  warnings`: clean. `git apply --check`: all 354 tracked mutation patches apply.
+- `process_report.py --check`: only `docs/adr/index.md` is not current, which is the lead's file. `roadmap_proposals.py check`: passes.
+
+### Not run, and deviations
+
+- `baseline_hashes` and the workspace suite were not run locally: no file of `rcfd-fv` or of `rcfd-api/src` changed. The hosted gate
+  runs them.
+- The registered tests F and R1 were split and renamed by amendment 1. No existing test, golden or hash table was edited, no case
+  key, reply field or inventory row was added, and no file of the dynamic-mesh case path was touched.
+- Actual size: partial; 0; 4; 0; about 330000.
+
+### Decision
+
+**Partial**, by the registered rule: F (rotation) and L (two levels of R1) missed. Every clause of the acceptance of F-1050 was met
+on its registered run: T1, T2, R1, R2, S, M, W, the lag (O, L for T1, T2, R2) and E. The misses are of a fast companion and of the
+per-level comparison, not of the comparison with the closed forms. The lead may weigh that; the rule as registered says partial.
+
+## Open questions for the maintainer
+
+None. The follow-up below keeps default results; it needs no decision before it is issued.
+
+## For the lead: roadmap entries
+
+F-1050, proposed status **partial**.
+
+> ADR 1265, 2026-12-21, partial: rcfd_post::solid_aerodamp::drive_wall_mode moves a wall patch of a [cosim] case in a real or complex shape given per wall point; the oscillating cylinder at Stokes numbers 10 and 100 gives the closed-form added mass and damping within 3.3e-3 (transverse) and the torque within 2.9e-2 (rotation) after the time-step extrapolation (limit 3e-2), superposition 2.7e-6, amplitude 1.3e-5, complex shape 1.3e-6; two companion rows of the rotation missed.
+
+Gap:
+
+> Every clause of the acceptance met on its registered run; two registered companions of the rotation missed: the fast mesh (5.0e-2 and 7.8e-2 against the discrete form, limit 5e-2) and the added-mass part of two levels at Stokes number 10 (3.08e-2, 3.01e-2, limit 3e-2). Cause: patch_face_forces takes the tangential v/r of the transposed gradient from the owner cell, first order in the wall cell on a curved wall that moves along itself (follow-up).
+
+Follow-up (deps F-1050):
+
+> Wall stress of a curved wall moving along itself: the transposed-gradient term from the wall velocity (opt-in). Acceptance: Every limit not stated here is registered in the ADR before the run. An opt-in evaluation of the wall force takes the tangential part of the transposed velocity gradient from the wall's own velocity instead of the owner cell's gradient. On the set-ups of ADR 1265 the rotating cylinder at Stokes number 10 (64 x 48 cells) gives both parts of the torque at N = 50, 100 and 200 within 3e-2 of the discrete closed form, and the fast mesh (32 x 28) is within 5e-2; the transverse results stay within their limits of ADR 1265; without the option every result keeps its bits (baseline_hashes).
