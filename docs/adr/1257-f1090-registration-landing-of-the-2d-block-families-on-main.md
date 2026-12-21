@@ -233,3 +233,10 @@ as measured; what is open is question 1.
 > ADR 1257, 2026-12-21, partial: build_mesh builds the families box_2d, channel_2d, channel_2d_interface, wedge_2d and nozzle_2d with every option their generators read (physics.nu as the parameter nu); the built file equals the generator's mesh with 0 differences and equal derived geometry on 29 cases, runs on it give the generator's field and flux bits on all 29 (7 registered baseline hashes included), 45 of 45 refusals keep today's text, defaults keep their bits, 7 of 7 mutations caught; one existing test, K0 of inspect_mesh_families_f1158.rs, counts 13 build families and misses with 18, an edit that waits for the maintainer.
 
 > Gap: K0 of crates/rcfd-mcp/tests/inspect_mesh_families_f1158.rs (F-1158) requires exactly 13 build families and fails with the five new ones; adding their builds and raising its three counts to 18, 17 and 21 is an existing-test edit that waits for the maintainer (ADR 1257 question 1; measured on a copy, 9 of 9 pass). Every other registered check is met; then the checks are run once more under a new registration.
+
+## Addendum 2: the checks after the results commit (2026-12-21)
+
+N1f: **met**. `git diff --name-only` from B names the 8 registered files and no other; all 354 tracked mutation patches
+apply (353 at B, and the new one). `rcfd-cli` `docs_site` passes (0 failed). `roadmap_proposals.py check` accepts the
+proposal. `process_report.py --check` names one failure, the generated `docs/adr/index.md` that is not current, which rule
+9 leaves to the lead. The decision of addendum 1 stands: partial, on DK alone.
