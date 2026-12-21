@@ -20,9 +20,9 @@
     "mcp_tool": 82,
     "cli_command": 55,
     "cli_option": 224,
-    "case_key": 1024,
+    "case_key": 1026,
     "monitor_format_key": 6,
-    "total": 1460
+    "total": 1462
   },
   "capabilities": [
     {"id":"service:cosim.advance","kind":"service_method","source":"service.info"},
@@ -1327,8 +1327,10 @@
     {"id":"case:sources.*.disk_centre","kind":"case_key","source":"settings.schema","type":"array"},
     {"id":"case:sources.*.distribution","kind":"case_key","source":"settings.schema","type":"string","enum":["smooth","cell"]},
     {"id":"case:sources.*.inertial_resistance","kind":"case_key","source":"settings.schema","type":"number"},
+    {"id":"case:sources.*.laboratory_walls","kind":"case_key","source":"settings.schema","type":"array"},
     {"id":"case:sources.*.magnetic_field","kind":"case_key","source":"settings.schema","type":"array"},
     {"id":"case:sources.*.model","kind":"case_key","source":"settings.schema","type":"string","enum":["ergun","darcy_forchheimer"]},
+    {"id":"case:sources.*.motion","kind":"case_key","source":"settings.schema","type":"string"},
     {"id":"case:sources.*.particle_diameter","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:sources.*.permeability","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:sources.*.porosity","kind":"case_key","source":"settings.schema","type":"number"},
