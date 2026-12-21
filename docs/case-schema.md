@@ -2615,6 +2615,7 @@ since F-259 (ADR 0191) in transient compressible runs (below); see `docs/dynamic
 | `dynamic_mesh.enabled` | bool, false | move the mesh |
 | `dynamic_mesh.motion` | `prescribed` (default), `six_dof` | source of the motion of the moving patches |
 | `dynamic_mesh.deformation` | `rigid` (default), `smoothing`, `layering`, `remeshing` | all points follow, or the interior is smoothed, or the layer next to the piston `xmax` of a `box_3d` mesh deforms and layers are removed and added (compressible; `piso` / `pimple` with `mesh.box_3d.section = "rectangles"` or `"triangles"`), or the piston `xmax` of the tetrahedral `box_3d` mesh of `[dynamic_mesh.remeshing]` moves with a band of `2 h0` behind it and local operators repair the cells after every step with a conservative remap (compressible only; F-305, ADR 1165, the library of F-247, ADR 0215) |
+| `dynamic_mesh.region_motion` | string, `""` | the motion of `[motions]` that moves the moving patches, with the optional table `[dynamic_mesh.region_coupling]` (F-1070, ADR 1258; see "A motion on a dynamic mesh"); empty = `dynamic_mesh.motion` |
 | `dynamic_mesh.moving_patches` | list of strings, `[]` | patches that carry the motion (required, except for a rigid prescribed motion, ADR 0183 P-B) |
 | `dynamic_mesh.follow_patches` | list of strings, `[]` | patches whose velocity is the mesh velocity (empty = the moving patches); their `velocity` must stay `"fixed"` and their `velocity_value` only sets the initial flux |
 | `dynamic_mesh.fixed_patches` | list of strings, `[]` | smoothing: patches whose points do not move; all other non-moving patches slide in their plane |
@@ -2798,7 +2799,8 @@ Two optional tables of named entries, absent from a case that does not write the
 is a rotation of a region about an axis; a connector is a load between the solved rotations. `[mesh.sliding]` takes a
 motion with `motion = "<name>"` (the key `mesh.sliding.motion`, default empty) in place of `angular_velocity`; the two
 together are a located error. A `rotating_frame` source takes one with `sources.<n>.motion` (F-1071, ADR 1259; see
-`sources`). The dynamic mesh does not take a motion yet.
+`sources`). A dynamic mesh takes one with
+`dynamic_mesh.region_motion = "<name>"` (F-1070, below).
 
 `[motions.<name>]`:
 
@@ -2807,7 +2809,7 @@ together are a located error. A `rotating_frame` source takes one with `sources.
 | `region` | The cell zone the motion moves. For `[mesh.sliding]` it must be the pair's rotor zone: `rotor` on the two generators, the entry's `rotor_zone` on a named pair. For a `rotating_frame` source it is empty or the source's `cell_zone`. Empty: a lumped inertia that moves no mesh |
 | `kind` | `"fixed"` (default), `"prescribed"` or `"solved"` |
 | `axis`, `origin` | The rotation axis `[x, y, z]`, any length but zero (required unless fixed), through `origin` (m; empty: the origin). For `[mesh.sliding]` they must be the pair's axis |
-| `dofs` | Empty or `["rotation"]`: the one degree of freedom yet, named `<name>.rotation` by connectors |
+| `dofs` | Empty or `["rotation"]`: the rotation about `axis`, named `<name>.rotation` by connectors; `["translation"]`: a solved translation along `axis`, named `<name>.translation`, for `dynamic_mesh.region_motion` only (F-1070). One per motion |
 | `angular_velocity` or `angle_expression` | prescribed: the constant speed in rad/s (the same run, bit for bit, as `mesh.sliding.angular_velocity` of that speed), or the angle as an expression of `t` in radian |
 | `inertia` or `[motions.<name>.inertia_from]` | solved: the moment of inertia about the axis in kg m^2, of the whole rotor (also on a sector pair, whose fluid torque is multiplied by the number of sectors), or `solid_case` and `set`: the inertia of an element set of a solid case (F-1068) |
 | `[motions.<name>.initial]` | solved: `angle` (rad) and `angular_velocity` (rad/s) at `t = 0`; the rotor walls start at that speed |
@@ -2837,6 +2839,52 @@ region named by two motions (both are named); a connector end that is no solved 
 `kind` or `type`; `inertia` with `inertia_from`; `angular_velocity` with `angle_expression`; a motion that is fixed, or
 does not exist, named by `mesh.sliding.motion`; a motion on the planar slider; and every refusal of the connector
 library (a table of fewer than two points, a floating DOF), at the entry it names.
+
+### A motion on a dynamic mesh (F-1070, ADR 1258)
+
+`dynamic_mesh.region_motion = "<name>"` moves the `moving_patches` of a rigid or smoothed mesh by a motion: a prescribed
+rotation, a solved rotation or a solved translation. The motion's `region` stays empty; its `force_patches` are the walls
+whose fluid load drives it (empty: the moving patches).
+
+For a translation `inertia` is the mass in kg and `origin` the reference point (the centre of mass) at `t = 0`, where it
+starts at rest. Its position is the coordinate of that point along the unit axis, so a spring's `rest` is such a
+coordinate too, and connector values are in m, N, N/m and N s/m.
+
+```toml
+[dynamic_mesh]
+enabled = true
+moving_patches = ["xmin"]
+fixed_patches = ["xmax"]
+deformation = "smoothing"
+region_motion = "piston"
+
+[dynamic_mesh.region_coupling]
+scheme = "strong"
+added_mass = 0.04
+force_scale = 0.02
+
+[motions.piston]
+kind = "solved"
+dofs = ["translation"]
+axis = [1.0, 0.0, 0.0]
+origin = [0.01, 0.0, 0.0]
+inertia = 0.01
+
+[connectors.spring]
+type = "spring"
+a = "piston.translation"
+stiffness = 1.97
+```
+
+The optional table `[dynamic_mesh.region_coupling]` has the keys, defaults and checks of
+`[dynamic_mesh.six_dof.coupling]`; absent, the coupling is loose. Its `added_mass` is in the unit of `inertia` (kg m^2 for
+a rotation). A body with one free degree of freedom gives the same run either way: the falling block and the pistons of
+ADR 0211 and ADR 0250 written with a motion and connectors equal their `six_dof` runs bit for bit.
+
+Located errors: `region_motion` with `motion = "six_dof"` or a key of `[dynamic_mesh.six_dof]`; an unknown or fixed motion;
+the compressible solver, layering or remeshing; a displacement or rotation expression beside it; a motion with a `region`;
+`region_coupling` without `region_motion`; the strong scheme with a prescribed motion or `rest_patches`. `mesh.sliding.motion`
+refuses a translation.
 
 ## Wave 21B: `regions` (F-216, ADR 0036)
 

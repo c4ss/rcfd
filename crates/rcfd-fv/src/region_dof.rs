@@ -407,6 +407,17 @@ impl DofSystem {
         d.rotation.then_some((d.axis, d.origin))
     }
 
+    /// Moment of inertia or mass of DOF `i`.
+    pub fn inertia(&self, i: usize) -> f64 {
+        self.dofs[i].inertia
+    }
+
+    /// The unit axis of DOF `i`; `None` for a rotation.
+    pub fn translation_axis(&self, i: usize) -> Option<Vec3> {
+        let d = &self.dofs[i];
+        (!d.rotation).then_some(d.axis)
+    }
+
     /// `sum m_i q_i'^2 / 2`.
     pub fn kinetic_energy(&self) -> f64 {
         self.dofs
@@ -525,7 +536,17 @@ impl DofSystem {
 
     fn accel(&self, q: &[f64], v: &[f64], ext: &[f64]) -> Vec<f64> {
         let f = self.forces(q, v, ext);
-        f.iter().zip(&self.dofs).map(|(f, d)| f / d.inertia).collect()
+        // F-1070, ADR 1258: a translation takes the operations of `sixdof::Body` (`f (1/m)`), so the two give the same bits
+        f.iter()
+            .zip(&self.dofs)
+            .map(|(f, d)| {
+                if d.rotation {
+                    f / d.inertia
+                } else {
+                    f * (1.0 / d.inertia)
+                }
+            })
+            .collect()
     }
 
     fn powers(&self, q: &[f64], v: &[f64]) -> Vec<f64> {

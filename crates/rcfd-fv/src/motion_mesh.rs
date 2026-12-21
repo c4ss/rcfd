@@ -15,7 +15,9 @@ use crate::fsi::WallPressure;
 use crate::geometry::FvGeometry;
 use crate::pimple::{PimpleSolver, StepInfo};
 use crate::region_dof::DofSystem;
-use crate::sixdof::{patch_force_moment, patch_force_moment_wall_gradient, Body, BodyState, Integrator, Placement};
+use crate::sixdof::{
+    patch_force_moment, patch_force_moment_wall_gradient, Body, BodyState, Integrator, Placement, QUAT_IDENTITY,
+};
 use crate::sliding::{rotor_wall_conditions, sliding_step, turning_surface_gradients, SlidingStep};
 use crate::sliding_periodic::{
     periodic_rotor_wall_conditions, periodic_sliding_step, periodic_sliding_step_coupled, PeriodicSlidingStep,
@@ -82,6 +84,16 @@ impl RigidMap {
                 vec3::add(vec3::add(*origin, mat_vec(&r, vec3::sub(p0, *origin))), *translation)
             }
             RigidMap::Body(p) => p.map_point(p0),
+        }
+    }
+
+    /// The point the moment of the fluid load is taken about at this pose: a body's centre of mass, or the moved origin.
+    pub fn moment_point(&self) -> Vec3 {
+        match self {
+            RigidMap::AxisAngle {
+                origin, translation, ..
+            } => vec3::add(*origin, *translation),
+            RigidMap::Body(p) => p.x,
         }
     }
 }
@@ -341,6 +353,133 @@ impl MotionSource for SolvedRotation {
         if let Some(sys) = self.trial.take() {
             self.accepted = sys;
         }
+    }
+}
+
+/// A translation of F-1062's solved DOFs as a motion source (F-1070, ADR 1258): each trial advances the accepted system by
+/// the fluid force along the DOF's axis, held over the step, and the system's connectors. The DOF's position is the
+/// coordinate of the reference point along the unit axis `a`: the point is `base + q a`.
+pub struct SolvedTranslation {
+    accepted: DofSystem,
+    trial: Option<DofSystem>,
+    dof: usize,
+    axis: Vec3,
+    base: Vec3,
+    x_init: Vec3,
+    integrator: Integrator,
+    force: f64,
+}
+
+impl SolvedTranslation {
+    /// The source of the translation `motion.dof` of `system` (its state accepted), whose reference point is on the line
+    /// along the DOF's axis through `origin`. Refuses a DOF the system does not have and a rotation.
+    pub fn new(
+        system: DofSystem,
+        motion: &str,
+        dof: &str,
+        origin: Vec3,
+        integrator: Integrator,
+    ) -> Result<SolvedTranslation, String> {
+        let at = format!("motion '{motion}', DOF '{dof}'");
+        let i = system
+            .dof_index(motion, dof)
+            .ok_or_else(|| format!("{at}: the system has no such DOF"))?;
+        let axis = system
+            .translation_axis(i)
+            .ok_or_else(|| format!("{at}: a solved translation needs a translation DOF, this one is a rotation"))?;
+        let base = vec3::sub(origin, vec3::scale(axis, vec3::dot(axis, origin)));
+        Ok(SolvedTranslation {
+            x_init: vec3::add(base, vec3::scale(axis, system.position(i))),
+            accepted: system,
+            trial: None,
+            dof: i,
+            axis,
+            base,
+            integrator,
+            force: 0.0,
+        })
+    }
+
+    fn point(&self, system: &DofSystem) -> Vec3 {
+        vec3::add(self.base, vec3::scale(self.axis, system.position(self.dof)))
+    }
+}
+
+impl MotionSource for SolvedTranslation {
+    fn moment_point(&self) -> Vec3 {
+        self.point(&self.accepted)
+    }
+
+    fn needs_load(&self) -> bool {
+        true
+    }
+
+    fn trial(&mut self, _t: f64, dt: f64, load: FluidLoad) -> Result<Pose, String> {
+        let mut sys = self.accepted.clone();
+        self.force = vec3::dot(self.axis, load.force);
+        let mut loads = vec![0.0; sys.n_dofs()];
+        loads[self.dof] = self.force;
+        sys.advance(dt, self.integrator, &loads)?;
+        let x = self.point(&sys);
+        self.trial = Some(sys);
+        Ok(Pose {
+            turn: None,
+            map: RigidMap::Body(Placement {
+                x_init: self.x_init,
+                q_init: QUAT_IDENTITY,
+                x,
+                q: QUAT_IDENTITY,
+            }),
+        })
+    }
+
+    fn accept(&mut self) {
+        if let Some(sys) = self.trial.take() {
+            self.accepted = sys;
+        }
+    }
+}
+
+/// The state of a solved DOF at the end of the last accepted step.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DofState {
+    /// Angle [rad] or coordinate along the axis [m].
+    pub position: f64,
+    /// Its rate.
+    pub rate: f64,
+    /// Its acceleration.
+    pub acceleration: f64,
+    /// The mass [kg] or the moment of inertia about the axis [kg m^2].
+    pub inertia: f64,
+    /// The generalised fluid load held over the step: the torque about the axis [N m] or the force along it [N].
+    pub fluid_load: f64,
+}
+
+/// A motion source that solves one DOF of a [`DofSystem`].
+pub trait SolvedSource: MotionSource {
+    /// The state accepted last.
+    fn state(&self) -> DofState;
+}
+
+fn dof_state(system: &DofSystem, i: usize, fluid_load: f64) -> DofState {
+    DofState {
+        position: system.position(i),
+        rate: system.rate(i),
+        acceleration: system.acceleration(i),
+        inertia: system.inertia(i),
+        fluid_load,
+    }
+}
+
+impl SolvedSource for SolvedRotation {
+    fn state(&self) -> DofState {
+        dof_state(&self.accepted, self.dof, self.torque)
+    }
+}
+
+impl SolvedSource for SolvedTranslation {
+    fn state(&self) -> DofState {
+        dof_state(&self.accepted, self.dof, self.force)
     }
 }
 

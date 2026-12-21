@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --test region_motion_f1070 p2_spring_piston_bit_for_bit
+diff --git a/crates/rcfd-fv/src/region_dof.rs b/crates/rcfd-fv/src/region_dof.rs
+index aedc60a63..0dad0bc3f 100644
+--- a/crates/rcfd-fv/src/region_dof.rs
++++ b/crates/rcfd-fv/src/region_dof.rs
+@@ -543,7 +543,7 @@ impl DofSystem {
+                 if d.rotation {
+                     f / d.inertia
+                 } else {
+-                    f * (1.0 / d.inertia)
++                    f / d.inertia
+                 }
+             })
+             .collect()

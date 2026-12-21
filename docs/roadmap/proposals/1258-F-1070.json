@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1258",
+  "item": "F-1070",
+  "base": "9a7278cef76c457907e84dd1fe9288334e0b5f79",
+  "status": "done",
+  "note": "ADR 1258, 2026-12-21, done: dynamic_mesh.region_motion = <name> moves the patches of a rigid or smoothed dynamic mesh by a motion of [motions] (prescribed rotation, solved rotation, solved translation) with the connectors, loose or with the strong coupling of F-350 through [dynamic_mesh.region_coupling], one shared loop with six_dof; the falling block (400 steps) and spring piston of F-244 and the strong piston of F-251 written with motions and connectors equal their six_dof runs bit for bit; a hinged plate on a torsional spring on the inverse-volume mesh, at a quarter of its added inertia, oscillates within 4.1e-4 of the closed-form frequency (limit 0.02) and within 5.8e-6 on halving dt (limit 5e-3); region_motion with six_dof is refused with the key and the line; the Studio inventory gains ten case_key rows and loses or changes none, and cases without the keys keep their bits and hashes.",
+  "follow_ups": []
+}
