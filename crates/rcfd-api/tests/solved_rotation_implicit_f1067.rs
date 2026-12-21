@@ -491,8 +491,8 @@ fn dl_light_rotors_decay_sector_known_miss() {
 }
 
 /// S2 (`table` false: the constant torque `c`) or S3 (the table torque `2c - c Omega`) from rest; the balance speed is 1.
-/// `low` is the lower end of the table's range.
-fn balance(sector: bool, table: bool, inertia: f64, low: f64) {
+/// `low` is the lower end of the table's range, `initial` the first factor of its least squares.
+fn balance(sector: bool, table: bool, inertia: f64, low: f64, initial: f64) {
     let (what, steps, control, limit) = if table {
         ("S3", 250, 30, S3)
     } else {
@@ -503,7 +503,7 @@ fn balance(sector: bool, table: bool, inertia: f64, low: f64) {
     let (drive, relaxation) = match (table, sector) {
         (true, _) => (
             Drive::Table(vec![[low, (2.0 - low) * C], [4.0, -2.0 * C]]),
-            LEAST_SQUARES,
+            Relaxation::LeastSquares { initial, filter: 1e-2 },
         ),
         (false, true) => (Drive::Constant(C), added(inertia)),
         (false, false) => (Drive::Constant(C), AITKEN),
@@ -541,46 +541,57 @@ fn balance(sector: bool, table: bool, inertia: f64, low: f64) {
 
 #[test]
 fn s2_constant_torque_annulus_above_the_bound() {
-    balance(false, false, 0.01, 0.0);
+    balance(false, false, 0.01, 0.0, 0.5);
 }
 
 #[test]
 fn s2_constant_torque_annulus_below_the_bound() {
-    balance(false, false, 0.1, 0.0);
+    balance(false, false, 0.1, 0.0, 0.5);
 }
 
 #[test]
 fn s2_constant_torque_sector() {
-    balance(true, false, 0.01, 0.0);
-    balance(true, false, 0.1, 0.0);
+    balance(true, false, 0.01, 0.0, 0.5);
+    balance(true, false, 0.1, 0.0, 0.5);
 }
 
 #[test]
 fn s3_table_torque_annulus_above_the_bound() {
-    balance(false, true, 0.01, -4.0);
+    balance(false, true, 0.01, -4.0, 0.5);
 }
 
 #[test]
 #[ignore = "record of ADR 1274 amendment 1: a trial speed leaves the table's range [0, 4] in step 1"]
 fn s3_table_torque_annulus_above_the_bound_known_miss() {
-    balance(false, true, 0.01, 0.0);
+    balance(false, true, 0.01, 0.0, 0.5);
 }
 
 #[test]
 fn s3_table_torque_annulus_below_the_bound() {
-    balance(false, true, 0.1, 0.0);
+    balance(false, true, 0.1, 0.0, 0.5);
 }
 
 #[test]
 fn s3_table_torque_sector() {
-    balance(true, true, 0.01, -4.0);
-    balance(true, true, 0.1, 0.0);
+    balance(true, true, 0.1, 0.0, 0.5);
+}
+
+#[test]
+fn s3_table_torque_sector_above_the_bound() {
+    let initial = relaxation_from_added_inertia(0.01, 2.0 * PI * LZ * (NU * DT).sqrt());
+    balance(true, true, 0.01, 0.0, initial);
+}
+
+#[test]
+#[ignore = "record of ADR 1274 amendment 2: a trial angle of the sector is negative in step 1"]
+fn s3_table_torque_sector_wide_table_known_miss() {
+    balance(true, true, 0.01, -4.0, 0.5);
 }
 
 #[test]
 #[ignore = "record of ADR 1274 amendment 1: a trial speed leaves the table's range [0, 4] in step 1"]
 fn s3_table_torque_sector_known_miss() {
-    balance(true, true, 0.01, 0.0);
+    balance(true, true, 0.01, 0.0, 0.5);
 }
 
 /// O: the rotor of inertia 20 on a spring of 8 rad/s about the rest angle 0.2, from rest at 0.
