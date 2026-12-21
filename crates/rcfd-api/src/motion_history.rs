@@ -174,6 +174,10 @@ impl MotionSource for Tap<'_> {
     fn accept(&mut self) {
         self.source.accept();
     }
+
+    fn sectors(&self) -> f64 {
+        self.source.sectors()
+    }
 }
 
 /// Records the motions of a run.
@@ -223,6 +227,20 @@ impl Recorder {
         s: &mut PimpleSolver,
         dt: f64,
     ) -> Result<StepInfo, String> {
+        self.step_by(source, technique, s, |source, technique, s| {
+            step_explicit(source, technique, s, dt)
+        })
+    }
+
+    /// The step `run` of `source` on `technique`, recorded: the trials and the last load are read as `run` makes them
+    /// (F-1067, ADR 1274: the sub-iterated step).
+    pub fn step_by<T: MeshTechnique + ?Sized>(
+        &mut self,
+        source: &mut dyn MotionSource,
+        technique: &mut T,
+        s: &mut PimpleSolver,
+        run: impl FnOnce(&mut dyn MotionSource, &mut T, &mut PimpleSolver) -> Result<StepInfo, String>,
+    ) -> Result<StepInfo, String> {
         let t0 = s.time;
         let before = source.system().cloned();
         let mut tap = Tap {
@@ -231,7 +249,7 @@ impl Recorder {
             turn: None,
             trials: 0,
         };
-        let info = step_explicit(&mut tap, technique, s, dt)?;
+        let info = run(&mut tap, technique, s)?;
         let (load, turn, trials) = (tap.load, tap.turn, tap.trials);
         // the torque on the whole rotor, as `SolvedRotation` forms it
         let torque = |l: FluidLoad| self.sectors * vec3::dot(self.axis, l.moment);

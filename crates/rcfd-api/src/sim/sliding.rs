@@ -20,6 +20,7 @@ use crate::motion_history::Recorder;
 use rcfd_core::settings::Schema;
 use rcfd_core::units::Dimension;
 use rcfd_core::vec3;
+use rcfd_fv::motion_coupling::{step_implicit, RotationCoupling};
 use rcfd_fv::motion_mesh::{set_radial_inlet, step_explicit, MotionSource, Prescribed, SlidingJoin, SlidingPair};
 use rcfd_fv::pimple::{PimpleSolver, StepInfo};
 use rcfd_fv::sliding_periodic::{periodic_sliding_step, planar_slider_wall_conditions};
@@ -600,6 +601,8 @@ pub(crate) enum SlidingRun {
         source: Box<dyn MotionSource + Send + Sync>,
         /// The recorder of the run's motions (F-1072, ADR 1260); `None` without `motion`.
         history: Option<Recorder>,
+        /// The sub-iteration of a solved motion's step (F-1067, ADR 1274); `None`: explicit.
+        coupling: Option<RotationCoupling>,
     },
     /// The planar slider (F-729, ADR 1035): its pair, the current joined mesh, the slide and wall speeds and the walls.
     Planar {
@@ -1011,7 +1014,12 @@ pub(crate) fn new_sliding(case: &Case) -> Result<Simulation, Vec<Diagnostic>> {
         history = Some(drive.history);
         drive.source
     };
-    sim.sliding = Some(SlidingRun::Turning { join, source, history });
+    sim.sliding = Some(SlidingRun::Turning {
+        join,
+        source,
+        history,
+        coupling: None,
+    });
     Ok(sim)
 }
 
@@ -1149,7 +1157,20 @@ impl SlidingRun {
     /// `step_sliding` or `step_sliding_periodic`; for the planar slider its own loop.
     pub(crate) fn step(&mut self, s: &mut PimpleSolver, dt: f64) -> Result<(StepInfo, SlidingRecord), String> {
         let (join, source, history) = match self {
-            SlidingRun::Turning { join, source, history } => (join, source, history),
+            SlidingRun::Turning {
+                join,
+                source,
+                history,
+                coupling,
+            } => {
+                if let (Some(c), Some(h)) = (coupling, history.as_mut()) {
+                    let info = h.step_by(source.as_mut(), join, s, |source, join, s| {
+                        step_implicit(source, join, s, dt, c).map(|r| r.flow)
+                    })?;
+                    return Self::turned(join, s, info);
+                }
+                (join, source, history)
+            }
             SlidingRun::Planar {
                 iface,
                 cur,
@@ -1162,6 +1183,11 @@ impl SlidingRun {
             None => step_explicit(source.as_mut(), join, s, dt)?,
             Some(h) => h.step(source.as_mut(), join, s, dt)?,
         };
+        Self::turned(join, s, info)
+    }
+
+    /// The record of a step of the turning join.
+    fn turned(join: &SlidingJoin, s: &PimpleSolver, info: StepInfo) -> Result<(StepInfo, SlidingRecord), String> {
         let rec = *join.record().ok_or("[mesh.sliding]: no step was built")?;
         let direct: f64 = join.interface_faces().iter().map(|&f| s.phi[f]).sum();
         let interface_flux = match join.wrap_pairs() {
@@ -1222,6 +1248,20 @@ impl SlidingRun {
                 planar: true,
             },
         ))
+    }
+
+    /// Sub-iterate the steps of a solved motion (F-1067, ADR 1274), or step explicitly again with `None`.
+    pub(crate) fn set_coupling(&mut self, new: Option<RotationCoupling>) -> Result<(), String> {
+        match self {
+            SlidingRun::Turning { source, coupling, .. } if source.system().is_some() => {
+                if let Some(c) = &new {
+                    c.validate()?;
+                }
+                *coupling = new;
+                Ok(())
+            }
+            _ => Err("rotation coupling: [mesh.sliding] has no solved motion to couple".into()),
+        }
     }
 
     /// The recorder of the run's motions; `None` without a motion.
