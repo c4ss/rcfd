@@ -598,8 +598,9 @@ impl SlidingJoin {
     }
 
     /// The rotor faces of the wall patches take the velocity of a wall turning at `omega` about the pair's axis on the
-    /// current mesh, which `s` must hold (nothing for walls at rest), and so do the shaft walls. For a motion that starts at a speed other than zero,
-    /// once before its first step: the load of the start of that step is read from these values (F-1066, ADR 1233).
+    /// current mesh, which `s` must hold (nothing for walls at rest), and so do the shaft walls. For a motion that starts at
+    /// a speed other than zero, once before its first step: the load of the start of that step is read from these values
+    /// (F-1066, ADR 1233).
     pub fn set_wall_speed(&self, s: &mut PimpleSolver, omega: f64) -> Result<(), String> {
         if self.walls_at_rest && self.shaft_walls.is_empty() {
             return Ok(());
