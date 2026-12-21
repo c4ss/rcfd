@@ -143,7 +143,7 @@ pub fn pid_alive(pid: u32, name: &str) -> bool {
 #[cfg(windows)]
 fn answer(o: io::Result<Output>, pid: u32, name: &str) -> Option<bool> {
     let o = o.ok()?;
-    if !o.status.success() || o.stdout.trim_ascii().is_empty() {
+    if !o.status.success() || o.stdout.iter().all(u8::is_ascii_whitespace) {
         return None;
     }
     let want = format!("\"{}.exe\",\"{pid}\"", name.to_ascii_lowercase());
