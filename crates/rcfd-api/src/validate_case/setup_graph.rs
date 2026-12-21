@@ -449,14 +449,15 @@ pub fn flow(settings: &Value, mesh: Option<&Mesh>) -> Value {
     g.finish()
 }
 
-/// The graph of a solid case: its sets, when the mesh was built, and its cyclic pair.
-pub(super) fn solid(settings: &Value, sets: Option<Regions>) -> Value {
+/// The graph of a solid case: its sets, when the mesh was built, and its cyclic pair. `raw` is the file as parsed: the
+/// table `[cyclic]` is in a settings tree of its own, and given only when the file has it (ADR 1261, addendum 1).
+pub(super) fn solid(raw: Option<&Value>, sets: Option<Regions>) -> Value {
     let mut g = Graph::new(sets);
-    if walk(settings, "cyclic").is_some() {
+    if let Some(raw) = raw.filter(|r| walk(r, "cyclic").is_some()) {
         let id = g.node("pair", "cyclic", json!({"kind": "periodic", "path": "cyclic"}));
         for k in ["low", "high"] {
             let at = format!("cyclic.{k}");
-            let set = text(settings, &at);
+            let set = text(raw, &at);
             if !set.is_empty() {
                 g.edge(&id, "joins", &format!("surface_set:{set}"), &at);
             }

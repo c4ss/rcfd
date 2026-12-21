@@ -904,7 +904,7 @@ fn solid(input: &Input) -> Report {
             kind: "solid",
             diagnostics: out,
             spec,
-            setup_graph: setup_graph::solid(&settings, None),
+            setup_graph: setup_graph::solid(raw.as_ref(), None),
         };
     }
     match catch_unwind(AssertUnwindSafe(|| case.build().map(|_| ()))) {
@@ -943,7 +943,7 @@ fn solid(input: &Input) -> Report {
         kind: "solid",
         diagnostics: out,
         spec,
-        setup_graph: setup_graph::solid(&settings, sets),
+        setup_graph: setup_graph::solid(raw.as_ref(), sets),
     }
 }
 
