@@ -920,6 +920,7 @@ fn solid(input: &Input) -> Report {
             &settings,
         )),
     }
+    out.extend(crate::validate_case_sd::diagnostics(&case, input.text));
     if let Ok(Ok([nodes, elements, surfaces])) = catch_unwind(AssertUnwindSafe(|| case.set_names())) {
         let regions: Regions = vec![
             ("node_set", nodes),

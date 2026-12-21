@@ -1,0 +1,33 @@
+# F-1080 (ADRs 1084 and 1252): seed sd10 of solid_rigid_modes_f1080.rs. sd04 with a speed history (ADR 1121), a load of the whole model: SD001 on B, no SD102.
+
+[mesh]
+source = "file"
+file = "two_cubes.msh"
+
+[materials.steel]
+element_set = "solid"
+youngs_modulus = 2.0e11
+poisson_ratio = 0.3
+density = 7850.0
+
+[constraints.a]
+set = "a_xmin"
+components = ["x", "y", "z"]
+
+[loads.a]
+kind = "traction"
+set = "a_xmax"
+traction = [0.0, 0.0, -1.0e5]
+
+[transient]
+time_step = 1e-6
+steps = 1
+
+[transient.speed_history]
+times = [0.0, 1.0]
+speeds = [0.0, 10.0]
+axis = [0.0, 0.0, 1.0]
+
+[output]
+vtu = ""
+report = ""
