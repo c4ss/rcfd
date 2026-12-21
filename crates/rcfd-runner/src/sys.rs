@@ -8,7 +8,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 #[cfg(not(windows))]
 use std::process::Child;
-use std::process::{Command, Stdio};
+use std::process::{Command, Output, Stdio};
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -130,27 +130,39 @@ fn probe_cmd(pid: u32) -> (Command, u32) {
 
 /// Is process `pid` alive and its executable named `name` (without `.exe`)? The name check guards against a
 /// recycled pid of an unrelated program. The processes this process started and that have exited are reaped first
-/// ([`reap_started`]). Unix: a zombie or a dead process is not alive ([`ps_alive`], ADR 0143).
+/// ([`reap_started`]). Unix: a zombie or a dead process is not alive ([`ps_alive`], ADR 0143). A query that failed says
+/// nothing about the process and reads as alive ([`answer`], ADR 1269): ask again for a process that must be gone.
 // shortcut: a recycled pid of another process with the same name reads as alive; a per-process handle would fix it.
 pub fn pid_alive(pid: u32, name: &str) -> bool {
     reap_started();
-    #[cfg(windows)]
-    {
-        let Ok(o) = probe_cmd(pid).0.output() else {
-            return false;
-        };
-        let want = format!("\"{}.exe\",\"{pid}\"", name.to_ascii_lowercase());
-        String::from_utf8_lossy(&o.stdout)
-            .lines()
-            .any(|l| l.to_ascii_lowercase().starts_with(&want))
+    answer(probe_cmd(pid).0.output(), pid, name).unwrap_or(true)
+}
+
+/// What the liveness query's output says: alive, gone, or `None` when the query failed (ADR 1269). Windows: `tasklist`
+/// ends with 0 and prints either the process or a line that says there is none.
+#[cfg(windows)]
+fn answer(o: io::Result<Output>, pid: u32, name: &str) -> Option<bool> {
+    let o = o.ok()?;
+    if !o.status.success() || o.stdout.iter().all(u8::is_ascii_whitespace) {
+        return None;
     }
-    #[cfg(not(windows))]
-    {
-        probe_cmd(pid)
-            .0
-            .output()
-            .map(|o| o.status.success() && ps_alive(&String::from_utf8_lossy(&o.stdout), name))
-            .unwrap_or(false)
+    let want = format!("\"{}.exe\",\"{pid}\"", name.to_ascii_lowercase());
+    let text = String::from_utf8_lossy(&o.stdout);
+    Some(text.lines().any(|l| l.to_ascii_lowercase().starts_with(&want)))
+}
+
+/// What the liveness query's output says: alive, gone, or `None` when the query failed (ADR 1269). Unix: `ps` ends with
+/// 1 for a missing process and for an error alike, so only a `ps` that could not start although it exists, or that a
+/// signal ended, has failed for certain.
+#[cfg(not(windows))]
+fn answer(o: io::Result<Output>, _pid: u32, name: &str) -> Option<bool> {
+    match o {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Some(false),
+        Err(_) => None,
+        Ok(o) => {
+            o.status.code()?;
+            Some(o.status.success() && ps_alive(&String::from_utf8_lossy(&o.stdout), name))
+        }
     }
 }
 
@@ -453,6 +465,36 @@ pub fn held(path: &Path) -> Option<bool> {
 
 #[cfg(test)]
 mod tests {
+    /// ADR 1269 V: only an answer of the query says that a process is gone.
+    #[cfg(windows)]
+    #[test]
+    fn v_a_failed_query_is_no_answer() {
+        use super::*;
+        use std::os::windows::process::ExitStatusExt;
+        let out = |code: u32, text: &str| {
+            Ok(Output {
+                status: std::process::ExitStatus::from_raw(code),
+                stdout: text.into(),
+                stderr: Vec::new(),
+            })
+        };
+        let none = "INFO: No tasks are running which match the specified criteria.\r\n";
+        let (own, other) = ("\"rcfd.exe\",\"7\",\"C\"\r\n", "\"word.exe\",\"7\",\"C\"\r\n");
+        let table = [
+            (Err(io::Error::from_raw_os_error(1455)), None),
+            (out(1, ""), None),
+            (out(1, none), None),
+            (out(0, ""), None),
+            (out(0, "\r\n"), None),
+            (out(0, none), Some(false)),
+            (out(0, own), Some(true)),
+            (out(0, other), Some(false)),
+        ];
+        for (i, (o, want)) in table.into_iter().enumerate() {
+            assert_eq!(answer(o, 7, "rcfd"), want, "V row {i}");
+        }
+    }
+
     /// ADR 0229 P1, P2: a probe in flight (a shared read handle) does not read as a runner; an unshared holder does.
     /// Control: the probe before D1 (an unshared open) fails with error 32 against the probe in flight.
     #[cfg(windows)]

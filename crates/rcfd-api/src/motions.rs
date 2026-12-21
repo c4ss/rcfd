@@ -7,6 +7,7 @@
 //! hash (both tables are optional).
 
 use crate::case::{Case, Diagnostic};
+use crate::motion_history::Recorder;
 use crate::sim::{get_f, get_s, get_v};
 use rcfd_core::settings::Schema;
 use rcfd_core::units::Dimension;
@@ -26,7 +27,7 @@ pub const MOTIONS: &str = "motions";
 pub const CONNECTORS: &str = "connectors";
 
 /// The one DOF of a motion (ADR 1241 choice 1).
-const DOF: &str = "rotation";
+pub(crate) const DOF: &str = "rotation";
 
 /// The other DOF a solved motion can have in its place, for a dynamic mesh (F-1070, ADR 1258).
 const TRANSLATION: &str = "translation";
@@ -742,6 +743,8 @@ pub(crate) struct Drive {
     pub force_patches: Vec<String>,
     /// A solved motion's initial speed, which the rotor walls start at.
     pub initial_speed: f64,
+    /// The recorder of the run's motions (F-1072, ADR 1260).
+    pub history: Recorder,
 }
 
 /// The `force_patches` of motion `name` (empty: not written, or no such motion).
@@ -800,11 +803,18 @@ pub(crate) fn drive(
     period: Option<f64>,
 ) -> Result<Drive, Vec<Diagnostic>> {
     let p = |f: &str| format!("{MOTIONS}.{name}.{f}");
+    // ADR 1260: the torque of the whole rotor from that of one sector
+    let whole = |sectors: f64, start_angle: f64, solved: &[String]| {
+        Recorder::new(name, vec3::unit(axis), sectors, start_angle, solved)
+    };
     if get_s(case, &p("kind")) != "solved" {
+        let angle = crate::dynmesh::compile_t(case, &p("angle_expression"), Dimension::NONE).map_err(|e| vec![e])?;
+        let start = angle.map_or(0.0, |c| c.eval(&[0.0; 4]));
         return Ok(Drive {
             source: Box::new(prescribed(case, name, origin, axis)?),
             force_patches: Vec::new(),
             initial_speed: 0.0,
+            history: whole(period.map_or(1.0, |p| std::f64::consts::TAU / p), start, &[]),
         });
     }
     // ADR 1233: the pair carries one of `sectors` equal sectors of the rotor
@@ -822,11 +832,16 @@ pub(crate) fn drive(
         }
     };
     let system = system(case, true)?.ok_or_else(|| vec![at(p("kind"), "no solved motion")])?;
+    let solved: Vec<String> = names(case, MOTIONS)
+        .into_iter()
+        .filter(|m| get_s(case, &format!("{MOTIONS}.{m}.kind")) == "solved")
+        .collect();
     let source = SolvedRotation::new(system, name, DOF, Integrator::Rk4, sectors)
         .map_err(|e| vec![at(format!("{MOTIONS}.{name}"), e)])?;
     Ok(Drive {
         source: Box::new(source),
         force_patches: force_patches(case, name),
         initial_speed: get_f(case, &p("initial.angular_velocity")),
+        history: whole(sectors as f64, 0.0, &solved),
     })
 }

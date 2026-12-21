@@ -118,6 +118,11 @@ pub trait MotionSource {
     fn trial(&mut self, t: f64, dt: f64, load: FluidLoad) -> Result<Pose, String>;
     /// The last trial becomes the state of the end of the step.
     fn accept(&mut self);
+    /// The system of solved DOFs at the state accepted last, for the history of a run (F-1072, ADR 1260); `None` for a
+    /// source without one.
+    fn system(&self) -> Option<&DofSystem> {
+        None
+    }
 }
 
 /// A function of time.
@@ -353,6 +358,10 @@ impl MotionSource for SolvedRotation {
         if let Some(sys) = self.trial.take() {
             self.accepted = sys;
         }
+    }
+
+    fn system(&self) -> Option<&DofSystem> {
+        Some(&self.accepted)
     }
 }
 

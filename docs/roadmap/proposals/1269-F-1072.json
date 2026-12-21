@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1269",
+  "item": "F-1072",
+  "base": "9a7278cef76c457907e84dd1fe9288334e0b5f79",
+  "status": "partial",
+  "note": "ADR 1269, 2026-12-21, partial (with ADR 1260): a run with motions writes motions/<name>.csv and motions/summary.json, read_metrics returns the summary under the key motions, and rcfd_api::motion_outcomes classifies spin-up, balance, overspeed, runaway and oscillation by fixed rules, each firing on its own synthetic history and on no other; every row of ADR 1260 is met in one run after ADR 1269 corrected sys::pid_alive, which read a failed process query as a dead process; the intermittent failure of s4a in runner_w47b did not recur in 100 trials, and its set-up can fail on demand because the solver may end before the test looks.",
+  "gap": "every clause of the acceptance is met; what is open is the maintainer's word on a four-line edit of the existing test s4a in runner_w47b (ADR 1269), whose solver can end by itself before the test looks for it; the edit passed 53 of 53 runs on a scratch copy.",
+  "follow_ups": []
+}

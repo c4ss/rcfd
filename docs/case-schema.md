@@ -2840,6 +2840,25 @@ region named by two motions (both are named); a connector end that is no solved 
 does not exist, named by `mesh.sliding.motion`; a motion on the planar slider; and every refusal of the connector
 library (a table of fewer than two points, a floating DOF), at the entry it names.
 
+A run whose sliding pair is turned by a motion writes, with its other results, `motions/<name>.csv` in the output
+directory for every motion it advances (F-1072, [ADR 1260](adr/1260-f1072-registration-motion-history-and-outcomes.md)):
+one row for the start and one per step of `time_s`, `angle_rad`, `speed_rad_s`, `acceleration_rad_s2`,
+`fluid_torque_nm` (on the whole rotor, the torque the step was advanced under), `connector.<name>_nm` for each connector
+on the motion (its torque on this motion), `power_w` (fluid torque times speed), `coupling_iterations` and
+`coupling_residual_nm` (how far the fluid torque moved over the step). `motions/summary.json` holds the outcomes of each
+solved motion, each by a fixed rule, with the list `fired`:
+
+| Outcome | It fires when |
+| --- | --- |
+| `spin_up` | the start speed is at most half the final speed (the balance speed, an oscillation's mean, else the end speed) and the speed, once past half of it, stays there; the times to 0.5, 0.632, 0.9 and 0.95 of it |
+| `balance` | over the last fifth of the run the speed stays within 1 % of its mean and the mean net torque is within 1 % of the opposing torques; otherwise `steady` is false and `speed` is the predicted balance speed, or null |
+| `overspeed` | the speed reaches a bound of a `limit` connector on the speed; the events with their start, end and extreme speed |
+| `runaway` | at the end the net torque drives the motion, the speed rises beyond every earlier one, and no balance is predicted inside the range of the tables against speed (without one, within ten times the end speed) |
+| `oscillation` | in the last half of the run the speed crosses its mean upwards at least three times with an amplitude of 1 % or more; period, amplitude and mean |
+
+More than one can fire. A run that is too short for a rule can mislead it: a spin-up stopped before about a tenth of its
+time constant reads as a runaway.
+
 ### A motion on a dynamic mesh (F-1070, ADR 1258)
 
 `dynamic_mesh.region_motion = "<name>"` moves the `moving_patches` of a rigid or smoothed mesh by a motion: a prescribed

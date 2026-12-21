@@ -800,6 +800,19 @@ pub enum EventKind {
     Unsaturated,
 }
 
+/// The bounds of a limit connector on the speed and the relative rate it bounds (F-1072, ADR 1260).
+#[derive(Debug, Clone, PartialEq)]
+pub struct SpeedBounds {
+    /// The connector.
+    pub connector: String,
+    /// Lower bound.
+    pub min: Option<f64>,
+    /// Upper bound.
+    pub max: Option<f64>,
+    /// The relative rate at the current state.
+    pub rate: f64,
+}
+
 /// An event of an extra connector.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DofEvent {
@@ -1246,6 +1259,86 @@ impl DofSystem {
     /// Index of an extra connector by name.
     pub fn extra_index(&self, name: &str) -> Option<usize> {
         self.x.as_ref()?.extras.iter().position(|c| c.name == name)
+    }
+
+    /// The same state evaluated under the external generalised loads `loads`: its accelerations and constraint loads are
+    /// those of the start of a step under them (F-1072, ADR 1260).
+    pub fn at_loads(&self, loads: &[f64]) -> Result<DofSystem, String> {
+        if loads.len() != self.dofs.len() {
+            return Err(format!(
+                "loads: {} values given for {} DOFs",
+                loads.len(),
+                self.dofs.len()
+            ));
+        }
+        let mut s = self.clone();
+        if s.x.is_none() {
+            s.acc = s.accel(&s.q, &s.v, loads);
+            return Ok(s);
+        }
+        s.xt_mut().ext_last = loads.to_vec();
+        s.revise(loads)?;
+        let (mut q, mut v) = (s.q.clone(), s.v.clone());
+        let z = s.xt().z.clone();
+        s.acc = s.eval(s.t, &mut q, &mut v, &z, loads, true)?.0;
+        Ok(s)
+    }
+
+    /// The load on DOF `i` of every connector attached to it, by name: `+L` on its first end, `-L` on its second (the
+    /// linear connectors, then the extra ones; F-1072, ADR 1260).
+    pub fn loads_on(&self, i: usize) -> Vec<(String, f64)> {
+        let on = |a: usize, b: Option<usize>, load: f64| match (a == i, b == Some(i)) {
+            (true, _) => Some(load),
+            (_, true) => Some(-load),
+            _ => None,
+        };
+        let linear = self
+            .connectors
+            .iter()
+            .enumerate()
+            .filter_map(|(c, k)| Some((k.name.clone(), on(k.a, k.b, self.connector_load(c))?)));
+        let extra = self.x.iter().flat_map(|x| x.extras.iter().enumerate());
+        let extra = extra.filter_map(|(c, k)| Some((k.name.clone(), on(k.a, k.b, self.extra_load(c))?)));
+        linear.chain(extra).collect()
+    }
+
+    /// The limit connectors on the speed attached to DOF `i` (F-1072, ADR 1260).
+    pub fn speed_bounds(&self, i: usize) -> Vec<SpeedBounds> {
+        let extras = self.x.iter().flat_map(|x| x.extras.iter().enumerate());
+        extras
+            .filter(|(_, c)| c.a == i || c.b == Some(i))
+            .filter_map(|(k, c)| match c.kind {
+                ExtraKind::Limit {
+                    on: LimitOn::Speed,
+                    min,
+                    max,
+                    ..
+                } => Some(SpeedBounds {
+                    connector: c.name.clone(),
+                    min,
+                    max,
+                    rate: self.xrel(k, &self.v),
+                }),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The rates that every table connector against speed between DOF `i` and ground covers (the common part of their
+    /// ranges); `None` without such a table (F-1072, ADR 1260).
+    pub fn speed_table_range(&self, i: usize) -> Option<(f64, f64)> {
+        let extras = self.x.iter().flat_map(|x| &x.extras);
+        extras
+            .filter(|c| c.a == i && c.b.is_none())
+            .filter_map(|c| match &c.kind {
+                ExtraKind::Table {
+                    against: Argument::Speed,
+                    points,
+                    ..
+                } => Some((points.first()?[0], points.last()?[0])),
+                _ => None,
+            })
+            .reduce(|p, q| (p.0.max(q.0), p.1.min(q.1)))
     }
 
     /// Load of extra connector `c` at the current state (a constraint's load included), with the last step's external
