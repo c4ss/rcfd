@@ -20,9 +20,9 @@
     "mcp_tool": 82,
     "cli_command": 55,
     "cli_option": 224,
-    "case_key": 1024,
+    "case_key": 1034,
     "monitor_format_key": 6,
-    "total": 1460
+    "total": 1470
   },
   "capabilities": [
     {"id":"service:cosim.advance","kind":"service_method","source":"service.info"},
@@ -667,6 +667,16 @@
     {"id":"case:dynamic_mesh.force_reports.wall_pressure","kind":"case_key","source":"settings.schema","type":"string","enum":["boundary_value","prescribed_gradient"]},
     {"id":"case:dynamic_mesh.motion","kind":"case_key","source":"settings.schema","type":"string","enum":["prescribed","six_dof"]},
     {"id":"case:dynamic_mesh.moving_patches","kind":"case_key","source":"settings.schema","type":"array"},
+    {"id":"case:dynamic_mesh.region_coupling.added_mass","kind":"case_key","source":"settings.schema","type":"number"},
+    {"id":"case:dynamic_mesh.region_coupling.at_cap","kind":"case_key","source":"settings.schema","type":"string","enum":["stop","continue"]},
+    {"id":"case:dynamic_mesh.region_coupling.force_scale","kind":"case_key","source":"settings.schema","type":"number"},
+    {"id":"case:dynamic_mesh.region_coupling.max_iterations","kind":"case_key","source":"settings.schema","type":"integer"},
+    {"id":"case:dynamic_mesh.region_coupling.moment_scale","kind":"case_key","source":"settings.schema","type":"number"},
+    {"id":"case:dynamic_mesh.region_coupling.relaxation","kind":"case_key","source":"settings.schema","type":"string","enum":["aitken","fixed"]},
+    {"id":"case:dynamic_mesh.region_coupling.scheme","kind":"case_key","source":"settings.schema","type":"string","enum":["loose","strong"]},
+    {"id":"case:dynamic_mesh.region_coupling.tolerance","kind":"case_key","source":"settings.schema","type":"number"},
+    {"id":"case:dynamic_mesh.region_coupling.wall_pressure","kind":"case_key","source":"settings.schema","type":"string","enum":["extrapolated","prescribed_gradient"]},
+    {"id":"case:dynamic_mesh.region_motion","kind":"case_key","source":"settings.schema","type":"string"},
     {"id":"case:dynamic_mesh.remeshing.generator","kind":"case_key","source":"settings.schema","type":"string","enum":["tetrahedral"]},
     {"id":"case:dynamic_mesh.remeshing.h0","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:dynamic_mesh.remeshing.improvement_collapse","kind":"case_key","source":"settings.schema","type":"string","enum":["cavity_edges","made_edges"]},
