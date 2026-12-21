@@ -1242,8 +1242,9 @@ fn topology_solid(m: &rcfd_fem::mesh::SolidMesh, out: &mut Vec<Value>) {
                 continue;
             }
             let nodes = m.element_nodes(e);
-            let nc = kind.face_corners();
-            for lf in kind.faces() {
+            for (k, lf) in kind.faces().iter().enumerate() {
+                // ADR 1251 W: a wedge has faces of 3 and of 4 corners
+                let nc = kind.corners_of_face(k);
                 let loop_: Vec<usize> = lf.iter().take(nc).map(|&k| nodes[k]).collect();
                 let mut key = loop_.clone();
                 key.sort_unstable();
