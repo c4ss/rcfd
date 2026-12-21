@@ -161,6 +161,13 @@ fn pressure_present(case: &Case) -> bool {
         .is_some_and(|m| m.get("sliding").and_then(|s| s.get("pressure")).is_some())
 }
 
+/// The names in `turning_walls` of `[mesh.sliding.pressure]` (empty without the table).
+fn turning_wall_names(case: &Case) -> Vec<String> {
+    let v = case.tree.get(&format!("{PRESSURE}.turning_walls")).ok();
+    let names = v.and_then(|v| v.as_array().cloned()).unwrap_or_default();
+    names.iter().filter_map(|v| v.as_str().map(String::from)).collect()
+}
+
 /// Path of the key naming the sliding pair (F-1031, ADR 1114 D1).
 const INTERFACE: &str = "mesh.sliding.interface";
 
@@ -344,6 +351,14 @@ pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
             &zone,
             pair_frame(case, named.as_ref()),
         ));
+        // F-1224, ADR 1263 step 1: a turning wall keeps a constant rate, which a solved motion does not have
+        let solved = get_s(case, &format!("{}.{motion}.kind", crate::motions::MOTIONS)) == "solved";
+        if solved && generator == GENERATOR && !turning_wall_names(case).is_empty() {
+            out.push(at(
+                &format!("{PRESSURE}.turning_walls"),
+                format!("a turning wall turns at the constant wall_rotation_rate and does not follow or load the solved motion '{motion}' of [mesh.sliding] (F-1224); remove turning_walls or make the motion prescribed"),
+            ));
+        }
     }
     // ADR 0654 S2: the full annulus is coupled at coincidences always (F-710)
     if generator != SECTOR_GENERATOR && generator != PLANAR_GENERATOR && coincidences_present(case) {
@@ -1017,17 +1032,8 @@ fn pressure_keys(
         s.settings.conservative_non_orth_flux = true;
     }
     let key = format!("{PRESSURE}.turning_walls");
-    let names: Vec<String> = case
-        .tree
-        .get(&key)
-        .ok()
-        .and_then(|v| v.as_array().cloned())
-        .unwrap_or_default()
-        .iter()
-        .filter_map(|v| v.as_str().map(String::from))
-        .collect();
     let mut out = Vec::new();
-    for name in names {
+    for name in turning_wall_names(case) {
         let b = format!("boundaries.{name}");
         let why = match mesh0.patch(&name) {
             None => Some("is not a patch of the mesh"),
