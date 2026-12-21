@@ -6,7 +6,7 @@
 
 use rcfd_api::solid_case::{run_solid_case_any, CaseRun, NonlinearRun};
 use rcfd_core::vec3::Vec3;
-use rcfd_fem::element::{element_for, Element};
+use rcfd_fem::element::element_for;
 use rcfd_fem::material::PointContext;
 use rcfd_fem::nl_incompatible::{modes_and_strains_with, point_gradients};
 use rcfd_fem::nonlinear::{element_second_piola_kirchhoff, hex8_second_piola_kirchhoff};
