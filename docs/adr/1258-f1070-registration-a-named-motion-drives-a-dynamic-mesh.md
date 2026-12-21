@@ -206,3 +206,11 @@ angle: large angles are not checked.
 Better names for a translation's data (`mass`, `initial.position`, `initial.velocity`) and the coupling under
 `[motions.<n>.coupling]`, as ADR 0941 drew it, need new rows under `case:motions.*`, and so an edit of the list `ROWS` of
 `motions_connectors_f1069.rs`. The design avoids them. The question goes to the maintainer in the results.
+
+## Amendment 1 (2026-12-21): the case text of P1 and P1h, before any step of either
+
+In the first run of the test file P1 stopped in `Simulation::new`: "no boundary condition for mesh patch 'block'", and the
+same for `left`, `right`, `bottom` and `top`. A mesh file, unlike a generator, needs every patch named in the case, and the
+text I wrote for the block had no `[boundaries]`. No step was taken and nothing was measured. The registered set-up (the mesh
+and numbers of ADR 0211, whose five walls are no-slip) is not at fault, only the text that carries it, so P1 and P1h get the
+five entries `velocity = "fixed"` in place, with no second test kept. No limit changes. P1h had not been run.
