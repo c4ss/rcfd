@@ -1,0 +1,19 @@
+{
+  "form": 1,
+  "adr": "1267",
+  "item": "F-1076",
+  "base": "7879b083a5a024a0714b0d2c2659b89121e12523",
+  "status": "partial",
+  "note": "ADR 1267, 2026-12-21, partial: one unamended run on the merged code of 7879b083a meets every row about setup_graph (the expected graph on 26 of 26 seeded cases, the other fields equal on 356 of 356 pages, pages at most 35 999 bytes at the default limit and at 500, nothing written, the golden unchanged, 8 of 8 mutations caught) and misses row X in two existing tests, feature_registry_f1112 and feature_registry_f1113 (z3c), which fail the same way without setup_graph; in ADR 1261 G2 (3 differences in the case ring) and P2 (3 pages of exactly 36 000 bytes) were each missed once through defects of the new code and met after corrections.",
+  "gap": "Row X of ADR 1267 is missed: z3c_solid_files_accepted_and_no_violation of feature_registry_f1112 and feature_registry_f1113 accepts 71 of 72 solid case files, since it reads F-1080's deliberately invalid tests/solid_rigid_modes_f1080/sd09.toml. The library code of 7879b083a fails the same way. Once that is settled, one unamended registered run of the rows of ADR 1267 is missing.",
+  "follow_ups": [
+    {
+      "key": "sliding-rotor-walls-not-a-patch",
+      "title": "validate_case raises no VC200 for mesh.sliding.rotor_walls, which is an enumeration and not a patch",
+      "deps": [
+        "F-1116"
+      ],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. The feature registry no longer lists mesh.sliding.rotor_walls as an attachment to a patch; validate_case gives 0 diagnostics at that path on the 15 seeded sliding cases g01 to g13, g15 and g16 of ADR 1261, and ok true on those of them that have no other error; a check over the registry finds 0 attachments whose key is an enumeration in the schema; every other diagnostic of F-1032's and F-1116's seeded cases keeps its code, path and text."
+    }
+  ]
+}

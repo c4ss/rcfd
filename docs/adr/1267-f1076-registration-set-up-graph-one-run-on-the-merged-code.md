@@ -69,3 +69,73 @@ started once at the end; its result is the lead's to read.
 As in ADR 1261. The question whether the tool's description may name the field is with the maintainer; the golden is not
 touched here. The error VC200 at `mesh.sliding.rotor_walls`, older than the item, stays as it is, and its follow-up is
 proposed again.
+
+## Addendum 1: results (2026-12-21)
+
+One run, release profile, on the code of 2aea91deb; nothing was amended.
+
+| Check | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| G1 | equal as sets | 14 of 14 cases, 0 differences | yes |
+| G2 | equal as sets | 12 of 12 cases, 0 differences (`ring`: 15 nodes, 2 edges) | yes |
+| G3 | equal as sets | 26 of 26 cases | yes |
+| G4 | every edge and node | 362 nodes, 159 edges, 40 cases | yes |
+| G5 | the motion drives each technique | 0 differences | yes |
+| U1 | equal JSON, every page | 53 cases, 356 pages, 0 differ | yes |
+| U2 | equal at every offset | equal at 200 and at 500 | yes |
+| P1 | at most 36 000 bytes | largest 35 990 at 200 and 35 990 at 500 | yes |
+| P2 | under 36 000 bytes | largest 35 999 of the 356 pages; of the seeded cases 21 213 at the default limit, 35 999 at 500 | yes |
+| W1 | no file changed, added, removed | 0, 0, 0 | yes |
+| T1 | pass; the golden unchanged | 5 files pass; no difference from 7879b083a | yes |
+| X | pass | 13 of 15 files, both `--lib` (161 and 18) and `docs_site` pass; **`feature_registry_f1112` 5 passed, 1 failed; `feature_registry_f1113` 6 passed, 1 failed** | **no** |
+| BH | pass | 3 passed, 1 ignored | yes |
+| NC | a difference each | 1, 1, 2 | yes |
+
+All eight mutations were caught where registered: MU1 G1 (g04, 2 differences); MU2 G1; MU3 G1 and G5; MU4 G1 g02 to g04 and
+G2 g16; MU5 G1 g10 and G2 b05 (g19), also G3; MU6 P1, also P2 at 500; MU7 U2; MU8 P2 at 500 alone.
+
+Diagnosis of the miss: the failing test is `z3c_solid_files_accepted_and_no_violation` in both files. It reads every solid
+case file under `bench`, `cases`, `example-projects` and `crates/*/tests` and expects all to be accepted. It finds 72 and
+accepts 71. The one refused is `crates/rcfd-api/tests/solid_rigid_modes_f1080/sd09.toml` ("analysis.free_free: applies to
+type = modal"), a seeded case of F-1080 that is meant to be refused, landed by 23f8d95c6. It has nothing to do with the
+graph: with the `validate_case.rs` of 7879b083a in place, which has no `setup_graph`, both tests fail with the same 71 of 72
+(a run for the diagnosis, outside the table). So the merged code of the lead's branch fails them too. The same conflict arose with
+F-1116's invalid cases and was settled by leaving their folder out of the sweep by name (ADR 1113).
+
+No `*_known_miss` test is added: the two tests that fail exist already, and they are not edited.
+
+Deviations: none in the checks. The bytes over all pages were counted by a script in the scratch folder, as registered. Of the
+356 pages, those at `limit` 500 that the spec fills hold `setup_graph: null`, as ADR 1261 registered.
+
+rustfmt and clippy of rcfd-api and rcfd-mcp are clean; every tracked mutation patch applies.
+
+Size (actual): partial; 1; 0; 2; 150000
+
+(The bytes read are an estimate.)
+
+Decision: **partial** by the registered rule, since row X is missed. Every row about the graph itself is met in this one run.
+
+## Open questions for the maintainer
+
+1. How are the two sweeps to treat F-1080's invalid cases? (a) Leave the folder `solid_rigid_modes_f1080` out by name in
+   `feature_registry_f1112.rs` and `feature_registry_f1113.rs`, as ADR 1113 did for F-1116; this edits two existing tests.
+   (b) Move the text of `sd09.toml` into F-1080's test source, so that no such file exists; this edits one existing test and
+   keeps the sweeps whole. Recommended: (b) if `sd09` is the only refused file, which this run shows (71 of 72 accepted).
+   Either way the change belongs to F-1080, and a further registered run of these rows follows it.
+2. The question of ADR 1261, whether the description of `validate_case` may name the new field, is still open.
+
+## For the lead: roadmap entries
+
+Status of F-1076: partial. Note:
+
+> ADR 1267, 2026-12-21, partial: one unamended run on the merged code of 7879b083a meets every row about setup_graph (the expected graph on 26 of 26 seeded cases, the other fields equal on 356 of 356 pages, pages at most 35 999 bytes at the default limit and at 500, nothing written, the golden unchanged, 8 of 8 mutations caught) and misses row X in two existing tests, feature_registry_f1112 and feature_registry_f1113 (z3c), which fail the same way without setup_graph; in ADR 1261 G2 (3 differences in the case ring) and P2 (3 pages of exactly 36 000 bytes) were each missed once through defects of the new code and met after corrections.
+
+Gap:
+
+> Row X of ADR 1267 is missed: z3c_solid_files_accepted_and_no_violation of feature_registry_f1112 and feature_registry_f1113 accepts 71 of 72 solid case files, since it reads F-1080's deliberately invalid tests/solid_rigid_modes_f1080/sd09.toml. The library code of 7879b083a fails the same way. Once that is settled, one unamended registered run of the rows of ADR 1267 is missing.
+
+Follow-up (the lead numbers it), key `sliding-rotor-walls-not-a-patch`, deps F-1116, as in ADR 1261:
+
+> validate_case raises no VC200 for mesh.sliding.rotor_walls, which is an enumeration and not a patch
+
+> Every limit not stated here is registered in the ADR before the run. The feature registry no longer lists mesh.sliding.rotor_walls as an attachment to a patch; validate_case gives 0 diagnostics at that path on the 15 seeded sliding cases g01 to g13, g15 and g16 of ADR 1261, and ok true on those of them that have no other error; a check over the registry finds 0 attachments whose key is an enumeration in the schema; every other diagnostic of F-1032's and F-1116's seeded cases keeps its code, path and text.
