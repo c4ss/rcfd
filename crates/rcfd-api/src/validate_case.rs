@@ -54,9 +54,12 @@ pub struct Report {
     pub diagnostics: Vec<Value>,
     /// The resolved spec: `{path, value, source}` sorted by path.
     pub spec: Vec<Value>,
+    /// The set-up graph `{nodes, edges}` (ADR 1261), whole.
+    pub setup_graph: Value,
 }
 
 mod feature_rules;
+pub mod setup_graph;
 
 /// Validate a case (ADR 1007 D2), then the feature registry's requirements and conflicts appended (ADR 1078 D1).
 pub fn validate(input: &Input) -> Report {
@@ -693,6 +696,7 @@ fn flow(input: &Input) -> Report {
                 kind: "flow",
                 diagnostics: out,
                 spec: Vec::new(),
+                setup_graph: setup_graph::empty(),
             };
         }
     };
@@ -834,6 +838,7 @@ fn flow(input: &Input) -> Report {
         kind: "flow",
         diagnostics: out,
         spec,
+        setup_graph: setup_graph::flow(&settings, mesh.as_ref()),
     }
 }
 
@@ -851,6 +856,7 @@ fn solid(input: &Input) -> Report {
                 kind: "solid",
                 diagnostics: out,
                 spec: Vec::new(),
+                setup_graph: setup_graph::empty(),
             };
         }
     };
@@ -898,6 +904,7 @@ fn solid(input: &Input) -> Report {
             kind: "solid",
             diagnostics: out,
             spec,
+            setup_graph: setup_graph::solid(&settings, None),
         };
     }
     match catch_unwind(AssertUnwindSafe(|| case.build().map(|_| ()))) {
@@ -920,6 +927,7 @@ fn solid(input: &Input) -> Report {
             &settings,
         )),
     }
+    let mut sets = None;
     if let Ok(Ok([nodes, elements, surfaces])) = catch_unwind(AssertUnwindSafe(|| case.set_names())) {
         let regions: Regions = vec![
             ("node_set", nodes),
@@ -929,11 +937,13 @@ fn solid(input: &Input) -> Report {
         let refs = references(&atts, &settings);
         let named = check_refs(&refs, &regions, &mut out);
         unassigned(&regions, &named, &BTreeSet::new(), &mut out);
+        sets = Some(regions);
     }
     Report {
         kind: "solid",
         diagnostics: out,
         spec,
+        setup_graph: setup_graph::solid(&settings, sets),
     }
 }
 
@@ -972,6 +982,7 @@ pub fn page(r: &Report, case: &str, offset: usize, limit: usize, budget: usize) 
     if i < r.spec.len() {
         v["next_offset"] = json!(i);
     }
+    setup_graph::attach(&mut v, &r.setup_graph, budget);
     v
 }
 
