@@ -122,3 +122,90 @@ itself is not edited: that needs the maintainer.
 The Unix branch is compiled and run by no check here (this machine and the hosted gate asked for are Windows). A pid
 given to another process of the same name (ADR 0143's note). `s4c`, which has the same assertion after the same run
 length. The retry of `sys::kill`.
+
+## Addendum 1: results (2026-12-21)
+
+Release profile, Windows. Each registered run was made once.
+
+| Check | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| D | a search | **0 "dead" in 100 trials**; not reproduced | a record |
+| A1 | as stated | exit 0, the `INFO` line, a finish event (`elapsed_s` 0.654), the file free, `pid_alive` false | yes |
+| A2 | 3 of 3 fail at the assertion | 3 of 3, "the solver died with the runner" | yes |
+| B0 | fails | failed: a live process read as dead; controls (true, false) | yes |
+| B1 | alive; alive; gone | alive; alive; gone | yes |
+| B2 | adopted and finished, both codes | held through five probe periods, then `finished`, on both codes | yes |
+| V | eight outputs (six rows) | as stated | yes |
+| K | pass | 13 files of rcfd-runner (`probe_f1072` among them) and `canvas_view_f976`, 0 failed | yes |
+| X2 | every row of ADR 1260 | 0 failed; `runner_w47b` 13 passed, 1 ignored; `baseline_hashes` 3 passed, 1 ignored | yes |
+| E | 0 of 53 fail | 0 of 50, and 0 of 3 with the sleep | yes |
+
+**The margins of D** (least, median, largest): the runner's kill and its lock 0.136, 0.156, 0.226 s; the probe 0.115,
+0.138, 0.189 s; the solver's finish after the start of the probe 0.228, 0.268, 0.380 s. The solver is thus within about
+0.13 s (medians) of ending when the probe returns. A slowdown of `taskkill` or `tasklist` by that much, without the same
+slowdown of the solver, gives the recorded failure.
+
+**Mutations.** MP1 is caught by B1; MP2 by A1 and V, and by B1's control; MP3 by B1 and V.
+
+### What is concluded
+
+- **B is a real defect of `pid_alive`** (B0) and is corrected in `crates/rcfd-runner/src/sys.rs`: a query that failed is no
+  answer and reads as alive. On Windows it did not lose a run that holds its liveness file (B2, on the code before the
+  correction too). It could end an adopted run without such a file, and remove a live canvas's registry file; these two
+  are from reading the callers and were not run.
+- **A can happen and has the recorded message** (A1, A2), and D's margins make it likely.
+- **The cause of the recorded failures is not proven**: D had no failure to class. The correction would also turn a
+  failure by B into a pass, so a failure of `s4a` from now on points to A.
+
+### The edit proposed for `runner_w47b.rs` (not made)
+
+In `s4a_killed_runner_is_recovered_without_loss_or_duplicates`, four lines added, none changed or removed:
+
+```diff
+         s.state == RunState::Running && s.step >= 5
+     });
++    // ADR 1269: held between two steps until the new runner is up, so that it cannot end before the test looks
++    p.client.pause(&ids[0]).unwrap();
++    p.wait_state(&ids[0], Duration::from_secs(60), |s| s.state == RunState::Paused);
+     let old = p.runner_pid();
+@@
+         "runner.json still names the killed runner {old}"
+     );
++    p.client.resume(&ids[0]).unwrap();
+     for id in &ids {
+```
+
+What changes in the test's meaning: the solver that is adopted is a held one. Every assertion stays, the count of 4000
+residual steps among them. `s4c` has the same assertion after the same run length and the same weakness; no edit of it was
+tried.
+
+### Deviations
+
+- After B1, V and the mutations had passed, clippy refused one method as newer than the supported Rust version; the
+  expression was replaced by one of the same meaning, the mutations were run again, and K (with B1 and V) and X2 ran on
+  the final code.
+- The Unix reading function was compiled and run on four outputs as a program of its own on this machine. The crate was
+  not compiled for Unix.
+
+Actual size: partial; 0; 0; 2; about 200000 (an estimate).
+
+### Decision
+
+X2 is met in its one run. A2 fails on demand and the test is unedited, so A is left standing: **F-1072 stays partial** and
+waits for the maintainer's word on the edit.
+
+## Open questions for the maintainer
+
+1. May `s4a` in `runner_w47b.rs` be edited as above? (a) yes; (b) no, and F-1072 is judged with the test as it is.
+   Recommended: (a).
+2. On a Unix system without `ps`, or whose `ps` refuses `-p`, every process reads as gone, as before: a live runner's lock
+   can be taken over. (a) leave it; (b) read `/proc/<pid>/stat` on Linux when `ps` gives no answer; (c) read it as no
+   answer, so that a stale lock then blocks a runner until it is removed by hand. Recommended: (b), as an item of its own.
+
+## For the lead: roadmap entries
+
+Status proposed: partial.
+
+> ADR 1269, 2026-12-21, partial (with ADR 1260): a run with motions writes motions/<name>.csv and motions/summary.json, read_metrics returns the summary under the key motions, and rcfd_api::motion_outcomes classifies spin-up, balance, overspeed, runaway and oscillation by fixed rules, each firing on its own synthetic history and on no other; every row of ADR 1260 is met in one run after ADR 1269 corrected sys::pid_alive, which read a failed process query as a dead process; the intermittent failure of s4a in runner_w47b did not recur in 100 trials, and its set-up can fail on demand because the solver may end before the test looks.
+
+> Gap: every clause of the acceptance is met; what is open is the maintainer's word on a four-line edit of the existing test s4a in runner_w47b (ADR 1269), whose solver can end by itself before the test looks for it; the edit passed 53 of 53 runs on a scratch copy.
