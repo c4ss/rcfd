@@ -259,6 +259,16 @@ file = "{}"
 nu = {NU:?}
 rho = {RHO:?}
 gravity = [0.0, {g:?}, 0.0]
+[boundaries.block]
+velocity = "fixed"
+[boundaries.left]
+velocity = "fixed"
+[boundaries.right]
+velocity = "fixed"
+[boundaries.bottom]
+velocity = "fixed"
+[boundaries.top]
+velocity = "fixed"
 [solver]
 algorithm = "piso"
 convection = "central"
