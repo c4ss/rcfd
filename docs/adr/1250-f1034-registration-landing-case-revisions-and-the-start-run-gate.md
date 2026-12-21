@@ -204,3 +204,66 @@ Both are defects of the set-up. Corrected tests, limits as registered: `r6a_a_re
 requires that after `empty_trash` no file of the revision's token is left and that the case's item is;
 `r5a_clean_cases_start_with_the_same_bytes_as_the_base` asks the base program's `validate_case` about the head's project.
 `r6_...` and `r5_...` stay as ignored records of these runs. MU6 is caught by R6a. Each corrected test is run once.
+
+## Addendum 2: results (2026-12-21)
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`). Nothing above this addendum is changed. Commits, in order: 04f6fa9af the
+merge of the older branch (its ADR 1097 of F-1034 and proposal removed); 7e98b0712 this registration, alone; e2978b0fe
+the code, tests and `docs/mcp-tools.md`; b716abacc the G1 golden; d5f8cc359 the D7 block; then Addendum 1, alone; 8bfa3bd90
+the corrected tests and the committed mutation; then this addendum with the proposal. The first run was made at d5f8cc359,
+the corrected runs at 8bfa3bd90; no library file differs between the two.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| R1 | 9 of 9 (11 with R1b); 0 added by the refused or dry calls | 9 of 9; 0 | yes |
+| R1b | 2 of 2 | 0 of 2 (`define_region` keeps no revision, finding 2) | **no**, the registered miss |
+| R2 | as stated | equal bytes left as they were, a collision refused, its file as it was | yes |
+| R3 | equal; 0 files | 2 of 2 equal; 0 files by the read-only server and for a copied-in case | yes |
+| R4 | all refused; 0 queued; 0 differences | 13 of 13 seeded cases and the text that is no document, each twice; 0 queued, no runner; b08 and b09 started | yes |
+| R4b | 1003; 0 queued | queued (finding 3) | **no**, the registered miss |
+| R5 | 11 of 11; 28 of 28 | first run: 11 of 11, sod equal, 27 of 28 (set-up, Addendum 1). R5a: 11 of 11, sod's 3 files equal, 28 of 28 | R5 no; R5a yes |
+| R6 | as stated; 0 calls | first run: all but `emptied` (set-up, Addendum 1). R6a: all; 0 calls | R6 no; R6a yes |
+| R7 | as stated | flow and solid, 2 of 2; `from_run` -32602, nothing queued | yes |
+| G1 | 1 key added; 0 other differences | 1; 0 | yes |
+| E1 | 0 failed | 38 files, 0 failed; no file but `project_list_f270.rs` (D7) and G1's golden edited | yes |
+| DE | 0 failed | lib: `rcfd-mcp` 18 passed, 1 ignored, `rcfd-workspace` 34 passed; `baseline_hashes` 3 passed, 1 ignored | yes |
+| N1 | only the owned files | only those | yes |
+
+E1's `project_shapes.json` and the four key lists of `start_run_default_plan_adr0741.rs` pass unedited.
+
+Mutations, one run each: MU1 caught by R1 (6 of 9 kept); MU2, the committed patch, by R4 (every seeded case without a VC100 let through); MU3 by R3 (0 of 2
+stored); MU4 by R2 (a collision replaced); MU5 by R7 (0 of 2); MU6 by R6a (a panic at its `trash_revision`, before its line is printed: the
+revision was gone); MU7 by R7 (0 of 2); MU8 by R3 (1 file added for a case that is no revision). 8 of 8 caught, each present and compiled.
+
+Also: `python scripts/fmt_check.py rcfd-workspace rcfd-mcp` clean; `cargo clippy -p rcfd-workspace -p rcfd-mcp
+--all-targets -- -D warnings` exit 0; `git apply --check` of the 354 committed mutation patches, 0 failures; `docs_site` 2
+passed; `python scripts/process_report.py --check` one failure, `docs/adr/index.md` not current (the lead's, rule 9).
+
+Deviations: Addendum 1. The clippy command was run at the first head and again at the last; the test programs of E1 were
+built by one cargo command and run up to four side by side, as registered. Not run: the Studio's tests (no file of it is
+touched, but its `start_run` calls now meet the gate) and any hosted run.
+
+Size (actual): partial; 1; 0; 3; 420000.
+
+Decision by the registered rule: **partial**. c2, c4, c5 and c6 hold and c3 holds but for one class of text; c1 does not
+hold for `define_region`; and there was one amendment. What is missing needs the maintainer's word on two existing tests.
+
+### Open questions for the maintainer
+
+Questions 1, 2 and 3 of the section above, unchanged, each with (a) recommended. The edits they ask for:
+
+1. `crates/rcfd-mcp/tests/define_region_f1027.rs`, `three_calls`, the filter of `others`: also
+   `&& !f.starts_with(".rcfd/revisions/")`. Then `define_region` calls `revisions::keep` and R1b is made a running test.
+2. `crates/rcfd-mcp/tests/start_run_default_plan_adr0741.rs`, the last control of `default_plan_case_by_case`: the call with
+   `store: "none"` is required to be refused with 1003 and to leave the run folders as they were. Then the argument
+   `unplanned` of the gate goes and R4b is made a running test.
+3. The description of `validate_case` in `project.rs` and `golden/tools_list_project_f270.json`: "without running it or
+   writing anything" becomes "without running it or changing it (the result is kept with the case's revision)".
+
+### For the lead: roadmap entries
+
+> Status: partial.
+
+> Note: ADR 1250, 2026-12-21, partial: accepted edit_case, new_case and start_run {new_case} writes keep immutable revisions in .rcfd/revisions with the result of validate_case; start_run refuses a revision with an error-level diagnostic (1003, nothing queued; 13 of 13 seeded cases) and gives validation {revision, errors, warnings} on request; the 11 clean cases start with the base's bytes; a revision goes only through the trash; two clauses wait for the maintainer's word on two existing tests.
+
+> Gap: define_region writes keep no revision (define_region_f1027 C4 lets no other project file change) and start_run {store: none} still queues a text that is no TOML or JSON (the last control of start_run_default_plan_adr0741 requires it): each needs one edit of an existing test, ADR 1250 questions 1 and 2; question 3: validate_case's pinned description says it writes nothing.

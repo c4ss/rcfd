@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1250",
+  "item": "F-1034",
+  "base": "9a7278cef76c457907e84dd1fe9288334e0b5f79",
+  "status": "partial",
+  "note": "ADR 1250, 2026-12-21, partial: accepted edit_case, new_case and start_run {new_case} writes keep immutable revisions in .rcfd/revisions with the result of validate_case; start_run refuses a revision with an error-level diagnostic (1003, nothing queued; 13 of 13 seeded cases) and gives validation {revision, errors, warnings} on request; the 11 clean cases start with the base's bytes; a revision goes only through the trash; two clauses wait for the maintainer's word on two existing tests.",
+  "follow_ups": [],
+  "gap": "define_region writes keep no revision (define_region_f1027 C4 lets no other project file change) and start_run {store: none} still queues a text that is no TOML or JSON (the last control of start_run_default_plan_adr0741 requires it): each needs one edit of an existing test, ADR 1250 questions 1 and 2; question 3: validate_case's pinned description says it writes nothing."
+}
