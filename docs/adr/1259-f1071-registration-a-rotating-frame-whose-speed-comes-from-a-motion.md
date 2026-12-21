@@ -215,3 +215,18 @@ so not changed here; RC shows the difference `laboratory_walls` makes. A frame u
 (refused today). The sub-iterated coupling (F-1067). A history file (F-1072). An inflow or outflow
 that is steady in the laboratory is written by the user in the frame with an expression of `t`, which a solved speed does
 not give. `boundaries.<p>.radial_frame_rate` stays a constant. MRF with a time-varying speed.
+
+## Amendment 1 (2026-12-21): two defective set-ups, K1 and M3
+
+Written after the first run of the test file and before the corrected runs. Two tests failed on their own text, neither on
+the engine:
+
+- K1 asserted that the written text of the case does not hold the substring `motion` anywhere. It holds
+  `motion = "prescribed"` of another table's default. The corrected test looks at the keys of the written `sources.frame`
+  table and at the top-level tables, which is what K1 registers.
+- M3 (and M4 in the same test) made its box case by replacing `outer` by `xmax` in the whole text, which also made
+  `n_xmax` of `n_outer`, so the case did not parse. The corrected test replaces the patch names in quotes and in the table
+  headers only.
+
+The limits do not change. The first forms stay as the ignored records `k1_first_form_defective_record` and
+`m3_first_form_defective_record`.
