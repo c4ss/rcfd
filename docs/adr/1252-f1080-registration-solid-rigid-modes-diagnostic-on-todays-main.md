@@ -114,3 +114,57 @@ As ADR 1084: cases outside D3, models that use the transformation, nodes of no e
 ## Open questions for the maintainer
 
 None.
+
+## Addendum 1: results (2026-12-21)
+
+Code commit C = 23f8d95c6, re-recording commit R = ace68c388. Each registered check was run once, in the release profile;
+the logs are in the scratch folder (`logs/`).
+
+| Id | Measured | Met |
+|---|---|---|
+| rustfmt, clippy | before C: 0 files to format in `rcfd-api`; clippy exit 0, no warning | yes |
+| C1 | sd01: one SD001 error, node 0, 44 nodes, 6 | yes |
+| C2 | sd02: one SD001 error, node 0, 44 nodes, 3 | yes |
+| C3 | sd03: one SD001 error, node 8 (on B), 8 nodes, 6 | yes |
+| C4 | cantilever: 0 SD codes, 0 errors | yes |
+| C5 | sd07 and sd08: one SD001 error each, 0, 44, 6 | yes |
+| C6 | sd05: one SD101 warning (0, 44, 6), no SD001; sd06: 0 SD codes | yes |
+| C7 | sd04: SD001 and SD102, both node 8 (on B); sd05: one SD102 (0, 44); 0 in the five others | yes |
+| C8 | 7 of 7 equal to the solver's error, message included | yes |
+| C9 | VS100 at `analysis.free_free`, 0 SD codes; the schema node boolean, default false | yes |
+| C10 | 10 seeds validated, 0 files changed, added or removed | yes |
+| C11 | sd10: one SD001 error, node 8 (on B), 8 nodes, 6 | yes |
+| G1 | less the key 0x979a761322874b6d; intermediate 0xa2522fa6b9efe42a; both equal (whole schema now 0xa68f9a42a7a87791) | yes |
+| G2 | 8 of 8 fail, each at its digest alone (the page checks and the intermediate and nonlinear digests in them met) | yes |
+| G3 | after R, the eight files: 44 passed, 0 failed, 4 ignored | yes |
+| E1 | `solid_tools_f405` 5 passed, 2 ignored (7 tests); `validate_case_f1032` 6 and 4 (10); `validate_case_corrected_f1032` 11 and 0 (11); 0 failed | yes |
+| E2 | 1, 1 and 8 passed, 0 failed (4 ignored in `sb_solid_case`) | yes |
+| E3 | ten files: 61 passed, 0 failed, 3 ignored | yes |
+| DE | `--lib`: `rcfd-api` 161 passed, `rcfd-mcp` 18 passed; `baseline_hashes` 3 passed; 0 failed | yes |
+
+Constants re-recorded in R (12, in eight files, nothing else on their lines): F-616 `S1` 0x6815dd29bda83d62 to
+0x9ba8b6704ad39156; F-889 `S1` 0x3ec6a70829a1e5d2 to 0xf862fb8bab2a7b2e; F-593 0xae3c092e547be3ed to 0x63a6750369373db1 and
+0x4211527325044547 to 0x651773d18d5ae4d3; F-621 0x72d0c562b8a484fd to 0x53f5197c56f13b31, 0x9dc410d8122f6237 to
+0x141ad94ab6711d53, 0xc01afe058f94d1ca to 0xad07dd1bff61e36e and 0x12e2175f7491b4aa to 0xd16716c53a786d56; F-973 `S0[0]`,
+F-1142 `R0_SCHEMAS[0]` and F-1010 `S0_SCHEMA` 0x979a761322874b6d to 0xa68f9a42a7a87791; F-1028 `S0[0]` 0xa82e677d48228c0a to
+0x8018d20aaa74b236. No ninth pin was found by any run.
+
+Mutations, each on the copy of C, compiled, its named catcher only: MU1 caught by C2 (6 for 3), MU2 by C6 (SD001 for SD101),
+MU3 by C6 (sd06 gives SD101 and SD102), MU4 by C7 (SD102 in sd01 and sd03), MU5 by C3 (node 0), MU6 by C5 (none in both), MU7
+by C11 (an SD102 on B). 7 of 7. MU2 is the committed patch.
+
+Deviations. (1) The test programs were built by `cargo test --no-run` and then started directly from the crate's folder,
+side by side where they are light. (2) The build of the three programs was started while the test build ran and waited on
+cargo's lock. (3) The loop of D4 has one guard the design does not name: a part that is held whole and still reported free
+(all its nodes on one line) is reported once and ends the loop. No check exercises it.
+
+Size (actual): done; 0; 0; 0; about 200000 bytes read (estimated, not counted).
+
+N1, the patches, `docs_site`, the proposal and the process report are made on the commit of this addendum and recorded in
+addendum 2. Decision by the registered rule: **done** for F-1080 if they hold; every other check is met with no amendment.
+
+For the lead: roadmap entries
+
+> F-1080: done
+
+> ADR 1252, 2026-12-21, done (design and checks of ADR 1084): validate_case checks a solid model for free rigid-body motions before any solve with the solver's own check and reports SD001 (static, transient, harmonic), SD101 (modal, not declared analysis.free_free) and SD102 (a part no constraint or load touches); the four models of the acceptance give 6, 3, 6 on the free part only, and nothing, 7 of 7 messages equal the solver's, defaults keep their bits, and the solid schema gains one key with eight pinned digests re-recorded on the maintainer's answers of 2026-12-05 and 2026-12-07.
