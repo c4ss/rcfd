@@ -127,7 +127,7 @@ pub fn motions_schema() -> Schema {
             )
             .field(
                 "force_patches",
-                Schema::list(Schema::string("")).doc("solved: the wall patches whose fluid torque loads the motion; empty = the rotor walls of the technique (the patches with rotor faces and velocity = fixed 0)"),
+                Schema::list(Schema::string("")).doc("solved: the wall patches whose fluid torque loads the motion; empty = the rotor walls of the technique (the patches with rotor faces and velocity = fixed 0). A turning wall of [mesh.sliding.pressure] named here is on the shaft: it turns at the motion's speed (F-1224, ADR 1263)"),
             )
             .field(
                 "coupling",
@@ -687,6 +687,11 @@ pub(crate) struct Drive {
     pub initial_speed: f64,
 }
 
+/// The `force_patches` of motion `name` (empty: not written, or no such motion).
+pub(crate) fn force_patches(case: &Case, name: &str) -> Vec<String> {
+    strings(case, &format!("{MOTIONS}.{name}.force_patches"))
+}
+
 /// The source of motion `name` for a sliding pair about `axis` through `origin` (ADR 1241, "The run"); `period` is the
 /// pitch of a sector pair in rad.
 pub(crate) fn drive(
@@ -734,7 +739,7 @@ pub(crate) fn drive(
         .map_err(|e| vec![at(format!("{MOTIONS}.{name}"), e)])?;
     Ok(Drive {
         source: Box::new(source),
-        force_patches: strings(case, &p("force_patches")),
+        force_patches: force_patches(case, name),
         initial_speed: get_f(case, &p("initial.angular_velocity")),
     })
 }
