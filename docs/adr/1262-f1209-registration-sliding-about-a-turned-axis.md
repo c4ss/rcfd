@@ -187,3 +187,72 @@ empty record, run once in the worktree at 27aa1f896 (the library is the base's),
 - GA: `[{"check":"rotor","code":"RP103","line":15,"message":"mesh.sliding: the angular velocity is read as rad/s and gives a tip speed above 102 m/s (tip Mach number 0.3 in air); read as rpm it gives a tip speed of 5 to 102 m/s (radius 1.5000 m: 150.0000 m/s read as rad/s, 15.7080 m/s read as rpm)","path":"mesh.sliding.angular_velocity","region":null,"severity":"warning","suggestion":"write the rate with its unit, e.g. \"3000 rpm\", or check the value in rad/s"},{"check":"rotor","code":"RP105","line":46,"message":"mesh.sliding: the rotor turns more than 5 degrees per time step (Ellis et al. 2023, arXiv:2305.03840, section II-C.1) (31.2500 degrees per step)","path":"solver.dt","region":null,"severity":"warning","suggestion":"lower solver.dt so that the rotor turns at most 5 degrees per step"}]`
 - GS: `[{"check":"rotor","code":"RP103","line":16,"message":"mesh.sliding: the angular velocity is read as rad/s and gives a tip speed above 102 m/s (tip Mach number 0.3 in air); read as rpm it gives a tip speed of 5 to 102 m/s (radius 1.5000 m: 150.0000 m/s read as rad/s, 15.7080 m/s read as rpm)","path":"mesh.sliding.angular_velocity","region":null,"severity":"warning","suggestion":"write the rate with its unit, e.g. \"3000 rpm\", or check the value in rad/s"},{"check":"rotor","code":"RP105","line":46,"message":"mesh.sliding: the rotor turns more than 5 degrees per time step (Ellis et al. 2023, arXiv:2305.03840, section II-C.1) (28.6479 degrees per step)","path":"solver.dt","region":null,"severity":"warning","suggestion":"lower solver.dt so that the rotor turns at most 5 degrees per step"}]`
 - GP: `[]`
+
+## Addendum 1: results (2026-12-21)
+
+Every registered check was run at the code commits of this item, release profile, limits as registered.
+
+| Id | Measured | Limit | Met |
+|---|---|---|---|
+| S1 | 10 and 10 steps, no failure; owners, neighbours and interface faces equal (8712 faces, 264 on the interface); velocity 9.771e-14, pressure 2.323e-11, face flux 1.315e-13 | equal; 1e-8 | yes |
+| S2 | cell volume 1.337e-14, cell centre 1.388e-15 m | 1e-12 | yes |
+| NC1 | walls at rest 6.963e-1; angular velocity -1 1.415 | above 1e-8 | yes |
+| A1 | 1.5000000000000004 m, relative 2.961e-16 | 1e-9 | yes |
+| A2 | RT(100): one RP103, "radius 1.5000 m"; RT(60): none | 1; 0 | yes |
+| B1 | GA, GS and GP equal to Record 1 | equal bytes | yes |
+| B2 | `sliding_named_interface_f1031` 8, `sliding_sector_named_interface_f1092` 7, `sliding_case_f303` 7, `sliding_sector_case_f711` 5, `sliding_planar_case_f729` 7, `rotor_rules_f1033` 7, `baseline_hashes` 3 passed; 0 failed | 0 failed | yes |
+| U1 | passed | 5 of 5 kinds | yes |
+| N1 | the seven files of the row | none else | yes |
+
+**S1 is not a run of NA's own solver keys.** It holds with the keys of F2 (pimple, 20 outer iterations, no relaxation,
+`component_diagonal = "corrected"`) on both sides.
+
+**Record S0**, NA's own keys (piso, one outer iteration, averaged): velocity 6.529e-2 and pressure 1.859e-1 sliding, velocity
+6.529e-2 and pressure 1.758e-1 with `angular_velocity = 0`. The turned case under these keys is therefore not the generator's
+turned alike. The difference is there without any motion, as F2 says; its size is larger than the 1.6e-2 F2 gives for one
+corrector. S0 against S1 changes several keys together, so it does not show how much each part of F2 contributes.
+
+**Other runs.** rcfd-api `--lib`: 162 passed, 0 failed, 5 ignored; `case_schema_page` (not registered, the page changed):
+2 passed; `fmt_check.py rcfd-api`: 0; clippy of rcfd-api `--all-targets -D warnings`: 0; `docs_site`: 2 passed, 0 failed;
+`git apply --check`: all 354 tracked patches apply; `roadmap_proposals.py check`: passes.
+
+**Mutations**, 5 of 5 caught on the copy:
+
+| Id | Caught by | Measured |
+|---|---|---|
+| MU1 | A1, A2 | radius 2.2913 m; RP103 fires for RT(60) |
+| MU2 | A1, A2 | no radius; no RP103 for RT(100) |
+| MU3 | S1 | velocity 3.250e-1 |
+| MU4 | S1 | velocity 4.580e-1 |
+| MU5 | U1 | the assertion fails |
+
+**Deviations.** (1) The first release build was stopped before any test ran: the mutation patch was being made in the worktree
+at that time, so the build could have read the mutated file. It was started again on the clean commit. (2) A comment was
+moved in `sliding.rs` while clippy ran; clippy was run again on the committed files. (3) The test programs were started
+directly, each in its crate folder, and not through `cargo test`, to run them side by side.
+
+**Found on the way.** `validate_case` reports the error VC200 "the mesh has no patch 'rotating'" at
+`mesh.sliding.rotor_walls` for the default value of that key, on generator cases of the base code too (`base_record.log`): the
+feature registry lists the key as a patch name. It is not a rotor rule and was left alone; a follow-up is proposed.
+
+**Not run.** A sector pair about a turned axis (not covered above). The hosted gate is read by the lead.
+
+Size, actual: done; 0; 0; 1; about 450000 (the bytes read are an estimate, they were not counted).
+
+**Decision by the registered rule: done.** S1, S2, NC1, A1, A2, B1, B2, U1 and N1 hold with no amendment and MU1 to MU5
+are caught. It rests on option (a) of question 1, taken on the maintainer's standing instruction of 2026-11-11; if the
+acceptance is read as NA's own solver keys, option (b), the item is partial with S0 as its gap.
+
+### For the lead: roadmap entries
+
+F-1209: done. Note:
+
+> ADR 1262, 2026-12-21, done: F-1031's NA file turned by 30 degrees about x and shifted slides through [mesh.sliding] interface = as the generator case turned alike over 10 steps (more than one stator pitch), velocity to 9.8e-14, pressure to 2.3e-11, face flux to 1.3e-13 (limit 1e-8), with pimple outer iterations and component_diagonal = corrected on both sides; under NA's own solver keys (piso, one outer iteration, averaged) the two velocities differ by 6.5e-2, with the rotor at rest too, as ADR 1262 derives for symmetry planes off the coordinate axes; the rotor rules measure the radius of the entry's rotor zone about its axis and origin; generator cases keep their bits and rule output; 5 of 5 mutations caught.
+
+Follow-up, deps F-531, F-1226: Symmetry planes whose result does not depend on the orientation of the plane under the default transient solver keys.
+
+> Every limit not stated here is registered in the ADR before the run. Behind an opt-in, the defaults bit-identical (baseline_hashes unchanged), the runs G0 and T0 of ADR 1262 (F-1031's NA case and the same turned by 30 degrees about x, piso with one outer iteration) agree after 10 steps to 1e-8 in velocity and pressure, sliding and with angular_velocity 0; ADR 1262 measured 6.5e-2 and 1.9e-1.
+
+Follow-up, deps F-1033: validate_case reads mesh.sliding.rotor_walls as a patch name and reports a false VC200 error.
+
+> validate_case gives no VC200 at mesh.sliding.rotor_walls for the values rotating and rest on the annulus, sector, planar and named-pair cases of ADR 1262 and ADR 1114 (4 of 4), and still gives VC200 for an unknown patch name at a boundary key; the other diagnostics of these cases keep their bytes.
