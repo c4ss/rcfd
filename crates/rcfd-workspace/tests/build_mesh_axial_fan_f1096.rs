@@ -3,7 +3,8 @@
 //! count, the sector angle and the rotor zone recorded in the file. Checks F1 to F4, E1 to E3 (E1 to E3 of ADR 0942 on
 //! the cases of the inventory that use the generator and the registered cases R1 to R9) and NC1 of the registration.
 //! The inventory walk and the run hash are those of `build_mesh_f1088.rs` and `build_mesh_annulus_pipe_f1091.rs`,
-//! written again here (existing tests, not edited). Every row prints its numbers and `met` or `MISSED` before its
+//! written again here (existing tests, not edited). ADR 1253 lands it on the main of 2026-12-21: E3 on all twelve cases
+//! is a heavy record (`--ignored`) beside a fast E3 on the three files of the inventory. Every row prints its numbers and `met` or `MISSED` before its
 //! assertion.
 
 use rcfd_api::case::Case;
@@ -151,9 +152,9 @@ fn reg_given(i: usize) -> Map<String, Value> {
 }
 
 /// The keys of `mesh.fan` with their schema defaults: the section as the case reader fills it for a case that names the
-/// generator and no key of the section.
+/// generator and no key of the section (not a case text: ADR 1253, D9).
 fn schema_defaults() -> Map<String, Value> {
-    let c = Case::parse_toml("[mesh]\ngenerator = \"axial_fan_sector\"\n").unwrap();
+    let c = Case::from_json(&json!({"mesh": {"source": "generator", "generator": FAMILY}})).unwrap();
     c.get("mesh.fan").unwrap().as_object().cloned().unwrap()
 }
 
@@ -329,9 +330,14 @@ type BuiltCase = (String, Case, Mesh, PathBuf, Value);
 
 /// The inventory built through the tool, with every key of K's `mesh.fan` as a parameter.
 fn built_inventory(tag: &str) -> Vec<BuiltCase> {
+    built(tag, |_| true)
+}
+
+/// The cases of the inventory whose source `keep` accepts, built as `built_inventory` states.
+fn built(tag: &str, keep: impl Fn(&str) -> bool) -> Vec<BuiltCase> {
     let (root, ws) = setup(tag);
     let mut out = Vec::new();
-    for (i, (src, k)) in inventory().into_iter().enumerate() {
+    for (i, (src, k)) in inventory().into_iter().filter(|(s, _)| keep(s)).enumerate() {
         let name = format!("k{i}");
         let reply = call(
             &ws,
@@ -750,14 +756,26 @@ fn run(sim: &mut Simulation) -> (usize, u64) {
     (n, acc)
 }
 
-/// E3: runs on the built file give the generator path's bits.
+/// E3: runs on the built file give the generator path's bits, on every case of the inventory.
 #[test]
+#[ignore = "heavy record (ADR 1253, D8): 24 runs of 60 iterations, about 200 s in release; the fast test is e3_fast_the_three_files_give_the_generator_bits"]
 fn e3_runs_on_the_built_file_give_the_generator_bits() {
+    e3(&built_inventory("e3"), &named());
+}
+
+/// E3 on the three files of the inventory (both topologies, the stations of fan01): the fast test of the same path.
+#[test]
+fn e3_fast_the_three_files_give_the_generator_bits() {
+    let files: Vec<String> = named().into_iter().take(3).collect();
+    e3(&built("e3f", |s| files.iter().any(|f| f == s)), &files);
+}
+
+/// The runs of E3 on `inv`; the sources of `wanted` must all be compared.
+fn e3(inv: &[BuiltCase], wanted: &[String]) {
     let t = std::time::Instant::now();
-    let inv = built_inventory("e3");
     let (mut n, mut bad) = (0, 0);
     let mut in_set = Vec::new();
-    for (src, k, _, file, _) in &inv {
+    for (src, k, _, file, _) in inv {
         let mut sim_g = match Simulation::new(k) {
             Ok(s) => s,
             Err(d) => {
@@ -791,7 +809,7 @@ fn e3_runs_on_the_built_file_give_the_generator_bits() {
             met(good)
         );
     }
-    let miss: Vec<String> = named().into_iter().filter(|r| !in_set.contains(r)).collect();
+    let miss: Vec<&String> = wanted.iter().filter(|r| !in_set.contains(r)).collect();
     println!(
         "E3: {n} runs compared, {bad} differ or refused: {}; named cases not in the set {miss:?}: {} ({:.1} s)",
         met(bad == 0),
