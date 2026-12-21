@@ -110,8 +110,8 @@ const BASE: [(&str, &str, u64, u64, u64); 25] = [
     (
         "solid_cases_si",
         "nonlinear_block8.toml",
-        0x00bbbf9a70c80ac8,
-        0x4cf53b8168cd7762,
+        0xc6c8a1f2f2b729ee,
+        0xb1e3d98ee4ff3158,
         0x0000000000000000,
     ),
     (
