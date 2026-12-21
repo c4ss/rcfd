@@ -11,7 +11,7 @@ use crate::sim::{get_f, get_s, get_v};
 use rcfd_core::settings::Schema;
 use rcfd_core::units::Dimension;
 use rcfd_core::vec3::{self, Vec3};
-use rcfd_fv::motion_mesh::{MotionSource, Prescribed, SolvedRotation};
+use rcfd_fv::motion_mesh::{MotionSource, Prescribed, SolvedRotation, SolvedSource, SolvedTranslation};
 use rcfd_fv::region_dof::{
     Argument, ConnectorKind, ConnectorSpec, ControlLaw, DofRef, DofSpec, DofSystem, Engage, ExtraConnectorSpec,
     ExtraKind, Extrapolation, LimitAction, LimitOn, Measure, MotionSpec,
@@ -27,6 +27,9 @@ pub const CONNECTORS: &str = "connectors";
 
 /// The one DOF of a motion (ADR 1241 choice 1).
 const DOF: &str = "rotation";
+
+/// The other DOF a solved motion can have in its place, for a dynamic mesh (F-1070, ADR 1258).
+const TRANSLATION: &str = "translation";
 
 /// A limit's bound at or beyond this size is no bound (ADR 1241 choice 3).
 const NO_BOUND: f64 = 1e300;
@@ -88,11 +91,11 @@ pub fn motions_schema() -> Schema {
                 "origin",
                 Schema::list(Schema::float(0.0).dim(Dimension::LENGTH))
                     .unit("m")
-                    .doc("A point [x, y, z] of the rotation axis, in m; empty = the origin"),
+                    .doc("A point [x, y, z] of the rotation axis, in m; empty = the origin. For a translation the reference point (the centre of mass) at t = 0: the DOF's position is its coordinate along the unit axis, so it starts at axis . origin"),
             )
             .field(
                 "dofs",
-                Schema::list(Schema::string("")).doc("The degrees of freedom; empty = [\"rotation\"], the rotation about axis (the only one yet); a connector names it <motion>.rotation"),
+                Schema::list(Schema::string("")).doc("The degrees of freedom; empty = [\"rotation\"], the rotation about axis; [\"translation\"], solved along axis from rest, for dynamic_mesh.region_motion (F-1070, ADR 1258); a connector names it <motion>.rotation or <motion>.translation"),
             )
             .field(
                 "angular_velocity",
@@ -107,7 +110,7 @@ pub fn motions_schema() -> Schema {
                 Schema::float(0.0)
                     .at_least(0.0)
                     .unit("kg m^2")
-                    .doc("solved: the moment of inertia about the axis, kg m^2, of the whole rotor (also on a sector pair); not with inertia_from"),
+                    .doc("solved: the moment of inertia about the axis, kg m^2, of the whole rotor (also on a sector pair); not with inertia_from. For a translation the mass, kg"),
             )
             .field(
                 "inertia_from",
@@ -141,7 +144,7 @@ pub fn motions_schema() -> Schema {
             ),
     )
     .optional()
-    .doc("Named motions (F-1069, ADR 1241; the data model of ADR 0941): each entry is a rotation about axis through origin that is fixed, prescribed or solved. [mesh.sliding] motion = <name> turns the rotor block of the sliding pair by it. A solved motion that no technique names is checked and not advanced. Absent = none")
+    .doc("Named motions (F-1069, ADR 1241; the data model of ADR 0941): each entry is a rotation about axis through origin that is fixed, prescribed or solved. [mesh.sliding] motion = <name> turns the rotor block of the sliding pair by it; dynamic_mesh.region_motion = <name> moves the moving patches of a dynamic mesh by it (F-1070, ADR 1258). A solved motion that no technique names is checked and not advanced. Absent = none")
 }
 
 /// The optional named table `connectors` (absent from a case that does not write it).
@@ -154,10 +157,10 @@ pub fn connectors_schema() -> Schema {
                 "type",
                 Schema::enumeration("spring", &["spring", "damper", "constant", "table", "limit", "brake", "controller"]).doc("The law of the load L, which acts as +L on a and -L on b, with d = q_a - q_b (q_b = 0 for ground): spring L = -stiffness (d - rest); damper L = -damping d'; constant L = value; table L by points against d', d or t; limit an end stop or a speed limit on d or d'; brake a friction torque with stick and slip; controller a PI law or an expression (F-1062, F-1063, F-1064)"),
             )
-            .field("a", Schema::string("").doc("The first DOF, <motion>.rotation of a solved motion (required)"))
+            .field("a", Schema::string("").doc("The first DOF, <motion>.rotation or <motion>.translation of a solved motion (required); on a translation the units below are m, N, N/m, N s/m"))
             .field(
                 "b",
-                Schema::string("ground").doc("The second DOF, <motion>.rotation of a solved motion, or ground"),
+                Schema::string("ground").doc("The second DOF, <motion>.rotation or <motion>.translation of a solved motion, or ground"),
             )
             .field("stiffness", num(0.0, "spring: stiffness, N m/rad, not negative"))
             .field("rest", num(0.0, "spring: the rest value of d, rad"))
@@ -257,7 +260,7 @@ fn numbers(case: &Case, path: &str, n: usize) -> Option<Vec<f64>> {
     (x.len() == n && v.as_array()?.len() == n).then_some(x)
 }
 
-fn strings(case: &Case, path: &str) -> Vec<String> {
+pub(crate) fn strings(case: &Case, path: &str) -> Vec<String> {
     let v = case.get(path).ok();
     let a = v.as_ref().and_then(Value::as_array);
     a.map_or(Vec::new(), |a| {
@@ -266,11 +269,11 @@ fn strings(case: &Case, path: &str) -> Vec<String> {
 }
 
 /// Whether the entry at `entry` holds the optional table or key `key`.
-fn holds(case: &Case, entry: &str, key: &str) -> bool {
+pub(crate) fn holds(case: &Case, entry: &str, key: &str) -> bool {
     case.get(entry).ok().is_some_and(|v| v.get(key).is_some())
 }
 
-fn names(case: &Case, table: &str) -> Vec<String> {
+pub(crate) fn names(case: &Case, table: &str) -> Vec<String> {
     case.tree.names(table).unwrap_or_default()
 }
 
@@ -334,11 +337,29 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
             ));
         }
         let dofs = strings(case, &p("dofs"));
-        if !dofs.is_empty() && dofs != [DOF] {
+        if !dofs.is_empty() && dofs != [DOF] && dofs != [TRANSLATION] {
             out.push(at(
                 p("dofs"),
-                format!("dofs = {dofs:?}: a motion has the one DOF \"{DOF}\" (a translation and all six are F-1070)"),
+                format!("dofs = {dofs:?}: a motion has one DOF, \"{DOF}\" or \"{TRANSLATION}\" (six are motion = \"six_dof\" of [dynamic_mesh])"),
             ));
+        }
+        if dofs == [TRANSLATION] {
+            if kind != "solved" {
+                out.push(at(
+                    p("dofs"),
+                    "a translation is solved; displacement_expression_x, _y, _z of [dynamic_mesh] prescribe one",
+                ));
+            }
+            for k in ["inertia_from", "initial"] {
+                if holds(case, &entry, k) {
+                    out.push(at(
+                        p(k),
+                        format!(
+                            "{k} is for a rotation: a translation has its mass in inertia and starts at rest at origin"
+                        ),
+                    ));
+                }
+            }
         }
         out.extend(foreign(case, &entry, "kind", &kind, &MOTION_KEYS));
         if kind == "prescribed" {
@@ -395,26 +416,43 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     out
 }
 
-/// The DOF `<motion>.rotation` named at `path` (`s` its text), of a solved motion.
+/// The DOF of motion `n`: `rotation`, or `translation` (F-1070, ADR 1258).
+pub(crate) fn dof(case: &Case, n: &str) -> &'static str {
+    if strings(case, &format!("{MOTIONS}.{n}.dofs")) == [TRANSLATION] {
+        TRANSLATION
+    } else {
+        DOF
+    }
+}
+
+/// Whether motion `n` is a translation.
+pub(crate) fn translates(case: &Case, n: &str) -> bool {
+    dof(case, n) == TRANSLATION
+}
+
+/// The DOF `<motion>.rotation` or `<motion>.translation` named at `path` (`s` its text), of a solved motion.
 fn end(case: &Case, path: &str, s: &str) -> Result<DofRef, Diagnostic> {
     let solved: Vec<String> = names(case, MOTIONS)
         .into_iter()
         .filter(|m| get_s(case, &format!("{MOTIONS}.{m}.kind")) == "solved")
         .collect();
-    let (motion, dof) = s.rsplit_once('.').unwrap_or((s, ""));
-    if dof == DOF && solved.iter().any(|m| m == motion) {
-        return Ok(DofRef::new(motion, dof));
+    let (motion, d) = s.rsplit_once('.').unwrap_or((s, ""));
+    if d == dof(case, motion) && solved.iter().any(|m| m == motion) {
+        return Ok(DofRef::new(motion, d));
     }
     let kind = get_s(case, &format!("{MOTIONS}.{motion}.kind"));
-    let why = if dof == DOF && names(case, MOTIONS).iter().any(|m| m == motion) {
+    let why = if d == DOF && kind != "solved" && names(case, MOTIONS).iter().any(|m| m == motion) {
         format!("'{motion}' is a {kind} motion and a connector acts on a solved DOF")
     } else {
         format!("there is no DOF '{s}'")
     };
-    let ends: Vec<String> = solved.iter().map(|m| format!("{m}.{DOF}")).collect();
+    let ends: Vec<String> = solved.iter().map(|m| format!("{m}.{}", dof(case, m))).collect();
     Err(at(
         path,
-        format!("{why} (the solved DOFs: {}); an end is <motion>.{DOF}", ends.join(", ")),
+        format!(
+            "{why} (the solved DOFs: {}); an end is <motion>.{DOF} or <motion>.{TRANSLATION}",
+            ends.join(", ")
+        ),
     ))
 }
 
@@ -436,7 +474,14 @@ fn connector(case: &Case, c: &str) -> Result<Result<ConnectorSpec, ExtraConnecto
         }))
     };
     let kind = match get_s(case, &p("type")).as_str() {
-        // ADR 1241 choice 7: the one DOF is a rotation
+        // ADR 1258: the linear spring of a translation
+        "spring" if a.dof == TRANSLATION => {
+            return linear(ConnectorKind::LinearSpring {
+                stiffness: f("stiffness"),
+                rest: f("rest"),
+            })
+        }
+        // ADR 1241 choice 7: the other DOF is a rotation
         "spring" => {
             return linear(ConnectorKind::TorsionalSpring {
                 stiffness: f("stiffness"),
@@ -593,7 +638,12 @@ fn system(case: &Case, resolve: bool) -> Result<Option<DofSystem>, Vec<Diagnosti
         motions.push(MotionSpec {
             name: n.clone(),
             region: (!region.is_empty()).then_some(region),
-            dofs: vec![DofSpec::rotation(DOF, axis, origin, inertia).starting(start.0, start.1)],
+            dofs: vec![if translates(case, &n) {
+                // ADR 1258: the coordinate of the reference point along the unit axis, at rest
+                DofSpec::translation(TRANSLATION, axis, inertia).starting(vec3::dot(vec3::unit(axis), origin), 0.0)
+            } else {
+                DofSpec::rotation(DOF, axis, origin, inertia).starting(start.0, start.1)
+            }],
         });
     }
     let (mut linear, mut extra) = (Vec::new(), Vec::new());
@@ -634,7 +684,7 @@ pub(crate) fn check_sliding(
     } else if kind == "fixed" {
         Some(format!("the motion '{name}' is fixed and cannot turn the rotor block; make it prescribed or solved, or remove motion"))
     } else if planar {
-        Some("the planar slider of box_2d translates; a motion is a rotation (a translation is F-1070)".to_string())
+        Some("the planar slider of box_2d translates at its slide_velocity; a motion turns a rotor block".to_string())
     } else {
         None
     };
@@ -642,6 +692,12 @@ pub(crate) fn check_sliding(
         return vec![at(key, message)];
     }
     let mut out = Vec::new();
+    if translates(case, name) {
+        out.push(at(
+            p("dofs"),
+            "the sliding pair turns its rotor block; a translation moves a dynamic mesh (dynamic_mesh.region_motion)",
+        ));
+    }
     let region = get_s(case, &p("region"));
     if region != zone {
         out.push(at(
@@ -687,6 +743,47 @@ pub(crate) struct Drive {
     pub initial_speed: f64,
 }
 
+/// The prescribed motion `name` about `axis` through `origin`: its expression, or its constant speed.
+fn prescribed(case: &Case, name: &str, origin: Vec3, axis: Vec3) -> Result<Prescribed, Vec<Diagnostic>> {
+    let p = |f: &str| format!("{MOTIONS}.{name}.{f}");
+    let angle = crate::dynmesh::compile_t(case, &p("angle_expression"), Dimension::NONE).map_err(|e| vec![e])?;
+    Ok(match angle {
+        // the form of the dynamic mesh (ADR 1232): the expression at [0, 0, 0, t]
+        Some(c) => Prescribed::new(
+            origin,
+            axis,
+            Box::new(move |t| c.eval(&[0.0, 0.0, 0.0, t])),
+            Box::new(|_| vec3::ZERO),
+        ),
+        None => Prescribed::constant_speed(origin, axis, get_f(case, &p("angular_velocity"))),
+    })
+}
+
+/// The source of a motion for a dynamic mesh (F-1070, ADR 1258).
+pub(crate) enum RegionDrive {
+    /// A prescribed rotation.
+    Prescribed(Prescribed),
+    /// A solved rotation or translation.
+    Solved(Box<dyn SolvedSource + Send + Sync>),
+}
+
+/// The source of motion `name` for a dynamic mesh, about or along its own axis.
+pub(crate) fn region_drive(case: &Case, name: &str) -> Result<RegionDrive, Vec<Diagnostic>> {
+    let p = |f: &str| format!("{MOTIONS}.{name}.{f}");
+    let origin = get_v(case, &p("origin"), [0.0; 3]);
+    if get_s(case, &p("kind")) != "solved" {
+        let axis = axis(case, name).unwrap_or([0.0, 0.0, 1.0]);
+        return prescribed(case, name, origin, axis).map(RegionDrive::Prescribed);
+    }
+    let system = system(case, true)?.ok_or_else(|| vec![at(p("kind"), "no solved motion")])?;
+    let refused = |e| vec![at(format!("{MOTIONS}.{name}"), e)];
+    Ok(RegionDrive::Solved(if translates(case, name) {
+        Box::new(SolvedTranslation::new(system, name, TRANSLATION, origin, Integrator::Rk4).map_err(refused)?)
+    } else {
+        Box::new(SolvedRotation::new(system, name, DOF, Integrator::Rk4, 1).map_err(refused)?)
+    }))
+}
+
 /// The source of motion `name` for a sliding pair about `axis` through `origin` (ADR 1241, "The run"); `period` is the
 /// pitch of a sector pair in rad.
 pub(crate) fn drive(
@@ -697,23 +794,12 @@ pub(crate) fn drive(
     period: Option<f64>,
 ) -> Result<Drive, Vec<Diagnostic>> {
     let p = |f: &str| format!("{MOTIONS}.{name}.{f}");
-    let prescribed = |source: Prescribed| Drive {
-        source: Box::new(source),
-        force_patches: Vec::new(),
-        initial_speed: 0.0,
-    };
     if get_s(case, &p("kind")) != "solved" {
-        let angle = crate::dynmesh::compile_t(case, &p("angle_expression"), Dimension::NONE).map_err(|e| vec![e])?;
-        return Ok(prescribed(match angle {
-            // the form of the dynamic mesh (ADR 1232): the expression at [0, 0, 0, t]
-            Some(c) => Prescribed::new(
-                origin,
-                axis,
-                Box::new(move |t| c.eval(&[0.0, 0.0, 0.0, t])),
-                Box::new(|_| vec3::ZERO),
-            ),
-            None => Prescribed::constant_speed(origin, axis, get_f(case, &p("angular_velocity"))),
-        }));
+        return Ok(Drive {
+            source: Box::new(prescribed(case, name, origin, axis)?),
+            force_patches: Vec::new(),
+            initial_speed: 0.0,
+        });
     }
     // ADR 1233: the pair carries one of `sectors` equal sectors of the rotor
     let sectors = match period {

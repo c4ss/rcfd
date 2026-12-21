@@ -11,7 +11,9 @@
 //! with the fixed-flux gradient vector of the last step, which the driver keeps). ADR 0346: that key and the one of
 //! `[dynamic_mesh.force_reports]` (F-440, ADR 0342) default to `prescribed_gradient`. F-305 (ADR 1165):
 //! `deformation = "remeshing"` with the optional table `[dynamic_mesh.remeshing]` runs the local remeshing of F-247
-//! (ADR 0215) on the tetrahedral mesh of the `box_3d` box in a transient compressible run.
+//! (ADR 0215) on the tetrahedral mesh of the `box_3d` box in a transient compressible run. F-1070 (ADR 1258):
+//! `region_motion = <name>` moves the moving patches by a motion of `[motions]` with its `[connectors]`, loose or with the
+//! strong coupling of the optional table `[dynamic_mesh.region_coupling]`.
 
 use crate::case::{Case, Diagnostic};
 use crate::sim::{get_b, get_f, get_i, get_s, get_v};
@@ -22,9 +24,13 @@ use rcfd_core::vec3::{self, Vec3};
 use rcfd_fv::ale::{move_mesh, set_follow_conditions};
 use rcfd_fv::compressible::{CompressibleSolver, Cons};
 use rcfd_fv::fsi::{
-    relaxation_from_added_mass, strong_step_with, BodyCoupling, Relaxation, StrongCoupling, WallPressure,
+    relaxation_from_added_mass, strong_step_motion, strong_step_with, BodyCoupling, Relaxation, StrongCoupling,
+    WallPressure,
 };
-use rcfd_fv::motion_mesh::{step_explicit, BodyMotion, MotionSource, MovingMesh, Prescribed, RigidMap, TimeFn};
+use rcfd_fv::motion_mesh::{
+    step_explicit, BodyMotion, DofState, FluidLoad, MotionSource, MovingMesh, Prescribed, RigidMap, SolvedSource,
+    TimeFn,
+};
 use rcfd_fv::pimple::{PimpleSolver, StepInfo};
 use rcfd_fv::sixdof::{quat_from_axis_angle, Body, BodySpec, BodyState, Integrator, Rotation};
 use rcfd_fv::smoothing::{PatchClass, SmoothingMethod};
@@ -140,7 +146,114 @@ fn d(path: &str, message: impl Into<String>) -> Diagnostic {
 /// Path of the optional table of the body-flow coupling (ADR 0266 D1).
 pub const COUPLING: &str = "dynamic_mesh.six_dof.coupling";
 
-/// The optional table `[dynamic_mesh.six_dof.coupling]` (F-350, ADR 0266 D1).
+/// Path of the key naming the motion of the moving patches (F-1070, ADR 1258).
+pub const REGION_MOTION: &str = "dynamic_mesh.region_motion";
+
+/// Path of the optional table of its coupling (F-1070, ADR 1258): the keys of [`COUPLING`].
+pub const REGION_COUPLING: &str = "dynamic_mesh.region_coupling";
+
+/// The motion that moves the moving patches (F-1070, ADR 1258), when the case names one.
+fn region_motion(case: &Case) -> Option<String> {
+    Some(get_s(case, REGION_MOTION)).filter(|n| !n.is_empty())
+}
+
+/// Whether a body or a solved motion moves the mesh, whose fluid load a coupling can iterate.
+fn solved_drive(case: &Case) -> bool {
+    match region_motion(case) {
+        Some(n) => get_s(case, &format!("{}.{n}.kind", crate::motions::MOTIONS)) == "solved",
+        None => get_s(case, "dynamic_mesh.motion") == "six_dof",
+    }
+}
+
+/// The coupling table of the case: the motion's (F-1070, ADR 1258) or the six-DOF body's.
+fn coupling_path(case: &Case) -> &'static str {
+    if region_motion(case).is_some() {
+        REGION_COUPLING
+    } else {
+        COUPLING
+    }
+}
+
+/// F-1070, ADR 1258: the static checks of `region_motion` and `[dynamic_mesh.region_coupling]` (the section is enabled).
+fn check_region_motion(case: &Case, out: &mut Vec<Diagnostic>) {
+    let coupled = case.tree.to_json().pointer("/dynamic_mesh/region_coupling").is_some();
+    let Some(name) = region_motion(case) else {
+        if coupled {
+            out.push(d(
+                REGION_COUPLING,
+                "the coupling of a named motion needs region_motion = <name> (a six-DOF body has [dynamic_mesh.six_dof.coupling])",
+            ));
+        }
+        return;
+    };
+    let six = "dynamic_mesh.six_dof";
+    let table = case.get(six).ok() != case.tree.schema_at(six).ok().map(Schema::default_value);
+    if table || get_s(case, "dynamic_mesh.motion") == "six_dof" {
+        out.push(d(
+            REGION_MOTION,
+            "region_motion and six_dof both move the patches: remove motion = \"six_dof\" and the keys of [dynamic_mesh.six_dof], or region_motion",
+        ));
+    }
+    let all = crate::motions::names(case, crate::motions::MOTIONS);
+    let p = |k: &str| format!("{}.{name}.{k}", crate::motions::MOTIONS);
+    if !all.contains(&name) {
+        let motions = all.join(", ");
+        out.push(d(
+            REGION_MOTION,
+            format!("no motion '{name}' in [motions] (the motions: {motions})"),
+        ));
+        return;
+    }
+    if get_s(case, &p("kind")) == "fixed" {
+        out.push(d(
+            REGION_MOTION,
+            format!(
+                "the motion '{name}' is fixed and moves nothing; make it prescribed or solved, or remove region_motion"
+            ),
+        ));
+    }
+    if crate::comp::enabled(case) {
+        out.push(d(
+            REGION_MOTION,
+            "a named motion moves the mesh of piso / pimple; with the compressible solver use the displacement expressions",
+        ));
+    }
+    if !matches!(get_s(case, "dynamic_mesh.deformation").as_str(), "rigid" | "smoothing") {
+        out.push(d(
+            REGION_MOTION,
+            "a named motion moves a mesh with deformation = \"rigid\" or \"smoothing\"; a layered or remeshed piston takes displacement_expression_x",
+        ));
+    }
+    for k in [
+        "displacement_expression_x",
+        "displacement_expression_y",
+        "displacement_expression_z",
+        "rotation_angle_expression",
+    ] {
+        let key = format!("dynamic_mesh.{k}");
+        if !get_s(case, &key).trim().is_empty() {
+            out.push(d(
+                &key,
+                format!("the motion '{name}' of region_motion moves the patches; remove {k}"),
+            ));
+        }
+    }
+    if !get_s(case, &p("region")).is_empty() {
+        out.push(d(
+            &p("region"),
+            "a dynamic mesh moves its moving_patches, not a cell zone: leave region empty",
+        ));
+    }
+    if is_strong(case) && crate::motions::holds(case, &format!("{}.{name}", crate::motions::MOTIONS), "coupling") {
+        out.push(d(
+            &format!("{REGION_COUPLING}.scheme"),
+            format!("strong, and [motions.{name}.coupling] asks for the explicit coupling; remove one"),
+        ));
+    }
+}
+
+/// The optional table `[dynamic_mesh.six_dof.coupling]` (F-350, ADR 0266 D1), whose keys
+/// `[dynamic_mesh.region_coupling]` shares (F-1070, ADR 1258).
 fn coupling_schema() -> Schema {
     Schema::object()
         .optional()
@@ -223,15 +336,16 @@ fn check_force_reports(case: &Case, out: &mut Vec<Diagnostic>) {
     }
 }
 
-/// True when the case writes the table `[dynamic_mesh.six_dof.coupling]`.
+/// True when the case writes its coupling table ([`coupling_path`]).
 fn written(case: &Case) -> bool {
-    case.tree.to_json().pointer("/dynamic_mesh/six_dof/coupling").is_some()
+    let pointer = format!("/{}", coupling_path(case).replace('.', "/"));
+    case.tree.to_json().pointer(&pointer).is_some()
 }
 
 /// The wall pressure of the body force (ADR 0269 D1; `prescribed_gradient` without the key since ADR 0346; with a
 /// motion other than `six_dof` there is no body force and the key has no effect).
 fn wall_pressure(case: &Case) -> WallPressure {
-    if get_s(case, &format!("{COUPLING}.wall_pressure")) == "prescribed_gradient" {
+    if get_s(case, &format!("{}.wall_pressure", coupling_path(case))) == "prescribed_gradient" {
         WallPressure::PrescribedGradient
     } else {
         WallPressure::Extrapolated
@@ -240,20 +354,26 @@ fn wall_pressure(case: &Case) -> WallPressure {
 
 /// True when the case asks for the strong coupling (ADR 0266 D1).
 fn is_strong(case: &Case) -> bool {
-    get_s(case, &format!("{COUPLING}.scheme")) == "strong"
+    get_s(case, &format!("{}.scheme", coupling_path(case))) == "strong"
 }
 
-/// ADR 0266 D3: the static checks of `[dynamic_mesh.six_dof.coupling]` (the section is enabled).
+/// ADR 0266 D3: the static checks of the coupling table, [`coupling_path`] (the section is enabled).
 fn check_coupling(case: &Case, out: &mut Vec<Diagnostic>) {
     if !written(case) {
         return;
     }
-    let key = |k: &str| format!("{COUPLING}.{k}");
+    let path = coupling_path(case);
+    let key = |k: &str| format!("{path}.{k}");
+    let who = if path == COUPLING {
+        "motion = \"six_dof\""
+    } else {
+        "a motion of kind = \"solved\""
+    };
     if is_strong(case) {
-        if get_s(case, "dynamic_mesh.motion") != "six_dof" {
+        if !solved_drive(case) {
             out.push(d(
                 &key("scheme"),
-                "the strong coupling belongs to motion = \"six_dof\" (a prescribed motion has no body to couple)",
+                format!("the strong coupling belongs to {who} (a prescribed motion has no body to couple)"),
             ));
         }
         if !strings(case, "dynamic_mesh.rest_patches").is_empty() {
@@ -270,10 +390,10 @@ fn check_coupling(case: &Case, out: &mut Vec<Diagnostic>) {
         }
     }
     // ADR 0269 D3: a prescribed motion has no body force
-    if wall_pressure(case) == WallPressure::PrescribedGradient && get_s(case, "dynamic_mesh.motion") != "six_dof" {
+    if wall_pressure(case) == WallPressure::PrescribedGradient && !solved_drive(case) {
         out.push(d(
             &key("wall_pressure"),
-            "the wall pressure of the body force belongs to motion = \"six_dof\" (a prescribed motion has no body force)",
+            format!("the wall pressure of the body force belongs to {who} (a prescribed motion has no body force)"),
         ));
     }
     let tol = get_f(case, &key("tolerance"));
@@ -380,6 +500,18 @@ pub fn schema() -> Schema {
                     Schema::enumeration("absolute", &["absolute", "mesh_speed"])
                         .doc("Stable step of a moving compressible run: absolute = from |u.n| + c (default, ADR 0191 W4); mesh_speed = from |u.n - w_n| + c with the normal mesh speed w_n of the last step (ADR 0207 M1, M2; the absolute step on the first step and on the step after a layer event)"),
                 ),
+        )
+        // F-1070, ADR 1258: left out of the hash and the text while empty; the table is absent unless written
+        .field(
+            "region_motion",
+            Schema::string("")
+                .hash_omit_default()
+                .write_omit_default()
+                .doc("The motion of [motions] that moves the moving patches (F-1070, ADR 1258): a prescribed or solved rotation, or a solved translation (dofs = [\"translation\"]), with the [connectors] on its DOF; its fluid load is that of its force_patches (empty = the moving patches). deformation = rigid or smoothing with piso / pimple; not with six_dof or the displacement and rotation expressions. Empty = motion"),
+        )
+        .field(
+            "region_coupling",
+            coupling_schema().doc("Coupling of the solved motion of region_motion with the flow (F-1070, ADR 1258): the keys of [dynamic_mesh.six_dof.coupling], added_mass being the added mass [kg] of a translation or the added inertia [kg m^2] of a rotation. Absent = the loose explicit coupling"),
         )
         // F-440, ADR 0342 D1: an optional table, absent from every case that does not write it
         .field("force_reports", force_reports_schema())
@@ -489,7 +621,10 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     let compressible = crate::comp::enabled(case);
     let layering = get_s(case, "dynamic_mesh.deformation") == "layering";
     // ADR 0183 P-B: a rigid prescribed motion moves every point and may have no moving (following) patch
-    if strings(case, "dynamic_mesh.moving_patches").is_empty() && !(rigid && motion == "prescribed") {
+    // (a solved region motion needs them for its load, ADR 1258)
+    if strings(case, "dynamic_mesh.moving_patches").is_empty()
+        && !(rigid && motion == "prescribed" && !(region_motion(case).is_some() && solved_drive(case)))
+    {
         out.push(d("dynamic_mesh.moving_patches", "name at least one moving patch"));
     }
     let rest = !strings(case, "dynamic_mesh.rest_patches").is_empty();
@@ -595,6 +730,8 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
             ));
         }
     }
+    // F-1070, ADR 1258 (nothing without the key and the table)
+    check_region_motion(case, &mut out);
     // F-350, ADR 0266 D3 (nothing without the table)
     check_coupling(case, &mut out);
     // F-440, ADR 0342 D3 (nothing without the key)
@@ -812,10 +949,12 @@ fn check_layering(case: &Case, compressible: bool, out: &mut Vec<Diagnostic>) {
     }
 }
 
-/// The motion source of the dynamic mesh (F-1065, ADR 1232): the prescribed expressions or the six-DOF body.
+/// The motion source of the dynamic mesh (F-1065, ADR 1232): the prescribed expressions or motion, the six-DOF body, or
+/// the solved DOF of a named motion (F-1070, ADR 1258).
 enum Drive {
     Prescribed(Prescribed),
     Body(Box<BodyMotion>),
+    Solved(Box<dyn SolvedSource + Send + Sync>),
 }
 
 /// The two layer stacks of the library behind one piston: ADR 0090's box stack and ADR 0213's extruded stack.
@@ -940,8 +1079,10 @@ pub struct DynMesh {
     report_wall_gradient: bool,
 }
 
-/// The strong coupling of a six-DOF body (ADR 0266 D2).
+/// The strong coupling of a six-DOF body (ADR 0266 D2) or of a solved motion (ADR 1258).
 struct StrongDrive {
+    /// The table of its keys ([`COUPLING`] or [`REGION_COUPLING`]).
+    path: &'static str,
     coupling: BodyCoupling,
     settings: StrongCoupling,
     stop_at_cap: bool,
@@ -984,6 +1125,19 @@ impl DynMesh {
         let fixed = list("fixed_patches");
         let force_patches = list("six_dof.force_patches");
         let rest = list("rest_patches");
+        let region = region_motion(case);
+        // F-1070, ADR 1258: the loading walls of a named motion
+        let force_patches = match &region {
+            Some(n) => {
+                let key = format!("{}.{n}.force_patches", crate::motions::MOTIONS);
+                let v = strings(case, &key);
+                for f in v.iter().filter(|f| !known.contains(f)) {
+                    errs.push(d(&key, format!("unknown patch '{f}' (patches: {})", known.join(", "))));
+                }
+                v
+            }
+            None => force_patches,
+        };
         // F-259, ADR 0191 W5: the compressible solver has no body, no following and no resting walls (also static checks)
         let compressible = crate::comp::enabled(case);
         let layering = get_s(case, "dynamic_mesh.deformation") == "layering";
@@ -1149,6 +1303,18 @@ impl DynMesh {
                 force_patches
             };
             (Drive::Body(Box::new(BodyMotion::new(body, integrator))), fp)
+        } else if let Some(name) = &region {
+            // F-1070, ADR 1258
+            let drive = match crate::motions::region_drive(case, name)? {
+                crate::motions::RegionDrive::Prescribed(p) => Drive::Prescribed(p),
+                crate::motions::RegionDrive::Solved(s) => Drive::Solved(s),
+            };
+            let fp = if force_patches.is_empty() {
+                moving.clone()
+            } else {
+                force_patches
+            };
+            (drive, fp)
         } else {
             let c = |k: &str| {
                 compile_t(
@@ -1230,10 +1396,16 @@ impl DynMesh {
         if !errs.is_empty() {
             return Err(errs);
         }
-        let strong = match &drive {
-            Drive::Body(b) if is_strong(case) => {
-                let key = |k: &str| format!("{COUPLING}.{k}");
-                let w = relaxation_from_added_mass(b.body.spec.mass, get_f(case, &key("added_mass")));
+        let path = coupling_path(case);
+        let inertia = match &drive {
+            Drive::Body(b) => Some(b.body.spec.mass),
+            Drive::Solved(s) => Some(s.state().inertia),
+            Drive::Prescribed(_) => None,
+        };
+        let strong = match inertia {
+            Some(inertia) if is_strong(case) => {
+                let key = |k: &str| format!("{path}.{k}");
+                let w = relaxation_from_added_mass(inertia, get_f(case, &key("added_mass")));
                 let settings = StrongCoupling {
                     relaxation: if get_s(case, &key("relaxation")) == "fixed" {
                         Relaxation::Fixed(w)
@@ -1245,8 +1417,9 @@ impl DynMesh {
                     moment_scale: get_f(case, &key("moment_scale")),
                     max_iterations: get_i(case, &key("max_iterations")).max(0) as usize,
                 };
-                settings.validate().map_err(|e| vec![d(COUPLING, e)])?;
+                settings.validate().map_err(|e| vec![d(path, e)])?;
                 Some(StrongDrive {
+                    path,
                     coupling: BodyCoupling {
                         rho: get_f(case, "physics.rho"),
                         nu: get_f(case, "physics.nu"),
@@ -1297,6 +1470,9 @@ impl DynMesh {
         match &self.drive {
             Drive::Prescribed(p) => p.map_at(t_new),
             Drive::Body(b) => RigidMap::Body(b.body.placement()),
+            Drive::Solved(_) => {
+                unreachable!("a solved motion has no map of the time alone (compressible runs refuse it)")
+            }
         }
     }
 
@@ -1309,7 +1485,7 @@ impl DynMesh {
     fn piston_displacement(&self, t: f64) -> f64 {
         match &self.drive {
             Drive::Prescribed(p) => p.translation_at(t)[0],
-            Drive::Body(..) => 0.0,
+            Drive::Body(..) | Drive::Solved(..) => 0.0,
         }
     }
 
@@ -1409,33 +1585,54 @@ impl DynMesh {
         match &mut self.drive {
             Drive::Prescribed(p) => step_explicit(p, &mut self.tech, s, dt),
             Drive::Body(b) => step_explicit(b.as_mut(), &mut self.tech, s, dt),
+            Drive::Solved(m) => step_explicit(m.as_mut(), &mut self.tech, s, dt),
         }
     }
 
     /// One strongly coupled step (F-350, ADR 0266 D2): `rcfd_fv::fsi::strong_step` with the points of the trial body. A
     /// step that reaches the cap is kept; with `at_cap = "stop"` it leaves the located message [`DynMesh::take_stop`].
     fn step_strong(&mut self, s: &mut PimpleSolver, dt: f64) -> Result<StepInfo, String> {
-        let (Some(sd), Drive::Body(b)) = (&self.strong, &mut self.drive) else {
-            return Err("the strong coupling needs motion = \"six_dof\"".into());
+        let Some(sd) = &self.strong else {
+            return Err("no strong coupling".into());
         };
         // F-1065, ADR 1232: the trial body's points through the interface's map and technique
         let mut wall_dpdn = std::mem::take(&mut self.tech.wall_dpdn);
         let tech = &self.tech;
-        let mut points = |body: &Body| tech.points(&RigidMap::Body(body.placement()));
         // ADR 0269 D2: `strong_step` is `strong_step_with(.., Extrapolated, ..)`; the vector is carried from step to step
-        let step = strong_step_with(
-            s,
-            &mut b.body,
-            dt,
-            &sd.coupling,
-            &sd.settings,
-            tech.wall_pressure,
-            &mut wall_dpdn,
-            &mut points,
-        );
+        let step = match &mut self.drive {
+            Drive::Body(b) => strong_step_with(
+                s,
+                &mut b.body,
+                dt,
+                &sd.coupling,
+                &sd.settings,
+                tech.wall_pressure,
+                &mut wall_dpdn,
+                &mut |body| tech.points(&RigidMap::Body(body.placement())),
+            )
+            .inspect(|_| b.accept()),
+            // F-1070, ADR 1258: the same iteration on the solved DOF
+            Drive::Solved(m) => {
+                let t = s.time;
+                strong_step_motion(
+                    s,
+                    m.moment_point(),
+                    dt,
+                    &sd.coupling,
+                    &sd.settings,
+                    tech.wall_pressure,
+                    &mut wall_dpdn,
+                    &mut |force, moment| {
+                        let pose = m.trial(t, dt, FluidLoad { force, moment })?;
+                        Ok((tech.points(&pose.map)?, pose.map.moment_point()))
+                    },
+                )
+                .inspect(|_| m.accept())
+            }
+            Drive::Prescribed(_) => Err("the strong coupling needs a body or a solved motion".into()),
+        };
         self.tech.wall_dpdn = wall_dpdn;
         let step = step?;
-        b.accept();
         let residual = step.residuals.last().copied().unwrap_or(0.0);
         self.records.push(CouplingRecord {
             iterations: step.iterations,
@@ -1449,13 +1646,15 @@ impl DynMesh {
             );
             if sd.stop_at_cap {
                 self.stop = Some(format!(
-                    "{COUPLING}.max_iterations: {what}; raise max_iterations, check added_mass and force_scale, or set at_cap = \"continue\""
+                    "{}.max_iterations: {what}; raise max_iterations, check added_mass and force_scale, or set at_cap = \"continue\"",
+                    sd.path
                 ));
             } else if self.cap_warning.is_none() && !self.records[..self.records.len() - 1].iter().any(|r| !r.converged)
             {
                 self.cap_warning = Some(serde_json::json!({
                     "message": format!(
-                        "{COUPLING}: at step {}, {what}; the step is kept and the run goes on (at_cap = \"continue\")",
+                        "{}: at step {}, {what}; the step is kept and the run goes on (at_cap = \"continue\")",
+                        sd.path,
                         self.records.len()
                     ),
                     "kind": "coupling_cap", "step": self.records.len(), "iterations": step.iterations, "residual": residual,
@@ -1500,7 +1699,16 @@ impl DynMesh {
     pub fn body(&self) -> Option<&Body> {
         match &self.drive {
             Drive::Body(b) => Some(&b.body),
-            Drive::Prescribed { .. } => None,
+            Drive::Prescribed { .. } | Drive::Solved(_) => None,
+        }
+    }
+
+    /// The state of the solved DOF of `region_motion` (F-1070, ADR 1258): at the end of the last step, with the fluid load
+    /// that step held.
+    pub fn motion_state(&self) -> Option<DofState> {
+        match &self.drive {
+            Drive::Solved(s) => Some(s.state()),
+            _ => None,
         }
     }
 }
