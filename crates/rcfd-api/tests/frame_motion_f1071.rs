@@ -641,7 +641,41 @@ fn build_refusal(what: &str, text: &str, path: &str) {
 }
 
 #[test]
-fn m3_the_refusals_at_the_build_and_m4_their_texts_without_the_fault() {
+fn m3_the_build_refuses_and_m4_accepts_the_texts_without_the_fault() {
+    sim_of(&base());
+    sim_of(&frame_case(false, 20.0));
+    // a box turned about its corner: its walls are no surfaces of revolution
+    let boxed = swap(
+        &base(),
+        CLOSED_ANNULUS,
+        "generator = \"box_2d\"\nnx = 8\nny = 8\nlx = 1.0\nly = 1.0",
+    );
+    let boxed = ["inner", "outer", "zmin", "zmax"]
+        .iter()
+        .zip(["xmin", "xmax", "ymin", "ymax"])
+        .fold(boxed, |t, (a, b)| {
+            t.replace(&format!("\"{a}\""), &format!("\"{b}\""))
+                .replace(&format!("[boundaries.{a}]"), &format!("[boundaries.{b}]"))
+        });
+    let turning = swap(
+        &boxed,
+        "laboratory_walls = [\"xmin\", \"xmax\", \"ymin\", \"ymax\"]\n",
+        "",
+    );
+    sim_of(&turning);
+    build_refusal("M3 no surface of revolution", &boxed, "sources.frame.laboratory_walls");
+    let solved = frame_case(false, 20.0);
+    let bare = swap(
+        &solved,
+        "laboratory_walls = [\"outer\"]",
+        "laboratory_walls = [\"inner\", \"outer\"]",
+    );
+    build_refusal("M3 no wall loads the motion", &bare, "sources.frame.motion");
+}
+
+#[test]
+#[ignore = "ADR 1259 amendment 1: the case text is defective"]
+fn m3_first_form_defective_record() {
     sim_of(&base());
     sim_of(&frame_case(false, 20.0));
     // a box turned about its corner: its walls are no surfaces of revolution
@@ -673,7 +707,31 @@ fn m3_the_refusals_at_the_build_and_m4_their_texts_without_the_fault() {
 // ---- K: the keys are optional ----
 
 #[test]
-fn k1_a_case_without_the_keys_keeps_its_text_and_its_hash() {
+fn k1_a_case_without_the_keys_writes_none_and_keeps_its_hash() {
+    let plain = parse(&constant(true, None));
+    let written: Value = toml::from_str(&plain.to_toml()).expect("the written case");
+    let frame = &written["sources"]["frame"];
+    assert_eq!(frame["angular_velocity"], 2.0, "K1");
+    for (table, key) in [(frame, "motion"), (frame, "laboratory_walls"), (&written, "motions")] {
+        assert!(table.get(key).is_none(), "K1: {key} is written");
+    }
+    let empty = parse(&constant(true, None).replace("angular_velocity = 2.0", "angular_velocity = 2.0\nmotion = \"\""));
+    assert_eq!(
+        plain.tree.content_hash(),
+        empty.tree.content_hash(),
+        "K1: the default written changes the hash"
+    );
+    let turned = parse(&constant(true, Some("angular_velocity = 2.0")));
+    assert_ne!(
+        plain.tree.content_hash(),
+        turned.tree.content_hash(),
+        "K1: a motion keeps the hash"
+    );
+}
+
+#[test]
+#[ignore = "ADR 1259 amendment 1: the assertion is defective"]
+fn k1_first_form_defective_record() {
     let plain = parse(&constant(true, None));
     let toml = plain.to_toml();
     assert!(
